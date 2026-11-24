@@ -8,8 +8,14 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    ChatMemoryCaptureData,
+    ChatMemorySearchData,
+    ChatUserMdCompileData,
+    SuccessEnvelope,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -30,7 +36,12 @@ def _clear_completed_capture_keys() -> None:
 
 
 
-@router.post("/memory/capture", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/memory/capture",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatMemoryCaptureData],
+    response_model_exclude_unset=True,
+)
 async def capture_memory(request: Request, body: Optional[Dict[str, Any]] = None):
     """从一个完成的 chat turn 把持久事实合并进 memory.md（Hermes 式有界记忆，task 07-01）。
 
@@ -61,7 +72,7 @@ async def capture_memory(request: Request, body: Optional[Dict[str, Any]] = None
     assistant_text = assistant_text.strip()
     # 空 turn（无实质内容）→ 无可合并，短路（省一次模型调用）。
     if not user_text and not assistant_text:
-        return success_envelope(
+        return success_payload(
             {"changed": False, "captured": [], "count": 0}, request=request, source="memory"
         )
 
@@ -78,7 +89,7 @@ async def capture_memory(request: Request, body: Optional[Dict[str, Any]] = None
     )
     if idempotency_key is not None and idempotency_key in _COMPLETED_CAPTURE_KEYS:
         _COMPLETED_CAPTURE_KEYS.move_to_end(idempotency_key)
-        return success_envelope(
+        return success_payload(
             {"changed": False, "captured": [], "count": 0},
             request=request,
             source="memory",
@@ -138,7 +149,7 @@ async def capture_memory(request: Request, body: Optional[Dict[str, Any]] = None
             cfg.memory_md_budget_chars, len(result.content), result.model, session_id,
         )
 
-    return success_envelope(
+    return success_payload(
         {"changed": result.changed, "captured": [], "count": 0},
         request=request,
         source="memory",
@@ -146,7 +157,12 @@ async def capture_memory(request: Request, body: Optional[Dict[str, Any]] = None
     )
 
 
-@router.post("/memory/search", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/memory/search",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatMemorySearchData],
+    response_model_exclude_unset=True,
+)
 async def search_memory(request: Request, body: Optional[Dict[str, Any]] = None):
     """[已退役 task 07-01] mem0 按-query 召回（M2）已被 memory.md 恒注入取代。
 
@@ -155,7 +171,7 @@ async def search_memory(request: Request, body: Optional[Dict[str, Any]] = None)
     mem0/FAISS）——过渡期若 Node 仍调用（步2 前）→ 空召回 → context-light，安全；步2 起 Node
     停止调用本端点、删 retrieveMemory 回调。
     """
-    return success_envelope({"memories": [], "count": 0}, request=request, source="memory")
+    return success_payload({"memories": [], "count": 0}, request=request, source="memory")
 
 
 # ── memory.md 偏好编译端点（M3 — user.md 偏好编译闭环）────────────────────────
@@ -167,7 +183,12 @@ async def search_memory(request: Request, body: Optional[Dict[str, Any]] = None)
 # 降级）。memory.md 源（agent_config.db 的 MEMORY doc）+ user.md 读写均碰 SQLite 短连接（同步即可，无 faiss/threadpool）。
 
 
-@router.post("/memory/compile-user-md", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/memory/compile-user-md",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUserMdCompileData],
+    response_model_exclude_unset=True,
+)
 async def compile_user_md_endpoint(request: Request):
     """从 memory.md 编译合并持久偏好进 user.md（M3 偏好编译闭环，手动触发；task 07-01 步4 换源）。
 
@@ -218,7 +239,7 @@ async def compile_user_md_endpoint(request: Request):
         doc = store.set_profile_doc("user", result.content, updated_by="agent_proposed")
         after = doc.content
 
-    return success_envelope(
+    return success_payload(
         {
             "before": current,
             "after": after,

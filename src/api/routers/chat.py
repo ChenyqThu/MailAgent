@@ -27,13 +27,18 @@ from src.agent_config.enabled_models import (
     build_enabled_model_catalog,
 )
 from src.agents.run_state import derive_agent_run_state
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_chat_db, get_env_file_path, get_report_store, get_settings
 from src.api.routers.chat_groups import router as _groups_router
 from src.api.routers.chat_memory import router as _memory_router
 from src.api.routers.chat_search import router as _search_router
 from src.api.routers.chat_sessions import router as _sessions_router
+from src.api.schemas import (
+    ChatConfigData,
+    ChatSessionSearchHitData,
+    SuccessEnvelope,
+)
 from src.chat.db import parse_group_member_ids
 from src.chat.group_limits import (
     CHAIN_CAP_MAX,
@@ -177,7 +182,12 @@ def _read_hot_env_cred(env_vals: Dict[str, Any], key: str) -> str:
     return ((env_vals[key] if key in env_vals else os.environ.get(key)) or "").strip()
 
 
-@router.get("/sessions/search", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/search",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatSessionSearchHitData]],
+    response_model_exclude_unset=True,
+)
 async def search_sessions(
     request: Request,
     q: str = Query(..., min_length=1, max_length=200),
@@ -209,7 +219,7 @@ async def search_sessions(
             _project_session_runs([session], get_settings().sync_store_db_path)
             if "run" in session:
                 hit["run"] = session.pop("run")
-    return success_envelope(
+    return success_payload(
         results, request=request, source="sqlite", meta_extra={"count": len(results)}
     )
 
@@ -227,7 +237,12 @@ def _hot_bool(env_vals: Dict[str, Any], key: str, fallback: bool) -> bool:
     return fallback
 
 
-@router.get("/config", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/config",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatConfigData],
+    response_model_exclude_unset=True,
+)
 async def chat_config(request: Request):
     """chat 运行配置快照（S3 后两类消费方，均非 HttpChatPlatform ——该抽象已随 W3-A 删除）。
 
@@ -484,7 +499,7 @@ async def chat_config(request: Request):
         ]
     except Exception:  # noqa: BLE001 — skill catalog is best-effort; never fail /config
         skill_catalog = None
-    return success_envelope(
+    return success_payload(
         {
             "maxIter": max_iter,
             "maxCostUsd": max_cost,

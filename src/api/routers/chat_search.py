@@ -8,8 +8,13 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    ChatKosDoctorCheckData,
+    ChatSaveToKosData,
+    SuccessEnvelope,
+)
 from src.chat.kos_save import SaveConversationError
 from src.kos.client import KOSClient, KOSError
 
@@ -22,13 +27,23 @@ def _chat_facade():
     return m
 
 
-@router.get("/kos-available", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/kos-available",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[bool],
+    response_model_exclude_unset=True,
+)
 async def kos_available(request: Request):
     """KOS 可用性（OAuth 凭据齐全）。镜像 chat:kosAvailable → boolean。"""
-    return success_envelope(_chat_facade()._kos_available(), request=request, source="sqlite")
+    return success_payload(_chat_facade()._kos_available(), request=request, source="sqlite")
 
 
-@router.post("/kos-doctor", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/kos-doctor",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatKosDoctorCheckData]],
+    response_model_exclude_unset=True,
+)
 async def kos_doctor(request: Request):
     """KOS 连接检查（issue #54）：分步 凭据→health→token→list_pages，逐步 ok/fail+detail。
 
@@ -64,14 +79,19 @@ async def kos_doctor(request: Request):
     checks = await run_in_threadpool(
         run_kos_doctor, client, missing_keys=missing, consumer_enabled=consumer_enabled
     )
-    return success_envelope(
+    return success_payload(
         checks, request=request, source="kos", meta_extra={"count": len(checks)}
     )
 
 
 
 
-@router.post("/kos-call", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/kos-call",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Any],
+    response_model_exclude_unset=True,
+)
 async def kos_call(request: Request):
     """KOS 只读工具代理（3b-4）：``{name, args}`` → KOSClient.call_tool → caller-friendly value。
 
@@ -110,10 +130,15 @@ async def kos_call(request: Request):
         result = await run_in_threadpool(_chat_facade()._get_kos_client().call_tool, name, args)
     except KOSError as e:
         raise APIError(e.code, str(e), http_status=502)
-    return success_envelope(result, request=request, source="kos")
+    return success_payload(result, request=request, source="kos")
 
 
-@router.post("/save-to-kos", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/save-to-kos",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatSaveToKosData],
+    response_model_exclude_unset=True,
+)
 async def save_to_kos(request: Request, body: Optional[Dict[str, Any]] = None):
     """chat 一键保存对话到 KOS（3b-4）：复刻 kos_save.ts（读 chat_db + summarize LLM + put_page）。
 
@@ -153,7 +178,7 @@ async def save_to_kos(request: Request, body: Optional[Dict[str, Any]] = None):
         else:
             status = 502
         raise APIError(e.code, str(e), http_status=status)
-    return success_envelope(result, request=request, source="kos")
+    return success_payload(result, request=request, source="kos")
 
 
 # ── mem0 端点（M1/M2/M3 — auto-capture / search / compile-user-md）────────────

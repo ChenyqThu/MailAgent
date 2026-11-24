@@ -9,6 +9,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AdminHealthData_: SuccessEnvelopeAdminHealthData
   SuccessEnvelope_AdminStatsData_: SuccessEnvelopeAdminStatsData
   SuccessEnvelope_AgentPluginImportExportData_: SuccessEnvelopeAgentPluginImportExportData
+  SuccessEnvelope_Any_: SuccessEnvelopeAny
   SuccessEnvelope_ApprovalPreviewData_: SuccessEnvelopeApprovalPreviewData
   SuccessEnvelope_AttachmentConvertData_: SuccessEnvelopeAttachmentConvertData
   SuccessEnvelope_AttachmentSearchData_: SuccessEnvelopeAttachmentSearchData
@@ -17,8 +18,53 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_CalendarRsvpData_: SuccessEnvelopeCalendarRsvpData
   SuccessEnvelope_CalendarSyncTriggerData_: SuccessEnvelopeCalendarSyncTriggerData
   SuccessEnvelope_CalendarWriteResultData_: SuccessEnvelopeCalendarWriteResultData
+  SuccessEnvelope_ChatConfigData_: SuccessEnvelopeChatConfigData
+  SuccessEnvelope_ChatDeletedCountData_: SuccessEnvelopeChatDeletedCountData
+  SuccessEnvelope_ChatDeletedFlagData_: SuccessEnvelopeChatDeletedFlagData
+  SuccessEnvelope_ChatGroupConfigStateData_: SuccessEnvelopeChatGroupConfigStateData
+  SuccessEnvelope_ChatGroupMetricsData_: SuccessEnvelopeChatGroupMetricsData
+  SuccessEnvelope_ChatGroupThreadCreateData_: SuccessEnvelopeChatGroupThreadCreateData
+  SuccessEnvelope_ChatGroupTurnsData_: SuccessEnvelopeChatGroupTurnsData
+  SuccessEnvelope_ChatMemoryCaptureData_: SuccessEnvelopeChatMemoryCaptureData
+  SuccessEnvelope_ChatMemorySearchData_: SuccessEnvelopeChatMemorySearchData
+  SuccessEnvelope_ChatSaveToKosData_: SuccessEnvelopeChatSaveToKosData
+  SuccessEnvelope_ChatSessionData_: SuccessEnvelopeChatSessionData
+  SuccessEnvelope_ChatUpdatedData_: SuccessEnvelopeChatUpdatedData
+  SuccessEnvelope_ChatUserMdCompileData_: SuccessEnvelopeChatUserMdCompileData
   SuccessEnvelope_CleanupDeadLetterResult_: SuccessEnvelopeCleanupDeadLetterResult
   SuccessEnvelope_ComposeAttachmentStageResult_: SuccessEnvelopeComposeAttachmentStageResult
+  SuccessEnvelope_ComposioKeyClearData_: SuccessEnvelopeComposioKeyClearData
+  SuccessEnvelope_ComposioKeyStatusData_: SuccessEnvelopeComposioKeyStatusData
+  SuccessEnvelope_ConnectorBrowserBridgeData_: SuccessEnvelopeConnectorBrowserBridgeData
+  SuccessEnvelope_ConnectorBrowserCookieImportData_: SuccessEnvelopeConnectorBrowserCookieImportData
+  SuccessEnvelope_ConnectorBrowserCookiesClearData_: SuccessEnvelopeConnectorBrowserCookiesClearData
+  SuccessEnvelope_ConnectorBrowserDomainsData_: SuccessEnvelopeConnectorBrowserDomainsData
+  SuccessEnvelope_ConnectorBrowserLaunchData_: SuccessEnvelopeConnectorBrowserLaunchData
+  SuccessEnvelope_ConnectorBrowserLiveStatusData_: SuccessEnvelopeConnectorBrowserLiveStatusData
+  SuccessEnvelope_ConnectorBrowserProfilesData_: SuccessEnvelopeConnectorBrowserProfilesData
+  SuccessEnvelope_ConnectorBrowserStopData_: SuccessEnvelopeConnectorBrowserStopData
+  SuccessEnvelope_ConnectorBulkToolModeData_: SuccessEnvelopeConnectorBulkToolModeData
+  SuccessEnvelope_ConnectorCatalogData_: SuccessEnvelopeConnectorCatalogData
+  SuccessEnvelope_ConnectorCustomDeleteData_: SuccessEnvelopeConnectorCustomDeleteData
+  SuccessEnvelope_ConnectorDisconnectData_: SuccessEnvelopeConnectorDisconnectData
+  SuccessEnvelope_ConnectorEnabledData_: SuccessEnvelopeConnectorEnabledData
+  SuccessEnvelope_ConnectorInstallMutationData_: SuccessEnvelopeConnectorInstallMutationData
+  SuccessEnvelope_ConnectorInstallStatusData_: SuccessEnvelopeConnectorInstallStatusData
+  SuccessEnvelope_ConnectorOAuthStartData_: SuccessEnvelopeConnectorOAuthStartData
+  SuccessEnvelope_ConnectorPermissionOpenData_: SuccessEnvelopeConnectorPermissionOpenData
+  SuccessEnvelope_ConnectorPreprocessData_: SuccessEnvelopeConnectorPreprocessData
+  SuccessEnvelope_ConnectorPurgeOrphansData_: SuccessEnvelopeConnectorPurgeOrphansData
+  SuccessEnvelope_ConnectorRuntimeOptionsData_: SuccessEnvelopeConnectorRuntimeOptionsData
+  SuccessEnvelope_ConnectorStatusData_: SuccessEnvelopeConnectorStatusData
+  SuccessEnvelope_ConnectorSummaryDto_: SuccessEnvelopeConnectorSummaryDto
+  SuccessEnvelope_ConnectorSyncData_: SuccessEnvelopeConnectorSyncData
+  SuccessEnvelope_ConnectorSystemPermissionsData_: SuccessEnvelopeConnectorSystemPermissionsData
+  SuccessEnvelope_ConnectorToolInvokeData_: SuccessEnvelopeConnectorToolInvokeData
+  SuccessEnvelope_ConnectorToolModeData_: SuccessEnvelopeConnectorToolModeData
+  SuccessEnvelope_ConnectorToolsListData_: SuccessEnvelopeConnectorToolsListData
+  SuccessEnvelope_ConnectorUpdateData_: SuccessEnvelopeConnectorUpdateData
+  SuccessEnvelope_ConnectorUpdatesData_: SuccessEnvelopeConnectorUpdatesData
+  SuccessEnvelope_ConnectorsListData_: SuccessEnvelopeConnectorsListData
   SuccessEnvelope_ContactAgentHistoryResponse_: SuccessEnvelopeContactAgentHistoryResponse
   SuccessEnvelope_ContactAgentRunResponse_: SuccessEnvelopeContactAgentRunResponse
   SuccessEnvelope_ContactAgentStatusResponse_: SuccessEnvelopeContactAgentStatusResponse
@@ -133,6 +179,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_TodayOperationData_: SuccessEnvelopeTodayOperationData
   SuccessEnvelope_TranslationSaveResponse_: SuccessEnvelopeTranslationSaveResponse
   SuccessEnvelope_Union_ArchivePlan__ArchiveResult__: SuccessEnvelopeUnionArchivePlanArchiveResult
+  SuccessEnvelope_Union_ChatSessionData__NoneType__: SuccessEnvelopeUnionChatSessionDataNoneType
   SuccessEnvelope_Union_CustomAgentRunEnqueueData__ReportRunNowData__: SuccessEnvelopeUnionCustomAgentRunEnqueueDataReportRunNowData
   SuccessEnvelope_Union_FlagPlan__FlagResult__: SuccessEnvelopeUnionFlagPlanFlagResult
   SuccessEnvelope_Union_ReportAgentConfigData__list_ReportAgentConfigData___: SuccessEnvelopeUnionReportAgentConfigDataListReportAgentConfigData
@@ -140,6 +187,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_Union_TranslationCache__NoneType__: SuccessEnvelopeUnionTranslationCacheNoneType
   SuccessEnvelope_WebFetchData_: SuccessEnvelopeWebFetchData
   SuccessEnvelope_WebSearchData_: SuccessEnvelopeWebSearchData
+  SuccessEnvelope_bool_: SuccessEnvelopeBool
   SuccessEnvelope_dict_str__Any__: SuccessEnvelopeDictStrAny
   SuccessEnvelope_dict_str__EmailAIFieldsItem__: SuccessEnvelopeDictStrEmailAIFieldsItem
   SuccessEnvelope_dict_str__list_EmailListItem___: SuccessEnvelopeDictStrListEmailListItem
@@ -147,6 +195,13 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_list_AttachmentItem__: SuccessEnvelopeListAttachmentItem
   SuccessEnvelope_list_CalendarOccurrence__: SuccessEnvelopeListCalendarOccurrence
   SuccessEnvelope_list_CalendarSyncStateItem__: SuccessEnvelopeListCalendarSyncStateItem
+  SuccessEnvelope_list_ChatGroupThreadSummaryData__: SuccessEnvelopeListChatGroupThreadSummaryData
+  SuccessEnvelope_list_ChatKosDoctorCheckData__: SuccessEnvelopeListChatKosDoctorCheckData
+  SuccessEnvelope_list_ChatMessageData__: SuccessEnvelopeListChatMessageData
+  SuccessEnvelope_list_ChatSessionData__: SuccessEnvelopeListChatSessionData
+  SuccessEnvelope_list_ChatSessionListItemData__: SuccessEnvelopeListChatSessionListItemData
+  SuccessEnvelope_list_ChatSessionSearchHitData__: SuccessEnvelopeListChatSessionSearchHitData
+  SuccessEnvelope_list_ChatToolCallData__: SuccessEnvelopeListChatToolCallData
   SuccessEnvelope_list_DeadLetterItem__: SuccessEnvelopeListDeadLetterItem
   SuccessEnvelope_list_EmailListItem__: SuccessEnvelopeListEmailListItem
   SuccessEnvelope_list_EnrichedEmailItem__: SuccessEnvelopeListEnrichedEmailItem
@@ -250,6 +305,16 @@ export interface SuccessEnvelopeAgentPluginImportExportData {
   [k: string]: unknown
 }
 export interface AgentPluginImportExportData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAny {
+  status?: 'success'
+  schema_version?: number
+  data: unknown
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeApprovalPreviewData {
@@ -480,6 +545,318 @@ export interface CalendarWriteResultData {
   calendar_name?: string | null
   [k: string]: unknown
 }
+export interface SuccessEnvelopeChatConfigData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatConfigData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatConfigData {
+  maxIter: number
+  maxCostUsd: number
+  kosL1HotBlockEnabled: boolean
+  defaultModel: string
+  kosConsumerEnabled: boolean
+  kosConfigured: boolean
+  kosTimeDecayEnabled: boolean
+  memorySummary?: string | null
+  memorySummaryMeta?: {
+    [k: string]: unknown
+  } | null
+  enabledModels: unknown
+  agentProfileHash?: string | null
+  installedSkillsHash?: string | null
+  standingContext?: unknown
+  standingContextActive: unknown
+  skillOverrides: unknown
+  skillOverridesAvailable: boolean
+  advertisedSkills?: string[] | null
+  trustedSkillFragments?: string | null
+  skillCatalog?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  userMdCompileEnabled: boolean
+  standingDocsEditorEnabled: boolean
+  notionOauthEnabled: boolean
+  execPolicyEnabled: boolean
+  skillInstallEnabled: boolean
+  skillCreatorEnabled: boolean
+  agentPluginsEnabled: boolean
+  customAgentsEnabled: boolean
+  customAgentCallEnabled: boolean
+  chatCompactEnabled: boolean
+  chatAutoCompactEnabled: boolean
+  chatQueuedInputEnabled: boolean
+  sessionToolsEnabled: boolean
+  configToolsEnabled: boolean
+  webToolsEnabled: boolean
+  sessionProvenanceEnabled: boolean
+  mattersEnabled: boolean
+  matterAgentEnabled: boolean
+  contactsEnabled: boolean
+  contactProfileEnabled: boolean
+  contactAgentEnabled: boolean
+  triggerV2Enabled: boolean
+  calendarTriggerEnabled: boolean
+  providerRegistryEnabled: boolean
+  connectorToolsEnabled: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatDeletedCountData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatDeletedCountData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatDeletedCountData {
+  deleted: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatDeletedFlagData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatDeletedFlagData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatDeletedFlagData {
+  deleted: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatGroupConfigStateData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatGroupConfigStateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatGroupConfigStateData {
+  modes: {
+    [k: string]: string
+  }
+  config: {
+    [k: string]: unknown
+  }
+  members: string[]
+  judgeScopeStale: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatGroupMetricsData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatGroupMetricsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatGroupMetricsData {
+  silentRunRate?: number | null
+  turnsPerHumanMessage?: number | null
+  last1h: ChatGroupMetricsWindow
+  last24h: ChatGroupMetricsWindow
+  lastStopReason?: string | null
+  sessionTurns: number
+  sessionTokens: number
+  sessionCostUsd?: number | null
+  [k: string]: unknown
+}
+export interface ChatGroupMetricsWindow {
+  turns: number
+  tokens: number
+  costUsd?: number | null
+  caps: ChatGroupMetricsWindowCaps
+  [k: string]: unknown
+}
+export interface ChatGroupMetricsWindowCaps {
+  turns?: number | null
+  tokens?: number | null
+  costUsd?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatGroupThreadCreateData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatGroupThreadCreateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatGroupThreadCreateData {
+  sessionId: number
+  rootMessageId: number
+  title: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatGroupTurnsData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatGroupTurnsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatGroupTurnsData {
+  turns: ChatGroupTurnItemData[]
+  hasMore: boolean
+  [k: string]: unknown
+}
+export interface ChatGroupTurnItemData {
+  id: number
+  runId?: string | null
+  chainId?: string | number | null
+  seq?: number | null
+  agentId: string
+  triggerKind: string
+  outcome: string
+  messageId?: number | null
+  model?: string | null
+  tokensInput?: number | null
+  tokensOutput?: number | null
+  costUsd?: number | null
+  error?: string | null
+  startedAt?: number | null
+  finishedAt?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatMemoryCaptureData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatMemoryCaptureData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatMemoryCaptureData {
+  changed: boolean
+  captured?: unknown[]
+  count?: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatMemorySearchData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatMemorySearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatMemorySearchData {
+  memories?: unknown[]
+  count?: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatSaveToKosData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatSaveToKosData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatSaveToKosData {
+  slug: string
+  status: string
+  contentBytes: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatSessionData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatSessionData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatSessionData {
+  id: number
+  email_id?: number | null
+  anchor_type: string
+  anchor_id?: number | null
+  backend_kind: string
+  backend_model?: string | null
+  backend_agent_page_id?: string | null
+  title?: string | null
+  archived?: boolean | number
+  created_at: number
+  updated_at: number
+  origin?: string | null
+  agent_id?: string | null
+  agent_job_id?: string | null
+  matter_public_id?: string | null
+  matter_title?: string | null
+  run?: ChatRunSummaryData | null
+  [k: string]: unknown
+}
+export interface ChatRunSummaryData {
+  state: string
+  outcome?: string | null
+  approvalState?: string | null
+  finishedAt?: number | null
+  error?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatUpdatedData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatUpdatedData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatUpdatedData {
+  updated: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeChatUserMdCompileData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatUserMdCompileData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatUserMdCompileData {
+  before: string
+  after: string
+  changed: boolean
+  itemCount: number
+  beforeHash: string
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeCleanupDeadLetterResult {
   status?: 'success'
   schema_version?: number
@@ -514,6 +891,683 @@ export interface ComposeAttachmentStageResult {
   filename: string
   size: number
   mime: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeComposioKeyClearData {
+  status?: 'success'
+  schema_version?: number
+  data: ComposioKeyClearData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ComposioKeyClearData {
+  configured: boolean
+  updated_at?: number | null
+  deleted: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeComposioKeyStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: ComposioKeyStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ComposioKeyStatusData {
+  configured: boolean
+  updated_at?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserBridgeData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserBridgeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserBridgeData {
+  active: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserCookieImportData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserCookieImportData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserCookieImportData {
+  ok: boolean
+  profile_id: string
+  matched: number
+  imported: number
+  skipped: number
+  runtime_config?: {
+    [k: string]: unknown
+  } | null
+  connector?: ConnectorSummaryDto | null
+  [k: string]: unknown
+}
+export interface ConnectorSummaryDto {
+  connector_id: string
+  display_name: string
+  server_url: string
+  transport: string
+  status: string
+  enabled: boolean
+  preprocess_enabled: boolean
+  scopes?: unknown
+  last_error?: string | null
+  last_synced_at?: number | null
+  source: string
+  superseded_by_catalog: boolean
+  is_custom: boolean
+  custom_header_names: string[]
+  stdio_command?: unknown
+  stdio_env_keys: string[]
+  runtime_installed: boolean
+  runtime_version?: string | null
+  runtime_mode?: string | null
+  supported_modes: string[]
+  requires_permissions: string[]
+  platform_supported: boolean
+  runtime_config?: {
+    [k: string]: unknown
+  } | null
+  credential: ConnectorCredentialViewDto
+  flow?: ConnectorFlowViewDto | null
+  [k: string]: unknown
+}
+export interface ConnectorCredentialViewDto {
+  has_tokens: boolean
+  has_client_info: boolean
+  expires_at?: number | null
+  scope?: string | null
+  updated_at?: number | null
+  [k: string]: unknown
+}
+export interface ConnectorFlowViewDto {
+  status: string
+  authorize_url?: string | null
+  started_at?: number | null
+  error?: string | null
+  tool_count?: number | null
+  link_seq?: number
+  pending_toolkit?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserCookiesClearData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserCookiesClearData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserCookiesClearData {
+  cleared: number
+  domain?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserDomainsData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserDomainsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserDomainsData {
+  profile_id?: string | null
+  domains: ConnectorBrowserCookieDomainItem[]
+  total_cookies: number
+  [k: string]: unknown
+}
+export interface ConnectorBrowserCookieDomainItem {
+  domain: string
+  count: number
+  sensitive?: boolean | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserLaunchData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserLaunchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserLaunchData {
+  ok?: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserLiveStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserLiveStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserLiveStatusData {
+  installed: boolean
+  mode: string
+  headless: boolean
+  running: boolean
+  engine: string
+  cdp_url?: string | null
+  active_viewers: number
+  tabs?: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserProfilesData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserProfilesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserProfilesData {
+  profiles: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBrowserStopData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBrowserStopData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBrowserStopData {
+  stopped: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorBulkToolModeData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorBulkToolModeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorBulkToolModeData {
+  connector_id: string
+  mode?: string | null
+  crud_type?: string | null
+  updated: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorCatalogData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorCatalogData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorCatalogData {
+  composio: ComposioKeyStatusData
+  entries: ConnectorCatalogEntryDto[]
+  self_hosted_presets: ConnectorSelfHostedPresetDto[]
+  [k: string]: unknown
+}
+export interface ConnectorCatalogEntryDto {
+  connector_id: string
+  display_name: string
+  track: string
+  server_url?: string | null
+  description_key?: string | null
+  category: string
+  logo_text: string
+  logo_color: string
+  toolkits: string[]
+  tool_count?: number | null
+  configured: boolean
+  superseded: boolean
+  runtime_installed: boolean
+  runtime_version?: string | null
+  runtime_mode?: string | null
+  supported_modes: string[]
+  requires_permissions: string[]
+  platform_supported: boolean
+  [k: string]: unknown
+}
+export interface ConnectorSelfHostedPresetDto {
+  connector_id: string
+  display_name: string
+  description_key?: string | null
+  category: string
+  logo_text: string
+  logo_color: string
+  transport: string
+  default_server_url: string
+  url_placeholder?: string | null
+  auth_header?: string | null
+  auth_prefix?: string | null
+  configured: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorCustomDeleteData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorCustomDeleteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorCustomDeleteData {
+  connector_id: string
+  deleted: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorDisconnectData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorDisconnectData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorDisconnectData {
+  connector_id: string
+  deleted_credentials: number
+  purged: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorEnabledData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorEnabledData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorEnabledData {
+  connector_id: string
+  enabled: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorInstallMutationData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorInstallMutationData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorInstallMutationData {
+  ok: boolean
+  connector_id: string
+  installed: boolean
+  version?: string | null
+  mode?: string | null
+  supported_modes: string[]
+  runtime_config: {
+    [k: string]: unknown
+  }
+  requires_permissions: string[]
+  platform_supported: boolean
+  executable?: string | null
+  error?: string | null
+  status: {
+    [k: string]: unknown
+  }
+  connector?: ConnectorSummaryDto | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorInstallStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorInstallStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorInstallStatusData {
+  ok: boolean
+  connector_id: string
+  installed: boolean
+  version?: string | null
+  mode?: string | null
+  supported_modes: string[]
+  runtime_config: {
+    [k: string]: unknown
+  }
+  requires_permissions: string[]
+  platform_supported: boolean
+  executable?: string | null
+  error?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorOAuthStartData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorOAuthStartData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorOAuthStartData {
+  connector_id: string
+  authorize_url?: string | null
+  status: string
+  callback_timeout_seconds: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorPermissionOpenData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorPermissionOpenData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorPermissionOpenData {
+  ok: boolean
+  kind: string
+  opened: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorPreprocessData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorPreprocessData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorPreprocessData {
+  connector_id: string
+  preprocess_enabled: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorPurgeOrphansData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorPurgeOrphansData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorPurgeOrphansData {
+  connector_id: string
+  purged: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorRuntimeOptionsData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorRuntimeOptionsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorRuntimeOptionsData {
+  ok: boolean
+  connector_id: string
+  mode?: string | null
+  browser_mode?: string | null
+  runtime_config: {
+    [k: string]: unknown
+  }
+  connector: ConnectorSummaryDto
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorStatusData {
+  connector_id: string
+  display_name: string
+  status: string
+  enabled: boolean
+  preprocess_enabled: boolean
+  scopes?: unknown
+  last_error?: string | null
+  last_synced_at?: number | null
+  source: string
+  credential: ConnectorCredentialViewDto
+  flow?: ConnectorFlowViewDto | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorSummaryDto {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorSummaryDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorSyncData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorSyncData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorSyncData {
+  connector_id: string
+  total: number
+  inserted: number
+  updated: number
+  orphaned: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorSystemPermissionsData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorSystemPermissionsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorSystemPermissionsData {
+  platform: string
+  accessibility: string
+  screen_recording: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorToolInvokeData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorToolInvokeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorToolInvokeData {
+  connector_id: string
+  tool_name: string
+  content?: unknown
+  images?: unknown[]
+  is_error?: boolean
+  truncated?: boolean
+  elapsed_ms?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorToolModeData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorToolModeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorToolModeData {
+  connector_id: string
+  tool_name: string
+  mode_override?: string | null
+  effective_mode: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorToolsListData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorToolsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorToolsListData {
+  connector_id: string
+  source: string
+  tools: ConnectorToolItemDto[]
+  [k: string]: unknown
+}
+export interface ConnectorToolItemDto {
+  name: string
+  description?: string | null
+  input_schema_json?: string | null
+  output_schema_json?: string | null
+  crud_type: string
+  destructive: boolean
+  mode_override?: string | null
+  effective_mode: string
+  orphan: boolean
+  first_seen_at?: number | null
+  last_seen_at?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorUpdateData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorUpdateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorUpdateData {
+  ok: boolean
+  connector_id: string
+  previousVersion?: string | null
+  currentVersion?: string | null
+  installed?: boolean | null
+  version?: string | null
+  mode?: string | null
+  supported_modes?: string[] | null
+  runtime_config?: {
+    [k: string]: unknown
+  } | null
+  requires_permissions?: string[] | null
+  platform_supported?: boolean | null
+  executable?: string | null
+  error?: string | null
+  status?: {
+    [k: string]: unknown
+  } | null
+  connector?: ConnectorSummaryDto | null
+  total?: number | null
+  inserted?: number | null
+  updated?: number | null
+  orphaned?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorUpdatesData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorUpdatesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorUpdatesData {
+  checkedAt: number
+  updatesAvailableCount: number
+  connectors: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeConnectorsListData {
+  status?: 'success'
+  schema_version?: number
+  data: ConnectorsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ConnectorsListData {
+  connectors: ConnectorSummaryDto[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactAgentHistoryResponse {
@@ -3390,6 +4444,16 @@ export interface ArchiveResult {
   notion_error?: string | null
   [k: string]: unknown
 }
+export interface SuccessEnvelopeUnionChatSessionDataNoneType {
+  status?: 'success'
+  schema_version?: number
+  data: ChatSessionData | null
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeUnionCustomAgentRunEnqueueDataReportRunNowData {
   status?: 'success'
   schema_version?: number
@@ -3585,6 +4649,16 @@ export interface WebSearchResultItem {
   snippet: string
   [k: string]: unknown
 }
+export interface SuccessEnvelopeBool {
+  status?: 'success'
+  schema_version?: number
+  data: boolean
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeDictStrAny {
   status?: 'success'
   schema_version?: number
@@ -3774,6 +4848,168 @@ export interface CalendarSyncStateItem {
   last_full_sync_at_iso?: string | null
   last_incremental_sync_at_iso?: string | null
   last_error?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatGroupThreadSummaryData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatGroupThreadSummaryData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatGroupThreadSummaryData {
+  sessionId: number
+  rootMessageId: number
+  title: string
+  replyCount: number
+  lastMessage?: ChatGroupThreadLastMessageData | null
+  updatedAt: number
+  unread: boolean
+  [k: string]: unknown
+}
+export interface ChatGroupThreadLastMessageData {
+  role: string
+  content: string
+  speakerAgentId?: string | null
+  createdAt: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatKosDoctorCheckData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatKosDoctorCheckData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatKosDoctorCheckData {
+  status: string
+  check: string
+  detail: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatMessageData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatMessageData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatMessageData {
+  id: number
+  session_id: number
+  role: string
+  content: string
+  status: string
+  created_at: number
+  updated_at: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatSessionData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatSessionData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatSessionListItemData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatSessionListItemData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatSessionListItemData {
+  id: number
+  email_id?: number | null
+  anchor_type: string
+  anchor_id?: number | null
+  backend_kind: string
+  backend_model?: string | null
+  backend_agent_page_id?: string | null
+  title?: string | null
+  archived?: boolean | number
+  created_at: number
+  updated_at: number
+  origin?: string | null
+  agent_id?: string | null
+  agent_job_id?: string | null
+  matter_public_id?: string | null
+  matter_title?: string | null
+  run?: ChatRunSummaryData | null
+  first_user_message?: string | null
+  message_count?: number
+  has_unread_threads?: boolean | null
+  last_message?: ChatLastMessagePreviewData | null
+  email_subject?: string | null
+  email_sender?: string | null
+  [k: string]: unknown
+}
+export interface ChatLastMessagePreviewData {
+  content?: string | null
+  role?: string | null
+  speaker_agent_id?: string | null
+  via?: string | null
+  created_at?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatSessionSearchHitData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatSessionSearchHitData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatSessionSearchHitData {
+  session: ChatSessionListItemData
+  snippets: ChatSessionSnippetData[]
+  run?: ChatRunSummaryData | null
+  [k: string]: unknown
+}
+export interface ChatSessionSnippetData {
+  message_id: number
+  role: string
+  snippet: string
+  created_at: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListChatToolCallData {
+  status?: 'success'
+  schema_version?: number
+  data: ChatToolCallData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ChatToolCallData {
+  id: number
+  message_id: number
+  tool_use_id: string
+  tool_name: string
+  input_json: string
+  status: string
+  confirmation_tier: string
+  created_at: number
+  updated_at: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListDeadLetterItem {

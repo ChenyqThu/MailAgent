@@ -11,9 +11,30 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from loguru import logger
 from starlette.concurrency import run_in_threadpool
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access, verify_local_token
 from src.api.deps import get_settings
+from src.api.schemas import (
+    ConnectorBulkToolModeData,
+    ConnectorCatalogData,
+    ConnectorCustomDeleteData,
+    ConnectorDisconnectData,
+    ConnectorEnabledData,
+    ConnectorInstallMutationData,
+    ConnectorInstallStatusData,
+    ConnectorPreprocessData,
+    ConnectorPurgeOrphansData,
+    ConnectorRuntimeOptionsData,
+    ConnectorStatusData,
+    ConnectorSummaryDto,
+    ConnectorSyncData,
+    ConnectorToolInvokeData,
+    ConnectorToolModeData,
+    ConnectorToolsListData,
+    ConnectorUpdateData,
+    ConnectorUpdatesData,
+    SuccessEnvelope,
+)
 from src.api.routers.connector_common import (
     _connector_def,
     _credential_view,
@@ -54,7 +75,7 @@ async def list_connectors(request: Request, settings=Depends(get_settings)) -> A
                 row, cred, _flow_view(get_flow(cid)), managed_meta=meta
             )
         )
-    return success_envelope({"connectors": items}, request=request)
+    return success_payload({"connectors": items}, request=request)
 
 
 _CUSTOM_CONNECTOR_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,47}$")
@@ -132,7 +153,12 @@ def _parse_stdio_payload(body: dict[str, Any], *, existing: Any = None) -> dict[
     return {"command": raw_cmd.strip(), "args": args_list, "cwd": cwd_val}
 
 
-@router.post("/custom", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/custom",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorSummaryDto],
+    response_model_exclude_unset=True,
+)
 async def create_custom_connector(
     request: Request,
     payload: dict[str, Any] = Body(...),
@@ -217,13 +243,18 @@ async def create_custom_connector(
         )
     )
     cred = await run_in_threadpool(_credential_view, namespace_for(cid))
-    return success_envelope(
+    return success_payload(
         _serialize_connector_summary(row, cred, _flow_view(get_flow(cid))),
         request=request,
     )
 
 
-@router.patch("/custom/{connector_id}", dependencies=[Depends(verify_local_token)])
+@router.patch(
+    "/custom/{connector_id}",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorSummaryDto],
+    response_model_exclude_unset=True,
+)
 async def update_custom_connector(
     connector_id: str,
     request: Request,
@@ -307,13 +338,18 @@ async def update_custom_connector(
         )
     )
     cred = await run_in_threadpool(_credential_view, namespace_for(connector_id))
-    return success_envelope(
+    return success_payload(
         _serialize_connector_summary(row, cred, _flow_view(get_flow(connector_id))),
         request=request,
     )
 
 
-@router.delete("/custom/{connector_id}", dependencies=[Depends(verify_local_token)])
+@router.delete(
+    "/custom/{connector_id}",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorCustomDeleteData],
+    response_model_exclude_unset=True,
+)
 async def delete_custom_connector(
     connector_id: str,
     request: Request,
@@ -342,13 +378,18 @@ async def delete_custom_connector(
     for meta in metas:
         await run_in_threadpool(delete_credential, namespace, meta.credential_key)
     purged = await run_in_threadpool(store.delete_connector, connector_id)
-    return success_envelope(
+    return success_payload(
         {"connector_id": connector_id, "deleted": purged},
         request=request,
     )
 
 
-@router.get("/catalog", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/catalog",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorCatalogData],
+    response_model_exclude_unset=True,
+)
 async def connector_catalog(request: Request, settings=Depends(get_settings)) -> Any:
     """预置目录（08-06 起**双轨**）+ BYOK key 状态。
 
@@ -436,7 +477,7 @@ async def connector_catalog(request: Request, settings=Depends(get_settings)) ->
         }
         for preset in self_hosted_preset_views()
     ]
-    return success_envelope(
+    return success_payload(
         {
             "composio": key_status,
             "entries": entries,
@@ -446,7 +487,12 @@ async def connector_catalog(request: Request, settings=Depends(get_settings)) ->
     )
 
 
-@router.get("/updates", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/updates",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorUpdatesData],
+    response_model_exclude_unset=True,
+)
 async def connector_updates(
     request: Request,
     force: bool = Query(False),
@@ -462,11 +508,16 @@ async def connector_updates(
         force=force,
         include_remote=include_remote,
     )
-    return success_envelope(data, request=request)
+    return success_payload(data, request=request)
 
 
 
-@router.get("/{connector_id}/install-status", dependencies=[Depends(verify_local_token)])
+@router.get(
+    "/{connector_id}/install-status",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorInstallStatusData],
+    response_model_exclude_unset=True,
+)
 async def managed_install_status(
     connector_id: str,
     request: Request,
@@ -485,7 +536,7 @@ async def managed_install_status(
         )
     except LocalInstallerError as e:
         raise APIError(e.code, e.message, http_status=e.status_code) from None
-    return success_envelope(data, request=request)
+    return success_payload(data, request=request)
 
 
 async def _execute_managed_runtime_install(
@@ -555,7 +606,12 @@ async def _execute_managed_runtime_install(
     return status_view, summary
 
 
-@router.post("/{connector_id}/install", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/{connector_id}/install",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorInstallMutationData],
+    response_model_exclude_unset=True,
+)
 async def install_managed_connector(
     connector_id: str,
     request: Request,
@@ -589,7 +645,7 @@ async def install_managed_connector(
     status_view, summary = await _execute_managed_runtime_install(
         connector_id, store, entry, normalized_rc
     )
-    return success_envelope(
+    return success_payload(
         {
             "ok": True,
             **status_view,
@@ -600,7 +656,12 @@ async def install_managed_connector(
     )
 
 
-@router.post("/{connector_id}/uninstall", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/{connector_id}/uninstall",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorInstallMutationData],
+    response_model_exclude_unset=True,
+)
 async def uninstall_managed_connector(
     connector_id: str,
     request: Request,
@@ -619,7 +680,7 @@ async def uninstall_managed_connector(
         raise APIError(e.code, e.message, http_status=e.status_code) from None
     await run_in_threadpool(_store().delete_connector, connector_id)
     invalidate_connector_update_cache()
-    return success_envelope(
+    return success_payload(
         {
             "ok": True,
             **status_view,
@@ -630,7 +691,12 @@ async def uninstall_managed_connector(
     )
 
 
-@router.patch("/{connector_id}/runtime-options", dependencies=[Depends(verify_local_token)])
+@router.patch(
+    "/{connector_id}/runtime-options",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ConnectorRuntimeOptionsData],
+    response_model_exclude_unset=True,
+)
 async def update_managed_runtime_options(
     connector_id: str,
     request: Request,
@@ -680,7 +746,7 @@ async def update_managed_runtime_options(
     summary = _serialize_connector_summary(
         updated, cred, _flow_view(get_flow(connector_id)), managed_meta=meta
     )
-    return success_envelope(
+    return success_payload(
         {
             "ok": True,
             "connector_id": connector_id,
@@ -694,7 +760,12 @@ async def update_managed_runtime_options(
 
 
 
-@router.get("/{connector_id}/status", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{connector_id}/status",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorStatusData],
+    response_model_exclude_unset=True,
+)
 async def connector_status(
     connector_id: str, request: Request, settings=Depends(get_settings)
 ) -> Any:
@@ -705,7 +776,7 @@ async def connector_status(
 
     row = await run_in_threadpool(_store().get_connector, connector_id)
     cred = await run_in_threadpool(_credential_view, namespace_for(connector_id))
-    return success_envelope(
+    return success_payload(
         {
             "connector_id": connector_id,
             "display_name": definition.display_name,
@@ -777,17 +848,27 @@ async def _execute_connector_sync(connector_id: str) -> dict[str, Any]:
     return {"connector_id": connector_id, **stats}
 
 
-@router.post("/{connector_id}/sync", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{connector_id}/sync",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorSyncData],
+    response_model_exclude_unset=True,
+)
 async def sync_tools(
     connector_id: str, request: Request, settings=Depends(get_settings)
 ) -> Any:
     """用已存授权拉工具清单落库（非交互：无授权 → 409 引导走 oauth/start，不挂浏览器）。"""
     _require_enabled(settings)
     data = await _execute_connector_sync(connector_id)
-    return success_envelope(data, request=request)
+    return success_payload(data, request=request)
 
 
-@router.post("/{connector_id}/update", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{connector_id}/update",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorUpdateData],
+    response_model_exclude_unset=True,
+)
 async def update_connector(
     connector_id: str, request: Request, settings=Depends(get_settings)
 ) -> Any:
@@ -822,7 +903,7 @@ async def update_connector(
         status_view, summary = await _execute_managed_runtime_install(
             connector_id, store, entry, normalized_rc
         )
-        return success_envelope(
+        return success_payload(
             {
                 "ok": True,
                 "connector_id": connector_id,
@@ -836,10 +917,15 @@ async def update_connector(
         )
 
     sync_data = await _execute_connector_sync(connector_id)
-    return success_envelope({"ok": True, **sync_data}, request=request)
+    return success_payload({"ok": True, **sync_data}, request=request)
 
 
-@router.get("/{connector_id}/tools", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{connector_id}/tools",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorToolsListData],
+    response_model_exclude_unset=True,
+)
 async def list_tools(
     connector_id: str, request: Request, settings=Depends(get_settings)
 ) -> Any:
@@ -859,7 +945,7 @@ async def list_tools(
     from src.agent_config.store import connector_tool_effective_mode
 
     rows = await run_in_threadpool(_store().list_connector_tools, connector_id)
-    return success_envelope(
+    return success_payload(
         {
             "connector_id": connector_id,
             "source": definition.source,
@@ -886,7 +972,12 @@ async def list_tools(
     )
 
 
-@router.post("/{connector_id}/enabled", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{connector_id}/enabled",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorEnabledData],
+    response_model_exclude_unset=True,
+)
 async def set_connector_enabled(
     connector_id: str,
     request: Request,
@@ -916,7 +1007,7 @@ async def set_connector_enabled(
             f"connector {connector_id!r} has no row yet — connect it first",
             http_status=404,
         ) from e
-    return success_envelope(
+    return success_payload(
         {"connector_id": connector_id, "enabled": enabled}, request=request
     )
 
@@ -957,6 +1048,8 @@ def _validate_mode_value(payload: dict[str, Any]) -> Optional[str]:
 @router.post(
     "/{connector_id}/tools/{tool_name}/mode",
     dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorToolModeData],
+    response_model_exclude_unset=True,
 )
 async def set_tool_mode(
     connector_id: str,
@@ -993,7 +1086,7 @@ async def set_tool_mode(
             f"{connector_id!r} — sync the connector first",
             http_status=404,
         ) from e
-    return success_envelope(
+    return success_payload(
         {
             "connector_id": connector_id,
             "tool_name": tool_name,
@@ -1007,7 +1100,10 @@ async def set_tool_mode(
 
 
 @router.post(
-    "/{connector_id}/tools/bulk_mode", dependencies=[Depends(verify_cf_access)]
+    "/{connector_id}/tools/bulk_mode",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorBulkToolModeData],
+    response_model_exclude_unset=True,
 )
 async def bulk_set_tool_mode(
     connector_id: str,
@@ -1039,7 +1135,7 @@ async def bulk_set_tool_mode(
             connector_id, mode, crud_type=crud_type
         )
     )
-    return success_envelope(
+    return success_payload(
         {
             "connector_id": connector_id,
             "mode": mode,
@@ -1051,7 +1147,10 @@ async def bulk_set_tool_mode(
 
 
 @router.post(
-    "/{connector_id}/tools/purge_orphans", dependencies=[Depends(verify_cf_access)]
+    "/{connector_id}/tools/purge_orphans",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorPurgeOrphansData],
+    response_model_exclude_unset=True,
 )
 async def purge_orphan_tools(
     connector_id: str, request: Request, settings=Depends(get_settings)
@@ -1070,12 +1169,17 @@ async def purge_orphan_tools(
     purged = await run_in_threadpool(
         _store().purge_orphan_connector_tools, connector_id
     )
-    return success_envelope(
+    return success_payload(
         {"connector_id": connector_id, "purged": purged}, request=request
     )
 
 
-@router.post("/{connector_id}/preprocess", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{connector_id}/preprocess",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorPreprocessData],
+    response_model_exclude_unset=True,
+)
 async def set_preprocess_enabled(
     connector_id: str,
     request: Request,
@@ -1108,13 +1212,16 @@ async def set_preprocess_enabled(
             f"connector {connector_id!r} has no row yet — connect it first",
             http_status=404,
         ) from e
-    return success_envelope(
+    return success_payload(
         {"connector_id": connector_id, "preprocess_enabled": enabled}, request=request
     )
 
 
 @router.post(
-    "/{connector_id}/tools/{tool_name}/invoke", dependencies=[Depends(verify_cf_access)]
+    "/{connector_id}/tools/{tool_name}/invoke",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorToolInvokeData],
+    response_model_exclude_unset=True,
 )
 async def invoke_tool(
     connector_id: str,
@@ -1195,13 +1302,18 @@ async def invoke_tool(
         raise APIError("E_CONNECTOR_BUSY", str(e), http_status=409) from e
     except ConnectorError as e:
         _raise_from_connector_error(e)
-    return success_envelope(
+    return success_payload(
         {"connector_id": connector_id, "tool_name": tool_name, **result},
         request=request,
     )
 
 
-@router.post("/{connector_id}/disconnect", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{connector_id}/disconnect",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorDisconnectData],
+    response_model_exclude_unset=True,
+)
 async def disconnect(
     connector_id: str,
     request: Request,
@@ -1256,7 +1368,7 @@ async def disconnect(
         deleted,
         purged,
     )
-    return success_envelope(
+    return success_payload(
         {"connector_id": connector_id, "deleted_credentials": deleted, "purged": purged},
         request=request,
     )

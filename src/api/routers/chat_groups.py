@@ -7,8 +7,16 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    ChatGroupConfigStateData,
+    ChatGroupMetricsData,
+    ChatGroupThreadCreateData,
+    ChatGroupThreadSummaryData,
+    ChatGroupTurnsData,
+    SuccessEnvelope,
+)
 from src.chat.db import parse_group_member_ids
 from src.chat.group_limits import (
     CHAIN_CAP_MAX,
@@ -76,7 +84,10 @@ def _require_id_list(value: Any, field: str) -> List[str]:
 
 
 @router.patch(
-    "/sessions/{session_id:int}/group-members", dependencies=[Depends(verify_cf_access)]
+    "/sessions/{session_id:int}/group-members",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatGroupConfigStateData],
+    response_model_exclude_unset=True,
 )
 async def patch_group_members(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
@@ -155,11 +166,14 @@ async def patch_group_members(
         config["judgeAgentId"] = None
         config["judgeScopeHash"] = None
         db.update_group_config(session_id, config)
-    return success_envelope(db.get_group_config(session_id), request=request, source="sqlite")
+    return success_payload(db.get_group_config(session_id), request=request, source="sqlite")
 
 
 @router.get(
-    "/sessions/{session_id:int}/group-turns", dependencies=[Depends(verify_cf_access)]
+    "/sessions/{session_id:int}/group-turns",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatGroupTurnsData],
+    response_model_exclude_unset=True,
 )
 async def get_group_turns(
     request: Request,
@@ -175,7 +189,7 @@ async def get_group_turns(
     ``since`` = 只要 ``started_at >= since`` 的行，renderer 恒传「最早一条落库消息的时间」，
     使清空历史后旧 meta 行不再回到对话里。未迁移的旧库 → 空结果。"""
     _require_group_session(session_id)
-    return success_envelope(
+    return success_payload(
         _chat_facade().get_chat_db().list_group_turns(
             session_id, limit=limit, before_id=before, since_ms=since
         ),
@@ -184,7 +198,12 @@ async def get_group_turns(
     )
 
 
-@router.get("/sessions/{session_id:int}/group-config", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/{session_id:int}/group-config",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatGroupConfigStateData],
+    response_model_exclude_unset=True,
+)
 async def get_group_config(request: Request, session_id: int):
     """群设置读面（g1，CHAT_DB v31）：``{modes, config}``。
 
@@ -192,12 +211,17 @@ async def get_group_config(request: Request, session_id: int):
     ``group_config_json`` 解析结果，NULL / 脏 JSON → ``{"v": 1}`` = 全取出厂默认（默认值单源在
     ``ai-gateway/groupFloors.ts``，服务端不抄一份数值）。非群会话 400。"""
     _require_group_session(session_id)
-    return success_envelope(
+    return success_payload(
         _chat_facade().get_chat_db().get_group_config(session_id), request=request, source="sqlite"
     )
 
 
-@router.put("/sessions/{session_id:int}/group-config", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/sessions/{session_id:int}/group-config",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatGroupConfigStateData],
+    response_model_exclude_unset=True,
+)
 async def put_group_config(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -338,17 +362,22 @@ async def put_group_config(
     db.update_group_config(session_id, config)
     if modes:
         db.upsert_group_member_modes(session_id, modes)
-    return success_envelope(db.get_group_config(session_id), request=request, source="sqlite")
+    return success_payload(db.get_group_config(session_id), request=request, source="sqlite")
 
 
-@router.get("/sessions/{session_id:int}/group-metrics", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/{session_id:int}/group-metrics",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatGroupMetricsData],
+    response_model_exclude_unset=True,
+)
 async def get_group_metrics(request: Request, session_id: int):
     """群成本两指标 + 两个滚动窗口（g1，只读 ``ai_chat_group_turn``，design §6）。
 
     先于级联上线（红线 4：先量得出来再让 agent 互相唤醒）。指标口径见
     ``ChatDb.group_metrics``；未迁移的旧库返空窗口而不是报错。"""
     _require_group_session(session_id)
-    return success_envelope(
+    return success_payload(
         _chat_facade().get_chat_db().group_metrics(session_id), request=request, source="sqlite"
     )
 
@@ -408,7 +437,12 @@ def _thread_summary(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-@router.post("/sessions/{session_id:int}/threads", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/sessions/{session_id:int}/threads",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatGroupThreadCreateData],
+    response_model_exclude_unset=True,
+)
 async def create_group_thread(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -453,7 +487,7 @@ async def create_group_thread(
     existing = db.find_thread_by_root(session_id, root_message_id)
     if existing is not None:
         # 幂等：「开话题」与「进已有话题」是同一个动作，重复 POST 返回已有的那个（不是 409）。
-        return success_envelope(
+        return success_payload(
             {
                 "sessionId": int(existing["id"]),
                 "rootMessageId": root_message_id,
@@ -485,7 +519,7 @@ async def create_group_thread(
         winner = db.find_thread_by_root(session_id, root_message_id)
         if winner is None:
             raise
-        return success_envelope(
+        return success_payload(
             {
                 "sessionId": int(winner["id"]),
                 "rootMessageId": root_message_id,
@@ -494,21 +528,26 @@ async def create_group_thread(
             request=request,
             source="sqlite",
         )
-    return success_envelope(
+    return success_payload(
         {"sessionId": thread_id, "rootMessageId": root_message_id, "title": title},
         request=request,
         source="sqlite",
     )
 
 
-@router.get("/sessions/{session_id:int}/threads", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/{session_id:int}/threads",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatGroupThreadSummaryData]],
+    response_model_exclude_unset=True,
+)
 async def list_group_threads(request: Request, session_id: int):
     """列本群的话题（新→旧）→ ``GroupThreadSummary[]``（形状见 shared/chat_model.ts）。
 
     子群 / 话题上调用返回 ``[]``（它们底下不可能有话题）—— 读面不因此报错。"""
     _require_group_session(session_id)
     items = [_thread_summary(row) for row in _chat_facade().get_chat_db().list_threads(session_id)]
-    return success_envelope(
+    return success_payload(
         items, request=request, source="sqlite", meta_extra={"count": len(items)}
     )
 

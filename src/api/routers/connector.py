@@ -43,6 +43,7 @@ from src.api.routers.connector_composio import get_composio_entry
 from src.api.routers.connector_composio import router as _composio_router
 from src.api.routers.connector_crud import list_connectors
 from src.api.routers.connector_crud import router as _crud_router
+from src.api.schemas import ConnectorsListData, SuccessEnvelope
 
 router = APIRouter(prefix="/api/connector", tags=["connector"])
 router.add_api_route(
@@ -50,6 +51,8 @@ router.add_api_route(
     list_connectors,
     methods=["GET"],
     dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorsListData],
+    response_model_exclude_unset=True,
 )
 router.include_router(_browser_router)
 router.include_router(_composio_router)

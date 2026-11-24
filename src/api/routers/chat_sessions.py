@@ -6,8 +6,18 @@ from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    ChatDeletedCountData,
+    ChatDeletedFlagData,
+    ChatMessageData,
+    ChatSessionData,
+    ChatSessionListItemData,
+    ChatToolCallData,
+    ChatUpdatedData,
+    SuccessEnvelope,
+)
 
 router = APIRouter()
 
@@ -22,7 +32,12 @@ def _chat_facade():
 # 约束已能挡住 "all"（非 int 不匹配），此处顺序仅为可读性 + 双保险。
 
 
-@router.get("/sessions/all", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/all",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatSessionListItemData]],
+    response_model_exclude_unset=True,
+)
 async def list_all_sessions(
     request: Request,
     include_archived: bool = Query(False),
@@ -106,55 +121,80 @@ async def list_all_sessions(
         }
         for s in summaries
     ]
-    return success_envelope(
+    return success_payload(
         items, request=request, source="sqlite", meta_extra={"count": len(items)}
     )
 
 
-@router.get("/sessions", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatSessionData]],
+    response_model_exclude_unset=True,
+)
 async def list_sessions(request: Request, email_id: int = Query(..., alias="emailId")):
     """某邮件的 chat sessions（按 updated_at 倒序）。镜像 chat:listSessions → ChatSession[]。"""
     sessions = _chat_facade().get_chat_db().list_sessions_for_email(email_id)
-    return success_envelope(
+    return success_payload(
         sessions, request=request, source="sqlite", meta_extra={"count": len(sessions)}
     )
 
 
 # 路由顺序：静态 /sessions/general 须在动态 /sessions/{id:int} 之前（``:int`` 已挡住非 int，
 # 此处仍显式置前作双保险）。
-@router.get("/sessions/general", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/general",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatSessionData]],
+    response_model_exclude_unset=True,
+)
 async def list_general_sessions(request: Request):
     """P2c — general（无邮件 context）sessions（按 updated_at 倒序）。镜像 listGeneralSessions
     → ChatSession[]。general session 绝不漏进某封邮件 sidebar（与 /sessions?emailId= 分开）。"""
     sessions = _chat_facade().get_chat_db().list_general_sessions()
-    return success_envelope(
+    return success_payload(
         sessions, request=request, source="sqlite", meta_extra={"count": len(sessions)}
     )
 
 
 
 
-@router.get("/sessions/{session_id:int}/messages", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/{session_id:int}/messages",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatMessageData]],
+    response_model_exclude_unset=True,
+)
 async def list_messages(request: Request, session_id: int):
     """某 session 的全部消息（按 created_at/id 升序）。镜像 chat:listMessages → ChatMessage[]。"""
     _chat_facade()._require_session_in_scope(request, session_id)
     messages = _chat_facade().get_chat_db().list_messages(session_id)
-    return success_envelope(
+    return success_payload(
         messages, request=request, source="sqlite", meta_extra={"count": len(messages)}
     )
 
 
-@router.get("/messages/{message_id:int}/tool-calls", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/messages/{message_id:int}/tool-calls",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ChatToolCallData]],
+    response_model_exclude_unset=True,
+)
 async def list_tool_calls(request: Request, message_id: int):
     """某 assistant 消息的工具调用审计。镜像 chat:listToolCalls → ChatToolCall[]。无 tool_use 返 []。"""
     calls = _chat_facade().get_chat_db().list_tool_calls_for_message(message_id)
-    return success_envelope(
+    return success_payload(
         calls, request=request, source="sqlite", meta_extra={"count": len(calls)}
     )
 
 
 
-@router.post("/sessions", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/sessions",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatSessionData],
+    response_model_exclude_unset=True,
+)
 async def open_session(request: Request, body: Optional[Dict[str, Any]] = None):
     """getOrCreateSession：复用既有 session 或新建。镜像 chat:getOrCreateSession → ChatSession。
     body = OpenSessionInput（camelCase；anchorType: 'email'|'general'|'matter'，缺省 'email'）。"""
@@ -168,19 +208,29 @@ async def open_session(request: Request, body: Optional[Dict[str, Any]] = None):
         anchor_type=anchor_type,
         matter_id=matter_id,
     )
-    return success_envelope(session, request=request, source="sqlite")
+    return success_payload(session, request=request, source="sqlite")
 
 
 
-@router.post("/sessions/new", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/sessions/new",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatSessionData],
+    response_model_exclude_unset=True,
+)
 async def new_session(request: Request, body: Optional[Dict[str, Any]] = None):
     """校验与写入全在 create_session_validated；这里只取 body → 调它 → 包 envelope。"""
-    return success_envelope(
+    return success_payload(
         await _chat_facade().create_session_validated(body or {}), request=request, source="sqlite"
     )
 
 
-@router.get("/sessions/{session_id:int}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sessions/{session_id:int}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Optional[ChatSessionData]],
+    response_model_exclude_unset=True,
+)
 async def get_session(request: Request, session_id: int):
     """单 session 行。镜像 chat_db getSession → ChatSession | null（data=null 当不存在，不 404）。
 
@@ -208,19 +258,29 @@ async def get_session(request: Request, session_id: int):
             "matter_public_id": row.get("public_id"),
             "matter_title": row.get("title"),
         }
-    return success_envelope(session, request=request, source="sqlite")
+    return success_payload(session, request=request, source="sqlite")
 
 
-@router.delete("/sessions/{session_id:int}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/sessions/{session_id:int}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatDeletedFlagData],
+    response_model_exclude_unset=True,
+)
 async def delete_session(request: Request, session_id: int):
     """deleteSession：删整个 session（其消息 + 工具调用经 FK CASCADE 连带删）。镜像 chat_db
     deleteSession（fire-and-forget，删不存在的 id 也返 {deleted: True}）。3c-2 补：cutover 后
     renderer ChatRuntime.deleteSession 经此删（取代 electron chat:deleteSession IPC）。"""
     _chat_facade().get_chat_db().delete_session(session_id)
-    return success_envelope({"deleted": True}, request=request, source="sqlite")
+    return success_payload({"deleted": True}, request=request, source="sqlite")
 
 
-@router.patch("/sessions/{session_id:int}/title", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/sessions/{session_id:int}/title",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
 async def update_session_title(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -231,20 +291,30 @@ async def update_session_title(
     if not isinstance(title, str):
         raise APIError("E_INVALID_ARG", "title requires title:str", source="sqlite")
     _chat_facade().get_chat_db().update_session_title(session_id, title)
-    return success_envelope({"updated": True}, request=request, source="sqlite")
+    return success_payload({"updated": True}, request=request, source="sqlite")
 
 
 
-@router.patch("/sessions/{session_id:int}/read", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/sessions/{session_id:int}/read",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
 async def update_session_read(request: Request, session_id: int):
     """markSessionRead（harness-chat lane A B4，task 07-15）：置 last_read_at=now（ai_chat.db v20）。
     未读徽标判定 = updated_at > last_read_at；刻意不 bump updated_at（已读不重排历史）。
     改不存在的 id / pre-v20 库缺列均静默返 {updated: True}（best-effort UX 面，绝不 500）。"""
     _chat_facade().get_chat_db().update_session_last_read(session_id)
-    return success_envelope({"updated": True}, request=request, source="sqlite")
+    return success_payload({"updated": True}, request=request, source="sqlite")
 
 
-@router.patch("/sessions/{session_id:int}/model", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/sessions/{session_id:int}/model",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
 async def update_session_model(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -259,10 +329,15 @@ async def update_session_model(
     if model is not None and not isinstance(model, str):
         raise APIError("E_INVALID_ARG", "model requires model:str|null", source="sqlite")
     _chat_facade().get_chat_db().update_session_model(session_id, model or None)
-    return success_envelope({"updated": True}, request=request, source="sqlite")
+    return success_payload({"updated": True}, request=request, source="sqlite")
 
 
-@router.patch("/sessions/{session_id:int}/archived", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/sessions/{session_id:int}/archived",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
 async def update_session_archived(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -273,10 +348,15 @@ async def update_session_archived(
     if not isinstance(archived, bool):
         raise APIError("E_INVALID_ARG", "archived requires archived:bool", source="sqlite")
     _chat_facade().get_chat_db().update_session_archived(session_id, archived)
-    return success_envelope({"updated": True}, request=request, source="sqlite")
+    return success_payload({"updated": True}, request=request, source="sqlite")
 
 
-@router.patch("/sessions/{session_id:int}/pinned", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/sessions/{session_id:int}/pinned",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
 async def update_session_pinned(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -286,10 +366,15 @@ async def update_session_pinned(
     if not isinstance(pinned, bool):
         raise APIError("E_INVALID_ARG", "pinned requires pinned:bool", source="sqlite")
     _chat_facade().get_chat_db().update_session_pinned(session_id, pinned)
-    return success_envelope({"updated": True}, request=request, source="sqlite")
+    return success_payload({"updated": True}, request=request, source="sqlite")
 
 
-@router.patch("/sessions/{session_id:int}/starred", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/sessions/{session_id:int}/starred",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
 async def update_session_starred(
     request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
 ):
@@ -299,17 +384,19 @@ async def update_session_starred(
     if not isinstance(starred, bool):
         raise APIError("E_INVALID_ARG", "starred requires starred:bool", source="sqlite")
     _chat_facade().get_chat_db().update_session_starred(session_id, starred)
-    return success_envelope({"updated": True}, request=request, source="sqlite")
+    return success_payload({"updated": True}, request=request, source="sqlite")
 
 
 @router.delete(
     "/sessions/{session_id:int}/messages/from/{from_message_id:int}",
     dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatDeletedCountData],
+    response_model_exclude_unset=True,
 )
 async def delete_messages_from(request: Request, session_id: int, from_message_id: int):
     """deleteMessagesFromId：删 from_message_id 及之后所有消息（行内编辑重跑）。镜像 chat_db
     deleteMessagesFromId → {deleted: count}。"""
     count = _chat_facade().get_chat_db().delete_messages_from_id(session_id, from_message_id)
-    return success_envelope({"deleted": count}, request=request, source="sqlite")
+    return success_payload({"deleted": count}, request=request, source="sqlite")
 
 

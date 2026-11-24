@@ -10,10 +10,16 @@ from fastapi.responses import HTMLResponse
 from loguru import logger
 from starlette.concurrency import run_in_threadpool
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
 from src.api.routers.connector_common import _connector_def, _require_enabled
+from src.api.schemas import (
+    ComposioKeyClearData,
+    ComposioKeyStatusData,
+    ConnectorOAuthStartData,
+    SuccessEnvelope,
+)
 
 router = APIRouter()
 
@@ -39,7 +45,12 @@ def get_composio_entry(connector_id: str):
 
 
 
-@router.post("/composio/key", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/composio/key",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ComposioKeyStatusData],
+    response_model_exclude_unset=True,
+)
 async def set_composio_key(
     request: Request,
     payload: dict[str, Any] = Body(...),
@@ -58,10 +69,15 @@ async def set_composio_key(
         raise APIError("E_INVALID_ARG", "api_key must be a non-empty string", http_status=400)
     await run_in_threadpool(composio.set_api_key, api_key)
     logger.info("[composio] api key updated (value never logged)")
-    return success_envelope(await run_in_threadpool(composio.api_key_status), request=request)
+    return success_payload(await run_in_threadpool(composio.api_key_status), request=request)
 
 
-@router.delete("/composio/key", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/composio/key",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ComposioKeyClearData],
+    response_model_exclude_unset=True,
+)
 async def clear_composio_key(request: Request, settings=Depends(get_settings)) -> Any:
     """删掉 Composio API key（幂等）。connector 行与 session id **不动** —— 重新填即可用。"""
     _require_enabled(settings)
@@ -69,7 +85,7 @@ async def clear_composio_key(request: Request, settings=Depends(get_settings)) -
 
     deleted = await run_in_threadpool(composio.clear_api_key)
     status = await run_in_threadpool(composio.api_key_status)
-    return success_envelope({**status, "deleted": deleted}, request=request)
+    return success_payload({**status, "deleted": deleted}, request=request)
 
 
 
@@ -121,7 +137,12 @@ _CALLBACK_404_HTML = (
 )
 
 
-@router.post("/{connector_id}/oauth/start", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{connector_id}/oauth/start",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ConnectorOAuthStartData],
+    response_model_exclude_unset=True,
+)
 async def oauth_start(
     connector_id: str, request: Request, settings=Depends(get_settings)
 ) -> Any:
@@ -197,7 +218,7 @@ async def oauth_start(
         ) from None
     if flow.error is not None:
         raise APIError("E_CONNECTOR_OAUTH", flow.error, http_status=502)
-    return success_envelope(
+    return success_payload(
         {
             "connector_id": connector_id,
             "authorize_url": flow.auth_url,
