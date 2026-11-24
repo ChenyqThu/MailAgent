@@ -20,7 +20,7 @@ class AdminHealthData(BaseModel):
 
     model_config = {"extra": "allow"}
 
-    db_path: str
+    db_path: Optional[str] = None
     db_accessible: bool
     db_version: Optional[int] = None
     db_version_expected: int
@@ -65,6 +65,7 @@ class AdminStatsData(BaseModel):
     sync_store: Optional[SyncStoreSection] = None
     handlers: Optional[dict[str, Any]] = None
     v4_rollout: Optional[dict[str, Any]] = None
+    outbox: Optional[dict[str, Any]] = None
 
 
 # --- dead letter ------------------------------------------------------------
@@ -143,6 +144,11 @@ class DavMailHealthData(BaseModel):
     # 老后端未写键)。
     imap_login_ok: Optional[bool] = None
     consecutive_login_failures: int = 0
+    login_fail_threshold: Optional[int] = None
+    folder_size_limit_status: Optional[str] = None
+    folder_size_limit_path: Optional[str] = None
+    folder_size_limit_desired: Optional[int] = None
+    folder_size_limit_file_value: Optional[int] = None
     # token.dat 距今天数, 纯信息 (每小时随 refresh 重写, 不参与分级)。
     token_age_days: Optional[float] = None
     token_mtime_iso: Optional[str] = None

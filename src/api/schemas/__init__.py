@@ -27,32 +27,49 @@ from __future__ import annotations
 from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.email import (
     AIPriority,
+    ArchivePlan,
     ArchiveResult,
     BodyFormat,
+    ComposeAttachmentStageResult,
     ComposeMode,
+    ContactSuggestResult,
+    ContactSuggestion,
+    DeleteDraftResult,
     DraftPlanResult,
     DraftResult,
+    EmailAIFieldsItem,
     EmailBody,
     EmailBodySummary,
     EmailGetAttachmentItem,
     EmailListItem,
     EmailRecord,
+    EnrichedEmailItem,
     FlagOutboxEntry,
     FlagPayload,
+    FlagPlan,
     FlagResult,
     Lang,
+    MailboxSummaryItem,
+    MoveResult,
+    PinResult,
     PinnedIds,
+    ReplySuggestionResult,
     ResyncPlan,
     ResyncResult,
     SearchHit,
     SearchResult,
     SendResult,
+    SetAIFieldsResult,
     SyncStatus,
 )
 from src.api.schemas.attachment import (
+    AttachmentConvertData,
     AttachmentItem,
+    AttachmentSearchData,
+    AttachmentSearchHit,
     AttachmentTextResponse,
     ThreadAttachmentItem,
+    ThreadAttachmentsData,
 )
 from src.api.schemas.admin import (
     AdminHealthData,
@@ -60,6 +77,7 @@ from src.api.schemas.admin import (
     CleanupDeadLetterResult,
     DavMailHealthData,
     DavMailLevel,
+    DeadLetterDeleteResult,
     DeadLetterItem,
     DeadLetterRetryResult,
     SyncStoreSection,
@@ -68,20 +86,48 @@ from src.api.schemas.admin import (
 )
 from src.api.schemas.llm import (
     LlmCost,
+    LlmModelsData,
     LlmRunData,
     LlmSelfTestData,
     LlmStatsData,
 )
 from src.api.schemas.calendar import (
+    AgendaEntry,
     CalendarEventDetail,
     CalendarEventGetData,
     CalendarEventsListData,
     CalendarEventSource,
     CalendarFilters,
     CalendarOccurrence,
+    CalendarRsvpData,
     CalendarSyncStateItem,
     CalendarSyncStatusData,
+    CalendarSyncTriggerData,
     CalendarWindow,
+    CalendarWriteResultData,
+    EmailCalendarLink,
+    EventSourceEmail,
+)
+from src.api.schemas.davmail import (
+    DavMailReauthCompleteData,
+    DavMailReauthStage,
+    DavMailReauthStartData,
+)
+from src.api.schemas.jobs import (
+    JobDetailData,
+    JobEnqueueData,
+    JobStatus,
+)
+from src.api.schemas.kos import (
+    KosDailyBucket,
+    KosHealthSnapshot,
+    KosStatsData,
+)
+from src.api.schemas.today import (
+    TodayData,
+    TodayOperationData,
+    TodayReplyItem,
+    TodayReplyLink,
 )
 from src.api.schemas.ai import (
     DeleteCachedResult,
@@ -99,28 +145,42 @@ __all__ = [
     "SuccessEnvelope",
     # email
     "SyncStatus", "AIPriority", "Lang", "BodyFormat", "ComposeMode",
-    "EmailListItem", "EmailBodySummary", "EmailGetAttachmentItem", "EmailRecord",
+    "EmailListItem", "EnrichedEmailItem", "MailboxSummaryItem", "EmailAIFieldsItem",
+    "EmailBodySummary", "EmailGetAttachmentItem", "EmailRecord",
     "EmailBody", "SearchHit", "SearchResult",
+    "ContactSuggestion", "ContactSuggestResult",
     "ResyncPlan", "ResyncResult",
-    "FlagPayload", "FlagOutboxEntry", "FlagResult",
-    "ArchiveResult",
-    "DraftPlanResult", "DraftResult", "SendResult",
-    "PinnedIds",
+    "FlagPayload", "FlagOutboxEntry", "FlagResult", "FlagPlan",
+    "ArchivePlan", "ArchiveResult", "MoveResult",
+    "ComposeAttachmentStageResult", "DraftPlanResult", "DraftResult",
+    "DeleteDraftResult", "SendResult",
+    "PinnedIds", "PinResult", "ReplySuggestionResult", "SetAIFieldsResult",
     # attachment
-    "AttachmentItem", "ThreadAttachmentItem", "AttachmentTextResponse",
+    "AttachmentSearchHit", "AttachmentSearchData",
+    "AttachmentItem", "ThreadAttachmentItem", "ThreadAttachmentsData",
+    "AttachmentTextResponse", "AttachmentConvertData",
     # admin
     "AdminHealthData", "SyncStoreSection", "AdminStatsData",
-    "DeadLetterItem", "DeadLetterRetryResult", "CleanupDeadLetterResult",
+    "DeadLetterItem", "DeadLetterRetryResult", "DeadLetterDeleteResult",
+    "CleanupDeadLetterResult",
     "DavMailLevel", "DavMailHealthData",
     "SystemAlertItem", "SystemAlertsData",
     # llm
-    "LlmRunData", "LlmCost", "LlmStatsData", "LlmSelfTestData",
+    "LlmModelsData", "LlmRunData", "LlmCost", "LlmStatsData", "LlmSelfTestData",
     # calendar
     "CalendarEventSource",
     "CalendarOccurrence", "CalendarWindow", "CalendarFilters",
     "CalendarEventsListData",
     "CalendarEventDetail", "CalendarEventGetData",
+    "EmailCalendarLink", "EventSourceEmail",
     "CalendarSyncStateItem", "CalendarSyncStatusData",
+    "AgendaEntry", "CalendarSyncTriggerData",
+    "CalendarWriteResultData", "CalendarRsvpData",
+    # davmail / jobs / kos / today
+    "DavMailReauthStartData", "DavMailReauthStage", "DavMailReauthCompleteData",
+    "JobStatus", "JobEnqueueData", "JobDetailData",
+    "KosHealthSnapshot", "KosDailyBucket", "KosStatsData",
+    "TodayReplyLink", "TodayReplyItem", "TodayData", "TodayOperationData",
     # ai / translation
     "TargetLang", "TranslationSource", "TranslationSegment", "TranslationCache",
     "TranslationSaveRequest", "TranslationSaveResponse",

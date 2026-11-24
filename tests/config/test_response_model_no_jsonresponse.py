@@ -30,7 +30,17 @@ def _has_success_envelope_response_model(call: ast.Call) -> bool:
     return False
 
 
-def _find_banned_calls(func_node: ast.AST) -> list[str]:
+def _find_banned_calls(
+    func_node: ast.AST,
+    funcs_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef],
+    visited: set[str] | None = None,
+) -> list[str]:
+    """递归扫描路由函数及其同模块直接 helper 中的 JSONResponse/success_envelope 调用."""
+    if visited is None:
+        visited = set()
+        if isinstance(func_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            visited.add(func_node.name)
+
     hits: list[str] = []
     for child in ast.walk(func_node):
         if isinstance(child, ast.Call):
@@ -41,6 +51,14 @@ def _find_banned_calls(func_node: ast.AST) -> list[str]:
                 name = child.func.attr
             if name in ("success_envelope", "JSONResponse"):
                 hits.append(f"L{child.lineno}:{name}()")
+            elif isinstance(child.func, ast.Name) and child.func.id in funcs_by_name:
+                helper_name = child.func.id
+                if helper_name not in visited:
+                    visited.add(helper_name)
+                    for sub_hit in _find_banned_calls(
+                        funcs_by_name[helper_name], funcs_by_name, visited
+                    ):
+                        hits.append(f"{helper_name}->{sub_hit}")
     return hits
 
 
@@ -53,14 +71,18 @@ def test_response_model_routes_never_bypass_validation_with_jsonresponse():
         src = py_path.read_text(encoding="utf-8")
         tree = ast.parse(src, filename=str(py_path))
 
-        funcs_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+        funcs_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {
+            node.name: node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                funcs_by_name[node.name] = node
                 for dec in node.decorator_list:
                     if isinstance(dec, ast.Call) and _has_success_envelope_response_model(dec):
                         checked_routes += 1
-                        banned = _find_banned_calls(node)
+                        banned = _find_banned_calls(node, funcs_by_name)
                         if banned:
                             violations.append(
                                 f"{py_path.name}:{node.name} -> {', '.join(banned)}"
@@ -83,14 +105,16 @@ def test_response_model_routes_never_bypass_validation_with_jsonresponse():
                     if kw.arg == "endpoint" and isinstance(kw.value, ast.Name):
                         target_fn = funcs_by_name.get(kw.value.id)
                 if target_fn is not None:
-                    banned = _find_banned_calls(target_fn)
+                    banned = _find_banned_calls(target_fn, funcs_by_name)
                     if banned:
                         violations.append(
                             f"{py_path.name}:{target_fn.name} (add_api_route) -> {', '.join(banned)}"
                         )
 
-    # Canary: at least contacts(27) + ai(2) + notifications(9) + folder(9) + history_sync(3) = 50
-    assert checked_routes >= 50, f"expected >=50 SuccessEnvelope routes, got {checked_routes}"
+    # Canary: 16 covered routers (contacts 26 + ai 3 + notifications 9 + folder 9
+    # + history_sync 3 + contact_agent 1 + admin 8 + llm 4 + davmail 2 + today 3
+    # + jobs 2 + kos 1 + attachment 5 + email_views 5 + email 20 + calendar 19 = 120)
+    assert checked_routes >= 120, f"expected >=120 SuccessEnvelope routes, got {checked_routes}"
     assert not violations, (
         "response_model=SuccessEnvelope[...] routes must return dict via success_payload(), "
         f"never JSONResponse/success_envelope(): {violations}"

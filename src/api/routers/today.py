@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING, Optional
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
+from src.api.schemas import SuccessEnvelope, TodayData, TodayOperationData
 from src.today.aggregate import REPLY_LIMIT, build_today
 from src.today.service import dismiss_replies, undo_dismissal
 
@@ -31,7 +32,12 @@ if TYPE_CHECKING:  # pragma: no cover
 router = APIRouter(prefix="/api", tags=["today"])
 
 
-@router.get("/today", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/today",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[TodayData],
+    response_model_exclude_unset=True,
+)
 async def get_today(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -76,7 +82,7 @@ async def get_today(
         zone=zone,
         reply_limit=reply_limit,
     )
-    return success_envelope(
+    return success_payload(
         data,
         request=request,
         source="sqlite",
@@ -94,18 +100,28 @@ class UndoDismissalBody(BaseModel):
     operationId: str = Field(min_length=1, max_length=64)
 
 
-@router.post("/today/reply/dismiss", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/today/reply/dismiss",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[TodayOperationData],
+    response_model_exclude_unset=True,
+)
 async def dismiss_today_replies(request: Request, body: DismissRepliesBody,
                                 cfg: "Config" = Depends(get_settings)):
     try:
         data = await asyncio.to_thread(dismiss_replies, str(cfg.sync_store_db_path), body.internalIds)
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
-@router.post("/today/reply/undo", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/today/reply/undo",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[TodayOperationData],
+    response_model_exclude_unset=True,
+)
 async def undo_today_reply_dismissal(request: Request, body: UndoDismissalBody,
                                     cfg: "Config" = Depends(get_settings)):
     data = await asyncio.to_thread(undo_dismissal, str(cfg.sync_store_db_path), body.operationId)
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")

@@ -103,7 +103,7 @@ export interface CalendarEventDetail {
   response_status: string
   url: string
   calendar_name: string
-  source: string
+  source: CalendarEventSource
   notion_page_id: string | null
   related_email_internal_id: number | null
   ics_raw: string

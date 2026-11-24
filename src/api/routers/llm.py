@@ -22,9 +22,16 @@ from typing import TYPE_CHECKING, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_repository, get_service_ctx, get_settings
+from src.api.schemas import (
+    LlmModelsData,
+    LlmRunData,
+    LlmSelfTestData,
+    LlmStatsData,
+    SuccessEnvelope,
+)
 from src.services.errors import ServiceError
 from src.services.guards import Actor
 from src.services.llm_service import LlmService
@@ -116,7 +123,11 @@ def _resolve_translate_credentials() -> tuple[str, str]:
     return api_base, api_key
 
 
-@router.get("/models")
+@router.get(
+    "/models",
+    response_model=SuccessEnvelope[LlmModelsData],
+    response_model_exclude_unset=True,
+)
 async def list_upstream_models(
     request: Request,
     refresh: bool = Query(False),
@@ -151,7 +162,7 @@ async def list_upstream_models(
         api_key = (getattr(cfg, "llm_api_key", None) or "").strip()
 
     if not api_base:
-        return success_envelope(
+        return success_payload(
             {"models": [], "cached": False, "cached_at": None, "error": "api_base_not_configured"},
             request=request,
             source="upstream",
@@ -165,7 +176,7 @@ async def list_upstream_models(
         and (now - cache_entry["cached_at"]) < _MODELS_CACHE_TTL_SEC
     )
     if use_cache:
-        return success_envelope(
+        return success_payload(
             {
                 "models": cache_entry["models"],
                 "cached": True,
@@ -181,7 +192,7 @@ async def list_upstream_models(
     except Exception:  # noqa: BLE001 — best-effort; _fetch_upstream_models should not raise
         models = []
     _models_cache[provider] = {"models": models, "cached_at": now, "error": None}
-    return success_envelope(
+    return success_payload(
         {"models": models, "cached": False, "cached_at": now, "error": None},
         request=request,
         source="upstream",
@@ -214,7 +225,11 @@ def _raise_from_service_error(exc: ServiceError) -> None:
 # ============================================================
 # GET /api/llm/stats?days=7  (读, 直查 llm_processing)
 # ============================================================
-@router.get("/stats")
+@router.get(
+    "/stats",
+    response_model=SuccessEnvelope[LlmStatsData],
+    response_model_exclude_unset=True,
+)
 async def llm_stats(
     request: Request,
     days: int = 7,
@@ -249,13 +264,17 @@ async def llm_stats(
         since_ts=since_ts,
         zero_cost=_zero_cost(),
     )
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ============================================================
 # POST /api/llm/run/{internal_id}  (写, subprocess)
 # ============================================================
-@router.post("/run/{internal_id}")
+@router.post(
+    "/run/{internal_id}",
+    response_model=SuccessEnvelope[LlmRunData],
+    response_model_exclude_unset=True,
+)
 async def llm_run(
     internal_id: int,
     request: Request,
@@ -295,13 +314,17 @@ async def llm_run(
         "writer_summary": result.writer_summary,
         "stored_at": result.stored_at,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ============================================================
 # GET /api/llm/selftest  (读, in-process LlmService — 不烧 token)
 # ============================================================
-@router.get("/selftest")
+@router.get(
+    "/selftest",
+    response_model=SuccessEnvelope[LlmSelfTestData],
+    response_model_exclude_unset=True,
+)
 async def llm_selftest(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -320,4 +343,4 @@ async def llm_selftest(
     (service 层没有进程退出码这个概念)。
     """
     data = LlmService(get_service_ctx()).selftest()
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")

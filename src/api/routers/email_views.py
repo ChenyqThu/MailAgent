@@ -37,9 +37,16 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from fastapi import APIRouter, Body, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_repository
+from src.api.schemas import (
+    EmailAIFieldsItem,
+    EmailListItem,
+    EnrichedEmailItem,
+    MailboxSummaryItem,
+    SuccessEnvelope,
+)
 from src.repository import email_views_repository as _ev_repo
 from src.mail.mailbox_semantics import (
     DRAFT_LABEL_VARIANTS,
@@ -358,7 +365,12 @@ def _build_enriched_order_by(
 ENRICHED_LIMIT_MAX = 3000  # 对齐 handlers/email.ts (前端 MAX_PAGES*PAGE_SIZE=3000)
 
 
-@router.get("/list-enriched", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/list-enriched",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[EnrichedEmailItem]],
+    response_model_exclude_unset=True,
+)
 async def list_enriched(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -541,7 +553,7 @@ async def list_enriched(
     rows = _ev_repo.query_rows(repo, sql, [*params, limit, offset])
 
     data = [_shape_enriched_item(r) for r in rows]
-    return success_envelope(
+    return success_payload(
         data,
         request=request,
         source="sqlite",
@@ -586,7 +598,12 @@ def _shape_enriched_item(row: Mapping[str, Any]) -> dict[str, Any]:
 # ===========================================================================
 
 
-@router.get("/mailboxes", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/mailboxes",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[MailboxSummaryItem]],
+    response_model_exclude_unset=True,
+)
 async def list_mailboxes(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -610,7 +627,7 @@ async def list_mailboxes(
         for r in rows
         if r["mailbox"]
     ]
-    return success_envelope(
+    return success_payload(
         data, request=request, source="sqlite", meta_extra={"count": len(data)}
     )
 
@@ -620,7 +637,12 @@ async def list_mailboxes(
 # ===========================================================================
 
 
-@router.get("/thread/{thread_id}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/thread/{thread_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[EmailListItem]],
+    response_model_exclude_unset=True,
+)
 async def list_by_thread(
     request: Request,
     thread_id: str,
@@ -634,7 +656,7 @@ async def list_by_thread(
     的 synced_only=True/DESC，那是 Notion fanout 专用语义)。空 thread_id → []。
     """
     if not thread_id:
-        return success_envelope(
+        return success_payload(
             [], request=request, source="sqlite", meta_extra={"count": 0}
         )
 
@@ -649,7 +671,7 @@ async def list_by_thread(
     rows = _ev_repo.query_rows(repo, sql, (thread_id,))
 
     data = [_shape_list_item(r) for r in rows]
-    return success_envelope(
+    return success_payload(
         data, request=request, source="sqlite", meta_extra={"count": len(data)}
     )
 
@@ -659,7 +681,12 @@ async def list_by_thread(
 # ===========================================================================
 
 
-@router.post("/threads", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/threads",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[dict[str, list[EmailListItem]]],
+    response_model_exclude_unset=True,
+)
 async def list_by_threads(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -676,7 +703,7 @@ async def list_by_threads(
     """
     thread_ids_raw = body.get("threadIds") if isinstance(body, dict) else None
     if not isinstance(thread_ids_raw, list):
-        return success_envelope(
+        return success_payload(
             {}, request=request, source="sqlite", meta_extra={"count": 0}
         )
     # de-dupe + 丢空 (保序无关，IN 集合)；不信任调用方预清洗。
@@ -687,7 +714,7 @@ async def list_by_threads(
             seen.add(t)
             ids.append(t)
     if not ids:
-        return success_envelope(
+        return success_payload(
             {}, request=request, source="sqlite", meta_extra={"count": 0}
         )
     # C10: cap the IN(...) batch size (de-duped count) before SQL.
@@ -711,7 +738,7 @@ async def list_by_threads(
         if not tid:
             continue
         out.setdefault(tid, []).append(item)
-    return success_envelope(
+    return success_payload(
         out, request=request, source="sqlite", meta_extra={"count": len(out)}
     )
 
@@ -721,7 +748,12 @@ async def list_by_threads(
 # ===========================================================================
 
 
-@router.post("/ai-fields", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/ai-fields",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[dict[str, EmailAIFieldsItem]],
+    response_model_exclude_unset=True,
+)
 async def ai_fields(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -744,7 +776,7 @@ async def ai_fields(
     """
     ids_raw = body.get("internalIds") if isinstance(body, dict) else None
     if not isinstance(ids_raw, list):
-        return success_envelope(
+        return success_payload(
             {}, request=request, source="sqlite", meta_extra={"count": 0}
         )
     seen: set[int] = set()
@@ -756,7 +788,7 @@ async def ai_fields(
             seen.add(n)
             ids.append(n)
     if not ids:
-        return success_envelope(
+        return success_payload(
             {}, request=request, source="sqlite", meta_extra={"count": 0}
         )
     # C10: cap the IN(...) batch size (de-duped count) before SQL.
@@ -804,7 +836,7 @@ async def ai_fields(
     out: dict[str, dict[str, Any]] = {}
     for r in rows:
         out[str(r["internal_id"])] = _shape_ai_fields(r)
-    return success_envelope(
+    return success_payload(
         out, request=request, source="sqlite", meta_extra={"count": len(out)}
     )
 

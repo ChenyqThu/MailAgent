@@ -14,9 +14,36 @@ JSON body, so there is no response model for them here — only the metadata lis
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
+
+
+class AttachmentSearchHit(BaseModel):
+    """One FTS5 / trigram LIKE hit in `GET /api/attachment/search`."""
+
+    attachment_id: int = Field(..., ge=0)
+    internal_id: int = Field(..., ge=0)
+    filename: str
+    content_type: Optional[str] = None
+    email_subject: str
+    email_sender: str
+    email_date: Optional[str] = None
+    email_mailbox: Optional[str] = None
+    snippet: Optional[str] = None
+    rank: Optional[float] = None
+    notion_page_id: Optional[str] = None
+    notion_url: Optional[str] = None
+
+
+class AttachmentSearchData(BaseModel):
+    """Data payload of `GET /api/attachment/search`."""
+
+    items: list[AttachmentSearchHit]
+    total_indexed: int = Field(..., ge=0)
+    mode: Literal["smart", "raw"]
+    has_more: bool
+    transformed_query: Optional[str] = None
 
 
 class AttachmentItem(BaseModel):
@@ -95,4 +122,29 @@ class AttachmentTextResponse(BaseModel):
     hint: Optional[str] = None
 
 
-__all__ = ["AttachmentItem", "ThreadAttachmentItem", "AttachmentTextResponse"]
+class ThreadAttachmentsData(BaseModel):
+    """Data payload of `GET /api/attachment/thread/{thread_id}`."""
+
+    thread_id: str
+    items: list[ThreadAttachmentItem]
+
+
+class AttachmentConvertData(BaseModel):
+    """Data payload of `POST /api/attachment/convert`."""
+
+    status: Literal["converted", "unsupported"]
+    markdown: Optional[str] = None
+    truncated: bool
+    extractor: Optional[str] = None
+    filename: str
+
+
+__all__ = [
+    "AttachmentSearchHit",
+    "AttachmentSearchData",
+    "AttachmentItem",
+    "ThreadAttachmentItem",
+    "ThreadAttachmentsData",
+    "AttachmentTextResponse",
+    "AttachmentConvertData",
+]

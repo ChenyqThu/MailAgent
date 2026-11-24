@@ -78,9 +78,21 @@ from typing import TYPE_CHECKING, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
+from src.api.schemas import (
+    AgendaEntry,
+    CalendarEventDetail,
+    CalendarOccurrence,
+    CalendarRsvpData,
+    CalendarSyncStateItem,
+    CalendarSyncTriggerData,
+    CalendarWriteResultData,
+    EmailCalendarLink,
+    EventSourceEmail,
+    SuccessEnvelope,
+)
 from src.calendar_sync._common import SOURCES_TRY_ORDER as _SOURCES_TRY_ORDER
 
 if TYPE_CHECKING:
@@ -132,7 +144,12 @@ def _parse_iso_date_opt(value: Optional[str], *, field: str) -> Optional[datetim
 # ===========================================================================
 
 
-@router.get("/events", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/events",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[CalendarOccurrence]],
+    response_model_exclude_unset=True,
+)
 async def list_events(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -190,7 +207,7 @@ async def list_events(
     # C7: 返裸 occurrences 数组 (CalendarEventOccurrence[]); 窗口/过滤元数据落 meta。
     # 注意 envelope 的 meta['source'] 恒为 'sqlite' (positional source=)，故 events 的
     # source **过滤器** 不能挂 meta['source'] (会覆盖)，挂 meta['filters'] 子对象。
-    return success_envelope(
+    return success_payload(
         data["events"],
         request=request,
         source="sqlite",
@@ -208,7 +225,12 @@ async def list_events(
 # ===========================================================================
 
 
-@router.get("/agenda", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/agenda",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[AgendaEntry]],
+    response_model_exclude_unset=True,
+)
 async def list_agenda(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -264,7 +286,7 @@ async def list_agenda(
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
 
-    return success_envelope(
+    return success_payload(
         data["entries"],
         request=request,
         source="sqlite",
@@ -325,7 +347,7 @@ async def _get_event_impl(
         raise APIError("E_INVALID_ARG", msg, source="sqlite") from exc
 
     # C7: 解开 service 的 {event: <row>} wrapper，返裸 detail (CalendarEventDetail)。
-    return success_envelope(data["event"], request=request, source="sqlite")
+    return success_payload(data["event"], request=request, source="sqlite")
 
 
 async def _event_source_email_impl(
@@ -351,10 +373,15 @@ async def _event_source_email_impl(
             "or emails synced before v34)",
             source="sqlite",
         ) from exc
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
-@router.get("/events/by-uid/source-email", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/events/by-uid/source-email",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[EventSourceEmail],
+    response_model_exclude_unset=True,
+)
 async def event_source_email_by_uid(
     request: Request,
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
@@ -363,7 +390,12 @@ async def event_source_email_by_uid(
     return await _event_source_email_impl(request, uid, cfg)
 
 
-@router.get("/events/by-uid", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/events/by-uid",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarEventDetail],
+    response_model_exclude_unset=True,
+)
 async def get_event_by_uid(
     request: Request,
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
@@ -377,7 +409,10 @@ async def get_event_by_uid(
 
 
 @router.get(
-    "/events/{event_id:path}/source-email", dependencies=[Depends(verify_cf_access)]
+    "/events/{event_id:path}/source-email",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[EventSourceEmail],
+    response_model_exclude_unset=True,
 )
 async def event_source_email(
     request: Request,
@@ -388,7 +423,12 @@ async def event_source_email(
     return await _event_source_email_impl(request, event_id, cfg)
 
 
-@router.get("/events/{event_id:path}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/events/{event_id:path}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarEventDetail],
+    response_model_exclude_unset=True,
+)
 async def get_event(
     request: Request,
     event_id: str,
@@ -408,7 +448,12 @@ async def get_event(
 # ===========================================================================
 
 
-@router.get("/email-link/{internal_id}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/email-link/{internal_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[EmailCalendarLink],
+    response_model_exclude_unset=True,
+)
 async def email_calendar_link(
     request: Request,
     internal_id: int,
@@ -432,7 +477,7 @@ async def email_calendar_link(
             hint="email has no meeting mapping (not an invite, or synced before v34)",
             source="sqlite",
         ) from exc
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ===========================================================================
@@ -440,7 +485,12 @@ async def email_calendar_link(
 # ===========================================================================
 
 
-@router.get("/sync-status", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/sync-status",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[CalendarSyncStateItem]],
+    response_model_exclude_unset=True,
+)
 async def sync_status(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -455,7 +505,7 @@ async def sync_status(
     svc = _build_service(cfg)
     data = svc.list_sync_states(worker_enabled=worker_enabled)
     # C7: 返裸 calendars 数组 (CalendarSyncStateItem[]); total/worker_enabled 落 meta。
-    return success_envelope(
+    return success_payload(
         data["calendars"],
         request=request,
         source="sqlite",
@@ -468,7 +518,12 @@ async def sync_status(
 # ===========================================================================
 
 
-@router.get("/names", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/names",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[str]],
+    response_model_exclude_unset=True,
+)
 async def calendar_names(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -481,7 +536,7 @@ async def calendar_names(
     """
     svc = _build_service(cfg)
     names = svc.list_calendar_names()
-    return success_envelope(
+    return success_payload(
         names,
         request=request,
         source="sqlite",
@@ -494,7 +549,12 @@ async def calendar_names(
 # ===========================================================================
 
 
-@router.post("/sync-trigger", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/sync-trigger",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarSyncTriggerData],
+    response_model_exclude_unset=True,
+)
 async def sync_trigger(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -561,7 +621,7 @@ async def sync_trigger(
         _publish_calendar_synced(
             calendar_name, upserted=upserted, soft_deleted=soft_deleted
         )
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -718,7 +778,12 @@ def _publish_calendar_synced(
 # ===========================================================================
 
 
-@router.post("/events", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/events",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def create_event(
     request: Request,
     cfg: "Config" = Depends(get_settings),
@@ -784,7 +849,7 @@ async def create_event(
 
     _audit_write(request, "create", uid=data.get("ical_uid"), summary=summary)
     _publish_calendar_synced(data.get("calendar_name"), upserted=1)
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -915,10 +980,15 @@ async def _update_event_impl(
 
     _audit_write(request, action, uid=event_id, recurrence_id=recurrence_id)
     _publish_calendar_synced(data.get("calendar_name"), upserted=1)
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.patch("/events/by-uid", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/events/by-uid",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def update_event_by_uid(
     request: Request,
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
@@ -927,7 +997,12 @@ async def update_event_by_uid(
     return await _update_event_impl(request, uid, cfg)
 
 
-@router.patch("/events/{event_id:path}", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/events/{event_id:path}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def update_event(
     request: Request,
     event_id: str,
@@ -976,10 +1051,15 @@ async def _delete_event_impl(
     _publish_calendar_synced(
         data.get("calendar_name") or calendar_name, soft_deleted=1
     )
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.delete("/events/by-uid", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/events/by-uid",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def delete_event_by_uid(
     request: Request,
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
@@ -989,7 +1069,12 @@ async def delete_event_by_uid(
     return await _delete_event_impl(request, uid, cfg, calendar_name)
 
 
-@router.delete("/events/{event_id:path}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/events/{event_id:path}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def delete_event(
     request: Request,
     event_id: str,
@@ -1084,10 +1169,15 @@ async def _event_rsvp_impl(
             to_email=result.get("to_email"),
         )
         _publish_calendar_synced(None, upserted=1)
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.post("/events/by-uid/rsvp", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/events/by-uid/rsvp",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarRsvpData],
+    response_model_exclude_unset=True,
+)
 async def event_rsvp_by_uid(
     request: Request,
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
@@ -1096,7 +1186,12 @@ async def event_rsvp_by_uid(
     return await _event_rsvp_impl(request, uid, cfg)
 
 
-@router.post("/events/{event_id:path}/rsvp", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/events/{event_id:path}/rsvp",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarRsvpData],
+    response_model_exclude_unset=True,
+)
 async def event_rsvp(
     request: Request,
     event_id: str,
@@ -1155,10 +1250,15 @@ async def _event_replay_impl(
 
     if not dry_run:
         _audit_write(request, "replay", uid=event_id, page_id=data.get("page_id"))
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.post("/events/by-uid/replay", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/events/by-uid/replay",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def event_replay_by_uid(
     request: Request,
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
@@ -1167,7 +1267,12 @@ async def event_replay_by_uid(
     return await _event_replay_impl(request, uid, cfg)
 
 
-@router.post("/events/{event_id:path}/replay", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/events/{event_id:path}/replay",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[CalendarWriteResultData],
+    response_model_exclude_unset=True,
+)
 async def event_replay(
     request: Request,
     event_id: str,

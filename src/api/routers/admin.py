@@ -27,9 +27,20 @@ from typing import TYPE_CHECKING, Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_repository, get_service_ctx
+from src.api.schemas import (
+    AdminHealthData,
+    AdminStatsData,
+    CleanupDeadLetterResult,
+    DavMailHealthData,
+    DeadLetterDeleteResult,
+    DeadLetterItem,
+    DeadLetterRetryResult,
+    SuccessEnvelope,
+    SystemAlertsData,
+)
 from src.mail.davmail_watchdog import (
     AUTH_EXPIRES_AT_KEY as _AUTH_EXPIRES_AT_KEY,
     LOGIN_FAIL_THRESHOLD as _watchdog_login_fail_threshold,
@@ -81,7 +92,11 @@ _compose_dynamic_health_notes = _health.compose_dynamic_health_notes
 # ============================================================
 # GET /api/admin/health  (读, 直查 SQLite)
 # ============================================================
-@router.get("/health")
+@router.get(
+    "/health",
+    response_model=SuccessEnvelope[AdminHealthData],
+    response_model_exclude_unset=True,
+)
 async def admin_health(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -139,7 +154,7 @@ async def admin_health(
     if error_message:
         data["error"] = error_message
 
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 def _read_sync_store_section(repo: "EmailRepository") -> dict:
@@ -150,7 +165,11 @@ def _read_sync_store_section(repo: "EmailRepository") -> dict:
 # ============================================================
 # GET /api/admin/stats  (读, 直查 SQLite)
 # ============================================================
-@router.get("/stats")
+@router.get(
+    "/stats",
+    response_model=SuccessEnvelope[AdminStatsData],
+    response_model_exclude_unset=True,
+)
 async def admin_stats(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -178,13 +197,17 @@ async def admin_stats(
         "v4_rollout": _admin_stats.build_v4_rollout_section(repo.db_path),
         "outbox": _admin_stats.build_outbox_section(repo.db_path),
     }
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ============================================================
 # GET /api/admin/dead-letter  (读, 直查 SQLite)
 # ============================================================
-@router.get("/dead-letter")
+@router.get(
+    "/dead-letter",
+    response_model=SuccessEnvelope[list[DeadLetterItem]],
+    response_model_exclude_unset=True,
+)
 async def admin_dead_letter_list(
     request: Request,
     limit: int = 50,
@@ -210,7 +233,7 @@ async def admin_dead_letter_list(
 
     rows = _admin_queries.list_dead_letters(repo, limit=limit, mailbox=mailbox)
 
-    return success_envelope(
+    return success_payload(
         rows,
         request=request,
         source="sqlite",
@@ -221,7 +244,11 @@ async def admin_dead_letter_list(
 # ============================================================
 # POST /api/admin/dead-letter/{internal_id}/retry  (写, in-process AdminService)
 # ============================================================
-@router.post("/dead-letter/{internal_id}/retry")
+@router.post(
+    "/dead-letter/{internal_id}/retry",
+    response_model=SuccessEnvelope[DeadLetterRetryResult],
+    response_model_exclude_unset=True,
+)
 async def admin_dead_letter_retry(
     internal_id: int,
     request: Request,
@@ -247,13 +274,17 @@ async def admin_dead_letter_retry(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ============================================================
 # POST /api/admin/dead-letter/{internal_id}/delete  (写, in-process AdminService)
 # ============================================================
-@router.post("/dead-letter/{internal_id}/delete")
+@router.post(
+    "/dead-letter/{internal_id}/delete",
+    response_model=SuccessEnvelope[DeadLetterDeleteResult],
+    response_model_exclude_unset=True,
+)
 async def admin_dead_letter_delete(
     internal_id: int,
     request: Request,
@@ -277,13 +308,17 @@ async def admin_dead_letter_delete(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ============================================================
 # POST /api/admin/cleanup-dead-letter  (写, in-process AdminService)
 # ============================================================
-@router.post("/cleanup-dead-letter")
+@router.post(
+    "/cleanup-dead-letter",
+    response_model=SuccessEnvelope[CleanupDeadLetterResult],
+    response_model_exclude_unset=True,
+)
 async def admin_cleanup_dead_letter(
     request: Request,
     older_than: int = 30,
@@ -313,7 +348,7 @@ async def admin_cleanup_dead_letter(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ============================================================
@@ -471,7 +506,11 @@ def _build_davmail_health(state: dict[str, str]) -> dict:
 # ============================================================
 # GET /api/admin/davmail-health  (读, 直读 sync_state davmail.*)
 # ============================================================
-@router.get("/davmail-health")
+@router.get(
+    "/davmail-health",
+    response_model=SuccessEnvelope[DavMailHealthData],
+    response_model_exclude_unset=True,
+)
 async def admin_davmail_health(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -487,13 +526,17 @@ async def admin_davmail_health(
     """
     state = _read_davmail_state(repo)
     data = _build_davmail_health(state)
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ============================================================
 # GET /api/admin/system-alerts  (读, 直读 sync_state davmail.*)
 # ============================================================
-@router.get("/system-alerts")
+@router.get(
+    "/system-alerts",
+    response_model=SuccessEnvelope[SystemAlertsData],
+    response_model_exclude_unset=True,
+)
 async def admin_system_alerts(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -588,4 +631,4 @@ async def admin_system_alerts(
         "warning_count": warning_count,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")

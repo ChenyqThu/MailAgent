@@ -25,9 +25,10 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
+from src.api.schemas import DavMailReauthCompleteData, DavMailReauthStartData, SuccessEnvelope
 from src.mail import davmail_reauth
 from src.mail.davmail_reauth import OAuthSettings, ReauthError
 
@@ -81,7 +82,11 @@ def _prune(now: float) -> None:
         _sessions.pop(sid, None)
 
 
-@router.post("/reauth/start")
+@router.post(
+    "/reauth/start",
+    response_model=SuccessEnvelope[DavMailReauthStartData],
+    response_model_exclude_unset=True,
+)
 def start_reauth(request: Request, cfg: "Config" = Depends(get_settings)):
     _require_davmail(cfg)
     try:
@@ -94,7 +99,7 @@ def start_reauth(request: Request, cfg: "Config" = Depends(get_settings)):
     session_id = secrets.token_urlsafe(16)
     expires_at = now + SESSION_TTL_SECS
     _sessions[session_id] = _Session(settings=settings, expires_at=expires_at)
-    return success_envelope(
+    return success_payload(
         {
             "session_id": session_id,
             "authorize_url": davmail_reauth.build_authorize_url(settings),
@@ -104,7 +109,11 @@ def start_reauth(request: Request, cfg: "Config" = Depends(get_settings)):
     )
 
 
-@router.post("/reauth/complete")
+@router.post(
+    "/reauth/complete",
+    response_model=SuccessEnvelope[DavMailReauthCompleteData],
+    response_model_exclude_unset=True,
+)
 async def complete_reauth(
     request: Request,
     body: Optional[dict[str, Any]] = Body(default=None),
@@ -123,7 +132,7 @@ async def complete_reauth(
     session = _sessions.get(session_id)
     if session is None or session.expires_at <= time.time():
         _sessions.pop(session_id, None)
-        return success_envelope(
+        return success_payload(
             {
                 "ok": False,
                 "stage": "session",
@@ -141,7 +150,7 @@ async def complete_reauth(
         )
     if result.ok:
         _sessions.pop(session_id, None)
-    return success_envelope(
+    return success_payload(
         {"ok": result.ok, "stage": result.stage, "code": result.code, "message": result.message},
         request=request,
     )

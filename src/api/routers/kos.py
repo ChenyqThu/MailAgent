@@ -16,9 +16,10 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_repository
+from src.api.schemas import KosStatsData, SuccessEnvelope
 from src.kos.stats import collect_kos_stats
 
 if TYPE_CHECKING:
@@ -30,7 +31,11 @@ router = APIRouter(prefix="/api/kos", tags=["kos"])
 # ============================================================
 # GET /api/kos/stats?days=7  (读, 直查 kos_ingest_log + sync_state)
 # ============================================================
-@router.get("/stats")
+@router.get(
+    "/stats",
+    response_model=SuccessEnvelope[KosStatsData],
+    response_model_exclude_unset=True,
+)
 async def kos_stats(
     request: Request,
     days: int = 7,
@@ -60,4 +65,4 @@ async def kos_stats(
         )
 
     data = collect_kos_stats(repo.db_path, days=days)
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")

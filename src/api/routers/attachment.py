@@ -23,13 +23,17 @@ from typing import TYPE_CHECKING, Any, Optional
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_repository
 from src.api.schemas import (
+    AttachmentConvertData,
     AttachmentItem,
+    AttachmentSearchData,
     AttachmentTextResponse,
+    SuccessEnvelope,
     ThreadAttachmentItem,
+    ThreadAttachmentsData,
 )
 
 if TYPE_CHECKING:
@@ -406,7 +410,12 @@ def _count_attachment_fts_indexed(repo: "EmailRepository") -> int:
     return repo.count_attachment_fts_indexed()
 
 
-@router.get("/search", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/search",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AttachmentSearchData],
+    response_model_exclude_unset=True,
+)
 async def search_attachments(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -502,12 +511,17 @@ async def search_attachments(
     if transformed_query is not None:
         meta_extra["transformed_query"] = transformed_query
 
-    return success_envelope(
+    return success_payload(
         data, request=request, source="sqlite", meta_extra=meta_extra
     )
 
 
-@router.get("/list/{internal_id}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/list/{internal_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[AttachmentItem]],
+    response_model_exclude_unset=True,
+)
 async def attachment_list(
     internal_id: int,
     request: Request,
@@ -546,7 +560,7 @@ async def attachment_list(
         ).model_dump(exclude_none=True)
         for r in records
     ]
-    return success_envelope(
+    return success_payload(
         items,
         request=request,
         source="sqlite",
@@ -554,7 +568,12 @@ async def attachment_list(
     )
 
 
-@router.get("/thread/{thread_id}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/thread/{thread_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ThreadAttachmentsData],
+    response_model_exclude_unset=True,
+)
 async def attachment_thread(
     thread_id: str,
     request: Request,
@@ -587,7 +606,7 @@ async def attachment_thread(
         ).model_dump()
         for r in records
     ]
-    return success_envelope(
+    return success_payload(
         {"thread_id": thread_id, "items": items},
         request=request,
         source="sqlite",
@@ -642,7 +661,12 @@ async def attachment_inline(
 
 # sync `def` (非 async): 同步兜底抽取 (pypdf / calamine 等) 是阻塞 CPU/IO；FastAPI 对
 # sync 端点自动 offload 到 threadpool，抽取不阻塞主 event loop。
-@router.get("/{attachment_id}/text", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{attachment_id}/text",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AttachmentTextResponse],
+    response_model_exclude_unset=True,
+)
 def attachment_text(
     attachment_id: int,
     request: Request,
@@ -728,7 +752,7 @@ def attachment_text(
         sender=ctx["sender"],
         hint=hint,
     ).model_dump()
-    return success_envelope(
+    return success_payload(
         data,
         request=request,
         source="sqlite",
@@ -779,7 +803,12 @@ _CONVERT_MAX_BYTES = 15 * 1024 * 1024
 CHAT_ATTACHMENT_MAX_CHARS = 20000
 
 
-@router.post("/convert", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/convert",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AttachmentConvertData],
+    response_model_exclude_unset=True,
+)
 async def convert_attachment(request: Request, body: Optional[dict[str, Any]] = None):
     """内存文档字节 → GFM markdown。flag 关 / 不支持 / 失败 → 404 或 status!='converted'。
 
@@ -842,7 +871,7 @@ async def convert_attachment(request: Request, body: Optional[dict[str, Any]] = 
     # lane 判定复用提取链同一套（含 flag + LANES），于是 chat 与邮件附件的可转换集合
     # 天然一致 —— 不会出现「邮件里读得出、聊天里读不出」这种最难解释的分裂。
     if not anydoc_extract.lane_active(ext):
-        return success_envelope(
+        return success_payload(
             {
                 "status": "unsupported", "markdown": None, "truncated": False,
                 "extractor": None, "filename": filename,
@@ -854,7 +883,7 @@ async def convert_attachment(request: Request, body: Optional[dict[str, Any]] = 
         data_bytes, anydoc_extract.format_for_extension(ext),
     )
     if markdown is None:
-        return success_envelope(
+        return success_payload(
             {
                 "status": "unsupported", "markdown": None, "truncated": False,
                 "extractor": None, "filename": filename,
@@ -866,7 +895,7 @@ async def convert_attachment(request: Request, body: Optional[dict[str, Any]] = 
     if len(markdown) > CHAT_ATTACHMENT_MAX_CHARS:
         markdown = markdown[:CHAT_ATTACHMENT_MAX_CHARS]
         truncated = True
-    return success_envelope(
+    return success_payload(
         {
             "status": "converted", "markdown": markdown, "truncated": truncated,
             "extractor": anydoc_extract.ANYDOC_EXTRACTOR, "filename": filename,

@@ -164,9 +164,28 @@ def test_calendar_event_get_slash_uid_reaches_service_via_by_uid_and_path(
             "event": {
                 "id": 999,
                 "ical_uid": ical_uid,
+                "recurrence_id": recurrence_id,
+                "sequence": 0,
                 "summary": "Slash UID Event",
                 "description": "",
+                "location": "",
+                "organizer": "",
+                "attendees": [],
                 "dtstart_iso": "2026-06-01T02:00:00+00:00",
+                "dtend_iso": "2026-06-01T03:00:00+00:00",
+                "is_all_day": False,
+                "rrule": "",
+                "exdates": [],
+                "rdates": [],
+                "tzid": None,
+                "status": "CONFIRMED",
+                "response_status": "NEEDS-ACTION",
+                "url": "",
+                "calendar_name": "Calendar",
+                "source": source,
+                "notion_page_id": None,
+                "related_email_internal_id": None,
+                "ics_raw": "",
             }
         }
 

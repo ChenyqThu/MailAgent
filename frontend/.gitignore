@@ -9,6 +9,7 @@ resources/python/
 .cache/
 *.log*
 *.gen.ts
+!src/shared/types/openapi.gen.ts
 .env
 .env.local
 .DS_Store

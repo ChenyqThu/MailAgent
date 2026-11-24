@@ -43,13 +43,37 @@ from __future__ import annotations
 
 import asyncio
 import time as _time
-from typing import TYPE_CHECKING, Any, Literal, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_repository, get_service_ctx
+from src.api.schemas import (
+    ArchivePlan,
+    ArchiveResult,
+    ComposeAttachmentStageResult,
+    ContactSuggestResult,
+    DeleteDraftResult,
+    DraftPlanResult,
+    DraftResult,
+    EmailBody,
+    EmailListItem,
+    EmailRecord,
+    FlagPlan,
+    FlagResult,
+    MoveResult,
+    PinnedIds,
+    PinResult,
+    ReplySuggestionResult,
+    ResyncPlan,
+    ResyncResult,
+    SearchResult,
+    SendResult,
+    SetAIFieldsResult,
+    SuccessEnvelope,
+)
 from src.api.schemas.email import VALID_SYNC_STATUSES as _VALID_SYNC_STATUSES
 from src.services import wire
 from src.services.errors import ServiceError
@@ -152,7 +176,12 @@ def _raise_from_service_error(exc: ServiceError) -> None:
 # ===========================================================================
 
 
-@router.get("/list", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/list",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[EmailListItem]],
+    response_model_exclude_unset=True,
+)
 async def list_emails(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -214,7 +243,7 @@ async def list_emails(
     )
     rows = result.get("emails", [])
     data = [wire.meta_record_to_list_item(r) for r in rows]
-    return success_envelope(
+    return success_payload(
         data,
         request=request,
         source="sqlite",
@@ -232,7 +261,12 @@ async def list_emails(
 # ===========================================================================
 
 
-@router.get("/{internal_id:int}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{internal_id:int}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[EmailRecord],
+    response_model_exclude_unset=True,
+)
 async def get_email(
     request: Request,
     internal_id: int,
@@ -297,7 +331,7 @@ async def get_email(
         data["body"] = None
         data["attachments"] = []
 
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ===========================================================================
@@ -305,7 +339,12 @@ async def get_email(
 # ===========================================================================
 
 
-@router.get("/{internal_id:int}/body", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{internal_id:int}/body",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[EmailBody],
+    response_model_exclude_unset=True,
+)
 async def get_email_body(
     request: Request,
     internal_id: int,
@@ -383,7 +422,7 @@ async def get_email_body(
         "fetched_at": body_record.fetched_at,
         "fetched_source": body_record.fetched_source,
     }
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ===========================================================================
@@ -446,7 +485,12 @@ def _semantic_candidate_items(
     )
 
 
-@router.get("/search", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/search",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[SearchResult],
+    response_model_exclude_unset=True,
+)
 async def search_emails(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -484,7 +528,7 @@ async def search_emails(
             "total_indexed": total_indexed,
             "has_more": False,
         }
-        return success_envelope(
+        return success_payload(
             data, request=request, source="sqlite", meta_extra=meta_extra
         )
 
@@ -629,7 +673,7 @@ async def search_emails(
     if search_result.parse_warnings:
         meta_extra["parse_warnings"] = search_result.parse_warnings
 
-    return success_envelope(
+    return success_payload(
         data, request=request, source="sqlite", meta_extra=meta_extra
     )
 
@@ -639,7 +683,12 @@ async def search_emails(
 # ===========================================================================
 
 
-@router.get("/contacts", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/contacts",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ContactSuggestResult],
+    response_model_exclude_unset=True,
+)
 async def suggest_contacts(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -666,7 +715,7 @@ async def suggest_contacts(
         }
         for item in suggestions
     ]
-    return success_envelope(
+    return success_payload(
         {"items": items},
         request=request,
         source="sqlite",
@@ -679,7 +728,12 @@ async def suggest_contacts(
 # ===========================================================================
 
 
-@router.post("/{internal_id:int}/resync", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/resync",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Union[ResyncPlan, ResyncResult]],
+    response_model_exclude_unset=True,
+)
 async def resync_email(
     request: Request,
     internal_id: int,
@@ -726,7 +780,7 @@ async def resync_email(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -736,7 +790,12 @@ async def resync_email(
 # 顺序无所谓 (此处定义只为可读)。
 
 
-@router.get("/pinned-ids", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/pinned-ids",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[PinnedIds],
+    response_model_exclude_unset=True,
+)
 async def list_pinned_ids(
     request: Request,
     repo: "EmailRepository" = Depends(get_repository),
@@ -748,7 +807,7 @@ async def list_pinned_ids(
     """
     pinned_ids = repo.list_pinned_ids()
     data = {"pinned_ids": pinned_ids, "count": len(pinned_ids)}
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 # ===========================================================================
@@ -821,7 +880,7 @@ async def _run_flag_service(
             is_flagged=is_flagged,
             processing_status=processing_status,
         )
-        return success_envelope(
+        return success_payload(
             data,
             request=request,
             source="cli",
@@ -850,7 +909,7 @@ async def _run_flag_service(
     }
     if result.not_found:
         data["not_found"] = result.not_found
-    return success_envelope(
+    return success_payload(
         data,
         request=request,
         source="cli",
@@ -883,7 +942,12 @@ def _coerce_flag_ids(ids: Any) -> list[int]:
     return ids
 
 
-@router.post("/{internal_id:int}/flag", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/flag",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Union[FlagPlan, FlagResult]],
+    response_model_exclude_unset=True,
+)
 async def flag_email(
     request: Request,
     internal_id: int,
@@ -924,7 +988,12 @@ async def flag_email(
     )
 
 
-@router.post("/flag", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/flag",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Union[FlagPlan, FlagResult]],
+    response_model_exclude_unset=True,
+)
 async def flag_emails_batch(
     request: Request,
     body: Optional[dict[str, Any]] = None,
@@ -961,7 +1030,12 @@ async def flag_emails_batch(
 # ===========================================================================
 
 
-@router.post("/{internal_id:int}/archive", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/archive",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Union[ArchivePlan, ArchiveResult]],
+    response_model_exclude_unset=True,
+)
 async def archive_email(
     request: Request,
     internal_id: int,
@@ -1000,7 +1074,7 @@ async def archive_email(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -1008,7 +1082,12 @@ async def archive_email(
 # ===========================================================================
 
 
-@router.post("/{internal_id:int}/move", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/move",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[MoveResult],
+    response_model_exclude_unset=True,
+)
 async def move_email(
     request: Request,
     internal_id: int,
@@ -1040,7 +1119,7 @@ async def move_email(
         }
     except ServiceError as exc:
         _raise_from_service_error(exc)
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -1194,7 +1273,12 @@ def _require_compose_internal_id(opts: dict[str, Any]) -> int:
     return internal_id
 
 
-@router.put("/compose-attachment", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/compose-attachment",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ComposeAttachmentStageResult],
+    response_model_exclude_unset=True,
+)
 async def upload_compose_attachment(
     request: Request,
     filename: str = Query(..., description="原始文件名 (URL-encoded)"),
@@ -1226,10 +1310,15 @@ async def upload_compose_attachment(
     # 机会式 TTL 清扫: 顺带回收 >24h 未消费的暂存 (存草稿留下的 / 放弃的 compose)。
     await asyncio.to_thread(sweep_stale, cfg)
     data = await asyncio.to_thread(stage_attachment, cfg, filename, raw)
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.post("/draft", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/draft",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[DraftResult],
+    response_model_exclude_unset=True,
+)
 async def compose_draft(
     request: Request,
     body: Optional[dict[str, Any]] = None,
@@ -1278,10 +1367,15 @@ async def compose_draft(
         "mirror_attachment_ids": result.mirror_attachment_ids,
         "replaced_source_draft_id": result.replaced_source_draft_id,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.delete("/draft/{internal_id}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/draft/{internal_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[DeleteDraftResult],
+    response_model_exclude_unset=True,
+)
 async def delete_draft(
     request: Request,
     internal_id: int,
@@ -1307,10 +1401,15 @@ async def delete_draft(
         "local_deleted": result.local_deleted,
         "success": True,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.post("/send", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/send",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[SendResult],
+    response_model_exclude_unset=True,
+)
 async def compose_send(
     request: Request,
     body: Optional[dict[str, Any]] = None,
@@ -1347,10 +1446,15 @@ async def compose_send(
         "attachments": result.attachments,
         "warnings": result.warnings,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.post("/send-approved", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/send-approved",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[SendResult],
+    response_model_exclude_unset=True,
+)
 async def send_approved(
     request: Request,
     body: Optional[dict[str, Any]] = None,
@@ -1479,10 +1583,15 @@ async def send_approved(
         "attachments": result.attachments,
         "warnings": result.warnings,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
-@router.post("/{internal_id:int}/draft-plan", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/draft-plan",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[DraftPlanResult],
+    response_model_exclude_unset=True,
+)
 async def draft_plan(
     request: Request,
     internal_id: int,
@@ -1504,7 +1613,7 @@ async def draft_plan(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -1512,7 +1621,12 @@ async def draft_plan(
 # ===========================================================================
 
 
-@router.post("/{internal_id:int}/pin", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/pin",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[PinResult],
+    response_model_exclude_unset=True,
+)
 async def pin_email(
     request: Request,
     internal_id: int,
@@ -1585,7 +1699,7 @@ async def pin_email(
     except ServiceError as exc:
         _raise_from_service_error(exc)
 
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -1593,7 +1707,12 @@ async def pin_email(
 # ===========================================================================
 
 
-@router.post("/{internal_id:int}/reply-suggestion", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/reply-suggestion",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReplySuggestionResult],
+    response_model_exclude_unset=True,
+)
 async def set_reply_suggestion(
     request: Request,
     internal_id: int,
@@ -1631,7 +1750,7 @@ async def set_reply_suggestion(
         "reply_suggestion_md": result.reply_suggestion_md,
         "chars": result.chars,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")
 
 
 # ===========================================================================
@@ -1639,7 +1758,12 @@ async def set_reply_suggestion(
 # ===========================================================================
 
 
-@router.post("/{internal_id:int}/ai-fields", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{internal_id:int}/ai-fields",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[SetAIFieldsResult],
+    response_model_exclude_unset=True,
+)
 async def set_ai_fields(
     request: Request,
     internal_id: int,
@@ -1696,4 +1820,4 @@ async def set_ai_fields(
         "ai_priority": result.priority,
         "ai_review_status": result.review_status,
     }
-    return success_envelope(data, request=request, source="cli")
+    return success_payload(data, request=request, source="cli")

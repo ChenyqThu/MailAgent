@@ -1,0 +1,61 @@
+"""Pydantic response models for `/api/today*` endpoints."""
+
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict
+
+from src.api.schemas.calendar import AgendaEntry
+
+
+class TodayReplyLink(BaseModel):
+    """Target link inside a Today reply item."""
+
+    kind: Literal["mail"] = "mail"
+    internalId: int
+
+
+class TodayReplyItem(BaseModel):
+    """One thread-grouped or single reply item returned by `GET /api/today`."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    threadId: Optional[str] = None
+    oldestAtIso: Optional[str] = None
+    pendingCount: Optional[int] = None
+    internalIds: Optional[list[int]] = None
+    messages: Optional[list[TodayReplyItem]] = None
+    source: Literal["mail"] = "mail"
+    title: str
+    why: str
+    meta: str
+    atIso: str
+    waitedMs: int
+    actionable: bool
+    link: TodayReplyLink
+
+
+TodayReplyItem.model_rebuild()
+
+
+class TodayData(BaseModel):
+    """Data payload of `GET /api/today`."""
+
+    reply: list[TodayReplyItem]
+    nextHardPoint: Optional[AgendaEntry] = None
+
+
+class TodayOperationData(BaseModel):
+    """Data payload of `/api/today/reply/{dismiss,undo}`."""
+
+    operationId: str
+
+
+__all__ = [
+    "TodayReplyLink",
+    "TodayReplyItem",
+    "TodayData",
+    "TodayOperationData",
+]

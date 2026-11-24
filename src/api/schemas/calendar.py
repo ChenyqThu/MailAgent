@@ -196,12 +196,73 @@ class CalendarSyncStateItem(BaseModel):
     Frontend alias: CalendarSyncStateItem.
     """
 
+    model_config = {"extra": "allow"}
+
     calendar_name: str
     ctag: Optional[str] = None
     sync_token: Optional[str] = None
     last_full_sync_at_iso: Optional[str] = None
     last_incremental_sync_at_iso: Optional[str] = None
     last_error: Optional[str] = None
+
+
+class AgendaEntry(BaseModel):
+    """One cross-source entry in `GET /api/calendar/agenda` (mail / matter / agent)."""
+
+    model_config = {"extra": "allow"}
+
+    id: str
+    source: Literal["mail", "matter", "agent"]
+    hot: bool
+    title: str
+    startIso: str
+    endIso: Optional[str] = None
+    allDay: bool
+    multiDay: bool
+    eventId: Optional[int] = None
+    icalUid: Optional[str] = None
+    recurrenceId: Optional[str] = None
+    calendarName: Optional[str] = None
+    matterId: Optional[str] = None
+    itemId: Optional[str] = None
+    agentId: Optional[str] = None
+
+
+class CalendarSyncTriggerData(BaseModel):
+    """Data payload of `POST /api/calendar/sync-trigger`."""
+
+    model_config = {"extra": "allow"}
+
+    mode: Optional[str] = None
+    total_calendars: Optional[int] = None
+    window: Optional[dict[str, Any]] = None
+    results: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class CalendarWriteResultData(BaseModel):
+    """Data payload of calendar write / replay routes (`POST/PATCH/DELETE`)."""
+
+    model_config = {"extra": "allow"}
+
+    action: Optional[str] = None
+    ical_uid: Optional[str] = None
+    calendar_name: Optional[str] = None
+
+
+class CalendarRsvpData(BaseModel):
+    """Data payload of `POST /api/calendar/events/*/rsvp`."""
+
+    model_config = {"extra": "allow"}
+
+    action: str
+    ical_uid: str
+    recurrence_id: Optional[str] = None
+    source: str
+    response_status: str
+    to_email: Optional[str] = None
+    dry_run: bool = False
+    body_preview: Optional[str] = None
+    organizer_freshness_warning: Optional[str] = None
 
 
 class CalendarSyncStatusData(BaseModel):
@@ -224,4 +285,6 @@ __all__ = [
     "CalendarEventDetail", "CalendarEventGetData",
     "EmailCalendarLink", "EventSourceEmail",
     "CalendarSyncStateItem", "CalendarSyncStatusData",
+    "AgendaEntry", "CalendarSyncTriggerData",
+    "CalendarWriteResultData", "CalendarRsvpData",
 ]

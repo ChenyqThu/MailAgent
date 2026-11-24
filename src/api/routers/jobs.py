@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_job_repo
+from src.api.schemas import JobDetailData, JobEnqueueData, SuccessEnvelope
 from src.events.publisher import safe_publish
 from src.sync.job_runners import JOB_TYPES
 
@@ -51,7 +52,12 @@ def _job_to_dict(job: "AsyncJob") -> dict[str, Any]:
     }
 
 
-@router.post("", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[JobEnqueueData],
+    response_model_exclude_unset=True,
+)
 async def enqueue_job(request: Request, body: Optional[dict[str, Any]] = None):
     """enqueue 一个长任务，立即返 job_id (status='queued')。
 
@@ -90,7 +96,7 @@ async def enqueue_job(request: Request, body: Optional[dict[str, Any]] = None):
             source="api",
         )
 
-    return success_envelope(
+    return success_payload(
         {
             "job_id": job_id,
             "status": "queued",
@@ -104,10 +110,15 @@ async def enqueue_job(request: Request, body: Optional[dict[str, Any]] = None):
     )
 
 
-@router.get("/{job_id:int}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{job_id:int}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[JobDetailData],
+    response_model_exclude_unset=True,
+)
 async def get_job(request: Request, job_id: int):
     """查 job 状态 / 进度 / 终态。404 当 job_id 不存在。"""
     job = get_job_repo().get(job_id)
     if job is None:
         raise APIError("E_NOT_FOUND", f"job_id={job_id} not found", source="sqlite")
-    return success_envelope(_job_to_dict(job), request=request, source="sqlite")
+    return success_payload(_job_to_dict(job), request=request, source="sqlite")

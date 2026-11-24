@@ -24,7 +24,7 @@ def extract_typed_envelope_openapi() -> dict:
     from src.api.app import app
 
     full = app.openapi()
-    schemas = full.get("components", {}).get("schemas", {})
+    schemas = dict(sorted(full.get("components", {}).get("schemas", {}).items()))
     typed_roots = sorted(name for name in schemas if name.startswith("SuccessEnvelope_"))
     return {
         "openapi": full.get("openapi", "3.1.0"),

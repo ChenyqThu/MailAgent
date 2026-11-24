@@ -20,7 +20,7 @@ boundary (we forward, we don't gatekeep).
 
 from __future__ import annotations
 
-from typing import Literal, Optional, get_args
+from typing import Any, Literal, Optional, get_args
 
 from pydantic import BaseModel, Field
 
@@ -44,16 +44,20 @@ AIPriority = Literal["critical", "urgent", "important", "normal", "low"]
 Lang = Literal["zh", "en", "unknown"]
 
 BodyFormat = Literal["markdown", "html", "raw"]
-ComposeMode = Literal["reply", "reply-all", "forward"]
+ComposeMode = Literal["reply", "reply-all", "forward", "new"]
 
 
 # --- email list -------------------------------------------------------------
 class EmailListItem(BaseModel):
-    """One row of `GET /api/email/list` (email-list.schema.json email_list_item).
+    """One row of `GET /api/email/list` / thread views (email-list.schema.json).
 
-    Frontend alias: `EmailMeta`. Order produced by repo.list_metadata is
-    is_pinned DESC, is_important DESC, date_received DESC.
+    Frontend alias: `EmailMeta`. Narrower `/api/email/list` relies on
+    `response_model_exclude_unset=True` so omitted optional columns (`to_addr`,
+    `sender_email`, `snippet`) stay absent on wire while `/email/{thread_id}`
+    and `/threads` emit them when populated.
     """
+
+    model_config = {"extra": "allow"}
 
     internal_id: int = Field(..., ge=0)
     message_id: Optional[str] = None
@@ -61,6 +65,8 @@ class EmailListItem(BaseModel):
     subject: str
     sender: str
     sender_name: Optional[str] = None
+    to_addr: Optional[str] = None
+    sender_email: Optional[str] = None
     date_received: Optional[str] = None  # ISO datetime | "YYYY-MM-DD HH:MM:SS" | null
     mailbox: Optional[str] = None
     is_read: bool
@@ -68,6 +74,54 @@ class EmailListItem(BaseModel):
     sync_status: Optional[SyncStatus] = None
     notion_page_id: Optional[str] = None
     notion_url: Optional[str] = None
+    snippet: Optional[str] = None
+
+
+class EnrichedEmailItem(EmailListItem):
+    """One row of `GET /api/email/list-enriched` (`EnrichedEmailMeta`)."""
+
+    is_important: bool
+    lang: str
+    ai_priority: Optional[str] = None
+    ai_action: Optional[str] = None
+    ai_category: Optional[str] = None
+    attach_count: int = 0
+    processing_status: Optional[str] = None
+    llm_status: Optional[str] = None
+
+
+class MailboxSummaryItem(BaseModel):
+    """One row of `GET /api/email/mailboxes` (`MailboxSummary`)."""
+
+    mailbox: str
+    total: int
+    unread: int
+    flagged: int
+    failed: int
+
+
+class EmailAIFieldsItem(BaseModel):
+    """One entry in `POST /api/email/ai-fields` (`Record<string, AIFields>`)."""
+
+    model_config = {"extra": "allow"}
+
+    internal_id: int = Field(..., ge=0)
+    processing_status: Optional[str] = None
+    mailbox: Optional[str] = None
+    is_read: bool
+    is_flagged: bool
+    ai_priority: Optional[str] = None
+    ai_action: Optional[str] = None
+    ai_review_status: Optional[str] = None
+    sentiment: Optional[str] = None
+    ai_model: Optional[str] = None
+    labels_raw: Optional[dict[str, Any]] = None
+    llm_status: Optional[str] = None
+    latency_ms: Optional[int] = None
+    input_tokens: Optional[int] = None
+    output_tokens: Optional[int] = None
+    retry_count: Optional[int] = None
+    last_error: Optional[str] = None
 
 
 # --- email body summary (embedded in email get) -----------------------------
@@ -153,6 +207,7 @@ class EmailBody(BaseModel):
     format: BodyFormat
     content: Optional[str] = None
     size_bytes: int = Field(..., ge=0)
+    truncated: bool = False
     fetched_at: Optional[float] = None
     fetched_source: Optional[str] = None
 
@@ -167,6 +222,8 @@ class SearchHit(BaseModel):
     null when unclassified.
     """
 
+    model_config = {"extra": "allow"}
+
     internal_id: int = Field(..., ge=0)
     subject: str
     sender: str
@@ -180,6 +237,7 @@ class SearchHit(BaseModel):
     lang: Optional[Lang] = None
     source: Literal["body", "attachment"] = "body"
     filename: Optional[str] = None
+    lane: Optional[str] = None
 
 
 class SearchResult(BaseModel):
@@ -191,7 +249,11 @@ class SearchResult(BaseModel):
     CLI/repo hits + a `SELECT count(*) FROM email_body_fts` for `total_indexed`.
     """
 
+    model_config = {"extra": "allow"}
+
     items: list[SearchHit]
+    coverage: Optional[dict[str, Any]] = None
+    effective_filters: Optional[dict[str, Any]] = None
     total_indexed: int = Field(..., ge=0)
     # Phase A G-A2: 本次查询命中数 (= len(items), ≤ limit) + 是否还有更多。取代把语料总量
     # total_indexed 当「命中数」喂给搜索 agent 的误导 —— agent 据 has_more 自我收敛 (太多→
@@ -200,6 +262,8 @@ class SearchResult(BaseModel):
     has_more: bool = False
     transformed_query: Optional[str] = None
     mode: Optional[Literal["smart", "raw"]] = None
+    search_mode: Optional[str] = None
+    semantic: Optional[dict[str, Any]] = None
     parse_warnings: Optional[list[str]] = None
 
 
@@ -286,12 +350,49 @@ class FlagResult(BaseModel):
     not_found: Optional[list[int]] = None
 
 
-# --- email archive ----------------------------------------------------------
+class FlagPlan(BaseModel):
+    """Dry-run plan for `POST /api/email/*/flag`."""
+
+    model_config = {"extra": "allow"}
+
+    dry_run: Literal[True] = True
+    internal_ids: list[int]
+    payload: FlagPayload
+    would_enqueue: list[dict[str, Any]] = Field(default_factory=list)
+
+
+# --- email archive & move ---------------------------------------------------
+class ArchivePlan(BaseModel):
+    """Dry-run plan for `POST /api/email/{id}/archive`."""
+
+    model_config = {"extra": "allow"}
+
+    internal_id: int = Field(..., ge=0)
+    action: str = "archive"
+    dry_run: Literal[True] = True
+    from_mailbox: Optional[str] = None
+    to_mailbox: Optional[str] = None
+
+
 class ArchiveResult(BaseModel):
     """`POST /api/email/{id}/archive` data (davmail-only IMAP MOVE → 存档)."""
 
     model_config = {"extra": "allow"}
 
+    success: bool
+    from_mailbox: Optional[str] = None
+    to_mailbox: Optional[str] = None
+    notion_updated: Optional[bool] = None
+    notion_error: Optional[str] = None
+
+
+class MoveResult(BaseModel):
+    """`POST /api/email/{id}/move` data."""
+
+    model_config = {"extra": "allow"}
+
+    internal_id: int = Field(..., ge=0)
+    action: str = "move"
     success: bool
     from_mailbox: Optional[str] = None
     to_mailbox: Optional[str] = None
@@ -318,20 +419,40 @@ class DraftPlanResult(BaseModel):
     bcc: list[str]
     subject: str
     reply_source: Optional[str] = None
-    reply_html: str
-    forward_intro_html: str
-    attachments: int
-    warnings: list[str]
+    reply_html: Optional[str] = None
+    forward_intro_html: Optional[str] = None
+    attachments: int = 0
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ComposeAttachmentStageResult(BaseModel):
+    """`PUT /api/email/compose-attachment` staging response."""
+
+    model_config = {"extra": "allow"}
+
+    stage_id: str
+    filename: str
+    size: int
+    mime: str
 
 
 class DraftResult(BaseModel):
-    """`POST /api/email/{id}/draft` data (davmail IMAP APPEND to Drafts)."""
+    """`POST /api/email/draft` data (davmail IMAP APPEND to Drafts)."""
 
     model_config = {"extra": "allow"}
 
     drafts_folder: Optional[str] = None
     appended_uid: Optional[int] = None
     method: Optional[str] = None
+
+
+class DeleteDraftResult(BaseModel):
+    """`DELETE /api/email/draft/{id}` response."""
+
+    internal_id: int = Field(..., ge=0)
+    imap_uid: Optional[int] = None
+    local_deleted: bool
+    success: bool
 
 
 class SendResult(BaseModel):
@@ -345,7 +466,7 @@ class SendResult(BaseModel):
     method: Optional[str] = None
 
 
-# --- pinned -----------------------------------------------------------------
+# --- pinned / ai fields / reply suggestion ----------------------------------
 class PinnedIds(BaseModel):
     """`GET /api/email/pinned-ids` data (wraps repo.list_pinned_ids)."""
 
@@ -353,13 +474,45 @@ class PinnedIds(BaseModel):
     count: int
 
 
+class PinResult(BaseModel):
+    """`POST /api/email/{id}/pin` response (single / batch / dry-run)."""
+
+    internal_id: int = Field(..., ge=0)
+    is_pinned: bool
+    changed: bool
+    dry_run: bool = False
+    internal_ids: Optional[list[int]] = None
+    changed_ids: Optional[list[int]] = None
+    not_found: Optional[list[int]] = None
+
+
+class ReplySuggestionResult(BaseModel):
+    """`POST /api/email/{id}/reply-suggestion` response."""
+
+    internal_id: int = Field(..., ge=0)
+    reply_suggestion_md: str
+    chars: int
+
+
+class SetAIFieldsResult(BaseModel):
+    """`POST /api/email/{id}/ai-fields` response."""
+
+    internal_id: int = Field(..., ge=0)
+    ai_action: Optional[str] = None
+    ai_priority: Optional[str] = None
+    ai_review_status: Optional[str] = None
+
+
 __all__ = [
     "SyncStatus", "AIPriority", "Lang", "BodyFormat", "ComposeMode",
-    "EmailListItem", "EmailBodySummary", "EmailGetAttachmentItem", "EmailRecord",
+    "EmailListItem", "EnrichedEmailItem", "MailboxSummaryItem", "EmailAIFieldsItem",
+    "EmailBodySummary", "EmailGetAttachmentItem", "EmailRecord",
     "EmailBody", "SearchHit", "SearchResult",
+    "ContactSuggestion", "ContactSuggestResult",
     "ResyncPlan", "ResyncResult",
-    "FlagPayload", "FlagOutboxEntry", "FlagResult",
-    "ArchiveResult",
-    "DraftPlanResult", "DraftResult", "SendResult",
-    "PinnedIds",
+    "FlagPayload", "FlagOutboxEntry", "FlagResult", "FlagPlan",
+    "ArchivePlan", "ArchiveResult", "MoveResult",
+    "ComposeAttachmentStageResult", "DraftPlanResult", "DraftResult",
+    "DeleteDraftResult", "SendResult",
+    "PinnedIds", "PinResult", "ReplySuggestionResult", "SetAIFieldsResult",
 ]

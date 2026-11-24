@@ -35,13 +35,25 @@ class LlmRunData(BaseModel):
 class LlmCost(BaseModel):
     """Cost / cache / latency rollup (llm-stats.schema.json cost)."""
 
+    model_config = {"extra": "allow"}
+
     input_tokens: int = Field(..., ge=0)
     output_tokens: int = Field(..., ge=0)
     cache_creation_input_tokens: int = Field(..., ge=0)
     cache_read_input_tokens: int = Field(..., ge=0)
     cache_hit_rate_pct: float = Field(..., ge=0)
+    token_cache_hit_rate_pct: Optional[float] = Field(default=None, ge=0)
     avg_latency_ms: int = Field(..., ge=0)
     success_rows: int = Field(..., ge=0)
+
+
+class LlmModelsData(BaseModel):
+    """`GET /api/llm/models` upstream model list with cache metadata."""
+
+    models: list[str]
+    cached: bool
+    cached_at: Optional[float] = None
+    error: Optional[str] = None
 
 
 class LlmStatsData(BaseModel):
@@ -77,4 +89,4 @@ class LlmSelfTestData(BaseModel):
     latency_ms: Optional[int] = None
 
 
-__all__ = ["LlmRunData", "LlmCost", "LlmStatsData", "LlmSelfTestData"]
+__all__ = ["LlmModelsData", "LlmRunData", "LlmCost", "LlmStatsData", "LlmSelfTestData"]

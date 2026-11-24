@@ -33,7 +33,9 @@
     "build:unpack": "pnpm run build && electron-builder --dir",
     "build:mac": "pnpm build:web && pnpm rebuild:electron && electron-vite build && electron-builder --mac",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
-    "gen:types": "tsx scripts/gen-types.ts"
+    "gen:types": "tsx scripts/gen-types.ts",
+    "gen:openapi": "tsx scripts/check-openapi-contract.ts --write",
+    "check:openapi": "tsx scripts/check-openapi-contract.ts --check"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
