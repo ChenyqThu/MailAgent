@@ -34,9 +34,11 @@ from fastapi.concurrency import run_in_threadpool
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_local_token
 from src.api.exec_floor import FloorDenied, get_exec_floor
+from src.api.schemas.envelope import SuccessEnvelope
+from src.api.schemas.platform import ExecFileReadData, ExecFileWriteData, ExecRunData
 from src.skills.secret_names import build_fixed_base_env
 
 router = APIRouter(prefix="/api/exec", tags=["exec"])
@@ -422,7 +424,12 @@ def _shell_wrapped_skill_problem(argv: list[str], run_cwd: str) -> Optional[str]
     )
 
 
-@router.post("/run", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/run",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ExecRunData],
+    response_model_exclude_unset=True,
+)
 async def run_command(request: Request, body: RunRequest):
     """执行一条命令（argv 数组，**无 shell**）。固定 env 白名单基底（不继承全局密钥）；run_command
     地板只静态标红（floor_hits），不阻断——批准后即任意执行（无沙箱，见模块 docstring）。
@@ -523,7 +530,7 @@ async def run_command(request: Request, body: RunRequest):
         context_mode=body.context_mode,
         agent_id=body.agent_id,
     )
-    return success_envelope(result, request=request, source="exec")
+    return success_payload(result, request=request, source="exec")
 
 
 # ── file_read / file_write ───────────────────────────────────────────────────────
@@ -572,7 +579,12 @@ def _map_file_oserror(exc: OSError, path: str) -> APIError:
     return APIError("E_BAD_PATH", f"cannot open {path}: {exc}", http_status=400, source="exec")
 
 
-@router.post("/file_read", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/file_read",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ExecFileReadData],
+    response_model_exclude_unset=True,
+)
 async def file_read(request: Request, body: FileReadRequest):
     """读一个文件（deny 地板硬拒敏感目标；inode 复核挡 hardlink/TOCTOU）。返回 utf-8 lossy 文本 +
     截断标记 + 文件真实字节大小。"""
@@ -586,10 +598,15 @@ async def file_read(request: Request, body: FileReadRequest):
         "file_read", {"path": body.path},
         context_mode=body.context_mode, agent_id=body.agent_id,
     )
-    return success_envelope(result, request=request, source="exec")
+    return success_payload(result, request=request, source="exec")
 
 
-@router.post("/file_write", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/file_write",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[ExecFileWriteData],
+    response_model_exclude_unset=True,
+)
 async def file_write(request: Request, body: FileWriteRequest):
     """写一个文件（deny 地板硬拒；overwrite 的截断推迟到 inode 复核之后，防 hardlink 抹敏感文件）。
     mode ∈ overwrite / append / create_new（默认 create_new，已存在则 409）。父目录须存在。"""
@@ -603,4 +620,4 @@ async def file_write(request: Request, body: FileWriteRequest):
         "file_write", {"path": body.path},
         context_mode=body.context_mode, agent_id=body.agent_id,
     )
-    return success_envelope(result, request=request, source="exec")
+    return success_payload(result, request=request, source="exec")

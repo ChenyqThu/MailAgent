@@ -44,8 +44,23 @@ from src.agent_config.llm_providers import (
     LlmProviderStore,
     best_effort_append_probe_log,
 )
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access, verify_local_token
+from src.api.schemas import (
+    LlmClearedCountData,
+    LlmDeletedItemData,
+    LlmModelDto,
+    LlmPrivacyConfigStateData,
+    LlmPrivacyHitsData,
+    LlmProviderDto,
+    LlmProviderModelsBatchData,
+    LlmProviderModelsData,
+    LlmProviderProbeData,
+    LlmProviderSnapshotData,
+    LlmProviderUsageData,
+    LlmProvidersListData,
+    SuccessEnvelope,
+)
 from src.services.llm_usage_analytics import (
     VALID_USAGE_RANGES,
     collect_llm_usage_analytics,
@@ -393,7 +408,12 @@ async def _probe_provider(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/snapshot", dependencies=[Depends(verify_local_token)])
+@router.get(
+    "/snapshot",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[LlmProviderSnapshotData],
+    response_model_exclude_unset=True,
+)
 async def provider_snapshot(request: Request):
     """§4.3b 快照（version + enabled providers + 解密 key + 全部模型行带 enabled）。
 
@@ -401,10 +421,14 @@ async def provider_snapshot(request: Request):
     embedded gateway；远程 CF 会话（含经 serve-api 代理路径）恒 403 —— 解密 key 不出本机。
     """
     store = ensure_seeded_store()
-    return success_envelope(store.snapshot(), request=request, source="sqlite")
+    return success_payload(store.snapshot(), request=request, source="sqlite")
 
 
-@router.get("/usage")
+@router.get(
+    "/usage",
+    response_model=SuccessEnvelope[LlmProviderUsageData],
+    response_model_exclude_unset=True,
+)
 async def get_llm_usage_analytics(
     request: Request,
     range_key: str = Query("7d", alias="range"),
@@ -419,10 +443,14 @@ async def get_llm_usage_analytics(
         )
     ensure_seeded_store()
     payload = collect_llm_usage_analytics(range_key=range_key)
-    return success_envelope(payload, request=request, source="sqlite")
+    return success_payload(payload, request=request, source="sqlite")
 
 
-@router.delete("/probelog")
+@router.delete(
+    "/probelog",
+    response_model=SuccessEnvelope[LlmClearedCountData],
+    response_model_exclude_unset=True,
+)
 async def clear_llm_probe_log(
     request: Request,
     _: None = Depends(verify_local_token),
@@ -430,17 +458,21 @@ async def clear_llm_probe_log(
     """Phase 4 WP-4D — 清空诊断探测日志（仅本地写面鉴权）。"""
     store = ensure_seeded_store()
     cleared = store.clear_probe_logs()
-    return success_envelope({"cleared": cleared}, request=request, source="sqlite")
+    return success_payload({"cleared": cleared}, request=request, source="sqlite")
 
 
-@router.get("/privacy-config")
+@router.get(
+    "/privacy-config",
+    response_model=SuccessEnvelope[LlmPrivacyConfigStateData],
+    response_model_exclude_unset=True,
+)
 async def get_privacy_mask_config(
     request: Request,
     _: None = Depends(verify_cf_access),
 ):
     """Phase 5 WP-5A — 读全局隐私脱敏规则与本地命中计数（只含类别计数，零明文）。"""
     store = ensure_seeded_store()
-    return success_envelope(
+    return success_payload(
         {
             "config": store.get_privacy_mask_config(),
             "hits": store.get_privacy_hits(),
@@ -450,7 +482,11 @@ async def get_privacy_mask_config(
     )
 
 
-@router.put("/privacy-config")
+@router.put(
+    "/privacy-config",
+    response_model=SuccessEnvelope[LlmPrivacyConfigStateData],
+    response_model_exclude_unset=True,
+)
 async def put_privacy_mask_config(
     request: Request,
     body: Optional[Dict[str, Any]] = Body(default=None),
@@ -462,7 +498,7 @@ async def put_privacy_mask_config(
         saved = store.set_privacy_mask_config(body or {})
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
-    return success_envelope(
+    return success_payload(
         {
             "config": saved,
             "hits": store.get_privacy_hits(),
@@ -472,7 +508,11 @@ async def put_privacy_mask_config(
     )
 
 
-@router.post("/privacy-hits")
+@router.post(
+    "/privacy-hits",
+    response_model=SuccessEnvelope[LlmPrivacyHitsData],
+    response_model_exclude_unset=True,
+)
 async def post_privacy_mask_hits(
     request: Request,
     body: Optional[Dict[str, Any]] = Body(default=None),
@@ -484,10 +524,14 @@ async def post_privacy_mask_hits(
         raise APIError("E_INVALID_ARG", "'counts' must be an object", source="sqlite")
     store = ensure_seeded_store()
     store.record_privacy_hits(counts)
-    return success_envelope({"hits": store.get_privacy_hits()}, request=request, source="sqlite")
+    return success_payload({"hits": store.get_privacy_hits()}, request=request, source="sqlite")
 
 
-@router.delete("/privacy-hits")
+@router.delete(
+    "/privacy-hits",
+    response_model=SuccessEnvelope[LlmClearedCountData],
+    response_model_exclude_unset=True,
+)
 async def clear_privacy_mask_hits(
     request: Request,
     _: None = Depends(verify_local_token),
@@ -495,7 +539,7 @@ async def clear_privacy_mask_hits(
     """Phase 5 WP-5A — 清零脱敏命中统计（仅本地写入）。"""
     store = ensure_seeded_store()
     cleared = store.clear_privacy_hits()
-    return success_envelope({"cleared": cleared}, request=request, source="sqlite")
+    return success_payload({"cleared": cleared}, request=request, source="sqlite")
 
 
 # ---------------------------------------------------------------------------
@@ -503,7 +547,11 @@ async def clear_privacy_mask_hits(
 # ---------------------------------------------------------------------------
 
 
-@router.get("")
+@router.get(
+    "",
+    response_model=SuccessEnvelope[LlmProvidersListData],
+    response_model_exclude_unset=True,
+)
 async def list_providers(request: Request, _: None = Depends(verify_cf_access)):
     """provider 列表（含 disabled 行；key 掩码 hasKey + keyLast4，永不回明文）。"""
     store = ensure_seeded_store()
@@ -512,7 +560,7 @@ async def list_providers(request: Request, _: None = Depends(verify_cf_access)):
         _masked_provider_dict(store, p, counts_map.get(p.id, (0, 0)))
         for p in store.list_providers()
     ]
-    return success_envelope(
+    return success_payload(
         {"providers": providers, "version": store.get_snapshot_version()},
         request=request,
         source="sqlite",
@@ -637,7 +685,11 @@ def _validate_provider_body(body: Dict[str, Any], *, allowed: frozenset) -> None
             )
 
 
-@router.post("/probe")
+@router.post(
+    "/probe",
+    response_model=SuccessEnvelope[LlmProviderProbeData],
+    response_model_exclude_unset=True,
+)
 async def probe_provider_draft(
     request: Request,
     body: Optional[Dict[str, Any]] = None,
@@ -713,7 +765,7 @@ async def probe_provider_draft(
             latency_ms=0,
             message=problem,
         )
-        return success_envelope(
+        return success_payload(
             {"ok": False, "latencyMs": 0, "error": problem},
             request=request,
             source="upstream",
@@ -735,14 +787,18 @@ async def probe_provider_draft(
         latency_ms=latency_ms,
         message=error,
     )
-    return success_envelope(
+    return success_payload(
         {"ok": error is None, "latencyMs": latency_ms, "error": error},
         request=request,
         source="upstream",
     )
 
 
-@router.put("/reorder")
+@router.put(
+    "/reorder",
+    response_model=SuccessEnvelope[LlmProvidersListData],
+    response_model_exclude_unset=True,
+)
 async def reorder_providers(
     request: Request,
     body: Optional[Dict[str, Any]] = None,
@@ -758,7 +814,7 @@ async def reorder_providers(
     store = ensure_seeded_store()
     rows = store.reorder_providers([x.strip() for x in ids])
     counts_map = store.model_counts_by_provider()
-    return success_envelope(
+    return success_payload(
         {
             "providers": [
                 _masked_provider_dict(store, p, counts_map.get(p.id, (0, 0))) for p in rows
@@ -770,7 +826,11 @@ async def reorder_providers(
     )
 
 
-@router.post("")
+@router.post(
+    "",
+    response_model=SuccessEnvelope[LlmProviderDto],
+    response_model_exclude_unset=True,
+)
 async def create_provider(
     request: Request,
     body: Optional[Dict[str, Any]] = None,
@@ -807,10 +867,14 @@ async def create_provider(
         )
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
-    return success_envelope(_masked_provider_dict(store, row, (0, 0)), request=request, source="sqlite")
+    return success_payload(_masked_provider_dict(store, row, (0, 0)), request=request, source="sqlite")
 
 
-@router.patch("/{provider_id}")
+@router.patch(
+    "/{provider_id}",
+    response_model=SuccessEnvelope[LlmProviderDto],
+    response_model_exclude_unset=True,
+)
 async def update_provider(
     provider_id: str,
     request: Request,
@@ -855,10 +919,14 @@ async def update_provider(
         raise APIError(
             "E_NOT_FOUND", f"llm provider not found: {provider_id!r}", source="sqlite"
         )
-    return success_envelope(_masked_provider_dict(store, row), request=request, source="sqlite")
+    return success_payload(_masked_provider_dict(store, row), request=request, source="sqlite")
 
 
-@router.delete("/{provider_id}")
+@router.delete(
+    "/{provider_id}",
+    response_model=SuccessEnvelope[LlmDeletedItemData],
+    response_model_exclude_unset=True,
+)
 async def delete_provider(
     provider_id: str,
     request: Request,
@@ -874,7 +942,7 @@ async def delete_provider(
         raise APIError(
             "E_NOT_FOUND", f"llm provider not found: {provider_id!r}", source="sqlite"
         )
-    return success_envelope({"deleted": provider_id}, request=request, source="sqlite")
+    return success_payload({"deleted": provider_id}, request=request, source="sqlite")
 
 
 # ---------------------------------------------------------------------------
@@ -882,7 +950,11 @@ async def delete_provider(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{provider_id}/models")
+@router.get(
+    "/{provider_id}/models",
+    response_model=SuccessEnvelope[LlmProviderModelsData],
+    response_model_exclude_unset=True,
+)
 async def list_provider_models(
     provider_id: str,
     request: Request,
@@ -896,14 +968,18 @@ async def list_provider_models(
     store = ensure_seeded_store()
     _require_provider(store, provider_id)
     models = [_model_dict(m) for m in store.list_models(provider_id)]
-    return success_envelope(
+    return success_payload(
         {"provider": provider_id, "models": models, "fetchedNew": 0, "error": None},
         request=request,
         source="sqlite",
     )
 
 
-@router.post("/{provider_id}/models/refresh")
+@router.post(
+    "/{provider_id}/models/refresh",
+    response_model=SuccessEnvelope[LlmProviderModelsData],
+    response_model_exclude_unset=True,
+)
 async def refresh_provider_models(
     provider_id: str,
     request: Request,
@@ -952,7 +1028,7 @@ async def refresh_provider_models(
         message=error,
     )
     models = [_model_dict(m) for m in store.list_models(provider_id)]
-    return success_envelope(
+    return success_payload(
         {"provider": provider_id, "models": models, "fetchedNew": fetched_new, "error": error},
         request=request,
         source="upstream",
@@ -973,7 +1049,11 @@ _CAPABILITY_KEYS = frozenset({"tools", "vision", "reasoning"})
 _MAX_OUTPUT_CEILING = 2_000_000
 
 
-@router.post("/{provider_id}/models/batch")
+@router.post(
+    "/{provider_id}/models/batch",
+    response_model=SuccessEnvelope[LlmProviderModelsBatchData],
+    response_model_exclude_unset=True,
+)
 async def batch_update_provider_models(
     provider_id: str,
     request: Request,
@@ -1001,14 +1081,18 @@ async def batch_update_provider_models(
     _require_provider(store, provider_id)
     affected = store.batch_update_models(provider_id, action=action, model_ids=model_ids)
     models = [_model_dict(m) for m in store.list_models(provider_id)]
-    return success_envelope(
+    return success_payload(
         {"provider": provider_id, "models": models, "affected": affected},
         request=request,
         source="sqlite",
     )
 
 
-@router.put("/{provider_id}/models")
+@router.put(
+    "/{provider_id}/models",
+    response_model=SuccessEnvelope[LlmModelDto],
+    response_model_exclude_unset=True,
+)
 async def upsert_provider_model(
     provider_id: str,
     request: Request,
@@ -1104,10 +1188,14 @@ async def upsert_provider_model(
         )
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite") from exc
-    return success_envelope(_model_dict(row), request=request, source="sqlite")
+    return success_payload(_model_dict(row), request=request, source="sqlite")
 
 
-@router.delete("/{provider_id}/models")
+@router.delete(
+    "/{provider_id}/models",
+    response_model=SuccessEnvelope[LlmDeletedItemData],
+    response_model_exclude_unset=True,
+)
 async def delete_provider_model(
     provider_id: str,
     request: Request,
@@ -1123,7 +1211,7 @@ async def delete_provider_model(
             f"model not found: {model_id!r} (provider {provider_id!r})",
             source="sqlite",
         )
-    return success_envelope({"deleted": model_id}, request=request, source="sqlite")
+    return success_payload({"deleted": model_id}, request=request, source="sqlite")
 
 
 # ---------------------------------------------------------------------------
@@ -1131,7 +1219,11 @@ async def delete_provider_model(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{provider_id}/test")
+@router.post(
+    "/{provider_id}/test",
+    response_model=SuccessEnvelope[LlmProviderProbeData],
+    response_model_exclude_unset=True,
+)
 async def test_provider(
     provider_id: str,
     request: Request,
@@ -1161,7 +1253,7 @@ async def test_provider(
             latency_ms=0,
             message=problem,
         )
-        return success_envelope(
+        return success_payload(
             {"ok": False, "latencyMs": 0, "error": problem},
             request=request,
             source="upstream",
@@ -1194,7 +1286,7 @@ async def test_provider(
         latency_ms=latency_ms,
         message=error,
     )
-    return success_envelope(
+    return success_payload(
         {"ok": error is None, "latencyMs": latency_ms, "error": error},
         request=request,
         source="upstream",

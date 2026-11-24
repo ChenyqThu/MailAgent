@@ -18,13 +18,24 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_report_store
+from src.api.schemas import (
+    AgentPluginImportExportData,
+    CustomAgentRunEnqueueData,
+    ProjectProgressRunItemData,
+    ReportAgentConfigData,
+    ReportDeleteData,
+    ReportDetailData,
+    ReportListItemData,
+    ReportRunNowData,
+    SuccessEnvelope,
+)
 from src.reports import wire
 from src.reports.store import ReservedAgentIdError
 
@@ -57,7 +68,12 @@ def _require_agent_plugins() -> None:
 # ============================================================
 # report 产物（读 + 删）
 # ============================================================
-@router.post("/reports/custom", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/reports/custom",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReportDetailData],
+    response_model_exclude_unset=True,
+)
 async def write_custom_report(request: Request, body: Optional[dict[str, Any]] = None):
     """Persist a local ReportDoc artifact created by the gateway ``report_write`` tool."""
     from src.reports.models import (
@@ -105,10 +121,15 @@ async def write_custom_report(request: Request, body: Optional[dict[str, Any]] =
         mode=mode,
         model=model,
     )
-    return success_envelope(wire.report_to_detail(row), request=request, source="sqlite")
+    return success_payload(wire.report_to_detail(row), request=request, source="sqlite")
 
 
-@router.get("/reports", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/reports",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ReportListItemData]],
+    response_model_exclude_unset=True,
+)
 async def list_reports(
     request: Request,
     cadence: Optional[str] = Query(None),
@@ -125,7 +146,7 @@ async def list_reports(
     rows = store.list_reports(cadence=cadence, agent_id=agent_id, limit=limit, offset=offset)
     items = [wire.report_to_list_item(r) for r in rows]
     total = store.count_reports(cadence=cadence, agent_id=agent_id)
-    return success_envelope(
+    return success_payload(
         items,
         request=request,
         source="sqlite",
@@ -133,29 +154,44 @@ async def list_reports(
     )
 
 
-@router.get("/reports/{report_id}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/reports/{report_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReportDetailData],
+    response_model_exclude_unset=True,
+)
 async def get_report(request: Request, report_id: str):
     """单份报告详情（含 blocks_json → doc）。镜像 report:get → ReportDetail。404 当不存在。"""
     store = get_report_store()
     row = store.get_report(report_id)
     if row is None:
         raise APIError("E_NOT_FOUND", f"report {report_id!r} not found", source="sqlite")
-    return success_envelope(wire.report_to_detail(row), request=request, source="sqlite")
+    return success_payload(wire.report_to_detail(row), request=request, source="sqlite")
 
 
-@router.delete("/reports/{report_id}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/reports/{report_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReportDeleteData],
+    response_model_exclude_unset=True,
+)
 async def delete_report(request: Request, report_id: str):
     """删一份报告（写）。镜像 report:delete → {deleted}。404 当不存在。"""
     store = get_report_store()
     if not store.delete_report(report_id):
         raise APIError("E_NOT_FOUND", f"report {report_id!r} not found", source="sqlite")
-    return success_envelope({"deleted": report_id}, request=request, source="sqlite")
+    return success_payload({"deleted": report_id}, request=request, source="sqlite")
 
 
 # ============================================================
 # report_agent 配置（读 + 改 + 跑）
 # ============================================================
-@router.get("/report-agents", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/report-agents",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Union[ReportAgentConfigData, list[ReportAgentConfigData]]],
+    response_model_exclude_unset=True,
+)
 async def get_config(
     request: Request,
     agent_id: Optional[str] = Query(None, alias="agentId"),
@@ -169,14 +205,19 @@ async def get_config(
             raise APIError(
                 "E_NOT_FOUND", f"report_agent {agent_id!r} not found", source="sqlite"
             )
-        return success_envelope(wire.resolve_agent(agent), request=request, source="sqlite")
+        return success_payload(wire.resolve_agent(agent), request=request, source="sqlite")
     agents = [wire.resolve_agent(a) for a in store.list_agents()]
-    return success_envelope(
+    return success_payload(
         agents, request=request, source="sqlite", meta_extra={"count": len(agents)}
     )
 
 
-@router.post("/report-agents", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/report-agents",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReportAgentConfigData],
+    response_model_exclude_unset=True,
+)
 async def create_agent(request: Request, body: Optional[dict[str, Any]] = None):
     """新建一个 agent（写）。type 多态（'report' / 'search' / 'preprocess' / 'custom'）。body =
     {id, type?, title?, enabled?, model?, prompt?, tools_json?}（tools_json 为数组）→
@@ -255,10 +296,15 @@ async def create_agent(request: Request, body: Optional[dict[str, Any]] = None):
     # 单独 update，避免「带 trigger 建 agent」时静默丢弃。单源复用 set_config 的规范化（wire）。
     if create_patch:
         agent = store.update_agent(agent_id, create_patch) or agent
-    return success_envelope(wire.resolve_agent(agent), request=request, source="sqlite")
+    return success_payload(wire.resolve_agent(agent), request=request, source="sqlite")
 
 
-@router.post("/report-agents/import", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/report-agents/import",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentPluginImportExportData],
+    response_model_exclude_unset=True,
+)
 async def import_agent(request: Request, body: Optional[dict[str, Any]] = None):
     _require_agent_plugins()
     if not _custom_agents_enabled():
@@ -271,10 +317,15 @@ async def import_agent(request: Request, body: Optional[dict[str, Any]] = None):
         raise APIError("E_NOT_FOUND", f"unknown agent template: {exc.args[0]}", http_status=404, source="sqlite") from exc
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), http_status=400, source="sqlite") from exc
-    return success_envelope(result, request=request, source="sqlite")
+    return success_payload(result, request=request, source="sqlite")
 
 
-@router.get("/report-agents/{agent_id}/export", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/report-agents/{agent_id}/export",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentPluginImportExportData],
+    response_model_exclude_unset=True,
+)
 async def export_agent(request: Request, agent_id: str):
     _require_agent_plugins()
     if not _custom_agents_enabled():
@@ -284,10 +335,15 @@ async def export_agent(request: Request, agent_id: str):
         raise APIError("E_NOT_FOUND", f"custom agent {agent_id!r} not found", http_status=404, source="sqlite")
     from src.agents.plugin_compat import export_custom_agent
 
-    return success_envelope(export_custom_agent(row), request=request, source="sqlite")
+    return success_payload(export_custom_agent(row), request=request, source="sqlite")
 
 
-@router.put("/report-agents/{agent_id}", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/report-agents/{agent_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReportAgentConfigData],
+    response_model_exclude_unset=True,
+)
 async def set_config(request: Request, agent_id: str, body: Optional[dict[str, Any]] = None):
     """部分更新 agent 配置（写）。镜像 report:setConfig。body = friendly patch
     （ReportConfigPatch）→ ReportAgentConfig。"""
@@ -312,12 +368,17 @@ async def set_config(request: Request, agent_id: str, body: Optional[dict[str, A
     except ValueError as exc:
         raise APIError("E_INVALID_ARG", str(exc), source="sqlite")
     updated = store.update_agent(agent_id, db_patch)
-    return success_envelope(
+    return success_payload(
         wire.resolve_agent(updated) if updated else {}, request=request, source="sqlite"
     )
 
 
-@router.delete("/report-agents/{agent_id}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/report-agents/{agent_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ReportDeleteData],
+    response_model_exclude_unset=True,
+)
 async def delete_agent(request: Request, agent_id: str):
     """删一行 agent 配置（写）。镜像 IPC report:deleteAgent → {deleted}。404 当不存在。
 
@@ -333,10 +394,15 @@ async def delete_agent(request: Request, agent_id: str):
         get_agent_config_store().delete_policy_rules_for_agent(agent_id)
     except Exception:  # noqa: BLE001 — 级联清理 best-effort，不阻断删除
         pass
-    return success_envelope({"deleted": agent_id}, request=request, source="sqlite")
+    return success_payload({"deleted": agent_id}, request=request, source="sqlite")
 
 
-@router.post("/report-agents/{agent_id}/run", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/report-agents/{agent_id}/run",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[Union[CustomAgentRunEnqueueData, ReportRunNowData]],
+    response_model_exclude_unset=True,
+)
 async def run_now(request: Request, agent_id: str, body: Optional[dict[str, Any]] = None):
     """立即触发一次 agent run（写）。type 分流：
 
@@ -368,7 +434,7 @@ async def run_now(request: Request, agent_id: str, body: Optional[dict[str, Any]
         queued = enqueue_manual_agent_run(
             get_job_repo(), agent_id=agent_id, budget_json=agent.get("budget_json")
         )
-        return success_envelope(
+        return success_payload(
             {
                 "jobId": queued["job_id"],
                 "agentId": agent_id,
@@ -406,7 +472,7 @@ async def run_now(request: Request, agent_id: str, body: Optional[dict[str, Any]
         raise APIError("E_LLM_FAILED", f"report generation failed: {exc}", source="cli")
 
     row = store.get_report(rid) or {}
-    return success_envelope(
+    return success_payload(
         {
             "report_id": rid,
             "status": row.get("status", "unknown"),
@@ -453,7 +519,12 @@ def _project_progress_run_item(rec: Any) -> dict[str, Any]:
     }
 
 
-@router.get("/project-progress/runs", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/project-progress/runs",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[ProjectProgressRunItemData]],
+    response_model_exclude_unset=True,
+)
 async def list_project_progress_runs(
     request: Request,
     limit: int = Query(20, ge=1, le=100),
@@ -465,6 +536,6 @@ async def list_project_progress_runs(
     store = get_project_progress_store()
     rows = store.list_recent(limit=limit)
     items = [_project_progress_run_item(r) for r in rows]
-    return success_envelope(
+    return success_payload(
         items, request=request, source="sqlite", meta_extra={"count": len(items)}
     )

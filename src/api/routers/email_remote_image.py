@@ -59,12 +59,15 @@ import logging
 import secrets
 import time
 
+from typing import Any
+
 import httpx
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import RemoteImageGrantData, SuccessEnvelope
 from src.api.ssrf import check_ip as _check_ip
 from src.api.ssrf import default_addrinfo as _addrinfo
 from src.api.ssrf import host_port_scheme as _host_port_scheme
@@ -268,11 +271,16 @@ def _fetch_remote_image(raw_url: str) -> tuple[bytes, str]:
     raise _Reject(502, f"too many redirects (>{_MAX_REDIRECTS})")
 
 
-@router.post("/remote-image/grant", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/remote-image/grant",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[RemoteImageGrantData],
+    response_model_exclude_unset=True,
+)
 async def grant_remote_images(
     request: Request,
     urls: list[str] = Body(..., embed=True, max_length=_MAX_GRANT_REQUEST_URLS),
-) -> Response:
+) -> Any:
     """把「用户点了「加载图片」」这件事换成一批**正文伪造不出来**的放行票。
 
     只有走鉴权 fetch（renderer 自己的代码）才能调到这里 —— 正文 iframe 无 ``allow-scripts``，
@@ -292,7 +300,7 @@ async def grant_remote_images(
         except APIError:
             continue
         grants.append({"url": raw, "exp": exp, "sig": _sign(raw, exp)})
-    return success_envelope({"grants": grants}, request=request)
+    return success_payload({"grants": grants}, request=request)
 
 
 @router.get("/remote-image", dependencies=[Depends(verify_cf_access)])

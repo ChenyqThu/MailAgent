@@ -47,9 +47,11 @@ from loguru import logger
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access, verify_local_token
 from src.api.deps import get_chat_db, get_settings
+from src.api.schemas.envelope import SuccessEnvelope
+from src.api.schemas.platform import ImApprovalsData, ImCredentialData, ImPairData, ImStatusData
 
 if TYPE_CHECKING:  # pragma: no cover - 仅类型
     from src.chat.db import ChatDb
@@ -170,7 +172,11 @@ def _build_status(state: "ImFeishuState", settings: Any) -> dict:
     return data
 
 
-@router.get("/status")
+@router.get(
+    "/status",
+    response_model=SuccessEnvelope[ImStatusData],
+    response_model_exclude_unset=True,
+)
 async def im_status(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -184,10 +190,14 @@ async def im_status(
     它可能还停在 connected），UI 必须照此措辞，别直接当当前状态显示。
     """
     data = await run_in_threadpool(_build_status, state, settings)
-    return success_envelope(data, request=request)
+    return success_payload(data, request=request)
 
 
-@router.post("/pair")
+@router.post(
+    "/pair",
+    response_model=SuccessEnvelope[ImPairData],
+    response_model_exclude_unset=True,
+)
 async def im_pair(
     request: Request,
     _: None = Depends(verify_local_token),
@@ -230,7 +240,7 @@ async def im_pair(
         "[im] 绑定码已生成（Settings 面）"
         f"{'，已解绑原 open_id' if data['unbound_from'] else ''}"
     )
-    return success_envelope(data, request=request)
+    return success_payload(data, request=request)
 
 
 def _clean_credential_field(raw: str, field: str) -> str:
@@ -273,7 +283,11 @@ def _clean_credential_field(raw: str, field: str) -> str:
     return value
 
 
-@router.post("/credential")
+@router.post(
+    "/credential",
+    response_model=SuccessEnvelope[ImCredentialData],
+    response_model_exclude_unset=True,
+)
 async def im_set_credential(
     request: Request,
     body: ImCredentialBody,
@@ -345,10 +359,14 @@ async def im_set_credential(
         "[im] 应用凭证已更新（Settings 面）"
         f"{'，已解绑原 open_id（换了另一个应用）' if data['unbound_from'] else ''}"
     )
-    return success_envelope(data, request=request)
+    return success_payload(data, request=request)
 
 
-@router.get("/approvals")
+@router.get(
+    "/approvals",
+    response_model=SuccessEnvelope[ImApprovalsData],
+    response_model_exclude_unset=True,
+)
 async def im_approvals(
     request: Request,
     _: None = Depends(verify_cf_access),
@@ -367,7 +385,7 @@ async def im_approvals(
     """
     n = max(1, min(int(limit or _APPROVALS_DEFAULT_LIMIT), _APPROVALS_MAX_LIMIT))
     rows: Optional[list] = await run_in_threadpool(chat_db.list_im_approvals, n)
-    return success_envelope(
+    return success_payload(
         {"available": rows is not None, "items": rows or []},
         request=request,
         meta_extra={"limit": n, "count": len(rows or [])},

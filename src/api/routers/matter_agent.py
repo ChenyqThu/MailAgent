@@ -20,13 +20,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from src.api.app import success_envelope
+from src.api.app import success_payload
 from src.api.auth import verify_local_token
 from src.api.routers.matters import (
     _call,
     get_matter_run_service,
 )
+from src.api.schemas.envelope import SuccessEnvelope
 from src.api.schemas.matters import MatterItemReportRequest, MatterProposalRequest
+from src.api.schemas.platform import MatterDispatchReportData, MatterProposalData
 from src.matters.run_service import MatterRunService
 
 router = APIRouter(
@@ -36,7 +38,11 @@ router = APIRouter(
 )
 
 
-@router.post("/{matter_id}/runs/{run_id}/proposal")
+@router.post(
+    "/{matter_id}/runs/{run_id}/proposal",
+    response_model=SuccessEnvelope[MatterProposalData],
+    response_model_exclude_unset=True,
+)
 async def propose_matter_update(
     matter_id: str,
     run_id: int,
@@ -49,10 +55,14 @@ async def propose_matter_update(
     worker 终态凭它判 warn）。"""
     payload = body.model_dump(exclude_unset=True)
     result = _call(service.propose_update, matter_id, run_id, payload)
-    return success_envelope(result, request=request, source="matter-agent")
+    return success_payload(result, request=request, source="matter-agent")
 
 
-@router.post("/{matter_id}/item-dispatches/{dispatch_id}/report")
+@router.post(
+    "/{matter_id}/item-dispatches/{dispatch_id}/report",
+    response_model=SuccessEnvelope[MatterDispatchReportData],
+    response_model_exclude_unset=True,
+)
 async def report_item_dispatch(
     matter_id: str,
     dispatch_id: int,
@@ -73,4 +83,4 @@ async def report_item_dispatch(
     """
     payload = body.model_dump(exclude_unset=True)
     result = _call(service.report_item_dispatch, matter_id, dispatch_id, payload)
-    return success_envelope(result, request=request, source="matter-agent")
+    return success_payload(result, request=request, source="matter-agent")

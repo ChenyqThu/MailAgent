@@ -37,8 +37,18 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    EnvSnapshotData,
+    NotionAgentConfigData,
+    NotionAgentListItemData,
+    PersistentSettingsData,
+    PromptContentData,
+    PromptInfoData,
+    SecretsStatusData,
+    SuccessEnvelope,
+)
 
 router = APIRouter(prefix="/api", tags=["settings"])
 
@@ -449,31 +459,46 @@ async def _list_agents() -> List[dict[str, Any]]:
     return parsed
 
 
-@router.get("/notion-agent/config", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/notion-agent/config",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[NotionAgentConfigData],
+    response_model_exclude_unset=True,
+)
 async def notion_agent_config(request: Request):
     """notion-agent 账户绑定 + token 在位（chat 启动 gate 第一读）。镜像
     notionAgent:getConfig → NotionAgentConfig。缺文件 / garbled → configured:false，
     never throw（读 account.json 是纯 fs 同步操作，threadpool 卸载避免阻塞 loop）。"""
     config = await run_in_threadpool(_read_notion_agent_config)
-    return success_envelope(config, request=request, source="config")
+    return success_payload(config, request=request, source="config")
 
 
-@router.get("/notion-agent/models", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/notion-agent/models",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[List[str]],
+    response_model_exclude_unset=True,
+)
 async def notion_agent_models(request: Request):
     """友好 model 别名 keys（models.json）。镜像 notionAgent:listModels → string[]。
     缺失返 []。"""
     models = await run_in_threadpool(_list_models)
-    return success_envelope(
+    return success_payload(
         models, request=request, source="config", meta_extra={"count": len(models)}
     )
 
 
-@router.get("/notion-agent/agents", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/notion-agent/agents",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[List[NotionAgentListItemData]],
+    response_model_exclude_unset=True,
+)
 async def notion_agent_agents(request: Request):
     """workspace 内 Custom Agent 列表（spawn CLI）。镜像 notionAgent:listAgents →
     NotionAgentListItem[]。CLI 失败 → APIError(err.code)。"""
     agents = await _list_agents()
-    return success_envelope(
+    return success_payload(
         agents, request=request, source="cli", meta_extra={"count": len(agents)}
     )
 
@@ -499,7 +524,12 @@ def _env_value(name: str, env_map: Dict[str, str]) -> str:
     return (env_map.get(name) or "").strip()
 
 
-@router.get("/settings/secrets-status", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/settings/secrets-status",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[SecretsStatusData],
+    response_model_exclude_unset=True,
+)
 async def secrets_status(request: Request):
     """4 个 secret 是否配置（读 .env，非 keychain）。镜像 settings:secrets:status →
     SecretsStatus（4 boolean，never 返值）。一次请求读一次 merged env map（4 key 不重复读文件）。"""
@@ -508,13 +538,18 @@ async def secrets_status(request: Request):
         slot: _env_value(env_name, env_map) != ""
         for slot, env_name in _SECRET_ENV_NAMES.items()
     }
-    return success_envelope(status, request=request, source="config")
+    return success_payload(status, request=request, source="config")
 
 
 # ============================================================
 # persistent settings（远程只读，userEmail 从 .env）
 # ============================================================
-@router.get("/settings", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/settings",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[PersistentSettingsData],
+    response_model_exclude_unset=True,
+)
 async def get_settings_payload(request: Request):
     """persistent settings（远程只读）。镜像 settings:get → PersistentSettings。
 
@@ -567,7 +602,7 @@ async def get_settings_payload(request: Request):
             "system": "center_only",
         },
     }
-    return success_envelope(payload, request=request, source="config")
+    return success_payload(payload, request=request, source="config")
 
 
 # ============================================================
@@ -604,12 +639,17 @@ def _build_env_snapshot() -> Dict[str, Any]:
     }
 
 
-@router.get("/env", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/env",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[EnvSnapshotData],
+    response_model_exclude_unset=True,
+)
 async def get_env_snapshot(request: Request):
     """受管 .env 快照（远程只读展示）。镜像 env:get → EnvSnapshot。secret 脱敏，
     非受管 key 绝不出网。缺文件 → exists:false / values:{}，never throw。"""
     payload = await run_in_threadpool(_build_env_snapshot)
-    return success_envelope(payload, request=request, source="config")
+    return success_payload(payload, request=request, source="config")
 
 
 # ============================================================
@@ -669,14 +709,19 @@ def _read_prompt(slot: str) -> dict[str, Any]:
     return {**info, "content": content}
 
 
-@router.get("/prompts/{slot}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/prompts/{slot}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[PromptContentData],
+    response_model_exclude_unset=True,
+)
 async def read_prompt(request: Request, slot: str):
     """读单个 prompt 内容。镜像 prompts:read → PromptContent。缺文件 → content:''。
     非法 slot → E_INVALID_ARG。"""
     if slot not in _PROMPT_DEFAULTS:
         raise APIError("E_INVALID_ARG", f"unknown prompt slot {slot!r}", source="config")
     payload = await run_in_threadpool(_read_prompt, slot)
-    return success_envelope(payload, request=request, source="config")
+    return success_payload(payload, request=request, source="config")
 
 
 def _write_prompt(slot: str, content: str) -> dict[str, Any]:
@@ -689,7 +734,12 @@ def _write_prompt(slot: str, content: str) -> dict[str, Any]:
     return {**info, "exists": True}
 
 
-@router.put("/prompts/{slot}", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/prompts/{slot}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[PromptInfoData],
+    response_model_exclude_unset=True,
+)
 async def write_prompt(request: Request, slot: str, body: Optional[dict[str, Any]] = None):
     """写单个 prompt 文件（远程 web 编辑分类 prompt）。镜像 prompts:write → PromptInfo。
 
@@ -702,4 +752,4 @@ async def write_prompt(request: Request, slot: str, body: Optional[dict[str, Any
     if not isinstance(content, str):
         raise APIError("E_INVALID_ARG", "content must be a string", source="config")
     payload = await run_in_threadpool(_write_prompt, slot, content)
-    return success_envelope(payload, request=request, source="config")
+    return success_payload(payload, request=request, source="config")

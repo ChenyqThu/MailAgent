@@ -43,9 +43,11 @@ from pydantic import BaseModel, Field
 # canonical origin 唯一权威实现（ADR-004 rev3.1 D-fix-4）：redirect 逐跳检查必须与策略匹配侧
 # （policy._match_web）经**同一函数**归一，禁止 httpx 侧字符串自比（tests/api 有同一性断言）。
 from src.agent_config.policy import _normalize_origin
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
+from src.api.schemas.envelope import SuccessEnvelope
+from src.api.schemas.platform import WebFetchData, WebSearchData
 from src.api.ssrf import check_ip as _check_ip
 from src.api.ssrf import default_addrinfo as _addrinfo
 from src.api.ssrf import host_port_scheme as _host_port_scheme
@@ -587,7 +589,12 @@ def _do_search(query: str, limit: int) -> dict[str, Any]:
 # ── endpoints ──────────────────────────────────────────────────────────────────
 
 
-@router.post("/fetch", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/fetch",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[WebFetchData],
+    response_model_exclude_unset=True,
+)
 async def web_fetch(request: Request, body: WebFetchRequest):
     """抓取一个 http/https URL 的正文（SSRF 防护 + 钉 IP + 逐跳 redirect + size/time/content-type
     cap + HTML→markdown 抽取）。执行在 threadpool（httpx 同步 + 阻塞 DNS）。返回 raw 文本，围栏
@@ -595,15 +602,20 @@ async def web_fetch(request: Request, body: WebFetchRequest):
     redirect origin 白名单约束（ADR-004 rev3.1 D-fix-1）。"""
     allowed_origins = _gated_allowed_origins(body)
     result = await run_in_threadpool(_do_fetch, body.url, body.max_chars, allowed_origins)
-    return success_envelope(result, request=request, source="web")
+    return success_payload(result, request=request, source="web")
 
 
-@router.post("/search", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/search",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[WebSearchData],
+    response_model_exclude_unset=True,
+)
 async def web_search(request: Request, body: WebSearchRequest):
     """web 搜索 top-N（title/url/snippet）。provider = Tavily（配了 TAVILY_API_KEY，逗号分隔多
     key 额度轮换）或 DuckDuckGo HTML（回落）。best-effort（DDG 无官方 API，限流/结构变动 → 明确
     错误码而非静默空；Tavily 失败报清晰错误，不静默回落 DDG）。执行在 threadpool。"""
     result = await run_in_threadpool(_do_search, body.query, body.limit)
-    return success_envelope(
+    return success_payload(
         result, request=request, source="web", meta_extra={"best_effort": True}
     )

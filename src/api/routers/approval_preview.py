@@ -27,9 +27,11 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from src.api.app import success_envelope
+from src.api.app import success_payload
 from src.api.auth import verify_local_token
 from src.api.deps import get_service_ctx, get_settings
+from src.api.schemas.envelope import SuccessEnvelope
+from src.api.schemas.platform import ApprovalPreviewData
 
 router = APIRouter(prefix="/api/approval", tags=["approval"])
 
@@ -46,7 +48,11 @@ class ApprovalPreviewBody(BaseModel):
     input: Any = None
 
 
-@router.post("/preview")
+@router.post(
+    "/preview",
+    response_model=SuccessEnvelope[ApprovalPreviewData],
+    response_model_exclude_unset=True,
+)
 async def approval_preview(
     body: ApprovalPreviewBody,
     request: Request,
@@ -68,6 +74,6 @@ async def approval_preview(
         ctx=ctx,
         settings=settings,
     )
-    return success_envelope(
+    return success_payload(
         {"toolName": body.toolName, "preview": preview}, request=request
     )

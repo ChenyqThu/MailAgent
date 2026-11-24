@@ -29,8 +29,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from src.api.agent_auth import Principal, authenticate_principal
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.deps import get_report_store, get_repository, get_settings
+from src.api.schemas.envelope import SuccessEnvelope
+from src.api.schemas.platform import SkillManifest
 from src.mcp.http_sessions import (
     TRANSPORT_LEGACY_SSE,
     TRANSPORT_STREAMABLE_HTTP,
@@ -84,14 +86,19 @@ def _audit(
         _log.warning("agent api-key audit write failed (key_id=%s, tool=%s.%s)", principal.key_id, skill, tool)
 
 
-@router.get("", dependencies=[])
+@router.get(
+    "",
+    dependencies=[],
+    response_model=SuccessEnvelope[SkillManifest],
+    response_model_exclude_unset=True,
+)
 async def list_skills(
     request: Request,
     principal: Principal = Depends(authenticate_principal),
 ):
     """返回当前 principal 可见的 Skill manifest v1（按 scopes 过滤 tool）。"""
     manifest = build_manifest(principal)
-    return success_envelope(
+    return success_payload(
         manifest.model_dump(),
         request=request,
         source="sqlite",
@@ -99,7 +106,11 @@ async def list_skills(
     )
 
 
-@router.post("/invoke")
+@router.post(
+    "/invoke",
+    response_model=SuccessEnvelope[dict[str, Any]],
+    response_model_exclude_unset=True,
+)
 async def invoke(
     request: Request,
     body: Optional[dict[str, Any]] = None,
@@ -138,7 +149,7 @@ async def invoke(
         ) from exc
 
     _audit(principal, skill=skill, tool=tool, status="ok", error_code=None, t0=t0)
-    return success_envelope(
+    return success_payload(
         result, request=request, source="cli", meta_extra={"skill": skill, "tool": tool}
     )
 

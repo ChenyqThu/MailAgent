@@ -23,9 +23,21 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Body, Depends, Query, Request
 
 from src.api.agent_auth import Principal
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access, verify_local_token
 from src.api.deps import get_settings
+from src.api.schemas import (
+    McpAuditListData,
+    McpKeyDetailData,
+    McpKeysListData,
+    McpKeyWithPlaintextData,
+    McpProbeData,
+    McpScopeOptionsData,
+    McpServiceStatusData,
+    McpToolsListData,
+    McpWriteClientConfigData,
+    SuccessEnvelope,
+)
 from src.security import api_keys as _api_keys
 
 router = APIRouter(
@@ -90,12 +102,16 @@ def _public_url() -> str:
     return (getattr(get_settings(), "mailagent_mcp_public_url", "") or "").strip()
 
 
-@router.get("/status")
+@router.get(
+    "/status",
+    response_model=SuccessEnvelope[McpServiceStatusData],
+    response_model_exclude_unset=True,
+)
 def get_status(request: Request):
     port = os.environ.get("MAILAGENT_API_PORT", "8200")
     base = f"http://127.0.0.1:{port}"
     active = sum(1 for rec in _store().list_keys(include_revoked=False) if rec.is_active)
-    return success_envelope(
+    return success_payload(
         {
             "local_url": f"{base}/mcp",
             "streamable_http_url": f"{base}/mcp",
@@ -107,13 +123,21 @@ def get_status(request: Request):
     )
 
 
-@router.get("/keys")
+@router.get(
+    "/keys",
+    response_model=SuccessEnvelope[McpKeysListData],
+    response_model_exclude_unset=True,
+)
 def list_keys(request: Request):
     keys = [_key_to_dict(rec) for rec in _store().list_keys(include_revoked=True)]
-    return success_envelope({"keys": keys}, request=request, meta_extra={"count": len(keys)})
+    return success_payload({"keys": keys}, request=request, meta_extra={"count": len(keys)})
 
 
-@router.get("/scope-options")
+@router.get(
+    "/scope-options",
+    response_model=SuccessEnvelope[McpScopeOptionsData],
+    response_model_exclude_unset=True,
+)
 def scope_options(request: Request):
     """新建 / 修改密钥选项：兼容旧 bases+extras 的同时提供细粒度 read_scopes / write_scopes / available_tools。"""
     from src.mcp.client_config_writer import CLIENT_TARGETS
@@ -136,7 +160,7 @@ def scope_options(request: Request):
         }
         for t in manifest_to_mcp_tools(manifest)
     ]
-    return success_envelope(
+    return success_payload(
         {
             "bases": [
                 {"id": name, "scopes": list(scopes)} for name, scopes in _api_keys.KEY_BASES.items()
@@ -221,7 +245,11 @@ def _parse_write_rpm_limit(raw: Any) -> Optional[int]:
     return raw
 
 
-@router.post("/keys")
+@router.post(
+    "/keys",
+    response_model=SuccessEnvelope[McpKeyWithPlaintextData],
+    response_model_exclude_unset=True,
+)
 def create_key(request: Request, body: Optional[dict[str, Any]] = Body(default=None)):
     raw = body or {}
     label = raw.get("label")
@@ -246,10 +274,14 @@ def create_key(request: Request, body: Optional[dict[str, Any]] = Body(default=N
         disabled_tools=disabled_tools,
         write_rpm_limit=write_rpm_limit,
     )
-    return success_envelope({"key": _key_to_dict(record), "plaintext": plaintext}, request=request)
+    return success_payload({"key": _key_to_dict(record), "plaintext": plaintext}, request=request)
 
 
-@router.patch("/keys/{key_id}/scopes")
+@router.patch(
+    "/keys/{key_id}/scopes",
+    response_model=SuccessEnvelope[McpKeyDetailData],
+    response_model_exclude_unset=True,
+)
 def update_key_scopes(key_id: str, request: Request, body: Optional[dict[str, Any]] = Body(default=None)):
     """改权限（明文不变，外部客户端不用换请求头）。已撤销 / 不存在 → 404。写一行审计。"""
     raw = body or {}
@@ -267,10 +299,14 @@ def update_key_scopes(key_id: str, request: Request, body: Optional[dict[str, An
     record = _store().update_key_policy(key_id, **kwargs)
     if record is None:
         raise APIError("E_NOT_FOUND", f"api key {key_id!r} not found or revoked")
-    return success_envelope({"key": _key_to_dict(record)}, request=request)
+    return success_payload({"key": _key_to_dict(record)}, request=request)
 
 
-@router.patch("/keys/{key_id}")
+@router.patch(
+    "/keys/{key_id}",
+    response_model=SuccessEnvelope[McpKeyDetailData],
+    response_model_exclude_unset=True,
+)
 def update_key_policy_endpoint(
     key_id: str,
     request: Request,
@@ -294,26 +330,34 @@ def update_key_policy_endpoint(
     record = _store().update_key_policy(key_id, **kwargs)
     if record is None:
         raise APIError("E_NOT_FOUND", f"api key {key_id!r} not found or revoked")
-    return success_envelope({"key": _key_to_dict(record)}, request=request)
+    return success_payload({"key": _key_to_dict(record)}, request=request)
 
 
-@router.post("/keys/{key_id}/rotate")
+@router.post(
+    "/keys/{key_id}/rotate",
+    response_model=SuccessEnvelope[McpKeyWithPlaintextData],
+    response_model_exclude_unset=True,
+)
 def rotate_key(key_id: str, request: Request):
     store = _store()
     plaintext = store.rotate(key_id)
     if plaintext is None:
         raise APIError("E_NOT_FOUND", f"api key {key_id!r} not found or revoked")
     record = store.get_key(key_id)
-    return success_envelope({"key": _key_to_dict(record), "plaintext": plaintext}, request=request)
+    return success_payload({"key": _key_to_dict(record), "plaintext": plaintext}, request=request)
 
 
-@router.post("/keys/{key_id}/revoke")
+@router.post(
+    "/keys/{key_id}/revoke",
+    response_model=SuccessEnvelope[McpKeyDetailData],
+    response_model_exclude_unset=True,
+)
 def revoke_key(key_id: str, request: Request):
     store = _store()
     if store.get_key(key_id) is None:
         raise APIError("E_NOT_FOUND", f"api key {key_id!r} not found")
     store.revoke(key_id)  # 已撤销再撤是 no-op，返回当前状态
-    return success_envelope({"key": _key_to_dict(store.get_key(key_id))}, request=request)
+    return success_payload({"key": _key_to_dict(store.get_key(key_id))}, request=request)
 
 
 def _first_sentence(text: str) -> str:
@@ -322,7 +366,11 @@ def _first_sentence(text: str) -> str:
     return m.group(1) if m else text
 
 
-@router.get("/tools")
+@router.get(
+    "/tools",
+    response_model=SuccessEnvelope[McpToolsListData],
+    response_model_exclude_unset=True,
+)
 def list_tools(request: Request):
     """外部 agent 视角的工具清单：持全部 scope 的 agent principal 实际在 ``tools/list`` 里看到的。
 
@@ -355,10 +403,14 @@ def list_tools(request: Request):
                 ],
             }
         )
-    return success_envelope({"tools": tools}, request=request, meta_extra={"count": len(tools)})
+    return success_payload({"tools": tools}, request=request, meta_extra={"count": len(tools)})
 
 
-@router.get("/audit")
+@router.get(
+    "/audit",
+    response_model=SuccessEnvelope[McpAuditListData],
+    response_model_exclude_unset=True,
+)
 def list_audit(request: Request, limit: int = Query(20, ge=1, le=_AUDIT_LIMIT_MAX)):
     store = _store()
     labels = {rec.id: rec.label for rec in store.list_keys(include_revoked=True)}
@@ -377,7 +429,7 @@ def list_audit(request: Request, limit: int = Query(20, ge=1, le=_AUDIT_LIMIT_MA
         }
         for row in store.list_audit(limit=limit)
     ]
-    return success_envelope({"entries": entries}, request=request, meta_extra={"count": len(entries)})
+    return success_payload({"entries": entries}, request=request, meta_extra={"count": len(entries)})
 
 
 def _validate_probe_url(url: Any) -> str:
@@ -417,7 +469,11 @@ def _classify_probe(status: int, headers: Any) -> tuple[str, str]:
     return "unreachable", f"HTTP {status}"
 
 
-@router.post("/probe")
+@router.post(
+    "/probe",
+    response_model=SuccessEnvelope[McpProbeData],
+    response_model_exclude_unset=True,
+)
 async def probe(request: Request, body: Optional[dict[str, Any]] = Body(default=None)):
     import httpx
 
@@ -433,10 +489,15 @@ async def probe(request: Request, body: Optional[dict[str, Any]] = Body(default=
         result, detail = "unreachable", "timeout"
     except httpx.HTTPError as exc:
         result, detail = "unreachable", type(exc).__name__
-    return success_envelope({"result": result, "detail": detail}, request=request)
+    return success_payload({"result": result, "detail": detail}, request=request)
 
 
-@router.post("/client-config", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/client-config",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[McpWriteClientConfigData],
+    response_model_exclude_unset=True,
+)
 def write_client_config(
     request: Request,
     body: Optional[dict[str, Any]] = Body(default=None),
@@ -475,4 +536,4 @@ def write_client_config(
         )
     except ClientConfigError as exc:
         raise APIError(exc.code, str(exc), http_status=exc.http_status) from exc
-    return success_envelope(res, request=request)
+    return success_payload(res, request=request)

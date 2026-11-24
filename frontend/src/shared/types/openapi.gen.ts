@@ -5,1227 +5,11 @@
  * Regenerate: pnpm --dir frontend run gen:openapi
  */
 
-export type Status = 'success'
-export type SchemaVersion = number
-export type DbPath = string | null
-export type DbAccessible = boolean
-export type DbVersion = number | null
-export type DbVersionExpected = number
-export type SchemaOk = boolean
-export type TablesPresent = string[]
-export type TablesMissing = string[]
-export type Healthy = boolean
-export type Error = string | null
-export type Workers = {
-  [k: string]: unknown
-} | null
-export type Davmail = {
-  [k: string]: unknown
-} | null
-export type Notes = string[] | null
-export type Error1 = null
-export type Status1 = 'success'
-export type SchemaVersion1 = number
-export type Watcher = {
-  [k: string]: unknown
-} | null
-export type TotalEmails = number
-export type ByMailbox = {
-  [k: string]: number
-} | null
-export type FailureQueue = number | null
-export type LastMaxRowId = number | null
-export type LastSyncTime = string | null
-export type DbSizeMb = number
-export type DbSizeBytes = number | null
-export type Handlers = {
-  [k: string]: unknown
-} | null
-export type V4Rollout = {
-  [k: string]: unknown
-} | null
-export type Outbox = {
-  [k: string]: unknown
-} | null
-export type Error2 = null
-export type Status2 = 'success'
-export type SchemaVersion2 = number
-export type Status3 = 'converted' | 'unsupported'
-export type Markdown = string | null
-export type Truncated = boolean
-export type Extractor = string | null
-export type Filename = string
-export type Error3 = null
-export type Status4 = 'success'
-export type SchemaVersion3 = number
-export type AttachmentId = number
-export type InternalId = number
-export type Filename1 = string
-export type ContentType = string | null
-export type EmailSubject = string
-export type EmailSender = string
-export type EmailDate = string | null
-export type EmailMailbox = string | null
-export type Snippet = string | null
-export type Rank = number | null
-export type NotionPageId = string | null
-export type NotionUrl = string | null
-export type Items = AttachmentSearchHit[]
-export type TotalIndexed = number
-export type Mode = 'smart' | 'raw'
-export type HasMore = boolean
-export type TransformedQuery = string | null
-export type Error4 = null
-export type Status5 = 'success'
-export type SchemaVersion4 = number
-export type AttachmentId1 = number
-export type InternalId1 = number
-export type Filename2 = string
-export type Status6 = string
-export type TextContent = string | null
-export type Offset = number
-export type TotalChars = number | null
-export type NextOffset = number | null
-export type Truncated1 = boolean
-export type Extractor1 = string | null
-export type EmailSubject1 = string
-export type Sender = string
-export type Hint = string | null
-export type Error5 = null
-export type Status7 = 'success'
-export type SchemaVersion5 = number
-export type Id = number
-export type IcalUid = string
-export type RecurrenceId = string | null
-export type Sequence = number
-export type Summary = string
-export type Description = string
-export type Location = string
-export type Organizer = string
-export type Attendees = unknown[]
-export type DtstartIso = string | null
-export type DtendIso = string | null
-export type IsAllDay = boolean
-export type Rrule = string
-export type Exdates = string[]
-export type Rdates = string[]
-export type Tzid = string | null
-export type Status8 = string
-export type ResponseStatus = string
-export type Url = string
-export type CalendarName = string
-export type Source = 'caldav' | 'email_ics' | 'legacy_calendar_app'
-export type NotionPageId1 = string | null
-export type RelatedEmailInternalId = number | null
-export type IcsRaw = string
-export type LastSyncedAtIso = string | null
-export type CreatedAtIso = string | null
-export type UpdatedAtIso = string | null
-export type Error6 = null
-export type Status9 = 'success'
-export type SchemaVersion6 = number
-export type Action = string
-export type IcalUid1 = string
-export type RecurrenceId1 = string | null
-export type Source1 = string
-export type ResponseStatus1 = string
-export type ToEmail = string | null
-export type DryRun = boolean
-export type BodyPreview = string | null
-export type OrganizerFreshnessWarning = string | null
-export type Error7 = null
-export type Status10 = 'success'
-export type SchemaVersion7 = number
-export type Mode1 = string | null
-export type TotalCalendars = number | null
-export type Window = {
-  [k: string]: unknown
-} | null
-export type Results = {
-  [k: string]: unknown
-}[]
-export type Error8 = null
-export type Status11 = 'success'
-export type SchemaVersion8 = number
-export type Action1 = string | null
-export type IcalUid2 = string | null
-export type CalendarName1 = string | null
-export type Error9 = null
-export type Status12 = 'success'
-export type SchemaVersion9 = number
-export type Error10 = null
-export type Status13 = 'success'
-export type SchemaVersion10 = number
-export type StageId = string
-export type Filename3 = string
-export type Size = number
-export type Mime = string
-export type Error11 = null
-export type Status14 = 'success'
-export type SchemaVersion11 = number
-export type JobId = number
-export type Status15 = string
-export type CreatedAt = number | null
-export type StartedAt = number | null
-export type FinishedAt = number | null
-export type LastError = string | null
-export type SuggestionsCreated = number | null
-export type TriggerKind = string | null
-export type Items1 = ContactAgentHistoryItemDto[]
-export type Error12 = null
-export type Status16 = 'success'
-export type SchemaVersion12 = number
-export type JobId1 = number
-export type Status17 = string
-export type Created = boolean
-export type Coalesced = boolean
-export type Error13 = null
-export type Status18 = 'success'
-export type SchemaVersion13 = number
-export type Enabled = boolean
-export type PendingCount = number
-export type LastFireDay = string | null
-export type LastScanAt = number | null
-export type LastScanStatus = string | null
-export type LastScanError = string | null
-export type Error14 = null
-export type Status19 = 'success'
-export type SchemaVersion14 = number
-export type Scanned = number
-export type Total = number
-export type Drained = boolean
-export type Error15 = null
-export type Status20 = 'success'
-export type SchemaVersion15 = number
-export type Id1 = number
-export type DisplayName = string | null
-export type FormalName = string | null
-export type Organization = string | null
-export type Department = string | null
-export type RoleTitle = string | null
-export type Function = string | null
-export type Seniority = string | null
-export type Gender = string | null
-export type Kind = string
-export type KindLockedAt = number | null
-export type IsSelf = boolean
-export type HiddenAt = number | null
-export type MergedInto = number | null
-export type Notes1 = string | null
-export type Phone = string | null
-export type NameVariants = string[]
-export type MailCount = number
-export type SentToCount = number
-export type FirstSeenAt = number | null
-export type LastSeenAt = number | null
-export type MeetingCount = number | null
-export type LastMetAt = number | null
-export type NextMeetingAt = number | null
-export type CreatedAt1 = number
-export type UpdatedAt = number
-export type Address = string
-export type IsPrimary = boolean
-export type FormerAt = number | null
-export type MailCount1 = number
-export type FirstSeenAt1 = number | null
-export type LastSeenAt1 = number | null
-export type Emails = ContactEmailDto[]
-export type Id2 = number
-export type DisplayName1 = string | null
-export type FormalName1 = string | null
-export type Organization1 = string | null
-export type RoleTitle1 = string | null
-export type Kind1 = string
-export type MailCount2 = number
-export type PrimaryEmail = string | null
-export type ManagerSrc = string | null
-export type Reports = ContactRelPersonDto[]
-export type Peers = ContactRelPersonDto[]
-export type Summary1 = string | null
-export type RoleTitle2 = string | null
-export type FormalName2 = string | null
-export type Department1 = string | null
-export type Topics = string[] | null
-export type Projects = string[] | null
-export type CommunicationStyle = string | null
-export type ContactInfo1 = {
-  [k: string]: unknown
-} | null
-export type Evolution =
-  | {
-      [k: string]: unknown
-    }[]
-  | null
-export type Contradictions = string[] | null
-export type EvidenceWindow = {
-  [k: string]: unknown
-} | null
-export type ProfileUpdatedAt = number | null
-export type ProfileMailCount = number | null
-export type ProfileModel = string | null
-export type ProfileStatus = string | null
-export type ProfileAttemptedAt = number | null
-export type ProfileError = string | null
-export type AttemptedMailCount = number | null
-export type Status21 = string
-export type ProfileMin = number
-export type Eligible = boolean
-export type NeededMailCount = number
-export type Field = string
-export type Value = string
-export type OutOfFrame = boolean | null
-export type Suggestions = ContactProfileSuggestionDto[]
-export type Error16 = null
-export type Status22 = 'success'
-export type SchemaVersion16 = number
-export type Email = string
-export type Former = boolean
-export type Error17 = null
-export type Status23 = 'success'
-export type SchemaVersion17 = number
-export type Id3 = number
-export type Created1 = boolean
-export type Status24 = string
-export type Error18 = null
-export type Status25 = 'success'
-export type SchemaVersion18 = number
-export type Hidden = boolean
-export type Error19 = null
-export type Status26 = 'success'
-export type SchemaVersion19 = number
-export type Kind2 = string
-export type Error20 = null
-export type Status27 = 'success'
-export type SchemaVersion20 = number
-export type Id4 = number
-export type DisplayName2 = string | null
-export type FormalName3 = string | null
-export type Organization2 = string | null
-export type Department2 = string | null
-export type RoleTitle3 = string | null
-export type Function1 = string | null
-export type Seniority1 = string | null
-export type Gender1 = string | null
-export type Kind3 = string
-export type HiddenAt1 = number | null
-export type IsSelf1 = boolean
-export type MailCount3 = number
-export type SentToCount1 = number
-export type FirstSeenAt2 = number | null
-export type LastSeenAt2 = number | null
-export type MeetingCount1 = number | null
-export type LastMetAt1 = number | null
-export type NextMeetingAt1 = number | null
-export type EmailCount = number
-export type PrimaryEmail1 = string | null
-export type ManagerContactId = number | null
-export type ManagerDisplayName = string | null
-export type ProfileSummary = string | null
-export type ProfileMin1 = number
-export type ProfileEligible = boolean
-export type Items2 = ContactRowDto[]
-export type Total1 = number
-export type NextCursor = string | null
-export type Error21 = null
-export type Status28 = 'success'
-export type SchemaVersion21 = number
-export type Error22 = null
-export type Status29 = 'success'
-export type SchemaVersion22 = number
-export type InternalId2 = number
-export type Subject = string | null
-export type Sender1 = string | null
-export type SenderName = string | null
-export type Mailbox = string | null
-export type DateReceived = string | null
-export type IsRead = boolean
-export type MessageId = string | null
-export type SeenAt = number | null
-export type Roles = string[]
-export type Direction = string
-export type Items3 = ContactMailDto[]
-export type NextCursor1 = string | null
-export type Total2 = number
-export type Error23 = null
-export type Status30 = 'success'
-export type SchemaVersion23 = number
-export type MatterId = number
-export type PublicId = string
-export type Title = string
-export type Status31 = string
-export type Role = string | null
-export type ArchivedAt = number | null
-export type Items4 = ContactMatterDto[]
-export type Error24 = null
-export type Status32 = 'success'
-export type SchemaVersion24 = number
-export type Error25 = null
-export type Status33 = 'success'
-export type SchemaVersion25 = number
-export type PrimaryEmail2 = string
-export type Error26 = null
-export type Status34 = 'success'
-export type SchemaVersion26 = number
-export type Date = string
-export type Attempted = number
-export type Ok = number
-export type Skipped = number
-export type Failed = number
-export type LastAttemptedAt = number | null
-export type FireHour = number
-export type Error27 = null
-export type Status35 = 'success'
-export type SchemaVersion27 = number
-export type ContactId = number
-export type Status36 = string
-export type Started = boolean
-export type Error28 = null
-export type Status37 = 'success'
-export type SchemaVersion28 = number
-export type Id5 = number
-export type DisplayName3 = string | null
-export type FormalName4 = string | null
-export type Kind4 = string
-export type PrimaryEmail3 = string | null
-export type Error29 = null
-export type Status38 = 'success'
-export type SchemaVersion29 = number
-export type IsSelf2 = boolean
-export type Error30 = null
-export type Status39 = 'success'
-export type SchemaVersion30 = number
-export type Email1 = string
-export type Name = string | null
-export type Org = string | null
-export type Score = number
-export type LastSeen = string | null
-export type Items6 = ContactSuggestion[]
-export type Error31 = null
-export type Status40 = 'success'
-export type SchemaVersion31 = number
-export type Id6 = number
-export type Status41 = 'adopted'
-export type DecidedAt = number
-export type ContactIds = number[]
-export type MergePair = number[] | null
-export type Error32 = null
-export type Status42 = 'success'
-export type SchemaVersion32 = number
-export type Action2 = string
-export type Adopted = number
-export type Ignored = number
-export type Id7 = number
-export type Code = string
-export type Message = string
-export type Blocked = ContactSuggestionBulkBlockedItem[]
-export type Id8 = number
-export type Reason = string
-export type Skipped1 = ContactSuggestionBulkSkippedItem[]
-export type Remaining = number
-export type ContactIds1 = number[]
-export type Error33 = null
-export type Status43 = 'success'
-export type SchemaVersion33 = number
-export type Id9 = number
-export type Status44 = 'ignored'
-export type DecidedAt1 = number
-export type Error34 = null
-export type Status45 = 'success'
-export type SchemaVersion34 = number
-export type Id10 = number
-export type Type = string
-export type ContactIds2 = number[]
-export type MessageId1 = string
-export type Quote = string
-export type Evidence = ContactSuggestionEvidenceDto[]
-export type Confidence = number | null
-export type Status46 = string
-export type BlockReason = string | null
-export type CreatedAt2 = number
-export type DecidedAt2 = number | null
-export type Items7 = ContactGovernanceSuggestionDto[]
-export type NextCursor2 = string | null
-export type Error35 = null
-export type Status47 = 'success'
-export type SchemaVersion35 = number
-export type Enabled1 = boolean
-export type Level = 'ok' | 'warning' | 'critical' | 'unknown'
-export type LastProbeAt = string | null
-export type ImapReachable = boolean
-export type SmtpReachable = boolean
-export type ConsecutiveImapFailures = number
-export type ConsecutiveSmtpFailures = number
-export type ImapLoginOk = boolean | null
-export type ConsecutiveLoginFailures = number
-export type LoginFailThreshold = number | null
-export type FolderSizeLimitStatus = string | null
-export type FolderSizeLimitPath = string | null
-export type FolderSizeLimitDesired = number | null
-export type FolderSizeLimitFileValue = number | null
-export type TokenAgeDays = number | null
-export type TokenMtimeIso = string | null
-export type AuthExpiresAt = string | null
-export type AuthDaysLeft = number | null
-export type ThrottleEvents5Min = number
-export type LastOauthError = string | null
-export type LastOauthErrorAt = string | null
-export type UidBackfillPaused = boolean
-export type Error36 = null
-export type Status48 = 'success'
-export type SchemaVersion36 = number
-export type Ok1 = boolean
-export type Stage = 'session' | 'parse' | 'exchange' | 'write' | 'verify' | 'done'
-export type Code1 = string
-export type Message1 = string
-export type Error37 = null
-export type Status49 = 'success'
-export type SchemaVersion37 = number
-export type SessionId = string
-export type AuthorizeUrl = string
-export type ExpiresAt = number
-export type Error38 = null
-export type Status50 = 'success'
-export type SchemaVersion38 = number
-export type InternalId3 = number
-export type OldStatus = string
-export type Deleted = boolean
-export type Error39 = null
-export type Status51 = 'success'
-export type SchemaVersion39 = number
-export type InternalId4 = number
-export type OldStatus1 = string
-export type NewStatus = string
-export type Error40 = null
-export type Status52 = 'success'
-export type SchemaVersion40 = number
-export type Deleted1 = boolean
-export type Error41 = null
-export type Status53 = 'success'
-export type SchemaVersion41 = number
-export type InternalId5 = number
-export type ImapUid = number | null
-export type LocalDeleted = boolean
-export type Success = boolean
-export type Error42 = null
-export type Status54 = 'success'
-export type SchemaVersion42 = number
-export type InternalId6 = number
-export type Mode2 = 'reply' | 'reply-all' | 'forward' | 'new'
-export type To = string[]
-export type Cc = string[]
-export type Bcc = string[]
-export type Subject1 = string
-export type ReplySource = string | null
-export type ReplyHtml = string | null
-export type ForwardIntroHtml = string | null
-export type Attachments = number
-export type Warnings = string[]
-export type Error43 = null
-export type Status55 = 'success'
-export type SchemaVersion43 = number
-export type DraftsFolder = string | null
-export type AppendedUid = number | null
-export type Method = string | null
-export type Error44 = null
-export type Status56 = 'success'
-export type SchemaVersion44 = number
-export type InternalId7 = number
-export type Format = 'markdown' | 'html' | 'raw'
-export type Content = string | null
-export type SizeBytes = number
-export type Truncated2 = boolean
-export type FetchedAt = number | null
-export type FetchedSource = string | null
-export type Error45 = null
-export type Status57 = 'success'
-export type SchemaVersion45 = number
-export type InternalId8 = number
-export type IcalUid3 = string
-export type Method1 = string | null
-export type RecurrenceId2 = string | null
-export type Sequence1 = number
-export type IsRecurring = boolean
-export type InCalendar = boolean
-export type Error46 = null
-export type Status58 = 'success'
-export type SchemaVersion46 = number
-export type InternalId9 = number
-export type MessageId2 = string | null
-export type ThreadId = string | null
-export type Subject2 = string
-export type Sender2 = string
-export type SenderName1 = string | null
-export type ToAddr = string
-export type CcAddr = string
-export type DateReceived1 = string | null
-export type Mailbox1 = string
-export type IsRead1 = boolean
-export type IsFlagged = boolean
-export type SyncStatus =
-  | ('pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter' | 'deleted')
-  | null
-export type NotionPageId2 = string | null
-export type NotionThreadId = string | null
-export type NotionUrl1 = string | null
-export type SyncError = string | null
-export type RetryCount = number
-export type IsImportant = boolean | null
-export type Format1 = 'html' | 'text-only' | 'empty' | 'markdown'
-export type SizeBytes1 = number
-export type HasInlineImages = boolean | null
-export type FetchedAt1 = number | null
-export type FetchedSource1 = string | null
-export type RawMimeSha256 = string | null
-export type Attachments1 = EmailGetAttachmentItem[] | null
-export type Id11 = number
-export type Filename4 = string
-export type SizeBytes2 = number | null
-export type ContentType1 = string | null
-export type IsInline = boolean
-export type ContentId = string | null
-export type Sha256 = string | null
-export type DerivedFrom = number | null
-export type DerivedFormat = string | null
-export type NotionFileId = string | null
-export type NotionBlockId = string | null
-export type Error47 = null
-export type Status59 = 'success'
-export type SchemaVersion47 = number
-export type IcalUid4 = string
-export type InternalId10 = number
-export type Subject3 = string | null
-export type Sender3 = string | null
-export type SenderName2 = string | null
-export type DateReceived2 = string | null
-export type Mailbox2 = string | null
-export type Method2 = string | null
-export type LinkedEmailCount = number
-export type Error48 = null
-export type Status60 = 'success'
-export type SchemaVersion48 = number
-export type Action3 = string
-export type ImapName = string
-export type Error49 = null
-export type Status61 = 'success'
-export type SchemaVersion49 = number
-export type ImapName1 = string
-export type DisplayName4 = string
-export type Delimiter = string
-export type SpecialUse = string | null
-export type IsSystem = boolean
-export type HasChildren = boolean
-export type Parent = string | null
-export type MessageCount = number | null
-export type IsSynced = boolean
-export type Folders = FolderDiscoverItemDto[]
-export type ImapName2 = string
-export type DisplayName5 = string
-export type Delimiter1 = string
-export type SpecialUse1 = string | null
-export type IsSystem1 = boolean
-export type HasChildren1 = boolean
-export type Parent1 = string | null
-export type MessageCount1 = number | null
-export type Children = FolderTreeNodeDto[]
-export type Tree = FolderTreeNodeDto[]
-export type Whitelist = string[]
-export type Error50 = null
-export type Status62 = 'success'
-export type SchemaVersion50 = number
-export type Action4 = string
-export type ImapName3 = string
-export type NewImapName = string | null
-export type AffectedLocalRows = number
-export type RestartRequired = boolean
-export type Error51 = null
-export type Status63 = 'success'
-export type SchemaVersion51 = number
-export type ImapName4 = string
-export type MailboxLabel = string
-export type Icon = string | null
-export type NotifyEnabled = boolean
-export type LlmDisabled = boolean
-export type UpdatedAt1 = number
-export type Error52 = null
-export type Status64 = 'success'
-export type SchemaVersion52 = number
-export type Prefs = FolderPrefItemDto[]
-export type Error53 = null
-export type Status65 = 'success'
-export type SchemaVersion53 = number
-export type Folders1 = string[]
-export type Error54 = null
-export type Status66 = 'success'
-export type SchemaVersion54 = number
-export type Folders2 = string[]
-export type RestartRequired1 = boolean
-export type Error55 = null
-export type Status67 = 'success'
-export type SchemaVersion55 = number
-export type JobId2 = number
-export type CancelRequested = boolean
-export type Error56 = null
-export type Status68 = 'success'
-export type SchemaVersion56 = number
-export type JobId3 = number
-export type WasCreated = boolean
-export type Error57 = null
-export type Status69 = 'success'
-export type SchemaVersion57 = number
-export type Supported = boolean
-export type UnsupportedReason = string | null
-export type Backend = string
-export type Since = string
-export type Until = string
-export type MaxDays = number
-export type NotionEnabled = boolean
-export type NotionFloor = string | null
-export type JobId4 = number
-export type Status70 = string
-export type Phase = string
-export type Since1 = string
-export type Until1 = string
-export type Scanned1 = number
-export type Existing = number
-export type Added = number
-export type Processed = number
-export type NotionSynced = number
-export type LocalOnly = number
-export type Failed1 = number
-export type EmptyMsgid = number
-export type ProgressDone = number
-export type ProgressTotal = number
-export type Complete = boolean
-export type CoveredFrom = string | null
-export type CancelRequested1 = boolean
-export type StartedAt1 = number
-export type FinishedAt1 = number | null
-export type UpdatedAt2 = number
-export type LastError1 = string | null
-export type Error58 = null
-export type Status71 = 'success'
-export type SchemaVersion58 = number
-export type JobId5 = number
-export type JobType = string
-export type TargetKind = string
-export type TargetKey = string
-export type Status72 = 'queued' | 'running' | 'succeeded' | 'partial_failure' | 'failed' | 'aborted'
-export type ProgressDone1 = number
-export type ProgressTotal1 = number
-export type CheckpointInternalId = number | null
-export type Result = {
-  [k: string]: unknown
-} | null
-export type LastError2 = string | null
-export type CreatedAt3 = number
-export type UpdatedAt3 = number
-export type StartedAt2 = number | null
-export type FinishedAt2 = number | null
-export type Error59 = null
-export type Status73 = 'success'
-export type SchemaVersion59 = number
-export type JobId6 = number
-export type Status74 = 'queued'
-export type WasCreated1 = boolean
-export type JobType1 = string
-export type TargetKind1 = string
-export type TargetKey1 = string
-export type Error60 = null
-export type Status75 = 'success'
-export type SchemaVersion60 = number
-export type Enabled2 = boolean
-export type Gate = string | null
-export type MissingKeys = string[] | null
-export type Days = number
-export type SinceTs = number | null
-export type Total3 = number
-export type TotalAll = number | null
-export type ByStatusAll = {
-  [k: string]: number
-} | null
-export type PendingRetry = number
-export type DeadCount = number
-export type LastSuccessTs = number | null
-export type Ok2 = boolean | null
-export type CheckedAt = number | null
-export type Detail = string | null
-export type ConsecutiveFailedRounds = number | null
-export type Date1 = string
-export type Pushed = number
-export type Failed2 = number
-export type Daily = KosDailyBucket[]
-export type Error61 = null
-export type Status76 = 'success'
-export type SchemaVersion61 = number
-export type Models = string[]
-export type Cached = boolean
-export type CachedAt = number | null
-export type Error62 = string | null
-export type Error63 = null
-export type Status77 = 'success'
-export type SchemaVersion62 = number
-export type InternalId11 = number
-export type DryRun1 = boolean
-export type PageId = string | null
-export type Mailbox3 = string | null
-export type Skipped2 = string | null
-export type Labels = {
-  [k: string]: unknown
-} | null
-export type StoredAt = number | null
-export type Error64 = null
-export type Status78 = 'success'
-export type SchemaVersion63 = number
-export type Healthy1 = boolean
-export type ApiBase = string | null
-export type PrimaryModel = string | null
-export type FallbackChain = string[] | null
-export type LlmAgentEnabled = boolean | null
-export type Reasons = string[] | null
-export type Detail1 = string | null
-export type LatencyMs = number | null
-export type Error65 = null
-export type Status79 = 'success'
-export type SchemaVersion64 = number
-export type Total4 = number
-export type Days1 = number
-export type SinceTs1 = number | null
-export type InputTokens = number
-export type OutputTokens = number
-export type CacheCreationInputTokens = number
-export type CacheReadInputTokens = number
-export type CacheHitRatePct = number
-export type TokenCacheHitRatePct = number | null
-export type AvgLatencyMs = number
-export type SuccessRows = number
-export type Error66 = null
-export type Status80 = 'success'
-export type SchemaVersion65 = number
-export type InternalId12 = number
-export type Action5 = string
-export type Success1 = boolean
-export type FromMailbox = string | null
-export type ToMailbox = string | null
-export type NotionUpdated = boolean | null
-export type NotionError = string | null
-export type Error67 = null
-export type Status81 = 'success'
-export type SchemaVersion66 = number
-export type Id12 = number
-export type Category = string
-export type Source2 = string
-export type Severity = string
-export type State = string
-export type Title1 = string
-export type Body = string
-export type Payload1 = {
-  [k: string]: unknown
-} | null
-export type Recurrenceno = number
-export type Firstcreatedat = number
-export type Lasteventat = number
-export type Readat = number | null
-export type Snoozeduntil = number | null
-export type Resolvedat = number | null
-export type Dismissedat = number | null
-export type Error68 = null
-export type Status82 = 'success'
-export type SchemaVersion67 = number
-export type Maildelivery = string
-export type Mailscope = string
-export type Mailactionsenabled = boolean
-export type Meetingdelivery = string
-export type Meetingleadminutes = number
-export type Meetingactionsenabled = boolean
-export type Meetingprepenabled = boolean
-export type Meetingprepmode = string
-export type Meetingprepleadminutes = number
-export type Agentresultsdelivery = string
-export type Systemalertsdelivery = string
-export type Suppressbannerwhenfocused = boolean
-export type Skipbannerwhenfeishusent = boolean
-export type Error69 = null
-export type Status83 = 'success'
-export type SchemaVersion68 = number
-export type Updated = number
-export type Error70 = null
-export type Status84 = 'success'
-export type SchemaVersion69 = number
-export type Total5 = number
-export type Error71 = null
-export type Status85 = 'success'
-export type SchemaVersion70 = number
-export type InternalId13 = number
-export type IsPinned = boolean
-export type Changed = boolean
-export type DryRun2 = boolean
-export type InternalIds = number[] | null
-export type ChangedIds = number[] | null
-export type NotFound = number[] | null
-export type Error72 = null
-export type Status86 = 'success'
-export type SchemaVersion71 = number
-export type PinnedIds1 = number[]
-export type Count = number
-export type Error73 = null
-export type Status87 = 'success'
-export type SchemaVersion72 = number
-export type InternalId14 = number
-export type ReplySuggestionMd = string
-export type Chars = number
-export type Error74 = null
-export type Status88 = 'success'
-export type SchemaVersion73 = number
-export type InternalId15 = number
-export type Subject4 = string
-export type Sender4 = string
-export type DateReceived3 = string | null
-export type Mailbox4 = string | null
-export type Rank1 = number
-export type Snippet1 = string | null
-export type NotionPageId3 = string | null
-export type NotionUrl2 = string | null
-export type AiPriority = ('critical' | 'urgent' | 'important' | 'normal' | 'low') | null
-export type Lang = ('zh' | 'en' | 'unknown') | null
-export type Source3 = 'body' | 'attachment'
-export type Filename5 = string | null
-export type Lane = string | null
-export type Items8 = SearchHit[]
-export type Coverage = {
-  [k: string]: unknown
-} | null
-export type EffectiveFilters = {
-  [k: string]: unknown
-} | null
-export type TotalIndexed1 = number
-export type TotalMatches = number
-export type HasMore1 = boolean
-export type TransformedQuery1 = string | null
-export type Mode3 = ('smart' | 'raw') | null
-export type SearchMode = string | null
-export type Semantic = {
-  [k: string]: unknown
-} | null
-export type ParseWarnings = string[] | null
-export type Error75 = null
-export type Status89 = 'success'
-export type SchemaVersion74 = number
-export type Sent = boolean
-export type MessageId3 = string | null
-export type ArchivedToSent = boolean | null
-export type Method3 = string | null
-export type Error76 = null
-export type Status90 = 'success'
-export type SchemaVersion75 = number
-export type InternalId16 = number
-export type AiAction = string | null
-export type AiPriority1 = string | null
-export type AiReviewStatus = string | null
-export type Error77 = null
-export type Status91 = 'success'
-export type SchemaVersion76 = number
-export type Level1 = 'critical' | 'warning' | 'info'
-export type Source4 = string
-export type Title2 = string
-export type Message2 = string
-export type Ts = string | null
-export type Alerts = SystemAlertItem[]
-export type CriticalCount = number
-export type WarningCount = number
-export type GeneratedAt = string
-export type Error78 = null
-export type Status92 = 'success'
-export type SchemaVersion77 = number
-export type ThreadId1 = string
-export type Id13 = number
-export type InternalId17 = number
-export type Filename6 = string
-export type SizeBytes3 = number | null
-export type ContentType2 = string | null
-export type IsInline1 = boolean
-export type Sender5 = string
-export type SenderName3 = string | null
-export type DateReceived4 = string | null
-export type EmailSubject2 = string
-export type Items9 = ThreadAttachmentItem[]
-export type Error79 = null
-export type Status93 = 'success'
-export type SchemaVersion78 = number
-export type Id14 = string
-export type Threadid = string | null
-export type Oldestatiso = string | null
-export type Pendingcount = number | null
-export type Internalids = number[] | null
-export type Messages = TodayReplyItem[] | null
-export type Source5 = 'mail'
-export type Title3 = string
-export type Why = string
-export type Meta78 = string
-export type Atiso = string
-export type Waitedms = number
-export type Actionable = boolean
-export type Kind5 = 'mail'
-export type Internalid = number
-export type Reply = TodayReplyItem[]
-export type Id15 = string
-export type Source6 = 'mail' | 'matter' | 'agent'
-export type Hot = boolean
-export type Title4 = string
-export type Startiso = string
-export type Endiso = string | null
-export type Allday = boolean
-export type Multiday = boolean
-export type Eventid = number | null
-export type Icaluid = string | null
-export type Recurrenceid = string | null
-export type Calendarname = string | null
-export type Matterid = string | null
-export type Itemid = string | null
-export type Agentid = string | null
-export type Error80 = null
-export type Status94 = 'success'
-export type SchemaVersion79 = number
-export type Operationid = string
-export type Error81 = null
-export type Status95 = 'success'
-export type SchemaVersion80 = number
-export type Internalid1 = number
-export type Targetlang = 'zh' | 'en'
-export type Src = string
-export type Tgt = string
-export type Segments = TranslationSegment[]
-export type Source7 = string | null
-export type Model = string | null
-export type Fetchedat = number | null
-export type Saved = boolean
-export type Cachekept = boolean
-export type Error82 = null
-export type Status96 = 'success'
-export type SchemaVersion81 = number
-export type Data = ArchivePlan | ArchiveResult
-export type InternalId18 = number
-export type Action6 = string
-export type DryRun3 = true
-export type FromMailbox1 = string | null
-export type ToMailbox1 = string | null
-export type Success2 = boolean
-export type FromMailbox2 = string | null
-export type ToMailbox2 = string | null
-export type NotionUpdated1 = boolean | null
-export type NotionError1 = string | null
-export type Error83 = null
-export type Status97 = 'success'
-export type SchemaVersion82 = number
-export type Data1 = FlagPlan | FlagResult
-export type DryRun4 = true
-export type InternalIds1 = number[]
-export type IsRead2 = boolean | null
-export type IsFlagged1 = boolean | null
-export type ProcessingStatus = string | null
-export type WouldEnqueue = {
-  [k: string]: unknown
-}[]
-export type DryRun5 = false
-export type UpdatedIds = number[]
-export type InternalId19 = number
-export type MailappOutboxId = number | null
-export type NotionOutboxId = number
-export type OutboxEntries = FlagOutboxEntry[]
-export type NotFound1 = number[] | null
-export type Error84 = null
-export type Status98 = 'success'
-export type SchemaVersion83 = number
-export type Data2 = ResyncPlan | ResyncResult
-export type InternalId20 = number
-export type Subject5 = string | null
-export type CurrentPageId = string | null
-export type Action7 = 'create_or_skip' | 'replace'
-export type WouldReplace = boolean | null
-export type SkipParentLookup = boolean | null
-export type DryRun6 = true
-export type InternalId21 = number
-export type OldPageId = string | null
-export type NewPageId = string | null
-export type ArchivedPageId = string | null
-export type Action8 = 'created' | 'replaced' | 'skipped'
-export type DryRun7 = false
-export type AttachmentsUploaded = number | null
-export type AttachmentsFailed = number | null
-export type ThreadRelationsUpdated = boolean | null
-export type Error85 = null
-export type Status99 = 'success'
-export type SchemaVersion84 = number
-export type Internalid2 = number
-export type Targetlang1 = 'zh' | 'en'
-export type Segments1 = TranslationSegment[]
-export type Source8 = string | null
-export type Model1 = string | null
-export type Fetchedat1 = number | null
-export type Error86 = null
-export type Status100 = 'success'
-export type SchemaVersion85 = number
-export type InternalId22 = number
-export type ProcessingStatus1 = string | null
-export type Mailbox5 = string | null
-export type IsRead3 = boolean
-export type IsFlagged2 = boolean
-export type AiPriority2 = string | null
-export type AiAction1 = string | null
-export type AiReviewStatus1 = string | null
-export type Sentiment = string | null
-export type AiModel = string | null
-export type LabelsRaw = {
-  [k: string]: unknown
-} | null
-export type LlmStatus = string | null
-export type LatencyMs1 = number | null
-export type InputTokens1 = number | null
-export type OutputTokens1 = number | null
-export type RetryCount1 = number | null
-export type LastError3 = string | null
-export type Error87 = null
-export type Status101 = 'success'
-export type SchemaVersion86 = number
-export type InternalId23 = number
-export type MessageId4 = string | null
-export type ThreadId2 = string | null
-export type Subject6 = string
-export type Sender6 = string
-export type SenderName4 = string | null
-export type ToAddr1 = string | null
-export type SenderEmail = string | null
-export type DateReceived5 = string | null
-export type Mailbox6 = string | null
-export type IsRead4 = boolean
-export type IsFlagged3 = boolean
-export type SyncStatus1 =
-  | ('pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter' | 'deleted')
-  | null
-export type NotionPageId4 = string | null
-export type NotionUrl3 = string | null
-export type Snippet2 = string | null
-export type Error88 = null
-export type Status102 = 'success'
-export type SchemaVersion87 = number
-export type Data5 = AgendaEntry[]
-export type Error89 = null
-export type Status103 = 'success'
-export type SchemaVersion88 = number
-export type Id16 = number
-export type InternalId24 = number
-export type Filename7 = string
-export type SizeBytes4 = number | null
-export type ContentType3 = string | null
-export type IsInline2 = boolean
-export type ContentId1 = string | null
-export type Sha2561 = string | null
-export type DerivedFrom1 = number | null
-export type DerivedFormat1 = string | null
-export type NotionFileId1 = string | null
-export type NotionBlockId1 = string | null
-export type Data6 = AttachmentItem[]
-export type Error90 = null
-export type Status104 = 'success'
-export type SchemaVersion89 = number
-export type Id17 = number
-export type IcalUid5 = string
-export type RecurrenceId3 = string | null
-export type Sequence2 = number
-export type Summary2 = string
-export type OccurrenceStartIso = string
-export type OccurrenceEndIso = string
-export type IsRecurrenceInstance = boolean
-export type IsAllDay1 = boolean
-export type CalendarName2 = string
-export type Organizer1 = string
-export type Attendees1 = unknown[]
-export type Location1 = string
-export type Url1 = string
-export type Status105 = string
-export type ResponseStatus2 = string
-export type Source9 = 'caldav' | 'email_ics' | 'legacy_calendar_app'
-export type NotionPageId5 = string | null
-export type RelatedEmailInternalId1 = number | null
-export type Data7 = CalendarOccurrence[]
-export type Error91 = null
-export type Status106 = 'success'
-export type SchemaVersion90 = number
-export type CalendarName3 = string
-export type Ctag = string | null
-export type SyncToken = string | null
-export type LastFullSyncAtIso = string | null
-export type LastIncrementalSyncAtIso = string | null
-export type LastError4 = string | null
-export type Data8 = CalendarSyncStateItem[]
-export type Error92 = null
-export type Status107 = 'success'
-export type SchemaVersion91 = number
-export type InternalId25 = number
-export type Mailbox7 = string | null
-export type Subject7 = string | null
-export type Sender7 = string | null
-export type DateReceived6 = string | null
-export type RetryCount2 = number | null
-export type SyncStatus2 = string | null
-export type SyncError1 = string | null
-export type LastError5 = string | null
-export type Data9 = DeadLetterItem[]
-export type Error93 = null
-export type Status108 = 'success'
-export type SchemaVersion92 = number
-export type Data10 = EmailListItem[]
-export type Error94 = null
-export type Status109 = 'success'
-export type SchemaVersion93 = number
-export type InternalId26 = number
-export type MessageId5 = string | null
-export type ThreadId3 = string | null
-export type Subject8 = string
-export type Sender8 = string
-export type SenderName5 = string | null
-export type ToAddr2 = string | null
-export type SenderEmail1 = string | null
-export type DateReceived7 = string | null
-export type Mailbox8 = string | null
-export type IsRead5 = boolean
-export type IsFlagged4 = boolean
-export type SyncStatus3 =
-  | ('pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter' | 'deleted')
-  | null
-export type NotionPageId6 = string | null
-export type NotionUrl4 = string | null
-export type Snippet3 = string | null
-export type IsImportant1 = boolean
-export type Lang1 = string
-export type AiPriority3 = string | null
-export type AiAction2 = string | null
-export type AiCategory = string | null
-export type AttachCount = number
-export type ProcessingStatus2 = string | null
-export type LlmStatus1 = string | null
-export type Data11 = EnrichedEmailItem[]
-export type Error95 = null
-export type Status110 = 'success'
-export type SchemaVersion94 = number
-export type Mailbox9 = string
-export type Total6 = number
-export type Unread = number
-export type Flagged = number
-export type Failed3 = number
-export type Data12 = MailboxSummaryItem[]
-export type Error96 = null
-export type Status111 = 'success'
-export type SchemaVersion95 = number
-export type Data13 = NotificationItemDto[]
-export type Error97 = null
-export type Status112 = 'success'
-export type SchemaVersion96 = number
-export type Data14 = string[]
-export type Error98 = null
-
 export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AdminHealthData_: SuccessEnvelopeAdminHealthData
   SuccessEnvelope_AdminStatsData_: SuccessEnvelopeAdminStatsData
+  SuccessEnvelope_AgentPluginImportExportData_: SuccessEnvelopeAgentPluginImportExportData
+  SuccessEnvelope_ApprovalPreviewData_: SuccessEnvelopeApprovalPreviewData
   SuccessEnvelope_AttachmentConvertData_: SuccessEnvelopeAttachmentConvertData
   SuccessEnvelope_AttachmentSearchData_: SuccessEnvelopeAttachmentSearchData
   SuccessEnvelope_AttachmentTextResponse_: SuccessEnvelopeAttachmentTextResponse
@@ -1271,7 +55,11 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_EmailBody_: SuccessEnvelopeEmailBody
   SuccessEnvelope_EmailCalendarLink_: SuccessEnvelopeEmailCalendarLink
   SuccessEnvelope_EmailRecord_: SuccessEnvelopeEmailRecord
+  SuccessEnvelope_EnvSnapshotData_: SuccessEnvelopeEnvSnapshotData
   SuccessEnvelope_EventSourceEmail_: SuccessEnvelopeEventSourceEmail
+  SuccessEnvelope_ExecFileReadData_: SuccessEnvelopeExecFileReadData
+  SuccessEnvelope_ExecFileWriteData_: SuccessEnvelopeExecFileWriteData
+  SuccessEnvelope_ExecRunData_: SuccessEnvelopeExecRunData
   SuccessEnvelope_FolderCreateResponse_: SuccessEnvelopeFolderCreateResponse
   SuccessEnvelope_FolderDiscoverResponse_: SuccessEnvelopeFolderDiscoverResponse
   SuccessEnvelope_FolderMutationResponse_: SuccessEnvelopeFolderMutationResponse
@@ -1282,33 +70,77 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_HistorySyncCancelResponse_: SuccessEnvelopeHistorySyncCancelResponse
   SuccessEnvelope_HistorySyncStartResponse_: SuccessEnvelopeHistorySyncStartResponse
   SuccessEnvelope_HistorySyncStateResponse_: SuccessEnvelopeHistorySyncStateResponse
+  SuccessEnvelope_ImApprovalsData_: SuccessEnvelopeImApprovalsData
+  SuccessEnvelope_ImCredentialData_: SuccessEnvelopeImCredentialData
+  SuccessEnvelope_ImPairData_: SuccessEnvelopeImPairData
+  SuccessEnvelope_ImStatusData_: SuccessEnvelopeImStatusData
   SuccessEnvelope_JobDetailData_: SuccessEnvelopeJobDetailData
   SuccessEnvelope_JobEnqueueData_: SuccessEnvelopeJobEnqueueData
   SuccessEnvelope_KosStatsData_: SuccessEnvelopeKosStatsData
+  SuccessEnvelope_List_NotionAgentListItemData__: SuccessEnvelopeListNotionAgentListItemData
+  SuccessEnvelope_List_str__: SuccessEnvelopeListStr
+  SuccessEnvelope_LlmClearedCountData_: SuccessEnvelopeLlmClearedCountData
+  SuccessEnvelope_LlmDeletedItemData_: SuccessEnvelopeLlmDeletedItemData
+  SuccessEnvelope_LlmModelDto_: SuccessEnvelopeLlmModelDto
   SuccessEnvelope_LlmModelsData_: SuccessEnvelopeLlmModelsData
+  SuccessEnvelope_LlmPrivacyConfigStateData_: SuccessEnvelopeLlmPrivacyConfigStateData
+  SuccessEnvelope_LlmPrivacyHitsData_: SuccessEnvelopeLlmPrivacyHitsData
+  SuccessEnvelope_LlmProviderDto_: SuccessEnvelopeLlmProviderDto
+  SuccessEnvelope_LlmProviderModelsBatchData_: SuccessEnvelopeLlmProviderModelsBatchData
+  SuccessEnvelope_LlmProviderModelsData_: SuccessEnvelopeLlmProviderModelsData
+  SuccessEnvelope_LlmProviderProbeData_: SuccessEnvelopeLlmProviderProbeData
+  SuccessEnvelope_LlmProviderSnapshotData_: SuccessEnvelopeLlmProviderSnapshotData
+  SuccessEnvelope_LlmProviderUsageData_: SuccessEnvelopeLlmProviderUsageData
+  SuccessEnvelope_LlmProvidersListData_: SuccessEnvelopeLlmProvidersListData
   SuccessEnvelope_LlmRunData_: SuccessEnvelopeLlmRunData
   SuccessEnvelope_LlmSelfTestData_: SuccessEnvelopeLlmSelfTestData
   SuccessEnvelope_LlmStatsData_: SuccessEnvelopeLlmStatsData
+  SuccessEnvelope_MatterDispatchReportData_: SuccessEnvelopeMatterDispatchReportData
+  SuccessEnvelope_MatterProposalData_: SuccessEnvelopeMatterProposalData
+  SuccessEnvelope_McpAuditListData_: SuccessEnvelopeMcpAuditListData
+  SuccessEnvelope_McpKeyDetailData_: SuccessEnvelopeMcpKeyDetailData
+  SuccessEnvelope_McpKeyWithPlaintextData_: SuccessEnvelopeMcpKeyWithPlaintextData
+  SuccessEnvelope_McpKeysListData_: SuccessEnvelopeMcpKeysListData
+  SuccessEnvelope_McpProbeData_: SuccessEnvelopeMcpProbeData
+  SuccessEnvelope_McpScopeOptionsData_: SuccessEnvelopeMcpScopeOptionsData
+  SuccessEnvelope_McpServiceStatusData_: SuccessEnvelopeMcpServiceStatusData
+  SuccessEnvelope_McpToolsListData_: SuccessEnvelopeMcpToolsListData
+  SuccessEnvelope_McpWriteClientConfigData_: SuccessEnvelopeMcpWriteClientConfigData
   SuccessEnvelope_MoveResult_: SuccessEnvelopeMoveResult
   SuccessEnvelope_NotificationItemDto_: SuccessEnvelopeNotificationItemDto
   SuccessEnvelope_NotificationPreferencesDto_: SuccessEnvelopeNotificationPreferencesDto
   SuccessEnvelope_NotificationReadAllResponse_: SuccessEnvelopeNotificationReadAllResponse
   SuccessEnvelope_NotificationUnreadCountResponse_: SuccessEnvelopeNotificationUnreadCountResponse
+  SuccessEnvelope_NotionAgentConfigData_: SuccessEnvelopeNotionAgentConfigData
+  SuccessEnvelope_PersistentSettingsData_: SuccessEnvelopePersistentSettingsData
   SuccessEnvelope_PinResult_: SuccessEnvelopePinResult
   SuccessEnvelope_PinnedIds_: SuccessEnvelopePinnedIds
+  SuccessEnvelope_PromptContentData_: SuccessEnvelopePromptContentData
+  SuccessEnvelope_PromptInfoData_: SuccessEnvelopePromptInfoData
+  SuccessEnvelope_RemoteImageGrantData_: SuccessEnvelopeRemoteImageGrantData
   SuccessEnvelope_ReplySuggestionResult_: SuccessEnvelopeReplySuggestionResult
+  SuccessEnvelope_ReportAgentConfigData_: SuccessEnvelopeReportAgentConfigData
+  SuccessEnvelope_ReportDeleteData_: SuccessEnvelopeReportDeleteData
+  SuccessEnvelope_ReportDetailData_: SuccessEnvelopeReportDetailData
   SuccessEnvelope_SearchResult_: SuccessEnvelopeSearchResult
+  SuccessEnvelope_SecretsStatusData_: SuccessEnvelopeSecretsStatusData
   SuccessEnvelope_SendResult_: SuccessEnvelopeSendResult
   SuccessEnvelope_SetAIFieldsResult_: SuccessEnvelopeSetAIFieldsResult
+  SuccessEnvelope_SkillManifest_: SuccessEnvelopeSkillManifest
   SuccessEnvelope_SystemAlertsData_: SuccessEnvelopeSystemAlertsData
   SuccessEnvelope_ThreadAttachmentsData_: SuccessEnvelopeThreadAttachmentsData
   SuccessEnvelope_TodayData_: SuccessEnvelopeTodayData
   SuccessEnvelope_TodayOperationData_: SuccessEnvelopeTodayOperationData
   SuccessEnvelope_TranslationSaveResponse_: SuccessEnvelopeTranslationSaveResponse
   SuccessEnvelope_Union_ArchivePlan__ArchiveResult__: SuccessEnvelopeUnionArchivePlanArchiveResult
+  SuccessEnvelope_Union_CustomAgentRunEnqueueData__ReportRunNowData__: SuccessEnvelopeUnionCustomAgentRunEnqueueDataReportRunNowData
   SuccessEnvelope_Union_FlagPlan__FlagResult__: SuccessEnvelopeUnionFlagPlanFlagResult
+  SuccessEnvelope_Union_ReportAgentConfigData__list_ReportAgentConfigData___: SuccessEnvelopeUnionReportAgentConfigDataListReportAgentConfigData
   SuccessEnvelope_Union_ResyncPlan__ResyncResult__: SuccessEnvelopeUnionResyncPlanResyncResult
   SuccessEnvelope_Union_TranslationCache__NoneType__: SuccessEnvelopeUnionTranslationCacheNoneType
+  SuccessEnvelope_WebFetchData_: SuccessEnvelopeWebFetchData
+  SuccessEnvelope_WebSearchData_: SuccessEnvelopeWebSearchData
+  SuccessEnvelope_dict_str__Any__: SuccessEnvelopeDictStrAny
   SuccessEnvelope_dict_str__EmailAIFieldsItem__: SuccessEnvelopeDictStrEmailAIFieldsItem
   SuccessEnvelope_dict_str__list_EmailListItem___: SuccessEnvelopeDictStrListEmailListItem
   SuccessEnvelope_list_AgendaEntry__: SuccessEnvelopeListAgendaEntry
@@ -1320,43 +152,50 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_list_EnrichedEmailItem__: SuccessEnvelopeListEnrichedEmailItem
   SuccessEnvelope_list_MailboxSummaryItem__: SuccessEnvelopeListMailboxSummaryItem
   SuccessEnvelope_list_NotificationItemDto__: SuccessEnvelopeListNotificationItemDto
-  SuccessEnvelope_list_str__: SuccessEnvelopeListStr
+  SuccessEnvelope_list_ProjectProgressRunItemData__: SuccessEnvelopeListProjectProgressRunItemData
+  SuccessEnvelope_list_ReportListItemData__: SuccessEnvelopeListReportListItemData
+  SuccessEnvelope_list_str__: SuccessEnvelopeListStr1
 }
 export interface SuccessEnvelopeAdminHealthData {
-  status?: Status
-  schema_version?: SchemaVersion
+  status?: 'success'
+  schema_version?: number
   data: AdminHealthData
-  error?: Error1
-  meta?: Meta
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `GET /api/admin/health` (admin-health.schema.json). Alias: AdminHealthData.
  */
 export interface AdminHealthData {
-  db_path?: DbPath
-  db_accessible: DbAccessible
-  db_version?: DbVersion
-  db_version_expected: DbVersionExpected
-  schema_ok: SchemaOk
-  tables_present: TablesPresent
-  tables_missing: TablesMissing
-  healthy: Healthy
-  error?: Error
-  workers?: Workers
-  davmail?: Davmail
-  notes?: Notes
-  [k: string]: unknown
-}
-export interface Meta {
+  db_path?: string | null
+  db_accessible: boolean
+  db_version?: number | null
+  db_version_expected: number
+  schema_ok: boolean
+  tables_present: string[]
+  tables_missing: string[]
+  healthy: boolean
+  error?: string | null
+  workers?: {
+    [k: string]: unknown
+  } | null
+  davmail?: {
+    [k: string]: unknown
+  } | null
+  notes?: string[] | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAdminStatsData {
-  status?: Status1
-  schema_version?: SchemaVersion1
+  status?: 'success'
+  schema_version?: number
   data: AdminStatsData
-  error?: Error2
-  meta?: Meta1
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -1367,72 +206,107 @@ export interface SuccessEnvelopeAdminStatsData {
  * sync_store section that's guaranteed live_query.
  */
 export interface AdminStatsData {
-  watcher?: Watcher
+  watcher?: {
+    [k: string]: unknown
+  } | null
   sync_store?: SyncStoreSection | null
-  handlers?: Handlers
-  v4_rollout?: V4Rollout
-  outbox?: Outbox
+  handlers?: {
+    [k: string]: unknown
+  } | null
+  v4_rollout?: {
+    [k: string]: unknown
+  } | null
+  outbox?: {
+    [k: string]: unknown
+  } | null
   [k: string]: unknown
 }
 /**
  * sync_store section of admin stats (admin-stats.schema.json).
  */
 export interface SyncStoreSection {
-  total_emails: TotalEmails
-  by_status: ByStatus
-  by_mailbox?: ByMailbox
-  failure_queue?: FailureQueue
-  last_max_row_id?: LastMaxRowId
-  last_sync_time?: LastSyncTime
-  db_size_mb: DbSizeMb
-  db_size_bytes?: DbSizeBytes
+  total_emails: number
+  by_status: {
+    [k: string]: number
+  }
+  by_mailbox?: {
+    [k: string]: number
+  } | null
+  failure_queue?: number | null
+  last_max_row_id?: number | null
+  last_sync_time?: string | null
+  db_size_mb: number
+  db_size_bytes?: number | null
   [k: string]: unknown
 }
-export interface ByStatus {
-  [k: string]: number
+export interface SuccessEnvelopeAgentPluginImportExportData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentPluginImportExportData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
 }
-export interface Meta1 {
+export interface AgentPluginImportExportData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeApprovalPreviewData {
+  status?: 'success'
+  schema_version?: number
+  data: ApprovalPreviewData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ApprovalPreviewData {
+  toolName: string
+  preview?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAttachmentConvertData {
-  status?: Status2
-  schema_version?: SchemaVersion2
+  status?: 'success'
+  schema_version?: number
   data: AttachmentConvertData
-  error?: Error3
-  meta?: Meta2
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `POST /api/attachment/convert`.
  */
 export interface AttachmentConvertData {
-  status: Status3
-  markdown?: Markdown
-  truncated: Truncated
-  extractor?: Extractor
-  filename: Filename
-  [k: string]: unknown
-}
-export interface Meta2 {
+  status: 'converted' | 'unsupported'
+  markdown?: string | null
+  truncated: boolean
+  extractor?: string | null
+  filename: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAttachmentSearchData {
-  status?: Status4
-  schema_version?: SchemaVersion3
+  status?: 'success'
+  schema_version?: number
   data: AttachmentSearchData
-  error?: Error4
-  meta?: Meta3
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `GET /api/attachment/search`.
  */
 export interface AttachmentSearchData {
-  items: Items
-  total_indexed: TotalIndexed
-  mode: Mode
-  has_more: HasMore
-  transformed_query?: TransformedQuery
+  items: AttachmentSearchHit[]
+  total_indexed: number
+  mode: 'smart' | 'raw'
+  has_more: boolean
+  transformed_query?: string | null
   minItems?: 0
   [k: string]: unknown
 }
@@ -1440,29 +314,28 @@ export interface AttachmentSearchData {
  * One FTS5 / trigram LIKE hit in `GET /api/attachment/search`.
  */
 export interface AttachmentSearchHit {
-  attachment_id: AttachmentId
-  internal_id: InternalId
-  filename: Filename1
-  content_type?: ContentType
-  email_subject: EmailSubject
-  email_sender: EmailSender
-  email_date?: EmailDate
-  email_mailbox?: EmailMailbox
-  snippet?: Snippet
-  rank?: Rank
-  notion_page_id?: NotionPageId
-  notion_url?: NotionUrl
-  [k: string]: unknown
-}
-export interface Meta3 {
+  attachment_id: number
+  internal_id: number
+  filename: string
+  content_type?: string | null
+  email_subject: string
+  email_sender: string
+  email_date?: string | null
+  email_mailbox?: string | null
+  snippet?: string | null
+  rank?: number | null
+  notion_page_id?: string | null
+  notion_url?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAttachmentTextResponse {
-  status?: Status5
-  schema_version?: SchemaVersion4
+  status?: 'success'
+  schema_version?: number
   data: AttachmentTextResponse
-  error?: Error5
-  meta?: Meta4
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -1479,30 +352,29 @@ export interface SuccessEnvelopeAttachmentTextResponse {
  * docstring); this response carries no host path.
  */
 export interface AttachmentTextResponse {
-  attachment_id: AttachmentId1
-  internal_id: InternalId1
-  filename: Filename2
-  status: Status6
-  text_content?: TextContent
-  offset?: Offset
-  total_chars?: TotalChars
-  next_offset?: NextOffset
-  truncated?: Truncated1
-  extractor?: Extractor1
-  email_subject: EmailSubject1
-  sender: Sender
-  hint?: Hint
-  [k: string]: unknown
-}
-export interface Meta4 {
+  attachment_id: number
+  internal_id: number
+  filename: string
+  status: string
+  text_content?: string | null
+  offset?: number
+  total_chars?: number | null
+  next_offset?: number | null
+  truncated?: boolean
+  extractor?: string | null
+  email_subject: string
+  sender: string
+  hint?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCalendarEventDetail {
-  status?: Status7
-  schema_version?: SchemaVersion5
+  status?: 'success'
+  schema_version?: number
   data: CalendarEventDetail
-  error?: Error6
-  meta?: Meta5
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -1511,111 +383,111 @@ export interface SuccessEnvelopeCalendarEventDetail {
  * Frontend alias: CalendarEventDetail.
  */
 export interface CalendarEventDetail {
-  id: Id
-  ical_uid: IcalUid
-  recurrence_id?: RecurrenceId
-  sequence: Sequence
-  summary: Summary
-  description: Description
-  location: Location
-  organizer: Organizer
-  attendees: Attendees
-  dtstart_iso?: DtstartIso
-  dtend_iso?: DtendIso
-  is_all_day: IsAllDay
-  rrule: Rrule
-  exdates: Exdates
-  rdates: Rdates
-  tzid?: Tzid
-  status: Status8
-  response_status: ResponseStatus
-  url: Url
-  calendar_name: CalendarName
-  source: Source
-  notion_page_id?: NotionPageId1
-  related_email_internal_id?: RelatedEmailInternalId
-  ics_raw: IcsRaw
-  last_synced_at_iso?: LastSyncedAtIso
-  created_at_iso?: CreatedAtIso
-  updated_at_iso?: UpdatedAtIso
-  [k: string]: unknown
-}
-export interface Meta5 {
+  id: number
+  ical_uid: string
+  recurrence_id?: string | null
+  sequence: number
+  summary: string
+  description: string
+  location: string
+  organizer: string
+  attendees: unknown[]
+  dtstart_iso?: string | null
+  dtend_iso?: string | null
+  is_all_day: boolean
+  rrule: string
+  exdates: string[]
+  rdates: string[]
+  tzid?: string | null
+  status: string
+  response_status: string
+  url: string
+  calendar_name: string
+  source: 'caldav' | 'email_ics' | 'legacy_calendar_app'
+  notion_page_id?: string | null
+  related_email_internal_id?: number | null
+  ics_raw: string
+  last_synced_at_iso?: string | null
+  created_at_iso?: string | null
+  updated_at_iso?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCalendarRsvpData {
-  status?: Status9
-  schema_version?: SchemaVersion6
+  status?: 'success'
+  schema_version?: number
   data: CalendarRsvpData
-  error?: Error7
-  meta?: Meta6
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `POST /api/calendar/events/* /rsvp`.
  */
 export interface CalendarRsvpData {
-  action: Action
-  ical_uid: IcalUid1
-  recurrence_id?: RecurrenceId1
-  source: Source1
-  response_status: ResponseStatus1
-  to_email?: ToEmail
-  dry_run?: DryRun
-  body_preview?: BodyPreview
-  organizer_freshness_warning?: OrganizerFreshnessWarning
-  [k: string]: unknown
-}
-export interface Meta6 {
+  action: string
+  ical_uid: string
+  recurrence_id?: string | null
+  source: string
+  response_status: string
+  to_email?: string | null
+  dry_run?: boolean
+  body_preview?: string | null
+  organizer_freshness_warning?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCalendarSyncTriggerData {
-  status?: Status10
-  schema_version?: SchemaVersion7
+  status?: 'success'
+  schema_version?: number
   data: CalendarSyncTriggerData
-  error?: Error8
-  meta?: Meta7
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `POST /api/calendar/sync-trigger`.
  */
 export interface CalendarSyncTriggerData {
-  mode?: Mode1
-  total_calendars?: TotalCalendars
-  window?: Window
-  results?: Results
-  [k: string]: unknown
-}
-export interface Meta7 {
+  mode?: string | null
+  total_calendars?: number | null
+  window?: {
+    [k: string]: unknown
+  } | null
+  results?: {
+    [k: string]: unknown
+  }[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCalendarWriteResultData {
-  status?: Status11
-  schema_version?: SchemaVersion8
+  status?: 'success'
+  schema_version?: number
   data: CalendarWriteResultData
-  error?: Error9
-  meta?: Meta8
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of calendar write / replay routes (`POST/PATCH/DELETE`).
  */
 export interface CalendarWriteResultData {
-  action?: Action1
-  ical_uid?: IcalUid2
-  calendar_name?: CalendarName1
-  [k: string]: unknown
-}
-export interface Meta8 {
+  action?: string | null
+  ical_uid?: string | null
+  calendar_name?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCleanupDeadLetterResult {
-  status?: Status12
-  schema_version?: SchemaVersion9
+  status?: 'success'
+  schema_version?: number
   data: CleanupDeadLetterResult
-  error?: Error10
-  meta?: Meta9
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -1624,539 +496,520 @@ export interface SuccessEnvelopeCleanupDeadLetterResult {
 export interface CleanupDeadLetterResult {
   [k: string]: unknown
 }
-export interface Meta9 {
-  [k: string]: unknown
-}
 export interface SuccessEnvelopeComposeAttachmentStageResult {
-  status?: Status13
-  schema_version?: SchemaVersion10
+  status?: 'success'
+  schema_version?: number
   data: ComposeAttachmentStageResult
-  error?: Error11
-  meta?: Meta10
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `PUT /api/email/compose-attachment` staging response.
  */
 export interface ComposeAttachmentStageResult {
-  stage_id: StageId
-  filename: Filename3
-  size: Size
-  mime: Mime
-  [k: string]: unknown
-}
-export interface Meta10 {
+  stage_id: string
+  filename: string
+  size: number
+  mime: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactAgentHistoryResponse {
-  status?: Status14
-  schema_version?: SchemaVersion11
+  status?: 'success'
+  schema_version?: number
   data: ContactAgentHistoryResponse
-  error?: Error12
-  meta?: Meta11
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactAgentHistoryResponse {
-  items: Items1
+  items: ContactAgentHistoryItemDto[]
   minItems?: 0
   [k: string]: unknown
 }
 export interface ContactAgentHistoryItemDto {
-  job_id: JobId
-  status: Status15
-  created_at?: CreatedAt
-  started_at?: StartedAt
-  finished_at?: FinishedAt
-  last_error?: LastError
-  suggestions_created?: SuggestionsCreated
-  trigger_kind?: TriggerKind
-  [k: string]: unknown
-}
-export interface Meta11 {
+  job_id: number
+  status: string
+  created_at?: number | null
+  started_at?: number | null
+  finished_at?: number | null
+  last_error?: string | null
+  suggestions_created?: number | null
+  trigger_kind?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactAgentRunResponse {
-  status?: Status16
-  schema_version?: SchemaVersion12
+  status?: 'success'
+  schema_version?: number
   data: ContactAgentRunResponse
-  error?: Error13
-  meta?: Meta12
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactAgentRunResponse {
-  job_id: JobId1
-  status: Status17
-  created: Created
-  coalesced: Coalesced
-  [k: string]: unknown
-}
-export interface Meta12 {
+  job_id: number
+  status: string
+  created: boolean
+  coalesced: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactAgentStatusResponse {
-  status?: Status18
-  schema_version?: SchemaVersion13
+  status?: 'success'
+  schema_version?: number
   data: ContactAgentStatusResponse
-  error?: Error14
-  meta?: Meta13
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactAgentStatusResponse {
-  enabled: Enabled
-  pending_count: PendingCount
-  last_fire_day?: LastFireDay
-  last_scan_at?: LastScanAt
-  last_scan_status?: LastScanStatus
-  last_scan_error?: LastScanError
-  [k: string]: unknown
-}
-export interface Meta13 {
+  enabled: boolean
+  pending_count: number
+  last_fire_day?: string | null
+  last_scan_at?: number | null
+  last_scan_status?: string | null
+  last_scan_error?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactBackfillProgressResponse {
-  status?: Status19
-  schema_version?: SchemaVersion14
+  status?: 'success'
+  schema_version?: number
   data: ContactBackfillProgressResponse
-  error?: Error15
-  meta?: Meta14
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactBackfillProgressResponse {
-  scanned: Scanned
-  total: Total
-  drained: Drained
-  [k: string]: unknown
-}
-export interface Meta14 {
+  scanned: number
+  total: number
+  drained: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactDetailResponse {
-  status?: Status20
-  schema_version?: SchemaVersion15
+  status?: 'success'
+  schema_version?: number
   data: ContactDetailResponse
-  error?: Error16
-  meta?: Meta15
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactDetailResponse {
-  id: Id1
-  display_name?: DisplayName
-  formal_name?: FormalName
-  organization?: Organization
-  department?: Department
-  role_title?: RoleTitle
-  function?: Function
-  seniority?: Seniority
-  gender?: Gender
-  kind: Kind
-  kind_locked_at?: KindLockedAt
-  is_self: IsSelf
-  hidden_at?: HiddenAt
-  merged_into?: MergedInto
-  notes?: Notes1
-  phone?: Phone
-  contact_info: ContactInfo
-  name_variants: NameVariants
-  identity_locks: IdentityLocks
-  mail_count: MailCount
-  sent_to_count: SentToCount
-  first_seen_at?: FirstSeenAt
-  last_seen_at?: LastSeenAt
-  meeting_count?: MeetingCount
-  last_met_at?: LastMetAt
-  next_meeting_at?: NextMeetingAt
-  created_at: CreatedAt1
-  updated_at: UpdatedAt
-  emails: Emails
+  id: number
+  display_name?: string | null
+  formal_name?: string | null
+  organization?: string | null
+  department?: string | null
+  role_title?: string | null
+  function?: string | null
+  seniority?: string | null
+  gender?: string | null
+  kind: string
+  kind_locked_at?: number | null
+  is_self: boolean
+  hidden_at?: number | null
+  merged_into?: number | null
+  notes?: string | null
+  phone?: string | null
+  contact_info: {
+    [k: string]: unknown
+  }
+  name_variants: string[]
+  identity_locks: {
+    [k: string]: number
+  }
+  mail_count: number
+  sent_to_count: number
+  first_seen_at?: number | null
+  last_seen_at?: number | null
+  meeting_count?: number | null
+  last_met_at?: number | null
+  next_meeting_at?: number | null
+  created_at: number
+  updated_at: number
+  emails: ContactEmailDto[]
   manager?: ContactRelPersonDto | null
-  manager_src?: ManagerSrc
-  reports: Reports
-  peers: Peers
+  manager_src?: string | null
+  reports: ContactRelPersonDto[]
+  peers: ContactRelPersonDto[]
   profile: ContactProfileDto
   [k: string]: unknown
 }
-export interface ContactInfo {
-  [k: string]: unknown
-}
-export interface IdentityLocks {
-  [k: string]: number
-}
 export interface ContactEmailDto {
-  address: Address
-  is_primary: IsPrimary
-  former_at?: FormerAt
-  mail_count: MailCount1
-  first_seen_at?: FirstSeenAt1
-  last_seen_at?: LastSeenAt1
+  address: string
+  is_primary: boolean
+  former_at?: number | null
+  mail_count: number
+  first_seen_at?: number | null
+  last_seen_at?: number | null
   [k: string]: unknown
 }
 export interface ContactRelPersonDto {
-  id: Id2
-  display_name?: DisplayName1
-  formal_name?: FormalName1
-  organization?: Organization1
-  role_title?: RoleTitle1
-  kind: Kind1
-  mail_count: MailCount2
-  primary_email?: PrimaryEmail
+  id: number
+  display_name?: string | null
+  formal_name?: string | null
+  organization?: string | null
+  role_title?: string | null
+  kind: string
+  mail_count: number
+  primary_email?: string | null
   [k: string]: unknown
 }
 export interface ContactProfileDto {
   document?: ContactProfileDocumentDto | null
   profile_json?: ContactProfileDocumentDto | null
-  profile_updated_at?: ProfileUpdatedAt
-  profile_mail_count?: ProfileMailCount
-  profile_model?: ProfileModel
-  profile_status?: ProfileStatus
-  profile_attempted_at?: ProfileAttemptedAt
-  profile_error?: ProfileError
-  attempted_mail_count?: AttemptedMailCount
-  status: Status21
-  profile_min: ProfileMin
-  eligible: Eligible
-  needed_mail_count: NeededMailCount
-  suggestions: Suggestions
+  profile_updated_at?: number | null
+  profile_mail_count?: number | null
+  profile_model?: string | null
+  profile_status?: string | null
+  profile_attempted_at?: number | null
+  profile_error?: string | null
+  attempted_mail_count?: number | null
+  status: string
+  profile_min: number
+  eligible: boolean
+  needed_mail_count: number
+  suggestions: ContactProfileSuggestionDto[]
   [k: string]: unknown
 }
 export interface ContactProfileDocumentDto {
-  summary?: Summary1
-  role_title?: RoleTitle2
-  formal_name?: FormalName2
-  department?: Department1
-  topics?: Topics
-  projects?: Projects
-  communication_style?: CommunicationStyle
-  contact_info?: ContactInfo1
-  evolution?: Evolution
-  contradictions?: Contradictions
-  evidence_window?: EvidenceWindow
+  summary?: string | null
+  role_title?: string | null
+  formal_name?: string | null
+  department?: string | null
+  topics?: string[] | null
+  projects?: string[] | null
+  communication_style?: string | null
+  contact_info?: {
+    [k: string]: unknown
+  } | null
+  evolution?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  contradictions?: string[] | null
+  evidence_window?: {
+    [k: string]: unknown
+  } | null
   [k: string]: unknown
 }
 export interface ContactProfileSuggestionDto {
-  field: Field
-  value: Value
-  out_of_frame?: OutOfFrame
-  [k: string]: unknown
-}
-export interface Meta15 {
+  field: string
+  value: string
+  out_of_frame?: boolean | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactFormerEmailResponse {
-  status?: Status22
-  schema_version?: SchemaVersion16
+  status?: 'success'
+  schema_version?: number
   data: ContactFormerEmailResponse
-  error?: Error17
-  meta?: Meta16
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactFormerEmailResponse {
-  email: Email
-  former: Former
-  [k: string]: unknown
-}
-export interface Meta16 {
+  email: string
+  former: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactGovernanceProposalResponse {
-  status?: Status23
-  schema_version?: SchemaVersion17
+  status?: 'success'
+  schema_version?: number
   data: ContactGovernanceProposalResponse
-  error?: Error18
-  meta?: Meta17
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactGovernanceProposalResponse {
-  id: Id3
-  created: Created1
-  status: Status24
-  [k: string]: unknown
-}
-export interface Meta17 {
+  id: number
+  created: boolean
+  status: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactHideResponse {
-  status?: Status25
-  schema_version?: SchemaVersion18
+  status?: 'success'
+  schema_version?: number
   data: ContactHideResponse
-  error?: Error19
-  meta?: Meta18
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactHideResponse {
-  hidden: Hidden
-  [k: string]: unknown
-}
-export interface Meta18 {
+  hidden: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactKindResponse {
-  status?: Status26
-  schema_version?: SchemaVersion19
+  status?: 'success'
+  schema_version?: number
   data: ContactKindResponse
-  error?: Error20
-  meta?: Meta19
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactKindResponse {
-  kind: Kind2
-  [k: string]: unknown
-}
-export interface Meta19 {
+  kind: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactListResponse {
-  status?: Status27
-  schema_version?: SchemaVersion20
+  status?: 'success'
+  schema_version?: number
   data: ContactListResponse
-  error?: Error21
-  meta?: Meta20
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactListResponse {
-  items: Items2
-  total: Total1
-  next_cursor?: NextCursor
+  items: ContactRowDto[]
+  total: number
+  next_cursor?: string | null
   minItems?: 0
   [k: string]: unknown
 }
 export interface ContactRowDto {
-  id: Id4
-  display_name?: DisplayName2
-  formal_name?: FormalName3
-  organization?: Organization2
-  department?: Department2
-  role_title?: RoleTitle3
-  function?: Function1
-  seniority?: Seniority1
-  gender?: Gender1
-  kind: Kind3
-  hidden_at?: HiddenAt1
-  is_self: IsSelf1
-  mail_count: MailCount3
-  sent_to_count: SentToCount1
-  first_seen_at?: FirstSeenAt2
-  last_seen_at?: LastSeenAt2
-  meeting_count?: MeetingCount1
-  last_met_at?: LastMetAt1
-  next_meeting_at?: NextMeetingAt1
-  email_count: EmailCount
-  primary_email?: PrimaryEmail1
-  manager_contact_id?: ManagerContactId
-  manager_display_name?: ManagerDisplayName
-  profile_summary?: ProfileSummary
-  profile_min: ProfileMin1
-  profile_eligible: ProfileEligible
-  [k: string]: unknown
-}
-export interface Meta20 {
+  id: number
+  display_name?: string | null
+  formal_name?: string | null
+  organization?: string | null
+  department?: string | null
+  role_title?: string | null
+  function?: string | null
+  seniority?: string | null
+  gender?: string | null
+  kind: string
+  hidden_at?: number | null
+  is_self: boolean
+  mail_count: number
+  sent_to_count: number
+  first_seen_at?: number | null
+  last_seen_at?: number | null
+  meeting_count?: number | null
+  last_met_at?: number | null
+  next_meeting_at?: number | null
+  email_count: number
+  primary_email?: string | null
+  manager_contact_id?: number | null
+  manager_display_name?: string | null
+  profile_summary?: string | null
+  profile_min: number
+  profile_eligible: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactLocksResponse {
-  status?: Status28
-  schema_version?: SchemaVersion21
+  status?: 'success'
+  schema_version?: number
   data: ContactLocksResponse
-  error?: Error22
-  meta?: Meta21
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactLocksResponse {
-  locks: Locks
-  [k: string]: unknown
-}
-export interface Locks {
-  [k: string]: number
-}
-export interface Meta21 {
+  locks: {
+    [k: string]: number
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactMailsResponse {
-  status?: Status29
-  schema_version?: SchemaVersion22
+  status?: 'success'
+  schema_version?: number
   data: ContactMailsResponse
-  error?: Error23
-  meta?: Meta22
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactMailsResponse {
-  items: Items3
-  next_cursor?: NextCursor1
-  total: Total2
+  items: ContactMailDto[]
+  next_cursor?: string | null
+  total: number
   minItems?: 0
   [k: string]: unknown
 }
 export interface ContactMailDto {
-  internal_id: InternalId2
-  subject?: Subject
-  sender?: Sender1
-  sender_name?: SenderName
-  mailbox?: Mailbox
-  date_received?: DateReceived
-  is_read: IsRead
-  message_id?: MessageId
-  seen_at?: SeenAt
-  roles: Roles
-  direction: Direction
-  [k: string]: unknown
-}
-export interface Meta22 {
+  internal_id: number
+  subject?: string | null
+  sender?: string | null
+  sender_name?: string | null
+  mailbox?: string | null
+  date_received?: string | null
+  is_read: boolean
+  message_id?: string | null
+  seen_at?: number | null
+  roles: string[]
+  direction: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactMattersResponse {
-  status?: Status30
-  schema_version?: SchemaVersion23
+  status?: 'success'
+  schema_version?: number
   data: ContactMattersResponse
-  error?: Error24
-  meta?: Meta23
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactMattersResponse {
-  items: Items4
+  items: ContactMatterDto[]
   minItems?: 0
   [k: string]: unknown
 }
 export interface ContactMatterDto {
-  matter_id: MatterId
-  public_id: PublicId
-  title: Title
-  status: Status31
-  role?: Role
-  archived_at?: ArchivedAt
-  [k: string]: unknown
-}
-export interface Meta23 {
+  matter_id: number
+  public_id: string
+  title: string
+  status: string
+  role?: string | null
+  archived_at?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactPatchResponse {
-  status?: Status32
-  schema_version?: SchemaVersion24
+  status?: 'success'
+  schema_version?: number
   data: ContactPatchResponse
-  error?: Error25
-  meta?: Meta24
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactPatchResponse {
-  fields: Fields
-  locks: Locks1
+  fields: {
+    [k: string]: unknown
+  }
+  locks: {
+    [k: string]: number
+  }
   contact: ContactDetailResponse
   [k: string]: unknown
 }
-export interface Fields {
-  [k: string]: unknown
-}
-export interface Locks1 {
-  [k: string]: number
-}
-export interface Meta24 {
-  [k: string]: unknown
-}
 export interface SuccessEnvelopeContactPrimaryEmailResponse {
-  status?: Status33
-  schema_version?: SchemaVersion25
+  status?: 'success'
+  schema_version?: number
   data: ContactPrimaryEmailResponse
-  error?: Error26
-  meta?: Meta25
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactPrimaryEmailResponse {
-  primary_email: PrimaryEmail2
-  [k: string]: unknown
-}
-export interface Meta25 {
+  primary_email: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactProfileDailySummaryResponse {
-  status?: Status34
-  schema_version?: SchemaVersion26
+  status?: 'success'
+  schema_version?: number
   data: ContactProfileDailySummaryResponse
-  error?: Error27
-  meta?: Meta26
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactProfileDailySummaryResponse {
-  date: Date
-  attempted: Attempted
-  ok: Ok
-  skipped: Skipped
-  failed: Failed
-  last_attempted_at?: LastAttemptedAt
-  fire_hour: FireHour
-  [k: string]: unknown
-}
-export interface Meta26 {
+  date: string
+  attempted: number
+  ok: number
+  skipped: number
+  failed: number
+  last_attempted_at?: number | null
+  fire_hour: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactProfileRefreshResponse {
-  status?: Status35
-  schema_version?: SchemaVersion27
+  status?: 'success'
+  schema_version?: number
   data: ContactProfileRefreshResponse
-  error?: Error28
-  meta?: Meta27
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactProfileRefreshResponse {
-  contact_id: ContactId
-  status: Status36
-  started: Started
-  [k: string]: unknown
-}
-export interface Meta27 {
+  contact_id: number
+  status: string
+  started: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactResolveResponse {
-  status?: Status37
-  schema_version?: SchemaVersion28
+  status?: 'success'
+  schema_version?: number
   data: ContactResolveResponse
-  error?: Error29
-  meta?: Meta28
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactResolveResponse {
-  items: Items5
+  items: {
+    [k: string]: ContactChipDto | null
+  }
   minItems?: 0
   [k: string]: unknown
 }
-export interface Items5 {
-  [k: string]: ContactChipDto | null
-}
 export interface ContactChipDto {
-  id: Id5
-  display_name?: DisplayName3
-  formal_name?: FormalName4
-  kind: Kind4
-  primary_email?: PrimaryEmail3
-  [k: string]: unknown
-}
-export interface Meta28 {
+  id: number
+  display_name?: string | null
+  formal_name?: string | null
+  kind: string
+  primary_email?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSelfResponse {
-  status?: Status38
-  schema_version?: SchemaVersion29
+  status?: 'success'
+  schema_version?: number
   data: ContactSelfResponse
-  error?: Error30
-  meta?: Meta29
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactSelfResponse {
-  is_self: IsSelf2
-  [k: string]: unknown
-}
-export interface Meta29 {
+  is_self: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSuggestResult {
-  status?: Status39
-  schema_version?: SchemaVersion30
+  status?: 'success'
+  schema_version?: number
   data: ContactSuggestResult
-  error?: Error31
-  meta?: Meta30
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `GET /api/email/contacts` data shape.
  */
 export interface ContactSuggestResult {
-  items: Items6
+  items: ContactSuggestion[]
   minItems?: 0
   [k: string]: unknown
 }
@@ -2164,128 +1017,122 @@ export interface ContactSuggestResult {
  * `GET /api/email/contacts` item; compose 收件人自动补全候选。
  */
 export interface ContactSuggestion {
-  email: Email1
-  name?: Name
-  org?: Org
-  score: Score
-  last_seen?: LastSeen
-  [k: string]: unknown
-}
-export interface Meta30 {
+  email: string
+  name?: string | null
+  org?: string | null
+  score: number
+  last_seen?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSuggestionAdoptResponse {
-  status?: Status40
-  schema_version?: SchemaVersion31
+  status?: 'success'
+  schema_version?: number
   data: ContactSuggestionAdoptResponse
-  error?: Error32
-  meta?: Meta31
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactSuggestionAdoptResponse {
-  id: Id6
-  status?: Status41
-  decided_at: DecidedAt
-  contact_ids?: ContactIds
-  merge_pair?: MergePair
-  [k: string]: unknown
-}
-export interface Meta31 {
+  id: number
+  status?: 'adopted'
+  decided_at: number
+  contact_ids?: number[]
+  merge_pair?: number[] | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSuggestionBulkResponse {
-  status?: Status42
-  schema_version?: SchemaVersion32
+  status?: 'success'
+  schema_version?: number
   data: ContactSuggestionBulkResponse
-  error?: Error33
-  meta?: Meta32
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactSuggestionBulkResponse {
-  action: Action2
-  adopted: Adopted
-  ignored: Ignored
-  blocked: Blocked
-  skipped: Skipped1
-  remaining: Remaining
-  contact_ids: ContactIds1
+  action: string
+  adopted: number
+  ignored: number
+  blocked: ContactSuggestionBulkBlockedItem[]
+  skipped: ContactSuggestionBulkSkippedItem[]
+  remaining: number
+  contact_ids: number[]
   [k: string]: unknown
 }
 export interface ContactSuggestionBulkBlockedItem {
-  id: Id7
-  code: Code
-  message: Message
+  id: number
+  code: string
+  message: string
   [k: string]: unknown
 }
 export interface ContactSuggestionBulkSkippedItem {
-  id: Id8
-  reason: Reason
-  [k: string]: unknown
-}
-export interface Meta32 {
+  id: number
+  reason: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSuggestionIgnoreResponse {
-  status?: Status43
-  schema_version?: SchemaVersion33
+  status?: 'success'
+  schema_version?: number
   data: ContactSuggestionIgnoreResponse
-  error?: Error34
-  meta?: Meta33
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactSuggestionIgnoreResponse {
-  id: Id9
-  status?: Status44
-  decided_at: DecidedAt1
-  [k: string]: unknown
-}
-export interface Meta33 {
+  id: number
+  status?: 'ignored'
+  decided_at: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSuggestionListResponse {
-  status?: Status45
-  schema_version?: SchemaVersion34
+  status?: 'success'
+  schema_version?: number
   data: ContactSuggestionListResponse
-  error?: Error35
-  meta?: Meta34
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface ContactSuggestionListResponse {
-  items: Items7
-  next_cursor?: NextCursor2
+  items: ContactGovernanceSuggestionDto[]
+  next_cursor?: string | null
   minItems?: 0
   [k: string]: unknown
 }
 export interface ContactGovernanceSuggestionDto {
-  id: Id10
-  type: Type
-  contact_ids: ContactIds2
-  payload: Payload
-  evidence: Evidence
-  confidence?: Confidence
-  status: Status46
-  block_reason?: BlockReason
-  created_at: CreatedAt2
-  decided_at?: DecidedAt2
-  [k: string]: unknown
-}
-export interface Payload {
+  id: number
+  type: string
+  contact_ids: number[]
+  payload: {
+    [k: string]: unknown
+  }
+  evidence: ContactSuggestionEvidenceDto[]
+  confidence?: number | null
+  status: string
+  block_reason?: string | null
+  created_at: number
+  decided_at?: number | null
   [k: string]: unknown
 }
 export interface ContactSuggestionEvidenceDto {
-  message_id: MessageId1
-  quote: Quote
-  [k: string]: unknown
-}
-export interface Meta34 {
+  message_id: string
+  quote: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDavMailHealthData {
-  status?: Status47
-  schema_version?: SchemaVersion35
+  status?: 'success'
+  schema_version?: number
   data: DavMailHealthData
-  error?: Error36
-  meta?: Meta35
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -2295,159 +1142,152 @@ export interface SuccessEnvelopeDavMailHealthData {
  * them every 60s). `enabled=false` when no watchdog ticks (non-davmail mode).
  */
 export interface DavMailHealthData {
-  enabled: Enabled1
-  level: Level
-  last_probe_at?: LastProbeAt
-  imap_reachable: ImapReachable
-  smtp_reachable: SmtpReachable
-  consecutive_imap_failures: ConsecutiveImapFailures
-  consecutive_smtp_failures: ConsecutiveSmtpFailures
-  imap_login_ok?: ImapLoginOk
-  consecutive_login_failures?: ConsecutiveLoginFailures
-  login_fail_threshold?: LoginFailThreshold
-  folder_size_limit_status?: FolderSizeLimitStatus
-  folder_size_limit_path?: FolderSizeLimitPath
-  folder_size_limit_desired?: FolderSizeLimitDesired
-  folder_size_limit_file_value?: FolderSizeLimitFileValue
-  token_age_days?: TokenAgeDays
-  token_mtime_iso?: TokenMtimeIso
-  auth_expires_at?: AuthExpiresAt
-  auth_days_left?: AuthDaysLeft
-  throttle_events_5min: ThrottleEvents5Min
-  last_oauth_error?: LastOauthError
-  last_oauth_error_at?: LastOauthErrorAt
-  uid_backfill_paused: UidBackfillPaused
-  [k: string]: unknown
-}
-export interface Meta35 {
+  enabled: boolean
+  level: 'ok' | 'warning' | 'critical' | 'unknown'
+  last_probe_at?: string | null
+  imap_reachable: boolean
+  smtp_reachable: boolean
+  consecutive_imap_failures: number
+  consecutive_smtp_failures: number
+  imap_login_ok?: boolean | null
+  consecutive_login_failures?: number
+  login_fail_threshold?: number | null
+  folder_size_limit_status?: string | null
+  folder_size_limit_path?: string | null
+  folder_size_limit_desired?: number | null
+  folder_size_limit_file_value?: number | null
+  token_age_days?: number | null
+  token_mtime_iso?: string | null
+  auth_expires_at?: string | null
+  auth_days_left?: number | null
+  throttle_events_5min: number
+  last_oauth_error?: string | null
+  last_oauth_error_at?: string | null
+  uid_backfill_paused: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDavMailReauthCompleteData {
-  status?: Status48
-  schema_version?: SchemaVersion36
+  status?: 'success'
+  schema_version?: number
   data: DavMailReauthCompleteData
-  error?: Error37
-  meta?: Meta36
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `POST /api/davmail/reauth/complete`.
  */
 export interface DavMailReauthCompleteData {
-  ok: Ok1
-  stage: Stage
-  code: Code1
-  message: Message1
-  [k: string]: unknown
-}
-export interface Meta36 {
+  ok: boolean
+  stage: 'session' | 'parse' | 'exchange' | 'write' | 'verify' | 'done'
+  code: string
+  message: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDavMailReauthStartData {
-  status?: Status49
-  schema_version?: SchemaVersion37
+  status?: 'success'
+  schema_version?: number
   data: DavMailReauthStartData
-  error?: Error38
-  meta?: Meta37
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `POST /api/davmail/reauth/start`.
  */
 export interface DavMailReauthStartData {
-  session_id: SessionId
-  authorize_url: AuthorizeUrl
-  expires_at: ExpiresAt
-  [k: string]: unknown
-}
-export interface Meta37 {
+  session_id: string
+  authorize_url: string
+  expires_at: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDeadLetterDeleteResult {
-  status?: Status50
-  schema_version?: SchemaVersion38
+  status?: 'success'
+  schema_version?: number
   data: DeadLetterDeleteResult
-  error?: Error39
-  meta?: Meta38
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/admin/dead-letter/{id}/delete` (admin-dead-letter delete_success).
  */
 export interface DeadLetterDeleteResult {
-  internal_id: InternalId3
-  old_status: OldStatus
-  deleted: Deleted
-  [k: string]: unknown
-}
-export interface Meta38 {
+  internal_id: number
+  old_status: string
+  deleted: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDeadLetterRetryResult {
-  status?: Status51
-  schema_version?: SchemaVersion39
+  status?: 'success'
+  schema_version?: number
   data: DeadLetterRetryResult
-  error?: Error40
-  meta?: Meta39
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/admin/dead-letter/{id}/retry` (admin-dead-letter retry_success).
  */
 export interface DeadLetterRetryResult {
-  internal_id: InternalId4
-  old_status: OldStatus1
-  new_status: NewStatus
-  [k: string]: unknown
-}
-export interface Meta39 {
+  internal_id: number
+  old_status: string
+  new_status: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDeleteCachedResult {
-  status?: Status52
-  schema_version?: SchemaVersion40
+  status?: 'success'
+  schema_version?: number
   data: DeleteCachedResult
-  error?: Error41
-  meta?: Meta40
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `DELETE /api/ai/translation/{id}` data — whether a cache row was removed.
  */
 export interface DeleteCachedResult {
-  deleted: Deleted1
-  [k: string]: unknown
-}
-export interface Meta40 {
+  deleted: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDeleteDraftResult {
-  status?: Status53
-  schema_version?: SchemaVersion41
+  status?: 'success'
+  schema_version?: number
   data: DeleteDraftResult
-  error?: Error42
-  meta?: Meta41
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `DELETE /api/email/draft/{id}` response.
  */
 export interface DeleteDraftResult {
-  internal_id: InternalId5
-  imap_uid?: ImapUid
-  local_deleted: LocalDeleted
-  success: Success
-  [k: string]: unknown
-}
-export interface Meta41 {
+  internal_id: number
+  imap_uid?: number | null
+  local_deleted: boolean
+  success: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDraftPlanResult {
-  status?: Status54
-  schema_version?: SchemaVersion42
+  status?: 'success'
+  schema_version?: number
   data: DraftPlanResult
-  error?: Error43
-  meta?: Meta42
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -2459,48 +1299,46 @@ export interface SuccessEnvelopeDraftPlanResult {
  * back even with no LLM suggestion.
  */
 export interface DraftPlanResult {
-  internal_id: InternalId6
-  mode: Mode2
-  to: To
-  cc: Cc
-  bcc: Bcc
-  subject: Subject1
-  reply_source?: ReplySource
-  reply_html?: ReplyHtml
-  forward_intro_html?: ForwardIntroHtml
-  attachments?: Attachments
-  warnings?: Warnings
-  [k: string]: unknown
-}
-export interface Meta42 {
+  internal_id: number
+  mode: 'reply' | 'reply-all' | 'forward' | 'new'
+  to: string[]
+  cc: string[]
+  bcc: string[]
+  subject: string
+  reply_source?: string | null
+  reply_html?: string | null
+  forward_intro_html?: string | null
+  attachments?: number
+  warnings?: string[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDraftResult {
-  status?: Status55
-  schema_version?: SchemaVersion43
+  status?: 'success'
+  schema_version?: number
   data: DraftResult
-  error?: Error44
-  meta?: Meta43
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/email/draft` data (davmail IMAP APPEND to Drafts).
  */
 export interface DraftResult {
-  drafts_folder?: DraftsFolder
-  appended_uid?: AppendedUid
-  method?: Method
-  [k: string]: unknown
-}
-export interface Meta43 {
+  drafts_folder?: string | null
+  appended_uid?: number | null
+  method?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeEmailBody {
-  status?: Status56
-  schema_version?: SchemaVersion44
+  status?: 'success'
+  schema_version?: number
   data: EmailBody
-  error?: Error45
-  meta?: Meta44
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -2510,24 +1348,23 @@ export interface SuccessEnvelopeEmailBody {
  * raw_mime_sha256 is meaningful there).
  */
 export interface EmailBody {
-  internal_id: InternalId7
-  format: Format
-  content?: Content
-  size_bytes: SizeBytes
-  truncated?: Truncated2
-  fetched_at?: FetchedAt
-  fetched_source?: FetchedSource
-  [k: string]: unknown
-}
-export interface Meta44 {
+  internal_id: number
+  format: 'markdown' | 'html' | 'raw'
+  content?: string | null
+  size_bytes: number
+  truncated?: boolean
+  fetched_at?: number | null
+  fetched_source?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeEmailCalendarLink {
-  status?: Status57
-  schema_version?: SchemaVersion45
+  status?: 'success'
+  schema_version?: number
   data: EmailCalendarLink
-  error?: Error46
-  meta?: Meta45
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -2539,25 +1376,24 @@ export interface SuccessEnvelopeEmailCalendarLink {
  * occurrence 展开由消费方用既有 eventsList 窗口查询完成。
  */
 export interface EmailCalendarLink {
-  internal_id: InternalId8
-  ical_uid: IcalUid3
-  method?: Method1
-  recurrence_id?: RecurrenceId2
-  sequence: Sequence1
-  is_recurring: IsRecurring
-  in_calendar: InCalendar
+  internal_id: number
+  ical_uid: string
+  method?: string | null
+  recurrence_id?: string | null
+  sequence: number
+  is_recurring: boolean
+  in_calendar: boolean
   event?: CalendarEventDetail | null
   [k: string]: unknown
 }
-export interface Meta45 {
-  [k: string]: unknown
-}
 export interface SuccessEnvelopeEmailRecord {
-  status?: Status58
-  schema_version?: SchemaVersion46
+  status?: 'success'
+  schema_version?: number
   data: EmailRecord
-  error?: Error47
-  meta?: Meta46
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -2567,27 +1403,27 @@ export interface SuccessEnvelopeEmailRecord {
  * SUMMARY (or null); `attachments` only present when include=attachments.
  */
 export interface EmailRecord {
-  internal_id: InternalId9
-  message_id?: MessageId2
-  thread_id?: ThreadId
-  subject: Subject2
-  sender: Sender2
-  sender_name?: SenderName1
-  to_addr: ToAddr
-  cc_addr?: CcAddr
-  date_received?: DateReceived1
-  mailbox: Mailbox1
-  is_read: IsRead1
-  is_flagged: IsFlagged
-  sync_status?: SyncStatus
-  notion_page_id?: NotionPageId2
-  notion_thread_id?: NotionThreadId
-  notion_url?: NotionUrl1
-  sync_error?: SyncError
-  retry_count?: RetryCount
-  is_important?: IsImportant
+  internal_id: number
+  message_id?: string | null
+  thread_id?: string | null
+  subject: string
+  sender: string
+  sender_name?: string | null
+  to_addr: string
+  cc_addr?: string
+  date_received?: string | null
+  mailbox: string
+  is_read: boolean
+  is_flagged: boolean
+  sync_status?: ('pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter' | 'deleted') | null
+  notion_page_id?: string | null
+  notion_thread_id?: string | null
+  notion_url?: string | null
+  sync_error?: string | null
+  retry_count?: number
+  is_important?: boolean | null
   body?: EmailBodySummary | null
-  attachments?: Attachments1
+  attachments?: EmailGetAttachmentItem[] | null
   [k: string]: unknown
 }
 /**
@@ -2597,12 +1433,12 @@ export interface EmailRecord {
  * served by GET /api/email/{id}/body.
  */
 export interface EmailBodySummary {
-  format: Format1
-  size_bytes: SizeBytes1
-  has_inline_images?: HasInlineImages
-  fetched_at?: FetchedAt1
-  fetched_source?: FetchedSource1
-  raw_mime_sha256?: RawMimeSha256
+  format: 'html' | 'text-only' | 'empty' | 'markdown'
+  size_bytes: number
+  has_inline_images?: boolean | null
+  fetched_at?: number | null
+  fetched_source?: string | null
+  raw_mime_sha256?: string | null
   [k: string]: unknown
 }
 /**
@@ -2612,28 +1448,47 @@ export interface EmailBodySummary {
  * standalone attachment list uses AttachmentItem (attachment.py).
  */
 export interface EmailGetAttachmentItem {
-  id: Id11
-  filename: Filename4
-  size_bytes?: SizeBytes2
-  content_type?: ContentType1
-  is_inline: IsInline
-  content_id?: ContentId
-  sha256?: Sha256
-  derived_from?: DerivedFrom
-  derived_format?: DerivedFormat
-  notion_file_id?: NotionFileId
-  notion_block_id?: NotionBlockId
+  id: number
+  filename: string
+  size_bytes?: number | null
+  content_type?: string | null
+  is_inline: boolean
+  content_id?: string | null
+  sha256?: string | null
+  derived_from?: number | null
+  derived_format?: string | null
+  notion_file_id?: string | null
+  notion_block_id?: string | null
   [k: string]: unknown
 }
-export interface Meta46 {
+export interface SuccessEnvelopeEnvSnapshotData {
+  status?: 'success'
+  schema_version?: number
+  data: EnvSnapshotData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface EnvSnapshotData {
+  path: string
+  exists: boolean
+  values: {
+    [k: string]: string
+  }
+  managedKeys: string[]
+  secretKeys: string[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeEventSourceEmail {
-  status?: Status59
-  schema_version?: SchemaVersion47
+  status?: 'success'
+  schema_version?: number
   data: EventSourceEmail
-  error?: Error48
-  meta?: Meta47
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -2645,419 +1500,807 @@ export interface SuccessEnvelopeEventSourceEmail {
  * linked_email_count = 携带该 uid 的映射邮件总数。
  */
 export interface EventSourceEmail {
-  ical_uid: IcalUid4
-  internal_id: InternalId10
-  subject?: Subject3
-  sender?: Sender3
-  sender_name?: SenderName2
-  date_received?: DateReceived2
-  mailbox?: Mailbox2
-  method?: Method2
-  linked_email_count: LinkedEmailCount
+  ical_uid: string
+  internal_id: number
+  subject?: string | null
+  sender?: string | null
+  sender_name?: string | null
+  date_received?: string | null
+  mailbox?: string | null
+  method?: string | null
+  linked_email_count: number
   [k: string]: unknown
 }
-export interface Meta47 {
+export interface SuccessEnvelopeExecFileReadData {
+  status?: 'success'
+  schema_version?: number
+  data: ExecFileReadData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ExecFileReadData {
+  content: string
+  truncated: boolean
+  size: number
+  policy: PolicyDecisionData
+  [k: string]: unknown
+}
+export interface PolicyDecisionData {
+  decision: 'auto_allow' | 'ask'
+  rule_id?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeExecFileWriteData {
+  status?: 'success'
+  schema_version?: number
+  data: ExecFileWriteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ExecFileWriteData {
+  bytes_written: number
+  created: boolean
+  policy: PolicyDecisionData
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeExecRunData {
+  status?: 'success'
+  schema_version?: number
+  data: ExecRunData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ExecRunData {
+  exit_code: number
+  stdout: string
+  stderr: string
+  truncated: boolean
+  duration_ms: number
+  cwd: string
+  floor_hit: boolean
+  floor_hits: unknown[]
+  injected_secret_names: string[]
+  first_run_recorded: string[]
+  policy: PolicyDecisionData
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderCreateResponse {
-  status?: Status60
-  schema_version?: SchemaVersion48
+  status?: 'success'
+  schema_version?: number
   data: FolderCreateResponse
-  error?: Error49
-  meta?: Meta48
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderCreateResponse {
-  action: Action3
-  imap_name: ImapName
-  [k: string]: unknown
-}
-export interface Meta48 {
+  action: string
+  imap_name: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderDiscoverResponse {
-  status?: Status61
-  schema_version?: SchemaVersion49
+  status?: 'success'
+  schema_version?: number
   data: FolderDiscoverResponse
-  error?: Error50
-  meta?: Meta49
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderDiscoverResponse {
-  folders: Folders
-  tree: Tree
-  whitelist: Whitelist
+  folders: FolderDiscoverItemDto[]
+  tree: FolderTreeNodeDto[]
+  whitelist: string[]
   [k: string]: unknown
 }
 /**
  * Flat folder entry returned by `GET /api/folder/discover`.
  */
 export interface FolderDiscoverItemDto {
-  imap_name: ImapName1
-  display_name: DisplayName4
-  delimiter: Delimiter
-  special_use?: SpecialUse
-  is_system: IsSystem
-  has_children: HasChildren
-  parent?: Parent
-  message_count?: MessageCount
-  is_synced: IsSynced
+  imap_name: string
+  display_name: string
+  delimiter: string
+  special_use?: string | null
+  is_system: boolean
+  has_children: boolean
+  parent?: string | null
+  message_count?: number | null
+  is_synced: boolean
   [k: string]: unknown
 }
 /**
  * Nested folder tree node returned by `GET /api/folder/discover`.
  */
 export interface FolderTreeNodeDto {
-  imap_name: ImapName2
-  display_name: DisplayName5
-  delimiter: Delimiter1
-  special_use?: SpecialUse1
-  is_system: IsSystem1
-  has_children: HasChildren1
-  parent?: Parent1
-  message_count?: MessageCount1
-  children?: Children
-  [k: string]: unknown
-}
-export interface Meta49 {
+  imap_name: string
+  display_name: string
+  delimiter: string
+  special_use?: string | null
+  is_system: boolean
+  has_children: boolean
+  parent?: string | null
+  message_count?: number | null
+  children?: FolderTreeNodeDto[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderMutationResponse {
-  status?: Status62
-  schema_version?: SchemaVersion50
+  status?: 'success'
+  schema_version?: number
   data: FolderMutationResponse
-  error?: Error51
-  meta?: Meta50
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderMutationResponse {
-  action: Action4
-  imap_name: ImapName3
-  new_imap_name?: NewImapName
-  affected_local_rows?: AffectedLocalRows
-  restart_required?: RestartRequired
-  [k: string]: unknown
-}
-export interface Meta50 {
+  action: string
+  imap_name: string
+  new_imap_name?: string | null
+  affected_local_rows?: number
+  restart_required?: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderPrefItemDto {
-  status?: Status63
-  schema_version?: SchemaVersion51
+  status?: 'success'
+  schema_version?: number
   data: FolderPrefItemDto
-  error?: Error52
-  meta?: Meta51
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderPrefItemDto {
-  imap_name: ImapName4
-  mailbox_label: MailboxLabel
-  icon?: Icon
-  notify_enabled: NotifyEnabled
-  llm_disabled: LlmDisabled
-  updated_at: UpdatedAt1
-  [k: string]: unknown
-}
-export interface Meta51 {
+  imap_name: string
+  mailbox_label: string
+  icon?: string | null
+  notify_enabled: boolean
+  llm_disabled: boolean
+  updated_at: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderPrefsListResponse {
-  status?: Status64
-  schema_version?: SchemaVersion52
+  status?: 'success'
+  schema_version?: number
   data: FolderPrefsListResponse
-  error?: Error53
-  meta?: Meta52
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderPrefsListResponse {
-  prefs: Prefs
-  [k: string]: unknown
-}
-export interface Meta52 {
+  prefs: FolderPrefItemDto[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderWhitelistResponse {
-  status?: Status65
-  schema_version?: SchemaVersion53
+  status?: 'success'
+  schema_version?: number
   data: FolderWhitelistResponse
-  error?: Error54
-  meta?: Meta53
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderWhitelistResponse {
-  folders: Folders1
-  [k: string]: unknown
-}
-export interface Meta53 {
+  folders: string[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeFolderWhitelistUpdateResponse {
-  status?: Status66
-  schema_version?: SchemaVersion54
+  status?: 'success'
+  schema_version?: number
   data: FolderWhitelistUpdateResponse
-  error?: Error55
-  meta?: Meta54
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface FolderWhitelistUpdateResponse {
-  folders: Folders2
-  restart_required: RestartRequired1
-  [k: string]: unknown
-}
-export interface Meta54 {
+  folders: string[]
+  restart_required: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeHistorySyncCancelResponse {
-  status?: Status67
-  schema_version?: SchemaVersion55
+  status?: 'success'
+  schema_version?: number
   data: HistorySyncCancelResponse
-  error?: Error56
-  meta?: Meta55
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface HistorySyncCancelResponse {
-  job_id: JobId2
-  cancel_requested: CancelRequested
-  [k: string]: unknown
-}
-export interface Meta55 {
+  job_id: number
+  cancel_requested: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeHistorySyncStartResponse {
-  status?: Status68
-  schema_version?: SchemaVersion56
+  status?: 'success'
+  schema_version?: number
   data: HistorySyncStartResponse
-  error?: Error57
-  meta?: Meta56
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface HistorySyncStartResponse {
-  job_id: JobId3
-  was_created: WasCreated
-  [k: string]: unknown
-}
-export interface Meta56 {
+  job_id: number
+  was_created: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeHistorySyncStateResponse {
-  status?: Status69
-  schema_version?: SchemaVersion57
+  status?: 'success'
+  schema_version?: number
   data: HistorySyncStateResponse
-  error?: Error58
-  meta?: Meta57
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface HistorySyncStateResponse {
-  supported: Supported
-  unsupported_reason?: UnsupportedReason
-  backend: Backend
+  supported: boolean
+  unsupported_reason?: string | null
+  backend: string
   defaults: HistorySyncDefaultsDto
-  max_days: MaxDays
-  notion_enabled: NotionEnabled
-  notion_floor?: NotionFloor
+  max_days: number
+  notion_enabled: boolean
+  notion_floor?: string | null
   job?: HistorySyncJobDto | null
   [k: string]: unknown
 }
 export interface HistorySyncDefaultsDto {
-  since: Since
-  until: Until
+  since: string
+  until: string
   [k: string]: unknown
 }
 export interface HistorySyncJobDto {
-  job_id: JobId4
-  status: Status70
-  phase: Phase
-  since: Since1
-  until: Until1
+  job_id: number
+  status: string
+  phase: string
+  since: string
+  until: string
   counts: HistorySyncCountsDto
-  progress_done: ProgressDone
-  progress_total: ProgressTotal
-  complete: Complete
-  covered_from?: CoveredFrom
-  cancel_requested: CancelRequested1
-  started_at: StartedAt1
-  finished_at?: FinishedAt1
-  updated_at: UpdatedAt2
-  last_error?: LastError1
+  progress_done: number
+  progress_total: number
+  complete: boolean
+  covered_from?: string | null
+  cancel_requested: boolean
+  started_at: number
+  finished_at?: number | null
+  updated_at: number
+  last_error?: string | null
   [k: string]: unknown
 }
 export interface HistorySyncCountsDto {
-  scanned: Scanned1
-  existing: Existing
-  added: Added
-  processed: Processed
-  notion_synced: NotionSynced
-  local_only: LocalOnly
-  failed: Failed1
-  empty_msgid: EmptyMsgid
+  scanned: number
+  existing: number
+  added: number
+  processed: number
+  notion_synced: number
+  local_only: number
+  failed: number
+  empty_msgid: number
   [k: string]: unknown
 }
-export interface Meta57 {
+export interface SuccessEnvelopeImApprovalsData {
+  status?: 'success'
+  schema_version?: number
+  data: ImApprovalsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ImApprovalsData {
+  available: boolean
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeImCredentialData {
+  status?: 'success'
+  schema_version?: number
+  data: ImCredentialData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ImCredentialData {
+  credential_present: boolean
+  credential_updated_at?: number | null
+  bot_app_id: string
+  metadata_app_name: string
+  metadata_bot_open_id: string
+  app_changed: boolean
+  unbound_from: string
+  restart_required: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeImPairData {
+  status?: 'success'
+  schema_version?: number
+  data: ImPairData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ImPairData {
+  code: string
+  expires_at: number
+  expires_in_sec: number
+  unbound_from: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeImStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: ImStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ImStatusData {
+  enabled: boolean
+  bot_app_name: string
+  bot_open_id: string
+  bot_app_id: string
+  credential_present: boolean
+  credential_updated_at?: number | null
+  pair_code_pending: boolean
+  pair_code_expires_at: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeJobDetailData {
-  status?: Status71
-  schema_version?: SchemaVersion58
+  status?: 'success'
+  schema_version?: number
   data: JobDetailData
-  error?: Error59
-  meta?: Meta58
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `GET /api/jobs/{job_id}`.
  */
 export interface JobDetailData {
-  job_id: JobId5
-  job_type: JobType
-  target_kind: TargetKind
-  target_key: TargetKey
-  status: Status72
-  progress_done: ProgressDone1
-  progress_total: ProgressTotal1
-  checkpoint_internal_id?: CheckpointInternalId
-  result?: Result
-  last_error?: LastError2
-  created_at: CreatedAt3
-  updated_at: UpdatedAt3
-  started_at?: StartedAt2
-  finished_at?: FinishedAt2
-  [k: string]: unknown
-}
-export interface Meta58 {
+  job_id: number
+  job_type: string
+  target_kind: string
+  target_key: string
+  status: 'queued' | 'running' | 'succeeded' | 'partial_failure' | 'failed' | 'aborted'
+  progress_done: number
+  progress_total: number
+  checkpoint_internal_id?: number | null
+  result?: {
+    [k: string]: unknown
+  } | null
+  last_error?: string | null
+  created_at: number
+  updated_at: number
+  started_at?: number | null
+  finished_at?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeJobEnqueueData {
-  status?: Status73
-  schema_version?: SchemaVersion59
+  status?: 'success'
+  schema_version?: number
   data: JobEnqueueData
-  error?: Error60
-  meta?: Meta59
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `POST /api/jobs`.
  */
 export interface JobEnqueueData {
-  job_id: JobId6
-  status?: Status74
-  was_created: WasCreated1
-  job_type: JobType1
-  target_kind: TargetKind1
-  target_key: TargetKey1
-  [k: string]: unknown
-}
-export interface Meta59 {
+  job_id: number
+  status?: 'queued'
+  was_created: boolean
+  job_type: string
+  target_kind: string
+  target_key: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeKosStatsData {
-  status?: Status75
-  schema_version?: SchemaVersion60
+  status?: 'success'
+  schema_version?: number
   data: KosStatsData
-  error?: Error61
-  meta?: Meta60
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `GET /api/kos/stats` (`extra='allow'` preserves `_source`).
  */
 export interface KosStatsData {
-  enabled: Enabled2
-  gate?: Gate
-  missing_keys?: MissingKeys
-  days: Days
-  since_ts?: SinceTs
-  total?: Total3
-  total_all?: TotalAll
-  by_status?: ByStatus1
-  by_status_all?: ByStatusAll
-  by_error_code?: ByErrorCode
-  pending_retry?: PendingRetry
-  dead_count?: DeadCount
-  last_success_ts?: LastSuccessTs
+  enabled: boolean
+  gate?: string | null
+  missing_keys?: string[] | null
+  days: number
+  since_ts?: number | null
+  total?: number
+  total_all?: number | null
+  by_status?: {
+    [k: string]: number
+  }
+  by_status_all?: {
+    [k: string]: number
+  } | null
+  by_error_code?: {
+    [k: string]: number
+  }
+  pending_retry?: number
+  dead_count?: number
+  last_success_ts?: number | null
   health?: KosHealthSnapshot | null
-  daily?: Daily
+  daily?: KosDailyBucket[]
   [k: string]: unknown
-}
-export interface ByStatus1 {
-  [k: string]: number
-}
-export interface ByErrorCode {
-  [k: string]: number
 }
 /**
  * Projection of `sync_state` `kos.health.*` keys.
  */
 export interface KosHealthSnapshot {
-  ok?: Ok2
-  checked_at?: CheckedAt
-  detail?: Detail
-  consecutive_failed_rounds?: ConsecutiveFailedRounds
+  ok?: boolean | null
+  checked_at?: number | null
+  detail?: string | null
+  consecutive_failed_rounds?: number | null
   [k: string]: unknown
 }
 /**
  * Per-day ledger ingest bucket.
  */
 export interface KosDailyBucket {
-  date: Date1
-  pushed: Pushed
-  failed: Failed2
+  date: string
+  pushed: number
+  failed: number
   [k: string]: unknown
 }
-export interface Meta60 {
+export interface SuccessEnvelopeListNotionAgentListItemData {
+  status?: 'success'
+  schema_version?: number
+  data: NotionAgentListItemData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface NotionAgentListItemData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListStr {
+  status?: 'success'
+  schema_version?: number
+  data: string[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmClearedCountData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmClearedCountData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmClearedCountData {
+  cleared: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmDeletedItemData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmDeletedItemData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmDeletedItemData {
+  deleted: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmModelDto {
+  status?: 'success'
+  schema_version?: number
+  data: LlmModelDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmModelDto {
+  id: string
+  displayName?: string | null
+  groupName?: string | null
+  enabled: boolean
+  capabilities?: {
+    [k: string]: boolean
+  } | null
+  maxOutput?: number | null
+  contextWindow?: number | null
+  source: string
+  fetchedAt?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmModelsData {
-  status?: Status76
-  schema_version?: SchemaVersion61
+  status?: 'success'
+  schema_version?: number
   data: LlmModelsData
-  error?: Error63
-  meta?: Meta61
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `GET /api/llm/models` upstream model list with cache metadata.
  */
 export interface LlmModelsData {
-  models: Models
-  cached: Cached
-  cached_at?: CachedAt
-  error?: Error62
+  models: string[]
+  cached: boolean
+  cached_at?: number | null
+  error?: string | null
   [k: string]: unknown
 }
-export interface Meta61 {
+export interface SuccessEnvelopeLlmPrivacyConfigStateData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmPrivacyConfigStateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmPrivacyConfigStateData {
+  config: {
+    [k: string]: unknown
+  }
+  hits: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmPrivacyHitsData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmPrivacyHitsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmPrivacyHitsData {
+  hits: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProviderDto {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProviderDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProviderDto {
+  id: string
+  protocol: string
+  displayName: string
+  baseUrl: string
+  headerNames: string[]
+  enabled: boolean
+  sortOrder: number
+  hasKey: boolean
+  keyLast4?: string | null
+  keyCount: number
+  extraKeyLast4s: string[]
+  customIcon?: string | null
+  privacyMaskEnabled: boolean
+  enabledModelCount: number
+  totalModelCount: number
+  isDefault: boolean
+  createdAt: number
+  updatedAt: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProviderModelsBatchData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProviderModelsBatchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProviderModelsBatchData {
+  provider: string
+  models: LlmModelDto[]
+  affected: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProviderModelsData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProviderModelsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProviderModelsData {
+  provider: string
+  models: LlmModelDto[]
+  fetchedNew: number
+  error?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProviderProbeData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProviderProbeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProviderProbeData {
+  ok: boolean
+  latencyMs: number
+  error?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProviderSnapshotData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProviderSnapshotData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProviderSnapshotData {
+  version: number
+  providers: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProviderUsageData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProviderUsageData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProviderUsageData {
+  range: string
+  summary: LlmProviderUsageSummaryData
+  series: {
+    [k: string]: unknown
+  }[]
+  bySurface: {
+    [k: string]: unknown
+  }[]
+  byModel: {
+    [k: string]: unknown
+  }[]
+  probeLogs: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface LlmProviderUsageSummaryData {
+  totalCalls: number
+  totalInputTokens: number
+  uncachedInputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  tokenCacheHitRatePct: number
+  estimatedCostUsd: number
+  cacheSavedUsd: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLlmProvidersListData {
+  status?: 'success'
+  schema_version?: number
+  data: LlmProvidersListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LlmProvidersListData {
+  providers: LlmProviderDto[]
+  version: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmRunData {
-  status?: Status77
-  schema_version?: SchemaVersion62
+  status?: 'success'
+  schema_version?: number
   data: LlmRunData
-  error?: Error64
-  meta?: Meta62
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/llm/run/{id}` (llm-run.schema.json). Loose: data is additionalProperties:true.
  */
 export interface LlmRunData {
-  internal_id: InternalId11
-  dry_run: DryRun1
-  page_id?: PageId
-  mailbox?: Mailbox3
-  skipped?: Skipped2
-  labels?: Labels
+  internal_id: number
+  dry_run: boolean
+  page_id?: string | null
+  mailbox?: string | null
+  skipped?: string | null
+  labels?: {
+    [k: string]: unknown
+  } | null
   writer_summary?: unknown
-  stored_at?: StoredAt
-  [k: string]: unknown
-}
-export interface Meta62 {
+  stored_at?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmSelfTestData {
-  status?: Status78
-  schema_version?: SchemaVersion63
+  status?: 'success'
+  schema_version?: number
   data: LlmSelfTestData
-  error?: Error65
-  meta?: Meta63
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3067,261 +2310,679 @@ export interface SuccessEnvelopeLlmSelfTestData {
  * extra CLI fields are forwarded harmlessly.
  */
 export interface LlmSelfTestData {
-  healthy: Healthy1
-  api_base?: ApiBase
-  primary_model?: PrimaryModel
-  fallback_chain?: FallbackChain
-  llm_agent_enabled?: LlmAgentEnabled
-  reasons?: Reasons
-  detail?: Detail1
-  latency_ms?: LatencyMs
-  [k: string]: unknown
-}
-export interface Meta63 {
+  healthy: boolean
+  api_base?: string | null
+  primary_model?: string | null
+  fallback_chain?: string[] | null
+  llm_agent_enabled?: boolean | null
+  reasons?: string[] | null
+  detail?: string | null
+  latency_ms?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmStatsData {
-  status?: Status79
-  schema_version?: SchemaVersion64
+  status?: 'success'
+  schema_version?: number
   data: LlmStatsData
-  error?: Error66
-  meta?: Meta64
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `GET /api/llm/stats` (llm-stats.schema.json). Alias: LlmStatsData.
  */
 export interface LlmStatsData {
-  total: Total4
-  by_status: ByStatus2
-  days: Days1
-  since_ts?: SinceTs1
+  total: number
+  by_status: {
+    [k: string]: number
+  }
+  days: number
+  since_ts?: number | null
   cost: LlmCost
   [k: string]: unknown
-}
-export interface ByStatus2 {
-  [k: string]: number
 }
 /**
  * Cost / cache / latency rollup (llm-stats.schema.json cost).
  */
 export interface LlmCost {
-  input_tokens: InputTokens
-  output_tokens: OutputTokens
-  cache_creation_input_tokens: CacheCreationInputTokens
-  cache_read_input_tokens: CacheReadInputTokens
-  cache_hit_rate_pct: CacheHitRatePct
-  token_cache_hit_rate_pct?: TokenCacheHitRatePct
-  avg_latency_ms: AvgLatencyMs
-  success_rows: SuccessRows
+  input_tokens: number
+  output_tokens: number
+  cache_creation_input_tokens: number
+  cache_read_input_tokens: number
+  cache_hit_rate_pct: number
+  token_cache_hit_rate_pct?: number | null
+  avg_latency_ms: number
+  success_rows: number
   [k: string]: unknown
 }
-export interface Meta64 {
+export interface SuccessEnvelopeMatterDispatchReportData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterDispatchReportData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterDispatchReportData {
+  dispatch_id: number
+  state: string
+  update_id?: number | null
+  dropped?: unknown[]
+  accepted: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterProposalData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterProposalData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterProposalData {
+  update_id: number
+  dropped?: unknown[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpAuditListData {
+  status?: 'success'
+  schema_version?: number
+  data: McpAuditListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpAuditListData {
+  entries: McpAuditEntryDto[]
+  [k: string]: unknown
+}
+export interface McpAuditEntryDto {
+  id: number
+  created_at: number
+  key_id?: string | null
+  key_label?: string | null
+  route: string
+  skill?: string | null
+  tool?: string | null
+  status: string
+  error_code?: string | null
+  duration_ms?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpKeyDetailData {
+  status?: 'success'
+  schema_version?: number
+  data: McpKeyDetailData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpKeyDetailData {
+  key: McpApiKeyDto
+  [k: string]: unknown
+}
+export interface McpApiKeyDto {
+  id: string
+  label: string
+  key_prefix: string
+  scopes: string[]
+  preset?: string | null
+  base?: string | null
+  extra: string[]
+  custom: boolean
+  created_at: number
+  last_used_at?: number | null
+  expires_at?: number | null
+  revoked_at?: number | null
+  active: boolean
+  disabled_tools?: string[]
+  write_rpm_limit?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpKeyWithPlaintextData {
+  status?: 'success'
+  schema_version?: number
+  data: McpKeyWithPlaintextData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpKeyWithPlaintextData {
+  key: McpApiKeyDto
+  plaintext: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpKeysListData {
+  status?: 'success'
+  schema_version?: number
+  data: McpKeysListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpKeysListData {
+  keys: McpApiKeyDto[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpProbeData {
+  status?: 'success'
+  schema_version?: number
+  data: McpProbeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpProbeData {
+  result: 'reachable' | 'access_blocked' | 'unreachable'
+  detail: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpScopeOptionsData {
+  status?: 'success'
+  schema_version?: number
+  data: McpScopeOptionsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpScopeOptionsData {
+  bases: McpScopeBaseOption[]
+  extras: McpScopeExtraOption[]
+  read_scopes: string[]
+  write_scopes: McpWriteScopeOptionDto[]
+  available_tools: McpAvailableToolOptionDto[]
+  ttl_presets_days: (number | null)[]
+  client_targets: string[]
+  [k: string]: unknown
+}
+export interface McpScopeBaseOption {
+  id: string
+  scopes: string[]
+  [k: string]: unknown
+}
+export interface McpScopeExtraOption {
+  scope: string
+  risk: 'low' | 'high'
+  [k: string]: unknown
+}
+export interface McpWriteScopeOptionDto {
+  scope: string
+  risk: 'low' | 'high'
+  kind: 'write' | 'run'
+  [k: string]: unknown
+}
+export interface McpAvailableToolOptionDto {
+  name: string
+  tool: string
+  title?: string | null
+  auth_scopes: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpServiceStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: McpServiceStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpServiceStatusData {
+  local_url: string
+  streamable_http_url: string
+  sse_url: string
+  public_url: string
+  active_key_count: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpToolsListData {
+  status?: 'success'
+  schema_version?: number
+  data: McpToolsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpToolsListData {
+  tools: McpExposedToolDto[]
+  [k: string]: unknown
+}
+export interface McpExposedToolDto {
+  name: string
+  title?: string | null
+  description: string
+  annotations: {
+    [k: string]: unknown
+  }
+  auth_scopes: string[]
+  presets: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMcpWriteClientConfigData {
+  status?: 'success'
+  schema_version?: number
+  data: McpWriteClientConfigData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface McpWriteClientConfigData {
+  target: string
+  mode: string
+  server_name: string
+  path: string
+  exists: boolean
+  dry_run: boolean
+  wrote: boolean
+  backup_path?: string | null
+  snippet: {
+    [k: string]: unknown
+  }
+  preview: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMoveResult {
-  status?: Status80
-  schema_version?: SchemaVersion65
+  status?: 'success'
+  schema_version?: number
   data: MoveResult
-  error?: Error67
-  meta?: Meta65
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/email/{id}/move` data.
  */
 export interface MoveResult {
-  internal_id: InternalId12
-  action?: Action5
-  success: Success1
-  from_mailbox?: FromMailbox
-  to_mailbox?: ToMailbox
-  notion_updated?: NotionUpdated
-  notion_error?: NotionError
-  [k: string]: unknown
-}
-export interface Meta65 {
+  internal_id: number
+  action?: string
+  success: boolean
+  from_mailbox?: string | null
+  to_mailbox?: string | null
+  notion_updated?: boolean | null
+  notion_error?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeNotificationItemDto {
-  status?: Status81
-  schema_version?: SchemaVersion66
+  status?: 'success'
+  schema_version?: number
   data: NotificationItemDto
-  error?: Error68
-  meta?: Meta66
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Single notification projection (`notifications._to_wire`).
  */
 export interface NotificationItemDto {
-  id: Id12
-  category: Category
-  source: Source2
-  severity: Severity
-  state: State
-  title: Title1
-  body: Body
-  payload?: Payload1
-  recurrenceNo: Recurrenceno
-  firstCreatedAt: Firstcreatedat
-  lastEventAt: Lasteventat
-  readAt?: Readat
-  snoozedUntil?: Snoozeduntil
-  resolvedAt?: Resolvedat
-  dismissedAt?: Dismissedat
-  [k: string]: unknown
-}
-export interface Meta66 {
+  id: number
+  category: string
+  source: string
+  severity: string
+  state: string
+  title: string
+  body: string
+  payload?: {
+    [k: string]: unknown
+  } | null
+  recurrenceNo: number
+  firstCreatedAt: number
+  lastEventAt: number
+  readAt?: number | null
+  snoozedUntil?: number | null
+  resolvedAt?: number | null
+  dismissedAt?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeNotificationPreferencesDto {
-  status?: Status82
-  schema_version?: SchemaVersion67
+  status?: 'success'
+  schema_version?: number
   data: NotificationPreferencesDto
-  error?: Error69
-  meta?: Meta67
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Per-scenario notification delivery & meeting-prep preset config.
  */
 export interface NotificationPreferencesDto {
-  mailDelivery: Maildelivery
-  mailScope: Mailscope
-  mailActionsEnabled: Mailactionsenabled
-  meetingDelivery: Meetingdelivery
-  meetingLeadMinutes: Meetingleadminutes
-  meetingActionsEnabled: Meetingactionsenabled
-  meetingPrepEnabled: Meetingprepenabled
-  meetingPrepMode: Meetingprepmode
-  meetingPrepLeadMinutes: Meetingprepleadminutes
-  agentResultsDelivery: Agentresultsdelivery
-  systemAlertsDelivery: Systemalertsdelivery
-  suppressBannerWhenFocused: Suppressbannerwhenfocused
-  skipBannerWhenFeishuSent: Skipbannerwhenfeishusent
-  [k: string]: unknown
-}
-export interface Meta67 {
+  mailDelivery: string
+  mailScope: string
+  mailActionsEnabled: boolean
+  meetingDelivery: string
+  meetingLeadMinutes: number
+  meetingActionsEnabled: boolean
+  meetingPrepEnabled: boolean
+  meetingPrepMode: string
+  meetingPrepLeadMinutes: number
+  agentResultsDelivery: string
+  systemAlertsDelivery: string
+  suppressBannerWhenFocused: boolean
+  skipBannerWhenFeishuSent: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeNotificationReadAllResponse {
-  status?: Status83
-  schema_version?: SchemaVersion68
+  status?: 'success'
+  schema_version?: number
   data: NotificationReadAllResponse
-  error?: Error70
-  meta?: Meta68
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/notifications/read-all` payload.
  */
 export interface NotificationReadAllResponse {
-  updated: Updated
-  [k: string]: unknown
-}
-export interface Meta68 {
+  updated: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeNotificationUnreadCountResponse {
-  status?: Status84
-  schema_version?: SchemaVersion69
+  status?: 'success'
+  schema_version?: number
   data: NotificationUnreadCountResponse
-  error?: Error71
-  meta?: Meta69
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Badge aggregates returned by `GET /api/notifications/unread-count`.
  */
 export interface NotificationUnreadCountResponse {
-  total: Total5
-  byCategory: Bycategory
-  bySeverity: Byseverity
-  openByCategory: Openbycategory
+  total: number
+  byCategory: {
+    [k: string]: number
+  }
+  bySeverity: {
+    [k: string]: number
+  }
+  openByCategory: {
+    [k: string]: number
+  }
   [k: string]: unknown
 }
-export interface Bycategory {
-  [k: string]: number
+export interface SuccessEnvelopeNotionAgentConfigData {
+  status?: 'success'
+  schema_version?: number
+  data: NotionAgentConfigData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
 }
-export interface Byseverity {
-  [k: string]: number
+export interface NotionAgentConfigData {
+  accountPath: string
+  cliPath: string
+  cliFound: boolean
+  configured: boolean
+  tokenPresent: boolean
+  userName?: string | null
+  userEmail?: string | null
+  spaceName?: string | null
+  spaceId?: string | null
+  agentName?: string | null
+  agentPageId?: string | null
+  agentAccessory?: string | null
+  defaultModel?: string | null
+  timezone?: string | null
+  [k: string]: unknown
 }
-export interface Openbycategory {
-  [k: string]: number
+export interface SuccessEnvelopePersistentSettingsData {
+  status?: 'success'
+  schema_version?: number
+  data: PersistentSettingsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
 }
-export interface Meta69 {
+export interface PersistentSettingsData {
+  dbPath?: string | null
+  attachmentDir?: string | null
+  pollIntervalSec: number
+  notionAgentPageId?: string | null
+  notionAgentName?: string | null
+  customApiEndpoint?: string | null
+  autoDownloadUpdates: boolean
+  userEmail?: string | null
+  signature?: string | null
+  trayEnabled: boolean
+  dockBadgeEnabled: boolean
+  suppressBannerWhenFocused: boolean
+  notificationAuthState: string
+  notificationLastTestedAt?: number | null
+  notificationChannelPrefs: {
+    [k: string]: string
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopePinResult {
-  status?: Status85
-  schema_version?: SchemaVersion70
+  status?: 'success'
+  schema_version?: number
   data: PinResult
-  error?: Error72
-  meta?: Meta70
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/email/{id}/pin` response (single / batch / dry-run).
  */
 export interface PinResult {
-  internal_id: InternalId13
-  is_pinned: IsPinned
-  changed: Changed
-  dry_run?: DryRun2
-  internal_ids?: InternalIds
-  changed_ids?: ChangedIds
-  not_found?: NotFound
-  [k: string]: unknown
-}
-export interface Meta70 {
+  internal_id: number
+  is_pinned: boolean
+  changed: boolean
+  dry_run?: boolean
+  internal_ids?: number[] | null
+  changed_ids?: number[] | null
+  not_found?: number[] | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopePinnedIds {
-  status?: Status86
-  schema_version?: SchemaVersion71
+  status?: 'success'
+  schema_version?: number
   data: PinnedIds
-  error?: Error73
-  meta?: Meta71
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `GET /api/email/pinned-ids` data (wraps repo.list_pinned_ids).
  */
 export interface PinnedIds {
-  pinned_ids: PinnedIds1
-  count: Count
+  pinned_ids: number[]
+  count: number
   [k: string]: unknown
 }
-export interface Meta71 {
+export interface SuccessEnvelopePromptContentData {
+  status?: 'success'
+  schema_version?: number
+  data: PromptContentData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface PromptContentData {
+  slot: string
+  path: string
+  exists: boolean
+  content: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopePromptInfoData {
+  status?: 'success'
+  schema_version?: number
+  data: PromptInfoData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface PromptInfoData {
+  slot: string
+  path: string
+  exists: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeRemoteImageGrantData {
+  status?: 'success'
+  schema_version?: number
+  data: RemoteImageGrantData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface RemoteImageGrantData {
+  grants: RemoteImageGrantItem[]
+  [k: string]: unknown
+}
+export interface RemoteImageGrantItem {
+  url: string
+  exp: number
+  sig: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeReplySuggestionResult {
-  status?: Status87
-  schema_version?: SchemaVersion72
+  status?: 'success'
+  schema_version?: number
   data: ReplySuggestionResult
-  error?: Error74
-  meta?: Meta72
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/email/{id}/reply-suggestion` response.
  */
 export interface ReplySuggestionResult {
-  internal_id: InternalId14
-  reply_suggestion_md: ReplySuggestionMd
-  chars: Chars
+  internal_id: number
+  reply_suggestion_md: string
+  chars: number
   [k: string]: unknown
 }
-export interface Meta72 {
+export interface SuccessEnvelopeReportAgentConfigData {
+  status?: 'success'
+  schema_version?: number
+  data: ReportAgentConfigData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ReportAgentConfigData {
+  id?: string | null
+  type?: string | null
+  enabled?: boolean | null
+  title?: string
+  description?: string | null
+  schedule?: {
+    [k: string]: unknown
+  } | null
+  prompt?: string
+  prompt_is_default?: boolean | null
+  model?: string
+  tools_json?: unknown[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeReportDeleteData {
+  status?: 'success'
+  schema_version?: number
+  data: ReportDeleteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ReportDeleteData {
+  deleted: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeReportDetailData {
+  status?: 'success'
+  schema_version?: number
+  data: ReportDetailData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ReportDetailData {
+  id: string
+  agent_id: string
+  cadence: string
+  report_date: string
+  window_start?: string | null
+  window_end?: string | null
+  status: string
+  counts?: {
+    [k: string]: unknown
+  }
+  headline?: string | null
+  model?: string | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cost_usd?: number | null
+  error?: string | null
+  created_at?: number | null
+  generated_at?: number | null
+  doc?: {
+    [k: string]: unknown
+  } | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSearchResult {
-  status?: Status88
-  schema_version?: SchemaVersion73
+  status?: 'success'
+  schema_version?: number
   data: SearchResult
-  error?: Error75
-  meta?: Meta73
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3333,17 +2994,23 @@ export interface SuccessEnvelopeSearchResult {
  * CLI/repo hits + a `SELECT count(*) FROM email_body_fts` for `total_indexed`.
  */
 export interface SearchResult {
-  items: Items8
-  coverage?: Coverage
-  effective_filters?: EffectiveFilters
-  total_indexed: TotalIndexed1
-  total_matches?: TotalMatches
-  has_more?: HasMore1
-  transformed_query?: TransformedQuery1
-  mode?: Mode3
-  search_mode?: SearchMode
-  semantic?: Semantic
-  parse_warnings?: ParseWarnings
+  items: SearchHit[]
+  coverage?: {
+    [k: string]: unknown
+  } | null
+  effective_filters?: {
+    [k: string]: unknown
+  } | null
+  total_indexed: number
+  total_matches?: number
+  has_more?: boolean
+  transformed_query?: string | null
+  mode?: ('smart' | 'raw') | null
+  search_mode?: string | null
+  semantic?: {
+    [k: string]: unknown
+  } | null
+  parse_warnings?: string[] | null
   minItems?: 0
   [k: string]: unknown
 }
@@ -3356,113 +3023,194 @@ export interface SearchResult {
  * null when unclassified.
  */
 export interface SearchHit {
-  internal_id: InternalId15
-  subject: Subject4
-  sender: Sender4
-  date_received?: DateReceived3
-  mailbox?: Mailbox4
-  rank: Rank1
-  snippet?: Snippet1
-  notion_page_id?: NotionPageId3
-  notion_url?: NotionUrl2
-  ai_priority?: AiPriority
-  lang?: Lang
-  source?: Source3
-  filename?: Filename5
-  lane?: Lane
+  internal_id: number
+  subject: string
+  sender: string
+  date_received?: string | null
+  mailbox?: string | null
+  rank: number
+  snippet?: string | null
+  notion_page_id?: string | null
+  notion_url?: string | null
+  ai_priority?: ('critical' | 'urgent' | 'important' | 'normal' | 'low') | null
+  lang?: ('zh' | 'en' | 'unknown') | null
+  source?: 'body' | 'attachment'
+  filename?: string | null
+  lane?: string | null
   [k: string]: unknown
 }
-export interface Meta73 {
+export interface SuccessEnvelopeSecretsStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: SecretsStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SecretsStatusData {
+  cliApiKey: boolean
+  llmApiKey: boolean
+  llmTranslateApiKey: boolean
+  customApiKey: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSendResult {
-  status?: Status89
-  schema_version?: SchemaVersion74
+  status?: 'success'
+  schema_version?: number
   data: SendResult
-  error?: Error76
-  meta?: Meta74
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/email/{id}/send` data (irreversible SMTP send).
  */
 export interface SendResult {
-  sent: Sent
-  message_id?: MessageId3
-  archived_to_sent?: ArchivedToSent
-  method?: Method3
-  [k: string]: unknown
-}
-export interface Meta74 {
+  sent: boolean
+  message_id?: string | null
+  archived_to_sent?: boolean | null
+  method?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSetAIFieldsResult {
-  status?: Status90
-  schema_version?: SchemaVersion75
+  status?: 'success'
+  schema_version?: number
   data: SetAIFieldsResult
-  error?: Error77
-  meta?: Meta75
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `POST /api/email/{id}/ai-fields` response.
  */
 export interface SetAIFieldsResult {
-  internal_id: InternalId16
-  ai_action?: AiAction
-  ai_priority?: AiPriority1
-  ai_review_status?: AiReviewStatus
+  internal_id: number
+  ai_action?: string | null
+  ai_priority?: string | null
+  ai_review_status?: string | null
   [k: string]: unknown
 }
-export interface Meta75 {
+export interface SuccessEnvelopeSkillManifest {
+  status?: 'success'
+  schema_version?: number
+  data: SkillManifest
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SkillManifest {
+  manifest_version?: string
+  generated_at: string
+  server_version: string
+  capabilities?: {
+    [k: string]: unknown
+  }
+  skills: SkillDef[]
+  [k: string]: unknown
+}
+export interface SkillDef {
+  name: string
+  version: string
+  title: string
+  description: string
+  default_enabled: boolean
+  availability: SkillAvailability
+  prompt_fragment: string
+  docs_path: string
+  tools: ToolDef[]
+  [k: string]: unknown
+}
+export interface SkillAvailability {
+  available: boolean
+  reason?: string | null
+  [k: string]: unknown
+}
+export interface ToolDef {
+  name: string
+  description: string
+  input_schema: {
+    [k: string]: unknown
+  }
+  output_schema: {
+    [k: string]: unknown
+  }
+  confirmation_tier: 'none' | 'preview' | 'edit'
+  side_effect: 'read' | 'write' | 'external_call' | 'send'
+  auth_scopes: string[]
+  mcp_exposed: boolean
+  handler: ToolHandler
+  timeout_ms?: number | null
+  rate_limit?: {
+    [k: string]: unknown
+  } | null
+  title?: string | null
+  destructive?: boolean | null
+  idempotent?: boolean | null
+  [k: string]: unknown
+}
+/**
+ * handler binding 元数据（**展示用**，非可调用对象 —— 实际 callable 在 registry 里）。
+ */
+export interface ToolHandler {
+  kind: 'service' | 'repository' | 'subprocess' | 'api'
+  target: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeSystemAlertsData {
-  status?: Status91
-  schema_version?: SchemaVersion76
+  status?: 'success'
+  schema_version?: number
   data: SystemAlertsData
-  error?: Error78
-  meta?: Meta76
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `GET /api/admin/system-alerts` (frontend SystemAlertsData).
  */
 export interface SystemAlertsData {
-  alerts: Alerts
-  critical_count: CriticalCount
-  warning_count: WarningCount
-  generated_at: GeneratedAt
+  alerts: SystemAlertItem[]
+  critical_count: number
+  warning_count: number
+  generated_at: string
   [k: string]: unknown
 }
 /**
  * One active system alert (frontend SystemAlertItem).
  */
 export interface SystemAlertItem {
-  level: Level1
-  source: Source4
-  title: Title2
-  message: Message2
-  ts?: Ts
-  [k: string]: unknown
-}
-export interface Meta76 {
+  level: 'critical' | 'warning' | 'info'
+  source: string
+  title: string
+  message: string
+  ts?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeThreadAttachmentsData {
-  status?: Status92
-  schema_version?: SchemaVersion77
+  status?: 'success'
+  schema_version?: number
   data: ThreadAttachmentsData
-  error?: Error79
-  meta?: Meta77
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `GET /api/attachment/thread/{thread_id}`.
  */
 export interface ThreadAttachmentsData {
-  thread_id: ThreadId1
-  items: Items9
+  thread_id: string
+  items: ThreadAttachmentItem[]
   minItems?: 0
   [k: string]: unknown
 }
@@ -3479,34 +3227,33 @@ export interface ThreadAttachmentsData {
  * agent has no use for. `local_path` is NEVER on the wire (see module docstring).
  */
 export interface ThreadAttachmentItem {
-  id: Id13
-  internal_id: InternalId17
-  filename: Filename6
-  size_bytes?: SizeBytes3
-  content_type?: ContentType2
-  is_inline: IsInline1
-  sender: Sender5
-  sender_name?: SenderName3
-  date_received?: DateReceived4
-  email_subject: EmailSubject2
-  [k: string]: unknown
-}
-export interface Meta77 {
+  id: number
+  internal_id: number
+  filename: string
+  size_bytes?: number | null
+  content_type?: string | null
+  is_inline: boolean
+  sender: string
+  sender_name?: string | null
+  date_received?: string | null
+  email_subject: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTodayData {
-  status?: Status93
-  schema_version?: SchemaVersion78
+  status?: 'success'
+  schema_version?: number
   data: TodayData
-  error?: Error80
-  meta?: Meta79
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `GET /api/today`.
  */
 export interface TodayData {
-  reply: Reply
+  reply: TodayReplyItem[]
   nextHardPoint?: AgendaEntry | null
   [k: string]: unknown
 }
@@ -3514,19 +3261,19 @@ export interface TodayData {
  * One thread-grouped or single reply item returned by `GET /api/today`.
  */
 export interface TodayReplyItem {
-  id: Id14
-  threadId?: Threadid
-  oldestAtIso?: Oldestatiso
-  pendingCount?: Pendingcount
-  internalIds?: Internalids
-  messages?: Messages
-  source?: Source5
-  title: Title3
-  why: Why
-  meta: Meta78
-  atIso: Atiso
-  waitedMs: Waitedms
-  actionable: Actionable
+  id: string
+  threadId?: string | null
+  oldestAtIso?: string | null
+  pendingCount?: number | null
+  internalIds?: number[] | null
+  messages?: TodayReplyItem[] | null
+  source?: 'mail'
+  title: string
+  why: string
+  meta: string
+  atIso: string
+  waitedMs: number
+  actionable: boolean
   link: TodayReplyLink
   [k: string]: unknown
 }
@@ -3534,72 +3281,70 @@ export interface TodayReplyItem {
  * Target link inside a Today reply item.
  */
 export interface TodayReplyLink {
-  kind?: Kind5
-  internalId: Internalid
+  kind?: 'mail'
+  internalId: number
   [k: string]: unknown
 }
 /**
  * One cross-source entry in `GET /api/calendar/agenda` (mail / matter / agent).
  */
 export interface AgendaEntry {
-  id: Id15
-  source: Source6
-  hot: Hot
-  title: Title4
-  startIso: Startiso
-  endIso?: Endiso
-  allDay: Allday
-  multiDay: Multiday
-  eventId?: Eventid
-  icalUid?: Icaluid
-  recurrenceId?: Recurrenceid
-  calendarName?: Calendarname
-  matterId?: Matterid
-  itemId?: Itemid
-  agentId?: Agentid
-  [k: string]: unknown
-}
-export interface Meta79 {
+  id: string
+  source: 'mail' | 'matter' | 'agent'
+  hot: boolean
+  title: string
+  startIso: string
+  endIso?: string | null
+  allDay: boolean
+  multiDay: boolean
+  eventId?: number | null
+  icalUid?: string | null
+  recurrenceId?: string | null
+  calendarName?: string | null
+  matterId?: string | null
+  itemId?: string | null
+  agentId?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTodayOperationData {
-  status?: Status94
-  schema_version?: SchemaVersion79
+  status?: 'success'
+  schema_version?: number
   data: TodayOperationData
-  error?: Error81
-  meta?: Meta80
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Data payload of `/api/today/reply/{dismiss,undo}`.
  */
 export interface TodayOperationData {
-  operationId: Operationid
-  [k: string]: unknown
-}
-export interface Meta80 {
+  operationId: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTranslationSaveResponse {
-  status?: Status95
-  schema_version?: SchemaVersion80
+  status?: 'success'
+  schema_version?: number
   data: TranslationSaveResponse
-  error?: Error82
-  meta?: Meta81
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Response payload for `PUT /api/ai/translation/{id}`.
  */
 export interface TranslationSaveResponse {
-  internalId: Internalid1
-  targetLang: Targetlang
-  segments: Segments
-  source?: Source7
-  model?: Model
-  fetchedAt?: Fetchedat
-  saved: Saved
-  cacheKept?: Cachekept
+  internalId: number
+  targetLang: 'zh' | 'en'
+  segments: TranslationSegment[]
+  source?: string | null
+  model?: string | null
+  fetchedAt?: number | null
+  saved: boolean
+  cacheKept?: boolean
   [k: string]: unknown
 }
 /**
@@ -3609,71 +3354,97 @@ export interface TranslationSaveResponse {
  * `textContent.includes(src)` matching); `tgt` is the translation.
  */
 export interface TranslationSegment {
-  src: Src
-  tgt: Tgt
-  [k: string]: unknown
-}
-export interface Meta81 {
+  src: string
+  tgt: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeUnionArchivePlanArchiveResult {
-  status?: Status96
-  schema_version?: SchemaVersion81
-  data: Data
-  error?: Error83
-  meta?: Meta82
+  status?: 'success'
+  schema_version?: number
+  data: ArchivePlan | ArchiveResult
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Dry-run plan for `POST /api/email/{id}/archive`.
  */
 export interface ArchivePlan {
-  internal_id: InternalId18
-  action?: Action6
-  dry_run?: DryRun3
-  from_mailbox?: FromMailbox1
-  to_mailbox?: ToMailbox1
+  internal_id: number
+  action?: string
+  dry_run?: true
+  from_mailbox?: string | null
+  to_mailbox?: string | null
   [k: string]: unknown
 }
 /**
  * `POST /api/email/{id}/archive` data (davmail-only IMAP MOVE → 存档).
  */
 export interface ArchiveResult {
-  success: Success2
-  from_mailbox?: FromMailbox2
-  to_mailbox?: ToMailbox2
-  notion_updated?: NotionUpdated1
-  notion_error?: NotionError1
+  success: boolean
+  from_mailbox?: string | null
+  to_mailbox?: string | null
+  notion_updated?: boolean | null
+  notion_error?: string | null
   [k: string]: unknown
 }
-export interface Meta82 {
+export interface SuccessEnvelopeUnionCustomAgentRunEnqueueDataReportRunNowData {
+  status?: 'success'
+  schema_version?: number
+  data: CustomAgentRunEnqueueData | ReportRunNowData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface CustomAgentRunEnqueueData {
+  jobId: number
+  agentId: string
+  wasCreated: boolean
+  skipped: boolean
+  [k: string]: unknown
+}
+export interface ReportRunNowData {
+  report_id: string
+  status: string
+  headline: string
+  cadence?: string | null
+  report_date?: string | null
+  error?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeUnionFlagPlanFlagResult {
-  status?: Status97
-  schema_version?: SchemaVersion82
-  data: Data1
-  error?: Error84
-  meta?: Meta83
+  status?: 'success'
+  schema_version?: number
+  data: FlagPlan | FlagResult
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * Dry-run plan for `POST /api/email/* /flag`.
  */
 export interface FlagPlan {
-  dry_run?: DryRun4
-  internal_ids: InternalIds1
+  dry_run?: true
+  internal_ids: number[]
   payload: FlagPayload
-  would_enqueue?: WouldEnqueue
+  would_enqueue?: {
+    [k: string]: unknown
+  }[]
   [k: string]: unknown
 }
 /**
  * Subset of fields actually written (email-flag.schema.json payload).
  */
 export interface FlagPayload {
-  is_read?: IsRead2
-  is_flagged?: IsFlagged1
-  processing_status?: ProcessingStatus
+  is_read?: boolean | null
+  is_flagged?: boolean | null
+  processing_status?: string | null
   [k: string]: unknown
 }
 /**
@@ -3683,70 +3454,78 @@ export interface FlagPayload {
  * only model the executed result strictly-ish. `extra=allow` keeps it robust.
  */
 export interface FlagResult {
-  dry_run?: DryRun5
-  updated_ids: UpdatedIds
+  dry_run?: false
+  updated_ids: number[]
   payload: FlagPayload
-  outbox_entries: OutboxEntries
-  not_found?: NotFound1
+  outbox_entries: FlagOutboxEntry[]
+  not_found?: number[] | null
   [k: string]: unknown
 }
 /**
  * One enqueued outbox row pair (email-flag.schema.json).
  */
 export interface FlagOutboxEntry {
-  internal_id: InternalId19
-  mailapp_outbox_id?: MailappOutboxId
-  notion_outbox_id: NotionOutboxId
+  internal_id: number
+  mailapp_outbox_id?: number | null
+  notion_outbox_id: number
   [k: string]: unknown
 }
-export interface Meta83 {
+export interface SuccessEnvelopeUnionReportAgentConfigDataListReportAgentConfigData {
+  status?: 'success'
+  schema_version?: number
+  data: ReportAgentConfigData | ReportAgentConfigData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeUnionResyncPlanResyncResult {
-  status?: Status98
-  schema_version?: SchemaVersion83
-  data: Data2
-  error?: Error85
-  meta?: Meta84
+  status?: 'success'
+  schema_version?: number
+  data: ResyncPlan | ResyncResult
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * `--dry-run` plan (email-resync.schema.json resync_plan).
  */
 export interface ResyncPlan {
-  internal_id: InternalId20
-  subject?: Subject5
-  current_page_id?: CurrentPageId
-  action: Action7
-  would_replace?: WouldReplace
-  skip_parent_lookup?: SkipParentLookup
-  dry_run?: DryRun6
+  internal_id: number
+  subject?: string | null
+  current_page_id?: string | null
+  action: 'create_or_skip' | 'replace'
+  would_replace?: boolean | null
+  skip_parent_lookup?: boolean | null
+  dry_run?: true
   [k: string]: unknown
 }
 /**
  * Executed resync (email-resync.schema.json resync_result). Alias: `ResyncResult`.
  */
 export interface ResyncResult {
-  internal_id: InternalId21
-  old_page_id?: OldPageId
-  new_page_id?: NewPageId
-  archived_page_id?: ArchivedPageId
-  action: Action8
-  dry_run?: DryRun7
-  attachments_uploaded?: AttachmentsUploaded
-  attachments_failed?: AttachmentsFailed
-  thread_relations_updated?: ThreadRelationsUpdated
-  [k: string]: unknown
-}
-export interface Meta84 {
+  internal_id: number
+  old_page_id?: string | null
+  new_page_id?: string | null
+  archived_page_id?: string | null
+  action: 'created' | 'replaced' | 'skipped'
+  dry_run?: false
+  attachments_uploaded?: number | null
+  attachments_failed?: number | null
+  thread_relations_updated?: boolean | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeUnionTranslationCacheNoneType {
-  status?: Status99
-  schema_version?: SchemaVersion84
+  status?: 'success'
+  schema_version?: number
   data: TranslationCache | null
-  error?: Error86
-  meta?: Meta85
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3756,64 +3535,116 @@ export interface SuccessEnvelopeUnionTranslationCacheNoneType {
  * wire to match the frontend interface.
  */
 export interface TranslationCache {
-  internalId: Internalid2
-  targetLang: Targetlang1
-  segments: Segments1
-  source?: Source8
-  model?: Model1
-  fetchedAt?: Fetchedat1
+  internalId: number
+  targetLang: 'zh' | 'en'
+  segments: TranslationSegment[]
+  source?: string | null
+  model?: string | null
+  fetchedAt?: number | null
   [k: string]: unknown
 }
-export interface Meta85 {
+export interface SuccessEnvelopeWebFetchData {
+  status?: 'success'
+  schema_version?: number
+  data: WebFetchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface WebFetchData {
+  url: string
+  final_url: string
+  status: number
+  content_type?: string | null
+  title?: string | null
+  text: string
+  truncated: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeWebSearchData {
+  status?: 'success'
+  schema_version?: number
+  data: WebSearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface WebSearchData {
+  query: string
+  count: number
+  results: WebSearchResultItem[]
+  [k: string]: unknown
+}
+export interface WebSearchResultItem {
+  title: string
+  url: string
+  snippet: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeDictStrAny {
+  status?: 'success'
+  schema_version?: number
+  data: {
+    [k: string]: unknown
+  }
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDictStrEmailAIFieldsItem {
-  status?: Status100
-  schema_version?: SchemaVersion85
-  data: Data3
-  error?: Error87
-  meta?: Meta86
+  status?: 'success'
+  schema_version?: number
+  data: {
+    [k: string]: EmailAIFieldsItem
+  }
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
-}
-export interface Data3 {
-  [k: string]: EmailAIFieldsItem
 }
 /**
  * One entry in `POST /api/email/ai-fields` (`Record<string, AIFields>`).
  */
 export interface EmailAIFieldsItem {
-  internal_id: InternalId22
-  processing_status?: ProcessingStatus1
-  mailbox?: Mailbox5
-  is_read: IsRead3
-  is_flagged: IsFlagged2
-  ai_priority?: AiPriority2
-  ai_action?: AiAction1
-  ai_review_status?: AiReviewStatus1
-  sentiment?: Sentiment
-  ai_model?: AiModel
-  labels_raw?: LabelsRaw
-  llm_status?: LlmStatus
-  latency_ms?: LatencyMs1
-  input_tokens?: InputTokens1
-  output_tokens?: OutputTokens1
-  retry_count?: RetryCount1
-  last_error?: LastError3
-  [k: string]: unknown
-}
-export interface Meta86 {
+  internal_id: number
+  processing_status?: string | null
+  mailbox?: string | null
+  is_read: boolean
+  is_flagged: boolean
+  ai_priority?: string | null
+  ai_action?: string | null
+  ai_review_status?: string | null
+  sentiment?: string | null
+  ai_model?: string | null
+  labels_raw?: {
+    [k: string]: unknown
+  } | null
+  llm_status?: string | null
+  latency_ms?: number | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  retry_count?: number | null
+  last_error?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDictStrListEmailListItem {
-  status?: Status101
-  schema_version?: SchemaVersion86
-  data: Data4
-  error?: Error88
-  meta?: Meta87
+  status?: 'success'
+  schema_version?: number
+  data: {
+    [k: string]: EmailListItem[]
+  }
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
-}
-export interface Data4 {
-  [k: string]: EmailListItem[]
 }
 /**
  * One row of `GET /api/email/list` / thread views (email-list.schema.json).
@@ -3824,44 +3655,42 @@ export interface Data4 {
  * and `/threads` emit them when populated.
  */
 export interface EmailListItem {
-  internal_id: InternalId23
-  message_id?: MessageId4
-  thread_id?: ThreadId2
-  subject: Subject6
-  sender: Sender6
-  sender_name?: SenderName4
-  to_addr?: ToAddr1
-  sender_email?: SenderEmail
-  date_received?: DateReceived5
-  mailbox?: Mailbox6
-  is_read: IsRead4
-  is_flagged: IsFlagged3
-  sync_status?: SyncStatus1
-  notion_page_id?: NotionPageId4
-  notion_url?: NotionUrl3
-  snippet?: Snippet2
-  [k: string]: unknown
-}
-export interface Meta87 {
+  internal_id: number
+  message_id?: string | null
+  thread_id?: string | null
+  subject: string
+  sender: string
+  sender_name?: string | null
+  to_addr?: string | null
+  sender_email?: string | null
+  date_received?: string | null
+  mailbox?: string | null
+  is_read: boolean
+  is_flagged: boolean
+  sync_status?: ('pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter' | 'deleted') | null
+  notion_page_id?: string | null
+  notion_url?: string | null
+  snippet?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListAgendaEntry {
-  status?: Status102
-  schema_version?: SchemaVersion87
-  data: Data5
-  error?: Error89
-  meta?: Meta88
-  [k: string]: unknown
-}
-export interface Meta88 {
+  status?: 'success'
+  schema_version?: number
+  data: AgendaEntry[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListAttachmentItem {
-  status?: Status103
-  schema_version?: SchemaVersion88
-  data: Data6
-  error?: Error90
-  meta?: Meta89
+  status?: 'success'
+  schema_version?: number
+  data: AttachmentItem[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3872,29 +3701,28 @@ export interface SuccessEnvelopeListAttachmentItem {
  * Order produced by repo.get_attachments: is_inline DESC, id ASC.
  */
 export interface AttachmentItem {
-  id: Id16
-  internal_id: InternalId24
-  filename: Filename7
-  size_bytes?: SizeBytes4
-  content_type?: ContentType3
-  is_inline: IsInline2
-  content_id?: ContentId1
-  sha256?: Sha2561
-  derived_from?: DerivedFrom1
-  derived_format?: DerivedFormat1
-  notion_file_id?: NotionFileId1
-  notion_block_id?: NotionBlockId1
-  [k: string]: unknown
-}
-export interface Meta89 {
+  id: number
+  internal_id: number
+  filename: string
+  size_bytes?: number | null
+  content_type?: string | null
+  is_inline: boolean
+  content_id?: string | null
+  sha256?: string | null
+  derived_from?: number | null
+  derived_format?: string | null
+  notion_file_id?: string | null
+  notion_block_id?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListCalendarOccurrence {
-  status?: Status104
-  schema_version?: SchemaVersion89
-  data: Data7
-  error?: Error91
-  meta?: Meta90
+  status?: 'success'
+  schema_version?: number
+  data: CalendarOccurrence[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3903,36 +3731,35 @@ export interface SuccessEnvelopeListCalendarOccurrence {
  * Frontend alias: CalendarEventOccurrence.
  */
 export interface CalendarOccurrence {
-  id: Id17
-  ical_uid: IcalUid5
-  recurrence_id?: RecurrenceId3
-  sequence: Sequence2
-  summary: Summary2
-  occurrence_start_iso: OccurrenceStartIso
-  occurrence_end_iso: OccurrenceEndIso
-  is_recurrence_instance: IsRecurrenceInstance
-  is_all_day: IsAllDay1
-  calendar_name: CalendarName2
-  organizer: Organizer1
-  attendees: Attendees1
-  location: Location1
-  url: Url1
-  status: Status105
-  response_status: ResponseStatus2
-  source: Source9
-  notion_page_id?: NotionPageId5
-  related_email_internal_id?: RelatedEmailInternalId1
-  [k: string]: unknown
-}
-export interface Meta90 {
+  id: number
+  ical_uid: string
+  recurrence_id?: string | null
+  sequence: number
+  summary: string
+  occurrence_start_iso: string
+  occurrence_end_iso: string
+  is_recurrence_instance: boolean
+  is_all_day: boolean
+  calendar_name: string
+  organizer: string
+  attendees: unknown[]
+  location: string
+  url: string
+  status: string
+  response_status: string
+  source: 'caldav' | 'email_ics' | 'legacy_calendar_app'
+  notion_page_id?: string | null
+  related_email_internal_id?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListCalendarSyncStateItem {
-  status?: Status106
-  schema_version?: SchemaVersion90
-  data: Data8
-  error?: Error92
-  meta?: Meta91
+  status?: 'success'
+  schema_version?: number
+  data: CalendarSyncStateItem[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3941,23 +3768,22 @@ export interface SuccessEnvelopeListCalendarSyncStateItem {
  * Frontend alias: CalendarSyncStateItem.
  */
 export interface CalendarSyncStateItem {
-  calendar_name: CalendarName3
-  ctag?: Ctag
-  sync_token?: SyncToken
-  last_full_sync_at_iso?: LastFullSyncAtIso
-  last_incremental_sync_at_iso?: LastIncrementalSyncAtIso
-  last_error?: LastError4
-  [k: string]: unknown
-}
-export interface Meta91 {
+  calendar_name: string
+  ctag?: string | null
+  sync_token?: string | null
+  last_full_sync_at_iso?: string | null
+  last_incremental_sync_at_iso?: string | null
+  last_error?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListDeadLetterItem {
-  status?: Status107
-  schema_version?: SchemaVersion91
-  data: Data9
-  error?: Error93
-  meta?: Meta92
+  status?: 'success'
+  schema_version?: number
+  data: DeadLetterItem[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
@@ -3970,114 +3796,162 @@ export interface SuccessEnvelopeListDeadLetterItem {
  * degrades). extra=allow tolerates either source.
  */
 export interface DeadLetterItem {
-  internal_id: InternalId25
-  mailbox?: Mailbox7
-  subject?: Subject7
-  sender?: Sender7
-  date_received?: DateReceived6
-  retry_count?: RetryCount2
-  sync_status?: SyncStatus2
-  sync_error?: SyncError1
-  last_error?: LastError5
+  internal_id: number
+  mailbox?: string | null
+  subject?: string | null
+  sender?: string | null
+  date_received?: string | null
+  retry_count?: number | null
+  sync_status?: string | null
+  sync_error?: string | null
+  last_error?: string | null
   updated_at?: unknown
   [k: string]: unknown
 }
-export interface Meta92 {
-  [k: string]: unknown
-}
 export interface SuccessEnvelopeListEmailListItem {
-  status?: Status108
-  schema_version?: SchemaVersion92
-  data: Data10
-  error?: Error94
-  meta?: Meta93
-  [k: string]: unknown
-}
-export interface Meta93 {
+  status?: 'success'
+  schema_version?: number
+  data: EmailListItem[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListEnrichedEmailItem {
-  status?: Status109
-  schema_version?: SchemaVersion93
-  data: Data11
-  error?: Error95
-  meta?: Meta94
+  status?: 'success'
+  schema_version?: number
+  data: EnrichedEmailItem[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * One row of `GET /api/email/list-enriched` (`EnrichedEmailMeta`).
  */
 export interface EnrichedEmailItem {
-  internal_id: InternalId26
-  message_id?: MessageId5
-  thread_id?: ThreadId3
-  subject: Subject8
-  sender: Sender8
-  sender_name?: SenderName5
-  to_addr?: ToAddr2
-  sender_email?: SenderEmail1
-  date_received?: DateReceived7
-  mailbox?: Mailbox8
-  is_read: IsRead5
-  is_flagged: IsFlagged4
-  sync_status?: SyncStatus3
-  notion_page_id?: NotionPageId6
-  notion_url?: NotionUrl4
-  snippet?: Snippet3
-  is_important: IsImportant1
-  lang: Lang1
-  ai_priority?: AiPriority3
-  ai_action?: AiAction2
-  ai_category?: AiCategory
-  attach_count?: AttachCount
-  processing_status?: ProcessingStatus2
-  llm_status?: LlmStatus1
-  [k: string]: unknown
-}
-export interface Meta94 {
+  internal_id: number
+  message_id?: string | null
+  thread_id?: string | null
+  subject: string
+  sender: string
+  sender_name?: string | null
+  to_addr?: string | null
+  sender_email?: string | null
+  date_received?: string | null
+  mailbox?: string | null
+  is_read: boolean
+  is_flagged: boolean
+  sync_status?: ('pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter' | 'deleted') | null
+  notion_page_id?: string | null
+  notion_url?: string | null
+  snippet?: string | null
+  is_important: boolean
+  lang: string
+  ai_priority?: string | null
+  ai_action?: string | null
+  ai_category?: string | null
+  attach_count?: number
+  processing_status?: string | null
+  llm_status?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListMailboxSummaryItem {
-  status?: Status110
-  schema_version?: SchemaVersion94
-  data: Data12
-  error?: Error96
-  meta?: Meta95
+  status?: 'success'
+  schema_version?: number
+  data: MailboxSummaryItem[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 /**
  * One row of `GET /api/email/mailboxes` (`MailboxSummary`).
  */
 export interface MailboxSummaryItem {
-  mailbox: Mailbox9
-  total: Total6
-  unread: Unread
-  flagged: Flagged
-  failed: Failed3
-  [k: string]: unknown
-}
-export interface Meta95 {
+  mailbox: string
+  total: number
+  unread: number
+  flagged: number
+  failed: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListNotificationItemDto {
-  status?: Status111
-  schema_version?: SchemaVersion95
-  data: Data13
-  error?: Error97
-  meta?: Meta96
+  status?: 'success'
+  schema_version?: number
+  data: NotificationItemDto[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
-export interface Meta96 {
+export interface SuccessEnvelopeListProjectProgressRunItemData {
+  status?: 'success'
+  schema_version?: number
+  data: ProjectProgressRunItemData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
-export interface SuccessEnvelopeListStr {
-  status?: Status112
-  schema_version?: SchemaVersion96
-  data: Data14
-  error?: Error98
-  meta?: Meta97
+export interface ProjectProgressRunItemData {
+  internalId: number
+  subject?: string | null
+  weekTag?: string | null
+  filename?: string | null
+  status: string
+  error?: string | null
+  startedAt?: number | null
+  completedAt?: number | null
+  projectsTotal?: number | null
+  projectsCreated?: number | null
+  projectsUpdated?: number | null
+  projectsFailed?: number | null
   [k: string]: unknown
 }
-export interface Meta97 {
+export interface SuccessEnvelopeListReportListItemData {
+  status?: 'success'
+  schema_version?: number
+  data: ReportListItemData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ReportListItemData {
+  id: string
+  agent_id: string
+  cadence: string
+  report_date: string
+  window_start?: string | null
+  window_end?: string | null
+  status: string
+  counts?: {
+    [k: string]: unknown
+  }
+  headline?: string | null
+  model?: string | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cost_usd?: number | null
+  error?: string | null
+  created_at?: number | null
+  generated_at?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListStr1 {
+  status?: 'success'
+  schema_version?: number
+  data: string[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }

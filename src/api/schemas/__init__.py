@@ -139,6 +139,77 @@ from src.api.schemas.ai import (
     TranslationSegment,
     TranslationSource,
 )
+from src.api.schemas.platform import (
+    ApprovalPreviewData,
+    ExecFileReadData,
+    ExecFileWriteData,
+    ExecRunData,
+    ImApprovalsData,
+    ImCredentialData,
+    ImPairData,
+    ImStatusData,
+    MatterDispatchReportData,
+    MatterProposalData,
+    PolicyDecisionData,
+    RemoteImageGrantData,
+    RemoteImageGrantItem,
+    SkillManifest,
+    WebFetchData,
+    WebSearchData,
+    WebSearchResultItem,
+)
+from src.api.schemas.settings import (
+    EnvSnapshotData,
+    NotionAgentConfigData,
+    NotionAgentListItemData,
+    PersistentSettingsData,
+    PromptContentData,
+    PromptInfoData,
+    SecretsStatusData,
+)
+from src.api.schemas.reports import (
+    AgentPluginImportExportData,
+    CustomAgentRunEnqueueData,
+    ProjectProgressRunItemData,
+    ReportAgentConfigData,
+    ReportDeleteData,
+    ReportDetailData,
+    ReportListItemData,
+    ReportRunNowData,
+)
+from src.api.schemas.mcp_service import (
+    McpApiKeyDto,
+    McpAuditEntryDto,
+    McpAuditListData,
+    McpAvailableToolOptionDto,
+    McpExposedToolDto,
+    McpKeyDetailData,
+    McpKeyWithPlaintextData,
+    McpKeysListData,
+    McpProbeData,
+    McpScopeBaseOption,
+    McpScopeExtraOption,
+    McpScopeOptionsData,
+    McpServiceStatusData,
+    McpToolsListData,
+    McpWriteClientConfigData,
+    McpWriteScopeOptionDto,
+)
+from src.api.schemas.llm_providers import (
+    LlmClearedCountData,
+    LlmDeletedItemData,
+    LlmModelDto,
+    LlmPrivacyConfigStateData,
+    LlmPrivacyHitsData,
+    LlmProviderDto,
+    LlmProviderModelsBatchData,
+    LlmProviderModelsData,
+    LlmProviderProbeData,
+    LlmProviderSnapshotData,
+    LlmProviderUsageData,
+    LlmProviderUsageSummaryData,
+    LlmProvidersListData,
+)
 
 __all__ = [
     # envelope
@@ -185,4 +256,29 @@ __all__ = [
     "TargetLang", "TranslationSource", "TranslationSegment", "TranslationCache",
     "TranslationSaveRequest", "TranslationSaveResponse",
     "TranslateBatchResult", "DeleteCachedResult",
+    # platform
+    "ApprovalPreviewData", "ExecFileReadData", "ExecFileWriteData", "ExecRunData",
+    "ImApprovalsData", "ImCredentialData", "ImPairData", "ImStatusData",
+    "MatterDispatchReportData", "MatterProposalData", "PolicyDecisionData",
+    "RemoteImageGrantData", "RemoteImageGrantItem", "SkillManifest",
+    "WebFetchData", "WebSearchData", "WebSearchResultItem",
+    # settings
+    "EnvSnapshotData", "NotionAgentConfigData", "NotionAgentListItemData",
+    "PersistentSettingsData", "PromptContentData", "PromptInfoData", "SecretsStatusData",
+    # reports
+    "AgentPluginImportExportData", "CustomAgentRunEnqueueData", "ProjectProgressRunItemData",
+    "ReportAgentConfigData", "ReportDeleteData", "ReportDetailData",
+    "ReportListItemData", "ReportRunNowData",
+    # mcp-service
+    "McpApiKeyDto", "McpAuditEntryDto", "McpAuditListData", "McpAvailableToolOptionDto",
+    "McpExposedToolDto", "McpKeyDetailData", "McpKeyWithPlaintextData", "McpKeysListData",
+    "McpProbeData", "McpScopeBaseOption", "McpScopeExtraOption", "McpScopeOptionsData",
+    "McpServiceStatusData", "McpToolsListData", "McpWriteClientConfigData",
+    "McpWriteScopeOptionDto",
+    # llm-providers
+    "LlmClearedCountData", "LlmDeletedItemData", "LlmModelDto",
+    "LlmPrivacyConfigStateData", "LlmPrivacyHitsData", "LlmProviderDto",
+    "LlmProviderModelsBatchData", "LlmProviderModelsData", "LlmProviderProbeData",
+    "LlmProviderSnapshotData", "LlmProviderUsageData", "LlmProviderUsageSummaryData",
+    "LlmProvidersListData",
 ]
