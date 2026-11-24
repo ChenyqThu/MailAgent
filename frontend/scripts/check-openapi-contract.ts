@@ -20,7 +20,8 @@ import { compile } from 'json-schema-to-typescript'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FRONTEND_ROOT = resolve(HERE, '..')
 const REPO_ROOT = resolve(FRONTEND_ROOT, '..')
-const PYTHON_BIN = resolve(REPO_ROOT, 'venv/bin/python')
+const VENV_PYTHON = resolve(REPO_ROOT, 'venv/bin/python')
+const PYTHON_BIN = process.env.PYTHON_BIN || (existsSync(VENV_PYTHON) ? VENV_PYTHON : 'python3')
 const OUTPUT_PATH = resolve(FRONTEND_ROOT, 'src/shared/types/openapi.gen.ts')
 
 const BANNER = [
