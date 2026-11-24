@@ -8,7 +8,52 @@
 export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AdminHealthData_: SuccessEnvelopeAdminHealthData
   SuccessEnvelope_AdminStatsData_: SuccessEnvelopeAdminStatsData
+  SuccessEnvelope_AgentAssistantIdentityData_: SuccessEnvelopeAgentAssistantIdentityData
+  SuccessEnvelope_AgentLabsFlagsData_: SuccessEnvelopeAgentLabsFlagsData
+  SuccessEnvelope_AgentModeData_: SuccessEnvelopeAgentModeData
+  SuccessEnvelope_AgentPluginImportData_: SuccessEnvelopeAgentPluginImportData
   SuccessEnvelope_AgentPluginImportExportData_: SuccessEnvelopeAgentPluginImportExportData
+  SuccessEnvelope_AgentPolicyRuleDeleteData_: SuccessEnvelopeAgentPolicyRuleDeleteData
+  SuccessEnvelope_AgentPolicyRuleDto_: SuccessEnvelopeAgentPolicyRuleDto
+  SuccessEnvelope_AgentPolicyRulesListData_: SuccessEnvelopeAgentPolicyRulesListData
+  SuccessEnvelope_AgentProfileDocData_: SuccessEnvelopeAgentProfileDocData
+  SuccessEnvelope_AgentProfileDocsListData_: SuccessEnvelopeAgentProfileDocsListData
+  SuccessEnvelope_AgentProfileHistoryListData_: SuccessEnvelopeAgentProfileHistoryListData
+  SuccessEnvelope_AgentRunApprovalStateData_: SuccessEnvelopeAgentRunApprovalStateData
+  SuccessEnvelope_AgentRunCallEnqueueData_: SuccessEnvelopeAgentRunCallEnqueueData
+  SuccessEnvelope_AgentRunCancelData_: SuccessEnvelopeAgentRunCancelData
+  SuccessEnvelope_AgentRunHistoryItemData_: SuccessEnvelopeAgentRunHistoryItemData
+  SuccessEnvelope_AgentRunLogCreateData_: SuccessEnvelopeAgentRunLogCreateData
+  SuccessEnvelope_AgentRunLogStepsData_: SuccessEnvelopeAgentRunLogStepsData
+  SuccessEnvelope_AgentRunPendingCountData_: SuccessEnvelopeAgentRunPendingCountData
+  SuccessEnvelope_AgentRunSpecData_: SuccessEnvelopeAgentRunSpecData
+  SuccessEnvelope_AgentSendWhitelistData_: SuccessEnvelopeAgentSendWhitelistData
+  SuccessEnvelope_AgentSkillConfigData_: SuccessEnvelopeAgentSkillConfigData
+  SuccessEnvelope_AgentSkillConfirmData_: SuccessEnvelopeAgentSkillConfirmData
+  SuccessEnvelope_AgentSkillDocData_: SuccessEnvelopeAgentSkillDocData
+  SuccessEnvelope_AgentSkillDraftData_: SuccessEnvelopeAgentSkillDraftData
+  SuccessEnvelope_AgentSkillDraftFileContentData_: SuccessEnvelopeAgentSkillDraftFileContentData
+  SuccessEnvelope_AgentSkillDraftFileDeleteData_: SuccessEnvelopeAgentSkillDraftFileDeleteData
+  SuccessEnvelope_AgentSkillDraftFileWriteData_: SuccessEnvelopeAgentSkillDraftFileWriteData
+  SuccessEnvelope_AgentSkillDraftPublishData_: SuccessEnvelopeAgentSkillDraftPublishData
+  SuccessEnvelope_AgentSkillDraftValidateData_: SuccessEnvelopeAgentSkillDraftValidateData
+  SuccessEnvelope_AgentSkillDraftsListData_: SuccessEnvelopeAgentSkillDraftsListData
+  SuccessEnvelope_AgentSkillEnabledData_: SuccessEnvelopeAgentSkillEnabledData
+  SuccessEnvelope_AgentSkillEntrypointsListData_: SuccessEnvelopeAgentSkillEntrypointsListData
+  SuccessEnvelope_AgentSkillFetchPreviewData_: SuccessEnvelopeAgentSkillFetchPreviewData
+  SuccessEnvelope_AgentSkillInstallData_: SuccessEnvelopeAgentSkillInstallData
+  SuccessEnvelope_AgentSkillResourceData_: SuccessEnvelopeAgentSkillResourceData
+  SuccessEnvelope_AgentSkillSecretDeleteData_: SuccessEnvelopeAgentSkillSecretDeleteData
+  SuccessEnvelope_AgentSkillSecretSetData_: SuccessEnvelopeAgentSkillSecretSetData
+  SuccessEnvelope_AgentSkillSecretsListData_: SuccessEnvelopeAgentSkillSecretsListData
+  SuccessEnvelope_AgentSkillTrustDto_: SuccessEnvelopeAgentSkillTrustDto
+  SuccessEnvelope_AgentSkillTrustListData_: SuccessEnvelopeAgentSkillTrustListData
+  SuccessEnvelope_AgentSkillTrustRevokeData_: SuccessEnvelopeAgentSkillTrustRevokeData
+  SuccessEnvelope_AgentSkillUninstallData_: SuccessEnvelopeAgentSkillUninstallData
+  SuccessEnvelope_AgentSkillUpdatesData_: SuccessEnvelopeAgentSkillUpdatesData
+  SuccessEnvelope_AgentSkillsListData_: SuccessEnvelopeAgentSkillsListData
+  SuccessEnvelope_AgentToolOptionsData_: SuccessEnvelopeAgentToolOptionsData
+  SuccessEnvelope_AgentToolPrefsData_: SuccessEnvelopeAgentToolPrefsData
   SuccessEnvelope_Any_: SuccessEnvelopeAny
   SuccessEnvelope_ApprovalPreviewData_: SuccessEnvelopeApprovalPreviewData
   SuccessEnvelope_AttachmentConvertData_: SuccessEnvelopeAttachmentConvertData
@@ -123,6 +168,19 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_JobDetailData_: SuccessEnvelopeJobDetailData
   SuccessEnvelope_JobEnqueueData_: SuccessEnvelopeJobEnqueueData
   SuccessEnvelope_KosStatsData_: SuccessEnvelopeKosStatsData
+  SuccessEnvelope_LibraryEmbedProvidersProbeData_: SuccessEnvelopeLibraryEmbedProvidersProbeData
+  SuccessEnvelope_LibraryEmbedStatusData_: SuccessEnvelopeLibraryEmbedStatusData
+  SuccessEnvelope_LibraryFileHistorySnapshotData_: SuccessEnvelopeLibraryFileHistorySnapshotData
+  SuccessEnvelope_LibraryFileItemDto_: SuccessEnvelopeLibraryFileItemDto
+  SuccessEnvelope_LibraryFileTextData_: SuccessEnvelopeLibraryFileTextData
+  SuccessEnvelope_LibraryFolderData_: SuccessEnvelopeLibraryFolderData
+  SuccessEnvelope_LibraryMountRecordData_: SuccessEnvelopeLibraryMountRecordData
+  SuccessEnvelope_LibraryPreviewTokenData_: SuccessEnvelopeLibraryPreviewTokenData
+  SuccessEnvelope_LibraryPublishBundleData_: SuccessEnvelopeLibraryPublishBundleData
+  SuccessEnvelope_LibraryRecentData_: SuccessEnvelopeLibraryRecentData
+  SuccessEnvelope_LibraryRescanData_: SuccessEnvelopeLibraryRescanData
+  SuccessEnvelope_LibrarySearchData_: SuccessEnvelopeLibrarySearchData
+  SuccessEnvelope_LibraryTreeData_: SuccessEnvelopeLibraryTreeData
   SuccessEnvelope_List_NotionAgentListItemData__: SuccessEnvelopeListNotionAgentListItemData
   SuccessEnvelope_List_str__: SuccessEnvelopeListStr
   SuccessEnvelope_LlmClearedCountData_: SuccessEnvelopeLlmClearedCountData
@@ -161,6 +219,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_PersistentSettingsData_: SuccessEnvelopePersistentSettingsData
   SuccessEnvelope_PinResult_: SuccessEnvelopePinResult
   SuccessEnvelope_PinnedIds_: SuccessEnvelopePinnedIds
+  SuccessEnvelope_PolicyDecisionData_: SuccessEnvelopePolicyDecisionData
   SuccessEnvelope_PromptContentData_: SuccessEnvelopePromptContentData
   SuccessEnvelope_PromptInfoData_: SuccessEnvelopePromptInfoData
   SuccessEnvelope_RemoteImageGrantData_: SuccessEnvelopeRemoteImageGrantData
@@ -182,6 +241,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_Union_ChatSessionData__NoneType__: SuccessEnvelopeUnionChatSessionDataNoneType
   SuccessEnvelope_Union_CustomAgentRunEnqueueData__ReportRunNowData__: SuccessEnvelopeUnionCustomAgentRunEnqueueDataReportRunNowData
   SuccessEnvelope_Union_FlagPlan__FlagResult__: SuccessEnvelopeUnionFlagPlanFlagResult
+  SuccessEnvelope_Union_LibraryFileItemDto__LibraryFilePurgeOrTrashData__: SuccessEnvelopeUnionLibraryFileItemDtoLibraryFilePurgeOrTrashData
   SuccessEnvelope_Union_ReportAgentConfigData__list_ReportAgentConfigData___: SuccessEnvelopeUnionReportAgentConfigDataListReportAgentConfigData
   SuccessEnvelope_Union_ResyncPlan__ResyncResult__: SuccessEnvelopeUnionResyncPlanResyncResult
   SuccessEnvelope_Union_TranslationCache__NoneType__: SuccessEnvelopeUnionTranslationCacheNoneType
@@ -192,6 +252,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_dict_str__EmailAIFieldsItem__: SuccessEnvelopeDictStrEmailAIFieldsItem
   SuccessEnvelope_dict_str__list_EmailListItem___: SuccessEnvelopeDictStrListEmailListItem
   SuccessEnvelope_list_AgendaEntry__: SuccessEnvelopeListAgendaEntry
+  SuccessEnvelope_list_AgentRunHistoryItemData__: SuccessEnvelopeListAgentRunHistoryItemData
   SuccessEnvelope_list_AttachmentItem__: SuccessEnvelopeListAttachmentItem
   SuccessEnvelope_list_CalendarOccurrence__: SuccessEnvelopeListCalendarOccurrence
   SuccessEnvelope_list_CalendarSyncStateItem__: SuccessEnvelopeListCalendarSyncStateItem
@@ -205,6 +266,9 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_list_DeadLetterItem__: SuccessEnvelopeListDeadLetterItem
   SuccessEnvelope_list_EmailListItem__: SuccessEnvelopeListEmailListItem
   SuccessEnvelope_list_EnrichedEmailItem__: SuccessEnvelopeListEnrichedEmailItem
+  SuccessEnvelope_list_LibraryFileHistoryEntryDto__: SuccessEnvelopeListLibraryFileHistoryEntryDto
+  SuccessEnvelope_list_LibraryFileItemDto__: SuccessEnvelopeListLibraryFileItemDto
+  SuccessEnvelope_list_LibraryMountRecordData__: SuccessEnvelopeListLibraryMountRecordData
   SuccessEnvelope_list_MailboxSummaryItem__: SuccessEnvelopeListMailboxSummaryItem
   SuccessEnvelope_list_NotificationItemDto__: SuccessEnvelopeListNotificationItemDto
   SuccessEnvelope_list_ProjectProgressRunItemData__: SuccessEnvelopeListProjectProgressRunItemData
@@ -294,6 +358,64 @@ export interface SyncStoreSection {
   db_size_bytes?: number | null
   [k: string]: unknown
 }
+export interface SuccessEnvelopeAgentAssistantIdentityData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentAssistantIdentityData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentAssistantIdentityData {
+  name?: string | null
+  avatar?: {
+    [k: string]: unknown
+  } | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentLabsFlagsData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentLabsFlagsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentLabsFlagsData {
+  groupAgents: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentModeData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentModeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentModeData {
+  mode: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentPluginImportData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentPluginImportData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentPluginImportData {
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeAgentPluginImportExportData {
   status?: 'success'
   schema_version?: number
@@ -305,6 +427,786 @@ export interface SuccessEnvelopeAgentPluginImportExportData {
   [k: string]: unknown
 }
 export interface AgentPluginImportExportData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentPolicyRuleDeleteData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentPolicyRuleDeleteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentPolicyRuleDeleteData {
+  id: number
+  removed: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentPolicyRuleDto {
+  status?: 'success'
+  schema_version?: number
+  data: AgentPolicyRuleDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentPolicyRuleDto {
+  id: number
+  capability: string
+  matcher: {
+    [k: string]: unknown
+  }
+  contextMode: string
+  agentId?: string | null
+  enabled: boolean
+  note?: string | null
+  createdAt: string
+  lastUsedAt?: string | null
+  useCount: number
+  dangerous: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentPolicyRulesListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentPolicyRulesListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentPolicyRulesListData {
+  rules: AgentPolicyRuleDto[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentProfileDocData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentProfileDocData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentProfileDocData {
+  docName: string
+  content: string
+  contentHash?: string | null
+  updatedBy?: string | null
+  updatedAt?: number | null
+  editable: boolean
+  defaultContent?: string | null
+  budgetChars?: number | null
+  layers?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentProfileDocsListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentProfileDocsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentProfileDocsListData {
+  docs: AgentProfileDocData[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentProfileHistoryListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentProfileHistoryListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentProfileHistoryListData {
+  history: AgentProfileHistoryEntryData[]
+  [k: string]: unknown
+}
+export interface AgentProfileHistoryEntryData {
+  id: number
+  docName: string
+  oldHash?: string | null
+  newHash: string
+  changedBy: string
+  sessionId?: number | null
+  messageId?: number | null
+  createdAt: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunApprovalStateData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunApprovalStateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunApprovalStateData {
+  jobId: number
+  approvalState: string
+  idempotent: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunCallEnqueueData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunCallEnqueueData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunCallEnqueueData {
+  jobId: number
+  wasCreated: boolean
+  sessionId: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunCancelData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunCancelData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunCancelData {
+  cancelled: boolean
+  state?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunHistoryItemData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunHistoryItemData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunHistoryItemData {
+  jobId: number
+  agentId: string
+  state: string
+  outcome?: string | null
+  summary?: string | null
+  approvalState?: string | null
+  sessionId?: number | null
+  createdAt?: number | string | null
+  finishedAt?: number | string | null
+  error?: string | null
+  steps?: number | unknown[] | null
+  tokens?: {
+    [k: string]: unknown
+  } | null
+  durationSeconds?: number | null
+  triggerKind?: string | null
+  triggerFiredAtIso?: string | null
+  agentTitle?: string | null
+  finalAnswer?: string | null
+  finalAnswerTruncated?: boolean | null
+  autoWhitelistedWrites?: number | null
+  autoWhitelistedBreakdown?: {
+    [k: string]: unknown
+  } | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunLogCreateData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunLogCreateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunLogCreateData {
+  runLogId?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunLogStepsData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunLogStepsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunLogStepsData {
+  steps: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunPendingCountData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunPendingCountData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunPendingCountData {
+  total: number
+  byAgent: {
+    [k: string]: number
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentRunSpecData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunSpecData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentRunSpecData {
+  jobId: number
+  agentId: string
+  agentTitle: string
+  trigger: {
+    [k: string]: unknown
+  }
+  prompt: {
+    [k: string]: unknown
+  }
+  model?: string | null
+  toolPolicy: {
+    [k: string]: unknown
+  }
+  budget: {
+    [k: string]: unknown
+  }
+  sessionTitle: string
+  sessionId?: number | null
+  invocation?: {
+    [k: string]: unknown
+  } | null
+  fallbackModels?: string[] | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSendWhitelistData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSendWhitelistData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSendWhitelistData {
+  sendWhitelist: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillConfigData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillConfigData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillConfigData {
+  name: string
+  config: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillConfirmData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillConfirmData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillConfirmData {
+  name: string
+  sourceType: string
+  packageHash: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDocData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDocData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDocData {
+  name: string
+  content: string
+  truncated: boolean
+  installDir?: string | null
+  source: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftData {
+  id: string
+  name: string
+  status: string
+  manifest: {
+    [k: string]: unknown
+  }
+  validation?: {
+    [k: string]: unknown
+  } | null
+  sourceSessionId?: number | null
+  createdAt: number
+  updatedAt: number
+  files?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  replacesInstalled?: boolean | null
+  currentPackageHash?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftFileContentData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftFileContentData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftFileContentData {
+  path: string
+  content: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftFileDeleteData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftFileDeleteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftFileDeleteData {
+  path: string
+  removed: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftFileWriteData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftFileWriteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftFileWriteData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftPublishData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftPublishData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftPublishData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftValidateData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftValidateData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftValidateData {
+  draftId: string
+  validation: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillDraftsListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillDraftsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillDraftsListData {
+  drafts: AgentSkillDraftData[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillEnabledData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillEnabledData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillEnabledData {
+  name: string
+  enabled: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillEntrypointsListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillEntrypointsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillEntrypointsListData {
+  skills: AgentSkillEntrypointsItem[]
+  [k: string]: unknown
+}
+export interface AgentSkillEntrypointsItem {
+  name: string
+  dir: string
+  files: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillFetchPreviewData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillFetchPreviewData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillFetchPreviewData {
+  quarantineId: string
+  sourceType?: string | null
+  sourceUri?: string | null
+  packageHash: string
+  files: {
+    [k: string]: string
+  }
+  manifest: AgentSkillFetchManifestDto
+  secretNames: string[]
+  skillMdExcerpt: string
+  isUpgrade?: boolean | null
+  previousVersion?: string | null
+  previousPackageHash?: string | null
+  changedFiles?: AgentSkillChangedFilesDto | null
+  [k: string]: unknown
+}
+export interface AgentSkillFetchManifestDto {
+  name?: string | null
+  type?: string | null
+  version?: string | null
+  title?: string | null
+  description?: string | null
+  entryHint?: string | null
+  manifestVersion?: string | number | null
+  [k: string]: unknown
+}
+export interface AgentSkillChangedFilesDto {
+  added: string[]
+  modified: string[]
+  removed: string[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillInstallData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillInstallData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillInstallData {
+  name: string
+  sourceType: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillResourceData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillResourceData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillResourceData {
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillSecretDeleteData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillSecretDeleteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillSecretDeleteData {
+  name: string
+  secretName: string
+  removed: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillSecretSetData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillSecretSetData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillSecretSetData {
+  name: string
+  secretName: string
+  updatedAt?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillSecretsListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillSecretsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillSecretsListData {
+  secrets: AgentSkillSecretMetaItem[]
+  [k: string]: unknown
+}
+export interface AgentSkillSecretMetaItem {
+  name: string
+  updatedAt: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillTrustDto {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillTrustDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillTrustDto {
+  id: string
+  skillName: string
+  packageHash: string
+  entrypoint: string
+  policy: {
+    [k: string]: unknown
+  }
+  trustedAt: number
+  revokedAt?: number | null
+  state: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillTrustListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillTrustListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillTrustListData {
+  skillName: string
+  currentPackageHash?: string | null
+  trusts: AgentSkillTrustDto[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillTrustRevokeData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillTrustRevokeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillTrustRevokeData {
+  id: string
+  revoked: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillUninstallData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillUninstallData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillUninstallData {
+  name: string
+  removed: boolean
+  removedDir?: boolean | null
+  removedSecrets?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillUpdatesData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillUpdatesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillUpdatesData {
+  checkedAt: number
+  updatesAvailableCount: number
+  skills: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentSkillsListData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentSkillsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentSkillsListData {
+  skills: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentToolOptionsData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentToolOptionsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentToolOptionsData {
+  tools: AgentToolOptionDto[]
+  defaults: string[]
+  [k: string]: unknown
+}
+export interface AgentToolOptionDto {
+  name: string
+  class: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAgentToolPrefsData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentToolPrefsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AgentToolPrefsData {
+  tools: AgentToolPrefItemDto[]
+  sendWhitelist: string[]
+  acceptEditsPreset: string[]
+  updated?: number | null
+  removed?: number | null
+  [k: string]: unknown
+}
+export interface AgentToolPrefItemDto {
+  toolName: string
+  group: string
+  defaultTier: string
+  tier?: string | null
+  effectiveTier: string
+  configurable: boolean
+  dangerAuto: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAny {
@@ -3040,6 +3942,302 @@ export interface KosDailyBucket {
   failed: number
   [k: string]: unknown
 }
+export interface SuccessEnvelopeLibraryEmbedProvidersProbeData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryEmbedProvidersProbeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryEmbedProvidersProbeData {
+  servers: {
+    [k: string]: unknown
+  }[]
+  current: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryEmbedStatusData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryEmbedStatusData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryEmbedStatusData {
+  model: {
+    [k: string]: unknown
+  }
+  provider: {
+    [k: string]: unknown
+  }
+  index: {
+    [k: string]: unknown
+  }
+  job?: {
+    [k: string]: unknown
+  } | null
+  email_semantic?: {
+    [k: string]: unknown
+  } | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryFileHistorySnapshotData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileHistorySnapshotData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFileHistorySnapshotData {
+  id: number
+  file_id: number
+  old_hash?: string | null
+  new_hash?: string | null
+  changed_by?: string | null
+  change_note?: string | null
+  snapshot_bytes?: number | null
+  created_at?: number | null
+  content?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryFileItemDto {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileItemDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFileItemDto {
+  id?: number | null
+  mount_id?: number | null
+  path: string
+  rel_path?: string | null
+  parent_path?: string | null
+  filename: string
+  kind: string
+  mime?: string | null
+  size_bytes?: number | null
+  mtime?: number | null
+  content_hash?: string | null
+  source?: string | null
+  source_ref?: string | null
+  created_by?: string | null
+  status: string
+  text_status?: string | null
+  created_at?: number | null
+  updated_at?: number | null
+  content?: string | null
+  truncated?: boolean | null
+  is_projection?: boolean | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryFileTextData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileTextData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFileTextData {
+  file_id?: number | null
+  attachment_id?: number | null
+  text_status: string
+  markdown?: string | null
+  extractor?: string | null
+  truncated: boolean
+  source_hash?: string | null
+  content_hash?: string | null
+  stale?: boolean | null
+  hint?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryFolderData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFolderData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFolderData {
+  path: string
+  mount_id?: number | null
+  is_projection?: boolean | null
+  files: LibraryFileItemDto[]
+  folders: LibraryFolderNodeDto[]
+  total: number
+  offset: number
+  limit: number
+  has_more: boolean
+  [k: string]: unknown
+}
+export interface LibraryFolderNodeDto {
+  path: string
+  parent_path?: string | null
+  name: string
+  mount_id?: number | null
+  file_count?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryMountRecordData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryMountRecordData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryMountRecordData {
+  id: number
+  label: string
+  abs_path?: string | null
+  mode: string
+  status: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryPreviewTokenData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryPreviewTokenData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryPreviewTokenData {
+  ok: boolean
+  token: string
+  slug: string
+  version: number
+  entry_path: string
+  preview_url: string
+  ttl_seconds: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryPublishBundleData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryPublishBundleData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryPublishBundleData {
+  ok: boolean
+  slug: string
+  title: string
+  version?: unknown
+  local_version: number
+  file_count: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryRecentData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryRecentData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryRecentData {
+  files: LibraryFileItemDto[]
+  limit: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryRescanData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryRescanData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryRescanData {
+  scanned: number
+  added: number
+  updated: number
+  missing: number
+  elapsed_ms: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibrarySearchData {
+  status?: 'success'
+  schema_version?: number
+  data: LibrarySearchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibrarySearchData {
+  query: string
+  mode: string
+  search_mode: string
+  semantic: LibrarySearchSemanticStatusDto
+  hits: LibraryFileItemDto[]
+  warnings?: string[]
+  [k: string]: unknown
+}
+export interface LibrarySearchSemanticStatusDto {
+  available: boolean
+  model?: string | null
+  chunks: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryTreeData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryTreeData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryTreeData {
+  folders: LibraryFolderNodeDto[]
+  mounts: LibraryMountSummaryDto[]
+  file_count: number
+  [k: string]: unknown
+}
+export interface LibraryMountSummaryDto {
+  id: number
+  label: string
+  path?: string | null
+  mode: string
+  status: string
+  file_count?: number | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeListNotionAgentListItemData {
   status?: 'success'
   schema_version?: number
@@ -3884,6 +5082,16 @@ export interface PinnedIds {
   count: number
   [k: string]: unknown
 }
+export interface SuccessEnvelopePolicyDecisionData {
+  status?: 'success'
+  schema_version?: number
+  data: PolicyDecisionData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
 export interface SuccessEnvelopePromptContentData {
   status?: 'success'
   schema_version?: number
@@ -4534,6 +5742,21 @@ export interface FlagOutboxEntry {
   notion_outbox_id: number
   [k: string]: unknown
 }
+export interface SuccessEnvelopeUnionLibraryFileItemDtoLibraryFilePurgeOrTrashData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileItemDto | LibraryFilePurgeOrTrashData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFilePurgeOrTrashData {
+  id: number
+  purged: boolean
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeUnionReportAgentConfigDataListReportAgentConfigData {
   status?: 'success'
   schema_version?: number
@@ -4751,6 +5974,16 @@ export interface SuccessEnvelopeListAgendaEntry {
   status?: 'success'
   schema_version?: number
   data: AgendaEntry[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListAgentRunHistoryItemData {
+  status?: 'success'
+  schema_version?: number
+  data: AgentRunHistoryItemData[]
   error?: null
   meta?: {
     [k: string]: unknown
@@ -5092,6 +6325,47 @@ export interface EnrichedEmailItem {
   attach_count?: number
   processing_status?: string | null
   llm_status?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListLibraryFileHistoryEntryDto {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileHistoryEntryDto[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFileHistoryEntryDto {
+  id: number
+  file_id: number
+  old_hash?: string | null
+  new_hash?: string | null
+  changed_by?: string | null
+  change_note?: string | null
+  snapshot_bytes?: number | null
+  created_at?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListLibraryFileItemDto {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFileItemDto[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeListLibraryMountRecordData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryMountRecordData[]
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListMailboxSummaryItem {

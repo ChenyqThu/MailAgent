@@ -8,8 +8,19 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, Query, Request
 from loguru import logger
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access, verify_local_token
+from src.api.schemas import (
+    AgentLabsFlagsData,
+    AgentModeData,
+    AgentPolicyRuleDeleteData,
+    AgentPolicyRuleDto,
+    AgentPolicyRulesListData,
+    AgentSendWhitelistData,
+    AgentToolPrefsData,
+    PolicyDecisionData,
+    SuccessEnvelope,
+)
 from src.api.routers.agent_common import resolve_agent_config_store as get_agent_config_store
 
 router = APIRouter()
@@ -26,15 +37,25 @@ CHAT_AUTO_COMPACT_MODES: tuple[str, ...] = ("on", "off")
 _AUTO_COMPACT_KEY = "chat_auto_compact"
 
 
-@router.get("/approval-mode", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/approval-mode",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentModeData],
+    response_model_exclude_unset=True,
+)
 async def get_approval_mode(request: Request):
     """读全局 chat 授权模式。无行 / 脏值 / 退役的 'acceptEdits' → 'manual'（fail-closed）。"""
     raw = get_agent_config_store().get_owner_setting(_APPROVAL_MODE_KEY)
     mode = raw if raw in CHAT_APPROVAL_MODES else "manual"
-    return success_envelope({"mode": mode}, request=request, source="sqlite")
+    return success_payload({"mode": mode}, request=request, source="sqlite")
 
 
-@router.put("/approval-mode", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/approval-mode",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentModeData],
+    response_model_exclude_unset=True,
+)
 async def set_approval_mode(request: Request, body: Optional[dict[str, Any]] = None):
     """写全局 chat 授权模式。body = {mode: 'manual'|'bypass'}；越域值（含退役的
     'acceptEdits'——08-05 WP-11，降级归宿是 POST /tool-prefs/preset）一律 400。
@@ -53,18 +74,28 @@ async def set_approval_mode(request: Request, body: Optional[dict[str, Any]] = N
     store.set_owner_setting(_APPROVAL_MODE_KEY, mode)
 
     logger.info(f"chat approval mode switched: {previous} → {mode} (owner UI)")
-    return success_envelope({"mode": mode}, request=request, source="sqlite")
+    return success_payload({"mode": mode}, request=request, source="sqlite")
 
 
-@router.get("/auto-compact", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/auto-compact",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentModeData],
+    response_model_exclude_unset=True,
+)
 async def get_auto_compact(request: Request):
     """读 owner 自动 Compact 开关。缺行/脏值按冻结决策缺省为 on。"""
     raw = get_agent_config_store().get_owner_setting(_AUTO_COMPACT_KEY)
     mode = raw if raw in CHAT_AUTO_COMPACT_MODES else "on"
-    return success_envelope({"mode": mode}, request=request, source="sqlite")
+    return success_payload({"mode": mode}, request=request, source="sqlite")
 
 
-@router.put("/auto-compact", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/auto-compact",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentModeData],
+    response_model_exclude_unset=True,
+)
 async def set_auto_compact(request: Request, body: Optional[dict[str, Any]] = None):
     """写 owner 自动 Compact 开关；仅 owner UI 可达，越域值一律 400。"""
     mode = (body or {}).get("mode")
@@ -79,7 +110,7 @@ async def set_auto_compact(request: Request, body: Optional[dict[str, Any]] = No
     previous = store.get_owner_setting(_AUTO_COMPACT_KEY) or "on"
     store.set_owner_setting(_AUTO_COMPACT_KEY, mode)
     logger.info(f"chat auto compact switched: {previous} → {mode} (owner UI)")
-    return success_envelope({"mode": mode}, request=request, source="sqlite")
+    return success_payload({"mode": mode}, request=request, source="sqlite")
 
 
 
@@ -88,18 +119,28 @@ _LABS_GROUP_AGENTS_KEY = "labs_group_agents"
 _LABS_GROUP_AGENTS_DEFAULT = "on"
 
 
-@router.get("/labs", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/labs",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentLabsFlagsData],
+    response_model_exclude_unset=True,
+)
 async def get_labs_flags(request: Request):
     """读 labs 实验开关。缺行 / 脏值 → 出厂默认（``_LABS_GROUP_AGENTS_DEFAULT``）。"""
     raw = get_agent_config_store().get_owner_setting(_LABS_GROUP_AGENTS_KEY)
-    return success_envelope(
+    return success_payload(
         {"groupAgents": raw if raw in LABS_FLAG_VALUES else _LABS_GROUP_AGENTS_DEFAULT},
         request=request,
         source="sqlite",
     )
 
 
-@router.put("/labs", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/labs",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentLabsFlagsData],
+    response_model_exclude_unset=True,
+)
 async def set_labs_flags(request: Request, body: Optional[dict[str, Any]] = None):
     """写 labs 实验开关。body = {groupAgents: 'on'|'off'}（只写传了的键）；越域值一律 400。
 
@@ -124,7 +165,7 @@ async def set_labs_flags(request: Request, body: Optional[dict[str, Any]] = None
     previous = store.get_owner_setting(_LABS_GROUP_AGENTS_KEY) or _LABS_GROUP_AGENTS_DEFAULT
     store.set_owner_setting(_LABS_GROUP_AGENTS_KEY, value)
     logger.info(f"labs group-agents switched: {previous} → {value} (owner UI)")
-    return success_envelope({"groupAgents": value}, request=request, source="sqlite")
+    return success_payload({"groupAgents": value}, request=request, source="sqlite")
 
 
 
@@ -194,15 +235,25 @@ def _require_configurable(tool_name: str):
     return policy
 
 
-@router.get("/tool-prefs", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/tool-prefs",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentToolPrefsData],
+    response_model_exclude_unset=True,
+)
 async def get_tool_prefs(request: Request):
     """全部 built-in 写工具的审批档（出厂默认 + 显式覆盖 + 折算 effective）+ send 白名单。"""
     payload = _tool_prefs_payload(get_agent_config_store())
-    return success_envelope(payload, request=request, source="sqlite",
+    return success_payload(payload, request=request, source="sqlite",
                             meta_extra={"count": len(payload["tools"])})
 
 
-@router.put("/tool-prefs/{tool_name}", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/tool-prefs/{tool_name}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentToolPrefsData],
+    response_model_exclude_unset=True,
+)
 async def set_tool_pref(tool_name: str, request: Request,
                         body: Optional[dict[str, Any]] = None):
     """写/清一个工具的显式档位。body = {tier: 'ask'|'auto'|'deny'|null}（null = 回默认）。
@@ -223,10 +274,15 @@ async def set_tool_pref(tool_name: str, request: Request,
     store = get_agent_config_store()
     store.set_tool_approval_pref(tool_name, tier)
     logger.info(f"tool approval pref: {tool_name} → {tier or 'default'} (owner UI)")
-    return success_envelope(_tool_prefs_payload(store), request=request, source="sqlite")
+    return success_payload(_tool_prefs_payload(store), request=request, source="sqlite")
 
 
-@router.post("/tool-prefs/bulk", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/tool-prefs/bulk",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentToolPrefsData],
+    response_model_exclude_unset=True,
+)
 async def bulk_set_tool_prefs(request: Request, body: Optional[dict[str, Any]] = None):
     """组级批量设档。body = {tier: 'ask'|'auto'|'deny'|null, group?: str, tools?: [names]}。
 
@@ -280,10 +336,15 @@ async def bulk_set_tool_prefs(request: Request, body: Optional[dict[str, Any]] =
     )
     payload = _tool_prefs_payload(store)
     payload["updated"] = updated
-    return success_envelope(payload, request=request, source="sqlite")
+    return success_payload(payload, request=request, source="sqlite")
 
 
-@router.post("/tool-prefs/preset", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/tool-prefs/preset",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentToolPrefsData],
+    response_model_exclude_unset=True,
+)
 async def apply_tool_prefs_preset(request: Request, body: Optional[dict[str, Any]] = None):
     """套用一键预设。body = {preset: 'acceptEdits'}——07-16 acceptEdits 集合的降级归宿：
     把 15 个预设成员批量设**显式 auto**（成员表 canonical 在 tool_prefs.py，前端不手抄）。"""
@@ -298,10 +359,15 @@ async def apply_tool_prefs_preset(request: Request, body: Optional[dict[str, Any
     logger.info(f"tool approval prefs preset 'acceptEdits' applied ({updated} tools, owner UI)")
     payload = _tool_prefs_payload(store)
     payload["updated"] = updated
-    return success_envelope(payload, request=request, source="sqlite")
+    return success_payload(payload, request=request, source="sqlite")
 
 
-@router.post("/tool-prefs/reset", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/tool-prefs/reset",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentToolPrefsData],
+    response_model_exclude_unset=True,
+)
 async def reset_tool_prefs(request: Request):
     """Reset permissions —— 清空全部显式覆盖，所有工具回出厂默认档。"""
     store = get_agent_config_store()
@@ -309,10 +375,15 @@ async def reset_tool_prefs(request: Request):
     logger.info(f"tool approval prefs reset ({removed} overrides cleared, owner UI)")
     payload = _tool_prefs_payload(store)
     payload["removed"] = removed
-    return success_envelope(payload, request=request, source="sqlite")
+    return success_payload(payload, request=request, source="sqlite")
 
 
-@router.put("/send-whitelist", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/send-whitelist",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSendWhitelistData],
+    response_model_exclude_unset=True,
+)
 async def set_send_whitelist(request: Request, body: Optional[dict[str, Any]] = None):
     """写 send 收件人白名单（D2=a：send 唯一的免卡形状）。body = {recipients: [str]}。
 
@@ -328,7 +399,7 @@ async def set_send_whitelist(request: Request, body: Optional[dict[str, Any]] = 
     store = get_agent_config_store()
     store.set_owner_setting(_SEND_WHITELIST_KEY, json.dumps(normalized, ensure_ascii=False))
     logger.info(f"send recipient whitelist updated ({len(normalized)} entries, owner UI)")
-    return success_envelope({"sendWhitelist": normalized}, request=request, source="sqlite")
+    return success_payload({"sendWhitelist": normalized}, request=request, source="sqlite")
 
 
 
@@ -398,7 +469,12 @@ def _policy_rule_dict(r: Any) -> dict[str, Any]:
     }
 
 
-@router.get("/policy/rules", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/policy/rules",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentPolicyRulesListData],
+    response_model_exclude_unset=True,
+)
 async def list_policy_rules(
     request: Request,
     capability: Optional[str] = Query(default=None),
@@ -412,12 +488,18 @@ async def list_policy_rules(
         capability=capability, context_mode=context_mode, agent_id=agent_id
     )
     data = [_policy_rule_dict(r) for r in rules]
-    return success_envelope(
+    return success_payload(
         {"rules": data}, request=request, source="sqlite", meta_extra={"count": len(data)}
     )
 
 
-@router.post("/policy/rules", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/policy/rules",
+    dependencies=[Depends(verify_cf_access)],
+    status_code=201,
+    response_model=SuccessEnvelope[AgentPolicyRuleDto],
+    response_model_exclude_unset=True,
+)
 async def create_policy_rule(request: Request, body: Optional[dict[str, Any]] = None):
     """建一条结构化白名单规则。body = {capability, matcher, contextMode?, note?, agentId?}。
 
@@ -547,10 +629,15 @@ async def create_policy_rule(request: Request, body: Optional[dict[str, Any]] = 
         note=note,
         agent_id=agent_id,
     )
-    return success_envelope(_policy_rule_dict(rule), request=request, source="sqlite", status_code=201)
+    return success_payload(_policy_rule_dict(rule), request=request, source="sqlite")
 
 
-@router.patch("/policy/rules/{rule_id}", dependencies=[Depends(verify_cf_access)])
+@router.patch(
+    "/policy/rules/{rule_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentPolicyRuleDto],
+    response_model_exclude_unset=True,
+)
 async def patch_policy_rule(rule_id: int, request: Request, body: Optional[dict[str, Any]] = None):
     """启用/停用 + 改备注（matcher 不可 patch —— 放宽 = 删旧建新）。不存在 → 404。"""
     raw = body or {}
@@ -563,14 +650,19 @@ async def patch_policy_rule(rule_id: int, request: Request, body: Optional[dict[
     rule = get_agent_config_store().set_policy_rule(rule_id, enabled=enabled, note=note)
     if rule is None:
         raise APIError("E_NOT_FOUND", f"policy rule not found: {rule_id}", http_status=404, source="sqlite")
-    return success_envelope(_policy_rule_dict(rule), request=request, source="sqlite")
+    return success_payload(_policy_rule_dict(rule), request=request, source="sqlite")
 
 
-@router.delete("/policy/rules/{rule_id}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/policy/rules/{rule_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentPolicyRuleDeleteData],
+    response_model_exclude_unset=True,
+)
 async def delete_policy_rule(rule_id: int, request: Request):
     """删一条规则。幂等（不存在 removed=false）。"""
     removed = get_agent_config_store().delete_policy_rule(rule_id)
-    return success_envelope({"id": rule_id, "removed": removed}, request=request, source="sqlite")
+    return success_payload({"id": rule_id, "removed": removed}, request=request, source="sqlite")
 
 
 def _library_path_resolver():
@@ -596,7 +688,12 @@ def _library_path_resolver():
     return _resolve
 
 
-@router.post("/policy/evaluate", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/policy/evaluate",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[PolicyDecisionData],
+    response_model_exclude_unset=True,
+)
 async def evaluate_policy(request: Request, body: Optional[dict[str, Any]] = None):
     """评估一次动作是否命中白名单 → {decision: auto_allow|ask, ruleId}。gateway W1b 的 needsApproval
     前置调用。body = {capability, action, contextMode?, agentId?}。contextMode 缺省/非法 →
@@ -649,4 +746,4 @@ async def evaluate_policy(request: Request, body: Optional[dict[str, Any]] = Non
     result = evaluate(get_agent_config_store(), capability, action, context_mode,
                       agent_id=agent_id, mounted_skills=mounted_skills,
                       library_path_resolver=library_path_resolver)
-    return success_envelope(result, request=request, source="sqlite")
+    return success_payload(result, request=request, source="sqlite")

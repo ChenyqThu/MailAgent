@@ -17,20 +17,37 @@
 
 from __future__ import annotations
 
-import json
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Literal, Optional
+from typing import Any, Callable, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from src.api.app import ERROR_CODE_TO_HTTP, APIError, error_envelope, success_envelope
+from src.api.app import ERROR_CODE_TO_HTTP, APIError, success_payload
 from src.api.auth import verify_local_token
 from src.api.deps import get_repository
+from src.api.schemas import (
+    LibraryEmbedProvidersProbeData,
+    LibraryEmbedStatusData,
+    LibraryFileHistoryEntryDto,
+    LibraryFileHistorySnapshotData,
+    LibraryFileItemDto,
+    LibraryFilePurgeOrTrashData,
+    LibraryFileTextData,
+    LibraryFolderData,
+    LibraryMountRecordData,
+    LibraryPreviewTokenData,
+    LibraryPublishBundleData,
+    LibraryRecentData,
+    LibraryRescanData,
+    LibrarySearchData,
+    LibraryTreeData,
+    SuccessEnvelope,
+)
 from src.api.routers.attachment import (
     _fetch_attachment_text_context,
     _resolve_attachment_for_stream,
@@ -188,24 +205,21 @@ class PreviewTokenRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _conflict_response(exc: LibraryError, request: Request) -> JSONResponse:
-    """带 ``data`` 的错误 envelope（只有 CAS 冲突用）—— 形状由 error_envelope 生成，只补 data。"""
-    base = error_envelope(
-        exc.code, exc.message, http_status=ERROR_CODE_TO_HTTP.get(exc.code, 409), hint=exc.hint, request=request, source=_SOURCE
-    )
-    payload = json.loads(bytes(base.body))
-    payload["data"] = exc.data
-    return JSONResponse(status_code=base.status_code, content=payload)
-
-
-def _run(request: Request, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> JSONResponse:
+def _run(request: Request, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
     try:
         result = fn(*args, **kwargs)
     except LibraryError as exc:
         if exc.data is not None:
-            return _conflict_response(exc, request)
+            raise APIError(
+                exc.code,
+                exc.message,
+                hint=exc.hint,
+                http_status=ERROR_CODE_TO_HTTP.get(exc.code, 409),
+                source=_SOURCE,
+                data=exc.data,
+            ) from exc
         raise APIError(exc.code, exc.message, hint=exc.hint, source=_SOURCE) from exc
-    return success_envelope(result, request=request, source=_SOURCE)
+    return success_payload(result, request=request, source=_SOURCE)
 
 
 def _validate(model: type[BaseModel], payload: Any) -> BaseModel:
@@ -226,13 +240,21 @@ def _require_source(source: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/tree")
+@router.get(
+    "/tree",
+    response_model=SuccessEnvelope[LibraryTreeData],
+    response_model_exclude_unset=True,
+)
 def library_tree(request: Request, service: LibraryService = Depends(get_library_service)):
     """扁平文件夹节点 + 挂载根摘要（无 abs_path）+ 文件总数。"""
     return _run(request, service.tree)
 
 
-@router.get("/folder")
+@router.get(
+    "/folder",
+    response_model=SuccessEnvelope[LibraryFolderData],
+    response_model_exclude_unset=True,
+)
 def library_folder(
     request: Request,
     path: str = Query(""),
@@ -247,7 +269,11 @@ def library_folder(
     return _run(request, service.folder, path, offset=offset, limit=limit, q=q, sort=sort, direction=dir)
 
 
-@router.get("/files")
+@router.get(
+    "/files",
+    response_model=SuccessEnvelope[list[LibraryFileItemDto]],
+    response_model_exclude_unset=True,
+)
 def library_files(
     request: Request,
     ids: str = Query(..., description="逗号分隔的 file_id（design §9.0 批量现查存在性 / 显示名）"),
@@ -262,7 +288,11 @@ def library_files(
     return _run(request, service.files, file_ids)
 
 
-@router.get("/recent")
+@router.get(
+    "/recent",
+    response_model=SuccessEnvelope[LibraryRecentData],
+    response_model_exclude_unset=True,
+)
 def library_recent(
     request: Request,
     limit: int = Query(20, ge=1, le=100),
@@ -273,7 +303,11 @@ def library_recent(
     return _run(request, service.recent, limit=limit)
 
 
-@router.get("/search")
+@router.get(
+    "/search",
+    response_model=SuccessEnvelope[LibrarySearchData],
+    response_model_exclude_unset=True,
+)
 def library_search(
     request: Request,
     q: str = Query(..., min_length=1, max_length=200),
@@ -290,7 +324,11 @@ def library_search(
     return _run(request, service.search, q, limit=limit, mode=mode)
 
 
-@router.get("/embed/status")
+@router.get(
+    "/embed/status",
+    response_model=SuccessEnvelope[LibraryEmbedStatusData],
+    response_model_exclude_unset=True,
+)
 def library_embed_status(request: Request, service: LibraryService = Depends(get_library_service)):
     """语义索引面板：``{model:{available, model_id, repo, approx_bytes, bytes_on_disk},
     index:{files_total, files_indexed, files_pending, chunks}, job:{kind, running, done, total, error, …}|null}``。
@@ -300,7 +338,11 @@ def library_embed_status(request: Request, service: LibraryService = Depends(get
     return _run(request, service.embed_status)
 
 
-@router.post("/embed/download")
+@router.post(
+    "/embed/download",
+    response_model=SuccessEnvelope[LibraryEmbedStatusData],
+    response_model_exclude_unset=True,
+)
 def library_embed_download(request: Request, service: LibraryService = Depends(get_library_service)):
     """下载语义模型权重（约 614 MB）→ 立即返回一份 status，进度经 ``GET /embed/status`` 的 ``job`` 轮询。
 
@@ -309,13 +351,21 @@ def library_embed_download(request: Request, service: LibraryService = Depends(g
     return _run(request, service.start_download_job)
 
 
-@router.post("/embed/cancel")
+@router.post(
+    "/embed/cancel",
+    response_model=SuccessEnvelope[LibraryEmbedStatusData],
+    response_model_exclude_unset=True,
+)
 def library_embed_cancel(request: Request, service: LibraryService = Depends(get_library_service)):
     """取消正在进行的模型下载，保留 ``.part`` 文件供断点续传。无下载作业在跑 → ``E_INVALID_STATE``。"""
     return _run(request, service.cancel_download_job)
 
 
-@router.post("/embed/rebuild")
+@router.post(
+    "/embed/rebuild",
+    response_model=SuccessEnvelope[LibraryEmbedStatusData],
+    response_model_exclude_unset=True,
+)
 def library_embed_rebuild(request: Request, service: LibraryService = Depends(get_library_service)):
     """清掉本模型的全部向量并重新后台建索引（低速队列）；返回一份 status，进度同上。没模型 → ``E_INVALID_STATE``。"""
     return _run(request, service.rebuild_index)
@@ -330,7 +380,11 @@ class EmbedProviderConfigRequest(BaseModel):
     min_score: Optional[float] = None
 
 
-@router.get("/embed/providers/probe")
+@router.get(
+    "/embed/providers/probe",
+    response_model=SuccessEnvelope[LibraryEmbedProvidersProbeData],
+    response_model_exclude_unset=True,
+)
 def library_embed_probe_providers(
     request: Request,
     custom_url: Optional[str] = Query(None),
@@ -340,7 +394,11 @@ def library_embed_probe_providers(
     return _run(request, service.probe_embed_providers, custom_url=custom_url)
 
 
-@router.put("/embed/provider")
+@router.put(
+    "/embed/provider",
+    response_model=SuccessEnvelope[LibraryEmbedStatusData],
+    response_model_exclude_unset=True,
+)
 def library_embed_configure_provider(
     request: Request,
     body: EmbedProviderConfigRequest,
@@ -358,7 +416,11 @@ def library_embed_configure_provider(
     )
 
 
-@router.get("/file/{file_id}")
+@router.get(
+    "/file/{file_id}",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_file(
     request: Request,
     file_id: int,
@@ -369,7 +431,11 @@ def library_file(
     return _run(request, service.file, file_id, max_bytes=max_bytes)
 
 
-@router.get("/file/{file_id}/text")
+@router.get(
+    "/file/{file_id}/text",
+    response_model=SuccessEnvelope[LibraryFileTextData],
+    response_model_exclude_unset=True,
+)
 def library_file_text(
     request: Request,
     file_id: int,
@@ -396,7 +462,11 @@ def library_file_inline(request: Request, file_id: int, service: LibraryService 
     )
 
 
-@router.get("/file/{file_id}/history/{history_id}")
+@router.get(
+    "/file/{file_id}/history/{history_id}",
+    response_model=SuccessEnvelope[LibraryFileHistorySnapshotData],
+    response_model_exclude_unset=True,
+)
 def library_file_history_snapshot(
     request: Request, file_id: int, history_id: int, service: LibraryService = Depends(get_library_service)
 ):
@@ -404,7 +474,11 @@ def library_file_history_snapshot(
     return _run(request, service.history_snapshot, file_id, history_id)
 
 
-@router.get("/file/{file_id}/history")
+@router.get(
+    "/file/{file_id}/history",
+    response_model=SuccessEnvelope[list[LibraryFileHistoryEntryDto]],
+    response_model_exclude_unset=True,
+)
 def library_file_history(request: Request, file_id: int, service: LibraryService = Depends(get_library_service)):
     """最新在前，不带快照正文（``snapshot_bytes`` 代替）。"""
     return _run(request, service.history, file_id)
@@ -435,7 +509,11 @@ def _projection_text_bytes(repo, attachment_id: int, kind: str, status: str, max
     return text, False
 
 
-@router.get("/attachment/{attachment_id}")
+@router.get(
+    "/attachment/{attachment_id}",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_attachment(
     request: Request,
     attachment_id: int,
@@ -449,10 +527,14 @@ def library_attachment(
     except LibraryError as exc:
         raise APIError(exc.code, exc.message, hint=exc.hint, source=_SOURCE) from exc
     item["content"], item["truncated"] = _projection_text_bytes(repo, attachment_id, item["kind"], item["status"], max_bytes)
-    return success_envelope(item, request=request, source=_SOURCE)
+    return success_payload(item, request=request, source=_SOURCE)
 
 
-@router.get("/attachment/{attachment_id}/text")
+@router.get(
+    "/attachment/{attachment_id}/text",
+    response_model=SuccessEnvelope[LibraryFileTextData],
+    response_model_exclude_unset=True,
+)
 def library_attachment_text(
     request: Request,
     attachment_id: int,
@@ -475,7 +557,11 @@ def library_attachment_inline(request: Request, attachment_id: int, repo=Depends
 # ---------------------------------------------------------------------------
 
 
-@router.post("/files")
+@router.post(
+    "/files",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 async def library_create_file(request: Request, service: LibraryService = Depends(get_library_service)):
     """新建 / 上传。JSON ``{parent_path, filename, content, source?, source_ref?, change_note?, actor?}``
     写文本；``application/octet-stream`` + query ``parent_path, filename, source?, source_ref?`` 落二进制。
@@ -509,7 +595,11 @@ async def library_create_file(request: Request, service: LibraryService = Depend
     )
 
 
-@router.put("/file/{file_id}")
+@router.put(
+    "/file/{file_id}",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_write_file(request: Request, file_id: int, body: WriteRequest, service: LibraryService = Depends(get_library_service)):
     """整体覆写，``expected_hash`` CAS：不符 → 409 + 当前 hash / content；``null`` = 新建语义（已存在也 409）。"""
     return _run(
@@ -518,18 +608,30 @@ def library_write_file(request: Request, file_id: int, body: WriteRequest, servi
     )
 
 
-@router.post("/file/{file_id}/append")
+@router.post(
+    "/file/{file_id}/append",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_append_file(request: Request, file_id: int, body: AppendRequest, service: LibraryService = Depends(get_library_service)):
     """只追加（``library_append`` 的服务端面，无 CAS）。"""
     return _run(request, service.append_file, file_id, body.content, actor=_actor(body.actor), change_note=body.change_note)
 
 
-@router.post("/file/{file_id}/move")
+@router.post(
+    "/file/{file_id}/move",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_move_file(request: Request, file_id: int, body: MoveRequest, service: LibraryService = Depends(get_library_service)):
     return _run(request, service.move_file, file_id, body.target_path, actor=_actor(body.actor))
 
 
-@router.delete("/file/{file_id}")
+@router.delete(
+    "/file/{file_id}",
+    response_model=SuccessEnvelope[Union[LibraryFileItemDto, LibraryFilePurgeOrTrashData]],
+    response_model_exclude_unset=True,
+)
 def library_delete_file(
     request: Request,
     file_id: int,
@@ -544,18 +646,30 @@ def library_delete_file(
     return _run(request, service.trash_file, file_id, actor=Actor(kind=actor_kind, agent_id=agent_id))
 
 
-@router.post("/file/{file_id}/restore")
+@router.post(
+    "/file/{file_id}/restore",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_restore_file(request: Request, file_id: int, service: LibraryService = Depends(get_library_service)):
     return _run(request, service.restore_file, file_id)
 
 
-@router.post("/file/{file_id}/rollback")
+@router.post(
+    "/file/{file_id}/rollback",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_rollback_file(request: Request, file_id: int, body: RollbackRequest, service: LibraryService = Depends(get_library_service)):
     """拿快照做一次普通写（同一道 CAS / 写侧强制 / 历史）。"""
     return _run(request, service.rollback, file_id, body.history_id, actor=_actor(body.actor))
 
 
-@router.post("/keep-attachment")
+@router.post(
+    "/keep-attachment",
+    response_model=SuccessEnvelope[LibraryFileItemDto],
+    response_model_exclude_unset=True,
+)
 def library_keep_attachment(
     request: Request,
     body: KeepAttachmentRequest,
@@ -579,7 +693,11 @@ def library_keep_attachment(
     )
 
 
-@router.post("/rescan")
+@router.post(
+    "/rescan",
+    response_model=SuccessEnvelope[LibraryRescanData],
+    response_model_exclude_unset=True,
+)
 def library_rescan(request: Request, body: Optional[RescanRequest] = None, service: LibraryService = Depends(get_library_service)):
     """全量对账 → ``{scanned, added, updated, missing, elapsed_ms}``。"""
     return _run(request, service.rescan, body.mount_id if body is not None else None)
@@ -590,7 +708,11 @@ def library_rescan(request: Request, body: Optional[RescanRequest] = None, servi
 # ---------------------------------------------------------------------------
 
 
-@router.get("/mounts")
+@router.get(
+    "/mounts",
+    response_model=SuccessEnvelope[list[LibraryMountRecordData]],
+    response_model_exclude_unset=True,
+)
 def library_mounts(
     request: Request,
     include_unmounted: bool = Query(False),
@@ -599,17 +721,29 @@ def library_mounts(
     return _run(request, service.mounts, include_unmounted=include_unmounted)
 
 
-@router.post("/mounts")
+@router.post(
+    "/mounts",
+    response_model=SuccessEnvelope[LibraryMountRecordData],
+    response_model_exclude_unset=True,
+)
 def library_add_mount(request: Request, body: MountCreateRequest, service: LibraryService = Depends(get_library_service)):
     return _run(request, service.add_mount, body.abs_path, label=body.label, mode=body.mode)
 
 
-@router.patch("/mounts/{mount_id}")
+@router.patch(
+    "/mounts/{mount_id}",
+    response_model=SuccessEnvelope[LibraryMountRecordData],
+    response_model_exclude_unset=True,
+)
 def library_patch_mount(request: Request, mount_id: int, body: MountPatchRequest, service: LibraryService = Depends(get_library_service)):
     return _run(request, service.patch_mount, mount_id, label=body.label, mode=body.mode)
 
 
-@router.delete("/mounts/{mount_id}")
+@router.delete(
+    "/mounts/{mount_id}",
+    response_model=SuccessEnvelope[LibraryMountRecordData],
+    response_model_exclude_unset=True,
+)
 def library_remove_mount(request: Request, mount_id: int, service: LibraryService = Depends(get_library_service)):
     """卸载：挂载行标 unmounted、文件行标 missing、清文本 / FTS；不删行、不动磁盘。"""
     return _run(request, service.remove_mount, mount_id)
@@ -620,7 +754,11 @@ def library_remove_mount(request: Request, mount_id: int, service: LibraryServic
 # ---------------------------------------------------------------------------
 
 
-@router.post("/artifacts/preview-token")
+@router.post(
+    "/artifacts/preview-token",
+    response_model=SuccessEnvelope[LibraryPreviewTokenData],
+    response_model_exclude_unset=True,
+)
 def library_issue_preview_token(
     request: Request,
     body: PreviewTokenRequest,
@@ -639,7 +777,11 @@ def library_issue_preview_token(
     )
 
 
-@router.post("/artifacts/publish-bundle")
+@router.post(
+    "/artifacts/publish-bundle",
+    response_model=SuccessEnvelope[LibraryPublishBundleData],
+    response_model_exclude_unset=True,
+)
 async def library_publish_artifact_bundle(
     request: Request,
     body: PublishBundleRequest,
@@ -667,7 +809,7 @@ async def library_publish_artifact_bundle(
         raise APIError(exc.code, str(exc), http_status=exc.http_status, source=_SOURCE) from exc
     except ConnectorError as exc:
         raise APIError("E_REMOTE_ERROR", str(exc), source=_SOURCE) from exc
-    return success_envelope(result, request=request, source=_SOURCE)
+    return success_payload(result, request=request, source=_SOURCE)
 
 
 def _serve_preview_file(request: Request, token: str, rel_path: str) -> FileResponse:

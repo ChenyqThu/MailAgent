@@ -52,9 +52,21 @@ from src.agents.trigger import (
     parse_trigger_set,
     trigger_v2_enabled,
 )
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access, verify_local_token
 from src.api.deps import get_job_repo, get_report_store, get_repository
+from src.api.schemas import (
+    AgentRunApprovalStateData,
+    AgentRunCallEnqueueData,
+    AgentRunCancelData,
+    AgentRunHistoryItemData,
+    AgentRunLogCreateData,
+    AgentRunLogStepsData,
+    AgentRunPendingCountData,
+    AgentRunSpecData,
+    AgentToolOptionsData,
+    SuccessEnvelope,
+)
 from src.notify.center import NotifyCenter
 from src.project_progress.agent_config import PROJECT_PROGRESS_AGENT_ID
 from src.sync.async_jobs import AsyncJob
@@ -541,7 +553,12 @@ def _assemble_spec(job: AsyncJob) -> dict[str, Any]:
 # ── 端点 ─────────────────────────────────────────────────────────────────────────
 
 
-@router.get("/{job_id:int}/spec", dependencies=[Depends(verify_local_token)])
+@router.get(
+    "/{job_id:int}/spec",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[AgentRunSpecData],
+    response_model_exclude_unset=True,
+)
 async def get_run_spec(request: Request, job_id: int):
     """gateway 回拉 agent_run 权威 spec（原子 CAS one-shot，凭 X-Claim-Token）。
 
@@ -573,14 +590,19 @@ async def get_run_spec(request: Request, job_id: int):
         )
     assert job is not None  # code=='ok' ⇒ job 非空（CAS 契约）
     spec = _assemble_spec(job)
-    return success_envelope(spec, request=request, source="agent-runs")
+    return success_payload(spec, request=request, source="agent-runs")
 
 
 class _ApprovalStateBody(BaseModel):
     state: Literal["approved", "rejected"]
 
 
-@router.post("/{job_id:int}/approval-state", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/{job_id:int}/approval-state",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[AgentRunApprovalStateData],
+    response_model_exclude_unset=True,
+)
 async def set_approval_state(request: Request, job_id: int, body: _ApprovalStateBody):
     """岛 resume 终局后回写 agent_run 的 ``result_json.approval_state``（ADR D4, P1-4）。
 
@@ -620,7 +642,7 @@ async def set_approval_state(request: Request, job_id: int, body: _ApprovalState
         NotifyCenter(get_job_repo().db_path).resolve_by_dedupe(f"agent_run_paused:{job_id}")
     except Exception:
         logger.warning(f"approval-state settle: resolve_by_dedupe failed for job {job_id}")
-    return success_envelope(
+    return success_payload(
         {"jobId": job_id, "approvalState": body.state, "idempotent": code == "idempotent"},
         request=request, source="agent-runs",
     )
@@ -790,7 +812,12 @@ class _RunLogBody(BaseModel):
     steps: list[_RunLogStepBody] = []
 
 
-@router.post("/run-log", dependencies=[Depends(verify_local_token)])
+@router.post(
+    "/run-log",
+    dependencies=[Depends(verify_local_token)],
+    response_model=SuccessEnvelope[AgentRunLogCreateData],
+    response_model_exclude_unset=True,
+)
 async def post_run_log(request: Request, body: _RunLogBody):
     """gateway → 一行 ``agent_run_log``（g1 群聊：群成员的 spoke turn 镜像进团队页执行记录）。
 
@@ -834,10 +861,15 @@ async def post_run_log(request: Request, body: _RunLogBody):
         error=body.error,
         steps=[step.model_dump(exclude_none=False) for step in body.steps],
     )
-    return success_envelope({"runLogId": run_log_id}, request=request, source="agent-runs")
+    return success_payload({"runLogId": run_log_id}, request=request, source="agent-runs")
 
 
-@router.get("/run-log/{run_log_id:int}/steps", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/run-log/{run_log_id:int}/steps",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentRunLogStepsData],
+    response_model_exclude_unset=True,
+)
 async def get_run_log_steps(request: Request, run_log_id: int):
     """一次 run_log 执行的步骤明细（团队页把它合成 transcript 形态渲染）。
 
@@ -856,14 +888,19 @@ async def get_run_log_steps(request: Request, run_log_id: int):
             "E_NOT_FOUND", f"run log {run_log_id} not found",
             http_status=404, source="agent-runs",
         )
-    return success_envelope(
+    return success_payload(
         {"steps": list_run_steps(db_path, run_log_id)},
         request=request,
         source="agent-runs",
     )
 
 
-@router.post("/call", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/call",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentRunCallEnqueueData],
+    response_model_exclude_unset=True,
+)
 async def enqueue_agent_call(request: Request, body: AgentCallEnqueueBody):
     _require_flag()
     if not body.fire_key.startswith("agent-call:"):
@@ -890,7 +927,7 @@ async def enqueue_agent_call(request: Request, body: AgentCallEnqueueBody):
     )
     job = get_job_repo().get(job_id)
     params = job.params if job and isinstance(job.params, dict) else {}
-    return success_envelope(
+    return success_payload(
         {
             "jobId": job_id,
             "wasCreated": was_created,
@@ -901,7 +938,12 @@ async def enqueue_agent_call(request: Request, body: AgentCallEnqueueBody):
     )
 
 
-@router.get("/{job_id:int}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/{job_id:int}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentRunHistoryItemData],
+    response_model_exclude_unset=True,
+)
 async def get_agent_run(request: Request, job_id: int):
     _require_flag()
     job = get_job_repo().get(job_id)
@@ -927,10 +969,15 @@ async def get_agent_run(request: Request, job_id: int):
         else:
             item["finalAnswer"] = None
             item["finalAnswerTruncated"] = False
-    return success_envelope(item, request=request, source="agent-runs")
+    return success_payload(item, request=request, source="agent-runs")
 
 
-@router.post("/{job_id:int}/cancel", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/{job_id:int}/cancel",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentRunCancelData],
+    response_model_exclude_unset=True,
+)
 async def cancel_agent_run(request: Request, job_id: int):
     _require_flag()
     repo = get_job_repo()
@@ -954,9 +1001,9 @@ async def cancel_agent_run(request: Request, job_id: int):
             )
         except Exception:
             pass
-        return success_envelope({"cancelled": True}, request=request, source="agent-runs")
+        return success_payload({"cancelled": True}, request=request, source="agent-runs")
     current = repo.get(job_id)
-    return success_envelope(
+    return success_payload(
         {
             "cancelled": False,
             "state": _run_history_item(current)["state"] if current else "failed",
@@ -1007,7 +1054,12 @@ def _annotate_auto_whitelist(items: list[dict[str, Any]]) -> None:
             it["autoWhitelistedBreakdown"] = None
 
 
-@router.get("/tool-options", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/tool-options",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentToolOptionsData],
+    response_model_exclude_unset=True,
+)
 async def get_tool_options(request: Request):
     """Settings per-agent 工具白名单编辑面的选项源（S5 W4a，ADR-004 §5.1）。
 
@@ -1018,7 +1070,7 @@ async def get_tool_options(request: Request):
     调用面）；flag off → 404（S4 纪律）。
     """
     _require_flag()
-    return success_envelope(
+    return success_payload(
         {
             "tools": [{"name": n, "class": c} for n, c in HEADLESS_TOOL_OPTIONS],
             "defaults": list(DEFAULT_CUSTOM_AGENT_ALLOWED_TOOLS),
@@ -1028,7 +1080,12 @@ async def get_tool_options(request: Request):
     )
 
 
-@router.get("/pending-count", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/pending-count",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentRunPendingCountData],
+    response_model_exclude_unset=True,
+)
 async def get_pending_count(request: Request):
     """全局 + per-agent 待审批（``paused_pending``）计数（S6 W1，P5 红点链轮询数据源）。
 
@@ -1047,14 +1104,19 @@ async def get_pending_count(request: Request):
     for it in items:
         if it["state"] == "paused_pending":
             by_agent[it["agentId"]] = by_agent.get(it["agentId"], 0) + 1
-    return success_envelope(
+    return success_payload(
         {"total": sum(by_agent.values()), "byAgent": by_agent},
         request=request,
         source="agent-runs",
     )
 
 
-@router.get("", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[list[AgentRunHistoryItemData]],
+    response_model_exclude_unset=True,
+)
 async def list_agent_runs(
     request: Request,
     agent_id: Optional[str] = Query(None, alias="agentId"),
@@ -1151,7 +1213,7 @@ async def list_agent_runs(
     if state is not None:
         items = [it for it in items if it["state"] == state]
     _annotate_auto_whitelist(items)
-    return success_envelope(
+    return success_payload(
         items,
         request=request,
         source="agent-runs",

@@ -12,8 +12,28 @@ from starlette.concurrency import run_in_threadpool
 
 from src.agent_config.projections import resolved_skills
 from src.agent_config.store import INSTALLABLE_SOURCE_TYPES
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    AgentSkillConfigData,
+    AgentSkillConfirmData,
+    AgentSkillDocData,
+    AgentSkillEnabledData,
+    AgentSkillEntrypointsListData,
+    AgentSkillFetchPreviewData,
+    AgentSkillInstallData,
+    AgentSkillResourceData,
+    AgentSkillSecretDeleteData,
+    AgentSkillSecretSetData,
+    AgentSkillSecretsListData,
+    AgentSkillsListData,
+    AgentSkillTrustDto,
+    AgentSkillTrustListData,
+    AgentSkillTrustRevokeData,
+    AgentSkillUninstallData,
+    AgentSkillUpdatesData,
+    SuccessEnvelope,
+)
 from src.api.routers.agent_common import (
     _manifest_skill_names,
     _pack_api_error,
@@ -30,18 +50,28 @@ def _agent_facade():
     return m
 
 
-@router.get("/skills", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillsListData],
+    response_model_exclude_unset=True,
+)
 async def list_agent_skills(request: Request):
     """Settings 面的解析后 skill 列表：manifest skill ⋈ store 启用覆盖 + source_type。"""
     from src.skills.registry import build_manifest
 
     store = get_agent_config_store()
     data = resolved_skills(build_manifest(None).skills, store)
-    return success_envelope({"skills": data}, request=request, source="sqlite",
+    return success_payload({"skills": data}, request=request, source="sqlite",
                             meta_extra={"count": len(data)})
 
 
-@router.get("/skills/entrypoints", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/entrypoints",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillEntrypointsListData],
+    response_model_exclude_unset=True,
+)
 async def list_skill_entrypoints(request: Request):
     """Settings per-agent「自动化策略」exec 规则构造器的数据源（S5 W5b，ADR-004 D5）。
 
@@ -71,11 +101,16 @@ async def list_skill_entrypoints(request: Request):
             "files": sorted(files.keys()),
         })
     out.sort(key=lambda x: x["name"])
-    return success_envelope({"skills": out}, request=request, source="sqlite",
+    return success_payload({"skills": out}, request=request, source="sqlite",
                             meta_extra={"count": len(out)})
 
 
-@router.get("/skills/updates", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/updates",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillUpdatesData],
+    response_model_exclude_unset=True,
+)
 async def check_agent_skill_updates(
     request: Request,
     force: bool = Query(False),
@@ -85,7 +120,7 @@ async def check_agent_skill_updates(
 
     store = get_agent_config_store()
     data = await run_in_threadpool(check_skill_updates, store, force=force)
-    return success_envelope(data, request=request, source="sqlite")
+    return success_payload(data, request=request, source="sqlite")
 
 
 def _skill_trust_dict(trust: Any, current_hash: Optional[str]) -> dict[str, Any]:
@@ -132,7 +167,12 @@ def _validated_trust_policy(raw: Any) -> dict[str, Any]:
     return policy
 
 
-@router.get("/skills/{name}/trust", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/{name}/trust",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillTrustListData],
+    response_model_exclude_unset=True,
+)
 async def list_skill_trust(name: str, request: Request):
     _require_skill_creator()
     store = get_agent_config_store()
@@ -140,7 +180,7 @@ async def list_skill_trust(name: str, request: Request):
     if row is None:
         raise APIError("E_NOT_FOUND", f"skill not installed: {name}", http_status=404, source="sqlite")
     trusts = [_skill_trust_dict(item, row.package_hash) for item in store.list_skill_trust(name)]
-    return success_envelope(
+    return success_payload(
         {"skillName": name, "currentPackageHash": row.package_hash, "trusts": trusts},
         request=request,
         source="sqlite",
@@ -148,7 +188,12 @@ async def list_skill_trust(name: str, request: Request):
     )
 
 
-@router.post("/skills/{name}/trust", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/{name}/trust",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillTrustDto],
+    response_model_exclude_unset=True,
+)
 async def grant_skill_trust(name: str, request: Request, body: Optional[dict[str, Any]] = None):
     _require_skill_creator()
     raw = body or {}
@@ -174,20 +219,30 @@ async def grant_skill_trust(name: str, request: Request, body: Optional[dict[str
     if rel is None or rel not in files:
         raise APIError("E_INVALID_ARG", "entrypoint is not in the current skill file manifest", http_status=400, source="sqlite")
     trust = store.grant_skill_trust(uuid.uuid4().hex, name, row.package_hash, rp, policy)
-    return success_envelope(_skill_trust_dict(trust, row.package_hash), request=request, source="sqlite")
+    return success_payload(_skill_trust_dict(trust, row.package_hash), request=request, source="sqlite")
 
 
-@router.delete("/skills/{name}/trust/{trust_id}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/skills/{name}/trust/{trust_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillTrustRevokeData],
+    response_model_exclude_unset=True,
+)
 async def revoke_skill_trust(name: str, trust_id: str, request: Request):
     _require_skill_creator()
     store = get_agent_config_store()
     if not any(item.id == trust_id for item in store.list_skill_trust(name)):
         raise APIError("E_NOT_FOUND", f"skill trust not found: {trust_id}", http_status=404, source="sqlite")
     revoked = store.revoke_skill_trust(trust_id)
-    return success_envelope({"id": trust_id, "revoked": revoked}, request=request, source="sqlite")
+    return success_payload({"id": trust_id, "revoked": revoked}, request=request, source="sqlite")
 
 
-@router.post("/skills/{name}/enabled", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/{name}/enabled",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillEnabledData],
+    response_model_exclude_unset=True,
+)
 async def set_skill_enabled(name: str, request: Request, body: Optional[dict[str, Any]] = None):
     """启用/禁用一个 skill（builtin 懒建覆盖行 / installed 更新行）。body = {enabled: bool}。"""
     raw = body or {}
@@ -202,10 +257,16 @@ async def set_skill_enabled(name: str, request: Request, body: Optional[dict[str
     existing = store.get_skill(name)
     source_type = existing.source_type if existing else "builtin"
     store.set_enabled(name, enabled, source_type=source_type)
-    return success_envelope({"name": name, "enabled": enabled}, request=request, source="sqlite")
+    return success_payload({"name": name, "enabled": enabled}, request=request, source="sqlite")
 
 
-@router.post("/skills", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills",
+    dependencies=[Depends(verify_cf_access)],
+    status_code=201,
+    response_model=SuccessEnvelope[AgentSkillInstallData],
+    response_model_exclude_unset=True,
+)
 async def install_agent_skill(request: Request, body: Optional[dict[str, Any]] = None):
     """安装一个用户来源 skill。body = {name, sourceType, manifest, version?, sourceUri?,
     grantedScopes?, packageHash?, trusted?, enabled?}。grantedScopes 写时校验 ⊆ KNOWN_SCOPES。"""
@@ -238,9 +299,9 @@ async def install_agent_skill(request: Request, body: Optional[dict[str, Any]] =
         )
     except ValueError as exc:  # 非法 scope / source_type
         raise APIError("E_INVALID_ARG", str(exc), http_status=400, source="sqlite") from exc
-    return success_envelope(
+    return success_payload(
         {"name": skill.skill_name, "sourceType": skill.source_type},
-        request=request, source="sqlite", status_code=201,
+        request=request, source="sqlite",
     )
 
 
@@ -264,7 +325,12 @@ def _full_uninstall(name: str) -> dict[str, Any]:
     }
 
 
-@router.delete("/skills/{name}", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/skills/{name}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillUninstallData],
+    response_model_exclude_unset=True,
+)
 async def uninstall_agent_skill(name: str, request: Request):
     """卸载一个 skill 行。**deprecated-for-packs**（W4 收口，W2 review P2-2）：pack 安装行
     （判据 = ``files_json`` 非空 —— 只有供应链 confirm 会写它；document/mcp 声明行与 builtin
@@ -274,9 +340,9 @@ async def uninstall_agent_skill(name: str, request: Request):
     store = get_agent_config_store()
     existing = store.get_skill(name)
     if existing is not None and existing.files_json:
-        return success_envelope(_full_uninstall(name), request=request, source="sqlite")
+        return success_payload(_full_uninstall(name), request=request, source="sqlite")
     removed = store.uninstall_skill(name)
-    return success_envelope({"name": name, "removed": removed}, request=request, source="sqlite")
+    return success_payload({"name": name, "removed": removed}, request=request, source="sqlite")
 
 
 # ── skill 供应链（S2 W2 —— 两段式安装：fetch → confirm，+ 全清理 uninstall）─────────────────
@@ -337,7 +403,12 @@ def _build_fetch_preview(res: Any, store: Any) -> dict[str, Any]:
     return preview
 
 
-@router.post("/skills/fetch", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/fetch",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillFetchPreviewData],
+    response_model_exclude_unset=True,
+)
 async def fetch_agent_skill(request: Request, body: Optional[dict[str, Any]] = None):
     """两段式第一段：下载（GitHub/npm/URL）/ 导入（本地 zip/tgz 或目录）skill 包 → quarantine →
     manifest v2 校验 + hash。**不安装**（仅落 quarantine）。body = {sourceUrl? | localPath?, skillName?}。"""
@@ -372,10 +443,16 @@ async def fetch_agent_skill(request: Request, body: Optional[dict[str, Any]] = N
     except PackError as exc:
         raise _pack_api_error(exc) from exc
 
-    return success_envelope(_build_fetch_preview(res, get_agent_config_store()), request=request, source="sqlite")
+    return success_payload(_build_fetch_preview(res, get_agent_config_store()), request=request, source="sqlite")
 
 
-@router.post("/skills/confirm", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/confirm",
+    dependencies=[Depends(verify_cf_access)],
+    status_code=201,
+    response_model=SuccessEnvelope[AgentSkillConfirmData],
+    response_model_exclude_unset=True,
+)
 async def confirm_agent_skill(request: Request, body: Optional[dict[str, Any]] = None):
     """两段式第二段：按 quarantineId **重算** quarantine content 的 hash 比对 owner 批准的事实
     （expectedPackageHash + expectedFiles，TOCTOU 防 preview→落盘间被替换）→ 落 agent_skills 行 →
@@ -432,15 +509,19 @@ async def confirm_agent_skill(request: Request, body: Optional[dict[str, Any]] =
         raise APIError(exc.code, exc.message, http_status=exc.http_status, source="sqlite") from exc
 
     invalidate_skill_update_cache()
-    return success_envelope(
+    return success_payload(
         {"name": result.name, "sourceType": result.source_type, "packageHash": result.package_hash},
         request=request,
         source="sqlite",
-        status_code=201,
     )
 
 
-@router.post("/skills/{name}/update/prepare", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/{name}/update/prepare",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillFetchPreviewData],
+    response_model_exclude_unset=True,
+)
 async def prepare_agent_skill_update(name: str, request: Request):
     """按已安装 skill 存盘的 sourceUri / localPath 重新拉取到 quarantine 并返回 upgrade preview。"""
     from src.skills.pack_fetch import fetch_pack
@@ -471,7 +552,7 @@ async def prepare_agent_skill_update(name: str, request: Request):
     except PackError as exc:
         raise _pack_api_error(exc) from exc
 
-    return success_envelope(_build_fetch_preview(res, store), request=request, source="sqlite")
+    return success_payload(_build_fetch_preview(res, store), request=request, source="sqlite")
 
 
 # ── per-skill 密钥（S2 W3 —— Settings 后端；UI 是 W4）──────────────────────────────────
@@ -481,18 +562,26 @@ async def prepare_agent_skill_update(name: str, request: Request):
 # （防覆盖执行环境 / 冒充全局密钥），skill 存在性对齐 set_skill_enabled 的 manifest 校验。
 
 
-@router.get("/skills/{name}/secrets", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/{name}/secrets",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillSecretsListData],
+    response_model_exclude_unset=True,
+)
 async def list_skill_secrets(name: str, request: Request):
     """列一个 skill 已存储的密钥 —— **只名字 + updatedAt，永无值**（Settings 抽屉 write-only 蒙版）。"""
     meta = get_agent_config_store().skill_secret_meta(name)
     data = [{"name": n, "updatedAt": ts} for n, ts in meta]
-    return success_envelope(
+    return success_payload(
         {"secrets": data}, request=request, source="sqlite", meta_extra={"count": len(data)}
     )
 
 
 @router.put(
-    "/skills/{name}/secrets/{secret_name}", dependencies=[Depends(verify_cf_access)]
+    "/skills/{name}/secrets/{secret_name}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillSecretSetData],
+    response_model_exclude_unset=True,
 )
 async def set_skill_secret(
     name: str, secret_name: str, request: Request, body: Optional[dict[str, Any]] = None
@@ -514,14 +603,17 @@ async def set_skill_secret(
                        http_status=400, source="sqlite")
     set_secret(name, secret_name, value)  # 值不进响应/日志
     meta = dict(get_agent_config_store().skill_secret_meta(name))
-    return success_envelope(
+    return success_payload(
         {"name": name, "secretName": secret_name, "updatedAt": meta.get(secret_name)},
         request=request, source="sqlite",
     )
 
 
 @router.delete(
-    "/skills/{name}/secrets/{secret_name}", dependencies=[Depends(verify_cf_access)]
+    "/skills/{name}/secrets/{secret_name}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillSecretDeleteData],
+    response_model_exclude_unset=True,
 )
 async def delete_skill_secret(name: str, secret_name: str, request: Request):
     """删一个 per-skill 密钥。幂等（无行 removed=false）。secret 名过校验（防畸形 path 触发 500）。"""
@@ -532,13 +624,18 @@ async def delete_skill_secret(name: str, secret_name: str, request: Request):
     if reason:
         raise APIError("E_INVALID_ARG", reason, http_status=400, source="sqlite")
     removed = delete_secret(name, secret_name)
-    return success_envelope(
+    return success_payload(
         {"name": name, "secretName": secret_name, "removed": removed},
         request=request, source="sqlite",
     )
 
 
-@router.post("/skills/uninstall", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/uninstall",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillUninstallData],
+    response_model_exclude_unset=True,
+)
 async def uninstall_agent_skill_full(request: Request, body: Optional[dict[str, Any]] = None):
     """全清理卸载（S2 W2）：删 agent_skills 行 + 删 <skills>/<name>/ 落盘目录 + 删 skill_secrets 行。
     body = {name}。密钥 Keychain master key 不动（W3 拥有加解密生命周期）。幂等。W4 起清理集
@@ -547,13 +644,18 @@ async def uninstall_agent_skill_full(request: Request, body: Optional[dict[str, 
     name = raw.get("name")
     if not isinstance(name, str) or not name.strip():
         raise APIError("E_INVALID_ARG", "body.name is required", http_status=400, source="sqlite")
-    return success_envelope(_full_uninstall(name.strip()), request=request, source="sqlite")
+    return success_payload(_full_uninstall(name.strip()), request=request, source="sqlite")
 
 
 # ── skill 供应链读面（S2 W4 —— 审批卡服务端事实渲染 + skill_read 文档 + per-skill 配置）────────
 
 
-@router.get("/skills/quarantine/{qid}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/quarantine/{qid}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillFetchPreviewData],
+    response_model_exclude_unset=True,
+)
 async def get_quarantine_facts(qid: str, request: Request):
     """SkillInstallConfirmCard 的服务端事实源（ADR-002 §4：模型无法在卡上谎报包内容）——按
     quarantine_id **重算** ``verify_content_dir``（卡上 hash = 盘上真相，非读 meta 缓存），返回
@@ -578,7 +680,7 @@ async def get_quarantine_facts(qid: str, request: Request):
     secret_names = [
         s.get("name") for s in (m.get("secrets") or []) if isinstance(s, dict) and s.get("name")
     ]
-    return success_envelope(
+    return success_payload(
         {
             "quarantineId": qid,
             "sourceType": meta.get("source_type"),
@@ -623,7 +725,12 @@ def _installed_skill_dir(name: str) -> str:
     return d
 
 
-@router.get("/skills/{name}/doc", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/{name}/doc",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDocData],
+    response_model_exclude_unset=True,
+)
 async def get_skill_doc(name: str, request: Request):
     """读一个已落盘 skill 的 SKILL.md **原文**（W4 ``skill_read`` 工具的数据源）。第三方文本的
     围栏（``UNTRUSTED_SKILL_DOC`` + 32KB 截断 + 警示头）是 TS 壳进模型上下文时的职责 —— 本端点
@@ -662,7 +769,7 @@ def _skill_doc_envelope(name: str, path: str, *, install_dir: Optional[str], sou
         raise APIError("E_INTERNAL", f"cannot read skill doc: {exc}", http_status=500, source="sqlite") from exc
     truncated = len(raw) > _SKILL_DOC_CAP_BYTES
     content = raw[:_SKILL_DOC_CAP_BYTES].decode("utf-8", errors="replace")
-    return success_envelope(
+    return success_payload(
         {
             "name": name,
             "content": content,
@@ -675,7 +782,12 @@ def _skill_doc_envelope(name: str, path: str, *, install_dir: Optional[str], sou
     )
 
 
-@router.get("/skills/{name}/resource", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/{name}/resource",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillResourceData],
+    response_model_exclude_unset=True,
+)
 async def get_skill_resource(
     name: str,
     request: Request,
@@ -702,10 +814,15 @@ async def get_skill_resource(
         )
     except PackError as exc:
         raise APIError(exc.code, exc.message, http_status=exc.http_status, source="sqlite") from exc
-    return success_envelope(payload, request=request, source="sqlite")
+    return success_payload(payload, request=request, source="sqlite")
 
 
-@router.get("/skills/{name}/config", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/{name}/config",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillConfigData],
+    response_model_exclude_unset=True,
+)
 async def get_skill_config(name: str, request: Request):
     """读一个已安装 skill 的非敏感配置 ``<skills>/<name>/config.json``（明文 owner 面，脚本共读；
     密钥**不在**这 —— 密钥走 W3 的 secrets 端点/Fernet）。skill 目录不存在 → 404；无 config.json
@@ -723,10 +840,15 @@ async def get_skill_config(name: str, request: Request):
                 config = data
         except (OSError, json.JSONDecodeError):
             config = {}  # 坏文件 → 空配置（owner 可 PUT 覆盖修复）
-    return success_envelope({"name": name, "config": config}, request=request, source="sqlite")
+    return success_payload({"name": name, "config": config}, request=request, source="sqlite")
 
 
-@router.put("/skills/{name}/config", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/skills/{name}/config",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillConfigData],
+    response_model_exclude_unset=True,
+)
 async def put_skill_config(name: str, request: Request, body: Optional[dict[str, Any]] = None):
     """写一个已安装 skill 的非敏感配置（整体覆盖 ``config.json``）。body 必须是 JSON object 且
     序列化 ≤64KB；skill 目录不存在 → 404。"""
@@ -748,6 +870,6 @@ async def put_skill_config(name: str, request: Request, body: Optional[dict[str,
             f.write(serialized)
     except OSError as exc:
         raise APIError("E_INTERNAL", f"cannot write config: {exc}", http_status=500, source="sqlite") from exc
-    return success_envelope({"name": name, "config": body}, request=request, source="sqlite")
+    return success_payload({"name": name, "config": body}, request=request, source="sqlite")
 
 

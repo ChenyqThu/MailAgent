@@ -15,9 +15,17 @@ from src.agent_config.store import (
     STORABLE_DOC_NAMES,
 )
 from src.agent_config.projections import skills_doc_projection
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.routers.agent_common import resolve_agent_config_store as get_agent_config_store
+from src.api.schemas import (
+    AgentAssistantIdentityData,
+    AgentModeData,
+    AgentProfileDocData,
+    AgentProfileDocsListData,
+    AgentProfileHistoryListData,
+    SuccessEnvelope,
+)
 
 from loguru import logger
 
@@ -107,22 +115,32 @@ def _skills_projection() -> str:
         return skills_doc_projection([])
 
 
-@router.get("/profile/docs", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/profile/docs",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentProfileDocsListData],
+    response_model_exclude_unset=True,
+)
 async def list_profile_docs(request: Request):
     """列出全部文档：4 份可信身份 + memory.md（可编辑，带预算，seed-on-read）+ SKILLS 投影。"""
     store = get_agent_config_store()
     docs = [_editable_doc_dict(d) for d in store.list_profile_docs()]  # soul/agent/rules/user
     docs.append(_memory_doc_dict(store.get_profile_doc(MEMORY_DOC_NAME)))
     docs.append(_projection_doc_dict("skills", _skills_projection()))
-    return success_envelope({"docs": docs}, request=request, source="sqlite",
+    return success_payload({"docs": docs}, request=request, source="sqlite",
                             meta_extra={"count": len(docs)})
 
 
-@router.get("/profile/docs/{name}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/profile/docs/{name}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentProfileDocData],
+    response_model_exclude_unset=True,
+)
 async def get_profile_doc(name: str, request: Request):
     """读单个文档。skills → 投影；soul/agent/rules/user/memory → store（seed-on-read）。"""
     if name == "skills":
-        return success_envelope(_projection_doc_dict("skills", _skills_projection()),
+        return success_payload(_projection_doc_dict("skills", _skills_projection()),
                                 request=request, source="sqlite")
     if name not in STORABLE_DOC_NAMES:
         raise APIError(
@@ -133,13 +151,18 @@ async def get_profile_doc(name: str, request: Request):
         )
     doc = get_agent_config_store().get_profile_doc(name)
     if name == MEMORY_DOC_NAME:
-        return success_envelope(_memory_doc_dict(doc), request=request, source="sqlite")
-    return success_envelope(
+        return success_payload(_memory_doc_dict(doc), request=request, source="sqlite")
+    return success_payload(
         _editable_doc_with_default(name, doc), request=request, source="sqlite"
     )
 
 
-@router.get("/profile/history", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/profile/history",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentProfileHistoryListData],
+    response_model_exclude_unset=True,
+)
 async def list_profile_history(
     request: Request,
     doc_name: Optional[str] = Query(None, alias="docName"),
@@ -167,14 +190,19 @@ async def list_profile_history(
         }
         for e in entries
     ]
-    return success_envelope({"history": data}, request=request, source="sqlite",
+    return success_payload({"history": data}, request=request, source="sqlite",
                             meta_extra={"count": len(data)})
 
 
 # ── profile 写（PR6 —— agent/用户经确认编辑 SOUL/AGENT/RULES/USER + rollback）──────────
 
 
-@router.post("/profile/docs/{name}", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/profile/docs/{name}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentProfileDocData],
+    response_model_exclude_unset=True,
+)
 async def write_profile_doc(name: str, request: Request, body: Optional[dict[str, Any]] = None):
     """覆盖一个可编辑文档（SOUL/AGENT/RULES/USER/memory）。RULES.md 过 validator（deny-list
     拦截露骨的安全颠覆指令）；memory.md 过硬字符预算（恒注入每轮 prompt，拒超预算防撑爆）。
@@ -223,13 +251,18 @@ async def write_profile_doc(name: str, request: Request, body: Optional[dict[str
         session_id=raw.get("sessionId"), message_id=raw.get("messageId"),
     )
     if name == MEMORY_DOC_NAME:
-        return success_envelope(_memory_doc_dict(doc), request=request, source="sqlite")
-    return success_envelope(
+        return success_payload(_memory_doc_dict(doc), request=request, source="sqlite")
+    return success_payload(
         _editable_doc_with_default(name, doc), request=request, source="sqlite"
     )
 
 
-@router.post("/profile/docs/{name}/rollback", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/profile/docs/{name}/rollback",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentProfileDocData],
+    response_model_exclude_unset=True,
+)
 async def rollback_profile_doc(name: str, request: Request, body: Optional[dict[str, Any]] = None):
     """把文档回滚到某历史版本（按 targetHash 定位 content_snapshot）。body = {targetHash, updatedBy?}。
 
@@ -254,8 +287,8 @@ async def rollback_profile_doc(name: str, request: Request, body: Optional[dict[
         # S1 R2 — RULES 回滚目标含越权指令（store 层 validate_rules_content 拒）→ 400。
         raise APIError("E_INVALID_ARG", str(exc), http_status=400, source="sqlite") from exc
     if name == MEMORY_DOC_NAME:
-        return success_envelope(_memory_doc_dict(doc), request=request, source="sqlite")
-    return success_envelope(
+        return success_payload(_memory_doc_dict(doc), request=request, source="sqlite")
+    return success_payload(
         _editable_doc_with_default(name, doc), request=request, source="sqlite"
     )
 
@@ -313,13 +346,23 @@ def _read_assistant_identity() -> dict[str, Any]:
     }
 
 
-@router.get("/assistant-identity", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/assistant-identity",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentAssistantIdentityData],
+    response_model_exclude_unset=True,
+)
 async def get_assistant_identity(request: Request):
     """读主 agent 身份（名字 + 头像）。"""
-    return success_envelope(_read_assistant_identity(), request=request, source="sqlite")
+    return success_payload(_read_assistant_identity(), request=request, source="sqlite")
 
 
-@router.put("/assistant-identity", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/assistant-identity",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentAssistantIdentityData],
+    response_model_exclude_unset=True,
+)
 async def set_assistant_identity(request: Request, body: Optional[dict[str, Any]] = None):
     """写主 agent 身份（全量替换）。body = {name: str|null, avatar: dict|null}；
     name 去首尾空白、空串折 null、超长 400；avatar 越域 400（校验同 report agent）。"""
@@ -353,18 +396,28 @@ async def set_assistant_identity(request: Request, body: Optional[dict[str, Any]
         f"assistant identity updated: name={normalized_name!r} "
         f"avatar={'set' if normalized_avatar else 'default'} (owner UI)"
     )
-    return success_envelope(identity, request=request, source="sqlite")
+    return success_payload(identity, request=request, source="sqlite")
 
 
-@router.get("/matter-web-face", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/matter-web-face",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentModeData],
+    response_model_exclude_unset=True,
+)
 async def get_matter_web_face(request: Request):
     """读跟进 run 的网页检索档。缺行/脏值 → 'keep'（= gateway 侧同一个默认值）。"""
     raw = get_agent_config_store().get_owner_setting(_MATTER_WEB_FACE_KEY)
     mode = raw if raw in _agent_consts().MATTER_RUN_WEB_FACES else _agent_consts().MATTER_RUN_WEB_FACE_DEFAULT
-    return success_envelope({"mode": mode}, request=request, source="sqlite")
+    return success_payload({"mode": mode}, request=request, source="sqlite")
 
 
-@router.put("/matter-web-face", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/matter-web-face",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentModeData],
+    response_model_exclude_unset=True,
+)
 async def set_matter_web_face(request: Request, body: Optional[dict[str, Any]] = None):
     """写跟进 run 的网页检索档；仅 owner UI 可达，越域值一律 400（绝不静默回落 —— 见上方
     常量处的说明：UI 显示的档与实际生效的档劈叉，比一个 400 危险得多）。"""
@@ -380,5 +433,5 @@ async def set_matter_web_face(request: Request, body: Optional[dict[str, Any]] =
     previous = store.get_owner_setting(_MATTER_WEB_FACE_KEY) or _agent_consts().MATTER_RUN_WEB_FACE_DEFAULT
     store.set_owner_setting(_MATTER_WEB_FACE_KEY, mode)
     logger.info(f"matter run web face switched: {previous} → {mode} (owner UI)")
-    return success_envelope({"mode": mode}, request=request, source="sqlite")
+    return success_payload({"mode": mode}, request=request, source="sqlite")
 

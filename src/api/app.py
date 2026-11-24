@@ -163,8 +163,9 @@ def error_envelope(
     hint: Optional[str] = None,
     request: Optional[Request] = None,
     source: str = "cli",
+    data: Any = None,
 ) -> JSONResponse:
-    """构造错误 envelope 的 JSONResponse (data=null, error={code,message,hint})。
+    """构造错误 envelope 的 JSONResponse (data=null 或冲突载荷, error={code,message,hint})。
 
     code = error-codes.md 英文 enum (E_NOT_FOUND / E_INVALID_ARG / ...)；message/hint
     英文 (不做 i18n，前端按 code 翻译，§3.5)。http_status 由 caller 决定 (见
@@ -178,7 +179,7 @@ def error_envelope(
         content={
             "status": "error",
             "schema_version": SCHEMA_VERSION,
-            "data": None,
+            "data": data,
             "error": error_payload,
             "meta": {"duration_ms": _duration_ms(request), "source": source},
         },
@@ -270,6 +271,7 @@ class APIError(Exception):
         hint: Optional[str] = None,
         http_status: Optional[int] = None,
         source: str = "cli",
+        data: Any = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -277,6 +279,7 @@ class APIError(Exception):
         self.hint = hint
         self.http_status = http_status or ERROR_CODE_TO_HTTP.get(code, 500)
         self.source = source
+        self.data = data
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +428,7 @@ async def _handle_api_error(request: Request, exc: APIError) -> JSONResponse:
         hint=exc.hint,
         request=request,
         source=exc.source,
+        data=exc.data,
     )
 
 

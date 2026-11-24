@@ -8,8 +8,19 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
+from src.api.schemas import (
+    AgentPluginImportData,
+    AgentSkillDraftData,
+    AgentSkillDraftFileContentData,
+    AgentSkillDraftFileDeleteData,
+    AgentSkillDraftFileWriteData,
+    AgentSkillDraftPublishData,
+    AgentSkillDraftsListData,
+    AgentSkillDraftValidateData,
+    SuccessEnvelope,
+)
 from src.api.routers.agent_common import (
     _pack_api_error,
     _require_skill_creator,
@@ -49,7 +60,12 @@ def _draft_dict(row: Any, *, include_tree: bool = False) -> dict[str, Any]:
 
 
 
-@router.post("/skills/plugin/import", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/plugin/import",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentPluginImportData],
+    response_model_exclude_unset=True,
+)
 async def import_agent_plugin(request: Request, body: Optional[dict[str, Any]] = None):
     _require_agent_plugins()
     raw = body or {}
@@ -67,7 +83,7 @@ async def import_agent_plugin(request: Request, body: Optional[dict[str, Any]] =
         result = import_plugin(local_path=local_path, zip_bytes=zip_bytes)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope(result, request=request, source="sqlite")
+    return success_payload(result, request=request, source="sqlite")
 
 
 @router.get("/skills/{name}/export", dependencies=[Depends(verify_cf_access)])
@@ -87,16 +103,26 @@ async def export_agent_skill(name: str, format: str = Query("skill")):
     )
 
 
-@router.get("/skills/drafts", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/drafts",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftsListData],
+    response_model_exclude_unset=True,
+)
 async def list_skill_drafts(request: Request):
     _require_skill_creator()
     drafts = [_draft_dict(row) for row in get_agent_config_store().list_skill_drafts()]
-    return success_envelope(
+    return success_payload(
         {"drafts": drafts}, request=request, source="sqlite", meta_extra={"count": len(drafts)}
     )
 
 
-@router.post("/skills/drafts", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/drafts",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftData],
+    response_model_exclude_unset=True,
+)
 async def create_skill_draft(request: Request, body: Optional[dict[str, Any]] = None):
     _require_skill_creator()
     raw = body or {}
@@ -117,10 +143,15 @@ async def create_skill_draft(request: Request, body: Optional[dict[str, Any]] = 
         )
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope(_draft_dict(row, include_tree=True), request=request, source="sqlite")
+    return success_payload(_draft_dict(row, include_tree=True), request=request, source="sqlite")
 
 
-@router.get("/skills/drafts/{draft_id}", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/drafts/{draft_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftData],
+    response_model_exclude_unset=True,
+)
 async def get_skill_draft(draft_id: str, request: Request):
     _require_skill_creator()
     try:
@@ -132,10 +163,15 @@ async def get_skill_draft(draft_id: str, request: Request):
     row = get_agent_config_store().get_skill_draft(draft_id)
     if row is None:
         raise APIError("E_NOT_FOUND", f"skill draft not found: {draft_id}", http_status=404, source="sqlite")
-    return success_envelope(_draft_dict(row, include_tree=True), request=request, source="sqlite")
+    return success_payload(_draft_dict(row, include_tree=True), request=request, source="sqlite")
 
 
-@router.get("/skills/drafts/{draft_id}/file", dependencies=[Depends(verify_cf_access)])
+@router.get(
+    "/skills/drafts/{draft_id}/file",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftFileContentData],
+    response_model_exclude_unset=True,
+)
 async def get_skill_draft_file(draft_id: str, request: Request, path: str = Query(...)):
     _require_skill_creator()
     try:
@@ -144,10 +180,15 @@ async def get_skill_draft_file(draft_id: str, request: Request, path: str = Quer
         content = read_draft_file(draft_id, path)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope({"path": path, "content": content}, request=request, source="sqlite")
+    return success_payload({"path": path, "content": content}, request=request, source="sqlite")
 
 
-@router.put("/skills/drafts/{draft_id}/file", dependencies=[Depends(verify_cf_access)])
+@router.put(
+    "/skills/drafts/{draft_id}/file",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftFileWriteData],
+    response_model_exclude_unset=True,
+)
 async def put_skill_draft_file(
     draft_id: str, request: Request, body: Optional[dict[str, Any]] = None
 ):
@@ -163,10 +204,15 @@ async def put_skill_draft_file(
         result = write_draft_file(draft_id, path, content)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope(result, request=request, source="sqlite")
+    return success_payload(result, request=request, source="sqlite")
 
 
-@router.delete("/skills/drafts/{draft_id}/file", dependencies=[Depends(verify_cf_access)])
+@router.delete(
+    "/skills/drafts/{draft_id}/file",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftFileDeleteData],
+    response_model_exclude_unset=True,
+)
 async def remove_skill_draft_file(draft_id: str, request: Request, path: str = Query(...)):
     _require_skill_creator()
     try:
@@ -175,10 +221,15 @@ async def remove_skill_draft_file(draft_id: str, request: Request, path: str = Q
         removed = delete_draft_file(draft_id, path)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope({"path": path, "removed": removed}, request=request, source="sqlite")
+    return success_payload({"path": path, "removed": removed}, request=request, source="sqlite")
 
 
-@router.post("/skills/drafts/{draft_id}/validate", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/drafts/{draft_id}/validate",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftValidateData],
+    response_model_exclude_unset=True,
+)
 async def validate_skill_draft(draft_id: str, request: Request):
     _require_skill_creator()
     try:
@@ -187,10 +238,15 @@ async def validate_skill_draft(draft_id: str, request: Request):
         validation = validate_draft(draft_id)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope({"draftId": draft_id, "validation": validation}, request=request, source="sqlite")
+    return success_payload({"draftId": draft_id, "validation": validation}, request=request, source="sqlite")
 
 
-@router.post("/skills/drafts/{draft_id}/publish", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/drafts/{draft_id}/publish",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftPublishData],
+    response_model_exclude_unset=True,
+)
 async def publish_skill_draft(
     draft_id: str, request: Request, body: Optional[dict[str, Any]] = None
 ):
@@ -204,10 +260,15 @@ async def publish_skill_draft(
         result = publish_draft(draft_id, enabled)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope(result, request=request, source="sqlite")
+    return success_payload(result, request=request, source="sqlite")
 
 
-@router.post("/skills/drafts/{draft_id}/discard", dependencies=[Depends(verify_cf_access)])
+@router.post(
+    "/skills/drafts/{draft_id}/discard",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[AgentSkillDraftData],
+    response_model_exclude_unset=True,
+)
 async def discard_skill_draft(draft_id: str, request: Request):
     _require_skill_creator()
     try:
@@ -216,5 +277,5 @@ async def discard_skill_draft(draft_id: str, request: Request):
         row = discard_draft(draft_id)
     except Exception as exc:  # noqa: BLE001
         raise _pack_api_error(exc) from exc
-    return success_envelope(_draft_dict(row), request=request, source="sqlite")
+    return success_payload(_draft_dict(row), request=request, source="sqlite")
 
