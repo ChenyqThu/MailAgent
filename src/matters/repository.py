@@ -12,6 +12,7 @@ from .models import (
     MATTER_SEARCH_FIELDS,
     MATTER_TAG_DEFAULT_COLOR,
     MATTER_TAG_DEFAULT_SHAPE,
+    normalize_waiting_context,
 )
 from .resource_identity import (
     MAILAGENT_IDENTITY_KINDS,
@@ -1252,7 +1253,9 @@ class MatterRepository:
         result = dict(row)
         result["tags"] = cls._json(result.pop("tags_json"), [])
         result["goal_checks"] = cls._json(result.pop("goal_checks_json", None), [])
-        result["waiting_context"] = cls._json(result.pop("waiting_context_json"), None)
+        result["waiting_context"] = normalize_waiting_context(
+            cls._json(result.pop("waiting_context_json"), None)
+        )
         return result
 
     @staticmethod

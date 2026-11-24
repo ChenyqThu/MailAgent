@@ -33,6 +33,7 @@ from .models import (
     format_public_id,
     normalize_goal_checks,
     normalize_tags,
+    normalize_waiting_context,
 )
 from .proposal_scope import scope_from_matter_columns
 from .repository import MatterRepository
@@ -252,8 +253,13 @@ class MatterService(
                     "owner_id": actor.actor_id,
                     "source": source or "desktop_ui",
                     "due_at": self._require_epoch_ms("due_at", data.get("due_at")),
-                    "waiting_context_json": self._dump(data["waiting_context"])
-                    if data.get("waiting_context") is not None
+                    "waiting_context_json": self._dump(normalized_waiting_context)
+                    if (
+                        normalized_waiting_context := normalize_waiting_context(
+                            data.get("waiting_context")
+                        )
+                    )
+                    is not None
                     else None,
                     "last_activity_at": now,
                     "schedule_json": self._default_schedule_json(now),
@@ -810,7 +816,8 @@ class MatterService(
                         raise MatterError("E_INVALID_ARG", str(exc)) from exc
                 elif field == "waiting_context":
                     field = "waiting_context_json"
-                    value = self._dump(value) if value is not None else None
+                    normalized = normalize_waiting_context(value)
+                    value = self._dump(normalized) if normalized is not None else None
                 direct_changes[field] = value
             # 单源：事件分家用的 binding_fields 与归一化喂的 binding 必须是同一个集合，
             # 否则「哪些字段进哪条事件」会跟「哪些字段被归一化」悄悄劈叉。

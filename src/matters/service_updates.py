@@ -32,6 +32,7 @@ from .models import (
     MatterItemKind,
     MatterResourceSummarySource,
     normalize_goal_checks,
+    normalize_waiting_context,
 )
 from .proposal_scope import (
     SCOPE_EVERYTHING,
@@ -513,7 +514,12 @@ class _MatterUpdateMixin:
             #（propose 侧已 fail-closed 剔除，这里防旧存量/直连 REST）。
             return {"due_at": self._require_epoch_ms("due_at", value)}
         if field == "waiting_context":
-            return {"waiting_context_json": self._dump(value) if value is not None else None}
+            normalized = normalize_waiting_context(value)
+            return {
+                "waiting_context_json": (
+                    self._dump(normalized) if normalized is not None else None
+                )
+            }
         if field in ("background", "goal"):
             # S3：背景与目标（v61 起两个独立字段）。owner 在评审界面看到全文 diff 后
             # 才会 accept ——「Agent 只能提案、owner 拍板」这条约束在**评审**这一步

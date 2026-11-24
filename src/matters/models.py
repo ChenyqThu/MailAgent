@@ -457,6 +457,23 @@ def normalize_progress_refs(refs: Iterable[object] | None) -> tuple[dict[str, ob
     return tuple(normalized)
 
 
+def normalize_waiting_context(value: Any) -> dict[str, Any] | None:
+    """Normalize waiting_context to a JSON object (dict) or None.
+
+    Legacy persisted rows and agent field proposals may provide a plain string
+    (e.g. "等 Lucien 确认"); wrap non-empty strings as {"note": text} to match
+    the REST/UI contract (MatterDetailControls reads `note` directly).
+    """
+    if value is None:
+        return None
+    if isinstance(value, Mapping):
+        return dict(value)
+    if isinstance(value, str):
+        text = value.strip()
+        return {"note": text} if text else None
+    return {"note": str(value)}
+
+
 COMPUTER_USE_CONNECTOR_IDS: tuple[str, ...] = ("browser_use", "desktop_use")
 _COMPUTER_USE_DRAFT_KEYS = frozenset({"allowed_apps", "allowed_domains", "connectors"})
 _UNSAFE_COMPUTER_USE_DOMAIN_SCHEMES = frozenset(

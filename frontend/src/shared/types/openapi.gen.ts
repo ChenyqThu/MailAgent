@@ -5086,9 +5086,13 @@ export interface MatterUpdateDto {
   reviewed_result?: {
     [k: string]: unknown
   } | null
-  changes: {
-    [k: string]: unknown
-  }[]
+  changes:
+    | {
+        [k: string]: unknown
+      }[]
+    | {
+        [k: string]: unknown
+      }
   accepted_change_ids?: string[] | null
   citations: {
     [k: string]: unknown

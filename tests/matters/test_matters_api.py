@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,7 @@ from src.api.deps import get_settings
 from src.api.routers.matters import get_matter_service
 from src.mail.sync_store import SyncStore
 from src.matters.repository import MatterRepository
+from src.matters.run_service import MatterRunService
 from src.matters.service import MatterService
 
 
@@ -617,3 +620,115 @@ def test_reorder_stakeholders_http_roundtrip_and_persists_order(client):
     listed = http.get(f"/api/matters/{public_id}/stakeholders")
     assert listed.status_code == 200, listed.text
     assert [row["id"] for row in listed.json()["data"]["items"]] == [s2_id, s1_id]
+
+
+def test_legacy_string_waiting_context_normalizes_on_list_and_detail(client):
+    """Historical DB rows with JSON-encoded plain string waiting_context must not 500."""
+    http, settings = client
+    m1 = http.post(
+        "/api/matters",
+        json={"title": "Legacy Waiting String", "mutation": _mutation("wc-str")},
+    ).json()["data"]["matter"]
+    m2 = http.post(
+        "/api/matters",
+        json={"title": "Legacy Waiting Blank", "mutation": _mutation("wc-blank")},
+    ).json()["data"]["matter"]
+
+    with sqlite3.connect(settings.sync_store_db_path) as conn:
+        conn.execute(
+            "UPDATE matter SET waiting_context_json = ? WHERE public_id = ?",
+            (json.dumps("等 Lucien 确认", ensure_ascii=False), m1["public_id"]),
+        )
+        conn.execute(
+            "UPDATE matter SET waiting_context_json = ? WHERE public_id = ?",
+            (json.dumps("   "), m2["public_id"]),
+        )
+        conn.commit()
+
+    listed = http.get("/api/matters")
+    assert listed.status_code == 200, listed.text
+    by_id = {item["public_id"]: item for item in listed.json()["data"]["items"]}
+    assert by_id[m1["public_id"]]["waiting_context"] == {"note": "等 Lucien 确认"}
+    assert by_id[m2["public_id"]]["waiting_context"] is None
+
+    detail = http.get(f"/api/matters/{m1['public_id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["data"]["matter"]["waiting_context"] == {"note": "等 Lucien 确认"}
+
+
+def test_proposal_accept_string_waiting_context_normalizes_to_note_dict(client):
+    """Agent field proposals carrying a plain-string waiting_context normalize to {note}."""
+    http, settings = client
+    created = http.post(
+        "/api/matters",
+        json={"title": "Proposal Waiting", "mutation": _mutation("pw-create")},
+    ).json()["data"]
+    public_id = created["matter"]["public_id"]
+
+    run_service = MatterRunService(MatterRepository(settings.sync_store_db_path))
+    run = run_service.enqueue_run(
+        public_id,
+        expected_version=created["version"],
+        idempotency_key="pw-run",
+        source="desktop_ui",
+    )["run"]
+    assert run_service.mark_started(run["id"])
+    proposal = run_service.propose_update(
+        public_id,
+        run["id"],
+        {
+            "summary": "等待审批结论",
+            "changes": [
+                {
+                    "id": "chg_wc",
+                    "kind": "field",
+                    "target": {"entity": "matter", "field": "waiting_context"},
+                    "after": "等审批",
+                    "sources": [],
+                }
+            ],
+        },
+    )
+    update_id = proposal["update_id"]
+    assert update_id is not None
+
+    accepted = http.post(
+        f"/api/matters/{public_id}/updates/{update_id}/accept",
+        json={
+            "selected_change_ids": ["chg_wc"],
+            "mutation": _mutation("pw-accept", created["version"]),
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["data"]["matter"]["waiting_context"] == {"note": "等审批"}
+
+    listed = http.get("/api/matters")
+    assert listed.status_code == 200, listed.text
+    hit = next(i for i in listed.json()["data"]["items"] if i["public_id"] == public_id)
+    assert hit["waiting_context"] == {"note": "等审批"}
+
+
+def test_manual_patch_update_detail_returns_dict_changes(client):
+    """Manual PATCH updates store changes as a dict and must validate on GET detail."""
+    http, _ = client
+    created = http.post(
+        "/api/matters",
+        json={"title": "Manual Update Detail", "mutation": _mutation("mud-create")},
+    ).json()["data"]
+    public_id = created["matter"]["public_id"]
+
+    patched = http.patch(
+        f"/api/matters/{public_id}",
+        json={"status": "active", "mutation": _mutation("mud-patch", created["version"])},
+    )
+    assert patched.status_code == 200, patched.text
+
+    updates = http.get(f"/api/matters/{public_id}/updates")
+    assert updates.status_code == 200, updates.text
+    items = updates.json()["data"]["items"]
+    assert len(items) == 1
+    update_id = items[0]["id"]
+
+    detail = http.get(f"/api/matters/{public_id}/updates/{update_id}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["data"]["update"]["changes"] == {"status": "active"}

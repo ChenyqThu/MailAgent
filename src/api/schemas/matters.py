@@ -665,7 +665,7 @@ class MatterUpdateDto(BaseModel):
     to_event_id: Optional[int] = None
     original_proposal: dict[str, Any]
     reviewed_result: Optional[dict[str, Any]] = None
-    changes: list[dict[str, Any]]
+    changes: list[dict[str, Any]] | dict[str, Any]
     accepted_change_ids: Optional[list[str]] = None
     citations: list[dict[str, Any]]
     is_stale: Optional[bool | int] = None
