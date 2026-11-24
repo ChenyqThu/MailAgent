@@ -199,8 +199,40 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_LlmRunData_: SuccessEnvelopeLlmRunData
   SuccessEnvelope_LlmSelfTestData_: SuccessEnvelopeLlmSelfTestData
   SuccessEnvelope_LlmStatsData_: SuccessEnvelopeLlmStatsData
+  SuccessEnvelope_MatterAgentDefaultsData_: SuccessEnvelopeMatterAgentDefaultsData
+  SuccessEnvelope_MatterAttentionListData_: SuccessEnvelopeMatterAttentionListData
+  SuccessEnvelope_MatterContextSnapshotData_: SuccessEnvelopeMatterContextSnapshotData
+  SuccessEnvelope_MatterCreateDraftData_: SuccessEnvelopeMatterCreateDraftData
+  SuccessEnvelope_MatterDetailData_: SuccessEnvelopeMatterDetailData
   SuccessEnvelope_MatterDispatchReportData_: SuccessEnvelopeMatterDispatchReportData
+  SuccessEnvelope_MatterDispatchesListData_: SuccessEnvelopeMatterDispatchesListData
+  SuccessEnvelope_MatterDuplicateCandidatesData_: SuccessEnvelopeMatterDuplicateCandidatesData
+  SuccessEnvelope_MatterExportData_: SuccessEnvelopeMatterExportData
+  SuccessEnvelope_MatterItemsListData_: SuccessEnvelopeMatterItemsListData
+  SuccessEnvelope_MatterListData_: SuccessEnvelopeMatterListData
+  SuccessEnvelope_MatterLiveUpdatesData_: SuccessEnvelopeMatterLiveUpdatesData
+  SuccessEnvelope_MatterMutationData_: SuccessEnvelopeMatterMutationData
+  SuccessEnvelope_MatterNotifyLevelData_: SuccessEnvelopeMatterNotifyLevelData
+  SuccessEnvelope_MatterPermanentDeleteData_: SuccessEnvelopeMatterPermanentDeleteData
+  SuccessEnvelope_MatterProgressListData_: SuccessEnvelopeMatterProgressListData
   SuccessEnvelope_MatterProposalData_: SuccessEnvelopeMatterProposalData
+  SuccessEnvelope_MatterRelationsListData_: SuccessEnvelopeMatterRelationsListData
+  SuccessEnvelope_MatterResourceAttachmentsData_: SuccessEnvelopeMatterResourceAttachmentsData
+  SuccessEnvelope_MatterResourceCandidatesData_: SuccessEnvelopeMatterResourceCandidatesData
+  SuccessEnvelope_MatterResourceFetchData_: SuccessEnvelopeMatterResourceFetchData
+  SuccessEnvelope_MatterResourceLookupData_: SuccessEnvelopeMatterResourceLookupData
+  SuccessEnvelope_MatterResourceVersionsData_: SuccessEnvelopeMatterResourceVersionsData
+  SuccessEnvelope_MatterResourcesListData_: SuccessEnvelopeMatterResourcesListData
+  SuccessEnvelope_MatterRunSingleData_: SuccessEnvelopeMatterRunSingleData
+  SuccessEnvelope_MatterRunStartData_: SuccessEnvelopeMatterRunStartData
+  SuccessEnvelope_MatterRunsListData_: SuccessEnvelopeMatterRunsListData
+  SuccessEnvelope_MatterStakeholdersListData_: SuccessEnvelopeMatterStakeholdersListData
+  SuccessEnvelope_MatterSuggestionBulkData_: SuccessEnvelopeMatterSuggestionBulkData
+  SuccessEnvelope_MatterTagMutationData_: SuccessEnvelopeMatterTagMutationData
+  SuccessEnvelope_MatterTagsListData_: SuccessEnvelopeMatterTagsListData
+  SuccessEnvelope_MatterTimelineData_: SuccessEnvelopeMatterTimelineData
+  SuccessEnvelope_MatterUpdateDetailData_: SuccessEnvelopeMatterUpdateDetailData
+  SuccessEnvelope_MatterUpdatesListData_: SuccessEnvelopeMatterUpdatesListData
   SuccessEnvelope_McpAuditListData_: SuccessEnvelopeMcpAuditListData
   SuccessEnvelope_McpKeyDetailData_: SuccessEnvelopeMcpKeyDetailData
   SuccessEnvelope_McpKeyWithPlaintextData_: SuccessEnvelopeMcpKeyWithPlaintextData
@@ -4304,13 +4336,17 @@ export interface LlmModelDto {
   displayName?: string | null
   groupName?: string | null
   enabled: boolean
-  capabilities?: {
-    [k: string]: boolean
-  } | null
+  capabilities?: LlmModelCapabilitiesDto | null
   maxOutput?: number | null
   contextWindow?: number | null
   source: string
   fetchedAt?: number | null
+  [k: string]: unknown
+}
+export interface LlmModelCapabilitiesDto {
+  tools?: boolean | null
+  vision?: boolean | null
+  reasoning?: boolean | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmModelsData {
@@ -4609,6 +4645,271 @@ export interface LlmCost {
   success_rows: number
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterAgentDefaultsData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterAgentDefaultsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterAgentDefaultsData {
+  defaults?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterAttentionListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterAttentionListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterAttentionListData {
+  items: MatterAttentionSignalDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface MatterAttentionSignalDto {
+  id?: number | null
+  matter_id?: number | null
+  kind: string
+  state: string
+  severity?: string | null
+  why?: string | null
+  recurrence_no?: number | null
+  first_opened_at?: number | null
+  last_observed_at?: number | null
+  snoozed_until?: number | null
+  resolved_at?: number | null
+  dismissed_at?: number | null
+  cleared_at?: number | null
+  last_notified_at?: number | null
+  payload?: {
+    [k: string]: unknown
+  } | null
+  matter?: {
+    [k: string]: unknown
+  } | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterContextSnapshotData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterContextSnapshotData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterContextSnapshotData {
+  matter: {
+    [k: string]: unknown
+  }
+  items: {
+    [k: string]: unknown
+  }[]
+  stakeholders: {
+    [k: string]: unknown
+  }[]
+  progress: {
+    [k: string]: unknown
+  }[]
+  resources: {
+    [k: string]: unknown
+  }[]
+  resource_counts: {
+    [k: string]: number
+  }
+  events: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterCreateDraftData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterCreateDraftData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterCreateDraftData {
+  source: MatterCreateDraftSourceDto
+  draft: MatterCreateDraftBodyDto
+  research: MatterCreateDraftResearchDto
+  [k: string]: unknown
+}
+export interface MatterCreateDraftSourceDto {
+  internal_id: number
+  thread_id?: string | null
+  link_scope: string
+  [k: string]: unknown
+}
+export interface MatterCreateDraftBodyDto {
+  title: string
+  matter_type?: string | null
+  background: string
+  goal: string
+  resources: {
+    [k: string]: unknown
+  }[]
+  stakeholders: {
+    [k: string]: unknown
+  }[]
+  duplicate_candidates: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface MatterCreateDraftResearchDto {
+  thread_email_count: number
+  related_email_count: number
+  notion_status: string
+  warnings: {
+    [k: string]: unknown
+  }[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterDetailData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterDetailData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterDetailData {
+  matter: MatterDto
+  items?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  progress?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  timeline?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  updates?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  resources?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  stakeholders?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  relations?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  followup?: {
+    [k: string]: unknown
+  } | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface MatterDto {
+  id: number
+  public_id: string
+  title: string
+  background?: string
+  goal?: string
+  matter_type?: string | null
+  tags?: string[]
+  goal_checks?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  status: string
+  health: string
+  priority: string
+  owner_id?: string | null
+  source: string
+  due_at?: number | null
+  waiting_context?: {
+    [k: string]: unknown
+  } | null
+  next_attention_at?: number | null
+  attention_reason?: string | null
+  last_activity_at?: number | null
+  latest_accepted_update_id?: number | null
+  current_summary?: string | null
+  summary_at?: number | null
+  summary_by_kind?: string | null
+  summary_by_id?: string | null
+  version: number
+  archived_at?: number | null
+  archived_by_kind?: string | null
+  archived_by_id?: string | null
+  deleted_at?: number | null
+  deleted_by_kind?: string | null
+  deleted_by_id?: string | null
+  purge_after?: number | null
+  created_at: number
+  updated_at: number
+  agent_profile_id?: string | null
+  agent_enabled?: number | boolean | null
+  matter_instructions?: string | null
+  schedule_json?: string | null
+  attention_signals?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  items?:
+    | {
+        [k: string]: unknown
+      }[]
+    | null
+  matched_fields?: string[] | null
+  snippets?: {
+    [k: string]: string
+  } | null
+  stakeholder_summary?: MatterStakeholderSummaryDto[] | null
+  stakeholder_count?: number | null
+  next_action?: MatterNextActionDto | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface MatterStakeholderSummaryDto {
+  display_name?: string | null
+  email_normalized?: string | null
+  is_waiting_on?: boolean
+  [k: string]: unknown
+}
+export interface MatterNextActionDto {
+  kind: string
+  title: string
+  due_at?: number | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterDispatchReportData {
   status?: 'success'
   schema_version?: number
@@ -4627,6 +4928,248 @@ export interface MatterDispatchReportData {
   accepted: boolean
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterDispatchesListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterDispatchesListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterDispatchesListData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterDuplicateCandidatesData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterDuplicateCandidatesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterDuplicateCandidatesData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterExportData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterExportData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterExportData {
+  export_version: unknown
+  exported_at?: string | null
+  matter: {
+    [k: string]: unknown
+  }
+  items: {
+    [k: string]: unknown
+  }[]
+  progress: {
+    [k: string]: unknown
+  }[]
+  stakeholders: {
+    [k: string]: unknown
+  }[]
+  resources: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterItemsListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterItemsListData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterListData {
+  items: MatterDto[]
+  next_cursor?: string | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterLiveUpdatesData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterLiveUpdatesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterLiveUpdatesData {
+  items: MatterPendingUpdatesEntryDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface MatterPendingUpdatesEntryDto {
+  matter_public_id: string
+  updates: MatterUpdateDto[]
+  [k: string]: unknown
+}
+export interface MatterUpdateDto {
+  id: number
+  matter_id: number
+  review_status: string
+  summary?: string | null
+  created_at: number
+  agent_run_id?: number | null
+  confidence?: number | null
+  anchored_matter_version: number
+  created_by_kind: string
+  from_event_id?: number | null
+  to_event_id?: number | null
+  original_proposal: {
+    [k: string]: unknown
+  }
+  reviewed_result?: {
+    [k: string]: unknown
+  } | null
+  changes: {
+    [k: string]: unknown
+  }[]
+  accepted_change_ids?: string[] | null
+  citations: {
+    [k: string]: unknown
+  }[]
+  is_stale?: number | boolean | null
+  stale_at?: number | null
+  stale_reason?: string | null
+  change_count?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterMutationData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterMutationData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterMutationData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number | null
+  deleted?: boolean | null
+  public_id?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterNotifyLevelData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterNotifyLevelData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterNotifyLevelData {
+  level: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterPermanentDeleteData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterPermanentDeleteData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterPermanentDeleteData {
+  deleted: boolean
+  public_id: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterProgressListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterProgressListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterProgressListData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterProposalData {
   status?: 'success'
   schema_version?: number
@@ -4638,8 +5181,392 @@ export interface SuccessEnvelopeMatterProposalData {
   [k: string]: unknown
 }
 export interface MatterProposalData {
-  update_id: number
+  update_id?: number | null
   dropped?: unknown[]
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterRelationsListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRelationsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterRelationsListData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterResourceAttachmentsData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterResourceAttachmentsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterResourceAttachmentsData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterResourceCandidatesData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterResourceCandidatesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterResourceCandidatesData {
+  items: {
+    [k: string]: unknown
+  }[]
+  local_candidate_count?: number | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterResourceFetchData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterResourceFetchData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterResourceFetchData {
+  resource?: {
+    [k: string]: unknown
+  } | null
+  cache_hit?: boolean | null
+  cache?: {
+    [k: string]: unknown
+  } | null
+  content?: unknown
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterResourceLookupData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterResourceLookupData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterResourceLookupData {
+  results: {
+    [k: string]: MatterResourceLinkHitDto[]
+  }
+  [k: string]: unknown
+}
+export interface MatterResourceLinkHitDto {
+  public_id: string
+  title: string
+  status: string
+  health: string
+  priority: string
+  link_id: number
+  resource_id: number
+  pinned: boolean
+  sub_state: string
+  archived_at?: number | null
+  available?: boolean | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterResourceVersionsData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterResourceVersionsData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterResourceVersionsData {
+  tracks_versions: boolean
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterResourcesListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterResourcesListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterResourcesListData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterRunSingleData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRunSingleData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterRunSingleData {
+  run: MatterRunDto
+  lifecycle_state?: string | null
+  [k: string]: unknown
+}
+export interface MatterRunDto {
+  id: number
+  matter_id: number
+  agent_profile_id?: string | null
+  trigger_kind: string
+  lifecycle_state: string
+  status?: string | null
+  model?: string | null
+  usage?: {
+    [k: string]: unknown
+  } | null
+  cost_usd?: number | null
+  error?: {
+    [k: string]: unknown
+  } | null
+  queued_at: number
+  started_at?: number | null
+  completed_at?: number | null
+  cancel_requested_at?: number | null
+  canceled_at?: number | null
+  update_id?: number | null
+  duration_ms?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterRunStartData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRunStartData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterRunStartData {
+  run: MatterRunDto
+  coalesced: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterRunsListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterRunsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterRunsListData {
+  items: MatterRunDto[]
+  next_cursor?: number | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterStakeholdersListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterStakeholdersListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterStakeholdersListData {
+  items: {
+    [k: string]: unknown
+  }[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterSuggestionBulkData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterSuggestionBulkData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterSuggestionBulkData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number | null
+  deleted?: boolean | null
+  public_id?: string | null
+  action?: string | null
+  applied?: number[]
+  skipped?: {
+    [k: string]: unknown
+  }[]
+  counts?: {
+    [k: string]: number
+  } | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterTagMutationData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterTagMutationData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterTagMutationData {
+  tag?: MatterTagDefinitionDto | null
+  deleted?: boolean | null
+  name?: string | null
+  event_ids?: number[]
+  warnings?: string[]
+  affected_count?: number | null
+  [k: string]: unknown
+}
+export interface MatterTagDefinitionDto {
+  name: string
+  color: string
+  shape: string
+  created_at?: number | null
+  usage_count: number
+  inferred?: boolean | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterTagsListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterTagsListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterTagsListData {
+  items: MatterTagDefinitionDto[]
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterTimelineData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterTimelineData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterTimelineData {
+  items: {
+    [k: string]: unknown
+  }[]
+  next_cursor?: number | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterUpdateDetailData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterUpdateDetailData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterUpdateDetailData {
+  update: MatterUpdateDto
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterUpdatesListData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterUpdatesListData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterUpdatesListData {
+  items: MatterUpdateSummaryDto[]
+  next_cursor?: number | null
+  minItems?: 0
+  [k: string]: unknown
+}
+export interface MatterUpdateSummaryDto {
+  id: number
+  review_status: string
+  summary?: string | null
+  created_at: number
+  change_count: number
+  is_stale: boolean
+  agent_run_id?: number | null
+  confidence?: number | null
+  anchored_matter_version: number
+  created_by_kind: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMcpAuditListData {

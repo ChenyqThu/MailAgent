@@ -111,11 +111,33 @@ def test_response_model_routes_never_bypass_validation_with_jsonresponse():
                             f"{py_path.name}:{target_fn.name} (add_api_route) -> {', '.join(banned)}"
                         )
 
-    # Canary: 16 covered routers (contacts 26 + ai 3 + notifications 9 + folder 9
-    # + history_sync 3 + contact_agent 1 + admin 8 + llm 4 + davmail 2 + today 3
-    # + jobs 2 + kos 1 + attachment 5 + email_views 5 + email 20 + calendar 19 = 120)
-    assert checked_routes >= 120, f"expected >=120 SuccessEnvelope routes, got {checked_routes}"
+    # Canary: all JSON envelope routers across Waves M1-M5 (>= 420 routes).
+    assert checked_routes >= 420, f"expected >=420 SuccessEnvelope routes, got {checked_routes}"
     assert not violations, (
         "response_model=SuccessEnvelope[...] routes must return dict via success_payload(), "
         f"never JSONResponse/success_envelope(): {violations}"
+    )
+
+
+def test_no_router_calls_legacy_success_envelope():
+    """静态闸: 所有 routers 不得再调用已废弃的 legacy `success_envelope(...)` 绕过契约校验."""
+    legacy_hits: list[str] = []
+
+    for py_path in sorted(ROUTERS_DIR.glob("*.py")):
+        src = py_path.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(py_path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = None
+            if isinstance(node.func, ast.Name):
+                name = node.func.id
+            elif isinstance(node.func, ast.Attribute):
+                name = node.func.attr
+            if name == "success_envelope":
+                legacy_hits.append(f"{py_path.name}:L{node.lineno}")
+
+    assert not legacy_hits, (
+        "All routers must use success_payload() + response_model=SuccessEnvelope[...], "
+        f"found legacy success_envelope() calls: {legacy_hits}"
     )

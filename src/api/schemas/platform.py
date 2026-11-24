@@ -49,7 +49,7 @@ class WebSearchData(BaseModel):
 class MatterProposalData(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    update_id: int
+    update_id: Optional[int] = None
     dropped: list[Any] = Field(default_factory=list)
 
 

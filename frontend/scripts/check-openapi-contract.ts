@@ -2,7 +2,7 @@
  * OpenAPI -> TS codegen generator & contract drift verifier.
  *
  * Exports OpenAPI component schemas from FastAPI `app.openapi()` for all
- * `SuccessEnvelope[T]`-typed routes across the 16 covered routers, compiles them
+ * `SuccessEnvelope[T]`-typed JSON routes, compiles them
  * with `json-schema-to-typescript` into `src/shared/types/openapi.gen.ts`, and
  * runs `tsc --noEmit --strict` to prove zero manual fixups needed.
  *
@@ -55,8 +55,8 @@ async function main(): Promise<void> {
     components: { schemas: Record<string, Record<string, unknown>> }
   }
 
-  if (exported.typed_envelope_count < 90) {
-    throw new Error(`Expected >= 90 typed SuccessEnvelope_* roots, got ${exported.typed_envelope_count}`)
+  if (exported.typed_envelope_count < 280) {
+    throw new Error(`Expected >= 280 typed SuccessEnvelope_* roots, got ${exported.typed_envelope_count}`)
   }
 
   // Synthesize a single JSON Schema referencing all sorted `SuccessEnvelope_*`

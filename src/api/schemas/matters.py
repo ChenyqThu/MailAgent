@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -442,3 +442,440 @@ class MatterItemReportRequest(StrictModel):
     summary: str | None = Field(default=None, max_length=2000)
     changes: list[MatterProposalChange] = Field(default_factory=list, max_length=20)
     needs_input: MatterItemReportQuestion | None = None
+
+
+# ── Response DTOs (SuccessEnvelope[T]) ────────────────────────────────────────
+
+
+class MatterNotifyLevelData(BaseModel):
+    level: str
+
+
+class MatterAgentDefaultsData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    defaults: dict[str, Any] = Field(default_factory=dict)
+
+
+class MatterNextActionDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    kind: str
+    title: str
+    due_at: Optional[int] = None
+
+
+class MatterStakeholderSummaryDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    display_name: Optional[str] = None
+    email_normalized: Optional[str] = None
+    is_waiting_on: bool = False
+
+
+class MatterDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    public_id: str
+    title: str
+    background: str = ""
+    goal: str = ""
+    matter_type: Optional[str] = None
+    tags: list[str] = Field(default_factory=list)
+    goal_checks: Optional[list[dict[str, Any]]] = None
+    status: str
+    health: str
+    priority: str
+    owner_id: Optional[str] = None
+    source: str
+    due_at: Optional[int] = None
+    waiting_context: Optional[dict[str, Any]] = None
+    next_attention_at: Optional[int] = None
+    attention_reason: Optional[str] = None
+    last_activity_at: Optional[int] = None
+    latest_accepted_update_id: Optional[int] = None
+    current_summary: Optional[str] = None
+    summary_at: Optional[int] = None
+    summary_by_kind: Optional[str] = None
+    summary_by_id: Optional[str] = None
+    version: int
+    archived_at: Optional[int] = None
+    archived_by_kind: Optional[str] = None
+    archived_by_id: Optional[str] = None
+    deleted_at: Optional[int] = None
+    deleted_by_kind: Optional[str] = None
+    deleted_by_id: Optional[str] = None
+    purge_after: Optional[int] = None
+    created_at: int
+    updated_at: int
+    agent_profile_id: Optional[str] = None
+    agent_enabled: Optional[int | bool] = None
+    matter_instructions: Optional[str] = None
+    schedule_json: Optional[str] = None
+    attention_signals: Optional[list[dict[str, Any]]] = None
+    items: Optional[list[dict[str, Any]]] = None
+    matched_fields: Optional[list[str]] = None
+    snippets: Optional[dict[str, str]] = None
+    stakeholder_summary: Optional[list[MatterStakeholderSummaryDto]] = None
+    stakeholder_count: Optional[int] = None
+    next_action: Optional[MatterNextActionDto] = None
+
+
+class MatterListData(BaseModel):
+    items: list[MatterDto]
+    next_cursor: Optional[str] = None
+
+
+class MatterDetailData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    matter: MatterDto
+    items: Optional[list[dict[str, Any]]] = None
+    progress: Optional[list[dict[str, Any]]] = None
+    timeline: Optional[list[dict[str, Any]]] = None
+    updates: Optional[list[dict[str, Any]]] = None
+    resources: Optional[list[dict[str, Any]]] = None
+    stakeholders: Optional[list[dict[str, Any]]] = None
+    relations: Optional[list[dict[str, Any]]] = None
+    followup: Optional[dict[str, Any]] = None
+
+
+class MatterMutationData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    matter: Optional[MatterDto] = None
+    version: Optional[int] = None
+    event_ids: list[int] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    undo: Optional[dict[str, Any]] = None
+    item: Optional[dict[str, Any]] = None
+    progress: Optional[dict[str, Any]] = None
+    dispatch: Optional[dict[str, Any]] = None
+    resource: Optional[dict[str, Any]] = None
+    link: Optional[dict[str, Any]] = None
+    stakeholder: Optional[dict[str, Any]] = None
+    relation: Optional[dict[str, Any]] = None
+    signal: Optional[dict[str, Any]] = None
+    reordered: Optional[int] = None
+    deleted: Optional[bool] = None
+    public_id: Optional[str] = None
+
+
+class MatterPermanentDeleteData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    deleted: bool
+    public_id: str
+
+
+class MatterDuplicateCandidatesData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterCreateDraftSourceDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    internal_id: int
+    thread_id: Optional[str] = None
+    link_scope: str
+
+
+class MatterCreateDraftBodyDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    title: str
+    matter_type: Optional[str] = None
+    background: str
+    goal: str
+    resources: list[dict[str, Any]]
+    stakeholders: list[dict[str, Any]]
+    duplicate_candidates: list[dict[str, Any]]
+
+
+class MatterCreateDraftResearchDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    thread_email_count: int
+    related_email_count: int
+    notion_status: str
+    warnings: list[dict[str, Any]]
+
+
+class MatterCreateDraftData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    source: MatterCreateDraftSourceDto
+    draft: MatterCreateDraftBodyDto
+    research: MatterCreateDraftResearchDto
+
+
+class MatterResourceLinkHitDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    public_id: str
+    title: str
+    status: str
+    health: str
+    priority: str
+    link_id: int
+    resource_id: int
+    pinned: bool
+    sub_state: str
+    archived_at: Optional[int] = None
+    available: Optional[bool] = None
+
+
+class MatterResourceLookupData(BaseModel):
+    results: dict[str, list[MatterResourceLinkHitDto]]
+
+
+class MatterUpdateSummaryDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    review_status: str
+    summary: Optional[str] = None
+    created_at: int
+    change_count: int
+    is_stale: bool
+    agent_run_id: Optional[int] = None
+    confidence: Optional[float] = None
+    anchored_matter_version: int
+    created_by_kind: str
+
+
+class MatterUpdateDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    matter_id: int
+    review_status: str
+    summary: Optional[str] = None
+    created_at: int
+    agent_run_id: Optional[int] = None
+    confidence: Optional[float] = None
+    anchored_matter_version: int
+    created_by_kind: str
+    from_event_id: Optional[int] = None
+    to_event_id: Optional[int] = None
+    original_proposal: dict[str, Any]
+    reviewed_result: Optional[dict[str, Any]] = None
+    changes: list[dict[str, Any]]
+    accepted_change_ids: Optional[list[str]] = None
+    citations: list[dict[str, Any]]
+    is_stale: Optional[bool | int] = None
+    stale_at: Optional[int] = None
+    stale_reason: Optional[str] = None
+    change_count: Optional[int] = None
+
+
+class MatterUpdatesListData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[MatterUpdateSummaryDto]
+    next_cursor: Optional[int] = None
+
+
+class MatterPendingUpdatesEntryDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    matter_public_id: str
+    updates: list[MatterUpdateDto]
+
+
+class MatterLiveUpdatesData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[MatterPendingUpdatesEntryDto]
+
+
+class MatterUpdateDetailData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    update: MatterUpdateDto
+
+
+class MatterDispatchesListData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterExportData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    export_version: Any
+    exported_at: Optional[str] = None
+    matter: dict[str, Any]
+    items: list[dict[str, Any]]
+    progress: list[dict[str, Any]]
+    stakeholders: list[dict[str, Any]]
+    resources: list[dict[str, Any]]
+
+
+class MatterTagDefinitionDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    name: str
+    color: str
+    shape: str
+    created_at: Optional[int] = None
+    usage_count: int
+    inferred: Optional[bool] = None
+
+
+class MatterTagsListData(BaseModel):
+    items: list[MatterTagDefinitionDto]
+
+
+class MatterTagMutationData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    tag: Optional[MatterTagDefinitionDto] = None
+    deleted: Optional[bool] = None
+    name: Optional[str] = None
+    event_ids: list[int] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    affected_count: Optional[int] = None
+
+
+class MatterContextSnapshotData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    matter: dict[str, Any]
+    items: list[dict[str, Any]]
+    stakeholders: list[dict[str, Any]]
+    progress: list[dict[str, Any]]
+    resources: list[dict[str, Any]]
+    resource_counts: dict[str, int]
+    events: list[dict[str, Any]]
+
+
+class MatterItemsListData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterTimelineData(BaseModel):
+    items: list[dict[str, Any]]
+    next_cursor: Optional[int] = None
+
+
+class MatterProgressListData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterResourcesListData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterResourceCandidatesData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[dict[str, Any]]
+    local_candidate_count: Optional[int] = None
+
+
+class MatterResourceAttachmentsData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[dict[str, Any]]
+
+
+class MatterResourceVersionsData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    tracks_versions: bool
+    items: list[dict[str, Any]]
+
+
+class MatterResourceFetchData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    resource: Optional[dict[str, Any]] = None
+    cache_hit: Optional[bool] = None
+    cache: Optional[dict[str, Any]] = None
+    content: Optional[Any] = None
+
+
+class MatterSuggestionBulkData(MatterMutationData):
+    action: Optional[str] = None
+    applied: list[int] = Field(default_factory=list)
+    skipped: list[dict[str, Any]] = Field(default_factory=list)
+    counts: Optional[dict[str, int]] = None
+
+
+class MatterStakeholdersListData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterRelationsListData(BaseModel):
+    items: list[dict[str, Any]]
+
+
+class MatterRunDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    matter_id: int
+    agent_profile_id: Optional[str] = None
+    trigger_kind: str
+    lifecycle_state: str
+    status: Optional[str] = None
+    model: Optional[str] = None
+    usage: Optional[dict[str, Any]] = None
+    cost_usd: Optional[float] = None
+    error: Optional[dict[str, Any]] = None
+    queued_at: int
+    started_at: Optional[int] = None
+    completed_at: Optional[int] = None
+    cancel_requested_at: Optional[int] = None
+    canceled_at: Optional[int] = None
+    update_id: Optional[int] = None
+    duration_ms: Optional[int] = None
+
+
+class MatterRunsListData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[MatterRunDto]
+    next_cursor: Optional[int] = None
+
+
+class MatterRunSingleData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    run: MatterRunDto
+    lifecycle_state: Optional[str] = None
+
+
+class MatterRunStartData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    run: MatterRunDto
+    coalesced: bool
+
+
+class MatterAttentionSignalDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[int] = None
+    matter_id: Optional[int] = None
+    kind: str
+    state: str
+    severity: Optional[str] = None
+    why: Optional[str] = None
+    recurrence_no: Optional[int] = None
+    first_opened_at: Optional[int] = None
+    last_observed_at: Optional[int] = None
+    snoozed_until: Optional[int] = None
+    resolved_at: Optional[int] = None
+    dismissed_at: Optional[int] = None
+    cleared_at: Optional[int] = None
+    last_notified_at: Optional[int] = None
+    payload: Optional[dict[str, Any]] = None
+    matter: Optional[dict[str, Any]] = None
+
+
+class MatterAttentionListData(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[MatterAttentionSignalDto]

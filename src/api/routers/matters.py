@@ -11,29 +11,62 @@ from fastapi.responses import PlainTextResponse
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from src.api.app import APIError, success_envelope
+from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
+from src.api.schemas import SuccessEnvelope
 from src.api.schemas.matters import (
+    MatterAgentDefaultsData,
+    MatterAttentionListData,
+    MatterContextSnapshotData,
+    MatterCreateDraftData,
     MatterCreateRequest,
+    MatterDetailData,
+    MatterDispatchesListData,
+    MatterDuplicateCandidatesData,
+    MatterExportData,
     MatterItemCreateRequest,
     MatterItemDispatchAnswerRequest,
     MatterItemDispatchRequest,
     MatterItemPatchRequest,
+    MatterItemsListData,
+    MatterListData,
+    MatterLiveUpdatesData,
+    MatterMutationData,
     MatterNoteCreateRequest,
+    MatterNotifyLevelData,
     MatterPatchRequest,
+    MatterPermanentDeleteData,
     MatterProgressCreateRequest,
+    MatterProgressListData,
     MatterProgressPatchRequest,
     MatterRelationCreateRequest,
     MatterRelationPatchRequest,
+    MatterRelationsListData,
+    MatterResourceAttachmentsData,
+    MatterResourceCandidatesData,
     MatterResourceCreateRequest,
+    MatterResourceFetchData,
+    MatterResourceLookupData,
     MatterResourcePatchRequest,
+    MatterResourceVersionsData,
+    MatterResourcesListData,
+    MatterRunSingleData,
+    MatterRunStartData,
+    MatterRunsListData,
     MatterStakeholderCreateRequest,
     MatterStakeholderPatchRequest,
     MatterStakeholderReorderRequest,
+    MatterStakeholdersListData,
+    MatterSuggestionBulkData,
     MatterSuggestionBulkRequest,
+    MatterTagMutationData,
+    MatterTagsListData,
+    MatterTimelineData,
     MatterUpdateAcceptRequest,
+    MatterUpdateDetailData,
     MatterUpdateRejectRequest,
+    MatterUpdatesListData,
     MutationEnvelope,
     MutationOnly,
     PermanentDeleteRequest,
@@ -189,29 +222,41 @@ class MatterTagRenameRequest(BaseModel):
     mutation: MutationEnvelope
 
 
-@router.get("/attention")
+@router.get(
+    "/attention",
+    response_model=SuccessEnvelope[MatterAttentionListData],
+    response_model_exclude_unset=True,
+)
 async def list_global_attention(
     request: Request,
     state: str | None = "open",
     kind: str | None = None,
     service: AttentionService = Depends(get_attention_service),
 ):
-    return success_envelope(
+    return success_payload(
         {"items": await _acall(service.list_attention, state=state, kind=kind)},
         request=request,
     )
 
 
-@router.get("/notify-level")
+@router.get(
+    "/notify-level",
+    response_model=SuccessEnvelope[MatterNotifyLevelData],
+    response_model_exclude_unset=True,
+)
 async def get_matter_notify_level(request: Request):
     from src.agent_config.store import get_agent_config_store
 
     raw = get_agent_config_store().get_owner_setting("matter_notify_level")
     level = raw if raw in MATTER_NOTIFY_LEVELS else "high"
-    return success_envelope({"level": level}, request=request, source="sqlite")
+    return success_payload({"level": level}, request=request, source="sqlite")
 
 
-@router.put("/notify-level")
+@router.put(
+    "/notify-level",
+    response_model=SuccessEnvelope[MatterNotifyLevelData],
+    response_model_exclude_unset=True,
+)
 async def set_matter_notify_level(request: Request, body: dict[str, Any] | None = None):
     from src.agent_config.store import get_agent_config_store
 
@@ -223,10 +268,14 @@ async def set_matter_notify_level(request: Request, body: dict[str, Any] | None 
             source="sqlite",
         )
     get_agent_config_store().set_owner_setting("matter_notify_level", level)
-    return success_envelope({"level": level}, request=request, source="sqlite")
+    return success_payload({"level": level}, request=request, source="sqlite")
 
 
-@router.get("/agent-defaults")
+@router.get(
+    "/agent-defaults",
+    response_model=SuccessEnvelope[MatterAgentDefaultsData],
+    response_model_exclude_unset=True,
+)
 async def get_matter_agent_defaults(request: Request):
     """读全局跟进 Agent 的模型默认（model / effort / fallback_models）。
 
@@ -235,12 +284,16 @@ async def get_matter_agent_defaults(request: Request):
     """
     from src.matters.agent_defaults import load_agent_defaults
 
-    return success_envelope(
+    return success_payload(
         {"defaults": load_agent_defaults()}, request=request, source="sqlite"
     )
 
 
-@router.put("/agent-defaults")
+@router.put(
+    "/agent-defaults",
+    response_model=SuccessEnvelope[MatterAgentDefaultsData],
+    response_model_exclude_unset=True,
+)
 async def set_matter_agent_defaults(request: Request, body: dict[str, Any] | None = None):
     """写全局跟进 Agent 的模型默认。body = `{defaults: {model?, effort?, fallback_models?}}`。
 
@@ -266,12 +319,16 @@ async def set_matter_agent_defaults(request: Request, body: dict[str, Any] | Non
     get_agent_config_store().set_owner_setting(
         MATTER_AGENT_DEFAULTS_KEY, dump_agent_defaults(normalized)
     )
-    return success_envelope(
+    return success_payload(
         {"defaults": load_agent_defaults()}, request=request, source="sqlite"
     )
 
 
-@router.get("")
+@router.get(
+    "",
+    response_model=SuccessEnvelope[MatterListData],
+    response_model_exclude_unset=True,
+)
 async def list_matters(
     request: Request,
     q: str | None = None,
@@ -307,12 +364,17 @@ async def list_matters(
     )
     result["next_cursor"] = _encode_cursor(result["next_cursor"])
     total = result.pop("total")
-    return success_envelope(
+    return success_payload(
         result, request=request, meta_extra={"total": total, "limit": limit}
     )
 
 
-@router.post("")
+@router.post(
+    "",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_matter(
     body: MatterCreateRequest,
     request: Request,
@@ -325,23 +387,31 @@ async def create_matter(
         data,
         **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.post("/duplicate-candidates")
+@router.post(
+    "/duplicate-candidates",
+    response_model=SuccessEnvelope[MatterDuplicateCandidatesData],
+    response_model_exclude_unset=True,
+)
 async def find_duplicate_candidates(
     body: dict[str, Any],
     request: Request,
     service: MatterService = Depends(get_matter_service),
 ):
-    return success_envelope(
+    return success_payload(
         # POST 但零写入 (只查重), 跟读端点同样挪出事件循环。
         {"items": await _acall(service.duplicate_candidates, body)},
         request=request,
     )
 
 
-@router.post("/create-draft")
+@router.post(
+    "/create-draft",
+    response_model=SuccessEnvelope[MatterCreateDraftData],
+    response_model_exclude_unset=True,
+)
 async def create_matter_draft(
     body: MatterCreateDraftRequest,
     request: Request,
@@ -358,10 +428,14 @@ async def create_matter_draft(
             hint=exc.hint,
             source="sqlite",
         ) from exc
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/links/by-resource")
+@router.get(
+    "/links/by-resource",
+    response_model=SuccessEnvelope[MatterResourceLookupData],
+    response_model_exclude_unset=True,
+)
 async def lookup_links_by_resource(
     request: Request,
     provider: str,
@@ -372,10 +446,14 @@ async def lookup_links_by_resource(
     if not key_values or len(key_values) > 50:
         raise APIError("E_INVALID_ARG", "keys must contain 1-50 resource keys", source="sqlite")
     result = await _acall(service.lookup_resource_links, provider.strip().lower(), key_values)
-    return success_envelope({"results": result}, request=request)
+    return success_payload({"results": result}, request=request)
 
 
-@router.get("/updates")
+@router.get(
+    "/updates",
+    response_model=SuccessEnvelope[MatterLiveUpdatesData],
+    response_model_exclude_unset=True,
+)
 async def list_live_updates(
     request: Request,
     review_status: str = Query(default="pending"),
@@ -391,10 +469,14 @@ async def list_live_updates(
     逐事项的 `GET /{matter_id}/updates` 保留不动（契约 additive）。
     """
     result = await _acall(service.list_live_updates, review_status=review_status, limit=limit)
-    return success_envelope(result, request=request, meta_extra={"limit": limit})
+    return success_payload(result, request=request, meta_extra={"limit": limit})
 
 
-@router.get("/item-dispatches")
+@router.get(
+    "/item-dispatches",
+    response_model=SuccessEnvelope[MatterDispatchesListData],
+    response_model_exclude_unset=True,
+)
 async def list_live_item_dispatches(
     request: Request,
     state: str | None = Query(default=None),
@@ -411,10 +493,14 @@ async def list_live_item_dispatches(
     result = await _acall(
         service.list_live_item_dispatches, states=states or None, limit=limit
     )
-    return success_envelope(result, request=request, meta_extra={"limit": limit})
+    return success_payload(result, request=request, meta_extra={"limit": limit})
 
 
-@router.get("/{public_id}/export")
+@router.get(
+    "/{public_id}/export",
+    response_model=SuccessEnvelope[MatterExportData],
+    response_model_exclude_unset=True,
+)
 async def export_matter_endpoint(
     public_id: str,
     request: Request,
@@ -432,20 +518,28 @@ async def export_matter_endpoint(
             },
             media_type="text/markdown; charset=utf-8",
         )
-    return success_envelope(
+    return success_payload(
         await _acall(export_matter, service, public_id), request=request
     )
 
 
-@router.get("/tags")
+@router.get(
+    "/tags",
+    response_model=SuccessEnvelope[MatterTagsListData],
+    response_model_exclude_unset=True,
+)
 async def list_matter_tags(
     request: Request,
     service: MatterService = Depends(get_matter_service),
 ):
-    return success_envelope({"items": await _acall(service.list_tags)}, request=request)
+    return success_payload({"items": await _acall(service.list_tags)}, request=request)
 
 
-@router.put("/tags/{name}")
+@router.put(
+    "/tags/{name}",
+    response_model=SuccessEnvelope[MatterTagMutationData],
+    response_model_exclude_unset=True,
+)
 async def upsert_matter_tag_style(
     name: str,
     body: MatterTagStyleRequest,
@@ -460,10 +554,14 @@ async def upsert_matter_tag_style(
         shape=body.shape,
         **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/tags/{name}/rename")
+@router.post(
+    "/tags/{name}/rename",
+    response_model=SuccessEnvelope[MatterTagMutationData],
+    response_model_exclude_unset=True,
+)
 async def rename_matter_tag(
     name: str,
     body: MatterTagRenameRequest,
@@ -477,10 +575,14 @@ async def rename_matter_tag(
         body.name,
         **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.delete("/tags/{name}")
+@router.delete(
+    "/tags/{name}",
+    response_model=SuccessEnvelope[MatterTagMutationData],
+    response_model_exclude_unset=True,
+)
 async def delete_matter_tag(
     name: str,
     body: MutationOnly,
@@ -493,14 +595,18 @@ async def delete_matter_tag(
         name,
         **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 # W-C 全局干系人库的两个只读端点（`GET /contacts` + `/contacts/email-candidates`）
 # 已随通讯录 WP3 退役 —— picker 改读 `/api/contacts`（task 08-13 PRD §3.6 直切）。
 
 
-@router.get("/{matter_id}")
+@router.get(
+    "/{matter_id}",
+    response_model=SuccessEnvelope[MatterDetailData],
+    response_model_exclude_unset=True,
+)
 async def get_matter(
     matter_id: str,
     request: Request,
@@ -511,21 +617,29 @@ async def get_matter(
         value.strip() for value in (include or "").split(",") if value.strip()
     ]
     result = await _acall(service.get_matter, matter_id, include=include_values)
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/context-snapshot")
+@router.get(
+    "/{matter_id}/context-snapshot",
+    response_model=SuccessEnvelope[MatterContextSnapshotData],
+    response_model_exclude_unset=True,
+)
 async def get_matter_context_snapshot(
     matter_id: str,
     request: Request,
     service: MatterService = Depends(get_matter_service),
 ):
-    return success_envelope(
+    return success_payload(
         await _acall(service.context_snapshot, matter_id), request=request
     )
 
 
-@router.patch("/{matter_id}")
+@router.patch(
+    "/{matter_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def patch_matter(
     matter_id: str,
     body: MatterPatchWithScheduleRequest,
@@ -540,7 +654,7 @@ async def patch_matter(
         patch,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 class MatterFollowupMutateRequest(BaseModel):
@@ -557,7 +671,9 @@ class MatterFollowupMutateRequest(BaseModel):
 
 
 @router.patch(
-    "/{matter_id}/followup"
+    "/{matter_id}/followup",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
 )
 async def mutate_matter_followup(
     matter_id: str,
@@ -573,7 +689,7 @@ async def mutate_matter_followup(
         body.payload,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 async def _transition(
@@ -589,10 +705,14 @@ async def _transition(
         matter_id,
         **_mutation_args(body.mutation, header_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/archive")
+@router.post(
+    "/{matter_id}/archive",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def archive_matter(
     matter_id: str,
     body: MutationOnly,
@@ -605,7 +725,11 @@ async def archive_matter(
     )
 
 
-@router.post("/{matter_id}/reopen")
+@router.post(
+    "/{matter_id}/reopen",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def reopen_matter(
     matter_id: str,
     body: MutationOnly,
@@ -618,7 +742,11 @@ async def reopen_matter(
     )
 
 
-@router.post("/{matter_id}/trash")
+@router.post(
+    "/{matter_id}/trash",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def trash_matter(
     matter_id: str,
     body: MutationOnly,
@@ -631,7 +759,11 @@ async def trash_matter(
     )
 
 
-@router.post("/{matter_id}/restore")
+@router.post(
+    "/{matter_id}/restore",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def restore_matter(
     matter_id: str,
     body: MutationOnly,
@@ -644,7 +776,11 @@ async def restore_matter(
     )
 
 
-@router.delete("/{matter_id}/trash")
+@router.delete(
+    "/{matter_id}/trash",
+    response_model=SuccessEnvelope[MatterPermanentDeleteData],
+    response_model_exclude_unset=True,
+)
 async def permanently_delete_matter(
     matter_id: str,
     body: PermanentDeleteRequest,
@@ -669,10 +805,14 @@ async def permanently_delete_matter(
         matter_id,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/items")
+@router.get(
+    "/{matter_id}/items",
+    response_model=SuccessEnvelope[MatterItemsListData],
+    response_model_exclude_unset=True,
+)
 async def list_items(
     matter_id: str,
     request: Request,
@@ -688,10 +828,15 @@ async def list_items(
         status=status,
         include_deleted=include_deleted,
     )
-    return success_envelope({"items": items}, request=request)
+    return success_payload({"items": items}, request=request)
 
 
-@router.post("/{matter_id}/items")
+@router.post(
+    "/{matter_id}/items",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_item(
     matter_id: str,
     body: MatterItemCreateRequest,
@@ -705,10 +850,14 @@ async def create_item(
         body.model_dump(exclude={"mutation"}),
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.patch("/{matter_id}/items/{item_id}")
+@router.patch(
+    "/{matter_id}/items/{item_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def update_item(
     matter_id: str,
     item_id: int,
@@ -725,10 +874,14 @@ async def update_item(
         patch,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.delete("/{matter_id}/items/{item_id}")
+@router.delete(
+    "/{matter_id}/items/{item_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def delete_item(
     matter_id: str,
     item_id: int,
@@ -743,10 +896,14 @@ async def delete_item(
         item_id,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/items/{item_id}/restore")
+@router.post(
+    "/{matter_id}/items/{item_id}/restore",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def restore_item(
     matter_id: str,
     item_id: int,
@@ -761,7 +918,7 @@ async def restore_item(
         item_id,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 # ── 行动项执行契约（task 08-25 批次 3）────────────────────────────────────────
@@ -771,7 +928,11 @@ async def restore_item(
 # 例外面发起，而那个面只认识派发行、拿不到事项版本号。
 
 
-@router.get("/{matter_id}/item-dispatches")
+@router.get(
+    "/{matter_id}/item-dispatches",
+    response_model=SuccessEnvelope[MatterDispatchesListData],
+    response_model_exclude_unset=True,
+)
 async def list_item_dispatches(
     matter_id: str,
     request: Request,
@@ -779,10 +940,15 @@ async def list_item_dispatches(
     service: MatterService = Depends(get_matter_service),
 ):
     items = await _acall(service.list_dispatches, matter_id, item_id=item_id)
-    return success_envelope({"items": items}, request=request)
+    return success_payload({"items": items}, request=request)
 
 
-@router.post("/{matter_id}/items/{item_id}/dispatch")
+@router.post(
+    "/{matter_id}/items/{item_id}/dispatch",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def dispatch_item(
     matter_id: str,
     item_id: int,
@@ -802,10 +968,14 @@ async def dispatch_item(
         expected_version=body.mutation.expected_version,
         **args,
     )
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/item-dispatches/{dispatch_id}/answer")
+@router.post(
+    "/{matter_id}/item-dispatches/{dispatch_id}/answer",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def answer_item_dispatch(
     matter_id: str,
     dispatch_id: int,
@@ -823,10 +993,14 @@ async def answer_item_dispatch(
         expected_version=body.mutation.expected_version,
         **args,
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/item-dispatches/{dispatch_id}/cancel")
+@router.post(
+    "/{matter_id}/item-dispatches/{dispatch_id}/cancel",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def cancel_item_dispatch(
     matter_id: str,
     dispatch_id: int,
@@ -843,10 +1017,14 @@ async def cancel_item_dispatch(
         expected_version=body.mutation.expected_version,
         **args,
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/timeline")
+@router.get(
+    "/{matter_id}/timeline",
+    response_model=SuccessEnvelope[MatterTimelineData],
+    response_model_exclude_unset=True,
+)
 async def get_timeline(
     matter_id: str,
     request: Request,
@@ -855,10 +1033,15 @@ async def get_timeline(
     service: MatterService = Depends(get_matter_service),
 ):
     result = await _acall(service.timeline, matter_id, cursor=cursor, limit=limit)
-    return success_envelope(result, request=request, meta_extra={"limit": limit})
+    return success_payload(result, request=request, meta_extra={"limit": limit})
 
 
-@router.post("/{matter_id}/notes")
+@router.post(
+    "/{matter_id}/notes",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_note(
     matter_id: str,
     body: MatterNoteCreateRequest,
@@ -874,10 +1057,14 @@ async def create_note(
         data,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/progress")
+@router.get(
+    "/{matter_id}/progress",
+    response_model=SuccessEnvelope[MatterProgressListData],
+    response_model_exclude_unset=True,
+)
 async def list_progress(
     matter_id: str,
     request: Request,
@@ -893,10 +1080,15 @@ async def list_progress(
         include_deleted=include_deleted,
         limit=limit,
     )
-    return success_envelope({"items": items}, request=request)
+    return success_payload({"items": items}, request=request)
 
 
-@router.post("/{matter_id}/progress")
+@router.post(
+    "/{matter_id}/progress",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_progress(
     matter_id: str,
     body: MatterProgressCreateRequest,
@@ -910,10 +1102,14 @@ async def create_progress(
         body.model_dump(exclude={"mutation"}),
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.patch("/{matter_id}/progress/{progress_id}")
+@router.patch(
+    "/{matter_id}/progress/{progress_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def update_progress(
     matter_id: str,
     progress_id: int,
@@ -930,10 +1126,14 @@ async def update_progress(
         patch,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.delete("/{matter_id}/progress/{progress_id}")
+@router.delete(
+    "/{matter_id}/progress/{progress_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def delete_progress(
     matter_id: str,
     progress_id: int,
@@ -948,10 +1148,14 @@ async def delete_progress(
         progress_id,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/progress/{progress_id}/restore")
+@router.post(
+    "/{matter_id}/progress/{progress_id}/restore",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def restore_progress(
     matter_id: str,
     progress_id: int,
@@ -966,10 +1170,14 @@ async def restore_progress(
         progress_id,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/resources")
+@router.get(
+    "/{matter_id}/resources",
+    response_model=SuccessEnvelope[MatterResourcesListData],
+    response_model_exclude_unset=True,
+)
 async def list_resources(
     matter_id: str, request: Request, kind: str | None = None,
     pinned: bool | None = None, access_policy: str | None = None,
@@ -982,35 +1190,48 @@ async def list_resources(
     )
     if not include_unavailable:
         items = [item for item in items if item["resource"]["available"]]
-    return success_envelope({"items": items}, request=request)
+    return success_payload({"items": items}, request=request)
 
 
-@router.get("/{matter_id}/resource-candidates")
+@router.get(
+    "/{matter_id}/resource-candidates",
+    response_model=SuccessEnvelope[MatterResourceCandidatesData],
+    response_model_exclude_unset=True,
+)
 async def list_resource_candidates(
     matter_id: str, request: Request, limit: int = Query(default=10, ge=1, le=50),
     service: MatterService = Depends(get_matter_service),
 ):
     """只读候选（G-14「关联资料」弹窗）：owner 手动挑，一个字都不写 —— 打开弹窗不该在事项上
     留下任何痕迹。task 08-25 起这是候选引擎 `_email_resource_candidates` 的唯一调用面。"""
-    return success_envelope(
+    return success_payload(
         await _acall(service.list_resource_candidates, matter_id, limit=limit),
         request=request,
     )
 
 
-@router.get("/{matter_id}/resource-attachments")
+@router.get(
+    "/{matter_id}/resource-attachments",
+    response_model=SuccessEnvelope[MatterResourceAttachmentsData],
+    response_model_exclude_unset=True,
+)
 async def list_resource_attachments(
     matter_id: str, request: Request, limit: int = Query(default=200, ge=1, le=200),
     service: MatterService = Depends(get_matter_service),
 ):
     """本事项已关联邮件里的附件，一次批量取（G-14 tab ③）。"""
-    return success_envelope(
+    return success_payload(
         await _acall(service.list_resource_attachments, matter_id, limit=limit),
         request=request,
     )
 
 
-@router.post("/{matter_id}/resources")
+@router.post(
+    "/{matter_id}/resources",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_resource(
     matter_id: str, body: MatterResourceCreateRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -1021,23 +1242,31 @@ async def create_resource(
         body.model_dump(exclude={"mutation"}, exclude_none=True),
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/resources/{resource_id}/versions")
+@router.get(
+    "/{matter_id}/resources/{resource_id}/versions",
+    response_model=SuccessEnvelope[MatterResourceVersionsData],
+    response_model_exclude_unset=True,
+)
 async def list_resource_versions(
     matter_id: str, resource_id: int, request: Request,
     limit: int = Query(default=50, ge=1, le=200),
     service: MatterService = Depends(get_matter_service),
 ):
     """资料版本轨迹（V3-22）：只读历史版本快照，当前版本在 resource 行上。"""
-    return success_envelope(
+    return success_payload(
         await _acall(service.list_resource_versions, matter_id, resource_id, limit=limit),
         request=request,
     )
 
 
-@router.post("/{matter_id}/resources/{resource_id}/fetch")
+@router.post(
+    "/{matter_id}/resources/{resource_id}/fetch",
+    response_model=SuccessEnvelope[MatterResourceFetchData],
+    response_model_exclude_unset=True,
+)
 async def fetch_url_resource(
     matter_id: str,
     resource_id: int,
@@ -1048,10 +1277,14 @@ async def fetch_url_resource(
     result = await run_in_threadpool(
         _call, service.fetch_url_resource, matter_id, resource_id, force=force
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.patch("/{matter_id}/resources/{resource_id}")
+@router.patch(
+    "/{matter_id}/resources/{resource_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def patch_resource(
     matter_id: str, resource_id: int, body: MatterResourcePatchRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -1062,10 +1295,14 @@ async def patch_resource(
         body.model_dump(exclude={"mutation"}, exclude_unset=True),
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/resources/{resource_id}/reject-suggestion")
+@router.post(
+    "/{matter_id}/resources/{resource_id}/reject-suggestion",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def reject_resource_suggestion(
     matter_id: str, resource_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -1077,10 +1314,14 @@ async def reject_resource_suggestion(
         resource_id,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/resource-suggestions/bulk")
+@router.post(
+    "/{matter_id}/resource-suggestions/bulk",
+    response_model=SuccessEnvelope[MatterSuggestionBulkData],
+    response_model_exclude_unset=True,
+)
 async def bulk_resolve_resource_suggestions(
     matter_id: str, body: MatterSuggestionBulkRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -1099,7 +1340,7 @@ async def bulk_resolve_resource_suggestions(
         str(body.action),
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 # `POST /{matter_id}/resource-suggestions/discover` 已退役（task 08-25，owner 0825）：
@@ -1109,55 +1350,80 @@ async def bulk_resolve_resource_suggestions(
 # 零写入）不受影响。
 
 
-@router.delete("/{matter_id}/resources/{resource_id}")
+@router.delete(
+    "/{matter_id}/resources/{resource_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def delete_resource(
     matter_id: str, resource_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.unlink_resource, matter_id, resource_id, **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/resources/{resource_id}/restore")
+@router.post(
+    "/{matter_id}/resources/{resource_id}/restore",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def restore_resource(
     matter_id: str, resource_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.restore_resource, matter_id, resource_id, **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/stakeholders")
+@router.get(
+    "/{matter_id}/stakeholders",
+    response_model=SuccessEnvelope[MatterStakeholdersListData],
+    response_model_exclude_unset=True,
+)
 async def list_stakeholders(
     matter_id: str, request: Request, waiting_only: bool = False, include_deleted: bool = False,
     service: MatterService = Depends(get_matter_service),
 ):
-    return success_envelope({"items": await _acall(service.list_stakeholders, matter_id, waiting_only=waiting_only, include_deleted=include_deleted)}, request=request)
+    return success_payload({"items": await _acall(service.list_stakeholders, matter_id, waiting_only=waiting_only, include_deleted=include_deleted)}, request=request)
 
 
-@router.post("/{matter_id}/stakeholders")
+@router.post(
+    "/{matter_id}/stakeholders",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_stakeholder(
     matter_id: str, body: MatterStakeholderCreateRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.create_stakeholder, matter_id, body.model_dump(exclude={"mutation"}, exclude_none=True), **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.patch("/{matter_id}/stakeholders/{stakeholder_id}")
+@router.patch(
+    "/{matter_id}/stakeholders/{stakeholder_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def patch_stakeholder(
     matter_id: str, stakeholder_id: int, body: MatterStakeholderPatchRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.update_stakeholder, matter_id, stakeholder_id, body.model_dump(exclude={"mutation"}, exclude_unset=True), **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.put("/{matter_id}/stakeholders/order")
+@router.put(
+    "/{matter_id}/stakeholders/order",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def reorder_stakeholders(
     matter_id: str, body: MatterStakeholderReorderRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -1174,81 +1440,114 @@ async def reorder_stakeholders(
         [item.model_dump(exclude_none=True) for item in body.items],
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.delete("/{matter_id}/stakeholders/{stakeholder_id}")
+@router.delete(
+    "/{matter_id}/stakeholders/{stakeholder_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def delete_stakeholder(
     matter_id: str, stakeholder_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.delete_stakeholder, matter_id, stakeholder_id, **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/stakeholders/{stakeholder_id}/restore")
+@router.post(
+    "/{matter_id}/stakeholders/{stakeholder_id}/restore",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def restore_stakeholder(
     matter_id: str, stakeholder_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.restore_stakeholder, matter_id, stakeholder_id, **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/relations")
+@router.get(
+    "/{matter_id}/relations",
+    response_model=SuccessEnvelope[MatterRelationsListData],
+    response_model_exclude_unset=True,
+)
 async def list_relations(
     matter_id: str, request: Request, direction: str = "both", relation_type: str | None = Query(default=None, alias="type"),
     service: MatterService = Depends(get_matter_service),
 ):
-    return success_envelope({"items": await _acall(service.list_relations, matter_id, direction=direction, relation_type=relation_type)}, request=request)
+    return success_payload({"items": await _acall(service.list_relations, matter_id, direction=direction, relation_type=relation_type)}, request=request)
 
 
-@router.post("/{matter_id}/relations")
+@router.post(
+    "/{matter_id}/relations",
+    status_code=201,
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def create_relation(
     matter_id: str, body: MatterRelationCreateRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.create_relation, matter_id, body.model_dump(exclude={"mutation"}), **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request, status_code=201)
+    return success_payload(result, request=request)
 
 
-@router.patch("/{matter_id}/relations/{relation_id}")
+@router.patch(
+    "/{matter_id}/relations/{relation_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def patch_relation(
     matter_id: str, relation_id: int, body: MatterRelationPatchRequest, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.patch_relation, matter_id, relation_id, body.model_dump(exclude={"mutation"}, exclude_unset=True), **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.delete("/{matter_id}/relations/{relation_id}")
+@router.delete(
+    "/{matter_id}/relations/{relation_id}",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def delete_relation(
     matter_id: str, relation_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.delete_relation, matter_id, relation_id, **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/relations/{relation_id}/restore")
+@router.post(
+    "/{matter_id}/relations/{relation_id}/restore",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def restore_relation(
     matter_id: str, relation_id: int, body: MutationOnly, request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     service: MatterService = Depends(get_matter_service),
 ):
     result = _call(service.restore_relation, matter_id, relation_id, **_mutation_args(body.mutation, idempotency_key))
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 # ── P4: Updates 评审面（只挂 matters 闸 —— agent flag 关掉仍可清账，D11）──────────
 
 
-@router.get("/{matter_id}/updates")
+@router.get(
+    "/{matter_id}/updates",
+    response_model=SuccessEnvelope[MatterUpdatesListData],
+    response_model_exclude_unset=True,
+)
 async def list_updates(
     matter_id: str,
     request: Request,
@@ -1266,22 +1565,30 @@ async def list_updates(
         cursor=cursor,
         limit=limit,
     )
-    return success_envelope(result, request=request, meta_extra={"limit": limit})
+    return success_payload(result, request=request, meta_extra={"limit": limit})
 
 
-@router.get("/{matter_id}/updates/{update_id}")
+@router.get(
+    "/{matter_id}/updates/{update_id}",
+    response_model=SuccessEnvelope[MatterUpdateDetailData],
+    response_model_exclude_unset=True,
+)
 async def get_update(
     matter_id: str,
     update_id: int,
     request: Request,
     service: MatterService = Depends(get_matter_service),
 ):
-    return success_envelope(
+    return success_payload(
         await _acall(service.get_update_detail, matter_id, update_id), request=request
     )
 
 
-@router.post("/{matter_id}/updates/{update_id}/accept")
+@router.post(
+    "/{matter_id}/updates/{update_id}/accept",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def accept_update(
     matter_id: str,
     update_id: int,
@@ -1305,10 +1612,14 @@ async def accept_update(
         edited_summary=body.edited_summary,
         **_mutation_args(body.mutation, idempotency_key),
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.post("/{matter_id}/updates/{update_id}/reject")
+@router.post(
+    "/{matter_id}/updates/{update_id}/reject",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def reject_update(
     matter_id: str,
     update_id: int,
@@ -1326,14 +1637,16 @@ async def reject_update(
         reason=body.reason,
         **args,
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 # ── P4: Runs 面（cf_access + 双 flag 门，D10）────────────────────────────────────
 
 
 @router.get(
-    "/{matter_id}/runs"
+    "/{matter_id}/runs",
+    response_model=SuccessEnvelope[MatterRunsListData],
+    response_model_exclude_unset=True,
 )
 async def list_matter_runs(
     matter_id: str,
@@ -1352,11 +1665,13 @@ async def list_matter_runs(
         status=status,
         trigger_kind=trigger_kind,
     )
-    return success_envelope(result, request=request, meta_extra={"limit": limit})
+    return success_payload(result, request=request, meta_extra={"limit": limit})
 
 
 @router.get(
     "/{matter_id}/runs/{run_id}",
+    response_model=SuccessEnvelope[MatterRunSingleData],
+    response_model_exclude_unset=True,
 )
 async def get_matter_run(
     matter_id: str,
@@ -1365,13 +1680,15 @@ async def get_matter_run(
     service: MatterRunService = Depends(get_matter_run_service),
 ):
     run = await _acall(service.get_run_projection, matter_id, run_id)
-    return success_envelope(
+    return success_payload(
         {"run": run, "lifecycle_state": run["lifecycle_state"]}, request=request
     )
 
 
 @router.post(
-    "/{matter_id}/runs"
+    "/{matter_id}/runs",
+    response_model=SuccessEnvelope[MatterRunStartData],
+    response_model_exclude_unset=True,
 )
 async def create_matter_run(
     matter_id: str,
@@ -1389,11 +1706,13 @@ async def create_matter_run(
         expected_version=body.mutation.expected_version,
         **args,
     )
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
 @router.post(
     "/{matter_id}/runs/{run_id}/cancel",
+    response_model=SuccessEnvelope[MatterRunSingleData],
+    response_model_exclude_unset=True,
 )
 async def cancel_matter_run(
     matter_id: str,
@@ -1405,10 +1724,14 @@ async def cancel_matter_run(
 ):
     args = _mutation_args(body.mutation, idempotency_key, require_version=False)
     result = _call(service.cancel_run, matter_id, run_id, **args)
-    return success_envelope(result, request=request)
+    return success_payload(result, request=request)
 
 
-@router.get("/{matter_id}/attention")
+@router.get(
+    "/{matter_id}/attention",
+    response_model=SuccessEnvelope[MatterAttentionListData],
+    response_model_exclude_unset=True,
+)
 async def list_matter_attention(
     matter_id: str,
     request: Request,
@@ -1416,7 +1739,7 @@ async def list_matter_attention(
     kind: str | None = None,
     service: AttentionService = Depends(get_attention_service),
 ):
-    return success_envelope(
+    return success_payload(
         {
             "items": await _acall(
                 service.list_attention,
@@ -1437,7 +1760,11 @@ def _attention_mutation(body: dict[str, Any], header_key: str | None) -> dict[st
     return _mutation_args(mutation, header_key, require_version=False)
 
 
-@router.post("/{matter_id}/attention/{signal_id}/resolve")
+@router.post(
+    "/{matter_id}/attention/{signal_id}/resolve",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def resolve_attention(
     matter_id: str,
     signal_id: int,
@@ -1447,7 +1774,7 @@ async def resolve_attention(
     service: AttentionService = Depends(get_attention_service),
 ):
     args = _attention_mutation(body, idempotency_key)
-    return success_envelope(
+    return success_payload(
         _call(
             service.triage,
             matter_id,
@@ -1460,7 +1787,11 @@ async def resolve_attention(
     )
 
 
-@router.post("/{matter_id}/attention/{signal_id}/snooze")
+@router.post(
+    "/{matter_id}/attention/{signal_id}/snooze",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def snooze_attention(
     matter_id: str,
     signal_id: int,
@@ -1473,7 +1804,7 @@ async def snooze_attention(
     until = body.get("until")
     if body.get("preset") == "3d":
         until = service.clock_ms() + SNOOZE_3D_MS
-    return success_envelope(
+    return success_payload(
         _call(
             service.triage,
             matter_id,
@@ -1487,7 +1818,11 @@ async def snooze_attention(
     )
 
 
-@router.post("/{matter_id}/attention/{signal_id}/dismiss")
+@router.post(
+    "/{matter_id}/attention/{signal_id}/dismiss",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
 async def dismiss_attention(
     matter_id: str,
     signal_id: int,
@@ -1497,7 +1832,7 @@ async def dismiss_attention(
     service: AttentionService = Depends(get_attention_service),
 ):
     args = _attention_mutation(body, idempotency_key)
-    return success_envelope(
+    return success_payload(
         _call(
             service.triage,
             matter_id,

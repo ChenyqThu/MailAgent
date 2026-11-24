@@ -42,6 +42,14 @@ class LlmProviderSnapshotData(BaseModel):
     providers: list[dict[str, Any]]
 
 
+class LlmModelCapabilitiesDto(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    tools: Optional[bool] = None
+    vision: Optional[bool] = None
+    reasoning: Optional[bool] = None
+
+
 class LlmModelDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -49,7 +57,7 @@ class LlmModelDto(BaseModel):
     displayName: Optional[str] = None
     groupName: Optional[str] = None
     enabled: bool
-    capabilities: Optional[dict[str, bool]] = None
+    capabilities: Optional[LlmModelCapabilitiesDto] = None
     maxOutput: Optional[int] = None
     contextWindow: Optional[int] = None
     source: str
@@ -120,6 +128,7 @@ class LlmDeletedItemData(BaseModel):
 __all__ = [
     "LlmClearedCountData",
     "LlmDeletedItemData",
+    "LlmModelCapabilitiesDto",
     "LlmModelDto",
     "LlmPrivacyConfigStateData",
     "LlmPrivacyHitsData",
