@@ -77,7 +77,8 @@ export function NotificationBellBadge(): React.ReactElement {
   useEffect(() => {
     if (!open) return
     const onPointer = (e: MouseEvent): void => {
-      const target = e.target as Node
+      const target = e.target as Node | null
+      if (!target) return
       if (scopeRef.current?.contains(target)) return
       if (triggerRef.current?.contains(target)) return
       // 🔴 行菜单（Popmenu portal 档）挂在 <body> 上、不在面板 DOM 里：上面两道判定会把
@@ -94,11 +95,19 @@ export function NotificationBellBadge(): React.ReactElement {
       if (document.querySelector('[data-popmenu-portal]')) return
       setOpen(false)
     }
-    document.addEventListener('mousedown', onPointer)
+    // 点击原生 WebContentsView（如受管浏览器）或切到其他窗口不会触发 document mousedown，
+    // 用 window blur 兜底关闭。
+    const onWindowBlur = (): void => {
+      setOpen(false)
+    }
+    // 捕获阶段监听 mousedown，避免子区域（如邮件列表行/工具按钮）stopPropagation 后吞掉关闭。
+    document.addEventListener('mousedown', onPointer, true)
     document.addEventListener('keydown', onKey)
+    window.addEventListener('blur', onWindowBlur)
     return (): void => {
-      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('mousedown', onPointer, true)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('blur', onWindowBlur)
     }
   }, [open, scopeRef])
 
@@ -163,23 +172,43 @@ export function NotificationBellBadge(): React.ReactElement {
 
       {shouldRender &&
         createPortal(
-          <div
-            ref={scopeRef}
-            role="dialog"
-            aria-label={t('notifications.title')}
-            className="theme-popover glass-pop flex flex-col"
-            style={
-              {
-                width: 380,
-                // 短窗口下面板不撞视口底：根收口后，面板里唯一的滚动区（列表）自己降档
-                // （它是 overflow-y-auto 的 flex 子项，min-height 解析为 0 会跟着缩）。
-                ...(placement ? { right: placement.right, maxHeight: placement.maxHeight } : {}),
-                WebkitAppRegion: 'no-drag'
-              } as React.CSSProperties
-            }
-          >
-            <NotificationPanel onClose={() => setOpen(false)} />
-          </div>,
+          <>
+            {/* 全屏透明关闭层（仅 open 期间挂载，退场动画期间立即放行底层点击）：
+                ① 兜住正文/预览 <iframe>（内部点击不向父 document 冒泡）；
+                ② 以 no-drag 覆盖顶栏 TitleBar/TabStrip 的 drag 区（防止系统拖拽吞掉 mousedown）；
+                ③ z-[59] 压在普通内容之上，严格低于浮窗本体（.theme-popover z-60）与行内 Popmenu（z-[60]）。 */}
+            {open && (
+              <div
+                data-testid="notification-popover-backdrop"
+                aria-hidden="true"
+                onMouseDown={(e) => {
+                  if (e.target instanceof Element && e.target.closest('[data-popmenu-portal]')) {
+                    return
+                  }
+                  setOpen(false)
+                }}
+                className="fixed inset-0 z-[59]"
+                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+              />
+            )}
+            <div
+              ref={scopeRef}
+              role="dialog"
+              aria-label={t('notifications.title')}
+              className="theme-popover glass-pop flex flex-col"
+              style={
+                {
+                  width: 380,
+                  // 短窗口下面板不撞视口底：根收口后，面板里唯一的滚动区（列表）自己降档
+                  // （它是 overflow-y-auto 的 flex 子项，min-height 解析为 0 会跟着缩）。
+                  ...(placement ? { right: placement.right, maxHeight: placement.maxHeight } : {}),
+                  WebkitAppRegion: 'no-drag'
+                } as React.CSSProperties
+              }
+            >
+              <NotificationPanel onClose={() => setOpen(false)} />
+            </div>
+          </>,
           document.body
         )}
     </>

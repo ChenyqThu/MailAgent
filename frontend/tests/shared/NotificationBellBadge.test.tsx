@@ -150,3 +150,99 @@ describe('NotificationBellBadge — 面板落点', () => {
     expect(panel.style.right).toBe('100px')
   })
 })
+
+describe('NotificationBellBadge — 外部点击与失焦关闭', () => {
+  test('打开后挂载全屏透明遮罩，点击遮罩即关闭并卸载遮罩', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+
+    const dialog = screen.getByRole('dialog')
+    const backdrop = screen.getByTestId('notification-popover-backdrop')
+    expect(backdrop.className).toContain('fixed')
+    expect(backdrop.className).toContain('inset-0')
+    expect(backdrop.className).toContain('z-[59]')
+    expect(backdrop.contains(dialog)).toBe(false)
+
+    fireEvent.mouseDown(backdrop)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByTestId('notification-popover-backdrop')).toBeNull()
+  })
+
+  test('点击面板内部不会关闭浮窗', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+
+    const panelContent = screen.getByTestId('stub-panel')
+    fireEvent.mouseDown(panelContent)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  test('点击 portal 行菜单 ([data-popmenu-portal]) 不会误关浮窗', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+
+    const portalMenu = document.createElement('div')
+    portalMenu.setAttribute('data-popmenu-portal', 'true')
+    const menuAction = document.createElement('button')
+    menuAction.type = 'button'
+    portalMenu.appendChild(menuAction)
+    document.body.appendChild(portalMenu)
+
+    try {
+      fireEvent.mouseDown(menuAction)
+      expect(screen.getByRole('dialog')).toBeTruthy()
+    } finally {
+      portalMenu.remove()
+    }
+  })
+
+  test('捕获阶段监听：外部节点在冒泡阶段 stopPropagation 仍能关闭浮窗', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+
+    const outside = document.createElement('div')
+    outside.addEventListener('mousedown', (e) => e.stopPropagation())
+    document.body.appendChild(outside)
+
+    try {
+      fireEvent.mouseDown(outside)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      outside.remove()
+    }
+  })
+
+  test('window blur（如点击原生 WebContentsView 或切换窗口）会关闭浮窗', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    fireEvent(window, new Event('blur'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  test('再次点击铃铛可切换关闭；Escape 关闭且不抢占已打开的 Popmenu', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    fireEvent.click(button)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    const portalMenu = document.createElement('div')
+    portalMenu.setAttribute('data-popmenu-portal', 'true')
+    document.body.appendChild(portalMenu)
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(screen.getByRole('dialog')).toBeTruthy()
+    } finally {
+      portalMenu.remove()
+    }
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
