@@ -325,6 +325,91 @@ def test_lookup_uid_by_message_id_normalizes_dirty_stored_value():
     assert quoted_arg == f'"<{_FOLDED_ENCODED_EXPECTED}>"'
 
 
+def test_lookup_uid_by_message_id_folded_header_fallback():
+    """无 date_hint 且 SEARCH HEADER 返空时，有界扫描视图末尾 30 封头部兜底折行 Message-ID."""
+    imap = MagicMock()
+    folded_hdr = (
+        b"Message-ID:\r\n"
+        b" <SI2PR04MB5013LONGFOLDED@apcprd04.prod.outlook.com>\r\n\r\n"
+    )
+    visible_uids = [str(172940 + i).encode() for i in range(40)]  # 40 封，只扫描最后 30 封
+
+    def _uid(cmd, *args):
+        if cmd == "search" and args[1] == "HEADER":
+            return ("OK", [b""])
+        if cmd == "search" and args[1] == "ALL":
+            return ("OK", [b" ".join(visible_uids)])
+        if cmd == "fetch":
+            fetched_uids = args[0].split(",")
+            assert len(fetched_uids) == 30
+            assert fetched_uids[0] == "172950"
+            return (
+                "OK",
+                [
+                    (b"1 (UID 172975 BODY[HEADER.FIELDS (MESSAGE-ID)] {30}", b"Message-ID: <other@x>\r\n\r\n"),
+                    (b"2 (UID 172976 BODY[HEADER.FIELDS (MESSAGE-ID)] {64}", folded_hdr),
+                    b")",
+                ],
+            )
+        raise AssertionError(f"unexpected {cmd} {args}")
+
+    imap.uid.side_effect = _uid
+    uid = DavMailBackend._lookup_uid_by_message_id(
+        imap, "SI2PR04MB5013LONGFOLDED@apcprd04.prod.outlook.com"
+    )
+    assert uid == 172976
+    assert [c.args[0] for c in imap.uid.call_args_list] == ["search", "search", "fetch"]
+
+
+def test_lookup_uid_by_message_id_with_date_hint_compound_and_folded_fallback():
+    """有 date_hint 时先用 SINCE/BEFORE+HEADER 复合查询，返空则按 ON <day> 扫描（绝不裸搜全量 HEADER）."""
+    # 1) 未折行：复合查询一次命中
+    imap1 = MagicMock()
+    imap1.uid.return_value = ("OK", [b"185073"])
+    uid1 = DavMailBackend._lookup_uid_by_message_id(
+        imap1, "unfolded@x", date_hint="2026-11-24T03:05:34+00:00"
+    )
+    assert uid1 == 185073
+    assert imap1.uid.call_args.args == (
+        "search", None, "SINCE", "23-Nov-2026", "BEFORE", "26-Nov-2026",
+        "HEADER", "Message-ID", '"<unfolded@x>"',
+    )
+
+    # 2) 折行漏匹配：复合查询返回空 -> ON 24-Nov-2026 取候选 UID 并拉头命中
+    imap2 = MagicMock()
+    folded_hdr = (
+        b"Message-ID:\r\n"
+        b" <SI2PR04MB50136B5BC1BC874566AA3CC481442@SI2PR04MB5013.apcprd04.prod.outlook.com>\r\n\r\n"
+    )
+
+    def _uid2(cmd, *args):
+        if cmd == "search" and args[1] == "SINCE" and "HEADER" in args:
+            return ("OK", [b""])
+        if cmd == "search" and args[1] == "ON":
+            assert args[2] == "24-Nov-2026"
+            return ("OK", [b"185066 185067"])
+        if cmd == "fetch" and args[0] == "185066,185067":
+            return (
+                "OK",
+                [
+                    (b"1 (UID 185066 BODY[HEADER.FIELDS (MESSAGE-ID)] {20}", b"Message-ID: <a@b>\r\n\r\n"),
+                    (b"2 (UID 185067 BODY[HEADER.FIELDS (MESSAGE-ID)] {96}", folded_hdr),
+                ],
+            )
+        raise AssertionError(f"unexpected {cmd} {args}")
+
+    imap2.uid.side_effect = _uid2
+    uid2 = DavMailBackend._lookup_uid_by_message_id(
+        imap2,
+        "SI2PR04MB50136B5BC1BC874566AA3CC481442@SI2PR04MB5013.apcprd04.prod.outlook.com",
+        date_hint="2026-11-24T02:54:23+00:00",
+    )
+    assert uid2 == 185067
+    # 确认没有裸跑 ("search", None, "HEADER", ...)
+    for c in imap2.uid.call_args_list:
+        assert not (c.args[0] == "search" and c.args[2] == "HEADER")
+
+
 # --------- _parse_appenduid (MEDIUM regex) ---------
 
 def test_parse_appenduid_standard():
@@ -1314,3 +1399,88 @@ def test_mailbox_size_probe_claim_atomic_under_concurrency(_reset_mailbox_probe_
 
     assert len(results) == n
     assert results.count(True) == 1  # 恰好一个线程 claim 成功
+
+
+# --------- Graph SEARCH SINCE out-of-view fallback ---------
+
+
+def test_fetch_new_in_folder_since_falls_back_to_all_when_out_of_view():
+    """Graph SEARCH SINCE 命中 >500 返回视图外 UID 时，回退 UID SEARCH ALL + 本地日期筛选."""
+    from src.mail.backend.base import FolderFetchError
+
+    backend = _make_backend()
+    backend._set_folder_uidvalidity = MagicMock()
+    counter = {"n": 1_000_000_000}
+    backend.sync_store.allocate_davmail_internal_id = lambda: counter.__setitem__("n", counter["n"] + 1) or counter["n"]
+
+    imap = MagicMock()
+    imap.untagged_responses = {"UIDVALIDITY": [b"1"]}
+    imap.select.return_value = ("OK", [b"2 EXISTS"])
+
+    def _uid(cmd, *args):
+        if cmd == "search" and args[1] == "SINCE":
+            return ("OK", [b"50 51"])  # out-of-view UIDs
+        if cmd == "search" and args[1] == "ALL":
+            return ("OK", [b"201 202"])  # visible UIDs
+        if cmd == "fetch" and args[0] == "50,51":
+            return ("OK", [b")"])  # missing in view -> 0 parsed < 2 uids
+        if cmd == "fetch" and args[0] == "201,202":
+            return (
+                "OK",
+                [
+                    (
+                        b"1 (UID 201 FLAGS ()",
+                        b"Message-ID: <old@x>\r\nDate: 15 Dec 2025 10:00:00 +0000\r\nSubject: old\r\n\r\n",
+                    ),
+                    (
+                        b"2 (UID 202 FLAGS ()",
+                        b"Message-ID: <new@x>\r\nDate: 10 Jan 2026 10:00:00 +0000\r\nSubject: new\r\n\r\n",
+                    ),
+                ],
+            )
+        raise AssertionError(f"unexpected uid({cmd}, {args})")
+
+    imap.uid.side_effect = _uid
+    out = backend._fetch_new_in_folder(
+        imap,
+        imap_folder="Team",
+        mailbox_label="Team",
+        search_criteria=("SINCE", "01-Jan-2026"),
+        track_inbox_uidvalidity=False,
+        persist_uidvalidity_for="Team",
+    )
+    assert [row["imap_uid"] for row in out] == [202]
+    assert out[0]["message_id"] == "new@x"
+    backend._set_folder_uidvalidity.assert_called_once_with("Team", 1)
+
+    # 反例：UID 在视图内（非 out-of-view）但部分解析失败时，仍必须抛 FolderFetchError
+    imap_in_view = MagicMock()
+    imap_in_view.untagged_responses = {"UIDVALIDITY": [b"1"]}
+    imap_in_view.select.return_value = ("OK", [b"2 EXISTS"])
+
+    def _uid_in_view(cmd, *args):
+        if cmd == "search" and args[1] == "SINCE":
+            return ("OK", [b"201 202"])
+        if cmd == "search" and args[1] == "ALL":
+            return ("OK", [b"201 202"])
+        if cmd == "fetch":
+            return (
+                "OK",
+                [
+                    (
+                        b"1 (UID 201 FLAGS ()",
+                        b"Message-ID: <new@x>\r\nDate: 10 Jan 2026 10:00:00 +0000\r\nSubject: new\r\n\r\n",
+                    ),
+                ],
+            )
+        raise AssertionError(f"unexpected uid({cmd}, {args})")
+
+    imap_in_view.uid.side_effect = _uid_in_view
+    with pytest.raises(FolderFetchError, match="parsed"):
+        backend._fetch_new_in_folder(
+            imap_in_view,
+            imap_folder="Team",
+            mailbox_label="Team",
+            search_criteria=("SINCE", "01-Jan-2026"),
+            track_inbox_uidvalidity=False,
+        )

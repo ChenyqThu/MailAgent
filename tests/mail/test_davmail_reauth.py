@@ -260,12 +260,6 @@ def test_load_oauth_settings_falls_back_to_poc_key(tmp_path):
 @pytest.mark.parametrize(
     "props,code",
     [
-        ("davmail.mode=O365Graph\ndavmail.authentication=O365Manual\ndavmail.oauth.tokenFilePath=/t\n",
-         "E_GRAPH_UNSUPPORTED"),
-        ("davmail.mode=O365Manual\ndavmail.enableGraph=true\ndavmail.oauth.tokenFilePath=/t\n",
-         "E_GRAPH_UNSUPPORTED"),
-        ("davmail.mode=O365Manual\ndavmail.enableOidc=true\ndavmail.oauth.tokenFilePath=/t\n",
-         "E_GRAPH_UNSUPPORTED"),
         ("davmail.mode=EWS\ndavmail.oauth.tokenFilePath=/t\n", "E_MODE_UNSUPPORTED"),
         ("davmail.mode=O365Manual\n", "E_TOKEN_PATH_MISSING"),
     ],
@@ -275,6 +269,85 @@ def test_load_oauth_settings_rejects_unsupported_config(tmp_path, props, code):
     with pytest.raises(ReauthError) as exc:
         load_oauth_settings(_cfg(root))
     assert exc.value.code == code
+
+
+def test_load_oauth_settings_graph_without_oidc(tmp_path):
+    root = _davmail_root(
+        tmp_path,
+        "davmail.mode=O365Graph\n"
+        "davmail.authentication=O365Manual\n"
+        "davmail.enableOidc=false\n"
+        "davmail.oauth.tokenFilePath=/t\n",
+    )
+    s = load_oauth_settings(_cfg(root))
+    assert s.is_graph is True
+    assert s.enable_oidc is False
+    assert s.resource == "https://graph.microsoft.com"
+
+    url = build_authorize_url(s)
+    parsed = urlparse(url)
+    assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == (
+        "https://login.microsoftonline.com/common/oauth2/authorize"
+    )
+    assert {k: v[0] for k, v in parse_qs(parsed.query).items()}["resource"] == (
+        "https://graph.microsoft.com"
+    )
+
+
+def test_load_oauth_settings_graph_defaults_to_oidc_and_scope(tmp_path):
+    root_urn = _davmail_root(
+        tmp_path / "urn",
+        "davmail.mode=O365Graph\n"
+        "davmail.oauth.tokenFilePath=/t\n",
+    )
+    s_urn = load_oauth_settings(_cfg(root_urn))
+    assert s_urn.is_graph is True
+    assert s_urn.enable_oidc is True
+    assert s_urn.scope == "openid profile offline_access"
+
+    parsed_urn = urlparse(build_authorize_url(s_urn))
+    assert parsed_urn.path == "/common/oauth2/v2.0/authorize"
+    assert parse_qs(parsed_urn.query)["scope"][0] == "openid profile offline_access"
+
+    root_native = _davmail_root(
+        tmp_path / "native",
+        "davmail.mode=O365Graph\n"
+        "davmail.oauth.redirectUri=https://login.microsoftonline.com/common/oauth2/nativeclient\n"
+        "davmail.oauth.tokenFilePath=/t\n",
+    )
+    s_native = load_oauth_settings(_cfg(root_native))
+    assert "Mail.ReadWrite" in s_native.scope
+
+    root_custom = _davmail_root(
+        tmp_path / "custom",
+        "davmail.mode=O365Manual\n"
+        "davmail.enableGraph=true\n"
+        "davmail.enableOidc=false\n"
+        "davmail.graphUrl=https://graph.microsoft.us\n"
+        "davmail.oauth.scope=custom-scope\n"
+        "davmail.oauth.tokenFilePath=/t\n",
+    )
+    s_custom = load_oauth_settings(_cfg(root_custom))
+    assert s_custom.is_graph is True
+    assert s_custom.enable_oidc is False
+    assert s_custom.resource == "https://graph.microsoft.us"
+    assert s_custom.scope == "custom-scope"
+
+
+def test_load_oauth_settings_ews_oidc(tmp_path):
+    root = _davmail_root(
+        tmp_path,
+        "davmail.mode=O365Manual\n"
+        "davmail.enableOidc=true\n"
+        "davmail.oauth.tokenFilePath=/t\n",
+    )
+    s = load_oauth_settings(_cfg(root))
+    assert s.is_graph is False
+    assert s.enable_oidc is True
+    assert s.scope == "openid profile offline_access https://outlook.office365.com/EWS.AccessAsUser.All"
+    parsed = urlparse(build_authorize_url(s))
+    assert parsed.path == "/common/oauth2/v2.0/authorize"
+    assert parse_qs(parsed.query)["scope"][0] == s.scope
 
 
 def test_load_oauth_settings_missing_properties_or_cipher(tmp_path):
@@ -376,6 +449,48 @@ async def test_exchange_code_rejects_wrong_account_and_missing_refresh(tmp_path)
     with pytest.raises(ReauthError) as exc:
         await mod.exchange_code(_settings(tmp_path), FAKE_CODE, transport=_transport(200, {"access_token": "AT"}))
     assert exc.value.code == "E_NO_REFRESH_TOKEN"
+
+
+async def test_exchange_code_graph_oidc_and_scope_validation(tmp_path):
+    seen: list[httpx.Request] = []
+    # Graph + OIDC=false -> v1 token endpoint; missing Mail.ReadWrite fails
+    s_v1 = _settings(tmp_path, is_graph=True, enable_oidc=False)
+    with pytest.raises(ReauthError) as exc:
+        await mod.exchange_code(
+            s_v1,
+            FAKE_CODE,
+            transport=_transport(
+                200,
+                {
+                    "access_token": "AT",
+                    "refresh_token": FAKE_REFRESH,
+                    "scope": "EWS.AccessAsUser.All",
+                },
+                seen,
+            ),
+        )
+    assert exc.value.code == "E_MISSING_GRAPH_SCOPE"
+    assert str(seen[0].url) == "https://login.microsoftonline.com/common/oauth2/token"
+
+    # Graph + OIDC=true -> v2.0 token endpoint; Mail.ReadWrite succeeds
+    seen.clear()
+    s_v2 = _settings(tmp_path, is_graph=True, enable_oidc=True)
+    token = await mod.exchange_code(
+        s_v2,
+        FAKE_CODE,
+        transport=_transport(
+            200,
+            {
+                "access_token": "AT",
+                "refresh_token": FAKE_REFRESH,
+                "scope": "openid offline_access Mail.ReadWrite Calendars.ReadWrite",
+                "id_token": _id_token(USER),
+            },
+            seen,
+        ),
+    )
+    assert token == FAKE_REFRESH
+    assert str(seen[0].url) == "https://login.microsoftonline.com/common/oauth2/v2.0/token"
 
 
 # ── 编排 ────────────────────────────────────────────────────────────────────
@@ -627,3 +742,50 @@ async def test_complete_parse_failure(tmp_path):
         sync_store=_Store(), exchange=exchange, sleep=_no_sleep,
     )
     assert (result.ok, result.stage, result.code) == (False, "parse", "E_NO_CODE")
+
+
+async def test_complete_managed_skips_pm2_and_allows_none_sync_store(tmp_path, monkeypatch):
+    """内置托管模式 + 首次无 sync_store.db：verify 成功时不强求 sync_store；verify 失败也不调 PM2。"""
+    from src.mail import davmail_restart
+
+    settings = _settings(tmp_path)
+
+    async def boom_pm2():  # pragma: no cover - 内置托管模式绝不调 PM2
+        raise AssertionError("PM2 restart must not be called in managed mode")
+
+    monkeypatch.setattr(davmail_restart, "restart_davmail_via_pm2", boom_pm2)
+
+    async def exchange(s, code):
+        return FAKE_REFRESH
+
+    ok_res = await mod.complete_reauth(
+        SimpleNamespace(davmail_managed=True),
+        settings,
+        FAKE_CODE,
+        sync_store=None,
+        exchange=exchange,
+        verify=lambda cfg: True,
+        sleep=_no_sleep,
+    )
+    assert ok_res.ok is True
+    assert decrypt_token(read_token_value(settings.token_file, USER), CIPHER) == FAKE_REFRESH
+
+    fail_res = await mod.complete_reauth(
+        SimpleNamespace(davmail_managed=True),
+        settings,
+        FAKE_CODE,
+        sync_store=None,
+        exchange=exchange,
+        verify=lambda cfg: False,
+        sleep=_no_sleep,
+    )
+    assert fail_res.ok is False
+    assert fail_res.stage == "verify"
+
+
+def test_build_restart_callback_disabled_in_managed_mode():
+    from src.mail.davmail_restart import build_restart_callback
+
+    assert build_restart_callback(
+        SimpleNamespace(davmail_managed=True, davmail_auto_restart_enabled=True)
+    ) is None

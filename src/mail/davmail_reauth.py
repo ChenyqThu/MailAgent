@@ -54,6 +54,14 @@ DEFAULT_TENANT_ID = "common"
 DEFAULT_REDIRECT_URI = "urn:ietf:wg:oauth:2.0:oob"
 LOGIN_URL = "https://login.microsoftonline.com"
 EWS_RESOURCE = "https://outlook.office365.com"
+GRAPH_RESOURCE = "https://graph.microsoft.com"
+DEFAULT_GRAPH_OIDC_SCOPE = (
+    "openid profile offline_access Mail.ReadWrite Calendars.ReadWrite "
+    "Calendars.ReadWrite.Shared MailboxSettings.Read Mail.ReadWrite.Shared "
+    "Contacts.ReadWrite Tasks.ReadWrite Mail.Send People.Read"
+)
+DEFAULT_GRAPH_URN_OIDC_SCOPE = "openid profile offline_access"
+DEFAULT_EWS_OIDC_SCOPE = f"openid profile offline_access {EWS_RESOURCE}/EWS.AccessAsUser.All"
 PBKDF2_ITERATIONS = 10000
 _ENC_PREFIX = "{AES}"
 
@@ -82,6 +90,8 @@ _PROP_KEYS = (
     "davmail.oauth.redirectUri",
     "davmail.oauth.tokenFilePath",
     "davmail.oauth.fingerprint",
+    "davmail.oauth.scope",
+    "davmail.graphUrl",
 )
 
 
@@ -104,6 +114,10 @@ class OAuthSettings:
     fingerprint: str
     username: str
     password: str = field(repr=False)
+    is_graph: bool = False
+    enable_oidc: bool = False
+    resource: str = EWS_RESOURCE
+    scope: str = ""
 
 
 @dataclass(frozen=True)
@@ -140,14 +154,10 @@ def load_oauth_settings(cfg: "Config") -> OAuthSettings:
 
     mode = props["davmail.mode"]
     auth_mode = props["davmail.authentication"] or mode
-    if "graph" in mode.lower() or _is_true(props["davmail.enableGraph"]) or _is_true(
-        props["davmail.enableOidc"]
-    ):
-        raise ReauthError(
-            "config",
-            "E_GRAPH_UNSUPPORTED",
-            "DavMail 当前是 Graph / OIDC 模式，App 内重新认证暂不支持，请用命令行流程。",
-        )
+    is_graph = ("graph" in mode.lower()) or _is_true(props["davmail.enableGraph"])
+    # 对齐 DavMail Settings.getBooleanProperty("davmail.enableOidc", Settings.isGraphEnabled())
+    enable_oidc_raw = props["davmail.enableOidc"]
+    enable_oidc = _is_true(enable_oidc_raw) if enable_oidc_raw else is_graph
     if not auth_mode.startswith("O365"):
         raise ReauthError(
             "config",
@@ -173,30 +183,46 @@ def load_oauth_settings(cfg: "Config") -> OAuthSettings:
             "未配置 DavMail 认证密码（DAVMAIL_POC_CIPHER_KEY），无法写入登录信息。",
         ) from None
 
+    redirect_uri = props["davmail.oauth.redirectUri"] or DEFAULT_REDIRECT_URI
+    resource = (props["davmail.graphUrl"] or GRAPH_RESOURCE) if is_graph else EWS_RESOURCE
+    if is_graph:
+        scope = props["davmail.oauth.scope"] or (
+            DEFAULT_GRAPH_URN_OIDC_SCOPE
+            if redirect_uri.startswith("urn:")
+            else DEFAULT_GRAPH_OIDC_SCOPE
+        )
+    else:
+        scope = props["davmail.oauth.scope"] or DEFAULT_EWS_OIDC_SCOPE
+
     return OAuthSettings(
         client_id=props["davmail.oauth.clientId"] or DEFAULT_CLIENT_ID,
         tenant_id=props["davmail.oauth.tenantId"] or DEFAULT_TENANT_ID,
-        redirect_uri=props["davmail.oauth.redirectUri"] or DEFAULT_REDIRECT_URI,
+        redirect_uri=redirect_uri,
         token_file=Path(token_path),
         fingerprint=props["davmail.oauth.fingerprint"] or DEFAULT_FINGERPRINT,
         username=username,
         password=password,
+        is_graph=is_graph,
+        enable_oidc=enable_oidc,
+        resource=resource,
+        scope=scope,
     )
 
 
 def build_authorize_url(settings: OAuthSettings) -> str:
-    """与 DavMail ``O365Authenticator.buildAuthorizeUrl`` 的 EWS 分支同形。"""
-    query = urlencode(
-        {
-            "client_id": settings.client_id,
-            "response_type": "code",
-            "redirect_uri": settings.redirect_uri,
-            "response_mode": "query",
-            "login_hint": settings.username,
-            "resource": EWS_RESOURCE,
-        }
-    )
-    return f"{LOGIN_URL}/{settings.tenant_id}/oauth2/authorize?{query}"
+    """与 DavMail ``O365Authenticator.buildAuthorizeUrl`` 同形（支持 EWS / Graph 与 OIDC v2.0）。"""
+    params = {
+        "client_id": settings.client_id,
+        "response_type": "code",
+        "redirect_uri": settings.redirect_uri,
+        "response_mode": "query",
+        "login_hint": settings.username,
+    }
+    if settings.enable_oidc:
+        params["scope"] = settings.scope
+        return f"{LOGIN_URL}/{settings.tenant_id}/oauth2/v2.0/authorize?{urlencode(params)}"
+    params["resource"] = settings.resource
+    return f"{LOGIN_URL}/{settings.tenant_id}/oauth2/authorize?{urlencode(params)}"
 
 
 # ---------------------------------------------------------------------------
@@ -289,7 +315,8 @@ async def exchange_code(
     """授权码换 refresh token。``access_token`` 丢弃。失败 → ReauthError(stage=exchange)。"""
     import httpx
 
-    url = f"{LOGIN_URL}/{settings.tenant_id}/oauth2/token"
+    token_path = "oauth2/v2.0/token" if settings.enable_oidc else "oauth2/token"
+    url = f"{LOGIN_URL}/{settings.tenant_id}/{token_path}"
     form = {
         "grant_type": "authorization_code",
         "code": code,
@@ -327,6 +354,15 @@ async def exchange_code(
             f"AADSTS{aadsts}" if aadsts else f"HTTP_{resp.status_code}",
             describe_aadsts(aadsts),
         )
+
+    if settings.is_graph:
+        resp_scope = body.get("scope")
+        if isinstance(resp_scope, str) and resp_scope and "Mail.ReadWrite" not in resp_scope:
+            raise ReauthError(
+                STAGE_EXCHANGE,
+                "E_MISSING_GRAPH_SCOPE",
+                "微软返回的令牌缺少 Graph 邮箱权限（Mail.ReadWrite），请检查 DavMail 配置（davmail.mode=O365Graph / enableOidc / scope）后重试。",
+            )
 
     refresh_token = body.get("refresh_token")
     if not isinstance(refresh_token, str) or not refresh_token:
@@ -547,12 +583,17 @@ def _fail(stage: str, code: str, message: str) -> ReauthResult:
     return ReauthResult(ok=False, stage=stage, code=code, message=message)
 
 
+async def _managed_noop_restart() -> tuple[bool, str]:
+    """内置托管模式下跳过 PM2 重启（由 Electron 主进程监督生命周期）。"""
+    return False, "managed davmail"
+
+
 async def complete_reauth(
     cfg: "Config",
     settings: OAuthSettings,
     callback: str,
     *,
-    sync_store: Any,
+    sync_store: Any = None,
     exchange: Optional[Callable[[OAuthSettings, str], Awaitable[str]]] = None,
     verify: Optional[Callable[["Config"], bool]] = None,
     restart: Optional[Callable[[], Awaitable[tuple[bool, str]]]] = None,
@@ -564,7 +605,12 @@ async def complete_reauth(
 
     exchange = exchange or exchange_code
     verify = verify or verify_login
-    restart = restart or davmail_restart.restart_davmail_via_pm2
+    if restart is None:
+        restart = (
+            _managed_noop_restart
+            if getattr(cfg, "davmail_managed", False)
+            else davmail_restart.restart_davmail_via_pm2
+        )
 
     try:
         code = parse_callback(callback)
@@ -615,14 +661,15 @@ async def complete_reauth(
             "请确认 DavMail 在运行，然后点「重新获取链接」再试。",
         )
 
-    try:
-        await asyncio.to_thread(
-            sync_store.set_state, AUTH_LAST_INTERACTIVE_AT_KEY, str(int(time.time()))
-        )
-    except Exception as exc:  # noqa: BLE001 — 认证已经成功，记录失败只影响到期倒计时
-        logger.warning(
-            f"[davmail-reauth] record {AUTH_LAST_INTERACTIVE_AT_KEY} failed: {type(exc).__name__}"
-        )
+    if sync_store is not None:
+        try:
+            await asyncio.to_thread(
+                sync_store.set_state, AUTH_LAST_INTERACTIVE_AT_KEY, str(int(time.time()))
+            )
+        except Exception as exc:  # noqa: BLE001 — 认证已经成功，记录失败只影响到期倒计时
+            logger.warning(
+                f"[davmail-reauth] record {AUTH_LAST_INTERACTIVE_AT_KEY} failed: {type(exc).__name__}"
+            )
     try:
         await asyncio.to_thread(prune_backups, settings.token_file)
     except OSError:

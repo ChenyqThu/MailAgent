@@ -233,6 +233,17 @@ describe('buildCompletePatch — davmail branch', () => {
       DAVMAIL_POC_CIPHER_KEY: 'cipher-xyz'
     })
     expect(cipherAuth.missing).not.toContain('DAVMAIL_AUTH')
+    // managed mode injects cipher in main process → renderer doesn't send cipher key.
+    const managedAuth = buildCompletePatch({
+      ...core,
+      MAILAGENT_BACKEND: 'davmail',
+      DAVMAIL_MANAGED: 'true',
+      DAVMAIL_CALDAV_PORT: '1081'
+    })
+    expect(managedAuth.missing).toEqual([])
+    expect(managedAuth.patch['DAVMAIL_MANAGED']).toBe('true')
+    expect(managedAuth.patch['DAVMAIL_CALDAV_PORT']).toBe('1081')
+    expect(managedAuth.patch['DAVMAIL_POC_MODE']).toBe('false')
   })
 
   it('davmail mode with USER_EMAIL only is complete (Notion optional, no MAIL_ACCOUNT_NAME)', () => {
@@ -381,9 +392,11 @@ describe('buildClearPatch', () => {
       MAIL_ACCOUNT_NAME: 'Exchange',
       MAILAGENT_BACKEND: 'davmail',
       SYNC_MAILBOXES: '收件箱',
+      DAVMAIL_MANAGED: 'true',
       DAVMAIL_HOST: '127.0.0.1',
       DAVMAIL_IMAP_PORT: '1143',
       DAVMAIL_SMTP_PORT: '1025',
+      DAVMAIL_CALDAV_PORT: '1081',
       DAVMAIL_POC_MODE: 'false',
       DAVMAIL_POC_CIPHER_KEY: 'cipher-xyz',
       plugins: { llm: true, calendar: true }

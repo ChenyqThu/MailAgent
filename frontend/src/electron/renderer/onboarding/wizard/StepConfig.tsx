@@ -1,6 +1,6 @@
 // Onboarding step 3: Account detection, validation, and commitConfig.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { NotionOauthDoneInfo } from '@shared/hooks/useNotionOauthFlow'
 import { errorMessage } from '@shared/lib/ipcErrors'
@@ -12,6 +12,7 @@ import type { BackendKind, DetectDavmailResult } from '../ipc'
 import { DavmailFields, NotionAuthBlock } from './StepConfigParts'
 import {
   buildCompleteConfig,
+  DAVMAIL_DEFAULT_CALDAV_PORT,
   DAVMAIL_DEFAULT_HOST,
   DAVMAIL_DEFAULT_IMAP_PORT,
   DAVMAIL_DEFAULT_SMTP_PORT,
@@ -61,6 +62,15 @@ export function StepConfig({
   const [notionManualOpen, setNotionManualOpen] = useState(false)
   // davmail 桥探测状态: null = 检测中 (含 hang 兜底降级), 否则结果对象。
   const [davDetect, setDavDetect] = useState<DetectDavmailResult | null>(null)
+  const [davManagedState, setDavManagedState] = useState({ running: false, hasToken: false })
+  const handleDavManagedStateChange = useCallback(
+    (next: { running: boolean; hasToken: boolean }) => {
+      setDavManagedState((prev) =>
+        prev.running === next.running && prev.hasToken === next.hasToken ? prev : next
+      )
+    },
+    []
+  )
   // commitConfig 提交超时逃生 (BLOCKER 2 模式): arm 在调用前 + attemptId 标记本次
   // 提交, 迟到结果按 attemptId 丢弃, 超时 setBusy(false) + 错误提示恢复按钮可点。
   const [slow, setSlow] = useState(false)
@@ -127,22 +137,41 @@ export function StepConfig({
   useEffect(() => {
     if (!isDavmail) return
     alive.current = true
+    const applyDavPrefill = (r: DetectDavmailResult): void => {
+      if (davPrefilled.current) return
+      davPrefilled.current = true
+      const d = r.detected ?? {}
+      setForm((f) => {
+        const next = { ...f }
+        if (next.DAVMAIL_MANAGED == null) next.DAVMAIL_MANAGED = !r.bridgeUp
+        if (next.DAVMAIL_HOST == null) next.DAVMAIL_HOST = d.host ?? DAVMAIL_DEFAULT_HOST
+        if (next.DAVMAIL_IMAP_PORT == null)
+          next.DAVMAIL_IMAP_PORT =
+            d.imapPort != null ? String(d.imapPort) : DAVMAIL_DEFAULT_IMAP_PORT
+        if (next.DAVMAIL_SMTP_PORT == null)
+          next.DAVMAIL_SMTP_PORT =
+            d.smtpPort != null ? String(d.smtpPort) : DAVMAIL_DEFAULT_SMTP_PORT
+        if (next.DAVMAIL_CALDAV_PORT == null) next.DAVMAIL_CALDAV_PORT = DAVMAIL_DEFAULT_CALDAV_PORT
+        if (next.DAVMAIL_POC_MODE == null) next.DAVMAIL_POC_MODE = d.pocMode ?? true
+        if ((next.USER_EMAIL ?? '') === '' && d.userEmail) next.USER_EMAIL = d.userEmail
+        return next
+      })
+    }
+    const fallbackDetect = (): DetectDavmailResult => ({
+      bridgeUp: false,
+      imapReachable: false,
+      smtpReachable: false,
+      host: DAVMAIL_DEFAULT_HOST,
+      imapPort: Number(DAVMAIL_DEFAULT_IMAP_PORT),
+      smtpPort: Number(DAVMAIL_DEFAULT_SMTP_PORT),
+      detected: {}
+    })
     if (davTimer.current) clearTimeout(davTimer.current)
     davTimer.current = setTimeout(() => {
       if (!alive.current) return
-      setDavDetect((prev) =>
-        prev === null
-          ? {
-              bridgeUp: false,
-              imapReachable: false,
-              smtpReachable: false,
-              host: DAVMAIL_DEFAULT_HOST,
-              imapPort: Number(DAVMAIL_DEFAULT_IMAP_PORT),
-              smtpPort: Number(DAVMAIL_DEFAULT_SMTP_PORT),
-              detected: {}
-            }
-          : prev
-      )
+      const fb = fallbackDetect()
+      setDavDetect((prev) => (prev === null ? fb : prev))
+      applyDavPrefill(fb)
     }, 6000)
     const clearDavTimer = (): void => {
       if (davTimer.current) {
@@ -155,40 +184,14 @@ export function StepConfig({
       .then((r) => {
         if (!alive.current || !r) return
         setDavDetect(r)
-        // 从 detect 预填 host/port/pocMode/userEmail (仅首次, 不覆盖用户手改)。
-        if (!davPrefilled.current) {
-          davPrefilled.current = true
-          const d = r.detected ?? {}
-          setForm((f) => {
-            const next = { ...f }
-            if (next.DAVMAIL_HOST == null) next.DAVMAIL_HOST = d.host ?? DAVMAIL_DEFAULT_HOST
-            if (next.DAVMAIL_IMAP_PORT == null)
-              next.DAVMAIL_IMAP_PORT =
-                d.imapPort != null ? String(d.imapPort) : DAVMAIL_DEFAULT_IMAP_PORT
-            if (next.DAVMAIL_SMTP_PORT == null)
-              next.DAVMAIL_SMTP_PORT =
-                d.smtpPort != null ? String(d.smtpPort) : DAVMAIL_DEFAULT_SMTP_PORT
-            if (next.DAVMAIL_POC_MODE == null) next.DAVMAIL_POC_MODE = d.pocMode ?? true
-            if ((next.USER_EMAIL ?? '') === '' && d.userEmail) next.USER_EMAIL = d.userEmail
-            return next
-          })
-        }
+        applyDavPrefill(r)
       })
       .catch(() => {
         if (!alive.current) return
-        // 探测失败不阻断: 给 bridgeUp=false 占位 + 默认值, 用户仍可手填后继续。
-        setDavDetect(
-          (prev) =>
-            prev ?? {
-              bridgeUp: false,
-              imapReachable: false,
-              smtpReachable: false,
-              host: DAVMAIL_DEFAULT_HOST,
-              imapPort: Number(DAVMAIL_DEFAULT_IMAP_PORT),
-              smtpPort: Number(DAVMAIL_DEFAULT_SMTP_PORT),
-              detected: {}
-            }
-        )
+        // 探测失败不阻断: 给 bridgeUp=false 占位 + 默认值, 默认选中内置一键部署。
+        const fb = fallbackDetect()
+        setDavDetect((prev) => prev ?? fb)
+        applyDavPrefill(fb)
       })
       .finally(clearDavTimer)
     return () => {
@@ -269,9 +272,14 @@ export function StepConfig({
   // (Notion 镜像/周报/日历同步停用), 不再阻断「开始同步」。commitConfig 的
   // missing 闸 (ONBOARDING_REQUIRED_KEYS) 已同批放开, 前后两道门保持一致。
   if (isDavmail) {
-    // davmail 不要求 MAIL_ACCOUNT_NAME (USER_EMAIL 即登录名); 但要求一种认证方式:
-    // PoC 默认密钥 或 非空 cipher。
-    if (!pocMode && !(form.DAVMAIL_POC_CIPHER_KEY ?? '').trim()) {
+    if (form.DAVMAIL_MANAGED === true) {
+      if (!davManagedState.running) {
+        errs.DAVMAIL_MANAGED_DEPLOY = '请先一键部署并启动内置 DavMail'
+      } else if (!davManagedState.hasToken) {
+        errs.DAVMAIL_MANAGED_AUTH = '请先完成 Microsoft 365 授权'
+      }
+    } else if (!pocMode && !(form.DAVMAIL_POC_CIPHER_KEY ?? '').trim()) {
+      // 外部 davmail：PoC 默认密钥 或 非空 cipher。
       errs.DAVMAIL_POC_CIPHER_KEY = '请填写密钥或改用 PoC 默认密钥'
     }
   } else if (isOutlookCom) {
@@ -336,6 +344,7 @@ export function StepConfig({
               showErr={showErr}
               pocMode={pocMode}
               davDetect={davDetect}
+              onManagedStateChange={handleDavManagedStateChange}
             />
           ) : isOutlookCom ? (
             /* outlook_com: 账户在本机 Outlook 里, 只收 USER_EMAIL。 */
@@ -512,10 +521,12 @@ export function StepConfig({
         onNext={() => {
           setTouched({
             USER_EMAIL: true,
-            // 账户名只有 applescript 要求; davmail 要求 cipher (非 PoC 模式时);
-            // outlook_com 两者都不要。Notion 两键已改选填 (07-12 P3b), 不进 touched/errs。
+            // 账户名只有 applescript 要求; 外部 davmail 要求 cipher (非 PoC 模式时);
+            // 内置托管 davmail 要求先部署启动并完成 OAuth; outlook_com 两者都不要。
             MAIL_ACCOUNT_NAME: backend === 'applescript',
-            DAVMAIL_POC_CIPHER_KEY: isDavmail
+            DAVMAIL_POC_CIPHER_KEY: isDavmail && form.DAVMAIL_MANAGED !== true,
+            DAVMAIL_MANAGED_DEPLOY: isDavmail && form.DAVMAIL_MANAGED === true,
+            DAVMAIL_MANAGED_AUTH: isDavmail && form.DAVMAIL_MANAGED === true
           })
           // "开始同步" 现在提交核心配置 + 起后端 (commitConfig), 成功才进 StepSync。
           // 这样 StepSync 才能轮询到真实后端进度 (旧实现把提交放最后 StepDone,

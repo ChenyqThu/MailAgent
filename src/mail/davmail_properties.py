@@ -31,6 +31,7 @@ from typing import Optional
 from loguru import logger
 
 PROPERTY_KEY = "davmail.folderSizeLimit"
+MANAGED_DAVMAIL_DIRNAME = "davmail-managed"
 
 _CONFIG_RELPATH = Path("config") / "davmail.properties"
 
@@ -56,14 +57,19 @@ class PropertySyncResult:
 
 
 def resolve_davmail_root(cfg) -> Path:
-    """davmail-poc 部署目录：显式 ``DAVMAIL_ROOT`` 优先，否则仓库根/davmail-poc。
+    """DavMail 部署目录：内置托管模式 → ``DATA_ROOT/davmail-managed``；否则显式 ``DAVMAIL_ROOT`` → 仓库根/davmail-poc。
 
     打包 .app 里仓库根会解析进 site-packages，token.dat / davmail.log 都找不到，
-    所以打包态必须在 userData .env 配 ``DAVMAIL_ROOT``。
+    所以打包态必须在 userData .env 配 ``DAVMAIL_ROOT``，或开启 ``DAVMAIL_MANAGED=true``。
     """
-    if cfg.davmail_root:
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    if getattr(cfg, "davmail_managed", False):
+        env_root = os.environ.get("MAILAGENT_DATA_ROOT")
+        data_root = Path(os.path.abspath(os.path.expanduser(env_root))) if env_root else repo_root
+        return data_root / MANAGED_DAVMAIL_DIRNAME
+    if getattr(cfg, "davmail_root", ""):
         return Path(cfg.davmail_root)
-    return Path(__file__).resolve().parent.parent.parent / "davmail-poc"
+    return repo_root / "davmail-poc"
 
 
 def properties_path(davmail_root: Path) -> Path:

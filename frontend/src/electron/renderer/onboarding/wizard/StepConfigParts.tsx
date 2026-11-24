@@ -1,9 +1,19 @@
 // Onboarding step 3 sub-blocks: DavMail connection fields and Notion OAuth setup.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
+import type { DavMailReauthResult, DavMailReauthStart } from '@shared/api/types'
+import { DavMailAuthFlow } from '@shared/components/davmail/DavMailAuthFlow'
 import { fetchNotionOauthEnabled } from '@shared/components/settings/custom-ai/shared'
+import {
+  DAVMAIL_MANAGED_IPC,
+  type DavmailAuthPreset,
+  type DavmailManagedProgressEvent,
+  type DavmailManagedStatus
+} from '@shared/davmailManagedContract'
 import { useNotionOauthFlow, type NotionOauthDoneInfo } from '@shared/hooks/useNotionOauthFlow'
+import { canInvokeElectronIpc, invokeIpc, onIpcEvent } from '@shared/ipc/client'
+import { errorMessage } from '@shared/lib/ipcErrors'
 import type {
   NotionDbCandidate,
   NotionOauthErrorCode,
@@ -20,9 +30,28 @@ import {
   type ConfigForm
 } from './types'
 
-/* ─── DavMail-specific config fields (账户/认证/桥状态/高级 host·port) ──────────
-   davmail 分支不枚举 Mail.app 账户 (USER_EMAIL 即登录名), 改为: 桥状态 banner +
-   USER_EMAIL (relabeled) + PoC 默认密钥 toggle / cipher 输入 + 高级折叠 host/port。 */
+const DEFAULT_OFFICIAL_CLIENT_ID = 'facd6cff-a294-4415-b59f-c5b01937d7bd'
+const DEFAULT_NATIVE_REDIRECT = 'https://login.microsoftonline.com/common/oauth2/nativeclient'
+
+function isManagedStatus(v: unknown): v is DavmailManagedStatus {
+  if (!v || typeof v !== 'object') return false
+  const s = v as Partial<DavmailManagedStatus>
+  return (
+    typeof s.installed === 'boolean' &&
+    typeof s.running === 'boolean' &&
+    Boolean(s.java && typeof s.java === 'object') &&
+    Boolean(s.ports && typeof s.ports === 'object') &&
+    Boolean(s.config && typeof s.config === 'object')
+  )
+}
+
+function isManagedProgressEvent(v: unknown): v is DavmailManagedProgressEvent {
+  if (!v || typeof v !== 'object') return false
+  const ev = v as Partial<DavmailManagedProgressEvent>
+  return typeof ev.stage === 'string' && typeof ev.message === 'string'
+}
+
+/* ─── DavMail-specific config fields（内置一键部署 vs 连接外部 DavMail + 首次 OAuth） ─── */
 export interface DavmailFieldsProps {
   form: ConfigForm
   set: <K extends keyof ConfigForm>(k: K, v: ConfigForm[K]) => void
@@ -30,6 +59,7 @@ export interface DavmailFieldsProps {
   showErr: (k: string) => string | undefined
   pocMode: boolean
   davDetect: DetectDavmailResult | null
+  onManagedStateChange?: (state: { running: boolean; hasToken: boolean }) => void
 }
 
 export function DavmailFields({
@@ -38,46 +68,219 @@ export function DavmailFields({
   blur,
   showErr,
   pocMode,
-  davDetect
+  davDetect,
+  onManagedStateChange
 }: DavmailFieldsProps): React.JSX.Element {
   const [advOpen, setAdvOpen] = useState(false)
+  const [oidcOpen, setOidcOpen] = useState(false)
+  const [managedStatus, setManagedStatus] = useState<DavmailManagedStatus | null>(null)
+  const [authPreset, setAuthPreset] = useState<DavmailAuthPreset>('official_oidc')
+  const [clientId, setClientId] = useState('')
+  const [tenantId, setTenantId] = useState('')
+  const [redirectUri, setRedirectUri] = useState('')
+  const [scope, setScope] = useState('')
+  const [downloadJreIfMissing, setDownloadJreIfMissing] = useState(true)
+  const [busyAction, setBusyAction] = useState<'setup' | 'start' | null>(null)
+  const [progress, setProgress] = useState<DavmailManagedProgressEvent | null>(null)
+  const [deployError, setDeployError] = useState<string | null>(null)
+  const [reauthOpen, setReauthOpen] = useState(false)
+
+  const hydratedRef = useRef(false)
+  const managedMode = form.DAVMAIL_MANAGED === true
+  const managedModeRef = useRef(managedMode)
+  useEffect(() => {
+    managedModeRef.current = managedMode
+  }, [managedMode])
+
+  const syncManagedPorts = useCallback(
+    (next: DavmailManagedStatus) => {
+      if (!managedModeRef.current && !(next.installed || next.running)) return
+      set('DAVMAIL_HOST', next.ports?.host || DAVMAIL_DEFAULT_HOST)
+      if (next.ports?.imapPort) set('DAVMAIL_IMAP_PORT', String(next.ports.imapPort))
+      if (next.ports?.smtpPort) set('DAVMAIL_SMTP_PORT', String(next.ports.smtpPort))
+      if (next.ports?.caldavPort) set('DAVMAIL_CALDAV_PORT', String(next.ports.caldavPort))
+    },
+    [set]
+  )
+
+  const applyManagedStatus = useCallback(
+    (next: DavmailManagedStatus, syncPorts = false) => {
+      setManagedStatus(next)
+      onManagedStateChange?.({
+        running: Boolean(next.running),
+        hasToken: Boolean(next.config?.hasToken)
+      })
+      if (!hydratedRef.current) {
+        hydratedRef.current = true
+        const cfg = next.config
+        if (cfg?.authPreset) setAuthPreset(cfg.authPreset)
+        if (cfg?.clientId && cfg.clientId !== DEFAULT_OFFICIAL_CLIENT_ID) setClientId(cfg.clientId)
+        if (cfg?.tenantId && cfg.tenantId !== 'common') setTenantId(cfg.tenantId)
+        if (cfg?.redirectUri && cfg.redirectUri !== DEFAULT_NATIVE_REDIRECT) {
+          setRedirectUri(cfg.redirectUri)
+        }
+        if (cfg?.scope) setScope(cfg.scope)
+      }
+      if (syncPorts) syncManagedPorts(next)
+    },
+    [onManagedStateChange, syncManagedPorts]
+  )
+
+  useEffect(() => {
+    if (!canInvokeElectronIpc()) return
+    let alive = true
+    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
+      .then((res) => {
+        if (alive && isManagedStatus(res)) {
+          applyManagedStatus(res, managedModeRef.current && (res.installed || res.running))
+        }
+      })
+      .catch(() => undefined)
+    const unsub = onIpcEvent(DAVMAIL_MANAGED_IPC.progress, (ev) => {
+      if (alive && isManagedProgressEvent(ev)) setProgress(ev)
+    })
+    return () => {
+      alive = false
+      unsub()
+    }
+  }, [applyManagedStatus])
+
+  const handleSetup = async (): Promise<void> => {
+    if (!canInvokeElectronIpc()) return
+    setBusyAction('setup')
+    setDeployError(null)
+    setProgress(null)
+    try {
+      const res = await invokeIpc(DAVMAIL_MANAGED_IPC.setup, {
+        userEmail: (form.USER_EMAIL ?? '').trim() || undefined,
+        authPreset,
+        clientId: clientId.trim() || undefined,
+        tenantId: tenantId.trim() || undefined,
+        redirectUri: redirectUri.trim() || undefined,
+        scope: scope.trim() || undefined,
+        downloadJreIfMissing,
+        commitToEnv: false
+      })
+      if (!res?.ok) {
+        setDeployError(res?.error?.message ?? '内置 DavMail 部署或启动失败')
+        return
+      }
+      if (isManagedStatus(res.status)) {
+        managedModeRef.current = true
+        applyManagedStatus(res.status, true)
+        if (!res.status.config?.hasToken) {
+          setReauthOpen(true)
+        }
+      }
+    } catch (err) {
+      setDeployError(errorMessage(err))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleStartManaged = async (): Promise<void> => {
+    if (!canInvokeElectronIpc()) return
+    setBusyAction('start')
+    setDeployError(null)
+    try {
+      const res = await invokeIpc(DAVMAIL_MANAGED_IPC.start)
+      if (!res?.ok) {
+        setDeployError(res?.error?.message ?? '内置 DavMail 启动失败')
+        return
+      }
+      if (isManagedStatus(res.status)) {
+        applyManagedStatus(res.status, managedMode)
+      }
+    } catch (err) {
+      setDeployError(errorMessage(err))
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const startManagedAuth = async (): Promise<DavMailReauthStart> => {
+    const res = await invokeIpc(DAVMAIL_MANAGED_IPC.authStart, {
+      userEmail: (form.USER_EMAIL ?? '').trim() || undefined
+    })
+    if (!res.ok) {
+      throw Object.assign(new Error(res.message), { code: res.code })
+    }
+    return res.data
+  }
+
+  const completeManagedAuth = async (
+    sessionId: string,
+    callback: string
+  ): Promise<DavMailReauthResult> => {
+    return invokeIpc(DAVMAIL_MANAGED_IPC.authComplete, {
+      sessionId,
+      callback,
+      userEmail: (form.USER_EMAIL ?? '').trim() || undefined
+    })
+  }
+
+  const handleSwitchMode = (useManaged: boolean): void => {
+    set('DAVMAIL_MANAGED', useManaged)
+    if (useManaged && managedStatus && (managedStatus.installed || managedStatus.running)) {
+      managedModeRef.current = true
+      syncManagedPorts(managedStatus)
+    }
+  }
+
   const host = davDetect?.host ?? DAVMAIL_DEFAULT_HOST
   const imapPort = davDetect?.imapPort ?? Number(DAVMAIL_DEFAULT_IMAP_PORT)
   const smtpPort = davDetect?.smtpPort ?? Number(DAVMAIL_DEFAULT_SMTP_PORT)
+
   return (
     <>
-      {/* davmail 桥探测状态 (非阻断, 仅提示)。 */}
-      {davDetect === null ? (
-        <div className="fld flex items-center gap-2 text-ink-fg-2">
-          <Icon name="refresh" size={14} cls="spin" /> 正在检测 davmail 桥…
+      <Field label="部署方式" icon="server">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            className={`opt-card ${managedMode ? 'on' : ''}`}
+            onClick={() => handleSwitchMode(true)}
+          >
+            <div className="flex items-start gap-2.5">
+              <span className="opt-radio mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[14px] font-semibold text-ink-fg">内置一键部署</span>
+                  <span className="pill pill-ok">推荐</span>
+                </div>
+                <div className="text-[13px] text-ink-fg-2 mt-1 leading-snug">
+                  由 MailAgent 托管官方 DavMail 7.1.0，自动配置 O365Graph 并引导完成授权。
+                </div>
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className={`opt-card ${!managedMode ? 'on' : ''}`}
+            onClick={() => handleSwitchMode(false)}
+          >
+            <div className="flex items-start gap-2.5">
+              <span className="opt-radio mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[14px] font-semibold text-ink-fg">连接已有外部 DavMail</span>
+                </div>
+                <div className="text-[13px] text-ink-fg-2 mt-1 leading-snug">
+                  你已在本机或 PM2 单独启动 DavMail，手动配置端口与密钥。
+                </div>
+              </div>
+            </div>
+          </button>
         </div>
-      ) : davDetect.imapReachable && davDetect.smtpReachable ? (
-        // 后端 probe 要求 IMAP + SMTP 都通 (davmail_backend.probe_readiness), 故两个都可达才算成功。
-        <Banner kind="info" icon="check">
-          已检测到 davmail 桥 (IMAP {host}:{imapPort} · SMTP :{smtpPort})。
-        </Banner>
-      ) : (
-        <Banner kind="warn" icon="alert">
-          <div className="font-semibold text-[13px] mb-0.5">
-            {davDetect.imapReachable || davDetect.smtpReachable
-              ? 'davmail 桥端口未全部就绪'
-              : '未检测到 davmail 桥'}
-          </div>
-          <div className="text-[12.5px] text-ink-fg-1">
-            IMAP {host}:{imapPort} {davDetect.imapReachable ? '✓ 可达' : '✗ 不通'} · SMTP :
-            {smtpPort} {davDetect.smtpReachable ? '✓ 可达' : '✗ 不通'}。请先启动 davmail-poc（
-            <span className="font-mono">pm2 start davmail-poc</span>）确保 IMAP 与 SMTP 都可达再继续
-            —— 后端启动会同时探这两个端口, 缺一个就起不来。
-          </div>
-        </Banner>
-      )}
+      </Field>
 
       <Field
-        label="邮箱账户 (EWS/IMAP 登录名)"
+        label="邮箱账户 (EWS/Graph IMAP 登录名)"
         icon="mail"
         required
         error={showErr('USER_EMAIL')}
-        hint="DavMail 用它作 IMAP/SMTP 登录名 (= USER_EMAIL)"
+        hint="DavMail 用它作为 IMAP/SMTP 登录名与 Microsoft 365 授权账号 (= USER_EMAIL)"
       >
         <input
           className={`fld ${showErr('USER_EMAIL') ? 'err' : ''}`}
@@ -88,79 +291,315 @@ export function DavmailFields({
         />
       </Field>
 
-      <Field label="认证方式" icon="key">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-[14px] text-ink-fg">使用 PoC 默认密钥</div>
-            <div className="text-[12px] text-ink-fg-2 mt-0.5">
-              开启则用内置共享密钥 (DAVMAIL_POC_MODE=true)；关闭需手填 cipher key。
+      {managedMode ? (
+        <div className="ds-card p-4 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[14px] font-semibold text-ink-fg">
+              内置 DavMail 7.1.0（O365Graph）一键部署与授权
+            </div>
+            <span className={`pill ${managedStatus?.running ? 'pill-ok' : 'pill-warn'}`}>
+              {managedStatus?.running
+                ? `运行中 · IMAP ${managedStatus.ports?.imapPort ?? 1143} / SMTP ${managedStatus.ports?.smtpPort ?? 1025}`
+                : managedStatus?.installed
+                  ? '已部署，未启动'
+                  : '尚未部署'}
+            </span>
+          </div>
+
+          {/* Graph 接入方式选择 */}
+          <div className="space-y-2">
+            <div className="text-[13px] font-medium text-ink-fg-1">Microsoft 365 Graph 接入模式</div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                className={`opt-card ${authPreset === 'official_oidc' ? 'on' : ''}`}
+                onClick={() => setAuthPreset('official_oidc')}
+              >
+                <div className="flex items-start gap-2">
+                  <span className="opt-radio mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-medium text-ink-fg">
+                      官方 Microsoft 365 Graph（OIDC）
+                    </div>
+                    <div className="text-[13px] text-ink-fg-2 mt-0.5 leading-snug">
+                      支持填公司自建 Entra ID 应用或使用 DavMail 官方默认 Graph OIDC 客户端。
+                    </div>
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className={`opt-card ${authPreset === 'outlook_sim' ? 'on' : ''}`}
+                onClick={() => setAuthPreset('outlook_sim')}
+              >
+                <div className="flex items-start gap-2">
+                  <span className="opt-radio mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-medium text-ink-fg">
+                      Outlook 桌面模拟（免 IT 审批）
+                    </div>
+                    <div className="text-[13px] text-ink-fg-2 mt-0.5 leading-snug">
+                      模拟桌面 Outlook 接入 Microsoft Graph，无需管理员审批，适合个人评估。
+                    </div>
+                  </div>
+                </div>
+              </button>
             </div>
           </div>
-          <Toggle on={pocMode} onChange={(v) => set('DAVMAIL_POC_MODE', v)} />
+
+          {authPreset === 'official_oidc' ? (
+            <div>
+              <button
+                type="button"
+                className="flex items-center gap-1.5 text-[13px] text-ink-fg-2 hover:text-ink-fg transition"
+                onClick={() => setOidcOpen(!oidcOpen)}
+              >
+                <Icon name={oidcOpen ? 'x' : 'settings'} size={13} />{' '}
+                {oidcOpen
+                  ? '收起 Entra ID 自定义参数'
+                  : 'Entra ID 自定义参数（可选，留空即用官方默认）'}
+              </button>
+              {oidcOpen ? (
+                <div className="grid grid-cols-1 gap-2.5 mt-3 sm:grid-cols-2">
+                  <Field label="Client ID（可选）">
+                    <input
+                      className="fld mono"
+                      placeholder={`默认 ${DEFAULT_OFFICIAL_CLIENT_ID}`}
+                      value={clientId}
+                      onChange={(e) => setClientId(e.target.value)}
+                      spellCheck={false}
+                    />
+                  </Field>
+                  <Field label="Tenant ID（可选）">
+                    <input
+                      className="fld mono"
+                      placeholder="common（或企业租户 ID）"
+                      value={tenantId}
+                      onChange={(e) => setTenantId(e.target.value)}
+                      spellCheck={false}
+                    />
+                  </Field>
+                  <Field label="Redirect URI（可选）">
+                    <input
+                      className="fld mono"
+                      placeholder={DEFAULT_NATIVE_REDIRECT}
+                      value={redirectUri}
+                      onChange={(e) => setRedirectUri(e.target.value)}
+                      spellCheck={false}
+                    />
+                  </Field>
+                  <Field label="Scope（可选）">
+                    <input
+                      className="fld mono"
+                      placeholder="留空按默认 Graph 权限申请"
+                      value={scope}
+                      onChange={(e) => setScope(e.target.value)}
+                      spellCheck={false}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Java 运行时 */}
+          {managedStatus?.java?.found ? (
+            <Banner kind="info" icon="check">
+              Java 运行环境已就绪：{managedStatus.java.version ?? String(managedStatus.java.major ?? '')}
+              （{managedStatus.java.source === 'managed' ? '内置便携 JRE' : '本机系统 Java'}）
+            </Banner>
+          ) : (
+            <Banner kind="warn" icon="alert">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-[13px] text-ink-fg-1 leading-snug">
+                  未检测到系统 Java 11+；开启右侧开关可在部署时自动下载便携版 Temurin JRE 21。
+                </div>
+                <Toggle on={downloadJreIfMissing} onChange={setDownloadJreIfMissing} />
+              </div>
+            </Banner>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busyAction !== null || !canInvokeElectronIpc()}
+              onClick={() => void handleSetup()}
+            >
+              <Icon
+                name={busyAction === 'setup' ? 'refresh' : 'download'}
+                size={14}
+                cls={busyAction === 'setup' ? 'spin' : undefined}
+              />
+              {busyAction === 'setup'
+                ? '正在部署并启动…'
+                : managedStatus?.installed
+                  ? '重新配置并重启'
+                  : '一键部署并启动 DavMail'}
+            </button>
+
+            {managedStatus?.installed && !managedStatus.running ? (
+              <button
+                type="button"
+                className="btn-sec"
+                disabled={busyAction !== null}
+                onClick={() => void handleStartManaged()}
+              >
+                {busyAction === 'start' ? <Icon name="refresh" size={14} cls="spin" /> : null}
+                启动内置 DavMail
+              </button>
+            ) : null}
+          </div>
+
+          {busyAction === 'setup' && progress ? (
+            <Banner kind="info" icon="refresh">
+              {progress.message}
+            </Banner>
+          ) : null}
+
+          {deployError ? <Banner kind="fail">{deployError}</Banner> : null}
+
+          {managedStatus?.running ? (
+            <div className="pt-1 space-y-2.5">
+              {managedStatus.config?.hasToken && !reauthOpen ? (
+                <Banner kind="info" icon="check">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <span>已完成 Microsoft 365 授权，可点击下方「开始同步」继续。</span>
+                    <button
+                      type="button"
+                      className="help-link"
+                      onClick={() => setReauthOpen(true)}
+                    >
+                      重新授权 / 切换账号
+                    </button>
+                  </div>
+                </Banner>
+              ) : (
+                <DavMailAuthFlow
+                  variant="inline"
+                  mode={managedStatus.config?.hasToken ? 'reauth' : 'initial'}
+                  inputId="onboarding-davmail-auth-callback"
+                  startAuth={startManagedAuth}
+                  completeAuth={completeManagedAuth}
+                  onSuccess={() => {
+                    setReauthOpen(false)
+                    onManagedStateChange?.({ running: true, hasToken: true })
+                    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
+                      .then((next) => {
+                        if (isManagedStatus(next)) applyManagedStatus(next, true)
+                      })
+                      .catch(() => undefined)
+                  }}
+                />
+              )}
+            </div>
+          ) : (
+            <div className="text-[13px] text-ink-fg-2">
+              点击上方「一键部署并启动 DavMail」后，将在此处引导完成首次 Microsoft 365 OAuth 授权。
+            </div>
+          )}
         </div>
-      </Field>
+      ) : (
+        <>
+          {/* davmail 外部桥探测状态 */}
+          {davDetect === null ? (
+            <div className="fld flex items-center gap-2 text-ink-fg-2">
+              <Icon name="refresh" size={14} cls="spin" /> 正在检测外部 davmail 桥…
+            </div>
+          ) : davDetect.imapReachable && davDetect.smtpReachable ? (
+            <Banner kind="info" icon="check">
+              已检测到外部 davmail 桥 (IMAP {host}:{imapPort} · SMTP :{smtpPort})。
+            </Banner>
+          ) : (
+            <Banner kind="warn" icon="alert">
+              <div className="font-semibold text-[13px] mb-0.5">
+                {davDetect.imapReachable || davDetect.smtpReachable
+                  ? '外部 davmail 桥端口未全部就绪'
+                  : '未检测到外部 davmail 桥'}
+              </div>
+              <div className="text-[13px] text-ink-fg-1">
+                IMAP {host}:{imapPort} {davDetect.imapReachable ? '✓ 可达' : '✗ 不通'} · SMTP :
+                {smtpPort} {davDetect.smtpReachable ? '✓ 可达' : '✗ 不通'}。如需免手动配置，可切换上方「内置一键部署」。
+              </div>
+            </Banner>
+          )}
 
-      {!pocMode && (
-        <Field
-          label="Cipher Key (DAVMAIL_POC_CIPHER_KEY)"
-          icon="lock"
-          required
-          error={showErr('DAVMAIL_POC_CIPHER_KEY')}
-          hint="DavMail OAuth cipher 密钥 (写入 .env，镜像到钥匙串)"
-        >
-          <input
-            className={`fld mono ${showErr('DAVMAIL_POC_CIPHER_KEY') ? 'err' : ''}`}
-            placeholder="cipher key…"
-            value={form.DAVMAIL_POC_CIPHER_KEY ?? ''}
-            onChange={(e) => set('DAVMAIL_POC_CIPHER_KEY', e.target.value)}
-            onBlur={() => blur('DAVMAIL_POC_CIPHER_KEY')}
-            type="password"
-            autoComplete="off"
-          />
-        </Field>
-      )}
+          <Field label="认证方式" icon="key">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] text-ink-fg">使用 PoC 默认密钥</div>
+                <div className="text-[13px] text-ink-fg-2 mt-0.5">
+                  开启则用内置共享密钥 (DAVMAIL_POC_MODE=true)；关闭需手填 cipher key。
+                </div>
+              </div>
+              <Toggle on={pocMode} onChange={(v) => set('DAVMAIL_POC_MODE', v)} />
+            </div>
+          </Field>
 
-      {/* 高级: host / port (默认 127.0.0.1 / 1143 / 1025, 可被 detect 预填覆盖)。 */}
-      <div>
-        <button
-          type="button"
-          className="flex items-center gap-1.5 text-[13px] text-ink-fg-2 hover:text-ink-fg transition"
-          onClick={() => setAdvOpen(!advOpen)}
-        >
-          <Icon name={advOpen ? 'x' : 'settings'} size={13} />{' '}
-          {advOpen ? '收起高级连接设置' : '高级连接设置 (host / port)'}
-        </button>
-        {advOpen && (
-          <div className="flex flex-col gap-3 mt-3 step-enter">
-            <Field label="DavMail Host" icon="server">
+          {!pocMode && (
+            <Field
+              label="Cipher Key (DAVMAIL_POC_CIPHER_KEY)"
+              icon="lock"
+              required
+              error={showErr('DAVMAIL_POC_CIPHER_KEY')}
+              hint="DavMail OAuth cipher 密钥 (写入 .env，镜像到钥匙串)"
+            >
               <input
-                className="fld mono"
-                placeholder={DAVMAIL_DEFAULT_HOST}
-                value={form.DAVMAIL_HOST ?? ''}
-                onChange={(e) => set('DAVMAIL_HOST', e.target.value)}
+                className={`fld mono ${showErr('DAVMAIL_POC_CIPHER_KEY') ? 'err' : ''}`}
+                placeholder="cipher key…"
+                value={form.DAVMAIL_POC_CIPHER_KEY ?? ''}
+                onChange={(e) => set('DAVMAIL_POC_CIPHER_KEY', e.target.value)}
+                onBlur={() => blur('DAVMAIL_POC_CIPHER_KEY')}
+                type="password"
+                autoComplete="off"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="IMAP Port" icon="server">
-                <input
-                  className="fld mono"
-                  placeholder={DAVMAIL_DEFAULT_IMAP_PORT}
-                  value={form.DAVMAIL_IMAP_PORT ?? ''}
-                  onChange={(e) => set('DAVMAIL_IMAP_PORT', e.target.value)}
-                />
-              </Field>
-              <Field label="SMTP Port" icon="server">
-                <input
-                  className="fld mono"
-                  placeholder={DAVMAIL_DEFAULT_SMTP_PORT}
-                  value={form.DAVMAIL_SMTP_PORT ?? ''}
-                  onChange={(e) => set('DAVMAIL_SMTP_PORT', e.target.value)}
-                />
-              </Field>
-            </div>
+          )}
+
+          {/* 高级: host / port (默认 127.0.0.1 / 1143 / 1025, 可被 detect 预填覆盖)。 */}
+          <div>
+            <button
+              type="button"
+              className="flex items-center gap-1.5 text-[13px] text-ink-fg-2 hover:text-ink-fg transition"
+              onClick={() => setAdvOpen(!advOpen)}
+            >
+              <Icon name={advOpen ? 'x' : 'settings'} size={13} />{' '}
+              {advOpen ? '收起高级连接设置' : '高级连接设置 (host / port)'}
+            </button>
+            {advOpen && (
+              <div className="flex flex-col gap-3 mt-3 step-enter">
+                <Field label="DavMail Host" icon="server">
+                  <input
+                    className="fld mono"
+                    placeholder={DAVMAIL_DEFAULT_HOST}
+                    value={form.DAVMAIL_HOST ?? ''}
+                    onChange={(e) => set('DAVMAIL_HOST', e.target.value)}
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="IMAP Port" icon="server">
+                    <input
+                      className="fld mono"
+                      placeholder={DAVMAIL_DEFAULT_IMAP_PORT}
+                      value={form.DAVMAIL_IMAP_PORT ?? ''}
+                      onChange={(e) => set('DAVMAIL_IMAP_PORT', e.target.value)}
+                    />
+                  </Field>
+                  <Field label="SMTP Port" icon="server">
+                    <input
+                      className="fld mono"
+                      placeholder={DAVMAIL_DEFAULT_SMTP_PORT}
+                      value={form.DAVMAIL_SMTP_PORT ?? ''}
+                      onChange={(e) => set('DAVMAIL_SMTP_PORT', e.target.value)}
+                    />
+                  </Field>
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </>
   )
 }

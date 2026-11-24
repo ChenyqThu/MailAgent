@@ -123,6 +123,10 @@ def test_oauth_regex_matches_known_failure_modes():
         "error: invalid_grant",
         "ERROR refresh_token is invalid",
         "TokenExpiredException: token no longer valid",
+        "HttpTokenExpiredException: graph access token expired",
+        "401 Unauthorized: InvalidAuthenticationToken Lifetime validation failed",
+        "401 Unauthorized: Invalid audience",
+        "DavMailAuthenticationException: Received a token without Mail.ReadWrite for a graph session",
     ]
     for s in samples:
         assert _OAUTH_FAIL_RE.search(s), f"should match: {s}"
@@ -142,6 +146,9 @@ def test_ews_throttle_regex():
         "EWSThrottlingException: The server cannot service this request right now"
     )
     assert _EWS_THROTTLE_RE.search("davmail.exchange.ews.EWSThrottlingException")
+    assert _EWS_THROTTLE_RE.search("HTTP/1.1 429 Too Many Requests")
+    assert _EWS_THROTTLE_RE.search("Graph error TooManyRequests: ApplicationThrottled")
+    assert _EWS_THROTTLE_RE.search("429 MailboxConcurrency limit exceeded")
     assert not _EWS_THROTTLE_RE.search("INFO successful fetch")
 
 

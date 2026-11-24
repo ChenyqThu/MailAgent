@@ -74,6 +74,7 @@ _MANAGED_ENV_KEYS: List[str] = [
     "MAIL_ACCOUNT_URL_PREFIX",
     # — DavMail backend
     "DAVMAIL_HOST",
+    "DAVMAIL_MANAGED",
     "DAVMAIL_IMAP_PORT",
     "DAVMAIL_SMTP_PORT",
     "DAVMAIL_POC_CIPHER_KEY",

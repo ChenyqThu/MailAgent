@@ -311,6 +311,13 @@ export function probeApiHealth(port: number = DEFAULT_API_PORT): Promise<boolean
 
 let _extraEnvProvider: (() => Record<string, string>) | null = null
 let _onApiReadyHook: (() => void) | null = null
+let _extraStopHooks: Array<() => Promise<void>> = []
+
+export function registerBackendStopHook(fn: () => Promise<void>): void {
+  if (!_extraStopHooks.includes(fn)) {
+    _extraStopHooks.push(fn)
+  }
+}
 
 export function configureBackendBridgeHooks(opts: {
   extraEnv?: () => Record<string, string>
@@ -1129,7 +1136,14 @@ export class BackendLifecycleManager {
    * 升级 SIGKILL。dev 模式 no-op。逐 service 复用旧的 SIGTERM→grace→SIGKILL→等 exit 语义。
    */
   async stop(): Promise<void> {
-    await Promise.all(this.services.map((svc) => this.stopService(svc)))
+    await Promise.all([
+      ...this.services.map((svc) => this.stopService(svc)),
+      ..._extraStopHooks.map((fn) =>
+        fn().catch((err) => {
+          console.error('[backend_lifecycle] extra stop hook failed', err)
+        })
+      )
+    ])
   }
 
   /** 停单个 service (SIGTERM → grace → SIGKILL → 等真正 exit)。逐 service 复用 codex #3/#4 教训。 */
@@ -1286,4 +1300,5 @@ export function _resetBackendLifecycleForTests(): void {
   _backendStopped = false
   _extraEnvProvider = null
   _onApiReadyHook = null
+  _extraStopHooks = []
 }

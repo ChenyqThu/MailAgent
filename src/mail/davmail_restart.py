@@ -92,8 +92,10 @@ def build_restart_callback(
 ) -> Optional[Callable[[], Awaitable[tuple[bool, str]]]]:
     """按 ``cfg.davmail_auto_restart_enabled`` gate 返回 restart callback (或 None)。
 
-    None = watchdog 仅告警不自动重启 (默认)。
+    None = watchdog 仅告警不自动重启 (默认)。内置托管模式由 Electron 监督进程生命周期，不走 PM2。
     """
+    if getattr(cfg, "davmail_managed", False):
+        return None
     if not getattr(cfg, "davmail_auto_restart_enabled", False):
         return None
     return restart_davmail_via_pm2

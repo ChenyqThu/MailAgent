@@ -528,6 +528,12 @@
     "metaMatter": "事项"
   },
   "davmailReauth": {
+    "initial": {
+      "title": "首次登录 Microsoft 365 授权",
+      "description": "在浏览器中登录企业 Microsoft 365 账号并授权后，将跳转结果地址贴回下方，即可完成首次绑定。",
+      "success": "授权并验证成功！现在可以继续同步邮件。",
+      "triggerButton": "开始首次认证"
+    },
     "dialog": {
       "title": "重新认证 DavMail",
       "description": "公司策略要求每 30 天重新登录一次。在浏览器里登录后，把回调地址贴回这里即可恢复邮件收发。",

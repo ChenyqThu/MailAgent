@@ -15,8 +15,11 @@ import {
   readDbIntegrityFailure,
   registerBackendLifecycle,
   registerBackendQuitHook,
+  registerBackendStopHook,
   resolveApiPort
 } from './backend_lifecycle'
+import { getDavMailManager } from './davmail_manager'
+import { registerDavmailManagedHandlers } from './handlers/davmail_managed'
 import { getLocalApiToken } from './local_token'
 import { registerEmbeddedBrowser, type EmbeddedBrowserController } from './embedded_browser'
 // chat-panel P4 Phase 02 — pure port resolver (config.ts only type-imports `ai`,
@@ -564,6 +567,8 @@ app.whenReady().then(async () => {
   // a handler to hit. Both registrations are side-effect-only (no state).
   registerEnvHandlers()
   registerServicesHandlers()
+  registerDavmailManagedHandlers()
+  registerBackendStopHook(() => getDavMailManager().stop())
   // 打包 P2/P3 — onboarding 向导 IPC (status / complete)。
   registerOnboardingHandlers()
   // task 08-27 P4a — 快捷反馈 (截图 / 诊断包 / 提交 / 台账 / 表单页降级)。
@@ -631,6 +636,15 @@ app.whenReady().then(async () => {
     //     由 onboarding:complete 写完 .env 后再起后端 + reload 主界面。
     const state = detectUserState()
     if (state === 'configured') {
+      if (
+        process.env.MAILAGENT_BACKEND === 'davmail' &&
+        (process.env.DAVMAIL_MANAGED === 'true' || process.env.DAVMAIL_MANAGED === '1')
+      ) {
+        const davReady = await getDavMailManager().startAndWaitReady(20_000)
+        if (!davReady) {
+          console.error('[startup] 内置 DavMail 未在超时内就绪，继续启动后端做诊断降级。')
+        }
+      }
       const backendMgr = registerBackendLifecycle()
       const ready = await backendMgr.waitReady()
       if (!ready) {
@@ -741,6 +755,7 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   cuOverlayDispose?.()
   void embeddedBrowserDispose?.()
+  void getDavMailManager().stop()
   // V2.1 阶段 3c-4 cutover：chat dispatcher 的 _inflight 现在在 renderer 进程（ChatRuntime），
   // 随窗口生命周期销毁，main 不再持 → 无 abortAllChatSessions()。notion-agent 子进程串行闸
   // （drainNotionAgentGate）随 main execa backend 一并删除（serve-api asyncio spawn 接管）。

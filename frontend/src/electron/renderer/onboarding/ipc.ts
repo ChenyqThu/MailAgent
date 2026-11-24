@@ -126,9 +126,11 @@ export interface CompleteConfig {
   SYNC_MAILBOXES?: string
   plugins?: PluginFlags
   // — DavMail 连接配置 (仅 davmail 后端时携带; handler 在 applescript 模式忽略)。
+  DAVMAIL_MANAGED?: 'true' | 'false'
   DAVMAIL_HOST?: string
   DAVMAIL_IMAP_PORT?: string
   DAVMAIL_SMTP_PORT?: string
+  DAVMAIL_CALDAV_PORT?: string
   DAVMAIL_POC_MODE?: 'true' | 'false'
   DAVMAIL_POC_CIPHER_KEY?: string
 }

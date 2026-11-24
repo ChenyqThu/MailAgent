@@ -223,6 +223,10 @@ export interface RunOpts {
   signal?: AbortSignal
   /** Per-call timeout override. Default 60s. Long jobs must NOT use this path. */
   timeoutMs?: number
+  /** Optional stdin string fed to the CLI subprocess (avoids secrets in argv). */
+  input?: string
+  /** Optional extra environment variables merged into the subprocess env. */
+  env?: Record<string, string>
   /** Optional sink for stderr lines — IPC handlers forward to renderer log. */
   onStderr?: (chunk: string) => void
 }
@@ -280,6 +284,7 @@ class CliQueue {
       buffer: true,
       lines: false,
       all: false,
+      ...(opts.input !== undefined ? { input: opts.input } : {}),
       // Run the CLI from the project root so pydantic's BaseSettings picks
       // up `.env` (NOTION_TOKEN / EMAIL_DATABASE_ID / USER_EMAIL — required
       // fields). Electron's app cwd is the .app bundle in production, not
@@ -304,7 +309,8 @@ class CliQueue {
         // 不钉 UTF-8 则 CLI 打任何中文 (帮助文本 / 错误 hint) 当场 UnicodeEncodeError;
         // 且 execa 恒按 utf8 解码 stdout, 与子进程 cp1252 输出对不上。
         // 非 win32 返回空对象 → darwin 的 env 逐字节不变 (见 python_stdio_env.ts)。
-        ...pythonStdioEnv()
+        ...pythonStdioEnv(),
+        ...(opts.env ?? {})
       }
     })
     this.inFlight.add(sub)

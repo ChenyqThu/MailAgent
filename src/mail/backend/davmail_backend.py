@@ -164,6 +164,32 @@ def _parse_iso_or_none(value: Optional[str]) -> Optional[datetime]:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _parse_imap_date_floor(imap_date: str) -> Optional[datetime]:
+    """解析 IMAP SEARCH 日期参数 (如 '01-Jan-2026') 为 UTC 零点 datetime；无法解析 → None。"""
+    if not imap_date:
+        return None
+    try:
+        return datetime.strptime(imap_date.strip(), "%d-%b-%Y").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _filter_parsed_by_since(items: list[dict], floor_dt: Optional[datetime]) -> list[dict]:
+    """按 SINCE 日期下界过滤 _parse_batch_headers 结果；读不出日期时保留（宁多勿漏）。"""
+    if floor_dt is None:
+        return items
+    kept: list[dict] = []
+    for item in items:
+        raw_dt = item.get("date_received")
+        if isinstance(raw_dt, datetime):
+            dt = raw_dt if raw_dt.tzinfo else raw_dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = _parse_iso_or_none(str(raw_dt) if raw_dt is not None else None)
+        if dt is None or dt >= floor_dt:
+            kept.append(item)
+    return kept
+
+
 def _normalize_message_id(value: Optional[str]) -> str:
     """Message-ID 归一化: RFC 2047 decode + unfold + 去尖括号 → 裸 msgid.
 
@@ -701,7 +727,9 @@ class DavMailBackend(IMailBackend):
                             f"AND no message_id — cannot locate"
                         )
                         return None
-                    imap_uid = self._lookup_uid_by_message_id(imap, message_id)
+                    imap_uid = self._lookup_uid_by_message_id(
+                        imap, message_id, date_hint=record.get("date_received")
+                    )
                     if not imap_uid:
                         return None
                     # 命中后回写 sync_store 让下次走快路径 (review MEDIUM)。
@@ -754,7 +782,9 @@ class DavMailBackend(IMailBackend):
                     f"[davmail-backend] imap_uid={imap_uid} stale for "
                     f"internal_id={internal_id}, fallback message_id reverse lookup"
                 )
-                new_uid = self._lookup_uid_by_message_id(imap, message_id)
+                new_uid = self._lookup_uid_by_message_id(
+                    imap, message_id, date_hint=record.get("date_received")
+                )
                 if not new_uid or new_uid == imap_uid:
                     return None  # 反查也失败 / 跟原来一样 (邮件确实没了)
 
@@ -973,7 +1003,9 @@ class DavMailBackend(IMailBackend):
                             f"for record (internal_id={internal_id})"
                         )
                         return False
-                    imap_uid = self._lookup_uid_by_message_id(imap, msg_id)
+                    imap_uid = self._lookup_uid_by_message_id(
+                        imap, msg_id, date_hint=record.get("date_received")
+                    )
                     if not imap_uid:
                         return False
                     # 命中后回写
@@ -1089,7 +1121,55 @@ class DavMailBackend(IMailBackend):
         return None
 
     @staticmethod
-    def _lookup_uid_by_message_id(imap, message_id: str) -> Optional[int]:
+    def _scan_uids_for_message_id(
+        imap, uids: list[bytes], target_lower: str
+    ) -> Optional[int]:
+        """批量拉取限定 UID 列表的 Message-ID 头，按归一化小写比对目标."""
+        if not uids:
+            return None
+        uid_seq = ",".join(
+            u.decode("ascii", errors="ignore") if isinstance(u, (bytes, bytearray)) else str(u)
+            for u in uids
+        )
+        if not uid_seq:
+            return None
+        try:
+            typ, fetch_data = imap.uid(
+                "fetch", uid_seq, "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
+            )
+        except Exception as e:
+            logger.debug(f"[davmail-backend] _scan_uids_for_message_id failed: {e}")
+            return None
+        if typ != "OK" or not fetch_data:
+            return None
+        for item in fetch_data:
+            if not (isinstance(item, tuple) and len(item) >= 2):
+                continue
+            meta, raw_hdr = item[0], item[1]
+            if isinstance(meta, str):
+                meta = meta.encode("utf-8", errors="replace")
+            if isinstance(raw_hdr, str):
+                raw_hdr = raw_hdr.encode("utf-8", errors="replace")
+            if not isinstance(meta, (bytes, bytearray)) or not isinstance(
+                raw_hdr, (bytes, bytearray)
+            ):
+                continue
+            m_uid = re.search(rb"\bUID\s+(\d+)", bytes(meta))
+            if not m_uid:
+                continue
+            hdr_val = BytesParser().parsebytes(bytes(raw_hdr)).get("Message-ID")
+            norm = _normalize_message_id(hdr_val)
+            if not norm:
+                continue
+            candidate = norm if norm.startswith("<") else f"<{norm}>"
+            if candidate.lower() == target_lower:
+                return int(m_uid.group(1))
+        return None
+
+    @staticmethod
+    def _lookup_uid_by_message_id(
+        imap, message_id: str, *, date_hint: Optional[str] = None
+    ) -> Optional[int]:
         """IMAP UID SEARCH HEADER Message-ID '<msg-id>' 反查 UID.
 
         HIGH #2: 用 ``_quote_imap_string`` quote Message-ID — 含 ``<>+=`` / ``"`` / 空格
@@ -1099,6 +1179,10 @@ class DavMailBackend(IMailBackend):
         为了兼容修复前存进 ``email_metadata.message_id`` 的脏值 (encoded-word + 折行),
         让会重新 fetch 的行自愈. 干净值上是 no-op. 已 ``synced`` 不再 fetch 的存量行
         清洗见 ``scripts/backfill_message_id_normalize.py``.
+
+        Graph 优化: 裸 ``UID SEARCH HEADER`` 在 Graph 下对 MAPI ``0x007D`` 做全邮箱
+        无索引扫描，大邮箱常超时 (>30s) 且漏折行头部。传入 ``date_hint`` 时先按收信
+        日期窗口收窄再组合查询，空结果仅扫描当天/邻近窗口的头部。
         """
         if not message_id:
             return None
@@ -1107,6 +1191,65 @@ class DavMailBackend(IMailBackend):
         if not mid_clean.startswith("<"):
             mid_clean = f"<{mid_clean}>"
         quoted = _quote_imap_string(mid_clean)
+        target = mid_clean.lower()
+
+        hint_dt = _parse_iso_or_none(date_hint) if date_hint else None
+        if hint_dt is not None:
+            hint_utc = hint_dt.astimezone(timezone.utc)
+            day_s = hint_utc.strftime("%d-%b-%Y")
+            since_s = (hint_utc - timedelta(days=1)).strftime("%d-%b-%Y")
+            before_s = (hint_utc + timedelta(days=2)).strftime("%d-%b-%Y")
+            try:
+                typ, data = imap.uid(
+                    "search", None,
+                    "SINCE", since_s, "BEFORE", before_s,
+                    "HEADER", "Message-ID", quoted,
+                )
+            except Exception as e:
+                logger.warning(
+                    f"[davmail-backend] UID SEARCH SINCE/HEADER failed for {mid_clean[:60]!r}: {e}"
+                )
+                return None
+            if typ == "OK" and data and data[0]:
+                try:
+                    return int(data[0].split()[0])
+                except Exception:
+                    return None
+            if typ != "OK":
+                return None
+
+            day_uids: list[bytes] = []
+            try:
+                typ_day, data_day = imap.uid("search", None, "ON", day_s)
+                if typ_day == "OK" and data_day and data_day[0]:
+                    day_uids = data_day[0].split()
+            except Exception as e:
+                logger.debug(f"[davmail-backend] UID SEARCH ON {day_s} failed: {e}")
+            if 0 < len(day_uids) <= 200:
+                hit = DavMailBackend._scan_uids_for_message_id(imap, day_uids, target)
+                if hit is not None:
+                    return hit
+
+            day_set = set(day_uids)
+            try:
+                typ_win, data_win = imap.uid(
+                    "search", None, "SINCE", since_s, "BEFORE", before_s
+                )
+                win_uids = (
+                    data_win[0].split()
+                    if typ_win == "OK" and data_win and data_win[0]
+                    else []
+                )
+            except Exception as e:
+                logger.debug(
+                    f"[davmail-backend] UID SEARCH SINCE {since_s} BEFORE {before_s} failed: {e}"
+                )
+                return None
+            extra_uids = [u for u in win_uids if u not in day_set]
+            if 0 < len(extra_uids) <= 200:
+                return DavMailBackend._scan_uids_for_message_id(imap, extra_uids, target)
+            return None
+
         try:
             typ, data = imap.uid("search", None, "HEADER", "Message-ID", quoted)
         except Exception as e:
@@ -1114,12 +1257,25 @@ class DavMailBackend(IMailBackend):
                 f"[davmail-backend] UID SEARCH HEADER failed for {mid_clean[:60]!r}: {e}"
             )
             return None
-        if typ != "OK" or not data or not data[0]:
+        if typ == "OK" and data and data[0]:
+            try:
+                return int(data[0].split()[0])
+            except Exception:
+                return None
+        if typ != "OK":
             return None
+        # 无 date_hint 且 SEARCH 合法返回空时，有界扫描视图末尾 30 封兜底折行头部（避开 500 封 60s 全量拉取）。
         try:
-            return int(data[0].split()[0])
-        except Exception:
+            typ_all, data_all = imap.uid("search", None, "ALL")
+        except Exception as e:
+            logger.debug(
+                f"[davmail-backend] fallback UID SEARCH ALL failed for {mid_clean[:60]!r}: {e}"
+            )
             return None
+        if typ_all != "OK" or not data_all or not data_all[0]:
+            return None
+        tail_uids = data_all[0].split()[-30:]
+        return DavMailBackend._scan_uids_for_message_id(imap, tail_uids, target)
 
     def _parse_fetch_response(
         self, data: list, internal_id: int, imap_box: str
@@ -1257,12 +1413,24 @@ class DavMailBackend(IMailBackend):
         if not message_id:
             return None
         imap_box = self._resolve_imap_box(mailbox)
+        date_hint: Optional[str] = None
+        store = getattr(self, "sync_store", None)
+        if store is not None and hasattr(store, "get_by_message_id"):
+            try:
+                norm_mid = _normalize_message_id(message_id) or message_id.strip().strip("<>")
+                rec = store.get_by_message_id(norm_mid)
+                if isinstance(rec, dict):
+                    date_hint = rec.get("date_received")
+            except Exception:
+                date_hint = None
         try:
             with imap_session(self.cfg, timeout=60) as imap:
                 typ, _ = imap.select(quote_mailbox(imap_box), readonly=True)
                 if typ != "OK":
                     return None
-                imap_uid = self._lookup_uid_by_message_id(imap, message_id)
+                imap_uid = self._lookup_uid_by_message_id(
+                    imap, message_id, date_hint=date_hint
+                )
                 if not imap_uid:
                     return None
                 typ, data = imap.uid(
@@ -1567,6 +1735,29 @@ class DavMailBackend(IMailBackend):
             persist_uidvalidity_for=imap_name,
         )
 
+    def _finalize_folder_items(
+        self,
+        parsed: list[dict],
+        *,
+        imap_folder: str,
+        mailbox_label: str,
+    ) -> list[dict]:
+        """为 _parse_batch_headers 产物分配 internal_id 并补齐 backend_origin / mailbox。"""
+        out: list[dict] = []
+        for item in parsed:
+            try:
+                item["internal_id"] = self.sync_store.allocate_davmail_internal_id()
+            except Exception as e:
+                # 整批失败: 跳过单封会让这封落在游标推进后的窗口里 → 永久丢失。
+                raise FolderFetchError(
+                    f"allocate_davmail_internal_id failed for "
+                    f"imap_uid={item.get('imap_uid')} folder={imap_folder!r}: {e}"
+                ) from e
+            item["backend_origin"] = "davmail"
+            item["mailbox"] = mailbox_label
+            out.append(item)
+        return out
+
     def _fetch_new_in_folder(
         self,
         imap,
@@ -1647,12 +1838,59 @@ class DavMailBackend(IMailBackend):
                 f"newest {max_messages} (FOLDER_SYNC_MAX_MESSAGES)"
             )
             uids = uids[-max_messages:]
-        uid_seq = b",".join(uids).decode()
-        typ, data = imap.uid(
-            "fetch", uid_seq,
+        fetch_fields = (
             "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS "
-            "(MESSAGE-ID SUBJECT FROM DATE REFERENCES IN-REPLY-TO)])",
+            "(MESSAGE-ID SUBJECT FROM DATE REFERENCES IN-REPLY-TO)])"
         )
+        uid_seq = b",".join(uids).decode()
+        typ, data = imap.uid("fetch", uid_seq, fetch_fields)
+        parsed = self._parse_batch_headers(data, uidvalidity=uv) if (typ == "OK" and data) else []
+        if key in ("SINCE", "SENTSINCE") and (
+            typ != "OK" or not data or len(parsed) < len(uids)
+        ):
+            # Graph searchMessages 带过滤条件时按 folderSizeLimit 截断且未排序，
+            # 命中 >500 封时可能返回视图外 UID（FETCH 拿不到或残缺）。确认含视图外
+            # UID 时回退到 UID SEARCH ALL + 本地日期下界过滤。
+            try:
+                typ_all, data_all = imap.uid("search", None, "ALL")
+            except Exception:
+                typ_all, data_all = "NO", None
+            if typ_all == "OK" and data_all and data_all[0]:
+                visible_uids = data_all[0].split()
+                visible_set = set(visible_uids)
+                if any(u not in visible_set for u in uids):
+                    logger.warning(
+                        f"[davmail-backend] {mailbox_label!r}: UID SEARCH {key} {arg!r} "
+                        f"returned out-of-view UIDs; falling back to UID SEARCH ALL "
+                        f"({len(visible_uids)} visible)"
+                    )
+                    fb_uids = (
+                        visible_uids[-max_messages:]
+                        if max_messages and max_messages > 0 and len(visible_uids) > max_messages
+                        else visible_uids
+                    )
+                    fb_seq = b",".join(fb_uids).decode()
+                    fb_typ, fb_data = imap.uid("fetch", fb_seq, fetch_fields)
+                    if fb_typ != "OK" or not fb_data:
+                        raise FolderFetchError(
+                            f"UID FETCH ({len(fb_uids)} uids) fallback in {imap_folder!r} failed: "
+                            f"typ={fb_typ!r} data_empty={not fb_data}"
+                        )
+                    fb_parsed = self._parse_batch_headers(fb_data, uidvalidity=uv)
+                    if len(fb_parsed) != len(fb_uids):
+                        raise FolderFetchError(
+                            f"_fetch_new_in_folder({mailbox_label}): parsed {len(fb_parsed)} "
+                            f"from {len(fb_uids)} UIDs (missing {len(fb_uids) - len(fb_parsed)})"
+                        )
+                    filtered = _filter_parsed_by_since(
+                        fb_parsed, _parse_imap_date_floor(arg)
+                    )
+                    out = self._finalize_folder_items(
+                        filtered, imap_folder=imap_folder, mailbox_label=mailbox_label
+                    )
+                    _persist_uv()
+                    return out
+
         # SEARCH 已经证明这些 UID 存在, 所以 FETCH 拿不到 = 协议失败, 不是空结果。
         if typ != "OK" or not data:
             raise FolderFetchError(
@@ -1661,20 +1899,9 @@ class DavMailBackend(IMailBackend):
             )
         # 每封邮件的 imap_uidvalidity = 本 folder 的 uv (不再用 inbox_uidvalidity —
         # 修复 Sent/自定义文件夹 uidvalidity 张冠李戴的潜在问题)。
-        parsed = self._parse_batch_headers(data, uidvalidity=uv)
-        out: list[dict] = []
-        for item in parsed:
-            try:
-                item["internal_id"] = self.sync_store.allocate_davmail_internal_id()
-            except Exception as e:
-                # 整批失败: 跳过单封会让这封落在游标推进后的窗口里 → 永久丢失。
-                raise FolderFetchError(
-                    f"allocate_davmail_internal_id failed for "
-                    f"imap_uid={item.get('imap_uid')} folder={imap_folder!r}: {e}"
-                ) from e
-            item["backend_origin"] = "davmail"
-            item["mailbox"] = mailbox_label
-            out.append(item)
+        out = self._finalize_folder_items(
+            parsed, imap_folder=imap_folder, mailbox_label=mailbox_label
+        )
         if len(out) != len(uids):
             # 部分解析失败: SEARCH 说有 N 封、只解析出 M 封, 差额那几封若随游标推进
             # 出窗就永久丢失 —— 整批视为失败, 下轮重取 (重复由 message_id merge 去重)。

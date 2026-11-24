@@ -39,6 +39,18 @@ import type {
 } from '@shared/api/types'
 import type { FeedbackLogEntry } from '@shared/feedback/contract'
 import { COMPUTER_USE_IPC, type ComputerUseActivityState } from '@shared/computerUseOverlayContract'
+import {
+  DAVMAIL_MANAGED_IPC,
+  type DavmailManagedActionResult,
+  type DavmailManagedAuthCompleteInput,
+  type DavmailManagedAuthCompleteResult,
+  type DavmailManagedAuthStartInput,
+  type DavmailManagedAuthStartResult,
+  type DavmailManagedProgressEvent,
+  type DavmailManagedSetupInput,
+  type DavmailManagedSetupResult,
+  type DavmailManagedStatus
+} from '@shared/davmailManagedContract'
 import type { MailagentEmailBody } from '@shared/types/cli.gen'
 import type { DeeplinkTarget } from '@shared/lib/deeplink_target'
 import { API_READY_CHANNEL } from '@shared/lib/ipcChannels'
@@ -148,6 +160,22 @@ export interface IpcInvokeContract {
   'env:set': { args: [patch: Record<string, string | null>]; result: EnvSetResult }
   'services:restart': { args: [target?: ServiceTarget]; result: ServiceRestartResult }
   'services:status': { args: []; result: ServiceStatus[] }
+  [DAVMAIL_MANAGED_IPC.status]: { args: []; result: DavmailManagedStatus }
+  [DAVMAIL_MANAGED_IPC.setup]: {
+    args: [input: DavmailManagedSetupInput]
+    result: DavmailManagedSetupResult
+  }
+  [DAVMAIL_MANAGED_IPC.start]: { args: []; result: DavmailManagedActionResult }
+  [DAVMAIL_MANAGED_IPC.stop]: { args: []; result: DavmailManagedActionResult }
+  [DAVMAIL_MANAGED_IPC.restart]: { args: []; result: DavmailManagedActionResult }
+  [DAVMAIL_MANAGED_IPC.authStart]: {
+    args: [input?: DavmailManagedAuthStartInput]
+    result: DavmailManagedAuthStartResult
+  }
+  [DAVMAIL_MANAGED_IPC.authComplete]: {
+    args: [input: DavmailManagedAuthCompleteInput]
+    result: DavmailManagedAuthCompleteResult
+  }
   'feedback:context': { args: [route?: string]; result: string }
   'feedback:diagnostics': { args: []; result: FeedbackDiagnostics }
   'feedback:submit': { args: [opts: FeedbackSubmitOpts]; result: { submissionBlockId: string } }
@@ -197,4 +225,5 @@ export interface IpcEventContract {
   'events:status': [status: EventsStatus]
   'updater:event': [status: UpdaterStatus]
   'tray:opened': []
+  [DAVMAIL_MANAGED_IPC.progress]: [event: DavmailManagedProgressEvent]
 }

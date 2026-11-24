@@ -1034,6 +1034,13 @@ class Config(BaseSettings):
             "token 状态恒'未知', 必须在 userData .env 配绝对路径。"
         ),
     )
+    davmail_managed: bool = Field(
+        default=False, env="DAVMAIL_MANAGED",
+        description=(
+            "是否由 MailAgent 内置托管 DavMail 进程与配置（DATA_ROOT/davmail-managed）。"
+            "默认 false（兼容外部 / PM2 部署）。"
+        ),
+    )
     davmail_imap_port: int = Field(
         default=1143, env="DAVMAIL_IMAP_PORT", description="DavMail IMAP 端口",
     )

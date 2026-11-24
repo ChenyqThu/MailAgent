@@ -172,8 +172,23 @@ def test_non_davmail_backend_is_409(tmp_path):
     assert r1.json()["error"]["code"] == "E_INVALID_STATE"
 
 
-def test_start_graph_mode_is_409(tmp_path):
+def test_start_graph_mode_returns_200_v2_authorize_url(tmp_path):
     cfg, _ = _env(tmp_path, mode="O365Graph")
+    router_mod._sessions.clear()
+    app.dependency_overrides[get_settings] = lambda: cfg
+    try:
+        with TestClient(app, raise_server_exceptions=False) as client:
+            resp = client.post(f"{_BASE}/start")
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+        router_mod._sessions.clear()
+    data = _data(resp)
+    assert "/common/oauth2/v2.0/authorize" in data["authorize_url"]
+    assert "client_id=client-xyz" in data["authorize_url"]
+
+
+def test_start_unsupported_mode_is_409(tmp_path):
+    cfg, _ = _env(tmp_path, mode="EWS")
     app.dependency_overrides[get_settings] = lambda: cfg
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
@@ -181,4 +196,4 @@ def test_start_graph_mode_is_409(tmp_path):
     finally:
         app.dependency_overrides.pop(get_settings, None)
     assert resp.status_code == 409
-    assert "Graph" in resp.json()["error"]["message"]
+    assert resp.json()["error"]["code"] == "E_INVALID_STATE"

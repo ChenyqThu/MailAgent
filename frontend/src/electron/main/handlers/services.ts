@@ -29,6 +29,7 @@ import { typedIpcHandle } from '../ipc/typedHandle'
 import { getBackendLifecycle, probeDbReady, type ServiceName } from '../backend_lifecycle'
 import { whichSync } from '../bin_resolver'
 import { getProjectRoot } from '../cli_runner'
+import { getDavMailManager } from '../davmail_manager'
 
 type ServiceTarget = 'mail-sync' | 'calendar-sync' | 'all' | 'serve-api'
 
@@ -132,6 +133,13 @@ async function restartTarget(target: ServiceTarget): Promise<ServiceRestartResul
   // dev-pm2 概念, 打包态无对应 → 继续走下面 pm2 路径(E_PM2_NOT_FOUND, renderer 兜底)。
   if (app?.isPackaged && (target === 'mail-sync' || target === 'serve-api' || target === 'all')) {
     try {
+      if (
+        (target === 'all' || target === 'mail-sync') &&
+        process.env.MAILAGENT_BACKEND === 'davmail' &&
+        (process.env.DAVMAIL_MANAGED === 'true' || process.env.DAVMAIL_MANAGED === '1')
+      ) {
+        await getDavMailManager().ensureRunning()
+      }
       if (target === 'all') {
         await getBackendLifecycle().restartService('serve')
         await getBackendLifecycle().restartService('serve-api')

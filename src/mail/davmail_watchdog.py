@@ -75,11 +75,14 @@ _OAUTH_FAIL_RE = re.compile(
     r"|refresh[_\s]token\s+(?:is\s+)?(?:expired|invalid|no\s+longer)"
     r"|InvalidGrant|invalid_grant"
     r"|AADSTS5017\d|AADSTS7000\d|AADSTS70043"
-    r"|TokenExpiredException",
+    r"|TokenExpiredException|HttpTokenExpiredException"
+    r"|InvalidAuthenticationToken|Invalid audience|without Mail\.ReadWrite",
     re.IGNORECASE,
 )
 _EWS_THROTTLE_RE = re.compile(
-    r"EWSThrottlingException|server cannot service this request",
+    r"EWSThrottlingException|server cannot service this request"
+    r"|429\s+Too\s+Many\s+Requests|TooManyRequests"
+    r"|ApplicationThrottled|MailboxConcurrency",
     re.IGNORECASE,
 )
 # DavMail log4j default: 2026-05-22 17:23:45,123 LEVEL ...

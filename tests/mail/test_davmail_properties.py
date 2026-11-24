@@ -209,3 +209,16 @@ def test_apply_and_record_survives_sync_state_failure(tmp_path: Path):
 
     assert result.status == STATUS_UPDATED
     assert read_current_value(properties_path(_root(tmp_path / "other"))) is None
+
+
+def test_resolve_davmail_root_managed_overrides_root(tmp_path: Path, monkeypatch):
+    from types import SimpleNamespace
+
+    from src.mail.davmail_properties import MANAGED_DAVMAIL_DIRNAME, resolve_davmail_root
+
+    monkeypatch.setenv("MAILAGENT_DATA_ROOT", str(tmp_path))
+    cfg = SimpleNamespace(davmail_managed=True, davmail_root="/ignored/path")
+    assert resolve_davmail_root(cfg) == tmp_path / MANAGED_DAVMAIL_DIRNAME
+
+    cfg_ext = SimpleNamespace(davmail_managed=False, davmail_root="/custom/davmail")
+    assert resolve_davmail_root(cfg_ext) == Path("/custom/davmail")

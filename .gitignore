@@ -58,8 +58,9 @@ logs/
 *.cer
 *.mobileprovision
 
-# DavMail PoC 工作目录 (含 client_id 伪装 config 和 OAuth token, 整体不进 git history)
+# DavMail PoC & 内置托管工作目录 (含 client_id 配置 / cipher key / OAuth token, 整体不进 git history)
 davmail-poc/
+davmail-managed/
 
 # Python build artifacts
 *.egg-info/

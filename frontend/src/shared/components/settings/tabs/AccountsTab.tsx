@@ -29,6 +29,7 @@ import { cn } from '@shared/lib/cn'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
 import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 import { Button } from '@shared/components/ui/button'
+import { DavMailManagedCard } from '@shared/components/davmail/DavMailManagedCard'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
@@ -248,6 +249,36 @@ function MailSourceSection(): React.ReactElement {
   // pocMode=false → cipher 字段显示。故只认显式 'true'/'1' 为开。
   const pocRaw = useEnvValue('DAVMAIL_POC_MODE')
   const pocMode = pocRaw === 'true' || pocRaw === '1'
+  const userEmailVal = useEnvValue('USER_EMAIL')
+  const davmailManagedRaw = useEnvValue('DAVMAIL_MANAGED')
+  const davmailManaged = davmailManagedRaw === 'true' || davmailManagedRaw === '1'
+
+  const davmailLegacyCredFields = (
+    <>
+      <EnvField
+        envKey="DAVMAIL_POC_MODE"
+        control="toggle"
+        label={t('settings.accounts.davmail.pocMode.label', {
+          defaultValue: '使用 PoC 默认密钥'
+        })}
+        helper={t('settings.accounts.davmail.pocMode.helper', {
+          defaultValue: '开启则用内置共享密钥（DAVMAIL_POC_MODE=true）；关闭需手填 cipher key。'
+        })}
+      />
+      {!pocMode && (
+        <EnvField
+          envKey="DAVMAIL_POC_CIPHER_KEY"
+          control="password"
+          label={t('settings.accounts.davmail.cipherKey.label', {
+            defaultValue: 'Cipher Key'
+          })}
+          helper={t('settings.accounts.davmail.cipherKey.helper', {
+            defaultValue: 'DavMail OAuth cipher 密钥，写入 .env（不进系统钥匙串）。'
+          })}
+        />
+      )}
+    </>
+  )
 
   // 切源: 照 AiTab.handleToggleModel 范式 — await + 查 result.ok, 仅成功才
   // markRestartRequired (避免 banner 误报已变更), 失败 toastError。与
@@ -372,27 +403,21 @@ function MailSourceSection(): React.ReactElement {
               defaultValue: 'DavMail 用它作 IMAP/SMTP 登录名（= USER_EMAIL）'
             })}
           />
-          <EnvField
-            envKey="DAVMAIL_POC_MODE"
-            control="toggle"
-            label={t('settings.accounts.davmail.pocMode.label', {
-              defaultValue: '使用 PoC 默认密钥'
-            })}
-            helper={t('settings.accounts.davmail.pocMode.helper', {
-              defaultValue: '开启则用内置共享密钥（DAVMAIL_POC_MODE=true）；关闭需手填 cipher key。'
-            })}
-          />
-          {!pocMode && (
-            <EnvField
-              envKey="DAVMAIL_POC_CIPHER_KEY"
-              control="password"
-              label={t('settings.accounts.davmail.cipherKey.label', {
-                defaultValue: 'Cipher Key'
+          <DavMailManagedCard userEmail={userEmailVal} />
+          {davmailManaged ? (
+            <AdvancedDisclosure
+              label={t('settings.accounts.davmail.managed.legacyCredentialsTitle', {
+                defaultValue: '托管密钥详情（自动管理）'
               })}
-              helper={t('settings.accounts.davmail.cipherKey.helper', {
-                defaultValue: 'DavMail OAuth cipher 密钥，写入 .env（不进系统钥匙串）。'
+              helper={t('settings.accounts.davmail.managed.legacyCredentialsHelper', {
+                defaultValue:
+                  '内置托管模式已自动生成并管理 Cipher Key；仅连接外部 DavMail 时才需要手动切换或修改。'
               })}
-            />
+            >
+              {davmailLegacyCredFields}
+            </AdvancedDisclosure>
+          ) : (
+            davmailLegacyCredFields
           )}
           <DavMailAuthRow />
           <EnvField

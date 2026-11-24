@@ -528,6 +528,12 @@
     "metaMatter": "Matter"
   },
   "davmailReauth": {
+    "initial": {
+      "title": "Initial Microsoft 365 Authorization",
+      "description": "Sign in to your Microsoft 365 account in your browser and paste the callback URL back here to complete first-time setup.",
+      "success": "Authorized and verified! You can continue syncing mail.",
+      "triggerButton": "Start initial sign-in"
+    },
     "dialog": {
       "title": "Re-authenticate DavMail",
       "description": "Your organization requires signing in again every 30 days. Sign in in your browser, then paste the callback address here to restore mail sync.",

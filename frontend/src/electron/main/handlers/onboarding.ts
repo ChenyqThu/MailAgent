@@ -60,6 +60,7 @@ import {
 } from '../../../shared/lib/mailBackend'
 import { callCli, getMailagentBin } from '../cli_runner'
 import { daemonRequest } from '../daemon_api'
+import { getDavMailManager } from '../davmail_manager'
 import { getDb, resolveDataRoot, resolveDbPath } from '../db'
 import { ensureCliApiKey } from '../lib/cli-api-key'
 import { MANAGED_ENV_KEY_SET } from '../lib/env-keys'
@@ -167,10 +168,12 @@ export interface OnboardingCompleteCfg {
   SYNC_MAILBOXES?: string
   plugins?: Partial<Record<PluginKey, boolean>>
   // — DavMail 连接配置 (仅 MAILAGENT_BACKEND==='davmail' 时落 patch)。host/port 非空
-  //   才写; POC_MODE 总写 'true'/'false'; cipher 仅非空写。
+  //   才写; POC_MODE 总写 'true'/'false'; cipher 仅非空写; DAVMAIL_MANAGED 标记是否内置托管。
+  DAVMAIL_MANAGED?: 'true' | 'false'
   DAVMAIL_HOST?: string
   DAVMAIL_IMAP_PORT?: string
   DAVMAIL_SMTP_PORT?: string
+  DAVMAIL_CALDAV_PORT?: string
   DAVMAIL_POC_MODE?: 'true' | 'false'
   DAVMAIL_POC_CIPHER_KEY?: string
 }
@@ -264,13 +267,23 @@ export function buildCompletePatch(
   // 4) DavMail 连接配置 (仅 davmail 模式写; applescript 模式完全不碰这些 key)。
   //    host/port 非空才写; POC_MODE 总写 'true'/'false' (pydantic bool); cipher 仅非空写。
   if (isDavmail) {
-    for (const key of ['DAVMAIL_HOST', 'DAVMAIL_IMAP_PORT', 'DAVMAIL_SMTP_PORT'] as const) {
+    for (const key of [
+      'DAVMAIL_HOST',
+      'DAVMAIL_IMAP_PORT',
+      'DAVMAIL_SMTP_PORT',
+      'DAVMAIL_CALDAV_PORT'
+    ] as const) {
       const v = cfg[key]
       if (typeof v === 'string' && v.trim() !== '') patch[key] = v.trim()
     }
-    patch['DAVMAIL_POC_MODE'] = cfg.DAVMAIL_POC_MODE === 'true' ? 'true' : 'false'
+    const isManaged = cfg.DAVMAIL_MANAGED === 'true'
+    if (cfg.DAVMAIL_MANAGED === 'true' || cfg.DAVMAIL_MANAGED === 'false') {
+      patch['DAVMAIL_MANAGED'] = cfg.DAVMAIL_MANAGED
+    }
+    patch['DAVMAIL_POC_MODE'] = !isManaged && cfg.DAVMAIL_POC_MODE === 'true' ? 'true' : 'false'
     const cipher = cfg.DAVMAIL_POC_CIPHER_KEY
     if (
+      !isManaged &&
       typeof cipher === 'string' &&
       cipher.trim() !== '' &&
       !MASKED_SECRET_RE.test(cipher.trim())
@@ -289,10 +302,10 @@ export function buildCompletePatch(
   // 6) 必填校验。两后端都只强制 USER_EMAIL (07-12 P3b: Notion 可选化 ——
   //    NOTION_TOKEN/EMAIL_DATABASE_ID 空 = 本地-only 模式, 空值在步骤 1 已被丢弃
   //    不写行, 与 detect.ts 判据一致防循环弹向导)。davmail 额外要求一种认证方式
-  //    (POC 默认密钥 或 非空 cipher), 否则 DavMailConnectionError —— 加一项可读
-  //    missing 提示。
+  //    (POC 默认密钥 或 非空 cipher 或内置托管由主进程注入 cipher), 否则
+  //    DavMailConnectionError —— 加一项可读 missing 提示。
   const missing: string[] = ONBOARDING_REQUIRED_KEYS.filter((k) => !patch[k])
-  if (isDavmail) {
+  if (isDavmail && patch['DAVMAIL_MANAGED'] !== 'true') {
     const hasAuth = patch['DAVMAIL_POC_MODE'] === 'true' || !!patch['DAVMAIL_POC_CIPHER_KEY']
     if (!hasAuth) missing.push('DAVMAIL_AUTH')
   }
@@ -833,6 +846,18 @@ async function handleComplete(
       }
     }
 
+    if (patch['MAILAGENT_BACKEND'] === 'davmail' && patch['DAVMAIL_MANAGED'] === 'true') {
+      const dm = getDavMailManager()
+      const s = dm.readConfigSummary()
+      patch['DAVMAIL_HOST'] = patch['DAVMAIL_HOST'] || '127.0.0.1'
+      patch['DAVMAIL_IMAP_PORT'] = patch['DAVMAIL_IMAP_PORT'] || String(s.imapPort)
+      patch['DAVMAIL_SMTP_PORT'] = patch['DAVMAIL_SMTP_PORT'] || String(s.smtpPort)
+      patch['DAVMAIL_CALDAV_PORT'] = patch['DAVMAIL_CALDAV_PORT'] || String(s.caldavPort)
+      patch['DAVMAIL_POC_MODE'] = 'false'
+      patch['DAVMAIL_POC_CIPHER_KEY'] = dm.ensureCipherKey()
+      await dm.ensureRunning()
+    }
+
     // 写 .env (writePatch: 缺文件→创建 + mode 0600 + MANAGED_ENV_KEYS 校验)。
     const res = writePatch(patch)
     if (!res.ok) {
@@ -901,6 +926,18 @@ async function commitConfig(raw: unknown): Promise<OnboardingResult> {
           message: `无法创建数据目录 ${dataRoot}: ${(err as Error).message}`
         }
       }
+    }
+
+    if (patch['MAILAGENT_BACKEND'] === 'davmail' && patch['DAVMAIL_MANAGED'] === 'true') {
+      const dm = getDavMailManager()
+      const s = dm.readConfigSummary()
+      patch['DAVMAIL_HOST'] = patch['DAVMAIL_HOST'] || '127.0.0.1'
+      patch['DAVMAIL_IMAP_PORT'] = patch['DAVMAIL_IMAP_PORT'] || String(s.imapPort)
+      patch['DAVMAIL_SMTP_PORT'] = patch['DAVMAIL_SMTP_PORT'] || String(s.smtpPort)
+      patch['DAVMAIL_CALDAV_PORT'] = patch['DAVMAIL_CALDAV_PORT'] || String(s.caldavPort)
+      patch['DAVMAIL_POC_MODE'] = 'false'
+      patch['DAVMAIL_POC_CIPHER_KEY'] = dm.ensureCipherKey()
+      await dm.ensureRunning()
     }
 
     // 写核心 .env (writePatch: 缺文件→创建 + mode 0600 + MANAGED_ENV_KEYS 校验)。
@@ -1376,9 +1413,11 @@ async function legacyRollback(): Promise<LegacyRollbackResult> {
 /** davmail 连接键 (buildCompletePatch 在 davmail 模式可写的集合; buildClearPatch
  *  据此对称清除, 避免 rollback 残留半截 davmail 配置)。 */
 const DAVMAIL_WRITABLE_KEYS = [
+  'DAVMAIL_MANAGED',
   'DAVMAIL_HOST',
   'DAVMAIL_IMAP_PORT',
   'DAVMAIL_SMTP_PORT',
+  'DAVMAIL_CALDAV_PORT',
   'DAVMAIL_POC_MODE',
   'DAVMAIL_POC_CIPHER_KEY',
   // 旧名也清, rollback 不残留 (即便极端情况下被写过)。

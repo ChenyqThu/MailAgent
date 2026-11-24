@@ -54,6 +54,7 @@ export const MANAGED_ENV_KEYS = [
   // 注: 后端 config.py 当前读 env=DAVMAIL_POC_CIPHER_KEY; 旧文档/报错曾用 DAVMAIL_CIPHER_KEY,
   // 两个都纳入白名单避免继承时丢 (后端是否 alias 二者见 roadmap follow-up)。
   'DAVMAIL_HOST',
+  'DAVMAIL_MANAGED',
   'DAVMAIL_IMAP_PORT',
   'DAVMAIL_SMTP_PORT',
   'DAVMAIL_POC_CIPHER_KEY',

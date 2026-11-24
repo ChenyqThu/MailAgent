@@ -42,6 +42,7 @@ from src.cli.commands import kos as _kos_module  # noqa: E402
 from src.cli.commands import llm as _llm_module  # noqa: E402
 from src.cli.commands import calendar as _calendar_module  # noqa: E402
 from src.cli.commands import contact as _contact_module  # noqa: E402
+from src.cli.commands import davmail as _davmail_module  # noqa: E402
 from src.cli.commands import debug as _debug_module  # noqa: E402
 from src.cli.commands import notion as _notion_module  # noqa: E402
 from src.cli.commands import project_progress as _project_progress_module  # noqa: E402
@@ -106,6 +107,10 @@ app.add_typer(
 app.add_typer(
     _contact_module.app, name="contact",
     help="通讯录: backfill 扫描催跑 + 聚合校准 (task 08-13)",
+)
+app.add_typer(
+    _davmail_module.app, name="davmail",
+    help="DavMail 内置授权: auth-start / auth-complete",
 )
 
 

@@ -60,11 +60,11 @@ export function StepBackend({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-[15px] font-semibold text-ink-fg">DavMail</span>
-            <span className="pill pill-info">企业 · Outlook/EWS</span>
+            <span className="pill pill-info">企业 · Microsoft 365 Graph</span>
             <span className="pill pill-warn">Beta</span>
           </div>
           <div className="text-[13px] text-ink-fg-1 mt-1 leading-snug">
-            用于 Outlook / Exchange 企业邮箱。需系统 Java + 引导式配置，有合规前提。
+            支持 Microsoft 365 官方 Graph (OIDC) 与 Outlook 模拟两种接入方式，下一步可内置一键部署并完成引导式 OAuth 授权。
           </div>
         </div>
       </div>
@@ -190,23 +190,22 @@ export function StepBackend({
             {advOpen && (
               <div className="mt-3">
                 <Banner kind="warn">
-                  <div className="font-semibold text-[13px] mb-1.5">重要提示 · 请仔细阅读</div>
+                  <div className="font-semibold text-[13px] mb-1.5">接入说明 · 请仔细阅读</div>
                   <ul
-                    className="text-[12.5px] text-ink-fg-1 leading-relaxed space-y-1.5"
+                    className="text-aux text-ink-fg-1 leading-relaxed space-y-1.5"
                     style={{ listStyle: 'disc', paddingLeft: 16 }}
                   >
                     <li>
-                      DavMail 当前使用 Outlook 的 well-known client_id
-                      进行身份伪装，属概念验证（PoC），
-                      <span className="text-ink-fg">未经公司 IT 审批</span>，不可用于正式分发。
+                      提供两种 O365Graph 接入方式：<span className="text-ink-fg">官方 Microsoft 365 Graph（OIDC）</span>（可填公司自建 Entra ID 应用或使用 DavMail 官方默认 Graph OIDC 客户端）与{' '}
+                      <span className="text-ink-fg">Outlook 桌面模拟</span>（免 IT 审批，仅限个人评估用途）。
                     </li>
                     <li>
-                      EWS 协议将于 <span className="font-mono text-[12px]">2026-10-01</span>{' '}
-                      关停，长期方案需申请独立 Microsoft Graph API 应用注册。
+                      Exchange EWS 协议将于 <span className="font-mono text-meta">2026-10-01</span>{' '}
+                      关停；MailAgent 内置部署官方 DavMail 7.1.0，默认直接启用{' '}
+                      <span className="font-mono text-meta">O365Graph</span> 模式。
                     </li>
                     <li>
-                      OAuth 初次授权需手动操作，本向导不在此处自动化，请参阅《DavMail
-                      高级配置》文档。
+                      下一步支持内置一键部署（优先复用本机 Java 11+，缺失时可按需下载便携版 Temurin JRE 21）并引导完成 Microsoft 365 OAuth 授权。
                     </li>
                   </ul>
                   {/* 整行单 button: 点方块或文字都能勾 (原 label+span 只有 14px 方块
@@ -219,7 +218,7 @@ export function StepBackend({
                   >
                     <span className={`cb ${davAck ? 'cb-on' : ''}`} />
                     <span className="text-[13px] text-ink-fg">
-                      我已了解上述风险，仍要继续配置 DavMail（仅限个人评估用途）
+                      我已了解两种接入方式的前提与合规边界，继续配置 DavMail
                     </span>
                   </button>
                 </Banner>
