@@ -5,6 +5,8 @@ import { BrowserWindow } from 'electron'
 import type { DavMailReauthStart } from '@shared/api/types/davmail'
 import {
   DAVMAIL_MANAGED_IPC,
+  computeOAuthConfigFingerprint,
+  normalizeAccountEmail,
   type DavmailManagedActionResult,
   type DavmailManagedAuthCompleteInput,
   type DavmailManagedAuthCompleteResult,
@@ -17,9 +19,26 @@ import {
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
 
+import { getBackendLifecycle } from '../backend_lifecycle'
 import { callCli } from '../cli_runner'
 import { getDavMailManager } from '../davmail_manager'
 import { typedIpcHandle } from '../ipc/typedHandle'
+import { getCliApiKey } from '../keychain'
+
+interface ManagedAuthSession {
+  userEmail: string
+  configFingerprint: string
+  expiresAt: number
+}
+
+const MANAGED_SESSION_TTL_MS = 15 * 60_000
+const _managedSessions = new Map<string, ManagedAuthSession>()
+let _authCompleteInFlight = false
+
+export function _resetDavmailManagedHandlerStateForTests(): void {
+  _managedSessions.clear()
+  _authCompleteInFlight = false
+}
 
 function broadcastProgress(ev: DavmailManagedProgressEvent): void {
   try {
@@ -35,11 +54,13 @@ function broadcastProgress(ev: DavmailManagedProgressEvent): void {
 function buildManagedCliEnv(
   userEmail: string,
   summary: DavmailManagedConfigSummary,
-  cipherKey: string
+  cipherKey: string,
+  davmailRoot: string
 ): Record<string, string> {
   return {
     MAILAGENT_BACKEND: 'davmail',
     DAVMAIL_MANAGED: 'true',
+    DAVMAIL_ROOT: davmailRoot,
     USER_EMAIL: userEmail,
     DAVMAIL_HOST: '127.0.0.1',
     DAVMAIL_IMAP_PORT: String(summary.imapPort),
@@ -105,12 +126,26 @@ export function registerDavmailManagedHandlers(): void {
         }
       }
       try {
+        const now = Date.now()
+        for (const [k, sess] of _managedSessions) {
+          if (sess.expiresAt <= now) _managedSessions.delete(k)
+        }
         const summary = mgr.readConfigSummary()
+        const configFingerprint = summary.configFingerprint ?? computeOAuthConfigFingerprint(summary)
         const cipherKey = mgr.ensureCipherKey()
         const data = (await callCli(['davmail', 'auth-start'], {
           timeoutMs: 20_000,
-          env: buildManagedCliEnv(userEmail, summary, cipherKey)
+          env: buildManagedCliEnv(userEmail, summary, cipherKey, mgr.resolveRoot())
         })) as DavMailReauthStart
+        const expiresAt =
+          typeof data.expires_at === 'number' && Number.isFinite(data.expires_at)
+            ? Math.min(now + MANAGED_SESSION_TTL_MS, data.expires_at * 1000)
+            : now + MANAGED_SESSION_TTL_MS
+        _managedSessions.set(data.session_id, {
+          userEmail: normalizeAccountEmail(userEmail),
+          configFingerprint,
+          expiresAt
+        })
         return { ok: true, data }
       } catch (err) {
         const e = err as Error & { errorCode?: string; hint?: string }
@@ -129,35 +164,116 @@ export function registerDavmailManagedHandlers(): void {
       _evt,
       input: DavmailManagedAuthCompleteInput
     ): Promise<DavmailManagedAuthCompleteResult> => {
-      const userEmail = (input?.userEmail ?? process.env.USER_EMAIL ?? '').trim()
-      if (!userEmail) {
+      if (_authCompleteInFlight) {
         return {
           ok: false,
-          stage: 'parse',
-          code: 'E_USER_EMAIL_MISSING',
-          message: '请先填写邮箱地址 (USER_EMAIL)'
+          stage: 'verify',
+          code: 'E_BUSY',
+          message: '正在完成认证，请勿重复提交'
         }
       }
-      if (!mgr.isRunning()) {
-        const started = await mgr.startAndWaitReady(20_000)
-        if (!started) {
+      _authCompleteInFlight = true
+      try {
+        const userEmail = (input?.userEmail ?? process.env.USER_EMAIL ?? '').trim()
+        if (!userEmail) {
           return {
             ok: false,
-            stage: 'verify',
-            code: 'E_START_FAILED',
-            message: '内置 DavMail 未启动或端口未就绪，请先点击一键部署/启动后再授权。'
+            stage: 'parse',
+            code: 'E_USER_EMAIL_MISSING',
+            message: '请先填写邮箱地址 (USER_EMAIL)'
           }
         }
-      }
-      const summary = mgr.readConfigSummary()
-      const cipherKey = mgr.ensureCipherKey()
-      const cliEnv = buildManagedCliEnv(userEmail, summary, cipherKey)
-      try {
-        return (await callCli(['davmail', 'auth-complete'], {
-          timeoutMs: 45_000,
+        const sessionId = (input?.sessionId ?? '').trim()
+        const session = sessionId ? _managedSessions.get(sessionId) : undefined
+        const now = Date.now()
+        if (!session || session.expiresAt <= now) {
+          if (sessionId) _managedSessions.delete(sessionId)
+          return {
+            ok: false,
+            stage: 'session',
+            code: 'E_SESSION_EXPIRED',
+            message: '授权会话无效或已过期，请重新点击登录并获取授权页。'
+          }
+        }
+        const normEmail = normalizeAccountEmail(userEmail)
+        if (session.userEmail !== normEmail) {
+          return {
+            ok: false,
+            stage: 'session',
+            code: 'E_ACCOUNT_MISMATCH',
+            message: '邮箱地址与当前授权会话不一致，请重新获取登录链接。'
+          }
+        }
+        const summary = mgr.readConfigSummary()
+        const currentFp = summary.configFingerprint ?? computeOAuthConfigFingerprint(summary)
+        if (session.configFingerprint !== currentFp) {
+          return {
+            ok: false,
+            stage: 'session',
+            code: 'E_CONFIG_CHANGED',
+            message: 'DavMail OAuth 配置已变更，请重新获取登录链接。'
+          }
+        }
+
+        if (!mgr.isRunning()) {
+          const started = await mgr.startAndWaitReady(20_000)
+          if (!started) {
+            return {
+              ok: false,
+              stage: 'verify',
+              code: 'E_START_FAILED',
+              message: '内置 DavMail 未启动或端口未就绪，请先点击一键部署/启动后再授权。'
+            }
+          }
+        }
+
+        const cipherKey = mgr.ensureCipherKey()
+        const hasApiKey = Boolean(
+          process.env.MAILAGENT_CLI_API_KEY?.trim() || (await getCliApiKey().catch(() => null))?.trim()
+        )
+        const cliEnv: Record<string, string> = {
+          ...buildManagedCliEnv(userEmail, summary, cipherKey, mgr.resolveRoot()),
+          ...(!hasApiKey ? { MAILAGENT_MANAGED_ONBOARDING_AUTH: '1' } : {})
+        }
+
+        const result = (await callCli(['davmail', 'auth-complete'], {
+          write: true,
+          needsAuth: true,
+          timeoutMs: 90_000,
           input: input.callback,
           env: cliEnv
         })) as DavmailManagedAuthCompleteResult
+
+        if (result.ok || result.stage !== 'parse') {
+          _managedSessions.delete(sessionId)
+        }
+        if (!result.ok) {
+          return result
+        }
+
+        if (mgr.hasPendingActivationFor(userEmail, currentFp)) {
+          const lifecycle = getBackendLifecycle()
+          await Promise.all([
+            lifecycle.stopServiceByName('serve'),
+            lifecycle.stopServiceByName('serve-api')
+          ])
+        }
+
+        const commitRes = mgr.recordAuthVerifiedAndCommit(userEmail, currentFp)
+        if (!commitRes.ok) {
+          return {
+            ok: false,
+            stage: 'write',
+            code: commitRes.error.code,
+            message: commitRes.error.message
+          }
+        }
+
+        return {
+          ...result,
+          restartRequired: commitRes.restartRequired,
+          status: await mgr.getStatus()
+        }
       } catch (err) {
         const e = err as Error & { errorCode?: string }
         return {
@@ -166,6 +282,8 @@ export function registerDavmailManagedHandlers(): void {
           code: e.errorCode ?? 'E_AUTH_COMPLETE',
           message: e.message || '认证执行失败'
         }
+      } finally {
+        _authCompleteInFlight = false
       }
     }
   )

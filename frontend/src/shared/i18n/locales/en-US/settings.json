@@ -1320,6 +1320,8 @@
           "restartBackendNow": "Restart mail service now to apply changes",
           "restartBackendOk": "Mail service restarted",
           "restartBackendFail": "Failed to restart mail service",
+          "restartServicesPartialFail": "Failed to restart service(s): {services}. Please retry.",
+          "configChangedPending": "O365 settings or email changed. Click \"Apply & restart\" before authorizing.",
           "legacyCredentialsTitle": "Managed cipher key (auto-handled)",
           "legacyCredentialsHelper": "Built-in DavMail manages the cipher key automatically; edit manually only when switching to an external bridge."
         },

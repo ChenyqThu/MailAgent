@@ -44,7 +44,7 @@ class TodayData(BaseModel):
     """Data payload of `GET /api/today`."""
 
     reply: list[TodayReplyItem]
-    nextHardPoint: Optional[AgendaEntry] = None
+    nextHardPoint: Optional[AgendaEntry]
 
 
 class TodayOperationData(BaseModel):

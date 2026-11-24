@@ -649,7 +649,8 @@ def run_migrations(
             in_reply_to TEXT,
             ingest_reason TEXT,
             entry_id TEXT,
-            sender_email TEXT
+            sender_email TEXT,
+            account_email TEXT
         )
     """)
 
@@ -1002,6 +1003,7 @@ def run_migrations(
             attempts      INTEGER NOT NULL DEFAULT 0,
             last_error    TEXT,
             next_retry_at REAL,
+            account_email TEXT,
             created_at    REAL NOT NULL,
             updated_at    REAL NOT NULL,
             CHECK (target IN ('mailapp','notion')),
@@ -3586,4 +3588,53 @@ def run_migrations(
             )
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v75 migration (cjk2 FTS5): {exc}") from exc
+    # === v76: 账户隔离绑定（email_metadata.account_email + email_outbox.account_email）===
+    if current_version < 76:
+        try:
+            cols_meta = {r[1] for r in cursor.execute("PRAGMA table_info(email_metadata)")}
+            if "account_email" not in cols_meta:
+                try:
+                    cursor.execute(
+                        "ALTER TABLE email_metadata ADD COLUMN account_email TEXT"
+                    )
+                except sqlite3.OperationalError as e:
+                    _migration_guard_columns(
+                        cursor, "email_metadata", {"account_email"}, "v76 migration", e
+                    )
+            cols_outbox = {r[1] for r in cursor.execute("PRAGMA table_info(email_outbox)")}
+            if "account_email" not in cols_outbox:
+                try:
+                    cursor.execute(
+                        "ALTER TABLE email_outbox ADD COLUMN account_email TEXT"
+                    )
+                except sqlite3.OperationalError as e:
+                    _migration_guard_columns(
+                        cursor, "email_outbox", {"account_email"}, "v76 migration", e
+                    )
+            try:
+                cursor.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_email_metadata_account_uid
+                    ON email_metadata(account_email, mailbox, imap_uid)
+                    """
+                )
+            except sqlite3.OperationalError as e:
+                _migration_guard_index(
+                    cursor, "idx_email_metadata_account_uid", "v76 migration", e
+                )
+            try:
+                cursor.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_email_outbox_account_status
+                    ON email_outbox(account_email, status)
+                    """
+                )
+            except sqlite3.OperationalError as e:
+                _migration_guard_index(
+                    cursor, "idx_email_outbox_account_status", "v76 migration", e
+                )
+        except SyncStoreMigrationError:
+            raise
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v76 migration (account_email): {exc}") from exc
     return True

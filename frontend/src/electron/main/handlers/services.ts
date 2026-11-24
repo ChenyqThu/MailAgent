@@ -40,7 +40,12 @@ export interface ServiceRestartResult {
   stdout: string
   stderr: string
   error?: {
-    code: 'E_PM2_NOT_FOUND' | 'E_PM2_FAILED' | 'E_TIMEOUT' | 'E_INVALID_ARG'
+    code:
+      | 'E_PM2_NOT_FOUND'
+      | 'E_PM2_FAILED'
+      | 'E_DAVMAIL_START_FAILED'
+      | 'E_TIMEOUT'
+      | 'E_INVALID_ARG'
     message: string
     /** Set when E_PM2_NOT_FOUND so the renderer can show the exact command
      *  in a toast detail field. */
@@ -126,6 +131,33 @@ async function restartTarget(target: ServiceTarget): Promise<ServiceRestartResul
     }
   }
 
+  if (
+    (target === 'all' || target === 'mail-sync') &&
+    process.env.MAILAGENT_BACKEND === 'davmail' &&
+    (process.env.DAVMAIL_MANAGED === 'true' || process.env.DAVMAIL_MANAGED === '1')
+  ) {
+    let davmailOk = false
+    let davmailErrMsg = '内置 DavMail 启动失败，请检查配置或日志'
+    try {
+      davmailOk = await getDavMailManager().ensureRunning()
+    } catch (err) {
+      davmailErrMsg = `内置 DavMail 启动失败: ${err instanceof Error ? err.message : String(err)}`
+    }
+    if (!davmailOk) {
+      return {
+        ok: false,
+        target,
+        exitCode: null,
+        stdout: '',
+        stderr: '',
+        error: {
+          code: 'E_DAVMAIL_START_FAILED',
+          message: davmailErrMsg
+        }
+      }
+    }
+  }
+
   // blocker B 修复: 打包态无 pm2 — 把 restart 分流到 BackendLifecycleManager。
   // mail-sync→'serve'(主同步), serve-api→'serve-api'(远程后端)。restartService() 会
   // stop + 重读 enabled gate(从被 env:set 同步过的 process.env, 见 blocker A) + respawn,
@@ -133,13 +165,6 @@ async function restartTarget(target: ServiceTarget): Promise<ServiceRestartResul
   // dev-pm2 概念, 打包态无对应 → 继续走下面 pm2 路径(E_PM2_NOT_FOUND, renderer 兜底)。
   if (app?.isPackaged && (target === 'mail-sync' || target === 'serve-api' || target === 'all')) {
     try {
-      if (
-        (target === 'all' || target === 'mail-sync') &&
-        process.env.MAILAGENT_BACKEND === 'davmail' &&
-        (process.env.DAVMAIL_MANAGED === 'true' || process.env.DAVMAIL_MANAGED === '1')
-      ) {
-        await getDavMailManager().ensureRunning()
-      }
       if (target === 'all') {
         await getBackendLifecycle().restartService('serve')
         await getBackendLifecycle().restartService('serve-api')

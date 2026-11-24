@@ -36,6 +36,10 @@ export interface EmailDetailTranslationController {
   dismissTranslateError: () => void
 }
 
+function translationStateKey(id: number, lang: 'zh' | 'en' = 'zh'): string {
+  return `${id}:${lang}`
+}
+
 /** Manages bilingual email translation cache, on-demand/retranslate mutations, and shortcut. */
 export function useEmailDetailTranslation({
   internalId,
@@ -44,20 +48,14 @@ export function useEmailDetailTranslation({
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
 
-  const [showTranslation, setShowTranslation] = useState(false)
-  const [translateError, setTranslateError] = useState<{ code: string; message: string } | null>(
-    null
-  )
-  const [ephemeralSegments, setEphemeralSegments] = useState<TranslationSegment[] | null>(null)
-  const [lastInternalId, setLastInternalId] = useState<number | null>(internalId)
-
-  // React 19 "Adjusting state on prop change" pattern on internalId transition.
-  if (lastInternalId !== internalId) {
-    setLastInternalId(internalId)
-    setShowTranslation(false)
-    setTranslateError(null)
-    setEphemeralSegments(null)
-  }
+  const activeKey = internalId !== null ? translationStateKey(internalId, 'zh') : null
+  const [showByKey, setShowByKey] = useState<Record<string, boolean>>({})
+  const [errorByKey, setErrorByKey] = useState<
+    Record<string, { code: string; message: string } | null>
+  >({})
+  const [ephemeralByKey, setEphemeralByKey] = useState<
+    Record<string, TranslationSegment[] | null>
+  >({})
 
   // The cleanup is a real side-effect (renderer → main IPC), so it stays in an effect.
   useEffect(() => {
@@ -77,70 +75,78 @@ export function useEmailDetailTranslation({
   })
 
   const handleTranslateSuccess = useCallback(
-    (result: TranslateBatchResult) => {
+    (result: TranslateBatchResult, targetId: number) => {
+      const resId = Number.isInteger(result.internalId) ? result.internalId : targetId
+      const resLang = result.targetLang === 'en' ? 'en' : 'zh'
+      const resKey = translationStateKey(resId, resLang)
+
       if (result.cacheWriteFailed) {
-        setEphemeralSegments(result.segments.length > 0 ? result.segments : null)
-        setShowTranslation(true)
-        setTranslateError({
-          code: 'E_CACHE_WRITE_FAILED',
-          message: 'Translation cache write failed'
-        })
+        setEphemeralByKey((prev) => ({
+          ...prev,
+          [resKey]: result.segments.length > 0 ? result.segments : null
+        }))
+        setShowByKey((prev) => ({ ...prev, [resKey]: true }))
+        setErrorByKey((prev) => ({
+          ...prev,
+          [resKey]: {
+            code: 'E_CACHE_WRITE_FAILED',
+            message: 'Translation cache write failed'
+          }
+        }))
       } else {
-        setTranslateError(null)
-        setEphemeralSegments(
-          result.cacheKept ? null : result.segments.length > 0 ? result.segments : null
-        )
-        setShowTranslation(true)
+        setErrorByKey((prev) => ({ ...prev, [resKey]: null }))
+        setEphemeralByKey((prev) => ({
+          ...prev,
+          [resKey]: result.cacheKept ? null : result.segments.length > 0 ? result.segments : null
+        }))
+        setShowByKey((prev) => ({ ...prev, [resKey]: true }))
       }
-      // 让 cacheQ 重新拉, 保持 source/fetchedAt 等 meta 字段口径一致。
-      if (internalId !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: qk.email.translation(internalId, 'zh')
-        })
-      }
+      // 让结果归属邮件的 cacheQ 重新拉, 保持 source/fetchedAt 等 meta 字段口径一致（不串写当前切换后的邮件）。
+      void queryClient.invalidateQueries({
+        queryKey: qk.email.translation(resId, resLang)
+      })
     },
-    [internalId, queryClient]
+    [queryClient]
   )
 
-  const handleTranslateError = useCallback((err: unknown) => {
+  const handleTranslateError = useCallback((err: unknown, targetId: number) => {
     if (isAbortFailure(err)) return
     const e = err instanceof Error ? err : new Error(String(err))
     const code = (e as Error & { code?: string }).code ?? 'E_UPSTREAM'
-    setTranslateError({ code, message: e.message })
+    const errKey = translationStateKey(targetId, 'zh')
+    setErrorByKey((prev) => ({ ...prev, [errKey]: { code, message: e.message } }))
   }, [])
 
   const translateMut = useMutation({
-    mutationFn: async () => {
-      if (internalId === null) throw new Error('no email selected')
-      return mailApi.ai.translateBatch(internalId, 'zh')
+    mutationFn: async (targetId: number) => {
+      return mailApi.ai.translateBatch(targetId, 'zh')
     },
-    onSuccess: handleTranslateSuccess,
-    onError: handleTranslateError
+    onSuccess: (res, targetId) => handleTranslateSuccess(res, targetId),
+    onError: (err, targetId) => handleTranslateError(err, targetId)
   })
 
   const retranslateMut = useMutation({
-    mutationFn: async () => {
-      if (internalId === null) throw new Error('no email selected')
-      await mailApi.ai.deleteCached(internalId, 'zh')
-      return mailApi.ai.translateBatch(internalId, 'zh')
+    mutationFn: async (targetId: number) => {
+      await mailApi.ai.deleteCached(targetId, 'zh')
+      return mailApi.ai.translateBatch(targetId, 'zh')
     },
-    onSuccess: handleTranslateSuccess,
-    onError: handleTranslateError
+    onSuccess: (res, targetId) => handleTranslateSuccess(res, targetId),
+    onError: (err, targetId) => handleTranslateError(err, targetId)
   })
 
   // Cache 命中 + 仍是同一封邮件 → 默认 ON (Path A 让用户打开即看双语)。
   // useRef 防止用户手动 dismiss 后又被 effect 翻回 ON (auto-on 仅触发一次)。
-  const autoOnFiredRef = useRef<Set<number>>(new Set())
+  const autoOnFiredRef = useRef<Set<string>>(new Set())
   useEffect(() => {
-    if (internalId === null) return
-    if (autoOnFiredRef.current.has(internalId)) return
+    if (internalId === null || activeKey === null) return
+    if (autoOnFiredRef.current.has(activeKey)) return
     const cache = translationCacheQ.data
-    if (cache && cache.segments.length > 0) {
-      autoOnFiredRef.current.add(internalId)
+    if (cache && cache.segments.length > 0 && cache.internalId === internalId) {
+      autoOnFiredRef.current.add(activeKey)
       // eslint-disable-next-line react-hooks/set-state-in-effect -- cache 命中+同邮件首次自动开译文（ref guard 仅一次）。响应异步 translationCacheQ 数据，effect 合理；render 期间替代会改触 refs 规则（render 写 ref）。React Compiler 迁移债。
-      setShowTranslation(true)
+      setShowByKey((prev) => ({ ...prev, [activeKey]: true }))
     }
-  }, [internalId, translationCacheQ.data])
+  }, [activeKey, internalId, translationCacheQ.data])
 
   // Path A 的 llm_agent 译文覆盖率偏低；英文邮件命中后后台升级成 Path B cache。
   // 不复用 translateMut，避免 loading/toast/showTranslation 等用户可见副作用。
@@ -163,36 +169,46 @@ export function useEmailDetailTranslation({
   }, [internalId, langIsEn, mailApi, queryClient, translationCacheQ.data])
 
   const toggleTranslation = useCallback(() => {
-    if (internalId === null) return
-    setShowTranslation((prev) => !prev)
-  }, [internalId])
+    if (activeKey === null) return
+    setShowByKey((prev) => ({ ...prev, [activeKey]: !prev[activeKey] }))
+  }, [activeKey])
 
   const startTranslate = useCallback(() => {
-    setTranslateError(null)
-    setEphemeralSegments(null)
-    translateMut.mutate()
-  }, [translateMut])
+    if (internalId === null || activeKey === null) return
+    setErrorByKey((prev) => ({ ...prev, [activeKey]: null }))
+    setEphemeralByKey((prev) => ({ ...prev, [activeKey]: null }))
+    translateMut.mutate(internalId)
+  }, [activeKey, internalId, translateMut])
 
   const retranslate = useCallback(() => {
-    setTranslateError(null)
-    setEphemeralSegments(null)
-    retranslateMut.mutate()
-  }, [retranslateMut])
+    if (internalId === null || activeKey === null) return
+    setErrorByKey((prev) => ({ ...prev, [activeKey]: null }))
+    setEphemeralByKey((prev) => ({ ...prev, [activeKey]: null }))
+    retranslateMut.mutate(internalId)
+  }, [activeKey, internalId, retranslateMut])
 
   const dismissTranslateError = useCallback(() => {
-    setTranslateError(null)
-  }, [])
+    if (activeKey === null) return
+    setErrorByKey((prev) => ({ ...prev, [activeKey]: null }))
+  }, [activeKey])
 
   // ⌥T toggle. `useShortcut` short-circuits in editable contexts so typing "t" doesn't fire.
   useShortcut('alt+t', toggleTranslation)
 
-  const cache = translationCacheQ.data
+  const showTranslation = activeKey ? Boolean(showByKey[activeKey]) : false
+  const translateError = activeKey ? errorByKey[activeKey] ?? null : null
+  const ephemeralSegments = activeKey ? ephemeralByKey[activeKey] ?? null : null
+
+  const rawCache = translationCacheQ.data
+  const cache = rawCache && rawCache.internalId === internalId ? rawCache : null
   const cacheSegments = cache && cache.segments.length > 0 ? cache.segments : null
   const resolvedSegments =
     cacheSegments ?? (ephemeralSegments && ephemeralSegments.length > 0 ? ephemeralSegments : null)
   const hasCache = !!cacheSegments
   const hasDisplaySegments = !!resolvedSegments
-  const isTranslating = translateMut.isPending || retranslateMut.isPending
+  const isTranslating =
+    (translateMut.isPending && translateMut.variables === internalId) ||
+    (retranslateMut.isPending && retranslateMut.variables === internalId)
   const translateStatus: TranslateStatus = translateError
     ? 'error'
     : isTranslating

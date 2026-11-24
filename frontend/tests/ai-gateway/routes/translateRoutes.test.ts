@@ -448,6 +448,21 @@ describe('translateBatchWithConfig', () => {
     expect(r.fetchedAt).toBeNull()
     expect(r.cacheKept).toBeUndefined()
   })
+
+  test('marks cacheWriteFailed and fetchedAt=null when saveTranslation resolves saved=false (P2-13)', async () => {
+    saveTranslationMock.mockResolvedValueOnce({
+      saved: false,
+      cacheKept: false,
+      fetchedAt: 999
+    })
+    mockEchoTranslation()
+
+    const r = await translateBatchWithConfig({ internalId: 101 }, cfg)
+    expect(r.segments.length).toBeGreaterThan(0)
+    expect(r.cacheWriteFailed).toBe(true)
+    expect(r.fetchedAt).toBeNull()
+    expect(r.cacheKept).toBeUndefined()
+  })
 })
 
 describe('handleTranslateBatch HTTP contract', () => {

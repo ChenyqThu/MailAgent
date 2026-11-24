@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,8 +15,12 @@ from src.matters.models import (
     MATTER_STAKEHOLDER_REORDER_MAX,
     MATTER_SUGGESTION_BULK_MAX,
     MatterProgressKind,
+    MatterRunStatus,
+    MatterRunTrigger,
     MatterStakeholderTier,
     MatterSuggestionBulkAction,
+    MatterTagColor,
+    MatterTagShape,
 )
 
 
@@ -448,7 +452,7 @@ class MatterItemReportRequest(StrictModel):
 
 
 class MatterNotifyLevelData(BaseModel):
-    level: str
+    level: Literal["all", "high", "off"]
 
 
 class MatterAgentDefaultsData(BaseModel):
@@ -557,7 +561,7 @@ class MatterMutationData(BaseModel):
     stakeholder: Optional[dict[str, Any]] = None
     relation: Optional[dict[str, Any]] = None
     signal: Optional[dict[str, Any]] = None
-    reordered: Optional[int] = None
+    reordered: Optional[list[int]] = None
     deleted: Optional[bool] = None
     public_id: Optional[str] = None
 
@@ -716,11 +720,11 @@ class MatterTagDefinitionDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     name: str
-    color: str
-    shape: str
-    created_at: Optional[int] = None
+    color: MatterTagColor
+    shape: MatterTagShape
+    created_at: Optional[int]
     usage_count: int
-    inferred: Optional[bool] = None
+    inferred: bool = False
 
 
 class MatterTagsListData(BaseModel):
@@ -730,12 +734,20 @@ class MatterTagsListData(BaseModel):
 class MatterTagMutationData(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    tag: Optional[MatterTagDefinitionDto] = None
-    deleted: Optional[bool] = None
-    name: Optional[str] = None
+    tag: MatterTagDefinitionDto = Field(
+        default_factory=lambda: MatterTagDefinitionDto(
+            name="",
+            color=MatterTagColor.ACCENT,
+            shape=MatterTagShape.CIRCLE,
+            created_at=None,
+            usage_count=0,
+        )
+    )
+    deleted: bool = False
+    name: str = ""
     event_ids: list[int] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
-    affected_count: Optional[int] = None
+    affected_count: int = 0
 
 
 class MatterContextSnapshotData(BaseModel):
@@ -816,21 +828,23 @@ class MatterRunDto(BaseModel):
 
     id: int
     matter_id: int
-    agent_profile_id: Optional[str] = None
-    trigger_kind: str
-    lifecycle_state: str
-    status: Optional[str] = None
-    model: Optional[str] = None
-    usage: Optional[dict[str, Any]] = None
-    cost_usd: Optional[float] = None
-    error: Optional[dict[str, Any]] = None
+    agent_profile_id: Optional[str]
+    trigger_kind: MatterRunTrigger
+    lifecycle_state: Literal[
+        "queued", "running", "ok", "noop", "warn", "fail", "canceled"
+    ]
+    status: Optional[MatterRunStatus]
+    model: Optional[str]
+    usage: Optional[dict[str, Any]]
+    cost_usd: Optional[float]
+    error: Optional[dict[str, Any]]
     queued_at: int
-    started_at: Optional[int] = None
-    completed_at: Optional[int] = None
-    cancel_requested_at: Optional[int] = None
-    canceled_at: Optional[int] = None
-    update_id: Optional[int] = None
-    duration_ms: Optional[int] = None
+    started_at: Optional[int]
+    completed_at: Optional[int]
+    cancel_requested_at: Optional[int]
+    canceled_at: Optional[int]
+    update_id: Optional[int]
+    duration_ms: Optional[int]
 
 
 class MatterRunsListData(BaseModel):

@@ -571,3 +571,49 @@ def test_patch_still_rejects_fields_the_service_does_not_consume(client):
     )
     assert bad_goal_value.status_code == 400, bad_goal_value.text
     assert bad_goal_value.json()["error"]["code"] == "E_INVALID_ARG"
+
+
+def test_reorder_stakeholders_http_roundtrip_and_persists_order(client):
+    """P1-7: PUT /stakeholders/order returns reordered IDs (list[int]) and persists order."""
+    http, _ = client
+    created = http.post(
+        "/api/matters",
+        json={"title": "Stakeholder Reorder", "mutation": _mutation("sr-create")},
+    )
+    assert created.status_code == 201, created.text
+    matter = created.json()["data"]["matter"]
+    public_id = matter["public_id"]
+    version = matter["version"]
+
+    first = http.post(
+        f"/api/matters/{public_id}/stakeholders",
+        json={"display_name": "First", "person_key": "first@test", "mutation": _mutation("sr-1", version)},
+    )
+    assert first.status_code == 201, first.text
+    s1_id = first.json()["data"]["stakeholder"]["id"]
+    version = first.json()["data"]["version"]
+
+    second = http.post(
+        f"/api/matters/{public_id}/stakeholders",
+        json={"display_name": "Second", "person_key": "second@test", "mutation": _mutation("sr-2", version)},
+    )
+    assert second.status_code == 201, second.text
+    s2_id = second.json()["data"]["stakeholder"]["id"]
+    version = second.json()["data"]["version"]
+
+    reordered = http.put(
+        f"/api/matters/{public_id}/stakeholders/order",
+        json={
+            "items": [
+                {"id": s2_id, "sort_order": 0},
+                {"id": s1_id, "sort_order": 1},
+            ],
+            "mutation": _mutation("sr-order", version),
+        },
+    )
+    assert reordered.status_code == 200, reordered.text
+    assert reordered.json()["data"]["reordered"] == [s2_id, s1_id]
+
+    listed = http.get(f"/api/matters/{public_id}/stakeholders")
+    assert listed.status_code == 200, listed.text
+    assert [row["id"] for row in listed.json()["data"]["items"]] == [s2_id, s1_id]

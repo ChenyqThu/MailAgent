@@ -1320,6 +1320,8 @@
           "restartBackendNow": "立即重启邮件服务使配置生效",
           "restartBackendOk": "邮件服务已重启",
           "restartBackendFail": "重启邮件服务失败",
+          "restartServicesPartialFail": "部分服务重启失败（{services}），请检查后重试",
+          "configChangedPending": "O365 配置或登录邮箱已修改，请先点击「应用配置并重启」后再完成授权。",
           "legacyCredentialsTitle": "托管密钥详情（自动管理）",
           "legacyCredentialsHelper": "内置托管模式已自动生成并管理 Cipher Key；仅连接外部 DavMail 时才需要手动切换或修改。"
         },

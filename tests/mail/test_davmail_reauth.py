@@ -295,9 +295,23 @@ def test_load_oauth_settings_graph_without_oidc(tmp_path):
 
 
 def test_load_oauth_settings_graph_defaults_to_oidc_and_scope(tmp_path):
+    # O365Graph without explicit redirectUri defaults to nativeclient + Graph scopes (P1-6)
+    root_default = _davmail_root(
+        tmp_path / "default",
+        "davmail.mode=O365Graph\n"
+        "davmail.oauth.tokenFilePath=/t\n",
+    )
+    s_default = load_oauth_settings(_cfg(root_default))
+    assert s_default.is_graph is True
+    assert s_default.enable_oidc is True
+    assert s_default.redirect_uri == mod.DEFAULT_GRAPH_REDIRECT_URI
+    assert "Mail.ReadWrite" in s_default.scope
+
+    # Explicit legacy OOB URN still requests the URN scope
     root_urn = _davmail_root(
         tmp_path / "urn",
         "davmail.mode=O365Graph\n"
+        "davmail.oauth.redirectUri=urn:ietf:wg:oauth:2.0:oob\n"
         "davmail.oauth.tokenFilePath=/t\n",
     )
     s_urn = load_oauth_settings(_cfg(root_urn))
@@ -789,3 +803,122 @@ def test_build_restart_callback_disabled_in_managed_mode():
     assert build_restart_callback(
         SimpleNamespace(davmail_managed=True, davmail_auto_restart_enabled=True)
     ) is None
+
+
+def test_load_oauth_settings_graph_defaults_nativeclient_and_preserves_explicit_oob(tmp_path):
+    root = tmp_path / "davmail"
+    (root / "config").mkdir(parents=True)
+    tok = root / "token" / "token.dat"
+    (root / "config" / "davmail.properties").write_text(
+        "davmail.mode=O365Graph\n"
+        f"davmail.oauth.tokenFilePath={tok.as_posix()}\n",
+        encoding="utf-8",
+    )
+    cfg = SimpleNamespace(
+        davmail_managed=False,
+        davmail_root=str(root),
+        user_email=USER,
+        davmail_cipher_key=CIPHER,
+    )
+    loaded = load_oauth_settings(cfg)
+    assert loaded.is_graph is True
+    assert loaded.redirect_uri == mod.DEFAULT_GRAPH_REDIRECT_URI
+    assert "Mail.ReadWrite" in loaded.scope
+
+    # Explicit legacy OOB URN must remain honored when configured
+    (root / "config" / "davmail.properties").write_text(
+        "davmail.mode=O365Graph\n"
+        "davmail.oauth.redirectUri=urn:ietf:wg:oauth:2.0:oob\n"
+        f"davmail.oauth.tokenFilePath={tok.as_posix()}\n",
+        encoding="utf-8",
+    )
+    loaded_oob = load_oauth_settings(cfg)
+    assert loaded_oob.redirect_uri == "urn:ietf:wg:oauth:2.0:oob"
+    assert loaded_oob.scope == mod.DEFAULT_GRAPH_URN_OIDC_SCOPE
+
+
+def test_unescape_handles_latin1_and_surrogate_pair_unicode_escapes(tmp_path):
+    assert mod._unescape(r"/Users/Jos\u00e9/Library/Application\ Support/token.dat") == (
+        "/Users/José/Library/Application Support/token.dat"
+    )
+    assert mod._unescape(r"/Users/\ud83d\ude00/token.dat") == "/Users/😀/token.dat"
+
+    root = tmp_path / "davmail"
+    (root / "config").mkdir(parents=True)
+    escaped_tok = r"/Users/Jos\u00e9/Library/MailAgent/token.dat"
+    (root / "config" / "davmail.properties").write_bytes(
+        (
+            "davmail.mode=O365Graph\n"
+            f"davmail.oauth.tokenFilePath={escaped_tok}\n"
+        ).encode("latin-1")
+    )
+    cfg = SimpleNamespace(
+        davmail_managed=False,
+        davmail_root=str(root),
+        user_email=USER,
+        davmail_cipher_key=CIPHER,
+    )
+    loaded = load_oauth_settings(cfg)
+    assert str(loaded.token_file) == "/Users/José/Library/MailAgent/token.dat"
+
+
+async def test_complete_reauth_serializes_concurrent_token_writes(tmp_path):
+    import asyncio
+    import threading
+
+    settings = _settings(tmp_path)
+    write_token_file(settings.token_file, USER, encrypt_token("old-token", CIPHER, settings.fingerprint))
+
+    first_in_verify = threading.Event()
+    release_first_verify = threading.Event()
+    call_order: list[str] = []
+
+    code1 = f"{FAKE_CODE}1"
+    code2 = f"{FAKE_CODE}2"
+
+    async def exchange(s, code):
+        return f"refresh-{code}"
+
+    def verify(cfg):
+        val = decrypt_token(read_token_value(settings.token_file, USER), CIPHER, settings.fingerprint)
+        if val == f"refresh-{code1}":
+            call_order.append("verify_start_c1")
+            first_in_verify.set()
+            assert release_first_verify.wait(timeout=5.0)
+            call_order.append("verify_fail_c1")
+            return False
+        call_order.append("verify_ok_c2")
+        return True
+
+    t1 = asyncio.create_task(
+        mod.complete_reauth(
+            SimpleNamespace(davmail_managed=True),
+            settings,
+            code1,
+            exchange=exchange,
+            verify=verify,
+            sleep=_no_sleep,
+        )
+    )
+    await asyncio.to_thread(first_in_verify.wait, 5.0)
+
+    t2 = asyncio.create_task(
+        mod.complete_reauth(
+            SimpleNamespace(davmail_managed=True),
+            settings,
+            code2,
+            exchange=exchange,
+            verify=verify,
+            sleep=_no_sleep,
+        )
+    )
+    await asyncio.sleep(0.05)
+    # t2 must still be blocked on _token_file_lock until t1 finishes rollback + release
+    assert call_order == ["verify_start_c1"]
+    release_first_verify.set()
+
+    r1, r2 = await asyncio.gather(t1, t2)
+    assert r1.ok is False
+    assert r2.ok is True
+    assert call_order == ["verify_start_c1", "verify_fail_c1", "verify_ok_c2"]
+    assert decrypt_token(read_token_value(settings.token_file, USER), CIPHER, settings.fingerprint) == f"refresh-{code2}"

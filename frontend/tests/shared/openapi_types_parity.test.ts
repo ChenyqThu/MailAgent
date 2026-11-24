@@ -31,6 +31,8 @@ import type { JobEnqueueResult, JobRecord } from '@shared/api/types/jobs'
 import type {
   LibraryFileText,
   LibraryFolderPage,
+  LibraryHistoryEntry,
+  LibraryHistorySnapshot,
   LibraryRescanResult,
   LibraryTreeResponse
 } from '@shared/api/types/library'
@@ -90,6 +92,11 @@ type AssertCompatible<SchemaShape, HandWritten extends StripExtraIndex<SchemaSha
   hand?: HandWritten
 }
 
+type AssertWireToConsumer<ConsumerShape, WireShape extends ConsumerShape> = {
+  consumer?: ConsumerShape
+  wire?: WireShape
+}
+
 type GenDavMailReauthStart = TypedEnvelopeRegistry['SuccessEnvelope_DavMailReauthStartData_']['data']
 type GenDavMailReauthResult = TypedEnvelopeRegistry['SuccessEnvelope_DavMailReauthCompleteData_']['data']
 type GenJobEnqueueResult = TypedEnvelopeRegistry['SuccessEnvelope_JobEnqueueData_']['data']
@@ -140,12 +147,17 @@ type GenAgentSkillUninstall =
 type GenLibraryTreeData = TypedEnvelopeRegistry['SuccessEnvelope_LibraryTreeData_']['data']
 type GenLibraryFolderData = TypedEnvelopeRegistry['SuccessEnvelope_LibraryFolderData_']['data']
 type GenLibraryFileText = TypedEnvelopeRegistry['SuccessEnvelope_LibraryFileTextData_']['data']
+type GenLibraryHistoryEntry =
+  TypedEnvelopeRegistry['SuccessEnvelope_list_LibraryFileHistoryEntryDto__']['data'][number]
+type GenLibraryHistorySnapshot =
+  TypedEnvelopeRegistry['SuccessEnvelope_LibraryFileHistorySnapshotData_']['data']
 type GenLibraryRescan = TypedEnvelopeRegistry['SuccessEnvelope_LibraryRescanData_']['data']
 
 // Wave M5: matters
 type GenMatterNotifyLevel = TypedEnvelopeRegistry['SuccessEnvelope_MatterNotifyLevelData_']['data']
 type GenMatterTagsList = TypedEnvelopeRegistry['SuccessEnvelope_MatterTagsListData_']['data']
 type GenMatterTagMutation = TypedEnvelopeRegistry['SuccessEnvelope_MatterTagMutationData_']['data']
+type GenMatterMutation = TypedEnvelopeRegistry['SuccessEnvelope_MatterMutationData_']['data']
 type GenMatterListData = TypedEnvelopeRegistry['SuccessEnvelope_MatterListData_']['data']
 type GenMatterTimeline = TypedEnvelopeRegistry['SuccessEnvelope_MatterTimelineData_']['data']
 type GenMatterRunStart = TypedEnvelopeRegistry['SuccessEnvelope_MatterRunStartData_']['data']
@@ -160,7 +172,7 @@ type _ParityChecks = [
   AssertCompatible<
     Omit<StripExtraIndex<GenTodayData>, 'reply' | 'nextHardPoint'> & {
       reply: Array<StripExtraIndex<GenTodayData['reply'][number]>>
-      nextHardPoint?: StripExtraIndex<NonNullable<GenTodayData['nextHardPoint']>> | null
+      nextHardPoint: StripExtraIndex<NonNullable<GenTodayData['nextHardPoint']>> | null
     },
     Omit<TodayData, 'reply' | 'nextHardPoint'> & {
       reply: Array<
@@ -173,7 +185,7 @@ type _ParityChecks = [
     }
   >,
   AssertCompatible<GenAdminHealthData, AdminHealthData>,
-  AssertCompatible<GenDavMailHealthData, DavMailHealthData>,
+  AssertCompatible<GenDavMailHealthData, Required<DavMailHealthData>>,
   AssertCompatible<
     Omit<StripExtraIndex<GenSystemAlertsData>, 'alerts'> & {
       alerts: Array<StripExtraIndex<GenSystemAlertsData['alerts'][number]>>
@@ -312,6 +324,41 @@ type _ParityChecks = [
     Omit<MatterAttentionListResponse, 'items'> & {
       items: Array<Omit<MatterAttentionListResponse['items'][number], 'matter'>>
     }
+  >,
+  // Bidirectional Wire -> Consumer assignability checks (P2-10 & P2-11)
+  AssertCompatible<GenLibraryHistoryEntry, LibraryHistoryEntry>,
+  AssertCompatible<GenLibraryHistorySnapshot, LibraryHistorySnapshot>,
+  AssertWireToConsumer<LibraryHistoryEntry, StripExtraIndex<GenLibraryHistoryEntry>>,
+  AssertWireToConsumer<LibraryHistorySnapshot, StripExtraIndex<GenLibraryHistorySnapshot>>,
+  AssertWireToConsumer<DavMailReauthStart, StripExtraIndex<GenDavMailReauthStart>>,
+  AssertWireToConsumer<DavMailReauthResult, StripExtraIndex<GenDavMailReauthResult>>,
+  AssertWireToConsumer<JobEnqueueResult, StripExtraIndex<GenJobEnqueueResult>>,
+  AssertWireToConsumer<AdminHealthData, StripExtraIndex<GenAdminHealthData>>,
+  AssertWireToConsumer<DavMailHealthData, StripExtraIndex<GenDavMailHealthData>>,
+  AssertWireToConsumer<MailboxSummary, StripExtraIndex<GenMailboxSummary>>,
+  AssertWireToConsumer<CalendarEventDetail, StripExtraIndex<GenCalendarEventDetail>>,
+  AssertWireToConsumer<AgendaEntry, StripExtraIndex<GenAgendaEntry>>,
+  AssertWireToConsumer<SecretsStatus, StripExtraIndex<GenSecretsStatus>>,
+  AssertWireToConsumer<McpServiceStatus, StripExtraIndex<GenMcpServiceStatus>>,
+  AssertWireToConsumer<LlmProviderModelsData, StripExtraIndex<GenLlmProviderModelsData>>,
+  AssertWireToConsumer<
+    Omit<ReportListItem, 'counts'>,
+    Omit<StripExtraIndex<GenReportListItem>, 'counts'>
+  >,
+  AssertWireToConsumer<LibraryRescanResult, StripExtraIndex<GenLibraryRescan>>,
+  AssertWireToConsumer<MatterNotifyLevelResponse, StripExtraIndex<GenMatterNotifyLevel>>,
+  AssertWireToConsumer<MatterTagMutationResult, StripExtraIndex<GenMatterTagMutation>>,
+  AssertWireToConsumer<MatterRunStartResult, StripExtraIndex<GenMatterRunStart>>,
+  AssertWireToConsumer<number[] | null | undefined, GenMatterMutation['reordered']>,
+  AssertWireToConsumer<
+    Omit<TodayData, 'reply' | 'nextHardPoint'> & {
+      reply: Array<StripExtraIndex<GenTodayData['reply'][number]>>
+      nextHardPoint: AgendaEntry | null
+    },
+    Omit<StripExtraIndex<GenTodayData>, 'reply' | 'nextHardPoint'> & {
+      reply: Array<StripExtraIndex<GenTodayData['reply'][number]>>
+      nextHardPoint: StripExtraIndex<NonNullable<GenTodayData['nextHardPoint']>> | null
+    }
   >
 ]
 
@@ -320,11 +367,12 @@ const _PARITY_PROOF: _ParityChecks = [
   {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
   {}, {}, {}, {}, {},
   {}, {}, {}, {}, {}, {}, {}, {},
-  {}, {}, {}, {}, {}, {}, {}
+  {}, {}, {}, {}, {}, {}, {},
+  {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 ]
 
 describe('OpenAPI generated types parity with shared wire types', () => {
-  test('all 45 typed envelope parity assertions compile cleanly', () => {
-    expect(_PARITY_PROOF).toHaveLength(45)
+  test('all 67 typed envelope parity assertions compile cleanly', () => {
+    expect(_PARITY_PROOF).toHaveLength(67)
   })
 })

@@ -11,7 +11,7 @@ from loguru import logger
 from src.config import config as settings
 from src.mail.backend.serial_executor import run_backend_io
 from src.mail.mailbox_semantics import INBOX_LABEL
-from src.mail.sync_store import DRAFT_MAILBOX_LABELS
+from src.mail.sync_store import DRAFT_MAILBOX_LABELS, normalize_account_email
 
 
 def _watcher_mod():
@@ -221,8 +221,17 @@ class _NewWatcherReconcileMixin:
 
         try:
             # to_thread: 全表 is_read=0 扫描在大邮箱不是 O(1), 别占着事件循环线程跑
+            acct = normalize_account_email(getattr(settings, "user_email", None))
             rows = await asyncio.to_thread(
-                self.sync_store.get_inbox_unread_for_read_reconcile, INBOX_LABEL
+                *(
+                    (self.sync_store.get_inbox_unread_for_read_reconcile, INBOX_LABEL)
+                    if acct is None
+                    else (
+                        lambda: self.sync_store.get_inbox_unread_for_read_reconcile(
+                            INBOX_LABEL, account_email=acct
+                        ),
+                    )
+                )
             )
         except Exception as e:
             logger.warning(f"[read-reconcile] local unread query failed (skip cycle): {e}")

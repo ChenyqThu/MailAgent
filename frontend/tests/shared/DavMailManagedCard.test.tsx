@@ -14,13 +14,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@shared/i18n'
 import {
   DAVMAIL_MANAGED_IPC,
+  computeOAuthConfigFingerprint,
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
 import { useRestartStore } from '@shared/state/restart'
 
 await i18n.changeLanguage('zh-CN')
 
-const serviceRestartMock = vi.fn(async () => ({ ok: true }))
+const serviceRestartMock = vi.fn<
+  (_target: string) => Promise<{ ok: boolean; error?: { code?: string; message?: string } }>
+>(async () => ({ ok: true }))
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
     services: { restart: serviceRestartMock }
@@ -32,6 +35,13 @@ vi.mock('@shared/state/env', () => ({
   useEnvStore: Object.assign(() => undefined, {
     getState: () => ({ refresh: envRefreshMock })
   })
+}))
+
+const toastErrorMock = vi.fn()
+const toastSuccessMock = vi.fn()
+vi.mock('@shared/state/toast', () => ({
+  toastError: (...args: unknown[]) => toastErrorMock(...args),
+  toastSuccess: (...args: unknown[]) => toastSuccessMock(...args)
 }))
 
 const { DavMailManagedCard } = await import(
@@ -62,7 +72,8 @@ function baseStatus(overrides: Partial<DavmailManagedStatus> = {}): DavmailManag
       imapPort: 1143,
       smtpPort: 1025,
       caldavPort: 1081,
-      hasToken: false
+      hasToken: false,
+      configFingerprint: computeOAuthConfigFingerprint({ authPreset: 'official_oidc' })
     },
     ports: {
       host: '127.0.0.1',
@@ -73,6 +84,9 @@ function baseStatus(overrides: Partial<DavmailManagedStatus> = {}): DavmailManag
       smtpReachable: false
     },
     externalBridgeUp: false,
+    verifiedAccount: null,
+    verifiedConfigFingerprint: null,
+    pendingActivation: false,
     ...overrides
   }
 }
@@ -106,6 +120,8 @@ beforeEach(() => {
   invokeMock.mockReset()
   envRefreshMock.mockReset().mockResolvedValue(undefined)
   serviceRestartMock.mockReset().mockResolvedValue({ ok: true })
+  toastErrorMock.mockReset()
+  toastSuccessMock.mockReset()
   useRestartStore.getState().clearRestart()
   window.open = vi.fn()
   installBridge()
@@ -117,13 +133,26 @@ afterEach(() => {
 })
 
 describe('DavMailManagedCard', () => {
-  test('渲染 Java 缺失开关，并可切换 official_oidc ↔ outlook_sim 传入自定义 Client ID 部署', async () => {
+  test('渲染 Java 缺失开关，支持 preset 切换传自定义 Client ID 部署，并在认证提交后展示重启提示 (P1-1, P2-3)', async () => {
+    const customFp = computeOAuthConfigFingerprint({
+      authPreset: 'official_oidc',
+      clientId: '11111111-2222-3333-4444-555555555555'
+    })
     const initial = baseStatus({
       java: { found: false }
     })
     const afterSetup = baseStatus({
       installed: true,
       running: true,
+      config: {
+        authPreset: 'official_oidc',
+        clientId: '11111111-2222-3333-4444-555555555555',
+        imapPort: 1143,
+        smtpPort: 1025,
+        caldavPort: 1081,
+        hasToken: false,
+        configFingerprint: customFp
+      },
       ports: {
         host: '127.0.0.1',
         imapPort: 1143,
@@ -131,13 +160,44 @@ describe('DavMailManagedCard', () => {
         caldavPort: 1081,
         imapReachable: true,
         smtpReachable: true
-      }
+      },
+      pendingActivation: true
+    })
+    const afterAuth = baseStatus({
+      ...afterSetup,
+      config: { ...afterSetup.config, hasToken: true },
+      verifiedAccount: 'alice@corp.com',
+      verifiedConfigFingerprint: customFp,
+      pendingActivation: false
     })
 
+    let statusSnapshot = initial
     invokeMock.mockImplementation(async (channel) => {
-      if (channel === DAVMAIL_MANAGED_IPC.status) return initial
+      if (channel === DAVMAIL_MANAGED_IPC.status) return statusSnapshot
       if (channel === DAVMAIL_MANAGED_IPC.setup) {
-        return { ok: true, status: afterSetup, restartRequired: true }
+        statusSnapshot = afterSetup
+        return { ok: true, status: afterSetup, restartRequired: false, pendingAuth: true }
+      }
+      if (channel === DAVMAIL_MANAGED_IPC.authStart) {
+        return {
+          ok: true,
+          data: {
+            session_id: 'sess-alice-1',
+            authorize_url: 'https://login.microsoftonline.com/common/oauth2/authorize?client_id=x',
+            expires_at: Math.floor(Date.now() / 1000) + 600
+          }
+        }
+      }
+      if (channel === DAVMAIL_MANAGED_IPC.authComplete) {
+        statusSnapshot = afterAuth
+        return {
+          ok: true,
+          stage: 'done',
+          code: 'OK',
+          message: '已完成授权',
+          restartRequired: true,
+          status: afterAuth
+        }
       }
       return { ok: true }
     })
@@ -149,17 +209,19 @@ describe('DavMailManagedCard', () => {
     const outlookTab = screen.getByRole('tab', { name: /Outlook 桌面模拟/ })
     expect(officialTab.getAttribute('aria-selected')).toBe('true')
 
+    // 展开自定义 Entra ID 参数并填写 Client ID
+    fireEvent.click(screen.getByRole('button', { name: /Entra ID 参数/ }))
+    const clientIdInput = screen.getByPlaceholderText(/留空默认/) as HTMLInputElement
+    fireEvent.change(clientIdInput, { target: { value: '11111111-2222-3333-4444-555555555555' } })
+
+    // 来回切换 Outlook 模拟再切回 Official OIDC，不丢失自定义值，也不会把 Outlook ID 传给 Outlook 模式
     fireEvent.click(outlookTab)
     expect(outlookTab.getAttribute('aria-selected')).toBe('true')
     expect(screen.getByText(/无需 IT 额外审批/)).toBeTruthy()
-
     fireEvent.click(officialTab)
-    expect(officialTab.getAttribute('aria-selected')).toBe('true')
-
-    // 展开自定义 Entra ID 参数并填写 Client ID
-    fireEvent.click(screen.getByRole('button', { name: /Entra ID 参数/ }))
-    const clientIdInput = screen.getByPlaceholderText(/留空默认/)
-    fireEvent.change(clientIdInput, { target: { value: '11111111-2222-3333-4444-555555555555' } })
+    expect((screen.getByPlaceholderText(/留空默认/) as HTMLInputElement).value).toBe(
+      '11111111-2222-3333-4444-555555555555'
+    )
 
     fireEvent.click(screen.getByRole('button', { name: '一键部署并启动' }))
 
@@ -176,10 +238,20 @@ describe('DavMailManagedCard', () => {
       })
     })
 
-    // 部署成功后：展示重启邮件服务提示并自动展开首次授权流
+    // pendingAuth=true：部署后尚不能直接标重启生效，先展开首次授权流
+    expect(await screen.findByText('首次登录 Microsoft 365 授权')).toBeTruthy()
+    expect(useRestartStore.getState().required).toBe(false)
+
+    // 完成授权后返回 restartRequired=true，弹出重启邮件服务提示
+    fireEvent.click(screen.getByRole('button', { name: '在浏览器中打开登录页' }))
+    const cbInput = await screen.findByLabelText('回调地址')
+    fireEvent.change(cbInput, {
+      target: { value: 'https://login.microsoftonline.com/common/oauth2/nativeclient?code=0.AA' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '完成认证' }))
+
     const restartBannerText = await screen.findByText('立即重启邮件服务使配置生效')
     expect(restartBannerText).toBeTruthy()
-    expect(screen.getByText('首次登录 Microsoft 365 授权')).toBeTruthy()
     expect(useRestartStore.getState().required).toBe(true)
 
     const restartBtn = within(restartBannerText.parentElement!).getByRole('button', { name: '重启' })
@@ -192,18 +264,26 @@ describe('DavMailManagedCard', () => {
   })
 
   test('运行中且未授权时展示内联 DavMailAuthFlow，完成 authStart/authComplete 后刷新状态', async () => {
+    const outlookFp = computeOAuthConfigFingerprint({ authPreset: 'outlook_sim' })
+    let verifiedAccount: string | null = null
+    let verifiedConfigFingerprint: string | null = null
     let hasToken = false
     invokeMock.mockImplementation(async (channel) => {
       if (channel === DAVMAIL_MANAGED_IPC.status) {
         return baseStatus({
           installed: true,
           running: true,
+          verifiedAccount,
+          verifiedConfigFingerprint,
           config: {
             authPreset: 'outlook_sim',
+            clientId: 'd3590ed6-52b3-4102-aeff-aad2292ab01c',
+            redirectUri: 'urn:ietf:wg:oauth:2.0:oob',
             imapPort: 1143,
             smtpPort: 1025,
             caldavPort: 1081,
-            hasToken
+            hasToken,
+            configFingerprint: outlookFp
           }
         })
       }
@@ -219,7 +299,15 @@ describe('DavMailManagedCard', () => {
       }
       if (channel === DAVMAIL_MANAGED_IPC.authComplete) {
         hasToken = true
-        return { ok: true, stage: 'done', code: 'OK', message: '已恢复，邮件同步会自动继续。' }
+        verifiedAccount = 'bob@corp.com'
+        verifiedConfigFingerprint = outlookFp
+        return {
+          ok: true,
+          stage: 'done',
+          code: 'OK',
+          message: '已恢复，邮件同步会自动继续。',
+          restartRequired: false
+        }
       }
       return { ok: true }
     })
@@ -228,6 +316,14 @@ describe('DavMailManagedCard', () => {
 
     expect(await screen.findByText('首次登录 Microsoft 365 授权')).toBeTruthy()
     expect(screen.getByText(/尚未完成首次 Microsoft 365 授权/)).toBeTruthy()
+
+    // 从 outlook_sim 切到 official_oidc：不应把 Outlook clientId/OOB redirect 泄漏到 Entra ID 输入框 (P2-3)
+    fireEvent.click(screen.getByRole('tab', { name: /官方 Microsoft 365 Graph/ }))
+    expect(await screen.findByText(/O365 配置或登录邮箱已修改/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Entra ID 参数/ }))
+    expect((screen.getByPlaceholderText(/留空默认/) as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText(/nativeclient/) as HTMLInputElement).value).toBe('')
+    fireEvent.click(screen.getByRole('tab', { name: /Outlook 桌面模拟/ }))
 
     fireEvent.click(screen.getByRole('button', { name: '在浏览器中打开登录页' }))
     await waitFor(() => {
@@ -251,6 +347,53 @@ describe('DavMailManagedCard', () => {
     })
 
     expect(await screen.findByText('已完成 Microsoft 365 授权')).toBeTruthy()
+  })
+
+  test('serve-api 重启失败时保留重启提示横幅并精确报错 (P2-7)', async () => {
+    const fp = computeOAuthConfigFingerprint({ authPreset: 'official_oidc' })
+    const readyStatus = baseStatus({
+      installed: true,
+      running: true,
+      verifiedAccount: 'alice@corp.com',
+      verifiedConfigFingerprint: fp,
+      config: {
+        authPreset: 'official_oidc',
+        imapPort: 1143,
+        smtpPort: 1025,
+        caldavPort: 1081,
+        hasToken: true,
+        configFingerprint: fp
+      }
+    })
+    invokeMock.mockImplementation(async (ch) => {
+      if (ch === DAVMAIL_MANAGED_IPC.status) return readyStatus
+      if (ch === DAVMAIL_MANAGED_IPC.setup) {
+        return { ok: true, status: readyStatus, restartRequired: true, pendingAuth: false }
+      }
+      return { ok: true }
+    })
+    serviceRestartMock.mockImplementation(async (target: string) =>
+      target === 'serve-api'
+        ? { ok: false, error: { code: 'E_PM2_FAILED', message: 'serve-api down' } }
+        : { ok: true }
+    )
+
+    renderCard('alice@corp.com')
+    await screen.findByText('已完成 Microsoft 365 授权')
+    fireEvent.click(screen.getByRole('button', { name: '应用配置并重启' }))
+
+    const restartBannerText = await screen.findByText('立即重启邮件服务使配置生效')
+    const restartBtn = within(restartBannerText.parentElement!).getByRole('button', { name: '重启' })
+    fireEvent.click(restartBtn)
+
+    await waitFor(() => {
+      expect(toastErrorMock).toHaveBeenCalledWith(
+        expect.stringContaining('serve-api'),
+        expect.stringContaining('serve-api down')
+      )
+    })
+    expect(useRestartStore.getState().required).toBe(true)
+    expect(screen.getByText('立即重启邮件服务使配置生效')).toBeTruthy()
   })
 
   test('收到非 managed-status 响应与无关事件推送时安全忽略、不崩溃', async () => {

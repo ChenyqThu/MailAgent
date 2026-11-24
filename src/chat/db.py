@@ -270,6 +270,20 @@ def resolve_ai_chat_db_path() -> str:
     return os.path.join(DATA_ROOT, "frontend", "ai_chat.db")
 
 
+def _normalize_legacy_session_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Backfill anchor fields when reading pre-v7 ai_chat_sessions rows without anchor_type."""
+    if not row.get("anchor_type"):
+        if row.get("email_id") is not None:
+            row["anchor_type"] = "email"
+            if row.get("anchor_id") is None:
+                row["anchor_id"] = row["email_id"]
+        else:
+            row["anchor_type"] = "general"
+    elif row["anchor_type"] == "email" and row.get("anchor_id") is None and row.get("email_id") is not None:
+        row["anchor_id"] = row["email_id"]
+    return row
+
+
 class ChatDb:
     """ai_chat.db 读 + 写访问。连接 per-call 短命（WAL 并发安全，与 mail-sync/前端 writer 不冲突）。
 
@@ -366,15 +380,18 @@ class ChatDb:
 
     def list_sessions_for_email(self, email_id: int) -> List[Dict[str, Any]]:
         """某邮件的 chat sessions（按 updated_at 倒序）。镜像 listSessionsForEmail → ChatSession[]。"""
-        return self._read_all(
+        rows = self._read_all(
             "SELECT * FROM ai_chat_sessions WHERE email_id = ? ORDER BY updated_at DESC",
             (email_id,),
         )
+        return [_normalize_legacy_session_row(row) for row in rows]
 
     def list_general_sessions(self) -> List[Dict[str, Any]]:
         """P2c — general（无邮件 context）sessions（按 updated_at 倒序）。镜像
         listGeneralSessions → ChatSession[]。与 list_sessions_for_email 分开，general session
         绝不漏进某封邮件的 sidebar。"""
+        if not self._has_column("ai_chat_sessions", "anchor_type"):
+            return []
         # P4b：'team' 行（general anchor + agent 身份）与 'agent' 行一样不进通用列表 ——
         # 它们的宿主是团队页。v30：'group' 行同理（宿主是对话域「群聊」tab）。
         # 排除集与 TS 镜像 listGeneralSessions 逐字对齐（轻量闸见
@@ -384,10 +401,11 @@ class ChatDb:
             if self._has_column("ai_chat_sessions", "origin")
             else ""
         )
-        return self._read_all(
+        rows = self._read_all(
             "SELECT * FROM ai_chat_sessions WHERE anchor_type = 'general'"
             f"{origin_clause} ORDER BY updated_at DESC",
         )
+        return [_normalize_legacy_session_row(row) for row in rows]
 
     def list_all_sessions(
         self,
@@ -421,10 +439,15 @@ class ChatDb:
             raise ValueError(f"invalid session origin filter: {origin!r}")
         clauses = []
         params: list[Any] = []
+        has_archived = self._has_column("ai_chat_sessions", "archived")
         if archived is not None:
-            clauses.append("s.archived = ?")
-            params.append(1 if archived else 0)
-        elif not include_archived:
+            if not has_archived:
+                if archived:
+                    return []
+            else:
+                clauses.append("s.archived = ?")
+                params.append(1 if archived else 0)
+        elif not include_archived and has_archived:
             clauses.append("s.archived = 0")
         has_origin = self._has_column("ai_chat_sessions", "origin")
         if origin == "interactive" and has_origin:
@@ -511,7 +534,7 @@ class ChatDb:
             # 一个本地过渡态假装它在 —— 重启即消失。其余 origin 字节不变（无消息的会话是
             # getOrCreateSession 留下的空壳，本就不该进历史）。
             clauses.append("EXISTS (SELECT 1 FROM ai_chat_messages m WHERE m.session_id = s.id)")
-        where_clause = " AND ".join(clauses)
+        where_clause = " AND ".join(clauses) if clauses else "1=1"
         # 群列表行的「最后一条发言」预览（U5）。🔴 每个可能缺席的列都要探一次：pre-v30 库没有
         # speaker_agent_id、更旧的 mirror schema 没有 status / metadata —— 引用一个不存在的列
         # 会 OperationalError → _read_all 吞成 [] = **整个历史列表被清空**（同 v20 的 s.* 教训）。
@@ -575,7 +598,7 @@ class ChatDb:
         if thread_unread_col:
             for row in rows:
                 row["has_unread_threads"] = bool(row.get("has_unread_threads"))
-        return rows
+        return [_normalize_legacy_session_row(row) for row in rows]
 
     # ── messages ──────────────────────────────────────────────────────────
 
@@ -1025,9 +1048,10 @@ class ChatDb:
 
     def get_session(self, session_id: int) -> Optional[Dict[str, Any]]:
         """单 session 行 or None。镜像 chat_db.ts getSession → ChatSession | null。"""
-        return self._read_one(
+        row = self._read_one(
             "SELECT * FROM ai_chat_sessions WHERE id = ?", (session_id,)
         )
+        return _normalize_legacy_session_row(row) if row is not None else None
 
     def delete_session(self, session_id: int) -> None:
         """删整个 session（其消息 + 工具调用经 FK ON DELETE CASCADE 连带删）。镜像 chat_db.ts

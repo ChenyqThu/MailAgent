@@ -248,7 +248,7 @@ class AgentSkillDraftData(BaseModel):
     id: str
     name: str
     status: str
-    manifest: dict[str, Any]
+    manifest: Optional[dict[str, Any]] = None
     validation: Optional[dict[str, Any]] = None
     sourceSessionId: Optional[int] = None
     createdAt: float

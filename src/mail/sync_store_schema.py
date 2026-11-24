@@ -1048,6 +1048,19 @@ def _local_tz():
     return datetime.now().astimezone().tzinfo or timezone.utc
 
 
+def normalize_account_email(val: Any) -> Optional[str]:
+    """Normalize account email for SQLite/sync_state comparisons (v76)."""
+    if not isinstance(val, str):
+        return None
+    norm = val.strip().lower()
+    return norm or None
+
+
+def has_account_email_column(conn: sqlite3.Connection) -> bool:
+    """Return True if `email_metadata` includes `account_email` (tolerant on partial test schemas)."""
+    return any(r[1] == "account_email" for r in conn.execute("PRAGMA table_info(email_metadata)"))
+
+
 def _storage_message_id(value: Optional[str]) -> Optional[str]:
     """持久化边界: 空 / 纯空白 message_id 一律归一为 ``None``, **绝不写空字符串**.
 
@@ -1391,6 +1404,7 @@ class EmailMetadata(TypedDict, total=False):
     cc_addr: str
     date_received: str
     mailbox: str
+    account_email: Optional[str]  # v76：所属邮箱账户（小写去空白）
     is_read: int  # SQLite boolean as int
     is_flagged: int
     sync_status: str  # 'pending' | 'fetch_failed' | 'synced' | 'failed' | 'skipped' | 'dead_letter'

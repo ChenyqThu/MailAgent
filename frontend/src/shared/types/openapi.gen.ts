@@ -5,6 +5,17 @@
  * Regenerate: pnpm --dir frontend run gen:openapi
  */
 
+export type MatterRunTrigger = 'manual' | 'schedule' | 'event' | 'condition'
+export type MatterRunStatus = 'ok' | 'noop' | 'warn' | 'fail'
+/**
+ * 标签色，取值是既有主题 token 名 —— 不新增颜色（P6-B D4）。
+ */
+export type MatterTagColor = '--c-accent' | '--c-info' | '--c-ok' | '--c-warn' | '--c-crit' | '--c-ai'
+/**
+ * 标签形状。与颜色是两个独立维度：同色可靠形状区分，同形可靠颜色区分。
+ */
+export type MatterTagShape = 'circle' | 'ring' | 'square' | 'diamond' | 'bar'
+
 export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AdminHealthData_: SuccessEnvelopeAdminHealthData
   SuccessEnvelope_AdminStatsData_: SuccessEnvelopeAdminStatsData
@@ -321,22 +332,22 @@ export interface SuccessEnvelopeAdminHealthData {
  * `GET /api/admin/health` (admin-health.schema.json). Alias: AdminHealthData.
  */
 export interface AdminHealthData {
-  db_path?: string | null
+  db_path?: string
   db_accessible: boolean
-  db_version?: number | null
+  db_version: number | null
   db_version_expected: number
   schema_ok: boolean
   tables_present: string[]
   tables_missing: string[]
   healthy: boolean
-  error?: string | null
+  error?: string
   workers?: {
     [k: string]: unknown
-  } | null
+  }
   davmail?: {
     [k: string]: unknown
   } | null
-  notes?: string[] | null
+  notes?: string[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAdminStatsData {
@@ -826,9 +837,9 @@ export interface AgentSkillDraftData {
   id: string
   name: string
   status: string
-  manifest: {
+  manifest?: {
     [k: string]: unknown
-  }
+  } | null
   validation?: {
     [k: string]: unknown
   } | null
@@ -1384,15 +1395,15 @@ export interface SuccessEnvelopeCalendarEventDetail {
 export interface CalendarEventDetail {
   id: number
   ical_uid: string
-  recurrence_id?: string | null
+  recurrence_id: string | null
   sequence: number
   summary: string
   description: string
   location: string
   organizer: string
-  attendees: unknown[]
-  dtstart_iso?: string | null
-  dtend_iso?: string | null
+  attendees: CalendarEventAttendee[]
+  dtstart_iso: string | null
+  dtend_iso: string | null
   is_all_day: boolean
   rrule: string
   exdates: string[]
@@ -1403,12 +1414,22 @@ export interface CalendarEventDetail {
   url: string
   calendar_name: string
   source: 'caldav' | 'email_ics' | 'legacy_calendar_app'
-  notion_page_id?: string | null
-  related_email_internal_id?: number | null
+  notion_page_id: string | null
+  related_email_internal_id: number | null
   ics_raw: string
   last_synced_at_iso?: string | null
   created_at_iso?: string | null
   updated_at_iso?: string | null
+  [k: string]: unknown
+}
+/**
+ * Structured attendee item mirroring frontend `CalendarEventAttendee`.
+ */
+export interface CalendarEventAttendee {
+  email: string
+  name?: string | null
+  response?: string | null
+  role?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeCalendarRsvpData {
@@ -3132,25 +3153,25 @@ export interface SuccessEnvelopeDavMailHealthData {
 export interface DavMailHealthData {
   enabled: boolean
   level: 'ok' | 'warning' | 'critical' | 'unknown'
-  last_probe_at?: string | null
+  last_probe_at: string | null
   imap_reachable: boolean
   smtp_reachable: boolean
   consecutive_imap_failures: number
   consecutive_smtp_failures: number
-  imap_login_ok?: boolean | null
-  consecutive_login_failures?: number
-  login_fail_threshold?: number | null
-  folder_size_limit_status?: string | null
-  folder_size_limit_path?: string | null
-  folder_size_limit_desired?: number | null
-  folder_size_limit_file_value?: number | null
-  token_age_days?: number | null
-  token_mtime_iso?: string | null
-  auth_expires_at?: string | null
-  auth_days_left?: number | null
+  imap_login_ok: boolean | null
+  consecutive_login_failures: number
+  login_fail_threshold: number
+  folder_size_limit_status: ('updated' | 'unchanged' | 'file_missing' | 'error' | 'disabled') | null
+  folder_size_limit_path: string | null
+  folder_size_limit_desired: number | null
+  folder_size_limit_file_value: number | null
+  token_age_days: number | null
+  token_mtime_iso: string | null
+  auth_expires_at: string | null
+  auth_days_left: number | null
   throttle_events_5min: number
-  last_oauth_error?: string | null
-  last_oauth_error_at?: string | null
+  last_oauth_error: string | null
+  last_oauth_error_at: string | null
   uid_backfill_paused: boolean
   [k: string]: unknown
 }
@@ -3911,7 +3932,7 @@ export interface SuccessEnvelopeJobEnqueueData {
  */
 export interface JobEnqueueData {
   job_id: number
-  status?: 'queued'
+  status: 'queued'
   was_created: boolean
   job_type: string
   target_kind: string
@@ -4034,13 +4055,14 @@ export interface SuccessEnvelopeLibraryFileHistorySnapshotData {
 export interface LibraryFileHistorySnapshotData {
   id: number
   file_id: number
-  old_hash?: string | null
-  new_hash?: string | null
-  changed_by?: string | null
-  change_note?: string | null
-  snapshot_bytes?: number | null
-  created_at?: number | null
-  content?: string | null
+  old_hash: string | null
+  new_hash: string
+  changed_by: string
+  change_note: string | null
+  session_id: number | null
+  message_id: number | null
+  created_at: number
+  content_snapshot: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLibraryFileItemDto {
@@ -4333,20 +4355,20 @@ export interface SuccessEnvelopeLlmModelDto {
 }
 export interface LlmModelDto {
   id: string
-  displayName?: string | null
-  groupName?: string | null
+  displayName: string | null
+  groupName: string | null
   enabled: boolean
-  capabilities?: LlmModelCapabilitiesDto | null
-  maxOutput?: number | null
-  contextWindow?: number | null
-  source: string
-  fetchedAt?: number | null
+  capabilities: LlmModelCapabilitiesDto | null
+  maxOutput: number | null
+  contextWindow: number | null
+  source: 'fetched' | 'manual'
+  fetchedAt: number | null
   [k: string]: unknown
 }
 export interface LlmModelCapabilitiesDto {
-  tools?: boolean | null
-  vision?: boolean | null
-  reasoning?: boolean | null
+  tools?: boolean
+  vision?: boolean
+  reasoning?: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmModelsData {
@@ -4465,7 +4487,7 @@ export interface LlmProviderModelsData {
   provider: string
   models: LlmModelDto[]
   fetchedNew: number
-  error?: string | null
+  error: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmProviderProbeData {
@@ -5119,7 +5141,7 @@ export interface MatterMutationData {
   signal?: {
     [k: string]: unknown
   } | null
-  reordered?: number | null
+  reordered?: number[] | null
   deleted?: boolean | null
   public_id?: string | null
   [k: string]: unknown
@@ -5135,7 +5157,7 @@ export interface SuccessEnvelopeMatterNotifyLevelData {
   [k: string]: unknown
 }
 export interface MatterNotifyLevelData {
-  level: string
+  level: 'all' | 'high' | 'off'
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterPermanentDeleteData {
@@ -5341,25 +5363,25 @@ export interface MatterRunSingleData {
 export interface MatterRunDto {
   id: number
   matter_id: number
-  agent_profile_id?: string | null
-  trigger_kind: string
-  lifecycle_state: string
-  status?: string | null
-  model?: string | null
-  usage?: {
+  agent_profile_id: string | null
+  trigger_kind: MatterRunTrigger
+  lifecycle_state: 'queued' | 'running' | 'ok' | 'noop' | 'warn' | 'fail' | 'canceled'
+  status: MatterRunStatus | null
+  model: string | null
+  usage: {
     [k: string]: unknown
   } | null
-  cost_usd?: number | null
-  error?: {
+  cost_usd: number | null
+  error: {
     [k: string]: unknown
   } | null
   queued_at: number
-  started_at?: number | null
-  completed_at?: number | null
-  cancel_requested_at?: number | null
-  canceled_at?: number | null
-  update_id?: number | null
-  duration_ms?: number | null
+  started_at: number | null
+  completed_at: number | null
+  cancel_requested_at: number | null
+  canceled_at: number | null
+  update_id: number | null
+  duration_ms: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterRunStartData {
@@ -5452,7 +5474,7 @@ export interface MatterSuggestionBulkData {
   signal?: {
     [k: string]: unknown
   } | null
-  reordered?: number | null
+  reordered?: number[] | null
   deleted?: boolean | null
   public_id?: string | null
   action?: string | null
@@ -5476,21 +5498,21 @@ export interface SuccessEnvelopeMatterTagMutationData {
   [k: string]: unknown
 }
 export interface MatterTagMutationData {
-  tag?: MatterTagDefinitionDto | null
-  deleted?: boolean | null
-  name?: string | null
+  tag?: MatterTagDefinitionDto
+  deleted?: boolean
+  name?: string
   event_ids?: number[]
   warnings?: string[]
-  affected_count?: number | null
+  affected_count?: number
   [k: string]: unknown
 }
 export interface MatterTagDefinitionDto {
   name: string
-  color: string
-  shape: string
-  created_at?: number | null
+  color: MatterTagColor
+  shape: MatterTagShape
+  created_at: number | null
   usage_count: number
-  inferred?: boolean | null
+  inferred?: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterTagsListData {
@@ -6143,22 +6165,22 @@ export interface SuccessEnvelopeReportDetailData {
 export interface ReportDetailData {
   id: string
   agent_id: string
-  cadence: string
+  cadence: 'daily' | 'weekly' | 'monthly' | 'custom'
   report_date: string
-  window_start?: string | null
-  window_end?: string | null
-  status: string
+  window_start: string
+  window_end: string
+  status: 'generating' | 'ready' | 'empty' | 'failed' | 'skipped'
   counts?: {
     [k: string]: unknown
   }
-  headline?: string | null
-  model?: string | null
-  input_tokens?: number | null
-  output_tokens?: number | null
-  cost_usd?: number | null
-  error?: string | null
-  created_at?: number | null
-  generated_at?: number | null
+  headline: string
+  model: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: number | null
+  error: string | null
+  created_at: number | null
+  generated_at: number | null
   doc?: {
     [k: string]: unknown
   } | null
@@ -6443,7 +6465,7 @@ export interface SuccessEnvelopeTodayData {
  */
 export interface TodayData {
   reply: TodayReplyItem[]
-  nextHardPoint?: AgendaEntry | null
+  nextHardPoint: AgendaEntry | null
   [k: string]: unknown
 }
 /**
@@ -6483,16 +6505,16 @@ export interface AgendaEntry {
   hot: boolean
   title: string
   startIso: string
-  endIso?: string | null
+  endIso: string | null
   allDay: boolean
   multiDay: boolean
-  eventId?: number | null
-  icalUid?: string | null
+  eventId?: number
+  icalUid?: string
   recurrenceId?: string | null
-  calendarName?: string | null
-  matterId?: string | null
-  itemId?: string | null
-  agentId?: string | null
+  calendarName?: string
+  matterId?: string
+  itemId?: string
+  agentId?: string
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTodayOperationData {
@@ -6976,7 +6998,7 @@ export interface CalendarOccurrence {
   is_all_day: boolean
   calendar_name: string
   organizer: string
-  attendees: unknown[]
+  attendees: CalendarEventAttendee[]
   location: string
   url: string
   status: string
@@ -7267,12 +7289,14 @@ export interface SuccessEnvelopeListLibraryFileHistoryEntryDto {
 export interface LibraryFileHistoryEntryDto {
   id: number
   file_id: number
-  old_hash?: string | null
-  new_hash?: string | null
-  changed_by?: string | null
-  change_note?: string | null
-  snapshot_bytes?: number | null
-  created_at?: number | null
+  old_hash: string | null
+  new_hash: string
+  changed_by: string
+  change_note: string | null
+  session_id: number | null
+  message_id: number | null
+  created_at: number
+  snapshot_bytes: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListLibraryFileItemDto {
@@ -7364,22 +7388,22 @@ export interface SuccessEnvelopeListReportListItemData {
 export interface ReportListItemData {
   id: string
   agent_id: string
-  cadence: string
+  cadence: 'daily' | 'weekly' | 'monthly' | 'custom'
   report_date: string
-  window_start?: string | null
-  window_end?: string | null
-  status: string
+  window_start: string
+  window_end: string
+  status: 'generating' | 'ready' | 'empty' | 'failed' | 'skipped'
   counts?: {
     [k: string]: unknown
   }
-  headline?: string | null
-  model?: string | null
-  input_tokens?: number | null
-  output_tokens?: number | null
-  cost_usd?: number | null
-  error?: string | null
-  created_at?: number | null
-  generated_at?: number | null
+  headline: string
+  model: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cost_usd: number | null
+  error: string | null
+  created_at: number | null
+  generated_at: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListStr1 {

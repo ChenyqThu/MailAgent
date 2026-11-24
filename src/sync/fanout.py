@@ -153,6 +153,11 @@ class FanoutWorker:
                     self._stats["done"] += 1
                     if detail.startswith("noop"):
                         self._stats["noop"] += 1
+                elif detail.startswith("account_mismatch:"):
+                    self.outbox_repo.mark_failed(
+                        outbox_id, detail, max_attempts=1
+                    )
+                    self._stats["dead_letter"] += 1
                 else:
                     result = self.outbox_repo.mark_failed(
                         outbox_id, detail, max_attempts=self.max_attempts

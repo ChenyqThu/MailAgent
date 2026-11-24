@@ -106,6 +106,7 @@ from src.mail.sync_store_schema import (  # noqa: F401  (re-export for compatibi
     _normalize_date_received_iso,
     _storage_message_id,
     ensure_kos_ingest_log_schema,
+    normalize_account_email,
     split_legacy_matter_description,
 )
 
@@ -119,10 +120,10 @@ class SyncStore:
     """邮件同步状态存储 - v3 架构（internal_id 为主键）
 
     Schema DDL 常量与辅助定义位于 ``src.mail.sync_store_schema``，
-    v3..v75 历史版本迁移位于 ``src.mail.sync_store_migrations``。
+    v3..v76 历史版本迁移位于 ``src.mail.sync_store_migrations``。
     """
 
-    DB_VERSION = 75
+    DB_VERSION = 76
     def __init__(self, db_path: str = "data/sync_store.db"):
         """初始化同步存储
 
@@ -350,54 +351,193 @@ class SyncStore:
                 conn.rollback()
                 return False
 
-    def reconcile_marker_backend(self, current_backend: str) -> str:
-        """issue #34: 防跨 backend 复用 last_max_row_id（不同 id 空间）。
+    def _has_rows_for_account(self, account_email: str) -> bool:
+        """email_metadata 是否有显式绑定到该账户的行 (v76)."""
+        try:
+            with self._connection() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM email_metadata "
+                    "WHERE account_email IS NOT NULL AND LOWER(TRIM(account_email)) = ? LIMIT 1",
+                    (account_email,),
+                ).fetchone()
+                return row is not None
+        except sqlite3.Error as e:
+            logger.warning(f"[marker-guard] account_email 探测失败: {e}; 保守视作有行")
+            return True
 
-        last_max_row_id 在 applescript 是 Mail.app ROWID、在 davmail 是 IMAP UID，
-        两个空间量级/含义都不同。切 backend 时若沿用旧 marker，get_new_emails 会发
-        ``UID {外来marker+1}:*``，命中 silent-loss（跳过整段未取区间 → 丢数据）或
-        deadlock（超时重刷巨量 → 卡死）。启动时调用一次，按需把 marker 归一到当前 backend。
+    def _has_rows_for_other_account(self, account_email: str) -> bool:
+        """email_metadata 是否有显式绑定到其它账户的行 (v76)."""
+        try:
+            with self._connection() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM email_metadata "
+                    "WHERE account_email IS NOT NULL AND LOWER(TRIM(account_email)) != ? LIMIT 1",
+                    (account_email,),
+                ).fetchone()
+                return row is not None
+        except sqlite3.Error as e:
+            logger.warning(f"[marker-guard] 跨账户行探测失败: {e}; 保守视作有行")
+            return True
 
-        用 sync_state KV（key='marker_backend'）记录「当前 marker 属于哪个 backend」，
-        复用现有通用 KV 表，无需 schema 变更 / DB_VERSION bump。
+    def stamp_unowned_rows_for_account(self, account_email: str) -> None:
+        """v76 同账户升级 adoption：为历史 NULL account_email 行补齐归属。"""
+        norm = normalize_account_email(account_email)
+        if not norm:
+            return
+        try:
+            with self._connection() as conn:
+                conn.execute(
+                    "UPDATE email_metadata SET account_email = ? WHERE account_email IS NULL",
+                    (norm,),
+                )
+                conn.execute(
+                    "UPDATE email_outbox SET account_email = ? WHERE account_email IS NULL",
+                    (norm,),
+                )
+                conn.commit()
+        except sqlite3.Error as e:
+            logger.warning(f"[marker-guard] stamp_unowned_rows_for_account failed: {e}")
+
+    def quarantine_outbox_for_other_accounts(
+        self, current_account: str, previous_account: Optional[str] = None
+    ) -> int:
+        """v76 切号隔离：先给遗留 NULL 行补前任归属，再将非当前账户的未完成 outbox 置 failed(不再重试)。"""
+        norm_cur = normalize_account_email(current_account)
+        if not norm_cur:
+            return 0
+        norm_prev = normalize_account_email(previous_account)
+        now = time.time()
+        reason = f"account_switched: {norm_prev or 'unknown'} -> {norm_cur}"
+        try:
+            with self._connection() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if norm_prev and norm_prev != norm_cur:
+                    conn.execute(
+                        "UPDATE email_metadata SET account_email = ? WHERE account_email IS NULL",
+                        (norm_prev,),
+                    )
+                    conn.execute(
+                        "UPDATE email_outbox SET account_email = ? WHERE account_email IS NULL",
+                        (norm_prev,),
+                    )
+                cur = conn.execute(
+                    """
+                    UPDATE email_outbox
+                       SET status = 'failed',
+                           last_error = ?,
+                           next_retry_at = NULL,
+                           updated_at = ?
+                     WHERE status IN ('pending', 'processing', 'failed')
+                       AND NOT (status = 'failed' AND next_retry_at IS NULL AND last_error LIKE 'account_switched:%')
+                       AND (account_email IS NULL OR LOWER(TRIM(account_email)) != ?)
+                    """,
+                    (reason, now, norm_cur),
+                )
+                conn.commit()
+                count = cur.rowcount or 0
+                if count > 0:
+                    logger.warning(
+                        f"[account-switch] quarantined {count} outbox row(s) ({reason})"
+                    )
+                return count
+        except sqlite3.Error as e:
+            logger.error(f"[account-switch] quarantine_outbox failed: {e}")
+            return 0
+
+    def _clear_sync_cursors(self) -> bool:
+        """清空可跨号/跨 backend 混淆的同步游标（保留 davmail_next_internal_id）。"""
+        exact_keys = (
+            "last_max_row_id",
+            "marker_format",
+            "drafts_uidnext",
+            "davmail_drafts_uidnext",
+            "davmail_backfill_last_internal_id",
+            "davmail_backfill_progress",
+        )
+        placeholders = ", ".join("?" for _ in exact_keys)
+        try:
+            with self._connection() as conn:
+                conn.execute(
+                    f"DELETE FROM sync_state WHERE key IN ({placeholders})",
+                    exact_keys,
+                )
+                conn.execute(
+                    "DELETE FROM sync_state "
+                    "WHERE key LIKE 'folder_uidvalidity:%' "
+                    "   OR key LIKE 'davmail_uidvalidity:%' "
+                    "   OR key LIKE 'davmail_last_uid%'"
+                )
+                conn.commit()
+                return True
+        except sqlite3.Error as e:
+            logger.error(f"Failed to clear sync cursors: {e}")
+            return False
+
+    def reconcile_marker_backend(
+        self, current_backend: str, current_account: Optional[str] = None
+    ) -> str:
+        """issue #34 + v76: 防跨 backend 与跨账户复用 last_max_row_id / IMAP cursors。
 
         Returns 采取的动作:
           'first'  — 尚无 marker（真·首次运行）；上层 baseline 分支会盖 owner。
-          'adopt'  — 本 guard 首次部署遇到既有 marker：认领为当前 backend、不重置
-                     （不扰动存量稳态用户）。
-          'noop'   — marker 已属当前 backend，无需动。
-          'reset'  — marker 属于别的 backend（外来 id 空间）→ 删键，强制上层走 first-run
-                     baseline，在新空间重新定基线（只向前，不回捞历史 gap）。
+          'adopt'  — 本 guard 首次部署遇到既有 marker：认领为当前 backend/account、不重置。
+          'noop'   — marker 已属当前 backend（且账户未切换），无需动。
+          'reset'  — marker 属于别的 backend 或别的账户 → 清空游标（切号同时隔离遗留 outbox）。
         """
+        norm_acct = normalize_account_email(current_account)
         marker_backend = self.get_state('marker_backend')
+        saved_account = normalize_account_email(self.get_state('marker_account'))
+
+        if norm_acct is not None and saved_account is not None and saved_account != norm_acct:
+            self.quarantine_outbox_for_other_accounts(
+                norm_acct, previous_account=saved_account
+            )
+            self._clear_sync_cursors()
+            self.set_state('marker_backend', current_backend)
+            self.set_state('marker_account', norm_acct)
+            return 'reset'
+
+        if (
+            norm_acct is not None
+            and saved_account is None
+            and self._has_rows_for_other_account(norm_acct)
+            and not self._has_rows_for_account(norm_acct)
+        ):
+            self.quarantine_outbox_for_other_accounts(norm_acct, previous_account=None)
+            self._clear_sync_cursors()
+            self.set_state('marker_backend', current_backend)
+            self.set_state('marker_account', norm_acct)
+            return 'reset'
+
         if self.get_state('last_max_row_id') is None:
-            # 真·首次运行：无 marker（键缺失）。合法持久化的 '0'（空邮箱 baseline）不再
-            # 短路成 'first'——否则跨 backend 的 '0' marker 会绕过下面的归属校验，被上层
-            # 「键存在即恢复」(finding F1) 当合法 baseline 恢复 → 重演 #34 id-space 混用。
+            # 真·首次运行：无 marker（键缺失）。
             return 'first'
         if marker_backend is None:
-            # 本 guard 首次部署遇到既有 marker（升级前写的、无归属记录）。**不能盲目认领**当前
-            # backend（reporter 场景：升级拿到 fix + 同时切 davmail，盲目 adopt 会把 applescript 的
-            # marker 当 davmail 用 → 重演 silent-loss/deadlock）。按 email_metadata 推断归属
-            # （codex HIGH + 复审 NEW-ISSUE）：
-            #   ① 当前 backend 有既有行 → marker 可信属它 → adopt；
-            #   ② 当前 backend 零行但有别的 backend 的行 → 检测到切换 → reset（marker 属外来 id 空间）；
-            #   ③ email_metadata 全空 → marker 是孤立 baseline（从别的 backend 切来必留其行，空表即
-            #      无切换证据；如全新 davmail 首跑 baseline 了 UIDNEXT 但零邮件入库）→ adopt，不 reset
-            #      （否则会误跳过停机期间到达的邮件，codex 复审 NEW-ISSUE）。
             if self._has_rows_for_backend(current_backend):
                 self.set_state('marker_backend', current_backend)
+                if norm_acct is not None and saved_account is None:
+                    self.stamp_unowned_rows_for_account(norm_acct)
+                    self.set_state('marker_account', norm_acct)
                 return 'adopt'
             if self._has_any_email_rows():
-                self.clear_last_max_row_id()
+                self._clear_sync_cursors()
                 self.set_state('marker_backend', current_backend)
+                if norm_acct is not None and saved_account is None:
+                    self.set_state('marker_account', norm_acct)
                 return 'reset'
             self.set_state('marker_backend', current_backend)
+            if norm_acct is not None and saved_account is None:
+                self.set_state('marker_account', norm_acct)
             return 'adopt'
         if marker_backend == current_backend:
+            if norm_acct is not None and saved_account is None:
+                self.stamp_unowned_rows_for_account(norm_acct)
+                self.set_state('marker_account', norm_acct)
             return 'noop'
-        self.clear_last_max_row_id()
+        self._clear_sync_cursors()
         self.set_state('marker_backend', current_backend)
+        if norm_acct is not None and saved_account is None:
+            self.set_state('marker_account', norm_acct)
         return 'reset'
 
     def _has_rows_for_backend(self, backend: str) -> bool:
@@ -1548,6 +1688,7 @@ class SyncStore:
         # _storage_message_id docstring。下面的 INSERT 必须用这个局部变量而非
         # email.get('message_id'), 否则归一不生效。
         message_id = _storage_message_id(email.get('message_id'))
+        acct_email = normalize_account_email(email.get('account_email'))
         now = time.time()
 
         with self._connection() as conn:
@@ -1608,7 +1749,8 @@ class SyncStore:
                                    thread_id = COALESCE(thread_id, ?),
                                    sender_name = COALESCE(NULLIF(sender_name, ''), ?),
                                    to_addr = COALESCE(NULLIF(to_addr, ''), ?),
-                                   cc_addr = COALESCE(NULLIF(cc_addr, ''), ?){promote_set},
+                                   cc_addr = COALESCE(NULLIF(cc_addr, ''), ?),
+                                   account_email = COALESCE(?, account_email){promote_set},
                                    updated_at = ?
                                WHERE internal_id = ?""",
                             (
@@ -1621,6 +1763,7 @@ class SyncStore:
                                 email.get('sender_name', ''),
                                 email.get('to_addr', ''),
                                 email.get('cc_addr', ''),
+                                acct_email,
                                 now,
                                 old_iid,
                             ),
@@ -1639,12 +1782,13 @@ class SyncStore:
                      imap_uidvalidity, imap_uid, backend_origin,
                      draft_source_internal_id, draft_in_reply_to, draft_references,
                      in_reply_to, ingest_reason, entry_id,
-                     created_at, updated_at)
+                     account_email, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                             ?, ?, ?,
                             ?, ?, ?,
                             ?, ?, ?,
                             ?,
+                            COALESCE(?, (SELECT account_email FROM email_metadata WHERE internal_id = ?)),
                             COALESCE((SELECT created_at FROM email_metadata WHERE internal_id = ?), ?),
                             ?)
                 """, (
@@ -1683,6 +1827,8 @@ class SyncStore:
                     email.get('ingest_reason'),
                     # v53: outlook_com EntryID 缓存 (非 outlook_com 行恒 None)。
                     email.get('entry_id'),
+                    acct_email,
+                    internal_id,
                     internal_id,
                     now,
                     now
@@ -1808,6 +1954,8 @@ class SyncStore:
                 email.get('sync_error'),
                 email.get('retry_count', 0),
                 email.get('next_retry_at'),
+                normalize_account_email(email.get('account_email')),
+                internal_id,  # for COALESCE account_email
                 internal_id,  # for COALESCE created_at
                 now,
                 now
@@ -1827,9 +1975,10 @@ class SyncStore:
                      to_addr, cc_addr, date_received, mailbox,
                      is_read, is_flagged, sync_status, notion_page_id,
                      notion_thread_id, sync_error, retry_count, next_retry_at,
-                     created_at, updated_at)
+                     account_email, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                             ?,
+                            COALESCE(?, (SELECT account_email FROM email_metadata WHERE internal_id = ?)),
                             COALESCE((SELECT created_at FROM email_metadata WHERE internal_id = ?), ?),
                             ?)
                 """, batch_data)
@@ -2542,7 +2691,7 @@ class SyncStore:
         return cursor.rowcount > 0
 
     def get_inbox_unread_for_read_reconcile(
-        self, mailbox: str = INBOX_LABEL
+        self, mailbox: str = INBOX_LABEL, account_email: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """入向已读回收 (issue #58) 专用: 取某 mailbox 下本地未读行的
         internal_id + imap_uid + imap_uidvalidity + updated_at。
@@ -2559,15 +2708,21 @@ class SyncStore:
         predicate, params = sql_in_predicate(
             "mailbox", filter_labels_for_mailbox(mailbox)
         )
+        norm_acct = normalize_account_email(account_email)
+        acct_clause = ""
+        sql_params = list(params)
+        if norm_acct:
+            acct_clause = " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+            sql_params.append(norm_acct)
         with self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 f"""
                 SELECT internal_id, imap_uid, imap_uidvalidity, updated_at
                 FROM email_metadata
-                WHERE is_read = 0 AND {predicate}
+                WHERE is_read = 0 AND {predicate}{acct_clause}
                 """,
-                params,
+                sql_params,
             )
             return [
                 {
@@ -2580,7 +2735,7 @@ class SyncStore:
             ]
 
     def get_inbox_reconcile_fingerprints(
-        self, mailbox: str = INBOX_LABEL
+        self, mailbox: str = INBOX_LABEL, account_email: Optional[str] = None
     ) -> tuple[set, set]:
         """收件箱对账 (方案 C) 专用: 取本地"已有哪些邮件"的两套指纹。
 
@@ -2608,51 +2763,34 @@ class SyncStore:
         predicate, params = sql_in_predicate(
             "mailbox", filter_labels_for_mailbox(mailbox)
         )
+        norm_acct = normalize_account_email(account_email)
+        acct_clause = ""
+        sql_params = list(params)
+        if norm_acct:
+            acct_clause = " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+            sql_params.append(norm_acct)
         message_ids: set = set()
         uid_pairs: set = set()
         with self._connection() as conn:
             cursor = conn.cursor()
-            # 主判据: 非空 message_id 全集, **不按 date 窗口过滤**。
-            #
-            # 🔴 2026-08-11 实测: 按窗口过滤会产生**常态假阳性** —— 13 封候选里 4 封
-            # (31%) 是本地早已 synced 的邮件, 只因它们的 Date header 是 7 月的
-            # (远端按 INTERNALDATE 命中窗口, 本地 date_received 落在窗口外) 而查不到。
-            # 后果虽然幂等 (merge guard 兜住, 不建重复行), 但会每轮重复 fetch 同几封、
-            # 污染 recovered 计数、把"漏抓"这个本该罕见的告警变成噪音。
-            # 这与 uid_pairs 放弃窗口过滤是同一个理由: **date_received 来自 Date
-            # header, 不可信**。
-            #
-            # 代价: 全表 message_id 集合。活库实测 ~1.3 万条 ≈ 800KB, 6-7 万封的
-            # 大邮箱约 4MB, 一次查询几十毫秒、**每 30 分钟才一次**、用完即释放 ——
-            # 相比"每轮都误报几封缺失"完全划算。
             cursor.execute(
                 f"""
                 SELECT message_id FROM email_metadata
-                WHERE {predicate}
+                WHERE {predicate}{acct_clause}
                   AND message_id IS NOT NULL AND message_id != ''
                 """,
-                params,
+                sql_params,
             )
             message_ids = {row["message_id"] for row in cursor.fetchall()}
 
-            # 异常通道: **只**取 message_id IS NULL 的行, 且**不按窗口过滤**。
-            #
-            # 🔴 两处都是有意的:
-            # (1) 限定 IS NULL —— 收全部行会让"某封有 Message-ID 的旧行"恰好占用了
-            #     远端某封无 ID 邮件的 uid, 从而把后者**误判成已存在**而永不补抓;
-            # (2) 不按窗口 —— 本地 date_received 来自 **Date header**, 而远端按
-            #     INTERNALDATE 筛。Date 可被发送方伪造/缺失/严重滞后, 窗口过滤会让
-            #     这类行查不到 ⇒ 每轮都判缺失 ⇒ 而 NULL 不进 merge guard ⇒
-            #     **每 30 分钟真的新增一行 + 一个 Notion 页**。无 Message-ID 的行
-            #     天然极少 (活库实测 21 行), 全取的代价可忽略。
             cursor.execute(
                 f"""
                 SELECT imap_uidvalidity, imap_uid FROM email_metadata
-                WHERE {predicate}
+                WHERE {predicate}{acct_clause}
                   AND (message_id IS NULL OR message_id = '')
                   AND imap_uid IS NOT NULL
                 """,
-                params,
+                sql_params,
             )
             uid_pairs = {
                 (row["imap_uidvalidity"], row["imap_uid"])

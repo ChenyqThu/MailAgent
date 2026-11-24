@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,20 +12,20 @@ class ReportListItemData(BaseModel):
 
     id: str
     agent_id: str
-    cadence: str
+    cadence: Literal["daily", "weekly", "monthly", "custom"]
     report_date: str
-    window_start: Optional[str] = None
-    window_end: Optional[str] = None
-    status: str
+    window_start: str
+    window_end: str
+    status: Literal["generating", "ready", "empty", "failed", "skipped"]
     counts: dict[str, Any] = Field(default_factory=dict)
-    headline: Optional[str] = None
-    model: Optional[str] = None
-    input_tokens: Optional[int] = None
-    output_tokens: Optional[int] = None
-    cost_usd: Optional[float] = None
-    error: Optional[str] = None
-    created_at: Optional[float] = None
-    generated_at: Optional[float] = None
+    headline: str
+    model: Optional[str]
+    input_tokens: Optional[int]
+    output_tokens: Optional[int]
+    cost_usd: Optional[float]
+    error: Optional[str]
+    created_at: Optional[float]
+    generated_at: Optional[float]
 
 
 class ReportDetailData(ReportListItemData):

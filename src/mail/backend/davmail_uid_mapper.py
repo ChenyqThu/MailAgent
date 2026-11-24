@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Optional
 from loguru import logger
 
 from src.mail.backend.imap_client import imap_connect
+from src.mail.sync_store_schema import has_account_email_column, normalize_account_email
 from src.mail.throttle_pause import PAUSE_KEY, is_uid_backfill_paused
 
 if TYPE_CHECKING:
@@ -59,6 +60,9 @@ class DavMailUidMapper:
         self.max_failures_per_batch = max_failures_per_batch
         self.sleep_between_batches_sec = sleep_between_batches_sec
 
+    def _active_account(self) -> Optional[str]:
+        return normalize_account_email(getattr(self.cfg, "user_email", None))
+
     def count_pending(self) -> int:
         """统计还需 backfill 的邮件数.
 
@@ -69,12 +73,20 @@ class DavMailUidMapper:
         """
         with sqlite3.connect(self.cfg.sync_store_db_path, timeout=5.0) as conn:
             conn.execute("PRAGMA busy_timeout = 5000")
-            row = conn.execute(
+            active_acct = (
+                self._active_account() if has_account_email_column(conn) else None
+            )
+            sql = (
                 """SELECT COUNT(*) FROM email_metadata
                    WHERE (backend_origin = 'applescript' OR backend_origin IS NULL)
                      AND imap_uid IS NULL
                      AND message_id IS NOT NULL"""
-            ).fetchone()
+            )
+            params: tuple = ()
+            if active_acct:
+                sql += "\n AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+                params = (active_acct,)
+            row = conn.execute(sql, params).fetchone()
             return int(row[0]) if row else 0
 
     async def run_backfill(self) -> dict:
@@ -173,16 +185,23 @@ class DavMailUidMapper:
         """SELECT (internal_id, message_id, mailbox) batch_size 条邮件, 排除已处理."""
         with sqlite3.connect(self.cfg.sync_store_db_path, timeout=5.0) as conn:
             conn.execute("PRAGMA busy_timeout = 5000")
-            rows = conn.execute(
+            active_acct = (
+                self._active_account() if has_account_email_column(conn) else None
+            )
+            sql = (
                 """SELECT internal_id, message_id, mailbox FROM email_metadata
                    WHERE (backend_origin = 'applescript' OR backend_origin IS NULL)
                      AND imap_uid IS NULL
                      AND message_id IS NOT NULL
-                     AND internal_id > ?
-                   ORDER BY internal_id ASC
-                   LIMIT ?""",
-                (after_internal_id, self.batch_size),
-            ).fetchall()
+                     AND internal_id > ?"""
+            )
+            params: list = [after_internal_id]
+            if active_acct:
+                sql += "\n AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+                params.append(active_acct)
+            sql += "\n ORDER BY internal_id ASC\n LIMIT ?"
+            params.append(self.batch_size)
+            rows = conn.execute(sql, params).fetchall()
             return [(int(r[0]), r[1], r[2] or "收件箱") for r in rows]
 
     async def _backfill_one_batch(
@@ -268,19 +287,40 @@ class DavMailUidMapper:
             try:
                 with sqlite3.connect(self.cfg.sync_store_db_path, timeout=10.0) as conn:
                     conn.execute("PRAGMA busy_timeout = 10000")
+                    active_acct = (
+                        self._active_account() if has_account_email_column(conn) else None
+                    )
                     if backfill_params:
-                        conn.executemany(
-                            """UPDATE email_metadata
-                               SET imap_uid = ?, imap_uidvalidity = ?
-                               WHERE internal_id = ?""",
-                            backfill_params,
-                        )
+                        if active_acct:
+                            conn.executemany(
+                                """UPDATE email_metadata
+                                   SET imap_uid = ?, imap_uidvalidity = ?,
+                                       account_email = COALESCE(account_email, ?)
+                                   WHERE internal_id = ?
+                                     AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)""",
+                                [(u, uv, active_acct, iid, active_acct) for u, uv, iid in backfill_params],
+                            )
+                        else:
+                            conn.executemany(
+                                """UPDATE email_metadata
+                                   SET imap_uid = ?, imap_uidvalidity = ?
+                                   WHERE internal_id = ?""",
+                                backfill_params,
+                            )
                     if missing_params:
-                        conn.executemany(
-                            """UPDATE email_metadata SET imap_uid = -1
-                               WHERE internal_id = ?""",
-                            missing_params,
-                        )
+                        if active_acct:
+                            conn.executemany(
+                                """UPDATE email_metadata SET imap_uid = -1
+                                   WHERE internal_id = ?
+                                     AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)""",
+                                [(iid, active_acct) for (iid,) in missing_params],
+                            )
+                        else:
+                            conn.executemany(
+                                """UPDATE email_metadata SET imap_uid = -1
+                                   WHERE internal_id = ?""",
+                                missing_params,
+                            )
                     conn.commit()
             except Exception as e:
                 logger.error(

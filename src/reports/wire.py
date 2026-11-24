@@ -315,6 +315,9 @@ def resolve_agent(agent: Dict[str, Any]) -> Dict[str, Any]:
 def report_to_list_item(row: Dict[str, Any]) -> Dict[str, Any]:
     """report 列表行 → 前端 ``ReportListItem``（counts_json → counts，剔除 raw）。"""
     item = dict(row)
+    item["window_start"] = item.get("window_start") or ""
+    item["window_end"] = item.get("window_end") or ""
+    item["headline"] = item.get("headline") or ""
     item["counts"] = parse_counts(item.pop("counts_json", None))
     return item
 
@@ -322,6 +325,9 @@ def report_to_list_item(row: Dict[str, Any]) -> Dict[str, Any]:
 def report_to_detail(row: Dict[str, Any]) -> Dict[str, Any]:
     """report 详情行 → 前端 ``ReportDetail``（blocks_json → doc，counts_json → counts）。"""
     item = dict(row)
+    item["window_start"] = item.get("window_start") or ""
+    item["window_end"] = item.get("window_end") or ""
+    item["headline"] = item.get("headline") or ""
     blocks_json = item.pop("blocks_json", None)
     try:
         doc = json.loads(blocks_json) if blocks_json else None

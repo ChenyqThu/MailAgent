@@ -26,6 +26,8 @@ MAILAGENT_DESKTOP_BROWSER_CONTROL_URL
 # S1（08-18）events/loopback.py：serve 进程 SSE server 的端口，与 sse_server 自己
 # 读的同一个键、同一档「进程注入」语义（backend_lifecycle.ts 那侧也是它）。
 SSE_LOCAL_PORT
+# 首次内置托管 DavMail 引导尚未写 .env 时，由受信任的 Electron main 临时注入 CLI 子进程环境。
+MAILAGENT_MANAGED_ONBOARDING_AUTH
 
 # --- B. path / db override（部署路径覆盖，非行为 flag）------------------------------
 MAILAGENT_AGENT_CONFIG_DB_PATH

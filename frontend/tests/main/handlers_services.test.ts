@@ -19,9 +19,17 @@ const whichMock = vi.fn<(cmd: string, opts?: { nothrow?: boolean }) => string | 
 
 // WP7 dogfood 修复 — 「重启后端」连带重建 embedded gateway。真模块顶层拉 ai / @ai-sdk /
 // electron，node 环境载不动也不该载（services.ts 用动态 import 就是为了让它留在懒 chunk）。
-const { gatewayRestartMock } = vi.hoisted(() => ({ gatewayRestartMock: vi.fn() }))
+const { gatewayRestartMock, davmailEnsureRunningMock } = vi.hoisted(() => ({
+  gatewayRestartMock: vi.fn(),
+  davmailEnsureRunningMock: vi.fn(async () => true)
+}))
 vi.mock('../../src/electron/main/ai_gateway_lifecycle', () => ({
   restartEmbeddedAiGateway: () => gatewayRestartMock()
+}))
+vi.mock('../../src/electron/main/davmail_manager', () => ({
+  getDavMailManager: () => ({
+    ensureRunning: () => davmailEnsureRunningMock()
+  })
 }))
 
 vi.mock('execa', () => ({
@@ -57,7 +65,10 @@ beforeEach(async () => {
   whichMock.mockReset()
   gatewayRestartMock.mockReset()
   gatewayRestartMock.mockResolvedValue(8300)
+  davmailEnsureRunningMock.mockReset().mockResolvedValue(true)
   delete process.env.MAILAGENT_PM2_BIN
+  delete process.env.MAILAGENT_BACKEND
+  delete process.env.DAVMAIL_MANAGED
   svc = await import('../../src/electron/main/handlers/services')
 })
 
@@ -195,6 +206,16 @@ describe('services:restart 连带重建 embedded gateway', () => {
     const r = await svc.__test__.restartTarget('mail-sync')
     expect(r.ok).toBe(true)
     expect(r.error).toBeUndefined()
+  })
+
+  test('内置 DavMail 启动失败时直接返回 E_DAVMAIL_START_FAILED 而不重启 mail-sync', async () => {
+    process.env.MAILAGENT_BACKEND = 'davmail'
+    process.env.DAVMAIL_MANAGED = 'true'
+    davmailEnsureRunningMock.mockResolvedValueOnce(false)
+    const r = await svc.__test__.restartTarget('mail-sync')
+    expect(r.ok).toBe(false)
+    expect(r.error?.code).toBe('E_DAVMAIL_START_FAILED')
+    expect(execaMock).not.toHaveBeenCalled()
   })
 })
 

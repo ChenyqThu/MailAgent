@@ -20,19 +20,19 @@ class AdminHealthData(BaseModel):
 
     model_config = {"extra": "allow"}
 
-    db_path: Optional[str] = None
+    db_path: str = ""
     db_accessible: bool
-    db_version: Optional[int] = None
+    db_version: Optional[int]
     db_version_expected: int
     schema_ok: bool
     tables_present: list[str]
     tables_missing: list[str]
     healthy: bool
-    error: Optional[str] = None
+    error: str = ""
     # E4 WP1/WP2: worker 心跳 (sync_state 'worker.%') + davmail 摘要 + 动态提示行。
-    workers: Optional[dict[str, Any]] = None
+    workers: dict[str, Any] = Field(default_factory=dict)
     davmail: Optional[dict[str, Any]] = None
-    notes: Optional[list[str]] = None
+    notes: list[str] = Field(default_factory=list)
 
 
 # --- admin stats ------------------------------------------------------------
@@ -135,29 +135,31 @@ class DavMailHealthData(BaseModel):
 
     enabled: bool
     level: DavMailLevel
-    last_probe_at: Optional[str] = None
+    last_probe_at: Optional[str]
     imap_reachable: bool
     smtp_reachable: bool
     consecutive_imap_failures: int
     consecutive_smtp_failures: int
     # L2a: 真实 IMAP LOGIN 探测。None = 该轮跳过 (TCP 不可达/未注入 cfg/开关关/
     # 老后端未写键)。
-    imap_login_ok: Optional[bool] = None
-    consecutive_login_failures: int = 0
-    login_fail_threshold: Optional[int] = None
-    folder_size_limit_status: Optional[str] = None
-    folder_size_limit_path: Optional[str] = None
-    folder_size_limit_desired: Optional[int] = None
-    folder_size_limit_file_value: Optional[int] = None
+    imap_login_ok: Optional[bool]
+    consecutive_login_failures: int
+    login_fail_threshold: int
+    folder_size_limit_status: Optional[
+        Literal["updated", "unchanged", "file_missing", "error", "disabled"]
+    ]
+    folder_size_limit_path: Optional[str]
+    folder_size_limit_desired: Optional[int]
+    folder_size_limit_file_value: Optional[int]
     # token.dat 距今天数, 纯信息 (每小时随 refresh 重写, 不参与分级)。
-    token_age_days: Optional[float] = None
-    token_mtime_iso: Optional[str] = None
+    token_age_days: Optional[float]
+    token_mtime_iso: Optional[str]
     # 登录到期 (最近一次交互认证 + 登录有效期)。无交互认证记录 → None。
-    auth_expires_at: Optional[str] = None
-    auth_days_left: Optional[float] = None
+    auth_expires_at: Optional[str]
+    auth_days_left: Optional[float]
     throttle_events_5min: int
-    last_oauth_error: Optional[str] = None
-    last_oauth_error_at: Optional[str] = None
+    last_oauth_error: Optional[str]
+    last_oauth_error_at: Optional[str]
     uid_backfill_paused: bool
 
 

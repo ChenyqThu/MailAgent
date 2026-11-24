@@ -159,7 +159,12 @@ export interface ServiceRestartResult {
   stdout: string
   stderr: string
   error?: {
-    code: 'E_PM2_NOT_FOUND' | 'E_PM2_FAILED' | 'E_TIMEOUT' | 'E_INVALID_ARG'
+    code:
+      | 'E_PM2_NOT_FOUND'
+      | 'E_PM2_FAILED'
+      | 'E_DAVMAIL_START_FAILED'
+      | 'E_TIMEOUT'
+      | 'E_INVALID_ARG'
     message: string
     /** Set on E_PM2_NOT_FOUND so the renderer toast can quote the exact
      *  terminal command. */

@@ -245,6 +245,7 @@ def test_put_translation_orphan_id_and_invalid_source(trans_client):
     assert r_orphan.status_code == 200
     assert r_orphan.json()["data"]["saved"] is False
     assert r_orphan.json()["data"]["cacheKept"] is False
+    assert r_orphan.json()["data"]["fetchedAt"] is None
 
     r_bad = trans_client.put(
         f"/api/ai/translation/{UNTRANSLATED_ID}",

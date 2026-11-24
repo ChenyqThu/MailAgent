@@ -8,7 +8,13 @@
 from __future__ import annotations
 
 import ast
+import inspect
+import os
 from pathlib import Path
+
+os.environ.setdefault("MAILAGENT_API_AUTH_DISABLED", "true")
+os.environ.setdefault("MAILAGENT_API_DEV", "true")
+os.environ.setdefault("MAILAGENT_API_HOST", "127.0.0.1")
 
 ROUTERS_DIR = Path(__file__).resolve().parents[2] / "src" / "api" / "routers"
 
@@ -62,10 +68,51 @@ def _find_banned_calls(
     return hits
 
 
+def _resolve_runtime_ast_node(
+    endpoint: object,
+    ast_cache: dict[Path, tuple[ast.Module, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]]],
+) -> tuple[Path, ast.FunctionDef | ast.AsyncFunctionDef, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    target = inspect.unwrap(endpoint)  # type: ignore[arg-type]
+    src_file = inspect.getsourcefile(target)
+    assert src_file is not None, f"Cannot locate source file for endpoint {endpoint!r}"
+    path = Path(src_file).resolve()
+    assert path.exists(), f"Source file does not exist for endpoint {endpoint!r}: {path}"
+
+    if path not in ast_cache:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        funcs = {
+            node.name: node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        ast_cache[path] = (tree, funcs)
+
+    tree, funcs = ast_cache[path]
+    _, start_line = inspect.getsourcelines(target)
+    fn_name = getattr(target, "__name__", None)
+    matches = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == fn_name
+        and node.lineno <= start_line <= getattr(node, "end_lineno", start_line)
+    ]
+    if not matches and fn_name in funcs:
+        matches = [funcs[fn_name]]
+    assert matches, f"Cannot resolve AST node for endpoint {fn_name!r} at {path}:{start_line}"
+    return path, matches[0], funcs
+
+
 def test_response_model_routes_never_bypass_validation_with_jsonresponse():
     """所有带 response_model=SuccessEnvelope[...] 的路由不得调用 success_envelope/JSONResponse."""
+    from fastapi.routing import APIRoute
+
+    from src.api.app import app
+    from src.api.schemas import SuccessEnvelope
+
     violations: list[str] = []
     checked_routes = 0
+    ast_cache: dict[Path, tuple[ast.Module, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]]] = {}
 
     for py_path in sorted(ROUTERS_DIR.glob("*.py")):
         src = py_path.read_text(encoding="utf-8")
@@ -76,6 +123,7 @@ def test_response_model_routes_never_bypass_validation_with_jsonresponse():
             for node in ast.walk(tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         }
+        ast_cache[py_path.resolve()] = (tree, funcs_by_name)
 
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -111,8 +159,27 @@ def test_response_model_routes_never_bypass_validation_with_jsonresponse():
                             f"{py_path.name}:{target_fn.name} (add_api_route) -> {', '.join(banned)}"
                         )
 
+    # Runtime APIRoute resolution catches handlers imported across modules (e.g. connector.py -> connector_crud.py).
+    runtime_checked = 0
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        rm = route.response_model
+        if not (isinstance(rm, type) and issubclass(rm, SuccessEnvelope)):
+            continue
+        runtime_checked += 1
+        path, fn_node, funcs = _resolve_runtime_ast_node(route.endpoint, ast_cache)
+        banned = _find_banned_calls(fn_node, funcs)
+        if banned:
+            violations.append(
+                f"{path.name}:{fn_node.name} ({route.path}) -> {', '.join(banned)}"
+            )
+
     # Canary: all JSON envelope routers across Waves M1-M5 (>= 420 routes).
     assert checked_routes >= 420, f"expected >=420 SuccessEnvelope routes, got {checked_routes}"
+    assert runtime_checked >= 420, (
+        f"expected >=420 runtime SuccessEnvelope APIRoutes, got {runtime_checked}"
+    )
     assert not violations, (
         "response_model=SuccessEnvelope[...] routes must return dict via success_payload(), "
         f"never JSONResponse/success_envelope(): {violations}"

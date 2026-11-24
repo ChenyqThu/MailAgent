@@ -285,7 +285,7 @@ class TranslationRepository:
             "segments": clean,
             "source": source,
             "model": model,
-            "fetchedAt": now,
+            "fetchedAt": now if saved else None,
             "saved": saved,
             "cacheKept": False,
         }

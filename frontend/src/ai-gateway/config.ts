@@ -906,7 +906,7 @@ export interface TranslateGatewayHooks {
     segments: TranslationSegment[]
     model: string
     source: 'on_demand' | 'llm_agent'
-  }) => Promise<{ cacheKept?: boolean; fetchedAt?: number | null }>
+  }) => Promise<{ saved?: boolean; cacheKept?: boolean; fetchedAt?: number | null }>
   /** Dynamic per-request config/profile resolvers backed by Electron main settings/keytar. */
   isProviderRegistryEnabled: () => boolean
   hasExplicitTranslateProfile: () => Promise<boolean>

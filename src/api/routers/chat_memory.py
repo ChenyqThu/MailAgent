@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 import logging
 from typing import Any, Dict, Optional
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_COMPLETED_CAPTURE_KEYS = 256
 _COMPLETED_CAPTURE_KEYS: OrderedDict[str, Dict[str, Any]] = OrderedDict()
+_INFLIGHT_CAPTURES: dict[str, asyncio.Future[Dict[str, Any]]] = {}
 
 
 def _record_completed_capture(key: str, meta: Dict[str, Any]) -> None:
@@ -33,6 +35,10 @@ def _record_completed_capture(key: str, meta: Dict[str, Any]) -> None:
 
 def _clear_completed_capture_keys() -> None:
     _COMPLETED_CAPTURE_KEYS.clear()
+    for fut in list(_INFLIGHT_CAPTURES.values()):
+        if not fut.done():
+            fut.cancel()
+    _INFLIGHT_CAPTURES.clear()
 
 
 
@@ -96,44 +102,72 @@ async def capture_memory(request: Request, body: Optional[Dict[str, Any]] = None
             meta_extra={"deduped": True},
         )
 
+    if idempotency_key is not None and idempotency_key in _INFLIGHT_CAPTURES:
+        await asyncio.shield(_INFLIGHT_CAPTURES[idempotency_key])
+        return success_payload(
+            {"changed": False, "captured": [], "count": 0},
+            request=request,
+            source="memory",
+            meta_extra={"deduped": True},
+        )
+
     # 懒 import：守 chat.py 的 lazy-config 纪律（顶部 import memory_md 会触发 src.config
     # import-time，裸 worktree / CI import self-check 会炸）。memory_md 无重依赖（只 LLMClient +
     # agent_config store），但仍函数内 import 对齐既有纪律。
     from src.config import config as cfg
     from src.memory.memory_md import capture_turn
 
+    inflight_fut: Optional[asyncio.Future[Dict[str, Any]]] = None
+    if idempotency_key is not None:
+        inflight_fut = asyncio.get_running_loop().create_future()
+        _INFLIGHT_CAPTURES[idempotency_key] = inflight_fut
+
     # capture_turn 串行化 load→merge→save（asyncio.Lock 按 doc 名 keyed），防并发 capture 各读
     # 同一 base、后写覆盖先写（丢更新）。合并 = 一次 LLM 调用（capture model，默认 haiku），读现
     # memory.md + 本轮 → 输出更新版（去重 + 超预算淘汰）。LLMClient 走 streaming、不发 temperature，
     # 结构上规避 mem0 raw-anthropic 的 temperature-400 / 非流式 max_tokens 坑（详见 memory_md.py）。
     try:
-        result = await capture_turn(
-            user_text=user_text,
-            assistant_text=assistant_text,
-            budget=cfg.memory_md_budget_chars,
-            session_id=session_id,
-            message_id=message_id,
-        )
-    except (ValueError, TypeError) as exc:
-        logger.warning("memory.md auto-capture rejected invalid input: %s", exc)
-        raise APIError(
-            "E_INVALID_ARG",
-            str(exc),
-            http_status=400,
-            source="memory",
-        ) from exc
-    except Exception as exc:  # noqa: BLE001 — surface transient merge/save errors as retryable 503
-        logger.warning("memory.md auto-capture failed (turn already streamed)", exc_info=True)
-        raise APIError(
-            "E_UPSTREAM",
-            "memory.md auto-capture failed",
-            http_status=503,
-            source="memory",
-        ) from exc
+        try:
+            result = await capture_turn(
+                user_text=user_text,
+                assistant_text=assistant_text,
+                budget=cfg.memory_md_budget_chars,
+                session_id=session_id,
+                message_id=message_id,
+            )
+        except (ValueError, TypeError) as exc:
+            logger.warning("memory.md auto-capture rejected invalid input: %s", exc)
+            raise APIError(
+                "E_INVALID_ARG",
+                str(exc),
+                http_status=400,
+                source="memory",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001 — surface transient merge/save errors as retryable 503
+            logger.warning("memory.md auto-capture failed (turn already streamed)", exc_info=True)
+            raise APIError(
+                "E_UPSTREAM",
+                "memory.md auto-capture failed",
+                http_status=503,
+                source="memory",
+            ) from exc
 
-    meta_extra = {"truncated": result.truncated, "model": result.model}
-    if idempotency_key is not None:
-        _record_completed_capture(idempotency_key, meta_extra)
+        meta_extra = {"truncated": result.truncated, "model": result.model}
+        if idempotency_key is not None:
+            _record_completed_capture(idempotency_key, meta_extra)
+        if inflight_fut is not None and not inflight_fut.done():
+            inflight_fut.set_result(meta_extra)
+    except BaseException as exc:
+        if inflight_fut is not None and not inflight_fut.done():
+            inflight_fut.set_exception(exc)
+            inflight_fut.exception()
+        raise
+    finally:
+        if (
+            idempotency_key is not None
+            and _INFLIGHT_CAPTURES.get(idempotency_key) is inflight_fut
+        ):
+            _INFLIGHT_CAPTURES.pop(idempotency_key, None)
 
     # 07-15 harness-chat lane C — `result.truncated` 此前只回填进响应 meta 后被丢弃（Node 端
     # fire-and-forget 只读 data，meta 无人消费；serve-api 自己也从不记这件事）。这里补一条

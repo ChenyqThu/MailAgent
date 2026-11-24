@@ -38,6 +38,7 @@ from src.models import Email
 from src.mail.sync_store import (
     SyncStore,
     UpdateAfterFetchResult,
+    normalize_account_email,
 )
 from src.notion.sync import NotionSync
 from src.mail.reader import EmailReader
@@ -439,17 +440,21 @@ class NewWatcher(_NewWatcherHooksMixin, _NewWatcherReconcileMixin):
         # first-run baseline 分支、在当前 backend 的 id 空间重新定基线（只向前，不回捞历史
         # gap —— gap 由 backfill 兜）。
         current_backend = getattr(settings, "mailagent_backend", "applescript")
+        current_account = normalize_account_email(getattr(settings, "user_email", None))
         if getattr(settings, "mailagent_marker_backend_guard", True):
-            action = self.sync_store.reconcile_marker_backend(current_backend)
+            action = self.sync_store.reconcile_marker_backend(
+                current_backend, current_account=current_account
+            )
             if action == 'reset':
                 logger.warning(
-                    "[marker-guard] backend changed → 上次 marker 属于别的 id 空间; "
+                    "[marker-guard] backend or account changed → 上次 marker 属于别的空间; "
                     "已重置到 first-run baseline 防 silent-loss/deadlock (issue #34). "
-                    f"backend={current_backend!r}"
+                    f"backend={current_backend!r} account={current_account!r}"
                 )
             elif action == 'adopt':
                 logger.info(
-                    f"[marker-guard] 认领既有 marker 归属 backend={current_backend!r} (不重置)"
+                    f"[marker-guard] 认领既有 marker 归属 backend={current_backend!r} "
+                    f"account={current_account!r} (不重置)"
                 )
 
         # 初始化：从 SyncStore 恢复 last_max_row_id
@@ -500,6 +505,8 @@ class NewWatcher(_NewWatcherHooksMixin, _NewWatcherReconcileMixin):
             self.sync_store.set_last_max_row_id(current_max)
             # issue #34: 盖上 marker 归属，供下次启动的 guard 比对（reset 后重定基线也走这里）
             self.sync_store.set_state('marker_backend', current_backend)
+            if current_account:
+                self.sync_store.set_state('marker_account', current_account)
             if marker_format:
                 self.sync_store.set_state('marker_format', marker_format)
             logger.info(f"First run, set baseline max_row_id: {current_max}")

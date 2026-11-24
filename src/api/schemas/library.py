@@ -126,23 +126,26 @@ class LibraryFileTextData(BaseModel):
     hint: Optional[str] = None
 
 
-class LibraryFileHistoryEntryDto(BaseModel):
+class _LibraryFileHistoryBaseDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     id: int
     file_id: int
-    old_hash: Optional[str] = None
-    new_hash: Optional[str] = None
-    changed_by: Optional[str] = None
-    change_note: Optional[str] = None
-    snapshot_bytes: Optional[int] = None
-    created_at: Optional[float] = None
+    old_hash: Optional[str]
+    new_hash: str
+    changed_by: str
+    change_note: Optional[str]
+    session_id: Optional[int]
+    message_id: Optional[int]
+    created_at: float
 
 
-class LibraryFileHistorySnapshotData(LibraryFileHistoryEntryDto):
-    model_config = ConfigDict(extra="allow")
+class LibraryFileHistoryEntryDto(_LibraryFileHistoryBaseDto):
+    snapshot_bytes: int
 
-    content: Optional[str] = None
+
+class LibraryFileHistorySnapshotData(_LibraryFileHistoryBaseDto):
+    content_snapshot: str
 
 
 class LibraryFilePurgeOrTrashData(BaseModel):

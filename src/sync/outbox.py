@@ -37,6 +37,8 @@ from typing import Any, Dict, List, Optional
 
 from loguru import logger
 
+from src.mail.sync_store_schema import normalize_account_email
+
 
 # 指数退避序列（秒）；与 sync_store._update_for_retry / LLMProcessingStore 对齐
 _BACKOFF_SECONDS = [60, 300, 900, 3600, 7200]
@@ -67,6 +69,7 @@ class OutboxEntry:
     next_retry_at: Optional[float]
     created_at: float
     updated_at: float
+    account_email: Optional[str] = None
 
 
 @dataclass
@@ -121,6 +124,7 @@ class OutboxRepository:
         target: str,
         payload: Dict[str, Any],
         source: Optional[str] = None,
+        account_email: Optional[str] = None,
     ) -> int:
         """登记一条 outbox intent.
 
@@ -157,6 +161,7 @@ class OutboxRepository:
                 target=target,
                 payload=payload,
                 source=source,
+                account_email=account_email,
             )
             conn.commit()
         finally:
@@ -177,6 +182,7 @@ class OutboxRepository:
         target: str,
         payload: Dict[str, Any],
         source: Optional[str] = None,
+        account_email: Optional[str] = None,
     ) -> tuple[int, bool]:
         """UPSERT 本体 —— **不 commit、不发 SSE**, 事务边界与通知由调用方掌握.
 
@@ -197,6 +203,14 @@ class OutboxRepository:
             payload or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
         now = time.time()
+        norm_acct = normalize_account_email(account_email)
+        if norm_acct is None:
+            meta_row = conn.execute(
+                "SELECT account_email FROM email_metadata WHERE internal_id = ?",
+                (internal_id,),
+            ).fetchone()
+            if meta_row is not None:
+                norm_acct = normalize_account_email(meta_row["account_email"])
         # B1: 单条原子 UPSERT。命中 partial unique index ux_outbox_pending_intent
         # (同 internal_id+op_type+target 且 status='pending') → DO UPDATE json_patch
         # (后写覆盖同 key, 保留旧独有 key, RFC7396); 否则 INSERT 新行。一次性消
@@ -208,16 +222,17 @@ class OutboxRepository:
             INSERT INTO email_outbox
                 (internal_id, op_type, target, payload_json, source,
                  status, attempts, last_error, next_retry_at,
-                 created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'pending', 0, NULL, NULL, ?, ?)
+                 account_email, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'pending', 0, NULL, NULL, ?, ?, ?)
             ON CONFLICT(internal_id, op_type, target) WHERE status = 'pending'
             DO UPDATE SET
                 payload_json = json_patch(payload_json, excluded.payload_json),
                 source = COALESCE(excluded.source, source),
+                account_email = COALESCE(excluded.account_email, account_email),
                 updated_at = excluded.updated_at
             RETURNING outbox_id, (created_at = updated_at) AS was_inserted
             """,
-            (internal_id, op_type, target, payload_json, source, now, now),
+            (internal_id, op_type, target, payload_json, source, norm_acct, now, now),
         ).fetchone()
         return int(row["outbox_id"]), bool(row["was_inserted"])
 
@@ -729,4 +744,5 @@ class OutboxRepository:
             next_retry_at=row["next_retry_at"],
             created_at=float(row["created_at"]),
             updated_at=float(row["updated_at"]),
+            account_email=row["account_email"] if "account_email" in row.keys() else None,
         )

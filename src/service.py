@@ -499,6 +499,25 @@ class EmailNotionSyncApp:
                 mailboxes = [mb.strip() for mb in config.sync_mailboxes.split(',') if mb.strip()]
                 await self.alerter.alert_service_started(mailboxes, config.radar_poll_interval)
 
+            # v76: 启动任何 worker (watcher / uid_backfill / fanout) 之前同步执行账户与
+            # backend 对齐与 outbox 隔离，消除 fanout 在 watcher 清理前抢跑旧账户写操作的竞态。
+            if getattr(config, "mailagent_marker_backend_guard", True):
+                from src.mail.sync_store_schema import normalize_account_email
+
+                _cur_backend = getattr(config, "mailagent_backend", "applescript")
+                _cur_account = normalize_account_email(
+                    getattr(config, "user_email", None)
+                )
+                _pre_action = self.watcher.sync_store.reconcile_marker_backend(
+                    _cur_backend, current_account=_cur_account
+                )
+                if _pre_action == "reset":
+                    logger.warning(
+                        "[service] marker/account guard reset cursors and quarantined foreign "
+                        f"outbox before starting workers (backend={_cur_backend!r}, "
+                        f"account={_cur_account!r})"
+                    )
+
             # E4 WP1: service.py 顶层 worker task 全部收编进 supervise
             # (挂 → 全栈日志 + 告警 + 退避重启; crash-loop → 停该 worker 不拖垮
             # 进程; 状态跃迁写 sync_state 'worker.<name>.*' 键供 admin health 直读)。

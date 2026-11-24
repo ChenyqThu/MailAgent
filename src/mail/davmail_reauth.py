@@ -19,14 +19,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import fcntl
 import json
+import os
 import re
 import shutil
 import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Optional
 from urllib.parse import unquote, urlencode
 
 from cryptography.hazmat.primitives import hashes, padding
@@ -52,6 +55,9 @@ DEFAULT_FINGERPRINT = "davmailgateway!&"
 DEFAULT_CLIENT_ID = "facd6cff-a294-4415-b59f-c5b01937d7bd"
 DEFAULT_TENANT_ID = "common"
 DEFAULT_REDIRECT_URI = "urn:ietf:wg:oauth:2.0:oob"
+DEFAULT_GRAPH_REDIRECT_URI = (
+    "https://login.microsoftonline.com/common/oauth2/nativeclient"
+)
 LOGIN_URL = "https://login.microsoftonline.com"
 EWS_RESOURCE = "https://outlook.office365.com"
 GRAPH_RESOURCE = "https://graph.microsoft.com"
@@ -183,7 +189,8 @@ def load_oauth_settings(cfg: "Config") -> OAuthSettings:
             "未配置 DavMail 认证密码（DAVMAIL_POC_CIPHER_KEY），无法写入登录信息。",
         ) from None
 
-    redirect_uri = props["davmail.oauth.redirectUri"] or DEFAULT_REDIRECT_URI
+    default_redirect = DEFAULT_GRAPH_REDIRECT_URI if is_graph else DEFAULT_REDIRECT_URI
+    redirect_uri = props["davmail.oauth.redirectUri"] or default_redirect
     resource = (props["davmail.graphUrl"] or GRAPH_RESOURCE) if is_graph else EWS_RESOURCE
     if is_graph:
         scope = props["davmail.oauth.scope"] or (
@@ -431,7 +438,22 @@ def _unescape(s: str) -> str:
         nxt = s[i + 1]
         if nxt == "u" and i + 6 <= len(s):
             try:
-                out.append(chr(int(s[i + 2:i + 6], 16)))
+                code = int(s[i + 2:i + 6], 16)
+                if (
+                    0xD800 <= code <= 0xDBFF
+                    and i + 12 <= len(s)
+                    and s[i + 6:i + 8] == "\\u"
+                ):
+                    try:
+                        low = int(s[i + 8:i + 12], 16)
+                        if 0xDC00 <= low <= 0xDFFF:
+                            cp = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                            out.append(chr(cp))
+                            i += 12
+                            continue
+                    except ValueError:
+                        pass
+                out.append(chr(code))
                 i += 6
                 continue
             except ValueError:
@@ -588,6 +610,44 @@ async def _managed_noop_restart() -> tuple[bool, str]:
     return False, "managed davmail"
 
 
+def _acquire_token_lock_fd(lock_path: Path, timeout_sec: float = 30.0) -> int:
+    """获取跨进程排他锁（非阻塞 flock 轮询 + 有限超时），避免与 asyncio 线程/进程写竞争。"""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    deadline = time.monotonic() + timeout_sec
+    try:
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"timed out waiting for token lock {lock_path}")
+                time.sleep(0.02)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _release_token_lock_fd(fd: int) -> None:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+@asynccontextmanager
+async def _token_file_lock(
+    token_path: Path, *, timeout_sec: float = 30.0
+) -> AsyncIterator[None]:
+    lock_path = Path(token_path).with_name(f"{Path(token_path).name}.lock")
+    fd = await asyncio.to_thread(_acquire_token_lock_fd, lock_path, timeout_sec)
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(_release_token_lock_fd, fd)
+
+
 async def complete_reauth(
     cfg: "Config",
     settings: OAuthSettings,
@@ -620,60 +680,81 @@ async def complete_reauth(
 
     encrypted = encrypt_token(refresh_token, settings.password, settings.fingerprint)
     try:
-        backup = await asyncio.to_thread(
-            write_token_file, settings.token_file, settings.username, encrypted
-        )
-    except OSError as exc:
+        async with _token_file_lock(settings.token_file):
+            try:
+                backup = await asyncio.to_thread(
+                    write_token_file, settings.token_file, settings.username, encrypted
+                )
+            except OSError as exc:
+                return _fail(
+                    STAGE_WRITE,
+                    "E_WRITE_FAILED",
+                    f"写入 token 文件失败（{type(exc).__name__}），原文件未改动。请检查 {settings.token_file} 的权限。",
+                )
+
+            try:
+                stored = await asyncio.to_thread(
+                    read_token_value, settings.token_file, settings.username
+                )
+                readback_ok = stored is not None and (
+                    decrypt_token(stored, settings.password, settings.fingerprint)
+                    == refresh_token
+                )
+            except (OSError, ValueError):
+                readback_ok = False
+            if not readback_ok:
+                await asyncio.to_thread(restore_token_file, settings.token_file, backup)
+                return _fail(
+                    STAGE_WRITE,
+                    "E_READBACK_MISMATCH",
+                    "写入后读回校验不一致，已恢复原来的 token 文件。",
+                )
+
+            ok = await asyncio.to_thread(verify, cfg)
+            if not ok:
+                # 正式 DavMail 每次新连接都重读 token 文件，通常不用重启；LOGIN 仍失败时再重启一次
+                restarted, _detail = await restart()
+                logger.info(
+                    f"[davmail-reauth] verify failed, restart davmail ok={restarted}"
+                )
+                if restarted:
+                    for _ in range(_POST_RESTART_ATTEMPTS):
+                        await sleep(_POST_RESTART_WAIT_SECS)
+                        ok = await asyncio.to_thread(verify, cfg)
+                        if ok:
+                            break
+            if not ok:
+                await asyncio.to_thread(restore_token_file, settings.token_file, backup)
+                return _fail(
+                    STAGE_VERIFY,
+                    "E_VERIFY_FAILED",
+                    "新的登录信息已写入，但 DavMail 仍然登录失败，已恢复原来的 token 文件。"
+                    "请确认 DavMail 在运行，然后点「重新获取链接」再试。",
+                )
+
+            if sync_store is not None:
+                try:
+                    await asyncio.to_thread(
+                        sync_store.set_state,
+                        AUTH_LAST_INTERACTIVE_AT_KEY,
+                        str(int(time.time())),
+                    )
+                except Exception as exc:  # noqa: BLE001 — 认证已经成功，记录失败只影响到期倒计时
+                    logger.warning(
+                        f"[davmail-reauth] record {AUTH_LAST_INTERACTIVE_AT_KEY} failed: {type(exc).__name__}"
+                    )
+            try:
+                await asyncio.to_thread(prune_backups, settings.token_file)
+            except OSError:
+                logger.warning(
+                    f"[davmail-reauth] prune backups failed: {settings.token_file.parent}"
+                )
+    except TimeoutError:
         return _fail(
             STAGE_WRITE,
-            "E_WRITE_FAILED",
-            f"写入 token 文件失败（{type(exc).__name__}），原文件未改动。请检查 {settings.token_file} 的权限。",
+            "E_LOCK_TIMEOUT",
+            "另一处授权写入正在进行中，等待文件锁超时，请稍后再试。",
         )
-
-    try:
-        stored = await asyncio.to_thread(read_token_value, settings.token_file, settings.username)
-        readback_ok = stored is not None and (
-            decrypt_token(stored, settings.password, settings.fingerprint) == refresh_token
-        )
-    except (OSError, ValueError):
-        readback_ok = False
-    if not readback_ok:
-        await asyncio.to_thread(restore_token_file, settings.token_file, backup)
-        return _fail(STAGE_WRITE, "E_READBACK_MISMATCH", "写入后读回校验不一致，已恢复原来的 token 文件。")
-
-    ok = await asyncio.to_thread(verify, cfg)
-    if not ok:
-        # 正式 DavMail 每次新连接都重读 token 文件，通常不用重启；LOGIN 仍失败时再重启一次
-        restarted, _detail = await restart()
-        logger.info(f"[davmail-reauth] verify failed, restart davmail ok={restarted}")
-        if restarted:
-            for _ in range(_POST_RESTART_ATTEMPTS):
-                await sleep(_POST_RESTART_WAIT_SECS)
-                ok = await asyncio.to_thread(verify, cfg)
-                if ok:
-                    break
-    if not ok:
-        await asyncio.to_thread(restore_token_file, settings.token_file, backup)
-        return _fail(
-            STAGE_VERIFY,
-            "E_VERIFY_FAILED",
-            "新的登录信息已写入，但 DavMail 仍然登录失败，已恢复原来的 token 文件。"
-            "请确认 DavMail 在运行，然后点「重新获取链接」再试。",
-        )
-
-    if sync_store is not None:
-        try:
-            await asyncio.to_thread(
-                sync_store.set_state, AUTH_LAST_INTERACTIVE_AT_KEY, str(int(time.time()))
-            )
-        except Exception as exc:  # noqa: BLE001 — 认证已经成功，记录失败只影响到期倒计时
-            logger.warning(
-                f"[davmail-reauth] record {AUTH_LAST_INTERACTIVE_AT_KEY} failed: {type(exc).__name__}"
-            )
-    try:
-        await asyncio.to_thread(prune_backups, settings.token_file)
-    except OSError:
-        logger.warning(f"[davmail-reauth] prune backups failed: {settings.token_file.parent}")
 
     logger.info(f"[davmail-reauth] done stage={STAGE_DONE}")
     return ReauthResult(ok=True, stage=STAGE_DONE, code="OK", message="已恢复，邮件同步会自动继续。")

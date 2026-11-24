@@ -62,11 +62,19 @@ export function StepConfig({
   const [notionManualOpen, setNotionManualOpen] = useState(false)
   // davmail 桥探测状态: null = 检测中 (含 hang 兜底降级), 否则结果对象。
   const [davDetect, setDavDetect] = useState<DetectDavmailResult | null>(null)
-  const [davManagedState, setDavManagedState] = useState({ running: false, hasToken: false })
+  const [davManagedState, setDavManagedState] = useState({
+    running: false,
+    configMatches: false,
+    authReady: false
+  })
   const handleDavManagedStateChange = useCallback(
-    (next: { running: boolean; hasToken: boolean }) => {
+    (next: { running: boolean; configMatches: boolean; authReady: boolean }) => {
       setDavManagedState((prev) =>
-        prev.running === next.running && prev.hasToken === next.hasToken ? prev : next
+        prev.running === next.running &&
+        prev.configMatches === next.configMatches &&
+        prev.authReady === next.authReady
+          ? prev
+          : next
       )
     },
     []
@@ -151,7 +159,13 @@ export function StepConfig({
         if (next.DAVMAIL_SMTP_PORT == null)
           next.DAVMAIL_SMTP_PORT =
             d.smtpPort != null ? String(d.smtpPort) : DAVMAIL_DEFAULT_SMTP_PORT
-        if (next.DAVMAIL_CALDAV_PORT == null) next.DAVMAIL_CALDAV_PORT = DAVMAIL_DEFAULT_CALDAV_PORT
+        if (next.DAVMAIL_CALDAV_PORT == null) {
+          if (next.DAVMAIL_MANAGED) {
+            next.DAVMAIL_CALDAV_PORT = DAVMAIL_DEFAULT_CALDAV_PORT
+          } else if (d.caldavPort != null) {
+            next.DAVMAIL_CALDAV_PORT = String(d.caldavPort)
+          }
+        }
         if (next.DAVMAIL_POC_MODE == null) next.DAVMAIL_POC_MODE = d.pocMode ?? true
         if ((next.USER_EMAIL ?? '') === '' && d.userEmail) next.USER_EMAIL = d.userEmail
         return next
@@ -206,8 +220,11 @@ export function StepConfig({
     }
   }, [])
 
-  const set = <K extends keyof ConfigForm>(k: K, v: ConfigForm[K]): void =>
-    setForm((f) => ({ ...f, [k]: v }))
+  const set = useCallback(
+    <K extends keyof ConfigForm>(k: K, v: ConfigForm[K]): void =>
+      setForm((f) => (Object.is(f[k], v) ? f : { ...f, [k]: v })),
+    [setForm]
+  )
   const blur = (k: string): void => setTouched((t) => ({ ...t, [k]: true }))
 
   // 提交核心配置 + 起后端 (commitConfig), 成功后 onNext() 进 StepSync 轮询真实进度。
@@ -273,10 +290,10 @@ export function StepConfig({
   // missing 闸 (ONBOARDING_REQUIRED_KEYS) 已同批放开, 前后两道门保持一致。
   if (isDavmail) {
     if (form.DAVMAIL_MANAGED === true) {
-      if (!davManagedState.running) {
+      if (!davManagedState.running || !davManagedState.configMatches) {
         errs.DAVMAIL_MANAGED_DEPLOY = '请先一键部署并启动内置 DavMail'
-      } else if (!davManagedState.hasToken) {
-        errs.DAVMAIL_MANAGED_AUTH = '请先完成 Microsoft 365 授权'
+      } else if (!davManagedState.authReady) {
+        errs.DAVMAIL_MANAGED_AUTH = '请先完成当前邮箱与配置对应的 Microsoft 365 授权'
       }
     } else if (!pocMode && !(form.DAVMAIL_POC_CIPHER_KEY ?? '').trim()) {
       // 外部 davmail：PoC 默认密钥 或 非空 cipher。

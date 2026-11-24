@@ -106,4 +106,60 @@ describe('useEmailDetailTranslation', () => {
     expect(result.current.translateError).toBeNull()
     expect(result.current.translateStatus).toBe('idle')
   })
+
+  test('scopes inflight translating, errors, and ephemeral results per (internalId, lang) (P2-12)', async () => {
+    let resolve101!: (val: TranslateBatchResult) => void
+    mockTranslateBatch.mockImplementationOnce(
+      () =>
+        new Promise<TranslateBatchResult>((resolve) => {
+          resolve101 = resolve
+        })
+    )
+
+    const { result, rerender } = renderHook(
+      ({ internalId }: { internalId: number | null }) =>
+        useEmailDetailTranslation({ internalId, langIsEn: true }),
+      {
+        initialProps: { internalId: 101 as number | null },
+        wrapper: createWrapper()
+      }
+    )
+
+    await waitFor(() => expect(mockGetCached).toHaveBeenCalledWith(101, 'zh'))
+
+    act(() => {
+      result.current.startTranslate()
+    })
+    expect(result.current.isTranslating).toBe(true)
+
+    // 翻译 101 进行中切到 202：202 不应显示 translating 或接收 101 的结果
+    rerender({ internalId: 202 })
+    await waitFor(() => expect(mockGetCached).toHaveBeenCalledWith(202, 'zh'))
+    expect(result.current.isTranslating).toBe(false)
+    expect(result.current.activeSegments).toBeNull()
+
+    await act(async () => {
+      resolve101({
+        internalId: 101,
+        targetLang: 'zh',
+        segments: SEGMENTS,
+        source: 'on_demand',
+        model: 'test-model',
+        fetchedAt: null,
+        latencyMs: 10,
+        failedBatches: 0,
+        totalBatches: 1,
+        cacheWriteFailed: true
+      })
+    })
+
+    expect(result.current.activeSegments).toBeNull()
+    expect(result.current.translateError).toBeNull()
+    expect(result.current.translateStatus).toBe('idle')
+
+    // 切回 101 时仍保留其自身作用域内的错误与译文状态
+    rerender({ internalId: 101 })
+    await waitFor(() => expect(result.current.activeSegments).toEqual(SEGMENTS))
+    expect(result.current.translateError?.code).toBe('E_CACHE_WRITE_FAILED')
+  })
 })

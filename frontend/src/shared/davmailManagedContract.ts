@@ -13,7 +13,37 @@ export const DAVMAIL_MANAGED_IPC = {
   progress: 'davmailManaged:progress'
 } as const
 
+export const DAVMAIL_OFFICIAL_CLIENT_ID = 'facd6cff-a294-4415-b59f-c5b01937d7bd'
+export const DAVMAIL_OUTLOOK_CLIENT_ID = 'd3590ed6-52b3-4102-aeff-aad2292ab01c'
+export const DAVMAIL_NATIVE_REDIRECT_URI =
+  'https://login.microsoftonline.com/common/oauth2/nativeclient'
+export const DAVMAIL_OOB_REDIRECT_URI = 'urn:ietf:wg:oauth:2.0:oob'
+
 export type DavmailAuthPreset = 'official_oidc' | 'outlook_sim'
+
+export function normalizeAccountEmail(email?: string | null): string {
+  return (email ?? '').trim().toLowerCase()
+}
+
+/** 计算 O365 Graph OAuth 配置的规范指纹（renderer / main 共享，不依赖 Node 模块）。 */
+export function computeOAuthConfigFingerprint(cfg: {
+  authPreset?: DavmailAuthPreset
+  clientId?: string
+  tenantId?: string
+  redirectUri?: string
+  scope?: string
+}): string {
+  const preset: DavmailAuthPreset =
+    cfg.authPreset === 'outlook_sim' ? 'outlook_sim' : 'official_oidc'
+  if (preset === 'outlook_sim') {
+    return JSON.stringify(['outlook_sim', DAVMAIL_OUTLOOK_CLIENT_ID, '', DAVMAIL_OOB_REDIRECT_URI, ''])
+  }
+  const clientId = (cfg.clientId ?? '').trim() || DAVMAIL_OFFICIAL_CLIENT_ID
+  const tenantId = (cfg.tenantId ?? '').trim() || 'common'
+  const redirectUri = (cfg.redirectUri ?? '').trim() || DAVMAIL_NATIVE_REDIRECT_URI
+  const scope = (cfg.scope ?? '').trim()
+  return JSON.stringify(['official_oidc', clientId, tenantId, redirectUri, scope])
+}
 
 export interface DavmailJavaInfo {
   found: boolean
@@ -33,6 +63,7 @@ export interface DavmailManagedConfigSummary {
   smtpPort: number
   caldavPort: number
   hasToken: boolean
+  configFingerprint?: string
 }
 
 export interface DavmailManagedStatus {
@@ -52,6 +83,9 @@ export interface DavmailManagedStatus {
     smtpReachable: boolean
   }
   externalBridgeUp: boolean
+  verifiedAccount?: string | null
+  verifiedConfigFingerprint?: string | null
+  pendingActivation?: boolean
 }
 
 export interface DavmailManagedSetupInput {
@@ -69,7 +103,12 @@ export interface DavmailManagedSetupInput {
 }
 
 export type DavmailManagedSetupResult =
-  | { ok: true; status: DavmailManagedStatus; restartRequired?: boolean }
+  | {
+      ok: true
+      status: DavmailManagedStatus
+      restartRequired?: boolean
+      pendingAuth?: boolean
+    }
   | { ok: false; error: { code: string; message: string } }
 
 export type DavmailManagedActionResult =
@@ -103,4 +142,7 @@ export interface DavmailManagedAuthCompleteInput {
   userEmail?: string
 }
 
-export type DavmailManagedAuthCompleteResult = DavMailReauthResult
+export type DavmailManagedAuthCompleteResult = DavMailReauthResult & {
+  restartRequired?: boolean
+  status?: DavmailManagedStatus
+}

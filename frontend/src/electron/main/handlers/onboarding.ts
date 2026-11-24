@@ -191,6 +191,7 @@ export interface DetectDavmailResult {
     host?: string
     imapPort?: number
     smtpPort?: number
+    caldavPort?: number
     pocMode?: boolean
     hasCipher?: boolean
     userEmail?: string
@@ -687,6 +688,8 @@ function readLegacyDavmailHints(): DetectDavmailResult['detected'] {
     if (Number.isFinite(imapPort)) out.imapPort = imapPort
     const smtpPort = Number.parseInt(vals['DAVMAIL_SMTP_PORT'] ?? '', 10)
     if (Number.isFinite(smtpPort)) out.smtpPort = smtpPort
+    const caldavPort = Number.parseInt(vals['DAVMAIL_CALDAV_PORT'] ?? '', 10)
+    if (Number.isFinite(caldavPort)) out.caldavPort = caldavPort
     const pocMode = vals['DAVMAIL_POC_MODE']
     if (pocMode != null) out.pocMode = /^(true|1|yes)$/i.test(pocMode.trim())
     // 新名或旧名任一非空都算"已配 cipher"(预填时提示用户已有密钥, 不必重填)。

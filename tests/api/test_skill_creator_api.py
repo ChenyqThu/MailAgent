@@ -105,3 +105,19 @@ def test_trust_endpoint_uses_server_hash_and_reports_stale_revoked(
 
     event_text = json.dumps(fresh_agent_cfg.list_events(name), ensure_ascii=False)
     assert "## Positive" not in event_text
+
+
+def test_skill_draft_with_null_manifest_lists_cleanly(client, fresh_agent_cfg, tmp_path):
+    """P2-9: SQL NULL manifest_json in agent_skill_draft must not 500 GET /skills/drafts."""
+    fresh_agent_cfg.create_skill_draft(
+        "draft-null-manifest",
+        "null-manifest-skill",
+        str(tmp_path / "null-manifest-skill"),
+        manifest=None,
+    )
+    resp = client.get("/api/agent/skills/drafts")
+    assert resp.status_code == 200, resp.text
+    drafts = _data(resp)["drafts"]
+    match = [d for d in drafts if d["id"] == "draft-null-manifest"]
+    assert len(match) == 1
+    assert match[0]["manifest"] is None

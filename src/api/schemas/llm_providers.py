@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -45,30 +45,30 @@ class LlmProviderSnapshotData(BaseModel):
 class LlmModelCapabilitiesDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    tools: Optional[bool] = None
-    vision: Optional[bool] = None
-    reasoning: Optional[bool] = None
+    tools: bool = False
+    vision: bool = False
+    reasoning: bool = False
 
 
 class LlmModelDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     id: str
-    displayName: Optional[str] = None
-    groupName: Optional[str] = None
+    displayName: Optional[str]
+    groupName: Optional[str]
     enabled: bool
-    capabilities: Optional[LlmModelCapabilitiesDto] = None
-    maxOutput: Optional[int] = None
-    contextWindow: Optional[int] = None
-    source: str
-    fetchedAt: Optional[int] = None
+    capabilities: Optional[LlmModelCapabilitiesDto]
+    maxOutput: Optional[int]
+    contextWindow: Optional[int]
+    source: Literal["fetched", "manual"]
+    fetchedAt: Optional[int]
 
 
 class LlmProviderModelsData(BaseModel):
     provider: str
     models: list[LlmModelDto]
     fetchedNew: int
-    error: Optional[str] = None
+    error: Optional[str]
 
 
 class LlmProviderModelsBatchData(BaseModel):

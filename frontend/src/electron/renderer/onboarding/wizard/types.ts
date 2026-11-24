@@ -27,6 +27,7 @@ export const DAVMAIL_DEFAULT_HOST = '127.0.0.1'
 export const DAVMAIL_DEFAULT_IMAP_PORT = '1143'
 export const DAVMAIL_DEFAULT_SMTP_PORT = '1025'
 export const DAVMAIL_DEFAULT_CALDAV_PORT = '1081'
+export const DAVMAIL_EXTERNAL_DEFAULT_CALDAV_PORT = '1080'
 
 export interface SubmitError {
   title: string

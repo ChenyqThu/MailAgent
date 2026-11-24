@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -1484,3 +1485,85 @@ def test_fetch_new_in_folder_since_falls_back_to_all_when_out_of_view():
             search_criteria=("SINCE", "01-Jan-2026"),
             track_inbox_uidvalidity=False,
         )
+
+
+def test_lookup_uid_by_message_id_date_hint_falls_through_to_unrestricted_header():
+    imap = MagicMock()
+
+    def _uid(cmd, *args):
+        # Delayed arrival outside date_hint window: narrowed searches miss, unrestricted HEADER hits
+        if cmd == "search" and args[1] == "SINCE" and "HEADER" in args:
+            return ("OK", [b""])
+        if cmd == "search" and args[1] == "ON":
+            return ("OK", [b""])
+        if cmd == "search" and args[1] == "SINCE":
+            return ("OK", [b""])
+        if cmd == "search" and args[1] == "HEADER":
+            return ("OK", [b"9012"])
+        raise AssertionError(f"unexpected {cmd} {args}")
+
+    imap.uid.side_effect = _uid
+    uid = DavMailBackend._lookup_uid_by_message_id(
+        imap, "<delayed@x>", date_hint="2026-10-01T00:00:00+00:00"
+    )
+    assert uid == 9012
+
+
+def test_fetch_new_in_folder_since_uses_internaldate_while_sentsince_uses_date_header():
+    backend = DavMailBackend.__new__(DavMailBackend)
+    backend.cfg = SimpleNamespace(folder_sync_past_days=90, davmail_status_timeout_sec=30)
+    backend.sync_store = MagicMock()
+    n = {"i": 100}
+    backend.sync_store.allocate_davmail_internal_id = lambda: (n.__setitem__("i", n["i"] + 1) or n["i"])
+    backend.inbox_uidvalidity = 1
+    backend._get_folder_uidvalidity = MagicMock(return_value=1)
+    backend._set_folder_uidvalidity = MagicMock()
+
+    payload_rows = [
+        (
+            b'1 (UID 301 FLAGS () INTERNALDATE "10-Jan-2026 12:00:00 +0000"',
+            b"Message-ID: <old-date-recent-delivery@x>\r\nDate: 15 Dec 2025 10:00:00 +0000\r\nSubject: Delayed\r\n\r\n",
+        ),
+        (
+            b'2 (UID 302 FLAGS () INTERNALDATE "20-Dec-2025 12:00:00 +0000"',
+            b"Message-ID: <old-both@x>\r\nDate: 15 Dec 2025 10:00:00 +0000\r\nSubject: Old\r\n\r\n",
+        ),
+    ]
+
+    def make_imap():
+        im = MagicMock()
+        im.untagged_responses = {"UIDVALIDITY": [b"1"]}
+        im.select.return_value = ("OK", [b"2 EXISTS"])
+
+        def _uid(cmd, *args):
+            if cmd == "search" and args[1] in ("SINCE", "SENTSINCE"):
+                return ("OK", [b"999 1000"])
+            if cmd == "search" and args[1] == "ALL":
+                return ("OK", [b"301 302"])
+            if cmd == "fetch" and args[0] == "999,1000":
+                return ("OK", [b")"])
+            if cmd == "fetch" and args[0] == "301,302":
+                return ("OK", payload_rows)
+            raise AssertionError(f"unexpected {cmd} {args}")
+
+        im.uid.side_effect = _uid
+        return im
+
+    since_out = backend._fetch_new_in_folder(
+        make_imap(),
+        imap_folder="Team",
+        mailbox_label="Team",
+        search_criteria=("SINCE", "01-Jan-2026"),
+        track_inbox_uidvalidity=False,
+    )
+    assert [r["imap_uid"] for r in since_out] == [301]
+    assert "_internal_date" not in since_out[0]
+
+    sent_out = backend._fetch_new_in_folder(
+        make_imap(),
+        imap_folder="Sent",
+        mailbox_label="发件箱",
+        search_criteria=("SENTSINCE", "01-Jan-2026"),
+        track_inbox_uidvalidity=False,
+    )
+    assert sent_out == []

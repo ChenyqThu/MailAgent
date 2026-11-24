@@ -7,6 +7,10 @@ import { DavMailAuthFlow } from '@shared/components/davmail/DavMailAuthFlow'
 import { fetchNotionOauthEnabled } from '@shared/components/settings/custom-ai/shared'
 import {
   DAVMAIL_MANAGED_IPC,
+  DAVMAIL_NATIVE_REDIRECT_URI,
+  DAVMAIL_OFFICIAL_CLIENT_ID,
+  computeOAuthConfigFingerprint,
+  normalizeAccountEmail,
   type DavmailAuthPreset,
   type DavmailManagedProgressEvent,
   type DavmailManagedStatus
@@ -24,14 +28,27 @@ import { notionOauthAvailable } from '@shared/lib/notionOauthIpc'
 import { Banner, Field, Icon, Toggle } from '../components'
 import type { DetectDavmailResult } from '../ipc'
 import {
+  DAVMAIL_DEFAULT_CALDAV_PORT,
   DAVMAIL_DEFAULT_HOST,
   DAVMAIL_DEFAULT_IMAP_PORT,
   DAVMAIL_DEFAULT_SMTP_PORT,
+  DAVMAIL_EXTERNAL_DEFAULT_CALDAV_PORT,
   type ConfigForm
 } from './types'
 
-const DEFAULT_OFFICIAL_CLIENT_ID = 'facd6cff-a294-4415-b59f-c5b01937d7bd'
-const DEFAULT_NATIVE_REDIRECT = 'https://login.microsoftonline.com/common/oauth2/nativeclient'
+interface OidcOverrides {
+  clientId: string
+  tenantId: string
+  redirectUri: string
+  scope: string
+}
+
+const EMPTY_OIDC_OVERRIDES: OidcOverrides = {
+  clientId: '',
+  tenantId: '',
+  redirectUri: '',
+  scope: ''
+}
 
 function isManagedStatus(v: unknown): v is DavmailManagedStatus {
   if (!v || typeof v !== 'object') return false
@@ -52,6 +69,12 @@ function isManagedProgressEvent(v: unknown): v is DavmailManagedProgressEvent {
 }
 
 /* ─── DavMail-specific config fields（内置一键部署 vs 连接外部 DavMail + 首次 OAuth） ─── */
+export interface DavmailManagedUiState {
+  running: boolean
+  configMatches: boolean
+  authReady: boolean
+}
+
 export interface DavmailFieldsProps {
   form: ConfigForm
   set: <K extends keyof ConfigForm>(k: K, v: ConfigForm[K]) => void
@@ -59,7 +82,7 @@ export interface DavmailFieldsProps {
   showErr: (k: string) => string | undefined
   pocMode: boolean
   davDetect: DetectDavmailResult | null
-  onManagedStateChange?: (state: { running: boolean; hasToken: boolean }) => void
+  onManagedStateChange?: (state: DavmailManagedUiState) => void
 }
 
 export function DavmailFields({
@@ -75,10 +98,12 @@ export function DavmailFields({
   const [oidcOpen, setOidcOpen] = useState(false)
   const [managedStatus, setManagedStatus] = useState<DavmailManagedStatus | null>(null)
   const [authPreset, setAuthPreset] = useState<DavmailAuthPreset>('official_oidc')
-  const [clientId, setClientId] = useState('')
-  const [tenantId, setTenantId] = useState('')
-  const [redirectUri, setRedirectUri] = useState('')
-  const [scope, setScope] = useState('')
+  const [overridesByPreset, setOverridesByPreset] = useState<
+    Record<DavmailAuthPreset, OidcOverrides>
+  >({
+    official_oidc: { ...EMPTY_OIDC_OVERRIDES },
+    outlook_sim: { ...EMPTY_OIDC_OVERRIDES }
+  })
   const [downloadJreIfMissing, setDownloadJreIfMissing] = useState(true)
   const [busyAction, setBusyAction] = useState<'setup' | 'start' | null>(null)
   const [progress, setProgress] = useState<DavmailManagedProgressEvent | null>(null)
@@ -91,6 +116,54 @@ export function DavmailFields({
   useEffect(() => {
     managedModeRef.current = managedMode
   }, [managedMode])
+
+  const officialOidc = overridesByPreset.official_oidc
+  const updateOfficialField = (field: keyof OidcOverrides, value: string): void => {
+    setOverridesByPreset((prev) => ({
+      ...prev,
+      official_oidc: {
+        ...prev.official_oidc,
+        [field]: value
+      }
+    }))
+  }
+
+  const targetEmail = normalizeAccountEmail(form.USER_EMAIL)
+  const targetFingerprint = computeOAuthConfigFingerprint(
+    authPreset === 'official_oidc'
+      ? {
+          authPreset,
+          clientId: officialOidc.clientId,
+          tenantId: officialOidc.tenantId,
+          redirectUri: officialOidc.redirectUri,
+          scope: officialOidc.scope
+        }
+      : { authPreset: 'outlook_sim' }
+  )
+  const deployedFingerprint =
+    managedStatus?.config?.configFingerprint ??
+    (managedStatus?.config?.authPreset
+      ? computeOAuthConfigFingerprint(managedStatus.config)
+      : undefined)
+  const configMatches = Boolean(
+    managedStatus?.installed && deployedFingerprint && deployedFingerprint === targetFingerprint
+  )
+  const authReady = Boolean(
+    managedStatus?.running &&
+      targetEmail &&
+      configMatches &&
+      managedStatus.config?.hasToken &&
+      managedStatus.verifiedAccount === targetEmail &&
+      managedStatus.verifiedConfigFingerprint === targetFingerprint
+  )
+
+  useEffect(() => {
+    onManagedStateChange?.({
+      running: Boolean(managedStatus?.running),
+      configMatches,
+      authReady
+    })
+  }, [authReady, configMatches, managedStatus?.running, onManagedStateChange])
 
   const syncManagedPorts = useCallback(
     (next: DavmailManagedStatus) => {
@@ -106,25 +179,35 @@ export function DavmailFields({
   const applyManagedStatus = useCallback(
     (next: DavmailManagedStatus, syncPorts = false) => {
       setManagedStatus(next)
-      onManagedStateChange?.({
-        running: Boolean(next.running),
-        hasToken: Boolean(next.config?.hasToken)
-      })
       if (!hydratedRef.current) {
         hydratedRef.current = true
         const cfg = next.config
         if (cfg?.authPreset) setAuthPreset(cfg.authPreset)
-        if (cfg?.clientId && cfg.clientId !== DEFAULT_OFFICIAL_CLIENT_ID) setClientId(cfg.clientId)
-        if (cfg?.tenantId && cfg.tenantId !== 'common') setTenantId(cfg.tenantId)
-        if (cfg?.redirectUri && cfg.redirectUri !== DEFAULT_NATIVE_REDIRECT) {
-          setRedirectUri(cfg.redirectUri)
+        if (cfg?.authPreset === 'official_oidc') {
+          setOverridesByPreset((prev) => ({
+            ...prev,
+            official_oidc: {
+              clientId:
+                cfg.clientId && cfg.clientId !== DAVMAIL_OFFICIAL_CLIENT_ID ? cfg.clientId : '',
+              tenantId: cfg.tenantId && cfg.tenantId !== 'common' ? cfg.tenantId : '',
+              redirectUri:
+                cfg.redirectUri && cfg.redirectUri !== DAVMAIL_NATIVE_REDIRECT_URI
+                  ? cfg.redirectUri
+                  : '',
+              scope: cfg.scope ?? ''
+            }
+          }))
         }
-        if (cfg?.scope) setScope(cfg.scope)
       }
       if (syncPorts) syncManagedPorts(next)
     },
-    [onManagedStateChange, syncManagedPorts]
+    [syncManagedPorts]
   )
+
+  const applyManagedStatusRef = useRef(applyManagedStatus)
+  useEffect(() => {
+    applyManagedStatusRef.current = applyManagedStatus
+  }, [applyManagedStatus])
 
   useEffect(() => {
     if (!canInvokeElectronIpc()) return
@@ -132,7 +215,7 @@ export function DavmailFields({
     void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
       .then((res) => {
         if (alive && isManagedStatus(res)) {
-          applyManagedStatus(res, managedModeRef.current && (res.installed || res.running))
+          applyManagedStatusRef.current(res, managedModeRef.current && (res.installed || res.running))
         }
       })
       .catch(() => undefined)
@@ -143,7 +226,7 @@ export function DavmailFields({
       alive = false
       unsub()
     }
-  }, [applyManagedStatus])
+  }, [])
 
   const handleSetup = async (): Promise<void> => {
     if (!canInvokeElectronIpc()) return
@@ -154,10 +237,14 @@ export function DavmailFields({
       const res = await invokeIpc(DAVMAIL_MANAGED_IPC.setup, {
         userEmail: (form.USER_EMAIL ?? '').trim() || undefined,
         authPreset,
-        clientId: clientId.trim() || undefined,
-        tenantId: tenantId.trim() || undefined,
-        redirectUri: redirectUri.trim() || undefined,
-        scope: scope.trim() || undefined,
+        ...(authPreset === 'official_oidc'
+          ? {
+              clientId: officialOidc.clientId.trim() || undefined,
+              tenantId: officialOidc.tenantId.trim() || undefined,
+              redirectUri: officialOidc.redirectUri.trim() || undefined,
+              scope: officialOidc.scope.trim() || undefined
+            }
+          : {}),
         downloadJreIfMissing,
         commitToEnv: false
       })
@@ -168,7 +255,13 @@ export function DavmailFields({
       if (isManagedStatus(res.status)) {
         managedModeRef.current = true
         applyManagedStatus(res.status, true)
-        if (!res.status.config?.hasToken) {
+        const nextReady = Boolean(
+          targetEmail &&
+            res.status.config?.hasToken &&
+            res.status.verifiedAccount === targetEmail &&
+            res.status.verifiedConfigFingerprint === targetFingerprint
+        )
+        if (res.pendingAuth || !nextReady) {
           setReauthOpen(true)
         }
       }
@@ -213,18 +306,46 @@ export function DavmailFields({
     sessionId: string,
     callback: string
   ): Promise<DavMailReauthResult> => {
-    return invokeIpc(DAVMAIL_MANAGED_IPC.authComplete, {
+    const res = await invokeIpc(DAVMAIL_MANAGED_IPC.authComplete, {
       sessionId,
       callback,
       userEmail: (form.USER_EMAIL ?? '').trim() || undefined
     })
+    if (res?.ok && isManagedStatus(res.status)) {
+      applyManagedStatus(res.status, true)
+    }
+    return res
   }
 
   const handleSwitchMode = (useManaged: boolean): void => {
     set('DAVMAIL_MANAGED', useManaged)
-    if (useManaged && managedStatus && (managedStatus.installed || managedStatus.running)) {
-      managedModeRef.current = true
-      syncManagedPorts(managedStatus)
+    if (useManaged) {
+      if (managedStatus && (managedStatus.installed || managedStatus.running)) {
+        managedModeRef.current = true
+        syncManagedPorts(managedStatus)
+      } else if (!form.DAVMAIL_CALDAV_PORT) {
+        set('DAVMAIL_CALDAV_PORT', DAVMAIL_DEFAULT_CALDAV_PORT)
+      }
+      return
+    }
+    managedModeRef.current = false
+    const externalCaldav =
+      davDetect?.detected?.caldavPort != null ? String(davDetect.detected.caldavPort) : undefined
+    if (
+      !form.DAVMAIL_CALDAV_PORT ||
+      form.DAVMAIL_CALDAV_PORT === DAVMAIL_DEFAULT_CALDAV_PORT ||
+      (managedStatus?.ports?.caldavPort &&
+        form.DAVMAIL_CALDAV_PORT === String(managedStatus.ports.caldavPort))
+    ) {
+      set('DAVMAIL_CALDAV_PORT', externalCaldav)
+    }
+    if (davDetect) {
+      if (davDetect.detected?.imapPort != null || davDetect.imapReachable) {
+        set('DAVMAIL_IMAP_PORT', String(davDetect.detected?.imapPort ?? davDetect.imapPort))
+      }
+      if (davDetect.detected?.smtpPort != null || davDetect.smtpReachable) {
+        set('DAVMAIL_SMTP_PORT', String(davDetect.detected?.smtpPort ?? davDetect.smtpPort))
+      }
     }
   }
 
@@ -365,9 +486,9 @@ export function DavmailFields({
                   <Field label="Client ID（可选）">
                     <input
                       className="fld mono"
-                      placeholder={`默认 ${DEFAULT_OFFICIAL_CLIENT_ID}`}
-                      value={clientId}
-                      onChange={(e) => setClientId(e.target.value)}
+                      placeholder={`默认 ${DAVMAIL_OFFICIAL_CLIENT_ID}`}
+                      value={officialOidc.clientId}
+                      onChange={(e) => updateOfficialField('clientId', e.target.value)}
                       spellCheck={false}
                     />
                   </Field>
@@ -375,17 +496,17 @@ export function DavmailFields({
                     <input
                       className="fld mono"
                       placeholder="common（或企业租户 ID）"
-                      value={tenantId}
-                      onChange={(e) => setTenantId(e.target.value)}
+                      value={officialOidc.tenantId}
+                      onChange={(e) => updateOfficialField('tenantId', e.target.value)}
                       spellCheck={false}
                     />
                   </Field>
                   <Field label="Redirect URI（可选）">
                     <input
                       className="fld mono"
-                      placeholder={DEFAULT_NATIVE_REDIRECT}
-                      value={redirectUri}
-                      onChange={(e) => setRedirectUri(e.target.value)}
+                      placeholder={DAVMAIL_NATIVE_REDIRECT_URI}
+                      value={officialOidc.redirectUri}
+                      onChange={(e) => updateOfficialField('redirectUri', e.target.value)}
                       spellCheck={false}
                     />
                   </Field>
@@ -393,8 +514,8 @@ export function DavmailFields({
                     <input
                       className="fld mono"
                       placeholder="留空按默认 Graph 权限申请"
-                      value={scope}
-                      onChange={(e) => setScope(e.target.value)}
+                      value={officialOidc.scope}
+                      onChange={(e) => updateOfficialField('scope', e.target.value)}
                       spellCheck={false}
                     />
                   </Field>
@@ -462,7 +583,11 @@ export function DavmailFields({
 
           {managedStatus?.running ? (
             <div className="pt-1 space-y-2.5">
-              {managedStatus.config?.hasToken && !reauthOpen ? (
+              {!configMatches ? (
+                <Banner kind="warn" icon="alert">
+                  O365 配置已修改，请先点击上方「重新配置并重启」应用后再完成授权。
+                </Banner>
+              ) : authReady && !reauthOpen ? (
                 <Banner kind="info" icon="check">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <span>已完成 Microsoft 365 授权，可点击下方「开始同步」继续。</span>
@@ -478,13 +603,12 @@ export function DavmailFields({
               ) : (
                 <DavMailAuthFlow
                   variant="inline"
-                  mode={managedStatus.config?.hasToken ? 'reauth' : 'initial'}
+                  mode={authReady ? 'reauth' : 'initial'}
                   inputId="onboarding-davmail-auth-callback"
                   startAuth={startManagedAuth}
                   completeAuth={completeManagedAuth}
                   onSuccess={() => {
                     setReauthOpen(false)
-                    onManagedStateChange?.({ running: true, hasToken: true })
                     void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
                       .then((next) => {
                         if (isManagedStatus(next)) applyManagedStatus(next, true)
@@ -595,6 +719,14 @@ export function DavmailFields({
                     />
                   </Field>
                 </div>
+                <Field label="CalDAV Port" icon="calendar">
+                  <input
+                    className="fld mono"
+                    placeholder={DAVMAIL_EXTERNAL_DEFAULT_CALDAV_PORT}
+                    value={form.DAVMAIL_CALDAV_PORT ?? ''}
+                    onChange={(e) => set('DAVMAIL_CALDAV_PORT', e.target.value)}
+                  />
+                </Field>
               </div>
             )}
           </div>

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import secrets
 import sys
 import time
@@ -23,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 import typer
 
-from src.cli.exceptions import CliInvalidArgError
+from src.cli.exceptions import CliError, CliInvalidArgError
 from src.cli.output import apply_local_output as _apply_local_output
 from src.cli.output import emit, emit_cli_error
 from src.mail import davmail_reauth
@@ -86,6 +87,57 @@ def auth_start(
         emit(cli, data)
 
 
+def _read_env_file_values() -> dict[str, str]:
+    env_file_raw = (os.environ.get("MAILAGENT_ENV_FILE") or "").strip()
+    if not env_file_raw:
+        return {}
+    env_path = Path(env_file_raw)
+    if not env_path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        k, v = stripped.split("=", 1)
+        key = k.strip()
+        val = v.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1].strip()
+        if key:
+            values[key] = val
+    return values
+
+
+def _allow_managed_onboarding_first_run(cli: "CliContext") -> bool:
+    """Narrow first-run managed onboarding exception before MAILAGENT_CLI_API_KEY exists."""
+    configured = (
+        getattr(cli.cli_config, "mailagent_cli_api_key", "")
+        or os.environ.get("MAILAGENT_CLI_API_KEY", "")
+    ).strip()
+    if configured:
+        return False
+    if os.environ.get("MAILAGENT_MANAGED_ONBOARDING_AUTH") != "1":
+        return False
+    if not getattr(cli.cli_config, "davmail_managed", False):
+        return False
+    if _read_env_file_values().get("MAILAGENT_CLI_API_KEY", ""):
+        return False
+    props = davmail_reauth.properties_path(
+        davmail_reauth.resolve_davmail_root(cli.cli_config)
+    )
+    return props.parent.name == "config" and props.parent.parent.name == "davmail-managed"
+
+
+def _require_davmail_write_auth(cli: "CliContext") -> None:
+    if _allow_managed_onboarding_first_run(cli):
+        return
+    try:
+        cli.require_auth()
+    except CliError as exc:
+        raise emit_cli_error(cli, exc)
+
+
 @app.command("auth-complete")
 def auth_complete(
     ctx: typer.Context,
@@ -94,6 +146,7 @@ def auth_complete(
     """从 stdin 读取回调 URL/授权码，换取 token 并写入 token.dat，随后 IMAP LOGIN 验证。"""
     cli: "CliContext" = ctx.obj
     _apply_local_output(ctx, output)
+    _require_davmail_write_auth(cli)
     _ensure_davmail_backend(cli)
 
     callback = sys.stdin.read()
@@ -127,6 +180,19 @@ def auth_complete(
             sync_store=store,
         )
     )
+    if result.ok and store is not None:
+        from src.mail.sync_store_schema import normalize_account_email
+
+        env_vals = _read_env_file_values()
+        prev_email = normalize_account_email(env_vals.get("USER_EMAIL"))
+        target_email = normalize_account_email(getattr(cli.cli_config, "user_email", None))
+        if prev_email and target_email and prev_email != target_email:
+            if not normalize_account_email(store.get_state("marker_account")):
+                store.stamp_unowned_rows_for_account(prev_email)
+                store.set_state("marker_account", prev_email)
+            prev_backend = (env_vals.get("MAILAGENT_BACKEND") or "").strip()
+            if prev_backend and not (store.get_state("marker_backend") or "").strip():
+                store.set_state("marker_backend", prev_backend)
     data = {
         "ok": result.ok,
         "stage": result.stage,

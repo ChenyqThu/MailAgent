@@ -27,20 +27,33 @@ import {
 import { createConnection, createServer } from 'net'
 import { delimiter, dirname, join } from 'path'
 
-import type {
-  DavmailAuthPreset,
-  DavmailJavaInfo,
-  DavmailManagedConfigSummary,
-  DavmailManagedProgressEvent,
-  DavmailManagedSetupInput,
-  DavmailManagedSetupResult,
-  DavmailManagedStatus
+import {
+  DAVMAIL_NATIVE_REDIRECT_URI,
+  DAVMAIL_OFFICIAL_CLIENT_ID,
+  DAVMAIL_OOB_REDIRECT_URI,
+  DAVMAIL_OUTLOOK_CLIENT_ID,
+  computeOAuthConfigFingerprint,
+  normalizeAccountEmail,
+  type DavmailAuthPreset,
+  type DavmailJavaInfo,
+  type DavmailManagedConfigSummary,
+  type DavmailManagedProgressEvent,
+  type DavmailManagedSetupInput,
+  type DavmailManagedSetupResult,
+  type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
 
 import { rotateLogChain } from './backend_lifecycle'
 import { whichSync } from './bin_resolver'
 import { resolveDataRoot } from './db'
 import { writePatch } from './handlers/env'
+
+export {
+  DAVMAIL_OFFICIAL_CLIENT_ID,
+  DAVMAIL_OUTLOOK_CLIENT_ID,
+  DAVMAIL_NATIVE_REDIRECT_URI,
+  DAVMAIL_OOB_REDIRECT_URI
+}
 
 export const MANAGED_DAVMAIL_DIRNAME = 'davmail-managed'
 export const DAVMAIL_VERSION = '7.1.0-4498'
@@ -49,11 +62,6 @@ export const DAVMAIL_ZIP_URL =
 export const DAVMAIL_ZIP_SHA256 =
   'c007d3ac57e00d680c977c1b2d027d70ca7713dd734f69423ccd4bcb11c0cf54'
 
-export const DAVMAIL_OFFICIAL_CLIENT_ID = 'facd6cff-a294-4415-b59f-c5b01937d7bd'
-export const DAVMAIL_OUTLOOK_CLIENT_ID = 'd3590ed6-52b3-4102-aeff-aad2292ab01c'
-export const DAVMAIL_NATIVE_REDIRECT_URI =
-  'https://login.microsoftonline.com/common/oauth2/nativeclient'
-export const DAVMAIL_OOB_REDIRECT_URI = 'urn:ietf:wg:oauth:2.0:oob'
 export const DAVMAIL_MANAGED_MARKER = '-Dmailagent.managed=davmail'
 
 export const DEFAULT_MANAGED_PORTS = {
@@ -79,9 +87,29 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/** 规范化路径给 Java `.properties` 用（正斜杠避免 Windows `\U`/`\t` 被 Properties.load 转义）。 */
+function escapeJavaPropertiesChars(val: string): string {
+  let out = ''
+  for (let i = 0; i < val.length; i += 1) {
+    const code = val.charCodeAt(i)
+    if (code < 0x20 || code > 0x7e) {
+      out += `\\u${code.toString(16).padStart(4, '0')}`
+    } else {
+      out += val[i]
+    }
+  }
+  return out
+}
+
+function unescapeJavaPropertiesValue(val: string): string {
+  return val.replace(/\\u([0-9a-fA-F]{4})/g, (_m, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16))
+  )
+}
+
+/** 规范化路径给 Java `.properties` 用（正斜杠 + 非 ASCII `\uXXXX` 转义）。 */
 export function toJavaPropertiesPath(p: string): string {
-  return p.replace(/\\/g, '/')
+  const cleaned = p.replace(/[\r\n]/g, '').trim().replace(/\\/g, '/')
+  return escapeJavaPropertiesChars(cleaned)
 }
 
 /** 解析 `java -version` 输出的主版本号（如 `"21.0.5"` -> 21, `"1.8.0_392"` -> 8）。 */
@@ -118,7 +146,7 @@ export interface BuildDavmailPropsOptions {
 }
 
 function sanitizePropValue(val: string): string {
-  return val.replace(/[\r\n]/g, '').trim()
+  return escapeJavaPropertiesChars(val.replace(/[\r\n]/g, '').trim())
 }
 
 /** 生成内置托管 DavMail 的 `davmail.properties`（严格 ASCII、正斜杠路径、无行内 `#`）。 */
@@ -133,7 +161,7 @@ export function buildDavmailProperties(opts: BuildDavmailPropsOptions): string {
     'davmail.mode=O365Graph',
     'davmail.authentication=O365Manual',
     'davmail.graph.deltaSync=false',
-    `davmail.oauth.tokenFilePath=${toJavaPropertiesPath(sanitizePropValue(opts.tokenFilePath))}`
+    `davmail.oauth.tokenFilePath=${toJavaPropertiesPath(opts.tokenFilePath)}`
   ]
 
   if (opts.authPreset === 'official_oidc') {
@@ -167,7 +195,7 @@ export function buildDavmailProperties(opts: BuildDavmailPropsOptions): string {
     'log4j.logger.davmail=WARN',
     'log4j.logger.httpclient.wire=WARN',
     'log4j.logger.org.apache.commons.httpclient=WARN',
-    `davmail.logFilePath=${toJavaPropertiesPath(sanitizePropValue(opts.logFilePath))}`,
+    `davmail.logFilePath=${toJavaPropertiesPath(opts.logFilePath)}`,
     'davmail.logFileSize=10MB',
     'davmail.smtpStartTls=false',
     'davmail.imapStartTls=false',
@@ -187,11 +215,7 @@ function parseIntPort(raw: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 && n <= 65535 ? n : fallback
 }
 
-/** 从已有 `davmail.properties` 文本抽取展示用摘要。 */
-export function parseDavmailPropertiesSummary(
-  content: string,
-  hasToken: boolean
-): DavmailManagedConfigSummary {
+function parseDavmailPropertiesMap(content: string): Record<string, string> {
   const map: Record<string, string> = {}
   for (const rawLine of content.split(/\r?\n/)) {
     const trimmed = rawLine.trim()
@@ -199,9 +223,18 @@ export function parseDavmailPropertiesSummary(
     const eq = trimmed.indexOf('=')
     if (eq <= 0) continue
     const k = trimmed.slice(0, eq).trim()
-    const v = trimmed.slice(eq + 1).trim()
+    const v = unescapeJavaPropertiesValue(trimmed.slice(eq + 1).trim())
     map[k] = v
   }
+  return map
+}
+
+/** 从已有 `davmail.properties` 文本抽取展示用摘要。 */
+export function parseDavmailPropertiesSummary(
+  content: string,
+  hasToken: boolean
+): DavmailManagedConfigSummary {
+  const map = parseDavmailPropertiesMap(content)
   const enableOidc = map['davmail.enableOidc']?.toLowerCase()
   const clientId = map['davmail.oauth.clientId']
   let authPreset: DavmailAuthPreset | undefined
@@ -322,6 +355,27 @@ function findDavmailStageRoot(dir: string, depth = 0): string | null {
   return null
 }
 
+export interface DavmailPendingActivation {
+  targetAccount: string
+  configFingerprint: string
+  envPatch: Record<string, string>
+  updatedAt: number
+}
+
+export interface DavmailAuthState {
+  verifiedAccount: string | null
+  verifiedConfigFingerprint: string | null
+  verifiedAt: number | null
+  pendingActivation: DavmailPendingActivation | null
+}
+
+const EMPTY_AUTH_STATE: DavmailAuthState = {
+  verifiedAccount: null,
+  verifiedConfigFingerprint: null,
+  verifiedAt: null,
+  pendingActivation: null
+}
+
 export interface DavMailManagerDeps {
   resolveRoot?: () => string
   fetchFn?: typeof fetch
@@ -329,6 +383,7 @@ export interface DavMailManagerDeps {
   tcpProbe?: (host: string, port: number, timeoutMs?: number) => Promise<boolean>
   detectJavaOverride?: () => DavmailJavaInfo
   spawnFn?: typeof spawn
+  createWriteStreamFn?: typeof createWriteStream
 }
 
 export class DavMailManager {
@@ -338,6 +393,7 @@ export class DavMailManager {
   private readonly tcpProbeFn: (host: string, port: number, timeoutMs?: number) => Promise<boolean>
   private readonly detectJavaOverride?: () => DavmailJavaInfo
   private readonly spawnFn: typeof spawn
+  private readonly createWriteStreamFn: typeof createWriteStream
 
   private child: ChildProcess | null = null
   private logStream: WriteStream | null = null
@@ -346,6 +402,7 @@ export class DavMailManager {
   private restartAttempts = 0
   private restartTimer: NodeJS.Timeout | null = null
   private setupInFlight = false
+  private stopInFlight: Promise<void> | null = null
 
   constructor(deps: DavMailManagerDeps = {}) {
     this.customResolveRoot = deps.resolveRoot
@@ -354,6 +411,7 @@ export class DavMailManager {
     this.tcpProbeFn = deps.tcpProbe ?? tcpConnectProbe
     this.detectJavaOverride = deps.detectJavaOverride
     this.spawnFn = deps.spawnFn ?? spawn
+    this.createWriteStreamFn = deps.createWriteStreamFn ?? createWriteStream
   }
 
   resolveRoot(): string {
@@ -380,11 +438,20 @@ export class DavMailManager {
     return join(this.resolveRoot(), 'config', 'davmail.properties')
   }
 
+  authStatePath(): string {
+    return join(this.resolveRoot(), 'config', 'auth-state.json')
+  }
+
   cipherKeyPath(): string {
     return join(this.resolveRoot(), 'config', 'cipher.key')
   }
 
-  tokenFilePath(): string {
+  tokenFilePath(userEmail?: string): string {
+    const norm = normalizeAccountEmail(userEmail)
+    if (norm) {
+      const hash = createHash('sha256').update(norm).digest('hex').slice(0, 16)
+      return join(this.resolveRoot(), 'token', hash, 'token.dat')
+    }
     return join(this.resolveRoot(), 'token', 'token.dat')
   }
 
@@ -392,12 +459,73 @@ export class DavMailManager {
     return join(this.resolveRoot(), 'logs', 'davmail.log')
   }
 
+  private readAuthState(): DavmailAuthState {
+    const statePath = this.authStatePath()
+    if (!existsSync(statePath)) return { ...EMPTY_AUTH_STATE }
+    try {
+      const raw = JSON.parse(readFileSync(statePath, 'utf8')) as Partial<DavmailAuthState>
+      const pa = raw.pendingActivation
+      const pendingActivation =
+        pa &&
+        typeof pa === 'object' &&
+        typeof pa.targetAccount === 'string' &&
+        typeof pa.configFingerprint === 'string' &&
+        pa.envPatch &&
+        typeof pa.envPatch === 'object'
+          ? {
+              targetAccount: normalizeAccountEmail(pa.targetAccount),
+              configFingerprint: pa.configFingerprint,
+              envPatch: Object.fromEntries(
+                Object.entries(pa.envPatch).filter(
+                  (entry): entry is [string, string] => typeof entry[1] === 'string'
+                )
+              ),
+              updatedAt: typeof pa.updatedAt === 'number' ? pa.updatedAt : Date.now()
+            }
+          : null
+      return {
+        verifiedAccount:
+          typeof raw.verifiedAccount === 'string' ? normalizeAccountEmail(raw.verifiedAccount) || null : null,
+        verifiedConfigFingerprint:
+          typeof raw.verifiedConfigFingerprint === 'string' && raw.verifiedConfigFingerprint
+            ? raw.verifiedConfigFingerprint
+            : null,
+        verifiedAt: typeof raw.verifiedAt === 'number' ? raw.verifiedAt : null,
+        pendingActivation
+      }
+    } catch {
+      return { ...EMPTY_AUTH_STATE }
+    }
+  }
+
+  private writeAuthState(state: DavmailAuthState): void {
+    const statePath = this.authStatePath()
+    mkdirSync(dirname(statePath), { recursive: true })
+    const tmpPath = `${statePath}.tmp`
+    writeFileSync(tmpPath, `${JSON.stringify(state, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600
+    })
+    renameSync(tmpPath, statePath)
+    try {
+      chmodSync(statePath, 0o600)
+    } catch {
+      /* Windows ignores POSIX chmod */
+    }
+  }
+
   isInstalled(): boolean {
     return existsSync(this.jarPath()) && existsSync(this.libDir())
   }
 
   isRunning(): boolean {
-    return Boolean(this.child && !this.child.killed && this.child.exitCode === null)
+    return Boolean(
+      this.child &&
+        !this.stopInFlight &&
+        !this.child.killed &&
+        this.child.exitCode === null &&
+        this.child.signalCode == null
+    )
   }
 
   private probeJavaCandidate(binPath: string, source: 'managed' | 'system'): DavmailJavaInfo | null {
@@ -546,30 +674,63 @@ export class DavMailManager {
     const totalBytes = Number.parseInt(resp.headers.get('content-length') ?? '0', 10)
     let received = 0
     const hash = createHash('sha256')
-    const out = createWriteStream(tmpPath, { mode: 0o600 })
+    const out = this.createWriteStreamFn(tmpPath, { mode: 0o600 })
+    let streamError: Error | null = null
+    const captureStreamError = (err: Error): void => {
+      if (!streamError) streamError = err
+    }
+    out.on('error', captureStreamError)
 
     try {
       const reader = resp.body.getReader()
       for (;;) {
+        if (streamError) throw streamError
         const { done, value } = await reader.read()
         if (done) break
+        if (streamError) throw streamError
         if (!value || value.byteLength === 0) continue
         hash.update(value)
         received += value.byteLength
         if (!out.write(value)) {
-          await new Promise<void>((resolve) => out.once('drain', resolve))
+          await new Promise<void>((resolve, reject) => {
+            if (streamError) {
+              reject(streamError)
+              return
+            }
+            const cleanup = (): void => {
+              out.removeListener('drain', onDrain)
+              out.removeListener('error', onErr)
+            }
+            const onDrain = (): void => {
+              cleanup()
+              if (streamError) reject(streamError)
+              else resolve()
+            }
+            const onErr = (err: Error): void => {
+              cleanup()
+              reject(err)
+            }
+            out.once('drain', onDrain)
+            out.once('error', onErr)
+          })
         }
         if (totalBytes > 0 && onProgress) {
           const pct = Math.min(99, Math.round((received / totalBytes) * 100))
           onProgress({ stage, message: `${label} (${pct}%)`, percent: pct })
         }
       }
+      if (streamError) throw streamError
       await new Promise<void>((resolve, reject) => {
+        if (streamError) {
+          reject(streamError)
+          return
+        }
         const onErr = (err: Error): void => reject(err)
         out.once('error', onErr)
         out.end(() => {
           out.removeListener('error', onErr)
-          resolve()
+          if (streamError) reject(streamError)
+          else resolve()
         })
       })
       const actual = hash.digest('hex').toLowerCase()
@@ -585,6 +746,8 @@ export class DavMailManager {
       }
       rmSync(tmpPath, { force: true })
       throw err
+    } finally {
+      out.removeListener('error', captureStreamError)
     }
   }
 
@@ -649,6 +812,7 @@ export class DavMailManager {
       throw new Error('Adoptium API 未返回有效的 JRE 安装包信息')
     }
 
+    mkdirSync(this.resolveRoot(), { recursive: true })
     const tmpRoot = mkdtempSync(join(this.resolveRoot(), '.jre-stage-'))
     const ext = pkg.name?.endsWith('.zip') ? '.zip' : '.tar.gz'
     const archivePath = join(tmpRoot, `jre${ext}`)
@@ -727,24 +891,31 @@ export class DavMailManager {
   }
 
   readConfigSummary(): DavmailManagedConfigSummary {
-    const tokenExists = existsSync(this.tokenFilePath())
     const propsPath = this.propertiesPath()
     if (!existsSync(propsPath)) {
       return {
         imapPort: DEFAULT_MANAGED_PORTS.imapPort,
         smtpPort: DEFAULT_MANAGED_PORTS.smtpPort,
         caldavPort: DEFAULT_MANAGED_PORTS.caldavPort,
-        hasToken: tokenExists
+        hasToken: existsSync(this.tokenFilePath())
       }
     }
     try {
-      return parseDavmailPropertiesSummary(readFileSync(propsPath, 'utf8'), tokenExists)
+      const content = readFileSync(propsPath, 'utf8')
+      const map = parseDavmailPropertiesMap(content)
+      const tokenPath = map['davmail.oauth.tokenFilePath'] || this.tokenFilePath()
+      const tokenExists = existsSync(tokenPath)
+      const summary = parseDavmailPropertiesSummary(content, tokenExists)
+      return {
+        ...summary,
+        configFingerprint: computeOAuthConfigFingerprint(summary)
+      }
     } catch {
       return {
         imapPort: DEFAULT_MANAGED_PORTS.imapPort,
         smtpPort: DEFAULT_MANAGED_PORTS.smtpPort,
         caldavPort: DEFAULT_MANAGED_PORTS.caldavPort,
-        hasToken: tokenExists
+        hasToken: existsSync(this.tokenFilePath())
       }
     }
   }
@@ -964,31 +1135,44 @@ export class DavMailManager {
   }
 
   async stop(): Promise<void> {
-    this.intentionallyStopped = true
-    if (this.restartTimer) {
-      clearTimeout(this.restartTimer)
-      this.restartTimer = null
-    }
-    const proc = this.child
-    if (!proc || proc.killed || proc.exitCode !== null) {
+    if (this.stopInFlight) return this.stopInFlight
+    const task = (async (): Promise<void> => {
+      this.intentionallyStopped = true
+      if (this.restartTimer) {
+        clearTimeout(this.restartTimer)
+        this.restartTimer = null
+      }
+      const proc = this.child
+      if (!proc || proc.exitCode !== null || proc.signalCode != null) {
+        this.child = null
+        this.closeLogStream()
+        return
+      }
+      const exited = new Promise<void>((resolve) => {
+        proc.once('exit', () => resolve())
+      })
+      if (proc.exitCode === null && proc.signalCode == null) {
+        proc.kill('SIGTERM')
+      }
+      const timedOut = await Promise.race([
+        exited.then(() => false),
+        delay(STOP_GRACE_MS).then(() => true)
+      ])
+      if (timedOut && proc.exitCode === null && proc.signalCode == null) {
+        proc.kill('SIGKILL')
+        await Promise.race([exited, delay(SIGKILL_WAIT_MS)])
+      }
       this.child = null
       this.closeLogStream()
-      return
+    })()
+    this.stopInFlight = task
+    try {
+      await task
+    } finally {
+      if (this.stopInFlight === task) {
+        this.stopInFlight = null
+      }
     }
-    const exited = new Promise<void>((resolve) => {
-      proc.once('exit', () => resolve())
-    })
-    proc.kill('SIGTERM')
-    const timedOut = await Promise.race([
-      exited.then(() => false),
-      delay(STOP_GRACE_MS).then(() => true)
-    ])
-    if (timedOut) {
-      proc.kill('SIGKILL')
-      await Promise.race([exited, delay(SIGKILL_WAIT_MS)])
-    }
-    this.child = null
-    this.closeLogStream()
   }
 
   async restart(): Promise<boolean> {
@@ -1001,6 +1185,12 @@ export class DavMailManager {
     const java = this.detectJava()
     const installed = this.isInstalled()
     const running = this.isRunning()
+    const authState = this.readAuthState()
+    const verifiedAccount =
+      authState.verifiedAccount && existsSync(this.tokenFilePath(authState.verifiedAccount))
+        ? authState.verifiedAccount
+        : null
+    const verifiedConfigFingerprint = verifiedAccount ? authState.verifiedConfigFingerprint : null
 
     let imapReachable = false
     let smtpReachable = false
@@ -1035,8 +1225,65 @@ export class DavMailManager {
         imapReachable,
         smtpReachable
       },
-      externalBridgeUp: !running && imapReachable && smtpReachable
+      externalBridgeUp: !running && imapReachable && smtpReachable,
+      verifiedAccount,
+      verifiedConfigFingerprint,
+      pendingActivation: Boolean(authState.pendingActivation)
     }
+  }
+
+  hasPendingActivationFor(userEmail: string, configFingerprint?: string): boolean {
+    const normEmail = normalizeAccountEmail(userEmail)
+    if (!normEmail) return false
+    const pending = this.readAuthState().pendingActivation
+    if (!pending) return false
+    if (pending.targetAccount && pending.targetAccount !== normEmail) return false
+    if (configFingerprint && pending.configFingerprint !== configFingerprint) return false
+    return true
+  }
+
+  recordAuthVerifiedAndCommit(
+    userEmail: string,
+    configFingerprint?: string
+  ):
+    | { ok: true; committed: boolean; restartRequired: boolean }
+    | { ok: false; error: { code: string; message: string } } {
+    const normEmail = normalizeAccountEmail(userEmail)
+    const summary = this.readConfigSummary()
+    const effectiveFp =
+      configFingerprint || summary.configFingerprint || computeOAuthConfigFingerprint(summary)
+    const prevState = this.readAuthState()
+    const pending = prevState.pendingActivation
+    const pendingMatches =
+      Boolean(pending) &&
+      (!pending!.targetAccount || pending!.targetAccount === normEmail) &&
+      pending!.configFingerprint === effectiveFp
+
+    let committed = false
+    let restartRequired = false
+    if (pendingMatches && pending) {
+      const patchToWrite: Record<string, string> = { ...pending.envPatch }
+      if (!patchToWrite.USER_EMAIL && userEmail.trim()) {
+        patchToWrite.USER_EMAIL = userEmail.trim()
+      }
+      const res = writePatch(patchToWrite)
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: res.error ?? { code: 'E_ENV_WRITE', message: '写入 .env 配置失败' }
+        }
+      }
+      committed = true
+      restartRequired = res.restartRequired
+    }
+
+    this.writeAuthState({
+      verifiedAccount: normEmail || null,
+      verifiedConfigFingerprint: effectiveFp,
+      verifiedAt: Date.now(),
+      pendingActivation: null
+    })
+    return { ok: true, committed, restartRequired }
   }
 
   async setup(
@@ -1072,6 +1319,10 @@ export class DavMailManager {
         caldavPort: input.caldavPort ?? currentSummary.caldavPort
       })
 
+      const targetEmail = normalizeAccountEmail(input.userEmail)
+      const activeTokenPath = this.tokenFilePath(targetEmail || undefined)
+      const targetFingerprint = computeOAuthConfigFingerprint(input)
+
       const cipherKey = this.ensureCipherKey()
       const envLimit = Number.parseInt(process.env.DAVMAIL_FOLDER_SIZE_LIMIT ?? '', 10)
       const folderSizeLimit = Number.isFinite(envLimit) && envLimit > 0 ? envLimit : 500
@@ -1084,13 +1335,13 @@ export class DavMailManager {
         imapPort: ports.imapPort,
         smtpPort: ports.smtpPort,
         caldavPort: ports.caldavPort,
-        tokenFilePath: this.tokenFilePath(),
+        tokenFilePath: activeTokenPath,
         logFilePath: this.logFilePath(),
         folderSizeLimit
       })
 
       mkdirSync(dirname(this.propertiesPath()), { recursive: true })
-      mkdirSync(dirname(this.tokenFilePath()), { recursive: true })
+      mkdirSync(dirname(activeTokenPath), { recursive: true })
       mkdirSync(dirname(this.logFilePath()), { recursive: true })
       writeFileSync(this.propertiesPath(), propsText, { encoding: 'utf8', mode: 0o600 })
 
@@ -1103,8 +1354,16 @@ export class DavMailManager {
         return { ok: false, error: { code: 'E_START_TIMEOUT', message: msg } }
       }
 
-      let restartRequired = false
-      if (input.commitToEnv) {
+      const prevState = this.readAuthState()
+      const alreadyVerified = Boolean(
+        targetEmail &&
+          existsSync(activeTokenPath) &&
+          prevState.verifiedAccount === targetEmail &&
+          prevState.verifiedConfigFingerprint === targetFingerprint
+      )
+
+      const trimmedEmail = input.userEmail?.trim()
+      const buildEnvPatch = (): Record<string, string> => {
         const patch: Record<string, string> = {
           MAILAGENT_BACKEND: 'davmail',
           DAVMAIL_MANAGED: 'true',
@@ -1115,23 +1374,52 @@ export class DavMailManager {
           DAVMAIL_POC_MODE: 'false',
           DAVMAIL_POC_CIPHER_KEY: cipherKey
         }
-        const trimmedEmail = input.userEmail?.trim()
         if (trimmedEmail) {
           patch.USER_EMAIL = trimmedEmail
         }
-        const res = writePatch(patch)
-        if (!res.ok) {
-          return {
-            ok: false,
-            error: res.error ?? { code: 'E_ENV_WRITE', message: '写入 .env 配置失败' }
+        return patch
+      }
+
+      let restartRequired = false
+      let pendingAuth = false
+
+      if (alreadyVerified) {
+        if (input.commitToEnv) {
+          const res = writePatch(buildEnvPatch())
+          if (!res.ok) {
+            return {
+              ok: false,
+              error: res.error ?? { code: 'E_ENV_WRITE', message: '写入 .env 配置失败' }
+            }
           }
+          restartRequired = res.restartRequired
         }
-        restartRequired = res.restartRequired
+        this.writeAuthState({
+          verifiedAccount: targetEmail,
+          verifiedConfigFingerprint: targetFingerprint,
+          verifiedAt: prevState.verifiedAt ?? Date.now(),
+          pendingActivation: null
+        })
+      } else {
+        pendingAuth = true
+        this.writeAuthState({
+          verifiedAccount: null,
+          verifiedConfigFingerprint: null,
+          verifiedAt: null,
+          pendingActivation: input.commitToEnv
+            ? {
+                targetAccount: targetEmail,
+                configFingerprint: targetFingerprint,
+                envPatch: buildEnvPatch(),
+                updatedAt: Date.now()
+              }
+            : null
+        })
       }
 
       const status = await this.getStatus()
       onProgress?.({ stage: 'ready', message: '内置 DavMail 已就绪' })
-      return { ok: true, status, restartRequired }
+      return { ok: true, status, restartRequired, pendingAuth }
     } catch (err) {
       const msg = (err as Error).message || '部署内置 DavMail 失败'
       onProgress?.({ stage: 'error', message: msg })

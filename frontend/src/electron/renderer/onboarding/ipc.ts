@@ -84,6 +84,7 @@ export interface DetectDavmailResult {
     host?: string
     imapPort?: number
     smtpPort?: number
+    caldavPort?: number
     pocMode?: boolean
     hasCipher?: boolean
     userEmail?: string

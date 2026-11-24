@@ -55,6 +55,7 @@ from src.mail.mailbox_semantics import (
     is_sent_mailbox,
     sql_in_predicate,
 )
+from src.mail.sync_store_schema import has_account_email_column, normalize_account_email
 from src.mail.backend.types import (
     BackendOrigin,
     DraftAppendResult,
@@ -174,13 +175,17 @@ def _parse_imap_date_floor(imap_date: str) -> Optional[datetime]:
         return None
 
 
-def _filter_parsed_by_since(items: list[dict], floor_dt: Optional[datetime]) -> list[dict]:
-    """按 SINCE 日期下界过滤 _parse_batch_headers 结果；读不出日期时保留（宁多勿漏）。"""
+def _filter_parsed_by_since(
+    items: list[dict], floor_dt: Optional[datetime], *, use_internal_date: bool = False
+) -> list[dict]:
+    """按 SINCE/SENTSINCE 日期下界过滤 _parse_batch_headers 结果；读不出日期时保留（宁多勿漏）。"""
     if floor_dt is None:
         return items
     kept: list[dict] = []
     for item in items:
-        raw_dt = item.get("date_received")
+        raw_dt = (
+            item.get("_internal_date") if use_internal_date else None
+        ) or item.get("date_received")
         if isinstance(raw_dt, datetime):
             dt = raw_dt if raw_dt.tzinfo else raw_dt.replace(tzinfo=timezone.utc)
         else:
@@ -361,6 +366,22 @@ def _lowest_visible_uid(imap) -> Optional[int]:
         return None
 
 
+def _extract_internaldate_dt(raw: object) -> Optional[datetime]:
+    """Parse an IMAP `INTERNALDATE "..."` token into a UTC-aware datetime."""
+    try:
+        if isinstance(raw, tuple):
+            raw = raw[0] if raw else ""
+        if isinstance(raw, (bytes, bytearray)):
+            raw = raw.decode("utf-8", errors="replace")
+        m = re.search(r'INTERNALDATE\s+"([^"]+)"', str(raw))
+        if not m:
+            return None
+        dt = parsedate_to_datetime(m.group(1).replace("-", " ", 2))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
 def _oldest_visible_internaldate(imap) -> Optional[datetime]:
     """SELECT 后取视图内**最老一封**的 INTERNALDATE —— 对账完整性闸的判据。
 
@@ -379,18 +400,7 @@ def _oldest_visible_internaldate(imap) -> Optional[datetime]:
         typ, data = imap.fetch("1", "(INTERNALDATE)")
         if typ != "OK" or not data or not data[0]:
             return None
-        raw = data[0]
-        if isinstance(raw, tuple):
-            raw = raw[0]
-        if isinstance(raw, (bytes, bytearray)):
-            raw = raw.decode("utf-8", errors="replace")
-        m = re.search(r'INTERNALDATE\s+"([^"]+)"', str(raw))
-        if not m:
-            return None
-        from email.utils import parsedate_to_datetime as _pdt
-        # IMAP INTERNALDATE: "11-Aug-2026 18:41:17 +0000" → RFC822 可解析形态
-        dt = _pdt(m.group(1).replace("-", " ", 2))
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return _extract_internaldate_dt(data[0])
     except Exception:
         return None
 
@@ -529,6 +539,25 @@ class DavMailBackend(IMailBackend):
         # davmail radar 内存缓存 marker (sync_store 持久化由 NewWatcher 通过
         # sync_store.set_last_max_row_id 完成, 跟 AppleScript 模式一致路径)
         self._cached_marker: Optional[int] = None
+
+    def _active_account(self) -> Optional[str]:
+        cfg = getattr(self, "cfg", None)
+        return normalize_account_email(getattr(cfg, "user_email", None))
+
+    def _record_matches_active_account(self, record: dict, *, op: str) -> bool:
+        """v76 账户守卫：拒绝拿另一个账户的历史行去新邮箱 UID FETCH / UID STORE。"""
+        active = self._active_account()
+        if not active or not isinstance(record, dict):
+            return True
+        row_acct = normalize_account_email(record.get("account_email"))
+        if row_acct and row_acct != active:
+            logger.warning(
+                f"[davmail-backend] account mismatch in {op}: "
+                f"row account={row_acct!r} != active={active!r} "
+                f"(internal_id={record.get('internal_id')})"
+            )
+            return False
+        return True
 
     @staticmethod
     def _parse_custom_folders(cfg: "Config") -> list[str]:
@@ -681,6 +710,8 @@ class DavMailBackend(IMailBackend):
         if not record:
             logger.warning(f"[davmail-backend] internal_id={internal_id} not in sync_store")
             return None
+        if not self._record_matches_active_account(record, op="fetch_email_by_id"):
+            return None
 
         imap_box = self._resolve_imap_box(mailbox or record.get("mailbox"))
         imap_uid_raw = record.get("imap_uid")
@@ -816,17 +847,38 @@ class DavMailBackend(IMailBackend):
         db_path = self.cfg.sync_store_db_path
         with _sql.connect(db_path, timeout=5.0) as conn:
             conn.execute("PRAGMA busy_timeout = 5000")
-            if imap_uv is not None:
-                conn.execute(
-                    "UPDATE email_metadata SET imap_uid = ?, imap_uidvalidity = ? "
-                    "WHERE internal_id = ?",
-                    (int(imap_uid), int(imap_uv), int(internal_id)),
-                )
+            active_acct = (
+                self._active_account() if has_account_email_column(conn) else None
+            )
+            if active_acct:
+                if imap_uv is not None:
+                    conn.execute(
+                        "UPDATE email_metadata SET imap_uid = ?, imap_uidvalidity = ?, "
+                        "account_email = COALESCE(account_email, ?) "
+                        "WHERE internal_id = ? "
+                        "AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)",
+                        (int(imap_uid), int(imap_uv), active_acct, int(internal_id), active_acct),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE email_metadata SET imap_uid = ?, "
+                        "account_email = COALESCE(account_email, ?) "
+                        "WHERE internal_id = ? "
+                        "AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)",
+                        (int(imap_uid), active_acct, int(internal_id), active_acct),
+                    )
             else:
-                conn.execute(
-                    "UPDATE email_metadata SET imap_uid = ? WHERE internal_id = ?",
-                    (int(imap_uid), int(internal_id)),
-                )
+                if imap_uv is not None:
+                    conn.execute(
+                        "UPDATE email_metadata SET imap_uid = ?, imap_uidvalidity = ? "
+                        "WHERE internal_id = ?",
+                        (int(imap_uid), int(imap_uv), int(internal_id)),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE email_metadata SET imap_uid = ? WHERE internal_id = ?",
+                        (int(imap_uid), int(internal_id)),
+                    )
             conn.commit()
 
     def fetch_recent(
@@ -952,6 +1004,8 @@ class DavMailBackend(IMailBackend):
                 f"[davmail-backend] _store_flag: record not found for "
                 f"identifier={identifier!r} (type={type(identifier).__name__})"
             )
+            return False
+        if not self._record_matches_active_account(record, op="_store_flag"):
             return False
         internal_id = record.get("internal_id") if isinstance(record, dict) else None
         imap_box = self._resolve_imap_box(mailbox or record.get("mailbox"))
@@ -1199,6 +1253,7 @@ class DavMailBackend(IMailBackend):
             day_s = hint_utc.strftime("%d-%b-%Y")
             since_s = (hint_utc - timedelta(days=1)).strftime("%d-%b-%Y")
             before_s = (hint_utc + timedelta(days=2)).strftime("%d-%b-%Y")
+            typ, data = None, None
             try:
                 typ, data = imap.uid(
                     "search", None,
@@ -1207,48 +1262,48 @@ class DavMailBackend(IMailBackend):
                 )
             except Exception as e:
                 logger.warning(
-                    f"[davmail-backend] UID SEARCH SINCE/HEADER failed for {mid_clean[:60]!r}: {e}"
+                    f"[davmail-backend] UID SEARCH SINCE/HEADER failed for {mid_clean[:60]!r}: {e}; "
+                    "falling back to unrestricted HEADER search"
                 )
-                return None
             if typ == "OK" and data and data[0]:
                 try:
                     return int(data[0].split()[0])
                 except Exception:
-                    return None
-            if typ != "OK":
-                return None
+                    pass
+            elif typ == "OK":
+                day_uids: list[bytes] = []
+                try:
+                    typ_day, data_day = imap.uid("search", None, "ON", day_s)
+                    if typ_day == "OK" and data_day and data_day[0]:
+                        day_uids = data_day[0].split()
+                except Exception as e:
+                    logger.debug(f"[davmail-backend] UID SEARCH ON {day_s} failed: {e}")
+                if 0 < len(day_uids) <= 200:
+                    hit = DavMailBackend._scan_uids_for_message_id(imap, day_uids, target)
+                    if hit is not None:
+                        return hit
 
-            day_uids: list[bytes] = []
-            try:
-                typ_day, data_day = imap.uid("search", None, "ON", day_s)
-                if typ_day == "OK" and data_day and data_day[0]:
-                    day_uids = data_day[0].split()
-            except Exception as e:
-                logger.debug(f"[davmail-backend] UID SEARCH ON {day_s} failed: {e}")
-            if 0 < len(day_uids) <= 200:
-                hit = DavMailBackend._scan_uids_for_message_id(imap, day_uids, target)
-                if hit is not None:
-                    return hit
-
-            day_set = set(day_uids)
-            try:
-                typ_win, data_win = imap.uid(
-                    "search", None, "SINCE", since_s, "BEFORE", before_s
-                )
-                win_uids = (
-                    data_win[0].split()
-                    if typ_win == "OK" and data_win and data_win[0]
-                    else []
-                )
-            except Exception as e:
-                logger.debug(
-                    f"[davmail-backend] UID SEARCH SINCE {since_s} BEFORE {before_s} failed: {e}"
-                )
-                return None
-            extra_uids = [u for u in win_uids if u not in day_set]
-            if 0 < len(extra_uids) <= 200:
-                return DavMailBackend._scan_uids_for_message_id(imap, extra_uids, target)
-            return None
+                day_set = set(day_uids)
+                win_uids: list[bytes] = []
+                try:
+                    typ_win, data_win = imap.uid(
+                        "search", None, "SINCE", since_s, "BEFORE", before_s
+                    )
+                    if typ_win == "OK" and data_win and data_win[0]:
+                        win_uids = data_win[0].split()
+                except Exception as e:
+                    logger.debug(
+                        f"[davmail-backend] UID SEARCH SINCE {since_s} BEFORE {before_s} failed: {e}"
+                    )
+                extra_uids = [u for u in win_uids if u not in day_set]
+                if 0 < len(extra_uids) <= 200:
+                    hit = DavMailBackend._scan_uids_for_message_id(imap, extra_uids, target)
+                    if hit is not None:
+                        return hit
+            logger.debug(
+                f"[davmail-backend] date-hint lookup missed for {mid_clean[:60]!r}; "
+                "falling back to unrestricted HEADER search"
+            )
 
         try:
             typ, data = imap.uid("search", None, "HEADER", "Message-ID", quoted)
@@ -1742,8 +1797,9 @@ class DavMailBackend(IMailBackend):
         imap_folder: str,
         mailbox_label: str,
     ) -> list[dict]:
-        """为 _parse_batch_headers 产物分配 internal_id 并补齐 backend_origin / mailbox。"""
+        """为 _parse_batch_headers 产物分配 internal_id 并补齐 backend_origin / mailbox / account_email。"""
         out: list[dict] = []
+        active_acct = self._active_account()
         for item in parsed:
             try:
                 item["internal_id"] = self.sync_store.allocate_davmail_internal_id()
@@ -1753,8 +1809,11 @@ class DavMailBackend(IMailBackend):
                     f"allocate_davmail_internal_id failed for "
                     f"imap_uid={item.get('imap_uid')} folder={imap_folder!r}: {e}"
                 ) from e
+            item.pop("_internal_date", None)
             item["backend_origin"] = "davmail"
             item["mailbox"] = mailbox_label
+            if active_acct:
+                item["account_email"] = active_acct
             out.append(item)
         return out
 
@@ -1883,7 +1942,9 @@ class DavMailBackend(IMailBackend):
                             f"from {len(fb_uids)} UIDs (missing {len(fb_uids) - len(fb_parsed)})"
                         )
                     filtered = _filter_parsed_by_since(
-                        fb_parsed, _parse_imap_date_floor(arg)
+                        fb_parsed,
+                        _parse_imap_date_floor(arg),
+                        use_internal_date=(key == "SINCE"),
                     )
                     out = self._finalize_folder_items(
                         filtered, imap_folder=imap_folder, mailbox_label=mailbox_label
@@ -2139,8 +2200,11 @@ class DavMailBackend(IMailBackend):
             # 本地指纹 (全集, **不按 date 窗口** —— 见该方法 docstring: 本地
             # date_received 来自 Date header, 与远端 INTERNALDATE 不同源, 拿它当
             # 集合边界会把"Date 很老但最近才进 INBOX"的邮件常态误判成缺失)。
+            active_acct = self._active_account()
             known_msgids, known_uid_pairs = (
-                self.sync_store.get_inbox_reconcile_fingerprints()
+                self.sync_store.get_inbox_reconcile_fingerprints(account_email=active_acct)
+                if active_acct
+                else self.sync_store.get_inbox_reconcile_fingerprints()
             )
 
             missing: list[dict] = []
@@ -2209,6 +2273,8 @@ class DavMailBackend(IMailBackend):
                     item["backend_origin"] = "davmail"
                     item["mailbox"] = INBOX_LABEL
                     item["ingest_reason"] = "inbox_reconcile"
+                    if active_acct:
+                        item["account_email"] = active_acct
                     missing.append(item)
 
             return InboxReconcileResult(
@@ -2269,6 +2335,8 @@ class DavMailBackend(IMailBackend):
         empty_msgid = 0
         seen_msgids: set[str] = set()
 
+        active_acct = self._active_account()
+
         def _absorb(rows: list[dict], label: str) -> None:
             nonlocal empty_msgid
             for row in rows:
@@ -2285,6 +2353,8 @@ class DavMailBackend(IMailBackend):
                 seen_msgids.add(mid)
                 row["backend_origin"] = "davmail"
                 row["mailbox"] = label
+                if active_acct:
+                    row["account_email"] = active_acct
                 items.append(row)
 
         with imap_session(self.cfg, timeout=120) as imap:
@@ -2529,12 +2599,19 @@ class DavMailBackend(IMailBackend):
         try:
             conn = sqlite3.connect(str(self.sync_store.db_path), timeout=10.0)
             try:
-                rows = conn.execute(
+                active_acct = (
+                    self._active_account() if has_account_email_column(conn) else None
+                )
+                sql = (
                     "SELECT imap_uid, internal_id FROM email_metadata "
                     "WHERE mailbox = ? AND backend_origin = 'davmail' "
-                    "AND imap_uid IS NOT NULL",
-                    (mailbox_label,),
-                ).fetchall()
+                    "AND imap_uid IS NOT NULL"
+                )
+                params: list = [mailbox_label]
+                if active_acct:
+                    sql += " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+                    params.append(active_acct)
+                rows = conn.execute(sql, params).fetchall()
                 return {int(r[0]): int(r[1]) for r in rows}
             finally:
                 conn.close()
@@ -2549,12 +2626,19 @@ class DavMailBackend(IMailBackend):
         try:
             conn = sqlite3.connect(str(self.sync_store.db_path), timeout=10.0)
             try:
-                rows = conn.execute(
+                active_acct = (
+                    self._active_account() if has_account_email_column(conn) else None
+                )
+                sql = (
                     "SELECT message_id, internal_id FROM email_metadata "
                     "WHERE mailbox = ? AND backend_origin = 'davmail' "
-                    "AND message_id IS NOT NULL AND message_id != ''",
-                    (mailbox_label,),
-                ).fetchall()
+                    "AND message_id IS NOT NULL AND message_id != ''"
+                )
+                params: list = [mailbox_label]
+                if active_acct:
+                    sql += " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+                    params.append(active_acct)
+                rows = conn.execute(sql, params).fetchall()
                 return {str(r[0]): int(r[1]) for r in rows}
             finally:
                 conn.close()
@@ -2682,24 +2766,28 @@ class DavMailBackend(IMailBackend):
         合法当前邮件 uid 必 < uidnext, 钳制永不误排)。
         """
         try:
-            # issue #42 §3.1: 游标按 SENT_MAILBOX_LABELS 全集算 (含变体), 单 label
-            # 硬编码在变体行存在时会把 MAX 算漏 → 增量游标恒低 → 反复全量重拉
-            # (fork 生产实证)。owner 库零变体行时与 mailbox='发件箱' 逐字节等价。
             sent_pred, sent_params = sql_in_predicate("mailbox", SENT_LABEL_VARIANTS)
             conn = sqlite3.connect(str(self.sync_store.db_path), timeout=10.0)
             try:
+                active_acct = (
+                    self._active_account() if has_account_email_column(conn) else None
+                )
+                acct_clause = (
+                    " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+                    if active_acct
+                    else ""
+                )
+                sql = (
+                    f"SELECT MAX(imap_uid) FROM email_metadata "
+                    f"WHERE {sent_pred} AND imap_uid IS NOT NULL{acct_clause}"
+                )
+                params: list = list(sent_params)
+                if active_acct:
+                    params.append(active_acct)
                 if below is not None and below > 0:
-                    row = conn.execute(
-                        f"SELECT MAX(imap_uid) FROM email_metadata "
-                        f"WHERE {sent_pred} AND imap_uid IS NOT NULL AND imap_uid < ?",
-                        (*sent_params, int(below)),
-                    ).fetchone()
-                else:
-                    row = conn.execute(
-                        f"SELECT MAX(imap_uid) FROM email_metadata "
-                        f"WHERE {sent_pred} AND imap_uid IS NOT NULL",
-                        sent_params,
-                    ).fetchone()
+                    sql += " AND imap_uid < ?"
+                    params.append(int(below))
+                row = conn.execute(sql, params).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0
             finally:
                 conn.close()
@@ -2752,11 +2840,18 @@ class DavMailBackend(IMailBackend):
         try:
             conn = sqlite3.connect(str(self.sync_store.db_path), timeout=10.0)
             try:
-                row = conn.execute(
+                active_acct = (
+                    self._active_account() if has_account_email_column(conn) else None
+                )
+                sql = (
                     "SELECT MAX(imap_uid) FROM email_metadata "
-                    "WHERE mailbox = ? AND backend_origin = 'davmail' AND imap_uid IS NOT NULL",
-                    (mailbox_label,),
-                ).fetchone()
+                    "WHERE mailbox = ? AND backend_origin = 'davmail' AND imap_uid IS NOT NULL"
+                )
+                params: list = [mailbox_label]
+                if active_acct:
+                    sql += " AND (account_email IS NULL OR LOWER(TRIM(account_email)) = ?)"
+                    params.append(active_acct)
+                row = conn.execute(sql, params).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0
             except Exception as e:
                 logger.warning(f"[davmail-backend] _max_folder_imap_uid({mailbox_label!r}) failed: {e}")
@@ -2881,7 +2976,8 @@ class DavMailBackend(IMailBackend):
             )
             from_decoded = _decode_mime_header(msg.get("From"))
             sender_email = _extract_first_email(from_decoded) or from_decoded
-            results.append({
+            internal_dt = _extract_internaldate_dt(meta)
+            entry = {
                 "message_id": message_id,
                 # NOTE: internal_id 不在此设置, davmail mode 由调用方分配 (>=10^9).
                 "subject": _decode_mime_header(msg.get("Subject")),
@@ -2898,7 +2994,10 @@ class DavMailBackend(IMailBackend):
                 # thread_id 已在上方走 _thread_id_from_headers 解码.
                 "references_raw": (msg.get("References") or "").strip() or None,
                 "in_reply_to_raw": (msg.get("In-Reply-To") or "").strip().strip("<>") or None,
-            })
+            }
+            if internal_dt is not None:
+                entry["_internal_date"] = internal_dt
+            results.append(entry)
         if dropped:
             logger.warning(
                 f"[davmail-backend] _parse_batch_headers dropped {dropped} item(s) from batch of {len(data)}"

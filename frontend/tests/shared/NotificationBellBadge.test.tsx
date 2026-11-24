@@ -10,20 +10,72 @@
 //
 // 数据层整块 mock（`./hooks`）：本组件对通知面板只做开合，请求真假与这三档无关。
 
+import { useRef, useState } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import i18n from '../../src/shared/i18n'
 import type { NotificationUnreadCount } from '../../src/shared/api/types/notifications'
+import { Popmenu } from '../../src/shared/components/ui/Popmenu'
 
-const hoisted = vi.hoisted(() => ({ unreadData: undefined as NotificationUnreadCount | undefined }))
+const hoisted = vi.hoisted(() => ({
+  unreadData: undefined as NotificationUnreadCount | undefined,
+  onSnooze: vi.fn(),
+  withPortalMenu: false
+}))
 
 vi.mock('@shared/components/notifications/hooks', () => ({
   useNotificationUnreadCount: () => ({ data: hoisted.unreadData })
 }))
 // 面板内容与本测试无关（它自己有 NotificationPanel.test.tsx）；桩掉省去整棵查询树。
+// withPortalMenu=true 时挂真 Popmenu portal（含 Snooze 子菜单）用于验证 z-[59] 遮罩协同。
 vi.mock('@shared/components/notifications/NotificationPanel', () => ({
-  NotificationPanel: () => <div data-testid="stub-panel" />
+  NotificationPanel: () => {
+    const [menuOpen, setMenuOpen] = useState(false)
+    const triggerRef = useRef<HTMLButtonElement>(null)
+    return (
+      <div data-testid="stub-panel">
+        {hoisted.withPortalMenu ? (
+          <>
+            <button
+              ref={triggerRef}
+              type="button"
+              data-testid="stub-more-btn"
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              more
+            </button>
+            {menuOpen ? (
+              <Popmenu
+                open
+                onClose={() => setMenuOpen(false)}
+                ariaLabel="row actions"
+                triggerRef={triggerRef}
+                portal
+                align="end"
+                width={208}
+                items={[
+                  {
+                    kind: 'submenu',
+                    id: 'snooze',
+                    label: '稍后提醒',
+                    items: [
+                      {
+                        kind: 'action',
+                        id: '1h',
+                        label: '1 小时后',
+                        onSelect: () => hoisted.onSnooze('1h')
+                      }
+                    ]
+                  }
+                ]}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    )
+  }
 }))
 
 const { NotificationBellBadge } =
@@ -55,6 +107,8 @@ function renderWith(data: NotificationUnreadCount | undefined): HTMLElement {
 afterEach(() => {
   cleanup()
   hoisted.unreadData = undefined
+  hoisted.withPortalMenu = false
+  hoisted.onSnooze.mockReset()
 })
 
 // owner dogfood 反馈②：未读时顶部提示太弱。形态从「整枚按钮换成计数药丸」改成图标右上角
@@ -243,6 +297,28 @@ describe('NotificationBellBadge — 外部点击与失焦关闭', () => {
     }
 
     fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  test('真实 Popmenu portal 的 Snooze 子菜单动作在全屏遮罩之上可点击完成，不误关浮窗 (Sugg-1)', () => {
+    hoisted.withPortalMenu = true
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+
+    fireEvent.click(screen.getByTestId('stub-more-btn'))
+    const snoozeRow = screen.getByRole('menuitem', { name: '稍后提醒' })
+    fireEvent.mouseDown(snoozeRow)
+    fireEvent.click(snoozeRow)
+
+    const oneHourOption = screen.getByRole('menuitem', { name: '1 小时后' })
+    expect(oneHourOption.closest('[data-popmenu-portal]')).toBeTruthy()
+    fireEvent.mouseDown(oneHourOption)
+    fireEvent.click(oneHourOption)
+
+    expect(hoisted.onSnooze).toHaveBeenCalledWith('1h')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    fireEvent.mouseDown(screen.getByTestId('notification-popover-backdrop'))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

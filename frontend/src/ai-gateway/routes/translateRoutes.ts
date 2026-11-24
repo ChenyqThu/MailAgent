@@ -481,10 +481,20 @@ async function persistGuardedTranslation(
       ...input,
       source: 'on_demand'
     })
+    const saved = res.saved !== false
+    const cacheKept = res.cacheKept === true
+    if (!saved && !cacheKept) {
+      cfg.logEvent?.({
+        event: 'translate.cache_write_failed',
+        internalId: input.internalId,
+        err: 'saveTranslation returned saved=false without cacheKept'
+      })
+      return { cacheKept: false, cacheWriteFailed: true, fetchedAt: null }
+    }
     return {
-      cacheKept: res.cacheKept === true,
+      cacheKept,
       cacheWriteFailed: false,
-      fetchedAt: typeof res.fetchedAt === 'number' ? res.fetchedAt : fallbackTs
+      fetchedAt: typeof res.fetchedAt === 'number' ? res.fetchedAt : cacheKept ? null : fallbackTs
     }
   } catch (err) {
     cfg.logEvent?.({

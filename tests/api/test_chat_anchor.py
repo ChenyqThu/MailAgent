@@ -250,3 +250,55 @@ def test_router_general_with_emailid_rejected(chat_client: TestClient) -> None:
             json={"anchorType": "general", "emailId": sentinel, "backendKind": "custom-api"},
         ).json()["error"]
         assert err["code"] == "E_INVALID_ARG"
+
+
+def test_legacy_pre_v7_email_session_without_anchor_type_reads_cleanly(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P2-9: pre-v7 ai_chat_sessions rows without anchor_type/anchor_id still validate on read."""
+    db_file = tmp_path / "legacy_pre_v7.db"
+    conn = sqlite3.connect(str(db_file))
+    conn.executescript(
+        """
+        CREATE TABLE ai_chat_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email_id INTEGER NOT NULL,
+            backend_kind TEXT NOT NULL,
+            backend_model TEXT,
+            backend_agent_page_id TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE ai_chat_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id INTEGER NOT NULL,
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'complete',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        INSERT INTO ai_chat_sessions (id, email_id, backend_kind, created_at, updated_at)
+        VALUES (1, 88, 'custom-api', 1000, 1000);
+        INSERT INTO ai_chat_messages (id, session_id, role, content, created_at, updated_at)
+        VALUES (1, 1, 'user', 'hi', 1000, 1000);
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    from src.api import deps as _deps
+    import src.api.routers.chat as _chat_router
+
+    monkeypatch.setattr(_deps, "get_chat_db", lambda: ChatDb(db_path=str(db_file)))
+    monkeypatch.setattr(_chat_router, "get_chat_db", lambda: ChatDb(db_path=str(db_file)))
+    with TestClient(app) as client:
+        resp = client.get("/api/chat/sessions", params={"emailId": 88})
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["data"]
+        assert len(data) == 1
+        assert data[0]["anchor_type"] == "email"
+        assert data[0]["anchor_id"] == 88
+        all_resp = client.get("/api/chat/sessions/all")
+        assert all_resp.status_code == 200, all_resp.text
+        assert all_resp.json()["data"][0]["anchor_type"] == "email"

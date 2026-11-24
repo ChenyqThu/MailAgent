@@ -20,7 +20,7 @@ class JobEnqueueData(BaseModel):
     """Data payload of `POST /api/jobs`."""
 
     job_id: int
-    status: Literal["queued"] = "queued"
+    status: Literal["queued"]
     was_created: bool
     job_type: str
     target_kind: str

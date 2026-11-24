@@ -41,11 +41,11 @@ export type CalendarEventSource = 'caldav' | 'email_ics' | 'legacy_calendar_app'
 
 export interface CalendarEventAttendee {
   email: string
-  name?: string
+  name?: string | null
   /** PARTSTAT — ACCEPTED / TENTATIVE / DECLINED / NEEDS-ACTION */
-  response?: string
+  response?: string | null
   /** ROLE — CHAIR / REQ-PARTICIPANT / OPT-PARTICIPANT */
-  role?: string
+  role?: string | null
 }
 
 /** RRULE 展开后的单 occurrence (前端日历 timeline 渲染拿到的). */

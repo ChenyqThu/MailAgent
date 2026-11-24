@@ -257,3 +257,75 @@ def test_capture_not_truncated_logs_no_warning(capture_client, caplog) -> None:
 
     assert r.status_code == 200
     assert "hard-truncated" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_capture_inflight_concurrent_retries_deduplicated_and_failure_releases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    import httpx
+    import src.api.routers.chat_memory as chat_memory_router
+    import src.memory.memory_md as mmd
+
+    chat_memory_router._clear_completed_capture_keys()
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    spy = _MemoryMdSpy()
+    merge_count = 0
+
+    async def blocking_merge(*, current_md, user_text, assistant_text, budget, client=None):
+        nonlocal merge_count
+        merge_count += 1
+        entered.set()
+        await release.wait()
+        if spy.merge_raises is not None:
+            raise spy.merge_raises
+        return spy.merge_result
+
+    monkeypatch.setattr(mmd, "_load_memory_doc", spy.load)
+    monkeypatch.setattr(mmd, "merge_turn", blocking_merge)
+    monkeypatch.setattr(mmd, "save_memory_md", spy.save)
+
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            payload = {
+                "userText": "remember this preference",
+                "assistantText": "noted",
+                "idempotencyKey": "inflight-idem-1",
+            }
+            req1 = asyncio.create_task(client.post("/api/chat/memory/capture", json=payload))
+            await entered.wait()
+            req2 = asyncio.create_task(client.post("/api/chat/memory/capture", json=payload))
+            await asyncio.sleep(0.02)
+            release.set()
+            r1, r2 = await asyncio.gather(req1, req2)
+
+            assert r1.status_code == 200
+            assert r2.status_code == 200
+            assert merge_count == 1
+            assert r2.json()["meta"]["deduped"] is True
+
+            # Failure path: releases reservation so a retry can execute
+            entered.clear()
+            release.clear()
+            spy.merge_raises = RuntimeError("transient upstream")
+            fail_payload = {
+                "userText": "retry me",
+                "assistantText": "ok",
+                "idempotencyKey": "inflight-idem-fail",
+            }
+            f1 = asyncio.create_task(client.post("/api/chat/memory/capture", json=fail_payload))
+            await entered.wait()
+            release.set()
+            rf1 = await f1
+            assert rf1.status_code == 503
+
+            spy.merge_raises = None
+            rf2 = await client.post("/api/chat/memory/capture", json=fail_payload)
+            assert rf2.status_code == 200
+            assert rf2.json()["data"]["changed"] is True
+            assert merge_count == 3
+    finally:
+        chat_memory_router._clear_completed_capture_keys()

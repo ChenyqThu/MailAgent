@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Tuple
 from loguru import logger
 
 from src.mail.backend.serial_executor import run_backend_io
+from src.mail.sync_store_schema import normalize_account_email
 from src.sync.outbox import OutboxEntry
 
 if TYPE_CHECKING:
@@ -61,6 +62,31 @@ class MailAppFanout:
         record = self.sync_store.get(internal_id)
         if record is None:
             return (True, "noop_email_missing")
+
+        active_acct = self._resolve_active_account()
+        if active_acct:
+            entry_acct = normalize_account_email(entry.account_email)
+            row_acct = normalize_account_email(
+                record.get("account_email") if isinstance(record, dict) else None
+            )
+            if entry_acct and entry_acct != active_acct:
+                logger.warning(
+                    f"[mailapp-fanout] refusing cross-account outbox_id={entry.outbox_id} "
+                    f"(entry={entry_acct!r}, active={active_acct!r})"
+                )
+                return (
+                    False,
+                    f"account_mismatch: entry={entry_acct} active={active_acct}",
+                )
+            if row_acct and row_acct != active_acct:
+                logger.warning(
+                    f"[mailapp-fanout] refusing cross-account internal_id={internal_id} "
+                    f"(row={row_acct!r}, active={active_acct!r})"
+                )
+                return (
+                    False,
+                    f"account_mismatch: row={row_acct} active={active_acct}",
+                )
 
         mailbox = record.get("mailbox")
 
@@ -129,3 +155,16 @@ class MailAppFanout:
             pass  # SSE failure 不能烧穿 fanout 主链路
 
         return (True, "done")
+
+    def _resolve_active_account(self) -> str | None:
+        getter = getattr(self.backend, "_active_account", None)
+        if callable(getter):
+            acct = normalize_account_email(getter())
+            if acct:
+                return acct
+        try:
+            from src.config import config as settings
+
+            return normalize_account_email(getattr(settings, "user_email", None))
+        except Exception:
+            return None

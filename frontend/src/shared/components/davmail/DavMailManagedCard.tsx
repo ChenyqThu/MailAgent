@@ -22,6 +22,10 @@ import { SegmentedControl } from '@shared/components/ui/segmented'
 import { Switch } from '@shared/components/ui/switch'
 import {
   DAVMAIL_MANAGED_IPC,
+  DAVMAIL_NATIVE_REDIRECT_URI,
+  DAVMAIL_OFFICIAL_CLIENT_ID,
+  computeOAuthConfigFingerprint,
+  normalizeAccountEmail,
   type DavmailAuthPreset,
   type DavmailManagedProgressEvent,
   type DavmailManagedStatus
@@ -37,8 +41,36 @@ import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { DavMailAuthFlow } from './DavMailAuthFlow'
 
-const DEFAULT_OFFICIAL_CLIENT_ID = 'facd6cff-a294-4415-b59f-c5b01937d7bd'
-const DEFAULT_NATIVE_REDIRECT = 'https://login.microsoftonline.com/common/oauth2/nativeclient'
+interface OidcOverrides {
+  clientId: string
+  tenantId: string
+  redirectUri: string
+  scope: string
+}
+
+const EMPTY_OIDC_OVERRIDES: OidcOverrides = {
+  clientId: '',
+  tenantId: '',
+  redirectUri: '',
+  scope: ''
+}
+
+function isManagedAuthReady(
+  status: DavmailManagedStatus | null | undefined,
+  targetEmail: string,
+  targetFingerprint: string
+): boolean {
+  if (!status?.running || !status.installed) return false
+  const deployedFp =
+    status.config?.configFingerprint ??
+    (status.config?.authPreset ? computeOAuthConfigFingerprint(status.config) : undefined)
+  if (!deployedFp || deployedFp !== targetFingerprint) return false
+  if (!status.config?.hasToken || !targetEmail) return false
+  return (
+    status.verifiedAccount === targetEmail &&
+    status.verifiedConfigFingerprint === targetFingerprint
+  )
+}
 
 function isManagedStatus(v: unknown): v is DavmailManagedStatus {
   if (!v || typeof v !== 'object') return false
@@ -77,10 +109,12 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
 
   const [status, setStatus] = React.useState<DavmailManagedStatus | null>(null)
   const [authPreset, setAuthPreset] = React.useState<DavmailAuthPreset>('official_oidc')
-  const [clientId, setClientId] = React.useState('')
-  const [tenantId, setTenantId] = React.useState('')
-  const [redirectUri, setRedirectUri] = React.useState('')
-  const [scope, setScope] = React.useState('')
+  const [overridesByPreset, setOverridesByPreset] = React.useState<
+    Record<DavmailAuthPreset, OidcOverrides>
+  >({
+    official_oidc: { ...EMPTY_OIDC_OVERRIDES },
+    outlook_sim: { ...EMPTY_OIDC_OVERRIDES }
+  })
   const [downloadJreIfMissing, setDownloadJreIfMissing] = React.useState(true)
   const [busyAction, setBusyAction] = React.useState<
     'setup' | 'start' | 'stop' | 'restart' | 'restartBackend' | null
@@ -91,6 +125,36 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
   const [needsServiceRestart, setNeedsServiceRestart] = React.useState(false)
 
   const hydratedRef = React.useRef(false)
+  const officialOidc = overridesByPreset.official_oidc
+  const updateOfficialField = (field: keyof OidcOverrides, value: string): void => {
+    setOverridesByPreset((prev) => ({
+      ...prev,
+      official_oidc: {
+        ...prev.official_oidc,
+        [field]: value
+      }
+    }))
+  }
+
+  const targetEmail = normalizeAccountEmail(userEmail)
+  const targetFingerprint = computeOAuthConfigFingerprint(
+    authPreset === 'official_oidc'
+      ? {
+          authPreset,
+          clientId: officialOidc.clientId,
+          tenantId: officialOidc.tenantId,
+          redirectUri: officialOidc.redirectUri,
+          scope: officialOidc.scope
+        }
+      : { authPreset: 'outlook_sim' }
+  )
+  const deployedFingerprint =
+    status?.config?.configFingerprint ??
+    (status?.config?.authPreset ? computeOAuthConfigFingerprint(status.config) : undefined)
+  const configMatches = Boolean(
+    status?.installed && deployedFingerprint && deployedFingerprint === targetFingerprint
+  )
+  const authReady = isManagedAuthReady(status, targetEmail, targetFingerprint)
 
   const applyStatusSnapshot = React.useCallback((next: DavmailManagedStatus): void => {
     setStatus(next)
@@ -98,17 +162,20 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       hydratedRef.current = true
       const cfg = next.config
       if (cfg?.authPreset) setAuthPreset(cfg.authPreset)
-      if (cfg?.clientId && cfg.clientId !== DEFAULT_OFFICIAL_CLIENT_ID) {
-        setClientId(cfg.clientId)
-      }
-      if (cfg?.tenantId && cfg.tenantId !== 'common') {
-        setTenantId(cfg.tenantId)
-      }
-      if (cfg?.redirectUri && cfg.redirectUri !== DEFAULT_NATIVE_REDIRECT) {
-        setRedirectUri(cfg.redirectUri)
-      }
-      if (cfg?.scope) {
-        setScope(cfg.scope)
+      if (cfg?.authPreset === 'official_oidc') {
+        setOverridesByPreset((prev) => ({
+          ...prev,
+          official_oidc: {
+            clientId:
+              cfg.clientId && cfg.clientId !== DAVMAIL_OFFICIAL_CLIENT_ID ? cfg.clientId : '',
+            tenantId: cfg.tenantId && cfg.tenantId !== 'common' ? cfg.tenantId : '',
+            redirectUri:
+              cfg.redirectUri && cfg.redirectUri !== DAVMAIL_NATIVE_REDIRECT_URI
+                ? cfg.redirectUri
+                : '',
+            scope: cfg.scope ?? ''
+          }
+        }))
       }
     }
   }, [])
@@ -137,10 +204,14 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       const res = await invokeIpc(DAVMAIL_MANAGED_IPC.setup, {
         userEmail: userEmail.trim() || undefined,
         authPreset,
-        clientId: clientId.trim() || undefined,
-        tenantId: tenantId.trim() || undefined,
-        redirectUri: redirectUri.trim() || undefined,
-        scope: scope.trim() || undefined,
+        ...(authPreset === 'official_oidc'
+          ? {
+              clientId: officialOidc.clientId.trim() || undefined,
+              tenantId: officialOidc.tenantId.trim() || undefined,
+              redirectUri: officialOidc.redirectUri.trim() || undefined,
+              scope: officialOidc.scope.trim() || undefined
+            }
+          : {}),
         downloadJreIfMissing,
         commitToEnv: true
       })
@@ -156,7 +227,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       toastSuccess(t('settings.accounts.davmail.managed.deployOk'))
       void useEnvStore.getState().refresh()
       void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
-      if (!res.status?.config?.hasToken) {
+      if (res.pendingAuth || !isManagedAuthReady(res.status, targetEmail, targetFingerprint)) {
         setAuthOpen(true)
       }
       if (res.restartRequired) {
@@ -204,16 +275,35 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     if (!api.services?.restart) return
     setBusyAction('restartBackend')
     try {
-      const res = await api.services.restart('mail-sync')
-      if (!res.ok) {
+      const [mailSyncRes, serveApiRes] = await Promise.all([
+        api.services.restart('mail-sync').catch((err: unknown) => ({
+          ok: false as const,
+          error: { code: 'E_RESTART', message: errorMessage(err) }
+        })),
+        api.services.restart('serve-api').catch((err: unknown) => ({
+          ok: false as const,
+          error: { code: 'E_RESTART', message: errorMessage(err) }
+        }))
+      ])
+      const failedServices: string[] = []
+      const details: string[] = []
+      if (!mailSyncRes?.ok) {
+        failedServices.push('mail-sync')
+        if (mailSyncRes?.error?.message) details.push(`mail-sync: ${mailSyncRes.error.message}`)
+      }
+      if (!serveApiRes?.ok) {
+        failedServices.push('serve-api')
+        if (serveApiRes?.error?.message) details.push(`serve-api: ${serveApiRes.error.message}`)
+      }
+      if (failedServices.length > 0) {
         toastError(
-          t('settings.accounts.davmail.managed.restartBackendFail'),
-          res.error?.message ?? 'restart failed'
+          t('settings.accounts.davmail.managed.restartServicesPartialFail', {
+            services: failedServices.join(', ')
+          }),
+          details.join('; ') || failedServices.join(', ')
         )
         return
       }
-      // 同步重启 serve-api（原地从 Mail.app 切 DavMail 时让 HTTP 后端重新加载 MAILAGENT_BACKEND=davmail）。
-      await api.services.restart('serve-api').catch(() => null)
       useRestartStore.getState().clearRestart()
       setNeedsServiceRestart(false)
       toastSuccess(t('settings.accounts.davmail.managed.restartBackendOk'))
@@ -239,11 +329,28 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     sessionId: string,
     callback: string
   ): Promise<DavMailReauthResult> => {
-    return invokeIpc(DAVMAIL_MANAGED_IPC.authComplete, {
+    const res = await invokeIpc(DAVMAIL_MANAGED_IPC.authComplete, {
       sessionId,
       callback,
       userEmail: userEmail.trim() || undefined
     })
+    if (res?.ok) {
+      if (isManagedStatus(res.status)) {
+        applyStatusSnapshot(res.status)
+      }
+      if (res.restartRequired) {
+        markRestartRequired([
+          'MAILAGENT_BACKEND',
+          'DAVMAIL_MANAGED',
+          'DAVMAIL_IMAP_PORT',
+          'DAVMAIL_SMTP_PORT',
+          'USER_EMAIL'
+        ])
+        setNeedsServiceRestart(true)
+        void useEnvStore.getState().refresh()
+      }
+    }
+    return res
   }
 
   const statusText = status?.running
@@ -372,10 +479,10 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                 {t('settings.accounts.davmail.managed.clientIdLabel')}
               </span>
               <Input
-                value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
+                value={officialOidc.clientId}
+                onChange={(e) => updateOfficialField('clientId', e.target.value)}
                 placeholder={t('settings.accounts.davmail.managed.clientIdPlaceholder', {
-                  defaultId: DEFAULT_OFFICIAL_CLIENT_ID
+                  defaultId: DAVMAIL_OFFICIAL_CLIENT_ID
                 })}
                 spellCheck={false}
               />
@@ -385,8 +492,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                 {t('settings.accounts.davmail.managed.tenantIdLabel')}
               </span>
               <Input
-                value={tenantId}
-                onChange={(e) => setTenantId(e.target.value)}
+                value={officialOidc.tenantId}
+                onChange={(e) => updateOfficialField('tenantId', e.target.value)}
                 placeholder={t('settings.accounts.davmail.managed.tenantIdPlaceholder')}
                 spellCheck={false}
               />
@@ -396,9 +503,9 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                 {t('settings.accounts.davmail.managed.redirectUriLabel')}
               </span>
               <Input
-                value={redirectUri}
-                onChange={(e) => setRedirectUri(e.target.value)}
-                placeholder={DEFAULT_NATIVE_REDIRECT}
+                value={officialOidc.redirectUri}
+                onChange={(e) => updateOfficialField('redirectUri', e.target.value)}
+                placeholder={DAVMAIL_NATIVE_REDIRECT_URI}
                 spellCheck={false}
               />
             </label>
@@ -407,8 +514,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                 {t('settings.accounts.davmail.managed.scopeLabel')}
               </span>
               <Input
-                value={scope}
-                onChange={(e) => setScope(e.target.value)}
+                value={officialOidc.scope}
+                onChange={(e) => updateOfficialField('scope', e.target.value)}
                 placeholder={t('settings.accounts.davmail.managed.scopePlaceholder')}
                 spellCheck={false}
               />
@@ -491,48 +598,52 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       {/* 内置授权引导（部署并启动后立即可做首次登录或切换授权） */}
       {status?.running ? (
         <div className="space-y-2.5 pt-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={cn(
-                'text-aux',
-                status.config?.hasToken ? 'text-ok' : 'text-warn'
-              )}
-            >
-              {status.config?.hasToken
-                ? t('settings.accounts.davmail.managed.tokenReady')
-                : t('settings.accounts.davmail.managed.tokenMissing')}
-            </span>
-            {status.config?.hasToken ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setAuthOpen((v) => !v)}
-              >
-                {t('settings.accounts.davmail.managed.reauthToggle')}
-              </Button>
-            ) : null}
-          </div>
+          {!configMatches ? (
+            <div className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-aux text-warn">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{t('settings.accounts.davmail.managed.configChangedPending')}</span>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={cn('text-aux', authReady ? 'text-ok' : 'text-warn')}>
+                  {authReady
+                    ? t('settings.accounts.davmail.managed.tokenReady')
+                    : t('settings.accounts.davmail.managed.tokenMissing')}
+                </span>
+                {authReady ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setAuthOpen((v) => !v)}
+                  >
+                    {t('settings.accounts.davmail.managed.reauthToggle')}
+                  </Button>
+                ) : null}
+              </div>
 
-          {!status.config?.hasToken || authOpen ? (
-            <DavMailAuthFlow
-              variant="inline"
-              mode={status.config?.hasToken ? 'reauth' : 'initial'}
-              inputId="davmail-managed-auth-callback"
-              startAuth={startManagedAuth}
-              completeAuth={completeManagedAuth}
-              onSuccess={() => {
-                setAuthOpen(false)
-                void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
-                  .then((next) => {
-                    if (isManagedStatus(next)) applyStatusSnapshot(next)
-                  })
-                  .catch(() => undefined)
-                void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
-                void queryClient.invalidateQueries({ queryKey: qk.admin.systemAlerts() })
-              }}
-            />
-          ) : null}
+              {!authReady || authOpen ? (
+                <DavMailAuthFlow
+                  variant="inline"
+                  mode={authReady ? 'reauth' : 'initial'}
+                  inputId="davmail-managed-auth-callback"
+                  startAuth={startManagedAuth}
+                  completeAuth={completeManagedAuth}
+                  onSuccess={() => {
+                    setAuthOpen(false)
+                    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
+                      .then((next) => {
+                        if (isManagedStatus(next)) applyStatusSnapshot(next)
+                      })
+                      .catch(() => undefined)
+                    void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
+                    void queryClient.invalidateQueries({ queryKey: qk.admin.systemAlerts() })
+                  }}
+                />
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
 

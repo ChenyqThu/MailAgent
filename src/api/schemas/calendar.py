@@ -36,6 +36,17 @@ from pydantic import BaseModel, Field
 CalendarEventSource = Literal["caldav", "email_ics", "legacy_calendar_app"]
 
 
+class CalendarEventAttendee(BaseModel):
+    """Structured attendee item mirroring frontend `CalendarEventAttendee`."""
+
+    model_config = {"extra": "allow"}
+
+    email: str
+    name: Optional[str] = None
+    response: Optional[str] = None
+    role: Optional[str] = None
+
+
 # --- events list / today / week ---------------------------------------------
 class CalendarOccurrence(BaseModel):
     """One RRULE-expanded occurrence (calendar-events-list.schema.json occurrence).
@@ -56,7 +67,7 @@ class CalendarOccurrence(BaseModel):
     is_all_day: bool
     calendar_name: str
     organizer: str
-    attendees: list[Any]
+    attendees: list[CalendarEventAttendee]
     location: str
     url: str
     status: str
@@ -107,15 +118,15 @@ class CalendarEventDetail(BaseModel):
 
     id: int = Field(..., ge=1)
     ical_uid: str
-    recurrence_id: Optional[str] = None
+    recurrence_id: Optional[str]
     sequence: int = Field(..., ge=0)
     summary: str
     description: str
     location: str
     organizer: str
-    attendees: list[Any]
-    dtstart_iso: Optional[str] = None
-    dtend_iso: Optional[str] = None
+    attendees: list[CalendarEventAttendee]
+    dtstart_iso: Optional[str]
+    dtend_iso: Optional[str]
     is_all_day: bool
     rrule: str
     exdates: list[str]
@@ -126,8 +137,8 @@ class CalendarEventDetail(BaseModel):
     url: str
     calendar_name: str
     source: CalendarEventSource
-    notion_page_id: Optional[str] = None
-    related_email_internal_id: Optional[int] = None
+    notion_page_id: Optional[str]
+    related_email_internal_id: Optional[int]
     ics_raw: str
     last_synced_at_iso: Optional[str] = None
     created_at_iso: Optional[str] = None
@@ -216,16 +227,16 @@ class AgendaEntry(BaseModel):
     hot: bool
     title: str
     startIso: str
-    endIso: Optional[str] = None
+    endIso: Optional[str]
     allDay: bool
     multiDay: bool
-    eventId: Optional[int] = None
-    icalUid: Optional[str] = None
+    eventId: int = 0
+    icalUid: str = ""
     recurrenceId: Optional[str] = None
-    calendarName: Optional[str] = None
-    matterId: Optional[str] = None
-    itemId: Optional[str] = None
-    agentId: Optional[str] = None
+    calendarName: str = ""
+    matterId: str = ""
+    itemId: str = ""
+    agentId: str = ""
 
 
 class CalendarSyncTriggerData(BaseModel):
@@ -280,6 +291,7 @@ class CalendarSyncStatusData(BaseModel):
 
 __all__ = [
     "CalendarEventSource",
+    "CalendarEventAttendee",
     "CalendarOccurrence", "CalendarWindow", "CalendarFilters",
     "CalendarEventsListData",
     "CalendarEventDetail", "CalendarEventGetData",

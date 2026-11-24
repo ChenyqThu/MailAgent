@@ -170,6 +170,27 @@ jobs:
             --candidate-traces baselines/v0.13.0.jsonl \
             --out "$RUNNER_TEMP/ci-compare"
 
+      - name: Setup pnpm (OpenAPI contract check)
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node (OpenAPI contract check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend deps (OpenAPI contract check)
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: OpenAPI contract sync (check:openapi)
+        env:
+          PYTHON_BIN: /tmp/pbs/python/bin/python
+        run: pnpm --dir frontend run check:openapi
+
   frontend-tests:
     runs-on: macos-15
     timeout-minutes: 30
