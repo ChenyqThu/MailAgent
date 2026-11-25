@@ -1,6 +1,6 @@
 // IPC handlers for built-in managed DavMail 7.1.0 (status / setup / start / stop / restart / OAuth auth).
 
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 
 import type { DavMailReauthStart } from '@shared/api/types/davmail'
 import {
@@ -49,6 +49,20 @@ function broadcastProgress(ev: DavmailManagedProgressEvent): void {
   } catch {
     /* ignore window teardown races */
   }
+}
+
+async function waitForApiHealth(port: number, timeoutMs = 12_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const resp = await fetch(`http://127.0.0.1:${port}/api/health`)
+      if (resp.ok) return true
+    } catch {
+      /* api not listening yet */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  return false
 }
 
 function buildManagedCliEnv(
@@ -251,8 +265,9 @@ export function registerDavmailManagedHandlers(): void {
           return result
         }
 
-        if (mgr.hasPendingActivationFor(userEmail, currentFp)) {
-          const lifecycle = getBackendLifecycle()
+        const hadPendingActivation = mgr.hasPendingActivationFor(userEmail, currentFp)
+        const lifecycle = getBackendLifecycle()
+        if (hadPendingActivation) {
           await Promise.all([
             lifecycle.stopServiceByName('serve'),
             lifecycle.stopServiceByName('serve-api')
@@ -261,6 +276,12 @@ export function registerDavmailManagedHandlers(): void {
 
         const commitRes = mgr.recordAuthVerifiedAndCommit(userEmail, currentFp)
         if (!commitRes.ok) {
+          if (hadPendingActivation) {
+            await Promise.all([
+              lifecycle.restartService('serve').catch(() => undefined),
+              lifecycle.restartService('serve-api').catch(() => undefined)
+            ])
+          }
           return {
             ok: false,
             stage: 'write',
@@ -269,9 +290,29 @@ export function registerDavmailManagedHandlers(): void {
           }
         }
 
+        let effectiveRestartRequired = commitRes.restartRequired
+        if (hadPendingActivation || commitRes.restartRequired) {
+          try {
+            await Promise.all([
+              lifecycle.restartService('serve'),
+              lifecycle.restartService('serve-api')
+            ])
+            if (app?.isPackaged) {
+              const rawPort = Number.parseInt(process.env.MAILAGENT_API_PORT ?? '8200', 10)
+              const apiPort = Number.isFinite(rawPort) && rawPort > 0 ? rawPort : 8200
+              const healthy = await waitForApiHealth(apiPort)
+              if (healthy) {
+                effectiveRestartRequired = false
+              }
+            }
+          } catch {
+            effectiveRestartRequired = true
+          }
+        }
+
         return {
           ...result,
-          restartRequired: commitRes.restartRequired,
+          restartRequired: effectiveRestartRequired,
           status: await mgr.getStatus()
         }
       } catch (err) {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const handlers = new Map<string, (event: unknown, arg?: unknown) => Promise<unknown>>()
 const callCliMock = vi.fn()
 const stopServiceByNameMock = vi.fn(async (_name?: unknown) => undefined)
+const restartServiceMock = vi.fn(async (_name?: unknown) => undefined)
 const getCliApiKeyMock = vi.fn<() => Promise<string | null>>(async () => null)
 
 let mockUserDataDir = '/tmp/unused'
@@ -31,7 +32,8 @@ vi.mock('../../src/electron/main/backend_lifecycle', async (importOriginal) => {
   return {
     ...actual,
     getBackendLifecycle: () => ({
-      stopServiceByName: (...args: unknown[]) => stopServiceByNameMock(...args)
+      stopServiceByName: (...args: unknown[]) => stopServiceByNameMock(...args),
+      restartService: (...args: unknown[]) => restartServiceMock(...args)
     })
   }
 })
@@ -87,6 +89,7 @@ describe('davmailManaged IPC handlers', () => {
     handlers.clear()
     callCliMock.mockReset()
     stopServiceByNameMock.mockReset().mockResolvedValue(undefined)
+    restartServiceMock.mockReset().mockResolvedValue(undefined)
     getCliApiKeyMock.mockReset().mockResolvedValue(null)
     _resetDavmailManagedHandlerStateForTests()
 
@@ -247,6 +250,11 @@ describe('davmailManaged IPC handlers', () => {
       // .env 必须在停服务之后才提交
       expect(readFileSync(envPath, 'utf8')).toBe('USER_EMAIL=alice@corp.com\n')
     })
+    restartServiceMock.mockImplementation(async (name: unknown) => {
+      order.push(`restart:${String(name)}`)
+      // 重启服务时 .env 必须已经提交为新账号
+      expect(readFileSync(envPath, 'utf8')).toContain('USER_EMAIL=bob@corp.com')
+    })
 
     callCliMock.mockImplementationOnce(async (_args: unknown, opts: { env?: Record<string, string>; needsAuth?: boolean; write?: boolean }) => {
       expect(opts.needsAuth).toBe(true)
@@ -264,7 +272,13 @@ describe('davmailManaged IPC handlers', () => {
     })
     expect(complete1.ok).toBe(true)
     expect(complete1.restartRequired).toBe(true)
-    expect(order).toEqual(['cli:complete', 'stop:serve', 'stop:serve-api'])
+    expect(order).toEqual([
+      'cli:complete',
+      'stop:serve',
+      'stop:serve-api',
+      'restart:serve',
+      'restart:serve-api'
+    ])
     expect(readFileSync(envPath, 'utf8')).toContain('USER_EMAIL=bob@corp.com')
 
     // 若已配置 MAILAGENT_CLI_API_KEY，不再注 onboarding 绕过标记

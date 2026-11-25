@@ -1,7 +1,7 @@
 // Settings → Accounts → 内置托管 DavMail 卡片（一键部署、O365 Graph 模式切换、内置认证复用）。
 
 import * as React from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -36,10 +36,12 @@ import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { useEnvStore } from '@shared/state/env'
+import { authExpiryLevel } from '@shared/lib/davmailThresholds'
 import { useRestartStore } from '@shared/state/restart'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { DavMailAuthFlow } from './DavMailAuthFlow'
+import { authExpiryLabel } from './reauthUi'
 
 interface OidcOverrides {
   clientId: string
@@ -123,6 +125,16 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
   const [deployError, setDeployError] = React.useState<string | null>(null)
   const [authOpen, setAuthOpen] = React.useState(false)
   const [needsServiceRestart, setNeedsServiceRestart] = React.useState(false)
+
+  const davmailHealthQuery = useQuery({
+    queryKey: qk.admin.davmailHealth(),
+    queryFn: () => api.admin!.davmailHealth(),
+    enabled: Boolean(api.admin?.davmailHealth),
+    staleTime: 30_000,
+    retry: false
+  })
+  const authDaysLeft = davmailHealthQuery.data?.auth_days_left ?? null
+  const authLevel = authExpiryLevel(authDaysLeft)
 
   const hydratedRef = React.useRef(false)
   const officialOidc = overridesByPreset.official_oidc
@@ -308,6 +320,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       setNeedsServiceRestart(false)
       toastSuccess(t('settings.accounts.davmail.managed.restartBackendOk'))
       void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
+      void queryClient.invalidateQueries({ queryKey: qk.folder.all() })
     } catch (err) {
       toastError(t('settings.accounts.davmail.managed.restartBackendFail'), errorMessage(err))
     } finally {
@@ -347,8 +360,11 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
           'USER_EMAIL'
         ])
         setNeedsServiceRestart(true)
-        void useEnvStore.getState().refresh()
+      } else {
+        useRestartStore.getState().clearRestart()
+        setNeedsServiceRestart(false)
       }
+      void useEnvStore.getState().refresh()
     }
     return res
   }
@@ -606,11 +622,28 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={cn('text-aux', authReady ? 'text-ok' : 'text-warn')}>
-                  {authReady
-                    ? t('settings.accounts.davmail.managed.tokenReady')
-                    : t('settings.accounts.davmail.managed.tokenMissing')}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cn('text-aux', authReady ? 'text-ok' : 'text-warn')}>
+                    {authReady
+                      ? t('settings.accounts.davmail.managed.tokenReady')
+                      : t('settings.accounts.davmail.managed.tokenMissing')}
+                  </span>
+                  {authReady && authDaysLeft != null ? (
+                    <span
+                      className={cn(
+                        'text-aux',
+                        authLevel === 'critical'
+                          ? 'text-fail'
+                          : authLevel === 'warning'
+                            ? 'text-warn'
+                            : 'text-ink-fg-2'
+                      )}
+                      title={davmailHealthQuery.data?.auth_expires_at ?? undefined}
+                    >
+                      · {authExpiryLabel(t, authDaysLeft)}
+                    </span>
+                  ) : null}
+                </div>
                 {authReady ? (
                   <Button
                     type="button"
@@ -639,6 +672,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                       .catch(() => undefined)
                     void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
                     void queryClient.invalidateQueries({ queryKey: qk.admin.systemAlerts() })
+                    void queryClient.invalidateQueries({ queryKey: qk.folder.all() })
                   }}
                 />
               ) : null}

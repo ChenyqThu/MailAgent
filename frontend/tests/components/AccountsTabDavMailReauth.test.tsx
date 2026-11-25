@@ -106,4 +106,35 @@ describe('AccountsTab — DavMail 重新认证入口', () => {
     expect(screen.queryByText('DavMail 登录')).toBeNull()
     expect(screen.queryByRole('button', { name: '重新认证' })).toBeNull()
   })
+
+  test('内置托管 DavMail 模式下隐藏外置 Host/端口和重复认证行，但保留发件与文件夹同步配置', async () => {
+    davmailHealthMock.mockResolvedValue(health({ auth_days_left: 20 }))
+    useEnvStore.setState({
+      state: {
+        status: 'ready',
+        snapshot: {
+          path: '/tmp/.env',
+          exists: true,
+          values: {
+            MAILAGENT_BACKEND: 'davmail',
+            DAVMAIL_MANAGED: 'true',
+            NOTION_TOKEN: '***',
+            EMAIL_DATABASE_ID: 'db-id'
+          },
+          managedKeys: ['MAILAGENT_BACKEND', 'DAVMAIL_MANAGED'],
+          secretKeys: ['NOTION_TOKEN']
+        }
+      }
+    })
+    renderTab()
+
+    expect(await screen.findByText('改用外部自建 DavMail')).toBeTruthy()
+    expect(screen.queryByText('外部 DavMail 连接（Host / 端口）')).toBeNull()
+    expect(screen.queryByText('DavMail 登录')).toBeNull()
+    expect(screen.getByText('邮件同步与文件夹')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /更多文件夹与发件设置/ }))
+    expect(screen.getByText('发送后归档到已发送')).toBeTruthy()
+    expect(screen.getByText('草稿箱文件夹名')).toBeTruthy()
+    expect(screen.getByText('已发送文件夹名')).toBeTruthy()
+  })
 })

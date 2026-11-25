@@ -312,7 +312,8 @@ describe('DavMailManagedCard', () => {
       return { ok: true }
     })
 
-    renderCard('bob@corp.com')
+    const client = renderCard('bob@corp.com')
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
 
     expect(await screen.findByText('首次登录 Microsoft 365 授权')).toBeTruthy()
     expect(screen.getByText(/尚未完成首次 Microsoft 365 授权/)).toBeTruthy()
@@ -347,6 +348,7 @@ describe('DavMailManagedCard', () => {
     })
 
     expect(await screen.findByText('已完成 Microsoft 365 授权')).toBeTruthy()
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['folder'] })
   })
 
   test('serve-api 重启失败时保留重启提示横幅并精确报错 (P2-7)', async () => {

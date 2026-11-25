@@ -1259,13 +1259,17 @@
         }
       },
       "source": {
-        "title": "邮件源",
-        "helper": "选择 MailAgent 如何读写你的邮件。切换源需重启后端生效，连接字段也都属于所选源。",
+        "title": "邮件账户与连接",
+        "helper": "选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。",
         "ariaLabel": "邮件源",
         "applescript": "Mail.app",
         "davmail": "DavMail",
         "saveFail": "切换邮件源失败",
         "pickLabel": "邮件源选择:"
+      },
+      "mailSync": {
+        "title": "邮件同步与文件夹",
+        "helper": "控制要同步的邮箱文件夹、草稿/已读状态以及单个文件夹曝光上限。"
       },
       "davmail": {
         "userEmail": {
@@ -1323,11 +1327,20 @@
           "restartServicesPartialFail": "部分服务重启失败（{services}），请检查后重试",
           "configChangedPending": "O365 配置或登录邮箱已修改，请先点击「应用配置并重启」后再完成授权。",
           "legacyCredentialsTitle": "托管密钥详情（自动管理）",
-          "legacyCredentialsHelper": "内置托管模式已自动生成并管理 Cipher Key；仅连接外部 DavMail 时才需要手动切换或修改。"
+          "legacyCredentialsHelper": "内置托管模式已自动生成并管理 Cipher Key；仅连接外部 DavMail 时才需要手动切换或修改。",
+          "switchToExternalTitle": "改用外部自建 DavMail",
+          "switchToExternalHelper": "内置托管模式已自动管理本机监听地址、端口与加密密钥；仅当你自行运维外部 DavMail 时才需要切换。",
+          "switchToExternalAction": "切换为外部自建 DavMail",
+          "switchToExternalOk": "已切换为外部自建 DavMail 模式",
+          "switchToExternalFail": "切换模式失败"
         },
         "advanced": {
-          "title": "高级连接",
-          "helper": "davmail 桥 host / 端口；默认 127.0.0.1 / 1143 / 1025 / 1080。"
+          "title": "外部 DavMail 连接（Host / 端口）",
+          "helper": "外部自建 DavMail 桥的 host 与端口；默认 127.0.0.1 / 1143 / 1025 / 1080。"
+        },
+        "mailSyncMore": {
+          "title": "更多文件夹与发件设置",
+          "helper": "调整核心监听邮箱、首次同步窗口与发件/草稿文件夹名称映射。"
         },
         "host": {
           "label": "DavMail Host",
@@ -1370,6 +1383,7 @@
           "helper": "只让 DavMail 在 IMAP 里暴露每个文件夹最近 N 封邮件。大邮箱（超过 1 万封）不限制时，每次同步都要让 DavMail 经 EWS 把整个文件夹枚举一遍——慢到超时，整条同步链停摆。代价：窗口外更早的邮件在 IMAP 层不可见（已同步到本地的历史邮件不受影响，只影响增量同步和标记/归档等写操作能触达的范围）。默认 500；填 0 表示不由 MailAgent 管理这一项。",
           "status": {
             "updated": "已写入 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。DavMail 只在启动时读配置，重启 DavMail 桥（pm2 restart davmail-poc）后才生效。",
+            "updatedManaged": "已写入内置 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。重启上方「内置 DavMail」后生效。",
             "unchanged": "DavMail 配置文件里已是 {value} 封（{path}），无需改动。",
             "fileMissing": "未找到 DavMail 配置文件，此设置当前不生效：{path}。请在 .env 配 DAVMAIL_ROOT 指向 DavMail 部署目录，或手动在 davmail.properties 里加一行 davmail.folderSizeLimit={desired}。",
             "error": "写入 DavMail 配置文件失败，此设置当前可能不生效：{path}（失败原因见后端日志）。",
@@ -1379,7 +1393,8 @@
         }
       },
       "calendar": {
-        "helperDavmail": "DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口见上方「高级连接 · CalDAV 端口」）。",
+        "helperDavmail": "DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口见上方「外部 DavMail 连接 · CalDAV 端口」）。",
+        "helperDavmailManaged": "DavMail 经内置托管 CalDAV 自动把 Exchange 日历同步进本地。",
         "helperApplescript": "Mail.app 经 AppleScript / EventKit 读取本机 Calendar.app。",
         "reminderLead": {
           "label": "会前提醒提前量（分钟）",
@@ -1412,9 +1427,9 @@
         "saveFail": "签名保存失败"
       },
       "page": {
-        "eyebrow": "ACCOUNTS",
-        "title": "账户",
-        "intro": "Notion 集成凭据与 Mail.app 邮箱账户配置。"
+        "eyebrow": "ACCOUNTS & SYNC",
+        "title": "账户与同步",
+        "intro": "邮件账户连接、同步范围与频率、日历及外部集成。"
       }
     },
     "sync": {

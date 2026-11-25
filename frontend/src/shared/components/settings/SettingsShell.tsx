@@ -158,10 +158,13 @@ export function SettingsShell(): React.ReactElement {
               <GeneralTab />
             </TabsContent>
             <TabsContent value="accounts">
-              <AccountsTab />
-              <div id="settings-accounts-sync" className="mt-10 border-t border-ink-border-soft pt-8">
-                <SyncTab />
-              </div>
+              <AccountsTab
+                syncSlot={
+                  <div id="settings-accounts-sync">
+                    <SyncTab embedded />
+                  </div>
+                }
+              />
             </TabsContent>
             <TabsContent value="ai">
               <AiTab />

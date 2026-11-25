@@ -1259,13 +1259,17 @@
         }
       },
       "source": {
-        "title": "Mail source",
-        "helper": "Choose how MailAgent reads and writes your mail. Switching sources needs a backend restart; the connection fields below belong to the selected source.",
+        "title": "Mail account & connection",
+        "helper": "Choose how MailAgent reads and writes your mail. Switching sources or bridges requires a backend restart.",
         "ariaLabel": "Mail source",
         "applescript": "Mail.app",
         "davmail": "DavMail",
         "saveFail": "Failed to switch mail source",
         "pickLabel": "Mail source:"
+      },
+      "mailSync": {
+        "title": "Mail sync & folders",
+        "helper": "Choose which folders to sync, drafts/read-state sync, and the per-folder IMAP view cap."
       },
       "davmail": {
         "userEmail": {
@@ -1323,11 +1327,20 @@
           "restartServicesPartialFail": "Failed to restart service(s): {services}. Please retry.",
           "configChangedPending": "O365 settings or email changed. Click \"Apply & restart\" before authorizing.",
           "legacyCredentialsTitle": "Managed cipher key (auto-handled)",
-          "legacyCredentialsHelper": "Built-in DavMail manages the cipher key automatically; edit manually only when switching to an external bridge."
+          "legacyCredentialsHelper": "Built-in DavMail manages the cipher key automatically; edit manually only when switching to an external bridge.",
+          "switchToExternalTitle": "Use an external self-hosted DavMail bridge",
+          "switchToExternalHelper": "Built-in DavMail manages the local host, ports, and cipher key automatically. Switch only if you run your own external DavMail process.",
+          "switchToExternalAction": "Switch to external DavMail",
+          "switchToExternalOk": "Switched to external DavMail mode",
+          "switchToExternalFail": "Failed to switch mode"
         },
         "advanced": {
-          "title": "Advanced connection",
-          "helper": "davmail bridge host / ports; defaults 127.0.0.1 / 1143 / 1025 / 1080."
+          "title": "External DavMail connection (Host / ports)",
+          "helper": "Host and ports for your external DavMail bridge; defaults 127.0.0.1 / 1143 / 1025 / 1080."
+        },
+        "mailSyncMore": {
+          "title": "More folder & sent-mail options",
+          "helper": "Configure core mailboxes, initial folder sync window, and custom Sent/Drafts folder names."
         },
         "host": {
           "label": "DavMail host",
@@ -1370,6 +1383,7 @@
           "helper": "Exposes only the most recent N messages of each folder over IMAP. On a large mailbox (over 10,000 messages) an unlimited view makes DavMail enumerate the whole folder over EWS on every sync — slow enough to time out and stall the entire sync chain. The cost: older messages outside the window are invisible at the IMAP layer (history already synced locally is unaffected; this only limits what incremental sync and write operations such as flag / archive can reach). Default 500; set 0 to leave this key entirely to DavMail.",
           "status": {
             "updated": "Written to the DavMail config file ({path} → davmail.folderSizeLimit={desired}). DavMail only reads its config at startup, so restart the DavMail bridge (pm2 restart davmail-poc) for it to take effect.",
+            "updatedManaged": "Written to the built-in DavMail config ({path} → davmail.folderSizeLimit={desired}). Restart Built-in DavMail above for it to take effect.",
             "unchanged": "The DavMail config file already has {value} ({path}); nothing to change.",
             "fileMissing": "DavMail config file not found, so this setting has no effect right now: {path}. Point DAVMAIL_ROOT in .env at your DavMail directory, or add davmail.folderSizeLimit={desired} to davmail.properties by hand.",
             "error": "Failed to write the DavMail config file, so this setting may have no effect: {path} (see the backend log for the reason).",
@@ -1379,7 +1393,8 @@
         }
       },
       "calendar": {
-        "helperDavmail": "DavMail syncs your Exchange calendar into the local list over CalDAV (port under \"Advanced connection · CalDAV port\" above).",
+        "helperDavmail": "DavMail syncs your Exchange calendar into the local list over CalDAV (port under \"External DavMail connection · CalDAV port\" above).",
+        "helperDavmailManaged": "Built-in DavMail syncs your Exchange calendar into the local list over managed CalDAV.",
         "helperApplescript": "Mail.app reads the local Calendar.app via AppleScript / EventKit.",
         "reminderLead": {
           "label": "Meeting reminder lead time (minutes)",
@@ -1412,9 +1427,9 @@
         "saveFail": "Failed to save signature"
       },
       "page": {
-        "eyebrow": "ACCOUNTS",
-        "title": "Accounts",
-        "intro": "Notion integration credentials and Mail.app account configuration."
+        "eyebrow": "ACCOUNTS & SYNC",
+        "title": "Accounts & Sync",
+        "intro": "Mail account connections, sync scope and cadence, calendar, and integrations."
       }
     },
     "sync": {

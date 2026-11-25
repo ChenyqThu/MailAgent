@@ -2034,3 +2034,44 @@ async def test_auto_restart_skipped_while_login_expired(
     assert wd._restart_times == []
     assert sync_store.get_state("davmail.auto_restart_times") is None
     assert _calls(alerter, "alert_davmail_auto_restart") == []
+
+
+def test_watchdog_resolves_per_account_token_path_from_davmail_properties(
+    sync_store: SyncStore, tmp_path: Path
+):
+    """内置托管模式按账号目录存放 token.dat，watchdog 应优先从 davmail.properties 解析 tokenFilePath。"""
+    managed_root = tmp_path / "davmail-managed"
+    (managed_root / "config").mkdir(parents=True)
+    per_account_token = managed_root / "token" / "abc123def" / "token.dat"
+    per_account_token.parent.mkdir(parents=True)
+    per_account_token.write_bytes(b"managed-token")
+    old_mtime = time.time() - 86400.0 * 2.5
+    os.utime(per_account_token, (old_mtime, old_mtime))
+
+    (managed_root / "config" / "davmail.properties").write_text(
+        f"davmail.oauth.tokenFilePath={per_account_token.as_posix()}\n",
+        encoding="utf-8",
+    )
+
+    wd = DavMailWatchdog(
+        sync_store=sync_store,
+        alerter=_FakeAlerter(),
+        davmail_root=managed_root,
+        episodes=AlertEpisodeTracker(sync_store, enabled=False),
+    )
+    assert wd.token_path == per_account_token
+    age_days, mtime = wd._compute_token_age()
+    assert age_days is not None and 2.4 <= age_days <= 2.6
+    assert mtime == pytest.approx(old_mtime, abs=1.0)
+
+    # 无 davmail.properties 时优雅回退到传统 token/token.dat
+    plain_root = tmp_path / "davmail-plain"
+    (plain_root / "token").mkdir(parents=True)
+    wd_plain = DavMailWatchdog(
+        sync_store=sync_store,
+        alerter=_FakeAlerter(),
+        davmail_root=plain_root,
+        episodes=AlertEpisodeTracker(sync_store, enabled=False),
+    )
+    assert wd_plain.token_path == plain_root / "token" / "token.dat"
+    assert wd_plain._compute_token_age() == (None, None)

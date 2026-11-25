@@ -223,7 +223,7 @@ class DavMailWatchdog:
         )
         self.alerter = alerter
         self.davmail_root = Path(davmail_root)
-        self.token_path = self.davmail_root / "token" / "token.dat"
+        self.token_path = self._resolve_token_path()
         self.log_path = self.davmail_root / "logs" / "davmail.log"
         self.imap_host = imap_host
         self.imap_port = imap_port
@@ -624,8 +624,30 @@ class DavMailWatchdog:
                 ok, detail, fails, self.auto_restart_cooldown // 60
             )
 
+    def _resolve_token_path(self) -> Path:
+        """从 davmail.properties 解析 tokenFilePath（支持内置托管按账号目录），失败回退 token/token.dat。"""
+        import re
+        from src.mail.davmail_properties import properties_path, read_values
+
+        props_file = properties_path(self.davmail_root)
+        try:
+            values = read_values(props_file, ("davmail.oauth.tokenFilePath",))
+        except OSError:
+            return self.davmail_root / "token" / "token.dat"
+        raw = (values.get("davmail.oauth.tokenFilePath") or "").strip()
+        if not raw:
+            return self.davmail_root / "token" / "token.dat"
+        unescaped = re.sub(
+            r"\\u([0-9a-fA-F]{4})",
+            lambda m: chr(int(m.group(1), 16)),
+            raw,
+        )
+        return Path(unescaped)
+
     def _compute_token_age(self) -> tuple[Optional[float], Optional[float]]:
         """返回 (age_days, mtime_epoch)；token.dat 不存在返回 (None, None)。"""
+        if not self.token_path.exists():
+            self.token_path = self._resolve_token_path()
         try:
             st = self.token_path.stat()
         except FileNotFoundError:

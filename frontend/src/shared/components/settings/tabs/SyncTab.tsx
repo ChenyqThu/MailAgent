@@ -10,18 +10,25 @@ import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
 import { HistorySyncSection } from '../parts/HistorySyncSection'
 
-export function SyncTab(): React.ReactElement {
+export interface SyncTabProps {
+  /** 当嵌入「账户与同步」整合页时，由宿主 Tabs 统一渲染 PageHeader，此处跳过重复页头。 */
+  embedded?: boolean
+}
+
+export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactElement {
   const { t } = useTranslation()
 
   return (
     <>
-      <PageHeader
-        eyebrow={t('settings.sync.page.eyebrow', { defaultValue: 'SYNC' })}
-        title={t('settings.sync.page.title', { defaultValue: '同步' })}
-        description={t('settings.sync.page.intro', {
-          defaultValue: '增量同步的时间窗口与轮询节拍。'
-        })}
-      />
+      {!embedded ? (
+        <PageHeader
+          eyebrow={t('settings.sync.page.eyebrow', { defaultValue: 'SYNC' })}
+          title={t('settings.sync.page.title', { defaultValue: '同步' })}
+          description={t('settings.sync.page.intro', {
+            defaultValue: '增量同步的时间窗口与轮询节拍。'
+          })}
+        />
+      ) : null}
       <Section title={t('settings.sync.window.title')} helper={t('settings.sync.window.helper')}>
         <EnvField
           envKey="SYNC_DATE_MODE"
