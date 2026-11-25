@@ -58,7 +58,11 @@ export {
 export const MANAGED_DAVMAIL_DIRNAME = 'davmail-managed'
 export const DAVMAIL_VERSION = '7.1.0-4498'
 export const DAVMAIL_ZIP_URL =
-  'https://github.com/mguessan/davmail/releases/download/7.1.0/davmail-7.1.0-4498.zip'
+  'https://downloads.sourceforge.net/project/davmail/davmail/7.1.0/davmail-7.1.0-4498.zip'
+export const DAVMAIL_ZIP_URLS: readonly string[] = [
+  DAVMAIL_ZIP_URL,
+  'https://sourceforge.net/projects/davmail/files/davmail/7.1.0/davmail-7.1.0-4498.zip/download'
+]
 export const DAVMAIL_ZIP_SHA256 =
   'c007d3ac57e00d680c977c1b2d027d70ca7713dd734f69423ccd4bcb11c0cf54'
 
@@ -666,9 +670,21 @@ export class DavMailManager {
     const tmpPath = `${destPath}.tmp`
     rmSync(tmpPath, { force: true })
 
-    const resp = await this.fetchFn(url)
+    const resp = await this.fetchFn(url, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'MailAgent-DavMail-Installer/1.0' }
+    })
     if (!resp.ok || !resp.body) {
       throw new Error(`${label} 下载失败 (HTTP ${resp.status})`)
+    }
+    const contentType = resp.headers?.get('content-type')?.toLowerCase() ?? ''
+    if (contentType.includes('text/html')) {
+      try {
+        await resp.body.cancel()
+      } catch {
+        /* ignore */
+      }
+      throw new Error(`${label} 下载失败 (镜像返回了 HTML 页面而非压缩包)`)
     }
 
     const totalBytes = Number.parseInt(resp.headers.get('content-length') ?? '0', 10)
@@ -865,14 +881,27 @@ export class DavMailManager {
         }
         cpSync(localOverride, zipPath)
       } else {
-        await this.downloadFileWithVerify(
-          DAVMAIL_ZIP_URL,
-          zipPath,
-          DAVMAIL_ZIP_SHA256,
-          'downloading_davmail',
-          `正在下载官方 DavMail ${DAVMAIL_VERSION}`,
-          onProgress
-        )
+        let lastErr: unknown = null
+        let downloaded = false
+        for (const url of DAVMAIL_ZIP_URLS) {
+          try {
+            await this.downloadFileWithVerify(
+              url,
+              zipPath,
+              DAVMAIL_ZIP_SHA256,
+              'downloading_davmail',
+              `正在下载官方 DavMail ${DAVMAIL_VERSION}`,
+              onProgress
+            )
+            downloaded = true
+            break
+          } catch (err) {
+            lastErr = err
+          }
+        }
+        if (!downloaded) {
+          throw lastErr instanceof Error ? lastErr : new Error(String(lastErr ?? '下载失败'))
+        }
       }
 
       onProgress?.({ stage: 'downloading_davmail', message: '正在安装 DavMail 组件…', percent: 99 })

@@ -18,6 +18,8 @@ import {
   DAVMAIL_OOB_REDIRECT_URI,
   DAVMAIL_OUTLOOK_CLIENT_ID,
   DAVMAIL_VERSION,
+  DAVMAIL_ZIP_URL,
+  DAVMAIL_ZIP_URLS,
   DavMailManager,
   parseDavmailPropertiesSummary,
   parseJavaMajorVersion,
@@ -461,5 +463,77 @@ describe('DavMailManager lifecycle & setup', () => {
     expect(settled).toHaveLength(2)
     expect(mgr.isRunning()).toBe(false)
     await new Promise((resolve) => setTimeout(resolve, 25))
+  })
+
+  it('uses official SourceForge release mirrors and falls back across mirrors with explicit User-Agent', async () => {
+    expect(DAVMAIL_ZIP_URL).toContain('downloads.sourceforge.net/project/davmail/davmail/7.1.0/')
+    expect(DAVMAIL_ZIP_URLS).toEqual([
+      DAVMAIL_ZIP_URL,
+      'https://sourceforge.net/projects/davmail/files/davmail/7.1.0/davmail-7.1.0-4498.zip/download'
+    ])
+    expect(DAVMAIL_ZIP_URLS.every((u) => !u.includes('github.com'))).toBe(true)
+
+    const managedRoot = join(rootDir, 'sf-fallback-root')
+    const encoder = new TextEncoder()
+    const fakeStream = () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('not-the-real-zip'))
+          controller.close()
+        }
+      })
+
+    // Case 1: primary returns 503, secondary returns HTML interstitial -> tries both with User-Agent
+    const calls1: Array<{ url: string; init?: RequestInit }> = []
+    const mgr1 = new DavMailManager({
+      resolveRoot: () => managedRoot,
+      fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls1.push({ url: String(url), init })
+        if (calls1.length === 1) {
+          return { ok: false, status: 503, body: null } as unknown as Response
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+          body: fakeStream()
+        } as unknown as Response
+      }) as typeof fetch
+    })
+
+    await expect(mgr1.ensureDavmailBinary()).rejects.toThrow(/HTML/)
+    expect(calls1.map((c) => c.url)).toEqual(DAVMAIL_ZIP_URLS)
+    for (const call of calls1) {
+      expect(call.init?.redirect).toBe('follow')
+      expect((call.init?.headers as Record<string, string>)?.['User-Agent']).toBe(
+        'MailAgent-DavMail-Installer/1.0'
+      )
+    }
+
+    // Case 2: primary returns HTML, secondary returns binary stream -> verifies SHA-256 on mirror 2
+    const calls2: string[] = []
+    const mgr2 = new DavMailManager({
+      resolveRoot: () => managedRoot,
+      fetchFn: (async (url: string | URL | Request) => {
+        calls2.push(String(url))
+        if (calls2.length === 1) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'text/html' }),
+            body: fakeStream()
+          } as unknown as Response
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/octet-stream', 'content-length': '16' }),
+          body: fakeStream()
+        } as unknown as Response
+      }) as typeof fetch
+    })
+
+    await expect(mgr2.ensureDavmailBinary()).rejects.toThrow(/SHA-256/)
+    expect(calls2).toEqual(DAVMAIL_ZIP_URLS)
   })
 })
