@@ -102,4 +102,11 @@ describe('i18n domain split integrity', () => {
       expect(zhKeys, `${zhFile.file}: zh-CN vs en-US leaf keys drifted`).toEqual(enKeys)
     }
   })
+
+  test.each(LOCALES)('%s contains zero unfinished [TODO markers', (locale) => {
+    const offenders = entriesOf(locale)
+      .filter(([, text]) => /\[TODO\b/i.test(text))
+      .map(([path, text]) => `${path}: ${text}`)
+    expect(offenders, `Found unfinished [TODO placeholders in ${locale}:\n  ${offenders.join('\n  ')}`).toEqual([])
+  })
 })

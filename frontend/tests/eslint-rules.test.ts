@@ -158,6 +158,52 @@ const cases: Case[] = [
         errors: [{ messageId: 'media' }]
       }
     ]
+  },
+  {
+    rule: 'no-transition-all',
+    tester: baseTester,
+    valid: [
+      { code: "const c = 'transition-colors duration-fast'" },
+      { code: "const c = 'transition-[opacity,transform]'" }
+    ],
+    invalid: [
+      { code: "const c = 'transition-all duration-fast'", errors: [{ messageId: 'noTransitionAll' }] },
+      { code: "const s = 'transition: all 200ms ease'", errors: [{ messageId: 'noTransitionAll' }] }
+    ]
+  },
+  {
+    rule: 'no-mailbox-literals',
+    tester: baseTester,
+    valid: [
+      { code: "const ok = isInboxMailbox(mb)", filename: 'src/shared/components/foo.tsx' },
+      { code: "const ok = mb === '收件箱'", filename: 'src/shared/lib/mailboxSemantics.ts' },
+      { code: "const label = '收件箱'", filename: 'src/shared/i18n/locales/zh-CN/email.json' }
+    ],
+    invalid: [
+      {
+        code: "const isSent = mb === '已发送'",
+        filename: 'src/shared/components/foo.tsx',
+        errors: [{ messageId: 'noMailboxLiteral' }]
+      },
+      {
+        code: "const isSent = ['发件箱', 'Sent Items'].includes(mb)",
+        filename: 'src/shared/components/foo.tsx',
+        errors: [{ messageId: 'noMailboxLiteral' }]
+      }
+    ]
+  },
+  {
+    rule: 'no-banned-gsap-ease',
+    tester: baseTester,
+    valid: [
+      { code: "gsap.to(el, { autoAlpha: 1, ease: 'standard' })" },
+      { code: "gsap.to(el, { width: 0, ease: 'none' })" }
+    ],
+    invalid: [
+      { code: "gsap.to(el, { y: 0, ease: 'bounce.out' })", errors: [{ messageId: 'bannedEase' }] },
+      { code: "gsap.to(el, { scale: 1, ease: 'elastic.inOut(1, 0.3)' })", errors: [{ messageId: 'bannedEase' }] },
+      { code: "gsap.to(el, { x: 0, ease: 'back.out(1.7)' })", errors: [{ messageId: 'bannedEase' }] }
+    ]
   }
 ]
 

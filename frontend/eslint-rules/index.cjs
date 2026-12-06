@@ -14,6 +14,9 @@ module.exports = {
     'no-grayscale-surface': require('./rules/no-grayscale-surface.cjs'),
     'no-coral-flood': require('./rules/no-coral-flood.cjs'),
     'no-cjk-in-mono-size': require('./rules/no-cjk-in-mono-size.cjs'),
-    'no-prefers-color-scheme': require('./rules/no-prefers-color-scheme.cjs')
+    'no-prefers-color-scheme': require('./rules/no-prefers-color-scheme.cjs'),
+    'no-transition-all': require('./rules/no-transition-all.cjs'),
+    'no-mailbox-literals': require('./rules/no-mailbox-literals.cjs'),
+    'no-banned-gsap-ease': require('./rules/no-banned-gsap-ease.cjs')
   }
 }

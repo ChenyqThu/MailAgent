@@ -26,7 +26,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PY = REPO_ROOT / "src" / "config.py"
 CHAT_PY = REPO_ROOT / "src" / "api" / "routers" / "chat.py"
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
-CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
 ENV_KEYS_TS = REPO_ROOT / "frontend" / "src" / "electron" / "main" / "lib" / "env-keys.ts"
 SETTINGS_PY = REPO_ROOT / "src" / "api" / "routers" / "settings.py"
 ELECTRON_VITE = REPO_ROOT / "frontend" / "electron.vite.config.ts"
@@ -573,82 +572,3 @@ def parse_allowlist_sections(src: Optional[str] = None) -> Dict[str, List[str]]:
             out.setdefault(section, []).append(key)
     return out
 
-
-# =============================================================================
-# CLAUDE.md「关键开关现状」表
-# =============================================================================
-
-class SwitchRow(NamedTuple):
-    full_keys: List[str]      # 列 1 里 fully-qualified 的 backtick 键（丢弃 `_SHORTHAND`）
-    default_literal: Optional[str]   # 列 2 前导字面量：'true'/'false'/枚举词，或 None（不可解析）
-    comparable: bool
-    skip_reason: Optional[str]
-
-
-# 列 1 里 backtick 包裹、大写开头（排除 `_RETRIEVAL` 缩写）的 fully-qualified 键。
-_BACKTICK_FULLKEY_RE = re.compile(r"`([A-Z][A-Z0-9_]+)`")
-# 列 1 里 `` `KEY`(value) `` 形态 = 该行混了非 bool 默认（如 (5000)/(haiku)）→ 不可对账。
-_INLINE_ANNOT_RE = re.compile(r"`[A-Z][A-Z0-9_]+`\s*\(")
-# 列 2 前导字面量：首个 backtick 词或首个裸词。
-# 逗号被纳入 token：形如 `office,legacy` 的**枚举列表**默认值（task 08-10 的
-# MAILAGENT_ANYDOC_LANES）此前会被截成 `office`，于是闸拿一个残缺值去对账、
-# 报一个假的漂移。🔴 「部分抽取比抽不到更毒」—— 它长得像抽取成功。
-_LEADING_LITERAL_RE = re.compile(r"^\s*`?([A-Za-z\[\]][A-Za-z0-9_\-\[\],]*)`?")
-
-#: 单个枚举词（applescript / hybrid / important…）。
-_ENUM_WORD = r"[a-z][a-z0-9_\-]*"
-
-
-def _parse_default_literal(col2: str) -> Optional[str]:
-    """列 2 → 前导字面量 'true'/'false'/枚举词/逗号分隔枚举列表；无法干净解析返回 None。"""
-    if "前" in col2:  # 如「`true`（前 3，…）」= 默认仅适用前 N 个 flag，整行不可对账
-        return None
-    m = _LEADING_LITERAL_RE.match(col2.strip())
-    if not m:
-        return None
-    tok = m.group(1)
-    if tok in ("true", "false"):
-        return tok
-    # 单个枚举词，或逗号分隔的枚举列表（`office,legacy`）。列表要求整体干净匹配，
-    # 不接受尾随逗号 / 空项 —— 宁可判不可对账，也不要拿半个值去比。
-    if re.fullmatch(rf"{_ENUM_WORD}(,{_ENUM_WORD})*", tok):
-        return tok
-    return None  # `[]` / `—` / 数字等 → 不可对账
-
-
-def parse_switch_table(src: Optional[str] = None) -> List[SwitchRow]:
-    """解析 CLAUDE.md「关键开关现状」表。逐行判定是否可对账（宽松：不可解析即 skip）。"""
-    src = src if src is not None else _read(CLAUDE_MD)
-    heading = "## 关键开关现状"
-    start = src.find(heading)
-    if start == -1:
-        raise AssertionError("CLAUDE.md 里没找到「## 关键开关现状」标题 —— 解析器需更新")
-    # 表到下一个二级标题止。
-    nxt = src.find("\n## ", start + len(heading))
-    table = src[start : nxt if nxt != -1 else len(src)]
-
-    rows: List[SwitchRow] = []
-    for line in table.splitlines():
-        line = line.strip()
-        if not line.startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) < 2:
-            continue
-        col1, col2 = cells[0], cells[1]
-        if col1 in ("开关",) or set(col1) <= set("-: "):  # 表头 / 分隔行
-            continue
-
-        full_keys = _BACKTICK_FULLKEY_RE.findall(col1)
-        if not full_keys:
-            rows.append(SwitchRow([], None, False, "列 1 无 fully-qualified backtick 键"))
-            continue
-        if _INLINE_ANNOT_RE.search(col1):
-            rows.append(SwitchRow(full_keys, None, False, "列 1 有 `KEY`(value) 内联值注释（混类型行）"))
-            continue
-        literal = _parse_default_literal(col2)
-        if literal is None:
-            rows.append(SwitchRow(full_keys, None, False, "列 2 默认值不可干净解析"))
-            continue
-        rows.append(SwitchRow(full_keys, literal, True, None))
-    return rows

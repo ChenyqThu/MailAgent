@@ -97,7 +97,33 @@ export default defineConfig(
       'mailagent/no-grayscale-surface': 'error',
       'mailagent/no-coral-flood': 'error',
       'mailagent/no-cjk-in-mono-size': 'error',
-      'mailagent/no-prefers-color-scheme': 'error'
+      'mailagent/no-prefers-color-scheme': 'error',
+      'mailagent/no-transition-all': 'error',
+      'mailagent/no-mailbox-literals': 'error',
+      'mailagent/no-banned-gsap-ease': 'error',
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'gsap',
+              message: 'Import gsap/useGSAP/Flip/DUR from @shared/lib/gsap instead of direct gsap.'
+            }
+          ],
+          patterns: [
+            {
+              regex: '^gsap/',
+              message: 'Import gsap/useGSAP/Flip/DUR from @shared/lib/gsap instead of direct gsap/*.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    files: ['src/shared/lib/gsap.ts'],
+    rules: {
+      'no-restricted-imports': 'off'
     }
   },
   eslintConfigPrettier,

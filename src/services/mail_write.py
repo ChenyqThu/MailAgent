@@ -35,6 +35,7 @@ from loguru import logger
 from src.mail.mailbox_semantics import (
     ARCHIVE_LABEL,
     DRAFT_MAILBOX_LABELS,
+    STANDARD_MAILBOXES,
     is_drafts_mailbox,
     is_inbox_mailbox,
     is_sent_mailbox,
@@ -1239,9 +1240,7 @@ class MailWriteService:
         if not imap_name or not imap_name.strip():
             raise ServiceInvalidArgError("imap_name 不能为空")
         label = decode_imap_utf7(imap_name.strip())
-        if imap_name.strip().upper() == "INBOX" or label in (
-            "收件箱", "发件箱", "已发送", "已发送邮件", "草稿", "草稿箱",
-        ):
+        if imap_name.strip().upper() == "INBOX" or label in STANDARD_MAILBOXES:
             raise ServiceInvalidArgError(
                 f"{label!r} 是系统邮箱, 不可清理本地副本 (仅自定义文件夹可清)"
             )
