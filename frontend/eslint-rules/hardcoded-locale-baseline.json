@@ -1,0 +1,11 @@
+{
+  "src/electron/renderer/onboarding/wizard/StepFolders.tsx": 1,
+  "src/shared/components/admin/AdminPage.tsx": 5,
+  "src/shared/components/agents/runRecordBlocks.tsx": 1,
+  "src/shared/components/agents/team/TeamRecordDetail.tsx": 1,
+  "src/shared/components/email/FolderMenu.tsx": 1,
+  "src/shared/components/layout/peek/MailPeekList.tsx": 1,
+  "src/shared/components/llm/KosIngestSection.tsx": 1,
+  "src/shared/components/llm/LlmDashboardPage.tsx": 1,
+  "src/shared/components/settings/parts/FolderTreeRows.tsx": 1
+}

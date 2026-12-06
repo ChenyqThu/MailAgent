@@ -130,17 +130,25 @@ const cases: Case[] = [
     rule: 'no-cjk-in-mono-size',
     tester: jsxTester,
     valid: [
-      { code: 'const x = <span className="text-aux">未读</span>' },
-      { code: 'const x = <span className="text-meta font-mono">2 min ago</span>' }
+      { code: 'const x = <span className="text-aux">未读</span>', filename: 'src/shared/components/NewComp.tsx' },
+      { code: 'const x = <span className="text-meta font-mono">2 min ago</span>', filename: 'src/shared/components/NewComp.tsx' },
+      { code: 'const x = <span className="text-micro">{t(\'nav.section.mailboxes\')}</span>', filename: 'src/shared/components/NewComp.tsx' }
     ],
     invalid: [
       {
         code: 'const x = <span className="text-micro">未读</span>',
+        filename: 'src/shared/components/NewComp.tsx',
         errors: [{ messageId: 'cjk' }]
       },
       {
         code: 'const x = <span className="text-meta font-mono">收件箱</span>',
+        filename: 'src/shared/components/NewComp.tsx',
         errors: [{ messageId: 'cjk' }]
+      },
+      {
+        code: 'const x = <span className="text-micro">{t(\'mailbox.inbox\')}</span>',
+        filename: 'src/shared/components/NewComp.tsx',
+        errors: [{ messageId: 'cjkI18n' }]
       }
     ]
   },
@@ -203,6 +211,26 @@ const cases: Case[] = [
       { code: "gsap.to(el, { y: 0, ease: 'bounce.out' })", errors: [{ messageId: 'bannedEase' }] },
       { code: "gsap.to(el, { scale: 1, ease: 'elastic.inOut(1, 0.3)' })", errors: [{ messageId: 'bannedEase' }] },
       { code: "gsap.to(el, { x: 0, ease: 'back.out(1.7)' })", errors: [{ messageId: 'bannedEase' }] }
+    ]
+  },
+  {
+    rule: 'no-hardcoded-locale-format',
+    tester: baseTester,
+    valid: [
+      { code: "const s = n.toLocaleString(locale)", filename: 'src/shared/components/NewComp.tsx' },
+      { code: "const s = n.toLocaleString()", filename: 'src/shared/components/NewComp.tsx' }
+    ],
+    invalid: [
+      {
+        code: "const s = count.toLocaleString('en-US')",
+        filename: 'src/shared/components/NewComp.tsx',
+        errors: [{ messageId: 'hardcodedLocale' }]
+      },
+      {
+        code: "const s = d.toLocaleString('zh-CN')",
+        filename: 'src/shared/components/NewComp.tsx',
+        errors: [{ messageId: 'hardcodedLocale' }]
+      }
     ]
   }
 ]

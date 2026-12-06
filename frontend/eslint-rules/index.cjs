@@ -17,6 +17,7 @@ module.exports = {
     'no-prefers-color-scheme': require('./rules/no-prefers-color-scheme.cjs'),
     'no-transition-all': require('./rules/no-transition-all.cjs'),
     'no-mailbox-literals': require('./rules/no-mailbox-literals.cjs'),
-    'no-banned-gsap-ease': require('./rules/no-banned-gsap-ease.cjs')
+    'no-banned-gsap-ease': require('./rules/no-banned-gsap-ease.cjs'),
+    'no-hardcoded-locale-format': require('./rules/no-hardcoded-locale-format.cjs')
   }
 }

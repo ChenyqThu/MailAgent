@@ -101,6 +101,7 @@ export default defineConfig(
       'mailagent/no-transition-all': 'error',
       'mailagent/no-mailbox-literals': 'error',
       'mailagent/no-banned-gsap-ease': 'error',
+      'mailagent/no-hardcoded-locale-format': 'error',
       'no-restricted-imports': [
         'error',
         {
