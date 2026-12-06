@@ -25,6 +25,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { useAppearance, type BodyFont } from '@shared/state/appearance'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { adaptHtmlForDarkMode } from '@shared/lib/emailDarkMode'
+import { normalizeEmailLeftOverflow } from '@shared/lib/emailHtmlLayout'
 import { rewriteRemoteImages } from '@shared/lib/emailRemoteImages'
 import { EMAIL_PURIFY_OPTS } from '@shared/lib/emailSanitize'
 import { plaintextToHtml } from '@shared/lib/plaintext_html'
@@ -116,12 +117,18 @@ const BODY_CSS = `
     letter-spacing: -0.01em;
     margin: 18px 0 8px;
   }
-  h1 { font-size: 18px; }
-  h2 { font-size: 16px; }
-  h3 { font-size: 15px; }
+  h1 { font-size: 20px; font-weight: 700; line-height: 1.3; }
+  h2 { font-size: 17px; line-height: 1.35; }
+  h3 { font-size: 15px; line-height: 1.4; }
   p  { margin: 0 0 12px; }
-  strong { color: rgb(var(--ink-fg)); font-weight: 600; }
+  strong, b { color: rgb(var(--ink-fg)); font-weight: 700; }
+  [style^="color:"] strong, [style*="; color:"] strong, [style*=";color:"] strong,
+  [style^="color:"] b, [style*="; color:"] b, [style*=";color:"] b,
+  mark strong, mark b, [data-ma-hl] strong, [data-ma-hl] b,
+  font[color] strong, font[color] b { color: inherit; }
   em { font-style: italic; }
+  s, del { text-decoration: line-through; }
+  mark { border-radius: 2px; padding: 0 2px; }
   code {
     font-family: ui-monospace, 'SF Mono', monospace;
     font-size: 12.5px;
@@ -165,8 +172,15 @@ const BODY_CSS = `
     color: rgb(var(--ink-fg-2));
     margin: 14px 0;
   }
-  ul, ol { padding-left: 22px; margin: 0 0 12px; }
+  ul, ol { padding-left: 24px; margin: 0 0 12px; list-style-position: outside; }
+  ol { padding-left: 28px; }
+  ul ul { list-style-type: circle; }
+  ul ul ul { list-style-type: square; }
+  ol ol { list-style-type: lower-alpha; }
+  ol ol ol { list-style-type: lower-roman; }
   li { margin-bottom: 4px; }
+  li > p { margin: 0; }
+  li > ul, li > ol { margin: 4px 0 0; }
   /* Sprint 18 — preserve aspect ratio + open lightbox on click.
      Outlook / Gmail templates often inline width="600" height="400" on
      <img> tags; when max-width:100% kicks in and only width shrinks,
@@ -431,6 +445,7 @@ export function EmailBodyFrame({
       return { srcDoc: null, remoteImageCount: 0, remoteImageUrls: [] }
     }
     let sanitized = DOMPurify.sanitize(html, EMAIL_PURIFY_OPTS)
+    sanitized = normalizeEmailLeftOverflow(sanitized)
     // Sprint 13 — single-pass rewrite of EVERY `cid:...` in the body so
     // we don't depend on the backend's content_id mapping (which is
     // broken for Apple-Mail-shaped GUIDs across attachments). For each

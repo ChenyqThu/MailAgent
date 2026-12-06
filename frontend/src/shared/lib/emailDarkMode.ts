@@ -19,6 +19,8 @@
 // 消毒后的 HTML (本函数不承担安全职责, 仅色彩改写)。<style> 块第一版跳过
 // (邮件正文 inline style 是绝对大头; Gmail 等 MUA 本身会把 style 块内联)。
 
+import { COMPOSE_HIGHLIGHT_ATTR } from './emailComposerHtml'
+
 const FG_DARK_MAX = 0.45
 const FG_MAP_HI = 0.95
 const FG_MAP_LO = 0.55
@@ -171,10 +173,42 @@ export function flipDarkForeground(raw: string): string | null {
 }
 
 /** 背景是否"亮底该移除" (L > BG_LIGHT_MIN)。解析失败返回 null (跳过)。 */
-function classifyBackground(raw: string): 'remove' | 'keep' | null {
+function classifyBackground(raw: string): { action: 'remove' | 'keep'; rgb: Rgb } | null {
   const rgb = parseCssColor(raw)
   if (!rgb) return null
-  return rgbToHsl(rgb).l > BG_LIGHT_MIN ? 'remove' : 'keep'
+  return { action: rgbToHsl(rgb).l > BG_LIGHT_MIN ? 'remove' : 'keep', rgb }
+}
+
+function isInlineHighlight(el: HTMLElement, rgb: Rgb): boolean {
+  if (el.tagName === 'MARK' || el.hasAttribute(COMPOSE_HIGHLIGHT_ATTR)) return true
+  if (el.tagName === 'SPAN') {
+    const rawStyle = (el.getAttribute('style') ?? '').toLowerCase()
+    if (rawStyle.includes('mso-highlight')) return true
+    if (rgbToHsl(rgb).s > 0.25) return true
+  }
+  return false
+}
+
+function closestEffectiveTextLightness(el: Element | null): number | null {
+  let cur = el
+  while (cur && cur.tagName !== 'HTML') {
+    if (cur instanceof HTMLElement) {
+      const inlineColor = cur.style.color.trim()
+      if (inlineColor && inlineColor.toLowerCase() !== 'inherit') {
+        const parsed = parseCssColor(inlineColor)
+        if (parsed) return rgbToHsl(parsed).l
+      }
+      if (cur.tagName === 'FONT') {
+        const attr = cur.getAttribute('color')
+        if (attr) {
+          const parsed = parseCssColor(attr)
+          if (parsed) return rgbToHsl(parsed).l
+        }
+      }
+    }
+    cur = cur.parentElement
+  }
+  return null
 }
 
 // ── DOM 遍历 ────────────────────────────────────────────────────────────
@@ -182,13 +216,23 @@ function classifyBackground(raw: string): 'remove' | 'keep' | null {
 function processElement(el: HTMLElement): void {
   // 1) 背景: style background-color / 纯色 background 简写 / bgcolor 属性。
   //    任一保留 → 打 KEEP_BG_ATTR (自身 + 子树前景跳过)。
+  //    行内荧光笔高亮 (<mark> / data-ma-hl / mso-highlight / 高饱和高亮 span) 在深色模式保留。
   let kept = false
+  let keptLightHighlight = false
 
   const styleBg = el.style.backgroundColor
   if (styleBg) {
     const cls = classifyBackground(styleBg)
-    if (cls === 'remove') el.style.backgroundColor = ''
-    else if (cls === 'keep') kept = true
+    if (cls?.action === 'remove') {
+      if (isInlineHighlight(el, cls.rgb)) {
+        kept = true
+        keptLightHighlight = true
+      } else {
+        el.style.backgroundColor = ''
+      }
+    } else if (cls?.action === 'keep') {
+      kept = true
+    }
   }
   // background 简写为纯色值时 (老派邮件常见 `background: #ffffff`) CSSOM 已把
   // backgroundColor 分量提出来 — 上面处理过; 但移除时还要清简写本身, 否则
@@ -196,16 +240,34 @@ function processElement(el: HTMLElement): void {
   const styleShorthand = el.style.background
   if (styleShorthand) {
     const cls = classifyBackground(styleShorthand)
-    if (cls === 'remove') el.style.background = ''
-    else if (cls === 'keep') kept = true
+    if (cls?.action === 'remove') {
+      if (isInlineHighlight(el, cls.rgb)) {
+        kept = true
+        keptLightHighlight = true
+      } else {
+        el.style.background = ''
+      }
+    } else if (cls?.action === 'keep') {
+      kept = true
+    }
   }
   const bgcolorAttr = el.getAttribute('bgcolor')
   if (bgcolorAttr !== null) {
     const cls = classifyBackground(bgcolorAttr)
-    if (cls === 'remove') el.removeAttribute('bgcolor')
-    else if (cls === 'keep') kept = true
+    if (cls?.action === 'remove') el.removeAttribute('bgcolor')
+    else if (cls?.action === 'keep') kept = true
   }
   if (kept) el.setAttribute(KEEP_BG_ATTR, '1')
+
+  if (keptLightHighlight) {
+    const ownColor = el.style.color.trim()
+    if (!ownColor || ownColor.toLowerCase() === 'inherit') {
+      const ancestorL = closestEffectiveTextLightness(el.parentElement)
+      if (ancestorL === null || ancestorL > 0.55) {
+        el.style.color = 'rgb(26, 29, 34)'
+      }
+    }
+  }
 
   // 2) 前景: 深底子树 (含自身) 的 authored 配色成套保留。
   if (el.closest(`[${KEEP_BG_ATTR}]`) !== null) return

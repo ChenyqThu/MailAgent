@@ -9,6 +9,7 @@ fallback (cfg 端口都指向 DavMail JVM) 都委托本模块, 消除重复.
 """
 from __future__ import annotations
 
+import base64
 import html as _htmllib
 import mimetypes
 import re
@@ -166,6 +167,65 @@ def _embed_local_inline_images(
     return rewritten, parts
 
 
+_DATA_IMAGE_SRC_RE = re.compile(
+    r"""src\s*=\s*(?P<quote>["'])data:image/(?P<subtype>png|jpe?g|gif|webp|bmp);base64,(?P<b64>[A-Za-z0-9+/=\s]+)(?P=quote)""",
+    re.IGNORECASE,
+)
+
+
+def _embed_data_uri_inline_images(
+    cfg: "Config", body_html: str
+) -> tuple[str, list[tuple[str, bytes, str, str, str]]]:
+    """把正文里的 ``data:image/...;base64,...`` 内联图转为 ``cid:`` multipart/related part.
+
+    TipTap 粘贴/拖放/插图生成 data: URL；Gmail / Outlook / OWA 收件端均拦截或剥离
+    data: URI 图片，必须转成 RFC cid: 内嵌图才能在收件端正常显示。同一图复用一个 cid。
+    """
+    if "data:image/" not in body_html.lower():
+        return body_html, []
+
+    max_bytes = getattr(cfg, "max_attachment_size", None) or _INLINE_EMBED_MAX_BYTES
+    parts: list[tuple[str, bytes, str, str, str]] = []
+    cid_by_payload: dict[tuple[str, str], str] = {}
+
+    def repl(m: re.Match) -> str:
+        raw_subtype = m.group("subtype").lower()
+        subtype = "jpeg" if raw_subtype == "jpg" else raw_subtype
+        b64_compact = re.sub(r"\s+", "", m.group("b64"))
+        if not b64_compact:
+            return m.group(0)
+        key = (subtype, b64_compact)
+        cached = cid_by_payload.get(key)
+        if cached is not None:
+            if not cached:
+                return m.group(0)
+            return f"src={m.group('quote')}cid:{cached}{m.group('quote')}"
+        try:
+            content = base64.b64decode(b64_compact, validate=True)
+        except Exception:
+            cid_by_payload[key] = ""
+            return m.group(0)
+        if not content or len(content) > max_bytes:
+            if content:
+                logger.warning(
+                    f"[sender] inline data-uri skip oversized image ({len(content)}B)"
+                )
+            cid_by_payload[key] = ""
+            return m.group(0)
+        ext = "jpg" if subtype == "jpeg" else subtype
+        filename = f"inline-{len(parts) + 1}.{ext}"
+        cid = make_msgid(domain="mailagent.local")
+        bare = cid.strip("<>")
+        cid_by_payload[key] = bare
+        parts.append((cid, content, "image", subtype, filename))
+        return f"src={m.group('quote')}cid:{bare}{m.group('quote')}"
+
+    rewritten = _DATA_IMAGE_SRC_RE.sub(repl, body_html)
+    if parts:
+        logger.info(f"[sender] embedded {len(parts)} data-uri inline image(s) as cid parts")
+    return rewritten, parts
+
+
 def _build_outgoing_policy():
     """发件 MIME 序列化 policy: 在默认 policy 基础上, 把 ``In-Reply-To`` /
     ``References`` 路由到 :class:`_ThreadingHeader` (不编码长 Message-ID).
@@ -262,6 +322,8 @@ def build_outgoing_mime(cfg: "Config", draft: DraftRequest) -> bytes:
         # 引用原文里的本地内联图路径 → 重新以 cid: 内嵌 (multipart/related), 否则
         # 收件端裂图 (入库时 cid 已被改写成 attachments/{id}/{file} 本地相对路径)。
         body_html, inline_parts = _embed_local_inline_images(cfg, body_html)
+        body_html, data_inline_parts = _embed_data_uri_inline_images(cfg, body_html)
+        inline_parts.extend(data_inline_parts)
         # draft-edit 保真集 (task 08-20 D2): 正文仍引用 cid:{content_id} 的库内
         # inline 部件 (入库 cid 重写未命中的存量草稿) 重新编回对应 MIME part。
         # 判据 = 最终 html 真的引用该 cid — 本地路径 src 已被上面改写为新 cid,

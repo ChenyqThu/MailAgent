@@ -44,6 +44,11 @@ import {
   type ComposeExtensionsOptions
 } from '../../src/shared/components/email/compose/editor-extensions'
 import {
+  COMPOSE_HIGHLIGHT_ATTR,
+  serializeEmailComposerHtml,
+  stripComposeLineHeightWrapper
+} from '../../src/shared/lib/emailComposerHtml'
+import {
   MentionMenu,
   type SuggestMenuHandle
 } from '../../src/shared/components/email/compose/editor-suggest'
@@ -248,6 +253,22 @@ describe('ComposeFormatToolbar — 命令接线（新装配）', () => {
     expect(editor.isActive('codeBlock')).toBe(true)
   })
 
+  test('空编辑器切换无序/有序列表时隐藏 placeholder（不与圆点/序号重叠）', () => {
+    const editor = renderEditor({ content: '<p></p>' })
+    expect(screen.getByText('撰写正文…')).toBeTruthy()
+
+    fireEvent.click(screen.getByLabelText('无序列表'))
+    expect(editor.isActive('bulletList')).toBe(true)
+    expect(screen.queryByText('撰写正文…')).toBeNull()
+
+    fireEvent.click(screen.getByLabelText('无序列表'))
+    expect(screen.getByText('撰写正文…')).toBeTruthy()
+
+    fireEvent.click(screen.getByLabelText('有序列表'))
+    expect(editor.isActive('orderedList')).toBe(true)
+    expect(screen.queryByText('撰写正文…')).toBeNull()
+  })
+
   test('链接弹框：输入 URL 应用 → link mark 带 href', () => {
     const editor = renderEditor()
     act(() => {
@@ -384,6 +405,107 @@ describe('工具栏下拉：当前值可辨识', () => {
     const px = blocks![0].match(/font-size:\s*(\d+(?:\.\d+)?)px/)
     expect(px).not.toBeNull()
     expect(Number(px![1])).toBe(COMPOSE_FONT_SIZE_DEFAULT_PX)
+  })
+
+  test('compose CSS 契约：加粗 700/保色、有序列表 28px 与三级嵌套、H1-H3/hr/img/mark', async () => {
+    const { readRendererCss } = await import('../helpers/readRendererCss')
+    const css = readRendererCss()
+    expect(css).toContain('.folder-draft-editor .ProseMirror strong,')
+    expect(css).toContain('font-weight: 700')
+    expect(css).toContain('[style^="color:"] strong')
+    expect(css).toContain('color: inherit')
+    expect(css).toContain('.folder-draft-editor .ProseMirror ol { padding-left: 28px; }')
+    expect(css).toContain('.folder-draft-editor .ProseMirror ol ol ol { list-style-type: lower-roman; }')
+    expect(css).toContain('.folder-draft-editor .ProseMirror li > ul,')
+    expect(css).toContain('.folder-draft-editor .ProseMirror li > ol { margin: 4px 0 0; }')
+    expect(css).toContain('.folder-draft-editor .ProseMirror h1 { font-size: 20px;')
+    expect(css).toContain('.folder-draft-editor .ProseMirror h2 { font-size: 17px;')
+    expect(css).toContain('.folder-draft-editor .ProseMirror h3 { font-size: 15px;')
+    expect(css).toContain('.folder-draft-editor .ProseMirror hr {')
+    expect(css).toContain('.folder-draft-editor .ProseMirror img {')
+    expect(css).toContain('.folder-draft-editor .ProseMirror mark {')
+  })
+})
+
+describe('工具栏交互焦点与往返还原', () => {
+  test('空选区选定字体颜色后继续输入，新文本保留该颜色且 Popover 不抢走焦点', async () => {
+    const editor = renderEditor({ content: '<p>abc</p>' })
+    const pm = document.querySelector('.ProseMirror') as HTMLElement
+    act(() => {
+      pm.focus()
+      editor.commands.focus('end')
+    })
+    fireEvent.click(screen.getByLabelText('字体颜色'))
+    fireEvent.click(await screen.findByTitle('#CC2F24'))
+    await waitFor(() => expect(document.activeElement).toBe(pm))
+    act(() => {
+      editor.commands.insertContent('RedTail')
+    })
+    expect(editor.getHTML()).toContain('color: #CC2F24')
+    expect(editor.getHTML()).toContain('RedTail')
+  })
+
+  test('rgb(...) 文本色回填时 swatch 色块仍匹配高亮', async () => {
+    const editor = renderEditor({
+      content: '<p><span style="color: rgb(204, 47, 36);">红字</span></p>'
+    })
+    act(() => {
+      editor.commands.selectAll()
+    })
+    fireEvent.click(screen.getByLabelText('字体颜色'))
+    const swatchBtn = await screen.findByTitle('#CC2F24')
+    expect(swatchBtn.className).toContain('ring-coral')
+  })
+
+  test('双引号 canonical font-family 仍匹配工具栏字体下拉文案与选中项', async () => {
+    const editor = renderEditor({
+      content: '<p><span style="font-family: Georgia, &quot;Times New Roman&quot;, serif;">衬线文</span></p>'
+    })
+    act(() => {
+      editor.commands.selectAll()
+    })
+    expect(screen.getByLabelText('字体').textContent).toContain('衬线')
+    fireEvent.click(screen.getByLabelText('字体'))
+    const opt = await screen.findByRole('option', { name: '衬线' })
+    expect(opt.getAttribute('aria-selected')).toBe('true')
+  })
+
+  test('空选区插入链接时以 URL 文本插入带 href 的链接', () => {
+    const editor = renderEditor({ content: '<p>visit </p>' })
+    act(() => {
+      editor.commands.focus('end')
+    })
+    fireEvent.click(screen.getByLabelText('链接'))
+    const input = screen.getByPlaceholderText('链接地址')
+    fireEvent.change(input, { target: { value: 'example.com' } })
+    fireEvent.click(screen.getByLabelText('应用'))
+    expect(editor.getHTML()).toContain('<a ')
+    expect(editor.getHTML()).toContain('href="https://example.com"')
+    expect(editor.getText()).toContain('example.com')
+  })
+
+  test('出站高亮 <span data-ma-hl> 与 @mention 回填 TipTap 后不串味成 textStyle/bold 且可清除高亮', () => {
+    const raw =
+      '<p><mark data-color="#F5E342" style="background-color: #F5E342; color: inherit;">黄底</mark> ' +
+      '<span class="compose-mention text-coral font-medium" data-type="mention" data-id="alice@acme.test" data-label="Alice Chen">@Alice Chen</span></p>'
+    const outbound = serializeEmailComposerHtml(raw)
+    expect(outbound).toContain(COMPOSE_HIGHLIGHT_ATTR)
+    const { html: stripped } = stripComposeLineHeightWrapper(outbound)
+    const reloaded = renderEditor({ content: stripped })
+
+    const para = reloaded.getJSON().content?.[0]
+    const nodes = para?.content ?? []
+    const hlText = nodes.find((n) => 'text' in n && n.text === '黄底')
+    expect(hlText?.marks).toEqual([{ type: 'highlight', attrs: { color: '#f5e342' } }])
+
+    const mentionNode = nodes.find((n) => n.type === 'mention')
+    expect(mentionNode?.marks ?? []).toEqual([])
+
+    act(() => {
+      reloaded.chain().setTextSelection({ from: 1, to: 3 }).unsetHighlight().run()
+    })
+    expect(reloaded.isActive('highlight')).toBe(false)
+    expect(reloaded.getHTML()).not.toContain('<mark')
   })
 })
 

@@ -21,11 +21,13 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
   type WriteStream
 } from 'fs'
 import { createConnection, createServer } from 'net'
 import { delimiter, dirname, join } from 'path'
+import { inflateRawSync } from 'zlib'
 
 import {
   DAVMAIL_NATIVE_REDIRECT_URI,
@@ -86,6 +88,78 @@ const SIGKILL_WAIT_MS = 1500
 const CRASH_BACKOFF_MS = [2000, 5000, 10_000, 30_000]
 const MAX_CRASH_RESTARTS = 5
 const CRASH_STABLE_RUN_MS = 5 * 60_000
+
+const DAVMAIL_TZ_OVERRIDE_FILES = ['stdtimezones.properties', 'timezones.properties'] as const
+const DAVMAIL_TZ_OVERRIDE_REV = 'v1'
+const ZIP_EOCD_SIG = 0x06054b50
+const ZIP_CEN_SIG = 0x02014b50
+const ZIP_LOC_SIG = 0x04034b50
+
+/** 将 DavMail 时区映射表中的非标准 `Asia/Beijing` 替换为 Java/IANA 可识别的 `Asia/Shanghai`。 */
+export function patchDavmailTimezoneProperties(content: string): string {
+  return content.replace(/^([^#!\r\n][^=\r\n]*=)Asia\/Beijing([ \t]*\r?)$/gm, '$1Asia/Shanghai$2')
+}
+
+/** 从 ZIP/JAR Buffer 按文件名提取指定条目（支持 STORE=0 与 DEFLATE=8）。 */
+export function extractZipEntries(
+  zipBuf: Buffer,
+  targetNames: ReadonlySet<string>
+): Map<string, Buffer> {
+  const result = new Map<string, Buffer>()
+  if (zipBuf.length < 22 || targetNames.size === 0) return result
+
+  const minOffset = Math.max(0, zipBuf.length - 22 - 65_535)
+  let eocdOffset = -1
+  for (let offset = zipBuf.length - 22; offset >= minOffset; offset -= 1) {
+    if (
+      zipBuf.readUInt32LE(offset) === ZIP_EOCD_SIG &&
+      zipBuf.readUInt16LE(offset + 20) === zipBuf.length - (offset + 22)
+    ) {
+      eocdOffset = offset
+      break
+    }
+  }
+  if (eocdOffset < 0) return result
+
+  const entryCount = zipBuf.readUInt16LE(eocdOffset + 10)
+  const cdOffset = zipBuf.readUInt32LE(eocdOffset + 16)
+  if (cdOffset >= zipBuf.length) return result
+
+  let pos = cdOffset
+  for (let i = 0; i < entryCount; i += 1) {
+    if (pos + 46 > zipBuf.length || zipBuf.readUInt32LE(pos) !== ZIP_CEN_SIG) break
+    const method = zipBuf.readUInt16LE(pos + 10)
+    const compSize = zipBuf.readUInt32LE(pos + 20)
+    const nameLen = zipBuf.readUInt16LE(pos + 28)
+    const extraLen = zipBuf.readUInt16LE(pos + 30)
+    const commentLen = zipBuf.readUInt16LE(pos + 32)
+    const localOffset = zipBuf.readUInt32LE(pos + 42)
+    const nextPos = pos + 46 + nameLen + extraLen + commentLen
+    if (nextPos > zipBuf.length) break
+
+    const name = zipBuf.toString('utf8', pos + 46, pos + 46 + nameLen)
+    pos = nextPos
+    if (!targetNames.has(name)) continue
+
+    if (localOffset + 30 > zipBuf.length || zipBuf.readUInt32LE(localOffset) !== ZIP_LOC_SIG) {
+      continue
+    }
+    const localNameLen = zipBuf.readUInt16LE(localOffset + 26)
+    const localExtraLen = zipBuf.readUInt16LE(localOffset + 28)
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen
+    if (dataStart + compSize > zipBuf.length) continue
+
+    const comp = zipBuf.subarray(dataStart, dataStart + compSize)
+    if (method === 0) {
+      result.set(name, Buffer.from(comp))
+    } else if (method === 8) {
+      result.set(name, inflateRawSync(comp))
+    }
+    if (result.size === targetNames.size) break
+  }
+
+  return result
+}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -461,6 +535,55 @@ export class DavMailManager {
 
   logFilePath(): string {
     return join(this.resolveRoot(), 'logs', 'davmail.log')
+  }
+
+  tzOverridesDir(): string {
+    return join(this.resolveRoot(), 'overrides', DAVMAIL_VERSION)
+  }
+
+  /** 按当前 `davmail.jar` 提取并修补时区资源表到 classpath 覆盖目录，失败则 fail-open 返回 null。 */
+  ensureTimezoneOverrides(): string | null {
+    try {
+      const jar = this.jarPath()
+      const st = statSync(jar)
+      const stamp = `${st.size}:${st.mtimeMs}:${DAVMAIL_TZ_OVERRIDE_REV}`
+      const dir = this.tzOverridesDir()
+      const stampPath = join(dir, '.source-stamp')
+
+      if (
+        existsSync(stampPath) &&
+        readFileSync(stampPath, 'utf8').trim() === stamp &&
+        DAVMAIL_TZ_OVERRIDE_FILES.every((file) => existsSync(join(dir, file)))
+      ) {
+        return dir
+      }
+
+      const entries = extractZipEntries(readFileSync(jar), new Set(DAVMAIL_TZ_OVERRIDE_FILES))
+      if (DAVMAIL_TZ_OVERRIDE_FILES.some((file) => !entries.has(file))) {
+        return null
+      }
+
+      mkdirSync(dir, { recursive: true })
+      for (const file of DAVMAIL_TZ_OVERRIDE_FILES) {
+        const rawText = entries.get(file)!.toString('latin1')
+        const patched = patchDavmailTimezoneProperties(rawText)
+        const targetPath = join(dir, file)
+        const tmpPath = `${targetPath}.tmp`
+        writeFileSync(tmpPath, patched, { encoding: 'latin1', mode: 0o644 })
+        renameSync(tmpPath, targetPath)
+      }
+
+      const stampTmpPath = `${stampPath}.tmp`
+      writeFileSync(stampTmpPath, `${stamp}\n`, { encoding: 'utf8', mode: 0o644 })
+      renameSync(stampTmpPath, stampPath)
+      return dir
+    } catch (err) {
+      console.warn(
+        '[davmail_manager] failed to prepare timezone overrides, falling back to jar defaults',
+        err
+      )
+      return null
+    }
   }
 
   private readAuthState(): DavmailAuthState {
@@ -1087,7 +1210,10 @@ export class DavMailManager {
     mkdirSync(join(this.resolveRoot(), 'logs'), { recursive: true })
 
     this.intentionallyStopped = false
-    const classpath = `${this.jarPath()}${delimiter}${join(this.libDir(), '*')}`
+    const tzOverrideDir = this.ensureTimezoneOverrides()
+    const classpath = tzOverrideDir
+      ? `${tzOverrideDir}${delimiter}${this.jarPath()}${delimiter}${join(this.libDir(), '*')}`
+      : `${this.jarPath()}${delimiter}${join(this.libDir(), '*')}`
     const child = this.spawnFn(
       java.path,
       [

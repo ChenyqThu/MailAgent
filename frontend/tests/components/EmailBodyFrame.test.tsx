@@ -79,4 +79,31 @@ describe('EmailBodyFrame large-body preview', () => {
     await waitFor(() => expect(mockBody).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('button', { name: '显示完整正文' })).toBeNull()
   })
+
+  test('normalizes negative hanging indent and injects bold/list BODY_CSS rules', async () => {
+    mockBody.mockResolvedValue({
+      internal_id: 101,
+      format: 'html',
+      content:
+        '<p class="MsoListParagraph" style="text-indent:-36.0pt;mso-list:l1 level1 lfo7">1．第一条</p>',
+      size_bytes: 180,
+      truncated: false,
+      fetched_at: 1,
+      fetched_source: 'davmail'
+    })
+
+    const { container } = renderFrame()
+    const iframe = (await waitFor(() => {
+      const el = container.querySelector('iframe')
+      if (!el) throw new Error('iframe not mounted yet')
+      return el
+    })) as HTMLIFrameElement
+
+    const srcDoc = iframe.getAttribute('srcdoc') ?? ''
+    expect(srcDoc).toContain('margin-left: 36pt')
+    expect(srcDoc).toContain('strong, b { color: rgb(var(--ink-fg)); font-weight: 700; }')
+    expect(srcDoc).toContain('font[color] b { color: inherit; }')
+    expect(srcDoc).toContain('li > p { margin: 0; }')
+    expect(srcDoc).toContain('ol ol ol { list-style-type: lower-roman; }')
+  })
 })

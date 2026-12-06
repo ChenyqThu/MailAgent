@@ -347,3 +347,103 @@ def test_no_attachment_storage_dir_cfg_noop():
     m = _parse_default(d)
     html = next(p for p in m.walk() if p.get_content_type() == "text/html").get_content()
     assert 'src="attachments/1/a.png"' in html
+
+
+def test_data_uri_inline_image_embedded_as_cid():
+    """正文 data:image/...;base64,... 必须转成 cid: multipart/related part（否则 Gmail/Outlook 拦截）。"""
+    import base64
+
+    b64 = base64.b64encode(_PNG_BYTES).decode("ascii")
+    d = DraftRequest(
+        mode="new",
+        to=["a@b.com"],
+        subject="hi",
+        reply_text="see image",
+        reply_html=f'<p>see <img src="data:image/png;base64,{b64}"></p>',
+    )
+    m = _parse_default(d)
+    html = next(p for p in m.walk() if p.get_content_type() == "text/html").get_content()
+    assert "data:image/" not in html
+    assert 'src="cid:' in html
+
+    related = next(p for p in m.walk() if p.get_content_type() == "multipart/related")
+    assert related is not None
+    img = next(p for p in m.walk() if p.get_content_type() == "image/png")
+    assert img.get_payload(decode=True) == _PNG_BYTES
+    cid = (img.get("Content-ID") or "").strip("<>")
+    assert cid and f'src="cid:{cid}"' in html
+
+
+def test_data_uri_inline_image_dedup_identical_payload():
+    import base64
+
+    b64 = base64.b64encode(_PNG_BYTES).decode("ascii")
+    src = f"data:image/png;base64,{b64}"
+    d = DraftRequest(
+        mode="new",
+        to=["a@b.com"],
+        subject="hi",
+        reply_text="x",
+        reply_html=f'<p><img src="{src}"><img src=\'{src}\'></p>',
+    )
+    m = _parse_default(d)
+    imgs = [p for p in m.walk() if p.get_content_type() == "image/png"]
+    assert len(imgs) == 1
+    cid = (imgs[0].get("Content-ID") or "").strip("<>")
+    html = next(p for p in m.walk() if p.get_content_type() == "text/html").get_content()
+    assert html.count(f"cid:{cid}") == 2
+
+
+def test_data_uri_inline_image_malformed_or_oversized_left_untouched():
+    import base64
+
+    class _SmallCapCfg(_FakeCfg):
+        max_attachment_size = 4
+
+    b64 = base64.b64encode(_PNG_BYTES).decode("ascii")
+    oversized_src = f"data:image/png;base64,{b64}"
+    bad_src = "data:image/png;base64,not-valid-b64!!!"
+    d = DraftRequest(
+        mode="new",
+        to=["a@b.com"],
+        subject="hi",
+        reply_text="x",
+        reply_html=f'<img src="{oversized_src}"><img src="{bad_src}">',
+    )
+    m = BytesParser(policy=policy.default).parsebytes(build_outgoing_mime(_SmallCapCfg(), d))
+    html = next(p for p in m.walk() if p.get_content_type() == "text/html").get_content()
+    assert oversized_src in html
+    assert bad_src in html
+    assert not any(p.get_content_type().startswith("image/") for p in m.walk())
+
+
+def test_data_uri_inline_image_coexists_with_local_inline_and_attachment(tmp_path):
+    import base64
+
+    cfg, root = _cfg_with_store(tmp_path)
+    (root / "42").mkdir(parents=True)
+    (root / "42" / "quote.png").write_bytes(_PNG_BYTES)
+    jpg_bytes = b"\xff\xd8\xff\xe0fakejpg"
+    jpg_b64 = base64.b64encode(jpg_bytes).decode("ascii")
+
+    d = DraftRequest(
+        mode="reply",
+        to=["a@b.com"],
+        subject="Re: hi",
+        reply_text="reply",
+        reply_html=(
+            f'<p><img src="data:image/jpg;base64,{jpg_b64}"></p>'
+            '<div data-ma-quote="1"><img src="attachments/42/quote.png"></div>'
+        ),
+        attachments=[("report.pdf", b"%PDF-1.4", "application/pdf")],
+    )
+    m = BytesParser(policy=policy.default).parsebytes(build_outgoing_mime(cfg, d))
+    assert m.get_content_type() == "multipart/mixed"
+    html = next(p for p in m.walk() if p.get_content_type() == "text/html").get_content()
+    assert "data:image/" not in html
+    assert "attachments/42/quote.png" not in html
+    assert [p.get_payload(decode=True) for p in m.walk() if p.get_content_type() == "image/png"] == [_PNG_BYTES]
+    jpegs = [p for p in m.walk() if p.get_content_type() == "image/jpeg"]
+    assert len(jpegs) == 1 and jpegs[0].get_payload(decode=True) == jpg_bytes
+    assert jpegs[0].get_filename().endswith(".jpg")
+    assert any(p.get_filename() == "report.pdf" for p in m.walk())

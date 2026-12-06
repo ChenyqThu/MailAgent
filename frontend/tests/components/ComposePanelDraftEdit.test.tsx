@@ -16,7 +16,8 @@ const {
   mockDeleteDraft,
   mockSettingsGet,
   mockEmailGet,
-  mockEmailBody
+  mockEmailBody,
+  mockReadDataUrl
 } = vi.hoisted(() => ({
   mockDraftPlan: vi.fn(),
   mockDraft: vi.fn(),
@@ -24,7 +25,8 @@ const {
   mockDeleteDraft: vi.fn(),
   mockSettingsGet: vi.fn(),
   mockEmailGet: vi.fn(),
-  mockEmailBody: vi.fn()
+  mockEmailBody: vi.fn(),
+  mockReadDataUrl: vi.fn()
 }))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
@@ -36,6 +38,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       deleteDraft: mockDeleteDraft,
       get: mockEmailGet,
       body: mockEmailBody
+    },
+    attachment: {
+      readDataUrl: mockReadDataUrl
     },
     settings: { get: mockSettingsGet }
   })
@@ -79,6 +84,7 @@ beforeEach(() => {
   mockDraft.mockResolvedValue({ success: true, mirror_internal_id: null })
   mockSend.mockResolvedValue({ sent: true })
   mockDeleteDraft.mockResolvedValue({ success: true })
+  mockReadDataUrl.mockResolvedValue(null)
 })
 
 afterEach(() => cleanup())
@@ -355,5 +361,40 @@ describe('ComposePanel — 标签联动 (dogfood 波3: retarget / 标题跟手 /
     )
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '改后的主题' } })
     await waitFor(() => expect(useTabWorkspace.getState().tabs[0]?.title).toBe('改后的主题'))
+  })
+})
+
+describe('ComposePanel — 草稿内联图回解 (draft-edit)', () => {
+  test('回复区 attachments/{id}/inline-1.png 回解为 data:image 可编辑，引用区原样保留', async () => {
+    const inlineDataUrl = 'data:image/png;base64,iVBORw0KGgo='
+    mockEmailGet.mockResolvedValue({
+      ...DRAFT,
+      attachments: [
+        { id: 10, filename: 'inline-1.png', size_bytes: 120, is_inline: true, derived_from: null },
+        { id: 11, filename: 'quote.png', size_bytes: 200, is_inline: true, derived_from: null }
+      ]
+    })
+    mockEmailBody.mockResolvedValue({
+      content:
+        '<p>正文附图<img src="attachments/99/inline-1.png"></p>' +
+        '<div data-ma-quote="1"><img src="attachments/99/quote.png"></div>',
+      format: 'html'
+    })
+    mockReadDataUrl.mockImplementation(async (id: number) =>
+      id === 10 ? inlineDataUrl : 'data:image/png;base64,QUOTEB64'
+    )
+
+    renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
+    await waitFor(() => expect(mockReadDataUrl).toHaveBeenCalledTimes(1))
+    expect(mockReadDataUrl).toHaveBeenCalledWith(10)
+    // 回复区已被回解为可编辑图片，没有掉进 preserve-only 保真只读路径
+    expect(screen.queryByText(/保真保留/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
+    const sentHtml = mockSend.mock.calls[0][0].bodyHtml as string
+    expect(sentHtml).toContain(`src="${inlineDataUrl}"`)
+    expect(sentHtml).toContain('attachments/99/quote.png')
   })
 })

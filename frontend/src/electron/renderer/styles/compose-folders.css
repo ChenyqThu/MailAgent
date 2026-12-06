@@ -14,7 +14,16 @@
   line-height: var(--ma-compose-lh, 1.5);
 }
 .folder-draft-editor .ProseMirror p { margin: 0 0 12px; }
-.folder-draft-editor .ProseMirror strong { color: rgb(var(--ink-fg)); font-weight: 600; }
+.folder-draft-editor .ProseMirror strong,
+.folder-draft-editor .ProseMirror b { color: rgb(var(--ink-fg)); font-weight: 700; }
+.folder-draft-editor .ProseMirror [style^="color:"] strong,
+.folder-draft-editor .ProseMirror [style*="; color:"] strong,
+.folder-draft-editor .ProseMirror [style*=";color:"] strong,
+.folder-draft-editor .ProseMirror [style^="color:"] b,
+.folder-draft-editor .ProseMirror [style*="; color:"] b,
+.folder-draft-editor .ProseMirror [style*=";color:"] b,
+.folder-draft-editor .ProseMirror mark strong,
+.folder-draft-editor .ProseMirror mark b { color: inherit; }
 .folder-draft-editor .ProseMirror em { font-style: italic; }
 .folder-draft-editor .ProseMirror s { text-decoration: line-through; }
 .folder-draft-editor .ProseMirror u { text-decoration: underline; }
@@ -45,15 +54,19 @@
 }
 .folder-draft-editor .ProseMirror pre code { background: transparent; padding: 0; }
 .folder-draft-editor .ProseMirror ul,
-.folder-draft-editor .ProseMirror ol { padding-left: 22px; margin: 0 0 12px; }
+.folder-draft-editor .ProseMirror ol { padding-left: 24px; margin: 0 0 12px; list-style-position: outside; }
+.folder-draft-editor .ProseMirror ol { padding-left: 28px; }
 /* Tailwind preflight 把 ul/ol 的 list-style 清成 none，编辑器里要显式补回圆点和序号。 */
 .folder-draft-editor .ProseMirror ul { list-style-type: disc; }
 .folder-draft-editor .ProseMirror ol { list-style-type: decimal; }
 .folder-draft-editor .ProseMirror ul ul { list-style-type: circle; }
 .folder-draft-editor .ProseMirror ul ul ul { list-style-type: square; }
 .folder-draft-editor .ProseMirror ol ol { list-style-type: lower-alpha; }
+.folder-draft-editor .ProseMirror ol ol ol { list-style-type: lower-roman; }
 .folder-draft-editor .ProseMirror li { margin-bottom: 4px; }
 .folder-draft-editor .ProseMirror li > p { margin: 0; }
+.folder-draft-editor .ProseMirror li > ul,
+.folder-draft-editor .ProseMirror li > ol { margin: 4px 0 0; }
 .folder-draft-editor .ProseMirror blockquote {
   border-left: 2px solid rgb(var(--ink-border));
   padding-left: 14px;
@@ -97,6 +110,31 @@
   color: rgb(var(--ink-fg));
   font-weight: 600;
   margin: 18px 0 8px;
+}
+.folder-draft-editor .ProseMirror h1 { font-size: 20px; font-weight: 700; line-height: 1.3; }
+.folder-draft-editor .ProseMirror h2 { font-size: 17px; line-height: 1.35; }
+.folder-draft-editor .ProseMirror h3 { font-size: 15px; line-height: 1.4; }
+.folder-draft-editor .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid rgb(var(--ink-border));
+  margin: 16px 0;
+}
+.folder-draft-editor .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.folder-draft-editor .ProseMirror mark {
+  border-radius: 2px;
+  padding: 0 2px;
+}
+:root:not([data-theme='light']) .folder-draft-editor .ProseMirror mark {
+  color: rgb(var(--ink-0)) !important;
+}
+:root:not([data-theme='light']) .folder-draft-editor .ProseMirror [style^="color:"] mark,
+:root:not([data-theme='light']) .folder-draft-editor .ProseMirror [style*="; color:"] mark,
+:root:not([data-theme='light']) .folder-draft-editor .ProseMirror [style*=";color:"] mark {
+  color: inherit !important;
 }
 
 /* ════════════════════════════════════════════════════════════════════════

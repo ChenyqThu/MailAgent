@@ -1,8 +1,9 @@
 import { EventEmitter } from 'events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { delimiter, join } from 'path'
 import { Writable } from 'stream'
+import { deflateRawSync } from 'zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
@@ -21,8 +22,10 @@ import {
   DAVMAIL_ZIP_URL,
   DAVMAIL_ZIP_URLS,
   DavMailManager,
+  extractZipEntries,
   parseDavmailPropertiesSummary,
   parseJavaMajorVersion,
+  patchDavmailTimezoneProperties,
   toJavaPropertiesPath
 } from '../../src/electron/main/davmail_manager'
 import { refreshEnvPath } from '../../src/electron/main/lib/env-path'
@@ -158,6 +161,35 @@ describe('buildDavmailProperties & parseDavmailPropertiesSummary', () => {
   })
 })
 
+function makeMockChild(opts: { ignoreSigterm?: boolean } = {}) {
+  const ee = new EventEmitter() as EventEmitter & {
+    pid: number
+    killed: boolean
+    exitCode: number | null
+    signalCode: NodeJS.Signals | null
+    stdout: EventEmitter & { resume: ReturnType<typeof vi.fn> }
+    stderr: EventEmitter & { resume: ReturnType<typeof vi.fn> }
+    kill: ReturnType<typeof vi.fn>
+  }
+  ee.pid = 99999
+  ee.killed = false
+  ee.exitCode = null
+  ee.signalCode = null
+  ee.stdout = Object.assign(new EventEmitter(), { resume: vi.fn() })
+  ee.stderr = Object.assign(new EventEmitter(), { resume: vi.fn() })
+  ee.kill = vi.fn((sig?: NodeJS.Signals) => {
+    ee.killed = true
+    if (opts.ignoreSigterm && sig === 'SIGTERM') {
+      return true
+    }
+    ee.exitCode = 0
+    ee.signalCode = sig ?? 'SIGTERM'
+    queueMicrotask(() => ee.emit('exit', 0, ee.signalCode))
+    return true
+  })
+  return ee
+}
+
 describe('DavMailManager lifecycle & setup', () => {
   let rootDir: string
   let envPath: string
@@ -192,35 +224,6 @@ describe('DavMailManager lifecycle & setup', () => {
     const binDir = join(managedRoot, 'bin', DAVMAIL_VERSION)
     mkdirSync(join(binDir, 'lib'), { recursive: true })
     writeFileSync(join(binDir, 'davmail.jar'), 'jar')
-  }
-
-  function makeMockChild(opts: { ignoreSigterm?: boolean } = {}) {
-    const ee = new EventEmitter() as EventEmitter & {
-      pid: number
-      killed: boolean
-      exitCode: number | null
-      signalCode: NodeJS.Signals | null
-      stdout: EventEmitter & { resume: ReturnType<typeof vi.fn> }
-      stderr: EventEmitter & { resume: ReturnType<typeof vi.fn> }
-      kill: ReturnType<typeof vi.fn>
-    }
-    ee.pid = 99999
-    ee.killed = false
-    ee.exitCode = null
-    ee.signalCode = null
-    ee.stdout = Object.assign(new EventEmitter(), { resume: vi.fn() })
-    ee.stderr = Object.assign(new EventEmitter(), { resume: vi.fn() })
-    ee.kill = vi.fn((sig?: NodeJS.Signals) => {
-      ee.killed = true
-      if (opts.ignoreSigterm && sig === 'SIGTERM') {
-        return true
-      }
-      ee.exitCode = 0
-      ee.signalCode = sig ?? 'SIGTERM'
-      queueMicrotask(() => ee.emit('exit', 0, ee.signalCode))
-      return true
-    })
-    return ee
   }
 
   it('ensureCipherKey persists 0600 secret file and reuses it across calls', () => {
@@ -535,5 +538,248 @@ describe('DavMailManager lifecycle & setup', () => {
 
     await expect(mgr2.ensureDavmailBinary()).rejects.toThrow(/SHA-256/)
     expect(calls2).toEqual(DAVMAIL_ZIP_URLS)
+  })
+})
+
+function crc32(buf: Buffer): number {
+  let crc = 0xffffffff
+  for (let i = 0; i < buf.length; i += 1) {
+    crc ^= buf[i]
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 1) !== 0 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function buildTestZip(
+  entries: Array<{ name: string; content: Buffer; method?: 0 | 8 }>
+): Buffer {
+  const localChunks: Buffer[] = []
+  const centralChunks: Buffer[] = []
+  let localOffset = 0
+
+  for (const entry of entries) {
+    const method = entry.method ?? 8
+    const nameBuf = Buffer.from(entry.name, 'utf8')
+    const dataBuf = method === 0 ? entry.content : deflateRawSync(entry.content)
+    const crc = crc32(entry.content)
+
+    const localHdr = Buffer.alloc(30)
+    localHdr.writeUInt32LE(0x04034b50, 0)
+    localHdr.writeUInt16LE(20, 4)
+    localHdr.writeUInt16LE(0, 6)
+    localHdr.writeUInt16LE(method, 8)
+    localHdr.writeUInt16LE(0, 10)
+    localHdr.writeUInt16LE(0, 12)
+    localHdr.writeUInt32LE(crc, 14)
+    localHdr.writeUInt32LE(dataBuf.length, 18)
+    localHdr.writeUInt32LE(entry.content.length, 22)
+    localHdr.writeUInt16LE(nameBuf.length, 26)
+    localHdr.writeUInt16LE(0, 28)
+
+    localChunks.push(localHdr, nameBuf, dataBuf)
+
+    const centralHdr = Buffer.alloc(46)
+    centralHdr.writeUInt32LE(0x02014b50, 0)
+    centralHdr.writeUInt16LE(20, 4)
+    centralHdr.writeUInt16LE(20, 6)
+    centralHdr.writeUInt16LE(0, 8)
+    centralHdr.writeUInt16LE(method, 10)
+    centralHdr.writeUInt16LE(0, 12)
+    centralHdr.writeUInt16LE(0, 14)
+    centralHdr.writeUInt32LE(crc, 16)
+    centralHdr.writeUInt32LE(dataBuf.length, 20)
+    centralHdr.writeUInt32LE(entry.content.length, 24)
+    centralHdr.writeUInt16LE(nameBuf.length, 28)
+    centralHdr.writeUInt16LE(0, 30)
+    centralHdr.writeUInt16LE(0, 32)
+    centralHdr.writeUInt16LE(0, 34)
+    centralHdr.writeUInt16LE(0, 36)
+    centralHdr.writeUInt32LE(0, 38)
+    centralHdr.writeUInt32LE(localOffset, 42)
+
+    centralChunks.push(centralHdr, nameBuf)
+    localOffset += localHdr.length + nameBuf.length + dataBuf.length
+  }
+
+  const centralDir = Buffer.concat(centralChunks)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(0, 4)
+  eocd.writeUInt16LE(0, 6)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(centralDir.length, 12)
+  eocd.writeUInt32LE(localOffset, 16)
+  eocd.writeUInt16LE(0, 20)
+
+  return Buffer.concat([...localChunks, centralDir, eocd])
+}
+
+describe('DavMail timezone overrides', () => {
+  let rootDir: string
+
+  beforeEach(() => {
+    rootDir = mkdtempSync(join(tmpdir(), 'mailagent-davmail-tz-'))
+  })
+
+  afterEach(() => {
+    rmSync(rootDir, { recursive: true, force: true })
+  })
+
+  it('patchDavmailTimezoneProperties replaces Asia/Beijing values while preserving comments, line endings, and latin1 bytes', () => {
+    const input = [
+      '# China\\ Standard\\ Time=Asia/Beijing',
+      '! comment=Asia/Beijing',
+      'Pacific\\ Standard\\ Time=America/Los_Angeles',
+      '(GMT+08.00)\\ Beijing/Chongqing/Hong\\ Kong/Urumqi=Asia/Hong_Kong',
+      '(GMT+08.00)\\ Beijing/Chongqing/Hong\\ Kong\\ SAR/Urumqi=Asia/Beijing\r',
+      'China\\ Standard\\ Time=Asia/Beijing',
+      'S\xe3o\\ Paulo=America/Sao_Paulo'
+    ].join('\n')
+
+    const patched = patchDavmailTimezoneProperties(input)
+    expect(patched).toBe(
+      [
+        '# China\\ Standard\\ Time=Asia/Beijing',
+        '! comment=Asia/Beijing',
+        'Pacific\\ Standard\\ Time=America/Los_Angeles',
+        '(GMT+08.00)\\ Beijing/Chongqing/Hong\\ Kong/Urumqi=Asia/Hong_Kong',
+        '(GMT+08.00)\\ Beijing/Chongqing/Hong\\ Kong\\ SAR/Urumqi=Asia/Shanghai\r',
+        'China\\ Standard\\ Time=Asia/Shanghai',
+        'S\xe3o\\ Paulo=America/Sao_Paulo'
+      ].join('\n')
+    )
+  })
+
+  it('extractZipEntries handles STORE and DEFLATE entries and ignores non-ZIP/truncated buffers', () => {
+    const zipBuf = buildTestZip([
+      { name: 'stdtimezones.properties', content: Buffer.from('a=1\n', 'latin1'), method: 0 },
+      { name: 'other.txt', content: Buffer.from('skip', 'utf8'), method: 8 },
+      { name: 'timezones.properties', content: Buffer.from('b=2\n', 'latin1'), method: 8 }
+    ])
+
+    const extracted = extractZipEntries(
+      zipBuf,
+      new Set(['stdtimezones.properties', 'timezones.properties'])
+    )
+    expect(extracted.size).toBe(2)
+    expect(extracted.get('stdtimezones.properties')?.toString('latin1')).toBe('a=1\n')
+    expect(extracted.get('timezones.properties')?.toString('latin1')).toBe('b=2\n')
+
+    expect(extractZipEntries(Buffer.from('jar'), new Set(['stdtimezones.properties'])).size).toBe(0)
+    expect(
+      extractZipEntries(zipBuf.subarray(0, 15), new Set(['stdtimezones.properties'])).size
+    ).toBe(0)
+  })
+
+  it('DavMailManager.start() builds, caches, regenerates overrides and prepends them to -cp', async () => {
+    const managedRoot = join(rootDir, 'davmail-managed')
+    const binDir = join(managedRoot, 'bin', DAVMAIL_VERSION)
+    mkdirSync(join(binDir, 'lib'), { recursive: true })
+    mkdirSync(join(managedRoot, 'config'), { recursive: true })
+
+    const stdContent = [
+      '# Timezone table',
+      'China\\ Standard\\ Time=Asia/Beijing',
+      'Pacific\\ Standard\\ Time=America/Los_Angeles\n'
+    ].join('\n')
+    const tzContent = [
+      '(GMT+08.00)\\ Beijing/Chongqing/Hong\\ Kong\\ SAR/Urumqi=Asia/Beijing\r\n',
+      'China\\ Standard\\ Time=Asia/Beijing\r\n',
+      'S\xe3o\\ Paulo=America/Sao_Paulo\r\n'
+    ].join('')
+
+    writeFileSync(
+      join(binDir, 'davmail.jar'),
+      buildTestZip([
+        { name: 'stdtimezones.properties', content: Buffer.from(stdContent, 'latin1'), method: 8 },
+        { name: 'timezones.properties', content: Buffer.from(tzContent, 'latin1'), method: 8 }
+      ])
+    )
+
+    const spawnCalls: Array<{ args: string[] }> = []
+    const mgr = new DavMailManager({
+      resolveRoot: () => managedRoot,
+      detectJavaOverride: () => ({ found: true, path: '/usr/bin/java', version: '21', major: 21 }),
+      spawnFn: ((_exe: string, args: string[]) => {
+        spawnCalls.push({ args })
+        return makeMockChild()
+      }) as unknown as typeof import('child_process').spawn
+    })
+    writeFileSync(mgr.propertiesPath(), 'davmail.imapPort=1143\n', 'utf8')
+
+    expect(mgr.start()).toBe(true)
+    expect(spawnCalls).toHaveLength(1)
+    const cpIdx = spawnCalls[0].args.indexOf('-cp')
+    expect(cpIdx).toBeGreaterThan(-1)
+    expect(spawnCalls[0].args[cpIdx + 1]).toBe(
+      `${mgr.tzOverridesDir()}${delimiter}${mgr.jarPath()}${delimiter}${join(mgr.libDir(), '*')}`
+    )
+
+    const stdOutPath = join(mgr.tzOverridesDir(), 'stdtimezones.properties')
+    const tzOutPath = join(mgr.tzOverridesDir(), 'timezones.properties')
+    const stampPath = join(mgr.tzOverridesDir(), '.source-stamp')
+
+    const patchedStd = readFileSync(stdOutPath, 'latin1')
+    const patchedTz = readFileSync(tzOutPath, 'latin1')
+    expect(patchedStd).toContain('China\\ Standard\\ Time=Asia/Shanghai')
+    expect(patchedStd).not.toMatch(/^[^#!\r\n][^=\r\n]*=Asia\/Beijing/m)
+    expect(patchedTz).toContain(
+      '(GMT+08.00)\\ Beijing/Chongqing/Hong\\ Kong\\ SAR/Urumqi=Asia/Shanghai\r\n'
+    )
+    expect(patchedTz).toContain('China\\ Standard\\ Time=Asia/Shanghai\r\n')
+    expect(patchedTz).toContain('S\xe3o\\ Paulo=America/Sao_Paulo\r\n')
+    expect(patchedTz).not.toMatch(/^[^#!\r\n][^=\r\n]*=Asia\/Beijing/m)
+    expect(readFileSync(stampPath, 'utf8').trim()).toMatch(/^\d+:\d+(\.\d+)?:v1$/)
+
+    // Cache hit: unchanged davmail.jar should reuse cached overrides without rewriting files
+    const mtimeBefore = statSync(stdOutPath).mtimeMs
+    await mgr.stop()
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(mgr.start()).toBe(true)
+    expect(statSync(stdOutPath).mtimeMs).toBe(mtimeBefore)
+
+    // Updating davmail.jar should invalidate the stamp and regenerate overrides
+    await mgr.stop()
+    const updatedStd = `${stdContent}Extra\\ Zone=Asia/Tokyo\n`
+    writeFileSync(
+      mgr.jarPath(),
+      buildTestZip([
+        { name: 'stdtimezones.properties', content: Buffer.from(updatedStd, 'latin1'), method: 0 },
+        { name: 'timezones.properties', content: Buffer.from(tzContent, 'latin1'), method: 0 }
+      ])
+    )
+    expect(mgr.start()).toBe(true)
+    expect(readFileSync(stdOutPath, 'latin1')).toContain('Extra\\ Zone=Asia/Tokyo')
+    await mgr.stop()
+  })
+
+  it('DavMailManager.start() falls back cleanly without throwing when davmail.jar is not a ZIP', async () => {
+    const managedRoot = join(rootDir, 'stub-davmail-managed')
+    const binDir = join(managedRoot, 'bin', DAVMAIL_VERSION)
+    mkdirSync(join(binDir, 'lib'), { recursive: true })
+    mkdirSync(join(managedRoot, 'config'), { recursive: true })
+    writeFileSync(join(binDir, 'davmail.jar'), 'jar')
+
+    const spawnCalls: Array<{ args: string[] }> = []
+    const mgr = new DavMailManager({
+      resolveRoot: () => managedRoot,
+      detectJavaOverride: () => ({ found: true, path: '/usr/bin/java', version: '21', major: 21 }),
+      spawnFn: ((_exe: string, args: string[]) => {
+        spawnCalls.push({ args })
+        return makeMockChild()
+      }) as unknown as typeof import('child_process').spawn
+    })
+    writeFileSync(mgr.propertiesPath(), 'davmail.imapPort=1143\n', 'utf8')
+
+    expect(mgr.start()).toBe(true)
+    expect(spawnCalls).toHaveLength(1)
+    const cpIdx = spawnCalls[0].args.indexOf('-cp')
+    expect(spawnCalls[0].args[cpIdx + 1]).toBe(
+      `${mgr.jarPath()}${delimiter}${join(mgr.libDir(), '*')}`
+    )
+    await mgr.stop()
   })
 })

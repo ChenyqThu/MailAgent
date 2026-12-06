@@ -3,11 +3,13 @@
 import { describe, expect, test } from 'vitest'
 
 import {
+  COMPOSE_HIGHLIGHT_ATTR,
   COMPOSE_LINE_HEIGHT_ATTR,
   normalizeEditableEmailHtml,
   serializeEmailComposerHtml,
   stripComposeLineHeightWrapper
 } from '../../src/shared/lib/emailComposerHtml'
+import { assessDraftHtml } from '../../src/shared/lib/draftHtmlGate'
 import { sanitizeEmailHtml } from '../../src/shared/lib/emailSanitize'
 import { splitQuoteHtml } from '../../src/shared/lib/quoteSplit'
 import { COMPOSE_LINE_HEIGHT_DEFAULT } from '../../src/shared/state/appearance'
@@ -151,5 +153,240 @@ describe('stripComposeLineHeightWrapper — 草稿往返防嵌套', () => {
     expect(second).toContain('初稿')
     expect(second).toContain('引用段')
     expect(second).toContain('data-ma-quote="1"')
+  })
+})
+
+describe('serializeEmailComposerHtml — 加粗与列表出站内联', () => {
+  test('strong/b 内联 font-weight: 700，彩色加粗保留原色并被 sanitize 放行', () => {
+    const raw =
+      '<p><strong>加粗</strong> 与 <span style="color: #CC2F24;"><strong>红粗</strong></span> 与 <b>旧粗</b></p>'
+    const output = serializeEmailComposerHtml(raw)
+    const doc = new DOMParser().parseFromString(output, 'text/html')
+
+    const strongs = Array.from(doc.querySelectorAll('strong, b')) as HTMLElement[]
+    expect(strongs).toHaveLength(3)
+    for (const el of strongs) {
+      expect(el.style.fontWeight).toBe('700')
+    }
+    const redSpan = doc.querySelector('span') as HTMLElement
+    expect(redSpan.style.color).toBeTruthy()
+    expect(sanitizeEmailHtml(output)).toContain('font-weight: 700')
+  })
+
+  test('无序列表与多级嵌套内联 list-style-type / padding / margin', () => {
+    const raw =
+      '<ul><li><p>一级</p><ul><li><p>二级</p><ul><li><p>三级</p></li></ul></li></ul></li></ul>'
+    const output = serializeEmailComposerHtml(raw)
+    const doc = new DOMParser().parseFromString(output, 'text/html')
+    const uls = Array.from(doc.querySelectorAll('ul')) as HTMLElement[]
+
+    expect(uls).toHaveLength(3)
+    expect(uls[0].style.listStyleType).toBe('disc')
+    expect(uls[0].style.paddingLeft).toBe('24px')
+    expect(uls[0].style.margin).toMatch(/^0(?:px)? 0(?:px)? 12px$/)
+    expect(uls[0].style.listStylePosition).toBe('outside')
+
+    expect(uls[1].style.listStyleType).toBe('circle')
+    expect(uls[1].style.margin).toMatch(/^4px 0(?:px)? 0(?:px)?$/)
+
+    expect(uls[2].style.listStyleType).toBe('square')
+    expect(uls[2].style.margin).toMatch(/^4px 0(?:px)? 0(?:px)?$/)
+  })
+
+  test('有序列表与多级嵌套内联 decimal / lower-alpha / lower-roman 且不锁死 type 属性', () => {
+    const raw =
+      '<ol><li><p>一</p><ol><li><p>a</p><ol><li><p>i</p></li></ol></li></ol></li></ol>'
+    const output = serializeEmailComposerHtml(raw)
+    const doc = new DOMParser().parseFromString(output, 'text/html')
+    const ols = Array.from(doc.querySelectorAll('ol')) as HTMLElement[]
+
+    expect(ols).toHaveLength(3)
+    expect(ols[0].style.listStyleType).toBe('decimal')
+    expect(ols[0].style.paddingLeft).toBe('28px')
+    expect(ols[0].style.margin).toMatch(/^0(?:px)? 0(?:px)? 12px$/)
+    expect(ols[1].style.listStyleType).toBe('lower-alpha')
+    expect(ols[2].style.listStyleType).toBe('lower-roman')
+    for (const ol of ols) {
+      expect(ol.hasAttribute('type')).toBe(false)
+    }
+  })
+
+  test('li 内单无属性 <p> 拆壳，多段或带样式 <p> 保留并收紧间距', () => {
+    const raw =
+      '<ul><li><p>单项</p></li><li><p>首段</p><p>次段</p></li><li><p style="margin-left: 8px">带样式</p></li></ul>'
+    const output = serializeEmailComposerHtml(raw)
+    const doc = new DOMParser().parseFromString(output, 'text/html')
+    const lis = Array.from(doc.querySelectorAll('li')) as HTMLElement[]
+
+    expect(lis[0].querySelector(':scope > p')).toBeNull()
+    expect(lis[0].textContent).toBe('单项')
+    expect(lis[0].style.margin).toMatch(/^0(?:px)? 0(?:px)? 4px$/)
+
+    const multiPs = Array.from(lis[1].querySelectorAll(':scope > p')) as HTMLElement[]
+    expect(multiPs).toHaveLength(2)
+    expect(multiPs[0].style.marginTop).toMatch(/^0(?:px)?$/)
+    expect(multiPs[0].style.marginBottom).toBe('6px')
+    expect(multiPs[1].style.marginTop).toMatch(/^0(?:px)?$/)
+    expect(multiPs[1].style.marginBottom).toMatch(/^0(?:px)?$/)
+
+    const styledP = lis[2].querySelector(':scope > p') as HTMLElement
+    expect(styledP).not.toBeNull()
+    expect(styledP.style.marginLeft).toBe('8px')
+    expect(styledP.style.marginBottom).toMatch(/^0(?:px)?$/)
+  })
+
+  test('清掉 TipTap 末尾空 <p></p>，但保留有意输入的空行 <p><br></p>', () => {
+    const withTrailingEmpty = serializeEmailComposerHtml('<ol><li><p>项</p></li></ol><p></p>')
+    const doc1 = new DOMParser().parseFromString(withTrailingEmpty, 'text/html')
+    const wrapper1 = doc1.body.firstElementChild as HTMLElement
+    expect(wrapper1.lastElementChild?.tagName.toLowerCase()).toBe('ol')
+
+    const withIntentionalBreak = serializeEmailComposerHtml(
+      '<ol><li><p>项</p></li></ol><p><br></p>'
+    )
+    const doc2 = new DOMParser().parseFromString(withIntentionalBreak, 'text/html')
+    const wrapper2 = doc2.body.firstElementChild as HTMLElement
+    expect(wrapper2.lastElementChild?.tagName.toLowerCase()).toBe('p')
+  })
+
+  test('草稿往返：加粗与嵌套列表经过 stripComposeLineHeightWrapper + assessDraftHtml 仍可编辑且不重复', () => {
+    const first = serializeEmailComposerHtml(
+      '<p><strong>重点</strong></p><ol><li><p>第一项</p><ul><li><p>子项</p></li></ul></li></ol>'
+    )
+    const { html } = stripComposeLineHeightWrapper(first)
+    const assessment = assessDraftHtml(html)
+    expect(assessment.compatibility).toBe('editable')
+    expect(assessment.html).toContain('重点')
+    expect(assessment.html).toContain('<ol')
+    expect(assessment.html).toContain('<ul')
+  })
+})
+
+describe('serializeEmailComposerHtml — 全格式控件出站一致性', () => {
+  test('字体颜色 rgb() 归一为 hex，剥离 var(--...)，并拆掉空无属性 <span>', () => {
+    const raw =
+      '<p><span style="color: rgb(204, 47, 36);">红字</span>' +
+      '<span style="color: var(--c-redTexSec);">死变量</span>' +
+      '<span><strong>空壳加粗</strong></span></p>'
+    const out = serializeEmailComposerHtml(raw)
+    expect(out).toContain('color: #cc2f24')
+    expect(out).not.toContain('var(--')
+    expect(out).not.toContain('<span>')
+    expect(out).toContain('死变量')
+    expect(out).toContain('空壳加粗')
+
+    // 粘贴清洗同样剥掉 var(--...)
+    const pasted = normalizeEditableEmailHtml('<p><span style="color: var(--x); font-size: 16px;">A</span></p>')
+    expect(pasted).not.toContain('var(--')
+    expect(pasted).toContain('font-size: 16px')
+  })
+
+  test('<mark> 高亮转为 Outlook 兼容 <span data-ma-hl>（含 hex background-color 与 mso-highlight）并通过 sanitize', () => {
+    const raw =
+      '<p><span style="color: #CC2F24;"><strong><mark data-color="#F5E342" style="background-color: rgb(245, 227, 66); color: inherit;">重点高亮</mark></strong></span></p>'
+    const out = serializeEmailComposerHtml(raw)
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+
+    expect(doc.querySelector('mark')).toBeNull()
+    const hl = doc.querySelector(`span[${COMPOSE_HIGHLIGHT_ATTR}]`) as HTMLElement
+    expect(hl).not.toBeNull()
+    expect(hl.getAttribute(COMPOSE_HIGHLIGHT_ATTR)).toBe('#f5e342')
+    const rawStyle = hl.getAttribute('style') ?? ''
+    expect(rawStyle).toContain('background-color: #f5e342')
+    expect(rawStyle).toContain('mso-highlight: #f5e342')
+    expect(hl.textContent).toBe('重点高亮')
+
+    const sanitized = sanitizeEmailHtml(out)
+    expect(sanitized).toContain(COMPOSE_HIGHLIGHT_ATTR)
+    expect(sanitized).toContain('mso-highlight: #f5e342')
+    expect(sanitized).toContain('color: #cc2f24')
+  })
+
+  test('H1/H2/H3、删除线、链接、引用块、代码块、行内代码、分割线、图片、@提及与表格单元段落内联样式', () => {
+    const raw =
+      '<h1>一级标题</h1><h2>二级标题</h2><h3>三级标题</h3>' +
+      '<p><s>删</s> <a href="https://example.com">链</a> ' +
+      '<span style="color: #CC2F24;"><a href="https://example.com/c">红链</a></span> ' +
+      '<code>inline_code()</code> ' +
+      '<span class="compose-mention text-coral font-medium" data-type="mention" data-id="alice@acme.test" data-label="Alice Chen">@Alice Chen</span></p>' +
+      '<blockquote><p>引用一</p><p>引用二</p></blockquote>' +
+      '<pre><code>const x = 1;</code></pre>' +
+      '<hr>' +
+      '<p><img src="data:image/png;base64,iVBORw0KGgo="></p>' +
+      '<table><tbody><tr><th><p>头</p></th><td><p>一</p><p>二</p></td></tr></tbody></table>'
+    const out = serializeEmailComposerHtml(raw)
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+
+    const h1 = doc.querySelector('h1') as HTMLElement
+    const h2 = doc.querySelector('h2') as HTMLElement
+    const h3 = doc.querySelector('h3') as HTMLElement
+    expect(h1.style.fontSize).toBe('20px')
+    expect(h1.style.fontWeight).toBe('700')
+    expect(h2.style.fontSize).toBe('17px')
+    expect(h3.style.fontSize).toBe('15px')
+
+    const strike = doc.querySelector('s') as HTMLElement
+    expect(strike.style.textDecoration).toContain('line-through')
+
+    const links = Array.from(doc.querySelectorAll('a')) as HTMLElement[]
+    expect(links[0].style.color).toBeTruthy()
+    expect(links[0].style.textDecoration).toContain('underline')
+    expect(links[1].style.color).toBe('') // 红链继承外层 #CC2F24
+
+    const quote = doc.querySelector('blockquote') as HTMLElement
+    expect(quote.style.borderLeft).toContain('3px solid')
+    expect(quote.style.paddingLeft).toBe('14px')
+    const qPs = Array.from(quote.querySelectorAll(':scope > p')) as HTMLElement[]
+    expect(qPs[0].style.marginBottom).toBe('8px')
+    expect(qPs[1].style.marginBottom).toMatch(/^0(?:px)?$/)
+
+    const pre = doc.querySelector('pre') as HTMLElement
+    expect(pre.style.whiteSpace).toBe('pre-wrap')
+    expect(pre.style.backgroundColor).toBeTruthy()
+    const preCode = pre.querySelector('code') as HTMLElement
+    expect(preCode.style.backgroundColor).toBe('transparent')
+
+    const inlineCode = Array.from(doc.querySelectorAll('code')).find(
+      (c) => !c.closest('pre')
+    ) as HTMLElement
+    expect(inlineCode.style.backgroundColor).toBeTruthy()
+    expect(inlineCode.style.padding).toBe('1px 5px')
+
+    const hr = doc.querySelector('hr') as HTMLElement
+    expect(hr.style.borderTopWidth || hr.style.borderTop).toBeTruthy()
+
+    const img = doc.querySelector('img') as HTMLElement
+    expect(img.style.maxWidth).toBe('100%')
+    expect(img.style.height).toBe('auto')
+
+    const mention = doc.querySelector('span[data-type="mention"]') as HTMLElement
+    expect(mention.hasAttribute('class')).toBe(false)
+    expect(mention.style.color).toBeTruthy()
+    expect(mention.style.fontWeight).toBe('')
+
+    const tdPs = Array.from(doc.querySelectorAll('td > p')) as HTMLElement[]
+    expect(tdPs[0].style.marginBottom).toBe('6px')
+    expect(tdPs[1].style.marginBottom).toMatch(/^0(?:px)?$/)
+  })
+
+  test('全格式混合文档经过 stripComposeLineHeightWrapper + assessDraftHtml 往返仍可编辑', () => {
+    const first = serializeEmailComposerHtml(
+      '<h1>标题</h1><p><span style="color: #CC2F24;">红</span> <mark data-color="#FCE7A2" style="background-color: #FCE7A2; color: inherit;">亮</mark> ' +
+        '<s>删</s> <code>x</code> <a href="https://example.com">链</a> ' +
+        '<span class="compose-mention" data-type="mention" data-id="a@x.com" data-label="Alice">@Alice</span></p>' +
+        '<blockquote><p>引</p></blockquote><pre><code>code</code></pre><hr>' +
+        '<p><img src="data:image/png;base64,iVBORw0KGgo="></p>'
+    )
+    const { html } = stripComposeLineHeightWrapper(first)
+    const assessment = assessDraftHtml(html)
+    // 出站带 mso-highlight 时由 normalizeEditableEmailHtml 剥掉 mso-* 后仍可编辑
+    expect(assessment.compatibility).toBe('normalize-editable')
+    expect(assessment.html).not.toContain('mso-highlight')
+    expect(assessment.html).toContain(COMPOSE_HIGHLIGHT_ATTR)
+    expect(assessment.html).toContain('color: #cc2f24')
+    expect(assessment.html).toContain('data-type="mention"')
+    expect(assessment.html).toContain('<h1')
+    expect(assessment.html).toContain('<blockquote')
+    expect(assessment.html).toContain('<pre')
   })
 })

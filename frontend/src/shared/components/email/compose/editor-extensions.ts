@@ -28,8 +28,8 @@ import Highlight from '@tiptap/extension-highlight'
 import Mention, { type MentionNodeAttrs } from '@tiptap/extension-mention'
 import { TableKit } from '@tiptap/extension-table'
 import { Placeholder } from '@tiptap/extensions'
-import { Extension, ReactRenderer } from '@tiptap/react'
-import type { Editor, Extensions, Range } from '@tiptap/react'
+import { Extension, getStyleProperty, ReactRenderer } from '@tiptap/react'
+import type { Attribute, Editor, Extensions, Range } from '@tiptap/react'
 import { Suggestion } from '@tiptap/suggestion'
 import type { SuggestionKeyDownProps, SuggestionOptions, SuggestionProps } from '@tiptap/suggestion'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -48,7 +48,10 @@ import {
 import i18n from '@shared/i18n'
 import { makeMailApi } from '@shared/api/factory'
 import type { ContactSuggestion } from '@shared/api/types'
-import { normalizeEditableEmailHtml } from '@shared/lib/emailComposerHtml'
+import {
+  COMPOSE_HIGHLIGHT_ATTR,
+  normalizeEditableEmailHtml
+} from '@shared/lib/emailComposerHtml'
 import { toastError } from '@shared/state/toast'
 
 import { MentionMenu, SlashMenu, type SuggestMenuHandle } from './editor-suggest'
@@ -518,6 +521,60 @@ export function createMentionSuggestion(
   }
 }
 
+// ── 草稿回填扩展定制（Highlight / TextStyle） ────────────────────────
+
+/** 出站为了 Outlook 兼容会把 <mark> 转为 <span data-ma-hl>、为 @mention 写行内色；
+ *  草稿二次编辑回填时，禁止 TextStyle 把这两个语义节点错吃成普通样式 span。 */
+const ComposeTextStyle = TextStyle.extend({
+  parseHTML() {
+    const parentRules = this.parent?.() ?? []
+    type ParentRule = (typeof parentRules)[number]
+    type TagRule = Extract<ParentRule, { tag: string }>
+    const isTagRule = (rule: ParentRule): rule is TagRule =>
+      typeof (rule as Partial<TagRule>).tag === 'string'
+    return parentRules.map((rule) => {
+      if (!isTagRule(rule)) return rule
+      const origGetAttrs = rule.getAttrs
+      return {
+        ...rule,
+        getAttrs: (element: HTMLElement) => {
+          if (
+            element.hasAttribute(COMPOSE_HIGHLIGHT_ATTR) ||
+            element.getAttribute('data-type') === 'mention'
+          ) {
+            return false
+          }
+          return origGetAttrs ? origGetAttrs(element) : {}
+        }
+      }
+    })
+  }
+})
+
+/** 兼容解析 <mark> 与出站降级后的 <span data-ma-hl>，保证草稿往返不丢高亮 mark。 */
+const ComposeHighlight = Highlight.extend({
+  parseHTML() {
+    return [...(this.parent?.() ?? []), { tag: `span[${COMPOSE_HIGHLIGHT_ATTR}]` }]
+  },
+  addAttributes() {
+    const parent = (this.parent?.() ?? {}) as Record<string, Partial<Attribute>>
+    if (!this.options.multicolor) return parent
+    const parentColor = parent.color
+    return {
+      ...parent,
+      color: {
+        default: null,
+        ...parentColor,
+        parseHTML: (element: HTMLElement) =>
+          element.getAttribute(COMPOSE_HIGHLIGHT_ATTR) ||
+          parentColor?.parseHTML?.(element) ||
+          getStyleProperty(element, 'background-color') ||
+          element.style.backgroundColor
+      }
+    }
+  }
+})
+
 // ── 装配工厂 ─────────────────────────────────────────────────────────
 
 export interface ComposeExtensionsOptions extends ComposeMentionOptions {
@@ -542,7 +599,7 @@ export function buildComposeExtensions(options: ComposeExtensionsOptions = {}): 
       link: { openOnClick: false },
       dropcursor: { color: 'rgb(var(--c-accent))', width: 2 }
     }),
-    TextStyle,
+    ComposeTextStyle,
     Color,
     FontFamily,
     FontSize,
@@ -556,7 +613,7 @@ export function buildComposeExtensions(options: ComposeExtensionsOptions = {}): 
       }
     }),
     createTablePasteExtension(),
-    Highlight.configure({ multicolor: true }),
+    ComposeHighlight.configure({ multicolor: true }),
     Mention.configure({
       // Tailwind utility 类直接进节点（编辑态内联着色）；发送后收件方按纯文本
       // `@姓名` 呈现（默认 renderText/renderHTML 已含 @ 前缀文案）。

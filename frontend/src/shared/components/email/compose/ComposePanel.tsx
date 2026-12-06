@@ -195,7 +195,40 @@ export function ComposePanelInner({
         mailApi.email.get(internalId),
         mailApi.email.body(internalId, { format: 'html' })
       ])
-      const html = body?.content ?? ''
+      const rawHtml = body?.content ?? ''
+      let html = rawHtml
+      const draftAttachments = detail?.attachments ?? []
+      if (
+        rawHtml.length > 0 &&
+        draftAttachments.length > 0 &&
+        typeof mailApi.attachment?.readDataUrl === 'function'
+      ) {
+        // 草稿在库中把内联图存储成 attachments/{id}/{fname}；仅回复可编辑段需要
+        // 回解成 data URL（否则 assessDraftHtml 判 preserve-only 且编辑器裂图），
+        // 引用段保持原样交由 EmailBodyFrame 渲染。
+        const { reply, quote } = splitQuoteHtml(rawHtml)
+        const localSrcRe = new RegExp(`src=(["'])attachments/${internalId}/([^"']+)\\1`, 'gi')
+        const matches = Array.from(reply.matchAll(localSrcRe))
+        if (matches.length > 0) {
+          const dataUrls = new Map<string, string>()
+          await Promise.all(
+            Array.from(new Set(matches.map((m) => m[2]!).filter(Boolean))).map(async (rawName) => {
+              const lowerName = rawName.toLowerCase()
+              const att = draftAttachments.find((a) => a.filename.toLowerCase() === lowerName)
+              if (!att) return
+              const dataUrl = await mailApi.attachment.readDataUrl(att.id).catch(() => null)
+              if (dataUrl) dataUrls.set(lowerName, dataUrl)
+            })
+          )
+          if (dataUrls.size > 0) {
+            const rewrittenReply = reply.replace(localSrcRe, (whole, q: string, rawName: string) => {
+              const hit = dataUrls.get(rawName.toLowerCase())
+              return hit ? `src=${q}${hit}${q}` : whole
+            })
+            html = quote !== null ? rewrittenReply + quote : rewrittenReply
+          }
+        }
+      }
       let markdown = ''
       if (html.trim().length === 0) {
         const md = await mailApi.email.body(internalId, { format: 'markdown' }).catch(() => null)

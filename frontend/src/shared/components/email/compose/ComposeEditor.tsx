@@ -164,6 +164,36 @@ const HL_NEUTRALS: readonly string[] = ['#FFFFFF', '#EBEBEB', '#D6D6D6', '#BFBFB
 const DEFAULT_CUSTOM_COLOR = '#000000'
 /* eslint-enable mailagent/no-raw-hex */
 
+function normalizeSwatchColor(raw: string): string {
+  const s = raw.trim().toLowerCase()
+  if (!s) return ''
+  if (/^#[0-9a-f]{6}$/.test(s)) return s
+  const short = /^#([0-9a-f]{3})$/.exec(s)
+  if (short) {
+    const h = short[1]!
+    return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`
+  }
+  const rgb =
+    /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:\s*[,/]\s*([0-9.]+%?))?\s*\)$/.exec(s)
+  if (rgb) {
+    const [r, g, b] = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+    if (r <= 255 && g <= 255 && b <= 255) {
+      if (rgb[4] !== undefined) {
+        const rawA = rgb[4]
+        const alpha = rawA.endsWith('%') ? Number(rawA.slice(0, -1)) / 100 : Number(rawA)
+        if (!Number.isFinite(alpha) || alpha < 1) return s
+      }
+      const hex = (n: number): string => n.toString(16).padStart(2, '0')
+      return `#${hex(r)}${hex(g)}${hex(b)}`
+    }
+  }
+  return s
+}
+
+function normalizeFontFamily(raw: string): string {
+  return raw.replace(/['"]/g, '').replace(/\s*,\s*/g, ',').trim().toLowerCase()
+}
+
 /** swatch 色板按钮：6 列网格（hue 列 × 浅→深行）+ 末行「清除」格 + 中性色；
  *  「更多颜色」触发原生取色器。取色 input 挂在 Popover 外 —— 系统取色面板
  *  打开会让 popover 关闭, input 若在 PopoverContent 里会随之卸载, onChange
@@ -193,6 +223,7 @@ function SwatchPopoverButton({
 }): React.ReactElement {
   const [open, setOpen] = useState(false)
   const moreInputRef = useRef<HTMLInputElement>(null)
+  const normalizedCurrent = normalizeSwatchColor(current)
   const pick = (c: string | null): void => {
     onPick(c)
     setOpen(false)
@@ -206,7 +237,7 @@ function SwatchPopoverButton({
       onClick={() => pick(c)}
       className={cn(
         'size-5 rounded-full border transition-transform duration-fast hover:scale-110',
-        current.toLowerCase() === c.toLowerCase()
+        normalizedCurrent === normalizeSwatchColor(c)
           ? 'border-coral ring-1 ring-coral'
           : 'border-ink-border/40'
       )}
@@ -232,6 +263,8 @@ function SwatchPopoverButton({
           align="start"
           sideOffset={6}
           onMouseDown={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
           className="w-auto p-2"
         >
           <div className="grid grid-cols-6 gap-1.5">
@@ -250,6 +283,11 @@ function SwatchPopoverButton({
           <button
             type="button"
             onClick={() => {
+              if (moreInputRef.current) {
+                moreInputRef.current.value = /^#[0-9a-f]{6}$/.test(normalizedCurrent)
+                  ? normalizedCurrent
+                  : DEFAULT_CUSTOM_COLOR
+              }
               setOpen(false)
               moreInputRef.current?.click()
             }}
@@ -321,6 +359,8 @@ function OptionPopoverButton({
         align="start"
         sideOffset={6}
         onMouseDown={(e) => e.preventDefault()}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-40 p-1"
         role="listbox"
         aria-label={title}
@@ -420,6 +460,9 @@ function TableInsertPopover({ editor }: { editor: Editor }): React.ReactElement 
       <PopoverContent
         align="start"
         sideOffset={6}
+        onMouseDown={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
         className="glass-pop z-[70] w-[300px] rounded-[var(--r-pop)] border border-ink-border p-3"
       >
         <div className="text-meta font-mono uppercase tracking-wider text-ink-fg-2 mb-2">
@@ -577,6 +620,8 @@ function TableOpsPopover({
         align="start"
         sideOffset={6}
         onMouseDown={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
         className="w-44 p-1"
       >
         {groups.map((group, index) => (
@@ -741,6 +786,18 @@ export function ComposeFormatToolbar({
     // scheme, 判据是 :// 或 mailto/tel)。输入框内容始终不被改写。
     const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || /^(?:mailto|tel):/i.test(url)
     const href = hasScheme ? url : `https://${url}`
+    if (editor.state.selection.empty && !editor.isActive('link')) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'text',
+          text: url,
+          marks: [{ type: 'link', attrs: { href } }]
+        })
+        .run()
+      return
+    }
     editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
   }, [editor, linkValue])
   const removeLink = useCallback(() => {
@@ -803,6 +860,11 @@ export function ComposeFormatToolbar({
       .run()
   }, [editor])
 
+  const normalizedFontFamily = normalizeFontFamily(fmt.fontFamily)
+  const matchedFontFamily = fontFamilies.find(
+    (f) => normalizeFontFamily(f.value) === normalizedFontFamily
+  )
+
   return (
     <div className="relative border-t border-ink-border/60 bg-ink-2/40 px-3 py-2 flex items-center gap-1.5 shrink-0 flex-wrap">
       {/* ── 组 1: 正文/标题 + 字体 + 字号 ─────────────────────────── */}
@@ -835,11 +897,9 @@ export function ComposeFormatToolbar({
       <OptionPopoverButton
         title={t('compose.editor.fontFamily')}
         icon={<Type size={12} strokeWidth={2} />}
-        value={fmt.fontFamily}
+        value={matchedFontFamily ? matchedFontFamily.value : fmt.fontFamily}
         inherited={!fmt.fontFamily}
-        currentLabel={t(
-          `compose.editor.${fontFamilies.find((f) => f.value === fmt.fontFamily)?.key ?? 'fontFamilyDefault'}`
-        )}
+        currentLabel={t(`compose.editor.${matchedFontFamily?.key ?? 'fontFamilyDefault'}`)}
         options={fontFamilies.map((f) => ({
           value: f.value,
           label: t(`compose.editor.${f.key}`)
@@ -1086,8 +1146,22 @@ export function ComposeEditor({
   const { t } = useTranslation()
   // TipTap v3: editor.isEmpty 非响应式 (useEditor 默认不每 transaction 重渲染) →
   // 输入后 placeholder 不消失。useEditorState 订阅, isEmpty 变化时重渲染。
+  // 空列表 (<ul><li><p></p></li></ul>) 也会报 isEmpty=true, 此时已有项目符号/编号,
+  // 再叠 placeholder 会盖在圆点/数字上。只要含非 paragraph 块就隐藏; 切回段落
+  // (含 TrailingNode 留下的空 <p>) 仍恢复提示。
   const isEmpty =
-    useEditorState({ editor, selector: ({ editor: e }) => e?.isEmpty ?? true }) ?? true
+    useEditorState({
+      editor,
+      selector: ({ editor: e }) => {
+        if (!(e?.isEmpty ?? true)) return false
+        const doc = e?.state.doc
+        if (!doc) return true
+        for (let i = 0; i < doc.childCount; i++) {
+          if (doc.child(i).type.name !== 'paragraph') return false
+        }
+        return true
+      }
+    }) ?? true
   return (
     // grow shrink-0 (flex-basis 保持默认 auto) — 本块在 ComposePanel 的单一滚动区里,
     // 高度必须等于正文内容高度。曾用 flex-1 (= flex:1 1 0%): basis:0 让盒高只由剩余

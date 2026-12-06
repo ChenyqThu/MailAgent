@@ -4,6 +4,27 @@
 import re
 import sys
 
+_HR_RE = re.compile(r"^-{3,}$")
+_UL_RE = re.compile(r"^([ \t]*)([-*+])\s+(.+)$")
+_OL_RE = re.compile(r"^([ \t]*)(\d+)\.\s+(.+)$")
+
+
+def _open_list_tag(tag: str, depth_same_tag: int, is_nested: bool, start: int = 1) -> str:
+    margin = "4px 0 0" if is_nested else "0 0 12px"
+    if tag == "ul":
+        list_type = "disc" if depth_same_tag == 0 else ("circle" if depth_same_tag == 1 else "square")
+        return (
+            f"<ul style='margin:{margin};padding-left:24px;"
+            f"list-style-type:{list_type};list-style-position:outside'>"
+        )
+    list_type = "decimal" if depth_same_tag == 0 else ("lower-alpha" if depth_same_tag == 1 else "lower-roman")
+    start_attr = f" start='{start}'" if start != 1 else ""
+    return (
+        f"<ol{start_attr} style='margin:{margin};padding-left:28px;"
+        f"list-style-type:{list_type};list-style-position:outside'>"
+    )
+
+
 def md_to_html(text: str, font_size: int = 14) -> str:
     """基础 Markdown → HTML（覆盖常用格式）"""
     # 与 src/converter/markdown_to_html.py 保持一致 (改其一须同步): 还原字面 "\n"/"\t"
@@ -11,18 +32,72 @@ def md_to_html(text: str, font_size: int = 14) -> str:
     text = text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")
     text = re.sub(r"\n{3,}", "\n\n", text)
     lines = text.split("\n")
-    html_lines = []
-    in_list = False
+    html_lines: list[str] = []
+    paragraph_lines: list[str] = []
+    list_stack: list[list] = []
     in_table = False
     table_header_done = False
     in_code_block = False
-    code_block_lines = []
+    code_block_lines: list[str] = []
+
+    def close_open_li(entry: list) -> None:
+        if entry[2]:
+            if html_lines and not html_lines[-1].endswith(("</ul>", "</ol>")):
+                html_lines[-1] += "</li>"
+            else:
+                html_lines.append("</li>")
+            entry[2] = False
+
+    def close_all_lists() -> None:
+        while list_stack:
+            entry = list_stack.pop()
+            close_open_li(entry)
+            html_lines.append(f"</{entry[1]}>")
+
+    def close_table() -> None:
+        nonlocal in_table, table_header_done
+        if in_table:
+            html_lines.append("</table>")
+            in_table = False
+            table_header_done = False
+
+    def flush_paragraph() -> None:
+        if not paragraph_lines:
+            return
+        joined = "<br>".join(_inline_format(pl) for pl in paragraph_lines)
+        html_lines.append(f"<p style='margin:0 0 12px'>{joined}</p>")
+        paragraph_lines.clear()
+
+    def push_list_item(indent_cols: int, tag: str, raw_content: str, start: int = 1) -> None:
+        while list_stack and list_stack[-1][0] > indent_cols:
+            entry = list_stack.pop()
+            close_open_li(entry)
+            html_lines.append(f"</{entry[1]}>")
+
+        if list_stack and list_stack[-1][0] == indent_cols and list_stack[-1][1] != tag:
+            entry = list_stack.pop()
+            close_open_li(entry)
+            html_lines.append(f"</{entry[1]}>")
+
+        if not list_stack or list_stack[-1][0] < indent_cols:
+            is_nested = bool(list_stack)
+            depth_same_tag = sum(1 for _, t, _ in list_stack if t == tag)
+            html_lines.append(_open_list_tag(tag, depth_same_tag, is_nested, start=start))
+            list_stack.append([indent_cols, tag, False])
+        else:
+            close_open_li(list_stack[-1])
+
+        html_lines.append(f"<li style='margin:0 0 4px'>{_inline_format(raw_content)}")
+        list_stack[-1][2] = True
 
     for line in lines:
         stripped = line.strip()
 
         # Fenced code block (```)
         if stripped.startswith("```"):
+            flush_paragraph()
+            close_all_lists()
+            close_table()
             if in_code_block:
                 code_content = "\n".join(code_block_lines)
                 code_content = code_content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -42,6 +117,8 @@ def md_to_html(text: str, font_size: int = 14) -> str:
 
         # 表格行
         if "|" in stripped and stripped.startswith("|"):
+            flush_paragraph()
+            close_all_lists()
             cells = [c.strip() for c in stripped.strip("|").split("|")]
             # 分隔行（| --- | --- |）跳过
             if all(re.match(r'^[-:]+$', c) for c in cells):
@@ -58,54 +135,59 @@ def md_to_html(text: str, font_size: int = 14) -> str:
             html_lines.append(f"<tr>{row}</tr>")
             continue
         elif in_table:
-            html_lines.append("</table>")
-            in_table = False
-            table_header_done = False
-
-        # 关闭列表
-        if in_list and not stripped.startswith("- "):
-            html_lines.append("</ul>")
-            in_list = False
+            close_table()
 
         # 空行
         if not stripped:
-            html_lines.append("<br>")
+            flush_paragraph()
+            close_all_lists()
             continue
 
-        # 水平线
-        if re.match(r'^-{3,}$', stripped):
+        # 水平线（先于无序列表判定，避免 --- 被误当列表）
+        if _HR_RE.match(stripped):
+            flush_paragraph()
+            close_all_lists()
             html_lines.append("<hr style='border:none;border-top:1px solid #ccc;margin:12px 0'>")
             continue
 
         # 引用
         if stripped.startswith("> "):
+            flush_paragraph()
+            close_all_lists()
             content = _inline_format(stripped[2:])
             html_lines.append(
                 f"<blockquote style='border-left:3px solid #ccc;padding-left:12px;color:#555;margin:8px 0'>{content}</blockquote>"
             )
             continue
 
-        # 列表项
-        if stripped.startswith("- "):
-            if not in_list:
-                html_lines.append("<ul style='margin:4px 0;padding-left:24px'>")
-                in_list = True
-            content = _inline_format(stripped[2:])
-            html_lines.append(f"<li>{content}</li>")
+        # 无序列表项 (- / * / +)
+        ul_match = _UL_RE.match(line)
+        if ul_match:
+            flush_paragraph()
+            indent_cols = len(ul_match.group(1).replace("\t", "  "))
+            push_list_item(indent_cols, "ul", ul_match.group(3).strip())
             continue
 
-        # 普通段落
-        html_lines.append(f"{_inline_format(stripped)}<br>")
+        # 有序列表项 (1. ...)
+        ol_match = _OL_RE.match(line)
+        if ol_match:
+            flush_paragraph()
+            indent_cols = len(ol_match.group(1).replace("\t", "  "))
+            push_list_item(indent_cols, "ol", ol_match.group(3).strip(), start=int(ol_match.group(2)))
+            continue
 
-    if in_list:
-        html_lines.append("</ul>")
-    if in_table:
-        html_lines.append("</table>")
+        # 普通段落行
+        close_all_lists()
+        paragraph_lines.append(stripped)
+
+    flush_paragraph()
+    close_all_lists()
+    close_table()
 
     body = "\n".join(html_lines)
     body = re.sub(r'(<br>\s*){2,}(<pre\b)', r'<br>\n\2', body)
     body = re.sub(r'(</pre>)\s*(<br>\s*){2,}', r'\1\n<br>', body)
-    return f"<div style='font-family:system-ui,-apple-system;font-size:{font_size}px;line-height:1.6'>{body}</div>"
+    return f"<div style='font-family:system-ui,-apple-system;font-size:{font_size}px;line-height:1.5'>{body}</div>"
 
 
 def _inline_format(text: str) -> str:
@@ -114,8 +196,8 @@ def _inline_format(text: str) -> str:
     text = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2" style="color:#1a73e8">\1</a>', text)
     # 占位链接 [文字]（无 URL）去裸方括号; 首字符数字的脚注 [1]/[12] 保留。与 src/converter 同步。
     text = re.sub(r'\[([^\]\d][^\]]*)\]', r'\1', text)
-    text = re.sub(r'\*\*\*(.+?)\*\*\*', r'<b><i>\1</i></b>', text)
-    text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
+    text = re.sub(r'\*\*\*(.+?)\*\*\*', r"<strong style='font-weight:700'><i>\1</i></strong>", text)
+    text = re.sub(r'\*\*(.+?)\*\*', r"<strong style='font-weight:700'>\1</strong>", text)
     text = re.sub(r'\*(.+?)\*', r'<i>\1</i>', text)
     text = re.sub(r'~~(.+?)~~', r'<s>\1</s>', text)
     return text

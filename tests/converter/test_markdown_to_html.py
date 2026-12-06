@@ -45,7 +45,7 @@ def test_numeric_footnote_brackets_preserved():
 
 def test_inline_bold_and_code_still_work():
     html = md_to_html("**粗体** 和 `code`")
-    assert "<b>粗体</b>" in html
+    assert "<strong style='font-weight:700'>粗体</strong>" in html
     assert "<code" in html and ">code</code>" in html
 
 
@@ -54,3 +54,41 @@ def test_wrapper_line_height_matches_compose_default():
     # = 1.5, frontend/src/shared/state/appearance.ts): AI 建议落草稿/发送后, 行距要
     # 与用户在 composer 里手写的一致。
     assert "line-height:1.5" in md_to_html("正文")
+
+
+def test_ordered_lists_and_custom_start():
+    html = md_to_html("前缀\n\n1. 第一项\n2. **第二项**\n\n3. 续第三")
+    assert "<ol style='margin:0 0 12px;padding-left:28px;list-style-type:decimal;list-style-position:outside'>" in html
+    assert "<ol start='3' style='margin:0 0 12px;padding-left:28px;list-style-type:decimal;list-style-position:outside'>" in html
+    assert "<strong style='font-weight:700'>第二项</strong>" in html
+    assert html.count("<li ") == 3
+
+
+def test_bullet_variants_and_nested_lists():
+    md = "* 星号一\n+ 加号二\n  - 嵌套无序\n    1. 深层有序"
+    html = md_to_html(md)
+    assert "list-style-type:disc" in html
+    assert "list-style-type:circle" in html
+    assert "list-style-type:decimal" in html
+    assert html.count("</ul>") == 2
+    assert html.count("</ol>") == 1
+
+
+def test_paragraph_splitting_vs_line_breaks():
+    html = md_to_html("第一行\n第二行\n\n新段落")
+    assert "<p style='margin:0 0 12px'>第一行<br>第二行</p>" in html
+    assert "<p style='margin:0 0 12px'>新段落</p>" in html
+
+
+def test_parity_with_html_clipboard_script():
+    import importlib.util
+    from pathlib import Path
+
+    script_path = Path(__file__).resolve().parents[2] / "scripts" / "html_clipboard.py"
+    spec = importlib.util.spec_from_file_location("html_clipboard", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    sample = "Hi,\n\n1. **Item 1**\n   - Sub A\n2. Item 2\n\n----\nBest,\nLucien"
+    assert md_to_html(sample) == mod.md_to_html(sample)

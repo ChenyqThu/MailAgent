@@ -139,4 +139,47 @@ describe('adaptHtmlForDarkMode', () => {
   it('returns input unchanged for empty string', () => {
     expect(adaptHtmlForDarkMode('')).toBe('')
   })
+
+  it('preserves inline highlight backgrounds and ensures dark ink when text was uncolored or light', () => {
+    const markOut = adaptHtmlForDarkMode(
+      '<p><mark data-color="#FCE7A2" style="background-color: #FCE7A2; color: inherit;">note</mark></p>'
+    )
+    expect(markOut).toContain('background-color')
+    expect(markOut).toContain('rgb(26, 29, 34)')
+
+    const spanHlOut = adaptHtmlForDarkMode(
+      '<p><span data-ma-hl="#f5e342" style="background-color: #f5e342; mso-highlight: #f5e342; padding: 0 2px;">hi</span></p>'
+    )
+    expect(spanHlOut).toContain('background-color')
+    expect(spanHlOut).toContain('rgb(26, 29, 34)')
+
+    const outlookHlOut = adaptHtmlForDarkMode(
+      '<p><span style="background-color: rgb(255, 255, 0);">warn</span></p>'
+    )
+    expect(outlookHlOut).toContain('background-color')
+
+    // 若父级有显式黑色 (被上面翻转成浅灰) 再套浅色高亮，也必须保障可读深字
+    const blackParentHl = adaptHtmlForDarkMode(
+      '<p><span style="color: #000000;"><span data-ma-hl="#fce7a2" style="background-color: #fce7a2;">dark</span></span></p>'
+    )
+    expect(blackParentHl).toContain('background-color')
+    expect(blackParentHl).toContain('rgb(26, 29, 34)')
+  })
+
+  it('keeps mid-tone colored text inside highlight instead of forcing dark ink', () => {
+    const out = adaptHtmlForDarkMode(
+      '<p><span style="color: #CC2F24;"><span data-ma-hl="#fce7a2" style="background-color: #fce7a2;">重要</span></span></p>'
+    )
+    expect(out).toContain('background-color')
+    expect(out).not.toContain('rgb(26, 29, 34)')
+    expect(out).toMatch(/#cc2f24|rgb\(204,\s*47,\s*36\)/i)
+  })
+
+  it('still removes white background on non-highlight Outlook text spans and flips black text', () => {
+    const out = adaptHtmlForDarkMode(
+      '<p><span style="background-color: white; color: black;">Outlook prose</span></p>'
+    )
+    expect(out).not.toContain('background-color')
+    expect(out).toContain('rgb(242, 242, 242)')
+  })
 })
