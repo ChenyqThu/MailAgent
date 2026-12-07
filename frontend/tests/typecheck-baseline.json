@@ -19,7 +19,6 @@
   "tests/ai-gateway/im_chat_endpoint.test.ts": 1,
   "tests/ai-gateway/image_file_part.test.ts": 2,
   "tests/ai-gateway/length_finish_warning.test.ts": 4,
-  "tests/ai-gateway/manual_compact_spike.test.ts": 1,
   "tests/ai-gateway/matter_tool_face_leaf.test.ts": 1,
   "tests/ai-gateway/persist_approval_gate.test.ts": 14,
   "tests/ai-gateway/provider_flag.test.ts": 2,
