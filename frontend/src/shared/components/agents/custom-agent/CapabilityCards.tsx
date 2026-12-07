@@ -476,7 +476,7 @@ export function CapabilityCards({
         <label className="text-body font-medium text-ink-fg">
           {t('agents.custom.capabilityCards.label')}
         </label>
-        <span className="text-meta text-ink-fg-3">{t('agents.custom.capabilityCards.hint')}</span>
+        <span className="text-aux text-ink-fg-3">{t('agents.custom.capabilityCards.hint')}</span>
       </div>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -564,7 +564,7 @@ export function CapabilityCards({
             onChange={(reports) => update({ reports })}
           />
           {derived.profile.reports === 'produce' && (
-            <p className="mt-2 text-meta leading-relaxed text-ink-fg-3">
+            <p className="mt-2 text-aux leading-relaxed text-ink-fg-3">
               {t('agents.custom.capabilityCards.reports.produceHint')}
             </p>
           )}
@@ -590,7 +590,7 @@ export function CapabilityCards({
           {/* 一次只出一条：只读档要回答的是「它能看见什么」（读面覆盖全部根，含邮件附件
               投影），可写档要回答的是「它能改哪儿」。两条同时挂会把 178px 的卡撑变形。 */}
           {derived.profile.library === 'read' && (
-            <p className="mt-2 text-meta leading-relaxed text-ink-fg-3">
+            <p className="mt-2 text-aux leading-relaxed text-ink-fg-3">
               {t('agents.custom.capabilityCards.library.readScope')}
             </p>
           )}
@@ -655,14 +655,14 @@ export function CapabilityCards({
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  className="h-8 rounded-md border border-ink-border px-3 text-meta text-ink-fg-2 hover:bg-ink-3"
+                  className="h-8 rounded-md border border-ink-border px-3 text-aux text-ink-fg-2 hover:bg-ink-3"
                   onClick={() => setExecConfirming(false)}
                 >
                   {t('agents.custom.policy.cancel')}
                 </button>
                 <button
                   type="button"
-                  className="h-8 rounded-md border border-fail/40 bg-fail/10 px-3 text-meta font-medium text-fail hover:bg-fail/15"
+                  className="h-8 rounded-md border border-fail/40 bg-fail/10 px-3 text-aux font-medium text-fail hover:bg-fail/15"
                   onClick={() => {
                     setExecConfirming(false)
                     update({ files: 'on' })
@@ -688,7 +688,7 @@ export function CapabilityCards({
           danger={connectorWriteActive}
         >
           {connectorRows.length === 0 ? (
-            <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-meta text-ink-fg-3">
+            <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-aux text-ink-fg-3">
               {t('agents.custom.capabilityCards.connectors.empty')}
             </p>
           ) : (
@@ -705,7 +705,7 @@ export function CapabilityCards({
                           {row.label}
                         </div>
                         {!row.connected && (
-                          <div className="text-micro text-warn">
+                          <div className="text-aux text-warn">
                             {t('agents.custom.capabilityCards.connectors.notConnected')}
                           </div>
                         )}
@@ -866,7 +866,7 @@ export function CapabilityCards({
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-body font-medium text-ink-fg-1">
           <SlidersHorizontal size={14} />
           {t('agents.custom.capabilityCards.advanced')}
-          <span className="text-meta font-normal text-ink-fg-3">
+          <span className="text-aux font-normal text-ink-fg-3">
             {t('agents.custom.capabilityCards.advancedHint')}
           </span>
           <ChevronDown
@@ -877,7 +877,7 @@ export function CapabilityCards({
         <div className="border-t border-ink-border-soft px-3 py-3">
           {toolOptions.tools.length === 0 ? (
             <div>
-              <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-meta text-ink-fg-3">
+              <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-aux text-ink-fg-3">
                 {t('agents.custom.tools.unavailable')}
               </p>
               {selectedTools.length > 0 && (
@@ -911,14 +911,14 @@ export function CapabilityCards({
                       <button
                         type="button"
                         onClick={() => setGroupTools(names, true)}
-                        className="rounded-md border border-ink-border px-2 py-0.5 text-meta text-ink-fg-2 hover:bg-ink-3"
+                        className="rounded-md border border-ink-border px-2 py-0.5 text-aux text-ink-fg-2 hover:bg-ink-3"
                       >
                         {t('agents.custom.tools.groupSelectAll')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setGroupTools(names, false)}
-                        className="rounded-md border border-ink-border px-2 py-0.5 text-meta text-ink-fg-2 hover:bg-ink-3"
+                        className="rounded-md border border-ink-border px-2 py-0.5 text-aux text-ink-fg-2 hover:bg-ink-3"
                       >
                         {t('agents.custom.tools.groupClearAll')}
                       </button>
@@ -943,7 +943,7 @@ export function CapabilityCards({
                           >
                             {tool.name}
                             {write && (
-                              <span className="font-sans text-micro text-warn">
+                              <span className="font-sans text-aux text-warn">
                                 {t('agents.custom.tools.writeBadge')}
                               </span>
                             )}

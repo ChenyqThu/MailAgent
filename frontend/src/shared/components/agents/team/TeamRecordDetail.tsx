@@ -207,7 +207,7 @@ export function TeamRunTranscript({
                 onClick={() => navigateToReport(navigate, reportId)}
                 title={t('team.detail.report.openFromRun')}
                 data-run-open-report={reportId}
-                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-meta font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
               >
                 <ExternalLink size={12} strokeWidth={2} />
                 {t('team.detail.report.open')}
@@ -217,7 +217,7 @@ export function TeamRunTranscript({
         }
       />
       {isLoading ? (
-        <div className="flex flex-1 items-center justify-center text-meta text-ink-fg-3">
+        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
           {t('agents.reports.loading')}
         </div>
       ) : initialMessages.length === 0 ? (
@@ -309,20 +309,20 @@ function RunReportFullBlock({
         {open && (
           <div className="border-t border-[var(--hairline)] px-3 py-3">
             {isLoading ? (
-              <div className="text-meta text-ink-fg-3">{t('agents.reports.loading')}</div>
+              <div className="text-aux text-ink-fg-3">{t('agents.reports.loading')}</div>
             ) : report?.doc ? (
               // 块是 LLM 生成的：一个畸形块不该把整个执行详情打白（报告页同款兜底）。
               <ErrorBoundary
                 label="team-run-report-blocks"
                 resetKeys={[reportId]}
                 fallback={() => (
-                  <div className="text-meta text-fail">{t('agents.reports.renderError')}</div>
+                  <div className="text-aux text-fail">{t('agents.reports.renderError')}</div>
                 )}
               >
                 <BlockRenderer blocks={report.doc.blocks} ctx={ctx} />
               </ErrorBoundary>
             ) : (
-              <div className="text-meta text-ink-fg-3">{t('agents.reports.none')}</div>
+              <div className="text-aux text-ink-fg-3">{t('agents.reports.none')}</div>
             )}
           </div>
         )}
@@ -384,7 +384,7 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
             </>
           )}
         </dl>
-        <p className="text-meta text-ink-fg-3">{t('team.detail.noTranscript')}</p>
+        <p className="text-aux text-ink-fg-3">{t('team.detail.noTranscript')}</p>
       </div>
     </div>
   )
@@ -422,11 +422,11 @@ export function TeamSessionDetail({
         }
       />
       {isLoading ? (
-        <div className="flex flex-1 items-center justify-center text-meta text-ink-fg-3">
+        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
           {t('agents.reports.loading')}
         </div>
       ) : messages.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-meta text-ink-fg-3">
+        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
           {t('agents.chats.emptyTranscript')}
         </div>
       ) : (
@@ -454,7 +454,7 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
       <div className="mx-auto flex w-full max-w-[36rem] flex-col gap-4">
         {/* 触发节 */}
         <section>
-          <div className="mb-1.5 flex items-center gap-1.5 text-meta font-medium text-ai">
+          <div className="mb-1.5 flex items-center gap-1.5 text-aux font-medium text-ai">
             <Zap size={12} strokeWidth={2} />
             {t('team.detail.report.trigger')}
           </div>
@@ -467,7 +467,7 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
         </section>
         {/* 输出节 */}
         <section>
-          <div className="mb-1.5 flex items-center gap-1.5 text-meta font-medium text-ink-fg-2">
+          <div className="mb-1.5 flex items-center gap-1.5 text-aux font-medium text-ink-fg-2">
             <FileChartLine size={12} strokeWidth={2} />
             {t('team.detail.report.output')}
           </div>
@@ -497,7 +497,7 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
             <button
               type="button"
               onClick={() => navigateToReport(navigate, report.id)}
-              className="mt-3 inline-flex h-7 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-meta font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+              className="mt-3 inline-flex h-7 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
             >
               <ExternalLink size={12} strokeWidth={2} />
               {t('team.detail.report.open')}
@@ -553,7 +553,7 @@ export function TeamProgressDetail({
             {duration && <span className="font-mono text-micro text-ink-fg-3">{duration}</span>}
           </div>
           {progress.projectsTotal != null && (
-            <p className="mt-2 text-meta text-ink-fg-2">
+            <p className="mt-2 text-aux text-ink-fg-2">
               {t('team.detail.progress.counts', {
                 total: progress.projectsTotal ?? 0,
                 created: progress.projectsCreated ?? 0,

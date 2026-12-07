@@ -292,7 +292,7 @@ export function MatterAgentConfigModal({
               <Sparkles size={15} className="shrink-0 text-ai" />
               {t('matters.agentConfig.title')}
             </h2>
-            <p className="mt-1 text-meta text-ink-fg-2">{t('matters.agentConfig.subtitle')}</p>
+            <p className="mt-1 text-aux text-ink-fg-2">{t('matters.agentConfig.subtitle')}</p>
           </div>
           <button
             type="button"
@@ -311,14 +311,14 @@ export function MatterAgentConfigModal({
               <div className="truncate text-aux text-ink-fg">
                 {profile?.title ?? t('matters.agentConfig.builtinTitle')}
               </div>
-              <div className="mt-0.5 text-meta text-ink-fg-2">
+              <div className="mt-0.5 text-aux text-ink-fg-2">
                 {t('matters.agentConfig.builtinSubtitle')}
               </div>
             </div>
             <button
               type="button"
               onClick={() => setGlobalAgentOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-meta text-ink-fg-1 hover:bg-ink-3"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux text-ink-fg-1 hover:bg-ink-3"
             >
               <Settings size={12} />
               {t('matters.globalAgent.open')}
@@ -331,7 +331,7 @@ export function MatterAgentConfigModal({
           </div>
 
           {dangling ? (
-            <p className="mt-3 rounded-[var(--r-ctl)] bg-warn/10 px-2 py-1.5 text-meta text-warn">
+            <p className="mt-3 rounded-[var(--r-ctl)] bg-warn/10 px-2 py-1.5 text-aux text-warn">
               {t('matters.agentBinding.dangling')}
             </p>
           ) : null}
@@ -361,12 +361,12 @@ export function MatterAgentConfigModal({
               onClick={() => setAdvancedOpen((value) => !value)}
               aria-expanded={advancedOpen}
               aria-controls="matter-agent-advanced"
-              className="flex items-center gap-1.5 text-meta text-ink-fg-2 hover:text-ink-fg"
+              className="flex items-center gap-1.5 text-aux text-ink-fg-2 hover:text-ink-fg"
             >
               <CollapseChevron expanded={advancedOpen} size={11} />
               {t('matters.agentConfig.advanced')}
               {!advancedOpen && overrideCount > 0 ? (
-                <span className="rounded-full bg-warn/[0.14] px-1.5 py-px text-micro text-warn">
+                <span className="rounded-full bg-warn/[0.14] px-1.5 py-px text-aux text-warn">
                   {t('matters.agentConfig.overrideCount', { count: overrideCount })}
                 </span>
               ) : null}
@@ -376,7 +376,7 @@ export function MatterAgentConfigModal({
               id="matter-agent-advanced"
               bodyClassName="mt-2 rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-fg/[0.02] p-3"
             >
-              <label className="text-meta font-medium text-ink-fg-1" htmlFor="matter-agent-profile">
+              <label className="text-aux font-medium text-ink-fg-1" htmlFor="matter-agent-profile">
                 {t('matters.agentConfig.profileLabel')}
               </label>
               <Select value={profileId} onValueChange={setProfileId}>
@@ -395,7 +395,7 @@ export function MatterAgentConfigModal({
                 </SelectContent>
               </Select>
               {profiles.length === 0 ? (
-                <p className="mt-1.5 text-meta leading-5 text-ink-fg-3">
+                <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
                   {t('matters.agentBinding.empty')}
                 </p>
               ) : null}
@@ -416,7 +416,7 @@ export function MatterAgentConfigModal({
               />
 
               <label
-                className="mt-3 block text-meta font-medium text-ink-fg-1"
+                className="mt-3 block text-aux font-medium text-ink-fg-1"
                 htmlFor="matter-agent-instructions"
               >
                 {t('matters.agentConfig.instructionsLabel')}
@@ -430,7 +430,7 @@ export function MatterAgentConfigModal({
                 placeholder={t('matters.agentConfig.instructionsPlaceholder')}
                 className="mt-1.5 w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-2 text-aux leading-relaxed text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               />
-              <p className="mt-1.5 text-meta leading-5 text-ink-fg-3">
+              <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
                 {t('matters.agentConfig.instructionsHint')}
               </p>
 
@@ -441,21 +441,21 @@ export function MatterAgentConfigModal({
                 onClick={() => setContractOpen((value) => !value)}
                 aria-expanded={contractOpen}
                 aria-controls="matter-agent-contract"
-                className="mt-2 flex items-center gap-1.5 text-meta text-ink-fg-2 hover:text-ink-fg"
+                className="mt-2 flex items-center gap-1.5 text-aux text-ink-fg-2 hover:text-ink-fg"
               >
                 <CollapseChevron expanded={contractOpen} size={11} />
                 {t('matters.agentConfig.contractDisclosure')}
               </button>
               <CollapsibleRegion expanded={contractOpen} id="matter-agent-contract">
                 {contractDoc.isLoading ? (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-meta text-ink-fg-3">
+                  <p className="mt-1.5 flex items-center gap-1.5 text-aux text-ink-fg-3">
                     <Loader2 size={11} className="animate-spin" />
                     {t('common.loading')}
                   </p>
                 ) : contractDoc.isError ? (
                   /* 🔴 失败必须说出来。静默留白正是 owner 把「有默认契约」读成
                      「完全没预设」的成因。 */
-                  <p className="mt-1.5 text-meta leading-5 text-warn">
+                  <p className="mt-1.5 text-aux leading-5 text-warn">
                     {t('matters.agentConfig.contractFailed')}
                   </p>
                 ) : contractText ? (
@@ -463,7 +463,7 @@ export function MatterAgentConfigModal({
                     {contractText}
                   </pre>
                 ) : (
-                  <p className="mt-1.5 text-meta leading-5 text-ink-fg-3">
+                  <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
                     {t('matters.agentConfig.contractEmpty')}
                   </p>
                 )}
@@ -475,7 +475,7 @@ export function MatterAgentConfigModal({
                     setProfileId(BUILTIN_PROFILE_VALUE)
                     setAgentOn(false)
                   }}
-                  className="mt-3 text-meta text-fail hover:underline"
+                  className="mt-3 text-aux text-fail hover:underline"
                 >
                   {t('matters.agentBinding.unbind')}
                 </button>
@@ -484,13 +484,13 @@ export function MatterAgentConfigModal({
 
             {/* 设计 `triggers.jsx:274-282` 的小标题行：左「触发方式」+ 右侧 ai 色推荐药丸。 */}
             <div className="mt-4 flex items-center justify-between gap-2">
-              <span className="text-meta font-medium text-ink-fg-1">
+              <span className="text-aux font-medium text-ink-fg-1">
                 {t('matters.agentConfig.triggerLabel')}
               </span>
               <button
                 type="button"
                 onClick={applyRecommended}
-                className="inline-flex items-center gap-1.5 rounded-full border border-ai/25 bg-ai/[0.08] px-2.5 py-1 text-meta text-ai hover:bg-ai/[0.16]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-ai/25 bg-ai/[0.08] px-2.5 py-1 text-aux text-ai hover:bg-ai/[0.16]"
               >
                 <Sparkles size={10} />
                 {t('matters.agentBinding.recommended')}
@@ -504,7 +504,7 @@ export function MatterAgentConfigModal({
                 什么 —— 工具 allowlist 与「只观察与建议」的上限由服务端强制，勾 draft 也不会
                 多一个发信工具。 */}
             <div className="mt-4">
-              <span className="text-meta font-medium text-ink-fg-1">
+              <span className="text-aux font-medium text-ink-fg-1">
                 {t('matters.runActions.title')}
               </span>
               <div className="mt-1.5 space-y-0.5">
@@ -551,7 +551,7 @@ export function MatterAgentConfigModal({
           {saveError ? (
             <p
               role="alert"
-              className="mb-2 rounded-[var(--r-ctl)] bg-fail/10 px-2 py-1.5 text-meta leading-5 text-fail"
+              className="mb-2 rounded-[var(--r-ctl)] bg-fail/10 px-2 py-1.5 text-aux leading-5 text-fail"
             >
               {t('matters.toast.saveFailed')} · {saveError}
             </p>

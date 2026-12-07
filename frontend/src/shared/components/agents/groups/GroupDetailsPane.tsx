@@ -278,7 +278,7 @@ export function GroupDetailsPane({
               placeholder={t('groupChat.dialogTopicPlaceholder')}
               onCommit={(next) => setConfigM.mutate({ topic: next.length > 0 ? next : null })}
             />
-            <span className="text-micro leading-relaxed text-ink-fg-3">
+            <span className="text-aux leading-relaxed text-ink-fg-3">
               {t('groupChat.details.topicHelper')}
             </span>
           </section>
@@ -335,7 +335,7 @@ export function GroupDetailsPane({
             />
             {labsOn && (
               <>
-                <span className="text-micro leading-relaxed text-ink-fg-3">
+                <span className="text-aux leading-relaxed text-ink-fg-3">
                   {t('groupChat.details.modesHelper')}
                 </span>
                 <div className="flex flex-col gap-1.5 pt-1">
@@ -358,13 +358,13 @@ export function GroupDetailsPane({
                       ))}
                     </SelectContent>
                   </Select>
-                  <span className="text-micro leading-relaxed text-ink-fg-3">
+                  <span className="text-aux leading-relaxed text-ink-fg-3">
                     {t('groupChat.details.judgeHelper')}
                   </span>
                   {configQ.data?.judgeScopeStale === true && (
                     <div className="flex items-center gap-1.5">
                       <AlertTriangle size={13} strokeWidth={2} className="shrink-0 text-warn" />
-                      <span className="min-w-0 flex-1 text-micro text-warn">
+                      <span className="min-w-0 flex-1 text-aux text-warn">
                         {t('groupChat.details.judgeStale')}
                       </span>
                       <button
@@ -372,7 +372,7 @@ export function GroupDetailsPane({
                         onClick={() =>
                           setConfigM.mutate({ judgeAgentId: config.judgeAgentId ?? null })
                         }
-                        className="shrink-0 text-micro text-aux underline-offset-2 hover:underline"
+                        className="shrink-0 text-aux underline-offset-2 hover:underline"
                       >
                         {t('groupChat.details.judgeReconfirm')}
                       </button>
@@ -382,7 +382,7 @@ export function GroupDetailsPane({
               </>
             )}
             {!labsOn && (
-              <span className="text-micro leading-relaxed text-ink-fg-3">
+              <span className="text-aux leading-relaxed text-ink-fg-3">
                 {t('groupChat.details.labsOffNote')}
               </span>
             )}
@@ -404,7 +404,7 @@ export function GroupDetailsPane({
                   onCommit={(next) => setConfigM.mutate(numericPatch(field.key, next))}
                 />
               ))}
-              <span className="text-micro leading-relaxed text-ink-fg-3">
+              <span className="text-aux leading-relaxed text-ink-fg-3">
                 {t('groupChat.details.defaultHint')}
               </span>
               <div className="flex flex-col gap-1.5 pt-1">
@@ -425,7 +425,7 @@ export function GroupDetailsPane({
                     <ModelSelectItems models={models} current={config.modelOverride ?? null} />
                   </SelectContent>
                 </Select>
-                <span className="text-micro leading-relaxed text-ink-fg-3">
+                <span className="text-aux leading-relaxed text-ink-fg-3">
                   {t('groupChat.details.modelOverrideHelper')}
                 </span>
               </div>
@@ -439,7 +439,7 @@ export function GroupDetailsPane({
                   onCheckedChange={(next) => setConfigM.mutate({ notify: next })}
                 />
               </label>
-              <span className="text-micro leading-relaxed text-ink-fg-3">
+              <span className="text-aux leading-relaxed text-ink-fg-3">
                 {t('groupChat.details.notifyHelper')}
               </span>
             </section>
@@ -726,7 +726,7 @@ function AddMemberButton({
         </PopoverContent>
       </Popover>
       {full && (
-        <span className="text-micro text-ink-fg-3">
+        <span className="text-aux text-ink-fg-3">
           {t('groupChat.details.membersFull', { max: MAX_GROUP_MEMBERS })}
         </span>
       )}
@@ -795,7 +795,7 @@ function UsageSection({
           <span className="font-mono">{windowText(metrics?.last24h)}</span>
         </div>
         {metrics?.lastStopReason != null && (
-          <div className="text-micro text-ink-fg-3">
+          <div className="text-aux text-ink-fg-3">
             {t('groupChat.details.lastStop', {
               reason: t(`groupChat.stopped.${metrics.lastStopReason}`, {
                 defaultValue: metrics.lastStopReason
@@ -805,9 +805,9 @@ function UsageSection({
         )}
       </div>
 
-      <span className="text-micro text-ink-fg-3">{t('groupChat.details.recentTurns')}</span>
+      <span className="text-aux text-ink-fg-3">{t('groupChat.details.recentTurns')}</span>
       {turns.length === 0 ? (
-        <span className="text-micro text-ink-fg-3">{t('groupChat.details.turnsEmpty')}</span>
+        <span className="text-aux text-ink-fg-3">{t('groupChat.details.turnsEmpty')}</span>
       ) : (
         <div className="flex flex-col gap-0.5">
           {turns.map((turn) => (

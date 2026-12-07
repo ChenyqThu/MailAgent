@@ -2,6 +2,7 @@ import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bookmark, Clock, Loader2, Search as SearchIcon, Sparkles, Trash2, X } from 'lucide-react'
 import { cn } from '@shared/lib/cn'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { SearchAgentPhase, SearchHit } from '@shared/api/types'
 import type { Matter } from '@shared/api/types/matter'
 import type { ContactRowDto } from '@shared/api/types/contact'
@@ -122,6 +123,9 @@ export interface CommandPaletteListProps {
 
 export function CommandPaletteList(props: CommandPaletteListProps): React.ReactElement {
   const { t } = useTranslation()
+  const syntaxLabelCls = useCjkMonoSwap('text-micro uppercase tracking-wide', 'text-aux')
+  const soonBadgeCls = useCjkMonoSwap('text-micro font-mono uppercase tracking-wide', 'text-aux')
+  const runningCls = useCjkMonoSwap('text-meta font-mono', 'text-aux')
   const {
     hasQuery,
     scope,
@@ -291,7 +295,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                     {isSearchingMatters ? t('palette.searching') : t('palette.matters.emptyTitle')}
                   </div>
                   {!isSearchingMatters ? (
-                    <div className="text-center text-meta text-ink-fg-3">
+                    <div className="text-center text-aux text-ink-fg-3">
                       {t('palette.matters.emptyHint')}
                     </div>
                   ) : null}
@@ -369,7 +373,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                     {isSearchingContacts ? t('palette.searching') : t('palette.contacts.emptyTitle')}
                   </div>
                   {!isSearchingContacts ? (
-                    <div className="text-center text-meta text-ink-fg-3">
+                    <div className="text-center text-aux text-ink-fg-3">
                       {t('palette.contacts.emptyHint')}
                     </div>
                   ) : null}
@@ -441,7 +445,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                     {isSearchingLibrary ? t('palette.searching') : t('library.search.empty')}
                   </div>
                   {!isSearchingLibrary ? (
-                    <div className="text-center text-meta text-ink-fg-3">
+                    <div className="text-center text-aux text-ink-fg-3">
                       {t('library.search.emptyHint')}
                     </div>
                   ) : null}
@@ -462,7 +466,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                     <button
                       type="button"
                       onClick={clearHistory}
-                      className="text-micro text-ink-fg-3 hover:text-ink-fg transition normal-case tracking-normal"
+                      className="text-aux text-ink-fg-3 hover:text-ink-fg transition normal-case tracking-normal"
                     >
                       {t('palette.history.clear')}
                     </button>
@@ -584,7 +588,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                 <div className="empty-tile">
                   <Sparkles size={18} strokeWidth={1.75} className="text-ink-fg-3" aria-hidden />
                   <div className="text-aux text-ink-fg-1">{t('palette.ai.emptyTitle')}</div>
-                  <div className="text-meta text-ink-fg-3">{t('palette.ai.emptyHint')}</div>
+                  <div className="text-aux text-ink-fg-3">{t('palette.ai.emptyHint')}</div>
                 </div>
               </div>
             )}
@@ -679,9 +683,9 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                   </div>
                   {!isSearching && (
                     <>
-                      <div className="text-meta text-ink-fg-3">{t('palette.email.emptyHint')}</div>
+                      <div className="text-aux text-ink-fg-3">{t('palette.email.emptyHint')}</div>
                       <div className="mt-1.5 flex flex-col items-center gap-1">
-                        <div className="text-micro uppercase tracking-wide text-ink-fg-3">
+                        <div className={cn(syntaxLabelCls, 'text-ink-fg-3')}>
                           {t('palette.email.syntaxLabel')}
                         </div>
                         <div className="flex flex-wrap justify-center gap-x-2.5 gap-y-1">
@@ -694,7 +698,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                             </span>
                           ))}
                         </div>
-                        <div className="text-micro text-ink-fg-3">
+                        <div className="text-aux text-ink-fg-3">
                           {t('palette.email.syntaxHint')}
                         </div>
                       </div>
@@ -750,12 +754,12 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                       <div className="text-body text-ink-fg flex items-center gap-2">
                         <span className="truncate">{a.label}</span>
                         {a.soon && (
-                          <span className="text-micro font-mono uppercase tracking-wide px-1.5 py-0.5 rounded text-ink-fg-2 bg-ink-fg/[0.06] border border-ink-border-soft shrink-0">
+                          <span className={cn(soonBadgeCls, 'px-1.5 py-0.5 rounded text-ink-fg-2 bg-ink-fg/[0.06] border border-ink-border-soft shrink-0')}>
                             {t('palette.actions.soon')}
                           </span>
                         )}
                         {isRunning && (
-                          <span className="text-meta font-mono text-ink-fg-3 animate-pulse motion-reduce:animate-none">
+                          <span className={cn(runningCls, 'text-ink-fg-3 animate-pulse motion-reduce:animate-none')}>
                             {t('palette.actions.running')}
                           </span>
                         )}

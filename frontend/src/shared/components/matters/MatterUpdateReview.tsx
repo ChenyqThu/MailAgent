@@ -29,6 +29,8 @@ import type {
   MatterUpdate
 } from '@shared/api/types/matter'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 
 import { diffGoalChecks } from './goalChecksDiff'
 import {
@@ -105,6 +107,8 @@ export function MatterUpdateReview({
   rerunBusy = false
 }: MatterUpdateReviewProps): React.ReactElement {
   const { t } = useTranslation()
+  const watermarkCls = useCjkMonoSwap('font-mono text-meta', 'text-aux')
+  const sectionHeadCls = useCjkMonoSwap('text-meta font-semibold uppercase tracking-wide', 'text-aux font-semibold')
   // G-32 —— 遮罩 fadeIn + 卡片 popIn。只做进场：调用方是 `{reviewUpdate ? <Review …/> : null}`，
   // 关闭时 update 与挂载条件一起消失，接退场要先把父级数据保活改造一遍（见 useEnterAnimation
   // 头注）。
@@ -160,19 +164,19 @@ export function MatterUpdateReview({
             <h2 className="truncate text-lead font-semibold">
               {t('matters.review.heading', { title: matter.title })}
             </h2>
-            <p className="mt-1 text-meta text-ink-fg-2">
+            <p className="mt-1 text-aux text-ink-fg-2">
               <span className="font-mono">{matter.public_id}</span> ·{' '}
               {new Date(update.created_at).toLocaleString()} ·{' '}
               {t('matters.review.run', { id: update.agent_run_id ?? '—' })}
             </p>
             <div className="mt-2 flex gap-2">
-              <span className="rounded-full bg-ai/10 px-2 py-1 text-meta text-ai">
+              <span className="rounded-full bg-ai/10 px-2 py-1 text-aux text-ai">
                 {t('matters.review.confidence', {
                   value: Math.round((update.confidence ?? 0) * 100)
                 })}
               </span>
               {update.is_stale ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-fail/10 px-2 py-1 text-meta text-fail">
+                <span className="inline-flex items-center gap-1 rounded-full bg-fail/10 px-2 py-1 text-aux text-fail">
                   <TriangleAlert size={11} />
                   {t('matters.review.stale')}
                 </span>
@@ -185,7 +189,7 @@ export function MatterUpdateReview({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin">
-          <div className="mb-4 flex items-center gap-2 rounded-lg border border-ink-border bg-ink-2 px-3 py-2 font-mono text-meta text-ink-fg-2">
+          <div className={cn('mb-4 flex items-center gap-2 rounded-lg border border-ink-border bg-ink-2 px-3 py-2 text-ink-fg-2', watermarkCls)}>
             <Layers size={12} />
             {t('matters.review.watermark', {
               from: update.from_event_id ?? '—',
@@ -194,7 +198,7 @@ export function MatterUpdateReview({
           </div>
 
           <div className="flex items-center justify-between">
-            <h3 className="text-meta font-semibold uppercase tracking-wide text-ink-fg-3">
+            <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
               {t('matters.review.proposedSummary')}
             </h3>
             <button
@@ -228,7 +232,7 @@ export function MatterUpdateReview({
           </details>
 
           <div className="mt-5 flex items-center justify-between">
-            <h3 className="text-meta font-semibold uppercase tracking-wide text-ink-fg-3">
+            <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
               {t('matters.review.changes', {
                 selected: selected.size,
                 total: changes.length
@@ -276,7 +280,7 @@ export function MatterUpdateReview({
 
           {update.original_proposal.open_questions?.length ? (
             <div className="mt-5">
-              <h3 className="text-meta font-semibold uppercase tracking-wide text-ink-fg-3">
+              <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
                 {t('matters.review.questions')}
               </h3>
               {update.original_proposal.open_questions.map((question) => (
@@ -553,7 +557,7 @@ function NewProgressCard({ progress }: { progress: ProposedProgress }): React.Re
   const { t, i18n } = useTranslation()
   return (
     <div className="mt-2 rounded-[var(--r-ctl)] border border-ai/30 bg-ai/[0.06] p-2.5">
-      <p className="flex items-center gap-1.5 text-meta font-medium text-ai">
+      <p className="flex items-center gap-1.5 text-aux font-medium text-ai">
         <Milestone size={11} />
         {t('matters.review.newProgress.badge')}
         <span className="rounded-full bg-ai/10 px-1.5 text-meta">
@@ -572,7 +576,7 @@ function NewProgressCard({ progress }: { progress: ProposedProgress }): React.Re
             })
           : t('matters.review.newProgress.happenedNow')}
       </p>
-      <p className="mt-1 text-meta text-ink-fg-3">{t('matters.review.newProgress.hint')}</p>
+      <p className="mt-1 text-aux text-ink-fg-3">{t('matters.review.newProgress.hint')}</p>
     </div>
   )
 }
@@ -604,7 +608,7 @@ function NewResourceCard({
     RESOURCE_KIND_ICONS[resource.kind]
   return (
     <div className="mt-2 rounded-[var(--r-ctl)] border border-info/30 bg-info/[0.06] p-2.5">
-      <p className="flex items-center gap-1.5 text-meta font-medium text-info">
+      <p className="flex items-center gap-1.5 text-aux font-medium text-info">
         <Plus size={11} />
         {t('matters.review.newResource.badge')}
       </p>
@@ -632,7 +636,7 @@ function NewResourceCard({
           </p>
         </div>
       </div>
-      <p className="mt-1.5 text-meta text-ink-fg-3">{t('matters.review.newResource.hint')}</p>
+      <p className="mt-1.5 text-aux text-ink-fg-3">{t('matters.review.newResource.hint')}</p>
     </div>
   )
 }

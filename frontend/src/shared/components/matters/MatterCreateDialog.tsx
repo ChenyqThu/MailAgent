@@ -350,7 +350,7 @@ export function MatterCreateDialog({
                 <Mail size={15} className="mt-0.5 shrink-0 text-coral" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-aux font-medium text-ink-fg">{source.subject}</div>
-                  <div className="mt-1 truncate text-meta text-ink-fg-3">
+                  <div className="mt-1 truncate text-aux text-ink-fg-3">
                     {t('matters.create.sourceMeta', {
                       sender: source.sender,
                       time: source.receivedAt ? new Date(source.receivedAt).toLocaleString() : '—',
@@ -360,7 +360,7 @@ export function MatterCreateDialog({
                 </div>
               </div>
               <div className="flex items-center justify-between gap-3 border-t border-ink-border/70 pt-3">
-                <p className="text-meta leading-5 text-ink-fg-3">
+                <p className="text-aux leading-5 text-ink-fg-3">
                   {t('matters.create.research.helper')}
                 </p>
                 <button
@@ -409,7 +409,7 @@ export function MatterCreateDialog({
               <p className="text-aux font-medium text-ink-fg">
                 {t('matters.create.research.failedTitle')}
               </p>
-              <p className="mt-1 text-meta leading-5 text-ink-fg-3">
+              <p className="mt-1 text-aux leading-5 text-ink-fg-3">
                 {t('matters.create.research.failedHint', { error: researchError })}
               </p>
             </div>
@@ -422,7 +422,7 @@ export function MatterCreateDialog({
                   <h3 className="text-aux font-semibold text-ink-fg">
                     {t('matters.create.research.readyTitle')}
                   </h3>
-                  <p className="mt-0.5 text-meta leading-5 text-ink-fg-3">
+                  <p className="mt-0.5 text-aux leading-5 text-ink-fg-3">
                     {t('matters.create.research.readyHint', {
                       threadCount: researchSummary.threadEmailCount,
                       relatedCount: researchSummary.relatedEmailCount
@@ -432,13 +432,13 @@ export function MatterCreateDialog({
                     {t(`matters.create.research.notion.${researchSummary.notionStatus}`)}
                   </p>
                   {researchSummary.warningCount > 0 ? (
-                    <p className="mt-1 text-meta text-coral">
+                    <p className="mt-1 text-aux text-coral">
                       {t('matters.create.research.partialWarning')}
                     </p>
                   ) : null}
                 </div>
               </div>
-              <p className="text-meta text-ink-fg-2">
+              <p className="text-aux text-ink-fg-2">
                 {t('matters.create.research.editableNotice')}
               </p>
               {suggestedResources.length > 0 ? (
@@ -530,13 +530,13 @@ export function MatterCreateDialog({
                   <h3 className="text-aux font-semibold text-ink-fg">
                     {t('matters.create.duplicates.title')}
                   </h3>
-                  <p className="mt-0.5 text-meta leading-5 text-ink-fg-3">
+                  <p className="mt-0.5 text-aux leading-5 text-ink-fg-3">
                     {t('matters.create.duplicates.hint')}
                   </p>
                 </div>
               </div>
               {effectiveDuplicatesLoading ? (
-                <p className="mt-3 text-meta text-ink-fg-3">
+                <p className="mt-3 text-aux text-ink-fg-3">
                   {t('matters.create.duplicates.loading')}
                 </p>
               ) : null}
@@ -556,7 +556,7 @@ export function MatterCreateDialog({
                             {candidate.matter.public_id}
                           </span>
                         </div>
-                        <div className="mt-1 text-meta font-medium text-ai">
+                        <div className="mt-1 text-aux font-medium text-ai">
                           {t('matters.create.duplicates.confidence', {
                             value: Math.round(candidate.confidence * 100)
                           })}
@@ -591,7 +591,7 @@ export function MatterCreateDialog({
                   </article>
                 ))}
               </div>
-              <p className="mt-2 text-meta text-ink-fg-3">
+              <p className="mt-2 text-aux text-ink-fg-3">
                 {t('matters.create.duplicates.nonBlocking')}
               </p>
             </section>
@@ -688,7 +688,7 @@ export function MatterCreateDialog({
           </label>
           {/* 提示对两个框都成立，所以放在 label **外面** —— 塞进 label 会被算进
             textarea 的 accessible name（「目标 你写的这两段…」），按名字取控件就废了。 */}
-          <p className="text-meta text-ink-fg-2">{t('matters.create.descriptionHint')}</p>
+          <p className="text-aux text-ink-fg-2">{t('matters.create.descriptionHint')}</p>
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-ink-border px-5 py-4">
           <button

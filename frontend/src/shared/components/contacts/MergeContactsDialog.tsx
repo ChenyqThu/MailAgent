@@ -27,6 +27,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { cn } from '@shared/lib/cn'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess } from '@shared/state/toast'
@@ -93,6 +94,7 @@ export function MergeContactsDialog({
 }: MergeContactsDialogProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'zh-CN'
+  const mattersHeadingCls = useCjkMonoSwap('text-micro font-medium uppercase tracking-wide', 'text-aux font-medium')
   const api = useContactsApi()
   const queryClient = useQueryClient()
 
@@ -287,12 +289,12 @@ export function MergeContactsDialog({
                 setStep('preview')
               }}
               aboveList={
-                <p className="rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2/50 px-3 py-2 text-meta leading-5 text-ink-fg-3">
+                <p className="rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2/50 px-3 py-2 text-aux leading-5 text-ink-fg-3">
                   {t('contacts.merge.futureSuggest')}
                 </p>
               }
               empty={
-                <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-meta text-ink-fg-3">
+                <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-aux text-ink-fg-3">
                   {t('contacts.picker.empty')}
                 </p>
               }
@@ -329,7 +331,7 @@ export function MergeContactsDialog({
                     <span className="block truncate text-body font-semibold text-ink-fg">
                       {contactLabel(winner)}
                     </span>
-                    <span className="block text-meta text-ink-fg-2">
+                    <span className="block text-aux text-ink-fg-2">
                       {t('contacts.stat.exchange', {
                         n: a.mail_count + b.mail_count,
                         sent: a.sent_to_count + b.sent_to_count
@@ -338,7 +340,7 @@ export function MergeContactsDialog({
                   </span>
                 </div>
 
-                <div className="mt-2.5 text-meta text-ink-fg-2">
+                <div className="mt-2.5 text-aux text-ink-fg-2">
                   {t('contacts.merge.pickPrimary')}
                 </div>
                 <div className="mt-1.5 space-y-1.5">
@@ -379,7 +381,7 @@ export function MergeContactsDialog({
                             {email.address}
                           </span>
                           {isPrimary ? (
-                            <span className="shrink-0 rounded-full border border-coral/40 bg-coral/10 px-1.5 py-px text-micro leading-4 text-coral">
+                            <span className="shrink-0 rounded-full border border-coral/40 bg-coral/10 px-1.5 py-px text-aux leading-4 text-coral">
                               {t('contacts.email.primary')}
                             </span>
                           ) : null}
@@ -388,7 +390,7 @@ export function MergeContactsDialog({
                           {range}
                         </span>
                         {!isPrimary ? (
-                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-micro text-ink-fg-2">
+                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-aux text-ink-fg-2">
                             <Checkbox
                               checked={isFormerChecked(email.address)}
                               onCheckedChange={(value) =>
@@ -415,7 +417,7 @@ export function MergeContactsDialog({
 
                 {matterUnion.length > 0 ? (
                   <div className="mt-2.5">
-                    <div className="text-micro font-medium uppercase tracking-wide text-ink-fg-3">
+                    <div className={cn(mattersHeadingCls, 'text-ink-fg-3')}>
                       {t('contacts.section.matters')}
                     </div>
                     <div className="mt-1 space-y-1">
@@ -434,7 +436,7 @@ export function MergeContactsDialog({
                   </div>
                 ) : null}
 
-                <div className="mt-2.5 text-meta text-ink-fg-2">
+                <div className="mt-2.5 text-aux text-ink-fg-2">
                   {t('contacts.merge.loser', { name: contactLabel(loser) })}
                 </div>
               </div>
@@ -442,7 +444,7 @@ export function MergeContactsDialog({
               {/* ── 危险提示（克制的红：底/边是红，正文仍是常规前景色）── */}
               <div className="flex gap-2.5 rounded-[var(--r-row)] border border-crit/25 bg-crit/[0.06] px-3 py-2.5">
                 <CircleAlert size={13} aria-hidden className="mt-0.5 shrink-0 text-crit" />
-                <p className="min-w-0 text-meta leading-relaxed text-ink-fg-1">
+                <p className="min-w-0 text-aux leading-relaxed text-ink-fg-1">
                   {t('contacts.merge.danger')}
                 </p>
               </div>
@@ -507,6 +509,7 @@ function MergeSideCard({
   onKeep(): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const exchangeStatCls = useCjkMonoSwap('text-micro font-mono', 'text-aux')
   const subtitle = [detail.organization, detail.department, detail.role_title]
     .filter(Boolean)
     .join(' · ')
@@ -537,7 +540,7 @@ function MergeSideCard({
           ) : null}
         </span>
       </div>
-      <div className="text-micro font-mono tabular-nums text-ink-fg-3">
+      <div className={cn(exchangeStatCls, 'tabular-nums text-ink-fg-3')}>
         {t('contacts.stat.exchange', { n: detail.mail_count, sent: detail.sent_to_count })}
       </div>
       {detail.first_seen_at != null && detail.last_seen_at != null ? (
@@ -545,7 +548,7 @@ function MergeSideCard({
           {fmtMonth(detail.first_seen_at, locale)}–{fmtMonth(detail.last_seen_at, locale)}
         </div>
       ) : null}
-      <div className="text-micro text-ink-fg-3">
+      <div className="text-aux text-ink-fg-3">
         {t('contacts.section.matters')} · {matters.length}
       </div>
       <div className="space-y-0.5">
@@ -555,7 +558,7 @@ function MergeSideCard({
           </div>
         ))}
       </div>
-      <label className="mt-auto flex cursor-pointer items-center gap-2 border-t border-ink-border pt-2 text-meta text-ink-fg-1">
+      <label className="mt-auto flex cursor-pointer items-center gap-2 border-t border-ink-border pt-2 text-aux text-ink-fg-1">
         <input
           type="radio"
           name="merge-keep"

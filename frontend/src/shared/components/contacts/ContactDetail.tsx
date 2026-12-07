@@ -17,6 +17,7 @@ import type {
 import { CONTACT_FUNCTION_VALUES, CONTACT_SENIORITY_VALUES } from '@shared/api/types/contact'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { openNewCompose } from '@shared/state/compose-new'
@@ -71,6 +72,7 @@ function ContactDetailView({
 }: ContactDetailProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'zh-CN'
+  const exchangeMetaCls = useCjkMonoSwap('font-mono text-meta', 'text-aux')
   const api = useContactsApi()
   const invalidate = useInvalidateContact()
   const detailQuery = useContactDetail(contactId, true)
@@ -344,7 +346,7 @@ function ContactDetailView({
                     setNameDraft('')
                     setNameEditing(true)
                   }}
-                  className="shrink-0 text-meta text-coral transition-opacity duration-fast ease-standard hover:opacity-80"
+                  className="shrink-0 text-aux text-coral transition-opacity duration-fast ease-standard hover:opacity-80"
                 >
                   {t('contacts.detail.addName')}
                 </button>
@@ -370,7 +372,7 @@ function ContactDetailView({
             {/* 统计与双向条并排一行（原型：数字 + 条 + 起止时间同一行）。 */}
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <span className="flex items-center gap-1.5">
-                <span className="whitespace-nowrap font-mono text-meta tabular-nums text-ink-fg-1">
+                <span className={cn('whitespace-nowrap tabular-nums text-ink-fg-1', exchangeMetaCls)}>
                   {t('contacts.stat.exchange', {
                     n: detail.mail_count,
                     sent: detail.sent_to_count
@@ -379,7 +381,7 @@ function ContactDetailView({
                 <TwoWayBar sent={detail.sent_to_count} total={detail.mail_count} className="w-11" />
               </span>
               {detail.first_seen_at != null && detail.last_seen_at != null ? (
-                <span className="text-meta text-ink-fg-3">
+                <span className="text-aux text-ink-fg-3">
                   {t('contacts.stat.since', {
                     date: fmtContactMonth(detail.first_seen_at, locale),
                     ago: formatMatterAgo(detail.last_seen_at, now, locale)
@@ -392,7 +394,7 @@ function ContactDetailView({
             <button
               type="button"
               onClick={compose}
-              className="rounded-[var(--r-ctl)] border border-coral/30 bg-coral/10 px-3 py-1 text-meta font-medium text-coral transition-colors duration-fast ease-standard hover:bg-coral/[0.17]"
+              className="rounded-[var(--r-ctl)] border border-coral/30 bg-coral/10 px-3 py-1 text-aux font-medium text-coral transition-colors duration-fast ease-standard hover:bg-coral/[0.17]"
             >
               {t('contacts.action.compose')}
             </button>
@@ -430,13 +432,13 @@ function ContactDetailView({
           {detail.hidden_at != null ? (
             <div className="flex items-center gap-2.5 rounded-[var(--r-row)] border border-ink-border bg-ink-fg/[0.03] px-3 py-2">
               <EyeOff size={13} aria-hidden className="shrink-0 text-ink-fg-2" />
-              <span className="min-w-0 flex-1 text-meta text-ink-fg-1">
+              <span className="min-w-0 flex-1 text-aux text-ink-fg-1">
                 {t('contacts.toast.hidden', { name: detail.display_name ?? primaryEmail ?? '' })}
               </span>
               <button
                 type="button"
                 onClick={() => actions.onToggleHidden(rowLike)}
-                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
+                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
               >
                 {t('contacts.action.unhide')}
               </button>
@@ -452,7 +454,7 @@ function ContactDetailView({
               <button
                 type="button"
                 onClick={() => actions.onSetKind(rowLike, 'person')}
-                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
+                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06]"
               >
                 {t('contacts.action.kindPerson')}
               </button>
@@ -484,7 +486,7 @@ function ContactDetailView({
               className="mt-5"
               title={t('contacts.section.identity')}
               right={
-                <span className="shrink-0 text-micro text-ink-fg-3">
+                <span className="shrink-0 text-aux text-ink-fg-3">
                   {t('contacts.detail.editHint')}
                 </span>
               }
@@ -575,7 +577,7 @@ function ContactDetailView({
               className="mt-5"
               title={t('contacts.section.notes')}
               right={
-                <span className="shrink-0 text-micro text-ink-fg-3">
+                <span className="shrink-0 text-aux text-ink-fg-3">
                   {t('contacts.section.notesHint')}
                 </span>
               }
@@ -594,7 +596,7 @@ function ContactDetailView({
 
             {detail.name_variants.length > 0 ? (
               <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span className="shrink-0 text-micro text-ink-fg-3">
+                <span className="shrink-0 text-aux text-ink-fg-3">
                   {t('contacts.field.variants')}
                 </span>
                 {detail.name_variants.map((variant) => (
@@ -605,7 +607,7 @@ function ContactDetailView({
                     {variant}
                   </span>
                 ))}
-                <span className="text-micro text-ink-fg-3">
+                <span className="text-aux text-ink-fg-3">
                   · {t('contacts.field.variantsHint')}
                 </span>
               </div>

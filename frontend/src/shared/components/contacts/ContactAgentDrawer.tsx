@@ -172,7 +172,7 @@ function LastScanRow({
   return (
     <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="shrink-0 text-meta font-medium text-ink-fg">
+        <span className="shrink-0 text-aux font-medium text-ink-fg">
           {t('contacts.agent.runs.lastScan')}
         </span>
         <ScanStatusPip status={status} />
@@ -251,22 +251,22 @@ function ProfileBatchSection({
         title={t('contacts.agent.runs.profileTitle')}
       />
       {summary.isError ? (
-        <p className="text-micro leading-[1.6] text-warn">
+        <p className="text-aux leading-[1.6] text-warn">
           {t('contacts.agent.runs.profileLoadFailed')}
         </p>
       ) : data === undefined ? (
-        <p className="text-micro leading-[1.6] text-ink-fg-3">{t('contacts.agent.runs.loading')}</p>
+        <p className="text-aux leading-[1.6] text-ink-fg-3">{t('contacts.agent.runs.loading')}</p>
       ) : (
         <>
           <div className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2.5">
             <div className="flex items-baseline gap-2">
-              <span className="text-meta text-ink-fg-1">
+              <span className="text-aux text-ink-fg-1">
                 {t('contacts.agent.runs.profileToday')}
               </span>
               <span className="font-mono text-aux font-semibold tabular-nums text-ink-fg">
                 {data.attempted}
               </span>
-              <span className="text-meta text-ink-fg-2">
+              <span className="text-aux text-ink-fg-2">
                 {t('contacts.agent.runs.profileUnit')}
               </span>
             </div>
@@ -292,7 +292,7 @@ function ProfileBatchSection({
                   })}
             </p>
           </div>
-          <p className="mt-[7px] text-micro leading-[1.6] text-ink-fg-3">
+          <p className="mt-[7px] text-aux leading-[1.6] text-ink-fg-3">
             {t('contacts.agent.runs.skippedNote')}
           </p>
         </>
@@ -345,7 +345,7 @@ function RunsTab({
           )}
           {t(running ? 'contacts.agent.running' : 'contacts.agent.runNow')}
         </button>
-        <p className="mt-1.5 text-micro leading-[1.6] text-ink-fg-3">
+        <p className="mt-1.5 text-aux leading-[1.6] text-ink-fg-3">
           {t('contacts.agent.runs.runNote')}
         </p>
         {lastScanStatus !== null ? (
@@ -368,15 +368,15 @@ function RunsTab({
           count={history.isSuccess ? runs.length : undefined}
         />
         {history.isError ? (
-          <p className="text-micro leading-[1.6] text-warn">
+          <p className="text-aux leading-[1.6] text-warn">
             {t('contacts.agent.runs.historyLoadFailed')}
           </p>
         ) : history.isPending ? (
-          <p className="text-micro leading-[1.6] text-ink-fg-3">
+          <p className="text-aux leading-[1.6] text-ink-fg-3">
             {t('contacts.agent.runs.loading')}
           </p>
         ) : runs.length === 0 ? (
-          <p className="text-micro leading-[1.6] text-ink-fg-3">
+          <p className="text-aux leading-[1.6] text-ink-fg-3">
             {t('contacts.agent.runs.historyEmpty')}
           </p>
         ) : (
@@ -442,7 +442,7 @@ function QueueBulkActions({
             type="button"
             disabled={busy}
             onClick={() => setArmed('adopt')}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-meta font-medium text-white disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
           >
             {runningAction === 'adopt' ? (
               <Loader2 size={11} aria-hidden className="animate-spin" />
@@ -455,7 +455,7 @@ function QueueBulkActions({
             type="button"
             disabled={busy}
             onClick={() => setArmed('ignore')}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 disabled:opacity-50"
           >
             {runningAction === 'ignore' ? (
               <Loader2 size={11} aria-hidden className="animate-spin" />
@@ -471,14 +471,14 @@ function QueueBulkActions({
             type="button"
             disabled={busy}
             onClick={() => fire(armed)}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-meta font-medium text-white disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
           >
             {t('contacts.agent.bulk.confirm')}
           </button>
           <button
             type="button"
             onClick={() => setArmed(null)}
-            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3"
+            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3"
           >
             {t('contacts.agent.bulk.cancel')}
           </button>
@@ -657,7 +657,7 @@ export function ContactAgentDrawer({
           {/* v2 把副标的前半句「通讯录作为内置工具注入」删了（i18n 值改，key 不变）——
               那是在讲工具面，而工具面已经搬去 Agents 页；留着它会让人在这个抽屉里找一个
               不存在的清单。 */}
-          <div className="mt-px text-micro text-ink-fg-2">{t('contacts.agent.subtitle')}</div>
+          <div className="mt-px text-aux text-ink-fg-2">{t('contacts.agent.subtitle')}</div>
         </div>
         <button
           type="button"
@@ -689,14 +689,14 @@ export function ContactAgentDrawer({
         {tab === 'queue' ? (
           <>
             {pending.isError || blocked.isError ? (
-              <p className="mb-2 text-meta leading-[1.6] text-warn">
+              <p className="mb-2 text-aux leading-[1.6] text-warn">
                 {t('contacts.agent.loadFailed')}
               </p>
             ) : null}
             {/* 扫描本身失败 ≠ 队列读取失败：前者是「这一轮压根没跑出来」，空队列是假象。
                 同一件事在「运行」tab 有整行的详版，这里只留一句短警示，口径一致。 */}
             {lastScanStatus === 'failed' ? (
-              <p className="mb-2 text-micro leading-[1.6] text-warn">
+              <p className="mb-2 text-aux leading-[1.6] text-warn">
                 {t('contacts.agent.scanFailed', {
                   error: lastScanError ? runErrorText(lastScanError, t) : '—'
                 })}
@@ -731,7 +731,7 @@ export function ContactAgentDrawer({
                     看起来只对着眼前这几张卡。这里不做翻页/无限滚动 —— 整批口就是为清积压
                     准备的，剩下的再点一次接着清。 */}
                 {pendingCount > pendingItems.length ? (
-                  <p className="mt-2 text-micro leading-[1.6] text-ink-fg-3">
+                  <p className="mt-2 text-aux leading-[1.6] text-ink-fg-3">
                     {t('contacts.agent.queueTruncated', {
                       shown: pendingItems.length,
                       total: pendingCount
@@ -745,7 +745,7 @@ export function ContactAgentDrawer({
                       title={t('contacts.agent.blocked.title')}
                       count={blockedItems.length}
                     />
-                    <p className="mb-2 text-micro leading-[1.6] text-ink-fg-3">
+                    <p className="mb-2 text-aux leading-[1.6] text-ink-fg-3">
                       {t('contacts.agent.blocked.hint')}
                     </p>
                     <div className="flex flex-col gap-[9px]">{blockedItems.map(renderCard)}</div>
@@ -779,10 +779,10 @@ export function ContactAgentDrawer({
         }}
         className="flex shrink-0 items-center gap-2 border-t border-ink-border-soft px-4 py-[11px] text-left transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]"
       >
-        <span className="min-w-0 flex-1 text-micro leading-[1.5] text-ink-fg-2">
+        <span className="min-w-0 flex-1 text-aux leading-[1.5] text-ink-fg-2">
           {t('contacts.agent.gotoConfig')}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-meta text-coral">
+        <span className="inline-flex shrink-0 items-center gap-1 text-aux text-coral">
           {t('contacts.agent.gotoConfigCta')}
           <ArrowRight size={12} aria-hidden />
         </span>
