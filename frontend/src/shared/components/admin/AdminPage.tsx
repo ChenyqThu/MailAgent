@@ -27,6 +27,7 @@ import {
 import type { AdminStatsData, DeadLetterItem } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
+import { ownCount } from '@shared/lib/mailboxCounts'
 import { cn } from '@shared/lib/cn'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
 import { SystemHealthRow } from '@shared/components/admin/SystemHealthRow'
@@ -157,8 +158,8 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
   }
   const order = ['synced', 'pending', 'fetch_failed', 'failed', 'dead_letter', 'skipped', 'deleted']
   const sorted = order
-    .filter((k) => counts[k] !== undefined && counts[k] > 0)
-    .concat(Object.keys(counts).filter((k) => !order.includes(k) && counts[k] > 0))
+    .filter((k) => ownCount(counts, k) > 0)
+    .concat(Object.keys(counts).filter((k) => !order.includes(k) && ownCount(counts, k) > 0))
 
   if (total === 0) {
     return <div className="text-meta text-ink-fg-3">—</div>
@@ -169,9 +170,9 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
         {sorted.map((k) => (
           <div
             key={k}
-            title={`${k}: ${counts[k]}`}
+            title={`${k}: ${ownCount(counts, k)}`}
             className={cn(STATUS_COLOR[k] ?? 'bg-ink-fg-3')}
-            style={{ width: `${(counts[k] / total) * 100}%` }}
+            style={{ width: `${(ownCount(counts, k) / total) * 100}%` }}
           />
         ))}
       </div>
@@ -182,7 +183,7 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
               <span className={cn('w-1.5 h-1.5 rounded-sm', STATUS_COLOR[k] ?? 'bg-ink-fg-3')} />
               <span className="text-ink-fg-1">{k}</span>
             </span>
-            <span className="text-ink-fg tabular-nums">{counts[k].toLocaleString(locale)}</span>
+            <span className="text-ink-fg tabular-nums">{ownCount(counts, k).toLocaleString(locale)}</span>
           </div>
         ))}
       </div>
@@ -204,9 +205,9 @@ function OutboxCard({
   const byTarget = Object.entries(outbox.by_target ?? {})
   const ages = outbox.age_buckets ?? {}
   const AGE_ORDER = ['lt_1m', 'lt_5m', 'lt_30m', 'gt_30m'] as const
-  const pending = byStatus['pending'] ?? 0
-  const failed = byStatus['failed'] ?? 0
-  const dead = byStatus['dead_letter'] ?? 0
+  const pending = ownCount(byStatus, 'pending')
+  const failed = ownCount(byStatus, 'failed')
+  const dead = ownCount(byStatus, 'dead_letter')
 
   return (
     <section className="space-y-3" data-testid="admin-outbox">
@@ -224,7 +225,7 @@ function OutboxCard({
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <StatCard label={t('admin.outbox.pending')} value={pending} />
-            <StatCard label={t('admin.outbox.processing')} value={byStatus['processing'] ?? 0} />
+            <StatCard label={t('admin.outbox.processing')} value={ownCount(byStatus, 'processing')} />
             <StatCard
               label={t('admin.outbox.failed')}
               value={failed}
@@ -245,10 +246,10 @@ function OutboxCard({
                       className={cn(
                         'tabular-nums',
                         // 半小时还没派出去 = 该看一眼 FanoutWorker 是不是停了。
-                        k === 'gt_30m' && (ages[k] ?? 0) > 0 ? 'text-fail' : 'text-ink-fg'
+                        k === 'gt_30m' && ownCount(ages, k) > 0 ? 'text-fail' : 'text-ink-fg'
                       )}
                     >
-                      {(ages[k] ?? 0).toLocaleString(locale)}
+                      {ownCount(ages, k).toLocaleString(locale)}
                     </span>
                   </div>
                 ))}

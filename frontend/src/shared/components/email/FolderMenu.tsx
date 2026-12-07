@@ -26,6 +26,7 @@ import { Pin } from 'lucide-react'
 
 import { AnimatedIconActiveProvider, FolderGlyph } from '@shared/components/icons'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
@@ -161,6 +162,11 @@ export function FolderMenu({
     from: { autoAlpha: 0, y: -6, scale: 0.97, transformOrigin: 'top left' },
     enterDuration: DUR.fast
   })
+  const { handleTab } = useFocusTrap({
+    open,
+    containerRef: scopeRef,
+    returnFocusRef: anchorRef
+  })
 
   useEffect(() => {
     if (!open) return
@@ -193,6 +199,9 @@ export function FolderMenu({
   return (
     <div
       ref={scopeRef}
+      onKeyDown={(e) => {
+        handleTab(e)
+      }}
       // 不宣称 role=menu —— 每行是「选中」+「pin」两个独立按钮，menu 的键盘/角色契约
       // （单一 menuitem、方向键漫游）在这个形状下兑现不了；标一个可读的分组名即可，
       // 行本身是普通 button，Tab 可达。

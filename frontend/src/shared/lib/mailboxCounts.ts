@@ -82,3 +82,19 @@ export function folderUnreadCount(
 ): number {
   return sumByLabels(summaries, fullDisplayName, 'unread')
 }
+
+/**
+ * Prototype-safe numeric count lookup for `Record<string, number>` and `Map<string, number>`.
+ * Rejects inherited Object.prototype keys (`constructor`, `__proto__`, `toString`, `valueOf`)
+ * and returns `fallback` for missing or non-finite values.
+ */
+export function ownCount(
+  counts: Readonly<Record<string, number>> | ReadonlyMap<string, number> | null | undefined,
+  key: string,
+  fallback: number = 0
+): number {
+  if (!counts) return fallback
+  const value =
+    counts instanceof Map ? counts.get(key) : Object.hasOwn(counts, key) ? counts[key] : undefined
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}

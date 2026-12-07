@@ -11,6 +11,8 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.api.schemas.strict import StrictBool, StrictPositiveSQLiteId
+
 
 # ── Request models ─────────────────────────────────────────────────────────────
 
@@ -41,11 +43,11 @@ class ContactPatchRequest(BaseModel):
 
 class ContactLockRequest(BaseModel):
     field: str = Field(min_length=1)
-    locked: bool
+    locked: StrictBool
 
 
 class ContactHideRequest(BaseModel):
-    hidden: bool
+    hidden: StrictBool
 
 
 class ContactKindRequest(BaseModel):
@@ -53,7 +55,7 @@ class ContactKindRequest(BaseModel):
 
 
 class ContactSelfRequest(BaseModel):
-    is_self: bool
+    is_self: StrictBool
 
 
 class ContactMergeRequest(BaseModel):
@@ -63,7 +65,7 @@ class ContactMergeRequest(BaseModel):
     60 天条款) 是前端纯函数职责 (`mergeModel.ts`), 服务端只按入参落库
     (service docstring 钉死)。跟随本文件头惯例: 无 CAS / 无幂等信封。"""
 
-    loser_id: int
+    loser_id: StrictPositiveSQLiteId
     primary_email: str = Field(min_length=3)
     former_emails: list[str] = Field(default_factory=list)
 
@@ -73,7 +75,7 @@ class ContactManagerRequest(BaseModel):
     src **不在 wire 形状里** —— REST 面恒写 'manual' (auto 是 WP6/WP7 的
     建议采纳链路, 不从这里进)。"""
 
-    manager_contact_id: Optional[int] = None
+    manager_contact_id: Optional[StrictPositiveSQLiteId] = None
 
 
 class ContactPrimaryEmailRequest(BaseModel):
@@ -82,7 +84,7 @@ class ContactPrimaryEmailRequest(BaseModel):
 
 class ContactFormerEmailRequest(BaseModel):
     email: str = Field(min_length=3)
-    former: bool
+    former: StrictBool
 
 
 class ContactProfileSuggestionAdoptRequest(BaseModel):
@@ -112,7 +114,7 @@ class ContactGovernanceEvidence(BaseModel):
 
 class ContactGovernanceProposalRequest(BaseModel):
     type: str = Field(min_length=1)
-    contact_ids: list[int] = Field(min_length=1)
+    contact_ids: list[StrictPositiveSQLiteId] = Field(min_length=1)
     payload: dict[str, Any]
     evidence: list[ContactGovernanceEvidence] = Field(min_length=1)
     confidence: Optional[float] = None

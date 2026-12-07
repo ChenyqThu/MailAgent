@@ -1,0 +1,213 @@
+// @vitest-environment happy-dom
+
+import { useRef, useState } from 'react'
+import { afterEach, describe, expect, test } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+
+afterEach(() => {
+  cleanup()
+})
+
+function DialogPanel({
+  open,
+  restoreFocus,
+  returnFocusRef,
+  autoFocusSecond,
+  withDisabledFirst,
+  ignoreOutsideTargets,
+  noFocusables,
+  onClose,
+  onUnmount
+}: {
+  open: boolean
+  restoreFocus?: boolean
+  returnFocusRef?: React.RefObject<HTMLElement | null>
+  autoFocusSecond?: boolean
+  withDisabledFirst?: boolean
+  ignoreOutsideTargets?: boolean
+  noFocusables?: boolean
+  onClose?: () => void
+  onUnmount?: () => void
+}) {
+  const fallbackRef = useRef<HTMLDivElement>(null)
+  const { dialogRef, handleTab } = useFocusTrap({
+    open,
+    fallbackRef,
+    restoreFocus,
+    returnFocusRef,
+    ignoreOutsideTargets
+  })
+
+  return (
+    <div ref={fallbackRef} tabIndex={-1} data-testid="backdrop-fallback">
+      <div
+        ref={dialogRef}
+        data-testid="dialog-root"
+        onKeyDown={(e) => handleTab(e)}
+      >
+        {noFocusables ? (
+          <span>Static body</span>
+        ) : (
+          <>
+            <button type="button" disabled={withDisabledFirst}>
+              First
+            </button>
+            <button type="button" autoFocus={autoFocusSecond}>
+              Second
+            </button>
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" onClick={onUnmount}>
+              Unmount
+            </button>
+            <div data-testid="last-focusable" tabIndex={0}>
+              Last
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function FocusTrapHarness({
+  initialOpen = false,
+  restoreFocus = false,
+  useExplicitReturnRef = false,
+  autoFocusSecond = false,
+  withDisabledFirst = false,
+  ignoreOutsideTargets = false,
+  noFocusables = false
+}: {
+  initialOpen?: boolean
+  restoreFocus?: boolean
+  useExplicitReturnRef?: boolean
+  autoFocusSecond?: boolean
+  withDisabledFirst?: boolean
+  ignoreOutsideTargets?: boolean
+  noFocusables?: boolean
+}) {
+  const [open, setOpen] = useState(initialOpen)
+  const [mounted, setMounted] = useState(true)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const altTriggerRef = useRef<HTMLButtonElement>(null)
+
+  return (
+    <div>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => {
+          setMounted(true)
+          setOpen(true)
+        }}
+      >
+        Open
+      </button>
+      <button ref={altTriggerRef} type="button">
+        Alt Target
+      </button>
+      {open && mounted ? (
+        <DialogPanel
+          open={open}
+          restoreFocus={restoreFocus}
+          returnFocusRef={useExplicitReturnRef ? altTriggerRef : undefined}
+          autoFocusSecond={autoFocusSecond}
+          withDisabledFirst={withDisabledFirst}
+          ignoreOutsideTargets={ignoreOutsideTargets}
+          noFocusables={noFocusables}
+          onClose={() => setOpen(false)}
+          onUnmount={() => setMounted(false)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+describe('useFocusTrap', () => {
+  test('focuses first enabled focusable element on open and wraps Tab/Shift+Tab', () => {
+    render(<FocusTrapHarness withDisabledFirst />)
+    const openBtn = screen.getByRole('button', { name: 'Open' })
+    openBtn.focus()
+    fireEvent.click(openBtn)
+
+    const second = screen.getByRole('button', { name: 'Second' })
+    const last = screen.getByTestId('last-focusable')
+    expect(document.activeElement).toBe(second)
+
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(second)
+
+    second.focus()
+    fireEvent.keyDown(second, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+  })
+
+  test('ignores outside Tab targets when ignoreOutsideTargets is enabled', () => {
+    function OutsidePortalHarness() {
+      const { dialogRef, handleTab } = useFocusTrap({ open: true, ignoreOutsideTargets: true })
+      return (
+        <div onKeyDown={(e) => handleTab(e)}>
+          <div ref={dialogRef}>
+            <button type="button">Inner</button>
+          </div>
+          <button type="button">OuterPortal</button>
+        </div>
+      )
+    }
+
+    render(<OutsidePortalHarness />)
+    const outer = screen.getByRole('button', { name: 'OuterPortal' })
+    outer.focus()
+    const notCanceled = fireEvent.keyDown(outer, { key: 'Tab' })
+    expect(notCanceled).toBe(true)
+    expect(document.activeElement).toBe(outer)
+  })
+
+  test('falls back to fallbackRef when no focusables exist and preserves inner autoFocus', () => {
+    render(<FocusTrapHarness initialOpen noFocusables />)
+    expect(document.activeElement).toBe(screen.getByTestId('backdrop-fallback'))
+
+    cleanup()
+    render(<FocusTrapHarness initialOpen autoFocusSecond />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Second' }))
+  })
+
+  test('restores focus to opener when restoreFocus is enabled on close and unmount', () => {
+    render(<FocusTrapHarness restoreFocus />)
+    const openBtn = screen.getByRole('button', { name: 'Open' })
+    openBtn.focus()
+    fireEvent.click(openBtn)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).toBe(openBtn)
+
+    openBtn.focus()
+    fireEvent.click(openBtn)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unmount' }))
+    expect(document.activeElement).toBe(openBtn)
+  })
+
+  test('prefers returnFocusRef when provided and safely skips detached elements', () => {
+    render(<FocusTrapHarness useExplicitReturnRef />)
+    const openBtn = screen.getByRole('button', { name: 'Open' })
+    const altBtn = screen.getByRole('button', { name: 'Alt Target' })
+    openBtn.focus()
+    fireEvent.click(openBtn)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).toBe(altBtn)
+
+    openBtn.focus()
+    fireEvent.click(openBtn)
+    altBtn.remove()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).not.toBe(altBtn)
+  })
+})

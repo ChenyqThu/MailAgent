@@ -25,6 +25,14 @@ from __future__ import annotations
 # note — its old pydantic ApiResponse/ApiMeta/ApiError/PartialFailure* models were
 # dead code (no router/test imported them) and were removed in the Sprint 1B cleanup.
 from src.api.schemas.envelope import SuccessEnvelope
+from src.api.schemas.strict import (
+    SQLITE_INT64_MAX,
+    StrictBool,
+    StrictInt,
+    StrictNonNegativeSQLiteId,
+    StrictPositiveSQLiteId,
+    is_strict_sqlite_id,
+)
 from src.api.schemas.email import (
     AIPriority,
     ArchivePlan,
@@ -404,6 +412,13 @@ from src.api.schemas.matters import (
 __all__ = [
     # envelope
     "SuccessEnvelope",
+    # strict primitives
+    "SQLITE_INT64_MAX",
+    "StrictBool",
+    "StrictInt",
+    "StrictPositiveSQLiteId",
+    "StrictNonNegativeSQLiteId",
+    "is_strict_sqlite_id",
     # email
     "SyncStatus", "AIPriority", "Lang", "BodyFormat", "ComposeMode",
     "EmailListItem", "EnrichedEmailItem", "MailboxSummaryItem", "EmailAIFieldsItem",

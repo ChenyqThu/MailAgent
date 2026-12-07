@@ -9,11 +9,13 @@ import sqlite3
 import time
 import uuid
 
+from src.api.schemas.strict import is_strict_sqlite_id
+
 
 def dismiss_replies(db_path: str, internal_ids: list[int]) -> dict:
+    if not internal_ids or any(not is_strict_sqlite_id(i) for i in internal_ids):
+        raise ValueError("internalIds must contain positive SQLite int64 integer IDs")
     ids = sorted(set(internal_ids))
-    if not ids or any(type(i) is not int or i <= 0 for i in ids):
-        raise ValueError("internalIds must contain positive integer IDs")
     operation_id = str(uuid.uuid4())
     with sqlite3.connect(db_path, timeout=30) as conn:
         conn.execute("PRAGMA foreign_keys = ON")

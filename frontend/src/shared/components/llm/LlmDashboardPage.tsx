@@ -22,6 +22,7 @@ import type { LlmSelfTestData, LlmStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
 import { cn } from '@shared/lib/cn'
+import { ownCount } from '@shared/lib/mailboxCounts'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
 import { SystemHealthRow } from '@shared/components/admin/SystemHealthRow'
@@ -69,8 +70,8 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
   const circumference = 2 * Math.PI * radius
   const order = ['success', 'failed', 'gave_up', 'pending']
   const keys = order
-    .filter((k) => (counts[k] ?? 0) > 0)
-    .concat(Object.keys(counts).filter((k) => !order.includes(k) && (counts[k] ?? 0) > 0))
+    .filter((k) => ownCount(counts, k) > 0)
+    .concat(Object.keys(counts).filter((k) => !order.includes(k) && ownCount(counts, k) > 0))
 
   let cumulative = 0
   return (
@@ -86,7 +87,7 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
         />
         {total > 0 &&
           keys.map((k) => {
-            const fraction = counts[k] / total
+            const fraction = ownCount(counts, k) / total
             const dashLen = fraction * circumference
             const dashOffset = -cumulative * circumference
             cumulative += fraction
@@ -135,7 +136,9 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
               />
               <span className="text-ink-fg-1">{k}</span>
             </span>
-            <span className="font-mono tabular-nums text-ink-fg">{fmtNumber(counts[k])}</span>
+            <span className="font-mono tabular-nums text-ink-fg">
+              {fmtNumber(ownCount(counts, k))}
+            </span>
           </div>
         ))}
       </div>

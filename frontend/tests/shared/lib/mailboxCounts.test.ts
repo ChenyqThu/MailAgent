@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { mailboxViewCount, viewCountIsUnread } from '@shared/lib/mailboxCounts'
+import { mailboxViewCount, ownCount, viewCountIsUnread } from '@shared/lib/mailboxCounts'
 import { DRAFTS_LABEL, INBOX_LABEL } from '@shared/lib/mailboxSemantics'
 import type { MailboxSummary } from '@shared/api/types'
 import type { EmailView } from '@shared/state/email-filter'
@@ -52,5 +52,36 @@ describe('mailboxViewCount 的口径', () => {
       // 未读全清零 ⇒ 未读口径恒 0，总数 / 旗标口径恒 > 0。
       expect(viewCountIsUnread(view), view).toBe(count === 0)
     }
+  })
+})
+
+describe('ownCount', () => {
+  test('reads own finite numeric keys and rejects inherited prototype keys', () => {
+    const proto = { inherited: 42 }
+    const obj = Object.assign(Object.create(proto), { inbox: 7, badNaN: Number.NaN }) as Record<
+      string,
+      number
+    >
+
+    expect(ownCount(obj, 'inbox')).toBe(7)
+    expect(ownCount(obj, 'inherited')).toBe(0)
+    expect(ownCount(obj, 'constructor')).toBe(0)
+    expect(ownCount(obj, '__proto__')).toBe(0)
+    expect(ownCount(obj, 'toString')).toBe(0)
+    expect(ownCount(obj, 'valueOf')).toBe(0)
+    expect(ownCount(obj, 'badNaN', -1)).toBe(-1)
+    expect(ownCount(obj, 'missing', 9)).toBe(9)
+    expect(ownCount(null, 'inbox', 3)).toBe(3)
+    expect(ownCount(undefined, 'inbox')).toBe(0)
+  })
+
+  test('supports ReadonlyMap including constructor as a legitimate map key', () => {
+    const map = new Map<string, number>([
+      ['constructor', 5],
+      ['inbox', 12]
+    ])
+    expect(ownCount(map, 'constructor')).toBe(5)
+    expect(ownCount(map, 'inbox')).toBe(12)
+    expect(ownCount(map, 'missing', 2)).toBe(2)
   })
 })

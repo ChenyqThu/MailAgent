@@ -37,6 +37,12 @@ export interface UseFocusTrapOpts {
    *  carry `tabIndex={-1}` on the JSX so it's programmatically focusable
    *  but not part of the Tab order. Usually the backdrop ref. */
   fallbackRef?: React.RefObject<HTMLElement | null>
+  /** External container ref when the caller already owns the container element ref (e.g. `useExitAnimation`). */
+  containerRef?: React.RefObject<HTMLDivElement | null>
+  /** Restore focus to the opener activeElement on close/unmount (unless `returnFocusRef` is set). */
+  restoreFocus?: boolean
+  /** Explicit trigger element to restore focus to on close/unmount (implies focus restoration). */
+  returnFocusRef?: React.RefObject<HTMLElement | null>
   /** 忽略 target 不在 dialog 容器内的 Tab 事件 (codex F3)。React portal 场景:
    *  容器内组件把子弹窗 (如 Radix Dialog) portal 到 body — DOM 上不在容器内,
    *  但 React 合成事件仍沿组件树冒泡回容器 onKeyDown, 默认的 snap-back
@@ -58,34 +64,53 @@ export interface UseFocusTrapReturn {
 export function useFocusTrap({
   open,
   fallbackRef,
+  containerRef,
+  restoreFocus,
+  returnFocusRef,
   ignoreOutsideTargets
 }: UseFocusTrapOpts): UseFocusTrapReturn {
-  const dialogRef = useRef<HTMLDivElement>(null)
+  const internalRef = useRef<HTMLDivElement>(null)
+  const dialogRef = containerRef ?? internalRef
+  const latestRestoreOpts = useRef({ restoreFocus, returnFocusRef })
+  useEffect(() => {
+    latestRestoreOpts.current = { restoreFocus, returnFocusRef }
+  }, [restoreFocus, returnFocusRef])
 
-  // Initial focus on open. The fallback path keeps onKeyDown alive even
-  // for content-only modals — React's synthetic onKeyDown only fires from
-  // focused descendants, so without a focused element the dialog goes dark.
+  // Initial focus on open (plus optional focus restoration when closing/unmounting).
   useEffect(() => {
     if (!open) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const root = dialogRef.current
     // 对话框内已有焦点 (子组件 autoFocus, 如 compose-new 的 To 字段) → 不抢。
     // 子组件 effect 先于父级 effect 执行, 此守卫判定是确定性的。
-    if (root && root.contains(document.activeElement)) return
-    // 跳过 disabled / tabindex=-1 (与下方 handleTab 的过滤一致): 首个 selector 命中
-    // 可能是 disabled 控件 (如 compose-new 打开时收件人为空→发送按钮 disabled),
-    // 对它 .focus() 无效会让焦点留在 dialog 外、onKeyDown 收不到 Tab。取首个真正
-    // 可聚焦元素, 无则落 fallback。
-    const first = root
-      ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
-          (el) => !(el as HTMLButtonElement).disabled && el.tabIndex !== -1
-        )
-      : undefined
-    if (first) {
-      first.focus()
-    } else {
-      fallbackRef?.current?.focus()
+    if (!root || !root.contains(document.activeElement)) {
+      // 跳过 disabled / tabindex=-1 (与下方 handleTab 的过滤一致): 首个 selector 命中
+      // 可能是 disabled 控件 (如 compose-new 打开时收件人为空→发送按钮 disabled),
+      // 对它 .focus() 无效会让焦点留在 dialog 外、onKeyDown 收不到 Tab。取首个真正
+      // 可聚焦元素, 无则落 fallback。
+      const first = root
+        ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
+            (el) => !(el as HTMLButtonElement).disabled && el.tabIndex !== -1
+          )
+        : undefined
+      if (first) {
+        first.focus()
+      } else {
+        fallbackRef?.current?.focus()
+      }
     }
-  }, [open, fallbackRef])
+    return (): void => {
+      const { restoreFocus: shouldRestoreFlag, returnFocusRef: targetRef } =
+        latestRestoreOpts.current
+      const explicitTarget = targetRef?.current
+      const shouldRestore = Boolean(shouldRestoreFlag || targetRef)
+      if (!shouldRestore) return
+      const target = explicitTarget ?? opener
+      if (target && target.isConnected) {
+        target.focus()
+      }
+    }
+  }, [open, fallbackRef, dialogRef])
 
   const handleTab = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>): boolean => {
@@ -124,7 +149,7 @@ export function useFocusTrap({
       }
       return false
     },
-    [ignoreOutsideTargets]
+    [ignoreOutsideTargets, dialogRef]
   )
 
   return { dialogRef, handleTab }

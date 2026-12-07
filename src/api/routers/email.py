@@ -53,6 +53,7 @@ from src.api.deps import get_repository, get_service_ctx
 from src.api.schemas import (
     ArchivePlan,
     ArchiveResult,
+    is_strict_sqlite_id,
     ComposeAttachmentStageResult,
     ContactSuggestResult,
     DeleteDraftResult,
@@ -832,14 +833,24 @@ def _extract_flag_mutation(
     """从 EmailFlagOpts 取出 (is_read, is_flagged, processing_status)。
 
     至少一个 isRead / isFlagged / processingStatus, 否则 raise E_INVALID_ARG (→ 400)。
-    isRead/isFlagged 非 bool 视作未给 (与历史 slash-form 严格 bool 行为一致);
+    isRead/isFlagged 仅接受严格 bool（传非 None 非 bool 值直接 400 E_INVALID_ARG）;
     processingStatus 空串/非串视作未给。
     """
     is_read = opts.get("isRead")
+    if is_read is not None and type(is_read) is not bool:
+        raise APIError(
+            "E_INVALID_ARG",
+            f"isRead must be a strict boolean, got {is_read!r}",
+            source="cli",
+        )
     is_flagged = opts.get("isFlagged")
+    if is_flagged is not None and type(is_flagged) is not bool:
+        raise APIError(
+            "E_INVALID_ARG",
+            f"isFlagged must be a strict boolean, got {is_flagged!r}",
+            source="cli",
+        )
     processing_status = opts.get("processingStatus")
-    is_read = is_read if isinstance(is_read, bool) else None
-    is_flagged = is_flagged if isinstance(is_flagged, bool) else None
     has_processing = isinstance(processing_status, str) and len(processing_status) > 0
 
     if is_read is None and is_flagged is None and not has_processing:
@@ -921,10 +932,10 @@ async def _run_flag_service(
 
 
 def _coerce_flag_ids(ids: Any) -> list[int]:
-    """校验 batch ``ids`` 为非空 non-negative int 列表; 否则 raise E_INVALID_ARG (flag / pin 共用)。
+    """校验 batch ``ids`` 为非空 SQLite int64 non-negative int 列表; 否则 raise E_INVALID_ARG (flag / pin 共用)。
 
-    bool 是 int 子类, 显式排除 (True/False 不是合法 id)。空列表 / 非列表 → 400
-    (C8: 批量端点拒绝空 ids, 不静默 fallback)。
+    bool 是 int 子类, 显式排除 (True/False 不是合法 id), 同时封顶 SQLite int64 最大值。
+    空列表 / 非列表 → 400 (C8: 批量端点拒绝空 ids, 不静默 fallback)。
     """
     if not isinstance(ids, list) or len(ids) == 0:
         raise APIError(
@@ -933,10 +944,10 @@ def _coerce_flag_ids(ids: Any) -> list[int]:
             source="cli",
         )
     for i in ids:
-        if not isinstance(i, int) or isinstance(i, bool) or i < 0:
+        if not is_strict_sqlite_id(i, allow_zero=True):
             raise APIError(
                 "E_INVALID_ARG",
-                f"ids must be non-negative integers, got {i!r}",
+                f"ids must be non-negative SQLite int64 integers, got {i!r}",
                 source="cli",
             )
     return ids
@@ -975,6 +986,12 @@ async def flag_email(
     if isinstance(ids, list) and len(ids) > 0:
         internal_ids = _coerce_flag_ids(ids)
     else:
+        if not is_strict_sqlite_id(internal_id, allow_zero=True):
+            raise APIError(
+                "E_INVALID_ARG",
+                f"internal_id must be a non-negative SQLite int64 integer, got {internal_id!r}",
+                source="cli",
+            )
         internal_ids = [internal_id]
 
     return await _run_flag_service(
@@ -1656,7 +1673,16 @@ async def pin_email(
     cascade_thread = bool(opts.get("cascadeThread"))
     ids = opts.get("ids")
     has_ids = isinstance(ids, list) and len(ids) > 0
-    internal_ids = _coerce_flag_ids(ids) if has_ids else [internal_id]
+    if has_ids:
+        internal_ids = _coerce_flag_ids(ids)
+    else:
+        if not is_strict_sqlite_id(internal_id, allow_zero=True):
+            raise APIError(
+                "E_INVALID_ARG",
+                f"internal_id must be a non-negative SQLite int64 integer, got {internal_id!r}",
+                source="cli",
+            )
+        internal_ids = [internal_id]
     # 显式意图决定响应形状: 传了 ids / cascadeThread 就给批量块 (哪怕只有一个 id),
     # 什么都没传才走历史单封形状。
     batch_mode = cascade_thread or has_ids

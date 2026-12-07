@@ -17,12 +17,17 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
-from src.api.schemas import SuccessEnvelope, TodayData, TodayOperationData
+from src.api.schemas import (
+    StrictPositiveSQLiteId,
+    SuccessEnvelope,
+    TodayData,
+    TodayOperationData,
+)
 from src.today.aggregate import REPLY_LIMIT, build_today
 from src.today.service import dismiss_replies, undo_dismissal
 
@@ -92,7 +97,7 @@ async def get_today(
 
 class DismissRepliesBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    internalIds: list[StrictInt] = Field(min_length=1, max_length=10000)
+    internalIds: list[StrictPositiveSQLiteId] = Field(min_length=1, max_length=10000)
 
 
 class UndoDismissalBody(BaseModel):
