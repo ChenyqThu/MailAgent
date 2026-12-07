@@ -837,11 +837,19 @@ def _serve_preview_file(request: Request, token: str, rel_path: str) -> FileResp
     )
 
 
-@preview_router.api_route("/artifacts/preview/{token}", methods=["GET", "HEAD"])
+@preview_router.get("/artifacts/preview/{token}")
+@preview_router.head(
+    "/artifacts/preview/{token}",
+    operation_id="library_preview_entry_head",
+)
 def library_preview_entry(request: Request, token: str):
     return _serve_preview_file(request, token, "")
 
 
-@preview_router.api_route("/artifacts/preview/{token}/{rel_path:path}", methods=["GET", "HEAD"])
+@preview_router.get("/artifacts/preview/{token}/{rel_path:path}")
+@preview_router.head(
+    "/artifacts/preview/{token}/{rel_path:path}",
+    operation_id="library_preview_asset_head",
+)
 def library_preview_asset(request: Request, token: str, rel_path: str):
     return _serve_preview_file(request, token, rel_path)
