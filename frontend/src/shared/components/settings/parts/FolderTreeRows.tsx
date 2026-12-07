@@ -163,7 +163,7 @@ export function FolderRow({
   manage,
   cleanup
 }: FolderRowProps): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const hasChildren = node.children.length > 0
   const isOpen = expanded.has(node.imap_name)
   const isChecked = selected.has(node.imap_name)
@@ -277,7 +277,7 @@ export function FolderRow({
         {/* count (mono) */}
         {typeof node.message_count === 'number' ? (
           <span className="shrink-0 text-meta font-mono tabular-nums text-ink-fg-2">
-            {node.message_count.toLocaleString('en-US')}
+            {node.message_count.toLocaleString(i18n?.language || undefined)}
           </span>
         ) : null}
 

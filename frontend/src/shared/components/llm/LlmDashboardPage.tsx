@@ -20,6 +20,7 @@ import { Activity, Sparkles, Zap } from 'lucide-react'
 
 import type { LlmSelfTestData, LlmStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import i18n from '@shared/i18n'
 import { cn } from '@shared/lib/cn'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
@@ -39,7 +40,7 @@ const RANGES: Array<{ label: string; days: number }> = [
 ]
 
 function fmtNumber(n: number): string {
-  return n.toLocaleString('en-US')
+  return n.toLocaleString(i18n?.language || undefined)
 }
 
 function fmtTokens(n: number): string {

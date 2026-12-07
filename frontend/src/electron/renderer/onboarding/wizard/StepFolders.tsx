@@ -117,7 +117,7 @@ function OnboardingFolderRow({
 
         {typeof node.message_count === 'number' ? (
           <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-fg-2">
-            {node.message_count.toLocaleString('en-US')}
+            {node.message_count.toLocaleString()}
           </span>
         ) : null}
 

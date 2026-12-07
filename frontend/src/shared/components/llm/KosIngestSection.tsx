@@ -35,6 +35,7 @@ import { AlertTriangle, Database } from 'lucide-react'
 
 import type { KosIngestGate, KosStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { Sparkline } from '@shared/components/ui/sparkline'
@@ -62,7 +63,7 @@ function cachedGate(qc: QueryClient): KosIngestGate | null {
 }
 
 function fmtNumber(n: number): string {
-  return n.toLocaleString('en-US')
+  return n.toLocaleString(i18n?.language || undefined)
 }
 
 /** epoch 秒 → 本地时间短串；null / 0 / 非数值 → null（调用侧决定占位文案）。 */

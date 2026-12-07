@@ -17,11 +17,11 @@ import { cn } from '@shared/lib/cn'
 
 import { triggerLabelKey } from './team/runTranscript'
 
-function fmtFiredAt(iso: string | null | undefined): string | null {
+function fmtFiredAt(iso: string | null | undefined, locale?: string): string | null {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleString('zh-CN', {
+  return d.toLocaleString(locale || undefined, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -45,8 +45,8 @@ export function AgentRunTriggerBubble({
   detail?: string | null
   prompt?: string | null
 }): React.ReactElement {
-  const { t } = useTranslation()
-  const firedAt = fmtFiredAt(firedAtIso)
+  const { t, i18n } = useTranslation()
+  const firedAt = fmtFiredAt(firedAtIso, i18n?.language)
   return (
     <div className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)]" data-run-trigger-bubble>
       <div className="rounded-2xl rounded-tl-md border border-ai/30 bg-ai/10 px-3.5 py-2.5">

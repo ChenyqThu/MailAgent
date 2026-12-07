@@ -72,7 +72,7 @@ function FolderRow({
   onSelect(): void
   onTogglePin(): void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const pinned = usePinnedFolders((s) => s.pinned.some((p) => samePinnedFolder(p, pin)))
   // 整行 hover/focus 经 AnimatedIconActiveProvider（zero-DOM Context）驱动行内图标
   // —— 同 DomainPanel.NavRow / 退役的文件夹树行，图标不必被直接 hover 才动。
@@ -100,7 +100,7 @@ function FolderRow({
         <span className="flex-1 truncate">{label}</span>
         {count !== null && count > 0 ? (
           <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">
-            {count.toLocaleString('en-US')}
+            {count.toLocaleString(i18n?.language || undefined)}
           </span>
         ) : null}
       </button>

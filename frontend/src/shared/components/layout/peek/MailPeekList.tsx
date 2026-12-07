@@ -32,10 +32,11 @@ import { PeekHeader, type PeekListProps } from './PeekChrome'
 
 /** 行尾计数 —— 与 FolderMenu 同一枚。null / 0 不画。 */
 function RowCount({ count }: { count: number | null }): React.ReactElement | null {
+  const { i18n } = useTranslation()
   if (count === null || count <= 0) return null
   return (
     <span className="text-meta font-mono text-ink-fg-2 tabular-nums">
-      {count.toLocaleString('en-US')}
+      {count.toLocaleString(i18n?.language || undefined)}
     </span>
   )
 }

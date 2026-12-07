@@ -123,12 +123,14 @@ function StatCard({
   value: React.ReactNode
   hint?: string
 }): React.ReactElement {
+  const { i18n } = useTranslation()
+  const locale = i18n?.language || undefined
   return (
     <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
       <div className="text-micro font-mono uppercase text-ink-fg-2 mb-1">{label}</div>
       <div className="text-lead text-ink-fg tabular-nums">
         {typeof value === 'number' ? (
-          <NumberTicker value={value} format={(number) => number.toLocaleString('en-US')} />
+          <NumberTicker value={value} format={(number) => number.toLocaleString(locale)} />
         ) : (
           value
         )}
@@ -139,6 +141,8 @@ function StatCard({
 }
 
 function StatusHistogram({ counts }: { counts: Record<string, number> }): React.ReactElement {
+  const { i18n } = useTranslation()
+  const locale = i18n?.language || undefined
   const total = Object.values(counts).reduce((s, n) => s + n, 0)
   // Mockup-faithful colors: synced → ok, pending/fetch_failed/failed →
   // warn/fail bands; everything else dim.
@@ -178,7 +182,7 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
               <span className={cn('w-1.5 h-1.5 rounded-sm', STATUS_COLOR[k] ?? 'bg-ink-fg-3')} />
               <span className="text-ink-fg-1">{k}</span>
             </span>
-            <span className="text-ink-fg tabular-nums">{counts[k].toLocaleString('en-US')}</span>
+            <span className="text-ink-fg tabular-nums">{counts[k].toLocaleString(locale)}</span>
           </div>
         ))}
       </div>
@@ -194,7 +198,8 @@ function OutboxCard({
 }: {
   outbox: NonNullable<AdminStatsData['outbox']>
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n?.language || undefined
   const byStatus = outbox.by_status ?? {}
   const byTarget = Object.entries(outbox.by_target ?? {})
   const ages = outbox.age_buckets ?? {}
@@ -243,7 +248,7 @@ function OutboxCard({
                         k === 'gt_30m' && (ages[k] ?? 0) > 0 ? 'text-fail' : 'text-ink-fg'
                       )}
                     >
-                      {(ages[k] ?? 0).toLocaleString('en-US')}
+                      {(ages[k] ?? 0).toLocaleString(locale)}
                     </span>
                   </div>
                 ))}
@@ -262,7 +267,7 @@ function OutboxCard({
                     <div key={target} className="flex items-center justify-between text-aux">
                       <span className="text-ink-fg-1">{target}</span>
                       <span className="font-mono tabular-nums text-ink-fg">
-                        {n.toLocaleString('en-US')}
+                        {n.toLocaleString(locale)}
                       </span>
                     </div>
                   ))
@@ -470,7 +475,8 @@ function DeleteDeadLetterDialog({
 }
 
 export function AdminPage(): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n?.language || undefined
   const mailApi = useMailApi()
   const qc = useQueryClient()
   const [retryPending, setRetryPending] = useState<Set<number>>(new Set())
@@ -650,7 +656,7 @@ export function AdminPage(): React.ReactElement {
                   <div key={mb} className="flex items-center justify-between text-aux">
                     <span className="text-ink-fg-1">{mb}</span>
                     <span className="font-mono tabular-nums text-ink-fg">
-                      {n.toLocaleString('en-US')}
+                      {n.toLocaleString(locale)}
                     </span>
                   </div>
                 ))}

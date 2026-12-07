@@ -55,9 +55,9 @@ import { epochMs, isoMs } from './teamTimeline'
 // （owner 观感「太靠右」，实为对称居中的窄列）。这一处放宽，其余 chat 视图不动。
 const TEAM_THREAD_MAX_WIDTH = 'min(58rem, 100%)'
 
-function fmtDateTime(ms: number): string {
+function fmtDateTime(ms: number, locale?: string): string {
   if (!ms) return ''
-  return new Date(ms).toLocaleString('zh-CN', {
+  return new Date(ms).toLocaleString(locale || undefined, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -115,7 +115,7 @@ export function TeamRunTranscript({
   run: AgentRunHistoryItem | AgentRunLogItem
   agentName: string
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const qc = useQueryClient()
   // 两种台账在这一处归一，下面不再第二次判 kind。唯一的形状差是时间：run_log 的
   // createdAt 是 ISO 字符串，async_jobs run 行是 epoch 数（isoMs / epochMs 各管一侧）。
@@ -198,7 +198,7 @@ export function TeamRunTranscript({
         right={
           <>
             <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-              {fmtDateTime(view.startedMs)}
+              {fmtDateTime(view.startedMs, i18n?.language)}
               {duration ? ` · ${duration}` : ''}
             </span>
             {reportId != null && (
@@ -335,7 +335,7 @@ function RunReportFullBlock({
 // 08-31 起联系人画像的记录走 agent_run_log（有 transcript），不再落这里；剩下的到达者
 // 是「async_jobs 行但 result_json 没留下 sessionId」的 run（如通讯录治理的老行）。
 export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const duration = fmtDuration(run.durationSeconds)
   const tokenTotal = useMemo(() => {
     if (run.tokens == null) return null
@@ -352,7 +352,7 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
         <div className="flex items-center gap-2.5">
           <RunStateBadge state={run.state} />
           <span className="font-mono text-micro text-ink-fg-3">
-            {fmtDateTime(epochMs(run.createdAt))}
+            {fmtDateTime(epochMs(run.createdAt), i18n?.language)}
           </span>
         </div>
         {run.summary?.trim() && (
@@ -399,7 +399,7 @@ export function TeamSessionDetail({
 }: {
   session: ChatSessionListItem
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { messages, isLoading } = useSessionMessages(session.id)
   const title =
     session.title?.trim() ||
@@ -417,7 +417,7 @@ export function TeamSessionDetail({
         }
         right={
           <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-            {fmtDateTime(epochMs(session.updated_at))}
+            {fmtDateTime(epochMs(session.updated_at), i18n?.language)}
           </span>
         }
       />
@@ -438,7 +438,7 @@ export function TeamSessionDetail({
 
 // ─── report → 「触发 → 输出」两节式 ─────────────────────────────────────────
 export function TeamReportDetail({ report }: { report: ReportListItem }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const generatedAt = epochMs(report.generated_at ?? report.created_at)
   const createdAt = epochMs(report.created_at)
@@ -475,7 +475,7 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
             <div className="flex items-center gap-2">
               <StatusBadge status={report.status} />
               <span className="font-mono text-micro text-ink-fg-3">
-                {generatedAt ? fmtDateTime(generatedAt) : ''}
+                {generatedAt ? fmtDateTime(generatedAt, i18n?.language) : ''}
                 {duration ? ` · ${duration}` : ''}
               </span>
             </div>
