@@ -103,25 +103,30 @@ def test_env_example_orphans_explained():
 
 
 def test_env_alias_invariant():
-    """不变量：字段名.upper() ≠ 声明的 env 键 时必须用 validation_alias。
+    """不变量：禁止使用已弃用的 Field(env=...)，字段名.upper() ≠ env 键时用 validation_alias。
 
     这是 2026-06-30「9-flag env 链断」事故（Field(env=) 被 pydantic v2 忽略、字段名≠env
-    键时静默读不到）的直接机器闸。"""
+    键时静默读不到）的直接机器闸；存量 Field(env=) 清零后同时锁死不再回流。"""
     fields = p.parse_config_fields()
     assert fields, "config 字段解析为空 —— AST 解析器坏了"
 
     violations = []
     for f in fields:
-        if f.validation_alias is not None:
-            continue  # 显式 alias = 安全
-        if f.declared_env is not None and f.declared_env != f.field_name.upper():
+        if f.declared_env is None:
+            continue
+        if f.validation_alias is None and f.declared_env != f.field_name.upper():
             violations.append(
                 f"{f.field_name}: Field(env={f.declared_env!r}) 但字段名.upper()="
                 f"{f.field_name.upper()!r} —— pydantic 会读后者、env {f.declared_env} 静默失效"
             )
+        else:
+            violations.append(
+                f"{f.field_name}: 禁止使用已弃用的 Field(env={f.declared_env!r})"
+                " —— pydantic v2 忽略此参数；同名直接省略，异名改用 validation_alias"
+            )
 
     assert not violations, (
-        "以下字段的 env 键与字段名.upper() 不符却没用 validation_alias（env 会静默读不到）：\n"
+        "以下字段仍使用了已弃用的 Field(env=...)：\n"
         + "\n".join(f"  {v}" for v in violations)
-        + "\n→ 改用 validation_alias=\"<ENV_KEY>\"（见 config.py:67 model_config 注释）。"
+        + "\n→ 同名字段直接省略 env=，异名字段改用 validation_alias=\"<ENV_KEY>\"。"
     )

@@ -76,36 +76,36 @@ class Config(BaseSettings):
     # Notion 配置（task 07-12 P3b 方案 C：可选化 —— 空 = Notion 面停用，邮件走本地-only
     # 同步 mark_synced_local。运行时判定统一走模块级 notion_enabled() /
     # calendar_notion_enabled()，勿在消费点各自 if config.notion_token 漂移）
-    notion_token: str = Field(default="", env="NOTION_TOKEN")
-    email_database_id: str = Field(default="", env="EMAIL_DATABASE_ID")
+    notion_token: str = Field(default="")
+    email_database_id: str = Field(default="")
     # 2025-09-03 起 database 是容器、schema 在 data source，一个 database 可含多个
     # data source。解析侧历来恒取 data_sources[0]，而 OAuth 库选择器是按 data source
     # 粒度让用户选的 —— 选中非第一个时 Python 会解析到另一个数据源、静默写错地方。
     # 故 OAuth 授权成功时把选中的 data source id 一并写 env，解析侧优先用它。
     # 空 = 存量单 data source 用户，行为与加这两个键之前逐字节一致。判定统一走模块级
     # configured_data_source_id()，勿在消费点各自 if。
-    email_data_source_id: str = Field(default="", env="EMAIL_DATA_SOURCE_ID")
+    email_data_source_id: str = Field(default="")
 
     # 用户配置
-    user_email: str = Field(..., env="USER_EMAIL")
-    mail_account_name: str = Field(default="Exchange", env="MAIL_ACCOUNT_NAME")
-    mail_account_url_prefix: str = Field(default="ews://", env="MAIL_ACCOUNT_URL_PREFIX", description="SQLite 账户 URL 前缀过滤（如 ews:// 只匹配 Exchange）")
-    mail_inbox_name: str = Field(default="收件箱", env="MAIL_INBOX_NAME")
+    user_email: str = Field(...)
+    mail_account_name: str = Field(default="Exchange")
+    mail_account_url_prefix: str = Field(default="ews://", description="SQLite 账户 URL 前缀过滤（如 ews:// 只匹配 Exchange）")
+    mail_inbox_name: str = Field(default="收件箱")
 
     # 日志配置
-    log_level: str = Field(default="INFO", env="LOG_LEVEL")
-    log_file: str = Field(default_factory=lambda: _under_data_root("logs/sync.log"), env="LOG_FILE")
+    log_level: str = Field(default="INFO")
+    log_file: str = Field(default_factory=lambda: _under_data_root("logs/sync.log"))
 
     # 附件配置
-    max_attachment_size: int = Field(default=20971520, env="MAX_ATTACHMENT_SIZE")  # 20MB (Notion limit)
+    max_attachment_size: int = Field(default=20971520)  # 20MB (Notion limit)
 
     # v4: SQLite SSoT 配置（邮件正文 + 附件元数据进 SQLite，详见 docs/reference/architecture/architecture_v4_sqlite_ssot.md）
     body_dual_write_enabled: bool = Field(
-        default=True, env="BODY_DUAL_WRITE_ENABLED",
+        default=True,
         description="是否在 Notion sync 前把邮件正文 + 附件双写到 SQLite（v4 架构）。失败仅 warning，不阻断主流程"
     )
     attachment_storage_dir: str = Field(
-        default_factory=lambda: _under_data_root("data/attachments"), env="ATTACHMENT_STORAGE_DIR",
+        default_factory=lambda: _under_data_root("data/attachments"),
         description="附件本地落盘目录（按 internal_id 分子目录），与 sync_store.db 同 DATA_ROOT/data/ 同级便于统一备份 + 前端 attachment.ts dirname(dirname(dbPath)) 倒推"
     )
 
@@ -114,15 +114,15 @@ class Config(BaseSettings):
     # 默认开；off = 不 spawn worker，回纯手动 CLI 现状。消费循环体与 CLI 共享单一真源
     # src/mail/attachment_text_worker.py。next_retry_at 指数退避由 repo 层已实现。
     mailagent_attachment_text_worker_enabled: bool = Field(
-        default=True, env="MAILAGENT_ATTACHMENT_TEXT_WORKER_ENABLED",
+        default=True,
         description="是否启用附件文本抽取后台 worker（PDF/docx/pptx/xlsx → FTS5 索引）。默认开；显式 false 回纯手动 CLI 现状。",
     )
     mailagent_attachment_text_worker_limit_per_cycle: int = Field(
-        default=25, env="MAILAGENT_ATTACHMENT_TEXT_WORKER_LIMIT_PER_CYCLE",
+        default=25,
         description="附件文本 worker 每轮最多处理多少 attachment，默认 25。",
     )
     mailagent_attachment_text_worker_poll_interval_sec: int = Field(
-        default=60, env="MAILAGENT_ATTACHMENT_TEXT_WORKER_POLL_INTERVAL_SEC",
+        default=60,
         description="附件文本 worker 主循环 poll 间隔（秒），默认 60。空闲无 pending 即 sleep 此值。",
     )
 
@@ -131,7 +131,7 @@ class Config(BaseSettings):
     # 显式 false = 图片 / 扫描件 PDF 行为与现状逐字节一致（unsupported / failed 老文案）。
     # 懒 import：缺 pyobjc 时软着陆维持 unsupported。详见 v4-ssot-ops.md「附件 FTS5 全文搜索」。
     mailagent_attachment_ocr_enabled: bool = Field(
-        default=True, env="MAILAGENT_ATTACHMENT_OCR_ENABLED",
+        default=True,
         description="是否启用附件 OCR（macOS Vision，图片 + 扫描件 PDF）。默认开；显式 false 回现状（图片/扫描件维持 unsupported/failed）。",
     )
 
@@ -146,27 +146,26 @@ class Config(BaseSettings):
     # 且任何失败都自动回落原生 extractor，最坏情况是「没变好」而不是「变坏」。
     # 详见 src/converter/anydoc_extract.py 模块 docstring。
     mailagent_anydoc_enabled: bool = Field(
-        default=True, env="MAILAGENT_ANYDOC_ENABLED",
+        default=True,
         description="是否用 anydoc 提取文档附件文本（docx/pptx/xlsx/老 .doc → GFM markdown）。默认开；显式 false 应急回退到原生 extractor。失败自动回落。",
     )
     # 🔴 `pdf` 有意不在默认值里：25 份真实 PDF 实测 20 份与 pypdf 持平、3 份回归，其中
     # 「伪粗体重复抽取」既不抛异常也不返回空 ⇒ 无判据可拦，会静默把垃圾写进 FTS 与 AI
     # context。收益≈0、风险明确。要开 PDF 就写成 "office,legacy,pdf"。
     mailagent_anydoc_lanes: str = Field(
-        default="office,legacy", env="MAILAGENT_ANYDOC_LANES",
+        default="office,legacy",
         description="anydoc 生效的 lane（逗号分隔，可选 office/legacy/pdf）。默认 office,legacy —— pdf 因实测回归有意不含。",
     )
 
     # 日历同步配置
-    calendar_database_id: str = Field(default="", env="CALENDAR_DATABASE_ID")
+    calendar_database_id: str = Field(default="")
     # 日历库的显式 data_source_id（同 email_data_source_id，见其注释）。
-    calendar_data_source_id: str = Field(default="", env="CALENDAR_DATA_SOURCE_ID")
-    calendar_name: str = Field(default="日历", env="CALENDAR_NAME")
-    calendar_past_days: int = Field(default=7, env="CALENDAR_PAST_DAYS")
-    calendar_future_days: int = Field(default=90, env="CALENDAR_FUTURE_DAYS")
+    calendar_data_source_id: str = Field(default="")
+    calendar_name: str = Field(default="日历")
+    calendar_past_days: int = Field(default=7)
+    calendar_future_days: int = Field(default=90)
     calendar_sync_mode: str = Field(
         default="applescript",
-        env="CALENDAR_SYNC_MODE",
         description="日历同步模式: applescript (更稳定，推荐) / eventkit (更快但可能丢失权限)"
     )
 
@@ -177,67 +176,62 @@ class Config(BaseSettings):
     # 止损：留着 UI 等于让用户以为自己能控制一件其实控制不了的事（改了、提示重启、重启后
     # 什么都不发生）。**字段有意保留**：删它等于替 owner 回答「这个同步模式到底还要不要」，
     # 那是语义决策不是清理。留着不显示，零成本零风险。要接实现或要彻底删，都需 owner 拍板。
-    sync_mode: str = Field(default="hybrid", env="SYNC_MODE", description="同步模式: hybrid / applescript_only（当前无消费者，见上方注释）")
-    radar_poll_interval: int = Field(default=5, env="RADAR_POLL_INTERVAL", description="雷达轮询间隔(秒)")
-    reverse_sync_interval: int = Field(default=30, env="REVERSE_SYNC_INTERVAL", description="反向同步间隔(秒)")
-    sync_date_mode: str = Field(default="relative", env="SYNC_DATE_MODE", description="日期模式: fixed / relative")
-    sync_start_date: str = Field(default="2026-01-01", env="SYNC_START_DATE", description="fixed模式: 只同步此日期之后的邮件")
-    sync_lookback_days: int = Field(default=14, env="SYNC_LOOKBACK_DAYS", description="relative模式: 只同步最近N天的邮件")
-    sync_store_db_path: str = Field(default_factory=lambda: _under_data_root("data/sync_store.db"), env="SYNC_STORE_DB_PATH", description="同步状态存储SQLite数据库路径（DATA_ROOT/data/ 下，与 attachments 同级）")
+    sync_mode: str = Field(default="hybrid", description="同步模式: hybrid / applescript_only（当前无消费者，见上方注释）")
+    radar_poll_interval: int = Field(default=5, description="雷达轮询间隔(秒)")
+    reverse_sync_interval: int = Field(default=30, description="反向同步间隔(秒)")
+    sync_date_mode: str = Field(default="relative", description="日期模式: fixed / relative")
+    sync_start_date: str = Field(default="2026-01-01", description="fixed模式: 只同步此日期之后的邮件")
+    sync_lookback_days: int = Field(default=14, description="relative模式: 只同步最近N天的邮件")
+    sync_store_db_path: str = Field(default_factory=lambda: _under_data_root("data/sync_store.db"), description="同步状态存储SQLite数据库路径（DATA_ROOT/data/ 下，与 attachments 同级）")
 
     # 周期会议滚动展开配置
     meeting_expansion_interval_seconds: int = Field(
-        default=86400, env="MEETING_EXPANSION_INTERVAL_SECONDS",
+        default=86400,
         description="周期会议滚动展开间隔(秒)，默认每天一次"
     )
     meeting_expansion_horizon_weeks: int = Field(
-        default=4, env="MEETING_EXPANSION_HORIZON_WEEKS",
+        default=4,
         description="周期会议展开未来窗口宽度(周)"
     )
 
     # 多邮箱同步配置
     sync_mailboxes: str = Field(
         default="收件箱,发件箱",
-        env="SYNC_MAILBOXES",
         description="要同步的邮箱列表，逗号分隔。含'发件箱'时 davmail 会同步 Sent folder 进 email_metadata (mailbox='发件箱')"
     )
-    mail_sent_name: str = Field(default="已发送", env="MAIL_SENT_NAME", description="发件箱名称（AppleScript用）")
+    mail_sent_name: str = Field(default="已发送", description="发件箱名称（AppleScript用）")
 
     # 多文件夹同步（davmail-only）：自定义 Exchange 文件夹白名单，邮件接入 email_metadata 主链路
     sync_folders: str = Field(
         default="",
-        env="SYNC_FOLDERS",
         description="额外同步的自定义文件夹白名单（davmail-only）。存 IMAP 原始名"
                     '(modified-UTF7, ASCII)，**JSON 数组**格式 ["Notion","&W,mL3VOGU,KLsF9V-"]'
                     "（modified-UTF7 中文名含逗号，不能用逗号分隔；旧 CSV 简单名仍兼容）。"
                     "空=不同步任何自定义文件夹(默认, 零激活)。收件箱/发件箱由 SYNC_MAILBOXES 管。",
     )
     folder_sync_past_days: int = Field(
-        default=90, env="FOLDER_SYNC_PAST_DAYS",
+        default=90,
         description="自定义文件夹首次同步窗口（最近 N 天）。防大文件夹历史邮件灌爆。",
     )
     folder_sync_max_messages: int = Field(
-        default=2000, env="FOLDER_SYNC_MAX_MESSAGES",
+        default=2000,
         description="单个自定义文件夹单次拉取上限（取最新 N 封）。0=不限。"
                     "注意截断语义：首次回填超上限时只取最新 N 封，被截掉的更旧邮件后续不会补拉（marker 已推进）。",
     )
     # L2/L3 per-folder gate（按 mailbox 显示名匹配，JSON 数组；PRD §2.3 分层）
     folder_notify_enabled: str = Field(
         default="",
-        env="FOLDER_NOTIFY_ENABLED",
         description='自定义文件夹**默认不触发飞书通知**（L3 降噪）；仅此白名单内的文件夹通知。'
                     '存 mailbox 显示名（如 ["Jira"]），JSON 数组。空=所有自定义文件夹都不通知。',
     )
     folder_llm_disabled: str = Field(
         default="",
-        env="FOLDER_LLM_DISABLED",
         description='自定义文件夹**默认跑 LLM 分类**（L2）；此黑名单内的文件夹跳过 LLM（省成本去噪）。'
                     '存 mailbox 显示名（如 ["Jira","Bugzilla"]），JSON 数组。空=所有自定义文件夹都分类。',
     )
     # 草稿箱同步（davmail-only）：Exchange Drafts → email_metadata (mailbox='草稿箱')
     drafts_sync_enabled: bool = Field(
         default=True,
-        env="DRAFTS_SYNC_ENABLED",
         description="同步 Exchange 草稿箱到本地（davmail-only，AppleScript 模式不激活）。"
                     "草稿仅入本地 SQLite（列表/数量/正文/FTS），不进 Notion / LLM / 飞书 / KOS。"
                     "全量 UID 对账（非增量）：编辑/发送/删除导致的草稿消失会同步删除本地行。",
@@ -295,12 +289,12 @@ class Config(BaseSettings):
     )
 
     # 飞书通知配置
-    feishu_app_id: str = Field(default="", env="FEISHU_APP_ID", description="飞书应用 App ID")
-    feishu_app_secret: str = Field(default="", env="FEISHU_APP_SECRET", description="飞书应用 App Secret")
-    feishu_chat_id: str = Field(default="", env="FEISHU_CHAT_ID", description="飞书群聊 chat_id")
-    feishu_webhook_url: str = Field(default="", env="FEISHU_WEBHOOK_URL", description="飞书自定义机器人 webhook URL（备用）")
-    feishu_webhook_secret: str = Field(default="", env="FEISHU_WEBHOOK_SECRET", description="飞书 webhook 签名密钥（可选）")
-    feishu_notify_enabled: bool = Field(default=False, env="FEISHU_NOTIFY_ENABLED", description="是否启用飞书通知")
+    feishu_app_id: str = Field(default="", description="飞书应用 App ID")
+    feishu_app_secret: str = Field(default="", description="飞书应用 App Secret")
+    feishu_chat_id: str = Field(default="", description="飞书群聊 chat_id")
+    feishu_webhook_url: str = Field(default="", description="飞书自定义机器人 webhook URL（备用）")
+    feishu_webhook_secret: str = Field(default="", description="飞书 webhook 签名密钥（可选）")
+    feishu_notify_enabled: bool = Field(default=False, description="是否启用飞书通知")
 
     # =========================================================================
     # IM 对话 — 飞书（08-01 阶段 2 PR-2）。🔴 与上面的**通知** bot 完全隔离
@@ -334,51 +328,51 @@ class Config(BaseSettings):
     )
 
     # Redis 事件消费配置（P3: Notion→Mail 方向）
-    redis_url: str = Field(default="", env="REDIS_URL", description="Redis 连接 URL（如 redis://localhost:6379）")
-    redis_db: int = Field(default=2, env="REDIS_DB", description="Redis DB 号（默认 2，MailAgent 专用）")
-    redis_events_enabled: bool = Field(default=False, env="REDIS_EVENTS_ENABLED", description="是否启用 Redis 事件消费")
+    redis_url: str = Field(default="", description="Redis 连接 URL（如 redis://localhost:6379）")
+    redis_db: int = Field(default=2, description="Redis DB 号（默认 2，MailAgent 专用）")
+    redis_events_enabled: bool = Field(default=False, description="是否启用 Redis 事件消费")
 
     # Sprint 16: mail-sync 进程内本地 SSE endpoint
     # Electron main 直连 127.0.0.1:9200/api/events/stream (0 RTT), V2 web 后续走
     # cloudflared 映射. 整个 server 由 main.py 启动; 关闭这个开关时不暴露端口,
     # 前端 events_bridge 自动 fallback 到轮询.
     mailagent_sse_enabled: bool = Field(
-        default=True, env="MAILAGENT_SSE_ENABLED",
+        default=True,
         description="是否在 mail-sync 进程内启动本地 SSE server (前端 Electron 直连)",
     )
     sse_local_host: str = Field(
-        default="127.0.0.1", env="SSE_LOCAL_HOST",
+        default="127.0.0.1",
         description="SSE server 绑定地址 (默认 127.0.0.1 仅本地; 0.0.0.0 暴露公网需自带 token)",
     )
     sse_local_port: int = Field(
-        default=9200, env="SSE_LOCAL_PORT",
+        default=9200,
         description="SSE server 监听端口",
     )
 
     # 初始化同步配置
-    init_batch_size: int = Field(default=100, env="INIT_BATCH_SIZE", description="初始化时每批获取邮件数量")
-    applescript_timeout: int = Field(default=200, env="APPLESCRIPT_TIMEOUT", description="AppleScript超时时间(秒)")
+    init_batch_size: int = Field(default=100, description="初始化时每批获取邮件数量")
+    applescript_timeout: int = Field(default=200, description="AppleScript超时时间(秒)")
 
     # 看板统计上报配置
-    stats_report_url: str = Field(default="", env="STATS_REPORT_URL", description="看板统计上报 URL（如 https://mailagent.chenge.ink/api/stats/report）")
-    stats_report_interval: int = Field(default=60, env="STATS_REPORT_INTERVAL", description="统计上报间隔(秒)")
-    stats_report_token: str = Field(default="", env="STATS_REPORT_TOKEN", description="上报认证 token（默认复用 WEBHOOK_SECRET）")
+    stats_report_url: str = Field(default="", description="看板统计上报 URL（如 https://mailagent.chenge.ink/api/stats/report）")
+    stats_report_interval: int = Field(default=60, description="统计上报间隔(秒)")
+    stats_report_token: str = Field(default="", description="上报认证 token（默认复用 WEBHOOK_SECRET）")
 
     # Sprint 15 Stage 3: webhook-server 看板登录密码
     # 之前只在 .env.example 文档化, 不在 Settings 里 — 前端 admin config show 拿不到。
     # 留空 = 禁用 /dashboard 入口 (API 不受影响)
     dashboard_password: str = Field(
-        default="", env="DASHBOARD_PASSWORD",
+        default="",
         description="webhook-server 看板登录密码; 留空则禁用 /dashboard 入口"
     )
 
     # 飞书告警机器人配置
-    alert_feishu_webhook_url: str = Field(default="", env="ALERT_FEISHU_WEBHOOK_URL", description="飞书告警机器人 webhook URL")
-    alert_feishu_webhook_secret: str = Field(default="", env="ALERT_FEISHU_WEBHOOK_SECRET", description="飞书告警 webhook 签名密钥")
-    alert_enabled: bool = Field(default=False, env="ALERT_ENABLED", description="是否启用飞书告警")
-    alert_levels: str = Field(default="critical,error,warning", env="ALERT_LEVELS", description="告警级别（逗号分隔）")
-    alert_cooldown: int = Field(default=300, env="ALERT_COOLDOWN", description="同类告警冷却时间(秒)")
-    alert_dead_letter_threshold: int = Field(default=5, env="ALERT_DEAD_LETTER_THRESHOLD", description="dead_letter 累积告警阈值")
+    alert_feishu_webhook_url: str = Field(default="", description="飞书告警机器人 webhook URL")
+    alert_feishu_webhook_secret: str = Field(default="", description="飞书告警 webhook 签名密钥")
+    alert_enabled: bool = Field(default=False, description="是否启用飞书告警")
+    alert_levels: str = Field(default="critical,error,warning", description="告警级别（逗号分隔）")
+    alert_cooldown: int = Field(default=300, description="同类告警冷却时间(秒)")
+    alert_dead_letter_threshold: int = Field(default=5, description="dead_letter 累积告警阈值")
     # task 07-14: 状态型告警 episode 化。🔴 字段名 ≠ env 键 → 必须 validation_alias
     # (pydantic v2 忽略 Field(env=)，见本类顶 model_config 注释)。
     alert_episode_enabled: bool = Field(
@@ -393,42 +387,36 @@ class Config(BaseSettings):
         ),
     )
     # E4 WP2: outbox 积压告警 — 行龄 ≥5min 仍 pending 的条目数超过该值触发 warning
-    alert_outbox_backlog_threshold: int = Field(default=100, env="ALERT_OUTBOX_BACKLOG_THRESHOLD", description="outbox 积压告警阈值（行龄≥5min 的 pending 条数）")
+    alert_outbox_backlog_threshold: int = Field(default=100, description="outbox 积压告警阈值（行龄≥5min 的 pending 条数）")
 
     # 防锁屏保活配置
-    keep_alive_enabled: bool = Field(default=False, env="KEEP_ALIVE_ENABLED", description="是否启用防锁屏保活")
-    keep_alive_dim: bool = Field(default=True, env="KEEP_ALIVE_DIM", description="保活时是否调低屏幕亮度")
+    keep_alive_enabled: bool = Field(default=False, description="是否启用防锁屏保活")
+    keep_alive_dim: bool = Field(default=True, description="保活时是否调低屏幕亮度")
 
     # 项目周报同步（外挂模块）
     # 总开关：默认关闭。本地需 .env 设 PROJECT_PROGRESS_SYNC_ENABLED=true 才会启用。
     project_progress_sync_enabled: bool = Field(
         default=False,
-        env="PROJECT_PROGRESS_SYNC_ENABLED",
         description="项目周报同步模块的总开关（CLI + 钩子）。默认关。",
     )
     project_progress_auto_sync_enabled: bool = Field(
         default=False,
-        env="PROJECT_PROGRESS_AUTO_SYNC_ENABLED",
         description="new_watcher 检测到项目周报邮件后是否自动触发同步",
     )
     project_progress_sender: str = Field(
         default="",
-        env="PROJECT_PROGRESS_SENDER",
         description="项目周报发件人 email（子串匹配，不区分大小写）。需在 .env 显式配置。",
     )
     project_progress_subject_pattern: str = Field(
         default="",
-        env="PROJECT_PROGRESS_SUBJECT_PATTERN",
         description="项目周报邮件标题正则。需在 .env 显式配置。",
     )
     project_progress_database_id: str = Field(
         default="",
-        env="PROJECT_PROGRESS_DATABASE_ID",
         description="Notion 项目进度库 ID（空则同步功能禁用）",
     )
     project_progress_filter_bu: str = Field(
         default="TPS-ENBU",
-        env="PROJECT_PROGRESS_FILTER_BU",
         description="过滤保留的 BU 值",
     )
 
@@ -437,11 +425,11 @@ class Config(BaseSettings):
     # 默认关闭。启用前请先到 Notion automation 暂停 Email Agent，避免双跨撞车。
     # =========================================================================
     llm_agent_enabled: bool = Field(
-        default=False, env="LLM_AGENT_ENABLED",
+        default=False,
         description="是否启用本地 LLM 处理邮件 AI 字段（取代 Notion Custom Agent）",
     )
     task_identity_docs_enabled: bool = Field(
-        default=True, env="TASK_IDENTITY_DOCS_ENABLED",
+        default=True,
         description=(
             "把 Standing Context 身份文档（soul/user）注入 reports / LLM 邮件分类 / 灵动岛"
             "总结等后台任务的 system prompt（issue #31/#32 Part2 增量1）——让 Part1 去硬编码后的"
@@ -449,19 +437,19 @@ class Config(BaseSettings):
         ),
     )
     llm_api_base: str = Field(
-        default="https://crs.chenge.ink/api", env="LLM_API_BASE",
+        default="https://crs.chenge.ink/api",
         description="Anthropic Messages 兼容网关 base url（不含 /v1/messages）",
     )
     llm_api_key: str = Field(
-        default="", env="LLM_API_KEY",
+        default="",
         description="Anthropic 网关 API Key（Bearer 或 x-api-key 都支持）",
     )
     llm_model: str = Field(
-        default="claude-sonnet-5", env="LLM_MODEL",
+        default="claude-sonnet-5",
         description="主模型名（需网关支持）。失败时按 LLM_FALLBACK_MODELS 顺序兜底。",
     )
     llm_fallback_models: str = Field(
-        default="gpt-5.4,claude-opus-5", env="LLM_FALLBACK_MODELS",
+        default="gpt-5.4,claude-opus-5",
         description=(
             "主模型不可用时按顺序 fallback 的模型名（逗号分隔；留空禁用）。"
             "Anthropic 协议（claude-*）走 /v1/messages + tool_use；"
@@ -470,14 +458,14 @@ class Config(BaseSettings):
         ),
     )
     llm_max_tokens: int = Field(
-        default=64000, env="LLM_MAX_TOKENS",
+        default=64000,
         description="单次生成 max output tokens（默认 64k = Claude Sonnet 4.x 上限；仅上限不强制，按需输出）",
     )
     llm_timeout_sec: int = Field(
-        default=60, env="LLM_TIMEOUT_SEC", description="LLM 请求超时（秒）",
+        default=60, description="LLM 请求超时（秒）",
     )
     tavily_api_key: str = Field(
-        default="", env="TAVILY_API_KEY",
+        default="",
         description=(
             "Tavily 搜索 API Key（agent 的 web_search 工具走 Tavily 而非 DuckDuckGo —— "
             "DDG 国内被 GFW 阻断）。支持逗号分隔多 key（tvly-a,tvly-b），某 key 额度用尽自动"
@@ -486,15 +474,15 @@ class Config(BaseSettings):
         ),
     )
     llm_inbox_prompt_path: str = Field(
-        default_factory=lambda: _under_data_root("prompts/email_inbox.md"), env="LLM_INBOX_PROMPT_PATH",
+        default_factory=lambda: _under_data_root("prompts/email_inbox.md"),
         description="收件箱 prompt md 路径（默认 DATA_ROOT/prompts/ 下；env 显式值原样透传，相对或绝对皆可）",
     )
     llm_sent_prompt_path: str = Field(
-        default_factory=lambda: _under_data_root("prompts/email_sent.md"), env="LLM_SENT_PROMPT_PATH",
+        default_factory=lambda: _under_data_root("prompts/email_sent.md"),
         description="发件箱 prompt md 路径（默认 DATA_ROOT/prompts/ 下）",
     )
     llm_context_page_id: str = Field(
-        default="", env="LLM_CONTEXT_PAGE_ID",
+        default="",
         description=(
             "Email Agent Context Notion 页面 ID。task 07-21 起语义收窄："
             "仅当预处理「参考上下文源」= notion_context 时被拼进分类 system prompt；"
@@ -502,7 +490,7 @@ class Config(BaseSettings):
         ),
     )
     llm_preprocess_context_source: str = Field(
-        default="", env="LLM_PREPROCESS_CONTEXT_SOURCE",
+        default="",
         description=(
             "预处理分类 system prompt 的参考上下文源二选一（task 07-21 引入，07-22 迁行存储）："
             "'standing_docs' = 注入身份文档（沿用预处理行 context_docs 勾选）、不注入 notion；"
@@ -513,27 +501,27 @@ class Config(BaseSettings):
         ),
     )
     llm_context_cache_ttl_sec: int = Field(
-        default=1800, env="LLM_CONTEXT_CACHE_TTL_SEC",
+        default=1800,
         description="context markdown 内存缓存 TTL（秒）",
     )
     llm_daily_digest_database_id: str = Field(
-        default="", env="LLM_DAILY_DIGEST_DATABASE_ID",
+        default="",
         description="Daily Email Digests 库 ID（留空则跳过 relation 写入）",
     )
     llm_daily_digest_report_date_prop: str = Field(
-        default="Report Date", env="LLM_DAILY_DIGEST_REPORT_DATE_PROP",
+        default="Report Date",
         description="Daily Digest 库里用于匹配归属日期的 date 字段名",
     )
     llm_max_retries: int = Field(
-        default=3, env="LLM_MAX_RETRIES",
+        default=3,
         description="LLM 调用失败重试次数（退避 60s/300s/900s）",
     )
     llm_body_max_chars: int = Field(
-        default=12000, env="LLM_BODY_MAX_CHARS",
+        default=12000,
         description="邮件正文送入 LLM 的最大字符数（超过截断）",
     )
     llm_cache_enabled: bool = Field(
-        default=True, env="LLM_CACHE_ENABLED",
+        default=True,
         description=(
             "是否在 system prompt 末尾放 cache_control 断点。"
             "仅 Anthropic 协议（及兼容网关，如 crs.chenge.ink）有效；"
@@ -541,7 +529,7 @@ class Config(BaseSettings):
         ),
     )
     llm_cache_ttl: str = Field(
-        default="1h", env="LLM_CACHE_TTL",
+        default="1h",
         description=(
             "显式 cache TTL：'5m' / '1h'，或空串使用 Anthropic 默认 5m。"
             "CRS Sonnet 上不再搭配 anthropic-beta 头，避免触发账号级限流锁。"
@@ -549,7 +537,7 @@ class Config(BaseSettings):
         ),
     )
     llm_prefer_sqlite_body: bool = Field(
-        default=True, env="LLM_PREFER_SQLITE_BODY",
+        default=True,
         description=(
             "LLM 处理时优先从 SQLite 读 markdown body (v4 SSoT)；miss 时回退到 "
             "正则剥 HTML。设 false 退回 Phase 1 之前的正则行为。"
@@ -665,7 +653,7 @@ class Config(BaseSettings):
     # 开关 + client 超时; 凭据不重复.
     # =========================================================================
     kos_timeout_seconds: float = Field(
-        default=30.0, env="KOS_TIMEOUT_SECONDS",
+        default=30.0,
         description=(
             "KOSClient 单次 HTTP 请求超时 (秒), 罩 POST /token 与 POST /mcp "
             "(tools/call: query / search / get_page / put_page ...)。issue #69: "
@@ -678,14 +666,14 @@ class Config(BaseSettings):
         ),
     )
     mailagent_kos_ingest_enabled: bool = Field(
-        default=False, env="MAILAGENT_KOS_INGEST_ENABLED",
+        default=False,
         description=(
             "是否在邮件 sync 完成后异步推 KOS /ingest (PR-2d producer)。"
             "默认 false — 启用前需配 3 个 KOS_OAUTH_* env 凭据。"
         ),
     )
     kos_ingest_priority_floor: str = Field(
-        default="normal", env="KOS_INGEST_PRIORITY_FLOOR",
+        default="normal",
         description=(
             "priority floor — 仅推 ai_priority ≥ floor 的邮件入 KOS, 防低优"
             "邮件 (广告/通讯录/系统通知) 污染图谱。取值: critical / urgent / "
@@ -693,7 +681,7 @@ class Config(BaseSettings):
         ),
     )
     kos_require_labeled: bool = Field(
-        default=False, env="KOS_REQUIRE_LABELED",
+        default=False,
         description=(
             "issue #49 — 「AI 从未标注优先级」是独立于优先级枚举的第三态, 默认被"
             "隐式并入 normal 后由 priority_floor 放行 (从未跑过 LLM 的历史邮件"
@@ -703,7 +691,7 @@ class Config(BaseSettings):
         ),
     )
     kos_ingest_dry_run: bool = Field(
-        default=False, env="KOS_INGEST_DRY_RUN",
+        default=False,
         description=(
             "Producer dry-run mode — build payload + log 但不真发 /ingest, "
             "给上线灰度用。"
@@ -784,11 +772,11 @@ class Config(BaseSettings):
     #    env_file (robust, 不依赖 serve-api 进程 load_dotenv — serve_api() 不 load)。
     # =========================================================================
     agent_max_iter: int = Field(
-        default=8, env="AGENT_MAX_ITER",
+        default=8,
         description="harness 每条用户消息最大迭代次数 (backend.stream 调用数硬上限)。",
     )
     agent_max_cost_usd: float = Field(
-        default=0.5, env="AGENT_MAX_COST_USD",
+        default=0.5,
         description="harness 每轮成本上限 USD (累加 usage.costUsd, 超出 emit E_COST_BUDGET)。",
     )
     kos_consumer_enabled: bool = Field(
@@ -813,7 +801,7 @@ class Config(BaseSettings):
 
     # CLI: API key 用于写命令鉴权 (RFC v2 §5.3 / PR-2)
     mailagent_cli_api_key: str = Field(
-        default="", env="MAILAGENT_CLI_API_KEY",
+        default="",
         description=(
             "mailagent CLI 写命令所需 API key（resync / delete / cleanup 等）。"
             "留空+未设 MAILAGENT_CLI_ALLOW_UNAUTH_WRITES=true → 默认拒绝写。"
@@ -823,7 +811,7 @@ class Config(BaseSettings):
 
     # v4 Phase 4: Notion uploader 改读 SQLite (架构归一)
     notion_read_from_sqlite: bool = Field(
-        default=True, env="NOTION_READ_FROM_SQLITE",
+        default=True,
         description=(
             "是否让 create_email_page_v2 优先走 SQLite SSoT 路径 (v4 P4-04)。"
             "默认 true (2026-07-11 生产观察窗口拍板：2026-07-05~07-11 263 hit / "
@@ -834,7 +822,7 @@ class Config(BaseSettings):
     )
     # v4 Phase 4: thread relations 切 SQLite SSoT (R-02)
     thread_relations_fallback_to_notion: bool = Field(
-        default=True, env="THREAD_RELATIONS_FALLBACK_TO_NOTION",
+        default=True,
         description=(
             "_handle_thread_relations 在 SQLite 查不到 thread members 时是否 fallback "
             "Notion API (v4 R-02 灰度期开关; historic backfill 完成后可关)。"
@@ -846,7 +834,7 @@ class Config(BaseSettings):
     # 桌面规模成本可控 (R5 行业裁定支持默认 ON)。需 DB v24 迁移已建表 (本仓 DB v26 已含)。
     # 回滚: 置 False 即逐字节回到 trigram 引入前的 unicode61 fast-path。
     search_trigram_enabled: bool = Field(
-        default=True, env="SEARCH_TRIGRAM_ENABLED",
+        default=True,
         description=(
             "是否启用 CJK 中文子串搜索 (DB v24 并行 trigram 表 email_body_fts_trigram)。"
             "Phase A 起默认 True —— 中文子串召回是中文为主用户的默认期望。置 False 时搜索行为"
@@ -881,15 +869,15 @@ class Config(BaseSettings):
     # off 安装态下条目无人消费 = 半坏; 详 e2-subtraction-sprint.md §3。
     # =========================================================================
     mailagent_outbox_poll_interval_sec: int = Field(
-        default=5, env="MAILAGENT_OUTBOX_POLL_INTERVAL_SEC",
+        default=5,
         description="FanoutWorker 主循环 poll 间隔（秒），默认 5。",
     )
     mailagent_outbox_max_attempts: int = Field(
-        default=5, env="MAILAGENT_OUTBOX_MAX_ATTEMPTS",
+        default=5,
         description="单条 outbox 重试次数上限；达到后晋升 dead_letter 并飞书告警。",
     )
     mailagent_outbox_concurrency: int = Field(
-        default=3, env="MAILAGENT_OUTBOX_CONCURRENCY",
+        default=3,
         description="FanoutWorker tick 最大并发 fanout 数（gated by asyncio.Semaphore）。",
     )
 
@@ -899,7 +887,7 @@ class Config(BaseSettings):
     # C1 灰度, 默认启用 (通知中心专项 M1 依赖 job 终态挂点产生持久化通知)。
     # 详见 docs/reference/architecture/backend-service-migration-matrix.md C1 + plan §C1。
     mailagent_async_jobs_enabled: bool = Field(
-        default=True, env="MAILAGENT_ASYNC_JOBS_ENABLED",
+        default=True,
         description=(
             "是否启用 async_jobs 长任务子系统 (serve 进程内 JobWorker)。默认 true "
             "(2026-08-20 结束 C1 灰度) —— 关闭时 POST /api/jobs 仍可 enqueue 但无 worker "
@@ -908,17 +896,17 @@ class Config(BaseSettings):
         ),
     )
     mailagent_async_jobs_poll_interval_sec: int = Field(
-        default=5, env="MAILAGENT_ASYNC_JOBS_POLL_INTERVAL_SEC",
+        default=5,
         description="JobWorker 主循环 poll 间隔（秒），默认 5。空闲时 claim 不到 job 即 sleep 此值。",
     )
 
     # ---- 报告 Agent 系统（v18, src/reports；默认关）----
     mailagent_report_agent_enabled: bool = Field(
-        default=False, env="MAILAGENT_REPORT_AGENT_ENABLED",
+        default=False,
         description="报告 Agent 总开关（日/周/月报 report_worker tick_loop）。默认关；per-agent 还需 report_agent.enabled。",
     )
     mailagent_report_max_emails: int = Field(
-        default=0, env="MAILAGENT_REPORT_MAX_EMAILS",
+        default=0,
         description="单次报告喂给 LLM 的邮件 brief 封数上限（按 priority/date 排序取前 N）。≤0 = 不限制（取窗口内全部邮件），默认 0 不限制。",
     )
 
@@ -996,7 +984,7 @@ class Config(BaseSettings):
     # 切换协议: 改下方 MAILAGENT_BACKEND + pm2 restart mail-sync
     # =========================================================================
     mailagent_backend: str = Field(
-        default="applescript", env="MAILAGENT_BACKEND",
+        default="applescript",
         description=(
             "邮件后端选择: 'applescript' (默认, Mail.app + AppleScript v3 路径, mac-only) | "
             "'davmail' (DavMail IMAP/SMTP, PRIMARY when 切换) | "
@@ -1026,7 +1014,7 @@ class Config(BaseSettings):
         description="DavMail JVM bind 地址 (PM2 davmail-poc 默认仅 127.0.0.1, 勿暴露公网)",
     )
     davmail_root: str = Field(
-        default="", env="DAVMAIL_ROOT",
+        default="",
         description=(
             "davmail-poc 部署目录绝对路径 (watchdog 读 token/token.dat mtime + "
             "logs/davmail.log)。留空 = 仓库根/davmail-poc (pm2 dev 模式 OK); "
@@ -1035,17 +1023,17 @@ class Config(BaseSettings):
         ),
     )
     davmail_managed: bool = Field(
-        default=False, env="DAVMAIL_MANAGED",
+        default=False,
         description=(
             "是否由 MailAgent 内置托管 DavMail 进程与配置（DATA_ROOT/davmail-managed）。"
             "默认 false（兼容外部 / PM2 部署）。"
         ),
     )
     davmail_imap_port: int = Field(
-        default=1143, env="DAVMAIL_IMAP_PORT", description="DavMail IMAP 端口",
+        default=1143, description="DavMail IMAP 端口",
     )
     davmail_smtp_port: int = Field(
-        default=1025, env="DAVMAIL_SMTP_PORT", description="DavMail SMTP submission 端口",
+        default=1025, description="DavMail SMTP submission 端口",
     )
     davmail_cipher_key: str = Field(
         default="",
@@ -1060,7 +1048,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_poc_mode: bool = Field(
-        default=False, env="DAVMAIL_POC_MODE",
+        default=False,
         description=(
             "PoC/dev 兜底: davmail_cipher_key 留空时是否 fallback 到默认 PoC key. "
             "生产 / 多用户场景必须 False (默认), 强制配置真实 cipher key 避免无声 "
@@ -1068,7 +1056,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_fetch_timeout_sec: int = Field(
-        default=120, env="DAVMAIL_FETCH_TIMEOUT_SEC",
+        default=120,
         description=(
             "DavMail IMAP fetch_email_by_id 单次操作 timeout (秒). "
             "默认 120s, uid-mapper 后台并发跑时单封 fetch 偶发超时 (原 60s 过紧). "
@@ -1076,7 +1064,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_status_timeout_sec: int = Field(
-        default=30, env="DAVMAIL_STATUS_TIMEOUT_SEC",
+        default=30,
         description=(
             "DavMail INBOX STATUS(UIDNEXT) 查询 timeout (秒), 默认 30. "
             "超大 INBOX (7万+) 的 STATUS 偶发慢过 30s → 查询失败 (raise "
@@ -1086,7 +1074,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_uid_backfill_enabled: bool = Field(
-        default=True, env="DAVMAIL_UID_BACKFILL_ENABLED",
+        default=True,
         description=(
             "是否启用 uid-mapper 后台 backfill (cutover 后给 applescript 时代邮件补 imap_uid). "
             "EWS throttling 期间可临时设 false 让 davmail 喘息. 关闭后老邮件反向 flag / "
@@ -1094,7 +1082,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_uid_backfill_batch_size: int = Field(
-        default=20, env="DAVMAIL_UID_BACKFILL_BATCH_SIZE",
+        default=20,
         description=(
             "uid-mapper 单批 IMAP SEARCH HEADER 数量 (默认 20, 原 50). "
             "调小避免 davmail 端 EWS searchMessages 突发 → Microsoft throttling. "
@@ -1102,7 +1090,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_uid_backfill_sleep_sec: float = Field(
-        default=3.0, env="DAVMAIL_UID_BACKFILL_SLEEP_SEC",
+        default=3.0,
         description=(
             "uid-mapper 每批之间 sleep (秒). 给 davmail 端 EWS 调用喘息窗口, "
             "避免 throttling. 8857 封邮件 / 20 = ~443 批 × 3s = ~22min 加额外延迟 "
@@ -1110,7 +1098,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_drafts_folder: str = Field(
-        default="", env="DAVMAIL_DRAFTS_FOLDER",
+        default="",
         description=(
             "DavMail IMAP Drafts 文件夹名 (例 'INBOX/Drafts', 'Drafts', '草稿'). "
             "留空时 startup probe 通过 IMAP LIST SPECIAL-USE \\Drafts 标志自动探测. "
@@ -1118,7 +1106,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_archive_sent: bool = Field(
-        default=False, env="DAVMAIL_ARCHIVE_SENT",
+        default=False,
         description=(
             "SMTP 发送后是否手动 APPEND 一份到 Sent 文件夹. 默认 False — EWS/DavMail "
             "通常服务端自动归档已发送邮件; 仅当 dogfood 发现「已发送」缺失再开 "
@@ -1126,14 +1114,14 @@ class Config(BaseSettings):
         ),
     )
     davmail_sent_folder: str = Field(
-        default="", env="DAVMAIL_SENT_FOLDER",
+        default="",
         description=(
             "Sent 文件夹名 (例 'Sent Items', '已发送邮件'). 留空走 IMAP SPECIAL-USE "
             "\\Sent 探测 + fallback 常见名. 仅 davmail_archive_sent=True 时用."
         ),
     )
     davmail_folder_size_limit: int = Field(
-        default=500, env="DAVMAIL_FOLDER_SIZE_LIMIT",
+        default=500,
         description=(
             "DavMail IMAP 文件夹视图只保留最近 N 封 (写进 davmail.properties 的 "
             "davmail.folderSizeLimit)。>10k 的大邮箱不配这项时, 每次 SELECT/STATUS 都让 "
@@ -1145,7 +1133,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_poll_interval_sec: int = Field(
-        default=30, env="DAVMAIL_POLL_INTERVAL_SEC",
+        default=30,
         description=(
             "DavMail backend IMAP STATUS UIDNEXT 轮询间隔 (秒). 默认 30s — "
             "PoC 实测 IDLE 不推送 fallback polling, 邮件应用 minute 级 latency 够用. "
@@ -1153,7 +1141,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_login_probe_enabled: bool = Field(
-        default=True, env="DAVMAIL_LOGIN_PROBE_ENABLED",
+        default=True,
         description=(
             "watchdog 每轮 (60s) 在 IMAP TCP 可达时做一次真实 IMAP LOGIN 探测 — 抓"
             "「端口活 / SMTP 正常但 IMAP LOGIN 持续失败」的 token 劣化形态 "
@@ -1162,11 +1150,11 @@ class Config(BaseSettings):
         ),
     )
     davmail_login_probe_timeout_sec: int = Field(
-        default=15, env="DAVMAIL_LOGIN_PROBE_TIMEOUT_SEC",
+        default=15,
         description="IMAP LOGIN 健康探测超时 (秒)。",
     )
     davmail_login_fail_threshold: int = Field(
-        default=3, env="DAVMAIL_LOGIN_FAIL_THRESHOLD",
+        default=3,
         description=(
             "连续 LOGIN 失败达此阈值 → level critical + 飞书告警 (login degraded)。"
             "watchdog 每轮把生效值经 sync_state davmail.login_fail_threshold 传播到"
@@ -1174,7 +1162,7 @@ class Config(BaseSettings):
         ),
     )
     davmail_auto_restart_enabled: bool = Field(
-        default=False, env="DAVMAIL_AUTO_RESTART_ENABLED",
+        default=False,
         description=(
             "L2b: LOGIN 连续失败达阈值后是否自动 `pm2 restart davmail-poc` 自愈。"
             "默认关 (重启中断在途 IMAP 会话, 破坏性动作保守默认), owner 显式开。"
@@ -1183,11 +1171,11 @@ class Config(BaseSettings):
         ),
     )
     davmail_auto_restart_cooldown_sec: int = Field(
-        default=600, env="DAVMAIL_AUTO_RESTART_COOLDOWN_SEC",
+        default=600,
         description="两次自动重启最小间隔 (秒), 防 flap; 重启成败都进冷却。",
     )
     davmail_auto_restart_max_per_day: int = Field(
-        default=6, env="DAVMAIL_AUTO_RESTART_MAX_PER_DAY",
+        default=6,
         description=(
             "24h 滚动窗口内自动重启上限。达上限 → 停自动重启 + critical 告警 "
             "(镜像 supervise crashloop_stopped 语义: 反复重启说明根因未解须人工), "
@@ -1195,11 +1183,11 @@ class Config(BaseSettings):
         ),
     )
     davmail_caldav_port: int = Field(
-        default=1080, env="DAVMAIL_CALDAV_PORT",
+        default=1080,
         description="DavMail CalDAV 端口 (Phase C.2 — LLM agent 拿日程 context)",
     )
     llm_caldav_context_enabled: bool = Field(
-        default=False, env="LLM_CALDAV_CONTEXT_ENABLED",
+        default=False,
         description=(
             "Phase C.2 — LLM agent 处理邮件时, 是否注入'今日/本周日程' context. "
             "依赖: `pip install caldav` + DavMail 1080 端口 online. 默认关闭, 启用前先"
@@ -1213,7 +1201,7 @@ class Config(BaseSettings):
     # CalendarSyncWorker (CalDAV → SQLite calendar_event 表的增量 sync) 开关 +
     # 前端日历视图 V2 灰度开关. 详见 plan §"Phase 4 灰度策略 + Legacy 共存".
     calendar_caldav_sync_enabled: bool = Field(
-        default=False, env="CALENDAR_CALDAV_SYNC_ENABLED",
+        default=False,
         description=(
             "启用 CalendarSyncWorker (asyncio loop, mail-sync 进程内 60s 轮询 "
             "DavMail CalDAV ctag, 增量 sync 到 SQLite calendar_event 表). "
@@ -1222,26 +1210,26 @@ class Config(BaseSettings):
         ),
     )
     calendar_caldav_sync_poll_interval_sec: int = Field(
-        default=60, env="CALENDAR_CALDAV_SYNC_POLL_INTERVAL_SEC",
+        default=60,
         description="CalendarSyncWorker ctag 轮询间隔 (秒). 默认 60s.",
     )
     calendar_caldav_sync_window_past_days: int = Field(
-        default=30, env="CALENDAR_CALDAV_SYNC_WINDOW_PAST_DAYS",
+        default=30,
         description="CalendarSyncWorker 全量 sync 窗口左边界 (今天 - N 天). 默认 30.",
     )
     calendar_caldav_sync_window_future_days: int = Field(
-        default=180, env="CALENDAR_CALDAV_SYNC_WINDOW_FUTURE_DAYS",
+        default=180,
         description="CalendarSyncWorker 全量 sync 窗口右边界 (今天 + N 天). 默认 180.",
     )
     calendar_reminder_lead_minutes: int = Field(
-        default=10, env="CALENDAR_REMINDER_LEAD_MINUTES",
+        default=10,
         description=(
             "会前提醒提前量 (分钟, epic 阶段2·2.5). 挂 CalendarSyncWorker "
             "60s poll 顺路检查, 同 occurrence 只提醒一次, 通过 NotifyCenter 推送桌面提醒."
         ),
     )
     caldav_op_timeout_seconds: int = Field(
-        default=60, env="CALDAV_OP_TIMEOUT_SECONDS",
+        default=60,
         description=(
             "CalDAV 单次操作 per-op 超时 (秒, task 07-15 / #37 最小修). caldav lib "
             "的 timeout=30 保护不到响应 body 读 (niquests 裸 sock.recv), EWS 节流"
