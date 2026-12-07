@@ -12,7 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const memoryStore: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memoryStore ? memoryStore[k] : null),
   setItem: (k: string, v: string) => {
     memoryStore[k] = v
@@ -23,7 +23,8 @@ vi.stubGlobal('localStorage', {
   clear: () => {
     for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const { mockSearch, mockNavigate } = vi.hoisted(() => ({
   mockSearch: vi.fn(),
@@ -106,6 +107,7 @@ const SAMPLE_RESULT = {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   mockSearch.mockReset().mockResolvedValue(SAMPLE_RESULT)
   mockNavigate.mockReset()
@@ -121,7 +123,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('SearchTabPage — 空态', () => {
   test('slogan / 输入框 / hint chips 就位；「最近打开」来自标签工作区且不含搜索标签自身', () => {

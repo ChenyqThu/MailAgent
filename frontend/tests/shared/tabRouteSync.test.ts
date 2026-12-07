@@ -3,14 +3,15 @@
 // 记录与回放（P2 补批 Lane R）。
 // hook 本体（订阅接线）依赖 router context，由 dev 实测覆盖。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: () => null,
   setItem: () => undefined,
   removeItem: () => undefined,
   clear: () => undefined
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const { MAIN_SLOT, MAIN_PAGES, SEARCH_TARGET_ID, BROWSER_TARGET_ID, useTabWorkspace } =
   await import('../../src/shared/state/tab-workspace')
@@ -33,8 +34,13 @@ function resetTabs(): void {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
   resetTabs()
   __resetDomainLocations()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('domainDefaultEntry', () => {

@@ -16,7 +16,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { LibrarySearchHit } from '@shared/api/types/library'
 
 const memoryStore: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memoryStore ? memoryStore[k] : null),
   setItem: (k: string, v: string) => {
     memoryStore[k] = v
@@ -27,7 +27,8 @@ vi.stubGlobal('localStorage', {
   clear: () => {
     for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const { mockSearch, mockLibrarySearch, mockNavigate, mockPush } = vi.hoisted(() => ({
   mockSearch: vi.fn(),
@@ -134,6 +135,7 @@ function renderPage(): ReturnType<typeof render> {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   mockSearch.mockReset().mockResolvedValue(SAMPLE_RESULT)
   mockLibrarySearch.mockReset().mockResolvedValue({
@@ -156,7 +158,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('SearchTabPage — 资料库组', () => {
   test('输入 query → library.search(q, 8, fts)，命中行与 [ ] 高亮就位', async () => {

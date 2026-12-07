@@ -126,7 +126,6 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   }
   return envelope({})
 })
-vi.stubGlobal('fetch', mockFetch)
 
 function renderUi() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -136,12 +135,14 @@ function renderUi() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', mockFetch)
   calls.length = 0
   testResult = { ok: true, latencyMs: 123, error: null }
 })
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 

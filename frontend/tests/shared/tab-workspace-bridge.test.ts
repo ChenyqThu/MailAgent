@@ -2,7 +2,7 @@
 // locked 的两来源重算（compose / draft 快照 dirty）、per-tab 抽屉开合记录与恢复、
 // popout 全线 no-op。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const memoryStore: Record<string, string> = {}
 const localStorageStub = {
@@ -48,6 +48,8 @@ function resetTabs(): void {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+  vi.stubGlobal('window', { localStorage: localStorageStub })
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   resetTabs()
   bridge._resetTabBridgeForTest()
@@ -56,6 +58,10 @@ beforeEach(() => {
   usePopoutMode.setState({ isPopout: false, emailId: null })
   useDetachedMode.setState({ isDetached: false, target: null })
   __resetToastStore()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 /** Existing LRU scenarios use tabs whose retention was explicitly cancelled. */

@@ -2,7 +2,7 @@
 // localStorage before importing the module (mirrors tests/shared/search-history.test.ts). Default is
 // off (= first-message preview); a garbage stored mode falls back to off (only 'llm' enables).
 
-import { describe, expect, test, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const memory: Record<string, string> = {}
 const fakeLocalStorage = {
@@ -23,7 +23,12 @@ const { readAutoTitleSettings, writeAutoTitleMode, writeAutoTitleModel, DEFAULT_
   await import('../../src/shared/lib/autoTitle')
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', fakeLocalStorage)
   for (const k of Object.keys(memory)) delete memory[k]
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('autoTitle settings', () => {

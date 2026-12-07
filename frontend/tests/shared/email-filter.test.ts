@@ -7,14 +7,14 @@
 // 排序 才写 localStorage —— 「同步失败」这类诊断筛选一旦持久化，用户重启一次
 // 就再也看不到新邮件，且完全不知道为什么。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 // happy-dom（本仓当前版本）不提供 localStorage —— store 里的 try/catch 会把它
 // 静默降级成「不持久化」，那样持久化断言就全成了平凡绿。故在 import 之前先塞一份
 // 内存实现（抄 tests/shared/auto-title-settings.test.ts 的先例）；happy-dom 下
 // window === globalThis，stubGlobal 同时补上 `window.localStorage`。
 const memory: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memory ? memory[k] : null),
   setItem: (k: string, v: string) => {
     memory[k] = v
@@ -28,7 +28,8 @@ vi.stubGlobal('localStorage', {
   get length() {
     return Object.keys(memory).length
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const { ALL_CATEGORIES, ALL_PRIORITIES, NO_FILTER_AXES, axesOf, useEmailFilter } =
   await import('@shared/state/email-filter')
@@ -50,7 +51,14 @@ function reset(): void {
   window.localStorage.clear()
 }
 
-beforeEach(reset)
+beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+  reset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('二值筛选轴', () => {
   test('toggleBool 独立翻转，互不影响（旧单选 chip 表达不了「未读 且 有附件」）', () => {

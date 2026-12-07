@@ -8,10 +8,10 @@
 // （Node 22+ 的实验性同名全局是 undefined，vitest 不会覆盖已存在的 node 全局），
 // 范式同 assistant-modal-state.test.ts。
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const memory: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memory ? memory[k] : null),
   setItem: (k: string, v: string) => {
     memory[k] = v
@@ -22,15 +22,21 @@ vi.stubGlobal('localStorage', {
   clear: () => {
     for (const k of Object.keys(memory)) delete memory[k]
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const PREF_KEY = 'mailagent.chat.dockSidebarWidth'
 
 const { clampSidebarWidth, readSidebarWidthPref } =
   await import('@shared/assistant/modal/sidebarWidth')
 
+beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+})
+
 afterEach(() => {
-  localStorage.clear()
+  localStorageStub.clear()
+  vi.unstubAllGlobals()
 })
 
 describe('AI 侧栏宽度下限', () => {

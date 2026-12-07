@@ -9,10 +9,10 @@
 // happy-dom（本仓当前版本）不提供 localStorage —— tab-workspace 的 try/catch 会把
 // 持久化静默降级成 no-op。这里塞一份内存实现，理由与写法同 tests/shared/tab-workspace.test.ts。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const memory: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memory ? memory[k] : null),
   setItem: (k: string, v: string) => {
     memory[k] = v
@@ -26,7 +26,8 @@ vi.stubGlobal('localStorage', {
   get length() {
     return Object.keys(memory).length
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const { DEFAULT_MAIN_PAGE, MAIN_SLOT, tabId, useTabWorkspace } =
   await import('@shared/state/tab-workspace')
@@ -72,7 +73,14 @@ function toastTitles(): string[] {
   return useToastStore.getState().items.map((t) => t.title)
 }
 
-beforeEach(reset)
+beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+  reset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('⌘W closeActiveTab', () => {
   test('关掉当前对象标签，接管的是最近用过的那个', () => {

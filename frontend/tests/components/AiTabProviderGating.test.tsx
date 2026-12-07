@@ -11,7 +11,7 @@
 // CustomAiSection 各自带独立取数与门控（非本 task 面）→ mock 成 null。（task 07-21：
 // NotionAgentSection 已从 AiTab 摘除并删除，配置归位到 设置 → Custom AI → Skills，故不再 mock。）
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
@@ -67,7 +67,6 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
     json: async () => ({ status: 'success', data })
   } as unknown as Response
 })
-vi.stubGlobal('fetch', mockFetch)
 
 function setReadyEnv(): void {
   useEnvStore.setState({
@@ -96,8 +95,13 @@ function autoCompactSwitch(): HTMLElement {
   return within(section).getByRole('switch')
 }
 
+beforeEach(() => {
+  vi.stubGlobal('fetch', mockFetch)
+})
+
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
   getAutoCompact.mockResolvedValue('on')
   setAutoCompact.mockImplementation(async (mode: 'on' | 'off') => mode)

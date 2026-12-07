@@ -6,7 +6,7 @@
 // The zustand store instance touches localStorage on construction, which we stub at
 // module level so the test stays in the node-environment pool (no jsdom).
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const memoryStore: Record<string, string> = {}
 const localStorageStub = {
@@ -53,11 +53,17 @@ function resetTabs(): void {
 const tabIds = (): string[] => useTabWorkspace.getState().tabs.map((t) => t.id)
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+  vi.stubGlobal('window', { localStorage: localStorageStub })
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   resetTabs()
   _resetTabBridgeForTest()
   usePopoutMode.setState({ isPopout: false, emailId: null })
   useActiveChat.setState({ activeChatTargetId: null, mountKey: null })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('nextTempChatId', () => {

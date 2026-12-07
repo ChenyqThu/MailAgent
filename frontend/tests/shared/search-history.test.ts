@@ -5,7 +5,7 @@
 // memory-backed localStorage + no-op addEventListener) BEFORE importing the
 // module — mirroring tests/shared/active-email.test.ts.
 
-import { describe, expect, test, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const memory: Record<string, string> = {}
 const fakeLocalStorage = {
@@ -20,10 +20,11 @@ const fakeLocalStorage = {
     for (const k of Object.keys(memory)) delete memory[k]
   }
 }
-vi.stubGlobal('window', {
+const windowStub = {
   localStorage: fakeLocalStorage,
   addEventListener: () => {}
-})
+}
+vi.stubGlobal('window', windowStub)
 
 const KEY_HISTORY = 'mailagent.palette.history'
 const KEY_SAVED = 'mailagent.palette.saved'
@@ -32,8 +33,13 @@ const mod = await import('../../src/shared/state/search-history')
 const { useSearchHistory } = mod
 
 beforeEach(() => {
+  vi.stubGlobal('window', windowStub)
   for (const k of Object.keys(memory)) delete memory[k]
   useSearchHistory.setState({ history: [], saved: [] })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('pushHistory', () => {

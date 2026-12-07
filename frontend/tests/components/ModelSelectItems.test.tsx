@@ -11,7 +11,7 @@
 // radix Select 需要 Root 上下文才能渲染 Item —— 这里 mock ui/select 为透明 div（测的是
 // 本组件的分组/标注逻辑，不测 radix 行为）。
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
@@ -49,7 +49,6 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
     json: async () => ({ status: 'success', data })
   } as unknown as Response
 })
-vi.stubGlobal('fetch', mockFetch)
 
 function renderItems(models: string[], current: string | null) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -62,8 +61,13 @@ function renderItems(models: string[], current: string | null) {
   )
 }
 
+beforeEach(() => {
+  vi.stubGlobal('fetch', mockFetch)
+})
+
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 

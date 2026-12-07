@@ -16,12 +16,13 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 // happy-dom（本仓这套配置）不提供 localStorage —— 生产代码的 try/catch 会把它降级成
 // 「读不到就用默认值」，但那样就测不到 pref 读写了。用内存 stub 顶上（active-email.test.ts 先例）。
 const store = new Map<string, string>()
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => void store.set(k, v),
   removeItem: (k: string) => void store.delete(k),
   clear: () => store.clear()
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 import {
   CUSTOM_MODEL_PREF,
@@ -52,9 +53,13 @@ function Probe({
 const model = (): string => screen.getByTestId('model').textContent ?? ''
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
   localStorage.clear()
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('useSessionModelPreference — 回填（读）', () => {
   test('全新对话（sessionId=null）用全局默认，不落库', () => {

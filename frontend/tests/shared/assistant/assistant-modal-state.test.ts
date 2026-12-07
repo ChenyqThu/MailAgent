@@ -11,7 +11,7 @@
 // module-init reads are typeof-guarded (ai-chat-panel.ts), so the hoisted static imports below
 // evaluating before the stub are safe.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   useAIChatPanel,
@@ -21,7 +21,7 @@ import {
 } from '../../../src/shared/state/ai-chat-panel'
 
 const memory: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memory ? memory[k] : null),
   setItem: (k: string, v: string) => {
     memory[k] = v
@@ -32,11 +32,17 @@ vi.stubGlobal('localStorage', {
   clear: () => {
     for (const k of Object.keys(memory)) delete memory[k]
   }
+}
+vi.stubGlobal('localStorage', localStorageStub)
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
 })
 
 afterEach(() => {
   vi.unstubAllEnvs()
-  localStorage.clear()
+  localStorageStub.clear()
+  vi.unstubAllGlobals()
   // Reset the singleton store between tests (zustand persists across the module's lifetime).
   useAIChatPanel.setState({
     visible: false,

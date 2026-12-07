@@ -8,11 +8,11 @@
 //   · 🔴 整个挂载过程一个字节都不落 `mailagent.tabs.v1` —— 轻窗与主窗共用同一个
 //     localStorage 键且 tab-workspace 有意不挂 storage 监听，写一次就覆盖主窗的标签集。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
 const memoryStore: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memoryStore ? memoryStore[k] : null),
   setItem: (k: string, v: string) => {
     memoryStore[k] = v
@@ -23,7 +23,8 @@ vi.stubGlobal('localStorage', {
   clear: () => {
     for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 vi.mock('@shared/components/email/EmailDetail', () => ({
   EmailDetail: ({ internalId }: { internalId: number | null }): React.ReactElement => (
@@ -51,10 +52,16 @@ const { useDetachedMode } = await import('../../src/shared/state/detached-mode')
 const { useActiveEmail } = await import('../../src/shared/state/active-email')
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
   cleanup()
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   useDetachedMode.setState({ isDetached: false, target: null })
   useActiveEmail.setState({ activeInternalId: null })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
 })
 
 describe('DetachedShell 内容分派', () => {

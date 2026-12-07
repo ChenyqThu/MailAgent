@@ -53,6 +53,7 @@ import { _resetTabBridgeForTest, useTabCloseGuard } from '@shared/state/tab-work
 await i18n.changeLanguage('zh-CN')
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   roInstances.length = 0
   useTabWorkspace.setState({
     tabs: [],
@@ -64,7 +65,10 @@ beforeEach(() => {
   _resetTabBridgeForTest()
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 /** 给 .tstrip-tabs 喂实测几何（left = tabs 区在 .tstrip 内的 offsetLeft）并触发 RO。 */
 function wireGeometry(container: HTMLElement, left = 195, width = 600): void {

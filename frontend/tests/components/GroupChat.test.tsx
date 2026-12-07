@@ -25,7 +25,7 @@
 // （labs / 群设置的 serve-api 客户端）+ AgentAvatar（渲染 data-avatar/data-size 探针，让
 // 「头像分派到哪个成员、哪个尺寸档」可断言）。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
@@ -232,6 +232,10 @@ beforeEach(() => {
   mockGetLabs.mockResolvedValue({ groupAgents: 'off' })
   mockOnTurnPersisted.mockReturnValue(() => undefined)
   mockListGroupThreads.mockResolvedValue([])
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 function renderWorkspace(items: ChatSessionListItem[] = [groupRow()]): HTMLElement {

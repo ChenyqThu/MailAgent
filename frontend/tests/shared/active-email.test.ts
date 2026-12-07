@@ -5,7 +5,7 @@
 // The zustand store instance touches localStorage on construction, which we stub at
 // module level so the test stays in the node-environment pool (no jsdom).
 
-import { describe, expect, test, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Stub localStorage BEFORE importing the store so the module-level hydrate
 // doesn't blow up under the node pool.
@@ -44,9 +44,15 @@ function resetTabs(): void {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+  vi.stubGlobal('window', { localStorage: localStorageStub })
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   resetTabs()
   useActiveEmail.setState({ activeInternalId: null, navTargetId: null, orderedIds: [] })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('pickNext', () => {

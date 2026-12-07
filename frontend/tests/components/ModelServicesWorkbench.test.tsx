@@ -2,7 +2,7 @@
 //
 // Phase 1 — Magpie-grade Master-Detail Provider Workbench + AddProviderDialog + Rich ModelSelect.
 
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -117,11 +117,15 @@ const stubFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
+})
+
+beforeEach(() => {
   vi.stubGlobal('fetch', stubFetch)
 })
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   mockFetchCalls.length = 0
   stubFetch.mockClear()
 })

@@ -11,12 +11,12 @@
 // （抄 tests/shared/email-filter.test.ts 的先例）；happy-dom 下 window === globalThis，
 // stubGlobal 同时补上 `window.localStorage`。
 
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { NAV_DOMAINS, NAV_OBJECT_DOMAINS, type NavDomain } from '@shared/navigation/registry'
 
 const memory: Record<string, string> = {}
-vi.stubGlobal('localStorage', {
+const localStorageStub = {
   getItem: (k: string) => (k in memory ? memory[k] : null),
   setItem: (k: string, v: string) => {
     memory[k] = v
@@ -30,7 +30,8 @@ vi.stubGlobal('localStorage', {
   get length() {
     return Object.keys(memory).length
   }
-})
+}
+vi.stubGlobal('localStorage', localStorageStub)
 
 const {
   CLOSED_STACK_CAP,
@@ -67,7 +68,14 @@ function reset(): void {
   window.localStorage.clear()
 }
 
-beforeEach(reset)
+beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageStub)
+  reset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('邮件浏览与保留', () => {
   test('单击复用，显式打开保留同一标签，编辑中可取消保留', () => {

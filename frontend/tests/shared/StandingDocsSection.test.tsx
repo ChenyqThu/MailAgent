@@ -11,7 +11,7 @@
 // Pure UI tests — no better-sqlite3, no Electron IPC → plain vitest with happy-dom.
 // Fetch is stubbed globally; mailApi is mocked via vi.hoisted stable singleton.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
@@ -76,7 +76,6 @@ vi.mock('react-i18next', () => ({
 
 // Stub global fetch — controls fetchStandingDocsEditorEnabled
 const mockFetch = vi.fn<typeof fetch>()
-vi.stubGlobal('fetch', mockFetch)
 
 // ---------------------------------------------------------------------------
 // Import component AFTER mocks are registered
@@ -123,8 +122,13 @@ function mockChatConfig(standingDocsEditorEnabled: boolean): void {
 // Setup / teardown
 // ---------------------------------------------------------------------------
 
+beforeEach(() => {
+  vi.stubGlobal('fetch', mockFetch)
+})
+
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 

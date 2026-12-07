@@ -43,7 +43,6 @@ vi.mock('../../src/shared/hooks/useMailApi', () => ({
 // ── mock global fetch (used by fetchEnabledModels in useLlmModels) ────────────
 
 const mockFetch = vi.fn<typeof fetch>()
-vi.stubGlobal('fetch', mockFetch)
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -69,9 +68,11 @@ function mockChatConfigResponse(enabledModels: string[]): void {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('fetch', mockFetch)
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
