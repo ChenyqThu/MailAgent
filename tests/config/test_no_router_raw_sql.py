@@ -1,7 +1,6 @@
 """静态闸: 禁止 FastAPI 路由层 (src/api/routers/*.py) 直接写裸 SQL、SQL 查询字符串或直连 sqlite3。
 
-所有 SQL 查询与数据库连接生命周期必须下沉至领域 repository / queries 模块。
-存量 `email_views.py` 维持只减不增棘轮基线（<= 8 处 SQL 字面量），其余路由层零容忍。
+所有 SQL 查询与数据库连接生命周期必须下沉至领域 repository / queries 模块，路由层零容忍。
 """
 
 from __future__ import annotations
@@ -15,9 +14,7 @@ SQL_STRING_RE = re.compile(
     r"\b(?:SELECT\s+.+?\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b",
     re.IGNORECASE | re.DOTALL,
 )
-LEGACY_SQL_STRING_RATCHET = {
-    "email_views.py": 8,
-}
+LEGACY_SQL_STRING_RATCHET: dict[str, int] = {}
 
 
 def _collect_docstring_ids(tree: ast.AST) -> set[int]:
