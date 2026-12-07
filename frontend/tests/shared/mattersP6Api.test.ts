@@ -14,7 +14,7 @@ describe('Matters P6 intelligence API client', () => {
   // task 08-25 —— 关键词命中式的 `discoverResourceSuggestions` 已整条退役（端点也没了），
   // 这条用例随之只剩三条路由。资料推荐现在只有 agent 那两条通道，不在本客户端上。
   test('uses the create-draft, duplicate and reject-suggestion routes', async () => {
-    const fetchMock = vi.fn(async () => envelope({ ok: true }))
+    const fetchMock = vi.fn<typeof fetch>(async () => envelope({ ok: true }))
     vi.stubGlobal('fetch', fetchMock)
     const api = createMattersApi('https://mail.example/api')
 

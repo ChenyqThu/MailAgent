@@ -15,6 +15,12 @@ import {
   shouldRecoverContextOverflow
 } from '../../src/ai-gateway/compact'
 
+type DoGenerate = Extract<
+  NonNullable<ConstructorParameters<typeof MockLanguageModelV3>[0]>['doGenerate'],
+  (...args: never[]) => unknown
+>
+type DoGenerateOptions = Parameters<DoGenerate>[0]
+
 function row(id: number, role: ChatMessage['role'], content: string): ChatMessage {
   return {
     id,
@@ -132,14 +138,17 @@ describe('manual compact service', () => {
   })
 
   test('uses current model, no tools, effort none, <=8K output, and writes full A.6 metadata', async () => {
-    let call: Record<string, unknown> | null = null
+    let call: DoGenerateOptions | undefined
     const model = new MockLanguageModelV3({
       doGenerate: async (options) => {
-        call = options as unknown as Record<string, unknown>
+        call = options
         return {
           content: [{ type: 'text', text: COMPACT_SUMMARY_SECTIONS.map((s) => `## ${s}\nok`).join('\n') }],
-          finishReason: 'stop',
-          usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+          finishReason: { unified: 'stop', raw: undefined },
+          usage: {
+            inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 10, text: 10, reasoning: 0 }
+          },
           warnings: []
         }
       }
@@ -188,8 +197,11 @@ describe('manual compact service', () => {
         controller.abort()
         return {
           content: [{ type: 'text', text: 'summary' }],
-          finishReason: 'stop',
-          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          finishReason: { unified: 'stop', raw: undefined },
+          usage: {
+            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 1, text: 1, reasoning: 0 }
+          },
           warnings: []
         }
       }
@@ -221,8 +233,11 @@ describe('manual compact service', () => {
               : COMPACT_SUMMARY_SECTIONS.map((section) => `## ${section}\nmerged`).join('\n')
         return {
           content: [{ type: 'text', text }],
-          finishReason: 'stop',
-          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          finishReason: { unified: 'stop', raw: undefined },
+          usage: {
+            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+            outputTokens: { total: 1, text: 1, reasoning: 0 }
+          },
           warnings: []
         }
       }

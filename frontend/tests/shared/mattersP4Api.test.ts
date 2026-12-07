@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('Matters P4 API client', () => {
   test('uses authenticated run and update routes with mutation envelopes', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input)
       if (url.endsWith('/runs/7')) return envelope({ run: { id: 7 } })
       if (url.endsWith('/updates/9')) return envelope({ update: { id: 9 } })

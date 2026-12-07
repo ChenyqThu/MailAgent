@@ -926,7 +926,7 @@ export class HttpApi implements MailApi {
   // task 06-08-chat 第二波 — 远程 config: 只读配置端点接线（serve-api 读 host .env）。
   // secretsStatus / get 走 serve-api（settings AI tab loading gate）；写 + 原生 folder
   // picker + ping test 仍 stub —— 远程无 keychain / 无 .app dialog / 用 host 已配置。
-  settings = {
+  settings: MailApi['settings'] = {
     secretsStatus: (): Promise<SecretsStatus> =>
       this.req<SecretsStatus>('GET', '/settings/secrets-status'),
     setSecret: () => notImplemented('settings.setSecret'),
@@ -994,7 +994,7 @@ export class HttpApi implements MailApi {
   // task 06-08-chat Bug 6 — 远程 config: env.get 读 host .env 受管快照经 serve-api
   // （GET /api/env，secret 脱敏 + 非受管 key 不出网）。SettingsShell mount 必调它，
   // 否则 EnvField 全卡 loading。env.set 仍 stub —— 远程只读，EnvField 在 web 下控件 disabled。
-  env = {
+  env: MailApi['env'] = {
     get: (): Promise<EnvSnapshot> => this.req<EnvSnapshot>('GET', '/env'),
     set: () => notImplemented('env.set')
   }
@@ -1028,7 +1028,7 @@ export class HttpApi implements MailApi {
   // task 06-08-chat 第二波 — 远程 config: notion-agent 账户/model/agent 读经 serve-api
   // （host ~/.notionagents + CLI spawn）。getConfig 是 chat 启动 gate 第一读，必须成功。
   // doctor / setAgent / setModel 仍 stub —— 远程无 CLI 写/连通性写场景，用 host 已绑定。
-  notionAgent = {
+  notionAgent: MailApi['notionAgent'] = {
     getConfig: (): Promise<NotionAgentConfig> =>
       this.req<NotionAgentConfig>('GET', '/notion-agent/config'),
     listModels: (): Promise<string[]> => this.req<string[]>('GET', '/notion-agent/models'),

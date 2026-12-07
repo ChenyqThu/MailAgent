@@ -36,13 +36,13 @@ function mockTextModel(parts: string[]): MockLanguageModelV3 {
     doStream: async () => ({
       stream: simulateReadableStream({
         chunks: [
-          { type: 'stream-start', warnings: [] },
-          { type: 'text-start', id: '1' },
+          { type: 'stream-start' as const, warnings: [] },
+          { type: 'text-start' as const, id: '1' },
           ...parts.map((delta) => ({ type: 'text-delta' as const, id: '1', delta })),
-          { type: 'text-end', id: '1' },
+          { type: 'text-end' as const, id: '1' },
           {
-            type: 'finish',
-            finishReason: 'stop',
+            type: 'finish' as const,
+            finishReason: { unified: 'stop' as const, raw: undefined },
             usage: {
               inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
               outputTokens: { total: 7, text: 7, reasoning: 0 }
@@ -651,7 +651,8 @@ describe('/api/ai/approval/decide — onServerResumeSettled (panel live-refresh)
         id: 'a-broken',
         role: 'assistant',
         parts: [{ type: 'text', text: 'x' }]
-      } as unknown as MailAgentUIMessage
+      } as unknown as MailAgentUIMessage,
+      contextMode: 'manual_chat'
     })
     const res = await decide(h.port, { toolCallId: TC, decision: 'approve', resumeToken: token })
     expect(res.status).toBe(200)
@@ -803,7 +804,7 @@ describe('/api/ai/approval/decide — chained two-hop approvals (repause)', () =
                   toolName: 'email_draft_reply',
                   input: JSON.stringify(DRAFT_INPUT_B)
                 },
-                { type: 'finish' as const, finishReason: 'tool-calls' as const, usage: USAGE }
+                { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
               ]
             })
           }
@@ -815,7 +816,7 @@ describe('/api/ai/approval/decide — chained two-hop approvals (repause)', () =
               { type: 'text-start' as const, id: '1' },
               { type: 'text-delta' as const, id: '1', delta: '第二封草稿完成。' },
               { type: 'text-end' as const, id: '1' },
-              { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+              { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
             ]
           })
         }
@@ -941,7 +942,7 @@ describe('/api/ai/approval/decide — per-agent context freeze (headless agent r
               { type: 'text-end' as const, id: '1' },
               {
                 type: 'finish' as const,
-                finishReason: 'stop' as const,
+                finishReason: { unified: 'stop' as const, raw: undefined },
                 usage: {
                   inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
                   outputTokens: { total: 7, text: 7, reasoning: 0 }
@@ -1069,7 +1070,7 @@ describe('/api/ai/approval/decide — per-agent context freeze (headless agent r
             },
             {
               type: 'finish' as const,
-              finishReason: 'tool-calls' as const,
+              finishReason: { unified: 'tool-calls' as const, raw: undefined },
               usage: {
                 inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
                 outputTokens: { total: 7, text: 7, reasoning: 0 }

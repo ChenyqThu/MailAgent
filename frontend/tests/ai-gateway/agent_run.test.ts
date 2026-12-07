@@ -75,7 +75,7 @@ function mockTextModel(parts: string[]): MockLanguageModelV3 {
           { type: 'text-start' as const, id: '1' },
           ...parts.map((delta) => ({ type: 'text-delta' as const, id: '1', delta })),
           { type: 'text-end' as const, id: '1' },
-          { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+          { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
         ]
       })
     })
@@ -90,7 +90,7 @@ function mockToolCallModel(toolName: string, input: unknown): MockLanguageModelV
         chunks: [
           { type: 'stream-start' as const, warnings: [] },
           { type: 'tool-call' as const, toolCallId: 'tc1', toolName, input: JSON.stringify(input) },
-          { type: 'finish' as const, finishReason: 'tool-calls' as const, usage: USAGE }
+          { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
         ]
       })
     })
@@ -110,7 +110,7 @@ function captureToolsModel(sink: string[][]): MockLanguageModelV3 {
             { type: 'text-start' as const, id: '1' },
             { type: 'text-delta' as const, id: '1', delta: 'ok' },
             { type: 'text-end' as const, id: '1' },
-            { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+            { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
           ]
         })
       }
@@ -120,7 +120,7 @@ function captureToolsModel(sink: string[][]): MockLanguageModelV3 {
 
 type PromptMessage = { role: string; content: unknown }
 
-function promptRoleText(prompt: PromptMessage[], role: string): string {
+function promptRoleText(prompt: readonly PromptMessage[], role: string): string {
   return prompt
     .filter((message) => message.role === role)
     .flatMap((message) => {
@@ -137,7 +137,7 @@ function promptRoleText(prompt: PromptMessage[], role: string): string {
 
 function capturePromptModel(sink: { system: string; user: string }): MockLanguageModelV3 {
   return new MockLanguageModelV3({
-    doStream: async (options: { prompt: PromptMessage[] }) => {
+    doStream: async (options) => {
       sink.system = promptRoleText(options.prompt, 'system')
       sink.user = promptRoleText(options.prompt, 'user')
       return {
@@ -147,7 +147,7 @@ function capturePromptModel(sink: { system: string; user: string }): MockLanguag
             { type: 'text-start' as const, id: '1' },
             { type: 'text-delta' as const, id: '1', delta: 'ok' },
             { type: 'text-end' as const, id: '1' },
-            { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+            { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
           ]
         })
       }
@@ -169,6 +169,7 @@ function makeSpec(over?: Partial<AgentRunSpec>): AgentRunSpec {
   return {
     jobId: 7,
     agentId: 'dms',
+    agentTitle: 'DMS',
     trigger: { kind: 'cron', firedAt: '2026-07-03T09:00:00Z' },
     prompt: { taskPrompt: '总结今天的邮件' },
     model: 'claude-sonnet-4-6',
@@ -2296,7 +2297,7 @@ describe('matter_followup venue — a maximally granted profile still gets NO wr
   test("tier 'search_only' drops web_fetch (the URL-encoding exfil channel) and keeps web_search", async () => {
     const seenTools: string[][] = []
     await runHeadlessAgent(
-      webFaceCfg(seenTools, async () => 'search_only'),
+      webFaceCfg(seenTools, async () => 'search_only' as const),
       { jobId: 7, spec: makeMatterSpec(), sessionId: null },
       new AbortController().signal
     )
@@ -2446,19 +2447,19 @@ describe('POST /api/ai/agent-run — matter_followup gating + Matter-anchored se
   })
 
   test('a non-matter run is byte-identical: no anchor key, trigger kind untouched', async () => {
-    const createAgentSession = vi.fn(() => 55)
+    const createAgentSession = vi.fn<NonNullable<AiGatewayConfig['createAgentSession']>>(() => 55)
     const base = await startWith({
       fetchAgentRunSpec: async () => makeSpec(),
       createAgentSession
     })
     expect((await postAgentRun(base, { jobId: 7, claimToken: 'tok' })).status).toBe(200)
-    const arg = createAgentSession.mock.calls[0][0] as Record<string, unknown>
+    const arg = createAgentSession.mock.calls[0][0]
     expect('anchor' in arg).toBe(false)
     expect(arg.triggerKind).toBe('cron')
   })
 
   test('L4 批次3: an item dispatch run anchors on its Matter AND stamps item_id', async () => {
-    const createAgentSession = vi.fn(() => 55)
+    const createAgentSession = vi.fn<NonNullable<AiGatewayConfig['createAgentSession']>>(() => 55)
     const base = await startWith({
       fetchAgentRunSpec: async () => makeItemRunSpec(),
       createAgentSession
@@ -2477,13 +2478,13 @@ describe('POST /api/ai/agent-run — matter_followup gating + Matter-anchored se
   })
 
   test('a follow-up run carries NO itemId (the two venues stay distinguishable)', async () => {
-    const createAgentSession = vi.fn(() => 55)
+    const createAgentSession = vi.fn<NonNullable<AiGatewayConfig['createAgentSession']>>(() => 55)
     const base = await startWith({
       fetchAgentRunSpec: async () => makeMatterSpec(),
       createAgentSession
     })
     expect((await postAgentRun(base, { jobId: 7, claimToken: 'tok' })).status).toBe(200)
-    const arg = (createAgentSession.mock.calls[0] as unknown as [Record<string, unknown>])[0]
+    const arg = createAgentSession.mock.calls[0][0]
     expect('itemId' in arg).toBe(false)
   })
 })
@@ -2524,7 +2525,7 @@ describe('runHeadlessAgent — model / effort / fallback overrides', () => {
           })
         }
         return new MockLanguageModelV3({
-          doStream: async (options: { providerOptions?: Record<string, unknown> }) => {
+          doStream: async (options) => {
             providerOptions.push(options.providerOptions ?? {})
             return {
               stream: simulateReadableStream({
@@ -2533,7 +2534,7 @@ describe('runHeadlessAgent — model / effort / fallback overrides', () => {
                   { type: 'text-start' as const, id: '1' },
                   { type: 'text-delta' as const, id: '1', delta: 'ok' },
                   { type: 'text-end' as const, id: '1' },
-                  { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+                  { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
                 ]
               })
             }

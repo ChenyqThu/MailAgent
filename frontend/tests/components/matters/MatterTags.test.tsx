@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe('Matter tags UI and API', () => {
   test('uses the matter tag API routes with mutation envelopes', async () => {
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn<typeof fetch>(async () =>
       envelope({
         items: [
           { name: 'launch', color: '--c-accent', shape: 'circle', created_at: null, usage_count: 2 }

@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('Matters P5 API client', () => {
   test('uses frozen attention actions and notify-level routes', async () => {
-    const fetchMock = vi.fn(async () => envelope({ items: [], level: 'high', id: 7, kind: 'run_failed', state: 'resolved' }))
+    const fetchMock = vi.fn<typeof fetch>(async () => envelope({ items: [], level: 'high', id: 7, kind: 'run_failed', state: 'resolved' }))
     vi.stubGlobal('fetch', fetchMock)
     const api = createMattersApi('https://mail.example/api')
 

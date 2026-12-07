@@ -119,11 +119,15 @@ const resumeTurn = () =>
     { id: 'a-partial', role: 'assistant', parts: [] }
   ] as unknown as PreparedChatRun['rawMessages'])
 
-function fire(
+function testCfg(over: Partial<AiGatewayConfig> = {}): AiGatewayConfig {
+  return { port: 0, baseUrl: '', apiKey: 'x', model: 'm', ...over }
+}
+
+async function fire(
   onFinish: ReturnType<typeof makePersistOnFinish>,
   responseMessage: MailAgentUIMessage
 ): Promise<void> {
-  return onFinish({ responseMessage, isAborted: false } as unknown as Parameters<
+  await onFinish({ responseMessage, isAborted: false } as unknown as Parameters<
     typeof onFinish
   >[0])
 }
@@ -149,10 +153,12 @@ describe('makePersistOnFinish — skip the approval-paused partial (dogfood #3)'
   test('approval-requested responseMessage → NOT persisted, NOT captured', async () => {
     const persisted: PersistTurnInput[] = []
     const captured: PersistTurnInput[] = []
-    const cfg = {
-      persistTurn: (t: PersistTurnInput) => persisted.push(t),
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, freshTurn()), draftPending)
     expect(persisted).toHaveLength(0)
     expect(captured).toHaveLength(0)
@@ -160,7 +166,11 @@ describe('makePersistOnFinish — skip the approval-paused partial (dogfood #3)'
 
   test('complete responseMessage → persisted once with the user message', async () => {
     const persisted: PersistTurnInput[] = []
-    const cfg = { persistTurn: (t: PersistTurnInput) => persisted.push(t) } as AiGatewayConfig
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      }
+    })
     await fire(makePersistOnFinish(cfg, resumeTurn()), draftDone)
     expect(persisted).toHaveLength(1)
     expect(persisted[0].userMessage?.id).toBe('u1')
@@ -169,7 +179,11 @@ describe('makePersistOnFinish — skip the approval-paused partial (dogfood #3)'
 
   test('end-to-end HITL: initial pause + resume → persistTurn called EXACTLY once (no duplicate user)', async () => {
     const persisted: PersistTurnInput[] = []
-    const cfg = { persistTurn: (t: PersistTurnInput) => persisted.push(t) } as AiGatewayConfig
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      }
+    })
     // Phase 1 — initial request finishes at the approval gate (skip).
     await fire(makePersistOnFinish(cfg, freshTurn()), draftPending)
     // Phase 2 — user approved → resume finishes with the executed draft (persist).
@@ -182,7 +196,11 @@ describe('makePersistOnFinish — skip the approval-paused partial (dogfood #3)'
 
   test('plain text turn is unaffected (still persisted)', async () => {
     const persisted: PersistTurnInput[] = []
-    const cfg = { persistTurn: (t: PersistTurnInput) => persisted.push(t) } as AiGatewayConfig
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      }
+    })
     await fire(makePersistOnFinish(cfg, freshTurn()), textOnly)
     expect(persisted).toHaveLength(1)
     expect(persisted[0].responseMessage.id).toBe('a-text')
@@ -219,11 +237,13 @@ describe('makePersistOnFinish — Part B cross-surface side effects', () => {
   test('finding 1 — a renderer reject tombstones the guard (rejectApproval called), turn still persists', async () => {
     const persisted: PersistTurnInput[] = []
     const rejected: string[] = []
-    const cfg = {
+    const cfg = testCfg({
       serverResumeEnabled: true,
-      persistTurn: (t: PersistTurnInput) => persisted.push(t),
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
       rejectApproval: (tc: string) => rejected.push(tc)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun(rejectedResumeRaw)), rejectDone)
     expect(rejected).toEqual(['t2'])
     expect(persisted).toHaveLength(1) // the denial reply is a real turn — still persisted
@@ -231,10 +251,10 @@ describe('makePersistOnFinish — Part B cross-surface side effects', () => {
 
   test('finding 1 — flag OFF → no tombstone even with a rejected part (byte-identical)', async () => {
     const rejected: string[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       rejectApproval: (tc: string) => rejected.push(tc)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun(rejectedResumeRaw)), rejectDone)
     expect(rejected).toHaveLength(0)
   })
@@ -245,11 +265,13 @@ describe('makePersistOnFinish — Part B cross-surface side effects', () => {
   test('finding 1 — a reject that RE-PAUSES on another approval still tombstones the rejected one', async () => {
     const persisted: PersistTurnInput[] = []
     const rejected: string[] = []
-    const cfg = {
+    const cfg = testCfg({
       serverResumeEnabled: true,
-      persistTurn: (t: PersistTurnInput) => persisted.push(t),
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
       rejectApproval: (tc: string) => rejected.push(tc)
-    } as AiGatewayConfig
+    })
     // history: approval A rejected in-app; responseMessage: the resume immediately asks approval B.
     const rejAThenRaw = [
       USER,
@@ -286,11 +308,13 @@ describe('makePersistOnFinish — Part B cross-surface side effects', () => {
   test('finding 2 — E_APPROVAL_USED in the audit (lost the approve race) → NOT persisted', async () => {
     const persisted: PersistTurnInput[] = []
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       serverResumeEnabled: true,
-      persistTurn: (t: PersistTurnInput) => persisted.push(t),
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     const run = makeRun(resumeTurn().rawMessages, { auditEntries: [approvalUsedAudit('t2')] })
     await fire(makePersistOnFinish(cfg, run), draftDone)
     expect(persisted).toHaveLength(0) // the winning surface already persisted the authoritative turn
@@ -299,7 +323,11 @@ describe('makePersistOnFinish — Part B cross-surface side effects', () => {
 
   test('finding 2 — flag OFF → E_APPROVAL_USED audit does NOT skip persist (byte-identical)', async () => {
     const persisted: PersistTurnInput[] = []
-    const cfg = { persistTurn: (t: PersistTurnInput) => persisted.push(t) } as AiGatewayConfig
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      }
+    })
     const run = makeRun(resumeTurn().rawMessages, { auditEntries: [approvalUsedAudit('t2')] })
     await fire(makePersistOnFinish(cfg, run), draftDone)
     expect(persisted).toHaveLength(1)
@@ -308,11 +336,13 @@ describe('makePersistOnFinish — Part B cross-surface side effects', () => {
   test('finding 3 — a resume that RE-PAUSES re-stashes the next approval (no persist)', async () => {
     const persisted: PersistTurnInput[] = []
     const stash = new ApprovalRunStash()
-    const cfg = {
+    const cfg = testCfg({
       serverResumeEnabled: true,
       approvalStash: stash,
-      persistTurn: (t: PersistTurnInput) => persisted.push(t)
-    } as AiGatewayConfig
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      }
+    })
     // A resume whose responseMessage is ITSELF paused at the next approval gate (draftPending).
     const run = makeRun(resumeTurn().rawMessages, {
       originalBody: { messages: [USER], model: 'claude-sonnet-4-6', sessionId: 42 }
@@ -355,7 +385,7 @@ describe('makePersistOnFinish — pause branch runs BOTH hooks (R2-3 redact + Pa
     } as unknown as ApprovalRunStash
     const paused: MailAgentUIMessage[] = []
     const persisted: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: (t: PersistTurnInput) => {
         persisted.push(t)
       },
@@ -366,7 +396,7 @@ describe('makePersistOnFinish — pause branch runs BOTH hooks (R2-3 redact + Pa
       serverResumeEnabled: true,
       approvalStash: proxiedStash,
       ...overrides
-    } as AiGatewayConfig
+    })
     return { cfg, log, stash, paused, persisted, getCapturedToken: () => capturedToken }
   }
 
@@ -449,11 +479,13 @@ describe('makePersistOnFinish — serverResumeEnabled gates the cross-surface se
   test('finding 1 under serverResumeEnabled (islandAgentEnabled ABSENT) — reject still tombstones', async () => {
     const persisted: PersistTurnInput[] = []
     const rejected: string[] = []
-    const cfg = {
+    const cfg = testCfg({
       serverResumeEnabled: true,
-      persistTurn: (t: PersistTurnInput) => persisted.push(t),
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
       rejectApproval: (tc: string) => rejected.push(tc)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun(rejectedResumeRaw)), rejectDone)
     expect(rejected).toEqual(['t2'])
     expect(persisted).toHaveLength(1)
@@ -461,10 +493,12 @@ describe('makePersistOnFinish — serverResumeEnabled gates the cross-surface se
 
   test('finding 2 under serverResumeEnabled (islandAgentEnabled ABSENT) — E_APPROVAL_USED still skips persist', async () => {
     const persisted: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       serverResumeEnabled: true,
-      persistTurn: (t: PersistTurnInput) => persisted.push(t)
-    } as AiGatewayConfig
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      }
+    })
     const run = makeRun(resumeTurn().rawMessages, { auditEntries: [approvalUsedAudit('t2')] })
     await fire(makePersistOnFinish(cfg, run), draftDone)
     expect(persisted).toHaveLength(0)
@@ -473,10 +507,12 @@ describe('makePersistOnFinish — serverResumeEnabled gates the cross-surface se
   test('BOTH gates off → byte-identical legacy behavior (no tombstone, persist proceeds)', async () => {
     const persisted: PersistTurnInput[] = []
     const rejected: string[] = []
-    const cfg = {
-      persistTurn: (t: PersistTurnInput) => persisted.push(t),
+    const cfg = testCfg({
+      persistTurn: (t: PersistTurnInput) => {
+        persisted.push(t)
+      },
       rejectApproval: (tc: string) => rejected.push(tc)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun(rejectedResumeRaw)), rejectDone)
     expect(rejected).toHaveLength(0)
     expect(persisted).toHaveLength(1)

@@ -35,22 +35,26 @@ function makeRun(over: Partial<PreparedChatRun> = {}): PreparedChatRun {
   }
 }
 
+function testCfg(over: Partial<AiGatewayConfig> = {}): AiGatewayConfig {
+  return { port: 0, baseUrl: '', apiKey: 'x', model: 'm', ...over }
+}
+
 // onFinish's argument carries more than these fields, but makePersistOnFinish only reads
 // responseMessage + isAborted + finishReason — so a narrowed literal cast keeps the test readable.
-function fire(
+async function fire(
   onFinish: ReturnType<typeof makePersistOnFinish>,
   args: { responseMessage: MailAgentUIMessage; isAborted: boolean; finishReason?: string }
 ): Promise<void> {
-  return onFinish(args as unknown as Parameters<typeof onFinish>[0])
+  await onFinish(args as unknown as Parameters<typeof onFinish>[0])
 }
 
 describe('makePersistOnFinish — M1c auto-capture trigger', () => {
   test('fires captureTurnMemory after persistTurn with the finished turn', async () => {
     const seen: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => seen.push(t)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
     expect(seen).toHaveLength(1)
     expect(seen[0].sessionId).toBe(42)
@@ -59,7 +63,7 @@ describe('makePersistOnFinish — M1c auto-capture trigger', () => {
   })
 
   test('flag-off (no captureTurnMemory) → no-op, onFinish still resolves', async () => {
-    const cfg = { persistTurn: () => {} } as AiGatewayConfig
+    const cfg = testCfg({ persistTurn: () => {} })
     await expect(
       fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
     ).resolves.toBeUndefined()
@@ -67,23 +71,23 @@ describe('makePersistOnFinish — M1c auto-capture trigger', () => {
 
   test('aborted turn → capture NOT fired', async () => {
     const seen: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => seen.push(t)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: true })
     expect(seen).toHaveLength(0)
   })
 
   test('red line — capture is never awaited: a pending capture promise does not block onFinish', async () => {
     let started = false
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: () => {
         started = true
         void new Promise(() => {}) // never-resolving fire-and-forget promise
       }
-    } as AiGatewayConfig
+    })
     // If onFinish awaited the capture, this would hang; it must resolve immediately.
     await expect(
       fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
@@ -92,12 +96,12 @@ describe('makePersistOnFinish — M1c auto-capture trigger', () => {
   })
 
   test('red line — a throwing capture callback does NOT break onFinish (try/catch guard)', async () => {
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: () => {
         throw new Error('capture boom')
       }
-    } as AiGatewayConfig
+    })
     await expect(
       fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
     ).resolves.toBeUndefined()
@@ -108,7 +112,7 @@ describe('makePersistOnFinish — P4 auto compact trigger', () => {
   test('runs after persist and memory capture with protocol preserved', async () => {
     const order: string[] = []
     const turns: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: async () => {
         order.push('persist')
       },
@@ -117,7 +121,7 @@ describe('makePersistOnFinish — P4 auto compact trigger', () => {
         order.push('auto')
         turns.push(turn)
       }
-    } as AiGatewayConfig
+    })
 
     await fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
 
@@ -131,13 +135,13 @@ describe('makePersistOnFinish — P4 auto compact trigger', () => {
 
   test('red line — pending auto compact work never blocks onFinish', async () => {
     let started = false
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       maybeAutoCompact: () => {
         started = true
         void new Promise(() => {})
       }
-    } as AiGatewayConfig
+    })
 
     await expect(
       fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
@@ -146,12 +150,12 @@ describe('makePersistOnFinish — P4 auto compact trigger', () => {
   })
 
   test('red line — throwing auto compact callback is swallowed', async () => {
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       maybeAutoCompact: () => {
         throw new Error('auto compact boom')
       }
-    } as AiGatewayConfig
+    })
 
     await expect(
       fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
@@ -160,12 +164,12 @@ describe('makePersistOnFinish — P4 auto compact trigger', () => {
 
   test('aborted turn does not trigger auto compact', async () => {
     let calls = 0
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       maybeAutoCompact: () => {
         calls += 1
       }
-    } as AiGatewayConfig
+    })
 
     await fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: true })
     expect(calls).toBe(0)
@@ -213,12 +217,12 @@ describe('makePersistOnFinish — 07-15 lane C capture ↔ explicit-edit mutual 
   test('a successful agent_memory_update THIS turn skips captureTurnMemory (persistTurn still fires)', async () => {
     const persisted: PersistTurnInput[] = []
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: (t: PersistTurnInput) => {
         persisted.push(t)
       },
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     const run = makeRun({ auditEntries: [memoryUpdateEntry('ok')] })
     await fire(makePersistOnFinish(cfg, run), { responseMessage: asst, isAborted: false })
     expect(persisted).toHaveLength(1)
@@ -227,10 +231,10 @@ describe('makePersistOnFinish — 07-15 lane C capture ↔ explicit-edit mutual 
 
   test('a successful agent_profile_restore(doc_name=memory) THIS turn also skips capture', async () => {
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     const run = makeRun({ auditEntries: [profileRestoreEntry('memory', 'ok')] })
     await fire(makePersistOnFinish(cfg, run), { responseMessage: asst, isAborted: false })
     expect(captured).toHaveLength(0)
@@ -238,10 +242,10 @@ describe('makePersistOnFinish — 07-15 lane C capture ↔ explicit-edit mutual 
 
   test('agent_profile_restore targeting a NON-memory doc (rules/soul/agent/user) does NOT gate capture', async () => {
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     const run = makeRun({ auditEntries: [profileRestoreEntry('rules', 'ok')] })
     await fire(makePersistOnFinish(cfg, run), { responseMessage: asst, isAborted: false })
     expect(captured).toHaveLength(1)
@@ -249,10 +253,10 @@ describe('makePersistOnFinish — 07-15 lane C capture ↔ explicit-edit mutual 
 
   test('a REJECTED/errored agent_memory_update does NOT gate capture (only status:"ok" counts)', async () => {
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     const run = makeRun({ auditEntries: [memoryUpdateEntry('error')] })
     await fire(makePersistOnFinish(cfg, run), { responseMessage: asst, isAborted: false })
     expect(captured).toHaveLength(1)
@@ -260,10 +264,10 @@ describe('makePersistOnFinish — 07-15 lane C capture ↔ explicit-edit mutual 
 
   test('a silent agent_profile_read this turn does NOT gate capture (only the two write tools do)', async () => {
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     const readEntry: GatewayToolAuditEntry = {
       toolUseId: 'tu1',
       toolName: 'agent_profile_read',
@@ -279,10 +283,10 @@ describe('makePersistOnFinish — 07-15 lane C capture ↔ explicit-edit mutual 
 
   test('no tool activity this turn (plain chat) does NOT gate capture', async () => {
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun()), { responseMessage: asst, isAborted: false })
     expect(captured).toHaveLength(1)
   })
@@ -299,12 +303,12 @@ describe('makePersistOnFinish — P2-2 finishReason=length skips capture', () =>
   test('finishReason=length → persistTurn fires (with the warning), captureTurnMemory does NOT', async () => {
     const persisted: PersistTurnInput[] = []
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: (t: PersistTurnInput) => {
         persisted.push(t)
       },
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun()), {
       responseMessage: asst,
       isAborted: false,
@@ -321,10 +325,10 @@ describe('makePersistOnFinish — P2-2 finishReason=length skips capture', () =>
 
   test('finishReason=stop (normal completion) still captures', async () => {
     const captured: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: () => {},
       captureTurnMemory: (t: PersistTurnInput) => captured.push(t)
-    } as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun()), {
       responseMessage: asst,
       isAborted: false,
@@ -341,14 +345,14 @@ describe('makePersistOnFinish — T4 群 speaker run 不捕获 memory', () => {
   test('groupSpeakerRun=true → captureTurnMemory 不调（persistTurn 照走）；false / 缺省 → 仍捕获（对照）', async () => {
     const captured: PersistTurnInput[] = []
     const persisted: PersistTurnInput[] = []
-    const cfg = {
+    const cfg = testCfg({
       persistTurn: (t: PersistTurnInput) => {
         persisted.push(t)
       },
       captureTurnMemory: (t: PersistTurnInput) => {
         captured.push(t)
       }
-    } as unknown as AiGatewayConfig
+    })
     await fire(makePersistOnFinish(cfg, makeRun({ groupSpeakerRun: true })), {
       responseMessage: asst,
       isAborted: false,
