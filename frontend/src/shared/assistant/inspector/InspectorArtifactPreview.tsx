@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -39,6 +39,8 @@ export interface InspectorArtifactPreviewProps {
   readonly expanded?: boolean | undefined
   readonly onToggleExpand?: (() => void) | undefined
 }
+
+const STREAM_SRCDOC_THROTTLE_MS = 350
 
 function isElectronPreviewAvailable(): boolean {
   return isElectronIpcAvailable()
@@ -200,6 +202,59 @@ export function InspectorArtifactPreview({
       (typeof liveHtmlFileQ.data?.content === 'string' ? liveHtmlFileQ.data.content : '')
     : (typeof liveTextQ.data?.markdown === 'string' && liveTextQ.data.markdown) ||
       activeContentFallback
+
+  const isStreamingSrcDoc = isHtmlArtifact && activeFileId == null && previewUrl === null
+  const [throttledSrcDoc, setThrottledSrcDoc] = useState<{
+    readonly artifactId: string
+    readonly content: string
+  }>(() => ({ artifactId: artifact.id, content: effectiveContent }))
+  const lastSrcDocCommitRef = useRef(0)
+
+  if (throttledSrcDoc.artifactId !== artifact.id) {
+    setThrottledSrcDoc({ artifactId: artifact.id, content: effectiveContent })
+  } else if (
+    isStreamingSrcDoc &&
+    throttledSrcDoc.content.length === 0 &&
+    effectiveContent.length > 0
+  ) {
+    setThrottledSrcDoc({ artifactId: artifact.id, content: effectiveContent })
+  }
+
+  useEffect(() => {
+    if (!isStreamingSrcDoc) {
+      lastSrcDocCommitRef.current = 0
+      return
+    }
+    if (throttledSrcDoc.artifactId !== artifact.id) return
+    if (throttledSrcDoc.content === effectiveContent) {
+      lastSrcDocCommitRef.current = effectiveContent.length > 0 ? Date.now() : 0
+      return
+    }
+    const elapsed =
+      lastSrcDocCommitRef.current === 0
+        ? STREAM_SRCDOC_THROTTLE_MS
+        : Date.now() - lastSrcDocCommitRef.current
+    const delay = Math.max(0, STREAM_SRCDOC_THROTTLE_MS - elapsed)
+    const timer = window.setTimeout(() => {
+      lastSrcDocCommitRef.current = Date.now()
+      setThrottledSrcDoc({ artifactId: artifact.id, content: effectiveContent })
+    }, delay)
+    return (): void => {
+      window.clearTimeout(timer)
+    }
+  }, [
+    artifact.id,
+    effectiveContent,
+    isStreamingSrcDoc,
+    throttledSrcDoc.artifactId,
+    throttledSrcDoc.content
+  ])
+
+  const liveSrcDoc = isStreamingSrcDoc
+    ? throttledSrcDoc.artifactId === artifact.id
+      ? throttledSrcDoc.content
+      : effectiveContent
+    : effectiveContent
 
   const copyPayload =
     artifact.kind === 'plan' && artifact.plan
@@ -732,7 +787,7 @@ export function InspectorArtifactPreview({
                 <iframe
                   key={previewUrl ?? 'srcdoc'}
                   title={artifact.title}
-                  {...(previewUrl !== null ? { src: previewUrl } : { srcDoc: effectiveContent })}
+                  {...(previewUrl !== null ? { src: previewUrl } : { srcDoc: liveSrcDoc })}
                   sandbox={HTML_PREVIEW_SANDBOX}
                   className={cn(
                     'min-h-[360px] flex-1 bg-white',

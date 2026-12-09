@@ -1,12 +1,70 @@
 import { useMemo } from 'react'
 import { MessagePrimitive, useAuiState, type TextMessagePartProps } from '@assistant-ui/react'
 
+import { partAwaitsApproval } from '@shared/assistant/runtime/toolPhase'
 import type { TurnStagePart } from '@shared/assistant/runtime/useTurnStage'
-import { segmentAssistantParts } from '@shared/assistant/tools/generic/turnProcessSegments'
+import { ApprovalDeck } from '@shared/assistant/tools/generic/ApprovalDeck'
+import {
+  segmentAssistantParts,
+  type AssistantPartSegment
+} from '@shared/assistant/tools/generic/turnProcessSegments'
 import { TurnProcessGroup } from '@shared/assistant/tools/generic/TurnProcessGroup'
 
 function DefaultPlainText({ text }: TextMessagePartProps): React.JSX.Element {
   return <p style={{ whiteSpace: 'pre-line' }}>{text}</p>
+}
+
+type RenderSegment =
+  | AssistantPartSegment
+  | {
+      readonly kind: 'approval-deck'
+      readonly key: string
+      readonly indices: readonly number[]
+    }
+
+function isPendingApprovalSegment(
+  seg: AssistantPartSegment | undefined,
+  parts: readonly TurnStagePart[]
+): seg is { readonly kind: 'single'; readonly index: number } {
+  if (!seg || seg.kind !== 'single') return false
+  const part = parts[seg.index]
+  return part !== undefined && part.type === 'tool-call' && partAwaitsApproval(part)
+}
+
+function groupContiguousApprovals(
+  segments: readonly AssistantPartSegment[],
+  parts: readonly TurnStagePart[]
+): RenderSegment[] {
+  const grouped: RenderSegment[] = []
+  let i = 0
+  while (i < segments.length) {
+    const seg = segments[i]
+    if (!seg) break
+    if (isPendingApprovalSegment(seg, parts)) {
+      const indices: number[] = [seg.index]
+      let j = i + 1
+      while (j < segments.length) {
+        const nextSeg = segments[j]
+        if (!isPendingApprovalSegment(nextSeg, parts)) break
+        indices.push(nextSeg.index)
+        j += 1
+      }
+      if (indices.length >= 2) {
+        grouped.push({
+          kind: 'approval-deck',
+          key: `approval-deck-${indices[0]}`,
+          indices
+        })
+      } else {
+        grouped.push(seg)
+      }
+      i = j
+      continue
+    }
+    grouped.push(seg)
+    i += 1
+  }
+  return grouped
 }
 
 export interface AssistantPartsProps {
@@ -15,15 +73,23 @@ export interface AssistantPartsProps {
 
 /**
  * Drop-in wrapper over `MessagePrimitive.Parts` that groups contiguous pre-answer reasoning +
- * read/search tool calls into `TurnProcessGroup` timelines while delegating simple turns straight
- * to `MessagePrimitive.Parts`.
+ * read/search tool calls into `TurnProcessGroup` timelines and contiguous pending approvals
+ * (`>= 2`) into a stacked `ApprovalDeck` while delegating simple turns straight to
+ * `MessagePrimitive.Parts`.
  */
 export function AssistantParts({ components }: AssistantPartsProps): React.JSX.Element {
   const parts = useAuiState((s) => s.message.parts) as readonly TurnStagePart[]
 
-  const segments = useMemo(() => segmentAssistantParts(parts), [parts])
+  const segments = useMemo(
+    () => groupContiguousApprovals(segmentAssistantParts(parts), parts),
+    [parts]
+  )
   const hasProcessGroup = useMemo(
     () => segments.some((seg) => seg.kind === 'process'),
+    [segments]
+  )
+  const hasApprovalDeck = useMemo(
+    () => segments.some((seg) => seg.kind === 'approval-deck'),
     [segments]
   )
 
@@ -35,7 +101,7 @@ export function AssistantParts({ components }: AssistantPartsProps): React.JSX.E
     return components.Text ? components : { ...components, Text: DefaultPlainText }
   }, [components])
 
-  if (parts.length === 0 || !hasProcessGroup) {
+  if (parts.length === 0 || (!hasProcessGroup && !hasApprovalDeck)) {
     return <MessagePrimitive.Parts components={components} />
   }
 
@@ -47,6 +113,12 @@ export function AssistantParts({ components }: AssistantPartsProps): React.JSX.E
             key={seg.key}
             foldableIndices={seg.foldableIndices}
             hasFollowingContent={seg.hasFollowingContent}
+            partComponents={effectiveComponents}
+          />
+        ) : seg.kind === 'approval-deck' ? (
+          <ApprovalDeck
+            key={seg.key}
+            indices={seg.indices}
             partComponents={effectiveComponents}
           />
         ) : (

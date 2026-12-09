@@ -414,6 +414,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  -electron-corner-smoothing: system-ui;
   opacity: 0;
   transform: translateX(-4px);
   transition:
@@ -460,6 +461,7 @@
   width: min(var(--app-drawer-w, 392px), calc(100vw - 48px));
   background: rgb(var(--ink-1));
   box-shadow: var(--pop-shadow);
+  -electron-corner-smoothing: system-ui;
   transform: translateX(-100%);
   visibility: hidden;
   transition:

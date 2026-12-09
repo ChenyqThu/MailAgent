@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 
+import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import type { CompactMessageMetadata } from '../../../ai-gateway/compactSelect'
 
 export interface CompactCardData {
@@ -49,11 +50,11 @@ export function CompactCard({ data }: { data: CompactCardData }): React.JSX.Elem
           {t('chat.compact.reason')}: {t(`chat.compact.reasonValue.${metadata.reason}`)}
         </span>
       </div>
-      {expanded && (
-        <pre className="scrollbar-thin mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-ink-3 p-2 font-sans text-aux text-ink-fg-1">
+      <CollapsibleRegion expanded={expanded} unmountOnExit bodyClassName="pt-2">
+        <pre className="scrollbar-thin max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-ink-3 p-2 font-sans text-aux text-ink-fg-1">
           {data.summary}
         </pre>
-      )}
+      </CollapsibleRegion>
     </div>
   )
 }

@@ -28,6 +28,7 @@ import { Check, ChevronDown, Loader2, ShieldQuestion, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
+import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
@@ -226,7 +227,9 @@ export function CardDetails({
           <ChevronDown size={12} strokeWidth={2} />
         </motion.span>
       </button>
-      {open ? <div id={detailsId}>{children}</div> : null}
+      <CollapsibleRegion expanded={open} id={detailsId} unmountOnExit>
+        {children}
+      </CollapsibleRegion>
     </>
   )
 }
@@ -310,27 +313,29 @@ export function ApprovalActions({
               {t('chat.approvalShell.actionFailed', { error })}
             </div>
           )}
-          {rejectReason && reasonOpen && (
-            <div className="mb-2">
-              <label className="mb-1 block text-meta text-ink-fg-3" htmlFor={reasonId}>
-                {t('chat.approvalShell.rejectReasonLabel')}
-              </label>
-              <textarea
-                id={reasonId}
-                rows={2}
-                autoFocus
-                value={reasonText}
-                maxLength={APPROVAL_REASON_MAX_CHARS}
-                onChange={(e) => setReasonText(e.target.value)}
-                placeholder={t('chat.approvalShell.rejectReasonPlaceholder')}
-                className={cn(
-                  'w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5',
-                  'text-aux text-ink-fg placeholder:text-ink-fg-3',
-                  'focus:border-ink-border focus:outline-none'
-                )}
-              />
-            </div>
-          )}
+          <CollapsibleRegion
+            expanded={Boolean(rejectReason && reasonOpen)}
+            unmountOnExit
+            bodyClassName="mb-2"
+          >
+            <label className="mb-1 block text-meta text-ink-fg-3" htmlFor={reasonId}>
+              {t('chat.approvalShell.rejectReasonLabel')}
+            </label>
+            <textarea
+              id={reasonId}
+              rows={2}
+              autoFocus
+              value={reasonText}
+              maxLength={APPROVAL_REASON_MAX_CHARS}
+              onChange={(e) => setReasonText(e.target.value)}
+              placeholder={t('chat.approvalShell.rejectReasonPlaceholder')}
+              className={cn(
+                'w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5',
+                'text-aux text-ink-fg placeholder:text-ink-fg-3',
+                'focus:border-ink-border focus:outline-none'
+              )}
+            />
+          </CollapsibleRegion>
           <div className="flex items-center justify-end gap-2">
             {rejectReason && reasonOpen ? (
               <button

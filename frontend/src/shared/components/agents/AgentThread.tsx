@@ -111,6 +111,7 @@ export function AgentThread({
             // 窄浮窗/抽屉里 composer 的 edge-light 外扩（inset:-glow）+ strands banner 任何溢出都会触发
             // 横向滚动条（dogfood 反馈）。显式 hidden 根治，且裁掉的只是远端很淡的外发光。
             'scrollbar-thin relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth px-4 pt-4',
+            !isEmpty && 'chat-viewport-fade',
             // 空态：welcome + composer 整组垂直居中（"new chat"）。Strands 现是 AgentWelcome 文案上方的
             // 独立装饰块（跟随 greetings，无需适配各容器尺寸），composer 在原居中位置不下移。
             isEmpty && 'justify-center'

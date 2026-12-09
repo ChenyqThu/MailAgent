@@ -7,8 +7,11 @@
 // "the AI wants to run X, authorize"). `emptyState` shows when there are no
 // messages. assistant-ui's Viewport owns auto-scroll, matching legacy behavior.
 
-import { ThreadPrimitive } from '@assistant-ui/react'
+import { ThreadPrimitive, useAuiState } from '@assistant-ui/react'
+import { ArrowDown } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
+import { cn } from '@shared/lib/cn'
 import { ThreadComposer } from './composer'
 import { ThreadReadOnlyContext } from './threadReadOnlyContext'
 import { AssistantMessage, EditComposer, SystemMessage, UserMessage } from './message'
@@ -32,25 +35,52 @@ const THREAD_MESSAGE_COMPONENTS = {
   SystemMessage
 }
 
+function AssistantScrollToBottom(): React.JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <ThreadPrimitive.ScrollToBottom asChild>
+      <button
+        type="button"
+        aria-label={t('agentView.scrollToBottom')}
+        className="absolute bottom-3 left-1/2 z-10 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--hairline)] bg-ink-2 text-ink-fg-1 shadow-md transition-colors duration-fast hover:bg-ink-3 disabled:invisible"
+      >
+        <ArrowDown size={16} strokeWidth={2} />
+      </button>
+    </ThreadPrimitive.ScrollToBottom>
+  )
+}
+
 export function AssistantThread({
   pendingSlot,
   emptyState,
   readOnly = false
 }: AssistantThreadProps): React.JSX.Element {
+  const isEmpty = useAuiState((s) => s.thread.messages.length === 0)
   return (
     // 0804 dogfood 1d — ThreadReadOnlyContext carries `readOnly` down to the per-message
     // FollowupSuggestions mounted inside AssistantMessage (message.tsx); the thread-level chip
     // row + its own `!readOnly &&` gate that used to live here are gone (see message.tsx).
     <ThreadReadOnlyContext.Provider value={readOnly}>
-      <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col bg-ink-1 text-ink-fg">
-        <ThreadPrimitive.Viewport className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
-          <ThreadPrimitive.Empty>{emptyState}</ThreadPrimitive.Empty>
-          <ThreadPrimitive.Messages components={THREAD_MESSAGE_COMPONENTS} />
-          {pendingSlot}
-          <ThreadPrimitive.If empty={false}>
-            <div className="min-h-2 shrink-0" />
-          </ThreadPrimitive.If>
-        </ThreadPrimitive.Viewport>
+      <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col bg-ink-1 text-ink-fg">
+        <ThreadPrimitive.ViewportProvider>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <ThreadPrimitive.Viewport
+              turnAnchor="top"
+              className={cn(
+                'scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto scroll-smooth px-4 py-4',
+                !isEmpty && 'chat-viewport-fade'
+              )}
+            >
+              <ThreadPrimitive.Empty>{emptyState}</ThreadPrimitive.Empty>
+              <ThreadPrimitive.Messages components={THREAD_MESSAGE_COMPONENTS} />
+              {pendingSlot}
+              <ThreadPrimitive.If empty={false}>
+                <div className="min-h-2 shrink-0" />
+              </ThreadPrimitive.If>
+            </ThreadPrimitive.Viewport>
+            <AssistantScrollToBottom />
+          </div>
+        </ThreadPrimitive.ViewportProvider>
         {!readOnly && <ThreadComposer />}
       </ThreadPrimitive.Root>
     </ThreadReadOnlyContext.Provider>

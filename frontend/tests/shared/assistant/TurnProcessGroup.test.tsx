@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AssistantRuntimeProvider, MessagePrimitive, ThreadPrimitive } from '@assistant-ui/react'
 import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk'
 
@@ -162,6 +162,136 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
 
     fireEvent.click(showAllBtn)
     await waitFor(() => expect(screen.getByText('first-hidden')).toBeTruthy())
+  })
+
+  test('renders borderless hairline rail without heavy box or competing shimmer inside group', async () => {
+    const runningTurn = [
+      USER,
+      {
+        id: 'a1',
+        role: 'assistant',
+        parts: [
+          { type: 'text', text: '先核对历史告警邮件。' },
+          { type: 'reasoning', text: 'checking inbox', state: 'done' },
+          {
+            type: 'tool-email_search_fulltext',
+            toolCallId: 't1',
+            state: 'input-available',
+            input: { query: 'redis timeout' }
+          }
+        ]
+      }
+    ]
+    render(<Harness status="streaming" messages={runningTurn} />)
+
+    const group = await waitFor(() => screen.getByTestId('turn-process-group'))
+    expect(group.className).not.toContain('bg-ink-2')
+    expect(group.className).not.toContain('rounded-lg')
+    expect(group.querySelector('.shimmer-text')).toBeNull()
+    expect(group.querySelector('.border-l.border-ink-border-soft')).toBeTruthy()
+    expect(group.querySelectorAll('.timeline-step-enter').length).toBe(3)
+    expect(screen.getByText('先核对历史告警邮件。')).toBeTruthy()
+  })
+
+  test('runs FLIP eviction ghost + WAAPI glide on live step increment when motion is allowed', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+          onchange: null
+        }) as unknown as MediaQueryList
+    )
+    const cancelSpy = vi.fn()
+    const animateSpy = vi.fn(() => ({ cancel: cancelSpy }) as unknown as Animation)
+    const origAnimate = Element.prototype.animate
+    Element.prototype.animate = animateSpy
+
+    try {
+      const threeSteps = [
+        USER,
+        {
+          id: 'a1',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'tool-email_search_fulltext',
+              toolCallId: 't1',
+              state: 'output-available',
+              input: { query: 'evicted-step' },
+              output: { items: [] }
+            },
+            { type: 'tool-email_get', toolCallId: 't2', state: 'output-available', input: {}, output: {} },
+            {
+              type: 'tool-kos_query',
+              toolCallId: 't3',
+              state: 'input-available',
+              input: { q: 'step-3' }
+            }
+          ]
+        }
+      ]
+
+      const { rerender } = render(
+        <Harness status="streaming" messages={threeSteps} Assistant={AgentAssistantMessage} />
+      )
+      await waitFor(() => expect(screen.getByText('evicted-step')).toBeTruthy())
+      expect(animateSpy).not.toHaveBeenCalled()
+
+      const fourSteps = [
+        USER,
+        {
+          id: 'a1',
+          role: 'assistant',
+          parts: [
+            {
+              type: 'tool-email_search_fulltext',
+              toolCallId: 't1',
+              state: 'output-available',
+              input: { query: 'evicted-step' },
+              output: { items: [] }
+            },
+            { type: 'tool-email_get', toolCallId: 't2', state: 'output-available', input: {}, output: {} },
+            { type: 'tool-email_body', toolCallId: 't3', state: 'output-available', input: {}, output: {} },
+            {
+              type: 'tool-kos_query',
+              toolCallId: 't4',
+              state: 'input-available',
+              input: { q: 'step-4' }
+            }
+          ]
+        }
+      ]
+
+      rerender(
+        <Harness status="streaming" messages={fourSteps} Assistant={AgentAssistantMessage} />
+      )
+
+      await waitFor(() => expect(screen.getByText('展开全部 4 步')).toBeTruthy())
+      expect(animateSpy).toHaveBeenCalled()
+      const firstCall = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions]
+      expect(firstCall[0]).toEqual([
+        { transform: expect.stringMatching(/^translateY\(\d+px\)$/) },
+        { transform: 'translateY(0)' }
+      ])
+      expect(firstCall[1]).toMatchObject({ duration: 250 })
+
+      // Ghost clears after 180ms so the evicted step leaves the live DOM cleanly.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 220))
+      })
+      expect(screen.queryByText('evicted-step')).toBeNull()
+      expect(screen.getByText('step-4')).toBeTruthy()
+    } finally {
+      Element.prototype.animate = origAnimate
+      vi.unstubAllGlobals()
+    }
   })
 
   test('keeps TurnProcessGroup exported', () => {

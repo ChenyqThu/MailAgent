@@ -20,12 +20,26 @@
 // theme / 离线 lang pack 用的增强项. 想加后续 `import code from
 // '@streamdown/code'` 再传 plugins 即可.
 
-import { useMemo, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { Globe } from 'lucide-react'
 import { Streamdown, type Components, type StreamdownTranslations, type UrlTransform } from 'streamdown'
 // Streamdown 的 caret + 控件样式需要它的 keyframes/样式。一次性全局引入 (Vite 去重)。
 import 'streamdown/styles.css'
+
+import {
+  AlluviumRevealLedger,
+  createAlluviumMarkdownComponents,
+  splitStreamingMarkdownBlocks
+} from '@shared/assistant/components/alluviumStream'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 
 interface Props {
   text: string
@@ -84,6 +98,33 @@ const STREAMDOWN_ZH_TRANSLATIONS: Partial<StreamdownTranslations> = {
   tableFormatTsv: 'TSV'
 }
 
+interface SettledMarkdownBlockProps {
+  block: string
+  urlTransform?: UrlTransform
+  components?: Components
+}
+
+const SettledMarkdownBlock = memo(function SettledMarkdownBlock({
+  block,
+  urlTransform,
+  components
+}: SettledMarkdownBlockProps): React.ReactElement {
+  return (
+    <div className="alluvium-settled-block">
+      <Streamdown
+        mode="static"
+        parseIncompleteMarkdown
+        isAnimating={false}
+        translations={STREAMDOWN_ZH_TRANSLATIONS}
+        urlTransform={urlTransform}
+        components={components}
+      >
+        {block}
+      </Streamdown>
+    </div>
+  )
+})
+
 export function TranslatedBody({
   text,
   streaming = false,
@@ -92,6 +133,14 @@ export function TranslatedBody({
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const browserLabel = t('chat.inspector.openInBuiltInBrowser')
+  const reduceMotion = useReducedMotion()
+  const [ledger] = useState(() => new AlluviumRevealLedger())
+
+  useEffect(() => {
+    if (!streaming) {
+      ledger.reset()
+    }
+  }, [streaming, ledger])
 
   const components = useMemo<Components | undefined>(() => {
     if (!onOpenLinkInBrowser) return undefined
@@ -141,31 +190,62 @@ export function TranslatedBody({
     return { a: AnchorWithBrowser }
   }, [browserLabel, onOpenLinkInBrowser])
 
-  // 流式体验: parseIncompleteMarkdown 让未闭合标记 (**/```/#) 中途自动补全 (闭合
-  // 即定稿, 无字面量闪烁); 定稿后切 static 让历史消息走稳定整段渲染。
-  //
-  // 🔴 这一层**没有**任何流式动效, 正文就是 Streamdown 的默认渲染 —— 对齐 beUI
-  // streaming-response（其正文是一行裸的 `{children}`）。0805 整体退役了 0804 引入的
-  // 单推进头 mask reveal: 补偿层在 Streamdown 每轮重解析时会把已显示的文本重新裹回
-  // visibility:hidden 再扫一遍, 正是 owner 报的「重复刷文字」。观感责任全部落在网关
-  // 的到达节奏上（ai-gateway/chatRun.ts 的 smoothStream）。红线见 motion-gsap.md
-  // §9.2: 不要再往这一层加逐字/逐块动画。
-  //
-  // 注: 此前"流式整段重复/交错"并非渲染层问题 —— 根因是 ElectronApi.subscribe()
-  // 反订阅失效致 `chat:stream` listener 泄漏 → 每 chunk 投递两次 → 渲染层
-  // `content += delta` 追加两次 (详见 ElectronApi.ts 注释)。
+  const split = useMemo(
+    () => (streaming ? splitStreamingMarkdownBlocks(text) : null),
+    [streaming, text]
+  )
+  const activeBlockIndex = split ? split.settledBlocks.length : 0
+
+  const alluviumComponents = useMemo<Components | undefined>(
+    () =>
+      streaming
+        ? createAlluviumMarkdownComponents(components, ledger, activeBlockIndex, reduceMotion)
+        : undefined,
+    [streaming, components, ledger, activeBlockIndex, reduceMotion]
+  )
+
+  if (!streaming || !split) {
+    return (
+      <div className="mail-body break-words">
+        <Streamdown
+          mode="static"
+          parseIncompleteMarkdown
+          isAnimating={false}
+          translations={STREAMDOWN_ZH_TRANSLATIONS}
+          urlTransform={urlTransform}
+          components={components}
+        >
+          {text}
+        </Streamdown>
+      </div>
+    )
+  }
+
+  const { settledBlocks, activeBlock } = split
+
   return (
-    <div className="mail-body break-words">
-      <Streamdown
-        mode={streaming ? 'streaming' : 'static'}
-        parseIncompleteMarkdown
-        isAnimating={streaming}
-        translations={STREAMDOWN_ZH_TRANSLATIONS}
-        urlTransform={urlTransform}
-        components={components}
-      >
-        {text}
-      </Streamdown>
+    <div className="mail-body break-words space-y-4">
+      {settledBlocks.map((block, index) => (
+        <SettledMarkdownBlock
+          key={index}
+          block={block}
+          urlTransform={urlTransform}
+          components={components}
+        />
+      ))}
+      {(activeBlock.length > 0 || settledBlocks.length === 0) && (
+        <Streamdown
+          key={`active-${settledBlocks.length}-${reduceMotion ? 'reduced' : 'animated'}`}
+          mode="streaming"
+          parseIncompleteMarkdown
+          isAnimating
+          translations={STREAMDOWN_ZH_TRANSLATIONS}
+          urlTransform={urlTransform}
+          components={alluviumComponents}
+        >
+          {activeBlock}
+        </Streamdown>
+      )}
     </div>
   )
 }

@@ -6,6 +6,9 @@
 export const EASE_OUT = [0.16, 1, 0.3, 1] as const
 export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const
 export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const
+export const EASE_CDS_OUT = [0.165, 0.84, 0.44, 1] as const
+export const EASE_CDS_SNAP = [0.32, 0.72, 0, 1] as const
+export const EASE_CDS_OVERSHOOT = [0.34, 1.3, 0.64, 1] as const
 
 /** EASE_OUT 的 CSS 字符串形式，供内联 transition 使用。 */
 export const EASE_OUT_CSS = 'cubic-bezier(0.16, 1, 0.3, 1)'

@@ -314,47 +314,78 @@ function AssistantChatModalInner(): React.JSX.Element {
   // sidebar 切换（visible 不变）不重播，保持顺滑换 className（不重挂 body）。clearProps 复原 inline transform，
   // 不干扰 sidebar 的布局宽度 / 拖拽。reduce 直达终态。
   const reduce = useReducedMotion()
+  const [closing, setClosing] = useState(false)
+  const [prevVisible, setPrevVisible] = useState(visible)
+  if (prevVisible !== visible) {
+    setPrevVisible(visible)
+    setClosing(!visible && !reduce)
+  } else if (reduce && closing) {
+    setClosing(false)
+  }
+
   useGSAP(
     () => {
       const el = rootRef.current
-      if (!el || !visible) return
-      if (reduce) {
-        gsap.set(el, { opacity: 1, x: 0, y: 0, scale: 1 })
+      if (!el) return
+      gsap.killTweensOf(el)
+      if (visible) {
+        if (reduce) {
+          gsap.set(el, { clearProps: 'opacity,transform' })
+          return
+        }
+        const from = sidebar ? { opacity: 0, x: 28 } : { opacity: 0, y: 12, scale: 0.97 }
+        gsap.fromTo(el, from, {
+          opacity: 1,
+          x: 0,
+          y: 0,
+          scale: 1,
+          duration: DUR.base,
+          clearProps: 'opacity,transform'
+        })
         return
       }
-      const from = sidebar ? { opacity: 0, x: 28 } : { opacity: 0, y: 12, scale: 0.97 }
-      gsap.fromTo(el, from, {
-        opacity: 1,
-        x: 0,
-        y: 0,
-        scale: 1,
-        duration: DUR.base,
-        clearProps: 'opacity,transform'
+      if (reduce || !closing) {
+        gsap.set(el, { clearProps: 'opacity,transform' })
+        return
+      }
+      const to = sidebar ? { opacity: 0, x: 28 } : { opacity: 0, y: 12, scale: 0.97 }
+      gsap.to(el, {
+        ...to,
+        duration: 0.16,
+        ease: 'power2.in',
+        onComplete: () => {
+          gsap.set(el, { clearProps: 'opacity,transform' })
+          setClosing(false)
+        }
       })
     },
     // 只依赖 visible（sidebar 故意不入 deps：切模式不重播入场）。
     { dependencies: [visible] }
   )
 
+  const isShown = visible || closing
   // 容器：minimised → hidden（保状态、零 flow 占位 → FAB 显）；floating → fixed 右下卡片（脱流，不挤压）；
   // sidebar → 内嵌 flex 列（在 master-detail 行内挤压正文）+ 左缘可调宽。
-  const wrapperClass = !visible
+  const wrapperClass = !isShown
     ? 'hidden'
-    : sidebar
-      ? // 侧边态：与 AIChatPanel 一致用 glass-panel（侧面板玻璃），不再孤立 bg-ink-1
-        'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)] glass-panel'
-      : cn(
-          // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
-          // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
-          // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
-          'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
-          // 浮窗态：用 glass-pop（浮层材质，与 popover/menu 同档；2026-08-05 起该配方是不透明
-          // 实色，不再自带 blur —— 见 index.css .glass-pop / DESIGN.md §18.1 C10），保留圆角。
-          // 投影由 `.glass-pop` 的 --pop-shadow 提供 —— authored 规则排在 `@tailwind utilities`
-          // 之后，同特异度源码序胜，原先并挂的 `shadow-[…]` 从来没生效过（死类，08-05 删）。
-          // 主题 v3 C8/批 4: 浮层档圆角 rounded-2xl(16) → --r-pop(14)，与其自述「popover/menu 同档」一致
-          'rounded-[var(--r-pop)] glass-pop'
-        )
+    : cn(
+        sidebar
+          ? // 侧边态：与 AIChatPanel 一致用 glass-panel（侧面板玻璃），不再孤立 bg-ink-1
+            'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)] glass-panel'
+          : cn(
+              // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
+              // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
+              // 模型 chip/发送），32rem 留出的余量配合 ModelPicker chip 的 min-w-0 收缩才够用。
+              'fixed bottom-8 right-5 z-40 flex h-[min(40rem,calc(100vh-7.5rem))] w-[min(32rem,calc(100vw-2.5rem))] flex-col',
+              // 浮窗态：用 glass-pop（浮层材质，与 popover/menu 同档；2026-08-05 起该配方是不透明
+              // 实色，不再自带 blur —— 见 index.css .glass-pop / DESIGN.md §18.1 C10），保留圆角。
+              // 投影由 `.glass-pop` 的 --pop-shadow 提供 —— authored 规则排在 `@tailwind utilities`
+              // 之后，同特异度源码序胜，原先并挂的 `shadow-[…]` 从来没生效过（死类，08-05 删）。
+              // 主题 v3 C8/批 4: 浮层档圆角 rounded-2xl(16) → --r-pop(14)，与其自述「popover/menu 同档」一致
+              'rounded-[var(--r-pop)] glass-pop electron-squircle'
+            ),
+        closing && 'pointer-events-none'
+      )
 
   return (
     <InspectorProvider sessionKey={`modal:${chat.activeSessionId ?? 'new'}`} shortcutEnabled={visible}>
@@ -363,7 +394,7 @@ function AssistantChatModalInner(): React.JSX.Element {
         role="dialog"
         aria-label={t('chat.modal.title')}
         className={cn('overflow-hidden', wrapperClass)}
-        style={sidebar && visible ? { width: sidebarWidth } : undefined}
+        style={sidebar && isShown ? { width: sidebarWidth } : undefined}
       >
       {/* sidebar 左缘可调宽手柄（仅 sidebar + 展开时）。细条 w-1，col-resize cursor，z-50 接 mousedown。 */}
       {sidebar && visible && (

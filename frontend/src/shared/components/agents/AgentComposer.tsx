@@ -539,7 +539,10 @@ export function AgentComposer({
             ComposerFrame 的 min-w-0 → 工具条 → 各 picker 包裹层的 min-w-0。 */}
         <BorderGlow
           borderRadius={16}
-          glowRadius={20}
+          glowRadius={16}
+          fillOpacity={0.18}
+          glowIntensity={0.45}
+          edgeSensitivity={42}
           className="w-full [&>.rb-border-glow-inner]:min-w-0"
         >
           {/* issue #61 Lane 3 (A2) — one wrapper carries BOTH file entry points: the Dropzone

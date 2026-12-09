@@ -43,6 +43,7 @@ import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { Checkbox } from '@shared/components/ui/checkbox'
+import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { ApprovalActions } from '@shared/assistant/tools/_cardShell'
 import {
   fetchPendingApproval,
@@ -315,29 +316,32 @@ export function PendingApprovalPanel({
                 ? t('agents.custom.runs.editParamsClose')
                 : t('agents.custom.runs.editParams')}
             </button>
-            {editOpen && (
-              <div className="mt-1.5 space-y-2 rounded-md border border-ink-border-soft bg-ink-1/60 px-2.5 py-2">
-                <div className="text-meta text-ink-fg-3">
-                  {t('agents.custom.runs.editParamsHint')}
-                </div>
-                {rows.map((row) => (
-                  <label key={row.name} className="block">
-                    <span className="mb-0.5 block font-mono text-micro text-ink-fg-3">
-                      {row.name}
-                    </span>
-                    <textarea
-                      rows={row.kind === 'list' ? 2 : 3}
-                      value={editValues[row.name] ?? row.initial}
-                      onChange={(e) => setEditValues({ ...editValues, [row.name]: e.target.value })}
-                      className={cn(
-                        'w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5',
-                        'text-aux text-ink-fg focus:border-ink-border focus:outline-none'
-                      )}
-                    />
-                  </label>
-                ))}
+            <CollapsibleRegion
+              key={pending.approvalId}
+              expanded={editOpen}
+              unmountOnExit
+              bodyClassName="mt-1.5 space-y-2 rounded-md border border-ink-border-soft bg-ink-1/60 px-2.5 py-2"
+            >
+              <div className="text-meta text-ink-fg-3">
+                {t('agents.custom.runs.editParamsHint')}
               </div>
-            )}
+              {rows.map((row) => (
+                <label key={row.name} className="block">
+                  <span className="mb-0.5 block font-mono text-micro text-ink-fg-3">
+                    {row.name}
+                  </span>
+                  <textarea
+                    rows={row.kind === 'list' ? 2 : 3}
+                    value={editValues[row.name] ?? row.initial}
+                    onChange={(e) => setEditValues({ ...editValues, [row.name]: e.target.value })}
+                    className={cn(
+                      'w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5',
+                      'text-aux text-ink-fg focus:border-ink-border focus:outline-none'
+                    )}
+                  />
+                </label>
+              ))}
+            </CollapsibleRegion>
           </div>
         )}
         {rememberToolAvailable && (

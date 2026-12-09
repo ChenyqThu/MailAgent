@@ -137,4 +137,101 @@ describe('segmentAssistantParts', () => {
       { kind: 'single', index: 5 }
     ])
   })
+
+  test('folds short pre-tool narration into a single process segment without splitting', () => {
+    const parts: TurnStagePart[] = [
+      textPart('让我先搜索相关邮件。'),
+      readTool('email_search_fulltext'),
+      textPart('找到两封候选邮件，继续读取正文。'),
+      { type: 'step-start' },
+      readTool('email_body'),
+      textPart('以下是完整的总结回答。')
+    ]
+    expect(segmentAssistantParts(parts)).toEqual([
+      { kind: 'process', key: 'process-0', foldableIndices: [0, 1, 2, 4], hasFollowingContent: true },
+      { kind: 'single', index: 5 }
+    ])
+  })
+
+  test('never folds standalone short text without following foldable tools or reasoning', () => {
+    const standalone: TurnStagePart[] = [textPart('好的，没问题。')]
+    expect(segmentAssistantParts(standalone)).toEqual([{ kind: 'single', index: 0 }])
+
+    const beforeRichCard: TurnStagePart[] = [
+      readTool('email_get'),
+      textPart('我起草了如下回复：'),
+      readTool('email_draft_reply')
+    ]
+    expect(segmentAssistantParts(beforeRichCard)).toEqual([
+      { kind: 'process', key: 'process-0', foldableIndices: [0], hasFollowingContent: true },
+      { kind: 'single', index: 1 },
+      { kind: 'single', index: 2 }
+    ])
+  })
+
+  test('never folds long prose or structured markdown (code fence, heading, GFM table)', () => {
+    const longProse = '这是一段很长的过渡说明文字'.repeat(15)
+    const partsLong: TurnStagePart[] = [
+      readTool('email_search_fulltext'),
+      textPart(longProse),
+      readTool('email_body'),
+      textPart('Done.')
+    ]
+    expect(segmentAssistantParts(partsLong)).toEqual([
+      { kind: 'process', key: 'process-0', foldableIndices: [0], hasFollowingContent: true },
+      { kind: 'single', index: 1 },
+      { kind: 'process', key: 'process-2', foldableIndices: [2], hasFollowingContent: true },
+      { kind: 'single', index: 3 }
+    ])
+
+    const structuredCases = [
+      '```ts\nconst x = 1\n```',
+      '~~~bash\necho hi\n~~~',
+      '## 中间结论\n先看重点',
+      '| 指标 | 数值 |\n| --- | --- |\n| P99 | 12ms |'
+    ]
+    for (const structured of structuredCases) {
+      const parts: TurnStagePart[] = [
+        readTool('email_search_fulltext'),
+        textPart(structured),
+        readTool('email_body'),
+        textPart('Final.')
+      ]
+      expect(segmentAssistantParts(parts)).toEqual([
+        { kind: 'process', key: 'process-0', foldableIndices: [0], hasFollowingContent: true },
+        { kind: 'single', index: 1 },
+        { kind: 'process', key: 'process-2', foldableIndices: [2], hasFollowingContent: true },
+        { kind: 'single', index: 3 }
+      ])
+    }
+  })
+
+  test('folds superseded earlier plan_update calls into process while keeping latest plan_update single', () => {
+    const parts: TurnStagePart[] = [
+      readTool('plan_update'),
+      readTool('email_search_fulltext'),
+      readTool('plan_update'),
+      readTool('email_body'),
+      readTool('plan_update'),
+      textPart('任务已完成。')
+    ]
+    expect(segmentAssistantParts(parts)).toEqual([
+      { kind: 'process', key: 'process-0', foldableIndices: [0, 1, 2, 3], hasFollowingContent: true },
+      { kind: 'single', index: 4 },
+      { kind: 'single', index: 5 }
+    ])
+  })
+
+  test('keeps errored earlier plan_update visible as single even when a newer plan_update exists', () => {
+    const parts: TurnStagePart[] = [
+      readTool('plan_update', { isError: true, result: { error: 'invalid' } }),
+      readTool('email_get'),
+      readTool('plan_update')
+    ]
+    expect(segmentAssistantParts(parts)).toEqual([
+      { kind: 'single', index: 0 },
+      { kind: 'process', key: 'process-1', foldableIndices: [1], hasFollowingContent: true },
+      { kind: 'single', index: 2 }
+    ])
+  })
 })

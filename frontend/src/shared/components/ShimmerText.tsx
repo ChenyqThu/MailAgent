@@ -36,6 +36,46 @@ export function ShimmerText({
   className?: string
 }): React.ReactElement {
   const reduce = useReducedMotion()
+  const winRef = React.useRef<HTMLSpanElement>(null)
+  const hiRef = React.useRef<HTMLSpanElement>(null)
+
+  React.useEffect(() => {
+    if (reduce) return
+    const durationMs = shiny ? 2600 : 1800
+    const collectAnimations = (): Animation[] => {
+      const anims: Animation[] = []
+      for (const el of [winRef.current, hiRef.current]) {
+        if (el && typeof el.getAnimations === 'function') {
+          anims.push(...el.getAnimations())
+        }
+      }
+      return anims
+    }
+    const syncPhase = (resume: boolean): void => {
+      const anims = collectAnimations()
+      const phase = performance.now() % durationMs
+      for (const anim of anims) {
+        anim.currentTime = phase
+        if (resume) anim.play?.()
+      }
+    }
+    if (typeof document !== 'undefined' && document.hidden) {
+      for (const anim of collectAnimations()) anim.pause?.()
+    } else {
+      syncPhase(false)
+    }
+    if (typeof document === 'undefined') return
+    const onVisibilityChange = (): void => {
+      if (document.hidden) {
+        for (const anim of collectAnimations()) anim.pause?.()
+      } else {
+        syncPhase(true)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [reduce, shiny])
+
   // reduce：静态实色文字（无动效），始终可读。
   if (reduce) {
     return (
@@ -54,8 +94,10 @@ export function ShimmerText({
       )}
     >
       <span className="shimmer-text-base">{text}</span>
-      <span className="shimmer-text-win" aria-hidden="true">
-        <span className="shimmer-text-hi">{text}</span>
+      <span ref={winRef} className="shimmer-text-win" aria-hidden="true">
+        <span ref={hiRef} className="shimmer-text-hi">
+          {text}
+        </span>
       </span>
     </span>
   )

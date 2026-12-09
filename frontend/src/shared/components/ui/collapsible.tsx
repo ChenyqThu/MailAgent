@@ -20,9 +20,13 @@
 // 确认的（位移 0px、padding 残高 0px），没有落成常驻 Playwright 回归。改这个文件
 // 时如果动了盒模型层级，请重新手工量一次。
 
+import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { cn } from '@shared/lib/cn'
+
+const COLLAPSE_EXIT_MS = 220
 
 interface ChevronProps {
   expanded: boolean
@@ -67,6 +71,8 @@ interface RegionProps {
   /** 内容间距（padding）放这里 —— **不要**放在折叠区的兄弟节点上，
    *  margin 没法跟着高度过渡，展开瞬间会硬跳。 */
   bodyClassName?: string
+  /** 折叠动画结束后卸载 children（reduced-motion 下同步卸载）。默认 false 保持恒挂载。 */
+  unmountOnExit?: boolean
   /** 独立内容块（如设置页 Advanced 面板）可传 'region' 补语义；
    *  传了就要一并给 aria-label / aria-labelledby，否则无名 region 反而是噪音。 */
   role?: string
@@ -76,9 +82,7 @@ interface RegionProps {
 
 /** 折叠区正文 —— 高度 + 透明度过渡，reduced-motion 下自动归零。
  *
- *  内容**恒挂载**（不是 `{cond && ...}`）—— 卸载的子树没法做退场动画。想省
- *  掉展开才需要的开销（例如缩略图 IPC）请在数据层用 `expanded` 门控，别靠
- *  卸载 DOM。
+ *  默认内容恒挂载；传 `unmountOnExit` 时在 220ms 折叠过渡完成后卸载子树（reduced-motion 下同步卸载）。
  */
 export function CollapsibleRegion({
   expanded,
@@ -86,10 +90,30 @@ export function CollapsibleRegion({
   id,
   className,
   bodyClassName,
+  unmountOnExit = false,
   role,
   'aria-labelledby': ariaLabelledBy,
   'aria-label': ariaLabel
 }: RegionProps): React.ReactElement {
+  const reduce = useReducedMotion()
+  const [present, setPresent] = useState(expanded)
+
+  if (unmountOnExit) {
+    if (expanded && !present) {
+      setPresent(true)
+    } else if (!expanded && reduce && present) {
+      setPresent(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!unmountOnExit || expanded || reduce || !present) return
+    const timer = window.setTimeout(() => setPresent(false), COLLAPSE_EXIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [unmountOnExit, expanded, reduce, present])
+
+  const showChildren = !unmountOnExit || expanded || (!reduce && present)
+
   return (
     <div
       id={id}
@@ -100,7 +124,7 @@ export function CollapsibleRegion({
       // （HTML 里任何值都算 true）。
       inert={!expanded || undefined}
       className={cn(
-        'grid transition-[grid-template-rows] duration-base ease-standard',
+        'grid transition-[grid-template-rows] duration-base ease-[var(--ease-cds-out)]',
         'motion-reduce:transition-none',
         expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         className
@@ -115,12 +139,12 @@ export function CollapsibleRegion({
           裁掉后不留痕。 */}
       <div
         className={cn(
-          'overflow-hidden min-h-0 transition-opacity duration-base ease-standard',
+          'overflow-hidden min-h-0 transition-opacity duration-base ease-[var(--ease-cds-out)]',
           'motion-reduce:transition-none',
           expanded ? 'opacity-100' : 'opacity-0'
         )}
       >
-        <div className={bodyClassName}>{children}</div>
+        <div className={bodyClassName}>{showChildren ? children : null}</div>
       </div>
     </div>
   )

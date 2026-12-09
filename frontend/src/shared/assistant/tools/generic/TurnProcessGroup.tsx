@@ -1,20 +1,98 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
-import { ShimmerText } from '@shared/components/ShimmerText'
 import { deriveToolPhase, isToolPhaseSettled } from '@shared/assistant/runtime/toolPhase'
 import { extractReasoningHeading } from '@shared/assistant/runtime/reasoningSummary'
 import type { TurnStagePart } from '@shared/assistant/runtime/useTurnStage'
 import { narrateToolCall, summarizeToolActions } from '@shared/assistant/tools/toolNarration'
+import { ProcessTimelineContext } from './processTimelineContext'
 import { formatToolDuration, useToolElapsed } from './useToolElapsed'
 
 const MAX_LIVE_VISIBLE_STEPS = 3
+const FLIP_GLIDE_MS = 250
+const GHOST_CLEAR_MS = 180
 
-/** Leaf timer isolating 100ms clock ticks from the timeline container. */
+interface EvictedGhostState {
+  readonly indices: readonly number[]
+  readonly id: number
+}
+
+const EMPTY_GHOST: EvictedGhostState = { indices: [], id: 0 }
+
+function indicesEqual(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+/**
+ * Rolling-window FLIP glide: when live steps overflow `MAX_LIVE_VISIBLE_STEPS` and a single step
+ * is evicted from the front of the window, temporarily render it in a fading ghost layer above the
+ * live list and WAAPI-glide the remaining steps upward from `translateY(h)` to `translateY(0)`.
+ * Inactive on initial mount and under `prefers-reduced-motion`.
+ */
+function useRollingStepGlide(
+  visibleIndices: readonly number[],
+  hideOlderLiveSteps: boolean
+): {
+  readonly ghostIndices: readonly number[]
+  readonly ghostRef: React.RefObject<HTMLDivElement | null>
+  readonly glideRef: React.RefObject<HTMLDivElement | null>
+} {
+  const reduce = useReducedMotion()
+  const ghostRef = useRef<HTMLDivElement | null>(null)
+  const glideRef = useRef<HTMLDivElement | null>(null)
+
+  const [prevVisible, setPrevVisible] = useState<readonly number[]>(visibleIndices)
+  const [ghost, setGhost] = useState<EvictedGhostState>(EMPTY_GHOST)
+
+  if (!indicesEqual(prevVisible, visibleIndices)) {
+    const evicted =
+      !reduce && hideOlderLiveSteps && prevVisible.length > 0 && visibleIndices.length > 0
+        ? prevVisible.filter((idx) => !visibleIndices.includes(idx))
+        : []
+    setPrevVisible(visibleIndices)
+    if (evicted.length === 1) {
+      setGhost({ indices: evicted, id: ghost.id + 1 })
+    } else if (ghost.indices.length > 0) {
+      setGhost(EMPTY_GHOST)
+    }
+  } else if ((reduce || !hideOlderLiveSteps) && ghost.indices.length > 0) {
+    setGhost(EMPTY_GHOST)
+  }
+
+  useLayoutEffect(() => {
+    if (reduce || ghost.indices.length === 0) return
+    const h = ghostRef.current?.offsetHeight || 28
+    const anim = glideRef.current?.animate?.(
+      [{ transform: `translateY(${h}px)` }, { transform: 'translateY(0)' }],
+      { duration: FLIP_GLIDE_MS, easing: 'cubic-bezier(0.19, 1, 0.22, 1)' }
+    )
+    const timer = window.setTimeout(() => {
+      setGhost(EMPTY_GHOST)
+    }, GHOST_CLEAR_MS)
+    return (): void => {
+      window.clearTimeout(timer)
+      anim?.cancel?.()
+    }
+  }, [ghost, reduce])
+
+  return {
+    ghostIndices: reduce ? [] : ghost.indices,
+    ghostRef,
+    glideRef
+  }
+}
+
+/** Leaf timer recording run duration silently while active and rendering only the static settled
+ *  total so `TurnPresence` above stays the sole live stopwatch. */
 function TurnProcessElapsed({
   live,
   title
@@ -23,7 +101,7 @@ function TurnProcessElapsed({
   title: string
 }): React.JSX.Element | null {
   const elapsed = useToolElapsed(live)
-  if (elapsed === null) return null
+  if (live || elapsed === null) return null
   return (
     <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3" title={title}>
       {formatToolDuration(elapsed)}
@@ -65,9 +143,10 @@ export interface TurnProcessGroupProps {
 }
 
 /**
- * Unified pre-answer process timeline combining interleaved reasoning blocks and silent read/search
- * tools into one calm collapsible container. Expands while active (capped to latest 3 steps by
- * default) and auto-collapses to a concise 1-line summary once final prose starts or the turn ends.
+ * Borderless pre-answer process timeline combining interleaved reasoning, brief pre-tool
+ * narration, superseded plan updates, and silent read/search tools along a single vertical rail.
+ * Expands while active (capped to latest 3 steps with FLIP rolling eviction) and auto-collapses
+ * to a concise 1-line summary once final prose starts or the turn ends.
  */
 export function TurnProcessGroup({
   foldableIndices,
@@ -116,17 +195,19 @@ export function TurnProcessGroup({
     [foldableIndices, hideOlderLiveSteps]
   )
 
+  const { ghostIndices, ghostRef, glideRef } = useRollingStepGlide(
+    visibleIndices,
+    hideOlderLiveSteps
+  )
+
   return (
-    <div
-      data-testid="turn-process-group"
-      className="my-1.5 min-w-0 overflow-hidden rounded-lg border border-[var(--hairline)] bg-ink-2"
-    >
+    <div data-testid="turn-process-group" className="my-1 min-w-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={contentId}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors duration-fast hover:bg-ink-3"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-fast hover:bg-ink-3/60"
       >
         <ChevronRight
           size={13}
@@ -135,36 +216,59 @@ export function TurnProcessGroup({
             open && 'rotate-90'
           )}
         />
-        <span className="min-w-0 flex-1 truncate text-aux">
-          {running ? (
-            <ShimmerText text={liveSummary} className="text-aux" />
-          ) : (
-            <span className="text-aux text-ink-fg-2" title={settledSummary}>
-              {settledSummary}
-            </span>
-          )}
-        </span>
+        {running ? (
+          <span className="min-w-0 truncate text-aux text-ink-fg-3" title={liveSummary}>
+            {liveSummary}
+          </span>
+        ) : (
+          <span className="min-w-0 truncate text-aux text-ink-fg-2" title={settledSummary}>
+            {settledSummary}
+          </span>
+        )}
         <TurnProcessElapsed live={running} title={t('chat.toolStep.duration')} />
       </button>
 
-      <CollapsibleRegion
-        expanded={open}
-        id={contentId}
-        bodyClassName="space-y-1 border-t border-[var(--hairline)] px-2.5 py-1.5"
-      >
-        {hideOlderLiveSteps && (
-          <button
-            type="button"
-            onClick={() => setShowAllLive(true)}
-            className="mb-1 text-aux text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1"
-          >
-            {t('chat.processTimeline.showAllSteps', { count: foldableIndices.length })}
-          </button>
-        )}
-        {visibleIndices.map((idx) => (
-          <MessagePrimitive.PartByIndex key={`proc-${idx}`} index={idx} components={partComponents} />
-        ))}
-      </CollapsibleRegion>
+      <ProcessTimelineContext.Provider value={true}>
+        <CollapsibleRegion
+          expanded={open}
+          id={contentId}
+          bodyClassName="ml-2 border-l border-ink-border-soft pl-3 py-1 space-y-1"
+        >
+          {hideOlderLiveSteps && (
+            <button
+              type="button"
+              onClick={() => setShowAllLive(true)}
+              className="mb-1 text-aux text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1"
+            >
+              {t('chat.processTimeline.showAllSteps', { count: foldableIndices.length })}
+            </button>
+          )}
+          <div className="relative">
+            {ghostIndices.length > 0 && (
+              <div
+                ref={ghostRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 opacity-0 transition-opacity duration-150"
+              >
+                {ghostIndices.map((idx) => (
+                  <MessagePrimitive.PartByIndex
+                    key={`ghost-${idx}`}
+                    index={idx}
+                    components={partComponents}
+                  />
+                ))}
+              </div>
+            )}
+            <div ref={glideRef} className="space-y-1">
+              {visibleIndices.map((idx) => (
+                <div key={`proc-${idx}`} className="timeline-step-enter">
+                  <MessagePrimitive.PartByIndex index={idx} components={partComponents} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </CollapsibleRegion>
+      </ProcessTimelineContext.Provider>
     </div>
   )
 }

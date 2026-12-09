@@ -219,7 +219,7 @@ export function UserMessage(): React.JSX.Element {
         // overflow-wrap:anywhere — 与 AgentMessage.tsx 的用户气泡同规: 长 URL 是单个无空格
         // token, 不给断点就会撑破 max-w-[80%] 横向溢出。两处气泡是同一缺陷的两份副本, 改一处
         // 必改另一处(该文件顶部注释已记过这两个 surface 容易分叉)。
-        <div className="max-w-[80%] rounded-2xl rounded-br-md bg-[rgb(var(--c-accent))] px-3.5 py-2 text-body leading-relaxed text-[rgb(var(--c-accent-fg))] shadow-sm [overflow-wrap:anywhere]">
+        <div className="chat-user-enter max-w-[80%] rounded-2xl rounded-br-md bg-[rgb(var(--c-accent))] px-3.5 py-2 text-body leading-relaxed text-[rgb(var(--c-accent-fg))] shadow-sm [overflow-wrap:anywhere]">
           <UserMessageBody />
         </div>
       )}
@@ -235,7 +235,7 @@ export function UserMessage(): React.JSX.Element {
  *  non-vision model 400ing on an image file part — looked like the answer silently vanished. The
  *  gateway already forwards the real error text (server.ts onError); surface it, plus a plain-words
  *  hint when the conversation carries image attachments (no provider capability table yet — batch 2). */
-function AssistantMessageError(): React.JSX.Element | null {
+export function AssistantMessageError(): React.JSX.Element | null {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const error = useAuiState((s) =>
@@ -313,7 +313,7 @@ export function AssistantMessage(): React.JSX.Element {
           <MessagePrimitive.Error>
             <AssistantMessageError />
           </MessagePrimitive.Error>
-          <AssistantActionBar />
+          <AssistantActionBar inlineOnHover />
         </div>
       )}
       {/* 0804 dogfood 1d — follow-up chips moved out of the thread-level row (above the composer)

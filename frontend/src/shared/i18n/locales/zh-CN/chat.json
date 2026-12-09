@@ -253,6 +253,8 @@
     "planCard": {
       "title": "计划",
       "invalid": "无法显示这条已保存的计划。",
+      "updatedStep": "更新执行计划（{done}/{total}）",
+      "completedFolded": "已完成前 {count} 步",
       "status": {
         "pending": "待处理",
         "in_progress": "进行中",
@@ -260,6 +262,15 @@
         "blocked": "受阻",
         "unavailable": "不可用"
       }
+    },
+    "approvalDeck": {
+      "counter": "待审批 ({current} / {total})",
+      "prev": "上一项",
+      "next": "下一项"
+    },
+    "pagination": {
+      "loadOlder": "加载更早消息",
+      "loadingOlder": "正在加载…"
     },
     "agentCallCard": {
       "title": "调用 Custom Agent",

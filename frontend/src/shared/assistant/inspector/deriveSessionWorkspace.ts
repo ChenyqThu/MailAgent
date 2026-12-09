@@ -13,6 +13,7 @@ import {
   extractToolCall,
   nonEmptyStr,
   parseArgsObject,
+  parsePartialArgsObject,
   positiveInt,
   type SessionWorkspaceSnapshot,
   toSafeVirtualPath,
@@ -49,6 +50,17 @@ export const EMPTY_WORKSPACE_SNAPSHOT: SessionWorkspaceSnapshot = Object.freeze(
 
 const MD_LINK_RE = /\[([^\]\n]+)\]\(([^)\s]+)\)/g
 const BARE_URL_RE = /\bhttps?:\/\/[^\s<>()[\]"']+/g
+const STREAMABLE_ARTIFACT_TOOLS = new Set([
+  'artifact_write',
+  'artifact_build_omada',
+  'library_write',
+  'library_append',
+  'file_write',
+  'email_draft_reply',
+  'email_draft_compose',
+  'email_draft_update',
+  'report_write'
+])
 
 /**
  * Pure real-time derivation of the 5 Session Workspace Inspector panels from live or persisted
@@ -131,7 +143,12 @@ export function deriveSessionWorkspace(
 
       const tc = extractToolCall(rawPart, `m${msgIdx}-p${partIdx}`)
       if (!tc) continue
-      const argsObj = parseArgsObject(tc.args, tc.argsText)
+      const parsedArgs = parseArgsObject(tc.args, tc.argsText)
+      const argsObj =
+        (parsedArgs === null || Object.keys(parsedArgs).length === 0) &&
+        STREAMABLE_ARTIFACT_TOOLS.has(tc.toolName)
+          ? (parsePartialArgsObject(tc.args, tc.argsText) ?? parsedArgs)
+          : parsedArgs
       const resObj = asRecord(tc.result)
       const mcp = prettifyMcpToolName(tc.toolName)
       collectors.recordConnectorCall(tc.toolName, mcp)

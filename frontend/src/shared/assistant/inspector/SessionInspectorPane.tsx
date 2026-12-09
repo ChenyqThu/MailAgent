@@ -120,13 +120,18 @@ function InspectorSection({
   )
 }
 
+const INSPECTOR_EXIT_MS = 200
+type InspectorTransitionPhase = 'entering' | 'open' | 'closing'
+
 function SessionInspectorOpenPane({
   inspector,
   presentation,
+  phase,
   className
 }: {
   readonly inspector: SessionInspectorContextValue
   readonly presentation: 'push' | 'overlay'
+  readonly phase: InspectorTransitionPhase
   readonly className?: string
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -602,21 +607,40 @@ function SessionInspectorOpenPane({
     </div>
   )
 
+  const isClosing = phase === 'closing'
+  const isEntering = phase === 'entering'
+
   const paneBody = (
     <aside
       ref={asideRef}
       data-testid="session-inspector-pane"
       aria-label={t('chat.inspector.title')}
-      style={useCustomPushWidth && customWidth !== null ? { width: customWidth } : undefined}
+      style={
+        !isClosing && useCustomPushWidth && customWidth !== null
+          ? { width: customWidth }
+          : undefined
+      }
       className={cn(
         'relative flex min-h-0 flex-col',
-        !reduce && !useCustomPushWidth && 'transition-[width] duration-base ease-standard',
-        paneWidthClass,
-        presentation === 'push' ? 'h-full shrink-0 items-stretch py-3 pl-1 pr-4' : 'relative z-10 h-full',
+        !reduce &&
+          (presentation === 'push' && !useCustomPushWidth
+            ? 'transition-[width,opacity,transform,padding] duration-[200ms] ease-[var(--ease-cds-snap)]'
+            : 'transition-[opacity,transform] duration-[200ms] ease-[var(--ease-cds-snap)]'),
+        isClosing && presentation === 'push' ? 'w-0 overflow-hidden px-0' : paneWidthClass,
+        presentation === 'push'
+          ? isClosing
+            ? 'h-full shrink-0 items-stretch py-3'
+            : 'h-full shrink-0 items-stretch py-3 pl-1 pr-4'
+          : 'relative z-10 h-full',
+        isClosing
+          ? 'pointer-events-none translate-x-4 opacity-0'
+          : isEntering
+            ? 'translate-x-3 opacity-0'
+            : 'translate-x-0 opacity-100',
         className
       )}
     >
-      {presentation === 'push' && activeArtifact !== null && (
+      {presentation === 'push' && activeArtifact !== null && !isClosing && (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -631,10 +655,19 @@ function SessionInspectorOpenPane({
 
   if (presentation === 'overlay') {
     return (
-      <div className="absolute inset-0 z-30 flex justify-end">
+      <div
+        className={cn(
+          'absolute inset-0 z-30 flex justify-end',
+          isClosing && 'pointer-events-none'
+        )}
+      >
         <div
           aria-hidden="true"
-          className="flex-1 bg-ink-1/40"
+          className={cn(
+            'flex-1 bg-ink-1/40',
+            !reduce && 'transition-opacity duration-[200ms] ease-[var(--ease-cds-snap)]',
+            isClosing || isEntering ? 'opacity-0' : 'opacity-100'
+          )}
           onClick={() => inspector.setOpen(false)}
         />
         {paneBody}
@@ -657,11 +690,54 @@ export function SessionInspectorPane({
   readonly className?: string
 }): React.JSX.Element | null {
   const inspector = useSessionInspector()
-  if (!inspector || !inspector.open) return null
+  const reduce = useReducedMotion()
+  const isOpen = Boolean(inspector?.open)
+  const [present, setPresent] = useState(isOpen)
+  const [entered, setEntered] = useState(isOpen && reduce)
+
+  if (isOpen && !present) {
+    setPresent(true)
+    setEntered(reduce)
+  } else if (!isOpen && reduce && present) {
+    setPresent(false)
+    setEntered(false)
+  }
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (reduce || !present) return
+      const timer = window.setTimeout(() => {
+        setPresent(false)
+        setEntered(false)
+      }, INSPECTOR_EXIT_MS)
+      return () => window.clearTimeout(timer)
+    }
+    if (reduce) return
+    let innerRaf = 0
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        setEntered(true)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(outerRaf)
+      if (innerRaf) window.cancelAnimationFrame(innerRaf)
+    }
+  }, [isOpen, present, reduce])
+
+  if (!inspector || (!isOpen && (reduce || !present))) return null
+
+  const phase: InspectorTransitionPhase = !isOpen
+    ? 'closing'
+    : reduce || entered
+      ? 'open'
+      : 'entering'
+
   return (
     <SessionInspectorOpenPane
       inspector={inspector}
       presentation={presentation}
+      phase={phase}
       className={className}
     />
   )

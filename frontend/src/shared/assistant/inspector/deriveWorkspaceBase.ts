@@ -152,6 +152,155 @@ export function positiveInt(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
 }
 
+const PARTIAL_ARTIFACT_KEYS = new Set([
+  'slug',
+  'title',
+  'artifact_type',
+  'path',
+  'subject',
+  'to',
+  'change_note',
+  'html',
+  'content',
+  'markdown',
+  'body',
+  'body_markdown'
+])
+
+const HEX4_RE = /^[0-9a-fA-F]{4}$/
+
+function skipJsonWhitespace(src: string, start: number): number {
+  let i = start
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      i += 1
+    } else {
+      break
+    }
+  }
+  return i
+}
+
+function readJsonString(
+  src: string,
+  startQuoteIdx: number
+): { readonly value: string; readonly nextIdx: number; readonly closed: boolean } {
+  let i = startQuoteIdx + 1
+  let out = ''
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === '"') {
+      return { value: out, nextIdx: i + 1, closed: true }
+    }
+    if (ch === '\\') {
+      if (i + 1 >= src.length) {
+        return { value: out, nextIdx: src.length, closed: false }
+      }
+      const esc = src[i + 1]
+      switch (esc) {
+        case '"':
+          out += '"'
+          i += 2
+          break
+        case '\\':
+          out += '\\'
+          i += 2
+          break
+        case '/':
+          out += '/'
+          i += 2
+          break
+        case 'n':
+          out += '\n'
+          i += 2
+          break
+        case 'r':
+          out += '\r'
+          i += 2
+          break
+        case 't':
+          out += '\t'
+          i += 2
+          break
+        case 'b':
+          out += '\b'
+          i += 2
+          break
+        case 'f':
+          out += '\f'
+          i += 2
+          break
+        case 'u': {
+          if (i + 6 > src.length) {
+            return { value: out, nextIdx: src.length, closed: false }
+          }
+          const hex = src.slice(i + 2, i + 6)
+          if (HEX4_RE.test(hex)) {
+            out += String.fromCharCode(Number.parseInt(hex, 16))
+            i += 6
+          } else {
+            i += 2
+          }
+          break
+        }
+        default:
+          out += esc
+          i += 2
+          break
+      }
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return { value: out, nextIdx: src.length, closed: false }
+}
+
+function skipJsonValue(src: string, start: number): number {
+  let i = skipJsonWhitespace(src, start)
+  if (i >= src.length) return src.length
+  const ch = src[i]
+  if (ch === '"') {
+    return readJsonString(src, i).nextIdx
+  }
+  if (ch === '{' || ch === '[') {
+    let depth = 1
+    i += 1
+    while (i < src.length && depth > 0) {
+      const cur = src[i]
+      if (cur === '"') {
+        i = readJsonString(src, i).nextIdx
+      } else if (cur === '{' || cur === '[') {
+        depth += 1
+        i += 1
+      } else if (cur === '}' || cur === ']') {
+        depth -= 1
+        i += 1
+      } else {
+        i += 1
+      }
+    }
+    return i
+  }
+  while (i < src.length) {
+    const cur = src[i]
+    if (
+      cur === ',' ||
+      cur === '}' ||
+      cur === ']' ||
+      cur === ' ' ||
+      cur === '\t' ||
+      cur === '\n' ||
+      cur === '\r'
+    ) {
+      break
+    }
+    i += 1
+  }
+  return i
+}
+
 export function parseArgsObject(args: unknown, argsText: unknown): Record<string, unknown> | null {
   const obj = asRecord(args)
   if (obj) return obj
@@ -163,6 +312,59 @@ export function parseArgsObject(args: unknown, argsText: unknown): Record<string
     }
   }
   return null
+}
+
+/**
+ * Decode complete tool args or, while a streaming tool-call JSON object is still truncated,
+ * safely extract top-level string fields for known artifact/draft keys without throwing.
+ */
+export function parsePartialArgsObject(
+  args: unknown,
+  argsText: unknown
+): Record<string, unknown> | null {
+  const full = parseArgsObject(args, argsText)
+  if (full !== null && Object.keys(full).length > 0) return full
+  if (typeof argsText !== 'string') return full
+
+  const s = argsText.trim()
+  if (!s.startsWith('{')) return full
+
+  const extracted: Record<string, unknown> = {}
+  let found = 0
+  let i = 1
+
+  while (i < s.length) {
+    i = skipJsonWhitespace(s, i)
+    if (i >= s.length || s[i] === '}') break
+    if (s[i] === ',') {
+      i += 1
+      continue
+    }
+    if (s[i] !== '"') break
+
+    const keyRes = readJsonString(s, i)
+    i = keyRes.nextIdx
+    if (!keyRes.closed) break
+
+    i = skipJsonWhitespace(s, i)
+    if (i >= s.length || s[i] !== ':') break
+    i = skipJsonWhitespace(s, i + 1)
+    if (i >= s.length) break
+
+    if (s[i] === '"') {
+      const valRes = readJsonString(s, i)
+      i = valRes.nextIdx
+      if (PARTIAL_ARTIFACT_KEYS.has(keyRes.value)) {
+        extracted[keyRes.value] = valRes.value
+        found += 1
+      }
+      if (!valRes.closed) break
+    } else {
+      i = skipJsonValue(s, i)
+    }
+  }
+
+  return found > 0 ? extracted : full
 }
 
 /**

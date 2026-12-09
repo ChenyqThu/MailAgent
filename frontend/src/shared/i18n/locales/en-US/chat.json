@@ -253,6 +253,8 @@
     "planCard": {
       "title": "Plan",
       "invalid": "This saved plan could not be displayed.",
+      "updatedStep": "Updated plan ({done}/{total})",
+      "completedFolded": "{count} earlier steps completed",
       "status": {
         "pending": "Pending",
         "in_progress": "In progress",
@@ -260,6 +262,15 @@
         "blocked": "Blocked",
         "unavailable": "Unavailable"
       }
+    },
+    "approvalDeck": {
+      "counter": "Pending approval ({current} / {total})",
+      "prev": "Previous",
+      "next": "Next"
+    },
+    "pagination": {
+      "loadOlder": "Load earlier messages",
+      "loadingOlder": "Loading…"
     },
     "agentCallCard": {
       "title": "Custom agent call",

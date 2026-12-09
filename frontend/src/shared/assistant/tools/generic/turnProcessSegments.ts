@@ -48,11 +48,28 @@ export function isTransparentBridgePart(part: TurnStagePart): boolean {
   return false
 }
 
+const PRE_TOOL_NARRATION_MAX_CHARS = 140
+const MARKDOWN_HEADING_RE = /(?:^|\n)\s*#{1,6}\s/
+const GFM_TABLE_RE = /\|.*\|[\r\n]+\s*\|?[\s:-]+\|/
+
+function findLastPlanUpdateIndex(parts: readonly TurnStagePart[]): number {
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const part = parts[i]
+    if (part?.type === 'tool-call' && part.toolName === PLAN_UPDATE_TOOL_NAME) {
+      return i
+    }
+  }
+  return -1
+}
+
 /** True if this part belongs inside a unified pre-answer process timeline. Never folds visible
- *  errors, pending approvals, or registered A2UI write/artifact/plan cards. */
+ *  errors, pending approvals, or registered A2UI write/artifact/latest plan cards. Earlier
+ *  superseded `plan_update` calls fold cleanly into the timeline so only the latest stays live. */
 export function isFoldableProcessPart(
   part: TurnStagePart,
-  richCardNames: ReadonlySet<string> = RICH_CARD_TOOL_NAMES
+  richCardNames: ReadonlySet<string> = RICH_CARD_TOOL_NAMES,
+  index?: number,
+  lastPlanUpdateIndex?: number
 ): boolean {
   if (part.type === 'reasoning') {
     const hasText = typeof part.text === 'string' && part.text.trim().length > 0
@@ -64,10 +81,44 @@ export function isFoldableProcessPart(
     if (toolName === 'computer_use_run') {
       return !isComputerUseAttentionPart(part)
     }
+    if (
+      toolName === PLAN_UPDATE_TOOL_NAME &&
+      index !== undefined &&
+      lastPlanUpdateIndex !== undefined &&
+      index < lastPlanUpdateIndex
+    ) {
+      return !partAwaitsApproval(part) && deriveToolPhase(part) !== 'error'
+    }
     if (richCardNames.has(toolName)) return false
     if (partAwaitsApproval(part)) return false
     if (deriveToolPhase(part) === 'error') return false
     return true
+  }
+  return false
+}
+
+/** True when a brief, unstructured text part (<= 140 chars, no code fence / heading / table)
+ *  immediately precedes a foldable process step (past any transparent bridges), so transitional
+ *  narration stays inside the process timeline instead of splitting it into fragments. */
+export function isShortPreToolNarration(
+  parts: readonly TurnStagePart[],
+  index: number,
+  richCardNames: ReadonlySet<string> = RICH_CARD_TOOL_NAMES,
+  lastPlanUpdateIndex: number = findLastPlanUpdateIndex(parts)
+): boolean {
+  const part = parts[index]
+  if (!part || part.type !== 'text' || typeof part.text !== 'string') return false
+  const trimmed = part.text.trim()
+  if (trimmed.length === 0 || trimmed.length > PRE_TOOL_NARRATION_MAX_CHARS) return false
+  if (trimmed.includes('```') || trimmed.includes('~~~')) return false
+  if (MARKDOWN_HEADING_RE.test(trimmed)) return false
+  if (GFM_TABLE_RE.test(trimmed)) return false
+
+  for (let k = index + 1; k < parts.length; k += 1) {
+    const next = parts[k]
+    if (!next) break
+    if (isTransparentBridgePart(next)) continue
+    return isFoldableProcessPart(next, richCardNames, k, lastPlanUpdateIndex)
   }
   return false
 }
@@ -84,12 +135,17 @@ export function segmentAssistantParts(
   parts: readonly TurnStagePart[],
   richCardNames: ReadonlySet<string> = RICH_CARD_TOOL_NAMES
 ): AssistantPartSegment[] {
+  const lastPlanUpdateIndex = findLastPlanUpdateIndex(parts)
   const segments: AssistantPartSegment[] = []
   let i = 0
 
   while (i < parts.length) {
     const part = parts[i]
-    if (!part || !isFoldableProcessPart(part, richCardNames)) {
+    const canStart =
+      part !== undefined &&
+      (isFoldableProcessPart(part, richCardNames, i, lastPlanUpdateIndex) ||
+        isShortPreToolNarration(parts, i, richCardNames, lastPlanUpdateIndex))
+    if (!canStart) {
       segments.push({ kind: 'single', index: i })
       i += 1
       continue
@@ -102,7 +158,10 @@ export function segmentAssistantParts(
     while (j < parts.length) {
       const next = parts[j]
       if (!next) break
-      if (isFoldableProcessPart(next, richCardNames)) {
+      if (
+        isFoldableProcessPart(next, richCardNames, j, lastPlanUpdateIndex) ||
+        isShortPreToolNarration(parts, j, richCardNames, lastPlanUpdateIndex)
+      ) {
         foldableIndices.push(j)
         lastFoldable = j
         j += 1
@@ -124,10 +183,15 @@ export function segmentAssistantParts(
       }
     }
 
+    const hasProcessStep = foldableIndices.some((idx) => {
+      const candidate = parts[idx]
+      return candidate?.type === 'tool-call' || candidate?.type === 'reasoning'
+    })
     const firstPart = parts[foldableIndices[0]!]
     const shouldGroup =
-      foldableIndices.length >= 2 ||
-      (foldableIndices.length === 1 && firstPart?.type === 'tool-call' && hasFollowingContent)
+      hasProcessStep &&
+      (foldableIndices.length >= 2 ||
+        (foldableIndices.length === 1 && firstPart?.type === 'tool-call' && hasFollowingContent))
 
     if (shouldGroup) {
       segments.push({

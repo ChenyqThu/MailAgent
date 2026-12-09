@@ -19,6 +19,7 @@ import { ComposerPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/
 import { MessageTiming } from '@shared/assistant/components/MessageTiming'
 import { TurnPresence, TurnPresenceEmpty } from '@shared/assistant/components/TurnPresence'
 import {
+  AssistantMessageError,
   UserMessageAttachments,
   UserMessageBody,
   UserMessageLibraryChips
@@ -55,7 +56,7 @@ export function AgentUserMessage(): React.JSX.Element {
           // owner 报: 粘一条 reddit 链接直接横向出界)。用 overflow-wrap:anywhere 而非 break-words:
           // 后者(break-word)不参与 min-content 计算, 在被 flex/max-w 约束的盒子里对单个超长 token
           // 仍会溢出; anywhere 会, 这正是这里需要的。break-all 不可用——它对中英文正文一律逐字断。
-          <div className="rounded-2xl rounded-br-md border border-[var(--hairline)] bg-ink-3 px-3.5 py-2 text-body leading-relaxed text-ink-fg [overflow-wrap:anywhere]">
+          <div className="chat-user-enter rounded-2xl rounded-br-md border border-[var(--hairline)] bg-ink-3 px-3.5 py-2 text-body leading-relaxed text-ink-fg [overflow-wrap:anywhere]">
             {/* dogfood 0903 —— 正文走共用的 UserMessageBody 而不是裸 Parts：run 期间入队的追问
                 是一条 `<queued_followups>` 信封消息，裸 Parts 会把那段 XML 原样打在气泡里
                 （owner 在事项跟进里撞到的就是这个）。 */}
@@ -95,6 +96,9 @@ export function AgentAssistantMessage(): React.JSX.Element {
       <TurnPresence className="mb-1.5 px-1" />
       <div className="min-w-0 px-1 text-body leading-relaxed text-ink-fg">
         <AssistantParts components={partComponents} />
+        <MessagePrimitive.Error>
+          <AssistantMessageError />
+        </MessagePrimitive.Error>
       </div>
       {/* dogfood round-7 — footer：copy/reload + 「答复时间」badge 现在同在 ONE ActionBarPrimitive.Root 内
           （MessageTiming 作为 trailing 传入）→ 与按钮共享 items-center 对齐（不再偏上几 px）+ 共享 opacity

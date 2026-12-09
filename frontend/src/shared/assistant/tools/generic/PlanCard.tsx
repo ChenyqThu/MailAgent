@@ -1,14 +1,18 @@
+import { useId, useState } from 'react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { Ban, CheckCircle2, Circle, CircleDashed, OctagonX } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { cn } from '@shared/lib/cn'
+import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import type { PlanStepStatus, PlanUpdateValue } from '../../plan'
+import { useInsideProcessTimeline } from './processTimelineContext'
 
 const STATUS_STYLES: Record<PlanStepStatus, string> = {
   pending: 'border-ink-border-soft bg-ink-2 text-ink-fg-3',
-  in_progress: 'border-accent/30 bg-accent/10 text-accent',
-  done: 'border-success/30 bg-success/10 text-success',
-  blocked: 'border-danger/30 bg-danger/10 text-danger',
+  in_progress: 'border-coral/30 bg-coral/10 text-coral',
+  done: 'border-ok/30 bg-ok/10 text-ok',
+  blocked: 'border-fail/30 bg-fail/10 text-fail',
   unavailable: 'border-warn/30 bg-warn/10 text-warn'
 }
 
@@ -21,11 +25,19 @@ const STATUSES = new Set<PlanStepStatus>([
 ])
 
 function iconFor(status: PlanStepStatus): React.ReactNode {
-  if (status === 'done') return <CheckCircle2 size={14} />
+  if (status === 'done') return <CheckCircle2 size={14} className="plan-check-draw" />
   if (status === 'in_progress') return <CircleDashed size={14} />
   if (status === 'blocked') return <OctagonX size={14} />
   if (status === 'unavailable') return <Ban size={14} />
   return <Circle size={14} />
+}
+
+function railSegmentClass(status: PlanStepStatus): string {
+  if (status === 'done') return 'bg-ok/50'
+  if (status === 'in_progress') return 'bg-coral/60 plan-rail-shimmer'
+  if (status === 'blocked') return 'bg-fail/50'
+  if (status === 'unavailable') return 'bg-warn/50'
+  return 'bg-ink-border-soft'
 }
 
 function asPlan(value: unknown): PlanUpdateValue | null {
@@ -54,9 +66,13 @@ function asPlan(value: unknown): PlanUpdateValue | null {
   return { goal: record.goal, steps }
 }
 
-/** Read-only plan artifact. Updates happen only through later plan_update tool parts. */
+/** Read-only plan artifact. Superseded updates folded into a process timeline render as a
+ *  compact 1-line trace row; the latest top-level `plan_update` renders the live progress card. */
 export function PlanCard({ args, result }: ToolCallMessagePartProps): React.JSX.Element {
   const { t } = useTranslation()
+  const insideTimeline = useInsideProcessTimeline()
+  const [showFolded, setShowFolded] = useState(false)
+  const foldedRegionId = useId()
   const plan = asPlan(result) ?? asPlan(args)
 
   if (plan === null) {
@@ -68,6 +84,80 @@ export function PlanCard({ args, result }: ToolCallMessagePartProps): React.JSX.
     )
   }
 
+  const doneCount = plan.steps.filter((s) => s.status === 'done').length
+  const totalCount = plan.steps.length
+
+  if (insideTimeline) {
+    return (
+      <div
+        data-testid="plan-card-compact"
+        className="flex min-w-0 items-center gap-2 py-0.5 text-aux text-ink-fg-2"
+      >
+        <CheckCircle2 size={13} className="shrink-0 text-ok" />
+        <span className="shrink-0">
+          {t('chat.planCard.updatedStep', { done: doneCount, total: totalCount })}
+        </span>
+        {plan.goal ? (
+          <span className="min-w-0 truncate text-ink-fg-3" title={plan.goal}>
+            {plan.goal}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
+
+  let completedPrefixCount = 0
+  for (const step of plan.steps) {
+    if (step.status === 'done') {
+      completedPrefixCount += 1
+    } else {
+      break
+    }
+  }
+  const foldedCount = completedPrefixCount > 2 ? completedPrefixCount - 2 : 0
+  const foldedSteps = foldedCount > 0 ? plan.steps.slice(0, foldedCount) : []
+  const visibleSteps = foldedCount > 0 ? plan.steps.slice(foldedCount) : plan.steps
+
+  const renderStepItems = (
+    steps: PlanUpdateValue['steps'],
+    roundFirstTop: boolean,
+    roundLastBottom: boolean
+  ): React.ReactNode =>
+    steps.map((step, index) => {
+      const isFirst = roundFirstTop && index === 0
+      const isLast = roundLastBottom && index === steps.length - 1
+      return (
+        <li
+          key={step.id}
+          className="relative flex min-w-0 items-start gap-2 pb-2.5 pl-5 last:pb-0"
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'absolute bottom-0 left-1.5 top-0 w-0.5',
+              isFirst && 'top-1 rounded-t-full',
+              isLast && 'bottom-1 rounded-b-full',
+              railSegmentClass(step.status)
+            )}
+          />
+          <span
+            className={cn(
+              'mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-micro',
+              STATUS_STYLES[step.status]
+            )}
+            aria-label={t(`chat.planCard.status.${step.status}`)}
+          >
+            {iconFor(step.status)}
+            {t(`chat.planCard.status.${step.status}`)}
+          </span>
+          <div className="min-w-0">
+            <p className="text-aux font-medium text-ink-fg">{step.title}</p>
+            {step.note ? <p className="mt-0.5 text-meta text-ink-fg-3">{step.note}</p> : null}
+          </div>
+        </li>
+      )
+    })
+
   return (
     <section
       className="my-1.5 rounded-lg border border-ink-border-soft bg-ink-2 px-3 py-2.5"
@@ -77,22 +167,25 @@ export function PlanCard({ args, result }: ToolCallMessagePartProps): React.JSX.
         {t('chat.planCard.title')}
       </p>
       <h4 className="mt-1 text-sm font-semibold text-ink-fg">{plan.goal}</h4>
-      <ol className="mt-2.5 space-y-2">
-        {plan.steps.map((step) => (
-          <li key={step.id} className="flex min-w-0 items-start gap-2">
-            <span
-              className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-micro ${STATUS_STYLES[step.status]}`}
-              aria-label={t(`chat.planCard.status.${step.status}`)}
-            >
-              {iconFor(step.status)}
-              {t(`chat.planCard.status.${step.status}`)}
-            </span>
-            <div className="min-w-0">
-              <p className="text-aux font-medium text-ink-fg">{step.title}</p>
-              {step.note ? <p className="mt-0.5 text-meta text-ink-fg-3">{step.note}</p> : null}
-            </div>
-          </li>
-        ))}
+      {foldedCount > 0 ? (
+        <div className="mt-2">
+          <button
+            type="button"
+            onClick={() => setShowFolded((open) => !open)}
+            aria-expanded={showFolded}
+            aria-controls={foldedRegionId}
+            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-meta text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3/60 hover:text-ink-fg-1"
+          >
+            <CollapseChevron expanded={showFolded} size={12} />
+            <span>{t('chat.planCard.completedFolded', { count: foldedCount })}</span>
+          </button>
+          <CollapsibleRegion expanded={showFolded} id={foldedRegionId} bodyClassName="pt-1.5">
+            <ol>{renderStepItems(foldedSteps, true, false)}</ol>
+          </CollapsibleRegion>
+        </div>
+      ) : null}
+      <ol className={foldedCount > 0 ? 'mt-2' : 'mt-2.5'}>
+        {renderStepItems(visibleSteps, foldedCount === 0, true)}
       </ol>
     </section>
   )
