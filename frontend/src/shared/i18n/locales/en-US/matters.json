@@ -141,6 +141,15 @@
       "dueSection": "Due soon",
       "dueEmpty": "Nothing is due within 7 days"
     },
+    "error": {
+      "listTitle": "Couldn't load your matters",
+      "listHint": "The MailAgent service may not be responding. Your matters are unaffected; try reloading in a moment.",
+      "attentionTitle": "Couldn't load attention signals",
+      "attentionHint": "You can't see which matters need you right now. Try reloading.",
+      "flagsTitle": "Couldn't load Matters",
+      "flagsHint": "Couldn't read whether Matters is turned on. The MailAgent service may not be responding.",
+      "retry": "Reload"
+    },
     "attention": {
       "resolve": "Resolve",
       "snooze": "Remind later (3 days)",

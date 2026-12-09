@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Ban } from 'lucide-react'
 
 import type { Matter, MatterCreateInput } from '@shared/api/types/matter'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
@@ -56,7 +57,13 @@ const WORKSPACE_STACKED_QUERY = '(max-width: 880px)'
 export function MattersWorkspace(): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMattersApi()
-  const { mattersEnabled: enabled, matterAgentEnabled, flagsPending } = useMatterFlags()
+  const {
+    mattersEnabled: enabled,
+    matterAgentEnabled,
+    flagsPending,
+    flagsError,
+    refetchFlags
+  } = useMatterFlags()
   const queryClient = useQueryClient()
   // V3-01 —— 左侧 176px 视图列删除，12 档 view 收敛成「事项 / 今日看板」两个视图 + 查询模型
   // （matterListQuery.ts）。默认落今日看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」
@@ -131,6 +138,11 @@ export function MattersWorkspace(): React.ReactElement | null {
     [liveMatters, scopeOnServer, scopedList.data?.items]
   )
   const scopeReady = scopeOnServer ? scopedList.isSuccess : liveList.isSuccess
+  // 请求失败且手上一行都没有：清单 / 看板出「加载失败 + 重试」，不出「没有事项 / 一切正常」。
+  // 有旧数据时（后台刷新失败）照常显示旧行，筛选为空仍走筛选空态。
+  const listQuery = scopeOnServer ? scopedList : liveList
+  const listFailed = listQuery.isError && (listQuery.data?.items.length ?? 0) === 0
+  const liveFailed = liveList.isError && liveMatters.length === 0
 
   // 08-27 标签工作区（Lane W）—— 事项双身份索引的注册边缘：列表行带 id + public_id 两个键。
   useEffect(() => {
@@ -356,7 +368,21 @@ export function MattersWorkspace(): React.ReactElement | null {
   // 事项页的 chunk 有 591KB，加上这一次请求，`return null` 那段白屏肉眼可见。
   // 🔴 确定「事项已禁用」时仍然 null —— 骨架的意思是「马上就有内容」，对一个关掉的模块永远
   // 等不到，那是欺骗（也是为什么判据取 `flagsPending` 而不是 `!enabled`）。
-  if (!enabled) return flagsPending ? <MattersWorkspaceSkeleton tab={tab} /> : null
+  if (!enabled) {
+    if (flagsPending) return <MattersWorkspaceSkeleton tab={tab} />
+    // 总闸请求失败 ≠ 确定关着：不知道开没开时给出原因和重试，而不是整页白屏。
+    if (flagsError)
+      return (
+        <QueryErrorState
+          fill
+          title={t('matters.error.flagsTitle')}
+          hint={t('matters.error.flagsHint')}
+          retryLabel={t('matters.error.retry')}
+          onRetry={refetchFlags}
+        />
+      )
+    return null
+  }
 
   const selected = selectedId
     ? (scopeRows.find((matter) => matter.public_id === selectedId) ?? null)
@@ -417,6 +443,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                 updates={updateIndex}
                 search={search}
                 loading={rowsPending}
+                onRetry={listFailed ? () => void listQuery.refetch() : undefined}
                 onSearchChange={setSearch}
                 onSelect={handleSelectMatter}
                 onCreate={() => setCreateOpen(true)}
@@ -427,7 +454,15 @@ export function MattersWorkspace(): React.ReactElement | null {
         </div>
         <div className={cn('min-h-0', !contentPaneVisible && 'max-[880px]:hidden')}>
           {tab === 'board' ? (
-            rowsPending && liveMatters.length === 0 ? (
+            liveFailed ? (
+              <QueryErrorState
+                fill
+                title={t('matters.error.listTitle')}
+                hint={t('matters.error.listHint')}
+                retryLabel={t('matters.error.retry')}
+                onRetry={() => void liveList.refetch()}
+              />
+            ) : rowsPending && liveMatters.length === 0 ? (
               // 看板冷启动 —— 不出真看板：`matters=[]` 时四个 tile 全是 0、关注区还会显示一句
               // 「全部处理完了」，那是**误导性空态**（与清单的「暂无事项」同一类问题）。
               <MatterBoardSkeleton />
@@ -443,6 +478,12 @@ export function MattersWorkspace(): React.ReactElement | null {
                 }}
                 onSignal={handleAttentionAction}
                 onJump={jumpToQuickFilter}
+                onRetryAttention={
+                  attentionQuery.isError && !attentionQuery.data
+                    ? () => void attentionQuery.refetch()
+                    : undefined
+                }
+                reviewUnavailable={pendingUpdates.isError && !pendingUpdates.data}
               />
             )
           ) : selected ? (

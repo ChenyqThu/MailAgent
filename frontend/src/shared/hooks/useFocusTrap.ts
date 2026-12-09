@@ -22,6 +22,8 @@
 //     has zero focusable descendants (e.g. a modal with only static text),
 //     mount-time focus lands there so subsequent onKeyDown still fires.
 //     The fallback element must carry `tabIndex={-1}` on the JSX.
+//   - Mark the element that should get focus on open with `data-autofocus`
+//     (compose-new's To field); otherwise the first enabled focusable wins.
 
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -29,6 +31,9 @@ import { useCallback, useEffect, useRef } from 'react'
  *  KeyboardHelpModal / CommandPalette duplicated constants pre-Sprint 9. */
 export const FOCUSABLE_SELECTOR =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+
+/** 首次聚焦没落进弹窗时逐帧重试的上限（约 0.5 秒，长于任何入场动画）。 */
+const FOCUS_RETRY_FRAMES = 30
 
 export interface UseFocusTrapOpts {
   /** Activate the trap when true; the hook is a no-op when false. */
@@ -81,6 +86,7 @@ export function useFocusTrap({
     if (!open) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const root = dialogRef.current
+    let retryFrame = 0
     // 对话框内已有焦点 (子组件 autoFocus, 如 compose-new 的 To 字段) → 不抢。
     // 子组件 effect 先于父级 effect 执行, 此守卫判定是确定性的。
     if (!root || !root.contains(document.activeElement)) {
@@ -89,17 +95,30 @@ export function useFocusTrap({
       // 对它 .focus() 无效会让焦点留在 dialog 外、onKeyDown 收不到 Tab。取首个真正
       // 可聚焦元素, 无则落 fallback。
       const first = root
-        ? Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
+        ? (root.querySelector<HTMLElement>('[data-autofocus]') ??
+          Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
             (el) => !(el as HTMLButtonElement).disabled && el.tabIndex !== -1
-          )
+          ))
         : undefined
-      if (first) {
-        first.focus()
-      } else {
-        fallbackRef?.current?.focus()
+      const target = first ?? fallbackRef?.current ?? null
+      // 入场动画 (useExitAnimation 的 autoAlpha) 在打开那一刻把弹窗设成 visibility:
+      // hidden, 这时 .focus() 静默失败, 焦点留在弹窗外, onKeyDown 收不到 Esc / Tab。
+      // 没落进去就逐帧重试, 直到动画让弹窗可见; 焦点已经进了弹窗就停。
+      let frames = 0
+      const attempt = (): void => {
+        if (!target) return
+        if (frames > 0) {
+          const active = document.activeElement
+          if (active === fallbackRef?.current || (root && root.contains(active))) return
+        }
+        target.focus()
+        if (document.activeElement === target || ++frames > FOCUS_RETRY_FRAMES) return
+        retryFrame = requestAnimationFrame(attempt)
       }
+      attempt()
     }
     return (): void => {
+      cancelAnimationFrame(retryFrame)
       const { restoreFocus: shouldRestoreFlag, returnFocusRef: targetRef } =
         latestRestoreOpts.current
       const explicitTarget = targetRef?.current

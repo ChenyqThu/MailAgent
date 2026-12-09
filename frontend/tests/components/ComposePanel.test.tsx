@@ -173,6 +173,33 @@ describe('ComposePanel — pre-fill + send flow', () => {
     expect(mockSend).not.toHaveBeenCalled()
     expect(screen.queryByText(/确认发送给/)).toBeNull()
   })
+
+  // 回归：回复 / 回复全部清空「收件人」只留抄送时，服务端会把收件人推导回原发件人并丢掉抄送。
+  test.each(['reply', 'reply-all'] as const)(
+    '%s with only Cc left blocks send (no dialog)',
+    async (mode) => {
+      mockDraftPlan.mockResolvedValue({ ...PLAN, mode, to: [], cc: ['carol@acme.com'] })
+      act(() => useComposeStore.getState().openCompose(42, mode))
+      renderWithClient(<ComposePanel />)
+      await waitFor(() => expect(screen.getByText('carol@acme.com')).toBeTruthy())
+      fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
+      expect(mockSend).not.toHaveBeenCalled()
+      expect(screen.queryByText(/确认发送给/)).toBeNull()
+    }
+  )
+
+  test('send confirm lists recipients under To / Cc groups', async () => {
+    mockDraftPlan.mockResolvedValue({ ...PLAN, cc: ['carol@acme.com'] })
+    act(() => useComposeStore.getState().openCompose(42, 'reply'))
+    renderWithClient(<ComposePanel />)
+    await waitFor(() => expect(screen.getByText('carol@acme.com')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
+    const dialog = await screen.findByRole('dialog')
+    const rows = Array.from(dialog.querySelectorAll('.recipient-chip')).map(
+      (chip) => chip.parentElement?.previousElementSibling?.textContent
+    )
+    expect(rows).toEqual(['收件人', '抄送'])
+  })
 })
 
 describe('RecipientField — chip entry', () => {

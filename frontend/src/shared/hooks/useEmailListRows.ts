@@ -338,20 +338,66 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     () => applyMultiFilter(axisFiltered, selectedPriorities, selectedCategories),
     [axisFiltered, selectedPriorities, selectedCategories]
   )
+  // 正在看的那封邮件因自身状态变化（如被自动标为已读）不再满足当前筛选时，先留在列表里，
+  // 直到换选别的邮件或改了视图 / 筛选。否则「未读」筛选下：自动标已读 → 这封被滤掉 →
+  // 选中重置到下一封未读 → 它又被自动标已读……整列未读会被连锁标成已读。
+  // 只留「选中时满足筛选」的那封；已从缓存移走的（归档、移到别的邮箱）不补回。
+  const filterKey = useMemo(
+    () =>
+      [
+        viewKey,
+        activeMailbox ?? '',
+        tab,
+        fUnread,
+        fFlagMark,
+        fToMe,
+        fHasAttach,
+        fFailed,
+        [...selectedPriorities].sort().join(','),
+        [...selectedCategories].sort().join(',')
+      ].join('|'),
+    [
+      viewKey,
+      activeMailbox,
+      tab,
+      fUnread,
+      fFlagMark,
+      fToMe,
+      fHasAttach,
+      fFailed,
+      selectedPriorities,
+      selectedCategories
+    ]
+  )
+  const [held, setHeld] = useState<{ id: number | null; key: string }>({
+    id: null,
+    key: filterKey
+  })
+  if (held.id !== activeId || held.key !== filterKey) {
+    const passes = activeId !== null && filteredBase.some((e) => e.internal_id === activeId)
+    const nextId = passes ? activeId : null
+    if (held.id !== nextId || held.key !== filterKey) setHeld({ id: nextId, key: filterKey })
+  }
+  const filteredHeld = useMemo(() => {
+    if (held.id === null || held.id !== activeId) return filteredBase
+    if (filteredBase.some((e) => e.internal_id === held.id)) return filteredBase
+    const row = tabFiltered.find((e) => e.internal_id === held.id)
+    return row ? [...filteredBase, row] : filteredBase
+  }, [held.id, activeId, filteredBase, tabFiltered])
   // Union pinned 邮件进 filtered. dedupe by internal_id, pinned 永远进结果集
   // 但仍走 partitionByDate → pinned 桶路由, 所以 UI 体验不变, 只是不会被丢掉.
   // 发件箱例外: pinnedSupp 是跨邮箱置顶 (主要是收件箱置顶), 不该拉进发件箱视图。
   // 发件箱只锚在我发出的邮件上, 置顶的发件邮件本就在 all 里 (会被 partitionByDate
   // 路由到 pinned 桶), 故 outbox 直接用 filteredBase, 不 union 收件箱置顶。
   const filtered = useMemo(() => {
-    if (view === 'outbox' || view === 'drafts' || pinnedSuppScoped.length === 0) return filteredBase
-    const ids = new Set(filteredBase.map((e) => e.internal_id))
-    const out = filteredBase.slice()
+    if (view === 'outbox' || view === 'drafts' || pinnedSuppScoped.length === 0) return filteredHeld
+    const ids = new Set(filteredHeld.map((e) => e.internal_id))
+    const out = filteredHeld.slice()
     for (const p of pinnedSuppScoped) {
       if (!ids.has(p.internal_id)) out.push(p)
     }
     return out
-  }, [view, filteredBase, pinnedSuppScoped])
+  }, [view, filteredHeld, pinnedSuppScoped])
 
   // Limit useNewlyAddedIds to the first page so paginated reads don't make
   // the entire newly-loaded slab flash "NEW".

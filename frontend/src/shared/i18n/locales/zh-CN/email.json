@@ -300,7 +300,7 @@
       "slashHrSub": "水平分隔线"
     },
     "sendConfirm": {
-      "title": "确认发送给 {n} 位收件人？",
+      "title": "确认发送给 {n} 人？",
       "body": "这封邮件将通过 SMTP 真实发出，发送后无法撤回。",
       "confirm": "确认发送",
       "attachments": "含 {n} 个附件",

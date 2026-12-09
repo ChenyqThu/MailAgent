@@ -43,16 +43,28 @@ describe('MatterList 加载态', () => {
     expect(screen.queryByTestId('matter-list-skeleton')).toBeNull()
     expect(screen.getByRole('button', { name: '新建事项' })).toBeTruthy()
   })
+
+  test('请求失败且没有行 → 出「加载失败 + 重新加载」，不出「没有事项」空态', () => {
+    const onRetry = vi.fn()
+    render(list({ matters: [], loading: false, onRetry }))
+
+    expect(screen.getByText('事项列表没有加载出来')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '新建事项' })).toBeNull()
+    screen.getByRole('button', { name: '重新加载' }).click()
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
 })
 
 const alpha = matter({ public_id: 'MAT-0001', title: 'Alpha' })
 
 function list({
   matters,
-  loading
+  loading,
+  onRetry
 }: {
   matters: readonly Matter[]
   loading: boolean
+  onRetry?: () => void
 }): React.ReactElement {
   return (
     <MatterList
@@ -64,6 +76,7 @@ function list({
       selectedId={null}
       search=""
       loading={loading}
+      onRetry={onRetry}
       onSearchChange={vi.fn()}
       onSelect={vi.fn()}
       onCreate={vi.fn()}

@@ -48,6 +48,7 @@ export default function MattersPeekList({ onNavigate }: PeekListProps): React.Re
         selectedId={selectedId}
         search={search}
         loading={live.isPending && matters.length === 0}
+        onRetry={live.isError && matters.length === 0 ? () => void live.refetch() : undefined}
         onSearchChange={setSearch}
         onSelect={(matter: Matter) => {
           revealMatter(matter)

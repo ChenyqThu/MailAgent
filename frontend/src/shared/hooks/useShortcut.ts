@@ -120,7 +120,11 @@ function matches(evt: KeyboardEvent, spec: ParsedSpec): boolean {
       break
   }
   if (Boolean(spec.alt) !== evt.altKey) return false
-  if (Boolean(spec.shift) !== evt.shiftKey) return false
+  // A plain symbol spec ('?', '[') already names the produced character, and
+  // the layout decides whether producing it needs Shift ('?' is Shift+/ on US
+  // keyboards), so Shift is only compared for letters, digits and named keys.
+  const shiftInKey = !spec.shift && spec.key.length === 1 && !/[a-z0-9]/.test(spec.key)
+  if (!shiftInKey && Boolean(spec.shift) !== evt.shiftKey) return false
   return true
 }
 

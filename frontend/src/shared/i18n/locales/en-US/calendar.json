@@ -200,8 +200,10 @@
       "ops": {
         "edit": "Edit",
         "delete": "Delete",
+        "deleteSeries": "Delete series",
         "editTitle": "Edit event — updates Exchange via CalDAV PUT",
-        "deleteTitle": "Delete event — 5-second undo window before CalDAV DELETE",
+        "deleteTitle": "Delete this event. You can undo for 5 seconds.",
+        "deleteSeriesTitle": "Delete every occurrence of this recurring meeting. You can undo for 5 seconds.",
         "ownerOnly": "Only the organizer can modify"
       },
       "rsvp": {
@@ -328,6 +330,7 @@
       "aria": "Pending undo actions",
       "undo": "Undo",
       "deleted": "Deleted \"{title}\"",
+      "deletedSeries": "Deleted the whole series \"{title}\"",
       "deletedSubtitle": "Syncing to CalDAV in 5 seconds",
       "restored": "Restored (deletion cancelled)",
       "deleteFailed": "Failed to delete event",

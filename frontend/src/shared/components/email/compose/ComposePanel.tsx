@@ -477,20 +477,17 @@ export function ComposePanelInner({
     }
   }, [guardRef, guardHandle])
 
-  const requiresRecipient = mode === 'forward' || isDraftEdit || isNew
-  const sendDisabled =
-    busy ||
-    attachments.uploadsPending ||
-    attachments.fwdAttachBlocked ||
-    (requiresRecipient && to.length === 0)
+  // 空收件人不禁用按钮：点「发送」时说明原因。回复 / 回复全部也必须有收件人——
+  // to 为空时服务端会改回推导收件人（回复 = 原发件人，并丢掉用户填的抄送）。
+  const sendDisabled = busy || attachments.uploadsPending || attachments.fwdAttachBlocked
 
   const handleSendClick = useCallback(() => {
-    if (requiresRecipient && to.length === 0) {
+    if (to.length === 0) {
       toastError(t('compose.toast.toRequired'))
       return
     }
     setSendOpen(true)
-  }, [requiresRecipient, to.length, t])
+  }, [to.length, t])
 
   const handleDiscard = useCallback(() => {
     if (isDraftEdit) {

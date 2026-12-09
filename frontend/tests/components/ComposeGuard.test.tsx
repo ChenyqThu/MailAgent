@@ -141,6 +141,16 @@ describe('ComposePanel 离开守卫 — 编辑后三键', () => {
     expect(document.querySelector('[aria-label="compose-panel"]')).toBeTruthy()
   })
 
+  test('弹窗默认焦点在「保存草稿」：顺手按回车是保存，不是丢弃', async () => {
+    await openReply()
+    editSubject('改了')
+    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: /保存草稿/ }))
+    )
+  })
+
   test('取消 (继续编辑) → 弹窗关, composer 留守', async () => {
     await openReply()
     editSubject('改了')

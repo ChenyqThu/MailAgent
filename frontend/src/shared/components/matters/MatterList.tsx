@@ -31,6 +31,7 @@ import type { Matter, MatterTagDefinition } from '@shared/api/types/matter'
 import type { MatterStakeholderSummary } from '@shared/api/types/matter'
 import { RecipientAvatar } from '@shared/components/email/compose/recipient-avatar'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
@@ -151,6 +152,8 @@ interface MatterListProps {
    *  查询带 `placeholderData: keepPreviousData`，切范围/改筛选时上一批行还在，那时候把列表换成
    *  骨架等于把已经能看的内容藏起来。**加载中永远不许出「暂无事项」空态** —— 那是误导。 */
   loading?: boolean
+  /** 列表请求失败且一行都没有：出「加载失败 + 重试」，不出「没有事项」空态。 */
+  onRetry?: () => void
   onSearchChange(value: string): void
   onSelect(matter: Matter): void
   onCreate(): void
@@ -175,6 +178,7 @@ export function MatterList({
   updates,
   search,
   loading = false,
+  onRetry,
   onSearchChange,
   onSelect,
   onCreate,
@@ -653,6 +657,14 @@ export function MatterList({
         ) : loading ? (
           // 🔴 加载中出骨架，**绝不**出「暂无事项」空态：那句话会被读成「你没有事项」。
           <MatterListSkeleton />
+        ) : onRetry ? (
+          <QueryErrorState
+            title={t('matters.error.listTitle')}
+            hint={t('matters.error.listHint')}
+            retryLabel={t('matters.error.retry')}
+            onRetry={onRetry}
+            className="px-5 py-12"
+          />
         ) : (
           <EmptyState
             icon={<EmptyIcon size={22} />}

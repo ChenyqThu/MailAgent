@@ -325,6 +325,12 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
     }
   })
 
+  // 删除按 UID 删整个日历资源：周期会议的任意一场（含单独改过的例外场次）都会连同整个系列
+  // 一起删掉，按钮和撤销提示必须照实说「整个系列」。
+  const isSeriesMember = Boolean(
+    occurrence?.is_recurrence_instance || occurrence?.recurrence_id || detail?.rrule
+  )
+
   const handleDelete = (): void => {
     if (!occurrence) return
     // capture 当前 occurrence 到 closure, 避免后续 drawer 重选别的事件错改 UID
@@ -335,7 +341,9 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
     )
     onClose()
     pushUndo({
-      title: t('calendar.undo.deleted', '已删除「{title}」', { title: summaryShort }),
+      title: isSeriesMember
+        ? t('calendar.undo.deletedSeries', '已删除整个系列「{title}」', { title: summaryShort })
+        : t('calendar.undo.deleted', '已删除「{title}」', { title: summaryShort }),
       subtitle: t('calendar.undo.deletedSubtitle', '5 秒后同步到 CalDAV'),
       durationMs: 5000,
       onCommit: () => deleteMut.mutate(target.ical_uid),
@@ -700,13 +708,19 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
                         type="button"
                         className="btn-op delete"
                         onClick={handleDelete}
-                        title={t(
-                          'calendar.drawer.ops.deleteTitle',
-                          '删除事件 — 5 秒撤销窗口后通过 CalDAV DELETE'
-                        )}
+                        title={
+                          isSeriesMember
+                            ? t(
+                                'calendar.drawer.ops.deleteSeriesTitle',
+                                '删除这个周期会议的所有场次，5 秒内可撤销'
+                              )
+                            : t('calendar.drawer.ops.deleteTitle', '删除这个日程，5 秒内可撤销')
+                        }
                       >
                         <Trash2 size={13} strokeWidth={2} />
-                        {t('calendar.drawer.ops.delete', '删除')}
+                        {isSeriesMember
+                          ? t('calendar.drawer.ops.deleteSeries', '删除整个系列')
+                          : t('calendar.drawer.ops.delete', '删除')}
                       </button>
                     </div>
                   )

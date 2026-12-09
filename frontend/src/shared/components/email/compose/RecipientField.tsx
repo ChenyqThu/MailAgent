@@ -553,6 +553,9 @@ export function RecipientField({
           })}
           <input
             ref={inputRef}
+            // 写新邮件弹窗打开时，入场动画让上面的 autoFocus effect 落空（弹窗还处在
+            // visibility: hidden）；useFocusTrap 按这个标记在弹窗可见后把焦点补到这里。
+            data-autofocus={autoFocus || undefined}
             className="recipient-inline-input"
             value={input}
             placeholder={values.length === 0 ? placeholder : ''}

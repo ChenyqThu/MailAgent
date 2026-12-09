@@ -141,6 +141,15 @@
       "dueSection": "临近到期",
       "dueEmpty": "7 天内没有到期项"
     },
+    "error": {
+      "listTitle": "事项列表没有加载出来",
+      "listHint": "可能是 MailAgent 后台服务暂时没有响应，已有的事项不受影响。稍后点「重新加载」再试。",
+      "attentionTitle": "需关注信号没有加载出来",
+      "attentionHint": "暂时看不到哪些事项需要你处理，点「重新加载」再试。",
+      "flagsTitle": "事项页没有加载出来",
+      "flagsHint": "没能读取事项功能的开关设置，可能是 MailAgent 后台服务暂时没有响应。",
+      "retry": "重新加载"
+    },
     "attention": {
       "resolve": "解决",
       "snooze": "稍后提醒（3 天）",

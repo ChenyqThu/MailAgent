@@ -187,8 +187,10 @@
       "ops": {
         "edit": "编辑",
         "delete": "删除",
+        "deleteSeries": "删除整个系列",
         "editTitle": "编辑事件 — 通过 CalDAV PUT 改 Exchange 端",
-        "deleteTitle": "删除事件 — 5 秒撤销窗口后通过 CalDAV DELETE",
+        "deleteTitle": "删除这个日程，5 秒内可撤销",
+        "deleteSeriesTitle": "删除这个周期会议的所有场次，5 秒内可撤销",
         "ownerOnly": "只能由组织者修改"
       },
       "rsvp": {
@@ -328,6 +330,7 @@
       "aria": "待撤销操作",
       "undo": "撤销",
       "deleted": "已删除「{title}」",
+      "deletedSeries": "已删除整个系列「{title}」",
       "deletedSubtitle": "5 秒后同步到 CalDAV",
       "restored": "已恢复 (未提交删除)",
       "deleteFailed": "删除事件失败",

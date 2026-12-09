@@ -78,11 +78,16 @@ export function useMatterFlags(): {
   mattersEnabled: boolean
   matterAgentEnabled: boolean
   flagsPending: boolean
+  /** 总闸请求失败（重试耗尽）且没有缓存：不知道开没开，该出「加载失败 + 重试」而不是白屏。 */
+  flagsError: boolean
+  refetchFlags: () => void
 } {
   const query = useAppConfig(selectMatterFlags)
   return {
     ...(query.data ?? { mattersEnabled: false, matterAgentEnabled: false }),
-    flagsPending: query.isPending
+    flagsPending: query.isPending,
+    flagsError: query.isError && query.data === undefined,
+    refetchFlags: () => void query.refetch()
   }
 }
 

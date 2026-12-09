@@ -187,9 +187,8 @@ export function GlobalShortcuts(): ReactElement {
     return true
   }, [])
 
-  // `?` requires shift on US/UK keyboards; the parser already keys on the
-  // resolved char (which is '?' after shift), so spec='?' matches without
-  // having to write 'shift+/'.
+  // `?` requires shift on US/UK keyboards; useShortcut ignores Shift for plain
+  // symbol specs, so spec='?' matches the real Shift+/ keypress.
   useShortcut('?', openHelp)
   useShortcut('cmd+k', togglePalette)
   useShortcut(navShortcutSpec(settingsEntry), goSettings)

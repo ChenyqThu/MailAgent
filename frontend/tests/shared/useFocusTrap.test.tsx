@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
 import { useRef, useState } from 'react'
-import { afterEach, describe, expect, test } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 
@@ -18,6 +18,7 @@ function DialogPanel({
   withDisabledFirst,
   ignoreOutsideTargets,
   noFocusables,
+  markSecondAutofocus,
   onClose,
   onUnmount
 }: {
@@ -28,6 +29,7 @@ function DialogPanel({
   withDisabledFirst?: boolean
   ignoreOutsideTargets?: boolean
   noFocusables?: boolean
+  markSecondAutofocus?: boolean
   onClose?: () => void
   onUnmount?: () => void
 }) {
@@ -54,7 +56,11 @@ function DialogPanel({
             <button type="button" disabled={withDisabledFirst}>
               First
             </button>
-            <button type="button" autoFocus={autoFocusSecond}>
+            <button
+              type="button"
+              autoFocus={autoFocusSecond}
+              data-autofocus={markSecondAutofocus || undefined}
+            >
               Second
             </button>
             <button type="button" onClick={onClose}>
@@ -192,6 +198,40 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
     fireEvent.click(screen.getByRole('button', { name: 'Unmount' }))
     expect(document.activeElement).toBe(openBtn)
+  })
+
+  test('prefers the element marked data-autofocus over the first focusable', () => {
+    render(<DialogPanel open markSecondAutofocus />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Second' }))
+  })
+
+  test('retries initial focus while the dialog is still hidden by its entry animation', async () => {
+    // useExitAnimation 的入场 fromTo({ autoAlpha: 0 }) 在打开那一刻把弹窗设成
+    // visibility: hidden，对里面的元素 .focus() 静默失败。happy-dom 不算可见性，
+    // 这里让弹窗内的 focus() 在「隐藏」期间不生效来模拟。
+    const realFocus = HTMLElement.prototype.focus
+    let hidden = true
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      opts?: FocusOptions
+    ) {
+      if (hidden && this.closest('[data-testid="backdrop-fallback"]')) return
+      realFocus.call(this, opts)
+    })
+    try {
+      render(<FocusTrapHarness />)
+      const openBtn = screen.getByRole('button', { name: 'Open' })
+      openBtn.focus()
+      fireEvent.click(openBtn)
+      expect(document.activeElement).toBe(openBtn)
+
+      hidden = false
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
+      )
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   test('prefers returnFocusRef when provided and safely skips detached elements', () => {

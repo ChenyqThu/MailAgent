@@ -15,6 +15,7 @@ import {
 
 import type { Matter, MatterAttentionSignal, MatterUpdate } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import {
   deriveFocusStats,
   formatMatterDueRelative,
@@ -44,6 +45,10 @@ interface MatterFocusProps {
   /** V3-13 —— 看板定位改成分诊台：每个 tile 都是带筛选预设的列表入口（切到「事项」tab
    *  并套用对应快捷筛选），不再落到已退役的左轨 view。 */
   onJump(filter: MatterQuickFilter): void
+  /** 需关注信号没加载出来：计数显示「—」，关注区出「加载失败 + 重试」，不说「没有待关注信号」。 */
+  onRetryAttention?: () => void
+  /** 更新提案没加载出来：计数显示「—」而不是 0。 */
+  reviewUnavailable?: boolean
 }
 
 export function MatterFocus({
@@ -53,13 +58,17 @@ export function MatterFocus({
   onSelect,
   onReview,
   onSignal,
-  onJump
+  onJump,
+  onRetryAttention,
+  reviewUnavailable = false
 }: MatterFocusProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const [now] = useState(() => Date.now())
   const locale = i18n.language || 'zh-CN'
   const live = matters.filter(isLiveMatter)
   const stats = deriveFocusStats(live, signals, updates, now)
+  const attentionValue = onRetryAttention ? '—' : stats.attentionCount
+  const reviewValue = reviewUnavailable ? '—' : stats.reviewCount
   const matterById = new Map(live.map((matter) => [matter.public_id, matter]))
   const attentionItems = signals
     .filter(
@@ -93,19 +102,25 @@ export function MatterFocus({
       <div className="mx-auto max-w-[880px] space-y-5">
         <header>
           <h1 className="text-subj font-semibold text-ink-fg">{t('matters.focus.title')}</h1>
-          <p className="mt-1 text-body text-ink-fg-2">{t('matters.focus.summary', { ...stats })}</p>
+          <p className="mt-1 text-body text-ink-fg-2">
+            {t('matters.focus.summary', {
+              ...stats,
+              attentionCount: attentionValue,
+              reviewCount: reviewValue
+            })}
+          </p>
         </header>
         <div className="grid grid-cols-4 gap-3 max-[1000px]:grid-cols-2">
           <StatTile
             label={t('matters.focus.attention')}
-            value={stats.attentionCount}
+            value={attentionValue}
             icon={TriangleAlert}
             tone="critical"
             onClick={() => onJump('attn')}
           />
           <StatTile
             label={t('matters.focus.review')}
-            value={stats.reviewCount}
+            value={reviewValue}
             icon={Sparkles}
             tone="info"
             onClick={() => onJump('proposal')}
@@ -242,6 +257,13 @@ export function MatterFocus({
                 )
               })}
             </div>
+          ) : onRetryAttention ? (
+            <QueryErrorState
+              title={t('matters.error.attentionTitle')}
+              hint={t('matters.error.attentionHint')}
+              retryLabel={t('matters.error.retry')}
+              onRetry={onRetryAttention}
+            />
           ) : (
             <EmptyState
               icon={<CheckCircle2 size={22} className="text-ok" />}

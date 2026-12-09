@@ -237,6 +237,24 @@ describe('useShortcut — modifier matching strictness', () => {
     dispatch(key({ key: '/', shift: true }))
     expect(handler).toHaveBeenCalledTimes(1)
   })
+
+  test('"?" fires on the real keypress, which carries shiftKey (Shift+/ on US layouts)', () => {
+    const handler = vi.fn()
+    renderHook(() => useShortcut('?', handler))
+    dispatch(key({ key: '?', shift: true }))
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  test('letters and digits stay shift-strict: "j" ignores Shift+J, "1" ignores "!"', () => {
+    const onJ = vi.fn()
+    const on1 = vi.fn()
+    renderHook(() => useShortcut('j', onJ))
+    renderHook(() => useShortcut('1', on1))
+    dispatch(key({ key: 'J', shift: true }))
+    dispatch(key({ key: '!', shift: true }))
+    expect(onJ).not.toHaveBeenCalled()
+    expect(on1).not.toHaveBeenCalled()
+  })
 })
 
 describe('useShortcut — macOS dead-key alt glyphs', () => {
