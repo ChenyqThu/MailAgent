@@ -174,6 +174,54 @@ describe('ComputerUseApprovalCard — 终态与错误态', () => {
     rerender(
       <ComputerUseApprovalCard
         {...mockProps({
+          status: { type: 'complete' },
+          approval: { id: 'apr-cu-1', approved: true },
+          args: { goal: '访问内网', allowed_domains: ['oa.internal.test'] },
+          result: {
+            status: 'scope_violation',
+            reason: 'domain_drift',
+            observed: 'https://evil.test/login',
+            current_url_or_app: 'https://evil.test/login'
+          }
+        })}
+      />
+    )
+    expect(screen.getByText('已中止 · 超出了允许的应用或网站')).toBeTruthy()
+    expect(screen.getByText('拦截详情')).toBeTruthy()
+    expect(screen.getByText('https://evil.test/login · domain_drift')).toBeTruthy()
+
+    rerender(
+      <ComputerUseApprovalCard
+        {...mockProps({
+          status: { type: 'complete' },
+          approval: { id: 'apr-cu-1', approved: true },
+          args: { goal: '填写报销单', allowed_domains: ['oa.internal.test'] },
+          result: {
+            status: 'awaiting_confirmation',
+            current_url_or_app: 'https://oa.internal.test/expense/42',
+            pending_action: '点击【提交审批】按钮',
+            filled_fields: { Amount: '250', City: 'Shanghai' }
+          }
+        })}
+      />
+    )
+    expect(screen.getByText('Amount: 250, City: Shanghai')).toBeTruthy()
+
+    rerender(
+      <ComputerUseApprovalCard
+        {...mockProps({
+          status: { type: 'complete' },
+          approval: { id: 'apr-cu-1', approved: true },
+          args: { goal: '查看桌面应用', target_hint: 'desktop' },
+          result: { status: 'stopped_by_user' }
+        })}
+      />
+    )
+    expect(screen.getByText('已手动停止并接管')).toBeTruthy()
+
+    rerender(
+      <ComputerUseApprovalCard
+        {...mockProps({
           status: { type: 'incomplete', reason: 'error' },
           isError: true,
           approval: { id: 'apr-cu-1', approved: true },

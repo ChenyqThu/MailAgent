@@ -361,6 +361,8 @@ export interface ComputerUseApprovalCardProps {
   pendingAction?: string | null
   currentUrlOrApp?: string | null
   filledFields?: string[]
+  violationReason?: string | null
+  violationObserved?: string | null
 }
 
 /** skill_install (S2 W4, edit tier) — stage 1: fetch into quarantine. Only the SOURCE (url/path)
@@ -787,6 +789,16 @@ export function buildToolA2UIPayload(
     const rawHint = asStr(args.target_hint)
     const targetHint: 'auto' | 'browser' | 'desktop' =
       rawHint === 'browser' || rawHint === 'desktop' ? rawHint : 'auto'
+    let filledFields: string[] | undefined
+    if (result?.filled_fields !== undefined) {
+      if (Array.isArray(result.filled_fields)) {
+        filledFields = asStrArray(result.filled_fields)
+      } else if (result.filled_fields && typeof result.filled_fields === 'object') {
+        filledFields = Object.entries(result.filled_fields as Record<string, unknown>)
+          .filter(([k]) => k.trim().length > 0)
+          .map(([k, v]) => `${k}: ${String(v ?? '')}`)
+      }
+    }
     const props: ComputerUseApprovalCardProps = {
       goal: asStr(args.goal) ?? '',
       targetHint,
@@ -797,7 +809,9 @@ export function buildToolA2UIPayload(
       resultStatus: asStr(result?.status) ?? null,
       pendingAction: asStr(result?.pending_action) ?? null,
       currentUrlOrApp: asStr(result?.current_url_or_app) ?? null,
-      filledFields: result ? asStrArray(result.filled_fields) : undefined
+      filledFields,
+      violationReason: asStr(result?.reason) ?? null,
+      violationObserved: asStr(result?.observed) ?? null
     }
     return {
       protocol: A2UI_PROTOCOL,

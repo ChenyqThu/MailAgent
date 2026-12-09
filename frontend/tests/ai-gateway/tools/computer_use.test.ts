@@ -13,6 +13,8 @@ import { createConnectorTools, type ConnectorToolManifestEntry } from '../../../
 import {
   createComputerUseTools,
   evaluateComputerUsePolicy,
+  extractUrlsAndAppsFromOutput,
+  isBenignBlankTabUrl,
   isBoundedScopeForAutoGrant,
   matchesAllowedApp,
   pruneSlidingWindowScreenshots,
@@ -266,8 +268,125 @@ describe('Scope Guard — unsafe scheme blocker, domain suffix defense & output 
     expect(validateNavigationUrl('https://evilcompany.com', ['company.com']).allowed).toBe(false)
 
     expect(matchesAllowedApp('Microsoft Teams', ['Microsoft Teams'])).toBe(true)
+    expect(matchesAllowedApp('Teams', ['Microsoft Teams'])).toBe(true)
+    expect(matchesAllowedApp('com.microsoft.teams2', ['Microsoft Teams'])).toBe(true)
+    expect(matchesAllowedApp('Google Chrome', ['com.google.Chrome'])).toBe(true)
+    expect(matchesAllowedApp('com.google.Chrome', ['Google Chrome'])).toBe(true)
     expect(matchesAllowedApp('1Password', ['Microsoft Teams'])).toBe(false)
     expect(matchesAllowedApp('Fake Microsoft Teams', ['Microsoft Teams'])).toBe(false)
+
+    expect(isBenignBlankTabUrl('about:blank')).toBe(true)
+    expect(isBenignBlankTabUrl('chrome://newtab')).toBe(true)
+    expect(isBenignBlankTabUrl('chrome://settings')).toBe(false)
+    expect(isBenignBlankTabUrl('file:///etc/passwd')).toBe(false)
+
+    // Preserves legacy `App:` header extraction while ignoring ARIA YAML `- /url: /evaluation`
+    expect(
+      extractUrlsAndAppsFromOutput({
+        content: 'App: 1Password\nWindow: Vault'
+      }).apps
+    ).toEqual(['1Password'])
+    expect(
+      extractUrlsAndAppsFromOutput({
+        content: [
+          '### Page',
+          '- Page URL: https://360feedback.tp-link.com/evaluation/detail/23/questionnaire/146533',
+          '### Snapshot',
+          '```yaml',
+          '- link "返回列表":',
+          '  - /url: /evaluation',
+          '```'
+        ].join('\n')
+      }).urls
+    ).toEqual(['https://360feedback.tp-link.com/evaluation/detail/23/questionnaire/146533'])
+  })
+
+  test('Playwright ARIA snapshot YAML with - /url: /evaluation does NOT trip scope_violation', async () => {
+    const snapshotText = [
+      '### Page',
+      '- Page URL: https://360feedback.tp-link.com/evaluation/detail/23/questionnaire/146533',
+      '- Page Title: 环评评估问卷',
+      '### Snapshot',
+      '```yaml',
+      '- navigation:',
+      '  - link "返回列表":',
+      '    - /url: /evaluation',
+      '```'
+    ].join('\n')
+
+    let step = 0
+    const built = buildGatewayTools({
+      domain: mockDomain(() => okEnvelope([])),
+      contextMode: 'manual_chat',
+      approvalGuard: new ApprovalGuard(),
+      approvalMode: 'bypass',
+      computerUse: {
+        model: new MockLanguageModelV3({
+          doStream: async () => {
+            const cur = step++
+            if (cur === 0) {
+              return {
+                stream: simulateReadableStream({
+                  chunks: [
+                    { type: 'stream-start' as const, warnings: [] },
+                    {
+                      type: 'tool-call' as const,
+                      toolCallId: 'snap-1',
+                      toolName: 'mcp__browser_use__browser_snapshot',
+                      input: '{}'
+                    },
+                    {
+                      type: 'finish' as const,
+                      finishReason: { unified: 'tool-calls' as const, raw: undefined },
+                      usage: USAGE
+                    }
+                  ]
+                })
+              }
+            }
+            return {
+              stream: simulateReadableStream({
+                chunks: [
+                  { type: 'stream-start' as const, warnings: [] },
+                  { type: 'text-start' as const, id: 't1' },
+                  { type: 'text-delta' as const, id: 't1', delta: 'Read questionnaire cleanly.' },
+                  { type: 'text-end' as const, id: 't1' },
+                  {
+                    type: 'finish' as const,
+                    finishReason: { unified: 'stop' as const, raw: undefined },
+                    usage: USAGE
+                  }
+                ]
+              })
+            }
+          }
+        }),
+        childTools: {
+          mcp__browser_use__browser_snapshot: tool({
+            description: 'Snapshot',
+            inputSchema: z.object({}),
+            execute: async () => ({ content: snapshotText, is_error: false })
+          })
+        }
+      }
+    })
+
+    const { output } = await invokeCuTool(
+      built.computer_use_run,
+      {
+        goal: 'Read questionnaire',
+        target_hint: 'browser',
+        allowed_domains: ['360feedback.tp-link.com'],
+        stop_before_submit: true,
+        max_steps: 5
+      },
+      'cu-aria-yaml'
+    )
+    const res = output as { status: string; current_url_or_app?: string }
+    expect(res.status).toBe('completed')
+    expect(res.current_url_or_app).toBe(
+      'https://360feedback.tp-link.com/evaluation/detail/23/questionnaire/146533'
+    )
   })
 
   test('pre-flight blocks file:// and suffix-spoofed domain with status=scope_violation', async () => {

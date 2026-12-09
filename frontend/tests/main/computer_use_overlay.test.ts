@@ -200,6 +200,61 @@ describe('registerComputerUseOverlay', () => {
     expect(abortFn).toHaveBeenCalledTimes(1)
     expect(controller.getState()).toEqual(IDLE_COMPUTER_USE_ACTIVITY)
     expect(createdOverlays[0].isVisible()).toBe(false)
+    expect(createdOverlays[0].setAlwaysOnTop).toHaveBeenLastCalledWith(false)
+
+    controller.dispose()
+  })
+
+  test('加载竞态与空闲态延迟交互 IPC 绝不会弹出残留窗口或解除鼠标穿透', () => {
+    const mockIpc = createMockIpc()
+    let loading = true
+    const loadListeners: Array<() => void> = []
+    const createdOverlays: Array<ReturnType<typeof createFakeWindow>['win']> = []
+
+    const controller = registerComputerUseOverlay({
+      preloadPath: '/tmp/preload.mjs',
+      rendererHtmlPath: '/tmp/index.html',
+      ipc: mockIpc.ipc,
+      platform: 'darwin',
+      getPrimaryDisplayBounds: () => ({ x: 0, y: 0, width: 1440, height: 900 }),
+      getAllWindows: () => [],
+      createWindow: () => {
+        const f = createFakeWindow()
+        f.win.webContents.isLoading = () => loading
+        f.win.webContents.once.mockImplementation((_evt: 'did-finish-load', fn: () => void) => {
+          loadListeners.push(fn)
+        })
+        createdOverlays.push(f.win)
+        return f.win
+      }
+    })
+
+    controller.reportActivity({
+      active: true,
+      runId: 'run-race-1',
+      surface: 'desktop',
+      actionLabel: 'desktop_click',
+      currentTarget: 'Google Chrome',
+      stepCount: 1,
+      startedAt: 100
+    })
+    expect(createdOverlays).toHaveLength(1)
+    const overlay = createdOverlays[0]
+    expect(overlay.showInactive).not.toHaveBeenCalled()
+
+    // 任务在页面尚未 did-finish-load 前即结束
+    controller.reportActivity(IDLE_COMPUTER_USE_ACTIVITY)
+    loading = false
+    for (const fn of loadListeners) fn()
+    expect(overlay.showInactive).not.toHaveBeenCalled()
+    expect(overlay.isVisible()).toBe(false)
+
+    // 空闲状态下收到滞后的 interactive=true IPC 仍必须保持鼠标穿透
+    const interactiveListeners = [
+      ...(mockIpc.listeners.get(COMPUTER_USE_IPC.overlaySetInteractive) ?? [])
+    ]
+    interactiveListeners[0]({}, true)
+    expect(overlay.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true, { forward: true })
 
     controller.dispose()
   })

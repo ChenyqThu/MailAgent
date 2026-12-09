@@ -152,23 +152,39 @@ export function registerComputerUseOverlay(
     }
   }
 
+  const isDesktopOverlayActive = (): boolean =>
+    currentState.active && currentState.surface === 'desktop'
+
+  const showOverlayIfActive = (win: OverlayWindowLike): void => {
+    if (win.isDestroyed() || !isDesktopOverlayActive()) return
+    const bounds = getPrimaryDisplayBounds()
+    win.setBounds(bounds)
+    win.setAlwaysOnTop(true, 'screen-saver')
+    if (platform === 'darwin') {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    }
+    win.setIgnoreMouseEvents(true, { forward: true })
+    if (!win.isVisible()) {
+      win.showInactive()
+    }
+  }
+
   const reportActivity = (next: ComputerUseActivityState): void => {
     currentState = next
-    const showDesktopOverlay = next.active && next.surface === 'desktop'
+    const showDesktopOverlay = isDesktopOverlayActive()
     if (showDesktopOverlay) {
       const win = ensureOverlayWindow()
-      const bounds = getPrimaryDisplayBounds()
-      win.setBounds(bounds)
-      win.setAlwaysOnTop(true, 'screen-saver')
-      if (platform === 'darwin') {
-        win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-      }
-      win.setIgnoreMouseEvents(true, { forward: true })
-      if (!win.isVisible()) {
-        win.showInactive()
+      const wc = win.webContents
+      if (typeof wc.isLoading === 'function' && wc.isLoading() && typeof wc.once === 'function') {
+        wc.once('did-finish-load', () => {
+          showOverlayIfActive(win)
+        })
+      } else {
+        showOverlayIfActive(win)
       }
     } else if (overlayWin && !overlayWin.isDestroyed()) {
       overlayWin.setIgnoreMouseEvents(true, { forward: true })
+      overlayWin.setAlwaysOnTop(false)
       if (overlayWin.isVisible()) {
         overlayWin.hide()
       }
@@ -203,7 +219,7 @@ export function registerComputerUseOverlay(
 
   const onSetInteractive = (_evt: unknown, interactive: unknown): void => {
     if (!overlayWin || overlayWin.isDestroyed()) return
-    if (interactive === true) {
+    if (interactive === true && isDesktopOverlayActive()) {
       overlayWin.setIgnoreMouseEvents(false)
     } else {
       overlayWin.setIgnoreMouseEvents(true, { forward: true })

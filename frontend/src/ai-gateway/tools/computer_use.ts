@@ -63,6 +63,49 @@ export const DESKTOP_USE_PREFIX = 'mcp__desktop_use__'
 export const MAX_CHILD_VISUAL_STEPS = 2
 
 const UNSAFE_OR_ALLOWED_SCHEMES = new Set(['http:', 'https:'])
+const BENIGN_BLANK_TAB_URLS = new Set([
+  'about:blank',
+  'chrome://newtab',
+  'chrome://newtab/',
+  'chrome://new-tab-page',
+  'chrome://new-tab-page/',
+  'edge://newtab',
+  'edge://newtab/'
+])
+
+const CANONICAL_APP_ALIAS_GROUPS: ReadonlyArray<readonly string[]> = [
+  ['com.google.chrome', 'google chrome', 'chrome'],
+  ['com.google.chrome.canary', 'google chrome canary'],
+  ['com.microsoft.edgemac', 'microsoft edge', 'msedge', 'edge'],
+  ['company.thebrowser.browser', 'arc'],
+  ['com.brave.browser', 'brave browser', 'brave'],
+  ['com.apple.safari', 'safari'],
+  ['org.mozilla.firefox', 'firefox'],
+  ['com.microsoft.teams2', 'com.microsoft.teams', 'microsoft teams', 'teams'],
+  ['com.tinyspeck.slackmacgap', 'slack'],
+  ['notion.id', 'notion'],
+  ['com.electron.lark', 'com.bytedance.lark', 'feishu', 'lark', '飞书'],
+  ['com.tencent.xinwechat', 'wechat', '微信'],
+  ['com.alibaba.dingtalkmac', 'dingtalk', '钉钉'],
+  ['us.zoom.xos', 'zoom.us', 'zoom'],
+  ['com.apple.finder', 'finder', '访达'],
+  ['com.apple.notes', 'notes', '备忘录'],
+  ['com.apple.preview', 'preview', '预览'],
+  ['com.apple.textedit', 'textedit', '文本编辑'],
+  ['com.apple.ical', 'calendar', '日历'],
+  ['com.microsoft.outlook', 'microsoft outlook', 'outlook'],
+  ['com.microsoft.word', 'microsoft word'],
+  ['com.microsoft.excel', 'microsoft excel'],
+  ['com.microsoft.powerpoint', 'microsoft powerpoint'],
+  ['com.microsoft.vscode', 'visual studio code', 'vscode']
+]
+
+const CANONICAL_APP_ALIAS_INDEX = new Map<string, readonly string[]>()
+for (const group of CANONICAL_APP_ALIAS_GROUPS) {
+  for (const alias of group) {
+    CANONICAL_APP_ALIAS_INDEX.set(alias, group)
+  }
+}
 const TERMINAL_COMMIT_ACTION_RE =
   /\b(submit|send|approve|pay|checkout|purchase|confirm(\s+payment|\s+order|\s+delete|\s+transfer)?|delete|remove|destroy|publish|transfer|wire)\b|提交|发送|确认付款|确认支付|审批通过|批准|删除|注销|发布|转账/i
 const SENSITIVE_FIELD_RE = /(pass(word)?|secret|token|pin|otp|cvv|cvc|ssn)/i
@@ -352,19 +395,39 @@ export function validateNavigationUrl(
   return { allowed: true, host, scheme }
 }
 
-/** Strict app / bundle ID matching (prevents bare wildcards and loose substring matches). */
+export function isBenignBlankTabUrl(rawUrl: string): boolean {
+  if (typeof rawUrl !== 'string') return false
+  return BENIGN_BLANK_TAB_URLS.has(rawUrl.trim().toLowerCase())
+}
+
+function normalizeAppIdentifier(raw: string): string {
+  let trimmed = raw.trim().toLowerCase()
+  if ((trimmed.includes('/') || trimmed.includes('\\')) && (trimmed.endsWith('.app') || trimmed.endsWith('.exe'))) {
+    const normalizedPath = trimmed.replace(/\\/g, '/').replace(/\/+$/, '')
+    const base = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1)
+    if (base) trimmed = base
+  }
+  return trimmed.replace(/\.(app|exe)$/, '').trim()
+}
+
+/** Strict app / bundle ID matching with static canonical aliases (no loose substring matches). */
 export function matchesAllowedApp(
   observedApp: string,
   allowedApps?: readonly string[]
 ): boolean {
   if (!allowedApps || allowedApps.length === 0) return true
-  const normObserved = observedApp.trim().toLowerCase().replace(/\.app$/, '')
+  const normObserved = normalizeAppIdentifier(observedApp)
   if (!normObserved) return false
+  const observedGroup = CANONICAL_APP_ALIAS_INDEX.get(normObserved)
   return allowedApps.some((rawRule) => {
-    const rule = rawRule.trim().toLowerCase()
-    if (!rule || rule.includes('*')) return false
-    const normRule = rule.replace(/\.app$/, '')
-    return normObserved === normRule
+    const trimmed = rawRule.trim().toLowerCase()
+    if (!trimmed || trimmed.includes('*')) return false
+    const normRule = normalizeAppIdentifier(trimmed)
+    if (!normRule) return false
+    if (normObserved === normRule) return true
+    if (observedGroup && observedGroup.includes(normRule)) return true
+    const ruleGroup = CANONICAL_APP_ALIAS_INDEX.get(normRule)
+    return Boolean(ruleGroup && ruleGroup.includes(normObserved))
   })
 }
 
@@ -399,9 +462,16 @@ export function isBoundedScopeForAutoGrant(
   return true
 }
 
-function strictListSubset(requested: readonly string[] | undefined, granted: readonly string[] | undefined): boolean {
+function strictListSubset(
+  requested: readonly string[] | undefined,
+  granted: readonly string[] | undefined,
+  mode: 'domain' | 'app' = 'domain'
+): boolean {
   if (!requested || requested.length === 0) return true
   if (!granted || granted.length === 0) return false
+  if (mode === 'app') {
+    return requested.every((r) => matchesAllowedApp(r, granted))
+  }
   const grantedSet = new Set(granted.map((g) => g.trim().toLowerCase()))
   return requested.every((r) => grantedSet.has(r.trim().toLowerCase()))
 }
@@ -549,12 +619,15 @@ export async function evaluateComputerUsePolicy(
   if (verdict.decision !== 'auto_allow') {
     return { decision: 'ask', rule_id: null }
   }
-  if (verdict.granted_apps !== undefined && !strictListSubset(effectiveInput.allowed_apps, verdict.granted_apps)) {
+  if (
+    verdict.granted_apps !== undefined &&
+    !strictListSubset(effectiveInput.allowed_apps, verdict.granted_apps, 'app')
+  ) {
     return { decision: 'ask', rule_id: null }
   }
   if (
     verdict.granted_domains !== undefined &&
-    !strictListSubset(effectiveInput.allowed_domains, verdict.granted_domains)
+    !strictListSubset(effectiveInput.allowed_domains, verdict.granted_domains, 'domain')
   ) {
     return { decision: 'ask', rule_id: null }
   }
@@ -587,7 +660,7 @@ function inspectArgsForScopeViolation(
         /^(https?|file|javascript|data|vbscript|chrome|chrome-extension|about|blob|ftp):/i.test(
           lower
         )
-      if (looksUrl) {
+      if (looksUrl && !isBenignBlankTabUrl(trimmed)) {
         const res = validateNavigationUrl(trimmed, allowedDomains)
         if (!res.allowed) {
           return {
@@ -629,36 +702,65 @@ function inspectArgsForScopeViolation(
   return visit(args)
 }
 
-function extractUrlsAndAppsFromOutput(output: unknown): { urls: string[]; apps: string[]; hasImage: boolean } {
+export function extractUrlsAndAppsFromOutput(output: unknown): {
+  urls: string[]
+  apps: string[]
+  hasImage: boolean
+} {
   const urls: string[] = []
   const apps: string[] = []
   let hasImage = false
 
   const scanString = (text: string): void => {
-    for (const match of text.matchAll(/(?:Page URL|Current URL|URL)\s*:\s*([^\s"'<>]+)/gi)) {
+    // Only match line-anchored active page URL headers (never Playwright YAML `- /url: /evaluation`).
+    for (const match of text.matchAll(
+      /^[ \t]*(?:-\s*)?(?:Page URL|Current URL|Active URL)\s*:\s*([^\s"'<>]+)/gim
+    )) {
       if (match[1]) urls.push(match[1])
     }
-    for (const match of text.matchAll(/\b(?:file|javascript|chrome):\/\/[^\s"'<>]+/gi)) {
-      urls.push(match[0])
+    for (const match of text.matchAll(
+      /^[ \t]*URL\s*:\s*((?:https?|file|javascript|data|vbscript|chrome|chrome-extension|edge|about|blob|ftp):[^\s"'<>]+)/gim
+    )) {
+      if (match[1]) urls.push(match[1])
     }
-    for (const match of text.matchAll(/(?:Active App|Application|App)\s*:\s*([^\n\r]+)/gi)) {
+    for (const match of text.matchAll(
+      /^[ \t]*(?:-\s*)?(?:App|Active App|Frontmost App)\s*:\s*([^\n\r]+)/gim
+    )) {
       const v = match[1]?.trim()
       if (v) apps.push(v)
     }
   }
 
-  const visit = (node: unknown, keyHint?: string): void => {
+  const visit = (node: unknown, keyHint?: string, depth = 0): void => {
     if (node == null) return
     if (typeof node === 'string') {
-      if (keyHint && URL_ARG_KEYS.has(keyHint)) urls.push(node)
-      else if (keyHint === 'current_url' || keyHint === 'currentUrl') urls.push(node)
-      else if (keyHint && APP_ARG_KEYS.has(keyHint)) apps.push(node)
-      else if (keyHint === 'active_app' || keyHint === 'activeApp') apps.push(node)
+      if (
+        keyHint === 'current_url' ||
+        keyHint === 'currentUrl' ||
+        keyHint === 'page_url' ||
+        keyHint === 'pageUrl'
+      ) {
+        urls.push(node)
+      } else if (
+        depth <= 1 &&
+        keyHint === 'url' &&
+        /^(?:https?|file|javascript|data|vbscript|chrome|chrome-extension|edge|about|blob|ftp):/i.test(
+          node.trim()
+        )
+      ) {
+        urls.push(node)
+      } else if (
+        keyHint === 'active_app' ||
+        keyHint === 'activeApp' ||
+        (depth <= 1 && keyHint && APP_ARG_KEYS.has(keyHint))
+      ) {
+        apps.push(node)
+      }
       scanString(node)
       return
     }
     if (Array.isArray(node)) {
-      for (const item of node) visit(item, keyHint)
+      for (const item of node) visit(item, keyHint, depth + 1)
       return
     }
     if (typeof node === 'object') {
@@ -670,7 +772,7 @@ function extractUrlsAndAppsFromOutput(output: unknown): { urls: string[]; apps: 
           if (v.length > 0) hasImage = true
           continue
         }
-        visit(v, k)
+        visit(v, k, depth + 1)
       }
     }
   }
@@ -1047,6 +1149,7 @@ export function buildComputerUseTool(
                 finalScreenshotRef = `step-${Math.max(1, stepCount)}-screenshot`
               }
               for (const u of observed.urls) {
+                if (isBenignBlankTabUrl(u)) continue
                 const check =
                   boundedPolicyActive && (!effectiveAllowedDomains || effectiveAllowedDomains.length === 0)
                     ? { allowed: false, reason: `${matterAuthorized ? 'matter' : 'custom_agent'}_domain_scope_exceeded` }

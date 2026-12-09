@@ -406,3 +406,40 @@ def test_browser_use_default_isolated_and_idempotent_db_migration(tmp_path):
         "last_imported_profile": "Default",
         "last_imported_count": 12,
     }
+
+
+def test_computer_use_policy_app_alias_matching():
+    from src.agent_config.policy import ComputerUseMatcher, _match_computer_use
+
+    chrome_matcher = ComputerUseMatcher(
+        v=1,
+        allowed_apps=["Google Chrome"],
+        stop_before_submit=True,
+    )
+    bundle_matcher = ComputerUseMatcher(
+        v=1,
+        allowed_apps=["com.google.Chrome"],
+        stop_before_submit=True,
+    )
+    teams_matcher = ComputerUseMatcher(
+        v=1,
+        allowed_apps=["Teams"],
+        stop_before_submit=True,
+    )
+
+    assert _match_computer_use(
+        chrome_matcher,
+        {"tool": "computer_use_run", "allowed_apps": ["com.google.Chrome"], "stop_before_submit": True},
+    )
+    assert _match_computer_use(
+        bundle_matcher,
+        {"tool": "computer_use_run", "allowed_apps": ["Google Chrome"], "stop_before_submit": True},
+    )
+    assert _match_computer_use(
+        teams_matcher,
+        {"tool": "computer_use_run", "allowed_apps": ["Microsoft Teams"], "stop_before_submit": True},
+    )
+    assert not _match_computer_use(
+        bundle_matcher,
+        {"tool": "computer_use_run", "allowed_apps": ["1Password"], "stop_before_submit": True},
+    )

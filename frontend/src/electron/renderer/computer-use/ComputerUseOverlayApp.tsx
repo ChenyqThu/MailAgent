@@ -9,7 +9,6 @@ import {
   IDLE_COMPUTER_USE_ACTIVITY,
   type ComputerUseActivityState
 } from '@shared/computerUseOverlayContract'
-import { bootAppearance } from '@shared/state/appearance'
 
 interface ElectronIpcBridge {
   invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
@@ -29,10 +28,24 @@ export default function ComputerUseOverlayApp(): React.ReactElement | null {
   const [stopping, setStopping] = useState(false)
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-cu-overlay', '1')
-    document.documentElement.style.background = 'transparent'
+    const root = document.documentElement
+    root.setAttribute('data-cu-overlay', '1')
+    root.style.background = 'transparent'
     document.body.style.background = 'transparent'
-    bootAppearance()
+    // Read-only local theme sync: never call bootAppearance() here because it sends
+    // `appearance:surface` IPC, which would apply opaque native vibrancy onto the overlay.
+    const mq =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null
+    const syncTheme = (): void => {
+      root.dataset.theme = mq?.matches ? 'dark' : 'light'
+    }
+    syncTheme()
+    mq?.addEventListener?.('change', syncTheme)
+    return () => {
+      mq?.removeEventListener?.('change', syncTheme)
+    }
   }, [])
 
   useEffect(() => {

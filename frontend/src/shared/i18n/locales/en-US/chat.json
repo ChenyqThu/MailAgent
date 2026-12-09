@@ -485,8 +485,10 @@
       "resultStatus": {
         "awaiting_confirmation": "Paused · Waiting for you to confirm the last step",
         "scope_violation": "Stopped · Went outside the allowed apps or sites",
+        "stopped_by_user": "Stopped by you · Taken over",
         "completed": "Completed"
       },
+      "scopeDetail": "Blocked target",
       "currentTarget": "Stopped at",
       "pendingAction": "Action to confirm",
       "filledFields": "Filled fields",

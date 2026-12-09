@@ -261,6 +261,61 @@ class DomainWriteMatcher(BaseModel):
 
 _CU_WILDCARDS = frozenset({"*", "*.*", "all", "any"})
 
+_CU_APP_ALIAS_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset({"com.google.chrome", "google chrome", "chrome"}),
+    frozenset({"com.google.chrome.canary", "google chrome canary"}),
+    frozenset({"com.microsoft.edgemac", "microsoft edge", "msedge", "edge"}),
+    frozenset({"company.thebrowser.browser", "arc"}),
+    frozenset({"com.brave.browser", "brave browser", "brave"}),
+    frozenset({"com.apple.safari", "safari"}),
+    frozenset({"org.mozilla.firefox", "firefox"}),
+    frozenset({"com.microsoft.teams2", "com.microsoft.teams", "microsoft teams", "teams"}),
+    frozenset({"com.tinyspeck.slackmacgap", "slack"}),
+    frozenset({"notion.id", "notion"}),
+    frozenset({"com.electron.lark", "com.bytedance.lark", "feishu", "lark", "飞书"}),
+    frozenset({"com.tencent.xinwechat", "wechat", "微信"}),
+    frozenset({"com.alibaba.dingtalkmac", "dingtalk", "钉钉"}),
+    frozenset({"us.zoom.xos", "zoom.us", "zoom"}),
+    frozenset({"com.apple.finder", "finder", "访达"}),
+    frozenset({"com.apple.notes", "notes", "备忘录"}),
+    frozenset({"com.apple.preview", "preview", "预览"}),
+    frozenset({"com.apple.textedit", "textedit", "文本编辑"}),
+    frozenset({"com.apple.ical", "calendar", "日历"}),
+    frozenset({"com.microsoft.outlook", "microsoft outlook", "outlook"}),
+    frozenset({"com.microsoft.word", "microsoft word"}),
+    frozenset({"com.microsoft.excel", "microsoft excel"}),
+    frozenset({"com.microsoft.powerpoint", "microsoft powerpoint"}),
+    frozenset({"com.microsoft.vscode", "visual studio code", "vscode"}),
+)
+
+_CU_APP_ALIAS_INDEX: dict[str, frozenset[str]] = {
+    alias: group for group in _CU_APP_ALIAS_GROUPS for alias in group
+}
+
+
+def _cu_app_key(raw: str) -> str:
+    s = raw.strip().lower()
+    if ("/" in s or "\\" in s) and (s.endswith(".app") or s.endswith(".exe")):
+        s = s.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    if s.endswith(".app"):
+        s = s[:-4]
+    elif s.endswith(".exe"):
+        s = s[:-4]
+    return s.strip()
+
+
+def _expand_cu_app_aliases(apps: list[str]) -> set[str]:
+    expanded: set[str] = set()
+    for a in apps:
+        key = _cu_app_key(a)
+        if not key:
+            continue
+        expanded.add(key)
+        group = _CU_APP_ALIAS_INDEX.get(key)
+        if group:
+            expanded.update(group)
+    return expanded
+
 
 def _normalize_cu_domain(raw: Any) -> Optional[str]:
     if not isinstance(raw, str):
@@ -515,12 +570,12 @@ def _match_computer_use(matcher: ComputerUseMatcher, action: dict[str, Any]) -> 
     if raw_apps:
         if not matcher.allowed_apps:
             return False
-        matcher_apps = {a.strip().lower().removesuffix(".app") for a in matcher.allowed_apps}
+        matcher_apps = _expand_cu_app_aliases(matcher.allowed_apps)
         for raw_app in raw_apps:
             norm = _normalize_cu_app(raw_app)
             if norm is None:
                 return False
-            if norm.lower().removesuffix(".app") not in matcher_apps:
+            if _cu_app_key(norm) not in matcher_apps:
                 return False
 
     if raw_domains:

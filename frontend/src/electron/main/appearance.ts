@@ -100,9 +100,18 @@ export function surfaceWindowOptions(): Electron.BrowserWindowConstructorOptions
   return { backgroundMaterial: 'acrylic' }
 }
 
+function isTransparentOverlayWindow(win: BrowserWindow): boolean {
+  if (win.isDestroyed()) return false
+  try {
+    return win.webContents.getURL().includes('cuOverlay=1')
+  } catch {
+    return false
+  }
+}
+
 /** 运行时开关原生材质 + 回写 data-vib。solid → 关 vibrancy + 不透明底。 */
 export function applyNativeSurface(win: BrowserWindow, surface: SurfaceStyle): void {
-  if (win.isDestroyed()) return
+  if (win.isDestroyed() || isTransparentOverlayWindow(win)) return
   const frosted = surface === 'frosted'
   try {
     if (process.platform === 'darwin') {
@@ -132,8 +141,9 @@ export function registerAppearanceIpc(): void {
   // (主窗 / popout 各自独立), 持久化后应用 + 回写 vibrancyState。
   typedIpcOn('appearance:surface', (evt, surface: unknown) => {
     if (surface !== 'frosted' && surface !== 'solid') return
-    writeSettings({ surface })
     const win = BrowserWindow.fromWebContents(evt.sender)
+    if (win && isTransparentOverlayWindow(win)) return
+    writeSettings({ surface })
     if (win) applyNativeSurface(win, surface)
   })
 

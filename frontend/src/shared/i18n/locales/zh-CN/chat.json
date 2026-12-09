@@ -485,8 +485,10 @@
       "resultStatus": {
         "awaiting_confirmation": "已暂停 · 等你确认最后一步",
         "scope_violation": "已中止 · 超出了允许的应用或网站",
+        "stopped_by_user": "已手动停止并接管",
         "completed": "已完成"
       },
+      "scopeDetail": "拦截详情",
       "currentTarget": "停在哪里",
       "pendingAction": "等你确认的动作",
       "filledFields": "已填写字段",

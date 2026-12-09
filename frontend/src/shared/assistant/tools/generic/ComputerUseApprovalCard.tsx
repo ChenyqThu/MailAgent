@@ -82,6 +82,7 @@ function propsOf(
 const KNOWN_RESULT_STATUSES = new Set([
   'awaiting_confirmation',
   'scope_violation',
+  'stopped_by_user',
   'completed'
 ])
 
@@ -180,7 +181,8 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
           className={
             data.resultStatus === 'scope_violation'
               ? 'text-aux font-medium text-fail'
-              : data.resultStatus === 'awaiting_confirmation'
+              : data.resultStatus === 'awaiting_confirmation' ||
+                  data.resultStatus === 'stopped_by_user'
                 ? 'text-aux font-medium text-warn'
                 : 'text-aux font-medium text-ok'
           }
@@ -188,6 +190,17 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
           {statusText}
         </span>
       )
+    })
+  }
+  if (
+    phase === 'done' &&
+    data.resultStatus === 'scope_violation' &&
+    (data.violationObserved || data.violationReason)
+  ) {
+    outcomeItems.push({
+      id: 'scopeDetail',
+      label: t('chat.computerUseCard.scopeDetail'),
+      value: [data.violationObserved, data.violationReason].filter(Boolean).join(' · ')
     })
   }
   if (phase === 'done' && data.currentUrlOrApp) {
@@ -219,7 +232,8 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
     phase === 'rejected' ||
     phase === 'expired' ||
     data.resultStatus === 'awaiting_confirmation' ||
-    data.resultStatus === 'scope_violation'
+    data.resultStatus === 'scope_violation' ||
+    data.resultStatus === 'stopped_by_user'
 
   if (!needsFullCard) {
     const goalText = data.goal.trim().length > 0 ? data.goal : t('chat.computerUseCard.emptyGoal')
