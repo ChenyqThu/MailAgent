@@ -39,6 +39,7 @@ def test_config_fields_documented():
 
     env_example = p.parse_env_example_keys()
     baseline = _load_baseline(_MISSING_BASELINE)
+    assert not baseline, f"env_example_missing_baseline.txt 已彻底清零，禁止新增豁免: {sorted(baseline)}"
 
     undocumented = effective_keys - env_example - baseline
     assert not undocumented, (

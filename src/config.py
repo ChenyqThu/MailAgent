@@ -169,14 +169,6 @@ class Config(BaseSettings):
         description="日历同步模式: applescript (更稳定，推荐) / eventkit (更快但可能丢失权限)"
     )
 
-    # 混合同步模式配置
-    # 🔴 sync_mode 目前**零消费者** —— 全仓（不限后缀）除本行外无任何读点，且 git log -S 显示
-    # 它诞生于 v2 架构重构 15193f10 时就没有实现（同 commit 加入的 calendar_sync_mode 当场
-    # 就有读点，它没有）。2026-07-27 已删掉它的 Settings 控件与两份受管键白名单 —— 那是纯
-    # 止损：留着 UI 等于让用户以为自己能控制一件其实控制不了的事（改了、提示重启、重启后
-    # 什么都不发生）。**字段有意保留**：删它等于替 owner 回答「这个同步模式到底还要不要」，
-    # 那是语义决策不是清理。留着不显示，零成本零风险。要接实现或要彻底删，都需 owner 拍板。
-    sync_mode: str = Field(default="hybrid", description="同步模式: hybrid / applescript_only（当前无消费者，见上方注释）")
     radar_poll_interval: int = Field(default=5, description="雷达轮询间隔(秒)")
     reverse_sync_interval: int = Field(default=30, description="反向同步间隔(秒)")
     sync_date_mode: str = Field(default="relative", description="日期模式: fixed / relative")
@@ -1130,14 +1122,6 @@ class Config(BaseSettings):
             "<DAVMAIL_ROOT>/config/davmail.properties, **需重启 davmail 桥才生效**; "
             "找不到该文件 = 不生效 (状态落 sync_state davmail.folder_size_limit.*, "
             "Settings 面如实显示)。0 = MailAgent 不管理该键, DavMail 用自身配置。"
-        ),
-    )
-    davmail_poll_interval_sec: int = Field(
-        default=30,
-        description=(
-            "DavMail backend IMAP STATUS UIDNEXT 轮询间隔 (秒). 默认 30s — "
-            "PoC 实测 IDLE 不推送 fallback polling, 邮件应用 minute 级 latency 够用. "
-            "AppleScript backend 仍走 radar_poll_interval (默认 5s)."
         ),
     )
     davmail_login_probe_enabled: bool = Field(

@@ -97,7 +97,6 @@ _MANAGED_ENV_KEYS: List[str] = [
     "DAVMAIL_DRAFTS_FOLDER",
     "DAVMAIL_SENT_FOLDER",
     "DAVMAIL_ARCHIVE_SENT",
-    "DAVMAIL_POLL_INTERVAL_SEC",
     "DAVMAIL_CALDAV_PORT",
     "DAVMAIL_FOLDER_SIZE_LIMIT",
     # 草稿箱同步 / 入向已读回收 (AccountsTab davmail 面板的两个开关)。

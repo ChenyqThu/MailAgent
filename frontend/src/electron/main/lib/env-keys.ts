@@ -67,7 +67,6 @@ export const MANAGED_ENV_KEYS = [
   'DAVMAIL_DRAFTS_FOLDER',
   'DAVMAIL_SENT_FOLDER',
   'DAVMAIL_ARCHIVE_SENT',
-  'DAVMAIL_POLL_INTERVAL_SEC',
   'DAVMAIL_CALDAV_PORT',
   // IMAP 文件夹视图上限 → 写进 davmail.properties 的 davmail.folderSizeLimit
   // (AccountsTab davmail 面板; 大邮箱不配会让每次 SELECT/STATUS 经 EWS 全量枚举)。
