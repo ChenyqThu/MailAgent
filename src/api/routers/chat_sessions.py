@@ -165,10 +165,17 @@ async def list_general_sessions(request: Request):
     response_model=SuccessEnvelope[list[ChatMessageData]],
     response_model_exclude_unset=True,
 )
-async def list_messages(request: Request, session_id: int):
-    """某 session 的全部消息（按 created_at/id 升序）。镜像 chat:listMessages → ChatMessage[]。"""
+async def list_messages(
+    request: Request,
+    session_id: int,
+    limit: Optional[int] = Query(None, ge=1, le=500),
+    before_id: Optional[int] = Query(None, alias="beforeId", ge=1),
+):
+    """某 session 的消息（按 created_at/id 升序；可选尾部窗口分页）。镜像 chat:listMessages → ChatMessage[]。"""
     _chat_facade()._require_session_in_scope(request, session_id)
-    messages = _chat_facade().get_chat_db().list_messages(session_id)
+    messages = _chat_facade().get_chat_db().list_messages(
+        session_id, limit=limit, before_id=before_id
+    )
     return success_payload(
         messages, request=request, source="sqlite", meta_extra={"count": len(messages)}
     )

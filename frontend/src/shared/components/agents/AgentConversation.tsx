@@ -95,10 +95,38 @@ import {
 // panel): PER-SESSION truth (ai_chat_sessions.backend_model) with the localStorage key demoted to
 // "default for a NEW conversation". The former local readModelPref/writeModelPref twins are gone.
 
+const SWITCH_SKELETON_DELAY_MS = 120
+
 /** Momentary placeholder during a context-injection session switch (messages catching up to the
- *  active session) — neutral, since it renders OUTSIDE the runtime provider. */
+ *  active session) — waits 120ms before showing calm skeleton rows so fast local loads never flash. */
 function AgentSwitchPlaceholder(): React.JSX.Element {
-  return <div className="flex flex-1 items-center justify-center" />
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), SWITCH_SKELETON_DELAY_MS)
+    return (): void => window.clearTimeout(timer)
+  }, [])
+  if (!visible) {
+    return <div className="flex flex-1 items-center justify-center" />
+  }
+  return (
+    <div
+      data-testid="chat-switch-skeleton"
+      aria-busy="true"
+      className="mx-auto flex w-full max-w-[44rem] flex-1 flex-col gap-5 px-4 pt-6"
+    >
+      <div className="ml-auto flex w-2/5 flex-col gap-2">
+        <div className="h-4 w-full animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+      </div>
+      <div className="flex w-4/5 flex-col gap-2">
+        <div className="h-4 w-3/4 animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+        <div className="h-4 w-full animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+        <div className="h-4 w-2/3 animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+      </div>
+      <div className="ml-auto flex w-1/3 flex-col gap-2">
+        <div className="h-4 w-full animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+      </div>
+    </div>
+  )
 }
 
 export interface AgentConversationProps {
@@ -880,6 +908,30 @@ export function AgentConversation({
   // 对齐类跟 AgentAssistantMessage 的消息列（同一个 max-width 列 + px-1）。
   // task 09-03 —— 排队中的追问排在这一槽的最末：它们是用户接下来要说的话，按等待中的用户气泡
   // 呈现，所以排在「在跑那一轮」的卡与在场行之后。
+  const loadOlderFn = chat.loadOlderMessages
+  const loadOlderBar =
+    chat.hasOlderMessages === true && typeof loadOlderFn === 'function' ? (
+      <div className="mx-auto mb-3 flex w-full max-w-[var(--thread-max-width)] justify-center">
+        <button
+          type="button"
+          data-testid="chat-load-older"
+          disabled={chat.loadingOlderMessages === true || aiSdkRunning}
+          onClick={() => {
+            void loadOlderFn().then(() => setRefreshNonce((n) => n + 1))
+          }}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-3 py-1',
+            'text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+            'disabled:cursor-not-allowed disabled:opacity-50'
+          )}
+        >
+          {chat.loadingOlderMessages === true
+            ? t('chat.pagination.loadingOlder')
+            : t('chat.pagination.loadOlder')}
+        </button>
+      </div>
+    ) : undefined
+
   const pendingSlotContent = (
     <>
       {pendingApprovalCard}
@@ -1137,7 +1189,7 @@ export function AgentConversation({
             <AgentSwitchPlaceholder />
           ) : (
             <AiSdkRuntimeProvider
-              key={`legacy:${chat.activeSessionId ?? 'none'}`}
+              key={`legacy:${chat.activeSessionId ?? 'none'}:${chat.messages.length}`}
               gatewayBaseUrl={gatewayBaseUrl ?? ''}
               sessionId={null}
               initialMessages={readOnlyMessages}
@@ -1148,7 +1200,7 @@ export function AgentConversation({
                 persistedRows={chat.messages}
                 sessionId={chat.activeSessionId}
               />
-              <AgentThread readOnly welcomeAlign={welcomeAlign} />
+              <AgentThread readOnly welcomeAlign={welcomeAlign} headerSlot={loadOlderBar} />
             </AiSdkRuntimeProvider>
           )
         ) : /* `!= null` not truthy: '' (same-origin web proxy) is a valid base. */
@@ -1204,6 +1256,7 @@ export function AgentConversation({
                   contextChip={contextChips}
                   pendingSlot={pendingSlotContent}
                   runStatusSlot={runStatusSlot}
+                  headerSlot={loadOlderBar}
                   // P4b —— 团队会话的空态（Logo + 名字 + 排程一句话）；其余宿主（含事项对话）
                   // 走通用 welcome。
                   welcomeOverride={agentIdentity?.welcome ?? undefined}
@@ -1214,7 +1267,7 @@ export function AgentConversation({
         ) : reloadMessagesReady && chat.messages.length > 0 ? (
           // D7 — gateway down but the active session has history: keep it readable (read-only seed).
           <AiSdkRuntimeProvider
-            key={`offline:${chat.activeSessionId ?? 'none'}`}
+            key={`offline:${chat.activeSessionId ?? 'none'}:${chat.messages.length}`}
             gatewayBaseUrl={gatewayBaseUrl ?? ''}
             sessionId={null}
             initialMessages={chat.messages.map(chatMessageToUIMessage)}
@@ -1225,11 +1278,13 @@ export function AgentConversation({
               persistedRows={chat.messages}
               sessionId={chat.activeSessionId}
             />
-            <AgentThread readOnly welcomeAlign={welcomeAlign} />
+            <AgentThread readOnly welcomeAlign={welcomeAlign} headerSlot={loadOlderBar} />
           </AiSdkRuntimeProvider>
+        ) : !reloadMessagesReady ? (
+          <AgentSwitchPlaceholder />
         ) : (
           // D7 — gateway down, nothing to show: the error notice above carries the state.
-          <AgentSwitchPlaceholder />
+          <div className="flex flex-1 items-center justify-center" />
         )}
       </ChatComposerControlsProvider>
     </div>

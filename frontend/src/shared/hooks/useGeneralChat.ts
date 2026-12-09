@@ -18,6 +18,8 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import type { ChatMessage, ChatSession } from '../api/types'
 import type { ChatError } from './useEmailChat'
 
+export const INITIAL_MESSAGE_WINDOW = 50
+
 /** 0813 dogfood 轮 4（立即跟进「运行完回到默认首页」的病根）—— 用服务端列表替换本地 sessions 时，
  *  **绝不驱逐当前活跃会话的那一行**。
  *
@@ -70,6 +72,9 @@ export interface UseGeneralChatReturn {
    *  chat:session-updated broadcast) so the resumed turn's rows reach the read-only thread — selectSession
    *  no-ops for the same id, so this is the way to re-seed WITHOUT a nav. */
   reloadActiveSession: () => Promise<void>
+  hasOlderMessages?: boolean
+  loadingOlderMessages?: boolean
+  loadOlderMessages?: () => Promise<void>
 }
 
 export function useGeneralChat(): UseGeneralChatReturn {
@@ -77,6 +82,8 @@ export function useGeneralChat(): UseGeneralChatReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null)
   const [messagesSessionId, setMessagesSessionId] = useState<number | null>(null)
+  const [hasOlderMessages, setHasOlderMessages] = useState(false)
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false)
   const [error, setError] = useState<ChatError | null>(null)
   const [sessions, setSessions] = useState<ChatSession[]>([])
   // Reactive mirror of navGenerationRef for the AI SDK runtime key (see UseGeneralChatReturn.navEpoch).
@@ -85,6 +92,9 @@ export function useGeneralChat(): UseGeneralChatReturn {
 
   const mountedRef = useRef(true)
   const activeSessionRef = useRef<number | null>(null)
+  const messagesRef = useRef<ChatMessage[]>([])
+  const hasOlderRef = useRef(false)
+  const loadingOlderRef = useRef(false)
   // Navigation generation — a listMessages/listGeneralSessions still in flight
   // for a session the user has left must not clobber the switched-to session.
   const navGenerationRef = useRef(0)
@@ -101,13 +111,28 @@ export function useGeneralChat(): UseGeneralChatReturn {
     activeSessionRef.current = activeSessionId
   }, [activeSessionId])
 
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
+
+  useEffect(() => {
+    hasOlderRef.current = hasOlderMessages
+  }, [hasOlderMessages])
+
   const refresh = useCallback(
-    async (sessionId: number): Promise<void> => {
+    async (sessionId: number, opts?: { limit?: number }): Promise<void> => {
       const gen = navGenerationRef.current
-      const fresh = await mailApi.chat.listMessages(sessionId)
+      const limit = opts?.limit ?? INITIAL_MESSAGE_WINDOW
+      const fresh = await mailApi.chat.listMessages(sessionId, { limit })
       if (!mountedRef.current || gen !== navGenerationRef.current) return
+      const hasMore = fresh.length >= limit
+      messagesRef.current = fresh
+      hasOlderRef.current = hasMore
+      loadingOlderRef.current = false
       setMessagesSessionId(sessionId)
       setMessages(fresh)
+      setHasOlderMessages(hasMore)
+      setLoadingOlderMessages(false)
     },
     [mailApi]
   )
@@ -143,8 +168,13 @@ export function useGeneralChat(): UseGeneralChatReturn {
         setSessions((cur) => mergeKeepingActive(cur, fetched, activeSessionRef.current))
         if (activeSessionRef.current === null) {
           setActiveSessionId(null)
+          messagesRef.current = []
+          hasOlderRef.current = false
+          loadingOlderRef.current = false
           setMessages([])
           setMessagesSessionId(null)
+          setHasOlderMessages(false)
+          setLoadingOlderMessages(false)
         }
       } catch (err) {
         if (cancelled) return
@@ -164,8 +194,13 @@ export function useGeneralChat(): UseGeneralChatReturn {
   const newSession = useCallback(() => {
     setActiveSessionId(null)
     activeSessionRef.current = null
+    messagesRef.current = []
+    hasOlderRef.current = false
+    loadingOlderRef.current = false
     setMessages([])
     setMessagesSessionId(null)
+    setHasOlderMessages(false)
+    setLoadingOlderMessages(false)
     setError(null)
     navGenerationRef.current += 1
     setNavEpoch((n) => n + 1)
@@ -178,8 +213,13 @@ export function useGeneralChat(): UseGeneralChatReturn {
         setNavEpoch((n) => n + 1)
         setActiveSessionId(null)
         activeSessionRef.current = null
+        messagesRef.current = []
+        hasOlderRef.current = false
+        loadingOlderRef.current = false
         setMessages([])
         setMessagesSessionId(null)
+        setHasOlderMessages(false)
+        setLoadingOlderMessages(false)
         setError(null)
       }
       // P2-4 — deleteSession is now Promise<void> (was void); this hook doesn't roll back
@@ -200,8 +240,13 @@ export function useGeneralChat(): UseGeneralChatReturn {
     setSessions((cur) => (cur.some((s) => s.id === session.id) ? cur : [session, ...cur]))
     setActiveSessionId(session.id)
     activeSessionRef.current = session.id
+    messagesRef.current = []
+    hasOlderRef.current = false
+    loadingOlderRef.current = false
     setMessages([])
     setMessagesSessionId(session.id)
+    setHasOlderMessages(false)
+    setLoadingOlderMessages(false)
     setError(null)
   }, [])
 
@@ -210,6 +255,10 @@ export function useGeneralChat(): UseGeneralChatReturn {
       if (sessionId === activeSessionRef.current) return
       navGenerationRef.current += 1
       setNavEpoch((n) => n + 1)
+      hasOlderRef.current = false
+      loadingOlderRef.current = false
+      setHasOlderMessages(false)
+      setLoadingOlderMessages(false)
       setError(null)
       setActiveSessionId(sessionId)
       activeSessionRef.current = sessionId
@@ -230,12 +279,76 @@ export function useGeneralChat(): UseGeneralChatReturn {
     const sid = activeSessionRef.current
     if (sid === null) return
     try {
-      await refresh(sid)
+      const limit = Math.min(500, Math.max(INITIAL_MESSAGE_WINDOW, messagesRef.current.length + 2))
+      await refresh(sid, { limit })
     } catch (err) {
       const message = errorMessage(err)
       setError({ code: 'E_LOAD', message })
     }
   }, [refresh])
+
+  const loadOlderMessages = useCallback(async (): Promise<void> => {
+    const sid = activeSessionRef.current
+    if (
+      sid === null ||
+      loadingOlderRef.current ||
+      !hasOlderRef.current ||
+      messagesRef.current.length === 0
+    ) {
+      return
+    }
+    const oldestId = messagesRef.current[0]?.id
+    if (oldestId == null) return
+    const gen = navGenerationRef.current
+    loadingOlderRef.current = true
+    setLoadingOlderMessages(true)
+    try {
+      const older = await mailApi.chat.listMessages(sid, {
+        limit: INITIAL_MESSAGE_WINDOW,
+        beforeId: oldestId
+      })
+      if (
+        !mountedRef.current ||
+        gen !== navGenerationRef.current ||
+        activeSessionRef.current !== sid
+      ) {
+        return
+      }
+      const prev = messagesRef.current
+      const prevSeen = new Set(prev.map((m) => m.id))
+      const prevUniqueOlder = older.filter((m) => !prevSeen.has(m.id))
+      if (prevUniqueOlder.length > 0) {
+        messagesRef.current = [...prevUniqueOlder, ...prev]
+      }
+      setMessages((cur) => {
+        const seen = new Set(cur.map((m) => m.id))
+        const uniqueOlder = older.filter((m) => !seen.has(m.id))
+        return uniqueOlder.length > 0 ? [...uniqueOlder, ...cur] : cur
+      })
+      const hasMore = older.length >= INITIAL_MESSAGE_WINDOW
+      hasOlderRef.current = hasMore
+      setHasOlderMessages(hasMore)
+    } catch (err) {
+      if (
+        !mountedRef.current ||
+        gen !== navGenerationRef.current ||
+        activeSessionRef.current !== sid
+      ) {
+        return
+      }
+      const message = errorMessage(err)
+      setError({ code: 'E_LOAD', message })
+    } finally {
+      if (
+        mountedRef.current &&
+        gen === navGenerationRef.current &&
+        activeSessionRef.current === sid
+      ) {
+        loadingOlderRef.current = false
+        setLoadingOlderMessages(false)
+      }
+    }
+  }, [mailApi])
 
   return {
     messages,
@@ -250,6 +363,9 @@ export function useGeneralChat(): UseGeneralChatReturn {
     adoptSession,
     deleteSession,
     refreshSessions,
-    reloadActiveSession
+    reloadActiveSession,
+    hasOlderMessages,
+    loadingOlderMessages,
+    loadOlderMessages
   }
 }

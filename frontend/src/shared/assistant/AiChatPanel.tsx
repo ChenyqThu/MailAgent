@@ -84,6 +84,38 @@ import { SessionInspectorPane } from './inspector/SessionInspectorPane'
 // 全局 pref `mailagent.chat.effort` → 请求体 `effort`）。gateway 的 legacy `body.thinking`
 // 分支保留但不再有任何 UI 会发它（island resume 回放冻结的 originalBody 仍可能带）。
 
+const SWITCH_SKELETON_DELAY_MS = 120
+
+function ChatSwitchPlaceholder(): React.JSX.Element {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), SWITCH_SKELETON_DELAY_MS)
+    return (): void => window.clearTimeout(timer)
+  }, [])
+  if (!visible) {
+    return <div className="flex flex-1 items-center justify-center" />
+  }
+  return (
+    <div
+      data-testid="chat-switch-skeleton"
+      aria-busy="true"
+      className="mx-auto flex w-full max-w-[44rem] flex-1 flex-col gap-4 px-4 pt-5"
+    >
+      <div className="ml-auto flex w-2/5 flex-col gap-2">
+        <div className="h-3.5 w-full animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+      </div>
+      <div className="flex w-4/5 flex-col gap-2">
+        <div className="h-3.5 w-3/4 animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+        <div className="h-3.5 w-full animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+        <div className="h-3.5 w-2/3 animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+      </div>
+      <div className="ml-auto flex w-1/3 flex-col gap-2">
+        <div className="h-3.5 w-full animate-pulse rounded-md bg-ink-3/60 motion-reduce:animate-none" />
+      </div>
+    </div>
+  )
+}
+
 interface AIChatPanelProps {
   /** Full-window popout mode: drop the 360px fixed width, close = window.close(). */
   fullScreen?: boolean
@@ -672,16 +704,43 @@ export function AIChatPanel({
     </div>
   )
 
+  const loadOlderFn = chat.loadOlderMessages
+  const loadOlderBar =
+    chat.hasOlderMessages === true && typeof loadOlderFn === 'function' ? (
+      <div className="flex shrink-0 justify-center px-3 py-2">
+        <button
+          type="button"
+          data-testid="chat-load-older"
+          disabled={chat.loadingOlderMessages === true || aiSdkRunning}
+          onClick={() => {
+            void loadOlderFn().then(() => setIslandRefreshNonce((n) => n + 1))
+          }}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-3 py-1',
+            'text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+            'disabled:cursor-not-allowed disabled:opacity-50'
+          )}
+        >
+          {chat.loadingOlderMessages === true
+            ? t('chat.pagination.loadingOlder')
+            : t('chat.pagination.loadOlder')}
+        </button>
+      </div>
+    ) : null
+
   // D6/D7 shared read-only transcript of the active session (only once its load
   // landed, so the seed is never stale).
   const readOnlyTranscript = reloadMessagesReady ? (
-    <ReadOnlyTranscript
-      messages={chat.messages}
-      sessionKey={chat.activeSessionId ?? 'none'}
-      emptyState={emptyMessages}
-    />
+    <>
+      {loadOlderBar}
+      <ReadOnlyTranscript
+        messages={chat.messages}
+        sessionKey={`${chat.activeSessionId ?? 'none'}:${chat.messages.length}`}
+        emptyState={emptyMessages}
+      />
+    </>
   ) : (
-    emptyMessages
+    <ChatSwitchPlaceholder />
   )
 
   return (
@@ -901,7 +960,7 @@ export function AIChatPanel({
                   {contextInjectionOn && !reloadMessagesReady ? (
                     // Session switch in flight: defer the mount until chat.messages match the active
                     // session, so the runtime never seeds stale history.
-                    emptyMessages
+                    <ChatSwitchPlaceholder />
                   ) : (
                     // AI SDK path: a fresh thread streams straight from the embedded Gateway; turns
                     // persist into chat.activeSessionId (Gateway dual-write). Keyed by (email, session)
@@ -942,6 +1001,7 @@ export function AIChatPanel({
                         persistedRows={chat.messages}
                         sessionId={chat.activeSessionId}
                       />
+                      {loadOlderBar}
                       {/* pendingSlot — B3 in-panel approval card + 后台 run 在场行 + 排队中的用户
                           消息（三者都自门控，不适用时渲染 null）。 */}
                       <AssistantThread

@@ -821,8 +821,13 @@ export interface KosDoctorCheck {
  *  were deleted with the legacy runtime: chat turns run exclusively on the embedded
  *  AI SDK Gateway (useChatRuntime transport → /api/ai/chat), and agentic ⌘K search
  *  goes through @shared/assistant/searchAgentClient → gateway /api/ai/search-agent. */
+export interface ListMessagesOptions {
+  limit?: number
+  beforeId?: number
+}
+
 export interface ChatApi {
-  listMessages(sessionId: number): Promise<ChatMessage[]>
+  listMessages(sessionId: number, opts?: ListMessagesOptions): Promise<ChatMessage[]>
   listSessions(emailId: number): Promise<ChatSession[]>
   /** Fetch a single row directly, including an agent record excluded from interactive history. */
   getSession(sessionId: number): Promise<ChatSession | null>

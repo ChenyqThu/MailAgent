@@ -24,6 +24,8 @@ import type { ChatBackendKind, ChatMessage, ChatSession } from '../api/types'
 import { toastError } from '../state/toast'
 import i18n from '../i18n'
 
+export const INITIAL_MESSAGE_WINDOW = 50
+
 export interface ChatError {
   code: string
   message: string
@@ -69,6 +71,9 @@ export interface UseEmailChatReturn {
   adoptSession: (session: ChatSession) => void
   /** Delete a session row (+ its messages via the chat_db FK). */
   deleteSession: (sessionId: number) => void
+  hasOlderMessages?: boolean
+  loadingOlderMessages?: boolean
+  loadOlderMessages?: () => Promise<void>
 }
 
 // 交付文档 §3.1 (用户清单 Bug 4) — per-scope key. The chat surface is scoped
@@ -88,6 +93,8 @@ export function useEmailChat(
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [messagesSessionId, setMessagesSessionId] = useState<number | null>(null)
   const [activeSessionId, setActiveSessionIdState] = useState<number | null>(null)
+  const [hasOlderMessages, setHasOlderMessages] = useState(false)
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false)
   const [error, setError] = useState<ChatError | null>(null)
   // Track the LAST committed scope (email + kind) so the "Adjusting state on
   // prop change" block can reset derived state synchronously when EITHER the
@@ -133,12 +140,19 @@ export function useEmailChat(
   // scope was last on (undefined = no memory → fall back to latest).
   const pendingScopeRestoreRef = useRef<number | null | undefined>(undefined)
 
+  const messagesRef = useRef<ChatMessage[]>([])
+  const hasOlderRef = useRef(false)
+  const loadingOlderRef = useRef(false)
+
   // Scope switch is prop-driven, so the bump must ride the synchronous-commit
   // useLayoutEffect path — it fires before any passive effect AND before the
   // .then continuation of an in-flight load, so a stale load necessarily reads
   // the bumped gen and is discarded.
   useLayoutEffect(() => {
     navGenerationRef.current += 1
+    messagesRef.current = []
+    hasOlderRef.current = false
+    loadingOlderRef.current = false
     // Snapshot the session this scope was last on BEFORE the activeSessionId
     // sync effect (passive) can clobber it with the reset-to-null value.
     pendingScopeRestoreRef.current = activeByScopeRef.current.get(scopeKey(emailId, backendKind))
@@ -156,6 +170,8 @@ export function useEmailChat(
     setMessages([])
     setMessagesSessionId(null)
     setActiveSessionIdState(null)
+    setHasOlderMessages(false)
+    setLoadingOlderMessages(false)
     // Only an EMAIL change invalidates the whole-email list; a kind-only
     // switch re-filters the SAME cached list.
     if (emailChanged) setAllSessions([])
@@ -175,17 +191,32 @@ export function useEmailChat(
     )
   }, [activeSessionId])
 
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
+
+  useEffect(() => {
+    hasOlderRef.current = hasOlderMessages
+  }, [hasOlderMessages])
+
   const refresh = useCallback(
-    async (sessionId: number): Promise<void> => {
+    async (sessionId: number, opts?: { limit?: number }): Promise<void> => {
       const gen = navGenerationRef.current
-      const fresh = await mailApi.chat.listMessages(sessionId)
+      const limit = opts?.limit ?? INITIAL_MESSAGE_WINDOW
+      const fresh = await mailApi.chat.listMessages(sessionId, { limit })
       // Bail before ANY setState if we unmounted or navigated away mid-flight.
       if (!mountedRef.current || gen !== navGenerationRef.current) return
+      const hasMore = fresh.length >= limit
+      messagesRef.current = fresh
+      hasOlderRef.current = hasMore
+      loadingOlderRef.current = false
       setMessages(fresh)
       // `messages` now reflect `sessionId` (even when `fresh` is empty: a
       // loaded 0-row session). The AI SDK reload gate mounts the runtime only
       // once the active session's load has actually landed.
       setMessagesSessionId(sessionId)
+      setHasOlderMessages(hasMore)
+      setLoadingOlderMessages(false)
     },
     [mailApi]
   )
@@ -214,9 +245,14 @@ export function useEmailChat(
     const applyTarget = async (kindSessions: ChatSession[]): Promise<void> => {
       const target = pickTarget(kindSessions)
       if (target === null) {
+        messagesRef.current = []
+        hasOlderRef.current = false
+        loadingOlderRef.current = false
         setActiveSessionIdState(null)
         setMessages([])
         setMessagesSessionId(null)
+        setHasOlderMessages(false)
+        setLoadingOlderMessages(false)
         return
       }
       setActiveSessionIdState(target)
@@ -272,8 +308,13 @@ export function useEmailChat(
     navGenerationRef.current += 1
     setActiveSessionIdState(null)
     activeSessionRef.current = null
+    messagesRef.current = []
+    hasOlderRef.current = false
+    loadingOlderRef.current = false
     setMessages([])
     setMessagesSessionId(null)
+    setHasOlderMessages(false)
+    setLoadingOlderMessages(false)
     setError(null)
   }, [])
 
@@ -285,8 +326,13 @@ export function useEmailChat(
         navGenerationRef.current += 1
         setActiveSessionIdState(null)
         activeSessionRef.current = null
+        messagesRef.current = []
+        hasOlderRef.current = false
+        loadingOlderRef.current = false
         setMessages([])
         setMessagesSessionId(null)
+        setHasOlderMessages(false)
+        setLoadingOlderMessages(false)
         setError(null)
       }
       setAllSessions((cur) => cur.filter((s) => s.id !== sessionId))
@@ -322,6 +368,10 @@ export function useEmailChat(
       // so a load still resolving for the session we just left can't overwrite
       // the incoming session's messages.
       navGenerationRef.current += 1
+      hasOlderRef.current = false
+      loadingOlderRef.current = false
+      setHasOlderMessages(false)
+      setLoadingOlderMessages(false)
       setError(null)
       setActiveSessionIdState(sessionId)
       activeSessionRef.current = sessionId
@@ -345,12 +395,76 @@ export function useEmailChat(
     const sid = activeSessionRef.current
     if (sid === null) return
     try {
-      await refresh(sid)
+      const limit = Math.min(500, Math.max(INITIAL_MESSAGE_WINDOW, messagesRef.current.length + 2))
+      await refresh(sid, { limit })
     } catch (err) {
       const message = errorMessage(err)
       setError({ code: 'E_LOAD', message })
     }
   }, [refresh])
+
+  const loadOlderMessages = useCallback(async (): Promise<void> => {
+    const sid = activeSessionRef.current
+    if (
+      sid === null ||
+      loadingOlderRef.current ||
+      !hasOlderRef.current ||
+      messagesRef.current.length === 0
+    ) {
+      return
+    }
+    const oldestId = messagesRef.current[0]?.id
+    if (oldestId == null) return
+    const gen = navGenerationRef.current
+    loadingOlderRef.current = true
+    setLoadingOlderMessages(true)
+    try {
+      const older = await mailApi.chat.listMessages(sid, {
+        limit: INITIAL_MESSAGE_WINDOW,
+        beforeId: oldestId
+      })
+      if (
+        !mountedRef.current ||
+        gen !== navGenerationRef.current ||
+        activeSessionRef.current !== sid
+      ) {
+        return
+      }
+      const prev = messagesRef.current
+      const prevSeen = new Set(prev.map((m) => m.id))
+      const prevUniqueOlder = older.filter((m) => !prevSeen.has(m.id))
+      if (prevUniqueOlder.length > 0) {
+        messagesRef.current = [...prevUniqueOlder, ...prev]
+      }
+      setMessages((cur) => {
+        const seen = new Set(cur.map((m) => m.id))
+        const uniqueOlder = older.filter((m) => !seen.has(m.id))
+        return uniqueOlder.length > 0 ? [...uniqueOlder, ...cur] : cur
+      })
+      const hasMore = older.length >= INITIAL_MESSAGE_WINDOW
+      hasOlderRef.current = hasMore
+      setHasOlderMessages(hasMore)
+    } catch (err) {
+      if (
+        !mountedRef.current ||
+        gen !== navGenerationRef.current ||
+        activeSessionRef.current !== sid
+      ) {
+        return
+      }
+      const message = errorMessage(err)
+      setError({ code: 'E_LOAD', message })
+    } finally {
+      if (
+        mountedRef.current &&
+        gen === navGenerationRef.current &&
+        activeSessionRef.current === sid
+      ) {
+        loadingOlderRef.current = false
+        setLoadingOlderMessages(false)
+      }
+    }
+  }, [mailApi])
 
   // B4 (07-15) — re-pull this email's session rows in place (unread badges read last_read_at /
   // updated_at off these rows). Best-effort: the history list is non-critical, failures are
@@ -379,8 +493,13 @@ export function useEmailChat(
     setAllSessions((cur) => (cur.some((s) => s.id === session.id) ? cur : [session, ...cur]))
     setActiveSessionIdState(session.id)
     activeSessionRef.current = session.id
+    messagesRef.current = []
+    hasOlderRef.current = false
+    loadingOlderRef.current = false
     setMessages([])
     setMessagesSessionId(session.id)
+    setHasOlderMessages(false)
+    setLoadingOlderMessages(false)
     setError(null)
   }, [])
 
@@ -396,6 +515,9 @@ export function useEmailChat(
     reloadActiveSession,
     refreshSessions,
     adoptSession,
-    deleteSession
+    deleteSession,
+    hasOlderMessages,
+    loadingOlderMessages,
+    loadOlderMessages
   }
 }

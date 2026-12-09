@@ -12,12 +12,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
-import { useEmailChat } from '../../src/shared/hooks/useEmailChat'
+import { INITIAL_MESSAGE_WINDOW, useEmailChat } from '../../src/shared/hooks/useEmailChat'
 import type { ChatBackendKind, ChatMessage, ChatSession } from '../../src/shared/api/types'
 
 const { stableMailApi, mockListSessions, mockListMessages, mockDeleteSession } = vi.hoisted(() => {
   const mockListSessions = vi.fn<(emailId: number) => Promise<ChatSession[]>>()
-  const mockListMessages = vi.fn<(id: number) => Promise<ChatMessage[]>>(async () => [])
+  const mockListMessages = vi.fn<
+    (id: number, opts?: { limit?: number; beforeId?: number }) => Promise<ChatMessage[]>
+  >(async () => [])
   const mockDeleteSession = vi.fn<(sessionId: number) => Promise<void>>(async () => {})
   const stableMailApi = {
     chat: {
@@ -222,5 +224,40 @@ describe('useEmailChat — per-scope restore memory', () => {
     mockListSessions.mockResolvedValue([s1, s2])
     rerender({ emailId: 100 })
     await waitFor(() => expect(result.current.activeSessionId).toBe(12))
+  })
+})
+
+describe('useEmailChat — tail-window pagination', () => {
+  test('loads initial window and prepends deduplicated older messages via loadOlderMessages', async () => {
+    const s1 = fakeSession({ id: 11 })
+    mockListSessions.mockResolvedValue([s1])
+    const tailRows = Array.from({ length: INITIAL_MESSAGE_WINDOW }, (_, idx) =>
+      fakeMessage({ id: idx + 21, session_id: 11 })
+    )
+    const olderRows = [
+      fakeMessage({ id: 19, session_id: 11 }),
+      fakeMessage({ id: 20, session_id: 11 }),
+      fakeMessage({ id: 21, session_id: 11 })
+    ]
+    mockListMessages.mockResolvedValueOnce(tailRows).mockResolvedValueOnce(olderRows)
+
+    const { result } = renderHook(() => useEmailChat(100, 'ai-sdk'))
+    await waitFor(() => expect(result.current.messagesSessionId).toBe(11))
+
+    expect(mockListMessages).toHaveBeenNthCalledWith(1, 11, { limit: INITIAL_MESSAGE_WINDOW })
+    expect(result.current.hasOlderMessages).toBe(true)
+
+    await act(async () => {
+      await result.current.loadOlderMessages?.()
+    })
+
+    expect(mockListMessages).toHaveBeenNthCalledWith(2, 11, {
+      limit: INITIAL_MESSAGE_WINDOW,
+      beforeId: 21
+    })
+    expect(result.current.messages).toHaveLength(INITIAL_MESSAGE_WINDOW + 2)
+    expect(result.current.messages.slice(0, 4).map((m) => m.id)).toEqual([19, 20, 21, 22])
+    expect(result.current.hasOlderMessages).toBe(false)
+    expect(result.current.loadingOlderMessages).toBe(false)
   })
 })

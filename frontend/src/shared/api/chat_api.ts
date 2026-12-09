@@ -43,6 +43,7 @@ import type {
   ToolApprovalPrefsPayload,
   ToolApprovalTierValue
 } from './types'
+import type { ListMessagesOptions } from './types/chat'
 
 export interface ChatRuntimeDeps {
   /** persist / kos / chat 读 fetch 基址（同 HttpApi baseUrl）。 */
@@ -177,9 +178,22 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     },
 
     // ── 读（直接 fetch baseUrl/chat/*，graceful 返 []/false）──────────
-    async listMessages(sessionId: number): Promise<ChatMessage[]> {
+    async listMessages(sessionId: number, opts?: ListMessagesOptions): Promise<ChatMessage[]> {
       try {
-        return await request<ChatMessage[]>(baseUrl, 'GET', `/chat/sessions/${sessionId}/messages`)
+        const hasQuery = opts?.limit != null || opts?.beforeId != null
+        return await request<ChatMessage[]>(
+          baseUrl,
+          'GET',
+          `/chat/sessions/${sessionId}/messages`,
+          hasQuery
+            ? {
+                query: {
+                  ...(opts?.limit != null ? { limit: opts.limit } : {}),
+                  ...(opts?.beforeId != null ? { beforeId: opts.beforeId } : {})
+                }
+              }
+            : undefined
+        )
       } catch {
         return []
       }

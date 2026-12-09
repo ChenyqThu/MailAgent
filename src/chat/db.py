@@ -602,11 +602,35 @@ class ChatDb:
 
     # ── messages ──────────────────────────────────────────────────────────
 
-    def list_messages(self, session_id: int) -> List[Dict[str, Any]]:
-        """某 session 的全部消息（按 created_at/id 升序）。镜像 listMessages → ChatMessage[]。"""
+    def list_messages(
+        self,
+        session_id: int,
+        *,
+        limit: Optional[int] = None,
+        before_id: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
+        """某 session 的消息（按 created_at/id 升序；可选尾部窗口分页）。镜像 listMessages → ChatMessage[]。"""
+        if limit is None and before_id is None:
+            return self._read_all(
+                "SELECT * FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at ASC, id ASC",
+                (session_id,),
+            )
+        where = "session_id = ?"
+        params: list[Any] = [session_id]
+        if before_id is not None:
+            where += " AND id < ?"
+            params.append(int(before_id))
+        if limit is not None:
+            safe_limit = max(1, min(int(limit), 500))
+            rows = self._read_all(
+                f"SELECT * FROM ai_chat_messages WHERE {where} ORDER BY id DESC LIMIT ?",
+                (*params, safe_limit),
+            )
+            rows.reverse()
+            return rows
         return self._read_all(
-            "SELECT * FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at ASC, id ASC",
-            (session_id,),
+            f"SELECT * FROM ai_chat_messages WHERE {where} ORDER BY created_at ASC, id ASC",
+            tuple(params),
         )
 
     def get_latest_assistant_message(self, session_id: int) -> Optional[Dict[str, Any]]:

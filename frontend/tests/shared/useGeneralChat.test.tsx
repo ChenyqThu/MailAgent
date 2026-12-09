@@ -9,23 +9,30 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 
-import { useGeneralChat } from '../../src/shared/hooks/useGeneralChat'
+import {
+  INITIAL_MESSAGE_WINDOW,
+  useGeneralChat
+} from '../../src/shared/hooks/useGeneralChat'
 import type { ChatMessage, ChatSession } from '../../src/shared/api/types'
 
-const { stableMailApi, mockListGeneralSessions, mockNewSession } = vi.hoisted(() => {
-  const mockListGeneralSessions = vi.fn<() => Promise<ChatSession[]>>()
-  const mockListMessages = vi.fn<(id: number) => Promise<ChatMessage[]>>(async () => [])
-  const mockNewSession = vi.fn()
-  const stableMailApi = {
-    chat: {
-      listGeneralSessions: mockListGeneralSessions,
-      listMessages: mockListMessages,
-      newSession: mockNewSession,
-      deleteSession: vi.fn<(sessionId: number) => Promise<void>>(async () => {})
+const { stableMailApi, mockListGeneralSessions, mockListMessages, mockNewSession } = vi.hoisted(
+  () => {
+    const mockListGeneralSessions = vi.fn<() => Promise<ChatSession[]>>()
+    const mockListMessages = vi.fn<
+      (id: number, opts?: { limit?: number; beforeId?: number }) => Promise<ChatMessage[]>
+    >(async () => [])
+    const mockNewSession = vi.fn()
+    const stableMailApi = {
+      chat: {
+        listGeneralSessions: mockListGeneralSessions,
+        listMessages: mockListMessages,
+        newSession: mockNewSession,
+        deleteSession: vi.fn<(sessionId: number) => Promise<void>>(async () => {})
+      }
     }
+    return { stableMailApi, mockListGeneralSessions, mockListMessages, mockNewSession }
   }
-  return { stableMailApi, mockListGeneralSessions, mockNewSession }
-})
+)
 
 vi.mock('../../src/shared/hooks/useMailApi', () => ({
   useMailApi: () => stableMailApi
@@ -45,6 +52,26 @@ function fakeSession(over: Partial<ChatSession>): ChatSession {
     created_at: 1_700_000_000_000,
     updated_at: 1_700_000_000_000,
     ...over
+  }
+}
+
+function fakeMessage(id: number, sessionId = 10): ChatMessage {
+  return {
+    id,
+    session_id: sessionId,
+    role: id % 2 === 1 ? 'user' : 'assistant',
+    content: `msg-${id}`,
+    tokens_input: null,
+    tokens_output: null,
+    cost_usd: null,
+    model: null,
+    status: 'complete',
+    error_message: null,
+    metadata: null,
+    thinking: null,
+    ui_message_json: null,
+    created_at: 1_700_000_000_000 + id,
+    updated_at: 1_700_000_000_000 + id
   }
 }
 
@@ -84,5 +111,67 @@ describe('useGeneralChat — adoptSession (ai-sdk eager general session)', () =>
       result.current.adoptSession(existing)
     })
     expect(result.current.sessions.filter((s) => s.id === 9)).toHaveLength(1)
+  })
+})
+
+describe('useGeneralChat — tail-window pagination', () => {
+  test('selectSession requests INITIAL_MESSAGE_WINDOW and sets hasOlderMessages from page size', async () => {
+    const sFull = fakeSession({ id: 10 })
+    const sShort = fakeSession({ id: 20 })
+    mockListGeneralSessions.mockResolvedValue([sFull, sShort])
+    mockListMessages.mockImplementation(async (id) =>
+      id === 10
+        ? Array.from({ length: INITIAL_MESSAGE_WINDOW }, (_, idx) => fakeMessage(idx + 51, 10))
+        : [fakeMessage(1, 20), fakeMessage(2, 20)]
+    )
+
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(2))
+
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    expect(mockListMessages).toHaveBeenCalledWith(10, { limit: INITIAL_MESSAGE_WINDOW })
+    expect(result.current.messages).toHaveLength(INITIAL_MESSAGE_WINDOW)
+    expect(result.current.hasOlderMessages).toBe(true)
+
+    await act(async () => {
+      await result.current.selectSession(20)
+    })
+    expect(mockListMessages).toHaveBeenCalledWith(20, { limit: INITIAL_MESSAGE_WINDOW })
+    expect(result.current.messages.map((m) => m.id)).toEqual([1, 2])
+    expect(result.current.hasOlderMessages).toBe(false)
+  })
+
+  test('loadOlderMessages requests beforeId=oldestId, prepends deduplicated rows, and clears hasOlderMessages on partial page', async () => {
+    const s1 = fakeSession({ id: 10 })
+    mockListGeneralSessions.mockResolvedValue([s1])
+    const tailRows = Array.from({ length: INITIAL_MESSAGE_WINDOW }, (_, idx) =>
+      fakeMessage(idx + 51, 10)
+    )
+    const olderRows = [fakeMessage(48, 10), fakeMessage(49, 10), fakeMessage(50, 10), fakeMessage(51, 10)]
+    mockListMessages.mockResolvedValueOnce(tailRows).mockResolvedValueOnce(olderRows)
+
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    expect(result.current.hasOlderMessages).toBe(true)
+    expect(result.current.messages[0]?.id).toBe(51)
+
+    await act(async () => {
+      await result.current.loadOlderMessages?.()
+    })
+
+    expect(mockListMessages).toHaveBeenNthCalledWith(2, 10, {
+      limit: INITIAL_MESSAGE_WINDOW,
+      beforeId: 51
+    })
+    expect(result.current.messages).toHaveLength(INITIAL_MESSAGE_WINDOW + 3)
+    expect(result.current.messages.slice(0, 5).map((m) => m.id)).toEqual([48, 49, 50, 51, 52])
+    expect(result.current.hasOlderMessages).toBe(false)
+    expect(result.current.loadingOlderMessages).toBe(false)
   })
 })
