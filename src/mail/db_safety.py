@@ -220,7 +220,7 @@ def run_startup_db_safety(
             _write_marker(resolved_marker, failures, dest_dir)
         raise DbIntegrityError(
             f"数据库完整性校验失败 —— {summary}。已有备份保留在 {dest_dir}, "
-            f"恢复步骤见 docs/reference/packaging/packaging-release.md「数据恢复」。"
+            f"可运行 scripts/restore-db-backup.sh 恢复，或参考 https://mailagent.chenge.ink/101/troubleshooting/ 。"
         )
     if critical and resolved_marker is not None and resolved_marker.exists():
         try:

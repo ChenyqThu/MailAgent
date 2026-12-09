@@ -665,7 +665,7 @@ app.whenReady().then(async () => {
               `${detail}\n\n` +
               '恢复方法: 退出 MailAgent 后, 从备份目录恢复最近一份备份\n' +
               `${integrity.backupsDir || '<数据目录>/data/backups/'}\n\n` +
-              '详细步骤见项目文档 docs/reference/packaging/packaging-release.md「数据恢复」小节。'
+              '详细步骤见 https://mailagent.chenge.ink/101/troubleshooting/（「数据库校验失败」小节）或仓库脚本 scripts/restore-db-backup.sh。'
           )
         }
       }

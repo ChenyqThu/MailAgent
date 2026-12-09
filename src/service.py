@@ -1477,8 +1477,8 @@ async def run_service():
         logger.critical(f"数据库完整性校验失败, 拒绝启动: {e}")
         print(f"\n❌ 数据库完整性校验失败: {e}", file=sys.stderr)
         print(
-            "   → 退出 App/服务后, 按 docs/reference/packaging/packaging-release.md"
-            "「数据恢复」小节从 backups/ 目录恢复数据库。\n",
+            "   → 退出 App/服务后, 运行 ./scripts/restore-db-backup.sh 从 backups/ 目录恢复数据库"
+            "（详见 https://mailagent.chenge.ink/101/troubleshooting/）。\n",
             file=sys.stderr,
         )
         # 一次性飞书告警 (alerter 还没主流程初始化)。kwargs 对齐 FeishuAlertNotifier

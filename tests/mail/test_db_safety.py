@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import subprocess
 import time
 from pathlib import Path
 
@@ -333,3 +334,63 @@ def test_service_startup_registers_ai_chat_db_safety():
         Path(__file__).resolve().parents[2] / "src" / "service.py"
     ).read_text(encoding="utf-8")
     assert "resolve_ai_chat_db_path()" in service_src
+
+
+def test_restore_db_backup_script_recovers_corrupt_wal_db(tmp_path):
+    """scripts/restore-db-backup.sh 应留底损坏库、清理 -wal/-shm、恢复 VACUUM INTO 备份并清 marker."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True)
+    db_path = data_dir / "sync_store.db"
+    backups_dir = data_dir / "backups"
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, payload TEXT)")
+        conn.execute("INSERT INTO t (payload) VALUES ('backed-up-row')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    backup_path = create_backup(db_path, backups_dir, keep=3)
+    assert backup_path.exists()
+
+    # 模拟库损坏 + 遗留 WAL/SHM + integrity marker
+    _corrupt_header(db_path)
+    wal_path = data_dir / "sync_store.db-wal"
+    shm_path = data_dir / "sync_store.db-shm"
+    wal_path.write_bytes(b"stale-corrupt-wal-bytes")
+    shm_path.write_bytes(b"stale-corrupt-shm-bytes")
+    marker_path = data_dir / INTEGRITY_MARKER_FILENAME
+    marker_path.write_text('{"failed": [{"db": "sync_store.db"}]}', encoding="utf-8")
+
+    script = Path(__file__).resolve().parents[2] / "scripts" / "restore-db-backup.sh"
+    dry_run = subprocess.run(
+        ["bash", str(script), "--data-root", str(tmp_path), "--stem", "sync_store", "--dry-run"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert dry_run.returncode == 0, dry_run.stderr
+    assert "PRAGMA quick_check=ok" in dry_run.stdout
+
+    restore = subprocess.run(
+        ["bash", str(script), "--data-root", str(tmp_path), "--stem", "sync_store"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert restore.returncode == 0, f"stdout={restore.stdout}\nstderr={restore.stderr}"
+
+    ok, detail = quick_check(db_path)
+    assert ok, detail
+    restored_conn = sqlite3.connect(str(db_path))
+    try:
+        rows = restored_conn.execute("SELECT payload FROM t").fetchall()
+    finally:
+        restored_conn.close()
+    assert rows == [("backed-up-row",)]
+    assert list(data_dir.glob("sync_store.db.corrupt.*"))
+    assert not wal_path.exists()
+    assert not shm_path.exists()
+    assert not marker_path.exists()

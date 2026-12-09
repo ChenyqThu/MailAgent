@@ -215,6 +215,9 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile
 
+      - name: Packaging repo preflight (--check-repo)
+        run: node scripts/packaging-preflight.mjs --check-repo
+
       - name: eslint (zero warnings)
         # 08-02 review F9 — 建闸前 repo 里积了 30 个 lint error 且无人发现: 三个 workflow 一个
         # lint 步骤都没有, 而本地 `pnpm lint` 必 OOM(4GB 12s 炸 / 8GB 跑 57min 炸到 7.3GB) 所以

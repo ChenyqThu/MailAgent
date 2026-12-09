@@ -51,3 +51,20 @@ def test_claude_settings_hooks_exist_and_are_tracked() -> None:
 
     assert not missing, f".claude/settings.json references missing hook files: {missing}"
     assert not untracked, f".claude/settings.json references untracked hook files: {untracked}"
+
+
+def test_packaging_preflight_repo_invariants() -> None:
+    proc = subprocess.run(
+        [
+            "node",
+            str(REPO_ROOT / "frontend" / "scripts" / "packaging-preflight.mjs"),
+            "--check-repo",
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, (
+        f"packaging-preflight --check-repo failed:\n{proc.stdout}\n{proc.stderr}"
+    )
