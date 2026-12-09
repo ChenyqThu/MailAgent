@@ -106,7 +106,7 @@ function calDomain(overrides?: {
 
 /** Drive a write tool's HITL two-call shape (web.test 先例). */
 async function approveAndRun(
-  guard: ApprovalGuard,
+  _guard: ApprovalGuard,
   tool: Tool,
   input: unknown,
   opts?: { toolCallId?: string; execInput?: unknown }

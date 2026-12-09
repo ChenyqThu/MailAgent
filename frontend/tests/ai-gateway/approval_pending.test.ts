@@ -11,7 +11,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { startAiGatewayServer, type AiGatewayHandle } from '../../src/ai-gateway/server'
 import type { AiGatewayConfig } from '../../src/ai-gateway/config'
 import { ApprovalRunStash } from '../../src/ai-gateway/approvalStash'
-import type { AgentRunContext } from '../../src/ai-gateway/tools/policy'
+import type { AgentContextMode, AgentRunContext } from '../../src/ai-gateway/tools/policy'
 import type { MailAgentUIMessage } from '../../src/shared/assistant/uiMessage'
 
 const handles: AiGatewayHandle[] = []
@@ -60,6 +60,7 @@ function seedStash(
     input?: unknown
     agentRunContext?: AgentRunContext
     destructive?: boolean
+    contextMode?: AgentContextMode
   } = {}
 ): string {
   return stash.stash({
@@ -69,6 +70,7 @@ function seedStash(
     sessionId,
     body: { messages: [], model: 'claude-sonnet-4-6', sessionId },
     responseMessage: pausedResponse(opts.input ?? { body_markdown: 'draft body' }),
+    contextMode: opts.contextMode ?? 'manual_chat',
     ...(opts.agentRunContext ? { agentRunContext: opts.agentRunContext } : {}),
     ...(opts.destructive === undefined ? {} : { destructive: opts.destructive })
   })
@@ -199,6 +201,10 @@ describe('GET /api/ai/approval/pending — L4 批次2 edit/remember facts', () =
     const stash = new ApprovalRunStash()
     const h = await start(baseCfg({ approvalStash: stash }))
     seedStash(stash, 33, { input: { body_markdown: 'draft body' } })
+    // Simulate a legacy/hand-built stash entry without contextMode to test /pending's `?? null` fallback.
+    const entry = stash.peekBySession(33)
+    expect(entry).not.toBeNull()
+    Reflect.deleteProperty(entry!, 'contextMode')
     const body = (await (await pending(h.port, '?sessionId=33')).json()) as Record<string, unknown>
     expect(body.input).toEqual({ body_markdown: 'draft body' })
     expect(body.editableFields).toEqual([]) // ⇒ the card offers approve/reject only

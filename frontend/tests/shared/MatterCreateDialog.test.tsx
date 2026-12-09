@@ -16,7 +16,7 @@ afterEach(() => {
 test('shows explainable duplicate candidates without blocking creation', async () => {
   const reasonLabel = '关联资料重叠'
   const evidence = 'mailagent:thread:thread-1'
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
     status: 'success',
     schema_version: 1,
     data: {
@@ -151,7 +151,7 @@ describe('MatterCreateDialog create research', () => {
         warnings: []
       }
     }
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
       const url = String(input)
       const data = url.endsWith('/matters/create-draft') ? draftResponse : { items: [] }
       return new Response(JSON.stringify({ status: 'success', schema_version: 1, data }), {
@@ -217,7 +217,7 @@ describe('MatterCreateDialog create research', () => {
   })
 
   test('keeps manual creation available when research fails', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (!url.endsWith('/matters/create-draft')) {
         return new Response(JSON.stringify({ status: 'success', schema_version: 1, data: { items: [] } }), {

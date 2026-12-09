@@ -90,11 +90,9 @@ describe('buildEnrichedOrderBy — SQL 白名单', () => {
   })
 
   test('🔴 非法输入不进 SQL —— 按回默认，绝不拼接', () => {
-    // @ts-expect-error 故意传词表外的值，模拟未来某处漏了 normalize。
     expect(buildEnrichedOrderBy('size; DROP TABLE email_metadata', 'desc')).toBe(
       'm.date_received DESC NULLS LAST, m.internal_id DESC'
     )
-    // @ts-expect-error 同上（方向）。
     expect(buildEnrichedOrderBy('date', 'ASC; DELETE FROM email_metadata')).toBe(
       'm.date_received DESC NULLS LAST, m.internal_id DESC'
     )

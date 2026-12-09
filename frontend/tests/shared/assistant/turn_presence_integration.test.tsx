@@ -88,7 +88,7 @@ function Harness({
 }: {
   status: string
   messages: unknown[]
-  components: React.ComponentProps<typeof ThreadPrimitive.Messages>['components']
+  components: NonNullable<React.ComponentProps<typeof ThreadPrimitive.Messages>['components']>
 }): React.JSX.Element {
   const runtime = useAISDKRuntime(stubChatHelpers(status, messages))
   return (

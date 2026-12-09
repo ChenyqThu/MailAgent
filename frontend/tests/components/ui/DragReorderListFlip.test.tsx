@@ -32,7 +32,7 @@ const GAP = 8
 const SLOT = H + GAP
 const LIST_TOP = 100
 
-const isRow = (el: Element): el is HTMLElement =>
+const isRow = (el: Element): boolean =>
   el instanceof HTMLElement && el.hasAttribute('data-reorder-item')
 
 /** 该行在 DOM 里的 flow 序（= 它现在占的槽位）。 */

@@ -24,8 +24,7 @@ import {
 import zh from '../../src/shared/i18n/locales/zh-CN'
 import en from '../../src/shared/i18n/locales/en-US'
 
-const t = ((key: string, options?: Record<string, unknown>) =>
-  i18n.t(key, options as never)) as Translate
+const t: Translate = (key, options) => String(i18n.t(key, options))
 
 const T0 = Date.UTC(2026, 7, 12, 17, 30, 0)
 

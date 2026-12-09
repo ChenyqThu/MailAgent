@@ -391,6 +391,8 @@ export interface ChatSession {
   group_config_json?: string | null
   /** v25 列（子群 → 父群互链）。origin='group' 的子群才非空；两条读路径都带它上 wire。 */
   parent_session_id?: number | null
+  /** v25 列（父群触发子群的工具调用 ID）。 */
+  parent_tool_call_id?: string | null
   /** v25 列，值域 src/chat/group_limits.SESSION_INVOKED_BY。 */
   invoked_by?: string | null
   /** v32 列（L4 话题）— 这个话题是从群里的哪一条消息开出来的。NULL/undefined = 这行不是话题。

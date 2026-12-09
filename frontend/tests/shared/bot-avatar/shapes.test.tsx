@@ -192,21 +192,6 @@ function pathMaxAbs(d: string): number {
   return max
 }
 
-/** 一帧全部实体 path（头 + 背层 + 前层）的保守 |坐标| 上界 */
-function frameMaxAbs(shape: BotShape, index: number): number {
-  const frame = staticFrame(index, SHAPES[shape])
-  return Math.max(
-    pathMaxAbs(frame.head),
-    ...frame.back.map(pathMaxAbs),
-    ...frame.front.map(pathMaxAbs),
-    0
-  )
-}
-
-function worstMaxAbs(shape: BotShape): number {
-  return Math.max(...EXPRESSIONS.map((_, index) => frameMaxAbs(shape, index)))
-}
-
 describe('几何 sanity：9 形 × 代表表情', () => {
   // 代表表情取 0（idle 池首，带 27.8° yaw —— 顺带覆盖「转头后仍可渲染」）与 13（近正视）
   const SAMPLE_EXPRESSIONS = [0, 13]
@@ -291,7 +276,7 @@ describe('per-shape viewBox（0814：owner「外框仍是方形，特殊形状�
     [-1, -1]
   ] as const
 
-  /** 与 `worstMaxAbs` 同判据，但把 gaze 也扫进去（`staticFrame` 不接 gaze，故走 renderAvatar） */
+  /** 扫全部表情 × gaze 四角 + 正视，求头/背/前各层实体 path 的保守 |坐标| 上界（`staticFrame` 不接 gaze，故走 renderAvatar） */
   function worstMaxAbsWithGaze(shape: BotShape): number {
     const def = SHAPES[shape]
     let worst = 0

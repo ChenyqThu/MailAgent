@@ -16,12 +16,31 @@ import {
 } from '../../src/shared/components/icons/folderIcons'
 import { loadLocaleDict, type SupportedLocale } from '../helpers/loadLocale'
 
+function readNestedRecord(
+  root: Record<string, unknown>,
+  path: string[]
+): Record<string, unknown> | undefined {
+  let cur: unknown = root
+  for (const seg of path) {
+    if (typeof cur !== 'object' || cur === null || Array.isArray(cur)) return undefined
+    const entry = Object.entries(cur).find(([k]) => k === seg)
+    cur = entry?.[1]
+  }
+  if (typeof cur !== 'object' || cur === null || Array.isArray(cur)) return undefined
+  return Object.fromEntries(Object.entries(cur))
+}
+
 function motionTable(locale: SupportedLocale): Record<string, unknown> {
-  const raw = loadLocaleDict(locale) as Record<string, never>
-  const table = raw.settings?.folder?.picker?.icon?.motion as Record<string, unknown> | undefined
+  const table = readNestedRecord(loadLocaleDict(locale), [
+    'settings',
+    'folder',
+    'picker',
+    'icon',
+    'motion'
+  ])
   // canary：路径写错 / 文案表被挪走时，下面的断言会因为空表而恒真 —— 这里先拦下。
   expect(table, `${locale}: settings.folder.picker.icon.motion 不存在`).toBeTruthy()
-  return table as Record<string, unknown>
+  return table ?? {}
 }
 
 describe('folderIcons — 候选表', () => {

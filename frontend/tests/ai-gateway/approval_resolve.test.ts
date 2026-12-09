@@ -92,7 +92,7 @@ describe('write tool — edit via the side-channel runs the edited body (ai@6 in
     const collector: GatewayToolAuditEntry[] = []
     const guard = new ApprovalGuard()
     const calls: string[] = []
-    const domain = mockDomain((url, body) => {
+    const domain = mockDomain((_url, body) => {
       calls.push(String(body))
       return okEnvelope({ internal_id: 7, drafts_folder: 'Drafts', method: 'reply_all_7' })
     })

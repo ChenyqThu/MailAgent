@@ -47,7 +47,7 @@ function textModel(): MockLanguageModelV3 {
           { type: 'text-start' as const, id: '1' },
           { type: 'text-delta' as const, id: '1', delta: 'ok' },
           { type: 'text-end' as const, id: '1' },
-          { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+          { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
         ]
       })
     })
@@ -301,11 +301,11 @@ describe('createConnectorManifestCache — TTLs, single-flight, prewarm retries'
   test('0805 dogfood: the give-up backoff window covers the observed serve-api cold-start range (4-34s)', async () => {
     vi.useFakeTimers()
     const start = Date.now()
-    let giveUpAtMs: number | null = null
+    const capture: { giveUpAtMs: number | null } = { giveUpAtMs: null }
     const cache = createConnectorManifestCache(
       async () => null,
       (rec) => {
-        if (rec.event === 'connector_manifest_prewarm_gave_up') giveUpAtMs = Date.now() - start
+        if (rec.event === 'connector_manifest_prewarm_gave_up') capture.giveUpAtMs = Date.now() - start
       }
     )
 
@@ -317,8 +317,8 @@ describe('createConnectorManifestCache — TTLs, single-flight, prewarm retries'
 
     // The field's worst observed cold start was 34s — the schedule's cumulative backoff must clear
     // it with margin (35s), not merely the ~4s the pre-0805 [1s, 3s] schedule covered.
-    expect(giveUpAtMs).not.toBeNull()
-    expect(giveUpAtMs as number).toBeGreaterThanOrEqual(35_000)
+    expect(capture.giveUpAtMs).not.toBeNull()
+    expect(capture.giveUpAtMs!).toBeGreaterThanOrEqual(35_000)
   })
 
   test('0805 dogfood: prewarm quiets every retry after the first (a longer schedule must not multiply warn noise)', async () => {

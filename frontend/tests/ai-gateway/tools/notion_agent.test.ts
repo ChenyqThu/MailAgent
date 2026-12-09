@@ -34,7 +34,7 @@ function notionDomain(overrides?: {
 
 /** Drive the HITL two-call shape: needsApproval (registers) → execute. */
 async function approveAndRun(
-  guard: ApprovalGuard,
+  _guard: ApprovalGuard,
   tool: Tool,
   input: unknown,
   toolCallId = 'tc-na1'

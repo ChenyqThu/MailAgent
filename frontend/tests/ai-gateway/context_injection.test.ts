@@ -48,13 +48,13 @@ function capturingModel(
       return {
         stream: simulateReadableStream({
           chunks: [
-            { type: 'stream-start', warnings: [] },
-            { type: 'text-start', id: '1' },
-            { type: 'text-delta', id: '1', delta: 'ok' },
-            { type: 'text-end', id: '1' },
+            { type: 'stream-start' as const, warnings: [] },
+            { type: 'text-start' as const, id: '1' },
+            { type: 'text-delta' as const, id: '1', delta: 'ok' },
+            { type: 'text-end' as const, id: '1' },
             {
-              type: 'finish',
-              finishReason: 'stop',
+              type: 'finish' as const,
+              finishReason: { unified: 'stop' as const, raw: undefined },
               usage: {
                 inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
                 outputTokens: { total: 1, text: 1, reasoning: 0 }

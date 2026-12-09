@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
-import type { Matter, MatterItem } from '@shared/api/types/matter'
+import type { Matter, MatterItem, MattersApi } from '@shared/api/types/matter'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 
 const localStorageValues = new Map<string, string>()
@@ -41,7 +41,7 @@ const { mattersApi, chatApi, mailApi, mattersEnabled, matterAgentEnabled } = vi.
     // R3-#2（dogfood 轮 3）—— 左轨「使用中标签」整段筛选行删除后，工作台不该再发这个请求；
     // 保留 mock 是为了让下面那条回归测试能证明「就算标签数据存在也不再渲染/不再请求」，
     // 而不是巧合地因为 mock 缺失才通过。
-    listTags: vi.fn(async () => ({ items: [] }))
+    listTags: vi.fn<MattersApi['listTags']>(async () => ({ items: [] }))
   },
   chatApi: {
     contextSnapshot: vi.fn(async () => {

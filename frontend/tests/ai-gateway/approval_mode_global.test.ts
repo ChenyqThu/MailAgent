@@ -40,7 +40,7 @@ function textModel(): MockLanguageModelV3 {
           { type: 'text-start' as const, id: '1' },
           { type: 'text-delta' as const, id: '1', delta: 'ok' },
           { type: 'text-end' as const, id: '1' },
-          { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+          { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
         ]
       })
     })

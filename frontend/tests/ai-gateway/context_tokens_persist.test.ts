@@ -29,7 +29,7 @@ afterEach(async () => {
 })
 
 /** LanguageModelV3 的 usage 形状（inputTokens 是 prompt **总**数，noCache/cacheRead 只是细分）。 */
-function usage(inputTotal: number, outputTotal: number): Record<string, unknown> {
+function usage(inputTotal: number, outputTotal: number) {
   return {
     inputTokens: { total: inputTotal, noCache: inputTotal, cacheRead: 0, cacheWrite: 0 },
     outputTokens: { total: outputTotal, text: outputTotal, reasoning: 0 }
@@ -122,7 +122,7 @@ describe('落库的 contextTokens（真 streamText）', () => {
                     },
                     {
                       type: 'finish' as const,
-                      finishReason: { unified: 'tool-calls' as const },
+                      finishReason: { unified: 'tool-calls' as const, raw: undefined },
                       usage: usage(100, 10)
                     }
                   ]
@@ -138,7 +138,7 @@ describe('落库的 contextTokens（真 streamText）', () => {
                   { type: 'text-end' as const, id: '1' },
                   {
                     type: 'finish' as const,
-                    finishReason: { unified: 'stop' as const },
+                    finishReason: { unified: 'stop' as const, raw: undefined },
                     usage: usage(250, 20)
                   }
                 ]
@@ -185,7 +185,7 @@ describe('落库的 contextTokens（真 streamText）', () => {
                 { type: 'text-end' as const, id: '1' },
                 {
                   type: 'finish' as const,
-                  finishReason: { unified: 'stop' as const },
+                  finishReason: { unified: 'stop' as const, raw: undefined },
                   usage: usage(1_234, 5)
                 }
               ]

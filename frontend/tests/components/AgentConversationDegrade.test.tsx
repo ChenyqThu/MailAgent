@@ -123,6 +123,7 @@ function fakeChat(over: Partial<UseGeneralChatReturn> = {}): UseGeneralChatRetur
     adoptSession: vi.fn(),
     deleteSession: vi.fn(),
     refreshSessions: vi.fn(async () => {}),
+    reloadActiveSession: vi.fn(async () => {}),
     ...over
   }
 }
@@ -137,6 +138,8 @@ function fakeItem(over: Partial<ChatSessionListItem>): ChatSessionListItem {
     backend_kind: 'ai-sdk',
     backend_model: null,
     backend_agent_page_id: null,
+    title: null,
+    archived: false,
     created_at: now,
     updated_at: now,
     first_user_message: null,

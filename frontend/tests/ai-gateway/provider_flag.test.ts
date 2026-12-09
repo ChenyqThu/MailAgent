@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MockLanguageModelV3 } from 'ai/test'
 
 const anthropicMocks = vi.hoisted(() => ({
   model: vi.fn((modelId: string) => ({ provider: 'legacy-anthropic', modelId })),
@@ -19,6 +20,7 @@ import type { AiGatewayConfig } from '../../src/ai-gateway/config'
 
 function config(overrides: Partial<AiGatewayConfig> = {}): AiGatewayConfig {
   return {
+    port: 0,
     baseUrl: 'https://legacy.test/api',
     apiKey: 'legacy-key',
     model: 'claude-sonnet-4-6',
@@ -54,7 +56,7 @@ describe('resolveModelFactory provider registry flag', () => {
   })
 
   it('keeps cfg.createModel as the highest-priority injection seam', async () => {
-    const createModel = vi.fn((modelId: string) => ({ injected: modelId }))
+    const createModel = vi.fn((modelId: string) => new MockLanguageModelV3({ provider: 'injected', modelId }))
     const providerModelResolver = { resolve: vi.fn() }
     const resolve = resolveModelFactory(
       config({ createModel, providerRegistryEnabled: true, providerModelResolver })
@@ -65,7 +67,8 @@ describe('resolveModelFactory provider registry flag', () => {
     expect(createModel).toHaveBeenCalledWith('provider:model')
     expect(providerModelResolver.resolve).not.toHaveBeenCalled()
     expect(anthropicMocks.createAnthropic).not.toHaveBeenCalled()
-    expect(resolved.model).toEqual({ injected: 'provider:model' })
+    expect(resolved.model).toBe(createModel.mock.results[0]!.value)
+    expect(resolved.model).toMatchObject({ provider: 'injected', modelId: 'provider:model' })
   })
 
   it('uses providerRef resolution only when the flag is on', async () => {

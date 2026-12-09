@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 import { createEmailReadTools } from '../../../src/ai-gateway/tools/email'
 import { emailBodySchema, emailGetSchema } from '../../../src/ai-gateway/tools/schemas'
-import { ToolExecutionError, type GatewayToolAuditEntry } from '../../../src/ai-gateway/tools/types'
+import { type GatewayToolAuditEntry } from '../../../src/ai-gateway/tools/types'
 import { errEnvelope, mockDomain, okEnvelope, runTool } from './_helpers'
 
 describe('email_get tool', () => {

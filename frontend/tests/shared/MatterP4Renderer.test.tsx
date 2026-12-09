@@ -143,7 +143,7 @@ const resource = (kind: 'email' | 'doc', externalKey: string): MatterResourceLis
     content_hash: null,
     permission_state: null,
     sync_state: null,
-    access_policy: 'private',
+    access_policy: 'allowed',
     last_checked_at: null,
     created_at: 1,
     updated_at: 1

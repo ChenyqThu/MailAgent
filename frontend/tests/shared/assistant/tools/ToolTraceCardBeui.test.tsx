@@ -426,20 +426,22 @@ describe('R5 — cancelled 从 denied 里分出来', () => {
   // `@assistant-ui/react-ai-sdk` 的 convertMessage 只透传 {id, approved, reason, isAutomatic}，
   // 结构上**丢掉** approval.resolution，所以这个形状根本喂不进 useAISDKRuntime。判据本身
   // （isToolCancelled）在 toolPhase.test.ts 里另有纯函数覆盖。
-  function renderPart(over: Record<string, unknown>): void {
-    render(
-      <ToolTraceCard
-        {...({
-          toolName: 'kos_query',
-          args: { q: 'okr' },
-          argsText: '{"q":"okr"}',
-          result: { error: 'x' },
-          isError: true,
-          status: { type: 'complete' },
-          ...over
-        } as never)}
-      />
-    )
+  function renderPart(over: Partial<React.ComponentProps<typeof ToolTraceCard>>): void {
+    const props: React.ComponentProps<typeof ToolTraceCard> = {
+      type: 'tool-call',
+      toolCallId: 't1',
+      toolName: 'kos_query',
+      args: { q: 'okr' },
+      argsText: '{"q":"okr"}',
+      result: { error: 'x' },
+      isError: true,
+      status: { type: 'complete' },
+      addResult: vi.fn(),
+      resume: vi.fn(),
+      respondToApproval: vi.fn(async () => {}),
+      ...over
+    }
+    render(<ToolTraceCard {...props} />)
   }
 
   test('resolution=cancelled → 已过期，而不是已拒绝/已失败', () => {

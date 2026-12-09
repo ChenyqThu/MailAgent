@@ -24,6 +24,7 @@ import {
   isImageFile,
   prepareImagePayload,
   type AttachmentPanelBridge,
+  type PrepareImageIo,
   type PreparedImagePayload
 } from '@shared/assistant/runtime/chatAttachmentAdapter'
 import { ATTACHMENT_MAX_TEXT_READ_BYTES, type ChatAttachment } from '@shared/lib/chat-attachments'
@@ -93,9 +94,12 @@ describe('helpers', () => {
       dataUrl: 'data:image/jpeg;base64,SCALED',
       mediaType: 'image/jpeg'
     }
-    const io = {
-      renderDownscaledImage: vi.fn(async () => scaled),
-      fileToDataUrl: vi.fn(async () => PNG_DATA_URL)
+    const io: {
+      renderDownscaledImage: ReturnType<typeof vi.fn<PrepareImageIo['renderDownscaledImage']>>
+      fileToDataUrl: ReturnType<typeof vi.fn<PrepareImageIo['fileToDataUrl']>>
+    } = {
+      renderDownscaledImage: vi.fn<PrepareImageIo['renderDownscaledImage']>(async () => scaled),
+      fileToDataUrl: vi.fn<PrepareImageIo['fileToDataUrl']>(async () => PNG_DATA_URL)
     }
     await expect(prepareImagePayload(pngFile(), io)).resolves.toEqual(scaled)
     expect(io.fileToDataUrl).not.toHaveBeenCalled()

@@ -58,13 +58,17 @@ describe('convertToModelMessages — 粘贴图片的 FileUIPart', () => {
         return {
           stream: new ReadableStream({
             start(c) {
+              c.enqueue({ type: 'stream-start', warnings: [] })
               c.enqueue({ type: 'text-start', id: '0' })
               c.enqueue({ type: 'text-delta', id: '0', delta: 'ok' })
               c.enqueue({ type: 'text-end', id: '0' })
               c.enqueue({
                 type: 'finish',
-                finishReason: 'stop',
-                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }
+                finishReason: { unified: 'stop', raw: undefined },
+                usage: {
+                  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+                  outputTokens: { total: 1, text: 1, reasoning: 0 }
+                }
               })
               c.close()
             }
@@ -85,7 +89,7 @@ describe('convertToModelMessages — 粘贴图片的 FileUIPart', () => {
 
   test('反向 — 纯文本消息不产生任何 image / file 内容', async () => {
     const modelMessages = await convertToModelMessages([
-      { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hello' }] }
+      { role: 'user', parts: [{ type: 'text', text: 'hello' }] }
     ])
     const content = modelMessages[0]!.content
     const parts = Array.isArray(content) ? (content as Array<Record<string, unknown>>) : []

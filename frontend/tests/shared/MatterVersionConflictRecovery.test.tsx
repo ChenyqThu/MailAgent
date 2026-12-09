@@ -183,7 +183,7 @@ describe('matter 版本冲突后的自愈', () => {
     const swallow = vi.fn()
     const { result } = renderHook(
       () =>
-        useMatterMutation({
+        useMatterMutation<void, void>({
           matterId: MATTER_ID,
           mutationFn: async () => {
             throw conflictError()

@@ -97,15 +97,16 @@ const USAGE = {
 
 /** A run whose first step proposes BAD_CALL (failing input validation) and whose second step just
  *  stops, so the run ends deterministically. `prompts` collects what the model was called with. */
-function buildFailingRun(prompts: unknown[][] = []): ReturnType<typeof streamText> {
+function buildFailingRun(prompts: unknown[][] = []) {
   let call = 0
   const model = new MockLanguageModelV3({
     doStream: async (opts) => {
       call += 1
       prompts.push(JSON.parse(JSON.stringify(opts.prompt)) as unknown[])
-      const chunks =
-        call === 1
-          ? [
+      if (call === 1) {
+        return {
+          stream: simulateReadableStream({
+            chunks: [
               { type: 'stream-start' as const, warnings: [] },
               {
                 type: 'tool-call' as const,
@@ -113,16 +114,30 @@ function buildFailingRun(prompts: unknown[][] = []): ReturnType<typeof streamTex
                 toolName: 'email_draft_compose',
                 input: JSON.stringify(BAD_CALL)
               },
-              { type: 'finish' as const, finishReason: 'tool-calls' as const, usage: USAGE }
+              {
+                type: 'finish' as const,
+                finishReason: { unified: 'tool-calls' as const, raw: undefined },
+                usage: USAGE
+              }
             ]
-          : [
-              { type: 'stream-start' as const, warnings: [] },
-              { type: 'text-start' as const, id: '1' },
-              { type: 'text-delta' as const, id: '1', delta: 'stopping' },
-              { type: 'text-end' as const, id: '1' },
-              { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
-            ]
-      return { stream: simulateReadableStream({ chunks }) }
+          })
+        }
+      }
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'stream-start' as const, warnings: [] },
+            { type: 'text-start' as const, id: '1' },
+            { type: 'text-delta' as const, id: '1', delta: 'stopping' },
+            { type: 'text-end' as const, id: '1' },
+            {
+              type: 'finish' as const,
+              finishReason: { unified: 'stop' as const, raw: undefined },
+              usage: USAGE
+            }
+          ]
+        })
+      }
     }
   })
   return streamText({

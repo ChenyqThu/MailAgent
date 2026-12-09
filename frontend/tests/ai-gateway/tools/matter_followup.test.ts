@@ -489,13 +489,17 @@ describe('matter_review_update — the dynamic approval verdict (D8)', () => {
         : okEnvelope(payload)
     )
     const tools = createMatterWriteTools(domain, [], new ApprovalGuard(), { contextMode })
-    return tools.matter_review_update as {
-      needsApproval: (input: unknown, ctx: { toolCallId: string }) => boolean | Promise<boolean>
-    }
+    return tools.matter_review_update
   }
 
-  const ask = (tool: ReturnType<typeof reviewTool>, input: unknown) =>
-    Promise.resolve(tool.needsApproval(input, { toolCallId: 'tc-1' }))
+  const ask = (tool: Tool, input: unknown) => {
+    if (typeof tool.needsApproval !== 'function') {
+      throw new Error('expected needsApproval function')
+    }
+    return Promise.resolve(
+      tool.needsApproval(input, { toolCallId: 'tc-1', messages: [], context: undefined })
+    )
+  }
 
   const accept = (ids: string[]) => ({
     public_id: 'MAT-000042',
@@ -541,7 +545,7 @@ describe('matter_review_update — the dynamic approval verdict (D8)', () => {
     // card for a call that can never execute would be misleading — and execute hard-rejects.
     const tool = reviewTool('matter_followup')
     expect(await ask(tool, reject)).toBe(false)
-    await expect(runTool(tool as unknown as Tool, reject)).rejects.toThrow(/E_CONTEXT_MODE_DENIED/)
+    await expect(runTool(tool, reject)).rejects.toThrow(/E_CONTEXT_MODE_DENIED/)
   })
 
   test('unreadable / failing proposal fetch → fail-closed card', async () => {

@@ -24,9 +24,11 @@ import {
   type ListRow
 } from '@shared/components/email/emailListRows'
 import type { GroupKey } from '@shared/state/group-collapse'
-import type { EnrichedEmailMeta } from '@shared/api/types'
+import type { EmailPinOpts, EnrichedEmailMeta } from '@shared/api/types'
 
-const pinSpy = vi.fn(async (_id: number, pinned: boolean): Promise<boolean> => pinned)
+const pinSpy = vi.fn(
+  async (_id: number, pinned: boolean, _opts?: EmailPinOpts): Promise<boolean> => pinned
+)
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
@@ -114,7 +116,7 @@ function renderRowAt(rows: ListRow[], index: number): Rendered {
         onToggleThread={() => {}}
         onExpandThread={() => {}}
         revealThreadId={null}
-        ariaAttributes={{ role: 'row', 'aria-posinset': index + 1, 'aria-setsize': rows.length }}
+        ariaAttributes={{ role: 'listitem', 'aria-posinset': index + 1, 'aria-setsize': rows.length }}
       />
     </QueryClientProvider>
   )

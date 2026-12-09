@@ -165,7 +165,7 @@ describe('CustomAgentCallCard — polling and controls', () => {
     ['queued', 'http://127.0.0.1:8200/api/agent-runs/31/cancel'],
     ['running', 'http://127.0.0.1:8300/api/ai/run/stop']
   ])('routes %s stop action to the correct endpoint', async (status, expectedUrl) => {
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes('/agent-runs/31') && !String(url).endsWith('/cancel')) {
         return envelope({
           jobId: 31,
@@ -185,7 +185,7 @@ describe('CustomAgentCallCard — polling and controls', () => {
     )
     if (status === 'running') {
       const stopCall = fetchMock.mock.calls.find(([url]) => String(url) === expectedUrl)
-      expect(JSON.parse(String((stopCall?.[1] as RequestInit).body))).toEqual({ sessionId: 41 })
+      expect(JSON.parse(String(stopCall?.[1]?.body))).toEqual({ sessionId: 41 })
     }
   })
 })

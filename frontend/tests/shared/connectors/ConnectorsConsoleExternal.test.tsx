@@ -788,12 +788,11 @@ describe('ConnectorsConsole — 双轨目录（08-06 契约 §3）', () => {
   })
 
   test('🔴 track 缺席（Lane A 未落地 / 老服务端）→ 按 composio 容错（gate 生效）', async () => {
-    const legacy = catalogEntry({
+    const { track: _omitted, ...legacy } = catalogEntry({
       connector_id: 'gmail',
       display_name: 'Gmail',
       tool_count: 15
-    }) as Record<string, unknown>
-    delete legacy.track
+    })
     connectorApi.list.mockResolvedValue([])
     connectorApi.catalog.mockResolvedValue({
       composio: { configured: false, updated_at: null },

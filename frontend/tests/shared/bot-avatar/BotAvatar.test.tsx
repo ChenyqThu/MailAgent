@@ -313,9 +313,9 @@ describe('BotAvatar mouseInteractive（编辑器预览）', () => {
     stubNoReduceMatchMedia()
     stubIntersectionObserver(true)
     // 受控 rAF：手动推帧，避免真异步
-    let frameCb: FrameRequestCallback | null = null
+    const frame: { cb: FrameRequestCallback | null } = { cb: null }
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-      frameCb = cb
+      frame.cb = cb
       return 1
     })
     vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -323,12 +323,12 @@ describe('BotAvatar mouseInteractive（编辑器预览）', () => {
     const { container, unmount } = render(<BotAvatar animated mouseInteractive size={40} />)
     const eye = container.querySelector<SVGPathElement>('[data-bot-eye="0"]')
     // 基线：推一帧（首帧 dirty）
-    frameCb?.(0)
+    frame.cb?.(0)
     const before = eye?.getAttribute('d')
 
     // 指针打到视窗最右缘 —— gazeX 应饱和为正值，眼睛/头部 path 偏转
     fireEvent.pointerMove(window, { clientX: window.innerWidth, clientY: 0 })
-    frameCb?.(16)
+    frame.cb?.(16)
     const after = eye?.getAttribute('d')
     expect(after).not.toBe(before)
     unmount()

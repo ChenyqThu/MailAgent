@@ -40,6 +40,8 @@ function fakeSession(over: Partial<ChatSession>): ChatSession {
     backend_kind: 'ai-sdk',
     backend_model: 'claude-sonnet-4-6',
     backend_agent_page_id: null,
+    title: null,
+    archived: false,
     created_at: 1_700_000_000_000,
     updated_at: 1_700_000_000_000,
     ...over

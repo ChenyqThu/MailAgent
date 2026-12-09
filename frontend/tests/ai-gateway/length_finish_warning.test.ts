@@ -50,12 +50,12 @@ function userTurn(text: string): unknown {
 // existing test actually asserts the resolved finishReason value, so this was a latent gap).
 const LENGTH_FINISH = {
   type: 'finish' as const,
-  finishReason: { unified: 'length' as const },
+  finishReason: { unified: 'length' as const, raw: undefined },
   usage: USAGE
 }
 const STOP_FINISH = {
   type: 'finish' as const,
-  finishReason: { unified: 'stop' as const },
+  finishReason: { unified: 'stop' as const, raw: undefined },
   usage: USAGE
 }
 

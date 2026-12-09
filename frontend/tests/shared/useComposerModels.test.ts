@@ -61,7 +61,13 @@ function modelMeta(
       bucket = new Map()
       m.set(providerId, bucket)
     }
-    bucket.set(modelId, { displayName: null, capabilities: null, maxOutput: null, ...over })
+    bucket.set(modelId, {
+      displayName: null,
+      capabilities: null,
+      maxOutput: null,
+      contextWindow: null,
+      ...over
+    })
   }
   return m
 }
@@ -116,7 +122,8 @@ describe('buildComposerModelOption — 元数据缺失时的退化', () => {
             {
               displayName: 'Claude Sonnet 4.6',
               capabilities: { tools: true, vision: true },
-              maxOutput: 64000
+              maxOutput: 64000,
+              contextWindow: null
             }
           ]
         ])

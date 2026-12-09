@@ -99,9 +99,6 @@ function mountThread(
 
 function stubControls(over: Partial<ChatComposerControls> = {}): ChatComposerControls {
   return {
-    thinkingSupported: true,
-    thinkingEnabled: true,
-    onToggleThinking: vi.fn(),
     model: 'claude-sonnet-4-6',
     // W8 (08-04) — availableModels 升成富对象数组；这里给「零元数据」形态（provider 表不可达时
     // useComposerModels 就是这么退化的），确保 picker 在最贫瘠的输入下也照常渲染。
@@ -113,13 +110,18 @@ function stubControls(over: Partial<ChatComposerControls> = {}): ChatComposerCon
       modelId: ref,
       displayName: ref,
       capabilities: null,
-      maxOutput: null
+      maxOutput: null,
+      contextWindow: null,
+      catalogMeta: null
     })),
     onModelChange: vi.fn(),
     modelPickerDisabled: false,
     mentions: [],
     onAddMention: vi.fn(),
     onRemoveMention: vi.fn(),
+    agentMentions: [],
+    onAddAgentMention: vi.fn(),
+    onRemoveAgentMention: vi.fn(),
     attachments: [],
     onAddAttachment: vi.fn(),
     onRemoveAttachment: vi.fn(),
@@ -234,6 +236,8 @@ function fakeListItem(over: Partial<ChatSessionListItem>): ChatSessionListItem {
     backend_kind: 'ai-sdk',
     backend_model: null,
     backend_agent_page_id: null,
+    title: null,
+    archived: false,
     created_at: now,
     updated_at: now,
     first_user_message: null,

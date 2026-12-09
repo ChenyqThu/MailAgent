@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe('createChatRuntime.importAgentPlugin', () => {
   test('posts zipBase64 through the authenticated JSON transport', async () => {
-    const fetchMock = vi.fn(async () => envelope({
+    const fetchMock = vi.fn<typeof fetch>(async () => envelope({
       plugin: { name: 'demo', source: 'upload' },
       skills: [],
       mcpServers: []

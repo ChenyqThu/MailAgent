@@ -20,7 +20,7 @@ async function chunk(text: string, type: 'text' | 'reasoning' = 'text'): Promise
     chunking: STREAM_CHUNKING_REGEX,
     delayInMs: 0,
     _internal: { delay: async () => {} }
-  })()
+  })({ tools: {} })
   const out: string[] = []
   const pipe = transform.readable.pipeTo(
     new WritableStream({

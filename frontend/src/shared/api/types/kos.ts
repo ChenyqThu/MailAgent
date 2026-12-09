@@ -66,6 +66,7 @@ export interface KosStatsData {
     failed?: number
     dead?: number
     skipped?: number
+    pending?: number
   }
   /** 🔴 **不受窗口影响**的全量状态直方图（issue #64 B1）。窗口计数单独摆出来会被读成
    *  「知识库总量」：一次 bulk 灌进来的几千行是窗口内的不动块，增量每天几十行看不出
@@ -76,6 +77,7 @@ export interface KosStatsData {
     failed?: number
     dead?: number
     skipped?: number
+    pending?: number
   }
   /** 全量台账行数（= `by_status_all` 之和），同样不受 `days` 影响。 */
   total_all?: number

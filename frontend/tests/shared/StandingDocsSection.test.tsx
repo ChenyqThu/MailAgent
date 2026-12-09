@@ -26,8 +26,7 @@ const {
   stableMailApi,
   mockListProfileDocs,
   mockSetProfileDoc,
-  mockListProfileHistory,
-  mockRollbackProfileDoc
+  mockListProfileHistory
 } = vi.hoisted(() => {
   const mockListProfileDocs = vi.fn<() => Promise<AgentProfileDoc[]>>()
   const mockSetProfileDoc =
@@ -35,7 +34,6 @@ const {
       (input: { name: string; content: string; updatedBy?: string }) => Promise<AgentProfileDoc>
     >()
   const mockListProfileHistory = vi.fn()
-  const mockRollbackProfileDoc = vi.fn()
 
   const stableMailApi = {
     chat: {
@@ -43,15 +41,14 @@ const {
       readProfileDoc: vi.fn(),
       setProfileDoc: mockSetProfileDoc,
       listProfileHistory: mockListProfileHistory,
-      rollbackProfileDoc: mockRollbackProfileDoc
+      rollbackProfileDoc: vi.fn()
     }
   }
   return {
     stableMailApi,
     mockListProfileDocs,
     mockSetProfileDoc,
-    mockListProfileHistory,
-    mockRollbackProfileDoc
+    mockListProfileHistory
   }
 })
 

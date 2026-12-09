@@ -13,11 +13,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
+import type { Matter, MattersApi } from '@shared/api/types/matter'
 
 const { mattersApi, navigate } = vi.hoisted(() => ({
   mattersApi: {
     lookupResourceLinks: vi.fn(async () => ({ results: {} })),
-    list: vi.fn(async () => ({ items: [] })),
+    list: vi.fn<MattersApi['list']>(async () => ({ items: [], next_cursor: null })),
     get: vi.fn(),
     create: vi.fn(),
     linkResource: vi.fn(),
@@ -72,7 +73,7 @@ function ClippedHost(): React.ReactElement {
 beforeEach(() => {
   vi.clearAllMocks()
   mattersApi.lookupResourceLinks.mockResolvedValue({ results: {} })
-  mattersApi.list.mockResolvedValue({ items: [] })
+  mattersApi.list.mockResolvedValue({ items: [], next_cursor: null })
 })
 
 afterEach(cleanup)
@@ -247,8 +248,43 @@ function CandidateHost(): React.ReactElement {
 
 describe('MatterLinkPopover — 手动关联带 confirmed', () => {
   test('点候选事项 → linkResource 带 confirmed: true', async () => {
+    const candidateMatter: Matter = {
+      id: 42,
+      public_id: 'MAT-0042',
+      title: 'Vendor launch',
+      background: '',
+      goal: '',
+      matter_type: null,
+      tags: [],
+      status: 'active',
+      health: 'on_track',
+      priority: 'p1',
+      owner_id: null,
+      source: 'desktop_ui',
+      due_at: null,
+      waiting_context: null,
+      next_attention_at: null,
+      attention_reason: null,
+      last_activity_at: null,
+      latest_accepted_update_id: null,
+      current_summary: null,
+      summary_at: null,
+      summary_by_kind: null,
+      summary_by_id: null,
+      version: 2,
+      archived_at: null,
+      archived_by_kind: null,
+      archived_by_id: null,
+      deleted_at: null,
+      deleted_by_kind: null,
+      deleted_by_id: null,
+      purge_after: null,
+      created_at: 1,
+      updated_at: 1
+    }
     mattersApi.list.mockResolvedValue({
-      items: [{ public_id: 'MAT-0042', title: 'Vendor launch', status: 'active', version: 2 }]
+      items: [candidateMatter],
+      next_cursor: null
     })
     mattersApi.linkResource.mockResolvedValue({ matter: { version: 3 } })
     const client = new QueryClient({

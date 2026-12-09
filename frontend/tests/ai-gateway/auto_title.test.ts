@@ -37,9 +37,12 @@ afterEach(async () => {
 function mockTitleModel(text: string): MockLanguageModelV3 {
   return new MockLanguageModelV3({
     doGenerate: async () => ({
-      content: [{ type: 'text', text }],
-      finishReason: 'stop',
-      usage: { inputTokens: 5, outputTokens: 3, totalTokens: 8 },
+      content: [{ type: 'text' as const, text }],
+      finishReason: { unified: 'stop' as const, raw: undefined },
+      usage: {
+        inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 3, text: 3, reasoning: 0 }
+      },
       warnings: []
     })
   })

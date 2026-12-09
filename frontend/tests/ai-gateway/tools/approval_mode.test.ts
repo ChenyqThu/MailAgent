@@ -79,17 +79,6 @@ function writeTools(
   return { tools, guard, collector, domainCalls }
 }
 
-function sendTool(): { tool: Tool } {
-  const collector: GatewayToolAuditEntry[] = []
-  const guard = new ApprovalGuard()
-  const domain = mockDomain(() => okEnvelope({ sent: true }))
-  const tools = createSendTools(domain, collector, guard, {
-    signingSecret: 's',
-    contextMode: 'manual_chat'
-  })
-  return { tool: tools.email_prepare_send }
-}
-
 function selfMountTools(
   approvalMode?: GatewayApprovalMode,
   contextMode: AgentContextMode | undefined = 'manual_chat',

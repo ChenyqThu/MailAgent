@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 
 import type { Tool } from 'ai'
 
-import { buildGatewayTools, GATEWAY_DEFAULT_TOOL_NAMES } from '../../../src/ai-gateway/tools'
+import { buildGatewayTools } from '../../../src/ai-gateway/tools'
 import {
   createSelfMountTools,
   GATEWAY_SELF_MOUNT_TOOL_NAMES

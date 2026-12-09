@@ -11,8 +11,12 @@ import { describe, expect, test, beforeEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+import type { EmailPinOpts } from '@shared/api/types/email'
+
 const { pinSpy, emailGetSpy } = vi.hoisted(() => ({
-  pinSpy: vi.fn(async (_id: number, pinned: boolean): Promise<boolean> => pinned),
+  pinSpy: vi.fn(
+    async (_id: number, pinned: boolean, _opts?: EmailPinOpts): Promise<boolean> => pinned
+  ),
   emailGetSpy: vi.fn()
 }))
 

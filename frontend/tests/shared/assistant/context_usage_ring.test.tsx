@@ -93,9 +93,6 @@ function model(over: Partial<ComposerModelOption> = {}): ComposerModelOption {
 
 function controls(over: Partial<ChatComposerControls> = {}): ChatComposerControls {
   return {
-    thinkingSupported: true,
-    thinkingEnabled: false,
-    onToggleThinking: vi.fn(),
     model: 'anthropic:claude-sonnet-4-6',
     availableModels: [model()],
     onModelChange: vi.fn(),
@@ -103,6 +100,9 @@ function controls(over: Partial<ChatComposerControls> = {}): ChatComposerControl
     mentions: [],
     onAddMention: vi.fn(),
     onRemoveMention: vi.fn(),
+    agentMentions: [],
+    onAddAgentMention: vi.fn(),
+    onRemoveAgentMention: vi.fn(),
     attachments: [],
     onAddAttachment: vi.fn(),
     onRemoveAttachment: vi.fn(),

@@ -23,6 +23,7 @@ function row(overrides: Partial<ContactRowDto> & { id: number }): ContactRowDto 
     role_title: null,
     function: null,
     seniority: null,
+    gender: null,
     kind: 'person',
     hidden_at: null,
     is_self: false,
@@ -32,7 +33,11 @@ function row(overrides: Partial<ContactRowDto> & { id: number }): ContactRowDto 
     last_seen_at: null,
     email_count: 1,
     primary_email: null,
+    manager_contact_id: null,
+    manager_display_name: null,
     profile_summary: null,
+    profile_min: 50,
+    profile_eligible: false,
     ...overrides
   }
 }

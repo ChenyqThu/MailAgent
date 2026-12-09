@@ -62,7 +62,7 @@ function twoPhaseModel(): MockLanguageModelV3 {
                 toolName: 'email_draft_reply',
                 input: JSON.stringify(DRAFT_INPUT)
               },
-              { type: 'finish' as const, finishReason: 'tool-calls' as const, usage: USAGE }
+              { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
             ]
           })
         }
@@ -74,7 +74,7 @@ function twoPhaseModel(): MockLanguageModelV3 {
             { type: 'text-start' as const, id: '1' },
             { type: 'text-delta' as const, id: '1', delta: '草稿已创建。' },
             { type: 'text-end' as const, id: '1' },
-            { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+            { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
           ]
         })
       }
@@ -363,7 +363,7 @@ describe('P1-2 — approval resume holds the per-session run lease', () => {
                   toolName: 'email_draft_reply',
                   input: JSON.stringify(DRAFT_INPUT)
                 },
-                { type: 'finish' as const, finishReason: 'tool-calls' as const, usage: USAGE }
+                { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
               ]
             })
           }
@@ -381,7 +381,7 @@ describe('P1-2 — approval resume holds the per-session run lease', () => {
                 delta
               })),
               { type: 'text-end' as const, id: '1' },
-              { type: 'finish' as const, finishReason: 'stop' as const, usage: USAGE }
+              { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
             ]
           })
         }

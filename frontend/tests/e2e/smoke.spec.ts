@@ -16,7 +16,7 @@
 //   ⑥ RETIRED (Phase 3b): Ping Island uninstalled; replaced by Tray + macOS Notifications.
 
 import { test, expect, type Page } from '@playwright/test'
-import { launchApp, setLocale } from './electron-fixture'
+import { launchApp } from './electron-fixture'
 import type { ElectronApplication } from 'playwright'
 
 let app: ElectronApplication

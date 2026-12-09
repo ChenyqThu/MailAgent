@@ -84,10 +84,6 @@ afterEach(() => {
   useEnvStore.setState({ state: { status: 'idle' } })
 })
 
-function switchFor(envKey: string): HTMLElement {
-  return screen.getByRole('switch', { name: envKey })
-}
-
 describe('LabsTab', () => {
   test('渲染 warn 条、四个实验开关与页尾高级折叠区', () => {
     renderTab()

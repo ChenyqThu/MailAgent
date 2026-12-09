@@ -55,19 +55,13 @@ describe('partAwaitsApproval', () => {
     expect(partAwaitsApproval(toolAwaiting())).toBe(true)
   })
   test('approved decision recorded → false', () => {
-    expect(
-      partAwaitsApproval({ type: 'tool-call', approval: { approved: true } })
-    ).toBe(false)
+    expect(partAwaitsApproval({ approval: { approved: true } })).toBe(false)
   })
   test('rejected decision recorded → false', () => {
-    expect(
-      partAwaitsApproval({ type: 'tool-call', approval: { approved: false } })
-    ).toBe(false)
+    expect(partAwaitsApproval({ approval: { approved: false } })).toBe(false)
   })
   test('terminal resolution (cancelled/expired) → false', () => {
-    expect(
-      partAwaitsApproval({ type: 'tool-call', approval: { resolution: 'expired' } })
-    ).toBe(false)
+    expect(partAwaitsApproval({ approval: { resolution: 'expired' } })).toBe(false)
   })
   test('no approval object → false', () => {
     expect(partAwaitsApproval(toolRunning())).toBe(false)

@@ -19,11 +19,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@shared/i18n'
 import { usePinned } from '@shared/state/pinned'
 import { qk } from '@shared/lib/queryKeys'
-import type { EnrichedEmailMeta } from '@shared/api/types'
+import type { EmailPinOpts, EnrichedEmailMeta } from '@shared/api/types'
 
 /** 假服务端的置顶集 —— 只有挂了 usePinnedSync 的用例会读它 (经 listPinnedIds)。 */
 let serverPinned = new Set<number>()
-const pinSpy = vi.fn(async (id: number, pinned: boolean): Promise<boolean> => {
+const pinSpy = vi.fn(async (id: number, pinned: boolean, _opts?: EmailPinOpts): Promise<boolean> => {
   if (pinned) serverPinned.add(id)
   else serverPinned.delete(id)
   return pinned

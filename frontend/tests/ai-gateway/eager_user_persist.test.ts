@@ -46,13 +46,13 @@ function mockTextModel(parts: string[]): MockLanguageModelV3 {
     doStream: async () => ({
       stream: simulateReadableStream({
         chunks: [
-          { type: 'stream-start', warnings: [] },
-          { type: 'text-start', id: 'r1' },
+          { type: 'stream-start' as const, warnings: [] },
+          { type: 'text-start' as const, id: 'r1' },
           ...parts.map((delta) => ({ type: 'text-delta' as const, id: 'r1', delta })),
-          { type: 'text-end', id: 'r1' },
+          { type: 'text-end' as const, id: 'r1' },
           {
-            type: 'finish',
-            finishReason: 'stop',
+            type: 'finish' as const,
+            finishReason: { unified: 'stop' as const, raw: undefined },
             usage: {
               inputTokens: { total: 3, noCache: 3, cacheRead: 0, cacheWrite: 0 },
               outputTokens: { total: 5, text: 5, reasoning: 0 }

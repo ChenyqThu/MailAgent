@@ -200,6 +200,8 @@ vi.mock('../../src/electron/main/db', () => ({
   resolveDbPath: () => '/fake/DATA_ROOT/data/sync_store.db'
 }))
 
+import type { ReadinessResult } from '../../src/electron/main/backend_lifecycle'
+
 // ---- 被测模块 (mock 后再 import) -------------------------------------------
 
 const {
@@ -257,16 +259,16 @@ afterEach(() => {
 })
 
 // 就绪判据 helper — 构造 probe 返回值
-function readyResult(over: Partial<ReturnType<typeof okResult>> = {}) {
+function readyResult(over: Partial<ReadinessResult> = {}): ReadinessResult {
   return { ...okResult(), ...over }
 }
-function okResult() {
+function okResult(): ReadinessResult {
   return {
     ready: true,
     dbAccessible: true,
     dbVersion: EXPECTED_DB_VERSION,
-    missingTables: [] as string[],
-    busy: false as boolean
+    missingTables: [],
+    busy: false
   }
 }
 

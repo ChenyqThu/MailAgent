@@ -23,8 +23,7 @@ function rule(over: Partial<ScheduleRule>): ScheduleRule {
   return { ...DEFAULT_RULE, ...over }
 }
 
-const t = (key: string, opts?: Record<string, unknown>): string =>
-  i18n.t(key, opts as never) as string
+const t = (key: string, opts?: Record<string, unknown>): string => String(i18n.t(key, opts))
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')

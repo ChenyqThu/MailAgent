@@ -39,10 +39,17 @@ afterEach(async () => {
   while (handles.length) await handles.pop()!.close()
 })
 
-const USAGE = { inputTokens: 5, outputTokens: 3, totalTokens: 8 }
+const USAGE = {
+  inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 3, text: 3, reasoning: 0 }
+}
+
+type GenContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'tool-call'; toolCallId: string; toolName: string; input: string }
 
 interface GenStep {
-  content: Array<Record<string, unknown>>
+  content: GenContentPart[]
   finishReason: 'stop' | 'tool-calls'
 }
 
@@ -59,7 +66,7 @@ function mockStepModel(steps: GenStep[], seenToolNames?: string[][]): MockLangua
       const step = steps[Math.min(call, steps.length - 1)]
       call++
       return {
-        content: step.content as never,
+        content: step.content,
         finishReason: { unified: step.finishReason, raw: undefined },
         usage: USAGE,
         warnings: []
@@ -68,7 +75,7 @@ function mockStepModel(steps: GenStep[], seenToolNames?: string[][]): MockLangua
   })
 }
 
-const toolCall = (id: string, name: string, input: unknown): Record<string, unknown> => ({
+const toolCall = (id: string, name: string, input: unknown): GenContentPart => ({
   type: 'tool-call',
   toolCallId: id,
   toolName: name,
@@ -341,7 +348,7 @@ describe('/api/ai/search-agent — non-compliant / empty / error paths', () => {
         call++
         if (call === 1) {
           return {
-            content: [toolCall('t1', 'email_search_fulltext', { query: 'q' })] as never,
+            content: [toolCall('t1', 'email_search_fulltext', { query: 'q' })],
             finishReason: { unified: 'tool-calls' as const, raw: undefined },
             usage: USAGE,
             warnings: []
@@ -399,7 +406,7 @@ describe('maxOutputTokens wiring (harness-chat lane C, owner 64k discipline)', (
         return {
           content: [
             toolCall('t1', 'present_results', { matched_internal_ids: [], summary: 's' })
-          ] as never,
+          ],
           finishReason: { unified: 'tool-calls' as const, raw: undefined },
           usage: USAGE,
           warnings: []

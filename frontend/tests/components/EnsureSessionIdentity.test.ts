@@ -139,7 +139,11 @@ describe('createEnsureSession — 幂等 + 线程身份', () => {
   test('🔴 已经切走 → 绝不 adopt（否则界面会被从 B 拽回 A），调用方按失败处理', async () => {
     const creator = deferredCreator()
     const adopt = vi.fn()
-    let identity = { navEpoch: 3, anchorId: 42, agentId: null }
+    let identity: { navEpoch: number; anchorId: number | null; agentId: string | null } = {
+      navEpoch: 3,
+      anchorId: 42,
+      agentId: null
+    }
     const ensure = createEnsureSession({
       getExistingSessionId: () => null,
       getIdentity: () => identity,

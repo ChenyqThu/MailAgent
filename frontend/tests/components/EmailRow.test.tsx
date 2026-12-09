@@ -46,10 +46,12 @@ function makeEmail(over: Partial<EnrichedEmailMeta> = {}): EnrichedEmailMeta {
     lang: 'en',
     ai_priority: 'critical',
     ai_action: '需要回复',
+    ai_category: null,
     attach_count: 2,
     // v9 — 邮件原生 Importance 头部归一化。默认 true 保留 base fixture 的
     // 「critical priority + ❗ 重要」语义；测试要 cover 非重要场景就 override。
     is_important: true,
+    processing_status: null,
     ...over
   }
 }

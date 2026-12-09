@@ -534,7 +534,7 @@ describe('groupByThread', () => {
     expect(child?.snippet).toBe('supplement body preview')
     expect(
       computeRowHeight(
-        child ? emailRow(child, { thread: { threadId: 't1', isHead: false } }) : undefined,
+        child ? emailRow(child, { thread: { threadId: 't1', isHead: false, childIndex: 0 } }) : undefined,
         NO_NEW
       )
     ).toBe(84)

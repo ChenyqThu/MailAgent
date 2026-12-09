@@ -972,7 +972,7 @@ describe('connector invoke errors — readable code + actionable follow-up (PR5)
 
   async function messageOf(code: string, message?: string): Promise<string> {
     try {
-      await runTool(failing(code, message))
+      await runTool(failing(code, message), {})
       throw new Error('expected the tool to reject')
     } catch (e) {
       return (e as Error).message
@@ -1030,7 +1030,7 @@ describe('connector invoke errors — readable code + actionable follow-up (PR5)
     const tools = createConnectorTools(domain, collector, new ApprovalGuard(), [entry()], {
       contextMode: 'manual_chat'
     })
-    await expect(runTool(tools.mcp__notion__notion_fetch)).rejects.toThrow()
+    await expect(runTool(tools.mcp__notion__notion_fetch, {})).rejects.toThrow()
     expect(collector).toHaveLength(1)
     expect(collector[0].status).toBe('error')
     expect(collector[0].outputJson).toContain('E_CONNECTOR_OAUTH')

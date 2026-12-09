@@ -66,7 +66,6 @@ test('01 inbox-zh-default', async () => {
 })
 
 test('02 inbox-with-detail-open', async () => {
-  const firstRow = win.locator('[aria-label="email-list"] button[type="button"]').nth(3)
   // FilterChip buttons are first 3; row 3+ should be an actual email row if
   // there's content. Click whichever first visible row works.
   for (let i = 0; i < 10; i++) {

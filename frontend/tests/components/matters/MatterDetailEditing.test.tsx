@@ -209,6 +209,7 @@ function stakeholder(overrides: Partial<MatterStakeholder> = {}): MatterStakehol
     is_waiting_on: true,
     last_contact_at: null,
     source_resource_id: null,
+    contact_id: null,
     deleted_at: null,
     created_at: 1,
     updated_at: 1,

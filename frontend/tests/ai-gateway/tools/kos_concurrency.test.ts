@@ -156,7 +156,7 @@ describe('createKosSerializer — waiting in the queue is free', () => {
     const elapsed: number[] = []
     const gates = [deferred(), deferred()]
 
-    const runs = gates.map((g, i) =>
+    const runs = gates.map((g) =>
       s.run(async () => {
         const began = clock
         startedAt.push(began)

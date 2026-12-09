@@ -4,12 +4,12 @@
 // the rule's selector + report() match the expected outputs.
 
 import { createRequire } from 'node:module'
-import { RuleTester } from 'eslint'
+import { RuleTester, type Rule } from 'eslint'
 import { describe, test } from 'vitest'
 
 const require = createRequire(import.meta.url)
 const plugin = require('../eslint-rules/index.cjs') as {
-  rules: Record<string, RuleTester.LintRuleDefinition>
+  rules: Record<string, Rule.RuleModule>
 }
 
 const baseTester = new RuleTester({

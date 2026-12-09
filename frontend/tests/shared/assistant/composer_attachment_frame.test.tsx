@@ -65,9 +65,6 @@ afterEach(() => {
 
 function stubControls(over: Partial<ChatComposerControls> = {}): ChatComposerControls {
   return {
-    thinkingSupported: false,
-    thinkingEnabled: false,
-    onToggleThinking: vi.fn(),
     model: 'claude-sonnet-4-6',
     availableModels: [],
     onModelChange: vi.fn(),
@@ -75,6 +72,9 @@ function stubControls(over: Partial<ChatComposerControls> = {}): ChatComposerCon
     mentions: [],
     onAddMention: vi.fn(),
     onRemoveMention: vi.fn(),
+    agentMentions: [],
+    onAddAgentMention: vi.fn(),
+    onRemoveAgentMention: vi.fn(),
     attachments: [],
     onAddAttachment: vi.fn(),
     onRemoveAttachment: vi.fn(),

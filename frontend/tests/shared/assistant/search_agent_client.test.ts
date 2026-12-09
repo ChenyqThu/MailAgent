@@ -25,7 +25,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-const USAGE = { inputTokens: 5, outputTokens: 3, totalTokens: 8 }
+const USAGE = {
+  inputTokens: { total: 5, noCache: 5, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 3, text: 3, reasoning: undefined }
+}
 const HIT = { internal_id: 7, subject: 'Hit', sender: 's@x.test', rank: 1, mailbox: '收件箱' }
 
 /** Minimal reads surface the client touches (report config / settings / nlToDsl). */
@@ -73,7 +76,7 @@ async function startGateway(opts: {
       call++
       if (!opts.present) {
         return {
-          content: [{ type: 'text', text: 'nothing found' }] as never,
+          content: [{ type: 'text' as const, text: 'nothing found' }],
           finishReason: { unified: 'stop' as const, raw: undefined },
           usage: USAGE,
           warnings: []
@@ -83,12 +86,12 @@ async function startGateway(opts: {
         return {
           content: [
             {
-              type: 'tool-call',
+              type: 'tool-call' as const,
               toolCallId: 't1',
               toolName: 'email_search_fulltext',
               input: JSON.stringify({ query: 'q' })
             }
-          ] as never,
+          ],
           finishReason: { unified: 'tool-calls' as const, raw: undefined },
           usage: USAGE,
           warnings: []
@@ -97,12 +100,12 @@ async function startGateway(opts: {
       return {
         content: [
           {
-            type: 'tool-call',
+            type: 'tool-call' as const,
             toolCallId: 't2',
             toolName: 'present_results',
             input: JSON.stringify({ matched_internal_ids: [7], summary: 'one hit' })
           }
-        ] as never,
+        ],
         finishReason: { unified: 'tool-calls' as const, raw: undefined },
         usage: USAGE,
         warnings: []

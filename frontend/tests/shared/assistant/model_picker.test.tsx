@@ -598,8 +598,8 @@ describe('ModelPicker — 打开时滚到选中项', () => {
   test('打开弹层 → 当前选中行 scrollIntoView（恒从顶部 = 用户每次自己找）', () => {
     const seen: unknown[] = []
     const orig = HTMLElement.prototype.scrollIntoView
-    HTMLElement.prototype.scrollIntoView = function (arg?: unknown) {
-      seen.push([(this as HTMLElement).textContent, arg])
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, arg?: unknown) {
+      seen.push([this.textContent, arg])
     } as typeof orig
     try {
       render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} variant="chip" />)

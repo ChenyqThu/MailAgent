@@ -1,7 +1,10 @@
 import { FolderTree, GitBranch } from 'lucide-react'
 import { describe, expect, test } from 'vitest'
 
-import type { MatterResourceLookupResponse } from '../../src/shared/api/types/matter'
+import type {
+  MatterResourceLinkHit,
+  MatterResourceLookupResponse
+} from '../../src/shared/api/types/matter'
 import {
   ConfluenceLogo,
   FigmaLogo,
@@ -142,21 +145,21 @@ describe('库文件（library:{id}）与邮件附件（attachment:{id}）的身�
   })
 })
 
-function hit(overrides: Partial<ReturnType<typeof baseHit>>) {
+function hit(overrides: Partial<MatterResourceLinkHit>): MatterResourceLinkHit {
   return { ...baseHit(), ...overrides }
 }
 
-function baseHit() {
+function baseHit(): MatterResourceLinkHit {
   return {
     public_id: 'MAT-0042',
     title: 'Vendor launch',
-    status: 'active' as const,
-    health: 'on_track' as const,
-    priority: 'p1' as const,
+    status: 'active',
+    health: 'on_track',
+    priority: 'p1',
     link_id: 100,
     resource_id: 10,
     pinned: false,
-    sub_state: 'none' as const,
+    sub_state: 'none',
     archived_at: null
   }
 }

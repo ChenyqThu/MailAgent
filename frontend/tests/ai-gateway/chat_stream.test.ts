@@ -29,13 +29,13 @@ function mockTextModel(parts: string[]): MockLanguageModelV3 {
     doStream: async () => ({
       stream: simulateReadableStream({
         chunks: [
-          { type: 'stream-start', warnings: [] },
-          { type: 'text-start', id: '1' },
+          { type: 'stream-start' as const, warnings: [] },
+          { type: 'text-start' as const, id: '1' },
           ...parts.map((delta) => ({ type: 'text-delta' as const, id: '1', delta })),
-          { type: 'text-end', id: '1' },
+          { type: 'text-end' as const, id: '1' },
           {
-            type: 'finish',
-            finishReason: 'stop',
+            type: 'finish' as const,
+            finishReason: { unified: 'stop' as const, raw: undefined },
             usage: {
               inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
               outputTokens: { total: 7, text: 7, reasoning: 0 }
@@ -145,13 +145,13 @@ describe('ai-gateway — /api/ai/chat effort seam (WP-16a)', () => {
         return {
           stream: simulateReadableStream({
             chunks: [
-              { type: 'stream-start', warnings: [] },
-              { type: 'text-start', id: '1' },
+              { type: 'stream-start' as const, warnings: [] },
+              { type: 'text-start' as const, id: '1' },
               { type: 'text-delta' as const, id: '1', delta: 'ok' },
-              { type: 'text-end', id: '1' },
+              { type: 'text-end' as const, id: '1' },
               {
-                type: 'finish',
-                finishReason: 'stop',
+                type: 'finish' as const,
+                finishReason: { unified: 'stop' as const, raw: undefined },
                 usage: {
                   inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
                   outputTokens: { total: 7, text: 7, reasoning: 0 }

@@ -31,9 +31,13 @@ function fakeSession(over: Partial<ChatSession>): ChatSession {
   return {
     id: 1,
     email_id: 101,
+    anchor_type: 'email',
+    anchor_id: 101,
     backend_kind: 'custom-api',
     backend_model: 'claude-sonnet-4-6',
     backend_agent_page_id: null,
+    title: null,
+    archived: false,
     created_at: Date.now(),
     updated_at: Date.now(),
     ...over

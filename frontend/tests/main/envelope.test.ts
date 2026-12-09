@@ -8,8 +8,8 @@ import { describe, expect, test, vi } from 'vitest'
 // `cli_runner.CliError` is the one external dep `envelope.ts` references.
 // Stub it minimally so we can construct one without firing up the real
 // subprocess machinery.
-vi.mock('../../src/electron/main/cli_runner', () => ({
-  CliError: class CliErrorStub extends Error {
+const { CliErrorStub } = vi.hoisted(() => ({
+  CliErrorStub: class CliErrorStub extends Error {
     errorCode: string
     hint?: string
     constructor(code: string, message: string, hint?: string) {
@@ -20,10 +20,13 @@ vi.mock('../../src/electron/main/cli_runner', () => ({
   }
 }))
 
+vi.mock('../../src/electron/main/cli_runner', () => ({
+  CliError: CliErrorStub
+}))
+
 const { ensureInternalId, envelopeFromCli } = await import(
   '../../src/electron/main/lib/envelope'
 )
-const { CliError } = await import('../../src/electron/main/cli_runner')
 
 describe('envelopeFromCli', () => {
   test('wraps a resolved promise as ok=true + data', async () => {
@@ -32,15 +35,7 @@ describe('envelopeFromCli', () => {
   })
 
   test('CliError flows through with code + hint preserved', async () => {
-    const err = new (CliError as new (
-      code: string,
-      msg: string,
-      hint?: string
-    ) => Error & { errorCode: string; hint?: string })(
-      'E_AUTH',
-      'auth failed',
-      'set MAILAGENT_CLI_API_KEY'
-    )
+    const err = new CliErrorStub('E_AUTH', 'auth failed', 'set MAILAGENT_CLI_API_KEY')
     const out = await envelopeFromCli(Promise.reject(err))
     expect(out).toEqual({
       ok: false,
