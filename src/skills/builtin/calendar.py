@@ -6,12 +6,15 @@
 写（``calendar:write``，默认不授外部 key）与 serve-api 写端点调同一个 service 方法、走同一套
 分支（应用内 gateway 的同名工具就是经这几个端点落地的）：
 
-- ``calendar_event_rsvp`` → ``send_rsvp``（= ``POST /events/{id}/rsvp``，iTIP REPLY 走 SMTP）；
+- ``calendar_event_rsvp`` → ``send_rsvp``（= ``POST /events/{id}/rsvp``，iTIP REPLY 走 SMTP）。
+  ``scope`` = ``this``（仅这一场，必须带 ``recurrence_id``）/ ``series``（整个系列）；不传时带
+  ``recurrence_id`` 即 ``this``，否则 ``series``；
 - ``calendar_event_reschedule`` → 带 ``recurrence_id`` 走 ``update_occurrence``（改这一次），
   不带走 ``update_event``（改整个事件 / 系列）—— 与 ``PATCH /events/{id}`` 去掉 splitFuture 后
   的两个分支一致。**只透传起止时间**，参会人 / 地点 / 正文 / RRULE 一律不动；
-- ``calendar_event_delete`` → ``delete_event``（= ``DELETE /events/{id}``）。服务层不支持按
-  occurrence 删除，所以没有 ``recurrence_id`` 参数。
+- ``calendar_event_delete`` → ``delete_event``（= ``DELETE /events/{id}``）。``scope`` =
+  ``this``（仅这一场）/ ``future``（这一场及之后）/ ``series``（整个系列，默认）；前两者必须带
+  ``recurrence_id``（该场原始起点）。非周期事件忽略 ``scope``。
 
 写成功后照端点的做法记一行 ``[calendar-write]`` 审计日志（actor = ``mcp:<密钥名>``）并发
 ``calendar.synced`` 失效事件。三个写 handler 都是 ``blocking``（CalDAV / SMTP 网络 I/O）。
@@ -98,6 +101,8 @@ def _calendar_event_get(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
 
 # ── 写 ──────────────────────────────────────────────────────────────────────
 _RSVP_RESPONSES = ("accept", "tentative", "decline")
+_RSVP_SCOPES = ("this", "series")
+_DELETE_SCOPES = ("this", "future", "series")
 _ID_MAX_CHARS = 512
 _ISO_MAX_CHARS = 64
 _WRITE_SCOPES = ["calendar:write"]
@@ -148,6 +153,13 @@ def _calendar_event_rsvp(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     if response not in _RSVP_RESPONSES:
         raise SkillError("E_INVALID_ARG", f"response must be one of {list(_RSVP_RESPONSES)}")
     recurrence_id = _str_param(params, "recurrence_id", _ISO_MAX_CHARS, required=False)
+    scope = params.get("scope") or ("this" if recurrence_id else "series")
+    if scope not in _RSVP_SCOPES:
+        raise SkillError("E_INVALID_ARG", f"scope must be one of {list(_RSVP_SCOPES)}")
+    if scope == "this" and not recurrence_id:
+        raise SkillError("E_INVALID_ARG", "scope='this' requires recurrence_id")
+    if scope == "series":
+        recurrence_id = None
     router = api_router("calendar")
     response_status = RSVP_RESPONSE_ALIAS[response]
     try:
@@ -222,17 +234,34 @@ def _calendar_event_reschedule(ctx: Any, params: dict[str, Any]) -> dict[str, An
 
 
 def _calendar_event_delete(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
+    from src.calendar_sync._common import OccurrenceNotIsolatedError
+
     event_id = _str_param(params, "event_id", _ID_MAX_CHARS, required=True)
     calendar_name = _str_param(params, "calendar_name", 200, required=False)
+    recurrence_id = _str_param(params, "recurrence_id", _ISO_MAX_CHARS, required=False)
+    scope = params.get("scope") or "series"
+    if scope not in _DELETE_SCOPES:
+        raise SkillError("E_INVALID_ARG", f"scope must be one of {list(_DELETE_SCOPES)}")
     router = api_router("calendar")
+    kwargs: dict[str, Any] = {"ical_uid": event_id, "calendar_name": calendar_name}
+    if scope != "series":
+        if not recurrence_id:
+            raise SkillError("E_INVALID_ARG", f"scope={scope!r} requires recurrence_id")
+        kwargs["scope"] = scope
+        kwargs["recurrence_id_utc"] = _parse_strict(router, recurrence_id, "recurrence_id")
     try:
-        data = ctx.calendar_service().delete_event(ical_uid=event_id, calendar_name=calendar_name)
+        data = ctx.calendar_service().delete_event(**kwargs)
     except ValueError as exc:
-        # 同端点：writer 只在 UID 缺失时抛 ValueError。
+        # 同端点：writer 只在 UID 缺失 / 该时刻不是系列的场次时抛 ValueError。
         raise SkillError("E_NOT_FOUND", str(exc), http_status=404) from exc
+    except OccurrenceNotIsolatedError as exc:
+        raise SkillError("E_OCCURRENCE_NOT_ISOLATED", str(exc), http_status=409) from exc
     except Exception as exc:  # noqa: BLE001 — CalDAV 失败统一 502（同端点）
         raise SkillError("E_CALDAV", f"calendar delete failed: {exc}", http_status=502) from exc
-    _audit(ctx, router, "delete", uid=event_id, calendar_name=calendar_name)
+    _audit(
+        ctx, router, "delete", uid=event_id, calendar_name=calendar_name,
+        scope=data.get("scope"), recurrence_id=data.get("recurrence_id_iso"),
+    )
     router._publish_calendar_synced(data.get("calendar_name") or calendar_name, soft_deleted=1)
     return {"deleted": True, "event_id": event_id, "server": data}
 
@@ -247,6 +276,15 @@ def build_skill() -> BoundSkill:
         "type": "string",
         "maxLength": _ISO_MAX_CHARS,
         "description": "recurrence_id of one occurrence of a recurring event (from calendar_events)",
+    }
+    occurrence_start_prop = {
+        "type": "string",
+        "maxLength": _ISO_MAX_CHARS,
+        "description": (
+            "Original start of one occurrence of a recurring event, ISO 8601 with a timezone "
+            "offset: the occurrence's recurrence_id from calendar_events when it has one, "
+            "otherwise its start time"
+        ),
     }
     tools = [
         BoundTool(
@@ -305,15 +343,19 @@ def build_skill() -> BoundSkill:
                     "Reply to a meeting invitation (accept / tentative / decline). Sends a real "
                     "iTIP REPLY email to the organizer; it cannot be recalled (reply again to "
                     "change the answer), so the client should ask the user to confirm first. "
-                    "Requires calendar:write + confirm=true; rate limited to 20 calls per hour "
-                    "per key."
+                    "For a recurring meeting, scope chooses what the reply covers: 'this' "
+                    "answers only one occurrence (requires recurrence_id), 'series' answers the "
+                    "whole series. Without scope, a recurrence_id means 'this' and no "
+                    "recurrence_id means 'series'. Requires calendar:write + confirm=true; rate "
+                    "limited to 20 calls per hour per key."
                 ),
                 input_schema={
                     "type": "object",
                     "properties": {
                         "event_id": event_id_prop,
                         "response": {"type": "string", "enum": list(_RSVP_RESPONSES)},
-                        "recurrence_id": recurrence_id_prop,
+                        "scope": {"type": "string", "enum": list(_RSVP_SCOPES)},
+                        "recurrence_id": occurrence_start_prop,
                         "confirm": _CONFIRM_PROP,
                     },
                     "required": ["event_id", "response"],
@@ -375,17 +417,26 @@ def build_skill() -> BoundSkill:
                 name="calendar_event_delete",
                 title="Delete Calendar Event",
                 description=(
-                    "Delete a calendar event from the real calendar. IRREVERSIBLE: for a "
-                    "recurring series every occurrence is removed, and if you are the "
-                    "organizer the attendees receive a cancellation. The client should ask the "
-                    "user to confirm first. Requires calendar:write + confirm=true; rate "
-                    "limited to 20 calls per hour per key."
+                    "Delete a calendar event from the real calendar. IRREVERSIBLE; if you are "
+                    "the organizer the attendees receive a cancellation. For a recurring "
+                    "meeting, scope chooses what is removed: 'this' removes only one occurrence, "
+                    "'future' removes that occurrence and every later one, 'series' (default) "
+                    "removes every occurrence. 'this' and 'future' require recurrence_id. "
+                    "Non-recurring events ignore scope. The client should ask the user to "
+                    "confirm first. Requires calendar:write + confirm=true; rate limited to 20 "
+                    "calls per hour per key."
                 ),
                 input_schema={
                     "type": "object",
                     "properties": {
                         "event_id": event_id_prop,
                         "calendar_name": {"type": "string", "maxLength": 200},
+                        "scope": {
+                            "type": "string",
+                            "enum": list(_DELETE_SCOPES),
+                            "default": "series",
+                        },
+                        "recurrence_id": occurrence_start_prop,
                         "confirm": _CONFIRM_PROP,
                     },
                     "required": ["event_id"],

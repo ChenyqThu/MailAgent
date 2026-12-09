@@ -390,6 +390,82 @@ async def test_delete_calls_delete_event_and_maps_not_found(cal, monkeypatch):
     assert ei.value.code == "E_NOT_FOUND"
 
 
+@pytest.mark.asyncio
+async def test_delete_maps_occurrence_not_isolated(cal, monkeypatch):
+    from src.calendar_sync._common import OccurrenceNotIsolatedError
+
+    fake, ctx = cal
+
+    def refuse(**kw):
+        raise OccurrenceNotIsolatedError()
+
+    monkeypatch.setattr(fake, "delete_event", refuse)
+    with pytest.raises(SkillError) as ei:
+        await invoke_skill(_CAL, "calendar", "calendar_event_delete",
+                           {"event_id": "uid-1", "scope": "this", "recurrence_id": "2026-07-08T23:30:00Z"},
+                           confirm=True, ctx=ctx)
+    assert (ei.value.code, ei.value.http_status) == ("E_OCCURRENCE_NOT_ISOLATED", 409)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["this", "future"])
+async def test_delete_scope_forwards_occurrence_start(cal, scope):
+    fake, ctx = cal
+    await invoke_skill(_CAL, "calendar", "calendar_event_delete",
+                       {"event_id": "uid-1", "scope": scope, "recurrence_id": "2026-10-23T16:30:00+08:00"},
+                       confirm=True, ctx=ctx)
+    assert fake.calls == [("delete_event", {
+        "ical_uid": "uid-1", "calendar_name": None, "scope": scope,
+        "recurrence_id_utc": datetime(2026, 10, 23, 8, 30, tzinfo=timezone.utc),
+    })]
+
+
+@pytest.mark.asyncio
+async def test_delete_scope_series_drops_recurrence_id(cal):
+    fake, ctx = cal
+    await invoke_skill(_CAL, "calendar", "calendar_event_delete",
+                       {"event_id": "uid-1", "scope": "series", "recurrence_id": "2026-10-23T16:30:00+08:00"},
+                       confirm=True, ctx=ctx)
+    assert fake.calls == [("delete_event", {"ical_uid": "uid-1", "calendar_name": None})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params", [
+    {"scope": "this"},
+    {"scope": "future"},
+    {"scope": "all", "recurrence_id": "2026-10-23T16:30:00+08:00"},
+    {"scope": "this", "recurrence_id": "2026-10-23T16:30:00"},
+])
+async def test_delete_scope_rejects_bad_args(cal, params):
+    fake, ctx = cal
+    with pytest.raises(SkillError) as ei:
+        await invoke_skill(_CAL, "calendar", "calendar_event_delete",
+                           {"event_id": "uid-1", **params}, confirm=True, ctx=ctx)
+    assert (ei.value.code, ei.value.http_status) == ("E_INVALID_ARG", 400)
+    assert fake.calls == []
+
+
+@pytest.mark.asyncio
+async def test_rsvp_scope_series_drops_recurrence_id(cal):
+    fake, ctx = cal
+    await invoke_skill(_CAL, "calendar", "calendar_event_rsvp",
+                       {"event_id": "uid-1", "response": "accept", "scope": "series",
+                        "recurrence_id": "2026-10-23T16:30:00+08:00"},
+                       confirm=True, ctx=ctx)
+    assert fake.calls[0][1]["recurrence_id"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params", [{"scope": "this"}, {"scope": "future", "recurrence_id": "2026-10-23T16:30:00+08:00"}])
+async def test_rsvp_scope_rejects_bad_args(cal, params):
+    fake, ctx = cal
+    with pytest.raises(SkillError) as ei:
+        await invoke_skill(_CAL, "calendar", "calendar_event_rsvp",
+                           {"event_id": "uid-1", "response": "accept", **params}, confirm=True, ctx=ctx)
+    assert (ei.value.code, ei.value.http_status) == ("E_INVALID_ARG", 400)
+    assert fake.calls == []
+
+
 # ── 事项：真库，落到同一张 matter_event 表 ────────────────────────────────────
 
 

@@ -40,18 +40,41 @@ export const calendarEventRescheduleSchema = z.object({
 })
 export type CalendarEventRescheduleInput = z.infer<typeof calendarEventRescheduleSchema>
 
+const OCCURRENCE_START_DESCRIPTION =
+  'Original start of ONE occurrence of a recurring event (ISO 8601 with a timezone offset): ' +
+  "the occurrence's recurrence_id from calendar_events_list when it has one, otherwise its " +
+  'start_iso.'
+
 /** calendar_event_rsvp — send the IRREVOCABLE iTIP REPLY to the organizer. */
 export const calendarEventRsvpSchema = z.object({
   event_id: z.string().min(1).max(512),
   response: z.enum(['accept', 'tentative', 'decline']),
-  recurrence_id: z.string().min(1).max(64).optional()
+  scope: z
+    .enum(['this', 'series'])
+    .optional()
+    .describe(
+      "Recurring meetings only. 'this' = reply for one occurrence (requires recurrence_id); " +
+        "'series' = reply for the whole series. Omitted: 'this' when recurrence_id is given, " +
+        "otherwise 'series'."
+    ),
+  recurrence_id: z.string().min(1).max(64).optional().describe(OCCURRENCE_START_DESCRIPTION)
 })
 export type CalendarEventRsvpInput = z.infer<typeof calendarEventRsvpSchema>
 
-/** calendar_event_delete — CalDAV DELETE (irreversible). */
+/** calendar_event_delete — irreversible. Flat schema on purpose: "this/future require
+ *  recurrence_id" is enforced in the tool's run, not as a schema branch. */
 export const calendarEventDeleteSchema = z.object({
   event_id: z.string().min(1).max(512),
-  calendar_name: z.string().min(1).max(200).optional()
+  calendar_name: z.string().min(1).max(200).optional(),
+  scope: z
+    .enum(['this', 'future', 'series'])
+    .optional()
+    .describe(
+      "Recurring meetings only. 'this' = delete one occurrence; 'future' = delete that " +
+        "occurrence and every later one; 'series' (default) = delete every occurrence. " +
+        "'this' and 'future' require recurrence_id."
+    ),
+  recurrence_id: z.string().min(1).max(64).optional().describe(OCCURRENCE_START_DESCRIPTION)
 })
 export type CalendarEventDeleteInput = z.infer<typeof calendarEventDeleteSchema>
 

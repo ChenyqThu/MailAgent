@@ -35,8 +35,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from loguru import logger
+
 from src.calendar_sync import CalendarEventRepository
 from src.calendar_sync._common import SOURCES_TRY_ORDER
+from src.calendar_sync.expander import _parse_iso
 
 if TYPE_CHECKING:
     from src.calendar_sync.repository import (
@@ -958,17 +961,57 @@ class CalendarService:
         *,
         ical_uid: str,
         calendar_name: Optional[str] = None,
+        scope: str = "series",
+        recurrence_id_utc: Optional[datetime] = None,
     ) -> Dict[str, Any]:
-        """CalDAV DELETE 删除事件 (不可撤销).
+        """删除事件 (不可撤销), 并让本地存储立刻反映结果.
+
+        周期会议按 ``scope`` 分 ``this`` (仅这一场) / ``future`` (这一场及之后) /
+        ``series`` (整个系列); 前两者需要 ``recurrence_id_utc`` (该场原始起点)。
+        非周期事件忽略 ``scope``。返回值的 ``scope`` 是实际生效的范围。
 
         调用方必须自己确认 (CLI --yes, IPC confirm dialog).
         """
         from src.calendar_sync.caldav_writer import CalDAVWriter
 
         writer = CalDAVWriter(self.cfg)
-        return writer.delete_event(
+        result = writer.delete_event(
             ical_uid=ical_uid, calendar_name=calendar_name,
+            scope=scope, recurrence_id_utc=recurrence_id_utc,
         )
+        try:
+            self._mirror_delete(result, recurrence_id_utc)
+        except Exception as e:
+            # 服务端已删成功, 本地镜像失败不能把这次删除报成失败; 下轮同步会对齐。
+            logger.warning(
+                f"[calendar] 删除成功但本地存储未能立刻反映 uid={ical_uid!r}: {e}"
+            )
+        return result
+
+    def _mirror_delete(
+        self, result: Dict[str, Any], recurrence_id_utc: Optional[datetime],
+    ) -> None:
+        """把 CalDAV 删除结果写进本地 caldav 行, 列表不必等下一轮同步."""
+        uid = result["ical_uid"]
+        scope = result["scope"]
+        if scope == "series" or recurrence_id_utc is None:
+            self.repo.soft_delete(ical_uid=uid, source="caldav")
+            return
+        master = self.repo.get_by_ical_uid(uid, source="caldav")
+        if master is not None and scope == "this":
+            self.repo.add_exdate(master.id, recurrence_id_utc.isoformat())
+        elif master is not None:
+            self.repo.update_rrule(master.id, result["rrule"])
+        for ov in self.repo.list_overrides(uid, source="caldav"):
+            ov_rid = _parse_iso(ov.recurrence_id)
+            if ov_rid is None:
+                continue
+            if ov_rid == recurrence_id_utc or (
+                scope == "future" and ov_rid > recurrence_id_utc
+            ):
+                self.repo.soft_delete(
+                    ical_uid=uid, source="caldav", recurrence_id=ov.recurrence_id,
+                )
 
     # ============================================================
     # RSVP + Notion replay

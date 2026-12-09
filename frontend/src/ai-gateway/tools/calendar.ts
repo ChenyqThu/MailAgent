@@ -555,14 +555,25 @@ export function createCalendarWriteTools(
         'Reply to a meeting invitation: send the iTIP REPLY (accept / tentative / decline) to ' +
         "the event's organizer as a real email. 🔴 IRREVOCABLE — once sent it cannot be " +
         'recalled, so the user must approve first (this always asks). The recipient is the ' +
-        'organizer on the event row (server-derived — it cannot be redirected). Edit tier — ' +
-        'always asks.',
+        'organizer on the event row (server-derived — it cannot be redirected). For a ' +
+        "recurring meeting, scope chooses what the reply covers: 'this' answers ONE occurrence " +
+        "(requires recurrence_id); 'series' answers the whole series. Without scope, a " +
+        "recurrence_id means 'this' and no recurrence_id means 'series'. Edit tier — always asks.",
       inputSchema: calendarEventRsvpSchema,
       risk: 'edit',
       run: async (input, { signal }) => {
+        const scope = input.scope ?? (input.recurrence_id ? 'this' : 'series')
+        if (scope === 'this' && !input.recurrence_id) {
+          throw invalidArg(
+            "scope='this' requires recurrence_id (the occurrence's original start from " +
+              'calendar_events_list)'
+          )
+        }
         const data = await domain.calendarEventRsvp(
           input.event_id,
-          { response: input.response, recurrenceId: input.recurrence_id },
+          scope === 'this'
+            ? { response: input.response, scope, recurrenceId: input.recurrence_id }
+            : { response: input.response },
           signal
         )
         return {
@@ -582,13 +593,29 @@ export function createCalendarWriteTools(
       ...shared,
       name: 'calendar_event_delete',
       description:
-        'Delete a calendar event from the real calendar (CalDAV DELETE). 🔴 IRREVERSIBLE — the ' +
-        'event and, for a recurring series, ALL its occurrences are removed; there is no undo. ' +
+        'Delete a calendar event from the real calendar. 🔴 IRREVERSIBLE — there is no undo; ' +
+        'if the user is the organizer, attendees receive a cancellation. For a recurring ' +
+        "meeting, scope chooses what is removed: 'series' (default) removes ALL occurrences; " +
+        "'this' removes ONE occurrence; 'future' removes that occurrence and every later one " +
+        "('this' and 'future' require recurrence_id). Non-recurring events ignore scope. " +
         'The user must approve first (this always asks). Edit tier — always asks.',
       inputSchema: calendarEventDeleteSchema,
       risk: 'edit',
       run: async (input, { signal }) => {
-        const data = await domain.calendarEventDelete(input.event_id, input.calendar_name, signal)
+        const scope = input.scope ?? 'series'
+        if (scope !== 'series' && !input.recurrence_id) {
+          throw invalidArg(
+            `scope='${scope}' requires recurrence_id (the occurrence's original start from ` +
+              'calendar_events_list)'
+          )
+        }
+        const data = await domain.calendarEventDelete(
+          input.event_id,
+          scope === 'series'
+            ? { calendarName: input.calendar_name }
+            : { calendarName: input.calendar_name, scope, recurrenceId: input.recurrence_id },
+          signal
+        )
         return {
           deleted: true,
           event_id: sanitizeProse(input.event_id),

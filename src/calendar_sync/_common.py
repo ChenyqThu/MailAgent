@@ -141,6 +141,19 @@ class CalDAVTimeoutError(Exception):
     """
 
 
+class OccurrenceNotIsolatedError(Exception):
+    """删周期会议的部分场次会误删别的场次或删不掉, 已在写服务端之前拒绝。
+
+    原因见 ``CalDAVWriter._require_exdates_isolated``。文案直接给用户看。
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            "这个周期会议的相邻场次日期有重叠，在这里删除可能误删别的场次，"
+            "或者删不掉选中的这一场。请在 Outlook 里删除。"
+        )
+
+
 def run_with_caldav_timeout(
     fn: Callable[[], Any], *, timeout_s: float, op_name: str,
 ) -> Any:

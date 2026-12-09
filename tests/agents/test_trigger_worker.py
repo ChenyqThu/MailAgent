@@ -584,6 +584,44 @@ def test_before_start_time_move_creates_new_fire_key(tmp_path, monkeypatch):
     }
 
 
+def test_before_start_does_not_refire_after_replying_to_that_occurrence(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from src.agents.trigger import CalendarBeforeStartTrigger
+    from src.calendar_sync.repository import CalendarEventRepository
+    from src.calendar_sync.rsvp import send_rsvp
+    from src.config import config
+
+    db = tmp_path / "calendar.db"
+    ss = SyncStore(str(db))
+    repo = AsyncJobRepository(str(db))
+    calendar_repo = CalendarEventRepository(str(db))
+    monkeypatch.setattr(tw, "calendar_trigger_enabled", lambda: True)
+    monkeypatch.setattr(config, "calendar_caldav_sync_enabled", True)
+    event = _calendar_event("series", datetime(2026, 8, 2, 16, tzinfo=_UTC), rrule="FREQ=WEEKLY")
+    event.organizer = "alice@example.com"
+    calendar_repo.upsert_from_caldav_event(event, source="caldav")
+
+    def scan(now):
+        tw._fire_calendar_before_start(
+            sync_store=ss, repo=repo, agent={"id": "replied", "budget_json": None},
+            trigger=CalendarBeforeStartTrigger(lead_seconds=3600),
+            trigger_id="trg_before", now=now,
+        )
+
+    scan(datetime(2026, 8, 9, 15, 0, 30, tzinfo=_UTC))
+    with patch("src.calendar_sync.rsvp.send_itip_reply_smtp"):
+        send_rsvp(
+            calendar_repo, SimpleNamespace(user_email="bob@example.com"),
+            ical_uid="series", response_status="ACCEPTED",
+            recurrence_id="2026-08-09T16:00:00+00:00",
+        )
+    scan(datetime(2026, 8, 9, 15, 5, 30, tzinfo=_UTC))
+
+    assert len(repo.list_agent_runs(agent_id="replied")) == 1
+
+
 def test_before_start_daily_recurrence_preserves_wall_clock_across_dst(tmp_path, monkeypatch):
     from src.agents.trigger import CalendarBeforeStartTrigger
     from src.calendar_sync.repository import CalendarEventRepository

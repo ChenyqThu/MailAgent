@@ -279,6 +279,29 @@ def test_calendar_ended_trigger_fires_once_per_occurrence(tmp_path, calendar_on)
     assert len(runs.calls) == 2
 
 
+def test_calendar_ended_trigger_does_not_refire_after_replying_to_that_occurrence(
+    tmp_path, calendar_on,
+):
+    path, repo, service, matter = _env(tmp_path)
+    start = NOW_DT - timedelta(minutes=40)
+    _insert_event(
+        path, uid="uid-1", rrule="FREQ=WEEKLY",
+        start=start - timedelta(days=7), end=start - timedelta(days=7) + timedelta(minutes=30),
+    )
+    _confirm_event_resource(service, matter, "uid-1")
+    _set_event_trigger(path, matter["id"])
+    runs = FakeRuns()
+    worker = _worker(repo, FakeState(), runs)
+    assert worker._schedule_tick() == {matter["id"]}
+
+    calendar_repo = CalendarEventRepository(str(path), pool=False)
+    calendar_repo.set_occurrence_response(
+        calendar_repo.get_by_ical_uid("uid-1"), start, "ACCEPTED",
+    )
+    assert worker._schedule_tick() == set()
+    assert len(runs.calls) == 1
+
+
 def test_calendar_ended_trigger_gates(tmp_path, calendar_off):
     """日历同步关闭 / 资料未确认 / 迟到超窗，三种都静默不 fire。"""
     path, repo, service, matter = _env(tmp_path)

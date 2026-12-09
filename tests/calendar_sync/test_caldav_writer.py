@@ -427,6 +427,7 @@ def test_writer_delete_event_calls_delete():
     result = w.delete_event(ical_uid="uid-x")
     assert result == {
         "action": "deleted", "ical_uid": "uid-x", "calendar_name": "日历",
+        "scope": "series",
     }
     evt.delete.assert_called_once()
 

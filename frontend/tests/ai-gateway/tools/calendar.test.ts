@@ -17,7 +17,11 @@ import {
 } from '../../../src/ai-gateway/tools/calendar'
 import { ApprovalGuard } from '../../../src/ai-gateway/security/approval'
 import type { GatewayToolAuditCollector } from '../../../src/ai-gateway/tools/types'
-import { calendarEventsListSchema } from '../../../src/ai-gateway/tools/schemas'
+import {
+  calendarEventDeleteSchema,
+  calendarEventRsvpSchema,
+  calendarEventsListSchema
+} from '../../../src/ai-gateway/tools/schemas'
 import { mockDomain, okEnvelope, errEnvelope, runTool } from './_helpers'
 
 const ALL_CALENDAR_TOOL_NAMES = [
@@ -510,5 +514,186 @@ describe('calendar write tools — edit tier, 恒 HITL', () => {
     expect(out.deleted).toBe(true)
     // writer echo strings are prose-sanitized: raw fence token must not survive.
     expect(String(out.server.calendar_name)).not.toContain('UNTRUSTED_CALENDAR_EVENT_END')
+  })
+
+  test.each(['this', 'future'] as const)(
+    "delete scope '%s': DELETE carries scope + the occurrence's original start",
+    async (scope) => {
+      let deleteUrl: string | null = null
+      const guard = new ApprovalGuard()
+      const tools = createCalendarWriteTools(
+        calDomain({
+          onCall: (_m, url) => {
+            if (url.includes('calendarName=')) deleteUrl = url
+          },
+          writeResult: { action: 'deleted', scope }
+        }),
+        [],
+        guard,
+        { contextMode: 'manual_chat' }
+      )
+      const out = (await approveAndRun(guard, tools.calendar_event_delete, {
+        event_id: 'uid-standup@cal.test',
+        calendar_name: 'Calendar',
+        scope,
+        recurrence_id: '2026-07-16T21:00:00Z'
+      })) as { deleted: boolean; server: Record<string, unknown> }
+      const params = new URL(deleteUrl!).searchParams
+      expect(params.get('scope')).toBe(scope)
+      expect(params.get('recurrenceId')).toBe('2026-07-16T21:00:00Z')
+      expect(out.server.scope).toBe(scope)
+    }
+  )
+
+  test('delete without scope removes the whole series: no scope / recurrenceId on the wire', async () => {
+    let deleteUrl: string | null = null
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        onCall: (_m, url) => {
+          if (url.includes('calendarName=')) deleteUrl = url
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    await approveAndRun(guard, tools.calendar_event_delete, {
+      event_id: 'uid-standup@cal.test',
+      calendar_name: 'Calendar',
+      scope: 'series',
+      recurrence_id: '2026-07-16T21:00:00Z'
+    })
+    const params = new URL(deleteUrl!).searchParams
+    expect(params.has('scope')).toBe(false)
+    expect(params.has('recurrenceId')).toBe(false)
+  })
+
+  test.each(['this', 'future'] as const)(
+    "delete scope '%s' without recurrence_id → E_INVALID_ARG, no CalDAV call",
+    async (scope) => {
+      const called: string[] = []
+      const guard = new ApprovalGuard()
+      const tools = createCalendarWriteTools(
+        calDomain({ onCall: (_m, url) => called.push(url) }),
+        [],
+        guard,
+        { contextMode: 'manual_chat' }
+      )
+      await expect(
+        approveAndRun(guard, tools.calendar_event_delete, {
+          event_id: 'uid-standup@cal.test',
+          calendar_name: 'Calendar',
+          scope
+        })
+      ).rejects.toThrow(/E_INVALID_ARG/)
+      expect(called).toHaveLength(0)
+    }
+  )
+
+  test('delete refused because neighbours overlap → its own error code and message reach the model', async () => {
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        detailStatus: {
+          code: 'E_OCCURRENCE_NOT_ISOLATED',
+          message: '请在 Outlook 里删除',
+          http: 409
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    await expect(
+      approveAndRun(guard, tools.calendar_event_delete, {
+        event_id: 'uid-standup@cal.test',
+        scope: 'this',
+        recurrence_id: '2026-07-08T23:30:00Z'
+      })
+    ).rejects.toThrow(/E_OCCURRENCE_NOT_ISOLATED.*请在 Outlook 里删除/)
+  })
+
+  test("rsvp scope 'this': POST body carries scope + recurrenceId", async () => {
+    let body: Record<string, unknown> | null = null
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        onCall: (_m, url, b) => {
+          if (url.includes('/rsvp') && b) body = JSON.parse(b) as Record<string, unknown>
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    await approveAndRun(guard, tools.calendar_event_rsvp, {
+      event_id: 'uid-standup@cal.test',
+      response: 'decline',
+      scope: 'this',
+      recurrence_id: '2026-07-16T21:00:00Z'
+    })
+    expect(body).toEqual({
+      response: 'decline',
+      scope: 'this',
+      recurrenceId: '2026-07-16T21:00:00Z'
+    })
+  })
+
+  test("rsvp scope 'series' answers the whole series even when recurrence_id is given", async () => {
+    let body: Record<string, unknown> | null = null
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        onCall: (_m, url, b) => {
+          if (url.includes('/rsvp') && b) body = JSON.parse(b) as Record<string, unknown>
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    await approveAndRun(guard, tools.calendar_event_rsvp, {
+      event_id: 'uid-standup@cal.test',
+      response: 'accept',
+      scope: 'series',
+      recurrence_id: '2026-07-16T21:00:00Z'
+    })
+    expect(body).toEqual({ response: 'accept' })
+  })
+
+  test("rsvp scope 'this' without recurrence_id → E_INVALID_ARG, nothing sent", async () => {
+    const posted: string[] = []
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        onCall: (_m, url, b) => {
+          if (b !== undefined) posted.push(url)
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    await expect(
+      approveAndRun(guard, tools.calendar_event_rsvp, {
+        event_id: 'uid-standup@cal.test',
+        response: 'accept',
+        scope: 'this'
+      })
+    ).rejects.toThrow(/E_INVALID_ARG/)
+    expect(posted).toHaveLength(0)
+  })
+
+  test('scope is a closed enum on both schemas (rsvp has no "future")', () => {
+    const base = { event_id: 'uid-standup@cal.test' }
+    expect(calendarEventDeleteSchema.safeParse({ ...base, scope: 'future' }).success).toBe(true)
+    expect(calendarEventDeleteSchema.safeParse({ ...base, scope: 'all' }).success).toBe(false)
+    expect(
+      calendarEventRsvpSchema.safeParse({ ...base, response: 'accept', scope: 'this' }).success
+    ).toBe(true)
+    expect(
+      calendarEventRsvpSchema.safeParse({ ...base, response: 'accept', scope: 'future' }).success
+    ).toBe(false)
   })
 })

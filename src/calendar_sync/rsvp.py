@@ -13,12 +13,13 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from loguru import logger
 
 from src.calendar_sync._common import SOURCES_TRY_ORDER  # F30 — promote from replay.py
+from src.calendar_sync.expander import expand_in_window
 from src.calendar_sync.itip_reply import (
     VALID_RESPONSE_STATUS,
     build_itip_reply,
@@ -162,6 +163,41 @@ def _check_organizer_freshness(
     return None
 
 
+def _find_row(
+    repo: "CalendarEventRepository",
+    ical_uid: str,
+    source: str,
+    recurrence_id: Optional[str],
+) -> Tuple[Optional["CalendarEventRow"], Optional[Tuple[datetime, datetime]]]:
+    """找要回复的行。第二项非空 = 回复的是 master 行展开出的某一场 (起点, 终点)。
+
+    ``recurrence_id`` 依次匹配: 字符串全等的例外场次行 → 同一时刻的例外场次行
+    (写法不同) → master 行在该时刻的场次。master 不是周期事件时忽略场次。
+    """
+    row = repo.get_by_ical_uid(ical_uid, source=source, recurrence_id=recurrence_id)
+    rid_utc = _parse_recurrence_id(recurrence_id) if row is None else None
+    if rid_utc is None:
+        return row, None
+    for ov in repo.list_overrides(ical_uid, source=source):
+        if _parse_recurrence_id(ov.recurrence_id) == rid_utc:
+            return ov, None
+    master = repo.get_by_ical_uid(ical_uid, source=source)
+    if master is None or not master.rrule:
+        return master, None
+    hits = expand_in_window(
+        dtstart=master.dtstart_utc,
+        dtend=master.dtend_utc,
+        rrule=master.rrule,
+        exdates_iso=master.exdates,
+        rdates_iso=master.rdates,
+        window_start=rid_utc,
+        window_end=rid_utc + timedelta(seconds=1),
+        tzid=master.tzid,
+    )
+    occurrence = next((h for h in hits if h[0] == rid_utc), None)
+    return (master, occurrence) if occurrence else (None, None)
+
+
 def send_rsvp(
     repo: "CalendarEventRepository",
     cfg: "Config",
@@ -179,7 +215,9 @@ def send_rsvp(
         cfg: src.config.Config 实例 (DavMail SMTP + user_email)
         ical_uid: vEvent UID (RFC 5545)
         response_status: ``ACCEPTED`` / ``TENTATIVE`` / ``DECLINED`` (case-sensitive)
-        recurrence_id: 非空 = 单次跳脱实例的 RSVP; 留空 = 整系列 REPLY
+        recurrence_id: 非空 = 只回复这一场 (该场原始起点; 可以是已有的例外场次行,
+            也可以是周期会议展开出的某一场), REPLY 带 RECURRENCE-ID, 本地只改
+            这一场的状态; 留空 = 整系列 REPLY
         source: 限定 source; 留空 = 按 caldav → email_ics → legacy 顺序找
         dry_run: True = 不实际发 SMTP, 返回 plan + body preview
 
@@ -205,13 +243,12 @@ def send_rsvp(
     # 1. 找 row (复用 SOURCES_TRY_ORDER 跟 replay 路径一致)
     candidates = [source] if source else list(SOURCES_TRY_ORDER)
     row = None
+    occurrence = None
     actual_source = None
     for s in candidates:
         if not s:
             continue
-        candidate = repo.get_by_ical_uid(
-            ical_uid, source=s, recurrence_id=recurrence_id,
-        )
+        candidate, occurrence = _find_row(repo, ical_uid, s, recurrence_id)
         if candidate is not None:
             row = candidate
             actual_source = s
@@ -251,17 +288,23 @@ def send_rsvp(
     # 3. 拼 iTIP REPLY body. recurrence_id 解析失败时 _parse_recurrence_id
     #    内部已经 warning + 返 None, 自动 fallback 整系列 RSVP (本地 row.id
     #    仍是 occurrence row, 但 wire 上是 series-wide REPLY).
+    #    回复 master 展开出的某一场时, REPLY 带该场的 RECURRENCE-ID 与起止时间。
+    occ_start, occ_end = occurrence or (
+        row.dtstart_utc, row.dtend_utc or row.dtstart_utc,
+    )
     body = build_itip_reply(
         ical_uid=row.ical_uid,
         sequence=row.sequence,
-        dtstart_utc=row.dtstart_utc,
-        dtend_utc=row.dtend_utc or row.dtstart_utc,
+        dtstart_utc=occ_start,
+        dtend_utc=occ_end,
         summary=row.summary or "",
         organizer_email=to_email,
         attendee_email=cfg.user_email,
         attendee_name=None,
         response_status=response_status,
-        recurrence_id_utc=_parse_recurrence_id(row.recurrence_id),
+        recurrence_id_utc=(
+            occ_start if occurrence else _parse_recurrence_id(row.recurrence_id)
+        ),
     )
 
     if dry_run:
@@ -287,8 +330,14 @@ def send_rsvp(
     )
 
     # 5. 更新本地 response_status (前端不必等下次 caldav sync 才看到)
+    #    只回复 master 的某一场时, master 行的状态不能动。
     try:
-        repo.update_response_status(row.id, response_status)
+        if occurrence:
+            repo.set_occurrence_response(row, occ_start, response_status)
+        else:
+            repo.update_response_status(row.id, response_status)
+            if row.rrule:
+                repo.clear_occurrence_responses(row)
     except Exception as e:  # pragma: no cover - 防御
         logger.warning(
             f"RSVP 发送成功但回写 SQLite response_status 失败 "

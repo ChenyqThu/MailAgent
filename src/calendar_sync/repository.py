@@ -24,7 +24,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TYPE_CHECKING, Iterator, Optional
@@ -40,6 +40,11 @@ if TYPE_CHECKING:
 # 六处各写一份同样的三元组，加/改一个 source 漏改任一处都不报错）。tuple 的**顺序**
 # 另有语义（未指定 source 时的 fallback 查找顺序），这里只用它当值域。
 _VALID_SOURCES = frozenset(SOURCES_TRY_ORDER)
+
+# 「只回复这一场」在本地记成一行 (recurrence_id = 该场原始起点), 但它只携带这一场的回复
+# 状态: 标题 / 地点 / 取消与否恒以 master 行为准, 组织者之后的改动才跟得上。ics_raw 写
+# 这个标记, 与服务端来的例外场次行分开; 按行读的接口都不返回它。
+_REPLY_ONLY_RAW = "X-MAILAGENT-REPLY-ONLY"
 
 
 @dataclass
@@ -439,6 +444,87 @@ class CalendarEventRepository:
             )
             conn.commit()
 
+    def set_occurrence_response(
+        self,
+        master: CalendarEventRow,
+        occurrence_start_utc: datetime,
+        response_status: str,
+    ) -> None:
+        """记下周期会议某一场的回复状态, 系列其余场次不变 (见 _REPLY_ONLY_RAW)."""
+        now = time.time()
+        with self._conn_ctx() as conn:
+            conn.execute(
+                """
+                INSERT INTO calendar_event (
+                    ical_uid, recurrence_id, calendar_name, dtstart_utc,
+                    response_status, ics_raw, source,
+                    last_synced_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (ical_uid, COALESCE(recurrence_id, ''), source) DO UPDATE SET
+                    dtstart_utc     = excluded.dtstart_utc,
+                    response_status = excluded.response_status,
+                    ics_raw         = excluded.ics_raw,
+                    deleted_at      = NULL,
+                    updated_at      = excluded.updated_at
+                """,
+                (
+                    master.ical_uid, occurrence_start_utc.isoformat(),
+                    master.calendar_name, _to_epoch(occurrence_start_utc),
+                    response_status, _REPLY_ONLY_RAW, master.source,
+                    now, now, now,
+                ),
+            )
+            conn.commit()
+
+    def clear_occurrence_responses(self, master: CalendarEventRow) -> None:
+        """回复整个系列后, 之前各场单独的回复状态作废."""
+        now = time.time()
+        with self._conn_ctx() as conn:
+            conn.execute(
+                """
+                UPDATE calendar_event
+                SET deleted_at = ?, updated_at = ?
+                WHERE ical_uid = ? AND source = ? AND ics_raw = ?
+                  AND deleted_at IS NULL
+                """,
+                (now, now, master.ical_uid, master.source, _REPLY_ONLY_RAW),
+            )
+            conn.commit()
+
+    def add_exdate(self, event_id: int, exdate_iso: str) -> None:
+        """「仅删这一场」写回服务端后, 本地 master 行立刻补上同一条 EXDATE."""
+        with self._conn_ctx() as conn:
+            row = conn.execute(
+                "SELECT exdates_json FROM calendar_event WHERE id = ?", (event_id,),
+            ).fetchone()
+            if row is None:
+                return
+            exdates = _decode_json_list(row["exdates_json"])
+            if exdate_iso not in exdates:
+                exdates.append(exdate_iso)
+            conn.execute(
+                """
+                UPDATE calendar_event
+                SET exdates_json = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (_json_list(exdates), time.time(), event_id),
+            )
+            conn.commit()
+
+    def update_rrule(self, event_id: int, rrule: str) -> None:
+        """「删这一场及之后」写回服务端后, 本地 master 行立刻换成截断后的 RRULE."""
+        with self._conn_ctx() as conn:
+            conn.execute(
+                """
+                UPDATE calendar_event
+                SET rrule = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (rrule, time.time(), event_id),
+            )
+            conn.commit()
+
     # --------------------------------------------------------
     # Read — by id / window / list calendars
     # --------------------------------------------------------
@@ -461,14 +547,31 @@ class CalendarEventRepository:
         sql = (
             "SELECT * FROM calendar_event "
             "WHERE ical_uid = ? AND source = ? "
-            "AND COALESCE(recurrence_id, '') = COALESCE(?, '')"
+            "AND COALESCE(recurrence_id, '') = COALESCE(?, '') "
+            "AND ics_raw IS NOT ?"
         )
-        params: list = [ical_uid, source, recurrence_id]
+        params: list = [ical_uid, source, recurrence_id, _REPLY_ONLY_RAW]
         if not include_deleted:
             sql += " AND deleted_at IS NULL"
         with self._conn_ctx() as conn:
             row = conn.execute(sql, params).fetchone()
         return _row_to_dataclass(row) if row else None
+
+    def list_overrides(
+        self, ical_uid: str, *, source: str = "caldav",
+    ) -> list[CalendarEventRow]:
+        """某个系列的全部例外场次行 (recurrence_id 非空, 不含软删)."""
+        with self._conn_ctx() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM calendar_event
+                WHERE ical_uid = ? AND source = ?
+                  AND recurrence_id IS NOT NULL AND deleted_at IS NULL
+                  AND ics_raw IS NOT ?
+                """,
+                (ical_uid, source, _REPLY_ONLY_RAW),
+            ).fetchall()
+        return [_row_to_dataclass(r) for r in rows]
 
     def get_master_by_uid(self, ical_uid: str) -> Optional[CalendarEventRow]:
         """按 uid 找代表性 master 行 (阶段 2.1 邮件→日历互跳).
@@ -514,8 +617,8 @@ class CalendarEventRepository:
         occurrence 落进窗口, expander 后续过滤). 走 idx_calendar_event_dtstart
         索引, 数据量 ↑ 后避免全表扫.
         """
-        clauses = []
-        params: list = []
+        clauses = ["ics_raw IS NOT ?"]
+        params: list = [_REPLY_ONLY_RAW]
         if source:
             clauses.append("source = ?")
             params.append(source)
@@ -536,9 +639,8 @@ class CalendarEventRepository:
                 "(rrule != '' OR dtend_utc IS NULL OR dtend_utc >= ?)"
             )
             params.append(_to_epoch(window_start))
-        where_sql = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         sql = (
-            f"SELECT * FROM calendar_event{where_sql} "
+            f"SELECT * FROM calendar_event WHERE {' AND '.join(clauses)} "
             f"ORDER BY dtstart_utc ASC LIMIT ?"
         )
         params.append(limit)
@@ -582,6 +684,8 @@ class CalendarEventRepository:
             window_end=end_utc,
         )
 
+        replies = self._occurrence_responses(end_utc)
+
         occurrences: list[CalendarEventOccurrence] = []
         for r in rows:
             if r.rrule and expand_recurrences:
@@ -598,8 +702,9 @@ class CalendarEventRepository:
                     tzid=r.tzid,
                 )
                 for occ_start, occ_end in expanded:
+                    reply = replies.get((r.ical_uid, r.source, occ_start))
                     occurrences.append(CalendarEventOccurrence(
-                        row=r,
+                        row=replace(r, response_status=reply) if reply else r,
                         occurrence_start_utc=occ_start,
                         occurrence_end_utc=occ_end,
                         is_recurrence_instance=True,
@@ -618,6 +723,25 @@ class CalendarEventRepository:
 
         occurrences.sort(key=lambda o: o.occurrence_start_utc)
         return occurrences
+
+    def _occurrence_responses(
+        self, before_utc: datetime,
+    ) -> dict[tuple[str, str, datetime], str]:
+        """单场回复状态: (ical_uid, source, 该场原始起点) → response_status."""
+        with self._conn_ctx() as conn:
+            rows = conn.execute(
+                """
+                SELECT ical_uid, source, dtstart_utc, response_status
+                FROM calendar_event
+                WHERE deleted_at IS NULL AND dtstart_utc < ?
+                  AND recurrence_id IS NOT NULL AND ics_raw = ?
+                """,
+                (_to_epoch(before_utc), _REPLY_ONLY_RAW),
+            ).fetchall()
+        return {
+            (r["ical_uid"], r["source"], _from_epoch(r["dtstart_utc"])): r["response_status"]
+            for r in rows
+        }
 
     def list_ended_occurrences(
         self,

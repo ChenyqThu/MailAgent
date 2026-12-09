@@ -23,9 +23,11 @@
                                             改未来 split; 语义逐字镜像 CLI `calendar update`)
   DELETE /api/calendar/events/by-uid?uid=...       — eventDelete (无损 query 路由)
   DELETE /api/calendar/events/{event_id}  — eventDelete  (CalDAV DELETE; 前端 5s undo 后才发,
-                                            即 CLI --yes 的确认语义)
+                                            即 CLI --yes 的确认语义; ?scope=this|future|series
+                                            + recurrenceId 分范围删周期会议)
   POST   /api/calendar/events/by-uid/rsvp?uid=...  — eventRsvp   (无损 query 路由)
-  POST   /api/calendar/events/{event_id}/rsvp      — eventRsvp   (iTIP REPLY via SMTP)
+  POST   /api/calendar/events/{event_id}/rsvp      — eventRsvp   (iTIP REPLY via SMTP;
+                                            body.scope=this|series 分范围回复周期会议)
   POST   /api/calendar/events/by-uid/replay?uid=...— eventReplay (无损 query 路由)
   POST   /api/calendar/events/{event_id}/replay    — eventReplay (重导出 Notion mirror)
 
@@ -94,6 +96,7 @@ from src.api.schemas import (
     SuccessEnvelope,
 )
 from src.calendar_sync._common import SOURCES_TRY_ORDER as _SOURCES_TRY_ORDER
+from src.calendar_sync._common import OccurrenceNotIsolatedError
 
 if TYPE_CHECKING:
     from src.calendar_sync.service import CalendarService
@@ -1017,28 +1020,63 @@ async def update_event(
 # ===========================================================================
 
 
+_DELETE_SCOPES = ("this", "future", "series")
+
+
 async def _delete_event_impl(
     request: Request,
     event_id: str,
     cfg: "Config",
     calendar_name: Optional[str],
+    scope: Optional[str] = None,
+    recurrence_id: Optional[str] = None,
 ):
-    """CalDAV DELETE 删除事件 (event_id = ical_uid), 不可撤销。
+    """删除事件 (event_id = ical_uid), 不可撤销。
 
-    确认语义 = CLI --yes / Electron runEventDelete 恒 --yes: 前端在 5 秒撤销窗口
-    之后才发本请求, HTTP 请求本身即确认。本地行软删由下轮 CalDAV sync reconcile。
-    data = {action:'deleted', ical_uid, calendar_name} 透传。
+    周期会议的范围 scope: series (默认, 整个系列) / this (仅这一场) / future
+    (这一场及之后); this / future 必须带 recurrenceId (该场原始起点, ISO 8601
+    带时区), 缺失 → 400 E_INVALID_ARG。scope=series 时忽略 recurrenceId; 非周期
+    事件忽略 scope。
+
+    确认语义 = CLI --yes / Electron runEventDelete 恒 --yes: 前端在撤销窗口之后
+    才发本请求, HTTP 请求本身即确认。本地存储在返回前已反映删除结果。
+    data = {action:'deleted', ical_uid, calendar_name, scope, recurrence_id_iso?,
+    rrule?} 透传; scope 是实际生效的范围 (非周期 / 一场都不剩 → series)。
+    相邻场次日期有重叠、会误删别的场次或删不掉 → 409 E_OCCURRENCE_NOT_ISOLATED,
+    服务端什么都没改。
     """
+    scope = scope or "series"
+    if scope not in _DELETE_SCOPES:
+        raise APIError(
+            "E_INVALID_ARG",
+            f"scope={scope!r} unknown; valid: {list(_DELETE_SCOPES)}",
+            source="cli",
+        )
+    kwargs: dict = {"ical_uid": event_id, "calendar_name": calendar_name}
+    if scope != "series":
+        if not recurrence_id:
+            raise APIError(
+                "E_INVALID_ARG",
+                f"scope={scope!r} requires recurrenceId (该场原始起点, ISO 8601 带时区)",
+                source="cli",
+            )
+        kwargs["scope"] = scope
+        kwargs["recurrence_id_utc"] = _parse_iso_datetime_strict(
+            recurrence_id, field="recurrenceId",
+        )
+
     svc = _build_service(cfg)
     try:
-        data = await asyncio.to_thread(
-            svc.delete_event, ical_uid=event_id, calendar_name=calendar_name,
-        )
+        data = await asyncio.to_thread(svc.delete_event, **kwargs)
     except ValueError as exc:
-        # CLI delete: 全部 ValueError → not found (writer 只在 UID 缺失时抛)
+        # writer 只在 UID 缺失 / 该时刻不是系列的场次时抛 ValueError → not found
         raise APIError(
             "E_NOT_FOUND", str(exc),
             hint="检查 ical_uid 存在 + DavMail CalDAV 可达", source="cli",
+        ) from exc
+    except OccurrenceNotIsolatedError as exc:
+        raise APIError(
+            "E_OCCURRENCE_NOT_ISOLATED", str(exc), http_status=409, source="cli",
         ) from exc
     except Exception as exc:
         raise APIError(
@@ -1047,7 +1085,10 @@ async def _delete_event_impl(
             http_status=502, source="cli",
         ) from exc
 
-    _audit_write(request, "delete", uid=event_id, calendar_name=calendar_name)
+    _audit_write(
+        request, "delete", uid=event_id, calendar_name=calendar_name,
+        scope=data.get("scope"), recurrence_id=data.get("recurrence_id_iso"),
+    )
     _publish_calendar_synced(
         data.get("calendar_name") or calendar_name, soft_deleted=1
     )
@@ -1065,8 +1106,15 @@ async def delete_event_by_uid(
     uid: str = Query(..., min_length=1, description="iCalendar UID (query 参数无损传输含 `/` UID)"),
     cfg: "Config" = Depends(get_settings),
     calendar_name: Optional[str] = Query(None, alias="calendarName"),
+    scope: Optional[str] = Query(None, description="this / future / series (默认 series)"),
+    recurrence_id: Optional[str] = Query(
+        None, alias="recurrenceId",
+        description="该场原始起点 (ISO 8601 带时区); scope=this/future 必填",
+    ),
 ):
-    return await _delete_event_impl(request, uid, cfg, calendar_name)
+    return await _delete_event_impl(
+        request, uid, cfg, calendar_name, scope, recurrence_id,
+    )
 
 
 @router.delete(
@@ -1080,8 +1128,15 @@ async def delete_event(
     event_id: str,
     cfg: "Config" = Depends(get_settings),
     calendar_name: Optional[str] = Query(None, alias="calendarName"),
+    scope: Optional[str] = Query(None, description="this / future / series (默认 series)"),
+    recurrence_id: Optional[str] = Query(
+        None, alias="recurrenceId",
+        description="该场原始起点 (ISO 8601 带时区); scope=this/future 必填",
+    ),
 ):
-    return await _delete_event_impl(request, event_id, cfg, calendar_name)
+    return await _delete_event_impl(
+        request, event_id, cfg, calendar_name, scope, recurrence_id,
+    )
 
 
 # ===========================================================================
@@ -1097,11 +1152,14 @@ async def _event_rsvp_impl(
 ):
     """发 iTIP REPLY 给 organizer (event_id = ical_uid; CLI `calendar rsvp`)。
 
-    body (EventRsvpOpts): {response, recurrenceId?, source?, dryRun?}。
+    body (EventRsvpOpts): {response, scope?, recurrenceId?, source?, dryRun?}。
+    scope: this (仅这一场, 必须带 recurrenceId = 该场原始起点, 缺失 → 400
+    E_INVALID_ARG; REPLY 带 RECURRENCE-ID) / series (整个系列, 忽略 recurrenceId)。
+    不传 scope: 带 recurrenceId 即 this, 否则 series。
     response 大小写不敏感 + 同义词 (RSVP_RESPONSE_ALIAS: accept/yes → ACCEPTED,
     tentative/maybe → TENTATIVE, decline/no/reject → DECLINED — PARTSTAT 三值域)。
     dryRun=true → 查 row + 拼 plan (含 body_preview), 不发 SMTP。
-    ⚠️ 非 dry-run = 真发 RSVP 信, 不可撤回 (前端确认卡把关, D1)。
+    ⚠️ 非 dry-run = 真发 RSVP 信, 不可撤回 (前端在撤销窗口之后才发本请求)。
     data 形状 = CLI rsvp emit: {action, ical_uid, recurrence_id, source,
     response_status, to_email, dry_run, body_preview?, organizer_freshness_warning?}。
     """
@@ -1120,6 +1178,21 @@ async def _event_rsvp_impl(
             source="cli",
         )
     recurrence_id = _opt_str(raw, "recurrenceId")
+    scope = _opt_str(raw, "scope") or ("this" if recurrence_id else "series")
+    if scope not in ("this", "series"):
+        raise APIError(
+            "E_INVALID_ARG",
+            f"body.scope={scope!r} unknown; valid: ['this', 'series']",
+            source="cli",
+        )
+    if scope == "this" and not recurrence_id:
+        raise APIError(
+            "E_INVALID_ARG",
+            "body.scope='this' requires recurrenceId (该场原始起点, ISO 8601)",
+            source="cli",
+        )
+    if scope == "series":
+        recurrence_id = None
     source = _opt_str(raw, "source")
     dry_run = _opt_bool(raw, "dryRun") or False
 

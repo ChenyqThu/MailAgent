@@ -33,6 +33,7 @@ from loguru import logger
 from src.calendar_sync._common import escape_text as _escape_text
 from src.calendar_sync._common import fmt_utc_compact as _fmt_utc
 from src.calendar_sync._common import (
+    OccurrenceNotIsolatedError,
     local_olson_tzid,
     normalize_tzid,
     resolve_zoneinfo,
@@ -299,6 +300,15 @@ def _build_vtimezone_block(tzid: str) -> str:
     return block
 
 
+def _event_tzid(vevent: Any) -> Optional[str]:
+    """VEVENT DTSTART 的 TZID 参数 → 归一 Olson 名; 裸 Z / floating / 全天 → None。"""
+    params = getattr(getattr(vevent, "dtstart", None), "params", {}) or {}
+    raw = params.get("TZID") or params.get("X-VOBJ-ORIGINAL-TZID")
+    if isinstance(raw, list):
+        raw = raw[0] if raw else None
+    return normalize_tzid(raw)
+
+
 def _event_tzid_or_local(vevent: Any, *, op: str) -> Optional[str]:
     """VEVENT DTSTART 的 TZID 参数 → 归一 Olson 名; 无 TZID 时 fallback 本机时区.
 
@@ -308,11 +318,7 @@ def _event_tzid_or_local(vevent: Any, *, op: str) -> Optional[str]:
     连本机都拿不到 → None (调用方退回裸 Z 现状)。与 caldav_reader 落库的
     calendar_event.tzid 同源 (都取 DTSTART TZID 参数 + normalize_tzid 归一)。
     """
-    params = getattr(getattr(vevent, "dtstart", None), "params", {}) or {}
-    raw = params.get("TZID") or params.get("X-VOBJ-ORIGINAL-TZID")
-    if isinstance(raw, list):
-        raw = raw[0] if raw else None
-    tzid = normalize_tzid(raw)
+    tzid = _event_tzid(vevent)
     if tzid:
         return tzid
     tzid = local_olson_tzid()
@@ -389,6 +395,95 @@ def _extract_datetimes_from_vevent_field(v: Any, field: str) -> List[datetime]:
             except (TypeError, ValueError):
                 continue
     return out
+
+
+def _exdates_iso(vevent: Any) -> List[str]:
+    return [d.isoformat() for d in _extract_datetimes_from_vevent_field(vevent, "exdate")]
+
+
+def _start_end_utc(vevent: Any) -> tuple[datetime, datetime]:
+    start = _to_utc(vevent.dtstart.value)
+    has_end = hasattr(vevent, "dtend") and vevent.dtend
+    return start, _to_utc(vevent.dtend.value) if has_end else start
+
+
+def _has_recurrence_id(vevent: Any) -> bool:
+    return bool(hasattr(vevent, "recurrence_id") and vevent.recurrence_id)
+
+
+def _master_and_overrides(vcal: Any) -> tuple[Any, List[Any]]:
+    """资源里的 master VEVENT (无 RECURRENCE-ID) 与其余 VEVENT.
+
+    只含例外场次的资源 (被单独邀请某一场) 没有 master, 取第一个 VEVENT。
+    """
+    vevents = list(getattr(vcal, "vevent_list", None) or [])
+    master = next((ve for ve in vevents if not _has_recurrence_id(ve)), None)
+    if master is None:
+        master = vcal.vevent
+    return master, [ve for ve in vevents if ve is not master]
+
+
+def _until_before(
+    master: Any,
+    *,
+    rrule: str,
+    m_dtstart: datetime,
+    cut_utc: datetime,
+    op: str,
+    ical_uid: str,
+) -> tuple[datetime, Optional[datetime]]:
+    """把系列截断到 ``cut_utc`` 之前: 返回 (写给服务端的 UNTIL, 最后保留场次的起点)。
+
+    F2 (#9 真日历验证实锤): EWS 的 recurrence 结束是**日期粒度** EndDate, 且
+    DavMail 取我们 UNTIL 的日期部分**字面值** (不做 UTC→本地换算)。UNTIL=cut-1s
+    的写法在「occurrence 本地日期 < UTC 日期」时让老系列多留 1-2 天。正确算法:
+    展开出 cut 前最后保留的 occurrence → 换算到系列时区 (无 tzid fallback 本机 ≈
+    邮箱时区; 全天日程本就是日历日, 不换算) 的本地日期 → UNTIL 写该日期 23:59:59Z,
+    字面日期即期望 EndDate。服务端读回会归一成「最后 occurrence 的 UTC start」,
+    本地 SQLite 行随下轮 sync 对齐。cut 之前没有场次 (或都已单独删掉) 时第二项为
+    None, UNTIL 取系列起点前一天。
+
+    展开口径与本地列表一致 (无 TZID 按 UTC, 套 EXDATE): cut 来自列表里那一场的起点,
+    换成本机时区展开会在夏令时后差 1 小时, 把选中的那一场算成保留场次。
+    """
+    if isinstance(master.dtstart.value, datetime):
+        tz = resolve_zoneinfo(_event_tzid_or_local(master, op=op)) or timezone.utc
+    else:
+        tz = timezone.utc
+    kept = expand_in_window(
+        dtstart=m_dtstart,
+        dtend=None,
+        rrule=rrule,
+        exdates_iso=_exdates_iso(master),
+        rdates_iso=[],
+        window_start=m_dtstart - timedelta(days=1),
+        window_end=cut_utc,
+        max_count=5000,
+        tzid=_event_tzid(master),
+    )
+    last_kept = kept[-1][0] if kept else None
+    if last_kept is not None:
+        last_kept_local = last_kept.astimezone(tz)
+    else:
+        last_kept_local = m_dtstart.astimezone(tz) - timedelta(days=1)
+    if last_kept_local.date() >= cut_utc.astimezone(tz).date():
+        logger.warning(
+            f"[caldav-writer] {op} {ical_uid!r}: 最后保留 occurrence 与截断点"
+            f"同本地日 — EWS EndDate 日期粒度无法分割, 老系列当日可能残留"
+        )
+    until = datetime(
+        last_kept_local.year, last_kept_local.month, last_kept_local.day,
+        23, 59, 59, tzinfo=timezone.utc,
+    )
+    return until, last_kept
+
+
+def _bump_sequence(vevent: Any) -> None:
+    if hasattr(vevent, "sequence") and vevent.sequence:
+        try:
+            vevent.sequence.value = str(int(vevent.sequence.value) + 1)
+        except (TypeError, ValueError):
+            pass
 
 
 class CalDAVWriter:
@@ -543,7 +638,9 @@ class CalDAVWriter:
         """CalDAV PUT update 现有 event. 不传的字段保留原值.
 
         策略: 把原 VEVENT 字段 (含 attendees + RRULE + EXDATE + RDATE +
-        RECURRENCE-ID) 读出, 修改后整体 PUT (CalDAV PUT 全替换语义).
+        RECURRENCE-ID) 读出, 修改后整体 PUT (CalDAV PUT 全替换语义). 资源里有
+        master 时改的是 master; 其余 VEVENT (例外场次) 原样带回. master 起点
+        变了则 EXDATE / RDATE 和例外场次的 RECURRENCE-ID 按同样的时间差平移.
 
         attendees 语义 (F3 修复):
         - **省略** (默认 ``_UNSET``) → **保留**原 attendees (新行为, 数据安全)
@@ -565,7 +662,7 @@ class CalDAVWriter:
             raise ValueError(f"event not found by UID: {ical_uid!r}")
 
         # 解析原 vobject 拿 fallback 值
-        v = evt.vobject_instance.vevent
+        v, other_vevents = _master_and_overrides(evt.vobject_instance)
         orig_summary = (
             v.summary.value if hasattr(v, "summary") and v.summary else ""
         )
@@ -626,6 +723,14 @@ class CalDAVWriter:
             isinstance(orig_dtstart, date) and not isinstance(orig_dtstart, datetime)
         )
         new_is_all_day = orig_is_all_day if is_all_day is None else is_all_day
+        # master 起点变了, 按原始起点指认场次的 EXDATE / RDATE / 例外场次
+        # RECURRENCE-ID 要平移同样的时间差, 否则对不上新系列的场次 (删掉的场次会
+        # 重新出现, 例外场次会失联)。
+        shift = (
+            new_dtstart - _to_utc(orig_dtstart)
+            if orig_recurrence_id is None and orig_dtstart is not None
+            else timedelta(0)
+        )
 
         body = build_vevent(
             ical_uid=ical_uid,
@@ -641,13 +746,24 @@ class CalDAVWriter:
             # F3 — recurring event 透传 EXDATE/RDATE/RECURRENCE-ID;
             # Phase 4·#3 — rrule 改走 new_rrule (sentinel 保留/覆盖/删除).
             rrule=new_rrule,
-            exdates=orig_exdates,
-            rdates=orig_rdates,
+            exdates=[d + shift for d in orig_exdates],
+            rdates=[d + shift for d in orig_rdates],
             recurrence_id=orig_recurrence_id,
             is_all_day=new_is_all_day,
         )
         if orig_valarms:
             body = body.replace("END:VEVENT", orig_valarms + "END:VEVENT", 1)
+        if other_vevents:
+            # 整资源 PUT 是全替换: 不带上其余 VEVENT, 例外场次就被静默删掉。
+            # 例外场次自己的 DTSTART/DTEND 不动。
+            import vobject
+
+            new_vcal = vobject.readOne(body)
+            for ve in other_vevents:
+                if shift and _has_recurrence_id(ve):
+                    ve.recurrence_id.value = ve.recurrence_id.value + shift
+                new_vcal.add(ve)
+            body = new_vcal.serialize()
         evt.data = body
         try:
             _save_existing_event(evt)
@@ -872,48 +988,18 @@ class CalDAVWriter:
         # best-effort 回滚 (P1-2: 两步 PUT 非原子, 否则「改未来」变「删未来」)
         orig_master_data = vcal.serialize()
 
-        # 1. 截断老 master (F2, #9 真日历验证实锤): EWS 的 recurrence 结束是
-        # **日期粒度** EndDate, 且 DavMail 取我们 UNTIL 的日期部分**字面值**
-        # (不做 UTC→本地换算)。老写法 UNTIL=split-1s 在「occurrence 本地日期 <
-        # UTC 日期」时让老系列多留 1-2 天与新系列重叠。正确算法: 展开出 split
-        # 点前最后保留的 occurrence → 换算到系列时区 (无 tzid fallback 本机 ≈
-        # 邮箱时区) 的本地日期 → UNTIL 写该日期 23:59:59Z, 字面日期即期望
-        # EndDate。服务端读回会归一成「最后 occurrence 的 UTC start」, 本地
-        # SQLite 行随下轮 sync 对齐; 写后到 sync 前窗口内, 对该 UNTIL 的 RFC
-        # 严格展开可能暂时少显示最后一个保留 occurrence (transient, 优于重叠)。
-        split_tzid = _event_tzid_or_local(master, op="split_series")
-        split_tz = resolve_zoneinfo(split_tzid) or timezone.utc
-        kept = expand_in_window(
-            dtstart=m_dtstart,
-            dtend=None,
+        # 1. 截断老 master。写后到 sync 前窗口内, 对该 UNTIL 的 RFC 严格展开可能
+        # 暂时少显示最后一个保留 occurrence (transient, 优于新老系列重叠)。
+        until, _ = _until_before(
+            master,
             rrule=orig_rrule,
-            exdates_iso=[],
-            rdates_iso=[],
-            window_start=m_dtstart - timedelta(days=1),
-            window_end=split_recurrence_id_utc,
-            max_count=5000,
-            tzid=split_tzid,
-        )
-        if kept:
-            last_kept_local = kept[-1][0].astimezone(split_tz)
-        else:
-            # split 点在首个 occurrence (或之前): 老系列清空, EndDate 取系列起点前一天
-            last_kept_local = m_dtstart.astimezone(split_tz) - timedelta(days=1)
-        if last_kept_local.date() >= split_recurrence_id_utc.astimezone(split_tz).date():
-            logger.warning(
-                f"[caldav-writer] split_series {ical_uid!r}: 最后保留 occurrence 与 "
-                f"split 点同本地日 — EWS EndDate 日期粒度无法分割, 老系列当日可能残留"
-            )
-        until = datetime(
-            last_kept_local.year, last_kept_local.month, last_kept_local.day,
-            23, 59, 59, tzinfo=timezone.utc,
+            m_dtstart=m_dtstart,
+            cut_utc=split_recurrence_id_utc,
+            op="split_series",
+            ical_uid=ical_uid,
         )
         master.rrule.value = _rrule_set_until(orig_rrule, until)
-        if hasattr(master, "sequence") and master.sequence:
-            try:
-                master.sequence.value = str(int(master.sequence.value) + 1)
-            except (TypeError, ValueError):
-                pass
+        _bump_sequence(master)
         evt.data = vcal.serialize()
         try:
             _save_existing_event(evt)
@@ -978,18 +1064,100 @@ class CalDAVWriter:
         *,
         ical_uid: str,
         calendar_name: Optional[str] = None,
+        scope: str = "series",
+        recurrence_id_utc: Optional[datetime] = None,
     ) -> Dict[str, Any]:
-        """CalDAV DELETE 删除 event.
+        """删除事件。周期会议按 ``scope`` 分三种范围, 非周期事件忽略 ``scope``。
+
+        - ``series`` (默认): CalDAV DELETE 整个资源。
+        - ``this``: master 加一条 EXDATE (``recurrence_id_utc`` = 该场原始起点);
+          该场若是例外场次, 同时移除它的 VEVENT。
+        - ``future``: master 的 RRULE 截断到该场之前, 移除该场及之后的例外场次;
+          该场之前已没有场次时等同 ``series``。
 
         Returns:
-            ``{action: 'deleted', ical_uid, calendar_name}``
+            ``{action: 'deleted', ical_uid, calendar_name, scope}`` — ``scope`` 是
+            实际生效的范围 (非周期 / 一场都不剩会落成 ``series``)。``this`` /
+            ``future`` 另带 ``recurrence_id_iso``; ``future`` 另带 ``rrule``
+            (UNTIL 取最后保留场次起点的截断后 RRULE, 供本地存储镜像)。
 
         Raises:
-            ValueError: UID not found
+            ValueError: UID not found / ``this`` 指定的时刻不是该系列的场次
+            OccurrenceNotIsolatedError: 会误删别的场次或删不掉这一场 (什么都没写)
         """
         cal, evt = self._find_event_by_uid(ical_uid, calendar_name)
         if evt is None:
             raise ValueError(f"event not found by UID: {ical_uid!r}")
+        result: Dict[str, Any] = {
+            "action": "deleted",
+            "ical_uid": ical_uid,
+            "calendar_name": str(cal.name) if cal.name else None,
+            "scope": "series",
+        }
+
+        if scope in ("this", "future") and recurrence_id_utc is not None:
+            vcal = evt.vobject_instance
+            master, overrides = _master_and_overrides(vcal)
+            rrule = (
+                master.rrule.value
+                if not _has_recurrence_id(master)
+                and hasattr(master, "rrule") and master.rrule
+                else None
+            )
+            partial = False
+            if rrule and scope == "this":
+                self._exclude_occurrence(
+                    vcal, master, overrides,
+                    rrule=rrule,
+                    recurrence_id_utc=recurrence_id_utc,
+                    ical_uid=ical_uid,
+                )
+                partial = True
+            elif rrule:
+                until, last_kept = _until_before(
+                    master,
+                    rrule=rrule,
+                    m_dtstart=_to_utc(master.dtstart.value),
+                    cut_utc=recurrence_id_utc,
+                    op="delete_event",
+                    ical_uid=ical_uid,
+                )
+                # 没有保留场次: 落到下面的整资源 DELETE
+                if last_kept is not None:
+                    dropped = [
+                        ve for ve in overrides
+                        if _has_recurrence_id(ve)
+                        and _to_utc(ve.recurrence_id.value) >= recurrence_id_utc
+                    ]
+                    result["rrule"] = _rrule_set_until(rrule, last_kept)
+                    self._require_exdates_isolated(
+                        master,
+                        [ve for ve in overrides if ve not in dropped],
+                        rrule=result["rrule"],
+                        exdates=_extract_datetimes_from_vevent_field(master, "exdate"),
+                    )
+                    master.rrule.value = _rrule_set_until(rrule, until)
+                    for ve in dropped:
+                        vcal.remove(ve)
+                    partial = True
+            if partial:
+                _bump_sequence(master)
+                evt.data = vcal.serialize()
+                try:
+                    _save_existing_event(evt)
+                except Exception as e:
+                    raise RuntimeError(
+                        f"CalDAV PUT failed deleting {scope!r} of {ical_uid!r}: {e}"
+                    ) from e
+                logger.info(
+                    f"[caldav-writer] deleted scope={scope} uid={ical_uid} "
+                    f"recurrence_id={recurrence_id_utc.isoformat()} "
+                    f"calendar={cal.name!r}"
+                )
+                result["scope"] = scope
+                result["recurrence_id_iso"] = recurrence_id_utc.isoformat()
+                return result
+
         try:
             evt.delete()
         except Exception as e:
@@ -997,11 +1165,112 @@ class CalDAVWriter:
         logger.info(
             f"[caldav-writer] deleted event uid={ical_uid} calendar={cal.name!r}"
         )
-        return {
-            "action": "deleted",
-            "ical_uid": ical_uid,
-            "calendar_name": str(cal.name) if cal.name else None,
+        return result
+
+    @staticmethod
+    def _exclude_occurrence(
+        vcal: Any,
+        master: Any,
+        overrides: List[Any],
+        *,
+        rrule: str,
+        recurrence_id_utc: datetime,
+        ical_uid: str,
+    ) -> None:
+        """「仅这一场」: master 加 EXDATE, 移除同 RECURRENCE-ID 的例外场次。"""
+        # 展开口径与本地存储一致 (tzid 不做本机时区兜底): 调用方传回的就是列表里
+        # 那一场的起点。
+        hits = expand_in_window(
+            dtstart=_to_utc(master.dtstart.value),
+            dtend=None,
+            rrule=rrule,
+            exdates_iso=[],
+            rdates_iso=[],
+            window_start=recurrence_id_utc,
+            window_end=recurrence_id_utc + timedelta(seconds=1),
+            max_count=5000,
+            tzid=_event_tzid(master),
+        )
+        if not any(start == recurrence_id_utc for start, _ in hits):
+            raise ValueError(
+                f"occurrence not found: {ical_uid!r} 在 "
+                f"{recurrence_id_utc.isoformat()} 没有场次"
+            )
+        own_overrides = [
+            ve for ve in overrides
+            if _has_recurrence_id(ve)
+            and _to_utc(ve.recurrence_id.value) == recurrence_id_utc
+        ]
+        day_start, day_end = _utc_day(recurrence_id_utc)
+        for start, end in map(_start_end_utc, own_overrides):
+            if start >= day_end or (start < day_start and end <= day_start):
+                # 已改到别的日子: DavMail 按原日期查不到它, 会删不掉却返回成功
+                raise OccurrenceNotIsolatedError()
+        exdates = _extract_datetimes_from_vevent_field(master, "exdate")
+        CalDAVWriter._require_exdates_isolated(
+            master, overrides, rrule=rrule, exdates=[*exdates, recurrence_id_utc],
+        )
+        # EXDATE 写 UTC Z、一行一个值: DavMail 逐个 EXDATE 属性只取一个值, 按
+        # 字面日期去找要删的场次。
+        import vobject
+
+        if isinstance(master.dtstart.value, datetime):
+            # vobject 序列化不认 datetime.timezone.utc, 要它自己的 utc tzinfo。
+            exdate: Any = recurrence_id_utc.astimezone(vobject.icalendar.utc)
+        else:
+            # 全天系列的 EXDATE 值类型要跟 DTSTART 一样是 DATE
+            exdate = recurrence_id_utc.date()
+        master.add("exdate").value = [exdate]
+        for ve in own_overrides:
+            vcal.remove(ve)
+        # DavMail 只读第一个 VEVENT 的 EXDATE, master 必须排在最前。
+        vevents = vcal.contents["vevent"]
+        vevents.remove(master)
+        vevents.insert(0, master)
+
+    @staticmethod
+    def _require_exdates_isolated(
+        master: Any, overrides: List[Any], *, rrule: str, exdates: List[datetime],
+    ) -> None:
+        """这次 PUT 带的 EXDATE 若会误删别的场次, 抛 OccurrenceNotIsolatedError。
+
+        DavMail 7.1.0 (Graph) 处理 EXDATE 只取 UTC 日期, 把与那一天有重叠的场次逐个
+        删掉, 不比对起点: 跨 UTC 零点的每日会议, 删一场会连带删掉前一天那场。每次 PUT
+        还会把资源里原有的 EXDATE 重新处理, 所以 ``exdates`` 要传这次 PUT 带的全部。
+        """
+        m_start, m_end = _start_end_utc(master)
+        all_day = not isinstance(master.dtstart.value, datetime)
+        # 例外场次按自己改后的时间算, 不按系列规则展开的时间
+        moved = {
+            _to_utc(ve.recurrence_id.value): _start_end_utc(ve)
+            for ve in overrides if _has_recurrence_id(ve)
         }
+        for exdate in exdates:
+            day_start, day_end = _utc_day(exdate)
+            if all_day:
+                # 全天场次在服务端按邮箱时区的零点起止, 与 UTC 日最多错开一天
+                day_start -= timedelta(days=1)
+                day_end += timedelta(days=1)
+            expanded = expand_in_window(
+                dtstart=m_start,
+                dtend=m_end,
+                rrule=rrule,
+                exdates_iso=[d.isoformat() for d in exdates],
+                rdates_iso=[],
+                window_start=day_start,
+                window_end=day_end,
+                tzid=_event_tzid(master),
+            )
+            if any(start not in moved for start, _ in expanded) or any(
+                rid not in exdates and start < day_end and end > day_start
+                for rid, (start, end) in moved.items()
+            ):
+                raise OccurrenceNotIsolatedError()
+
+
+def _utc_day(dt: datetime) -> tuple[datetime, datetime]:
+    start = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start, start + timedelta(days=1)
 
 
 def _to_utc(dt: Any) -> datetime:

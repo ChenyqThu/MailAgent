@@ -68,10 +68,11 @@ export function createCalendarLibraryMethods(http: DomainHttpCore) {
    *  from the event row SERVER-SIDE — never a caller field). POST /calendar/events/by-uid/rsvp?uid=... */
   calendarEventRsvp(
     eventId: string,
-    body: { response: string; recurrenceId?: string },
+    body: { response: string; scope?: 'this' | 'series'; recurrenceId?: string },
     signal?: AbortSignal
   ): Promise<Record<string, unknown>> {
     const wire: Record<string, unknown> = { response: body.response }
+    if (body.scope !== undefined) wire.scope = body.scope
     if (body.recurrenceId !== undefined) wire.recurrenceId = body.recurrenceId
     return http.req<Record<string, unknown>>('POST', '/calendar/events/by-uid/rsvp', {
       query: { uid: eventId },
@@ -80,15 +81,21 @@ export function createCalendarLibraryMethods(http: DomainHttpCore) {
     })
   },
 
-  /** calendar_event_delete — CalDAV DELETE (irreversible; the HTTP request IS the confirmation —
-   *  the gateway approval card is the human gate). DELETE /calendar/events/by-uid?uid=...&calendarName=. */
+  /** calendar_event_delete — irreversible; the HTTP request IS the confirmation (the gateway
+   *  approval card is the human gate). DELETE /calendar/events/by-uid?uid=...&calendarName=
+   *  [&scope=this|future&recurrenceId=<occurrence original start>]; no scope = whole series. */
   calendarEventDelete(
     eventId: string,
-    calendarName?: string,
+    opts: { calendarName?: string; scope?: 'this' | 'future'; recurrenceId?: string },
     signal?: AbortSignal
   ): Promise<Record<string, unknown>> {
     return http.req<Record<string, unknown>>('DELETE', '/calendar/events/by-uid', {
-      query: { uid: eventId, calendarName },
+      query: {
+        uid: eventId,
+        calendarName: opts.calendarName,
+        scope: opts.scope,
+        recurrenceId: opts.recurrenceId
+      },
       signal
     })
   },

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
+
 import src.api.auth as auth_mod
 from src.calendar_sync.service import CalendarService
 
@@ -356,6 +358,86 @@ def test_delete_caldav_timeout_502_e_caldav(cal_folder_client, monkeypatch):
     assert "可能仍在执行" in body["error"]["message"]
 
 
+def test_delete_occurrence_not_isolated_409(cal_folder_client, monkeypatch):
+    """会误删相邻场次而被拒绝: 单独的错误码, 不落进 404 / 502。"""
+    from src.calendar_sync._common import OccurrenceNotIsolatedError
+
+    def refuse(self, **kw):
+        raise OccurrenceNotIsolatedError()
+
+    monkeypatch.setattr(CalendarService, "delete_event", refuse)
+    r = cal_folder_client.delete(
+        "/api/calendar/events/uid-1",
+        params={"scope": "this", "recurrenceId": "2026-07-08T23:30:00Z"},
+    )
+    assert r.status_code == 409
+    body = r.json()
+    _err(body, code="E_OCCURRENCE_NOT_ISOLATED")
+    assert "Outlook" in body["error"]["message"]
+
+
+def _capture_delete(monkeypatch) -> dict:
+    captured: dict = {}
+
+    def fake_delete(self, **kw):
+        captured.update(kw)
+        return {
+            "action": "deleted", "ical_uid": kw["ical_uid"],
+            "calendar_name": "Work", "scope": kw.get("scope", "series"),
+        }
+
+    monkeypatch.setattr(CalendarService, "delete_event", fake_delete)
+    return captured
+
+
+@pytest.mark.parametrize("scope", ["this", "future"])
+def test_delete_scope_passes_occurrence_start(cal_folder_client, monkeypatch, scope):
+    captured = _capture_delete(monkeypatch)
+    r = cal_folder_client.delete(
+        "/api/calendar/events/by-uid",
+        params={
+            "uid": "uid-1", "scope": scope,
+            "recurrenceId": "2026-01-19T17:00:00+08:00",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["data"]["scope"] == scope
+    assert captured == {
+        "ical_uid": "uid-1",
+        "calendar_name": None,
+        "scope": scope,
+        "recurrence_id_utc": datetime(2026, 1, 19, 9, 0, tzinfo=timezone.utc),
+    }
+
+
+def test_delete_scope_series_ignores_recurrence_id(cal_folder_client, monkeypatch):
+    captured = _capture_delete(monkeypatch)
+    r = cal_folder_client.delete(
+        "/api/calendar/events/uid-1",
+        params={"scope": "series", "recurrenceId": "2026-01-19T09:00:00Z"},
+    )
+    assert r.status_code == 200
+    assert captured == {"ical_uid": "uid-1", "calendar_name": None}
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"scope": "this"},
+        {"scope": "future"},
+        {"scope": "everything", "recurrenceId": "2026-01-19T09:00:00Z"},
+        {"scope": "this", "recurrenceId": "2026-01-19T09:00:00"},
+        {"scope": "this", "recurrenceId": "next monday"},
+    ],
+)
+def test_delete_scope_bad_args_400(cal_folder_client, monkeypatch, params):
+    captured = _capture_delete(monkeypatch)
+    r = cal_folder_client.delete("/api/calendar/events/uid-1", params=params)
+    assert r.status_code == 400
+    _err(r.json(), code="E_INVALID_ARG")
+    assert captured == {}
+
+
 # ===========================================================================
 # POST /api/calendar/events/{uid}/rsvp
 # ===========================================================================
@@ -418,6 +500,50 @@ def test_rsvp_alias_case_insensitive(cal_folder_client, monkeypatch):
     )
     assert r.status_code == 200
     assert captured["response_status"] == "DECLINED"
+
+
+def test_rsvp_scope_this_passes_recurrence_id(cal_folder_client, monkeypatch):
+    captured: dict = {}
+    monkeypatch.setattr(CalendarService, "send_rsvp", _fake_rsvp(captured))
+    r = cal_folder_client.post(
+        "/api/calendar/events/uid-1/rsvp",
+        json={
+            "response": "accept", "scope": "this",
+            "recurrenceId": "2026-01-19T09:00:00Z",
+        },
+    )
+    assert r.status_code == 200
+    assert captured["recurrence_id"] == "2026-01-19T09:00:00Z"
+
+
+def test_rsvp_scope_series_drops_recurrence_id(cal_folder_client, monkeypatch):
+    captured: dict = {}
+    monkeypatch.setattr(CalendarService, "send_rsvp", _fake_rsvp(captured))
+    r = cal_folder_client.post(
+        "/api/calendar/events/uid-1/rsvp",
+        json={
+            "response": "accept", "scope": "series",
+            "recurrenceId": "2026-01-19T09:00:00Z",
+        },
+    )
+    assert r.status_code == 200
+    assert captured["recurrence_id"] is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"response": "accept", "scope": "this"},
+        {"response": "accept", "scope": "future", "recurrenceId": "2026-01-19T09:00:00Z"},
+    ],
+)
+def test_rsvp_scope_bad_args_400(cal_folder_client, monkeypatch, body):
+    captured: dict = {}
+    monkeypatch.setattr(CalendarService, "send_rsvp", _fake_rsvp(captured))
+    r = cal_folder_client.post("/api/calendar/events/uid-1/rsvp", json=body)
+    assert r.status_code == 400
+    _err(r.json(), code="E_INVALID_ARG")
+    assert captured == {}
 
 
 def test_rsvp_bad_response_400(cal_folder_client):

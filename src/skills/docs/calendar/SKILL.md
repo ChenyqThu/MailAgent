@@ -18,17 +18,28 @@ invitations, reschedule events and delete them.
 - `calendar_events {from_iso?, to_iso?, calendar_name?, source?, expand_recurrences?, limit?}` —
   list event occurrences in a window (RRULE expanded). Window defaults to the next 7 days.
 - `calendar_event_get {event_id, source?, recurrence_id?}` — one event by its `ical_uid`.
-- `calendar_event_rsvp {event_id, response, recurrence_id?, confirm}` — `response` ∈ `accept` /
-  `tentative` / `decline`. Sends a real iTIP REPLY email to the organizer (the recipient comes from
-  the event row and cannot be redirected). It cannot be recalled; replying again changes the answer.
+- `calendar_event_rsvp {event_id, response, scope?, recurrence_id?, confirm}` — `response` ∈
+  `accept` / `tentative` / `decline`. Sends a real iTIP REPLY email to the organizer (the recipient
+  comes from the event row and cannot be redirected). It cannot be recalled; replying again changes
+  the answer. For a recurring meeting `scope` ∈ `this` (only one occurrence, requires
+  `recurrence_id`) / `series` (the whole series). Without `scope`, a `recurrence_id` means `this`
+  and no `recurrence_id` means `series`.
 - `calendar_event_reschedule {event_id, new_start, new_end, recurrence_id?, confirm}` — moves the
   event. **Only the time changes**: attendees, location, description and the recurrence rule stay
   as they are. With `recurrence_id` only that occurrence moves; without it the whole event /
   series moves. `new_start` / `new_end` must be ISO 8601 with a timezone offset
   (`2026-05-30T14:00:00+08:00` or `...Z`). Attendees are notified.
-- `calendar_event_delete {event_id, calendar_name?, confirm}` — CalDAV DELETE. **Irreversible**:
-  a recurring series loses every occurrence (deleting a single occurrence is not supported), and
-  if you are the organizer the attendees receive a cancellation.
+- `calendar_event_delete {event_id, calendar_name?, scope?, recurrence_id?, confirm}` —
+  **Irreversible**; if you are the organizer the attendees receive a cancellation. For a recurring
+  meeting `scope` ∈ `this` (only one occurrence) / `future` (that occurrence and every later one) /
+  `series` (every occurrence, the default). `this` and `future` require `recurrence_id`.
+  Non-recurring events ignore `scope`. `E_OCCURRENCE_NOT_ISOLATED` means nothing was deleted:
+  neighbouring occurrences overlap in date and could be removed by mistake, so the user has to
+  delete it in Outlook.
+
+`recurrence_id` for `calendar_event_rsvp` / `calendar_event_delete` is the original start of the
+occurrence, ISO 8601 with a timezone offset: the occurrence's `recurrence_id` from
+`calendar_events` when it has one, otherwise its start time.
 
 ## Notes
 
