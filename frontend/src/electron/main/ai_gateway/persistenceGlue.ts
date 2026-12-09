@@ -30,6 +30,11 @@ import {
   updateToolCall
 } from '../chat_db'
 import { maybeNotifyChatRunFinished } from '../notification_fanout'
+import {
+  estimatePayloadChars,
+  HEAVY_JSON_THRESHOLD_CHARS,
+  serializeJsonOffThread
+} from './heavyJsonWorker'
 
 // ---------------------------------------------------------------------------
 // D1 (connector dogfood batch) — on-disk gateway log (handlers/translate.ts 同款: app logs dir +
@@ -100,7 +105,11 @@ export function broadcastChatEvent(channel: string, payload: Record<string, unkn
  * eagerWrittenUserMessages, keyed by session+message id), skip the user message here
  * to avoid duplicate rows. The key is removed after the check so the set stays bounded.
  */
-export function persistTurn(turn: PersistTurnInput): void {
+function persistTurnWithJson(
+  turn: PersistTurnInput,
+  userMessageJson: string | null,
+  responseMessageJson: string
+): void {
   if (turn.sessionId == null) return
   // #12 — skip the user message iff THIS message (matched by id) was written eagerly at turn
   // start. The HITL resume turn re-sends the same user message (same id) → matched, not
@@ -120,7 +129,7 @@ export function persistTurn(turn: PersistTurnInput): void {
       role: 'user',
       content: extractTextFromUIMessage(turn.userMessage),
       status: 'complete',
-      uiMessageJson: JSON.stringify(turn.userMessage)
+      uiMessageJson: userMessageJson ?? JSON.stringify(turn.userMessage)
     }).id
   } else if (turn.userMessage) {
     userMessageRowId = findUserMessageRowIdByUiId(turn.sessionId, turn.userMessage.id)
@@ -152,7 +161,7 @@ export function persistTurn(turn: PersistTurnInput): void {
       costUsd: turnCostUsd,
       // WP-15 (context 环) — 暂停那一段没有落过占用（早退不 persistTurn），resume 在这里补写。
       contextTokens: turn.contextTokens ?? null,
-      uiMessageJson: JSON.stringify(turn.responseMessage)
+      uiMessageJson: responseMessageJson
     })
     assistantId = pausedRowId
   } else {
@@ -169,7 +178,7 @@ export function persistTurn(turn: PersistTurnInput): void {
       costUsd: turnCostUsd,
       // WP-15 (context 环) — 末 step 的 inputTokens（≠ tokensInput 的多 step 求和）。
       contextTokens: turn.contextTokens ?? null,
-      uiMessageJson: JSON.stringify(turn.responseMessage)
+      uiMessageJson: responseMessageJson
     }).id
   }
   // Phase 03a/03b — write a chat_tool_call audit row per tool call, keyed to the assistant
@@ -228,6 +237,30 @@ export function persistTurn(turn: PersistTurnInput): void {
   // maybeNotifyChatRunFinished 头注（notification_fanout.ts）；getSession 注入让判定留在
   // 纯可测模块里。
   maybeNotifyChatRunFinished(turn, getSession)
+}
+
+export function persistTurn(turn: PersistTurnInput): void | Promise<void> {
+  if (turn.sessionId == null) return
+  const userHeavy =
+    turn.userMessage != null &&
+    estimatePayloadChars(turn.userMessage) >= HEAVY_JSON_THRESHOLD_CHARS
+  const responseHeavy =
+    estimatePayloadChars(turn.responseMessage) >= HEAVY_JSON_THRESHOLD_CHARS
+  if (!userHeavy && !responseHeavy) {
+    persistTurnWithJson(
+      turn,
+      turn.userMessage ? JSON.stringify(turn.userMessage) : null,
+      JSON.stringify(turn.responseMessage)
+    )
+    return
+  }
+  return (async () => {
+    const [userJson, responseJson] = await Promise.all([
+      turn.userMessage ? serializeJsonOffThread(turn.userMessage) : Promise.resolve(null),
+      serializeJsonOffThread(turn.responseMessage)
+    ])
+    persistTurnWithJson(turn, userJson, responseJson)
+  })()
 }
 
 export type TurnPersistenceHooks = Pick<

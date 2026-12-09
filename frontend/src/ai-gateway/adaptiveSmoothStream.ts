@@ -16,6 +16,10 @@ export interface AdaptiveSmoothStreamOptions {
   instantThreshold?: number
   /** Reduced delay used when backlog is between fastThreshold and instantThreshold. */
   fastDelayMs?: number
+  /** Max pacing delay (ms) per micro-batched phrase emission. 0 (default) keeps 1-piece emission. */
+  phraseWindowMs?: number
+  /** Target max characters coalesced per phrase emission when phraseWindowMs > 0. */
+  batchMaxChars?: number
   /** Test seam mirroring ai SDK smoothStream._internal.delay. */
   _internal?: {
     delay?: (delayInMs: number) => Promise<void>
@@ -42,6 +46,9 @@ export function adaptiveSmoothStream<TOOLS extends ToolSet>(
   const fastThreshold = opts.fastThreshold ?? ADAPTIVE_STREAM_FAST_THRESHOLD
   const instantThreshold = opts.instantThreshold ?? ADAPTIVE_STREAM_INSTANT_THRESHOLD
   const fastDelayMs = opts.fastDelayMs ?? ADAPTIVE_STREAM_FAST_DELAY_MS
+  const phraseWindowMs = opts.phraseWindowMs ?? 0
+  const batchMaxChars = opts.batchMaxChars ?? 0
+  const usePhraseBatching = phraseWindowMs > 0 && batchMaxChars > 1
   const wait = opts._internal?.delay ?? DEFAULT_DELAY
 
   const pickDelay = (remainingLength: number): number => {
@@ -80,6 +87,42 @@ export function adaptiveSmoothStream<TOOLS extends ToolSet>(
         buffer += chunk.text
 
         for (;;) {
+          if (usePhraseBatching) {
+            let batch = ''
+            let pieceCount = 0
+            while (batch.length < batchMaxChars) {
+              const match = regex.exec(buffer)
+              if (!match) break
+              const end = match.index + match[0].length
+              if (end === 0) break
+              batch += buffer.slice(0, end)
+              buffer = buffer.slice(end)
+              pieceCount += 1
+              if (buffer.length > instantThreshold) break
+            }
+
+            if (pieceCount === 0) {
+              if (buffer.length > instantThreshold) {
+                flushAll(controller)
+              }
+              break
+            }
+
+            controller.enqueue({
+              type: 'text-delta',
+              id: bufferId,
+              text: batch
+            } as TextStreamPart<TOOLS>)
+
+            if (buffer.length > 0) {
+              const delayMs = Math.min(phraseWindowMs, pickDelay(buffer.length) * pieceCount)
+              if (delayMs > 0) {
+                await wait(delayMs)
+              }
+            }
+            continue
+          }
+
           const match = regex.exec(buffer)
           if (!match) {
             if (buffer.length > instantThreshold) {

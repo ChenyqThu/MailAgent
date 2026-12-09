@@ -12,14 +12,17 @@ import {
 import type { AiGatewayConfig, PersistTurnInput } from '../../../ai-gateway/config'
 import { parseProviderRef, type ProviderModelResolver } from '../../../ai-gateway/providerRef'
 import {
+  buildQueuedFollowupsEnvelope,
   INTERRUPT_IDLE_WAIT_LIMIT_MS,
   runQueuedInputDispatch
 } from '../../../ai-gateway/queuedInputDispatch'
 import {
+  appendMessage,
   claimQueuedInput,
   getSession,
   listDispatchableQueuedInput,
   listMessages,
+  markSent,
   restoreClaimedForSession,
   revertClaimed
 } from '../chat_db'
@@ -185,6 +188,43 @@ export function wirePostTurnAndQueuedInput(deps: {
           ),
         0
       )
+    }
+    deps.gatewayConfig.absorbQueuedInputInStep = (sessionId: number) => {
+      if (deps.approvalStash?.peekBySession(sessionId) != null) return null
+      if (compactCoordinator?.hasActive(sessionId) === true) return null
+      const queued = listDispatchableQueuedInput(sessionId)
+      if (queued.length === 0) return null
+      const claimedIds = claimQueuedInput(
+        queued.map((item) => item.id),
+        Date.now()
+      )
+      if (claimedIds.length === 0) return null
+      const claimedIdSet = new Set(claimedIds)
+      const claimed = queued.filter((item) => claimedIdSet.has(item.id))
+      const envelope = buildQueuedFollowupsEnvelope(claimed.map((item) => item.content))
+      try {
+        const userMessageId = crypto.randomUUID()
+        const uiMessage = {
+          id: userMessageId,
+          role: 'user' as const,
+          parts: [{ type: 'text' as const, text: envelope }],
+          metadata: { queuedInputDispatch: { rowIds: claimedIds } }
+        }
+        const row = appendMessage({
+          sessionId,
+          role: 'user',
+          content: envelope,
+          status: 'complete',
+          uiMessageJson: JSON.stringify(uiMessage)
+        })
+        markSent(sessionId, claimedIds, row.id)
+        broadcastChatEvent('chat:queued-input-changed', { sessionId })
+        return { envelope, rowIds: claimedIds, userMessageId }
+      } catch {
+        revertClaimed(claimedIds)
+        broadcastChatEvent('chat:queued-input-changed', { sessionId })
+        return null
+      }
     }
   }
 

@@ -68,6 +68,8 @@ import { ComposerToolsMenu } from '@shared/assistant/components/ComposerToolsMen
 import { ContextUsageRing } from '@shared/assistant/components/ContextUsageRing'
 import { EffortPicker } from '@shared/assistant/components/EffortPicker'
 import { ModelPicker } from '@shared/assistant/components/ModelPicker'
+import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
+import { useDraftPrewarm } from '@shared/assistant/runtime/useDraftPrewarm'
 
 import {
   AGENT_MENTION_CATEGORY_ID,
@@ -431,6 +433,13 @@ export function AgentComposer({
   // gone, so a visually-removed email is never sent. The effect only REMOVES (never adds) → it can't race
   // the insert (a freshly-inserted chip is already in the text by the time this runs).
   const composerText = useAuiState((s) => s.composer.text)
+  const gatewayBaseUrl = useMemo(() => resolveAiGatewayBaseUrl(), [])
+  useDraftPrewarm({
+    gatewayBaseUrl,
+    model: controls?.model ?? null,
+    hasDraftText: composerText.trim().length > 0,
+    disabled: sendDisabled
+  })
   useEffect(() => {
     if (!controls) return
     const agentMentions = controls.agentMentions ?? []

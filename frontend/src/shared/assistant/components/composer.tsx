@@ -36,6 +36,8 @@ import {
 import { cn } from '@shared/lib/cn'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { formatAttachmentSize } from '@shared/lib/chat-attachments'
+import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
+import { useDraftPrewarm } from '@shared/assistant/runtime/useDraftPrewarm'
 
 import { useChatComposerControls, type ChatComposerControls } from './composerControlsContext'
 import { ApprovalModePicker } from './ApprovalModePicker'
@@ -322,6 +324,13 @@ export function ThreadComposer(): React.JSX.Element {
   const sendDisabled = controls?.sendDisabled === true
   const queueModeActive = controls?.queuedInputEnabled === true && controls.queueModeActive === true
   const composerText = useAuiState((state) => state.composer.text)
+  const gatewayBaseUrl = useMemo(() => resolveAiGatewayBaseUrl(), [])
+  useDraftPrewarm({
+    gatewayBaseUrl,
+    model: controls?.model ?? null,
+    hasDraftText: composerText.trim().length > 0,
+    disabled: sendDisabled
+  })
   /** task 09-03 —— 入队并清空输入。form submit / Enter / 发送键三条路径共用的是**入队动作本身**；
    *  守卫按入口不同（Enter 那条自己判 sendDisabled，键靠 `disabled` 属性）。 */
   const enqueueQueuedText = (): void => {

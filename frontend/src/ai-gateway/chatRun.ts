@@ -767,6 +767,12 @@ export async function prepareChatRun(
         anthropic: { ...thinkingProviderOpts?.anthropic, cacheControl: { type: 'ephemeral' } }
       }
     : thinkingProviderOpts
+  const canAbsorbQueuedInput =
+    typeof cfg.absorbQueuedInputInStep === 'function' &&
+    sessionId != null &&
+    contextMode === 'manual_chat' &&
+    !isGroupSpeakerRun
+
   const result = streamText({
     model: resolvedModel.model,
     system: systemForModel,
@@ -779,7 +785,9 @@ export async function prepareChatRun(
       : {}),
     experimental_transform: adaptiveSmoothStream({
       chunking: STREAM_CHUNKING_REGEX,
-      baseDelayMs: STREAM_CHUNKING_DELAY_MS
+      baseDelayMs: STREAM_CHUNKING_DELAY_MS,
+      phraseWindowMs: 28,
+      batchMaxChars: 10
     }),
     ...(providerOptions ? { providerOptions } : {}),
     // WP-16a — google 协议的 effort 走 ai@7 统一 reasoning 参数（SDK 按模型代分流 thinkingLevel/
@@ -788,12 +796,41 @@ export async function prepareChatRun(
     ...(hasTools
       ? {
           tools,
-          ...(lazyPartition
+          ...(lazyPartition ? { activeTools: Array.from(lazyPartition.activatedTools) } : {}),
+          ...(lazyPartition || canAbsorbQueuedInput
             ? {
-                activeTools: Array.from(lazyPartition.activatedTools),
-                prepareStep: async () => ({
-                  activeTools: Array.from(lazyPartition.activatedTools)
-                })
+                prepareStep: async ({ stepNumber, steps, messages }) => {
+                  const patch: {
+                    activeTools?: string[]
+                    messages?: ModelMessage[]
+                  } = {}
+                  if (lazyPartition) {
+                    patch.activeTools = Array.from(lazyPartition.activatedTools)
+                  }
+                  if (canAbsorbQueuedInput && stepNumber > 0) {
+                    const lastStep = steps[steps.length - 1]
+                    const lastStepAwaitsApproval =
+                      Array.isArray(lastStep?.content) &&
+                      lastStep.content.some(
+                        (part) =>
+                          part != null &&
+                          typeof part === 'object' &&
+                          (part as { type?: unknown }).type === 'tool-approval-request'
+                      )
+                    if (!lastStepAwaitsApproval) {
+                      const absorbed = await Promise.resolve()
+                        .then(() => cfg.absorbQueuedInputInStep!(sessionId!))
+                        .catch(() => null)
+                      if (absorbed && absorbed.envelope.trim().length > 0) {
+                        patch.messages = [
+                          ...messages,
+                          { role: 'user' as const, content: absorbed.envelope }
+                        ]
+                      }
+                    }
+                  }
+                  return Object.keys(patch).length > 0 ? patch : undefined
+                }
               }
             : {}),
           // suggest_followups 不是停止信号：模型先调它、再写最终回答。Opus 5.5 / Sonnet 5.5 把

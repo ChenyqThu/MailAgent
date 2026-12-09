@@ -41,6 +41,7 @@ import {
   handleTitle
 } from './routes/agentRoutes'
 import { handleTranslateBatch } from './routes/translateRoutes'
+import { handlePrepareDraft } from './routes/prepareDraftRoutes'
 
 export { speakAsGroupMember }
 
@@ -197,6 +198,11 @@ export function createAiGatewayServer(cfg: AiGatewayConfig): Server {
 
     if (method === 'POST' && path === '/api/ai/chat') {
       dispatch('/api/ai/chat', res, handleChat(req, res, cfg))
+      return
+    }
+
+    if (method === 'POST' && path === '/api/ai/prepare-draft') {
+      dispatch('/api/ai/prepare-draft', res, handlePrepareDraft(req, res, cfg))
       return
     }
 

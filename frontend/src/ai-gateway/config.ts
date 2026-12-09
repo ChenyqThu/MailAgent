@@ -410,6 +410,11 @@ export interface AiGatewayConfig {
   queuedInputStore?: QueuedInputStore
   /** P5 renderer invalidation signal after any queue state transition. */
   onQueuedInputChanged?: (sessionId: number) => void
+  /** Mid-run queued input absorption called from streamText's prepareStep between tool steps. */
+  absorbQueuedInputInStep?: (sessionId: number) =>
+    | Promise<{ envelope: string; rowIds: number[]; userMessageId: string } | null>
+    | { envelope: string; rowIds: number[]; userMessageId: string }
+    | null
   /** L4 群聊 UX 批 — 调度器 group turn 生命周期事件（groupTurnEvent.ts 单一定义）。lifecycle
    *  接成 broadcastChatEvent('chat:group-turn')；省略（harness / 未接线）→ 调度器不发。 */
   onGroupTurnEvent?: (event: GroupTurnEvent) => void
