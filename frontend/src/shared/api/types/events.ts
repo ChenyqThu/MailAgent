@@ -15,6 +15,9 @@ export const SSE_EVENT_TYPES = [
   'email.dead_letter',
   'email.flag_changed',
   'email.pin_changed',
+  // 撤销发送（v77）：排队的信到点发出 / 发送失败
+  'email.send.completed',
+  'email.send.failed',
   // outbox 派发
   'outbox.enqueued',
   'outbox.done',

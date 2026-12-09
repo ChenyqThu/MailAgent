@@ -126,8 +126,8 @@ def test_v75_to_v76_migration_idempotent_with_columns_and_indexes(tmp_path: Path
 
     _INITIALIZED_DBS.clear()
     store1 = SyncStore(str(db_path))
-    assert store1.DB_VERSION == 76
-    assert store1.get_state("db_version") == "76"
+    assert store1.DB_VERSION >= 76
+    assert store1.get_state("db_version") == str(SyncStore.DB_VERSION)
 
     # Re-run SyncStore init from clean latch (forces full idempotent pass)
     _INITIALIZED_DBS.clear()

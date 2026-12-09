@@ -573,6 +573,14 @@ from src.mail.sync_store_schema import (
 #                迁移期只建空表 (<50ms, 不阻塞 waitReady), 存量行由 cjk2_backfill_worker
 #                后台分批回填; 未完成或缺失时自动回退 trigram LIKE 兜底。
 #                回滚 (回退 v74): DROP TRIGGER/TABLE 即可, 主索引零改动。
+# v77 (2026-12-09, 撤销发送): 新表 email_scheduled_send —— 延迟发送队列。一行 = 一次
+#                带延迟的发送请求: request_json 是可原样重放的 ComposeRequest (含附件
+#                引用), send_at 是到点时间 (epoch 秒), status 走
+#                pending → sending → sent | failed, 或 pending → cancelled; 认领与
+#                撤回都是 `WHERE status='pending'` 的条件更新, 同一行不会既撤回又发出。
+#                有意不挂 email_metadata 外键: 新邮件没有源行 (internal_id < 0), 草稿行
+#                发出后会被删除。索引 (status, send_at) 服务到期扫描。
+#                纯增量: 回退 v76 时旧代码不读这张表, 排队中的行不会被发出。
 
 
 def run_migrations(
@@ -3637,4 +3645,26 @@ def run_migrations(
             raise
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v76 migration (account_email): {exc}") from exc
+    # === v77: 延迟发送队列（撤销发送）===
+    if current_version < 77:
+        try:
+            cursor.execute("""CREATE TABLE IF NOT EXISTS email_scheduled_send (
+                schedule_id TEXT PRIMARY KEY,
+                internal_id INTEGER NOT NULL,
+                request_json TEXT NOT NULL,
+                send_at REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'cancelled')),
+                result_json TEXT,
+                error_code TEXT,
+                error_message TEXT,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            )""")
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_email_scheduled_send_due "
+                "ON email_scheduled_send(status, send_at)"
+            )
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v77 migration (scheduled send): {exc}") from exc
     return True

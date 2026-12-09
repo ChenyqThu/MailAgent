@@ -120,10 +120,10 @@ class SyncStore:
     """邮件同步状态存储 - v3 架构（internal_id 为主键）
 
     Schema DDL 常量与辅助定义位于 ``src.mail.sync_store_schema``，
-    v3..v76 历史版本迁移位于 ``src.mail.sync_store_migrations``。
+    v3..v77 历史版本迁移位于 ``src.mail.sync_store_migrations``。
     """
 
-    DB_VERSION = 76
+    DB_VERSION = 77
     def __init__(self, db_path: str = "data/sync_store.db"):
         """初始化同步存储
 

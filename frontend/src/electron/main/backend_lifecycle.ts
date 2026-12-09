@@ -93,7 +93,8 @@ import { getLocalApiToken, LOCAL_TOKEN_ENV } from './local_token'
 // v72: contact_profile_run 画像执行台账 (08-31; v73 已整表迁入 agent_run_log 并 DROP).
 // v73: agent_run_log/agent_run_step 统一执行台账 (08-31).
 // v74: today_reply_dismissal「无需回复」+ sync_skip_reason (09-09).
-export const EXPECTED_DB_VERSION = 76 // v76: email_metadata & email_outbox account_email binding (11-24)
+// v76: email_metadata & email_outbox account_email binding (11-24).
+export const EXPECTED_DB_VERSION = 77 // v77: email_scheduled_send 延迟发送队列（撤销发送，12-09）
 
 /** 就绪判据的关键表子集 (02-landing-plan.md P1-6)。admin.py REQUIRED_TABLES 更全,
  *  但开窗门控只需保证「邮件读写主路径」已建: 元数据 / 正文 SSoT / outbox +

@@ -51,6 +51,7 @@ from src.sync.outbox_intents import mirror_and_enqueue_flag_sync
 
 if TYPE_CHECKING:
     from src.services.context import ServiceDeps
+    from src.services.scheduled_send import ScheduledSend
 
 
 # outbox source 标签: 历史上 CLI 直写 + serve-api fork CLI 都落 'cli'; 这里保留以维持
@@ -2904,15 +2905,13 @@ class MailWriteService:
             internal_id=internal_id, imap_uid=int(imap_uid), local_deleted=local_deleted
         )
 
-    def send(
+    def _prepare_send(
         self, request: "ComposeRequest", *, actor: Actor, confirmed: bool
-    ) -> ComposeSendResult:
-        """真实发送 (backend.send_email, 不可逆)。搬自 ``email_send`` 行 1840-1901。
+    ) -> tuple[Any, list[str]]:
+        """发送前的全部校验, 通过则返回待发的 draft 与 warnings。
 
-        与 compose_draft 同源构造 (split_quote=False, 保 '草稿预览 = 实际发送内容')。顺序:
-        构造 draft → forward 校验 → ``require_write_auth`` → 二次确认 (``confirmed=False`` →
-        ``ServiceInvalidArgError``, 对齐 json 模式无 ``--yes``) → send_email。text 模式交互
-        confirm 留 CLI 适配器 (service 不做交互)。
+        立即发送 (``send``) 与延迟发送排队 (``schedule_send``) 共用, 保证排队时拦下的
+        错误与立即发送完全一致。
         """
         draft, warnings, _quote = self._prepare_draft(
             request, allow_missing_reply=False, split_quote=False
@@ -2929,6 +2928,48 @@ class MailWriteService:
                 "发送需二次确认: 加 --yes 显式发送",
                 hint="前端应在确认对话框后传 --yes",
             )
+        return draft, warnings
+
+    def schedule_send(
+        self, request: "ComposeRequest", *, actor: Actor, delay_seconds: int
+    ) -> "ScheduledSend":
+        """延迟发送 (撤销发送): 校验通过后排进 ``email_scheduled_send``, 到点才真正发出。
+
+        校验与 ``send`` 同一套, 不过就当场抛错、不入队。此刻不发信, 也不动草稿行和暂存
+        附件 —— 到点前撤回的话, 界面要拿它们原样重开撰写窗口。
+        """
+        from src.services.scheduled_send import ScheduledSendStore
+
+        draft, _warnings = self._prepare_send(request, actor=actor, confirmed=True)
+        # 立即发送时没有收件人会被 SMTP 当场拒掉; 排队后那一步推迟到了到点时, 所以在这里拦。
+        if not (draft.to or draft.cc or draft.bcc):
+            raise ServiceInvalidArgError("没有收件人，无法发送")
+        return ScheduledSendStore(self._ctx.config.sync_store_db_path).enqueue(
+            request, delay_seconds=delay_seconds, now=time.time()
+        )
+
+    def cancel_scheduled_send(
+        self, schedule_id: str, *, actor: Actor
+    ) -> "ScheduledSend":
+        """撤回一封还在等待发送的信。已被认领 (正在发 / 已发出) → ``ScheduledSendStateError``。"""
+        from src.services.scheduled_send import ScheduledSendStore
+
+        require_write_auth(actor)
+        return ScheduledSendStore(self._ctx.config.sync_store_db_path).cancel(
+            schedule_id, now=time.time()
+        )
+
+    def send(
+        self, request: "ComposeRequest", *, actor: Actor, confirmed: bool
+    ) -> ComposeSendResult:
+        """真实发送 (backend.send_email, 不可逆)。搬自 ``email_send`` 行 1840-1901。
+
+        与 compose_draft 同源构造 (split_quote=False, 保 '草稿预览 = 实际发送内容')。顺序:
+        构造 draft → forward 校验 → ``require_write_auth`` → 二次确认 (``confirmed=False`` →
+        ``ServiceInvalidArgError``, 对齐 json 模式无 ``--yes``) → send_email。text 模式交互
+        confirm 留 CLI 适配器 (service 不做交互)。
+        """
+        draft, warnings = self._prepare_send(request, actor=actor, confirmed=confirmed)
 
         result = self._ctx.backend.send_email(draft)
         if not result.success:

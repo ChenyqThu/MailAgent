@@ -185,6 +185,14 @@ def serve_api() -> None:
     maybe_start_tracemalloc()
     start_mem_guard()
 
+    # 撤销发送: 延迟发送的循环挂在本进程 —— 收下排队请求的就是它, 启动时顺带补发上次
+    # 退出前还没到点的信。挂在进程入口而不是 app 的 lifespan: 测试里 TestClient(app)
+    # 也会跑 lifespan, 不能让测试进程替用户把信发出去。
+    from src.config import config
+    from src.services.scheduled_send import start_scheduled_send_worker
+
+    start_scheduled_send_worker(config)
+
     # 用 import string ("src.api.app:app") 而非 import 后的对象 (uvicorn reload/worker
     # 友好)；log_config=None 让 loguru/uvicorn 自身拥有日志 (与 serve 的 setup_logger
     # 一致，不被 uvicorn 默认 config 覆盖)。

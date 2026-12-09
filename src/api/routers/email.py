@@ -11,7 +11,10 @@
   GET  /api/email/search                — repo.search_email_bodies  (SearchResult)
   GET  /api/email/contacts              — repo.suggest_contacts     (ContactSuggestResult)
   POST /api/email/draft                 — service MailWriteService.compose_draft (DraftResult)
-  POST /api/email/send                  — service MailWriteService.send (SendResult)
+  POST /api/email/send                  — service MailWriteService.send (SendResult);
+                                           带 delaySeconds 时改为排队 (schedule_send)
+  POST /api/email/send/{schedule_id}/cancel — 撤回一封还在等待发送的信
+  GET  /api/email/send/{schedule_id}    — 延迟发送的状态与结果
   POST /api/email/{internal_id}/resync  — service MailWriteService.resync (ResyncResult|plan)
   POST /api/email/{internal_id}/flag    — service MailWriteService.set_flags (Sprint 15 outbox SSoT)
   POST /api/email/{internal_id}/archive — service MailWriteService.archive (davmail-only)
@@ -43,6 +46,7 @@ from __future__ import annotations
 
 import asyncio
 import time as _time
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -86,6 +90,12 @@ from src.services.email_body_preview import (
 )
 from src.services.guards import Actor
 from src.services.mail_write import MailWriteService
+from src.services.scheduled_send import (
+    MAX_DELAY_SECONDS,
+    ScheduledSend,
+    ScheduledSendStateError,
+    ScheduledSendStore,
+)
 
 if TYPE_CHECKING:
     from src.repository import EmailRepository
@@ -1290,6 +1300,49 @@ def _require_compose_internal_id(opts: dict[str, Any]) -> int:
     return internal_id
 
 
+def _require_delay_seconds(opts: dict[str, Any]) -> int:
+    """从 body 取 ``delaySeconds`` (撤销发送的等待秒数)。缺省 = 0 = 立即发送。"""
+    delay = opts.get("delaySeconds")
+    if delay is None:
+        return 0
+    if (
+        not isinstance(delay, int)
+        or isinstance(delay, bool)
+        or not 0 <= delay <= MAX_DELAY_SECONDS
+    ):
+        raise APIError(
+            "E_INVALID_ARG",
+            f"delaySeconds must be an integer between 0 and {MAX_DELAY_SECONDS}, "
+            f"got {delay!r}",
+            source="cli",
+        )
+    return delay
+
+
+def _iso_utc(epoch_seconds: float) -> str:
+    return datetime.fromtimestamp(epoch_seconds, tz=timezone.utc).isoformat(
+        timespec="milliseconds"
+    )
+
+
+def _scheduled_send_data(item: ScheduledSend) -> dict[str, Any]:
+    """延迟发送一行的 wire 形状 (排队 / 撤回 / 查询三个响应共用)。
+
+    ``result`` 只在 sent 时有值, 形状与立即发送的响应 data 相同。
+    """
+    return {
+        "schedule_id": item.schedule_id,
+        "internal_id": item.internal_id,
+        "status": item.status,
+        "send_at": _iso_utc(item.send_at),
+        "result": item.result,
+        "error_code": item.error_code,
+        "error_message": item.error_message,
+        "created_at": _iso_utc(item.created_at),
+        "updated_at": _iso_utc(item.updated_at),
+    }
+
+
 @router.put(
     "/compose-attachment",
     dependencies=[Depends(verify_cf_access)],
@@ -1436,11 +1489,31 @@ async def compose_send(
     body (SendEmailOpts = ComposeDraftOpts): {internalId, mode, to?, cc?, bcc?,
     subject?, bodyHtml?}。前端已弹 SendConfirmDialog → 端点恒 ``confirmed=True``。
     data = SendResult (sent/message_id/archived_to_sent/method)。
+
+    body 带 ``delaySeconds`` (1..30, 撤销发送) 时不立即发: 校验与立即发送相同, 通过后
+    排队, 到点由 serve-api 的延迟发送循环发出。data = {sent: false, scheduled: true,
+    schedule_id, send_at, internal_id, status, ...}。缺省或 0 走下面的立即发送。
     """
     opts = body or {}
     internal_id = _require_compose_internal_id(opts)
+    delay_seconds = _require_delay_seconds(opts)
     req = _compose_request_from_body(internal_id, opts)
     svc = MailWriteService(get_service_ctx())
+    if delay_seconds:
+        try:
+            scheduled = await asyncio.to_thread(
+                svc.schedule_send,
+                req,
+                actor=Actor(kind="http", authenticated=True, label="cf-access"),
+                delay_seconds=delay_seconds,
+            )
+        except ServiceError as exc:
+            _raise_from_service_error(exc)
+        return success_payload(
+            {"sent": False, "scheduled": True, **_scheduled_send_data(scheduled)},
+            request=request,
+            source="cli",
+        )
     try:
         result = await asyncio.to_thread(
             svc.send,
@@ -1464,6 +1537,60 @@ async def compose_send(
         "warnings": result.warnings,
     }
     return success_payload(data, request=request, source="cli")
+
+
+@router.post(
+    "/send/{schedule_id}/cancel",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[dict[str, Any]],
+    response_model_exclude_unset=True,
+)
+async def cancel_scheduled_send(request: Request, schedule_id: str):
+    """撤回一封还在等待发送的信 (pending → cancelled)。
+
+    已撤回的再撤一次仍算成功。正在发 / 已发出 / 发送失败 → 409 ``E_INVALID_STATE``,
+    data 是这一行的当前形状 (data.status = sending / sent / failed, 界面据此选文案,
+    message 是中文兜底); id 不存在 → 404。
+    """
+    svc = MailWriteService(get_service_ctx())
+    try:
+        item = await asyncio.to_thread(
+            svc.cancel_scheduled_send,
+            schedule_id,
+            actor=Actor(kind="http", authenticated=True, label="cf-access"),
+        )
+    except ScheduledSendStateError as exc:
+        raise APIError(
+            exc.code, exc.message, source="cli", data=_scheduled_send_data(exc.item)
+        ) from exc
+    except ServiceError as exc:
+        _raise_from_service_error(exc)
+    return success_payload(
+        {"cancelled": True, **_scheduled_send_data(item)},
+        request=request,
+        source="cli",
+    )
+
+
+@router.get(
+    "/send/{schedule_id}",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[dict[str, Any]],
+    response_model_exclude_unset=True,
+)
+async def get_scheduled_send(request: Request, schedule_id: str):
+    """延迟发送的状态 (pending / sending / sent / failed / cancelled) 与结果或错误。"""
+    store = ScheduledSendStore(get_service_ctx().config.sync_store_db_path)
+    item = await asyncio.to_thread(store.get, schedule_id)
+    if item is None:
+        raise APIError(
+            "E_NOT_FOUND",
+            f"找不到这次发送的记录: {schedule_id}",
+            source="sqlite",
+        )
+    return success_payload(
+        _scheduled_send_data(item), request=request, source="sqlite"
+    )
 
 
 @router.post(
