@@ -44,12 +44,20 @@ router = APIRouter()
     response_model=SuccessEnvelope[ConnectorSystemPermissionsData],
     response_model_exclude_unset=True,
 )
-async def system_permissions(request: Request, settings=Depends(get_settings)) -> Any:
+async def system_permissions(
+    request: Request,
+    mode: Optional[str] = None,
+    settings=Depends(get_settings),
+) -> Any:
     """检测本机 TCC 权限（仅 Desktop loopback，拒绝远程 CF JWT）。"""
     _require_enabled(settings)
     from src.connectors.local_installer import check_system_permissions
 
-    data = await run_in_threadpool(check_system_permissions)
+    data = (
+        await run_in_threadpool(check_system_permissions, mode)
+        if mode is not None
+        else await run_in_threadpool(check_system_permissions)
+    )
     return success_payload(data, request=request)
 
 

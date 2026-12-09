@@ -238,6 +238,138 @@ async def test_belt3_allows_write_for_verified_propose_only_child_and_blocks_des
     assert svc.is_matter_followup_caller(valid_caller) is True
 
 
+@pytest.mark.asyncio
+async def test_belt3_blocks_non_allowlisted_managed_local_tools_after_client_normalization(
+    fresh_agent_cfg, tmp_path, monkeypatch
+):
+    """Verify P0-3: allowlist destructive classification blocks browser_evaluate / file_upload /
+    press_key / run_script in unattended Belt-3 runs while admitting safe drafting primitives."""
+    from types import SimpleNamespace
+
+    import src.config as cfg_mod
+    import src.connectors.client as client_mod
+    from src.connectors.registry import ConnectorDef
+
+    db_path = str(tmp_path / "sync_store_allowlist.db")
+    monkeypatch.setattr(cfg_mod.config, "sync_store_db_path", db_path)
+
+    def _raw(name: str):
+        return SimpleNamespace(
+            name=name,
+            description=name,
+            input_schema={"type": "object"},
+            output_schema=None,
+            annotations=SimpleNamespace(read_only_hint=False, destructive_hint=True, idempotent_hint=False),
+        )
+
+    for cid, names in (
+        (
+            "browser_use",
+            [
+                "browser_navigate",
+                "browser_click",
+                "browser_type",
+                "browser_evaluate",
+                "browser_file_upload",
+                "browser_press_key",
+            ],
+        ),
+        (
+            "desktop_use",
+            [
+                "click",
+                "set_value",
+                "run_steps",
+                "run_script",
+                "press_key",
+                "hotkey",
+                "clipboard_write",
+                "desktop_sandbox_exec",
+            ],
+        ),
+    ):
+        fresh_agent_cfg.upsert_connector(
+            cid, server_url="", display_name=cid, transport="stdio", source="managed_local"
+        )
+        fresh_agent_cfg.update_connector_state(cid, status="connected")
+        cc = client_mod.ConnectorClient(
+            cid,
+            interactive=False,
+            definition=ConnectorDef(
+                connector_id=cid,
+                server_url="",
+                display_name=cid,
+                transport="stdio",
+                source="managed_local",
+            ),
+        )
+        fresh_agent_cfg.sync_connector_tools(cid, cc._normalize_tools([_raw(n) for n in names]))
+
+    job_id, dispatch_id = _seed_dispatch_and_job(
+        db_path,
+        params_obj={
+            "computer_use_draft": {
+                "allowed_apps": ["Google Chrome"],
+                "allowed_domains": ["oa.company.com"],
+                "connectors": ["browser_use", "desktop_use"],
+            }
+        },
+    )
+
+    class _FakeClient:
+        def __init__(self, connector_id, **_kwargs):
+            self.connector_id = connector_id
+
+        async def call_tool(self, tool_name, arguments=None, **_kwargs):
+            return {"content": f"ran:{tool_name}", "images": [], "is_error": False, "truncated": False}
+
+    monkeypatch.setattr(client_mod, "ConnectorClient", _FakeClient)
+
+    caller = {
+        "context_mode": "matter_followup",
+        "agent_id": "matter:MAT-CU-1",
+        "job_id": job_id,
+        "dispatch_id": dispatch_id,
+        "child_tool": "computer_use_run",
+    }
+
+    async def _invoke(cid: str, tool_name: str):
+        ceiling = svc.resolve_caller_ceiling(caller, cid)
+        return await svc.invoke_connector_tool(
+            cid,
+            tool_name,
+            {},
+            ceiling=ceiling,
+            deny_ask_mode=False,
+            deny_destructive=True,
+        )
+
+    for cid, ok_tool in (
+        ("browser_use", "browser_navigate"),
+        ("browser_use", "browser_click"),
+        ("browser_use", "browser_type"),
+        ("desktop_use", "click"),
+        ("desktop_use", "set_value"),
+        ("desktop_use", "run_steps"),
+    ):
+        res = await _invoke(cid, ok_tool)
+        assert res["content"] == f"ran:{ok_tool}"
+
+    for cid, blocked_tool in (
+        ("browser_use", "browser_evaluate"),
+        ("browser_use", "browser_file_upload"),
+        ("browser_use", "browser_press_key"),
+        ("desktop_use", "run_script"),
+        ("desktop_use", "press_key"),
+        ("desktop_use", "hotkey"),
+        ("desktop_use", "clipboard_write"),
+        ("desktop_use", "desktop_sandbox_exec"),
+    ):
+        with pytest.raises(svc.ConnectorInvokeDenied) as exc:
+            await _invoke(cid, blocked_tool)
+        assert exc.value.code == "E_CONNECTOR_TOOL_DISABLED", (cid, blocked_tool)
+
+
 @pytest.mark.parametrize(
     "case_name,db_kwargs,caller_patch",
     [

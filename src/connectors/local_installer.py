@@ -35,6 +35,7 @@ from src.agent_config.store import resolve_agent_config_db_path
 from src.connectors.catalog import get_managed_local_entry
 
 BROWSER_MODES: tuple[str, ...] = ("isolated_profile", "cdp_chrome", "extension")
+DESKTOP_MODES: tuple[str, ...] = ("cua_driver", "agent_desktop")
 DEFAULT_CDP_URL = "chrome"
 PLAYWRIGHT_MCP_NPM_SPEC = "@playwright/mcp@latest"
 
@@ -230,6 +231,24 @@ def normalize_runtime_options(
             merged["cdp_url"] = DEFAULT_CDP_URL
         return merged
 
+    if connector_id == "desktop_use":
+        if "mode" in payload and payload["mode"] is not None:
+            mode_val = payload["mode"]
+        elif "desktop_mode" in payload and payload["desktop_mode"] is not None:
+            mode_val = payload["desktop_mode"]
+        else:
+            mode_val = merged.get("mode") or (
+                "cua_driver" if is_cua_driver_available() else (entry.default_mode or "agent_desktop")
+            )
+        if not isinstance(mode_val, str) or mode_val not in entry.supported_modes:
+            raise LocalInstallerError(
+                "E_INVALID_RUNTIME_OPTION",
+                f"unsupported desktop_use mode {mode_val!r}; expected one of {entry.supported_modes}",
+                status_code=422,
+            )
+        merged["mode"] = mode_val
+        return merged
+
     mode_extra = payload.get("mode") or payload.get("browser_mode")
     if mode_extra is not None:
         raise LocalInstallerError(
@@ -259,6 +278,131 @@ def _find_npm() -> Optional[str]:
 def _find_node() -> Optional[str]:
     return _find_executable(
         ["node", "nodejs", "/opt/homebrew/bin/node", "/usr/local/bin/node"]
+    )
+
+
+def _find_cua_driver_executable(runtime_dir: Optional[Path] = None) -> Optional[Path]:
+    """定位本机 ``cua-driver`` 可执行文件（优先受管目录，其次宿主机签名 ``CuaDriver.app`` / PATH）。"""
+    plat = _current_platform()
+    binary_name = "cua-driver.exe" if plat == "win32" else "cua-driver"
+    candidates: list[Optional[Path]] = []
+    if runtime_dir is not None:
+        candidates.append(runtime_dir / "cua-driver" / binary_name)
+        candidates.append(runtime_dir / "bin" / binary_name)
+
+    if _RUNTIMES_DIR_OVERRIDE is None:
+        if plat == "darwin":
+            candidates.extend(
+                [
+                    Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"),
+                    Path.home() / "Applications" / "CuaDriver.app" / "Contents" / "MacOS" / "cua-driver",
+                    Path.home() / ".local" / "bin" / "cua-driver",
+                ]
+            )
+        elif plat == "win32":
+            candidates.append(Path.home() / ".local" / "bin" / "cua-driver.exe")
+        which_path = shutil.which("cua-driver")
+        if which_path:
+            candidates.append(Path(which_path))
+
+    for cand in candidates:
+        if cand is None:
+            continue
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved.is_file() and os.access(resolved, os.X_OK):
+            return resolved
+    return None
+
+
+def is_cua_driver_available(runtime_dir: Optional[Path] = None) -> bool:
+    """宿主机是否已安装可直接使用的 macOS 签名 ``CuaDriver.app``。"""
+    return _current_platform() == "darwin" and _find_cua_driver_executable(runtime_dir) is not None
+
+
+def _probe_cua_driver_version(exe_path: Path) -> Optional[str]:
+    """查询 ``cua-driver --version`` 并解析出语义化版本号（如 ``0.73.0``）。"""
+    try:
+        proc = _run_subprocess([str(exe_path), "--version"], timeout=8.0)
+    except Exception:  # noqa: BLE001
+        return None
+    if proc.returncode != 0:
+        return None
+    out = (proc.stdout or proc.stderr or "").strip()
+    if not out:
+        return None
+    first_line = out.splitlines()[0].strip()
+    tokens = first_line.split()
+    return tokens[-1].strip() if tokens else None
+
+
+def _resolve_cua_driver_status(runtime_dir: Path) -> tuple[Optional[Path], Optional[str]]:
+    """解析 ``desktop_use`` 在 ``cua_driver`` 模式下的可执行路径与版本。"""
+    manifest = _read_manifest(runtime_dir)
+    if manifest is not None and manifest.get("driver") == "cua_driver":
+        ext = manifest.get("external_executable")
+        if isinstance(ext, str) and ext.strip():
+            cand = Path(ext).expanduser()
+            try:
+                resolved = cand.resolve()
+            except OSError:
+                resolved = cand
+            if resolved.is_file() and os.access(resolved, os.X_OK):
+                ver = manifest.get("version")
+                if isinstance(ver, str) and ver.strip() and ver != "unknown":
+                    return resolved, ver.strip()
+                return resolved, _probe_cua_driver_version(resolved)
+    exe = _find_cua_driver_executable(runtime_dir)
+    if exe is None:
+        return None, None
+    return exe, _probe_cua_driver_version(exe)
+
+
+def _install_cua_driver(staging_dir: Path) -> dict[str, Any]:
+    """仅探测并校验本机已签名的 ``CuaDriver.app``；绝不下载执行未经校验的远程脚本，也不复制或重签。"""
+    plat = _current_platform()
+    if plat != "darwin":
+        raise LocalInstallerError(
+            "E_PLATFORM_UNSUPPORTED",
+            f"cua_driver mode is only supported on macOS (current: {plat}/{_current_machine()}); use agent_desktop mode instead",
+            status_code=400,
+        )
+    exe = _find_cua_driver_executable(staging_dir)
+    if exe is None:
+        raise LocalInstallerError(
+            "E_RUNTIME_TOOL_MISSING",
+            (
+                "Signed CuaDriver.app was not found at /Applications/CuaDriver.app. "
+                "Install official CuaDriver from https://cua.ai/driver or switch Desktop Use driver to Agent Desktop."
+            ),
+            status_code=409,
+        )
+
+    verify_proc = _run_subprocess(
+        ["/usr/bin/codesign", "--verify", "--strict", str(exe)],
+        timeout=15.0,
+    )
+    if verify_proc.returncode != 0:
+        detail = (verify_proc.stderr or verify_proc.stdout or "").strip()[:300]
+        raise LocalInstallerError(
+            "E_CODESIGN_FAILED",
+            f"CuaDriver binary failed macOS code-signature verification: {detail}",
+            status_code=500,
+        )
+
+    version = _probe_cua_driver_version(exe) or "unknown"
+    return _write_manifest(
+        staging_dir,
+        {
+            "connector_id": "desktop_use",
+            "driver": "cua_driver",
+            "version": version,
+            "external_executable": str(exe),
+            "installed_at": int(time.time()),
+            "platform": plat,
+        },
     )
 
 
@@ -581,7 +725,10 @@ def install_runtime(
     if connector_id == "browser_use":
         _atomic_install(connector_id, _install_browser_use)
     elif connector_id == "desktop_use":
-        _atomic_install(connector_id, _install_desktop_use)
+        if normalized_rc.get("mode") == "agent_desktop":
+            _atomic_install(connector_id, _install_desktop_use)
+        else:
+            _atomic_install(connector_id, _install_cua_driver)
     else:  # pragma: no cover — runtime_dir_for / normalize_runtime_options 已门控
         raise LocalInstallerError(
             "E_CONNECTOR_UNSUPPORTED",
@@ -610,12 +757,12 @@ def resolve_stdio_command(
     entry = get_managed_local_entry(connector_id)
     if entry is None:
         return None
-    manifest, ep = _resolve_installed_entrypoint(connector_id)
-    if manifest is None or ep is None:
-        return None
     runtime_dir = runtime_dir_for(connector_id)
 
     if connector_id == "browser_use":
+        manifest, ep = _resolve_installed_entrypoint(connector_id)
+        if manifest is None or ep is None:
+            return None
         rc = normalize_runtime_options("browser_use", runtime_config)
         mode = rc.get("mode") or entry.default_mode or "isolated_profile"
         if mode == "cdp_chrome":
@@ -637,6 +784,17 @@ def resolve_stdio_command(
         return {"command": str(ep), "args": mode_args, "cwd": str(runtime_dir)}
 
     if connector_id == "desktop_use":
+        rc = normalize_runtime_options("desktop_use", runtime_config)
+        mode = rc.get("mode") or entry.default_mode or "cua_driver"
+        if mode == "cua_driver":
+            exe, _ = _resolve_cua_driver_status(runtime_dir)
+            if exe is None:
+                return None
+            cwd = str(runtime_dir) if runtime_dir.is_dir() else str(exe.parent)
+            return {"command": str(exe), "args": ["mcp"], "cwd": cwd}
+        manifest, ep = _resolve_installed_entrypoint("desktop_use")
+        if manifest is None or ep is None:
+            return None
         return {"command": str(ep), "args": ["mcp"], "cwd": str(runtime_dir)}
 
     return None
@@ -659,19 +817,28 @@ def get_install_status(
     except LocalInstallerError:
         effective_rc = normalize_runtime_options(connector_id, None)
 
-    manifest, ep = _resolve_installed_entrypoint(connector_id)
-    installed = manifest is not None and ep is not None
+    if connector_id == "desktop_use" and effective_rc.get("mode") == "cua_driver":
+        exe, ver = _resolve_cua_driver_status(runtime_dir_for("desktop_use"))
+        installed = exe is not None
+        version = ver
+        executable = str(exe) if exe is not None else None
+    else:
+        manifest, ep = _resolve_installed_entrypoint(connector_id)
+        installed = manifest is not None and ep is not None
+        version = str(manifest.get("version")) if manifest and manifest.get("version") else None
+        executable = str(ep) if ep is not None else None
+
     return {
         "ok": True,
         "connector_id": connector_id,
         "installed": installed,
-        "version": str(manifest.get("version")) if manifest and manifest.get("version") else None,
-        "mode": effective_rc.get("mode") if connector_id == "browser_use" else None,
+        "version": version,
+        "mode": effective_rc.get("mode") if entry.supported_modes else None,
         "supported_modes": list(entry.supported_modes),
         "runtime_config": effective_rc,
         "requires_permissions": list(entry.requires_permissions),
         "platform_supported": is_platform_supported(connector_id),
-        "executable": str(ep) if ep is not None else None,
+        "executable": executable,
         "error": None,
     }
 
@@ -708,8 +875,50 @@ def _probe_macos_screen_recording() -> str:
         return "unknown"
 
 
-def check_system_permissions() -> dict[str, str]:
-    """检测桌面控制所需的 TCC 权限状态（非 macOS 返回 ``unsupported``）。"""
+def _probe_cua_driver_permissions() -> Optional[dict[str, str]]:
+    """macOS 下通过 ``cua-driver permissions status --json`` 读取 CuaDriver 守护进程自身 TCC 授权状态。"""
+    if _current_platform() != "darwin":
+        return None
+    exe = _find_cua_driver_executable()
+    if exe is None:
+        return None
+    try:
+        proc = _run_subprocess([str(exe), "permissions", "status", "--json"], timeout=8.0)
+    except Exception:  # noqa: BLE001
+        return None
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    try:
+        data = json.loads(proc.stdout)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    acc = data.get("accessibility")
+    scr = data.get("screen_recording")
+    if not isinstance(acc, bool) or not isinstance(scr, bool):
+        return None
+    return {
+        "platform": "darwin",
+        "accessibility": "granted" if acc else "denied",
+        "screen_recording": "granted" if scr else "denied",
+    }
+
+
+def _resolve_active_desktop_mode() -> str:
+    try:
+        from src.agent_config.store import get_agent_config_store
+
+        row = get_agent_config_store().get_connector("desktop_use")
+        rc = row.runtime_config if row is not None else None
+        normalized = normalize_runtime_options("desktop_use", rc)
+        return str(normalized.get("mode") or "agent_desktop")
+    except Exception:  # noqa: BLE001
+        return "cua_driver" if is_cua_driver_available() else "agent_desktop"
+
+
+def check_system_permissions(mode: Optional[str] = None) -> dict[str, str]:
+    """检测桌面控制所需的 TCC 权限状态（按当前驱动模式分流；非 macOS 返回 ``unsupported``）。"""
     plat = _current_platform()
     if plat != "darwin":
         return {
@@ -717,6 +926,11 @@ def check_system_permissions() -> dict[str, str]:
             "accessibility": "unsupported",
             "screen_recording": "unsupported",
         }
+    effective_mode = mode if mode in DESKTOP_MODES else _resolve_active_desktop_mode()
+    if effective_mode == "cua_driver":
+        cua_perms = _probe_cua_driver_permissions()
+        if cua_perms is not None:
+            return cua_perms
     return {
         "platform": plat,
         "accessibility": _probe_macos_accessibility(),

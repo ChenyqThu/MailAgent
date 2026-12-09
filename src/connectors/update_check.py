@@ -69,6 +69,37 @@ async def _fetch_github_latest_release(client: httpx.AsyncClient, owner_repo: st
     return tag.strip() if isinstance(tag, str) and tag.strip() else None
 
 
+async def _fetch_github_latest_prefixed_release(
+    client: httpx.AsyncClient,
+    owner_repo: str,
+    prefixes: tuple[str, ...],
+) -> Optional[str]:
+    """针对 monorepo（如 ``trycua/cua``）按 tag 前缀筛选最新正式版，避免误读其他子产品标签。"""
+    resp = await client.get(
+        f"https://api.github.com/repos/{owner_repo}/releases?per_page=40",
+        headers={"User-Agent": _UA, "Accept": "application/vnd.github+json"},
+    )
+    resp.raise_for_status()
+    releases = resp.json()
+    if not isinstance(releases, list):
+        return None
+    for rel in releases:
+        if not isinstance(rel, dict):
+            continue
+        if rel.get("draft") or rel.get("prerelease"):
+            continue
+        raw_tag = rel.get("tag_name")
+        if not isinstance(raw_tag, str):
+            continue
+        cleaned = raw_tag.strip()
+        for prefix in prefixes:
+            if cleaned.startswith(prefix):
+                ver = cleaned[len(prefix) :].strip()
+                if ver:
+                    return ver
+    return None
+
+
 async def _check_browser_use(row: Optional[ConnectorRow], client: httpx.AsyncClient) -> Optional[dict[str, Any]]:
     st = get_install_status("browser_use", row.runtime_config if row else None)
     if not st.get("installed"):
@@ -103,9 +134,36 @@ async def _check_desktop_use(row: Optional[ConnectorRow], client: httpx.AsyncCli
     if not st.get("installed"):
         return None
     installed = st.get("version")
+    if st.get("mode") == "cua_driver":
+        upstream_ver: Optional[str] = None
+        err: Optional[str] = None
+        try:
+            upstream_ver = await _fetch_github_latest_prefixed_release(
+                client,
+                "trycua/cua",
+                ("cua-driver-rs-", "cua-driver-"),
+            )
+        except Exception as exc:  # noqa: BLE001
+            err = str(exc)
+        has_update = bool(upstream_ver and installed and version_gt(upstream_ver, installed))
+        return {
+            "connector_id": "desktop_use",
+            "source": "managed_local",
+            "updateKind": "runtime_version",
+            "installedVersion": installed,
+            "latestVersion": upstream_ver or installed,
+            "upstreamLatestVersion": upstream_ver,
+            "updateAvailable": has_update,
+            "canAutoUpdate": False,
+            "addedTools": [],
+            "removedTools": [],
+            "changedTools": [],
+            "error": err,
+        }
+
     pinned_newer = version_gt(AGENT_DESKTOP_VERSION, installed)
     upstream_tag: Optional[str] = None
-    err: Optional[str] = None
+    err = None
     try:
         upstream_tag = await _fetch_github_latest_release(client, "vercel-labs/agent-desktop")
     except Exception as exc:  # noqa: BLE001
@@ -210,7 +268,7 @@ async def check_connector_updates(
         [
             f"remote={int(include_remote)}",
             f"bu={browser_st.get('installed')}:{browser_st.get('version')}",
-            f"du={desktop_st.get('installed')}:{desktop_st.get('version')}",
+            f"du={desktop_st.get('installed')}:{desktop_st.get('mode')}:{desktop_st.get('version')}",
             *[f"{r.connector_id}:{r.last_synced_at}:{r.status}" for r in remote_rows],
         ]
     )

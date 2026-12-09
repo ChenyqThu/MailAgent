@@ -383,6 +383,113 @@ def derive_crud_type(tool: Any) -> str:
     return "write"
 
 
+#: ``managed_local`` 同步时跳过的已弃用 / 非桌面控制工具（例如 CuaDriver deprecated AX 树或录屏转码安装器）。
+_MANAGED_LOCAL_SKIPPED_TOOLS: frozenset[str] = frozenset(
+    {
+        "get_accessibility_tree",
+        "install_ffmpeg",
+        "replay_trajectory",
+    }
+)
+
+#: ``managed_local`` 写类工具的安全白名单（fail-closed：不在本白名单且非只读的工具一律标为 ``destructive=True``）。
+#: 仅放行有界导航、页面/窗口观察、会话管理与基础起草类 UI 交互；任意 JS 执行（``browser_evaluate`` / ``run_script``）、
+#: 文件上传（``browser_file_upload`` / ``browser_set_input_files``）、原生按键提交（``browser_press_key`` / ``press_key`` / ``hotkey``）、
+#: 菜单触发、剪贴板写入、进程终止、配置修改与沙箱执行均保持 ``destructive=True``，在无人值守模式下被服务端拦截。
+_MANAGED_LOCAL_SAFE_UI_WRITE_TOOLS: frozenset[str] = frozenset(
+    {
+        # @playwright/mcp bounded navigation & form-drafting primitives
+        "browser_navigate",
+        "browser_navigate_back",
+        "browser_click",
+        "browser_hover",
+        "browser_drag",
+        "browser_type",
+        "browser_fill_form",
+        "browser_select_option",
+        "browser_tabs",
+        "browser_resize",
+        "browser_wait_for",
+        # CuaDriver bounded observation / session / drafting primitives
+        "launch_app",
+        "click",
+        "double_click",
+        "right_click",
+        "drag",
+        "scroll",
+        "move_cursor",
+        "type_text",
+        "set_value",
+        "page",
+        "browser_prepare",
+        "browser_select",
+        "browser_pointer",
+        "browser_motion_policy",
+        "start_session",
+        "end_session",
+        "run_steps",
+        "set_agent_cursor_enabled",
+        "set_agent_cursor_motion",
+        "set_agent_cursor_theme",
+        "set_agent_cursor_badge",
+        # agent-desktop bounded UI primitives
+        "desktop_snapshot",
+        "desktop_screenshot",
+        "desktop_list_apps",
+        "desktop_list_windows",
+        "desktop_list_displays",
+        "desktop_list_surfaces",
+        "desktop_permissions",
+        "desktop_status",
+        "desktop_version",
+        "desktop_get",
+        "desktop_find",
+        "desktop_is",
+        "desktop_wait",
+        "desktop_click",
+        "desktop_double_click",
+        "desktop_triple_click",
+        "desktop_right_click",
+        "desktop_mouse_click",
+        "desktop_mouse_move",
+        "desktop_mouse_wheel",
+        "desktop_hover",
+        "desktop_drag",
+        "desktop_scroll",
+        "desktop_scroll_to",
+        "desktop_type",
+        "desktop_set_value",
+        "desktop_select",
+        "desktop_check",
+        "desktop_uncheck",
+        "desktop_toggle",
+        "desktop_expand",
+        "desktop_collapse",
+        "desktop_clear",
+        "desktop_launch",
+        "desktop_focus",
+        "desktop_focus_window",
+    }
+)
+
+
+def derive_managed_local_destructive(tool: Any) -> bool:
+    """``managed_local`` 运行时工具的白名单破坏性判定（fail-closed）。
+
+    MCP SDK 对非只读工具默认产出 ``destructiveHint=True``；改为严格安全白名单后，
+    只读工具与显式白名单内的基础导航/起草类 UI 交互标为 ``False``，其余一切写工具
+    （含 ``browser_evaluate``、``browser_file_upload``、``browser_press_key``、
+    ``run_script``、``press_key``、``hotkey``、``kill_app``、``desktop_sandbox_*``
+    及未来新增未知工具）均默认 ``True``。
+    """
+    if derive_crud_type(tool) == "read":
+        return False
+    name = str(getattr(tool, "name", "") or "").strip()
+    if not name:
+        return True
+    return name not in _MANAGED_LOCAL_SAFE_UI_WRITE_TOOLS
+
+
 def derive_destructive(tool: Any) -> bool:
     """``destructive_hint is True`` → 独立 destructive 标记（裁决①：语义位单独落列）。
 
@@ -696,10 +803,18 @@ class ConnectorClient:
 
     def _normalize_tools(self, raw_tools: list[Any]) -> list[dict[str, Any]]:
         tools: list[dict[str, Any]] = []
+        is_managed_local = self.definition.source == "managed_local"
         for t in raw_tools:
             if self.is_composio and is_meta_tool(t.name):
                 logger.debug(
                     "[connector] {} skipped composio meta tool {}",
+                    self.connector_id,
+                    t.name,
+                )
+                continue
+            if is_managed_local and t.name in _MANAGED_LOCAL_SKIPPED_TOOLS:
+                logger.debug(
+                    "[connector] {} skipped deprecated managed_local tool {}",
                     self.connector_id,
                     t.name,
                 )
@@ -711,7 +826,11 @@ class ConnectorClient:
                     "input_schema": t.input_schema,
                     "output_schema": t.output_schema,
                     "crud_type": derive_crud_type(t),
-                    "destructive": derive_destructive(t),
+                    "destructive": (
+                        derive_managed_local_destructive(t)
+                        if is_managed_local
+                        else derive_destructive(t)
+                    ),
                 }
             )
         return tools
@@ -828,6 +947,77 @@ class ConnectorClient:
                     break
         return self._normalize_tools(raw_tools_http)
 
+    @staticmethod
+    def _append_managed_local_scope_meta(
+        formatted: dict[str, Any], result: Any
+    ) -> dict[str, Any]:
+        """当 ``managed_local`` 工具同时返回文本块与 ``structured_content`` 时，保留紧凑作用域元数据。
+
+        避免 ``_format_call_result`` 丢弃 ``structured_content`` 里的 ``tab.url`` / ``snapshot_id`` /
+        ``target_id`` / ``bundle_id`` 导致上游 gateway 作用域守卫看不见真实地址或窗口句柄。
+        """
+        structured = getattr(result, "structured_content", None)
+        if not isinstance(structured, dict):
+            return formatted
+        content = str(formatted.get("content") or "")
+        if not content:
+            return formatted
+
+        extras: list[str] = []
+        active_url: Optional[str] = None
+        for key in ("url", "current_url", "page_url"):
+            val = structured.get(key)
+            if isinstance(val, str) and val.strip():
+                active_url = val.strip()
+                break
+        if active_url is None:
+            for container_key in ("tab", "active_tab", "page", "browser", "window", "target"):
+                sub = structured.get(container_key)
+                if isinstance(sub, dict):
+                    val = sub.get("url") or sub.get("current_url")
+                    if isinstance(val, str) and val.strip():
+                        active_url = val.strip()
+                        break
+        if active_url and active_url not in content:
+            extras.append(f"Active URL: {active_url}")
+
+        meta: dict[str, Any] = {}
+        for k in (
+            "pid",
+            "window_id",
+            "bundle_id",
+            "app_name",
+            "snapshot_id",
+            "capture_id",
+            "target_id",
+            "tab_id",
+        ):
+            v = structured.get(k)
+            if v is not None and isinstance(v, (int, str, bool)):
+                meta[k] = v
+        if meta and any(
+            k in meta and str(meta[k]) not in content
+            for k in ("bundle_id", "snapshot_id", "capture_id", "target_id", "tab_id")
+        ):
+            import json as _json
+
+            extras.append(
+                "[cua_scope_meta] " + _json.dumps(meta, ensure_ascii=False, separators=(",", ":"))
+            )
+
+        if not extras:
+            return formatted
+        trailer = "\n" + "\n".join(extras)
+        if len(content) + len(trailer) <= CALL_RESULT_MAX_CHARS:
+            formatted = dict(formatted)
+            formatted["content"] = content + trailer
+        else:
+            keep = max(0, CALL_RESULT_MAX_CHARS - len(trailer))
+            formatted = dict(formatted)
+            formatted["content"] = (content[:keep] + trailer)[:CALL_RESULT_MAX_CHARS]
+            formatted["truncated"] = True
+        return formatted
+
     async def call_tool(
         self,
         tool_name: str,
@@ -861,7 +1051,10 @@ class ConnectorClient:
                     timeout_seconds=self.timeout,
                     idle_ttl_seconds=idle_ttl,
                 )
-            return self._format_call_result(result)
+            formatted = self._format_call_result(result)
+            if self.definition.source == "managed_local":
+                formatted = self._append_managed_local_scope_meta(formatted, result)
+            return formatted
 
         async with self.session(http_transport=http_transport) as client:
             result = await client.call_tool(tool_name, arguments or {})

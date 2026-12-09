@@ -245,8 +245,9 @@ export function createConnectorApi(baseUrl: string): ConnectorApi {
       )
     },
 
-    systemPermissions(): Promise<SystemPermissionsStatus> {
-      return request<SystemPermissionsStatus>(baseUrl, 'GET', '/connector/system-permissions')
+    systemPermissions(mode?: string): Promise<SystemPermissionsStatus> {
+      const qs = mode ? `?mode=${encodeURIComponent(mode)}` : ''
+      return request<SystemPermissionsStatus>(baseUrl, 'GET', `/connector/system-permissions${qs}`)
     },
 
     openSystemPermission(kind: SystemPermissionKind): Promise<OpenSystemPermissionResult> {

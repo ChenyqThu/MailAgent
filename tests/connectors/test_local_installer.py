@@ -170,7 +170,7 @@ def test_desktop_use_sha256_verify_macos_codesign_and_checksum_mismatch(tmp_path
     # 1) Checksum mismatch -> E_CHECKSUM_MISMATCH + fail-closed staging wipe
     monkeypatch.setattr(local_installer, "_download_bytes", lambda _url: b"corrupt-bytes")
     with pytest.raises(local_installer.LocalInstallerError) as exc_info:
-        local_installer.install_runtime("desktop_use")
+        local_installer.install_runtime("desktop_use", {"mode": "agent_desktop"})
     assert exc_info.value.code == "E_CHECKSUM_MISMATCH"
     base = tmp_path / "runtimes"
     assert list(base.iterdir()) == []
@@ -185,8 +185,9 @@ def test_desktop_use_sha256_verify_macos_codesign_and_checksum_mismatch(tmp_path
 
     monkeypatch.setattr(local_installer, "_run_subprocess", _fake_sign)
 
-    st = local_installer.install_runtime("desktop_use")
+    st = local_installer.install_runtime("desktop_use", {"mode": "agent_desktop"})
     assert st["installed"] is True
+    assert st["mode"] == "agent_desktop"
     assert st["requires_permissions"] == ["accessibility", "screen_recording"]
     bin_path = base / "desktop_use" / "bin" / "agent-desktop"
     assert bin_path.is_file()
@@ -197,7 +198,7 @@ def test_desktop_use_sha256_verify_macos_codesign_and_checksum_mismatch(tmp_path
     assert not any("README.txt" in " ".join(c) for c in cmds)
     assert not any("sudo" in " ".join(c) for c in cmds)
 
-    stdio_cmd = local_installer.resolve_stdio_command("desktop_use")
+    stdio_cmd = local_installer.resolve_stdio_command("desktop_use", {"mode": "agent_desktop"})
     assert stdio_cmd == {
         "command": str(bin_path),
         "args": ["mcp"],
@@ -241,9 +242,10 @@ def test_runtime_options_validation_and_system_permissions(monkeypatch):
     }
 
     monkeypatch.setattr(local_installer, "_current_platform", lambda: "darwin")
+    monkeypatch.setattr(local_installer, "_probe_cua_driver_permissions", lambda: None)
     monkeypatch.setattr(local_installer, "_probe_macos_accessibility", lambda: "granted")
     monkeypatch.setattr(local_installer, "_probe_macos_screen_recording", lambda: "denied")
-    assert local_installer.check_system_permissions() == {
+    assert local_installer.check_system_permissions(mode="agent_desktop") == {
         "platform": "darwin",
         "accessibility": "granted",
         "screen_recording": "denied",
@@ -443,3 +445,259 @@ def test_computer_use_policy_app_alias_matching():
         bundle_matcher,
         {"tool": "computer_use_run", "allowed_apps": ["1Password"], "stop_before_submit": True},
     )
+
+
+def test_desktop_use_cua_driver_detect_only_codesign_verify_and_mode_aware_permissions(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("MAILAGENT_AGENT_CONFIG_DB_PATH", str(tmp_path / "agent_config.db"))
+    monkeypatch.setattr(local_installer, "_RUNTIMES_DIR_OVERRIDE", tmp_path / "runtimes")
+    monkeypatch.setattr(local_installer, "_current_platform", lambda: "darwin")
+    monkeypatch.setattr(local_installer, "_current_machine", lambda: "arm64")
+
+    # 1) Missing CuaDriver -> default falls back to agent_desktop, explicit cua_driver install returns 409 (no install.sh)
+    monkeypatch.setattr(local_installer, "_find_cua_driver_executable", lambda _rt=None: None)
+    assert local_installer.normalize_runtime_options("desktop_use", {}) == {"mode": "agent_desktop"}
+    with pytest.raises(local_installer.LocalInstallerError) as missing_err:
+        local_installer.install_runtime("desktop_use", {"mode": "cua_driver"})
+    assert missing_err.value.code == "E_RUNTIME_TOOL_MISSING"
+    assert missing_err.value.status_code == 409
+
+    # 2) Signed host binary present -> default resolves to cua_driver, verifies codesign --verify --strict, never re-signs/copies
+    fake_app_bin = tmp_path / "CuaDriver.app" / "Contents" / "MacOS" / "cua-driver"
+    fake_app_bin.parent.mkdir(parents=True, exist_ok=True)
+    fake_app_bin.write_text("#!/bin/sh\necho cua-driver 0.73.0\n", encoding="utf-8")
+    fake_app_bin.chmod(0o755)
+    monkeypatch.setattr(local_installer, "_find_cua_driver_executable", lambda _rt=None: fake_app_bin)
+
+    cmds: list[list[str]] = []
+
+    def _fake_run(cmd, **kwargs):
+        cmds.append(list(cmd))
+        if cmd[:3] == ["/usr/bin/codesign", "--verify", "--strict"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        if cmd[1:] == ["--version"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="cua-driver 0.73.0\n", stderr="")
+        if cmd[1:] == ["permissions", "status", "--json"]:
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                stdout=json.dumps({"accessibility": True, "screen_recording": False}),
+                stderr="",
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(local_installer, "_run_subprocess", _fake_run)
+
+    st = local_installer.install_runtime("desktop_use")
+    assert st["installed"] is True
+    assert st["mode"] == "cua_driver"
+    assert st["version"] == "0.73.0"
+    assert st["executable"] == str(fake_app_bin.resolve())
+    assert any(c[:3] == ["/usr/bin/codesign", "--verify", "--strict"] for c in cmds)
+    assert not any("--sign" in c for c in cmds)
+    assert not any("/bin/sh" in c for c in cmds)
+
+    stdio_cmd = local_installer.resolve_stdio_command("desktop_use")
+    assert stdio_cmd == {
+        "command": str(fake_app_bin.resolve()),
+        "args": ["mcp"],
+        "cwd": str((tmp_path / "runtimes" / "desktop_use").resolve()),
+    }
+
+    # 3) Mode-aware TCC check: cua_driver queries cua-driver JSON; agent_desktop queries host ctypes even when CuaDriver is installed
+    monkeypatch.setattr(local_installer, "_probe_macos_accessibility", lambda: "denied")
+    monkeypatch.setattr(local_installer, "_probe_macos_screen_recording", lambda: "granted")
+    assert local_installer.check_system_permissions(mode="cua_driver") == {
+        "platform": "darwin",
+        "accessibility": "granted",
+        "screen_recording": "denied",
+    }
+    assert local_installer.check_system_permissions(mode="agent_desktop") == {
+        "platform": "darwin",
+        "accessibility": "denied",
+        "screen_recording": "granted",
+    }
+
+
+def test_managed_local_destructive_strict_allowlist_and_scope_meta_trailer():
+    from types import SimpleNamespace
+
+    from src.connectors.client import ConnectorClient, derive_managed_local_destructive
+    from src.connectors.registry import ConnectorDef
+
+    def _mk(name: str, *, ro: bool = False, dest: bool = True):
+        return SimpleNamespace(
+            name=name,
+            description=name,
+            input_schema={"type": "object"},
+            output_schema=None,
+            annotations=SimpleNamespace(
+                read_only_hint=ro,
+                destructive_hint=dest,
+                idempotent_hint=False,
+            ),
+        )
+
+    for safe_write in (
+        "browser_navigate",
+        "browser_click",
+        "browser_type",
+        "browser_fill_form",
+        "click",
+        "type_text",
+        "set_value",
+        "run_steps",
+    ):
+        assert derive_managed_local_destructive(_mk(safe_write, ro=False, dest=True)) is False, safe_write
+
+    for dangerous in (
+        "browser_evaluate",
+        "browser_file_upload",
+        "browser_press_key",
+        "browser_run_code_unsafe",
+        "browser_wipe",
+        "run_script",
+        "press_key",
+        "hotkey",
+        "invoke_menu",
+        "clipboard_write",
+        "browser_set_input_files",
+        "kill_app",
+        "desktop_sandbox_exec",
+        "desktop_close_app",
+        "set_config",
+        "future_unknown_write_tool",
+    ):
+        assert derive_managed_local_destructive(_mk(dangerous, ro=False, dest=True)) is True, dangerous
+
+    defn = ConnectorDef(
+        connector_id="desktop_use",
+        server_url="",
+        display_name="Desktop Use",
+        transport="stdio",
+        source="managed_local",
+    )
+    client = ConnectorClient("desktop_use", interactive=False, definition=defn)
+    normalized = client._normalize_tools(
+        [
+            _mk("get_window_state", ro=True, dest=False),
+            _mk("click", ro=False, dest=True),
+            _mk("run_script", ro=False, dest=True),
+            _mk("get_accessibility_tree", ro=True, dest=False),
+            _mk("install_ffmpeg", ro=False, dest=True),
+            _mk("replay_trajectory", ro=False, dest=True),
+        ]
+    )
+    by_name = {t["name"]: t for t in normalized}
+    assert set(by_name) == {"get_window_state", "click", "run_script"}
+    assert by_name["get_window_state"]["destructive"] is False
+    assert by_name["click"]["destructive"] is False
+    assert by_name["run_script"]["destructive"] is True
+
+    # Scope metadata trailer preserves structured_content active URL and snapshot_id alongside markdown text
+    fake_mcp_res = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="window_id=7 pid=15995 elements=1")],
+        structured_content={
+            "pid": 15995,
+            "window_id": 7,
+            "snapshot_id": "s0000002a",
+            "tab": {"url": "https://360feedback.tp-link.com/evaluation/1"},
+        },
+        is_error=False,
+    )
+    formatted = ConnectorClient._format_call_result(fake_mcp_res)
+    enriched = ConnectorClient._append_managed_local_scope_meta(formatted, fake_mcp_res)
+    assert "Active URL: https://360feedback.tp-link.com/evaluation/1" in enriched["content"]
+    assert '"snapshot_id":"s0000002a"' in enriched["content"]
+
+
+def test_desktop_use_default_cua_migration_is_conditional_on_host_install(tmp_path, monkeypatch):
+    from src.agent_config import store_common
+    from src.agent_config.store import AgentConfigStore
+
+    # 1) Host WITHOUT CuaDriver -> untouched desktop_use row stays empty (resolves to agent_desktop)
+    monkeypatch.setattr(store_common, "_host_has_signed_cua_driver", lambda: False)
+    db_no_cua = tmp_path / "no_cua.db"
+    s1 = AgentConfigStore(str(db_no_cua))
+    s1.upsert_connector(
+        "desktop_use",
+        server_url="",
+        display_name="Desktop Use",
+        transport="stdio",
+        source="managed_local",
+        runtime_config={},
+    )
+    conn = sqlite3.connect(db_no_cua)
+    conn.execute("DELETE FROM owner_settings WHERE key = 'desktop_use_default_cua_v1'")
+    conn.commit()
+    conn.close()
+
+    reopened_no_cua = AgentConfigStore(str(db_no_cua))
+    row_no_cua = reopened_no_cua.get_connector("desktop_use")
+    assert row_no_cua is not None
+    assert row_no_cua.runtime_config == {}
+
+    # 2) Host WITH signed CuaDriver -> untouched desktop_use row upgrades once to cua_driver
+    monkeypatch.setattr(store_common, "_host_has_signed_cua_driver", lambda: True)
+    db_with_cua = tmp_path / "with_cua.db"
+    s2 = AgentConfigStore(str(db_with_cua))
+    s2.upsert_connector(
+        "desktop_use",
+        server_url="",
+        display_name="Desktop Use",
+        transport="stdio",
+        source="managed_local",
+        runtime_config={},
+    )
+    conn = sqlite3.connect(db_with_cua)
+    conn.execute("DELETE FROM owner_settings WHERE key = 'desktop_use_default_cua_v1'")
+    conn.commit()
+    conn.close()
+
+    upgraded = AgentConfigStore(str(db_with_cua))
+    row = upgraded.get_connector("desktop_use")
+    assert row is not None
+    assert row.runtime_config == {"mode": "cua_driver"}
+
+    # Explicit switch back to agent_desktop persists across restarts
+    upgraded.update_connector_runtime_config("desktop_use", {"mode": "agent_desktop"})
+    reopened = AgentConfigStore(str(db_with_cua))
+    assert reopened.get_connector("desktop_use").runtime_config == {"mode": "agent_desktop"}
+
+
+@pytest.mark.asyncio
+async def test_update_check_filters_trycua_monorepo_release_tags(monkeypatch):
+    import httpx
+    from src.connectors import update_check
+
+    monkeypatch.setattr(
+        update_check,
+        "get_install_status",
+        lambda cid, rc=None: {
+            "installed": True,
+            "mode": "cua_driver",
+            "version": "0.73.0",
+        },
+    )
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/repos/trycua/cua/releases"
+        return httpx.Response(
+            200,
+            json=[
+                {"tag_name": "cua-spaces-v0.41.65", "draft": False, "prerelease": False},
+                {"tag_name": "cua-driver-rs-v0.74.0-rc1", "draft": False, "prerelease": True},
+                {"tag_name": "cua-driver-rs-v0.73.7", "draft": False, "prerelease": False},
+            ],
+        )
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        item = await update_check._check_desktop_use(None, client)
+    assert item is not None
+    assert item["installedVersion"] == "0.73.0"
+    assert item["latestVersion"] == "v0.73.7"
+    assert item["upstreamLatestVersion"] == "v0.73.7"
+    assert item["updateAvailable"] is True
+    assert item["canAutoUpdate"] is False

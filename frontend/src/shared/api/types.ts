@@ -230,6 +230,7 @@ export type {
   CustomConnectorUpdateInput,
   CustomConnectorDeleteResult,
   ManagedBrowserMode,
+  ManagedDesktopMode,
   ManagedRuntimeOptionsInput,
   ChromeProfileSummary,
   ChromeCookieDomainSummary,

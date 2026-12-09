@@ -332,6 +332,18 @@
         "browserModeTitle": "浏览器连接模式",
         "browserModeHelper": "选择 Browser Use 接管浏览器的方式；切换后从下一次使用时生效。",
         "recommendedBadge": "推荐",
+        "desktopModeTitle": "桌面控制驱动",
+        "desktopModeHelper": "选择 Desktop Use 操作本机桌面应用的驱动；切换后自动重启本机驱动并刷新工具列表。",
+        "desktopModes": {
+          "cua_driver": {
+            "title": "CuaDriver 后台原生驱动",
+            "desc": "复用已签名的 CuaDriver.app 在后台投递事件，支持跨桌面空间读窗、后台点击输入与浏览器标签页状态读取，不抢夺鼠标和窗口焦点。"
+          },
+          "agent_desktop": {
+            "title": "Agent Desktop（传统兼容）",
+            "desc": "使用内置 agent-desktop 通过系统无障碍接口操作可见桌面窗口（兼容旧配置）。"
+          }
+        },
         "modes": {
           "cdp_chrome": {
             "title": "接管当前已打开的 Chrome",
@@ -429,7 +441,7 @@
           "asana": "Asana：搜任务与项目、建任务与评论、改任务。",
           "atlassian": "Atlassian：Jira 议题（查/建/改/流转）+ Confluence 页面（搜/读/建/改）。",
           "browser_use": "Browser Use：在这台电脑上操作 Chrome 或单独的专属浏览器——读网页、填表单、截屏和点击操作。",
-          "desktop_use": "Desktop Use：在这台电脑上操作桌面应用——读取窗口里的按钮和文字、点击、输入和截屏。",
+          "desktop_use": "Desktop Use：在这台电脑上操作桌面应用（支持 CuaDriver 后台驱动与跨桌面空间读窗）——读取窗口里的按钮和文字、后台点击输入和截屏。",
           "figma": "Figma：读文件结构与组件、取设计变量、渲染节点图、写评论。",
           "github": "GitHub：读仓库代码与 README、看 issue/PR、提 issue 与评论。",
           "gmail": "Gmail 邮箱：搜索/读取邮件与草稿、读取联系人；只给起草类写入，不给发信。",

@@ -741,6 +741,17 @@ async def update_managed_runtime_options(
     await stdio_pool.invalidate(connector_id)
 
     status_view = await run_in_threadpool(get_install_status, connector_id, normalized_rc)
+    if connector_id == "desktop_use" and status_view.get("installed"):
+        try:
+            await _execute_connector_sync(connector_id)
+            refreshed = await run_in_threadpool(store.get_connector, connector_id)
+            if refreshed is not None:
+                updated = refreshed
+        except Exception as sync_err:  # noqa: BLE001 — 切换驱动后工具同步失败不阻断模式保存
+            logger.warning(
+                "[connector] tool sync skipped/failed after desktop_use driver switch: {}",
+                sync_err,
+            )
     cred = await run_in_threadpool(_credential_view, namespace_for(connector_id))
     meta = await run_in_threadpool(_managed_summary_fields, updated)
     summary = _serialize_connector_summary(

@@ -129,11 +129,11 @@ MANAGED_LOCAL_CATALOG: dict[str, ManagedLocalCatalogEntry] = {
         category="desktop",
         logo_text="D",
         logo_color="#7C3AED",
-        default_mode=None,
-        supported_modes=(),
+        default_mode="agent_desktop",
+        supported_modes=("cua_driver", "agent_desktop"),
         requires_permissions=("accessibility", "screen_recording"),
         supported_platforms=("darwin", "win32"),
-        package_spec="vercel-labs/agent-desktop",
+        package_spec="trycua/cua-driver",
     ),
 }
 

@@ -34,6 +34,7 @@ import type {
   ConnectorInstallStatus,
   ConnectorSummary,
   ManagedBrowserMode,
+  ManagedDesktopMode,
   SystemPermissionKind,
   SystemPermissionState,
   SystemPermissionsStatus
@@ -42,12 +43,14 @@ import type {
 import {
   CHROME_REMOTE_DEBUGGING_URL,
   MANAGED_BROWSER_MODES,
+  MANAGED_DESKTOP_MODES,
   PILL_BASE,
   connectorErrorText,
   copyTextToClipboard,
   fetchSystemPermissions,
   formatEpoch,
   isManagedBrowserMode,
+  isManagedDesktopMode,
   openSystemPermissionPane,
   requestSystemPermission,
   toastConnectorFailure
@@ -525,11 +528,175 @@ function normalizePermissionState(raw: string | undefined): SystemPermissionStat
   return 'unknown'
 }
 
-/** `desktop_use` macOS TCC 权限实时诊断与一键直达 System Settings 面板。 */
-export function ManagedSystemPermissionsSection({
+/** `desktop_use` 桌面控制驱动选择器（CuaDriver 后台驱动 vs Agent Desktop）。 */
+export function ManagedDesktopModeSection({
+  connectorId,
+  currentMode,
+  supportedModes,
   isWeb
 }: {
+  connectorId: string
+  currentMode: ManagedDesktopMode
+  supportedModes: string[]
   isWeb: boolean
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const api = useMailApi()
+  const qc = useQueryClient()
+
+  const modes: ManagedDesktopMode[] = React.useMemo(() => {
+    const filtered = supportedModes.filter(isManagedDesktopMode)
+    return filtered.length > 0 ? filtered : [...MANAGED_DESKTOP_MODES]
+  }, [supportedModes])
+
+  const writeDesktopMode = useOptimisticMutation({
+    mutationFn: (nextMode: ManagedDesktopMode) =>
+      inOrder(`connector-runtime:${connectorId}`, () =>
+        api.connector.setRuntimeOptions!(connectorId, {
+          mode: nextMode,
+          desktop_mode: nextMode
+        })
+      ),
+    optimistic: (nextMode) => [
+      patchCache<ConnectorSummary[]>(
+        qk.connectors(),
+        (rows) =>
+          rows.map((c) =>
+            c.connector_id === connectorId
+              ? {
+                  ...c,
+                  runtime_mode: nextMode,
+                  runtime_config: {
+                    ...c.runtime_config,
+                    mode: nextMode,
+                    desktop_mode: nextMode
+                  }
+                }
+              : c
+          ),
+        { exact: true }
+      ),
+      patchCache<ConnectorInstallStatus>(
+        qk.connectorInstallStatus(connectorId),
+        (status) => ({
+          ...status,
+          mode: nextMode,
+          runtime_config: {
+            ...status.runtime_config,
+            mode: nextMode,
+            desktop_mode: nextMode
+          }
+        }),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('settings.connectors.toast.modeFailed'),
+    errorDetail: (err) => connectorErrorText(err, t),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.connectorTools(connectorId) })
+      void qc.invalidateQueries({ queryKey: qk.connectorSystemPermissions() })
+    }
+  })
+
+  function handleSelectMode(nextMode: ManagedDesktopMode): void {
+    if (isWeb || nextMode === currentMode || !api.connector.setRuntimeOptions) return
+    writeDesktopMode.mutate(nextMode)
+  }
+
+  return (
+    <section
+      aria-label={t('settings.connectors.managed.desktopModeTitle')}
+      className="mt-3 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50 p-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-aux font-medium text-ink-fg">
+            {t('settings.connectors.managed.desktopModeTitle')}
+          </h3>
+          <p className="mt-0.5 text-aux text-ink-fg-2">
+            {t('settings.connectors.managed.desktopModeHelper')}
+          </p>
+        </div>
+        {isWeb ? (
+          <span className="text-aux text-ink-fg-3">
+            {t('settings.connectors.managed.webDisabledShort')}
+          </span>
+        ) : null}
+      </div>
+
+      <div
+        className="mt-2.5 grid gap-2"
+        role="radiogroup"
+        aria-label={t('settings.connectors.managed.desktopModeTitle')}
+        onKeyDown={(e) => {
+          const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+          if (step === undefined || isWeb) return
+          e.preventDefault()
+          const index = (modes.indexOf(currentMode) + step + modes.length) % modes.length
+          handleSelectMode(modes[index])
+          e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
+        }}
+      >
+        {modes.map((mode) => {
+          const active = currentMode === mode
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              tabIndex={active || !modes.includes(currentMode) ? 0 : -1}
+              disabled={isWeb}
+              onClick={() => handleSelectMode(mode)}
+              className={cn(
+                'flex w-full items-start gap-3 rounded-[var(--r-ctl)] border px-3 py-2.5 text-left transition-colors duration-fast',
+                active
+                  ? 'border-coral/60 bg-coral/[0.06] text-ink-fg'
+                  : 'border-ink-border-soft bg-ink-1 hover:bg-ink-3 text-ink-fg-1',
+                isWeb && !active && 'opacity-60'
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border',
+                  active
+                    ? 'border-coral bg-coral/15 text-coral'
+                    : 'border-ink-border bg-transparent'
+                )}
+              >
+                {active ? <Check className="size-3" /> : null}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-aux font-medium text-ink-fg">
+                    {t(`settings.connectors.managed.desktopModes.${mode}.title`)}
+                  </span>
+                  {mode === 'cua_driver' ? (
+                    <span className={cn(PILL_BASE, 'text-aux border-ok/30 bg-ok/15 text-ok')}>
+                      {t('settings.connectors.managed.recommendedBadge')}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="mt-0.5 block text-aux leading-relaxed text-ink-fg-2">
+                  {t(`settings.connectors.managed.desktopModes.${mode}.desc`)}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+/** `desktop_use` macOS TCC 权限实时诊断与一键直达 System Settings 面板。 */
+export function ManagedSystemPermissionsSection({
+  isWeb,
+  preferBackend = false
+}: {
+  isWeb: boolean
+  preferBackend?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
@@ -537,8 +704,8 @@ export function ManagedSystemPermissionsSection({
   const [requestingKind, setRequestingKind] = React.useState<SystemPermissionKind | null>(null)
 
   const permsQuery = useQuery<SystemPermissionsStatus>({
-    queryKey: qk.connectorSystemPermissions(),
-    queryFn: () => fetchSystemPermissions(api.connector),
+    queryKey: [...qk.connectorSystemPermissions(), preferBackend ? 'backend' : 'ipc'],
+    queryFn: () => fetchSystemPermissions(api.connector, { preferBackend }),
     enabled: !isWeb,
     staleTime: 10_000,
     retry: false

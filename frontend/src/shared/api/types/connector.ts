@@ -87,6 +87,9 @@ export type ConnectorTrack = 'direct' | 'composio' | 'managed_local'
 /** `browser_use`（`@playwright/mcp`）本机托管浏览器连接模式。 */
 export type ManagedBrowserMode = 'isolated_profile' | 'cdp_chrome' | 'extension'
 
+/** `desktop_use` 本机托管桌面驱动模式。 */
+export type ManagedDesktopMode = 'cua_driver' | 'agent_desktop'
+
 export interface ChromeProfileSummary {
   profile_id: string
   name: string
@@ -417,7 +420,7 @@ export interface ConnectorApi {
     connectorId: string,
     input: ManagedRuntimeOptionsInput
   ): Promise<ConnectorRuntimeOptionsResult>
-  systemPermissions?(): Promise<SystemPermissionsStatus>
+  systemPermissions?(mode?: string): Promise<SystemPermissionsStatus>
   openSystemPermission?(kind: SystemPermissionKind): Promise<OpenSystemPermissionResult>
   chromeProfiles?(): Promise<{ profiles: ChromeProfileSummary[] }>
   chromeCookieDomains?(profileId?: string): Promise<ChromeCookieDomainsResult>
@@ -453,8 +456,9 @@ export interface ManagedBrowserStopResult {
 }
 
 export interface ManagedRuntimeOptionsInput {
-  mode?: ManagedBrowserMode | string
+  mode?: ManagedBrowserMode | ManagedDesktopMode | string
   browser_mode?: ManagedBrowserMode | string
+  desktop_mode?: ManagedDesktopMode | string
   cdp_url?: string
   headless?: boolean
 }

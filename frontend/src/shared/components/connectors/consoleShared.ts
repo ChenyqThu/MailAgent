@@ -15,6 +15,7 @@ import type {
   ConnectorToolMode,
   ConnectorTrack,
   ManagedBrowserMode,
+  ManagedDesktopMode,
   OpenSystemPermissionResult,
   RequestSystemPermissionResult,
   SystemPermissionKind,
@@ -184,9 +185,30 @@ export function resolveManagedBrowserHeadless(source: {
   return true
 }
 
-/** 优先走 Electron 主进程 TCC 权威探针；无 IPC 时回退到 Python `/api/connector/system-permissions`。 */
+export const MANAGED_DESKTOP_MODES: readonly ManagedDesktopMode[] = [
+  'cua_driver',
+  'agent_desktop'
+] as const
+
+export function isManagedDesktopMode(value: unknown): value is ManagedDesktopMode {
+  return value === 'cua_driver' || value === 'agent_desktop'
+}
+
+export function resolveManagedDesktopMode(source: {
+  runtime_mode?: string | null
+  runtime_config?: Record<string, unknown> | null
+}): ManagedDesktopMode {
+  if (isManagedDesktopMode(source.runtime_mode)) return source.runtime_mode
+  const cfg = source.runtime_config
+  if (cfg && isManagedDesktopMode(cfg.desktop_mode)) return cfg.desktop_mode
+  if (cfg && isManagedDesktopMode(cfg.mode)) return cfg.mode
+  return 'agent_desktop'
+}
+
+/** 优先走 Electron 主进程 TCC 权威探针；在 CuaDriver 模式下优先走后端探针（对应 CuaDriver.app 自身 TCC 身份），失败再回退。 */
 export async function fetchSystemPermissions(
-  connectorApi: ConnectorApi
+  connectorApi: ConnectorApi,
+  opts?: { preferBackend?: boolean }
 ): Promise<SystemPermissionsStatus> {
   if (isWebBuild()) {
     return {
@@ -194,6 +216,14 @@ export async function fetchSystemPermissions(
       accessibility: 'unsupported',
       screen_recording: 'unsupported',
       source: 'backend'
+    }
+  }
+  if (opts?.preferBackend && connectorApi.systemPermissions) {
+    try {
+      const res = await connectorApi.systemPermissions('cua_driver')
+      return { ...res, source: res.source ?? 'backend' }
+    } catch {
+      /* 后端不可用时回退至 Electron 主进程探针 */
     }
   }
   if (canInvokeElectronIpc()) {

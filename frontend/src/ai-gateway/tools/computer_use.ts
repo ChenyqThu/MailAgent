@@ -73,6 +73,54 @@ const BENIGN_BLANK_TAB_URLS = new Set([
   'edge://newtab/'
 ])
 
+const SSO_HOST_LABEL_RE =
+  /^(?:sso|login|logincas|cas|auth|idp|oauth|passport|account|accounts|signin)(?:[-0-9a-z]*)?$/i
+const SSO_PATH_RE =
+  /\/(login|signin|sign-in|sso|cas|oauth|oauth2|authorize|auth|saml|oidc|session\/new)(\/|$|\?)/i
+const MULTI_LABEL_PUBLIC_SUFFIXES = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'com.cn',
+  'net.cn',
+  'org.cn',
+  'gov.cn',
+  'edu.cn',
+  'com.hk',
+  'com.tw',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'com.au',
+  'com.sg',
+  'com.br',
+  'co.kr',
+  'co.in'
+])
+const SHARED_MULTI_TENANT_SUFFIXES = new Set([
+  'github.io',
+  'gitlab.io',
+  'pages.dev',
+  'workers.dev',
+  'vercel.app',
+  'netlify.app',
+  'web.app',
+  'firebaseapp.com',
+  'herokuapp.com',
+  'appspot.com',
+  'cloudfront.net',
+  'azurewebsites.net',
+  'amazonaws.com',
+  'onrender.com',
+  'fly.dev',
+  'railway.app',
+  'supabase.co',
+  'ngrok-free.app',
+  'ngrok.io',
+  'trycloudflare.com'
+])
+
 const CANONICAL_APP_ALIAS_GROUPS: ReadonlyArray<readonly string[]> = [
   ['com.google.chrome', 'google chrome', 'chrome'],
   ['com.google.chrome.canary', 'google chrome canary'],
@@ -106,10 +154,84 @@ for (const group of CANONICAL_APP_ALIAS_GROUPS) {
     CANONICAL_APP_ALIAS_INDEX.set(alias, group)
   }
 }
+
+const BROWSER_CANONICAL_IDENTIFIERS = new Set([
+  'com.google.chrome',
+  'google chrome',
+  'chrome',
+  'com.google.chrome.canary',
+  'google chrome canary',
+  'com.microsoft.edgemac',
+  'microsoft edge',
+  'msedge',
+  'edge',
+  'company.thebrowser.browser',
+  'arc',
+  'com.brave.browser',
+  'brave browser',
+  'brave',
+  'com.apple.safari',
+  'safari',
+  'org.mozilla.firefox',
+  'firefox'
+])
+
+const EXCLUDED_COMPUTER_USE_CHILD_TOOLS = new Set([
+  'kill_app',
+  'desktop_close_app',
+  'bring_to_front',
+  'run_script',
+  'set_config',
+  'install_extension',
+  'install_ffmpeg',
+  'replay_trajectory',
+  'get_accessibility_tree',
+  'check_for_update',
+  'browser_run_code_unsafe',
+  'desktop_sandbox_create',
+  'desktop_sandbox_exec',
+  'desktop_sandbox_install',
+  'desktop_sandbox_list',
+  'desktop_sandbox_rm',
+  'desktop_sandbox_start',
+  'desktop_sandbox_status',
+  'desktop_sandbox_stop'
+])
+
+const DESKTOP_FOCUS_TOOLS = new Set(['desktop_focus', 'desktop_focus_window'])
+
+const INVENTORY_ONLY_DESKTOP_TOOLS = new Set([
+  'list_apps',
+  'desktop_list_apps',
+  'list_windows',
+  'desktop_list_windows',
+  'check_permissions',
+  'desktop_permissions',
+  'health_report',
+  'get_screen_size',
+  'start_session',
+  'end_session',
+  'get_session',
+  'list_sessions',
+  'get_guide',
+  'get_agent_cursor_state',
+  'set_agent_cursor_enabled',
+  'set_agent_cursor_motion',
+  'set_agent_cursor_theme',
+  'set_agent_cursor_badge',
+  'desktop_status',
+  'desktop_version',
+  'desktop_list_displays',
+  'desktop_list_surfaces',
+  'desktop_list_notifications'
+])
+
+const BATCH_META_KEYS = new Set(['tool', 'args', 'wait_for', 'expect', 'timeout_ms'])
+
 const TERMINAL_COMMIT_ACTION_RE =
   /\b(submit|send|approve|pay|checkout|purchase|confirm(\s+payment|\s+order|\s+delete|\s+transfer)?|delete|remove|destroy|publish|transfer|wire)\b|提交|发送|确认付款|确认支付|审批通过|批准|删除|注销|发布|转账/i
 const SENSITIVE_FIELD_RE = /(pass(word)?|secret|token|pin|otp|cvv|cvc|ssn)/i
-const URL_ARG_KEYS = new Set(['url', 'href', 'uri', 'target_url', 'targetUrl', 'start_url', 'startUrl'])
+const URL_ARG_KEYS = new Set(['url', 'urls', 'href', 'uri', 'target_url', 'targetUrl', 'start_url', 'startUrl'])
 const APP_ARG_KEYS = new Set([
   'app',
   'application',
@@ -122,8 +244,31 @@ const APP_ARG_KEYS = new Set([
   'window_app',
   'windowApp'
 ])
-const FILL_TOOL_NAME_RE = /(fill|type|input|enter|select|choose|set_value|press_key)/i
+const FILL_TOOL_NAME_RE = /(fill|type|input|enter|select|choose|set_value)/i
 const SUBMIT_CLICK_TOOL_NAME_RE = /(click|submit|press|tap|invoke|activate|double_click|confirm)/i
+const KEYBOARD_SUBMIT_TOOL_NAME_RE = /^(?:browser_press_key|press_key|hotkey|desktop_press|desktop_key_down)$/i
+const TYPE_TOOL_NAME_RE = /^(?:type_text|browser_type|desktop_type)$/i
+const MUTATING_BROWSER_USE_TOOLS = new Set([
+  'browser_click',
+  'browser_type',
+  'browser_fill_form',
+  'browser_press_key',
+  'browser_select_option',
+  'browser_navigate_back',
+  'browser_tabs'
+])
+const MUTATING_DESKTOP_BROWSER_TOOLS = new Set([
+  'browser_click',
+  'browser_type',
+  'browser_select',
+  'click',
+  'double_click',
+  'type_text',
+  'set_value',
+  'press_key',
+  'hotkey',
+  'run_steps'
+])
 
 export type ComputerUseTargetHint = 'auto' | 'browser' | 'desktop'
 
@@ -198,20 +343,32 @@ export function isComputerUseChildToolName(name: string): boolean {
 }
 
 /** Return ONLY admitted `mcp__browser_use__*` and/or `mcp__desktop_use__*` child tools matching `targetHint`.
- *  Never admits `computer_use_run` or unrelated built-in/connector tools. */
+ *  Never admits `computer_use_run`, `run_script`, focus-stealing/unsafe tools, or unrelated built-in/connector tools. */
 export function selectComputerUseChildTools(
   allTools: ToolSet,
-  targetHint: ComputerUseTargetHint = 'auto'
+  targetHint: ComputerUseTargetHint = 'auto',
+  opts?: {
+    allowDesktopFocus?: boolean
+    stripBrowserEvaluate?: boolean
+  }
 ): ToolSet {
   const out: ToolSet = {}
+  const allowDesktopFocus = opts?.allowDesktopFocus === true
+  const stripBrowserEvaluate = opts?.stripBrowserEvaluate === true
   for (const [name, tool] of Object.entries(allTools)) {
     if (name === 'computer_use_run') continue
     if (name.startsWith(BROWSER_USE_PREFIX) && (targetHint === 'auto' || targetHint === 'browser')) {
+      const shortName = name.slice(BROWSER_USE_PREFIX.length)
+      if (EXCLUDED_COMPUTER_USE_CHILD_TOOLS.has(shortName)) continue
+      if (stripBrowserEvaluate && shortName === 'browser_evaluate') continue
       out[name] = tool
     } else if (
       name.startsWith(DESKTOP_USE_PREFIX) &&
       (targetHint === 'auto' || targetHint === 'desktop')
     ) {
+      const shortName = name.slice(DESKTOP_USE_PREFIX.length)
+      if (EXCLUDED_COMPUTER_USE_CHILD_TOOLS.has(shortName)) continue
+      if (!allowDesktopFocus && DESKTOP_FOCUS_TOOLS.has(shortName)) continue
       out[name] = tool
     }
   }
@@ -400,6 +557,53 @@ export function isBenignBlankTabUrl(rawUrl: string): boolean {
   return BENIGN_BLANK_TAB_URLS.has(rawUrl.trim().toLowerCase())
 }
 
+function isSharedOrPublicParent(parentHost: string): boolean {
+  const clean = parentHost.trim().toLowerCase().replace(/^\.+|\.+$/g, '')
+  const labels = clean.split('.').filter(Boolean)
+  if (labels.length < 2) return true
+  if (MULTI_LABEL_PUBLIC_SUFFIXES.has(clean)) return true
+  if (SHARED_MULTI_TENANT_SUFFIXES.has(clean)) return true
+  for (const suffix of SHARED_MULTI_TENANT_SUFFIXES) {
+    if (clean.endsWith(`.${suffix}`)) return true
+  }
+  return false
+}
+
+/** Detect legitimate single-sibling-label corporate SSO redirects under the same immediate parent
+ *  domain (e.g. `360feedback.tp-link.com` -> `logincas.tp-link.com`). Never admits third-party
+ *  wildcards (`*.okta.com`) or shared multi-tenant hosting suffixes (`*.github.io`). */
+export function isLikelySsoLoginRedirect(
+  rawUrl: string,
+  allowedDomains?: readonly string[]
+): boolean {
+  if (typeof rawUrl !== 'string' || !allowedDomains || allowedDomains.length === 0) return false
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl.trim())
+  } catch {
+    return false
+  }
+  if (parsed.protocol.toLowerCase() !== 'https:') return false
+  const observedHost = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
+  if (!observedHost) return false
+
+  return allowedDomains.some((rawRule) => {
+    const ruleHost = normalizeDomainPattern(rawRule)
+    if (!ruleHost) return false
+    const ruleParts = ruleHost.split('.').filter(Boolean)
+    // Require a pinned corporate subdomain (at least 3 labels, e.g. 360feedback.tp-link.com)
+    if (ruleParts.length < 3) return false
+    const parent = ruleParts.slice(1).join('.')
+    if (isSharedOrPublicParent(parent)) return false
+    if (!observedHost.endsWith(`.${parent}`)) return false
+    const siblingLabel = observedHost.slice(0, observedHost.length - parent.length - 1)
+    if (!siblingLabel || siblingLabel.includes('.')) return false
+    const hostLooksAuth = SSO_HOST_LABEL_RE.test(siblingLabel)
+    const pathLooksAuth = SSO_PATH_RE.test(parsed.pathname)
+    return hostLooksAuth && (pathLooksAuth || parsed.pathname === '/' || parsed.pathname === '')
+  })
+}
+
 function normalizeAppIdentifier(raw: string): string {
   let trimmed = raw.trim().toLowerCase()
   if ((trimmed.includes('/') || trimmed.includes('\\')) && (trimmed.endsWith('.app') || trimmed.endsWith('.exe'))) {
@@ -408,6 +612,11 @@ function normalizeAppIdentifier(raw: string): string {
     if (base) trimmed = base
   }
   return trimmed.replace(/\.(app|exe)$/, '').trim()
+}
+
+function isBundleIdPattern(raw: string): boolean {
+  const norm = normalizeAppIdentifier(raw)
+  return /^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/.test(norm) || (norm.includes('.') && CANONICAL_APP_ALIAS_INDEX.has(norm))
 }
 
 /** Strict app / bundle ID matching with static canonical aliases (no loose substring matches). */
@@ -643,14 +852,592 @@ interface PreflightViolation {
   observed: string
 }
 
+interface AppIdentityEntry {
+  bundleId?: string
+  names: Set<string>
+}
+
+interface AppScopeRegistry {
+  pidToApp: Map<number, AppIdentityEntry>
+  windowToPid: Map<string, number>
+  snapshotToPid: Map<string, number>
+  browserTargetToPid: Map<string, number>
+  lastLegacyDesktopApp: string | null
+  lastBoundBrowserRef: { targetId?: string; tabId?: string; pid?: number; windowId?: number } | null
+}
+
+function createAppScopeRegistry(): AppScopeRegistry {
+  return {
+    pidToApp: new Map(),
+    windowToPid: new Map(),
+    snapshotToPid: new Map(),
+    browserTargetToPid: new Map(),
+    lastLegacyDesktopApp: null,
+    lastBoundBrowserRef: null
+  }
+}
+
+function recordPidIdentity(
+  registry: AppScopeRegistry,
+  pid: number,
+  info: { bundleId?: string; name?: string }
+): void {
+  if (!Number.isInteger(pid) || pid <= 0) return
+  let entry = registry.pidToApp.get(pid)
+  if (!entry) {
+    entry = { names: new Set() }
+    registry.pidToApp.set(pid, entry)
+  }
+  if (info.bundleId && info.bundleId.trim()) {
+    entry.bundleId = info.bundleId.trim()
+  }
+  if (info.name && info.name.trim()) {
+    entry.names.add(info.name.trim())
+  }
+}
+
+function parseEmbeddedJsonPayloads(text: string): unknown[] {
+  const out: unknown[] = []
+  const cleaned = text
+    .replace(/^UNTRUSTED_[A-Z0-9_]+_START[^\n]*\n?/gm, '')
+    .replace(/\n?UNTRUSTED_[A-Z0-9_]+_END\s*$/gm, '')
+    .trim()
+  if (!cleaned) return out
+
+  for (const m of cleaned.matchAll(/^\[cua_scope_meta\]\s*(\{[^\n]+\})/gm)) {
+    try {
+      out.push(JSON.parse(m[1]!))
+    } catch {
+      /* ignore malformed meta trailer */
+    }
+  }
+
+  if ((cleaned.startsWith('{') && cleaned.endsWith('}')) || (cleaned.startsWith('[') && cleaned.endsWith(']'))) {
+    try {
+      out.push(JSON.parse(cleaned))
+      return out
+    } catch {
+      /* fall through to substring JSON attempt */
+    }
+  }
+  const firstBrace = cleaned.indexOf('{')
+  const lastBrace = cleaned.lastIndexOf('}')
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const candidate = cleaned.slice(firstBrace, lastBrace + 1)
+    if (!candidate.includes('[cua_scope_meta]')) {
+      try {
+        out.push(JSON.parse(candidate))
+      } catch {
+        /* ignore non-JSON text */
+      }
+    }
+  }
+  return out
+}
+
+function isBrowserIdentity(entry: AppIdentityEntry | undefined): boolean {
+  if (!entry) return false
+  if (entry.bundleId && BROWSER_CANONICAL_IDENTIFIERS.has(normalizeAppIdentifier(entry.bundleId))) {
+    return true
+  }
+  for (const name of entry.names) {
+    if (BROWSER_CANONICAL_IDENTIFIERS.has(normalizeAppIdentifier(name))) return true
+  }
+  return false
+}
+
+function appEntryScopeVerdict(
+  entry: AppIdentityEntry,
+  allowedApps: readonly string[]
+): 'allowed' | 'unverified' | 'denied' {
+  if (!allowedApps || allowedApps.length === 0) return 'allowed'
+  let sawUnverifiedBundle = false
+  for (const rawRule of allowedApps) {
+    const trimmed = rawRule.trim()
+    if (!trimmed || trimmed.includes('*')) continue
+    const normRule = normalizeAppIdentifier(trimmed)
+    if (!normRule) continue
+
+    if (isBundleIdPattern(normRule)) {
+      if (!entry.bundleId) {
+        sawUnverifiedBundle = true
+        continue
+      }
+      if (normalizeAppIdentifier(entry.bundleId) === normRule) {
+        return 'allowed'
+      }
+      continue
+    }
+
+    const canonicalGroup = CANONICAL_APP_ALIAS_INDEX.get(normRule)
+    const canonicalBundleIds = canonicalGroup ? canonicalGroup.filter(isBundleIdPattern) : []
+    if (entry.bundleId) {
+      const normBundle = normalizeAppIdentifier(entry.bundleId)
+      if (canonicalBundleIds.length > 0) {
+        if (canonicalBundleIds.includes(normBundle)) return 'allowed'
+        continue
+      }
+      if (normBundle === normRule) return 'allowed'
+    }
+    for (const name of entry.names) {
+      if (matchesAllowedApp(name, [rawRule])) return 'allowed'
+    }
+  }
+  return sawUnverifiedBundle ? 'unverified' : 'denied'
+}
+
+export interface NormalizedBatchStep {
+  tool: string
+  args: Record<string, unknown>
+}
+
+export function normalizeBatchSteps(toolShortName: string, args: unknown): NormalizedBatchStep[] {
+  if (
+    (toolShortName !== 'run_steps' && toolShortName !== 'desktop_batch') ||
+    !args ||
+    typeof args !== 'object' ||
+    Array.isArray(args)
+  ) {
+    return []
+  }
+  const top = args as Record<string, unknown>
+  if (!Array.isArray(top.steps)) return []
+
+  const inherited: Record<string, unknown> = {}
+  for (const k of ['app', 'bundle_id', 'bundleId', 'pid', 'window_id', 'delivery_mode', 'foreground_fallback']) {
+    if (top[k] !== undefined && top[k] !== null) inherited[k] = top[k]
+  }
+
+  const out: NormalizedBatchStep[] = []
+  for (const rawStep of top.steps) {
+    if (!rawStep || typeof rawStep !== 'object' || Array.isArray(rawStep)) continue
+    const step = rawStep as Record<string, unknown>
+    if (typeof step.tool === 'string' && step.tool.trim()) {
+      const stepTool = step.tool.trim()
+      if (step.args && typeof step.args === 'object' && !Array.isArray(step.args)) {
+        out.push({ tool: stepTool, args: { ...inherited, ...(step.args as Record<string, unknown>) } })
+      } else {
+        const inlineArgs: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(step)) {
+          if (!BATCH_META_KEYS.has(k)) inlineArgs[k] = v
+        }
+        out.push({ tool: stepTool, args: { ...inherited, ...inlineArgs } })
+      }
+      continue
+    }
+    for (const [k, v] of Object.entries(step)) {
+      if (BATCH_META_KEYS.has(k)) continue
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        out.push({ tool: k, args: { ...inherited, ...(v as Record<string, unknown>) } })
+        break
+      }
+    }
+  }
+  return out
+}
+
+export function enforceBackgroundDesktopArgs(
+  toolName: string,
+  args: unknown,
+  opts?: { allowForegroundFallback?: boolean }
+): unknown {
+  if (!toolName.startsWith(DESKTOP_USE_PREFIX) || !args || typeof args !== 'object' || Array.isArray(args)) {
+    return args
+  }
+  const allowForegroundFallback = opts?.allowForegroundFallback === true
+
+  const sanitizeObj = (obj: Record<string, unknown>): Record<string, unknown> => {
+    let changed = false
+    const copy: Record<string, unknown> = { ...obj }
+    if (copy.activate === true) {
+      copy.activate = false
+      changed = true
+    }
+    if (!allowForegroundFallback) {
+      if (typeof copy.delivery_mode === 'string' && copy.delivery_mode.toLowerCase() === 'foreground') {
+        copy.delivery_mode = 'background'
+        changed = true
+      }
+      if (copy.foreground_fallback === true) {
+        copy.foreground_fallback = false
+        changed = true
+      }
+    }
+    if (Array.isArray(copy.steps)) {
+      const nextSteps = copy.steps.map((step) => {
+        if (!step || typeof step !== 'object' || Array.isArray(step)) return step
+        const stepRec = step as Record<string, unknown>
+        let stepChanged = false
+        const stepCopy: Record<string, unknown> = { ...stepRec }
+        if (stepRec.args && typeof stepRec.args === 'object' && !Array.isArray(stepRec.args)) {
+          const sanitizedArgs = sanitizeObj(stepRec.args as Record<string, unknown>)
+          if (sanitizedArgs !== stepRec.args) {
+            stepCopy.args = sanitizedArgs
+            stepChanged = true
+          }
+        }
+        for (const [k, v] of Object.entries(stepRec)) {
+          if (BATCH_META_KEYS.has(k)) continue
+          if (v && typeof v === 'object' && !Array.isArray(v)) {
+            const sanitizedNested = sanitizeObj(v as Record<string, unknown>)
+            if (sanitizedNested !== v) {
+              stepCopy[k] = sanitizedNested
+              stepChanged = true
+            }
+          }
+        }
+        const sanitizedTopStep = sanitizeObj(stepCopy)
+        if (sanitizedTopStep !== stepCopy) {
+          stepChanged = true
+        }
+        if (stepChanged) {
+          changed = true
+          return sanitizedTopStep
+        }
+        return step
+      })
+      if (changed) copy.steps = nextSteps
+    }
+    return changed ? copy : obj
+  }
+  return sanitizeObj(args as Record<string, unknown>)
+}
+
+function ingestAppInventoryFromOutput(
+  toolShortName: string,
+  toolArgs: unknown,
+  output: unknown,
+  registry: AppScopeRegistry
+): void {
+  if (output == null) return
+  const argObj =
+    toolArgs && typeof toolArgs === 'object' && !Array.isArray(toolArgs)
+      ? (toolArgs as Record<string, unknown>)
+      : undefined
+  let contextPid: number | undefined =
+    typeof argObj?.pid === 'number' && Number.isInteger(argObj.pid) && argObj.pid > 0
+      ? argObj.pid
+      : undefined
+  if (contextPid === undefined && argObj?.window_id !== undefined && argObj?.window_id !== null) {
+    contextPid = registry.windowToPid.get(String(argObj.window_id))
+  }
+  let contextWindowId: number | undefined =
+    typeof argObj?.window_id === 'number' && Number.isInteger(argObj.window_id)
+      ? argObj.window_id
+      : undefined
+
+  const scanTextInventory = (rawText: string): void => {
+    const cleaned = rawText
+      .replace(/^UNTRUSTED_[A-Z0-9_]+_START[^\n]*\n?/gm, '')
+      .replace(/\n?UNTRUSTED_[A-Z0-9_]+_END\s*$/gm, '')
+
+    // CuaDriver list_apps bullet format: `- Google Chrome (pid 15995) [com.google.Chrome]`
+    for (const m of cleaned.matchAll(
+      /^[ \t]*-\s+(.+?)\s+\(pid\s+(\d+)\)\s+\[([^\]]+)\]/gm
+    )) {
+      const name = m[1]?.trim()
+      const pid = Number(m[2])
+      const bracket = m[3]?.trim()
+      if (Number.isInteger(pid) && pid > 0 && bracket && !bracket.toLowerCase().startsWith('window_id:')) {
+        recordPidIdentity(registry, pid, { name, bundleId: bracket })
+      }
+    }
+
+    // CuaDriver list_windows bullet format: `- Microsoft Teams (pid 17699) "Title" [window_id: 30197]`
+    for (const m of cleaned.matchAll(
+      /^[ \t]*-\s+(.+?)\s+\(pid\s+(\d+)\).*?\[window_id:\s*(\d+)\]/gm
+    )) {
+      const name = m[1]?.trim()
+      const pid = Number(m[2])
+      const winId = m[3]?.trim()
+      if (Number.isInteger(pid) && pid > 0) {
+        recordPidIdentity(registry, pid, { name })
+        if (winId) registry.windowToPid.set(winId, pid)
+      }
+    }
+
+    // CuaDriver get_window_state header: `window_id=29684 pid=2423 ...`
+    const headerMatch = cleaned.match(/\bwindow_id=(\d+)\s+pid=(\d+)\b/)
+    if (headerMatch) {
+      const winId = headerMatch[1]!
+      const pid = Number(headerMatch[2])
+      if (Number.isInteger(pid) && pid > 0) {
+        contextPid = pid
+        contextWindowId = Number(winId)
+        registry.windowToPid.set(winId, pid)
+      }
+    }
+
+    // Bind snapshot token prefixes (`s0000002a:11` -> `s0000002a`) to the active window's pid
+    if (contextPid !== undefined) {
+      for (const m of cleaned.matchAll(/\b(s[0-9a-f]{4,}):\d+\b/gi)) {
+        if (m[1]) registry.snapshotToPid.set(m[1], contextPid)
+      }
+    }
+
+    // Legacy agent-desktop `App: <Name>` header tracking
+    if (toolShortName.startsWith('desktop_')) {
+      const appMatch = cleaned.match(/^[ \t]*(?:-\s*)?(?:App|Active App|Frontmost App)\s*:\s*([^\n\r]+)/im)
+      if (appMatch?.[1]?.trim()) {
+        registry.lastLegacyDesktopApp = appMatch[1].trim()
+      }
+    }
+  }
+
+  const recordNode = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      for (const item of node) recordNode(item)
+      return
+    }
+    const rec = node as Record<string, unknown>
+    const pid =
+      typeof rec.pid === 'number' && Number.isInteger(rec.pid) && rec.pid > 0 ? rec.pid : undefined
+    if (pid !== undefined && contextPid === undefined) contextPid = pid
+    const bundleId =
+      typeof rec.bundle_id === 'string' && rec.bundle_id.trim()
+        ? rec.bundle_id.trim()
+        : typeof rec.bundleId === 'string' && rec.bundleId.trim()
+          ? rec.bundleId.trim()
+          : undefined
+    const appName =
+      typeof rec.app_name === 'string' && rec.app_name.trim()
+        ? rec.app_name.trim()
+        : typeof rec.appName === 'string' && rec.appName.trim()
+          ? rec.appName.trim()
+          : typeof rec.name === 'string' &&
+              rec.name.trim() &&
+              (bundleId !== undefined || pid !== undefined)
+            ? rec.name.trim()
+            : undefined
+    if (pid !== undefined && (bundleId || appName)) {
+      recordPidIdentity(registry, pid, { bundleId, name: appName })
+    }
+    const winId =
+      rec.window_id !== undefined && rec.window_id !== null
+        ? String(rec.window_id)
+        : typeof rec.id === 'string' && rec.id.startsWith('w-')
+          ? rec.id
+          : undefined
+    if (winId && (pid ?? contextPid) !== undefined) {
+      registry.windowToPid.set(winId, (pid ?? contextPid)!)
+      if (contextWindowId === undefined && /^\d+$/.test(winId)) contextWindowId = Number(winId)
+    }
+
+    const effectivePid = pid ?? contextPid
+    if (effectivePid !== undefined) {
+      if (typeof rec.snapshot_id === 'string' && rec.snapshot_id.trim()) {
+        registry.snapshotToPid.set(rec.snapshot_id.trim(), effectivePid)
+      }
+      if (typeof rec.capture_id === 'string' && rec.capture_id.trim()) {
+        registry.snapshotToPid.set(rec.capture_id.trim(), effectivePid)
+      }
+      if (typeof rec.element_token === 'string' && rec.element_token.includes(':')) {
+        const prefix = rec.element_token.split(':')[0]!.trim()
+        if (prefix) registry.snapshotToPid.set(prefix, effectivePid)
+      }
+      if (typeof rec.target_id === 'string' && rec.target_id.trim()) {
+        registry.browserTargetToPid.set(rec.target_id.trim(), effectivePid)
+        registry.lastBoundBrowserRef = {
+          ...(registry.lastBoundBrowserRef ?? {}),
+          targetId: rec.target_id.trim(),
+          pid: effectivePid,
+          ...(contextWindowId !== undefined ? { windowId: contextWindowId } : {})
+        }
+      }
+      if (typeof rec.tab_id === 'string' && rec.tab_id.trim()) {
+        registry.browserTargetToPid.set(rec.tab_id.trim(), effectivePid)
+        registry.lastBoundBrowserRef = {
+          ...(registry.lastBoundBrowserRef ?? {}),
+          tabId: rec.tab_id.trim(),
+          pid: effectivePid,
+          ...(contextWindowId !== undefined ? { windowId: contextWindowId } : {})
+        }
+      }
+      if (
+        (toolShortName === 'get_browser_state' || toolShortName === 'browser_prepare') &&
+        contextWindowId !== undefined
+      ) {
+        registry.lastBoundBrowserRef = {
+          ...(registry.lastBoundBrowserRef ?? {}),
+          pid: effectivePid,
+          windowId: contextWindowId
+        }
+      }
+    }
+
+    for (const [k, v] of Object.entries(rec)) {
+      if (k === 'images') continue
+      if (typeof v === 'string' && k === 'content') {
+        scanTextInventory(v)
+        for (const parsed of parseEmbeddedJsonPayloads(v)) {
+          recordNode(parsed)
+        }
+      } else if (v && typeof v === 'object') {
+        recordNode(v)
+      }
+    }
+  }
+
+  recordNode(output)
+
+  if (toolShortName.startsWith('desktop_') && argObj) {
+    const rawArgApp = argObj.app ?? argObj.application ?? argObj.bundle_id
+    if (typeof rawArgApp === 'string' && rawArgApp.trim()) {
+      registry.lastLegacyDesktopApp = rawArgApp.trim()
+    }
+  }
+}
+
+function checkPidAgainstScope(
+  pid: number,
+  allowedApps: readonly string[],
+  registry: AppScopeRegistry
+): PreflightViolation | null {
+  const known = registry.pidToApp.get(pid)
+  if (!known) {
+    return {
+      reason: 'app_identity_unverified',
+      observed: `pid:${pid}`
+    }
+  }
+  const verdict = appEntryScopeVerdict(known, allowedApps)
+  if (verdict === 'allowed') return null
+  if (verdict === 'unverified') {
+    return {
+      reason: 'app_identity_unverified',
+      observed: [...known.names][0] ?? `pid:${pid}`
+    }
+  }
+  return {
+    reason: 'app_not_allowed',
+    observed: known.bundleId || [...known.names][0] || `pid:${pid}`
+  }
+}
+
+function verifySingleDesktopTargetScope(
+  toolShortName: string,
+  argsObj: Record<string, unknown>,
+  allowedApps: readonly string[],
+  registry: AppScopeRegistry
+): PreflightViolation | null {
+  let sawTargetIdentifier = false
+
+  // 1) Explicit string app / bundle_id / launch_app.name
+  for (const key of [...APP_ARG_KEYS, ...(toolShortName === 'launch_app' ? ['name'] : [])]) {
+    const val = argsObj[key]
+    if (typeof val !== 'string' || !val.trim()) continue
+    sawTargetIdentifier = true
+    const trimmed = val.trim()
+    if (!matchesAllowedApp(trimmed, allowedApps)) {
+      return { reason: 'app_not_allowed', observed: trimmed }
+    }
+  }
+
+  // 2) Explicit pid (fail-closed if unknown or mismatched bundle_id)
+  if (typeof argsObj.pid === 'number' && Number.isInteger(argsObj.pid)) {
+    sawTargetIdentifier = true
+    const hit = checkPidAgainstScope(argsObj.pid, allowedApps, registry)
+    if (hit) return hit
+  }
+
+  // 3) window_id -> pid (fail-closed if unmapped)
+  if (argsObj.window_id !== undefined && argsObj.window_id !== null) {
+    sawTargetIdentifier = true
+    const winKey = String(argsObj.window_id)
+    const mappedPid = registry.windowToPid.get(winKey)
+    if (mappedPid === undefined) {
+      return { reason: 'app_identity_unverified', observed: `window_id:${winKey}` }
+    }
+    const hit = checkPidAgainstScope(mappedPid, allowedApps, registry)
+    if (hit) return hit
+  }
+
+  // 4) element_token (`s0000002a:11`) -> snapshotToPid (fail-closed if unmapped)
+  if (typeof argsObj.element_token === 'string' && argsObj.element_token.trim()) {
+    sawTargetIdentifier = true
+    const tok = argsObj.element_token.trim()
+    const prefix = tok.includes(':') ? tok.split(':')[0]!.trim() : tok
+    const mappedPid = registry.snapshotToPid.get(prefix)
+    if (mappedPid === undefined) {
+      return { reason: 'app_identity_unverified', observed: `element_token:${tok}` }
+    }
+    const hit = checkPidAgainstScope(mappedPid, allowedApps, registry)
+    if (hit) return hit
+  }
+
+  // 5) capture_id -> snapshotToPid (fail-closed if unmapped)
+  if (typeof argsObj.capture_id === 'string' && argsObj.capture_id.trim()) {
+    sawTargetIdentifier = true
+    const capId = argsObj.capture_id.trim()
+    const mappedPid = registry.snapshotToPid.get(capId)
+    if (mappedPid === undefined) {
+      return { reason: 'app_identity_unverified', observed: `capture_id:${capId}` }
+    }
+    const hit = checkPidAgainstScope(mappedPid, allowedApps, registry)
+    if (hit) return hit
+  }
+
+  // 6) target_id / tab_id from get_browser_state / browser_prepare -> browserTargetToPid
+  for (const key of ['target_id', 'tab_id'] as const) {
+    const val = argsObj[key]
+    if (typeof val !== 'string' || !val.trim()) continue
+    sawTargetIdentifier = true
+    const mappedPid = registry.browserTargetToPid.get(val.trim())
+    if (mappedPid === undefined) {
+      return { reason: 'app_identity_unverified', observed: `${key}:${val.trim()}` }
+    }
+    const hit = checkPidAgainstScope(mappedPid, allowedApps, registry)
+    if (hit) return hit
+  }
+
+  if (!sawTargetIdentifier) {
+    if (
+      toolShortName.startsWith('desktop_') &&
+      registry.lastLegacyDesktopApp &&
+      matchesAllowedApp(registry.lastLegacyDesktopApp, allowedApps)
+    ) {
+      return null
+    }
+    return {
+      reason: 'app_identity_unverified',
+      observed: toolShortName || 'desktop_action'
+    }
+  }
+
+  return null
+}
+
 function inspectArgsForScopeViolation(
   args: unknown,
   allowedApps?: readonly string[],
-  allowedDomains?: readonly string[]
+  allowedDomains?: readonly string[],
+  opts?: {
+    isDesktopTool?: boolean
+    toolShortName?: string
+    registry?: AppScopeRegistry
+  }
 ): PreflightViolation | null {
-  if (!args || typeof args !== 'object') return null
+  if (!args || typeof args !== 'object') {
+    if (
+      opts?.isDesktopTool &&
+      opts.registry &&
+      allowedApps &&
+      allowedApps.length > 0 &&
+      !INVENTORY_ONLY_DESKTOP_TOOLS.has(opts.toolShortName ?? '')
+    ) {
+      return {
+        reason: 'app_identity_unverified',
+        observed: opts.toolShortName || 'desktop_action'
+      }
+    }
+    return null
+  }
 
-  const visit = (val: unknown, keyName?: string): PreflightViolation | null => {
+  const toolShortName = opts?.toolShortName ?? ''
+  const registry = opts?.registry
+
+  const visitUrlsAndStrings = (val: unknown, keyName?: string, activeTool = toolShortName): PreflightViolation | null => {
     if (typeof val === 'string') {
       const trimmed = val.trim()
       if (!trimmed) return null
@@ -669,9 +1456,11 @@ function inspectArgsForScopeViolation(
           }
         }
       }
-      if (
+      const isAppArg =
         keyName != null &&
-        APP_ARG_KEYS.has(keyName) &&
+        (APP_ARG_KEYS.has(keyName) || (keyName === 'name' && activeTool === 'launch_app'))
+      if (
+        isAppArg &&
         allowedApps &&
         allowedApps.length > 0 &&
         !matchesAllowedApp(trimmed, allowedApps)
@@ -685,24 +1474,79 @@ function inspectArgsForScopeViolation(
     }
     if (Array.isArray(val)) {
       for (const item of val) {
-        const hit = visit(item, keyName)
+        const hit = visitUrlsAndStrings(item, keyName, activeTool)
         if (hit) return hit
       }
       return null
     }
     if (typeof val === 'object' && val !== null) {
-      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
-        const hit = visit(v, k)
+      const rec = val as Record<string, unknown>
+      const nestedTool =
+        typeof rec.tool === 'string' && rec.args && typeof rec.args === 'object'
+          ? rec.tool
+          : activeTool
+      for (const [k, v] of Object.entries(rec)) {
+        const hit = visitUrlsAndStrings(v, k, k === 'args' ? nestedTool : activeTool)
         if (hit) return hit
       }
     }
     return null
   }
 
-  return visit(args)
+  const stringHit = visitUrlsAndStrings(args)
+  if (stringHit) return stringHit
+
+  // Fail-closed desktop target identity check (pid / window_id / element_token / target_id / app)
+  if (
+    opts?.isDesktopTool &&
+    registry &&
+    allowedApps &&
+    allowedApps.length > 0 &&
+    !INVENTORY_ONLY_DESKTOP_TOOLS.has(toolShortName) &&
+    !Array.isArray(args)
+  ) {
+    if (toolShortName === 'run_steps' || toolShortName === 'desktop_batch') {
+      const steps = normalizeBatchSteps(toolShortName, args)
+      if (steps.length === 0) {
+        return verifySingleDesktopTargetScope(
+          toolShortName,
+          args as Record<string, unknown>,
+          allowedApps,
+          registry
+        )
+      }
+      for (const step of steps) {
+        const hit = verifySingleDesktopTargetScope(step.tool, step.args, allowedApps, registry)
+        if (hit) return hit
+      }
+      return null
+    }
+    return verifySingleDesktopTargetScope(
+      toolShortName,
+      args as Record<string, unknown>,
+      allowedApps,
+      registry
+    )
+  }
+
+  return null
 }
 
-export function extractUrlsAndAppsFromOutput(output: unknown): {
+const ACTIVE_JSON_URL_CONTAINERS = new Set([
+  'tab',
+  'active_tab',
+  'activeTab',
+  'page',
+  'browser',
+  'window',
+  'target'
+])
+const PASSIVE_JSON_SKIP_KEYS = new Set(['elements', 'links', 'nodes', 'children', 'tree_markdown', 'images'])
+
+export function extractUrlsAndAppsFromOutput(
+  output: unknown,
+  toolShortName = ''
+): {
   urls: string[]
   apps: string[]
   hasImage: boolean
@@ -710,6 +1554,57 @@ export function extractUrlsAndAppsFromOutput(output: unknown): {
   const urls: string[] = []
   const apps: string[] = []
   let hasImage = false
+  const skipAppDriftScan = INVENTORY_ONLY_DESKTOP_TOOLS.has(toolShortName)
+
+  const scanParsedJson = (node: unknown, depth = 0): void => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      for (const item of node) scanParsedJson(item, depth + 1)
+      return
+    }
+    const rec = node as Record<string, unknown>
+    for (const [k, v] of Object.entries(rec)) {
+      if (PASSIVE_JSON_SKIP_KEYS.has(k)) continue
+      if (typeof v === 'string') {
+        const trimmed = v.trim()
+        if (!trimmed) continue
+        if (
+          k === 'current_url' ||
+          k === 'currentUrl' ||
+          k === 'page_url' ||
+          k === 'pageUrl' ||
+          (k === 'url' &&
+            /^(?:https?|file|javascript|data|vbscript|chrome|chrome-extension|edge|about|blob|ftp):/i.test(
+              trimmed
+            ))
+        ) {
+          urls.push(trimmed)
+        } else if (
+          !skipAppDriftScan &&
+          (k === 'active_app' ||
+            k === 'activeApp' ||
+            (depth <= 1 && APP_ARG_KEYS.has(k)))
+        ) {
+          apps.push(trimmed)
+        }
+      } else if (v && typeof v === 'object') {
+        if (ACTIVE_JSON_URL_CONTAINERS.has(k)) {
+          scanParsedJson(v, depth + 1)
+        } else if (k === 'tabs' && Array.isArray(v)) {
+          for (const tab of v) {
+            if (
+              tab &&
+              typeof tab === 'object' &&
+              ((tab as Record<string, unknown>).active === true ||
+                (tab as Record<string, unknown>).selected === true)
+            ) {
+              scanParsedJson(tab, depth + 1)
+            }
+          }
+        }
+      }
+    }
+  }
 
   const scanString = (text: string): void => {
     // Only match line-anchored active page URL headers (never Playwright YAML `- /url: /evaluation`).
@@ -723,11 +1618,16 @@ export function extractUrlsAndAppsFromOutput(output: unknown): {
     )) {
       if (match[1]) urls.push(match[1])
     }
-    for (const match of text.matchAll(
-      /^[ \t]*(?:-\s*)?(?:App|Active App|Frontmost App)\s*:\s*([^\n\r]+)/gim
-    )) {
-      const v = match[1]?.trim()
-      if (v) apps.push(v)
+    if (!skipAppDriftScan) {
+      for (const match of text.matchAll(
+        /^[ \t]*(?:-\s*)?(?:App|Active App|Frontmost App)\s*:\s*([^\n\r]+)/gim
+      )) {
+        const v = match[1]?.trim()
+        if (v) apps.push(v)
+      }
+    }
+    for (const parsed of parseEmbeddedJsonPayloads(text)) {
+      scanParsedJson(parsed, 0)
     }
   }
 
@@ -750,9 +1650,10 @@ export function extractUrlsAndAppsFromOutput(output: unknown): {
       ) {
         urls.push(node)
       } else if (
-        keyHint === 'active_app' ||
-        keyHint === 'activeApp' ||
-        (depth <= 1 && keyHint && APP_ARG_KEYS.has(keyHint))
+        !skipAppDriftScan &&
+        (keyHint === 'active_app' ||
+          keyHint === 'activeApp' ||
+          (depth <= 1 && keyHint && APP_ARG_KEYS.has(keyHint)))
       ) {
         apps.push(node)
       }
@@ -772,28 +1673,117 @@ export function extractUrlsAndAppsFromOutput(output: unknown): {
           if (v.length > 0) hasImage = true
           continue
         }
+        if (PASSIVE_JSON_SKIP_KEYS.has(k)) continue
         visit(v, k, depth + 1)
       }
     }
   }
 
   visit(output)
-  return { urls, apps, hasImage }
+  return {
+    urls: [...new Set(urls)],
+    apps: [...new Set(apps)],
+    hasImage
+  }
 }
 
-function detectTerminalAction(toolName: string, args: unknown): string | null {
+function extractKeyComboFromArgs(args: Record<string, unknown>): string | null {
+  const parts: string[] = []
+  if (Array.isArray(args.modifiers)) {
+    for (const m of args.modifiers) {
+      if (typeof m === 'string' && m.trim()) parts.push(m.trim())
+    }
+  } else if (typeof args.modifiers === 'string' && args.modifiers.trim()) {
+    parts.push(args.modifiers.trim())
+  }
+  if (Array.isArray(args.keys)) {
+    for (const k of args.keys) {
+      if (typeof k === 'string' && k.trim()) parts.push(k.trim())
+    }
+  } else if (typeof args.keys === 'string' && args.keys.trim()) {
+    parts.push(args.keys.trim())
+  }
+  if (typeof args.key === 'string' && args.key.trim()) {
+    parts.push(args.key.trim())
+  }
+  if (typeof args.combo === 'string' && args.combo.trim()) {
+    parts.push(args.combo.trim())
+  }
+  return parts.length > 0 ? parts.join('+') : null
+}
+
+function detectTerminalAction(
+  toolName: string,
+  args: unknown,
+  opts?: { hasFilledFields?: boolean }
+): string | null {
   const shortName = toolName.replace(/^mcp__(browser_use|desktop_use)__/, '')
   const checkText = (txt: string): boolean => TERMINAL_COMMIT_ACTION_RE.test(txt)
 
+  if (shortName === 'run_steps' || shortName === 'desktop_batch') {
+    const steps = normalizeBatchSteps(shortName, args)
+    let localHasFilled = Boolean(opts?.hasFilledFields)
+    for (const step of steps) {
+      const hit = detectTerminalAction(step.tool, step.args, { hasFilledFields: localHasFilled })
+      if (hit) return `${shortName}(${hit})`
+      if (FILL_TOOL_NAME_RE.test(step.tool)) localHasFilled = true
+    }
+    return null
+  }
+
   if (/(?:^|[_-])submit(?:$|[_-])/i.test(shortName)) {
     return `${shortName}`
+  }
+
+  if (args && typeof args === 'object' && !Array.isArray(args)) {
+    const rec = args as Record<string, unknown>
+
+    if (KEYBOARD_SUBMIT_TOOL_NAME_RE.test(shortName)) {
+      const combo = extractKeyComboFromArgs(rec)
+      if (combo) {
+        const lower = combo.toLowerCase().replace(/\s+/g, '')
+        const hasSubmitModifier = /\b(?:cmd|command|meta|super|ctrl|control)\b/.test(
+          lower.replace(/\+/g, ' ')
+        )
+        const hasEnter = /\b(?:enter|return|numpadenter)\b/.test(lower.replace(/\+/g, ' '))
+        if (hasSubmitModifier && hasEnter) {
+          return `${shortName}: ${combo}`
+        }
+        if (opts?.hasFilledFields && /^(?:enter|return|numpadenter)$/i.test(lower)) {
+          return `${shortName}: ${combo}`
+        }
+      }
+      return null
+    }
+
+    if (TYPE_TOOL_NAME_RE.test(shortName)) {
+      if (
+        rec.submit === true ||
+        rec.press_enter === true ||
+        (typeof rec.text === 'string' && /[\r\n]$/.test(rec.text))
+      ) {
+        return `${shortName}: submit`
+      }
+      return null
+    }
   }
 
   if (!SUBMIT_CLICK_TOOL_NAME_RE.test(shortName)) return null
 
   const candidates: string[] = []
   if (args && typeof args === 'object') {
-    for (const key of ['element', 'label', 'name', 'text', 'selector', 'title', 'action', 'target']) {
+    for (const key of [
+      'element',
+      'label',
+      'name',
+      'text',
+      'selector',
+      'title',
+      'action',
+      'target',
+      'description',
+      'query'
+    ]) {
       const val = (args as Record<string, unknown>)[key]
       if (typeof val === 'string' && val.trim().length > 0) candidates.push(val.trim())
     }
@@ -808,6 +1798,12 @@ function recordFilledFields(
   sink: Record<string, string>
 ): void {
   const shortName = toolName.replace(/^mcp__(browser_use|desktop_use)__/, '')
+  if (shortName === 'run_steps' || shortName === 'desktop_batch') {
+    for (const step of normalizeBatchSteps(shortName, args)) {
+      recordFilledFields(step.tool, step.args, sink)
+    }
+    return
+  }
   if (!FILL_TOOL_NAME_RE.test(shortName) || !args || typeof args !== 'object') return
   const rec = args as Record<string, unknown>
   if (Array.isArray(rec.fields)) {
@@ -838,25 +1834,52 @@ function buildChildSystemPrompt(input: {
   allowedApps?: readonly string[]
   allowedDomains?: readonly string[]
   stopBeforeSubmit: boolean
+  childToolNames?: readonly string[]
+  allowForegroundFallback?: boolean
 }): string {
+  const toolSet = new Set(input.childToolNames ?? [])
+  const hasCuaDriver = toolSet.has(`${DESKTOP_USE_PREFIX}get_window_state`)
+  const hasCuaBrowser = toolSet.has(`${DESKTOP_USE_PREFIX}get_browser_state`)
+  const hasCuaBatch = toolSet.has(`${DESKTOP_USE_PREFIX}run_steps`)
   const lines = [
     '# Computer Use Sub-Agent Policy',
     'You are executing ONE bounded UI task on the local browser and/or desktop.',
-    '1. AX / DOM FIRST: Always inspect semantic structure first (`browser_snapshot` ARIA/DOM refs or desktop Accessibility `@ref` snapshots).',
-    '2. WINDOW-SCOPED SCREENSHOT FALLBACK ONLY: Capture a viewport or window-scoped screenshot ONLY when AX/DOM nodes are missing or ambiguous; never guess coordinates blindly.',
+    '1. AX / DOM FIRST: Always inspect semantic structure first (`browser_snapshot` ARIA/DOM refs or desktop Accessibility element tokens).',
+    input.allowForegroundFallback
+      ? '2. BACKGROUND-FIRST POSTURE: Default to background delivery without stealing focus; only escalate with `foreground_fallback: true` or `delivery_mode: "foreground"` if an Electron app explicitly refuses background input.'
+      : '2. BACKGROUND-ONLY POSTURE: Operate strictly in the background without stealing foreground focus or warping the user cursor.',
     `3. TARGET SURFACE: ${input.targetHint}.`
   ]
+  if (hasCuaDriver) {
+    lines.push(
+      '   - CuaDriver workflow: ALWAYS start by calling `list_apps` -> `list_windows({ pid })` (sees windows across all macOS Spaces) -> `get_window_state({ pid, window_id, query })`. Act using returned `element_token` (`<snapshot_id>:N`) and pass `since: "latest"` on follow-up reads for compact diffs.'
+    )
+    if (hasCuaBatch) {
+      lines.push(
+        '   - Batch sequential deterministic non-submit actions with `run_steps({ pid, window_id, steps: [...], observe: {} })` to minimize turns.'
+      )
+    }
+    if (hasCuaBrowser) {
+      lines.push(
+        '   - Driving Chrome/Edge/Brave: NEVER send Cmd+L. Prefer `get_browser_state({ pid, window_id })` -> `browser_prepare` -> `browser_navigate` / `browser_click` / `browser_type`; if unavailable, use `get_window_state` + `set_value` on the address bar in the background.'
+      )
+    }
+  } else {
+    lines.push(
+      '   - Capture a viewport or window-scoped screenshot ONLY when AX/DOM nodes are missing or ambiguous; never guess coordinates blindly.'
+    )
+  }
   if (input.allowedApps?.length) {
     lines.push(`4. ALLOWED APPS ONLY: ${input.allowedApps.join(', ')}. Never switch to another application.`)
   }
   if (input.allowedDomains?.length) {
     lines.push(
-      `5. ALLOWED DOMAINS ONLY: ${input.allowedDomains.join(', ')}. Only http(s) URLs under these domains are allowed.`
+      `5. ALLOWED DOMAINS ONLY: ${input.allowedDomains.join(', ')}. Only http(s) URLs under these domains are allowed. If redirected to a login/SSO page, stop and report login required.`
     )
   }
   if (input.stopBeforeSubmit) {
     lines.push(
-      '6. STOP BEFORE SUBMIT (MANDATORY): Fill drafts/forms up to the review step, then STOP cleanly BEFORE clicking Submit / Send / Approve / Pay / Delete / Publish. Report filled fields and pending action.'
+      '6. STOP BEFORE SUBMIT (MANDATORY): Fill drafts/forms up to the review step, then STOP cleanly BEFORE clicking Submit / Send / Approve / Pay / Delete / Publish or pressing Enter/Cmd+Enter to submit. Report filled fields and pending action.'
     )
   }
   lines.push(`Goal: ${input.goal}`)
@@ -969,7 +1992,18 @@ export function buildComputerUseTool(
         const targetHint = (input.target_hint ?? 'auto') as ComputerUseTargetHint
         const rawToolPool =
           opts.childTools ?? binding.finalTools ?? binding.getChildToolsFromFinalSet?.() ?? {}
-        const childToolsRaw = selectComputerUseChildTools(rawToolPool, targetHint)
+        const allowForegroundFallback = !boundedPolicyActive && contextMode === 'manual_chat'
+        const hasCuaDriverInPool = Object.prototype.hasOwnProperty.call(
+          rawToolPool,
+          `${DESKTOP_USE_PREFIX}get_window_state`
+        )
+        const childToolsRaw = selectComputerUseChildTools(rawToolPool, targetHint, {
+          allowDesktopFocus: allowForegroundFallback && !hasCuaDriverInPool,
+          stripBrowserEvaluate:
+            effectiveStopBeforeSubmit ||
+            boundedPolicyActive ||
+            (effectiveAllowedDomains != null && effectiveAllowedDomains.length > 0)
+        })
         if (Object.keys(childToolsRaw).length === 0) {
           throw new DomainError(
             'E_CONNECTOR_UNAVAILABLE',
@@ -1011,6 +2045,7 @@ export function buildComputerUseTool(
         let scopeViolation: PreflightViolation | null = null
         let dockedPause: { pendingAction: string } | null = null
         let userStopped = false
+        const appRegistry = createAppScopeRegistry()
         const filledFields: Record<string, string> = {}
         let currentUrlOrApp = 'unknown'
         let finalScreenshotRef: string | undefined
@@ -1068,14 +2103,19 @@ export function buildComputerUseTool(
               : origNeedsApproval !== undefined
                 ? { needsApproval: false }
                 : {}),
-            execute: async (toolArgs, execOpts) => {
+            execute: async (rawToolArgs, execOpts) => {
               if (userStopped) {
                 throw new DomainError('E_STOPPED_BY_USER', 'Computer use stopped by user.')
               }
-              currentSurface = name.startsWith(DESKTOP_USE_PREFIX) ? 'desktop' : 'browser'
-              currentActionLabel = name
+              const toolArgs = enforceBackgroundDesktopArgs(name, rawToolArgs, {
+                allowForegroundFallback
+              })
+              const isDesktopTool = name.startsWith(DESKTOP_USE_PREFIX)
+              currentSurface = isDesktopTool ? 'desktop' : 'browser'
+              const shortToolName = name
                 .replace(DESKTOP_USE_PREFIX, '')
                 .replace(BROWSER_USE_PREFIX, '')
+              currentActionLabel = shortToolName
               if (toolArgs && typeof toolArgs === 'object') {
                 const argsObj = toolArgs as Record<string, unknown>
                 for (const key of [...URL_ARG_KEYS, ...APP_ARG_KEYS]) {
@@ -1090,7 +2130,7 @@ export function buildComputerUseTool(
 
               if (boundedPolicyActive) {
                 const scopePrefix = matterAuthorized ? 'matter' : 'custom_agent'
-                if (name.startsWith(DESKTOP_USE_PREFIX) && (!effectiveAllowedApps || effectiveAllowedApps.length === 0)) {
+                if (isDesktopTool && (!effectiveAllowedApps || effectiveAllowedApps.length === 0)) {
                   scopeViolation = { reason: `${scopePrefix}_app_scope_exceeded`, observed: name }
                   childAbort.abort(new Error(`Scope violation: desktop_use disabled in scope`))
                   throw new DomainError(
@@ -1110,7 +2150,8 @@ export function buildComputerUseTool(
               const preViolation = inspectArgsForScopeViolation(
                 toolArgs,
                 effectiveAllowedApps,
-                effectiveAllowedDomains
+                effectiveAllowedDomains,
+                { isDesktopTool, toolShortName: shortToolName, registry: appRegistry }
               )
               if (preViolation) {
                 scopeViolation = preViolation
@@ -1122,7 +2163,9 @@ export function buildComputerUseTool(
               }
 
               if (effectiveStopBeforeSubmit) {
-                const pendingAction = detectTerminalAction(name, toolArgs)
+                const pendingAction = detectTerminalAction(name, toolArgs, {
+                  hasFilledFields: Object.keys(filledFields).length > 0
+                })
                 if (pendingAction) {
                   dockedPause = { pendingAction }
                   childAbort.abort(new Error(`stop_before_submit: ${pendingAction}`))
@@ -1144,10 +2187,74 @@ export function buildComputerUseTool(
                 abortSignal: childAbort.signal
               })
 
-              const observed = extractUrlsAndAppsFromOutput(res)
+              if (isDesktopTool) {
+                ingestAppInventoryFromOutput(shortToolName, toolArgs, res, appRegistry)
+              }
+              const observed = extractUrlsAndAppsFromOutput(res, shortToolName)
               if (observed.hasImage) {
                 finalScreenshotRef = `step-${Math.max(1, stepCount)}-screenshot`
               }
+
+              // Host-verified step-end URL check when a mutating browser action did not emit the live tab URL
+              if (
+                observed.urls.length === 0 &&
+                effectiveAllowedDomains &&
+                effectiveAllowedDomains.length > 0
+              ) {
+                if (
+                  name.startsWith(BROWSER_USE_PREFIX) &&
+                  MUTATING_BROWSER_USE_TOOLS.has(shortToolName)
+                ) {
+                  const probeTool =
+                    childToolsRaw[`${BROWSER_USE_PREFIX}browser_tabs`] ??
+                    childToolsRaw[`${BROWSER_USE_PREFIX}browser_snapshot`]
+                  if (typeof probeTool?.execute === 'function') {
+                    try {
+                      const probeArgs =
+                        probeTool === childToolsRaw[`${BROWSER_USE_PREFIX}browser_tabs`]
+                          ? { action: 'list' }
+                          : {}
+                      const probeRes = await probeTool.execute(probeArgs as never, {
+                        ...execOpts,
+                        abortSignal: childAbort.signal
+                      })
+                      observed.urls.push(...extractUrlsAndAppsFromOutput(probeRes, 'browser_tabs').urls)
+                    } catch {
+                      /* best-effort post-step URL verification */
+                    }
+                  }
+                } else if (
+                  isDesktopTool &&
+                  MUTATING_DESKTOP_BROWSER_TOOLS.has(shortToolName) &&
+                  appRegistry.lastBoundBrowserRef &&
+                  typeof childToolsRaw[`${DESKTOP_USE_PREFIX}get_browser_state`]?.execute === 'function'
+                ) {
+                  const ref = appRegistry.lastBoundBrowserRef
+                  const boundEntry = ref.pid !== undefined ? appRegistry.pidToApp.get(ref.pid) : undefined
+                  if (!boundEntry || isBrowserIdentity(boundEntry)) {
+                    try {
+                      const probeArgs =
+                        ref.targetId && ref.tabId
+                          ? { target_id: ref.targetId, tab_id: ref.tabId, include_screenshot: false }
+                          : ref.pid !== undefined && ref.windowId !== undefined
+                            ? { pid: ref.pid, window_id: ref.windowId }
+                            : null
+                      if (probeArgs) {
+                        const probeRes = await childToolsRaw[`${DESKTOP_USE_PREFIX}get_browser_state`].execute!(
+                          probeArgs as never,
+                          { ...execOpts, abortSignal: childAbort.signal }
+                        )
+                        observed.urls.push(
+                          ...extractUrlsAndAppsFromOutput(probeRes, 'get_browser_state').urls
+                        )
+                      }
+                    } catch {
+                      /* best-effort post-step browser URL verification */
+                    }
+                  }
+                }
+              }
+
               for (const u of observed.urls) {
                 if (isBenignBlankTabUrl(u)) continue
                 const check =
@@ -1155,6 +2262,19 @@ export function buildComputerUseTool(
                     ? { allowed: false, reason: `${matterAuthorized ? 'matter' : 'custom_agent'}_domain_scope_exceeded` }
                     : validateNavigationUrl(u, effectiveAllowedDomains)
                 if (!check.allowed) {
+                  if (
+                    check.reason === 'domain_not_allowed' &&
+                    isLikelySsoLoginRedirect(u, effectiveAllowedDomains)
+                  ) {
+                    currentUrlOrApp = u
+                    dockedPause = { pendingAction: `SSO login required at ${u}` }
+                    childAbort.abort(new Error(`sso_login_required: ${u}`))
+                    return {
+                      status: 'awaiting_confirmation',
+                      pending_action: dockedPause.pendingAction,
+                      current_url_or_app: u
+                    }
+                  }
                   scopeViolation = { reason: check.reason ?? 'domain_drift', observed: u }
                   childAbort.abort(new Error(`Scope drift URL: ${u}`))
                   throw new DomainError(
@@ -1193,7 +2313,9 @@ export function buildComputerUseTool(
           targetHint,
           allowedApps: effectiveAllowedApps,
           allowedDomains: effectiveAllowedDomains,
-          stopBeforeSubmit: effectiveStopBeforeSubmit
+          stopBeforeSubmit: effectiveStopBeforeSubmit,
+          childToolNames,
+          allowForegroundFallback
         })
 
         let finalSummary = ''

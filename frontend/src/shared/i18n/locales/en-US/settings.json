@@ -332,6 +332,18 @@
         "browserModeTitle": "Chrome connection mode",
         "browserModeHelper": "Choose how Browser Use attaches to a browser. A new mode takes effect the next time it's used.",
         "recommendedBadge": "Recommended",
+        "desktopModeTitle": "Desktop driver",
+        "desktopModeHelper": "Choose the local driver Desktop Use uses to control native apps. Switching restarts the local driver and refreshes its tool list.",
+        "desktopModes": {
+          "cua_driver": {
+            "title": "CuaDriver background native driver",
+            "desc": "Uses your signed CuaDriver.app for background event delivery — cross-Space windows, background clicks/typing, and browser tab inspection without stealing focus."
+          },
+          "agent_desktop": {
+            "title": "Agent Desktop (legacy compatibility)",
+            "desc": "Uses the bundled agent-desktop binary over standard accessibility APIs to operate visible desktop windows."
+          }
+        },
         "modes": {
           "cdp_chrome": {
             "title": "Attach to the Chrome you have open",
@@ -429,7 +441,7 @@
           "asana": "Asana: search tasks and projects, create tasks and comments, update tasks.",
           "atlassian": "Atlassian: Jira issues (search/create/edit/transition) + Confluence pages (search/read/create/edit).",
           "browser_use": "Browser Use: control Chrome or a separate dedicated browser on this computer — read pages, fill forms, take screenshots and click.",
-          "desktop_use": "Desktop Use: operate desktop apps on this computer — read the buttons and text in a window, click, type, and take screenshots.",
+          "desktop_use": "Desktop Use: operate desktop apps on this computer (supports CuaDriver background control across Spaces) — read buttons and text in windows, click, type, and take screenshots.",
           "figma": "Figma: read file structure and components, pull design variables, render nodes, comment.",
           "github": "GitHub: read repo content and READMEs, browse issues/PRs, open issues and comments.",
           "gmail": "Gmail: search and read mail and drafts, read contacts; drafting only — no sending.",

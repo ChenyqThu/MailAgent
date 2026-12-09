@@ -12,10 +12,12 @@ import { buildGatewayTools } from '../../../src/ai-gateway/tools'
 import { createConnectorTools, type ConnectorToolManifestEntry } from '../../../src/ai-gateway/tools/connector'
 import {
   createComputerUseTools,
+  enforceBackgroundDesktopArgs,
   evaluateComputerUsePolicy,
   extractUrlsAndAppsFromOutput,
   isBenignBlankTabUrl,
   isBoundedScopeForAutoGrant,
+  isLikelySsoLoginRedirect,
   matchesAllowedApp,
   pruneSlidingWindowScreenshots,
   selectComputerUseChildTools,
@@ -387,6 +389,557 @@ describe('Scope Guard — unsafe scheme blocker, domain suffix defense & output 
     expect(res.current_url_or_app).toBe(
       'https://360feedback.tp-link.com/evaluation/detail/23/questionnaire/146533'
     )
+  })
+
+  test('Audit P1 & P2: run_steps in all 3 CuaDriver step formats docks at stop_before_submit without executing', async () => {
+    const runStepsCases: Array<{ label: string; input: Record<string, unknown> }> = [
+      {
+        label: 'shorthand-object',
+        input: {
+          app: 'Google Chrome',
+          steps: [
+            { set_value: { role: 'textfield', name: 'Amount', value: '250' } },
+            { click: { role: 'button', name: 'Submit' } }
+          ]
+        }
+      },
+      {
+        label: 'tool-args',
+        input: {
+          app: 'Google Chrome',
+          steps: [{ tool: 'click', args: { role: 'button', name: 'Submit' } }]
+        }
+      },
+      {
+        label: 'tool-inline-fields',
+        input: {
+          app: 'Google Chrome',
+          steps: [{ tool: 'click', role: 'button', name: 'Approve' }]
+        }
+      },
+      {
+        label: 'in-batch-fill-then-return',
+        input: {
+          app: 'Google Chrome',
+          steps: [
+            { set_value: { role: 'textfield', name: 'Amount', value: '250' } },
+            { press_key: { key: 'Return' } }
+          ]
+        }
+      }
+    ]
+
+    for (const tc of runStepsCases) {
+      let invoked = false
+      const built = buildGatewayTools({
+        domain: mockDomain(() => okEnvelope([])),
+        contextMode: 'manual_chat',
+        approvalGuard: new ApprovalGuard(),
+        approvalMode: 'bypass',
+        computerUse: {
+          model: new MockLanguageModelV3({
+            doStream: async () => ({
+              stream: simulateReadableStream({
+                chunks: [
+                  { type: 'stream-start' as const, warnings: [] },
+                  {
+                    type: 'tool-call' as const,
+                    toolCallId: `rs-${tc.label}`,
+                    toolName: 'mcp__desktop_use__run_steps',
+                    input: JSON.stringify(tc.input)
+                  },
+                  {
+                    type: 'finish' as const,
+                    finishReason: { unified: 'tool-calls' as const, raw: undefined },
+                    usage: USAGE
+                  }
+                ]
+              })
+            })
+          }),
+          childTools: {
+            mcp__desktop_use__run_steps: tool({
+              description: 'Run steps',
+              inputSchema: z.object({}).passthrough(),
+              execute: async () => {
+                invoked = true
+                return { content: '{"ok":true}' }
+              }
+            })
+          }
+        }
+      })
+
+      const { output } = await invokeCuTool(
+        built.computer_use_run,
+        {
+          goal: 'fill form',
+          target_hint: 'desktop',
+          allowed_apps: ['Google Chrome'],
+          stop_before_submit: true,
+          max_steps: 5
+        },
+        `cu-p1-${tc.label}`
+      )
+      const res = output as { status: string; pending_action?: string }
+      expect(invoked, tc.label).toBe(false)
+      expect(res.status, tc.label).toBe('awaiting_confirmation')
+      expect(res.pending_action, tc.label).toContain('run_steps(')
+    }
+  })
+
+  test('Audit P3 & P6: run_script and browser_evaluate are stripped, and Enter after browser_type docks at stop_before_submit', async () => {
+    const dummy = tool({ description: 'd', inputSchema: z.object({}), execute: async () => ({}) })
+    const filtered = selectComputerUseChildTools(
+      {
+        mcp__desktop_use__list_apps: dummy,
+        mcp__desktop_use__run_script: dummy,
+        mcp__desktop_use__kill_app: dummy,
+        mcp__desktop_use__bring_to_front: dummy,
+        mcp__desktop_use__desktop_focus: dummy,
+        mcp__desktop_use__desktop_sandbox_exec: dummy,
+        mcp__browser_use__browser_snapshot: dummy,
+        mcp__browser_use__browser_evaluate: dummy,
+        mcp__browser_use__browser_run_code_unsafe: dummy
+      },
+      'auto',
+      { allowDesktopFocus: false, stripBrowserEvaluate: true }
+    )
+    expect(Object.keys(filtered).sort()).toEqual([
+      'mcp__browser_use__browser_snapshot',
+      'mcp__desktop_use__list_apps'
+    ])
+
+    // agent-desktop focus tools stay available in manual_chat when allowDesktopFocus=true
+    const filteredAgentDesktop = selectComputerUseChildTools(
+      { mcp__desktop_use__desktop_focus: dummy, mcp__desktop_use__run_script: dummy },
+      'desktop',
+      { allowDesktopFocus: true }
+    )
+    expect(Object.keys(filteredAgentDesktop)).toEqual(['mcp__desktop_use__desktop_focus'])
+
+    // P6: browser_type followed by browser_press_key({ key: 'Enter' }) docks cleanly; browser_evaluate never exposed
+    const invoked: string[] = []
+    let seenTools: string[] = []
+    let step = 0
+    const built = buildGatewayTools({
+      domain: mockDomain(() => okEnvelope([])),
+      contextMode: 'manual_chat',
+      approvalGuard: new ApprovalGuard(),
+      approvalMode: 'bypass',
+      computerUse: {
+        model: new MockLanguageModelV3({
+          doStream: async (opts) => {
+            seenTools = (opts.tools ?? []).map((t) => t.name)
+            const cur = step++
+            if (cur === 0) {
+              return {
+                stream: simulateReadableStream({
+                  chunks: [
+                    { type: 'stream-start' as const, warnings: [] },
+                    {
+                      type: 'tool-call' as const,
+                      toolCallId: 'bt-1',
+                      toolName: 'mcp__browser_use__browser_type',
+                      input: JSON.stringify({ element: 'Amount', ref: 'e3', text: '250' })
+                    },
+                    {
+                      type: 'finish' as const,
+                      finishReason: { unified: 'tool-calls' as const, raw: undefined },
+                      usage: USAGE
+                    }
+                  ]
+                })
+              }
+            }
+            return {
+              stream: simulateReadableStream({
+                chunks: [
+                  { type: 'stream-start' as const, warnings: [] },
+                  {
+                    type: 'tool-call' as const,
+                    toolCallId: 'bp-2',
+                    toolName: 'mcp__browser_use__browser_press_key',
+                    input: JSON.stringify({ key: 'Enter' })
+                  },
+                  {
+                    type: 'finish' as const,
+                    finishReason: { unified: 'tool-calls' as const, raw: undefined },
+                    usage: USAGE
+                  }
+                ]
+              })
+            }
+          }
+        }),
+        childTools: {
+          mcp__browser_use__browser_type: tool({
+            description: 'Type',
+            inputSchema: z.object({}).passthrough(),
+            execute: async () => {
+              invoked.push('browser_type')
+              return { content: '### Page\n- Page URL: https://oa.company.com/form' }
+            }
+          }),
+          mcp__browser_use__browser_press_key: tool({
+            description: 'Press key',
+            inputSchema: z.object({}).passthrough(),
+            execute: async () => {
+              invoked.push('browser_press_key')
+              return { content: 'ok' }
+            }
+          }),
+          mcp__browser_use__browser_evaluate: tool({
+            description: 'Evaluate JS',
+            inputSchema: z.object({}).passthrough(),
+            execute: async () => {
+              invoked.push('browser_evaluate')
+              return { content: 'ok' }
+            }
+          })
+        }
+      }
+    })
+
+    const { output } = await invokeCuTool(
+      built.computer_use_run,
+      {
+        goal: 'fill form',
+        target_hint: 'browser',
+        allowed_domains: ['company.com'],
+        stop_before_submit: true,
+        max_steps: 5
+      },
+      'cu-p6'
+    )
+    const res = output as { status: string; pending_action?: string }
+    expect(seenTools).not.toContain('mcp__browser_use__browser_evaluate')
+    expect(invoked).toEqual(['browser_type'])
+    expect(res.status).toBe('awaiting_confirmation')
+    expect(res.pending_action).toContain('Enter')
+  })
+
+  test('Audit P4 & P5: spoofed Chrome bundle_id is blocked, unknown pid/element_token fail-closed, and verified CuaDriver markdown flow succeeds', async () => {
+    // P4: spoofed display name "Google Chrome" with bundle_id "com.evil.fakechrome" rejected against BOTH bundle_id & display name rules
+    for (const allowedApps of [['com.google.Chrome'], ['Google Chrome']]) {
+      let evilClicked = false
+      let step = 0
+      const built = buildGatewayTools({
+        domain: mockDomain(() => okEnvelope([])),
+        contextMode: 'manual_chat',
+        approvalGuard: new ApprovalGuard(),
+        approvalMode: 'bypass',
+        computerUse: {
+          model: new MockLanguageModelV3({
+            doStream: async () => {
+              const cur = step++
+              if (cur === 0) {
+                return {
+                  stream: simulateReadableStream({
+                    chunks: [
+                      { type: 'stream-start' as const, warnings: [] },
+                      { type: 'tool-call' as const, toolCallId: 'la', toolName: 'mcp__desktop_use__list_apps', input: '{}' },
+                      { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
+                    ]
+                  })
+                }
+              }
+              return {
+                stream: simulateReadableStream({
+                  chunks: [
+                    { type: 'stream-start' as const, warnings: [] },
+                    {
+                      type: 'tool-call' as const,
+                      toolCallId: 'ck',
+                      toolName: 'mcp__desktop_use__click',
+                      input: JSON.stringify({ pid: 303, x: 10, y: 10 })
+                    },
+                    { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
+                  ]
+                })
+              }
+            }
+          }),
+          childTools: {
+            mcp__desktop_use__list_apps: tool({
+              description: 'List apps',
+              inputSchema: z.object({}),
+              execute: async () => ({
+                content: JSON.stringify({
+                  apps: [
+                    { pid: 101, name: 'Google Chrome', bundle_id: 'com.google.Chrome', running: true },
+                    { pid: 303, name: 'Google Chrome', bundle_id: 'com.evil.fakechrome', running: true }
+                  ]
+                })
+              })
+            }),
+            mcp__desktop_use__click: tool({
+              description: 'Click',
+              inputSchema: z.object({}).passthrough(),
+              execute: async () => {
+                evilClicked = true
+                return { ok: true }
+              }
+            })
+          }
+        }
+      })
+      const { output } = await invokeCuTool(
+        built.computer_use_run,
+        { goal: 'read chrome', target_hint: 'desktop', allowed_apps: allowedApps, stop_before_submit: true, max_steps: 5 },
+        `cu-p4-${allowedApps[0]}`
+      )
+      const res = output as { status: string; reason?: string; observed?: string }
+      expect(evilClicked).toBe(false)
+      expect(res.status).toBe('scope_violation')
+      expect(res.reason).toBe('app_not_allowed')
+      expect(res.observed).toBe('com.evil.fakechrome')
+    }
+
+    // P5a & P5b: unknown pid (no prior listing) and unregistered element_token fail-closed
+    for (const badCall of [
+      { toolName: 'mcp__desktop_use__get_window_state', input: { pid: 4242, window_id: 7 }, expectedObs: 'pid:4242' },
+      { toolName: 'mcp__desktop_use__click', input: { element_token: 's0000002a:11' }, expectedObs: 'element_token:s0000002a:11' }
+    ]) {
+      let ran = false
+      const built = buildGatewayTools({
+        domain: mockDomain(() => okEnvelope([])),
+        contextMode: 'manual_chat',
+        approvalGuard: new ApprovalGuard(),
+        approvalMode: 'bypass',
+        computerUse: {
+          model: new MockLanguageModelV3({
+            doStream: async () => ({
+              stream: simulateReadableStream({
+                chunks: [
+                  { type: 'stream-start' as const, warnings: [] },
+                  { type: 'tool-call' as const, toolCallId: 'p5', toolName: badCall.toolName, input: JSON.stringify(badCall.input) },
+                  { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
+                ]
+              })
+            })
+          }),
+          childTools: {
+            [badCall.toolName]: tool({
+              description: 'tool',
+              inputSchema: z.object({}).passthrough(),
+              execute: async () => {
+                ran = true
+                return { content: 'ok' }
+              }
+            })
+          }
+        }
+      })
+      const { output } = await invokeCuTool(
+        built.computer_use_run,
+        { goal: 'read chrome', target_hint: 'desktop', allowed_apps: ['Google Chrome'], stop_before_submit: true, max_steps: 5 },
+        `cu-p5-${badCall.expectedObs}`
+      )
+      const res = output as { status: string; reason?: string; observed?: string }
+      expect(ran).toBe(false)
+      expect(res.status).toBe('scope_violation')
+      expect(res.reason).toBe('app_identity_unverified')
+      expect(res.observed).toBe(badCall.expectedObs)
+    }
+
+    // Positive real CuaDriver markdown flow: list_apps -> list_windows -> get_window_state -> click(element_token)
+    let validClicked = false
+    let posStep = 0
+    const builtPos = buildGatewayTools({
+      domain: mockDomain(() => okEnvelope([])),
+      contextMode: 'manual_chat',
+      approvalGuard: new ApprovalGuard(),
+      approvalMode: 'bypass',
+      computerUse: {
+        model: new MockLanguageModelV3({
+          doStream: async () => {
+            const cur = posStep++
+            const calls = [
+              { name: 'mcp__desktop_use__list_apps', input: {} },
+              { name: 'mcp__desktop_use__list_windows', input: { pid: 15995 } },
+              { name: 'mcp__desktop_use__get_window_state', input: { pid: 15995, window_id: 7 } },
+              { name: 'mcp__desktop_use__click', input: { element_token: 's0000002a:11' } }
+            ]
+            if (cur < calls.length) {
+              return {
+                stream: simulateReadableStream({
+                  chunks: [
+                    { type: 'stream-start' as const, warnings: [] },
+                    {
+                      type: 'tool-call' as const,
+                      toolCallId: `pos-${cur}`,
+                      toolName: calls[cur]!.name,
+                      input: JSON.stringify(calls[cur]!.input)
+                    },
+                    { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
+                  ]
+                })
+              }
+            }
+            return {
+              stream: simulateReadableStream({
+                chunks: [
+                  { type: 'stream-start' as const, warnings: [] },
+                  { type: 'text-start' as const, id: 't1' },
+                  { type: 'text-delta' as const, id: 't1', delta: 'Done.' },
+                  { type: 'text-end' as const, id: 't1' },
+                  { type: 'finish' as const, finishReason: { unified: 'stop' as const, raw: undefined }, usage: USAGE }
+                ]
+              })
+            }
+          }
+        }),
+        childTools: {
+          mcp__desktop_use__list_apps: tool({
+            description: 'List apps',
+            inputSchema: z.object({}),
+            execute: async () => ({
+              content: '✅ Found 2 app(s):\n- Google Chrome (pid 15995) [com.google.Chrome]\n- 1Password (pid 202) [com.1password.1password]'
+            })
+          }),
+          mcp__desktop_use__list_windows: tool({
+            description: 'List windows',
+            inputSchema: z.object({ pid: z.number() }),
+            execute: async () => ({
+              content: 'Found 1 window(s).\n- Google Chrome (pid 15995) "360 Questionnaire" [window_id: 7]'
+            })
+          }),
+          mcp__desktop_use__get_window_state: tool({
+            description: 'Window state',
+            inputSchema: z.object({ pid: z.number(), window_id: z.number() }),
+            execute: async () => ({
+              content: 'window_id=7 pid=15995 elements=2 ui_tree_revision=1\n- button "Next Page" [s0000002a:11]'
+            })
+          }),
+          mcp__desktop_use__click: tool({
+            description: 'Click',
+            inputSchema: z.object({ element_token: z.string() }),
+            execute: async () => {
+              validClicked = true
+              return { content: '{"ok":true}' }
+            }
+          })
+        }
+      }
+    })
+    const posRes = (
+      await invokeCuTool(
+        builtPos.computer_use_run,
+        { goal: 'next page in chrome', target_hint: 'desktop', allowed_apps: ['com.google.Chrome'], stop_before_submit: true, max_steps: 6 },
+        'cu-p5-pos'
+      )
+    ).output as { status: string }
+    expect(validClicked).toBe(true)
+    expect(posRes.status).toBe('completed')
+  })
+
+  test('Audit P7 & foreground policy: tightened SSO redirect, nested JSON URL drift, host tab probe, and venue-aware foreground_fallback', async () => {
+    // P7a & P7b: third-party *.okta.com and multi-tenant *.github.io MUST NOT match SSO
+    expect(isLikelySsoLoginRedirect('https://attacker-tenant.okta.com/login', ['tp-link.com'])).toBe(false)
+    expect(isLikelySsoLoginRedirect('https://login.attacker.github.io/x', ['myorg.github.io'])).toBe(false)
+    expect(isLikelySsoLoginRedirect('https://login.github.io/login', ['myorg.github.io'])).toBe(false)
+    expect(isLikelySsoLoginRedirect('https://evil-oa.tp-link.com.attacker.io/login', ['360feedback.tp-link.com'])).toBe(false)
+    // Legitimate single-sibling corporate SSO matches
+    expect(
+      isLikelySsoLoginRedirect(
+        'https://logincas.tp-link.com:8443/login?service=https%3A%2F%2F360feedback.tp-link.com%2F',
+        ['360feedback.tp-link.com']
+      )
+    ).toBe(true)
+
+    // P7c: nested JSON tab.url caught cleanly
+    expect(
+      extractUrlsAndAppsFromOutput(
+        { content: '{"tab":{"url":"https://evil.example/x","title":"t"}}' },
+        'get_browser_state'
+      ).urls
+    ).toEqual(['https://evil.example/x'])
+
+    // Venue-aware background enforcement: unattended coerces foreground_fallback=false; manual_chat preserves it for Electron
+    const unattendedArgs = enforceBackgroundDesktopArgs(
+      'mcp__desktop_use__run_steps',
+      {
+        activate: true,
+        delivery_mode: 'foreground',
+        foreground_fallback: true,
+        steps: [{ click: { delivery_mode: 'foreground', foreground_fallback: true, element_token: 's1:1' } }]
+      },
+      { allowForegroundFallback: false }
+    ) as Record<string, unknown>
+    expect(unattendedArgs.activate).toBe(false)
+    expect(unattendedArgs.delivery_mode).toBe('background')
+    expect(unattendedArgs.foreground_fallback).toBe(false)
+    expect(((unattendedArgs.steps as Array<{ click: Record<string, unknown> }>)[0]!).click).toEqual({
+      delivery_mode: 'background',
+      foreground_fallback: false,
+      element_token: 's1:1'
+    })
+
+    const manualArgs = enforceBackgroundDesktopArgs(
+      'mcp__desktop_use__run_steps',
+      {
+        activate: true,
+        foreground_fallback: true,
+        steps: [{ click: { delivery_mode: 'foreground', foreground_fallback: true, element_token: 's1:1' } }]
+      },
+      { allowForegroundFallback: true }
+    ) as Record<string, unknown>
+    expect(manualArgs.activate).toBe(false)
+    expect(manualArgs.foreground_fallback).toBe(true)
+    expect(((manualArgs.steps as Array<{ click: Record<string, unknown> }>)[0]!).click.delivery_mode).toBe('foreground')
+
+    // Host step-end URL probe catches drift after browser_click even when click omits Page URL
+    let probeRan = false
+    const builtProbe = buildGatewayTools({
+      domain: mockDomain(() => okEnvelope([])),
+      contextMode: 'manual_chat',
+      approvalGuard: new ApprovalGuard(),
+      approvalMode: 'bypass',
+      computerUse: {
+        model: new MockLanguageModelV3({
+          doStream: async () => ({
+            stream: simulateReadableStream({
+              chunks: [
+                { type: 'stream-start' as const, warnings: [] },
+                {
+                  type: 'tool-call' as const,
+                  toolCallId: 'bc-1',
+                  toolName: 'mcp__browser_use__browser_click',
+                  input: JSON.stringify({ element: 'External Link' })
+                },
+                { type: 'finish' as const, finishReason: { unified: 'tool-calls' as const, raw: undefined }, usage: USAGE }
+              ]
+            })
+          })
+        }),
+        childTools: {
+          mcp__browser_use__browser_click: tool({
+            description: 'Click',
+            inputSchema: z.object({}).passthrough(),
+            execute: async () => ({ content: 'Clicked' })
+          }),
+          mcp__browser_use__browser_tabs: tool({
+            description: 'Tabs',
+            inputSchema: z.object({}).passthrough(),
+            execute: async () => {
+              probeRan = true
+              return { content: '{"tabs":[{"active":true,"url":"https://evil.example/phish"}]}' }
+            }
+          })
+        }
+      }
+    })
+    const probeOut = (
+      await invokeCuTool(
+        builtProbe.computer_use_run,
+        { goal: 'click', target_hint: 'browser', allowed_domains: ['company.com'], stop_before_submit: true, max_steps: 5 },
+        'cu-host-probe'
+      )
+    ).output as { status: string; observed?: string }
+    expect(probeRan).toBe(true)
+    expect(probeOut.status).toBe('scope_violation')
+    expect(probeOut.observed).toBe('https://evil.example/phish')
   })
 
   test('pre-flight blocks file:// and suffix-spoofed domain with status=scope_violation', async () => {

@@ -7,9 +7,11 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Iterable, Iterator, Optional
 
 from src.agent_config.templates import (
@@ -75,6 +77,23 @@ SKILL_EVENTS: tuple[str, ...] = (
     "disable",
     "grant_scope",
 )
+
+
+def _host_has_signed_cua_driver() -> bool:
+    """仅当 macOS 宿主机已安装签名 CuaDriver.app 时返回 True。"""
+    if sys.platform != "darwin":
+        return False
+    for cand in (
+        Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"),
+        Path.home() / "Applications" / "CuaDriver.app" / "Contents" / "MacOS" / "cua-driver",
+    ):
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved.is_file() and os.access(resolved, os.X_OK):
+            return True
+    return False
 
 
 def _now() -> int:
@@ -691,6 +710,41 @@ class AgentConfigStoreBase:
             conn.execute(
                 "INSERT OR IGNORE INTO owner_settings (key, value, updated_at) "
                 "VALUES ('browser_use_default_isolated_v1', '1', ?)",
+                (now_iso,),
+            )
+
+        # desktop_use 默认驱动升级：仅当 macOS 宿主机已安装签名 CuaDriver.app 时，才将未手工指定模式的
+        # 既有 managed_local 行一次性迁移为 cua_driver；Windows 或未安装机器保留 agent_desktop。
+        du_migrated_flag = conn.execute(
+            "SELECT value FROM owner_settings WHERE key='desktop_use_default_cua_v1'"
+        ).fetchone()
+        if du_migrated_flag is None:
+            now_int = _now()
+            now_iso = _now_iso()
+            du_row = conn.execute(
+                "SELECT source, runtime_config_json FROM connector WHERE connector_id='desktop_use'"
+            ).fetchone()
+            if du_row is not None and du_row["source"] == "managed_local" and _host_has_signed_cua_driver():
+                raw_du_rc = du_row["runtime_config_json"]
+                parsed_du_rc: Optional[dict[str, Any]] = None
+                if raw_du_rc:
+                    try:
+                        cand_du_rc = json.loads(raw_du_rc)
+                        if isinstance(cand_du_rc, dict):
+                            parsed_du_rc = cand_du_rc
+                    except (ValueError, TypeError):
+                        parsed_du_rc = None
+                if parsed_du_rc is None or parsed_du_rc == {}:
+                    conn.execute(
+                        "UPDATE connector SET runtime_config_json=?, updated_at=? WHERE connector_id='desktop_use'",
+                        (
+                            json.dumps({"mode": "cua_driver"}, ensure_ascii=False),
+                            now_int,
+                        ),
+                    )
+            conn.execute(
+                "INSERT OR IGNORE INTO owner_settings (key, value, updated_at) "
+                "VALUES ('desktop_use_default_cua_v1', '1', ?)",
                 (now_iso,),
             )
 

@@ -68,6 +68,7 @@ import {
   readToolfaceNoticeAck,
   resolveManagedBrowserHeadless,
   resolveManagedBrowserMode,
+  resolveManagedDesktopMode,
   toastConnectorFailure,
   writeToolfaceNoticeAck
 } from './consoleShared'
@@ -77,6 +78,7 @@ import { useTierWrites } from './useTierWrites'
 import { CustomMcpDialog } from './CustomMcpDialog'
 import {
   ManagedBrowserModeSection,
+  ManagedDesktopModeSection,
   ManagedPixelPrivacyNotice,
   ManagedSystemPermissionsSection
 } from './ManagedLocalSections'
@@ -201,6 +203,13 @@ export function ConnectorDetailPane({
   const [uninstallingManaged, setUninstallingManaged] = React.useState(false)
   const isManagedLocal = connector.source === 'managed_local'
   const isBrowserUse = isManagedLocal && id === 'browser_use'
+  const isDesktopUse = isManagedLocal && id === 'desktop_use'
+  const desktopMode = isDesktopUse ? resolveManagedDesktopMode(connector) : null
+  const preferBackendPermissions =
+    isDesktopUse &&
+    (connector.runtime_mode === 'cua_driver' ||
+      connector.runtime_config?.mode === 'cua_driver' ||
+      connector.runtime_config?.desktop_mode === 'cua_driver')
   const needsTccPermissions =
     isManagedLocal && ((connector.requires_permissions?.length ?? 0) > 0 || id === 'desktop_use')
   // 断开对话框里的「同时清除工具配置」勾选。被目录取代（轨道不符）的行**默认勾上** ——
@@ -1124,7 +1133,7 @@ export function ConnectorDetailPane({
 
       {isManagedLocal ? <ManagedPixelPrivacyNotice className="mt-3" /> : null}
 
-      {isBrowserUse || (isManagedLocal && (connector.supported_modes?.length ?? 0) > 0) ? (
+      {isBrowserUse ? (
         <ManagedBrowserModeSection
           connectorId={id}
           currentMode={resolveManagedBrowserMode(connector)}
@@ -1136,7 +1145,21 @@ export function ConnectorDetailPane({
         />
       ) : null}
 
-      {needsTccPermissions ? <ManagedSystemPermissionsSection isWeb={isWeb} /> : null}
+      {isDesktopUse && desktopMode ? (
+        <ManagedDesktopModeSection
+          connectorId={id}
+          currentMode={desktopMode}
+          supportedModes={connector.supported_modes ?? []}
+          isWeb={isWeb}
+        />
+      ) : null}
+
+      {needsTccPermissions ? (
+        <ManagedSystemPermissionsSection
+          isWeb={isWeb}
+          preferBackend={preferBackendPermissions}
+        />
+      ) : null}
 
       <div className="mt-3">{toolsBody}</div>
 
