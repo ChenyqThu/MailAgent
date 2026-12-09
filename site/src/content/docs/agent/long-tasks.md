@@ -163,4 +163,3 @@ done
 - [退出码契约](/agent/exit-codes/) — `6` / `7` / `8` / `9` / `130` 全表
 - [全局 flag 与输出格式](/agent/output-formats/) — partial_failure / NDJSON 末行 `_meta`
 - [写命令鉴权契约](/agent/auth/) — batch 写命令的 token 要求
-- 长任务 spec：[`cli-reference.md` PR-4 长任务](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md) · [`agent-cli-rfc.md` §5.2 PR-4](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)

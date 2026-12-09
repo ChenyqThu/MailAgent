@@ -56,5 +56,3 @@ Agent 有 7 个文件工具——列目录、读取、搜索、追加、写入�
 - **不支持在应用内直接编辑 Office 文档**：Office、PDF 这类文件只能预览抽取出的正文，编辑要用系统里对应的应用打开。
 - **树内暂不支持拖拽移动**：需要移动文件用右键菜单里的「移到…」。
 - 语义模型下载是一次性的；如果没下载，搜索会自动退化为纯关键词匹配，功能不受影响。
-
-> 深入了解：[`docs/reference/library/library-architecture.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/library/library-architecture.md)。

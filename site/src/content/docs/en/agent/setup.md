@@ -111,4 +111,4 @@ Completion covers resources, actions, and flags, and is enumerable — this is e
 
 - [Global Flags and Output Formats](/en/agent/output-formats/)
 - [Write-Command Authentication Contract](/agent/auth/)
-- Install / auth spec: [`docs/reference/cli/cli-reference.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md) · [`agent-cli-rfc.md` §5.4 / §6.5](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)
+- [Command Group Reference](/agent/commands/)

@@ -51,7 +51,3 @@ Agent 在群里有专属工具——读群历史、看成员、群内发言、�
 - **群里发消息没人理？** 检查是不是只 `@` 了发言者自己，或者既没有实时成员、也没有 `@` 任何人——这两种情况都不会唤醒任何人。
 - **能撤销刚才的停止吗？** 停止不可撤销，发一条新消息即可继续这个群的讨论。
 - **删除群会怎样？** 群里全部消息一起删除，不可恢复；已经存在的子群会保留，但不能再从这里跳回父群。
-
----
-
-> 深入了解：[AI SDK Gateway 架构](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/ai-sdk-gateway-architecture.md)。

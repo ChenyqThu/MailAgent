@@ -95,7 +95,3 @@ MailAgent 默认同步收件箱与发件箱；如果你在 Outlook 里还有其�
 - 想批量处理一批邮件？多选后底部会出现批量动作条，支持批量 AI 分类、批量起草回复、批量翻译。
 - 找不到某封邮件？看 **[全文搜索](/101/search/)**。
 - 要回信？看 **[写信、回复与转发](/101/compose-reply/)**。
-
----
-
-> 深入了解：[前端架构与列表性能铁律 ARCHITECTURE.md §7](https://github.com/ChenyqThu/MailAgent/blob/main/frontend/ARCHITECTURE.md) · [Mailbox 判定单源](https://github.com/ChenyqThu/MailAgent/blob/main/CLAUDE.md)

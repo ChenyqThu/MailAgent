@@ -1,9 +1,9 @@
 ---
 title: "命令组参考"
-description: "mailagent 全部 16 个命令组（email / attachment / llm / kos / notion / calendar / debug / backfill / project-progress / init / folder / report / api-key / im / contact / admin）的 synopsis、关键 flag 与 jq 调用样例。"
+description: "mailagent 全部 17 个命令组（email / attachment / llm / kos / notion / calendar / debug / backfill / project-progress / init / folder / report / api-key / im / contact / davmail / admin）及顶层服务命令的 synopsis、关键 flag 与 jq 调用样例。"
 ---
 
-本页是全部 16 个命令组的速查：每组给 synopsis、关键 flag、可复制的 `-o json | jq` 样例。完整字段契约见 [输出格式](/agent/output-formats/)，退出码见 [退出码契约](/agent/exit-codes/)，写命令鉴权见 [鉴权契约](/agent/auth/)。
+本页是 `mailagent` 顶层服务入口（`serve` / `serve-api`）与全部 17 个命令组的速查：每组给 synopsis、关键 flag、可复制的 `-o json | jq` 样例。完整字段契约见 [输出格式](/agent/output-formats/)，退出码见 [退出码契约](/agent/exit-codes/)，写命令鉴权见 [鉴权契约](/agent/auth/)。
 
 :::tip[读法]
 全局 flag（`-o json` / `--db-path` / `--api-key`）写在 `<resource> <action>` **之前**。下面样例为简洁多把 `-o json` 写在最前。带 ✏️ 的是写命令（需 `MAILAGENT_CLI_API_KEY`）。
@@ -118,11 +118,11 @@ mailagent -o json llm stats --days 7 | jq '.data.cost.cache_hit_rate_pct'
 ## `backfill` — 历史回填（长任务）
 
 ```
-backfill body [--since-date/--until-date/--mailbox/--internal-ids/--all/--limit/--force/--dry-run/--max-failures/--resume-from/--progress-every/--retry-dead/--allow-concurrent]   ✏️
+backfill body [--include-unmirrored/--since-date/--until-date/--mailbox/--internal-ids/--all/--limit/--force/--dry-run/--max-failures/--resume-from/--progress-every/--retry-dead/--allow-concurrent]   ✏️
 backfill metadata [--source {notion,applescript}/--since-date/--until-date/--mailbox/--internal-ids/--all/--limit/--force/--dry-run/--max-failures/--resume-from/--progress-every/--allow-concurrent]   ✏️
 ```
 
-`backfill body` 把历史邮件正文双写到 SQLite（v4 SSoT）；`backfill metadata` 补 `to`/`cc`/`sender_name`/`is_important`（不动 body），`--source notion`（默认，快）反拉 Notion page properties，`--source applescript`（慢，需停 pm2）走 AppleScript 拿完整 MIME 头解析。两者都是长任务，遵循 [长任务契约](/agent/long-tasks/)（PM2 检测 / 熔断 / checkpoint）。
+`backfill body` 把历史邮件正文双写到 SQLite（v4 SSoT；默认仅处理已镜像到 Notion 的邮件，加 `--include-unmirrored` 可纳入 `skipped` / 无 Notion 页的邮件）；`backfill metadata` 补 `to`/`cc`/`sender_name`/`is_important`（不动 body），`--source notion`（默认，快）反拉 Notion page properties，`--source applescript`（慢，需停 pm2）走 AppleScript 拿完整 MIME 头解析。两者都是长任务，遵循 [长任务契约](/agent/long-tasks/)（PM2 检测 / 熔断 / checkpoint）。
 
 ```bash
 # ✏️ dry-run 回填某区间正文
@@ -268,7 +268,7 @@ mailagent -o json debug mail-structure | jq '.data'
 ```
 
 :::caution[EWS 关停]
-`debug applescript-fetch` 与 DavMail / EWS 链路：生产主路径走 DavMail 6.7 桥 EWS，**EWS 2026-10-01 关停**。详见 [`roadmap-post-cutover.md` §5.1](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md)。AppleScript fallback 不受影响。
+`debug applescript-fetch` 与 DavMail / EWS 链路：生产主路径走 DavMail 桥 EWS，**EWS 2026-10-01 起默认阻断、2027-04-01 完全退役**。迁移步骤见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript fallback 不受影响。
 :::
 
 ## `project-progress` — 项目周报同步外挂
@@ -388,10 +388,29 @@ contact backfill [--rescan/--calibrate-only/--batch-size N/--dry-run]   ✏️
 mailagent -o json contact backfill --dry-run | jq '.data'
 ```
 
+## `davmail` — DavMail OAuth 授权（stdin 安全传回调）
+
+```
+davmail auth-start
+davmail auth-complete                     ✏️  (从 stdin 读取回调 URL / 授权码)
+```
+
+读取当前 `davmail.properties`（兼容 EWS 与 `O365Graph` / `enableOidc`），`auth-start` 生成授权 URL，`auth-complete` 从 stdin 读回调交换 refresh token、加密写入 `token.dat` 并立即跑 IMAP LOGIN 验通。回调与授权码不经 CLI 参数传递，避免出现在进程表 `ps` 里。
+
+```bash
+mailagent -o json davmail auth-start | jq '.data.authorize_url'
+printf '%s\n' '<callback-url-or-code>' | mailagent -o json davmail auth-complete | jq '.data'
+```
+
+## 顶层守护进程入口
+
+- `mailagent serve`：启动长驻同步与托管守护服务（等价于 `python3 main.py`；启动早期跑 DB 完整性检查与 24h `VACUUM INTO` 备份）。
+- `mailagent serve-api`：启动本机 FastAPI 后端（默认 `127.0.0.1:8200`）。
+
 ## 深入了解
 
 - [全局 flag 与输出格式](/agent/output-formats/) — JSON wrapper / label+key / NDJSON
 - [退出码契约](/agent/exit-codes/) — batch partial_failure / pm2 conflict
 - [长任务契约](/agent/long-tasks/) — backfill / init / resync batch
 - [写命令鉴权契约](/agent/auth/) — ✏️ 命令的 token 要求
-- 完整命令表：[`cli-reference.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md) · 命令树 spec：[`agent-cli-rfc.md` §4](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)
+- JSON Schema 契约目录：[`docs/cli-schema/`](https://github.com/ChenyqThu/MailAgent/tree/main/docs/cli-schema)

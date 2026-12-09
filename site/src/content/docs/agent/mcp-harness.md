@@ -150,7 +150,4 @@ mailagent email flag "$ID" --is-flagged --api-key "$KEY" -o json
 
 ## 深入了解
 
-- [`docs/reference/llm-agent/agent-harness-kos.md`](https://github.com/)（harness ship 状态 + KOS 三层 PR 拆分）
-- [`docs/reference/llm-agent/kos-integration-design.md`](https://github.com/)（KOS client / producer / consumer / error 矩阵）
-- [`docs/reference/remote-chat-report/remote-chat-report-architecture.md`](https://github.com/)（B-pure-unified：ChatPlatform / serve-api / 鉴权两条腿）
 - 同站：[写命令鉴权契约](/agent/auth/) · [JSON Schema 契约](/agent/json-schema/) · [命令组参考](/agent/commands/)

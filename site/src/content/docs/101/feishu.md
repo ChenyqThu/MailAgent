@@ -114,4 +114,4 @@ pm2 restart mail-sync
 
 ---
 
-> 深入了解：[飞书对话架构](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/im-feishu-chat.md) · [通知卡片回调契约](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/integrations/openclaw-callback-guide.md)
+> 深入了解：[Webhook / Redis 集成](/agent/webhook-redis/) · [命令组参考](/agent/commands/)

@@ -12,7 +12,7 @@ webhook-server 是部署在远程 VPS 上的一个 FastAPI 服务（端口 `8100
 :::danger[EWS 2026-10-01 关停 —— 迁移警告]
 webhook-server 触发的所有 Mail.app 写操作（建草稿 / 改 flag / 归档），在生产 davmail 模式下最终落到 **DavMail 6.7 经 EWS 桥接 Exchange**。Microsoft 已公布 **Exchange Web Services for Office 365 于 2026-10-01 关停**，DavMail 6.7 main 仍依赖 EWS、Graph 路线图（[Issue #404](https://github.com/mguessan/davmail/issues/404)）未 merge。
 
-关停后的双轨应对方案（Path A: DavMail Graph 模式 / Path B: 原生 Graph SDK 重写）见 **`docs/reference/architecture/roadmap-post-cutover.md` §5.1**。AppleScript fallback 路径始终可用，作为 last-resort 兜底。
+迁移步骤与 `O365Graph` 配置见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript fallback 路径始终可用，作为 last-resort 兜底。
 :::
 
 ## 服务信息
@@ -213,7 +213,4 @@ curl -s https://<webhook-host>/admin/stats -H "X-Webhook-Token: $WEBHOOK_SECRET"
 
 ## 深入了解
 
-- [`docs/reference/integrations/webhook-api.md`](https://github.com/)（全部 endpoint + 字段表 + 调用样例）
-- [`docs/reference/integrations/openclaw-callback-guide.md`](https://github.com/)（飞书卡片回调开发指南 + `create_reply_draft.sh` 参数）
-- [`docs/reference/architecture/roadmap-post-cutover.md`](https://github.com/) §5.1（EWS 2026-10 关停双轨方案）
-- 同站：[SSE 事件流](/agent/sse/) · [运维 / 健康检查](/agent/ops/)
+- 同站：[SSE 事件流](/agent/sse/) · [运维 / 健康检查](/agent/ops/) · [飞书通知与对话](/101/feishu/)

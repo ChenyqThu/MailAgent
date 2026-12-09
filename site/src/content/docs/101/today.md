@@ -47,4 +47,4 @@ MailAgent 每天做的大部分事——分类邮件、跟进事项、生成报�
 - **审批卡上的操作不想马上决定？** 可以先不处理，它会一直留在「等你拍板」里，直到你处理或它过期。
 - **待回邮件一直不消失？** 检查它是不是还没被标为已读或已处理，或者用「无需回复」把它移出这个列表。
 
-> 深入了解：[`docs/reference/notify-center/notification-center.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/notify-center/notification-center.md) §1.1（今日与通知中心的划界）。
+> 深入了解：[通知中心](/101/notifications/) · [权限与审批](/101/approvals/)

@@ -145,4 +145,3 @@ curl -H "Authorization: Bearer mak_…" -H 'Content-Type: application/json' \
 - [MCP 接入与 skill pack](/agent/mcp-setup/) — `mailagent-mcp` 启动 + Claude 配置 + skill pack 自检
 - [写命令鉴权契约](/agent/auth/) — CLI 侧的读写分权（与 Skill key 是两套独立鉴权）
 - [JSON Schema 契约](/agent/json-schema/) — wrapper object 字段语义
-- 设计真源：[`docs/reference/llm-agent/skill-delivery-api.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/skill-delivery-api.md)

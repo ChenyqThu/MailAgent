@@ -56,7 +56,3 @@ description: 报告 Agent 每天、每周、每月自动生成一份结构化的
 - **开了开关，第二天没看到？** 确认总开关和团队页里对应 agent 都已启用；想立刻验证就用「立即运行」。
 - **某天没什么重要邮件？** 内容会是空态（比如「这段时间无需特别关注的邮件」），这是正常情况。
 - **措辞想改？** 在团队页对应 agent 的配置面板里改提示词，下次生成即生效。
-
----
-
-> 深入了解：[Agent 系统设计文档](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/remote-chat-report/report-agent-prd.md)

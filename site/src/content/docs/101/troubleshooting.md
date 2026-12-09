@@ -23,6 +23,37 @@ MailAgent 使用 Apple Developer ID 签名并经过公证，正常下载安装�
 
 大邮箱在版本升级后，数据库结构迁移可能需要一段时间，属正常现象——请等待完成，不要中途强制退出。如果长时间（超过几分钟）没有进展，可以退出重启一次；仍未恢复的，从设置里导出诊断包（见下方「怎么排查更深的问题」）附在反馈里。
 
+### 启动时弹出「数据库校验失败」
+
+`mailagent serve` 启动早期会以 24 小时节流对 `sync_store.db`、`agent_config.db` 与 `ai_chat.db` 执行 `PRAGMA quick_check`；校验通过后用 `VACUUM INTO` 向 `<DATA_ROOT>/data/backups/` 写入滚动快照（`<stem>-YYYYMMDD-HHMMSS.db`）。一旦任一关键库校验失败，后端会写 `data/db_integrity_failure.json` 并拒绝启动（**不做备份也不轮转**，以保住最后的好备份）。
+
+从源码目录可直接运行一键恢复脚本（先退出 `MailAgent.app` 或执行 `pm2 stop mail-sync`）：
+
+```bash
+# 查看可用备份
+./scripts/restore-db-backup.sh --list --stem sync_store
+# 先校验备份并预览步骤（不改文件）
+./scripts/restore-db-backup.sh --stem sync_store --dry-run
+# 执行恢复（自动留底损坏库、清理 -wal/-shm、校验 quick_check 并清理 marker）
+./scripts/restore-db-backup.sh --stem sync_store
+```
+
+如需手动执行（打包 App 的 `DATA_ROOT` 为 `~/Library/Application Support/mailagent-frontend/`；从源码运行则为仓库根目录）：
+
+```bash
+# 0) 确认 MailAgent.app 已退出或 pm2 stop mail-sync，没有进程持有数据库
+# 1) 留底损坏库，并删除属于坏库的 -wal / -shm（VACUUM INTO 备份是独立单文件，不能重放旧 WAL）
+mv "<DATA_ROOT>/data/sync_store.db" "<DATA_ROOT>/data/sync_store.db.corrupt"
+rm -f "<DATA_ROOT>/data/sync_store.db-wal" "<DATA_ROOT>/data/sync_store.db-shm"
+# 2) 复制最近一份备份并验证完整性
+cp "<DATA_ROOT>/data/backups/sync_store-<时间戳>.db" "<DATA_ROOT>/data/sync_store.db"
+sqlite3 "<DATA_ROOT>/data/sync_store.db" "PRAGMA quick_check"   # 期望输出: ok
+# 3) 清除失败 marker 后重启 App / mail-sync（备份点之后的邮件会增量补齐）
+rm -f "<DATA_ROOT>/data/db_integrity_failure.json"
+```
+
+`agent_config.db` 与 `ai_chat.db` 同理（将 `sync_store` 替换为 `agent_config` 或 `ai_chat`）。
+
 ## 邮件后端
 
 ### macOS：Mail.app 自动化被拒 / 提示「自动化权限被拒」
@@ -134,7 +165,7 @@ KOS 是一个跨来源的知识库，把邮件语料、个人笔记、产品知�
 | **跟进 Agent** | 事项里的只读助手，定期检索证据后以「提案」形式给出更新建议，不会自己直接修改事项。 |
 
 :::note[EWS 关停提醒]
-DavMail 当前通过 EWS 桥接 Exchange。微软已宣布 EWS 将**自 2026-10-01 起默认阻断、2027-04-01 完全退役**，届时 DavMail 当前路径将不可用。macOS 的 AppleScript 路径与 Windows 的本机 Outlook 路径不依赖 EWS，不受影响。
+DavMail 当前通过 EWS 桥接 Exchange。微软已宣布 EWS 将**自 2026-10-01 起默认阻断、2027-04-01 完全退役**，届时 DavMail 当前路径将不可用。macOS 的 AppleScript 路径与 Windows 的本机 Outlook 路径不依赖 EWS，不受影响。详见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 :::
 
 > 还没解决？到 [GitHub Issues](https://github.com/ChenyqThu/MailAgent/issues) 反馈，附上导出的诊断包会更快定位。

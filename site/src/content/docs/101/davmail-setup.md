@@ -201,10 +201,24 @@ DavMail 要先于 mail-sync 起来。两个都交给 PM2 并 `pm2 save` 后，�
 
 > 备选守护方式：DavMail 6.7 自带的 `davmail` 启动脚本（`davmail <properties 路径> -notray`）或社区 Docker 镜像也能跑，但 PM2 守护 native `java` 进程是本项目验证过的稳定方式。
 
+## EWS 关停与 Graph 迁移说明
+
+微软已宣布 Exchange Online 的 EWS 协议**自 2026-10-01 起默认阻断、2027-04-01 完全退役**。macOS 的 AppleScript 路径与 Windows 的本机 Outlook 路径不依赖 EWS，可随时作兜底；使用 DavMail 的用户需切往 Graph 路径（DavMail 6.8+ `O365Graph`）。
+
+- **DavMail 6.8+ 配置变更**：6.8 起协议键（`davmail.mode`）与认证键（`davmail.authentication`）拆分。旧格式 `davmail.mode=O365Manual` 在升级后靠 legacy fallback 维持 EWS 行为，但一旦切换为 `O365Graph`，**必须显式补全 `davmail.authentication`**，否则会落回无认证器分支：
+  ```properties
+  davmail.mode=O365Graph
+  davmail.authentication=O365Manual
+  davmail.enableOidc=false
+  ```
+  设 `davmail.enableOidc=false` 会沿用 v1 `/oauth2/authorize` + `resource=https://graph.microsoft.com`，保留 Outlook 桌面 `client_id` 与 `urn:ietf:wg:oauth:2.0:oob` 流程，无需租户管理员额外做 IT 应用审批。
+- **切换前上游核验红线**：确认所用 DavMail 构建的 `O365Token.java::refreshToken()` 在 `enableOidc=false` 分支按 `Settings.isGraphEnabled()` 传入 `getGraphUrl()`（未修复版本硬编码 `Settings.getOutlookUrl()`，导致约 1 小时首次刷新后换回 EWS token 并触发 `setJsonToken` 清空 `token.dat`）。验证新版本时**必须使用独立端口与独立 `tokenFilePath` 影子实例**，避免破坏生产 `token.dat`。
+- **迁移成本与数据连续性**：EWS 与 Graph 的存储令牌互不兼容，**正向迁移与回切均需重新完成一次交互式 OAuth**（`mailagent davmail auth-start` / `auth-complete` 或前台授权）。但本地 SQLite 邮件**无需全量重新同步**：Graph 侧 `imapUid` 仍映射 MAPI `0x0e23` 且 `UIDVALIDITY` 固定为 `1`，既有 `email_metadata.imap_uid` 保持有效。
+
 ## 接下来
 
 DavMail 跑通后，下一步是 **[应用内首次配置](/101/onboarding/)** —— 在 App 里填好密钥、选好 AI 后端，就可以开始日常使用了。
 
 ---
 
-> 深入了解：[（开发者）从源码运行后端](/101/install-backend/) · [架构内核（Sprint 16 双后端）](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/architecture-internals.md) · [EWS 关停迁移路线图 §5.1](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md)
+> 深入了解：[（开发者）从源码运行后端](/101/install-backend/) · [运维 / 健康检查](/agent/ops/)

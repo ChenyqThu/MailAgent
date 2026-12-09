@@ -218,4 +218,4 @@ Once the backend is ready, the next step is to load your historical email: **[In
 
 ---
 
-> Learn more: [README Quick Start](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [Full CLI Command Reference](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md) · [DavMail and the Architecture Core](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/architecture-internals.md)
+> Learn more: [README Quick Start](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [Command Group Reference](/agent/commands/) · [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/)

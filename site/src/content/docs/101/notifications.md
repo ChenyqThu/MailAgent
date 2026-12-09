@@ -49,5 +49,3 @@ MailAgent 在后台做的事很多：同步邮件、跑 AI 分类、执行自定
 - **通知中心和灵动岛通知是一回事吗？** 不是。[灵动岛](/101/ping-island/)是一个可选的独立增强，展示重要邮件的即时提醒；通知中心是应用内置、始终可用的持久化通知面，覆盖的信源也更广。两者可以同时开着。
 - **标记已处理的通知还能找回来吗？** 面板的「已处理」历史里能看到，不会被删除。
 - **为什么有些通知没有恢复提示？** 少数信源（比如外部服务的授权失败）目前只在出问题时发一条，没有对应的「已恢复」信号；读到之后铃铛角标会清掉，条目本身需要在面板里手动标记已处理。
-
-> 深入了解：[`docs/reference/notify-center/notification-center.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/notify-center/notification-center.md)。

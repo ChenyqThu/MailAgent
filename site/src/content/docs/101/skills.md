@@ -49,4 +49,4 @@ MailAgent 里，AI 的每一类能力都打包成一个「技能」（Skill）�
 
 ---
 
-> 深入了解：[Capability & Context Foundation](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/capability-context-foundation.md)。
+> 深入了解：[Skill Delivery API](/agent/skill-delivery/) · [MCP 接入与 skill pack](/agent/mcp-setup/)

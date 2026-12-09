@@ -70,4 +70,4 @@ Connectors 页的每条连接都能看到：授权范围、令牌有效期、上
 
 ---
 
-> 深入了解：[权限与审批](/101/approvals/) · [MCP 外部连接架构](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/mcp-connectors.md)
+> 深入了解：[权限与审批](/101/approvals/) · [MCP 接入与 skill pack](/agent/mcp-setup/)

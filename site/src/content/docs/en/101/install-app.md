@@ -69,4 +69,4 @@ On both platforms, the App checks for updates about 10 seconds after launch, the
 
 ---
 
-> Learn more: [Packaging and Release](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/packaging/packaging-release.md)
+> Learn more: [Updates, Upgrades, and Uninstalling](/en/101/updates/)

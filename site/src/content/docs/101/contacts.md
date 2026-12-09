@@ -49,5 +49,3 @@ description: 从往来邮件与会议自动建档，按邮箱归并成人；档�
 - **身份判据只有邮箱**：合并、建档都按归一化后的邮箱地址判断，姓名相同不会被自动当成同一个人（避免误并同名人）。
 - **暂不支持手工创建没有邮箱的联系人**：通讯录只收有邮件往来的地址；要提前登记一个还没通过邮件联系过的人，暂时做不到。
 - 合并操作没有一键撤销，请先看清预览结果再确认。
-
-> 深入了解：[`docs/reference/contacts/contact-directory.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/contacts/contact-directory.md)。

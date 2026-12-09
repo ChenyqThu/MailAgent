@@ -11,7 +11,7 @@ description: "mailagent CLI 的 docs/cli-schema 目录、schema_version、wrappe
 
 ## schema 目录在哪
 
-契约文件落在仓库的 [`docs/cli-schema/`](https://github.com/) 目录（与 CLI 源码同仓），共 **56 个文件**：1 个通用结构 `_common.schema.json` + 1 个 `error-codes.md` + 54 个命令级 `<command>.schema.json`。每个 schema 都是标准 JSON Schema（带 `$schema` / `required` / `enum` / `additionalProperties: false`），可直接喂给任意 JSON Schema 校验器。
+契约文件落在仓库的 [`docs/cli-schema/`](https://github.com/ChenyqThu/MailAgent/tree/main/docs/cli-schema) 目录（与 CLI 源码同仓），共 **56 个文件**：1 个通用结构 `_common.schema.json` + 1 个 `error-codes.md` + 54 个命令级 `<command>.schema.json`。每个 schema 都是标准 JSON Schema（带 `$schema` / `required` / `enum` / `additionalProperties: false`），可直接喂给任意 JSON Schema 校验器。
 
 ```
 docs/cli-schema/
@@ -211,6 +211,4 @@ CI 校验应指向一个 `--db-path` 临时 seed 库（带几封测试邮件）�
 
 ## 深入了解
 
-- [`docs/reference/cli/agent-cli-rfc.md`](https://github.com/) §7（JSON Schema 标准 + `docs/cli-schema/` placeholder 清单）
-- [`docs/reference/cli/cli-reference.md`](https://github.com/) §JSON Schema 契约
 - 同站：[全局 flag 与输出格式](/agent/output-formats/) · [退出码契约](/agent/exit-codes/) · [命令组参考](/agent/commands/)

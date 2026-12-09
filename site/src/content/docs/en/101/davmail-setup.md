@@ -203,10 +203,24 @@ The refresh token in `token.dat` is valid for 90 days by default and DavMail ren
 
 > Alternative daemon methods: DavMail 6.7's bundled `davmail` launcher script (`davmail <properties path> -notray`) or the community Docker image also work, but daemonizing the native `java` process with PM2 is the method validated in this project.
 
+## EWS Shutdown and Graph Migration
+
+Microsoft has announced that Exchange Web Services (EWS) for Exchange Online is **blocked by default starting 2026-10-01 and fully retired on 2027-04-01**. The macOS AppleScript path and Windows native-Outlook path do not use EWS and always remain available as fallbacks; DavMail users must migrate to the Graph path (DavMail 6.8+ `O365Graph`).
+
+- **DavMail 6.8+ configuration split**: Starting in 6.8, protocol (`davmail.mode`) and authentication (`davmail.authentication`) are separate properties. Existing `davmail.mode=O365Manual` configs remain on EWS via legacy fallback when upgrading the jar, but switching `mode` to `O365Graph` requires setting **`davmail.authentication` explicitly**:
+  ```properties
+  davmail.mode=O365Graph
+  davmail.authentication=O365Manual
+  davmail.enableOidc=false
+  ```
+  Keeping `davmail.enableOidc=false` routes through the v1 `/oauth2/authorize` endpoint with `resource=https://graph.microsoft.com`, preserving the Outlook desktop `client_id` + `urn:ietf:wg:oauth:2.0:oob` flow without requiring tenant-wide IT admin consent.
+- **Pre-cutover upstream check**: Before switching production, verify that your DavMail build's `O365Token.java::refreshToken()` sends `Settings.getGraphUrl()` when `enableOidc=false` (unpatched builds hardcoded `Settings.getOutlookUrl()`, which swaps in an EWS token on the first ~1h refresh and causes `setJsonToken` to wipe `token.dat`). Always test candidate builds in a **shadow instance with separate ports and an isolated `tokenFilePath`**.
+- **Migration cost & local data continuity**: EWS and Graph tokens are mutually incompatible, so **both cutting over and rolling back require one interactive OAuth pass** (`mailagent davmail auth-start` / `auth-complete` or foreground login). However, **no full local email resync is needed**: DavMail Graph still maps `imapUid` to MAPI `0x0e23` with `UIDVALIDITY=1`, so existing `email_metadata.imap_uid` values remain valid.
+
 ## Next up
 
 Once DavMail is working, the next step is **[In-App First-Time Setup](/en/101/onboarding/)**—fill in your keys, choose an AI backend inside the App, and you're ready for daily use.
 
 ---
 
-> Learn more: [(Developer) Run the Backend from Source](/en/101/install-backend/) · [Architecture Core (Sprint 16 dual-backend)](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/architecture-internals.md) · [EWS Shutdown Migration Roadmap §5.1](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md)
+> Learn more: [(Developer) Run the Backend from Source](/en/101/install-backend/) · [Ops & Health Checks](/agent/ops/)

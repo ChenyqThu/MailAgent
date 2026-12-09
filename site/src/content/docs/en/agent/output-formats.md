@@ -189,4 +189,3 @@ python -m jsonschema --instance /tmp/out.json docs/cli-schema/email-get.schema.j
 - [Exit-Code Contract](/agent/exit-codes/) — `error.code` ↔ exit-code mapping
 - [Write-Command Authentication Contract](/agent/auth/) — `--dry-run` skipping auth, list of read/write commands
 - [Long-Task Contract](/agent/long-tasks/) — partial_failure / NDJSON trailing `_meta.failed`
-- Schema spec: [`agent-cli-rfc.md` §5.1 / §5.5 / §7](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)

@@ -57,7 +57,3 @@ MailAgent 让 AI 替你做事，但每一件「动手」的事都先经过一道
 - **今日**——「等你拍板」一节汇总当天所有待处理的审批，回应方式有三种：直接执行、改了参数再执行，或者写一句回复。
 - **通知中心**——铃铛图标下的通知面板会收录待处理的审批。
 - **飞书**——需要审批的操作会以按钮卡片的形式发到你的飞书私聊，点一下就能放行，不用打开应用。
-
----
-
-> 深入了解：[服务层与写操作架构](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/service-layer-architecture.md)

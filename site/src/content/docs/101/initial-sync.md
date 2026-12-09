@@ -103,4 +103,4 @@ sqlite3 data/sync_store.db \
 
 ---
 
-> 深入了解：[README 初始化同步](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [CLI 命令全表](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md)
+> 深入了解：[README](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [命令组参考](/agent/commands/)

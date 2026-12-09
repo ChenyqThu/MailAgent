@@ -66,7 +66,7 @@ MailAgent 对每封已处理的邮件都会生成一份回复建议，存在本�
 :::
 
 :::note[EWS 关停提醒]
-DavMail 目前经 Exchange Web Services（EWS）桥接 Exchange。微软计划自 **2026-10-01** 起默认阻断 EWS，2027-04-01 完全退役。迁移进展详见 [`roadmap-post-cutover.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md) §5.1。
+DavMail 目前经 Exchange Web Services（EWS）桥接 Exchange。微软计划自 **2026-10-01** 起默认阻断 EWS，2027-04-01 完全退役。迁移步骤见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 :::
 
 ## 常见疑问

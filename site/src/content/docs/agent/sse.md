@@ -180,6 +180,6 @@ es.addEventListener('mailagent', (e) => {
 
 ## 深入了解
 
-- [`docs/reference/integrations/sse-events.md`](https://github.com/)（事件流完整规格）
+- 事件发布源码：[`src/events/publisher.py`](https://github.com/ChenyqThu/MailAgent/blob/main/src/events/publisher.py)
 - [Webhook / Redis 集成](/agent/webhook-redis/)（远程 webhook-server + Notion Automation 链路）
 - [运维 / 健康检查](/agent/ops/)（用读命令对账漏掉的事件）

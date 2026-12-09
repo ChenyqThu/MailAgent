@@ -135,4 +135,3 @@ MAILAGENT_CLI_ALLOW_UNAUTH_WRITES=true mailagent email flag 53675 --is-read
 - [自动化环境安装与配置](/agent/setup/) — `MAILAGENT_CLI_API_KEY` 注入
 - [退出码契约](/agent/exit-codes/) — `4` / `E_AUTH_FAILED`
 - [命令组参考](/agent/commands/) — 各写命令的 flag
-- 鉴权 spec：[`agent-cli-rfc.md` §5.3](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md) · [`cli-reference.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md)

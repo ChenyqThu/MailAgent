@@ -53,4 +53,4 @@ PING_ISLAND_ENABLED=false
 
 ---
 
-> 深入了解：[权限与审批](/101/approvals/) · [今日](/101/today/) · [通知中心](/101/notifications/) · [ping-island 插件文档](https://github.com/ChenyqThu/MailAgent/blob/main/frontend/ISLAND-PLUGIN.md)
+> 深入了解：[权限与审批](/101/approvals/) · [今日](/101/today/) · [通知中心](/101/notifications/)

@@ -187,4 +187,3 @@ python -m jsonschema --instance /tmp/out.json docs/cli-schema/email-get.schema.j
 - [退出码契约](/agent/exit-codes/) — `error.code` ↔ 退出码映射
 - [写命令鉴权契约](/agent/auth/) — `--dry-run` 跳过鉴权、读/写命令清单
 - [长任务契约](/agent/long-tasks/) — partial_failure / NDJSON 末行 `_meta.failed`
-- schema spec：[`agent-cli-rfc.md` §5.1 / §5.5 / §7](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)

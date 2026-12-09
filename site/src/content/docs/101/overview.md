@@ -65,4 +65,4 @@ DavMail 目前经 Exchange Web Services（EWS）访问 Exchange Online。微软�
 
 ---
 
-> 深入了解项目全貌与架构：[README](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [架构总览 ARCHITECTURE.md](https://github.com/ChenyqThu/MailAgent/blob/main/ARCHITECTURE.md)
+> 深入了解项目全貌：[README](https://github.com/ChenyqThu/MailAgent/blob/main/README.md)

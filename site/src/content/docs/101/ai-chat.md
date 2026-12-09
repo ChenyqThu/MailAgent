@@ -60,7 +60,3 @@ AI 正在回答（包括停在等你审批的时候）不必等它说完。这�
 ## 出错时怎么办
 
 对话回复失败，「响应出错」后面会跟着具体原因——HTTP 状态码和服务商返回的信息，而不是一句笼统的失败提示。同样的原因也会写进后端日志 `ai-gateway.log`，方便进一步排查（配置服务商与模型的细节见 [模型与服务商](/101/models/)）。
-
----
-
-> 深入了解：[AI SDK Gateway 架构](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/ai-sdk-gateway-architecture.md)

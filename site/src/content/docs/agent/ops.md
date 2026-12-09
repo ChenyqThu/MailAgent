@@ -164,12 +164,30 @@ mailagent llm stats --days 7 -o json | jq '.data.cost.cache_hit_rate_pct'
 ## EWS 2026-10-01 关停 —— 运维必知
 
 :::danger[关键死线]
-生产 davmail 模式下，所有 Mail.app 写操作经 **DavMail 6.7 → EWS 桥接 Exchange**。Microsoft 已公布 **Exchange Web Services for Office 365 于 2026-10-01 关停**，DavMail 6.7 仍依赖 EWS、Graph 路线图（[Issue #404](https://github.com/mguessan/davmail/issues/404)）未 merge。
+生产 davmail 模式下，Mail.app 写操作与邮件同步经 **DavMail → EWS 桥接 Exchange**。Microsoft 已公布 **Exchange Web Services for Office 365 自 2026-10-01 起默认阻断、2027-04-01 完全退役**。
 
-双轨应对（Path A: DavMail Graph 模式 / Path B: 原生 Graph SDK 重写）+ DavMail OAuth token 监控（token.dat 过期最致命）+ EWS throttling burst 监控见 **`docs/reference/architecture/roadmap-post-cutover.md` §5.1**。AppleScript fallback 始终可用作 last-resort 兜底。
+切往 DavMail 6.8+ Graph 模式需在 `davmail.properties` 同时配 `davmail.mode=O365Graph`、`davmail.authentication=O365Manual` 与 `davmail.enableOidc=false`，并预先用独立端口 + 独立 `tokenFilePath` 影子实例核验 `O365Token.java::refreshToken()` 已传 `getGraphUrl()`（防 1 小时刷新后清空 `token.dat`）。切换与回切均需重走交互式 OAuth，但本地 SQLite `imap_uid`（MAPI `0x0e23`、`UIDVALIDITY=1`）无需全量重同步。详见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript（macOS）与本机 Outlook（Windows）路径不受 EWS 关停影响。
 :::
 
 运维侧已知风险点：cutover 当天曾因 mail-sync 反复 probe `SELECT INBOX` 触发 EWS searchMessages throttling 死锁（已改 `NOOP` probe，8.5s→150ms）。日志里出现 `EWSThrottlingException: The server cannot service this request right now` 即 throttling 信号。
+
+## 数据库自动备份与损坏恢复
+
+`mailagent serve` 启动早期会以 24 小时节流对 `sync_store.db` / `agent_config.db` / `ai_chat.db` 跑 `PRAGMA quick_check` 并通过 `VACUUM INTO` 滚动备份到 `<DATA_ROOT>/data/backups/`；校验失败时写 `data/db_integrity_failure.json` 并 fail-fast 退出（不覆盖好备份）。
+
+仓库自带恢复与巡检脚本：
+
+```bash
+# 查看服务与死信概览（PM2 + sync_store 状态分布）
+./scripts/health-check.sh
+
+# 列出与预检可用 VACUUM INTO 备份，再恢复损坏库（自动留底 .corrupt 并清理 -wal/-shm 与 marker）
+./scripts/restore-db-backup.sh --list --stem sync_store
+./scripts/restore-db-backup.sh --stem sync_store --dry-run
+./scripts/restore-db-backup.sh --stem sync_store
+```
+
+详见用户向恢复步骤 [故障排查 FAQ：数据库校验失败](/101/troubleshooting/#启动时弹出数据库校验失败)。
 
 ## 巡检脚本骨架
 
@@ -203,7 +221,4 @@ echo "::OK:: health pass"
 
 ## 深入了解
 
-- [`docs/reference/cli/cli-reference.md`](https://github.com/)（admin 命令明细 + 典型 agent 调用样例）
-- [`docs/reference/ops/backend-service-e2e-runbook.md`](https://github.com/)（写操作三传输端真机验收 + 迁移监控 SQL）
-- [`docs/reference/architecture/roadmap-post-cutover.md`](https://github.com/) §5.1（EWS 关停双轨方案 + 监控告警）
-- 同站：[退出码契约](/agent/exit-codes/) · [长任务契约](/agent/long-tasks/) · [SSE 事件流](/agent/sse/)
+- 同站：[命令组参考](/agent/commands/) · [退出码契约](/agent/exit-codes/) · [长任务契约](/agent/long-tasks/) · [SSE 事件流](/agent/sse/)

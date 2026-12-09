@@ -92,4 +92,4 @@ batch 命令的 `6` / `7` / `9` 是你想自己处理的结果，不是脚本该
 - [全局 flag 与输出格式](/agent/output-formats/) — `error.code` / `status` / wrapper 结构
 - [长任务契约](/agent/long-tasks/) — `6` / `7` / `8` / `9` 的来龙去脉 + checkpoint resume
 - [写命令鉴权契约](/agent/auth/) — `4` 的成因与规避
-- 全表 spec：[`error-codes.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/cli-schema/error-codes.md) · [`agent-cli-rfc.md` §5.2](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)
+- 错误码表：[`error-codes.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/cli-schema/error-codes.md)

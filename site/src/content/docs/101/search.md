@@ -103,4 +103,4 @@ AI 会把你的话翻译成精确的搜索条件，必要时多轮缩小或放�
 
 ---
 
-> 深入了解（含完整 DSL 语法、日期归一、跨语言契约）：[搜索查询语法规格](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/search/search-query-syntax.md)
+> 深入了解（含完整 DSL 语法、列级与附件检索、日期归一与覆盖提示）：[搜索 DSL](/agent/search-dsl/)

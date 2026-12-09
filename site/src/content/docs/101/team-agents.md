@@ -79,7 +79,3 @@ Web 能力卡有三档：关闭、域名门控（只有命中你建立的域名�
 - **改了触发器为什么没生效？** 检查这条触发器本身是否启用——新增的触发器默认关闭。
 - **能不能让 Agent 完全不经确认地执行？** 可以为单个 Agent 单独配免卡白名单，但发送邮件、执行命令、安装技能、创建与修改自定义 Agent 这几类操作恒需确认，不能配成免卡。
 - **导入的 Agent 一进来就能跑吗？** 不会，导入后默认停用，需要你先确认启用。
-
----
-
-> 深入了解：[AI SDK Gateway 架构](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/ai-sdk-gateway-architecture.md)、[排程规则跨端契约](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/schedule-rule-contract.md)。

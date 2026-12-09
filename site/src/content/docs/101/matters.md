@@ -76,5 +76,3 @@ description: 把一件要推进的事变成一个对象——背景与目标、�
 - **干系人的姓名、组织信息来自通讯录**：改名、合并在通讯录里做，会同步更新到 TA 出现的所有事项；事项里只保存角色与备注这类只属于本事项的信息。
 - **关联资料不导出正文**：无论是查看、导出还是提案里的引用，资料库、邮件、外部文档本身才是内容的最终来源。
 - 被你拒绝过的资料或合并建议，在没有实质新证据前不会重复出现。
-
-> 深入了解：[`docs/reference/matters/matters-architecture.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/matters/matters-architecture.md)。

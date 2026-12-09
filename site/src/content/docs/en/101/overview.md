@@ -65,4 +65,4 @@ DavMail currently accesses Exchange Online via Exchange Web Services (EWS). Micr
 
 ---
 
-> Learn more about the full project and its architecture: [README](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [Architecture Overview ARCHITECTURE.md](https://github.com/ChenyqThu/MailAgent/blob/main/ARCHITECTURE.md)
+> Learn more about the full project: [README](https://github.com/ChenyqThu/MailAgent/blob/main/README.md)

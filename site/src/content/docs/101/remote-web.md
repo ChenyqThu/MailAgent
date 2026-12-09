@@ -56,7 +56,3 @@ description: 离开 Mac 时，用浏览器访问同一套邮箱、今日与报�
 - **打不开 / 一直转圈？** 先确认 Mac 开着且联网，本机 API 服务和隧道都在跑。
 - **登录被拒？** 确认用的是你在访问控制里放行的那个账号。
 - **手机上看着不像 App？** 用 Safari 打开后走「添加到主屏幕」，从主屏图标启动才是全屏体验。
-
----
-
-> 深入了解：[远程 Web 部署手册](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/web-remote/v2-deployment-runbook.md)

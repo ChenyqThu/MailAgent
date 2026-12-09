@@ -66,4 +66,4 @@ description: 首启向导逐步走查——环境检测、选择邮件后端（D
 
 ---
 
-> 深入了解：[模型服务商体系](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/llm-provider-registry.md) · [同步历史邮件](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/sync/history-sync.md)
+> 深入了解：[模型与服务商](/101/models/) · [首次同步（CLI 方式）](/101/initial-sync/)

@@ -218,4 +218,4 @@ tail -f logs/sync.log                                # 日志里不应有 ERROR 
 
 ---
 
-> 深入了解：[README 快速开始](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [CLI 命令全表](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md) · [DavMail 与架构内核](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/architecture-internals.md)
+> 深入了解：[README 快速开始](https://github.com/ChenyqThu/MailAgent/blob/main/README.md) · [命令组参考](/agent/commands/) · [用 DavMail 接入企业邮箱](/101/davmail-setup/)

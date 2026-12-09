@@ -117,7 +117,7 @@ Key points:
 
 ## EWS Shutdown Migration Warning
 
-If your automation touches the email **fetch / send / calendar** path: the MailAgent production primary path runs **DavMail 6.7**, which bridges Exchange via **EWS**, and **EWS will be shut down on 2026-10-01**. At that point a migration to the Graph API path is required. See [`docs/reference/architecture/roadmap-post-cutover.md` §5.1](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md). The AppleScript fallback path is always available and is unaffected by EWS.
+If your automation touches the email **fetch / send / calendar** path: the MailAgent production primary path runs **DavMail**, which bridges Exchange via **EWS**, and **EWS will be blocked by default on 2026-10-01 and retired on 2027-04-01**. At that point a migration to the Graph API path is required; see [Connect Your Corporate Mailbox via DavMail — EWS Shutdown and Graph Migration](/en/101/davmail-setup/#ews-shutdown-and-graph-migration). The AppleScript fallback path is always available and is unaffected by EWS.
 
 ## Learn More
 
@@ -125,4 +125,3 @@ If your automation touches the email **fetch / send / calendar** path: the MailA
 - [Global Flags and Output Formats](/en/agent/output-formats/) — JSON wrapper / NDJSON / field conventions
 - [Exit-Code Contract](/agent/exit-codes/) — full 0–130 table + programmatic decisions
 - [Command Group Reference](/agent/commands/) — per-group synopsis + jq examples
-- Full design RFC: [`docs/reference/cli/agent-cli-rfc.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)

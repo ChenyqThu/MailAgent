@@ -111,4 +111,4 @@ mailagent --show-completion zsh
 
 - [全局 flag 与输出格式](/agent/output-formats/)
 - [写命令鉴权契约](/agent/auth/)
-- 安装 / 鉴权 spec：[`docs/reference/cli/cli-reference.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/cli-reference.md) · [`agent-cli-rfc.md` §5.4 / §6.5](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)
+- [命令组参考](/agent/commands/)

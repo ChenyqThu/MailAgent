@@ -115,7 +115,7 @@ esac
 
 ## EWS 关停迁移警示
 
-如果你的自动化触达邮件**抓取 / 发送 / 日历**链路：MailAgent 生产主路径走 **DavMail 6.7**，它通过 **EWS** 桥接 Exchange，而 **EWS 将于 2026-10-01 关停**。届时需迁移到 Graph API 路线。详见 [`docs/reference/architecture/roadmap-post-cutover.md` §5.1](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md)。AppleScript fallback 路径始终可用，不受 EWS 影响。
+如果你的自动化触达邮件**抓取 / 发送 / 日历**链路：MailAgent 生产主路径走 **DavMail**，它通过 **EWS** 桥接 Exchange，而 **EWS 自 2026-10-01 起默认阻断、2027-04-01 完全退役**。届时需迁移到 Graph API 路线，详见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript fallback 路径始终可用，不受 EWS 影响。
 
 ## 深入了解
 
@@ -123,4 +123,3 @@ esac
 - [全局 flag 与输出格式](/agent/output-formats/) — JSON wrapper / NDJSON / 字段约定
 - [退出码契约](/agent/exit-codes/) — 0–130 全表 + 脚本化判定
 - [命令组参考](/agent/commands/) — 每组 synopsis + jq 样例
-- 设计 RFC 全文：[`docs/reference/cli/agent-cli-rfc.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/cli/agent-cli-rfc.md)

@@ -106,4 +106,3 @@ MAILAGENT_AGENT_KEY=mak_… \
 
 - [Skill Delivery API](/agent/skill-delivery/) — scoped key 申请 + REST manifest / invoke + 5 skill 表
 - [MCP / Agent Harness 集成](/agent/mcp-harness/) — 前端 chat harness + CLI-as-MCP 草图
-- 设计真源：[`docs/reference/llm-agent/skill-delivery-api.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/skill-delivery-api.md)

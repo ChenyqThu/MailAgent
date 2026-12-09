@@ -53,7 +53,7 @@ MailAgent 把邮件、日历、事项、联系人与资料收进同一台本机�
 完整步骤见使用指南的 [安装桌面 App](https://mailagent.chenge.ink/101/install-app/) 与 [首次配置](https://mailagent.chenge.ink/101/onboarding/)。
 
 > [!IMPORTANT]
-> DavMail 目前经 Exchange Web Services（EWS）访问 Exchange Online。微软计划自 2026 年 10 月 1 日起默认阻断 EWS，2027 年 4 月 1 日完全退役。迁移进展见 [`roadmap-post-cutover.md`](./docs/reference/architecture/roadmap-post-cutover.md) §5.1。
+> DavMail 目前经 Exchange Web Services（EWS）访问 Exchange Online。微软计划自 2026 年 10 月 1 日起默认阻断 EWS，2027 年 4 月 1 日完全退役。迁移步骤与 `O365Graph` 配置见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](https://mailagent.chenge.ink/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 
 ## 从源码运行
 
@@ -77,7 +77,7 @@ pnpm install
 pnpm dev
 ```
 
-开发模式下，桌面 App 不托管后端进程，需要先按上面的方式启动两个后端服务。打包、签名与发布流程见 [`packaging-release.md`](./docs/reference/packaging/packaging-release.md)；命令行用法见 [`cli-reference.md`](./docs/reference/cli/cli-reference.md)。
+开发模式下，桌面 App 不托管后端进程，需要先按上面的方式启动两个后端服务。打包前自检可运行 `node frontend/scripts/packaging-preflight.mjs`（发布流水线见 [`.github/workflows/`](./.github/workflows/)）；命令行用法见 [官网命令组参考](https://mailagent.chenge.ink/agent/commands/)（或运行 `mailagent --help`）。
 
 ## 架构概览
 
@@ -93,15 +93,12 @@ SQLite：邮件正文与附件的唯一来源 · FTS5 全文索引 · 事项 · 
      桌面 App（macOS / Windows）· 远程网页 · 飞书 · MCP
 ```
 
-已读、旗标这类状态修改先写入 SQLite，再由后台异步派发到邮件服务器与 Notion；AppleScript 路径始终保留，作为紧急回切。详见 [`ARCHITECTURE.md`](./ARCHITECTURE.md) 与 [`architecture-internals.md`](./docs/reference/architecture/architecture-internals.md)。
+已读、旗标这类状态修改先写入 SQLite，再由后台异步派发到邮件服务器与 Notion；AppleScript 路径始终保留，作为紧急回切。
 
 ## 文档
 
-- **使用者**：[官网使用指南](https://mailagent.chenge.ink/101/overview/)，按「开始使用 → 每天的工作 → 工作对象 → AI 与 Agent → 连接与远程」组织。
-- **开发者**：[`CLAUDE.md`](./CLAUDE.md) 是项目索引，含文档地图与功能开关表；子系统的常青文档在 [`docs/reference/`](./docs/reference/)，例如：
-  - [服务层与写操作](./docs/reference/architecture/service-layer-architecture.md) · [AI Gateway](./docs/reference/llm-agent/ai-sdk-gateway-architecture.md) · [模型服务商](./docs/reference/llm-agent/llm-provider-registry.md)
-  - [事项](./docs/reference/matters/matters-architecture.md) · [通讯录](./docs/reference/contacts/contact-directory.md) · [资料库](./docs/reference/library/library-architecture.md) · [通知中心](./docs/reference/notify-center/notification-center.md)
-  - [外部连接（MCP）](./docs/reference/llm-agent/mcp-connectors.md) · [飞书对话](./docs/reference/llm-agent/im-feishu-chat.md) · [搜索语法](./docs/reference/search/search-query-syntax.md)
+- **使用者**：[官网使用指南](https://mailagent.chenge.ink/101/overview/)，按「开始使用 → 每天的工作 → 工作对象 → AI 与 Agent → 连接与远程」组织；故障排查与数据库恢复见 [故障排查 FAQ](https://mailagent.chenge.ink/101/troubleshooting/)。
+- **开发者与自动化**：[Agent 与 CLI 指南](https://mailagent.chenge.ink/agent/overview/)（含 [命令组参考](https://mailagent.chenge.ink/agent/commands/)、[搜索 DSL](https://mailagent.chenge.ink/agent/search-dsl/)、[运维巡检](https://mailagent.chenge.ink/agent/ops/)），以及仓内 [`CLAUDE.md`](./CLAUDE.md)、[`docs/cli-schema/`](./docs/cli-schema/) 与 [`tests/config/`](./tests/config/)。
 - **官网源码**：[`site/`](./site/)（Astro + Starlight，部署在 Cloudflare Pages）。
 
 ## 许可证

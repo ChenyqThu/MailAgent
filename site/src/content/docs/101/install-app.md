@@ -69,4 +69,4 @@ Windows 上推荐的邮件后端是本机**经典版 Outlook**（不是新版「
 
 ---
 
-> 深入了解：[打包与发布流程](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/packaging/packaging-release.md)
+> 深入了解：[更新、升级与卸载](/101/updates/)

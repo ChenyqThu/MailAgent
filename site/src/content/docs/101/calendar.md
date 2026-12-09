@@ -20,7 +20,7 @@ MailAgent 的日历把三类日程聚合到一张表：**邮箱日历**（Outloo
 :::
 
 :::note[EWS 关停提醒]
-日历同步经 DavMail 通过 EWS 桥接 Exchange。微软计划自 **2026-10-01** 起默认阻断 EWS，届时 DavMail 当前路径将不可用。迁移方案详见 [`roadmap-post-cutover.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/architecture/roadmap-post-cutover.md) §5.1。
+日历同步经 DavMail 通过 EWS 桥接 Exchange。微软计划自 **2026-10-01** 起默认阻断 EWS，届时 DavMail 当前路径将不可用。迁移步骤见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 :::
 
 ## 视图
@@ -95,4 +95,4 @@ Windows 上如果使用本机 Outlook 邮件后端（不经 DavMail），日历�
 - **同步按钮变灰、显示报错？** 多半是 DavMail 连接出了问题，参见[故障排查](/101/troubleshooting/)。
 - **想看的会议不在窗口里？** 默认只同步过去 30 天到未来 180 天，可以在设置里调整同步窗口。
 
-> 深入了解：日历模块的运维与数据模型见 [`docs/reference/calendar/calendar-ops.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/calendar/calendar-ops.md) 与 [`docs/reference/calendar/calendar-module-prd.md`](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/calendar/calendar-module-prd.md)。
+> 深入了解：命令行日历操作见 [命令组参考](/agent/commands/)。

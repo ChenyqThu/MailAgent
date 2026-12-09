@@ -44,7 +44,3 @@ MailAgent 不绑定某一家模型服务。你在设置里配置自己的服务�
 ## 报错时怎么查
 
 模型调用失败时，界面会显示具体原因，而不是一句笼统的「出错了」——HTTP 状态码和服务商返回的内容都会展示出来。同样的信息也写进了后端日志 `ai-gateway.log`，排查上游限流、密钥失效这类问题时可以直接翻这个文件。
-
----
-
-> 深入了解：[LLM Provider Registry](https://github.com/ChenyqThu/MailAgent/blob/main/docs/reference/llm-agent/llm-provider-registry.md)
