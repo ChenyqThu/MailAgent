@@ -86,6 +86,34 @@ function todayDateStr(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/** 「整个系列」且改了时间：把表单上的时刻（全天则是跨几天）套到主事件自己的日期上。
+ *  不挪日期：每周哪天开会由 RRULE 决定，把 DTSTART 挪到别的日子会让首场和规则对不上。 */
+function seriesTimesOnMasterDate(
+  master: { dtstart_iso: string | null; is_all_day: boolean },
+  form: {
+    isAllDay: boolean
+    startLocal: string
+    endLocal: string
+    startDate: string
+    endDate: string
+  }
+): { startIso: string; endIso: string } {
+  const masterStart = master.dtstart_iso ?? ''
+  if (form.isAllDay) {
+    const day = isoToUtcDate(masterStart)
+    const spanDays =
+      Math.round((Date.parse(form.endDate) - Date.parse(form.startDate)) / 86_400_000) + 1
+    return { startIso: `${day}T00:00:00Z`, endIso: `${addDaysToDateStr(day, spanDays)}T00:00:00Z` }
+  }
+  const day = master.is_all_day
+    ? isoToUtcDate(masterStart)
+    : isoToDatetimeLocal(masterStart).slice(0, 10)
+  const startLocal = `${day}T${form.startLocal.slice(11)}`
+  const durationMs = new Date(form.endLocal).getTime() - new Date(form.startLocal).getTime()
+  const endLocal = toDatetimeLocal(new Date(new Date(startLocal).getTime() + durationMs))
+  return { startIso: localToIsoWithOffset(startLocal), endIso: localToIsoWithOffset(endLocal) }
+}
+
 export function EventFormModal({ open, onClose, occurrence }: Props): React.ReactElement | null {
   const { t } = useTranslation()
   const isEdit = occurrence !== null
@@ -122,8 +150,25 @@ export function EventFormModal({ open, onClose, occurrence }: Props): React.Reac
         }
       : null
   )
-  // Phase 4·#3c — 周期事件 (有 RRULE) edit 时保存弹 scope 对话
-  const isRecurring = isEdit && !!detail?.rrule
+  // 单独改过的那一场（例外行）的 detail 是它自己的 VEVENT，没有 rrule；「整个系列」要按主事件换算时间。
+  const { data: masterDetail } = useCalendarEvent(
+    occurrence?.recurrence_id
+      ? { icalUid: occurrence.ical_uid, recurrenceId: null, source: occurrence.source }
+      : null
+  )
+  const masterCandidate = occurrence?.recurrence_id ? masterDetail : detail
+  // keepPreviousData：刚切到这个事件时可能还拿着上一个事件的详情，UID 对不上的不算数。
+  const seriesMaster =
+    masterCandidate &&
+    masterCandidate.ical_uid === occurrence?.ical_uid &&
+    !masterCandidate.recurrence_id
+      ? masterCandidate
+      : null
+  // Phase 4·#3c — 周期事件 edit 时保存弹 scope 对话。展开出来的场次、单独改过的场次、
+  // 主事件本身都算；例外行没有 rrule，只看 detail.rrule 会漏掉它，直接改写整个系列。
+  const isRecurring =
+    isEdit &&
+    (!!occurrence?.is_recurrence_instance || !!occurrence?.recurrence_id || !!detail?.rrule)
   // chips = 已确认 attendees (输入 / 补全下拉在 AttendeeField 内部)
   const [chips, setChips] = useState<EventAttendeeInput[]>([])
   // Phase 4·#4 — 用户主动改与会者 (加/删 chip) 才置 true. 未 dirty 提交不传
@@ -227,6 +272,27 @@ export function EventFormModal({ open, onClose, occurrence }: Props): React.Reac
     }
   }, [open, occurrence, detail, descriptionDirty])
 
+  // 和打开时预填的起止相比：改没改时间、改没改开始日期（按当前生效的那组输入框比较）。
+  const timeChanged =
+    occurrence !== null &&
+    (isAllDay !== !!occurrence.is_all_day ||
+      (isAllDay
+        ? startDate !== isoToUtcDate(occurrence.occurrence_start_iso) ||
+          endDate !==
+            (occurrence.is_all_day
+              ? addDaysToDateStr(isoToUtcDate(occurrence.occurrence_end_iso), -1)
+              : isoToUtcDate(occurrence.occurrence_end_iso))
+        : startLocal !== isoToDatetimeLocal(occurrence.occurrence_start_iso) ||
+          endLocal !== isoToDatetimeLocal(occurrence.occurrence_end_iso)))
+  const dateChanged =
+    occurrence !== null &&
+    (isAllDay
+      ? startDate !== isoToUtcDate(occurrence.occurrence_start_iso)
+      : startLocal.slice(0, 10) !==
+        isoToDatetimeLocal(occurrence.occurrence_start_iso).slice(0, 10))
+  // 「整个系列」不挪日期；改了时间又还没读到主事件时，也没法换算。
+  const allSeriesBlocked = dateChanged || (timeChanged && !seriesMaster)
+
   const mut = useMutation({
     mutationFn: async (scope?: 'this' | 'all' | 'future') => {
       // Phase 4·#2 — 全天: UTC midnight Z + end exclusive (inclusive endDate +1);
@@ -256,6 +322,27 @@ export function EventFormModal({ open, onClose, occurrence }: Props): React.Reac
           opts.recurrenceId = occurrence.recurrence_id || occurrence.occurrence_start_iso
           if (scope === 'future') opts.splitFuture = true
         } else {
+          if (isRecurring) {
+            // 改整个系列：不能拿这一场的日期时间当系列起点（后端会把主事件 DTSTART
+            // 换成它，之前的场次全部消失）。没改时间就不传，后端保留原 DTSTART；改了
+            // 时间就按主事件自己的日期换算。范围对话框在读到主事件前不让选这一项。
+            opts.startIso = undefined
+            opts.endIso = undefined
+            opts.isAllDay = undefined
+            if (timeChanged) {
+              Object.assign(
+                opts,
+                seriesTimesOnMasterDate(seriesMaster!, {
+                  isAllDay,
+                  startLocal,
+                  endLocal,
+                  startDate,
+                  endDate
+                }),
+                { isAllDay }
+              )
+            }
+          }
           // 改整系列. rrule 仅用户动了重复段才传 (含 '' 删除); 没动保留原值
           // (防 builder 有损解析破坏复杂规则).
           if (rruleDirty) opts.rrule = builtRrule
@@ -673,7 +760,8 @@ export function EventFormModal({ open, onClose, occurrence }: Props): React.Reac
               <button
                 type="button"
                 className="btn-ghost"
-                disabled={mut.isPending}
+                disabled={mut.isPending || allSeriesBlocked}
+                aria-describedby="efm-scope-all-hint"
                 onClick={() => {
                   setScopeDialogOpen(false)
                   mut.mutate('all')
@@ -681,6 +769,22 @@ export function EventFormModal({ open, onClose, occurrence }: Props): React.Reac
               >
                 {t('calendar.form.recurrenceScope.allSeries', '整个系列')}
               </button>
+              <div id="efm-scope-all-hint" className="text-meta text-ink-fg-3 text-center">
+                {dateChanged
+                  ? t(
+                      'calendar.form.recurrenceScope.allSeriesDateChanged',
+                      '改了日期，不能用到整个系列：每周哪天开会由重复规则决定。'
+                    )
+                  : allSeriesBlocked
+                    ? t(
+                        'calendar.form.recurrenceScope.allSeriesNoMaster',
+                        '还没读到这个系列的主事件，暂时不能改整个系列的时间。'
+                      )
+                    : t(
+                        'calendar.form.recurrenceScope.allSeriesHint',
+                        '每一场都改成这里填的内容和时刻。'
+                      )}
+              </div>
               <button
                 type="button"
                 className="text-meta text-ink-fg-3 mt-1"

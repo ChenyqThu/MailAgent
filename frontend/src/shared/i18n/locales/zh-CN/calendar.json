@@ -272,7 +272,10 @@
         "body": "此修改应用到：",
         "thisOnly": "仅此事件",
         "thisAndFuture": "此事件及以后",
-        "allSeries": "整个系列"
+        "allSeries": "整个系列",
+        "allSeriesHint": "每一场都改成这里填的内容和时刻。",
+        "allSeriesDateChanged": "改了日期，不能用到整个系列：每周哪天开会由重复规则决定。",
+        "allSeriesNoMaster": "还没读到这个系列的主事件，暂时不能改整个系列的时间。"
       },
       "attendees": {
         "label": "与会者",

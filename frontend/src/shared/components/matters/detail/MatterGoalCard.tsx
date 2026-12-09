@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleCheckBig, Pencil, Target, Trash2, X } from 'lucide-react'
 
@@ -9,6 +9,7 @@ import { cn } from '@shared/lib/cn'
 
 import { MatterCheckRow } from '../MatterCheckRow'
 import { MatterSectionLabel } from './MatterDetailControls'
+import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
 /**
  * 「背景与目标」卡（设计 matter-agent.jsx:266-332 `GoalCard`）：上半是用户自己写的
@@ -35,11 +36,22 @@ export function GoalCard({
 }): React.ReactElement {
   const { t } = useTranslation()
   const fieldId = useId()
-  const [proseEditing, setProseEditing] = useState(false)
-  const [proseDraft, setProseDraft] = useState(() => ({
-    background: matter.background,
-    goal: matter.goal
-  }))
+  const draftKey = `${matter.public_id}:prose`
+  const [proseEditing, setProseEditing] = useState(
+    () => readMatterEditDraft(draftKey) !== undefined
+  )
+  const [proseDraft, setProseDraft] = useState(
+    () =>
+      readMatterEditDraft<{ background: string; goal: string }>(draftKey) ?? {
+        background: matter.background,
+        goal: matter.goal
+      }
+  )
+  // 恢复出来的编辑态不抢焦点：用 J/K 翻到这条事项时，按键不能落进输入框。
+  const [focusOnEdit, setFocusOnEdit] = useState(false)
+  useEffect(() => {
+    if (proseEditing) writeMatterEditDraft(draftKey, proseDraft)
+  }, [draftKey, proseEditing, proseDraft])
   const [addingGoalCheck, setAddingGoalCheck] = useState(false)
   const [goalCheckDraft, setGoalCheckDraft] = useState('')
   const goalChecks = matter.goal_checks ?? []
@@ -98,7 +110,10 @@ export function GoalCard({
           !proseEditing ? (
             <button
               type="button"
-              onClick={() => setProseEditing(true)}
+              onClick={() => {
+                setFocusOnEdit(true)
+                setProseEditing(true)
+              }}
               className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
               <Pencil size={12} />
@@ -120,7 +135,7 @@ export function GoalCard({
                 {t('matters.state.backgroundLabel')}
               </label>
               <textarea
-                autoFocus
+                autoFocus={focusOnEdit}
                 id={`${fieldId}-background`}
                 rows={4}
                 value={proseDraft.background}
@@ -154,6 +169,7 @@ export function GoalCard({
               <button
                 type="button"
                 onClick={() => {
+                  clearMatterEditDraft(draftKey)
                   setProseDraft({ background: matter.background, goal: matter.goal })
                   setProseEditing(false)
                 }}
@@ -164,7 +180,12 @@ export function GoalCard({
               <button
                 type="button"
                 disabled={saving || !proseDirty}
-                onClick={() => onProseSave(proseDraft, () => setProseEditing(false))}
+                onClick={() =>
+                  onProseSave(proseDraft, () => {
+                    clearMatterEditDraft(draftKey)
+                    setProseEditing(false)
+                  })
+                }
                 className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-[background-color,transform] duration-fast ease-standard hover:bg-coral-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] disabled:opacity-50"
               >
                 {t('matters.actions.save')}

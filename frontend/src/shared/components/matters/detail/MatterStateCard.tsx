@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, FileCheck, Pencil, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
 
@@ -7,6 +7,7 @@ import { cn } from '@shared/lib/cn'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 
 import { MatterSectionLabel } from './MatterDetailControls'
+import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
 /**
  * 「当前状态 · 已接受」卡（设计 detail.jsx:339-362）。
@@ -38,8 +39,18 @@ export function StateCard({
   regenerating?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
-  const [summaryEditing, setSummaryEditing] = useState(false)
-  const [summaryDraft, setSummaryDraft] = useState(matter.current_summary ?? '')
+  const draftKey = `${matter.public_id}:summary`
+  const [summaryEditing, setSummaryEditing] = useState(
+    () => readMatterEditDraft(draftKey) !== undefined
+  )
+  const [summaryDraft, setSummaryDraft] = useState(
+    () => readMatterEditDraft<string>(draftKey) ?? matter.current_summary ?? ''
+  )
+  // 恢复出来的编辑态不抢焦点（同 GoalCard）。
+  const [focusOnEdit, setFocusOnEdit] = useState(false)
+  useEffect(() => {
+    if (summaryEditing) writeMatterEditDraft(draftKey, summaryDraft)
+  }, [draftKey, summaryEditing, summaryDraft])
   const summaryValue = matter.current_summary ?? ''
   const normalizedSummaryDraft = summaryDraft.trim() ? summaryDraft : null
   // G-10 新鲜度（设计 detail.jsx:340-350）：>14 天 warn「已 N 天未更新」，否则「{ago}由你接受」
@@ -61,7 +72,10 @@ export function StateCard({
   }
 
   const saveSummary = (): void => {
-    onSummarySave(normalizedSummaryDraft, () => setSummaryEditing(false))
+    onSummarySave(normalizedSummaryDraft, () => {
+      clearMatterEditDraft(draftKey)
+      setSummaryEditing(false)
+    })
   }
 
   return (
@@ -103,7 +117,10 @@ export function StateCard({
             {!summaryEditing ? (
               <button
                 type="button"
-                onClick={() => setSummaryEditing(true)}
+                onClick={() => {
+                  setFocusOnEdit(true)
+                  setSummaryEditing(true)
+                }}
                 aria-label={`${t('matters.state.title')} ${t('matters.actions.edit')}`}
                 className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
@@ -123,7 +140,7 @@ export function StateCard({
         {summaryEditing ? (
           <div>
             <textarea
-              autoFocus
+              autoFocus={focusOnEdit}
               rows={5}
               value={summaryDraft}
               onChange={(event) => setSummaryDraft(event.target.value)}
@@ -135,6 +152,7 @@ export function StateCard({
               <button
                 type="button"
                 onClick={() => {
+                  clearMatterEditDraft(draftKey)
                   setSummaryDraft(summaryValue)
                   setSummaryEditing(false)
                 }}

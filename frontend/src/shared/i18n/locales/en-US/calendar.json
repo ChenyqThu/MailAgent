@@ -285,7 +285,10 @@
         "body": "Apply this change to:",
         "thisOnly": "This event only",
         "thisAndFuture": "This and following",
-        "allSeries": "Entire series"
+        "allSeries": "Entire series",
+        "allSeriesHint": "Every occurrence gets the details and time entered here.",
+        "allSeriesDateChanged": "You changed the date, which can't apply to the whole series: the repeat rule decides which day it meets.",
+        "allSeriesNoMaster": "The series' main event hasn't loaded yet, so its time can't be changed for the whole series."
       },
       "attendees": {
         "label": "Attendees",

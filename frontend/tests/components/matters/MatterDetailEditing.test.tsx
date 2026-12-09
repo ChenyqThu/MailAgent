@@ -178,6 +178,45 @@ describe('G-08 — 等待条', () => {
   })
 })
 
+describe('编辑中切换事项', () => {
+  // 详情不随事项重新挂载（占位数据连续），曾让 A 的草稿留在 B 的页面上：点保存就用
+  // B 的 id 和版本号把 A 的文字整段写进 B。
+  test('换到 B 显示 B 自己的内容、不会把 A 的草稿写进 B；回到 A 草稿还在且不抢焦点', async () => {
+    const a = matter({ title: '事项 A', background: 'A 的背景' })
+    const b = matter({ id: 43, public_id: 'MAT-0043', title: '事项 B', background: 'B 的背景', version: 5 })
+    mattersApi.get.mockImplementation(async (id: string) => ({
+      matter: id === 'MAT-0043' ? b : a,
+      items: [],
+      timeline: []
+    }))
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const view = (id: string): React.ReactElement => (
+      <QueryClientProvider client={client}>
+        <MatterDetail matterId={id} onBack={vi.fn()} onRemoved={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view('MAT-0042'))
+    await screen.findByText('A 的背景')
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }))
+    fireEvent.change(screen.getByLabelText('背景'), { target: { value: 'A 的新背景（未保存）' } })
+
+    rerender(view('MAT-0043'))
+    expect(await screen.findByText('B 的背景')).toBeTruthy()
+    expect(screen.queryByDisplayValue('A 的新背景（未保存）')).toBeNull()
+    expect(mattersApi.patch).not.toHaveBeenCalled()
+
+    rerender(view('MAT-0042'))
+    const restored = await screen.findByDisplayValue('A 的新背景（未保存）')
+    expect(document.activeElement).not.toBe(restored)
+
+    // 取消即清掉暂存：再进来是只读态。
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(await screen.findByText('A 的背景')).toBeTruthy()
+  })
+})
+
 function renderDetail({
   items = [],
   matterOverrides = {}

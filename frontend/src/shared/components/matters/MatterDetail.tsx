@@ -989,8 +989,11 @@ export function MatterDetail({
               读起来像跳帧。用 `useEnterAnimation`（进场半条，退场没有意义 —— 旧 tab 的数据
               随 `tab` 一起消失，接退场要把四份数据全保活）+ `key={tab}` 保证每次切换都重新
               挂载、动效从头播。位移只有 4px、只动 transform/opacity，不碰高度（§1 红线）；
-              reduced-motion 由 hook 内部短路。 */}
-          <div key={tab} ref={tabPanelAnim}>
+              reduced-motion 由 hook 内部短路。
+              key 也带上当前显示的事项：详情不随事项重新挂载，只按 tab 区分时，编辑中的卡片
+              会带着上一条事项的草稿留在新事项页上，点保存就写进新事项。用 matter.public_id
+              而不是 matterId：占位期间显示的仍是上一条，新数据到了才换。 */}
+          <div key={`${matter.public_id}:${tab}`} ref={tabPanelAnim}>
             {tab === 'state' ? (
               <div className="space-y-5">
                 {/* 设计 detail.jsx:663-667 —— 「背景与目标」独立成卡、排在「当前状态」之前
