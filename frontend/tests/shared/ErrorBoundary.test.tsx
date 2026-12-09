@@ -6,9 +6,12 @@
 // auto-reset on content-identity change, and console label attribution.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 
-import { ErrorBoundary } from '../../src/shared/components/ErrorBoundary'
+import i18n from '@shared/i18n'
+import { CrashFallback, ErrorBoundary } from '../../src/shared/components/ErrorBoundary'
+
+await i18n.changeLanguage('zh-CN')
 
 let armed = true
 let mounts = 0
@@ -33,14 +36,65 @@ afterEach(() => {
 })
 
 describe('ErrorBoundary', () => {
-  test('prop-less usage renders the default full-screen dump (root compat)', () => {
+  test('prop-less usage renders the localized recovery page; stack stays in folded details', () => {
+    const { getByText, queryByText, container } = render(
+      <ErrorBoundary>
+        <Bomb />
+      </ErrorBoundary>
+    )
+    expect(getByText(i18n.t('errorBoundary.title'))).toBeTruthy()
+    expect(getByText(i18n.t('errorBoundary.reload'))).toBeTruthy()
+    expect(getByText(i18n.t('errorBoundary.copy'))).toBeTruthy()
+    expect(queryByText('Render error')).toBeNull()
+    const details = container.querySelector('details')
+    expect(details).toBeTruthy()
+    expect(details?.open).toBe(false)
+    expect(details?.textContent).toContain('boom')
+  })
+
+  // 不传 fallback 的边界（App 根、轻窗）一崩就是整个窗口被换掉，不能说「其他部分不受影响」。
+  test('prop-less (whole-window) page does not claim the rest of the app still works', () => {
+    const { getByText, queryByText } = render(
+      <ErrorBoundary>
+        <Bomb />
+      </ErrorBoundary>
+    )
+    expect(getByText(i18n.t('errorBoundary.appHint'))).toBeTruthy()
+    expect(queryByText(i18n.t('errorBoundary.hint'))).toBeNull()
+  })
+
+  test('route-scoped CrashFallback says the rest of the app is unaffected', () => {
+    const { getByText } = render(
+      <CrashFallback scope="route" error={new Error('boom')} onRetry={() => {}} />
+    )
+    expect(getByText(i18n.t('errorBoundary.hint'))).toBeTruthy()
+  })
+
+  test('default recovery page: 重试 remounts the crashed subtree', () => {
+    const { getByText, getByTestId } = render(
+      <ErrorBoundary>
+        <Bomb />
+      </ErrorBoundary>
+    )
+    armed = false
+    fireEvent.click(getByText(i18n.t('common.retry')))
+    expect(getByTestId('alive')).toBeTruthy()
+  })
+
+  test('default recovery page: 复制错误详情 writes message + stack and confirms on the button', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     const { getByText } = render(
       <ErrorBoundary>
         <Bomb />
       </ErrorBoundary>
     )
-    expect(getByText('Render error')).toBeTruthy()
-    expect(getByText('boom')).toBeTruthy()
+    fireEvent.click(getByText(i18n.t('errorBoundary.copy')))
+    await waitFor(() => expect(getByText(i18n.t('common.copied'))).toBeTruthy())
+    const [copied] = writeText.mock.calls[0] as unknown as [string]
+    expect(copied).toContain('boom')
+    expect(copied).toContain('Component stack:')
+    vi.unstubAllGlobals()
   })
 
   test('fallback render-prop receives the error and a reset that remounts children', () => {

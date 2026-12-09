@@ -156,8 +156,10 @@ interface MatterListProps {
   onRetry?: () => void
   onSearchChange(value: string): void
   onSelect(matter: Matter): void
-  onCreate(): void
-  onManageTags(): void
+  /** 不传 = 这一处不能新建（导航速览），空态不出「新建事项」。 */
+  onCreate?: () => void
+  /** 不传 = 这一处不能管理标签，标签面板里不出「管理标签」。 */
+  onManageTags?: () => void
 }
 
 /** 虚拟列表的行模型 —— 组头与事项行都是「一行」，一起参与虚拟化（否则组头不进 List，
@@ -424,13 +426,17 @@ export function MatterList({
                   onToggle: () => toggleTag(tag.name)
                 })
               ),
-              { kind: 'separator', id: 'tag-sep' },
-              {
-                kind: 'action',
-                id: 'tag-manage',
-                label: t('matters.filter.manageTags'),
-                onSelect: onManageTags
-              }
+              ...(onManageTags
+                ? ([
+                    { kind: 'separator', id: 'tag-sep' },
+                    {
+                      kind: 'action',
+                      id: 'tag-manage',
+                      label: t('matters.filter.manageTags'),
+                      onSelect: onManageTags
+                    }
+                  ] satisfies PopmenuItem[])
+                : [])
             ]
           } satisfies PopmenuItem
         ]
@@ -700,7 +706,7 @@ export function MatterList({
                 >
                   {t('matters.empty.clearFilters')}
                 </button>
-              ) : query.scope !== 'trash' && query.scope !== 'archived' ? (
+              ) : onCreate && query.scope !== 'trash' && query.scope !== 'archived' ? (
                 <button
                   type="button"
                   onClick={onCreate}

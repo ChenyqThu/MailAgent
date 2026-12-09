@@ -16,7 +16,7 @@ import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { cn } from '@shared/lib/cn'
 import { navigateToDomain } from '@shared/navigation/domain-location'
 
-import { PeekEmpty, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
+import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
 const MAX_ROWS = 60
 
@@ -60,6 +60,8 @@ export default function ContactsPeekList({ onNavigate }: PeekListProps): React.R
       >
         {q.isPending ? (
           <PeekSkeleton />
+        ) : q.isError && q.data === undefined ? (
+          <PeekError onRetry={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <PeekEmpty text={t('empty.state')} />
         ) : (

@@ -290,6 +290,7 @@
     "resize": "拖动调整二级栏宽度，双击复位",
     "drawer": "打开导航",
     "peekTitle": "{domain} · 预览",
+    "peekError": "这个列表没加载出来",
     "online": "在线",
     "account": {
       "tooltip": "{email} — 切换账户"
@@ -343,7 +344,11 @@
     "v4TrendEmpty": "暂无足够的快照",
     "deadLetter": "死信队列",
     "noDeadLetter": "无死信邮件",
-    "noDeadLetterHint": "所有同步失败的邮件已重试成功;系统运行正常",
+    "noDeadLetterHint": "目前没有需要你处理的同步失败邮件。",
+    "deadLetterLoadError": "无法读取死信列表",
+    "healthLoadError": "无法读取数据库健康状态",
+    "statsLoadError": "无法读取同步统计",
+    "loadErrorHint": "后台服务没有响应。请确认邮件服务正在运行，然后点「重试」。",
     "deadLetterExpand": "展开明细",
     "deadLetterCollapse": "收起明细",
     "healthRow": {
@@ -438,7 +443,36 @@
     "close": "关闭",
     "save": "保存",
     "loading": "加载中…",
-    "imageLoadFailed": "图片加载失败"
+    "imageLoadFailed": "图片加载失败",
+    "retry": "重试",
+    "reload": "重新加载",
+    "copyDetails": "复制详情",
+    "copied": "已复制",
+    "copyFailed": "复制失败"
+  },
+  "errors": {
+    "network": "连不上 MailAgent 后台服务。请确认它正在运行，然后重试。",
+    "auth": "身份验证没有通过。请到「设置 → 账户与同步」检查账户，然后重试。",
+    "forbidden": "没有权限执行这个操作，或者这项功能已关闭。",
+    "conflict": "内容已在别处被修改。请重新加载后再改。",
+    "notFound": "要找的内容已经不在了，可能已被删除或移走。",
+    "invalid": "提交的内容有误，请检查后重试。",
+    "upstream": "邮件服务器或外部服务暂时没有响应，请稍后重试。",
+    "rateLimited": "操作太频繁了，请稍等一会儿再重试。",
+    "timeout": "等了太久没有响应，请重试。",
+    "server": "MailAgent 后台服务出错了。请重试；如果一直失败，复制详情发给我们。",
+    "generic": "出了点问题。请重试；如果一直失败，复制详情发给我们。",
+    "staleData": "刷新失败，显示的是 {time} 的数据",
+    "backendUnreachable": "连不上 MailAgent 后台服务",
+    "backendUnreachableHint": "部分内容没有加载出来。后台恢复后会自动重新加载。"
+  },
+  "errorBoundary": {
+    "title": "这里出了点问题",
+    "hint": "应用的其他部分不受影响。先试试重试；如果反复出现，复制错误详情发给我们。",
+    "appHint": "先试试重试；还不行就重新加载应用。如果反复出现，复制错误详情发给我们。",
+    "reload": "重新加载应用",
+    "copy": "复制错误详情",
+    "details": "错误详情"
   },
   "notifications": {
     "kicker": "通知中心",
@@ -511,7 +545,13 @@
     "title": "今天",
     "subtitle": "{count} 条等你看一眼",
     "subtitleLoading": "正在汇总…",
-    "error": "事项数据加载失败，下面只列出了 Agent 运行",
+    "subtitlePartial": "部分内容没有加载出来",
+    "error": "这几节没加载出来：{sections} · 其余内容照常显示",
+    "sectionFailed": "没加载出来",
+    "loadFailed": {
+      "title": "今天的内容没有加载出来",
+      "hint": "MailAgent 后台服务可能还在启动。这里是空的，不代表今天没有事。"
+    },
     "empty": {
       "title": "今天没有需要你的事",
       "hint": "等你拍板的、今天的会、待回的信、临期事项、智能体产出，都会汇到这里；现在一条都没有。"

@@ -2,6 +2,7 @@
 // 数据 = `matterLiveListOptions`（与工作台同 key，访问过零请求）经 `applyMatterListQuery`
 // 用工作台 store 里当前的 query / search 过滤；选中态与折叠组也读同一个 store。
 // 点行 = `revealMatter`（工作台点行的同一条桥：开对象标签 + 切清单视图）。
+// 新建 / 管理标签在浮层里不做：不传 onCreate / onManageTags，对应入口就不出现。
 
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -15,8 +16,6 @@ import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceSt
 import { navigateToDomain } from '@shared/navigation/domain-location'
 
 import type { PeekListProps } from './PeekChrome'
-
-const noop = (): void => {}
 
 export default function MattersPeekList({ onNavigate }: PeekListProps): React.ReactElement {
   const navigate = useNavigate()
@@ -55,8 +54,6 @@ export default function MattersPeekList({ onNavigate }: PeekListProps): React.Re
           navigateToDomain(navigate, 'matters')
           onNavigate()
         }}
-        onCreate={noop}
-        onManageTags={noop}
       />
     </div>
   )

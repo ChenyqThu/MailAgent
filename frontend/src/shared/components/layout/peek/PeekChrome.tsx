@@ -2,6 +2,13 @@
 //
 // 三个投影变体（邮件 / 通讯录 / 对话）没有自己的页头，用这里的 41px 头 + 骨架 + 空态；
 // 走同一组件的域（事项 / 团队 / 报告）与 nav 域（DomainPanel）自带页头，不用。
+// 清单按 isPending → isError → 空 的顺序判断：读失败用 PeekError，不落进 PeekEmpty。
+// 刷新失败但手里还有上一次的数据时照常显示旧列表（浮层只是看一眼，不再加过期提示）。
+
+import { useTranslation } from 'react-i18next'
+import { RefreshCw } from 'lucide-react'
+
+import { Button } from '@shared/components/ui/button'
 
 export interface PeekListProps {
   /** 点行导航后关闭浮层（导航本身由各清单自己做）。 */
@@ -32,4 +39,18 @@ export function PeekSkeleton(): React.ReactElement {
 
 export function PeekEmpty({ text }: { text: string }): React.ReactElement {
   return <div className="px-4 py-6 text-center text-aux text-ink-fg-3">{text}</div>
+}
+
+/** 清单没读出来：一句话 + 「重试」（调对应 query 的 refetch）。各域共用一组文案。 */
+export function PeekError({ onRetry }: { onRetry(): void }): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
+      <span className="text-aux text-ink-fg-2">{t('nav.peekError')}</span>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        <RefreshCw strokeWidth={2} />
+        {t('common.retry')}
+      </Button>
+    </div>
+  )
 }

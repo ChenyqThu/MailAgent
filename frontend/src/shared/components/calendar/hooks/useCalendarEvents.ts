@@ -6,7 +6,7 @@
 // useCalendarSyncStatus: 拉 sync_state 表 (footer "上次同步 N 秒前" 提示).
 // useCalendarNames: 拉 distinct calendar_name list (顶部 calendar 切换 chip).
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useQuery, useQueryClient, useMutation, keepPreviousData } from '@tanstack/react-query'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -264,19 +264,8 @@ export function relativeTime(d: Date): string {
   })
 }
 
-/** 每 tickMs 强制 re-render — 让依赖 relativeTime() 的"X 秒前"字符串自然走时,
- *  即便 useCalendarSyncStatus 数据没变, UI 上的时间差也会更新.
- *  默认 30s 一次, 跟"30 秒/60 秒"档位对齐. */
-export function useNowTick(tickMs = 30_000): number {
-  // lazy init：把 Date.now() 移出 render body（react-hooks/purity 禁止 render 期间
-  // 调 impure 函数）；interval 回调里的 setNow(Date.now()) 在事件回调非 render，合规。
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), tickMs)
-    return () => clearInterval(id)
-  }, [tickMs])
-  return now
-}
+/** 让依赖 relativeTime() 的"X 秒前"字符串自然走时（默认 30s 一次，实现在共享 hooks 目录）。 */
+export { useNowTick } from '@shared/hooks/useNowTick'
 
 /** F22/S6 — agenda 单日条目: 跨天事件按 overlap 展开后, 每天一条.
  *  dayIndex/totalDays 按事件**完整跨度**算 (1-based), 与查询窗口裁剪无关 —

@@ -32,6 +32,8 @@ import { cn } from '@shared/lib/cn'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
 import { SystemHealthRow } from '@shared/components/admin/SystemHealthRow'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { Button } from '@shared/components/ui/button'
 import { Loader } from '@shared/components/ui/loader'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { Sparkline } from '@shared/components/ui/sparkline'
@@ -475,6 +477,31 @@ function DeleteDeadLetterDialog({
   )
 }
 
+/** 某块数据没读出来：说清是哪块 + 重试。不能落进「无数据」那套绿色空态 —— 用户正是
+ *  觉得出了问题才来看这页。 */
+function LoadErrorState({
+  title,
+  onRetry
+}: {
+  title: string
+  onRetry: () => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <EmptyState
+      icon={<AlertCircle size={20} strokeWidth={1.75} className="text-fail" />}
+      title={title}
+      hint={t('admin.loadErrorHint')}
+      action={
+        <Button variant="secondary" size="sm" onClick={onRetry}>
+          <RefreshCw strokeWidth={2} />
+          {t('admin.retry')}
+        </Button>
+      }
+    />
+  )
+}
+
 export function AdminPage(): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n?.language || undefined
@@ -502,7 +529,8 @@ export function AdminPage(): React.ReactElement {
   const dlQ = useQuery({
     queryKey: qk.admin.deadLetter(),
     queryFn: () => mailApi.admin.deadLetterList({ limit: 50 }),
-    staleTime: 10_000
+    staleTime: 10_000,
+    refetchInterval: 30_000
   })
 
   const retryMut = useMutation({
@@ -554,6 +582,8 @@ export function AdminPage(): React.ReactElement {
   const stats = statsQ.data?.sync_store
   const v4 = statsQ.data?.v4_rollout
   const outbox = statsQ.data?.outbox
+  // 读失败且手里没有可保留的列表（从没读到过，或上次读到的就是空表）= 死信条数未知，不是 0。
+  const dlUnknown = dlQ.isError && (dlQ.data?.length ?? 0) === 0
 
   return (
     <div className="px-6 py-5 pb-16 space-y-6">
@@ -578,6 +608,14 @@ export function AdminPage(): React.ReactElement {
         <div className="flex min-h-20 items-center justify-center text-ink-fg-3">
           <Loader variant="dots" size={20} label={t('admin.title')} />
         </div>
+      )}
+      {healthQ.isError && !healthQ.data && (
+        <section className="rounded-md border border-ink-border-soft">
+          <LoadErrorState
+            title={t('admin.healthLoadError')}
+            onRetry={() => void healthQ.refetch()}
+          />
+        </section>
       )}
       {healthQ.data && (
         <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -624,6 +662,17 @@ export function AdminPage(): React.ReactElement {
       )}
 
       {/* Sync store + DB size */}
+      {statsQ.isError && !stats && (
+        <section className="space-y-3">
+          <h2 className="text-lead text-ink-fg font-medium">{t('admin.syncStore')}</h2>
+          <div className="rounded-md border border-ink-border-soft">
+            <LoadErrorState
+              title={t('admin.statsLoadError')}
+              onRetry={() => void statsQ.refetch()}
+            />
+          </div>
+        </section>
+      )}
       {stats && (
         <section className="space-y-3">
           <h2 className="text-lead text-ink-fg font-medium">{t('admin.syncStore')}</h2>
@@ -701,10 +750,18 @@ export function AdminPage(): React.ReactElement {
           <AlertCircle
             size={16}
             strokeWidth={1.75}
-            className={cn((dlQ.data?.length ?? 0) > 0 ? 'text-fail' : 'text-ok')}
+            className={cn(
+              dlUnknown || dlQ.data === undefined
+                ? 'text-ink-fg-3'
+                : dlQ.data.length > 0
+                  ? 'text-fail'
+                  : 'text-ok'
+            )}
           />
           {t('admin.deadLetter')}
-          <span className="text-meta font-mono text-ink-fg-2">({dlQ.data?.length ?? 0})</span>
+          <span className="text-meta font-mono text-ink-fg-2">
+            ({dlUnknown ? '—' : (dlQ.data?.length ?? 0)})
+          </span>
           {(dlQ.data?.length ?? 0) > 0 && (
             <button
               type="button"
@@ -725,6 +782,9 @@ export function AdminPage(): React.ReactElement {
             </button>
           )}
         </h2>
+        {dlQ.isError && !dlUnknown && (
+          <StaleDataNotice updatedAt={dlQ.dataUpdatedAt} onRetry={() => void dlQ.refetch()} />
+        )}
         <div className="rounded-md border border-coral/30 bg-coral/5 overflow-hidden">
           {dlQ.isLoading ? (
             <div>
@@ -732,6 +792,11 @@ export function AdminPage(): React.ReactElement {
               <SkeletonRow />
               <SkeletonRow />
             </div>
+          ) : dlUnknown ? (
+            <LoadErrorState
+              title={t('admin.deadLetterLoadError')}
+              onRetry={() => void dlQ.refetch()}
+            />
           ) : (dlQ.data?.length ?? 0) === 0 ? (
             <EmptyState
               icon={<CheckCircle2 size={20} strokeWidth={1.75} className="text-ok" />}

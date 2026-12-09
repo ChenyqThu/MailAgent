@@ -3,6 +3,8 @@
 
 import { lazy, Suspense } from 'react'
 
+import { RouteLoadingSkeleton } from '@shared/router-instance'
+
 import { PageFrame } from './PageFrame'
 
 // Lazy so the agent view's heavy deps (assistant-ui lexical composer + lexical) ride their own chunk.
@@ -13,7 +15,7 @@ const AgentViewLayout = lazy(() =>
 export function SessionsLayout(): React.ReactElement {
   return (
     <PageFrame ariaLabel="mail-agent" mainClassName="flex-1 flex flex-col overflow-hidden min-w-0">
-      <Suspense fallback={<div className="flex-1" />}>
+      <Suspense fallback={<RouteLoadingSkeleton />}>
         <AgentViewLayout />
       </Suspense>
     </PageFrame>

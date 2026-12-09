@@ -7,6 +7,8 @@
 
 import { lazy, Suspense } from 'react'
 
+import { RouteLoadingSkeleton } from '@shared/router-instance'
+
 // Lazy：工作区拖着文件树 / 六个预览子面 / 历史抽屉整条链（含 Streamdown），让它走自己的
 // chunk（同 SessionsLayout 对 AgentViewLayout 的做法）。
 const LibraryWorkspace = lazy(() =>
@@ -15,7 +17,7 @@ const LibraryWorkspace = lazy(() =>
 
 export function LibraryLayout(): React.ReactElement {
   return (
-    <Suspense fallback={<div className="flex-1" />}>
+    <Suspense fallback={<RouteLoadingSkeleton />}>
       <LibraryWorkspace />
     </Suspense>
   )

@@ -18,6 +18,7 @@
         "my-docs": "agent 默认只读"
       },
       "addFolder": "添加文件夹",
+      "loadFailed": "文件夹列表没能加载出来",
       "projectionNotice": "投影区文件随邮件删除消失，不含邮件正文里的内嵌图；要长期保留请「另存到资料库」。",
       "readonlyRoot": "这是索引投影，不在磁盘上，不能写入。",
       "mountUnavailable": "目录不可用（外置卷已拔出或已移走）；索引保留，文件暂不可读。",

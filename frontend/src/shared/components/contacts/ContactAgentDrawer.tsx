@@ -177,7 +177,7 @@ function LastScanRow({
         </span>
         <ScanStatusPip status={status} />
         {error !== null && error !== '' ? (
-          <span title={error} className="shrink-0 text-micro text-fail">
+          <span title={error} className="min-w-0 truncate text-micro text-fail">
             {runErrorText(error, t)}
           </span>
         ) : null}

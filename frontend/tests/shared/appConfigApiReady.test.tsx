@@ -7,7 +7,7 @@
 //      各发一次，正撞 serve-api 最没起来的一瞬）；
 //   2. 🔴 拉不到 = 抛错，**不再**吞成 `{enabled:false}`。旧写法对 react-query 是一次
 //      成功响应，"后端还没起" 被当事实缓存住 → 事项/通讯录渲染成「已禁用」空态；
-//   3. main 广播 `mailagent:api-ready` → renderer 失效四族 serve-api query；卸载时
+//   3. main 广播 `mailagent:api-ready` → renderer 失效走 serve-api 的各族 query；卸载时
 //      解除监听（本仓有 subscribe 不 dispose → listener 泄漏的前科）。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -126,7 +126,7 @@ describe('fetchAppConfigFlags — 失败即抛（启动竞态的命脉）', () =
 })
 
 describe('useApiReadyRefresh — serve-api 就绪广播的落点', () => {
-  test('收到 mailagent:api-ready → 失效 flag / 事项 / 通讯录 / 文件夹四族；卸载时解除监听', () => {
+  test('收到 mailagent:api-ready → 失效所有走 serve-api 的族（含今日 / 资料库 / 日历 / 报告 / 运行记录）；卸载时解除监听', () => {
     let captured: ((...args: unknown[]) => void) | null = null
     const dispose = vi.fn()
     const on = vi.fn((channel: string, fn: (...args: unknown[]) => void) => {
@@ -150,12 +150,19 @@ describe('useApiReadyRefresh — serve-api 就绪广播的落点', () => {
     expect(captured).not.toBeNull()
     captured!()
     const keys = invalidate.mock.calls.map(([arg]) => (arg as { queryKey: unknown }).queryKey)
-    // folder 是后补的第四族（侧边栏自定义文件夹树的 whitelist 冷启打空后整段消失）。
+    // folder 是后补的第四族（侧边栏自定义文件夹树的 whitelist 冷启打空后整段消失）；
+    // 今日页冷启停在原地时，待回邮件 / 今天的会 / 报告 / 运行记录同样要自己恢复。
     expect(keys).toEqual([
       APP_CONFIG_QUERY_KEY,
       qk.matters.all(),
       qk.contacts.all(),
-      qk.folder.all()
+      qk.folder.all(),
+      qk.today.all(),
+      qk.library.all(),
+      qk.calendar.events(),
+      qk.calendar.agenda(),
+      qk.report.list(),
+      qk.agentRuns.all()
     ])
 
     view.unmount()

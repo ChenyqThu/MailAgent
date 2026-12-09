@@ -1,6 +1,7 @@
 // 报告域 peek —— 同一组件 `ReportList`（从 ReportsPage 导出；`fluid` 档）。
 // 数据 = `useReportList` + `useReportConfig`（与报告页同 key）；cadence 筛选在浮层里本地生效。
-// 删除在浮层里不做（`onDelete` 空实现 —— 浮层是「看一眼再切」）；点行 = `navigateToReport`。
+// 删除在浮层里不做（不传 `onDelete`，行上就不出垃圾桶 —— 浮层是「看一眼再切」）；
+// 点行 = `navigateToReport`。
 
 import { useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -13,8 +14,6 @@ import { ReportList } from '@shared/components/agents/ReportsPage'
 import { navigateToReport } from '@shared/navigation/registry'
 
 import type { PeekListProps } from './PeekChrome'
-
-const noop = (): void => {}
 
 export default function ReportsPeekList({ onNavigate }: PeekListProps): React.ReactElement {
   const { t } = useTranslation()
@@ -46,7 +45,6 @@ export default function ReportsPeekList({ onNavigate }: PeekListProps): React.Re
           navigateToReport(navigate, id)
           onNavigate()
         }}
-        onDelete={noop}
         filter={filter}
         onFilter={setFilter}
         loading={isLoading}

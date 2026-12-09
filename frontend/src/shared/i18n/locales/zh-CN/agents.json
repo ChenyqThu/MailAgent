@@ -1124,7 +1124,10 @@
     "E_RUN_STOPPED": "运行被手动停止",
     "E_RUN_ERROR": "运行出错",
     "E_WORKER_CRASH": "后台执行进程异常退出",
-    "E_RUN_ACTIVE": "同一会话已有运行在进行"
+    "E_RUN_ACTIVE": "同一会话已有运行在进行",
+    "no_report": "Agent 跑完了，但没有交回结果",
+    "claim_expired": "执行中途中断了，没有交回结果",
+    "E_ENQUEUE_FAILED": "没能排进后台执行队列"
   },
   "computerUseOverlay": {
     "activeTitle": "MailAgent 正在操控电脑",

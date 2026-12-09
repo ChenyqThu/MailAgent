@@ -39,6 +39,7 @@ import type {
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { UPLOAD_MAX_BYTES, type LibrarySearchMode } from '@shared/libraryConstants'
 import { errorMessage } from '@shared/lib/ipcErrors'
+import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { refKey, type LibraryFileRef } from './fileMeta'
@@ -49,7 +50,7 @@ export function useLibraryApi(): LibraryApi {
 
 /** 本域的 query key。前缀 `['library']` 一刀失效整域（写操作后用）。 */
 export const libQk = {
-  all: () => ['library'] as const,
+  all: qk.library.all,
   tree: () => ['library', 'tree'] as const,
   folder: (path: string, query: Pick<LibraryFolderQuery, 'q' | 'sort' | 'dir'>) =>
     ['library', 'folder', path, query.q ?? '', query.sort ?? 'name', query.dir ?? 'asc'] as const,

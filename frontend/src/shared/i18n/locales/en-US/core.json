@@ -290,6 +290,7 @@
     "resize": "Drag to resize the panel, double-click to reset",
     "drawer": "Open navigation",
     "peekTitle": "{domain} · peek",
+    "peekError": "Couldn't load this list",
     "online": "online",
     "account": {
       "tooltip": "{email} — switch account"
@@ -343,7 +344,11 @@
     "v4TrendEmpty": "Not enough snapshots yet",
     "deadLetter": "Dead-letter",
     "noDeadLetter": "No dead-letter emails",
-    "noDeadLetterHint": "All sync failures recovered; the pipeline is healthy.",
+    "noDeadLetterHint": "No failed syncs need your attention right now.",
+    "deadLetterLoadError": "Couldn't load dead letters",
+    "healthLoadError": "Couldn't load database health",
+    "statsLoadError": "Couldn't load sync statistics",
+    "loadErrorHint": "The background service isn't responding. Make sure the mail service is running, then select Retry.",
     "deadLetterExpand": "Show rows",
     "deadLetterCollapse": "Hide rows",
     "healthRow": {
@@ -438,7 +443,36 @@
     "close": "Close",
     "save": "Save",
     "loading": "Loading…",
-    "imageLoadFailed": "Image failed to load"
+    "imageLoadFailed": "Image failed to load",
+    "retry": "Retry",
+    "reload": "Reload",
+    "copyDetails": "Copy details",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy"
+  },
+  "errors": {
+    "network": "Can't reach the MailAgent background service. Make sure it's running, then retry.",
+    "auth": "Authentication failed. Check your account in Settings → Accounts & Sync, then retry.",
+    "forbidden": "You don't have permission to do this, or the feature is turned off.",
+    "conflict": "This was changed somewhere else. Reload it, then make your change again.",
+    "notFound": "This item no longer exists. It may have been deleted or moved.",
+    "invalid": "Something in the request isn't valid. Check it, then retry.",
+    "upstream": "The mail server or an outside service isn't responding. Retry in a moment.",
+    "rateLimited": "Too many requests. Wait a moment, then retry.",
+    "timeout": "This took too long to respond. Retry.",
+    "server": "The MailAgent background service ran into an error. Retry; if it keeps failing, copy the details and send them to us.",
+    "generic": "Something went wrong. Retry; if it keeps failing, copy the details and send them to us.",
+    "staleData": "Couldn't refresh. Showing data from {time}.",
+    "backendUnreachable": "Can't reach the MailAgent background service",
+    "backendUnreachableHint": "Some content didn't load. It will reload automatically once the service is back."
+  },
+  "errorBoundary": {
+    "title": "Something went wrong here",
+    "hint": "The rest of the app still works. Retry first; if it keeps happening, copy the error details and send them to us.",
+    "appHint": "Retry first; if that doesn't help, reload the app. If it keeps happening, copy the error details and send them to us.",
+    "reload": "Reload app",
+    "copy": "Copy error details",
+    "details": "Error details"
   },
   "notifications": {
     "kicker": "Notification center",
@@ -511,7 +545,13 @@
     "title": "Today",
     "subtitle": "{count, plural, =0 {Nothing waiting} one {# item to look at} other {# items to look at}}",
     "subtitleLoading": "Collecting…",
-    "error": "Failed to load matters data — only agent runs are listed below",
+    "subtitlePartial": "Some items didn't load",
+    "error": "These sections didn't load: {sections} · everything else below is current",
+    "sectionFailed": "Didn't load",
+    "loadFailed": {
+      "title": "Couldn't load today's items",
+      "hint": "The MailAgent background service may still be starting. An empty page here doesn't mean nothing needs you."
+    },
     "empty": {
       "title": "Nothing needs you today",
       "hint": "Calls to make, today's meetings, emails to answer, things due soon and agent output all collect here. None of them are waiting."

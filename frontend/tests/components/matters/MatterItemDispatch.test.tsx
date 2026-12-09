@@ -222,7 +222,26 @@ describe('活跃派发的状态与动作', () => {
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 2 })))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-history')).toBeTruthy())
     // 失败原因写在行上 —— 「挂了但不说为什么」正是这一批要修的东西。
-    expect(screen.getByText('no_report')).toBeTruthy()
+    expect(screen.getByText(i18n.t('runErrors.no_report')).getAttribute('title')).toBe('no_report')
+    expect(screen.queryByText('no_report')).toBeNull()
+  })
+
+  test('最新一轮失败：页首当场说出原因，原始码留在悬停说明里', async () => {
+    dispatchState.items = [
+      dispatchRow({
+        id: 32,
+        item_id: 7,
+        state: 'failed',
+        question: null,
+        ended_at: 9,
+        error: { code: 'claim_expired' }
+      })
+    ]
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    const reason = screen.getByText(i18n.t('runErrors.claim_expired'))
+    expect(reason.getAttribute('title')).toBe('claim_expired')
+    expect(screen.queryByText('claim_expired')).toBeNull()
   })
 })
 

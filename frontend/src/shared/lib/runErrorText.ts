@@ -1,8 +1,15 @@
 import type { TFunction } from 'i18next'
 
+import { describeError } from './describeError'
+
 /** 后台运行的错误码（async_jobs.last_error / matter run error.code）→ 给人看的说明。
- *  未收录的码原样返回 —— 新码漏收只是显示得不好看，不会丢信息。 */
+ *  runErrors 只收录运行特有的码；其余交给 describeError 的通用说法，错误码本身不进正文
+ *  （调用方把原始码放在 title 里）。 */
 export function runErrorText(code: string, t: TFunction): string {
   const key = code.startsWith('E_GATEWAY_HTTP_') ? 'E_GATEWAY_HTTP' : code
-  return t(`runErrors.${key}`, { defaultValue: code })
+  const text = t(`runErrors.${key}`, { defaultValue: '' })
+  if (text !== '') return text
+  // generic / server 两句会让人去点「复制详情」，而调用处都是行内短标签、没有那个按钮。
+  const { kind, message } = describeError({ code }, t)
+  return kind === 'generic' || kind === 'server' ? t('runErrors.E_RUN_ERROR') : message
 }

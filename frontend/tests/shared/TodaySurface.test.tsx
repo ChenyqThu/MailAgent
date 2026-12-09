@@ -40,23 +40,31 @@ import type {
   MatterPendingUpdatesEntry
 } from '../../src/shared/api/types/matter'
 
-const { state, attentionMutate, dispatchMutate } = vi.hoisted(() => ({
-  state: {
-    runs: [] as AgentRunHistoryItem[],
-    proposals: [] as MatterPendingUpdatesEntry[],
-    signals: [] as MatterAttentionSignal[],
-    dispatches: [] as MatterItemDispatch[],
-    /** P4c 三条新源：日历当天窗口 / `GET /api/today` / 当天报告。 */
-    agenda: [] as AgendaEntry[],
-    today: { reply: [], nextHardPoint: null } as TodayData,
-    reports: [] as ReportListItem[],
-    /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
-    pending: null as { approvalId: string; toolName: string; inputPreview: string } | null
-  },
-  // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
-  attentionMutate: vi.fn(),
-  dispatchMutate: vi.fn()
-}))
+const { state, attentionMutate, dispatchMutate, refetchSignals, refetchAgenda } = vi.hoisted(
+  () => ({
+    state: {
+      runs: [] as AgentRunHistoryItem[],
+      proposals: [] as MatterPendingUpdatesEntry[],
+      signals: [] as MatterAttentionSignal[],
+      dispatches: [] as MatterItemDispatch[],
+      /** P4c 三条新源：日历当天窗口 / `GET /api/today` / 当天报告。 */
+      agenda: [] as AgendaEntry[],
+      today: { reply: [], nextHardPoint: null } as TodayData,
+      reports: [] as ReportListItem[],
+      /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
+      pending: null as { approvalId: string; toolName: string; inputPreview: string } | null,
+      /** 读失败开关：事项信号 / 日历 agenda / `GET /api/today`。 */
+      signalsError: false,
+      agendaError: false,
+      todayError: false
+    },
+    refetchSignals: vi.fn(),
+    refetchAgenda: vi.fn(),
+    // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
+    attentionMutate: vi.fn(),
+    dispatchMutate: vi.fn()
+  })
+)
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
@@ -67,7 +75,12 @@ vi.mock('@shared/hooks/useMailApi', () => ({
         { id: 'weekly-digest', type: 'custom', enabled: true, title: '周报 Agent' }
       ])
     },
-    today: { get: vi.fn(async () => state.today) }
+    today: {
+      get: vi.fn(async () => {
+        if (state.todayError) throw Object.assign(new Error('down'), { code: 'E_NETWORK' })
+        return state.today
+      })
+    }
   })
 }))
 
@@ -76,11 +89,11 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
   localOlsonTz: () => 'Asia/Shanghai',
   useCalendarAgenda: () => ({
-    data: state.agenda,
+    data: state.agendaError ? undefined : state.agenda,
     isLoading: false,
     isFetching: false,
-    isError: false,
-    refetch: vi.fn()
+    isError: state.agendaError,
+    refetch: refetchAgenda
   })
 }))
 
@@ -91,7 +104,12 @@ vi.mock('@shared/components/matters/hooks', () => ({
     isPending: false,
     isError: false
   }),
-  useGlobalAttention: () => ({ data: { items: state.signals }, isPending: false, isError: false }),
+  useGlobalAttention: () => ({
+    data: state.signalsError ? undefined : { items: state.signals },
+    isPending: false,
+    isError: state.signalsError,
+    refetch: refetchSignals
+  }),
   useAttentionAction: () => ({ mutate: attentionMutate }),
   // L4 批次3 第四源。
   useLiveItemDispatches: () => ({
@@ -224,6 +242,11 @@ beforeEach(async () => {
   state.today = { reply: [], nextHardPoint: null }
   state.reports = []
   state.pending = null
+  state.signalsError = false
+  state.agendaError = false
+  state.todayError = false
+  refetchSignals.mockClear()
+  refetchAgenda.mockClear()
   attentionMutate.mockClear()
   dispatchMutate.mockClear()
   await i18n.changeLanguage('zh-CN')
@@ -673,5 +696,56 @@ describe('P4c 五节', () => {
       minute: '2-digit'
     })
     expect(main().getByText(i18n.t('today.why.meetUpcoming', { time }))).toBeTruthy()
+  })
+})
+
+// ───────────── 读失败（today_contacts-v1 / 08） ─────────────
+//
+// 🔴 读失败时绝不能说「今天没有需要你的事」——用户会据此不回邮件、错过会议。
+// 横幅只点名真正失败的那几节，不再一律说成「事项数据加载失败」。
+
+describe('读失败', () => {
+  test('🔴 全空 + 有一路失败 → 失败态而不是「今天没有需要你的事」，重试只重拉失败的那一路', async () => {
+    state.signalsError = true
+    await renderSurface()
+    await waitFor(() => expect(screen.getByText(i18n.t('today.loadFailed.title'))).toBeTruthy())
+    expect(screen.queryByText(i18n.t('today.empty.title'))).toBeNull()
+    expect(screen.getByText(i18n.t('today.subtitlePartial'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('today.subtitle', { count: 0 }))).toBeNull()
+
+    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    expect(refetchSignals).toHaveBeenCalledTimes(1)
+    expect(refetchAgenda).not.toHaveBeenCalled()
+  })
+
+  test('待回邮件端点失败 → 横幅点名「待回邮件」，那一节留节头并标「没加载出来」', async () => {
+    state.todayError = true
+    state.agenda = [agendaEntry()]
+    await renderSurface()
+    const reply = i18n.t('today.nav.reply')
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('today.error', { sections: reply }))).toBeTruthy()
+    )
+    const section = document.querySelector('[data-section="reply"]')
+    expect(section).toBeTruthy()
+    expect(section?.textContent).toContain(i18n.t('today.sectionFailed'))
+    // 没失败的那一节照常显示，也不挂失败标。
+    expect(document.querySelector('[data-section="meet"]')?.textContent).not.toContain(
+      i18n.t('today.sectionFailed')
+    )
+    // 横幅不再一律怪到事项头上。
+    expect(screen.queryByText(/事项数据加载失败/)).toBeNull()
+  })
+
+  test('日历失败 → 横幅点名「今天的会」', async () => {
+    state.agendaError = true
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderSurface()
+    const meet = i18n.t('today.nav.meet')
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('today.error', { sections: meet }))).toBeTruthy()
+    )
+    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    expect(refetchAgenda).toHaveBeenCalledTimes(1)
   })
 })

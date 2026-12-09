@@ -16,6 +16,7 @@ import { makeMailApi } from '@shared/api/factory'
 import { setUpdaterStatus } from '@shared/state/updater'
 import { AppRouter } from '@shared/router'
 import { ErrorBoundary } from '@shared/components/ErrorBoundary'
+import { BackendStatusBanner } from '@shared/components/feedback/BackendStatusBanner'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { ToastContainer } from '@shared/components/Toast'
 import { UpdateReadyBanner } from '@shared/components/UpdateReadyBanner'
@@ -168,6 +169,8 @@ export default function App(): React.ReactElement {
             fire success/error/long-task toasts via the shared store.
             Toast is router-agnostic, so it stays outside the router. */}
         <ToastContainer />
+        {/* 连不上后台时的常驻横幅；三种 shell 的数据都走 serve-api，所以挂在分支外。 */}
+        <BackendStatusBanner />
       </QueryClientProvider>
     </ErrorBoundary>
   )

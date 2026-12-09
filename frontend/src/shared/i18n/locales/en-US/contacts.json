@@ -336,7 +336,7 @@
         "detailOk": "Produced {count} suggestions to review",
         "detailRunning": "Reading new mail and the directory…",
         "detailDisabled": "The governance agent row is disabled — turn it on in Agents, then run it again",
-        "detailFailed": "This run did not finish; see the error code above",
+        "detailFailed": "This run did not finish; see the reason above",
         "today": "Today {time}",
         "yesterday": "Yesterday {time}",
         "historyTitle": "Governance scan history",

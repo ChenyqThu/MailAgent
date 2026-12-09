@@ -15,7 +15,7 @@ import { isGroupRowUnread } from '@shared/lib/groupUnread'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 
-import { PeekEmpty, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
+import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
 const MAX_ROWS = 40
 
@@ -39,6 +39,8 @@ export default function GroupsPeekList({ onNavigate }: PeekListProps): React.Rea
       >
         {q.isPending ? (
           <PeekSkeleton />
+        ) : q.isError && q.data === undefined ? (
+          <PeekError onRetry={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <PeekEmpty text={t('groupChat.emptyList')} />
         ) : (

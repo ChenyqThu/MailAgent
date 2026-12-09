@@ -18,6 +18,7 @@
         "my-docs": "Agent read-only by default"
       },
       "addFolder": "Add folder",
+      "loadFailed": "Couldn't load the folder list",
       "projectionNotice": "Projection files disappear when the email is deleted, and exclude inline images in the body; to keep one, use “Save to Library.”",
       "readonlyRoot": "This is an index projection — it isn't on disk and can't be written to.",
       "mountUnavailable": "This folder is unavailable (the external volume was unplugged or moved). The index is kept, but files can't be read right now.",

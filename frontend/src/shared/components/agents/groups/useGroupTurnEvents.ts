@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useNowTick as useSharedNowTick } from '@shared/hooks/useNowTick'
 
 import { narrowGroupTurnEvent, type GroupTurnEvent } from '../../../../ai-gateway/groupTurnEvent'
 import {
@@ -222,15 +223,9 @@ export function withSeed(state: GroupLiveState, triple: GroupLiveTriple | null):
   return { ...state, inFlight: seeded.inFlight, preparing: seeded.preparing, queued: seeded.queued }
 }
 
-/** 每 tickMs 强制 re-render，让「刚刚 / n 分钟前」自然走时（照 calendar hooks 的 useNowTick；
- *  lazy init 把 Date.now() 移出 render body）。 */
+/** 让「刚刚 / n 分钟前」自然走时。群视图默认每分钟一次；实现在共享的 useNowTick。 */
 export function useNowTick(tickMs = 60_000): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), tickMs)
-    return () => clearInterval(id)
-  }, [tickMs])
-  return now
+  return useSharedNowTick(tickMs)
 }
 
 function needsTtl(state: GroupLiveState): boolean {

@@ -271,7 +271,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
   // WP7 dogfood：治理 job failed（实测 E_DISABLED）之后抽屉里零呈现 —— 用户只看得见
   // 「什么都没发生」，空队列被当成「没发现问题」。v2 起这句短警示与「运行」tab 的整行详版
   // 并存，两处读同一条 agent-status 查询。
-  test('上一轮扫描 failed → 队列顶部亮出错误码', async () => {
+  test('上一轮扫描 failed → 队列顶部亮出失败原因', async () => {
     agentStatus.mockResolvedValue({
       enabled: true,
       pending_count: 0,
@@ -282,7 +282,13 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     })
     renderDrawer()
 
-    await waitFor(() => expect(screen.getByText(/上次治理扫描失败：E_DISABLED/)).toBeTruthy())
+    // 错误码先翻成人话（runErrorText → describeError），码本身不进正文。
+    await waitFor(() =>
+      expect(
+        screen.getByText(i18n.t('contacts.agent.scanFailed', { error: i18n.t('errors.forbidden') }))
+      ).toBeTruthy()
+    )
+    expect(screen.queryByText(/E_DISABLED/)).toBeNull()
     // 与「队列读取失败」是两回事，别混成一句。
     expect(screen.queryByText('待审建议读取失败 · 这里显示的可能不是全部')).toBeNull()
   })
@@ -479,7 +485,27 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     )
   })
 
-  test('历史列表：最近 10 轮，成功报产出条数，失败报错误码', async () => {
+  // 错误码不再进正文，说明行就不能再让人「见上」去找它。
+  test('上一轮失败、码没收录 → 说「运行出错」，原始码留在悬停说明里；说明行不再提错误码', async () => {
+    agentStatus.mockResolvedValue({
+      enabled: true,
+      pending_count: 0,
+      last_fire_day: '2026-08-19',
+      last_scan_at: 1_755_600_000_000,
+      last_scan_status: 'failed',
+      last_scan_error: 'E_LLM_TIMEOUT'
+    })
+    renderDrawer()
+    await openRunsTab()
+
+    const reason = await waitFor(() => screen.getByText(i18n.t('runErrors.E_RUN_ERROR')))
+    expect(reason.getAttribute('title')).toBe('E_LLM_TIMEOUT')
+    expect(screen.getByText(i18n.t('contacts.agent.runs.detailFailed')).textContent).not.toContain(
+      '错误码'
+    )
+  })
+
+  test('历史列表：最近 10 轮，成功报产出条数，失败报原因', async () => {
     // 时刻是 epoch **毫秒**（后端出口已把 async_jobs 的秒统一转换）。「一小时前」动态值
     // → 时间列必是「今天 HH:mm」；单位再错一档会落到 1970 或公元五万年，`^今天 ` 断言会红。
     // 🔴 夹到今天 00:00：本地 00:00-01:00 之间跑测试时天真的 -1h 会落到昨天，断言必红。
@@ -517,7 +543,10 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     expect(screen.getByText('产出 3 条建议')).toBeTruthy()
     // trigger_kind：manual 标一枚、schedule 是常态不标 —— 恰好一枚。
     expect(screen.getAllByText('手动')).toHaveLength(1)
-    expect(screen.getByText('E_LLM_TIMEOUT')).toBeTruthy()
+    expect(screen.getByText(i18n.t('runErrors.E_RUN_ERROR')).getAttribute('title')).toBe(
+      'E_LLM_TIMEOUT'
+    )
+    expect(screen.queryByText('E_LLM_TIMEOUT')).toBeNull()
     expect(screen.getByText(/^今天 /)).toBeTruthy()
     expect(screen.getByText(/^昨天 /)).toBeTruthy()
   })

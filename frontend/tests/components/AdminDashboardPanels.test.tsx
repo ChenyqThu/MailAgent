@@ -11,7 +11,7 @@
 // 看不出来。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -39,6 +39,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '@shared/i18n'
+import { qk } from '@shared/lib/queryKeys'
 import { AdminPage } from '../../src/shared/components/admin/AdminPage'
 
 await i18n.changeLanguage('zh-CN')
@@ -73,9 +74,10 @@ function deadLetterRow(id: number): DeadLetterItem {
   }
 }
 
-function renderPage(): void {
+function renderPage(): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(createElement(QueryClientProvider, { client: qc }, createElement(AdminPage)))
+  return qc
 }
 
 afterEach(() => {
@@ -185,6 +187,59 @@ describe('AdminPage — 死信「计数 + 展开」', () => {
 
     await waitFor(() => expect(screen.getByText(i18n.t('admin.noDeadLetter'))).toBeTruthy())
     expect(screen.queryByTestId('dead-letter-toggle')).toBeNull()
+  })
+
+  // 🔴 后台不可达时绝不能说「无死信邮件」：用户正是觉得出问题才来看这页。
+  test('读失败 → 说「无法读取」+ 重试，不显示绿色的「无死信邮件」；重试成功后才落真空态', async () => {
+    primeQueries()
+    statsFn.mockResolvedValue(stats())
+    deadLetterListFn.mockReset()
+    deadLetterListFn.mockRejectedValueOnce(
+      Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' })
+    )
+    deadLetterListFn.mockResolvedValueOnce([])
+    renderPage()
+
+    await waitFor(() => expect(screen.getByText(i18n.t('admin.deadLetterLoadError'))).toBeTruthy())
+    expect(screen.queryByText(i18n.t('admin.noDeadLetter'))).toBeNull()
+    const heading = screen.getByText(i18n.t('admin.deadLetter'), { selector: 'h2' })
+    expect(heading.textContent).toContain('—')
+    expect(heading.querySelector('svg.text-ok')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('admin.retry') }))
+    await waitFor(() => expect(screen.getByText(i18n.t('admin.noDeadLetter'))).toBeTruthy())
+  })
+
+  // 上次读到的是空表、这次刷新失败：旧的「0 条」不能再当成「没有死信」报绿。
+  test('先读到空表、刷新再失败 → 不再显示绿色的「无死信邮件」，计数为「—」', async () => {
+    primeQueries()
+    statsFn.mockResolvedValue(stats())
+    deadLetterListFn.mockReset()
+    deadLetterListFn.mockResolvedValueOnce([])
+    deadLetterListFn.mockRejectedValueOnce(
+      Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' })
+    )
+    const qc = renderPage()
+
+    await waitFor(() => expect(screen.getByText(i18n.t('admin.noDeadLetter'))).toBeTruthy())
+    await act(() => qc.refetchQueries({ queryKey: qk.admin.deadLetter() }))
+
+    await waitFor(() => expect(screen.getByText(i18n.t('admin.deadLetterLoadError'))).toBeTruthy())
+    expect(screen.queryByText(i18n.t('admin.noDeadLetter'))).toBeNull()
+    const heading = screen.getByText(i18n.t('admin.deadLetter'), { selector: 'h2' })
+    expect(heading.textContent).toContain('—')
+    expect(heading.closest('section')?.querySelector('svg.text-ok')).toBeNull()
+  })
+
+  test('健康明细与同步统计读失败 → 各自说「无法读取」，不是整块消失', async () => {
+    primeQueries()
+    healthFn.mockReset()
+    healthFn.mockRejectedValue(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
+    statsFn.mockRejectedValue(Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' }))
+    renderPage()
+
+    await waitFor(() => expect(screen.getByText(i18n.t('admin.healthLoadError'))).toBeTruthy())
+    expect(screen.getByText(i18n.t('admin.statsLoadError'))).toBeTruthy()
   })
 })
 

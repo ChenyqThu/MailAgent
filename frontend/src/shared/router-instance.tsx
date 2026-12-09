@@ -29,11 +29,16 @@ import {
   lazyRouteComponent,
   Outlet,
   redirect,
-  useNavigate
+  rootRouteId,
+  useMatch,
+  useNavigate,
+  useRouter,
+  type ErrorComponentProps
 } from '@tanstack/react-router'
 
 import { AppShell } from './components/layout/AppShell'
 import { InboxLayout } from './components/layout/InboxLayout'
+import { CrashFallback } from './components/ErrorBoundary'
 import { Skeleton } from './components/feedback/LoadingSkeleton'
 import { useActiveEmail } from './state/active-email'
 // Sprint 7 D2 — `?` / ⌘K / ⌘, bindings + the modals they open.
@@ -305,10 +310,33 @@ function RootLayout(): React.ReactElement {
   )
 }
 
-function RouteLoadingSkeleton(): React.ReactElement {
+/** 路由 pending 态与各域懒加载区（Sessions / Groups / Library 的 Suspense）共用的骨架。 */
+export function RouteLoadingSkeleton(): React.ReactElement {
   // 外壳单例后 pending 态渲染在中间内容槽 (TitleBar/Sidebar 保持在场) —— 自带
   // flex-1 吃满剩余宽度; 旧 w-full 在 flex 行里按容器全宽算会把 Sidebar 挤溢出。
   return <Skeleton rows={6} className="h-full flex-1 min-w-0 p-6" width="2/3" />
+}
+
+/** 单页崩溃落在该路由自己的 CatchBoundary 里：导轨和标签条照常可用，只换掉内容槽。
+ *  根路由（RootLayout 本身）崩溃时外壳也没了，按整窗口崩溃说明。 */
+function RouteErrorFallback({ error, info, reset }: ErrorComponentProps): React.ReactElement {
+  const router = useRouter()
+  const nested = useMatch({
+    strict: false,
+    shouldThrow: false,
+    select: (match) => match.routeId !== rootRouteId
+  })
+  return (
+    <CrashFallback
+      scope={nested === true ? 'route' : 'app'}
+      error={error}
+      componentStack={info?.componentStack}
+      onRetry={() => {
+        void router.invalidate()
+        reset()
+      }}
+    />
+  )
 }
 
 const rootRoute = createRootRoute({ component: RootLayout })
@@ -613,7 +641,10 @@ export const router = createRouter({
   // 默认 1000ms 意味着 chunk 在 1s 内下载完就**完全没有**视觉反馈（点了没反应的死区）；
   // 150ms 是「不闪一下就消失」与「点击有回应」之间的常用折中。
   defaultPendingMs: 150,
-  defaultPendingComponent: RouteLoadingSkeleton
+  defaultPendingComponent: RouteLoadingSkeleton,
+  // 不配的话没有 errorComponent 的路由不设 CatchBoundary，错误一路冒泡到全局边界，
+  // 整个外壳（导轨、标签条）都会被换成 TanStack 内置的英文错误页。
+  defaultErrorComponent: RouteErrorFallback
 })
 
 declare module '@tanstack/react-router' {

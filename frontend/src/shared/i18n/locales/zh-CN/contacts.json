@@ -336,7 +336,7 @@
         "detailOk": "产出 {count} 条待审建议",
         "detailRunning": "正在读增量邮件与通讯录…",
         "detailDisabled": "治理 Agent 行当前是停用状态 —— 到 Agents 页打开后再跑",
-        "detailFailed": "这一轮没有跑完，错误码见上",
+        "detailFailed": "这一轮没有跑完，原因见上",
         "today": "今天 {time}",
         "yesterday": "昨天 {time}",
         "historyTitle": "治理扫描历史",

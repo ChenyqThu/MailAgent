@@ -32,7 +32,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { qk } from '@shared/lib/queryKeys'
 import type { AgendaEntry, TodayData as TodayApiData } from '@shared/api/types'
-import type { TodaySectionId } from '@shared/state/today-section'
+import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import {
   buildMeetItems,
@@ -71,9 +71,14 @@ export interface TodaySectionsData {
    *  与 decide 节的计数同源（那一组就是 `waiting`），不另起一个口径。 */
   pendingDecisions: number
   isPending: boolean
+  /** 有节没读出来（= `failed` 非空）。 */
   isError: boolean
+  /** 读失败的节，按节序。报告 / run 读失败已由 HttpApi 降级成空列表，不进这里。 */
+  failed: TodaySectionId[]
   nowMs: number
   refreshRuns(): void
+  /** 只重拉处于失败态的那几路。 */
+  retryFailed(): void
 }
 
 export function useTodaySections(): TodaySectionsData {
@@ -149,6 +154,19 @@ export function useTodaySections(): TodaySectionsData {
     [byId]
   )
 
+  // 数据源 → 节：事项三条供 decide 和 due（due 整节是事项的关注信号）；今日端点供 reply
+  // （连带页首的硬时间点）；agenda 供 meet。
+  const failed = useMemo(() => {
+    const ids = new Set<TodaySectionId>()
+    if (base.isError) {
+      ids.add('decide')
+      ids.add('due')
+    }
+    if (today.isError) ids.add('reply')
+    if (agenda.isError) ids.add('meet')
+    return TODAY_SECTIONS.filter((id) => ids.has(id))
+  }, [base.isError, today.isError, agenda.isError])
+
   return {
     sections,
     byId,
@@ -157,8 +175,14 @@ export function useTodaySections(): TodaySectionsData {
     // 日历 / 报告 / 今日端点都是**补充**：它们还在路上时先把已有的四节铺出来，
     // 不整页转圈（首屏骨架仍由批次 2 的四条源决定）。
     isPending: base.isPending,
-    isError: base.isError || today.isError || agenda.isError || reports.isError,
+    isError: failed.length > 0,
+    failed,
     nowMs,
-    refreshRuns: base.refreshRuns
+    refreshRuns: base.refreshRuns,
+    retryFailed: () => {
+      base.retryFailed()
+      if (today.isError) void today.refetch()
+      if (agenda.isError) void agenda.refetch()
+    }
   }
 }

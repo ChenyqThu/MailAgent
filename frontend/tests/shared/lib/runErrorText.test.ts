@@ -6,10 +6,32 @@ import { runErrorText } from '@shared/lib/runErrorText'
 await i18n.changeLanguage('zh-CN')
 
 describe('runErrorText', () => {
-  test('known codes read as text; gateway HTTP codes share one entry; unknown codes pass through', () => {
+  test('known codes read as text; gateway HTTP codes share one entry', () => {
     const t = i18n.t.bind(i18n)
     expect(runErrorText('E_RUN_TIMEOUT', t)).toBe('运行超时，AI 在时限内没有完成')
     expect(runErrorText('E_GATEWAY_HTTP_502', t)).toBe('AI 服务请求失败')
-    expect(runErrorText('E_SOMETHING_NEW', t)).toBe('E_SOMETHING_NEW')
+  })
+
+  test('事项派发的失败码也有自己的说法', () => {
+    const t = i18n.t.bind(i18n)
+    for (const code of ['no_report', 'claim_expired', 'E_ENQUEUE_FAILED']) {
+      expect(runErrorText(code, t)).toBe(i18n.t(`runErrors.${code}`))
+      expect(runErrorText(code, t)).not.toBe(code)
+    }
+  })
+
+  test('codes runErrors does not list fall back to describeError, never the raw code', () => {
+    const t = i18n.t.bind(i18n)
+    expect(runErrorText('E_NETWORK', t)).toBe(i18n.t('errors.network'))
+  })
+
+  // 这些位置都是行内短标签，没有「复制详情」按钮：不能叫用户去点一个不存在的按钮。
+  test('认不出的码只说「运行出错」，不提复制详情', () => {
+    const t = i18n.t.bind(i18n)
+    for (const code of ['E_SOMETHING_NEW', 'E_INTERNAL']) {
+      const text = runErrorText(code, t)
+      expect(text).toBe(i18n.t('runErrors.E_RUN_ERROR'))
+      expect(text).not.toContain(i18n.t('common.copyDetails'))
+    }
   })
 })

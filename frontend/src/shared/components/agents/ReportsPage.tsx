@@ -96,7 +96,8 @@ function ReportListRow({
   item: ReportListItem
   selected: boolean
   onClick: () => void
-  onDelete: () => void
+  /** 不传 = 这一处不提供删除（导航速览），行上不出垃圾桶。 */
+  onDelete?: () => void
   agentTitle?: string
   agentAvatar?: AgentAvatarConfig | null
 }): React.ReactElement {
@@ -226,7 +227,7 @@ function ReportListRow({
         )}
       </button>
       {/* 删除：hover 露出垃圾桶 → 点一下进确认（✓/✗），与 SessionsPage 同款 */}
-      {confirming ? (
+      {!onDelete ? null : confirming ? (
         <span className="absolute top-2 right-2 flex items-center gap-0.5">
           <button
             type="button"
@@ -301,7 +302,8 @@ export function ReportList({
   total: number
   selectedId: string | null
   onSelect: (id: string) => void
-  onDelete: (id: string) => void
+  /** 不传 = 不提供删除（导航速览只看一眼再切）。 */
+  onDelete?: (id: string) => void
   filter: string
   onFilter: (f: string) => void
   fluid?: boolean
@@ -396,7 +398,7 @@ export function ReportList({
                 item={it}
                 selected={it.id === selectedId}
                 onClick={() => onSelect(it.id)}
-                onDelete={() => onDelete(it.id)}
+                onDelete={onDelete && (() => onDelete(it.id))}
               />
             ))}
             {customGroups.map(([agentId, group]) => (
@@ -423,7 +425,7 @@ export function ReportList({
                     agentAvatar={agentAvatars[agentId]}
                     selected={it.id === selectedId}
                     onClick={() => onSelect(it.id)}
-                    onDelete={() => onDelete(it.id)}
+                    onDelete={onDelete && (() => onDelete(it.id))}
                   />
                 ))}
               </section>

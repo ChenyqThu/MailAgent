@@ -20,7 +20,7 @@ import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useLibraryTree } from '@shared/state/library-tree'
 
-import { PeekEmpty, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
+import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
 const MAX_ROWS = 80
 const ICON_SIZE = 15
@@ -57,6 +57,8 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
       >
         {q.isPending ? (
           <PeekSkeleton />
+        ) : q.isError && q.data === undefined ? (
+          <PeekError onRetry={() => void q.refetch()} />
         ) : rows.length === 0 ? (
           <PeekEmpty text={t('library.empty.folderTitle')} />
         ) : (

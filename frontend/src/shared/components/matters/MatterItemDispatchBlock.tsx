@@ -126,7 +126,10 @@ export function MatterItemDispatchBlock({
         {headline !== null && <MatterDispatchStateBadge state={headline.state} />}
         {/* 失败原因当场说出来（不用展开历史）。 */}
         {headline !== null && headline.state === 'failed' && (
-          <span className="text-micro text-fail">
+          <span
+            title={typeof headline.error?.code === 'string' ? headline.error.code : undefined}
+            className="text-micro text-fail"
+          >
             {typeof headline.error?.message === 'string'
               ? headline.error.message
               : typeof headline.error?.code === 'string'

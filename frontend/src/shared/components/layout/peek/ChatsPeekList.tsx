@@ -17,7 +17,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { navigateToDomain } from '@shared/navigation/domain-location'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
-import { PeekEmpty, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
+import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
 const MAX_ROWS = 40
 
@@ -42,6 +42,8 @@ export default function ChatsPeekList({ onNavigate }: PeekListProps): React.Reac
       >
         {q.isPending ? (
           <PeekSkeleton />
+        ) : q.isError && q.data === undefined ? (
+          <PeekError onRetry={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <PeekEmpty text={t('agentView.emptyHistory')} />
         ) : (

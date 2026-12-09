@@ -1124,7 +1124,10 @@
     "E_RUN_STOPPED": "Run was stopped manually",
     "E_RUN_ERROR": "Run failed",
     "E_WORKER_CRASH": "Background worker exited unexpectedly",
-    "E_RUN_ACTIVE": "Another run is already active in this session"
+    "E_RUN_ACTIVE": "Another run is already active in this session",
+    "no_report": "The agent finished without reporting a result",
+    "claim_expired": "The run was interrupted before it reported a result",
+    "E_ENQUEUE_FAILED": "Couldn't add the run to the background queue"
   },
   "computerUseOverlay": {
     "activeTitle": "MailAgent is controlling your Mac",

@@ -15,9 +15,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Sun } from 'lucide-react'
+import { CircleAlert, RefreshCw, Sun } from 'lucide-react'
 
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { StatusChip } from '@shared/components/feedback/StatusChip'
+import { Button } from '@shared/components/ui/button'
 import { useAttentionAction, useItemDispatchAction } from '@shared/components/matters/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
@@ -37,10 +39,19 @@ import type { TodaySectionItem } from './todaySections'
 import { useTodaySections } from './useTodaySections'
 
 export function TodaySurface(): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const { sections, nextHardPoint, pendingDecisions, isPending, isError, nowMs, refreshRuns } =
-    useTodaySections()
+  const {
+    sections,
+    nextHardPoint,
+    pendingDecisions,
+    isPending,
+    isError,
+    failed,
+    nowMs,
+    refreshRuns,
+    retryFailed
+  } = useTodaySections()
   const rootRef = useRef<HTMLDivElement>(null)
   const section = useTodaySection((s) => s.section)
   const sectionNonce = useTodaySection((s) => s.nonce)
@@ -110,6 +121,11 @@ export function TodaySurface(): React.ReactElement {
   }
 
   const total = sections.reduce((n, s) => n + s.count, 0)
+  // 🔴 一条都没有 + 有一路读失败 ≠「今天没有需要你的事」：那句话会让人不回信、错过会。
+  const blank = isError && total === 0
+  const failedNames = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+    failed.map((id) => t(`today.nav.${id}`))
+  )
 
   return (
     // 宽窗才让出右边那 292 + 22：窄窗下整列隐藏，主区宽度与没有这一列时**一模一样**
@@ -124,7 +140,11 @@ export function TodaySurface(): React.ReactElement {
         </div>
         <h1 className="text-subj font-semibold text-ink-fg">{t('today.title')}</h1>
         <p className="text-meta text-ink-fg-3">
-          {isPending ? t('today.subtitleLoading') : t('today.subtitle', { count: total })}
+          {isPending
+            ? t('today.subtitleLoading')
+            : blank
+              ? t('today.subtitlePartial')
+              : t('today.subtitle', { count: total })}
         </p>
       </header>
 
@@ -145,13 +165,41 @@ export function TodaySurface(): React.ReactElement {
             <TodayListSkeleton />
           ) : (
             <>
-              {/* 事项两条读失败不遮盖已经拿到的条目：报一条横幅，列表照常渲染。 */}
-              {isError && (
-                <div className="mb-3 rounded-[var(--r-ctl)] border border-warn/30 bg-warn/[0.07] px-3 py-2 text-meta text-ink-fg-2">
-                  {t('today.error')}
+              {/* 部分读失败不遮盖已经拿到的条目：横幅点名失败的节，列表照常渲染。 */}
+              {isError && !blank && (
+                <div
+                  role="alert"
+                  className="mb-3 flex items-center gap-2 rounded-[var(--r-ctl)] border border-warn/30 bg-warn/[0.07] py-1.5 pl-3 pr-1.5 text-meta text-ink-fg-2"
+                >
+                  <span className="min-w-0 flex-1">
+                    {t('today.error', { sections: failedNames })}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 shrink-0 px-2"
+                    onClick={retryFailed}
+                  >
+                    <RefreshCw strokeWidth={2} />
+                    {t('common.retry')}
+                  </Button>
                 </div>
               )}
-              {total === 0 ? (
+              {blank ? (
+                <EmptyState
+                  fill
+                  icon={<CircleAlert size={22} strokeWidth={1.75} className="text-warn" />}
+                  title={t('today.loadFailed.title')}
+                  hint={t('today.loadFailed.hint')}
+                  className="min-h-[280px]"
+                  action={
+                    <Button variant="secondary" size="sm" onClick={retryFailed}>
+                      <RefreshCw strokeWidth={2} />
+                      {t('common.retry')}
+                    </Button>
+                  }
+                />
+              ) : total === 0 ? (
                 <EmptyState
                   icon={<Sun size={22} strokeWidth={1.75} />}
                   title={t('today.empty.title')}
@@ -160,7 +208,7 @@ export function TodaySurface(): React.ReactElement {
                 />
               ) : (
                 sections.map((view) =>
-                  view.count === 0 ? null : (
+                  view.count === 0 && !failed.includes(view.id) ? null : (
                     <section
                       key={view.id}
                       data-testid="today-section"
@@ -171,6 +219,7 @@ export function TodaySurface(): React.ReactElement {
                         id={view.id}
                         count={view.count}
                         selected={section === view.id}
+                        failed={failed.includes(view.id)}
                       />
                       {/* 简化行在前（会 / 待回的信 / 当天报告 —— 这一节的正题），读态组在后。 */}
                       {view.rows.map((item) =>
@@ -232,7 +281,8 @@ export function TodaySurface(): React.ReactElement {
         </div>
         {/* 骨架期不出这一列：那时 `sections` 还是空的，画一列「今天没有带时刻的条目」
             是假话（数据还没到，不是真的没有）。 */}
-        {!isPending && <TodayTimeline sections={sections} />}
+        {/* 读失败且一条都没有时同理：「今天没有带时刻的条目」也是假话。 */}
+        {!isPending && !blank && <TodayTimeline sections={sections} />}
       </div>
     </div>
   )
@@ -241,11 +291,14 @@ export function TodaySurface(): React.ReactElement {
 function SectionHeader({
   id,
   count,
-  selected
+  selected,
+  failed
 }: {
   id: TodaySectionId
   count: number
   selected: boolean
+  /** 这一节的数据没读出来：计数不可信，换成失败标。 */
+  failed: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
@@ -259,9 +312,13 @@ function SectionHeader({
       )}
       <span className="text-meta font-medium text-ink-fg-2">{t(`today.nav.${id}`)}</span>
       <span aria-hidden className="h-px flex-1 bg-ink-border-soft" />
-      <span className="text-micro text-ink-fg-3">
-        {t(id === 'reply' ? 'today.replyThreadCount' : 'today.groupCount', { count })}
-      </span>
+      {failed ? (
+        <StatusChip tone="warn" label={t('today.sectionFailed')} />
+      ) : (
+        <span className="text-micro text-ink-fg-3">
+          {t(id === 'reply' ? 'today.replyThreadCount' : 'today.groupCount', { count })}
+        </span>
+      )}
     </div>
   )
 }

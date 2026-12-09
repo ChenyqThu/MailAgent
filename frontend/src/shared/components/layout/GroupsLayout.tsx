@@ -11,6 +11,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useGroupsView } from '@shared/state/groups-view'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
+import { RouteLoadingSkeleton } from '@shared/router-instance'
 
 import { PageFrame } from './PageFrame'
 import { useNarrow } from '../agents/hooks'
@@ -51,7 +52,7 @@ export function GroupsLayout(): React.ReactElement {
 
   return (
     <PageFrame ariaLabel="group-chat" mainClassName="flex-1 flex flex-col overflow-hidden min-w-0">
-      <Suspense fallback={<div className="flex-1" />}>
+      <Suspense fallback={<RouteLoadingSkeleton />}>
         <GroupChatWorkspace
           items={groupsQ.data ?? []}
           invalidate={invalidate}

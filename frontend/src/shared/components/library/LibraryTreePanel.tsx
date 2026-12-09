@@ -23,6 +23,7 @@ import {
   Mail,
   MessagesSquare,
   Plus,
+  RotateCcw,
   Trash2,
   TriangleAlert,
   User
@@ -38,7 +39,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
@@ -49,6 +52,7 @@ import { isProjection, rootLabelKey } from './fileMeta'
 import { toastError } from '@shared/state/toast'
 
 import { LibrarySearchBar } from './LibrarySearchPanel'
+import { Notice } from './parts'
 import { useAddMountFlow } from './useAddMountFlow'
 import { useCursorMenu } from './cursorMenu'
 import { useLibraryTreeQuery } from './hooks'
@@ -193,7 +197,15 @@ export function LibraryTreePanel({
         node.unavailable || node.readonly || node.fileCount > 0 ? (
           <span className="flex items-center gap-1">
             {node.unavailable ? (
-              <TriangleAlert size={11} strokeWidth={2} className="text-warn" aria-hidden />
+              <HoverTip portal text={t('library.tree.mountUnavailable')}>
+                <TriangleAlert
+                  size={11}
+                  strokeWidth={2}
+                  className="text-warn"
+                  aria-hidden
+                  data-library-mount-warning
+                />
+              </HoverTip>
             ) : node.readonly ? (
               <Lock size={10} strokeWidth={2} className="text-ink-fg-3" aria-hidden />
             ) : null}
@@ -216,8 +228,13 @@ export function LibraryTreePanel({
         children: node.children.map(toNode)
       }
     }
-    return roots.map(toNode)
-  }, [roots, t])
+    // 加载中只出内置根（目录尚未建 ≠ 不能点）；挂载分组和废纸篓等数据到了再出，
+    // 位置先由下面的骨架占住。
+    const shown = tree.isPending
+      ? roots.filter((node) => node.kind === 'root' && node.mount === null)
+      : roots
+    return shown.map(toNode)
+  }, [roots, t, tree.isPending])
 
   const menuItems = useMemo((): readonly PopmenuItem[] => {
     const node = menuPayload
@@ -360,6 +377,20 @@ export function LibraryTreePanel({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5 scrollbar-thin">
+        {tree.isError && (
+          <Notice tone="fail" className="mx-0.5 mb-1.5">
+            <span className="block">{t('library.tree.loadFailed')}</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-1.5"
+              onClick={() => void tree.refetch()}
+            >
+              <RotateCcw size={13} aria-hidden />
+              {t('library.actions.retry')}
+            </Button>
+          </Notice>
+        )}
         <FileTree
           nodes={nodes}
           value={selectedPath}
@@ -379,6 +410,12 @@ export function LibraryTreePanel({
             openMenuAt(event, target)
           }}
         />
+        {tree.isPending && (
+          // 高度约等于「分组头 + 一行挂载 + 废纸篓」：数据到了，下面的「添加文件夹」基本不跳。
+          <div data-testid="library-tree-loading" className="h-[102px] px-2 pt-4">
+            <Skeleton rows={2} width="2/3" />
+          </div>
+        )}
         <button
           type="button"
           onClick={() => void addMount.begin()}
