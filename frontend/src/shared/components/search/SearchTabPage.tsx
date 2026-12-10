@@ -612,12 +612,12 @@ export function SearchTabPage(): React.ReactElement {
             />
             {liveQuery !== '' &&
               (isSaved ? (
-                <span className="shrink-0 text-meta text-ink-fg-2">{t('palette.saved.saved')}</span>
+                <span className="shrink-0 text-aux text-ink-fg-2">{t('palette.saved.saved')}</span>
               ) : (
                 <button
                   type="button"
                   onClick={saveSearch}
-                  className="flex shrink-0 items-center gap-1 text-meta text-ink-fg-2 transition hover:text-ink-fg"
+                  className="flex shrink-0 items-center gap-1 text-aux text-ink-fg-2 transition hover:text-ink-fg"
                 >
                   <BookmarkPlus size={13} strokeWidth={2} className="shrink-0" aria-hidden />
                   {t('palette.saved.save')}
