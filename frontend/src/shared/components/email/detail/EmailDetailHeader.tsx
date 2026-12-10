@@ -8,9 +8,11 @@ import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ExternalLink, Languages, RotateCcw } from 'lucide-react'
 
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { formatDate, formatRelativeTime } from '@shared/format'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { parseAddressList, parseSender } from '@shared/lib/mail_parse'
 import type { EmailDetail } from '@shared/api/types'
 import type { ContactChipDto } from '@shared/api/types/contact'
@@ -240,7 +242,10 @@ export function EmailDetailSubjectBar({
           <button
             type="button"
             onClick={hasCache ? onToggleTranslation : onStartTranslate}
-            title={`⌥T · ${hasCache ? t('translate.showTranslation') : t('translate.label')}`}
+            title={shortcutHint(
+              hasCache ? t('translate.showTranslation') : t('translate.label'),
+              'translate'
+            )}
             className={cn(
               'mt-2 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md',
               'text-aux text-coral border border-coral/30 bg-coral/10',
@@ -249,7 +254,7 @@ export function EmailDetailSubjectBar({
           >
             <Languages size={13} strokeWidth={2} />
             {hasCache ? t('translate.showTranslation') : t('translate.inlineCta')}
-            <kbd className="ml-0.5">⌥T</kbd>
+            <Kbd shortcut="translate" className="ml-0.5" />
           </button>
         )}
         {langIsEn && !isTranslating && hasCache && showTranslation && (
@@ -257,7 +262,7 @@ export function EmailDetailSubjectBar({
             <button
               type="button"
               onClick={onToggleTranslation}
-              title={`⌥T · ${t('translate.showOriginal')}`}
+              title={shortcutHint(t('translate.showOriginal'), 'translate')}
               className={cn(
                 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md',
                 'text-aux text-ink-fg-1 border border-ink-border bg-ink-4/40',

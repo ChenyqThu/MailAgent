@@ -81,6 +81,7 @@ function Harness({ initialForm = {} }: { initialForm?: ConfigForm }) {
       onBack={vi.fn()}
       submitError={null}
       setCommitError={vi.fn()}
+      onBusyChange={vi.fn()}
     />
   )
 }

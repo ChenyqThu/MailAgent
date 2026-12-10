@@ -1,6 +1,6 @@
 // Onboarding step 2: Mail backend selection (DavMail vs AppleScript).
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { detectUiPlatform } from '@shared/lib/mailBackend'
 
@@ -34,6 +34,33 @@ export function StepBackend({
   // 平台双卡 (owner 2026-08-13 拍板, 单源 @shared/lib/mailBackend):
   //   mac = AppleScript(推荐) + DavMail; win = Outlook 本机(推荐) + DavMail。
   const isWin = detectUiPlatform() === 'win32'
+  const options: BackendKind[] = [isWin ? 'outlook_com' : 'applescript', 'davmail']
+  const groupRef = useRef<HTMLDivElement>(null)
+  const select = (next: BackendKind): void => {
+    setBackend(next)
+    if (next === 'davmail') setAdvOpen(true)
+  }
+  const onGroupKeyDown = (e: React.KeyboardEvent): void => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+    if (step === undefined) return
+    e.preventDefault()
+    const index = (options.indexOf(backend) + step + options.length) % options.length
+    select(options[index])
+    groupRef.current?.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
+  }
+  /** 单选卡片的语义；Tab 只停在选中的那张上，方向键换选。 */
+  const radioProps = (
+    kind: BackendKind
+  ): Pick<
+    React.ButtonHTMLAttributes<HTMLButtonElement>,
+    'type' | 'role' | 'aria-checked' | 'tabIndex' | 'onClick'
+  > => ({
+    type: 'button',
+    role: 'radio',
+    'aria-checked': backend === kind,
+    tabIndex: backend === kind ? 0 : -1,
+    onClick: () => select(kind)
+  })
   const canNext =
     backend === 'applescript' ||
     (backend === 'davmail' && davAck) ||
@@ -42,12 +69,8 @@ export function StepBackend({
   // DavMail 卡两平台共用同一 JSX (mac 渲染树零变化)。
   const davmailCard = (
     <button
-      type="button"
+      {...radioProps('davmail')}
       className={`opt-card ${backend === 'davmail' ? 'on' : ''}`}
-      onClick={() => {
-        setBackend('davmail')
-        setAdvOpen(true)
-      }}
     >
       <div className="flex items-start gap-3">
         <span className="opt-radio mt-0.5" />
@@ -82,12 +105,17 @@ export function StepBackend({
             : '决定 MailAgent 如何读写你的邮件。个人用户推荐 AppleScript —— 零配置、零合规风险。'}
         </p>
 
-        <div className="flex flex-col gap-3 mt-6">
+        <div
+          ref={groupRef}
+          role="radiogroup"
+          aria-label="邮件后端"
+          onKeyDown={onGroupKeyDown}
+          className="flex flex-col gap-3 mt-6"
+        >
           {isWin ? (
             <button
-              type="button"
+              {...radioProps('outlook_com')}
               className={`opt-card ${backend === 'outlook_com' ? 'on' : ''}`}
-              onClick={() => setBackend('outlook_com')}
             >
               <div className="flex items-start gap-3">
                 <span className="opt-radio mt-0.5" />
@@ -113,9 +141,8 @@ export function StepBackend({
             </button>
           ) : (
             <button
-              type="button"
+              {...radioProps('applescript')}
               className={`opt-card ${backend === 'applescript' ? 'on' : ''}`}
-              onClick={() => setBackend('applescript')}
             >
               <div className="flex items-start gap-3">
                 <span className="opt-radio mt-0.5" />

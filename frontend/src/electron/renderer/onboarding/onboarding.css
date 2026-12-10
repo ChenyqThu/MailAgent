@@ -81,6 +81,14 @@
     color var(--dur-fast);
   position: relative;
 }
+.ob button.step-item {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.ob button.step-item:hover {
+  background: rgb(var(--ink-3));
+}
 .ob .step-item .dot {
   width: 22px;
   height: 22px;
@@ -212,6 +220,10 @@
   letter-spacing: -0.02em;
   color: rgb(var(--ink-fg));
   margin: 7px 0 0;
+}
+/* 换步时由程序移过来的焦点，只为读屏，不画框。 */
+.ob .wiz-h1:focus {
+  outline: none;
 }
 .ob .wiz-lede {
   font-size: 14px;

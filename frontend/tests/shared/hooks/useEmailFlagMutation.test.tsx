@@ -69,7 +69,12 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(LIST, [row(3), row(2, { is_flagged: true }), row(1, { is_read: true })])
   client.setQueryData(qk.email.detail(2), { internal_id: 2, is_read: false, is_flagged: true })
-  useActiveEmail.setState({ activeInternalId: 2, orderedIds: [3, 2, 1], navTargetId: null })
+  useActiveEmail.setState({
+    activeInternalId: 2,
+    orderedIds: [3, 2, 1],
+    visibleIds: [3, 2, 1],
+    navTargetId: null
+  })
 })
 afterEach(() => {
   cleanup()
@@ -221,6 +226,12 @@ describe('S / U / E', () => {
     useActiveEmail.setState({ activeInternalId: 1 })
     await press('e')
     expect(useActiveEmail.getState().activeInternalId).toBe(2)
+  })
+
+  test('下一封收在折叠的线程里、没有自己的一行：跳过它', async () => {
+    useActiveEmail.setState({ activeInternalId: 3, visibleIds: [3, 1] })
+    await press('e')
+    expect(useActiveEmail.getState().activeInternalId).toBe(1)
   })
 
   test('按住不放、写信面板开着、焦点在对话框里：E 都不生效', async () => {

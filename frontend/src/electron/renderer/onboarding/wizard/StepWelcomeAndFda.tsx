@@ -73,6 +73,7 @@ export function StepWelcome({
         left={
           legacyFound ? (
             <button
+              type="button"
               className="btn-link ml-2 inline-flex items-center gap-1.5 whitespace-nowrap"
               onClick={onLegacy}
             >
@@ -235,6 +236,7 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
                 </div>
                 {st === 'fail' && c.key === 'fda' && (
                   <button
+                    type="button"
                     className="btn-sec"
                     style={{ padding: '5px 10px', fontSize: 13 }}
                     onClick={openSettings}
@@ -287,6 +289,7 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
           // hid it when fda happened to pass) — that was the headline dead-end.
           allDone && (!fdaOk || systemBlocked) ? (
             <button
+              type="button"
               className="btn-link"
               onClick={() => {
                 onSkip()
@@ -299,7 +302,7 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
         }
         left={
           allDone ? (
-            <button className="btn-link ml-3" onClick={runScan}>
+            <button type="button" className="btn-link ml-3" onClick={runScan}>
               <Icon name="refresh" size={13} /> 重新检测
             </button>
           ) : null

@@ -22,7 +22,7 @@ const { api, envGet } = vi.hoisted(() => ({
     },
     folder: { getWhitelist: vi.fn() },
     attachment: { list: vi.fn(async () => []), localPath: vi.fn() },
-    ai: { getCached: vi.fn(async () => null), abortTranslate: vi.fn() },
+    ai: { getCached: vi.fn(async () => null), abortTranslate: vi.fn(), translateBatch: vi.fn() },
     calendar: { emailLink: vi.fn(async () => null) }
   }
 }))
@@ -32,7 +32,9 @@ vi.mock('@shared/api/factory', () => ({ makeMailApi: () => ({ ...api, env: { get
 import i18n from '@shared/i18n'
 import { EmailDetail } from '@shared/components/email/EmailDetail'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
+import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useComposeStore } from '@shared/state/compose'
 import { useCommandContext } from '@shared/state/command-context'
 import { useEnvStore } from '@shared/state/env'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
@@ -66,6 +68,9 @@ async function click(name: string | RegExp): Promise<void> {
 }
 const toasts = (): ReturnType<typeof useToastStore.getState>['items'] =>
   useToastStore.getState().items
+/** 过了自动标已读的停留时间。 */
+const dwell = (): Promise<void> =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
 const active = (): number | null => useActiveEmail.getState().activeInternalId
 
 beforeEach(() => {
@@ -110,7 +115,8 @@ beforeEach(() => {
     json: async () => ({ data: {} })
   }) as unknown as typeof fetch
   useEnvStore.setState({ state: { status: 'idle' } })
-  useActiveEmail.setState({ activeInternalId: 2, orderedIds: [3, 2, 1], navTargetId: null })
+  useActiveEmail.setState({ activeInternalId: 2, orderedIds: [3, 2, 1], visibleIds: [3, 2, 1], navTargetId: null, activeSource: 'user' })
+  useComposeStore.getState().closeCompose()
 })
 afterEach(cleanup)
 
@@ -220,17 +226,145 @@ describe('旗标与已读', () => {
   test('打开未读邮件自动标已读；手动标回未读后不会又被改成已读', async () => {
     server.is_read = false
     await open()
-    await waitFor(() => expect(server.is_read).toBe(true))
+    await dwell()
+    expect(server.is_read).toBe(true)
     await click('标为未读')
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    await dwell()
     expect(server.is_read).toBe(false)
     expect(api.email.flag).toHaveBeenCalledTimes(2)
+  })
+
+  test('没停留够就走开：不标已读', async () => {
+    server.is_read = false
+    await open()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    cleanup()
+    await dwell()
+    expect(api.email.flag).not.toHaveBeenCalled()
+  })
+
+  test('列表替用户补选的未读邮件：不动它就一直未读，在详情里滚动后才开始计时', async () => {
+    server.is_read = false
+    useActiveEmail.setState({ activeSource: 'auto' })
+    await open()
+    await dwell()
+    expect(api.email.flag).not.toHaveBeenCalled()
+    fireEvent.wheel(document.querySelector('.email-detail-scroll') as HTMLElement)
+    await dwell()
+    expect(api.email.flag.mock.calls).toEqual([[2, { isRead: true }]])
   })
 
   test('打开已读邮件再标为未读：保持未读', async () => {
     await open()
     await click('标为未读')
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    await dwell()
     expect(api.email.flag.mock.calls).toEqual([[2, { isRead: false }]])
+  })
+})
+
+describe('回复快捷键', () => {
+  const press = (key: string, init: KeyboardEventInit = {}): boolean =>
+    fireEvent.keyDown(document.body, { key, ...init })
+  const composing = (): unknown => {
+    const { open: isOpen, mode } = useComposeStore.getState()
+    return isOpen ? mode : null
+  }
+
+  test.each([
+    ['r', {}, 'reply'],
+    ['R', { shiftKey: true }, 'reply-all'],
+    ['f', {}, 'forward']
+  ] as const)('%s %o → %s，这个字母不会打进编辑器', async (key, init, mode) => {
+    await open()
+    let notPrevented = true
+    act(() => {
+      notPrevented = press(key, init)
+    })
+    expect(composing()).toBe(mode)
+    expect(notPrevented).toBe(false)
+  })
+
+  test('写信面板已经开着：不换模式', async () => {
+    await open()
+    act(() => void press('r'))
+    act(() => void press('f'))
+    expect(composing()).toBe('reply')
+  })
+})
+
+describe('⌥T', () => {
+  const press = (): void => void fireEvent.keyDown(document.body, { key: 't', code: 'KeyT', altKey: true })
+
+  test('没有译文：开始翻译；翻译中再按不重复发起', async () => {
+    api.ai.translateBatch.mockReturnValue(new Promise(() => {}))
+    await open()
+    await act(async () => press())
+    await waitFor(() => expect(api.ai.translateBatch).toHaveBeenCalledTimes(1))
+    await act(async () => press())
+    expect(api.ai.translateBatch).toHaveBeenCalledTimes(1)
+  })
+
+  test('草稿：不发起翻译（译文没有地方显示）', async () => {
+    api.email.get.mockResolvedValue({ ...server, mailbox: '草稿箱' })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <EmailDetail internalId={2} />
+      </QueryClientProvider>
+    )
+    await waitFor(() => expect(client.getQueryData(qk.email.detail(2))).toBeTruthy())
+    await act(async () => press())
+    expect(api.ai.translateBatch).not.toHaveBeenCalled()
+  })
+
+  test('中文邮件：不发起翻译', async () => {
+    api.email.aiFields.mockResolvedValue({ internal_id: 2, labels_raw: { language: '中文' } })
+    await open()
+    await waitFor(() => expect(screen.queryByRole('button', { name: '翻译' })).toBeNull())
+    await act(async () => press())
+    expect(api.ai.translateBatch).not.toHaveBeenCalled()
+  })
+})
+
+describe('⌘K 认识当前这封邮件', () => {
+  const command = (id: string): { label: string; enabled?: boolean; run(): unknown } | undefined =>
+    useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands)
+      .find((c) => c.id === id)
+
+  test('标记完成、置顶、翻译都在；写信时「标记完成」不可用', async () => {
+    await open()
+    expect(command('markDone')?.label).toBe('标记完成')
+    expect(command('togglePin')?.label).toBe('置顶')
+    expect(command('translate')?.label).toBe('翻译')
+    act(() => useComposeStore.getState().openCompose(2, 'reply'))
+    expect(command('markDone')?.enabled ?? false).toBe(false)
+  })
+
+  test('中文邮件没有翻译入口；还没分析出语言的保留', async () => {
+    await open()
+    expect(screen.getByRole('button', { name: '翻译' })).toBeTruthy()
+    cleanup()
+    api.email.aiFields.mockResolvedValue({ internal_id: 2, labels_raw: { language: '中文' } })
+    await open()
+    await waitFor(() => expect(screen.queryByRole('button', { name: '翻译' })).toBeNull())
+  })
+})
+
+describe('打不开时', () => {
+  test('说明原因、能重试、能返回列表，原始报错不进正文', async () => {
+    api.email.get.mockRejectedValueOnce(new Error('E_DB boom'))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <EmailDetail internalId={2} />
+      </QueryClientProvider>
+    )
+    await screen.findByText('这封邮件没能打开')
+    expect(document.body.textContent).not.toContain('boom')
+    expect(screen.getByRole('button', { name: '返回列表' })).toBeTruthy()
+    await click('重试')
+    await screen.findByRole('button', { name: '标记完成' })
   })
 })

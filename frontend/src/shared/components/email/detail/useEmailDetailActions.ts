@@ -3,26 +3,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 
+import { useArchiveEmail } from '@shared/hooks/useArchiveEmail'
 import {
   flagStateOf,
   nextFlagOpts,
   readEmailFlags,
-  selectNeighbor,
   useEmailFlagMutation,
   useMarkEmailDone
 } from '@shared/hooks/useEmailFlagMutation'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { offerUndo } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
-import { decodeImapUtf7 } from '@shared/lib/imapUtf7'
 import { asWriteError } from '@shared/lib/ipcErrors'
-import { isInboxMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail, pickNext, pickPrev } from '@shared/state/active-email'
 import { toastError, toastSuccess } from '@shared/state/toast'
-import type { EmailDetail, MailApi } from '@shared/api/types'
+import type { EmailDetail } from '@shared/api/types'
 
 // Sprint 5 §2.2 — single pending bit per write op so toolbar buttons disable independently.
 export type PendingMap = {
@@ -37,25 +33,8 @@ const NO_PENDING: PendingMap = {
   archive: false
 }
 
-/** 邮箱名对应的 IMAP 文件夹名。只认得收件箱和同步列表里的自定义文件夹，其余返回 null。 */
-async function imapNameOf(
-  mailbox: string | undefined,
-  queryClient: QueryClient,
-  mailApi: MailApi
-): Promise<string | null> {
-  if (!mailbox) return null
-  if (isInboxMailbox(mailbox)) return 'INBOX'
-  try {
-    const { folders } = await queryClient.fetchQuery({
-      queryKey: qk.folder.whitelist(),
-      queryFn: () => mailApi.folder.getWhitelist(),
-      staleTime: 30_000
-    })
-    return folders.find((name) => decodeImapUtf7(name) === mailbox) ?? null
-  } catch {
-    return null
-  }
-}
+/** 停留多久算读过。 */
+const AUTO_READ_DWELL_MS = 1000
 
 interface UseEmailDetailActionsOpts {
   internalId: number | null
@@ -108,38 +87,13 @@ export function useEmailDetailActions({
 
   const { write } = useEmailFlagMutation()
 
+  const archive = useArchiveEmail()
   const handleArchive = useCallback(async (): Promise<void> => {
     if (internalId === null) return
-    const archivingId = internalId
-    const invalidate = (): void => {
-      void queryClient.invalidateQueries({ queryKey: qk.emails.all() })
-      void queryClient.invalidateQueries({ queryKey: qk.email.detail(archivingId) })
-    }
     setPending((p) => ({ ...p, archive: true }))
-    try {
-      const result = (await mailApi.email.archive(archivingId)) as { from_mailbox?: string } | null
-      const restoreSelection = selectNeighbor(archivingId)
-      invalidate()
-      const title = t('toolbarToast.archiveOk')
-      const origin = await imapNameOf(result?.from_mailbox, queryClient, mailApi)
-      if (origin === null) {
-        toastSuccess(title)
-        return
-      }
-      offerUndo({
-        title,
-        undo: () => mailApi.email.move(archivingId, origin),
-        onUndone: () => {
-          invalidate()
-          restoreSelection()
-        }
-      })
-    } catch (err) {
-      toastError(t('toolbarToast.archiveFail'), describeError(err, t).message)
-    } finally {
-      setPending((p) => ({ ...p, archive: false }))
-    }
-  }, [internalId, mailApi, queryClient, t])
+    await archive(internalId)
+    setPending((p) => ({ ...p, archive: false }))
+  }, [internalId, archive])
 
   const markDone = useMarkEmailDone()
   const handleMarkDone = useCallback((): void => {
@@ -201,17 +155,30 @@ export function useEmailDetailActions({
     if (flags) write({ ids: [internalId], opts: nextFlagOpts(flagStateOf(flags)) })
   }, [internalId, queryClient, write])
 
-  // Sprint 17 — 打开未读邮件自动标已读。每次打开只在数据到达时判断一次，之后用户手动
-  // 标回未读，不会又被改成已读。
-  const autoReadCheckedRef = useRef<number | null>(null)
+  // 打开未读邮件后停留一会儿才自动标已读，中途离开就不标；列表替用户补选的，等用户在详情里
+  // 动过（confirmActive）再开始计时。每次打开只标一次：用户手动标回未读，不会又被改成已读。
+  const source = useActiveEmail((s) =>
+    s.activeInternalId === internalId ? s.activeSource : 'user'
+  )
+  // 切换邮件期间 detailData 还是上一封的。
+  const isRead = detailData?.internal_id === internalId ? detailData?.is_read : undefined
+  const autoReadRef = useRef<{ id: number | null; settled: boolean }>({ id: null, settled: false })
   useEffect(() => {
-    if (internalId === null) autoReadCheckedRef.current = null
-    // 切换邮件期间 detailData 还是上一封的。
-    if (internalId === null || detailData?.internal_id !== internalId) return
-    if (autoReadCheckedRef.current === internalId) return
-    autoReadCheckedRef.current = internalId
-    if (!detailData.is_read) write({ ids: [internalId], opts: { isRead: true } })
-  }, [internalId, detailData, write])
+    if (autoReadRef.current.id !== internalId) {
+      autoReadRef.current = { id: internalId, settled: false }
+    }
+    if (internalId === null || isRead === undefined || autoReadRef.current.settled) return
+    if (isRead) {
+      autoReadRef.current.settled = true
+      return
+    }
+    if (source === 'auto') return
+    const timer = setTimeout(() => {
+      autoReadRef.current.settled = true
+      write({ ids: [internalId], opts: { isRead: true } })
+    }, AUTO_READ_DWELL_MS)
+    return () => clearTimeout(timer)
+  }, [internalId, isRead, source, write])
 
   return {
     pending,

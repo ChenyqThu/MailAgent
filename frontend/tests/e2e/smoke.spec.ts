@@ -46,9 +46,8 @@ test('② email.listEnriched IPC returns rows or empty-state', async () => {
   // show" empty state appears; both prove the IPC returned cleanly.
   const list = win.locator('[aria-label="email-list"]')
   await expect(list).toBeVisible({ timeout: 20_000 })
-  // Wait for the loading skeleton to clear (className contains animate-pulse
-  // with "Loading…" text per EmailList.tsx).
-  await expect(list.locator('text=/Loading…/').first()).toHaveCount(0, { timeout: 20_000 })
+  // Wait for the loading skeleton (EmailListSkeleton, role="status") to clear.
+  await expect(list.locator('[role="status"]')).toHaveCount(0, { timeout: 20_000 })
   // After load, one of these is true: there are rows OR there is the empty
   // state. A render where neither is present means the query crashed.
   const hasRows = await list
@@ -57,11 +56,11 @@ test('② email.listEnriched IPC returns rows or empty-state', async () => {
     .isVisible()
     .catch(() => false)
   const hasEmptyState = await list
-    .locator('text=没有可显示的内容')
+    .locator('text=/收件箱已清空|暂时没有邮件|没有符合当前筛选条件|caught up|right now|No messages match/')
     .isVisible()
     .catch(() => false)
   const hasError = await list
-    .locator('.text-fail')
+    .locator("text=/邮件列表没能加载|Couldn't load your messages/")
     .isVisible()
     .catch(() => false)
   expect(hasError, 'EmailList rendered the error pane — IPC likely failed').toBe(false)

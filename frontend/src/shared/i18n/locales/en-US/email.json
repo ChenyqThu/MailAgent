@@ -18,6 +18,23 @@
       "thisWeek": "Earlier this week",
       "lastWeek": "Last week",
       "older": "Older"
+    },
+    "empty": {
+      "inboxZero": "You're all caught up",
+      "filtered": "No messages match the current filters",
+      "focused": "Nothing in Focused right now",
+      "showOther": "Show Other",
+      "other": "Nothing in Other right now",
+      "flagged": "No flagged messages",
+      "all": "No messages yet",
+      "folder": "This folder is empty"
+    },
+    "error": {
+      "title": "Couldn't load your messages"
+    },
+    "syncBanner": {
+      "authExpired": "Your mailbox sign-in has expired. New mail is paused.",
+      "signIn": "Sign in again"
     }
   },
   "list": {
@@ -96,6 +113,16 @@
     "bodyPreviewTruncated": "This message is large, so only a preview is shown.",
     "bodyShowFull": "Show full message",
     "bodyLoadingFull": "Loading…",
+    "bodyFullError": "Couldn't load the full message. This is a preview.",
+    "bodyError": "Couldn't load the message body",
+    "emptyBody": "This message has no body",
+    "noSelection": {
+      "title": "Select a message to read",
+      "hint": "Press {next} / {prev} to move through the list"
+    },
+    "error": {
+      "title": "Couldn't open this message"
+    },
     "remoteImages": {
       "notice": "Blocked {n, plural, =1 {1 remote image} other {# remote images}} to protect your privacy.",
       "load": "Load images",
@@ -134,7 +161,9 @@
     "important": "Important",
     "syncFailed": "SYNC FAILED",
     "new": "NEW",
-    "attachmentCount": "{count, plural, one {# attachment} other {# attachments}}"
+    "attachmentCount": "{count, plural, one {# attachment} other {# attachments}}",
+    "menu": "Message actions",
+    "addToBatch": "Add to batch selection"
   },
   "ai": {
     "compose": "Draft reply",
@@ -182,11 +211,14 @@
     "mattersLinked": "In matters",
     "matterMenuHint": "Create a matter, add to an existing one, or hand it to AI research",
     "createMatterPrompt": "Turn the email quoted above into a Matter I can follow up on. First use matter_find on its subject, sender and thread to see whether a duplicate or an obviously related Matter already exists: if one does, tell me which and link this email to it. Then actually research the background instead of reading this one email: use the retrieval tools you really have in this conversation — related mail, knowledge-base documents, and especially (if your tool list provides them) the read-only connector search tools for external services such as Notion / Confluence / JIRA: the background and decisions for work like this usually live in those systems, and searching mail alone will miss them (your own tool list decides which of these exist; if you have no tool for a source, say you did not search it rather than implying you did). Only create a new Matter when nothing matches, filling in the title, type, stakeholders and any action items already visible, and link the material you found as resources on the Matter. Finish by telling me which sources you searched, what you found, and where you came up empty. Say what you are about to write before you write it — I will confirm on the approval card.",
+    "openNotionBlocked": "Not synced yet",
     "prev": "Previous",
+    "prevBlocked": "This is the first message",
     "next": "Next",
+    "nextBlocked": "This is the last message",
     "more": "More",
     "reply": "Reply",
-    "replyAll": "Reply All",
+    "replyAll": "Reply all",
     "forward": "Forward",
     "composeMenu": "Compose options"
   },
@@ -553,6 +585,7 @@
       "hintTimeout": "The authorization code is valid for about 10 minutes. Paste it back promptly; if it expires, click \"Get a new link\".",
       "callbackLabel": "Callback address",
       "callbackPlaceholder": "Paste the full address containing code=, or just the code",
+      "callbackInvalidHint": "No authorization code found. Paste the full address from the address bar that contains code=.",
       "submit": "Complete sign-in",
       "cancel": "Cancel",
       "close": "Close",

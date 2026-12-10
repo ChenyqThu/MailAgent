@@ -39,9 +39,9 @@ import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { useBatch } from '@shared/state/batch'
 import { usePinned } from '@shared/state/pinned'
 import { useActiveEmail } from '@shared/state/active-email'
-import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { EnrichedEmailMeta, AIPriority } from '@shared/api/types'
 
+import { EmailRowMenu } from './EmailRowMenu'
 import type { ThreadHeadAgg } from './emailListRows'
 
 interface Props {
@@ -197,7 +197,8 @@ function EmailRowInner({
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const rowRef = useRef<HTMLElement>(null)
-  const [tabMenuOpen, setTabMenuOpen] = useState(false)
+  // null = 还没打开过，菜单不挂载。
+  const [menuOpen, setMenuOpen] = useState<boolean | null>(null)
   const retainEmail = (): void => {
     useActiveEmail
       .getState()
@@ -260,6 +261,8 @@ function EmailRowInner({
 
   const handleRowKey = useCallback(
     (evt: React.KeyboardEvent) => {
+      // 焦点在行内的旗标、置顶等按钮上时，按键归那个按钮。
+      if (evt.target !== evt.currentTarget) return
       if (evt.key !== 'Enter' && evt.key !== ' ') return
       evt.preventDefault()
       handleRowClick(evt)
@@ -288,6 +291,16 @@ function EmailRowInner({
           : undefined
     })
 
+  // 虚拟头: 已有成员置顶 → 级联取消整条线程 (服务端按 thread_id 展开权威成员集,
+  // 前端同帧翻掉已知成员); 一个都没置顶 → 只置顶最新一封.
+  // 子行 / 单封 / 发件箱 sent-anchor 行走原来的单封 toggle.
+  const handlePinClick = (): void => {
+    void togglePin(
+      email.internal_id,
+      threadHead && pinned ? { memberIds: threadHead.memberIds, cascadeThread: true } : undefined
+    )
+  }
+
   const cbClass = useMemo(() => cn('cb', batchIsSelected && 'cb-on'), [batchIsSelected])
 
   return (
@@ -306,7 +319,7 @@ function EmailRowInner({
       onContextMenu={(event) => {
         if (batchMode === 'on') return
         event.preventDefault()
-        setTabMenuOpen(true)
+        setMenuOpen(true)
       }}
       onKeyDown={handleRowKey}
       data-internal-id={email.internal_id}
@@ -394,17 +407,7 @@ function EmailRowInner({
               className="ricon ricon-pin"
               aria-pressed={pinned}
               aria-label={t('emailRow.togglePin')}
-              onClick={stopAnd(() => {
-                // 虚拟头: 已有成员置顶 → 级联取消整条线程 (服务端按 thread_id 展开
-                // 权威成员集, 前端同帧翻掉已知成员); 一个都没置顶 → 只置顶最新一封.
-                // 子行 / 单封 / 发件箱 sent-anchor 行走原来的单封 toggle.
-                void togglePin(
-                  email.internal_id,
-                  threadHead && pinned
-                    ? { memberIds: threadHead.memberIds, cascadeThread: true }
-                    : undefined
-                )
-              })}
+              onClick={stopAnd(handlePinClick)}
             >
               {pinSvg}
             </button>
@@ -465,21 +468,19 @@ function EmailRowInner({
           </div>
         )}
       </div>
-      <Popmenu
-        open={tabMenuOpen}
-        onClose={() => setTabMenuOpen(false)}
-        ariaLabel={t('tabs.openInNewTab')}
-        triggerRef={rowRef}
-        portal
-        items={[
-          {
-            kind: 'action',
-            id: 'retain-email',
-            label: t('tabs.openInNewTab'),
-            onSelect: retainEmail
-          }
-        ]}
-      />
+      {menuOpen !== null && (
+        <EmailRowMenu
+          email={email}
+          flagState={flagState}
+          pinned={pinned}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          triggerRef={rowRef}
+          onOpenInNewTab={retainEmail}
+          onCycleFlag={handleFlagClick}
+          onTogglePin={handlePinClick}
+        />
+      )}
     </article>
   )
 }

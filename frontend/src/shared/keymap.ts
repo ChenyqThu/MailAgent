@@ -235,16 +235,16 @@ const CATALOG = [
     display: 'R',
     scope: 'inbox',
     labelKey: 'shortcutHelp.binding.reply',
-    wired: false
+    wired: true
   },
-  binding({ id: 'replyAll', scope: 'inbox', spec: 'shift+r', display: '⇧R', wired: false }),
+  binding({ id: 'replyAll', scope: 'inbox', spec: 'shift+r', display: '⇧R', wired: true }),
   {
     id: 'forward',
     spec: 'f',
     display: 'F',
     scope: 'inbox',
     labelKey: 'shortcutHelp.binding.forward',
-    wired: false
+    wired: true
   },
   {
     id: 'toggleRead',

@@ -20,8 +20,10 @@ import { Minus, Plus, RotateCw, X } from 'lucide-react'
 
 import { request } from '@shared/api/http_client'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { tryInvokeIpc } from '@shared/ipc/client'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useAppearance, type BodyFont } from '@shared/state/appearance'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { adaptHtmlForDarkMode } from '@shared/lib/emailDarkMode'
@@ -44,6 +46,8 @@ interface Props {
    *  引用区用: marker 拆分后编辑器已有回复段, 引用区只渲染 quote 段, 按 id 全量
    *  重拉会视觉重复。仍走同一 sanitize + cid 重写 + 暗色适配管线。 */
   htmlOverride?: string | null
+  /** 用户在正文里滚动、点击或按键。正文是 iframe，这些事件不会冒泡到外层容器。 */
+  onUserActivity?: () => void
 }
 
 // 消毒配置已抽到 @shared/lib/emailSanitize (EMAIL_PURIFY_OPTS) —— 阅读区与 compose
@@ -300,7 +304,8 @@ export function EmailBodyFrame({
   internalId,
   attachments,
   translations,
-  htmlOverride
+  htmlOverride,
+  onUserActivity
 }: Props): React.ReactElement {
   const hasOverride = typeof htmlOverride === 'string' && htmlOverride.length > 0
   const mailApi = useMailApi()
@@ -600,12 +605,13 @@ export function EmailBodyFrame({
   const handleImageClick = useCallback((src: string) => setPreviewSrc(src), [])
   const closePreview = useCallback(() => setPreviewSrc(null), [])
 
-  if (previewBodyQ.isError || fullBodyQ.isError) {
-    const bodyError = fullBodyQ.error ?? previewBodyQ.error
+  if (bodyQ.isError && bodyQ.data === undefined) {
     return (
-      <div className="text-aux text-fail">
-        {bodyError instanceof Error ? bodyError.message : 'Body load failed.'}
-      </div>
+      <QueryErrorState
+        title={t('emailDetail.bodyError')}
+        error={bodyQ.error}
+        onRetry={() => void bodyQ.refetch()}
+      />
     )
   }
   if (previewBodyQ.isLoading) {
@@ -620,7 +626,7 @@ export function EmailBodyFrame({
     )
   }
   if (srcDoc === null) {
-    return <div className="text-aux text-ink-fg-2">(empty body)</div>
+    return <div className="text-aux text-ink-fg-2">{t('emailDetail.emptyBody')}</div>
   }
   return (
     <>
@@ -657,19 +663,29 @@ export function EmailBodyFrame({
         key={internalId}
         translations={translations ?? null}
         onImageClick={handleImageClick}
+        onUserActivity={onUserActivity}
       />
       {previewBodyQ.data?.truncated && !fullBodyQ.data && (
         <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
-          <p className="text-aux text-ink-fg-2">{t('emailDetail.bodyPreviewTruncated')}</p>
+          <p className="text-aux text-ink-fg-2">
+            {fullBodyQ.isError && !fullBodyQ.isFetching
+              ? t('emailDetail.bodyFullError')
+              : t('emailDetail.bodyPreviewTruncated')}
+          </p>
           <button
             type="button"
             className="shrink-0 rounded-md border border-ink-border-soft px-3 py-1.5 text-aux text-ink-fg transition-colors hover:bg-ink-3 disabled:cursor-wait disabled:opacity-60"
             disabled={fullBodyQ.isFetching}
-            onClick={() => setExpandedInternalId(internalId)}
+            onClick={() => {
+              if (showFullBody) void fullBodyQ.refetch()
+              else setExpandedInternalId(internalId)
+            }}
           >
             {fullBodyQ.isFetching
               ? t('emailDetail.bodyLoadingFull')
-              : t('emailDetail.bodyShowFull')}
+              : fullBodyQ.isError
+                ? t('common.retry')
+                : t('emailDetail.bodyShowFull')}
           </button>
         </div>
       )}
@@ -691,6 +707,7 @@ interface BodyIframeProps {
   /** Called with the resolved data: URL when the user clicks an <img>.
    *  Parent opens a lightbox with that URL. */
   onImageClick: (src: string) => void
+  onUserActivity?: () => void
 }
 
 /** Remove any previously-injected translation nodes from the iframe doc. */
@@ -740,7 +757,18 @@ function hasAuthorBorder(table: HTMLTableElement): boolean {
   )
 }
 
-function BodyIframe({ srcDoc, translations, onImageClick }: BodyIframeProps): React.ReactElement {
+const ACTIVITY_EVENTS = ['wheel', 'pointerdown', 'keydown'] as const
+
+function BodyIframe({
+  srcDoc,
+  translations,
+  onImageClick,
+  onUserActivity
+}: BodyIframeProps): React.ReactElement {
+  const onUserActivityRef = useRef(onUserActivity)
+  useEffect(() => {
+    onUserActivityRef.current = onUserActivity
+  })
   const iframeRef = useRef<HTMLIFrameElement>(null)
   // 400px initial keeps the layout from flashing tiny while the iframe
   // measures itself; once `measure()` lands the height jumps to the
@@ -785,6 +813,7 @@ function BodyIframe({ srcDoc, translations, onImageClick }: BodyIframeProps): Re
 
     let ro: ResizeObserver | null = null
     let clickDoc: Document | null = null
+    const onActivity = (): void => onUserActivityRef.current?.()
     // 正文链接点击 → 系统默认浏览器。必须在渲染层拦截 (而非依赖主进程
     // will-frame-navigate): iframe 的 <a> 被 DOMPurify 剥掉 target, 点击会在
     // iframe 内原地导航, 而页面 CSP (frame-src 'self') 把外部导航拦成空白页 —
@@ -813,6 +842,10 @@ function BodyIframe({ srcDoc, translations, onImageClick }: BodyIframeProps): Re
       // (setupObservers 可能被 load + readyState 两路各调一次)。
       doc.removeEventListener('click', onDocClick, true)
       doc.addEventListener('click', onDocClick, true)
+      // 重复 add 同一个监听器不会叠加。
+      for (const type of ACTIVITY_EVENTS) {
+        doc.addEventListener(type, onActivity, { capture: true, passive: true })
+      }
       clickDoc = doc
       // ResizeObserver 保留 — 用于图片 / 字体异步加载完成后的高度刷新。
       // 不处理 translation inject/clear (那是显式 React 事件, 直接在
@@ -879,6 +912,7 @@ function BodyIframe({ srcDoc, translations, onImageClick }: BodyIframeProps): Re
       iframe.removeEventListener('load', onLoad)
       ro?.disconnect()
       clickDoc?.removeEventListener('click', onDocClick, true)
+      for (const type of ACTIVITY_EVENTS) clickDoc?.removeEventListener(type, onActivity, true)
       // 不复位 docGeneration —— 计数只增不减正是它能穿透 React 批处理的原因（见其声明处）。
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: 此 effect 是 iframe 文档生命周期, 只能跟 srcDoc; onImageClick 列入会让正文 iframe 整个重挂。
@@ -999,7 +1033,11 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
   }, [])
 
   useEffect(() => {
+    // 图片盖住整个页面：单键只归它用，否则按 R 旋转图片会同时打开回复。
     function onKey(e: KeyboardEvent): void {
+      // 预览开着时仍能打开 ⌘K 面板，在里面打字不能转图片、也不能被拦下。
+      if (e.key !== 'Escape' && isEditableTarget(e.target)) return
+      if (!e.metaKey && !e.ctrlKey) e.stopPropagation()
       if (e.key === 'Escape') {
         onClose()
         return
@@ -1014,8 +1052,8 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
         reset()
       }
     }
-    window.addEventListener('keydown', onKey)
-    return (): void => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return (): void => window.removeEventListener('keydown', onKey, true)
   }, [onClose, reset])
 
   function onWheel(e: React.WheelEvent<HTMLDivElement>): void {

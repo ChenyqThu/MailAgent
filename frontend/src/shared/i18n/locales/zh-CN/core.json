@@ -185,6 +185,8 @@
       "markUnread": "标为未读",
       "flag": "标旗",
       "unflag": "取消标旗",
+      "pin": "置顶",
+      "unpin": "取消置顶",
       "archive": "归档",
       "linkMatter": "关联到事项",
       "askAi": "问 AI",

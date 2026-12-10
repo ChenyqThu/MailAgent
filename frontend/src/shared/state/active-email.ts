@@ -26,13 +26,20 @@ import { usePopoutMode } from './popout-mode'
 import { selectActiveTargetId, useTabWorkspace } from './tab-workspace'
 import { openObjectTab, replaceObjectTab } from './tab-workspace-bridge'
 
+/** 当前邮件是怎么选中的。'user' = 用户自己选的，包括处理完一封后换到的下一封；
+ *  'auto' = 列表替用户补选的，用户未必在看，不据此标已读。 */
+export type ActiveSource = 'user' | 'auto'
+
 interface ActiveEmailStore {
   activeInternalId: number | null
+  activeSource: ActiveSource
   // Currently-displayed list order (date-desc, post-filter). Published by
   // EmailList so cross-pane consumers (EmailToolbar prev/next via EmailDetail)
   // can navigate with the same pickNext/pickPrev semantics as J/K, without
   // re-deriving the list. Not persisted — rebuilt on every list render.
   orderedIds: ReadonlyArray<number>
+  // 列表里此刻有自己一行的邮件，按显示顺序；不含折叠的线程和日期组里的成员。由 EmailList 发布。
+  visibleIds: ReadonlyArray<number>
   // 显式"导航目标"id —— 搜索跳转(CommandPalette)打开一封当前列表里没有的邮件时
   // 设它。EmailList 的 active-reset 会豁免这个 id(否则它发现 activeId 不在当前
   // (可能陈旧/未分页到的)列表里, 立刻把 active 重置成列表第一封, 抢掉跳转目标)。
@@ -41,10 +48,19 @@ interface ActiveEmailStore {
   navTargetId: number | null
   setActive(
     id: number | null,
-    opts?: { navTarget?: boolean; mode?: 'open' | 'replace'; title?: string }
+    opts?: {
+      navTarget?: boolean
+      mode?: 'open' | 'replace'
+      title?: string
+      /** 默认 'user'。 */
+      source?: ActiveSource
+    }
   ): void
+  /** 用户开始读自动补选的这封了，此后按自己选中的处理。 */
+  confirmActive(): void
   clearNavTarget(): void
   setOrderedIds(ids: ReadonlyArray<number>): void
+  setVisibleIds(ids: ReadonlyArray<number>): void
 }
 
 // 冷启动初值 = 恢复的标签集里激活的那封（tab-workspace 在模块 init 时已 hydrate）。
@@ -58,16 +74,29 @@ export const useActiveEmail = create<ActiveEmailStore>((set, get) => {
   const initial = restoredActive()
   return {
     activeInternalId: initial,
+    activeSource: 'user',
     orderedIds: [],
+    visibleIds: [],
     navTargetId: initial,
     setOrderedIds(ids) {
       set({ orderedIds: ids })
     },
+    setVisibleIds(ids) {
+      set({ visibleIds: ids })
+    },
+    confirmActive() {
+      set({ activeSource: 'user' })
+    },
     setActive(id, opts) {
       // 先落本地再转发：转发引起的标签 store 提交会触发下方订阅，此刻投影值已相等
       // → 订阅不再覆写（保住本次调用自己的 navTarget 语义）。
-      const prev = { activeInternalId: get().activeInternalId, navTargetId: get().navTargetId }
-      set({ activeInternalId: id, navTargetId: opts?.navTarget && id !== null ? id : null })
+      const { activeInternalId, activeSource, navTargetId } = get()
+      const prev = { activeInternalId, activeSource, navTargetId }
+      set({
+        activeInternalId: id,
+        activeSource: opts?.source ?? 'user',
+        navTargetId: opts?.navTarget && id !== null ? id : null
+      })
       if (id === null || usePopoutMode.getState().isPopout) return
       const accepted =
         opts?.mode === 'open'
@@ -100,7 +129,11 @@ useTabWorkspace.subscribe((state, prev) => {
   }
   if (projected !== cur) {
     // 标签条激活 / 关标签后继承 —— navTarget 语义：目标可能不在当前列表。
-    useActiveEmail.setState({ activeInternalId: projected, navTargetId: projected })
+    useActiveEmail.setState({
+      activeInternalId: projected,
+      activeSource: 'user',
+      navTargetId: projected
+    })
   }
 })
 

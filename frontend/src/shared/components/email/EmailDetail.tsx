@@ -10,11 +10,15 @@ import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import {
   Archive,
   ArrowLeft,
+  CircleCheck,
   Flag,
   FolderKanban,
   Forward,
+  Languages,
   Mail,
   MailOpen,
+  Pin,
+  PinOff,
   Reply,
   ReplyAll,
   Sparkles
@@ -22,13 +26,16 @@ import {
 
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { FLAG_NEXT_LABEL_KEY, flagStateOf } from '@shared/hooks/useEmailFlagMutation'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { parseAddressList, parseSender } from '@shared/lib/mail_parse'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { mapLanguage } from '@shared/lib/ai_mapping'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
@@ -37,7 +44,11 @@ import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-m
 import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { usePinned } from '@shared/state/pinned'
 import { openChatModal, startChatWithPrompt } from '@shared/state/ai-chat-panel'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ShimmerText } from '@shared/components/ShimmerText'
+import { Button } from '@shared/components/ui/button'
+import type { ComposeMode } from '@shared/api/types'
 
 import { EmailBodyFrame } from './EmailBodyFrame'
 import { EmailToolbar } from './EmailToolbar'
@@ -133,7 +144,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   })
   const ai = aiQ.data ?? null
   const langRaw = ai?.labels_raw?.language
-  const langIsEn = mapLanguage(typeof langRaw === 'string' ? langRaw : null) === 'en'
+  const lang = mapLanguage(typeof langRaw === 'string' ? langRaw : null)
+  const langIsEn = lang === 'en'
+  // 切换邮件期间 ai 还是上一封的，这时按还不知道语言处理。
+  const langIsZh = lang === 'zh' && ai?.internal_id === internalId
 
   const matterLookupKeys = useMemo(
     () => buildMatterResourceLookupKeys(internalId, detailQ.data?.thread_id),
@@ -186,7 +200,12 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   })
   const resolvedContacts = contactResolveQ.data?.items
 
-  const translation = useEmailDetailTranslation({ internalId, langIsEn })
+  const translation = useEmailDetailTranslation({
+    internalId,
+    langIsEn,
+    langIsZh,
+    isDraft: isDraftsMailbox(detailQ.data?.mailbox)
+  })
   const actions = useEmailDetailActions({ internalId, detailData: detailQ.data })
   const bodyScopeRef = useRef<HTMLDivElement>(null)
   const tabSync = useEmailTabSync({
@@ -237,6 +256,41 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   // 写信面板盖住详情时，换一种回复方式会重建面板、归档会切走这封邮件，没发出的内容都会丢；
   // 关联事项的浮层则被面板挡住。
   const notComposing = !tabSync.composeOpenHere
+  const canReply =
+    commandEmail !== null &&
+    !isDraftsMailbox(commandEmail.mailbox) &&
+    notComposing &&
+    !matterMenuOpen &&
+    !followupOpen
+  const { handleOpenCompose } = tabSync
+  const composeByKey = useCallback(
+    (evt: KeyboardEvent, mode: ComposeMode): boolean => {
+      if (evt.repeat || isInsideOverlay(evt.target)) return false
+      // 不拦的话，这个字母会打进刚打开的编辑器里。
+      evt.preventDefault()
+      handleOpenCompose(mode)
+      return true
+    },
+    [handleOpenCompose]
+  )
+  useKeymapShortcut(
+    'reply',
+    useCallback((evt) => composeByKey(evt, 'reply'), [composeByKey]),
+    { enabled: canReply }
+  )
+  useKeymapShortcut(
+    'replyAll',
+    useCallback((evt) => composeByKey(evt, 'reply-all'), [composeByKey]),
+    { enabled: canReply }
+  )
+  useKeymapShortcut(
+    'forward',
+    useCallback((evt) => composeByKey(evt, 'forward'), [composeByKey]),
+    { enabled: canReply }
+  )
+  // 中文邮件不需要翻译；已经有译文的仍能切换。
+  const canTranslate = !langIsZh || translation.hasSegments
+  const confirmActive = useActiveEmail((s) => s.confirmActive)
   useRegisterPaletteCommands(
     'email',
     [
@@ -291,6 +345,38 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         run: actions.handleToggleFlag
       },
       {
+        id: 'markDone',
+        label: t('toolbar.markDone'),
+        keywords: ['mark as done complete', '标记完成 办完'],
+        icon: CircleCheck,
+        shortcut: 'markDone',
+        enabled: notComposing,
+        run: actions.handleMarkDone
+      },
+      {
+        id: 'togglePin',
+        label: isPinned ? t('palette.commands.unpin') : t('palette.commands.pin'),
+        keywords: isPinned ? ['unpin', '取消置顶'] : ['pin', '置顶'],
+        icon: isPinned ? PinOff : Pin,
+        run: () => {
+          if (internalId !== null) void togglePin(internalId)
+        }
+      },
+      {
+        id: 'translate',
+        label:
+          translation.translateStatus === 'translated'
+            ? t('translate.showOriginal')
+            : translation.hasSegments
+              ? t('translate.showTranslation')
+              : t('translate.label'),
+        keywords: ['translate', '翻译 译文 原文'],
+        icon: Languages,
+        shortcut: 'translate',
+        enabled: notComposing && canTranslate && !translation.isTranslating,
+        run: translation.translateOrToggle
+      },
+      {
         id: 'archive',
         label: t('palette.commands.archive'),
         keywords: ['archive', '归档'],
@@ -325,10 +411,14 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   if (internalId === null) {
     return (
       <EmptyShell>
-        <div className="text-aux text-center text-ink-fg-2">
-          <Mail size={28} strokeWidth={1.5} className="inline-block opacity-30 mb-2" />
-          <div>{t('empty.state')}</div>
-        </div>
+        <EmptyState
+          icon={<Mail size={28} strokeWidth={1.5} className="opacity-40" />}
+          title={t('emailDetail.noSelection.title')}
+          hint={t('emailDetail.noSelection.hint', {
+            next: shortcutDisplay('nextEmail'),
+            prev: shortcutDisplay('prevEmail')
+          })}
+        />
       </EmptyShell>
     )
   }
@@ -345,8 +435,19 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   if (!detailQ.data || (detailQ.isError && !isDraftsMailbox(detailQ.data.mailbox))) {
     return (
       <EmptyShell>
-        <div className="text-aux text-fail">
-          {detailQ.error instanceof Error ? detailQ.error.message : 'Email not found.'}
+        <div className="flex flex-col items-center">
+          <QueryErrorState
+            title={t('emailDetail.error.title')}
+            hint={detailQ.isError ? undefined : t('errors.notFound')}
+            error={detailQ.error}
+            onRetry={() => void detailQ.refetch()}
+            className="pb-2"
+          />
+          {!isDetachedWindow && (
+            <Button variant="ghost" size="sm" onClick={() => actions.setActive(null)}>
+              {t('toolbar.backToList')}
+            </Button>
+          )}
         </div>
       </EmptyShell>
     )
@@ -382,13 +483,15 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       )}
       <EmailToolbar
         onBack={() => actions.setActive(null)}
-        translate={{
-          langIsEn,
-          status: translation.translateStatus,
-          onToggle: translation.hasCache
-            ? translation.toggleTranslation
-            : translation.startTranslate
-        }}
+        translate={
+          canTranslate
+            ? {
+                langIsEn,
+                status: translation.translateStatus,
+                onToggle: translation.translateOrToggle
+              }
+            : undefined
+        }
         onOpenCompose={tabSync.handleOpenCompose}
         onResync={actions.handleResync}
         resyncState={{ pending: actions.pending.resync }}
@@ -472,6 +575,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         onScroll={(e) => {
           tabSync.handleBodyScroll(e.currentTarget.scrollTop)
         }}
+        // 不看 scroll：恢复上次的滚动位置也会触发它。
+        onWheelCapture={confirmActive}
+        onPointerDownCapture={confirmActive}
+        onKeyDownCapture={confirmActive}
       >
         <EmailDetailSubjectBar
           subject={email.subject}
@@ -522,6 +629,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               internalId={email.internal_id}
               attachments={email.attachments ?? []}
               translations={translation.activeSegments}
+              onUserActivity={confirmActive}
             />
           </div>
 

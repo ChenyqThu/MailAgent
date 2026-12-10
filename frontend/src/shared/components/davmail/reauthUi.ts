@@ -2,6 +2,9 @@
 
 import type { TFunction } from 'i18next'
 
+import type { DavMailHealthData } from '@shared/api/types'
+import { authExpiryLevel } from '@shared/lib/davmailThresholds'
+
 /**
  * 「完成认证」按钮可不可点的粗判。🔴 回调地址的解析规则只在后端有一份
  * （`src/mail/davmail_reauth.py`），这里不抄：粗判只挡空输入和明显不是回调的东西，
@@ -11,6 +14,30 @@ export function looksLikeCallback(text: string): boolean {
   const s = text.trim()
   if (!s) return false
   return s.includes('code=') || (!/\s/.test(s) && s.length > 20)
+}
+
+/**
+ * 认证类异常：即将 / 已经过期、登录失败、或 critical 且有 OAuth 错误。端口不通这类 critical
+ * 不算 —— 重新认证救不了进程挂掉。老后端不发 auth_days_left，按「未记录」处理。
+ */
+export function hasAuthProblem(h: DavMailHealthData): boolean {
+  return (
+    authExpiryLevel(h.auth_days_left ?? null) !== null ||
+    h.imap_login_ok === false ||
+    (h.level === 'critical' && !!h.last_oauth_error)
+  )
+}
+
+/** 认证已经失效、新邮件收不进来。只是快到期（哪怕端口恰好也不通）、偶尔一次登录失败
+ *  （level 还没到 critical）、登录探测仍然正常的都不算。 */
+export function isAuthExpired(h: DavMailHealthData): boolean {
+  return (
+    h.level === 'critical' &&
+    h.imap_login_ok !== true &&
+    (h.imap_login_ok === false ||
+      !!h.last_oauth_error ||
+      authExpiryLevel(h.auth_days_left ?? null) === 'critical')
+  )
 }
 
 /** 剩余毫秒 → `m:ss`。 */

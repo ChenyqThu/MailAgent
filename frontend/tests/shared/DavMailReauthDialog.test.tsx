@@ -129,6 +129,52 @@ describe('DavMailReauthDialog — 提交', () => {
     expect(submitButton().disabled).toBe(false)
   })
 
+  test('不像回调地址 → 说明原因，并关联到输入框；改对后消失', async () => {
+    renderDialog()
+    await startSession()
+    const input = screen.getByLabelText('回调地址')
+    expect(input.getAttribute('aria-describedby')).toBeNull()
+    paste('hello world')
+    const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toContain('没有在这段内容里找到授权码')
+    paste(CALLBACK)
+    expect(input.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  test('粘贴有效地址 → 焦点到「完成认证」，不自动提交；手动输入不抢焦点', async () => {
+    renderDialog()
+    await startSession()
+    const input = screen.getByLabelText('回调地址')
+    input.focus()
+    paste(CALLBACK)
+    expect(document.activeElement).toBe(input)
+    paste('')
+    fireEvent.paste(input)
+    paste(CALLBACK)
+    expect(document.activeElement).toBe(submitButton())
+    expect(hoisted.completeReauth).not.toHaveBeenCalled()
+  })
+
+  test('⌘↩ / Ctrl+↩ 提交；单独回车、内容无效时不提交', async () => {
+    hoisted.completeReauth.mockResolvedValue({
+      ok: true,
+      stage: 'done',
+      code: 'OK',
+      message: ''
+    })
+    renderDialog()
+    await startSession()
+    const input = screen.getByLabelText('回调地址')
+    paste('hello world')
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+    paste(CALLBACK)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(hoisted.completeReauth).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+    expect(await screen.findByText('已恢复，邮件同步会自动继续。')).toBeTruthy()
+    expect(hoisted.completeReauth).toHaveBeenCalledTimes(1)
+  })
+
   test('成功 → 成功文案 + 刷新 davmail 健康查询；原文照传给后端', async () => {
     hoisted.completeReauth.mockResolvedValue({
       ok: true,

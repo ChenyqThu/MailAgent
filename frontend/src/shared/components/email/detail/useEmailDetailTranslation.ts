@@ -21,16 +21,24 @@ function isAbortFailure(err: unknown): boolean {
 interface UseEmailDetailTranslationOpts {
   internalId: number | null
   langIsEn: boolean
+  /** 中文邮件：没有译文时 ⌥T 不发起翻译。 */
+  langIsZh?: boolean
+  /** 草稿没有显示译文的地方，⌥T 也不生效。 */
+  isDraft?: boolean
 }
 
 export interface EmailDetailTranslationController {
   showTranslation: boolean
   translateError: { code: string; message: string } | null
   hasCache: boolean
+  /** 有可以显示的译文，包括没能写进缓存的。 */
+  hasSegments: boolean
   isTranslating: boolean
   translateStatus: TranslateStatus
   activeSegments: TranslationSegment[] | null
   toggleTranslation: () => void
+  /** 工具栏按钮、⌥T 和 ⌘K 共用：有译文就切换原文 / 译文，没有就开始翻译。 */
+  translateOrToggle: () => void
   startTranslate: () => void
   retranslate: () => void
   dismissTranslateError: () => void
@@ -43,7 +51,9 @@ function translationStateKey(id: number, lang: 'zh' | 'en' = 'zh'): string {
 /** Manages bilingual email translation cache, on-demand/retranslate mutations, and shortcut. */
 export function useEmailDetailTranslation({
   internalId,
-  langIsEn
+  langIsEn,
+  langIsZh = false,
+  isDraft = false
 }: UseEmailDetailTranslationOpts): EmailDetailTranslationController {
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
@@ -195,9 +205,6 @@ export function useEmailDetailTranslation({
     setErrorByKey((prev) => ({ ...prev, [activeKey]: null }))
   }, [activeKey])
 
-  // ⌥T toggle. `useShortcut` short-circuits in editable contexts so typing "t" doesn't fire.
-  useKeymapShortcut('translate', toggleTranslation)
-
   const showTranslation = activeKey ? Boolean(showByKey[activeKey]) : false
   const translateError = activeKey ? errorByKey[activeKey] ?? null : null
   const ephemeralSegments = activeKey ? ephemeralByKey[activeKey] ?? null : null
@@ -220,14 +227,34 @@ export function useEmailDetailTranslation({
         ? 'translated'
         : 'idle'
 
+  // 译文没能写进缓存时带着错误条，按钮写的是「重试」，这时重新翻译。
+  const canToggle = cacheSegments !== null || (hasDisplaySegments && translateError === null)
+  const translateOrToggle = useCallback((): void => {
+    if (isTranslating) return
+    if (canToggle) toggleTranslation()
+    else startTranslate()
+  }, [isTranslating, canToggle, toggleTranslation, startTranslate])
+  const onTranslateKey = useCallback(
+    (evt: KeyboardEvent): boolean => {
+      if (evt.repeat || internalId === null || (langIsZh && !hasDisplaySegments)) return false
+      evt.preventDefault()
+      translateOrToggle()
+      return true
+    },
+    [internalId, langIsZh, hasDisplaySegments, translateOrToggle]
+  )
+  useKeymapShortcut('translate', onTranslateKey, { enabled: !isDraft })
+
   return {
     showTranslation,
     translateError,
     hasCache,
+    hasSegments: hasDisplaySegments,
     isTranslating,
     translateStatus,
     activeSegments: showTranslation && hasDisplaySegments ? resolvedSegments : null,
     toggleTranslation,
+    translateOrToggle,
     startTranslate,
     retranslate,
     dismissTranslateError

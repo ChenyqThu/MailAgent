@@ -65,6 +65,7 @@ function renderStep(): void {
         onBack={vi.fn()}
         submitError={null}
         setCommitError={vi.fn()}
+        onBusyChange={vi.fn()}
       />
     </div>
   )

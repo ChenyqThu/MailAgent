@@ -24,7 +24,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { List } from 'react-window'
-import { Mail } from 'lucide-react'
+import { AlertTriangle, Mail } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 
 import { useActiveEmail } from '@shared/state/active-email'
 import { useGroupCollapse } from '@shared/state/group-collapse'
@@ -32,11 +33,90 @@ import { useBatchSelectionShortcuts } from '@shared/hooks/useBatchSelectionShort
 import { useEmailKeyboardNav } from '@shared/hooks/useEmailKeyboardNav'
 import { useInboxActionShortcuts } from '@shared/hooks/useInboxActionShortcuts'
 import { useEmailListRows } from '@shared/hooks/useEmailListRows'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { useMailApi } from '@shared/hooks/useMailApi'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { Button } from '@shared/components/ui/button'
+import { isAuthExpired } from '@shared/components/davmail/reauthUi'
+import { qk } from '@shared/lib/queryKeys'
+import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
+import { useEmailFilter } from '@shared/state/email-filter'
 
 import { BatchActionBar } from './BatchActionBar'
 import { EmailListHeader } from './EmailListHeader'
+import { EmailListSkeleton } from './EmailListSkeleton'
 import { VirtualRow, type RowProps } from './EmailListVirtualRow'
+
+/** 邮箱登录失效时的提示条。查询失败或没有用 DavMail 时不显示。 */
+function SyncAuthBanner(): React.ReactElement | null {
+  const { t } = useTranslation()
+  const mailApi = useMailApi()
+  const openReauth = useDavMailReauthStore((s) => s.openDialog)
+  const { data } = useQuery({
+    queryKey: qk.admin.davmailHealth(),
+    queryFn: () => mailApi.admin.davmailHealth(),
+    staleTime: 5_000,
+    refetchInterval: 60_000
+  })
+  if (!data?.enabled || !isAuthExpired(data)) return null
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 items-center gap-2 border-b border-warn/30 bg-warn/[0.07] px-4 py-1.5 text-aux text-ink-fg-1"
+    >
+      <AlertTriangle size={13} strokeWidth={2} aria-hidden className="shrink-0 text-warn" />
+      <span className="min-w-0 flex-1">{t('emailList.syncBanner.authExpired')}</span>
+      <Button variant="ghost" size="sm" onClick={openReauth} className="h-6 shrink-0 px-2">
+        {t('emailList.syncBanner.signIn')}
+      </Button>
+    </div>
+  )
+}
+
+/** 列表空着的原因和下一步。 */
+function EmailListEmpty({ isMailboxEmpty }: { isMailboxEmpty: boolean }): React.ReactElement {
+  const { t } = useTranslation()
+  const view = useEmailFilter((s) => s.view)
+  const customMailbox = useEmailFilter((s) => s.customMailbox)
+  const tab = useEmailFilter((s) => s.tab)
+  const setTab = useEmailFilter((s) => s.setTab)
+  const filtered = useEmailFilter((s) => s.hasActiveFilter())
+  const resetAll = useEmailFilter((s) => s.resetAll)
+  const isInbox = customMailbox === null && view === 'inbox'
+
+  let title = t('emailList.empty.folder')
+  let action: React.ReactNode
+  if (isMailboxEmpty) {
+    if (isInbox) title = t('emailList.empty.inboxZero')
+    else if (customMailbox === null && view === 'flagged') title = t('emailList.empty.flagged')
+    else if (customMailbox === null && view === 'all') title = t('emailList.empty.all')
+  } else if (filtered) {
+    title = t('emailList.empty.filtered')
+    action = (
+      <Button variant="secondary" size="sm" onClick={() => resetAll()}>
+        {t('list.filter.reset')}
+      </Button>
+    )
+  } else if (isInbox && tab === 'focused') {
+    title = t('emailList.empty.focused')
+    action = (
+      <Button variant="secondary" size="sm" onClick={() => setTab('other')}>
+        {t('emailList.empty.showOther')}
+      </Button>
+    )
+  } else if (isInbox) {
+    title = t('emailList.empty.other')
+  }
+  return (
+    <EmptyState
+      icon={<Mail size={20} strokeWidth={1.5} className="opacity-40" />}
+      title={title}
+      action={action}
+      fill
+    />
+  )
+}
 
 export function EmailList(): React.ReactElement {
   const { t } = useTranslation()
@@ -60,12 +140,18 @@ export function EmailList(): React.ReactElement {
     isLoading,
     isError,
     error,
+    dataUpdatedAt,
+    refetch,
+    isMailboxEmpty,
     listRef,
     handleRowsRendered,
     handleToggleThread,
     handleExpandThread,
     revealThreadId
   } = useEmailListRows()
+
+  // 取到过数据就一直显示它；刷新失败只在上方提示。
+  const hasData = !isLoading && (!isError || dataUpdatedAt > 0)
 
   useEmailKeyboardNav(orderedIds)
   useInboxActionShortcuts()
@@ -127,20 +213,27 @@ export function EmailList(): React.ReactElement {
           NEW chip (driven by useNewlyAddedIds) still flashes for 2s as a
           visual "just-arrived" cue. */}
 
+      <SyncAuthBanner />
+      {isError && hasData && (
+        <StaleDataNotice
+          updatedAt={dataUpdatedAt}
+          onRetry={refetch}
+          className="mx-3 mt-2 shrink-0"
+        />
+      )}
+
       <div className="flex-1 min-h-0">
-        {isLoading && (
-          <div className="p-6 text-aux text-ink-fg-2 animate-pulse motion-reduce:animate-none">
-            {t('emailList.loading')}
-          </div>
+        {isLoading && <EmailListSkeleton />}
+        {isError && !hasData && (
+          <QueryErrorState
+            title={t('emailList.error.title')}
+            error={error}
+            onRetry={refetch}
+            fill
+          />
         )}
-        {isError && <div className="p-6 text-aux text-fail">{errorMessage(error)}</div>}
-        {!isLoading && !isError && rows.length === 0 && (
-          <div className="px-6 py-12 text-center text-aux text-ink-fg-2">
-            <Mail size={20} strokeWidth={1.5} className="inline-block opacity-30 mb-2" />
-            <div>{t('empty.state')}</div>
-          </div>
-        )}
-        {!isLoading && !isError && rows.length > 0 && (
+        {hasData && rows.length === 0 && <EmailListEmpty isMailboxEmpty={isMailboxEmpty} />}
+        {hasData && rows.length > 0 && (
           <List<RowProps>
             listRef={listRef}
             rowComponent={VirtualRow}

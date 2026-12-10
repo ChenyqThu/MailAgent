@@ -185,6 +185,8 @@
       "markUnread": "Mark as unread",
       "flag": "Flag",
       "unflag": "Unflag",
+      "pin": "Pin",
+      "unpin": "Unpin",
       "archive": "Archive",
       "linkMatter": "Link to a matter",
       "askAi": "Ask AI",

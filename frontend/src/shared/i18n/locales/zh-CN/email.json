@@ -18,6 +18,23 @@
       "thisWeek": "本周早些时候",
       "lastWeek": "上周",
       "older": "更早"
+    },
+    "empty": {
+      "inboxZero": "收件箱已清空",
+      "filtered": "没有符合当前筛选条件的邮件",
+      "focused": "「重点」里暂时没有邮件",
+      "showOther": "查看「其他」",
+      "other": "「其他」里暂时没有邮件",
+      "flagged": "没有已标旗的邮件",
+      "all": "还没有邮件",
+      "folder": "这个文件夹是空的"
+    },
+    "error": {
+      "title": "邮件列表没能加载"
+    },
+    "syncBanner": {
+      "authExpired": "邮箱登录已失效，新邮件暂停同步",
+      "signIn": "重新登录"
     }
   },
   "list": {
@@ -96,6 +113,16 @@
     "bodyPreviewTruncated": "正文较大，当前仅显示预览。",
     "bodyShowFull": "显示完整正文",
     "bodyLoadingFull": "正在加载…",
+    "bodyFullError": "完整正文没能加载，当前显示的是预览。",
+    "bodyError": "正文没能加载",
+    "emptyBody": "这封邮件没有正文",
+    "noSelection": {
+      "title": "选择一封邮件开始阅读",
+      "hint": "按 {next} / {prev} 在列表中上下移动"
+    },
+    "error": {
+      "title": "这封邮件没能打开"
+    },
     "remoteImages": {
       "notice": "为保护隐私，已拦截 {n, plural, =1 {1 张远程图片} other {# 张远程图片}}。",
       "load": "加载图片",
@@ -134,7 +161,9 @@
     "important": "重要",
     "syncFailed": "同步失败",
     "new": "新邮件",
-    "attachmentCount": "{count} 个附件"
+    "attachmentCount": "{count} 个附件",
+    "menu": "邮件操作",
+    "addToBatch": "加入批量选择"
   },
   "ai": {
     "compose": "起草回复",
@@ -182,11 +211,14 @@
     "mattersLinked": "已在事项中",
     "matterMenuHint": "创建事项、加入已有事项，或交给 AI 调研",
     "createMatterPrompt": "把上面引用的这封邮件变成一件「事项」来跟进。先用 matter_find 按这封邮件的主题、发件人和线程检索，看有没有重复的或本来就该归到里面的既有事项：有就告诉我是哪一件、并把这封邮件关联进去。再动手把背景查清楚，别只看这一封：用你当前工具面里真实有的检索能力找相关材料 —— 相关邮件、知识库文档，特别是（若你的工具列表提供）Notion / Confluence / JIRA 一类外部服务的只读检索工具：这类事的背景与结论往往沉淀在那些系统里，只查邮件会漏（有哪些以你自己的工具列表为准；某个来源你没有对应工具就直说没查，不要假装查过）。确实没有既有事项再新建，填好标题、类型、干系人和已经能看出来的行动项，并把查到的关键材料关联成这件事项的资料。最后告诉我你查了哪些来源、查到什么、哪里没查到。写入前把你要做的事说清楚，我会在审批卡上确认。",
+    "openNotionBlocked": "尚未同步",
     "prev": "上一封",
+    "prevBlocked": "已经是第一封",
     "next": "下一封",
+    "nextBlocked": "已经是最后一封",
     "more": "更多",
     "reply": "回复",
-    "replyAll": "回复所有",
+    "replyAll": "回复全部",
     "forward": "转发",
     "composeMenu": "撰写选项"
   },
@@ -553,6 +585,7 @@
       "hintTimeout": "授权码大约 10 分钟内有效，请及时贴回；过期了点「重新获取链接」。",
       "callbackLabel": "回调地址",
       "callbackPlaceholder": "粘贴含 code= 的完整地址，或只贴授权码",
+      "callbackInvalidHint": "没有在这段内容里找到授权码。请粘贴地址栏里含 code= 的完整地址。",
       "submit": "完成认证",
       "cancel": "取消",
       "close": "关闭",

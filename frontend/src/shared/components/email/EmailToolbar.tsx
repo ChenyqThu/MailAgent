@@ -34,6 +34,7 @@ import {
 
 import { cn } from '@shared/lib/cn'
 import { shortcutHint } from '@shared/lib/formatShortcut'
+import type { ShortcutId } from '@shared/keymap'
 import {
   AnimatedIconActiveProvider,
   ArchiveIcon,
@@ -52,6 +53,9 @@ import {
 } from '@shared/components/icons'
 import { DUR } from '@shared/lib/gsap'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Kbd } from '@shared/components/ui/Kbd'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { FLAG_NEXT_LABEL_KEY, type FlagState } from '@shared/hooks/useEmailFlagMutation'
@@ -207,8 +211,6 @@ interface GhostBtnProps {
   alwaysHint?: boolean
   /** 读屏标签；默认同 `label`。 */
   ariaLabel?: string
-  /** 禁用时仍能用键盘聚焦，好读到提示里的原因。 */
-  focusableWhenDisabled?: boolean
   active?: boolean
   pending?: boolean
   disabled?: boolean
@@ -227,7 +229,6 @@ function GhostBtn({
   hoverHint,
   alwaysHint,
   ariaLabel = label,
-  focusableWhenDisabled,
   active,
   pending,
   disabled,
@@ -246,13 +247,12 @@ function GhostBtn({
       onPointerLeave={() => setIconActive(false)}
       onFocus={() => setIconActive(true)}
       onBlur={() => setIconActive(false)}
-      disabled={isDisabled && !focusableWhenDisabled}
-      aria-disabled={isDisabled && focusableWhenDisabled ? true : undefined}
+      // 不用 disabled：禁用时仍能用键盘聚焦，好读到提示里的原因。
+      aria-disabled={isDisabled ? true : undefined}
       aria-label={ariaLabel}
       aria-pressed={pressed === true ? true : pressed === false ? false : undefined}
       aria-expanded={expanded === undefined ? undefined : expanded}
       data-disabled={isDisabled ? '' : undefined}
-      tabIndex={isDisabled && !focusableWhenDisabled ? -1 : 0}
       className={cn(
         'flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--r-ctl)] text-aux',
         'transition-colors duration-fast',
@@ -262,7 +262,6 @@ function GhostBtn({
         'hover:text-ink-fg hover:bg-ink-4',
         // 弹层展开 = 按下态背景（与 hover 同一档 ink-4，松手不掉）。
         expanded === true && 'bg-ink-4',
-        'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-fg-1',
         'aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-1'
       )}
     >
@@ -420,10 +419,10 @@ function ComposeSplitButton({
   }
 
   const label = t('toolbar.reply')
-  const items: { mode: ComposeMode; label: string; hint: string }[] = [
-    { mode: 'reply', label: t('toolbar.reply'), hint: 'R' },
-    { mode: 'reply-all', label: t('toolbar.replyAll'), hint: '⇧R' },
-    { mode: 'forward', label: t('toolbar.forward'), hint: 'F' }
+  const items: { mode: ComposeMode; label: string; shortcut: ShortcutId }[] = [
+    { mode: 'reply', label: t('toolbar.reply'), shortcut: 'reply' },
+    { mode: 'reply-all', label: t('toolbar.replyAll'), shortcut: 'replyAll' },
+    { mode: 'forward', label: t('toolbar.forward'), shortcut: 'forward' }
   ]
 
   return (
@@ -506,7 +505,7 @@ function ComposeSplitButton({
                 )}
               >
                 <span className="whitespace-nowrap">{it.label}</span>
-                <kbd className="text-[10px]">{it.hint}</kbd>
+                <Kbd shortcut={it.shortcut} className="text-[10px]" />
               </button>
             ))}
           </div>,
@@ -521,6 +520,8 @@ interface IconOnlyBtnProps {
   label: string
   active?: boolean
   pressed?: boolean
+  /** 点不了时的原因，接在名称后面，提示和读屏都读得到。 */
+  blockedReason?: string
   onClick?: () => void
 }
 
@@ -529,9 +530,11 @@ function IconOnlyBtn({
   label,
   active,
   pressed,
+  blockedReason,
   onClick
 }: IconOnlyBtnProps): React.ReactElement {
   const isDisabled = !onClick
+  const name = isDisabled && blockedReason !== undefined ? `${label} · ${blockedReason}` : label
   const [iconActive, setIconActive] = useState(false)
   const btn = (
     <button
@@ -541,24 +544,23 @@ function IconOnlyBtn({
       onPointerLeave={() => setIconActive(false)}
       onFocus={() => setIconActive(true)}
       onBlur={() => setIconActive(false)}
-      disabled={isDisabled}
-      aria-label={label}
+      aria-disabled={isDisabled ? true : undefined}
+      aria-label={name}
       aria-pressed={pressed === true ? true : pressed === false ? false : undefined}
       data-disabled={isDisabled ? '' : undefined}
-      tabIndex={isDisabled ? -1 : 0}
       className={cn(
         'p-1.5 rounded-[var(--r-ctl)] transition-colors duration-fast',
         active
           ? 'text-coral bg-coral/10 hover:bg-coral/15'
           : 'text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4',
-        'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent'
+        'aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent'
       )}
     >
       <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
     </button>
   )
   return (
-    <HoverTip text={label} side="bottom" portal>
+    <HoverTip text={name} side="bottom" portal>
       {btn}
     </HoverTip>
   )
@@ -631,7 +633,7 @@ function TranslateButton({
   )
   if (showLabel) return btn
   return (
-    <HoverTip text={`${label} · ⌥T`} side="bottom" portal>
+    <HoverTip text={shortcutHint(label, 'translate')} side="bottom" portal>
       {btn}
     </HoverTip>
   )
@@ -641,6 +643,8 @@ function TranslateButton({
 
 interface ResyncConfirmProps {
   open: boolean
+  /** 关闭后焦点还给它。 */
+  returnFocusRef: React.RefObject<HTMLElement | null>
   onCancel: () => void
   onDry: () => void
   onPush: () => void
@@ -648,12 +652,13 @@ interface ResyncConfirmProps {
 
 function ResyncConfirmDialog({
   open,
+  returnFocusRef,
   onCancel,
   onDry,
   onPush
 }: ResyncConfirmProps): React.ReactElement | null {
   const { t } = useTranslation()
-  const { dialogRef, handleTab } = useFocusTrap({ open })
+  const { dialogRef, handleTab } = useFocusTrap({ open, returnFocusRef })
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
     card: '[data-anim-card]'
   })
@@ -808,6 +813,7 @@ export function EmailToolbar({
   const { t } = useTranslation()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const containerRef = useRef<HTMLElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
   const density = useContainerDensity(containerRef)
   const wantsLabels = density === 'wide'
   const wantsPrimaryLabel = density !== 'narrow'
@@ -818,10 +824,6 @@ export function EmailToolbar({
       }
     : undefined
 
-  const handleResyncClick = (): void => {
-    if (!onResync) return
-    setConfirmOpen(true)
-  }
   const dispatchResync = (dryRun: boolean): void => {
     setConfirmOpen(false)
     onResync?.({ dryRun })
@@ -830,10 +832,50 @@ export function EmailToolbar({
   const draftLabel = draftState?.pending ? t('toolbar.draftPending') : t('toolbar.draft')
   const resyncLabel = resyncState?.pending ? t('toolbar.resyncPending') : t('toolbar.resync')
   const llmLabel = llmRunState?.pending ? t('toolbar.llmRunPending') : t('toolbar.llmRun')
+  const busyLabel = resyncState?.pending ? resyncLabel : llmRunState?.pending ? llmLabel : null
   const readLabel = isRead ? t('toolbar.markUnread') : t('toolbar.markRead')
   // 按钮上写现在的状态，提示写点下去会怎样。
   const flagLabel = t(FLAG_LABEL_KEY[flagState])
   const flagNext = t(FLAG_NEXT_LABEL_KEY[flagState])
+
+  const moreItems: PopmenuItem[] = [
+    {
+      kind: 'action',
+      id: 'resync',
+      label: resyncLabel,
+      icon: <RefreshCcwIcon size={13} strokeWidth={2} />,
+      disabled: !onResync || resyncState?.pending === true,
+      onSelect: () => setConfirmOpen(true)
+    },
+    {
+      kind: 'action',
+      id: 'llm-run',
+      label: llmLabel,
+      icon: <SparklesIcon size={13} strokeWidth={2} />,
+      disabled: !onLlmRun || llmRunState?.pending === true,
+      onSelect: () => onLlmRun?.()
+    },
+    ...(onOpenDetached
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'open-detached',
+            label: t('detached.openInWindow'),
+            icon: <ExternalLinkIcon size={13} strokeWidth={2} />,
+            onSelect: onOpenDetached
+          }
+        ]
+      : []),
+    {
+      kind: 'action',
+      id: 'open-notion',
+      label: t('toolbar.openNotion'),
+      icon: <BoxIcon size={13} strokeWidth={2} />,
+      hint: openNotion ? undefined : t('toolbar.openNotionBlocked'),
+      disabled: !openNotion,
+      onSelect: () => openNotion?.()
+    }
+  ]
 
   return (
     <header
@@ -888,7 +930,7 @@ export function EmailToolbar({
           icon={<RocketIcon size={14} strokeWidth={2} />}
           label={draftLabel}
           showLabel={wantsPrimaryLabel}
-          hoverHint={`${draftLabel} · R`}
+          hoverHint={shortcutHint(draftLabel, 'reply')}
           pending={draftState?.pending}
           onClick={onCreateDraft}
         />
@@ -964,7 +1006,6 @@ export function EmailToolbar({
           onArchive ? undefined : `${t('toolbar.archive')} · ${t('toolbar.archiveBlocked')}`
         }
         pending={archiveState?.pending}
-        focusableWhenDisabled
         onClick={onArchive}
       />
       <GhostBtn
@@ -977,56 +1018,43 @@ export function EmailToolbar({
 
       <Divider />
 
-      <GhostBtn
-        icon={<RefreshCcwIcon size={13} strokeWidth={2} />}
-        label={resyncLabel}
-        showLabel={wantsLabels}
-        pending={resyncState?.pending}
-        onClick={onResync ? handleResyncClick : undefined}
-      />
-      <GhostBtn
-        icon={<SparklesIcon size={13} strokeWidth={2} />}
-        label={llmLabel}
-        showLabel={wantsLabels}
-        pending={llmRunState?.pending}
-        onClick={onLlmRun}
-      />
       {/* G-25 (Q2=c) —— 「创建事项」「跟进 Agent」两按钮收敛为一个「事项」按钮（0812 D4
           的两按钮问题就此裁掉）：点开捕获浮层（AI 调研创建 / 快速新建 / 加入已有 / 跟进
           Agent 次级入口），已归属时按钮转按下态 + 标「已在事项中」。 */}
       {matter ? <MatterToolbarButton matter={matter} wantsLabels={wantsLabels} /> : null}
 
-      {/* Right cluster: Open Notion · Divider · Prev · Next · Divider · AIPanelToggle.
-          AIPanelToggle sits at the **very right** because it's the "open
-          right panel" affordance — visually anchored to the panel it
-          controls. Sprint 13 user feedback: previous order (Toggle first)
-          read like a primary action rather than the panel handle.
-          (旧 mockup 的 ← 返回 / ⋯ 更多 占位按钮已移除: 3 栏常驻布局里"返回"无语义,
-          "更多"无菜单内容 — 等有真实次要操作时再以溢出菜单引入。) */}
+      {/* 维护类操作和「送到别处看」收进这里，一级只留分拣操作。 */}
+      <OverflowMenu
+        items={moreItems}
+        triggerRef={moreRef}
+        className="shrink-0 rounded-[var(--r-ctl)] hover:bg-ink-4"
+      />
+      {/* 菜单选完就收起，进行中的操作要在外面看得见。 */}
+      {busyLabel !== null && (
+        <HoverTip text={busyLabel} side="bottom" portal>
+          <span
+            role="status"
+            aria-label={busyLabel}
+            className="grid h-7 w-7 place-items-center text-ink-fg-2"
+          >
+            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+          </span>
+        </HoverTip>
+      )}
+
+      {/* Right cluster: Prev · Next. */}
       <div className="ml-auto flex items-center gap-1">
-        {/* task 08-27 P5 —— 在新窗口打开（Electron 轻窗）。挨着「在 Notion 打开」放:
-            两者都是「把这封邮件送到别处看」。web 上 onOpenDetached 不传 → 整钮不渲染。 */}
-        {onOpenDetached && (
-          <IconOnlyBtn
-            icon={<ExternalLinkIcon size={13} strokeWidth={2} />}
-            label={t('detached.openInWindow')}
-            onClick={onOpenDetached}
-          />
-        )}
-        <IconOnlyBtn
-          icon={<BoxIcon size={13} strokeWidth={2} />}
-          label={t('toolbar.openNotion')}
-          onClick={openNotion}
-        />
-        <Divider />
         <IconOnlyBtn
           icon={<ChevronUpIcon size={14} strokeWidth={2} />}
-          label={`${t('toolbar.prev')} · K`}
+          label={shortcutHint(t('toolbar.prev'), 'prevEmail')}
+          // 两头都去不了时不说「第一封 / 最后一封」：独立窗口里没有列表可比。
+          blockedReason={onNext ? t('toolbar.prevBlocked') : undefined}
           onClick={onPrev}
         />
         <IconOnlyBtn
           icon={<ChevronDownIcon size={14} strokeWidth={2} />}
-          label={`${t('toolbar.next')} · J`}
+          label={shortcutHint(t('toolbar.next'), 'nextEmail')}
+          blockedReason={onPrev ? t('toolbar.nextBlocked') : undefined}
           onClick={onNext}
         />
         {/* assistant-modal — 工具栏 AI 按钮已退役（入口 = 正文右下 FAB + ⌘J）。 */}
@@ -1034,6 +1062,7 @@ export function EmailToolbar({
 
       <ResyncConfirmDialog
         open={confirmOpen}
+        returnFocusRef={moreRef}
         onCancel={(): void => setConfirmOpen(false)}
         onDry={(): void => dispatchResync(true)}
         onPush={(): void => dispatchResync(false)}

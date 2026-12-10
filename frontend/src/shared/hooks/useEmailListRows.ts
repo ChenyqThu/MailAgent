@@ -10,8 +10,8 @@
 //     the two useLayoutEffects) — kept in the same closure as
 //     handleRowsRendered because isAnchoringRef is the anchoring↔paging
 //     shared ref (B3)
-//   • orderedIds side-effects: publishOrderedIds + active-id fallback
-//     queueMicrotask (render-phase, intentional)
+//   • orderedIds side-effects: publishOrderedIds, and what happens when the
+//     active email leaves the list (neighbour, else first row)
 // EmailList.tsx stays the JSX shell: it calls this hook, mounts the keyboard
 // hooks (useEmailKeyboardNav / useInboxActionShortcuts) and assembles
 // Header / List / BatchActionBar. The return contract below is the minimal
@@ -44,6 +44,7 @@ import { useGroupCollapse, type GroupKey } from '@shared/state/group-collapse'
 import { useThreadExpand } from '@shared/state/thread-expand'
 import { useBatch } from '@shared/state/batch'
 import { usePinned } from '@shared/state/pinned'
+import { useListContinuity } from '@shared/hooks/useListContinuity'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useNewlyAddedIds } from '@shared/hooks/useNewlyAddedIds'
 import { usePinnedSync } from '@shared/hooks/usePinnedSync'
@@ -54,6 +55,7 @@ import { gsap, DUR } from '@shared/lib/gsap'
 import type { AIPriority, EmailMeta, EnrichedEmailMeta, ListOpts } from '@shared/api/types'
 import { qk } from '@shared/lib/queryKeys'
 import {
+  GROUP_ORDER,
   applyAxisFilters,
   applyMultiFilter,
   applyTab,
@@ -133,9 +135,15 @@ export interface UseEmailListRowsReturn {
   categoryCounts: Record<EmailCategory, number>
   priorityCounts: Record<AIPriority, number>
   selectedAllFlagged: boolean
+  /** 首次加载，或换视图后上一个视图的行在这里一封都不剩、新数据还没到。 */
   isLoading: boolean
   isError: boolean
   error: Error | null
+  /** 手里这份数据的取得时刻（epoch 毫秒）；0 = 还没取到过。 */
+  dataUpdatedAt: number
+  refetch: () => void
+  /** 筛选和「重点 / 其他」分栏之前就没有邮件。 */
+  isMailboxEmpty: boolean
   listRef: RefObject<ListImperativeAPI | null>
   handleRowsRendered: (range: { stopIndex: number }) => void
   handleToggleThread: (threadId: string) => void
@@ -153,6 +161,7 @@ export function useEmailListRows(): UseEmailListRowsReturn {
   const navTargetId = useActiveEmail((s) => s.navTargetId)
   const clearNavTarget = useActiveEmail((s) => s.clearNavTarget)
   const publishOrderedIds = useActiveEmail((s) => s.setOrderedIds)
+  const publishVisibleIds = useActiveEmail((s) => s.setVisibleIds)
   const view = useEmailFilter((s) => s.view)
   // 多文件夹同步 (P3) — 当前自定义文件夹 (mailbox=display_name); 非空时列表只拉它。
   const customMailbox = useEmailFilter((s) => s.customMailbox)
@@ -234,7 +243,16 @@ export function useEmailListRows(): UseEmailListRowsReturn {
   // 结果, `<List>` 不会因为 data=undefined 暂态卸载, 滚动位置稳定. 配合下方
   // 70% 阈值预加载, 用户感知不到分页边界. (react-best-practices · Client
   // Data Fetching)
-  const { data, isLoading, isError, error } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError,
+    isSuccess,
+    isPlaceholderData,
+    error,
+    dataUpdatedAt,
+    refetch
+  } = useQuery({
     queryKey: qk.emails.list(view, customMailbox, activeMailbox, fetchLimit, sortKey, sortDir),
     queryFn: () =>
       mailApi.email.listEnriched(
@@ -682,42 +700,6 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     [threadGroups, sortKey, sortDir]
   )
 
-  // Selectable ids = every email rendered in the list (heads + visible
-  // children).  Used by keyboard nav and the active-reset effect so a
-  // cross-mailbox supplement head can become active without being
-  // immediately yanked back.
-  const orderedIds = useMemo(() => {
-    const ids: number[] = []
-    for (const g of orderedGroups) {
-      ids.push(g.head.internal_id)
-      for (const c of g.children) ids.push(c.internal_id)
-    }
-    return ids
-  }, [orderedGroups])
-
-  // #2/codex review MEDIUM: navTargetId 的「解除豁免」移到下方滚动 effect (仅定位成功后
-  // 才清), 避免折叠日期组/线程里的目标(在 orderedIds 里但未渲染成 row)被提前清掉 → 滚不到。
-  const firstId = orderedIds[0]
-  if (
-    firstId !== undefined &&
-    // 豁免显式搜索跳转目标: 它可能不在当前(陈旧/未分页到的)列表里, 但 EmailDetail
-    // 能按 id 独立加载, 别把 active 抢回成列表第一封。
-    activeId !== navTargetId &&
-    (activeId === null || !orderedIds.includes(activeId)) &&
-    activeId !== firstId
-  ) {
-    // 08-27 标签工作区：自动续选走 replace（不是每次 reset 都开一个新标签）。恢复的
-    // 激活标签靠 navTarget 豁免（active-email 冷启动把恢复目标同步进 navTargetId），
-    // 不会走到这里被 replace 掉。
-    queueMicrotask(() => setActive(firstId, { mode: 'replace' }))
-  }
-
-  // Publish the live order so EmailDetail can wire the toolbar prev/next
-  // buttons to the same pickNext/pickPrev navigation as J/K (single source).
-  useEffect(() => {
-    publishOrderedIds(orderedIds)
-  }, [orderedIds, publishOrderedIds])
-
   // 日期排序 → 日期分桶 (今天/昨天/…); 其余排序 → 只留「已固定」+ 一个无标题的
   // 平铺桶 (按发件人排完再按日期切段 = 把排序结果切碎)。
   const buckets = useMemo(
@@ -727,6 +709,27 @@ export function useEmailListRows(): UseEmailListRowsReturn {
         : partitionFlat(orderedGroups, pinnedSet),
     [sortKey, orderedGroups, pinnedSet]
   )
+
+  // Selectable ids = every email rendered in the list (heads + visible
+  // children), top to bottom.  Used by keyboard nav and the active-reset
+  // effect so a cross-mailbox supplement head can become active without being
+  // immediately yanked back.
+  const orderedIds = useMemo(() => {
+    const ids: number[] = []
+    for (const key of GROUP_ORDER) {
+      for (const g of buckets[key]) {
+        ids.push(g.head.internal_id)
+        for (const c of g.children) ids.push(c.internal_id)
+      }
+    }
+    return ids
+  }, [buckets])
+
+  // Publish the live order so EmailDetail can wire the toolbar prev/next
+  // buttons to the same pickNext/pickPrev navigation as J/K (single source).
+  useEffect(() => {
+    publishOrderedIds(orderedIds)
+  }, [orderedIds, publishOrderedIds])
 
   // Show the loader sentinel when we still have headroom (no end-of-data
   // signal from this query shape — we stop the loader if a fetch returned
@@ -738,6 +741,12 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     () => flattenGroups(buckets, groupLabels, isCollapsed, isThreadExpanded, activeId, showLoader),
     [buckets, groupLabels, isCollapsed, isThreadExpanded, activeId, showLoader]
   )
+  useEffect(() => {
+    // 展开的线程里，最新一封既是母行又是子行，去重。
+    const ids = new Set<number>()
+    for (const row of rows) if (row.type === 'email') ids.add(row.email.internal_id)
+    publishVisibleIds([...ids])
+  }, [rows, publishVisibleIds])
   // react-window v2 在 rows 引用变化时 (切 filter / tab / view / 收到新邮件)
   // 会对所有 row 调一遍 rowHeight 算 total height. 之前 rowHeight 函数内联
   // cleanSnippet (11 段正则) + AI strip check, 500 行级别累积 ≥ 200ms 触发
@@ -884,6 +893,46 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     })
   }, [navTargetId, rows, rowHeights, clearNavTarget])
 
+  // 正在看的那封离开列表时换到相邻的一封；换选中项后把它那一行滚进视口。换视图时先显示的
+  // 是上一个视图的行（keepPreviousData），等新数据到了再判断。
+  const listSettled = isSuccess && !isPlaceholderData
+  // 这个视图取到过数据没有。后台补拉更多时也是占位数据，但空列表已经确认过，不退回加载态。
+  const [settledViewKey, setSettledViewKey] = useState<string | null>(null)
+  if (listSettled && settledViewKey !== viewKey) setSettledViewKey(viewKey)
+  const selectAuto = useCallback(
+    (id: number | null): void => {
+      if (id !== null) setActive(id, { mode: 'replace', source: 'auto' })
+    },
+    [setActive]
+  )
+  const scrollToActive = useCallback((): void => {
+    // 搜索跳转由上面的 effect 定位；展开 / 收起线程的位移期间滚动会打架。
+    if (navTargetId !== null || isAnchoringRef.current || isShiftingRef.current) return
+    // 高亮的那一行：线程展开时是子行，折叠时是母行，日期组折叠时没有。
+    const index = rows.findIndex((r) => r.type === 'email' && r.bundleSelected)
+    if (index >= 0) listRef.current?.scrollToRow({ index, align: 'auto' })
+  }, [navTargetId, rows, isShiftingRef])
+  useListContinuity({
+    ids: orderedIds,
+    selectedId: activeId,
+    onSelect: selectAuto,
+    scrollTo: scrollToActive,
+    resetKey: `${filterKey}|${sortKey}|${sortDir}`,
+    // 豁免搜索跳转目标：它可能不在当前列表里，但 EmailDetail 能按 id 独立加载。
+    enabled: listSettled && activeId !== navTargetId
+  })
+  // 换了视图或筛选、没有相邻的可选时，选第一封。没有选中任何邮件（窄屏返回列表）时不补选。
+  useEffect(() => {
+    const firstId = orderedIds[0]
+    if (!listSettled || firstId === undefined) return
+    const current = useActiveEmail.getState()
+    if (current.activeInternalId === current.navTargetId) return
+    if (current.activeInternalId !== null && orderedIds.includes(current.activeInternalId)) return
+    selectAuto(firstId)
+  }, [orderedIds, activeId, navTargetId, listSettled, selectAuto])
+
+  const refetchList = useCallback((): void => void refetch(), [refetch])
+
   const handleRowsRendered = useCallback(
     (range: { stopIndex: number }) => {
       // 滚到 ~70% 或距底 8 行 (取更早) 就预取下一页. 配合上面 keepPreviousData,
@@ -914,9 +963,13 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     categoryCounts,
     priorityCounts,
     selectedAllFlagged,
-    isLoading,
+    isLoading:
+      isLoading || (isPlaceholderData && rows.length === 0 && settledViewKey !== viewKey),
     isError,
     error,
+    dataUpdatedAt,
+    refetch: refetchList,
+    isMailboxEmpty: all.length === 0,
     listRef,
     handleRowsRendered,
     handleToggleThread,

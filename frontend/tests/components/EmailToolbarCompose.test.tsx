@@ -32,7 +32,7 @@ describe('EmailToolbar — compose split button', () => {
     const onOpenCompose = vi.fn()
     render(<EmailToolbar onOpenCompose={onOpenCompose} />)
     fireEvent.click(screen.getByRole('button', { name: '撰写选项' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /回复所有/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /回复全部.*⇧R/ }))
     expect(onOpenCompose).toHaveBeenCalledWith('reply-all')
 
     fireEvent.click(screen.getByRole('button', { name: '撰写选项' }))

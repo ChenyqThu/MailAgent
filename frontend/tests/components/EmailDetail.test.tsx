@@ -155,16 +155,12 @@ describe('EmailDetail — switch-email translation abort (REVIEW-LOG M-3)', () =
   })
 })
 
-describe('EmailDetail — 未选中邮件的空态 (0903 dogfood E1)', () => {
-  test('图标与文案的容器带 text-center（EmptyShell 只负责外层居中，行内对齐要自己声明）', async () => {
+describe('EmailDetail — 未选中、打不开、没正文', () => {
+  test('未选中：说明怎么开始，键位取自键位表', async () => {
     const { screen } = await import('@testing-library/react')
     renderWithClient(<EmailDetail internalId={null} />)
-    // 文案节点的父级 = 图标与文案共处的那个容器；居中类掉了这里就左对齐。
-    const box = screen.getByText(i18n.t('empty.state')).parentElement
-    expect(box).toBeTruthy()
-    expect(box?.className.split(/\s+/)).toContain('text-center')
-    // 图标与文案同容器 —— 否则「居中类在文案上」也能骗过上面那条。
-    expect(box?.querySelector('svg')).toBeTruthy()
+    expect(screen.getByText('选择一封邮件开始阅读')).toBeTruthy()
+    expect(screen.getByText('按 J / K 在列表中上下移动')).toBeTruthy()
   })
 })
 

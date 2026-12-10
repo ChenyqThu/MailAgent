@@ -92,6 +92,9 @@ export default function OnboardingRoot(): React.JSX.Element {
   const [fdaSkipped, setFdaSkipped] = useState(false)
   const [background, setBackground] = useState(false)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
+  // 配置正在提交或已经提交：后端按它启动了，步骤条不再让人回到前面去改。
+  const [committing, setCommitting] = useState(false)
+  const [committed, setCommitted] = useState(false)
   // 「AI 模型 (可选)」步显隐 (07-12 P3b): 进入 sync 步 (后端已起) 时查 provider
   // registry flag; off / 查询失败 → false = 该步不出现。
   const [aiStepEnabled, setAiStepEnabled] = useState(false)
@@ -206,6 +209,19 @@ export default function OnboardingRoot(): React.JSX.Element {
   }
   const back = (): void => setStep((s) => Math.max(0, s - 1))
 
+  // 换步后原来的按钮已经卸载，焦点会掉到 body；移到新一步的标题，读屏也会读出它。
+  const stepKey = STEPS[step].key
+  const contentRef = useRef<HTMLFormElement>(null)
+  const focusedStepRef = useRef(stepKey)
+  useEffect(() => {
+    if (focusedStepRef.current === stepKey) return
+    focusedStepRef.current = stepKey
+    const title = contentRef.current?.querySelector('h1')
+    if (!title) return
+    title.tabIndex = -1
+    title.focus()
+  }, [stepKey])
+
   /** Config the legacy/half flows reuse if the user also filled the NEW form.
    *  07-12 P3b: Notion 两键改可选 —— 仅 USER_EMAIL 判「表单已填」。 */
   const assembledCfg = (): CompleteConfig | undefined => {
@@ -246,7 +262,11 @@ export default function OnboardingRoot(): React.JSX.Element {
             backend={backend}
             submitError={submitError}
             setCommitError={setSubmitError}
-            onNext={next}
+            onBusyChange={setCommitting}
+            onNext={() => {
+              setCommitted(true)
+              next()
+            }}
             onBack={back}
           />
         )
@@ -289,8 +309,14 @@ export default function OnboardingRoot(): React.JSX.Element {
     <OnboardingShell title={TITLE_MAP[mode]}>
       {mode === 'new' && (
         <div className="flex flex-1 min-h-0">
-          <StepRail steps={STEPS} current={step} />
-          <div className="wiz-content">{renderNewStep()}</div>
+          <StepRail
+            steps={STEPS}
+            current={step}
+            onSelect={committing || committed ? undefined : setStep}
+          />
+          <form ref={contentRef} className="wiz-content" onSubmit={(e) => e.preventDefault()}>
+            {renderNewStep()}
+          </form>
         </div>
       )}
       {mode === 'legacy' && (

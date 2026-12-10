@@ -536,7 +536,11 @@ export function DavmailFields({
                 <div className="text-[13px] text-ink-fg-1 leading-snug">
                   未检测到系统 Java 11+；开启右侧开关可在部署时自动下载便携版 Temurin JRE 21。
                 </div>
-                <Toggle on={downloadJreIfMissing} onChange={setDownloadJreIfMissing} />
+                <Toggle
+                  aria-label="自动下载便携版 Java"
+                  on={downloadJreIfMissing}
+                  onChange={setDownloadJreIfMissing}
+                />
               </div>
             </Banner>
           )}
@@ -657,7 +661,11 @@ export function DavmailFields({
                   开启则用内置共享密钥 (DAVMAIL_POC_MODE=true)；关闭需手填 cipher key。
                 </div>
               </div>
-              <Toggle on={pocMode} onChange={(v) => set('DAVMAIL_POC_MODE', v)} />
+              <Toggle
+                aria-label="使用 PoC 默认密钥"
+                on={pocMode}
+                onChange={(v) => set('DAVMAIL_POC_MODE', v)}
+              />
             </div>
           </Field>
 

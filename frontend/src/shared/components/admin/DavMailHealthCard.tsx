@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 
 import type { DavMailHealthData } from '@shared/api/types'
-import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
+import { authExpiryLabel, hasAuthProblem } from '@shared/components/davmail/reauthUi'
 import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
@@ -101,12 +101,8 @@ export function DavMailHealthCard(): React.ReactElement | null {
   // 老后端不发 auth_days_left（undefined）→ 与「未记录」同样处理。
   const authDaysLeft = h.auth_days_left ?? null
   const authColor = authExpiryColor(authDaysLeft)
-  // 认证类异常才把按钮提成主色：即将 / 已经过期、LOGIN 失败、或 critical 且有 OAuth 错误。
-  // IMAP/SMTP 端口不通这类 critical 不算 —— 重新认证救不了进程挂掉。
-  const authProblem =
-    authExpiryLevel(authDaysLeft) !== null ||
-    h.imap_login_ok === false ||
-    (h.level === 'critical' && !!h.last_oauth_error)
+  // 认证类异常才把按钮提成主色。
+  const authProblem = hasAuthProblem(h)
 
   return (
     <section className="space-y-3">

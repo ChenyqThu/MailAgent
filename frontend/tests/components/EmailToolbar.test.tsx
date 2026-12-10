@@ -4,15 +4,14 @@
 //
 // Verifies:
 //   - onCreateDraft fires on the coral CTA
-//   - onLlmRun fires on AI 重跑
-//   - onResync opens a confirm dialog; clicking "试跑" / "直接重传"
+//   - 维护类操作收在「更多」里；onResync opens a confirm dialog; clicking "试跑" / "直接重传"
 //     dispatches with the correct dryRun flag
 //   - pending flag disables the button + shows spinner (Loader2 → role=img)
 //   - 已读按钮写下一步动作；旗标按钮三态，写现在的状态，提示写下一步
 //   - 归档不可用时仍能聚焦，并读得到原因
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import { EmailToolbar } from '../../src/shared/components/email/EmailToolbar'
@@ -22,6 +21,12 @@ await i18n.changeLanguage('zh-CN')
 beforeEach(() => {
   cleanup()
 })
+
+/** 打开「更多」，点里面的一项。 */
+function pickMore(name: RegExp): void {
+  fireEvent.click(screen.getByRole('button', { name: '更多' }))
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
 
 describe('EmailToolbar — write button wiring', () => {
   // 「为此线程建立跟进 Agent」按钮 0812 移除：事项本身就是线程的跟进载体且更完整，
@@ -46,14 +51,15 @@ describe('EmailToolbar — write button wiring', () => {
   test('clicking AI 重跑 fires onLlmRun once', () => {
     const onLlmRun = vi.fn()
     render(<EmailToolbar onLlmRun={onLlmRun} />)
-    fireEvent.click(screen.getByRole('button', { name: /^AI 重跑$/ }))
+    expect(screen.queryByRole('button', { name: /AI 重跑/ })).toBeNull()
+    pickMore(/AI 重跑/)
     expect(onLlmRun).toHaveBeenCalledTimes(1)
   })
 
   test('clicking 重传 Notion opens confirm dialog, dry-run path dispatches with dryRun=true', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
-    fireEvent.click(screen.getByRole('button', { name: /^重传 Notion$/ }))
+    pickMore(/重传 Notion/)
     // Dialog mounted; the "试跑" button is now in the DOM.
     const dryRunBtn = screen.getByRole('button', { name: '试跑' })
     fireEvent.click(dryRunBtn)
@@ -64,7 +70,7 @@ describe('EmailToolbar — write button wiring', () => {
   test('confirm dialog "直接重传" path dispatches with dryRun=false', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
-    fireEvent.click(screen.getByRole('button', { name: /^重传 Notion$/ }))
+    pickMore(/重传 Notion/)
     fireEvent.click(screen.getByRole('button', { name: '直接重传' }))
     expect(onResync).toHaveBeenCalledWith({ dryRun: false })
   })
@@ -72,11 +78,41 @@ describe('EmailToolbar — write button wiring', () => {
   test('confirm dialog "取消" closes without dispatching', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
-    fireEvent.click(screen.getByRole('button', { name: /^重传 Notion$/ }))
+    pickMore(/重传 Notion/)
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(onResync).not.toHaveBeenCalled()
     // Dialog is gone.
     expect(screen.queryByRole('button', { name: '直接重传' })).toBeNull()
+  })
+
+  test('重传确认框关闭后，焦点回到「更多」', async () => {
+    render(<EmailToolbar onResync={vi.fn()} />)
+    pickMore(/重传 Notion/)
+    await waitFor(() =>
+      expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    )
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '更多' }))
+    )
+  })
+
+  test('重传、重跑进行中：菜单外面看得见，里面那一项点不了', () => {
+    const onLlmRun = vi.fn()
+    render(<EmailToolbar onLlmRun={onLlmRun} llmRunState={{ pending: true }} />)
+    expect(screen.getByRole('status', { name: 'AI 处理中…' })).toBeTruthy()
+    pickMore(/AI 处理中/)
+    expect(onLlmRun).not.toHaveBeenCalled()
+  })
+
+  test('列表两头的「上一封 / 下一封」：仍能聚焦，并说明为什么点不了', () => {
+    render(<EmailToolbar onPrev={vi.fn()} />)
+    const next = screen.getByRole('button', { name: '下一封 · J · 已经是最后一封' })
+    expect(next.getAttribute('aria-disabled')).toBe('true')
+    expect((next as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.focus(next)
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('已经是最后一封')
+    expect(screen.getByRole('button', { name: '上一封 · K' })).toBeTruthy()
   })
 
   test('已读按钮写点下去会怎样，不带「按下」的高亮', () => {
@@ -123,9 +159,17 @@ describe('EmailToolbar — write button wiring', () => {
     // aria-label and HoverTip text).
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     render(<EmailToolbar notionUrl="https://notion.so/foo" />)
-    fireEvent.click(screen.getByRole('button', { name: /在 Notion 打开/ }))
+    pickMore(/在 Notion 打开/)
     expect(open).toHaveBeenCalledWith('https://notion.so/foo', '_blank', 'noopener,noreferrer')
     open.mockRestore()
+  })
+
+  test('还没同步到 Notion：「在 Notion 打开」点不了，并写明原因', () => {
+    render(<EmailToolbar />)
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    const item = screen.getByRole('menuitem', { name: /在 Notion 打开/ })
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    expect(item.textContent).toContain('尚未同步')
   })
 
   test('归档不可用（不传 onArchive）：看得出禁用，键盘仍能聚焦并读到原因', () => {
@@ -189,18 +233,17 @@ describe('EmailToolbar — 「事项」捕获入口 (G-25 Q2=c)', () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
-  test('它坐在「AI 重跑」右边（owner 指定的位置），popover 槽随钮渲染', () => {
+  test('它留在一级，紧挨「更多」，popover 槽随钮渲染', () => {
     render(
       <EmailToolbar
-        onLlmRun={vi.fn()}
         matter={matterProps({ open: true, popover: <div data-testid="capture-popover" /> })}
       />
     )
     const buttons = screen.getAllByRole('button')
-    const llm = buttons.findIndex((b) => /^AI 重跑$/.test(b.getAttribute('aria-label') ?? ''))
+    const more = buttons.findIndex((b) => b.getAttribute('aria-label') === '更多')
     const matterBtn = buttons.findIndex((b) => /^事项$/.test(b.getAttribute('aria-label') ?? ''))
-    expect(llm).toBeGreaterThanOrEqual(0)
-    expect(matterBtn).toBe(llm + 1)
+    expect(matterBtn).toBeGreaterThanOrEqual(0)
+    expect(more).toBe(matterBtn + 1)
     expect(screen.getByTestId('capture-popover')).toBeTruthy()
     expect(buttons[matterBtn].getAttribute('aria-expanded')).toBe('true')
   })
@@ -225,14 +268,15 @@ describe('EmailToolbar —— 在新窗口打开', () => {
   test('传了 onOpenDetached → 钮在场且点击回调一次', () => {
     const onOpenDetached = vi.fn()
     render(<EmailToolbar onOpenDetached={onOpenDetached} />)
-    fireEvent.click(screen.getByRole('button', { name: /^在新窗口打开$/ }))
+    pickMore(/在新窗口打开/)
     expect(onOpenDetached).toHaveBeenCalledTimes(1)
   })
 
   test('不传（web / 轻窗自身）→ 钮根本不渲染', () => {
     render(<EmailToolbar notionUrl="https://notion.so/x" />)
-    expect(screen.queryByRole('button', { name: /^在新窗口打开$/ })).toBeNull()
-    // 邻居仍在 —— 证明右侧簇本身渲染了，缺的只是这一个钮。
-    expect(screen.getByRole('button', { name: /^在 Notion 打开$/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    expect(screen.queryByRole('menuitem', { name: /在新窗口打开/ })).toBeNull()
+    // 邻居仍在 —— 证明菜单本身渲染了，缺的只是这一项。
+    expect(screen.getByRole('menuitem', { name: /在 Notion 打开/ })).toBeTruthy()
   })
 })

@@ -170,6 +170,7 @@ export function StepAiModel({ onNext, onBack }: StepAiModelProps): React.JSX.Ele
               </div>
               <div className="selwrap min-w-0 flex-1">
                 <select
+                  aria-label="服务商"
                   className="fld"
                   value={tplKey}
                   onChange={(e) => pickTemplate(e.target.value)}
@@ -244,7 +245,7 @@ export function StepAiModel({ onNext, onBack }: StepAiModelProps): React.JSX.Ele
       <WizFooter
         onBack={busy ? null : onBack}
         secondary={
-          <button className="btn-link" onClick={onNext} disabled={busy}>
+          <button type="button" className="btn-link" onClick={onNext} disabled={busy}>
             跳过此步
           </button>
         }

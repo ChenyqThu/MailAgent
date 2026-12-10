@@ -727,6 +727,17 @@ export function partitionByDate(
   return buckets
 }
 
+/** 各分组从上到下的显示顺序。 */
+export const GROUP_ORDER: readonly GroupKey[] = [
+  'pinned',
+  'flat',
+  'today',
+  'yesterday',
+  'thisWeek',
+  'lastWeek',
+  'older'
+]
+
 export function flattenGroups(
   buckets: Record<GroupKey, ThreadGroup[]>,
   labels: Record<GroupKey, string>,
@@ -736,17 +747,8 @@ export function flattenGroups(
   activeId: number | null,
   appendLoader: boolean
 ): ListRow[] {
-  const order: GroupKey[] = [
-    'pinned',
-    'flat',
-    'today',
-    'yesterday',
-    'thisWeek',
-    'lastWeek',
-    'older'
-  ]
   const out: ListRow[] = []
-  for (const key of order) {
+  for (const key of GROUP_ORDER) {
     const groupArr = buckets[key]
     if (groupArr.length === 0) continue
     // 'flat'（非日期排序的平铺桶）不出标题也不可折叠 —— 它不是一个「分组」，

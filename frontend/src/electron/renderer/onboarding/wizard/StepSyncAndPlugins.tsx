@@ -189,7 +189,7 @@ export function StepSync({ onNext, onBack, setBackground }: StepSyncProps): Reac
         onBack={done ? null : onBack}
         secondary={
           !done ? (
-            <button className="btn-link" onClick={goBackground}>
+            <button type="button" className="btn-link" onClick={goBackground}>
               转入后台并继续
             </button>
           ) : null
@@ -334,6 +334,7 @@ export function StepPlugins({
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
                     <Toggle
+                      aria-label={pl.name}
                       on={Boolean(on)}
                       disabled={pl.core || grayed}
                       onChange={() => toggle(pl.key)}

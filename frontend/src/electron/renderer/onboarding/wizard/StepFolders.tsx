@@ -313,6 +313,7 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
         onBack={saving ? null : onBack}
         secondary={
           <button
+            type="button"
             className="btn-link"
             onClick={() => {
               onSkip()

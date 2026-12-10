@@ -79,7 +79,13 @@ function markRead(id: number): void {
 beforeEach(() => {
   serverRows = [email(3, false), email(2, false), email(1, false)]
   useEmailFilter.setState({ view: 'all', customMailbox: null, unread: true })
-  useActiveEmail.setState({ activeInternalId: 3, navTargetId: null, orderedIds: [] })
+  useActiveEmail.setState({
+    activeInternalId: 3,
+    activeSource: 'user',
+    navTargetId: null,
+    orderedIds: [],
+    visibleIds: []
+  })
 })
 afterEach(() => {
   cleanup()
@@ -123,5 +129,89 @@ describe('useEmailListRows — 正在看的邮件被标已读后留在「未读�
 
     act(() => useBatch.getState().clear())
     await waitFor(() => expect(result.current.orderedIds).toEqual([2, 1]))
+  })
+})
+
+describe('useEmailListRows — 选中项离开列表', () => {
+  /** 服务端的列表里少了这一封（归档、被别处移走）。 */
+  function remove(id: number): void {
+    serverRows = serverRows.filter((e) => e.internal_id !== id)
+    client.setQueriesData({ queryKey: qk.emails.all() }, (old: unknown) =>
+      Array.isArray(old) ? old.filter((e: EnrichedEmailMeta) => e.internal_id !== id) : old
+    )
+  }
+
+  test('换到相邻的一封，不跳回第一封；是列表补选的，不算用户选的', async () => {
+    useActiveEmail.setState({ activeInternalId: 2 })
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2, 1]))
+    act(() => remove(2))
+    await waitFor(() => expect(useActiveEmail.getState().activeInternalId).toBe(1))
+    expect(useActiveEmail.getState().activeSource).toBe('auto')
+  })
+
+  test('改筛选后当前这封不在了：选第一封，同样算补选', async () => {
+    serverRows = [email(3, false), email(2, false), email(1, true)]
+    useEmailFilter.setState({ unread: false })
+    useActiveEmail.setState({ activeInternalId: 1 })
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2, 1]))
+    // 停在已读的 1 上切到「未读」：它作为正在看的那封留着；换文件夹才会真正离开。
+    serverRows = [email(5, false), email(4, false)]
+    act(() => useEmailFilter.getState().setCustomMailbox('Jira'))
+    await waitFor(() => expect(useActiveEmail.getState().activeInternalId).toBe(5))
+    expect(useActiveEmail.getState().activeSource).toBe('auto')
+  })
+
+  test('没有选中任何邮件（窄屏返回列表）：不补选', async () => {
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2, 1]))
+    act(() => useActiveEmail.getState().setActive(null))
+    act(() => remove(1))
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2]))
+    expect(useActiveEmail.getState().activeInternalId).toBeNull()
+  })
+
+  test('换选中项后把那一行滚进视口；列表刷新不再滚', async () => {
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2, 1]))
+    const scrollToRow = vi.fn()
+    result.current.listRef.current = { scrollToRow, element: null, scrollToOffset: vi.fn() } as never
+    act(() => useActiveEmail.getState().setActive(1, { mode: 'replace' }))
+    const index = result.current.rows.findIndex(
+      (r) => r.type === 'email' && r.email.internal_id === 1
+    )
+    expect(scrollToRow.mock.calls).toEqual([[{ index, align: 'auto' }]])
+    act(() => markRead(2))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+    expect(scrollToRow).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useEmailListRows — 空列表', () => {
+  test('首屏已经确认是空的：后台补拉更多时不退回加载态', async () => {
+    serverRows = []
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const loading: boolean[] = []
+    renderHook(() => loading.push(useEmailListRows().isLoading), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+    })
+    await waitFor(() => expect(loading.at(-1)).toBe(false))
+    const settledAt = loading.indexOf(false)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+    expect(loading.slice(settledAt)).not.toContain(true)
+  })
+
+  test('从空文件夹换到别的视图：新数据没到之前是加载中，不说那里是空的', async () => {
+    serverRows = []
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    serverRows = [email(3, false)]
+    act(() => useEmailFilter.getState().setCustomMailbox('Jira'))
+    expect(result.current.isLoading).toBe(true)
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3]))
+    expect(result.current.isLoading).toBe(false)
   })
 })

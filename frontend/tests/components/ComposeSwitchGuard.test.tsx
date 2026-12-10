@@ -437,7 +437,7 @@ describe('404 轻量核销 (dogfood 波3)', () => {
     })
     render(view(77))
     // 错误壳渲染（data=null 落 !detailQ.data 分支），标签与快照原样保留
-    await waitFor(() => expect(screen.getByText('Email not found.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('这封邮件没能打开')).toBeTruthy())
     expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:77')).toBe(true)
     expect(useToastStore.getState().items).toHaveLength(0)
   })
@@ -448,7 +448,7 @@ describe('404 轻量核销 (dogfood 波3)', () => {
     )
     useTabWorkspace.getState().openTab('email', 77, '网络错')
     render(view(77))
-    await waitFor(() => expect(screen.getByText('boom')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('这封邮件没能打开')).toBeTruthy())
     expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:77')).toBe(true)
     expect(useToastStore.getState().items).toHaveLength(0)
   })

@@ -12,7 +12,13 @@
    intentionally co-exports ICON_PATHS + types alongside components (same pattern as
    shared/router-instance.tsx); HMR fast-refresh isn't relevant to the onboarding shell. */
 
-import type { CSSProperties, ReactNode } from 'react'
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  type CSSProperties,
+  type ReactNode
+} from 'react'
 
 /* ─── Icon set (single-stroke, currentColor) ─────────────────────────────── */
 export const ICON_PATHS: Record<string, string> = {
@@ -136,12 +142,15 @@ export interface StepRailProps {
   steps: StepDef[]
   current: number
   brand?: string
+  /** 传了才能点回前面的步骤；配置提交之后不要传。 */
+  onSelect?: (index: number) => void
 }
 
 export function StepRail({
   steps,
   current,
-  brand = 'MailAgent'
+  brand = 'MailAgent',
+  onSelect
 }: StepRailProps): React.JSX.Element {
   return (
     <div className="step-rail">
@@ -160,14 +169,32 @@ export function StepRail({
       <div className="flex-1">
         {steps.map((s, i) => {
           const state = i < current ? 'done' : i === current ? 'active' : ''
+          const content = (
+            <>
+              <span className="dot">
+                {i < current ? <Icon name="check" size={12} sw={3} /> : i + 1}
+              </span>
+              <span className="lbl">{s.label}</span>
+            </>
+          )
           return (
             <div key={s.key}>
-              <div className={`step-item ${state}`}>
-                <span className="dot">
-                  {i < current ? <Icon name="check" size={12} sw={3} /> : i + 1}
-                </span>
-                <span className="lbl">{s.label}</span>
-              </div>
+              {onSelect && i < current ? (
+                <button
+                  type="button"
+                  className={`step-item ${state}`}
+                  onClick={() => onSelect(i)}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div
+                  className={`step-item ${state}`}
+                  aria-current={i === current ? 'step' : undefined}
+                >
+                  {content}
+                </div>
+              )}
               {i < steps.length - 1 && (
                 <div className={`step-connector ${i < current ? 'filled' : ''}`} />
               )}
@@ -204,10 +231,14 @@ export function Field({
   warn,
   children
 }: FieldProps): React.JSX.Element {
+  const inputId = useId()
+  // 内容就是一个输入框时，标题和它关联；下拉框和组合内容由调用方自己写 aria-label。
+  const input = isValidElement<{ id?: string }>(children) && children.type === 'input' ? children : null
+  const Label = input ? 'label' : 'div'
   return (
     <div>
       {label && (
-        <div className="fld-label">
+        <Label className="fld-label" htmlFor={input ? inputId : undefined}>
           {icon && (
             <span className="text-ink-fg-2">
               <Icon name={icon} size={14} />
@@ -215,9 +246,9 @@ export function Field({
           )}
           {label}
           {required && <span className="req-star">*</span>}
-        </div>
+        </Label>
       )}
-      {children}
+      {input ? cloneElement(input, { id: inputId }) : children}
       {error && (
         <div className="fld-err">
           <Icon name="alert" size={13} /> {error}
@@ -274,9 +305,16 @@ export interface ToggleProps {
   on: boolean
   onChange: (next: boolean) => void
   disabled?: boolean
+  /** 开关控制的是什么，读屏用。 */
+  'aria-label': string
 }
 
-export function Toggle({ on, onChange, disabled }: ToggleProps): React.JSX.Element {
+export function Toggle({
+  on,
+  onChange,
+  disabled,
+  'aria-label': ariaLabel
+}: ToggleProps): React.JSX.Element {
   return (
     <button
       type="button"
@@ -284,6 +322,7 @@ export function Toggle({ on, onChange, disabled }: ToggleProps): React.JSX.Eleme
       disabled={disabled}
       onClick={() => !disabled && onChange(!on)}
       aria-checked={on}
+      aria-label={ariaLabel}
       role="switch"
     />
   )
@@ -350,6 +389,8 @@ export interface WizFooterProps {
   secondary?: ReactNode
 }
 
+/** 放在向导的 <form> 里：主按钮是表单的默认按钮，在输入框里按回车等于点它，禁用时不触发。
+ *  所以同一步里其他按钮都要写 type="button"，否则回车会点到排在前面的那个。 */
 export function WizFooter({
   onBack,
   onNext,
@@ -364,7 +405,7 @@ export function WizFooter({
   return (
     <div className="wiz-footer">
       {onBack ? (
-        <button className="btn-sec" onClick={onBack}>
+        <button type="button" className="btn-sec" onClick={onBack}>
           <Icon name="arrowLeft" size={14} /> {backLabel}
         </button>
       ) : (
@@ -374,7 +415,12 @@ export function WizFooter({
       <div className="ml-auto flex items-center gap-2.5">
         {secondary}
         {onNext && (
-          <button className="btn-primary" onClick={onNext} disabled={nextDisabled || busy}>
+          <button
+            type="submit"
+            className="btn-primary"
+            onClick={onNext}
+            disabled={nextDisabled || busy}
+          >
             {busy ? <Icon name="refresh" size={14} cls="spin" /> : null}
             {nextLabel}
             {!busy && nextIcon && <Icon name={nextIcon} size={14} />}

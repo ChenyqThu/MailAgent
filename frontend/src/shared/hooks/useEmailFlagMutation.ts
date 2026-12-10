@@ -9,12 +9,13 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import type { EmailFlagOpts } from '@shared/api/types'
+import { pickNeighbor } from '@shared/hooks/useListContinuity'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { isMainListKey } from '@shared/lib/emailInvalidation'
 import { qk } from '@shared/lib/queryKeys'
-import { useActiveEmail, pickNext, pickPrev } from '@shared/state/active-email'
+import { useActiveEmail } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
 
 const STATUS_DONE = '已完成'
@@ -288,11 +289,21 @@ export function useMarkEmailDone(): (internalId: number) => void {
 /** 正在看的就是 `internalId` 时换到下一封（没有就上一封），不开新标签。返回的函数把选中项
  *  换回来；期间选中项又变过就不动。 */
 export function selectNeighbor(internalId: number): () => void {
-  const { activeInternalId, orderedIds, setActive } = useActiveEmail.getState()
+  const { activeInternalId, orderedIds, visibleIds, setActive } = useActiveEmail.getState()
   if (activeInternalId !== internalId) return () => {}
-  const next = pickNext(orderedIds, internalId)
-  const neighbor = next === internalId ? pickPrev(orderedIds, internalId) : next
-  if (neighbor === null || neighbor === internalId) return () => {}
+  // 先找有自己一行的：换到折叠线程里的旧邮件，列表上的高亮不会动，看起来像没反应。
+  const neighbor =
+    pickNeighbor(
+      orderedIds,
+      visibleIds.filter((id) => id !== internalId),
+      internalId
+    ) ??
+    pickNeighbor(
+      orderedIds,
+      orderedIds.filter((id) => id !== internalId),
+      internalId
+    )
+  if (neighbor === null) return () => {}
   setActive(neighbor, { mode: 'replace' })
   return () => {
     if (useActiveEmail.getState().activeInternalId !== neighbor) return

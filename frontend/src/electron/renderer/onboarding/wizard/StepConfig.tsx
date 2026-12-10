@@ -36,6 +36,8 @@ export interface StepConfigProps {
   submitError: SubmitError | null
   /** lifted so OnboardingRoot/StepSync知道后端已起 (commitConfig 成功)。 */
   setCommitError: (e: SubmitError | null) => void
+  /** 配置提交的开始和结束，提交期间步骤条不能点。 */
+  onBusyChange: (busy: boolean) => void
 }
 
 export function StepConfig({
@@ -45,7 +47,8 @@ export function StepConfig({
   onNext,
   onBack,
   submitError,
-  setCommitError
+  setCommitError,
+  onBusyChange
 }: StepConfigProps): React.JSX.Element {
   const isDavmail = backend === 'davmail'
   const isOutlookCom = backend === 'outlook_com'
@@ -55,6 +58,7 @@ export function StepConfig({
   const [mailboxes, setMailboxes] = useState<string[]>(DEFAULT_MAILBOXES)
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
+  useEffect(() => onBusyChange(busy), [busy, onBusyChange])
   // task 08-20 Notion OAuth: 授权成功后 main 已把 token / 两库 ID 写进 .env,
   // 这里只留展示信息 (token 不过 renderer)。非 null → 收起手填三件套。
   const [notionOauth, setNotionOauth] = useState<NotionOauthDoneInfo | null>(null)
@@ -410,6 +414,7 @@ export function StepConfig({
                 ) : (
                   <div className="selwrap">
                     <select
+                      aria-label="Mail.app 账户名"
                       className={`fld ${showErr('MAIL_ACCOUNT_NAME') ? 'err' : ''}`}
                       value={form.MAIL_ACCOUNT_NAME ?? ''}
                       onChange={(e) => {

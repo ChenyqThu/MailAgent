@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { cn } from '@shared/lib/cn'
 import { readableIpcError } from '@shared/lib/ipcErrors'
 
@@ -62,6 +63,9 @@ export function DavMailAuthFlow({
   const [copied, setCopied] = React.useState(false)
   const [now, setNow] = React.useState(0)
 
+  const submitRef = React.useRef<HTMLButtonElement>(null)
+  const pastedRef = React.useRef(false)
+
   const done = result?.ok === true
 
   React.useEffect(() => {
@@ -76,6 +80,14 @@ export function DavMailAuthFlow({
   const needsNewLink = sessionGone || result?.code === CODE_EXPIRED
   const canSubmit =
     session !== null && !sessionGone && !submitting && !done && looksLikeCallback(callback)
+  const callbackInvalid = callback.trim() !== '' && !looksLikeCallback(callback)
+  const invalidHintId = `${inputId}-hint`
+
+  // 粘贴完就能提交时把焦点送到「完成认证」，再按一次回车就行。要等按钮解除禁用才聚焦得上。
+  React.useEffect(() => {
+    if (pastedRef.current && canSubmit) submitRef.current?.focus()
+    pastedRef.current = false
+  }, [callback, canSubmit])
 
   const start = async (): Promise<void> => {
     setStarting(true)
@@ -205,10 +217,25 @@ export function DavMailAuthFlow({
           value={callback}
           rows={3}
           spellCheck={false}
+          aria-invalid={callbackInvalid || undefined}
+          aria-describedby={callbackInvalid ? invalidHintId : undefined}
+          onPaste={() => {
+            pastedRef.current = true
+          }}
           onChange={(e) => setCallback(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+            e.preventDefault()
+            if (canSubmit) void submit()
+          }}
           placeholder={t('davmailReauth.dialog.callbackPlaceholder')}
           className="scrollbar-thin w-full resize-y break-all rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-2 font-mono text-meta leading-relaxed text-ink-fg outline-none placeholder:font-sans placeholder:text-ink-fg-3 focus:border-coral/50"
         />
+        {callbackInvalid ? (
+          <p id={invalidHintId} className="mt-1 text-aux text-warn">
+            {t('davmailReauth.dialog.callbackInvalidHint')}
+          </p>
+        ) : null}
       </div>
 
       {result && !result.ok ? <ErrorBanner text={result.message} /> : null}
@@ -244,7 +271,9 @@ export function DavMailAuthFlow({
           {t('davmailReauth.dialog.refreshLink')}
         </Button>
       ) : null}
+      {session !== null ? <Kbd keys="⌘↩" className="text-meta" /> : null}
       <Button
+        ref={submitRef}
         type="button"
         variant={needsNewLink ? 'secondary' : 'default'}
         size="sm"

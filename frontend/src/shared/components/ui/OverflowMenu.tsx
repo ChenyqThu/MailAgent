@@ -1,6 +1,6 @@
 // 「更多」按钮 + Popmenu：工具栏和行上只露出最常用的几个操作，其余收进这里。
 
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -19,6 +19,8 @@ interface OverflowMenuProps {
   portal?: boolean
   /** 加在按钮上。 */
   className?: string
+  /** 菜单项打开弹窗时，弹窗关闭后要把焦点还给这个按钮，传 ref 取得它。 */
+  triggerRef?: RefObject<HTMLButtonElement | null>
 }
 
 export function OverflowMenu({
@@ -27,11 +29,13 @@ export function OverflowMenu({
   align = 'end',
   width = 220,
   portal = true,
-  className
+  className,
+  triggerRef: externalRef
 }: OverflowMenuProps): React.ReactElement | null {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const ownRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = externalRef ?? ownRef
   const name = label ?? t('common.more')
 
   if (items.length === 0) return null
