@@ -21,6 +21,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@shared/lib/cn'
 
 import { contactRowHeight, type ContactDensity } from './contactListModel'
+import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS } from './dossierHead'
 
 /** 量不到可视高度时的回落行数（原型固定值）。 */
 const FALLBACK_ROW_COUNT = 8
@@ -40,7 +41,7 @@ const ROW_BAR_WIDTHS: ReadonlyArray<{ name: number; sub: number }> = [
 ]
 
 /** 一根骨架条。圆角固定 4 —— 骨架条不是控件，不占 v3 四档圆角的语义位（原型同款裁量）。 */
-function Bar({
+export function Bar({
   w,
   h = 10,
   className
@@ -118,42 +119,59 @@ export function ContactListSkeleton({
   )
 }
 
-export function ContactDetailSkeleton(): React.ReactElement {
+/** 占住一行文字的高度：行高跟着 `className` 里的字号走，和真实那一行用同一组类。 */
+function TextLine({
+  className,
+  children
+}: {
+  className: string
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className={cn('flex items-center gap-3', className)}>
+      <span className="w-0">{'\u200b'}</span>
+      {children}
+    </div>
+  )
+}
+
+export function ContactDetailSkeleton({
+  showBack = false
+}: {
+  showBack?: boolean
+}): React.ReactElement {
   return (
     <div
       aria-hidden
       className="flex h-full min-h-0 flex-col overflow-hidden"
       data-testid="contact-detail-skeleton"
     >
-      {/* 头部块：大头像 + 名字条 + 一行 pip 位 + 三个统计位。 */}
-      <div className="shrink-0 border-b border-ink-border px-5 pb-4 pt-5">
-        <div className="flex items-center gap-3.5">
+      {/* 档案头：外壳与三行（姓名 / 组织职务 / 往来统计）的几何都照 ContactDetail 的真实头部。 */}
+      <div className={DOSSIER_HEAD_CLASS}>
+        <div className="flex items-start gap-3.5">
+          {showBack ? <span className="mt-1.5 size-7 shrink-0" /> : null}
           <span
             aria-hidden
             className="contact-skel shimmer block shrink-0 rounded-full"
-            style={{ width: 56, height: 56 }}
+            style={{ width: DOSSIER_AVATAR_SIZE, height: DOSSIER_AVATAR_SIZE }}
           />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <Bar w={168} h={17} />
-            <Bar w={232} h={11} className="opacity-70" />
-            <span className="flex items-center gap-1.5">
-              <Bar w={54} h={14} className="rounded-full opacity-70" />
-              <Bar w={68} h={14} className="rounded-full opacity-70" />
-            </span>
+          <div className="min-w-0 flex-1">
+            <TextLine className="text-[22px] leading-tight">
+              <Bar w={168} h={17} />
+            </TextLine>
+            <TextLine className="mt-[5px] text-body">
+              <Bar w={232} h={11} className="opacity-70" />
+            </TextLine>
+            <TextLine className="mt-2 text-meta">
+              <Bar w={140} h={10} className="opacity-70" />
+              <Bar w={96} h={10} className="opacity-70" />
+            </TextLine>
           </div>
-        </div>
-        <div className="mt-4 flex items-center gap-6">
-          {[0, 1, 2].map((index) => (
-            <span key={`contact-skel-stat-${index}`} className="flex flex-col gap-1.5">
-              <Bar w={40} h={9} className="opacity-70" />
-              <Bar w={62} h={13} />
-            </span>
-          ))}
         </div>
       </div>
 
       {/* 正文两段：一段画像摘要（长短不一的行），一段往来账本（等宽行）。 */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-hidden px-5 pt-4">
+      <div className="mx-auto min-h-0 w-full max-w-[820px] flex-1 space-y-6 overflow-hidden px-[22px] pt-[18px]">
         <div className="space-y-2.5">
           <span className="flex items-center gap-2">
             <Bar w={64} h={11} />

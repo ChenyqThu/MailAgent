@@ -31,9 +31,10 @@ import {
 
 import type { ContactBackfillProgress, ContactSort, ContactView } from '@shared/api/types/contact'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 
@@ -50,6 +51,7 @@ import {
   type ContactKindBucket,
   type ContactListRow
 } from './contactListModel'
+import { contactKeysYield } from './useContactKeyboardNav'
 
 const KIND_BUCKETS: readonly ContactKindBucket[] = ['person', 'robot', 'list', 'hidden']
 
@@ -90,6 +92,13 @@ export interface ContactListPaneProps {
   /** 当前视图（含搜索与 chips 过滤）实际列出的联系人数 —— 头部计数。 */
   total: number
   loading: boolean
+  /** 列表没读出来的原因；null = 没出错。 */
+  error: unknown
+  /** 手里还有旧数据时，那份数据的取得时刻；没有数据就是 null。 */
+  staleSince: number | null
+  onRetry(): void
+  /** 「全部」视图的类型筛选恢复成全选。 */
+  onResetKinds(): void
   /** 滚到接近底部时续拉下一页（keyset 分页）。 */
   onLoadMore(): void
   /** 还有没有下一页 —— 没有就不必挂滚动回调。 */
@@ -135,7 +144,7 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
   }, [rows, selectedId])
 
   const focusSearch = useCallback((evt: KeyboardEvent): boolean => {
-    if (isInsideOverlay(evt.target)) return false
+    if (contactKeysYield(evt.target)) return false
     evt.preventDefault()
     searchRef.current?.focus()
     return true
@@ -157,6 +166,15 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
     },
     [hasMore, onLoadMore, rows.length]
   )
+
+  // 按类型筛选只在已加载的行里做：当前几页里一个都没有时继续往后拉，拉完了才能说「没有」。
+  // 失败时停手，不然会一直重试。
+  const { error } = props
+  const filtersAllOff = props.view === 'all' && props.kindFilter.size === 0
+  const stillLooking = rows.length === 0 && hasMore && !filtersAllOff && error == null
+  useEffect(() => {
+    if (stillLooking) onLoadMore()
+  }, [stillLooking, onLoadMore])
 
   // manager 档的菜单 label 是特例映射（裁决 7：不动 §5 key 表，
   // `contacts.group.byManager` 已在两 locale），其余保持 groupBy 模板。
@@ -188,10 +206,14 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
     )
   ]
 
-  const filtersAllOff = props.view === 'all' && props.kindFilter.size === 0
-  const searchEmpty = !props.loading && props.rows.length === 0 && qInput.trim() !== ''
-  const libraryEmpty =
-    !props.loading && props.rows.length === 0 && qInput.trim() === '' && !filtersAllOff
+  // 一份数据都没有，或者后面的页没读到、眼下一行也列不出来：都还不能说「没有」。
+  const loadFailed =
+    error != null &&
+    (props.staleSince === null || (rows.length === 0 && hasMore && !filtersAllOff))
+  const empty = !props.loading && !stillLooking && props.rows.length === 0
+  const searchEmpty = empty && qInput.trim() !== ''
+  const bucketEmpty = empty && props.view === 'all' && props.kindFilter.size < KIND_BUCKETS.length
+  const scanning = props.progress !== undefined && !props.progress.drained
 
   const GroupIcon = GROUP_ICONS[props.groupBy]
   const DensityIcon = props.density === 'compact' ? Layers : ListChecks
@@ -370,10 +392,24 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
       </div>
 
       <BackfillBar progress={props.progress} />
+      {error != null && !loadFailed && props.staleSince !== null ? (
+        <StaleDataNotice
+          updatedAt={props.staleSince}
+          onRetry={props.onRetry}
+          className="mx-3 mt-2 shrink-0"
+        />
+      ) : null}
 
       {/* 列表主体 */}
       <div className="min-h-0 flex-1">
-        {filtersAllOff ? (
+        {loadFailed ? (
+          <QueryErrorState
+            fill
+            title={t('contacts.empty.loadFailed')}
+            error={error}
+            onRetry={props.onRetry}
+          />
+        ) : filtersAllOff ? (
           <EmptyState
             fill
             icon={<UsersRound size={20} strokeWidth={1.5} />}
@@ -396,14 +432,29 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
               </button>
             }
           />
-        ) : libraryEmpty ? (
+        ) : bucketEmpty ? (
           <EmptyState
             fill
             icon={<UsersRound size={20} strokeWidth={1.5} />}
-            title={t('contacts.empty.library')}
-            hint={t('contacts.empty.libraryHint')}
+            title={t('contacts.empty.bucket')}
+            action={
+              <button
+                type="button"
+                onClick={props.onResetKinds}
+                className="rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3"
+              >
+                {t('contacts.empty.showAllKinds')}
+              </button>
+            }
           />
-        ) : props.loading && props.rows.length === 0 ? (
+        ) : empty ? (
+          <EmptyState
+            fill
+            icon={<UsersRound size={20} strokeWidth={1.5} />}
+            title={t(scanning ? 'contacts.empty.library' : 'contacts.empty.libraryDone')}
+            hint={t(scanning ? 'contacts.empty.libraryHint' : 'contacts.empty.libraryDoneHint')}
+          />
+        ) : props.rows.length === 0 ? (
           // 冷启动骨架。🔴 只在**没有任何行**时出：`useContactList` 带
           // `placeholderData:(prev)=>prev`，切视图 / 改搜索时上一份数据还在，那时候把列表
           // 换成骨架等于把已经能看的内容藏起来（比留旧数据更糟）。

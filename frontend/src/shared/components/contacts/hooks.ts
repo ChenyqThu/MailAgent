@@ -20,6 +20,8 @@ import type {
   ContactMailDirection,
   ContactMailsResponse,
   ContactMattersResponse,
+  ContactPatchBody,
+  ContactPatchResponse,
   ContactProfileSuggestionField,
   ContactSort,
   ContactSuggestionListResponse,
@@ -29,6 +31,7 @@ import type {
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { useAppConfig } from '@shared/hooks/useAppConfig'
 import type { AppConfigFlags } from '@shared/hooks/useAppConfig'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { qk } from '@shared/lib/queryKeys'
 
 export function useContactsApi(): ContactsApi {
@@ -155,6 +158,34 @@ export function useContactDetail(
 
 // useContactProfileEnabled 已随 2026-08-19 cutover 退役：画像 venue env 闸删除、
 // 投影键恒 true，画像卡徽标只报行启停 —— 零消费点后一并删除。
+
+/** 改身份字段 / 手记：界面立刻变，失败回滚并提示。
+ *  🔴 要改的人写在参数里，不从闭包取：保存途中换到别的联系人时，react-query 会给在途的
+ *  mutation 换上新一次渲染的 options，闭包里的 contactId 就成了后一个人。 */
+export function useContactPatch(
+  errorTitle: string,
+  onSaved?: (body: ContactPatchBody) => void
+): (contactId: number, body: ContactPatchBody) => Promise<ContactPatchResponse> {
+  const api = useContactsApi()
+  const invalidate = useInvalidateContact()
+  const { mutateAsync } = useOptimisticMutation({
+    mutationFn: (input: { contactId: number; body: ContactPatchBody }) =>
+      api.patch(input.contactId, input.body),
+    optimistic: ({ contactId, body }) => [
+      patchCache<ContactDetailDto>(
+        qk.contacts.detail(contactId),
+        (detail) => ({ ...detail, ...body }),
+        { exact: true }
+      )
+    ],
+    errorTitle,
+    onSuccess: (_result, { body }) => {
+      void invalidate()
+      onSaved?.(body)
+    }
+  })
+  return (contactId, body) => mutateAsync({ contactId, body })
+}
 
 /** 手动「立即更新画像」。202 即返回（生成在后端异步跑）；invalidate 让 detail 立刻
  *  读到 `status:'running'`，随后由上面的 3s 轮询接管到落地态。 */

@@ -371,7 +371,7 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
     const before = listSuggestions.mock.calls.length
 
     fireEvent.click(screen.getByText('全部采纳'))
-    fireEvent.click(await screen.findByText('确认'))
+    fireEvent.click(await screen.findByText('采纳 1 条'))
 
     await waitFor(() => expect(bulkResolveSuggestions).toHaveBeenCalledWith('adopt'))
     // 零乐观更新：以服务端落定后重新拉队列为判据（invalidate 生效）。
@@ -385,7 +385,7 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
     await waitFor(() => expect(screen.getByText('全部采纳')).toBeTruthy())
 
     fireEvent.click(screen.getByText('全部采纳'))
-    fireEvent.click(await screen.findByText('确认'))
+    fireEvent.click(await screen.findByText('采纳 1 条'))
 
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('已采纳 2 条建议', '1 条合并建议需逐条人工确认')
@@ -407,7 +407,7 @@ describe('ContactAgentDrawer · 队列 tab 整批处置', () => {
 
     fireEvent.click(screen.getByText('全部忽略'))
     expect(screen.getByText('确认忽略这 1 条？')).toBeTruthy()
-    fireEvent.click(screen.getByText('确认'))
+    fireEvent.click(screen.getByText('忽略 1 条'))
 
     await waitFor(() => expect(bulkResolveSuggestions).toHaveBeenCalledWith('ignore'))
     expect(toastSuccess).toHaveBeenCalledWith('已忽略 3 条建议', undefined)

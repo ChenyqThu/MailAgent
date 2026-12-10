@@ -47,11 +47,17 @@ class ContactLockRequest(BaseModel):
 
 
 class ContactHideRequest(BaseModel):
+    """``hidden_at`` 只在撤销「取消隐藏」时传, 写回当初的隐藏时间。"""
+
     hidden: StrictBool
+    hidden_at: Optional[int] = None
 
 
 class ContactKindRequest(BaseModel):
+    """``kind_locked_at`` 只在撤销改判时传 (null = 恢复成未锁定); 不传 = 现在落锁。"""
+
     kind: str = Field(min_length=1)
+    kind_locked_at: Optional[int] = None
 
 
 class ContactSelfRequest(BaseModel):
@@ -72,10 +78,10 @@ class ContactMergeRequest(BaseModel):
 
 class ContactManagerRequest(BaseModel):
     """组织关系 (WP5): 指定/解除上级。null = 解除 (manager_src 一并清)。
-    src **不在 wire 形状里** —— REST 面恒写 'manual' (auto 是 WP6/WP7 的
-    建议采纳链路, 不从这里进)。"""
+    ``manager_src`` 默认 'manual'; 只在撤销时传旧值, 让自动推断的上级仍算自动推断。"""
 
     manager_contact_id: Optional[StrictPositiveSQLiteId] = None
+    manager_src: Literal["manual", "auto"] = "manual"
 
 
 class ContactPrimaryEmailRequest(BaseModel):
@@ -317,14 +323,32 @@ class ContactLocksResponse(BaseModel):
 
 class ContactHideResponse(BaseModel):
     hidden: bool
+    previous_hidden_at: Optional[int] = None
 
 
 class ContactKindResponse(BaseModel):
     kind: str
+    previous_kind: str
+    previous_kind_locked_at: Optional[int] = None
 
 
 class ContactSelfResponse(BaseModel):
     is_self: bool
+    #: 改之前「我」是谁 (没有就是 null)。
+    previous_self_id: Optional[int] = None
+
+
+class ContactPreviousManagerDto(BaseModel):
+    id: int
+    display_name: Optional[str] = None
+    primary_email: Optional[str] = None
+    src: Optional[Literal["manual", "auto"]] = None
+
+
+class ContactManagerResponse(ContactDetailResponse):
+    """本人详情 + 改之前的上级 (撤销用; 原来没有上级就是 null)。"""
+
+    previous_manager: Optional[ContactPreviousManagerDto] = None
 
 
 class ContactPrimaryEmailResponse(BaseModel):

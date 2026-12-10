@@ -10,7 +10,14 @@
 //   视图**（「往来的人」里自己不是往来对象，后端已排除）。任何分组档都先摘出去，
 //   剩下的走上面的原有逻辑 —— 没有 self 行时输出与该改动前逐字相同。
 
-import type { ContactRowDto, ContactSort, ContactView } from '@shared/api/types/contact'
+import type { InfiniteData } from '@tanstack/react-query'
+
+import type {
+  ContactListResponse,
+  ContactRowDto,
+  ContactSort,
+  ContactView
+} from '@shared/api/types/contact'
 
 export type ContactGroupBy = 'none' | 'company' | 'dept' | 'fn' | 'level' | 'manager'
 export type ContactDensity = 'compact' | 'comfortable'
@@ -49,6 +56,30 @@ export function kindBucketOf(item: ContactRowDto): ContactKindBucket {
   if (item.kind === 'robot') return 'robot'
   if (item.kind === 'list') return 'list'
   return 'person'
+}
+
+/** 主列表缓存的乐观改写：改掉一个人的隐藏 / 类型。「往来的人」只列没隐藏的真人
+ *  （后端 `view=known` 的判据），改完不符合的从那份缓存里拿掉。 */
+export function patchContactPages(
+  data: InfiniteData<ContactListResponse>,
+  view: ContactView,
+  contactId: number,
+  fields: Partial<Pick<ContactRowDto, 'hidden_at' | 'kind'>>
+): InfiniteData<ContactListResponse> {
+  const row = data.pages.flatMap((page) => page.items).find((item) => item.id === contactId)
+  if (!row) return data
+  const next = { ...row, ...fields }
+  const gone = view === 'known' && kindBucketOf(next) !== 'person'
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      total: gone ? page.total - 1 : page.total,
+      items: gone
+        ? page.items.filter((item) => item.id !== contactId)
+        : page.items.map((item) => (item.id === contactId ? next : item))
+    }))
+  }
 }
 
 /** 置顶「我」组的组 key（不与 `kind:` / `org:` 等前缀撞车）。 */

@@ -15,7 +15,18 @@ import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { useActiveEmail } from '@shared/state/active-email'
 
 import { useContactMails, useContactMatters } from '../hooks'
-import { SecHead } from '../parts'
+import { Bar } from '../ContactSkeleton'
+import { InlineLoadError, SecHead } from '../parts'
+
+function ActivitySkeleton(): React.ReactElement {
+  return (
+    <div aria-hidden className="flex flex-col gap-3 px-2.5 py-2.5">
+      <Bar w="64%" />
+      <Bar w="52%" />
+      <Bar w="58%" />
+    </div>
+  )
+}
 
 // ── 关联邮件 ──────────────────────────────────────────────────────────────────
 
@@ -43,7 +54,7 @@ export function ContactMailList({
     <section>
       <SecHead
         title={t('contacts.section.mails')}
-        count={total}
+        count={query.data ? total : undefined}
         right={
           <SegmentedControl<ContactMailDirection>
             size="sm"
@@ -57,7 +68,14 @@ export function ContactMailList({
           />
         }
       />
-      {items.length === 0 && !query.isPending ? (
+      {query.isPending ? (
+        <ActivitySkeleton />
+      ) : query.isError && items.length === 0 ? (
+        <InlineLoadError
+          text={t('contacts.mail.loadFailed')}
+          onRetry={() => void query.refetch()}
+        />
+      ) : items.length === 0 ? (
         <div className="py-3 text-meta text-ink-fg-3">{t('contacts.mail.empty')}</div>
       ) : (
         <div className="flex flex-col">
@@ -117,7 +135,12 @@ export function ContactMailList({
           })}
         </div>
       )}
-      {query.hasNextPage ? (
+      {query.isFetchNextPageError ? (
+        <InlineLoadError
+          text={t('contacts.mail.loadFailed')}
+          onRetry={() => void query.fetchNextPage()}
+        />
+      ) : query.hasNextPage ? (
         <button
           type="button"
           disabled={query.isFetchingNextPage}
@@ -141,8 +164,18 @@ export function ContactMatterList({ contactId }: { contactId: number }): React.R
   const items = query.data?.items ?? []
   return (
     <section>
-      <SecHead title={t('contacts.section.matters')} count={items.length} />
-      {items.length === 0 ? (
+      <SecHead
+        title={t('contacts.section.matters')}
+        count={query.data ? items.length : undefined}
+      />
+      {query.isPending ? (
+        <ActivitySkeleton />
+      ) : query.isError && query.data === undefined ? (
+        <InlineLoadError
+          text={t('contacts.matters.loadFailed')}
+          onRetry={() => void query.refetch()}
+        />
+      ) : items.length === 0 ? (
         <div className="py-2 text-meta text-ink-fg-3">{t('contacts.matters.empty')}</div>
       ) : (
         <div className="flex flex-col gap-1.5">

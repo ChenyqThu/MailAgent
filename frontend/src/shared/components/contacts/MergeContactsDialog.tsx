@@ -1,22 +1,28 @@
 // 合并 dialog（task 08-13 WP3，设计 §2.4 / D6：两步 560→760px）。
 //
-// 步骤 1（560px）：搜索另一条记录（PersonPicker 单选；排除自己，墓碑服务端已滤；
-// 顶部虚线占位 = Phase 3「疑似同人」自动建议的落点）。入口 ②（列表多选恰 2 条）
+// 步骤 1（560px）：搜索另一条记录（PersonPicker 单选；排除自己，已合并的记录服务端
+// 已滤）。入口 ②（治理台采纳合并建议）
 // 跳过此步直入步骤 2。
 // 步骤 2（760px）：左右两列对照 + 每列底部「保留这一条」单选 + 「合并后」结果卡
-// （主邮箱单选 + 每行曾用勾选 + N 封·最近区间、变体并集、事项并集、墓碑说明）
+// （主邮箱单选 + 每行曾用勾选 + N 封·最近区间、变体并集、事项并集、被并方去向）
 // + 连带冲突黄色提示（两侧事项交集，逐个 matter，不静默）+ 克制红色危险提示。
 //
 // 🔴 默认值全部来自 `mergeModel.ts` 纯函数（last_seen 推导 + 60 天条款，与保留方
 // 无关）；失败分支 = toast「合并未完成 · 两条记录都未改动」，dialog 停在步骤 2、
-// 无乐观更新。成功 = toast done → 关闭 → onMerged(winnerId)（列表/详情切保留方）。
+// 无乐观更新。成功 = 带「撤销」的 toast → 关闭 → onMerged(winnerId)（列表/详情切保留方）。
 
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, TriangleAlert } from 'lucide-react'
 
-import type { ContactDetailDto, ContactEmailDto } from '@shared/api/types/contact'
+import type {
+  ContactDetailDto,
+  ContactEmailDto,
+  ContactMergeResult
+} from '@shared/api/types/contact'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import {
   Dialog,
@@ -28,12 +34,15 @@ import {
 } from '@shared/components/ui/dialog'
 import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
+import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastError } from '@shared/state/toast'
 
+import { Bar } from './ContactSkeleton'
 import { Monogram } from './Monogram'
-import { SecHead } from './parts'
+import { InlineLoadError, SecHead } from './parts'
 import { PersonPicker } from './PersonPicker'
 import { useContactDetail, useContactList, useContactMatters, useContactsApi } from './hooks'
 import {
@@ -50,6 +59,24 @@ const SEARCH_DEBOUNCE_MS = 250
 /** 步骤 1 候选展示上限：dialog 列表无虚拟滚动；按往来密度排序 + 服务端 q 收窄，
  *  截断的都是长尾（同 matters picker 的 PICKER_POOL_CAP 语义）。 */
 const MERGE_CANDIDATE_CAP = 200
+
+/** 撤销合并被拒（409）时，后端 `data.reasons` 里的原因；其余值界面不认识，不展示。 */
+const UNDO_BLOCK_REASONS = [
+  'loser_not_merged',
+  'winner_merged',
+  'emails_changed',
+  'stakeholders_changed',
+  'managers_changed',
+  'self_changed'
+] as const
+
+function undoBlockReasons(error: unknown): string[] {
+  if (asWriteError(error).code !== 'E_CONFLICT') return []
+  const reasons = (error as { data?: { reasons?: unknown } }).data?.reasons
+  return Array.isArray(reasons)
+    ? UNDO_BLOCK_REASONS.filter((reason) => reasons.includes(reason))
+    : []
+}
 
 export interface MergeContactsDialogProps {
   open: boolean
@@ -157,6 +184,10 @@ export function MergeContactsDialog({
   const a = detailA.data ?? null
   const b = detailB.data ?? null
   const ready = a !== null && b !== null
+  // 两边的事项都读到了，才知道合并后同一事项里会不会出现两个 TA。只有旧数据、重读失败也不算。
+  const conflictsReady = mattersA.isSuccess && mattersB.isSuccess
+  const conflictsFailed = mattersA.isError || mattersB.isError
+  const detailError = (a === null && detailA.error) || (b === null && detailB.error) || null
 
   const keepId = ready
     ? (keepChoice ??
@@ -197,7 +228,7 @@ export function MergeContactsDialog({
   const variantUnion = ready ? mergeVariantUnion(a.name_variants, b.name_variants) : []
 
   const merge = useMutation({
-    mutationFn: async (): Promise<{ detail: ContactDetailDto; restoreFailed: string[] }> => {
+    mutationFn: async (): Promise<{ detail: ContactMergeResult; restoreFailed: string[] }> => {
       if (!winner || !loser || !primary) throw new Error('merge preview not ready')
       const formerList = emails
         .map((email) => email.address)
@@ -227,19 +258,37 @@ export function MergeContactsDialog({
       return { detail, restoreFailed }
     },
     onSuccess: async ({ detail, restoreFailed }) => {
-      toastSuccess(t('contacts.merge.done', { n: detail.emails.length }))
+      // contacts 全域失效（列表 + 两侧 detail/mails/matters）+ 受影响事项。
+      const refresh = (): Promise<unknown> =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: qk.contacts.all() }),
+          queryClient.invalidateQueries({ queryKey: qk.matters.list() }),
+          ...matterUnion.map((matter) =>
+            queryClient.invalidateQueries({ queryKey: qk.matters.detail(matter.public_id) })
+          )
+        ])
+      offerUndo({
+        title: t('contacts.merge.done', { n: detail.emails.length }),
+        undo: () => api.undoMerge(detail.merge_id),
+        onUndone: () => void refresh(),
+        onUndoError: (error) => {
+          const reasons = undoBlockReasons(error)
+          toastError(
+            t('undo.failed'),
+            reasons.length === 0
+              ? describeError(error, t).message
+              : t('contacts.merge.undoBlocked', {
+                  reasons: new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+                    reasons.map((reason) => t(`contacts.merge.undoBlock.${reason}`))
+                  )
+                })
+          )
+        }
+      })
       if (restoreFailed.length > 0) {
         toastError(t('contacts.toast.saveFailed'), restoreFailed.join(', '))
       }
-      // contacts 全域失效（列表 + 两侧 detail/mails/matters）+ 受影响事项。
-      const invalidations = [
-        queryClient.invalidateQueries({ queryKey: qk.contacts.all() }),
-        queryClient.invalidateQueries({ queryKey: qk.matters.list() }),
-        ...matterUnion.map((matter) =>
-          queryClient.invalidateQueries({ queryKey: qk.matters.detail(matter.public_id) })
-        )
-      ]
-      await Promise.all(invalidations)
+      await refresh()
       const winnerId = detail.id
       onOpenChange(false)
       onMerged(winnerId)
@@ -248,6 +297,15 @@ export function MergeContactsDialog({
   })
 
   const sourceName = a?.display_name ?? ''
+
+  // 换一条：清掉上一对的选择（保留方/主邮箱/曾用勾选都随对子失效）。
+  const pickAnother = (): void => {
+    setStep('pick')
+    setOtherId(null)
+    setKeepChoice(null)
+    setPrimaryChoice(null)
+    setFormerOverrides({})
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -288,19 +346,37 @@ export function MergeContactsDialog({
                 setFormerOverrides({})
                 setStep('preview')
               }}
-              aboveList={
-                <p className="rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2/50 px-3 py-2 text-aux leading-5 text-ink-fg-3">
-                  {t('contacts.merge.futureSuggest')}
-                </p>
-              }
               empty={
-                <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-aux text-ink-fg-3">
-                  {t('contacts.picker.empty')}
-                </p>
+                listQuery.isError ? (
+                  <InlineLoadError
+                    text={t('contacts.empty.loadFailed')}
+                    onRetry={() => void listQuery.refetch()}
+                  />
+                ) : (
+                  <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-aux text-ink-fg-3">
+                    {t('contacts.picker.empty')}
+                  </p>
+                )
               }
             />
+          ) : detailError !== null ? (
+            <div className="flex flex-col items-center">
+              <QueryErrorState
+                title={t('contacts.detail.loadFailed')}
+                error={detailError}
+                onRetry={() => {
+                  if (a === null) void detailA.refetch()
+                  if (b === null) void detailB.refetch()
+                }}
+              />
+              {a !== null ? (
+                <Button variant="ghost" size="sm" onClick={pickAnother}>
+                  {t('contacts.merge.pickAnother')}
+                </Button>
+              ) : null}
+            </div>
           ) : !ready || !winner || !loser ? (
-            <div className="py-8 text-center text-meta text-ink-fg-3">…</div>
+            <MergePreviewSkeleton />
           ) : (
             <div className="space-y-3">
               {/* ── 左右对照两列 ── */}
@@ -456,14 +532,7 @@ export function MergeContactsDialog({
           {step === 'preview' ? (
             <button
               type="button"
-              onClick={() => {
-                // 换一条：清掉上一对的选择（保留方/主邮箱/曾用勾选都随对子失效）。
-                setStep('pick')
-                setOtherId(null)
-                setKeepChoice(null)
-                setPrimaryChoice(null)
-                setFormerOverrides({})
-              }}
+              onClick={pickAnother}
               className="mr-auto rounded-[var(--r-ctl)] px-3 py-2 text-aux text-ink-fg-2 hover:bg-ink-3"
             >
               {t('contacts.merge.back')}
@@ -471,6 +540,21 @@ export function MergeContactsDialog({
           ) : (
             <span className="mr-auto" />
           )}
+          {step === 'preview' && ready && !conflictsReady ? (
+            conflictsFailed ? (
+              <InlineLoadError
+                text={t('contacts.merge.conflictsFailed')}
+                onRetry={() => {
+                  if (mattersA.isError) void mattersA.refetch()
+                  if (mattersB.isError) void mattersB.refetch()
+                }}
+              />
+            ) : (
+              <span role="status" className="text-aux text-ink-fg-3">
+                {t('contacts.merge.checkingConflicts')}
+              </span>
+            )
+          ) : null}
           <button
             type="button"
             onClick={() => onOpenChange(false)}
@@ -481,16 +565,38 @@ export function MergeContactsDialog({
           {step === 'preview' ? (
             <button
               type="button"
-              disabled={!ready || primary === null || merge.isPending}
+              disabled={!ready || !conflictsReady || primary === null || merge.isPending}
               onClick={() => merge.mutate()}
               className="rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
             >
-              {t('contacts.merge.confirm')}
+              <span className="block max-w-[260px] truncate">
+                {winner
+                  ? t('contacts.merge.confirm', { name: contactLabel(winner) })
+                  : t('contacts.merge.title')}
+              </span>
             </button>
           ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function MergePreviewSkeleton(): React.ReactElement {
+  return (
+    <div aria-hidden className="grid grid-cols-2 gap-3" data-testid="merge-preview-skeleton">
+      {['a', 'b'].map((side) => (
+        <div
+          key={side}
+          className="flex flex-col gap-2.5 rounded-[var(--r-card)] border border-ink-border p-3"
+        >
+          <Bar w="60%" h={13} />
+          <Bar w="82%" />
+          <Bar w="46%" />
+          <Bar w="70%" />
+        </div>
+      ))}
+    </div>
   )
 }
 

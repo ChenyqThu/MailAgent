@@ -12,17 +12,23 @@ import type {
   ContactProfileDailySummary,
   ContactDetailDto,
   ContactFunction,
+  ContactHideResult,
   ContactKind,
+  ContactKindResult,
   ContactListResponse,
   ContactMailDirection,
   ContactMailsResponse,
   ContactMattersResponse,
   ContactLockableField,
+  ContactManagerResult,
   ContactMergeBody,
+  ContactMergeResult,
+  ContactMergeUndoResult,
   ContactPatchBody,
   ContactPatchResponse,
   ContactProfileSuggestionField,
   ContactResolveResponse,
+  ContactSelfResult,
   ContactSeniority,
   ContactSort,
   ContactSuggestionAdoptResult,
@@ -71,20 +77,32 @@ export interface ContactsApi {
     field: ContactLockableField,
     locked: boolean
   ): Promise<{ locks: Partial<Record<ContactLockableField, number>> }>
-  hide(contactId: number, hidden: boolean): Promise<{ hidden: boolean }>
-  setKind(contactId: number, kind: ContactKind): Promise<{ kind: ContactKind }>
-  setSelf(contactId: number, isSelf: boolean): Promise<{ is_self: boolean }>
+  /** `hiddenAt` 只在撤销「取消隐藏」时传：写回当初的隐藏时间。 */
+  hide(contactId: number, hidden: boolean, hiddenAt?: number): Promise<ContactHideResult>
+  /** 改判会锁定类型。`lockedAt` 只在撤销时传，写回原来的锁定状态（null = 没锁）。 */
+  setKind(
+    contactId: number,
+    kind: ContactKind,
+    lockedAt?: number | null
+  ): Promise<ContactKindResult>
+  setSelf(contactId: number, isSelf: boolean): Promise<ContactSelfResult>
   /** WP5 组织关系: 指定/解除上级 (null = 解除)。🔒 只存一侧 —— 「添加下级」=
-   *  对下级那行调本方法。src 恒 'manual' (服务端钉死)。成功返回本人详情。 */
-  setManager(contactId: number, managerContactId: number | null): Promise<ContactDetailDto>
+   *  对下级那行调本方法。`src` 默认 'manual'，只在撤销时传旧值。成功返回本人详情。 */
+  setManager(
+    contactId: number,
+    managerContactId: number | null,
+    src?: 'manual' | 'auto'
+  ): Promise<ContactManagerResult>
   setPrimaryEmail(contactId: number, email: string): Promise<{ primary_email: string }>
   setEmailFormer(
     contactId: number,
     email: string,
     former: boolean
   ): Promise<{ email: string; former: boolean }>
-  /** 人级合并 (WP3)：contactId = winner (保留方)。成功返回 winner 详情。 */
-  merge(contactId: number, body: ContactMergeBody): Promise<ContactDetailDto>
+  /** 人级合并 (WP3)：contactId = winner (保留方)。成功返回 winner 详情 + 合并记录 id。 */
+  merge(contactId: number, body: ContactMergeBody): Promise<ContactMergeResult>
+  /** 撤销一次合并。合并后相关记录又改过 → 409，错误的 `data.reasons` 写明是哪几类。 */
+  undoMerge(mergeId: number): Promise<ContactMergeUndoResult>
   /** WP6 手动生成画像 → 202。重复点击幂等 (已 running 返回 started:false)；
    *  画像 flag off → E_DISABLED；墓碑 → E_CONTACT_MERGED (403)。 */
   refreshProfile(contactId: number): Promise<ContactProfileRefreshResult>
@@ -174,14 +192,14 @@ export function createContactsApi(baseUrl: string): ContactsApi {
         body: { field, locked }
       })
     },
-    hide(contactId, hidden) {
+    hide(contactId, hidden, hiddenAt) {
       return request(baseUrl, 'POST', `/contacts/${segment(contactId)}/hide`, {
-        body: { hidden }
+        body: { hidden, hidden_at: hiddenAt }
       })
     },
-    setKind(contactId, kind) {
+    setKind(contactId, kind, lockedAt) {
       return request(baseUrl, 'POST', `/contacts/${segment(contactId)}/kind`, {
-        body: { kind }
+        body: { kind, kind_locked_at: lockedAt }
       })
     },
     setSelf(contactId, isSelf) {
@@ -189,9 +207,9 @@ export function createContactsApi(baseUrl: string): ContactsApi {
         body: { is_self: isSelf }
       })
     },
-    setManager(contactId, managerContactId) {
+    setManager(contactId, managerContactId, src) {
       return request(baseUrl, 'POST', `/contacts/${segment(contactId)}/manager`, {
-        body: { manager_contact_id: managerContactId }
+        body: { manager_contact_id: managerContactId, manager_src: src }
       })
     },
     setPrimaryEmail(contactId, email) {
@@ -206,6 +224,9 @@ export function createContactsApi(baseUrl: string): ContactsApi {
     },
     merge(contactId, body) {
       return request(baseUrl, 'POST', `/contacts/${segment(contactId)}/merge`, { body })
+    },
+    undoMerge(mergeId) {
+      return request(baseUrl, 'POST', `/contacts/merges/${segment(mergeId)}/undo`)
     },
     refreshProfile(contactId) {
       return request(baseUrl, 'POST', `/contacts/${segment(contactId)}/profile/refresh`)

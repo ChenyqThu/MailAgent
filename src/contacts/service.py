@@ -263,30 +263,47 @@ def _require_live_contact(conn: sqlite3.Connection, contact_id: int) -> sqlite3.
 
 def hide_contact(
     conn: sqlite3.Connection, contact_id: int, *, hidden: bool, now: int,
-) -> None:
-    """隐藏/取消隐藏 (不删数据, 读侧默认过滤; 可逆)。"""
-    _require_live_contact(conn, contact_id)
+    hidden_at: Optional[int] = None,
+) -> Optional[int]:
+    """隐藏/取消隐藏 (不删数据, 读侧默认过滤; 可逆)。返回改之前的 ``hidden_at``。
+
+    ``hidden_at`` 只给撤销「取消隐藏」用: 写回当初的隐藏时间, 不传就是现在。
+    """
+    previous = _require_live_contact(conn, contact_id)["hidden_at"]
     conn.execute(
         "UPDATE contact SET hidden_at=?, updated_at=? WHERE id=?",
-        (now if hidden else None, now, contact_id),
+        ((hidden_at or now) if hidden else None, now, contact_id),
     )
+    return previous
 
 
-def set_kind(conn: sqlite3.Connection, contact_id: int, kind: str, *, now: int) -> None:
+#: ``set_kind`` 的 ``locked_at`` 没传 —— 与「传了 None (恢复成未锁定)」不是一回事。
+_LOCK_NOW: Any = object()
+
+
+def set_kind(
+    conn: sqlite3.Connection, contact_id: int, kind: str, *, now: int,
+    locked_at: Optional[int] = _LOCK_NOW,
+) -> Dict[str, Any]:
     """owner 改判 kind。置 ``kind_locked_at`` —— 此后 L0 启发式不再翻转
-    (锁定机制, 对应 PRD §3.4「可被 owner 手动改判」+ 改判不被自动打标冲掉)。"""
+    (锁定机制, 对应 PRD §3.4「可被 owner 手动改判」+ 改判不被自动打标冲掉)。
+
+    返回改之前的 ``{kind, kind_locked_at}``。撤销时把两者一起传回来: 原来没锁的要恢复成
+    没锁, 否则撤销之后这个人就不再跟随自动分类了。
+    """
     if kind not in CONTACT_KIND_VALUES:
         raise ContactError("E_INVALID_KIND", f"kind must be one of {CONTACT_KIND_VALUES}")
-    _require_live_contact(conn, contact_id)
+    row = _require_live_contact(conn, contact_id)
     conn.execute(
         "UPDATE contact SET kind=?, kind_locked_at=?, updated_at=? WHERE id=?",
-        (kind, now, now, contact_id),
+        (kind, now if locked_at is _LOCK_NOW else locked_at, now, contact_id),
     )
+    return {"kind": row["kind"], "kind_locked_at": row["kind_locked_at"]}
 
 
 def set_is_self(
     conn: sqlite3.Connection, contact_id: int, *, is_self: bool, now: int,
-) -> None:
+) -> Optional[int]:
     """标/去标「我」(task 08-14 WP-3 起是**身份标签**, 不再是排除开关)。
 
     - 标上之后这个人**照常**出现在列表 (置顶 + 「这是我」徽章) / 同事推荐 / 画像
@@ -294,8 +311,13 @@ def set_is_self(
     - 其锚点即 ``resolve_self_addresses`` 的权威源 (出向判据 / 方向三分都读它)。
     - 🔴 **单选** (owner 拍板): 「我」只能有一个 —— 设新的自动清掉旧的, 于是
       「切换」是唯一的改法, 不会出现两个「我」把自有地址集撑大。
+
+    返回改之前「我」是谁 (没有就是 None), 撤销时用它标回去。
     """
     _require_live_contact(conn, contact_id)
+    previous = conn.execute(
+        "SELECT id FROM contact WHERE is_self=1 AND merged_into IS NULL"
+    ).fetchone()
     if is_self:
         conn.execute(
             "UPDATE contact SET is_self=0, updated_at=? WHERE is_self=1 AND id<>?",
@@ -305,6 +327,7 @@ def set_is_self(
         "UPDATE contact SET is_self=?, updated_at=? WHERE id=?",
         (1 if is_self else 0, now, contact_id),
     )
+    return int(previous["id"]) if previous is not None else None
 
 
 # ==================== 「我」的引导 (task 08-14 WP-3, 只跑一次) ====================

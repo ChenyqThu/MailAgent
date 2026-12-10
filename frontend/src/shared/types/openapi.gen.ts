@@ -133,6 +133,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_ContactListResponse_: SuccessEnvelopeContactListResponse
   SuccessEnvelope_ContactLocksResponse_: SuccessEnvelopeContactLocksResponse
   SuccessEnvelope_ContactMailsResponse_: SuccessEnvelopeContactMailsResponse
+  SuccessEnvelope_ContactManagerResponse_: SuccessEnvelopeContactManagerResponse
   SuccessEnvelope_ContactMattersResponse_: SuccessEnvelopeContactMattersResponse
   SuccessEnvelope_ContactMergeResponse_: SuccessEnvelopeContactMergeResponse
   SuccessEnvelope_ContactMergeUndoResponse_: SuccessEnvelopeContactMergeUndoResponse
@@ -2764,6 +2765,7 @@ export interface SuccessEnvelopeContactHideResponse {
 }
 export interface ContactHideResponse {
   hidden: boolean
+  previous_hidden_at?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactKindResponse {
@@ -2778,6 +2780,8 @@ export interface SuccessEnvelopeContactKindResponse {
 }
 export interface ContactKindResponse {
   kind: string
+  previous_kind: string
+  previous_kind_locked_at?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactListResponse {
@@ -2871,6 +2875,68 @@ export interface ContactMailDto {
   seen_at?: number | null
   roles: string[]
   direction: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeContactManagerResponse {
+  status?: 'success'
+  schema_version?: number
+  data: ContactManagerResponse
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * 本人详情 + 改之前的上级 (撤销用; 原来没有上级就是 null)。
+ */
+export interface ContactManagerResponse {
+  id: number
+  display_name?: string | null
+  formal_name?: string | null
+  organization?: string | null
+  department?: string | null
+  role_title?: string | null
+  function?: string | null
+  seniority?: string | null
+  gender?: string | null
+  kind: string
+  kind_locked_at?: number | null
+  is_self: boolean
+  hidden_at?: number | null
+  merged_into?: number | null
+  notes?: string | null
+  phone?: string | null
+  contact_info: {
+    [k: string]: unknown
+  }
+  name_variants: string[]
+  identity_locks: {
+    [k: string]: number
+  }
+  mail_count: number
+  sent_to_count: number
+  first_seen_at?: number | null
+  last_seen_at?: number | null
+  meeting_count?: number | null
+  last_met_at?: number | null
+  next_meeting_at?: number | null
+  created_at: number
+  updated_at: number
+  emails: ContactEmailDto[]
+  manager?: ContactRelPersonDto | null
+  manager_src?: string | null
+  reports: ContactRelPersonDto[]
+  peers: ContactRelPersonDto[]
+  profile: ContactProfileDto
+  previous_manager?: ContactPreviousManagerDto | null
+  [k: string]: unknown
+}
+export interface ContactPreviousManagerDto {
+  id: number
+  display_name?: string | null
+  primary_email?: string | null
+  src?: ('manual' | 'auto') | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactMattersResponse {
@@ -3077,6 +3143,7 @@ export interface SuccessEnvelopeContactSelfResponse {
 }
 export interface ContactSelfResponse {
   is_self: boolean
+  previous_self_id?: number | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactSuggestResult {

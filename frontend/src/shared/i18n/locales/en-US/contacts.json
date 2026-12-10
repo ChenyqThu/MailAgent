@@ -86,6 +86,11 @@
     "empty": {
       "library": "Building your contacts from mail…",
       "libraryHint": "No manual entry needed. We scan your mail history on first run; people appear as the scan progresses.",
+      "libraryDone": "No contacts yet",
+      "libraryDoneHint": "People you email with will show up here.",
+      "loadFailed": "Couldn't load your contacts",
+      "bucket": "No contacts in the selected types",
+      "showAllKinds": "Show all types",
       "search": "No contacts match “{q}”",
       "searchHint": "Try the address prefix, or look in All for robots, lists and hidden addresses.",
       "detail": "Pick someone to open their profile",
@@ -98,7 +103,15 @@
       "locked": "Locked",
       "unlocked": "Unlocked",
       "lockHint": "Locked: auto-extraction won’t overwrite this. Click to unlock",
-      "editHint": "Click a field to edit; edited fields get locked"
+      "editHint": "Click a field to edit; edited fields get locked",
+      "unsaved": "Not saved",
+      "loadFailed": "Couldn't open this profile",
+      "gone": "This contact no longer exists",
+      "goneHint": "It may have been merged into another record.",
+      "backToList": "Back to list",
+      "merged": "This contact was merged into another one",
+      "openMerged": "Open the kept contact",
+      "hiddenNotice": "Hidden: not shown under “People you email”; you can find it under All."
     },
     "section": {
       "emails": "Email anchors",
@@ -168,6 +181,7 @@
       "setPrimary": "Make primary",
       "setPrimaryRestore": "Make primary (and restore in use)",
       "meta": "{n} messages · {from}–{to}",
+      "count": "{n, plural, one {# message} other {# messages}}",
       "formerPip": "Former",
       "former": "Mark as former",
       "unformer": "Restore in use",
@@ -183,10 +197,16 @@
       },
       "ccMark": "CC",
       "more": "Load more ({n} left)",
-      "empty": "No messages yet"
+      "empty": "No messages yet",
+      "loadFailed": "Couldn't load mail history"
     },
     "matters": {
-      "empty": "No matters reference them yet"
+      "empty": "No matters reference them yet",
+      "loadFailed": "Couldn't load related matters"
+    },
+    "peek": {
+      "loadFailed": "Couldn't load contacts",
+      "empty": "No contacts yet"
     },
     "profile": {
       "title": "AI profile",
@@ -224,18 +244,29 @@
       "title": "Merge contacts",
       "sub": "Merge “{name}” with another record (usually a changed address)",
       "previewTitle": "Review the merge",
-      "previewSub": "One record with both addresses. History and matters move to the surviving record.",
+      "previewSub": "One record with all addresses from both. Mail history, matters and reporting lines move to the kept record.",
       "searchPlaceholder": "Search name, alias or email",
       "keepThis": "Keep this record’s name and identity",
       "result": "After merge",
       "pickPrimary": "Both addresses kept · pick the primary",
-      "loser": "{name} → tombstone (data kept, hidden from lists)",
-      "conflict": "Both records are stakeholders on “{matter}”. You’ll pick one role after merging — we won’t merge roles silently.",
-      "danger": "There’s no one-click undo. The data is recoverable, but only at the data layer — possible, yet painful. Check the result above first.",
-      "futureSuggest": "Automatic duplicate suggestions ship later (Phase 3) and will appear on this row, ranked by evidence.",
+      "loser": "“{name}” will be folded into the kept record and no longer listed on its own",
+      "conflict": "Both records are stakeholders on “{matter}”. After merging they’ll appear there twice; remove one in the matter.",
+      "danger": "You can undo within 8 seconds of merging. After that the two can’t be split in the app. Check the result above first.",
       "back": "Pick another",
-      "confirm": "Merge",
-      "done": "Merged into one record with {n} addresses · the other is a tombstone"
+      "confirm": "Merge into “{name}”",
+      "pickAnother": "Pick another contact",
+      "checkingConflicts": "Checking matters they share…",
+      "conflictsFailed": "Couldn't load shared matters · can't yet tell whether roles will clash after merging",
+      "done": "Merged · the kept record now has {n, plural, one {# address} other {# addresses}}",
+      "undoBlocked": "Something changed after the merge: {reasons}. The records stay merged; adjust them by hand if needed.",
+      "undoBlock": {
+        "loser_not_merged": "the other record is no longer merged",
+        "winner_merged": "the kept record was merged into another contact",
+        "emails_changed": "email addresses were edited",
+        "stakeholders_changed": "matter stakeholders were edited",
+        "managers_changed": "reporting lines were edited",
+        "self_changed": "the “me” mark was moved"
+      }
     },
     "picker": {
       "title": "Add stakeholders",
@@ -253,11 +284,19 @@
       "add": "Add {n}"
     },
     "toast": {
-      "hidden": "“{name}” hidden · nothing deleted; find it under All",
-      "unhidden": "Unhidden",
-      "kind": "Reclassified as {kind} · sorting and default view follow",
-      "markSelf": "Marked as you · pinned to the top; there can be only one “me”, the previous one was cleared",
-      "unmarkSelf": "No longer marked as you",
+      "hidden": "“{name}” hidden",
+      "hiddenDetail": "Nothing was deleted; you can also find it under All later",
+      "unhidden": "“{name}” unhidden",
+      "kind": "“{name}” reclassified as {kind}",
+      "kindPersonDetail": "The type is now locked; automatic sorting won’t change it",
+      "kindOtherDetail": "Listed only under All. The type is now locked; automatic sorting won’t change it",
+      "markSelf": "“{name}” marked as you",
+      "markSelfDetail": "Pinned to the top under All",
+      "markSelfReplacedDetail": "Only one record can be you; the previous one was cleared",
+      "unmarkSelf": "“{name}” no longer marked as you",
+      "managerSet": "{manager} is now {name}’s manager",
+      "managerReplaced": "{name}’s manager changed from {prev} to {next}",
+      "managerRemoved": "Removed {manager} as {name}’s manager",
       "primary": "Primary address is now {email}",
       "former": "Marked former · history kept; no longer a default recipient",
       "unformer": "Back in use",
@@ -267,13 +306,14 @@
       "ignored": "{field} suggestion dismissed · may return next round",
       "profileRunning": "Generating the profile · takes minutes; feel free to leave",
       "profileDone": "Profile updated",
-      "profileFailed": "Profile refresh failed · model timed out; previous version kept",
+      "profileFailed": "Couldn't start a profile refresh · the previous version is kept",
       "composePrefill": "New email opened · To: {email}",
       "pickerAdded": "{n} stakeholders added · names and titles sync from contacts",
       "pickerCreated": "Contact created from {email} and added to the matter",
       "mergeFailed": "Merge didn't complete · both records unchanged",
       "adoptedAll": "Adopted {n} suggestions and locked those fields",
       "saveFailed": "Save failed",
+      "saveFailedKept": "Not saved · your text is still here, try again",
       "suggestionAdopted": "Suggestion adopted",
       "suggestionIgnored": "Suggestion dismissed · may return with new evidence",
       "suggestionBlocked": "Not adopted · it stays in the queue and nothing was written",
@@ -314,12 +354,12 @@
         "ignore": "Dismiss all",
         "confirmAdopt": "Adopt all {count}?",
         "confirmIgnore": "Dismiss all {count}?",
-        "confirm": "Confirm",
-        "cancel": "Cancel"
+        "confirmAdoptCta": "Adopt {count}",
+        "confirmIgnoreCta": "Dismiss {count}"
       },
       "queueTruncated": "Showing {shown} of {total} · bulk actions apply to every pending suggestion",
       "loadFailed": "Could not load the review queue · what you see may be incomplete",
-      "scanFailed": "The last governance scan failed: {error} · an empty queue does not mean nothing was found",
+      "scanFailed": "The last governance scan failed. An empty queue does not mean nothing was found. Reason: {error}",
       "runNow": "Run a governance scan now",
       "running": "Scanning…",
       "runs": {

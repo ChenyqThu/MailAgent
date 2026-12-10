@@ -196,6 +196,38 @@ export function SecHead({
   )
 }
 
+/** 没存上的输入：一句状态 + 「重试」。 */
+export function UnsavedMark({ onRetry }: { onRetry: () => void }): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <span role="status" className="flex shrink-0 items-center gap-1.5 text-aux text-warn">
+      {t('contacts.detail.unsaved')}
+      <button type="button" onClick={onRetry} className="text-coral hover:opacity-80">
+        {t('common.retry')}
+      </button>
+    </span>
+  )
+}
+
+/** 一小块内容没读出来：一句话 + 「重试」。 */
+export function InlineLoadError({
+  text,
+  onRetry
+}: {
+  text: string
+  onRetry: () => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <div role="status" className="flex items-center gap-2 py-2 text-meta text-ink-fg-2">
+      <span>{text}</span>
+      <button type="button" onClick={onRetry} className="text-coral hover:opacity-80">
+        {t('common.retry')}
+      </button>
+    </div>
+  )
+}
+
 /** 字段行尾的锁 pill（已锁定 / 未锁定，点击切换）。 */
 export function LockPill({
   locked,

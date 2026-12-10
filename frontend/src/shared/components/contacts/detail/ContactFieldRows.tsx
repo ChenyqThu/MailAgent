@@ -13,43 +13,48 @@ import { SegmentedControl } from '@shared/components/ui/segmented'
 import { cn } from '@shared/lib/cn'
 import { toastSuccess } from '@shared/state/toast'
 
+import { useContactDraft } from '../contactDrafts'
 import { FIELD_LABEL_KEY, fmtContactMonth } from '../contactFields'
-import { ContactPip, LockPill } from '../parts'
+import { ContactPip, LockPill, UnsavedMark } from '../parts'
 
 // ── 字段行（点击即编辑 → PATCH 落锁；行尾锁 pill 可切换）──────────────────────
 
 export function FieldRow({
+  contactId,
   field,
   value,
   locked,
+  editedElsewhere = false,
   onSave,
   onToggleLock
 }: {
+  contactId: number
   field: ContactLockableField
   value: string | null
   locked: boolean
-  onSave(next: string): void
+  /** 这个字段的草稿正在别处编辑（档案头的姓名），本行只显示值。 */
+  editedElsewhere?: boolean
+  /** 失败时 reject，草稿会留着。 */
+  onSave(next: string): Promise<unknown>
   onToggleLock(): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
-  const commit = (): void => {
-    setEditing(false)
-    if (draft.trim() !== (value ?? '')) onSave(draft.trim())
-  }
+  const { draft, edit, discard, commit } = useContactDraft(contactId, field, value, onSave)
+  const editing = draft !== null && draft.status !== 'saving' && !editedElsewhere
   return (
     <div className="flex items-center gap-2.5 py-1.5">
       <span className="w-16 shrink-0 text-meta text-ink-fg-2">{t(FIELD_LABEL_KEY[field])}</span>
       {editing ? (
         <input
-          autoFocus
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          // 保存失败后输入框会自己回来，那时不抢焦点。
+          autoFocus={draft.status === 'editing'}
+          aria-label={t(FIELD_LABEL_KEY[field])}
+          value={draft.text}
+          onChange={(event) => edit(event.target.value)}
           onBlur={commit}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') commit()
-            if (event.key === 'Escape') setEditing(false)
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit()
+            if (event.key === 'Escape') discard()
           }}
           className="h-7 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-coral/50 bg-ink-1 px-2 text-body text-ink-fg outline-none"
         />
@@ -57,15 +62,13 @@ export function FieldRow({
         <button
           type="button"
           title={t('contacts.detail.editHint')}
-          onClick={() => {
-            setDraft(value ?? '')
-            setEditing(true)
-          }}
+          onClick={() => edit(value ?? '')}
           className="min-w-0 flex-1 truncate rounded-[var(--r-ctl)] px-1 py-0.5 text-left text-body text-ink-fg hover:bg-ink-3"
         >
           {value || <span className="text-ink-fg-3">—</span>}
         </button>
       )}
+      {editing && draft.status === 'failed' ? <UnsavedMark onRetry={commit} /> : null}
       <LockPill locked={locked} onToggle={onToggleLock} />
     </div>
   )
@@ -217,18 +220,23 @@ export function EmailAnchorRow({
         })
       : undefined
   const items: PopmenuItem[] = [
-    {
-      kind: 'action',
-      id: 'primary',
-      label: t(former ? 'contacts.email.setPrimaryRestore' : 'contacts.email.setPrimary'),
-      onSelect: () => onSetPrimary(email.address)
-    },
-    {
-      kind: 'action',
-      id: 'former',
-      label: t(former ? 'contacts.email.unformer' : 'contacts.email.former'),
-      onSelect: () => onSetFormer(email.address, !former)
-    },
+    // 主邮箱不能再设为主邮箱，也不能标曾用。
+    ...(email.is_primary
+      ? []
+      : ([
+          {
+            kind: 'action',
+            id: 'primary',
+            label: t(former ? 'contacts.email.setPrimaryRestore' : 'contacts.email.setPrimary'),
+            onSelect: () => onSetPrimary(email.address)
+          },
+          {
+            kind: 'action',
+            id: 'former',
+            label: t(former ? 'contacts.email.unformer' : 'contacts.email.former'),
+            onSelect: () => onSetFormer(email.address, !former)
+          }
+        ] satisfies PopmenuItem[])),
     {
       kind: 'action',
       id: 'copy',
@@ -260,31 +268,27 @@ export function EmailAnchorRow({
       </span>
       {email.is_primary ? <ContactPip>{t('contacts.email.primary')}</ContactPip> : null}
       {former ? <ContactPip>{t('contacts.email.formerPip')}</ContactPip> : null}
-      <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-        {email.mail_count}
+      <span className="shrink-0 text-aux tabular-nums text-ink-fg-3">
+        {t('contacts.email.count', { n: email.mail_count })}
       </span>
-      {!email.is_primary ? (
-        <>
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-label={t('contacts.row.more')}
-            onClick={() => setMenuOpen((open) => !open)}
-            className="grid size-6 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
-          >
-            <MoreHorizontal size={13} />
-          </button>
-          <Popmenu
-            open={menuOpen}
-            onClose={() => setMenuOpen(false)}
-            ariaLabel={t('contacts.row.more')}
-            items={items}
-            triggerRef={triggerRef}
-            align="end"
-            width={240}
-          />
-        </>
-      ) : null}
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={t('contacts.row.more')}
+        onClick={() => setMenuOpen((open) => !open)}
+        className="grid size-6 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
+      >
+        <MoreHorizontal size={13} />
+      </button>
+      <Popmenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        ariaLabel={t('contacts.row.more')}
+        items={items}
+        triggerRef={triggerRef}
+        align="end"
+        width={240}
+      />
     </div>
   )
 }

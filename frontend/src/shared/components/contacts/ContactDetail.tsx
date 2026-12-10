@@ -7,7 +7,7 @@
 import { memo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, EyeOff, MoreHorizontal } from 'lucide-react'
+import { ChevronLeft, EyeOff, MoreHorizontal, UsersRound } from 'lucide-react'
 
 import type {
   ContactLockableField,
@@ -15,10 +15,14 @@ import type {
   ContactPatchBody
 } from '@shared/api/types/contact'
 import { CONTACT_FUNCTION_VALUES, CONTACT_SENIORITY_VALUES } from '@shared/api/types/contact'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { openNewCompose } from '@shared/state/compose-new'
 import { toastError, toastSuccess } from '@shared/state/toast'
@@ -27,15 +31,19 @@ import { ContactOrgSection } from './ContactOrgSection'
 import { ContactProfileCard } from './ContactProfileCard'
 import type { ContactGovernanceTarget, ContactRowActions } from './ContactRow'
 import { ContactDetailSkeleton } from './ContactSkeleton'
+import { useContactDraft } from './contactDrafts'
 import { FIELD_LABEL_KEY, fmtContactMonth } from './contactFields'
+import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS } from './dossierHead'
 import {
   useContactDetail,
   useContactMails,
   useContactMatters,
+  useContactPatch,
   useContactsApi,
   useInvalidateContact
 } from './hooks'
 import { Monogram } from './Monogram'
+import { useContactNavigation } from './navigation'
 import {
   AiMark,
   ContactPip,
@@ -45,8 +53,10 @@ import {
   LockPill,
   SecHead,
   SelfPip,
-  TwoWayBar
+  TwoWayBar,
+  UnsavedMark
 } from './parts'
+import { ContactActionKeys } from './detail/ContactActionKeys'
 import { ContactMailList, ContactMatterList } from './detail/ContactActivityLists'
 import { EmailAnchorRow, EnumRow, FieldRow, GenderRow } from './detail/ContactFieldRows'
 
@@ -61,6 +71,51 @@ export interface ContactDetailProps {
   showBack: boolean
   /** WP3 入口 ①：头部「更多操作 → 合并到另一条记录…」（dialog 挂在 Workspace）。 */
   onMergeRequest?: () => void
+}
+
+function BackButton({
+  onBack,
+  className
+}: {
+  onBack?: () => void
+  className?: string
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      aria-label={t('contacts.detail.backToList')}
+      className={cn(
+        'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg',
+        className
+      )}
+    >
+      <ChevronLeft size={16} />
+    </button>
+  )
+}
+
+/** 没有档案可看时的右栏：单列态照样留着返回按钮。 */
+function DetailNotice({
+  showBack,
+  onBack,
+  children
+}: {
+  showBack: boolean
+  onBack?: () => void
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {showBack ? (
+        <div className={DOSSIER_HEAD_CLASS}>
+          <BackButton onBack={onBack} />
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1">{children}</div>
+    </div>
+  )
 }
 
 function ContactDetailView({
@@ -89,8 +144,6 @@ function ContactDetailView({
   useContactMatters(contactId, true)
 
   const [nameEditing, setNameEditing] = useState(false)
-  const [nameDraft, setNameDraft] = useState('')
-  const [notesDraft, setNotesDraft] = useState<string | null>(null)
   const [headMenuOpen, setHeadMenuOpen] = useState(false)
   const headMenuRef = useRef<HTMLButtonElement>(null)
 
@@ -98,27 +151,38 @@ function ContactDetailView({
   if (prevContactId !== contactId) {
     setPrevContactId(contactId)
     setNameEditing(false)
-    setNotesDraft(null)
     setHeadMenuOpen(false)
   }
 
-  const patch = useMutation({
-    mutationFn: (body: ContactPatchBody) => api.patch(contactId, body),
-    onSuccess: async (result, body) => {
-      await invalidate(contactId)
-      // 🔴 `gender` 与 `notes` 都**不落锁**（后端 CONTACT_LOCKABLE_FIELDS 里没有它们）——
-      // 漏掉这一层过滤会拿 `FIELD_LABEL_KEY['gender']`（undefined）去 t()，报出一句
-      // 「undefined 已保存并锁定」，而且那句话本身就是假的。
-      const lockedFields = Object.keys(body).filter(
-        (field) => field !== 'notes' && field !== 'gender'
-      ) as ContactLockableField[]
-      if (lockedFields.length > 0) {
-        toastSuccess(t('contacts.toast.locked', { field: t(FIELD_LABEL_KEY[lockedFields[0]!]) }))
-      }
-      void result
-    },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
-  })
+  const openContact = useContactNavigation((state) => state.open)
+  const announceLocked = (body: ContactPatchBody): void => {
+    // 🔴 `gender` 与 `notes` 都**不落锁**（后端 CONTACT_LOCKABLE_FIELDS 里没有它们）——
+    // 漏掉这一层过滤会拿 `FIELD_LABEL_KEY['gender']`（undefined）去 t()，报出一句
+    // 「undefined 已保存并锁定」，而且那句话本身就是假的。
+    const lockedFields = Object.keys(body).filter(
+      (field) => field !== 'notes' && field !== 'gender'
+    ) as ContactLockableField[]
+    if (lockedFields.length > 0) {
+      toastSuccess(t('contacts.toast.locked', { field: t(FIELD_LABEL_KEY[lockedFields[0]!]) }))
+    }
+  }
+  // 手写的内容失败时草稿留着；点选的（职能 / 职级 / 性别）失败就退回原值，提示也就不同。
+  const saveText = useContactPatch(t('contacts.toast.saveFailedKept'), announceLocked)
+  const saveChoice = useContactPatch(t('contacts.toast.saveFailed'), announceLocked)
+  const choose = (body: ContactPatchBody): void => {
+    saveChoice(contactId, body).catch(() => {})
+  }
+  const nameField = useContactDraft(
+    contactId,
+    'display_name',
+    detail?.display_name ?? null,
+    (next) => saveText(contactId, { display_name: next })
+  )
+  const notesField = useContactDraft(contactId, 'notes', detail?.notes ?? null, (next) =>
+    saveText(contactId, { notes: next })
+  )
+  if (nameEditing && nameField.draft === null) setNameEditing(false)
+
   const setLock = useMutation({
     mutationFn: (input: { field: ContactLockableField; locked: boolean }) =>
       api.setLock(contactId, input.field, input.locked),
@@ -151,12 +215,61 @@ function ContactDetailView({
   })
 
   if (!detail) {
-    // 拉取中 → 骨架占住版式（v2 任务 ③）；落定却没有 detail（404 / 请求失败）→ 维持原来的
-    // 空壳：那时候画骨架就是在假装「马上就好」，而实际上永远不会来。
-    return detailQuery.isPending ? (
-      <ContactDetailSkeleton />
-    ) : (
-      <div className="h-full min-h-0 overflow-y-auto scrollbar-none" />
+    if (detailQuery.isPending) {
+      return (
+        <div className="relative h-full min-h-0">
+          <ContactDetailSkeleton showBack={showBack} />
+          {/* 骨架整块对读屏隐藏，返回按钮叠在它给按钮留的空位上（左 22px、上 16 + 6px）。 */}
+          {showBack ? (
+            <BackButton onBack={onBack} className="absolute left-[22px] top-[22px]" />
+          ) : null}
+        </div>
+      )
+    }
+    const code = asWriteError(detailQuery.error).code
+    return (
+      <DetailNotice showBack={showBack} onBack={onBack}>
+        {code === 'E_CONTACT_NOT_FOUND' || code === 'E_NOT_FOUND' ? (
+          <EmptyState
+            fill
+            icon={<UsersRound size={20} strokeWidth={1.5} />}
+            title={t('contacts.detail.gone')}
+            hint={t('contacts.detail.goneHint')}
+            action={
+              <Button variant="secondary" size="sm" onClick={onBack}>
+                {t('contacts.detail.backToList')}
+              </Button>
+            }
+          />
+        ) : (
+          <QueryErrorState
+            fill
+            title={t('contacts.detail.loadFailed')}
+            error={detailQuery.error}
+            onRetry={() => void detailQuery.refetch()}
+          />
+        )}
+      </DetailNotice>
+    )
+  }
+
+  // 后端照常返回已合并的记录；当成普通档案展示，改的就是一条没人再看的数据。
+  const mergedInto = detail.merged_into
+  if (mergedInto != null) {
+    return (
+      <DetailNotice showBack={showBack} onBack={onBack}>
+        <EmptyState
+          fill
+          icon={<UsersRound size={20} strokeWidth={1.5} />}
+          title={t('contacts.detail.merged')}
+          hint={detail.display_name ?? detail.emails[0]?.address}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => openContact(mergedInto)}>
+              {t('contacts.detail.openMerged')}
+            </Button>
+          }
+        />
+      </DetailNotice>
     )
   }
 
@@ -187,10 +300,10 @@ function ContactDetailView({
     primary_email: primaryEmail
   }
 
-  const commitName = (): void => {
-    setNameEditing(false)
-    const next = nameDraft.trim()
-    if (next !== (detail.display_name ?? '')) patch.mutate({ display_name: next })
+  const nameDraft = nameEditing ? nameField.draft : null
+  const startNameEdit = (): void => {
+    nameField.edit(nameField.draft?.text ?? detail.display_name ?? '')
+    setNameEditing(true)
   }
 
   const compose = (): void => {
@@ -214,6 +327,7 @@ function ContactDetailView({
       kind: 'action',
       id: 'compose',
       label: t('contacts.action.compose'),
+      shortcut: shortcutDisplay('contactsCompose'),
       onSelect: compose
     },
     // 有上级才出这一项（可用性判据 = detail.manager）。
@@ -254,6 +368,7 @@ function ContactDetailView({
       kind: 'action',
       id: 'hide',
       label: t(detail.hidden_at != null ? 'contacts.action.unhide' : 'contacts.action.hide'),
+      shortcut: shortcutDisplay('contactsHide'),
       onSelect: () => actions.onToggleHidden(rowLike)
     },
     ...(onMergeRequest
@@ -263,6 +378,7 @@ function ContactDetailView({
             kind: 'action',
             id: 'merge',
             label: t('contacts.action.merge'),
+            shortcut: shortcutDisplay('contactsMerge'),
             onSelect: () => onMergeRequest()
           }
         ] satisfies PopmenuItem[])
@@ -271,47 +387,48 @@ function ContactDetailView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <ContactActionKeys
+        onCompose={compose}
+        onToggleHidden={() => actions.onToggleHidden(rowLike)}
+        onMerge={onMergeRequest}
+      />
       {/* ── 档案头（原型 `DossierHead`：不随内容滚动，下方一条分界线）── */}
-      <div className="shrink-0 border-b border-ink-border px-[22px] pb-3.5 pt-4">
+      <div className={DOSSIER_HEAD_CLASS}>
         <div className="flex items-start gap-3.5">
-          {showBack ? (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={t('contacts.nav.title')}
-              className="mt-1.5 grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg"
-            >
-              <ChevronLeft size={16} />
-            </button>
-          ) : null}
+          {showBack ? <BackButton onBack={onBack} className="mt-1.5" /> : null}
           <Monogram
             displayName={detail.display_name}
             primaryEmail={primaryEmail}
             kind={detail.kind}
-            size={48}
+            size={DOSSIER_AVATAR_SIZE}
           />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {nameEditing ? (
-                <input
-                  autoFocus
-                  value={nameDraft}
-                  onChange={(event) => setNameDraft(event.target.value)}
-                  onBlur={commitName}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') commitName()
-                    if (event.key === 'Escape') setNameEditing(false)
-                  }}
-                  className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-coral/50 bg-ink-1 px-2 text-[18px] font-semibold text-ink-fg outline-none"
-                />
+              {nameDraft !== null && nameDraft.status !== 'saving' ? (
+                <>
+                  <input
+                    autoFocus={nameDraft.status === 'editing'}
+                    aria-label={t('contacts.field.name')}
+                    value={nameDraft.text}
+                    onChange={(event) => nameField.edit(event.target.value)}
+                    onBlur={nameField.commit}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                        nameField.commit()
+                      }
+                      if (event.key === 'Escape') nameField.discard()
+                    }}
+                    className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-coral/50 bg-ink-1 px-2 text-[18px] font-semibold text-ink-fg outline-none"
+                  />
+                  {nameDraft.status === 'failed' ? (
+                    <UnsavedMark onRetry={nameField.commit} />
+                  ) : null}
+                </>
               ) : (
                 <button
                   type="button"
                   title={t('contacts.detail.editHint')}
-                  onClick={() => {
-                    setNameDraft(detail.display_name ?? '')
-                    setNameEditing(true)
-                  }}
+                  onClick={startNameEdit}
                   className={cn(
                     'min-w-0 truncate rounded-[var(--r-ctl)] text-left text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-fg transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]',
                     bare && 'italic'
@@ -342,10 +459,7 @@ function ContactDetailView({
                 <ContactPip>{t('contacts.detail.bareOnly')}</ContactPip>
                 <button
                   type="button"
-                  onClick={() => {
-                    setNameDraft('')
-                    setNameEditing(true)
-                  }}
+                  onClick={startNameEdit}
                   className="shrink-0 text-aux text-coral transition-opacity duration-fast ease-standard hover:opacity-80"
                 >
                   {t('contacts.detail.addName')}
@@ -433,7 +547,7 @@ function ContactDetailView({
             <div className="flex items-center gap-2.5 rounded-[var(--r-row)] border border-ink-border bg-ink-fg/[0.03] px-3 py-2">
               <EyeOff size={13} aria-hidden className="shrink-0 text-ink-fg-2" />
               <span className="min-w-0 flex-1 text-aux text-ink-fg-1">
-                {t('contacts.toast.hidden', { name: detail.display_name ?? primaryEmail ?? '' })}
+                {t('contacts.detail.hiddenNotice')}
               </span>
               <button
                 type="button"
@@ -493,55 +607,62 @@ function ContactDetailView({
             />
             <div className="divide-y divide-ink-border-soft">
               <FieldRow
+                contactId={contactId}
                 field="display_name"
+                editedElsewhere={nameEditing}
                 value={detail.display_name}
                 locked={locks.display_name != null}
-                onSave={(next) => patch.mutate({ display_name: next })}
+                onSave={(next) => saveText(contactId, { display_name: next })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'display_name', locked: locks.display_name == null })
                 }
               />
               <FieldRow
+                contactId={contactId}
                 field="formal_name"
                 value={detail.formal_name}
                 locked={locks.formal_name != null}
-                onSave={(next) => patch.mutate({ formal_name: next })}
+                onSave={(next) => saveText(contactId, { formal_name: next })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'formal_name', locked: locks.formal_name == null })
                 }
               />
               <FieldRow
+                contactId={contactId}
                 field="organization"
                 value={detail.organization}
                 locked={locks.organization != null}
-                onSave={(next) => patch.mutate({ organization: next })}
+                onSave={(next) => saveText(contactId, { organization: next })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'organization', locked: locks.organization == null })
                 }
               />
               <FieldRow
+                contactId={contactId}
                 field="department"
                 value={detail.department}
                 locked={locks.department != null}
-                onSave={(next) => patch.mutate({ department: next })}
+                onSave={(next) => saveText(contactId, { department: next })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'department', locked: locks.department == null })
                 }
               />
               <FieldRow
+                contactId={contactId}
                 field="role_title"
                 value={detail.role_title}
                 locked={locks.role_title != null}
-                onSave={(next) => patch.mutate({ role_title: next })}
+                onSave={(next) => saveText(contactId, { role_title: next })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'role_title', locked: locks.role_title == null })
                 }
               />
               <FieldRow
+                contactId={contactId}
                 field="phone"
                 value={detail.phone}
                 locked={locks.phone != null}
-                onSave={(next) => patch.mutate({ phone: next })}
+                onSave={(next) => saveText(contactId, { phone: next })}
                 onToggleLock={() => setLock.mutate({ field: 'phone', locked: locks.phone == null })}
               />
               <EnumRow
@@ -550,7 +671,7 @@ function ContactDetailView({
                 values={CONTACT_FUNCTION_VALUES}
                 locked={locks.function != null}
                 labelOf={(value) => t(`contacts.fn.${value}`)}
-                onSave={(next) => patch.mutate({ function: next as never })}
+                onSave={(next) => choose({ function: next as never })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'function', locked: locks.function == null })
                 }
@@ -561,7 +682,7 @@ function ContactDetailView({
                 values={CONTACT_SENIORITY_VALUES}
                 locked={locks.seniority != null}
                 labelOf={(value) => t(`contacts.level.${value}`)}
-                onSave={(next) => patch.mutate({ seniority: next as never })}
+                onSave={(next) => choose({ seniority: next as never })}
                 onToggleLock={() =>
                   setLock.mutate({ field: 'seniority', locked: locks.seniority == null })
                 }
@@ -569,7 +690,7 @@ function ContactDetailView({
               {/* 未设置 = 传 null（后端 NULL 即未知）——「清空」和「没选过」是同一件事。 */}
               <GenderRow
                 value={detail.gender}
-                onChange={(next) => patch.mutate({ gender: next })}
+                onChange={(next) => choose({ gender: next })}
               />
             </div>
 
@@ -577,20 +698,20 @@ function ContactDetailView({
               className="mt-5"
               title={t('contacts.section.notes')}
               right={
-                <span className="shrink-0 text-aux text-ink-fg-3">
-                  {t('contacts.section.notesHint')}
-                </span>
+                notesField.draft?.status === 'failed' ? (
+                  <UnsavedMark onRetry={notesField.commit} />
+                ) : (
+                  <span className="shrink-0 text-aux text-ink-fg-3">
+                    {t('contacts.section.notesHint')}
+                  </span>
+                )
               }
             />
             <textarea
-              value={notesDraft ?? detail.notes ?? ''}
-              onChange={(event) => setNotesDraft(event.target.value)}
-              onBlur={() => {
-                if (notesDraft !== null && notesDraft !== (detail.notes ?? '')) {
-                  patch.mutate({ notes: notesDraft })
-                }
-                setNotesDraft(null)
-              }}
+              aria-label={t('contacts.section.notes')}
+              value={notesField.draft?.text ?? detail.notes ?? ''}
+              onChange={(event) => notesField.edit(event.target.value)}
+              onBlur={notesField.commit}
               className="min-h-[68px] w-full resize-y rounded-[var(--r-row)] border border-ink-border bg-ink-2 px-2.5 py-2 text-body leading-relaxed text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-coral/50"
             />
 

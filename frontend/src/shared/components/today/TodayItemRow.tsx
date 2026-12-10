@@ -31,6 +31,7 @@ import {
   writeMatterEditDraft
 } from '@shared/components/matters/detail/matterEditDrafts'
 import { MatterDispatchStateBadge } from '@shared/components/matters/MatterDispatchStateBadge'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { ageLabel } from '@shared/lib/ageLabel'
@@ -276,27 +277,28 @@ export function TodayItemRow({
           </button>
         )}
 
-        {/* hover 唯一动作钮：更多（只有信号有 triage 菜单）。占位恒在、只淡入淡出。 */}
+        {/* hover 唯一动作钮：更多（只有信号有 triage 菜单）。平时半透明、悬停变实。 */}
         {menuItems.length > 0 && (
           <span className="-mr-1 shrink-0">
-            <button
-              ref={moreRef}
-              type="button"
-              aria-label={t('today.menu.trigger')}
-              title={t('today.menu.trigger')}
-              onClick={(event) => {
-                event.stopPropagation()
-                onMenuOpenChange(menuOpen ? null : item.id)
-              }}
-              className={cn(
-                'mt-px grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 opacity-0',
-                'transition-opacity duration-fast ease-standard',
-                'hover:bg-ink-fg/[0.08] hover:text-ink-fg focus-visible:opacity-100 group-hover:opacity-100',
-                menuOpen && 'opacity-100'
-              )}
-            >
-              <MoreHorizontal size={13} />
-            </button>
+            <HoverTip side="left" text={t('today.menu.trigger')}>
+              <button
+                ref={moreRef}
+                type="button"
+                aria-label={t('today.menu.trigger')}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onMenuOpenChange(menuOpen ? null : item.id)
+                }}
+                className={cn(
+                  'mt-px grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 opacity-40',
+                  'transition-opacity duration-fast ease-standard',
+                  'hover:bg-ink-fg/[0.08] hover:text-ink-fg focus-visible:opacity-100 group-hover:opacity-100',
+                  menuOpen && 'opacity-100'
+                )}
+              >
+                <MoreHorizontal size={13} />
+              </button>
+            </HoverTip>
           </span>
         )}
         {/* 🔴 portal 档不是可选项：列表在 `overflow-y-auto` 容器里，行内 absolute 的菜单会被

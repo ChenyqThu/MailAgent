@@ -1,6 +1,6 @@
 // 组织关系区（task 08-13 WP5，设计 §2.2.1 / 原型 `cdetail.jsx::OrgSection/RelChip`）。
 //
-// 上级人物卡（点击跳人物页 / hover 出「解除关系」/ 未设时虚线引导）→ 下级反查列表
+// 上级人物卡（点击跳人物页 / × 解除关系 / 未设时虚线引导）→ 下级反查列表
 // +「添加下级」→ 同组织同事前 6（标「自动归类」，块随 peers 空整个不渲染）。
 // 🔒 只存一侧：所有写都是「改某人的 manager 字段」——「添加下级」= 对下级那行
 // 调同一端点；反查由服务端投影（detail.reports）。
@@ -16,14 +16,20 @@ import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Pencil, Plus, Send, X, type LucideIcon } from 'lucide-react'
 
-import type { ContactDetailDto, ContactRelPersonDto } from '@shared/api/types/contact'
+import type {
+  ContactDetailDto,
+  ContactRelPersonDto,
+  ContactRowDto
+} from '@shared/api/types/contact'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@shared/components/ui/dialog'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { openNewCompose } from '@shared/state/compose-new'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { Monogram } from './Monogram'
-import { AiMark, SecHead } from './parts'
+import { AiMark, InlineLoadError, SecHead } from './parts'
 import { PersonPicker } from './PersonPicker'
 import { useContactList, useContactsApi, useInvalidateContact } from './hooks'
 import { useContactNavigation } from './navigation'
@@ -38,6 +44,13 @@ const PICK_CANDIDATE_CAP = 200
 function AutoSrcMark(): React.ReactElement {
   const { t } = useTranslation()
   return <AiMark>{t('contacts.org.autoSrc')}</AiMark>
+}
+
+function personName(person: {
+  display_name: string | null
+  primary_email: string | null
+}): string {
+  return person.display_name ?? person.primary_email?.split('@')[0] ?? '—'
 }
 
 /** 子块标签行右侧的 ghost 小钮（原型 `Btn size="sm" kind="ghost" icon`）。 */
@@ -71,7 +84,7 @@ function DashedNote({ children }: { children: React.ReactNode }): React.ReactEle
   )
 }
 
-/** 关系人物卡（原型 `RelChip`）：点击跳人物页，hover 出「解除关系」，尾部 chevron。 */
+/** 关系人物卡（原型 `RelChip`）：点击跳人物页，× 解除关系（平时半透明），尾部 chevron。 */
 function RelChip({
   person,
   big,
@@ -101,20 +114,21 @@ function RelChip({
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium text-ink-fg">
-            {person.display_name ?? person.primary_email?.split('@')[0] ?? '—'}
+            {personName(person)}
           </span>
           {sub ? <span className="mt-px block truncate text-meta text-ink-fg-2">{sub}</span> : null}
         </span>
       </button>
-      <button
-        type="button"
-        aria-label={removeLabel}
-        title={removeLabel}
-        onClick={onRemove}
-        className="grid size-[22px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 opacity-0 transition-opacity duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1 focus-visible:opacity-100 group-hover/rel:opacity-100"
-      >
-        <X size={12} />
-      </button>
+      <HoverTip text={removeLabel} className="shrink-0">
+        <button
+          type="button"
+          aria-label={removeLabel}
+          onClick={onRemove}
+          className="grid size-[22px] place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 opacity-40 transition-opacity duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1 focus-visible:opacity-100 group-hover/rel:opacity-100"
+        >
+          <X size={12} />
+        </button>
+      </HoverTip>
       <ChevronRight size={12} aria-hidden className="shrink-0 text-ink-fg-3" />
     </div>
   )
@@ -137,7 +151,7 @@ function PersonPickDialog({
   /** 置灰打勾禁选（已是下级）。 */
   takenIds: ReadonlySet<number>
   onClose(): void
-  onPick(contactId: number): void
+  onPick(row: ContactRowDto): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const [searchInput, setSearchInput] = useState('')
@@ -202,12 +216,19 @@ function PersonPickDialog({
             onSearchChange={setSearchInput}
             searchPlaceholder={t('contacts.search.placeholder')}
             mode="single"
-            onPick={(row) => onPick(row.id)}
+            onPick={onPick}
             takenIds={takenIds}
             empty={
-              <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-meta text-ink-fg-3">
-                {t('contacts.picker.empty')}
-              </p>
+              listQuery.isError ? (
+                <InlineLoadError
+                  text={t('contacts.empty.loadFailed')}
+                  onRetry={() => void listQuery.refetch()}
+                />
+              ) : (
+                <p className="rounded-[var(--r-card)] border border-ink-border bg-ink-2/50 px-3 py-2.5 text-meta text-ink-fg-3">
+                  {t('contacts.picker.empty')}
+                </p>
+              )
             }
           />
         </div>
@@ -236,16 +257,51 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
   const subjectPrimaryEmail =
     detail.emails.find((email) => email.is_primary)?.address ?? detail.emails[0]?.address ?? null
 
-  // 写面统一走「改 contactId 的 manager 字段」（🔒 只存一侧）。成功失效双方
+  // 写面统一走「改 contactId 的 manager 字段」（🔒 只存一侧）。成功失效本人、新旧上级的
   // detail + 列表（汇报线分组 / 行菜单可用性都吃 list 的 manager 字段）。
   const setManager = useMutation({
-    mutationFn: (input: { contactId: number; managerContactId: number | null; other: number }) =>
-      api.setManager(input.contactId, input.managerContactId),
-    onSuccess: async (_result, input) => {
-      await Promise.all([invalidate(input.contactId), invalidate(input.other)])
+    mutationFn: (input: {
+      contactId: number
+      name: string
+      manager: { id: number; name: string } | null
+    }) => api.setManager(input.contactId, input.manager?.id ?? null),
+    onSuccess: ({ previous_manager: previous }, { contactId, name, manager: next }) => {
+      const touched = new Set(
+        [contactId, previous?.id, next?.id].filter((id): id is number => id !== undefined)
+      )
+      const refresh = (): void => {
+        for (const id of touched) void invalidate(id)
+      }
+      refresh()
+      // 本来就是这样，什么都没改。
+      if ((previous?.id ?? null) === (next?.id ?? null)) return
+      const title =
+        next === null
+          ? t('contacts.toast.managerRemoved', { name, manager: personName(previous!) })
+          : previous
+            ? t('contacts.toast.managerReplaced', {
+                name,
+                prev: personName(previous),
+                next: next.name
+              })
+            : t('contacts.toast.managerSet', { name, manager: next.name })
+      offerUndo({
+        title,
+        undo: () =>
+          previous
+            ? api.setManager(contactId, previous.id, previous.src ?? undefined)
+            : api.setManager(contactId, null),
+        onUndone: refresh
+      })
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: (error) => {
+      toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+    }
   })
+  const self = {
+    id: detail.id,
+    name: personName({ display_name: detail.display_name, primary_email: subjectPrimaryEmail })
+  }
 
   const composeCc = (): void => {
     if (!manager) return
@@ -287,11 +343,7 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
               big
               onOpen={() => openContact(manager.id)}
               onRemove={() =>
-                setManager.mutate({
-                  contactId: detail.id,
-                  managerContactId: null,
-                  other: manager.id
-                })
+                setManager.mutate({ contactId: self.id, name: self.name, manager: null })
               }
               removeLabel={t('contacts.org.unlink')}
             />
@@ -324,8 +376,8 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
                   onRemove={() =>
                     setManager.mutate({
                       contactId: report.id,
-                      managerContactId: null,
-                      other: detail.id
+                      name: personName(report),
+                      manager: null
                     })
                   }
                   removeLabel={t('contacts.org.unlink')}
@@ -371,16 +423,13 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
         excludeIds={pickExcludeIds}
         takenIds={pickTakenIds}
         onClose={() => setPickFor(null)}
-        onPick={(pickedId) => {
+        onPick={(row) => {
+          const picked = { id: row.id, name: personName(row) }
           if (pickFor === 'manager') {
-            setManager.mutate({ contactId: detail.id, managerContactId: pickedId, other: pickedId })
+            setManager.mutate({ contactId: self.id, name: self.name, manager: picked })
           } else if (pickFor === 'report') {
             // 「添加下级」= 写对方的 manager 字段（无双写）。
-            setManager.mutate({
-              contactId: pickedId,
-              managerContactId: detail.id,
-              other: detail.id
-            })
+            setManager.mutate({ contactId: picked.id, name: picked.name, manager: self })
           }
           setPickFor(null)
         }}

@@ -36,6 +36,7 @@ from src.api.schemas.contacts import (
     ContactLocksResponse,
     ContactMailsResponse,
     ContactManagerRequest,
+    ContactManagerResponse,
     ContactMattersResponse,
     ContactMergeRequest,
     ContactMergeResponse,
@@ -745,14 +746,17 @@ async def hide_contact(
     repo: ContactRepository = Depends(get_contact_repository),
 ):
     with repo.transaction() as conn:
-        _call(
+        previous = _call(
             contact_service.hide_contact,
             conn,
             contact_id,
             hidden=body.hidden,
             now=_now_ms(),
+            hidden_at=body.hidden_at,
         )
-    return success_payload({"hidden": body.hidden}, request=request)
+    return success_payload(
+        {"hidden": body.hidden, "previous_hidden_at": previous}, request=request
+    )
 
 
 @router.post(
@@ -765,15 +769,28 @@ async def set_contact_kind(
     body: ContactKindRequest,
     repo: ContactRepository = Depends(get_contact_repository),
 ):
+    restore = (
+        {"locked_at": body.kind_locked_at}
+        if "kind_locked_at" in body.model_fields_set
+        else {}
+    )
     with repo.transaction() as conn:
-        _call(
+        previous = _call(
             contact_service.set_kind,
             conn,
             contact_id,
             body.kind,
             now=_now_ms(),
+            **restore,
         )
-    return success_payload({"kind": body.kind}, request=request)
+    return success_payload(
+        {
+            "kind": body.kind,
+            "previous_kind": previous["kind"],
+            "previous_kind_locked_at": previous["kind_locked_at"],
+        },
+        request=request,
+    )
 
 
 @router.post(
@@ -788,19 +805,21 @@ async def set_contact_self(
 ):
     """标/取消「我」。单选 (最多一条 is_self=1)。"""
     with repo.transaction() as conn:
-        _call(
+        previous = _call(
             contact_service.set_is_self,
             conn,
             contact_id,
             is_self=body.is_self,
             now=_now_ms(),
         )
-    return success_payload({"is_self": body.is_self}, request=request)
+    return success_payload(
+        {"is_self": body.is_self, "previous_self_id": previous}, request=request
+    )
 
 
 @router.post(
     "/{contact_id}/manager",
-    response_model=SuccessEnvelope[ContactDetailResponse],
+    response_model=SuccessEnvelope[ContactManagerResponse],
 )
 async def set_contact_manager(
     request: Request,
@@ -811,16 +830,24 @@ async def set_contact_manager(
     """组织关系 (WP5): 指定/解除上级，成功返回本人详情。"""
     now = _now_ms()
     with repo.transaction() as conn:
+        before = _call(load_contact_detail, conn, contact_id)
         _call(
             contact_service.set_manager,
             conn,
             contact_id,
             body.manager_contact_id,
-            src="manual",
+            src=body.manager_src,
             now_ms=now,
         )
         detail = _call(load_contact_detail, conn, contact_id)
-    return success_payload(detail, request=request)
+    manager = before["manager"]
+    previous = manager and {
+        "id": manager["id"],
+        "display_name": manager["display_name"],
+        "primary_email": manager["primary_email"],
+        "src": before["manager_src"],
+    }
+    return success_payload({**detail, "previous_manager": previous}, request=request)
 
 
 @router.post(

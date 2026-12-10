@@ -47,6 +47,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useActiveEmail } from '@shared/state/active-email'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
@@ -361,7 +362,9 @@ export function ContactProfileCard({
     if (generating) return
     refresh.mutate(undefined, {
       onSuccess: () => toastSuccess(t('contacts.toast.profileRunning')),
-      onError: (error) => toastError(t('contacts.toast.profileFailed'), errorMessage(error))
+      onError: (error) => {
+        toastFailure({ title: t('contacts.toast.profileFailed'), error, t })
+      }
     })
   }
 

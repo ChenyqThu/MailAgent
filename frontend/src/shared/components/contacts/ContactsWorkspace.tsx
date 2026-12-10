@@ -5,18 +5,31 @@
 // WORKSPACE_STACKED_QUERY —— 镜像不猜数）；单列态折叠用 `hidden`（display:none 保滚动位）。
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { UsersRound } from 'lucide-react'
 
-import type { ContactSort, ContactView } from '@shared/api/types/contact'
+import type {
+  ContactDetailDto,
+  ContactKind,
+  ContactListResponse,
+  ContactRowDto,
+  ContactSort,
+  ContactView
+} from '@shared/api/types/contact'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
+import {
+  patchCache,
+  useOptimisticMutation,
+  type CachePatch
+} from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
-import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { ContactAgentDrawer } from './ContactAgentDrawer'
 import { ContactDetail } from './ContactDetail'
@@ -24,11 +37,12 @@ import { ContactListPane } from './ContactListPane'
 import { readLastContactVisit, writeLastContactVisit } from './contactLastVisit'
 import { readContactListPrefs, writeContactListPrefs } from './contactListPrefs'
 import { MergeContactsDialog } from './MergeContactsDialog'
-import type { ContactRowActions } from './ContactRow'
+import type { ContactGovernanceTarget, ContactRowActions } from './ContactRow'
 import {
   buildContactRows,
   isGroupCollapsed,
   orderedContactIds,
+  patchContactPages,
   type ContactDensity,
   type ContactGroupBy,
   type ContactKindBucket
@@ -53,10 +67,32 @@ const WORKSPACE_STACKED_QUERY = '(max-width: 860px)'
 const WORKSPACE_GRID_CLASS =
   'grid h-full min-h-0 grid-cols-[var(--app-second-w,336px)_minmax(430px,1fr)] max-[860px]:grid-cols-1'
 
+const ALL_KINDS: readonly ContactKindBucket[] = ['person', 'robot', 'list', 'hidden']
+
+/** 隐藏 / 改判要同时改的缓存：两个视图的主列表（各种排序、搜索词都算）和这个人的详情。 */
+function governancePatches(
+  contactId: number,
+  fields: Partial<Pick<ContactRowDto, 'hidden_at' | 'kind'>>
+): CachePatch[] {
+  return [
+    ...(['known', 'all'] as const).map((view) =>
+      patchCache<InfiniteData<ContactListResponse>>(['contacts', 'list', 'paged', view], (data) =>
+        patchContactPages(data, view, contactId, fields)
+      )
+    ),
+    patchCache<ContactDetailDto>(
+      qk.contacts.detail(contactId),
+      (detail) => ({ ...detail, ...fields }),
+      { exact: true }
+    )
+  ]
+}
+
 export function ContactsWorkspace(): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useContactsApi()
   const invalidate = useInvalidateContact()
+  const queryClient = useQueryClient()
 
   // v2 任务 ③「记住上次离开的位置」：视图必须在 mount 时就恢复（用 useState 初值而不是
   // effect），否则会先按默认视图拉一次列表、再切过去拉第二次 —— 冷启动多一次请求 + 一次跳版。
@@ -68,7 +104,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
   const { sort, groupBy, density } = prefs
   const [q, setQ] = useState('')
   const [kindFilter, setKindFilter] = useState<ReadonlySet<ContactKindBucket>>(
-    () => new Set<ContactKindBucket>(['person', 'robot', 'list', 'hidden'])
+    () => new Set<ContactKindBucket>(ALL_KINDS)
   )
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   // 🔴 冷启动初值就带上「上次选中的人」（task 08-20 P0-3）：老写法初值恒 null、等列表回来的
@@ -223,51 +259,92 @@ export function ContactsWorkspace(): React.ReactElement | null {
   // 返回一个新对象**，把整个返回值放进下面 `actions` 的依赖数组 = 那份 useMemo 永不命中 ⇒
   // `actions` 每次都是新引用 ⇒ 摊进 rowProps 后 react-window 的浅比较全线失效（可见行全量
   // 重渲染）+ 详情页的 memo 恒失效。`mutate` 本身是 v5 保证的稳定引用。
-  const { mutate: hideContact } = useMutation({
+  // 主列表和详情由 useOptimisticMutation 改写并重拉；选人弹层那几份列表在这里失效。
+  const refreshPickers = (): void => {
+    void queryClient.invalidateQueries({
+      queryKey: ['contacts', 'list'],
+      predicate: ({ queryKey }) => queryKey[2] !== 'paged'
+    })
+  }
+  const { mutate: hideContact } = useOptimisticMutation({
     mutationFn: (input: { id: number; hidden: boolean; name: string }) =>
       api.hide(input.id, input.hidden),
-    onSuccess: async (_result, input) => {
-      await invalidate(input.id)
-      toastSuccess(
-        input.hidden
-          ? t('contacts.toast.hidden', { name: input.name })
-          : t('contacts.toast.unhidden')
-      )
-    },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    optimistic: ({ id, hidden }) =>
+      governancePatches(id, { hidden_at: hidden ? Date.now() : null }),
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: ({ previous_hidden_at: before }, { id, hidden, name }, { undo }) => {
+      refreshPickers()
+      offerUndo({
+        title: t(hidden ? 'contacts.toast.hidden' : 'contacts.toast.unhidden', { name }),
+        detail: hidden ? t('contacts.toast.hiddenDetail') : undefined,
+        undo: () =>
+          undo(async () => {
+            await (before === null ? api.hide(id, false) : api.hide(id, true, before))
+            refreshPickers()
+          })
+      })
+    }
   })
-  const { mutate: setContactKind } = useMutation({
-    mutationFn: (input: { id: number; kind: 'person' | 'robot' | 'list' }) =>
+  const { mutate: setContactKind } = useOptimisticMutation({
+    mutationFn: (input: { id: number; kind: ContactKind; name: string }) =>
       api.setKind(input.id, input.kind),
-    onSuccess: async (_result, input) => {
-      await invalidate(input.id)
-      toastSuccess(t('contacts.toast.kind', { kind: t(`contacts.kind.${input.kind}`) }))
-    },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    optimistic: ({ id, kind }) => governancePatches(id, { kind }),
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: (result, { id, kind, name }, { undo }) => {
+      refreshPickers()
+      offerUndo({
+        title: t('contacts.toast.kind', { name, kind: t(`contacts.kind.${kind}`) }),
+        detail: t(
+          kind === 'person' ? 'contacts.toast.kindPersonDetail' : 'contacts.toast.kindOtherDetail'
+        ),
+        undo: () =>
+          undo(async () => {
+            await api.setKind(id, result.previous_kind, result.previous_kind_locked_at)
+            refreshPickers()
+          })
+      })
+    }
   })
   const { mutate: setContactSelf } = useMutation({
-    mutationFn: (input: { id: number; isSelf: boolean }) => api.setSelf(input.id, input.isSelf),
-    onSuccess: async (_result, input) => {
-      await invalidate(input.id)
-      toastSuccess(t(input.isSelf ? 'contacts.toast.markSelf' : 'contacts.toast.unmarkSelf'))
+    mutationFn: (input: { id: number; isSelf: boolean; name: string }) =>
+      api.setSelf(input.id, input.isSelf),
+    onSuccess: ({ previous_self_id: before }, { id, isSelf, name }) => {
+      const replaced = before !== null && before !== id ? before : null
+      const refresh = (): void => {
+        void invalidate(id)
+        if (replaced !== null) void invalidate(replaced)
+      }
+      refresh()
+      offerUndo({
+        title: t(isSelf ? 'contacts.toast.markSelf' : 'contacts.toast.unmarkSelf', { name }),
+        detail: !isSelf
+          ? undefined
+          : t(
+              replaced !== null
+                ? 'contacts.toast.markSelfReplacedDetail'
+                : 'contacts.toast.markSelfDetail'
+            ),
+        undo: () => (before === null ? api.setSelf(id, false) : api.setSelf(before, true)),
+        onUndone: refresh
+      })
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: (error) => {
+      toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+    }
   })
 
-  const actions: ContactRowActions = useMemo(
-    () => ({
+  const actions: ContactRowActions = useMemo(() => {
+    const nameOf = (item: ContactGovernanceTarget): string =>
+      item.display_name ?? item.primary_email ?? ''
+    return {
       onOpen: (item) => selectContact(item.id),
-      onSetKind: (item, kind) => setContactKind({ id: item.id, kind }),
-      onToggleSelf: (item) => setContactSelf({ id: item.id, isSelf: !item.is_self }),
+      onSetKind: (item, kind) => setContactKind({ id: item.id, kind, name: nameOf(item) }),
+      onToggleSelf: (item) =>
+        setContactSelf({ id: item.id, isSelf: !item.is_self, name: nameOf(item) }),
       onToggleHidden: (item) =>
-        hideContact({
-          id: item.id,
-          hidden: item.hidden_at == null,
-          name: item.display_name ?? item.primary_email ?? ''
-        })
-    }),
-    [hideContact, selectContact, setContactKind, setContactSelf]
-  )
+        hideContact({ id: item.id, hidden: item.hidden_at == null, name: nameOf(item) })
+    }
+  }, [hideContact, selectContact, setContactKind, setContactSelf])
 
   // 下面三个回调都必须是稳定引用：`toggleGroup` 会被摊进 rowProps（浅比较），另外两个是
   // memo 过的 `ContactDetail` 的 props（写成内联箭头 = 每次 render 一个新函数 = memo 恒失效）。
@@ -325,7 +402,14 @@ export function ContactsWorkspace(): React.ReactElement | null {
             }
             rows={rows}
             total={headerCount}
-            loading={list.isPending}
+            // 切视图 / 改搜索词时先垫着上一份数据：有行照常显示，一行都没有时不能当成「没有」。
+            loading={list.isPending || list.isPlaceholderData}
+            error={list.isError ? list.error : null}
+            staleSince={list.data !== undefined ? list.dataUpdatedAt : null}
+            onRetry={() =>
+              void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())
+            }
+            onResetKinds={() => setKindFilter(new Set(ALL_KINDS))}
             onLoadMore={loadMore}
             hasMore={hasNextPage}
             progress={progress.data}

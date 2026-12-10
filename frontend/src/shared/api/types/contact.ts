@@ -327,6 +327,48 @@ export interface ContactMergeBody {
   former_emails: string[]
 }
 
+/** 合并成功的载荷: 保留方详情 + 合并记录 id (撤销合并用)。 */
+export interface ContactMergeResult extends ContactDetailDto {
+  merge_id: number
+}
+
+/** POST /api/contacts/merges/{merge_id}/undo。 */
+export interface ContactMergeUndoResult {
+  merge_id: number
+  winner_id: number
+  loser_id: number
+  undone_at: number
+  already_undone: boolean
+}
+
+// ---- 隐藏 / 改类型 / 标记「我」 / 上下级: 返回里带改之前的值, 撤销时原样写回 ----
+
+export interface ContactHideResult {
+  hidden: boolean
+  previous_hidden_at: number | null
+}
+
+export interface ContactKindResult {
+  kind: ContactKind
+  previous_kind: ContactKind
+  previous_kind_locked_at: number | null
+}
+
+export interface ContactSelfResult {
+  is_self: boolean
+  /** 改之前「我」是谁; 没有就是 null。 */
+  previous_self_id: number | null
+}
+
+export interface ContactManagerResult extends ContactDetailDto {
+  previous_manager: {
+    id: number
+    display_name: string | null
+    primary_email: string | null
+    src: 'manual' | 'auto' | null
+  } | null
+}
+
 // ---- WP7 治理建议队列 (src/contacts/governance.py) ----
 
 export type ContactSuggestionType = (typeof CONTACT_SUGGESTION_TYPE_VALUES)[number]

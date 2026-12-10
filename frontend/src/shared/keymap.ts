@@ -575,9 +575,9 @@ const CATALOG = [
     wired: true
   },
   binding({ id: 'contactsSearch', scope: 'contacts', spec: '/', display: '/', wired: true }),
-  binding({ id: 'contactsCompose', scope: 'contacts', spec: 'c', display: 'C', wired: false }),
-  binding({ id: 'contactsHide', scope: 'contacts', spec: 'h', display: 'H', wired: false }),
-  binding({ id: 'contactsMerge', scope: 'contacts', spec: 'm', display: 'M', wired: false }),
+  binding({ id: 'contactsCompose', scope: 'contacts', spec: 'c', display: 'C', wired: true }),
+  binding({ id: 'contactsHide', scope: 'contacts', spec: 'h', display: 'H', wired: true }),
+  binding({ id: 'contactsMerge', scope: 'contacts', spec: 'm', display: 'M', wired: true }),
   // ── Today ─────────────────────────────────────────────────────────────
   binding({ id: 'todaySection', scope: 'today', spec: '1 2 3 4 5', display: '1-5', wired: true }),
   binding({ id: 'todayNavDown', scope: 'today', spec: 'j down', display: 'J / ↓', wired: true }),

@@ -149,7 +149,8 @@ async function openHeadMenu(detail: ContactDetailDto): Promise<void> {
       />
     </QueryClientProvider>
   )
-  fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+  // 第一颗在档案头；每个邮箱也各有一颗。
+  fireEvent.click((await screen.findAllByRole('button', { name: '更多操作' }))[0]!)
 }
 
 afterEach(() => {
@@ -162,7 +163,7 @@ describe('档案头「更多操作」· 邮件动作', () => {
   test('「写邮件」预填收件人 = 本人主邮箱，不带抄送', async () => {
     await openHeadMenu(detailOf())
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '写邮件' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^写邮件(?!并)/ }))
     const state = useComposeNewStore.getState()
     expect(state.open).toBe(true)
     expect(state.prefillTo).toBe('zhang@example.com')
@@ -182,6 +183,6 @@ describe('档案头「更多操作」· 邮件动作', () => {
     await openHeadMenu(detailOf())
 
     expect(screen.queryByRole('menuitem', { name: '写邮件并抄送上级' })).toBeNull()
-    expect(screen.getByRole('menuitem', { name: '写邮件' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^写邮件(?!并)/ })).toBeTruthy()
   })
 })

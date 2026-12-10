@@ -473,14 +473,19 @@ function QueueBulkActions({
             onClick={() => fire(armed)}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-aux font-medium text-white disabled:opacity-50"
           >
-            {t('contacts.agent.bulk.confirm')}
+            {t(
+              armed === 'adopt'
+                ? 'contacts.agent.bulk.confirmAdoptCta'
+                : 'contacts.agent.bulk.confirmIgnoreCta',
+              { count: pendingCount }
+            )}
           </button>
           <button
             type="button"
             onClick={() => setArmed(null)}
             className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3"
           >
-            {t('contacts.agent.bulk.cancel')}
+            {t('common.cancel')}
           </button>
         </>
       )}

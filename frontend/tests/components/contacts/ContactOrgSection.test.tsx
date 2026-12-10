@@ -16,7 +16,23 @@ const { mockSetManager, mockInvalidate } = vi.hoisted(() => ({
 
 vi.mock('@shared/components/contacts/hooks', () => ({
   useContactsApi: () => ({ setManager: mockSetManager }),
-  useContactList: () => ({ data: { items: [], total: 0 }, isPending: false }),
+  useContactList: () => ({
+    data: {
+      items: [
+        {
+          id: 20,
+          display_name: 'Nina',
+          primary_email: 'nina@x.com',
+          kind: 'person',
+          hidden_at: null,
+          mail_count: 3,
+          sent_to_count: 1
+        }
+      ],
+      total: 1
+    },
+    isPending: false
+  }),
   useInvalidateContact: () => mockInvalidate
 }))
 
@@ -25,6 +41,7 @@ import type { ContactDetailDto, ContactRelPersonDto } from '@shared/api/types/co
 import { ContactOrgSection } from '@shared/components/contacts/ContactOrgSection'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { useComposeNewStore } from '@shared/state/compose-new'
+import { useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -115,7 +132,8 @@ function renderSection(detail: ContactDetailDto) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockSetManager.mockResolvedValue(detailOf())
+  mockSetManager.mockResolvedValue({ ...detailOf(), previous_manager: null })
+  useToastStore.setState({ items: [] })
   mockInvalidate.mockResolvedValue(undefined)
 })
 
@@ -161,6 +179,50 @@ describe('ContactOrgSection', () => {
     expect(unlinks).toHaveLength(2)
     fireEvent.click(unlinks[1]!)
     await waitFor(() => expect(mockSetManager).toHaveBeenCalledWith(7, null))
+  })
+
+  test('解除上级后点「撤销」：按后端给的旧上级和来源原样写回', async () => {
+    mockSetManager.mockResolvedValueOnce({
+      ...detailOf(),
+      previous_manager: { id: 9, display_name: 'Boss', primary_email: 'boss@x.com', src: 'auto' }
+    })
+    renderSection(detailOf({ manager: relPerson(9, 'Boss', 'boss@x.com'), manager_src: 'auto' }))
+    fireEvent.click(screen.getByRole('button', { name: '解除关系' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]!
+    expect(toast.title).toBe('已解除「Alice」与上级「Boss」的关系')
+    expect(mockInvalidate.mock.calls.map(([id]) => id)).toEqual([1, 9])
+
+    toast.action!.onClick()
+    await waitFor(() => expect(mockSetManager).toHaveBeenLastCalledWith(1, 9, 'auto'))
+  })
+
+  test('「添加下级」顶替了对方原来的上级：点名说出来，撤销还给原上级', async () => {
+    mockSetManager.mockResolvedValueOnce({
+      ...detailOf(),
+      previous_manager: { id: 9, display_name: 'Boss', primary_email: null, src: 'manual' }
+    })
+    renderSection(detailOf())
+    fireEvent.click(screen.getByRole('button', { name: '添加下级' }))
+    fireEvent.click(await screen.findByText('Nina'))
+    await waitFor(() => expect(mockSetManager).toHaveBeenCalledWith(20, 1))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]!
+    expect(toast.title).toBe('「Nina」的上级已从「Boss」改为「Alice」')
+
+    toast.action!.onClick()
+    await waitFor(() => expect(mockSetManager).toHaveBeenLastCalledWith(20, 9, 'manual'))
+    expect(new Set(mockInvalidate.mock.calls.map(([id]) => id))).toEqual(new Set([20, 9, 1]))
+  })
+
+  test('保存失败：提示失败，不给撤销', async () => {
+    mockSetManager.mockRejectedValueOnce(new Error('boom'))
+    renderSection(detailOf({ manager: relPerson(9, 'Boss', 'boss@x.com'), manager_src: 'manual' }))
+    fireEvent.click(screen.getByRole('button', { name: '解除关系' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]!
+    expect(toast.variant).toBe('error')
+    expect(toast.action?.kind).toBeUndefined()
   })
 
   test('点击上级卡 → 人物页直达通道（useContactNavigation）', () => {

@@ -10,6 +10,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RowComponentProps } from 'react-window'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 
@@ -107,6 +108,10 @@ export function ContactVirtualRow({
     item.sent_to_count > 0
       ? `${item.sent_to_count}↑ ${item.mail_count.toLocaleString()}`
       : item.mail_count.toLocaleString()
+  const exchangeLabel = t('contacts.stat.exchange', {
+    n: item.mail_count,
+    sent: item.sent_to_count
+  })
   const monogramSlot = density === 'comfortable' ? 34 : 30
 
   return (
@@ -166,7 +171,12 @@ export function ContactVirtualRow({
 
         {/* 🔴 右列恒显示：原型没有 hover 抹掉行数据这回事。 */}
         <div className="flex shrink-0 flex-col items-end gap-[3px]">
-          <span className="font-mono text-micro tabular-nums text-ink-fg-2">{exchange}</span>
+          <HoverTip portal side="left" text={exchangeLabel}>
+            <span aria-hidden className="font-mono text-micro tabular-nums text-ink-fg-2">
+              {exchange}
+            </span>
+            <span className="sr-only">{exchangeLabel}</span>
+          </HoverTip>
           <TwoWayBar sent={item.sent_to_count} total={item.mail_count} className="w-[34px]" />
           <span className="text-micro text-ink-fg-3">{ago}</span>
         </div>

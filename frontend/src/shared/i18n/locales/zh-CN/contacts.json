@@ -86,6 +86,11 @@
     "empty": {
       "library": "正在从邮件往来建立通讯录…",
       "libraryHint": "通讯录不需要手工录入。首次启用时会扫描历史邮件，人物会随扫描逐步出现在这里。",
+      "libraryDone": "还没有联系人",
+      "libraryDoneHint": "和你有邮件往来的人会自动出现在这里。",
+      "loadFailed": "通讯录没加载出来",
+      "bucket": "选中的类型里没有联系人",
+      "showAllKinds": "显示全部类型",
       "search": "没有匹配「{q}」的联系人",
       "searchHint": "试试只搜邮箱前缀，或到「全部」视图里找机器人、群发列表与已隐藏的地址。",
       "detail": "选一个人打开 TA 的档案",
@@ -98,7 +103,15 @@
       "locked": "已锁定",
       "unlocked": "未锁定",
       "lockHint": "已锁定：自动提取不再覆盖此字段。点击解锁",
-      "editHint": "点击字段即可改，改后锁定"
+      "editHint": "点击字段即可改，改后锁定",
+      "unsaved": "未保存",
+      "loadFailed": "这份档案没打开",
+      "gone": "这位联系人已不存在",
+      "goneHint": "可能已被合并到另一条记录。",
+      "backToList": "回到列表",
+      "merged": "这条记录已并入另一位联系人",
+      "openMerged": "打开保留的记录",
+      "hiddenNotice": "已隐藏：不在「来往」里显示，到「全部」视图可以找到。"
     },
     "section": {
       "emails": "邮箱锚点",
@@ -168,6 +181,7 @@
       "setPrimary": "设为主邮箱",
       "setPrimaryRestore": "设为主邮箱（并恢复在用）",
       "meta": "{n} 封 · {from}–{to}",
+      "count": "{n} 封",
       "formerPip": "曾用",
       "former": "标为曾用",
       "unformer": "恢复在用",
@@ -183,10 +197,16 @@
       },
       "ccMark": "抄送",
       "more": "加载更多（还有 {n} 封）",
-      "empty": "没有关联邮件"
+      "empty": "没有关联邮件",
+      "loadFailed": "往来邮件没加载出来"
     },
     "matters": {
-      "empty": "还没有事项挂到 TA 身上"
+      "empty": "还没有事项挂到 TA 身上",
+      "loadFailed": "关联事项没加载出来"
+    },
+    "peek": {
+      "loadFailed": "联系人没加载出来",
+      "empty": "还没有联系人"
     },
     "profile": {
       "title": "AI 画像",
@@ -224,18 +244,29 @@
       "title": "合并联系人",
       "sub": "把「{name}」与另一条记录合并成同一个人（换过邮箱的常见情况）",
       "previewTitle": "预览合并结果",
-      "previewSub": "确认后落地为一条记录、两个邮箱。往来账本与事项关系都会挂到保留方。",
+      "previewSub": "合并成一条记录，两边的邮箱都保留。往来邮件、事项和上下级关系都会归到保留方。",
       "searchPlaceholder": "搜索姓名 / 名字变体 / 邮箱",
       "keepThis": "保留这一条的姓名与身份字段",
       "result": "合并后",
       "pickPrimary": "两个邮箱并列 · 选一个做主邮箱",
-      "loser": "{name} → 墓碑记录（数据保留，列表不再显示）",
-      "conflict": "两条记录都是「{matter}」的干系人。合并后角色会重复，确认后需要你二选一（不会静默合并角色）。",
-      "danger": "合并没有一键撤销。数据是可逆的，但需要到数据层处理——可找回，但麻烦。确认前请先看清上面的结果。",
-      "futureSuggest": "「疑似同人」自动建议是后续能力（Phase 3）。上线后会出现在这一行，按证据排序。",
+      "loser": "「{name}」将并入保留方，不再单独出现在列表里",
+      "conflict": "两条记录都是「{matter}」的干系人。合并后 TA 会在这个事项里出现两次，需要到事项里移除一个。",
+      "danger": "合并后 8 秒内可以撤销，之后在应用里无法拆分。确认前请先看清上面的结果。",
       "back": "换一条",
-      "confirm": "确认合并",
-      "done": "已合并为一条记录、{n} 个邮箱 · 被并方留作墓碑"
+      "confirm": "合并到「{name}」",
+      "pickAnother": "换一位联系人",
+      "checkingConflicts": "正在核对两人共同参与的事项…",
+      "conflictsFailed": "共同参与的事项没读出来 · 暂时无法确认合并后会不会出现重复角色",
+      "done": "已合并 · 保留方现在有 {n} 个邮箱",
+      "undoBlocked": "合并之后又有改动：{reasons}。两条记录保持合并状态，需要的话请手动调整。",
+      "undoBlock": {
+        "loser_not_merged": "被并入的记录已经不在合并状态",
+        "winner_merged": "保留方又并入了别的联系人",
+        "emails_changed": "邮箱改过",
+        "stakeholders_changed": "事项干系人改过",
+        "managers_changed": "上下级关系改过",
+        "self_changed": "「我」的标记改过"
+      }
     },
     "picker": {
       "title": "添加干系人",
@@ -253,11 +284,19 @@
       "add": "添加 {n}"
     },
     "toast": {
-      "hidden": "已隐藏「{name}」· 数据没删，在「全部」视图可以找回",
-      "unhidden": "已取消隐藏",
-      "kind": "已改判为「{kind}」· 排序与默认视图随之变化",
-      "markSelf": "已标记为「我」· 会置顶显示；「我」只能有一个，原先那条已取消",
-      "unmarkSelf": "已取消「我」标记",
+      "hidden": "已隐藏「{name}」",
+      "hiddenDetail": "数据没删，之后也能在「全部」视图找回",
+      "unhidden": "已取消隐藏「{name}」",
+      "kind": "已把「{name}」改判为{kind}",
+      "kindPersonDetail": "类型已锁定，自动分类不再改动",
+      "kindOtherDetail": "只在「全部」视图里显示；类型已锁定，自动分类不再改动",
+      "markSelf": "已把「{name}」标记为「我」",
+      "markSelfDetail": "会在「全部」视图置顶显示",
+      "markSelfReplacedDetail": "「我」只能有一个，原先那条的标记已取消",
+      "unmarkSelf": "已取消「{name}」的「我」标记",
+      "managerSet": "已把「{manager}」设为「{name}」的上级",
+      "managerReplaced": "「{name}」的上级已从「{prev}」改为「{next}」",
+      "managerRemoved": "已解除「{name}」与上级「{manager}」的关系",
       "primary": "主邮箱已改为 {email}",
       "former": "已标为曾用 · 历史往来保留，不再作为默认收件地址",
       "unformer": "已恢复在用",
@@ -267,13 +306,14 @@
       "ignored": "已忽略 {field} 建议 · 下轮画像可能再提",
       "profileRunning": "画像生成中 · 分钟级，可以先去做别的",
       "profileDone": "画像已更新",
-      "profileFailed": "画像更新失败 · 模型返回超时，已保留上一版画像",
+      "profileFailed": "画像没能开始更新 · 上一版画像仍保留",
       "composePrefill": "已打开新邮件 · 收件人：{email}",
       "pickerAdded": "已添加 {n} 位干系人 · 姓名与职位随通讯录同步",
       "pickerCreated": "已用邮箱建入通讯录并挂到事项 · {email}",
       "mergeFailed": "合并未完成 · 两条记录都未改动",
       "adoptedAll": "已采纳 {n} 项建议值并锁定对应字段",
       "saveFailed": "保存失败",
+      "saveFailedKept": "没保存上 · 你写的内容还在，可以再试一次",
       "suggestionAdopted": "已采纳这条建议",
       "suggestionIgnored": "已忽略这条建议 · 下轮有新证据时可能再提",
       "suggestionBlocked": "建议未采纳 · 已留在队列里，没有写入任何字段",
@@ -314,12 +354,12 @@
         "ignore": "全部忽略",
         "confirmAdopt": "确认采纳这 {count} 条？",
         "confirmIgnore": "确认忽略这 {count} 条？",
-        "confirm": "确认",
-        "cancel": "取消"
+        "confirmAdoptCta": "采纳 {count} 条",
+        "confirmIgnoreCta": "忽略 {count} 条"
       },
       "queueTruncated": "已显示 {shown} / 共 {total} 条 · 整批处置对全部待审生效",
       "loadFailed": "待审建议读取失败 · 这里显示的可能不是全部",
-      "scanFailed": "上次治理扫描失败：{error} · 队列里没有新建议不代表没发现问题",
+      "scanFailed": "上次治理扫描失败。队列里没有新建议，不代表没发现问题。原因：{error}",
       "runNow": "现在跑一次治理扫描",
       "running": "扫描中…",
       "runs": {

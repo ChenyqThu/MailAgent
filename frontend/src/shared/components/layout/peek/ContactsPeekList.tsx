@@ -61,9 +61,9 @@ export default function ContactsPeekList({ onNavigate }: PeekListProps): React.R
         {q.isPending ? (
           <PeekSkeleton />
         ) : q.isError && q.data === undefined ? (
-          <PeekError onRetry={() => void q.refetch()} />
+          <PeekError text={t('contacts.peek.loadFailed')} onRetry={() => void q.refetch()} />
         ) : items.length === 0 ? (
-          <PeekEmpty text={t('empty.state')} />
+          <PeekEmpty text={t('contacts.peek.empty')} />
         ) : (
           items.map((item) => {
             const name = displayName(item)

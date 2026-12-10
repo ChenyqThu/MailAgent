@@ -23,6 +23,7 @@ import { ContactListPane } from '@shared/components/contacts/ContactListPane'
 import { useContactKeyboardNav } from '@shared/components/contacts/useContactKeyboardNav'
 import type { ContactListRow } from '@shared/components/contacts/contactListModel'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+import { useComposeNewStore } from '@shared/state/compose-new'
 
 function person(id: number): ContactRowDto {
   return {
@@ -59,13 +60,25 @@ beforeEach(async () => {
 })
 afterEach(() => cleanup())
 
-function NavProbe({ onSelect }: { onSelect(id: number): void }): React.ReactElement {
-  useContactKeyboardNav([1, 2, 3], 1, onSelect)
+function NavProbe({
+  onSelect,
+  menuOpen = false,
+  ids = [1, 2, 3],
+  selectedId = 1
+}: {
+  onSelect(id: number): void
+  menuOpen?: boolean
+  ids?: number[]
+  selectedId?: number
+}): React.ReactElement {
+  useContactKeyboardNav(ids, selectedId, onSelect)
   return (
     <div>
-      <div role="menu">
-        <button type="button">菜单项</button>
-      </div>
+      {menuOpen ? (
+        <div role="menu">
+          <button type="button">菜单项</button>
+        </div>
+      ) : null}
       <div role="dialog">
         <button type="button">对话框按钮</button>
       </div>
@@ -84,9 +97,33 @@ describe('useContactKeyboardNav 让路', () => {
 
   test.each([['菜单项'], ['对话框按钮']])('焦点在「%s」里时不换人', (label) => {
     const onSelect = vi.fn()
-    render(<NavProbe onSelect={onSelect} />)
+    render(<NavProbe onSelect={onSelect} menuOpen />)
     fireEvent.keyDown(screen.getByText(label), { key: 'ArrowDown' })
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  test('菜单开着、写新邮件浮窗开着时，焦点在别处也不换人', () => {
+    const onSelect = vi.fn()
+    const { rerender } = render(<NavProbe onSelect={onSelect} menuOpen />)
+    fireEvent.keyDown(document.body, { key: 'j' })
+    rerender(<NavProbe onSelect={onSelect} />)
+    useComposeNewStore.setState({ open: true })
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(onSelect).not.toHaveBeenCalled()
+
+    useComposeNewStore.setState({ open: false })
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(onSelect).toHaveBeenCalledWith(2)
+  })
+
+  test('选中的人刚从列表里消失 → 从他原来的位置接着走，不跳回第一位', () => {
+    const onSelect = vi.fn()
+    const { rerender } = render(<NavProbe onSelect={onSelect} ids={[1, 2, 3, 4]} selectedId={3} />)
+    rerender(<NavProbe onSelect={onSelect} ids={[1, 2, 4]} selectedId={3} />)
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(onSelect).toHaveBeenLastCalledWith(4)
+    fireEvent.keyDown(document.body, { key: 'k' })
+    expect(onSelect).toHaveBeenLastCalledWith(2)
   })
 
   test('别处已经处理过的按键（defaultPrevented）不再驱动列表', () => {
@@ -121,6 +158,10 @@ function pane(selectedId: number | null, count = 60): React.ReactElement {
       rows={rows}
       total={count}
       loading={false}
+      error={null}
+      staleSince={null}
+      onRetry={noop}
+      onResetKinds={noop}
       onLoadMore={noop}
       hasMore={false}
       progress={undefined}
