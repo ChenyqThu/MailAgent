@@ -103,7 +103,7 @@ describe('AccountsTab — DavMail 重新认证入口', () => {
     setEnv('applescript')
     renderTab()
 
-    expect(screen.queryByText('DavMail 登录')).toBeNull()
+    expect(screen.queryByText('Exchange 账户登录')).toBeNull()
     expect(screen.queryByRole('button', { name: '重新认证' })).toBeNull()
   })
 
@@ -130,7 +130,7 @@ describe('AccountsTab — DavMail 重新认证入口', () => {
 
     expect(await screen.findByText('改用外部自建 DavMail')).toBeTruthy()
     expect(screen.queryByText('外部 DavMail 连接（Host / 端口）')).toBeNull()
-    expect(screen.queryByText('DavMail 登录')).toBeNull()
+    expect(screen.queryByText('Exchange 账户登录')).toBeNull()
     expect(screen.getByText('邮件同步与文件夹')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /更多文件夹与发件设置/ }))
     expect(screen.getByText('发送后归档到已发送')).toBeTruthy()

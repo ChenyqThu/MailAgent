@@ -301,13 +301,17 @@ export function planInvalidation(
         { kind: 'key', key: ['admin', 'deadLetter'] },
         { kind: 'key', key: ['admin', 'systemAlerts'] }
       ]
-    // LLM pipeline failures (R2) — system alerts + the LLM dashboard stats.
+    // LLM pipeline failures (R2) — system alerts + the LLM dashboard stats, plus
+    // the open email's AI card (it shows the failure and offers a re-run).
     case 'llm.failed':
-    case 'llm.gave_up':
-      return [
+    case 'llm.gave_up': {
+      const out: InvalidationDirective[] = [
         { kind: 'key', key: ['admin', 'systemAlerts'] },
         { kind: 'key', key: ['llm', 'stats'] }
       ]
+      if (internalId != null) out.push({ kind: 'key', key: ['email', internalId, 'ai'] })
+      return out
+    }
     // calendar sync tick landed changes (CalendarSyncWorker) — prefix
     // invalidate every ['calendar', …] family (events / syncStatus / names /
     // event detail / recurring). While the calendar pane is closed this only

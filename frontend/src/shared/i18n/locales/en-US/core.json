@@ -333,6 +333,7 @@
     "saved": {
       "title": "Saved searches",
       "save": "Save search",
+      "saved": "Saved",
       "savedToast": "Search saved",
       "remove": "Remove saved search"
     },

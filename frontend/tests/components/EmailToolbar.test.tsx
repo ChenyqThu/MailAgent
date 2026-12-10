@@ -4,7 +4,7 @@
 //
 // Verifies:
 //   - onCreateDraft fires on the coral CTA
-//   - 维护类操作收在「更多」里；onResync opens a confirm dialog; clicking "试跑" / "直接重传"
+//   - 维护类操作收在「更多」里；onResync opens a confirm dialog; clicking 「先试跑」/「覆盖 Notion 页面」
 //     dispatches with the correct dryRun flag
 //   - pending flag disables the button + shows spinner (Loader2 → role=img)
 //   - 已读按钮写下一步动作；旗标按钮三态，写现在的状态，提示写下一步
@@ -48,11 +48,11 @@ describe('EmailToolbar — write button wiring', () => {
     expect(onCreateDraft).not.toHaveBeenCalled()
   })
 
-  test('clicking AI 重跑 fires onLlmRun once', () => {
+  test('clicking 重新分析 fires onLlmRun once', () => {
     const onLlmRun = vi.fn()
     render(<EmailToolbar onLlmRun={onLlmRun} />)
-    expect(screen.queryByRole('button', { name: /AI 重跑/ })).toBeNull()
-    pickMore(/AI 重跑/)
+    expect(screen.queryByRole('button', { name: /重新分析/ })).toBeNull()
+    pickMore(/重新分析/)
     expect(onLlmRun).toHaveBeenCalledTimes(1)
   })
 
@@ -60,18 +60,18 @@ describe('EmailToolbar — write button wiring', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
     pickMore(/重传 Notion/)
-    // Dialog mounted; the "试跑" button is now in the DOM.
-    const dryRunBtn = screen.getByRole('button', { name: '试跑' })
+    // Dialog mounted; the dry-run button is now in the DOM.
+    const dryRunBtn = screen.getByRole('button', { name: '先试跑（不写入）' })
     fireEvent.click(dryRunBtn)
     expect(onResync).toHaveBeenCalledTimes(1)
     expect(onResync).toHaveBeenCalledWith({ dryRun: true })
   })
 
-  test('confirm dialog "直接重传" path dispatches with dryRun=false', () => {
+  test('confirm dialog 「覆盖 Notion 页面」 path dispatches with dryRun=false', () => {
     const onResync = vi.fn()
     render(<EmailToolbar onResync={onResync} />)
     pickMore(/重传 Notion/)
-    fireEvent.click(screen.getByRole('button', { name: '直接重传' }))
+    fireEvent.click(screen.getByRole('button', { name: '覆盖 Notion 页面' }))
     expect(onResync).toHaveBeenCalledWith({ dryRun: false })
   })
 
@@ -82,7 +82,7 @@ describe('EmailToolbar — write button wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(onResync).not.toHaveBeenCalled()
     // Dialog is gone.
-    expect(screen.queryByRole('button', { name: '直接重传' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '覆盖 Notion 页面' })).toBeNull()
   })
 
   test('重传确认框关闭后，焦点回到「更多」', async () => {
@@ -100,8 +100,8 @@ describe('EmailToolbar — write button wiring', () => {
   test('重传、重跑进行中：菜单外面看得见，里面那一项点不了', () => {
     const onLlmRun = vi.fn()
     render(<EmailToolbar onLlmRun={onLlmRun} llmRunState={{ pending: true }} />)
-    expect(screen.getByRole('status', { name: 'AI 处理中…' })).toBeTruthy()
-    pickMore(/AI 处理中/)
+    expect(screen.getByRole('status', { name: '正在分析…' })).toBeTruthy()
+    pickMore(/正在分析/)
     expect(onLlmRun).not.toHaveBeenCalled()
   })
 

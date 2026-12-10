@@ -2,9 +2,11 @@
 //
 // Thread attachment strip. Pins the product semantics + the codex review
 // hardening:
-//   - [collapse] collapsed by default — the count row shows (discoverability),
-//     the cards don't, and NO thumbnail read is issued until expanded; the whole
-//     header row toggles; switching message re-collapses;
+//   - [collapse] expanded when the open message has its own attachments (this is
+//     the only place they appear), collapsed when only earlier replies have any —
+//     then the count row shows, the cards don't, and NO thumbnail read is issued
+//     until expanded; the whole header row toggles; switching message re-applies
+//     the default;
 //   - [scope] aggregates the OPEN message + every thread member dated at or
 //     before it; a later reply's attachments never appear (and are never even
 //     fetched). Unknown-date edges: active date null → keep all (fallback);
@@ -25,37 +27,58 @@
 //   - [H2] oversized images warn instead of an unbounded full-file read;
 //   - [M4] a failed thumbnail blocks preview; [M5] a null read falls to icon.
 //
-// NB: the strip is collapsed by default, so any test asserting card content must
-// `await expandBar()` first — do NOT flip the default to make tests pass.
+// NB: the strip may start collapsed, so any test asserting card content must
+// `await expandBar()` first.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { mockListByThread, mockAttList, mockReadDataUrl, mockDownload, mockToastError } = vi.hoisted(
-  () => ({
-    mockListByThread: vi.fn(),
-    mockAttList: vi.fn(),
-    mockReadDataUrl: vi.fn(),
-    mockDownload: vi.fn(),
-    mockToastError: vi.fn()
-  })
-)
+const {
+  mockListByThread,
+  mockAttList,
+  mockReadDataUrl,
+  mockDownload,
+  mockOpen,
+  mockReveal,
+  mockKeep,
+  mockToastError
+} = vi.hoisted(() => ({
+  mockListByThread: vi.fn(),
+  mockAttList: vi.fn(),
+  mockReadDataUrl: vi.fn(),
+  mockDownload: vi.fn(),
+  mockOpen: vi.fn(),
+  mockReveal: vi.fn(),
+  mockKeep: vi.fn(),
+  mockToastError: vi.fn()
+}))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
     email: { listByThread: mockListByThread },
-    attachment: { list: mockAttList, readDataUrl: mockReadDataUrl, download: mockDownload }
+    attachment: {
+      list: mockAttList,
+      readDataUrl: mockReadDataUrl,
+      download: mockDownload,
+      open: mockOpen,
+      reveal: mockReveal
+    }
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastError: mockToastError,
-  toastSuccess: vi.fn()
+vi.mock('@shared/components/library/useLibraryFileActions', () => ({
+  useLibraryFileActions: () => ({ keepAttachment: mockKeep, dialogs: null })
+}))
+
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError: mockToastError
 }))
 
 import i18n from '@shared/i18n'
 import { useActiveEmail } from '@shared/state/active-email'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { ThreadAttachmentBar } from '../../src/shared/components/email/ThreadAttachmentBar'
 
 await i18n.changeLanguage('en-US')
@@ -164,16 +187,22 @@ function renderBar(props: Record<string, unknown>): ReturnType<typeof render> {
   return render(wrap(props, qc))
 }
 
-// The header toggle is the only control carrying aria-expanded, so role+expanded
-// finds it regardless of the label text / count.
 function toggleButton(expanded: boolean): HTMLButtonElement {
-  return screen.getByRole('button', { expanded }) as HTMLButtonElement
+  const el = document.querySelector<HTMLButtonElement>(
+    `button[aria-controls][aria-expanded="${String(expanded)}"]`
+  )
+  if (el === null) throw new Error(`no toggle with aria-expanded=${String(expanded)}`)
+  return el
 }
 
-// Collapsed by default — open the strip before asserting card content.
+/** 折叠开关；卡片上的「更多」按钮也带 aria-expanded，用 aria-controls 区分。 */
 async function expandBar(): Promise<void> {
-  const toggle = await screen.findByRole('button', { expanded: false })
-  fireEvent.click(toggle)
+  const toggle = await waitFor(() => {
+    const el = document.querySelector('button[aria-controls]')
+    if (el === null) throw new Error('strip not rendered')
+    return el
+  })
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
 }
 
 // 2026-07-20：折叠区改走 @shared/components/ui/collapsible 的统一原语（grid-rows
@@ -196,12 +225,12 @@ function expectCollapsed(): void {
   expect(region.className).toContain('grid-rows-[0fr]')
 }
 
-// Card jump buttons carry title={filename}; the two action buttons carry the
-// localized Preview / Download labels. Filter those out to read card DOM order.
 function cardTitlesInOrder(): string[] {
-  return Array.from(document.querySelectorAll('button[title]'))
-    .map((b) => b.getAttribute('title') ?? '')
-    .filter((tt) => tt !== 'Preview' && tt !== 'Download')
+  return screen.queryAllByTestId('attachment-name').map((el) => el.textContent ?? '')
+}
+
+async function cardOf(filename: string): Promise<HTMLElement> {
+  return (await screen.findByText(filename)).closest('.group') as HTMLElement
 }
 
 // The "Download all" control has no aria-label (its accessible name comes from
@@ -219,6 +248,9 @@ beforeEach(() => {
   useActiveEmail.setState({ activeInternalId: 1, navTargetId: null })
   mockReadDataUrl.mockResolvedValue(DATA_URL)
   mockDownload.mockResolvedValue('/Users/me/Downloads/f')
+  mockOpen.mockResolvedValue({ ok: true, filename: 'f', newlySaved: true })
+  mockReveal.mockResolvedValue({ ok: true, filename: 'f', newlySaved: true })
+  __resetToastStore()
 })
 
 afterEach(() => {
@@ -226,17 +258,24 @@ afterEach(() => {
 })
 
 describe('ThreadAttachmentBar — collapse', () => {
-  test('[collapse] defaults to collapsed: count row shows, cards do not, no thumbnail read', async () => {
+  test('[collapse] 打开的邮件自己带附件：默认展开', async () => {
+    mockListByThread.mockResolvedValue([member(1, 'Alice')])
+    renderBar({ ...baseProps, activeAttachments: [ACTIVE_PDF] })
+    expect(toggleButton(true)).toBeTruthy()
+    expect(await screen.findByText('active.pdf')).toBeTruthy()
+  })
+
+  test('[collapse] only earlier replies have files: count row shows, cards do not, no thumbnail read', async () => {
     mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
     mockAttList.mockResolvedValue([
       att({ id: 20, filename: 'reply.png', size_bytes: 500, content_type: 'image/png' })
     ])
 
-    renderBar({ ...baseProps, activeAttachments: [ACTIVE_PDF] })
+    renderBar({ ...baseProps, activeAttachments: [] })
 
     // The count survives collapse — that IS the discoverability signal. It also
-    // proves attachment.list still runs while collapsed (1 active + 1 sibling).
-    await waitFor(() => expect(toggleButton(false).textContent).toContain('· 2'))
+    // proves attachment.list still runs while collapsed.
+    await waitFor(() => expect(toggleButton(false).textContent).toContain('· 1'))
     expect(toggleButton(false).textContent).toContain('Thread attachments')
     expect(mockAttList).toHaveBeenCalledWith(2)
 
@@ -255,14 +294,13 @@ describe('ThreadAttachmentBar — collapse', () => {
       att({ id: 20, filename: 'reply.png', size_bytes: 500, content_type: 'image/png' })
     ])
 
-    renderBar({ ...baseProps, activeAttachments: [ACTIVE_PDF] })
+    renderBar({ ...baseProps, activeAttachments: [] })
 
-    await waitFor(() => expect(toggleButton(false).textContent).toContain('· 2'))
+    await waitFor(() => expect(toggleButton(false).textContent).toContain('· 1'))
     expect(mockReadDataUrl).not.toHaveBeenCalled()
 
     await expandBar()
 
-    expect(await screen.findByText('active.pdf')).toBeTruthy()
     expect(await screen.findByText('reply.png')).toBeTruthy()
     expect(toggleButton(true)).toBeTruthy()
     // "Download all" only appears once expanded.
@@ -283,9 +321,11 @@ describe('ThreadAttachmentBar — collapse', () => {
     expectCollapsed()
   })
 
-  test('[collapse] switching to another message resets to collapsed', async () => {
+  test('[collapse] switching to a message without its own files resets to collapsed', async () => {
     mockListByThread.mockResolvedValue([member(1, 'Alice'), member(2, 'Bob')])
-    mockAttList.mockResolvedValue([])
+    mockAttList.mockImplementation(async (id: number) =>
+      id === 1 ? [att({ id: 30, internal_id: 1, filename: 'first.pdf' })] : []
+    )
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     const { rerender } = render(wrap({ ...baseProps, activeAttachments: [ACTIVE_PDF] }, qc))
@@ -293,27 +333,20 @@ describe('ThreadAttachmentBar — collapse', () => {
     await expandBar()
     expect(await screen.findByText('active.pdf')).toBeTruthy()
 
-    // Move to another message in the thread — it has its own attachment, so the
-    // strip still renders; it must come back collapsed.
     rerender(
       wrap(
         {
           ...baseProps,
           activeInternalId: 2,
           activeDate: '2026-07-03T00:00:00Z',
-          activeAttachments: [
-            att({ id: 30, internal_id: 2, filename: 'second.pdf', content_type: 'application/pdf' })
-          ]
+          activeAttachments: []
         },
         qc
       )
     )
 
-    expect(toggleButton(false)).toBeTruthy()
+    await waitFor(() => expect(cardTitlesInOrder()).toEqual(['first.pdf']))
     expectCollapsed()
-    // 新消息的卡片已换过来（恒挂载），但整区是关的 —— 证明重置的是折叠态,
-    // 不是「上一封的 DOM 恰好还没换」。
-    expect(cardTitlesInOrder()).toEqual(['second.pdf'])
   })
 })
 
@@ -405,15 +438,15 @@ describe('ThreadAttachmentBar — scope + order', () => {
     })
     await expandBar()
 
-    const mine = await screen.findByTitle('active.pdf')
-    const old = await screen.findByTitle('old.pdf')
+    const mine = await cardOf('active.pdf')
+    const old = await cardOf('old.pdf')
 
     // Marker label rides only the open message's card.
     expect(screen.getAllByText('This message')).toHaveLength(1)
     // Accent border only on the open message's card; past card keeps neutral.
-    expect(mine.parentElement?.className).toContain('border-coral')
-    expect(old.parentElement?.className).not.toContain('border-coral')
-    expect(old.parentElement?.className).toContain('border-ink-border')
+    expect(mine.className).toContain('border-coral')
+    expect(old.className).not.toContain('border-coral')
+    expect(old.className).toContain('border-ink-border')
     // The past card still labels its own source.
     expect(screen.getByText(/Bob/)).toBeTruthy()
   })
@@ -487,7 +520,7 @@ describe('ThreadAttachmentBar', () => {
     renderBar({ ...baseProps, activeAttachments: [] })
     await expandBar()
 
-    const card = await screen.findByTitle('reply.png')
+    const card = await screen.findByText('reply.png')
     fireEvent.click(card)
     expect(useActiveEmail.getState().activeInternalId).toBe(2)
     expect(useActiveEmail.getState().navTargetId).toBe(2)
@@ -614,5 +647,145 @@ describe('ThreadAttachmentBar', () => {
     expect(await screen.findByText('ghost.png')).toBeTruthy()
     await waitFor(() => expect(mockReadDataUrl).toHaveBeenCalledWith(10))
     expect(document.querySelector('img')).toBeNull()
+  })
+})
+
+describe('ThreadAttachmentBar — 打开、下载、更多', () => {
+  const own = (over: Record<string, unknown>): Record<string, unknown> => ({
+    ...baseProps,
+    threadId: null,
+    activeAttachments: [att({ id: 10, internal_id: 1, ...over })]
+  })
+  const toasts = (): string[] => useToastStore.getState().items.map((item) => item.title)
+
+  test('「打开」：新存了一份就说明存在哪', async () => {
+    mockOpen.mockResolvedValue({ ok: true, filename: 'plan_1.docx', newlySaved: true })
+    renderBar(own({ filename: 'plan.docx' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(toasts()).toEqual(['Saved to Downloads: plan_1.docx']))
+    expect(mockOpen).toHaveBeenCalledWith(10)
+  })
+
+  test('点本封邮件的附件卡片就是打开它', async () => {
+    renderBar(own({ filename: 'plan.docx' }))
+    fireEvent.click(await screen.findByText('plan.docx'))
+    await waitFor(() => expect(mockOpen).toHaveBeenCalledTimes(1))
+    expect(useActiveEmail.getState().navTargetId).toBeNull()
+  })
+
+  test('连点两次只打开一次', async () => {
+    mockOpen.mockReturnValue(new Promise(() => {}))
+    renderBar(own({ filename: 'plan.docx' }))
+    const button = await screen.findByRole('button', { name: 'Open' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(mockOpen).toHaveBeenCalledTimes(1)
+  })
+
+  test('被挡的类型、文件缺失、打开失败各说各的，不露原始报错', async () => {
+    renderBar(own({ filename: 'plan.docx' }))
+    const button = await screen.findByRole('button', { name: 'Open' })
+    mockOpen.mockResolvedValueOnce({ ok: false, code: 'E_BLOCKED_TYPE', message: 'x' })
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining("can't be opened directly"))
+    )
+    mockOpen.mockResolvedValueOnce({ ok: false, code: 'E_NOT_FOUND', message: 'x' })
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith('Attachment file is missing on disk.')
+    )
+    mockOpen.mockResolvedValueOnce({ ok: false, code: 'E_INTERNAL', message: 'raw boom' })
+    fireEvent.click(button)
+    await waitFor(() => expect(toasts()).toEqual(['Couldn\'t open “plan.docx”']))
+    expect(useToastStore.getState().items[0].detail).not.toContain('raw boom')
+  })
+
+  test('下载完成的提示带「打开」；不许打开的类型换成「在文件夹中显示」', async () => {
+    mockDownload.mockResolvedValue('/Users/me/Downloads/plan.docx')
+    mockOpen.mockResolvedValue({ ok: true, filename: 'plan.docx', newlySaved: false })
+    const first = renderBar(own({ filename: 'plan.docx' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(toasts()).toEqual(['Saved to Downloads: plan.docx']))
+    const toast = useToastStore.getState().items[0]
+    expect(toast.action?.label).toBe('Open')
+    useToastStore.getState().runAction(toast.id)
+    expect(mockOpen).toHaveBeenCalledWith(10)
+    first.unmount()
+
+    __resetToastStore()
+    renderBar(own({ filename: 'setup.dmg' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download' }))
+    await waitFor(() =>
+      expect(useToastStore.getState().items[0]?.action?.label).toBe('Show in folder')
+    )
+  })
+
+  test('「更多」：在文件夹中显示、转换后的版本、存到资料库', async () => {
+    renderBar({
+      ...baseProps,
+      threadId: null,
+      activeAttachments: [
+        att({ id: 10, filename: 'plan.docx' }),
+        att({ id: 11, filename: 'plan.pdf', derived_from: 10, derived_format: 'pdf' })
+      ]
+    })
+    const pick = async (name: RegExp | string): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions for plan.docx' }))
+      fireEvent.click(screen.getByRole('menuitem', { name }))
+    }
+    await pick('Show in folder')
+    await waitFor(() => expect(mockReveal).toHaveBeenCalledWith(10))
+    await pick(/Download converted PDF/)
+    await waitFor(() => expect(mockDownload).toHaveBeenCalledWith(11))
+    await pick(i18n.t('library.actions.keepToLibrary'))
+    expect(mockKeep).toHaveBeenCalledWith({ attachmentId: 10, filename: 'plan.docx' })
+  })
+
+  test('悬停显示全名和看得懂的类型，不显示 MIME', async () => {
+    renderBar(
+      own({
+        filename: 'a very long report name for the third quarter.xlsx',
+        content_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      })
+    )
+    const name = await screen.findByText(/a very long report/)
+    expect(screen.getByText('Excel spreadsheet')).toBeTruthy()
+    expect(screen.queryByText(/openxmlformats/)).toBeNull()
+    fireEvent.mouseEnter(name.closest('button')?.parentElement as HTMLElement)
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('quarter.xlsx')
+  })
+
+  test('全部下载时个别文件失败：说清几个没下来，不逐个弹', async () => {
+    mockDownload.mockImplementation(async (id: number) => (id === 10 ? null : '/d/x'))
+    renderBar({
+      ...baseProps,
+      threadId: null,
+      activeAttachments: [att({ id: 10, filename: 'a.pdf' }), att({ id: 11, filename: 'b.pdf' })]
+    })
+    fireEvent.click(await screen.findByText('Download all'))
+    await waitFor(() =>
+      expect(mockToastError.mock.calls).toEqual([["1 attachment couldn't be downloaded"]])
+    )
+  })
+
+  test('[M3] caps eager thumbnail reads at the render limit', async () => {
+    renderBar({
+      ...baseProps,
+      threadId: null,
+      activeAttachments: Array.from({ length: 15 }, (_, i) =>
+        att({ id: 100 + i, filename: `img${i}.png`, size_bytes: 400, content_type: 'image/png' })
+      )
+    })
+    expect(await screen.findByText('img14.png')).toBeTruthy()
+    await waitFor(() => expect(mockReadDataUrl.mock.calls.length).toBe(12))
+  })
+
+  test('预览打开大图；解码失败时说明', async () => {
+    renderBar(own({ filename: 'shot.png', size_bytes: 400, content_type: 'image/png' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.error(dialog.querySelector('img') as HTMLImageElement)
+    expect(await screen.findByText("Couldn't load image.")).toBeTruthy()
   })
 })

@@ -23,7 +23,8 @@ const { api, envGet } = vi.hoisted(() => ({
     folder: { getWhitelist: vi.fn() },
     attachment: { list: vi.fn(async () => []), localPath: vi.fn() },
     ai: { getCached: vi.fn(async () => null), abortTranslate: vi.fn(), translateBatch: vi.fn() },
-    calendar: { emailLink: vi.fn(async () => null) }
+    calendar: { emailLink: vi.fn(async () => null) },
+    llm: { run: vi.fn() }
   }
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -349,6 +350,49 @@ describe('⌘K 认识当前这封邮件', () => {
     api.email.aiFields.mockResolvedValue({ internal_id: 2, labels_raw: { language: '中文' } })
     await open()
     await waitFor(() => expect(screen.queryByRole('button', { name: '翻译' })).toBeNull())
+  })
+})
+
+describe('重新分析', () => {
+  async function openUnanalyzed(): Promise<QueryClient> {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <EmailDetail internalId={2} />
+      </QueryClientProvider>
+    )
+    await screen.findByText('还没有 AI 分析')
+    return client
+  }
+
+  test('失败后卡片马上换成失败说明，不停在「还没有 AI 分析」', async () => {
+    await openUnanalyzed()
+    api.llm.run.mockImplementation(async () => {
+      api.email.aiFields.mockResolvedValue({ internal_id: 2, llm_status: 'failed' })
+      throw Object.assign(new Error('gateway 502'), { code: 'E_LLM_FAILED' })
+    })
+    await click('开始分析')
+    await screen.findByText('分析失败，稍后会自动重试')
+    expect(toasts()[0].title).toBe('没能分析这封邮件')
+  })
+
+  test('还没同步到 Notion：说明要等同步，不说邮件不在了', async () => {
+    await openUnanalyzed()
+    api.llm.run.mockRejectedValue(
+      Object.assign(new Error('email not synced to Notion yet'), { code: 'E_NOT_FOUND' })
+    )
+    await click('开始分析')
+    await waitFor(() => expect(toasts()).toHaveLength(1))
+    expect(toasts()[0].detail).toBe('这封邮件还没有同步到 Notion，等同步完成后再试。')
+  })
+
+  test('成功后丢掉按旧建议备好的回复内容', async () => {
+    const client = await openUnanalyzed()
+    client.setQueryData(qk.compose.planMode(2, 'reply'), { body: '旧建议' })
+    api.llm.run.mockResolvedValue({})
+    await click('开始分析')
+    await waitFor(() => expect(toasts()[0]?.title).toBe('分析完成'))
+    expect(client.getQueryData(qk.compose.planMode(2, 'reply'))).toBeUndefined()
   })
 })
 

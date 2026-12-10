@@ -16,8 +16,9 @@ import {
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useActiveEmail, pickNext, pickPrev } from '@shared/state/active-email'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import type { EmailDetail } from '@shared/api/types'
 
 // Sprint 5 §2.2 — single pending bit per write op so toolbar buttons disable independently.
@@ -119,7 +120,12 @@ export function useEmailDetailActions({
             : e.code === 'E_PM2_RUNNING' || e.code === 'E_PM2_CONFLICT'
               ? 'toolbarToast.resyncFailPm2'
               : 'toolbarToast.resyncFailGeneric'
-        toastError(t(key), e.code ? `${e.code} · ${e.message}` : e.message)
+        toastFailure({
+          title: t(key),
+          error: err,
+          t,
+          detail: key === 'toolbarToast.resyncFailGeneric' ? undefined : null
+        })
       } finally {
         setPending((p) => ({ ...p, resync: false }))
       }
@@ -133,11 +139,20 @@ export function useEmailDetailActions({
     try {
       await mailApi.llm.run(internalId, { force: true })
       toastSuccess(t('toolbarToast.llmOk'))
-      await queryClient.invalidateQueries({ queryKey: qk.email.ai(internalId) })
+      // 备好的回复内容是按旧建议生成的；正开着的回复面板不动。
+      queryClient.removeQueries({ queryKey: qk.compose.plan(internalId), type: 'inactive' })
     } catch (err) {
-      const e = asWriteError(err)
-      toastError(t('toolbarToast.llmFailGeneric'), e.code ? `${e.code} · ${e.message}` : e.message)
+      toastFailure({
+        title: t('toolbarToast.llmFailGeneric'),
+        error: err,
+        t,
+        // 邮件就在眼前，后端的「没找到」指的是它在 Notion 里还没有页面。
+        detail:
+          asWriteError(err).code === 'E_NOT_FOUND' ? t('toolbarToast.llmFailNotSynced') : undefined
+      })
     } finally {
+      // 失败也会改写分析状态。
+      await queryClient.invalidateQueries({ queryKey: qk.email.ai(internalId) })
       setPending((p) => ({ ...p, llmRun: false }))
     }
   }, [internalId, mailApi, queryClient, t])

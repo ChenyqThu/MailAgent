@@ -374,8 +374,8 @@ export interface EmailApi {
    *  job.* + jobs.get 轮询 (watchResyncJob)。不传 idempotencyKey —— 每次点击
    *  是明确的新意图 (允许重跑同一批)。Throws Error & {code} on enqueue failure。 */
   batchResync(internalIds: number[], opts?: ResyncOpts): Promise<JobEnqueueResult>
-  /** Sprint 5 — open Mail.app reply window (AppleScript). User edits +
-   *  sends in Mail.app; we don't relay the send. */
+  /** 把回复草稿写到应用外：Mail.app 邮件源在 Mail.app 里打开一封回复草稿；
+   *  davmail / outlook_com 把回复全部的草稿存进服务器草稿箱，不打开窗口。网页版没有。 */
   createDraft(opts: CreateDraftOpts): Promise<CreateDraftResult>
   /** F1 — persist a user-edited reply suggestion back to the SQLite SSoT
    *  (POST /email/{id}/reply-suggestion → set_reply_suggestion). The composer's

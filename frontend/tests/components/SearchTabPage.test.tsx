@@ -133,7 +133,7 @@ describe('SearchTabPage — 空态', () => {
     useTabWorkspace.getState().openTab('email', 7, '周报确认')
     useTabWorkspace.getState().openTab('search', SEARCH_TARGET_ID, '新标签页')
     renderPage()
-    expect(screen.getByText('搜索邮件、事项、联系人与日程')).toBeTruthy()
+    expect(screen.getByText(/^搜索邮件、事项.*联系人/).textContent).not.toContain('日程')
     expect(
       screen.getByPlaceholderText('输入关键词，或用 from: has: mailbox: 精确检索')
     ).toBeTruthy()
@@ -154,6 +154,66 @@ describe('SearchTabPage — 空态', () => {
     const state = useTabWorkspace.getState()
     expect(state.active).toBe('email:7')
     expect(state.tabs.some((t) => t.id === SEARCH_TAB_ID)).toBe(true)
+  })
+})
+
+describe('SearchTabPage — 最近关闭与召回列', () => {
+  const input = (): HTMLInputElement =>
+    screen.getByPlaceholderText('输入关键词，或用 from: has: mailbox: 精确检索') as HTMLInputElement
+  const rowsIn = (section: string): string[] =>
+    Array.from(
+      screen.queryByRole('region', { name: section })?.querySelectorAll('button') ?? []
+    ).map((b) => b.textContent ?? '')
+
+  test('开着的标签占满时，被挤掉的标签仍在最前面的「最近关闭」里，第一条带快捷键', () => {
+    const ws = useTabWorkspace.getState()
+    for (let i = 1; i <= 9; i++) ws.openTab('matter', i, `事项 ${i}`)
+    expect(useTabWorkspace.getState().closedStack).toHaveLength(1)
+    renderPage()
+    const closed = rowsIn('最近关闭')
+    expect(closed).toHaveLength(1)
+    expect(closed[0]).toContain('事项 1')
+    expect(closed[0]).toMatch(/T/)
+    expect(rowsIn('最近打开')).toHaveLength(6)
+    const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
+    expect(regions.indexOf('最近关闭')).toBeLessThan(regions.indexOf('最近打开'))
+
+    // 方向键先到「最近关闭」。
+    fireEvent.keyDown(input(), { key: 'ArrowDown' })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(useTabWorkspace.getState().active).toBe('matter:1')
+  })
+
+  test('关掉后又打开的不算关闭；快捷键会打开别的东西时不标在第一行', () => {
+    const ws = useTabWorkspace.getState()
+    ws.openTab('matter', 1, '甲')
+    ws.openTab('matter', 2, '乙')
+    ws.closeTab('matter:1')
+    ws.closeTab('matter:2')
+    ws.openTab('matter', 2, '乙')
+    renderPage()
+    const closed = rowsIn('最近关闭')
+    expect(closed).toHaveLength(1)
+    expect(closed[0]).toContain('甲')
+    expect(closed[0]).not.toMatch(/T/)
+  })
+
+  test('没有历史和已保存的搜索时，左列说明这里会出现什么', () => {
+    renderPage()
+    expect(screen.getByText('搜过的关键词会出现在这里')).toBeTruthy()
+    expect(screen.getByText(/常用的查询会留在这里/)).toBeTruthy()
+    expect(screen.queryByText('—')).toBeNull()
+  })
+
+  test('「保存此搜索」存一次后显示「已保存」，重复保存不产生第二条', () => {
+    renderPage()
+    expect(screen.queryByRole('button', { name: '保存此搜索' })).toBeNull()
+    fireEvent.change(input(), { target: { value: ' 合同 ' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存此搜索' }))
+    expect(useSearchHistory.getState().saved.map((s) => s.query)).toEqual(['合同'])
+    expect(screen.getByText('已保存')).toBeTruthy()
+    useSearchHistory.getState().addSaved('合同', '合同')
+    expect(useSearchHistory.getState().saved).toHaveLength(1)
   })
 })
 
@@ -240,6 +300,54 @@ describe('SearchTabPage — 键盘与失败', () => {
     renderPage()
     expect(screen.getByRole('button', { name: '合同' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /周报确认/ })).toBeTruthy()
+  })
+
+  const settle = (query: string): Promise<unknown> =>
+    waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ query, limit: 50 }), { timeout: 2000 })
+
+  test('输入法选词时的回车不打开结果', async () => {
+    renderPage()
+    fireEvent.change(input(), { target: { value: 'redis' } })
+    await screen.findByText('timeout debug session', { exact: false }, { timeout: 2000 })
+    fireEvent.keyDown(input(), { key: 'Enter', isComposing: true })
+    expect(mockNavigate).not.toHaveBeenCalled()
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+  })
+
+  test('结果还没更新就回车：等当前查询的第一条，不打开上一次的', async () => {
+    renderPage()
+    fireEvent.change(input(), { target: { value: 'redis' } })
+    await screen.findByText('timeout debug session', { exact: false }, { timeout: 2000 })
+    const next = { ...SAMPLE_RESULT, items: [{ ...SAMPLE_RESULT.items[0], internal_id: 202 }] }
+    mockSearch.mockResolvedValue(next)
+    fireEvent.change(input(), { target: { value: 'kafka' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(mockNavigate).not.toHaveBeenCalled()
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1), { timeout: 2000 })
+    expect(useTabWorkspace.getState().active).toBe('email:202')
+  })
+
+  test.each([
+    ['改了输入', () => fireEvent.change(input(), { target: { value: 'kafka2' } })],
+    ['离开输入框', () => fireEvent.blur(input())]
+  ])('等结果期间%s：那次回车作废', async (_name, interrupt) => {
+    renderPage()
+    fireEvent.change(input(), { target: { value: 'kafka' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    interrupt()
+    await settle(input().value)
+    await screen.findAllByText('timeout debug session', { exact: false }, { timeout: 2000 })
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  test('清空输入后马上回车不打开上一次的结果', async () => {
+    renderPage()
+    fireEvent.change(input(), { target: { value: 'redis' } })
+    await screen.findByText('timeout debug session', { exact: false }, { timeout: 2000 })
+    fireEvent.change(input(), { target: { value: '' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 
   test('邮件搜索失败显示「搜索出错了」，重新搜索后恢复', async () => {

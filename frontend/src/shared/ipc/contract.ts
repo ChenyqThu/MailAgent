@@ -4,6 +4,7 @@
 import type {
   AIFields,
   AttachmentMeta,
+  AttachmentOpenResult,
   BodyOpts,
   CalendarExpandOpts,
   CreateDraftOpts,
@@ -136,6 +137,8 @@ export interface IpcInvokeContract {
   'attachment:localPath': { args: [attachmentId: number]; result: string | null }
   'attachment:readDataUrl': { args: [attachmentId: number]; result: string | null }
   'attachment:download': { args: [attachmentId: number]; result: string | null }
+  'attachment:open': { args: [attachmentId: number]; result: AttachmentOpenResult }
+  'attachment:reveal': { args: [attachmentId: number]; result: AttachmentOpenResult }
   'calendar:recurringDiscover': {
     args: [opts?: RecurringDiscoverOpts]
     result: RecurringInviteItem[]

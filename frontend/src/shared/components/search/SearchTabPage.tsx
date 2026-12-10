@@ -10,7 +10,7 @@
 // 结构（300 行上限拆分）：本文件 = 编排（状态接线 / 三路检索 / 激活 / 键盘 / 输入行）；
 //   - SearchRecallColumn —— 左列 336 召回面（最近搜索 + 已保存；🔴 不是装饰，/search
 //     无 NavDomain ⇒ Sidebar 无 DomainPanel，没有它左列边界会从 392 塌到 56）；
-//   - SearchRecentOpens —— 空态「最近打开」（标签工作区自己的数据）；
+//   - SearchRecentOpens —— 空态「最近关闭」「最近打开」（标签工作区自己的数据）；
 //   - SearchResultGroups —— 结果五组（🔴 组序 matter → contact → library → ai → email
 //     = 本文件 flat 键盘序，两侧同步改）。
 //
@@ -25,7 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { AlertTriangle, Search as SearchGlyph, X } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, Search as SearchGlyph, X } from 'lucide-react'
 
 import type { SearchHit } from '@shared/api/types'
 import type { ContactRowDto } from '@shared/api/types/contact'
@@ -52,6 +52,7 @@ import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { extractTerms } from '@shared/lib/highlight_terms'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
+import { desktopMacEnabled } from '@shared/navigation/useNavGates'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useEmailFilter } from '@shared/state/email-filter'
@@ -87,6 +88,8 @@ const DEBOUNCE_MS = 250
 interface FlatEntry {
   /** 重试行：有别的结果时，默认高亮不停在它上面。 */
   retry?: boolean
+  /** 上一次查询留下的行，当前查询的结果还没到。 */
+  stale?: boolean
   run(): void
   /** ⌘⌫ 删除这一行（最近搜索、已保存的搜索）。 */
   remove?(): void
@@ -112,6 +115,7 @@ export function SearchTabPage(): React.ReactElement {
   const history = useSearchHistory((s) => s.history)
   const savedSearches = useSearchHistory((s) => s.saved)
   const removeHistory = useSearchHistory((s) => s.removeHistory)
+  const addSaved = useSearchHistory((s) => s.addSaved)
   const removeSaved = useSearchHistory((s) => s.removeSaved)
   const recents = useRecentOpens()
   // /search 左列跟随邮件域的折叠记忆（Sidebar 在 /search 上回落 mail 域）。
@@ -140,7 +144,10 @@ export function SearchTabPage(): React.ReactElement {
   }, [])
 
   const debouncedRaw = useDebouncedValue(query, DEBOUNCE_MS)
-  const normalised = useMemo(() => debouncedRaw.trim(), [debouncedRaw])
+  const liveQuery = query.trim()
+  // 清空输入立刻回到空态，不等防抖。
+  const normalised = liveQuery === '' ? '' : debouncedRaw.trim()
+  const isSaved = savedSearches.some((saved) => saved.query === liveQuery)
   const queryTerms = useMemo(() => extractTerms(debouncedRaw), [debouncedRaw])
   const hasQuery = normalised.length > 0
 
@@ -370,6 +377,21 @@ export function SearchTabPage(): React.ReactElement {
     [emailFailed, mattersFailed, contactsFailed, libraryFailed]
   )
 
+  const behind = liveQuery !== normalised
+  const stale = {
+    email: behind || searchQ.isPlaceholderData,
+    matter: behind || mattersQ.isPlaceholderData,
+    contact: behind || contactsQ.isPlaceholderData,
+    library: behind || libraryQ.isPlaceholderData
+  }
+  const isSettling =
+    liveQuery !== '' &&
+    (behind ||
+      [searchQ, mattersQ, contactsQ, libraryQ].some(
+        (q) => q.isFetching && (q.data === undefined || q.isPlaceholderData)
+      ))
+
+  const recentRows = useMemo(() => [...recents.closed, ...recents.open], [recents])
   const openRecent = useCallback((entry: RecentEntry): void => {
     openObjectTab(entry.kind, entry.targetId, entry.title)
   }, [])
@@ -377,7 +399,7 @@ export function SearchTabPage(): React.ReactElement {
   const flat: FlatEntry[] = useMemo(() => {
     const out: FlatEntry[] = []
     if (!hasQuery) {
-      for (const entry of recents) out.push({ run: () => openRecent(entry) })
+      for (const entry of recentRows) out.push({ run: () => openRecent(entry) })
       if (recallHidden) return out
       for (const q of history) {
         out.push({ run: () => setQuery(q), remove: () => removeHistory(q) })
@@ -388,18 +410,24 @@ export function SearchTabPage(): React.ReactElement {
       return out
     }
     if (failed.matter) out.push({ retry: true, run: () => retry('matter') })
-    for (const matter of visibleMatterHits) out.push({ run: () => activateMatter(matter) })
+    for (const matter of visibleMatterHits) {
+      out.push({ stale: stale.matter, run: () => activateMatter(matter) })
+    }
     if (failed.contact) out.push({ retry: true, run: () => retry('contact') })
-    for (const contact of visibleContactHits) out.push({ run: () => activateContact(contact) })
+    for (const contact of visibleContactHits) {
+      out.push({ stale: stale.contact, run: () => activateContact(contact) })
+    }
     if (failed.library) out.push({ retry: true, run: () => retry('library') })
-    for (const file of libraryHits) out.push({ run: () => activateLibraryFile(file.id) })
+    for (const file of libraryHits) {
+      out.push({ stale: stale.library, run: () => activateLibraryFile(file.id) })
+    }
     for (const h of aiHits) out.push({ run: () => activateHit(h) })
     if (failed.email) out.push({ retry: true, run: () => retry('email') })
-    for (const h of dedupedHits) out.push({ run: () => activateHit(h) })
+    for (const h of dedupedHits) out.push({ stale: stale.email, run: () => activateHit(h) })
     return out
   }, [
     hasQuery,
-    recents,
+    recentRows,
     recallHidden,
     history,
     savedSearches,
@@ -408,6 +436,10 @@ export function SearchTabPage(): React.ReactElement {
     removeHistory,
     removeSaved,
     failed,
+    stale.email,
+    stale.matter,
+    stale.contact,
+    stale.library,
     retry,
     visibleMatterHits,
     visibleContactHits,
@@ -433,8 +465,31 @@ export function SearchTabPage(): React.ReactElement {
     setPicked(flatIdx - FLAT_BASE)
   }, [])
 
+  // 输入后马上回车时，当前查询的结果可能还没到，高亮的是上一次的行。先记下这次回车，等结果
+  // 到了再执行；期间改了输入、动了方向键或离开输入框就作废。
+  const pendingEnterRef = useRef<string | null>(null)
+  const highlighted: FlatEntry | undefined = flat[highlight]
+  const awaitingResults =
+    isSettling &&
+    picked === null &&
+    (!highlighted || highlighted.stale === true || highlighted.retry === true)
+
+  useEffect(() => {
+    if (pendingEnterRef.current === null) return
+    if (pendingEnterRef.current !== query || picked !== null) {
+      pendingEnterRef.current = null
+      return
+    }
+    if (awaitingResults) return
+    pendingEnterRef.current = null
+    if (highlighted && !highlighted.retry) highlighted.run()
+  }, [query, picked, awaitingResults, highlighted])
+
   const onInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>): void => {
+      // 输入法选词时的回车和方向键归输入法。
+      if (e.nativeEvent.isComposing) return
+      pendingEnterRef.current = null
       if (e.key === 'ArrowDown') {
         e.preventDefault()
         if (flat.length > 0) setPicked((highlight + 1) % flat.length)
@@ -446,7 +501,7 @@ export function SearchTabPage(): React.ReactElement {
         return
       }
       const mod = usesCommandKey() ? e.metaKey : e.ctrlKey
-      const remove = flat[highlight]?.remove
+      const remove = highlighted?.remove
       if (e.key === 'Backspace' && mod && query === '' && remove) {
         e.preventDefault()
         remove()
@@ -458,10 +513,14 @@ export function SearchTabPage(): React.ReactElement {
           void runAiSearch()
           return
         }
-        flat[highlight]?.run()
+        if (awaitingResults) {
+          pendingEnterRef.current = query
+          return
+        }
+        highlighted?.run()
       }
     },
-    [flat, highlight, query, runAiSearch]
+    [flat, highlight, highlighted, awaitingResults, query, runAiSearch]
   )
 
   // store.setQuery 自带「清 AI 态 + abort 在途 run」（palette onChange 同规则）。
@@ -479,6 +538,12 @@ export function SearchTabPage(): React.ReactElement {
     },
     [setQuery]
   )
+
+  const saveSearch = useCallback((): void => {
+    addSaved(liveQuery, liveQuery)
+    toastSuccess(t('palette.saved.savedToast'))
+    inputRef.current?.focus()
+  }, [addSaved, liveQuery, t])
 
   const onAiChip = useCallback((): void => {
     if (query.trim().length === 0) {
@@ -501,7 +566,9 @@ export function SearchTabPage(): React.ReactElement {
           setQuery(q)
           focusInput()
         }}
-        highlight={hasQuery || highlight < recents.length ? -1 : highlight - recents.length}
+        highlight={
+          hasQuery || highlight < recentRows.length ? -1 : highlight - recentRows.length
+        }
         onRemoved={focusInput}
         hidden={recallHidden}
       />
@@ -516,7 +583,9 @@ export function SearchTabPage(): React.ReactElement {
         >
           <div className="mb-6 flex items-center justify-center gap-2.5 text-aux text-ink-fg-2">
             <SearchGlyph size={16} strokeWidth={1.7} aria-hidden />
-            <span>{t('searchTab.slogan')}</span>
+            <span>
+              {t(desktopMacEnabled() ? 'searchTab.slogan' : 'searchTab.sloganNoLibrary')}
+            </span>
           </div>
 
           <div className="flex h-12 items-center gap-3 rounded-xl border border-ink-fg/[0.16] bg-ink-fg/[0.05] px-4 focus-within:border-ink-fg/25">
@@ -532,12 +601,28 @@ export function SearchTabPage(): React.ReactElement {
               value={query}
               onChange={onInputChange}
               onKeyDown={onInputKeyDown}
+              onBlur={() => {
+                pendingEnterRef.current = null
+              }}
               placeholder={t('searchTab.placeholder')}
               autoComplete="off"
               spellCheck={false}
               aria-label={t('tabs.searchTitle')}
               className="min-w-0 flex-1 bg-transparent text-[15px] text-ink-fg outline-none placeholder:text-ink-fg-2"
             />
+            {liveQuery !== '' &&
+              (isSaved ? (
+                <span className="shrink-0 text-meta text-ink-fg-2">{t('palette.saved.saved')}</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={saveSearch}
+                  className="flex shrink-0 items-center gap-1 text-meta text-ink-fg-2 transition hover:text-ink-fg"
+                >
+                  <BookmarkPlus size={13} strokeWidth={2} className="shrink-0" aria-hidden />
+                  {t('palette.saved.save')}
+                </button>
+              ))}
             <Kbd
               shortcut="commandPalette"
               className="flex h-[22px] shrink-0 items-center rounded-[5px] border border-ink-border px-1.5 font-mono text-micro text-ink-fg-2"

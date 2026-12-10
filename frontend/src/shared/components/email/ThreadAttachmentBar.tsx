@@ -18,29 +18,48 @@
 //   - image originals ≤ THUMBNAIL_MAX_BYTES show a real thumbnail (the first
 //     THUMBNAIL_RENDER_LIMIT of them, to bound the readDataUrl fan-out); larger
 //     images / the rest / non-images show a type icon and read on preview-click;
-//   - each card labels its source (sender · relative time), jumps to that
-//     message on click, and offers persistent preview (lightbox) + download.
+//   - each card labels its source (sender · relative time) and offers persistent
+//     preview (lightbox) / open / download plus a "More" menu. Clicking a card
+//     from an earlier message jumps to that message; clicking one of the open
+//     message's own cards opens the file itself.
 //
-// Pure frontend: reuses the existing attachment IPC surface only.
+// This is the only place the open message's attachments appear, so the strip
+// starts expanded when it has any.
 
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Eye, Paperclip } from 'lucide-react'
+import {
+  Download,
+  ExternalLink,
+  Eye,
+  FileDown,
+  FolderOpen,
+  LibraryBig,
+  Paperclip
+} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
+import { useLibraryFileActions } from '@shared/components/library/useLibraryFileActions'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { isAttachmentOpenBlocked } from '@shared/lib/attachmentOpenPolicy'
+import { isWebBuild } from '@shared/lib/buildTarget'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { formatFileSize, formatRelativeTime } from '@shared/format'
 import { parseSender } from '@shared/lib/mail_parse'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 import type { EmailDetail } from '@shared/api/types'
 
 import { ImageLightbox } from './EmailBodyFrame'
 import {
+  attachmentTypeLabel,
   canPreviewImage,
   isImageAttachment,
   pickIconTone,
@@ -65,9 +84,8 @@ interface CardItem {
   sourceId: number
 }
 
-// Same "real attachment" filter AttachmentList uses (non-inline, not a
-// docx→PDF / xlsx→CSV derived row) so the strip and the per-message list agree
-// on what's a user-facing attachment.
+// A user-facing attachment: non-inline, and not a docx→PDF / xlsx→CSV derived
+// row (those are offered from the original's "More" menu).
 function isVisibleAttachment(a: Attachment): boolean {
   return !a.is_inline && (a.derived_from === null || a.derived_from === undefined)
 }
@@ -133,16 +151,22 @@ export function ThreadAttachmentBar({
   const bodyId = useId()
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
   const [thumbFailed, setThumbFailed] = useState<ReadonlySet<number>>(() => new Set())
-  // Collapsed by default — the strip is a discoverability affordance, not the
-  // main event, and collapsing keeps it (and its thumbnail reads) out of the way
-  // until asked for. Re-collapses when the user moves to another message
-  // (render-phase reset per React docs — no effect, no cascading-render lint).
-  const [expanded, setExpanded] = useState(false)
+  // Expanded when the open message has attachments of its own. With only older
+  // replies' files the strip is a discoverability affordance, so it (and its
+  // thumbnail reads) stays out of the way until asked for. Reset when the user
+  // moves to another message (render-phase reset per React docs — no effect, no
+  // cascading-render lint).
+  const hasOwn = activeAttachments.some(isVisibleAttachment)
+  const [expanded, setExpanded] = useState(hasOwn)
   const [expandedFor, setExpandedFor] = useState(activeInternalId)
   if (activeInternalId !== expandedFor) {
     setExpandedFor(activeInternalId)
-    setExpanded(false)
+    setExpanded(hasOwn)
   }
+  const titleClass = useCjkMonoSwap('text-meta font-mono uppercase')
+  const libraryActions = useLibraryFileActions()
+  // 网页版拿不到本机文件，只有预览和下载。
+  const canOpen = !isWebBuild()
 
   // Thread members. `EmailMeta` carries no attachment info (research §2), so the
   // list only tells us WHICH siblings to probe, plus their sender/date for the
@@ -228,6 +252,17 @@ export function ThreadAttachmentBar({
     })
   }, [activeAttachments, activeInternalId, siblingIds, siblingAttQueries, sourceById])
 
+  const derivedByParent = useMemo(() => {
+    const map = new Map<number, Attachment[]>()
+    for (const list of [activeAttachments, ...siblingAttQueries.map((q) => q.data ?? [])]) {
+      for (const a of list) {
+        if (typeof a.derived_from !== 'number') continue
+        map.set(a.derived_from, [...(map.get(a.derived_from) ?? []), a])
+      }
+    }
+    return map
+  }, [activeAttachments, siblingAttQueries])
+
   // Thumbnails for the first N image originals under the cap (M3 — bound the
   // readDataUrl fan-out). The rest keep the type icon; preview still reads on
   // demand. `readDataUrlOrThrow` makes a null read a retryable error, not a
@@ -263,28 +298,73 @@ export function ThreadAttachmentBar({
     return m
   }, [thumbTargets, thumbQueries])
 
-  // Returns whether the save succeeded so bulk download can summarise. `silent`
-  // suppresses the per-file success toast during "Download all" (one summary
-  // toast instead of N).
-  const download = useCallback(
-    async (id: number, opts?: { silent?: boolean }): Promise<boolean> => {
+  // 连点时只处理第一下，免得往「下载」文件夹里存两份。
+  const openingRef = useRef(new Set<number>())
+  const openInSystem = useCallback(
+    async (a: Attachment, action: 'open' | 'reveal'): Promise<void> => {
+      if (openingRef.current.has(a.id)) return
+      openingRef.current.add(a.id)
+      const failed = (error: unknown): void => {
+        const key = action === 'open' ? 'openFailed' : 'revealFailed'
+        toastFailure({
+          title: t(`emailDetail.attachmentBar.${key}`, { name: a.filename }),
+          error,
+          t
+        })
+      }
       try {
-        const target = await mailApi.attachment.download(id)
-        if (target === null) {
+        const result = await mailApi.attachment[action](a.id)
+        if (result.ok) {
+          if (result.newlySaved && action === 'open') {
+            toastSuccess(t('emailDetail.attachmentBar.savedTo', { name: result.filename }))
+          }
+        } else if (result.code === 'E_BLOCKED_TYPE') {
+          toastError(t('emailDetail.attachmentBar.openBlocked'))
+        } else if (result.code === 'E_NOT_FOUND') {
           toastError(t('emailDetail.attachmentBar.missing'))
-          return false
+        } else {
+          failed(result)
         }
-        if (!opts?.silent) {
-          const basename = target.split('/').pop() ?? target
-          toastSuccess(t('emailDetail.attachmentBar.savedTo', { name: basename }))
-        }
-        return true
       } catch (err) {
-        toastError(errorMessage(err))
-        return false
+        failed(err)
+      } finally {
+        openingRef.current.delete(a.id)
       }
     },
     [mailApi, t]
+  )
+
+  const download = useCallback(
+    async (a: Attachment): Promise<void> => {
+      try {
+        const target = await mailApi.attachment.download(a.id)
+        if (target === null) {
+          toastError(t('emailDetail.attachmentBar.missing'))
+          return
+        }
+        const action = isAttachmentOpenBlocked(a.filename) ? 'reveal' : 'open'
+        useToastStore.getState().push({
+          variant: 'success',
+          title: t('emailDetail.attachmentBar.savedTo', {
+            name: target.split(/[\\/]/).pop() ?? target
+          }),
+          ttlMs: 5000,
+          action: canOpen
+            ? {
+                label: t(`emailDetail.attachmentBar.${action}`),
+                onClick: () => void openInSystem(a, action)
+              }
+            : undefined
+        })
+      } catch (err) {
+        toastFailure({
+          title: t('emailDetail.attachmentBar.downloadFailed', { name: a.filename }),
+          error: err,
+          t
+        })
+      }
+    },
+    [canOpen, mailApi, openInSystem, t]
   )
 
   const preview = useCallback(
@@ -365,13 +445,17 @@ export function ThreadAttachmentBar({
       }
     })
     // Sequential: keeps the ~/Downloads collision-rename deterministic; there's
-    // no bulk/zip IPC. Silent per file → one summary toast, not N.
+    // no bulk/zip IPC. One summary toast, not one per file.
     let saved = 0
     for (const id of ids) {
-      if (await download(id, { silent: true })) saved += 1
+      const target = await mailApi.attachment.download(id).catch(() => null)
+      if (target !== null) saved += 1
     }
-    if (failed || saved < ids.length) toastError(t('emailDetail.attachmentBar.partialFailed'))
-    else if (saved > 0) toastSuccess(t('emailDetail.attachmentBar.savedAll', { n: saved }))
+    if (failed) toastError(t('emailDetail.attachmentBar.partialFailed'))
+    if (saved < ids.length) {
+      toastError(t('emailDetail.attachmentBar.downloadAllFailed', { n: ids.length - saved }))
+    } else if (!failed && saved > 0)
+      toastSuccess(t('emailDetail.attachmentBar.savedAll', { n: saved }))
   }, [
     siblingIds,
     threadEnabled,
@@ -381,9 +465,39 @@ export function ThreadAttachmentBar({
     activeInternalId,
     activeDate,
     activeAttachments,
-    download,
     t
   ])
+
+  const moreItems = (a: Attachment): PopmenuItem[] => [
+    ...(canOpen
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'reveal',
+            label: t('emailDetail.attachmentBar.reveal'),
+            icon: <FolderOpen size={13} />,
+            onSelect: () => void openInSystem(a, 'reveal')
+          }
+        ]
+      : []),
+    ...(derivedByParent.get(a.id) ?? []).map((d) => ({
+      kind: 'action' as const,
+      id: `derived-${d.id}`,
+      label: t('emailDetail.attachmentBar.downloadDerived', {
+        format: (d.derived_format ?? 'pdf').toUpperCase(),
+        size: d.size_bytes != null ? formatFileSize(d.size_bytes) : '—'
+      }),
+      icon: <FileDown size={13} />,
+      onSelect: () => void download(d)
+    })),
+    {
+      kind: 'action',
+      id: 'keep',
+      label: t('library.actions.keepToLibrary'),
+      icon: <LibraryBig size={13} />,
+      onSelect: () => libraryActions.keepAttachment({ attachmentId: a.id, filename: a.filename })
+    }
+  ]
 
   if (cards.length === 0) return null
 
@@ -419,7 +533,7 @@ export function ThreadAttachmentBar({
           <CollapseChevron expanded={expanded} className="text-ink-fg-3" />
           <Paperclip size={13} strokeWidth={2} className="text-ink-fg-2 shrink-0" />
           <span
-            className="text-meta font-mono uppercase text-ink-fg-1 truncate"
+            className={cn(titleClass, 'text-ink-fg-1 truncate')}
             style={{ letterSpacing: '0.06em' }}
           >
             {t('emailDetail.attachmentBar.title')} · {cards.length}
@@ -465,6 +579,13 @@ export function ThreadAttachmentBar({
             // cards aren't selectable; reusing it would blur the vocabulary.
             // Past cards keep their existing neutral treatment untouched.
             const isActiveSource = c.sourceId === activeInternalId
+            const typeLabel = attachmentTypeLabel(a, t)
+            const sizeLabel = a.size_bytes != null ? formatFileSize(a.size_bytes) : '—'
+            const openFile = (): void => {
+              if (isImage) void preview(a)
+              else if (canOpen) void openInSystem(a, 'open')
+              else void download(a)
+            }
             return (
               <div
                 key={`${c.sourceId}-${a.id}`}
@@ -478,66 +599,82 @@ export function ThreadAttachmentBar({
                   isActiveSource ? 'border-coral/45' : 'border-ink-border'
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => setActive(c.sourceId, { navTarget: true })}
-                  title={a.filename}
-                  className={cn(
-                    'flex flex-col text-left w-full',
-                    'hover:bg-ink-4 transition-colors duration-fast'
-                  )}
+                <HoverTip
+                  text={`${a.filename}\n${typeLabel} · ${sizeLabel}`}
+                  side="bottom"
+                  portal
+                  className="w-full min-w-0"
                 >
-                  {/* h-14 (56px): enough to recognise a thumbnail, ~30% of the
-                      old 80px card height reclaimed. */}
-                  <div className="h-14 w-full bg-ink-1/60 grid place-items-center overflow-hidden">
-                    {thumbUrl ? (
-                      <img
-                        src={thumbUrl}
-                        alt=""
-                        loading="lazy"
-                        onError={() =>
-                          setThumbFailed((prev) => {
-                            const next = new Set(prev)
-                            next.add(a.id)
-                            return next
-                          })
-                        }
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div
-                        className={cn(
-                          'w-8 h-8 rounded-md grid place-items-center border',
-                          tone.bg,
-                          tone.border
-                        )}
-                      >
-                        <I size={16} strokeWidth={2} className={tone.text} />
-                      </div>
+                  <button
+                    type="button"
+                    onClick={
+                      isActiveSource ? openFile : () => setActive(c.sourceId, { navTarget: true })
+                    }
+                    className={cn(
+                      'flex flex-col text-left w-full min-w-0',
+                      'hover:bg-ink-4 transition-colors duration-fast'
                     )}
-                  </div>
-                  <div className="px-2 pt-1">
-                    <div className="text-aux text-ink-fg font-medium truncate">{a.filename}</div>
-                    <div className="text-meta font-mono text-ink-fg-2 tabular-nums truncate">
-                      {a.size_bytes != null ? formatFileSize(a.size_bytes) : '—'}
+                  >
+                    {/* h-14 (56px): enough to recognise a thumbnail, ~30% of the
+                      old 80px card height reclaimed. */}
+                    <div className="h-14 w-full bg-ink-1/60 grid place-items-center overflow-hidden">
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt=""
+                          loading="lazy"
+                          onError={() =>
+                            setThumbFailed((prev) => {
+                              const next = new Set(prev)
+                              next.add(a.id)
+                              return next
+                            })
+                          }
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div
+                          className={cn(
+                            'w-8 h-8 rounded-md grid place-items-center border',
+                            tone.bg,
+                            tone.border
+                          )}
+                        >
+                          <I size={16} strokeWidth={2} className={tone.text} />
+                        </div>
+                      )}
                     </div>
-                    {/* Source line. For the open message, sender · date is
+                    <div className="w-full px-2 pt-1">
+                      <div
+                        data-testid="attachment-name"
+                        className="text-aux text-ink-fg font-medium truncate"
+                      >
+                        {a.filename}
+                      </div>
+                      <div className="flex text-meta text-ink-fg-2">
+                        <span className="truncate">{typeLabel}</span>
+                        <span className="shrink-0 whitespace-pre font-mono tabular-nums">
+                          {` · ${sizeLabel}`}
+                        </span>
+                      </div>
+                      {/* Source line. For the open message, sender · date is
                       redundant (the detail header right above already shows
                       From / Date), so it's replaced by the explicit marker. */}
-                    {isActiveSource ? (
-                      <div className="mt-0.5 text-meta text-coral truncate">
-                        {t('emailDetail.attachmentBar.thisMessage')}
-                      </div>
-                    ) : (
-                      src && (
-                        <div className="mt-0.5 text-meta text-ink-fg-3 truncate">
-                          {src.label}
-                          {src.date && <span> · {formatRelativeTime(src.date)}</span>}
+                      {isActiveSource ? (
+                        <div className="mt-0.5 text-meta text-coral truncate">
+                          {t('emailDetail.attachmentBar.thisMessage')}
                         </div>
-                      )
-                    )}
-                  </div>
-                </button>
+                      ) : (
+                        src && (
+                          <div className="mt-0.5 text-meta text-ink-fg-3 truncate">
+                            {src.label}
+                            {src.date && <span> · {formatRelativeTime(src.date)}</span>}
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </button>
+                </HoverTip>
                 {/* Buttons stay w-6/h-6 (24px) — compaction must not shrink the
                   hit area below the a11y floor. */}
                 <div className="flex items-center gap-0.5 px-1.5 pb-1 pt-0.5">
@@ -556,11 +693,26 @@ export function ThreadAttachmentBar({
                       <Eye size={13} strokeWidth={2} />
                     </button>
                   )}
+                  {canOpen && (
+                    <button
+                      type="button"
+                      aria-label={t('emailDetail.attachmentBar.open')}
+                      title={t('emailDetail.attachmentBar.open')}
+                      onClick={() => void openInSystem(a, 'open')}
+                      className={cn(
+                        'grid place-items-center w-6 h-6 rounded cursor-pointer',
+                        'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
+                        'transition-colors duration-fast'
+                      )}
+                    >
+                      <ExternalLink size={13} strokeWidth={2} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={t('emailDetail.attachmentBar.download')}
                     title={t('emailDetail.attachmentBar.download')}
-                    onClick={() => void download(a.id)}
+                    onClick={() => void download(a)}
                     className={cn(
                       'grid place-items-center w-6 h-6 rounded cursor-pointer',
                       'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
@@ -569,12 +721,20 @@ export function ThreadAttachmentBar({
                   >
                     <Download size={13} strokeWidth={2} />
                   </button>
+                  <OverflowMenu
+                    label={t('emailDetail.attachmentBar.moreFor', { name: a.filename })}
+                    items={moreItems(a)}
+                    width={248}
+                    className="h-6 w-6 rounded text-ink-fg-3"
+                  />
                 </div>
               </div>
             )
           })}
         </div>
       </CollapsibleRegion>
+
+      {libraryActions.dialogs}
 
       {previewSrc !== null && (
         <ImageLightbox src={previewSrc} onClose={() => setPreviewSrc(null)} />

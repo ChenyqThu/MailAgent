@@ -59,7 +59,7 @@
       "selectAll": "All",
       "clearLink": "Clear",
       "title": "Filter by",
-      "flagMark": "Marked",
+      "flagMark": "Flag",
       "done": "Done",
       "toMe": "Addressed to me",
       "hasAttach": "Has attachments"
@@ -108,8 +108,14 @@
     "viewSourceBlocked": "View source · awaiting Sprint 14 wiring of `mailagent debug email-source`",
     "moreProps": "{n, plural, =1 {1 more property} other {# more properties}}",
     "fewerProps": "Fewer properties",
-    "more": "more",
-    "less": "less",
+    "more": "Show more",
+    "less": "Show less",
+    "meta": {
+      "from": "From",
+      "to": "To",
+      "cc": "Cc",
+      "date": "Date"
+    },
     "bodyPreviewTruncated": "This message is large, so only a preview is shown.",
     "bodyShowFull": "Show full message",
     "bodyLoadingFull": "Loading…",
@@ -146,8 +152,32 @@
       "loading": "Loading…",
       "preview": "Preview",
       "download": "Download",
-      "savedTo": "Saved to ~/Downloads/{name}",
-      "savedAll": "Saved {n, plural, =1 {1 attachment} other {# attachments}} to ~/Downloads",
+      "open": "Open",
+      "reveal": "Show in folder",
+      "downloadDerived": "Download converted {format} ({size})",
+      "moreFor": "More actions for {name}",
+      "savedTo": "Saved to Downloads: {name}",
+      "savedAll": "Saved {n, plural, =1 {1 attachment} other {# attachments}} to Downloads",
+      "openBlocked": "For your safety, this type of file can't be opened directly. Download it first, then open it from Downloads if you trust the sender.",
+      "openFailed": "Couldn't open “{name}”",
+      "revealFailed": "Couldn't show “{name}” in its folder",
+      "downloadFailed": "Couldn't download “{name}”",
+      "downloadAllFailed": "{n, plural, =1 {1 attachment} other {# attachments}} couldn't be downloaded",
+      "type": {
+        "pdf": "PDF",
+        "word": "Word document",
+        "excel": "Excel spreadsheet",
+        "powerpoint": "PowerPoint",
+        "image": "Image",
+        "video": "Video",
+        "audio": "Audio",
+        "archive": "Archive",
+        "text": "Text",
+        "web": "Web page",
+        "calendar": "Calendar invite",
+        "email": "Email message",
+        "unknown": "File"
+      },
       "missing": "Attachment file is missing on disk.",
       "previewFailed": "Couldn't load preview.",
       "tooLarge": "File too large to preview — download instead.",
@@ -157,7 +187,7 @@
   "emailRow": {
     "unknownSender": "(unknown sender)",
     "noSubject": "(no subject)",
-    "togglePin": "Toggle pin",
+    "togglePin": "Pin / unpin",
     "important": "Important",
     "syncFailed": "SYNC FAILED",
     "new": "NEW",
@@ -167,18 +197,41 @@
   },
   "ai": {
     "compose": "Draft reply",
+    "fields": {
+      "title": "AI analysis",
+      "summary": "Summary",
+      "replySuggestion": "Suggested reply",
+      "priority": "Priority",
+      "action": "Action",
+      "senderPriority": "Sender priority",
+      "category": "Category",
+      "project": "Project",
+      "urgencyReason": "Urgency reason",
+      "empty": "Not analyzed yet",
+      "status": {
+        "failed": "AI couldn't analyze this message",
+        "retrying": "Analysis failed. It will retry automatically.",
+        "pending": "Analyzing…",
+        "reviewed": "Analyzed"
+      },
+      "analyze": "Analyze",
+      "reanalyze": "Re-analyze"
+    },
     "replySuggestion": {
       "collapse": "Collapse",
       "expand": "Expand",
       "edit": "Edit",
       "save": "Save",
       "cancel": "Cancel",
-      "craft": "Craft Draft",
-      "crafting": "Crafting…",
+      "craft": "Reply with this",
+      "openInMailApp": "New draft in Mail.app",
+      "saveToDrafts": "Save to Drafts",
+      "savedToDrafts": "Saved to Drafts",
       "copy": "Copy",
       "copied": "Copied",
+      "copyFail": "Couldn't copy. Select the text and copy it manually.",
       "editedTag": "edited",
-      "saveFail": "Couldn't save to server — edit kept locally"
+      "saveFail": "Couldn't save your changes to the suggested reply"
     }
   },
   "toolbar": {
@@ -198,14 +251,14 @@
     "markDone": "Mark as done",
     "togglePin": "Pin",
     "important": "Important",
-    "importantHint": "Sender-marked importance (Importance / X-Priority) · read-only",
+    "importantHint": "The sender marked this message as important (display only)",
     "archive": "Archive",
     "archiveBlocked": "Archiving isn't available with the Mail.app mail source. Use “Mark as done” instead.",
     "resync": "Resync Notion",
     "resyncPending": "Resyncing…",
-    "llmRun": "Re-run AI",
+    "llmRun": "Re-analyze",
     "followupAgent": "Create follow-up Agent for this thread",
-    "llmRunPending": "AI processing…",
+    "llmRunPending": "Analyzing…",
     "openNotion": "Open in Notion",
     "matters": "Matters",
     "mattersLinked": "In matters",
@@ -396,28 +449,30 @@
   },
   "toolbarToast": {
     "draftOk": "Mail.app reply draft opened",
-    "draftFailNoBin": "MAIL_ACCOUNT_NAME not set",
-    "draftFailAuto": "macOS automation denied — open Settings → Privacy → Automation",
-    "draftFailMail": "Mail.app refused — make sure Mail is open",
-    "draftFailGeneric": "Draft creation failed",
+    "draftFailNoBin": "The Mail.app account isn't set. Add it in Settings, then retry.",
+    "draftFailAuto": "macOS isn't letting MailAgent control Mail.app. Allow it in System Settings → Privacy & Security → Automation.",
+    "draftFailMail": "Mail.app didn't respond. Make sure it's open, then try again.",
+    "draftFailGeneric": "Couldn't create the draft",
     "resyncOk": "Resynced to Notion",
-    "resyncOkDry": "Dry-run OK — nothing written",
-    "resyncFailAuth": "CLI API key not configured — set it in Settings",
-    "resyncFailPm2": "mail-sync is running — stop it before retrying",
+    "resyncOkDry": "Dry run finished. Nothing was written.",
+    "resyncFailAuth": "The access key needed for resync isn't set. Add it in Settings, then retry.",
+    "resyncFailPm2": "Background mail sync is running, so resync can't start yet. Try again after it finishes.",
     "resyncFailGeneric": "Resync failed",
     "archiveOk": "Archived",
     "archiveFail": "Archive failed",
     "markDoneOk": "Marked as done",
     "updateFail": "Couldn't update email status. Your change was undone.",
-    "llmOk": "AI re-run complete",
-    "llmOkDry": "Dry-run OK — nothing written",
-    "llmFailGeneric": "AI re-run failed"
+    "pinFail": "Couldn't update pin. Try again later.",
+    "llmOk": "Analysis finished",
+    "llmOkDry": "Dry run finished. Nothing was written.",
+    "llmFailGeneric": "Couldn't analyze this message",
+    "llmFailNotSynced": "This message hasn't synced to Notion yet. Try again after it syncs."
   },
   "toolbarConfirm": {
-    "resyncTitle": "Confirm Notion resync?",
-    "resyncBody": "This will overwrite the Notion page. Run --dry-run first, or push directly?",
-    "resyncDry": "Dry-run",
-    "resyncReal": "Push directly",
+    "resyncTitle": "Resync to Notion?",
+    "resyncBody": "Resyncing overwrites the Notion page with this email's current content. Do a dry run first to preview the changes (nothing is written), or resync now.",
+    "resyncDry": "Dry run (no changes)",
+    "resyncReal": "Overwrite Notion page",
     "cancel": "Cancel"
   },
   "batchbar": {
@@ -425,7 +480,7 @@
     "selection": "{n, plural, =1 {1 selected} other {# selected}}",
     "selectAll": "Select {n} loaded",
     "clear": "Clear",
-    "aiClassify": "AI Classify",
+    "aiClassify": "Re-analyze",
     "aiDraft": "AI Draft Reply",
     "translate": "Translate",
     "markRead": "Mark as read",
@@ -439,7 +494,7 @@
   },
   "batchToast": {
     "running": "{op}: {done}/{total}",
-    "ok": "{op}: {n} done",
+    "ok": "{op}: {n, plural, =1 {1 message} other {# messages}} updated",
     "partial": "{op}: {done}/{total} done, {failed} failed",
     "notFound": "{n, plural, =1 {1 email} other {# emails}} not found. They may have been moved or deleted.",
     "cancelled": "{op}: cancelled ({done}/{total} done)",
@@ -477,7 +532,7 @@
     "showOriginal": "Show original",
     "showTranslation": "Show translation",
     "retranslate": "Re-translate",
-    "noKey": "LLM API Key not configured — set it in Settings",
+    "noKey": "The AI service key isn't set. Add it in Settings, then retry.",
     "noBody": "No body to translate",
     "banner": "AI translation · for reference only",
     "inlineCta": "Translate this email to Chinese"
@@ -554,12 +609,16 @@
     }
   },
   "searchTab": {
-    "slogan": "Search mail, matters, contacts and events",
+    "slogan": "Search mail, matters, contacts and files",
+    "sloganNoLibrary": "Search mail, matters and contacts",
     "placeholder": "Type keywords, or refine with from: has: mailbox:",
     "hintAi": "✦ AI deep search",
+    "recentlyClosed": "Recently closed",
     "recents": "Recently opened",
     "recentSearches": "Recent searches",
+    "recentSearchesEmpty": "Your recent searches will show up here",
     "savedSearches": "Saved searches",
+    "savedSearchesEmpty": "Use “Save search” above the results to keep frequent queries here",
     "metaEmail": "Email",
     "metaMatter": "Matter"
   },
@@ -571,7 +630,7 @@
       "triggerButton": "Start initial sign-in"
     },
     "dialog": {
-      "title": "Re-authenticate DavMail",
+      "title": "Re-authenticate your Exchange account",
       "description": "Your organization requires signing in again every 30 days. Sign in in your browser, then paste the callback address here to restore mail sync.",
       "openLogin": "Open sign-in page in browser",
       "reopenLogin": "Open sign-in page again",
@@ -601,12 +660,12 @@
     },
     "entry": {
       "button": "Re-authenticate",
-      "accountsLabel": "DavMail sign-in"
+      "accountsLabel": "Exchange account sign-in"
     },
     "card": {
       "authTitle": "Sign-in expiry",
       "lastRefresh": "Last refreshed: {time}",
-      "oauthErrorHint": "Sign-in may have expired. Re-authenticate to restore it, or switch back to the applescript backend."
+      "oauthErrorHint": "Sign-in may have expired. Re-authenticate to restore it, or switch the mail source back to Mail.app."
     }
   }
 }

@@ -10,6 +10,7 @@ import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 import { Briefcase, Mail, Paperclip, Plus } from 'lucide-react'
 
 import { Kbd } from '@shared/components/ui/Kbd'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 import { parseSender } from '@shared/lib/mail_parse'
@@ -22,13 +23,6 @@ import { MatterLinkPopover } from '@shared/components/matters/MatterLinkPopover'
 // types match without an `as const` cast (which would mark them readonly).
 const SNIPPET_PURIFY: DOMPurifyConfig = { ALLOWED_TAGS: ['mark'], ALLOWED_ATTR: [] }
 
-const PRIORITY_LABEL: Record<AIPriority, string> = {
-  critical: 'CRITICAL',
-  urgent: 'URGENT',
-  important: 'IMPORTANT',
-  normal: 'NORMAL',
-  low: 'LOW'
-}
 const PRIORITY_CLASS: Record<AIPriority, string> = {
   critical: 'text-crit bg-crit/15 border-crit/30',
   urgent: 'text-urg bg-urg/15 border-urg/30',
@@ -66,6 +60,10 @@ export function EmailHitRow({
   matterLinks
 }: EmailHitRowProps): React.ReactElement {
   const { t } = useTranslation()
+  const priorityClass = useCjkMonoSwap(
+    'text-[10px] font-mono uppercase tracking-wide',
+    'text-micro'
+  )
   const [matterPopoverOpen, setMatterPopoverOpen] = useState(false)
   // 弹层 portal 到 body（结果列表本身是滚动裁剪容器），这个容器是它的定位锚点。
   const matterAnchorRef = useRef<HTMLDivElement>(null)
@@ -124,11 +122,12 @@ export function EmailHitRow({
               className={cn(
                 // badge 收紧 — 与 Sidebar count pill 同档 (px-1 py-px text-[10px]
                 // rounded-[3px]); 旧 px-1.5 py-0.5 text-micro 视觉偏大 (用户反馈)。
-                'text-[10px] leading-none font-mono uppercase tracking-wide px-1 py-px rounded-[3px] border shrink-0',
+                'leading-none px-1 py-px rounded-[3px] border shrink-0',
+                priorityClass,
                 PRIORITY_CLASS[hit.ai_priority]
               )}
             >
-              {PRIORITY_LABEL[hit.ai_priority]}
+              {t(`list.priority.${hit.ai_priority}`)}
             </span>
           )}
           {time && (

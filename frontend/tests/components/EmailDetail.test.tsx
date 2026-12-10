@@ -196,3 +196,43 @@ describe('EmailDetail — draft-edit 在 replace 删行后的存活 (task 08-20 
     expect(screen.getByLabelText('compose-panel')).toBeTruthy()
   })
 })
+
+describe('EmailDetail — AI 卡片不串到下一封', () => {
+  const mailRow = (id: number): Record<string, unknown> => ({
+    internal_id: id,
+    subject: `S${id}`,
+    sender: 'a@x.com',
+    to_addr: 'me@acme.com',
+    cc_addr: '',
+    mailbox: '收件箱',
+    is_read: true,
+    is_important: false,
+    attachments: []
+  })
+
+  test('下一封的 AI 字段还没到时，不显示上一封的建议回复', async () => {
+    const { screen, waitFor } = await import('@testing-library/react')
+    mockGet.mockImplementation(async (id: number) => mailRow(id))
+    mockAiFields.mockImplementation((id: number) =>
+      id === 101
+        ? Promise.resolve({
+            internal_id: 101,
+            llm_status: 'success',
+            ai_review_status: 'reviewed',
+            labels_raw: { reply_suggestion_md: '给 101 的回复' }
+          })
+        : new Promise(() => {})
+    )
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (id: number): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EmailDetail internalId={id} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(101))
+    await screen.findByText('给 101 的回复')
+    rerender(ui(102))
+    await screen.findByRole('heading', { name: 'S102' })
+    await waitFor(() => expect(screen.queryByText('给 101 的回复')).toBeNull())
+  })
+})

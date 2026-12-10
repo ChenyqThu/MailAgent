@@ -132,6 +132,7 @@ export type {
   PingResult,
   SettingsApi,
   AttachmentApi,
+  AttachmentOpenResult,
   EnvSnapshot,
   EnvSetResult,
   EnvApi,

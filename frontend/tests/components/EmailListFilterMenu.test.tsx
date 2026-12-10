@@ -102,12 +102,12 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('筛选菜单 — 结构', () => {
-  test('六条筛选项齐全（未读/标记/收件人是我/具有附件/优先级/分类/同步失败）', async () => {
+  test('六条筛选项齐全（未读/旗标/收件人是我/具有附件/优先级/分类/同步失败）', async () => {
     await renderHeader()
     openMenu()
     const menu = screen.getByRole('menu', { name: 'Filter mail' })
     expect(within(menu).getByRole('menuitemcheckbox', { name: /Unread/ })).toBeTruthy()
-    expect(within(menu).getByRole('menuitem', { name: /Marked/ })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: /^Flag(?!ged)/ })).toBeTruthy()
     expect(within(menu).getByRole('menuitemcheckbox', { name: /Addressed to me/ })).toBeTruthy()
     expect(within(menu).getByRole('menuitemcheckbox', { name: /Has attachments/ })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: /Priority/ })).toBeTruthy()
@@ -146,11 +146,11 @@ describe('筛选菜单 — 写 store', () => {
     ).toBe('true')
   })
 
-  test('「标记」下钻后是两档互斥单选（已标记 / 已完成）', async () => {
+  test('「旗标」下钻后是两档互斥单选（已标旗 / 已完成）', async () => {
     await renderHeader()
     openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Marked/ }))
-    const sub = screen.getByRole('menu', { name: 'Marked' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Flag(?!ged)/ }))
+    const sub = screen.getByRole('menu', { name: 'Flag' })
     fireEvent.click(within(sub).getByRole('menuitemradio', { name: /Flagged/ }))
     expect(useEmailFilter.getState().flagMark).toBe('flagged')
     fireEvent.click(within(sub).getByRole('menuitemradio', { name: /Done/ }))

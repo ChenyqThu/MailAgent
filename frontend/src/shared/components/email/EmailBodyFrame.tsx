@@ -1004,7 +1004,7 @@ interface ImageLightboxProps {
   onClose: () => void
 }
 
-// Exported so the attachment surfaces (AttachmentList / ThreadAttachmentBar)
+// Exported so the attachment strip (ThreadAttachmentBar)
 // reuse the exact same zoom/rotate/pan lightbox for image previews instead of
 // forking a second one.
 export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.ReactPortal | null {

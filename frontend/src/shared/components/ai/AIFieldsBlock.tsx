@@ -5,13 +5,13 @@
 // the top of the block:
 //
 //   ┌─────────────────────────────────────────────────────────────────┐
-//   │ Header (icon · "AI Fields · N" · Reviewed · model)              │
+//   │ Header (icon · title · N · status · model)                      │
 //   ├─────────────────────────────────────────────────────────────────┤
 //   │ ✦ Summary                                                       │
 //   │ AI summary, 2-3 lines, coral-tinted hero strip                  │
 //   ├─────────────────────────────────────────────────────────────────┤
 //   │ ✎ Reply Suggestion                                              │
-//   │ Markdown draft, accent-tinted strip (v3: 无内圈 ring), copy      │
+//   │ Markdown draft, accent-tinted strip (v3: 无内圈 ring), reply     │
 //   ├─────────────────────────────────────────────────────────────────┤
 //   │ Priority · Action · Sender · Category · Project · Urgency       │
 //   │ (3-col grid, mockup divider style)                              │
@@ -28,42 +28,50 @@
 //   sqlite3 data/sync_store.db "SELECT DISTINCT json_each.key FROM
 //   llm_processing, json_each(labels_json)"
 
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
-  BadgeCheck,
   Briefcase,
   ClipboardCheck,
-  Clock,
   Copy,
   Cpu,
   FilePenLine,
   Flag,
   MessageSquare,
   Pencil,
+  Reply,
   Sparkles,
   Tag,
   User,
   Wand2
 } from 'lucide-react'
 
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { isWebBuild } from '@shared/lib/buildTarget'
 import { cn } from '@shared/lib/cn'
+import { StatusChip } from '@shared/components/feedback/StatusChip'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { actionLabelChinese } from '@shared/lib/ai_labels'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { toastError, toastSuccess } from '@shared/state/toast'
-import type { AIFields, AIPriority } from '@shared/api/types'
+import type { AIFields, AIPriority, ComposeMode } from '@shared/api/types'
 
 interface Props {
   fields: AIFields
-  /** Sprint 18 follow-up — required by the Reply Suggestion `Craft` button
-   *  to call `email.createDraft({ internalId, body })`. EmailDetail passes
-   *  `email.internal_id` straight through. */
   internalId: number
+  onRerun: () => void
+  rerunPending: boolean
+  /** 打开应用内的回复面板；面板自己会读取已保存的建议回复来预填。 */
+  onReply: (mode: ComposeMode) => void
 }
 
 const PRIORITY_TONE: Record<AIPriority, string> = {
@@ -80,14 +88,6 @@ const PRIORITY_DOT: Record<AIPriority, string> = {
   normal: 'bg-norm',
   low: 'bg-low'
 }
-const PRIORITY_LABEL: Record<AIPriority, string> = {
-  critical: 'Critical',
-  urgent: 'Urgent',
-  important: 'Important',
-  normal: 'Normal',
-  low: 'Low'
-}
-
 function pickString(raw: Record<string, unknown> | null, key: string): string | null {
   if (!raw) return null
   const v = raw[key]
@@ -106,126 +106,130 @@ interface CellSpec {
   Icon?: LucideIcon
 }
 
-// Reply Suggestion content is markdown the LLM wrote (see
-// llm_agent/processor.py:185 prompt — "`reply_suggestion_md` 仅在
-// action_required=true 时填"). Sprint 18 follow-up bolts on:
-//   · collapse toggle (default expanded; chevron flips state)
-//   · inline Edit (textarea → Save commits to local state, Copy + Craft
-//     pick up the edited copy until the AI re-runs and overwrites markdown)
-//   · Craft button — round-trips through email.createDraft to open a
-//     Mail.app reply window prefilled with the (possibly edited) body.
+// 建议回复（markdown）。默认展开；主操作是在应用内回复，写进外部草稿的入口在「更多」里。
 function ReplyDraftHero({
   markdown,
-  internalId
+  internalId,
+  onReply
 }: {
   markdown: string
   internalId: number
+  onReply: (mode: ComposeMode) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
+  const backendKind = useMailBackendKind()
+  const titleClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
   const bodyId = useId()
   const [copied, setCopied] = useState(false)
-  // Default collapsed — Reply Suggestion is one strip among many on the
-  // email detail; user opens it explicitly when they want to act on it.
-  const [collapsed, setCollapsed] = useState(true)
+  const [collapsed, setCollapsed] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [editedBody, setEditedBody] = useState(markdown)
+  const [body, setBody] = useState(markdown)
+  // 后端现在存着的内容：回复面板按它预填，所以打开面板前 body 必须已经和它一致。
+  const [persistedBody, setPersistedBody] = useState(markdown)
   const [crafting, setCrafting] = useState(false)
-  // True while the saveEdit persist round-trip is in flight (disables Save).
   const [saving, setSaving] = useState(false)
-  // True once the user Saved (committed) an edit. A committed edit is "owned"
-  // by the user and must NOT be clobbered when `markdown` later changes (AI
-  // re-run / prop churn) — otherwise Craft/Copy would silently revert to the
-  // LLM's initial body even though the user explicitly kept theirs (F1).
-  const [committed, setCommitted] = useState(false)
+  // 用户保存过的版本：之后 markdown 再变（AI 重新分析）也不覆盖它。
+  const [savedBody, setSavedBody] = useState<string | null>(null)
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
-  // Adopt a fresh AI reply only when the user has NOT taken ownership of the
-  // body — i.e. not actively editing AND no committed edit. With an in-progress
-  // edit we keep the textarea (no-op rerender survives); with a committed edit
-  // we keep the user's version (their edit wins until they Cancel/discard).
   const [lastMarkdown, setLastMarkdown] = useState(markdown)
   if (markdown !== lastMarkdown) {
     setLastMarkdown(markdown)
-    if (!editing && !committed) setEditedBody(markdown)
+    setPersistedBody(markdown)
+    if (!editing && savedBody === null) setBody(markdown)
   }
 
-  // Effective body for Copy / Craft. A committed edit always wins; otherwise
-  // any divergence from `markdown` is treated as the live edit. Reverting is
-  // available via "Cancel" while editing (which also clears `committed`).
-  const effectiveBody = committed || editedBody !== markdown ? editedBody : markdown
+  const empty = body.trim().length === 0
 
   const copy = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(effectiveBody)
+      await navigator.clipboard.writeText(body)
       setCopied(true)
       setTimeout(() => setCopied(false), 1400)
     } catch {
-      // Clipboard may be denied in sandbox; the textarea below stays
-      // selectable so the user can ⌘C manually.
+      toastError(t('ai.replySuggestion.copyFail'))
     }
   }
 
+  // Mail.app 邮件源：在 Mail.app 里打开一封回复草稿；Exchange 邮件源：写进服务器的草稿箱。
+  const draftsOnServer = backendKind === 'davmail' || backendKind === 'outlook_com'
   const craft = async (): Promise<void> => {
     if (crafting) return
     setCrafting(true)
     try {
-      await mailApi.email.createDraft({ internalId, body: effectiveBody })
-      toastSuccess(t('chat.draftReply.toast.sendOk'))
+      await mailApi.email.createDraft({ internalId, body })
+      toastSuccess(
+        t(draftsOnServer ? 'ai.replySuggestion.savedToDrafts' : 'toolbarToast.draftOk')
+      )
     } catch (err) {
-      const e = asWriteError(err)
+      const code = asWriteError(err).code
       const key =
-        e.code === 'E_AUTOMATION_DENIED'
-          ? 'chat.draftReply.toast.sendFailAuto'
-          : e.code === 'E_MAIL_NOT_RUNNING'
-            ? 'chat.draftReply.toast.sendFailMail'
-            : e.code === 'E_NO_MAILBOX' || e.code === 'E_NOT_FOUND'
-              ? 'chat.draftReply.toast.sendFailNoBin'
-              : 'chat.draftReply.toast.sendFailGeneric'
-      const detail = e.code ? `${e.code} · ${e.message ?? ''}` : (e.message ?? String(err))
-      toastError(t(key), detail)
+        code === 'E_AUTOMATION_DENIED'
+          ? 'toolbarToast.draftFailAuto'
+          : code === 'E_MAIL_NOT_RUNNING'
+            ? 'toolbarToast.draftFailMail'
+            : code === 'E_NO_MAILBOX'
+              ? 'toolbarToast.draftFailNoBin'
+              : 'toolbarToast.draftFailGeneric'
+      toastFailure({
+        title: t(key),
+        error: err,
+        t,
+        detail: key === 'toolbarToast.draftFailGeneric' ? undefined : null
+      })
     } finally {
       setCrafting(false)
     }
   }
 
-  // Cancel discards the edit and hands ownership back to `markdown` (so a
-  // later AI re-run can refresh the suggestion again).
   const cancelEdit = (): void => {
     setEditing(false)
-    setCommitted(false)
-    setEditedBody(markdown)
+    setBody(persistedBody)
+    // AI 重新分析过的话，取消就是换成新建议，不再算用户的版本。
+    if (persistedBody !== savedBody) setSavedBody(null)
   }
-  // Save commits the edit: it becomes the user-owned body that survives later
-  // `markdown` changes (the reset guard skips clobbering while `committed`), and
-  // is persisted back to the SQLite SSoT. The top reply / reply-all buttons
-  // prefill from the backend draftPlan, which reads the same reply_suggestion_md
-  // field — so persisting here + invalidating the warmed compose plans is what
-  // makes those buttons use the edited body instead of the AI original (F1).
-  // Local commit happens first (optimistic) so Copy/Craft + the (edited) tag
-  // reflect the edit immediately even if the persist is slow or fails.
-  const saveEdit = async (): Promise<void> => {
-    setEditing(false)
-    setCommitted(true)
+
+  /** 保存失败时停在编辑状态，修改不丢。 */
+  const saveEdit = async (): Promise<boolean> => {
     setSaving(true)
     try {
-      await mailApi.email.setReplySuggestion({ internalId, body: editedBody })
-      await queryClient.invalidateQueries({ queryKey: qk.compose.plan(internalId) })
+      await mailApi.email.setReplySuggestion({ internalId, body })
+      setPersistedBody(body)
+      setSavedBody(body)
+      setEditing(false)
+      // 备好的回复内容是按旧建议生成的。只标记过期的话，回复面板打开时会先拿旧内容填进去。
+      queryClient.removeQueries({ queryKey: qk.compose.plan(internalId) })
+      void queryClient.invalidateQueries({ queryKey: qk.email.ai(internalId) })
+      return true
     } catch (err) {
-      const e = asWriteError(err)
-      const detail = e.code ? `${e.code} · ${e.message ?? ''}` : (e.message ?? String(err))
-      toastError(
-        t('ai.replySuggestion.saveFail', {
-          defaultValue: '保存到服务器失败（本次编辑仅本地生效）'
-        }),
-        detail
-      )
+      toastFailure({ title: t('ai.replySuggestion.saveFail'), error: err, t })
+      return false
     } finally {
       setSaving(false)
     }
   }
+
+  const replyWithThis = async (): Promise<void> => {
+    if (body !== persistedBody) {
+      // 保存期间可能已经换了邮件，这时不再打开回复。
+      if (!(await saveEdit()) || !mountedRef.current) return
+    } else {
+      setEditing(false)
+      // 邮件打开后 AI 才写好建议的话，提前备好的回复内容里没有它。
+      queryClient.removeQueries({ queryKey: qk.compose.plan(internalId) })
+    }
+    onReply('reply')
+  }
+
   const startEdit = (): void => {
-    setEditedBody(effectiveBody)
     setEditing(true)
     setCollapsed(false)
   }
@@ -274,11 +278,11 @@ function ReplyDraftHero({
           <CollapseChevron expanded={!collapsed} strokeWidth={2.25} className="text-coral" />
           <MessageSquare size={12} strokeWidth={2.25} className="text-coral" />
           <span
-            className="text-micro font-mono uppercase tracking-wider text-coral"
+            className={cn(titleClass, 'text-coral')}
             style={{ letterSpacing: '0.08em' }}
           >
-            Reply Suggestion
-            {(committed || editedBody !== markdown) && (
+            {t('ai.fields.replySuggestion')}
+            {(savedBody !== null || body !== persistedBody) && (
               <span className="ml-1 text-ink-fg-2 normal-case">
                 · {t('ai.replySuggestion.editedTag')}
               </span>
@@ -289,13 +293,18 @@ function ReplyDraftHero({
           <div className="ml-auto flex items-center gap-1">
             {editing ? (
               <>
-                <button type="button" onClick={cancelEdit} className={actionBtn}>
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  disabled={saving}
+                  className={actionBtn}
+                >
                   {t('ai.replySuggestion.cancel')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void saveEdit()}
-                  disabled={saving}
+                  disabled={saving || empty}
                   className={actionBtn}
                 >
                   <ClipboardCheck size={12} strokeWidth={2.25} />
@@ -315,16 +324,6 @@ function ReplyDraftHero({
                 </button>
                 <button
                   type="button"
-                  onClick={() => void craft()}
-                  disabled={crafting || effectiveBody.trim().length === 0}
-                  aria-label={t('ai.replySuggestion.craft')}
-                  className={actionBtn}
-                >
-                  <FilePenLine size={12} strokeWidth={2.25} />
-                  {t(crafting ? 'ai.replySuggestion.crafting' : 'ai.replySuggestion.craft')}
-                </button>
-                <button
-                  type="button"
                   onClick={() => void copy()}
                   aria-label={t('ai.replySuggestion.copy')}
                   className={actionBtn}
@@ -336,17 +335,50 @@ function ReplyDraftHero({
                   )}
                   {t(copied ? 'ai.replySuggestion.copied' : 'ai.replySuggestion.copy')}
                 </button>
+                <OverflowMenu
+                  className="h-6 w-6"
+                  items={
+                    // 网页版没有这条写入通道。
+                    isWebBuild()
+                      ? []
+                      : [
+                          {
+                            kind: 'action',
+                            id: 'external-draft',
+                            label: t(
+                              draftsOnServer
+                                ? 'ai.replySuggestion.saveToDrafts'
+                                : 'ai.replySuggestion.openInMailApp'
+                            ),
+                            icon: <FilePenLine size={13} />,
+                            disabled: crafting || empty,
+                            onSelect: () => void craft()
+                          }
+                        ]
+                  }
+                />
               </>
             )}
+            <button
+              type="button"
+              onClick={() => void replyWithThis()}
+              disabled={saving || empty}
+              className={cn(actionBtn, 'text-coral hover:text-coral')}
+            >
+              <Reply size={12} strokeWidth={2.25} />
+              {t('ai.replySuggestion.craft')}
+            </button>
           </div>
         )}
       </div>
       <CollapsibleRegion expanded={!collapsed} id={bodyId} bodyClassName="pt-1">
         {editing ? (
           <textarea
-            value={editedBody}
-            onChange={(e) => setEditedBody(e.target.value)}
-            rows={Math.min(Math.max(editedBody.split('\n').length, 5), 16)}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            readOnly={saving}
+            aria-label={t('ai.fields.replySuggestion')}
+            rows={Math.min(Math.max(body.split('\n').length, 5), 16)}
             className={cn(
               'w-full px-2 py-1.5 rounded border border-ink-border-soft',
               'bg-ink-2/55 text-aux text-ink-fg leading-snug font-sans',
@@ -362,7 +394,7 @@ function ReplyDraftHero({
               // long replies push the rest of the page down.
             )}
           >
-            {effectiveBody}
+            {body}
           </pre>
         )}
       </CollapsibleRegion>
@@ -370,10 +402,37 @@ function ReplyDraftHero({
   )
 }
 
-export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement {
+type AnalysisStatus = 'none' | 'pending' | 'retrying' | 'failed' | 'reviewed'
+
+// `ai_review_status` 把失败也归成 pending，只在拿不到原始状态时才用它。
+function analysisStatusOf(fields: AIFields, rerunPending: boolean): AnalysisStatus {
+  if (rerunPending) return 'pending'
+  switch (fields.llm_status) {
+    case 'gave_up':
+      return 'failed'
+    case 'failed':
+      return 'retrying'
+    case 'pending':
+      return 'pending'
+    case 'success':
+      return 'reviewed'
+    default:
+      return fields.ai_review_status ?? 'none'
+  }
+}
+
+export function AIFieldsBlock({
+  fields,
+  internalId,
+  onRerun,
+  rerunPending,
+  onReply
+}: Props): React.ReactElement {
+  const { t } = useTranslation()
+  const titleClass = useCjkMonoSwap('text-meta font-mono uppercase tracking-wider')
+  const labelClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
   const raw = fields.labels_raw
-  const reviewed = fields.ai_review_status === 'reviewed'
-  const pending = fields.ai_review_status === 'pending'
+  const status = analysisStatusOf(fields, rerunPending)
 
   const summary = pickString(raw, 'ai_summary') ?? pickString(raw, 'summary')
   const replyMarkdown =
@@ -392,7 +451,7 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
   const cells: CellSpec[] = []
   if (fields.ai_priority) {
     cells.push({
-      label: 'Priority',
+      label: t('ai.fields.priority'),
       Icon: Flag,
       value: (
         <span
@@ -402,21 +461,21 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
           )}
         >
           <span className={cn('w-1.5 h-1.5 rounded-full', PRIORITY_DOT[fields.ai_priority])} />
-          {PRIORITY_LABEL[fields.ai_priority]}
+          {t(`list.priority.${fields.ai_priority}`)}
         </span>
       )
     })
   }
   if (actionLabel) {
     cells.push({
-      label: 'Action',
+      label: t('ai.fields.action'),
       Icon: Wand2,
       value: <span className="text-ink-fg">{actionLabel}</span>
     })
   }
   if (senderPriority) {
     cells.push({
-      label: 'Sender Priority',
+      label: t('ai.fields.senderPriority'),
       Icon: User,
       value: (
         <span className="inline-flex items-center gap-1.5 text-impt">
@@ -426,11 +485,11 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
       )
     })
   }
-  if (category) cells.push({ label: 'Category', Icon: Tag, value: category })
-  if (project) cells.push({ label: 'Project', Icon: Briefcase, value: project })
+  if (category) cells.push({ label: t('ai.fields.category'), Icon: Tag, value: category })
+  if (project) cells.push({ label: t('ai.fields.project'), Icon: Briefcase, value: project })
   if (urgencyReason) {
     cells.push({
-      label: 'Urgency Reason',
+      label: t('ai.fields.urgencyReason'),
       Icon: AlertTriangle,
       value: <span className="text-urg">{urgencyReason}</span>
     })
@@ -438,6 +497,22 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
 
   // Total non-empty count surfaced in the header pill.
   const nonNullCount = cells.length + (summary ? 1 : 0) + (replyMarkdown ? 1 : 0)
+  const failed = status === 'failed' || status === 'retrying'
+
+  if (status === 'none' && nonNullCount === 0) {
+    return (
+      <section
+        aria-label="ai-fields"
+        className="ai-fields flex items-center gap-2 rounded-[var(--r-card)] border border-ink-border px-4 py-1.5"
+      >
+        <Cpu size={12} strokeWidth={2} className="shrink-0 text-info" />
+        <span className="text-aux text-ink-fg-2">{t('ai.fields.empty')}</span>
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
+          {t('ai.fields.analyze')}
+        </Button>
+      </section>
+    )
+  }
 
   return (
     <section
@@ -445,40 +520,53 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
       // 主题 v3 C8/批 4: 卡片档圆角 rounded-lg(8) → --r-card(12)
       className="ai-fields rounded-[var(--r-card)] border border-ink-border overflow-hidden"
     >
-      {/* Header — icon + "AI Fields · N" + reviewed chip + model name.
+      {/* Header — icon + title · N + status chip + model name.
           主题 v2 round 5 续: title/底部汇总栏实底 (bg-ink-2/3) 在玻璃上
-          读纯黑色块 → 半透化 + 分隔线 hairline (用户反馈)。
-          Sprint 14 round 20: tighter — py-2 → py-1.5, chip dropped one
-          step to text-[10px], BadgeCheck/Clock icons 10→8px so the
-          whole strip reads as a single thin caption bar. */}
-      <div className="px-4 py-1.5 border-b [border-bottom-color:var(--hairline)] flex items-center justify-between">
+          读纯黑色块 → 半透化 + 分隔线 hairline (用户反馈)。 */}
+      <div
+        className={cn(
+          'px-4 py-1.5 flex items-center justify-between',
+          (nonNullCount > 0 || failed) && 'border-b [border-bottom-color:var(--hairline)]'
+        )}
+      >
         <div className="flex items-center gap-2">
           <Cpu size={12} strokeWidth={2} className="text-info" />
-          <span
-            className="text-meta font-mono uppercase tracking-wider text-ink-fg-1"
-            style={{ letterSpacing: '0.06em' }}
-          >
-            AI Fields · {nonNullCount}
+          <span className={cn(titleClass, 'text-ink-fg-1')} style={{ letterSpacing: '0.06em' }}>
+            {t('ai.fields.title')}
+            {nonNullCount > 0 && ` · ${nonNullCount}`}
           </span>
-          {(reviewed || pending) && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wide',
-                'leading-none px-1.5 py-[3px] rounded',
-                reviewed ? 'text-ok bg-ok/12' : 'text-warn bg-warn/12'
-              )}
-            >
-              {reviewed ? (
-                <BadgeCheck size={9} strokeWidth={2.25} />
-              ) : (
-                <Clock size={9} strokeWidth={2.25} />
-              )}
-              {reviewed ? 'Reviewed' : 'Pending'}
-            </span>
+          {(status === 'reviewed' || status === 'pending') && (
+            <StatusChip
+              tone={status === 'reviewed' ? 'ok' : 'pending'}
+              label={t(`ai.fields.status.${status}`)}
+            />
           )}
         </div>
         {model && <div className="text-meta font-mono text-ink-fg-1">{model}</div>}
       </div>
+
+      {failed && (
+        <div
+          className={cn(
+            'px-4 py-1.5 flex items-center gap-2',
+            nonNullCount > 0 && 'border-b border-ink-border'
+          )}
+        >
+          <AlertTriangle size={12} strokeWidth={2} className="shrink-0 text-warn" />
+          {fields.last_error ? (
+            <HoverTip text={fields.last_error} side="bottom" portal>
+              <span tabIndex={0} className="text-aux text-ink-fg-1">
+                {t(`ai.fields.status.${status}`)}
+              </span>
+            </HoverTip>
+          ) : (
+            <span className="text-aux text-ink-fg-1">{t(`ai.fields.status.${status}`)}</span>
+          )}
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
+            {t('ai.fields.reanalyze')}
+          </Button>
+        </div>
+      )}
 
       {/* Summary hero — coral-tinted strip.  This is the single sentence
           the user reads first to decide whether to open the body. */}
@@ -489,11 +577,8 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
         >
           <div className="flex items-center gap-2 mb-1">
             <Sparkles size={11} strokeWidth={2.25} className="text-coral" />
-            <span
-              className="text-micro font-mono uppercase tracking-wider text-coral"
-              style={{ letterSpacing: '0.08em' }}
-            >
-              Summary
+            <span className={cn(labelClass, 'text-coral')} style={{ letterSpacing: '0.08em' }}>
+              {t('ai.fields.summary')}
             </span>
           </div>
           <div className="text-aux text-ink-fg leading-snug">{summary}</div>
@@ -501,8 +586,10 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
       )}
 
       {/* Reply Suggestion hero — accent-ringed draft card with collapse /
-          edit / craft (open Mail.app draft) / copy actions. */}
-      {replyMarkdown && <ReplyDraftHero markdown={replyMarkdown} internalId={internalId} />}
+          edit / copy / reply-in-app actions. */}
+      {replyMarkdown && (
+        <ReplyDraftHero markdown={replyMarkdown} internalId={internalId} onReply={onReply} />
+      )}
 
       {/* Secondary cells — inline 紧凑布局, label·value · pipe · label·value…
           空间不够 flex-wrap 换行. 之前 3-col grid 把每个 cell 撑成 padded box
@@ -525,7 +612,7 @@ export function AIFieldsBlock({ fields, internalId }: Props): React.ReactElement
                   <cell.Icon size={12} strokeWidth={2} className="text-ink-fg-3 shrink-0" />
                 )}
                 <span
-                  className="text-micro font-mono uppercase tracking-wider text-ink-fg-2"
+                  className={cn(labelClass, 'text-ink-fg-2')}
                   style={{ letterSpacing: '0.08em' }}
                 >
                   {cell.label}

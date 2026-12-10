@@ -322,8 +322,8 @@ describe('CommandPalette — email hits + AI Actions', () => {
     // into `<mark>redis</mark> timeout debug session` — text nodes split
     // by <mark>. Match the suffix that lands in a single text node.
     await waitFor(() => screen.getByText(/timeout debug session/))
-    expect(screen.getByText('CRITICAL')).toBeTruthy()
-    expect(screen.getByText('IMPORTANT')).toBeTruthy()
+    expect(screen.getByText('紧急')).toBeTruthy()
+    expect(screen.getByText('重要')).toBeTruthy()
     // lang-pip — only the English hit shows it (per EmailRow / mockup convention).
     expect(screen.getAllByText('EN').length).toBeGreaterThan(0)
     // Snippet <mark> survives the DOMPurify pass.

@@ -5,13 +5,17 @@
 // FastAPI `/api/attachment/{id}/download` StreamingResponse (out of Sprint 1
 // scope; see BACKEND-INTERFACES.md §4.4).
 
-import { access, copyFile, mkdir, readFile } from 'node:fs/promises'
+import { access, copyFile, lstat, mkdir, readFile, realpath } from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, extname, isAbsolute, join } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, sep } from 'node:path'
+
+import { shell } from 'electron'
 
 import { getDb, resolveDbPath } from '../db'
 import { typedIpcHandle } from '../ipc/typedHandle'
+import { isAttachmentOpenBlocked } from '@shared/lib/attachmentOpenPolicy'
+import type { AttachmentOpenResult } from '@shared/api/types'
 import type { AttachmentList_AttachmentItem } from '@shared/types/cli.gen'
 
 interface AttachmentRow {
@@ -159,9 +163,11 @@ export async function downloadAttachmentToDownloads(attachmentId: number): Promi
   const downloadsDir = join(homedir(), 'Downloads')
   await mkdir(downloadsDir, { recursive: true })
 
-  const ext = extname(row.filename)
-  const stem = ext ? row.filename.slice(0, -ext.length) : row.filename
-  let target = join(downloadsDir, row.filename)
+  // 文件名由发件人决定：带路径分隔符时不能让它跑出「下载」文件夹。
+  const filename = row.filename.replace(/[/\\\0]/g, '_')
+  const ext = extname(filename)
+  const stem = ext ? filename.slice(0, -ext.length) : filename
+  let target = join(downloadsDir, filename)
   let counter = 1
   // Collision: file already exists → append `_1`, `_2`, … before extension.
   while (true) {
@@ -174,7 +180,60 @@ export async function downloadAttachmentToDownloads(attachmentId: number): Promi
     }
   }
   await copyFile(src, target)
+  savedCopies.set(attachmentId, target)
   return target
+}
+
+/** 这次启动后存进「下载」文件夹的附件：再次打开时用同一份，不重复存。 */
+const savedCopies = new Map<number, string>()
+
+/** 仍在「下载」文件夹里的普通文件才可以交给系统打开（不跟随符号链接）。 */
+async function isInDownloads(absPath: string): Promise<boolean> {
+  try {
+    if (!(await lstat(absPath)).isFile()) return false
+    const root = await realpath(join(homedir(), 'Downloads'))
+    return (await realpath(absPath)).startsWith(root + sep)
+  } catch {
+    return false
+  }
+}
+
+export async function openAttachmentInDownloads(
+  attachmentId: number,
+  action: 'open' | 'reveal',
+  shellLike: Pick<typeof shell, 'openPath' | 'showItemInFolder'> = shell
+): Promise<AttachmentOpenResult> {
+  try {
+    const filename = getAttachmentFilename(attachmentId)
+    if (filename === null) {
+      return { ok: false, code: 'E_NOT_FOUND', message: `attachment ${attachmentId} not found` }
+    }
+    if (action === 'open' && isAttachmentOpenBlocked(filename)) {
+      return { ok: false, code: 'E_BLOCKED_TYPE', message: `blocked file type: ${filename}` }
+    }
+    const previous = savedCopies.get(attachmentId)
+    const reusable = previous !== undefined && (await isInDownloads(previous))
+    const target = reusable ? previous : await downloadAttachmentToDownloads(attachmentId)
+    if (target === null) {
+      return { ok: false, code: 'E_NOT_FOUND', message: 'attachment has no file on disk' }
+    }
+    if (!reusable && !(await isInDownloads(target))) {
+      return { ok: false, code: 'E_INTERNAL', message: 'saved copy is outside Downloads' }
+    }
+    if (action === 'open') {
+      const failure = await shellLike.openPath(target)
+      if (failure) return { ok: false, code: 'E_INTERNAL', message: failure }
+    } else {
+      shellLike.showItemInFolder(target)
+    }
+    return { ok: true, filename: basename(target), newlySaved: !reusable }
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'E_INTERNAL',
+      message: err instanceof Error ? err.message : String(err)
+    }
+  }
 }
 
 export function registerAttachmentHandlers(): void {
@@ -209,5 +268,21 @@ export function registerAttachmentHandlers(): void {
       )
     }
     return downloadAttachmentToDownloads(attachmentId)
+  })
+  typedIpcHandle('attachment:open', async (_evt, attachmentId: number) => {
+    if (!Number.isInteger(attachmentId) || attachmentId < 0) {
+      throw new TypeError(
+        `attachment:open expected non-negative integer, got ${String(attachmentId)}`
+      )
+    }
+    return openAttachmentInDownloads(attachmentId, 'open')
+  })
+  typedIpcHandle('attachment:reveal', async (_evt, attachmentId: number) => {
+    if (!Number.isInteger(attachmentId) || attachmentId < 0) {
+      throw new TypeError(
+        `attachment:reveal expected non-negative integer, got ${String(attachmentId)}`
+      )
+    }
+    return openAttachmentInDownloads(attachmentId, 'reveal')
   })
 }

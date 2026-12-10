@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Bookmark, Clock, Trash2, X } from 'lucide-react'
 
 import { Kbd } from '@shared/components/ui/Kbd'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { useSearchHistory } from '@shared/state/search-history'
 
@@ -82,6 +83,7 @@ export function SearchRecallColumn({
   hidden = false
 }: SearchRecallColumnProps): React.ReactElement {
   const { t } = useTranslation()
+  const headClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-[0.08em]')
   const history = useSearchHistory((s) => s.history)
   const savedSearches = useSearchHistory((s) => s.saved)
   const removeHistory = useSearchHistory((s) => s.removeHistory)
@@ -97,7 +99,7 @@ export function SearchRecallColumn({
         hidden && 'invisible border-r-0'
       )}
     >
-      <div className="text-micro font-mono uppercase tracking-[0.08em] text-ink-fg-3 px-1 pt-3 pb-1.5 flex items-center">
+      <div className={cn(headClass, 'text-ink-fg-3 px-1 pt-3 pb-1.5 flex items-center')}>
         <span>{t('searchTab.recentSearches')}</span>
         {history.length > 0 && (
           <button
@@ -113,7 +115,7 @@ export function SearchRecallColumn({
         )}
       </div>
       {history.length === 0 ? (
-        <div className="px-1 py-1 text-meta text-ink-fg-3">—</div>
+        <p className="px-1 py-1 text-aux text-ink-fg-2">{t('searchTab.recentSearchesEmpty')}</p>
       ) : (
         <div className="space-y-px">
           {history.map((h, i) => (
@@ -133,29 +135,29 @@ export function SearchRecallColumn({
           ))}
         </div>
       )}
-      {savedSearches.length > 0 && (
-        <>
-          <div className="text-micro font-mono uppercase tracking-[0.08em] text-ink-fg-3 px-1 pt-5 pb-1.5">
-            {t('searchTab.savedSearches')}
-          </div>
-          <div className="space-y-px">
-            {savedSearches.map((sv, i) => (
-              <RecallRow
-                key={`saved-${sv.id}`}
-                icon={<Bookmark size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />}
-                removeIcon={<Trash2 size={12} strokeWidth={2} />}
-                label={sv.name}
-                removeLabel={t('palette.saved.remove')}
-                selected={history.length + i === highlight}
-                onRun={() => onRunQuery(sv.query)}
-                onRemove={() => {
-                  removeSaved(sv.id)
-                  onRemoved()
-                }}
-              />
-            ))}
-          </div>
-        </>
+      <div className={cn(headClass, 'text-ink-fg-3 px-1 pt-5 pb-1.5')}>
+        {t('searchTab.savedSearches')}
+      </div>
+      {savedSearches.length === 0 ? (
+        <p className="px-1 py-1 text-aux text-ink-fg-2">{t('searchTab.savedSearchesEmpty')}</p>
+      ) : (
+        <div className="space-y-px">
+          {savedSearches.map((sv, i) => (
+            <RecallRow
+              key={`saved-${sv.id}`}
+              icon={<Bookmark size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />}
+              removeIcon={<Trash2 size={12} strokeWidth={2} />}
+              label={sv.name}
+              removeLabel={t('palette.saved.remove')}
+              selected={history.length + i === highlight}
+              onRun={() => onRunQuery(sv.query)}
+              onRemove={() => {
+                removeSaved(sv.id)
+                onRemoved()
+              }}
+            />
+          ))}
+        </div>
       )}
     </aside>
   )

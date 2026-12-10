@@ -24,6 +24,7 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Paperclip } from 'lucide-react'
 
+import { isCjkLocale } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { actionLabelChinese } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
@@ -101,13 +102,6 @@ const PRIORITY_SLUG: Record<AIPriority, 'crit' | 'urg' | 'impt' | 'norm' | 'low'
   important: 'impt',
   normal: 'norm',
   low: 'low'
-}
-const PRIORITY_UPPER: Record<AIPriority, string> = {
-  critical: 'CRITICAL',
-  urgent: 'URGENT',
-  important: 'IMPORTANT',
-  normal: 'NORMAL',
-  low: 'LOW'
 }
 
 function shortTime(iso: string | null | undefined): string {
@@ -195,7 +189,7 @@ function EmailRowInner({
   onSelect,
   onExtendSelection
 }: Props): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const rowRef = useRef<HTMLElement>(null)
   // null = 还没打开过，菜单不挂载。
   const [menuOpen, setMenuOpen] = useState<boolean | null>(null)
@@ -430,11 +424,11 @@ function EmailRowInner({
         {snippet && !compact && <div className="body-preview">{snippet}</div>}
 
         {aiStripVisible && !compact && (
-          <div className="ai-strip">
+          <div className={cn('ai-strip', isCjkLocale(i18n.language) && 'ai-strip-cjk')}>
             {email.ai_priority && (
               <>
                 <span className="pdot" aria-hidden />
-                <span className="pname">{PRIORITY_UPPER[email.ai_priority]}</span>
+                <span className="pname">{t(`list.priority.${email.ai_priority}`)}</span>
               </>
             )}
             {actionLabel && (

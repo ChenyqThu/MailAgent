@@ -7,7 +7,7 @@
 //
 // Differences from the deleted ThreadSidebar (Sprint 3) — this is NOT
 // a sidebar.  It sits inside the EmailDetail scroll column underneath
-// AttachmentList, lists sibling messages other than the currently
+// the body, lists sibling messages other than the currently
 // active one, and supports per-item expand-to-read in place.  The
 // active email stays in the main panel above (no duplication).
 //

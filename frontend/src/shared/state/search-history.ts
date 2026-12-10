@@ -92,7 +92,7 @@ interface SearchHistoryStore {
   pushHistory(query: string): void
   removeHistory(query: string): void
   clearHistory(): void
-  /** Pin the current query as a saved search. */
+  /** Pin the current query as a saved search. No-op when it is already saved. */
   addSaved(name: string, query: string): void
   removeSaved(id: string): void
 }
@@ -120,7 +120,7 @@ export const useSearchHistory = create<SearchHistoryStore>((set, get) => ({
   },
   addSaved(name, query) {
     const q = query.trim()
-    if (q.length === 0) return
+    if (q.length === 0 || get().saved.some((s) => s.query === q)) return
     const trimmedName = name.trim() || q
     const next = [...get().saved, { id: newSavedId(), name: trimmedName, query: q }]
     writeSaved(next)

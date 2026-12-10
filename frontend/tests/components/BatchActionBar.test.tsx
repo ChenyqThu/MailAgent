@@ -98,7 +98,7 @@ describe('批量写入', () => {
     await act(async () => finish({ updated_ids: [4, 3] }))
     expect(button('标记完成').disabled).toBe(false)
     const [toast] = useToastStore.getState().items
-    expect([toast.title, toast.action?.kind]).toEqual(['标为已读: 2 封完成', 'undo'])
+    expect([toast.title, toast.action?.kind]).toEqual(['标为已读：已处理 2 封', 'undo'])
     await act(async () => useToastStore.getState().runAction(toast.id))
     expect(readIds()).toEqual([])
     expect(flag).toHaveBeenLastCalledWith(null, { ids: [3, 4], isRead: false })

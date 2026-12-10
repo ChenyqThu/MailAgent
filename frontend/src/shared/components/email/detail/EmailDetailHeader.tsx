@@ -7,11 +7,14 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ExternalLink, Languages, RotateCcw } from 'lucide-react'
 
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { formatDate, formatRelativeTime } from '@shared/format'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 import { parseAddressList, parseSender } from '@shared/lib/mail_parse'
 import type { EmailDetail } from '@shared/api/types'
@@ -21,9 +24,10 @@ import { PersonChip } from '../../contacts/PersonChip'
 import { useContactNavigation } from '../../contacts/navigation'
 
 function MetaRow({ label, value }: { label: string; value: React.ReactNode }): React.ReactElement {
+  const labelClass = useCjkMonoSwap('font-mono text-aux')
   return (
     <>
-      <span className="text-ink-fg-2 font-mono text-aux">{label}</span>
+      <span className={cn('text-ink-fg-2', labelClass)}>{label}</span>
       <span className="text-ink-fg-1 break-words">{value}</span>
     </>
   )
@@ -135,15 +139,16 @@ function RecipientChipsValue({
 }
 
 function TranslationErrorBanner({
-  errorCode,
+  error,
   onRetry,
   onDismiss
 }: {
-  errorCode: string | null
+  error: { code: string; message: string }
   onRetry(): void
   onDismiss(): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const errorCode = error.code
   const isNoKey = errorCode === 'E_NO_LLM_KEY'
   const isNoBody = errorCode === 'E_NO_BODY'
   const isCacheWriteFailed = errorCode === 'E_CACHE_WRITE_FAILED'
@@ -165,8 +170,8 @@ function TranslationErrorBanner({
                 ? t('translate.cacheWriteFailed')
                 : t('translate.failed')}
         </div>
-        {errorCode && <div className="text-meta font-mono text-ink-fg-3 mt-1">{errorCode}</div>}
       </div>
+      <CopyDetailsButton details={describeError(error, t).details} />
       {!isNoKey && !isNoBody && (
         <button
           type="button"
@@ -295,7 +300,7 @@ export function EmailDetailSubjectBar({
         )}
         {translateError && (
           <TranslationErrorBanner
-            errorCode={translateError.code}
+            error={translateError}
             onRetry={() => (hasCache ? onRetranslate() : onStartTranslate())}
             onDismiss={onDismissTranslateError}
           />
@@ -379,7 +384,7 @@ export function EmailDetailMetaGrid({
     <>
       <dl className="mt-1 grid grid-cols-[96px_1fr] gap-y-1.5 gap-x-3 text-aux">
         <MetaRow
-          label="From"
+          label={t('emailDetail.meta.from')}
           value={
             chipsActive && fromChip !== null ? (
               <span className="flex flex-wrap items-center gap-1.5">
@@ -401,7 +406,7 @@ export function EmailDetailMetaGrid({
           }
         />
         <MetaRow
-          label="To"
+          label={t('emailDetail.meta.to')}
           value={
             chipsActive && toEntries.length > 0 ? (
               <RecipientChipsValue
@@ -418,7 +423,7 @@ export function EmailDetailMetaGrid({
         />
         {email.cc_addr && email.cc_addr.length > 0 && (
           <MetaRow
-            label="Cc"
+            label={t('emailDetail.meta.cc')}
             value={
               chipsActive && ccEntries.length > 0 ? (
                 <RecipientChipsValue
@@ -434,7 +439,7 @@ export function EmailDetailMetaGrid({
         )}
         {email.date_received && (
           <MetaRow
-            label="Date"
+            label={t('emailDetail.meta.date')}
             value={
               <span className="font-mono text-aux">
                 {formatDate(email.date_received)}

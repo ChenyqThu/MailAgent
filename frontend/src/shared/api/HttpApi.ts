@@ -592,7 +592,10 @@ export class HttpApi implements MailApi {
       // BINARY StreamingResponse (NOT enveloped). Web has no local path, so
       // return the download URL string for the renderer's <a download> /
       // window.open affordance.
-      Promise.resolve(`${this.baseUrl}/attachment/${attachmentId}/download`)
+      Promise.resolve(`${this.baseUrl}/attachment/${attachmentId}/download`),
+
+    open: () => notImplemented('attachment.open'),
+    reveal: () => notImplemented('attachment.reveal')
   }
 
   ai = {

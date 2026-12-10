@@ -60,7 +60,6 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 vi.mock('../../src/shared/components/email/EmailToolbar', () => ({ EmailToolbar: () => null }))
-vi.mock('../../src/shared/components/email/AttachmentList', () => ({ AttachmentList: () => null }))
 vi.mock('../../src/shared/components/email/ThreadAttachmentBar', () => ({
   ThreadAttachmentBar: () => null
 }))

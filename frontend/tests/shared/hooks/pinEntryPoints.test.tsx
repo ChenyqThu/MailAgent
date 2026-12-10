@@ -71,7 +71,7 @@ function makeEmail(id: number, over: Partial<EnrichedEmailMeta> = {}): EnrichedE
 }
 
 const LABELS: Record<GroupKey, string> = {
-  pinned: '已固定',
+  pinned: '已置顶',
   flat: '全部',
   today: '今天',
   yesterday: '昨天',
@@ -149,7 +149,7 @@ beforeEach(() => {
 })
 
 // ── 入口 1：置顶桶里的行 ────────────────────────────────────────────────
-describe('入口 1 — 「📌 已固定」桶里的行', () => {
+describe('入口 1 — 「📌 已置顶」桶里的行', () => {
   test('置顶桶的母行是虚拟头形态 (拿得到 agg + memberIds 非空)', () => {
     const rows = buildRows([102], false)
     // 第一行是 pinned 组标题, 说明整条线程确实被 threadPinned 收进置顶桶。

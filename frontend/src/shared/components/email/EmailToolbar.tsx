@@ -974,7 +974,7 @@ export function EmailToolbar({
         }
         label={t('toolbar.togglePin')}
         showLabel={wantsLabels}
-        hoverHint={t('toolbar.togglePin')}
+        hoverHint={t(isPinned ? 'palette.commands.unpin' : 'palette.commands.pin')}
         active={isPinned}
         pressed={isPinned}
         pending={pinState?.pending}

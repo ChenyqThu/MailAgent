@@ -14,13 +14,12 @@
 // 终态谁处理 (settled 闸防双处理 + 互相 cleanup)。
 
 import type { QueryClient } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 import type { JobRecord, MailApi, SseEvent } from '@shared/api/types'
 import { useToastStore } from '@shared/state/toast'
-
-/** i18next t 子集 (BatchActionBar 传入 useTranslation().t)。 */
-export type TranslateFn = (key: string, params?: Record<string, unknown>) => string
 
 const TERMINAL = new Set<string>(['succeeded', 'partial_failure', 'failed', 'aborted'])
 const POLL_INTERVAL_MS = 1500
@@ -31,7 +30,7 @@ const MAX_WATCH_MS = 15 * 60 * 1000
 export interface WatchResyncJobDeps {
   mailApi: MailApi
   queryClient: QueryClient
-  t: TranslateFn
+  t: TFunction
   jobId: number
   /** 选中封数 — SSE/轮询 total 缺失时的进度分母兜底。 */
   total: number
@@ -102,13 +101,8 @@ export function watchResyncJob(deps: WatchResyncJobDeps): void {
       })
     } else if (!summary) {
       // runner crash (job.failed 携 {error} 无 summary) — 整批失败, 无逐封统计。
-      // 复用单封 resync 的通用失败文案 (本地化 zh/en), 具体错误进 detail。
-      toast.push({
-        variant: 'error',
-        title: t('toolbarToast.resyncFailGeneric'),
-        detail: errorMsg,
-        ttlMs: 5000
-      })
+      // 复用单封 resync 的通用失败文案 (本地化 zh/en), 原始错误只进「复制详情」。
+      toastFailure({ title: t('toolbarToast.resyncFailGeneric'), error: errorMsg ?? '', t })
     } else {
       // partial_failure 或 failed(有 summary): 显示 done/total + failed 数。
       toast.push({

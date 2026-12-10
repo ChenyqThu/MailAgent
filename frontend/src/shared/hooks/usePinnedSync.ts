@@ -11,14 +11,14 @@
 // so EmailRow's existing subscriptions still work.
 
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { usePollingFallback } from '@shared/hooks/usePollingFallback'
 import { usePinned } from '@shared/state/pinned'
-import { toastError } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 const PINNED_KEY = qk.pinnedIds()
 
@@ -71,6 +71,7 @@ export interface TogglePinOpts {
 }
 
 export function useTogglePin(): (internalId: number, opts?: TogglePinOpts) => Promise<void> {
+  const { t } = useTranslation()
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
   const setPinnedOptimistic = usePinned((s) => s.setPinnedOptimistic)
@@ -107,7 +108,7 @@ export function useTogglePin(): (internalId: number, opts?: TogglePinOpts) => Pr
     },
     onError: (err, _vars, ctx) => {
       if (ctx) ctx.rollback()
-      toastError('Pin toggle failed', errorMessage(err))
+      toastFailure({ title: t('toolbarToast.pinFail'), error: err, t, detail: null })
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: PINNED_KEY })

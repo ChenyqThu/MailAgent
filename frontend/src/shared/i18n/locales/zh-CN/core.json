@@ -331,10 +331,11 @@
       "remove": "从历史移除"
     },
     "saved": {
-      "title": "已收藏",
-      "save": "收藏此搜索",
-      "savedToast": "已收藏搜索",
-      "remove": "删除收藏"
+      "title": "已保存的搜索",
+      "save": "保存此搜索",
+      "saved": "已保存",
+      "savedToast": "已保存搜索",
+      "remove": "删除这条已保存的搜索"
     },
     "kbd": {
       "navigate": "上下移动",

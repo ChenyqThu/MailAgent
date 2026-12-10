@@ -12,7 +12,7 @@
       "failed": "同步失败"
     },
     "group": {
-      "pinned": "已固定",
+      "pinned": "已置顶",
       "today": "今天",
       "yesterday": "昨天",
       "thisWeek": "本周早些时候",
@@ -59,7 +59,7 @@
       "selectAll": "全选",
       "clearLink": "清除",
       "title": "筛选依据",
-      "flagMark": "标记",
+      "flagMark": "旗标",
       "done": "已完成",
       "toMe": "收件人是我",
       "hasAttach": "具有附件"
@@ -76,7 +76,7 @@
     },
     "priority": {
       "critical": "紧急",
-      "urgent": "紧迫",
+      "urgent": "较急",
       "important": "重要",
       "normal": "一般",
       "low": "低"
@@ -108,8 +108,14 @@
     "viewSourceBlocked": "查看原文 · 等待 Sprint 14 接 mailagent debug email-source",
     "moreProps": "{n, plural, =1 {更多属性 · 1} other {更多属性 · #}}",
     "fewerProps": "收起属性",
-    "more": "more",
-    "less": "less",
+    "more": "展开",
+    "less": "收起",
+    "meta": {
+      "from": "发件人",
+      "to": "收件人",
+      "cc": "抄送",
+      "date": "时间"
+    },
     "bodyPreviewTruncated": "正文较大，当前仅显示预览。",
     "bodyShowFull": "显示完整正文",
     "bodyLoadingFull": "正在加载…",
@@ -146,8 +152,32 @@
       "loading": "加载中…",
       "preview": "预览",
       "download": "下载",
-      "savedTo": "已保存到 ~/Downloads/{name}",
-      "savedAll": "已保存 {n} 个附件到 ~/Downloads",
+      "open": "打开",
+      "reveal": "在文件夹中显示",
+      "downloadDerived": "下载转换后的 {format}（{size}）",
+      "moreFor": "{name} 的更多操作",
+      "savedTo": "已保存到「下载」文件夹：{name}",
+      "savedAll": "已保存 {n} 个附件到「下载」文件夹",
+      "openBlocked": "为了安全，这类文件不能直接打开。可以先下载，确认来源可信后再从「下载」文件夹里打开。",
+      "openFailed": "没能打开「{name}」",
+      "revealFailed": "没能在文件夹中显示「{name}」",
+      "downloadFailed": "没能下载「{name}」",
+      "downloadAllFailed": "{n} 个附件没能下载",
+      "type": {
+        "pdf": "PDF",
+        "word": "Word 文档",
+        "excel": "Excel 表格",
+        "powerpoint": "PPT 演示文稿",
+        "image": "图片",
+        "video": "视频",
+        "audio": "音频",
+        "archive": "压缩包",
+        "text": "文本",
+        "web": "网页",
+        "calendar": "日历邀请",
+        "email": "邮件",
+        "unknown": "文件"
+      },
       "missing": "附件文件在磁盘上缺失。",
       "previewFailed": "无法加载预览。",
       "tooLarge": "文件过大，无法预览，请下载查看。",
@@ -157,7 +187,7 @@
   "emailRow": {
     "unknownSender": "（未知发件人）",
     "noSubject": "（无主题）",
-    "togglePin": "切换固定",
+    "togglePin": "置顶 / 取消置顶",
     "important": "重要",
     "syncFailed": "同步失败",
     "new": "新邮件",
@@ -167,18 +197,41 @@
   },
   "ai": {
     "compose": "起草回复",
+    "fields": {
+      "title": "AI 分析",
+      "summary": "摘要",
+      "replySuggestion": "建议回复",
+      "priority": "优先级",
+      "action": "处理方式",
+      "senderPriority": "发件人重要程度",
+      "category": "类别",
+      "project": "相关项目",
+      "urgencyReason": "紧急原因",
+      "empty": "还没有 AI 分析",
+      "status": {
+        "failed": "AI 没能分析这封邮件",
+        "retrying": "分析失败，稍后会自动重试",
+        "pending": "正在分析…",
+        "reviewed": "已分析"
+      },
+      "analyze": "开始分析",
+      "reanalyze": "重新分析"
+    },
     "replySuggestion": {
       "collapse": "折叠",
       "expand": "展开",
       "edit": "编辑",
       "save": "保存",
       "cancel": "取消",
-      "craft": "创建草稿",
-      "crafting": "创建中…",
+      "craft": "用此建议回复",
+      "openInMailApp": "在 Mail.app 中新建草稿",
+      "saveToDrafts": "存到草稿箱",
+      "savedToDrafts": "已存到草稿箱",
       "copy": "复制",
       "copied": "已复制",
+      "copyFail": "没能复制，请选中文字后手动复制",
       "editedTag": "已编辑",
-      "saveFail": "保存到服务器失败，本次编辑仅本地生效"
+      "saveFail": "没能保存你对建议回复的修改"
     }
   },
   "toolbar": {
@@ -198,14 +251,14 @@
     "markDone": "标记完成",
     "togglePin": "置顶",
     "important": "重要",
-    "importantHint": "邮件头标记为重要 (Importance / X-Priority) · 只读",
+    "importantHint": "发件人把这封邮件标为「重要」（仅显示，不能修改）",
     "archive": "归档",
     "archiveBlocked": "邮件源为 Mail.app 时不能归档，可改用「标记完成」",
     "resync": "重传 Notion",
     "resyncPending": "重传中…",
-    "llmRun": "AI 重跑",
+    "llmRun": "重新分析",
     "followupAgent": "为此线程建立跟进 Agent",
-    "llmRunPending": "AI 处理中…",
+    "llmRunPending": "正在分析…",
     "openNotion": "在 Notion 打开",
     "matters": "事项",
     "mattersLinked": "已在事项中",
@@ -377,7 +430,7 @@
       "forwardAttachLoadFail": "无法加载原邮件附件，为避免丢失已取消发送，请重试"
     },
     "modeReply": "回复",
-    "modeReplyAll": "回复所有",
+    "modeReplyAll": "回复全部",
     "modeForward": "转发",
     "modeDraftEdit": "编辑草稿",
     "deleteDraft": "删除",
@@ -396,28 +449,30 @@
   },
   "toolbarToast": {
     "draftOk": "已打开 Mail.app 回复草稿",
-    "draftFailNoBin": "未配置 Mail 账户 (MAIL_ACCOUNT_NAME)",
-    "draftFailAuto": "macOS 自动化权限被拒 — 请到设置 → 隐私 → 自动化 开启",
-    "draftFailMail": "Mail.app 拒绝调用 — 请确认 Mail 已打开",
-    "draftFailGeneric": "草稿创建失败",
+    "draftFailNoBin": "还没有设置 Mail.app 里要用的邮箱账户。请到「设置」里填写后再试。",
+    "draftFailAuto": "系统没有允许 MailAgent 控制 Mail.app。请到「系统设置 → 隐私与安全性 → 自动化」里打开。",
+    "draftFailMail": "Mail.app 没有响应。请确认它已经打开，再试一次。",
+    "draftFailGeneric": "没能创建草稿",
     "resyncOk": "已重传到 Notion",
-    "resyncOkDry": "干跑成功 — 未实际写入",
-    "resyncFailAuth": "未配置 CLI API Key — 请在设置中配置",
-    "resyncFailPm2": "mail-sync 服务正在运行,无法并发写;请先停止再重试",
+    "resyncOkDry": "试跑完成，没有写入任何内容",
+    "resyncFailAuth": "还没有配置重传所需的访问密钥。请到「设置」里填写后再试。",
+    "resyncFailPm2": "后台邮件同步正在运行，暂时无法重传。请等同步结束后再试。",
     "resyncFailGeneric": "重传失败",
     "archiveOk": "已归档",
     "archiveFail": "归档失败",
     "markDoneOk": "已标记完成",
     "updateFail": "没能更新邮件状态，已恢复原样",
-    "llmOk": "AI 已重跑",
-    "llmOkDry": "干跑成功 — 未实际写入",
-    "llmFailGeneric": "AI 重跑失败"
+    "pinFail": "没能更新置顶，请稍后再试",
+    "llmOk": "分析完成",
+    "llmOkDry": "试跑完成，没有写入任何内容",
+    "llmFailGeneric": "没能分析这封邮件",
+    "llmFailNotSynced": "这封邮件还没有同步到 Notion，等同步完成后再试。"
   },
   "toolbarConfirm": {
-    "resyncTitle": "确认重传到 Notion?",
-    "resyncBody": "此操作会覆盖 Notion 页面内容。先以 --dry-run 试跑还是直接重传?",
-    "resyncDry": "试跑",
-    "resyncReal": "直接重传",
+    "resyncTitle": "重传到 Notion？",
+    "resyncBody": "重传会用这封邮件的当前内容覆盖 Notion 页面。可以先试跑看看会改动什么（不写入），也可以直接重传。",
+    "resyncDry": "先试跑（不写入）",
+    "resyncReal": "覆盖 Notion 页面",
     "cancel": "取消"
   },
   "batchbar": {
@@ -425,7 +480,7 @@
     "selection": "{n, plural, =1 {已选 1 封} other {已选 # 封}}",
     "selectAll": "选择已加载的 {n} 封",
     "clear": "清除",
-    "aiClassify": "AI 批量分类",
+    "aiClassify": "批量 AI 分析",
     "aiDraft": "AI 批量起草",
     "translate": "批量翻译",
     "markRead": "标为已读",
@@ -438,13 +493,13 @@
     "exitTooltip": "退出批量模式 (Esc)"
   },
   "batchToast": {
-    "running": "{op}: {done}/{total}",
-    "ok": "{op}: {n} 封完成",
-    "partial": "{op}: {done}/{total} 完成,{failed} 失败",
+    "running": "{op}：{done}/{total}",
+    "ok": "{op}：已处理 {n} 封",
+    "partial": "{op}：{done}/{total} 完成，{failed} 失败",
     "notFound": "{n} 封没有找到，可能已移走或删除",
-    "cancelled": "{op}: 已取消({done}/{total} 完成)",
+    "cancelled": "{op}：已取消（{done}/{total} 完成）",
     "comingSoon": "AI 批量起草将在 V1.5 上线",
-    "cancelTitle": "正在取消批量任务?",
+    "cancelTitle": "取消批量任务？",
     "cancelBody": "再次按取消立即终止当前任务并保留已完成的进度。",
     "cancelStop": "停止排队",
     "cancelForce": "立即终止",
@@ -477,7 +532,7 @@
     "showOriginal": "显示原文",
     "showTranslation": "显示译文",
     "retranslate": "重新翻译",
-    "noKey": "未配置 LLM API Key — 请在设置中配置",
+    "noKey": "还没有配置 AI 服务的访问密钥。请到「设置」里填写后再试。",
     "noBody": "无正文可翻译",
     "banner": "AI 译文 · 仅供参考",
     "inlineCta": "一键翻译此邮件为中文"
@@ -554,12 +609,16 @@
     }
   },
   "searchTab": {
-    "slogan": "搜索邮件、事项、联系人与日程",
+    "slogan": "搜索邮件、事项、联系人与资料",
+    "sloganNoLibrary": "搜索邮件、事项与联系人",
     "placeholder": "输入关键词，或用 from: has: mailbox: 精确检索",
     "hintAi": "✦ AI 深度搜索",
+    "recentlyClosed": "最近关闭",
     "recents": "最近打开",
     "recentSearches": "最近搜索",
-    "savedSearches": "已保存搜索",
+    "recentSearchesEmpty": "搜过的关键词会出现在这里",
+    "savedSearches": "已保存的搜索",
+    "savedSearchesEmpty": "在结果上方点「保存此搜索」，常用的查询会留在这里",
     "metaEmail": "邮件",
     "metaMatter": "事项"
   },
@@ -571,7 +630,7 @@
       "triggerButton": "开始首次认证"
     },
     "dialog": {
-      "title": "重新认证 DavMail",
+      "title": "重新认证 Exchange 账户",
       "description": "公司策略要求每 30 天重新登录一次。在浏览器里登录后，把回调地址贴回这里即可恢复邮件收发。",
       "openLogin": "在浏览器中打开登录页",
       "reopenLogin": "再次打开登录页",
@@ -601,12 +660,12 @@
     },
     "entry": {
       "button": "重新认证",
-      "accountsLabel": "DavMail 登录"
+      "accountsLabel": "Exchange 账户登录"
     },
     "card": {
       "authTitle": "登录到期",
       "lastRefresh": "最近刷新：{time}",
-      "oauthErrorHint": "可能登录已失效：重新认证即可恢复，也可以回切 applescript 后端。"
+      "oauthErrorHint": "可能登录已失效：重新认证即可恢复，也可以把邮件源切回 Mail.app。"
     }
   }
 }

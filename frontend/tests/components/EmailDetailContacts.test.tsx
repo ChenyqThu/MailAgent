@@ -73,6 +73,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigateSpy }))
+vi.mock('../../src/shared/components/email/ThreadAttachmentBar', () => ({
+  ThreadAttachmentBar: () => null
+}))
 
 vi.mock('@shared/components/contacts/hooks', () => ({
   useContactsEnabled: () => ({ enabled: contactsFlag.enabled, loading: false }),

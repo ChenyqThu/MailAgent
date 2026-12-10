@@ -1,9 +1,9 @@
-// Shared attachment-preview helpers used by AttachmentList (per-message grid)
-// and ThreadAttachmentBar (thread-wide strip). Kept in a plain module — not a
-// component file — so exporting them doesn't trip react-refresh
+// Attachment-preview helpers used by ThreadAttachmentBar. Kept in a plain
+// module — not a component file — so exporting them doesn't trip react-refresh
 // (only-export-components).
 
 import type { ComponentType } from 'react'
+import type { TFunction } from 'i18next'
 import { FileText, Image as ImageIcon, Paperclip } from 'lucide-react'
 
 import type { EmailDetail } from '@shared/api/types'
@@ -19,7 +19,7 @@ export interface IconTone {
 
 // 1 MB cap on inline thumbnails: `readDataUrl` base64-inflates a file ~1.4× over
 // the IPC boundary, so anything larger falls back to a type icon rather than
-// ballooning memory/latency. Both attachment surfaces share the cutoff.
+// ballooning memory/latency.
 export const THUMBNAIL_MAX_BYTES = 1024 * 1024
 
 // Preview opens the FULL file in the lightbox (readDataUrl → base64 over IPC),
@@ -73,6 +73,36 @@ export async function readDataUrlOrThrow(
     throw new Error(`attachment ${id}: no data url`)
   }
   return url
+}
+
+const TYPE_BY_EXT: Readonly<Record<string, string>> = {
+  pdf: 'pdf',
+  ...Object.fromEntries(['doc', 'docx', 'rtf', 'pages'].map((e) => [e, 'word'])),
+  ...Object.fromEntries(['xls', 'xlsx', 'xlsm', 'csv', 'numbers'].map((e) => [e, 'excel'])),
+  ...Object.fromEntries(['ppt', 'pptx', 'key'].map((e) => [e, 'powerpoint'])),
+  ...Object.fromEntries(['zip', 'rar', '7z', 'gz', 'tgz', 'tar'].map((e) => [e, 'archive'])),
+  ...Object.fromEntries(['txt', 'md', 'log'].map((e) => [e, 'text'])),
+  ...Object.fromEntries(['html', 'htm'].map((e) => [e, 'web'])),
+  ics: 'calendar',
+  ...Object.fromEntries(['eml', 'msg'].map((e) => [e, 'email']))
+}
+
+/** 给人看的文件类型；认不出时用扩展名。 */
+export function attachmentTypeLabel(
+  att: { content_type?: string | null; filename: string },
+  t: TFunction
+): string {
+  const name = (key: string): string => t(`emailDetail.attachmentBar.type.${key}`)
+  const ct = (att.content_type ?? '').toLowerCase()
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(att.filename)?.[1].toLowerCase()
+  if (isImageAttachment(att)) return name('image')
+  if (ext !== undefined && Object.hasOwn(TYPE_BY_EXT, ext)) return name(TYPE_BY_EXT[ext])
+  if (ct.startsWith('video/')) return name('video')
+  if (ct.startsWith('audio/')) return name('audio')
+  if (ct === 'application/pdf') return name('pdf')
+  if (ct === 'text/calendar') return name('calendar')
+  if (ct === 'message/rfc822') return name('email')
+  return ext !== undefined ? ext.toUpperCase() : name('unknown')
 }
 
 export function pickIconTone(att: Attachment): IconTone {

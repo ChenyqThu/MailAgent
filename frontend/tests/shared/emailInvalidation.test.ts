@@ -276,6 +276,12 @@ describe('planInvalidation', () => {
     }
   })
 
+  test('分析失败也刷新那封邮件的 AI 字段，卡片不会停在「正在分析…」', () => {
+    for (const t of ['llm.failed', 'llm.gave_up']) {
+      expect(planInvalidation(t, 7)).toContainEqual({ kind: 'key', key: ['email', 7, 'ai'] })
+    }
+  })
+
   test('calendar.synced invalidates the whole calendar prefix once', () => {
     // One ['calendar'] prefix directive covers events / syncStatus / names /
     // event detail / recurring (every qk.calendar.* key starts with 'calendar').

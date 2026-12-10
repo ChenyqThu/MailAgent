@@ -123,7 +123,7 @@ export function useComposeAttachments({
     (attachments: NonNullable<EmailDetail['attachments']>) => {
       // 草稿已有附件 (OWA 建的带附件草稿) → attachment_id 引用 chips: draft-edit
       // 发送是 mode='new' 新邮件, 不引用原草稿附件发出去就丢了。inline/derived 行
-      // 不算 (正文内联图 / office 预转产物, 同 AttachmentList 的 visible 过滤)。
+      // 不算 (正文内联图 / office 预转产物, 同 ThreadAttachmentBar 的 visible 过滤)。
       const existing = attachments.filter((a) => !a.is_inline && a.derived_from == null)
       if (existing.length > 0) {
         setAttachList(

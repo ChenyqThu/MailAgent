@@ -52,7 +52,6 @@ import type { ComposeMode } from '@shared/api/types'
 
 import { EmailBodyFrame } from './EmailBodyFrame'
 import { EmailToolbar } from './EmailToolbar'
-import { AttachmentList } from './AttachmentList'
 import { ThreadAttachmentBar } from './ThreadAttachmentBar'
 import { useRegisterPaletteCommands } from '../command/paletteCommands'
 import { AIFieldsBlock } from '../ai/AIFieldsBlock'
@@ -609,9 +608,17 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             <MeetingInviteCard internalId={email.internal_id} />
           )}
 
-          {ai && !isDraftsMailbox(email.mailbox) && (
+          {/* 切换邮件期间 ai 和 email 可能分属两封；key 让建议回复的编辑状态不带到下一封。 */}
+          {ai?.internal_id === email.internal_id && (
             <div className="mt-6">
-              <AIFieldsBlock fields={ai} internalId={email.internal_id} />
+              <AIFieldsBlock
+                key={email.internal_id}
+                fields={ai}
+                internalId={email.internal_id}
+                onRerun={() => void actions.handleLlmRun()}
+                rerunPending={actions.pending.llmRun}
+                onReply={tabSync.handleOpenCompose}
+              />
             </div>
           )}
 
@@ -632,12 +639,6 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               onUserActivity={confirmActive}
             />
           </div>
-
-          {allAttachments.length > 0 && (
-            <div className="mt-8">
-              <AttachmentList attachments={allAttachments} />
-            </div>
-          )}
         </div>
       </div>
     </main>

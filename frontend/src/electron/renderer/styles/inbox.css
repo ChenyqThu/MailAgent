@@ -613,6 +613,12 @@ body:not([data-batch-mode='true']) .email-row .cb {
   letter-spacing: 0.02em;
   min-width: 0;
 }
+/* 中文界面：等宽小字号放不下中文，换成正文字体。 */
+.ai-strip-cjk {
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0;
+}
 .ai-strip .pdot {
   width: 5px;
   height: 5px;
@@ -621,6 +627,7 @@ body:not([data-batch-mode='true']) .email-row .cb {
 }
 .ai-strip .pname {
   font-weight: 600;
+  text-transform: uppercase;
   /* 收紧字距 (0.04em→0.02em): priority 文字 (IMPORTANT 等) 更紧凑, 响应
      "badge 偏大" 反馈; 不动字号, 故不影响 EmailList 行高估算。 */
   letter-spacing: 0.02em;

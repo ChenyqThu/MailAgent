@@ -10,12 +10,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
-import { watchResyncJob, type TranslateFn } from '../../src/shared/state/resyncJob'
+import type { TFunction } from 'i18next'
+
+import { watchResyncJob } from '../../src/shared/state/resyncJob'
 import type { MailApi, SseEvent } from '@shared/api/types'
 import type { QueryClient } from '@tanstack/react-query'
 
 // identity t — 断言看到 i18n key 本身 (不渲染 ICU 插值)。
-const t: TranslateFn = (key) => key
+const t = ((key: string) => key) as unknown as TFunction
 
 let sseHandler: ((ev: SseEvent) => void) | null
 let unsubSpy: ReturnType<typeof vi.fn>
@@ -99,13 +101,14 @@ describe('watchResyncJob — sticky progress + SSE terminal', () => {
     expect(items[0].title).toBe('batchToast.partial')
   })
 
-  test('SSE job.failed (runner crash, no summary) → error toast carrying the error', () => {
+  test('SSE job.failed (runner crash, no summary) → error toast，原始报错只进「复制详情」', () => {
     watchResyncJob({ mailApi, queryClient, t, jobId: 5, total: 2 })
     sseHandler!(makeEvent('job.failed', { job_id: 5, error: 'NotionClient: boom' }))
     const items = useToastStore.getState().items
     expect(items[0].variant).toBe('error')
     expect(items[0].title).toBe('toolbarToast.resyncFailGeneric')
-    expect(items[0].detail).toBe('NotionClient: boom')
+    expect(items[0].detail).toBe('errors.generic')
+    expect(items[0].action?.label).toBe('common.copyDetails')
   })
 
   test('ignores job.* events for a different job_id', () => {

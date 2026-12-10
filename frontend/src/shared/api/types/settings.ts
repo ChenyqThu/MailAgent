@@ -113,7 +113,17 @@ export interface AttachmentApi {
    *  Renderer cannot open `file://` URLs from the dev-server origin, so this
    *  exists as the user-visible "download attachment" affordance. */
   download(attachmentId: number): Promise<string | null>
+  /** 存到「下载」文件夹后用系统默认应用打开。这次启动后已经存过且文件还在，就直接打开那一份。
+   *  会执行代码的类型不打开（`E_BLOCKED_TYPE`）。失败不抛错，看返回值。网页版没有。 */
+  open(attachmentId: number): Promise<AttachmentOpenResult>
+  /** 同 `open`，但只在文件夹里选中它，不限制类型。 */
+  reveal(attachmentId: number): Promise<AttachmentOpenResult>
 }
+
+export type AttachmentOpenResult =
+  /** `newlySaved`：这次调用往「下载」文件夹新存了一份。 */
+  | { ok: true; filename: string; newlySaved: boolean }
+  | { ok: false; code: 'E_NOT_FOUND' | 'E_BLOCKED_TYPE' | 'E_INTERNAL'; message: string }
 
 // ---- Sprint 18 §PR B — repo-root .env read/write + pm2 services surface --
 //

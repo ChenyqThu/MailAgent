@@ -16,6 +16,7 @@ import type {
   AiApi,
   AttachmentApi,
   AttachmentMeta,
+  AttachmentOpenResult,
   BodyOpts,
   CalendarApi,
   CalendarExpandOpts,
@@ -341,6 +342,12 @@ class ElectronAttachmentApi implements AttachmentApi {
   }
   async download(attachmentId: number): Promise<string | null> {
     return (await invoker()('attachment:download', attachmentId)) as string | null
+  }
+  async open(attachmentId: number): Promise<AttachmentOpenResult> {
+    return (await invoker()('attachment:open', attachmentId)) as AttachmentOpenResult
+  }
+  async reveal(attachmentId: number): Promise<AttachmentOpenResult> {
+    return (await invoker()('attachment:reveal', attachmentId)) as AttachmentOpenResult
   }
 }
 
