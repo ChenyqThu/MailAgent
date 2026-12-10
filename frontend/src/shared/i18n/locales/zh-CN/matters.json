@@ -592,6 +592,7 @@
       "attention_resolved": "关注信号已解决",
       "attention_snoozed": "把关注信号推迟到稍后",
       "attention_dismissed": "忽略了本次关注信号",
+      "attention_reopened": "重新打开了关注信号",
       "grouped": {
         "generic": "{label} · {count} 条",
         "resource_linked": "关联了 {count} 份资料",
@@ -1351,6 +1352,7 @@
       "attention_resolved": "信号已解决",
       "attention_snoozed": "信号稍后提醒",
       "attention_dismissed": "忽略本次信号",
+      "attention_reopened": "信号重新打开",
       "progress_added": "记了一条进展",
       "progress_updated": "改了一条进展",
       "progress_removed": "删了一条进展",

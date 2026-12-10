@@ -592,6 +592,7 @@
       "attention_resolved": "Attention signal resolved",
       "attention_snoozed": "Postponed the attention signal",
       "attention_dismissed": "Ignored this attention signal",
+      "attention_reopened": "Reopened the attention signal",
       "grouped": {
         "generic": "{label} · {count}",
         "resource_linked": "Linked {count, plural, one {# resource} other {# resources}}",
@@ -1351,6 +1352,7 @@
       "attention_resolved": "Attention resolved",
       "attention_snoozed": "Attention snoozed",
       "attention_dismissed": "Attention dismissed",
+      "attention_reopened": "Attention reopened",
       "progress_added": "Progress noted",
       "progress_updated": "Progress edited",
       "progress_removed": "Progress removed",

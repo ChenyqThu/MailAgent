@@ -336,6 +336,20 @@ class ContactFormerEmailResponse(BaseModel):
     former: bool
 
 
+class ContactMergeResponse(ContactDetailResponse):
+    """winner 详情 + 合并记录 id (撤销合并用)。"""
+
+    merge_id: int
+
+
+class ContactMergeUndoResponse(BaseModel):
+    merge_id: int
+    winner_id: int
+    loser_id: int
+    undone_at: int
+    already_undone: bool
+
+
 class ContactProfileRefreshResponse(BaseModel):
     contact_id: int
     status: str

@@ -130,7 +130,9 @@ def _call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     try:
         return fn(*args, **kwargs)
     except MatterError as exc:
-        raise APIError(exc.code, exc.message, hint=exc.hint, source="sqlite") from exc
+        raise APIError(
+            exc.code, exc.message, hint=exc.hint, source="sqlite", data=exc.data
+        ) from exc
 
 
 async def _acall(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
@@ -1840,6 +1842,33 @@ async def dismiss_attention(
             "dismiss",
             idempotency_key=args["idempotency_key"],
             reason=body.get("reason") or args.get("reason"),
+        ),
+        request=request,
+    )
+
+
+@router.post(
+    "/{matter_id}/attention/{signal_id}/reopen",
+    response_model=SuccessEnvelope[MatterMutationData],
+    response_model_exclude_unset=True,
+)
+async def reopen_attention(
+    matter_id: str,
+    signal_id: int,
+    body: dict[str, Any],
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    service: AttentionService = Depends(get_attention_service),
+):
+    """撤销最近一次「已处理 / 稍后 / 忽略」。"""
+    args = _attention_mutation(body, idempotency_key)
+    return success_payload(
+        _call(
+            service.reopen,
+            matter_id,
+            signal_id,
+            idempotency_key=args["idempotency_key"],
+            reason=args.get("reason"),
         ),
         request=request,
     )

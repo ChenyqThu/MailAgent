@@ -140,6 +140,48 @@ def test_attention_snooze_accepts_an_explicit_until(env):
     assert past.json()["error"]["code"] == "E_INVALID_ARG"
 
 
+def test_attention_reopen_endpoint(env):
+    client, path, _, attention = env
+    matter = client.post(
+        "/api/matters", json={"title": "Reopen", "mutation": _mutation("reopen-create")}
+    ).json()["data"]["matter"]
+
+    def open_signal():
+        return attention.open_signal(
+            matter_id=matter["id"], kind="run_failed", subject_key="run:1",
+            severity="critical", why="run 失败",
+        )
+
+    signal = open_signal()
+    base_url = f"/api/matters/{matter['public_id']}/attention"
+    dismissed = client.post(
+        f"{base_url}/{signal['id']}/dismiss", json={"mutation": _mutation("ro-dismiss")}
+    )
+    assert dismissed.status_code == 200
+    body = {"mutation": _mutation("ro-1")}
+    url = f"{base_url}/{signal['id']}/reopen"
+    first = client.post(url, json=body, headers={"Idempotency-Key": "ro-1"})
+    assert first.status_code == 200
+    data = first.json()["data"]
+    assert data["signal"]["state"] == "open"
+    assert data["signal"]["dismissed_at"] is None
+    assert data["version"] == matter["version"]
+    assert len(data["event_ids"]) == 1
+    assert client.post(url, json=body).json()["data"]["event_ids"] == data["event_ids"]
+
+    assert client.post(url, json={}).status_code == 400
+    missing = client.post(f"{base_url}/9999/reopen", json={"mutation": _mutation("ro-x")})
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "E_CHILD_NOT_FOUND"
+
+    client.post(f"{base_url}/{signal['id']}/resolve", json={"mutation": _mutation("ro-res")})
+    newer = open_signal()
+    conflict = client.post(url, json={"mutation": _mutation("ro-2")})
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "E_CONFLICT"
+    assert conflict.json()["data"]["signal"]["id"] == newer["id"]
+
+
 def test_matter_notify_level_default_put_and_validation(env, tmp_path, monkeypatch):
     from src.agent_config.store import reset_agent_config_store_cache
 

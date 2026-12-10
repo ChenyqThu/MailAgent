@@ -134,6 +134,8 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_ContactLocksResponse_: SuccessEnvelopeContactLocksResponse
   SuccessEnvelope_ContactMailsResponse_: SuccessEnvelopeContactMailsResponse
   SuccessEnvelope_ContactMattersResponse_: SuccessEnvelopeContactMattersResponse
+  SuccessEnvelope_ContactMergeResponse_: SuccessEnvelopeContactMergeResponse
+  SuccessEnvelope_ContactMergeUndoResponse_: SuccessEnvelopeContactMergeUndoResponse
   SuccessEnvelope_ContactPatchResponse_: SuccessEnvelopeContactPatchResponse
   SuccessEnvelope_ContactPrimaryEmailResponse_: SuccessEnvelopeContactPrimaryEmailResponse
   SuccessEnvelope_ContactProfileDailySummaryResponse_: SuccessEnvelopeContactProfileDailySummaryResponse
@@ -2893,6 +2895,79 @@ export interface ContactMatterDto {
   status: string
   role?: string | null
   archived_at?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeContactMergeResponse {
+  status?: 'success'
+  schema_version?: number
+  data: ContactMergeResponse
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * winner 详情 + 合并记录 id (撤销合并用)。
+ */
+export interface ContactMergeResponse {
+  id: number
+  display_name?: string | null
+  formal_name?: string | null
+  organization?: string | null
+  department?: string | null
+  role_title?: string | null
+  function?: string | null
+  seniority?: string | null
+  gender?: string | null
+  kind: string
+  kind_locked_at?: number | null
+  is_self: boolean
+  hidden_at?: number | null
+  merged_into?: number | null
+  notes?: string | null
+  phone?: string | null
+  contact_info: {
+    [k: string]: unknown
+  }
+  name_variants: string[]
+  identity_locks: {
+    [k: string]: number
+  }
+  mail_count: number
+  sent_to_count: number
+  first_seen_at?: number | null
+  last_seen_at?: number | null
+  meeting_count?: number | null
+  last_met_at?: number | null
+  next_meeting_at?: number | null
+  created_at: number
+  updated_at: number
+  emails: ContactEmailDto[]
+  manager?: ContactRelPersonDto | null
+  manager_src?: string | null
+  reports: ContactRelPersonDto[]
+  peers: ContactRelPersonDto[]
+  profile: ContactProfileDto
+  merge_id: number
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeContactMergeUndoResponse {
+  status?: 'success'
+  schema_version?: number
+  data: ContactMergeUndoResponse
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ContactMergeUndoResponse {
+  merge_id: number
+  winner_id: number
+  loser_id: number
+  undone_at: number
+  already_undone: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeContactPatchResponse {

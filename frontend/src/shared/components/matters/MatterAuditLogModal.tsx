@@ -114,7 +114,8 @@ const EVENT_VISUALS: ReadonlyArray<readonly [RegExp, EventVisual]> = [
   [/^attention_opened$/, { icon: TriangleAlert, tone: PROGRESS_TONE.crit }], // risk→alert
   [/^attention_resolved$/, { icon: CheckCircle2, tone: PROGRESS_TONE.ok }],
   [/^attention_snoozed$/, { icon: BellOff, tone: PROGRESS_TONE.neutral }],
-  [/^attention_dismissed$/, { icon: EyeOff, tone: PROGRESS_TONE.neutral }]
+  [/^attention_dismissed$/, { icon: EyeOff, tone: PROGRESS_TONE.neutral }],
+  [/^attention_reopened$/, { icon: TriangleAlert, tone: PROGRESS_TONE.neutral }]
 ]
 
 function eventVisual(event: MatterEvent): EventVisual {

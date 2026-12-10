@@ -213,7 +213,8 @@ const AUDIT_KINDS: ReadonlySet<string> = new Set([
   'resource_subscription_resumed',
   'agent_binding_changed',
   'attention_snoozed',
-  'attention_dismissed'
+  'attention_dismissed',
+  'attention_reopened'
 ])
 
 /**
@@ -887,6 +888,7 @@ function narrateEventText(
     case 'attention_resolved':
     case 'attention_snoozed':
     case 'attention_dismissed':
+    case 'attention_reopened':
       return say(event.kind)
 
     default:

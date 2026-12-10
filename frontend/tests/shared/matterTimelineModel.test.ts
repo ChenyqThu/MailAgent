@@ -123,6 +123,7 @@ const KIND_FIXTURES: Record<string, Partial<MatterEvent>> = {
   attention_resolved: { payload: { signal_id: 9, resolved_by: 'user' } },
   attention_snoozed: { payload: { signal_id: 9, state: 'snoozed' } },
   attention_dismissed: { payload: { signal_id: 9, state: 'dismissed' } },
+  attention_reopened: { payload: { signal_id: 9, state: 'open', snoozed_until: null } },
   // curated 进展的**维护动作**（task 08-25）。🔴 payload 里有意没有 `body` —— 正文只有
   // 一个家（`matter_progress` 行本身），操作日志回答的是「谁动了哪一条」。
   progress_added: {
@@ -586,7 +587,8 @@ describe('业务 / 审计分档', () => {
       'resource_subscription_resumed',
       'agent_binding_changed',
       'attention_snoozed',
-      'attention_dismissed'
+      'attention_dismissed',
+      'attention_reopened'
     ]
     for (const kind of audit) expect(matterEventTier(ev({ kind })), kind).toBe('audit')
     for (const kind of Object.keys(zh.matters.events)) {

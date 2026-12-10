@@ -43,12 +43,13 @@ from src.mail.email_address import (  # noqa: F401  (re-export, 见上)
 
 
 class ContactError(Exception):
-    """通讯录域错误 (code + message, 镜像 MatterError 的形状)。"""
+    """通讯录域错误 (code + message + 可选 data, 镜像 MatterError 的形状)。"""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, data: Any = None):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.data = data
 
 
 def parse_self_emails(raw: Any) -> FrozenSet[str]:
@@ -698,12 +699,54 @@ def set_manager(
     )
 
 
+# ==================== 合并与撤销合并 ====================
+
+#: 合并记录保留多久 (清理搭在下一次合并的事务里; 清掉之后就不能再撤销)。
+MERGE_RECORD_RETENTION_MS = 30 * 24 * 3600 * 1000
+
+
+def _email_states(
+    conn: sqlite3.Connection, *contact_ids: int,
+) -> Dict[int, Dict[str, Any]]:
+    """这几个人名下全部锚点的 {锚点 id: 归属 / 主邮箱 / 曾用}。"""
+    return {
+        int(row["id"]): {
+            "contact_id": int(row["contact_id"]),
+            "is_primary": int(row["is_primary"]),
+            "former_at": row["former_at"],
+        }
+        for row in conn.execute(
+            "SELECT id, contact_id, is_primary, former_at FROM contact_email "
+            f"WHERE contact_id IN ({', '.join('?' for _ in contact_ids)}) ORDER BY id",
+            contact_ids,
+        )
+    }
+
+
+def _anchor_untouched(current: Optional[Dict[str, Any]], entry: Dict[str, Any]) -> bool:
+    """锚点是否仍是合并刚完成时的样子。
+
+    唯一的例外: 合并没有改写其曾用标记的旧曾用地址被恢复在用。合并接口不清
+    ``former_at``, 预览页里取消勾选的旧曾用地址由对话框在合并提交后单独恢复, 属于
+    同一次合并的一部分; 仍勾选的地址会被重写标记, 之后再恢复就是用户另外的编辑。
+    """
+    after = entry["after"]
+    return current == after or (
+        entry["before"]["former_at"] == after["former_at"]
+        and current == {**after, "former_at": None}
+    )
+
+
+def _ids(conn: sqlite3.Connection, sql: str, params: tuple) -> list[int]:
+    return [int(row[0]) for row in conn.execute(sql, params)]
+
+
 def merge_contacts(
     conn: sqlite3.Connection, winner_id: int, loser_id: int, *, now: int,
     primary_email: Optional[str] = None,
     former_emails: Iterable[str] = (),
     self_addresses: Optional[FrozenSet[str]] = None,
-) -> None:
+) -> int:
     """人级合并 (换邮箱主场景)。🔴 账本零搬动: 只改 ``contact_email.contact_id``
     指 winner; ``contact_email_link`` 一行不动 (账本挂 contact_email 的设计红利)。
 
@@ -711,11 +754,21 @@ def merge_contacts(
     服务端不由「来源于被并方」推断), 全部走 ``_email_status_guard`` 同一守卫。
     loser 落 ``merged_into`` 墓碑 (保留行以便审计/撤销, 读侧过滤); winner 聚合
     从账本重算 (缓存不是第二真源)。
+
+    返回合并记录 id: 动过的每一行的前像记在 ``contact_merge`` 里, ``undo_merge`` 靠它
+    逐项还原。下面新增任何改写步骤, 都要同时把前像记进去。
     """
     if winner_id == loser_id:
         raise ContactError("E_MERGE_SELF", "cannot merge a contact into itself")
     _require_live_contact(conn, winner_id)
-    _require_live_contact(conn, loser_id)
+    loser = _require_live_contact(conn, loser_id)
+    emails_before = _email_states(conn, winner_id, loser_id)
+    stakeholder_ids = _ids(
+        conn, "SELECT id FROM matter_stakeholder WHERE contact_id=?", (loser_id,)
+    )
+    manager_ref_ids = _ids(
+        conn, "SELECT id FROM contact WHERE manager_contact_id=?", (loser_id,)
+    )
     # ① 邮箱锚点改指 winner; loser 侧的主邮箱标记清掉 (winner 的主邮箱保持权威,
     #    除非入参显式换)。账本 (contact_email_link) 一行不动。
     conn.execute(
@@ -746,9 +799,7 @@ def merge_contacts(
     #     可能把「我」选成被并方 (「换邮箱」正是这个功能的主场景)。
     #     走 set_is_self 而不是裸 UPDATE: 单选语义 (清掉其它所有 is_self, 含这块墓碑)
     #     只有那一个实现, 不在这里抄第二份。
-    if conn.execute(
-        "SELECT is_self FROM contact WHERE id=?", (loser_id,)
-    ).fetchone()[0]:
+    if loser["is_self"]:
         set_is_self(conn, winner_id, is_self=True, now=now)
     # ④ loser 墓碑 (数据保留; 聚合快照留作审计, 读侧按 merged_into 过滤)。
     conn.execute(
@@ -760,10 +811,122 @@ def merge_contacts(
         _email_status_guard(conn, winner_id, primary_email, "set_primary", now)
     for former in former_emails:
         _email_status_guard(conn, winner_id, former, "mark_former", now)
+    emails_after = _email_states(conn, winner_id)
+    snapshot = {
+        "emails": [
+            {"id": email_id, "before": before, "after": emails_after[email_id]}
+            for email_id, before in emails_before.items()
+        ],
+        "stakeholder_ids": stakeholder_ids,
+        "manager_ref_ids": manager_ref_ids,
+        "self_moved": bool(loser["is_self"]),
+    }
+    conn.execute(
+        "DELETE FROM contact_merge WHERE merged_at < ?",
+        (now - MERGE_RECORD_RETENTION_MS,),
+    )
+    merge_id = int(
+        conn.execute(
+            "INSERT INTO contact_merge (winner_id, loser_id, snapshot_json, merged_at) "
+            "VALUES (?, ?, ?, ?)",
+            (winner_id, loser_id, json.dumps(snapshot), now),
+        ).lastrowid
+    )
     # ⑥ winner 聚合缓存从账本重算。
     if self_addresses is None:
         self_addresses = resolve_self_addresses(conn)
     recalc_contact_aggregates(conn, winner_id, self_addresses=self_addresses, now=now)
+    return merge_id
+
+
+def undo_merge(
+    conn: sqlite3.Connection, merge_id: int, *, now: int,
+    self_addresses: Optional[FrozenSet[str]] = None,
+) -> Dict[str, Any]:
+    """撤销一次合并: 按 ``contact_merge`` 里的前像逐项还原, 两边聚合从账本重算。
+
+    只撤「合并后没人再动过」的记录 —— 合并写过的每一行都必须仍是合并刚完成时的样子,
+    否则整体拒绝 (``E_CONFLICT`` + ``data.reasons``), 不做部分还原。已撤销过的再撤销是
+    空操作。
+    """
+    record = conn.execute(
+        "SELECT * FROM contact_merge WHERE id=?", (merge_id,)
+    ).fetchone()
+    if record is None:
+        raise ContactError("E_NOT_FOUND", f"merge record {merge_id} not found")
+    winner_id, loser_id = int(record["winner_id"]), int(record["loser_id"])
+    result = {"merge_id": merge_id, "winner_id": winner_id, "loser_id": loser_id}
+    if record["undone_at"] is not None:
+        return {
+            **result, "undone_at": int(record["undone_at"]), "already_undone": True,
+        }
+
+    snapshot = json.loads(record["snapshot_json"])
+    emails = snapshot["emails"]
+    stakeholder_ids = snapshot["stakeholder_ids"]
+    # winner 自己的上级若本来是 loser, 合并时清成了 NULL, 其余改指 winner。
+    expected_managers = {
+        ref_id: None if ref_id == winner_id else winner_id
+        for ref_id in snapshot["manager_ref_ids"]
+    }
+    winner = _require_contact(conn, winner_id)
+    loser = _require_contact(conn, loser_id)
+    current_emails = _email_states(conn, winner_id)
+    current_stakeholders = set(
+        _ids(conn, "SELECT id FROM matter_stakeholder WHERE contact_id=?", (winner_id,))
+    )
+    checks = (
+        ("loser_not_merged", loser["merged_into"] == winner_id),
+        ("winner_merged", winner["merged_into"] is None),
+        (
+            "emails_changed",
+            all(_anchor_untouched(current_emails.get(entry["id"]), entry) for entry in emails),
+        ),
+        ("stakeholders_changed", current_stakeholders.issuperset(stakeholder_ids)),
+        (
+            "managers_changed",
+            all(
+                _require_contact(conn, ref_id)["manager_contact_id"] == expected
+                for ref_id, expected in expected_managers.items()
+            ),
+        ),
+        ("self_changed", not snapshot["self_moved"] or bool(winner["is_self"])),
+    )
+    reasons = [reason for reason, clean in checks if not clean]
+    if reasons:
+        raise ContactError(
+            "E_CONFLICT",
+            f"merge {merge_id} can no longer be undone: {', '.join(reasons)}",
+            data={**result, "reasons": reasons},
+        )
+
+    conn.execute(
+        "UPDATE contact SET merged_into=NULL, updated_at=? WHERE id=?", (now, loser_id),
+    )
+    # 整行放回前像, 不走 _email_status_guard: 那是人工改状态的守卫, 前像本来就满足不变量。
+    conn.executemany(
+        "UPDATE contact_email SET contact_id=:contact_id, is_primary=:is_primary, "
+        "former_at=:former_at WHERE id=:id",
+        [{"id": entry["id"], **entry["before"]} for entry in emails],
+    )
+    conn.executemany(
+        "UPDATE matter_stakeholder SET contact_id=?, updated_at=? WHERE id=?",
+        [(loser_id, now, stakeholder_id) for stakeholder_id in stakeholder_ids],
+    )
+    conn.executemany(
+        "UPDATE contact SET manager_contact_id=?, updated_at=? WHERE id=?",
+        [(loser_id, now, ref_id) for ref_id in expected_managers],
+    )
+    if snapshot["self_moved"]:
+        set_is_self(conn, loser_id, is_self=True, now=now)
+    conn.execute("UPDATE contact_merge SET undone_at=? WHERE id=?", (now, merge_id))
+    if self_addresses is None:
+        self_addresses = resolve_self_addresses(conn)
+    for contact_id in (winner_id, loser_id):
+        recalc_contact_aggregates(
+            conn, contact_id, self_addresses=self_addresses, now=now,
+        )
+    return {**result, "undone_at": now, "already_undone": False}
 
 
 # ==================== 聚合缓存校准 (账本恒可重算) ====================

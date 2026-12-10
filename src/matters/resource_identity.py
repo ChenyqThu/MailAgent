@@ -27,11 +27,14 @@ MAILAGENT_PROPOSAL_KINDS = MAILAGENT_IDENTITY_KINDS | frozenset({"file"})
 
 
 class MatterError(RuntimeError):
-    def __init__(self, code: str, message: str, *, hint: str | None = None):
+    def __init__(
+        self, code: str, message: str, *, hint: str | None = None, data: Any = None
+    ):
         super().__init__(message)
         self.code = code
         self.message = message
         self.hint = hint
+        self.data = data
 
 
 def email_resource_key(internal_id: int) -> str:

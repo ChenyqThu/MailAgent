@@ -581,6 +581,11 @@ from src.mail.sync_store_schema import (
 #                有意不挂 email_metadata 外键: 新邮件没有源行 (internal_id < 0), 草稿行
 #                发出后会被删除。索引 (status, send_at) 服务到期扫描。
 #                纯增量: 回退 v76 时旧代码不读这张表, 排队中的行不会被发出。
+# v78 (2026-12-09, 撤销联系人合并): 新表 contact_merge —— 一行 = 一次合并。snapshot_json
+#                记下合并动过的每一行的前像 (邮箱锚点的归属 / 主邮箱 / 曾用, 改指的
+#                stakeholder 与 manager 引用 id, 「我」是否随之转移), undone_at 非空 =
+#                已撤销。保留 30 天, 由下一次合并顺带清理。
+#                纯增量: 回退 v77 时旧代码不读也不写这张表, 期间的合并不能撤销。
 
 
 def run_migrations(
@@ -3667,4 +3672,17 @@ def run_migrations(
             )
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v77 migration (scheduled send): {exc}") from exc
+    # === v78: 联系人合并记录（撤销合并）===
+    if current_version < 78:
+        try:
+            cursor.execute("""CREATE TABLE IF NOT EXISTS contact_merge (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                winner_id INTEGER NOT NULL,
+                loser_id INTEGER NOT NULL,
+                snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+                merged_at INTEGER NOT NULL,
+                undone_at INTEGER NULL
+            )""")
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v78 migration (contact merge): {exc}") from exc
     return True

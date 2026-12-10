@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping
@@ -11,6 +12,7 @@ from typing import Any, Mapping
 from .events import (
     ATTENTION_DISMISSED,
     ATTENTION_OPENED,
+    ATTENTION_REOPENED,
     ATTENTION_RESOLVED,
     ATTENTION_SNOOZED,
 )
@@ -28,6 +30,12 @@ SNOOZE_3D_MS = 3 * 24 * 60 * 60 * 1000
 EVENT_DRIVEN_ATTENTION_KINDS = ("run_failed", "context_gap")
 
 _SEVERITY_RANK = {"info": 0, "warn": 1, "critical": 2}
+
+_SIGNAL_WITH_MATTER_SQL = (
+    "SELECT a.*, m.public_id, m.title AS matter_title, m.status AS matter_status, "
+    "m.health AS matter_health, m.priority AS matter_priority "
+    "FROM matter_attention a JOIN matter m ON m.id=a.matter_id"
+)
 
 
 @dataclass(frozen=True)
@@ -139,18 +147,19 @@ class AttentionService(MatterService):
                 matter = self._require_matter(conn, public_id)
                 clauses.append("a.matter_id=?")
                 params.append(matter["id"])
+            else:
+                # run_failed / context_gap 不进 reconcile，事项归档或进回收站后仍是 open。
+                clauses.append("m.archived_at IS NULL AND m.deleted_at IS NULL")
             if state is not None:
                 clauses.append("a.state=?")
                 params.append(state)
             if kind is not None:
                 clauses.append("a.kind=?")
                 params.append(kind)
-            where = " WHERE " + " AND ".join(clauses) if clauses else ""
             rows = conn.execute(
-                "SELECT a.*, m.public_id, m.title AS matter_title, m.status AS matter_status, "
-                "m.health AS matter_health, m.priority AS matter_priority "
-                "FROM matter_attention a JOIN matter m ON m.id=a.matter_id"
-                + where
+                _SIGNAL_WITH_MATTER_SQL
+                + " WHERE "
+                + " AND ".join(clauses)
                 + " ORDER BY a.first_opened_at DESC, a.id DESC",
                 params,
             ).fetchall()
@@ -205,7 +214,11 @@ class AttentionService(MatterService):
             actor=actor,
             source=source,
             now=now,
-            payload={"signal_id": int(row["id"]), "resolved_by": actor.kind},
+            payload={
+                "signal_id": int(row["id"]),
+                "resolved_by": actor.kind,
+                **self._previous_state(row),
+            },
         )
 
     def triage(
@@ -228,31 +241,12 @@ class AttentionService(MatterService):
                 "snooze": ATTENTION_SNOOZED,
                 "dismiss": ATTENTION_DISMISSED,
             }[action]
-            replay = self.repository.find_event(conn, idempotency_key)
-            if replay is not None:
-                replay_signal_id = (replay.get("payload") or {}).get("signal_id")
-                if replay["kind"] != expected_event or int(replay_signal_id or 0) != signal_id:
-                    raise MatterError(
-                        "E_IDEMPOTENCY_CONFLICT",
-                        "idempotency key was used for another mutation",
-                    )
-                current = conn.execute(
-                    "SELECT a.*, m.public_id, m.title AS matter_title, m.status AS matter_status, "
-                    "m.health AS matter_health, m.priority AS matter_priority "
-                    "FROM matter_attention a JOIN matter m ON m.id=a.matter_id WHERE a.id=?",
-                    (signal_id,),
-                ).fetchone()
-                return self._mutation(
-                    self.repository.get_matter_by_id(conn, int(matter["id"])),
-                    [int(replay["id"])],
-                    signal=self._project_attention(current),
-                )
-            row = conn.execute(
-                "SELECT * FROM matter_attention WHERE id=? AND matter_id=?",
-                (signal_id, matter["id"]),
-            ).fetchone()
-            if row is None:
-                raise MatterError("E_CHILD_NOT_FOUND", f"signal {signal_id} not found")
+            replayed = self._replay_signal(
+                conn, matter, signal_id, idempotency_key, expected_event
+            )
+            if replayed is not None:
+                return replayed
+            row = self._require_signal(conn, matter, signal_id)
             if action == "snooze":
                 if until is None or int(until) <= now:
                     raise MatterError("E_INVALID_ARG", "snooze until must be in the future")
@@ -280,20 +274,167 @@ class AttentionService(MatterService):
                 actor=Actor(kind="user"),
                 source="desktop_ui",
                 now=now,
-                payload={"signal_id": signal_id, "reason": reason, **changes},
+                payload={
+                    "signal_id": signal_id,
+                    "reason": reason,
+                    **changes,
+                    **self._previous_state(row),
+                },
                 dedupe_key=idempotency_key,
             )
-            updated = conn.execute(
-                "SELECT a.*, m.public_id, m.title AS matter_title, m.status AS matter_status, "
-                "m.health AS matter_health, m.priority AS matter_priority "
-                "FROM matter_attention a JOIN matter m ON m.id=a.matter_id WHERE a.id=?",
-                (signal_id,),
-            ).fetchone()
-            return self._mutation(
-                self.repository.get_matter_by_id(conn, int(matter["id"])),
-                [event_id],
-                signal=self._project_attention(updated),
+            result = self._signal_mutation(conn, matter, signal_id, [event_id])
+        self._publish_attention_changed(matter)
+        return result
+
+    def reopen(
+        self,
+        public_id: str,
+        signal_id: int,
+        *,
+        idempotency_key: str,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """撤销最近一次「已处理 / 稍后 / 忽略」，把信号还原到那次操作之前的状态。
+
+        不动 ``last_notified_at``：撤销不是新信号，不该再弹一次系统通知。
+        """
+        now = self.clock_ms()
+        with self.repository.transaction() as conn:
+            matter = self._require_matter(conn, public_id)
+            replayed = self._replay_signal(
+                conn, matter, signal_id, idempotency_key, ATTENTION_REOPENED
             )
+            if replayed is not None:
+                return replayed
+            row = self._require_signal(conn, matter, signal_id)
+            if row["state"] == "open":
+                return self._signal_mutation(conn, matter, signal_id, [])
+            rival = conn.execute(
+                _SIGNAL_WITH_MATTER_SQL
+                + " WHERE a.matter_id=? AND a.kind=? AND a.subject_key=? "
+                "AND a.state IN ('open','snoozed') AND a.id<>?",
+                (matter["id"], row["kind"], row["subject_key"], signal_id),
+            ).fetchone()
+            if rival is not None:
+                raise MatterError(
+                    "E_CONFLICT",
+                    "a newer signal is already active for the same subject",
+                    data={"signal": self._project_attention(rival)},
+                )
+            closing = self._last_triage_event(conn, int(matter["id"]), signal_id)
+            previous = json.loads(closing["payload_json"]) if closing is not None else {}
+            until = previous.get("previous_snoozed_until")
+            # 关闭事件没记下之前的状态（老数据）时按 open 还原。
+            still_snoozed = (
+                previous.get("previous_state") == "snoozed"
+                and until is not None
+                and int(until) > now
+            )
+            changes = {
+                "state": "snoozed" if still_snoozed else "open",
+                "snoozed_until": int(until) if still_snoozed else None,
+            }
+            # cleared_at 一并清掉：它表示「关闭之后判据消失过」，留在活信号上会让下一次
+            # 「忽略」压不住 reconcile 重开。
+            conn.execute(
+                "UPDATE matter_attention SET state=?, snoozed_until=?, resolved_at=NULL, "
+                "dismissed_at=NULL, cleared_at=NULL WHERE id=?",
+                (changes["state"], changes["snoozed_until"], signal_id),
+            )
+            event_id = self._append_attention_event(
+                conn,
+                matter_id=int(matter["id"]),
+                signal_id=signal_id,
+                kind=ATTENTION_REOPENED,
+                actor=Actor(kind="user"),
+                source="desktop_ui",
+                now=now,
+                payload={"signal_id": signal_id, "reason": reason, **changes},
+                dedupe_key=idempotency_key,
+                reverses_event_id=int(closing["id"]) if closing is not None else None,
+            )
+            result = self._signal_mutation(conn, matter, signal_id, [event_id])
+        self._publish_attention_changed(matter)
+        return result
+
+    @staticmethod
+    def _previous_state(row: Mapping[str, Any]) -> dict[str, Any]:
+        """关闭信号的事件随手记下改前的状态，``reopen`` 靠它还原。"""
+        return {
+            "previous_state": row["state"],
+            "previous_snoozed_until": row["snoozed_until"],
+        }
+
+    def _last_triage_event(
+        self, conn: sqlite3.Connection, matter_id: int, signal_id: int
+    ) -> sqlite3.Row | None:
+        """最近一条还没被撤销的人工关闭事件（系统自动解决的不算）。"""
+        return conn.execute(
+            "SELECT * FROM matter_event e WHERE e.matter_id=? AND e.kind IN (?,?,?) "
+            "AND e.actor_kind<>'system' AND json_extract(e.payload_json,'$.signal_id')=? "
+            "AND NOT EXISTS (SELECT 1 FROM matter_event r WHERE r.matter_id=e.matter_id "
+            "AND r.kind=? AND r.reverses_event_id=e.id) ORDER BY e.id DESC LIMIT 1",
+            (
+                matter_id, ATTENTION_RESOLVED, ATTENTION_SNOOZED, ATTENTION_DISMISSED,
+                signal_id, ATTENTION_REOPENED,
+            ),
+        ).fetchone()
+
+    def _require_signal(
+        self, conn: sqlite3.Connection, matter: Mapping[str, Any], signal_id: int
+    ) -> sqlite3.Row:
+        row = conn.execute(
+            "SELECT * FROM matter_attention WHERE id=? AND matter_id=?",
+            (signal_id, matter["id"]),
+        ).fetchone()
+        if row is None:
+            raise MatterError("E_CHILD_NOT_FOUND", f"signal {signal_id} not found")
+        return row
+
+    def _signal_mutation(
+        self,
+        conn: sqlite3.Connection,
+        matter: Mapping[str, Any],
+        signal_id: int,
+        event_ids: list[int],
+    ) -> dict[str, Any]:
+        current = conn.execute(
+            _SIGNAL_WITH_MATTER_SQL + " WHERE a.id=?", (signal_id,)
+        ).fetchone()
+        return self._mutation(
+            self.repository.get_matter_by_id(conn, int(matter["id"])),
+            event_ids,
+            signal=self._project_attention(current),
+        )
+
+    def _replay_signal(
+        self,
+        conn: sqlite3.Connection,
+        matter: Mapping[str, Any],
+        signal_id: int,
+        idempotency_key: str,
+        expected_event: str,
+    ) -> dict[str, Any] | None:
+        replay = self.repository.find_event(conn, idempotency_key)
+        if replay is None:
+            return None
+        replay_signal_id = (replay.get("payload") or {}).get("signal_id")
+        if replay["kind"] != expected_event or int(replay_signal_id or 0) != signal_id:
+            raise MatterError(
+                "E_IDEMPOTENCY_CONFLICT",
+                "idempotency key was used for another mutation",
+            )
+        return self._signal_mutation(conn, matter, signal_id, [int(replay["id"])])
+
+    def _publish_attention_changed(self, matter: Mapping[str, Any]) -> None:
+        """提交后广播：别的窗口的今日页 / 事项页靠它重拉信号（与 worker 同一事件形状）。"""
+        self._safe_publish(
+            "matter.attention",
+            data={
+                "matter_ids": [int(matter["id"])],
+                "public_ids": [matter["public_id"]],
+            },
+        )
 
     def acknowledge_notified(self, public_id: str, signal_id: int) -> dict[str, Any]:
         now = self.clock_ms()
@@ -457,6 +598,7 @@ class AttentionService(MatterService):
         now: int,
         payload: Mapping[str, Any],
         dedupe_key: str | None = None,
+        reverses_event_id: int | None = None,
     ) -> int:
         return self._append_event(
             conn,
@@ -464,10 +606,12 @@ class AttentionService(MatterService):
             kind=kind,
             actor=actor,
             source=source,
-            dedupe_key=dedupe_key or f"attention:{kind}:{signal_id}",
+            # 重新打开过的信号会被系统再次关闭，键只带 signal_id 会撞唯一约束。
+            dedupe_key=dedupe_key or f"attention:{kind}:{signal_id}:{uuid.uuid4().hex}",
             payload=payload,
             happened_at=now,
             reason=None,
+            reverses_event_id=reverses_event_id,
         )
 
     @classmethod

@@ -969,6 +969,64 @@ def test_merge_endpoint_error_envelopes(client):
     assert resp.json()["error"]["code"] == "E_CONTACT_MERGED"
 
 
+def test_merge_undo_endpoint(client, monkeypatch):
+    http, _, path = client
+    published = []
+    monkeypatch.setattr(
+        "src.events.publisher.safe_publish",
+        lambda event_type, **kwargs: published.append((event_type, kwargs["data"])),
+    )
+    _seed_contact(path, cid=1, name="Alice", emails=(("alice@x.com", 1),))
+    _seed_contact(path, cid=2, name="Bob", emails=(("bob@y.com", 1),))
+    body = {"loser_id": 2, "primary_email": "bob@y.com", "former_emails": ["alice@x.com"]}
+    merge_id = _data(http.post("/api/contacts/1/merge", json=body))["merge_id"]
+
+    undone = _data(http.post(f"/api/contacts/merges/{merge_id}/undo"))
+    assert undone.pop("undone_at") > 0
+    assert undone == {
+        "merge_id": merge_id, "winner_id": 1, "loser_id": 2, "already_undone": False,
+    }
+    for cid, address in ((1, "alice@x.com"), (2, "bob@y.com")):
+        detail = _data(http.get(f"/api/contacts/{cid}"))
+        assert detail["merged_into"] is None
+        assert [
+            (e["address"], e["is_primary"], e["former_at"]) for e in detail["emails"]
+        ] == [(address, True, None)]
+
+    again = _data(http.post(f"/api/contacts/merges/{merge_id}/undo"))
+    assert again["already_undone"] is True
+    # 合并和撤销各广播一次, 重复撤销不广播。
+    assert published == [
+        ("contact.changed", {"scope": "merge", "contact_ids": [1, 2]}),
+        ("contact.changed", {"scope": "merge_undo", "contact_ids": [1, 2]}),
+    ]
+
+
+def test_merge_undo_error_envelopes(client):
+    http, _, path = client
+    for cid, address in ((1, "a@x.com"), (2, "b@x.com"), (3, "c@x.com")):
+        _seed_contact(path, cid=cid, emails=((address, 1),))
+
+    missing = http.post("/api/contacts/merges/99/undo")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "E_NOT_FOUND"
+
+    merge_id = _data(
+        http.post("/api/contacts/1/merge", json={"loser_id": 2, "primary_email": "a@x.com"})
+    )["merge_id"]
+    _data(
+        http.post("/api/contacts/3/merge", json={"loser_id": 1, "primary_email": "c@x.com"})
+    )
+    resp = http.post(f"/api/contacts/merges/{merge_id}/undo")
+    assert resp.status_code == 409
+    payload = resp.json()
+    assert payload["error"]["code"] == "E_CONFLICT"
+    assert payload["data"] == {
+        "merge_id": merge_id, "winner_id": 1, "loser_id": 2,
+        "reasons": ["winner_merged", "emails_changed"],
+    }
+
+
 # ---- 组织关系 (WP5: POST /{id}/manager + 投影) ----
 
 
@@ -1232,7 +1290,7 @@ def test_contacts_openapi_declares_typed_success_envelopes():
         for method, op in item.items()
         if method in ("get", "post", "patch", "put", "delete")
     ]
-    assert len(contact_ops) == 27
+    assert len(contact_ops) == 28
     for path, method, op in contact_ops:
         responses = op["responses"]
         ok_code = "202" if "202" in responses else "200"

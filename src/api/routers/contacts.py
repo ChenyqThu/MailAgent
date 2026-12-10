@@ -38,6 +38,8 @@ from src.api.schemas.contacts import (
     ContactManagerRequest,
     ContactMattersResponse,
     ContactMergeRequest,
+    ContactMergeResponse,
+    ContactMergeUndoResponse,
     ContactPatchRequest,
     ContactPatchResponse,
     ContactPrimaryEmailRequest,
@@ -117,7 +119,9 @@ def _call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         hint = None
         if exc.code == "E_PRIMARY_EMAIL_CANNOT_BE_FORMER":
             hint = "先把另一个地址设为主邮箱，再把这个地址标为曾用"
-        raise APIError(exc.code, exc.message, hint=hint, source="sqlite") from exc
+        raise APIError(
+            exc.code, exc.message, hint=hint, source="sqlite", data=exc.data
+        ) from exc
 
 
 def _now_ms() -> int:
@@ -820,8 +824,27 @@ async def set_contact_manager(
 
 
 @router.post(
+    "/merges/{merge_id}/undo",
+    response_model=SuccessEnvelope[ContactMergeUndoResponse],
+)
+async def undo_contact_merge(
+    request: Request,
+    merge_id: int,
+    repo: ContactRepository = Depends(get_contact_repository),
+):
+    """撤销一次人级合并。合并后相关记录又被改过 → 409，``data.reasons`` 写明是哪几类。"""
+    with repo.transaction() as conn:
+        result = _call(contact_service.undo_merge, conn, merge_id, now=_now_ms())
+    if not result["already_undone"]:
+        _publish_contact_changed(
+            [result["winner_id"], result["loser_id"]], scope="merge_undo"
+        )
+    return success_payload(result, request=request)
+
+
+@router.post(
     "/{contact_id}/merge",
-    response_model=SuccessEnvelope[ContactDetailResponse],
+    response_model=SuccessEnvelope[ContactMergeResponse],
 )
 async def merge_contact(
     request: Request,
@@ -832,7 +855,7 @@ async def merge_contact(
     """人级合并 (WP3): contact_id = winner，成功返回 winner 详情。"""
     now = _now_ms()
     with repo.transaction() as conn:
-        _call(
+        merge_id = _call(
             contact_service.merge_contacts,
             conn,
             contact_id,
@@ -842,7 +865,8 @@ async def merge_contact(
             former_emails=body.former_emails,
         )
         detail = _call(load_contact_detail, conn, contact_id)
-    return success_payload(detail, request=request)
+    _publish_contact_changed([contact_id, body.loser_id], scope="merge")
+    return success_payload({**detail, "merge_id": merge_id}, request=request)
 
 
 @router.post(
