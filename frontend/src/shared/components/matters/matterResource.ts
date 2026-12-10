@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import {
   Calendar,
   FileText,
@@ -205,4 +206,12 @@ export function deriveMatterLinkButtonState(count: number): 'unlinked' | 'single
 
 export function stripEmailSubjectPrefix(subject: string): string {
   return subject.replace(/^\s*\[[^\]]+\]\s*/, '').trim()
+}
+
+/** 来源名。i18n 没收录的 provider 把首字母大写后直接显示。 */
+export function matterProviderName(provider: string, t: TFunction): string {
+  const value = provider.trim()
+  return t(`matters.resource.providerNames.${value.toLowerCase()}`, {
+    defaultValue: value ? value.charAt(0).toUpperCase() + value.slice(1) : '—'
+  })
 }

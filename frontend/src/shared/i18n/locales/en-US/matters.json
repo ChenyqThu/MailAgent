@@ -166,6 +166,11 @@
       "attentionEmptyDetail": "Overdue items, approaching deadlines, failed follow-ups, and health drops will show up here.",
       "firstRunTitle": "No matters yet",
       "firstRunHint": "A matter keeps one piece of ongoing work together with its emails, contacts, and files. Open an email and click Matters in the toolbar to turn it into one, or create one directly.",
+      "allArchivedTitle": "No active matters",
+      "allArchivedHint": "All your matters are archived. Switch the matter list to the Archived scope to view or unarchive them.",
+      "openArchived": "View archived",
+      "partial": "{count, plural, one {The board covers only the # loaded matter.} other {The board covers only the # loaded matters.}} There are more to load.",
+      "loadMore": "Load more",
       "dueSection": "Due soon",
       "dueEmpty": "Nothing is due within 7 days"
     },
@@ -235,9 +240,9 @@
           "1": "Searching related messages and possible duplicates…",
           "2": "Organizing document, resource, and stakeholder suggestions…"
         },
-        "timeout": "Research timed out",
+        "timeout": "Research timed out.",
         "failedTitle": "Research did not finish",
-        "failedHint": "{error}. You can still edit the form below and create the matter manually.",
+        "failedHint": "{error} You can still edit the form below and create the matter manually.",
         "readyTitle": "Research suggestions are prefilled",
         "readyHint": "Reviewed {threadCount} messages in the thread and found {relatedCount} related messages.",
         "notion": {
@@ -271,8 +276,8 @@
       "addTag": "Add tag",
       "title": "Matter title",
       "editTitle": "Edit matter title",
-      "previousMatter": "Previous (K)",
-      "nextMatter": "Next (J)",
+      "previousMatter": "Previous matter",
+      "nextMatter": "Next matter",
       "type": "Matter type",
       "typeUnset": "No type",
       "typeSearchPlaceholder": "Search or create a type…",
@@ -291,6 +296,7 @@
       "waitingEdit": "Edit waiting reason",
       "waitingClear": "Clear waiting reason",
       "waitingCleared": "Waiting reason cleared",
+      "clearDue": "Clear due date",
       "dueCleared": "Due date cleared",
       "loadFailedTitle": "This matter couldn't be opened",
       "loadFailedHint": "The local service may be briefly unavailable. Reload to try again. If the matter was deleted, go back to the list.",
@@ -377,6 +383,7 @@
       "title": "Current state",
       "noSummary": "No current summary yet.",
       "summaryGuard": "The follow-up agent can only propose updates; they land here once you accept them. You can also edit this directly.",
+      "goalCheckRemove": "Delete this criterion",
       "goalCheckDeleted": "Completion criterion deleted",
       "summaryUpdatedAt": "Updated {time}",
       "summaryBy": {
@@ -388,7 +395,8 @@
       "titleAccepted": "Accepted",
       "freshnessStale": "Not updated for {count} days",
       "freshnessFresh": "Accepted by you {time}",
-      "regenerate": "Regenerate summary",
+      "regenerate": "Run a follow-up",
+      "regenerateHint": "The agent reads the latest mail and resources; the result comes back as a proposal and is written only after you accept it.",
       "descriptionLabel": "Background and goal",
       "noDescription": "No background and goal have been entered yet.",
       "backgroundLabel": "Background",
@@ -400,8 +408,7 @@
       "goalChecksCount": "{done} of {total} done",
       "goalCheckAdd": "+ Add a checkable completion criterion; tick them all to move this to Done",
       "goalCheckPlaceholder": "e.g. Contract signed by both parties",
-      "goalChecksAllDone": "All completion criteria are met — you can move this to Done",
-      "pendingProposals": "{count} new proposals"
+      "goalChecksAllDone": "All completion criteria are met — you can move this to Done"
     },
     "item": {
       "addTitle": "Add matter item",
@@ -758,6 +765,7 @@
         "pinnedCount": "Metadata and excerpts from {count} pinned resources",
         "changes": "Change events since the last accepted update",
         "description": "Linked resource bodies are not inserted into every prompt. By default, agents receive structured state and excerpts from pinned resources; everything else is retrieved on demand. External systems remain authoritative, while MailAgent stores stable references, versions, and freshness.",
+        "more": "Show how this works",
         "shield": "Each resource can be set to Read allowed / Metadata only / Excluded; resource bodies are treated as untrusted data"
       },
       "openLastContact": "Open this email",
@@ -1044,9 +1052,10 @@
       "noChanges": "No changes found",
       "canceled": "Canceled",
       "changed": "Found {count} changes",
-      "runNow": "Run now",
+      "runNow": "Follow up in chat",
       "coalesced": "A follow-up run is already active",
       "startFailed": "Couldn't start the follow-up",
+      "startConflict": "This matter was just changed somewhere else, and its latest content has been loaded. Try again.",
       "cancelFailed": "Couldn't cancel this follow-up",
       "runNowChatHint": "Follow this Matter up in an AI conversation — the whole exchange stays in the session history",
       "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, open items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
@@ -1119,7 +1128,9 @@
       "openFailed": "Couldn't open the proposal",
       "staleReload": "The matter changed after this proposal was written and its data has been refreshed. Run the agent again on the current state.",
       "versionReload": "The matter changed and its latest version was refreshed. Reload, then retry.",
-      "openCitation": "Open evidence #{id}",
+      "openCitation": "Open evidence: {title}",
+      "citationUntitled": "Linked resource",
+      "citationId": "Resource #{id}",
       "pendingCitation": "Resource proposed here",
       "newResource": {
         "badge": "Will be linked",
@@ -1146,7 +1157,8 @@
       "acceptSummary": "Accept status update",
       "acceptSummaryOnly": "Accept status update only",
       "noChanges": "No itemized changes this time — accepting only updates the current status.",
-      "attention": "The follow-up agent proposed {count} changes for review"
+      "attention": "The follow-up agent proposed {count} changes for review",
+      "moreProposals": "{count, plural, one {# more proposal} other {# more proposals}}"
     },
     "trigger": {
       "kind": {
@@ -1350,7 +1362,10 @@
       "reload": "Reload",
       "saving": "Saving…",
       "save": "Save rules",
-      "overrideCount": "{count} override(s)"
+      "overrideCount": "{count} override(s)",
+      "draftKept": "Follow-up rules closed. Your unsaved changes are kept.",
+      "unsavedBanner": "You have unsaved changes",
+      "discardDraft": "Discard changes"
     },
     "agentBinding": {
       "title": "Follow-up Agent",
@@ -1460,7 +1475,7 @@
       "reviewRejected": "Rejected · the official state is unchanged; the proposal and reason are archived",
       "agentRuleSaved": "Follow-up rule saved · {label}",
       "transition": {
-        "archive": "Archived · Status is unchanged. Find it under the Archived scope.",
+        "archive": "Archived · Business status unchanged. Find it under the Archived scope.",
         "reopen": "Unarchived · business status unchanged",
         "trash": "Moved to trash · linked emails and external documents are untouched",
         "restore": "Restored from trash · business status unchanged"

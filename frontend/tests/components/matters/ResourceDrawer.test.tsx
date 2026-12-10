@@ -117,7 +117,7 @@ function resourceItem(overrides: ResourceOverrides = {}): MatterResourceListItem
   } as unknown as MatterResourceListItem
 }
 
-function renderDrawer(item: MatterResourceListItem): void {
+function renderDrawer(item: MatterResourceListItem, onClose: () => void = () => {}): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -126,7 +126,7 @@ function renderDrawer(item: MatterResourceListItem): void {
         matterId="MAT-0001"
         matterVersion={3}
         item={item}
-        onClose={() => {}}
+        onClose={onClose}
         onChanged={() => {}}
       />
     </QueryClientProvider>
@@ -402,5 +402,16 @@ describe('ResourceDrawer —— 库文件的打开分支（design §9.2 / §9.5�
   test('前缀对但 id 不是正整数 → 同样不给按钮（点了什么都不发生比按钮更坏）', () => {
     renderDrawer(resourceItem({ kind: 'file', provider: 'mailagent', externalKey: 'library:abc' }))
     expect(screen.queryByRole('button', { name: /中打开/ })).toBeNull()
+  })
+})
+
+describe('键盘', () => {
+  test('打开后焦点在抽屉里，Esc 关闭', async () => {
+    const onClose = vi.fn()
+    renderDrawer(resourceItem(), onClose)
+    const dialog = screen.getByRole('dialog')
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

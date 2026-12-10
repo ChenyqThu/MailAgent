@@ -27,7 +27,12 @@ vi.mock('@shared/components/matters/hooks', () => ({
 vi.mock('@shared/state/toast', () => ({
   toastError,
   toastSuccess: vi.fn(),
-  toastInfo: vi.fn()
+  toastInfo: vi.fn(),
+  useToastStore: {
+    getState: () => ({
+      push: (toast: { title: string; detail?: string }) => toastError(toast.title, toast.detail)
+    })
+  }
 }))
 
 const { useMatterUndoRunner, MATTER_UNDO_REASON } =

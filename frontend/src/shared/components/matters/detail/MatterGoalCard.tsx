@@ -4,10 +4,13 @@ import { Check, CircleCheckBig, Pencil, Target, Trash2, X } from 'lucide-react'
 
 import type { Matter, MatterGoalCheck } from '@shared/api/types/matter'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 
 import { MatterCheckRow } from '../MatterCheckRow'
+import { isEnterKey, isEscapeKey, isSubmitKey } from '../matterKeys'
 import { MatterSectionLabel } from './MatterDetailControls'
 import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
@@ -55,6 +58,7 @@ export function GoalCard({
   useEffect(() => {
     if (proseEditing) writeMatterEditDraft(draftKey, proseDraft)
   }, [draftKey, proseEditing, proseDraft])
+  useKeymapPresence(['mattersSubmit'], proseEditing)
   const [addingGoalCheck, setAddingGoalCheck] = useState(false)
   const [goalCheckDraft, setGoalCheckDraft] = useState('')
   const goalChecks = matter.goal_checks ?? []
@@ -90,6 +94,28 @@ export function GoalCard({
       setGoalCheckDraft('')
       setAddingGoalCheck(false)
     })
+  }
+
+  const cancelProse = (): void => {
+    clearMatterEditDraft(draftKey)
+    setProseDraft({ background: matter.background, goal: matter.goal })
+    setProseEditing(false)
+  }
+  const saveProse = (): void => {
+    if (saving || !proseDirty) return
+    onProseSave(proseDraft, () => {
+      clearMatterEditDraft(draftKey)
+      setProseEditing(false)
+    })
+  }
+  const onProseKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (isSubmitKey(event)) {
+      event.preventDefault()
+      saveProse()
+    } else if (isEscapeKey(event)) {
+      if (proseDirty) event.currentTarget.blur()
+      else cancelProse()
+    }
   }
 
   const setGoalCheckDone = (index: number, done: boolean): void => {
@@ -145,6 +171,7 @@ export function GoalCard({
                 onChange={(event) =>
                   setProseDraft((draft) => ({ ...draft, background: event.target.value }))
                 }
+                onKeyDown={onProseKeyDown}
                 placeholder={t('matters.state.backgroundPlaceholder')}
                 className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg outline-none transition-colors duration-fast ease-standard placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
               />
@@ -163,6 +190,7 @@ export function GoalCard({
                 onChange={(event) =>
                   setProseDraft((draft) => ({ ...draft, goal: event.target.value }))
                 }
+                onKeyDown={onProseKeyDown}
                 placeholder={t('matters.state.goalPlaceholder')}
                 className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg outline-none transition-colors duration-fast ease-standard placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
               />
@@ -171,28 +199,21 @@ export function GoalCard({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  clearMatterEditDraft(draftKey)
-                  setProseDraft({ background: matter.background, goal: matter.goal })
-                  setProseEditing(false)
-                }}
+                onClick={cancelProse}
                 className="rounded-[var(--r-ctl)] px-2.5 py-1.5 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
                 {t('matters.actions.cancel')}
               </button>
-              <button
-                type="button"
-                disabled={saving || !proseDirty}
-                onClick={() =>
-                  onProseSave(proseDraft, () => {
-                    clearMatterEditDraft(draftKey)
-                    setProseEditing(false)
-                  })
-                }
-                className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-[background-color,transform] duration-fast ease-standard hover:bg-coral-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] disabled:opacity-50"
-              >
-                {t('matters.actions.save')}
-              </button>
+              <HoverTip text={t('matters.actions.save')} shortcut="mattersSubmit">
+                <button
+                  type="button"
+                  disabled={saving || !proseDirty}
+                  onClick={saveProse}
+                  className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-[background-color,transform] duration-fast ease-standard hover:bg-coral-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] disabled:opacity-50"
+                >
+                  {t('matters.actions.save')}
+                </button>
+              </HoverTip>
             </div>
           </div>
         ) : matter.background || matter.goal ? (
@@ -261,8 +282,8 @@ export function GoalCard({
                       type="button"
                       disabled={saving}
                       onClick={() => removeGoalCheck(index)}
-                      aria-label={t('matters.actions.trash')}
-                      className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 opacity-0 transition-[color,background-color,opacity] duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40 group-hover/check:opacity-100 group-focus-within/check:opacity-100"
+                      aria-label={t('matters.state.goalCheckRemove')}
+                      className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -279,8 +300,8 @@ export function GoalCard({
                 disabled={saving}
                 onChange={(event) => setGoalCheckDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') saveGoalCheck()
-                  if (event.key === 'Escape') {
+                  if (isEnterKey(event)) saveGoalCheck()
+                  if (isEscapeKey(event)) {
                     setGoalCheckDraft('')
                     setAddingGoalCheck(false)
                   }

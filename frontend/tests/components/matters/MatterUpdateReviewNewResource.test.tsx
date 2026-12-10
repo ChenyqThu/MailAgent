@@ -115,7 +115,7 @@ describe('MatterUpdateReview — new resource link', () => {
     renderReview()
     expect(screen.getByText('将新建关联')).toBeTruthy()
     expect(screen.getByText('Q3 上线计划')).toBeTruthy()
-    expect(screen.getByText('notion · page:2f1a4c9e')).toBeTruthy()
+    expect(screen.getByText('Notion')).toBeTruthy()
     expect(screen.getByText('https://www.notion.so/2f1a4c9e')).toBeTruthy()
     // 明说"接受后才关联"——这是 owner 按下接受前要理解的因果
     expect(screen.getByText('接受后这份资料才会关联进本事项')).toBeTruthy()
@@ -125,10 +125,10 @@ describe('MatterUpdateReview — new resource link', () => {
     const openResource = vi.fn()
     renderReview({ onOpenResource: openResource })
     expect(screen.getByText('本提案新建的资料')).toBeTruthy()
-    // 已关联资源仍是可点开的 #id
-    fireEvent.click(screen.getByText('#42'))
+    // 已关联资源仍可点开
+    fireEvent.click(screen.getByRole('button', { name: '打开证据：关联资料' }))
     expect(openResource).toHaveBeenCalledWith(42)
-    expect(screen.queryByText('#undefined')).toBeNull()
+    expect(screen.queryByText(/undefined/)).toBeNull()
   })
 
   test('does not render the new-resource card for a plain confirm-existing change', () => {

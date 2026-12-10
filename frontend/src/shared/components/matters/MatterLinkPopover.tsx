@@ -17,6 +17,7 @@ import type { MatterCreateSource } from './MatterCreateDialog'
 import { buildMatterResourceLookupKeys, mergeMatterResourceLinkHits } from './matterResource'
 import { useMattersApi } from './hooks'
 import { refreshMatter, useMatterMutation } from './matterMutation'
+import { listMatterTagsSafely, MATTER_TAGS_QUERY_KEY } from './matterTags'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterNavigation } from './navigation'
 import { useMatterUndoToast } from './useMatterUndoToast'
@@ -67,6 +68,14 @@ export function MatterLinkPopover({
     queryFn: () => api.lookupResourceLinks('mailagent', lookupKeys),
     enabled: open && lookupKeys.length > 0,
     staleTime: 10_000
+  })
+  // 与事项页同一份标签缓存，给新建弹窗的标签选择器用。
+  const tags = useQuery({
+    queryKey: MATTER_TAGS_QUERY_KEY,
+    queryFn: () => listMatterTagsSafely(api),
+    enabled: open || createOpen,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000
   })
   const linked = useMemo(
     () => mergeMatterResourceLinkHits(lookup.data, lookupKeys),
@@ -433,6 +442,7 @@ export function MatterLinkPopover({
         open={createOpen}
         busy={create.isPending}
         source={source}
+        tagDefinitions={tags.data?.items}
         onClose={() => setCreateOpen(false)}
         onCreate={(input, clearDraft) => create.mutate({ input, clearDraft })}
         onUseExisting={async (candidate, linkScope) => {

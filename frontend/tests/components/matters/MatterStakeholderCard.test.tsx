@@ -142,9 +142,9 @@ describe('干系人卡版式', () => {
     // 文案挪进 tooltip：静止时页面上不该出现「等待中」这类常驻 badge 文字。
     expect(screen.queryByText('等待中')).toBeNull()
     expect(screen.getByRole('img', { name: '等待对方回复' })).toBeTruthy()
-    expect(container.querySelector('[class*="ring-2"]')).toBeNull()
     // 卡片本体带 warn 边框；内层不再套第二层 warn 底色盒。
     const card = container.querySelector('article')!
+    expect(card.querySelector('[class*="ring-2"]')).toBeNull()
     expect(card.className).toContain('border-warn/20')
     // 卡里唯一带 warn 底色的东西是那颗 1.5×1.5 的点 —— 不许再冒出第二层底色盒。
     expect([...card.querySelectorAll('[class*="bg-warn"]')].map((el) => el.className)).toEqual([

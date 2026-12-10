@@ -8,7 +8,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import type { Matter, MatterItem, MatterUpdateSummary } from '@shared/api/types/matter'
+import { clearMatterEditDraft } from '@shared/components/matters/detail/matterEditDrafts'
 import { refreshMatter } from '@shared/components/matters/matterMutation'
+import {
+  resetMatterWorkspace,
+  useMatterWorkspace
+} from '@shared/components/matters/matterWorkspaceStore'
 import i18n from '@shared/i18n'
 import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
 
@@ -132,10 +137,7 @@ describe('点一下就生效的写入', () => {
       .find((button) => button.hasAttribute('aria-pressed'))!
   const pickStatus = async (label: string): Promise<void> => {
     fireEvent.click(statusButton())
-    const dialog = await screen.findByRole('dialog', { name: '更改业务状态' })
-    fireEvent.click(
-      [...dialog.querySelectorAll('button')].find((button) => button.textContent?.includes(label))!
-    )
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: label }))
   }
 
   beforeEach(() => {
@@ -273,11 +275,11 @@ describe('删除和清除之后可以撤销', () => {
     const row = screen.getByText('合同已签').closest('li')!
     await waitFor(() =>
       expect(
-        row.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('matters.actions.trash')}"]`)!
+        row.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('matters.state.goalCheckRemove')}"]`)!
           .disabled
       ).toBe(false)
     )
-    fireEvent.click(row.querySelector(`[aria-label="${i18n.t('matters.actions.trash')}"]`)!)
+    fireEvent.click(row.querySelector(`[aria-label="${i18n.t('matters.state.goalCheckRemove')}"]`)!)
     await waitFor(() => expect(toasts().map((toast) => toast.title)).toEqual(['已删除完成标志']))
   })
 
@@ -292,7 +294,7 @@ describe('删除和清除之后可以撤销', () => {
     fireEvent.click(screen.getByRole('button', { name: '清除等待原因' }))
     await waitFor(() => expect(toasts().map((toast) => toast.title)).toEqual(['已清除等待原因']))
     expect(toasts()[0]!.action?.kind).toBe('undo')
-    fireEvent.click(screen.getByRole('button', { name: '未设截止时间' }))
+    fireEvent.click(screen.getByRole('button', { name: '清除截止时间' }))
     await waitFor(() =>
       expect(toasts().some((toast) => toast.title === '已清除截止时间')).toBe(true)
     )
@@ -328,14 +330,10 @@ describe('归档', () => {
 })
 
 describe('查看提案', () => {
-  const buttons = (): HTMLButtonElement[] => [
-    screen.getByRole<HTMLButtonElement>('button', { name: i18n.t('matters.runs.review') }),
-    screen.getByRole<HTMLButtonElement>('button', {
-      name: i18n.t('matters.state.pendingProposals', { count: 1 })
-    })
-  ]
+  const reviewButton = (): HTMLButtonElement =>
+    screen.getByRole<HTMLButtonElement>('button', { name: i18n.t('matters.runs.review') })
 
-  test('读取中两个入口都显示进行中；没打开就说明，再点会重新请求', async () => {
+  test('读取中入口显示进行中；没打开就说明，再点会重新请求', async () => {
     pending.updates = [
       { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
     ] satisfies Partial<MatterUpdateSummary>[]
@@ -345,8 +343,8 @@ describe('查看提案', () => {
     )
     renderDetail()
     await screen.findByText('Vendor launch')
-    fireEvent.click(buttons()[0]!)
-    await waitFor(() => expect(buttons().map((button) => button.disabled)).toEqual([true, true]))
+    fireEvent.click(reviewButton())
+    await waitFor(() => expect(reviewButton().disabled).toBe(true))
 
     act(() => failOpen(codeError('E_CHILD_NOT_FOUND')))
     await waitFor(() =>
@@ -354,8 +352,8 @@ describe('查看提案', () => {
         ['提案没能打开', i18n.t('matters.errors.childNotFound')]
       ])
     )
-    await waitFor(() => expect(buttons().map((button) => button.disabled)).toEqual([false, false]))
-    fireEvent.click(buttons()[1]!)
+    await waitFor(() => expect(reviewButton().disabled).toBe(false))
+    fireEvent.click(reviewButton())
     await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(2))
   })
 
@@ -370,7 +368,7 @@ describe('查看提案', () => {
     )
     const { client, show } = renderDetail()
     await screen.findByText('Vendor launch')
-    fireEvent.click(buttons()[0]!)
+    fireEvent.click(reviewButton())
     await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
 
     server.matter = matter({ id: 43, public_id: 'MAT-0043', title: 'Next one' })
@@ -384,12 +382,124 @@ describe('查看提案', () => {
   })
 })
 
+describe('只用键盘', () => {
+  const press = (key: string, target: Element = document.body): void =>
+    void fireEvent.keyDown(target, { key })
+
+  test('S 打开状态菜单；P 打开记进展；A 打开添加条目，Esc 关闭且不写入', async () => {
+    renderDetail()
+    await screen.findByText('Vendor launch')
+
+    press('s')
+    expect(await screen.findByRole('menuitemradio', { name: '受阻' })).toBeTruthy()
+    press('Escape', document.activeElement!)
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    press('p')
+    expect(
+      screen.getByRole('tab', { name: new RegExp(i18n.t('matters.tabs.timeline')) }).getAttribute('aria-selected')
+    ).toBe('true')
+
+    press('a')
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    // 点一下弹窗里的文字，焦点会落到最近的可聚焦祖先上。
+    ;(document.activeElement as HTMLElement).blur()
+    dialog.closest<HTMLElement>('[tabindex="-1"]')?.focus()
+    press('Escape', document.activeElement!)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mattersApi.patch).not.toHaveBeenCalled()
+  })
+
+  test('没有提案时 R 不做事；归档的事项 P、A 不做事', async () => {
+    server.matter = matter({ archived_at: 5 })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    const selected = screen.getAllByRole('tab').findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
+    press('r')
+    press('p')
+    press('a')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mattersApi.getUpdate).not.toHaveBeenCalled()
+    expect(
+      screen.getAllByRole('tab').findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
+    ).toBe(selected)
+  })
+
+  test('标签页用方向键、Home、End 切换，焦点跟着走', async () => {
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    const tabs = (): HTMLElement[] => screen.getAllByRole('tab')
+    const current = (): number => tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
+    press('Home', tabs()[current()]!)
+    expect(current()).toBe(0)
+    press('ArrowRight', tabs()[0]!)
+    expect(current()).toBe(1)
+    expect(document.activeElement).toBe(tabs()[1])
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === 1 ? 0 : -1)))
+    press('Home', tabs()[1]!)
+    press('ArrowLeft', tabs()[0]!)
+    expect(current()).toBe(tabs().length - 1)
+  })
+})
+
+describe('多份提案', () => {
+  test('横幅说的是最早的一份，另说还有几份；R 打开的也是它', async () => {
+    pending.updates = [
+      { id: 12, change_count: 5, created_at: 2, agent_run_id: 6, summary: null },
+      { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
+    ] satisfies Partial<MatterUpdateSummary>[]
+    mattersApi.getUpdate.mockImplementation(() => new Promise(() => {}))
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    expect(screen.getByText(/提出了 2 项变化/).textContent).toContain('另有 1 份提案')
+    expect(screen.queryByText(/#5/)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'r' })
+    await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
+    expect(mattersApi.getUpdate.mock.calls[0]).toContain(11)
+  })
+})
+
+describe('保留没写进去的输入', () => {
+  test('行动项改名失败：编辑框和输入都还在，可以再试', async () => {
+    server.items = [item()]
+    mattersApi.patchItem.mockRejectedValue(codeError('E_INTERNAL'))
+    renderDetail()
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByRole('button', { name: '编辑标题' }))
+    const input = screen.getByRole('textbox', { name: '编辑标题' })
+    fireEvent.change(input, { target: { value: '推进二期联调' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(toasts()).toHaveLength(1))
+    expect(screen.getByDisplayValue('推进二期联调')).toBeTruthy()
+  })
+
+  test('永久删除的确认编号在 Esc 关闭后不留着', async () => {
+    server.matter = matter({ deleted_at: 5 })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    const openDelete = async (): Promise<HTMLInputElement> => {
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
+      fireEvent.click(await screen.findByText(i18n.t('matters.actions.permanentDelete')))
+      return screen.findByRole<HTMLInputElement>('textbox', {
+        name: i18n.t('matters.delete.title')
+      })
+    }
+    const input = await openDelete()
+    fireEvent.change(input, { target: { value: 'MAT-0042' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await openDelete()).value).toBe('')
+  })
+})
+
 function renderDetail(): {
   client: QueryClient
   onBack: ReturnType<typeof vi.fn>
   onLeave: ReturnType<typeof vi.fn>
   onUndone: ReturnType<typeof vi.fn>
   show(matterId: string): void
+  unmount(): void
 } {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
@@ -409,7 +519,14 @@ function renderDetail(): {
     </QueryClientProvider>
   )
   const view = render(tree('MAT-0042'))
-  return { client, onBack, onLeave, onUndone, show: (matterId) => view.rerender(tree(matterId)) }
+  return {
+    client,
+    onBack,
+    onLeave,
+    onUndone,
+    show: (matterId) => view.rerender(tree(matterId)),
+    unmount: view.unmount
+  }
 }
 
 function item(overrides: Partial<MatterItem> = {}): MatterItem {
@@ -474,3 +591,53 @@ function matter(overrides: Partial<Matter> = {}): Matter {
     ...overrides
   }
 }
+
+describe('关闭跟进规则之后撤销', () => {
+  const draft = '只看报价'
+  const instructions = (): Promise<HTMLTextAreaElement> =>
+    screen.findByPlaceholderText<HTMLTextAreaElement>(/^例：只盯 Acme/)
+
+  async function closeWithDraft(): Promise<ReturnType<typeof renderDetail>> {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => ({ data: {} }) }))
+    )
+    pending.updates = [
+      { id: 11, change_count: 2, created_at: 1, agent_run_id: 5, summary: null }
+    ] satisfies Partial<MatterUpdateSummary>[]
+    const view = renderDetail()
+    fireEvent.click(await screen.findByText(i18n.t('matters.detail.agentUnbound')))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
+    fireEvent.change(await instructions(), { target: { value: draft } })
+    // 点过弹窗里的文字或遮罩之后，焦点落在最近的可聚焦祖先上。
+    fireEvent.keyDown(dialog.closest('[tabindex="-1"]')!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    return view
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    clearMatterEditDraft('MAT-0042:agentConfig')
+    resetMatterWorkspace()
+  })
+
+  test('还在这条事项上：重新打开，草稿还在', async () => {
+    await closeWithDraft()
+    act(() => void undoLatestToast())
+    expect(await screen.findByText('有未保存的修改')).toBeTruthy()
+  })
+
+  test('已经离开事项页或去了看板：回到这条事项并重新打开；之后再进来不会自己弹出', async () => {
+    const view = await closeWithDraft()
+    view.unmount()
+    useMatterWorkspace.setState({ tab: 'board' })
+    act(() => void undoLatestToast())
+    expect(useMatterWorkspace.getState()).toMatchObject({ tab: 'list', selectedId: 'MAT-0042' })
+    const reopened = renderDetail()
+    expect(await screen.findByText('有未保存的修改')).toBeTruthy()
+    reopened.unmount()
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

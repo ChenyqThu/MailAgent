@@ -389,7 +389,7 @@ function DispatchLauncher({
         type="button"
         data-testid="item-dispatch-start"
         onClick={() => onOpenChange(true)}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 opacity-0 transition-[opacity,background-color,color] duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:opacity-100 group-hover/item:opacity-100"
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
       >
         <Bot size={11} />
         {t('matters.dispatch.start')}

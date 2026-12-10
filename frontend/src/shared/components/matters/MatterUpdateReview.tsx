@@ -2,7 +2,6 @@ import {
   Check,
   CheckCircle2,
   Edit3,
-  Layers,
   Link,
   ListChecks,
   Milestone,
@@ -16,28 +15,42 @@ import {
   Zap
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { MATTER_HEALTH_VALUES, MATTER_STATUSES } from '@shared/api/types/matter'
+import { MATTER_HEALTH_VALUES, MATTER_PRIORITIES, MATTER_STATUSES } from '@shared/api/types/matter'
 import type {
   Matter,
   MatterChangeKind,
   MatterHealth,
+  MatterPriority,
   MatterProposalChange,
+  MatterResourceListItem,
   MatterStatus,
   MatterUpdate
 } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
+import {
+  DueDateControl,
+  HealthMenu,
+  PriorityMenu,
+  StatusMenu
+} from './detail/MatterDetailControls'
+import { waitingContextText } from './detail/waitingContext'
 import { diffGoalChecks } from './goalChecksDiff'
+import { isDialogEscape, isSubmitKey } from './matterKeys'
 import {
   DOC_PROVIDER_ICONS,
   LIBRARY_RESOURCE_ICON,
   RESOURCE_KIND_ICONS,
-  isLibraryFileResource
+  isLibraryFileResource,
+  matterProviderName
 } from './matterResource'
 
 // 逐项照设计原型 review.jsx 的 `CHANGE_KIND` 词表（icon + tone + label + hint 四件）。
@@ -83,6 +96,8 @@ export interface ReviewAcceptPayload {
 interface MatterUpdateReviewProps {
   matter: Matter
   update: MatterUpdate
+  /** 事项已关联的资料，证据链接据此显示标题。 */
+  resources?: readonly MatterResourceListItem[]
   busy?: boolean
   error?: string | null
   onClose(): void
@@ -97,6 +112,7 @@ interface MatterUpdateReviewProps {
 export function MatterUpdateReview({
   matter,
   update,
+  resources = [],
   busy = false,
   error = null,
   onClose,
@@ -107,7 +123,6 @@ export function MatterUpdateReview({
   rerunBusy = false
 }: MatterUpdateReviewProps): React.ReactElement {
   const { t } = useTranslation()
-  const watermarkCls = useCjkMonoSwap('font-mono text-meta', 'text-aux')
   const sectionHeadCls = useCjkMonoSwap('text-meta font-semibold uppercase tracking-wide', 'text-aux font-semibold')
   // G-32 —— 遮罩 fadeIn + 卡片 popIn。只做进场：调用方是 `{reviewUpdate ? <Review …/> : null}`，
   // 关闭时 update 与挂载条件一起消失，接退场要先把父级数据保活改造一遍（见 useEnterAnimation
@@ -138,6 +153,50 @@ export function MatterUpdateReview({
   // 提案摘要就是「当前状态」的新版本，接受时恒写入（accept_update）。所以只要有摘要，哪怕没有
   // 逐项变化、或一项都没勾，接受也是有效操作 —— 按钮不能因为「零勾选」灰掉。
   const summaryUpdate = summary.trim().length > 0
+  const canAccept = !busy && !update.is_stale && (selected.size > 0 || summaryUpdate)
+  const accept = (): void => {
+    if (canAccept) onAccept({ selectedIds: [...selected], editedSummary, editedChanges })
+  }
+  const acceptRef = useRef<HTMLButtonElement>(null)
+  const laterRef = useRef<HTMLButtonElement>(null)
+  const { dialogRef, handleTab } = useFocusTrap({ open: true, ignoreOutsideTargets: true })
+  useKeymapPresence(['mattersSubmit'])
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    // 菜单和日期面板 portal 在弹窗外，它们的按键也会冒泡到这里。
+    const inside = event.currentTarget.contains(event.target as Node)
+    const inRejectBox = (event.target as Element).closest('[data-reject-box]') !== null
+    if (isSubmitKey(event) && inside && !inRejectBox) {
+      event.preventDefault()
+      event.stopPropagation()
+      accept()
+      return
+    }
+    if (isDialogEscape(event)) {
+      event.stopPropagation()
+      // 有没提交的编辑或拒绝原因时不关闭，只离开输入框；关闭会把它们丢掉。
+      if (!edited && !rejecting) {
+        onClose()
+        return
+      }
+      if (rejecting && !reason.trim()) setRejecting(false)
+      ;(canAccept && !rejecting ? acceptRef : laterRef).current?.focus()
+      return
+    }
+    handleTab(event)
+  }
+  // 运行编号和事件范围只在排查问题时有用，收进悬停提示。
+  const technicalText = [
+    update.agent_run_id == null ? null : t('matters.review.run', { id: update.agent_run_id }),
+    update.from_event_id == null && update.to_event_id == null
+      ? null
+      : t('matters.review.watermark', {
+          from: update.from_event_id ?? '—',
+          to: update.to_event_id ?? '—'
+        })
+  ]
+    .filter((line) => line !== null)
+    .join('\n')
+  const createdAt = new Date(update.created_at).toLocaleString()
   const acceptLabel =
     changes.length === 0
       ? t('matters.review.acceptSummary')
@@ -148,8 +207,15 @@ export function MatterUpdateReview({
           : t('matters.review.acceptSelected', { count: selected.size })
 
   return (
-    <div ref={animRef} className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-      <section
+    <div
+      ref={animRef}
+      className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4"
+      role="presentation"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
+      <div
+        ref={dialogRef}
         data-anim-card
         role="dialog"
         aria-modal="true"
@@ -166,15 +232,20 @@ export function MatterUpdateReview({
             </h2>
             <p className="mt-1 text-aux text-ink-fg-2">
               <span className="font-mono">{matter.public_id}</span> ·{' '}
-              {new Date(update.created_at).toLocaleString()} ·{' '}
-              {t('matters.review.run', { id: update.agent_run_id ?? '—' })}
+              {technicalText ? (
+                <HoverTip portal side="bottom" text={technicalText}>
+                  {createdAt}
+                </HoverTip>
+              ) : (
+                createdAt
+              )}
             </p>
             <div className="mt-2 flex gap-2">
-              <span className="rounded-full bg-ai/10 px-2 py-1 text-aux text-ai">
-                {t('matters.review.confidence', {
-                  value: Math.round((update.confidence ?? 0) * 100)
-                })}
-              </span>
+              {update.confidence != null ? (
+                <span className="rounded-full bg-ai/10 px-2 py-1 text-aux text-ai">
+                  {t('matters.review.confidence', { value: Math.round(update.confidence * 100) })}
+                </span>
+              ) : null}
               {update.is_stale ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-fail/10 px-2 py-1 text-aux text-fail">
                   <TriangleAlert size={11} />
@@ -189,14 +260,6 @@ export function MatterUpdateReview({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin">
-          <div className={cn('mb-4 flex items-center gap-2 rounded-lg border border-ink-border bg-ink-2 px-3 py-2 text-ink-fg-2', watermarkCls)}>
-            <Layers size={12} />
-            {t('matters.review.watermark', {
-              from: update.from_event_id ?? '—',
-              to: update.to_event_id ?? '—'
-            })}
-          </div>
-
           <div className="flex items-center justify-between">
             <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
               {t('matters.review.proposedSummary')}
@@ -273,6 +336,7 @@ export function MatterUpdateReview({
                     current.map((item, itemIndex) => (itemIndex === index ? next : item))
                   )
                 }
+                resources={resources}
                 onOpenResource={onOpenResource}
               />
             ))}
@@ -322,7 +386,7 @@ export function MatterUpdateReview({
           </div>
         ) : null}
         {rejecting ? (
-          <div className="mx-5 mt-3 rounded-lg border border-fail/25 p-3">
+          <div data-reject-box className="mx-5 mt-3 rounded-lg border border-fail/25 p-3">
             <label htmlFor="matter-update-reject-reason" className="text-aux font-medium">
               {t('matters.review.rejectReason')}
             </label>
@@ -366,22 +430,26 @@ export function MatterUpdateReview({
             {t('matters.review.reject')}
           </button>
           <button
+            ref={laterRef}
             type="button"
             onClick={onClose}
             className="rounded-lg border border-ink-border px-3 py-2 text-aux"
           >
             {t('matters.review.later')}
           </button>
-          <button
-            type="button"
-            disabled={busy || update.is_stale || (selected.size === 0 && !summaryUpdate)}
-            onClick={() => onAccept({ selectedIds: [...selected], editedSummary, editedChanges })}
-            className="rounded-lg bg-ai px-3 py-2 text-aux font-medium text-white disabled:opacity-50"
-          >
-            {acceptLabel}
-          </button>
+          <HoverTip portal text={acceptLabel} shortcut="mattersSubmit">
+            <button
+              ref={acceptRef}
+              type="button"
+              disabled={!canAccept}
+              onClick={accept}
+              className="rounded-lg bg-ai px-3 py-2 text-aux font-medium text-white disabled:opacity-50"
+            >
+              {acceptLabel}
+            </button>
+          </HoverTip>
         </footer>
-      </section>
+      </div>
     </div>
   )
 }
@@ -390,6 +458,7 @@ function ChangeRow({
   change,
   selected,
   editing,
+  resources,
   onToggle,
   onChange,
   onOpenResource
@@ -397,6 +466,7 @@ function ChangeRow({
   change: MatterProposalChange
   selected: boolean
   editing: boolean
+  resources: readonly MatterResourceListItem[]
   onToggle(): void
   onChange(change: MatterProposalChange): void
   onOpenResource?(resourceId: number): void
@@ -462,14 +532,16 @@ function ChangeRow({
             </div>
           ) : change.kind === 'field' ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-body">
-              <strong>{field}</strong>
+              <strong className="font-medium">
+                {t(`matters.eventField.${field}`, { defaultValue: field })}
+              </strong>
               <FieldValue field={field} value={change.before} />
               <span>→</span>
               {editing ? (
-                <input
-                  value={String(change.after ?? '')}
-                  onChange={(event) => onChange({ ...change, after: event.target.value })}
-                  className="min-w-0 rounded border border-ai/35 bg-ink-1 px-2 py-1"
+                <FieldEditor
+                  field={field}
+                  value={change.after}
+                  onChange={(after) => onChange({ ...change, after })}
                 />
               ) : (
                 <FieldValue field={field} value={change.after} accent />
@@ -497,15 +569,15 @@ function ChangeRow({
           <div className="mt-2 flex flex-wrap gap-1">
             {change.sources?.map((source) =>
               source.resource_id != null ? (
-                <button
-                  type="button"
+                <CitationButton
                   key={`res-${source.resource_id}`}
-                  onClick={() => onOpenResource?.(source.resource_id as number)}
-                  className="inline-flex items-center gap-1 rounded-full bg-ink-3 px-2 py-1 text-aux text-ai"
-                  aria-label={t('matters.review.openCitation', { id: source.resource_id })}
-                >
-                  <Link size={10} />#{source.resource_id}
-                </button>
+                  resourceId={source.resource_id}
+                  title={
+                    resources.find((item) => item.resource.id === source.resource_id)?.resource
+                      .title ?? null
+                  }
+                  onOpen={onOpenResource}
+                />
               ) : (
                 // 同提案里正在新建的资料：还没有 resource_id，点不开也不该假装能点开。
                 <span
@@ -521,6 +593,32 @@ function ChangeRow({
         </div>
       </div>
     </article>
+  )
+}
+
+function CitationButton({
+  resourceId,
+  title,
+  onOpen
+}: {
+  resourceId: number
+  title: string | null
+  onOpen?(resourceId: number): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const label = title || t('matters.review.citationUntitled')
+  return (
+    <HoverTip portal text={t('matters.review.citationId', { id: resourceId })}>
+      <button
+        type="button"
+        onClick={() => onOpen?.(resourceId)}
+        className="inline-flex max-w-[260px] items-center gap-1 rounded-full bg-ink-3 px-2 py-1 text-aux text-ai"
+        aria-label={t('matters.review.openCitation', { title: label })}
+      >
+        <Link size={10} className="shrink-0" />
+        <span className="truncate">{label}</span>
+      </button>
+    </HoverTip>
   )
 }
 
@@ -618,8 +716,12 @@ function NewResourceCard({
           <p className="truncate text-body">
             {resource.title || t('matters.review.newResource.untitled')}
           </p>
-          <p className="mt-0.5 truncate font-mono text-meta text-ink-fg-3">
-            {resource.provider} · {resource.external_key}
+          <p className="mt-0.5 text-meta text-ink-fg-3">
+            <HoverTip portal text={`${resource.provider} · ${resource.external_key}`}>
+              {isLibraryFile
+                ? t('library.matter.tabLibrary')
+                : matterProviderName(resource.provider, t)}
+            </HoverTip>
           </p>
           {resource.canonical_url ? (
             <p className="mt-0.5 truncate text-meta text-ink-fg-2">{resource.canonical_url}</p>
@@ -688,6 +790,74 @@ function GoalChecksDiff({
   )
 }
 
+/** 按字段类型给编辑控件，写回的值与字段本身的类型一致（截止时间是毫秒数，不是文字）。 */
+function FieldEditor({
+  field,
+  value,
+  onChange
+}: {
+  field: string
+  value: unknown
+  onChange(value: unknown): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [now] = useState(() => Date.now())
+  if (field === 'status' && MATTER_STATUSES.includes(value as MatterStatus)) {
+    return (
+      <StatusMenu
+        value={value as MatterStatus}
+        open={statusOpen}
+        onOpenChange={setStatusOpen}
+        onChange={onChange}
+      />
+    )
+  }
+  if (field === 'health' && MATTER_HEALTH_VALUES.includes(value as MatterHealth)) {
+    return <HealthMenu value={value as MatterHealth} onChange={onChange} />
+  }
+  if (field === 'priority' && MATTER_PRIORITIES.includes(value as MatterPriority)) {
+    return <PriorityMenu value={value as MatterPriority} onChange={onChange} />
+  }
+  if (field === 'due_at') {
+    return (
+      <DueDateControl
+        value={typeof value === 'number' ? value : null}
+        saving={false}
+        now={now}
+        portal
+        onChange={onChange}
+      />
+    )
+  }
+  if (field !== 'waiting_context' && value !== null && typeof value !== 'string') {
+    return <FieldValue field={field} value={value} accent />
+  }
+  return (
+    <input
+      value={
+        typeof value === 'object'
+          ? (waitingContextText(value as Record<string, unknown> | null) ?? '')
+          : String(value ?? '')
+      }
+      onChange={(event) => onChange(event.target.value)}
+      aria-label={t(`matters.eventField.${field}`, { defaultValue: field })}
+      className="min-w-0 rounded border border-ai/35 bg-ink-1 px-2 py-1"
+    />
+  )
+}
+
+/** 等待原因里没有认识的字段时，把其中的文字和数字都列出来：接受之前得看得到写了什么。 */
+function waitingText(value: Record<string, unknown>): string {
+  return (
+    waitingContextText(value) ??
+    (Object.values(value)
+      .filter((entry) => typeof entry === 'string' || typeof entry === 'number')
+      .join(' · ') ||
+      '—')
+  )
+}
+
 function FieldValue({
   field,
   value,
@@ -697,16 +867,36 @@ function FieldValue({
   value: unknown
   accent?: boolean
 }): React.ReactElement {
-  const text = String(value ?? '—')
-  if (field === 'status' && MATTER_STATUSES.includes(text as MatterStatus)) {
-    return <MatterStatusChip value={text as MatterStatus} />
+  const { i18n } = useTranslation()
+  const chipCls = `rounded px-2 py-1 ${accent ? 'bg-ai/10 text-ai' : 'bg-ink-3'}`
+  if (field === 'status' && MATTER_STATUSES.includes(value as MatterStatus)) {
+    return <MatterStatusChip value={value as MatterStatus} />
   }
-  if (field === 'health' && MATTER_HEALTH_VALUES.includes(text as MatterHealth)) {
-    return <MatterHealthChip value={text as MatterHealth} />
+  if (field === 'health' && MATTER_HEALTH_VALUES.includes(value as MatterHealth)) {
+    return <MatterHealthChip value={value as MatterHealth} />
   }
-  return (
-    <span className={`rounded px-2 py-1 ${accent ? 'bg-ai/10 text-ai' : 'bg-ink-3'}`}>{text}</span>
-  )
+  if (Array.isArray(value) && value.length > 0) {
+    return (
+      <span className="inline-flex flex-wrap gap-1">
+        {value.map((entry) => (
+          <span key={String(entry)} className={chipCls}>
+            {String(entry)}
+          </span>
+        ))}
+      </span>
+    )
+  }
+  const text =
+    value == null || value === '' || Array.isArray(value)
+      ? '—'
+      : typeof value === 'number' && field.endsWith('_at')
+        ? new Date(value).toLocaleDateString(i18n.language)
+        : field === 'priority'
+          ? String(value).toUpperCase()
+          : typeof value === 'object'
+            ? waitingText(value as Record<string, unknown>)
+            : String(value)
+  return <span className={chipCls}>{text}</span>
 }
 
 export function MatterStatusChip({ value }: { value: MatterStatus }): React.ReactElement {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Settings, Shield, Sparkles, X } from 'lucide-react'
 
@@ -24,9 +24,12 @@ import { Switch } from '@shared/components/ui/switch'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { cn } from '@shared/lib/cn'
+import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError, type DescribedError } from '@shared/lib/describeError'
-import { toastSuccess } from '@shared/state/toast'
+import { toastSuccess, useToastStore } from '@shared/state/toast'
 
+import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './detail/matterEditDrafts'
+import { isDialogEscape } from './matterKeys'
 import { MatterGlobalAgentModal } from './MatterGlobalAgentModal'
 import { MatterModelFields } from './MatterModelFields'
 import {
@@ -41,8 +44,10 @@ import {
   parseMatterSchedule,
   parseMatterScheduleValue,
   parseRunActions,
-  parseTriggerEntries
+  parseTriggerEntries,
+  type MatterTriggerEntry
 } from './matterSchedule'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { effectiveContract, useMatterGlobalAgentDoc } from './useMatterGlobalAgentDoc'
 
 /**
@@ -81,6 +86,33 @@ function agentDraftFrom(scheduleJson: string | null | undefined): MatterModelDra
   return matterModelDraftFrom(parseAgentOverrides(scheduleJson))
 }
 
+/** 弹窗里能改的六项。 */
+interface AgentConfigFields {
+  agentOn: boolean
+  triggers: MatterTriggerEntry[]
+  actions: MatterRunAction[]
+  profileId: string
+  agent: MatterModelDraft
+  instructions: string
+}
+
+/** 没保存就关掉的修改，连同打开那一刻的版本一起留着：换成最新版本号再提交，会把别处的改动
+ *  盖掉。 */
+interface AgentConfigDraft extends AgentConfigFields {
+  baseVersion: number
+}
+
+function agentConfigFieldsOf(matter: Matter): AgentConfigFields {
+  return {
+    agentOn: matter.agent_enabled === true || matter.agent_enabled === 1,
+    triggers: parseTriggerEntries(matter.schedule_json),
+    actions: parseRunActions(matter.schedule_json),
+    profileId: matter.agent_profile_id ?? BUILTIN_PROFILE_VALUE,
+    agent: agentDraftFrom(matter.schedule_json),
+    instructions: matter.matter_instructions ?? ''
+  }
+}
+
 interface MatterAgentConfigModalProps {
   matter: Matter
   runs: readonly MatterRun[]
@@ -89,6 +121,8 @@ interface MatterAgentConfigModalProps {
    *  —— 那会让乐观锁形同虚设，见下面 `baseVersion` 的注释。 */
   onPatch(input: MatterPatchInput, expectedVersion: number): Promise<unknown>
   onClose(): void
+  /** 撤销「关闭」：重新打开这条事项的弹窗。 */
+  onReopen(): void
 }
 
 export function MatterAgentConfigModal({
@@ -96,7 +130,8 @@ export function MatterAgentConfigModal({
   runs,
   profiles,
   onPatch,
-  onClose
+  onClose,
+  onReopen
 }: MatterAgentConfigModalProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   /**
@@ -104,15 +139,34 @@ export function MatterAgentConfigModal({
    * `matter.version` 会架空乐观锁：在 v3 打开模态、别处把排程改成 Y 并刷新到 v4，模态里
    * 仍是旧排程 X，保存却带 v4 ⇒ 服务端不判冲突，把 Y 静默覆盖回 X。
    */
-  const [baseVersion, setBaseVersion] = useState(matter.version)
-  const [agentOn, setAgentOn] = useState(
-    matter.agent_enabled === true || matter.agent_enabled === 1
+  const draftKey = `${matter.public_id}:agentConfig`
+  const [baseline, setBaseline] = useState(() => agentConfigFieldsOf(matter))
+  const [kept] = useState(() => readMatterEditDraft<AgentConfigDraft>(draftKey))
+  const [restored, setRestored] = useState(kept !== undefined)
+  const initial = kept ?? baseline
+  const [baseVersion, setBaseVersion] = useState(kept?.baseVersion ?? matter.version)
+  const [agentOn, setAgentOn] = useState(initial.agentOn)
+  const [triggerDraft, setTriggerDraft] = useState(initial.triggers)
+  const [actionsDraft, setActionsDraft] = useState(initial.actions)
+  const [profileId, setProfileId] = useState(initial.profileId)
+  const [agentDraft, setAgentDraft] = useState(initial.agent)
+  const [instructions, setInstructions] = useState(initial.instructions)
+  const fields = useMemo<AgentConfigFields>(
+    () => ({
+      agentOn,
+      triggers: triggerDraft,
+      actions: actionsDraft,
+      profileId,
+      agent: agentDraft,
+      instructions
+    }),
+    [agentOn, triggerDraft, actionsDraft, profileId, agentDraft, instructions]
   )
-  const [triggerDraft, setTriggerDraft] = useState(() => parseTriggerEntries(matter.schedule_json))
-  const [actionsDraft, setActionsDraft] = useState(() => parseRunActions(matter.schedule_json))
-  const [profileId, setProfileId] = useState(matter.agent_profile_id ?? BUILTIN_PROFILE_VALUE)
-  const [agentDraft, setAgentDraft] = useState(() => agentDraftFrom(matter.schedule_json))
-  const [instructions, setInstructions] = useState(matter.matter_instructions ?? '')
+  const dirty = JSON.stringify(fields) !== JSON.stringify(baseline)
+  useEffect(() => {
+    if (dirty) writeMatterEditDraft(draftKey, { baseVersion, ...fields })
+    else clearMatterEditDraft(draftKey)
+  }, [draftKey, dirty, baseVersion, fields])
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [contractOpen, setContractOpen] = useState(false)
   const [globalAgentOpen, setGlobalAgentOpen] = useState(false)
@@ -193,10 +247,11 @@ export function MatterAgentConfigModal({
       hour: 9,
       minute: 0
     })
-    setTriggerDraft((entries) => [
-      ...entries.filter((entry) => entry.kind !== 'schedule'),
-      { ...seeded, id: 'mtr_recommended', kind: 'schedule' as const, enabled: true }
-    ])
+    setTriggerDraft((entries) =>
+      entries.some((entry) => entry.id === 'mtr_recommended')
+        ? entries
+        : [...entries, { ...seeded, id: 'mtr_recommended', kind: 'schedule', enabled: true }]
+    )
   }
 
   const toggleAction = (action: MatterRunAction): void => {
@@ -211,14 +266,29 @@ export function MatterAgentConfigModal({
   const stale = matter.version !== baseVersion
 
   const reload = (): void => {
+    const next = agentConfigFieldsOf(matter)
+    setBaseline(next)
+    setRestored(false)
     setBaseVersion(matter.version)
-    setAgentOn(matter.agent_enabled === true || matter.agent_enabled === 1)
-    setTriggerDraft(parseTriggerEntries(matter.schedule_json))
-    setActionsDraft(parseRunActions(matter.schedule_json))
-    setProfileId(matter.agent_profile_id ?? BUILTIN_PROFILE_VALUE)
-    setAgentDraft(agentDraftFrom(matter.schedule_json))
-    setInstructions(matter.matter_instructions ?? '')
+    setAgentOn(next.agentOn)
+    setTriggerDraft(next.triggers)
+    setActionsDraft(next.actions)
+    setProfileId(next.profileId)
+    setAgentDraft(next.agent)
+    setInstructions(next.instructions)
     setSaveError(null)
+  }
+
+  const close = (): void => {
+    if (dirty && !saving) {
+      useToastStore.getState().push({
+        variant: 'info',
+        title: t('matters.agentConfig.draftKept'),
+        ttlMs: UNDO_WINDOW_MS,
+        action: { kind: 'undo', label: t('common.undo'), onClick: onReopen }
+      })
+    }
+    onClose()
   }
 
   const save = (): void => {
@@ -237,6 +307,7 @@ export function MatterAgentConfigModal({
       baseVersion
     ).then(
       () => {
+        clearMatterEditDraft(draftKey)
         setSaving(false)
         // G-33 —— 设计 §2.23「跟进规则已保存 · {label}」：把生效的排程一起说出来，模态关掉之后
         // 用户还能确认自己刚设的是什么。不带撤销（patch 的 undo descriptor 会把四个字段整体
@@ -245,6 +316,11 @@ export function MatterAgentConfigModal({
         onClose()
       },
       (error: unknown) => {
+        // 保存途中关掉了弹窗：草稿还留着，失败只能用提示说。
+        if (dialogRef.current === null) {
+          toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+          return
+        }
         setSaving(false)
         setSaveError(describeError(error, t))
       }
@@ -262,6 +338,15 @@ export function MatterAgentConfigModal({
       tabIndex={-1}
       className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
       role="presentation"
+      onKeyDown={(event) => {
+        if (globalAgentOpen) return
+        if (isDialogEscape(event)) {
+          event.stopPropagation()
+          close()
+          return
+        }
+        handleTab(event)
+      }}
     >
       {/* 用 div 而不是 section：`useFocusTrap` 的 ref 是 HTMLDivElement，且 role="dialog"
           已经把语义说全了。 */}
@@ -272,14 +357,6 @@ export function MatterAgentConfigModal({
         aria-modal="true"
         aria-labelledby="matter-agent-config-title"
         inert={globalAgentOpen || undefined}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            onClose()
-            return
-          }
-          handleTab(event)
-        }}
         /* 高度钳在视口内、内容区滚动 —— 触发编辑器展开后内容会长，外层 place-items-center
            会把 footer 顶出视口（同 MatterCreateDialog 的实测坑）。 */
         className="flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-raised"
@@ -297,7 +374,7 @@ export function MatterAgentConfigModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label={t('common.close')}
             className="rounded-[var(--r-ctl)] p-1 text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg"
           >
@@ -335,6 +412,19 @@ export function MatterAgentConfigModal({
             <p className="mt-3 rounded-[var(--r-ctl)] bg-warn/10 px-2 py-1.5 text-aux text-warn">
               {t('matters.agentBinding.dangling')}
             </p>
+          ) : null}
+
+          {restored && dirty ? (
+            <div className="mt-3 flex items-center gap-2 rounded-[var(--r-ctl)] bg-ink-3 px-2 py-1.5 text-meta text-ink-fg-1">
+              <span className="min-w-0 flex-1">{t('matters.agentConfig.unsavedBanner')}</span>
+              <button
+                type="button"
+                onClick={reload}
+                className="shrink-0 rounded-[var(--r-ctl)] px-2 py-1 font-medium underline-offset-2 hover:underline"
+              >
+                {t('matters.agentConfig.discardDraft')}
+              </button>
+            </div>
           ) : null}
 
           {/* 打开之后事项被别处改过：提示重新载入，**不**替用户把新版本吞掉。 */}
@@ -569,7 +659,7 @@ export function MatterAgentConfigModal({
             </span>
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="rounded-[var(--r-ctl)] px-3 py-1.5 text-body text-ink-fg-1 hover:bg-ink-3"
             >
               {t('common.cancel')}

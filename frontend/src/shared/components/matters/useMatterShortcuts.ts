@@ -37,6 +37,13 @@ export function adjacentMatterId(
   return ahead.find((id) => alive.has(id)) ?? null
 }
 
+function run(event: KeyboardEvent, action: () => void): boolean {
+  if (matterKeysYield(event.target)) return false
+  event.preventDefault()
+  action()
+  return true
+}
+
 interface MatterShortcutOpts {
   enabled: boolean
   onNavigate(offset: -1 | 1): void
@@ -50,14 +57,39 @@ export function useMatterShortcuts({
   onCreate,
   onSearch
 }: MatterShortcutOpts): void {
-  const run = (event: KeyboardEvent, action: () => void): boolean => {
-    if (matterKeysYield(event.target)) return false
-    event.preventDefault()
-    action()
-    return true
-  }
   useKeymapShortcut('mattersNavDown', (event) => run(event, () => onNavigate(1)), { enabled })
   useKeymapShortcut('mattersNavUp', (event) => run(event, () => onNavigate(-1)), { enabled })
   useKeymapShortcut('mattersNew', (event) => run(event, onCreate), { enabled })
   useKeymapShortcut('mattersSearch', (event) => run(event, onSearch), { enabled })
+}
+
+interface MatterDetailShortcutOpts {
+  /** 详情显示的就是当前选中的事项。 */
+  enabled: boolean
+  /** 没归档也没进回收站。 */
+  live: boolean
+  hasProposal: boolean
+  onStatus(): void
+  onProgress(): void
+  onAddItem(): void
+  onReview(): void
+}
+
+/** 针对正在看的这条事项的单键。 */
+export function useMatterDetailShortcuts({
+  enabled,
+  live,
+  hasProposal,
+  onStatus,
+  onProgress,
+  onAddItem,
+  onReview
+}: MatterDetailShortcutOpts): void {
+  const write = { enabled: enabled && live }
+  useKeymapShortcut('mattersStatus', (event) => run(event, onStatus), { enabled })
+  useKeymapShortcut('mattersProgress', (event) => run(event, onProgress), write)
+  useKeymapShortcut('mattersAddItem', (event) => run(event, onAddItem), write)
+  useKeymapShortcut('mattersReview', (event) => run(event, onReview), {
+    enabled: enabled && hasProposal
+  })
 }

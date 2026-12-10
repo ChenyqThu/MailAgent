@@ -3,7 +3,7 @@
 // 行的来源有两份：当前范围已加载的行，以及搜索词非空时服务端检索的命中。合并后再走
 // `applyMatterListQuery` 的筛选与排序。
 
-import { useCallback, useEffect, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -54,6 +54,10 @@ export interface MatterListRows {
   livePending: boolean
   liveLoaded: boolean
   liveFailed: boolean
+  /** 一个活跃事项都没有时，是不是都归档了；还没查到为 null。 */
+  onlyArchived: boolean | null
+  /** 活跃事项还有没加载的。 */
+  livePartial: MatterListPartial | null
   retryLive: () => void
   /** 当前范围已加载的行（不含搜索命中）。 */
   scopeRows: readonly Matter[]
@@ -113,6 +117,11 @@ export function useMatterListRows({
   })
   const list = serverScope !== null ? scoped : live
   const liveMatters = useMemo(() => flattenPages(live.data), [live.data])
+  const noLiveMatters = live.data !== undefined && liveMatters.length === 0
+  const archived = useInfiniteQuery({
+    ...matterScopeListOptions(api, 'archived'),
+    enabled: enabled && noLiveMatters
+  })
   const scopeRows = useMemo(() => flattenPages(list.data), [list.data])
 
   const term = search.trim()
@@ -202,14 +211,13 @@ export function useMatterListRows({
     return scopeRows.filter((matter) => matterInScope(matter, query.scope)).length
   }, [list.data, list.hasNextPage, query.scope, scopeRows, serverScope])
 
-  const { fetchNextPage } = list
-  const loadMore = useCallback((): void => {
-    void fetchNextPage().then((result) => {
+  const loadMore = (target: typeof list): void => {
+    void target.fetchNextPage().then((result) => {
       if (result.isFetchNextPageError) {
         toastError(t('matters.toast.loadMoreFailed'), describeError(result.error, t).message)
       }
     })
-  }, [fetchNextPage, t])
+  }
 
   let partial: MatterListPartial | null = null
   if (hits?.next_cursor) {
@@ -218,7 +226,7 @@ export function useMatterListRows({
     partial = {
       kind: 'loaded',
       count: scopeRows.length,
-      onLoadMore: loadMore,
+      onLoadMore: () => loadMore(list),
       loadingMore: list.isFetchingNextPage
     }
   }
@@ -232,6 +240,19 @@ export function useMatterListRows({
     // 请求失败且手上一行都没有：出「加载失败 + 重试」，不出「没有事项 / 一切正常」。有旧数据时
     // （后台刷新失败）照常显示旧行。
     liveFailed: live.isError && liveMatters.length === 0,
+    onlyArchived: !noLiveMatters
+      ? false
+      : archived.isPending
+        ? null
+        : (archived.data?.pages[0]?.items.length ?? 0) > 0,
+    livePartial: live.hasNextPage
+      ? {
+          kind: 'loaded',
+          count: liveMatters.length,
+          onLoadMore: () => loadMore(live),
+          loadingMore: live.isFetchingNextPage
+        }
+      : null,
     retryLive: () => void refetchLive(),
     scopeRows,
     scopePending: list.isPending,

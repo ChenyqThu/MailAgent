@@ -29,6 +29,7 @@ import { AttentionActions } from './attention'
 import { ATTENTION_META, attentionTone } from './attentionMeta'
 import { MATTER_TAB_ICONS } from './matterListQuery'
 import type { MatterQuickFilter } from './matterListQuery'
+import type { MatterListPartial } from './useMatterListRows'
 import { MatterPip } from './MatterPip'
 import {
   MATTER_STATUS_ICONS,
@@ -55,6 +56,10 @@ interface MatterFocusProps {
   reviewUnavailable?: boolean
   /** 一个事项都没有时传：四个 0 换成「事项是什么、怎么建」。 */
   onCreateFirst?: () => void
+  /** 没有活跃事项、但有已归档的：换成「都已归档」的说法，并给出查看入口。 */
+  onOpenArchived?: () => void
+  /** 活跃事项还没全部加载：计数和各列表只覆盖已加载的部分，要说明。 */
+  partial?: MatterListPartial | null
 }
 
 export function MatterFocus({
@@ -68,7 +73,9 @@ export function MatterFocus({
   onJump,
   onRetryAttention,
   reviewUnavailable = false,
-  onCreateFirst
+  onCreateFirst,
+  onOpenArchived,
+  partial = null
 }: MatterFocusProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'zh-CN'
@@ -104,16 +111,27 @@ export function MatterFocus({
         <EmptyState
           fill
           icon={<FirstRunIcon size={22} />}
-          title={t('matters.focus.firstRunTitle')}
-          hint={t('matters.focus.firstRunHint')}
+          title={t(onOpenArchived ? 'matters.focus.allArchivedTitle' : 'matters.focus.firstRunTitle')}
+          hint={t(onOpenArchived ? 'matters.focus.allArchivedHint' : 'matters.focus.firstRunHint')}
           action={
-            <button
-              type="button"
-              onClick={onCreateFirst}
-              className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
-            >
-              {t('matters.create.submit')}
-            </button>
+            <div className="flex justify-center gap-2">
+              {onOpenArchived ? (
+                <button
+                  type="button"
+                  onClick={onOpenArchived}
+                  className="rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-body hover:bg-ink-3"
+                >
+                  {t('matters.focus.openArchived')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={onCreateFirst}
+                className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
+              >
+                {t('matters.create.submit')}
+              </button>
+            </div>
           }
         />
       </section>
@@ -132,6 +150,19 @@ export function MatterFocus({
               reviewCount: reviewValue
             })}
           </p>
+          {partial ? (
+            <p className="mt-1 text-aux text-ink-fg-2">
+              {t('matters.focus.partial', { count: partial.count })}{' '}
+              <button
+                type="button"
+                disabled={partial.loadingMore}
+                onClick={partial.onLoadMore}
+                className="text-coral hover:underline disabled:opacity-50"
+              >
+                {t('matters.focus.loadMore')}
+              </button>
+            </p>
+          ) : null}
         </header>
         <div className="grid grid-cols-4 gap-3 max-[1000px]:grid-cols-2">
           <StatTile

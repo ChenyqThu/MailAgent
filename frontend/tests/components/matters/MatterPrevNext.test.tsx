@@ -86,10 +86,10 @@ describe('MatterDetail prev/next navigation', () => {
     expect(await screen.findByText('Matter MAT-0042')).toBeTruthy()
     expect(screen.getByText('2 / 3')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '上一条 (K)' }))
+    fireEvent.click(screen.getByRole('button', { name: '上一条事项' }))
     expect(navigate).toHaveBeenLastCalledWith('MAT-0001')
 
-    fireEvent.click(screen.getByRole('button', { name: '下一条 (J)' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一条事项' }))
     expect(navigate).toHaveBeenLastCalledWith('MAT-0099')
   })
 
@@ -98,7 +98,7 @@ describe('MatterDetail prev/next navigation', () => {
     renderDetail('MAT-0001', navigate)
 
     expect(await screen.findByText('Matter MAT-0001')).toBeTruthy()
-    expect((screen.getByRole('button', { name: '上一条 (K)' }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole('button', { name: '上一条事项' }) as HTMLButtonElement).disabled).toBe(
       true
     )
     fireEvent.keyDown(document, { key: 'j' })

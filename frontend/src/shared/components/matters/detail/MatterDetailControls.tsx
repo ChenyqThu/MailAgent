@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Save,
   Sparkles,
-  Target,
   Trash2,
   X
 } from 'lucide-react'
@@ -29,14 +28,15 @@ import type {
   MatterStatus
 } from '@shared/api/types/matter'
 import { Input } from '@shared/components/ui/input'
-import { Popmenu } from '@shared/components/ui/Popmenu'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@shared/components/ui/select'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR } from '@shared/lib/gsap'
 import { formatMatterAgo, trashDaysRemaining } from '@shared/lib/matterDerive'
 
 import { MatterDatePicker } from '../MatterDatePicker'
+import { isEnterKey, isEscapeKey } from '../matterKeys'
 import {
   MATTER_HEALTH_ICONS,
   MATTER_HEALTH_TEXT_CLASS,
@@ -49,6 +49,7 @@ import {
   MATTER_TONE_TEXT_CLASS,
   matterDueTone
 } from '../matterVocab'
+import { waitingContextText, withWaitingText } from './waitingContext'
 
 export interface MatterPrevNextProps {
   current: number
@@ -73,12 +74,12 @@ export function MatterPrevNext({
 }: MatterPrevNextProps): React.ReactElement {
   return (
     <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 text-ink-fg-1">
-      {/* E10④（dogfood 轮 2）—— 高度改 `h-8`（32px）对齐相邻的「立即跟进」按钮
+      {/* E10④（dogfood 轮 2）—— 高度改 `h-8`（32px）对齐相邻的「在对话中跟进」按钮
           （它 `py-1.5` + `text-aux` 20px 行高 = 32px）：这两颗按钮共处 header 的
           `items-start` 一行，原来的 `size-7`（28px）比邻居矮 4px，顶边对齐、底边错位。 */}
       <button
         type="button"
-        title={previousLabel}
+        title={shortcutHint(previousLabel, 'mattersNavUp')}
         aria-label={previousLabel}
         disabled={!canPrevious}
         onClick={onPrevious}
@@ -91,7 +92,7 @@ export function MatterPrevNext({
       </span>
       <button
         type="button"
-        title={nextLabel}
+        title={shortcutHint(nextLabel, 'mattersNavDown')}
         aria-label={nextLabel}
         disabled={!canNext}
         onClick={onNext}
@@ -103,147 +104,141 @@ export function MatterPrevNext({
   )
 }
 
-/**
- * 状态选择面（轮 3 #2 —— 第三次返工，这次照设计**逐属性**落）。
- *
- * 触发器 = 裸 `StatusChip`（设计 detail.jsx:190-192：Pip + 每档一个 icon，无下拉箭头）。
- * 点它打开的**不是下拉**，是设计 create.jsx:108-131 的 `StatusMenu` **模态**：380px 宽、
- * ModalHead（target icon 井 + 「更改业务状态」+ 副题「状态变更会写入时间线…」）+ 八档
- * 状态行（icon 按 tone 上色 size 14 · 13px 标签 · 选中 = `--ink-3` 底 + accent 勾）。
- *
- * 🔴 前两轮失败的根因正是这里：只把 trigger 修成了 Pip，打开的面板仍是 shadcn Select
- * 的库存样式（勾在左、pl-7、glass-pop）—— 与设计的选择面一个属性都对不上。
- */
-export function StatusMenu({
+interface FieldMenuProps<T extends string> {
+  label: string
+  title?: string
+  description?: string
+  value: T
+  options: readonly { value: T; label: string; icon: React.ReactNode }[]
+  width: number
+  triggerClassName: string
+  /** 不传时由菜单自己管开合。 */
+  open?: boolean
+  onOpenChange?(open: boolean): void
+  onChange(value: T): void
+  children: React.ReactNode
+}
+
+/** 状态、健康度、优先级三个选择器共用的交互：在按钮下方展开，方向键移动，Esc 收起。 */
+function FieldMenu<T extends string>({
+  label,
+  title,
+  description,
   value,
-  onChange
-}: {
-  value: MatterStatus
-  onChange(value: MatterStatus): void
-}): React.ReactElement {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const Icon = MATTER_STATUS_ICONS[value]
-  // 设计 Modal = fadeIn 遮罩 + popIn 卡片（ui.jsx:204-222）；走仓库统一 `useExitAnimation`
-  // 通道（同 AddItemModal / 永久删除确认），不自造 keyframes。
-  const { shouldRender: renderStatusModal, scopeRef: statusModalRef } =
-    useExitAnimation<HTMLDivElement>(open, { card: '[data-anim-card]' })
-  // 设计 Modal 支持 Esc 关闭（ui.jsx:206-210）；只在打开期间挂 document。
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', onKey)
-    return (): void => document.removeEventListener('keydown', onKey)
-  }, [open])
+  options,
+  width,
+  triggerClassName,
+  open: controlledOpen,
+  onOpenChange,
+  onChange,
+  children
+}: FieldMenuProps<T>): React.ReactElement {
+  const [innerOpen, setInnerOpen] = useState(false)
+  const open = controlledOpen ?? innerOpen
+  const setOpen = onOpenChange ?? setInnerOpen
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const items: PopmenuItem[] = [
+    ...(description
+      ? [
+          {
+            kind: 'custom' as const,
+            id: 'description',
+            content: <p className="text-meta text-ink-fg-2">{description}</p>
+          }
+        ]
+      : []),
+    ...options.map((option) => ({
+      kind: 'radio' as const,
+      id: option.value,
+      label: option.label,
+      icon: option.icon,
+      checked: option.value === value,
+      closeOnSelect: true,
+      onSelect: () => {
+        if (option.value !== value) onChange(option.value)
+      }
+    }))
+  ]
   return (
-    <>
+    <span className="relative inline-flex">
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t('matters.detail.status')}
-        title={t('matters.detail.status')}
+        aria-label={label}
+        title={label}
         className={cn(
-          'inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--r-ctl)] border px-[7px] py-[3px] text-meta leading-none',
-          'transition-opacity duration-fast ease-standard hover:opacity-80',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-          MATTER_TONE_CHIP_CLASS[MATTER_STATUS_TONES[value]]
+          triggerClassName
         )}
       >
-        <Icon size={11} className="shrink-0" />
-        {t(`matters.status.${value}`)}
+        {children}
       </button>
-      {renderStatusModal ? (
-        <div
-          ref={statusModalRef}
-          role="presentation"
-          onClick={(event) => {
-            // 设计的遮罩点击即关（ui.jsx:211）；只认遮罩本体，卡片内点击不冒到这里关掉。
-            if (event.target === event.currentTarget) setOpen(false)
-          }}
-          className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
-        >
-          <section
-            data-anim-card
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('matters.detail.statusModalTitle')}
-            className="w-full max-w-[380px] rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-md"
-          >
-            <header className="flex items-start gap-3 border-b border-ink-border-soft px-[18px] pb-3.5 pt-4">
-              <span className="grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-coral/12 text-coral">
-                <Target size={15} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lead font-semibold tracking-[-0.01em] text-ink-fg">
-                  {t('matters.detail.statusModalTitle')}
-                </h2>
-                <p className="mt-0.5 text-meta text-ink-fg-2">
-                  {t('matters.detail.statusModalSub')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label={t('common.cancel')}
-                className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <X size={15} />
-              </button>
-            </header>
-            <div
-              role="listbox"
-              aria-label={t('matters.detail.status')}
-              className="flex flex-col gap-0.5 p-3"
-            >
-              {MATTER_STATUSES.map((status) => {
-                const ItemIcon = MATTER_STATUS_ICONS[status]
-                const selected = status === value
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => {
-                      setOpen(false)
-                      if (status !== value) onChange(status)
-                    }}
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-[var(--r-ctl)] px-3 py-2 text-left transition-colors duration-fast ease-standard',
-                      selected ? 'bg-ink-3' : 'hover:bg-ink-fg/[0.04]'
-                    )}
-                  >
-                    <ItemIcon
-                      size={14}
-                      className={cn(
-                        'shrink-0',
-                        MATTER_TONE_TEXT_CLASS[MATTER_STATUS_TONES[status]]
-                      )}
-                    />
-                    <span className="min-w-0 flex-1 text-body text-ink-fg">
-                      {t(`matters.status.${status}`)}
-                    </span>
-                    {selected ? <Check size={13} className="shrink-0 text-coral" /> : null}
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-        </div>
-      ) : null}
-    </>
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={label}
+        title={title}
+        items={items}
+        triggerRef={triggerRef}
+        align="start"
+        width={width}
+        maxHeight={420}
+        portal
+      />
+    </span>
   )
 }
 
-/**
- * 健康度（设计 detail.jsx:145 → `HealthChip` = **裸文本无边框无底**，icon 与文字同色）。
- * 保留可改（设计原型这里是只读展示，实现侧的可改是净增能力），但去掉 pill 边框与 chevron。
- */
+/** 状态：触发器是裸 `StatusChip`（设计 detail.jsx:190-192，每档一个 icon，无下拉箭头）。 */
+export function StatusMenu({
+  value,
+  open,
+  onOpenChange,
+  onChange
+}: {
+  value: MatterStatus
+  open: boolean
+  onOpenChange(open: boolean): void
+  onChange(value: MatterStatus): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const Icon = MATTER_STATUS_ICONS[value]
+  return (
+    <FieldMenu
+      label={t('matters.detail.status')}
+      title={t('matters.detail.statusModalTitle')}
+      description={t('matters.detail.statusModalSub')}
+      value={value}
+      options={MATTER_STATUSES.map((status) => {
+        const ItemIcon = MATTER_STATUS_ICONS[status]
+        return {
+          value: status,
+          label: t(`matters.status.${status}`),
+          icon: (
+            <ItemIcon size={14} className={MATTER_TONE_TEXT_CLASS[MATTER_STATUS_TONES[status]]} />
+          )
+        }
+      })}
+      width={272}
+      triggerClassName={cn(
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--r-ctl)] border px-[7px] py-[3px] text-meta leading-none',
+        'transition-opacity duration-fast ease-standard hover:opacity-80',
+        MATTER_TONE_CHIP_CLASS[MATTER_STATUS_TONES[value]]
+      )}
+      open={open}
+      onOpenChange={onOpenChange}
+      onChange={onChange}
+    >
+      <Icon size={11} className="shrink-0" />
+      {t(`matters.status.${value}`)}
+    </FieldMenu>
+  )
+}
 
+/** 健康度（设计 detail.jsx:145 → `HealthChip`）：裸文本无边框无底，icon 与文字同色。 */
 export function HealthMenu({
   value,
   onChange
@@ -254,53 +249,35 @@ export function HealthMenu({
   const { t } = useTranslation()
   const Icon = MATTER_HEALTH_ICONS[value]
   return (
-    <Select value={value} onValueChange={(health) => onChange(health as MatterHealth)}>
-      <SelectTrigger
-        aria-label={t('matters.detail.health')}
-        className={cn(
-          // `!bg-transparent` 压 SelectTrigger 自带的 authored `.input-surface`（见 matterVocab
-          // 的说明）—— 设计要的是**裸文本**，有输入框底就不是裸的了。
-          'h-auto w-auto justify-start gap-1 whitespace-nowrap rounded-[var(--r-ctl)] border-0 !bg-transparent px-1.5 py-1 text-meta',
-          // 末位 svg = trigger 自带的 chevron，设计里健康度没有它（裸文本 + icon）。
-          '[&>svg:last-child]:hidden hover:!bg-ink-fg/[0.05]',
-          MATTER_HEALTH_TEXT_CLASS[value]
-        )}
-      >
-        <Icon size={11} strokeWidth={2.4} className="shrink-0" />
-        {t(`matters.health.${value}`)}
-      </SelectTrigger>
-      <SelectContent>
-        {MATTER_HEALTH_VALUES.map((health) => {
-          const ItemIcon = MATTER_HEALTH_ICONS[health]
-          return (
-            <SelectItem key={health} value={health}>
-              <span className="inline-flex items-center gap-2">
-                <ItemIcon
-                  size={12}
-                  strokeWidth={2.4}
-                  className={MATTER_HEALTH_TEXT_CLASS[health]}
-                />
-                {t(`matters.health.${health}`)}
-              </span>
-            </SelectItem>
+    <FieldMenu
+      label={t('matters.detail.health')}
+      value={value}
+      options={MATTER_HEALTH_VALUES.map((health) => {
+        const ItemIcon = MATTER_HEALTH_ICONS[health]
+        return {
+          value: health,
+          label: t(`matters.health.${health}`),
+          icon: (
+            <ItemIcon size={12} strokeWidth={2.4} className={MATTER_HEALTH_TEXT_CLASS[health]} />
           )
-        })}
-      </SelectContent>
-    </Select>
+        }
+      })}
+      width={168}
+      triggerClassName={cn(
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--r-ctl)] px-1.5 py-1 text-meta',
+        'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05]',
+        MATTER_HEALTH_TEXT_CLASS[value]
+      )}
+      onChange={onChange}
+    >
+      <Icon size={11} strokeWidth={2.4} className="shrink-0" />
+      {t(`matters.health.${value}`)}
+      <ChevronDown size={8} className="shrink-0 text-ink-fg-3" />
+    </FieldMenu>
   )
 }
 
-/**
- * 优先级选择面（轮 3 #2）。触发器 = `PriorityTag` mono 小标签 + **标签外** 8px chevron
- * （设计 detail.jsx:194-203，轮 2 已对齐）；打开的面板照设计 `PickMenu`
- * （detail.jsx:120-145）：窄面板 · 行 = 7px tone 圆点 + 标签(flex-1) + 行尾 accent 勾，
- * 选中底 `--ink-fg/0.06`、hover `--ink-fg/0.04`。
- *
- * 🔴 前两轮只修了 trigger，面板仍是 shadcn SelectContent 库存样式（勾在左、pl-7、
- * text-aux）—— 这轮把面板换成仓库统一弹层基座 `Popmenu` 的逃生舱（同 MatterDatePicker
- * 先例），定位 / outside-click / Esc / 退场动效与全 app 一致，行按设计逐属性画。
- */
-
+/** 优先级：触发器 = `PriorityTag` mono 小标签 + 标签外 8px chevron（设计 detail.jsx:194-203）。 */
 export function PriorityMenu({
   value,
   onChange
@@ -309,75 +286,39 @@ export function PriorityMenu({
   onChange(value: MatterPriority): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
   return (
-    <span className="relative inline-flex">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={t('matters.detail.priority')}
-        title={t('matters.detail.priority')}
+    <FieldMenu
+      label={t('matters.detail.priority')}
+      value={value}
+      options={MATTER_PRIORITIES.map((priority) => ({
+        value: priority,
+        label: priority.toUpperCase(),
+        icon: (
+          <span
+            className={cn(
+              'size-[7px] rounded-full',
+              MATTER_TONE_DOT_CLASS[MATTER_PRIORITY_TONES[priority]]
+            )}
+          />
+        )
+      }))}
+      width={132}
+      triggerClassName={cn(
+        'inline-flex items-center gap-[3px] rounded-[var(--r-ctl)]',
+        'transition-opacity duration-fast ease-standard hover:opacity-80'
+      )}
+      onChange={onChange}
+    >
+      <span
         className={cn(
-          'inline-flex items-center gap-[3px] rounded-[var(--r-ctl)]',
-          'transition-opacity duration-fast ease-standard hover:opacity-80',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+          'rounded-[var(--r-ctl)] border px-[5px] py-[2px] font-mono text-[10.5px] font-semibold uppercase leading-none tracking-[0.02em]',
+          MATTER_TONE_CHIP_CLASS[MATTER_PRIORITY_TONES[value]]
         )}
       >
-        <span
-          className={cn(
-            'rounded-[var(--r-ctl)] border px-[5px] py-[2px] font-mono text-[10.5px] font-semibold uppercase leading-none tracking-[0.02em]',
-            MATTER_TONE_CHIP_CLASS[MATTER_PRIORITY_TONES[value]]
-          )}
-        >
-          {value.toUpperCase()}
-        </span>
-        <ChevronDown size={8} className="shrink-0 text-ink-fg-3" />
-      </button>
-      <Popmenu
-        open={open}
-        onClose={() => setOpen(false)}
-        ariaLabel={t('matters.detail.priority')}
-        triggerRef={triggerRef}
-        align="start"
-        width={124}
-      >
-        <div role="listbox" aria-label={t('matters.detail.priority')}>
-          {MATTER_PRIORITIES.map((priority) => {
-            const selected = priority === value
-            return (
-              <button
-                key={priority}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                onClick={() => {
-                  setOpen(false)
-                  if (priority !== value) onChange(priority)
-                }}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg transition-colors duration-fast ease-standard',
-                  selected ? 'bg-ink-fg/[0.06]' : 'hover:bg-ink-fg/[0.04]'
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'size-[7px] shrink-0 rounded-full',
-                    MATTER_TONE_DOT_CLASS[MATTER_PRIORITY_TONES[priority]]
-                  )}
-                />
-                <span className="min-w-0 flex-1 font-mono">{priority.toUpperCase()}</span>
-                {selected ? <Check size={11} className="shrink-0 text-coral" /> : null}
-              </button>
-            )
-          })}
-        </div>
-      </Popmenu>
-    </span>
+        {value.toUpperCase()}
+      </span>
+      <ChevronDown size={8} className="shrink-0 text-ink-fg-3" />
+    </FieldMenu>
   )
 }
 
@@ -439,7 +380,7 @@ export function AgentPill({
  * 🔴 D4 —— 菜单改成设计的**搜索即筛选、没命中就现场新建**：改动前是 shadcn Select 的死列表
  * 加一个「自定义…」项，选中它会在**元信息行里**长出一个输入框 + 两个按钮（把 `pub · 类型 ·
  * 创建于…` 这行撑变形），且要先滚到列表底部才找得到。Radix Select 的 listbox 里塞不了搜索框，
- * 所以这里自绘 —— 收起行为（点外部 / Esc）与「更多」菜单同一条实现。
+ * 所以这里自绘：焦点留在搜索框，↑↓ 移动高亮项（`aria-activedescendant`）。
  *
  * 设计里还有「每个类型后面的事项计数」与「删除未被使用的自定义类型」：本仓没有类型注册表，
  * 计数与删除都无处可取，**不造** —— 类型就是 `matter.matter_type` 上的自由字符串。
@@ -457,7 +398,11 @@ export function MatterTypeEditor({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  // 方向键高亮的那一行；-1 = 没有，Enter 按搜索词处理。
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const listId = useId()
   const anchorRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const { shouldRender: renderTypeMenu, scopeRef: typeMenuRef } = useExitAnimation<HTMLDivElement>(
     open,
     {
@@ -471,7 +416,10 @@ export function MatterTypeEditor({
   const [prevOpen, setPrevOpen] = useState(open)
   if (prevOpen !== open) {
     setPrevOpen(open)
-    if (open) setQuery('')
+    if (open) {
+      setQuery('')
+      setActiveIndex(-1)
+    }
   }
 
   useEffect(() => {
@@ -480,15 +428,8 @@ export function MatterTypeEditor({
       const anchor = anchorRef.current
       if (anchor && !anchor.contains(event.target as Node)) setOpen(false)
     }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
-    }
     document.addEventListener('mousedown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return (): void => {
-      document.removeEventListener('mousedown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
+    return (): void => document.removeEventListener('mousedown', onPointer)
   }, [open])
 
   const keyword = query.trim()
@@ -503,39 +444,75 @@ export function MatterTypeEditor({
     : allTypes
   const exact = allTypes.some((type) => type === keyword)
 
-  const pick = (next: string | null): void => {
+  const options: { key: string; label: string; selected: boolean; value: string | null }[] = [
+    ...(keyword
+      ? []
+      : [
+          {
+            key: '__unset',
+            label: t('matters.detail.typeUnset'),
+            selected: value === null,
+            value: null
+          }
+        ]),
+    ...matches.map((type) => ({
+      key: type,
+      label: type,
+      selected: value === type,
+      value: type
+    })),
+    ...(keyword && !exact
+      ? [
+          {
+            key: '__create',
+            label: t('matters.detail.typeCreate', { name: keyword }),
+            selected: false,
+            value: keyword
+          }
+        ]
+      : [])
+  ]
+
+  const close = (): void => {
     setOpen(false)
+    triggerRef.current?.focus()
+  }
+  const pick = (next: string | null): void => {
+    close()
     if (next !== value) onChange(next)
   }
+  const move = (index: number): void => {
+    const next = (index + options.length) % options.length
+    setActiveIndex(next)
+    document.getElementById(`${listId}-${next}`)?.scrollIntoView?.({ block: 'nearest' })
+  }
 
-  const row = (
-    key: string,
-    label: string,
-    selected: boolean,
-    onSelect: () => void
-  ): React.ReactElement => (
-    <button
-      key={key}
-      type="button"
-      role="option"
-      aria-selected={selected}
-      onClick={onSelect}
-      className={cn(
-        'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta transition-colors duration-fast ease-standard',
-        selected ? 'bg-coral/10 text-ink-fg' : 'text-ink-fg-1 hover:bg-ink-fg/[0.05]'
-      )}
-    >
-      {/* 设计 detail.jsx:83-85：勾**紧跟**标签（label 不吃 flex），行尾 spacer ——
-          不是「勾钉在最右」。 */}
-      <span className="min-w-0 truncate">{label}</span>
-      {selected ? <Check size={12} className="shrink-0 text-coral" /> : null}
-      <span aria-hidden className="flex-1" />
-    </button>
-  )
+  const onKeyDown = (event: React.KeyboardEvent): void => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    } else if (event.key === 'Tab') {
+      setOpen(false)
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      move(activeIndex + 1)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      move(activeIndex < 0 ? options.length - 1 : activeIndex - 1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const active = options[activeIndex]
+      if (active) pick(active.value)
+      else if (keyword) pick(keyword)
+    }
+  }
 
   return (
     <div ref={anchorRef} className="relative inline-flex">
       <button
+        ref={triggerRef}
         type="button"
         disabled={busy}
         onClick={() => setOpen((current) => !current)}
@@ -560,31 +537,50 @@ export function MatterTypeEditor({
       {renderTypeMenu ? (
         <div
           ref={typeMenuRef}
-          role="listbox"
-          aria-label={t('matters.detail.type')}
+          onKeyDown={onKeyDown}
           className="absolute left-0 top-[calc(100%+5px)] z-30 max-h-80 w-52 overflow-y-auto rounded-[var(--r-pop)] border border-ink-border bg-ink-1 p-1.5 shadow-md scrollbar-thin"
         >
           <Input
             autoFocus
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter 且当前搜索词不是既有类型 → 就地新建（设计 detail.jsx:96）。
-              if (event.key === 'Enter' && keyword && !exact) pick(keyword)
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActiveIndex(-1)
             }}
             placeholder={t('matters.detail.typeSearchPlaceholder')}
             aria-label={t('matters.detail.typeSearchPlaceholder')}
             className="mb-1 h-7 w-full px-2 text-meta"
           />
-          {!keyword
-            ? row('__unset', t('matters.detail.typeUnset'), value === null, () => pick(null))
-            : null}
-          {matches.map((type) => row(type, type, value === type, () => pick(type)))}
-          {keyword && !exact
-            ? row('__create', t('matters.detail.typeCreate', { name: keyword }), false, () =>
-                pick(keyword)
-              )
-            : null}
+          <div id={listId} role="listbox" aria-label={t('matters.detail.type')}>
+            {options.map((option, index) => (
+              <button
+                key={option.key}
+                id={`${listId}-${index}`}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={option.selected}
+                onClick={() => pick(option.value)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta transition-colors duration-fast ease-standard',
+                  option.selected
+                    ? 'bg-coral/10 text-ink-fg'
+                    : 'text-ink-fg-1 hover:bg-ink-fg/[0.05]',
+                  index === activeIndex && 'ring-1 ring-inset ring-coral/50'
+                )}
+              >
+                {/* 设计 detail.jsx:83-85：勾**紧跟**标签（label 不吃 flex），行尾 spacer ——
+                    不是「勾钉在最右」。 */}
+                <span className="min-w-0 truncate">{option.label}</span>
+                {option.selected ? <Check size={12} className="shrink-0 text-coral" /> : null}
+                <span aria-hidden className="flex-1" />
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>
@@ -595,11 +591,14 @@ export function DueDateControl({
   value,
   saving,
   now,
+  portal,
   onChange
 }: {
   value: number | null
   saving: boolean
   now: number
+  /** 放在会裁切的滚动区里时打开。 */
+  portal?: boolean
   onChange(value: number | null): void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -641,6 +640,7 @@ export function DueDateControl({
         now={now}
         triggerRef={triggerRef}
         ariaLabel={t('matters.datePicker.label')}
+        portal={portal}
         onSelect={(next) => {
           onChange(next)
           setPickerOpen(false)
@@ -651,7 +651,8 @@ export function DueDateControl({
           type="button"
           disabled={saving}
           onClick={() => onChange(null)}
-          aria-label={t('matters.detail.noDue')}
+          aria-label={t('matters.detail.clearDue')}
+          title={t('matters.detail.clearDue')}
           className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
         >
           <X size={12} />
@@ -741,25 +742,6 @@ export function MatterLifecycleBanner({
 }
 
 /**
- * `waiting_context` 是无 schema 的 JSON 对象（wire 契约 `Record<string, unknown> | null`；
- * 提案通道与测试里的既有形状是 `{who: …}` 一类的 ad-hoc dict）→ 展示时投影成一行文本：
- * 取原始值键的 `k: v`（约定键 `note` 直接出值，是本组件自己写入的形状），投不出来就整段
- * JSON 兜底 —— 宁可难看也不隐藏「它在等」这个事实。
- */
-function waitingContextText(value: Record<string, unknown> | null): string | null {
-  if (value === null) return null
-  const parts: string[] = []
-  for (const [key, raw] of Object.entries(value)) {
-    if (raw == null) continue
-    if (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') {
-      parts.push(key === 'note' ? String(raw) : `${key}: ${String(raw)}`)
-    }
-  }
-  if (parts.length > 0) return parts.join(' · ')
-  return Object.keys(value).length > 0 ? JSON.stringify(value) : null
-}
-
-/**
  * G-08 等待条（设计 detail.jsx:205-209 的 `m.waiting` 行，按真实数据微调）：真实数据是
  * 无 schema 的 `waiting_context` dict + `stakeholder.is_waiting_on`，不是设计的结构化
  * `{who,what,since}` —— 显示投影文本 + 等待中干系人名；「等了多久」没有起始时间戳可依据，
@@ -774,7 +756,7 @@ export function MatterWaitingBar({
   waitingContext: Record<string, unknown> | null
   stakeholders: readonly MatterStakeholder[]
   saving: boolean
-  onSave(waitingContext: Record<string, unknown> | null): void
+  onSave(waitingContext: Record<string, unknown> | null, onSaved?: () => void): void
 }): React.ReactElement | null {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
@@ -792,6 +774,16 @@ export function MatterWaitingBar({
         ? t('matters.detail.waitingContext', { context: contextText })
         : t('matters.detail.waitingNames', { names: waitingNames.join('、') })
 
+  const save = (): void => {
+    if (saving) return
+    const text = draft.trim()
+    if (text === (contextText ?? '')) {
+      setEditing(false)
+      return
+    }
+    onSave(text ? withWaitingText(waitingContext, text) : null, () => setEditing(false))
+  }
+
   if (editing) {
     return (
       <span className="inline-flex items-center gap-1">
@@ -801,11 +793,8 @@ export function MatterWaitingBar({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              onSave(draft.trim() ? { note: draft.trim() } : null)
-              setEditing(false)
-            }
-            if (event.key === 'Escape') setEditing(false)
+            if (isEnterKey(event)) save()
+            if (isEscapeKey(event)) setEditing(false)
           }}
           placeholder={t('matters.detail.waitingPlaceholder')}
           aria-label={t('matters.detail.waitingEdit')}
@@ -814,10 +803,7 @@ export function MatterWaitingBar({
         <button
           type="button"
           disabled={saving}
-          onClick={() => {
-            onSave(draft.trim() ? { note: draft.trim() } : null)
-            setEditing(false)
-          }}
+          onClick={save}
           aria-label={t('matters.actions.save')}
           className="rounded-[var(--r-ctl)] p-1 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
         >
@@ -850,7 +836,7 @@ export function MatterWaitingBar({
         <Hourglass size={11} className="shrink-0" />
         <span className="max-w-72 truncate">{label}</span>
       </button>
-      {waitingContext !== null ? (
+      {contextText !== null ? (
         <button
           type="button"
           disabled={saving}
@@ -862,32 +848,5 @@ export function MatterWaitingBar({
         </button>
       ) : null}
     </span>
-  )
-}
-
-export function MenuButton({
-  icon,
-  label,
-  danger = false,
-  onClick
-}: {
-  icon: React.ReactNode
-  label: string
-  danger?: boolean
-  onClick(): void
-}): React.ReactElement {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className={cn(
-        'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2.5 py-2 text-left text-body hover:bg-ink-3',
-        danger && 'text-fail'
-      )}
-    >
-      {icon}
-      {label}
-    </button>
   )
 }

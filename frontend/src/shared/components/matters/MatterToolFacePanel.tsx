@@ -9,12 +9,11 @@ import {
   type MatterToolGroup
 } from '@shared/lib/matterToolFace'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
 
 import { useMatterRunWebFace, WEB_FACE_ORDER, type MatterRunWebFace } from './useMatterRunWebFace'
 import { useMatterToolFaceFlags } from './useMatterToolFaceFlags'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 /**
  * 跟进 Agent 的**工具面清单**（0812 dogfood Lane C）。
@@ -127,7 +126,7 @@ export function MatterToolFacePanel({
   const flags = useMatterToolFaceFlags()
   const webFace = useMatterRunWebFace({
     onSaveError: (error) =>
-      toastError(t('matters.globalAgent.webFace.saveFailed'), errorMessage(error))
+      toastMatterFailure(t('matters.globalAgent.webFace.saveFailed'), error, t)
   })
 
   // 🔴 connector 行「还没回来」≠「一家都没连」。`useConnectorQuickRows` 只给

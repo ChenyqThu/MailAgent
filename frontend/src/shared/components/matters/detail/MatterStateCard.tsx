@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CheckCircle2,
   FileCheck,
-  Loader2,
+  Info,
   Pencil,
   RefreshCw,
-  Sparkles,
   TriangleAlert
 } from 'lucide-react'
 
 import type { Matter } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 
+import { isEscapeKey, isSubmitKey } from '../matterKeys'
 import { MatterSectionLabel } from './MatterDetailControls'
 import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
@@ -26,9 +28,6 @@ import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from 
  */
 export function StateCard({
   matter,
-  pendingCount,
-  onReview,
-  reviewOpening = false,
   saving,
   now,
   locale,
@@ -37,19 +36,16 @@ export function StateCard({
   regenerating = false
 }: {
   matter: Matter
-  pendingCount: number
-  onReview(): void
-  /** 提案详情在读取，审阅面还没出来。 */
-  reviewOpening?: boolean
   saving: boolean
   now: number
   locale: string
   onSummarySave(summary: string | null, onSaved: () => void): void
-  /** G-10 —— 「重新生成摘要」= 触发一次跟进 run；agent flag 关时不传，只留新鲜度指示。 */
+  /** 触发一次跟进 run；agent flag 关时不传，只留新鲜度指示。 */
   onRegenerate?: () => void
   regenerating?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
+  const hintId = useId()
   const draftKey = `${matter.public_id}:summary`
   const [summaryEditing, setSummaryEditing] = useState(
     () => readMatterEditDraft(draftKey) !== undefined
@@ -62,6 +58,7 @@ export function StateCard({
   useEffect(() => {
     if (summaryEditing) writeMatterEditDraft(draftKey, summaryDraft)
   }, [draftKey, summaryEditing, summaryDraft])
+  useKeymapPresence(['mattersSubmit'], summaryEditing)
   const summaryValue = matter.current_summary ?? ''
   const normalizedSummaryDraft = summaryDraft.trim() ? summaryDraft : null
   // G-10 新鲜度（设计 detail.jsx:340-350）：>14 天 warn「已 N 天未更新」，否则「{ago}由你接受」
@@ -82,7 +79,14 @@ export function StateCard({
     if (!summaryEditing) setSummaryDraft(matter.current_summary ?? '')
   }
 
+  const summaryDirty = normalizedSummaryDraft !== (matter.current_summary ?? null)
+  const cancelSummary = (): void => {
+    clearMatterEditDraft(draftKey)
+    setSummaryDraft(summaryValue)
+    setSummaryEditing(false)
+  }
   const saveSummary = (): void => {
+    if (saving || !summaryDirty) return
     onSummarySave(normalizedSummaryDraft, () => {
       clearMatterEditDraft(draftKey)
       setSummaryEditing(false)
@@ -114,16 +118,24 @@ export function StateCard({
               </span>
             ) : null}
             {onRegenerate ? (
-              <button
-                type="button"
-                disabled={regenerating}
-                onClick={onRegenerate}
-                title={t('matters.state.regenerate')}
-                aria-label={t('matters.state.regenerate')}
-                className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+              <HoverTip
+                text={`${t('matters.state.regenerate')}\n${t('matters.state.regenerateHint')}`}
+                side="left"
               >
-                <RefreshCw size={12} className={regenerating ? 'animate-spin' : undefined} />
-              </button>
+                <button
+                  type="button"
+                  disabled={regenerating}
+                  onClick={onRegenerate}
+                  aria-label={t('matters.state.regenerate')}
+                  aria-describedby={hintId}
+                  className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+                >
+                  <RefreshCw size={12} className={regenerating ? 'animate-spin' : undefined} />
+                  <span id={hintId} hidden>
+                    {t('matters.state.regenerateHint')}
+                  </span>
+                </button>
+              </HoverTip>
             ) : null}
             {!summaryEditing ? (
               <button
@@ -155,30 +167,38 @@ export function StateCard({
               rows={5}
               value={summaryDraft}
               onChange={(event) => setSummaryDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (isSubmitKey(event)) {
+                  event.preventDefault()
+                  saveSummary()
+                } else if (isEscapeKey(event)) {
+                  if (summaryDirty) event.currentTarget.blur()
+                  else cancelSummary()
+                }
+              }}
               placeholder={t('matters.state.summaryPlaceholder')}
               aria-label={t('matters.state.title')}
               className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg outline-none transition-colors duration-fast ease-standard placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
             />
+            <p className="mt-2 text-meta text-ink-fg-2">{t('matters.state.summaryGuard')}</p>
             <div className="mt-2 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  clearMatterEditDraft(draftKey)
-                  setSummaryDraft(summaryValue)
-                  setSummaryEditing(false)
-                }}
+                onClick={cancelSummary}
                 className="rounded-[var(--r-ctl)] px-2.5 py-1.5 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
                 {t('matters.actions.cancel')}
               </button>
-              <button
-                type="button"
-                disabled={saving || normalizedSummaryDraft === (matter.current_summary ?? null)}
-                onClick={saveSummary}
-                className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-[background-color,transform] duration-fast ease-standard hover:bg-coral-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] disabled:opacity-50"
-              >
-                {t('matters.actions.save')}
-              </button>
+              <HoverTip text={t('matters.actions.save')} shortcut="mattersSubmit">
+                <button
+                  type="button"
+                  disabled={saving || !summaryDirty}
+                  onClick={saveSummary}
+                  className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-[background-color,transform] duration-fast ease-standard hover:bg-coral-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] disabled:opacity-50"
+                >
+                  {t('matters.actions.save')}
+                </button>
+              </HoverTip>
             </div>
           </div>
         ) : (
@@ -198,28 +218,20 @@ export function StateCard({
                 {matter.summary_by_kind ? (
                   <span>{t(`matters.state.summaryBy.${matter.summary_by_kind}`)}</span>
                 ) : null}
+                <HoverTip text={t('matters.state.summaryGuard')}>
+                  <span
+                    role="img"
+                    tabIndex={0}
+                    aria-label={t('matters.state.summaryGuard')}
+                    className="rounded-[var(--r-ctl)] text-ink-fg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                  >
+                    <Info size={12} />
+                  </span>
+                </HoverTip>
               </p>
             ) : null}
           </>
         )}
-        <p className="mt-3 border-t border-ink-border pt-3 text-meta text-ink-fg-2">
-          {t('matters.state.summaryGuard')}
-        </p>
-        {pendingCount > 0 ? (
-          <button
-            type="button"
-            disabled={reviewOpening}
-            onClick={onReview}
-            className="mt-4 inline-flex items-center gap-1 rounded-lg bg-ai/10 px-3 py-2 text-aux text-ai disabled:opacity-60"
-          >
-            {reviewOpening ? (
-              <Loader2 size={12} className="animate-spin" />
-            ) : (
-              <Sparkles size={12} />
-            )}
-            {t('matters.state.pendingProposals', { count: pendingCount })}
-          </button>
-        ) : null}
       </div>
     </section>
   )

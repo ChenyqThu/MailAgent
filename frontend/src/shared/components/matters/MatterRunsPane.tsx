@@ -31,7 +31,7 @@ export function MatterRunsPane({
         icon={<Sparkles size={22} className="text-ai" />}
         title={t('matters.runs.emptyTitle', { defaultValue: '还没有跟进运行' })}
         hint={t('matters.runs.emptyHint', {
-          defaultValue: '绑定一个跟进 Agent，或点右上角「立即跟进」跑一次。'
+          defaultValue: '绑定一个跟进 Agent，或点右上角「在对话中跟进」。'
         })}
       />
     )

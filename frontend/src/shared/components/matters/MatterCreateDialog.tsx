@@ -33,8 +33,6 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import {
@@ -50,6 +48,7 @@ import { MatterTagChip } from './MatterTagMarker'
 import { MatterTagPicker } from './MatterTagPicker'
 import { matterTagMap, resolveMatterTag } from './matterTags'
 import type { MatterCreateDefaults } from './matterWorkspaceStore'
+import { matterWriteErrorText, toastMatterFailure } from './matterWriteErrorText'
 
 const TYPE_UNSET = '__matter_type_unset__'
 const TYPE_CUSTOM = '__matter_type_custom__'
@@ -350,7 +349,7 @@ export function MatterCreateDialog({
     if (!onUseExisting || usingExistingId !== null) return
     setUsingExistingId(candidate.matter.public_id)
     void Promise.resolve(onUseExisting(candidate, source?.threadId ? linkScope : 'single'))
-      .catch((error) => toastError(t('matters.toast.saveFailed'), errorMessage(error)))
+      .catch((error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t))
       .finally(() => setUsingExistingId(null))
   }
 
@@ -405,7 +404,7 @@ export function MatterCreateDialog({
       setResearchState('success')
     } catch (error) {
       if (researchRequestRef.current !== requestId) return
-      setResearchError(timedOut ? t('matters.create.research.timeout') : errorMessage(error))
+      setResearchError(timedOut ? t('matters.create.research.timeout') : matterWriteErrorText(error, t))
       setResearchState('error')
     } finally {
       window.clearTimeout(timeout)

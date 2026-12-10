@@ -190,7 +190,11 @@
       "linkMatter": "Link to a matter",
       "askAi": "Ask AI",
       "addItem": "Add item",
-      "addProgress": "Note progress"
+      "addProgress": "Note progress",
+      "changeMatterStatus": "Change matter status",
+      "reviewProposal": "Review update proposal",
+      "followUpRules": "Set up follow-up rules",
+      "runFollowUp": "Run a follow-up"
     },
     "settings": {
       "title": "Settings"

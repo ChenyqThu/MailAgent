@@ -26,12 +26,13 @@ import type {
   MatterResourceVersion
 } from '@shared/api/types/matter'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import {
   DOC_PROVIDER_ICONS,
@@ -39,9 +40,11 @@ import {
   RESOURCE_KIND_ICONS,
   isLibraryFileResource,
   isMatterResourceAvailable,
-  libraryResourceFileId
+  libraryResourceFileId,
+  matterProviderName
 } from './matterResource'
 import { useMattersApi } from './hooks'
+import { isDialogEscape } from './matterKeys'
 import { useMatterMutation } from './matterMutation'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { toastMatterFailure } from './matterWriteErrorText'
@@ -74,15 +77,6 @@ function resourceExcerpt(metadata: Record<string, unknown> | null | undefined): 
     if (typeof value === 'string' && value.trim()) return value.slice(0, 2000)
   }
   return null
-}
-
-/** 来源名的兜底：`notion` → `Notion`。i18n 只收了本仓自己产出的两个 provider
- *  （`mailagent` / `web`，见 `resource_identity.py` 与 `resource_proposal.py`），
- *  外部 provider 直接把落库值首字母大写交出去 —— 不编译不出来的中文名。
- *  批 8（V3-19）定下 canonical 词表后，这一处换成查表即可。 */
-function providerFallbackLabel(provider: string): string {
-  const value = provider.trim()
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : '—'
 }
 
 export function ResourceDrawer({
@@ -165,6 +159,8 @@ export function ResourceDrawer({
   })
   const [expandedVersions, setExpandedVersions] = useState<readonly number[]>([])
 
+  const { handleTab } = useFocusTrap({ open, containerRef: scopeRef, ignoreOutsideTargets: true })
+
   if (!shouldRender || !shown) return null
 
   const resource = shown.resource
@@ -199,9 +195,7 @@ export function ResourceDrawer({
   // （老 fixture / 老后端），一律按 `?? null` 读；空白串也算空态。
   const summary = resource.sum?.trim() ? resource.sum : null
   const summarySource = resource.sum_src ?? null
-  const sourceName = t(`matters.resource.providerNames.${resource.provider.toLowerCase()}`, {
-    defaultValue: providerFallbackLabel(resource.provider)
-  })
+  const sourceName = matterProviderName(resource.provider, t)
   // V3-22 —— 空态分三种，🔴 有意不合成一句「暂无记录」：
   //   · emptyNotTracked   这类资料结构上不跟踪版本（判据来自服务端 `tracks_versions`，
   //                       不在前端按 kind 推 —— 那会是第二处真源）。合成一句会让人以为
@@ -263,20 +257,35 @@ export function ResourceDrawer({
       await navigator.clipboard.writeText(canonicalUrl)
       toastSuccess(t('matters.resource.linkCopied'))
     } catch (error) {
-      toastError(t('matters.resource.copyLinkFailed'), errorMessage(error))
+      toastMatterFailure(t('matters.resource.copyLinkFailed'), error, t)
     }
   }
 
   return (
-    <div ref={scopeRef} className="fixed inset-0 z-50" role="presentation">
+    <div
+      ref={scopeRef}
+      className="fixed inset-0 z-50"
+      role="presentation"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (isDialogEscape(event)) {
+          event.stopPropagation()
+          onClose()
+          return
+        }
+        handleTab(event)
+      }}
+    >
       <button
         type="button"
+        // 键盘用 Esc 关闭；能聚焦的话，打开时的焦点会落在遮罩上。
+        tabIndex={-1}
         data-anim-backdrop
         aria-label={t('common.close')}
         onClick={onClose}
         className="absolute inset-0 bg-black/35"
       />
-      <aside
+      <div
         data-anim-card
         role="dialog"
         aria-modal="true"
@@ -340,10 +349,19 @@ export function ResourceDrawer({
               </Meta>
               <Meta icon={<Layers size={12} />} label={t('matters.resource.source')}>
                 <SourceIcon size={13} className="shrink-0 text-ink-fg-2" />
-                <span className="truncate">
-                  {sourceName}
-                  {resource.revision ? ` · ${resource.revision}` : ''}
-                </span>
+                <span className="truncate">{sourceName}</span>
+                {resource.revision ? (
+                  <HoverTip
+                    portal
+                    text={`${t('matters.resource.revision')}\n${resource.revision}`}
+                  >
+                    <span className="font-mono text-ink-fg-2">
+                      {resource.revision.length > 16
+                        ? resource.revision.slice(0, 8)
+                        : resource.revision}
+                    </span>
+                  </HoverTip>
+                ) : null}
               </Meta>
               {canonicalUrl ? (
                 <Meta icon={<Link2 size={12} />} label={t('matters.resource.canonicalUrl')}>
@@ -578,7 +596,7 @@ export function ResourceDrawer({
             {t('matters.resource.unlink')}
           </button>
         </footer>
-      </aside>
+      </div>
     </div>
   )
 }

@@ -110,7 +110,7 @@ export interface MatterDetailMutations {
 
 export function useMatterDetailMutations({
   matterId,
-  matter,
+  matter: shownMatter,
   updates,
   reviewId,
   deleteConfirmation,
@@ -126,6 +126,8 @@ export function useMatterDetailMutations({
   const { t } = useTranslation()
   const api = useMattersApi()
   const queryClient = useQueryClient()
+  // 切换事项后、新数据到达前，页面上还是上一条的内容；这时的写入会落到新事项上。
+  const matter = shownMatter?.public_id === matterId ? shownMatter : undefined
 
   // 🔴 清单单源在 `matterMutation.refreshMatter` —— 这里曾经手抄过一份七行的失效清单，
   // 漏了焦点页跨事项的 `pending-updates` 聚合键（0818「接受的提案还留在待审阅里」的病根）。
@@ -381,7 +383,8 @@ export function useMatterDetailMutations({
     // 把 N 项变化落进正式状态并写多条事件，"反过来"不是一次调用能表达的。这里如实只报结果，
     // 不做假撤销按钮。
     onSuccess: async (_result, variables) => {
-      const next = updates.filter((item) => item.id !== reviewId)[0]
+      // updates 从新到旧，先审最早的一份。
+      const next = updates.filter((item) => item.id !== reviewId).at(-1)
       setReviewError(null)
       await refresh()
       toastSuccess(

@@ -10,7 +10,6 @@ import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { boardAttentionSignals } from '@shared/lib/matterDerive'
 import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
 import { selectActiveTargetId, useTabWorkspace } from '@shared/state/tab-workspace'
@@ -34,6 +33,7 @@ import { refreshMatter } from './matterMutation'
 import { matterNumericId, registerMatterIdentity } from './matterTabIdentity'
 import { readLastSelectedMatterId } from './matterLastSelected'
 import { useMatterWorkspace } from './matterWorkspaceStore'
+import { toastMatterFailure } from './matterWriteErrorText'
 import {
   activeMatterFilterCount,
   applyMatterListQuery,
@@ -131,6 +131,8 @@ export function MattersWorkspace(): React.ReactElement | null {
     livePending,
     liveLoaded,
     liveFailed,
+    onlyArchived,
+    livePartial,
     retryLive,
     scopeRows,
     scopePending,
@@ -214,7 +216,7 @@ export function MattersWorkspace(): React.ReactElement | null {
       { matterId, signalId, action },
       {
         onSuccess: () => toastSuccess(t(`matters.attention.toast.${action}`)),
-        onError: (error) => toastError(t('matters.attention.toast.failed'), errorMessage(error))
+        onError: (error) => toastMatterFailure(t('matters.attention.toast.failed'), error, t)
       }
     )
   }
@@ -486,7 +488,7 @@ export function MattersWorkspace(): React.ReactElement | null {
         action: { label: t('matters.list.restoreFilters'), onClick: () => restoreView(before) }
       })
     },
-    onError: (error) => toastError(t('matters.toast.createFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.createFailed'), error, t)
   })
 
   // task 08-20 P0-3 —— 总闸**未知**（`/chat/config` 还在飞）时出整页骨架，而不是白屏：
@@ -594,7 +596,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                 retryLabel={t('matters.error.retry')}
                 onRetry={retryLive}
               />
-            ) : livePending ? (
+            ) : livePending || onlyArchived === null ? (
               // 看板冷启动 —— 不出真看板：`matters=[]` 时四个 tile 全是 0、关注区还会显示一句
               // 「全部处理完了」，那是**误导性空态**（与清单的「暂无事项」同一类问题）。
               <MatterBoardSkeleton />
@@ -614,6 +616,15 @@ export function MattersWorkspace(): React.ReactElement | null {
                 onRetryAttention={onRetryAttention}
                 reviewUnavailable={reviewUnavailable}
                 onCreateFirst={liveMatters.length === 0 ? () => openCreate() : undefined}
+                onOpenArchived={
+                  onlyArchived
+                    ? () => {
+                        clearFiltersKeepingSelection('archived')
+                        setTab('list')
+                      }
+                    : undefined
+                }
+                partial={livePartial}
               />
             )
           ) : selectedId ? (

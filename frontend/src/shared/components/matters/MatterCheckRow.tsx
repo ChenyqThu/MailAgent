@@ -57,7 +57,7 @@ export function MatterCheckToggle({
   )
 }
 
-/** 整行可点的形态。`action` 落在按钮**外面**（hover 出的删除钮走 `group/check`）。 */
+/** 整行可点的形态。`action` 落在按钮**外面**。 */
 export function MatterCheckRow({
   done,
   text,
@@ -72,7 +72,7 @@ export function MatterCheckRow({
   action?: React.ReactNode
 }): React.ReactElement {
   return (
-    <li className="group/check flex items-center gap-1">
+    <li className="flex items-center gap-1">
       <button
         type="button"
         onClick={onToggle}

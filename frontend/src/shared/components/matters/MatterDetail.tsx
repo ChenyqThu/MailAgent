@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -6,15 +6,13 @@ import {
   Archive,
   ArrowLeft,
   Loader2,
-  MoreHorizontal,
   Pencil,
-  Play,
   Plus,
   RotateCcw,
-  Save,
+  SlidersHorizontal,
   Sparkles,
-  Trash2,
-  X
+  Tag,
+  Trash2
 } from 'lucide-react'
 
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -34,9 +32,12 @@ import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
-import { Input } from '@shared/components/ui/input'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
@@ -50,6 +51,7 @@ import {
   saveObjectTabScroll,
   setObjectTabTitle
 } from '@shared/state/tab-workspace-bridge'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo } from '@shared/state/toast'
 
 import { AddItemModal } from './AddItemModal'
@@ -74,6 +76,8 @@ import { MatterTagChip } from './MatterTagMarker'
 import { MatterTagPicker } from './MatterTagPicker'
 import { MatterUpdateReview } from './MatterUpdateReview'
 import { parseMatterSchedule } from './matterSchedule'
+import { isDialogEscape, isEnterKey } from './matterKeys'
+import { isMatterStaleError } from './matterMutation'
 import { matterDetailQueryOptions } from './matterDetailQuery'
 import { matterNumericId, registerMatterIdentity } from './matterTabIdentity'
 import {
@@ -87,6 +91,8 @@ import { MATTER_DETAIL_TAB_ICONS } from './matterVocab'
 import { resolveMatterCitationTarget } from './navigation'
 import { ResourceDrawer } from './ResourceDrawer'
 import { RunOverlay } from './RunOverlay'
+import { useMatterDetailShortcuts } from './useMatterShortcuts'
+import { useMatterWorkspace } from './matterWorkspaceStore'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { toastMatterFailure } from './matterWriteErrorText'
 import {
@@ -97,12 +103,12 @@ import {
   MatterPrevNext,
   MatterTypeEditor,
   MatterWaitingBar,
-  MenuButton,
   PriorityMenu,
   StatusMenu
 } from './detail/MatterDetailControls'
 import { GoalCard } from './detail/MatterGoalCard'
 import { ItemGroups } from './detail/MatterItemGroups'
+import { MatterTitleEditor } from './detail/MatterTitleEditor'
 import { StateCard } from './detail/MatterStateCard'
 import { useMatterDetailMutations } from './detail/useMatterDetailMutations'
 
@@ -169,15 +175,8 @@ export function MatterDetail({
   const [addKind, setAddKind] = useState<MatterItemKind>('action')
   const [addOpen, setAddOpen] = useState(false)
   const [progressComposerOpen, setProgressComposerOpen] = useState(false)
-  const [progressComposerMatterId, setProgressComposerMatterId] = useState(matterId)
-  if (progressComposerMatterId !== matterId) {
-    setProgressComposerMatterId(matterId)
-    setProgressComposerOpen(false)
-  }
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
-  const [titleEditing, setTitleEditing] = useState(false)
-  const [titleDraft, setTitleDraft] = useState('')
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [drawerItem, setDrawerItem] = useState<MatterResourceListItem | null>(null)
@@ -185,7 +184,10 @@ export function MatterDetail({
   const [reviewError, setReviewError] = useState<string | null>(null)
   const now = useNowTick()
   const [overlayRunId, setOverlayRunId] = useState<number | null>(null)
-  const [agentConfigOpen, setAgentConfigOpen] = useState(false)
+  const agentConfigOpen = useMatterWorkspace((state) => state.agentConfigFor === matterId)
+  const reopenAgentConfig = useMatterWorkspace((state) => state.reopenAgentConfig)
+  const closeAgentConfig = useMatterWorkspace((state) => state.closeAgentConfig)
+  useEffect(() => () => closeAgentConfig(matterId), [closeAgentConfig, matterId])
   // D7 —— tab 面板的进场（见下方渲染处的说明）。`deps:[tab]` 让每次切 tab 重跑一次。
   const tabPanelAnim = useEnterAnimation<HTMLDivElement>({
     // 用 opacity 不用 autoAlpha：后者先把面板设成 visibility:hidden，⌘K「记一笔」切过来时
@@ -194,39 +196,15 @@ export function MatterDetail({
     duration: DUR.fast,
     deps: [tab]
   })
-  // G-32 —— 头部「更多」下拉按菜单档 popIn（从触发按钮那侧长出来），永久删除确认按模态档
-  // fadeIn + popIn。两者的内容都只依赖 `matter`（关闭期间不会塌），故进退场都做。
-  const { shouldRender: renderMoreMenu, scopeRef: moreMenuScopeRef } =
-    useExitAnimation<HTMLDivElement>(moreOpen, {
-      backdrop: false,
-      from: { autoAlpha: 0, y: -6, scale: 0.97, transformOrigin: 'top right' },
-      enterDuration: DUR.fast
-    })
+  // 永久删除确认按模态档 fadeIn + popIn，内容只依赖 `matter`（关闭期间不会塌），进退场都做。
   const { shouldRender: renderDeleteDialog, scopeRef: deleteDialogScopeRef } =
     useExitAnimation<HTMLDivElement>(deleteOpen, {
       card: '[data-anim-card]'
     })
-  // D14（0813 dogfood）—— 「更多」菜单点外部/按 Esc 收起。此前只有再点一次触发器能关：
-  // 点正文、切 tab、滚动都留着它挂在右上角。形态照 `EffortPicker` 的先例（同样是
-  // `useExitAnimation` 驱动的自绘菜单）：mousedown 判包含 + keydown 判 Escape，
-  // 都挂 document 且只在打开期间挂。
-  const moreAnchorRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!moreOpen) return undefined
-    const onPointer = (event: MouseEvent): void => {
-      const anchor = moreAnchorRef.current
-      if (anchor && !anchor.contains(event.target as Node)) setMoreOpen(false)
-    }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setMoreOpen(false)
-    }
-    document.addEventListener('mousedown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return (): void => {
-      document.removeEventListener('mousedown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [moreOpen])
+  const { handleTab: handleDeleteTab } = useFocusTrap({
+    open: deleteOpen,
+    containerRef: deleteDialogScopeRef
+  })
   const { matterAgentEnabled } = useMatterFlags()
   const runsQuery = useMatterRuns(matterId, matterAgentEnabled)
   // 本事项的待审提案 = 工作台那份跨事项聚合缓存的切片，**不是**第二个请求
@@ -373,6 +351,7 @@ export function MatterDetail({
   // 之后每次 tab 切换都把最新值写进这个 ref，回调读 ref 而不是闭包变量（同 EmailListHeader
   // 的 `valueRef` 先例）。
   const tabRef = useRef(tab)
+  const tabsId = useId()
   const reduceTabMotion = useReducedMotion()
   useGSAP(
     () => {
@@ -454,11 +433,19 @@ export function MatterDetail({
     },
     { dependencies: [matterId, reduceTabMotion], scope: bodyScrollRef }
   )
-  // 提案只属于它自己的事项：切走还留着选中的话，会拿它去请求下一条事项。
-  const [reviewMatterId, setReviewMatterId] = useState(matterId)
-  if (reviewMatterId !== matterId) {
-    setReviewMatterId(matterId)
+  // 打开着的弹层和编辑面只属于原来那条事项：留到下一条上，里面的操作就写错了对象。
+  // 要排在下面处理 initialReviewId 之前，否则会把随切换一起要求打开的提案关掉。
+  const [openSurfacesFor, setOpenSurfacesFor] = useState(matterId)
+  if (openSurfacesFor !== matterId) {
+    setOpenSurfacesFor(matterId)
+    setAddOpen(false)
+    setProgressComposerOpen(false)
+    setStatusOpen(false)
+    setDeleteOpen(false)
+    setDeleteConfirmation('')
+    setDrawerItem(null)
     setReviewId(null)
+    setOverlayRunId(null)
   }
   const selectedUpdate = useQuery({
     queryKey: [...qk.matters.detail(matterId), 'update', reviewId],
@@ -495,13 +482,6 @@ export function MatterDetail({
     if (initialReviewId == null) return
     onReviewOpened?.()
   }, [initialReviewId, onReviewOpened])
-
-  const nextTitleSyncKey = `${titleEditing ? '1' : '0'}:${matter?.title ?? ''}`
-  const [prevTitleSyncKey, setPrevTitleSyncKey] = useState(nextTitleSyncKey)
-  if (nextTitleSyncKey !== prevTitleSyncKey) {
-    setPrevTitleSyncKey(nextTitleSyncKey)
-    if (!titleEditing) setTitleDraft(matter?.title ?? '')
-  }
 
   const pushUndoToast = useMatterUndoToast()
 
@@ -548,30 +528,109 @@ export function MatterDetail({
     patch.mutateAsync(input).then(onSaved, () => undefined)
   }
 
+  const openAddItem = (): void => {
+    setAddKind('action')
+    setAddOpen(true)
+  }
+  const openProgressComposer = (): void => {
+    setTab('timeline')
+    setProgressComposerOpen(true)
+  }
+  // updates 从新到旧，先审最早的一份。
+  const oldestUpdate = updates.at(-1)
+  const reviewOldest = (): void => setReviewId(oldestUpdate?.id ?? null)
+  const openAgentConfig = (): void => useMatterWorkspace.setState({ agentConfigFor: matterId })
+  const closeDelete = (): void => {
+    setDeleteOpen(false)
+    setDeleteConfirmation('')
+  }
+
+  /** 发起一次无人值守跟进 run，产出待审提案。 */
+  const startFollowUpRun = (onStarted?: () => void): void => {
+    if (!loadedMatter) return
+    startRun.mutate(
+      { expectedVersion: loadedMatter.version },
+      {
+        onSuccess: (result) => {
+          setOverlayRunId(result.run.id)
+          onStarted?.()
+          if (result.coalesced) toastInfo(t('matters.runs.coalesced'))
+        },
+        onError: (error) => {
+          const title = t('matters.runs.startFailed')
+          if (isMatterStaleError(error)) {
+            toastFailure({ title, error, t, detail: t('matters.runs.startConflict') })
+          } else {
+            toastMatterFailure(title, error, t)
+          }
+        }
+      }
+    )
+  }
+
+  useMatterDetailShortcuts({
+    enabled: loadedMatter !== null,
+    live: matterIsLive,
+    hasProposal: updates.length > 0,
+    onStatus: () => setStatusOpen(true),
+    onProgress: openProgressComposer,
+    onAddItem: openAddItem,
+    onReview: reviewOldest
+  })
+
   useRegisterPaletteCommands(
     'matter',
     [
+      {
+        id: 'changeStatus',
+        label: t('palette.commands.changeMatterStatus'),
+        keywords: ['change status', '改状态 更改事项状态'],
+        icon: Tag,
+        shortcut: 'mattersStatus',
+        run: () => setStatusOpen(true)
+      },
+      {
+        id: 'reviewProposal',
+        label: t('palette.commands.reviewProposal'),
+        keywords: ['review proposal', '审阅提案'],
+        icon: Sparkles,
+        shortcut: 'mattersReview',
+        enabled: updates.length > 0,
+        run: reviewOldest
+      },
       {
         id: 'addItem',
         label: t('palette.commands.addItem'),
         keywords: ['add action item todo', '添加条目 行动项'],
         icon: Plus,
+        shortcut: 'mattersAddItem',
         enabled: matterIsLive,
-        run: () => {
-          setAddKind('action')
-          setAddOpen(true)
-        }
+        run: openAddItem
       },
       {
         id: 'addProgress',
         label: t('palette.commands.addProgress'),
         keywords: ['note progress log', '记一笔 记进展'],
         icon: Pencil,
+        shortcut: 'mattersProgress',
         enabled: matterIsLive,
-        run: () => {
-          setTab('timeline')
-          setProgressComposerOpen(true)
-        }
+        run: openProgressComposer
+      },
+      {
+        id: 'runFollowUp',
+        label: t('palette.commands.runFollowUp'),
+        keywords: ['run follow-up agent', '运行跟进'],
+        icon: RotateCcw,
+        enabled: matterAgentEnabled && matterIsLive && !activeRun && !startRun.isPending,
+        run: () => startFollowUpRun()
+      },
+      {
+        id: 'followUpRules',
+        label: t('palette.commands.followUpRules'),
+        keywords: ['follow-up rules schedule trigger', '跟进规则 触发'],
+        icon: SlidersHorizontal,
+        enabled: matterAgentEnabled,
+        run: openAgentConfig
       },
       {
         id: 'askAi',
@@ -615,7 +674,7 @@ export function MatterDetail({
   if (!matter) return <MatterDetailSkeleton />
 
   /**
-   * 0813 dogfood #17b —— 详情头的「立即跟进」改成**开一场对话**（owner：「类似邮件详情页的
+   * 0813 dogfood #17b —— 详情头的「在对话中跟进」是**开一场对话**（owner：「类似邮件详情页的
    * 创建事项，直接进入 AI Chat 浮窗，输入指令直接进行对话，也好有个记录」）。
    *
    * 唤出 dock 时带上这件事的身份 chip，并把一条跟进指令作为普通用户消息递进去 —— 与邮件工具栏
@@ -629,34 +688,6 @@ export function MatterDetail({
       { id: matter.id, publicId: matter.public_id, title: matter.title },
       t('matters.runs.runNowPrompt', { title: matter.title, publicId: matter.public_id })
     )
-  }
-
-  /**
-   * 失效提案上的「重新跑一轮」发起一次无人值守跟进 run，并顺手关掉审阅面（否则用户盯着一张
-   * 已经作废的提案等新结果）。
-   */
-  const startFollowUpRun = (onStarted?: () => void): void => {
-    startRun.mutate(
-      { expectedVersion: matter.version },
-      {
-        onSuccess: (result) => {
-          setOverlayRunId(result.run.id)
-          onStarted?.()
-          if (result.coalesced) toastInfo(t('matters.runs.coalesced'))
-        },
-        onError: (error) => toastMatterFailure(t('matters.runs.startFailed'), error, t)
-      }
-    )
-  }
-
-  const saveTitle = (): void => {
-    const title = titleDraft.trim()
-    if (!title || title === matter.title) {
-      setTitleDraft(matter.title)
-      setTitleEditing(false)
-      return
-    }
-    savePatch({ title }, () => setTitleEditing(false))
   }
 
   const openReviewSource = (resourceId: number): void => {
@@ -694,6 +725,77 @@ export function MatterDetail({
       }`
     : t('matters.detail.agentUnbound')
 
+  const canDelete = deleteConfirmation === matter.public_id && !permanentDelete.isPending
+  const moreItems: PopmenuItem[] =
+    matter.deleted_at !== null
+      ? [
+          {
+            kind: 'action',
+            id: 'restore',
+            icon: <RotateCcw size={14} />,
+            label: t('matters.actions.restore'),
+            onSelect: () => transition.mutate('restore')
+          },
+          {
+            kind: 'action',
+            id: 'permanentDelete',
+            icon: <Trash2 size={14} />,
+            label: t('matters.actions.permanentDelete'),
+            tone: 'danger',
+            onSelect: () => setDeleteOpen(true)
+          }
+        ]
+      : [
+          matter.archived_at === null
+            ? {
+                kind: 'action',
+                id: 'archive',
+                icon: <Archive size={14} />,
+                label: t('matters.actions.archive'),
+                onSelect: () => transition.mutate('archive')
+              }
+            : {
+                kind: 'action',
+                id: 'reopen',
+                icon: <RotateCcw size={14} />,
+                label: t('matters.actions.restoreArchive'),
+                onSelect: () => transition.mutate('reopen')
+              },
+          {
+            kind: 'action',
+            id: 'trash',
+            icon: <Trash2 size={14} />,
+            label: t('matters.actions.trash'),
+            tone: 'danger',
+            onSelect: () => transition.mutate('trash')
+          }
+        ]
+
+  const selectTab = (value: DetailTab): void => {
+    if (value === tab) return
+    setTab(value)
+    setProgressComposerOpen(false)
+  }
+  const onTabKeyDown = (event: React.KeyboardEvent): void => {
+    const index = detailTabs.findIndex((entry) => entry.value === tab)
+    const last = detailTabs.length - 1
+    const target =
+      event.key === 'ArrowRight'
+        ? (index + 1) % detailTabs.length
+        : event.key === 'ArrowLeft'
+          ? (index + last) % detailTabs.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null
+    if (target === null) return
+    event.preventDefault()
+    const { value } = detailTabs[target]
+    selectTab(value)
+    tabListRef.current?.querySelector<HTMLElement>(`[data-tab="${value}"]`)?.focus()
+  }
+
   return (
     // `relative` is the containing block for the narrow-layout chat overlay below.
     <div
@@ -704,6 +806,8 @@ export function MatterDetail({
         // 不匹配的组合发出去。等新数据到达自然解冻（一般一两百毫秒）。
         detail.isPlaceholderData && 'pointer-events-none opacity-60'
       )}
+      // 上面那条只挡鼠标；这条让停在编辑框里的焦点也离开。
+      inert={detail.isPlaceholderData || undefined}
       aria-busy={detail.isPlaceholderData || undefined}
     >
       <article className="flex h-full min-w-0 flex-1 flex-col">
@@ -722,7 +826,8 @@ export function MatterDetail({
             >
               <ArrowLeft size={16} />
             </button>
-            <div className="min-w-0 flex-1">
+            {/* 按显示中的事项重新挂载：这里每个控件都有自己的编辑态，留着就会写进下一条事项。 */}
+            <div key={matter.public_id} className="min-w-0 flex-1">
               {/* 设计 detail.jsx:110/123 的元信息行：`pub · 类型 · 创建于 <相对时间>`，
                   分隔点是内容不是间距。创建时间设计写的是 fmtAgo（相对），不是绝对日期。 */}
               <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-fg-2">
@@ -744,60 +849,21 @@ export function MatterDetail({
                   })}
                 </span>
               </div>
-              <div className="group/title mt-1 flex min-h-8 items-center gap-1.5">
-                {titleEditing ? (
-                  <>
-                    <Input
-                      autoFocus
-                      value={titleDraft}
-                      onChange={(event) => setTitleDraft(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') saveTitle()
-                        if (event.key === 'Escape') {
-                          setTitleDraft(matter.title)
-                          setTitleEditing(false)
-                        }
-                      }}
-                      aria-label={t('matters.detail.title')}
-                      className="h-8 min-w-0 flex-1 px-2 text-subj font-semibold"
-                    />
-                    <button
-                      type="button"
-                      disabled={!titleDraft.trim() || saving('title')}
-                      onClick={saveTitle}
-                      aria-label={t('matters.actions.save')}
-                      className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-                    >
-                      <Save size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTitleDraft(matter.title)
-                        setTitleEditing(false)
-                      }}
-                      aria-label={t('matters.actions.cancel')}
-                      className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-                    >
-                      <X size={14} />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <h1 className="min-w-0 text-subj font-semibold text-ink-fg">{matter.title}</h1>
-                    <button
-                      type="button"
-                      onClick={() => setTitleEditing(true)}
-                      aria-label={t('matters.detail.editTitle')}
-                      className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 opacity-0 transition-[color,background-color,opacity,transform] duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] group-hover/title:opacity-100"
-                    >
-                      <Pencil size={13} />
-                    </button>
-                  </>
-                )}
+              <div className="mt-1 flex min-h-8 items-center gap-1.5">
+                <MatterTitleEditor
+                  matterId={matter.public_id}
+                  title={matter.title}
+                  saving={saving('title')}
+                  onSave={(title, onSaved) => savePatch({ title }, onSaved)}
+                />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <StatusMenu value={matter.status} onChange={(status) => setFields({ status })} />
+                <StatusMenu
+                  value={matter.status}
+                  open={statusOpen}
+                  onOpenChange={setStatusOpen}
+                  onChange={(status) => setFields({ status })}
+                />
                 <HealthMenu value={matter.health} onChange={(health) => setFields({ health })} />
                 <PriorityMenu
                   value={matter.priority}
@@ -821,8 +887,9 @@ export function MatterDetail({
                   waitingContext={matter.waiting_context}
                   stakeholders={stakeholderItems}
                   saving={saving('waiting_context')}
-                  onSave={(waiting_context) =>
+                  onSave={(waiting_context, onSaved) =>
                     savePatch({ waiting_context }, (result) => {
+                      onSaved?.()
                       if (waiting_context === null) {
                         pushUndoToast(t('matters.detail.waitingCleared'), result, matterId)
                       }
@@ -843,7 +910,7 @@ export function MatterDetail({
                   bound={agentBound}
                   interactive={matterAgentEnabled}
                   label={agentPillLabel}
-                  onOpen={() => setAgentConfigOpen(true)}
+                  onOpen={openAgentConfig}
                 />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -905,84 +972,10 @@ export function MatterDetail({
                 title={t('matters.runs.runNowChatHint')}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux hover:bg-ink-3"
               >
-                <Play size={13} /> {t('matters.runs.runNow')}
+                <Sparkles size={13} /> {t('matters.runs.runNow')}
               </button>
             ) : null}
-            <div ref={moreAnchorRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setMoreOpen((value) => !value)}
-                aria-haspopup="menu"
-                aria-expanded={moreOpen}
-                aria-label={t('matters.detail.more')}
-                title={t('matters.detail.more')}
-                className="rounded-[var(--r-ctl)] p-2 hover:bg-ink-3"
-              >
-                <MoreHorizontal size={17} />
-              </button>
-              {renderMoreMenu ? (
-                /* D14 —— 选中任一项也收起菜单（设计 detail.jsx:13 `onClose(); fn();`）。
-                   点外部收起挂在上面那个 effect 上。 */
-                <div
-                  ref={moreMenuScopeRef}
-                  role="menu"
-                  aria-label={t('matters.detail.more')}
-                  className="absolute right-0 top-10 z-20 w-48 rounded-[var(--r-card)] border border-ink-border bg-ink-1 p-1 shadow-md"
-                >
-                  {matter.archived_at === null && matter.deleted_at === null ? (
-                    <MenuButton
-                      icon={<Archive size={14} />}
-                      label={t('matters.actions.archive')}
-                      onClick={() => {
-                        setMoreOpen(false)
-                        transition.mutate('archive')
-                      }}
-                    />
-                  ) : null}
-                  {matter.archived_at !== null && matter.deleted_at === null ? (
-                    <MenuButton
-                      icon={<RotateCcw size={14} />}
-                      label={t('matters.actions.restoreArchive')}
-                      onClick={() => {
-                        setMoreOpen(false)
-                        transition.mutate('reopen')
-                      }}
-                    />
-                  ) : null}
-                  {matter.deleted_at === null ? (
-                    <MenuButton
-                      icon={<Trash2 size={14} />}
-                      label={t('matters.actions.trash')}
-                      danger
-                      onClick={() => {
-                        setMoreOpen(false)
-                        transition.mutate('trash')
-                      }}
-                    />
-                  ) : (
-                    <>
-                      <MenuButton
-                        icon={<RotateCcw size={14} />}
-                        label={t('matters.actions.restore')}
-                        onClick={() => {
-                          setMoreOpen(false)
-                          transition.mutate('restore')
-                        }}
-                      />
-                      <MenuButton
-                        icon={<Trash2 size={14} />}
-                        label={t('matters.actions.permanentDelete')}
-                        danger
-                        onClick={() => {
-                          setMoreOpen(false)
-                          setDeleteOpen(true)
-                        }}
-                      />
-                    </>
-                  )}
-                </div>
-              ) : null}
-            </div>
+            <OverflowMenu items={moreItems} label={t('matters.detail.more')} width={192} />
           </div>
         </header>
 
@@ -995,6 +988,7 @@ export function MatterDetail({
           ref={tabListRef}
           role="tablist"
           aria-label={t('matters.tabs.label')}
+          onKeyDown={onTabKeyDown}
           className="relative flex h-10 shrink-0 items-center gap-0.5 border-b border-ink-border px-4"
         >
           <span
@@ -1010,13 +1004,12 @@ export function MatterDetail({
                 key={value}
                 type="button"
                 role="tab"
+                id={`${tabsId}-${value}`}
                 aria-selected={active}
+                aria-controls={`${tabsId}-panel`}
+                tabIndex={active ? 0 : -1}
                 data-tab={value}
-                onClick={() => {
-                  if (value === tab) return
-                  setTab(value)
-                  setProgressComposerOpen(false)
-                }}
+                onClick={() => selectTab(value)}
                 className={cn(
                   'relative inline-flex h-full items-center gap-1.5 px-3 text-body transition-colors duration-fast ease-standard',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
@@ -1057,29 +1050,47 @@ export function MatterDetail({
             locale={i18n.language || 'zh-CN'}
             onRestore={() => transition.mutate(matter.deleted_at !== null ? 'restore' : 'reopen')}
           />
-          {updates.length > 0 ? (
+          {oldestUpdate ? (
             <div className="mb-5 flex items-center gap-3 rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] p-4">
               <span className="grid size-8 place-items-center rounded-lg bg-ai/12 text-ai">
                 <Sparkles size={16} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-body font-medium">
-                  {t('matters.review.attention', { count: updates[0].change_count })}
+                  {t('matters.review.attention', { count: oldestUpdate.change_count })}
+                  {updates.length > 1 ? (
+                    <span className="font-normal text-ink-fg-2">
+                      {' · '}
+                      {t('matters.review.moreProposals', { count: updates.length - 1 })}
+                    </span>
+                  ) : null}
                 </p>
                 <p className="mt-1 text-meta text-ink-fg-2">
-                  {new Date(updates[0].created_at).toLocaleString()} · #
-                  {updates[0].agent_run_id ?? '—'}
+                  <HoverTip
+                    portal
+                    text={
+                      oldestUpdate.agent_run_id == null
+                        ? new Date(oldestUpdate.created_at).toLocaleString()
+                        : `${new Date(oldestUpdate.created_at).toLocaleString()}\n${t('matters.review.run', { id: oldestUpdate.agent_run_id })}`
+                    }
+                  >
+                    <span>
+                      {formatMatterAgo(oldestUpdate.created_at, now, i18n.language || 'zh-CN')}
+                    </span>
+                  </HoverTip>
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={reviewOpening}
-                onClick={() => setReviewId(updates[0].id)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-ai px-3 py-2 text-aux text-white disabled:opacity-60"
-              >
-                {reviewOpening ? <Loader2 size={12} className="animate-spin" /> : null}
-                {t('matters.runs.review')}
-              </button>
+              <HoverTip text={t('matters.runs.review')} shortcut="mattersReview" side="left">
+                <button
+                  type="button"
+                  disabled={reviewOpening}
+                  onClick={reviewOldest}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ai px-3 py-2 text-aux text-white disabled:opacity-60"
+                >
+                  {reviewOpening ? <Loader2 size={12} className="animate-spin" /> : null}
+                  {t('matters.runs.review')}
+                </button>
+              </HoverTip>
             </div>
           ) : null}
           <div className="mb-5">
@@ -1098,7 +1109,13 @@ export function MatterDetail({
               key 也带上当前显示的事项：详情不随事项重新挂载，只按 tab 区分时，编辑中的卡片
               会带着上一条事项的草稿留在新事项页上，点保存就写进新事项。用 matter.public_id
               而不是 matterId：占位期间显示的仍是上一条，新数据到了才换。 */}
-          <div key={`${matter.public_id}:${tab}`} ref={tabPanelAnim}>
+          <div
+            key={`${matter.public_id}:${tab}`}
+            ref={tabPanelAnim}
+            id={`${tabsId}-panel`}
+            role="tabpanel"
+            aria-labelledby={`${tabsId}-${tab}`}
+          >
             {tab === 'state' ? (
               <div className="space-y-5">
                 {/* 设计 detail.jsx:663-667 —— 「背景与目标」独立成卡、排在「当前状态」之前
@@ -1116,16 +1133,13 @@ export function MatterDetail({
                 />
                 <StateCard
                   matter={matter}
-                  pendingCount={updates.length}
-                  onReview={() => setReviewId(updates[0]?.id ?? null)}
-                  reviewOpening={reviewOpening}
                   saving={saving('current_summary')}
                   now={now}
                   locale={i18n.language || 'zh-CN'}
                   onSummarySave={(current_summary, onSaved) =>
                     savePatch({ current_summary }, onSaved)
                   }
-                  // G-10 —— 「重新生成摘要」实质 = 触发一次跟进 run；flag 关时只留新鲜度指示。
+                  // flag 关时只留新鲜度指示。
                   onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
                   regenerating={Boolean(activeRun) || startRun.isPending}
                 />
@@ -1149,7 +1163,7 @@ export function MatterDetail({
                     setAddKind(kind)
                     setAddOpen(true)
                   }}
-                  onRename={(item, title) => renameItem.mutate({ item, title })}
+                  onRename={(item, title) => renameItem.mutateAsync({ item, title })}
                   onDelete={(item) => removeItem.mutate(item)}
                   onOpenResource={setDrawerItem}
                 />
@@ -1204,55 +1218,76 @@ export function MatterDetail({
           <div
             ref={deleteDialogScopeRef}
             className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+            role="presentation"
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              if (isDialogEscape(event)) {
+                event.stopPropagation()
+                closeDelete()
+                return
+              }
+              handleDeleteTab(event)
+            }}
           >
-            <section
+            <div
               data-anim-card
               role="dialog"
               aria-modal="true"
+              aria-labelledby="matter-delete-title"
+              aria-describedby="matter-delete-hint"
               className="w-full max-w-md rounded-[var(--r-card)] border border-fail/30 bg-ink-1 p-5 shadow-md"
             >
-              <h2 className="text-lead font-semibold text-fail">{t('matters.delete.title')}</h2>
-              <p className="mt-2 text-body text-ink-fg-1">
+              <h2 id="matter-delete-title" className="text-lead font-semibold text-fail">
+                {t('matters.delete.title')}
+              </h2>
+              <p id="matter-delete-hint" className="mt-2 text-body text-ink-fg-1">
                 {t('matters.delete.hint', { id: matter.public_id })}
               </p>
               <input
+                data-autofocus
                 value={deleteConfirmation}
                 onChange={(event) => setDeleteConfirmation(event.target.value)}
+                onKeyDown={(event) => {
+                  if (isEnterKey(event) && canDelete) permanentDelete.mutate()
+                }}
+                aria-labelledby="matter-delete-title"
+                aria-describedby="matter-delete-hint"
                 className="mt-4 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-body"
               />
               <div className="mt-4 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setDeleteOpen(false)}
+                  onClick={closeDelete}
                   className="rounded-[var(--r-ctl)] px-3 py-2 text-body hover:bg-ink-3"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
                   type="button"
-                  disabled={deleteConfirmation !== matter.public_id || permanentDelete.isPending}
+                  disabled={!canDelete}
                   onClick={() => permanentDelete.mutate()}
                   className="rounded-[var(--r-ctl)] bg-fail px-3 py-2 text-body font-medium text-accent-fg disabled:opacity-50"
                 >
                   {t('matters.actions.permanentDelete')}
                 </button>
               </div>
-            </section>
+            </div>
           </div>
         ) : null}
       </article>
       {/* 右侧上下文抽屉已移除（0812 dogfood D-D：与「上下文」tab 重复，且它 ≥1400px 才
           渲染，把跟进配置藏在窗口宽度后面）。它独有的三样东西各自迁走：绑定卡 →
           MatterAgentConfigModal；资料置顶钮 / 置顶分区 / 按 kind 取图标 → MatterContextTab。 */}
-      {agentConfigOpen ? (
+      {loadedMatter && agentConfigOpen ? (
         <MatterAgentConfigModal
-          matter={matter}
+          matter={loadedMatter}
           runs={runs}
           profiles={profiles}
           onPatch={(input, expectedVersion) =>
             patchAgentConfig.mutateAsync({ input, expectedVersion })
           }
-          onClose={() => setAgentConfigOpen(false)}
+          onClose={() => closeAgentConfig(matterId)}
+          onReopen={() => reopenAgentConfig(matterId)}
         />
       ) : null}
       <ResourceDrawer
@@ -1273,16 +1308,17 @@ export function MatterDetail({
       ) : null}
       {selectedUpdate.data ? (
         <MatterUpdateReview
+          key={selectedUpdate.data.id}
           matter={matter}
           update={selectedUpdate.data}
+          resources={resourceItems}
           busy={reviewMutation.isPending}
           error={reviewError}
           onClose={() => setReviewId(null)}
           onAccept={(payload) => reviewMutation.mutate({ kind: 'accept', payload })}
           onReject={(payload) => reviewMutation.mutate({ kind: 'reject', payload })}
           onOpenResource={openReviewSource}
-          // 提案失效后的出口：直接再跑一轮并关掉这张已作废的审阅面（原来只能先「拒绝」，
-          // 再自己回详情头点「立即跟进」）。
+          // 提案失效后的出口：直接再跑一轮并关掉这张已作废的审阅面。
           onRerun={() => startFollowUpRun(() => setReviewId(null))}
           rerunBusy={startRun.isPending}
         />

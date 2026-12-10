@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 import { useTranslation } from 'react-i18next'
 
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError } from '@shared/state/toast'
+
+import { toastMatterFailure } from './matterWriteErrorText'
 
 /**
  * 全局 Matter Agent 任务契约（`agent_config.db` 的 `matter_agent` 文档）的读单源。
@@ -98,7 +98,7 @@ export function useMatterTaskContract(onSaved?: () => void): MatterTaskContract 
       void queryClient.invalidateQueries({ queryKey: MATTER_GLOBAL_AGENT_DOC_KEY })
       onSaved?.()
     },
-    onError: (error) => toastError(t('matters.globalAgent.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.globalAgent.saveFailed'), error, t)
   })
 
   return {

@@ -51,6 +51,8 @@ export interface MatterWorkspaceState {
   dialog: 'create' | 'tags' | null
   /** 打开新建弹窗那一刻带入的内容，弹窗开着时再改筛选不影响它。 */
   createDefaults: MatterCreateDefaults | null
+  /** 跟进规则弹窗开在哪条事项上。放在 store 里，离开事项页之后撤销「关闭」也能重新打开。 */
+  agentConfigFor: string | null
   /** V3-05 行内分组的折叠态（key 自带维度前缀，见 matterListQuery::MatterGroup）。 */
   collapsedGroups: ReadonlySet<string>
   /** 冷启动「记住上次选中 / 选第一条」是否已跑过 —— 提升到 store 后，重进事项页不再重挑一次。 */
@@ -61,6 +63,9 @@ export interface MatterWorkspaceState {
   setDialog(dialog: MatterWorkspaceState['dialog']): void
   /** 打开新建弹窗。在清单旁边新建时传 `withContext`，把搜索词、标签和优先级筛选带进表单。 */
   openCreate(opts?: { withContext?: boolean }): void
+  /** 撤销「关闭跟进规则」：回到这条事项并重新打开弹窗。 */
+  reopenAgentConfig(publicId: string): void
+  closeAgentConfig(publicId: string): void
   clearRevealed(): void
   /** 清掉筛选和搜索，让正在查看的事项回到清单里。`scope` 是它所在的范围。 */
   clearFiltersKeepingSelection(scope: MatterListQuery['scope']): void
@@ -106,6 +111,7 @@ function initialState(): Pick<
   | 'revealedId'
   | 'dialog'
   | 'createDefaults'
+  | 'agentConfigFor'
   | 'collapsedGroups'
   | 'initialSelectionApplied'
 > {
@@ -119,6 +125,7 @@ function initialState(): Pick<
     revealedId: null,
     dialog: null,
     createDefaults: null,
+    agentConfigFor: null,
     collapsedGroups: EMPTY_COLLAPSED,
     initialSelectionApplied: false
   }
@@ -168,6 +175,15 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
           }
         : null
     })),
+  reopenAgentConfig: (publicId) => {
+    useMatterWorkspace.getState().selectMatter(publicId)
+    // 标签满且全锁定时选不过去，这时也不打开。
+    if (useMatterWorkspace.getState().selectedId === publicId) {
+      set({ tab: 'list', agentConfigFor: publicId })
+    }
+  },
+  closeAgentConfig: (publicId) =>
+    set((state) => (state.agentConfigFor === publicId ? { agentConfigFor: null } : state)),
   clearRevealed: () => set({ revealedId: null }),
   clearFiltersKeepingSelection: (scope) =>
     set((state) => ({

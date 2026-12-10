@@ -114,7 +114,8 @@ export type PopmenuItem =
       closeOnSelect?: boolean
       onToggle: () => void
     })
-  /** 单选 —— 勾在前置槽（同组内至多一个 checked）。**默认不关菜单**。 */
+  /** 单选 —— 勾在前置槽（同组内至多一个 checked）。**默认不关菜单**。给了 `icon` 时
+   *  前置槽放图标，勾移到行尾。 */
   | (RowCommon & {
       kind: 'radio'
       checked: boolean
@@ -951,7 +952,7 @@ function Row({
       <CheckBox checked={item.checked} />
     ) : item.kind === 'radio' ? (
       <span className="inline-flex h-4 w-4 flex-none items-center justify-center">
-        {item.checked && <CheckIcon />}
+        {item.icon ?? (item.checked && <CheckIcon />)}
       </span>
     ) : (
       <span className="inline-flex h-4 w-4 flex-none items-center justify-center text-muted-foreground">
@@ -982,6 +983,7 @@ function Row({
           {item.count}
         </span>
       )}
+      {item.kind === 'radio' && item.icon !== undefined && item.checked && <CheckIcon />}
       {item.shortcut !== undefined && (
         <kbd className="flex-none rounded bg-accent px-1 font-mono text-micro text-muted-foreground">
           {item.shortcut}

@@ -190,7 +190,11 @@
       "linkMatter": "关联到事项",
       "askAi": "问 AI",
       "addItem": "添加条目",
-      "addProgress": "记一笔"
+      "addProgress": "记一笔",
+      "changeMatterStatus": "更改事项状态",
+      "reviewProposal": "审阅更新提案",
+      "followUpRules": "配置跟进规则",
+      "runFollowUp": "运行一轮跟进"
     },
     "settings": {
       "title": "设置"

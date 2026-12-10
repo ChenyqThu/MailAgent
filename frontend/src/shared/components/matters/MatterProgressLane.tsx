@@ -26,13 +26,16 @@ import type {
   MatterProgressRef
 } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 
 import { useMattersApi } from './hooks'
 import { dayLabelOf, groupByDay, type Translate } from './matterDayGroups'
 import { MatterAuditLogModal } from './MatterAuditLogModal'
 import { MatterNarrativeBody } from './MatterNarrativeBody'
+import { isEnterKey, isEscapeKey, isSubmitKey } from './matterKeys'
 import { mcpActorName } from './matterTimelineModel'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 import { MATTER_PROGRESS_KIND_ICONS, MATTER_PROGRESS_KIND_TONE_CLASS } from './matterProgressVocab'
@@ -271,7 +274,7 @@ function ProgressRow({
   const mcpActor = mcpActorName(entry.actor_id)
   return (
     <div
-      className="group/progress relative flex gap-[11px] py-[7px]"
+      className="relative flex gap-[11px] py-[7px]"
       data-testid="matter-progress-entry"
     >
       {/* D13 —— 圆底只为盖住贯穿竖线，**不描边**。 */}
@@ -289,8 +292,7 @@ function ProgressRow({
           <div className="min-w-0 flex-1 text-body font-medium leading-[1.5] text-ink-fg">
             {entry.title}
           </div>
-          {/* hover 出 ✎/🗑（设计 detail.jsx:296-298 的 rowact 形态，同条目行）。 */}
-          <span className="inline-flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/progress:opacity-100 group-hover/progress:opacity-100">
+          <span className="inline-flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               disabled={busy}
@@ -419,6 +421,22 @@ function ProgressComposer({
   const [title, setTitle] = useState(entry?.title ?? '')
   const [body, setBody] = useState(entry?.body ?? '')
   const trimmed = title.trim()
+  const dirty = title !== (entry?.title ?? '') || body !== (entry?.body ?? '')
+  useKeymapPresence(['mattersSubmit'])
+
+  const submit = (): void => {
+    if (trimmed.length === 0 || busy) return
+    onSubmit({ kind, title: trimmed, body: body.trim().length > 0 ? body.trim() : null })
+  }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+    if (isSubmitKey(event)) {
+      event.preventDefault()
+      submit()
+    } else if (isEscapeKey(event)) {
+      if (dirty) event.currentTarget.blur()
+      else onCancel()
+    }
+  }
 
   return (
     <div
@@ -457,7 +475,12 @@ function ProgressComposer({
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onCancel()
+          if (isEnterKey(event)) {
+            event.preventDefault()
+            submit()
+          } else {
+            onKeyDown(event)
+          }
         }}
         aria-label={t('matters.progress.titleLabel')}
         placeholder={t('matters.progress.titlePlaceholder')}
@@ -467,6 +490,7 @@ function ProgressComposer({
         rows={2}
         value={body}
         onChange={(event) => setBody(event.target.value)}
+        onKeyDown={onKeyDown}
         aria-label={t('matters.progress.bodyLabel')}
         placeholder={t('matters.progress.bodyPlaceholder')}
         className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-1.5 text-aux outline-none focus:border-coral/60"
@@ -480,17 +504,17 @@ function ProgressComposer({
           <X size={12} />
           {t('matters.actions.cancel')}
         </button>
-        <button
-          type="button"
-          disabled={trimmed.length === 0 || busy}
-          onClick={() =>
-            onSubmit({ kind, title: trimmed, body: body.trim().length > 0 ? body.trim() : null })
-          }
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-coral/100 px-2.5 py-1 text-meta font-medium text-accent-fg transition-opacity duration-fast disabled:opacity-50"
-        >
-          <Save size={12} />
-          {t('matters.actions.save')}
-        </button>
+        <HoverTip text={t('matters.actions.save')} shortcut="mattersSubmit">
+          <button
+            type="button"
+            disabled={trimmed.length === 0 || busy}
+            onClick={submit}
+            className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-coral/100 px-2.5 py-1 text-meta font-medium text-accent-fg transition-opacity duration-fast disabled:opacity-50"
+          >
+            <Save size={12} />
+            {t('matters.actions.save')}
+          </button>
+        </HoverTip>
       </div>
     </div>
   )

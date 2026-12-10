@@ -20,6 +20,7 @@ import { cn } from '@shared/lib/cn'
 import { formatMatterAgo, formatMatterDueRelative } from '@shared/lib/matterDerive'
 
 import { MatterCheckToggle } from '../MatterCheckRow'
+import { isEnterKey, isEscapeKey } from '../matterKeys'
 import { MatterItemDispatchBlock } from '../MatterItemDispatchBlock'
 import {
   MATTER_ITEM_KIND_ICONS,
@@ -33,7 +34,8 @@ import { MatterSectionLabel } from './MatterDetailControls'
 
 export interface ItemRowCallbacks {
   onToggle(item: MatterItem): void
-  onRename(item: MatterItem, title: string): void
+  /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
+  onRename(item: MatterItem, title: string): Promise<unknown>
   onDelete(item: MatterItem): void
   onOpenResource(item: MatterResourceListItem): void
 }
@@ -193,9 +195,16 @@ function ItemGroup({
   }
   const saveEdit = (item: MatterItem): void => {
     const title = titleDraft.trim()
-    setEditingId(null)
-    if (!title || title === item.title) return
-    onRename(item, title)
+    if (busyItemIds.has(item.id)) return
+    if (!title || title === item.title) {
+      setEditingId(null)
+      return
+    }
+    onRename(item, title).then(
+      // 等待期间可能已经在改另一条。
+      () => setEditingId((current) => (current === item.id ? null : current)),
+      () => undefined
+    )
   }
 
   const KindIcon = MATTER_ITEM_KIND_ICONS[kind]
@@ -263,7 +272,7 @@ function ItemGroup({
               (done && item.completed_at != null) ||
               sourceResource !== undefined
             return (
-              <div key={item.id} className="group/item px-4 py-3">
+              <div key={item.id} className="px-4 py-3">
                 <div className="flex items-start gap-2.5">
                   {/* 勾选外观与「完成标志」同一个单源（`MatterCheckRow.tsx`）。这里只有图标
                     可点：整行做成 button 会把下面的改标题 / 删除 / 来源 / 展开清单四个钮
@@ -284,8 +293,8 @@ function ItemGroup({
                           value={titleDraft}
                           onChange={(event) => setTitleDraft(event.target.value)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Enter') saveEdit(item)
-                            if (event.key === 'Escape') setEditingId(null)
+                            if (isEnterKey(event)) saveEdit(item)
+                            if (isEscapeKey(event)) setEditingId(null)
                           }}
                           aria-label={t('matters.item.editTitle')}
                           className="h-7 min-w-0 flex-1 px-2 text-body"
@@ -318,14 +327,13 @@ function ItemGroup({
                         >
                           {item.title}
                         </div>
-                        {/* hover 出 ✎/🗑（设计 detail.jsx:296-298 的 rowact 形态）。 */}
-                        <span className="inline-flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/item:opacity-100 group-hover/item:opacity-100">
+                        <span className="inline-flex shrink-0 items-center gap-0.5">
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => startEdit(item)}
                             aria-label={t('matters.item.editTitle')}
-                            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+                            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
                           >
                             <Pencil size={12} />
                           </button>
@@ -334,7 +342,7 @@ function ItemGroup({
                             disabled={busy}
                             onClick={() => onDelete(item)}
                             aria-label={t('matters.item.deleteItem')}
-                            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+                            className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
                           >
                             <Trash2 size={12} />
                           </button>

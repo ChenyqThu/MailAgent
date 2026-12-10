@@ -593,16 +593,16 @@ const CATALOG = [
   binding({ id: 'mattersNavUp', scope: 'matters', spec: 'k', display: 'K', wired: true }),
   binding({ id: 'mattersNew', scope: 'matters', spec: 'n', display: 'N', wired: true }),
   binding({ id: 'mattersSearch', scope: 'matters', spec: '/', display: '/', wired: true }),
-  binding({ id: 'mattersStatus', scope: 'matters', spec: 's', display: 'S', wired: false }),
-  binding({ id: 'mattersProgress', scope: 'matters', spec: 'p', display: 'P', wired: false }),
-  binding({ id: 'mattersAddItem', scope: 'matters', spec: 'a', display: 'A', wired: false }),
-  binding({ id: 'mattersReview', scope: 'matters', spec: 'r', display: 'R', wired: false }),
+  binding({ id: 'mattersStatus', scope: 'matters', spec: 's', display: 'S', wired: true }),
+  binding({ id: 'mattersProgress', scope: 'matters', spec: 'p', display: 'P', wired: true }),
+  binding({ id: 'mattersAddItem', scope: 'matters', spec: 'a', display: 'A', wired: true }),
+  binding({ id: 'mattersReview', scope: 'matters', spec: 'r', display: 'R', wired: true }),
   binding({
     id: 'mattersSubmit',
     scope: 'matters',
     spec: 'cmd+enter',
     display: '⌘↩',
-    wired: false
+    wired: true
   }),
   // ── Library ───────────────────────────────────────────────────────────
   binding({ id: 'librarySearch', scope: 'library', spec: '/', display: '/', wired: true }),

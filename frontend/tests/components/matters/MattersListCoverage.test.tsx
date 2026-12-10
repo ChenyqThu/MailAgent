@@ -277,6 +277,29 @@ describe('看板', () => {
     fireEvent.click(title.parentElement?.querySelector('button') as HTMLElement)
     expect(screen.getByTestId('matter-create-dialog')).toBeTruthy()
   })
+
+  test('事项都归档了：不当成第一次用，给出查看已归档的入口', async () => {
+    api.list.mockImplementation(async (options: MatterListOptions = {}) => {
+      const items = options.view === 'archived' && options.q === undefined ? [ARCHIVED] : []
+      return { items, next_cursor: null, total: items.length }
+    })
+    renderWorkspace()
+    expect(await screen.findByText('没有进行中的事项')).toBeTruthy()
+    expect(screen.queryByText('还没有事项')).toBeNull()
+    // 搜索框里留着的词不能把归档清单也筛空。
+    typeSearch('不存在')
+    fireEvent.click(screen.getByRole('button', { name: '查看已归档' }))
+    await waitFor(() => expect(rowTitle(ARCHIVED.title)).toBeTruthy())
+    expect(useMatterWorkspace.getState().query.scope).toBe('archived')
+  })
+
+  test('活跃事项没加载完：看板说明只统计了已加载的，加载完就不再说', async () => {
+    api.list.mockImplementation(twoPages)
+    renderWorkspace()
+    expect(await screen.findByText(/看板只统计了已加载的 1 个事项/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await waitFor(() => expect(screen.queryByText(/看板只统计了已加载的/)).toBeNull())
+  })
 })
 
 describe('「此刻」会走时', () => {

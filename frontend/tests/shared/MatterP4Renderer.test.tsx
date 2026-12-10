@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
 import type { ReportAgentConfig } from '@shared/api/types'
+import { clearMatterEditDraft } from '@shared/components/matters/detail/matterEditDrafts'
 import type {
   Matter,
   MatterResourceListItem,
@@ -43,7 +44,10 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  clearMatterEditDraft(`${matter.public_id}:agentConfig`)
+})
 
 const run = (state: MatterRun['lifecycle_state'], updateId: number | null = null): MatterRun => ({
   id: 7,
@@ -234,6 +238,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[profile]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
 
@@ -269,6 +274,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[profile]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
 
@@ -299,6 +305,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     expect(screen.getByText('Matter Agent · 系统内置')).toBeTruthy()
@@ -336,6 +343,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
@@ -358,6 +366,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={vi.fn().mockResolvedValue(undefined)}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
@@ -385,6 +394,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
@@ -417,6 +427,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
@@ -439,6 +450,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={vi.fn().mockResolvedValue(undefined)}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
@@ -460,6 +472,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     // 详情页刷新到 v4（别处把排程改成了别的东西），模态里还是 v3 时的草稿。
@@ -475,6 +488,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={vi.fn()}
+        onReopen={vi.fn()}
       />
     )
     expect(screen.getByText('这个事项在别处已被改动。直接保存会覆盖那次改动。')).toBeTruthy()
@@ -498,6 +512,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={patch}
         onClose={close}
+        onReopen={vi.fn()}
       />
     )
     fireEvent.click(screen.getByText('推荐：每个工作日 09:00'))
@@ -528,6 +543,7 @@ describe('P4 renderer surfaces', () => {
         profiles={[]}
         onPatch={vi.fn().mockResolvedValue(undefined)}
         onClose={close}
+        onReopen={vi.fn()}
       />
     )
     const dialog = screen.getByRole('dialog')
@@ -537,6 +553,36 @@ describe('P4 renderer surfaces', () => {
     view.unmount()
     expect(document.activeElement).toBe(opener)
     opener.remove()
+  })
+
+  test('没保存的跟进规则：关闭后留着，再打开接着改；放弃后回到已保存的内容', () => {
+    const modal = (close: () => void): React.ReactElement => (
+      <MatterAgentConfigModal
+        matter={{ ...matter, agent_enabled: true }}
+        runs={[]}
+        profiles={[]}
+        onPatch={vi.fn().mockResolvedValue(undefined)}
+        onClose={close}
+        onReopen={vi.fn()}
+      />
+    )
+    const instructions = (): HTMLTextAreaElement =>
+      screen.getByPlaceholderText<HTMLTextAreaElement>(/^例：只盯 Acme/)
+    const close = vi.fn()
+    const first = renderModal(modal(close))
+    fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
+    fireEvent.change(instructions(), { target: { value: '只看报价' } })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(close).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    renderModal(modal(vi.fn()))
+    expect(screen.getByText('有未保存的修改')).toBeTruthy()
+    fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
+    expect(instructions().value).toBe('只看报价')
+    fireEvent.click(screen.getByRole('button', { name: '放弃修改' }))
+    expect(instructions().value).toBe('')
+    expect(screen.queryByText('有未保存的修改')).toBeNull()
   })
 
   test('ReviewModal citations call the resource opener', () => {
@@ -555,7 +601,7 @@ describe('P4 renderer surfaces', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '打开证据 #5' }))
+    fireEvent.click(screen.getByRole('button', { name: '打开证据：关联资料' }))
     expect(openResource).toHaveBeenCalledWith(5)
   })
 

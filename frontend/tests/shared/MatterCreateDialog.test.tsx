@@ -245,7 +245,10 @@ describe('MatterCreateDialog create research', () => {
     )
 
     fireEvent.click(view.getByRole('button', { name: '调研并预填' }))
-    expect((await view.findByRole('alert')).textContent).toContain('Email research unavailable')
+    const alert = await view.findByRole('alert')
+    expect(alert.textContent).toContain('你仍可直接修改下面的表单')
+    expect(alert.textContent).not.toContain('Email research unavailable')
+    expect(alert.textContent).not.toContain('。。')
 
     fireEvent.change(view.getByRole('textbox', { name: '标题' }), {
       target: { value: 'Manual fallback title' }

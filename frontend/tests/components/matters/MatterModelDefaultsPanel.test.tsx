@@ -29,7 +29,12 @@ vi.mock('@shared/hooks/useComposerModels', () => ({
 vi.mock('@shared/state/toast', () => ({
   toastError,
   toastSuccess: vi.fn(),
-  toastInfo: vi.fn()
+  toastInfo: vi.fn(),
+  useToastStore: {
+    getState: () => ({
+      push: (toast: { title: string; detail?: string }) => toastError(toast.title, toast.detail)
+    })
+  }
 }))
 
 // 只换掉那个渲染 Radix Select 的组件；判定层 `matterModelDraft.ts` 用真身 —— 存进去的那个

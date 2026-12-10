@@ -1,12 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { Cpu, Loader2 } from 'lucide-react'
 
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError } from '@shared/state/toast'
-
 import { MatterModelFields } from './MatterModelFields'
 import { matterModelDraftFrom, useMatterModelFields } from './matterModelDraft'
 import { useMatterAgentDefaults } from './useMatterAgentDefaults'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 /**
  * 全局跟进 Agent 的**模型默认**（0813 dogfood 轮 3 · B10）。
@@ -35,7 +33,7 @@ export function MatterModelDefaultsPanel({
   const { t } = useTranslation()
   const store = useMatterAgentDefaults({
     onSaveError: (error) =>
-      toastError(t('matters.globalAgent.modelDefaults.saveFailed'), errorMessage(error))
+      toastMatterFailure(t('matters.globalAgent.modelDefaults.saveFailed'), error, t)
   })
   // 🔴 草稿**不留本地 state**：直接由服务端事实派生。改一下存一次的面上，任何本地缓存都会
   // 制造「界面显示 X、库里是 Y」的窗口，而这正是本批要收的病根。

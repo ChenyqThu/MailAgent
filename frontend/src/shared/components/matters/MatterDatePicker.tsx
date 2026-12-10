@@ -51,6 +51,8 @@ interface MatterDatePickerProps {
   triggerRef: React.RefObject<HTMLElement | null>
   ariaLabel: string
   align?: 'start' | 'end'
+  /** 放在会裁切的滚动区里时打开（见 Popmenu 的 `portal`）。 */
+  portal?: boolean
 }
 
 export function MatterDatePicker({
@@ -61,7 +63,8 @@ export function MatterDatePicker({
   now,
   triggerRef,
   ariaLabel,
-  align = 'start'
+  align = 'start',
+  portal
 }: MatterDatePickerProps): React.ReactElement {
   return (
     <Popmenu
@@ -70,6 +73,7 @@ export function MatterDatePicker({
       ariaLabel={ariaLabel}
       triggerRef={triggerRef}
       align={align}
+      portal={portal}
       width={276}
       // 网格是固定 6 行，整块一起看才有意义 —— 不让它在面板内部滚出半行。
       maxHeight={420}

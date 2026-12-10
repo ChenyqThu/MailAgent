@@ -20,15 +20,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/p
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { describeError, errorKindOf } from '@shared/lib/describeError'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { errorKindOf } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { MatterTagMarker } from './MatterTagMarker'
 import { MATTER_TAG_HIDE_SCOPE, MATTER_TAGS_QUERY_KEY, normalizeMatterTagInput } from './matterTags'
 import { useMatterWorkspace } from './matterWorkspaceStore'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 interface MatterTagManagerModalProps {
   open: boolean
@@ -114,7 +114,7 @@ export function MatterTagManagerModal({
       replaceTagInView(name, nextName)
       toastSuccess(t('matters.tags.renameSaved'))
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   // 服务端没有反向接口（撤销要按事项逐个补回标签），所以用延迟提交：窗口结束才真正删除。
@@ -132,8 +132,7 @@ export function MatterTagManagerModal({
         await invalidateMatterTags()
         replaceTagInView(name, null)
       },
-      onError: (error) =>
-        toastError(t('matters.tags.deleteFailed'), describeError(error, t).message)
+      onError: (error) => toastMatterFailure(t('matters.tags.deleteFailed'), error, t)
     })
   }
 

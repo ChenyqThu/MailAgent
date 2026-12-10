@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 轮 3 #2 —— 详情头四个选择控件按设计复刻后的行为契约：
-//   • 状态：chip 打开的是设计 create.jsx:108-131 的**模态**（「更改业务状态」+ 八档行），
-//     不再是 shadcn Select 下拉；选一档 → patch({ status })（乐观锁）。
+//   • 状态：chip 打开八档单选菜单；选一档 → patch({ status })（乐观锁）。
 //   • 标签：创建流带 StylePicker —— 默认样式只写 matter.tags（与旧隐式建标签路径同）；
 //     选了非默认样式才额外 upsert 定义行（api.setTagStyle）。
 // 优先级（Popmenu 面板）走 MatterChatSurfaces.test 的既有交互链，不在这里重复。
@@ -61,16 +60,15 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('状态选择面 = 设计的模态', () => {
-  test('chip 打开「更改业务状态」模态，选一档 → patch({ status })', async () => {
+describe('状态选择菜单', () => {
+  test('chip 打开菜单，选一档 → patch({ status })', async () => {
     renderDetail()
     await screen.findByText('Vendor launch')
 
     fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
-    const dialog = await screen.findByRole('dialog', { name: '更改业务状态' })
-    expect(dialog.textContent).toContain('状态变更会写入时间线')
+    expect((await screen.findByRole('menu')).textContent).toContain('状态变更会写入时间线')
 
-    fireEvent.click(screen.getByRole('option', { name: '已完成' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '已完成' }))
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
         'MAT-0042',
@@ -78,8 +76,7 @@ describe('状态选择面 = 设计的模态', () => {
         { expectedVersion: 3 }
       )
     )
-    // 选完即收（设计 StatusMenu：onPick 后 onClose）。
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '更改业务状态' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
   })
 
   test('选中当前档不发写请求，Esc 关闭', async () => {
@@ -87,14 +84,14 @@ describe('状态选择面 = 设计的模态', () => {
     await screen.findByText('Vendor launch')
 
     fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
-    await screen.findByRole('dialog', { name: '更改业务状态' })
-    fireEvent.click(screen.getByRole('option', { name: '进行中' }))
+    await screen.findByRole('menu')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '进行中' }))
     expect(mattersApi.patch).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
-    await screen.findByRole('dialog', { name: '更改业务状态' })
+    await screen.findByRole('menu')
     fireEvent.keyDown(document, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '更改业务状态' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect(mattersApi.patch).not.toHaveBeenCalled()
   })
 })

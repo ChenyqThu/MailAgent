@@ -16,12 +16,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import type { MatterUndoDescriptor } from '@shared/api/matters'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastError } from '@shared/state/toast'
 
 import { useMatterChatApi } from './hooks'
 import { refreshMatter } from './matterMutation'
 import type { MatterUndoState } from './matterChatContext'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 /** D9 — the audit `reason` recorded on the reversing mutation. Frozen wording, never rendered. */
 export const MATTER_UNDO_REASON = '撤销'
@@ -97,7 +97,7 @@ export function useMatterUndoRunner(publicId: string): MatterUndoRunner {
             toastError(t('matters.chat.undo.conflict'))
             return
           }
-          toastError(t('matters.chat.undo.failed'), errorMessage(error))
+          toastMatterFailure(t('matters.chat.undo.failed'), error, t)
         })
     },
     [chatApi, publicId, queryClient, t, writeState]

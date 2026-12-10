@@ -299,7 +299,7 @@ describe('MatterDetail — detail editing and rendering', () => {
     // 轮 3 #2：面板从 shadcn Select 换成设计 PickMenu（Popmenu 逃生舱）→ 触发器是
     // button 不再是 combobox（同类型控件的处理）。
     fireEvent.click(screen.getByRole('button', { name: '事项优先级' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'P2' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'P2' }))
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
         'MAT-0042',

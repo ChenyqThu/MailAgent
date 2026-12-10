@@ -25,6 +25,7 @@ import { useContactsEnabled } from '@shared/components/contacts/hooks'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared/components/ui/tooltip'
 import { formatRelativeTime } from '@shared/format'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -250,7 +251,7 @@ export function MatterContextTab({
               return (
                 <div
                   key={group.key}
-                  className="group/head border-b border-ink-border last:border-b-0"
+                  className="border-b border-ink-border last:border-b-0"
                 >
                   <div className="flex items-center bg-ink-3/70 pr-2">
                     <button
@@ -271,7 +272,7 @@ export function MatterContextTab({
                       onClick={() => setLinkTab(GROUP_TAB[group.key])}
                       title={t('matters.linkResource.openForGroup')}
                       aria-label={t('matters.linkResource.openForGroup')}
-                      className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 opacity-0 transition-opacity duration-fast ease-standard hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/head:opacity-100"
+                      className="shrink-0 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-4 hover:text-ink-fg"
                     >
                       <Plus size={13} />
                     </button>
@@ -342,13 +343,15 @@ export function MatterContextTab({
               {t('matters.context.injection.changes')}
             </Pip>
           </div>
-          <p className="mt-4 text-aux leading-6 text-ink-fg-2">
-            {t('matters.context.injection.description')}
-          </p>
-          <div className="mt-4 flex items-start gap-2 border-t border-ink-border pt-4 text-meta leading-5 text-ink-fg-2">
-            <Shield size={14} className="mt-0.5 shrink-0 text-ok" />
-            <span>{t('matters.context.injection.shield')}</span>
-          </div>
+          <Disclosure title={t('matters.context.injection.more')} className="mt-4">
+            <p className="text-aux leading-6 text-ink-fg-2">
+              {t('matters.context.injection.description')}
+            </p>
+            <div className="mt-2 flex items-start gap-2 text-meta leading-5 text-ink-fg-2">
+              <Shield size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span>{t('matters.context.injection.shield')}</span>
+            </div>
+          </Disclosure>
         </div>
       </section>
 
@@ -554,7 +557,7 @@ function ResourceRow({
 
   return (
     <div
-      className={`group border-t border-ink-border px-4 py-3 first:border-t-0 ${suggested ? 'bg-ai/[0.06]' : ''}`}
+      className={`border-t border-ink-border px-4 py-3 first:border-t-0 ${suggested ? 'bg-ai/[0.06]' : ''}`}
     >
       <div className="flex items-center gap-3">
         <button
@@ -601,8 +604,8 @@ function ResourceRow({
           aria-label={t(item.link.pinned ? 'matters.context.unpin' : 'matters.context.pin')}
           aria-pressed={item.link.pinned}
           onClick={() => onTogglePin(item)}
-          className={`shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 opacity-0 transition-opacity duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus-visible:opacity-100 group-hover:opacity-100 ${
-            item.link.pinned ? 'text-coral opacity-100' : ''
+          className={`shrink-0 rounded-[var(--r-ctl)] p-1.5 transition-colors duration-fast ease-standard hover:bg-ink-3 ${
+            item.link.pinned ? 'text-coral' : 'text-ink-fg-3 hover:text-ink-fg'
           }`}
         >
           <Pin size={13} />
@@ -613,7 +616,7 @@ function ResourceRow({
           title={t('matters.resource.unlink')}
           aria-label={t('matters.resource.unlink')}
           onClick={() => unlink.mutate()}
-          className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 opacity-0 transition-opacity duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 group-hover:opacity-100"
+          className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
         >
           <X size={13} />
         </button>

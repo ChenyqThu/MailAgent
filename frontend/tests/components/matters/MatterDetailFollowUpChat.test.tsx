@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 0813 dogfood #17b —— 详情头的「立即跟进」改成开一场对话（owner：「类似邮件详情页的创建事项，
+// 0813 dogfood #17b —— 详情头的「在对话中跟进」改成开一场对话（owner：「类似邮件详情页的创建事项，
 // 直接进入 AI Chat 浮窗，输入指令直接进行对话，也好有个记录」）。
 //
 // 🔴 两条断言缺一不可：① 唤出 dock 时带**这件事**的身份（否则那场对话指着空气）；② 不再发起
@@ -120,7 +120,7 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('MatterDetail — 「立即跟进」走 AI 对话', () => {
+describe('MatterDetail — 「在对话中跟进」走 AI 对话', () => {
   test('唤出带本事项身份的 dock + 递一条跟进指令，且不发起无人值守 run', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
@@ -131,7 +131,7 @@ describe('MatterDetail — 「立即跟进」走 AI 对话', () => {
       </QueryClientProvider>
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: /立即跟进/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /在对话中跟进/ }))
 
     const state = useAIChatPanel.getState()
     expect(state.visible).toBe(true)

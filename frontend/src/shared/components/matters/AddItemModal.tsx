@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { MATTER_ITEM_KINDS } from '@shared/api/types/matter'
 import type { MatterItemCreateInput, MatterItemKind } from '@shared/api/types/matter'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import {
   Select,
   SelectContent,
@@ -12,6 +13,8 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+
+import { isDialogEscape, isEnterKey } from './matterKeys'
 
 interface AddItemModalProps {
   open: boolean
@@ -38,6 +41,12 @@ export function AddItemModal({
     card: '[data-anim-card]'
   })
 
+  const { handleTab } = useFocusTrap({ open, containerRef: scopeRef, ignoreOutsideTargets: true })
+  const submit = (): void => {
+    if (!title.trim() || busy) return
+    onAdd({ kind, title: title.trim(), description: description || null })
+  }
+
   if (!shouldRender) return null
 
   return (
@@ -45,8 +54,17 @@ export function AddItemModal({
       ref={scopeRef}
       className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
       role="presentation"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (isDialogEscape(event)) {
+          event.stopPropagation()
+          onClose()
+          return
+        }
+        handleTab(event)
+      }}
     >
-      <section
+      <div
         data-anim-card
         role="dialog"
         aria-modal="true"
@@ -57,7 +75,12 @@ export function AddItemModal({
           <h2 id="matter-add-item-title" className="text-lead font-semibold">
             {t('matters.item.addTitle')}
           </h2>
-          <button type="button" onClick={onClose} className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3"
+          >
             <X size={16} />
           </button>
         </header>
@@ -80,9 +103,14 @@ export function AddItemModal({
           <label className="block space-y-1.5">
             <span className="text-aux text-ink-fg-1">{t('matters.item.name')}</span>
             <input
-              autoFocus
+              data-autofocus
               value={title}
               onChange={(event) => setTitle(event.target.value)}
+              onKeyDown={(event) => {
+                if (!isEnterKey(event)) return
+                event.preventDefault()
+                submit()
+              }}
               className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none focus:border-coral/60"
             />
           </label>
@@ -103,13 +131,13 @@ export function AddItemModal({
           <button
             type="button"
             disabled={!title.trim() || busy}
-            onClick={() => onAdd({ kind, title: title.trim(), description: description || null })}
+            onClick={submit}
             className="rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-body font-medium text-accent-fg disabled:opacity-50"
           >
             {t('matters.item.add')}
           </button>
         </footer>
-      </section>
+      </div>
     </div>
   )
 }

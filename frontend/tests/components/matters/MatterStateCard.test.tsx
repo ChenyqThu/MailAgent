@@ -80,9 +80,10 @@ describe('MatterDetail state card', () => {
     expect(await screen.findByText('等待客户签署合同')).toBeTruthy()
     expect(screen.getByText(/更新于/)).toBeTruthy()
     expect(screen.getByText('由跟进 Agent 更新')).toBeTruthy()
-    expect(screen.getByText(/跟进 Agent 只能提出更新提案/)).toBeTruthy()
+    expect(screen.queryByText(/跟进 Agent 只能提出更新提案/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '当前状态 编辑' }))
+    expect(screen.getByText(/跟进 Agent 只能提出更新提案/)).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: '当前状态' }), {
       target: { value: '已签署，等待归档' }
     })
@@ -130,7 +131,7 @@ describe('MatterDetail state card', () => {
       expect.anything()
     )
 
-    fireEvent.click(screen.getAllByRole('button', { name: '移到回收站' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: '删除这条完成标志' })[0])
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
         'MAT-0042',
@@ -166,8 +167,8 @@ describe('MatterDetail state card', () => {
     expect(await screen.findByText('完成标志已全部满足，可以把这件事推进到「已完成」')).toBeTruthy()
   })
 
-  // G-10 —— 新鲜度指示 + 「重新生成摘要」入口（agent flag 关时只留指示）。
-  test('summary freshness: >14 天 warn 态；agent flag 开时出现重新生成入口', async () => {
+  // G-10 —— 新鲜度指示 + 「运行一轮跟进」入口（agent flag 关时只留指示）。
+  test('summary freshness: >14 天 warn 态；agent flag 开时出现跟进入口', async () => {
     matterAgentEnabled.value = true
     renderDetail({
       current_summary: '等待客户签署合同',
@@ -176,7 +177,7 @@ describe('MatterDetail state card', () => {
     })
 
     expect(await screen.findByText(/已 \d+ 天未更新/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: '重新生成摘要' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '运行一轮跟进' })).toBeTruthy()
 
     cleanup()
     matterAgentEnabled.value = false
@@ -186,7 +187,7 @@ describe('MatterDetail state card', () => {
       summary_by_kind: 'user'
     })
     expect(await screen.findByText(/由你接受/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '重新生成摘要' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '运行一轮跟进' })).toBeNull()
   })
 
   // 0813 dogfood #21 —— 截止时间的编辑面从裸 `<input type="date">` 换成日历
@@ -215,7 +216,7 @@ describe('MatterDetail state card', () => {
     renderDetail({ due_at: new Date(2026, 7, 31).getTime() })
 
     await screen.findByRole('button', { name: /^截止/ })
-    fireEvent.click(screen.getByRole('button', { name: '未设截止时间' }))
+    fireEvent.click(screen.getByRole('button', { name: '清除截止时间' }))
 
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(

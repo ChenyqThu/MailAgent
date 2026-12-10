@@ -467,7 +467,10 @@ export function createMatterWriteTools(
     {
       ...shared,
       name: 'matter_relation_mutate',
-      description: 'Create, update, soft-delete, or restore one relation between Matters.',
+      description:
+        'Create, update, soft-delete, or restore one relation between Matters. Delete also ' +
+        'works from the target side: pass the target Matter as public_id. The returned matter and ' +
+        'version always belong to the source Matter, not necessarily to the public_id you passed.',
       inputSchema: matterRelationMutateSchema,
       risk: 'edit',
       run: (input, { signal }) =>

@@ -215,6 +215,81 @@ describe('编辑中切换事项', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(await screen.findByText('A 的背景')).toBeTruthy()
   })
+
+  function renderPair(): { show(id: string): void } {
+    const a = matter({ title: '事项 A', waiting_context: { note: 'A 在等' } })
+    const b = matter({
+      id: 43,
+      public_id: 'MAT-0043',
+      title: '事项 B',
+      version: 5,
+      waiting_context: { note: 'B 在等' }
+    })
+    mattersApi.get.mockImplementation(async (id: string) => ({
+      matter: id === 'MAT-0043' ? b : a,
+      items: [],
+      timeline: []
+    }))
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    const view = (id: string): React.ReactElement => (
+      <QueryClientProvider client={client}>
+        <MatterDetail matterId={id} onBack={vi.fn()} onRemoved={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view('MAT-0042'))
+    return { show: (id) => rerender(view(id)) }
+  }
+
+  test('改了一半的标题不会写到新事项上；回到原事项草稿还在', async () => {
+    const { show } = renderPair()
+    fireEvent.click(await screen.findByRole('button', { name: '编辑事项标题' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '事项标题' }), {
+      target: { value: '事项 A 的新标题' }
+    })
+
+    show('MAT-0043')
+    expect(await screen.findByRole('heading', { name: '事项 B' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: '事项标题' })).toBeNull()
+    expect(mattersApi.patch).not.toHaveBeenCalled()
+
+    show('MAT-0042')
+    const restored = await screen.findByDisplayValue('事项 A 的新标题')
+    expect(document.activeElement).not.toBe(restored)
+    fireEvent.keyDown(restored, { key: 'Enter' })
+    await waitFor(() =>
+      expect(mattersApi.patch).toHaveBeenCalledWith(
+        'MAT-0042',
+        { title: '事项 A 的新标题' },
+        { expectedVersion: 3 }
+      )
+    )
+  })
+
+  test('新事项还没读出来时按 Enter 不写入任何一条', async () => {
+    const { show } = renderPair()
+    fireEvent.click(await screen.findByRole('button', { name: '编辑事项标题' }))
+    const input = screen.getByRole('textbox', { name: '事项标题' })
+    fireEvent.change(input, { target: { value: '事项 A 的新标题' } })
+
+    show('MAT-0043')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await screen.findByRole('heading', { name: '事项 B' })
+    expect(mattersApi.patch).not.toHaveBeenCalled()
+  })
+
+  test('等待原因改了一半切走，编辑框不留在新事项上', async () => {
+    const { show } = renderPair()
+    fireEvent.click(await screen.findByTitle('编辑等待原因'))
+    fireEvent.change(screen.getByRole('textbox', { name: '编辑等待原因' }), {
+      target: { value: 'A 的新原因' }
+    })
+
+    show('MAT-0043')
+    expect(await screen.findByText(/B 在等/)).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: '编辑等待原因' })).toBeNull()
+  })
 })
 
 function renderDetail({
