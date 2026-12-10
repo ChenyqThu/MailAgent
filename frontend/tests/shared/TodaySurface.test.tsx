@@ -375,34 +375,41 @@ describe('五节主区渲染', () => {
   })
 })
 
-// ───────────── L4 批次2 · 信号 dismiss 带理由（prd 验收标准 4） ─────────────
+// ───────────── 信号处理：三个动作都是一键，理由可选 ─────────────
 //
-// 两步式：点「忽略本次」第一下只展开理由框，第二下（确认）才真正决策 —— 同 `_cardShell.tsx`
-// 拒绝理由框的交互样式。resolve/snooze 维持一键，本节不覆盖它们（cardShell/hooks 两处已各自
-// 单测过一键路径不受影响）。
+// 失败提示、重试和撤销在共用的 `useAttentionAction` 里，见 attentionActionUndo.test.tsx。
 
-describe('信号 dismiss（可选理由）', () => {
-  async function openSignalMenuAndDismiss(): Promise<void> {
+describe('信号菜单', () => {
+  async function openSignalMenu(): Promise<void> {
     state.signals = [signal()]
     await renderSurface()
     await waitFor(() => expect(main().getByText('供应商比价')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByText('忽略本次')).toBeTruthy())
-    fireEvent.click(screen.getByText('忽略本次'))
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
+  }
+  async function openReasonForm(): Promise<HTMLTextAreaElement> {
+    fireEvent.click(screen.getByRole('menuitem', { name: '忽略并写原因…' }))
+    return (await screen.findByLabelText('忽略理由（可选）')) as HTMLTextAreaElement
   }
 
-  test('点「忽略本次」先展开理由框，不立即决策', async () => {
-    await openSignalMenuAndDismiss()
-    await waitFor(() => expect(screen.getByLabelText('忽略理由（可选）')).toBeTruthy())
-    expect(attentionMutate).not.toHaveBeenCalled()
+  test.each([
+    ['标为已处理', 'resolved'],
+    ['稍后提醒', 'snoozed'],
+    ['忽略', 'dismissed']
+  ])('「%s」点一下就生效，不再确认', async (name, action) => {
+    await openSignalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name }))
+    expect(attentionMutate).toHaveBeenCalledTimes(1)
+    expect(attentionMutate).toHaveBeenCalledWith({ matterId: 'm-abc', signalId: 11, action })
+    expect(screen.queryByLabelText('忽略理由（可选）')).toBeNull()
   })
 
-  test('填了理由再确认 → dismissAttention 收到 reason', async () => {
-    await openSignalMenuAndDismiss()
-    fireEvent.change(await screen.findByLabelText('忽略理由（可选）'), {
-      target: { value: '下周对方才有报价，先不用管' }
-    })
-    fireEvent.click(screen.getByText('确认忽略'))
+  test('「忽略并写原因…」先展开理由框，确认时带上理由', async () => {
+    await openSignalMenu()
+    const box = await openReasonForm()
+    expect(attentionMutate).not.toHaveBeenCalled()
+    fireEvent.change(box, { target: { value: '下周对方才有报价，先不用管' } })
+    fireEvent.click(screen.getByText('忽略这条'))
     expect(attentionMutate).toHaveBeenCalledWith({
       matterId: 'm-abc',
       signalId: 11,
@@ -411,10 +418,10 @@ describe('信号 dismiss（可选理由）', () => {
     })
   })
 
-  test('留空直接确认 → reason 是 undefined（不是空字符串上线）', async () => {
-    await openSignalMenuAndDismiss()
-    await waitFor(() => expect(screen.getByText('确认忽略')).toBeTruthy())
-    fireEvent.click(screen.getByText('确认忽略'))
+  test('理由留空 → reason 是 undefined（不是空字符串上线）', async () => {
+    await openSignalMenu()
+    await openReasonForm()
+    fireEvent.click(screen.getByText('忽略这条'))
     expect(attentionMutate).toHaveBeenCalledWith({
       matterId: 'm-abc',
       signalId: 11,
@@ -423,33 +430,17 @@ describe('信号 dismiss（可选理由）', () => {
     })
   })
 
-  test('返回 关掉理由框且不留存草稿（同 _cardShell 的拒绝理由框不变量）', async () => {
-    await openSignalMenuAndDismiss()
-    fireEvent.change(await screen.findByLabelText('忽略理由（可选）'), {
-      target: { value: '先草稿' }
-    })
-    fireEvent.click(screen.getByText('返回'))
-    await waitFor(() => expect(screen.getByText('忽略本次')).toBeTruthy())
-    fireEvent.click(screen.getByText('忽略本次'))
-    expect(((await screen.findByLabelText('忽略理由（可选）')) as HTMLTextAreaElement).value).toBe(
-      ''
-    )
+  test.each([
+    ['点「返回」', () => fireEvent.click(screen.getByText('返回'))],
+    ['按 Esc', (box: HTMLElement) => fireEvent.keyDown(box, { key: 'Escape' })]
+  ] as const)('%s 回到菜单，不提交也不留存草稿', async (_name, back) => {
+    await openSignalMenu()
+    const box = await openReasonForm()
+    fireEvent.change(box, { target: { value: '先草稿' } })
+    back(box)
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
+    expect((await openReasonForm()).value).toBe('')
     expect(attentionMutate).not.toHaveBeenCalled()
-  })
-
-  test('resolve 仍是一键（不经理由框）', async () => {
-    state.signals = [signal()]
-    await renderSurface()
-    await waitFor(() => expect(main().getByText('供应商比价')).toBeTruthy())
-    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByText('解决')).toBeTruthy())
-    fireEvent.click(screen.getByText('解决'))
-    expect(attentionMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      signalId: 11,
-      action: 'resolved'
-    })
-    expect(screen.queryByLabelText('忽略理由（可选）')).toBeNull()
   })
 })
 
@@ -1032,21 +1023,12 @@ describe('键盘', () => {
     expect(attentionMutate).toHaveBeenCalledTimes(1)
   })
 
-  test('d 打开的理由框：Esc 直接回到这一行；⌘↩ 忽略后焦点到下一行', async () => {
+  test('d 忽略当前行，焦点接到下一行', async () => {
     state.signals = [signal({ id: 11 }), signal({ id: 12 })]
     await renderSurface()
     await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
-    const placeholder = i18n.t('today.menu.dismissReasonPlaceholder')
-    const row = rowButton('signal:11')
-    row.focus()
-    key(row, { key: 'd' })
-    key(await screen.findByPlaceholderText(placeholder), { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    expect(document.activeElement).toBe(row)
-    expect(attentionMutate).not.toHaveBeenCalled()
-
-    key(row, { key: 'd' })
-    key(await screen.findByPlaceholderText(placeholder), { key: 'Enter', metaKey: true })
+    rowButton('signal:11').focus()
+    key(rowButton('signal:11'), { key: 'd' })
     expect(attentionMutate).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(document.activeElement).toBe(rowButton('signal:12')))
   })
@@ -1075,7 +1057,7 @@ describe('键盘', () => {
     expect(document.activeElement).toBe(box)
   })
 
-  test('焦点在信号行：e 解决、z 稍后、d 先问理由再忽略', async () => {
+  test('焦点在信号行：e 标为已处理、z 稍后、d 忽略，都是一键', async () => {
     state.signals = [signal({ id: 11 })]
     await renderSurface()
     await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
@@ -1097,19 +1079,14 @@ describe('键盘', () => {
       reason: undefined
     })
 
-    // d 不直接忽略：打开理由框，确认后才提交。
-    attentionMutate.mockClear()
     key(row, { key: 'd' })
-    expect(attentionMutate).not.toHaveBeenCalled()
-    const reason = await screen.findByPlaceholderText(i18n.t('today.menu.dismissReasonPlaceholder'))
-    fireEvent.change(reason, { target: { value: '先放一放' } })
-    fireEvent.keyDown(reason, { key: 'Enter', metaKey: true })
-    expect(attentionMutate).toHaveBeenCalledWith({
+    expect(attentionMutate).toHaveBeenLastCalledWith({
       matterId: 'm-abc',
       signalId: 11,
       action: 'dismissed',
-      reason: '先放一放'
+      reason: undefined
     })
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   test('焦点不在信号行（或在别的行型上）时 e / z / d 什么都不做', async () => {

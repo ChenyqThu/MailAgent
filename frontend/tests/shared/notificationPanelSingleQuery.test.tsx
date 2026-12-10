@@ -10,11 +10,13 @@
 // 数据层用真 hooks + 真 QueryClient，只 mock 到 REST client 那一层（`api/notifications`）。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '../../src/shared/i18n'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { qk } from '../../src/shared/lib/queryKeys'
+import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
 import { refreshNotifications } from '../../src/shared/components/notifications/notificationMutation'
 import type { NotificationItem } from '../../src/shared/api/types/notifications'
 
@@ -26,7 +28,11 @@ const hoisted = vi.hoisted(() => ({
   navigate: vi.fn(),
   // `library` 型落地借道 `router.history.push`（见 NotificationPanel.tsx 里的
   // `useRouter` 调用）——这个文件不测那条分支，只需要一个不炸的桩。
-  historyPush: vi.fn()
+  historyPush: vi.fn(),
+  markRead: vi.fn(),
+  readAll: vi.fn(),
+  snooze: vi.fn(),
+  resolve: vi.fn()
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -40,10 +46,10 @@ vi.mock('@shared/api/notifications', () => ({
   createNotificationsApi: () => ({
     list: hoisted.list,
     unreadCount: hoisted.unreadCount,
-    readAll: vi.fn(),
-    markRead: vi.fn(),
-    snooze: vi.fn(),
-    resolve: vi.fn()
+    readAll: hoisted.readAll,
+    markRead: hoisted.markRead,
+    snooze: hoisted.snooze,
+    resolve: hoisted.resolve
   })
 }))
 
@@ -109,7 +115,11 @@ beforeEach(() => {
   })
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
+})
 
 describe('通知面板的列表请求', () => {
   test('切 tab 不发第二次请求（一份数据喂五个 tab）', async () => {
@@ -179,5 +189,203 @@ describe('通知面板的列表请求', () => {
       await refreshNotifications(client)
     })
     expect(hoisted.list).toHaveBeenCalledTimes(2)
+  })
+})
+
+// 一个最小的服务端：处理 / 推迟 / 已读会改它手里的列表，计数从列表现算。
+describe('通知操作：立即生效、可撤销、失败有提示', () => {
+  let rows: NotificationItem[]
+  const toasts = () => useToastStore.getState().items
+  const settle = (): Promise<void> =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+  const menu = (title: string): void => {
+    const row = screen.getByText(title).closest<HTMLElement>('[data-notification-row]')
+    fireEvent.click(row!.querySelector('[aria-label="更多操作"]')!)
+  }
+  const resolveRow = (title: string): void => {
+    menu(title)
+    fireEvent.click(screen.getByRole('menuitem', { name: /标为已处理/ }))
+  }
+
+  beforeEach(() => {
+    rows = ITEMS
+    const perCategory = (items: NotificationItem[]) => ({
+      action_required: items.filter((i) => i.category === 'action_required').length,
+      reviews: 0,
+      results: items.filter((i) => i.category === 'results').length,
+      system: 0
+    })
+    hoisted.list.mockImplementation(async () => listResult(rows))
+    hoisted.unreadCount.mockImplementation(async () => {
+      const unread = rows.filter((i) => i.readAt === null)
+      return {
+        total: unread.length,
+        byCategory: perCategory(unread),
+        bySeverity: { info: unread.length, warn: 0, critical: 0 },
+        openByCategory: perCategory(rows)
+      }
+    })
+    const remove = async (id: number): Promise<void> => {
+      rows = rows.filter((i) => i.id !== id)
+    }
+    hoisted.resolve.mockImplementation(remove)
+    hoisted.snooze.mockImplementation(remove)
+    hoisted.markRead.mockImplementation(async (id: number) => {
+      rows = rows.map((i) => (i.id === id ? { ...i, readAt: NOW } : i))
+    })
+    hoisted.readAll.mockImplementation(async () => {
+      rows = rows.map((i) => ({ ...i, readAt: NOW }))
+      return { updated: 2 }
+    })
+  })
+
+  test('标为已处理：行和未读数立刻变，8 秒内不发请求；到期提交后不闪回', async () => {
+    renderPanel(makeClient())
+    expect(await screen.findByText('未读 2')).toBeTruthy()
+    resolveRow('日报已生成')
+    expect(screen.queryByText('日报已生成')).toBeNull()
+    expect(await screen.findByText('未读 1')).toBeTruthy()
+    expect(toasts()[0]).toMatchObject({ title: '已处理「日报已生成」', ttlMs: 8000 })
+    expect(hoisted.resolve).not.toHaveBeenCalled()
+
+    act(() => flushDeferredCommits())
+    expect(hoisted.resolve).toHaveBeenCalledWith(1)
+    await settle()
+    expect(screen.queryByText('日报已生成')).toBeNull()
+    expect(screen.getByText('未读 1')).toBeTruthy()
+  })
+
+  test('撤销：通知和未读数回来，请求从未发出', async () => {
+    renderPanel(makeClient())
+    expect(await screen.findByText('未读 2')).toBeTruthy()
+    resolveRow('日报已生成')
+    act(() => void undoLatestToast())
+    expect(screen.getByText('日报已生成')).toBeTruthy()
+    expect(await screen.findByText('未读 2')).toBeTruthy()
+    act(() => flushDeferredCommits())
+    await settle()
+    expect(hoisted.resolve).not.toHaveBeenCalled()
+  })
+
+  test('稍后提醒：提示写明是哪条、推迟到什么时候', async () => {
+    renderPanel(makeClient())
+    await screen.findByText('日报已生成')
+    menu('日报已生成')
+    fireEvent.click(screen.getByRole('menuitem', { name: /稍后提醒/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '明天早上' }))
+    expect(toasts()[0]?.title).toMatch(/^已推迟到 \d+\/\d+ 08:00$/)
+    expect(toasts()[0]?.detail).toBe('日报已生成')
+    act(() => flushDeferredCommits())
+    expect(hoisted.snooze).toHaveBeenCalledWith(1, expect.any(Number))
+    await settle()
+  })
+
+  test('🔴 面板已经关掉才提交：再打开不会先闪出那一条', async () => {
+    const client = makeClient()
+    renderPanel(client)
+    await screen.findByText('日报已生成')
+    resolveRow('日报已生成')
+    cleanup()
+    act(() => flushDeferredCommits())
+    await settle()
+    renderPanel(client)
+    expect(screen.queryByText('日报已生成')).toBeNull()
+    expect(screen.getByText('有一条审批待处理')).toBeTruthy()
+    await settle()
+  })
+
+  test('🔴 窗口内同一件事又发生了：不关掉，带着新的次数和未读放回来', async () => {
+    const client = makeClient()
+    renderPanel(client)
+    await screen.findByText('日报已生成')
+    resolveRow('日报已生成')
+    rows = rows.map((i) => (i.id === 1 ? { ...i, recurrenceNo: 2, lastEventAt: NOW } : i))
+    await act(() => refreshNotifications(client))
+    expect(screen.queryByText('日报已生成')).toBeNull()
+
+    act(() => flushDeferredCommits())
+    await settle()
+    expect(hoisted.resolve).not.toHaveBeenCalled()
+    expect(screen.getByText('日报已生成')).toBeTruthy()
+    expect(screen.getByText('×2')).toBeTruthy()
+    expect(screen.getByText('未读 2')).toBeTruthy()
+  })
+
+  test('提交失败：通知放回来，提示原因；别处已经处理掉的不算失败', async () => {
+    renderPanel(makeClient())
+    await screen.findByText('日报已生成')
+    hoisted.resolve.mockRejectedValueOnce(new TypeError('fetch failed'))
+    resolveRow('日报已生成')
+    act(() => flushDeferredCommits())
+    await waitFor(() =>
+      expect(toasts()[0]).toMatchObject({
+        variant: 'error',
+        title: '没能标为已处理 · 通知已放回列表'
+      })
+    )
+    expect(screen.getByText('日报已生成')).toBeTruthy()
+
+    __resetToastStore()
+    hoisted.resolve.mockImplementationOnce(async () => {
+      rows = rows.filter((i) => i.id !== 1)
+      throw Object.assign(new Error('closed'), { code: 'E_INVALID_STATE' })
+    })
+    resolveRow('日报已生成')
+    act(() => flushDeferredCommits())
+    await settle()
+    expect(toasts()).toEqual([])
+    expect(screen.queryByText('日报已生成')).toBeNull()
+  })
+
+  test('标已读：未读点立刻消失；失败时恢复并提示', async () => {
+    renderPanel(makeClient())
+    expect(await screen.findByText('未读 2')).toBeTruthy()
+    let fail: (error: Error) => void = () => {}
+    hoisted.markRead.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => void (fail = reject))
+    )
+    fireEvent.click(screen.getByText('日报已生成'))
+    expect(await screen.findByText('未读 1')).toBeTruthy()
+    expect(screen.getAllByLabelText('未读')).toHaveLength(1)
+
+    await act(async () => fail(new TypeError('fetch failed')))
+    expect(await screen.findByText('未读 2')).toBeTruthy()
+    expect(toasts()[0]).toMatchObject({
+      variant: 'error',
+      title: '没能标为已读 · 已恢复未读状态'
+    })
+  })
+
+  test('全部标为已读：立刻清零，不等请求回来', async () => {
+    renderPanel(makeClient())
+    expect(await screen.findByText('未读 2')).toBeTruthy()
+    hoisted.readAll.mockImplementationOnce(() => new Promise(() => {}))
+    fireEvent.click(screen.getByRole('button', { name: /全部标为已读/ }))
+    await waitFor(() => expect(screen.queryAllByLabelText('未读')).toHaveLength(0))
+    expect(screen.queryByText(/^未读 \d/)).toBeNull()
+  })
+
+  test('首次加载失败：说明原因，可以重新加载；不显示「没有新通知」', async () => {
+    hoisted.list.mockRejectedValueOnce(new TypeError('fetch failed'))
+    renderPanel(makeClient())
+    expect(await screen.findByText('通知没加载出来')).toBeTruthy()
+    expect(screen.queryByText('没有新通知')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(await screen.findByText('日报已生成')).toBeTruthy()
+  })
+
+  test('刷新失败：已有的通知留着，提示内容可能不是最新', async () => {
+    const client = makeClient()
+    renderPanel(client)
+    await screen.findByText('日报已生成')
+    hoisted.list.mockRejectedValueOnce(new TypeError('fetch failed'))
+    await act(async () => {
+      await refreshNotifications(client)
+    })
+    expect(await screen.findByRole('status')).toBeTruthy()
+    expect(screen.getByText('日报已生成')).toBeTruthy()
+    expect(screen.queryByText('通知没加载出来')).toBeNull()
   })
 })

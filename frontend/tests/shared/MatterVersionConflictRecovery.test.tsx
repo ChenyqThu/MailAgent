@@ -23,6 +23,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 
 import type { Matter, MatterResourceListItem } from '../../src/shared/api/types/matter'
+import { flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { qk } from '../../src/shared/lib/queryKeys'
 import i18n from '../../src/shared/i18n'
 import { createMutationCacheWithErrorFallback } from '../../src/shared/lib/mutationErrorFallback'
@@ -45,7 +46,7 @@ interface ServerState {
   version: number
   /** 每次 PATCH 收到的 expected_version，按顺序。 */
   patchVersions: number[]
-  /** reject-suggestion 收到的 expected_version。 */
+  /** 忽略建议（批量端点）收到的 expected_version。 */
   rejectVersions: number[]
   patchOk: number
 }
@@ -61,9 +62,17 @@ function stubServer(initialVersion: number): ServerState {
     'fetch',
     vi.fn(async (input: unknown, init?: RequestInit) => {
       const url = String(input)
-      if (url.includes('/reject-suggestion')) {
+      if (url.includes('/resource-suggestions/bulk')) {
         const body = JSON.parse(String(init?.body)) as { mutation: { expected_version: number } }
         state.rejectVersions.push(body.mutation.expected_version)
+        if (body.mutation.expected_version === state.version) {
+          state.version += 1
+          return json({
+            status: 'success',
+            schema_version: 1,
+            data: { matter: matter(state.version), event_ids: [1], applied: [1], skipped: [] }
+          })
+        }
         return json(
           {
             status: 'error',
@@ -160,7 +169,7 @@ describe('matter 版本冲突后的自愈', () => {
     expect(server.patchVersions).toEqual([3, 4])
   })
 
-  test('「不相关」走的是同一条自愈路径（四处里另一处）', async () => {
+  test('「不相关」到期提交时版本已经过期：自己换成最新版本再提交，不用用户重点', async () => {
     const server = stubServer(3)
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
@@ -174,8 +183,10 @@ describe('matter 版本冲突后的自愈', () => {
     server.version = 4
 
     fireEvent.click(screen.getByRole('button', { name: /不相关/ }))
-    await waitFor(() => expect(server.rejectVersions).toEqual([3]))
-    await waitFor(() => expect(screen.getByTestId('version').textContent).toBe('4'))
+    expect(server.rejectVersions).toEqual([])
+    flushDeferredCommits()
+    await waitFor(() => expect(server.rejectVersions).toEqual([3, 4]))
+    await waitFor(() => expect(screen.getByTestId('version').textContent).toBe('5'))
   })
 
   test('调用方自己的 onError 关不掉重新拉取', async () => {

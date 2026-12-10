@@ -212,13 +212,7 @@ export function MattersWorkspace(): React.ReactElement | null {
     signalId: number,
     action: 'resolved' | 'snoozed' | 'dismissed'
   ): void => {
-    attentionAction.mutate(
-      { matterId, signalId, action },
-      {
-        onSuccess: () => toastSuccess(t(`matters.attention.toast.${action}`)),
-        onError: (error) => toastMatterFailure(t('matters.attention.toast.failed'), error, t)
-      }
-    )
+    attentionAction.mutate({ matterId, signalId, action })
   }
 
   // 打开一件被筛选或搜索挡住的事项时，替用户放宽了条件：说清改了什么，并能换回去。

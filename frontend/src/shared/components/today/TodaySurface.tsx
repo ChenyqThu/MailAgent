@@ -83,7 +83,6 @@ export function TodaySurface(): React.ReactElement {
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
-  const [dismissIntentId, setDismissIntentId] = useState<string | null>(null)
   const openMatter = useMatterNavigation((state) => state.open)
   const setActiveEmail = useActiveEmail((s) => s.setActive)
   const attentionAction = useAttentionAction()
@@ -100,6 +99,7 @@ export function TodaySurface(): React.ReactElement {
       requestOpenAgentSession(sessionId)
       void navigate({ to: '/sessions' })
     },
+    // 失败提示、重试和撤销都在 useAttentionAction 里。
     onSignalAction: (matterId, signalId, action, reason) => {
       handOffRowFocus(rootRef.current, `signal:${signalId}`)
       attentionAction.mutate({ matterId, signalId, action, reason })
@@ -178,11 +178,7 @@ export function TodaySurface(): React.ReactElement {
     enabled: menuOpenId === null,
     signalOf: (rowId) => signalsById.get(rowId) ?? null,
     onSignalAction: (target, action) =>
-      handlers.onSignalAction(target.matterPublicId, target.signalId, action),
-    onRequestDismiss: (rowId) => {
-      setMenuOpenId(rowId)
-      setDismissIntentId(rowId)
-    }
+      handlers.onSignalAction(target.matterPublicId, target.signalId, action)
   })
 
   /** 会议落点：能定位到具体一场（有 icalUid）就翻到那一天并打开详情，否则只进日历。 */
@@ -360,11 +356,7 @@ export function TodaySurface(): React.ReactElement {
                                 nowMs={nowMs}
                                 expanded={expandedId === item.id}
                                 menuOpen={menuOpenId === item.id}
-                                dismissIntent={dismissIntentId === item.id}
-                                onMenuOpenChange={(id) => {
-                                  setMenuOpenId(id)
-                                  setDismissIntentId(null)
-                                }}
+                                onMenuOpenChange={setMenuOpenId}
                                 handlers={handlers}
                               />
                             ))}

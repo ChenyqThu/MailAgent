@@ -18,6 +18,7 @@ describe('Matters P5 API client', () => {
     await api.dismissAttention('MAT-1', 7)
     await api.getNotifyLevel()
     await api.setNotifyLevel('all')
+    await api.reopenAttention('MAT-1', 7)
 
     const urls = fetchMock.mock.calls.map((call) => String(call[0]))
     expect(urls[0]).toContain('/matters/attention?state=open&kind=run_failed')
@@ -30,5 +31,9 @@ describe('Matters P5 API client', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body)).mutation.expected_version).toBeNull()
     expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toMatchObject({ preset: '3d' })
     expect(JSON.parse(String(fetchMock.mock.calls[6][1]?.body))).toEqual({ level: 'all' })
+    expect(urls[7]).toBe('https://mail.example/api/matters/MAT-1/attention/7/reopen')
+    expect(JSON.parse(String(fetchMock.mock.calls[7][1]?.body))).toMatchObject({
+      mutation: { idempotency_key: expect.any(String) }
+    })
   })
 })

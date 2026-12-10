@@ -14,7 +14,7 @@ import enUS from '../../src/shared/i18n/locales/en-US'
 import { MATTER_ITEM_DISPATCH_STATES } from '@shared/api/types/matter'
 import { MATTER_EXEC_PROFILE_OPTIONS } from '@shared/components/matters/matterDispatchVocab'
 import { TODAY_GROUP_IDS } from '@shared/components/today/todayGroups'
-import { TODAY_SIGNAL_ACTION_LABEL_KEY } from '@shared/components/today/todayVocab'
+import { ATTENTION_ACTION_LABEL_KEY } from '@shared/components/matters/attentionMeta'
 import { TODAY_SECTIONS } from '@shared/state/today-section'
 
 function flattenKeys(node: unknown, prefix = ''): string[] {
@@ -81,7 +81,7 @@ describe('today locale parity', () => {
       ['zh-CN', zhCN as Record<string, unknown>],
       ['en-US', enUS as Record<string, unknown>]
     ] as const) {
-      for (const key of Object.values(TODAY_SIGNAL_ACTION_LABEL_KEY)) {
+      for (const key of Object.values(ATTENTION_ACTION_LABEL_KEY)) {
         expect(key.startsWith('matters.attention.'), `不是事项域的 key: ${key}`).toBe(true)
         expect(lookup(locale, key), `${name} 缺 ${key}`).toBeTruthy()
       }

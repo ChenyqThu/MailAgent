@@ -1,16 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { Check, CheckCheck, Loader2, Sparkles, X, XCircle } from 'lucide-react'
 
-import type {
-  Matter,
-  MatterResourceListItem,
-  MatterSuggestionBulkAction
-} from '@shared/api/types/matter'
+import type { Matter, MatterResourceListItem } from '@shared/api/types/matter'
 import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { useMatterMutation } from './matterMutation'
 import { toastMatterFailure } from './matterWriteErrorText'
+import { useRejectSuggestions } from './suggestionReject'
 
 interface MatterSuggestedResourceActionsProps {
   matter: Matter
@@ -50,19 +47,10 @@ export function MatterSuggestedResourceActions({
     },
     onError: (error) => toastMatterFailure(t('matters.resource.suggestionActionFailed'), error, t)
   })
-  const reject = useMatterMutation({
-    matterId: matter.public_id,
-    mutationFn: () =>
-      api.rejectResourceSuggestion(matter.public_id, item.resource.id, {
-        expectedVersion: matter.version,
-        reason: 'user_marked_resource_suggestion_irrelevant'
-      }),
-    onSuccess: onChanged,
-    onError: (error) => toastMatterFailure(t('matters.resource.suggestionActionFailed'), error, t)
-  })
+  const reject = useRejectSuggestions(matter)
 
   if (!suggested) return null
-  const pending = confirm.isPending || reject.isPending
+  const pending = confirm.isPending
 
   return (
     <div
@@ -99,8 +87,10 @@ export function MatterSuggestedResourceActions({
           disabled={pending}
           onClick={(event) => {
             event.stopPropagation()
-            reject.mutate()
+            focusNextReject(event.currentTarget)
+            reject([item])
           }}
+          data-suggestion-reject=""
           className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
         >
           <X size={11} />
@@ -109,6 +99,14 @@ export function MatterSuggestedResourceActions({
       </div>
     </div>
   )
+}
+
+/** 这一行马上消失，焦点先交给相邻一条的同一个按钮，键盘可以接着往下处理。 */
+function focusNextReject(button: HTMLElement): void {
+  const buttons = [...document.querySelectorAll<HTMLElement>('[data-suggestion-reject]')]
+  const index = buttons.indexOf(button)
+  const next = buttons[index + 1] ?? buttons[index - 1]
+  next?.focus({ preventScroll: true })
 }
 
 interface MatterSuggestedResourceBulkActionsProps {
@@ -133,43 +131,36 @@ export function MatterSuggestedResourceBulkActions({
 }: MatterSuggestedResourceBulkActionsProps): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMattersApi()
-  const suggestedIds = resources
-    .filter((item) => item.link.confirmed_at === null)
-    .map((item) => item.resource.id)
+  const suggested = resources.filter((item) => item.link.confirmed_at === null)
+  const reject = useRejectSuggestions(matter)
 
-  const bulk = useMatterMutation({
+  const confirm = useMatterMutation({
     matterId: matter.public_id,
-    mutationFn: (action: MatterSuggestionBulkAction) =>
+    mutationFn: () =>
       api.bulkResolveResourceSuggestions(
         matter.public_id,
-        { action, resourceIds: suggestedIds },
+        { action: 'confirm', resourceIds: suggested.map((item) => item.resource.id) },
         {
           expectedVersion: matter.version,
-          reason:
-            action === 'confirm'
-              ? 'user_bulk_confirmed_resource_suggestions'
-              : 'user_bulk_rejected_resource_suggestions'
+          reason: 'user_bulk_confirmed_resource_suggestions'
         }
       ),
     onSuccess: (result) => {
       // 「跳过 M 条」不是错误，但也不能不说 —— 建议列表是异步刷新的，用户点的时候手里那份
       // 必然可能带上刚被别处处置掉的条目。
       toastSuccess(
-        t(
-          result.action === 'confirm'
-            ? 'matters.resource.bulkConfirmDone'
-            : 'matters.resource.bulkRejectDone',
-          { applied: result.counts.applied, skipped: result.counts.skipped }
-        )
+        t('matters.resource.bulkConfirmDone', {
+          applied: result.counts.applied,
+          skipped: result.counts.skipped
+        })
       )
       onChanged()
     },
     onError: (error) => toastMatterFailure(t('matters.resource.suggestionActionFailed'), error, t)
   })
 
-  if (suggestedIds.length === 0) return null
-  const busy = bulk.isPending
-  const runningAction = busy ? bulk.variables : null
+  if (suggested.length === 0) return null
+  const busy = confirm.isPending
 
   return (
     <div
@@ -178,32 +169,24 @@ export function MatterSuggestedResourceBulkActions({
     >
       <Sparkles size={13} className="shrink-0 text-ai" />
       <span className="min-w-0 flex-1 text-meta text-ink-fg-1">
-        {t('matters.resource.bulkPrompt', { count: suggestedIds.length })}
+        {t('matters.resource.bulkPrompt', { count: suggested.length })}
       </span>
       <button
         type="button"
         disabled={busy}
-        onClick={() => bulk.mutate('confirm')}
+        onClick={() => confirm.mutate()}
         className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-meta font-medium text-white disabled:opacity-50"
       >
-        {runningAction === 'confirm' ? (
-          <Loader2 size={11} className="animate-spin" />
-        ) : (
-          <CheckCheck size={11} />
-        )}
+        {busy ? <Loader2 size={11} className="animate-spin" /> : <CheckCheck size={11} />}
         {t('matters.resource.bulkConfirm')}
       </button>
       <button
         type="button"
         disabled={busy}
-        onClick={() => bulk.mutate('reject')}
+        onClick={() => reject(suggested)}
         className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
       >
-        {runningAction === 'reject' ? (
-          <Loader2 size={11} className="animate-spin" />
-        ) : (
-          <XCircle size={11} />
-        )}
+        <XCircle size={11} />
         {t('matters.resource.bulkReject')}
       </button>
     </div>

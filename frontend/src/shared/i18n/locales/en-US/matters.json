@@ -161,7 +161,7 @@
       "hasField": "Includes status field changes",
       "sourceCount": "{count} sourced",
       "attentionSection": "Attention signals",
-      "attentionHint": "Resolve / later / ignore",
+      "attentionHint": "Mark as resolved, snooze, or dismiss",
       "attentionEmpty": "No attention signals",
       "attentionEmptyDetail": "Overdue items, approaching deadlines, failed follow-ups, and health drops will show up here.",
       "firstRunTitle": "No matters yet",
@@ -186,10 +186,9 @@
       "retry": "Reload"
     },
     "attention": {
-      "resolve": "Resolve",
-      "snooze": "Remind later (3 days)",
-      "snoozeShort": "Later",
-      "dismiss": "Ignore this occurrence",
+      "resolve": "Mark as resolved",
+      "snooze": "Snooze",
+      "dismiss": "Dismiss",
       "kind": {
         "wait_overdue": "Waiting overdue",
         "action_overdue": "Action overdue",
@@ -200,10 +199,11 @@
         "context_gap": "Context gap"
       },
       "toast": {
-        "resolved": "Signal resolved",
-        "snoozed": "Reminder postponed · returns in 3 days",
-        "dismissed": "Ignored this occurrence · this signal type may appear again",
-        "failed": "Signal action failed"
+        "resolved": "Marked as resolved",
+        "snoozed": "Snoozed · returns in 3 days",
+        "dismissed": "Dismissed · you'll still be reminded if it happens again",
+        "failed": "“{action}” didn't go through · the item is back in the list",
+        "superseded": "There's already a newer reminder about the same thing, so the old one stays closed."
       }
     },
     "create": {
@@ -642,8 +642,8 @@
       "attention_opened": "New attention signal · {kind}",
       "attention_opened_plain": "A new attention signal appeared",
       "attention_resolved": "Attention signal resolved",
-      "attention_snoozed": "Postponed the attention signal",
-      "attention_dismissed": "Ignored this attention signal",
+      "attention_snoozed": "Snoozed the attention signal",
+      "attention_dismissed": "Dismissed the attention signal",
       "attention_reopened": "Reopened the attention signal",
       "grouped": {
         "generic": "{label} · {count}",
@@ -912,6 +912,9 @@
       "confirmSuggestion": "Confirm link",
       "rejectSuggestion": "Not relevant",
       "suggestionActionFailed": "Could not update the resource suggestion",
+      "rejectedOne": "Suggestion ignored",
+      "rejectFailed": "Couldn't ignore the suggestion · it's back in the list",
+      "rejectSkipped": "{count, plural, one {# suggestion was} other {# suggestions were}} already linked and not ignored",
       "bulkPrompt": "{count} agent suggestions waiting",
       "bulkConfirm": "Confirm all",
       "bulkReject": "Ignore all",

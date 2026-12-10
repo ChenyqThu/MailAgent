@@ -114,6 +114,33 @@ describe('useOptimisticMutation', () => {
     expect(mutationFn).toHaveBeenNthCalledWith(2, 1, expect.anything())
   })
 
+  test('errorTitle 传函数：按各自的参数写标题，重叠的几次失败各提示一次', async () => {
+    const client = new QueryClient()
+    const { result } = renderHook(
+      () =>
+        useOptimisticMutation<string, number>({
+          mutationFn: () => Promise.reject(new Error('boom')),
+          optimistic: () => [],
+          errorTitle: (id) => `第 ${id} 条没成功`
+        }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        )
+      }
+    )
+    act(() => {
+      result.current.mutate(1)
+      result.current.mutate(2)
+    })
+    await waitFor(() =>
+      expect(useToastStore.getState().items.map((toast) => toast.title)).toEqual([
+        '第 1 条没成功',
+        '第 2 条没成功'
+      ])
+    )
+  })
+
   test('成功：只让改过的键失效', async () => {
     const { client, hook, onSuccess } = setup(() => Promise.resolve('ok'))
     client.setQueryData(['other'], 'untouched')

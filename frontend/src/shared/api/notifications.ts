@@ -114,13 +114,19 @@ export function createNotificationsApi(baseUrl: string): NotificationsApi {
       const { body, headers } = mutationRequest()
       return request(baseUrl, 'POST', `/notifications/${notificationId}/snooze`, {
         body: { ...body, until: untilMs },
-        headers
+        headers,
+        // 这两个动作是延迟提交的，关窗时才发出也要送到。
+        keepalive: true
       })
     },
 
     resolve(notificationId: number): Promise<NotificationItem> {
       const { body, headers } = mutationRequest()
-      return request(baseUrl, 'POST', `/notifications/${notificationId}/resolve`, { body, headers })
+      return request(baseUrl, 'POST', `/notifications/${notificationId}/resolve`, {
+        body,
+        headers,
+        keepalive: true
+      })
     },
 
     getPreferences(): Promise<NotificationPreferences> {

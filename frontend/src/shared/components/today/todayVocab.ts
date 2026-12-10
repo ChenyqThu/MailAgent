@@ -10,8 +10,6 @@ import {
   type LucideIcon
 } from 'lucide-react'
 
-import type { AttentionAction } from '@shared/components/matters/hooks'
-
 import type { TodayGroupId, TodayItemSource } from './todayGroups'
 
 /**
@@ -62,17 +60,4 @@ export const TODAY_SOURCE_ICONS: Record<TodayItemSource, LucideIcon> = {
   proposal: SquarePen,
   signal: AlertTriangle,
   dispatch: ListChecks
-}
-
-/**
- * 信号 triage 菜单的文案 —— **复用事项域既有的三条 key**，不在这里另写一套。
- *
- * 🔴 这三个词是有语义后果的（`attention.py:405-423` 的抑制律：判据型信号 resolved / dismissed
- * 都不再重开，事件型只认 dismissed）。既有文案已经按那套语义定过（「解决」/「稍后提醒
- * （3 天）」/「忽略本次」）—— 换个说法就是重新承诺一遍，很容易承诺错。
- */
-export const TODAY_SIGNAL_ACTION_LABEL_KEY: Record<AttentionAction, string> = {
-  resolved: 'matters.attention.resolve',
-  snoozed: 'matters.attention.snooze',
-  dismissed: 'matters.attention.dismiss'
 }

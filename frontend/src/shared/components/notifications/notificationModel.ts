@@ -10,6 +10,8 @@
 import {
   NOTIFICATION_CATEGORY_VALUES,
   type NotificationCategory,
+  type NotificationItem,
+  type NotificationListResult,
   type NotificationUnreadCount
 } from '@shared/api/types/notifications'
 
@@ -135,6 +137,87 @@ export function bellBadgeState(counts: NotificationUnreadCount | undefined): {
   }
 }
 
+// ─── 乐观更新 ──────────────────────────────────────────────────────────────
+
+/** 列表里满足条件的通知标成已读，已读的不动。 */
+export function markItemsRead(
+  list: NotificationListResult,
+  matches: (item: NotificationItem) => boolean
+): NotificationListResult {
+  return {
+    ...list,
+    items: list.items.map((item) =>
+      item.readAt === null && matches(item) ? { ...item, readAt: Date.now() } : item
+    )
+  }
+}
+
+/** 从列表里去掉满足条件的通知。 */
+export function withoutItems(
+  list: NotificationListResult,
+  matches: (item: NotificationItem) => boolean
+): NotificationListResult {
+  return { ...list, items: list.items.filter((item) => !matches(item)) }
+}
+
+const less = (value: number | undefined): number => Math.max(0, (value ?? 0) - 1)
+
+/** 这几条标为已读之后的计数，其中已读的不扣。待办数与已读无关，不变。 */
+export function withoutUnread(
+  counts: NotificationUnreadCount,
+  items: readonly NotificationItem[]
+): NotificationUnreadCount {
+  return items
+    .filter((item) => item.readAt === null)
+    .reduce(
+      (current, { category, severity }) => ({
+        ...current,
+        total: less(current.total),
+        byCategory: { ...current.byCategory, [category]: less(current.byCategory?.[category]) },
+        bySeverity: { ...current.bySeverity, [severity]: less(current.bySeverity?.[severity]) }
+      }),
+      counts
+    )
+}
+
+/** 这几条离开活跃列表（已处理、稍后提醒）之后的计数。 */
+export function withoutOpenItems(
+  counts: NotificationUnreadCount,
+  items: readonly NotificationItem[]
+): NotificationUnreadCount {
+  return items.reduce(
+    (current, { category }) => ({
+      ...current,
+      openByCategory: {
+        ...current.openByCategory,
+        [category]: less(current.openByCategory?.[category])
+      }
+    }),
+    withoutUnread(counts, items)
+  )
+}
+
+/** 一个类别（省略 = 全部）标为已读之后的计数。只标一个类别时说不出各严重级别还剩几条，
+ *  `bySeverity` 留给随后的重拉。 */
+export function withCategoryRead(
+  counts: NotificationUnreadCount,
+  category: NotificationCategory | undefined
+): NotificationUnreadCount {
+  if (category === undefined) {
+    return {
+      ...counts,
+      total: 0,
+      byCategory: { action_required: 0, reviews: 0, results: 0, system: 0 },
+      bySeverity: { info: 0, warn: 0, critical: 0 }
+    }
+  }
+  return {
+    ...counts,
+    total: Math.max(0, counts.total - (counts.byCategory?.[category] ?? 0)),
+    byCategory: { ...counts.byCategory, [category]: 0 }
+  }
+}
+
 // ─── snooze 档位（M2）──────────────────────────────────────────────────────
 
 /** 「稍后提醒」的三档。🔴 换算在**前端**做：服务端的 preset 集只有 `3d`，而「明天早上」
@@ -172,4 +255,14 @@ export function snoozeUntilMs(preset: SnoozePreset, nowMs: number): number {
         now.getMilliseconds()
       ).getTime()
   }
+}
+
+/** 推迟到的时刻，给提示用：当天只写钟点，跨天带上日期。 */
+export function snoozeTimeLabel(untilMs: number, nowMs: number, locale: string): string {
+  const sameDay = startOfLocalDay(untilMs) === startOfLocalDay(nowMs)
+  return new Date(untilMs).toLocaleString(locale, {
+    ...(sameDay ? {} : { month: 'numeric', day: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit'
+  })
 }

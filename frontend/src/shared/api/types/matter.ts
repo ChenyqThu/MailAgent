@@ -352,6 +352,12 @@ export interface MatterAttentionSignal {
   matter?: Pick<Matter, 'public_id' | 'title' | 'status' | 'health' | 'priority'>
 }
 
+/** 信号的处理和撤销都返回写入之后的信号。 */
+export interface MatterAttentionMutationResult {
+  event_ids: number[]
+  signal: MatterAttentionSignal
+}
+
 export interface MatterAttentionListResponse {
   items: MatterAttentionSignal[]
 }
@@ -1380,11 +1386,6 @@ export interface MattersApi {
     resourceId: number,
     options: MatterMutationOptions
   ): Promise<MatterMutationResult>
-  rejectResourceSuggestion(
-    matterId: string,
-    resourceId: number,
-    options: MatterMutationOptions
-  ): Promise<MatterMutationResult>
   /** 整批确认 / 整批忽略 —— 一次版本校验、一次版本推进。批里混进已处置 / 不属于本事项的
    *  id 不整批失败，各自落在返回的 `skipped` 里。 */
   bulkResolveResourceSuggestions(
@@ -1489,17 +1490,20 @@ export interface MattersApi {
     state?: MatterAttentionState,
     kind?: MatterAttentionKind
   ): Promise<MatterAttentionListResponse>
-  resolveAttention(matterId: string, signalId: number): Promise<MatterAttentionSignal>
+  resolveAttention(matterId: string, signalId: number): Promise<MatterAttentionMutationResult>
   snoozeAttention(
     matterId: string,
     signalId: number,
     input: { preset: '3d' } | { until: number }
-  ): Promise<MatterAttentionSignal>
+  ): Promise<MatterAttentionMutationResult>
   dismissAttention(
     matterId: string,
     signalId: number,
     reason?: string
-  ): Promise<MatterAttentionSignal>
+  ): Promise<MatterAttentionMutationResult>
+  /** 撤销最近一次「已处理 / 稍后 / 忽略」，信号回到那次操作之前的状态。同一主题已经有更新的
+   *  信号时返回 409 `E_CONFLICT`，旧信号不动。 */
+  reopenAttention(matterId: string, signalId: number): Promise<MatterAttentionMutationResult>
   getNotifyLevel(): Promise<MatterNotifyLevelResponse>
   setNotifyLevel(level: MatterNotifyLevel): Promise<MatterNotifyLevelResponse>
 }

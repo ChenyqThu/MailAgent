@@ -107,9 +107,9 @@ vi.mock('@shared/components/notifications/hooks', () => ({
     }
   }),
   useMarkNotificationRead: () => ({ mutate: hoisted.markRead }),
-  useMarkAllNotificationsRead: () => ({ mutate: hoisted.markAllRead, isPending: false }),
-  useSnoozeNotification: () => ({ mutate: hoisted.snooze }),
-  useResolveNotification: () => ({ mutate: hoisted.resolve })
+  useMarkAllNotificationsRead: () => ({ mutate: hoisted.markAllRead }),
+  useSnoozeNotification: () => hoisted.snooze,
+  useResolveNotification: () => hoisted.resolve
 }))
 
 const { NotificationPanel } =
@@ -178,20 +178,20 @@ describe('NotificationPanel — tab 行', () => {
 })
 
 describe('NotificationPanel — 行菜单', () => {
-  test('⋯ 打开菜单：Snooze 三档 + 标记为已处理', () => {
+  test('⋯ 打开菜单：Snooze 三档 + 标为已处理', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
 
     expect(screen.getByRole('menuitem', { name: /稍后提醒/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /标记为已处理/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /标为已处理/ })).toBeTruthy()
   })
 
-  test('标记为已处理 → resolve 该行', () => {
+  test('标为已处理 → resolve 该行', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /标记为已处理/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /标为已处理/ }))
 
-    expect(hoisted.resolve).toHaveBeenCalledWith(1)
+    expect(hoisted.resolve).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
   })
 
   test('Snooze「明天早上」→ 传的是前端算好的次日 08:00 epoch 毫秒', () => {
@@ -201,9 +201,9 @@ describe('NotificationPanel — 行菜单', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '明天早上' }))
 
     expect(hoisted.snooze).toHaveBeenCalledTimes(1)
-    const arg = hoisted.snooze.mock.calls[0][0] as { id: number; untilMs: number }
-    expect(arg.id).toBe(1)
-    const until = new Date(arg.untilMs)
+    const [target, untilMs] = hoisted.snooze.mock.calls[0] as [NotificationItem, number]
+    expect(target.id).toBe(1)
+    const until = new Date(untilMs)
     // 用「此刻」现算期望值（用例不钉死运行日期）：次日 08:00 本地时区。
     const now = new Date()
     const expected = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 8)
@@ -236,7 +236,7 @@ describe('NotificationPanel — 首次加载', () => {
   })
 })
 
-// 「标记为已处理」之后条目从活跃列表消失、行还留在库里（resolve 只改 state）——
+// 「标为已处理」之后条目从活跃列表消失、行还留在库里（resolve 只改 state）——
 // owner dogfood 反馈①：那之后就再也找不回来了。历史视图是它唯一的入口，下面这几条
 // 盯的是「入口真的通、且是**只读**的一屏」。
 describe('NotificationPanel — 历史（已处理）视图', () => {
@@ -354,7 +354,7 @@ describe('NotificationPanel — 条目点击', () => {
 
     fireEvent.click(screen.getByText('日报已生成'))
 
-    expect(hoisted.markRead).toHaveBeenCalledWith(1)
+    expect(hoisted.markRead).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
     expect(hoisted.navigate).toHaveBeenCalledWith({
       to: '/reports/$reportId',
       params: { reportId: 'daily-2026-08-21' }
@@ -378,7 +378,7 @@ describe('NotificationPanel — 条目点击', () => {
 
     fireEvent.click(screen.getByText('Agent 写了资料库文件'))
 
-    expect(hoisted.markRead).toHaveBeenCalledWith(5)
+    expect(hoisted.markRead).toHaveBeenCalledWith(expect.objectContaining({ id: 5 }))
     expect(hoisted.historyPush).toHaveBeenCalledWith('/library?file=12')
     expect(hoisted.navigate).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
@@ -404,7 +404,7 @@ describe('NotificationPanel — 条目点击', () => {
 
     fireEvent.click(screen.getByText('DavMail 登录已过期'))
 
-    expect(hoisted.markRead).toHaveBeenCalledWith(6)
+    expect(hoisted.markRead).toHaveBeenCalledWith(expect.objectContaining({ id: 6 }))
     expect(useDavMailReauthStore.getState().open).toBe(true)
     expect(hoisted.navigate).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
@@ -437,7 +437,7 @@ describe('NotificationPanel — 键盘', () => {
     const entry = screen.getByRole('menuitem', { name: /稍后提醒/ })
     entry.focus()
     fireEvent.keyDown(entry, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /标记为已处理/ }))
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /标为已处理/ }))
   })
 
   test('处理掉有焦点的那一行，焦点接到同一位置的下一条', () => {

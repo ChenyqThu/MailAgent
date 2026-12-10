@@ -6,9 +6,9 @@
 // 立刻失效），轮询只是断线/远程 web 构建（`HttpApi.onEvent` 恒 no-op，无 SSE）的保险丝
 // —— design §4.3 明示「别抄三徽标的 5s 模板」，那是 perf epic 正在消灭的轮询风暴。
 
-import { useMemo } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient, UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { createNotificationsApi } from '@shared/api/notifications'
@@ -23,9 +23,24 @@ import type {
 } from '@shared/api/types/notifications'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import type { OptimisticContext } from '@shared/hooks/useOptimisticMutation'
+import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 
+import {
+  markItemsRead,
+  snoozeTimeLabel,
+  withCategoryRead,
+  withoutItems,
+  withoutOpenItems,
+  withoutUnread
+} from './notificationModel'
 import { refreshNotifications } from './notificationMutation'
+
+/** 刚标为已处理或稍后提醒、还在撤销窗口里的通知。 */
+const NOTIFICATION_HIDE_SCOPE = 'notification'
 
 /** SSE 在场时的兜底轮询节拍（design §4.3）。 */
 const UNREAD_POLL_MS = 60_000
@@ -35,12 +50,23 @@ export function useNotificationsApi(): NotificationsApi {
 }
 
 /** 铃铛徽标数据源。恒查询（通知中心无 flag，design §8.e）；请求失败时 `data` 为
- *  undefined —— 调用方据此**不渲染计数点**（铃铛本身照常在，不白屏也不报错）。 */
+ *  undefined —— 调用方据此**不渲染计数点**（铃铛本身照常在，不白屏也不报错）。
+ *  撤销窗口内的通知服务端还算着，这里扣掉，徽标才和列表对得上。 */
 export function useNotificationUnreadCount(): UseQueryResult<NotificationUnreadCount> {
   const api = useNotificationsApi()
+  const client = useQueryClient()
+  const hidden = useDeferredHidden(NOTIFICATION_HIDE_SCOPE)
   return useQuery({
     queryKey: qk.notifications.unreadCount(),
     queryFn: () => api.unreadCount(),
+    select: (counts) => {
+      if (hidden.size === 0) return counts
+      const list = client.getQueryData<NotificationListResult>(qk.notifications.list('open'))
+      return withoutOpenItems(
+        counts,
+        (list?.items ?? []).filter((item) => hidden.has(String(item.id)))
+      )
+    },
     staleTime: 4_000,
     refetchInterval: UNREAD_POLL_MS
   })
@@ -72,8 +98,15 @@ export function notificationListOptions(
  *  🔴 不按 tab 分查询：切 tab 是前端过滤（`notificationModel::filterByTab`）。 */
 export function useNotificationList(open: boolean): UseQueryResult<NotificationListResult> {
   const api = useNotificationsApi()
+  const hidden = useDeferredHidden(NOTIFICATION_HIDE_SCOPE)
+  const select = useCallback(
+    (list: NotificationListResult) =>
+      hidden.size === 0 ? list : withoutItems(list, (item) => hidden.has(String(item.id))),
+    [hidden]
+  )
   return useQuery({
     ...notificationListOptions(api),
+    select,
     enabled: open
   })
 }
@@ -92,56 +125,145 @@ export function useNotificationHistoryList(open: boolean): UseQueryResult<Notifi
   })
 }
 
-/** 单条已读（天然幂等）。零乐观更新：成功后才失效，失败时条目保持未读态。 */
-export function useMarkNotificationRead(): UseMutationResult<NotificationItem, Error, number> {
+/** 单条已读（天然幂等）：未读点和徽标立刻变，失败恢复并提示。 */
+export function useMarkNotificationRead(): UseMutationResult<
+  NotificationItem,
+  Error,
+  NotificationItem,
+  OptimisticContext
+> {
+  const { t } = useTranslation()
   const api = useNotificationsApi()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (notificationId: number) => api.markRead(notificationId),
-    onSuccess: () => refreshNotifications(client)
+  return useOptimisticMutation({
+    mutationFn: (item: NotificationItem) => api.markRead(item.id),
+    optimistic: (item) => [
+      patchCache<NotificationListResult>(qk.notifications.list('open'), (list) =>
+        markItemsRead(list, (candidate) => candidate.id === item.id)
+      ),
+      patchCache<NotificationUnreadCount>(qk.notifications.unreadCount(), (counts) =>
+        withoutUnread(counts, [item])
+      )
+    ],
+    errorTitle: t('notifications.toast.readFailed')
   })
 }
 
 /** 全部已读。`category` 省略 = 全部类别；面板传当前 tab 的 category —— 标的是用户正
- *  看着的那一份（All tab 才是全部）。 */
+ *  看着的那一份（All tab 才是全部）。
+ *
+ *  没有撤销：后端没有「标回未读」，而延迟提交会把窗口内新到的通知一起标掉。 */
 export function useMarkAllNotificationsRead(): UseMutationResult<
   { updated: number },
   Error,
-  NotificationCategory | undefined
+  NotificationCategory | undefined,
+  OptimisticContext
 > {
+  const { t } = useTranslation()
   const api = useNotificationsApi()
-  const client = useQueryClient()
-  return useMutation({
+  return useOptimisticMutation({
     mutationFn: (category?: NotificationCategory) => api.readAll(category),
-    onSuccess: () => refreshNotifications(client)
+    optimistic: (category) => [
+      patchCache<NotificationListResult>(qk.notifications.list('open'), (list) =>
+        markItemsRead(list, (item) => category === undefined || item.category === category)
+      ),
+      patchCache<NotificationUnreadCount>(qk.notifications.unreadCount(), (counts) =>
+        withCategoryRead(counts, category)
+      )
+    ],
+    errorTitle: t('notifications.toast.readFailed')
   })
 }
 
-/** 稍后提醒（M2）。`until` 由调用方按本地时区算好（`notificationModel.ts::snoozeUntilMs`）。
- *  成功后条目从 open 列表消失（服务端列表默认 state='open'，未到期 snoozed 不在内）。
- *  零乐观更新：失败时条目留在原位（与 markRead 同一条纪律）。 */
-export function useSnoozeNotification(): UseMutationResult<
-  NotificationItem,
-  Error,
-  { id: number; untilMs: number }
-> {
-  const api = useNotificationsApi()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, untilMs }: { id: number; untilMs: number }) => api.snooze(id, untilMs),
-    onSuccess: () => refreshNotifications(client)
-  })
+/** 活跃列表缓存里的这一条。面板开着时，窗口内的变化会经 SSE 刷进来。 */
+function cachedOpenItem(client: QueryClient, id: number): NotificationItem | undefined {
+  return client
+    .getQueryData<NotificationListResult>(qk.notifications.list('open'))
+    ?.items.find((candidate) => candidate.id === id)
 }
 
-/** 标记已处理（M2）。与「已读」是两个独立轴 —— resolve 不动 readAt，条目从徽标里消失
- *  是 state 的效果。 */
-export function useResolveNotification(): UseMutationResult<NotificationItem, Error, number> {
+/**
+ * 「已处理」和「稍后提醒」都会让通知离开列表，而后端没有反向接口，所以走延迟提交：通知先
+ * 消失，提示上带「撤销」，窗口结束才写入。`write` 返回 null = 不写了，通知放回列表。
+ */
+function useDeferredClose(): (
+  item: NotificationItem,
+  write: () => Promise<unknown> | null,
+  text: { title: string; detail?: string; failed: string }
+) => void {
+  const { t } = useTranslation()
+  const client = useQueryClient()
+  return (item, write, { title, detail, failed }) => {
+    deferCommit({
+      title,
+      detail,
+      hide: { scope: NOTIFICATION_HIDE_SCOPE, ids: [item.id] },
+      commit: async () => {
+        const written = write()
+        if (written === null) return
+        try {
+          await written
+        } catch (error) {
+          // 窗口内已经在别处处理掉了，结果就是用户要的。
+          if (asWriteError(error).code !== 'E_INVALID_STATE') throw error
+        }
+        // 面板关着时列表不会重拉，先从两份缓存里去掉，解除隐藏后才不会又露出来。
+        const current = cachedOpenItem(client, item.id)
+        if (current !== undefined) {
+          client.setQueryData<NotificationListResult>(
+            qk.notifications.list('open'),
+            (list) => list && withoutItems(list, (candidate) => candidate.id === item.id)
+          )
+          client.setQueryData<NotificationUnreadCount>(
+            qk.notifications.unreadCount(),
+            (counts) => counts && withoutOpenItems(counts, [current])
+          )
+        }
+        await refreshNotifications(client)
+      },
+      onError: (error) => {
+        toastFailure({ title: failed, error, t })
+        void refreshNotifications(client)
+      }
+    })
+  }
+}
+
+/** 稍后提醒。`untilMs` 由调用方按本地时区算好（`notificationModel.ts::snoozeUntilMs`）。 */
+export function useSnoozeNotification(): (item: NotificationItem, untilMs: number) => void {
+  const { t, i18n } = useTranslation()
+  const api = useNotificationsApi()
+  const close = useDeferredClose()
+  return (item, untilMs) =>
+    close(item, () => api.snooze(item.id, untilMs), {
+      title: t('notifications.toast.snoozed', {
+        time: snoozeTimeLabel(untilMs, Date.now(), i18n.language)
+      }),
+      detail: item.title,
+      failed: t('notifications.toast.snoozeFailed')
+    })
+}
+
+/** 标为已处理。与「已读」是两个独立轴 —— 不动 readAt，条目从徽标里消失是 state 的效果。 */
+export function useResolveNotification(): (item: NotificationItem) => void {
+  const { t } = useTranslation()
   const api = useNotificationsApi()
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: (notificationId: number) => api.resolve(notificationId),
-    onSuccess: () => refreshNotifications(client)
-  })
+  const close = useDeferredClose()
+  return (item) =>
+    close(
+      item,
+      () => {
+        // 窗口内同一件事又发生了：后端记在原来那一条上，照样关掉的话，新的这次就没人看见了。
+        const latest = cachedOpenItem(client, item.id)
+        return latest !== undefined && latest.lastEventAt > item.lastEventAt
+          ? null
+          : api.resolve(item.id)
+      },
+      {
+        title: t('notifications.toast.resolved', { title: item.title }),
+        failed: t('notifications.toast.resolveFailed')
+      }
+    )
 }
 
 export function useNotificationPreferences(): UseQueryResult<NotificationPreferences> {

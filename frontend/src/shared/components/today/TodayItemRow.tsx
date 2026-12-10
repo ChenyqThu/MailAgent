@@ -30,6 +30,7 @@ import {
   readMatterEditDraft,
   writeMatterEditDraft
 } from '@shared/components/matters/detail/matterEditDrafts'
+import { ATTENTION_ACTION_LABEL_KEY } from '@shared/components/matters/attentionMeta'
 import { MatterDispatchStateBadge } from '@shared/components/matters/MatterDispatchStateBadge'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
@@ -42,12 +43,7 @@ import { toastError } from '@shared/state/toast'
 
 import type { AttentionAction } from '@shared/components/matters/hooks'
 import type { TodayGroupId, TodayItem } from './todayGroups'
-import {
-  TODAY_GROUP_TONE,
-  TODAY_SIGNAL_ACTION_LABEL_KEY,
-  TODAY_SOURCE_ICONS,
-  TODAY_TONE_CLASS
-} from './todayVocab'
+import { TODAY_GROUP_TONE, TODAY_SOURCE_ICONS, TODAY_TONE_CLASS } from './todayVocab'
 
 /** 相对时间的适用窗（同 NotificationPanel：过了一天就报绝对日期，「30 天前」没有信息量）。 */
 const RELATIVE_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -57,8 +53,7 @@ export interface TodayRowHandlers {
   onOpenMatter(publicId: string): void
   /** 打开该次 run 的执行记录（headless 会话）。 */
   onOpenRecord(sessionId: number): void
-  /** 信号 triage（复用既有 mutation，含乐观移除）。`reason` 只有 dismiss 会带
-   *  （resolve/snooze 的端点不收理由，行内菜单也不给它们展开输入框）。 */
+  /** 信号 triage（复用既有 mutation，含乐观移除）。`reason` 只有「忽略并写原因」会带。 */
   onSignalAction(
     matterPublicId: string,
     signalId: number,
@@ -83,7 +78,6 @@ export function TodayItemRow({
   nowMs,
   expanded,
   menuOpen,
-  dismissIntent,
   onMenuOpenChange,
   handlers
 }: {
@@ -94,8 +88,6 @@ export function TodayItemRow({
   nowMs: number
   expanded: boolean
   menuOpen: boolean
-  /** 菜单是被「d」键打开的：直接进入忽略理由框，不先给三选一。 */
-  dismissIntent: boolean
   onMenuOpenChange(id: string | null): void
   handlers: TodayRowHandlers
 }): React.ReactElement {
@@ -105,10 +97,10 @@ export function TodayItemRow({
   const toneClass = TODAY_TONE_CLASS[TODAY_GROUP_TONE[groupId]]
   const icon = TODAY_SOURCE_ICONS[item.source]
 
-  // 忽略（dismiss）的可选理由 —— 两步式，交互样式照 `_cardShell.tsx` 的拒绝理由框：
-  // 第一次点「忽略本次」只把菜单换成一行输入框 + 确认，第二次点才真正决策。resolve/snooze
-  // 端点不收理由，维持一键。菜单关闭（换行 / 点别处）时清空草稿 —— 同 `_cardShell` 的
-  // 「返回不留存草稿」不变量，`useId` 而非字面量：一屏可能同时挂多条信号行。
+  // 三种处理都是一键、可撤销。想留下忽略理由的走单独一项「忽略并写原因」：它把菜单换成一行
+  // 输入框 + 确认，交互样式照 `_cardShell.tsx` 的拒绝理由框。菜单关闭（换行 / 点别处）时
+  // 清空草稿 —— 同 `_cardShell` 的「返回不留存草稿」不变量，`useId` 而非字面量：一屏可能
+  // 同时挂多条信号行。
   const [dismissReasonOpen, setDismissReasonOpen] = useState(false)
   const [dismissReasonText, setDismissReasonText] = useState('')
   const dismissReasonId = useId()
@@ -118,8 +110,6 @@ export function TodayItemRow({
     if (!menuOpen) {
       setDismissReasonOpen(false)
       setDismissReasonText('')
-    } else if (dismissIntent) {
-      setDismissReasonOpen(true)
     }
   }
 
@@ -198,12 +188,6 @@ export function TodayItemRow({
                     value={dismissReasonText}
                     onChange={setDismissReasonText}
                     onBack={() => {
-                      // 「d」键直接进的理由框，没有经过三选一菜单，返回就是回到这一行。
-                      if (dismissIntent) {
-                        onMenuOpenChange(null)
-                        rowRef.current?.focus()
-                        return
-                      }
                       setDismissReasonOpen(false)
                       setDismissReasonText('')
                     }}
@@ -222,22 +206,25 @@ export function TodayItemRow({
                 )
               }
             ]
-          : (['resolved', 'snoozed', 'dismissed'] as const).map((action) => ({
-              kind: 'action' as const,
-              id: action,
-              label: t(TODAY_SIGNAL_ACTION_LABEL_KEY[action]),
-              // dismiss 的第一次点击只展开理由框（下面 dismissReasonOpen 分支），不立即决策 ——
-              // Popmenu 默认点完就关菜单，`keepOpen` 挡掉这次自动关闭。
-              keepOpen: action === 'dismissed',
-              onSelect: () => {
-                if (action === 'dismissed') {
-                  setDismissReasonOpen(true)
-                  return
+          : [
+              ...(['resolved', 'snoozed', 'dismissed'] as const).map((action) => ({
+                kind: 'action' as const,
+                id: action,
+                label: t(ATTENTION_ACTION_LABEL_KEY[action]),
+                onSelect: () => {
+                  onMenuOpenChange(null)
+                  handlers.onSignalAction(item.link.matterPublicId, item.link.signalId, action)
                 }
-                onMenuOpenChange(null)
-                handlers.onSignalAction(item.link.matterPublicId, item.link.signalId, action)
+              })),
+              {
+                kind: 'action' as const,
+                id: 'dismiss-with-reason',
+                label: t('today.menu.dismissWithReason'),
+                // Popmenu 默认点完就关菜单；这一项要留在原地换成理由框。
+                keepOpen: true,
+                onSelect: () => setDismissReasonOpen(true)
               }
-            }))
+            ]
 
   const face = (
     <>
@@ -512,7 +499,7 @@ function DispatchAnswerForm({
   )
 }
 
-/** dismiss 的可选理由框（`Popmenu` 的 `custom` 逃生舱内容）—— 两步式的第二步。
+/** 「忽略并写原因」的理由框（`Popmenu` 的 `custom` 逃生舱内容）。
  *  交互样式照 `_cardShell.tsx` 的 `ApprovalActions` 拒绝理由框：一行 label + textarea +
  *  返回/确认。理由留空 → `onConfirm` 那侧已经把空串折成 `undefined`，这里只管输入。 */
 function DismissReasonForm({

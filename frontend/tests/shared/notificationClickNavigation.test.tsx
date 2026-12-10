@@ -33,6 +33,8 @@ describe('useNotificationClickNavigation — matter 型', () => {
 
   beforeEach(() => {
     handler = null
+    // 点系统通知会把它标成已读；不拦住的话，请求会发到本机正在运行的后端。
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
     ;(window as unknown as { api?: unknown }).api = {
       notifications: {
         onNavigate: (h: (p: unknown) => void): (() => void) => {
@@ -45,6 +47,7 @@ describe('useNotificationClickNavigation — matter 型', () => {
 
   afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
     delete (window as unknown as { api?: unknown }).api
   })
 

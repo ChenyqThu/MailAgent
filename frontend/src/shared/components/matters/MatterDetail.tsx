@@ -41,6 +41,7 @@ import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
@@ -95,6 +96,7 @@ import { useMatterDetailShortcuts } from './useMatterShortcuts'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { toastMatterFailure } from './matterWriteErrorText'
+import { SUGGESTION_HIDE_SCOPE, withoutRejectedSuggestions } from './suggestionReject'
 import {
   AgentPill,
   DueDateControl,
@@ -280,7 +282,11 @@ export function MatterDetail({
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000
   })
-  const resourceItems = resources.data ?? []
+  const rejectedSuggestions = useDeferredHidden(SUGGESTION_HIDE_SCOPE)
+  const resourceItems = useMemo(
+    () => withoutRejectedSuggestions(resources.data ?? [], rejectedSuggestions),
+    [rejectedSuggestions, resources.data]
+  )
   const hasSuggestedResources = resourceItems.some((item) => item.link.confirmed_at === null)
   const stakeholderItems = stakeholders.data ?? []
   const tagItems = useMemo(
@@ -691,7 +697,7 @@ export function MatterDetail({
   }
 
   const openReviewSource = (resourceId: number): void => {
-    const item = resourceItems.find((candidate) => candidate.resource.id === resourceId)
+    const item = resources.data?.find((candidate) => candidate.resource.id === resourceId)
     if (!item) return
     const target = resolveMatterCitationTarget(item)
     setReviewId(null)

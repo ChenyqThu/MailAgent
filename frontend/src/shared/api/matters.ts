@@ -2,7 +2,7 @@ import { request, requestWithMeta } from './http_client'
 import type {
   MatterDetailResponse,
   MatterAttentionListResponse,
-  MatterAttentionSignal,
+  MatterAttentionMutationResult,
   MatterCreateDraftRequest,
   MatterCreateDraftResponse,
   MatterNotifyLevel,
@@ -444,22 +444,12 @@ export function createMattersApi(baseUrl: string): MattersApi {
       )
     },
 
-    rejectResourceSuggestion(matterId, resourceId, options): Promise<MatterMutationResult> {
-      return request(
-        baseUrl,
-        'POST',
-        `/matters/${segment(matterId)}/resources/${segment(resourceId)}/reject-suggestion`,
-        mutationRequest(options)
-      )
-    },
-
     bulkResolveResourceSuggestions(matterId, input, options): Promise<MatterSuggestionBulkResult> {
-      return request(
-        baseUrl,
-        'POST',
-        `/matters/${segment(matterId)}/resource-suggestions/bulk`,
-        mutationRequest(options, { action: input.action, resource_ids: input.resourceIds })
-      )
+      return request(baseUrl, 'POST', `/matters/${segment(matterId)}/resource-suggestions/bulk`, {
+        ...mutationRequest(options, { action: input.action, resource_ids: input.resourceIds }),
+        // 忽略是延迟提交的，关窗时才发出也要送到。
+        keepalive: true
+      })
     },
 
     // `discoverResourceSuggestions`（关键词命中式外扩检索）已随 task 08-25 整条退役 ——
@@ -662,7 +652,7 @@ export function createMattersApi(baseUrl: string): MattersApi {
         query: { state, kind }
       })
     },
-    resolveAttention(matterId, signalId): Promise<MatterAttentionSignal> {
+    resolveAttention(matterId, signalId): Promise<MatterAttentionMutationResult> {
       return request(
         baseUrl,
         'POST',
@@ -670,7 +660,7 @@ export function createMattersApi(baseUrl: string): MattersApi {
         mutationRequest({ expectedVersion: null })
       )
     },
-    snoozeAttention(matterId, signalId, input): Promise<MatterAttentionSignal> {
+    snoozeAttention(matterId, signalId, input): Promise<MatterAttentionMutationResult> {
       return request(
         baseUrl,
         'POST',
@@ -678,12 +668,20 @@ export function createMattersApi(baseUrl: string): MattersApi {
         mutationRequest({ expectedVersion: null }, input)
       )
     },
-    dismissAttention(matterId, signalId, reason): Promise<MatterAttentionSignal> {
+    dismissAttention(matterId, signalId, reason): Promise<MatterAttentionMutationResult> {
       return request(
         baseUrl,
         'POST',
         `/matters/${segment(matterId)}/attention/${segment(signalId)}/dismiss`,
         mutationRequest({ expectedVersion: null }, reason ? { reason } : {})
+      )
+    },
+    reopenAttention(matterId, signalId): Promise<MatterAttentionMutationResult> {
+      return request(
+        baseUrl,
+        'POST',
+        `/matters/${segment(matterId)}/attention/${segment(signalId)}/reopen`,
+        mutationRequest({ expectedVersion: null })
       )
     },
     getNotifyLevel(): Promise<MatterNotifyLevelResponse> {

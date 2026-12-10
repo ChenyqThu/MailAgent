@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import type { NotificationUnreadCount } from '@shared/api/types/notifications'
+import type { NotificationItem, NotificationUnreadCount } from '@shared/api/types/notifications'
 import { NOTIFICATION_CATEGORY_VALUES } from '@shared/api/types/notifications'
 import {
   NOTIFICATION_TAB_IDS,
@@ -19,10 +19,14 @@ import {
   filterByTab,
   groupByDay,
   historyTimeOf,
+  snoozeTimeLabel,
   snoozeUntilMs,
   sortByHistoryTime,
   tabCategory,
-  tabUnread
+  tabUnread,
+  withCategoryRead,
+  withoutOpenItems,
+  withoutUnread
 } from '@shared/components/notifications/notificationModel'
 
 /** 本地时区的某天某点（测试跟随运行机器的时区，与被测函数同口径）。 */
@@ -338,5 +342,65 @@ describe('snoozeUntilMs', () => {
     for (const preset of ['hour', 'tomorrow', 'threeDays'] as const) {
       expect(snoozeUntilMs(preset, now)).toBeGreaterThan(now)
     }
+  })
+})
+
+describe('乐观更新后的计数', () => {
+  const counts = (): NotificationUnreadCount => ({
+    total: 3,
+    byCategory: { action_required: 1, reviews: 0, results: 2, system: 0 },
+    bySeverity: { info: 2, warn: 0, critical: 1 },
+    openByCategory: { action_required: 2, reviews: 0, results: 2, system: 0 }
+  })
+  const row = (over: Partial<NotificationItem>): NotificationItem =>
+    ({
+      id: 1,
+      category: 'action_required',
+      severity: 'critical',
+      readAt: null,
+      ...over
+    }) as NotificationItem
+
+  it('标已读：未读各轴减一，待办数不变', () => {
+    expect(withoutUnread(counts(), [row({})])).toEqual({
+      total: 2,
+      byCategory: { action_required: 0, reviews: 0, results: 2, system: 0 },
+      bySeverity: { info: 2, warn: 0, critical: 0 },
+      openByCategory: counts().openByCategory
+    })
+  })
+
+  it('离开列表：已读的只减待办数，未读的两样都减', () => {
+    const after = withoutOpenItems(counts(), [row({ readAt: 1 }), row({ id: 2 })])
+    expect(after.total).toBe(2)
+    expect(after.openByCategory.action_required).toBe(0)
+  })
+
+  it('计数不会减成负数，也不改动传入的对象', () => {
+    const before = counts()
+    const after = withoutOpenItems(before, [row({}), row({ id: 2 }), row({ id: 3 })])
+    expect(after.byCategory.action_required).toBe(0)
+    expect(after.openByCategory.action_required).toBe(0)
+    expect(before).toEqual(counts())
+  })
+
+  it('按类别标已读只清那一类；不传类别全部清零', () => {
+    expect(withCategoryRead(counts(), 'results')).toMatchObject({
+      total: 1,
+      byCategory: { action_required: 1, results: 0 }
+    })
+    expect(withCategoryRead(counts(), undefined)).toMatchObject({
+      total: 0,
+      bySeverity: { critical: 0 },
+      openByCategory: counts().openByCategory
+    })
+  })
+})
+
+describe('snoozeTimeLabel', () => {
+  const now = new Date(2026, 7, 21, 14, 30).getTime()
+  it('当天只写钟点，跨天带日期', () => {
+    expect(snoozeTimeLabel(now + 3_600_000, now, 'zh-CN')).toBe('15:30')
+    expect(snoozeTimeLabel(new Date(2026, 7, 22, 8).getTime(), now, 'zh-CN')).toBe('8/22 08:00')
   })
 })

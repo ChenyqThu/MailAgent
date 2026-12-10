@@ -332,6 +332,21 @@ describe('NotificationBellBadge — 键盘', () => {
     })
   }
 
+  test('点提示上的「撤销」不关面板', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+    render(
+      <ul>
+        <li data-toast-id="1">
+          <button type="button">撤销</button>
+        </li>
+      </ul>
+    )
+    fireEvent.mouseDown(screen.getByRole('button', { name: '撤销' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+  })
+
   test('⇧⌘N 打开，焦点进浮层；关掉后回到原来的位置', () => {
     renderWith(counts(1, 0))
     render(<button type="button">mail row</button>)

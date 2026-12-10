@@ -651,7 +651,14 @@
     "recurrence": "×{count}",
     "recurrenceTitle": "This notification recurred {count} times",
     "loading": "Loading…",
-    "error": "Failed to load notifications",
+    "error": "Couldn't load notifications",
+    "toast": {
+      "resolved": "Resolved “{title}”",
+      "snoozed": "Snoozed until {time}",
+      "readFailed": "Couldn't mark as read · restored to unread",
+      "resolveFailed": "Couldn't mark as resolved · the notification is back in the list",
+      "snoozeFailed": "Couldn't snooze · the notification is back in the list"
+    },
     "empty": {
       "title": "No new notifications",
       "hint": "Background task results show up here"
@@ -726,9 +733,10 @@
     },
     "menu": {
       "trigger": "More",
+      "dismissWithReason": "Dismiss with a reason…",
       "dismissReasonLabel": "Reason for dismissing (optional)",
       "dismissReasonPlaceholder": "Say why this can wait for now",
-      "dismissConfirm": "Confirm dismiss",
+      "dismissConfirm": "Dismiss this",
       "dismissBack": "Back"
     },
     "dispatch": {

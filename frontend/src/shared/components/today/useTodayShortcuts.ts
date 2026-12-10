@@ -25,8 +25,6 @@ interface Options {
   /** 行 id → 它对应的关注信号；不是信号行返回 null。 */
   signalOf(rowId: string): TodaySignalTarget | null
   onSignalAction(target: TodaySignalTarget, action: AttentionAction): void
-  /** 忽略要先问理由，所以这里只是请求那一行打开理由框。 */
-  onRequestDismiss(rowId: string): void
 }
 
 function rowsIn(root: HTMLElement): HTMLElement[] {
@@ -106,42 +104,22 @@ export function useTodayShortcuts(options: Options): void {
   const onDown = useCallback((evt: KeyboardEvent) => move(evt, 1), [move])
   const onUp = useCallback((evt: KeyboardEvent) => move(evt, -1), [move])
 
-  /** 拿着焦点的是信号行才返回它；否则返回 null，按键留给别人。 */
-  const signalRowOf = useCallback(
-    (evt: KeyboardEvent): { rowId: string; target: TodaySignalTarget } | null => {
-      const { rootRef, signalOf } = latest.current
-      const root = rootRef.current
-      // 按住不放会连发：处理完焦点就到了下一行，E 会一路处理下去。
-      if (root === null || evt.repeat || isInsideOverlay(evt.target)) return null
-      const rowId = focusedRow(root)?.getAttribute(TODAY_ROW_ATTR)
-      const target = rowId ? signalOf(rowId) : null
-      return rowId && target !== null ? { rowId, target } : null
-    },
-    []
-  )
-
-  const act = useCallback(
-    (evt: KeyboardEvent, action: AttentionAction): boolean => {
-      const hit = signalRowOf(evt)
-      if (hit === null) return false
-      evt.preventDefault()
-      latest.current.onSignalAction(hit.target, action)
-      return true
-    },
-    [signalRowOf]
-  )
+  /** 拿着焦点的是信号行才处理；否则按键留给别人。 */
+  const act = useCallback((evt: KeyboardEvent, action: AttentionAction): boolean => {
+    const { rootRef, signalOf, onSignalAction } = latest.current
+    const root = rootRef.current
+    // 按住不放会连发：处理完焦点就到了下一行，E 会一路处理下去。
+    if (root === null || evt.repeat || isInsideOverlay(evt.target)) return false
+    const rowId = focusedRow(root)?.getAttribute(TODAY_ROW_ATTR)
+    const target = rowId ? signalOf(rowId) : null
+    if (target === null) return false
+    evt.preventDefault()
+    onSignalAction(target, action)
+    return true
+  }, [])
   const onResolve = useCallback((evt: KeyboardEvent) => act(evt, 'resolved'), [act])
   const onSnooze = useCallback((evt: KeyboardEvent) => act(evt, 'snoozed'), [act])
-  const onDismiss = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      const hit = signalRowOf(evt)
-      if (hit === null) return false
-      evt.preventDefault()
-      latest.current.onRequestDismiss(hit.rowId)
-      return true
-    },
-    [signalRowOf]
-  )
+  const onDismiss = useCallback((evt: KeyboardEvent) => act(evt, 'dismissed'), [act])
 
   const { enabled } = options
   useKeymapShortcut('todaySection', onSection, { enabled })

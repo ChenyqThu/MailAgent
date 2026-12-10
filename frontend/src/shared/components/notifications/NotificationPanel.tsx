@@ -29,6 +29,8 @@ import {
 import type { NotificationCategory, NotificationItem } from '@shared/api/types/notifications'
 import { cn } from '@shared/lib/cn'
 import { ageLabel } from '@shared/lib/ageLabel'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
@@ -358,7 +360,7 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
   const api = useMailApi()
   const [tab, setTab] = useState<NotificationTabId>('all')
   const [menuOpenId, setMenuOpenId] = useState<number | null>(null)
-  // 历史（已处理）视图。「标记为已处理」之后条目从活跃列表消失，行还在库里（resolve 只改
+  // 历史（已处理）视图。「标为已处理」之后条目从活跃列表消失，行还在库里（resolve 只改
   // state 不删行）—— 这个开关就是它唯一的入口。
   const [history, setHistory] = useState(false)
   const category = tabCategory(tab)
@@ -425,7 +427,7 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
   const activate = (item: NotificationItem): void => {
     // 历史视图是只读的：不回写 readAt（已处理行不进任何徽标口径，标它没有消费点），
     // 但点击照常按 link 跳转 —— 「找回那条通知」的下一步多半就是去看它指向的东西。
-    if (!history && item.readAt == null) markRead.mutate(item.id)
+    if (!history && item.readAt == null) markRead.mutate(item)
     const link = resolveNotificationLink(item.payload)
     if (!link) return // 无 link / 未知型 → 只标已读，面板不动（design §6.4）
     onClose()
@@ -528,7 +530,7 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
           {!history && (
             <button
               type="button"
-              disabled={unread === 0 || markAllRead.isPending}
+              disabled={unread === 0}
               // 标的是**当前 tab**（All tab 才是全部）：按钮就在 tab 行上方，标掉用户看不见的
               // 另外四个类目会让「未读数没清零」变成一件说不清的事。
               onClick={() => markAllRead.mutate(category ?? undefined)}
@@ -577,6 +579,14 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
         />
       </div>
 
+      {list.isError && list.data !== undefined ? (
+        <StaleDataNotice
+          updatedAt={list.dataUpdatedAt}
+          onRetry={() => void list.refetch()}
+          className="mx-3 mt-2"
+        />
+      ) : null}
+
       <div
         ref={listRef}
         tabIndex={-1}
@@ -590,10 +600,13 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
       >
         {list.isPending ? (
           <NotificationListSkeleton />
-        ) : list.isError ? (
-          <div className="px-4 py-8 text-center text-meta text-ink-fg-3">
-            {t('notifications.error')}
-          </div>
+        ) : list.isError && list.data === undefined ? (
+          <QueryErrorState
+            title={t('notifications.error')}
+            error={list.error}
+            retryLabel={t('common.reload')}
+            onRetry={() => void list.refetch()}
+          />
         ) : items.length === 0 ? (
           <div className="min-h-[180px] flex flex-col items-center justify-center gap-2.5 p-6">
             <div className="w-11 h-11 rounded-full bg-ink-3 border border-[var(--hairline)] text-ink-fg-3 flex items-center justify-center">
@@ -634,21 +647,20 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
                     onMenuOpenChange={setMenuOpenId}
                     onActivate={activate}
                     onAction={(target, act): void => {
-                      if (!history && target.readAt == null) markRead.mutate(target.id)
+                      if (!history && target.readAt == null) markRead.mutate(target)
                       if (act.id !== 'snooze_1h') onClose()
                       executeNotificationAction(act, {
                         navigate,
-                        onSnooze1h: () =>
-                          snooze.mutate({ id: target.id, untilMs: Date.now() + 3_600_000 })
+                        onSnooze1h: () => snooze(target, Date.now() + 3_600_000)
                       })
                     }}
                     onSnooze={(target, preset) => {
                       setMenuOpenId(null)
-                      snooze.mutate({ id: target.id, untilMs: snoozeUntilMs(preset, Date.now()) })
+                      snooze(target, snoozeUntilMs(preset, Date.now()))
                     }}
                     onResolve={(target) => {
                       setMenuOpenId(null)
-                      resolve.mutate(target.id)
+                      resolve(target)
                     }}
                   />
                 ))}

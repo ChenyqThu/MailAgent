@@ -1,17 +1,26 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 
 import type { Matter, MatterResourceListItem } from '../../src/shared/api/types/matter'
 import i18n from '../../src/shared/i18n'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore } from '../../src/shared/state/toast'
 import { MatterContextTab } from '../../src/shared/components/matters/MatterContextTab'
 
 await i18n.changeLanguage('zh-CN')
 
+// 组件挂载就会读关联；不拦住的话，请求会发到本机正在运行的后端。
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
+})
+
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
   vi.unstubAllGlobals()
 })
 
@@ -84,14 +93,14 @@ describe('MatterContextTab', () => {
     )
   })
 
-  test('rejects a suggestion through the rejection-memory endpoint', async () => {
+  test('rejecting a suggestion waits for the undo window, then writes rejection memory', async () => {
     const fetchMock = vi.fn(
       async () =>
         new Response(
           JSON.stringify({
             status: 'success',
             schema_version: 1,
-            data: { matter: matter(), event_ids: [] }
+            data: { matter: matter(), event_ids: [], applied: [], skipped: [] }
           }),
           { status: 200, headers: { 'content-type': 'application/json' } }
         )
@@ -115,8 +124,11 @@ describe('MatterContextTab', () => {
     )
 
     fireEvent.click(view.getByRole('button', { name: /不相关/ }))
-    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    callTo(fetchMock, `/matters/MAT-0042/resources/${item.resource.id}/reject-suggestion`)
+    expect(
+      fetchMock.mock.calls.some((call) => String((call as unknown[])[0]).includes('/bulk'))
+    ).toBe(false)
+    flushDeferredCommits()
+    await waitFor(() => callTo(fetchMock, '/matters/MAT-0042/resource-suggestions/bulk'))
   })
 
   // 0812 D-D：右侧上下文栏已移除（与本 tab 重复），它独有的置顶入口迁到了这里。

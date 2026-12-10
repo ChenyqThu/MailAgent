@@ -636,7 +636,7 @@
       "snoozeHour": "1 小时后",
       "snoozeTomorrow": "明天早上",
       "snoozeThreeDays": "3 天后",
-      "resolve": "标记为已处理"
+      "resolve": "标为已处理"
     },
     "history": {
       "open": "已处理",
@@ -644,14 +644,21 @@
       "title": "已处理",
       "empty": {
         "title": "还没有已处理的通知",
-        "hint": "标记为已处理的通知会留在这里"
+        "hint": "标为已处理的通知会留在这里"
       }
     },
     "unreadDot": "未读",
     "recurrence": "×{count}",
     "recurrenceTitle": "同类通知已发生 {count} 次",
     "loading": "加载中…",
-    "error": "通知加载失败",
+    "error": "通知没加载出来",
+    "toast": {
+      "resolved": "已处理「{title}」",
+      "snoozed": "已推迟到 {time}",
+      "readFailed": "没能标为已读 · 已恢复未读状态",
+      "resolveFailed": "没能标为已处理 · 通知已放回列表",
+      "snoozeFailed": "没能推迟提醒 · 通知已放回列表"
+    },
     "empty": {
       "title": "没有新通知",
       "hint": "后台任务完成后会出现在这里"
@@ -726,9 +733,10 @@
     },
     "menu": {
       "trigger": "更多",
+      "dismissWithReason": "忽略并写原因…",
       "dismissReasonLabel": "忽略理由（可选）",
       "dismissReasonPlaceholder": "说明这条信号为什么现在可以先不管",
-      "dismissConfirm": "确认忽略",
+      "dismissConfirm": "忽略这条",
       "dismissBack": "返回"
     },
     "dispatch": {

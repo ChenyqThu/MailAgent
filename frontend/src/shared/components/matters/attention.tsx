@@ -65,7 +65,7 @@ export function AttentionActions({
         className={buttonClass}
       >
         <BellOff size={12} />
-        {compact ? null : t('matters.attention.snoozeShort')}
+        {compact ? null : t('matters.attention.snooze')}
       </button>
       <button
         type="button"

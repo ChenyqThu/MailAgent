@@ -7,17 +7,34 @@
  */
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 
 import type { Matter, MatterResourceListItem } from '../../src/shared/api/types/matter'
 import i18n from '../../src/shared/i18n'
-import { MatterSuggestedResourceBulkActions } from '../../src/shared/components/matters/MatterSuggestedResourceActions'
+import { useMattersApi } from '../../src/shared/components/matters/hooks'
+import {
+  MatterSuggestedResourceActions,
+  MatterSuggestedResourceBulkActions
+} from '../../src/shared/components/matters/MatterSuggestedResourceActions'
+import {
+  SUGGESTION_HIDE_SCOPE,
+  withoutRejectedSuggestions
+} from '../../src/shared/components/matters/suggestionReject'
+import {
+  __resetDeferredCommits,
+  flushDeferredCommits,
+  useDeferredHidden
+} from '../../src/shared/lib/deferredCommit'
+import { qk } from '../../src/shared/lib/queryKeys'
+import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
   vi.unstubAllGlobals()
 })
 
@@ -85,19 +102,182 @@ describe('MatterSuggestedResourceBulkActions', () => {
     })
   })
 
-  test('「全部忽略」走 reject 动作', async () => {
-    const fetchMock = stubBulk([2], 0)
-    const view = renderBulk([resource(2, true)])
+  test('「全部忽略」立刻消失、到期才提交，一次请求', async () => {
+    const server = stubServer([resource(1, false), resource(2, true), resource(3, true)])
+    const view = renderLive()
+    await waitFor(() => expect(view.getAllByRole('button', { name: /不相关/ })).toHaveLength(2))
 
     fireEvent.click(view.getByRole('button', { name: /全部忽略/ }))
+    expect(view.queryByTestId('matter-resource-suggestion-bulk')).toBeNull()
+    expect(toasts()[0]).toMatchObject({ title: '已忽略 2 条建议', ttlMs: 8000 })
+    expect(server.writes).toEqual([])
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
-      action: 'reject',
-      resource_ids: [2]
-    })
+    act(() => flushDeferredCommits())
+    await waitFor(() => expect(server.writes).toEqual([{ ids: [2, 3], version: 3 }]))
+    await settle()
+    expect(view.queryByTestId('matter-resource-suggestion-bulk')).toBeNull()
+    expect(listed(view)).toEqual([1])
+  })
+
+  test('撤销：建议放回来，一个请求都不发', async () => {
+    const server = stubServer([resource(2, true), resource(3, true)])
+    const view = renderLive()
+    await waitFor(() => expect(view.getAllByRole('button', { name: /不相关/ })).toHaveLength(2))
+
+    fireEvent.click(view.getAllByRole('button', { name: /不相关/ })[0])
+    expect(listed(view)).toEqual([3])
+    expect(toasts()[0]).toMatchObject({ title: '已忽略这条建议', detail: 'Email 2' })
+    act(() => void undoLatestToast())
+    expect(listed(view)).toEqual([2, 3])
+    act(() => flushDeferredCommits())
+    await settle()
+    expect(server.writes).toEqual([])
+  })
+
+  test('🔴 连着忽略几条之后关窗：合成一个请求，后面的不丢', async () => {
+    const server = stubServer([resource(1, true), resource(2, true), resource(3, true)])
+    const view = renderLive()
+    await waitFor(() => expect(view.getAllByRole('button', { name: /不相关/ })).toHaveLength(3))
+    fireEvent.click(view.getAllByRole('button', { name: /不相关/ })[0])
+    fireEvent.click(view.getAllByRole('button', { name: /不相关/ })[0])
+    act(() => flushDeferredCommits())
+    await waitFor(() => expect(server.writes).toEqual([{ ids: [1, 2], version: 3 }]))
+    expect(server.keepalive).toEqual([true])
+    await settle()
+    expect(listed(view)).toEqual([3])
+  })
+
+  test('窗口内又确认了关联：那条照常显示，到期说明没有忽略', async () => {
+    const server = stubServer([resource(2, true)])
+    const view = renderLive()
+    await waitFor(() => expect(view.getByRole('button', { name: /不相关/ })).toBeTruthy())
+    fireEvent.click(view.getByRole('button', { name: /不相关/ }))
+    server.items = [resource(2, false)]
+    await act(() => view.client.invalidateQueries())
+    await waitFor(() => expect(listed(view)).toEqual([2]))
+    act(() => flushDeferredCommits())
+    await waitFor(() =>
+      expect(toasts().map((toast) => toast.title)).toEqual(['有 1 条已经确认关联，没有忽略'])
+    )
+    expect(listed(view)).toEqual([2])
+  })
+
+  test('提交失败：建议放回来，说明原因', async () => {
+    const server = stubServer([resource(2, true)])
+    const view = renderLive()
+    await waitFor(() => expect(view.getByRole('button', { name: /不相关/ })).toBeTruthy())
+    fireEvent.click(view.getByRole('button', { name: /不相关/ }))
+    server.offline = true
+    act(() => flushDeferredCommits())
+    await waitFor(() =>
+      expect(toasts()[0]).toMatchObject({
+        variant: 'error',
+        title: '没能忽略资料建议 · 已放回列表',
+        detail: i18n.t('errors.network')
+      })
+    )
+    expect(listed(view)).toEqual([2])
+  })
+
+  test('忽略一条后焦点到相邻一条的同一个按钮', async () => {
+    stubServer([resource(1, true), resource(2, true)])
+    const view = renderLive()
+    await waitFor(() => expect(view.getAllByRole('button', { name: /不相关/ })).toHaveLength(2))
+    const [first, second] = view.getAllByRole('button', { name: /不相关/ })
+    first.focus()
+    fireEvent.click(first)
+    expect(document.activeElement).toBe(second)
   })
 })
+
+const toasts = () => useToastStore.getState().items
+
+/** 隐藏在提交结束后的下一个宏任务解除，等过它再断言「没有闪回来」。 */
+const settle = (): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+
+/** 与 MatterDetail 同样的数据流：列表查询 → 过滤掉撤销窗口内的建议 → 渲染。 */
+function Live(): React.ReactElement {
+  const api = useMattersApi()
+  const resources = useQuery({
+    queryKey: qk.matters.resources('MAT-0042'),
+    queryFn: () => api.listResources('MAT-0042')
+  })
+  const items = withoutRejectedSuggestions(
+    resources.data ?? [],
+    useDeferredHidden(SUGGESTION_HIDE_SCOPE)
+  )
+  return (
+    <>
+      <MatterSuggestedResourceBulkActions matter={matter()} resources={items} onChanged={vi.fn()} />
+      {items.map((item) => (
+        <div key={item.link.id} data-testid="row" data-id={item.resource.id}>
+          <MatterSuggestedResourceActions matter={matter()} item={item} onChanged={vi.fn()} />
+        </div>
+      ))}
+    </>
+  )
+}
+
+function renderLive() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+  })
+  const view = render(
+    <QueryClientProvider client={client}>
+      <Live />
+    </QueryClientProvider>
+  )
+  return Object.assign(view, { client })
+}
+
+const listed = (view: { queryAllByTestId(id: string): HTMLElement[] }): number[] =>
+  view.queryAllByTestId('row').map((row) => Number(row.dataset.id))
+
+function stubServer(items: MatterResourceListItem[]) {
+  const server = {
+    items,
+    offline: false,
+    writes: [] as Array<{ ids: number[]; version: number }>,
+    keepalive: [] as Array<boolean | undefined>
+  }
+  const ok = (data: unknown): Response =>
+    new Response(JSON.stringify({ status: 'success', schema_version: 1, data }), { status: 200 })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: unknown, init?: RequestInit) => {
+      if (!String(input).includes('/resource-suggestions/bulk')) {
+        return ok({ items: server.items })
+      }
+      if (server.offline) throw new TypeError('fetch failed')
+      const body = JSON.parse(String(init?.body)) as {
+        resource_ids: number[]
+        mutation: { expected_version: number }
+      }
+      server.writes.push({ ids: body.resource_ids, version: body.mutation.expected_version })
+      server.keepalive.push(init?.keepalive)
+      const open = new Set(
+        server.items.filter((item) => item.link.confirmed_at === null).map((i) => i.resource.id)
+      )
+      const applied = body.resource_ids.filter((id) => open.has(id))
+      const skipped = body.resource_ids
+        .filter((id) => !open.has(id))
+        .map((id) => ({ resource_id: id, reason: 'already_confirmed' }))
+      server.items = server.items.filter((item) => !applied.includes(item.resource.id))
+      return ok({
+        matter: { ...matter(), version: 4 },
+        event_ids: [1],
+        action: 'reject',
+        applied,
+        skipped,
+        counts: { applied: applied.length, skipped: skipped.length }
+      })
+    })
+  )
+  return server
+}
 
 function matter(): Matter {
   return {

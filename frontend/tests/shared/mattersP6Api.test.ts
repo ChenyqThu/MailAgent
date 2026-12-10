@@ -12,8 +12,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('Matters P6 intelligence API client', () => {
   // task 08-25 —— 关键词命中式的 `discoverResourceSuggestions` 已整条退役（端点也没了），
-  // 这条用例随之只剩三条路由。资料推荐现在只有 agent 那两条通道，不在本客户端上。
-  test('uses the create-draft, duplicate and reject-suggestion routes', async () => {
+  // 资料推荐现在只有 agent 那两条通道，不在本客户端上。
+  test('uses the create-draft and duplicate routes', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => envelope({ ok: true }))
     vi.stubGlobal('fetch', fetchMock)
     const api = createMattersApi('https://mail.example/api')
@@ -28,14 +28,9 @@ describe('Matters P6 intelligence API client', () => {
       title: 'Vendor launch',
       resources: [{ provider: 'mailagent', kind: 'thread', external_key: 'thread:abc' }]
     })
-    await api.rejectResourceSuggestion('MAT-1', 7, {
-      expectedVersion: 4,
-      reason: 'user_marked_resource_suggestion_irrelevant'
-    })
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       'https://mail.example/api/matters/create-draft',
-      'https://mail.example/api/matters/duplicate-candidates',
-      'https://mail.example/api/matters/MAT-1/resources/7/reject-suggestion'
+      'https://mail.example/api/matters/duplicate-candidates'
     ])
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
       internal_id: 42,
@@ -46,9 +41,6 @@ describe('Matters P6 intelligence API client', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({
       title: 'Vendor launch',
       resources: [{ provider: 'mailagent', kind: 'thread', external_key: 'thread:abc' }]
-    })
-    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toMatchObject({
-      mutation: { expected_version: 4, reason: 'user_marked_resource_suggestion_irrelevant' }
     })
   })
 

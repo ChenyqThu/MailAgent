@@ -100,7 +100,10 @@ export function NotificationBellBadge(): React.ReactElement {
       // 🔴 行菜单（Popmenu portal 档）挂在 <body> 上、不在面板 DOM 里：上面两道判定会把
       // 「点 Snooze」当成点在面板外 → 整个面板先关掉、菜单的 onSelect 再也跑不到。按基座
       // 自己的标记放行（`data-popmenu-portal` 由 Popmenu 在 portal 档写在栈根上）。
-      if (target instanceof Element && target.closest('[data-popmenu-portal]')) return
+      // 提示里的「撤销」同理：点它是在收回刚才的操作，面板要留着让人看到通知回来。
+      if (target instanceof Element && target.closest('[data-popmenu-portal], [data-toast-id]')) {
+        return
+      }
       setOpen(false)
     }
     const onKey = (e: KeyboardEvent): void => {

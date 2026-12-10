@@ -165,8 +165,9 @@ export interface OptimisticMutationOptions<TData, TVariables> {
   mutationFn: (variables: TVariables) => Promise<TData>
   /** 这次写入要改哪些缓存、改成什么样（通常是列表一处、详情一处）。 */
   optimistic: (variables: TVariables) => ReadonlyArray<CachePatch>
-  /** 失败提示的标题，写清哪个动作没成功。原因和下一步由 describeError 补在第二行。 */
-  errorTitle: string
+  /** 失败提示的标题，写清哪个动作没成功。原因和下一步由 describeError 补在第二行。一个
+   *  mutation 管好几种动作时传函数。 */
+  errorTitle: string | ((variables: TVariables) => string)
   /** 本领域特有的失败原因；返回 undefined 就用 describeError 的通用说法。 */
   errorDetail?: (error: Error) => string | undefined
   /** 失败提示上带「重试」，点了用同样的参数再试一次。 */
@@ -241,7 +242,10 @@ export function useOptimisticMutation<TData, TVariables = void>(
       context?.revert()
       useToastStore.getState().push({
         variant: 'error',
-        title: options.errorTitle,
+        title:
+          typeof options.errorTitle === 'function'
+            ? options.errorTitle(variables)
+            : options.errorTitle,
         detail: options.errorDetail?.(error) ?? describeError(error, t).message,
         ttlMs: 5000,
         action: options.retryable

@@ -161,7 +161,7 @@
       "hasField": "含状态字段变更",
       "sourceCount": "{count} 条带来源",
       "attentionSection": "需关注信号",
-      "attentionHint": "可解决 / 稍后 / 忽略",
+      "attentionHint": "可标为已处理、稍后提醒或忽略",
       "attentionEmpty": "没有待关注信号",
       "attentionEmptyDetail": "出现逾期、临近截止、跟进失败或健康下降时，会在这里提醒你。",
       "firstRunTitle": "还没有事项",
@@ -186,10 +186,9 @@
       "retry": "重新加载"
     },
     "attention": {
-      "resolve": "解决",
-      "snooze": "稍后提醒（3 天）",
-      "snoozeShort": "稍后",
-      "dismiss": "忽略本次",
+      "resolve": "标为已处理",
+      "snooze": "稍后提醒",
+      "dismiss": "忽略",
       "kind": {
         "wait_overdue": "等待逾期",
         "action_overdue": "行动逾期",
@@ -200,10 +199,11 @@
         "context_gap": "上下文缺口"
       },
       "toast": {
-        "resolved": "信号已解决",
+        "resolved": "已标为已处理",
         "snoozed": "已稍后提醒 · 3 天后重新出现",
-        "dismissed": "已忽略本次 · 该类信号仍会再次出现",
-        "failed": "信号操作失败"
+        "dismissed": "已忽略 · 同类情况再发生时仍会提醒",
+        "failed": "「{action}」没成功 · 这条已放回列表",
+        "superseded": "同一件事已经有一条更新的提醒，旧的这条不再恢复。"
       }
     },
     "create": {
@@ -641,9 +641,9 @@
       "update_superseded": "一条待审提案被新提案取代",
       "attention_opened": "出现了关注信号 · {kind}",
       "attention_opened_plain": "出现了一个关注信号",
-      "attention_resolved": "关注信号已解决",
-      "attention_snoozed": "把关注信号推迟到稍后",
-      "attention_dismissed": "忽略了本次关注信号",
+      "attention_resolved": "关注信号已处理",
+      "attention_snoozed": "把关注信号设为稍后提醒",
+      "attention_dismissed": "忽略了关注信号",
       "attention_reopened": "重新打开了关注信号",
       "grouped": {
         "generic": "{label} · {count} 条",
@@ -912,6 +912,9 @@
       "confirmSuggestion": "确认关联",
       "rejectSuggestion": "不相关",
       "suggestionActionFailed": "无法更新资源建议",
+      "rejectedOne": "已忽略这条建议",
+      "rejectFailed": "没能忽略资料建议 · 已放回列表",
+      "rejectSkipped": "有 {count} 条已经确认关联，没有忽略",
       "bulkPrompt": "{count} 条 Agent 建议待处置",
       "bulkConfirm": "全部确认",
       "bulkReject": "全部忽略",
@@ -1419,9 +1422,9 @@
       "update_superseded": "提案被新提案取代",
       "agent_binding_changed": "调整跟进 Agent",
       "attention_opened": "产生关注信号",
-      "attention_resolved": "信号已解决",
+      "attention_resolved": "信号已处理",
       "attention_snoozed": "信号稍后提醒",
-      "attention_dismissed": "忽略本次信号",
+      "attention_dismissed": "忽略信号",
       "attention_reopened": "信号重新打开",
       "progress_added": "记了一条进展",
       "progress_updated": "改了一条进展",
