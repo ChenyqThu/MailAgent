@@ -337,14 +337,14 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
   // 🔴 同时有 occurrence（刚看过一场会）与投影时**投影在前**：mail 专属的编辑 / 删除 /
   // RSVP / 关联邮件一个都不许漏到投影形态上。少了这条前置，「没有编辑按钮」在
   // occurrence=null 的用例里是恒绿的（那时候本来就什么都不渲染）。
-  test('matter 形态: 无编辑 / 删除 / RSVP, 有「它是投影」的说明', async () => {
+  test('matter 形态: 无编辑 / 删除 / RSVP, 说明要去哪里改', async () => {
     renderDrawer(matterEntry(), occurrence())
-    await waitFor(() => expect(screen.getByText('事项投影')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('事项排期')).toBeTruthy())
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
     expect(screen.queryByRole('button', { name: '接受' })).toBeNull()
     expect(screen.queryByText('关联邮件')).toBeNull()
-    expect(screen.getByText('这是事项的投影 —— 改时间或内容要去事项里改')).toBeTruthy()
+    expect(screen.getByText('这个日期来自事项，要改时间或内容请到事项里改')).toBeTruthy()
   })
 
   test('投影开着时按 J 换到日程 → 焦点落在新标题上, 不掉到页面上', async () => {
@@ -371,7 +371,7 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
         <EventDetailDrawer occurrence={occurrence()} onClose={() => {}} />
       </QueryClientProvider>
     )
-    await waitFor(() => expect(screen.getByText('事项投影')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('事项排期')).toBeTruthy())
 
     rerender(
       <QueryClientProvider client={qc}>
@@ -385,13 +385,13 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
     expect(screen.getByText('另一场会')).toBeTruthy()
   })
 
-  test('agent 形态: 无编辑 / 删除, 有「它是投影」的说明', async () => {
+  test('agent 形态: 无编辑 / 删除, 说明要去哪里改', async () => {
     configState.agents = [reportAgent()]
     renderDrawer(agentEntry(), occurrence())
     await waitFor(() => expect(screen.getByText('Agent 排程')).toBeTruthy())
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
-    expect(screen.getByText('这是排程的投影 —— 改时间要去 Agent 的设置里改')).toBeTruthy()
+    expect(screen.getByText('这个时刻来自 Agent 的定时设置，要改请到 Agent 的设置里改')).toBeTruthy()
   })
 })
 

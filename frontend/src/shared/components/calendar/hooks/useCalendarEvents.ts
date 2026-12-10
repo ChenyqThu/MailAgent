@@ -29,7 +29,11 @@ import { qk } from '@shared/lib/queryKeys'
 // type-only: router-instance ↔ calendar 组件间已有类型环 (CalendarToolbar 同款), 编译期擦除.
 import type { CalendarView } from '@shared/router-instance'
 import { filterOccurrencesByCalendars } from '../lib/calendar-filter'
-import { calendarErrorText, toastCalendarFailure } from '../lib/calendarErrorText'
+import {
+  calendarErrorText,
+  calendarSyncErrorText,
+  toastCalendarFailure
+} from '../lib/calendarErrorText'
 import {
   CALENDAR_HIDE_SCOPE,
   dropDeletedOccurrences,
@@ -182,8 +186,23 @@ export function useCalendarSyncTrigger(): {
   const qc = useQueryClient()
   const mut = useMutation({
     mutationFn: (opts?: SyncNowOpts) => mailApi.calendar.syncTrigger(opts ?? {}),
-    onSuccess: () => {
-      toastSuccess(t('calendar.syncTriggered', '已触发日历同步'))
+    onSuccess: (data, opts) => {
+      // 整个请求成功时，单个日历仍可能失败，原因只写在那一项里。
+      const failed = (data as { results?: Array<{ error?: string }> } | null)?.results?.find(
+        (r) => r.error
+      )?.error
+      if (failed) {
+        toastCalendarFailure({
+          title: t('calendar.syncTriggerFail', '日历同步没有成功：{cause}', {
+            cause: calendarSyncErrorText(failed, t)
+          }),
+          error: failed,
+          t,
+          onRetry: () => trigger(opts)
+        })
+      } else {
+        toastSuccess(t('calendar.syncTriggered', '日历已同步'))
+      }
       void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
       // P3 — 三源聚合窗口 (月/日/周视图 + 二级栏源树) 的 mail 源也来自刚同步的表。
       void qc.invalidateQueries({ queryKey: qk.calendar.agenda() })

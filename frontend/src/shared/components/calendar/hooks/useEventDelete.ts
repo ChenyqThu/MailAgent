@@ -38,7 +38,7 @@ export function useEventDelete(): (
 
   return useCallback(
     (occ, scope, onUndone) => {
-      const title = (occ.summary || t('calendar.shared.untitled', '未命名事件')).slice(0, 30)
+      const title = (occ.summary || t('calendar.shared.untitled', '未命名日程')).slice(0, 30)
       const originIso = occurrenceOriginIso(occ)
       const hideId = deleteHideId(occ.ical_uid, scope ?? 'series', originIso)
       const undoTitle = {

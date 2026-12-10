@@ -101,7 +101,7 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     expect(checkedOf(/Agent 日历/)).toBe('true')
     expect(container.querySelectorAll('.cal-srcgroup')).toHaveLength(3)
     expect(screen.getByText('本月没有事项排期')).toBeTruthy()
-    expect(screen.getByText('本月没有智能体排程')).toBeTruthy()
+    expect(screen.getByText('本月没有 Agent 排程')).toBeTruthy()
     expect(screen.getByText('还没有同步到任何邮箱日历')).toBeTruthy()
   })
 

@@ -840,14 +840,6 @@
   cursor: pointer;
 }
 .rec-title:hover { color: rgb(var(--c-accent)); }
-.rrule-code {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-  color: rgb(var(--ink-fg-2));
-  background: rgb(var(--ink-fg) / 0.05);
-  padding: 2px 6px;
-  border-radius: 4px;
-}
 .mono-num {
   font-family: ui-monospace, 'SF Mono', monospace;
   font-variant-numeric: tabular-nums;
@@ -1260,13 +1252,9 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
 }
 .cal-legend-swatch[data-kind='declined'] {
   background: rgb(var(--c-norm) / 0.12);
-  border: 1px solid rgb(var(--c-norm) / 0.3);
-  border-left: 3px solid rgb(var(--c-norm));
 }
 .cal-legend-swatch[data-kind='cancelled'] {
   background: rgb(var(--c-low) / 0.07);
-  border: 1px solid rgb(var(--c-low) / 0.22);
-  border-left: 3px solid rgb(var(--c-low) / 0.55);
 }
 .cal-legend-label {
   font-size: 12px;
@@ -1666,7 +1654,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   gap: 5px;
 }
 
-/* ── §11.5 副 status bar 重做 (用户向 metric + hover ℹ️ popover) ── */
+/* ── §11.5 副 status bar 重做 (用户向 metric + ℹ️ 点开的同步详情) ── */
 .statusbar {
   height: 26px;
   flex-shrink: 0;
@@ -1678,9 +1666,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   background: rgb(var(--ink-2) / 0.4);
 }
 .sb-metric {
-  font-family: ui-monospace, 'SF Mono', monospace;
   font-size: 12px;
-  letter-spacing: 0.02em;
   color: rgb(var(--ink-fg-2));
   display: flex;
   align-items: center;
@@ -1709,7 +1695,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   height: 20px;
   border-radius: 5px;
   color: rgb(var(--ink-fg-3));
-  cursor: default;
+  cursor: pointer;
   transition:
     background 0.12s cubic-bezier(0.4, 0, 0.2, 1),
     color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
@@ -1717,57 +1703,40 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   background: transparent;
   padding: 0;
 }
-.sb-info:hover, .sb-info:focus {
+.sb-info:hover, .sb-info:focus-visible, .sb-info[data-state='open'] {
   background: rgb(var(--ink-3) / 0.7);
   color: rgb(var(--ink-fg-1));
   outline: none;
 }
 .sb-pop {
-  position: absolute;
-  bottom: calc(100% + 9px);
-  right: -6px;
   width: 288px;
-  /* 主题 v3 C8/批 4: 288px 富内容悬浮面板(非微型 tooltip) 10px → --r-pop(14) */
   border-radius: var(--r-pop);
   padding: 11px 13px;
-  z-index: 80;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  /* F8 — 散装 0.14s 收编 fast(120ms) + standard 曲线 */
-  transition:
-    opacity 120ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
-  text-align: left;
-}
-.sb-info:hover .sb-pop, .sb-info:focus .sb-pop, .sb-info:focus-within .sb-pop {
-  opacity: 1;
-  transform: translateY(0);
 }
 .sb-pop-h {
   font-size: 12px;
   color: rgb(var(--ink-fg));
   font-weight: 600;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  margin-bottom: 6px;
 }
 .sb-pop-row {
   display: flex;
   justify-content: space-between;
   gap: 14px;
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
+  font-size: 12px;
   padding: 3px 0;
   color: rgb(var(--ink-fg-2));
 }
-.sb-pop-row .k { color: rgb(var(--ink-fg-3)); }
+.sb-pop-row .k { flex-shrink: 0; color: rgb(var(--ink-fg-3)); }
+.sb-pop-row.is-raw {
+  font-family: ui-monospace, 'SF Mono', monospace;
+  font-size: 11px;
+}
 .sb-pop-row .v {
   color: rgb(var(--ink-fg-1));
   font-variant-numeric: tabular-nums;
   text-align: right;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 /* ── btn-coral — toolbar primary action (e.g. [+ 新建]) ─────────── */

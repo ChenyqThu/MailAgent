@@ -115,7 +115,7 @@ function exceptionRow(): CalendarEventOccurrence {
 }
 
 function setTitle(value: string): void {
-  fireEvent.change(screen.getByPlaceholderText('事件标题'), { target: { value } })
+  fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value } })
 }
 
 function setTimes(start: string, end: string): void {

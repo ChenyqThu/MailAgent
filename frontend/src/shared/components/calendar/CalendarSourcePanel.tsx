@@ -132,13 +132,13 @@ export function CalendarSourcePanel(): React.ReactElement {
   const HINTS: Record<AgendaSource, string> = {
     mail: t('calendar.sources.mailHint', '各账户 + 团队共享'),
     matter: t('calendar.sources.matterHint', '截止日 + 行动项排期'),
-    agent: t('calendar.sources.agentHint', '智能体排程')
+    agent: t('calendar.sources.agentHint', 'Agent 排程')
   }
   // 空态说清为什么空（是「没有」还是「这个月没有」），不是一句「暂无」。
   const EMPTY: Record<AgendaSource, string> = {
     mail: t('calendar.sources.emptyMail', '还没有同步到任何邮箱日历'),
     matter: t('calendar.sources.emptyMatter', '本月没有事项排期'),
-    agent: t('calendar.sources.emptyAgent', '本月没有智能体排程')
+    agent: t('calendar.sources.emptyAgent', '本月没有 Agent 排程')
   }
 
   return (

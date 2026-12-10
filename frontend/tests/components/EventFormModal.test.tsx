@@ -115,7 +115,7 @@ afterEach(() => {
 describe('EventFormModal — create 触摸链', () => {
   test('填标题 + 创建 → eventCreate 收到 summary', async () => {
     renderModal(null)
-    fireEvent.change(screen.getByPlaceholderText('事件标题'), {
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), {
       target: { value: '测试会议' }
     })
     fireEvent.click(screen.getByText('创建'))
@@ -125,7 +125,7 @@ describe('EventFormModal — create 触摸链', () => {
 
   test('全天 toggle → eventCreate isAllDay=true (Phase 4·#2)', async () => {
     renderModal(null)
-    fireEvent.change(screen.getByPlaceholderText('事件标题'), {
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), {
       target: { value: '假期' }
     })
     fireEvent.click(screen.getByRole('checkbox')) // 全天 toggle (唯一 checkbox)
@@ -206,7 +206,7 @@ describe('EventFormModal — edit 描述回填 + dirty (阶段1·1.4 F15 数据�
 describe('EventFormModal — 保存之后', () => {
   const toast = (): ReturnType<typeof useToastStore.getState>['items'][number] =>
     useToastStore.getState().items[0]
-  const title = (): HTMLElement => screen.getByPlaceholderText('事件标题')
+  const title = (): HTMLElement => screen.getByPlaceholderText('日程标题')
 
   test('新建成功：提示带「同步中」，立即触发一次同步', async () => {
     eventCreate.mockResolvedValue({ action: 'created', calendar_name: 'Work' })
@@ -313,7 +313,7 @@ describe('EventFormModal — 新建的默认时间', () => {
 })
 
 describe('EventFormModal — 键盘', () => {
-  const title = (): HTMLElement => screen.getByPlaceholderText('事件标题')
+  const title = (): HTMLElement => screen.getByPlaceholderText('日程标题')
   const typeTitle = (): void => void fireEvent.change(title(), { target: { value: '测试会议' } })
 
   test('标题框按回车保存；输入法选字的回车不算', async () => {

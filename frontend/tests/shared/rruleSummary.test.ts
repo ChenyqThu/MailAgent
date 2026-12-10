@@ -16,6 +16,7 @@ import {
   type RRuleState
 } from '../../src/shared/components/calendar/lib/rrule'
 import {
+  describeRRule,
   rruleSummaryLabels,
   summarizeRRule
 } from '../../src/shared/components/calendar/lib/rruleSummary'
@@ -50,35 +51,35 @@ const CASES: Array<{ name: string; state: RRuleState; rrule: string; zh: string;
     state: state({ freq: 'WEEKLY', byday: ['MO', 'WE'] }),
     rrule: 'FREQ=WEEKLY;BYDAY=MO,WE',
     zh: '每周一、三',
-    en: 'Every week(s) on Mon, Wed'
+    en: 'Every week on Mon, Wed'
   },
   {
     name: '周多日 · COUNT 结束',
     state: state({ freq: 'WEEKLY', byday: ['MO', 'WE'], end: 'count', count: 10 }),
     rrule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10',
     zh: '每周一、三，共 10 次',
-    en: 'Every week(s) on Mon, Wed, 10 times'
+    en: 'Every week on Mon, Wed, 10 times'
   },
   {
     name: '每天 · UNTIL 结束',
     state: state({ freq: 'DAILY', end: 'until', until: '2026-12-31' }),
     rrule: 'FREQ=DAILY;UNTIL=20261231T235959Z',
     zh: '每天，到 2026-12-31 止',
-    en: 'Every day(s), until 2026-12-31'
+    en: 'Every day, until 2026-12-31'
   },
   {
     name: '每 3 月 · 无结束',
     state: state({ freq: 'MONTHLY', interval: 3 }),
     rrule: 'FREQ=MONTHLY;INTERVAL=3',
-    zh: '每 3 月',
-    en: 'Every 3 month(s)'
+    zh: '每 3 个月',
+    en: 'Every 3 months'
   },
   {
     name: '每 2 周多日（interval>1 换一句，免得读成「每两个周二」）',
     state: state({ freq: 'WEEKLY', interval: 2, byday: ['TU', 'TH'] }),
     rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH',
     zh: '每 2 周的二、四',
-    en: 'Every 2 week(s) on Tue, Thu'
+    en: 'Every 2 weeks on Tue, Thu'
   }
 ]
 
@@ -115,5 +116,23 @@ describe('回显的边角', () => {
 
   test('UNTIL 没填日期时不说半句', () => {
     expect(summarizeRRule(state({ freq: 'DAILY', end: 'until', until: '' }), ZH)).toBe('每天')
+  })
+})
+
+describe('只读展示：编辑器表达不了的规则不硬翻', () => {
+  const zh = (rrule: string): string => describeRRule(rrule, (_key, dflt) => dflt)
+  test.each([
+    ['FREQ=WEEKLY;BYDAY=MO,WE', '每周一、三'],
+    ['FREQ=MONTHLY;BYDAY=2TU', '每月'],
+    ['FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2', '每月'],
+    ['FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1', '每年'],
+    // 说成「每天」「每月」就错了的
+    ['FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR', '自定义重复'],
+    ['FREQ=MONTHLY;BYDAY=1TU,3TU', '自定义重复'],
+    ['FREQ=MONTHLY;BYDAY=TU', '自定义重复'],
+    ['FREQ=WEEKLY;BYDAY=MO;BYMONTH=9', '自定义重复'],
+    ['FREQ=HOURLY;INTERVAL=6', '自定义重复']
+  ])('%s → %s', (rrule, text) => {
+    expect(zh(rrule)).toBe(text)
   })
 })

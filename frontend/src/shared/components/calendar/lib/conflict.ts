@@ -1,8 +1,8 @@
 // task 08-27 P5 —— 日程时间冲突判定的**唯一口径**。
 //
-// 消费方四处 (日视图 / 周视图 = TimelineView 一份, 议程行, 事件详情抽屉) 一律
-// 从这里取判据, 不许在各自文件里再写一遍 —— 三处口径分叉 = 同一场会在块上有标
-// 在抽屉里没有。
+// 消费方五处 (日视图 / 周视图 = TimelineView 一份, 议程行, 事件详情抽屉, 邮件里的
+// 邀请卡) 一律从这里取判据, 不许在各自文件里再写一遍 —— 口径分叉 = 同一场会在
+// 块上有标在抽屉里没有。
 //
 // 判据 (已拍板, 不许在消费方放宽或收紧):
 //   - **只算 mail↔mail**: 三源里只有邮箱日程是「时段」(endIso 非空); 事项截止
@@ -15,11 +15,6 @@
 //     然占着。
 //   - **全天 / 跨天不参与**: 它跟当天一切都相交, 算进去等于每天都「冲突」。判据
 //     与 splitTimelineEntries 的 bands 一致 (allDay || 跨本地日)。
-//
-// ⚠️ 邮件详情邀请卡的「当日冲突 chip」(MeetingInviteCard.tsx:188-199 的内联谓词)
-// **没有**迁进这个单源, 它的判据比这里宽: 只排 CANCELLED, 不排 DECLINED, 也不排
-// 全天 / 跨天。迁移记为后续项 —— 在那之前两处不是同一把尺子, 同一场会在邀请卡上
-// 的 chip 与日程视图里的冲突标可能不一致。
 //
 // 纯函数 + 零 hooks import 链 (对齐 agendaLayout.ts / monthGrid.ts 惯例), node
 // 环境直接单测。
@@ -69,15 +64,32 @@ export function candidateFromEntry(
   return { id: entry.id, title: entry.title, startMs, endMs }
 }
 
-/** occurrence → 候选 (抽屉侧: 那里只有 occurrence, 没有 AgendaEntry)。 */
-export function candidateFromOccurrence(occ: CalendarEventOccurrence): ConflictCandidate | null {
-  if (occ.is_all_day) return null
-  if (!occupiesTime(occ.status, occ.response_status)) return null
-  const startMs = Date.parse(occ.occurrence_start_iso)
-  const endMs = Date.parse(occ.occurrence_end_iso)
+/** 一段起止 → 候选 (邀请卡侧: 还没同步进日历时只有时间)。全天 / 跨天 / 时间读不出来的是 null。 */
+export function candidateFromSpan(span: {
+  id: string
+  title: string
+  startIso: string
+  endIso: string
+  isAllDay: boolean
+}): ConflictCandidate | null {
+  if (span.isAllDay) return null
+  const startMs = Date.parse(span.startIso)
+  const endMs = Date.parse(span.endIso)
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null
   if (spansLocalDays(startMs, endMs)) return null
-  return { id: occurrenceKey(occ), title: occ.summary, startMs, endMs }
+  return { id: span.id, title: span.title, startMs, endMs }
+}
+
+/** occurrence → 候选 (抽屉侧: 那里只有 occurrence, 没有 AgendaEntry)。 */
+export function candidateFromOccurrence(occ: CalendarEventOccurrence): ConflictCandidate | null {
+  if (!occupiesTime(occ.status, occ.response_status)) return null
+  return candidateFromSpan({
+    id: occurrenceKey(occ),
+    title: occ.summary,
+    startIso: occ.occurrence_start_iso,
+    endIso: occ.occurrence_end_iso,
+    isAllDay: occ.is_all_day
+  })
 }
 
 /** 严格半开区间相交。 */

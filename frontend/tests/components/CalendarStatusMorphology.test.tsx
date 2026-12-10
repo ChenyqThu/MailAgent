@@ -154,6 +154,41 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     expect(blocks[1].getAttribute('data-status')).toBe('CANCELLED')
   })
 
+  test.each([
+    ['待回复', { response_status: 'NEEDS-ACTION' }],
+    ['暂定', { response_status: 'TENTATIVE' }],
+    ['已拒绝', { response_status: 'DECLINED' }],
+    ['已取消', { status: 'CANCELLED', response_status: 'NEEDS-ACTION' }]
+  ])('EventBlock：「%s」写进悬停说明和可访问名称，块上有图标', (text, over) => {
+    const start = todayIso(10)
+    const event = makeOccurrence({
+      ...over,
+      summary: '周会',
+      occurrence_start_iso: start,
+      occurrence_end_iso: todayIso(11)
+    })
+    const { container } = render(<EventBlock event={event} topPx={0} heightPx={48} />)
+    const block = screen.getByRole('button', { name: `周会 · 10:00 – 11:00 · ${text}` })
+    expect(block.getAttribute('title')).toContain(text)
+    expect(container.querySelector('.cal-resp-mark')).toBeTruthy()
+  })
+
+  test('EventBlock：已接受的不加状态；地点和冲突数读得到', () => {
+    const event = makeOccurrence({
+      summary: '周会',
+      location: '会议室 A',
+      occurrence_start_iso: todayIso(10),
+      occurrence_end_iso: todayIso(11)
+    })
+    const { container } = render(
+      <EventBlock event={event} topPx={0} heightPx={48} conflictCount={2} />
+    )
+    expect(
+      screen.getByRole('button', { name: '周会 · 10:00 – 11:00 · 会议室 A · 与 2 场日程重叠' })
+    ).toBeTruthy()
+    expect(container.querySelector('.cal-resp-mark')).toBeNull()
+  })
+
   test('AgendaView 行 — data-resp/data-status + ag-bar/ag-title 结构', () => {
     // P4d 起日程视图也走 agenda 三源主数据 — 状态同样靠同窗口 events 缓存解析回
     // occurrence, 解析链断了这两个 attr 就整体消失。
@@ -203,6 +238,8 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     const rows = container.querySelectorAll('.ag-row')
     expect(rows).toHaveLength(2)
     expect(rows[0].getAttribute('data-resp')).toBe('TENTATIVE')
+    expect(rows[0].getAttribute('title')).toBe('状态形态样本 · 暂定')
+    expect(rows[1].getAttribute('title')).toBe('被取消的会 · 已取消')
     expect(rows[0].querySelector('.ag-bar')).toBeTruthy()
     expect(rows[1].getAttribute('data-status')).toBe('CANCELLED')
     expect(rows[1].querySelector('.ag-title')).toBeTruthy()
@@ -283,6 +320,6 @@ describe('CalendarStatusLegend (F3 图例)', () => {
     expect(screen.getByText('已拒绝')).toBeTruthy()
     expect(screen.getByText('已取消')).toBeTruthy()
     // 入口按钮可聚焦 (tip :focus-within 键盘可达)
-    expect(container.querySelector('.cal-legend button[aria-label="事件状态图例"]')).toBeTruthy()
+    expect(container.querySelector('.cal-legend button[aria-label="日程状态图例"]')).toBeTruthy()
   })
 })

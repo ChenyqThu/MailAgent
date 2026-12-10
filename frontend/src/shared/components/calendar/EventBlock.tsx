@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next'
 import type { CalendarEventOccurrence } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { ConflictMark } from './ConflictMark'
+import { RespMark } from './RespMark'
+import { respStateOf, respStateText } from './lib/respState'
 import { shortTime } from './lib/format'
 import { extractMeetingLink, openMeetingLink } from './lib/meeting-link'
 import { useEventDrag } from './hooks/useEventDrag'
@@ -69,7 +71,7 @@ export function EventBlock({
   timeOverride = null
 }: EventBlockProps): React.ReactElement {
   const { t } = useTranslation()
-  const untitled = t('calendar.shared.untitled', '未命名事件')
+  const untitled = t('calendar.shared.untitled', '未命名日程')
   // 乐观 override 期内, 显示与拖拽基准都以 override 为准 —— 屏幕上看到的时间
   // 就是再拖一次的起点, 也是提交出去的绝对时间.
   const startIso = timeOverride?.startIso ?? event.occurrence_start_iso
@@ -96,7 +98,15 @@ export function EventBlock({
   const joinLink = extractMeetingLink({ url: event.url, location: event.location })
   const startTxt = shortTime(startIso)
   const endTxt = shortTime(endIso)
-  const titleAttr = `${event.summary || untitled}\n${startTxt} – ${endTxt}${event.location ? '\n' + event.location : ''}`
+  const resp = respStateOf(event)
+  const facts = [
+    event.summary || untitled,
+    `${startTxt} – ${endTxt}`,
+    event.location,
+    conflictCount > 0 &&
+      t('calendar.invite.conflictCount', '与 {n} 场日程重叠', { n: conflictCount }),
+    resp && respStateText(resp, t)
+  ].filter(Boolean)
 
   return (
     // 2.5 — 根从 <button> 改 <div role="button"> (EmailRow 同款): Join 需要
@@ -128,7 +138,8 @@ export function EventBlock({
           onClick?.()
         }
       }}
-      title={titleAttr}
+      title={facts.join('\n')}
+      aria-label={facts.join(' · ')}
     >
       <div className="e-time">
         <span>
@@ -137,6 +148,7 @@ export function EventBlock({
             : startTxt}
         </span>
         {conflictCount > 0 && <ConflictMark count={conflictCount} />}
+        {resp && <RespMark state={resp} />}
         {meeting && <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />}
       </div>
       <div
@@ -160,7 +172,7 @@ export function EventBlock({
           aria-label={t('calendar.join.button', '加入会议')}
         >
           <Video size={10} strokeWidth={2.4} aria-hidden />
-          {t('calendar.join.short', 'Join')}
+          {t('calendar.join.short', '入会')}
         </button>
       )}
       {onReschedule && (

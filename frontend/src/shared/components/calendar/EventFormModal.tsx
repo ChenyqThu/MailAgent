@@ -36,6 +36,7 @@ import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { Checkbox } from '@shared/components/ui/checkbox'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { qk } from '@shared/lib/queryKeys'
 import { dropOverrideAtStart, useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { toastSuccess } from '@shared/state/toast'
@@ -598,7 +599,7 @@ export function EventFormModal({
     const handle = (e: KeyboardEvent): void => {
       if (e.key === 'Tab' && modalRef.current) {
         const focusables = modalRef.current.querySelectorAll<HTMLElement>(
-          'button,input,textarea,[tabindex]:not([tabindex="-1"])'
+          'button,input,select,textarea,[tabindex]:not([tabindex="-1"])'
         )
         const list = Array.from(focusables).filter(
           (el) => !el.hasAttribute('disabled') && el.offsetParent !== null
@@ -645,8 +646,8 @@ export function EventFormModal({
           <span className="efm-accent" aria-hidden />
           <h2 id="efm-title" className="efm-title">
             {isEdit
-              ? t('calendar.form.titleEdit', '编辑事件')
-              : t('calendar.form.titleCreate', '新建事件')}
+              ? t('calendar.form.titleEdit', '编辑日程')
+              : t('calendar.form.titleCreate', '新建日程')}
           </h2>
           <button
             type="button"
@@ -680,7 +681,7 @@ export function EventFormModal({
                 e.preventDefault()
                 handleSubmit()
               }}
-              placeholder={t('calendar.form.placeholderTitle', '事件标题')}
+              placeholder={t('calendar.form.placeholderTitle', '日程标题')}
               autoComplete="off"
               aria-required
               aria-invalid={errTitle || undefined}
@@ -688,7 +689,7 @@ export function EventFormModal({
             />
             <div className={cn('ef-err', errTitle && 'show')} role="alert">
               <AlertCircle size={13} strokeWidth={2} />
-              <span>{t('calendar.form.errTitle', '请输入事件标题')}</span>
+              <span>{t('calendar.form.errTitle', '请输入日程标题')}</span>
             </div>
           </div>
 
@@ -773,7 +774,7 @@ export function EventFormModal({
                 <div className="mt-1.5 text-meta text-ink-fg-3">
                   {t(
                     'calendar.form.calendarEditLocked',
-                    '换日历等于删掉再建一次，事件会换个身份、与会者的回执也跟着丢。要换日历请新建一个事件。'
+                    '换日历等于删掉再建一次，与会者已经给的回复会丢。要换日历，请新建一个日程。'
                   )}
                 </div>
               )}
@@ -861,13 +862,11 @@ export function EventFormModal({
         </div>
 
         {isEdit && occurrence && (
-          <div
-            className="px-5 pb-3 text-[11px] text-ink-fg-3 font-mono break-all"
-            aria-label={t('calendar.form.uidAria', '事件 UID')}
-          >
-            UID: {occurrence.ical_uid.slice(0, 64)}
-            {occurrence.ical_uid.length > 64 ? '…' : ''}
-          </div>
+          <Disclosure className="px-5 pb-3" title={t('calendar.drawer.techDetails', '技术详情')}>
+            <div className="text-[11px] text-ink-fg-3 font-mono break-all">
+              UID: {occurrence.ical_uid}
+            </div>
+          </Disclosure>
         )}
       </div>
 
@@ -884,7 +883,7 @@ export function EventFormModal({
             : allSeriesBlocked
               ? t(
                   'calendar.form.recurrenceScope.allSeriesNoMaster',
-                  '还没读到这个系列的主事件，暂时不能改整个系列的时间。'
+                  '还没读到这个系列的重复设置，暂时不能改整个系列的时间。'
                 )
               : t('calendar.form.recurrenceScope.allSeriesHint', '每一场都改成这里填的内容和时刻。')
         }

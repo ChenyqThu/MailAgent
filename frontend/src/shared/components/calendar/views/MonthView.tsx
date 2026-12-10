@@ -339,7 +339,7 @@ export function MonthView({
           <div className="mp-head">
             <span>{renderPop.dayLabel}</span>
             <span className="mp-date">
-              {t('calendar.view.month.popEventCount', '{n} 个事件', { n: renderPop.items.length })}
+              {t('calendar.view.month.popEventCount', '{n} 个日程', { n: renderPop.items.length })}
             </span>
           </div>
           <div className="space-y-1">

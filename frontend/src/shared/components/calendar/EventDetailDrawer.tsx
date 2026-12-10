@@ -47,10 +47,16 @@ import { RecurrenceScopeDialog } from './RecurrenceScopeDialog'
 import { RsvpButtons } from './RsvpButtons'
 import { calendarCapabilities } from './lib/capabilities'
 import { candidateFromOccurrence, conflictsFor, type ConflictCandidate } from './lib/conflict'
-import { canRsvpFor } from './lib/rsvp'
+import { canRsvpFor, normalizeEmail } from './lib/rsvp'
+import { describeRRule } from './lib/rruleSummary'
 
 const caps = calendarCapabilities()
-import { extractMeetingLink, MEETING_PROVIDER_LABEL, openMeetingLink } from './lib/meeting-link'
+import {
+  extractMeetingLink,
+  isJoinTime,
+  MEETING_PROVIDER_LABEL,
+  openMeetingLink
+} from './lib/meeting-link'
 import { useCalendarEvent } from './hooks/useCalendarEvents'
 import { calendarKeysYield } from './hooks/useCalendarShortcuts'
 import { useEventDelete } from './hooks/useEventDelete'
@@ -58,6 +64,7 @@ import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurr
 import { displayOccurrence, type RecurrenceScope } from './lib/pendingWrites'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useActiveEmail } from '@shared/state/active-email'
 import { startChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
@@ -73,6 +80,7 @@ import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { Drawer } from '@shared/components/ui/drawer'
 import { qk } from '@shared/lib/queryKeys'
 import { pad, shortTime } from './lib/format'
@@ -87,6 +95,12 @@ import { CALENDAR_UNDO_MS } from '@shared/state/calendar-undo'
 // hex 字面量定义（非 UI token 滥用），规则豁免。
 // eslint-disable-next-line mailagent/no-raw-hex
 const ATT_HUES = ['#6FA8DC', '#B58CDB', '#E89B4A', '#5DBA8C', '#E5634F', '#DB5B7C']
+
+/** 两次换场间隔短于这个数就算连着换。 */
+const RAPID_SWITCH_MS = 400
+
+const AI_BUTTON =
+  'inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-1.5 text-aux font-medium text-ink-fg transition-colors hover:bg-ink-3'
 
 interface Props {
   /** Null = 关闭抽屉. 抽屉永远 mount 走 CSS transition, occurrence 控制 .open. */
@@ -107,13 +121,14 @@ interface Props {
 function formatRange(t: TFunction, startIso: string, endIso: string, isAllDay: boolean): string {
   const s = new Date(startIso)
   const e = new Date(endIso)
-  const dateStr = `${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`
   if (isAllDay) {
     const allDayLabel = t('calendar.shared.allDay', '全天')
     const days = Math.round((e.getTime() - s.getTime()) / 86400_000)
     const span = days > 1 ? ` ${t('calendar.drawer.spanDays', '· 跨 {n} 天', { n: days })}` : ''
-    return `${dateStr} ${allDayLabel}${span}`
+    // 全天日程存的是日期（UTC 零点），换算成本地时间会差一天。
+    return `${startIso.slice(0, 10)} ${allDayLabel}${span}`
   }
+  const dateStr = `${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`
   const t1 = `${pad(s.getHours())}:${pad(s.getMinutes())}`
   const t2 = `${pad(e.getHours())}:${pad(e.getMinutes())}`
   return `${dateStr}  ${t1} → ${t2}`
@@ -331,6 +346,48 @@ export function EventDetailDrawer({
     occurrence?.location?.toLowerCase().includes('teams.microsoft.com')
   )
 
+  const nowMs = useNowTick()
+  const joinNow = meetingLink && occurrence && isJoinTime(occurrence, nowMs) ? meetingLink : null
+  const started =
+    !!occurrence &&
+    nowMs >=
+      (occurrence.is_all_day
+        ? new Date(`${occurrence.occurrence_start_iso.slice(0, 10)}T00:00`).getTime()
+        : Date.parse(occurrence.occurrence_start_iso))
+
+  const askAi = (kind: 'followUp' | 'prep'): void => {
+    if (!occurrence) return
+    const facts = {
+      title: occurrence.summary || t('calendar.shared.untitled', '未命名日程'),
+      time: formatRange(
+        t,
+        occurrence.occurrence_start_iso,
+        occurrence.occurrence_end_iso,
+        occurrence.is_all_day
+      ),
+      organizer: occurrence.organizer
+        ? t('calendar.drawer.aiPrompt.organizer', '，组织者：{name}', {
+            name: normalizeEmail(occurrence.organizer)
+          })
+        : ''
+    }
+    useAIChatPanel.getState().setMode('sidebar')
+    startChatWithPrompt(
+      kind === 'followUp'
+        ? t(
+            'calendar.drawer.aiPrompt.followUp',
+            '请结合日历里的会议「{title}」（时间：{time}{organizer}）和相关邮件，帮我整理当前情况和下一步跟进建议。',
+            facts
+          )
+        : t(
+            'calendar.drawer.aiPrompt.prep',
+            '请为即将开始的会议「{title}」（时间：{time}{organizer}）做会前准备：查找相关历史邮件和待办，按「会议背景 / 相关邮件要点 / 未决问题 / 建议准备事项」四部分简要输出。',
+            facts
+          ),
+      sourceEmail?.internal_id ?? null
+    )
+  }
+
   // 当前 response_status (用于 RSVP button .sel 高亮 + label "待回复" 提示)
   const myResp = (occurrence?.response_status || '').toUpperCase()
   const isNeedsAction = myResp === 'NEEDS-ACTION'
@@ -367,8 +424,10 @@ export function EventDetailDrawer({
     }
   }, [open, projection, getReturnFocus])
 
-  // 抽屉开着换了一场：内容淡入；原来有焦点的按钮如果不在了，焦点收回标题，键盘不会掉到页面上。
+  // 抽屉开着换了一场：从头看起，内容淡入（按住 J / K 连着换时不淡，免得一直闪）；原来有焦点的按钮如果不在了，焦点收回标题，键盘不会掉到页面上。
   const contentRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const lastSwitchMs = useRef(0)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const reduceMotion = useReducedMotion()
   const shownKey = projection ? null : occKey
@@ -380,7 +439,16 @@ export function EventDetailDrawer({
       prevShownKey.current = shownKey
       if (!changed || shownKey === null) return
       if (document.activeElement === document.body) titleRef.current?.focus({ preventScroll: true })
-      if (!switched || reduceMotion || !contentRef.current) return
+      if (bodyRef.current) bodyRef.current.scrollTop = 0
+      const now = performance.now()
+      const rapid = now - lastSwitchMs.current < RAPID_SWITCH_MS
+      lastSwitchMs.current = now
+      if (!switched || !contentRef.current) return
+      if (reduceMotion || rapid) {
+        gsap.killTweensOf(contentRef.current)
+        gsap.set(contentRef.current, { opacity: 1 })
+        return
+      }
       gsap.fromTo(
         contentRef.current,
         { opacity: 0 },
@@ -415,7 +483,7 @@ export function EventDetailDrawer({
         open={open}
         onOpenChange={(nextOpen) => !nextOpen && closeAll()}
         ariaLabel={
-          projection?.title || occurrence?.summary || t('calendar.drawer.ariaFallback', '事件详情')
+          projection?.title || occurrence?.summary || t('calendar.drawer.ariaFallback', '日程详情')
         }
         width={420}
         returnFocusRef={returnFocusRef}
@@ -448,7 +516,7 @@ export function EventDetailDrawer({
                 >
                   {occurrence.summary || (
                     <span className="empty-field">
-                      {t('calendar.shared.untitled', '未命名事件')}
+                      {t('calendar.shared.untitled', '未命名日程')}
                     </span>
                   )}
                 </h2>
@@ -464,7 +532,7 @@ export function EventDetailDrawer({
               </button>
             </div>
 
-            <div className="dw-body scrollbar-thin">
+            <div ref={bodyRef} className="dw-body scrollbar-thin">
               <MetaRow label={t('calendar.drawer.meta.time', '时间')}>
                 <span className="meta-v mono">
                   {formatRange(
@@ -495,7 +563,7 @@ export function EventDetailDrawer({
                           {shortTime(new Date(c.startMs).toISOString())}–
                           {shortTime(new Date(c.endMs).toISOString())}
                         </span>{' '}
-                        {c.title || t('calendar.shared.untitled', '未命名事件')}
+                        {c.title || t('calendar.shared.untitled', '未命名日程')}
                       </div>
                     ))}
                   </div>
@@ -571,7 +639,7 @@ export function EventDetailDrawer({
                   icon={<Video size={13} strokeWidth={2} />}
                   label={t('calendar.drawer.meta.meetingLink', '会议链接')}
                 >
-                  {meetingLink && (
+                  {meetingLink && !joinNow && (
                     <button
                       type="button"
                       className="cal-join-btn"
@@ -605,6 +673,8 @@ export function EventDetailDrawer({
                         {t('calendar.drawer.teamsMeeting', 'Teams 会议')}
                       </span>
                     </span>
+                  ) : joinNow ? (
+                    <span>{MEETING_PROVIDER_LABEL[joinNow.provider]}</span>
                   ) : null}
                 </MetaRow>
               )}
@@ -655,7 +725,7 @@ export function EventDetailDrawer({
                 </MetaRow>
               ) : ownDetail?.rrule ? (
                 <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
-                  <code className="rrule-code">{ownDetail.rrule}</code>
+                  <span title={ownDetail.rrule}>{describeRRule(ownDetail.rrule, t)}</span>
                 </MetaRow>
               ) : null}
 
@@ -675,47 +745,26 @@ export function EventDetailDrawer({
                 阶段 3 (#11) — 能力表门控: owner 编辑/删除区走 caps.write,
                 attendee RSVP 区走 caps.rsvp (写端点就绪后两端 true). */}
             <div className="dw-foot">
-              <div className="mb-2.5 flex items-center gap-2">
+              {joinNow && (
                 <button
                   type="button"
-                  onClick={(): void => {
-                    const title = occurrence.summary || t('calendar.shared.untitled', '未命名事件')
-                    const org = occurrence.organizer ? `（组织者：${occurrence.organizer}）` : ''
-                    useAIChatPanel.getState().setMode('sidebar')
-                    startChatWithPrompt(
-                      `请结合日历事件「${title}」（时间：${occurrence.occurrence_start_iso}${org}）及相关邮件，帮我整理当前上下文与下一步跟进建议。`,
-                      sourceEmail?.internal_id ?? null
-                    )
-                  }}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-1.5 text-aux font-medium text-ink-fg transition-colors hover:bg-ink-3"
+                  className="cal-join-btn w-full justify-center"
+                  onClick={() => openMeetingLink(joinNow)}
+                  title={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
+                    p: MEETING_PROVIDER_LABEL[joinNow.provider]
+                  })}
                 >
-                  <Sparkles size={13} strokeWidth={2} className="text-coral" />
-                  <span>{t('calendar.drawer.aiFollowUp', 'AI 跟进此会')}</span>
+                  <Video size={13} strokeWidth={2.2} />
+                  {t('calendar.join.button', '加入会议')}
                 </button>
-                <button
-                  type="button"
-                  onClick={(): void => {
-                    const title = occurrence.summary || t('calendar.shared.untitled', '未命名事件')
-                    const org = occurrence.organizer ? `（组织者：${occurrence.organizer}）` : ''
-                    useAIChatPanel.getState().setMode('sidebar')
-                    startChatWithPrompt(
-                      `请为即将开始的会议「${title}」（时间：${occurrence.occurrence_start_iso}${org}）执行会前准备：检索相关历史邮件与待办，按「会议背景 / 相关邮件要点 / 未决问题 / 建议准备事项」四部分简明输出。`,
-                      sourceEmail?.internal_id ?? null
-                    )
-                  }}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--r-ctl)] border border-coral/35 bg-coral/12 px-3 py-1.5 text-aux font-medium text-coral transition-colors hover:bg-coral/18"
-                >
-                  <Sparkles size={13} strokeWidth={2} />
-                  <span>{t('calendar.drawer.meetingPrep', '会前准备')}</span>
-                </button>
-              </div>
+              )}
               {isOwner
                 ? caps.write && (
                     /* owner: 单行 [编辑.btn-op.edit] [删除.btn-op.delete] */
                     <div className="owner-ops-row">
                       <button
                         type="button"
-                        className="btn-op edit"
+                        className={cn('btn-op', !joinNow && 'edit')}
                         disabled={seriesUnknown}
                         onClick={openEdit}
                         title={
@@ -725,7 +774,10 @@ export function EventDetailDrawer({
                                 '还没读到这场日程的完整信息，暂时不能编辑'
                               )
                             : shortcutHint(
-                                t('calendar.drawer.ops.editTitle', '编辑这个日程'),
+                                t(
+                                  'calendar.drawer.ops.editTitle',
+                                  '编辑这个日程，保存后同步到 Exchange'
+                                ),
                                 'calEditEvent'
                               )
                         }
@@ -809,13 +861,34 @@ export function EventDetailDrawer({
                     </>
                   )}
 
-              <div className="fm">
-                UID: {occurrence.ical_uid}
-                <br />
-                {t('calendar.drawer.sourceLabel', '源')}: {occurrence.source}
-                {occurrence.is_recurrence_instance &&
-                  ' · ' + t('calendar.drawer.rruleInstance', 'RRULE 实例')}
+              <div className="mt-2.5 flex items-center gap-2">
+                <button type="button" onClick={() => askAi('followUp')} className={AI_BUTTON}>
+                  <Sparkles size={13} strokeWidth={2} />
+                  <span>{t('calendar.drawer.aiFollowUp', 'AI 跟进这场会')}</span>
+                </button>
+                {!started && (
+                  <button type="button" onClick={() => askAi('prep')} className={AI_BUTTON}>
+                    <Sparkles size={13} strokeWidth={2} />
+                    <span>{t('calendar.drawer.meetingPrep', '会前准备')}</span>
+                  </button>
+                )}
               </div>
+
+              <Disclosure className="mt-2.5" title={t('calendar.drawer.techDetails', '技术详情')}>
+                <div className="fm">
+                  UID: {occurrence.ical_uid}
+                  <br />
+                  {t('calendar.drawer.sourceLabel', '来源')}: {occurrence.source}
+                  {occurrence.is_recurrence_instance &&
+                    ' · ' + t('calendar.drawer.rruleInstance', '周期会议中的一场')}
+                  {ownDetail?.rrule && (
+                    <>
+                      <br />
+                      {ownDetail.rrule}
+                    </>
+                  )}
+                </div>
+              </Disclosure>
             </div>
           </div>
         )}

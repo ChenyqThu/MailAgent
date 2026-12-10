@@ -26,6 +26,8 @@ import { extractMeetingLink, MEETING_PROVIDER_LABEL, openMeetingLink } from '../
 import { agendaSrc, resolveMailOccurrence } from '../lib/agendaLayout'
 import { buildAgendaSections, type AgendaRow } from '../lib/agendaList'
 import { ConflictMark } from '../ConflictMark'
+import { RespMark } from '../RespMark'
+import { respStateOf, respStateText } from '../lib/respState'
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
 import { shortTime } from '../lib/format'
 import { isAgendaEntrySelected } from '../lib/monthGrid'
@@ -126,7 +128,7 @@ export function AgendaView({
   )
 
   const allDayLabel = t('calendar.shared.allDay', '全天')
-  const untitled = t('calendar.shared.untitled', '未命名事件')
+  const untitled = t('calendar.shared.untitled', '未命名日程')
 
   if (isLoading) {
     return (
@@ -224,6 +226,8 @@ export function AgendaView({
                 occ?.location && !occ.location.toLowerCase().includes('teams.microsoft.com')
               const tag = sourceTag(t, entry)
               const conflictCount = conflicts.get(entry.id) ?? 0
+              const resp = respStateOf(occ)
+              const respText = resp && respStateText(resp, t)
               return (
                 // 2.5 — 行根从 <button> 改 <div role="button"> (EmailRow 同款):
                 // 行尾 Join 是真 <button>, 嵌套 button 非法.
@@ -245,7 +249,7 @@ export function AgendaView({
                       handleEntryClick(entry)
                     }
                   }}
-                  title={entry.title || untitled}
+                  title={[entry.title || untitled, respText].filter(Boolean).join(' · ')}
                 >
                   <div className="ag-time">{timeLabel(row)}</div>
                   <div className="ag-main">
@@ -255,6 +259,12 @@ export function AgendaView({
                     </span>
                     {tag && <span className="ag-tag">{tag}</span>}
                     {conflictCount > 0 && <ConflictMark count={conflictCount} />}
+                    {resp && (
+                      <>
+                        <RespMark state={resp} />
+                        <span className="sr-only">{respText}</span>
+                      </>
+                    )}
                     {occ && hasMeetingLink(occ) && (
                       <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />
                     )}
@@ -272,7 +282,7 @@ export function AgendaView({
                         })}
                       >
                         <Video size={10} strokeWidth={2.4} aria-hidden />
-                        {t('calendar.join.short', 'Join')}
+                        {t('calendar.join.short', '入会')}
                       </button>
                     )}
                   </div>

@@ -1,5 +1,5 @@
 // 视觉复刻 mockup-calendar.html §recurring (2026-05-23) —
-// Sprint 6 老的"运维型表格"视图, 改用 .rec-table / .rec-title / .rrule-code /
+// Sprint 6 老的"运维型表格"视图, 改用 .rec-table / .rec-title /
 // .mono-num class. Toolbar 已接管标题, 这里只留范围 chip + 扫描按钮 + 表.
 
 import { useState } from 'react'
@@ -10,21 +10,23 @@ import { Calendar as CalendarIcon, RefreshCw } from 'lucide-react'
 import type { RecurringInviteItem } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { CalendarQueryError } from './CalendarQueryError'
 import { calendarCapabilities } from './lib/capabilities'
+import { describeRRule } from './lib/rruleSummary'
 
 const caps = calendarCapabilities()
 
-const RANGES: Array<{ label: string; offsetDays: number }> = [
-  { label: '30d', offsetDays: 30 },
-  { label: '90d', offsetDays: 90 },
-  { label: '180d', offsetDays: 180 },
-  { label: '1y', offsetDays: 365 }
-]
+const RANGES = [
+  { key: 'days30', offsetDays: 30 },
+  { key: 'days90', offsetDays: 90 },
+  { key: 'halfYear', offsetDays: 180 },
+  { key: 'oneYear', offsetDays: 365 }
+] as const
 
 function offsetIsoDate(days: number): string {
   const d = new Date()
@@ -45,17 +47,20 @@ function fmtIso(iso: string | null): string {
   return `${y}-${m}-${day}`
 }
 
+interface ReplayTarget {
+  icalUid: string
+  title: string
+}
+
 interface RowProps {
   item: RecurringInviteItem
-  onReplay: (icalUid: string) => void
+  onReplay: (target: ReplayTarget) => void
   pending: boolean
 }
 
 function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
   const { t } = useTranslation()
-  // Phase 2.4: Replay 现在基于 calendar_event 行重导出 Notion, 任何 source 都可
-  // (caldav-only events 也能用). 没有 ical_uid 的旧 row (理论上 series_uid 总有)
-  // 才禁用.
+  // 同步基于 calendar_event 行, 任何 source 都可; 没有 ical_uid 的旧 row 认不出是哪一场。
   const canReplay = !!item.ical_uid
   return (
     <tr>
@@ -69,7 +74,7 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
       </td>
       <td>
         {item.rrule ? (
-          <span className="rrule-code">{item.rrule}</span>
+          <span title={item.rrule}>{describeRRule(item.rrule, t)}</span>
         ) : (
           <span className="empty-field">—</span>
         )}
@@ -78,9 +83,6 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
       <td className="mono-num">{fmtIso(item.last_occurrence)}</td>
       <td className="mono-num">{item.occurrence_count ?? '—'}</td>
       <td className="text-right">
-        {/* mockup §recurring 操作列是静态弱化 span. Phase 2.4 后任何 source 都能
-            Replay (calendar:eventReplay 走 SQLite calendar_event 重导出 Notion),
-            视觉上保持 mockup 简洁 link 风格. */}
         {!caps.replay ? (
           // 阶段 3 (#11) — caps.replay 门控 (HttpApi eventReplay 已接通, 两端 true).
           <span className="empty-field">—</span>
@@ -88,26 +90,28 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
           <button
             type="button"
             disabled={pending}
-            onClick={() => onReplay(item.ical_uid)}
+            onClick={() =>
+              onReplay({
+                icalUid: item.ical_uid,
+                title: item.subject || t('calendar.shared.untitled', '未命名日程')
+              })
+            }
             className={cn(
               'inline-flex items-center gap-1 text-[12px] cursor-pointer',
               'text-coral hover:underline',
               'disabled:opacity-60 disabled:cursor-wait disabled:no-underline'
             )}
-            title={t(
-              'calendar.recurring.replayTitle',
-              '重放 — 重导出到 Notion (基于 SQLite calendar_event)'
-            )}
+            title={t('calendar.recurring.replayTitle', '把这个周期会议重新同步到 Notion')}
           >
             {pending && <RefreshCw size={11} strokeWidth={2} className="animate-spin" />}
-            {t('calendar.replay')}
+            {t('calendar.replay', '同步到 Notion')}
           </button>
         ) : (
           <span
             className="text-ink-fg-3 text-[12px]"
-            title={t('calendar.recurring.replayNoUid', '缺少 ical_uid — 无法 replay (数据异常?)')}
+            title={t('calendar.recurring.replayNoUid', '这个会议缺少唯一标识，无法同步到 Notion')}
           >
-            Replay
+            {t('calendar.replay', '同步到 Notion')}
           </span>
         )}
       </td>
@@ -120,8 +124,6 @@ export function CalendarPage(): React.ReactElement {
   const mailApi = useMailApi()
   const qc = useQueryClient()
   const [days, setDays] = useState(90)
-  // Phase 2.4: pending key 从 internal_id (number) 改为 ical_uid (string),
-  // 跟 eventReplay 新 API 对齐.
   const [pending, setPending] = useState<Set<string>>(new Set())
 
   const since = offsetIsoDate(days)
@@ -135,21 +137,22 @@ export function CalendarPage(): React.ReactElement {
     refetchOnMount: 'always' // 切到 recurring tab 主动刷
   })
 
-  // Phase 2.4: 走 eventReplay (基于 SQLite calendar_event 行) 替代老 recurringReplay
-  // (基于 email .ics 重派生 — 只对 source='email_ics' 有效, caldav-only events 无解).
-  // i18n 模板 {id} 之前传 number, 现在传 ical_uid string — toast 显示截断到 32 字符.
   const replayMut = useMutation({
-    mutationFn: (icalUid: string) => mailApi.calendar.eventReplay({ icalUid }),
-    onMutate: (icalUid) => setPending((s) => new Set(s).add(icalUid)),
-    onSuccess: (_d, icalUid) => {
-      toastSuccess(t('calendar.replayOk', { id: icalUid.slice(0, 32) }))
+    mutationFn: ({ icalUid }: ReplayTarget) => mailApi.calendar.eventReplay({ icalUid }),
+    onMutate: ({ icalUid }) => setPending((s) => new Set(s).add(icalUid)),
+    onSuccess: (_d, { title }) => {
+      toastSuccess(t('calendar.replayOk', '已把「{title}」重新同步到 Notion', { title }))
       void qc.invalidateQueries({ queryKey: qk.calendar.recurring() })
     },
-    onError: (err: unknown, icalUid) => {
-      const e = err as Error & { code?: string }
-      toastError(t('calendar.replayFail', { id: icalUid.slice(0, 32) }), e.message)
+    onError: (err: unknown, { title }) => {
+      toastError(
+        t('calendar.replayFail', '没能把「{title}」同步到 Notion：{cause}', {
+          title,
+          cause: describeError(err, t).message
+        })
+      )
     },
-    onSettled: (_d, _e, icalUid) => {
+    onSettled: (_d, _e, { icalUid }) => {
       setPending((prev) => {
         const next = new Set(prev)
         next.delete(icalUid)
@@ -165,19 +168,20 @@ export function CalendarPage(): React.ReactElement {
           'since {date}' 标签 (mockup 没有, 跟扫描动作信息冗余). */}
       <div className="flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
         <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-ink-2/40 border border-ink-border/50">
-          {RANGES.map((r) => (
-            <button
-              key={r.offsetDays}
-              type="button"
-              onClick={() => setDays(r.offsetDays)}
-              className={cn('view-chip', r.offsetDays === days && 'is-active')}
-              title={t('calendar.recurring.scanRangeTitle', '扫描最近 {range}', {
-                range: r.label
-              })}
-            >
-              {r.label}
-            </button>
-          ))}
+          {RANGES.map((r) => {
+            const label = t(`calendar.recurring.range.${r.key}`)
+            return (
+              <button
+                key={r.offsetDays}
+                type="button"
+                onClick={() => setDays(r.offsetDays)}
+                className={cn('view-chip', r.offsetDays === days && 'is-active')}
+                title={t('calendar.recurring.scanRangeTitle', '扫描最近 {range}', { range: label })}
+              >
+                {label}
+              </button>
+            )
+          })}
         </div>
         {/* 阶段 3 (#11) — caps.discover 门控: recurringDiscover 在 HttpApi 仍是
             stub (legacy Notion-mirror 运维面), web 下继续隐藏扫描按钮. */}
@@ -189,7 +193,7 @@ export function CalendarPage(): React.ReactElement {
             className="today-btn ml-auto"
             title={t(
               'calendar.recurring.scanTitle',
-              '扫描邮件中带 RRULE 的会议邀请 (davmail 模式可能需要数分钟)'
+              '重新查找邮件里的周期会议邀请（可能要几分钟）'
             )}
           >
             <RefreshCw
@@ -221,7 +225,10 @@ export function CalendarPage(): React.ReactElement {
           <EmptyState
             icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
             title={t('calendar.empty.recurring', '未发现周期会议')}
-            hint={t('calendar.emptyHint', '调整时间范围或确认 .ics 邀请已被同步')}
+            hint={t(
+              'calendar.emptyHint',
+              '换个时间范围试试，或点「扫描」查找邮件里的周期会议邀请。'
+            )}
           />
         ) : (
           <table className="rec-table">
@@ -241,7 +248,7 @@ export function CalendarPage(): React.ReactElement {
                 <Row
                   key={item.ical_uid || `${item.organizer}-${item.rrule}`}
                   item={item}
-                  onReplay={(uid) => replayMut.mutate(uid)}
+                  onReplay={replayMut.mutate}
                   pending={pending.has(item.ical_uid)}
                 />
               ))}

@@ -2,7 +2,7 @@
 // Phase 2.5 §11.5 (mockup-calendar-ops.html) — 副 status bar 重做.
 //
 // 结构: toolbar (外置) + cal-card (glass-2, 撑满剩余, 内含视图 + 内部
-// .statusbar 用户向 metric + hover ℹ️ popover 运维详情).
+// .statusbar 用户向 metric + ℹ️ 点开的同步详情).
 //
 // PageFrame 已经提供 TitleBar + Sidebar + StatusBar 三段; main override
 // 成 flex-col overflow-hidden 让 cal-card own scroll, 避免双滚动条.
@@ -35,6 +35,7 @@ import {
 import { resolveMailOccurrence } from '../calendar/lib/agendaLayout'
 import { calendarSyncErrorText } from '../calendar/lib/calendarErrorText'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
+import { shortTime, ymd } from '../calendar/lib/format'
 import { nextJoinableMeeting, openMeetingLink } from '../calendar/lib/meeting-link'
 import { newEventDefaults, type NewEventDefaults } from '../calendar/lib/newEventDefaults'
 import { findLiveOccurrence } from '../calendar/lib/occurrence-key'
@@ -48,6 +49,8 @@ import {
   occurrenceKey,
   stepAnchor
 } from '../calendar/lib/key-nav'
+import { Disclosure } from '@shared/components/ui/Disclosure'
+import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
 import { useCalendarFocus, type CalendarFocusTarget } from '@shared/state/calendar-focus'
@@ -107,9 +110,12 @@ export function CalendarLayout(): React.ReactElement {
   const navigate = useNavigate({ from: '/admin/calendar' })
   const lastView = useCalendarView((s) => s.lastView)
   const setLastView = useCalendarView((s) => s.setLastView)
+  // 「周期会议」是偶尔才看的排查表, 不记成上次的视图, 下次进日历仍回到日程。
   const view: CalendarView =
-    search.view ?? CALENDAR_VIEWS.find((v) => v === lastView) ?? 'week'
-  useEffect(() => setLastView(view), [view, setLastView])
+    search.view ?? CALENDAR_VIEWS.find((v) => v === lastView && v !== 'recurring') ?? 'week'
+  useEffect(() => {
+    if (view !== 'recurring') setLastView(view)
+  }, [view, setLastView])
 
   // P3 — currentDate 提升为模块级 store (calendar-view): 二级栏 (CalendarSourcePanel)
   // 靠它按同一个锚定日期算成员聚合窗口; 邮件里点会议邀请定位仍走 calendar-focus。
@@ -175,7 +181,7 @@ export function CalendarLayout(): React.ReactElement {
     (v: CalendarView): void => {
       if (v === view) return
       if (v === 'recurring') {
-        // 定期邀请没有时间轴, 选中的那一场在这里无处显示。
+        // 周期会议表没有时间轴, 选中的那一场在这里无处显示。
         setActive(null)
         setAnchor(null)
       } else if (anchorRef.current) {
@@ -450,7 +456,7 @@ export function CalendarLayout(): React.ReactElement {
       {
         id: 'join',
         label: t('calendar.palette.join', '加入会议「{title}」', {
-          title: joinable?.occ.summary || t('calendar.shared.untitled', '未命名事件')
+          title: joinable?.occ.summary || t('calendar.shared.untitled', '未命名日程')
         }),
         keywords: ['join next meeting', '加入下一场会议'],
         icon: Video,
@@ -583,32 +589,42 @@ export function CalendarLayout(): React.ReactElement {
               </CalendarErrorBoundary>
             )}
             {view === 'agenda' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewAgenda', 'Agenda')}>
+              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewAgenda', '列表')}>
                 <AgendaView onSelect={handleSelect} selectedKey={selectedKey} onCreate={onCreate} />
               </CalendarErrorBoundary>
             )}
             {view === 'recurring' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewRecurring', '定期邀请')}>
+              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewRecurring', '周期会议')}>
                 <CalendarPage />
               </CalendarErrorBoundary>
             )}
           </div>
 
-          {/* §11.5 — 副 status bar: 用户向 metric + ml-auto ℹ️ hover popover */}
+          {/* §11.5 — 副 status bar: 用户向 metric + ml-auto ℹ️ 点开的同步详情 */}
           <div className="statusbar" data-sync={hasErr ? 'err' : 'ok'}>
             <div className="sb-metric">
               <span className="sb-sync-dot" aria-hidden />
-              <span>
-                <span className="sb-num">{eventsCount ?? '—'}</span> events
-              </span>
-              <span className="sb-sep">·</span>
-              <span>
-                <span className="sb-num">{recurringCount ?? '—'}</span> recurring
-              </span>
-              <span className="sb-sep">·</span>
+              {eventsCount !== null && (
+                <>
+                  <span>
+                    {t('calendar.statusbar.eventCount', '{n} 个日程', { n: eventsCount })}
+                  </span>
+                  <span className="sb-sep">·</span>
+                </>
+              )}
+              {recurringCount !== null && (
+                <>
+                  <span>
+                    {t('calendar.statusbar.recurringCount', '{n} 个周期会议', {
+                      n: recurringCount
+                    })}
+                  </span>
+                  <span className="sb-sep">·</span>
+                </>
+              )}
               {lastError ? (
                 <>
-                  <span className="text-fail" title={lastError}>
+                  <span className="text-fail">
                     {t('calendar.statusbar.syncFailed', '同步失败：{cause}', {
                       cause: calendarSyncErrorText(lastError, t)
                     })}
@@ -631,56 +647,79 @@ export function CalendarLayout(): React.ReactElement {
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              className="sb-info ml-auto"
-              tabIndex={0}
-              aria-label={t('calendar.statusbar.popoverAria', '同步与后台详情')}
-            >
-              <Info size={14} strokeWidth={2} />
-              <div className="sb-pop glass-pop">
-                <div className="sb-pop-h">
-                  <Info size={12} strokeWidth={2} />
-                  {t('calendar.statusbar.popoverTitle', '同步与后台')}
-                </div>
-                <div className="sb-pop-row">
-                  <span className="k">bridge</span>
-                  <span className="v">DavMail · :1080</span>
-                </div>
-                <div className="sb-pop-row">
-                  <span className="k">last_full_sync</span>
-                  <span className="v">
-                    {head?.last_full_sync_at_iso
-                      ? head.last_full_sync_at_iso.replace('T', ' ').slice(0, 19)
-                      : '—'}
-                  </span>
-                </div>
-                <div className="sb-pop-row">
-                  <span className="k">ctag</span>
-                  <span className="v">{ctag ? ctag.slice(0, 8) : '—'}</span>
-                </div>
-                <div className="sb-pop-row">
-                  <span className="k">window</span>
-                  <span className="v">−30d / +180d</span>
-                </div>
-                <div className="sb-pop-row">
-                  <span className="k">schema</span>
-                  <span className="v">calendar_event v15</span>
-                </div>
-                <div className="sb-pop-row">
-                  <span className="k">calendar</span>
-                  <span className="v">{calendarsLabel}</span>
-                </div>
-                {hasErr && (
-                  <div className="sb-pop-row" style={{ marginTop: 6 }}>
-                    <span className="k">error</span>
-                    <span className="v" style={{ color: 'rgb(var(--c-fail))' }}>
-                      {(lastError ?? '').slice(0, 40)}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="sb-info ml-auto"
+                  aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
+                  title={t('calendar.statusbar.popoverTitle', '同步详情')}
+                >
+                  <Info size={14} strokeWidth={2} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                side="top"
+                className="sb-pop"
+                aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
+              >
+                <div className="sb-pop-h">{t('calendar.statusbar.popoverTitle', '同步详情')}</div>
+                <div className="sb-pop-main">
+                  <div className="sb-pop-row">
+                    <span className="k">{t('calendar.statusbar.lastSync', '上次同步')}</span>
+                    <span className="v">
+                      {lastDate
+                        ? `${ymd(lastDate)} ${shortTime(lastDate.toISOString())}`
+                        : t('calendar.statusbar.noSync', '尚未同步')}
                     </span>
                   </div>
-                )}
-              </div>
-            </button>
+                  <div className="sb-pop-row">
+                    <span className="k">{t('calendar.statusbar.syncRange', '同步范围')}</span>
+                    <span className="v">
+                      {t('calendar.statusbar.syncRangeValue', '过去 30 天到未来 180 天')}
+                    </span>
+                  </div>
+                  <div className="sb-pop-row">
+                    <span className="k">{t('calendar.statusbar.calendars', '日历')}</span>
+                    <span className="v">{calendarsLabel}</span>
+                  </div>
+                </div>
+                <Disclosure
+                  className="mt-2"
+                  title={t('calendar.drawer.techDetails', '技术详情')}
+                >
+                  <div className="sb-pop-row is-raw">
+                    <span className="k">bridge</span>
+                    <span className="v">DavMail · :1080</span>
+                  </div>
+                  <div className="sb-pop-row is-raw">
+                    <span className="k">last_full_sync</span>
+                    <span className="v">
+                      {head?.last_full_sync_at_iso
+                        ? head.last_full_sync_at_iso.replace('T', ' ').slice(0, 19)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="sb-pop-row is-raw">
+                    <span className="k">ctag</span>
+                    <span className="v">{ctag ? ctag.slice(0, 8) : '—'}</span>
+                  </div>
+                  <div className="sb-pop-row is-raw">
+                    <span className="k">schema</span>
+                    <span className="v">calendar_event v15</span>
+                  </div>
+                  {lastError && (
+                    <div className="sb-pop-row is-raw">
+                      <span className="k">error</span>
+                      <span className="v max-h-24 overflow-y-auto scrollbar-thin text-fail">
+                        {lastError}
+                      </span>
+                    </div>
+                  )}
+                </Disclosure>
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
       </div>

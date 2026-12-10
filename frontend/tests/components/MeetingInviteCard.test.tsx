@@ -334,6 +334,54 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     expect(await screen.findByText('无冲突')).toBeTruthy()
   })
 
+  test('和日历用同一套规则：已拒绝、全天、跨天的不算；悬停列出重叠的是哪几场', async () => {
+    const other = (id: number, over: Partial<CalendarEventOccurrence>): CalendarEventOccurrence =>
+      makeOccurrence({ id, ical_uid: `uid-${id}`, summary: `会 ${id}`, ...over })
+    emailCalendarLink.mockResolvedValue(makeLink())
+    eventsList.mockResolvedValue([
+      other(1, {}),
+      other(2, { occurrence_start_iso: '2026-07-20T02:10:00+00:00' }),
+      other(3, { response_status: 'DECLINED' }),
+      other(4, { is_all_day: true }),
+      other(5, { occurrence_end_iso: '2026-07-22T03:30:00+00:00' })
+    ])
+    renderCard()
+    const chip = await screen.findByText('与 2 场日程重叠')
+    fireEvent.mouseEnter(chip.parentElement!)
+    expect(
+      screen.getByRole('tooltip').textContent?.split('\n').map((line) => line.slice(-3))
+    ).toEqual(['会 2', '会 1'])
+  })
+
+  test.each([
+    ['全天邀请', { is_all_day: true }],
+    ['自己已经拒绝', { response_status: 'DECLINED' }]
+  ])('%s：不占时间，不显示冲突', async (_name, over) => {
+    emailCalendarLink.mockResolvedValue(makeLink({ event: makeEvent(over) }))
+    eventsList.mockResolvedValue([makeOccurrence()])
+    const { container } = renderCard()
+    await screen.findByText('会议邀请')
+    await waitFor(() => expect(settingsGet).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(container.querySelector('.cal-invite-chip')).toBeNull()
+  })
+
+  // 测试环境是洛杉矶时区：UTC 零点换算成本地时间会落到前一天。
+  test('全天邀请显示它自己那一天，不受时区影响', async () => {
+    emailCalendarLink.mockResolvedValue(
+      makeLink({
+        event: makeEvent({
+          is_all_day: true,
+          dtstart_iso: '2026-12-25T00:00:00+00:00',
+          dtend_iso: '2026-12-26T00:00:00+00:00'
+        })
+      })
+    )
+    eventsList.mockResolvedValue([])
+    renderCard()
+    expect(await screen.findByText('2026-12-25 全天')).toBeTruthy()
+  })
+
   // task 07-15 问题2 — RSVP 门控 (canRsvpFor 单源): 空 organizer / organizer=
   // 自己 → 整个三键区不渲染 (自建事件经 Exchange 回读 organizer 为空, 点击必
   // 失败)。organizer=他人的行为不变红线由上方「REQUEST 全要素」用例覆盖。

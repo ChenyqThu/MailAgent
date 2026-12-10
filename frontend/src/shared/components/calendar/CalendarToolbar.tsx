@@ -35,6 +35,7 @@ import {
   addDays
 } from './hooks/useCalendarEvents'
 import type { AgendaSource } from '@shared/api/types'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
@@ -59,7 +60,7 @@ function fmtRangeLabel(t: TFunction, view: CalendarView, d: Date): string {
       m: d.getMonth() + 1
     })
   if (view === 'agenda') return t('calendar.toolbar.range.agenda', '未来 14 天')
-  return t('calendar.toolbar.range.recurring', '全部定期事件')
+  return t('calendar.toolbar.range.recurring', '全部周期会议')
 }
 
 const SOURCE_ORDER: readonly AgendaSource[] = ['mail', 'matter', 'agent']
@@ -68,8 +69,7 @@ const VIEW_SHORTCUTS: ReadonlyArray<readonly [CalendarView, ShortcutId]> = [
   ['today', 'calViewDay'],
   ['week', 'calViewWeek'],
   ['month', 'calViewMonth'],
-  ['agenda', 'calViewAgenda'],
-  ['recurring', 'calViewRecurring']
+  ['agenda', 'calViewAgenda']
 ]
 
 interface Props {
@@ -107,8 +107,8 @@ export function CalendarToolbar({
     today: t('calendar.toolbar.viewDay', '日'),
     week: t('calendar.toolbar.viewWeek', '周'),
     month: t('calendar.toolbar.viewMonth', '月'),
-    agenda: t('calendar.toolbar.viewAgenda', 'Agenda'),
-    recurring: t('calendar.toolbar.viewRecurring', '定期邀请')
+    agenda: t('calendar.toolbar.viewAgenda', '列表'),
+    recurring: t('calendar.toolbar.viewRecurring', '周期会议')
   }
   const SOURCE_LABELS: Record<AgendaSource, string> = {
     mail: t('calendar.sources.mail', '邮箱日历'),
@@ -127,6 +127,19 @@ export function CalendarToolbar({
     closeOnSelect: true,
     onSelect: () => onViewChange(v)
   }))
+
+  // 「周期会议」是排查同步到 Notion 用的表, 不和日 / 周 / 月 / 列表放在一起。
+  const moreItems: PopmenuItem[] = [
+    {
+      kind: 'radio',
+      id: 'recurring',
+      label: VIEW_LABELS.recurring,
+      checked: view === 'recurring',
+      shortcut: shortcutDisplay('calViewRecurring'),
+      closeOnSelect: true,
+      onSelect: () => onViewChange('recurring')
+    }
+  ]
 
   // Phase 4·#1 — calendar 多选筛选 dropdown (仅 >1 calendar 时显示)。
   const [calFilterOpen, setCalFilterOpen] = useState(false)
@@ -304,6 +317,8 @@ export function CalendarToolbar({
 
         {/* F3 (阶段2·2.6) — 状态形态图例入口 (hover/focus 显示 tip) */}
         <CalendarStatusLegend />
+
+        <OverflowMenu items={moreItems} label={t('common.more', '更多')} className="nav-btn" />
 
         {/* 阶段 3 (#11) — caps.write 门控 (serve-api 写端点就绪后两端可用)。 */}
         {caps.write && (

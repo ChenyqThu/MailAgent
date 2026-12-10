@@ -6,6 +6,8 @@
 import { Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { RespMark } from './RespMark'
+
 const LEGEND_KINDS = ['tentative', 'needs-action', 'declined', 'cancelled'] as const
 
 export function CalendarStatusLegend(): React.ReactElement {
@@ -28,7 +30,7 @@ export function CalendarStatusLegend(): React.ReactElement {
       shape: t('calendar.toolbar.legend.cancelledShape', '删除线 + 深灰')
     }
   }
-  const aria = t('calendar.toolbar.legend.aria', '事件状态图例')
+  const aria = t('calendar.toolbar.legend.aria', '日程状态图例')
   return (
     <div className="cal-legend">
       <button type="button" className="nav-btn" aria-label={aria} title={aria}>
@@ -36,7 +38,7 @@ export function CalendarStatusLegend(): React.ReactElement {
       </button>
       <div className="cal-legend-tip glass-pop" role="tooltip">
         <div className="text-aux text-ink-fg font-medium mb-1">
-          {t('calendar.toolbar.legend.title', '事件状态图例')}
+          {t('calendar.toolbar.legend.title', '日程状态图例')}
         </div>
         {LEGEND_KINDS.map((kind) => (
           <div key={kind} className="cal-legend-row">
@@ -44,6 +46,7 @@ export function CalendarStatusLegend(): React.ReactElement {
             <span className="cal-legend-label" data-kind={kind}>
               {labels[kind].label}
             </span>
+            <RespMark state={kind} />
             <span className="cal-legend-shape">{labels[kind].shape}</span>
           </div>
         ))}

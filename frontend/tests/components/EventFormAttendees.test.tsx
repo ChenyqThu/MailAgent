@@ -155,7 +155,7 @@ describe('与会者 · 接通讯录', () => {
     const chipEl = await screen.findByTitle('陈源泉 <alice@acme.com>')
     expect(within(chipEl).getByText('陈源泉')).toBeTruthy()
 
-    fireEvent.change(screen.getByPlaceholderText('事件标题'), { target: { value: '对齐会' } })
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '对齐会' } })
     fireEvent.click(screen.getByText('创建'))
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([
@@ -185,7 +185,7 @@ describe('与会者 · 接通讯录', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
 
     expect(screen.getByTitle('stranger@x.com')).toBeTruthy()
-    fireEvent.change(screen.getByPlaceholderText('事件标题'), { target: { value: '外部会' } })
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '外部会' } })
     fireEvent.click(screen.getByText('创建'))
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([{ email: 'stranger@x.com' }])
@@ -233,7 +233,7 @@ describe('编辑态的日历选择器', () => {
     expect(select.value).toBe('工作')
     expect(
       screen.getByText(
-        '换日历等于删掉再建一次，事件会换个身份、与会者的回执也跟着丢。要换日历请新建一个事件。'
+        '换日历等于删掉再建一次，与会者已经给的回复会丢。要换日历，请新建一个日程。'
       )
     ).toBeTruthy()
   })
@@ -268,7 +268,7 @@ describe('重复规则 · 一句话 + 回显', () => {
 
   test('改了规则 → 提交带上 RRULE（回显与真正发出去的是同一份状态）', async () => {
     renderModal(null)
-    fireEvent.change(screen.getByPlaceholderText('事件标题'), { target: { value: '周会' } })
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '周会' } })
     fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'WEEKLY' } })
     const days = screen.getByRole('group', { name: '每周重复日' })
     fireEvent.click(within(days).getByText('一'))

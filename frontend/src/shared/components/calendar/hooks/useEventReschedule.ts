@@ -63,7 +63,7 @@ export function useEventReschedule(): (
         ...(recurring ? { recurrenceId: occurrenceOriginIso(occ) } : {})
       }
 
-      const title = (occ.summary || t('calendar.shared.untitled', '未命名事件')).slice(0, 30)
+      const title = (occ.summary || t('calendar.shared.untitled', '未命名日程')).slice(0, 30)
       const undoTitle =
         next.mode === 'resize'
           ? recurring

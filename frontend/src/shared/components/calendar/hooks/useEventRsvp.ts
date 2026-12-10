@@ -61,7 +61,7 @@ export function useEventRsvp(): (target: RsvpTarget, response: RsvpResponse) => 
       const { uid, scope, originIso } = target
       const status = STATUS[response]
       const originMs = scope === 'this' && originIso ? Date.parse(originIso) : null
-      const title = (target.title || t('calendar.shared.untitled', '未命名事件')).slice(0, 30)
+      const title = (target.title || t('calendar.shared.untitled', '未命名日程')).slice(0, 30)
       const { replies } = useCalendarReplies.getState()
       const current =
         pendingReplyStatus(replies, uid, originIso) ?? target.serverStatus.toUpperCase()

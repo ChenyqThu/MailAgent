@@ -11,6 +11,7 @@ import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaEntry } from '@shared/api/types'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { MetaRow } from './MetaRow'
@@ -80,7 +81,7 @@ export function ProjectionShell({
           </span>
           <h2 className="dw-title outline-none" tabIndex={-1} data-autofocus>
             {entry.title || (
-              <span className="empty-field">{t('calendar.shared.untitled', '未命名事件')}</span>
+              <span className="empty-field">{t('calendar.shared.untitled', '未命名日程')}</span>
             )}
           </h2>
         </div>
@@ -110,11 +111,13 @@ export function ProjectionShell({
           </button>
         </div>
         <div className="ops-note">{note}</div>
-        <div className="fm">
-          {t('calendar.drawer.sourceLabel', '源')}: {entry.source}
-          <br />
-          ID: {entry.id}
-        </div>
+        <Disclosure className="mt-2.5" title={t('calendar.drawer.techDetails', '技术详情')}>
+          <div className="fm">
+            {t('calendar.drawer.sourceLabel', '来源')}: {entry.source}
+            <br />
+            ID: {entry.id}
+          </div>
+        </Disclosure>
       </div>
     </>
   )

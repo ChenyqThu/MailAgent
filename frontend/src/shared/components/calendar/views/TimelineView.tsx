@@ -28,6 +28,7 @@ import {
   resolveMailOccurrence,
   splitTimelineEntries
 } from '../lib/agendaLayout'
+import { respStateOf, respStateText } from '../lib/respState'
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
 import { isTodayLocal, pad, shortTime, ymd } from '../lib/format'
 import { occurrenceKey } from '../lib/key-nav'
@@ -190,6 +191,10 @@ export function TimelineView({
             {bands.map((band) => {
               const occ =
                 band.entry.source === 'mail' ? resolveMailOccurrence(band.entry, occs) : null
+              const resp = respStateOf(occ)
+              const bandLabel = [band.entry.title, resp && respStateText(resp, t)]
+                .filter(Boolean)
+                .join(' · ')
               return (
                 <button
                   key={band.entry.id}
@@ -207,7 +212,8 @@ export function TimelineView({
                     top: 3 + band.lane * BAND_STEP_PX
                   }}
                   onClick={() => handleEntryClick(band.entry)}
-                  title={band.entry.title}
+                  title={bandLabel}
+                  aria-label={bandLabel}
                 >
                   {band.entry.title}
                 </button>

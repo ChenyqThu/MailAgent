@@ -85,11 +85,11 @@ export function MatterEntryDetail({
     <ProjectionShell
       entry={entry}
       onClose={onClose}
-      roleLabel={t('calendar.detail.matterRole', '事项投影')}
+      roleLabel={t('calendar.detail.matterRole', '事项排期')}
       timeLabel={t('calendar.detail.dueTime', '截止时间')}
-      note={t('calendar.detail.matterNote', '这是事项的投影 —— 改时间或内容要去事项里改')}
+      note={t('calendar.detail.matterNote', '这个日期来自事项，要改时间或内容请到事项里改')}
       jumpLabel={t('calendar.detail.goMatter', '去事项')}
-      jumpTitle={t('calendar.detail.goMatterTitle', '在事项域打开这件事')}
+      jumpTitle={t('calendar.detail.goMatterTitle', '在「事项」里打开这件事')}
       jumpIcon={<ArrowUpRight size={13} strokeWidth={2} />}
       onJump={handleJump}
     >

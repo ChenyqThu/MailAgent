@@ -189,9 +189,12 @@ export function AgentEntryDetail({
       onClose={onClose}
       roleLabel={t('calendar.detail.agentRole', 'Agent 排程')}
       timeLabel={t('calendar.detail.plannedTime', '计划时刻')}
-      note={t('calendar.detail.agentNote', '这是排程的投影 —— 改时间要去 Agent 的设置里改')}
+      note={t(
+        'calendar.detail.agentNote',
+        '这个时刻来自 Agent 的定时设置，要改请到 Agent 的设置里改'
+      )}
       jumpLabel={t('calendar.detail.goAgent', '去 Agent')}
-      jumpTitle={t('calendar.detail.goAgentTitle', '在团队域打开这个 Agent')}
+      jumpTitle={t('calendar.detail.goAgentTitle', '在「团队」里打开这个 Agent')}
       jumpIcon={<ArrowUpRight size={13} strokeWidth={2} />}
       onJump={handleJump}
     >

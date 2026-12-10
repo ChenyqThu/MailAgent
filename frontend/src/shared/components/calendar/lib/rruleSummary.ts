@@ -8,7 +8,7 @@
 // （中文「每周一、三」是黏着的，英文要 "on"），把差异留在词条里比在这里写
 // `if (lang === 'zh')` 干净。
 
-import { WEEKDAYS, type RRuleFreq, type RRuleState } from './rrule'
+import { WEEKDAYS, parseRRule, type RRuleFreq, type RRuleState } from './rrule'
 
 export interface RRuleSummaryLabels {
   /** freq=NONE 时的整句，如「不重复」。 */
@@ -17,8 +17,11 @@ export interface RRuleSummaryLabels {
   everyUnit: string
   /** interval>1 的句头，含 `{n}` `{unit}`，如「每 {n} {unit}」。 */
   everyNUnit: string
-  /** 单位词，如 天 / 周 / 月 / 年。 */
+  /** 编辑器下拉里的单位词，如 天 / 周 / 月 / 年。 */
   units: Record<Exclude<RRuleFreq, 'NONE'>, string>
+  /** 句子里的单位词，单数和复数各一份（英文 week / weeks，中文 月 / 个月）。 */
+  unitsOne: Record<Exclude<RRuleFreq, 'NONE'>, string>
+  unitsMany: Record<Exclude<RRuleFreq, 'NONE'>, string>
   /** 星期词，键 = RFC 5545 BYDAY，如 MO → 一 / Mon。 */
   days: Record<string, string>
   /** 星期之间的连接，如「、」。 */
@@ -52,6 +55,18 @@ export function rruleSummaryLabels(t: RRuleLabelLookup): RRuleSummaryLabels {
       MONTHLY: k('unitMonth', '月'),
       YEARLY: k('unitYear', '年')
     },
+    unitsOne: {
+      DAILY: k('summary.oneDay', '天'),
+      WEEKLY: k('summary.oneWeek', '周'),
+      MONTHLY: k('summary.oneMonth', '月'),
+      YEARLY: k('summary.oneYear', '年')
+    },
+    unitsMany: {
+      DAILY: k('summary.manyDays', '天'),
+      WEEKLY: k('summary.manyWeeks', '周'),
+      MONTHLY: k('summary.manyMonths', '个月'),
+      YEARLY: k('summary.manyYears', '年')
+    },
     days: {
       MO: k('dayMo', '一'),
       TU: k('dayTu', '二'),
@@ -84,8 +99,8 @@ function fill(template: string, vars: Record<string, string | number>): string {
  */
 export function summarizeRRule(state: RRuleState, labels: RRuleSummaryLabels): string {
   if (state.freq === 'NONE') return labels.none
-  const unit = labels.units[state.freq]
   const interval = Math.max(1, state.interval)
+  const unit = (interval > 1 ? labels.unitsMany : labels.unitsOne)[state.freq]
 
   let base =
     interval > 1 ? fill(labels.everyNUnit, { n: interval, unit }) : fill(labels.everyUnit, { unit })
@@ -106,4 +121,27 @@ export function summarizeRRule(state: RRuleState, labels: RRuleSummaryLabels): s
     return fill(labels.endUntil, { base, date: state.until })
   }
   return base
+}
+
+/** 照编辑器的几个字段念会念错：「每天」其实只有工作日、「每月」其实一个月好几次。 */
+function isLossy(rrule: string, state: RRuleState): boolean {
+  if (state.freq === 'NONE') return true
+  const by = new Map(
+    [...rrule.toUpperCase().matchAll(/\bBY([A-Z]+)=([^;]*)/g)].map((m) => [m[1], m[2]])
+  )
+  if (state.freq === 'DAILY') return by.size > 0
+  if (state.freq === 'WEEKLY') return [...by.keys()].some((k) => k !== 'DAY')
+  // 「每月」的 BYDAY=TU 不带序号，是那个月的每个周二。
+  return (
+    [...by.values()].some((v) => v.includes(',')) ||
+    (/^[A-Z]{2}$/.test(by.get('DAY') ?? '') && !by.has('SETPOS'))
+  )
+}
+
+/** RRULE 原文 → 只读展示的一句话；说不准的规则统称「自定义重复」。 */
+export function describeRRule(rrule: string, t: RRuleLabelLookup): string {
+  const state = parseRRule(rrule)
+  return isLossy(rrule, state)
+    ? t('calendar.shared.customRepeat', '自定义重复')
+    : summarizeRRule(state, rruleSummaryLabels(t))
 }

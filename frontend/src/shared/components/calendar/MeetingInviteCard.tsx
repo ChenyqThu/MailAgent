@@ -32,11 +32,18 @@ import {
 import { calendarCapabilities } from './lib/capabilities'
 
 const caps = calendarCapabilities()
-import { pad } from './lib/format'
+import {
+  candidateFromOccurrence,
+  candidateFromSpan,
+  conflictsFor,
+  type ConflictCandidate
+} from './lib/conflict'
+import { pad, shortTime } from './lib/format'
 import { canRsvpFor, normalizeEmail } from './lib/rsvp'
 import { occurrenceOriginIso } from './lib/occurrence-key'
 import { RsvpButtons } from './RsvpButtons'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { qk } from '@shared/lib/queryKeys'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
 import type { EmailCalendarLink } from '@shared/api/types'
@@ -98,7 +105,8 @@ function formatInviteRange(
     const allDayLabel = t('calendar.shared.allDay', '全天')
     const days = Math.round((e.getTime() - s.getTime()) / 86400_000)
     const span = days > 1 ? ` ${t('calendar.drawer.spanDays', '· 跨 {n} 天', { n: days })}` : ''
-    return `${d1} ${allDayLabel}${span}`
+    // 全天日程存的是日期（UTC 零点），换算成本地时间会差一天。
+    return `${startIso.slice(0, 10)} ${allDayLabel}${span}`
   }
   const t1 = `${pad(s.getHours())}:${pad(s.getMinutes())}`
   const t2 = `${pad(e.getHours())}:${pad(e.getMinutes())}`
@@ -109,6 +117,21 @@ function formatInviteRange(
   if (sameDay) return `${d1}  ${t1} → ${t2}`
   const d2 = `${e.getFullYear()}-${pad(e.getMonth() + 1)}-${pad(e.getDate())}`
   return `${d1} ${t1} → ${d2} ${t2}`
+}
+
+/** 悬停说明：前 3 场的时间和标题，多的只报数。 */
+function conflictLines(t: TFunction, conflicts: ConflictCandidate[]): string {
+  const time = (ms: number): string => shortTime(new Date(ms).toISOString())
+  const lines = conflicts
+    .slice(0, 3)
+    .map(
+      (c) =>
+        `${time(c.startMs)}–${time(c.endMs)} ${c.title || t('calendar.shared.untitled', '未命名日程')}`
+    )
+  if (conflicts.length > 3) {
+    lines.push(t('calendar.invite.conflictMore', '… 还有 {n} 场', { n: conflicts.length - 3 }))
+  }
+  return lines.join('\n')
 }
 
 export function MeetingInviteCard({ internalId }: Props): React.ReactElement | null {
@@ -179,8 +202,8 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
     return deriveOccWindow(link)
   }, [link, seriesInvite, nextOcc])
 
-  // 当日冲突 chip — 以邀请起止窗查 occurrences (eventsList 返回窗口重叠项),
-  // 排除自身 uid 与已取消事件, 前端再做一次严格 overlap 复核。
+  // 冲突 chip — 以邀请起止窗查 occurrences, 怎么算冲突由 lib/conflict 定, 和日历里的
+  // 冲突标同一套。
   const conflictQ = useQuery({
     queryKey: qk.calendar.inviteConflicts(occWindow?.startIso ?? '', occWindow?.endIso ?? ''),
     queryFn: () =>
@@ -188,17 +211,17 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
     enabled: !!occWindow && !isCancelled,
     staleTime: 60_000
   })
-  const conflictCount = useMemo((): number | null => {
+  const conflicts = useMemo((): ConflictCandidate[] | null => {
     if (!conflictQ.data || !link || !occWindow) return null
-    const s = Date.parse(occWindow.startIso)
-    const e = Date.parse(occWindow.endIso)
-    return conflictQ.data.filter(
-      (o) =>
-        o.ical_uid !== link.ical_uid &&
-        (o.status || '').toUpperCase() !== 'CANCELLED' &&
-        Date.parse(o.occurrence_start_iso) < e &&
-        Date.parse(o.occurrence_end_iso) > s
-    ).length
+    const invite = candidateFromSpan({ id: 'invite', title: '', ...occWindow })
+    if (!invite) return null
+    return conflictsFor(
+      invite,
+      conflictQ.data
+        .filter((o) => o.ical_uid !== link.ical_uid)
+        .map(candidateFromOccurrence)
+        .filter((c): c is ConflictCandidate => c !== null)
+    )
   }, [conflictQ.data, link, occWindow])
 
   if (!link) return null
@@ -277,13 +300,31 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
               {t('calendar.invite.exceptionBadge', '本次例外')}
             </span>
           )}
-          {!isCancelled && conflictCount !== null && (
-            <span className="cal-invite-chip" data-tone={conflictCount > 0 ? 'warn' : 'ok'}>
-              {conflictCount > 0
-                ? t('calendar.invite.conflictCount', '与 {n} 场日程重叠', { n: conflictCount })
-                : t('calendar.invite.conflictNone', '无冲突')}
-            </span>
-          )}
+          {/* 已拒绝的会不占时间, 日历里也不标冲突。 */}
+          {!isCancelled &&
+            serverStatus.toUpperCase() !== 'DECLINED' &&
+            conflicts !== null &&
+            (conflicts.length > 0 ? (
+              <HoverTip portal side="bottom" text={conflictLines(t, conflicts)}>
+                <span
+                  className="cal-invite-chip"
+                  data-tone="warn"
+                  role="note"
+                  tabIndex={0}
+                  aria-label={`${t('calendar.invite.conflictCount', '与 {n} 场日程重叠', {
+                    n: conflicts.length
+                  })}\n${conflictLines(t, conflicts)}`}
+                >
+                  {t('calendar.invite.conflictCount', '与 {n} 场日程重叠', {
+                    n: conflicts.length
+                  })}
+                </span>
+              </HoverTip>
+            ) : (
+              <span className="cal-invite-chip" data-tone="ok">
+                {t('calendar.invite.conflictNone', '无冲突')}
+              </span>
+            ))}
         </div>
 
         {(occWindow || event) && (

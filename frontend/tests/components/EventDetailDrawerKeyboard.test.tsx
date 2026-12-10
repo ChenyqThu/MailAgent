@@ -108,7 +108,7 @@ describe('组织者', () => {
     await ready('编辑')
     await waitFor(() => expect(document.activeElement?.textContent).toBe('架构评审会'))
     press('e')
-    expect(await screen.findByText('编辑事件')).toBeTruthy()
+    expect(await screen.findByText('编辑日程')).toBeTruthy()
     press('Backspace')
     expect(titles()).toEqual([])
   })
@@ -134,7 +134,7 @@ describe('组织者', () => {
     act(() => useComposeNewStore.setState({ open: true }))
     press('e')
     press('Backspace')
-    expect(screen.queryByText('编辑事件')).toBeNull()
+    expect(screen.queryByText('编辑日程')).toBeNull()
     expect(titles()).toEqual([])
   })
 
@@ -143,7 +143,7 @@ describe('组织者', () => {
     await ready('删除')
     expect(screen.getByRole('button', { name: '编辑' })).toHaveProperty('disabled', true)
     press('e')
-    expect(screen.queryByText('编辑事件')).toBeNull()
+    expect(screen.queryByText('编辑日程')).toBeNull()
   })
 })
 

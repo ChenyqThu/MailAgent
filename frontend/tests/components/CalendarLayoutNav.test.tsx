@@ -225,7 +225,7 @@ describe('J / K', () => {
   })
 
   // 切过来时日程数据还留着上一个视图的，这里画不出来，不能凭空打开一场。
-  test('「定期邀请」视图没有时间轴：J 和 Enter 都不起作用', () => {
+  test('「周期会议」视图没有时间轴：J 和 Enter 都不起作用', () => {
     state.view = 'recurring'
     renderLayout()
     press('j')
@@ -301,7 +301,6 @@ test('视图菜单：标出当前视图和键位，选一项就切过去', () =>
     'false',
     'true',
     'false',
-    'false',
     'false'
   ])
   expect(items[2].textContent).toMatch(/月.*G.*M/)
@@ -331,4 +330,46 @@ test('⌘K：登记日历命令，当前视图不列；有马上要开的会时�
   state.events = [{ ...occ(9, 9, 8), url: 'https://teams.microsoft.com/l/meetup-join/abc' }]
   renderLayout()
   expect(commands()[0]).toBe('加入会议「会 9」')
+})
+
+describe('「周期会议」表', () => {
+  test('收在「更多」里，选了就切过去；在那个视图时标出勾选', () => {
+    renderLayout()
+    const openMore = (): HTMLElement => {
+      fireEvent.click(screen.getByRole('button', { name: '更多' }))
+      return within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /周期会议/ })
+    }
+    const item = openMore()
+    expect(item.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(item)
+    expect(navigate).toHaveBeenCalledWith({ search: { view: 'recurring' } })
+    cleanup()
+    state.view = 'recurring'
+    renderLayout()
+    expect(openMore().getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('不记成「上次的视图」：下次进日历还是时间视图', () => {
+    useCalendarView.setState({ lastView: 'month' })
+    state.view = 'recurring'
+    renderLayout()
+    expect(useCalendarView.getState().lastView).toBe('month')
+  })
+})
+
+test('状态栏：数量用中文说；详情点开才出现，只列三行，其余在「技术详情」里', async () => {
+  renderLayout()
+  expect(screen.getByText('3 个日程')).toBeTruthy()
+  expect(await screen.findByText('0 个周期会议')).toBeTruthy()
+  expect(document.querySelector('.statusbar')!.textContent).not.toMatch(/events|recurring/)
+  fireEvent.click(screen.getByRole('button', { name: '同步详情' }))
+  const pop = await screen.findByRole('dialog', { name: '同步详情' })
+  expect([...pop.querySelectorAll('.sb-pop-main .k')].map((el) => el.textContent)).toEqual([
+    '上次同步',
+    '同步范围',
+    '日历'
+  ])
+  const toggle = within(pop).getByRole('button', { name: '技术详情' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(pop.querySelector('.sb-pop-main')!.textContent).not.toMatch(/ctag|DavMail|schema/)
 })

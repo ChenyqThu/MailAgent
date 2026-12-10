@@ -1,7 +1,7 @@
 {
   "calendar": {
     "title": "Recurring meetings",
-    "subtitle": "Invitations received since {since}; replay each one to the Notion calendar.",
+    "subtitle": "Invitations received since {since}; sync each one to the Notion calendar.",
     "loading": "Loading…",
     "empty": {
       "day": "No events today",
@@ -18,35 +18,42 @@
       "actionResync": "Sync again",
       "syncing": "Syncing…"
     },
-    "emptyHint": "Widen the time range, or confirm .ics invites synced.",
+    "emptyHint": "Try a wider time range, or click Scan to look for recurring invites in your mail.",
     "invite": {
       "title": "Meeting invitation",
       "cancelled": "Meeting cancelled",
       "recurringBadge": "Recurring",
       "exceptionBadge": "This occurrence",
       "conflictNone": "No conflicts",
-      "conflictCount": "Overlaps {n} events",
+      "conflictCount": "{n, plural, =1 {Overlaps # event} other {Overlaps # events}}",
+      "conflictMore": "… {n} more",
       "notInCalendar": "Not synced to calendar yet",
       "seriesEnded": "No upcoming occurrences — showing first occurrence",
       "viewInCalendar": "View in calendar"
     },
-    "syncTriggered": "Calendar sync triggered",
+    "syncTriggered": "Calendar synced",
     "syncTriggerFail": "Calendar sync didn't finish: {cause}",
-    "replay": "Replay",
-    "replayOk": "Email #{id} replayed",
-    "replayFail": "Email #{id} replay failed",
+    "replay": "Sync to Notion",
+    "replayOk": "Re-synced \"{title}\" to Notion",
+    "replayFail": "Couldn't sync \"{title}\" to Notion: {cause}",
     "recurring": {
       "scan": "Scan",
       "scanning": "Scanning…",
-      "scanTitle": "Scan mail for RRULE-bearing meeting invites (davmail mode may take minutes)",
+      "scanTitle": "Look for recurring meeting invites in your mail again (may take a few minutes)",
       "scanRangeTitle": "Scan last {range}",
-      "replayTitle": "Replay — re-export to Notion (from SQLite calendar_event)",
-      "replayNoUid": "Missing ical_uid — cannot replay (data anomaly?)"
+      "range": {
+        "days30": "30 days",
+        "days90": "90 days",
+        "halfYear": "6 months",
+        "oneYear": "1 year"
+      },
+      "replayTitle": "Re-sync this recurring meeting to Notion",
+      "replayNoUid": "This meeting has no unique ID, so it can't be synced to Notion"
     },
     "col": {
       "subject": "Subject",
       "organizer": "Organizer",
-      "rrule": "RRULE",
+      "rrule": "Repeats",
       "firstOccur": "First",
       "lastOccur": "Last",
       "count": "Count",
@@ -65,6 +72,7 @@
     },
     "shared": {
       "untitled": "Untitled event",
+      "customRepeat": "Custom repeat",
       "allDay": "All day",
       "loading": "Loading…",
       "syncing": "Syncing",
@@ -86,19 +94,19 @@
       "viewWeek": "Week",
       "viewMonth": "Month",
       "viewAgenda": "Agenda",
-      "viewRecurring": "Recurring",
+      "viewRecurring": "Recurring meetings",
       "newBtn": "New event",
       "newTitle": "New event, saved to your Exchange calendar",
       "syncBtn": "Sync",
       "syncTitle": "Sync your calendar now (it also syncs every minute)",
       "range": {
         "agenda": "Next 14 days",
-        "recurring": "All recurring events"
+        "recurring": "All recurring meetings"
       },
       "calendarFilter": {
         "title": "Filter by calendar",
         "all": "All calendars",
-        "selected": "{n} calendars",
+        "selected": "{n, plural, =1 {# calendar} other {# calendars}}",
         "hidden": "Mail calendars hidden",
         "showMail": "Show mail calendars",
         "ariaLabel": "Calendar filter"
@@ -119,8 +127,13 @@
     "statusbar": {
       "autoSync": "Auto sync",
       "syncFailed": "Sync failed: {cause}",
-      "popoverAria": "Sync & backend details",
-      "popoverTitle": "Sync & backend",
+      "eventCount": "{n, plural, =1 {# event} other {# events}}",
+      "recurringCount": "{n, plural, =1 {# recurring meeting} other {# recurring meetings}}",
+      "popoverTitle": "Sync details",
+      "lastSync": "Last synced",
+      "syncRange": "Synced range",
+      "syncRangeValue": "Past 30 days to next 180 days",
+      "calendars": "Calendar",
       "noSync": "Never synced",
       "calendarFallback": "Calendar"
     },
@@ -130,7 +143,7 @@
       "title": "Join meeting — opens in {p}"
     },
     "detail": {
-      "matterRole": "Matter projection",
+      "matterRole": "Matter date",
       "agentRole": "Agent schedule",
       "dueTime": "Due",
       "plannedTime": "Planned for",
@@ -147,16 +160,16 @@
       "loadFailed": "Could not load this matter",
       "retry": "Retry",
       "goMatter": "Open matter",
-      "goMatterTitle": "Open this matter in the Matters domain",
-      "matterNote": "This is a projection of a matter — change the date or content in the matter itself",
+      "goMatterTitle": "Open this matter in Matters",
+      "matterNote": "This date comes from a matter. Change the date or content there.",
       "whatRuns": "What it will run",
       "triggerRules": "Trigger",
       "triggerDisabled": "disabled",
       "lastRun": "Last run",
       "agentMissing": "Could not load this agent's config",
       "goAgent": "Open agent",
-      "goAgentTitle": "Open this agent in the Team domain",
-      "agentNote": "This is a projection of a schedule — change the time in the agent's settings",
+      "goAgentTitle": "Open this agent in Team",
+      "agentNote": "This time comes from the agent's schedule. Change it in the agent's settings.",
       "reportStatus": {
         "generating": "Generating",
         "ready": "Ready",
@@ -171,16 +184,24 @@
       "sourceEmail": {
         "openTitle": "Locate this email in the inbox",
         "noSubject": "(no subject)",
-        "linkedCount": "{n} linked emails"
+        "linkedCount": "{n, plural, =1 {# linked email} other {# linked emails}}"
       },
       "teamsMeeting": "Teams meeting",
       "me": "(me)",
-      "attendeeCount": "{n} attendees",
+      "attendeeCount": "{n, plural, =1 {# attendee} other {# attendees}}",
       "moreAttendees": "… {n} more",
-      "rruleInstance": "RRULE instance",
+      "techDetails": "Technical details",
+      "rruleInstance": "One occurrence of a series",
       "ariaFallback": "Event details",
       "spanDays": "· {n} days",
       "sourceLabel": "Source",
+      "aiFollowUp": "Follow up with AI",
+      "meetingPrep": "Prep with AI",
+      "aiPrompt": {
+        "followUp": "Using the calendar meeting \"{title}\" ({time}{organizer}) and related emails, summarize where things stand and suggest next steps.",
+        "prep": "Prepare me for the upcoming meeting \"{title}\" ({time}{organizer}): find related emails and to-dos, and answer briefly in four parts — background, key email points, open questions, suggested prep.",
+        "organizer": ", organized by {name}"
+      },
       "role": {
         "owner": "Organizer",
         "attendee": "Attendee"
@@ -208,7 +229,7 @@
         "edit": "Edit",
         "delete": "Delete",
         "deleteScoped": "Delete…",
-        "editTitle": "Edit this event",
+        "editTitle": "Edit this event — changes sync to Exchange",
         "editPending": "The full details of this event haven't loaded yet, so it can't be edited",
         "deleteTitle": "Delete this event. You can undo for {seconds} seconds.",
         "deleteScopedTitle": "Choose which occurrences to delete. You can undo for {seconds} seconds.",
@@ -244,12 +265,11 @@
       "allDayToggle": "All day",
       "labelCalendar": "Calendar",
       "calendarDefault": "Default calendar",
-      "calendarEditLocked": "Switching calendars means deleting and re-creating: the event gets a new identity and attendee replies are lost. Create a new event instead.",
+      "calendarEditLocked": "Switching calendars means deleting and re-creating the event, so the replies you already have are lost. Create a new event instead.",
       "labelLocation": "Location",
       "placeholderLocation": "Room / Teams link / Address",
       "labelDescription": "Description",
       "placeholderDescription": "Agenda, notes, links…",
-      "uidAria": "Event UID",
       "repeat": {
         "label": "Repeat",
         "freqNone": "Does not repeat",
@@ -279,6 +299,14 @@
         "summary": {
           "everyUnit": "Every {unit}",
           "everyNUnit": "Every {n} {unit}",
+          "oneDay": "day",
+          "oneWeek": "week",
+          "oneMonth": "month",
+          "oneYear": "year",
+          "manyDays": "days",
+          "manyWeeks": "weeks",
+          "manyMonths": "months",
+          "manyYears": "years",
           "daysJoin": ", ",
           "withDays": "{base} on {days}",
           "withDaysN": "{base} on {days}",
@@ -290,7 +318,7 @@
         "body": "Apply this change to:",
         "allSeriesHint": "Every occurrence gets the details and time entered here.",
         "allSeriesDateChanged": "You changed the date, which can't apply to the whole series: the repeat rule decides which day it meets.",
-        "allSeriesNoMaster": "The series' main event hasn't loaded yet, so its time can't be changed for the whole series."
+        "allSeriesNoMaster": "The series' repeat settings haven't loaded yet, so its time can't be changed for the whole series."
       },
       "attendees": {
         "label": "Attendees",
@@ -377,7 +405,7 @@
       "month": {
         "moreItems": "{n} more",
         "today": "Today",
-        "popEventCount": "{n} events",
+        "popEventCount": "{n, plural, =1 {# event} other {# events}}",
         "popDayLabel": "{m}/{d}"
       },
       "agenda": {
