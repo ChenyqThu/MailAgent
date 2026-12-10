@@ -4,7 +4,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import i18next, { type TFunction } from 'i18next'
 
-import type { MailApi } from '@shared/api/types'
+import type { ComposeMode, MailApi } from '@shared/api/types'
 import {
   composePlaceKey,
   stashComposeHandoff,
@@ -36,6 +36,8 @@ interface LiveComposer {
   isDirty: () => boolean
   /** 用交接过来的内容重新打开。 */
   remount: () => void
+  /** 换一种回复方式，写好的内容带过去。 */
+  switchMode: (next: ComposeMode) => void
 }
 
 const liveComposers = new Map<string, LiveComposer>()
@@ -46,6 +48,19 @@ export function registerLiveComposer(place: ComposePlace, composer: LiveComposer
   return () => {
     if (liveComposers.get(key) === composer) liveComposers.delete(key)
   }
+}
+
+export function hasLiveComposer(place: ComposePlace): boolean {
+  return liveComposers.has(composePlaceKey(place))
+}
+
+/** 这封邮件的回复正开着时，原地换成另一种方式。没有开着时返回 false。 */
+export function switchLiveComposer(internalId: number, next: ComposeMode): boolean {
+  const { open, internalId: current, mode } = useComposeStore.getState()
+  if (!open || current !== internalId) return false
+  const live = liveComposers.get(composePlaceKey({ mode, internalId }))
+  live?.switchMode(next)
+  return live !== undefined
 }
 
 /** 选中一封邮件并回到邮件页。标签已满、打不开时返回 false（原因由标签那边提示）。 */

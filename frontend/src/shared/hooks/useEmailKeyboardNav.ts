@@ -10,11 +10,12 @@ import { useCallback } from 'react'
 import { useKeymapShortcut } from './useKeymapShortcut'
 import { isInsideOverlay } from './useShortcut'
 import { pickNext, pickPrev, useActiveEmail } from '../state/active-email'
+import { isComposerActive } from '../state/compose'
 
 export function useEmailKeyboardNav(orderedIds: ReadonlyArray<number>): void {
   const step = useCallback(
     (evt: KeyboardEvent, pick: typeof pickNext): boolean => {
-      if (isInsideOverlay(evt.target)) return false
+      if (isComposerActive({ walking: true }) || isInsideOverlay(evt.target)) return false
       const current = useActiveEmail.getState().activeInternalId
       const next = pick(orderedIds, current)
       if (next === null || next === current) return false

@@ -180,7 +180,7 @@ describe('撤销发送', () => {
     expect(screen.getByText(INTERNAL)).toBeTruthy()
     expect(toast('已撤销发送，邮件放回了撰写窗口')).toBeTruthy()
     // 放回来的内容没有存在别处，必须算未保存。
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     await waitFor(() => expect(api.email.draft).toHaveBeenCalledTimes(1))
   })
 
@@ -323,7 +323,11 @@ describe('发送结果', () => {
       ctx: { api: api as unknown as MailApi, queryClient: new QueryClient(), showMail: () => {} }
     })
     // 同一封邮件上又写了一份回复，还没保存。
-    const unregister = registerLiveComposer(place, { isDirty: () => true, remount: () => {} })
+    const unregister = registerLiveComposer(place, {
+      isDirty: () => true,
+      remount: () => {},
+      switchMode: () => {}
+    })
     sendEvent('failed', { error_code: 'E_NETWORK', error_message: 'offline' })
     await act(async () => useToastStore.getState().runAction(toast('邮件没有发出')!.id))
     unregister()

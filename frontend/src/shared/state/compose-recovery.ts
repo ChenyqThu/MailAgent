@@ -121,6 +121,14 @@ export interface ComposeHandoff {
   /** 写新邮件时接着用哪个恢复槽。 */
   slotKey?: string
   focusBody?: boolean
+  /** 与 focusBody 一起用：光标放回原来的位置，缺省放在正文末尾。 */
+  bodySelection?: { from: number; to: number }
+  /** 焦点放回这个名称（aria-label）的输入框。 */
+  focusField?: string
+  /** 换回复方式带过来的正文：预填到了也不再填入或提示插入建议回复。 */
+  bodyFinal?: boolean
+  /** 换回复方式带过来的收件人都是用户自己加的；新方式恰好也会自动带入时，再换回去仍要留下。 */
+  added?: readonly string[]
 }
 
 const handoffs = new Map<string, ComposeHandoff>()

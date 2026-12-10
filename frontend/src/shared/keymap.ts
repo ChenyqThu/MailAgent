@@ -328,9 +328,9 @@ const CATALOG = [
   binding({ id: 'batchExtendUp', scope: 'row', spec: 'shift+k', display: '⇧K', wired: true }),
   binding({ id: 'batchExit', scope: 'row', spec: 'esc', display: 'Esc', wired: true }),
   // ── Compose ───────────────────────────────────────────────────────────
-  binding({ id: 'composeSend', scope: 'compose', spec: 'cmd+enter', display: '⌘↩', wired: false }),
-  binding({ id: 'composeSaveDraft', scope: 'compose', spec: 'cmd+s', display: '⌘S', wired: false }),
-  binding({ id: 'composeClose', scope: 'compose', spec: 'esc', display: 'Esc', wired: false }),
+  binding({ id: 'composeSend', scope: 'compose', spec: 'cmd+enter', display: '⌘↩', wired: true }),
+  binding({ id: 'composeSaveDraft', scope: 'compose', spec: 'cmd+s', display: '⌘S', wired: true }),
+  binding({ id: 'composeClose', scope: 'compose', spec: 'esc', display: 'Esc', wired: true }),
   // ── Chat ──────────────────────────────────────────────────────────────
   {
     // S3 W2 — legacy 侧边面板的 ⌘L toggle 随 legacy runtime 退役；真实绑定

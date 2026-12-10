@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 
 import { useActiveEmail } from '../state/active-email'
 import { useBatch } from '../state/batch'
+import { isComposerActive } from '../state/compose'
 import { useKeymapShortcut } from './useKeymapShortcut'
 import { isInsideOverlay } from './useShortcut'
 
@@ -19,7 +20,8 @@ export function useBatchSelectionShortcuts(
 ): (id: number) => void {
   const toggleCursor = useCallback(
     (evt: KeyboardEvent): boolean => {
-      if (evt.repeat || cursorId === null || isInsideOverlay(evt.target)) return false
+      if (evt.repeat || cursorId === null) return false
+      if (isComposerActive() || isInsideOverlay(evt.target)) return false
       evt.preventDefault()
       const batch = useBatch.getState()
       if (batch.mode === 'off') batch.enter()
@@ -31,7 +33,7 @@ export function useBatchSelectionShortcuts(
 
   const extend = useCallback(
     (evt: KeyboardEvent, step: 1 | -1): boolean => {
-      if (cursorId === null || isInsideOverlay(evt.target)) return false
+      if (cursorId === null || isComposerActive() || isInsideOverlay(evt.target)) return false
       evt.preventDefault()
       const batch = useBatch.getState()
       if (batch.mode === 'off') batch.enter()

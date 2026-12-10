@@ -188,10 +188,13 @@ describe('⌘K — 当前邮件的命令', () => {
   test('正在写回复时，不给会丢掉正文的命令', async () => {
     await waitForToolbar(renderDetail(101))
     act(() => openCompose(101, 'reply'))
-    for (const label of ['Reply', 'Reply all', 'Forward', 'Archive']) {
+    // 正在写的就是回复；归档会切走这封邮件。
+    for (const label of ['Reply', 'Archive']) {
       expect(labels()).not.toContain(label)
     }
-    expect(labels()).toContain('Ask AI')
+    for (const label of ['Reply all', 'Forward', 'Ask AI']) {
+      expect(labels()).toContain(label)
+    }
     act(() => closeCompose())
     expect(labels()).toContain('Reply all')
   })

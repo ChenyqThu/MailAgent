@@ -376,8 +376,7 @@ export function RecipientField({
           return
         }
         if (e.key === 'Escape') {
-          // Swallow so ComposePanel's window-level Escape doesn't close compose;
-          // React stopPropagation doesn't reach native window listeners.
+          // Swallow so ComposePanel's Escape shortcut doesn't close compose.
           e.preventDefault()
           e.nativeEvent.stopImmediatePropagation()
           setDismissed(true)

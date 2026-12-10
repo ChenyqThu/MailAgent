@@ -370,8 +370,8 @@ function ComposeSplitButton({
   const [iconActive, setIconActive] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   // 0812 codex #8 —— 菜单 portal 到 body 之后，Esc 关闭时焦点会落到 body 而不是回到触发钮，
-  // 键盘用户当场丢失位置。存触发钮的 ref，Esc 关闭后显式归位（点选/外点不抢焦点：那两条路
-  // 焦点要么跟着新打开的撰写面走、要么本来就在用户点的地方）。
+  // 键盘用户当场丢失位置。存触发钮的 ref，Esc 关闭和点选后显式归位（外点不抢焦点：
+  // 焦点本来就在用户点的地方）。
   const triggerRef = useRef<HTMLButtonElement>(null)
   // 下拉菜单出入场：与主题/材质弹层同款（顶部微展开 + 淡入），退场延迟卸载。
   const { shouldRender: menuShouldRender, scopeRef: menuRef } = useExitAnimation<HTMLDivElement>(
@@ -415,6 +415,8 @@ function ComposeSplitButton({
 
   const pick = (mode: ComposeMode): void => {
     setMenuOpen(false)
+    // 菜单项马上卸载；焦点先还给按钮，回复关掉后才有地方可还。
+    if (menuOpen) triggerRef.current?.focus({ preventScroll: true })
     onOpenCompose(mode)
   }
 

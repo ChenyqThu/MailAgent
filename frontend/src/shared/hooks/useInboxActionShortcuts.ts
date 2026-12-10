@@ -25,7 +25,7 @@ import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 
 import { useActiveEmail } from '../state/active-email'
-import { useComposeStore } from '../state/compose'
+import { isComposerActive } from '../state/compose'
 
 export function useInboxActionShortcuts(): void {
   const client = useQueryClient()
@@ -35,7 +35,7 @@ export function useInboxActionShortcuts(): void {
   const onActive = useCallback(
     (evt: KeyboardEvent, act: (id: number, flags: EmailFlagFields) => void): boolean => {
       // 按住不放会连发：E 会一路标记下去。
-      if (evt.repeat || isInsideOverlay(evt.target)) return false
+      if (evt.repeat || isComposerActive() || isInsideOverlay(evt.target)) return false
       const id = useActiveEmail.getState().activeInternalId
       const flags = id === null ? undefined : readEmailFlags(client, [id]).get(id)
       if (id === null || flags === undefined) return false
@@ -58,8 +58,6 @@ export function useInboxActionShortcuts(): void {
   )
   const done = useCallback(
     (evt: KeyboardEvent): boolean => {
-      // 写信面板盖着详情时，换到下一封会把面板收掉。
-      if (useComposeStore.getState().open) return false
       const id = useActiveEmail.getState().activeInternalId
       const detail = client.getQueryData<EmailDetail | null>(qk.email.detail(id))
       // 草稿打开就是编辑状态，不是待处理的邮件。

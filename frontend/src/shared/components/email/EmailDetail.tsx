@@ -4,7 +4,7 @@
 //   - scroll container (scrollbar-thin) with sticky subject, meta grid,
 //     matter/meeting cards, AI fields, thread attachments, body iframe, attachments.
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import {
@@ -41,6 +41,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { mapLanguage } from '@shared/lib/ai_mapping'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
 import { useActiveEmail } from '@shared/state/active-email'
+import { isComposerActive, useComposeStore } from '@shared/state/compose'
 import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-mode'
 import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { usePinned } from '@shared/state/pinned'
@@ -255,9 +256,12 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     processing_status: ai?.internal_id === detailQ.data?.internal_id ? ai?.processing_status : null
   })
   const canArchive = useMailBackendKind() !== 'applescript'
-  // 写信面板盖住详情时，换一种回复方式会重建面板、归档会切走这封邮件，没发出的内容都会丢；
-  // 关联事项的浮层则被面板挡住。
+  // 写信面板盖住详情时，归档会切走这封邮件；关联事项的浮层则被面板挡住。
   const notComposing = !tabSync.composeOpenHere
+  /** 正在写的是哪一种回复。 */
+  const composingAs = useComposeStore((s) =>
+    s.open && s.internalId === internalId ? s.mode : null
+  )
   const canReply =
     commandEmail !== null &&
     !isDraftsMailbox(commandEmail.mailbox) &&
@@ -267,7 +271,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   const { handleOpenCompose } = tabSync
   const composeByKey = useCallback(
     (evt: KeyboardEvent, mode: ComposeMode): boolean => {
-      if (evt.repeat || isInsideOverlay(evt.target)) return false
+      if (evt.repeat || isComposerActive() || isInsideOverlay(evt.target)) return false
       // 不拦的话，这个字母会打进刚打开的编辑器里。
       evt.preventDefault()
       handleOpenCompose(mode)
@@ -275,6 +279,20 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     },
     [handleOpenCompose]
   )
+  // 回复关掉后把焦点还给打开它的控件；焦点已经有去处时不动。
+  const { composeOpenerRef } = tabSync
+  const composeShownRef = useRef(false)
+  useEffect(() => {
+    const closed = composeShownRef.current && !composeShouldRender
+    composeShownRef.current = composeShouldRender
+    const opener = composeOpenerRef.current
+    if (!closed || opener === null) return
+    composeOpenerRef.current = null
+    const active = document.activeElement
+    if (opener.isConnected && (active === null || active === document.body)) {
+      opener.focus({ preventScroll: true })
+    }
+  }, [composeShouldRender, composeOpenerRef])
   useKeymapShortcut(
     'reply',
     useCallback((evt) => composeByKey(evt, 'reply'), [composeByKey]),
@@ -302,7 +320,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         keywords: ['reply', '回复'],
         icon: Reply,
         shortcut: 'reply',
-        enabled: notComposing,
+        enabled: composingAs !== 'reply',
         run: () => tabSync.handleOpenCompose('reply')
       },
       {
@@ -311,7 +329,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         keywords: ['reply all', '回复全部'],
         icon: ReplyAll,
         shortcut: 'replyAll',
-        enabled: notComposing,
+        enabled: composingAs !== 'reply-all',
         run: () => tabSync.handleOpenCompose('reply-all')
       },
       {
@@ -320,7 +338,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         keywords: ['forward', '转发'],
         icon: Forward,
         shortcut: 'forward',
-        enabled: notComposing,
+        enabled: composingAs !== 'forward',
         run: () => tabSync.handleOpenCompose('forward')
       },
       {
@@ -494,164 +512,167 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
           />
         </div>
       )}
-      <EmailToolbar
-        onBack={() => actions.setActive(null)}
-        translate={
-          canTranslate
-            ? {
-                langIsEn,
-                status: translation.translateStatus,
-                onToggle: translation.translateOrToggle
-              }
-            : undefined
-        }
-        onOpenCompose={tabSync.handleOpenCompose}
-        onResync={actions.handleResync}
-        resyncState={{ pending: actions.pending.resync }}
-        onLlmRun={actions.handleLlmRun}
-        matter={
-          mattersEnabled
-            ? {
-                count: linkedMatters.length,
-                state: matterLinkState,
-                open: matterMenuOpen,
-                onToggle: () => setMatterMenuOpen((value) => !value),
-                anchorRef: matterAnchorRef,
-                popover: (
-                  <MatterLinkPopover
-                    open={matterMenuOpen}
-                    anchorRef={matterAnchorRef}
-                    source={{
-                      internalId: email.internal_id,
-                      threadId: email.thread_id ?? null,
-                      subject: email.subject,
-                      sender: email.sender_name || email.sender,
-                      receivedAt: email.date_received ?? null,
-                      threadCount: Math.max(1, matterThreadQ.data?.length ?? 1)
-                    }}
-                    onAiResearch={handleAiResearchMatter}
-                    onCreateFollowupAgent={
-                      triggerV2Enabled &&
-                      (email.thread_id || email.message_id?.replace(/^<|>$/g, ''))
-                        ? () => {
-                            setMatterMenuOpen(false)
-                            setFollowupOpen(true)
-                          }
-                        : undefined
-                    }
-                    onClose={() => setMatterMenuOpen(false)}
-                  />
-                )
-              }
-            : undefined
-        }
-        llmRunState={{ pending: actions.pending.llmRun }}
-        onToggleRead={actions.handleToggleRead}
-        isRead={email.is_read}
-        onToggleFlag={actions.handleToggleFlag}
-        flagState={flagState}
-        onTogglePin={() => {
-          if (internalId !== null) void togglePin(internalId)
-        }}
-        isPinned={isPinned}
-        isImportant={email.is_important === true}
-        notionUrl={email.notion_url}
-        onOpenDetached={
-          canOpenDetachedWindow() && !isDetachedWindow
-            ? () => mailApi.email.openDetached(email.internal_id)
-            : undefined
-        }
-        onArchive={canArchive ? () => void actions.handleArchive() : undefined}
-        archiveState={{ pending: actions.pending.archive }}
-        onMarkDone={actions.handleMarkDone}
-        onPrev={actions.onPrev}
-        onNext={actions.onNext}
-      />
-      <CustomAgentDrawer
-        cfg={null}
-        open={followupOpen}
-        create
-        initial={{
-          title: `${t('toolbar.followupAgent')}: ${(email.subject || '').slice(0, 48)}`,
-          trigger: {
-            enabled: false,
-            kind: 'email_filter',
-            thread_ids: [email.thread_id || email.message_id?.replace(/^<|>$/g, '') || '']
+      {/* 写信面板盖着时，后面的工具栏和正文不能被 Tab 进去。 */}
+      <div className="contents" inert={composeShouldRender || undefined}>
+        <EmailToolbar
+          onBack={() => actions.setActive(null)}
+          translate={
+            canTranslate
+              ? {
+                  langIsEn,
+                  status: translation.translateStatus,
+                  onToggle: translation.translateOrToggle
+                }
+              : undefined
           }
-        }}
-        onClose={() => setFollowupOpen(false)}
-      />
-
-      <div
-        ref={bodyScopeRef}
-        className="email-detail-scroll flex-1 overflow-y-auto scrollbar-thin"
-        onScroll={(e) => {
-          tabSync.handleBodyScroll(e.currentTarget.scrollTop)
-        }}
-        // 不看 scroll：恢复上次的滚动位置也会触发它。
-        onWheelCapture={confirmActive}
-        onPointerDownCapture={confirmActive}
-        onKeyDownCapture={confirmActive}
-      >
-        <EmailDetailSubjectBar
-          subject={email.subject}
-          langIsEn={langIsEn}
-          isTranslating={translation.isTranslating}
-          hasCache={translation.hasCache}
-          showTranslation={translation.showTranslation}
-          translateError={translation.translateError}
-          onStartTranslate={translation.startTranslate}
-          onToggleTranslation={translation.toggleTranslation}
-          onRetranslate={translation.retranslate}
-          onDismissTranslateError={translation.dismissTranslateError}
+          onOpenCompose={tabSync.handleOpenCompose}
+          onResync={actions.handleResync}
+          resyncState={{ pending: actions.pending.resync }}
+          onLlmRun={actions.handleLlmRun}
+          matter={
+            mattersEnabled
+              ? {
+                  count: linkedMatters.length,
+                  state: matterLinkState,
+                  open: matterMenuOpen,
+                  onToggle: () => setMatterMenuOpen((value) => !value),
+                  anchorRef: matterAnchorRef,
+                  popover: (
+                    <MatterLinkPopover
+                      open={matterMenuOpen}
+                      anchorRef={matterAnchorRef}
+                      source={{
+                        internalId: email.internal_id,
+                        threadId: email.thread_id ?? null,
+                        subject: email.subject,
+                        sender: email.sender_name || email.sender,
+                        receivedAt: email.date_received ?? null,
+                        threadCount: Math.max(1, matterThreadQ.data?.length ?? 1)
+                      }}
+                      onAiResearch={handleAiResearchMatter}
+                      onCreateFollowupAgent={
+                        triggerV2Enabled &&
+                        (email.thread_id || email.message_id?.replace(/^<|>$/g, ''))
+                          ? () => {
+                              setMatterMenuOpen(false)
+                              setFollowupOpen(true)
+                            }
+                          : undefined
+                      }
+                      onClose={() => setMatterMenuOpen(false)}
+                    />
+                  )
+                }
+              : undefined
+          }
+          llmRunState={{ pending: actions.pending.llmRun }}
+          onToggleRead={actions.handleToggleRead}
+          isRead={email.is_read}
+          onToggleFlag={actions.handleToggleFlag}
+          flagState={flagState}
+          onTogglePin={() => {
+            if (internalId !== null) void togglePin(internalId)
+          }}
+          isPinned={isPinned}
+          isImportant={email.is_important === true}
+          notionUrl={email.notion_url}
+          onOpenDetached={
+            canOpenDetachedWindow() && !isDetachedWindow
+              ? () => mailApi.email.openDetached(email.internal_id)
+              : undefined
+          }
+          onArchive={canArchive ? () => void actions.handleArchive() : undefined}
+          archiveState={{ pending: actions.pending.archive }}
+          onMarkDone={actions.handleMarkDone}
+          onPrev={actions.onPrev}
+          onNext={actions.onNext}
+        />
+        <CustomAgentDrawer
+          cfg={null}
+          open={followupOpen}
+          create
+          initial={{
+            title: `${t('toolbar.followupAgent')}: ${(email.subject || '').slice(0, 48)}`,
+            trigger: {
+              enabled: false,
+              kind: 'email_filter',
+              thread_ids: [email.thread_id || email.message_id?.replace(/^<|>$/g, '') || '']
+            }
+          }}
+          onClose={() => setFollowupOpen(false)}
         />
 
-        <div className="px-4 pt-4 pb-6">
-          <EmailDetailMetaGrid
-            key={internalId}
-            email={email}
-            contactsEnabled={contactsEnabled}
-            resolvedContacts={resolvedContacts}
+        <div
+          ref={bodyScopeRef}
+          className="email-detail-scroll flex-1 overflow-y-auto scrollbar-thin"
+          onScroll={(e) => {
+            tabSync.handleBodyScroll(e.currentTarget.scrollTop)
+          }}
+          // 不看 scroll：恢复上次的滚动位置也会触发它。
+          onWheelCapture={confirmActive}
+          onPointerDownCapture={confirmActive}
+          onKeyDownCapture={confirmActive}
+        >
+          <EmailDetailSubjectBar
+            subject={email.subject}
+            langIsEn={langIsEn}
+            isTranslating={translation.isTranslating}
+            hasCache={translation.hasCache}
+            showTranslation={translation.showTranslation}
+            translateError={translation.translateError}
+            onStartTranslate={translation.startTranslate}
+            onToggleTranslation={translation.toggleTranslation}
+            onRetranslate={translation.retranslate}
+            onDismissTranslateError={translation.dismissTranslateError}
           />
 
-          {mattersEnabled && linkedMatters.length > 0 ? (
-            <MatterBelongsCard entries={linkedMatters} />
-          ) : null}
+          <div className="px-4 pt-4 pb-6">
+            <EmailDetailMetaGrid
+              key={internalId}
+              email={email}
+              contactsEnabled={contactsEnabled}
+              resolvedContacts={resolvedContacts}
+            />
 
-          {calendarUiEnabled(detectUiPlatform()) && (
-            <MeetingInviteCard internalId={email.internal_id} />
-          )}
+            {mattersEnabled && linkedMatters.length > 0 ? (
+              <MatterBelongsCard entries={linkedMatters} />
+            ) : null}
 
-          {/* 切换邮件期间 ai 和 email 可能分属两封；key 让建议回复的编辑状态不带到下一封。 */}
-          {ai?.internal_id === email.internal_id && (
-            <div className="mt-6">
-              <AIFieldsBlock
-                key={email.internal_id}
-                fields={ai}
+            {calendarUiEnabled(detectUiPlatform()) && (
+              <MeetingInviteCard internalId={email.internal_id} />
+            )}
+
+            {/* 切换邮件期间 ai 和 email 可能分属两封；key 让建议回复的编辑状态不带到下一封。 */}
+            {ai?.internal_id === email.internal_id && (
+              <div className="mt-6">
+                <AIFieldsBlock
+                  key={email.internal_id}
+                  fields={ai}
+                  internalId={email.internal_id}
+                  onRerun={() => void actions.handleLlmRun()}
+                  rerunPending={actions.pending.llmRun}
+                  onReply={tabSync.handleOpenCompose}
+                />
+              </div>
+            )}
+
+            <ThreadAttachmentBar
+              threadId={email.thread_id ?? null}
+              activeInternalId={email.internal_id}
+              activeSenderName={email.sender_name ?? null}
+              activeSender={email.sender}
+              activeDate={email.date_received ?? null}
+              activeAttachments={allAttachments}
+            />
+
+            <div className="mt-7">
+              <EmailBodyFrame
                 internalId={email.internal_id}
-                onRerun={() => void actions.handleLlmRun()}
-                rerunPending={actions.pending.llmRun}
-                onReply={tabSync.handleOpenCompose}
+                attachments={email.attachments ?? []}
+                translations={translation.activeSegments}
+                onUserActivity={confirmActive}
               />
             </div>
-          )}
-
-          <ThreadAttachmentBar
-            threadId={email.thread_id ?? null}
-            activeInternalId={email.internal_id}
-            activeSenderName={email.sender_name ?? null}
-            activeSender={email.sender}
-            activeDate={email.date_received ?? null}
-            activeAttachments={allAttachments}
-          />
-
-          <div className="mt-7">
-            <EmailBodyFrame
-              internalId={email.internal_id}
-              attachments={email.attachments ?? []}
-              translations={translation.activeSegments}
-              onUserActivity={confirmActive}
-            />
           </div>
         </div>
       </div>

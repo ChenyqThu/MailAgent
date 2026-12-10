@@ -33,6 +33,9 @@ export type ActiveSource = 'user' | 'auto'
 interface ActiveEmailStore {
   activeInternalId: number | null
   activeSource: ActiveSource
+  /** 这封不是点开的：在列表里顺次换到（J/K、上一封 / 下一封、处理完换到相邻一封、自动补选），
+   *  或启动时恢复出来。这时打开的草稿或回复不抢焦点，否则接着按 J 会打进正文。 */
+  walked: boolean
   // Currently-displayed list order (date-desc, post-filter). Published by
   // EmailList so cross-pane consumers (EmailToolbar prev/next via EmailDetail)
   // can navigate with the same pickNext/pickPrev semantics as J/K, without
@@ -75,6 +78,7 @@ export const useActiveEmail = create<ActiveEmailStore>((set, get) => {
   return {
     activeInternalId: initial,
     activeSource: 'user',
+    walked: initial !== null,
     orderedIds: [],
     visibleIds: [],
     navTargetId: initial,
@@ -90,11 +94,12 @@ export const useActiveEmail = create<ActiveEmailStore>((set, get) => {
     setActive(id, opts) {
       // 先落本地再转发：转发引起的标签 store 提交会触发下方订阅，此刻投影值已相等
       // → 订阅不再覆写（保住本次调用自己的 navTarget 语义）。
-      const { activeInternalId, activeSource, navTargetId } = get()
-      const prev = { activeInternalId, activeSource, navTargetId }
+      const { activeInternalId, activeSource, walked, navTargetId } = get()
+      const prev = { activeInternalId, activeSource, walked, navTargetId }
       set({
         activeInternalId: id,
         activeSource: opts?.source ?? 'user',
+        walked: opts?.mode === 'replace',
         navTargetId: opts?.navTarget && id !== null ? id : null
       })
       if (id === null || usePopoutMode.getState().isPopout) return
@@ -132,6 +137,7 @@ useTabWorkspace.subscribe((state, prev) => {
     useActiveEmail.setState({
       activeInternalId: projected,
       activeSource: 'user',
+      walked: false,
       navTargetId: projected
     })
   }

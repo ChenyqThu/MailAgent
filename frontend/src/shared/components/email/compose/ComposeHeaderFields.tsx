@@ -2,7 +2,7 @@
 // ComposeActionHeader (Outlook-style top action toolbar) and
 // ComposeHeaderFields (From / To / Cc / Bcc / Subject + Importance).
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronDown,
@@ -18,8 +18,11 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import type { ComposeImportance } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Popmenu } from '@shared/components/ui/Popmenu'
+import type { ComposeImportance, ComposeMode } from '@shared/api/types'
 
+import { isOverlayMode, type ComposeTabDraftMode } from './composeTabDraft'
 import { RecipientField } from './RecipientField'
 import { SenderChip } from './SenderChip'
 
@@ -39,15 +42,20 @@ function ImportanceSelect({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const tone = value === 'high' ? 'text-warn' : value === 'low' ? 'text-ink-fg-3' : 'text-ink-fg-2'
+  const current = t(
+    IMPORTANCE_OPTS.find((o) => o.value === value)?.key ?? 'compose.importanceNormal'
+  )
   return (
     <div className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
-        aria-haspopup="listbox"
+        aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`${t('compose.importance')}: ${current}`}
         title={t('compose.importance')}
         className={cn(
           'inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-meta font-mono',
@@ -56,53 +64,93 @@ function ImportanceSelect({
         )}
       >
         <Flag size={12} strokeWidth={2} fill={value === 'high' ? 'currentColor' : 'none'} />
-        {t(IMPORTANCE_OPTS.find((o) => o.value === value)?.key ?? 'compose.importanceNormal')}
+        {current}
         <ChevronDown size={11} strokeWidth={2} />
       </button>
-      {open && (
-        <ul
-          role="listbox"
-          className="absolute right-0 top-full mt-1 z-50 w-28 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 shadow-md py-1"
-        >
-          {IMPORTANCE_OPTS.map((o) => (
-            <li key={o.value} role="option" aria-selected={o.value === value}>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  onChange(o.value)
-                  setOpen(false)
-                }}
-                className={cn(
-                  'w-full text-left px-2.5 py-1.5 flex items-center gap-2 text-meta',
-                  'transition-colors duration-fast hover:bg-ink-3',
-                  o.value === value ? 'text-ink-fg' : 'text-ink-fg-2'
-                )}
-              >
-                <Flag
-                  size={12}
-                  strokeWidth={2}
-                  className={
-                    o.value === 'high'
-                      ? 'text-warn'
-                      : o.value === 'low'
-                        ? 'text-ink-fg-3'
-                        : 'text-ink-fg-2'
-                  }
-                  fill={o.value === 'high' ? 'currentColor' : 'none'}
-                />
-                {t(o.key)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={t('compose.importance')}
+        triggerRef={triggerRef}
+        width={160}
+        items={IMPORTANCE_OPTS.map((o) => ({
+          kind: 'radio' as const,
+          id: o.value,
+          label: t(o.key),
+          checked: o.value === value,
+          closeOnSelect: true,
+          onSelect: () => onChange(o.value)
+        }))}
+      />
+    </div>
+  )
+}
+
+const MODE_LABELS = {
+  reply: 'compose.modeReply',
+  'reply-all': 'compose.modeReplyAll',
+  forward: 'compose.modeForward'
+} as const satisfies Record<ComposeMode, string>
+
+/** 现在是哪种回复方式，点开可以换。编辑草稿时只显示名称，写新邮件时浮窗标题已经写了。 */
+function ModeLabel({
+  mode,
+  disabled,
+  onSwitch
+}: {
+  mode: ComposeTabDraftMode
+  disabled: boolean
+  onSwitch: (next: ComposeMode) => void
+}): React.ReactElement | null {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  if (mode === 'new') return null
+  if (!isOverlayMode(mode)) {
+    return (
+      <span className="shrink-0 text-meta font-medium text-ink-fg">
+        {t('compose.modeDraftEdit')}
+      </span>
+    )
+  }
+  return (
+    <div className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${t('compose.modeSwitch')}: ${t(MODE_LABELS[mode])}`}
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-meta font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3/60 disabled:opacity-50"
+      >
+        {t(MODE_LABELS[mode])}
+        <ChevronDown size={11} strokeWidth={2} />
+      </button>
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={t('compose.modeSwitch')}
+        triggerRef={triggerRef}
+        width={160}
+        items={(Object.keys(MODE_LABELS) as ComposeMode[]).map((next) => ({
+          kind: 'radio' as const,
+          id: next,
+          label: t(MODE_LABELS[next]),
+          checked: next === mode,
+          closeOnSelect: true,
+          onSelect: () => onSwitch(next)
+        }))}
+      />
     </div>
   )
 }
 
 interface ComposeActionHeaderProps {
-  isDraftEdit: boolean
+  mode: ComposeTabDraftMode
+  modeLocked: boolean
+  onSwitchMode: (next: ComposeMode) => void
   busy: boolean
   sendDisabled: boolean
   sendPending: boolean
@@ -123,7 +171,9 @@ interface ComposeActionHeaderProps {
 
 /** Top Outlook-style compose action bar. */
 export function ComposeActionHeader({
-  isDraftEdit,
+  mode,
+  modeLocked,
+  onSwitchMode,
   busy,
   sendDisabled,
   sendPending,
@@ -142,22 +192,25 @@ export function ComposeActionHeader({
   onFilesSelected
 }: ComposeActionHeaderProps): React.ReactElement {
   const { t } = useTranslation()
+  const isDraftEdit = mode === 'draft-edit'
   return (
     <header className="h-12 shrink-0 border-b border-ink-border/60 flex items-center gap-1.5 px-3">
-      <button
-        type="button"
-        onClick={onSendClick}
-        disabled={sendDisabled}
-        className="gbtn gbtn-primary"
-        style={{ height: '34px' }}
-      >
-        {sendPending ? (
-          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-        ) : (
-          <Send size={13} strokeWidth={2} />
-        )}
-        {t('compose.send')}
-      </button>
+      <HoverTip text={t('compose.send')} shortcut="composeSend" side="bottom" portal>
+        <button
+          type="button"
+          onClick={onSendClick}
+          disabled={sendDisabled}
+          className="gbtn gbtn-primary"
+          style={{ height: '34px' }}
+        >
+          {sendPending ? (
+            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+          ) : (
+            <Send size={13} strokeWidth={2} />
+          )}
+          {t('compose.send')}
+        </button>
+      </HoverTip>
       <button
         type="button"
         onClick={onDiscard}
@@ -169,16 +222,18 @@ export function ComposeActionHeader({
         {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
       </button>
       {/* 保存草稿：草稿编辑存后留在编辑态（替换保存），其余模式存后关闭。 */}
-      <button
-        type="button"
-        onClick={onSaveDraftClick}
-        disabled={saveDisabled}
-        className="gbtn"
-        style={{ height: '34px' }}
-      >
-        {savePending ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}
-        {t('compose.saveDraft')}
-      </button>
+      <HoverTip text={t('compose.saveDraft')} shortcut="composeSaveDraft" side="bottom" portal>
+        <button
+          type="button"
+          onClick={onSaveDraftClick}
+          disabled={saveDisabled}
+          className="gbtn"
+          style={{ height: '34px' }}
+        >
+          {savePending ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}
+          {t('compose.saveDraft')}
+        </button>
+      </HoverTip>
       {isDraftEdit && lastSavedAt && (
         <span className="text-meta font-mono text-ink-fg-3">
           {t('compose.savedAt', {
@@ -235,6 +290,7 @@ export function ComposeActionHeader({
         }}
       />
       <div className="ml-auto flex items-center gap-2 min-w-0">
+        <ModeLabel mode={mode} disabled={modeLocked} onSwitch={onSwitchMode} />
         <span className="text-meta text-ink-fg-2 truncate max-w-[220px]" title={headerHint}>
           {headerHint}
         </span>

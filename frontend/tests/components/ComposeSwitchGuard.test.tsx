@@ -71,7 +71,7 @@ vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({ EmailBodyFr
 
 import i18n from '@shared/i18n'
 import { EmailDetail } from '../../src/shared/components/email/EmailDetail'
-import { useComposeStore } from '../../src/shared/state/compose'
+import { isComposerActive, useComposeStore } from '../../src/shared/state/compose'
 import { useActiveEmail } from '../../src/shared/state/active-email'
 import { MAIN_SLOT, useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import {
@@ -204,6 +204,29 @@ describe('EmailDetail 切邮件 — overlay compose 现场快照进标签 (08-27
     await waitFor(() =>
       expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('改了主题')
     )
+  })
+
+  test('J/K 翻回来自动重开的回复：不抢焦点、⌘↩ 不会发出；点进去之后照常', async () => {
+    const { rerender } = render(view(42))
+    act(() => useComposeStore.getState().openCompose(42, 'reply'))
+    await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
+    rerender(view(43))
+    await waitFor(() => expect(useComposeStore.getState().open).toBe(false))
+    act(() => useActiveEmail.getState().setActive(42, { mode: 'replace' }))
+    rerender(view(42))
+    await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
+    await act(() => new Promise<void>((r) => setTimeout(r, 60)))
+    expect(document.activeElement).toBe(document.body)
+    expect(isComposerActive({ walking: true })).toBe(false)
+    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mockSend).not.toHaveBeenCalled()
+
+    act(() => screen.getByLabelText('主题').focus())
+    expect(isComposerActive({ walking: true })).toBe(true)
+    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
+    // alice@acme.com 是外部联系人，先出确认框。
+    expect(await screen.findByRole('dialog')).toBeTruthy()
   })
 
   test('切走再切回 → 正文里的图片还在，也不说成「恢复」出来的内容', async () => {
@@ -389,7 +412,7 @@ describe('删除 / 发送联动关标签 (dogfood 波3) — 对象消亡才收 t
     useTabWorkspace.getState().openTab('email', 99, '草稿99')
     render(view(99))
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     // 测试里 internalId 是手动驱动的 prop（真实 app 里跟随投影翻 null → 面板卸载），
     // 这里以「本地选中被清、标签原样」为判据。
     await waitFor(() => expect(useActiveEmail.getState().activeInternalId).toBeNull())

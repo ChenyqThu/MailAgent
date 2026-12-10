@@ -10,7 +10,7 @@
 // clearProps transform, 与拖拽 translate 同层会互相覆盖。
 //
 // 关闭路径全部收敛到 store 的 close (T6 dirty 守卫的统一挂钩点): 点 scrim / 标题栏 × /
-// ESC (ComposePanelInner window keydown → onClose) / 发送成功 / 放弃。挂载在
+// ESC (ComposePanelInner 的快捷键 → onClose) / 发送成功 / 放弃。挂载在
 // RootLayout (router-instance.tsx) 全局一次，任意路由都能由侧边栏按钮或 ⌘N 打开。
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,6 +22,7 @@ import { cn } from '@shared/lib/cn'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { ComposePanelInner } from './ComposePanel'
 import type { ComposeGuardHandle } from './useComposeGuard'
@@ -68,7 +69,7 @@ export function ComposeNewModal(): React.ReactElement | null {
   // focus-trap: Tab 在卡片内循环, 焦点逃出时下次 Tab snap 回; root (scrim,
   // tabIndex=-1) 作 fallback 焦点目标。初始 focus 若已被面板内 autoFocus (To 字段)
   // 占住则不抢 (useFocusTrap 的 contains(activeElement) 守卫)。ESC 关闭由
-  // ComposePanelInner 的 window keydown handler 接管 (此处 onKeyDown 只管 Tab)。
+  // ComposePanelInner 的快捷键接管 (此处 onKeyDown 只管 Tab)。
   // ignoreOutsideTargets (codex F3): 面板内的 Radix 子弹窗 (SendConfirm、
   // 资料库选择器) portal 到 body, 其 Tab 经 React 树冒泡到浮窗 —— 不
   // 接管, 否则 snap-back 会把子弹窗焦点拖回背景 composer (双焦点陷阱互抢)。
@@ -159,7 +160,7 @@ export function ComposeNewModal(): React.ReactElement | null {
               <button
                 type="button"
                 aria-label={t('compose.close')}
-                title={t('compose.close')}
+                title={shortcutHint(t('compose.close'), 'composeClose')}
                 onClick={guardedClose}
                 className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
               >

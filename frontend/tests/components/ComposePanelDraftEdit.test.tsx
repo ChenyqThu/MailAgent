@@ -362,7 +362,7 @@ describe('ComposePanel — 保存按钮 + C-1 replace 锚 (task 08-20 draft-save
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '改过的主题' } })
     fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     // 单飞: 复用同一 in-flight promise, 不发第二次 APPEND
     expect(mockDraft).toHaveBeenCalledTimes(1)
     await act(async () => resolveDraft({ success: true, mirror_internal_id: null }))

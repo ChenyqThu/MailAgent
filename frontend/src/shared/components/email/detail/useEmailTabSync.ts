@@ -32,6 +32,7 @@ import {
   readComposeTabDraft,
   type ComposeTabDraft
 } from '../compose/composeTabDraft'
+import { switchLiveComposer } from '../compose/reopenCompose'
 import type { ComposeGuardHandle } from '../compose/useComposeGuard'
 
 interface UseEmailTabSyncOpts {
@@ -44,6 +45,8 @@ interface UseEmailTabSyncOpts {
 
 export interface EmailTabSyncController {
   composeOpenHere: boolean
+  /** 打开回复时焦点所在的控件，关闭后把焦点还给它。 */
+  composeOpenerRef: React.MutableRefObject<HTMLElement | null>
   composeTabDraft: ComposeTabDraft | null
   draftEditGuardRef: React.MutableRefObject<ComposeGuardHandle | null>
   overlayGuardRef: React.MutableRefObject<ComposeGuardHandle | null>
@@ -71,9 +74,15 @@ export function useEmailTabSync({
   const openCompose = useComposeStore((s) => s.openCompose)
   const composeOpen = useComposeStore((s) => s.open)
   const composeFor = useComposeStore((s) => s.internalId)
+  const composeOpenerRef = useRef<HTMLElement | null>(null)
   const handleOpenCompose = useCallback(
     (mode: ComposeMode): void => {
       if (internalId === null) return
+      // 已经在写回复：原地换方式，不能直接重开，那样写好的内容会丢。
+      if (switchLiveComposer(internalId, mode)) return
+      const focused = document.activeElement
+      composeOpenerRef.current =
+        focused instanceof HTMLElement && focused !== document.body ? focused : null
       openCompose(internalId, mode)
     },
     [internalId, openCompose]
@@ -95,6 +104,7 @@ export function useEmailTabSync({
   useEffect(() => {
     const arrived = autoReopenIdRef.current !== internalId
     autoReopenIdRef.current = internalId
+    if (arrived) composeOpenerRef.current = null
     // 只在真的换了邮件时关：指向先换、邮件后换时（从别处直接「去回复」另一封），这里会因为
     // 快照更新先跑一次，那时关掉的是用户刚要打开的那封。
     const cs = useComposeStore.getState()
@@ -108,7 +118,9 @@ export function useEmailTabSync({
       isOverlayMode(composeTabDraft.mode) &&
       !useComposeStore.getState().open
     ) {
-      useComposeStore.getState().openCompose(internalId, composeTabDraft.mode)
+      useComposeStore.getState().openCompose(internalId, composeTabDraft.mode, {
+        passingBy: useActiveEmail.getState().walked
+      })
     }
   }, [internalId, composeTabDraft])
 
@@ -244,6 +256,7 @@ export function useEmailTabSync({
 
   return {
     composeOpenHere,
+    composeOpenerRef,
     composeTabDraft,
     draftEditGuardRef,
     overlayGuardRef,

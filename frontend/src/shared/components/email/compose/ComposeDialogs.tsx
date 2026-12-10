@@ -1,11 +1,12 @@
 // 发送前的确认框。只在有外部收件人、收件人很多或有附件没传上去时出现（判断在
 // ComposePanel），所以这里要把这几样说清楚：谁是外部的、哪些附件不会带上。
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Send } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import {
   Dialog,
   DialogContent,
@@ -53,6 +54,19 @@ export function SendConfirmDialog({
   // 任意数量收件人都不会把 footer 的 Send 按钮挤出视口。
   const [showAll, setShowAll] = useState(false)
   const confirmRef = useRef<HTMLButtonElement>(null)
+  // 打开确认框的就是 ⌘↩，再按一次即确认；按住不放的重复事件不算。
+  useKeymapShortcut(
+    'composeSend',
+    useCallback(
+      (evt) => {
+        evt.preventDefault()
+        if (!evt.repeat && !pending) onConfirm()
+        return true
+      },
+      [pending, onConfirm]
+    ),
+    { enabled: open, allowInEditable: true }
+  )
   const VISIBLE = 8
   const hiddenCount = recipientCount - VISIBLE
   // 按 收件人 / 抄送 / 密送 分组列出：确认框里看到的分组就是服务端实际的投递方式。

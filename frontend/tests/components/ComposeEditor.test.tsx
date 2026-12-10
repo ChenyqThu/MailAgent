@@ -907,3 +907,68 @@ describe('内联图片粘贴 / 拖放', () => {
     expect(editor.getHTML()).toBe(before)
   })
 })
+
+describe('格式工具栏的布局与键盘', () => {
+  const buttons = (): HTMLButtonElement[] =>
+    Array.from(
+      screen
+        .getByRole('toolbar', { name: '格式工具栏' })
+        .querySelectorAll<HTMLButtonElement>('button')
+    ).filter((b) => !b.disabled && b.closest('[inert]') === null)
+  const names = (): (string | null)[] =>
+    buttons().map((b) => b.getAttribute('aria-label') ?? b.textContent)
+
+  test('默认只有常用的几个，其余在「更多格式」里；展开状态下次还在', () => {
+    renderEditor({})
+    expect(names()).toEqual([
+      '加粗',
+      '斜体',
+      '下划线',
+      '无序列表',
+      '有序列表',
+      '链接',
+      '插入图片',
+      '提及某人 @',
+      '更多格式'
+    ])
+    const more = screen.getByRole('button', { name: '更多格式' })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(more)
+    expect(names()).toContain('删除线')
+    cleanup()
+    renderEditor({})
+    expect(names()).toContain('删除线')
+    fireEvent.click(screen.getByRole('button', { name: '更多格式' }))
+    expect(names()).not.toContain('删除线')
+  })
+
+  test('只占一个 Tab 停靠点，← → Home End 移动并循环', () => {
+    renderEditor({})
+    const list = buttons()
+    const stops = (): HTMLButtonElement[] => buttons().filter((b) => b.tabIndex === 0)
+    expect(stops()).toEqual([list[0]])
+    const go = (key: string): void =>
+      act(() => void fireEvent.keyDown(document.activeElement!, { key }))
+    act(() => list[0].focus())
+    go('ArrowRight')
+    expect(document.activeElement).toBe(list[1])
+    expect(stops()).toEqual([list[1]])
+    go('End')
+    expect(document.activeElement).toBe(list.at(-1))
+    go('ArrowRight')
+    expect(document.activeElement).toBe(list[0])
+    go('ArrowLeft')
+    expect(document.activeElement).toBe(list.at(-1))
+    go('Home')
+    expect(document.activeElement).toBe(list[0])
+  })
+
+  test('链接输入框里的 ← Home 归输入框', () => {
+    renderEditor({})
+    fireEvent.click(screen.getByRole('button', { name: '链接' }))
+    const input = screen.getByPlaceholderText('链接地址')
+    act(() => input.focus())
+    expect(fireEvent.keyDown(input, { key: 'Home' })).toBe(true)
+    expect(document.activeElement).toBe(input)
+  })
+})

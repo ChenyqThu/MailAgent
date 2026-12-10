@@ -2,6 +2,7 @@
 // queue-to-send with a 10 s undo window.
 
 import { useCallback, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 
@@ -22,6 +23,7 @@ import type {
 import { toDraftSnapshot, type ComposeTabDraft } from './composeTabDraft'
 import { SEND_UNDO_SECONDS } from './pendingSends'
 import { attachmentRefOf, type ComposeAttachmentChip } from './useComposeAttachments'
+import type { ComposeFocusHint } from './useComposeFocus'
 import type { ComposeSavedRow } from './useComposeTabSnapshot'
 
 export type ComposeMutationPanelMode = ComposeMode | 'draft-edit' | 'new'
@@ -46,7 +48,8 @@ interface UseComposeMutationsOpts {
   attachList: readonly ComposeAttachmentChip[]
   inlineRefs: ReadonlyArray<{ id: number; filename: string }>
   fwdAttachState: 'pending' | 'done' | 'error'
-  isBodyFocused: () => boolean
+  /** 面板随标签换行重新挂载后，焦点放回哪里。 */
+  readFocus: () => ComposeFocusHint
   getSnapshot: () => ComposeTabDraft | null
   markClean: () => void
   setLastSavedAt: (d: Date) => void
@@ -100,7 +103,7 @@ export function useComposeMutations({
   attachList,
   inlineRefs,
   fwdAttachState,
-  isBodyFocused,
+  readFocus,
   getSnapshot,
   markClean,
   setLastSavedAt,
@@ -185,6 +188,8 @@ export function useComposeMutations({
     onError: (error: unknown) => reportFailure(t('compose.toast.draftFailGeneric'), error)
   })
 
+  // 草稿标签此刻指着的行。连着存两次时只换一次标签，所以不能用「这次保存之前的行」。
+  const tabRowIdRef = useRef(internalId)
   const save = async (): Promise<SavedDraft> => {
     const { data, revision } = await saveMut.mutateAsync()
     // 保存期间又输入了内容：那部分不在草稿里，不能标成已保存。
@@ -201,20 +206,22 @@ export function useComposeMutations({
       return { rowId, clean, retarget: () => {} }
     }
     setLastSavedAt(new Date())
-    const previousRowId = rowIdRef.current
+    const row = rowId ?? rowIdRef.current
     const attachmentIds = mirror_attachment_ids ?? {}
-    const moved = moveToSavedRow({ rowId: rowId ?? previousRowId, attachmentIds })
-    if (rowId !== null) remapMirrorAttachments(attachmentIds)
+    const moved = moveToSavedRow({ rowId: row, attachmentIds })
+    // 关闭时可能紧接着再存一次，那一次要引用新行上的附件，不能等下一轮渲染。
+    if (rowId !== null) flushSync(() => remapMirrorAttachments(attachmentIds))
     return {
-      rowId: rowId ?? previousRowId,
+      rowId: row,
       clean,
       retarget: (keepEditing) => {
-        const row = rowId ?? previousRowId
+        const previousRowId = tabRowIdRef.current
+        tabRowIdRef.current = row
         const { activeInternalId } = useActiveEmail.getState()
         if (keepEditing && row !== previousRowId && activeInternalId === previousRowId && moved) {
           stashComposeHandoff(
             { mode: 'draft-edit', internalId: row },
-            { draft: moved, focusBody: isBodyFocused() }
+            { draft: moved, ...readFocus() }
           )
         }
         if (row !== previousRowId) retargetObjectTab('email', previousRowId, row)

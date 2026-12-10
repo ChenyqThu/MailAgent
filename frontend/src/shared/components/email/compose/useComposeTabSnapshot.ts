@@ -311,7 +311,9 @@ export function useComposeTabSnapshot({
     cancelScheduledWrite()
     clearRecoverySlot(currentSlotKey())
     if (hasTab) clearObjectTabDraft('email', rowIdRef.current)
-  }, [cancelScheduledWrite, currentSlotKey, hasTab, rowIdRef])
+    // 还没放回表单就结束：交接留着的话，下次打开同一处会再出现一次。
+    if (source.restore?.handoff) dropComposeHandoff(place, source.restore.handoff)
+  }, [cancelScheduledWrite, currentSlotKey, hasTab, rowIdRef, place, source])
 
   const moveToSavedRow = useCallback(
     ({ rowId, attachmentIds }: ComposeSavedRow): ComposeTabDraft | null => {

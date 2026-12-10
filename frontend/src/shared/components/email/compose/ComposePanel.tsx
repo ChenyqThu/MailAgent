@@ -3,19 +3,24 @@
 // Cc·Bcc/Subject(右侧 重要性) 表头 + 格式工具栏 + 正文 + 原文引用块。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { useEditor } from '@tiptap/react'
+import { useEditor, type UseEditorOptions } from '@tiptap/react'
 import { ChevronRight, Paperclip, RotateCcw } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
 import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
-import { useComposeStore } from '@shared/state/compose'
+import { useActiveEmail } from '@shared/state/active-email'
+import { registerDraftEditor, useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
+import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { sanitizeEmailHtml } from '@shared/lib/emailSanitize'
 import { parseAddressList } from '@shared/lib/mail_parse'
@@ -29,14 +34,19 @@ import { plaintextToHtml } from '@shared/lib/plaintext_html'
 import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
-import type { ComposePlace, ComposeRestore } from '@shared/state/compose-recovery'
+import {
+  stashComposeHandoff,
+  type ComposePlace,
+  type ComposeRestore
+} from '@shared/state/compose-recovery'
 import type {
   ComposeDraftOpts,
   ComposeImportance,
   ComposeMode,
   ComposeWireMode,
   ContactSuggestion,
-  DraftPlanResult
+  DraftPlanResult,
+  EmailDetail
 } from '@shared/api/types'
 
 import { EmailBodyFrame } from '../EmailBodyFrame'
@@ -56,9 +66,10 @@ import { AttachmentTray } from './AttachmentTray'
 import { useComposeAttachments } from './useComposeAttachments'
 import { isExternalAddress } from './externalAddress'
 import { trackScheduledSend } from './pendingSends'
-import { registerLiveComposer, type ComposeContext } from './reopenCompose'
+import { hasLiveComposer, registerLiveComposer, type ComposeContext } from './reopenCompose'
+import { readComposeFocus, useComposeInitialFocus, type ComposeFocusHint } from './useComposeFocus'
 import { useComposeRestoreSource, useComposeTabSnapshot } from './useComposeTabSnapshot'
-import { useComposeMutations, type QueuedSend } from './useComposeMutations'
+import { useComposeMutations, type QueuedSend, type SavedDraft } from './useComposeMutations'
 import {
   ComposeActionHeader,
   ComposeHeaderFields,
@@ -82,11 +93,40 @@ function parseAddrList(raw?: string | null): string[] {
   return parseAddressList(raw).map((entry) => entry.email)
 }
 
-/** 并集，不分大小写；已有的在前。 */
-function mergeAddresses(current: string[], incoming: readonly string[] | undefined): string[] {
-  const seen = new Set(current.map((v) => v.toLowerCase()))
-  const added = (incoming ?? []).filter((v) => !seen.has(v.toLowerCase()))
-  return added.length > 0 ? [...current, ...added] : current
+interface Recipients {
+  to: readonly string[]
+  cc: readonly string[]
+  bcc: readonly string[]
+}
+
+/** 把预填的收件人补进来，不分大小写；已经在任意一栏里的不重复加。 */
+function mergeRecipients(current: Recipients, plan: DraftPlanResult): Recipients {
+  const seen = new Set([...current.to, ...current.cc, ...current.bcc].map((v) => v.toLowerCase()))
+  const merge = (field: 'to' | 'cc' | 'bcc'): string[] => {
+    const added = (plan[field] ?? []).filter((v) => !seen.has(v.toLowerCase()))
+    for (const v of added) seen.add(v.toLowerCase())
+    return [...current[field], ...added]
+  }
+  return { to: merge('to'), cc: merge('cc'), bcc: merge('bcc') }
+}
+
+/** 去掉预填进来的，剩下的是用户自己加的。`added` 是之前换方式时就已经认定为用户加的。 */
+function withoutPlanned(
+  current: readonly string[],
+  planned: readonly string[] = [],
+  added: readonly string[] = []
+): string[] {
+  const auto = new Set(planned.map((v) => v.toLowerCase()))
+  for (const v of added) auto.delete(v.toLowerCase())
+  return current.filter((v) => !auto.has(v.toLowerCase()))
+}
+
+/** 引用必须恒定：每次渲染给一个新对象，编辑器会跟着重设一遍，可能打断输入法组字。 */
+const EDITOR_PROPS: NonNullable<UseEditorOptions['editorProps']> = {
+  handleDOMEvents: {
+    // ⌘↩ 是发送。编辑器自己会把它当换行，而且抢在快捷键之前。
+    keydown: (_view, evt) => evt.key === 'Enter' && (usesCommandKey() ? evt.metaKey : evt.ctrlKey)
+  }
 }
 
 interface Props {
@@ -233,7 +273,8 @@ function ComposePanelBody({
   const editor = useEditor({
     extensions,
     content: '',
-    immediatelyRender: false
+    immediatelyRender: false,
+    editorProps: EDITOR_PROPS
   })
 
   const composeLineHeightDefault = useAppearance((s) => s.composeLineHeight)
@@ -346,6 +387,12 @@ function ComposePanelBody({
   const [restoredAs, setRestoredAs] = useState<'partial' | 'complete' | null>(null)
   const awaitingRestore = source.restore?.draft.planPending === true && restoredAs === null
   const [planSuggestion, setPlanSuggestion] = useState<string | null>(null)
+  /** 正文还是自动填入的 AI 建议，一个字没改。 */
+  const [aiBody, setAiBody] = useState(false)
+  const recipientsRef = useRef<Recipients>({ to, cc, bcc })
+  useEffect(() => {
+    recipientsRef.current = { to, cc, bcc }
+  }, [to, cc, bcc])
   useEffect(() => {
     if (planApplied || !editor || awaitingRestore) return
     if (isDraftEdit) {
@@ -406,22 +453,28 @@ function ComposePanelBody({
     }
     const plan = planQ.data
     if (!plan) return
-    const editorHtml = mode === 'forward' ? '' : plan.reply_html || ''
+    const editorHtml =
+      mode === 'forward' || source.restore?.handoff?.bodyFinal ? '' : plan.reply_html || ''
+    const fillBody = (): void => {
+      setBodyHtml(editorHtml)
+      setAiBody(true)
+    }
     if (restoredAs === 'complete') {
-      if (editorHtml && latestBodyHtmlRef.current === null) setBodyHtml(editorHtml)
+      if (editorHtml && latestBodyHtmlRef.current === null) fillBody()
     } else if (revisionRef.current > 0 || restoredAs === 'partial') {
-      setTo((prev) => mergeAddresses(prev, plan.to))
-      setCc((prev) => mergeAddresses(prev, plan.cc))
-      setBcc((prev) => mergeAddresses(prev, plan.bcc))
+      const merged = mergeRecipients(recipientsRef.current, plan)
+      setTo([...merged.to])
+      setCc([...merged.cc])
+      setBcc([...merged.bcc])
       setSubject((prev) => prev || (plan.subject ?? ''))
       if (editorHtml && !editor.isEmpty) setPlanSuggestion(editorHtml)
-      else if (editorHtml) setBodyHtml(editorHtml)
+      else if (editorHtml) fillBody()
     } else {
       setTo(plan.to ?? [])
       setCc(plan.cc ?? [])
       setBcc(plan.bcc ?? [])
       setSubject(plan.subject ?? '')
-      if (editorHtml) setBodyHtml(editorHtml)
+      if (editorHtml) fillBody()
     }
     if ((plan.cc ?? []).length > 0) setCcVisible(true)
     if ((plan.bcc ?? []).length > 0) setBccVisible(true)
@@ -441,6 +494,7 @@ function ComposePanelBody({
     planQ.data,
     editor,
     mode,
+    source,
     hydrateDraftAttachments
   ])
 
@@ -452,6 +506,7 @@ function ComposePanelBody({
     const onUpdate = (): void => {
       if (programmaticRef.current) return
       latestBodyHtmlRef.current = editor.getHTML()
+      setAiBody(false)
       markDirty()
     }
     editor.on('update', onUpdate)
@@ -462,7 +517,7 @@ function ComposePanelBody({
 
   const [recovery, setRecovery] = useState<'full' | 'trimmed' | null>(null)
   const handleRestore = useCallback(
-    ({ draft: snap, from, handoff }: ComposeRestore) => {
+    ({ draft: snap, from }: ComposeRestore) => {
       setTo([...snap.to])
       setCc([...snap.cc])
       setBcc([...snap.bcc])
@@ -489,9 +544,8 @@ function ComposePanelBody({
         setDirty(true)
       }
       if (from === 'slot') setRecovery(snap.trimmed ? 'trimmed' : 'full')
-      if (handoff?.focusBody) editor?.commands.focus('end')
     },
-    [editor, isDraftEdit, restoreSnapshotAttachments, setBodyHtml]
+    [isDraftEdit, restoreSnapshotAttachments, setBodyHtml]
   )
 
   const { restored, hasPendingRestore, getSnapshot, noteEdit, endSession, moveToSavedRow } =
@@ -537,10 +591,70 @@ function ComposePanelBody({
     (): boolean => dirtyRef.current || hasPendingRestore(),
     [hasPendingRestore]
   )
+  const switchModeRef = useRef<(next: ComposeMode) => void>(() => {})
   useEffect(
-    () => registerLiveComposer(place, { isDirty: hasUnsaved, remount: onRemount }),
+    () =>
+      registerLiveComposer(place, {
+        isDirty: hasUnsaved,
+        remount: onRemount,
+        switchMode: (next) => switchModeRef.current(next)
+      }),
     [place, hasUnsaved, onRemount]
   )
+
+  const panelRef = useRef<HTMLElement>(null)
+  /** 顺着列表翻到的草稿，或因此自动重开的回复，用户还没碰过。 */
+  const isPassingBy = useCallback(
+    (): boolean =>
+      isDraftEdit ? useActiveEmail.getState().walked : useComposeStore.getState().passingBy,
+    [isDraftEdit]
+  )
+  /** 焦点进了面板：用户接着写这封了。 */
+  const takeOver = (): void => {
+    if (isNew || !isPassingBy()) return
+    if (isDraftEdit) useActiveEmail.setState({ walked: false })
+    else useComposeStore.setState({ passingBy: false })
+  }
+  useEffect(() => {
+    if (!isDraftEdit) return
+    return registerDraftEditor(
+      (walking) =>
+        (hasUnsaved() && !(walking && isPassingBy())) ||
+        panelRef.current?.contains(document.activeElement) === true
+    )
+  }, [isDraftEdit, hasUnsaved, isPassingBy])
+
+  /** 发送或存草稿期间用户去了别处、面板已经卸载：指向还留着的话，回来会看到一张空的回复。 */
+  const closeAbandoned = useCallback((): void => {
+    const current = useComposeStore.getState()
+    if (
+      current.open &&
+      current.internalId === internalId &&
+      current.mode === mode &&
+      !hasLiveComposer(place)
+    ) {
+      current.closeCompose()
+    }
+  }, [internalId, mode, place])
+
+  useComposeInitialFocus({
+    panelRef,
+    editor,
+    ready:
+      (formReady && restored) ||
+      // 转发先填收件人，不用等引用内容。
+      (mode === 'forward' && source.restore === null),
+    hint: source.restore?.handoff,
+    fallback: () => {
+      if (isNew) return null
+      // 不抢焦点，否则接着按 J 会打进正文。
+      if (isPassingBy()) return null
+      if (mode === 'forward' && recipientsRef.current.to.length === 0) {
+        return { field: t('compose.to') }
+      }
+      return { body: isDraftEdit || latestBodyHtmlRef.current !== null ? 'end' : 'start' }
+    }
+  })
 
   const getSanitizedHtml = useCallback((): string => {
     const body = serializeEmailComposerHtml(editor?.getHTML() ?? '', {
@@ -574,9 +688,13 @@ function ComposePanelBody({
       }
       // 排队期间用户已经去了别处：onClose 会关掉他现在看着的东西。
       if (mountedRef.current) onClose(isDraftEdit ? 'sent' : undefined)
+      else closeAbandoned()
     },
-    [isDraftEdit, mode, place, context, endSession, markClean, onClose]
+    [isDraftEdit, mode, place, context, endSession, markClean, onClose, closeAbandoned]
   )
+
+  /** 正在为关闭而保存。记下按下关闭时的焦点：存的过程中表单不可操作，焦点会掉。 */
+  const closeSavingRef = useRef<ComposeFocusHint | null>(null)
 
   const { savePending, sendPending, send, saveDraftAsync, buildPayload } = useComposeMutations({
     internalId,
@@ -595,7 +713,7 @@ function ComposePanelBody({
     attachList: attachments.attachList,
     inlineRefs: attachments.inlineRefs,
     fwdAttachState: attachments.fwdAttachState,
-    isBodyFocused: () => editor?.isFocused === true,
+    readFocus: () => closeSavingRef.current ?? readComposeFocus(panelRef.current, editor),
     getSnapshot,
     markClean,
     setLastSavedAt,
@@ -636,6 +754,7 @@ function ComposePanelBody({
       editor?.isEmpty === true
     if (blank) return endSession
     const focused = document.activeElement
+    closeSavingRef.current = readComposeFocus(panelRef.current, editor)
     if (!settled) {
       const ready =
         !draftUnreadable &&
@@ -643,10 +762,14 @@ function ComposePanelBody({
       // 没保存的改动留在原处，下次打开这封草稿时再放回。
       if (!ready) return () => {}
     }
+    let earlier: SavedDraft | null = null
     try {
       let saved = await saveRef.current()
       // 接上了一次更早发起的保存，之后又有改动：再存一次。
-      if (!saved.clean && mountedRef.current && !isDraftEdit) saved = await saveRef.current()
+      if (!saved.clean && mountedRef.current) {
+        earlier = saved
+        saved = await saveRef.current()
+      }
       if (!saved.clean) {
         saved.retarget(true)
         void refreshDraftLists(context)
@@ -670,13 +793,21 @@ function ComposePanelBody({
           context
         )
         void refreshDraftLists(context)
+        if (!mountedRef.current) closeAbandoned()
       }
     } catch {
+      // 前一次存成了，旧行已经删掉。
+      if (earlier !== null) {
+        earlier.retarget(true)
+        void refreshDraftLists(context)
+      }
       // 失败原因由保存本身提示。存的时候表单不可操作、焦点已经掉了，留下来就还给用户。
       requestAnimationFrame(() => {
         if (focused instanceof HTMLElement) focused.focus()
       })
       return null
+    } finally {
+      closeSavingRef.current = null
     }
   }
 
@@ -728,6 +859,8 @@ function ComposePanelBody({
     else send()
   }, [to, cc, bcc, failedUploads, send, t])
 
+  const saveDisabled =
+    busy || draftLoading || attachments.uploadsPending || attachments.fwdAttachBlocked
   const handleSaveDraft = (): void => {
     if (!isDraftEdit) {
       saveAndClose(onClose)
@@ -735,6 +868,8 @@ function ComposePanelBody({
     }
     saveDraftAsync().then(
       (saved) => {
+        // 存的同时又按了关闭：换标签和提示都由关闭那边接着做。
+        if (closeSavingRef.current !== null) return
         toastSuccess(t('compose.toast.draftOk'))
         saved.retarget(true)
         void refreshDraftLists(context)
@@ -783,19 +918,131 @@ function ComposePanelBody({
     else attemptClose(onClose)
   }
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-      // 信已经交出去了，这时按 Esc 取消不了发送，不能表现得像取消了。
-      if (sendOpen || sendPending || libraryPickerOpen) return
-      // 写新邮件的浮窗盖在上面时，Esc 归它。
-      if (variant !== 'modal' && useComposeNewStore.getState().open) return
-      e.preventDefault()
-      attemptClose(onClose)
+  /** 换一种回复方式：写好的内容带过去，自动填的收件人和主题换成新方式的。 */
+  const switchMode = (next: ComposeMode): void => {
+    if (!isOverlayMode(mode) || next === mode || busy) return
+    if (source.restore !== null && !restored) return
+    if (attachments.uploadsPending) {
+      toastInfo(t('compose.toast.switchWhileUploading'))
+      return
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [sendOpen, sendPending, libraryPickerOpen, variant, attemptClose, onClose])
+    const snapshot = hasUnsaved() ? getSnapshot() : null
+    endSession()
+    markClean()
+    if (snapshot !== null) {
+      const plan = planQ.data
+      const added = source.restore?.handoff?.added
+      const to = withoutPlanned(snapshot.to, plan?.to, added)
+      const cc = withoutPlanned(snapshot.cc, plan?.cc, added)
+      const bcc = withoutPlanned(snapshot.bcc, plan?.bcc, added)
+      const originals = new Set(
+        (
+          queryClient.getQueryData<EmailDetail | null>(qk.email.detail(internalId))?.attachments ??
+          []
+        ).map((a) => a.id)
+      )
+      stashComposeHandoff(
+        { mode: next, internalId },
+        {
+          draft: {
+            ...snapshot,
+            mode: next,
+            to,
+            cc,
+            bcc,
+            subject: snapshot.subject === (plan?.subject ?? '') ? '' : snapshot.subject,
+            // 原邮件的附件只跟着转发走，换到转发时会重新带上。不涉及转发时，有的话是用户自己加的。
+            attachments:
+              mode === 'forward' || next === 'forward'
+                ? snapshot.attachments.filter(
+                    (a) => a.attachmentId === undefined || !originals.has(a.attachmentId)
+                  )
+                : snapshot.attachments,
+            fwdHydrated: next !== 'forward',
+            dirty: true,
+            planPending: true
+          },
+          bodyFinal: snapshot.bodyHtml !== null && planApplied,
+          added: [...to, ...cc, ...bcc]
+        }
+      )
+      if (failedUploads > 0) {
+        toastInfo(t('compose.toast.failedAttachmentsDropped', { n: failedUploads }))
+      }
+    }
+    useComposeStore.getState().openCompose(internalId, next)
+  }
+  useEffect(() => {
+    switchModeRef.current = switchMode
+  })
+
+  /** 这次按键是不是给这个撰写面板的。Esc 放宽一些：焦点停在别处的按钮或列表行上也算。 */
+  const ownsKey = (evt: KeyboardEvent, action: 'send' | 'save' | 'close'): boolean => {
+    if (evt.isComposing) return false
+    // 写新邮件的浮窗盖在上面时，按键归它。
+    if (variant !== 'modal' && useComposeNewStore.getState().open) return false
+    const { target } = evt
+    const scope =
+      variant === 'modal' ? panelRef.current?.closest('[role="dialog"]') : panelRef.current
+    if (target instanceof Node && scope?.contains(target)) return true
+    // 只是翻到、还没碰过的草稿或回复，不能一按就发出去。
+    if (target === document.body) return action === 'close' || !isPassingBy()
+    return action === 'close' && !isEditableTarget(target) && !isInsideOverlay(target)
+  }
+  /** 收件人框里打了一半的地址要失焦才会收进去；按键触发时没有失焦这一步。 */
+  const commitTyping = (): void => {
+    const active = document.activeElement
+    if (!(active instanceof HTMLInputElement) || !panelRef.current?.contains(active)) return
+    flushSync(() => active.blur())
+    active.focus({ preventScroll: true })
+  }
+  const keyActions = {
+    send: () => {
+      if (!sendDisabled) handleSendClick()
+    },
+    save: () => {
+      if (!saveDisabled) handleSaveDraft()
+    },
+    close: () => {
+      // 信已经交出去了，这时按 Esc 取消不了发送，不能表现得像取消了。
+      if (!sendPending) attemptClose(onClose)
+    }
+  }
+  const keysRef = useRef({ ownsKey, commitTyping, actions: keyActions })
+  useEffect(() => {
+    keysRef.current = { ownsKey, commitTyping, actions: keyActions }
+  })
+  const runKey = useCallback((evt: KeyboardEvent, action: 'send' | 'save' | 'close'): boolean => {
+    if (!keysRef.current.ownsKey(evt, action)) return false
+    // 面板里开着菜单时，Esc 只关菜单。
+    if (
+      action === 'close' &&
+      panelRef.current?.querySelector('[role="menu"], [role="listbox"]') != null
+    ) {
+      return false
+    }
+    evt.preventDefault()
+    if (evt.repeat) return true
+    keysRef.current.commitTyping()
+    keysRef.current.actions[action]()
+    return true
+  }, [])
+  const keysEnabled = { allowInEditable: true, enabled: !sendOpen && !libraryPickerOpen }
+  useKeymapShortcut(
+    'composeSend',
+    useCallback((evt) => runKey(evt, 'send'), [runKey]),
+    keysEnabled
+  )
+  useKeymapShortcut(
+    'composeSaveDraft',
+    useCallback((evt) => runKey(evt, 'save'), [runKey]),
+    keysEnabled
+  )
+  useKeymapShortcut(
+    'composeClose',
+    useCallback((evt) => runKey(evt, 'close'), [runKey]),
+    keysEnabled
+  )
 
   const headerHint =
     isDraftEdit || isNew
@@ -808,7 +1055,9 @@ function ComposePanelBody({
 
   return (
     <main
+      ref={panelRef}
       aria-label="compose-panel"
+      onFocus={takeOver}
       onDragEnter={attachments.handleDragEnter}
       onDragOver={attachments.handleDragOver}
       onDragLeave={attachments.handleDragLeave}
@@ -831,14 +1080,14 @@ function ComposePanelBody({
       )}
 
       <ComposeActionHeader
-        isDraftEdit={isDraftEdit}
+        mode={mode}
+        modeLocked={busy || (source.restore !== null && !restored)}
+        onSwitchMode={switchMode}
         busy={busy}
         sendDisabled={sendDisabled}
         sendPending={sendPending}
         savePending={savePending}
-        saveDisabled={
-          busy || draftLoading || attachments.uploadsPending || attachments.fwdAttachBlocked
-        }
+        saveDisabled={saveDisabled}
         lastSavedAt={lastSavedAt}
         signature={signature}
         libraryPickerAvailable={libraryPickerAvailable}
@@ -883,6 +1132,14 @@ function ComposePanelBody({
             setPlanSuggestion(null)
           }}
           onDismiss={() => setPlanSuggestion(null)}
+        />
+      )}
+      {aiBody && (
+        <ComposeNoticeBar
+          message={t('compose.aiSuggestion')}
+          actionLabel={t('compose.aiSuggestionClear')}
+          onAction={() => editor?.chain().focus().clearContent(true).run()}
+          onDismiss={() => setAiBody(false)}
         />
       )}
 

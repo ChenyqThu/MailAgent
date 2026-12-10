@@ -116,7 +116,7 @@ describe('HoverTip shortcut', () => {
         <HoverTip text="Close" shortcut="tabClose">
           <button type="button">a</button>
         </HoverTip>
-        <HoverTip text="Send" shortcut="composeSend">
+        <HoverTip text="Delete" shortcut="delete">
           <button type="button">b</button>
         </HoverTip>
       </>

@@ -211,6 +211,8 @@ describe('useActiveEmail — 冷启动恢复', () => {
     const fresh = await import('../../src/shared/state/active-email')
     expect(fresh.useActiveEmail.getState().activeInternalId).toBe(321)
     expect(fresh.useActiveEmail.getState().navTargetId).toBe(321)
+    // 恢复出来的不是用户点开的：打开的是草稿时不能抢焦点。
+    expect(fresh.useActiveEmail.getState().walked).toBe(true)
   })
 
   test('存档损坏（坏 JSON）→ 回退 null，不抛', async () => {

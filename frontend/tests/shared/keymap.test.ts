@@ -159,7 +159,7 @@ describe('formatShortcut', () => {
   })
 
   test('bindings without a handler are never advertised', () => {
-    expect(shortcutDisplay('composeSend')).toBeUndefined()
-    expect(shortcutHint('发送', 'composeSend')).toBe('发送')
+    expect(shortcutDisplay('delete')).toBeUndefined()
+    expect(shortcutHint('删除', 'delete')).toBe('删除')
   })
 })

@@ -36,6 +36,7 @@ import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useComposeStore } from '@shared/state/compose'
+import { useComposeNewStore } from '@shared/state/compose-new'
 import { useCommandContext } from '@shared/state/command-context'
 import { useEnvStore } from '@shared/state/env'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
@@ -283,6 +284,27 @@ describe('回复快捷键', () => {
     })
     expect(composing()).toBe(mode)
     expect(notPrevented).toBe(false)
+  })
+
+  test('写新邮件的浮窗开着：不打开回复', async () => {
+    await open()
+    act(() => useComposeNewStore.getState().openCompose())
+    act(() => void press('r'))
+    expect(composing()).toBeNull()
+    act(() => useComposeNewStore.getState().close())
+  })
+
+  test('回复盖着时后面的工具栏不能聚焦；关掉后焦点回到打开它的按钮', async () => {
+    await open()
+    const reply = screen.getByRole('button', { name: '回复' })
+    act(() => reply.focus())
+    fireEvent.click(reply)
+    await waitFor(() => expect(reply.closest('[inert]')).toBeTruthy())
+    // 浏览器里控件变成 inert 就会失焦。
+    act(() => (document.activeElement as HTMLElement).blur())
+    act(() => useComposeStore.getState().closeCompose())
+    await waitFor(() => expect(document.activeElement).toBe(reply))
+    expect(reply.closest('[inert]')).toBeNull()
   })
 
   test('写信面板已经开着：不换模式', async () => {
