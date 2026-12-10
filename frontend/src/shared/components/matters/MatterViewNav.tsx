@@ -18,14 +18,16 @@
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 
 import { MATTER_TAB_ICONS, type MatterTab } from './matterListQuery'
 
 interface MatterViewNavProps {
   tab: MatterTab
-  /** 今日看板行的角标 = 开放关注信号数 + 待审阅提案数（口径在 MattersWorkspace）。 */
-  boardBadge: number
+  /** 今日看板行的角标 = 这两个数之和（口径在 MattersWorkspace）。 */
+  boardAttention: number
+  boardReview: number
   onSelectTab(tab: MatterTab): void
   onCreate(): void
 }
@@ -37,11 +39,17 @@ const ROW_CLASS =
 
 export function MatterViewNav({
   tab,
-  boardBadge,
+  boardAttention,
+  boardReview,
   onSelectTab,
   onCreate
 }: MatterViewNavProps): React.ReactElement {
   const { t } = useTranslation()
+
+  const badgeHint = t('matters.moduleTabs.boardBadgeHint', {
+    attention: boardAttention,
+    review: boardReview
+  })
 
   /** 一个视图钮。 */
   const renderView = (value: MatterTab, badge = 0): React.ReactElement => {
@@ -65,9 +73,15 @@ export function MatterViewNav({
         <Icon size={14} className="shrink-0" />
         <span className="truncate">{t(`matters.moduleTabs.${value}`)}</span>
         {badge > 0 ? (
-          <span className="min-w-[15px] shrink-0 rounded-full bg-crit px-1 text-center font-mono text-[10.5px] font-semibold leading-[15px] text-white">
-            {badge}
-          </span>
+          <HoverTip text={badgeHint} side="bottom" portal className="shrink-0">
+            <span
+              aria-hidden
+              className="min-w-[15px] rounded-full bg-crit px-1 text-center font-mono text-[10.5px] font-semibold leading-[15px] text-white"
+            >
+              {badge}
+            </span>
+            <span className="sr-only">{badgeHint}</span>
+          </HoverTip>
         ) : null}
       </button>
     )
@@ -81,7 +95,7 @@ export function MatterViewNav({
       className="flex shrink-0 items-center gap-1 border-b border-ink-border bg-ink-1/55 px-1.5 py-1.5"
       data-matter-view-nav
     >
-      {renderView('board', boardBadge)}
+      {renderView('board', boardAttention + boardReview)}
       {renderView('list')}
       <button
         type="button"

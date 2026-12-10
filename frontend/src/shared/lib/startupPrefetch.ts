@@ -121,7 +121,10 @@ export async function prefetchWorkspaceData(queryClient: QueryClient): Promise<v
   ]
   if (flags.mattersEnabled) {
     tasks.push(
-      queryClient.prefetchQuery(matterLiveListOptions(createMattersApi(resolveApiBaseUrl())))
+      queryClient.prefetchInfiniteQuery({
+        ...matterLiveListOptions(createMattersApi(resolveApiBaseUrl())),
+        pages: 1
+      })
     )
   }
   if (flags.contactsEnabled) {

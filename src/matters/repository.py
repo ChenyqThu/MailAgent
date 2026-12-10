@@ -504,9 +504,12 @@ class MatterRepository:
         if query_text:
             search_join = " JOIN matter_search_document search_doc ON search_doc.matter_id=matter.id"
             if len(query_text) >= 3:
-                search_join += " JOIN matter_fts ON matter_fts.rowid=matter.id"
-                clauses.append("matter_fts MATCH ?")
-                params.append(self._fts_query(query_text))
+                # 编号不在检索文档里，另按完整编号匹配（部分编号会让「mat」命中所有事项）。
+                clauses.append(
+                    "(matter.id IN (SELECT rowid FROM matter_fts WHERE matter_fts MATCH ?) "
+                    "OR matter.public_id=?)"
+                )
+                params.extend((self._fts_query(query_text), query_text.upper()))
             else:
                 like = f"%{self._escape_like(query_text)}%"
                 clauses.append(

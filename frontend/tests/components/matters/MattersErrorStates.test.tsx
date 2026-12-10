@@ -28,6 +28,7 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/components/matters/hooks')>()
   return {
     matterLiveListOptions: actual.matterLiveListOptions,
+    matterScopeListOptions: actual.matterScopeListOptions,
     useMattersApi: () => ({
       list: async () => {
         if (state.listFails) throw new Error('backend down')
@@ -110,6 +111,7 @@ describe('MatterFocus 需关注信号失败', () => {
         matters={[]}
         signals={[]}
         updates={new Map()}
+        now={Date.now()}
         onSelect={vi.fn()}
         onReview={vi.fn()}
         onSignal={vi.fn()}

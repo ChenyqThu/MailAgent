@@ -19,7 +19,11 @@ import {
   matterScopeParams
 } from '../../../src/shared/components/matters/matterListQuery'
 import type { MatterListQuery } from '../../../src/shared/components/matters/matterListQuery'
-import { deriveFocusStats, isMatterDueSoon } from '../../../src/shared/lib/matterDerive'
+import {
+  deriveFocusStats,
+  formatMatterAgo,
+  isMatterDueSoon
+} from '../../../src/shared/lib/matterDerive'
 
 const NOW = new Date(2026, 7, 13, 10, 0).getTime()
 const DAY = 86_400_000
@@ -341,4 +345,12 @@ test('activeMatterFilterCount 只数四类筛选，不含 scope/分组/排序', 
       })
     )
   ).toBe(5)
+})
+
+describe('formatMatterAgo', () => {
+  test('时间戳比「此刻」晚也不说成将来', () => {
+    const now = Date.UTC(2026, 11, 9)
+    expect(formatMatterAgo(now + 5 * 60_000, now, 'en-US')).toBe('this minute')
+    expect(formatMatterAgo(now - 5 * 60_000, now, 'en-US')).toBe('5 minutes ago')
+  })
 })

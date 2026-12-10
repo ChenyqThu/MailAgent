@@ -315,6 +315,10 @@ export const qk = {
   matters: {
     all: () => ['matters'] as const,
     list: (q?: string) => (q ? (['matters', 'list', q] as const) : (['matters', 'list'] as const)),
+    /** 清单搜索框的服务端检索。挂在 `list` 前缀下：事项写入后 `refreshMatter` 一并失效。
+     *  不复用 `paletteSearch`（limit 不同，会互相覆盖）。 */
+    search: (view: 'live' | 'archived' | 'trash', q: string) =>
+      ['matters', 'list', 'search', view, q] as const,
     paletteSearch: (normalised: string) => ['matters', 'palette-search', normalised] as const,
     detail: (publicId: string) => ['matters', 'detail', publicId] as const,
     resources: (publicId: string) => ['matters', 'detail', publicId, 'resources'] as const,

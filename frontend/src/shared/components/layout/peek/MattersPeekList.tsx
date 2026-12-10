@@ -1,17 +1,15 @@
 // 事项域 peek —— 同一组件 `MatterList`（真行 / 真分组 / 真筛选 chip）。
-// 数据 = `matterLiveListOptions`（与工作台同 key，访问过零请求）经 `applyMatterListQuery`
-// 用工作台 store 里当前的 query / search 过滤；选中态与折叠组也读同一个 store。
+// 数据与筛选 = `useMatterListRows`（与工作台同一套缓存、同一组筛选条件，访问过零请求）；
+// 选中态与折叠组也读同一个 store。
 // 点行 = `revealMatter`（工作台点行的同一条桥：开对象标签 + 切清单视图）。
-// 新建 / 管理标签在浮层里不做：不传 onCreate / onManageTags，对应入口就不出现。
+// 新建 / 管理标签 = 去事项页并在那里打开弹窗：浮层随指针离开就卸载，装不住表单。
 
-import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
 import type { Matter } from '@shared/api/types/matter'
-import { matterLiveListOptions, useMattersApi } from '@shared/components/matters/hooks'
+import { useMatterFlags } from '@shared/components/matters/hooks'
 import { MatterList } from '@shared/components/matters/MatterList'
-import { applyMatterListQuery } from '@shared/components/matters/matterListQuery'
+import { useMatterListRows } from '@shared/components/matters/useMatterListRows'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { navigateToDomain } from '@shared/navigation/domain-location'
 
@@ -19,41 +17,49 @@ import type { PeekListProps } from './PeekChrome'
 
 export default function MattersPeekList({ onNavigate }: PeekListProps): React.ReactElement {
   const navigate = useNavigate()
-  const api = useMattersApi()
-  const live = useQuery(matterLiveListOptions(api))
-  const matters = useMemo(() => live.data?.items ?? [], [live.data])
+  const { matterAgentEnabled } = useMatterFlags()
+  const list = useMatterListRows({ enabled: true, agentEnabled: matterAgentEnabled })
   const query = useMatterWorkspace((s) => s.query)
   const search = useMatterWorkspace((s) => s.search)
   const selectedId = useMatterWorkspace((s) => s.selectedId)
   const setQuery = useMatterWorkspace((s) => s.setQuery)
   const setSearch = useMatterWorkspace((s) => s.setSearch)
+  const setDialog = useMatterWorkspace((s) => s.setDialog)
   const revealMatter = useMatterWorkspace((s) => s.revealMatter)
-  // render 期不调 Date.now()（react-hooks/purity）：挂载时冻结一次，与 MatterList 同模式。
-  const [now] = useState(() => Date.now())
-  const visible = useMemo(
-    () => applyMatterListQuery(matters, query, search, { now }),
-    [matters, query, search, now]
-  )
+
+  const goToMatters = (): void => {
+    navigateToDomain(navigate, 'matters')
+    onNavigate()
+  }
+  const openDialog = (dialog: 'create' | 'tags'): void => {
+    setDialog(dialog)
+    goToMatters()
+  }
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-nav-peek-list="matters">
       <MatterList
-        matters={visible}
+        matters={list.visible}
         query={query}
         onQueryChange={setQuery}
-        scopeTotal={null}
-        tags={[]}
-        now={now}
+        scopeTotal={list.scopeTotal}
+        tags={list.tags}
+        now={list.now}
         selectedId={selectedId}
+        attention={list.attentionIndex}
+        updates={list.updateIndex}
         search={search}
-        loading={live.isPending && matters.length === 0}
-        onRetry={live.isError && matters.length === 0 ? () => void live.refetch() : undefined}
+        loading={list.loading}
+        onRetry={list.onRetry}
+        onRetrySearch={list.onRetrySearch}
+        partial={list.partial}
         onSearchChange={setSearch}
         onSelect={(matter: Matter) => {
           revealMatter(matter)
-          navigateToDomain(navigate, 'matters')
-          onNavigate()
+          goToMatters()
         }}
+        onCreate={() => openDialog('create')}
+        onManageTags={() => openDialog('tags')}
       />
     </div>
   )

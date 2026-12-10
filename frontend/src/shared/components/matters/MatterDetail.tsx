@@ -70,6 +70,7 @@ import { MatterTagChip } from './MatterTagMarker'
 import { MatterTagPicker } from './MatterTagPicker'
 import { MatterUpdateReview } from './MatterUpdateReview'
 import { parseMatterSchedule } from './matterSchedule'
+import { matterDetailQueryOptions } from './matterDetailQuery'
 import { matterNumericId, registerMatterIdentity } from './matterTabIdentity'
 import {
   listMatterTagsSafely,
@@ -274,8 +275,7 @@ export function MatterDetail({
   useKeymapShortcut('mattersNavDown', handleNextMatterShortcut, { enabled: canNavigateNext })
 
   const detail = useQuery({
-    queryKey: qk.matters.detail(matterId),
-    queryFn: () => api.get(matterId, ['items', 'progress', 'timeline']),
+    ...matterDetailQueryOptions(api, matterId),
     // 缓存配方同 useEmailListRows（速赢包 §2）: 详情三件套的实时性靠写侧
     // refreshMatter（invalidate detail 前缀）与 `matter.changed` SSE, 不靠 15s staleTime
     // —— 后者只会让「切走再回 / 在两条事项间来回点」每次都重拉。
@@ -285,9 +285,7 @@ export function MatterDetail({
     // 数据到达再整体换掉。🔴 占位期间 `matter` 是**上一条**的（public_id / version 都是旧的），
     // 所以下方渲染整棵树 `pointer-events-none`：否则一次点击会带着新 `matterId` + 旧
     // `expectedVersion` 发出去（乐观锁必然打回，还会顺手刷一遍缓存）。
-    placeholderData: (previous) => previous,
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000
+    placeholderData: (previous) => previous
   })
   const matter = detail.data?.matter
   const items = detail.data?.items ?? []

@@ -19,7 +19,8 @@
     },
     "moduleTabs": {
       "list": "Matters",
-      "board": "Today board"
+      "board": "Today board",
+      "boardBadgeHint": "{attention, plural, one {# signal needs} other {# signals need}} attention · {review, plural, one {# proposal} other {# proposals}} to review"
     },
     "scope": {
       "all": "All",
@@ -98,6 +99,12 @@
     },
     "list": {
       "searchInView": "Search in {view}…",
+      "truncated": "Only the {n} most recently updated matters are loaded. Filters cover just these; search covers everything.",
+      "matchesTruncated": "Many matters match. Showing the {n} most recently updated; try a more specific term.",
+      "loadMore": "Load more matters",
+      "searchFailed": "Search didn't finish. These results only cover the matters already loaded.",
+      "healthHint": "Health: {label}",
+      "countHint": "Showing {shown} of {total} in “{scope}”",
       "archived": "Archived",
       "trashDays": "Trash · purges in {count} days",
       "dueRelative": "Due {value}"
@@ -137,13 +144,17 @@
       "attentionSection": "Attention signals",
       "attentionHint": "Resolve / later / ignore",
       "attentionEmpty": "No attention signals",
-      "attentionEmptyDetail": "Every open matter has a trustworthy current state and a clear next step or waiting reason.",
+      "attentionEmptyDetail": "Overdue items, approaching deadlines, failed follow-ups, and health drops will show up here.",
+      "firstRunTitle": "No matters yet",
+      "firstRunHint": "A matter keeps one piece of ongoing work together with its emails, contacts, and files. Open an email and click Matters in the toolbar to turn it into one, or create one directly.",
       "dueSection": "Due soon",
       "dueEmpty": "Nothing is due within 7 days"
     },
     "error": {
       "listTitle": "Couldn't load your matters",
       "listHint": "The MailAgent service may not be responding. Your matters are unaffected; try reloading in a moment.",
+      "searchTitle": "Search didn't finish",
+      "searchHint": "The MailAgent service may not be responding. Try reloading.",
       "attentionTitle": "Couldn't load attention signals",
       "attentionHint": "You can't see which matters need you right now. Try reloading.",
       "flagsTitle": "Couldn't load Matters",
@@ -1388,6 +1399,10 @@
     "toast": {
       "saveFailed": "Could not update matter",
       "createFailed": "Could not create matter",
+      "notFound": "Couldn't find this matter",
+      "notFoundDetail": "It may have been permanently deleted, or the link is out of date.",
+      "openFailed": "Couldn't open this matter",
+      "loadMoreFailed": "Couldn't load more matters",
       "deleteFailed": "Could not delete matter",
       "created": "Matter created · only the title is required, everything else can come later",
       "reviewAccepted": "Accepted {count} changes; the current state is updated",

@@ -52,17 +52,24 @@ vi.mock('@shared/components/agents/hooks', async (importOriginal) => {
   }
 })
 
+const { matterState } = vi.hoisted(() => ({
+  matterState: { items: [] as unknown[], signals: [] as unknown[] }
+}))
+
 vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/components/matters/hooks')>()
   return {
     ...actual,
-    useMattersApi: () => ({}),
-    matterLiveListOptions: () => ({
-      queryKey: ['matters', 'list'],
-      queryFn: async () => ({ items: [], total: 0 }),
-      staleTime: 0,
-      gcTime: 0
-    })
+    useMattersApi: () => ({
+      list: async () => ({
+        items: matterState.items,
+        next_cursor: null,
+        total: matterState.items.length
+      }),
+      listTags: async () => ({ items: [] })
+    }),
+    useMatterFlags: () => ({ mattersEnabled: true, matterAgentEnabled: false }),
+    useGlobalAttention: () => ({ data: { items: matterState.signals }, isError: false })
   }
 })
 
@@ -71,11 +78,31 @@ import GroupsPeekList from '../../src/shared/components/layout/peek/GroupsPeekLi
 import ChatsPeekList from '../../src/shared/components/layout/peek/ChatsPeekList'
 import ReportsPeekList from '../../src/shared/components/layout/peek/ReportsPeekList'
 import MattersPeekList from '../../src/shared/components/layout/peek/MattersPeekList'
+import {
+  resetMatterWorkspace,
+  useMatterWorkspace
+} from '../../src/shared/components/matters/matterWorkspaceStore'
 import { __resetDeferredCommits, deferCommit } from '../../src/shared/lib/deferredCommit'
 import { CHAT_SESSION_HIDE_SCOPE } from '../../src/shared/state/active-chat'
 import { __resetToastStore, undoLatestToast } from '../../src/shared/state/toast'
 
 const noop = (): void => {}
+
+const PEEK_MATTER = {
+  background: '',
+  goal: '',
+  current_summary: null,
+  matter_type: null,
+  tags: [],
+  status: 'active',
+  health: 'on_track',
+  priority: 'p1',
+  due_at: null,
+  archived_at: null,
+  deleted_at: null,
+  created_at: 1,
+  updated_at: 1
+}
 
 function renderInRouter(node: React.ReactElement): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -98,6 +125,9 @@ function renderInRouter(node: React.ReactElement): void {
 
 beforeEach(async () => {
   listAllSessions.mockReset()
+  matterState.items = []
+  matterState.signals = []
+  resetMatterWorkspace()
   await i18n.changeLanguage('zh-CN')
 })
 
@@ -136,14 +166,37 @@ describe('速览里不放空操作', () => {
     expect(screen.queryByLabelText(i18n.t('chat.sidebar.delete'))).toBeNull()
   })
 
-  test('事项速览：空态不给「新建事项」', async () => {
+  test('事项速览：「新建事项」去事项页打开新建弹窗，浮层随之关闭', async () => {
+    const onNavigate = vi.fn()
+    renderInRouter(<MattersPeekList onNavigate={onNavigate} />)
+
+    fireEvent.click(await screen.findByText(i18n.t('matters.create.submit')))
+    expect(useMatterWorkspace.getState().dialog).toBe('create')
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('事项速览与工作台同一份结果', () => {
+  test('「需关注」筛选认得全局信号，不再恒为空', async () => {
+    matterState.items = [
+      { ...PEEK_MATTER, id: 1, public_id: 'MAT-0001', title: '续约谈判' },
+      { ...PEEK_MATTER, id: 2, public_id: 'MAT-0002', title: '搬办公室' }
+    ]
+    matterState.signals = [
+      {
+        id: 9,
+        kind: 'run_failed',
+        state: 'open',
+        severity: 'critical',
+        why: '跟进失败',
+        matter: { public_id: 'MAT-0002' }
+      }
+    ]
+    useMatterWorkspace.getState().applyQuickFilter('attn')
     renderInRouter(<MattersPeekList onNavigate={noop} />)
-    await waitFor(() =>
-      expect(document.querySelector('[data-nav-peek-list="matters"]')?.textContent).toContain(
-        i18n.t('matters.empty.hintDefault')
-      )
-    )
-    expect(screen.queryByText(i18n.t('matters.create.submit'))).toBeNull()
+
+    await waitFor(() => expect(screen.getByText('搬办公室')).toBeTruthy())
+    expect(screen.queryByText('续约谈判')).toBeNull()
   })
 })
 

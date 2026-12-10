@@ -32,6 +32,8 @@ import type { MatterStakeholderSummary } from '@shared/api/types/matter'
 import { RecipientAvatar } from '@shared/components/email/compose/recipient-avatar'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
@@ -78,6 +80,7 @@ import type {
 } from './matterListQuery'
 import { MatterListSkeleton, MATTER_ROW_HEIGHT_ESTIMATE } from './MatterSkeleton'
 import { MatterTagMarker } from './MatterTagMarker'
+import type { MatterListPartial } from './useMatterListRows'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 import {
   MATTER_HEALTH_ICONS,
@@ -138,9 +141,9 @@ interface MatterListProps {
   /** 标签定义（筛选菜单「标签」二级面板的数据源）。 */
   tags: readonly MatterTagDefinition[]
   /**
-   * 「此刻」的基准（到期分档 / 到期色 / 更新时间）。工作台传的是它**自己**那份冻结值 ——
-   * 筛选、排序、上下条导航序都用同一份，分组才不会与它们错档。不传则退回本组件挂载时冻结的
-   * 值（测试与独立渲染用；MatterList 会随路由切换卸载重挂，自持的话跨零点会与工作台劈叉）。
+   * 「此刻」的基准（到期分档 / 到期色 / 更新时间）。工作台传的是 `useMatterListRows` 按分钟
+   * 走时的那一份 —— 筛选、排序、上下条导航序都用同一份，分组才不会与它们错档。不传则退回
+   * 本组件挂载时冻结的值（测试与独立渲染用；MatterList 会随路由切换卸载重挂，自持的话跨零点会与工作台劈叉）。
    */
   now?: number
   selectedId: string | null
@@ -148,15 +151,18 @@ interface MatterListProps {
   /** 待审阅徽标的口径 —— 复用工作台既有的 pendingUpdates 查询，清单不自己发请求。 */
   updates?: MatterUpdateIndex
   search: string
-  /** 首屏还在拉数据（task 08-20 P0-2）。🔴 只有它 + 「一行都没有」才出骨架：工作台的列表
-   *  查询带 `placeholderData: keepPreviousData`，切范围/改筛选时上一批行还在，那时候把列表换成
-   *  骨架等于把已经能看的内容藏起来。**加载中永远不许出「暂无事项」空态** —— 那是误导。 */
+  /** 首屏还在拉数据，或服务端检索还没回来。🔴 只有它 + 「一行都没有」才出骨架：本地已经有
+   *  命中时换成骨架等于把能看的内容藏起来。**加载中永远不许出「暂无事项」空态** —— 那是误导。 */
   loading?: boolean
   /** 列表请求失败且一行都没有：出「加载失败 + 重试」，不出「没有事项」空态。 */
   onRetry?: () => void
+  /** 服务端检索失败：手上只有已加载事项里的命中，要说明并给重试。 */
+  onRetrySearch?: () => void
+  /** 清单没有覆盖全部事项时的说明与「加载更多事项」。 */
+  partial?: MatterListPartial | null
   onSearchChange(value: string): void
   onSelect(matter: Matter): void
-  /** 不传 = 这一处不能新建（导航速览），空态不出「新建事项」。 */
+  /** 不传 = 这一处不能新建，空态不出「新建事项」。 */
   onCreate?: () => void
   /** 不传 = 这一处不能管理标签，标签面板里不出「管理标签」。 */
   onManageTags?: () => void
@@ -181,6 +187,8 @@ export function MatterList({
   search,
   loading = false,
   onRetry,
+  onRetrySearch,
+  partial = null,
   onSearchChange,
   onSelect,
   onCreate,
@@ -524,6 +532,16 @@ export function MatterList({
     ...(query.dir === 'reverse' ? [t('matters.dir.reverse')] : [])
   ].join(' · ')
 
+  const countText =
+    scopeTotal !== null && scopeTotal !== matters.length
+      ? `${matters.length} / ${scopeTotal}`
+      : `${matters.length}`
+  const countHint = t('matters.list.countHint', {
+    shown: matters.length,
+    scope: scopeLabel,
+    total: scopeTotal ?? 0
+  })
+
   const searchActive = search.trim().length > 0
   const EmptyIcon = searchActive ? Search : activeN > 0 ? SlidersHorizontal : ScopeIcon
 
@@ -550,11 +568,18 @@ export function MatterList({
           </label>
           {/* V3-07（缩减版）—— 命中数 / 范围总数。范围总数不可知（open/done 超一页）时只显
               示命中数：错的数字比没有数字更糟（owner 拍板）。 */}
-          <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3">
-            {scopeTotal !== null && scopeTotal !== matters.length
-              ? `${matters.length} / ${scopeTotal}`
-              : `${matters.length}`}
-          </span>
+          {scopeTotal !== null ? (
+            <HoverTip text={countHint} side="bottom" portal className="shrink-0">
+              <span aria-hidden className="font-mono text-meta tabular-nums text-ink-fg-3">
+                {countText}
+              </span>
+              <span className="sr-only">{countHint}</span>
+            </HoverTip>
+          ) : (
+            <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3">
+              {countText}
+            </span>
+          )}
           <button
             ref={filterTriggerRef}
             type="button"
@@ -671,6 +696,14 @@ export function MatterList({
             onRetry={onRetry}
             className="px-5 py-12"
           />
+        ) : onRetrySearch ? (
+          <QueryErrorState
+            title={t('matters.error.searchTitle')}
+            hint={t('matters.error.searchHint')}
+            retryLabel={t('matters.error.retry')}
+            onRetry={onRetrySearch}
+            className="px-5 py-12"
+          />
         ) : (
           <EmptyState
             icon={<EmptyIcon size={22} />}
@@ -719,7 +752,48 @@ export function MatterList({
           />
         )}
       </div>
+      {onRetrySearch && matters.length > 0 ? (
+        <ListFootnote
+          text={t('matters.list.searchFailed')}
+          actionLabel={t('matters.error.retry')}
+          onAction={onRetrySearch}
+        />
+      ) : partial ? (
+        <ListFootnote
+          text={t(
+            partial.kind === 'matches' ? 'matters.list.matchesTruncated' : 'matters.list.truncated',
+            { n: partial.count }
+          )}
+          actionLabel={t('matters.list.loadMore')}
+          onAction={partial.onLoadMore}
+          busy={partial.loadingMore}
+        />
+      ) : null}
     </section>
+  )
+}
+
+/** 清单底部的覆盖范围说明。放在滚动区外面：筛选后一行不剩时它也要看得见。 */
+function ListFootnote({
+  text,
+  actionLabel,
+  onAction,
+  busy = false
+}: {
+  text: string
+  actionLabel: string
+  onAction?: () => void
+  busy?: boolean
+}): React.ReactElement {
+  return (
+    <div className="flex shrink-0 items-center gap-3 border-t border-ink-border px-3 py-2">
+      <p className="min-w-0 flex-1 text-meta text-ink-fg-2">{text}</p>
+      {onAction ? (
+        <Button variant="secondary" size="sm" disabled={busy} onClick={onAction}>
+          {actionLabel}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 
@@ -988,6 +1062,7 @@ function MatterRow({
   const action = nextAction(matter)
   const ActionIcon = NEXT_ACTION_ICONS[action.kind]
   const HealthIcon = MATTER_HEALTH_ICONS[matter.health]
+  const healthHint = t('matters.list.healthHint', { label: t(`matters.health.${matter.health}`) })
   const StatusIcon = MATTER_STATUS_ICONS[matter.status]
   const dueTone = matterDueTone(matter.due_at, now)
   const people = matter.stakeholder_summary ?? []
@@ -1046,12 +1121,15 @@ function MatterRow({
         ) : null}
         {!narrow ? priorityTag : null}
         {/* 设计 ui.jsx:29 `HealthChip bare` —— 只留 icon，同色无底无边。 */}
-        <span
-          title={t(`matters.health.${matter.health}`)}
-          className={cn('inline-flex shrink-0', MATTER_HEALTH_TEXT_CLASS[matter.health])}
-        >
-          <HealthIcon size={12} strokeWidth={2.4} />
-        </span>
+        <HoverTip text={healthHint} portal className="shrink-0">
+          <span
+            role="img"
+            aria-label={healthHint}
+            className={cn('inline-flex', MATTER_HEALTH_TEXT_CLASS[matter.health])}
+          >
+            <HealthIcon size={12} strokeWidth={2.4} />
+          </span>
+        </HoverTip>
         {pendingCount > 0 ? (
           <MatterPip tone="info" icon={Sparkles}>
             {t('matters.views.review')}

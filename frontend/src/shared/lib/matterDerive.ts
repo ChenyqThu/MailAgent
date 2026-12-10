@@ -31,6 +31,21 @@ export function openAttentionFor(
   )
 }
 
+/** 看板「需关注」能列出来的信号：开放，且所属事项在手上的活跃列表里。看板列表、tile 计数和
+ *  「今日看板」角标都数这一份，数字才不会比列表多。 */
+export function boardAttentionSignals(
+  signals: readonly MatterAttentionSignal[],
+  matters: readonly Matter[]
+): MatterAttentionSignal[] {
+  const liveIds = new Set(matters.filter(isLiveMatter).map((matter) => matter.public_id))
+  return signals.filter(
+    (signal) =>
+      signal.state === 'open' &&
+      signal.matter?.public_id != null &&
+      liveIds.has(signal.matter.public_id)
+  )
+}
+
 export function rankOf(
   matter: Matter,
   attention?: MatterAttentionIndex
@@ -140,7 +155,8 @@ export function nextAction(
  * 口径，抄第二份就会漂（CLAUDE.md「跨边界手抄常量」同理，这里能消灭镜像就不建闸）。 */
 export function formatMatterAgo(at: number, now: number, locale: string): string {
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  const minutes = Math.round((at - now) / 60_000)
+  // `now` 按分钟走时，刚写入的时间戳会比它晚一点；钳到 0，不说成「X 分钟后」。
+  const minutes = Math.min(0, Math.round((at - now) / 60_000))
   if (Math.abs(minutes) < 60) return rtf.format(minutes, 'minute')
   const hours = Math.round(minutes / 60)
   if (Math.abs(hours) < 24) return rtf.format(hours, 'hour')
@@ -219,7 +235,7 @@ export function deriveFocusStats(
   const dueSoonCount = open.filter((matter) => isMatterDueSoon(matter, now)).length
   return {
     openCount: open.length,
-    attentionCount: signals.filter((signal) => signal.state === 'open').length,
+    attentionCount: boardAttentionSignals(signals, live).length,
     reviewCount: [...updates.values()].reduce(
       (count, items) => count + items.filter((item) => item.review_status === 'pending').length,
       0

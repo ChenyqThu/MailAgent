@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDown,
@@ -17,7 +16,9 @@ import type { Matter, MatterAttentionSignal, MatterUpdate } from '@shared/api/ty
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import {
+  boardAttentionSignals,
   deriveFocusStats,
+  formatMatterAgo,
   formatMatterDueRelative,
   isLiveMatter,
   isMatterDueSoon
@@ -26,6 +27,7 @@ import { cn } from '@shared/lib/cn'
 
 import { AttentionActions } from './attention'
 import { ATTENTION_META, attentionTone } from './attentionMeta'
+import { MATTER_TAB_ICONS } from './matterListQuery'
 import type { MatterQuickFilter } from './matterListQuery'
 import { MatterPip } from './MatterPip'
 import {
@@ -39,6 +41,8 @@ interface MatterFocusProps {
   matters: readonly Matter[]
   signals: readonly MatterAttentionSignal[]
   updates: ReadonlyMap<string, readonly MatterUpdate[]>
+  /** 「此刻」：与清单同一份、按分钟走时（见 useMatterListRows）。 */
+  now: number
   onSelect(matter: Matter): void
   onReview(matter: Matter, updateId: number): void
   onSignal(matterId: string, signalId: number, action: 'resolved' | 'snoozed' | 'dismissed'): void
@@ -49,38 +53,34 @@ interface MatterFocusProps {
   onRetryAttention?: () => void
   /** 更新提案没加载出来：计数显示「—」而不是 0。 */
   reviewUnavailable?: boolean
+  /** 一个事项都没有时传：四个 0 换成「事项是什么、怎么建」。 */
+  onCreateFirst?: () => void
 }
 
 export function MatterFocus({
   matters,
   signals,
   updates,
+  now,
   onSelect,
   onReview,
   onSignal,
   onJump,
   onRetryAttention,
-  reviewUnavailable = false
+  reviewUnavailable = false,
+  onCreateFirst
 }: MatterFocusProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const [now] = useState(() => Date.now())
   const locale = i18n.language || 'zh-CN'
   const live = matters.filter(isLiveMatter)
   const stats = deriveFocusStats(live, signals, updates, now)
   const attentionValue = onRetryAttention ? '—' : stats.attentionCount
   const reviewValue = reviewUnavailable ? '—' : stats.reviewCount
   const matterById = new Map(live.map((matter) => [matter.public_id, matter]))
-  const attentionItems = signals
-    .filter(
-      (signal) =>
-        signal.state === 'open' &&
-        signal.matter?.public_id &&
-        matterById.has(signal.matter.public_id)
-    )
-    .sort(
-      (left, right) =>
-        Number(attentionTone(right) === 'critical') - Number(attentionTone(left) === 'critical')
-    )
+  const attentionItems = boardAttentionSignals(signals, live).sort(
+    (left, right) =>
+      Number(attentionTone(right) === 'critical') - Number(attentionTone(left) === 'critical')
+  )
   const reviewItems = [...updates.entries()]
     .flatMap(([matterId, items]) =>
       items
@@ -96,6 +96,29 @@ export function MatterFocus({
         matter.status !== 'done' && matter.status !== 'canceled' && isMatterDueSoon(matter, now)
     )
     .sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0))
+
+  if (onCreateFirst) {
+    const FirstRunIcon = MATTER_TAB_ICONS.list
+    return (
+      <section className="flex h-full flex-col overflow-y-auto p-5 scrollbar-thin">
+        <EmptyState
+          fill
+          icon={<FirstRunIcon size={22} />}
+          title={t('matters.focus.firstRunTitle')}
+          hint={t('matters.focus.firstRunHint')}
+          action={
+            <button
+              type="button"
+              onClick={onCreateFirst}
+              className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
+            >
+              {t('matters.create.submit')}
+            </button>
+          }
+        />
+      </section>
+    )
+  }
 
   return (
     <section className="h-full overflow-y-auto p-5 scrollbar-thin">
@@ -169,8 +192,9 @@ export function MatterFocus({
                       </span>
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-body">{matter.title}</strong>
-                        <span className="text-meta font-mono text-ink-fg-2">
-                          {matter.public_id} · {formatAgo(update.created_at, now)}
+                        <span className="text-meta text-ink-fg-2">
+                          <span className="font-mono">{matter.public_id}</span> ·{' '}
+                          {formatMatterAgo(update.created_at, now, locale)}
                         </span>
                       </span>
                       <ChevronRight size={16} className="text-ai" />
@@ -241,7 +265,11 @@ export function MatterFocus({
                         <span className="font-mono">{matter.public_id}</span>
                         <span>
                           ·{' '}
-                          {formatAgo(signal.last_observed_at ?? signal.first_opened_at ?? now, now)}
+                          {formatMatterAgo(
+                            signal.last_observed_at ?? signal.first_opened_at ?? now,
+                            now,
+                            locale
+                          )}
                         </span>
                       </span>
                     </span>
@@ -393,11 +421,4 @@ function Chip({
       {children}
     </span>
   )
-}
-function formatAgo(at: number, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - at) / 60_000))
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  return `${Math.floor(hours / 24)}d`
 }

@@ -42,7 +42,7 @@ import type { MatterTone } from './matterVocab'
  * tab / scope / 快捷条件 / 多选筛选 / 分组 / 排序 全部从这里取，别在组件里再抄一份。
  *
  * 🔴 能力边界（为什么筛选/排序是客户端的，什么时候该搬去服务端）：
- * - 列表是**服务端游标分页**的（`GET /matters`，`limit` 硬上限 100，前端只取一页）。
+ * - 列表是**服务端游标分页**的（`GET /matters`，`limit` 硬上限 100，「加载更多事项」取下一页）。
  *   scope 里的 archived/trash 行不在默认结果集里（服务端默认子句
  *   `deleted_at IS NULL AND archived_at IS NULL`），**必须**用 `view` 参数取回 ——
  *   见 `matterScopeParams`。这正是修「已归档/回收站恒为空」既存 bug 的落点。
@@ -51,9 +51,10 @@ import type { MatterTone } from './matterVocab'
  * - 快捷条件 / 状态组 / 优先级 / 标签多选（类别间 AND、标签间 OR）服务端一概没有
  *   对应参数；排序四档里只有「最近更新」有服务端等价物（`sort=updated_at`），
  *   关注度 / 到期 / 优先级都是客户端派生序。
- * ⇒ 以上全部在**当前一页（≤100 行）**上运算。事项量超过一页时，筛掉的行可能根本
- * 没被取回来 —— 这是已知的能力边界，不是 bug。服务端将来长出多值 status / 分面
- * 计数 / 派生排序参数时，这个文件的谓词应该整体搬成请求参数（保持形状不变即可）。
+ * ⇒ 以上全部在**已加载的行**上运算。还有没加载的行时，清单底部会写明只覆盖了多少个
+ * （`useMatterListRows` 的 `partial`）；搜索词另走服务端检索（`searchHits`），不受此限。
+ * 服务端将来长出多值 status / 分面计数 / 派生排序参数时，这个文件的谓词应该整体搬成
+ * 请求参数（保持形状不变即可）。
  */
 
 // ── tab / scope / 快捷条件 词表 ─────────────────────────────────────────────
@@ -262,6 +263,8 @@ export interface MatterQueryContext {
   attention?: MatterAttentionIndex
   updates?: MatterUpdateIndex
   now: number
+  /** 当前搜索词的服务端命中（public_id）。服务端还查条目、干系人和备注，本地字段对不上也算命中。 */
+  searchHits?: ReadonlySet<string>
 }
 
 export function matterQuickFilterTest(
@@ -374,7 +377,12 @@ export function applyMatterListQuery(
     rows = rows.filter((matter) => query.tags.some((tag) => matter.tags.includes(tag)))
   }
   const normalized = search.trim().toLocaleLowerCase()
-  if (normalized) rows = rows.filter((matter) => matchesSearch(matter, normalized))
+  if (normalized) {
+    rows = rows.filter(
+      (matter) =>
+        context.searchHits?.has(matter.public_id) === true || matchesSearch(matter, normalized)
+    )
+  }
   return [...rows].sort(sortComparator(query, context))
 }
 

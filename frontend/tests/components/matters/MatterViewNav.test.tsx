@@ -19,7 +19,8 @@ afterEach(() => cleanup())
 function renderNav(
   overrides: Partial<{
     tab: MatterTab
-    boardBadge: number
+    boardAttention: number
+    boardReview: number
     onSelectTab: (tab: MatterTab) => void
     onCreate: () => void
   }> = {}
@@ -29,7 +30,8 @@ function renderNav(
   render(
     <MatterViewNav
       tab={overrides.tab ?? 'board'}
-      boardBadge={overrides.boardBadge ?? 0}
+      boardAttention={overrides.boardAttention ?? 0}
+      boardReview={overrides.boardReview ?? 0}
       onSelectTab={onSelectTab}
       onCreate={onCreate}
     />
@@ -67,11 +69,14 @@ describe('MatterViewNav — 单行形态', () => {
   })
 
   test('看板角标 >0 才出，0 时整块不渲染（不留一个空圆点）', () => {
-    const { host } = renderNav({ boardBadge: 3 })
-    expect(within(host).getByRole('button', { name: /今日看板/ }).textContent).toContain('3')
+    const { host } = renderNav({ boardAttention: 2, boardReview: 1 })
+    const board = within(host).getByRole('button', { name: /今日看板/ })
+    expect(board.textContent).toContain('3')
+    // 数字由什么加起来要说得清：读屏读说明，鼠标悬停出提示。
+    expect(board.textContent).toContain('2 条需关注信号 · 1 条待审阅提案')
 
     cleanup()
-    const zero = renderNav({ boardBadge: 0 })
+    const zero = renderNav()
     expect(within(zero.host).getByRole('button', { name: '今日看板' }).textContent).toBe('今日看板')
   })
 

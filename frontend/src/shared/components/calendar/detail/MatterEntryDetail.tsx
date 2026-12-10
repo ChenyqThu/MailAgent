@@ -20,9 +20,9 @@ import { useTranslation } from 'react-i18next'
 import type { AgendaEntry } from '@shared/api/types'
 import type { MatterItem, MatterProgress } from '@shared/api/types/matter'
 import { useMattersApi } from '@shared/components/matters/hooks'
+import { matterDetailQueryOptions } from '@shared/components/matters/matterDetailQuery'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { formatMatterAgo, nextAction } from '@shared/lib/matterDerive'
-import { qk } from '@shared/lib/queryKeys'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 
 import { MetaRow } from './MetaRow'
@@ -60,14 +60,8 @@ export function MatterEntryDetail({
   const matterId = entry.matterId ?? null
 
   const detail = useQuery({
-    queryKey: qk.matters.detail(matterId ?? ''),
-    queryFn: async () => {
-      if (matterId === null) throw new Error('missing matterId')
-      return api.get(matterId, ['items', 'progress', 'timeline'])
-    },
-    enabled: matterId !== null,
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000
+    ...matterDetailQueryOptions(api, matterId ?? ''),
+    enabled: matterId !== null
   })
 
   const matter = detail.data?.matter ?? null

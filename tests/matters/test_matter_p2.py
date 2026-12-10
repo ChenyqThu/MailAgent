@@ -212,6 +212,22 @@ def test_two_character_cjk_uses_like_and_three_character_uses_fts(service):
     assert len(three["items"]) == 1
 
 
+def test_search_by_full_public_id(service):
+    create_matter(service, "第一件")
+    second = create_matter(service, "第二件")["matter"]["public_id"]
+
+    def search(query):
+        result = service.list_matters(
+            filters={"q": query}, cursor=None, limit=10, sort="updated_at"
+        )
+        return [item["public_id"] for item in result["items"]], result["total"]
+
+    assert search(second) == ([second], 1)
+    assert search(second.lower()) == ([second], 1)
+    # 只认完整编号：输入「MAT」时不把所有事项都列出来。
+    assert search("MAT") == ([], 0)
+
+
 def test_source_email_creates_email_and_active_thread_links(service):
     with sqlite3.connect(service.repository.db_path) as conn:
         conn.execute(

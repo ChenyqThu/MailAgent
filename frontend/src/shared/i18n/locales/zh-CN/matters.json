@@ -19,7 +19,8 @@
     },
     "moduleTabs": {
       "list": "事项",
-      "board": "今日看板"
+      "board": "今日看板",
+      "boardBadgeHint": "{attention} 条需关注信号 · {review} 条待审阅提案"
     },
     "scope": {
       "all": "全部",
@@ -98,6 +99,12 @@
     },
     "list": {
       "searchInView": "在{view}中搜索…",
+      "truncated": "只加载了最近更新的 {n} 个事项，筛选只覆盖这些；搜索不受此限。",
+      "matchesTruncated": "匹配的事项较多，只显示了最近更新的 {n} 个。换更具体的词可以缩小范围。",
+      "loadMore": "加载更多事项",
+      "searchFailed": "搜索没有完成，这里只有已加载事项里的结果。",
+      "healthHint": "健康度：{label}",
+      "countHint": "「{scope}」共 {total} 个，当前显示 {shown} 个",
       "archived": "已归档",
       "trashDays": "回收站 · {count} 天后清除",
       "dueRelative": "{value}到期"
@@ -137,13 +144,17 @@
       "attentionSection": "需关注信号",
       "attentionHint": "可解决 / 稍后 / 忽略",
       "attentionEmpty": "没有待关注信号",
-      "attentionEmptyDetail": "所有未完成事项都有可信的当前状态，以及明确的下一步或等待原因。",
+      "attentionEmptyDetail": "出现逾期、临近截止、跟进失败或健康下降时，会在这里提醒你。",
+      "firstRunTitle": "还没有事项",
+      "firstRunHint": "事项把一件持续推进的工作，和相关的邮件、联系人、文件放在一起。打开一封邮件，点工具栏里的「事项」就能把它变成事项；也可以直接新建。",
       "dueSection": "临近到期",
       "dueEmpty": "7 天内没有到期项"
     },
     "error": {
       "listTitle": "事项列表没有加载出来",
       "listHint": "可能是 MailAgent 后台服务暂时没有响应，已有的事项不受影响。稍后点「重新加载」再试。",
+      "searchTitle": "搜索没有完成",
+      "searchHint": "可能是 MailAgent 后台服务暂时没有响应，点「重新加载」再试。",
       "attentionTitle": "需关注信号没有加载出来",
       "attentionHint": "暂时看不到哪些事项需要你处理，点「重新加载」再试。",
       "flagsTitle": "事项页没有加载出来",
@@ -1388,6 +1399,10 @@
     "toast": {
       "saveFailed": "事项更新失败",
       "createFailed": "事项创建失败",
+      "notFound": "找不到这个事项",
+      "notFoundDetail": "它可能已被永久删除，或链接已失效。",
+      "openFailed": "没能打开这个事项",
+      "loadMoreFailed": "没能加载更多事项",
       "deleteFailed": "事项删除失败",
       "created": "事项已创建 · 只有标题是必填的，其余可以随后补齐",
       "reviewAccepted": "已接受 {count} 项变化，当前状态已更新",

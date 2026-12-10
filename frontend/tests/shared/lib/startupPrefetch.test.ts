@@ -197,7 +197,7 @@ describe('prefetchWorkspaceData — 与工作台读 key 同源', () => {
     expect(mockMatterList).toHaveBeenCalledTimes(1)
     expect(mockContactList).toHaveBeenCalledTimes(1)
     // key 同源断言: 与 MattersWorkspace liveList (qk.matters.list()) 一致。
-    expect(qc.getQueryData(qk.matters.list())).toEqual({ items: [], total: 0 })
+    expect(qc.getQueryData(qk.matters.list())).toMatchObject({ pages: [{ items: [], total: 0 }] })
     // 与 ContactsWorkspace 的 useContactListPaged 一致: view 来自 lastVisit ('all'),
     // q 初值 '', sort 来自 listPrefs ('name') —— 三者都是 mock 出的非默认值,
     // 预热若回退到硬编码 ('known'/'density') 这里必红。

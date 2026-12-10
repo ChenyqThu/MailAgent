@@ -91,6 +91,7 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
   return {
     // options 工厂用真实现（liveList 的 key/缓存配方单源, 抄进 mock 就成第二份镜像）。
     matterLiveListOptions: actual.matterLiveListOptions,
+    matterScopeListOptions: actual.matterScopeListOptions,
     useMattersApi: () => ({
       // MattersWorkspace 冷启动只发一个 `list({limit:100})`（liveMatters）——照真实服务端
       // 默认子句 `deleted_at IS NULL AND archived_at IS NULL` 过滤，C（已归档）不进活跃集。

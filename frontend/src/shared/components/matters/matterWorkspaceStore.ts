@@ -35,6 +35,12 @@ export interface MatterWorkspaceState {
   query: MatterListQuery
   search: string
   selectedId: string | null
+  /** 刚被选中、还没在「已加载且可见」的清单里出现过的事项。清单可能没加载到它（排在后面的页、
+   *  从链接打开），「掉出可见集就丢选中」守卫对它豁免；改筛选时清掉。 */
+  revealedId: string | null
+  /** 工作台上开着的弹窗。放在 store 里，侧栏速览才能请求打开：速览是悬停浮层，自己挂弹窗的话
+   *  指针一离开就连同填了一半的内容一起卸载。 */
+  dialog: 'create' | 'tags' | null
   /** V3-05 行内分组的折叠态（key 自带维度前缀，见 matterListQuery::MatterGroup）。 */
   collapsedGroups: ReadonlySet<string>
   /** 冷启动「记住上次选中 / 选第一条」是否已跑过 —— 提升到 store 后，重进事项页不再重挑一次。 */
@@ -42,6 +48,8 @@ export interface MatterWorkspaceState {
   setTab(tab: MatterTab): void
   setQuery(query: MatterListQuery): void
   setSearch(search: string): void
+  setDialog(dialog: MatterWorkspaceState['dialog']): void
+  clearRevealed(): void
   /**
    * V3-11 —— 只在选中一条真实事项时持久化 seed；取消选中（`publicId === null`，例如「选中项
    * 掉出可见集就丢选中」守卫）不清空记录：记录留着，下次冷启动按「当前 scope 可见集里找不找
@@ -71,7 +79,14 @@ const EMPTY_COLLAPSED: ReadonlySet<string> = new Set<string>()
 
 function initialState(): Pick<
   MatterWorkspaceState,
-  'tab' | 'query' | 'search' | 'selectedId' | 'collapsedGroups' | 'initialSelectionApplied'
+  | 'tab'
+  | 'query'
+  | 'search'
+  | 'selectedId'
+  | 'revealedId'
+  | 'dialog'
+  | 'collapsedGroups'
+  | 'initialSelectionApplied'
 > {
   return {
     // V3-01 —— 默认落看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」记录时，
@@ -80,6 +95,8 @@ function initialState(): Pick<
     query: DEFAULT_MATTER_LIST_QUERY,
     search: '',
     selectedId: null,
+    revealedId: null,
+    dialog: null,
     collapsedGroups: EMPTY_COLLAPSED,
     initialSelectionApplied: false
   }
@@ -103,36 +120,56 @@ function forwardMatterSelectToTab(
 export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
   ...initialState(),
   setTab: (tab) => set({ tab }),
-  setQuery: (query) => set({ query }),
+  setQuery: (query) =>
+    set((state) => ({
+      query,
+      // 只换分组 / 排序不改变可见集，正打开的事项留着。
+      revealedId:
+        query.scope === state.query.scope &&
+        query.quick === state.query.quick &&
+        query.statusGroups === state.query.statusGroups &&
+        query.priorities === state.query.priorities &&
+        query.tags === state.query.tags
+          ? state.revealedId
+          : null
+    })),
   setSearch: (search) => set({ search }),
+  setDialog: (dialog) => set({ dialog }),
+  clearRevealed: () => set({ revealedId: null }),
   selectMatter: (selectedId, opts) => {
-    const prevSelected = useMatterWorkspace.getState().selectedId
-    set({ selectedId })
+    const { selectedId: prevSelected, revealedId: prevRevealed } = useMatterWorkspace.getState()
+    set({ selectedId, revealedId: selectedId })
     if (selectedId) {
       // 被拒（标签满且全 locked）→ 回滚本地选中，seed 也不写（写了会让冷启动去追一件
       // 根本没开成标签的事）；接受后才落 seed —— 详情区与标签条保持一致（check 波3）。
       if (forwardMatterSelectToTab(selectedId, opts)) writeLastSelectedMatterId(selectedId)
-      else set({ selectedId: prevSelected })
+      else set({ selectedId: prevSelected, revealedId: prevRevealed })
     }
   },
   revealMatter: (matter) => {
-    const prevSelected = useMatterWorkspace.getState().selectedId
+    const { selectedId: prevSelected, revealedId: prevRevealed } = useMatterWorkspace.getState()
     set({
       tab: 'list',
       search: '',
       query: { ...DEFAULT_MATTER_LIST_QUERY, scope: matterScopeOf(matter) },
-      selectedId: matter.public_id
+      selectedId: matter.public_id,
+      revealedId: matter.public_id
     })
     // 被拒只回滚选中：tab/筛选的切换留着（用户意图里「去清单看这件事」的一半已达成），
     // 旧选中若掉出新筛选可见集，由既有「掉出可见集丢选中」守卫自然清掉。
     if (forwardMatterSelectToTab(matter.public_id, { title: matter.title })) {
       writeLastSelectedMatterId(matter.public_id)
     } else {
-      set({ selectedId: prevSelected })
+      set({ selectedId: prevSelected, revealedId: prevRevealed })
     }
   },
   applyQuickFilter: (quick) =>
-    set({ tab: 'list', search: '', query: { ...DEFAULT_MATTER_LIST_QUERY, quick: [quick] } }),
+    set({
+      tab: 'list',
+      search: '',
+      query: { ...DEFAULT_MATTER_LIST_QUERY, quick: [quick] },
+      revealedId: null
+    }),
   toggleGroup: (key) =>
     set((state) => {
       const next = new Set(state.collapsedGroups)
@@ -165,7 +202,7 @@ useTabWorkspace.subscribe((state, prev) => {
     const publicId = matterPublicIdOf(projected)
     if (publicId !== null && publicId !== useMatterWorkspace.getState().selectedId) {
       writeLastSelectedMatterId(publicId)
-      useMatterWorkspace.setState({ selectedId: publicId, tab: 'list' })
+      useMatterWorkspace.setState({ selectedId: publicId, revealedId: publicId, tab: 'list' })
     }
     return
   }
@@ -177,7 +214,9 @@ useTabWorkspace.subscribe((state, prev) => {
   if (curId === null) return
   const existedBefore = prev.tabs.some((t) => t.kind === 'matter' && t.targetId === curId)
   const existsNow = state.tabs.some((t) => t.kind === 'matter' && t.targetId === curId)
-  if (existedBefore && !existsNow) useMatterWorkspace.setState({ selectedId: null })
+  if (existedBefore && !existsNow) {
+    useMatterWorkspace.setState({ selectedId: null, revealedId: null })
+  }
 })
 
 /** 测试用复位 —— 模块级 store 会跨用例存活，不复位就是用例间互相污染。 */

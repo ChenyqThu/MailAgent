@@ -12,6 +12,7 @@ import type {
   MatterItemDispatchListResponse,
   MatterItemExecProfile,
   MattersApi,
+  MatterListOptions,
   MatterListResponse,
   MatterMutationOptions,
   MatterMutationResult,
@@ -29,6 +30,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 
+import { matterScopeParams } from './matterListQuery'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 
 export function useMattersApi(): MattersApi {
@@ -38,17 +40,42 @@ export function useMattersApi(): MattersApi {
 /** 工作台「活跃行」主列表的 options 单源 —— MattersWorkspace 的 liveList 与
  *  启动预热 (lib/startupPrefetch T2) 共用: key / queryFn / 缓存配方一体, 预热写进
  *  缓存的必然被页面首挂命中 (防「key 漂移预热了个寂寞」)。
+ *  🔴 这个 key 下的缓存是 infinite 形状（`{pages, pageParams}`）：读它只能用
+ *  useInfiniteQuery / prefetchInfiniteQuery，混用单页 useQuery 会互相写坏。
  *  缓存配方同 useEmailListRows (速赢包 §2): staleTime 5min + gcTime 15min, 写侧由
  *  refreshMatter / `matter.changed` SSE 精准失效, 所以可以放长。 */
-export function matterLiveListOptions(api: MattersApi): {
+export function matterLiveListOptions(api: MattersApi): MatterListPagedOptions {
+  return matterListPagedOptions(api, qk.matters.list(), {})
+}
+
+/** 已归档 / 回收站的行不在活跃列表里，按范围单独取。 */
+export function matterScopeListOptions(
+  api: MattersApi,
+  scope: 'archived' | 'trash'
+): MatterListPagedOptions {
+  return matterListPagedOptions(api, qk.matters.list(scope), matterScopeParams(scope))
+}
+
+interface MatterListPagedOptions {
   queryKey: ReturnType<typeof qk.matters.list>
-  queryFn: () => Promise<MatterListResponse>
+  queryFn: (context: { pageParam: unknown }) => Promise<MatterListResponse>
+  initialPageParam: string | undefined
+  getNextPageParam: (lastPage: MatterListResponse) => string | undefined
   staleTime: number
   gcTime: number
-} {
+}
+
+function matterListPagedOptions(
+  api: MattersApi,
+  queryKey: ReturnType<typeof qk.matters.list>,
+  params: MatterListOptions
+): MatterListPagedOptions {
   return {
-    queryKey: qk.matters.list(),
-    queryFn: () => api.list({ limit: 100 }),
+    queryKey,
+    queryFn: ({ pageParam }) =>
+      api.list({ ...params, limit: 100, cursor: pageParam as string | undefined }),
+    initialPageParam: undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000
   }
