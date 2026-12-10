@@ -12,9 +12,8 @@
 //   3. Keyboard nav — ↑↓ flat-index, Tab/Shift-Tab group hop, Enter run,
 //      Esc dismiss.
 //   4. Wired AI actions — markAllRead fires `mailApi.email.flag` batch;
-//      reRunAi fires `mailApi.llm.run` for each hit; summarize is
-//      disabled with a Soon pill.
-//   5. Open behaviour — query starts empty on each open (no prefill).
+//      reRunAi fires `mailApi.llm.run` for each hit.
+//   5. Open behaviour — reopening brings back the last search, selected.
 //
 // Everything is mocked; the real palette mounts inside a QueryClient host
 // + a RouterProvider stub (useNavigate is the only router API we touch).
@@ -122,18 +121,31 @@ const { mockToastSuccess, mockToastError } = vi.hoisted(() => ({
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn()
 }))
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   toastSuccess: mockToastSuccess,
   toastError: mockToastError
 }))
 
+const { mockUsesCommandKey } = vi.hoisted(() => ({ mockUsesCommandKey: vi.fn(() => true) }))
+vi.mock('@shared/lib/formatShortcut', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  usesCommandKey: mockUsesCommandKey
+}))
+
 import i18n from '@shared/i18n'
 import { CommandPalette } from '@shared/components/command/CommandPalette'
+import { qk } from '@shared/lib/queryKeys'
+import { useCommandContext } from '@shared/state/command-context'
+import { useRestartStore } from '@shared/state/restart'
+import { useSearchHistory } from '@shared/state/search-history'
+import { useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
-function renderPalette(): ReturnType<typeof render> {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+function renderPalette(
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+): ReturnType<typeof render> {
   return render(
     <QueryClientProvider client={qc}>
       <CommandPalette />
@@ -177,6 +189,9 @@ const SAMPLE_HITS = [
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useRealTimers()
+  mockUsesCommandKey.mockReturnValue(true)
+  useSearchHistory.setState({ history: [], saved: [] })
+  useToastStore.setState({ items: [] })
   try {
     localStorage.clear()
   } catch {
@@ -414,7 +429,7 @@ describe('CommandPalette — email hits + AI Actions', () => {
     expect(screen.queryByText('AI Actions')).toBeNull()
   })
 
-  test('AI Actions render only when hits.length > 0; summarize is disabled with Soon pill', async () => {
+  test('AI Actions render only when hits.length > 0', async () => {
     mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
     vi.useFakeTimers({ shouldAdvanceTime: true })
     openPalette()
@@ -425,8 +440,6 @@ describe('CommandPalette — email hits + AI Actions', () => {
     await waitFor(() => screen.getByText('AI Actions'))
     expect(screen.getByText('全部标为已读')).toBeTruthy()
     expect(screen.getByText('重跑 AI 分类')).toBeTruthy()
-    expect(screen.getByText('为本结果集起草摘要')).toBeTruthy()
-    expect(screen.getByText('即将上线')).toBeTruthy()
   })
 })
 
@@ -468,17 +481,34 @@ describe('CommandPalette — interactions', () => {
     expect(useCommandPalette.getState().open).toBe(false)
   })
 
-  test('Click "全部标为已读" fires mailApi.email.flag batch with hit ids', async () => {
+  const ROWS_KEY = [...qk.emails.all(), 'list']
+  const cachedRows = [
+    { internal_id: 101, is_read: false },
+    { internal_id: 102, is_read: true },
+    { internal_id: 999, is_read: false }
+  ]
+
+  async function clickAction(label: string, qc: QueryClient): Promise<void> {
     mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
-    mockFlag.mockResolvedValue({})
-    vi.useFakeTimers({ shouldAdvanceTime: true })
     openPalette()
-    renderPalette()
-    await waitFor(() => screen.getByRole('combobox'))
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
-    await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('全部标为已读'))
-    fireEvent.click(screen.getByText('全部标为已读'))
+    renderPalette(qc)
+    fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
+      target: { value: 'redis' }
+    })
+    fireEvent.click(await waitFor(() => screen.getByText(label)))
+  }
+
+  function clientWithRows(): QueryClient {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(ROWS_KEY, cachedRows)
+    return qc
+  }
+
+  test('全部标为已读：立即关面板并改列表，撤销只还原原本未读的那些', async () => {
+    mockFlag.mockResolvedValue({})
+    const qc = clientWithRows()
+    await clickAction('全部标为已读', qc)
+    expect(useCommandPalette.getState().open).toBe(false)
     await waitFor(() =>
       expect(mockFlag).toHaveBeenCalledWith(null, {
         ids: [101, 102],
@@ -486,24 +516,71 @@ describe('CommandPalette — interactions', () => {
         allowConcurrent: true
       })
     )
+    expect(qc.getQueryData(ROWS_KEY)).toEqual([
+      { internal_id: 101, is_read: true },
+      { internal_id: 102, is_read: true },
+      { internal_id: 999, is_read: false }
+    ])
+    const toast = await waitFor(() => {
+      const item = useToastStore.getState().items.find((i) => i.title === '已将 2 封标为已读')
+      expect(item?.action).toBeTruthy()
+      return item!
+    })
+    act(() => useToastStore.getState().runAction(toast.id))
+    await waitFor(() =>
+      expect(mockFlag).toHaveBeenLastCalledWith(null, {
+        ids: [101],
+        isRead: false,
+        allowConcurrent: true
+      })
+    )
+    expect(qc.getQueryData(ROWS_KEY)).toEqual(cachedRows)
   })
 
-  test('Click "重跑 AI 分类" fires mailApi.llm.run per hit with force=true', async () => {
-    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
+  test('全部标为已读部分失败：只报成功的封数，并说明几封没成功', async () => {
+    mockFlag.mockResolvedValue({ updated_ids: [101], not_found: [102] })
+    await clickAction('全部标为已读', clientWithRows())
+    await waitFor(() =>
+      expect(useToastStore.getState().items).toEqual([
+        expect.objectContaining({ title: '已将 1 封标为已读', detail: '有 1 封没处理成功' })
+      ])
+    )
+  })
+
+  test('全部标为已读失败：列表恢复原状并提示', async () => {
+    mockFlag.mockRejectedValue(new Error('boom'))
+    const qc = clientWithRows()
+    await clickAction('全部标为已读', qc)
+    await waitFor(() =>
+      expect(
+        useToastStore.getState().items.some((i) => i.title === '操作没成功，已恢复原状')
+      ).toBe(true)
+    )
+    expect(qc.getQueryData(ROWS_KEY)).toEqual(cachedRows)
+  })
+
+  test('重跑 AI 分类：逐封 force=true，全部成功后报封数', async () => {
     mockLlmRun.mockResolvedValue({})
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    openPalette()
-    renderPalette()
-    await waitFor(() => screen.getByRole('combobox'))
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
-    await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('重跑 AI 分类'))
-    fireEvent.click(screen.getByText('重跑 AI 分类'))
-    await waitFor(() => {
-      expect(mockLlmRun).toHaveBeenCalledTimes(2)
-      expect(mockLlmRun).toHaveBeenNthCalledWith(1, 101, { force: true })
-      expect(mockLlmRun).toHaveBeenNthCalledWith(2, 102, { force: true })
-    })
+    await clickAction('重跑 AI 分类', clientWithRows())
+    expect(useCommandPalette.getState().open).toBe(false)
+    expect(mockLlmRun.mock.calls).toEqual([
+      [101, { force: true }],
+      [102, { force: true }]
+    ])
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('已重新分析 2 封'))
+  })
+
+  test('重跑 AI 分类部分失败：只说几封没成功，不显示原始错误', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockLlmRun.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('E_UPSTREAM 502'))
+    await clickAction('重跑 AI 分类', clientWithRows())
+    await waitFor(() =>
+      expect(mockToastError).toHaveBeenCalledWith(
+        '有 1 封没处理成功',
+        '可以稍后在邮件详情里单独重试。'
+      )
+    )
+    consoleError.mockRestore()
   })
 
   test('Veil click closes the palette', async () => {
@@ -526,23 +603,232 @@ describe('CommandPalette — interactions', () => {
 })
 
 describe('CommandPalette — open behaviour', () => {
-  test('query starts empty on open (no last-session prefill)', async () => {
-    // Even if a stale last-session value lingers in localStorage, each open
-    // must start from an empty query — the palette is a fresh search every
-    // time. (Pre-seeding is best-effort; some happy-dom setups stub
-    // localStorage differently. The component never reads it anyway.)
-    try {
-      window.localStorage.setItem('mailagent.search.lastQuery', 'project')
-    } catch {
-      /* storage not available in this env — irrelevant, component never reads it */
-    }
-
+  test('再次打开时带出上一次的搜索并全选', async () => {
+    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
     openPalette()
     renderPalette()
+    const input = (await waitFor(() => screen.getByRole('combobox'))) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'redis' } })
+    const dialog = screen.getByRole('dialog')
+    await waitFor(() => screen.getByText(/timeout debug session/))
+    fireEvent.keyDown(dialog, { key: 'Enter' })
+    await waitFor(() => expect(mockSetActive).toHaveBeenCalledWith(101, { navTarget: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    act(openPalette)
+    const reopened = (await waitFor(() => screen.getByRole('combobox'))) as HTMLInputElement
+    expect(reopened.value).toBe('redis')
     await waitFor(() => {
-      const input = screen.getByRole('combobox') as HTMLInputElement
-      expect(input.value).toBe('')
+      expect(document.activeElement).toBe(reopened)
+      expect([reopened.selectionStart, reopened.selectionEnd]).toEqual([0, 5])
     })
+  })
+
+  test('执行过命令或跳转后，再打开是空的', async () => {
+    openPalette()
+    renderPalette()
+    fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
+      target: { value: '群聊' }
+    })
+    fireEvent.click(await waitFor(() => screen.getByText('群聊')))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    act(openPalette)
+    const reopened = (await waitFor(() => screen.getByRole('combobox'))) as HTMLInputElement
+    expect(reopened.value).toBe('')
+  })
+})
+
+describe('CommandPalette — 默认高亮与回车', () => {
+  const selectedText = (): string =>
+    document.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? ''
+
+  test('结果到了以后默认停在第一封邮件上，不停在 AI 行', async () => {
+    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
+    openPalette()
+    renderPalette()
+    fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
+      target: { value: 'redis' }
+    })
+    await waitFor(() => screen.getByText(/timeout debug session/))
+    expect(selectedText()).toContain('timeout debug session')
+  })
+
+  test('用方向键选过以后，后到的结果不抢走高亮', async () => {
+    let resolveSearch!: (value: unknown) => void
+    mockSearch.mockReturnValue(new Promise((resolve) => (resolveSearch = resolve)))
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '日历' } })
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+    fireEvent.keyDown(dialog, { key: 'ArrowUp' })
+    const picked = selectedText()
+    expect(picked).not.toBe('')
+    await act(async () => resolveSearch({ items: SAMPLE_HITS, total_indexed: 1247 }))
+    await waitFor(() => screen.getByText(/timeout debug session/))
+    expect(selectedText()).toBe(picked)
+  })
+
+  test('结果还没到就按回车：等结果到了打开第一封，不启动 AI 搜索', async () => {
+    let resolveSearch!: (value: unknown) => void
+    mockSearch.mockReturnValue(new Promise((resolve) => (resolveSearch = resolve)))
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
+    fireEvent.keyDown(dialog, { key: 'Enter' })
+    expect(mockSetActive).not.toHaveBeenCalled()
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled())
+    await act(async () => resolveSearch({ items: SAMPLE_HITS, total_indexed: 1247 }))
+    await waitFor(() => expect(mockSetActive).toHaveBeenCalledWith(101, { navTarget: true }))
+    expect(mockRunSearchAgent).not.toHaveBeenCalled()
+  })
+
+  test('先按了回车又改了输入，前一次回车作废', async () => {
+    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'red' } })
+    fireEvent.keyDown(dialog, { key: 'Enter' })
+    fireEvent.change(input, { target: { value: 'redis' } })
+    await waitFor(() => screen.getByText(/timeout debug session/))
+    expect(mockSetActive).not.toHaveBeenCalled()
+    expect(useCommandPalette.getState().open).toBe(true)
+  })
+
+  test('输入法选词时的回车不执行任何行', async () => {
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    await waitFor(() => screen.getByText('收件箱'))
+    fireEvent.keyDown(dialog, { key: 'Enter', isComposing: true })
+    expect(mockSetMailbox).not.toHaveBeenCalled()
+    expect(useCommandPalette.getState().open).toBe(true)
+  })
+
+  test('结果刷新把行移到静止的鼠标下面，不算用户在选', async () => {
+    openPalette()
+    renderPalette()
+    await waitFor(() => screen.getByText('收件箱'))
+    const before = selectedText()
+    const other = screen.getByText('发件箱').closest('[data-flat-idx]') as HTMLElement
+    fireEvent.mouseEnter(other)
+    fireEvent.mouseMove(other, { clientX: 10, clientY: 10 })
+    fireEvent.mouseMove(other, { clientX: 10, clientY: 10 })
+    expect(selectedText()).toBe(before)
+    fireEvent.mouseMove(other, { clientX: 12, clientY: 10 })
+    expect(selectedText()).toContain('发件箱')
+  })
+})
+
+describe('CommandPalette — 搜索失败', () => {
+  test('邮件搜索失败显示「搜索出错了」，可以重新搜索', async () => {
+    mockSearch.mockRejectedValue(new Error('E_BACKEND_DOWN'))
+    openPalette()
+    renderPalette()
+    fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
+      target: { value: 'redis' }
+    })
+    await waitFor(() => screen.getByText('搜索出错了'))
+    expect(screen.queryByText('未找到匹配的邮件')).toBeNull()
+    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
+    fireEvent.click(screen.getByText('重新搜索'))
+    await waitFor(() => screen.getByText(/timeout debug session/))
+    expect(screen.queryByText('搜索出错了')).toBeNull()
+  })
+})
+
+describe('CommandPalette — 最近搜索', () => {
+  test('方向键能到最近搜索，⌘⌫ 删掉高亮那条，回车重新搜索', async () => {
+    useSearchHistory.setState({ history: ['合同', '发票'], saved: [] })
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    await waitFor(() => screen.getByText('合同'))
+    const selected = (): string =>
+      document.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? ''
+    for (let i = 0; i < 40 && selected() !== '合同'; i++) {
+      fireEvent.keyDown(dialog, { key: 'ArrowDown' })
+    }
+    expect(selected()).toBe('合同')
+    fireEvent.keyDown(dialog, { key: 'Backspace', metaKey: true })
+    expect(useSearchHistory.getState().history).toEqual(['发票'])
+    expect(selected()).toBe('发票')
+    fireEvent.keyDown(dialog, { key: 'Enter' })
+    expect((screen.getByRole('combobox') as HTMLInputElement).value).toBe('发票')
+    expect(useCommandPalette.getState().open).toBe(true)
+  })
+})
+
+describe('CommandPalette — 命令与设置', () => {
+  afterEach(() => useCommandContext.setState({ registrations: [] }))
+
+  test('空输入时先列当前对象的命令，回车执行', async () => {
+    const run = vi.fn()
+    useCommandContext.getState().register({
+      key: 'email:1',
+      level: 'object',
+      title: '这封邮件 · 合同',
+      commands: [{ id: 'reply', label: '回复', run }]
+    })
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    await waitFor(() => screen.getByText('这封邮件 · 合同'))
+    expect(screen.getByRole('option', { selected: true }).textContent).toContain('回复')
+    fireEvent.keyDown(dialog, { key: 'Enter' })
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(useCommandPalette.getState().open).toBe(false)
+  })
+
+  test('当前对象的命令排在当前页面的命令前面，与登记先后无关', async () => {
+    const { register } = useCommandContext.getState()
+    const commands = [{ id: 'a', label: '命令', run: vi.fn() }]
+    register({ key: 'email:1', level: 'object', title: '这封邮件', commands })
+    register({ key: 'inbox:1', level: 'page', title: '收件箱页面', commands })
+    openPalette()
+    renderPalette()
+    const object = await waitFor(() => screen.getByText('这封邮件'))
+    const page = screen.getByText('收件箱页面')
+    expect(object.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('输入命令名能找到全局命令；空输入不列', async () => {
+    openPalette()
+    renderPalette()
+    const input = await waitFor(() => screen.getByRole('combobox'))
+    expect(screen.queryByText('写邮件')).toBeNull()
+    fireEvent.change(input, { target: { value: '切换语言' } })
+    await waitFor(() => screen.getByText('切换语言'))
+  })
+
+  test('有改动等着重启时，不输入也列出重启命令并写明项数', async () => {
+    openPalette()
+    renderPalette()
+    await waitFor(() => screen.getByText('收件箱'))
+    expect(screen.queryByText(/重启后台服务/)).toBeNull()
+    act(() => useRestartStore.getState().markRestartRequired(['A', 'B']))
+    expect(screen.getByText('重启后台服务（2 项待生效）')).toBeTruthy()
+    act(() => useRestartStore.getState().clearRestart())
+    expect(screen.queryByText(/重启后台服务/)).toBeNull()
+  })
+
+  test('搜设置的关键词列出设置项，选中后深链到设置页', async () => {
+    openPalette()
+    renderPalette()
+    fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
+      target: { value: 'compact' }
+    })
+    fireEvent.click(await waitFor(() => screen.getByText('提示词缓存、自动标题与上下文压缩')))
+    expect(useCommandPalette.getState().open).toBe(false)
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: '/settings',
+        search: expect.objectContaining({ tab: 'ai', anchor: expect.any(String) })
+      })
+    )
   })
 })
 
@@ -811,7 +1097,7 @@ describe('CommandPalette — agentic search (F3)', () => {
     await waitFor(() => expect(screen.queryByText('筛选最相关的…')).toBeNull())
   })
 
-  // ── G-A7 ④ — ⌘Enter triggers AI; plain Enter never does ──────────────
+  // ── G-A7 ④ — ⌘Enter triggers AI; plain Enter runs the highlighted row ──
   test('⌘Enter triggers AI search for a non-empty query', async () => {
     mockRunSearchAgent.mockResolvedValueOnce({ ok: true, hits: AI_HITS, summary: '找到 1 封' })
     openPalette()
@@ -827,7 +1113,7 @@ describe('CommandPalette — agentic search (F3)', () => {
     )
   })
 
-  test('plain Enter on the AI entry row never starts AI — opens the best FTS hit instead', async () => {
+  test('plain Enter opens the first FTS hit and does not start AI', async () => {
     mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
     vi.useFakeTimers({ shouldAdvanceTime: true })
     openPalette()
@@ -835,29 +1121,35 @@ describe('CommandPalette — agentic search (F3)', () => {
     const dialog = await waitFor(() => screen.getByRole('dialog'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
     await vi.advanceTimersByTimeAsync(300)
-    // AI entry row is highlighted (jump row 0). Email FTS hits are also present.
     await waitFor(() => screen.getByText(/AI 理解/))
     await waitFor(() => screen.getByText(/timeout debug session/))
     fireEvent.keyDown(dialog, { key: 'Enter' })
-    // AI is NOT started; instead the best (first) FTS hit opens.
+    await waitFor(() => expect(mockSetActive).toHaveBeenCalledWith(101, { navTarget: true }))
     expect(mockRunSearchAgent).not.toHaveBeenCalled()
-    expect(mockSetActive).toHaveBeenCalledWith(101, { navTarget: true })
     expect(useCommandPalette.getState().open).toBe(false)
   })
 
-  test('plain Enter on the AI entry row with no FTS hits is a no-op (no AI, stays open)', async () => {
-    mockSearch.mockResolvedValue({ items: [], total_indexed: 1247 })
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+  test('什么都没搜到时只剩 AI 行可选，回车启动 AI 搜索', async () => {
     openPalette()
     renderPalette()
     const dialog = await waitFor(() => screen.getByRole('dialog'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzznothing' } })
-    await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText(/AI 理解/))
+    await waitFor(() => screen.getByText('未找到匹配的邮件'))
     fireEvent.keyDown(dialog, { key: 'Enter' })
-    expect(mockRunSearchAgent).not.toHaveBeenCalled()
-    expect(mockSetActive).not.toHaveBeenCalled()
+    expect(mockRunSearchAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'zzznothing' })
+    )
     expect(useCommandPalette.getState().open).toBe(true)
+  })
+
+  test('Windows 上用 Ctrl+回车启动 AI 搜索', async () => {
+    mockUsesCommandKey.mockReturnValue(false)
+    openPalette()
+    renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '新人培训' } })
+    fireEvent.keyDown(dialog, { key: 'Enter', ctrlKey: true })
+    expect(mockRunSearchAgent).toHaveBeenCalledTimes(1)
   })
 
   // ── G-A7 ⑤ — AI/FTS de-dup ───────────────────────────────────────────

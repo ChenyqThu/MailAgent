@@ -2,6 +2,8 @@
 //
 // 纯数据 + 纯检索函数，不依赖 React 或 router，供 SettingsSearchBar 与单测直接复用。
 
+import type { TFunction } from 'i18next'
+
 import type { SettingsTab } from '@shared/lib/settingsTabs'
 
 import { AI_TAB_ANCHOR_IDS } from './aiTabAnchors'
@@ -11,8 +13,8 @@ export interface SettingsSearchEntry {
   tab: SettingsTab
   section?: 'connectors' | 'mcp'
   anchorId?: string
-  /** 可选 i18n key；消费方用 `t(titleKey, { defaultValue: title })` 渲染。 */
-  titleKey?: string
+  /** 显示名的 i18n key；显示一律走 `settingsEntryTitle`，`title` 是兜底兼中文搜索词。 */
+  titleKey: string
   title: string
   subtitleKey?: string
   subtitle?: string
@@ -202,7 +204,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     id: 'ai-image-gen',
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.imageGenModel,
-    titleKey: 'settings.ai.imageGen.title',
+    titleKey: 'settings.imageGenModel.title',
     title: '生图模型',
     subtitle: 'Image generation model & provider',
     keywords: ['image', 'generation', '生图', '图片']
@@ -211,6 +213,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     id: 'ai-cache-title-compact',
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.cache,
+    titleKey: 'settings.search.items.aiCacheTitleCompact',
     title: '提示词缓存、自动标题与上下文压缩',
     subtitle: 'Prompt Cache · Auto Title · Auto Compact',
     keywords: ['cache', 'prompt cache', 'auto title', 'compact', 'token', '缓存', '标题', '压缩']
@@ -219,6 +222,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     id: 'ai-agent-capabilities',
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.approval,
+    titleKey: 'settings.search.items.aiAgentCapabilities',
     title: 'Agent 审批、记忆、技能与飞书机器人',
     subtitle: 'Approval · Skills · Memory · Standing Docs · Exec Policy · Feishu IM',
     keywords: [
@@ -403,16 +407,31 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
   }
 ]
 
+export function settingsEntryTitle(entry: SettingsSearchEntry, t: TFunction): string {
+  return t(entry.titleKey, { defaultValue: entry.title })
+}
+
 /**
  * 按空白分词检索设置入口；空查询返回当前可见（含或不含 matters）全部索引项。
+ * 传 `t` 时按当前界面语言的显示名也能搜到。
  */
-export function searchSettingsItems(query: string, includeMatters: boolean): SettingsSearchEntry[] {
+export function searchSettingsItems(
+  query: string,
+  includeMatters: boolean,
+  t?: TFunction
+): SettingsSearchEntry[] {
   const pool = SETTINGS_SEARCH_ITEMS.filter((item) => includeMatters || item.tab !== 'matters')
   const trimmed = query.trim().toLowerCase()
   if (!trimmed) return pool
   const tokens = trimmed.split(/\s+/).filter(Boolean)
   return pool.filter((item) => {
-    const haystack = [item.title, item.subtitle ?? '', item.tab, ...item.keywords]
+    const haystack = [
+      item.title,
+      t ? settingsEntryTitle(item, t) : '',
+      item.subtitle ?? '',
+      item.tab,
+      ...item.keywords
+    ]
       .join(' ')
       .toLowerCase()
     return tokens.every((tok) => haystack.includes(tok))

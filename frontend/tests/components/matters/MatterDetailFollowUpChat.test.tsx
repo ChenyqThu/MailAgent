@@ -9,11 +9,12 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import type { Matter } from '@shared/api/types/matter'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
+import { useCommandContext } from '@shared/state/command-context'
 
 const { mattersApi, startRunMutate } = vi.hoisted(() => ({
   mattersApi: {
@@ -142,5 +143,70 @@ describe('MatterDetail — 「立即跟进」走 AI 对话', () => {
     expect(state.pendingPrompt?.text).toContain('Vendor launch')
     // ③ 不再顺手起一轮 headless run。
     expect(startRunMutate).not.toHaveBeenCalled()
+  })
+})
+
+describe('MatterDetail — ⌘K 里这个事项的命令', () => {
+  function renderDetail(): ReturnType<typeof render> {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    return render(
+      <QueryClientProvider client={client}>
+        <MatterDetail matterId="MAT-0042" onBack={vi.fn()} onRemoved={vi.fn()} />
+      </QueryClientProvider>
+    )
+  }
+  const command = (id: string): { run(): void | Promise<void> } | undefined =>
+    useCommandContext.getState().registrations[0]?.commands.find((c) => c.id === id)
+
+  test('「记一笔」切到进展并打开输入区；卸载后撤下', async () => {
+    // happy-dom 没有 offsetParent，gsap 会因此把节点摘下再插回去，焦点随之丢失。
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+      configurable: true,
+      get: () => document.body
+    })
+    const { unmount } = renderDetail()
+    await waitFor(() => expect(command('addProgress')).toBeTruthy())
+    expect(useCommandContext.getState().registrations[0].title).toBe('这个事项 · Vendor launch')
+    act(() => void command('addProgress')!.run())
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { selected: true }).getAttribute('data-tab')).toBe('timeline')
+    )
+    expect(document.activeElement?.tagName).toBe('INPUT')
+    delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent
+    unmount()
+    expect(useCommandContext.getState().registrations).toEqual([])
+  })
+
+  test('正在记进展时再点一次「进展」标签，写了一半的内容还在', async () => {
+    renderDetail()
+    await waitFor(() => expect(command('addProgress')).toBeTruthy())
+    act(() => void command('addProgress')!.run())
+    const title = await screen.findByLabelText(i18n.t('matters.progress.titleLabel'))
+    fireEvent.change(title, { target: { value: '供应商回电' } })
+    fireEvent.click(screen.getByRole('tab', { selected: true }))
+    expect(
+      (screen.getByLabelText(i18n.t('matters.progress.titleLabel')) as HTMLInputElement).value
+    ).toBe('供应商回电')
+  })
+
+  test('已归档的事项不能添加条目或记进展，仍可问 AI', async () => {
+    mattersApi.get.mockResolvedValue({
+      matter: { ...matter(), archived_at: 1 },
+      items: [],
+      timeline: []
+    })
+    renderDetail()
+    await waitFor(() => expect(command('askAi')).toBeTruthy())
+    expect(command('addItem')).toBeUndefined()
+    expect(command('addProgress')).toBeUndefined()
+    act(() => void command('askAi')!.run())
+    expect(useAIChatPanel.getState().matterTarget).toEqual({
+      id: 42,
+      publicId: 'MAT-0042',
+      title: 'Vendor launch'
+    })
+    expect(useAIChatPanel.getState().pendingPrompt).toBeNull()
   })
 })

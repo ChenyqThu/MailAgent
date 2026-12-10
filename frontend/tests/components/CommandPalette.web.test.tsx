@@ -74,7 +74,11 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useRouter: () => ({ history: { push: vi.fn() } })
 }))
-vi.mock('@shared/state/toast', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn()
+}))
 
 import i18n from '@shared/i18n'
 
@@ -116,18 +120,17 @@ describe('CommandPalette — web build AI gate (G-A7 ①)', () => {
     await renderWebPalette()
     await waitFor(() => screen.getByRole('combobox'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '新人培训' } })
-    // Jump group + mailbox rows still appear; the AI entry must not.
-    await waitFor(() => screen.getByText('收件箱'))
+    await waitFor(() => screen.getByText('未找到匹配的邮件'))
     expect(screen.queryByText(/AI 理解/)).toBeNull()
     // runSearchAgent is never reachable from the keyboard either.
     expect(mockRunSearchAgent).not.toHaveBeenCalled()
   })
 
-  test('web build footer ⌘⏎ hint is not labelled "AI 搜索"', async () => {
+  test('web build footer shows no ⌘↩ hint', async () => {
     await renderWebPalette()
     await waitFor(() => screen.getByRole('dialog'))
-    // Desktop labels ⌘⏎ as AI search; web keeps the new-window placeholder.
     expect(screen.queryByText('AI 搜索')).toBeNull()
+    expect(screen.getByRole('dialog').textContent).not.toContain('⌘↩')
   })
 
   test('web build ⌘Enter falls through to the highlighted row (Enter alias), never AI / no-op', async () => {

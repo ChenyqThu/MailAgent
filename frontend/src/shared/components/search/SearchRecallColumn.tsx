@@ -9,17 +9,76 @@
 import { useTranslation } from 'react-i18next'
 import { Bookmark, Clock, Trash2, X } from 'lucide-react'
 
+import { Kbd } from '@shared/components/ui/Kbd'
 import { cn } from '@shared/lib/cn'
 import { useSearchHistory } from '@shared/state/search-history'
 
 export interface SearchRecallColumnProps {
   onRunQuery(query: string): void
+  /** 键盘高亮在这一列的第几行（最近搜索在前，已保存的接在后面）；不在这一列时为 -1。 */
+  highlight: number
+  /** 删掉或清空之后把焦点交还给搜索框。 */
+  onRemoved(): void
   /** 09-01 侧栏批：/search 不属于任何域，左列跟随邮件域的折叠记忆（Sidebar 同一回落）。 */
   hidden?: boolean
 }
 
+function RecallRow({
+  icon,
+  removeIcon,
+  label,
+  removeLabel,
+  selected,
+  onRun,
+  onRemove
+}: {
+  icon: React.ReactNode
+  removeIcon: React.ReactNode
+  label: string
+  removeLabel: string
+  selected: boolean
+  onRun(): void
+  onRemove(): void
+}): React.ReactElement {
+  return (
+    <div
+      className={cn(
+        'group relative flex h-8 items-center gap-2 rounded-lg px-2 text-ink-fg-1 hover:bg-ink-fg/[0.05]',
+        selected && 'bg-ink-fg/[0.08]'
+      )}
+    >
+      <button
+        type="button"
+        onClick={onRun}
+        // 点击范围铺满整行；移除按钮在它上面。
+        className="flex min-w-0 flex-1 items-center gap-2 text-left after:absolute after:inset-0"
+      >
+        {icon}
+        <span className="min-w-0 flex-1 truncate text-aux">{label}</span>
+      </button>
+      {selected && (
+        <Kbd keys="⌘⌫" className="shrink-0 font-mono text-micro leading-none text-ink-fg-2" />
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        title={removeLabel}
+        aria-label={removeLabel}
+        className={cn(
+          'relative z-10 shrink-0 rounded p-0.5 text-ink-fg-3 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg',
+          !selected && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+        )}
+      >
+        {removeIcon}
+      </button>
+    </div>
+  )
+}
+
 export function SearchRecallColumn({
   onRunQuery,
+  highlight,
+  onRemoved,
   hidden = false
 }: SearchRecallColumnProps): React.ReactElement {
   const { t } = useTranslation()
@@ -43,7 +102,10 @@ export function SearchRecallColumn({
         {history.length > 0 && (
           <button
             type="button"
-            onClick={clearHistory}
+            onClick={() => {
+              clearHistory()
+              onRemoved()
+            }}
             className="ml-auto text-micro text-ink-fg-3 hover:text-ink-fg transition normal-case tracking-normal"
           >
             {t('palette.history.clear')}
@@ -54,27 +116,20 @@ export function SearchRecallColumn({
         <div className="px-1 py-1 text-meta text-ink-fg-3">—</div>
       ) : (
         <div className="space-y-px">
-          {history.map((h) => (
-            <div
+          {history.map((h, i) => (
+            <RecallRow
               key={`hist-${h}`}
-              className="group flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-ink-fg-1 hover:bg-ink-fg/[0.05]"
-              onClick={() => onRunQuery(h)}
-            >
-              <Clock size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-              <span className="min-w-0 flex-1 truncate text-aux">{h}</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  removeHistory(h)
-                }}
-                title={t('palette.history.remove')}
-                aria-label={t('palette.history.remove')}
-                className="shrink-0 rounded p-0.5 text-ink-fg-3 opacity-0 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg group-hover:opacity-100"
-              >
-                <X size={12} strokeWidth={2} />
-              </button>
-            </div>
+              icon={<Clock size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />}
+              removeIcon={<X size={12} strokeWidth={2} />}
+              label={h}
+              removeLabel={t('palette.history.remove')}
+              selected={i === highlight}
+              onRun={() => onRunQuery(h)}
+              onRemove={() => {
+                removeHistory(h)
+                onRemoved()
+              }}
+            />
           ))}
         </div>
       )}
@@ -84,27 +139,20 @@ export function SearchRecallColumn({
             {t('searchTab.savedSearches')}
           </div>
           <div className="space-y-px">
-            {savedSearches.map((sv) => (
-              <div
+            {savedSearches.map((sv, i) => (
+              <RecallRow
                 key={`saved-${sv.id}`}
-                className="group flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-ink-fg-1 hover:bg-ink-fg/[0.05]"
-                onClick={() => onRunQuery(sv.query)}
-              >
-                <Bookmark size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-                <span className="min-w-0 flex-1 truncate text-aux">{sv.name}</span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    removeSaved(sv.id)
-                  }}
-                  title={t('palette.saved.remove')}
-                  aria-label={t('palette.saved.remove')}
-                  className="shrink-0 rounded p-0.5 text-ink-fg-3 opacity-0 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg group-hover:opacity-100"
-                >
-                  <Trash2 size={12} strokeWidth={2} />
-                </button>
-              </div>
+                icon={<Bookmark size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />}
+                removeIcon={<Trash2 size={12} strokeWidth={2} />}
+                label={sv.name}
+                removeLabel={t('palette.saved.remove')}
+                selected={history.length + i === highlight}
+                onRun={() => onRunQuery(sv.query)}
+                onRemove={() => {
+                  removeSaved(sv.id)
+                  onRemoved()
+                }}
+              />
             ))}
           </div>
         </>

@@ -219,6 +219,20 @@ export function useNavSecondCollapsed(): boolean {
   return useNavShell((s) => domainPref(s.prefs, s.domain).collapsed)
 }
 
+/** 导航栏此刻是否展开：抽屉态看抽屉，其余看当前域的折叠记忆。 */
+export function useNavPanelOpen(): boolean {
+  return useNavShell((s) =>
+    s.mode === 'drawer' ? s.drawerOpen : !domainPref(s.prefs, s.domain).collapsed
+  )
+}
+
+/** 收起 / 展开导航栏（`[` 与 ⌘K 共用）。 */
+export function toggleNavPanel(): void {
+  const s = useNavShell.getState()
+  if (s.mode === 'drawer') s.setDrawerOpen(!s.drawerOpen)
+  else s.toggleCollapsed()
+}
+
 /** 当前域第二列的记忆宽（px）—— 内层定宽用它，外层读 `--app-second-w`。 */
 export function useNavSecondWidth(): number {
   return useNavShell((s) => domainPref(s.prefs, s.domain).width)

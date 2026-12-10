@@ -31,6 +31,7 @@ import type { SearchHit } from '@shared/api/types'
 import type { ContactRowDto } from '@shared/api/types/contact'
 import type { Matter } from '@shared/api/types/matter'
 import { runGatewaySearchAgent } from '@shared/assistant/searchAgentClient'
+import type { PaletteProvider } from '@shared/components/command/commandPaletteTypes'
 import { LIBRARY_MAX_HITS, libraryAddressableHits } from '@shared/components/command/paletteLibrary'
 import { useContactsApi, useContactsEnabled } from '@shared/components/contacts/hooks'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
@@ -47,6 +48,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useProgressiveEmailSearch } from '@shared/hooks/useProgressiveEmailSearch'
 import { cn } from '@shared/lib/cn'
 import { toggleDslToken } from '@shared/lib/dsl_token'
+import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { extractTerms } from '@shared/lib/highlight_terms'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
@@ -56,11 +58,13 @@ import { useEmailFilter } from '@shared/state/email-filter'
 import { useMailbox } from '@shared/state/mailbox'
 import { useSearchHistory } from '@shared/state/search-history'
 import { useSearchTabPage } from '@shared/state/search-tab'
+import { openObjectTab } from '@shared/state/tab-workspace-bridge'
 import { toastSuccess } from '@shared/state/toast'
 
 import { SearchRecallColumn } from './SearchRecallColumn'
 import { SearchRecentOpens } from './SearchRecentOpens'
 import { FLAT_BASE, SearchResultGroups } from './SearchResultGroups'
+import { useRecentOpens, type RecentEntry } from './useRecentOpens'
 
 // 与 CommandPalette 的 resolveBuildTarget 同判据（那边未导出；远程 web 无 LLM key，
 // agentic 入口必 E_UNSUPPORTED，不给注定失败的 chip）。
@@ -81,7 +85,11 @@ const CONTACT_FETCH_LIMIT = 16
 const DEBOUNCE_MS = 250
 
 interface FlatEntry {
+  /** 重试行：有别的结果时，默认高亮不停在它上面。 */
+  retry?: boolean
   run(): void
+  /** ⌘⌫ 删除这一行（最近搜索、已保存的搜索）。 */
+  remove?(): void
 }
 
 export function SearchTabPage(): React.ReactElement {
@@ -101,6 +109,11 @@ export function SearchTabPage(): React.ReactElement {
   const setActiveEmail = useActiveEmail((s) => s.setActive)
   const setView = useEmailFilter((s) => s.setView)
   const pushHistory = useSearchHistory((s) => s.pushHistory)
+  const history = useSearchHistory((s) => s.history)
+  const savedSearches = useSearchHistory((s) => s.saved)
+  const removeHistory = useSearchHistory((s) => s.removeHistory)
+  const removeSaved = useSearchHistory((s) => s.removeSaved)
+  const recents = useRecentOpens()
   // /search 左列跟随邮件域的折叠记忆（Sidebar 在 /search 上回落 mail 域）。
   const recallHidden = useDomainCollapsed('mail')
 
@@ -110,10 +123,19 @@ export function SearchTabPage(): React.ReactElement {
   const aiError = useSearchTabPage((s) => s.aiError)
   const setQuery = useSearchTabPage((s) => s.setQuery)
   const dismissAiError = useSearchTabPage((s) => s.dismissAiError)
-  const [highlight, setHighlight] = useState(0)
+  // 用户用方向键或鼠标选中的行；null = 没选过。换了查询就重新算。
+  const [picked, setPicked] = useState<number | null>(null)
+  const [prevQuery, setPrevQuery] = useState(query)
+  if (prevQuery !== query) {
+    setPrevQuery(query)
+    setPicked(null)
+  }
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
+  const focusInput = useCallback((): void => {
     inputRef.current?.focus()
   }, [])
 
@@ -316,15 +338,77 @@ export function SearchTabPage(): React.ReactElement {
 
   // ── 键盘：↑↓ 走扁平序（🔴 与 SearchResultGroups 的组渲染同序），⏎ 开高亮，⌘⏎ AI ──
 
+  const { refetch: refetchEmail } = searchQ
+  const { refetch: refetchMatters } = mattersQ
+  const { refetch: refetchContacts } = contactsQ
+  const { refetch: refetchLibrary } = libraryQ
+  const retry = useCallback(
+    (provider: PaletteProvider): void => {
+      const refetch = {
+        email: refetchEmail,
+        matter: refetchMatters,
+        contact: refetchContacts,
+        library: refetchLibrary
+      }[provider]
+      void refetch()
+    },
+    [refetchEmail, refetchMatters, refetchContacts, refetchLibrary]
+  )
+  const emailFailed = hasQuery && searchQ.isError
+  const mattersFailed =
+    hasQuery && mattersEnabled && mattersQ.isError && mattersQ.data === undefined
+  const contactsFailed =
+    hasQuery && contactsEnabled && contactsQ.isError && contactsQ.data === undefined
+  const libraryFailed = hasQuery && !IS_WEB && libraryQ.isError && libraryQ.data === undefined
+  const failed = useMemo(
+    () => ({
+      email: emailFailed,
+      matter: mattersFailed,
+      contact: contactsFailed,
+      library: libraryFailed
+    }),
+    [emailFailed, mattersFailed, contactsFailed, libraryFailed]
+  )
+
+  const openRecent = useCallback((entry: RecentEntry): void => {
+    openObjectTab(entry.kind, entry.targetId, entry.title)
+  }, [])
+
   const flat: FlatEntry[] = useMemo(() => {
     const out: FlatEntry[] = []
+    if (!hasQuery) {
+      for (const entry of recents) out.push({ run: () => openRecent(entry) })
+      if (recallHidden) return out
+      for (const q of history) {
+        out.push({ run: () => setQuery(q), remove: () => removeHistory(q) })
+      }
+      for (const saved of savedSearches) {
+        out.push({ run: () => setQuery(saved.query), remove: () => removeSaved(saved.id) })
+      }
+      return out
+    }
+    if (failed.matter) out.push({ retry: true, run: () => retry('matter') })
     for (const matter of visibleMatterHits) out.push({ run: () => activateMatter(matter) })
+    if (failed.contact) out.push({ retry: true, run: () => retry('contact') })
     for (const contact of visibleContactHits) out.push({ run: () => activateContact(contact) })
+    if (failed.library) out.push({ retry: true, run: () => retry('library') })
     for (const file of libraryHits) out.push({ run: () => activateLibraryFile(file.id) })
     for (const h of aiHits) out.push({ run: () => activateHit(h) })
+    if (failed.email) out.push({ retry: true, run: () => retry('email') })
     for (const h of dedupedHits) out.push({ run: () => activateHit(h) })
     return out
   }, [
+    hasQuery,
+    recents,
+    recallHidden,
+    history,
+    savedSearches,
+    openRecent,
+    setQuery,
+    removeHistory,
+    removeSaved,
+    failed,
+    retry,
     visibleMatterHits,
     visibleContactHits,
     libraryHits,
@@ -336,32 +420,41 @@ export function SearchTabPage(): React.ReactElement {
     activateHit
   ])
 
-  // 列表缩短时在 render 期收编高亮（palette 同款 clamp，不多一帧）。
-  if (flat.length > 0 && highlight >= flat.length) {
-    setHighlight(flat.length - 1)
-  } else if (flat.length === 0 && highlight !== 0) {
-    setHighlight(0)
-  }
+  // 有查询时默认停在第一条结果上，回车就能打开；没有查询时不预选，回车不会误开最近打开的对象。
+  const firstResult = hasQuery
+    ? Math.max(
+        flat.findIndex((entry) => !entry.retry),
+        Math.min(0, flat.length - 1)
+      )
+    : -1
+  const highlight = picked === null ? firstResult : Math.min(picked, flat.length - 1)
 
   const setHighlightFromRow = useCallback((flatIdx: number): void => {
-    setHighlight(flatIdx - FLAT_BASE)
+    setPicked(flatIdx - FLAT_BASE)
   }, [])
 
   const onInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>): void => {
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        if (flat.length > 0) setHighlight((h) => (h + 1) % flat.length)
+        if (flat.length > 0) setPicked((highlight + 1) % flat.length)
         return
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault()
-        if (flat.length > 0) setHighlight((h) => (h - 1 + flat.length) % flat.length)
+        if (flat.length > 0) setPicked(highlight <= 0 ? flat.length - 1 : highlight - 1)
+        return
+      }
+      const mod = usesCommandKey() ? e.metaKey : e.ctrlKey
+      const remove = flat[highlight]?.remove
+      if (e.key === 'Backspace' && mod && query === '' && remove) {
+        e.preventDefault()
+        remove()
         return
       }
       if (e.key === 'Enter') {
         e.preventDefault()
-        if (e.metaKey && !IS_WEB && query.trim().length > 0) {
+        if (mod && !IS_WEB && query.trim().length > 0) {
           void runAiSearch()
           return
         }
@@ -375,7 +468,6 @@ export function SearchTabPage(): React.ReactElement {
   const onInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>): void => {
       setQuery(e.target.value)
-      setHighlight(0)
     },
     [setQuery]
   )
@@ -383,15 +475,6 @@ export function SearchTabPage(): React.ReactElement {
   const applyToken = useCallback(
     (token: string): void => {
       setQuery(toggleDslToken(useSearchTabPage.getState().query, token))
-      inputRef.current?.focus()
-    },
-    [setQuery]
-  )
-
-  const runStoredQuery = useCallback(
-    (q: string): void => {
-      setQuery(q)
-      setHighlight(0)
       inputRef.current?.focus()
     },
     [setQuery]
@@ -413,7 +496,15 @@ export function SearchTabPage(): React.ReactElement {
 
   return (
     <PageFrame ariaLabel="search" mainClassName="flex-1 flex overflow-hidden min-w-0">
-      <SearchRecallColumn onRunQuery={runStoredQuery} hidden={recallHidden} />
+      <SearchRecallColumn
+        onRunQuery={(q) => {
+          setQuery(q)
+          focusInput()
+        }}
+        highlight={hasQuery || highlight < recents.length ? -1 : highlight - recents.length}
+        onRemoved={focusInput}
+        hidden={recallHidden}
+      />
 
       {/* 主列 —— 原型 .scol：560 居中，空态 margin-top 110；有查询时上移让位结果。 */}
       <section className="min-w-0 flex-1 overflow-y-auto scrollbar-thin">
@@ -482,7 +573,9 @@ export function SearchTabPage(): React.ReactElement {
             </div>
           )}
 
-          {!hasQuery && <SearchRecentOpens />}
+          {!hasQuery && (
+            <SearchRecentOpens recents={recents} highlight={highlight} onOpen={openRecent} />
+          )}
 
           {hasQuery && (
             <SearchResultGroups
@@ -500,6 +593,11 @@ export function SearchTabPage(): React.ReactElement {
               aiHits={aiHits}
               dedupedHits={dedupedHits}
               emailBusy={isSearching}
+              failed={failed}
+              onRetry={(provider) => {
+                retry(provider)
+                focusInput()
+              }}
               onActivateHit={activateHit}
               onActivateMatter={activateMatter}
               onActivateContact={activateContact}

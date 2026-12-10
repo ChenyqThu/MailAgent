@@ -60,6 +60,18 @@ describe('Phase 2 — Global settings search index & bar', () => {
     cleanup()
   })
 
+  test('每条设置在两种语言里都有显示名，按英文显示名也能搜到', () => {
+    for (const entry of searchSettingsItems('', true)) {
+      for (const lng of ['zh-CN', 'en-US']) {
+        expect(i18n.exists(entry.titleKey, { lng, fallbackLng: false }), entry.titleKey).toBe(true)
+      }
+    }
+    const en = i18n.getFixedT('en-US')
+    expect(searchSettingsItems('context compaction', false, en).map((e) => e.id)).toEqual([
+      'ai-cache-title-compact'
+    ])
+  })
+
   test('searchSettingsItems matches Ollama, Cloudflare, DavMail, MCP and respects includeMatters', () => {
     expect(searchSettingsItems('Ollama', false).some((e) => e.tab === 'ai')).toBe(true)
     expect(

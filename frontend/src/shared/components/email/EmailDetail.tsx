@@ -7,7 +7,18 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ArrowLeft, Mail } from 'lucide-react'
+import {
+  Archive,
+  ArrowLeft,
+  Flag,
+  FolderKanban,
+  Forward,
+  Mail,
+  MailOpen,
+  Reply,
+  ReplyAll,
+  Sparkles
+} from 'lucide-react'
 
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
@@ -23,13 +34,14 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-mode'
 import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { usePinned } from '@shared/state/pinned'
-import { startChatWithPrompt } from '@shared/state/ai-chat-panel'
+import { openChatModal, startChatWithPrompt } from '@shared/state/ai-chat-panel'
 import { ShimmerText } from '@shared/components/ShimmerText'
 
 import { EmailBodyFrame } from './EmailBodyFrame'
 import { EmailToolbar } from './EmailToolbar'
 import { AttachmentList } from './AttachmentList'
 import { ThreadAttachmentBar } from './ThreadAttachmentBar'
+import { useRegisterPaletteCommands } from '../command/paletteCommands'
 import { AIFieldsBlock } from '../ai/AIFieldsBlock'
 import { MeetingInviteCard } from '../calendar/MeetingInviteCard'
 import {
@@ -207,6 +219,101 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     setMatterMenuOpen(false)
     startChatWithPrompt(t('toolbar.createMatterPrompt'), internalId)
   }, [internalId, t])
+
+  // 切换邮件期间 detailQ.data 还是上一封的，命令要等当前这封到了再登记。
+  const commandEmail =
+    detailQ.data && detailQ.data.internal_id === internalId && !detailQ.isError
+      ? detailQ.data
+      : null
+  const isRead = commandEmail?.is_read === true
+  const isFlagged = commandEmail?.is_flagged === true
+  // 写信面板盖住详情时，换一种回复方式会重建面板、归档会切走这封邮件，没发出的内容都会丢；
+  // 关联事项的浮层则被面板挡住。
+  const notComposing = !tabSync.composeOpenHere
+  useRegisterPaletteCommands(
+    'email',
+    [
+      {
+        id: 'reply',
+        label: t('palette.commands.reply'),
+        keywords: ['reply', '回复'],
+        icon: Reply,
+        shortcut: 'reply',
+        enabled: notComposing,
+        run: () => tabSync.handleOpenCompose('reply')
+      },
+      {
+        id: 'replyAll',
+        label: t('palette.commands.replyAll'),
+        keywords: ['reply all', '回复全部'],
+        icon: ReplyAll,
+        shortcut: 'replyAll',
+        enabled: notComposing,
+        run: () => tabSync.handleOpenCompose('reply-all')
+      },
+      {
+        id: 'forward',
+        label: t('palette.commands.forward'),
+        keywords: ['forward', '转发'],
+        icon: Forward,
+        shortcut: 'forward',
+        enabled: notComposing,
+        run: () => tabSync.handleOpenCompose('forward')
+      },
+      {
+        id: 'aiDraftReply',
+        label: t('palette.commands.aiDraftReply'),
+        keywords: ['ai draft reply', 'AI 起草回复 草稿'],
+        icon: Sparkles,
+        run: () => startChatWithPrompt(t('chat.quickActions.draftPrompt'), internalId)
+      },
+      {
+        id: 'toggleRead',
+        label: isRead ? t('palette.commands.markUnread') : t('palette.commands.markRead'),
+        keywords: isRead ? ['mark as unread', '标为未读'] : ['mark as read', '标为已读'],
+        icon: isRead ? Mail : MailOpen,
+        shortcut: 'toggleRead',
+        run: () => actions.handleToggleRead(isRead)
+      },
+      {
+        id: 'toggleFlag',
+        label: isFlagged ? t('palette.commands.unflag') : t('palette.commands.flag'),
+        keywords: isFlagged ? ['unflag remove star', '取消标旗'] : ['flag star', '标旗'],
+        icon: Flag,
+        shortcut: 'toggleFlag',
+        run: () => actions.handleToggleFlag(isFlagged)
+      },
+      {
+        id: 'archive',
+        label: t('palette.commands.archive'),
+        keywords: ['archive', '归档'],
+        icon: Archive,
+        enabled: notComposing,
+        run: () => actions.handleArchive()
+      },
+      {
+        id: 'linkMatter',
+        label: t('palette.commands.linkMatter'),
+        keywords: ['link matter', '关联到事项'],
+        icon: FolderKanban,
+        enabled: mattersEnabled && notComposing,
+        run: () => setMatterMenuOpen(true)
+      },
+      {
+        id: 'askAi',
+        label: t('palette.commands.askAi'),
+        keywords: ['ask ai chat assistant', '问 AI 对话'],
+        icon: Sparkles,
+        run: openChatModal
+      }
+    ],
+    {
+      title: t('palette.context.email', {
+        subject: commandEmail?.subject || t('palette.email.untitled')
+      }),
+      enabled: commandEmail !== null && !isDraftsMailbox(commandEmail.mailbox)
+    }
+  )
 
   if (internalId === null) {
     return (

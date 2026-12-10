@@ -20,17 +20,13 @@ export function CommandPalette(): React.ReactElement | null {
   const { t } = useTranslation()
   const open = useCommandPalette((s) => s.open)
 
-  const history = useSearchHistory((s) => s.history)
-  const savedSearches = useSearchHistory((s) => s.saved)
-  const removeHistory = useSearchHistory((s) => s.removeHistory)
   const clearHistory = useSearchHistory((s) => s.clearHistory)
-  const removeSaved = useSearchHistory((s) => s.removeSaved)
 
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<PaletteScope>('all')
-  const [highlight, setHighlight] = useState(0)
+  const [queryDropped, setQueryDropped] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null)
-  const [actionRunning, setActionRunning] = useState<string | null>(null)
 
   const [aiSearching, setAiSearching] = useState(false)
   const [aiHits, setAiHits] = useState<SearchHit[]>([])
@@ -41,16 +37,18 @@ export function CommandPalette(): React.ReactElement | null {
   const [aiPhaseDetail, setAiPhaseDetail] = useState<string | null>(null)
   const aiAbortRef = useRef<AbortController | null>(null)
 
-  // Adjust-on-prop-change: always start from an empty query on closed→open.
+  // Adjust-on-prop-change：打开时带出上一次的查询，其余状态归零。
   const [prevOpen, setPrevOpen] = useState(open)
   if (prevOpen !== open) {
     setPrevOpen(open)
     setScope('all')
     if (open) {
-      setQuery('')
-      setHighlight(0)
+      if (queryDropped) {
+        setQuery('')
+        setQueryDropped(false)
+      }
+      setSelectedId(null)
       setLastLatencyMs(null)
-      setActionRunning(null)
       setAiSearching(false)
       setAiHits([])
       setAiSummary(null)
@@ -59,6 +57,12 @@ export function CommandPalette(): React.ReactElement | null {
       setAiPhase('searching')
       setAiPhaseDetail(null)
     }
+  }
+
+  const [prevQuery, setPrevQuery] = useState(query)
+  if (prevQuery !== query) {
+    setPrevQuery(query)
+    setSelectedId(null)
   }
 
   useEffect(() => {
@@ -80,13 +84,18 @@ export function CommandPalette(): React.ReactElement | null {
 
   useEffect(() => {
     if (!open) return
-    const tid = window.setTimeout(() => inputRef.current?.focus(), 0)
+    const tid = window.setTimeout(() => {
+      inputRef.current?.focus()
+      // 全选：直接输入就覆盖上一次的查询。
+      inputRef.current?.select()
+    }, 0)
     return (): void => window.clearTimeout(tid)
   }, [open])
 
   const focusInput = useCallback((): void => {
     inputRef.current?.focus()
   }, [])
+  const dropQuery = useCallback((): void => setQueryDropped(true), [])
 
   const search = useCommandPaletteSearch({
     open,
@@ -101,9 +110,9 @@ export function CommandPalette(): React.ReactElement | null {
     query,
     setQuery,
     debouncedRaw: search.debouncedRaw,
-    highlight,
-    setHighlight,
-    setActionRunning,
+    selectedId,
+    setSelectedId,
+    dropQuery,
     focusInput,
     dialogRef,
     handleTab,
@@ -114,6 +123,10 @@ export function CommandPalette(): React.ReactElement | null {
     visibleContactHits: search.visibleContactHits,
     libraryHits: search.libraryHits,
     scopeVisibility: search.scopeVisibility,
+    failed: search.failed,
+    stale: search.stale,
+    isSettling: search.isSettling,
+    retryProvider: search.retryProvider,
     ai: {
       aiSearching,
       setAiSearching,
@@ -133,12 +146,7 @@ export function CommandPalette(): React.ReactElement | null {
     }
   })
 
-  // Clamp highlight in render (no extra paint cycle).
-  if (actions.flat.length > 0 && highlight >= actions.flat.length) {
-    setHighlight(Math.max(0, actions.flat.length - 1))
-  } else if (actions.flat.length === 0 && highlight !== 0) {
-    setHighlight(0)
-  }
+  const { flat, highlight, moveTo } = actions
 
   useEffect(() => {
     if (!open) return
@@ -148,15 +156,27 @@ export function CommandPalette(): React.ReactElement | null {
     opt?.scrollIntoView({ block: 'nearest' })
   }, [open, highlight, dialogRef])
 
+  // 只认真实的鼠标移动。结果刷新时行会移到静止的指针下面，那不是用户在选。
+  const pointerRef = useRef<{ x: number; y: number } | null>(null)
+  const onPointerMove = useCallback(
+    (e: React.MouseEvent<HTMLElement>): void => {
+      const last = pointerRef.current
+      pointerRef.current = { x: e.clientX, y: e.clientY }
+      if (!last || (last.x === e.clientX && last.y === e.clientY)) return
+      const row = (e.target as Element).closest<HTMLElement>('[data-flat-idx]')
+      if (row) moveTo(Number(row.dataset.flatIdx))
+    },
+    [moveTo]
+  )
+
   if (!shouldRender) return null
 
   const lang = detectLang(query)
   const langLabel = lang === 'zh' ? t('palette.lang.zh') : t('palette.lang.en')
-  const hasHits = search.dedupedHits.length > 0
   const showEmailGroup =
     search.scopeVisibility.showEmail &&
     search.hasQuery &&
-    (search.dedupedHits.length > 0 || aiHits.length === 0)
+    (search.dedupedHits.length > 0 || aiHits.length === 0 || search.failed.email)
   const showAiEmpty = aiCompleted && !aiSearching && aiHits.length === 0
   const countLabel =
     search.totalIndexed === null
@@ -198,6 +218,7 @@ export function CommandPalette(): React.ReactElement | null {
         aria-label={t('palette.aria.label')}
         tabIndex={-1}
         onKeyDown={actions.onKeyDown}
+        onMouseMove={onPointerMove}
         className="palette-pane glass-pop"
       >
         <div className="px-4 h-12 flex items-center gap-3 border-b border-ink-border-soft shrink-0">
@@ -227,7 +248,7 @@ export function CommandPalette(): React.ReactElement | null {
             aria-autocomplete="list"
             aria-controls="palette-listbox"
             aria-expanded={true}
-            aria-activedescendant={actions.flat.length > 0 ? `palette-opt-${highlight}` : undefined}
+            aria-activedescendant={flat.length > 0 ? `palette-opt-${highlight}` : undefined}
             className="palette-input flex-1"
           />
           <span
@@ -350,52 +371,20 @@ export function CommandPalette(): React.ReactElement | null {
         ) : null}
 
         <CommandPaletteList
-          hasQuery={search.hasQuery}
+          search={search}
+          actions={actions}
           scope={scope}
-          scopeVisibility={search.scopeVisibility}
-          highlight={highlight}
-          setHighlight={setHighlight}
-          queryTerms={search.queryTerms}
-          jumpItems={actions.jumpItems}
-          mattersEnabled={search.mattersEnabled}
-          visibleMatterHits={search.visibleMatterHits}
-          isSearchingMatters={search.isSearchingMatters}
-          contactsEnabled={search.contactsEnabled}
-          visibleContactHits={search.visibleContactHits}
-          contactOverflow={search.contactOverflow}
-          isSearchingContacts={search.isSearchingContacts}
-          libraryHits={search.libraryHits}
-          libraryWarnings={search.libraryWarnings}
-          isSearchingLibrary={search.isSearchingLibrary}
-          history={history}
-          savedSearches={savedSearches}
+          focusInput={focusInput}
           clearHistory={clearHistory}
-          removeHistory={removeHistory}
-          removeSaved={removeSaved}
-          runStoredQuery={actions.runStoredQuery}
           aiSearching={aiSearching}
           aiPhase={aiPhase}
           aiPhaseDetail={aiPhaseDetail}
           aiSummary={aiSummary}
           aiHits={aiHits}
           showAiEmpty={showAiEmpty}
-          switchToPlainSearch={actions.switchToPlainSearch}
-          onRunAiSearch={() => void actions.runAiSearch()}
           showEmailGroup={showEmailGroup}
           countLabel={countLabel}
-          isSearching={search.isSearching}
           lastLatencyMs={lastLatencyMs}
-          hasHits={hasHits}
-          dedupedHits={search.dedupedHits}
-          hitsLength={search.hits.length}
-          totalIndexed={search.totalIndexed}
-          lookupMattersData={search.matterLookupData}
-          actionItems={actions.actionItems}
-          actionRunning={actionRunning}
-          activateMatter={actions.activateMatter}
-          activateContact={actions.activateContact}
-          activateLibraryFile={actions.activateLibraryFile}
-          activateHit={actions.activateHit}
         />
       </section>
     </div>,

@@ -19,6 +19,7 @@ import { AlertTriangle, FileText } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { cn } from '@shared/lib/cn'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 
 import { libraryWarningLabelKey, parseLibrarySnippet } from './paletteLibrary'
@@ -113,9 +114,10 @@ export function LibraryHitRow({
         )}
       </div>
       <span className="pal-hint shrink-0 items-center gap-1.5 font-mono text-micro text-ink-fg-2">
-        <kbd className="rounded border border-ink-border bg-ink-fg/[0.06] px-1 py-px font-mono text-micro leading-none text-ink-fg-1">
-          ⏎
-        </kbd>
+        <Kbd
+          keys="↩"
+          className="rounded border border-ink-border bg-ink-fg/[0.06] px-1 py-px font-mono text-micro leading-none text-ink-fg-1"
+        />
         <span>{t('palette.kbd.open')}</span>
       </span>
     </li>

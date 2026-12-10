@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 import { Briefcase, Mail, Paperclip, Plus } from 'lucide-react'
 
+import { Kbd } from '@shared/components/ui/Kbd'
 import { cn } from '@shared/lib/cn'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 import { parseSender } from '@shared/lib/mail_parse'
@@ -218,15 +219,11 @@ export function EmailHitRow({
         </div>
       ) : null}
       <span className="pal-hint items-center gap-1.5 text-micro font-mono text-ink-fg-2 shrink-0">
-        <kbd className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none">
-          ⏎
-        </kbd>
+        <Kbd
+          keys="↩"
+          className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none"
+        />
         <span>{t('palette.kbd.open')}</span>
-        <span className="text-ink-fg-3">·</span>
-        <kbd className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none">
-          ⌘⏎
-        </kbd>
-        <span>{t('palette.kbd.newWindow')}</span>
       </span>
     </li>
   )

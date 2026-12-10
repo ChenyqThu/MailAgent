@@ -10,6 +10,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 
 import i18n from '@shared/i18n'
 import type { MatterEvent, MatterProgress } from '@shared/api/types/matter'
@@ -75,19 +76,34 @@ function event(partial: Partial<MatterEvent> & { kind: string }): MatterEvent {
   }
 }
 
+function Lane({
+  entries,
+  events
+}: {
+  entries: readonly MatterProgress[]
+  events: readonly MatterEvent[]
+}): React.ReactElement {
+  const [composerOpen, setComposerOpen] = useState(false)
+  return (
+    <MatterProgressLane
+      matterId="MAT-0042"
+      matterVersion={7}
+      entries={entries}
+      events={events}
+      locale="zh-CN"
+      composerOpen={composerOpen}
+      onComposerOpenChange={setComposerOpen}
+    />
+  )
+}
+
 function renderLane(entries: readonly MatterProgress[], events: readonly MatterEvent[] = []): void {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
   render(
     <QueryClientProvider client={client}>
-      <MatterProgressLane
-        matterId="MAT-0042"
-        matterVersion={7}
-        entries={entries}
-        events={events}
-        locale="zh-CN"
-      />
+      <Lane entries={entries} events={events} />
     </QueryClientProvider>
   )
 }

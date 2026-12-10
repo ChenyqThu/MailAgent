@@ -61,7 +61,9 @@ export function MatterProgressLane({
   matterVersion,
   entries,
   events,
-  locale
+  locale,
+  composerOpen,
+  onComposerOpenChange: setComposerOpen
 }: {
   matterId: string
   /** 乐观锁基线 = 渲染这一刻的 `matter.version`（同详情页其余写路径）。 */
@@ -71,6 +73,9 @@ export function MatterProgressLane({
   /** 操作日志弹窗的数据面：全量事件，一条不少。 */
   events: readonly MatterEvent[]
   locale: string
+  /** 记一条进展的输入区是否打开。由详情页持有：⌘K 的「记一笔」要从别的 tab 直接打开它。 */
+  composerOpen: boolean
+  onComposerOpenChange: (open: boolean) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const translate = t as unknown as Translate
@@ -78,7 +83,6 @@ export function MatterProgressLane({
   const queryClient = useQueryClient()
   const pushUndoToast = useMatterUndoToast()
   const [auditOpen, setAuditOpen] = useState(false)
-  const [composerOpen, setComposerOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   // 「今天/昨天」的基准挂载时冻结（react-hooks/purity：render 期间不许调 Date.now()）。
   const [now] = useState(() => Date.now())

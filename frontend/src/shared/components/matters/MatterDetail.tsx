@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Pencil,
   Play,
+  Plus,
   RotateCcw,
   Save,
   Sparkles,
@@ -27,6 +28,7 @@ import type {
 } from '@shared/api/types/matter'
 import { preview } from '@shared/components/agents/schedule/occurrences'
 import { sentenceText } from '@shared/components/agents/schedule/sentence'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { Input } from '@shared/components/ui/input'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
@@ -38,7 +40,7 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
-import { startMatterChatWithPrompt } from '@shared/state/ai-chat-panel'
+import { openMatterChat, startMatterChatWithPrompt } from '@shared/state/ai-chat-panel'
 import {
   getObjectTabScroll,
   saveObjectTabScroll,
@@ -155,6 +157,12 @@ export function MatterDetail({
   const [tab, setTab] = useState<DetailTab>('state')
   const [addKind, setAddKind] = useState<MatterItemKind>('action')
   const [addOpen, setAddOpen] = useState(false)
+  const [progressComposerOpen, setProgressComposerOpen] = useState(false)
+  const [progressComposerMatterId, setProgressComposerMatterId] = useState(matterId)
+  if (progressComposerMatterId !== matterId) {
+    setProgressComposerMatterId(matterId)
+    setProgressComposerOpen(false)
+  }
   const [moreOpen, setMoreOpen] = useState(false)
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
   const [titleEditing, setTitleEditing] = useState(false)
@@ -171,7 +179,9 @@ export function MatterDetail({
   const [agentConfigOpen, setAgentConfigOpen] = useState(false)
   // D7 —— tab 面板的进场（见下方渲染处的说明）。`deps:[tab]` 让每次切 tab 重跑一次。
   const tabPanelAnim = useEnterAnimation<HTMLDivElement>({
-    from: { autoAlpha: 0, y: 4 },
+    // 用 opacity 不用 autoAlpha：后者先把面板设成 visibility:hidden，⌘K「记一笔」切过来时
+    // 输入框刚拿到的焦点会丢。
+    from: { opacity: 0, y: 4 },
     duration: DUR.fast,
     deps: [tab]
   })
@@ -520,6 +530,52 @@ export function MatterDetail({
     onRemoved,
     pushUndoToast
   })
+
+  useRegisterPaletteCommands(
+    'matter',
+    [
+      {
+        id: 'addItem',
+        label: t('palette.commands.addItem'),
+        keywords: ['add action item todo', '添加条目 行动项'],
+        icon: Plus,
+        enabled: matterIsLive,
+        run: () => {
+          setAddKind('action')
+          setAddOpen(true)
+        }
+      },
+      {
+        id: 'addProgress',
+        label: t('palette.commands.addProgress'),
+        keywords: ['note progress log', '记一笔 记进展'],
+        icon: Pencil,
+        enabled: matterIsLive,
+        run: () => {
+          setTab('timeline')
+          setProgressComposerOpen(true)
+        }
+      },
+      {
+        id: 'askAi',
+        label: t('palette.commands.askAi'),
+        keywords: ['ask ai chat assistant', '问 AI 对话'],
+        icon: Sparkles,
+        run: () => {
+          if (!loadedMatter) return
+          openMatterChat({
+            id: loadedMatter.id,
+            publicId: loadedMatter.public_id,
+            title: loadedMatter.title
+          })
+        }
+      }
+    ],
+    {
+      title: t('palette.context.matter', { title: loadedMatter?.title ?? '' }),
+      enabled: loadedMatter !== null
+    }
+  )
 
   // task 08-20 P0-2 —— 第一次进来（没有上一条可留）出骨架，不再是一行「加载中」文字。
   // 有 `placeholderData` 之后这条分支只覆盖「首次加载 / 拿不到数据」两种情况。
@@ -913,7 +969,11 @@ export function MatterDetail({
                 role="tab"
                 aria-selected={active}
                 data-tab={value}
-                onClick={() => setTab(value)}
+                onClick={() => {
+                  if (value === tab) return
+                  setTab(value)
+                  setProgressComposerOpen(false)
+                }}
                 className={cn(
                   'relative inline-flex h-full items-center gap-1.5 px-3 text-body transition-colors duration-fast ease-standard',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
@@ -1071,6 +1131,8 @@ export function MatterDetail({
                 entries={progress}
                 events={timeline}
                 locale={i18n.language || 'zh-CN'}
+                composerOpen={progressComposerOpen}
+                onComposerOpenChange={setProgressComposerOpen}
               />
             )}
           </div>

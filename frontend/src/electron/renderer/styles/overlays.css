@@ -308,23 +308,6 @@
   border-radius: 2px;
 }
 
-/* Disabled rows (e.g. AI Action "summarize" pending wiring) — readable but
- * unmistakably inert. No hover highlight, no coral edge even when the
- * keyboard cursor passes through. */
-.pal-row[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.pal-row[aria-disabled='true']:hover {
-  background: transparent;
-}
-.pal-row[aria-disabled='true'].is-selected {
-  background: rgb(var(--ink-fg) / 0.03);
-}
-.pal-row[aria-disabled='true'].is-selected::before {
-  display: none;
-}
-
 /* Keyboard hint chip cluster — only visible on the highlighted row, both
  * for noise reduction and to teach users which row their kbd will act on. */
 .pal-hint {

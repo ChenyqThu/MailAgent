@@ -18,7 +18,12 @@ import { EmailHitRow } from '@shared/components/command/EmailHitRow'
 import { LibraryHitRow, LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
 import { MatterHitRow } from '@shared/components/command/MatterHitRow'
 import { PersonHitRow } from '@shared/components/command/PersonHitRow'
+import {
+  EmailSearchFailedTile,
+  ProviderFailedRow
+} from '@shared/components/command/PaletteSearchFailed'
 import { PaletteThinkingPhrases } from '@shared/components/command/PaletteThinkingPhrases'
+import type { PaletteProvider } from '@shared/components/command/commandPaletteTypes'
 import { useSearchTabPage } from '@shared/state/search-tab'
 
 /** 页内结果行的 flatIdx 基值（DOM id 错开 ⌘K 面板的 0 基）。 */
@@ -81,6 +86,9 @@ export interface SearchResultGroupsProps {
   readonly aiHits: readonly SearchHit[]
   readonly dedupedHits: readonly SearchHit[]
   readonly emailBusy: boolean
+  /** 哪几路搜索失败了。失败的那组没有命中，只占一个可以重试的键盘位。 */
+  readonly failed: Readonly<Record<PaletteProvider, boolean>>
+  onRetry(provider: PaletteProvider): void
   onActivateHit(hit: SearchHit): void
   onActivateMatter(matter: Matter): void
   onActivateContact(contact: ContactRowDto): void
@@ -102,6 +110,8 @@ export function SearchResultGroups({
   aiHits,
   dedupedHits,
   emailBusy,
+  failed,
+  onRetry,
   onActivateHit,
   onActivateMatter,
   onActivateContact,
@@ -117,17 +127,32 @@ export function SearchResultGroups({
   const showAiEmpty = aiCompleted && !aiSearching && aiHits.length === 0
   const showAiGroup = aiSearching || aiHits.length > 0 || showAiEmpty
   // AI 命中存在且去重后 EMAIL 组为空 → 整组不渲染（palette G-A7 ⑤ 同规则）。
-  const showEmailGroup = dedupedHits.length > 0 || aiHits.length === 0
+  const showEmailGroup = dedupedHits.length > 0 || aiHits.length === 0 || failed.email
 
   // flat 序的组起点（与 SearchTabPage 的 flat 构造保持同序，见文件头 🔴）。
   const matterStart = 0
-  const contactStart = matterStart + matterHits.length
-  const libraryStart = contactStart + contactHits.length
-  const aiStart = libraryStart + libraryHits.length
+  const contactStart = matterStart + (failed.matter ? 1 : matterHits.length)
+  const libraryStart = contactStart + (failed.contact ? 1 : contactHits.length)
+  const aiStart = libraryStart + (failed.library ? 1 : libraryHits.length)
   const emailStart = aiStart + aiHits.length
+
+  const failedProps = (
+    provider: PaletteProvider,
+    index: number
+  ): { flatIdx: number; selected: boolean; onRetry(): void } => ({
+    flatIdx: FLAT_BASE + index,
+    selected: index === highlight,
+    onRetry: () => onRetry(provider)
+  })
 
   return (
     <ul role="listbox" aria-label={t('tabs.searchTitle')} className="flex flex-col">
+      {failed.matter && (
+        <>
+          <GroupHead title="Matters" />
+          <ProviderFailedRow {...failedProps('matter', matterStart)} />
+        </>
+      )}
       {matterHits.length > 0 && (
         <>
           <GroupHead
@@ -155,6 +180,12 @@ export function SearchResultGroups({
         </>
       )}
 
+      {failed.contact && (
+        <>
+          <GroupHead title="People" />
+          <ProviderFailedRow {...failedProps('contact', contactStart)} />
+        </>
+      )}
       {contactHits.length > 0 && (
         <>
           <GroupHead
@@ -187,6 +218,12 @@ export function SearchResultGroups({
         </>
       )}
 
+      {failed.library && (
+        <>
+          <GroupHead title="Library" />
+          <ProviderFailedRow {...failedProps('library', libraryStart)} />
+        </>
+      )}
       {/* 资料库组（P2-L7）：命中为空但有 warning 时也要渲染 —— 那条提示就是这次搜索的
           全部结果（中文 1 个字被拦下）。 */}
       {(libraryHits.length > 0 || libraryWarnings.length > 0) && (
@@ -275,11 +312,15 @@ export function SearchResultGroups({
         <>
           <GroupHead
             title="Email"
-            count={dedupedHits.length}
+            count={failed.email ? undefined : dedupedHits.length}
             busy={emailBusy}
             busyLabel={t('palette.searching')}
           />
-          {dedupedHits.length > 0 ? (
+          {failed.email ? (
+            <div className="px-2">
+              <EmailSearchFailedTile {...failedProps('email', emailStart)} />
+            </div>
+          ) : dedupedHits.length > 0 ? (
             <div className="space-y-px">
               {dedupedHits.map((h, i) => {
                 const idx = FLAT_BASE + emailStart + i

@@ -159,7 +159,41 @@
     "coverage": {
       "candidates": "元数据条件范围内，{count} 封邮件正文缺失或不可检索。这些邮件不代表搜索命中。"
     },
-    "placeholder": "搜索邮件 · 跳转到信箱 · 运行 AI 动作…",
+    "placeholder": "搜索邮件、事项、联系人，或输入命令…",
+    "providerFailed": "没加载出来",
+    "context": {
+      "email": "这封邮件 · {subject}",
+      "matter": "这个事项 · {title}"
+    },
+    "commands": {
+      "title": "命令",
+      "compose": "写邮件",
+      "newTab": "新标签页",
+      "reopenTab": "重新打开关闭的标签",
+      "collapseNav": "收起导航栏",
+      "expandNav": "展开导航栏",
+      "themeLight": "切换为浅色",
+      "themeDark": "切换为深色",
+      "toggleLocale": "切换语言",
+      "restartBackend": "重启后台服务（{count} 项待生效）",
+      "checkUpdateFailed": "没能检查更新",
+      "reply": "回复",
+      "replyAll": "回复全部",
+      "forward": "转发",
+      "aiDraftReply": "AI 起草回复",
+      "markRead": "标为已读",
+      "markUnread": "标为未读",
+      "flag": "标旗",
+      "unflag": "取消标旗",
+      "archive": "归档",
+      "linkMatter": "关联到事项",
+      "askAi": "问 AI",
+      "addItem": "添加条目",
+      "addProgress": "记一笔"
+    },
+    "settings": {
+      "title": "设置"
+    },
     "noResults": "无匹配项 · 试试其他关键词",
     "searching": "搜索中…",
     "lang": {
@@ -188,7 +222,7 @@
       "generalAgentMeta": "新建一个 AI 对话",
       "groupsMeta": "多个 Agent 一起讨论",
       "admin": "看板 Admin",
-      "adminMeta": "dead-letter {n, plural, =0 {0} other {#}} · 队列健康",
+      "adminMeta": "同步队列与失败重试",
       "contacts": "打开通讯录",
       "contactsMeta": "人物档案",
       "todayMeta": "等我处理的事",
@@ -207,6 +241,9 @@
       "unnamedAttachment": "未命名附件",
       "emptyTitle": "未找到匹配的邮件",
       "emptyHint": "试试更短的关键词，或换个说法",
+      "errorTitle": "搜索出错了",
+      "errorHint": "这不代表没有匹配的邮件，可以再搜一次",
+      "retry": "重新搜索",
       "syntaxLabel": "按字段精确搜索",
       "syntaxFrom": "发件人",
       "syntaxAfter": "此日期后",
@@ -221,12 +258,12 @@
       "markAllReadMeta": "{n, plural, other {# 封}} · 本地即时 · 同步至 Mail.app + Notion",
       "reRunAi": "重跑 AI 分类",
       "reRunAiMeta": "{n, plural, other {# 封}} · 覆盖 11 字段 · 旧版本归档至 ai_history",
-      "summarize": "为本结果集起草摘要",
-      "summarizeMeta": "{n, plural, other {# 封}} · 即将上线",
-      "soon": "即将上线",
-      "running": "运行中…",
-      "doneToast": "{n, plural, other {# 封}} 已处理",
-      "errToast": "动作失败"
+      "markedReadToast": "已将 {n, plural, other {# 封}}标为已读",
+      "reRunProgress": "正在重新分析 {n, plural, other {# 封}}…",
+      "reRunDoneToast": "已重新分析 {n, plural, other {# 封}}",
+      "partialFail": "有 {failed} 封没处理成功",
+      "partialFailHint": "可以稍后在邮件详情里单独重试。",
+      "errToast": "操作没成功，已恢复原状"
     },
     "ai": {
       "understand": "AI 理解「{query}」",
@@ -267,7 +304,8 @@
         "all": "全部",
         "email": "邮件",
         "matter": "事项",
-        "contact": "联系人"
+        "contact": "联系人",
+        "library": "资料库"
       },
       "fields": {
         "title": "标题",
@@ -300,13 +338,10 @@
       "navigate": "上下移动",
       "selectGroup": "切换分组",
       "open": "打开",
-      "newWindow": "新窗口打开",
       "aiSearch": "AI 搜索",
       "dismiss": "关闭",
-      "run": "运行"
-    },
-    "footer": {
-      "fts5Healthy": "FTS5"
+      "run": "运行",
+      "remove": "移除"
     },
     "warn": {
       "emptyValue": "「{field}:」后缺少值，已忽略（冒号后请紧跟值、勿加空格）",
@@ -505,6 +540,8 @@
       "idle": "等待",
       "disabled": "已禁用",
       "tooltipConnected": "SSE 推送实时同步",
+      "tooltipConnecting": "正在连接实时同步…",
+      "tooltipIdle": "同步服务还没启动",
       "tooltipFallback": "SSE 断线;每 {seconds}s 兜底拉取",
       "tooltipFallbackOff": "SSE 断线;兜底轮询已关 (设置 → 实时事件)",
       "tooltipDisabled": "实时事件已禁用"

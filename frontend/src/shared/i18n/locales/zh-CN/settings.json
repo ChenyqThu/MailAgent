@@ -1101,7 +1101,11 @@
     "search": {
       "placeholder": "搜索设置项、环境变量或关键词…",
       "empty": "未找到匹配的设置项",
-      "aria": "全局搜索设置"
+      "aria": "全局搜索设置",
+      "items": {
+        "aiCacheTitleCompact": "提示词缓存、自动标题与上下文压缩",
+        "aiAgentCapabilities": "Agent 审批、记忆、技能与飞书机器人"
+      }
     },
     "connectorsTab": {
       "connectors": "工具与外部连接器",

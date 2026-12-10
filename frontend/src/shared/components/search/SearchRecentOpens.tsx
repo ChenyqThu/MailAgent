@@ -1,17 +1,15 @@
 // /search 空态的「最近打开」小节（原型 .ssech + .rrow），从 SearchTabPage 拆出。
 //
-// 数据 = 标签工作区自己的（开着的标签按 lastActiveAt 序 + 最近关闭栈，零新增持久化）；
-// 搜索标签自身与空标题条目不进列表。点行 = 开/激活对象标签（openTab 去重），路由由
+// 数据见 useRecentOpens。点行 = 开/激活对象标签（openTab 去重），路由由
 // useTabRouteSync 的 store→route 腿跟上 —— 搜索标签保留在原位（原型 recents pick 语义）。
 
-import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Briefcase, Mail, MessagesSquare } from 'lucide-react'
 
-import { useTabWorkspace, type DomainTabKind, type TabKind } from '@shared/state/tab-workspace'
-import { openObjectTab } from '@shared/state/tab-workspace-bridge'
+import { cn } from '@shared/lib/cn'
+import type { DomainTabKind } from '@shared/state/tab-workspace'
 
-const RECENTS_LIMIT = 6
+import type { RecentEntry } from './useRecentOpens'
 
 /** 行的图标与右侧类别字，按种类查表。写成 `satisfies Record<DomainTabKind, …>` 而不是
  *  两臂三元：再加一种对象标签时这里缺键当场红（09-02 加 `chat` 前是三元式的，新种类
@@ -28,40 +26,19 @@ const KIND_META_KEY = {
   chat: 'nav.domain.chats'
 } as const satisfies Record<DomainTabKind, string>
 
-interface RecentEntry {
-  readonly kind: DomainTabKind
-  readonly targetId: number
-  readonly title: string
+export interface SearchRecentOpensProps {
+  readonly recents: readonly RecentEntry[]
+  /** 键盘高亮在这一列的第几行；不在这一列时为 -1。 */
+  readonly highlight: number
+  onOpen(entry: RecentEntry): void
 }
 
-export function SearchRecentOpens(): React.ReactElement | null {
+export function SearchRecentOpens({
+  recents,
+  highlight,
+  onOpen
+}: SearchRecentOpensProps): React.ReactElement | null {
   const { t } = useTranslation()
-  const tabs = useTabWorkspace((s) => s.tabs)
-  const closedStack = useTabWorkspace((s) => s.closedStack)
-
-  const recents: RecentEntry[] = useMemo(() => {
-    const out: RecentEntry[] = []
-    const seen = new Set<string>()
-    const push = (kind: TabKind, targetId: number, title: string): void => {
-      if (kind === 'search' || kind === 'browser' || title === '') return
-      const key = `${kind}:${targetId}`
-      if (seen.has(key)) return
-      seen.add(key)
-      out.push({ kind, targetId, title })
-    }
-    for (const tab of [...tabs].sort((a, b) => b.lastActiveAt - a.lastActiveAt)) {
-      push(tab.kind, tab.targetId, tab.title)
-    }
-    // 栈末 = 最近关掉的，先进列表。
-    for (let i = closedStack.length - 1; i >= 0; i--) {
-      push(closedStack[i].kind, closedStack[i].targetId, closedStack[i].title)
-    }
-    return out.slice(0, RECENTS_LIMIT)
-  }, [tabs, closedStack])
-
-  const openRecent = useCallback((entry: RecentEntry): void => {
-    openObjectTab(entry.kind, entry.targetId, entry.title)
-  }, [])
 
   if (recents.length === 0) return null
 
@@ -71,13 +48,17 @@ export function SearchRecentOpens(): React.ReactElement | null {
         {t('searchTab.recents')}
       </div>
       <div className="space-y-px">
-        {recents.map((entry) => {
+        {recents.map((entry, i) => {
           const Icon = KIND_ICON[entry.kind]
           return (
-            <div
+            <button
               key={`${entry.kind}:${entry.targetId}`}
-              className="flex h-[42px] cursor-pointer items-center gap-3 rounded-[9px] px-3 hover:bg-ink-fg/[0.05]"
-              onClick={() => openRecent(entry)}
+              type="button"
+              className={cn(
+                'flex h-[42px] w-full items-center gap-3 rounded-[9px] px-3 text-left hover:bg-ink-fg/[0.05]',
+                i === highlight && 'bg-ink-fg/[0.08]'
+              )}
+              onClick={() => onOpen(entry)}
             >
               <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-lg bg-ink-fg/[0.06] text-ink-fg-2">
                 <Icon size={14} strokeWidth={1.8} aria-hidden />
@@ -86,7 +67,7 @@ export function SearchRecentOpens(): React.ReactElement | null {
               <span className="shrink-0 font-mono text-meta text-ink-fg-3">
                 {t(KIND_META_KEY[entry.kind])}
               </span>
-            </div>
+            </button>
           )
         })}
       </div>

@@ -1,28 +1,33 @@
 import type React from 'react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { Check, Folder, Loader2, RotateCcw, Sparkle, Sparkles } from 'lucide-react'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { Check, Folder, Loader2, RotateCcw, Sparkles } from 'lucide-react'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useMailbox } from '@shared/state/mailbox'
 import { useActiveEmail } from '@shared/state/active-email'
 import { ARCHIVE_LABEL, viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { runGatewaySearchAgent } from '@shared/assistant/searchAgentClient'
+import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { closeCommandPalette } from '@shared/state/command-palette'
 import { useSearchHistory } from '@shared/state/search-history'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 import { hasDslToken, toggleDslToken } from '@shared/lib/dsl_token'
 import type {
+  EmailMeta,
   MailboxSummary,
   SearchAgentPhase,
   SearchHit
 } from '@shared/api/types'
 import type { Matter } from '@shared/api/types/matter'
 import type { ContactRowDto } from '@shared/api/types/contact'
+import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
@@ -34,15 +39,25 @@ import {
   type NavEntry
 } from '@shared/navigation/registry'
 import { useVisibleNavEntries } from '@shared/navigation/useNavGates'
+import { openSettingsEntry } from '@shared/components/settings/openSettingsEntry'
+import { searchSettingsItems, settingsEntryTitle } from '@shared/components/settings/settingsSearchIndex'
+import { settingsTabLabelKey } from '@shared/components/settings/settingsTabMeta'
 import type { PaletteScopeVisibility } from './paletteMatters'
+import { commandMatches, RESTART_COMMAND_ID, useGlobalPaletteCommands } from './paletteCommands'
 import {
   type ActionRow,
+  type ContextGroup,
+  defaultHighlight,
   FIXED_FACETS,
   type FlatEntry,
   type Group,
   IS_WEB,
   type JumpRow,
-  MAX_JUMP_MAILBOXES
+  MAX_JUMP_MAILBOXES,
+  MAX_SETTINGS_HITS,
+  type PaletteProvider,
+  type RecallRow,
+  type SettingsRow
 } from './commandPaletteTypes'
 
 export interface PaletteAiState {
@@ -68,9 +83,11 @@ export interface UseCommandPaletteActionsOptions {
   query: string
   setQuery: React.Dispatch<React.SetStateAction<string>>
   debouncedRaw: string
-  highlight: number
-  setHighlight: React.Dispatch<React.SetStateAction<number>>
-  setActionRunning: React.Dispatch<React.SetStateAction<string | null>>
+  /** 用户用方向键或鼠标选中的行；null = 没选过，高亮停在默认行。 */
+  selectedId: string | null
+  setSelectedId: (id: string | null) => void
+  /** 执行完命令或跳转后调用：下次打开不再带出这次的查询，免得 ⌘K 加回车把同一个动作再做一遍。 */
+  dropQuery: () => void
   focusInput: () => void
   dialogRef: React.RefObject<HTMLDivElement | null>
   handleTab: (e: React.KeyboardEvent<HTMLDivElement>) => void
@@ -81,6 +98,10 @@ export interface UseCommandPaletteActionsOptions {
   visibleContactHits: ContactRowDto[]
   libraryHits: Array<LibrarySearchHit & { id: number }>
   scopeVisibility: PaletteScopeVisibility
+  failed: Readonly<Record<PaletteProvider, boolean>>
+  stale: Readonly<Record<PaletteProvider, boolean>>
+  isSettling: boolean
+  retryProvider: (provider: PaletteProvider) => void
   ai: PaletteAiState
 }
 
@@ -93,21 +114,42 @@ export interface UseCommandPaletteActionsResult {
   switchToPlainSearch: () => void
   toggleFacet: (token: string) => void
   saveCurrentSearch: () => void
-  runStoredQuery: (q: string) => void
+  retry: (provider: PaletteProvider) => void
+  contextGroups: ContextGroup[]
   jumpItems: JumpRow[]
+  recallItems: RecallRow[]
+  commandItems: PaletteCommand[]
+  settingsItems: SettingsRow[]
   facetChips: ReadonlyArray<{ token: string; label: string; active: boolean }>
   actionItems: ActionRow[]
   flat: FlatEntry[]
+  highlight: number
+  /** 选中第几行（鼠标移过来时用）。 */
+  moveTo: (index: number) => void
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void
 }
 
+/** 已加载的邮件列表里，这些邮件中确定还没读的。没加载过的不知道原来的状态，不算在内。 */
+function knownUnreadIds(client: QueryClient, ids: readonly number[]): number[] {
+  const wanted = new Set(ids)
+  const unread = new Set<number>()
+  for (const [, rows] of client.getQueriesData<unknown>({ queryKey: qk.emails.all() })) {
+    if (!Array.isArray(rows)) continue
+    for (const row of rows as EmailMeta[]) {
+      if (row.is_read === false && wanted.has(row.internal_id)) unread.add(row.internal_id)
+    }
+  }
+  return [...unread]
+}
+
 export function useCommandPaletteActions({
+  open,
   query,
   setQuery,
   debouncedRaw,
-  highlight,
-  setHighlight,
-  setActionRunning,
+  selectedId,
+  setSelectedId,
+  dropQuery,
   focusInput,
   handleTab,
   mailboxes,
@@ -117,6 +159,10 @@ export function useCommandPaletteActions({
   visibleContactHits,
   libraryHits,
   scopeVisibility,
+  failed,
+  stale,
+  isSettling,
+  retryProvider,
   ai
 }: UseCommandPaletteActionsOptions): UseCommandPaletteActionsResult {
   const { t } = useTranslation()
@@ -131,6 +177,14 @@ export function useCommandPaletteActions({
   const setActiveEmail = useActiveEmail((s) => s.setActive)
   const setView = useEmailFilter((s) => s.setView)
   const addSaved = useSearchHistory((s) => s.addSaved)
+  const history = useSearchHistory((s) => s.history)
+  const savedSearches = useSearchHistory((s) => s.saved)
+  const removeHistory = useSearchHistory((s) => s.removeHistory)
+  const removeSaved = useSearchHistory((s) => s.removeSaved)
+  const registrations = useCommandContext((s) => s.registrations)
+  const globalCommands = useGlobalPaletteCommands()
+  const mattersEnabled = useMattersEnabled()
+  const liveQuery = query.trim()
 
   const visibleNavEntries = useVisibleNavEntries()
   const paletteNavEntries: readonly NavEntry[] = useMemo(
@@ -228,7 +282,6 @@ export function useCommandPaletteActions({
     setAiCompleted(false)
     setAiPhase('searching')
     setAiPhaseDetail(null)
-    setHighlight(0)
     try {
       const res = await runGatewaySearchAgent(mailApi, {
         query: nl,
@@ -246,6 +299,7 @@ export function useCommandPaletteActions({
         setAiHits(res.hits)
         setAiSummary(res.summary)
         setAiCompleted(true)
+        setSelectedId(null)
         return
       }
       if (res.fallbackDsl) {
@@ -275,7 +329,7 @@ export function useCommandPaletteActions({
     setAiCompleted,
     setAiPhase,
     setAiPhaseDetail,
-    setHighlight,
+    setSelectedId,
     mailApi,
     activeMailbox,
     setQuery,
@@ -295,7 +349,7 @@ export function useCommandPaletteActions({
     setAiCompleted(false)
     setAiPhase('searching')
     setAiPhaseDetail(null)
-    setHighlight(0)
+    setSelectedId(null)
     focusInput()
   }, [
     aiAbortRef,
@@ -306,7 +360,7 @@ export function useCommandPaletteActions({
     setAiCompleted,
     setAiPhase,
     setAiPhaseDetail,
-    setHighlight,
+    setSelectedId,
     focusInput
   ])
 
@@ -333,12 +387,106 @@ export function useCommandPaletteActions({
     [switchToPlainSearch, setQuery]
   )
 
+  const retry = useCallback(
+    (provider: PaletteProvider): void => {
+      retryProvider(provider)
+      focusInput()
+    },
+    [retryProvider, focusInput]
+  )
+
+  /** 先关面板再执行：命令常常会打开弹窗或换页，焦点要交给它们。 */
+  const runAndClose = useCallback(
+    (command: PaletteCommand): PaletteCommand => ({
+      ...command,
+      run: () => {
+        dropQuery()
+        closeCommandPalette()
+        return command.run()
+      }
+    }),
+    [dropQuery]
+  )
+
+  const contextGroups: ContextGroup[] = useMemo(
+    () =>
+      (['object', 'page'] as const).flatMap((level) =>
+        registrations
+          .filter((registration) => registration.level === level)
+          .map(({ key, title, commands }) => ({
+            group: `context:${key}` as const,
+            title,
+            commands: commands
+              .filter((command) => liveQuery === '' || commandMatches(command, liveQuery))
+              .map(runAndClose)
+          }))
+          .filter(({ commands }) => commands.length > 0)
+      ),
+    [registrations, liveQuery, runAndClose]
+  )
+
+  const commandItems: PaletteCommand[] = useMemo(
+    () =>
+      globalCommands
+        .filter(
+          (command) =>
+            command.enabled !== false &&
+            (liveQuery === ''
+              ? command.id === RESTART_COMMAND_ID
+              : commandMatches(command, liveQuery))
+        )
+        .map(runAndClose),
+    [globalCommands, liveQuery, runAndClose]
+  )
+
+  const settingsItems: SettingsRow[] = useMemo(
+    () =>
+      liveQuery === ''
+        ? []
+        : searchSettingsItems(liveQuery, mattersEnabled, t)
+            .slice(0, MAX_SETTINGS_HITS)
+            .map((entry) => ({
+              id: entry.id,
+              label: settingsEntryTitle(entry, t),
+              tabLabel: t(settingsTabLabelKey(entry.tab)),
+              run: () => {
+                dropQuery()
+                closeCommandPalette()
+                openSettingsEntry(navigate, entry)
+              }
+            })),
+    [liveQuery, mattersEnabled, t, dropQuery, navigate]
+  )
+
+  const recallItems: RecallRow[] = useMemo(
+    () =>
+      liveQuery !== ''
+        ? []
+        : [
+            ...history.map((q) => ({
+              id: `history:${q}`,
+              kind: 'history' as const,
+              label: q,
+              run: () => runStoredQuery(q),
+              remove: () => removeHistory(q)
+            })),
+            ...savedSearches.map((saved) => ({
+              id: `saved:${saved.id}`,
+              kind: 'saved' as const,
+              label: saved.name,
+              run: () => runStoredQuery(saved.query),
+              remove: () => removeSaved(saved.id)
+            }))
+          ],
+    [liveQuery, history, savedSearches, runStoredQuery, removeHistory, removeSaved]
+  )
+
   // Note: AI entry click uses `runAiSearch` directly in JSX rather than capturing
   // `aiAbortRef`-touching callbacks inside this render-time `useMemo`.
   const jumpItems: JumpRow[] = useMemo(() => {
     const out: JumpRow[] = []
-    const q = debouncedRaw.trim()
-    const liveQuery = query.trim()
+    // 用输入框里的当前内容匹配，不等防抖：输入后马上回车，执行的不能是上一次查询留下的行。
+    const q = liveQuery
 
     if (liveQuery.length > 0 && !IS_WEB) {
       out.push({
@@ -383,7 +531,7 @@ export function useCommandPaletteActions({
 
     for (const mb of baseList) {
       const matchedCount = hits.filter((h) => h.mailbox === mb.mailbox).length
-      const showMatch = q.length > 0 && matchedCount > 0
+      const showMatch = matchedCount > 0 && q === debouncedRaw.trim()
       const trailing = showMatch
         ? t('palette.mailbox.matchedSuffix', { query: q, n: matchedCount })
         : t('palette.mailbox.hint', { unread: mb.unread, total: mb.total })
@@ -404,6 +552,7 @@ export function useCommandPaletteActions({
             </span>
           ) : null,
         run: () => {
+          dropQuery()
           closeCommandPalette()
           setActiveMailbox(mb.mailbox)
           void navigate({ to: '/' })
@@ -424,10 +573,11 @@ export function useCommandPaletteActions({
           <span className="text-body flex-1 truncate">
             <span className="text-ink-fg font-medium">{label}</span>
             <span className="text-ink-fg-3 mx-1">·</span>
-            <span className="text-ink-fg-2">{t(entry.palette?.metaI18nKey ?? '', { n: 0 })}</span>
+            <span className="text-ink-fg-2">{t(entry.palette?.metaI18nKey ?? '')}</span>
           </span>
         ),
         run: () => {
+          dropQuery()
           closeCommandPalette()
           navigateToNavEntry(navigate, entry)
         }
@@ -436,7 +586,8 @@ export function useCommandPaletteActions({
     return out
   }, [
     debouncedRaw,
-    query,
+    liveQuery,
+    dropQuery,
     aiSearching,
     hits,
     mailboxes,
@@ -456,6 +607,92 @@ export function useCommandPaletteActions({
     [query, t]
   )
 
+  const markAllRead = useOptimisticMutation({
+    mutationFn: async ({ ids }: { ids: number[]; unreadIds: number[] }) =>
+      (await mailApi.email.flag(null, { ids, isRead: true, allowConcurrent: true })) as
+        | { not_found?: number[] }
+        | undefined,
+    optimistic: ({ ids }) => {
+      const marked = new Set(ids)
+      return [
+        // 这个前缀下还有计数之类的缓存，只改写邮件行的数组。
+        patchCache<unknown>(qk.emails.all(), (rows) =>
+          Array.isArray(rows)
+            ? (rows as EmailMeta[]).map((row) =>
+                marked.has(row.internal_id) ? { ...row, is_read: true } : row
+              )
+            : rows
+        ),
+        // 这个前缀下还有 AI 字段等缓存，只改写带已读状态的详情。
+        ...ids.map((id) =>
+          patchCache<unknown>(qk.email.detail(id), (detail) =>
+            typeof detail === 'object' && detail !== null && 'is_read' in detail
+              ? { ...detail, is_read: true }
+              : detail
+          )
+        )
+      ]
+    },
+    errorTitle: t('palette.actions.errToast'),
+    onSuccess: (result, { ids, unreadIds }, { undo }) => {
+      // 搜索索引里可能还有已经删掉的邮件，后端把它们列在 not_found 里，整批仍算成功。
+      const failedCount = result?.not_found?.length ?? 0
+      const failedTitle = t('palette.actions.partialFail', { failed: failedCount })
+      if (failedCount === ids.length) {
+        toastError(failedTitle)
+        return
+      }
+      const title = t('palette.actions.markedReadToast', { n: ids.length - failedCount })
+      const detail = failedCount > 0 ? failedTitle : undefined
+      if (unreadIds.length === 0) {
+        toastSuccess(title, detail)
+        return
+      }
+      offerUndo({
+        title,
+        detail,
+        undo: () =>
+          undo(() =>
+            mailApi.email.flag(null, { ids: unreadIds, isRead: false, allowConcurrent: true })
+          )
+      })
+    }
+  })
+  const { mutate: mutateMarkAllRead } = markAllRead
+
+  const reRunAi = useCallback(
+    async (ids: readonly number[]): Promise<void> => {
+      const toasts = useToastStore.getState()
+      const progressId = toasts.push({
+        variant: 'info',
+        title: t('palette.actions.reRunProgress', { n: ids.length }),
+        progress: 0
+      })
+      let settledCount = 0
+      const settled = await Promise.allSettled(
+        ids.map((id) =>
+          mailApi.llm.run(id, { force: true }).finally(() => {
+            settledCount += 1
+            toasts.setProgress(progressId, settledCount / ids.length)
+          })
+        )
+      )
+      toasts.dismiss(progressId)
+      const errors = settled.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []))
+      if (errors.length > 0) {
+        console.error('[palette] re-run AI failed', errors)
+        toastError(
+          t('palette.actions.partialFail', { failed: errors.length }),
+          t('palette.actions.partialFailHint')
+        )
+      } else {
+        toastSuccess(t('palette.actions.reRunDoneToast', { n: ids.length }))
+      }
+      await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
+    },
+    [mailApi, queryClient, t]
+  )
+
   const actionItems: ActionRow[] = useMemo(() => {
     if (dedupedHits.length === 0) return []
     const ids = dedupedHits.map((h) => h.internal_id)
@@ -465,23 +702,11 @@ export function useCommandPaletteActions({
         iconTone: 'ok',
         icon: <Check size={14} strokeWidth={1.75} />,
         label: t('palette.actions.markAllRead'),
-        meta: t('palette.actions.markAllReadMeta', { n: dedupedHits.length }),
-        async run() {
-          setActionRunning('action:markAllRead')
-          try {
-            await mailApi.email.flag(null, {
-              ids,
-              isRead: true,
-              allowConcurrent: true
-            })
-            toastSuccess(t('palette.actions.doneToast', { n: dedupedHits.length }))
-            await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
-            closeCommandPalette()
-          } catch (err) {
-            toastError(t('palette.actions.errToast'), errorMessage(err))
-          } finally {
-            setActionRunning(null)
-          }
+        meta: t('palette.actions.markAllReadMeta', { n: ids.length }),
+        run: () => {
+          dropQuery()
+          closeCommandPalette()
+          mutateMarkAllRead({ ids, unreadIds: knownUnreadIds(queryClient, ids) })
         }
       },
       {
@@ -489,92 +714,80 @@ export function useCommandPaletteActions({
         iconTone: 'info',
         icon: <RotateCcw size={14} strokeWidth={1.75} />,
         label: t('palette.actions.reRunAi'),
-        meta: t('palette.actions.reRunAiMeta', { n: dedupedHits.length }),
-        async run() {
-          setActionRunning('action:reRunAi')
-          try {
-            const settled = await Promise.allSettled(
-              dedupedHits.map((h) => mailApi.llm.run(h.internal_id, { force: true }))
-            )
-            const ok = settled.filter((r) => r.status === 'fulfilled').length
-            if (ok < dedupedHits.length) {
-              const firstErr = settled.find((r) => r.status === 'rejected') as
-                | PromiseRejectedResult
-                | undefined
-              const msg = firstErr ? String(firstErr.reason) : ''
-              toastError(t('palette.actions.errToast'), `${ok}/${dedupedHits.length} · ${msg}`)
-            } else {
-              toastSuccess(t('palette.actions.doneToast', { n: ok }))
-            }
-            await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
-            closeCommandPalette()
-          } catch (err) {
-            toastError(t('palette.actions.errToast'), errorMessage(err))
-          } finally {
-            setActionRunning(null)
-          }
-        }
-      },
-      {
-        id: 'action:summarize',
-        iconTone: 'coral',
-        icon: <Sparkle size={14} strokeWidth={1.75} />,
-        label: t('palette.actions.summarize'),
-        meta: t('palette.actions.summarizeMeta', { n: dedupedHits.length }),
-        disabled: true,
-        soon: true,
-        async run() {
-          /* disabled — wired in a future sprint when AIChatPanel accepts batch context */
+        meta: t('palette.actions.reRunAiMeta', { n: ids.length }),
+        run: () => {
+          dropQuery()
+          closeCommandPalette()
+          void reRunAi(ids)
         }
       }
     ]
-  }, [dedupedHits, mailApi, queryClient, setActionRunning, t])
+  }, [dedupedHits, queryClient, mutateMarkAllRead, reRunAi, dropQuery, t])
 
+  // 这里的顺序就是面板的顺序：CommandPaletteList 按同样的组序渲染，行号从 flat 里查。
   const flat: FlatEntry[] = useMemo(() => {
     const out: FlatEntry[] = []
-    if (scopeVisibility.showNonProviderGroups) {
-      jumpItems.forEach((j, i) =>
-        out.push({ group: 'jump', indexInGroup: i, isAiEntry: j.isAiEntry, run: j.run })
-      )
-    }
-    if (scopeVisibility.showMatter) {
-      visibleMatterHits.forEach((matter, i) =>
-        out.push({ group: 'matter', indexInGroup: i, run: () => activateMatter(matter) })
-      )
-    }
-    if (scopeVisibility.showContact) {
-      visibleContactHits.forEach((contact, i) =>
-        out.push({ group: 'contact', indexInGroup: i, run: () => activateContact(contact) })
-      )
-    }
-    if (scopeVisibility.showLibrary) {
-      libraryHits.forEach((file, i) =>
-        out.push({ group: 'library', indexInGroup: i, run: () => activateLibraryFile(file.id) })
-      )
-    }
-    if (scopeVisibility.showEmail) {
-      aiHits.forEach((h, i) =>
-        out.push({ group: 'ai', indexInGroup: i, run: () => activateHit(h) })
-      )
-    }
-    if (scopeVisibility.showEmail) {
-      dedupedHits.forEach((h, i) =>
-        out.push({ group: 'email', indexInGroup: i, run: () => activateHit(h) })
-      )
+    const pushHits = <T,>(
+      group: PaletteProvider,
+      visible: boolean,
+      rows: readonly T[],
+      toEntry: (row: T) => Pick<FlatEntry, 'id' | 'run'>
+    ): void => {
+      if (!visible) return
+      if (failed[group]) {
+        out.push({ id: `${group}:retry`, group, lowPriority: true, run: () => retry(group) })
+      }
+      for (const row of rows) out.push({ ...toEntry(row), group, stale: stale[group] })
     }
     if (scopeVisibility.showNonProviderGroups) {
-      actionItems.forEach((a, i) =>
-        out.push({
-          group: 'actions',
-          indexInGroup: i,
-          disabled: a.disabled,
-          run: () => a.run()
-        })
-      )
+      for (const { group, commands } of contextGroups) {
+        for (const c of commands) out.push({ id: `${group}:${c.id}`, group, run: c.run })
+      }
+      for (const j of jumpItems) {
+        out.push({ id: j.id, group: 'jump', isAiEntry: j.isAiEntry, run: j.run })
+      }
+      for (const c of commandItems) {
+        out.push({ id: `command:${c.id}`, group: 'command', run: c.run })
+      }
+      for (const { id, run, remove } of recallItems) {
+        out.push({ id, group: 'recall', run, remove })
+      }
+      // 设置项的搜索词很宽（token、email 都会命中），默认高亮让给真正的搜索结果。
+      for (const { id, run } of settingsItems) {
+        out.push({ id: `settings:${id}`, group: 'settings', lowPriority: true, run })
+      }
+    }
+    pushHits('matter', scopeVisibility.showMatter, visibleMatterHits, (matter) => ({
+      id: `matter:${matter.public_id}`,
+      run: () => activateMatter(matter)
+    }))
+    pushHits('contact', scopeVisibility.showContact, visibleContactHits, (contact) => ({
+      id: `contact:${contact.id}`,
+      run: () => activateContact(contact)
+    }))
+    pushHits('library', scopeVisibility.showLibrary, libraryHits, (file) => ({
+      id: `library:${file.id}`,
+      run: () => activateLibraryFile(file.id)
+    }))
+    if (scopeVisibility.showEmail) {
+      for (const h of aiHits) {
+        out.push({ id: `ai:${h.internal_id}`, group: 'ai', run: () => activateHit(h) })
+      }
+    }
+    pushHits('email', scopeVisibility.showEmail, dedupedHits, (h) => ({
+      id: `email:${h.internal_id}`,
+      run: () => activateHit(h)
+    }))
+    if (scopeVisibility.showNonProviderGroups) {
+      for (const { id, run } of actionItems) out.push({ id, group: 'actions', run })
     }
     return out
   }, [
+    contextGroups,
     jumpItems,
+    commandItems,
+    recallItems,
+    settingsItems,
     visibleMatterHits,
     visibleContactHits,
     libraryHits,
@@ -582,61 +795,93 @@ export function useCommandPaletteActions({
     dedupedHits,
     actionItems,
     scopeVisibility,
+    failed,
+    stale,
+    retry,
     activateMatter,
     activateContact,
     activateLibraryFile,
     activateHit
   ])
 
+  const selectedIndex = selectedId === null ? -1 : flat.findIndex((f) => f.id === selectedId)
+  const highlight = selectedIndex >= 0 ? selectedIndex : defaultHighlight(flat)
+
+  const moveTo = useCallback(
+    (index: number): void => setSelectedId(flat[index]?.id ?? null),
+    [flat, setSelectedId]
+  )
+
   const jumpToGroupBoundary = useCallback(
     (forward: boolean) => {
-      if (flat.length === 0) return
-      const order: Group[] = ['jump', 'matter', 'contact', 'library', 'ai', 'email', 'actions']
-      const present = order.filter((g) => flat.some((f) => f.group === g))
-      if (present.length <= 1) return
-      const curGroup = flat[highlight]?.group ?? present[0]
-      const idx = present.indexOf(curGroup)
-      const nextGroup = forward
-        ? present[(idx + 1) % present.length]
-        : present[(idx - 1 + present.length) % present.length]
-      const target = flat.findIndex((f) => f.group === nextGroup)
-      if (target >= 0) setHighlight(target)
+      const groups: Group[] = [...new Set(flat.map((f) => f.group))]
+      if (groups.length <= 1) return
+      const current = groups.indexOf(flat[highlight].group)
+      const next = groups[(current + (forward ? 1 : -1) + groups.length) % groups.length]
+      moveTo(flat.findIndex((f) => f.group === next))
     },
-    [flat, highlight, setHighlight]
+    [flat, highlight, moveTo]
   )
+
+  // 输入后马上回车时，当前查询的结果可能还没到，高亮的是上一次的行或备选行。先记下这次回车，
+  // 等结果到了再执行；期间改了输入、动了方向键或关了面板就作废。
+  const pendingEnterRef = useRef<string | null>(null)
+  const highlighted: FlatEntry | undefined = flat[highlight]
+  const awaitingResults =
+    isSettling &&
+    selectedIndex < 0 &&
+    (!highlighted || !!highlighted.stale || !!highlighted.isAiEntry || !!highlighted.lowPriority)
+
+  useEffect(() => {
+    if (pendingEnterRef.current === null) return
+    if (!open || pendingEnterRef.current !== query || selectedIndex >= 0) {
+      pendingEnterRef.current = null
+      return
+    }
+    if (awaitingResults) return
+    pendingEnterRef.current = null
+    // 只有 AI 搜索可选时不自动启动，它要花时间和额度，得用户看着它再按一次。
+    if (highlighted && !highlighted.isAiEntry) void highlighted.run()
+  }, [open, query, selectedIndex, awaitingResults, highlighted])
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
+      // 输入法选词时的回车和方向键归输入法。
+      if (e.nativeEvent.isComposing) return
+      pendingEnterRef.current = null
+      const mod = usesCommandKey() ? e.metaKey : e.ctrlKey
       if (e.key === 'Escape') {
         e.preventDefault()
         closeCommandPalette()
         return
       }
-      if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         if (flat.length === 0) return
-        setHighlight((h) => (h + 1) % flat.length)
+        moveTo((highlight + (e.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length)
         return
       }
-      if (e.key === 'ArrowUp') {
+      if (e.key === 'Backspace' && mod && query === '' && highlighted?.remove) {
         e.preventDefault()
-        if (flat.length === 0) return
-        setHighlight((h) => (h - 1 + flat.length) % flat.length)
+        // 删掉后高亮留在原处：下一条顶上来，没有下一条就停在上一条。
+        const next = flat[highlight + 1]?.remove ? highlight + 1 : highlight - 1
+        moveTo(next)
+        highlighted.remove()
         return
       }
       if (e.key === 'Enter') {
         e.preventDefault()
-        if (e.metaKey && !IS_WEB && query.trim().length > 0) {
+        if (mod && !IS_WEB && liveQuery !== '') {
           void runAiSearch()
           return
         }
-        const entry = flat[highlight]
-        if (!entry || entry.disabled) return
-        if (entry.isAiEntry) {
-          if (dedupedHits.length > 0) activateHit(dedupedHits[0])
+        if (awaitingResults) {
+          pendingEnterRef.current = query
           return
         }
-        void entry.run()
+        if (!highlighted) return
+        if (highlighted.isAiEntry) void runAiSearch()
+        else void highlighted.run()
         return
       }
       if (e.key === 'Tab') {
@@ -650,14 +895,15 @@ export function useCommandPaletteActions({
     },
     [
       flat,
-      setHighlight,
-      handleTab,
       highlight,
+      highlighted,
+      awaitingResults,
+      moveTo,
+      handleTab,
       jumpToGroupBoundary,
       query,
-      runAiSearch,
-      dedupedHits,
-      activateHit
+      liveQuery,
+      runAiSearch
     ]
   )
 
@@ -670,11 +916,17 @@ export function useCommandPaletteActions({
     switchToPlainSearch,
     toggleFacet,
     saveCurrentSearch,
-    runStoredQuery,
+    retry,
+    contextGroups,
     jumpItems,
+    recallItems,
+    commandItems,
+    settingsItems,
     facetChips,
     actionItems,
     flat,
+    highlight,
+    moveTo,
     onKeyDown
   }
 }

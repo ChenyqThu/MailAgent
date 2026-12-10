@@ -1101,7 +1101,11 @@
     "search": {
       "placeholder": "Search settings, env keys, or keywords…",
       "empty": "No matching settings found",
-      "aria": "Search all settings"
+      "aria": "Search all settings",
+      "items": {
+        "aiCacheTitleCompact": "Prompt cache, auto titles, and context compaction",
+        "aiAgentCapabilities": "Agent approvals, memory, skills, and Feishu bot"
+      }
     },
     "connectorsTab": {
       "connectors": "Tools & Connectors",

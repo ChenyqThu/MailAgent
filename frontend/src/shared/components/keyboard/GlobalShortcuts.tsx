@@ -14,7 +14,7 @@
 
 import { useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import i18n from '@shared/i18n'
+import { toggleLocale } from '@shared/i18n'
 
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 // ⌘, / ⌘O 的**目标**来自 nav registry（与侧栏、⌘K jump 同一条 entry），**组合键**仍来自
@@ -24,7 +24,7 @@ import { openNewChatTab } from '@shared/state/active-chat'
 import { toggleChatModal } from '@shared/state/ai-chat-panel'
 import { useCommandPalette } from '@shared/state/command-palette'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
-import { useNavShell } from '@shared/state/nav-shell'
+import { toggleNavPanel, useNavShell } from '@shared/state/nav-shell'
 import { openNewCompose } from '@shared/state/compose-new'
 import {
   closeActiveTab,
@@ -124,21 +124,11 @@ export function GlobalShortcuts(): null {
     return true
   }, [])
 
-  // Sprint 11 V1.4 — locale toggle（同批的 ⌥B 折叠导航在 08-27 二级栏定宽时退役；
-  // 09-01 侧栏批折叠回来后换成下面的 `[` / `]`，⌥B 不复活）。
-  const toggleLocale = useCallback(() => {
-    const cur = (i18n.resolvedLanguage ?? i18n.language ?? 'zh-CN') as 'zh-CN' | 'en-US'
-    const next: 'zh-CN' | 'en-US' = cur === 'zh-CN' ? 'en-US' : 'zh-CN'
-    void i18n.changeLanguage(next)
-  }, [])
-
   // ── 导航壳（09-01 侧栏批）：`[` 折叠 / 展开当前域二级栏；`]` 展开并聚焦二级栏首项。
   // 抽屉态两键作用于抽屉。preventDefault 防 `[` 落进正在聚焦的非编辑控件（如 range）。
   const toggleNav = useCallback((evt: KeyboardEvent) => {
     evt.preventDefault()
-    const s = useNavShell.getState()
-    if (s.mode === 'drawer') s.setDrawerOpen(!s.drawerOpen)
-    else s.toggleCollapsed()
+    toggleNavPanel()
     return true
   }, [])
   const expandNav = useCallback((evt: KeyboardEvent) => {

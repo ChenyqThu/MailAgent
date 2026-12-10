@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { PaletteCommand } from '@shared/state/command-context'
 import type { PaletteScope } from './paletteMatters'
 
 function resolveBuildTarget(): string | undefined {
@@ -18,6 +19,7 @@ export const MAX_JUMP_MAILBOXES = 3
 export const MAX_CONTACT_HITS = 8
 export const CONTACT_FETCH_LIMIT = 16
 export const DEBOUNCE_MS = 250
+export const MAX_SETTINGS_HITS = 4
 
 const CJK_RATIO_THRESHOLD = 0.4
 const CJK_RE = /[一-鿿㐀-䶿豈-﫿぀-ヿ]/g
@@ -36,7 +38,19 @@ export const FIXED_FACETS: ReadonlyArray<{ token: string; labelKey: string }> = 
   { token: 'has:attachment', labelKey: 'palette.facet.hasAttachment' }
 ]
 
-export type Group = 'jump' | 'matter' | 'contact' | 'library' | 'ai' | 'email' | 'actions'
+/** 可以单独出错、单独重试的几路搜索。 */
+export type PaletteProvider = 'matter' | 'contact' | 'library' | 'email'
+
+export type Group =
+  | PaletteProvider
+  | 'jump'
+  | 'recall'
+  | 'command'
+  | 'ai'
+  | 'settings'
+  | 'actions'
+  /** 页面登记的命令，一次登记一组。 */
+  | `context:${string}`
 
 export interface JumpRow {
   id: string
@@ -47,23 +61,62 @@ export interface JumpRow {
   run(): void
 }
 
+export interface ContextGroup {
+  group: Group
+  title: string
+  commands: readonly PaletteCommand[]
+}
+
+/** 最近搜索、已保存的搜索。 */
+export interface RecallRow {
+  id: string
+  kind: 'history' | 'saved'
+  label: string
+  run(): void
+  remove(): void
+}
+
+export interface SettingsRow {
+  id: string
+  label: string
+  tabLabel: string
+  run(): void
+}
+
 export interface ActionRow {
   id: string
   icon: React.ReactNode
   label: string
   meta: string
-  iconTone: 'ok' | 'info' | 'coral'
-  disabled?: boolean
-  soon?: boolean
-  run(): Promise<void>
+  iconTone: 'ok' | 'info'
+  run(): void
 }
 
 export interface FlatEntry {
+  /** 在整个面板里唯一。高亮按它跟随，结果刷新后不会落到别的行上。 */
+  id: string
   group: Group
-  indexInGroup: number
-  disabled?: boolean
   isAiEntry?: boolean
+  /** 只有没有别的行可选时，才默认高亮它。 */
+  lowPriority?: boolean
+  /** 还是上一次查询的结果，当前查询的还没到。 */
+  stale?: boolean
   run(): void | Promise<void>
+  /** ⌘⌫ 删除这一行。 */
+  remove?(): void
+}
+
+/** 没有用方向键或鼠标选过时，高亮停在哪一行；没有可选的行时返回 -1。 */
+export function defaultHighlight(flat: readonly FlatEntry[]): number {
+  const pick = (match: (entry: FlatEntry) => boolean): number => flat.findIndex(match)
+  for (const index of [
+    pick((entry) => entry.group === 'ai'),
+    pick((entry) => !entry.isAiEntry && !entry.lowPriority),
+    pick((entry) => !entry.isAiEntry)
+  ]) {
+    if (index >= 0) return index
+  }
+  return flat.length > 0 ? 0 : -1
 }
 
 export interface ScopeItem {

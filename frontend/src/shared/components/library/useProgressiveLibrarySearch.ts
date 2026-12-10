@@ -27,6 +27,7 @@ export interface ProgressiveLibrarySearchResult {
   isPlaceholderData: boolean
   isError: boolean
   error: unknown
+  refetch: () => Promise<unknown>
 }
 
 export function useProgressiveLibrarySearch({
@@ -69,6 +70,7 @@ export function useProgressiveLibrarySearch({
     isEnhancing: stage2Enabled && stage2.isFetching && stage2.data === undefined,
     isPlaceholderData: stage1.isPlaceholderData && !hasStage2,
     isError: stage1.isError,
-    error: stage1.error
+    error: stage1.error,
+    refetch: stage1.refetch
   }
 }

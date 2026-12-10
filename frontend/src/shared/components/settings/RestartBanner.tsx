@@ -23,101 +23,17 @@ import { AlertTriangle, Loader2, X } from 'lucide-react'
 import { Button } from '@shared/components/ui/button'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { useRestartStore } from '@shared/state/restart'
-import { toastError, toastSuccess } from '@shared/state/toast'
-
-const STATUS_PROBE_DELAY_MS = 1500
-const STATUS_PROBE_TIMEOUT_MS = 5000
+import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 
 export function RestartBanner(): React.ReactElement | null {
   const { t } = useTranslation()
   const required = useRestartStore((s) => s.required)
   const changedKeys = useRestartStore((s) => s.changedKeys)
   const restarting = useRestartStore((s) => s.restarting)
-  const setRestarting = useRestartStore((s) => s.setRestarting)
-  const setRestartError = useRestartStore((s) => s.setRestartError)
-  const setLastRestartAt = useRestartStore((s) => s.setLastRestartAt)
   const clearRestart = useRestartStore((s) => s.clearRestart)
   const api = useMailApi()
 
   if (!required) return null
-
-  async function performRestart(): Promise<void> {
-    setRestarting(true)
-    setRestartError(null)
-    try {
-      const result = await api.services.restart('mail-sync')
-      if (result.ok) {
-        // serve-api 同样读一份 pydantic .env 配置（例如 MEMORY_CAPTURE_MODEL 等），
-        // 同步 best-effort 重启之；dev 模式下 serve-api 若未挂 pm2，失败不阻断。
-        await api.services.restart('serve-api').catch(() => null)
-        setLastRestartAt(Date.now())
-        // Give pm2 a moment to bring the Python process back up before we
-        // ask for status. Without the delay the jlist read often returns
-        // 'stopping' for the entry that's mid-restart.
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, STATUS_PROBE_DELAY_MS)
-        })
-        const statusList = await Promise.race([
-          api.services.status(),
-          new Promise<null>((resolve) => {
-            setTimeout(() => resolve(null), STATUS_PROBE_TIMEOUT_MS)
-          })
-        ])
-        if (statusList === null) {
-          // status probe didn't return — surface a softer warning and still
-          // clear the restart-required flag (the restart itself succeeded
-          // exit=0, the probe just couldn't confirm).
-          toastSuccess(
-            t('settings.restart.success', { defaultValue: '重启已触发' }),
-            t('settings.restart.statusProbeSlow', {
-              defaultValue: '服务状态确认超时, 请稍后在状态栏复核'
-            })
-          )
-          clearRestart()
-          return
-        }
-        const mailSync = statusList.find((s) => s.name === 'mail-sync')
-        if (mailSync?.state === 'online') {
-          toastSuccess(t('settings.restart.success', { defaultValue: '服务已重启' }))
-          clearRestart()
-        } else {
-          const stateLabel = mailSync?.state ?? 'unknown'
-          toastError(
-            t('settings.restart.failed', { defaultValue: '重启验证失败' }),
-            t('settings.restart.notOnline', {
-              defaultValue: `mail-sync 当前状态: ${stateLabel}`,
-              state: stateLabel
-            })
-          )
-          setRestartError(`state=${stateLabel}`)
-        }
-      } else if (result.error?.code === 'E_PM2_NOT_FOUND') {
-        toastError(
-          t('settings.restart.pm2NotFound', { defaultValue: 'pm2 未找到' }),
-          result.error.fallbackCommand ??
-            t('settings.restart.pm2NotFoundHint', {
-              defaultValue: '请在终端运行: pm2 restart mail-sync'
-            })
-        )
-        setRestartError(result.error.message)
-      } else {
-        const message = result.error?.message ?? result.stderr ?? 'unknown'
-        toastError(
-          t('settings.restart.failed', { defaultValue: '重启失败' }),
-          message.length > 200 ? message.slice(0, 200) + '…' : message
-        )
-        setRestartError(message)
-      }
-    } catch (err) {
-      const message = errorMessage(err)
-      toastError(t('settings.restart.failed', { defaultValue: '重启失败' }), message)
-      setRestartError(message)
-    } finally {
-      setRestarting(false)
-    }
-  }
 
   // First three keys go into the banner text; "+ N more" carries the
   // tail count to keep the banner one-line on a normal-width window.
@@ -170,7 +86,7 @@ export function RestartBanner(): React.ReactElement | null {
         </div>
         <Button
           size="sm"
-          onClick={() => void performRestart()}
+          onClick={() => void restartBackendServices(api, t)}
           disabled={restarting}
           // Button default variant 用 `text-accent-fg`, dark theme 下解析为
           // near-black (15 16 21), 在 coral 背景上视觉读起来"深字深底".

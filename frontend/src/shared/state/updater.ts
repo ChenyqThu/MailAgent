@@ -36,4 +36,17 @@ export function setUpdaterStatus(next: UpdaterStatus): void {
   useUpdaterStore.getState().setStatus(next)
 }
 
+/** 状态对应的文案键。三个状态的键名和状态串不同，直接拼会把原始状态串显示出来。 */
+export function updaterStateLabelKey(state: UpdaterState): string {
+  const name =
+    state === 'not-available'
+      ? 'upToDate'
+      : state === 'downloaded'
+        ? 'readyToInstall'
+        : state === 'dev-disabled'
+          ? 'devDisabled'
+          : state
+  return `settings.update.${name}`
+}
+
 export type { UpdaterState, UpdaterStatus }

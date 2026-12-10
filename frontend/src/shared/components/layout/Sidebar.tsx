@@ -100,7 +100,8 @@ function buildSyncDot(
       label = t(
         sseState === 'connecting' ? 'statusbar.sync.connecting' : 'statusbar.sync.reconnecting'
       )
-      tooltip = sseState === 'connecting' ? t('statusbar.sync.tooltipConnected') : tooltipFallback
+      tooltip =
+        sseState === 'connecting' ? t('statusbar.sync.tooltipConnecting') : tooltipFallback
       break
     case 'disconnected':
       dotClass = 'bg-fail'
@@ -119,7 +120,7 @@ function buildSyncDot(
     default:
       dotClass = 'bg-ink-fg-3'
       label = t('statusbar.sync.idle')
-      tooltip = t('statusbar.sync.tooltipDisabled')
+      tooltip = t('statusbar.sync.tooltipIdle')
       break
   }
   return { dotClass, title: `${t('statusbar.sync.label')} · ${label} · ${tooltip}` }

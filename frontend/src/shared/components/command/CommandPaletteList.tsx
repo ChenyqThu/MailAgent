@@ -1,29 +1,31 @@
-import type React from 'react'
+import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bookmark, Clock, Loader2, Search as SearchIcon, Sparkles, Trash2, X } from 'lucide-react'
+import {
+  Bookmark,
+  Clock,
+  Loader2,
+  Search as SearchIcon,
+  Settings,
+  Sparkles,
+  Trash2,
+  X
+} from 'lucide-react'
 import { cn } from '@shared/lib/cn'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import type { SearchAgentPhase, SearchHit } from '@shared/api/types'
-import type { Matter } from '@shared/api/types/matter'
-import type { ContactRowDto } from '@shared/api/types/contact'
-import type { SavedSearch } from '@shared/state/search-history'
-import type { LibrarySearchHit } from '@shared/api/types/library'
+import type { PaletteCommand } from '@shared/state/command-context'
 import { EmailHitRow } from './EmailHitRow'
 import { LibraryHitRow, LibrarySearchWarnings } from './LibraryHitRow'
 import { MatterHitRow } from './MatterHitRow'
 import { PersonHitRow } from './PersonHitRow'
 import { PaletteThinkingPhrases } from './PaletteThinkingPhrases'
-import {
-  lookupMattersForEmail,
-  type PaletteScope,
-  type PaletteScopeVisibility
-} from './paletteMatters'
-import {
-  type ActionRow,
-  IS_WEB,
-  type JumpRow,
-  SEARCH_SYNTAX_HINTS
-} from './commandPaletteTypes'
+import { EmailSearchFailedTile, ProviderFailedRow } from './PaletteSearchFailed'
+import { lookupMattersForEmail, type PaletteScope } from './paletteMatters'
+import { type Group, IS_WEB, SEARCH_SYNTAX_HINTS } from './commandPaletteTypes'
+import type { UseCommandPaletteActionsResult } from './useCommandPaletteActions'
+import type { UseCommandPaletteSearchResult } from './useCommandPaletteSearch'
 
 interface GroupHeaderProps {
   title: string
@@ -57,83 +59,126 @@ function GroupHeader({ title, countLabel, subtitle, aside }: GroupHeaderProps): 
   )
 }
 
+const KBD_CLASS =
+  'text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none'
+
 function KbdHint({ keys, label }: { keys: string; label: string }): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
-      <kbd className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none">
-        {keys}
-      </kbd>
+      <Kbd keys={keys} className={KBD_CLASS} />
       <span className="normal-case">{label}</span>
     </span>
   )
 }
+
+/** 对象名、命令组这类会出现中文的组标题，不用等宽字。 */
+function TextGroupHeader({ title }: { title: string }): React.ReactElement {
+  return <h2 className="truncate px-5 py-1.5 text-aux text-ink-fg-2">{title}</h2>
+}
+
+/** 行尾提示，只在高亮的行显示。 */
+function RowHint({ keys = '↩', label }: { keys?: string; label: string }): React.ReactElement {
+  return (
+    <span className="pal-hint items-center gap-1.5 text-micro font-mono text-ink-fg-2 shrink-0">
+      <Kbd keys={keys} className={KBD_CLASS} />
+      <span>{label}</span>
+    </span>
+  )
+}
+
+function optionProps(idx: number, highlight: number): React.ComponentProps<'li'> & {
+  'data-flat-idx': number
+} {
+  const selected = idx === highlight
+  return {
+    role: 'option',
+    id: `palette-opt-${idx}`,
+    'data-flat-idx': idx,
+    'aria-selected': selected,
+    className: cn('pal-row', selected && 'is-selected')
+  }
+}
+
+function CommandRows({
+  commands,
+  start,
+  highlight
+}: {
+  commands: readonly PaletteCommand[]
+  start: number
+  highlight: number
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <div className="px-3 space-y-px">
+      {commands.map((command, i) => {
+        const Icon = command.icon
+        const shortcut = command.shortcut && shortcutDisplay(command.shortcut)
+        return (
+          <li
+            key={command.id}
+            {...optionProps(start + i, highlight)}
+            onClick={() => void command.run()}
+          >
+            <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
+              {Icon && <Icon size={14} strokeWidth={1.75} />}
+            </span>
+            <span className="text-body flex-1 truncate text-ink-fg">{command.label}</span>
+            <RowHint label={t('palette.kbd.run')} />
+            {shortcut && <kbd className={cn(KBD_CLASS, 'shrink-0')}>{shortcut}</kbd>}
+          </li>
+        )
+      })}
+    </div>
+  )
+}
+
+/** 高亮跟随真实的鼠标移动（CommandPalette 的 onPointerMove），行自己的移入事件不用。 */
+const ignoreRowEnter = (): void => {}
 
 function FooterDot(): React.ReactElement {
   return <span className="text-ink-fg-3">·</span>
 }
 
 export interface CommandPaletteListProps {
-  hasQuery: boolean
+  search: UseCommandPaletteSearchResult
+  actions: UseCommandPaletteActionsResult
   scope: PaletteScope
-  scopeVisibility: PaletteScopeVisibility
-  highlight: number
-  setHighlight: React.Dispatch<React.SetStateAction<number>>
-  queryTerms: string[]
-  jumpItems: JumpRow[]
-  mattersEnabled: boolean
-  visibleMatterHits: Matter[]
-  isSearchingMatters: boolean
-  contactsEnabled: boolean
-  visibleContactHits: ContactRowDto[]
-  contactOverflow: number
-  isSearchingContacts: boolean
-  libraryHits: Array<LibrarySearchHit & { id: number }>
-  libraryWarnings: string[]
-  isSearchingLibrary: boolean
-  history: string[]
-  savedSearches: SavedSearch[]
+  focusInput: () => void
   clearHistory: () => void
-  removeHistory: (q: string) => void
-  removeSaved: (id: string) => void
-  runStoredQuery: (q: string) => void
   aiSearching: boolean
   aiPhase: SearchAgentPhase
   aiPhaseDetail: string | null
   aiSummary: string | null
   aiHits: SearchHit[]
   showAiEmpty: boolean
-  switchToPlainSearch: () => void
-  onRunAiSearch: () => void
   showEmailGroup: boolean
   countLabel: string
-  isSearching: boolean
   lastLatencyMs: number | null
-  hasHits: boolean
-  dedupedHits: SearchHit[]
-  hitsLength: number
-  totalIndexed: number | null
-  lookupMattersData?: Parameters<typeof lookupMattersForEmail>[0]
-  actionItems: ActionRow[]
-  actionRunning: string | null
-  activateMatter: (matter: Matter) => void
-  activateContact: (contact: ContactRowDto) => void
-  activateLibraryFile: (fileId: number) => void
-  activateHit: (hit: SearchHit) => void
 }
 
-export function CommandPaletteList(props: CommandPaletteListProps): React.ReactElement {
+export function CommandPaletteList({
+  search,
+  actions,
+  scope,
+  focusInput,
+  clearHistory,
+  aiSearching,
+  aiPhase,
+  aiPhaseDetail,
+  aiSummary,
+  aiHits,
+  showAiEmpty,
+  showEmailGroup,
+  countLabel,
+  lastLatencyMs
+}: CommandPaletteListProps): React.ReactElement {
   const { t } = useTranslation()
   const syntaxLabelCls = useCjkMonoSwap('text-micro uppercase tracking-wide', 'text-aux')
-  const soonBadgeCls = useCjkMonoSwap('text-micro font-mono uppercase tracking-wide', 'text-aux')
-  const runningCls = useCjkMonoSwap('text-meta font-mono', 'text-aux')
   const {
     hasQuery,
-    scope,
     scopeVisibility,
-    highlight,
-    setHighlight,
     queryTerms,
-    jumpItems,
     mattersEnabled,
     visibleMatterHits,
     isSearchingMatters,
@@ -144,51 +189,40 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
     libraryHits,
     libraryWarnings,
     isSearchingLibrary,
-    history,
-    savedSearches,
-    clearHistory,
-    removeHistory,
-    removeSaved,
-    runStoredQuery,
-    aiSearching,
-    aiPhase,
-    aiPhaseDetail,
-    aiSummary,
-    aiHits,
-    showAiEmpty,
-    switchToPlainSearch,
-    onRunAiSearch,
-    showEmailGroup,
-    countLabel,
     isSearching,
-    lastLatencyMs,
-    hasHits,
     dedupedHits,
-    hitsLength,
     totalIndexed,
-    lookupMattersData,
+    failed,
+    matterLookupData: lookupMattersData
+  } = search
+  const {
+    contextGroups,
+    jumpItems,
+    recallItems,
+    commandItems,
+    settingsItems,
     actionItems,
-    actionRunning,
+    flat,
+    highlight,
+    retry,
     activateMatter,
     activateContact,
     activateLibraryFile,
-    activateHit
-  } = props
+    activateHit,
+    switchToPlainSearch
+  } = actions
+  const hasHits = dedupedHits.length > 0
 
-  let cursor = 0
-  const jumpStartIdx = cursor
-  cursor += scopeVisibility.showNonProviderGroups ? jumpItems.length : 0
-  const matterStartIdx = cursor
-  cursor += scopeVisibility.showMatter ? visibleMatterHits.length : 0
-  const contactStartIdx = cursor
-  cursor += scopeVisibility.showContact ? visibleContactHits.length : 0
-  const libraryStartIdx = cursor
-  cursor += scopeVisibility.showLibrary ? libraryHits.length : 0
-  const aiStartIdx = cursor
-  cursor += scopeVisibility.showEmail ? aiHits.length : 0
-  const emailStartIdx = cursor
-  cursor += scopeVisibility.showEmail ? dedupedHits.length : 0
-  const actionStartIdx = cursor
+  const startOf = (group: Group): number => flat.findIndex((entry) => entry.group === group)
+  const jumpStartIdx = startOf('jump')
+  const recallStartIdx = startOf('recall')
+  const settingsStartIdx = startOf('settings')
+  const matterStartIdx = startOf('matter')
+  const contactStartIdx = startOf('contact')
+  const libraryStartIdx = startOf('library')
+  const aiStartIdx = startOf('ai')
+  const emailStartIdx = startOf('email')
+  const actionStartIdx = startOf('actions')
 
   return (
     <>
@@ -198,50 +232,163 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
         aria-label={t('palette.aria.list')}
         className="flex-1 overflow-y-auto scrollbar-thin py-2"
       >
-        {scopeVisibility.showNonProviderGroups && jumpItems.length > 0 && (
+        {scopeVisibility.showNonProviderGroups && (
           <>
-            <GroupHeader title="Jump" countLabel={String(jumpItems.length)} />
-            <div className="px-3 space-y-px">
-              {jumpItems.map((j, i) => {
-                const idx = jumpStartIdx + i
-                const selected = idx === highlight
-                return (
-                  <li
-                    key={j.id}
-                    role="option"
-                    id={`palette-opt-${idx}`}
-                    data-flat-idx={idx}
-                    aria-selected={selected}
-                    onMouseEnter={() => setHighlight(idx)}
-                    onClick={j.isAiEntry ? onRunAiSearch : j.run}
-                    className={cn('pal-row', selected && 'is-selected')}
-                  >
-                    <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
-                      {j.icon}
-                    </span>
-                    {j.label}
-                    {j.aside && <span className="shrink-0 mr-2">{j.aside}</span>}
-                    <span className="pal-hint items-center gap-1.5 text-micro font-mono text-ink-fg-2 shrink-0">
-                      <kbd className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none">
-                        {j.isAiEntry ? '⌘⏎' : '⏎'}
-                      </kbd>
-                      <span>{j.isAiEntry ? t('palette.kbd.aiSearch') : t('palette.kbd.open')}</span>
-                    </span>
-                  </li>
-                )
-              })}
-            </div>
+            {contextGroups.map(({ group, title, commands }) => (
+              <React.Fragment key={group}>
+                <TextGroupHeader title={title} />
+                <CommandRows commands={commands} start={startOf(group)} highlight={highlight} />
+              </React.Fragment>
+            ))}
+
+            {jumpItems.length > 0 && (
+              <>
+                <GroupHeader title="Jump" countLabel={String(jumpItems.length)} />
+                <div className="px-3 space-y-px">
+                  {jumpItems.map((j, i) => (
+                    <li
+                      key={j.id}
+                      {...optionProps(jumpStartIdx + i, highlight)}
+                      onClick={j.isAiEntry ? () => void actions.runAiSearch() : j.run}
+                    >
+                      <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
+                        {j.icon}
+                      </span>
+                      {j.label}
+                      {j.aside && <span className="shrink-0 mr-2">{j.aside}</span>}
+                      <RowHint
+                        label={j.isAiEntry ? t('palette.kbd.aiSearch') : t('palette.kbd.open')}
+                      />
+                    </li>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {commandItems.length > 0 && (
+              <>
+                <TextGroupHeader title={t('palette.commands.title')} />
+                <CommandRows
+                  commands={commandItems}
+                  start={startOf('command')}
+                  highlight={highlight}
+                />
+              </>
+            )}
+
+            {(['history', 'saved'] as const).map((kind) => {
+              const rows = recallItems.filter((row) => row.kind === kind)
+              if (rows.length === 0) return null
+              const isHistory = kind === 'history'
+              const Icon = isHistory ? Clock : Bookmark
+              const RemoveIcon = isHistory ? X : Trash2
+              const removeLabel = t(isHistory ? 'palette.history.remove' : 'palette.saved.remove')
+              return (
+                <React.Fragment key={kind}>
+                  <GroupHeader
+                    title={isHistory ? 'Recent' : 'Saved'}
+                    countLabel={String(rows.length)}
+                    aside={
+                      isHistory ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearHistory()
+                            focusInput()
+                          }}
+                          className="text-aux text-ink-fg-3 hover:text-ink-fg transition normal-case tracking-normal"
+                        >
+                          {t('palette.history.clear')}
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                  <div className="px-3 space-y-px">
+                    {rows.map((row) => {
+                      const idx = recallStartIdx + recallItems.indexOf(row)
+                      const selected = idx === highlight
+                      return (
+                        <div
+                          key={row.id}
+                          data-flat-idx={idx}
+                          className={cn('pal-row group', selected && 'is-selected')}
+                        >
+                          <button
+                            type="button"
+                            role="option"
+                            id={`palette-opt-${idx}`}
+                            aria-selected={selected}
+                            onClick={row.run}
+                            // 点击范围铺满整行；移除按钮在它上面。
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left after:absolute after:inset-0"
+                          >
+                            <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
+                              <Icon size={14} strokeWidth={1.75} />
+                            </span>
+                            <span className="text-body flex-1 truncate text-ink-fg-1">
+                              {row.label}
+                            </span>
+                          </button>
+                          <RowHint keys="⌘⌫" label={t('palette.kbd.remove')} />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              row.remove()
+                              focusInput()
+                            }}
+                            title={removeLabel}
+                            aria-label={removeLabel}
+                            className={cn(
+                              'relative z-10 text-ink-fg-3 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0',
+                              !selected &&
+                                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                            )}
+                          >
+                            <RemoveIcon size={12} strokeWidth={2} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </React.Fragment>
+              )
+            })}
+
+            {settingsItems.length > 0 && (
+              <>
+                <TextGroupHeader title={t('palette.settings.title')} />
+                <div className="px-3 space-y-px">
+                  {settingsItems.map((row, i) => (
+                    <li
+                      key={row.id}
+                      {...optionProps(settingsStartIdx + i, highlight)}
+                      onClick={row.run}
+                    >
+                      <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
+                        <Settings size={14} strokeWidth={1.75} />
+                      </span>
+                      <span className="text-body flex-1 truncate">
+                        <span className="text-ink-fg font-medium">{row.label}</span>
+                        <span className="text-ink-fg-3 mx-1">·</span>
+                        <span className="text-ink-fg-2">{row.tabLabel}</span>
+                      </span>
+                      <RowHint label={t('palette.kbd.open')} />
+                    </li>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
 
         {mattersEnabled &&
         scopeVisibility.showMatter &&
         hasQuery &&
-        (visibleMatterHits.length > 0 || scope === 'matter') ? (
+        (visibleMatterHits.length > 0 || scope === 'matter' || failed.matter) ? (
           <>
             <GroupHeader
               title={t('palette.matters.title')}
-              countLabel={String(visibleMatterHits.length)}
+              countLabel={failed.matter ? undefined : String(visibleMatterHits.length)}
               aside={
                 isSearchingMatters ? (
                   <>
@@ -256,7 +403,13 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                 ) : undefined
               }
             />
-            {visibleMatterHits.length > 0 ? (
+            {failed.matter ? (
+              <ProviderFailedRow
+                flatIdx={matterStartIdx}
+                selected={matterStartIdx === highlight}
+                onRetry={() => retry('matter')}
+              />
+            ) : visibleMatterHits.length > 0 ? (
               <div className="space-y-px px-3">
                 {visibleMatterHits.map((matter, index) => {
                   const idx = matterStartIdx + index
@@ -266,7 +419,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                       matter={matter}
                       flatIdx={idx}
                       selected={idx === highlight}
-                      setHighlight={setHighlight}
+                      setHighlight={ignoreRowEnter}
                       queryTerms={queryTerms}
                       onActivate={() => activateMatter(matter)}
                     />
@@ -308,11 +461,11 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
         {contactsEnabled &&
         scopeVisibility.showContact &&
         hasQuery &&
-        (visibleContactHits.length > 0 || scope === 'contact') ? (
+        (visibleContactHits.length > 0 || scope === 'contact' || failed.contact) ? (
           <>
             <GroupHeader
               title={t('palette.contacts.title')}
-              countLabel={String(visibleContactHits.length)}
+              countLabel={failed.contact ? undefined : String(visibleContactHits.length)}
               aside={
                 isSearchingContacts ? (
                   <>
@@ -327,7 +480,13 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                 ) : undefined
               }
             />
-            {visibleContactHits.length > 0 ? (
+            {failed.contact ? (
+              <ProviderFailedRow
+                flatIdx={contactStartIdx}
+                selected={contactStartIdx === highlight}
+                onRetry={() => retry('contact')}
+              />
+            ) : visibleContactHits.length > 0 ? (
               <>
                 <div className="space-y-px px-3">
                   {visibleContactHits.map((contact, index) => {
@@ -338,7 +497,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                         contact={contact}
                         flatIdx={idx}
                         selected={idx === highlight}
-                        setHighlight={setHighlight}
+                        setHighlight={ignoreRowEnter}
                         queryTerms={queryTerms}
                         onActivate={() => activateContact(contact)}
                       />
@@ -386,11 +545,14 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
         {!IS_WEB &&
         scopeVisibility.showLibrary &&
         hasQuery &&
-        (libraryHits.length > 0 || libraryWarnings.length > 0 || scope === 'library') ? (
+        (libraryHits.length > 0 ||
+          libraryWarnings.length > 0 ||
+          scope === 'library' ||
+          failed.library) ? (
           <>
             <GroupHeader
               title={t('library.search.groupTitle')}
-              countLabel={String(libraryHits.length)}
+              countLabel={failed.library ? undefined : String(libraryHits.length)}
               aside={
                 isSearchingLibrary ? (
                   <>
@@ -406,7 +568,13 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
               }
             />
             <LibrarySearchWarnings warnings={libraryWarnings} className="px-5 pb-1 pt-0.5" />
-            {libraryHits.length > 0 ? (
+            {failed.library ? (
+              <ProviderFailedRow
+                flatIdx={libraryStartIdx}
+                selected={libraryStartIdx === highlight}
+                onRetry={() => retry('library')}
+              />
+            ) : libraryHits.length > 0 ? (
               <div className="space-y-px px-3">
                 {libraryHits.map((file, index) => {
                   const idx = libraryStartIdx + index
@@ -416,7 +584,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                       hit={file}
                       flatIdx={idx}
                       selected={idx === highlight}
-                      setHighlight={setHighlight}
+                      setHighlight={ignoreRowEnter}
                       queryTerms={queryTerms}
                       onActivate={() => activateLibraryFile(file.id)}
                     />
@@ -455,85 +623,6 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
           </>
         ) : null}
 
-        {!hasQuery && (history.length > 0 || savedSearches.length > 0) && (
-          <>
-            {history.length > 0 && (
-              <>
-                <GroupHeader
-                  title="Recent"
-                  countLabel={String(history.length)}
-                  aside={
-                    <button
-                      type="button"
-                      onClick={clearHistory}
-                      className="text-aux text-ink-fg-3 hover:text-ink-fg transition normal-case tracking-normal"
-                    >
-                      {t('palette.history.clear')}
-                    </button>
-                  }
-                />
-                <div className="px-3 space-y-px">
-                  {history.map((h) => (
-                    <div
-                      key={`hist-${h}`}
-                      className="pal-row group"
-                      onClick={() => runStoredQuery(h)}
-                    >
-                      <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
-                        <Clock size={14} strokeWidth={1.75} />
-                      </span>
-                      <span className="text-body flex-1 truncate text-ink-fg-1">{h}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          removeHistory(h)
-                        }}
-                        title={t('palette.history.remove')}
-                        aria-label={t('palette.history.remove')}
-                        className="opacity-0 group-hover:opacity-100 text-ink-fg-3 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
-                      >
-                        <X size={12} strokeWidth={2} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-            {savedSearches.length > 0 && (
-              <>
-                <GroupHeader title="Saved" countLabel={String(savedSearches.length)} />
-                <div className="px-3 space-y-px">
-                  {savedSearches.map((s) => (
-                    <div
-                      key={`saved-${s.id}`}
-                      className="pal-row group"
-                      onClick={() => runStoredQuery(s.query)}
-                    >
-                      <span className="w-5 h-5 grid place-items-center text-ink-fg-2 shrink-0">
-                        <Bookmark size={14} strokeWidth={1.75} />
-                      </span>
-                      <span className="text-body flex-1 truncate text-ink-fg-1">{s.name}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          removeSaved(s.id)
-                        }}
-                        title={t('palette.saved.remove')}
-                        aria-label={t('palette.saved.remove')}
-                        className="opacity-0 group-hover:opacity-100 text-ink-fg-3 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
-                      >
-                        <Trash2 size={12} strokeWidth={2} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </>
-        )}
-
         {scopeVisibility.showEmail && (aiSearching || aiHits.length > 0 || showAiEmpty) && (
           <>
             <GroupHeader
@@ -570,7 +659,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                       hit={h}
                       flatIdx={idx}
                       selected={selected}
-                      setHighlight={setHighlight}
+                      setHighlight={ignoreRowEnter}
                       queryTerms={queryTerms}
                       onActivate={() => activateHit(h)}
                       matterLinks={
@@ -611,7 +700,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
           <>
             <GroupHeader
               title="Email"
-              countLabel={countLabel}
+              countLabel={failed.email ? undefined : countLabel}
               aside={
                 isSearching ? (
                   <>
@@ -623,21 +712,18 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                     />
                     <span>{t('palette.searching')}</span>
                   </>
-                ) : (
-                  <>
-                    <span className="w-1 h-1 rounded-full bg-ok" aria-hidden />
-                    <span>{t('palette.footer.fts5Healthy')}</span>
-                    {lastLatencyMs !== null && (
-                      <>
-                        <FooterDot />
-                        <span className="tabular-nums">{lastLatencyMs}ms</span>
-                      </>
-                    )}
-                  </>
-                )
+                ) : undefined
               }
             />
-            {hasHits ? (
+            {failed.email ? (
+              <div className="px-5">
+                <EmailSearchFailedTile
+                  flatIdx={emailStartIdx}
+                  selected={emailStartIdx === highlight}
+                  onRetry={() => retry('email')}
+                />
+              </div>
+            ) : hasHits ? (
               <div className="px-3 space-y-px">
                 {dedupedHits.map((h, i) => {
                   const idx = emailStartIdx + i
@@ -648,7 +734,7 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
                       hit={h}
                       flatIdx={idx}
                       selected={selected}
-                      setHighlight={setHighlight}
+                      setHighlight={ignoreRowEnter}
                       queryTerms={queryTerms}
                       onActivate={() => activateHit(h)}
                       matterLinks={
@@ -714,67 +800,27 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
           <>
             <GroupHeader
               title="AI Actions"
-              subtitle={t('palette.actions.subtitle', { n: hitsLength })}
-              aside={
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-ok" aria-hidden />
-                  <span>{t('palette.actions.aside')}</span>
-                </>
-              }
+              subtitle={t('palette.actions.subtitle', { n: dedupedHits.length })}
+              aside={<span>{t('palette.actions.aside')}</span>}
             />
             <div className="px-3 space-y-px pb-1">
-              {actionItems.map((a, i) => {
-                const idx = actionStartIdx + i
-                const selected = idx === highlight
-                const isRunning = actionRunning === a.id
-                const disabled = a.disabled || isRunning
-                return (
-                  <li
-                    key={a.id}
-                    role="option"
-                    id={`palette-opt-${idx}`}
-                    data-flat-idx={idx}
-                    aria-selected={selected}
-                    aria-disabled={disabled || undefined}
-                    onMouseEnter={() => setHighlight(idx)}
-                    onClick={disabled ? undefined : () => void a.run()}
-                    className={cn('pal-row', selected && 'is-selected')}
+              {actionItems.map((a, i) => (
+                <li key={a.id} {...optionProps(actionStartIdx + i, highlight)} onClick={a.run}>
+                  <span
+                    className={cn(
+                      'w-5 h-5 grid place-items-center shrink-0',
+                      a.iconTone === 'ok' ? 'text-ok' : 'text-info'
+                    )}
                   >
-                    <span
-                      className={cn(
-                        'w-5 h-5 grid place-items-center shrink-0',
-                        a.iconTone === 'ok' && 'text-ok',
-                        a.iconTone === 'info' && 'text-info',
-                        a.iconTone === 'coral' && 'text-coral'
-                      )}
-                    >
-                      {a.icon}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-body text-ink-fg flex items-center gap-2">
-                        <span className="truncate">{a.label}</span>
-                        {a.soon && (
-                          <span className={cn(soonBadgeCls, 'px-1.5 py-0.5 rounded text-ink-fg-2 bg-ink-fg/[0.06] border border-ink-border-soft shrink-0')}>
-                            {t('palette.actions.soon')}
-                          </span>
-                        )}
-                        {isRunning && (
-                          <span className={cn(runningCls, 'text-ink-fg-3 animate-pulse motion-reduce:animate-none')}>
-                            {t('palette.actions.running')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-meta text-ink-fg-2 truncate mt-0.5">{a.meta}</div>
-                    </div>
-                    <span className="pal-hint items-center gap-1.5 text-micro font-mono text-ink-fg-2 shrink-0">
-                      <kbd className="text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none">
-                        ⏎
-                      </kbd>
-                      <span>{t('palette.kbd.run')}</span>
-                    </span>
-                  </li>
-                )
-              })}
+                    {a.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-body text-ink-fg truncate">{a.label}</div>
+                    <div className="text-meta text-ink-fg-2 truncate mt-0.5">{a.meta}</div>
+                  </div>
+                  <RowHint label={t('palette.kbd.run')} />
+                </li>
+              ))}
             </div>
           </>
         )}
@@ -785,31 +831,23 @@ export function CommandPaletteList(props: CommandPaletteListProps): React.ReactE
         <FooterDot />
         <KbdHint keys="⇥" label={t('palette.kbd.selectGroup')} />
         <FooterDot />
-        <KbdHint keys="⏎" label={t('palette.kbd.open')} />
-        <FooterDot />
-        <KbdHint
-          keys="⌘⏎"
-          label={IS_WEB ? t('palette.kbd.newWindow') : t('palette.kbd.aiSearch')}
-        />
+        <KbdHint keys="↩" label={t('palette.kbd.open')} />
+        {!IS_WEB && (
+          <>
+            <FooterDot />
+            <KbdHint keys="⌘↩" label={t('palette.kbd.aiSearch')} />
+          </>
+        )}
         <FooterDot />
         <KbdHint keys="esc" label={t('palette.kbd.dismiss')} />
 
         <span className="ml-auto flex items-center gap-2">
-          <span className="w-1 h-1 rounded-full bg-ok" aria-hidden />
-          <span>{t('palette.footer.fts5Healthy')}</span>
-          {lastLatencyMs !== null && (
-            <>
-              <FooterDot />
-              <span className="tabular-nums">{lastLatencyMs}ms</span>
-            </>
-          )}
+          {lastLatencyMs !== null && <span className="tabular-nums">{lastLatencyMs}ms</span>}
+          {lastLatencyMs !== null && totalIndexed !== null && <FooterDot />}
           {totalIndexed !== null && (
-            <>
-              <FooterDot />
-              <span className="tabular-nums">
-                {t('palette.email.countLabel', { n: hitsLength, total: totalIndexed })}
-              </span>
-            </>
+            <span className="tabular-nums">
+              {t('palette.email.countLabel', { n: search.hits.length, total: totalIndexed })}
+            </span>
           )}
         </span>
       </footer>

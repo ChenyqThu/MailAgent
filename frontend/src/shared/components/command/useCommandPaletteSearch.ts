@@ -30,7 +30,8 @@ import {
   DEBOUNCE_MS,
   IS_WEB,
   MAX_CONTACT_HITS,
-  MAX_EMAIL_HITS
+  MAX_EMAIL_HITS,
+  type PaletteProvider
 } from './commandPaletteTypes'
 
 export interface UseCommandPaletteSearchOptions {
@@ -66,6 +67,13 @@ export interface UseCommandPaletteSearchResult {
   libraryHits: Array<LibrarySearchHit & { id: number }>
   libraryWarnings: string[]
   isSearchingLibrary: boolean
+  /** 哪几路搜索失败了、没有结果可显示。 */
+  failed: Readonly<Record<PaletteProvider, boolean>>
+  /** 哪几路显示的还是上一次查询的结果。 */
+  stale: Readonly<Record<PaletteProvider, boolean>>
+  /** 当前查询还有结果没到。 */
+  isSettling: boolean
+  retryProvider: (provider: PaletteProvider) => void
   matterLookupData: MatterResourceLookupResponse | undefined
 }
 
@@ -87,10 +95,14 @@ export function useCommandPaletteSearch({
 
   const debouncedRaw = useDebouncedValue(query, DEBOUNCE_MS)
   // T3: CJK transform 统一到后端 smart 模式，前端只 trim。
-  const normalised = useMemo(() => debouncedRaw.trim(), [debouncedRaw])
+  // 清空输入立刻生效，不等防抖：空查询的那些行（命令、最近搜索）要和输入框同时出现。
+  const liveQuery = query.trim()
+  const normalised = liveQuery === '' ? '' : debouncedRaw.trim()
   const queryTerms = useMemo(() => extractTerms(debouncedRaw), [debouncedRaw])
   const hasQuery = normalised.length > 0
-  const scopeVisibility = useMemo(() => paletteScopeVisibility(scope), [scope])
+  // 没有查询词时范围按钮不显示，范围也就不该继续生效。
+  const effectiveScope = liveQuery === '' ? 'all' : scope
+  const scopeVisibility = useMemo(() => paletteScopeVisibility(effectiveScope), [effectiveScope])
 
   const mailboxesQ = useQuery({
     queryKey: qk.mailboxes(),
@@ -109,7 +121,11 @@ export function useCommandPaletteSearch({
     onMeasuredLatency
   })
 
-  const hits: SearchHit[] = useMemo(() => searchQ.data?.items ?? [], [searchQ.data?.items])
+  // 各路查询停用后仍保留上一次的数据，没有查询词时不能把它们当成结果。
+  const hits: SearchHit[] = useMemo(
+    () => (hasQuery ? (searchQ.data?.items ?? []) : []),
+    [hasQuery, searchQ.data?.items]
+  )
   const totalIndexed = searchQ.data?.total_indexed ?? null
   const parseWarnings: string[] = searchQ.isPlaceholderData
     ? []
@@ -153,8 +169,8 @@ export function useCommandPaletteSearch({
   })
   const matterHits: Matter[] = useMemo(() => mattersQ.data?.items ?? [], [mattersQ.data?.items])
   const visibleMatterHits = useMemo(
-    () => (mattersEnabled ? matterHits : []),
-    [mattersEnabled, matterHits]
+    () => (mattersEnabled && hasQuery ? matterHits : []),
+    [mattersEnabled, hasQuery, matterHits]
   )
   const isSearchingMatters = mattersQ.isFetching && hasQuery
 
@@ -179,8 +195,8 @@ export function useCommandPaletteSearch({
     [contactsQ.data?.items]
   )
   const visibleContactHits = useMemo(
-    () => (contactsEnabled ? contactHits : []),
-    [contactsEnabled, contactHits]
+    () => (contactsEnabled && hasQuery ? contactHits : []),
+    [contactsEnabled, hasQuery, contactHits]
   )
   const contactOverflow = Math.max(0, (contactsQ.data?.total ?? 0) - visibleContactHits.length)
   const isSearchingContacts = contactsQ.isFetching && hasQuery
@@ -194,12 +210,67 @@ export function useCommandPaletteSearch({
     queryKeyPrefix: ['library', 'palette-search']
   })
   const libraryHits = useMemo(
-    () => libraryAddressableHits(libraryQ.data?.hits ?? []),
-    [libraryQ.data?.hits]
+    () => (hasQuery ? libraryAddressableHits(libraryQ.data?.hits ?? []) : []),
+    [hasQuery, libraryQ.data?.hits]
   )
   const libraryWarnings: string[] =
     libraryQ.isPlaceholderData || IS_WEB ? [] : (libraryQ.data?.warnings ?? [])
   const isSearchingLibrary = (libraryQ.isFetching || libraryQ.isEnhancing) && hasQuery
+
+  const { refetch: refetchEmail } = searchQ
+  const { refetch: refetchMatters } = mattersQ
+  const { refetch: refetchContacts } = contactsQ
+  const { refetch: refetchLibrary } = libraryQ
+  const retryProvider = useCallback(
+    (provider: PaletteProvider): void => {
+      const refetch = {
+        email: refetchEmail,
+        matter: refetchMatters,
+        contact: refetchContacts,
+        library: refetchLibrary
+      }[provider]
+      void refetch()
+    },
+    [refetchEmail, refetchMatters, refetchContacts, refetchLibrary]
+  )
+
+  const emailFailed = hasQuery && searchQ.isError
+  const mattersFailed =
+    hasQuery && mattersEnabled && mattersQ.isError && mattersQ.data === undefined
+  const contactsFailed =
+    hasQuery && contactsEnabled && contactsQ.isError && contactsQ.data === undefined
+  const libraryFailed =
+    hasQuery && !IS_WEB && libraryQ.isError && libraryQ.data === undefined
+  const failed = useMemo(
+    () => ({
+      email: emailFailed,
+      matter: mattersFailed,
+      contact: contactsFailed,
+      library: libraryFailed
+    }),
+    [emailFailed, mattersFailed, contactsFailed, libraryFailed]
+  )
+
+  const behind = liveQuery !== normalised
+  const emailStale = behind || searchQ.isPlaceholderData
+  const mattersStale = behind || mattersQ.isPlaceholderData
+  const contactsStale = behind || contactsQ.isPlaceholderData
+  const libraryStale = behind || libraryQ.isPlaceholderData
+  const stale = useMemo(
+    () => ({
+      email: emailStale,
+      matter: mattersStale,
+      contact: contactsStale,
+      library: libraryStale
+    }),
+    [emailStale, mattersStale, contactsStale, libraryStale]
+  )
+  const isSettling =
+    liveQuery !== '' &&
+    (behind ||
+      [searchQ, mattersQ, contactsQ, libraryQ].some(
+        (q) => q.isFetching && (q.data === undefined || q.isPlaceholderData)
+      ))
 
   // G-B3 — record history on a settled successful search.
   useEffect(() => {
@@ -261,6 +332,10 @@ export function useCommandPaletteSearch({
     libraryHits,
     libraryWarnings,
     isSearchingLibrary,
+    failed,
+    stale,
+    isSettling,
+    retryProvider,
     matterLookupData: matterLookupQ.data
   }
 }

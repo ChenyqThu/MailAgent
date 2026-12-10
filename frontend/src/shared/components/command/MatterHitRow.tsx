@@ -11,6 +11,7 @@ import {
   MATTER_TONE_TEXT_CLASS
 } from '@shared/components/matters/matterVocab'
 import { cn } from '@shared/lib/cn'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 import { nextAction } from '@shared/lib/matterDerive'
 
@@ -100,9 +101,10 @@ export function MatterHitRow({
         ) : null}
       </div>
       <span className="pal-hint shrink-0 items-center gap-1.5 font-mono text-micro text-ink-fg-2">
-        <kbd className="rounded border border-ink-border bg-ink-fg/[0.06] px-1 py-px font-mono text-micro leading-none text-ink-fg-1">
-          ⏎
-        </kbd>
+        <Kbd
+          keys="↩"
+          className="rounded border border-ink-border bg-ink-fg/[0.06] px-1 py-px font-mono text-micro leading-none text-ink-fg-1"
+        />
         <span>{t('palette.kbd.open')}</span>
       </span>
     </li>

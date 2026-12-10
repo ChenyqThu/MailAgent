@@ -24,6 +24,9 @@ export interface ProgressiveEmailSearchResult {
   readonly isEnhancing: boolean
   readonly isPlaceholderData: boolean
   readonly isSuccess: boolean
+  /** 这次搜索失败，没有可显示的结果。后台增强那一步失败不算，仍显示第一步的结果。 */
+  readonly isError: boolean
+  readonly error: Error | null
   readonly refetch: () => Promise<unknown>
 }
 
@@ -82,6 +85,8 @@ export function useProgressiveEmailSearch({
     isEnhancing: stage2Enabled && stage2.isFetching && stage2.data === undefined,
     isPlaceholderData: stage1.isPlaceholderData && !hasStage2,
     isSuccess: stage1.isSuccess,
+    isError: stage1.isError && stage1.data === undefined,
+    error: stage1.error,
     refetch: stage1.refetch
   }
 }

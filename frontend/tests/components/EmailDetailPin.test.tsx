@@ -8,7 +8,7 @@
 // 点了没反应的死按钮。这里渲染真 EmailDetail、点真按钮，断言写请求发出去了。
 
 import { describe, expect, test, beforeEach, vi } from 'vitest'
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { EmailPinOpts } from '@shared/api/types/email'
@@ -72,6 +72,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '@shared/i18n'
+import { useCommandContext } from '@shared/state/command-context'
+import { closeCompose, openCompose } from '@shared/state/compose'
 import { usePinned } from '@shared/state/pinned'
 import { EmailDetail } from '../../src/shared/components/email/EmailDetail'
 
@@ -156,5 +158,41 @@ describe('邮件工具栏 — 线程跟进 Agent 一级入口已退役', () => {
     expect(
       container.querySelector(`button[aria-label="${i18n.t('toolbar.followupAgent')}"]`)
     ).toBeNull()
+  })
+})
+
+describe('⌘K — 当前邮件的命令', () => {
+  const labels = (): string[] =>
+    useCommandContext.getState().registrations.flatMap((r) => r.commands.map((c) => c.label))
+
+  test('邮件加载好才登记；切走后撤下', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const ui = (id: number | null): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EmailDetail internalId={id} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(101))
+    expect(labels()).toEqual([])
+    await waitForToolbar(document.body)
+    expect(labels()).toEqual(
+      expect.arrayContaining(['Reply', 'Reply all', 'Forward', 'Archive', 'Ask AI'])
+    )
+
+    // 下一封还没到之前，详情里显示的仍是上一封，这时不能有命令可执行。
+    emailGetSpy.mockImplementation(() => new Promise(() => {}))
+    rerender(ui(102))
+    await waitFor(() => expect(labels()).toEqual([]))
+  })
+
+  test('正在写回复时，不给会丢掉正文的命令', async () => {
+    await waitForToolbar(renderDetail(101))
+    act(() => openCompose(101, 'reply'))
+    for (const label of ['Reply', 'Reply all', 'Forward', 'Archive']) {
+      expect(labels()).not.toContain(label)
+    }
+    expect(labels()).toContain('Ask AI')
+    act(() => closeCompose())
+    expect(labels()).toContain('Reply all')
   })
 })

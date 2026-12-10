@@ -8,8 +8,12 @@ import { Search, X } from 'lucide-react'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 
-import { scrollToAnchorWhenReady } from './aiTabAnchors'
-import { searchSettingsItems, type SettingsSearchEntry } from './settingsSearchIndex'
+import { openSettingsEntry } from './openSettingsEntry'
+import {
+  searchSettingsItems,
+  settingsEntryTitle,
+  type SettingsSearchEntry
+} from './settingsSearchIndex'
 import { settingsTabLabelKey } from './settingsTabMeta'
 
 export interface SettingsSearchBarProps {
@@ -29,8 +33,8 @@ export function SettingsSearchBar({
   const [activeIndex, setActiveIndex] = React.useState(0)
 
   const results = React.useMemo(
-    () => searchSettingsItems(query, includeMatters).slice(0, 10),
-    [query, includeMatters]
+    () => searchSettingsItems(query, includeMatters, t).slice(0, 10),
+    [query, includeMatters, t]
   )
 
   const [prevQuery, setPrevQuery] = React.useState(query)
@@ -63,20 +67,12 @@ export function SettingsSearchBar({
 
   const selectEntry = React.useCallback(
     (entry: SettingsSearchEntry) => {
-      void navigate({
-        to: '/settings',
-        search: {
-          tab: entry.tab,
-          ...(entry.section ? { section: entry.section } : {}),
-          ...(entry.anchorId ? { anchor: entry.anchorId } : {})
-        }
-      })
       if (entry.anchorId) {
         window.dispatchEvent(
           new CustomEvent('mailagent:focus-anchor', { detail: { id: entry.anchorId } })
         )
-        scrollToAnchorWhenReady(entry.anchorId)
       }
+      openSettingsEntry(navigate, entry)
       setOpen(false)
       setQuery('')
       inputRef.current?.blur()
@@ -169,9 +165,7 @@ export function SettingsSearchBar({
           ) : (
             results.map((item, idx) => {
               const active = idx === activeIndex
-              const label = item.titleKey
-                ? t(item.titleKey, { defaultValue: item.title })
-                : item.title
+              const label = settingsEntryTitle(item, t)
               return (
                 <button
                   key={item.id}

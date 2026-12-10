@@ -6,7 +6,7 @@ import { Loader2, RefreshCw, Download, RotateCcw } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { errorMessage } from '@shared/lib/ipcErrors'
-import { useUpdaterStore } from '@shared/state/updater'
+import { updaterStateLabelKey, useUpdaterStore } from '@shared/state/updater'
 import { toastError } from '@shared/state/toast'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
 import { Button } from '@shared/components/ui/button'
@@ -107,24 +107,10 @@ function UpdaterSubsection(): React.ReactElement {
       await api.updater.quitAndInstall()
     })
 
-  // feat/auto-update re-review (codex, LOW) — map the states whose i18n key
-  // differs from the state string: not-available→upToDate, downloaded→readyToInstall,
-  // dev-disabled→devDisabled (i18n key is camelCase but the state string is
-  // hyphenated; without this the --dir/unpackaged graceful state renders the raw
-  // "dev-disabled" enum). 'downloaded' has no settings.update.downloaded key either.
-  const stateLabelKey = `settings.update.${
-    status.state === 'not-available'
-      ? 'upToDate'
-      : status.state === 'downloaded'
-        ? 'readyToInstall'
-        : status.state === 'dev-disabled'
-          ? 'devDisabled'
-          : status.state
-  }`
   // 这些状态串含 ICU 占位符: error={message} / available+readyToInstall={version}
   // / downloading={percent}。必须把对应值传进 t(), 否则 ICU 原样渲染 "{message}" 字面量
   // (此前 bug: 检查失败时显示 "更新检查失败:{message}" 而非真实错误)。多传无害。
-  const stateLabel = t(stateLabelKey, {
+  const stateLabel = t(updaterStateLabelKey(status.state), {
     defaultValue: status.state,
     message: status.message ?? '',
     version: status.latestVersion ?? '',

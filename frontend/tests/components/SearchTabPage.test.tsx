@@ -203,3 +203,53 @@ describe('SearchTabPage — 搜索与结果', () => {
     await screen.findByText('timeout debug session', { exact: false })
   })
 })
+
+describe('SearchTabPage — 键盘与失败', () => {
+  const input = (): HTMLInputElement =>
+    screen.getByPlaceholderText('输入关键词，或用 from: has: mailbox: 精确检索') as HTMLInputElement
+
+  test('空输入时方向键依次到「最近打开」和最近搜索，⌘⌫ 删除，回车重新搜索', () => {
+    useTabWorkspace.getState().openTab('email', 7, '周报确认')
+    useSearchHistory.setState({ history: ['合同', '发票'], saved: [] })
+    renderPage()
+    // 没有动过方向键时回车不打开任何东西。
+    useTabWorkspace.setState({ active: MAIN_SLOT })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(useTabWorkspace.getState().active).toBe(MAIN_SLOT)
+
+    fireEvent.keyDown(input(), { key: 'ArrowDown' })
+    fireEvent.keyDown(input(), { key: 'ArrowDown' })
+    fireEvent.keyDown(input(), { key: 'Backspace', metaKey: true })
+    expect(useSearchHistory.getState().history).toEqual(['发票'])
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    expect(input().value).toBe('发票')
+  })
+
+  test('输入框里有字时 ⌘⌫ 仍是删字，不删记录', () => {
+    useSearchHistory.setState({ history: ['合同'], saved: [] })
+    renderPage()
+    fireEvent.change(input(), { target: { value: 'a' } })
+    fireEvent.keyDown(input(), { key: 'ArrowDown' })
+    fireEvent.keyDown(input(), { key: 'Backspace', metaKey: true })
+    expect(useSearchHistory.getState().history).toEqual(['合同'])
+  })
+
+  test('最近搜索、最近打开的行是按钮', () => {
+    useTabWorkspace.getState().openTab('email', 7, '周报确认')
+    useSearchHistory.setState({ history: ['合同'], saved: [] })
+    renderPage()
+    expect(screen.getByRole('button', { name: '合同' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /周报确认/ })).toBeTruthy()
+  })
+
+  test('邮件搜索失败显示「搜索出错了」，重新搜索后恢复', async () => {
+    mockSearch.mockRejectedValue(new Error('E_BACKEND_DOWN'))
+    renderPage()
+    fireEvent.change(input(), { target: { value: 'redis' } })
+    const retry = await screen.findByText('重新搜索', {}, { timeout: 2000 })
+    expect(screen.queryByText('未找到匹配的邮件')).toBeNull()
+    mockSearch.mockResolvedValue(SAMPLE_RESULT)
+    fireEvent.click(retry)
+    await screen.findByText('timeout debug session', { exact: false })
+  })
+})

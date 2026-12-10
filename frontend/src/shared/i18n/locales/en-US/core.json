@@ -159,7 +159,41 @@
     "coverage": {
       "candidates": "{count} emails matching metadata filters have missing or unsearchable bodies. These are not search hits."
     },
-    "placeholder": "Search mail · jump to mailbox · run AI action…",
+    "placeholder": "Search mail, matters, contacts, or type a command…",
+    "providerFailed": "Couldn't load",
+    "context": {
+      "email": "This email · {subject}",
+      "matter": "This matter · {title}"
+    },
+    "commands": {
+      "title": "Commands",
+      "compose": "Compose",
+      "newTab": "New tab",
+      "reopenTab": "Reopen closed tab",
+      "collapseNav": "Collapse navigation panel",
+      "expandNav": "Expand navigation panel",
+      "themeLight": "Switch to light theme",
+      "themeDark": "Switch to dark theme",
+      "toggleLocale": "Switch language",
+      "restartBackend": "Restart background service ({count, plural, one {# change} other {# changes}} pending)",
+      "checkUpdateFailed": "Couldn't check for updates",
+      "reply": "Reply",
+      "replyAll": "Reply all",
+      "forward": "Forward",
+      "aiDraftReply": "Draft a reply with AI",
+      "markRead": "Mark as read",
+      "markUnread": "Mark as unread",
+      "flag": "Flag",
+      "unflag": "Unflag",
+      "archive": "Archive",
+      "linkMatter": "Link to a matter",
+      "askAi": "Ask AI",
+      "addItem": "Add item",
+      "addProgress": "Note progress"
+    },
+    "settings": {
+      "title": "Settings"
+    },
     "noResults": "No matches · try a different query",
     "searching": "Searching…",
     "lang": {
@@ -188,7 +222,7 @@
       "generalAgentMeta": "Start a new AI chat",
       "groupsMeta": "Several agents in one chat",
       "admin": "Admin kanban",
-      "adminMeta": "{n, plural, =0 {no dead letters} other {# dead-letter}} · queue health",
+      "adminMeta": "Sync queue and failed retries",
       "contacts": "Open Contacts",
       "contactsMeta": "People profiles",
       "todayMeta": "What is waiting on you",
@@ -207,6 +241,9 @@
       "unnamedAttachment": "Unnamed attachment",
       "emptyTitle": "No matching emails",
       "emptyHint": "Try a shorter query or different wording",
+      "errorTitle": "Search failed",
+      "errorHint": "This doesn't mean nothing matched — try again",
+      "retry": "Search again",
       "syntaxLabel": "Search by field",
       "syntaxFrom": "sender",
       "syntaxAfter": "after date",
@@ -221,12 +258,12 @@
       "markAllReadMeta": "{n, plural, one {# email} other {# emails}} · instant local · syncs to Mail.app + Notion",
       "reRunAi": "Re-run AI classify",
       "reRunAiMeta": "{n, plural, one {# email} other {# emails}} · overwrite 11 fields · old versions archived to ai_history",
-      "summarize": "Draft a summary for this result set",
-      "summarizeMeta": "{n, plural, one {# email} other {# emails}} · coming soon",
-      "soon": "Soon",
-      "running": "Running…",
-      "doneToast": "Processed {n, plural, one {# email} other {# emails}}",
-      "errToast": "Action failed"
+      "markedReadToast": "Marked {n, plural, one {# email} other {# emails}} as read",
+      "reRunProgress": "Re-analyzing {n, plural, one {# email} other {# emails}}…",
+      "reRunDoneToast": "Re-analyzed {n, plural, one {# email} other {# emails}}",
+      "partialFail": "{failed} couldn't be processed",
+      "partialFailHint": "You can retry them one by one from the email view.",
+      "errToast": "That didn't work, so nothing was changed"
     },
     "ai": {
       "understand": "AI understand “{query}”",
@@ -267,7 +304,8 @@
         "all": "All",
         "email": "Email",
         "matter": "Matters",
-        "contact": "Contacts"
+        "contact": "Contacts",
+        "library": "Library"
       },
       "fields": {
         "title": "Title",
@@ -300,13 +338,10 @@
       "navigate": "navigate",
       "selectGroup": "select group",
       "open": "open",
-      "newWindow": "new window",
       "aiSearch": "AI search",
       "dismiss": "dismiss",
-      "run": "run"
-    },
-    "footer": {
-      "fts5Healthy": "FTS5"
+      "run": "run",
+      "remove": "remove"
     },
     "warn": {
       "emptyValue": "\"{field}:\" has no value — ignored (put the value right after the colon, no space)",
@@ -505,6 +540,8 @@
       "idle": "idle",
       "disabled": "disabled",
       "tooltipConnected": "SSE push, live sync",
+      "tooltipConnecting": "Connecting to live sync…",
+      "tooltipIdle": "Sync hasn't started yet",
       "tooltipFallback": "SSE offline; fallback poll every {seconds}s",
       "tooltipFallbackOff": "SSE offline; fallback poll disabled (Settings → Realtime events)",
       "tooltipDisabled": "Realtime events disabled"

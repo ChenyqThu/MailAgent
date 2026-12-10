@@ -192,6 +192,7 @@ import {
   recordRouteLocation
 } from '../../src/shared/navigation/domain-location'
 import { useEmailFilter } from '../../src/shared/state/email-filter'
+import { useEventsStatusStore } from '../../src/shared/state/eventsStatus'
 import { useGroupsView } from '../../src/shared/state/groups-view'
 import { SETTINGS_TABS } from '../../src/shared/lib/settingsTabs'
 
@@ -929,3 +930,18 @@ describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
 // Ensure screen import isn't tree-shaken (some lint configs flag unused
 // imports even when used implicitly through testing-library helpers).
 void screen
+
+describe('同步状态点的说明文字', () => {
+  test.each([
+    ['connecting', '正在连接实时同步…'],
+    ['idle', '同步服务还没启动'],
+    ['disabled', '实时事件已禁用']
+  ] as const)('%s → %s', async (state, tooltip) => {
+    await i18n.changeLanguage('zh-CN')
+    const previous = useEventsStatusStore.getState().status
+    useEventsStatusStore.setState({ status: { ...previous, state } })
+    const { container } = await renderShell()
+    expect(container.querySelector('.nav-rail-sync')?.getAttribute('title')).toContain(tooltip)
+    useEventsStatusStore.setState({ status: previous })
+  })
+})
