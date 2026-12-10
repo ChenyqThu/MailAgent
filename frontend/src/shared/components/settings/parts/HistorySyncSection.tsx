@@ -169,7 +169,17 @@ export function HistorySyncSection(): React.ReactElement {
       <Section title={title}>
         <div className="px-4 py-3.5 text-aux text-ink-fg-2">
           {query.isError ? (
-            t('settings.sync.history.loadError')
+            <div className="flex items-center justify-between gap-3">
+              <span>{t('settings.sync.history.loadError')}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void query.refetch()}
+              >
+                {t('settings.sync.history.retry')}
+              </Button>
+            </div>
           ) : (
             <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
           )}

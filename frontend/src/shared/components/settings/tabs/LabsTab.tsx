@@ -3,7 +3,8 @@
 //
 // 两种形态、两条写路径，UI 上刻意长得不一样：
 //   • env 型（`MAILAGENT_*`）—— ExperimentalFlagRow：写 .env，多数要重启后端 / 重开 App 才生效，
-//     所以带 restartHint 与「重启后端」按钮，且 web 构建下不可写（没有本机 .env）。
+//     所以带 restartHint：要重启后端的进顶部的重启横幅，要重开 App 的在行内标注。web 构建下
+//     不可写（没有本机 .env）。
 //   • owner_settings 型 —— OwnerSettingRow：写 agent_config.db 的一行 owner setting，热读生效，
 //     **没有重启提示**，桌面与远程 web 共享同一个值（照 chat_approval_mode 的先例）。
 //     新实验一律走这条（红线 6：不新增 MAILAGENT_* 变量）。
@@ -11,19 +12,20 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 
-import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
 import { setLabs, type LabsFlagValue } from '@shared/api/groupSettings'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
-import { useMailApi } from '@shared/hooks/useMailApi'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
+import { useRestartStore } from '@shared/state/restart'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
+import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
@@ -38,15 +40,14 @@ interface ExperimentalFlagRowProps {
   checked: boolean
   ready: boolean
   saving: boolean
-  restarting: boolean
   label: React.ReactNode
   helper: React.ReactNode
   restartHint: React.ReactNode
-  waitingForRestart?: boolean
+  /** 已保存，要重新打开 App 才生效。 */
+  waitingForReopen?: boolean
   /** 依赖别的 flag 才有意义时置真（开关变灰，但 helper 仍解释原因）。 */
   dependencyUnmet?: boolean
   onToggle: (checked: boolean) => void
-  onRestartBackend?: () => void
 }
 
 function ExperimentalFlagRow({
@@ -54,14 +55,12 @@ function ExperimentalFlagRow({
   checked,
   ready,
   saving,
-  restarting,
   label,
   helper,
   restartHint,
-  waitingForRestart = false,
+  waitingForReopen = false,
   dependencyUnmet = false,
-  onToggle,
-  onRestartBackend
+  onToggle
 }: ExperimentalFlagRowProps): React.ReactElement {
   const { t } = useTranslation()
   const isWeb =
@@ -78,33 +77,17 @@ function ExperimentalFlagRow({
         </span>
       }
       trailing={
-        waitingForRestart ? (
+        waitingForReopen ? (
           <span className="inline-flex items-center rounded-full border border-warn/30 bg-warn/10 px-1.5 py-0.5 text-micro font-mono text-warn">
-            {t('settings.labs.waitingForRestart')}
+            {t('settings.labs.waitingForReopen')}
           </span>
         ) : undefined
       }
     >
       <div className="flex items-center gap-2">
-        {onRestartBackend ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onRestartBackend}
-            disabled={!ready || isWeb || restarting || saving}
-          >
-            {restarting ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-            {restarting ? t('settings.labs.restart.busy') : t('settings.labs.restart.backendCta')}
-          </Button>
-        ) : null}
         <Switch
           checked={checked}
-          disabled={!ready || isWeb || saving || restarting || dependencyUnmet}
+          disabled={!ready || isWeb || saving || dependencyUnmet}
           onCheckedChange={onToggle}
           aria-label={typeof label === 'string' ? label : envKey}
         />
@@ -141,11 +124,10 @@ function isEnabled(raw: string): boolean {
 
 export function LabsTab(): React.ReactElement {
   const { t } = useTranslation()
-  const api = useMailApi()
   const queryClient = useQueryClient()
   const envState = useEnvStore((s) => s.state)
   const [savingKey, setSavingKey] = React.useState<LabFlag | null>(null)
-  const [restartingKey, setRestartingKey] = React.useState<LabFlag | null>(null)
+  const reopenKeys = useRestartStore((s) => s.reopenKeys)
   const labs = useLabsFlags()
   const saveLabs = useMutation({
     mutationFn: (next: LabsFlagValue) => setLabs({ groupAgents: next }),
@@ -163,46 +145,26 @@ export function LabsTab(): React.ReactElement {
   const memoryLayers = isEnabled(values['MAILAGENT_MEMORY_LAYERS'] ?? '')
   const agUiMirror = isEnabled(values['MAILAGENT_AG_UI_MIRROR'] ?? '')
 
-  async function saveFlag(flag: LabFlag, patch: Record<string, string>): Promise<void> {
+  async function saveFlag(
+    flag: LabFlag,
+    patch: Record<string, string>,
+    { reopen = false }: { reopen?: boolean } = {}
+  ): Promise<void> {
     setSavingKey(flag)
     try {
-      const result = await applyEnvPatch(patch)
-      if (result.ok) {
-        toastSuccess(t('settings.labs.saved'))
-      } else {
-        toastError(t('settings.labs.saveFailed'), `${result.error.code}: ${result.error.message}`)
-      }
+      settleEnvWrite(await applyEnvPatch(patch), { hotReload: reopen })
+      // 两态开关：已经在等生效时再切一次，就回到了 App 正在用的值。
+      if (reopen) useRestartStore.getState().setReopenPending(flag, !reopenKeys.includes(flag))
+      toastSuccess(t('settings.labs.saved'))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.labs.saveFailed'),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     } finally {
       setSavingKey(null)
-    }
-  }
-
-  async function restartBackend(flag: LabFlag): Promise<void> {
-    setRestartingKey(flag)
-    try {
-      const serve = await api.services.restart('mail-sync')
-      if (!serve.ok) {
-        throw new Error(
-          serve.error?.fallbackCommand ??
-            serve.error?.message ??
-            serve.stderr ??
-            'serve restart failed'
-        )
-      }
-      const serveApi = await api.services.restart('serve-api')
-      if (!serveApi.ok) {
-        throw new Error(
-          serveApi.error?.fallbackCommand ??
-            serveApi.error?.message ??
-            serveApi.stderr ??
-            'serve-api restart failed'
-        )
-      }
-      toastSuccess(t('settings.labs.restart.success'))
-    } catch (err) {
-      toastError(t('settings.labs.restart.failed'), errorMessage(err))
-    } finally {
-      setRestartingKey(null)
     }
   }
 
@@ -238,14 +200,16 @@ export function LabsTab(): React.ReactElement {
           checked={skillCatalog}
           ready={ready}
           saving={savingKey === 'MAILAGENT_SKILL_CATALOG_PROMPT'}
-          restarting={false}
+          waitingForReopen={reopenKeys.includes('MAILAGENT_SKILL_CATALOG_PROMPT')}
           label="MAILAGENT_SKILL_CATALOG_PROMPT"
           helper={t('settings.labs.skillCatalogPrompt.helper')}
           restartHint={t('settings.labs.skillCatalogPrompt.restartHint')}
           onToggle={(checked) =>
-            void saveFlag('MAILAGENT_SKILL_CATALOG_PROMPT', {
-              MAILAGENT_SKILL_CATALOG_PROMPT: checked ? 'true' : 'false'
-            })
+            void saveFlag(
+              'MAILAGENT_SKILL_CATALOG_PROMPT',
+              { MAILAGENT_SKILL_CATALOG_PROMPT: checked ? 'true' : 'false' },
+              { reopen: true }
+            )
           }
         />
       </Section>
@@ -256,7 +220,6 @@ export function LabsTab(): React.ReactElement {
           checked={memoryLayers}
           ready={ready}
           saving={savingKey === 'MAILAGENT_MEMORY_LAYERS'}
-          restarting={restartingKey === 'MAILAGENT_MEMORY_LAYERS'}
           label="MAILAGENT_MEMORY_LAYERS"
           helper={t('settings.labs.memoryLayers.helper')}
           restartHint={t('settings.labs.memoryLayers.restartHint')}
@@ -265,7 +228,6 @@ export function LabsTab(): React.ReactElement {
               MAILAGENT_MEMORY_LAYERS: checked ? 'true' : 'false'
             })
           }
-          onRestartBackend={() => void restartBackend('MAILAGENT_MEMORY_LAYERS')}
         />
       </Section>
 
@@ -280,14 +242,16 @@ export function LabsTab(): React.ReactElement {
             checked={agUiMirror}
             ready={ready}
             saving={savingKey === 'MAILAGENT_AG_UI_MIRROR'}
-            restarting={false}
+            waitingForReopen={reopenKeys.includes('MAILAGENT_AG_UI_MIRROR')}
             label="MAILAGENT_AG_UI_MIRROR"
             helper={t('settings.labs.agUiMirror.helper')}
             restartHint={t('settings.labs.agUiMirror.restartHint')}
             onToggle={(checked) =>
-              void saveFlag('MAILAGENT_AG_UI_MIRROR', {
-                MAILAGENT_AG_UI_MIRROR: checked ? 'true' : 'false'
-              })
+              void saveFlag(
+                'MAILAGENT_AG_UI_MIRROR',
+                { MAILAGENT_AG_UI_MIRROR: checked ? 'true' : 'false' },
+                { reopen: true }
+              )
             }
           />
         </AdvancedDisclosure>

@@ -10,19 +10,20 @@
 //      唯一滚动容器是 SettingsShell 的 `<section aria-label="settings content">`,
 //      不是 window)。active 追踪与触底判定全部挂这个容器, 组件不读 window.scroll*。
 //
-//   2. **落点偏移由目标元素自己负责**。容器内可能有 sticky 竞争者 (Settings 的
-//      RestartBanner `sticky top-0 z-10`) 遮住 scrollIntoView 的落点。本组件
-//      **有意不做**偏移补偿 —— 集成方给每个 id 目标加 `scroll-margin-top`
-//      (Tailwind `scroll-mt-*`), 这样偏移量跟着各页面自己的 sticky 高度走,
-//      不用把宿主布局常量抄进组件。
+//   2. **落点偏移由目标元素自己负责**。容器内可能有 sticky 竞争者 (Settings 顶部的
+//      搜索框和重启横幅) 遮住 scrollIntoView 的落点。本组件**有意不做**偏移补偿 ——
+//      集成方给每个 id 目标加 `scroll-margin-top` (Tailwind `scroll-mt-*`), 这样
+//      偏移量跟着各页面自己的 sticky 高度走, 不用把宿主布局常量抄进组件。active 的
+//      判定线也读这个值, 跳过去之后高亮的就是刚点的那一条。
 //
 //   3. **`items` 只是静态候选清单**。部分区块受 flag 门控整体 `return null`
 //      (外裹 wrapper 仍挂在 DOM 里但高度为 0)。组件运行时过滤「目标元素不存在
 //      或 offsetHeight === 0」的条目, 并在区块显隐变化时重扫
 //      (ResizeObserver + MutationObserver, 卸载时全部 disconnect)。
 //
-// 定位 (右浮 / sticky / 宽度 / 与正文的间距) **不归本组件管** —— 它只输出纵向
-// 导航列表本身, 由消费方包一层容器决定。
+// 定位 (右浮 / sticky / 宽度 / 与正文的间距) **不归本组件管** —— 它只输出导航列表
+// 本身, 由消费方包一层容器决定。`orientation="horizontal"` 是窄窗口用的一行横条:
+// 放不下时横向滚动, 当前条目自动滚进来, 整条只占一个 Tab 位, 用 ←→ 移动。
 //
 // 视觉 = DESIGN.md §18 (主题 v3「原生材质」): 条目圆角 `--r-ctl` 8px 档;
 // active 走「选中签名」`--sel-wash` 药丸 + 3px 左条 —— 复用 Sidebar / 设置 rail
@@ -59,6 +60,7 @@ export function SectionAnchorNav({
   items,
   scrollContainerRef,
   ariaLabel,
+  orientation = 'vertical',
   className
 }: {
   /** 静态候选清单, 按页面出现顺序。运行时不存在 / 0 高的条目会被过滤掉。 */
@@ -66,6 +68,7 @@ export function SectionAnchorNav({
   /** 滚动容器 (active 追踪的 root)。为 null 时组件仍渲染, 只是不追踪 active。 */
   scrollContainerRef: React.RefObject<HTMLElement | null>
   ariaLabel?: string
+  orientation?: 'vertical' | 'horizontal'
   className?: string
 }): React.ReactElement | null {
   const reduceMotion = useReducedMotion()
@@ -100,11 +103,15 @@ export function SectionAnchorNav({
       return
     }
 
-    const line = container.getBoundingClientRect().top + ACTIVATION_OFFSET_PX
+    const top = container.getBoundingClientRect().top
     let current = visibleIds[0] ?? null
     for (const id of visibleIds) {
       const el = document.getElementById(id)
-      if (el != null && el.getBoundingClientRect().top <= line) current = id
+      if (el == null) continue
+      const margin = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+      if (el.getBoundingClientRect().top <= top + Math.max(ACTIVATION_OFFSET_PX, margin + 1)) {
+        current = id
+      }
     }
     setActiveId(current)
   }, [scrollContainerRef, visibleIds])
@@ -209,18 +216,52 @@ export function SectionAnchorNav({
     [reduceMotion]
   )
 
+  const horizontal = orientation === 'horizontal'
+  const listRef = React.useRef<HTMLUListElement>(null)
+
+  // 只动横条自己的 scrollLeft: 用 scrollIntoView 会打断正文正在进行的平滑滚动。
+  React.useEffect(() => {
+    const list = listRef.current
+    const current = list?.querySelector<HTMLElement>('[aria-current]')
+    if (!horizontal || !list || !current) return
+    const view = list.getBoundingClientRect()
+    const item = current.getBoundingClientRect()
+    if (item.left < view.left) list.scrollLeft -= view.left - item.left
+    else if (item.right > view.right) list.scrollLeft += item.right - view.right
+  }, [horizontal, activeId])
+
+  const handleListKeyDown = (e: React.KeyboardEvent<HTMLUListElement>): void => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!horizontal || step === 0) return
+    const buttons = Array.from(e.currentTarget.querySelectorAll('button'))
+    const next = buttons[buttons.indexOf(e.target as HTMLButtonElement) + step]
+    if (!next) return
+    e.preventDefault()
+    next.focus()
+  }
+
   const rendered = items.filter((it) => visibleIds.includes(it.id))
   if (rendered.length === 0) return null
+  const tabStop = rendered.some((it) => it.id === activeId) ? activeId : rendered[0].id
 
   return (
     <nav aria-label={ariaLabel} className={className}>
-      <ul role="list" className="flex flex-col gap-0.5">
+      <ul
+        ref={listRef}
+        role="list"
+        onKeyDown={handleListKeyDown}
+        className={cn(
+          'flex gap-0.5',
+          horizontal ? 'scrollbar-none overflow-x-auto p-0.5' : 'flex-col'
+        )}
+      >
         {rendered.map((it) => {
           const active = it.id === activeId
           return (
-            <li key={it.id}>
+            <li key={it.id} className={cn(horizontal && 'shrink-0')}>
               <button
                 type="button"
+                tabIndex={horizontal && it.id !== tabStop ? -1 : undefined}
                 onClick={() => handleJump(it.id)}
                 aria-current={active ? 'location' : undefined}
                 className={cn(
@@ -232,8 +273,8 @@ export function SectionAnchorNav({
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
                   active
                     ? // 选中签名 = --sel-wash 药丸 (.acc-select) + 3px 左条
-                      // (.row-selected::before), 与 sidebar / 设置 rail 同源。
-                      'row-selected acc-select text-ink-fg font-medium'
+                      // (.row-selected::before), 与 sidebar / 设置 rail 同源。横条不要左条。
+                      cn('acc-select text-ink-fg font-medium', !horizontal && 'row-selected')
                     : 'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg'
                 )}
               >

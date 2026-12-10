@@ -1,20 +1,10 @@
-// Sprint 18 §PR E — sticky banner that surfaces "需要重启" after any
-// EnvField writes a managed key.
+// 改完设置后提示「需要重启」的横幅，挂在设置页顶部的固定区里（SettingsShell）。
 //
-// Flow:
-//   1. EnvField onBlur → applyEnvPatch → env:set
-//   2. result.restartRequired=true → markRestartRequired(changedKeys)
-//   3. useRestartStore.required flips → this banner becomes visible
-//   4. User clicks 立即重启 → confirm Dialog → services:restart('mail-sync')
-//   5. wait 1500ms → services:status verifies online → clearRestart() + toast
+//   1. 写 .env 成功 → settleEnvWrite → markRestartRequired(changedKeys)
+//   2. 点「立即重启」→ restartBackendServices：重启、确认恢复运行，成功后清空
+//   3. 点「稍后提醒」→ 收成一行，待生效的改动留着；导轨圆点和 ⌘K 命令也还在
 //
-// pm2 not found / non-zero exit / timeout → toast with the exact terminal
-// fallbackCommand from the IPC envelope (services.ts §E_PM2_NOT_FOUND), so
-// the user can copy-paste into Terminal without re-typing the path.
-//
-// 视觉走 mockup-settings.html save-bar pill 思路但位置改 sticky top (因为
-// 它是一个 informative banner, 不是 user-action gating). bg-warn/10 +
-// border-warn/30 跟 ALERT_LEVELS warning 同色, 提示"非阻塞但需要操作".
+// pm2 找不到、退出码非零、超时 → 提示里给出可以直接粘贴到终端的命令。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,8 +20,16 @@ export function RestartBanner(): React.ReactElement | null {
   const required = useRestartStore((s) => s.required)
   const changedKeys = useRestartStore((s) => s.changedKeys)
   const restarting = useRestartStore((s) => s.restarting)
-  const clearRestart = useRestartStore((s) => s.clearRestart)
+  const collapsed = useRestartStore((s) => s.collapsed)
+  const setCollapsed = useRestartStore((s) => s.setCollapsed)
   const api = useMailApi()
+  const ctaRef = React.useRef<HTMLButtonElement>(null)
+
+  // 收起和展开的按钮点完就消失，把焦点交给一直在的「立即重启」。
+  function toggle(next: boolean): void {
+    setCollapsed(next)
+    ctaRef.current?.focus()
+  }
 
   if (!required) return null
 
@@ -41,30 +39,27 @@ export function RestartBanner(): React.ReactElement | null {
   const remaining = changedKeys.length - previewKeys.length
 
   return (
-    <>
-      {/* Sprint 18 review (round 5) — banner 沿用 EmailDetail sticky 标题区
-          同款方案 (EmailDetail.tsx §line 544-554):
-          - `sticky top-0 z-10` 在 section overflow-y-auto 内部锚顶
-          - 背景 `bg-ink-3/[0.78] backdrop-blur-2xl backdrop-saturate-150` —
-            既保持玻璃通透, 又厚到能挡住下方 content 滚到 banner 后面
-          - 仅 `border-b` 不画顶/侧边, 避免 glass-pop 的 1px 白边
-          - 左侧 4px coral 实线竖条 (跟 row-selected 同视觉语言)
-          - position 走 tailwind class, 不再加 inline `position: sticky` 因为
-            旧版 `relative` 冲突已经清除了 (`relative` 已删).
-        */}
-      <div
-        role="status"
-        aria-live="polite"
-        className={cn(
-          'sticky top-0 z-10',
-          'bg-ink-3/[0.78] backdrop-blur-2xl backdrop-saturate-150',
-          'border-b border-ink-border-soft',
-          'px-[var(--settings-content-px,2.5rem)] py-3',
-          'flex items-center gap-3'
-        )}
-      >
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-coral/100" />
-        <AlertTriangle className="size-4 shrink-0 text-coral" aria-hidden="true" />
+    <div
+      role="status"
+      aria-live="polite"
+      className={cn(
+        'relative flex items-center gap-3 border-t border-ink-border-soft bg-ink-3/40',
+        'px-[var(--settings-content-px,2.5rem)]',
+        collapsed ? 'py-1' : 'py-3'
+      )}
+    >
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-coral/100" />
+      <AlertTriangle className="size-4 shrink-0 text-coral" aria-hidden="true" />
+      {collapsed ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => toggle(false)}
+          className="min-w-0 flex-1 truncate rounded text-left text-aux text-ink-fg-1 hover:text-ink-fg"
+        >
+          {t('settings.restart.collapsed', { count: changedKeys.length })}
+        </button>
+      ) : (
         <div className="flex-1 min-w-0 text-aux text-ink-fg-1">
           <span className="font-medium text-ink-fg">
             {t('settings.restart.required', { defaultValue: '需要重启 mail-sync' })}
@@ -84,29 +79,33 @@ export function RestartBanner(): React.ReactElement | null {
             </>
           ) : null}
         </div>
-        <Button
-          size="sm"
-          onClick={() => void restartBackendServices(api, t)}
-          disabled={restarting}
-          // Button default variant 用 `text-accent-fg`, dark theme 下解析为
-          // near-black (15 16 21), 在 coral 背景上视觉读起来"深字深底".
-          // 这里强制 `text-white` 让 CTA 字色固定为浅色, 跨主题都对比强.
-          className="shrink-0 text-white"
-        >
-          {restarting ? (
-            <>
-              <Loader2 className="size-3 animate-spin" />
-              {t('settings.restart.restarting', { defaultValue: '重启中…' })}
-            </>
-          ) : (
-            t('settings.restart.cta', { defaultValue: '立即重启' })
-          )}
-        </Button>
+      )}
+      <Button
+        ref={ctaRef}
+        size="sm"
+        onClick={() => void restartBackendServices(api, t)}
+        disabled={restarting}
+        // Button default variant 用 `text-accent-fg`, dark theme 下解析为
+        // near-black (15 16 21), 在 coral 背景上视觉读起来"深字深底".
+        // 这里强制 `text-white` 让 CTA 字色固定为浅色, 跨主题都对比强.
+        className="shrink-0 text-white"
+      >
+        {restarting ? (
+          <>
+            <Loader2 className="size-3 animate-spin" />
+            {t('settings.restart.restarting', { defaultValue: '重启中…' })}
+          </>
+        ) : (
+          t('settings.restart.cta', { defaultValue: '立即重启' })
+        )}
+      </Button>
+      {collapsed ? null : (
         <button
           type="button"
-          onClick={clearRestart}
+          onClick={() => toggle(true)}
           disabled={restarting}
-          aria-label={t('settings.restart.dismiss', { defaultValue: '稍后' })}
+          title={t('settings.restart.dismiss')}
+          aria-label={t('settings.restart.dismiss')}
           className={cn(
             'shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md',
             'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
@@ -116,7 +115,7 @@ export function RestartBanner(): React.ReactElement | null {
         >
           <X className="size-3.5" />
         </button>
-      </div>
-    </>
+      )}
+    </div>
   )
 }

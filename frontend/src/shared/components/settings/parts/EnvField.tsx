@@ -108,6 +108,9 @@ interface EnvFieldProps {
    *  behavior (WebCapabilityRow 先例 — 未设 → 按默认 ON 展示)。Explicit values
    *  ('true'/'false'/garbage) render the same regardless of this prop. */
   defaultOn?: boolean
+  /** toggle-only — called instead of saving right away; run `proceed` to save.
+   *  For switches that need a confirmation first. */
+  onBeforeToggle?: (checked: boolean, proceed: () => void) => void
   /** select-only — render the `placeholder` when the key is UNSET. Radix only
    *  shows a placeholder for value===''|undefined; EnvField maps '' to a
    *  sentinel (needed by callers with a real ''-valued option, e.g. AiTab
@@ -142,6 +145,7 @@ export function EnvField({
   hidden = false,
   hotReload = false,
   defaultOn = false,
+  onBeforeToggle,
   placeholderOnEmpty = false,
   className
 }: EnvFieldProps): React.ReactElement | null {
@@ -261,7 +265,9 @@ export function EnvField({
   }
 
   function handleToggle(checked: boolean): void {
-    void persist(checked ? 'true' : 'false')
+    const proceed = (): void => void persist(checked ? 'true' : 'false')
+    if (onBeforeToggle) onBeforeToggle(checked, proceed)
+    else proceed()
   }
 
   function handleSelect(value: string): void {

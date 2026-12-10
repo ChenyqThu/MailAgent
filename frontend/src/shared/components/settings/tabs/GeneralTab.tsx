@@ -47,11 +47,14 @@ import {
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 import { SUPPORTED_LOCALES, type Locale } from '@shared/i18n'
 import { cn } from '@shared/lib/cn'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { Slider } from '@shared/components/ui/slider'
 import { Switch } from '@shared/components/ui/switch'
 import { useFeedbackStore } from '@shared/state/feedback'
 
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { PageHeader } from '../parts/PageHeader'
 
 interface AccentMeta {
@@ -515,6 +518,21 @@ export function GeneralTab(): React.ReactElement {
     ? (i18n.language as Locale)
     : 'zh-CN'
 
+  function handleResetGlassKnobs(): void {
+    const before = glassKnobs
+    resetGlassKnobs()
+    offerUndo({
+      title: t('settings.general.glass.knobs.resetDone'),
+      undo: () => {
+        resetGlassKnobs()
+        for (const key of GLASS_KNOB_KEYS) {
+          const value = before[key]
+          if (value !== undefined) setGlassKnob(key, value)
+        }
+      }
+    })
+  }
+
   function handleLocaleChange(next: Locale): void {
     void i18n.changeLanguage(next)
   }
@@ -703,7 +721,7 @@ export function GeneralTab(): React.ReactElement {
           'mb-[var(--settings-block-gap,1.75rem)]',
           glassDisabled && 'opacity-45 pointer-events-none select-none'
         )}
-        aria-disabled={glassDisabled || undefined}
+        inert={glassDisabled || undefined}
       >
         <BlockHeader
           title={t('settings.general.glass.title', { defaultValue: '玻璃气质' })}
@@ -735,16 +753,17 @@ export function GeneralTab(): React.ReactElement {
           'mb-[var(--settings-block-gap,1.75rem)]',
           glassDisabled && 'opacity-45 pointer-events-none select-none'
         )}
-        aria-disabled={glassDisabled || undefined}
+        inert={glassDisabled || undefined}
       >
         <BlockHeader
           title={t('settings.general.glass.knobs.title', { defaultValue: '高级玻璃调节' })}
           meta={
             <button
               type="button"
-              onClick={() => resetGlassKnobs()}
-              disabled={glassDisabled}
+              onClick={handleResetGlassKnobs}
+              disabled={glassDisabled || Object.keys(glassKnobs).length === 0}
               className={cn(
+                'disabled:opacity-40 disabled:pointer-events-none',
                 'text-meta font-mono px-2 py-0.5 rounded border border-ink-border-soft',
                 'text-ink-fg-1 hover:bg-ink-fg/[0.06] transition-colors duration-fast',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
@@ -866,7 +885,10 @@ export function GeneralTab(): React.ReactElement {
       {/* ── 6. 标签工作区 — 右侧详情区能同时开几个邮件 / 事项标签 (08-27 P2)。
           与上面几块一样是「只存本机的界面偏好」，控件沿用同一枚 Stepper。上限只影响
           下一次新开标签（store 的 setMaxTabs 有意不追溯关闭已开的）。 */}
-      <section className="mb-[var(--settings-block-gap,1.75rem)]">
+      <section
+        id={SETTINGS_ANCHORS.tabWorkspace}
+        className={cn('mb-[var(--settings-block-gap,1.75rem)]', AI_TAB_ANCHOR_SCROLL_MT)}
+      >
         <BlockHeader
           title={t('settings.general.tabWorkspace.title', { defaultValue: '标签工作区' })}
           meta={t('settings.general.tabWorkspace.meta', {

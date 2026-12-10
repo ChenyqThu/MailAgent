@@ -1035,6 +1035,7 @@
         "knobs": {
           "title": "高级玻璃调节",
           "reset": "恢复默认",
+          "resetDone": "已恢复默认玻璃参数",
           "alpha": "不透明度",
           "blur": "基底模糊",
           "sat": "饱和增益",
@@ -1120,7 +1121,7 @@
       "labs": "实验室"
     },
     "search": {
-      "placeholder": "搜索设置项、环境变量或关键词…",
+      "placeholder": "搜索设置，例如「签名」「通知」「API Key」",
       "empty": "未找到匹配的设置项",
       "aria": "全局搜索设置",
       "items": {
@@ -1148,13 +1149,7 @@
       "warning": "实验性功能可能不稳定；功能转正后会移入对应的正式设置。",
       "saved": "实验设置已保存",
       "saveFailed": "实验设置保存失败",
-      "waitingForRestart": "等待重启生效",
-      "restart": {
-        "backendCta": "重启后端",
-        "busy": "重启中…",
-        "success": "后端已重启",
-        "failed": "后端重启失败"
-      },
+      "waitingForReopen": "重新打开 App 后生效",
       "advanced": {
         "label": "高级实验",
         "helper": "面向协议兼容与开发调试的低层能力。"
@@ -1351,9 +1346,6 @@
           "deployFail": "部署内置 DavMail 失败",
           "actionFail": "DavMail 控制操作失败",
           "restartBackendNow": "立即重启邮件服务使配置生效",
-          "restartBackendOk": "邮件服务已重启",
-          "restartBackendFail": "重启邮件服务失败",
-          "restartServicesPartialFail": "部分服务重启失败（{services}），请检查后重试",
           "configChangedPending": "O365 配置或登录邮箱已修改，请先点击「应用配置并重启」后再完成授权。",
           "legacyCredentialsTitle": "托管密钥详情（自动管理）",
           "legacyCredentialsHelper": "内置托管模式已自动生成并管理 Cipher Key；仅连接外部 DavMail 时才需要手动切换或修改。",
@@ -1496,11 +1488,11 @@
       },
       "startDate": {
         "label": "起始日期",
-        "helper": "仅固定模式 — 早于这天的邮件只存本地，不推 Notion"
+        "helper": "早于这天的邮件只存本地，不推 Notion"
       },
       "lookbackDays": {
         "label": "回溯天数",
-        "helper": "仅相对模式 — 地板 = 今天向前 N 天，每天滚动前移；早于地板的邮件只存本地，不推 Notion"
+        "helper": "从今天往前数这么多天，每天滚动前移；更早的邮件只存本地，不推 Notion"
       },
       "mailboxes": {
         "label": "监听邮箱",
@@ -1557,6 +1549,7 @@
         "startError": "无法开始同步",
         "cancelError": "无法取消同步",
         "loadError": "读取历史邮件同步状态失败",
+        "retry": "重新读取同步状态",
         "validation": {
           "required": "请选择起始日期和结束日期",
           "order": "起始日期不能晚于结束日期",
@@ -2085,24 +2078,29 @@
       "page": {
         "eyebrow": "REMOTE ACCESS",
         "title": "远程访问",
-        "intro": "通过 Cloudflare Access 在外网安全访问邮件 Web 界面。serve-api 仅监听 127.0.0.1，由 Cloudflare 隧道转发并强制零信任鉴权。"
+        "intro": "通过 Cloudflare Access 在外网安全访问邮件网页版。本机 API 服务只监听 127.0.0.1，外网请求由 Cloudflare 隧道转发。"
       },
       "gate": {
         "title": "远程访问",
-        "helper": "开启后 serve-api 随应用启动，监听本机回环端口；关闭则不暴露任何远程能力。"
+        "helper": "远程访问通过 Cloudflare 隧道，把外网请求转发到本机 API 服务。只在这台电脑上使用时，不需要填写下方的 Cloudflare 设置。"
       },
       "enabled": {
-        "label": "启用远程访问 (serve-api)",
-        "helper": "默认开启 · 仅 bind 127.0.0.1，无 Cloudflare 隧道时外网不可达"
+        "label": "启用本机 API 服务",
+        "helper": "AI 对话、草稿写入和通知中心都依赖这个服务，关闭后这些功能都无法使用。服务只监听本机，没有 Cloudflare 隧道时外网无法访问。"
+      },
+      "disable": {
+        "title": "关闭本机 API 服务？",
+        "body": "AI 对话、草稿写入、通知中心和远程访问都依赖这个服务。重启后台服务后，这些功能都无法使用，直到重新开启。",
+        "confirm": "关闭服务"
       },
       "cf": {
         "title": "Cloudflare Access",
-        "helper": "serve-api 在每个请求上校验 Cloudflare Access 签发的 JWT；Audience 留空进程将拒绝启动。"
+        "helper": "外网请求需要通过 Cloudflare Access 登录校验。不填 Audience 时外网请求会被拒绝，本机使用不受影响。"
       },
       "audience": {
         "label": "Application Audience Tag",
         "helper": "Cloudflare Zero Trust → Access → 你的应用 → Overview 的 Audience (AUD) 标签",
-        "placeholder": "e.g. 6f1d…（必填）"
+        "placeholder": "例如 6f1d…（外网访问需要）"
       },
       "teamDomain": {
         "label": "团队域名",
@@ -2114,7 +2112,8 @@
       },
       "port": {
         "label": "本地 API 端口",
-        "helper": "默认 8200，bind 127.0.0.1。改成被占用端口会导致 serve-api 启动失败。"
+        "helper": "默认 8200，只监听本机。修改后需退出并重新打开 App 才会生效；改成已被占用的端口会导致服务无法启动。",
+        "pending": "重新打开 App 后生效"
       },
       "allowedEmail": {
         "label": "允许访问的邮箱",
@@ -2122,16 +2121,16 @@
       },
       "statusSection": {
         "title": "状态与访问",
-        "helper": "改完上面任意配置后，需要重启 serve-api 才会生效。"
+        "helper": "除端口外，上面的设置改完后重启本机 API 服务即可生效。"
       },
       "warnAudience": {
-        "label": "缺少 Audience",
-        "hint": "远程访问已开启但 Application Audience Tag 为空，serve-api 会拒绝启动。请在上方 Cloudflare Access 填入 Audience。",
-        "tag": "必填"
+        "label": "未配置外网访问",
+        "hint": "填写上方的 Application Audience Tag 后才能从外网访问；本机使用不受影响。",
+        "tag": "外网访问需要"
       },
       "status": {
         "label": "后端进程",
-        "hint": "serve-api 随后端进程一同托管；下方为后端在线状态。",
+        "hint": "显示后台服务整体是否在运行。",
         "refresh": "刷新状态",
         "idle": "未启用",
         "loading": "检测中…",
@@ -2142,12 +2141,9 @@
       },
       "restart": {
         "label": "应用配置",
-        "hint": "重启会顺带中断当前同步批次几秒，随后用新配置拉起 serve-api。",
-        "cta": "重启 serve-api",
-        "busy": "重启中…",
-        "requested": "已触发重启",
-        "failed": "重启失败",
-        "pm2NotFound": "未找到 pm2"
+        "hint": "只重启本机 API 服务，邮件同步不受影响。重启的几秒里 AI 对话和通知中心不可用。",
+        "cta": "重启本机 API 服务",
+        "busy": "重启中…"
       },
       "url": {
         "localLabel": "本地地址",
@@ -2477,7 +2473,9 @@
       "moreKeys": " 等 {count} 项",
       "cta": "立即重启",
       "cancel": "取消",
-      "dismiss": "稍后",
+      "dismiss": "稍后提醒",
+      "collapsed": "{count} 项更改等待重启后生效",
+      "apiFailed": "本机 API 服务没有重启成功",
       "confirmTitle": "确认重启后端服务?",
       "confirmBody": "重启会中断正在同步的批次,通常 5-10 秒恢复。已更改的字段重启后才生效。",
       "restarting": "重启中…",
@@ -2495,7 +2493,7 @@
       "discard": "放弃"
     },
     "update": {
-      "heading": "应用更新",
+      "heading": "关于与更新",
       "currentVersion": "当前版本",
       "idle": "尚未检查更新",
       "checkNow": "检查更新",

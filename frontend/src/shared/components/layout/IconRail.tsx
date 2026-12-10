@@ -36,6 +36,7 @@ import {
 } from '@shared/navigation/registry'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
+import { useRestartStore } from '@shared/state/restart'
 
 import { useHasFolderDraft } from '../settings/parts/folderDraft'
 
@@ -71,6 +72,7 @@ function RailCell({
   entry,
   selected,
   badge,
+  note,
   onClick,
   onHover,
   onEnter,
@@ -79,6 +81,8 @@ function RailCell({
   entry: NavEntry
   selected: boolean
   badge: React.ReactElement | null
+  /** 圆点代表的事，接在名称后面（悬停提示和读屏）。 */
+  note?: string
   onClick(): void
   onHover?: () => void
   onEnter(): void
@@ -90,6 +94,7 @@ function RailCell({
   // task 09-02 misc10a —— AI Chat 格显示主 agent 名，取不到回落域 i18n；组件级 hook 调用
   // （每格一个 RailCell 实例，不是父层循环里调），Rules of Hooks 安全。
   const label = useNavDomainLabel(entry.domain)
+  const name = note ? `${label} · ${note}` : label
   const meta = NAV_DOMAINS[entry.domain]
   const enter = (): void => {
     setIconActive(true)
@@ -112,8 +117,8 @@ function RailCell({
       onFocus={enter}
       onBlur={leave}
       // 9px 标签之外的文字提示（OS tooltip）；peek 是折叠态的替代辨识路径，这条是兜底。
-      title={entry.shortcutId ? shortcutHint(label, entry.shortcutId) : label}
-      aria-label={label}
+      title={entry.shortcutId ? shortcutHint(name, entry.shortcutId) : name}
+      aria-label={name}
       aria-current={selected ? 'page' : undefined}
     >
       <span className="railbtn">
@@ -202,7 +207,9 @@ export function IconRail({
   onCellEnter,
   onCellLeave
 }: IconRailProps): React.ReactElement {
+  const { t } = useTranslation()
   const hasFolderDraft = useHasFolderDraft()
+  const restartCount = useRestartStore((s) => s.changedKeys.length)
   const cells = navRailEntries(entries)
   const top = cells.filter((e) => !BOTTOM_DOMAINS.includes(e.domain))
   // 对象域（邮件 / 事项 / AI Chat）与页面域之间隔一条分隔线（原型 railsep）—— 前者点开
@@ -219,11 +226,16 @@ export function IconRail({
       entry={entry}
       selected={entry.domain === activeDomain}
       badge={
-        entry.domain === 'settings' && hasFolderDraft ? (
+        entry.domain === 'settings' && (hasFolderDraft || restartCount > 0) ? (
           <span className="railbadge" data-shape="dot" aria-hidden="true" />
         ) : (
           railBadge(entry, badgeValue)
         )
+      }
+      note={
+        entry.domain === 'settings' && restartCount > 0
+          ? t('settings.restart.collapsed', { count: restartCount })
+          : undefined
       }
       onClick={() => onCellClick(entry)}
       onHover={entry.preloadOnHover === true ? () => onCellHover(entry) : undefined}

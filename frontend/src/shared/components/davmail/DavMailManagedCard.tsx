@@ -37,7 +37,7 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { useEnvStore } from '@shared/state/env'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
-import { useRestartStore } from '@shared/state/restart'
+import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { DavMailAuthFlow } from './DavMailAuthFlow'
@@ -118,13 +118,14 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     outlook_sim: { ...EMPTY_OIDC_OVERRIDES }
   })
   const [downloadJreIfMissing, setDownloadJreIfMissing] = React.useState(true)
-  const [busyAction, setBusyAction] = React.useState<
-    'setup' | 'start' | 'stop' | 'restart' | 'restartBackend' | null
-  >(null)
+  const [busyAction, setBusyAction] = React.useState<'setup' | 'start' | 'stop' | 'restart' | null>(
+    null
+  )
   const [progress, setProgress] = React.useState<DavmailManagedProgressEvent | null>(null)
   const [deployError, setDeployError] = React.useState<string | null>(null)
   const [authOpen, setAuthOpen] = React.useState(false)
-  const [needsServiceRestart, setNeedsServiceRestart] = React.useState(false)
+  const needsServiceRestart = useRestartStore((s) => s.changedKeys.includes('DAVMAIL_MANAGED'))
+  const restarting = useRestartStore((s) => s.restarting)
 
   const davmailHealthQuery = useQuery({
     queryKey: qk.admin.davmailHealth(),
@@ -244,7 +245,6 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       }
       if (res.restartRequired) {
         markRestartRequired(['DAVMAIL_MANAGED', 'DAVMAIL_IMAP_PORT', 'DAVMAIL_SMTP_PORT'])
-        setNeedsServiceRestart(true)
       }
     } catch (err) {
       const msg = errorMessage(err)
@@ -285,47 +285,9 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
 
   const handleRestartBackend = async (): Promise<void> => {
     if (!api.services?.restart) return
-    setBusyAction('restartBackend')
-    try {
-      const [mailSyncRes, serveApiRes] = await Promise.all([
-        api.services.restart('mail-sync').catch((err: unknown) => ({
-          ok: false as const,
-          error: { code: 'E_RESTART', message: errorMessage(err) }
-        })),
-        api.services.restart('serve-api').catch((err: unknown) => ({
-          ok: false as const,
-          error: { code: 'E_RESTART', message: errorMessage(err) }
-        }))
-      ])
-      const failedServices: string[] = []
-      const details: string[] = []
-      if (!mailSyncRes?.ok) {
-        failedServices.push('mail-sync')
-        if (mailSyncRes?.error?.message) details.push(`mail-sync: ${mailSyncRes.error.message}`)
-      }
-      if (!serveApiRes?.ok) {
-        failedServices.push('serve-api')
-        if (serveApiRes?.error?.message) details.push(`serve-api: ${serveApiRes.error.message}`)
-      }
-      if (failedServices.length > 0) {
-        toastError(
-          t('settings.accounts.davmail.managed.restartServicesPartialFail', {
-            services: failedServices.join(', ')
-          }),
-          details.join('; ') || failedServices.join(', ')
-        )
-        return
-      }
-      useRestartStore.getState().clearRestart()
-      setNeedsServiceRestart(false)
-      toastSuccess(t('settings.accounts.davmail.managed.restartBackendOk'))
-      void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
-      void queryClient.invalidateQueries({ queryKey: qk.folder.all() })
-    } catch (err) {
-      toastError(t('settings.accounts.davmail.managed.restartBackendFail'), errorMessage(err))
-    } finally {
-      setBusyAction(null)
-    }
+    if (!(await restartBackendServices(api as Pick<MailApi, 'services'>, t))) return
+    void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
+    void queryClient.invalidateQueries({ queryKey: qk.folder.all() })
   }
 
   const startManagedAuth = async (): Promise<DavMailReauthStart> => {
@@ -359,10 +321,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
           'DAVMAIL_SMTP_PORT',
           'USER_EMAIL'
         ])
-        setNeedsServiceRestart(true)
-      } else {
+      } else if (res.servicesRestarted) {
         useRestartStore.getState().clearRestart()
-        setNeedsServiceRestart(false)
       }
       void useEnvStore.getState().refresh()
     }
@@ -690,10 +650,10 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             type="button"
             variant="secondary"
             size="sm"
-            disabled={busyAction !== null}
+            disabled={busyAction !== null || restarting}
             onClick={() => void handleRestartBackend()}
           >
-            {busyAction === 'restartBackend' ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {restarting ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {t('settings.accounts.davmail.managed.restartAction')}
           </Button>
         </div>

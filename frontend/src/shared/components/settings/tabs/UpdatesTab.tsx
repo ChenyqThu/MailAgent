@@ -1,4 +1,4 @@
-// App Updates subsection (Ping Island retired in Phase 3b).
+// 「关于与更新」：当前版本、检查与下载更新。挂在「通用」页底部。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,12 +11,13 @@ import { toastError } from '@shared/state/toast'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
-import { PageHeader } from '../parts/PageHeader'
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 
-function UpdaterSubsection(): React.ReactElement {
+export function UpdatesTab(): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
   const status = useUpdaterStore((s) => s.status)
@@ -134,7 +135,11 @@ function UpdaterSubsection(): React.ReactElement {
               variant="outline"
               size="sm"
             >
-              {busy === 'check' ? <Loader2 className="size-3" /> : <RefreshCw className="size-3" />}
+              {busy === 'check' ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3" />
+              )}
               {busy === 'check' ? t('settings.update.checking') : t('settings.update.checkNow')}
             </Button>
           ) : null}
@@ -157,7 +162,7 @@ function UpdaterSubsection(): React.ReactElement {
               size="sm"
             >
               {busy === 'download' ? (
-                <Loader2 className="size-3" />
+                <Loader2 className="size-3 animate-spin" />
               ) : (
                 <Download className="size-3" />
               )}
@@ -192,23 +197,25 @@ function UpdaterSubsection(): React.ReactElement {
       {/* Auto-update §7 — auto-download toggle (Q2: default ON, user can opt
           out). disabled until the first settings:get resolves (null) or while
           a write is in flight. */}
-      <Row
-        label={t('settings.update.autoDownload', { defaultValue: '自动下载更新' })}
-        helper={t('settings.update.autoDownloadHint', {
-          defaultValue: '检测到新版本后自动在后台下载,就绪后提示重启安装。'
-        })}
-      >
-        <Switch
-          checked={autoDownload ?? false}
-          // feat/auto-update re-review (renderer lens, LOW) — also disabled when
-          // !status.enabled: the setting only takes effect once auto-update is
-          // enabled (flag on + signed build), so on the default/unsigned build it
-          // reads as inert, consistent with the unsignedNotice rendered below.
-          disabled={autoDownload === null || autoDownloadBusy || !status.enabled}
-          onCheckedChange={(checked) => void handleAutoDownloadChange(checked)}
-          aria-label={t('settings.update.autoDownload', { defaultValue: '自动下载更新' })}
-        />
-      </Row>
+      <div id={SETTINGS_ANCHORS.autoDownload} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <Row
+          label={t('settings.update.autoDownload', { defaultValue: '自动下载更新' })}
+          helper={t('settings.update.autoDownloadHint', {
+            defaultValue: '检测到新版本后自动在后台下载,就绪后提示重启安装。'
+          })}
+        >
+          <Switch
+            checked={autoDownload ?? false}
+            // feat/auto-update re-review (renderer lens, LOW) — also disabled when
+            // !status.enabled: the setting only takes effect once auto-update is
+            // enabled (flag on + signed build), so on the default/unsigned build it
+            // reads as inert, consistent with the unsignedNotice rendered below.
+            disabled={autoDownload === null || autoDownloadBusy || !status.enabled}
+            onCheckedChange={(checked) => void handleAutoDownloadChange(checked)}
+            aria-label={t('settings.update.autoDownload', { defaultValue: '自动下载更新' })}
+          />
+        </Row>
+      </div>
       {/* Auto-update §7 — unsigned/dev builds can check but not install. Surface
           a subtle note so users aren't silently misled (acceptance criterion).
           status.enabled === false covers dev-disabled, flag-off, and unbound. */}
@@ -221,19 +228,5 @@ function UpdaterSubsection(): React.ReactElement {
         </div>
       ) : null}
     </Section>
-  )
-}
-
-export function UpdatesTab(): React.ReactElement {
-  const { t } = useTranslation()
-  return (
-    <>
-      <PageHeader
-        eyebrow="SOFTWARE UPDATES"
-        title={t('settings.update.heading')}
-        description={t('settings.update.channel')}
-      />
-      <UpdaterSubsection />
-    </>
   )
 }

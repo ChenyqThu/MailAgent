@@ -22,3 +22,10 @@ export const SettingsScrollContext =
 export function useSettingsScrollRef(): React.RefObject<HTMLElement | null> {
   return React.useContext(SettingsScrollContext)
 }
+
+/** 设置页顶部固定区里留给当前分节的位置（AI 页放横向锚点条）。没有 Provider 时为 null。 */
+export const SettingsHeaderSlotContext = React.createContext<HTMLElement | null>(null)
+
+export function useSettingsHeaderSlot(): HTMLElement | null {
+  return React.useContext(SettingsHeaderSlotContext)
+}

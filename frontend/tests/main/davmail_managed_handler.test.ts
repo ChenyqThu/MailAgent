@@ -302,5 +302,6 @@ describe('davmailManaged IPC handlers', () => {
     })
     expect(complete2.ok).toBe(true)
     expect(complete2.restartRequired).toBe(false)
+    expect(complete2.servicesRestarted).toBe(false)
   })
 })

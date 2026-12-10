@@ -34,7 +34,12 @@ import {
 } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { useUpdaterStore } from '@shared/state/updater'
-import { clampSettingsTab, SETTINGS_TABS, type SettingsTab } from '@shared/lib/settingsTabs'
+import {
+  clampSettingsTab,
+  SETTINGS_ANCHORS,
+  SETTINGS_TABS,
+  type SettingsTab
+} from '@shared/lib/settingsTabs'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { CalendarSourcePanel } from '@shared/components/calendar/CalendarSourcePanel'
 import { TodayNavPanel } from '@shared/components/today/TodayNavPanel'
@@ -43,6 +48,7 @@ import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
 import { useFeedbackStore } from '@shared/state/feedback'
 import { useMailApi } from '@shared/hooks/useMailApi'
 
+import { scrollToAnchorWhenReady } from '../settings/aiTabAnchors'
 import { useHasFolderDraft } from '../settings/parts/folderDraft'
 import { SETTINGS_TAB_ICON, settingsTabLabelKey } from '../settings/settingsTabMeta'
 
@@ -279,7 +285,10 @@ export function DomainPanel({
               <span>version</span>
               <button
                 type="button"
-                onClick={() => navigateToSettingsTab(navigate, 'notifications')}
+                onClick={() => {
+                  navigateToSettingsTab(navigate, 'general')
+                  scrollToAnchorWhenReady(SETTINGS_ANCHORS.updates)
+                }}
                 className="hover:text-coral transition-colors duration-fast"
               >
                 v{appVersion}

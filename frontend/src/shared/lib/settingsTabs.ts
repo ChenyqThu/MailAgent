@@ -23,14 +23,30 @@ export const LEGACY_SETTINGS_TAB_MAP: Readonly<Record<LegacySettingsTab, Setting
   sync: 'accounts',
   mcp: 'connectors',
   remote: 'realtime',
-  island: 'notifications'
+  island: 'general'
 }
 
-export const LEGACY_SETTINGS_ANCHOR_MAP: Readonly<Record<LegacySettingsTab, string>> = {
+/** 设置页里可以直接跳过去的位置（AI 页的在 settings/aiTabAnchors）。值即 DOM id。 */
+export const SETTINGS_ANCHORS = {
+  /** 当前分节的开头，给没有更细落点的搜索结果用。 */
+  page: 'settings-page',
+  tabWorkspace: 'settings-general-tab-workspace',
+  updates: 'settings-general-updates',
+  autoDownload: 'settings-general-auto-download',
+  signature: 'settings-accounts-signature',
   sync: 'settings-accounts-sync',
-  mcp: 'settings-connectors-mcp',
+  notion: 'settings-accounts-notion',
+  keepAlive: 'settings-realtime-keep-alive',
+  logLevel: 'settings-realtime-log-level',
   remote: 'settings-realtime-remote',
-  island: 'settings-notifications-island'
+  mcp: 'settings-connectors-mcp'
+} as const
+
+export const LEGACY_SETTINGS_ANCHOR_MAP: Readonly<Record<LegacySettingsTab, string>> = {
+  sync: SETTINGS_ANCHORS.sync,
+  mcp: SETTINGS_ANCHORS.mcp,
+  remote: SETTINGS_ANCHORS.remote,
+  island: SETTINGS_ANCHORS.updates
 }
 
 /** 非法/缺失值归 'general'，旧版独立 tab 自动重定向到合并后的目标分节。 */

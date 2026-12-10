@@ -4,7 +4,7 @@
 
 import type { TFunction } from 'i18next'
 
-import type { SettingsTab } from '@shared/lib/settingsTabs'
+import { SETTINGS_ANCHORS, type SettingsTab } from '@shared/lib/settingsTabs'
 
 import { AI_TAB_ANCHOR_IDS } from './aiTabAnchors'
 
@@ -16,8 +16,7 @@ export interface SettingsSearchEntry {
   /** 显示名的 i18n key；显示一律走 `settingsEntryTitle`，`title` 是兜底兼中文搜索词。 */
   titleKey: string
   title: string
-  subtitleKey?: string
-  subtitle?: string
+  /** 只参与匹配，不显示：中英两种说法、环境变量名。 */
   keywords: readonly string[]
 }
 
@@ -28,25 +27,73 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'general',
     titleKey: 'settings.appearance',
     title: '外观、语言与主题',
-    subtitle: 'Accent / Theme / Language / Glass',
-    keywords: ['general', 'appearance', 'theme', 'accent', 'language', 'glass', 'font', 'diagnostics', '外观', '主题', '强调色', '语言', '玻璃', '字体', '诊断']
+    keywords: [
+      'general',
+      'appearance',
+      'theme',
+      'accent',
+      'language',
+      'glass',
+      'font',
+      'diagnostics',
+      '外观',
+      '主题',
+      '强调色',
+      '语言',
+      '玻璃',
+      '字体',
+      '诊断'
+    ]
   },
   {
     id: 'general-tab-workspace',
     tab: 'general',
+    anchorId: SETTINGS_ANCHORS.tabWorkspace,
     titleKey: 'settings.general.tabWorkspace.title',
     title: '标签工作区',
-    subtitle: 'Tab workspace & body typography',
-    keywords: ['workspace', 'tabs', 'typography', 'body', '标签', '工作区', '正文']
+    keywords: [
+      'Tab workspace',
+      'body typography',
+      'workspace',
+      'tabs',
+      'typography',
+      'body',
+      '标签',
+      '工作区',
+      '正文'
+    ]
+  },
+  {
+    id: 'general-updates',
+    tab: 'general',
+    anchorId: SETTINGS_ANCHORS.updates,
+    titleKey: 'settings.update.heading',
+    title: '应用更新',
+    keywords: ['update', 'updater', 'release', 'about', 'version', '更新', '关于', '版本']
+  },
+  {
+    id: 'general-auto-download',
+    tab: 'general',
+    anchorId: SETTINGS_ANCHORS.autoDownload,
+    titleKey: 'settings.update.autoDownload',
+    title: '自动下载更新',
+    keywords: ['auto download', 'update', '自动更新']
   },
 
   // ── 账户与同步 ──
+  {
+    id: 'accounts-signature',
+    tab: 'accounts',
+    anchorId: SETTINGS_ANCHORS.signature,
+    titleKey: 'settings.accounts.signature.title',
+    title: '邮件签名',
+    keywords: ['signature', 'sign-off', '签名', '落款']
+  },
   {
     id: 'accounts-mail-source',
     tab: 'accounts',
     titleKey: 'settings.accounts.source.title',
     title: '邮件账户与 DavMail',
-    subtitle: 'USER_EMAIL · DAVMAIL_HOST · IMAP · SMTP · CalDAV',
     keywords: [
       'accounts',
       'email',
@@ -64,17 +111,15 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'SYNC_MAILBOXES',
       '邮箱',
       '账户',
-      '签名',
       '邮件源'
     ]
   },
   {
     id: 'accounts-sync-window',
     tab: 'accounts',
-    anchorId: 'settings-accounts-sync',
+    anchorId: SETTINGS_ANCHORS.sync,
     titleKey: 'settings.sync.page.title',
     title: '邮件与日历同步频率',
-    subtitle: 'SYNC_DATE_MODE · RADAR_POLL_INTERVAL · CALENDAR_SYNC_MODE',
     keywords: [
       'sync',
       'calendar',
@@ -95,10 +140,10 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
   {
     id: 'accounts-notion',
     tab: 'accounts',
+    anchorId: SETTINGS_ANCHORS.notion,
     titleKey: 'settings.accounts.notion.title',
     title: 'Notion 数据库同步',
-    subtitle: 'NOTION_TOKEN · EMAIL_DATABASE_ID · CALENDAR_DATABASE_ID',
-    keywords: ['notion', 'NOTION_TOKEN', 'EMAIL_DATABASE_ID', 'CALENDAR_DATABASE_ID', 'database', '签名']
+    keywords: ['notion', 'NOTION_TOKEN', 'EMAIL_DATABASE_ID', 'CALENDAR_DATABASE_ID', 'database']
   },
 
   // ── 模型与 AI ──
@@ -108,8 +153,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.modelServices,
     titleKey: 'settings.providers.title',
     title: '模型服务与 Provider 管理',
-    subtitle: 'OpenAI · Anthropic · DeepSeek · Doubao · Ollama · OpenRouter · 429 Pool',
     keywords: [
+      '429 Pool',
       'ai',
       'llm',
       'provider',
@@ -144,8 +189,12 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.privacyMask,
     titleKey: 'settings.privacyMask.title',
     title: '出站隐私占位符脱敏',
-    subtitle: 'API Key · 身份证 · 手机号 · 邮箱 · 自定义正则',
     keywords: [
+      'API Key',
+      '身份证',
+      '手机号',
+      '邮箱',
+      '自定义正则',
       'privacy',
       'pii',
       'mask',
@@ -166,8 +215,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.usage,
     titleKey: 'settings.usageDashboard.title',
     title: 'AI 用量与缓存命中率监控',
-    subtitle: 'Token · Cost · Prompt Cache · probelog',
     keywords: [
+      'Prompt Cache',
       'usage',
       'token',
       'cost',
@@ -188,7 +237,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.gateway,
     titleKey: 'settings.ai.title',
     title: 'AI 网关与环境变量覆盖',
-    subtitle: 'LLM_API_BASE · LLM_API_KEY',
     keywords: ['gateway', 'LLM_API_BASE', 'LLM_API_KEY', '网关']
   },
   {
@@ -197,7 +245,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.translate,
     titleKey: 'settings.ai.translate.title',
     title: '翻译模型',
-    subtitle: 'LLM_TRANSLATE_MODEL · LLM_TRANSLATE_BASE_URL',
     keywords: ['translate', 'LLM_TRANSLATE_MODEL', 'LLM_TRANSLATE_BASE_URL', '翻译']
   },
   {
@@ -206,8 +253,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.imageGenModel,
     titleKey: 'settings.imageGenModel.title',
     title: '生图模型',
-    subtitle: 'Image generation model & provider',
-    keywords: ['image', 'generation', '生图', '图片']
+    keywords: ['Image generation model', 'provider', 'image', 'generation', '生图', '图片']
   },
   {
     id: 'ai-cache-title-compact',
@@ -215,8 +261,17 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.cache,
     titleKey: 'settings.search.items.aiCacheTitleCompact',
     title: '提示词缓存、自动标题与上下文压缩',
-    subtitle: 'Prompt Cache · Auto Title · Auto Compact',
-    keywords: ['cache', 'prompt cache', 'auto title', 'compact', 'token', '缓存', '标题', '压缩']
+    keywords: [
+      'Auto Compact',
+      'cache',
+      'prompt cache',
+      'auto title',
+      'compact',
+      'token',
+      '缓存',
+      '标题',
+      '压缩'
+    ]
   },
   {
     id: 'ai-agent-capabilities',
@@ -224,8 +279,10 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     anchorId: AI_TAB_ANCHOR_IDS.approval,
     titleKey: 'settings.search.items.aiAgentCapabilities',
     title: 'Agent 审批、记忆、技能与飞书机器人',
-    subtitle: 'Approval · Skills · Memory · Standing Docs · Exec Policy · Feishu IM',
     keywords: [
+      'Standing Docs',
+      'Exec Policy',
+      'Feishu IM',
       'agent',
       'approval',
       'skills',
@@ -249,18 +306,42 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     section: 'connectors',
     titleKey: 'settings.connectorsTab.connectors',
     title: '工具与外部 MCP 连接器',
-    subtitle: 'Built-in Connectors · Custom MCP Servers · Stdio / HTTP',
-    keywords: ['connectors', 'tools', 'stdio', 'http', 'mcp server', 'plugin', '工具', '连接器', '外部工具']
+    keywords: [
+      'Built-in Connectors',
+      'Custom MCP Servers',
+      'connectors',
+      'tools',
+      'stdio',
+      'http',
+      'mcp server',
+      'plugin',
+      '工具',
+      '连接器',
+      '外部工具'
+    ]
   },
   {
     id: 'connectors-mcp-service',
     tab: 'connectors',
     section: 'mcp',
-    anchorId: 'settings-connectors-mcp',
+    anchorId: SETTINGS_ANCHORS.mcp,
     titleKey: 'settings.connectorsTab.mcp',
     title: '对外 MCP 服务与 API Keys',
-    subtitle: 'MCP Server · Bearer Tokens · Tool Scopes · Audit Log',
-    keywords: ['mcp', 'api key', 'bearer', 'scope', 'audit', 'server', '对外服务', '审计', '密钥']
+    keywords: [
+      'MCP Server',
+      'Bearer Tokens',
+      'Tool Scopes',
+      'Audit Log',
+      'mcp',
+      'api key',
+      'bearer',
+      'scope',
+      'audit',
+      'server',
+      '对外服务',
+      '审计',
+      '密钥'
+    ]
   },
 
   // ── 事项 ──
@@ -269,8 +350,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'matters',
     titleKey: 'settings.matters.title',
     title: '事项工作台',
-    subtitle: 'Matters workspace settings',
-    keywords: ['matters', '事项']
+    keywords: ['Matters workspace settings', 'matters', '事项']
   },
 
   // ── 通知与常驻 ──
@@ -279,8 +359,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'notifications',
     titleKey: 'settings.notifications.page.title',
     title: '通知、飞书推送与告警',
-    subtitle: 'FEISHU_NOTIFY_ENABLED · ALERT_ENABLED · ALERT_LEVELS',
     keywords: [
+      'ALERT_LEVELS',
       'notifications',
       'feishu',
       'alert',
@@ -294,25 +374,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       '告警'
     ]
   },
-  {
-    id: 'notifications-island-updates',
-    tab: 'notifications',
-    anchorId: 'settings-notifications-island',
-    titleKey: 'settings.update.heading',
-    title: '应用更新',
-    subtitle: 'App Updater · GitHub Releases',
-    keywords: [
-      'update',
-      'updater',
-      'tray',
-      'menubar',
-      'release',
-      '更新',
-      '常驻',
-      '菜单栏',
-      '版本'
-    ]
-  },
 
   // ── 知识库与集成 ──
   {
@@ -320,7 +381,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'integrations',
     titleKey: 'settings.integrations.kos.title',
     title: '知识大脑 (KOS) 与 OAuth',
-    subtitle: 'MAILAGENT_KOS_CONSUMER_ENABLED · KOS_MCP_BASE · OCR · Stats',
     keywords: [
       'integrations',
       'kos',
@@ -344,32 +404,25 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'realtime',
     titleKey: 'settings.realtime.page.title',
     title: '实时事件、Redis 与高级存储',
-    subtitle: 'MAILAGENT_SSE_ENABLED · REDIS_URL · KEEP_ALIVE_ENABLED · LOG_LEVEL',
     keywords: [
       'realtime',
       'sse',
       'redis',
       'storage',
-      'keepalive',
       'outbox',
       'MAILAGENT_SSE_ENABLED',
       'REDIS_EVENTS_ENABLED',
       'REDIS_URL',
-      'KEEP_ALIVE_ENABLED',
-      'LOG_LEVEL',
       '实时',
-      '存储',
-      '防休眠',
-      '日志'
+      '存储'
     ]
   },
   {
     id: 'realtime-remote-cloudflare',
     tab: 'realtime',
-    anchorId: 'settings-realtime-remote',
+    anchorId: SETTINGS_ANCHORS.remote,
     titleKey: 'settings.remote.page.title',
     title: '远程访问与 Cloudflare Access',
-    subtitle: 'MAILAGENT_REMOTE_ACCESS_ENABLED · CF_AUDIENCE · CF_TEAM_DOMAIN · MAILAGENT_API_PORT',
     keywords: [
       'remote',
       'cloudflare',
@@ -381,10 +434,38 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'CF_AUDIENCE',
       'CF_TEAM_DOMAIN',
       'MAILAGENT_API_PORT',
+      'local API service',
+      '本机 API 服务',
       '远程',
       '访问',
       '隧道'
     ]
+  },
+  {
+    id: 'realtime-keep-alive',
+    tab: 'realtime',
+    anchorId: SETTINGS_ANCHORS.keepAlive,
+    titleKey: 'settings.keepAlive.title',
+    title: '防休眠保活',
+    keywords: [
+      'KEEP_ALIVE_ENABLED',
+      'KEEP_ALIVE_DIM',
+      'keep awake',
+      'keepalive',
+      'prevent sleep',
+      'dim',
+      '防休眠',
+      '睡眠',
+      '调暗屏幕'
+    ]
+  },
+  {
+    id: 'realtime-log-level',
+    tab: 'realtime',
+    anchorId: SETTINGS_ANCHORS.logLevel,
+    titleKey: 'settings.advanced.logLevel.label',
+    title: '日志级别',
+    keywords: ['LOG_LEVEL', 'log level', 'logging', 'debug', '日志', '调试']
   },
 
   // ── 实验室 ──
@@ -393,7 +474,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'labs',
     titleKey: 'settings.labs.page.title',
     title: '实验室特性开关',
-    subtitle: 'MAILAGENT_SKILL_CATALOG_PROMPT · MAILAGENT_MEMORY_LAYERS · MAILAGENT_AG_UI_MIRROR',
     keywords: [
       'labs',
       'experimental',
@@ -412,7 +492,8 @@ export function settingsEntryTitle(entry: SettingsSearchEntry, t: TFunction): st
 }
 
 /**
- * 按空白分词检索设置入口；空查询返回当前可见（含或不含 matters）全部索引项。
+ * 按空白分词检索设置入口，显示名命中的排在只靠关键词命中的前面；空查询返回当前可见（含或不含
+ * matters）全部索引项。
  * 传 `t` 时按当前界面语言的显示名也能搜到。
  */
 export function searchSettingsItems(
@@ -424,16 +505,16 @@ export function searchSettingsItems(
   const trimmed = query.trim().toLowerCase()
   if (!trimmed) return pool
   const tokens = trimmed.split(/\s+/).filter(Boolean)
-  return pool.filter((item) => {
-    const haystack = [
-      item.title,
-      t ? settingsEntryTitle(item, t) : '',
-      item.subtitle ?? '',
-      item.tab,
-      ...item.keywords
-    ]
-      .join(' ')
-      .toLowerCase()
+  const matches = (...texts: string[]): boolean => {
+    const haystack = texts.join(' ').toLowerCase()
     return tokens.every((tok) => haystack.includes(tok))
-  })
+  }
+  const byTitle: SettingsSearchEntry[] = []
+  const byKeyword: SettingsSearchEntry[] = []
+  for (const item of pool) {
+    const shown = t ? settingsEntryTitle(item, t) : item.title
+    if (matches(shown)) byTitle.push(item)
+    else if (matches(shown, item.title, item.tab, ...item.keywords)) byKeyword.push(item)
+  }
+  return [...byTitle, ...byKeyword]
 }

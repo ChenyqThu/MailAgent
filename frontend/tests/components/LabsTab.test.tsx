@@ -4,19 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({
-    services: {
-      restart: vi.fn().mockResolvedValue({
-        ok: true,
-        target: 'mail-sync',
-        exitCode: 0,
-        stdout: '',
-        stderr: ''
-      })
-    }
-  })
-}))
+const envSet = vi.hoisted(() => vi.fn())
+vi.mock('@shared/api/factory', () => ({ makeMailApi: () => ({ env: { set: envSet } }) }))
 
 vi.mock('@shared/components/agents/hooks', () => ({
   useOpennessFlags: () => ({ connectorToolsEnabled: false })
@@ -36,6 +25,8 @@ vi.mock('@shared/api/groupSettings', () => ({
 import i18n from '@shared/i18n'
 import { LabsTab } from '../../src/shared/components/settings/tabs/LabsTab'
 import { useEnvStore } from '@shared/state/env'
+import { useRestartStore } from '@shared/state/restart'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -76,12 +67,20 @@ function renderTab(overrides: Record<string, string | undefined> = {}): void {
 beforeEach(() => {
   mockGetLabs.mockResolvedValue({ groupAgents: 'off' })
   mockSetLabs.mockResolvedValue({ groupAgents: 'on' })
+  envSet.mockImplementation(async (patch: Record<string, string>) => ({
+    ok: true,
+    path: '/tmp/.env',
+    changedKeys: Object.keys(patch),
+    restartRequired: true
+  }))
+  useRestartStore.setState({ required: false, changedKeys: [], reopenKeys: [] })
 })
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   useEnvStore.setState({ state: { status: 'idle' } })
+  __resetToastStore()
 })
 
 describe('LabsTab', () => {
@@ -113,11 +112,44 @@ describe('LabsTab', () => {
     expect(row.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(row)
     await waitFor(() => expect(mockSetLabs).toHaveBeenCalledWith({ groupAgents: 'on' }))
-    // 🔴 热读生效 → 这一行没有 restartHint、也没有「重启后端」按钮（那是 env 型的形态）。
+    // 🔴 热读生效 → 这一行没有 restartHint（那是 env 型的形态）。
     const helper = screen.getByText(/关掉就退回原来的/)
     expect(helper.textContent).toMatch(/不需要重启/)
     expect(helper.textContent).not.toMatch(/需重启|退出重开/)
-    // env 型的重启按钮只属于 memoryLayers 一行，没有随新行多出来。
-    expect(screen.getAllByRole('button', { name: /重启后端/ })).toHaveLength(1)
+  })
+
+  test('记忆分层要重启后端：改完进顶部的重启横幅，页内没有单独的重启按钮', async () => {
+    renderTab()
+    expect(screen.queryByRole('button', { name: /重启/ })).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'MAILAGENT_MEMORY_LAYERS' }))
+    await waitFor(() =>
+      expect(useRestartStore.getState().changedKeys).toEqual(['MAILAGENT_MEMORY_LAYERS'])
+    )
+  })
+
+  test('技能目录要重开 App：只在这一行标注，切回原值就撤掉', async () => {
+    renderTab()
+    const toggle = screen.getByRole('switch', { name: 'MAILAGENT_SKILL_CATALOG_PROMPT' })
+    fireEvent.click(toggle)
+    expect(await screen.findByText('重新打开 App 后生效')).toBeTruthy()
+    expect(useRestartStore.getState().required).toBe(false)
+    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(toggle)
+    await waitFor(() => expect(screen.queryByText('重新打开 App 后生效')).toBeNull())
+  })
+
+  test('没写成：用人话报错，不登记待生效', async () => {
+    envSet.mockResolvedValue({
+      ok: false,
+      path: '/tmp/.env',
+      error: { code: 'E_WRITE', message: 'EACCES /tmp/.env' }
+    })
+    renderTab()
+    fireEvent.click(screen.getByRole('switch', { name: 'MAILAGENT_SKILL_CATALOG_PROMPT' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const [toast] = useToastStore.getState().items
+    expect(toast.title).toBe('实验设置保存失败')
+    expect(String(toast.detail)).toContain('没能写入配置文件')
+    expect(useRestartStore.getState().reopenKeys).toEqual([])
   })
 })

@@ -4,7 +4,7 @@
 //   ① 渲染 Java 就绪/缺失状态 + 默认选中官方 O365 Graph (OIDC)；
 //   ② 切换 official_oidc ↔ outlook_sim、展开填写自定义 Entra ID Client ID、一键部署入参校验；
 //   ③ 部署并启动成功后内联进入首次 Microsoft 365 授权（authStart + authComplete + 刷新状态）；
-//   ④ restartRequired=true 弹出重启服务提示，点击后调 services.restart('mail-sync')；
+//   ④ restartRequired=true 弹出重启服务提示，点击后重启 mail-sync 和 serve-api；
 //   ⑤ 收到异构 IPC 响应（如 { ok: true, attemptId: 'x' }）或非进度事件不崩溃。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -24,11 +24,13 @@ await i18n.changeLanguage('zh-CN')
 const serviceRestartMock = vi.fn<
   (_target: string) => Promise<{ ok: boolean; error?: { code?: string; message?: string } }>
 >(async () => ({ ok: true }))
-vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({
-    services: { restart: serviceRestartMock }
-  })
-}))
+const fakeApi = {
+  services: {
+    restart: serviceRestartMock,
+    status: async () => [{ name: 'mail-sync', state: 'online' }]
+  }
+}
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => fakeApi }))
 
 const envRefreshMock = vi.fn(async () => undefined)
 vi.mock('@shared/state/env', () => ({
@@ -259,8 +261,10 @@ describe('DavMailManagedCard', () => {
     await waitFor(() => {
       expect(serviceRestartMock).toHaveBeenCalledWith('mail-sync')
       expect(serviceRestartMock).toHaveBeenCalledWith('serve-api')
-      expect(useRestartStore.getState().required).toBe(false)
     })
+    // 重启后隔 1.5 秒才去确认服务状态。
+    await waitFor(() => expect(useRestartStore.getState().required).toBe(false), { timeout: 4000 })
+    expect(screen.queryByText('立即重启邮件服务使配置生效')).toBeNull()
   })
 
   test('运行中且未授权时展示内联 DavMailAuthFlow，完成 authStart/authComplete 后刷新状态', async () => {
@@ -312,6 +316,7 @@ describe('DavMailManagedCard', () => {
       return { ok: true }
     })
 
+    useRestartStore.getState().markRestartRequired(['LOG_LEVEL'])
     const client = renderCard('bob@corp.com')
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
 
@@ -349,6 +354,8 @@ describe('DavMailManagedCard', () => {
 
     expect(await screen.findByText('已完成 Microsoft 365 授权')).toBeTruthy()
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['folder'] })
+    // 这次只重新登录，没有重启服务：别处等着重启的改动不能跟着清掉。
+    expect(useRestartStore.getState().changedKeys).toEqual(['LOG_LEVEL'])
   })
 
   test('serve-api 重启失败时保留重启提示横幅并精确报错 (P2-7)', async () => {
@@ -390,7 +397,7 @@ describe('DavMailManagedCard', () => {
 
     await waitFor(() => {
       expect(toastErrorMock).toHaveBeenCalledWith(
-        expect.stringContaining('serve-api'),
+        '本机 API 服务没有重启成功',
         expect.stringContaining('serve-api down')
       )
     })

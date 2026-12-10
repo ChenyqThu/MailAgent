@@ -1035,6 +1035,7 @@
         "knobs": {
           "title": "Advanced glass tuning",
           "reset": "Reset",
+          "resetDone": "Glass settings reset to default",
           "alpha": "Opacity",
           "blur": "Base blur",
           "sat": "Saturation boost",
@@ -1120,7 +1121,7 @@
       "labs": "Labs"
     },
     "search": {
-      "placeholder": "Search settings, env keys, or keywords…",
+      "placeholder": "Search settings, e.g. “signature”, “notifications”, “API key”",
       "empty": "No matching settings found",
       "aria": "Search all settings",
       "items": {
@@ -1148,13 +1149,7 @@
       "warning": "Experimental features may be unstable. Once promoted, they move into their regular settings area.",
       "saved": "Experimental setting saved",
       "saveFailed": "Failed to save experimental setting",
-      "waitingForRestart": "Waiting for restart",
-      "restart": {
-        "backendCta": "Restart backend",
-        "busy": "Restarting…",
-        "success": "Backend restarted",
-        "failed": "Backend restart failed"
-      },
+      "waitingForReopen": "Takes effect after you reopen the app",
       "advanced": {
         "label": "Advanced experiments",
         "helper": "Low-level capabilities for protocol compatibility and developer debugging."
@@ -1351,9 +1346,6 @@
           "deployFail": "Built-in DavMail setup failed",
           "actionFail": "DavMail control action failed",
           "restartBackendNow": "Restart mail service now to apply changes",
-          "restartBackendOk": "Mail service restarted",
-          "restartBackendFail": "Failed to restart mail service",
-          "restartServicesPartialFail": "Failed to restart service(s): {services}. Please retry.",
           "configChangedPending": "O365 settings or email changed. Click \"Apply & restart\" before authorizing.",
           "legacyCredentialsTitle": "Managed cipher key (auto-handled)",
           "legacyCredentialsHelper": "Built-in DavMail manages the cipher key automatically; edit manually only when switching to an external bridge.",
@@ -1496,11 +1488,11 @@
       },
       "startDate": {
         "label": "Start date",
-        "helper": "Fixed mode only — mail before this date is stored locally only, never pushed to Notion"
+        "helper": "Mail before this date is stored locally only, never pushed to Notion"
       },
       "lookbackDays": {
         "label": "Lookback days",
-        "helper": "Relative mode only — floor = N days back from today, rolling forward daily; mail older than the floor is stored locally only, never pushed to Notion"
+        "helper": "This many days back from today, rolling forward daily; older mail is stored locally only, never pushed to Notion"
       },
       "mailboxes": {
         "label": "Mailboxes to watch",
@@ -1557,6 +1549,7 @@
         "startError": "Could not start sync",
         "cancelError": "Could not cancel sync",
         "loadError": "Could not load past-mail sync status",
+        "retry": "Reload sync status",
         "validation": {
           "required": "Pick both a start and an end date",
           "order": "The start date must not be after the end date",
@@ -2085,24 +2078,29 @@
       "page": {
         "eyebrow": "REMOTE ACCESS",
         "title": "Remote Access",
-        "intro": "Securely reach the mail web UI from outside your network via Cloudflare Access. serve-api binds to 127.0.0.1 only; the Cloudflare tunnel forwards traffic and enforces Zero Trust auth."
+        "intro": "Securely reach the mail web UI from outside your network via Cloudflare Access. The local API service listens on 127.0.0.1 only; a Cloudflare tunnel forwards outside requests."
       },
       "gate": {
         "title": "Remote access",
-        "helper": "When on, serve-api starts with the app and listens on a loopback port; off exposes no remote capability at all."
+        "helper": "Remote access forwards outside requests to the local API service through a Cloudflare tunnel. If you only use this computer, you don't need the Cloudflare settings below."
       },
       "enabled": {
-        "label": "Enable remote access (serve-api)",
-        "helper": "On by default · binds 127.0.0.1 only — unreachable externally without a Cloudflare tunnel"
+        "label": "Enable local API service",
+        "helper": "AI chat, draft writing and the notification center depend on this service; turning it off disables them. It only listens on this computer and can't be reached from outside without a Cloudflare tunnel."
+      },
+      "disable": {
+        "title": "Turn off the local API service?",
+        "body": "AI chat, draft writing, the notification center and remote access depend on this service. After the next backend restart, none of them will work until you turn it back on.",
+        "confirm": "Turn off"
       },
       "cf": {
         "title": "Cloudflare Access",
-        "helper": "serve-api validates the Cloudflare Access JWT on every request; with an empty Audience the process refuses to start."
+        "helper": "Outside requests must pass Cloudflare Access sign-in. Without an Audience, outside requests are rejected; use on this computer isn't affected."
       },
       "audience": {
         "label": "Application Audience Tag",
         "helper": "The Audience (AUD) tag from Cloudflare Zero Trust → Access → your app → Overview",
-        "placeholder": "e.g. 6f1d… (required)"
+        "placeholder": "e.g. 6f1d… (needed for remote access)"
       },
       "teamDomain": {
         "label": "Team domain",
@@ -2114,7 +2112,8 @@
       },
       "port": {
         "label": "Local API port",
-        "helper": "Default 8200, binds 127.0.0.1. A port already in use will make serve-api fail to start."
+        "helper": "Default 8200, listens on this computer only. Quit and reopen the app for a change to take effect; a port that's already in use stops the service from starting.",
+        "pending": "Takes effect after you reopen the app"
       },
       "allowedEmail": {
         "label": "Allowed email",
@@ -2122,16 +2121,16 @@
       },
       "statusSection": {
         "title": "Status & access",
-        "helper": "After changing any setting above, serve-api must be restarted to take effect."
+        "helper": "Except for the port, changes above take effect once the local API service restarts."
       },
       "warnAudience": {
-        "label": "Missing Audience",
-        "hint": "Remote access is on but the Application Audience Tag is empty — serve-api will refuse to start. Fill in the Audience under Cloudflare Access above.",
-        "tag": "required"
+        "label": "Remote access not set up",
+        "hint": "Fill in the Application Audience Tag above to allow access from outside; use on this computer isn't affected.",
+        "tag": "needed for remote"
       },
       "status": {
         "label": "Backend process",
-        "hint": "serve-api is managed alongside the backend process; below is the backend's online status.",
+        "hint": "Shows whether the backend services are running overall.",
         "refresh": "Refresh status",
         "idle": "Disabled",
         "loading": "Probing…",
@@ -2142,12 +2141,9 @@
       },
       "restart": {
         "label": "Apply configuration",
-        "hint": "Restarting briefly interrupts the current sync batch, then brings serve-api back up with the new config.",
-        "cta": "Restart serve-api",
-        "busy": "Restarting…",
-        "requested": "Restart triggered",
-        "failed": "Restart failed",
-        "pm2NotFound": "pm2 not found"
+        "hint": "Restarts only the local API service; mail sync isn't affected. AI chat and the notification center are unavailable for a few seconds.",
+        "cta": "Restart local API service",
+        "busy": "Restarting…"
       },
       "url": {
         "localLabel": "Local URL",
@@ -2477,7 +2473,9 @@
       "moreKeys": " and {count} more",
       "cta": "Restart now",
       "cancel": "Cancel",
-      "dismiss": "Later",
+      "dismiss": "Remind me later",
+      "collapsed": "{count, plural, one {# change} other {# changes}} waiting for a restart",
+      "apiFailed": "Couldn't restart the local API service",
       "confirmTitle": "Restart backend service?",
       "confirmBody": "The current sync batch will be interrupted (~5-10s downtime). Changed fields take effect after restart.",
       "restarting": "Restarting…",
@@ -2495,7 +2493,7 @@
       "discard": "Discard"
     },
     "update": {
-      "heading": "Software updates",
+      "heading": "About & updates",
       "currentVersion": "Current version",
       "idle": "Not yet checked",
       "checkNow": "Check for updates",

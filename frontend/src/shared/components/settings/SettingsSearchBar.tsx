@@ -1,4 +1,4 @@
-// Phase 2 — 设置页全局搜索框（⌘F 聚焦，模糊检索 8+1 Tab / 节标题 / 环境变量，直达跳转并滚动定位）。
+// Phase 2 — 设置页全局搜索框（⌘F 聚焦，检索分节、节标题和关键词，跳过去并聚焦到目标）。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ export function SettingsSearchBar({
   const navigate = useNavigate()
   const containerRef = React.useRef<HTMLDivElement>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const optionIdPrefix = React.useId()
 
   const [query, setQuery] = React.useState('')
   const [open, setOpen] = React.useState(false)
@@ -53,6 +54,11 @@ export function SettingsSearchBar({
   }, [])
   useKeymapShortcut('settingsSearch', focusSearch)
 
+  const activeId = open && results.length > 0 ? `${optionIdPrefix}-${activeIndex}` : undefined
+  React.useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
+  }, [activeId])
+
   // 点击外部收起下拉结果。
   React.useEffect(() => {
     if (!open) return
@@ -67,15 +73,9 @@ export function SettingsSearchBar({
 
   const selectEntry = React.useCallback(
     (entry: SettingsSearchEntry) => {
-      if (entry.anchorId) {
-        window.dispatchEvent(
-          new CustomEvent('mailagent:focus-anchor', { detail: { id: entry.anchorId } })
-        )
-      }
       openSettingsEntry(navigate, entry)
       setOpen(false)
       setQuery('')
-      inputRef.current?.blur()
     },
     [navigate]
   )
@@ -121,6 +121,7 @@ export function SettingsSearchBar({
           role="combobox"
           aria-expanded={open}
           aria-controls="settings-global-search-results"
+          aria-activedescendant={activeId}
           aria-label={t('settings.search.aria')}
           value={query}
           onChange={(e) => {
@@ -169,7 +170,9 @@ export function SettingsSearchBar({
               return (
                 <button
                   key={item.id}
+                  id={`${optionIdPrefix}-${idx}`}
                   type="button"
+                  tabIndex={-1}
                   role="option"
                   aria-selected={active}
                   onMouseEnter={() => setActiveIndex(idx)}
@@ -182,14 +185,9 @@ export function SettingsSearchBar({
                     active ? 'bg-ink-3 text-ink-fg' : 'text-ink-fg hover:bg-ink-3/60'
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-aux font-medium text-ink-fg">{label}</div>
-                    {item.subtitle && (
-                      <div className="truncate font-mono text-meta text-ink-fg-2">
-                        {item.subtitle}
-                      </div>
-                    )}
-                  </div>
+                  <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
+                    {label}
+                  </span>
                   <span className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-2 py-0.5 text-aux text-ink-fg-2">
                     {t(settingsTabLabelKey(item.tab), { defaultValue: item.tab })}
                   </span>

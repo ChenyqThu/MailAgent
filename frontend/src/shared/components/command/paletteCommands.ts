@@ -133,9 +133,9 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         keywords: ['restart backend service', '重启后端'],
         icon: RotateCcw,
         enabled: restartPending,
-        run: () => {
+        run: async () => {
           toastInfo(t('settings.restart.restarting'))
-          return restartBackendServices(api, t)
+          await restartBackendServices(api, t)
         }
       },
       {

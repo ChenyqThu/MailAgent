@@ -25,6 +25,7 @@ import { AlertTriangle, Info } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
 import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
 import { Button } from '@shared/components/ui/button'
@@ -49,6 +50,7 @@ import { useToastStore } from '@shared/state/toast'
 import { notionOauthAvailable } from '@shared/lib/notionOauthIpc'
 
 import { fetchNotionOauthEnabled } from '../custom-ai/shared'
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
@@ -1021,15 +1023,19 @@ export function AccountsTab({ syncSlot }: AccountsTabProps = {}): React.ReactEle
       />
       <MailSourceSection />
 
+      <div id={SETTINGS_ANCHORS.signature} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <SignatureSection />
+      </div>
+
       <MailSyncSection />
 
       {syncSlot}
 
       <CalendarSyncSection />
 
-      <SignatureSection />
-
-      <NotionSection />
+      <div id={SETTINGS_ANCHORS.notion} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <NotionSection />
+      </div>
     </>
   )
 }

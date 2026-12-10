@@ -275,3 +275,39 @@ describe('SectionAnchorNav — active 追踪', () => {
     expect(currentIds()).toEqual(['Section C'])
   })
 })
+
+describe('SectionAnchorNav — 横条', () => {
+  const page = (): HTMLElement =>
+    mountPage([
+      { id: 'sec-a', height: 100, top: 0 },
+      { id: 'sec-b', height: 100, top: 100 },
+      { id: 'sec-c', height: 100, top: 600 }
+    ])
+
+  test('整条只占一个 Tab 位，←→ 移动焦点', () => {
+    render(
+      <SectionAnchorNav
+        orientation="horizontal"
+        items={ITEMS}
+        scrollContainerRef={{ current: page() }}
+      />
+    )
+    const [a, b, c] = screen.getAllByRole('button')
+    expect([a, b, c].map((el) => el.tabIndex)).toEqual([0, -1, -1])
+    a.focus()
+    fireEvent.keyDown(a, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(b)
+    fireEvent.keyDown(b, { key: 'ArrowLeft' })
+    fireEvent.keyDown(a, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(a)
+  })
+
+  test('判定当前区块时算上目标的 scroll-margin：跳过去之后高亮的是它', () => {
+    const container = page()
+    document.getElementById('sec-b')!.style.scrollMarginTop = '120px'
+    render(<SectionAnchorNav items={ITEMS} scrollContainerRef={{ current: container }} />)
+    expect(
+      screen.getByRole('button', { name: 'Section B' }).getAttribute('aria-current')
+    ).toBe('location')
+  })
+})

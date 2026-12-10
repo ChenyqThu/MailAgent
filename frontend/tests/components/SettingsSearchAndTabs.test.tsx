@@ -35,7 +35,7 @@ describe('Phase 2 — Settings tabs legacy redirects', () => {
     expect(clampSettingsTab('sync')).toBe('accounts')
     expect(clampSettingsTab('mcp')).toBe('connectors')
     expect(clampSettingsTab('remote')).toBe('realtime')
-    expect(clampSettingsTab('island')).toBe('notifications')
+    expect(clampSettingsTab('island')).toBe('general')
     expect(clampSettingsTab('ai')).toBe('ai')
     expect(clampSettingsTab('integrations')).toBe('integrations')
     expect(clampSettingsTab('bogus')).toBe('general')
@@ -46,7 +46,7 @@ describe('Phase 2 — Settings tabs legacy redirects', () => {
     expect(legacyAnchorForTab('sync')).toBe('settings-accounts-sync')
     expect(legacyAnchorForTab('mcp')).toBe('settings-connectors-mcp')
     expect(legacyAnchorForTab('remote')).toBe('settings-realtime-remote')
-    expect(legacyAnchorForTab('island')).toBe('settings-notifications-island')
+    expect(legacyAnchorForTab('island')).toBe('settings-general-updates')
     expect(legacyAnchorForTab('ai')).toBeUndefined()
   })
 })
@@ -89,8 +89,8 @@ describe('Phase 2 — Global settings search index & bar', () => {
   })
 
   test('Cmd+F focuses search bar, filters results, navigates and dispatches focus-anchor event', () => {
-    const events: CustomEvent<{ id: string }>[] = []
-    const onFocusAnchor = (evt: Event) => events.push(evt as CustomEvent<{ id: string }>)
+    const events: CustomEvent<string>[] = []
+    const onFocusAnchor = (evt: Event) => events.push(evt as CustomEvent<string>)
     window.addEventListener('mailagent:focus-anchor', onFocusAnchor)
 
     try {
@@ -101,7 +101,8 @@ describe('Phase 2 — Global settings search index & bar', () => {
       expect(document.activeElement).toBe(input)
 
       fireEvent.change(input, { target: { value: 'Cloudflare' } })
-      const option = screen.getByRole('option', { name: /CF_AUDIENCE/i })
+      const option = screen.getByRole('option', { name: /远程访问/ })
+      expect(option.textContent).not.toContain('CF_AUDIENCE')
       fireEvent.click(option)
 
       expect(navigateMock).toHaveBeenCalledWith({
@@ -111,10 +112,49 @@ describe('Phase 2 — Global settings search index & bar', () => {
           anchor: 'settings-realtime-remote'
         }
       })
-      expect(events.map((e) => e.detail.id)).toContain('settings-realtime-remote')
+      expect(events.map((e) => e.detail)).toEqual(['settings-realtime-remote'])
     } finally {
       window.removeEventListener('mailagent:focus-anchor', onFocusAnchor)
     }
+  })
+})
+
+describe('搜索设置', () => {
+  beforeEach(() => navigateMock.mockReset())
+  afterEach(cleanup)
+
+  test.each([
+    ['签名', 'accounts-signature'],
+    ['signature', 'accounts-signature'],
+    ['日志', 'realtime-log-level'],
+    ['LOG_LEVEL', 'realtime-log-level'],
+    ['防休眠', 'realtime-keep-alive'],
+    ['自动更新', 'general-auto-download'],
+    ['版本', 'general-updates'],
+    ['通知', 'notifications-feishu-alerts'],
+    ['API Key', 'ai-providers'],
+    ['本机 API 服务', 'realtime-remote-cloudflare'],
+    ['local API service', 'realtime-remote-cloudflare']
+  ])('搜「%s」回车就到对应设置', (query, id) => {
+    expect(searchSettingsItems(query, false, i18n.t)[0]?.id).toBe(id)
+  })
+
+  test('搜「签名」只出签名，不再出邮件账户和 Notion', () => {
+    expect(searchSettingsItems('签名', false).map((e) => e.id)).toEqual(['accounts-signature'])
+  })
+
+  test('↑↓ 选中的结果报给读屏；没有细落点的结果不带 anchor', () => {
+    render(<SettingsSearchBar includeMatters={false} />)
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    const options = screen.getAllByRole('option')
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[0].id)
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[1].id)
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'general' } })
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
   })
 })
 

@@ -15,6 +15,8 @@ import * as React from 'react'
 import { cn } from '@shared/lib/cn'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 
+import { REVEAL_ANCHOR_EVENT } from '../aiTabAnchors'
+
 interface AdvancedDisclosureProps {
   /** Summary label, e.g. "Advanced" / "高级选项". */
   label: React.ReactNode
@@ -42,9 +44,18 @@ export function AdvancedDisclosure({
   const bodyId = React.useId()
   // role="region" 必须有名字，否则无名 region 只是 AT 里的噪音（codex NIT-2）。
   const labelId = React.useId()
+  const rootRef = React.useRef<HTMLDivElement>(null)
+
+  // 搜索或深链要跳到里面的某一项时自动展开。
+  React.useEffect(() => {
+    const root = rootRef.current
+    const expand = (): void => setOpen(true)
+    root?.addEventListener(REVEAL_ANCHOR_EVENT, expand)
+    return () => root?.removeEventListener(REVEAL_ANCHOR_EVENT, expand)
+  }, [])
 
   return (
-    <div className={cn('group rounded-lg border border-ink-border-soft', className)}>
+    <div ref={rootRef} className={cn('group rounded-lg border border-ink-border-soft', className)}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

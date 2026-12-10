@@ -5,6 +5,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { useEnvStore } from '@shared/state/env'
+
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
@@ -17,6 +20,12 @@ export interface SyncTabProps {
 
 export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactElement {
   const { t } = useTranslation()
+  // 后端认的写法：忽略大小写和首尾空格，没设置时用「相对」。
+  const fixed = useEnvStore(
+    (s) =>
+      s.state.status === 'ready' &&
+      (s.state.snapshot.values['SYNC_DATE_MODE'] ?? '').trim().toLowerCase() === 'fixed'
+  )
 
   return (
     <>
@@ -35,25 +44,33 @@ export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactEle
           control="select"
           label={t('settings.sync.dateMode.label')}
           helper={t('settings.sync.dateMode.helper')}
+          placeholderOnEmpty
+          placeholder={t('settings.sync.dateMode.relative')}
           options={[
             { value: 'fixed', label: t('settings.sync.dateMode.fixed') },
             { value: 'relative', label: t('settings.sync.dateMode.relative') }
           ]}
         />
-        <EnvField
-          envKey="SYNC_START_DATE"
-          control="date"
-          label={t('settings.sync.startDate.label')}
-          helper={t('settings.sync.startDate.helper')}
-        />
-        <EnvField
-          envKey="SYNC_LOOKBACK_DAYS"
-          control="number"
-          label={t('settings.sync.lookbackDays.label')}
-          helper={t('settings.sync.lookbackDays.helper')}
-          min={1}
-          max={365}
-        />
+        <div>
+          <CollapsibleRegion expanded={fixed}>
+            <EnvField
+              envKey="SYNC_START_DATE"
+              control="date"
+              label={t('settings.sync.startDate.label')}
+              helper={t('settings.sync.startDate.helper')}
+            />
+          </CollapsibleRegion>
+          <CollapsibleRegion expanded={!fixed}>
+            <EnvField
+              envKey="SYNC_LOOKBACK_DAYS"
+              control="number"
+              label={t('settings.sync.lookbackDays.label')}
+              helper={t('settings.sync.lookbackDays.helper')}
+              min={1}
+              max={365}
+            />
+          </CollapsibleRegion>
+        </div>
       </Section>
 
       <HistorySyncSection />

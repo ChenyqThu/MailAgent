@@ -195,6 +195,7 @@ import { useEmailFilter } from '../../src/shared/state/email-filter'
 import { useEventsStatusStore } from '../../src/shared/state/eventsStatus'
 import { useGroupsView } from '../../src/shared/state/groups-view'
 import { SETTINGS_TABS } from '../../src/shared/lib/settingsTabs'
+import { useRestartStore } from '@shared/state/restart'
 import { useFolderDraftStore } from '../../src/shared/components/settings/parts/folderDraft'
 
 /** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。08-27 批：对象域在前、
@@ -629,6 +630,17 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     act(() => useFolderDraftStore.setState({ draft: null }))
     expect(screen.queryByRole('img', { name: '有未保存的更改' })).toBeNull()
     expect(dots()).toBe(withDraft - 1)
+  })
+
+  test('有更改等着重启 → 设置格有圆点，名称里说明几项', async () => {
+    const { container } = await renderShell('/')
+    const cell = container.querySelector('.nav-rail-cell[data-domain="settings"]')!
+    expect(cell.querySelector('.railbadge')).toBeNull()
+    act(() => useRestartStore.getState().markRestartRequired(['LOG_LEVEL', 'SYNC_DATE_MODE']))
+    expect(cell.querySelector('.railbadge')?.getAttribute('data-shape')).toBe('dot')
+    expect(cell.getAttribute('aria-label')).toBe('设置 · 2 项更改等待重启后生效')
+    act(() => useRestartStore.getState().clearRestart())
+    expect(cell.querySelector('.railbadge')).toBeNull()
   })
 
   test('设置域：面板行 = 13 个 tab 直达行（词表单源 SETTINGS_TABS）+ 版本 footer', async () => {

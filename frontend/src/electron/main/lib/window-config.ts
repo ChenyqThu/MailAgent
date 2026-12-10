@@ -5,6 +5,10 @@
 // 768×640 resizable:false 小窗里 reload 主 App → 主界面被塞进小窗且无法调整大小
 // (关闭重开应用才正常)。修复后 reloadToMain 用 MAIN_WINDOW 把窗口恢复成主窗尺寸 + 可缩放。
 
+/** App 这次启动的编号，主窗口加载时经 `?launchId=` 带给 renderer。renderer 靠它分清「关掉窗口
+ *  又打开」和「退出后重新启动」：前者要接着提醒重启后台服务，后者不用（@shared/state/restart）。 */
+export const LAUNCH_ID = String(Date.now())
+
 export const MAIN_WINDOW = {
   width: 1280,
   height: 800,

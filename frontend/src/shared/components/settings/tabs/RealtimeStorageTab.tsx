@@ -15,9 +15,11 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { cn } from '@shared/lib/cn'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
 import type { PersistentSettings } from '@shared/api/types'
 
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { LibrarySection } from '../LibrarySection'
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
@@ -128,7 +130,11 @@ export function RealtimeStorageTab(): React.ReactElement {
                   'disabled:opacity-60 disabled:cursor-not-allowed'
                 )}
               >
-                {reconnecting ? <Loader2 className="size-3" /> : <RefreshCw className="size-3" />}
+                {reconnecting ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
                 {t('settings.realtime.reconnect')}
               </button>
             )}
@@ -186,7 +192,9 @@ export function RealtimeStorageTab(): React.ReactElement {
         />
       </Section>
 
-      <KeepAliveSection />
+      <div id={SETTINGS_ANCHORS.keepAlive} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <KeepAliveSection />
+      </div>
 
       {/* 资料库（design §1.5 / §8.2 / §9.1）：库占用 · 重扫 · 挂载列表 · 语义检索。
        *  落在「实时与存储」而不是自己一个 tab —— `SETTINGS_TABS` 是导航侧的枚举单源，
@@ -270,18 +278,20 @@ function AdvancedSubsection(): React.ReactElement {
           defaultValue: '内部参数与只读路径; 改之前请确认你知道在做什么.'
         })}
       >
-        <EnvField
-          envKey="LOG_LEVEL"
-          control="select"
-          label={t('settings.advanced.logLevel.label', { defaultValue: '日志级别' })}
-          helper={t('settings.advanced.logLevel.helper', { defaultValue: '应用与 CLI 日志' })}
-          options={[
-            { value: 'DEBUG', label: 'DEBUG' },
-            { value: 'INFO', label: 'INFO' },
-            { value: 'WARNING', label: 'WARNING' },
-            { value: 'ERROR', label: 'ERROR' }
-          ]}
-        />
+        <div id={SETTINGS_ANCHORS.logLevel} className={AI_TAB_ANCHOR_SCROLL_MT}>
+          <EnvField
+            envKey="LOG_LEVEL"
+            control="select"
+            label={t('settings.advanced.logLevel.label', { defaultValue: '日志级别' })}
+            helper={t('settings.advanced.logLevel.helper', { defaultValue: '应用与 CLI 日志' })}
+            options={[
+              { value: 'DEBUG', label: 'DEBUG' },
+              { value: 'INFO', label: 'INFO' },
+              { value: 'WARNING', label: 'WARNING' },
+              { value: 'ERROR', label: 'ERROR' }
+            ]}
+          />
+        </div>
         <EnvField
           envKey="MAILAGENT_OUTBOX_POLL_INTERVAL_SEC"
           control="number"

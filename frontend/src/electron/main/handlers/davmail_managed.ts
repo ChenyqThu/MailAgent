@@ -291,6 +291,7 @@ export function registerDavmailManagedHandlers(): void {
         }
 
         let effectiveRestartRequired = commitRes.restartRequired
+        let servicesRestarted = false
         if (hadPendingActivation || commitRes.restartRequired) {
           try {
             await Promise.all([
@@ -303,6 +304,7 @@ export function registerDavmailManagedHandlers(): void {
               const healthy = await waitForApiHealth(apiPort)
               if (healthy) {
                 effectiveRestartRequired = false
+                servicesRestarted = true
               }
             }
           } catch {
@@ -313,6 +315,7 @@ export function registerDavmailManagedHandlers(): void {
         return {
           ...result,
           restartRequired: effectiveRestartRequired,
+          servicesRestarted,
           status: await mgr.getStatus()
         }
       } catch (err) {

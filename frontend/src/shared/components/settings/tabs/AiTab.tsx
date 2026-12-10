@@ -12,6 +12,7 @@
 // EnvField password 单写 .env 即可.
 
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Loader2, RefreshCw, ChevronDown } from 'lucide-react'
@@ -62,7 +63,7 @@ import { buildModelOptionGroups } from '../providers/modelOptionGroups'
 import { CustomAiSection } from '../CustomAiSection'
 import { ImageModelSection } from '../custom-ai/ImageModelSection'
 import { AI_TAB_ANCHOR_IDS, AI_TAB_ANCHOR_SCROLL_MT, useAiTabAnchorItems } from '../aiTabAnchors'
-import { useSettingsScrollRef } from '../settingsScrollContext'
+import { useSettingsHeaderSlot, useSettingsScrollRef } from '../settingsScrollContext'
 
 export function AiTab(): React.ReactElement {
   const { t } = useTranslation()
@@ -76,6 +77,7 @@ export function AiTab(): React.ReactElement {
   // 内容 <section>，经 context 拿到。
   const anchorItems = useAiTabAnchorItems()
   const settingsScrollRef = useSettingsScrollRef()
+  const headerSlot = useSettingsHeaderSlot()
 
   // Phase 10b — configurable LLM auto-title (renderer-local localStorage; default off = first-message
   // preview). Seeded once from storage; each change writes through immediately (the agent view reads
@@ -297,7 +299,7 @@ export function AiTab(): React.ReactElement {
     <div className="relative">
       {/* 锚点导航挂在 760px 内容列外侧右方（absolute left-full），不挤压正文。 */}
       <div className="pointer-events-none absolute left-full top-0 ml-4 hidden h-full w-[148px] min-[1500px]:block">
-        <div className="pointer-events-auto sticky top-6">
+        <div className="pointer-events-auto sticky top-[calc(var(--settings-header-h,0px)+1.5rem)]">
           <SectionAnchorNav
             items={anchorItems}
             scrollContainerRef={settingsScrollRef}
@@ -305,6 +307,19 @@ export function AiTab(): React.ReactElement {
           />
         </div>
       </div>
+      {/* 窗口放不下右侧导航时，改成固定在页顶的横条。 */}
+      {headerSlot
+        ? createPortal(
+            <SectionAnchorNav
+              orientation="horizontal"
+              items={anchorItems}
+              scrollContainerRef={settingsScrollRef}
+              ariaLabel={t('settings.anchorNav.ariaLabel')}
+              className="mx-auto w-full max-w-[760px] px-4 pb-1.5 min-[1500px]:hidden"
+            />,
+            headerSlot
+          )
+        : null}
 
       <PageHeader
         eyebrow={t('settings.ai.page.eyebrow', { defaultValue: 'AI AGENT' })}
@@ -383,7 +398,7 @@ export function AiTab(): React.ReactElement {
               format="url"
               label={t('settings.ai.apiBase.label')}
               helper={t('settings.ai.apiBase.helper')}
-              placeholder="https://crs.chenge.ink/api"
+              placeholder="https://gateway.example.com/api"
             />
           )}
           {!providerRegistryEnabled && (

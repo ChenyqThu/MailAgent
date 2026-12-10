@@ -704,3 +704,28 @@ body::before {
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
 }
 
+
+/* 设置页：从搜索或深链跳过来的目标，底色亮 1.2 秒再退掉。属性由 settings/aiTabAnchors.ts 挂和摘；
+ * 开启「减弱动态效果」时不渐变，到时间直接消失。 */
+[data-anchor-flash] {
+  --anchor-flash: rgb(var(--c-accent) / 0.14);
+  border-radius: var(--r-ctl);
+  background-color: var(--anchor-flash);
+  box-shadow: 0 0 0 6px var(--anchor-flash);
+  animation: anchor-flash 1.2s ease-in both;
+}
+@keyframes anchor-flash {
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-anchor-flash] {
+    animation: none;
+  }
+}
+/* 跳转时代码聚焦的是整节容器，上面的底色已经标出位置，不再画焦点框。 */
+[data-anchor-target]:focus-visible {
+  outline: none;
+}

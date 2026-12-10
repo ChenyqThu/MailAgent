@@ -356,6 +356,18 @@ describe('HistorySyncSection — 开始与校验', () => {
   })
 })
 
+describe('HistorySyncSection — 读取失败', () => {
+  test('说明失败并能重新读取', async () => {
+    getMock.mockRejectedValueOnce(new Error('offline'))
+    renderSection()
+    const retry = await screen.findByRole('button', { name: '重新读取同步状态' })
+    expect(screen.getByText('读取历史邮件同步状态失败')).toBeTruthy()
+    getMock.mockResolvedValue(makeState())
+    fireEvent.click(retry)
+    expect(await screen.findByRole('button', { name: '开始同步' })).toBeTruthy()
+  })
+})
+
 describe('HistorySyncSection — SSE', () => {
   test('同 job_id 的 job.* 事件触发刷新，其他事件不触发', async () => {
     getMock.mockResolvedValue(makeState({ job: makeJob() }))

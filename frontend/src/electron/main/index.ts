@@ -30,7 +30,7 @@ import { resolveAiGatewayPort } from '../../ai-gateway/config'
 import { detectUserState } from './onboarding/detect'
 import { registerOnboardingHandlers } from './handlers/onboarding'
 import { registerFeedbackHandlers } from './handlers/feedback'
-import { DETACHED_WINDOW, MAIN_WINDOW, ONBOARDING_WINDOW } from './lib/window-config'
+import { DETACHED_WINDOW, LAUNCH_ID, MAIN_WINDOW, ONBOARDING_WINDOW } from './lib/window-config'
 import { registerEmailHandlers } from './handlers/email'
 import { registerAttachmentHandlers } from './handlers/attachment'
 import { registerNlSearchHandlers } from './handlers/nl_search'
@@ -179,7 +179,7 @@ function createWindow(opts: { onboarding?: boolean } = {}): BrowserWindow {
   // V2.1 3c-3: 透传 serve-api 端口给 renderer —— ChatRuntime 的 loopback baseUrl
   // 端口须 = serve-api 实际端口 = chat_local_bridge webRequest filter 端口 (三者
   // 同源 resolveApiPort)；renderer 进程无 process.env，故经 `?apiPort=` 注入。
-  const params = new URLSearchParams({ apiPort: String(resolveApiPort()) })
+  const params = new URLSearchParams({ apiPort: String(resolveApiPort()), launchId: LAUNCH_ID })
   if (opts.onboarding) params.set('onboarding', '1')
   // S3 — the embedded AI SDK Gateway always starts (the ONLY chat engine); hand the
   // renderer its loopback port the same way as apiPort (the gateway binds the same

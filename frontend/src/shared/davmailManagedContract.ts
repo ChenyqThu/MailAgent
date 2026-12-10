@@ -144,5 +144,7 @@ export interface DavmailManagedAuthCompleteInput {
 
 export type DavmailManagedAuthCompleteResult = DavMailReauthResult & {
   restartRequired?: boolean
+  /** 认证时顺带重启了两个后台服务，并确认已恢复运行。 */
+  servicesRestarted?: boolean
   status?: DavmailManagedStatus
 }

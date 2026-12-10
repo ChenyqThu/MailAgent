@@ -15,8 +15,7 @@
 // 这样浏览器返回 / 刷新 / 深链都对得上.
 //
 // Mount 时调用 useEnvStore.refresh() 拉一次 env:get 缓存; 后续每个
-// EnvField 从 store 读, 不再单独 IPC. RestartBanner (PR E) 会挂在 content
-// pane 顶部 sticky, 此 PR 留 placeholder 注释.
+// EnvField 从 store 读, 不再单独 IPC.
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,13 +28,19 @@ import { Tabs, TabsContent } from '@shared/components/ui/tabs'
 import { useEnvStore } from '@shared/state/env'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
-import { clampSettingsTab, legacyAnchorForTab, type SettingsTab } from '@shared/lib/settingsTabs'
+import { cn } from '@shared/lib/cn'
+import {
+  clampSettingsTab,
+  legacyAnchorForTab,
+  SETTINGS_ANCHORS,
+  type SettingsTab
+} from '@shared/lib/settingsTabs'
 
-import { scrollToAnchorWhenReady } from './aiTabAnchors'
+import { AI_TAB_ANCHOR_SCROLL_MT, scrollToAnchorWhenReady } from './aiTabAnchors'
 import { RestartBanner } from './RestartBanner'
 import { SettingsSearchBar } from './SettingsSearchBar'
 import { settingsTabLabelKey } from './settingsTabMeta'
-import { SettingsScrollContext } from './settingsScrollContext'
+import { SettingsHeaderSlotContext, SettingsScrollContext } from './settingsScrollContext'
 import { AccountsTab } from './tabs/AccountsTab'
 import { AiTab } from './tabs/AiTab'
 import { ConnectorsTab } from './tabs/ConnectorsTab'
@@ -96,6 +101,23 @@ export function SettingsShell(): React.ReactElement {
   // 08-01 PR4 — 内容区 `<section>` 是本页**唯一**滚动容器；AiTab 的右侧锚点导航要拿它
   // 做 active 追踪的 root，经 context 递下去（Radix TabsContent 挡着，prop 传不下去）。
   const contentRef = React.useRef<HTMLElement>(null)
+  const headerRef = React.useRef<HTMLDivElement>(null)
+  const [headerSlot, setHeaderSlot] = React.useState<HTMLElement | null>(null)
+
+  // 顶部固定区的高度随横幅和锚点条变化；锚点的 scroll-margin 跟着它走，落点才不会被盖住。
+  React.useLayoutEffect(() => {
+    const header = headerRef.current
+    const content = contentRef.current
+    if (!header || !content) return undefined
+    const measure = (): void =>
+      content.style.setProperty('--settings-header-h', `${header.offsetHeight}px`)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
+
   useGSAP(
     () => {
       if (reduceMotion) return
@@ -118,10 +140,8 @@ export function SettingsShell(): React.ReactElement {
       // 正确 shrink, 不会强行撑爆父级宽度.
       className="flex flex-col flex-1 min-h-0 min-w-0"
     >
-      {/* Sprint 18 review (round 5) — 单滚动条 + sticky banner (EmailDetail
-          §line 526-554 同款方案): section 自己是唯一 scroll container,
-          RestartBanner 作 sticky top-0 z-10 直接子, 滚动正文时 banner 保
-          冻结. content 容器只负责 max-w + padding, 不创建二级 scroll. */}
+      {/* section 是唯一的滚动容器。搜索框、重启横幅和分节自己的锚点条都在同一个
+          sticky 容器里，不会互相盖住。 */}
       <section
         ref={contentRef}
         aria-label="settings content"
@@ -129,12 +149,18 @@ export function SettingsShell(): React.ReactElement {
           isConnectorsTab ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-thin'
         }`}
       >
-        <div className="sticky top-0 z-20 shrink-0 border-b border-ink-border-soft bg-ink-1/85 px-4 py-2 backdrop-blur-md">
-          <div className="mx-auto w-full max-w-[760px]">
-            <SettingsSearchBar includeMatters={mattersEnabled} />
+        <div
+          ref={headerRef}
+          className="sticky top-0 z-20 shrink-0 border-b border-ink-border-soft bg-ink-1/85 backdrop-blur-md"
+        >
+          <div className="relative z-10 px-4 py-2">
+            <div className="mx-auto w-full max-w-[760px]">
+              <SettingsSearchBar includeMatters={mattersEnabled} />
+            </div>
           </div>
+          <RestartBanner />
+          <div ref={setHeaderSlot} />
         </div>
-        <RestartBanner />
         {isWeb ? (
           <div
             role="note"
@@ -147,71 +173,82 @@ export function SettingsShell(): React.ReactElement {
           </div>
         ) : null}
         <SettingsScrollContext.Provider value={contentRef}>
-          <div
-            ref={panelScopeRef}
-            className={
-              isConnectorsTab
-                ? 'min-h-0 flex-1'
-                : 'mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-8 pb-24'
-            }
-          >
-            <TabsContent value="general">
-              <GeneralTab />
-            </TabsContent>
-            <TabsContent value="accounts">
-              <AccountsTab
-                syncSlot={
-                  <div id="settings-accounts-sync">
-                    <SyncTab embedded />
+          <SettingsHeaderSlotContext.Provider value={headerSlot}>
+            {/* 淡入动画在里层：这一层一直可见，跳到「分节开头」时焦点才留得住。 */}
+            <div
+              id={SETTINGS_ANCHORS.page}
+              className={cn(
+                AI_TAB_ANCHOR_SCROLL_MT,
+                isConnectorsTab && 'flex min-h-0 flex-1 flex-col'
+              )}
+            >
+              <div
+                ref={panelScopeRef}
+                className={
+                  isConnectorsTab
+                    ? 'min-h-0 flex-1'
+                    : 'mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-8 pb-24'
+                }
+              >
+                <TabsContent value="general">
+                  <GeneralTab />
+                  <div id={SETTINGS_ANCHORS.updates} className={AI_TAB_ANCHOR_SCROLL_MT}>
+                    <UpdatesTab />
                   </div>
-                }
-              />
-            </TabsContent>
-            <TabsContent value="ai">
-              <AiTab />
-            </TabsContent>
-            <TabsContent value="connectors" className="h-full min-h-0">
-              <ConnectorsTab
-                initialSection={
-                  search.section === 'mcp' || rawTab === 'mcp' ? 'mcp' : 'connectors'
-                }
-                onSectionChange={(section) =>
-                  void navigate({
-                    to: '/settings',
-                    search: { tab: 'connectors', section },
-                    replace: true
-                  })
-                }
-              />
-            </TabsContent>
-            <TabsContent value="matters">
-              <MattersTab />
-            </TabsContent>
-            <TabsContent value="notifications">
-              <NotificationsTab />
-              <div
-                id="settings-notifications-island"
-                className="mt-10 border-t border-ink-border-soft pt-8"
-              >
-                <UpdatesTab />
+                </TabsContent>
+                <TabsContent value="accounts">
+                  <AccountsTab
+                    syncSlot={
+                      <div id={SETTINGS_ANCHORS.sync} className={AI_TAB_ANCHOR_SCROLL_MT}>
+                        <SyncTab embedded />
+                      </div>
+                    }
+                  />
+                </TabsContent>
+                <TabsContent value="ai">
+                  <AiTab />
+                </TabsContent>
+                <TabsContent value="connectors" className="h-full min-h-0">
+                  <ConnectorsTab
+                    initialSection={
+                      search.section === 'mcp' || rawTab === 'mcp' ? 'mcp' : 'connectors'
+                    }
+                    onSectionChange={(section) =>
+                      void navigate({
+                        to: '/settings',
+                        search: { tab: 'connectors', section },
+                        replace: true
+                      })
+                    }
+                  />
+                </TabsContent>
+                <TabsContent value="matters">
+                  <MattersTab />
+                </TabsContent>
+                <TabsContent value="notifications">
+                  <NotificationsTab />
+                </TabsContent>
+                <TabsContent value="integrations">
+                  <IntegrationsTab />
+                </TabsContent>
+                <TabsContent value="realtime">
+                  <RealtimeStorageTab />
+                  <div
+                    id={SETTINGS_ANCHORS.remote}
+                    className={cn(
+                      'mt-10 border-t border-ink-border-soft pt-8',
+                      AI_TAB_ANCHOR_SCROLL_MT
+                    )}
+                  >
+                    <RemoteAccessTab />
+                  </div>
+                </TabsContent>
+                <TabsContent value="labs">
+                  <LabsTab />
+                </TabsContent>
               </div>
-            </TabsContent>
-            <TabsContent value="integrations">
-              <IntegrationsTab />
-            </TabsContent>
-            <TabsContent value="realtime">
-              <RealtimeStorageTab />
-              <div
-                id="settings-realtime-remote"
-                className="mt-10 border-t border-ink-border-soft pt-8"
-              >
-                <RemoteAccessTab />
-              </div>
-            </TabsContent>
-            <TabsContent value="labs">
-              <LabsTab />
-            </TabsContent>
-          </div>
+            </div>
+          </SettingsHeaderSlotContext.Provider>
         </SettingsScrollContext.Provider>
       </section>
     </Tabs>

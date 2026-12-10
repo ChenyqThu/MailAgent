@@ -19,6 +19,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { SectionAnchorItem } from '@shared/components/ui/section-anchor-nav'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
 import { SYSTEM_CAP_SCROLL_TARGETS } from './custom-ai/scrollTargets'
 
@@ -46,10 +47,9 @@ export const AI_TAB_ANCHOR_IDS = {
   execPolicy: SYSTEM_CAP_SCROLL_TARGETS.exec
 } as const
 
-/** sticky RestartBanner（`sticky top-0`，py-3 + h-7 按钮 ≈ 56px）会盖住 scrollIntoView 的
- *  落点 —— SectionAnchorNav **有意不做**偏移补偿，由目标元素自己的 scroll-margin-top 负责。
- *  64px 给了一档余量。 */
-export const AI_TAB_ANCHOR_SCROLL_MT = 'scroll-mt-16'
+/** 固定在顶部的搜索框、重启横幅和锚点条会盖住 scrollIntoView 的落点。它们的总高度由
+ *  SettingsShell 量出来写进 `--settings-header-h`，再多留 1rem。 */
+export const AI_TAB_ANCHOR_SCROLL_MT = 'scroll-mt-[calc(var(--settings-header-h,3rem)+1rem)]'
 
 /** 单个 provider 卡的锚点 id（比「模型服务」整区更精确的落点）。
  *  🔴 两处消费：`ProviderCard` 的根元素挂它，composer 模型选择器的组标题齿轮跳它 —— 故
@@ -69,21 +69,74 @@ export function llmProviderAnchorId(providerId: string): string {
 export function scrollToAnchorWhenReady(id: string, fallbackId?: string, budgetMs = 2000): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent('mailagent:focus-anchor', { detail: id }))
+  const jump = ++latestJump
+  const isLatest = (): boolean => jump === latestJump
   const deadline = Date.now() + budgetMs
   const tick = (): void => {
-    const el = document.getElementById(id)
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      return
-    }
-    if (Date.now() < deadline) {
-      window.requestAnimationFrame(tick)
-      return
-    }
-    const fallback = fallbackId ? document.getElementById(fallbackId) : null
-    fallback?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!isLatest()) return
+    const expired = Date.now() >= deadline
+    const el =
+      document.getElementById(id) ??
+      (expired && fallbackId ? document.getElementById(fallbackId) : null)
+    if (el) land(el, isLatest)
+    else if (!expired) window.requestAnimationFrame(tick)
   }
   window.requestAnimationFrame(tick)
+}
+
+/** 目标在收起的折叠区里时，从目标往上冒泡；AdvancedDisclosure 收到后展开。 */
+export const REVEAL_ANCHOR_EVENT = 'mailagent:reveal-anchor'
+
+/** 折叠区展开动画的时长（CollapsibleRegion 的 220ms）加一点余量。没展开完就滚，页尾的目标滚不到位。 */
+const REVEAL_MS = 260
+const FLASH_MS = 1200
+const FOCUS_BUDGET_MS = 600
+
+/** 只有最近一次跳转算数，前一次还没落地的作废。 */
+let latestJump = 0
+
+function land(el: HTMLElement, isLatest: () => boolean): void {
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const arrive = (): void => {
+    if (!isLatest()) return
+    el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    if (el.id !== SETTINGS_ANCHORS.page) flash(el)
+    focusAnchor(el, isLatest)
+  }
+  if (!el.closest('[inert]')) {
+    arrive()
+    return
+  }
+  el.dispatchEvent(new CustomEvent(REVEAL_ANCHOR_EVENT, { bubbles: true }))
+  window.setTimeout(arrive, reduceMotion ? 0 : REVEAL_MS)
+}
+
+function flash(el: HTMLElement): void {
+  el.setAttribute('data-anchor-flash', '')
+  window.setTimeout(() => el.removeAttribute('data-anchor-flash'), FLASH_MS)
+}
+
+/** 让接下来的 Tab 从目标开始。切换分节有淡入动画，头几帧内容不可见，焦点放不上去，所以逐帧重试。 */
+function focusAnchor(el: HTMLElement, isLatest: () => boolean): void {
+  if (!el.hasAttribute('tabindex')) {
+    el.tabIndex = -1
+    el.setAttribute('data-anchor-target', '')
+    el.addEventListener(
+      'blur',
+      () => {
+        el.removeAttribute('tabindex')
+        el.removeAttribute('data-anchor-target')
+      },
+      { once: true }
+    )
+  }
+  const deadline = Date.now() + FOCUS_BUDGET_MS
+  const tick = (): void => {
+    if (!isLatest()) return
+    el.focus({ preventScroll: true })
+    if (document.activeElement !== el && Date.now() < deadline) window.requestAnimationFrame(tick)
+  }
+  tick()
 }
 
 /** 锚点条目（label 复用各区块自己的标题 key —— 导航文案与区块标题永远一致，不另起一套）。 */
