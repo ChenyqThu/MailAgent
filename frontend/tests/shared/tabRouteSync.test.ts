@@ -210,12 +210,12 @@ describe('每域最近落点：记录与回放', () => {
     expect(lastNavigate(navigate)).toEqual({ to: '/', search: { view: 'all' } })
   })
 
-  test('无记录 → 落该域缺省 entry（邮件 = 收件箱，日历 = 周视图）', () => {
+  test('无记录 → 落该域缺省 entry（邮件 = 收件箱，日历 = 上次用的视图）', () => {
     const navigate = vi.fn()
     navigateToDomain(navigate as never, 'mail')
     expect(lastNavigate(navigate)).toEqual({ to: '/', search: { view: 'inbox' } })
     navigateToDomain(navigate as never, 'calendar')
-    expect(lastNavigate(navigate)).toEqual({ to: '/admin/calendar', search: { view: 'week' } })
+    expect(lastNavigate(navigate)).toEqual({ to: '/admin/calendar' })
   })
 
   test('日历 ?view= 同样回放（不是只对邮件生效）', () => {

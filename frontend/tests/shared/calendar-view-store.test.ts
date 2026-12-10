@@ -138,11 +138,38 @@ describe('calendar-view store — 「按日历筛选」下拉写回 (dogfood 轮
     const all = ['Work', 'Home', 'Shared']
     useCalendarView.getState().setSelectedMembers('mail', all, ['Work'])
     expect([...useCalendarView.getState().excluded.mail].sort()).toEqual(['Home', 'Shared'])
-    // 组开关不受下拉影响
     expect(useCalendarView.getState().sources.mail).toBe(true)
 
     useCalendarView.getState().setSelectedMembers('mail', all, [])
     expect(useCalendarView.getState().excluded.mail.size).toBe(0)
+  })
+
+  test('组关着时在下拉里选日历 → 组一并打开', async () => {
+    const { useCalendarView } = await freshStore()
+    useCalendarView.getState().setGroupAll('mail', false)
+    useCalendarView.getState().setSelectedMembers('mail', ['Work', 'Home'], ['Work'])
+    expect(useCalendarView.getState().sources.mail).toBe(true)
+    expect([...useCalendarView.getState().excluded.mail]).toEqual(['Home'])
+  })
+})
+
+describe('calendar-view store — 上次的视图与遮挡层', () => {
+  test('setLastView 重启后还在', async () => {
+    const m1 = await freshStore()
+    expect(m1.useCalendarView.getState().lastView).toBeNull()
+    m1.useCalendarView.getState().setLastView('month')
+    const m2 = await freshStore()
+    expect(m2.useCalendarView.getState().lastView).toBe('month')
+  })
+
+  test('两层弹层叠着，关掉一层仍算遮挡', async () => {
+    const { useCalendarView } = await freshStore()
+    const first = useCalendarView.getState().holdBlockingOverlay()
+    const second = useCalendarView.getState().holdBlockingOverlay()
+    second()
+    expect(useCalendarView.getState().blockingOverlays).toBe(1)
+    first()
+    expect(useCalendarView.getState().blockingOverlays).toBe(0)
   })
 })
 

@@ -9,11 +9,14 @@
       "month": "No events this month",
       "agenda": "No events in the next {n} days",
       "recurring": "No recurring meetings found",
-      "syncHint": "Calendar sync isn't ready yet — try again later or contact your admin",
+      "syncHint": "Nothing scheduled here. Use New event to add one.",
       "neverSynced": "Calendar hasn't synced yet",
-      "neverSyncedHint": "Click the sync button in the toolbar to fetch calendar events",
+      "neverSyncedHint": "Your calendar hasn't synced yet. Click Sync now to fetch your Exchange calendar.",
       "syncFailed": "Calendar sync failed",
-      "syncFailedHint": "The last sync errored — hover the ℹ️ in the bottom status bar for details"
+      "syncFailedHint": "The last sync didn't finish: {cause}. Click Sync again to retry.",
+      "actionSyncNow": "Sync now",
+      "actionResync": "Sync again",
+      "syncing": "Syncing…"
     },
     "emptyHint": "Widen the time range, or confirm .ics invites synced.",
     "invite": {
@@ -66,17 +69,18 @@
       "loading": "Loading…",
       "syncing": "Syncing",
       "cancel": "Cancel",
-      "close": "Close (Esc)",
+      "close": "Close",
       "closeAria": "Close",
+      "dblClickToCreate": "Double-click to add an event",
       "yearMonth": "{m}/{y}"
     },
     "toolbar": {
       "prevAria": "Previous",
-      "prevTitle": "Previous (←)",
+      "prevTitle": "Previous period",
       "nextAria": "Next",
-      "nextTitle": "Next (→)",
+      "nextTitle": "Next period",
       "today": "Today",
-      "todayTitle": "Today (T)",
+      "todayTitle": "Go to today",
       "viewAria": "Switch view",
       "viewDay": "Day",
       "viewWeek": "Week",
@@ -84,9 +88,9 @@
       "viewAgenda": "Agenda",
       "viewRecurring": "Recurring",
       "newBtn": "New event",
-      "newTitle": "New event — write directly to Exchange (CalDAV PUT)",
+      "newTitle": "New event, saved to your Exchange calendar",
       "syncBtn": "Sync",
-      "syncTitle": "Force sync (⌘R) · Background worker auto-syncs every 60s; this triggers an immediate full fetch",
+      "syncTitle": "Sync your calendar now (it also syncs every minute)",
       "range": {
         "agenda": "Next 14 days",
         "recurring": "All recurring events"
@@ -95,6 +99,8 @@
         "title": "Filter by calendar",
         "all": "All calendars",
         "selected": "{n} calendars",
+        "hidden": "Mail calendars hidden",
+        "showMail": "Show mail calendars",
         "ariaLabel": "Calendar filter"
       },
       "legend": {
@@ -112,6 +118,7 @@
     },
     "statusbar": {
       "autoSync": "Auto sync",
+      "syncFailed": "Sync failed: {cause}",
       "popoverAria": "Sync & backend details",
       "popoverTitle": "Sync & backend",
       "noSync": "Never synced",
@@ -159,7 +166,7 @@
       }
     },
     "drawer": {
-      "closeTitle": "Close (Esc)",
+      "closeTitle": "Close",
       "noRelatedEmail": "No related email",
       "sourceEmail": {
         "openTitle": "Locate this email in the inbox",
@@ -202,6 +209,7 @@
         "delete": "Delete",
         "deleteScoped": "Delete…",
         "editTitle": "Edit this event",
+        "editPending": "The full details of this event haven't loaded yet, so it can't be edited",
         "deleteTitle": "Delete this event. You can undo for {seconds} seconds.",
         "deleteScopedTitle": "Choose which occurrences to delete. You can undo for {seconds} seconds.",
         "ownerOnly": "Only the organizer can modify"
@@ -304,7 +312,8 @@
       "toastUpdated": "Saved \"{title}\"",
       "toastErrCreate": "Couldn't create \"{title}\": {cause}",
       "toastErrUpdate": "Couldn't save \"{title}\": {cause}",
-      "createCheckFirst": "Before you click Create again, check whether the event is already on your calendar so you don't end up with two."
+      "createCheckFirst": "Before you click Create again, check whether the event is already on your calendar so you don't end up with two.",
+      "splitCheckFirst": "Before you click Save again, check whether this and later occurrences have already changed so you don't end up with two series."
     },
     "recurrenceScope": {
       "title": "Recurring meeting",
@@ -318,6 +327,12 @@
       "notFound": "The organizer removed or changed this meeting. Refresh your calendar.",
       "invalid": "Something is missing or in the wrong format. Check the details and try again.",
       "notIsolated": "Occurrences of this recurring meeting overlap in date, so deleting one could remove another. Delete it in Outlook instead."
+    },
+    "syncErrors": {
+      "auth": "your mailbox sign-in has expired, so sign in again in Settings → Accounts & Sync",
+      "timeout": "the server took too long to respond",
+      "unreachable": "can't reach your Exchange calendar",
+      "other": "the server returned something unexpected"
     },
     "errorBoundary": {
       "title": "{view} failed to load",
@@ -374,9 +389,16 @@
         "gapRange": "Nothing from {from} to {to}"
       }
     },
-    "shortcut": {
-      "title": "Keyboard shortcuts",
-      "subtitle": "G-prefixed shortcuts switch views (press G then view key within 800 ms)"
+    "palette": {
+      "title": "Calendar",
+      "join": "Join \"{title}\"",
+      "newEvent": "New event",
+      "today": "Go to today",
+      "viewDay": "Switch to day view",
+      "viewWeek": "Switch to week view",
+      "viewMonth": "Switch to month view",
+      "viewAgenda": "Switch to agenda view",
+      "sync": "Sync calendar now"
     },
     "sources": {
       "legend": "Calendar sources",

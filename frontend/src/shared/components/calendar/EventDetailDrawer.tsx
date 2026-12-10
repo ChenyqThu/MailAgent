@@ -36,7 +36,7 @@ import {
   Video,
   X
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -52,10 +52,13 @@ import { canRsvpFor } from './lib/rsvp'
 const caps = calendarCapabilities()
 import { extractMeetingLink, MEETING_PROVIDER_LABEL, openMeetingLink } from './lib/meeting-link'
 import { useCalendarEvent } from './hooks/useCalendarEvents'
+import { calendarKeysYield } from './hooks/useCalendarShortcuts'
 import { useEventDelete } from './hooks/useEventDelete'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import { displayOccurrence, type RecurrenceScope } from './lib/pendingWrites'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useActiveEmail } from '@shared/state/active-email'
 import { startChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useMailbox } from '@shared/state/mailbox'
@@ -66,6 +69,8 @@ import type {
   EventSourceEmail
 } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
+import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
 import { Drawer } from '@shared/components/ui/drawer'
@@ -92,6 +97,9 @@ interface Props {
   onReopen?: (occ: CalendarEventOccurrence) => void
   /** 保存之后换了身份的场次 (整个系列改了时间, 或从这一场起拆成新系列)。 */
   onReplaced?: (occ: CalendarEventOccurrence) => void
+  /** 关闭那一刻问日历：焦点该还给哪个日程。日历重拉后旧元素可能已经不在，所以不能在打开时记。
+   *  返回 null 就还给打开前的元素。 */
+  getReturnFocus?: () => HTMLElement | null
 }
 
 // F32 — pad 抽到 ./lib/format
@@ -179,7 +187,8 @@ export function EventDetailDrawer({
   occurrence: target,
   onClose,
   onReopen,
-  onReplaced
+  onReplaced,
+  getReturnFocus
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   // P4d — 投影条目 (matter / agent)。与 occurrence 是两个槽位, 同时有值时投影在前。
@@ -292,7 +301,9 @@ export function EventDetailDrawer({
   // 列表数据还没到时点开的条目是临时拼的 (agendaLayout.resolveMailOccurrence, status 为空),
   // 看不出是不是周期会议: 等详情回来; 详情也读不到就照样问范围 (后端对单次日程忽略范围)。
   const seriesUnknown = !!target && !isSeries && !target.status && !ownDetail
-  const deletePending = seriesUnknown && (isLoading || !!detail)
+  // 详情还是上一场的也算没到：按住 J / K 换场时不能闪出上一场的描述和会议链接。
+  const detailPending = isLoading || (!!detail && !ownDetail)
+  const deletePending = seriesUnknown && detailPending
 
   const deleteEvent = useEventDelete()
   const [deleteScopeOpen, setDeleteScopeOpen] = useState(false)
@@ -312,7 +323,7 @@ export function EventDetailDrawer({
   const meetingLink = extractMeetingLink({
     url: occurrence?.url,
     location: occurrence?.location,
-    description: detail?.description
+    description: ownDetail?.description
   })
   const hasMeeting = !!(
     meetingLink ||
@@ -344,6 +355,60 @@ export function EventDetailDrawer({
     prevOccKey.current = occKey
   }, [occKey])
 
+  // 关闭的那次提交里问好焦点还给谁，Drawer 随后读它。投影条目在日历上没有选中态，不问。
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const wasProjection = useRef(false)
+  useLayoutEffect(() => {
+    if (open) {
+      wasProjection.current = projection !== null
+      returnFocusRef.current = null
+    } else if (!wasProjection.current) {
+      returnFocusRef.current = getReturnFocus?.() ?? null
+    }
+  }, [open, projection, getReturnFocus])
+
+  // 抽屉开着换了一场：内容淡入；原来有焦点的按钮如果不在了，焦点收回标题，键盘不会掉到页面上。
+  const contentRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const reduceMotion = useReducedMotion()
+  const shownKey = projection ? null : occKey
+  const prevShownKey = useRef(shownKey)
+  useGSAP(
+    () => {
+      const switched = prevShownKey.current !== null
+      const changed = prevShownKey.current !== shownKey
+      prevShownKey.current = shownKey
+      if (!changed || shownKey === null) return
+      if (document.activeElement === document.body) titleRef.current?.focus({ preventScroll: true })
+      if (!switched || reduceMotion || !contentRef.current) return
+      gsap.fromTo(
+        contentRef.current,
+        { opacity: 0 },
+        { opacity: 1, duration: DUR.base, overwrite: 'auto' }
+      )
+    },
+    { dependencies: [shownKey, reduceMotion] }
+  )
+
+  const canOperate =
+    target !== null && projection === null && isOwner && caps.write && !editTarget && !deleteScopeOpen
+  const openEdit = (): void => {
+    if (target && occurrence && !seriesUnknown) setEditTarget({ target, shown: occurrence })
+  }
+  const requestDelete = (): void => {
+    if (deletePending) return
+    if (isSeries || seriesUnknown) setDeleteScopeOpen(true)
+    else handleDelete(null)
+  }
+  const byKey = (evt: KeyboardEvent, action: () => void): boolean => {
+    if (evt.repeat || calendarKeysYield(evt.target)) return false
+    evt.preventDefault()
+    action()
+    return true
+  }
+  useKeymapShortcut('calEditEvent', (evt) => byKey(evt, openEdit), { enabled: canOperate })
+  useKeymapShortcut('calDeleteEvent', (evt) => byKey(evt, requestDelete), { enabled: canOperate })
+
   return (
     <>
       <Drawer
@@ -353,10 +418,11 @@ export function EventDetailDrawer({
           projection?.title || occurrence?.summary || t('calendar.drawer.ariaFallback', '事件详情')
         }
         width={420}
+        returnFocusRef={returnFocusRef}
       >
         {projection && <AgendaProjectionDetail entry={projection} onClose={closeAll} />}
         {!projection && occurrence && (
-          <>
+          <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
             <div className="dw-head">
               <span className="dw-accent" aria-hidden />
               <div className="flex-1 min-w-0">
@@ -374,7 +440,12 @@ export function EventDetailDrawer({
                     </>
                   )}
                 </span>
-                <h2 className="dw-title">
+                <h2
+                  ref={titleRef}
+                  className="dw-title outline-none"
+                  tabIndex={-1}
+                  data-autofocus
+                >
                   {occurrence.summary || (
                     <span className="empty-field">
                       {t('calendar.shared.untitled', '未命名事件')}
@@ -386,7 +457,7 @@ export function EventDetailDrawer({
                 type="button"
                 className="dw-close"
                 onClick={onClose}
-                title={t('calendar.drawer.closeTitle', '关闭 (Esc)')}
+                title={shortcutHint(t('calendar.drawer.closeTitle', '关闭'), 'calClose')}
                 aria-label={t('calendar.shared.closeAria', '关闭')}
               >
                 <X size={16} strokeWidth={2} />
@@ -578,24 +649,24 @@ export function EventDetailDrawer({
                 )}
               </MetaRow>
 
-              {isLoading ? (
+              {detailPending ? (
                 <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
                   <span className="skel" style={{ width: '70%' }} />
                 </MetaRow>
-              ) : detail?.rrule ? (
+              ) : ownDetail?.rrule ? (
                 <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
-                  <code className="rrule-code">{detail.rrule}</code>
+                  <code className="rrule-code">{ownDetail.rrule}</code>
                 </MetaRow>
               ) : null}
 
-              {isLoading ? (
+              {detailPending ? (
                 <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
                   <span className="skel" style={{ width: '88%' }} />
                   <span className="skel" style={{ width: '70%' }} />
                 </MetaRow>
-              ) : detail?.description ? (
+              ) : ownDetail?.description ? (
                 <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
-                  <div className="desc-box scrollbar-thin">{detail.description}</div>
+                  <div className="desc-box scrollbar-thin">{ownDetail.description}</div>
                 </MetaRow>
               ) : null}
             </div>
@@ -645,10 +716,19 @@ export function EventDetailDrawer({
                       <button
                         type="button"
                         className="btn-op edit"
-                        onClick={() => {
-                          if (target) setEditTarget({ target, shown: occurrence })
-                        }}
-                        title={t('calendar.drawer.ops.editTitle', '编辑这个日程')}
+                        disabled={seriesUnknown}
+                        onClick={openEdit}
+                        title={
+                          seriesUnknown
+                            ? t(
+                                'calendar.drawer.ops.editPending',
+                                '还没读到这场日程的完整信息，暂时不能编辑'
+                              )
+                            : shortcutHint(
+                                t('calendar.drawer.ops.editTitle', '编辑这个日程'),
+                                'calEditEvent'
+                              )
+                        }
                       >
                         <Pencil size={13} strokeWidth={2} />
                         {t('calendar.drawer.ops.edit', '编辑')}
@@ -657,10 +737,8 @@ export function EventDetailDrawer({
                         type="button"
                         className="btn-op delete"
                         disabled={deletePending}
-                        onClick={() =>
-                          isSeries || seriesUnknown ? setDeleteScopeOpen(true) : handleDelete(null)
-                        }
-                        title={
+                        onClick={requestDelete}
+                        title={shortcutHint(
                           isSeries
                             ? t(
                                 'calendar.drawer.ops.deleteScopedTitle',
@@ -671,8 +749,9 @@ export function EventDetailDrawer({
                                 'calendar.drawer.ops.deleteTitle',
                                 '删除这个日程，{seconds} 秒内可撤销',
                                 { seconds: CALENDAR_UNDO_MS / 1000 }
-                              )
-                        }
+                              ),
+                          'calDeleteEvent'
+                        )}
                       >
                         <Trash2 size={13} strokeWidth={2} />
                         {isSeries
@@ -700,6 +779,7 @@ export function EventDetailDrawer({
                           serverStatus={target?.response_status ?? ''}
                           scope={isSeries ? 'choose' : null}
                           rowClassName="rsvp-row"
+                          shortcuts={userEmail !== null}
                         />
                       </div>
                       <div className="owner-ops-row secondary">
@@ -737,7 +817,7 @@ export function EventDetailDrawer({
                   ' · ' + t('calendar.drawer.rruleInstance', 'RRULE 实例')}
               </div>
             </div>
-          </>
+          </div>
         )}
       </Drawer>
 

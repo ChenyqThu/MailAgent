@@ -26,9 +26,8 @@ export type ShortcutScope =
   | 'chat'
   /** Batch selection of email rows (X toggle select). */
   | 'row'
-  /** Active when the calendar page is mounted (CalendarLayout's
-   *  useCalendarShortcuts window listener; CalendarShortcutModal derives
-   *  its rows from this scope). */
+  /** Active when the calendar page is mounted (useCalendarShortcuts, plus the
+   *  event drawer and form while they are open). */
   | 'calendar'
   /** Active when the contacts page is mounted (useContactKeyboardNav's
    *  document listener — j/k + ↑/↓ list navigation). */
@@ -431,10 +430,8 @@ const CATALOG = [
     wired: true
   },
   // ── Calendar (阶段2·2.7, ux-benchmark §五-5 统一登记) ─────────────────
-  // Registration lives in `useCalendarShortcuts` (its own window listener
-  // with G-prefix two-key sequences + editable-target guard), NOT
-  // `useShortcut`; sequence specs use `>` notation ("g>d").
-  // Display 空格分段被 CalendarShortcutModal 渲染成多枚 kbd ("G D" → G·D).
+  // Sequence specs use `>` notation ("g>d"): `useCalendarShortcuts` matches
+  // them itself, the shared bus only knows single keys.
   {
     id: 'calViewDay',
     spec: 'g>d',
@@ -539,34 +536,26 @@ const CATALOG = [
     labelKey: 'shortcutHelp.binding.calClose',
     wired: true
   },
-  {
-    id: 'calHelp',
-    spec: '?',
-    display: '?',
-    scope: 'calendar',
-    labelKey: 'shortcutHelp.binding.calHelp',
-    wired: true
-  },
-  binding({ id: 'calEditEvent', scope: 'calendar', spec: 'e', display: 'E', wired: false }),
+  binding({ id: 'calEditEvent', scope: 'calendar', spec: 'e', display: 'E', wired: true }),
   binding({
     id: 'calDeleteEvent',
     scope: 'calendar',
     spec: 'backspace delete',
     display: '⌫',
-    wired: false
+    wired: true
   }),
   binding({
     id: 'calSubmitEvent',
     scope: 'calendar',
     spec: 'cmd+enter',
     display: '⌘↩',
-    wired: false
+    wired: true
   }),
   // RSVP keys avoid T and the letters after G (D W M A R): a slow "G A" must not
   // turn into "accept".
-  binding({ id: 'calAccept', scope: 'calendar', spec: 'y', display: 'Y', wired: false }),
-  binding({ id: 'calTentative', scope: 'calendar', spec: 'u', display: 'U', wired: false }),
-  binding({ id: 'calDecline', scope: 'calendar', spec: 'x', display: 'X', wired: false }),
+  binding({ id: 'calAccept', scope: 'calendar', spec: 'y', display: 'Y', wired: true }),
+  binding({ id: 'calTentative', scope: 'calendar', spec: 'u', display: 'U', wired: true }),
+  binding({ id: 'calDecline', scope: 'calendar', spec: 'x', display: 'X', wired: true }),
 
   // ── Contacts（通讯录 WP2）— registration lives in useContactKeyboardNav ──
   {

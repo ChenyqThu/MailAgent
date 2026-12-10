@@ -20,7 +20,10 @@ import { renderHook, act } from '@testing-library/react'
 
 import type { CalendarEventOccurrence } from '../../src/shared/api/types'
 
-const { eventUpdate } = vi.hoisted(() => ({ eventUpdate: vi.fn() }))
+const { eventUpdate, syncTrigger } = vi.hoisted(() => ({
+  eventUpdate: vi.fn(),
+  syncTrigger: vi.fn()
+}))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -29,7 +32,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ calendar: { eventUpdate } })
+  useMailApi: () => ({ calendar: { eventUpdate, syncTrigger } })
 }))
 
 import { useEventReschedule } from '../../src/shared/components/calendar/hooks/useEventReschedule'
@@ -96,6 +99,7 @@ function toasts(): ReturnType<typeof useToastStore.getState>['items'] {
 beforeEach(() => {
   vi.useFakeTimers()
   eventUpdate.mockReset().mockResolvedValue({})
+  syncTrigger.mockReset().mockResolvedValue({})
 })
 
 afterEach(() => {
@@ -202,6 +206,25 @@ describe('useEventReschedule — 提交链', () => {
       startIso: NEXT_START_ISO,
       endIso: NEXT_END_ISO
     })
+  })
+
+  test('改期成功 → 同步一次，同步回来后今日页重新取数', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['today'] })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CALENDAR_UNDO_MS)
+    })
+    expect(syncTrigger).toHaveBeenCalledWith({ full: true, calendarName: '日历' })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['today'] })
+    invalidate.mockRestore()
   })
 
   test('周期实例 → 恒带 recurrenceId = 该次**原始** dtstart (改这一次)', async () => {

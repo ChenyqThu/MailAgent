@@ -53,7 +53,10 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', async (importOrig
       isFetching: false,
       isError: false,
       refetch: vi.fn()
-    })
+    }),
+    // 空态分支的 CalendarViewEmpty 会查同步链路 — 走 mock 免掉 useMailApi 依赖。
+    useCalendarSyncStatus: () => ({ data: [], isLoading: false, refetch: vi.fn() }),
+    useCalendarSyncTrigger: () => ({ trigger: vi.fn(), isPending: false })
   }
 })
 

@@ -11,6 +11,7 @@ import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaEntry } from '@shared/api/types'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { MetaRow } from './MetaRow'
 import { pad, ymd } from '../lib/format'
@@ -77,7 +78,7 @@ export function ProjectionShell({
           >
             {roleLabel}
           </span>
-          <h2 className="dw-title">
+          <h2 className="dw-title outline-none" tabIndex={-1} data-autofocus>
             {entry.title || (
               <span className="empty-field">{t('calendar.shared.untitled', '未命名事件')}</span>
             )}
@@ -87,7 +88,7 @@ export function ProjectionShell({
           type="button"
           className="dw-close"
           onClick={onClose}
-          title={t('calendar.drawer.closeTitle', '关闭 (Esc)')}
+          title={shortcutHint(t('calendar.drawer.closeTitle', '关闭'), 'calClose')}
           aria-label={t('calendar.shared.closeAria', '关闭')}
         >
           <X size={16} strokeWidth={2} />

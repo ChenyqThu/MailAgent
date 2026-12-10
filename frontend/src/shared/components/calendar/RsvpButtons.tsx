@@ -6,10 +6,14 @@ import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useCalendarReplies } from '@shared/state/calendar-replies'
 import type { CalendarEventSource, RsvpResponse } from '@shared/api/types'
 
+import { calendarKeysYield } from './hooks/useCalendarShortcuts'
 import { useEventRsvp, type RsvpScope } from './hooks/useEventRsvp'
 import { pendingReplyStatus } from './lib/pendingWrites'
 
@@ -25,6 +29,8 @@ interface Props {
   scope: 'choose' | RsvpScope | null
   disabled?: boolean
   rowClassName: string
+  /** 接上 Y / U / X 三个单键。只给日历的详情抽屉用：邮件页的 U 和 X 另有用途。 */
+  shortcuts?: boolean
 }
 
 export function RsvpButtons({
@@ -35,7 +41,8 @@ export function RsvpButtons({
   serverStatus,
   scope,
   disabled = false,
-  rowClassName
+  rowClassName,
+  shortcuts = false
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const reply = useEventRsvp()
@@ -51,6 +58,19 @@ export function RsvpButtons({
 
   const onReply = (response: RsvpResponse): void =>
     reply({ uid, title, source, scope: effectiveScope, originIso, serverStatus }, response)
+
+  const replyByKey = (evt: KeyboardEvent, response: RsvpResponse): boolean => {
+    if (evt.repeat || calendarKeysYield(evt.target)) return false
+    evt.preventDefault()
+    onReply(response)
+    return true
+  }
+  const keys = { enabled: shortcuts && !disabled }
+  useKeymapShortcut('calAccept', (evt) => replyByKey(evt, 'accept'), keys)
+  useKeymapShortcut('calTentative', (evt) => replyByKey(evt, 'tentative'), keys)
+  useKeymapShortcut('calDecline', (evt) => replyByKey(evt, 'decline'), keys)
+  const hint = (label: string, id: ShortcutId): string =>
+    shortcuts ? shortcutHint(label, id) : label
 
   return (
     <>
@@ -73,7 +93,10 @@ export function RsvpButtons({
           aria-pressed={status === 'ACCEPTED'}
           disabled={disabled}
           onClick={() => onReply('accept')}
-          title={t('calendar.drawer.rsvp.acceptTitle', '接受邀请，并发邮件告诉组织者')}
+          title={hint(
+            t('calendar.drawer.rsvp.acceptTitle', '接受邀请，并发邮件告诉组织者'),
+            'calAccept'
+          )}
         >
           <Check size={13} strokeWidth={2} />
           {t('calendar.drawer.rsvp.accept', '接受')}
@@ -84,7 +107,10 @@ export function RsvpButtons({
           aria-pressed={status === 'TENTATIVE'}
           disabled={disabled}
           onClick={() => onReply('tentative')}
-          title={t('calendar.drawer.rsvp.tentativeTitle', '暂定参加，并发邮件告诉组织者')}
+          title={hint(
+            t('calendar.drawer.rsvp.tentativeTitle', '暂定参加，并发邮件告诉组织者'),
+            'calTentative'
+          )}
         >
           {t('calendar.drawer.rsvp.tentative', '暂定')}
         </button>
@@ -94,7 +120,10 @@ export function RsvpButtons({
           aria-pressed={status === 'DECLINED'}
           disabled={disabled}
           onClick={() => onReply('decline')}
-          title={t('calendar.drawer.rsvp.declineTitle', '拒绝邀请，并发邮件告诉组织者')}
+          title={hint(
+            t('calendar.drawer.rsvp.declineTitle', '拒绝邀请，并发邮件告诉组织者'),
+            'calDecline'
+          )}
         >
           {t('calendar.drawer.rsvp.decline', '拒绝')}
         </button>

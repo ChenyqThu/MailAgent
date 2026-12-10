@@ -9,6 +9,7 @@
 // isExternalNavUrl scheme 白名单, 已含 msteams); 远程 web 无 ipc → window.open
 // https (网页端恒 https).
 
+import type { CalendarEventOccurrence } from '@shared/api/types'
 import { openExternalUrl } from '@shared/ipc/client'
 
 export type MeetingProvider = 'teams' | 'zoom' | 'meet'
@@ -90,4 +91,26 @@ export function extractMeetingLink(fields: {
 /** 打开会议链接 — Electron 走 shell:openExternal(deeplink), web 走 window.open(https). */
 export function openMeetingLink(link: MeetingLink): void {
   openExternalUrl(link.deeplinkUrl, link.httpsUrl)
+}
+
+/** 开始前后多久之内算「马上要开的会」。 */
+const JOIN_WINDOW_MS = 15 * 60_000
+
+/** 现在最该加入的那场会：离开始最近、前后 15 分钟之内、还没结束、能认出会议链接的。 */
+export function nextJoinableMeeting(
+  occs: readonly CalendarEventOccurrence[],
+  nowMs: number
+): { occ: CalendarEventOccurrence; link: MeetingLink } | null {
+  let best: { occ: CalendarEventOccurrence; link: MeetingLink; distance: number } | null = null
+  for (const occ of occs) {
+    const distance = Math.abs(Date.parse(occ.occurrence_start_iso) - nowMs)
+    if (occ.is_all_day || distance > JOIN_WINDOW_MS) continue
+    if (Date.parse(occ.occurrence_end_iso) <= nowMs) continue
+    if ((occ.status || '').toUpperCase() === 'CANCELLED') continue
+    if ((occ.response_status || '').toUpperCase() === 'DECLINED') continue
+    if (best && best.distance <= distance) continue
+    const link = extractMeetingLink({ url: occ.url, location: occ.location })
+    if (link) best = { occ, link, distance }
+  }
+  return best && { occ: best.occ, link: best.link }
 }

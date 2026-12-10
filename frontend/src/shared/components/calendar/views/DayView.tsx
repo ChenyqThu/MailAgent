@@ -12,6 +12,7 @@ import type { CalendarEventOccurrence } from '@shared/api/types'
 
 import type { EventRescheduleInput } from '../EventBlock'
 import { todayStartLocal } from '../hooks/useCalendarEvents'
+import type { NewEventDefaults } from '../lib/newEventDefaults'
 import { TimelineView } from './TimelineView'
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   /** Lane C (#5) — 拖拽改期提交口 (Layout 持 mutation)。不传 = 只读。 */
   onReschedule?: (occ: CalendarEventOccurrence, next: EventRescheduleInput) => void
   userEmail?: string | null
+  /** 见 TimelineView。 */
+  onCreate?: (at?: NewEventDefaults) => void
 }
 
 export function DayView({
@@ -29,7 +32,8 @@ export function DayView({
   onSelect,
   selectedKey = null,
   onReschedule,
-  userEmail = null
+  userEmail = null,
+  onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const dayStart = useMemo(() => {
@@ -47,6 +51,7 @@ export function DayView({
       selectedKey={selectedKey}
       onReschedule={onReschedule}
       userEmail={userEmail}
+      onCreate={onCreate}
     />
   )
 }

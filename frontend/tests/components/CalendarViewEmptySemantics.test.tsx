@@ -2,11 +2,11 @@
 //
 // F23/S7 (阶段 1.13) — Week/Day 空态三语义: 查询成功返回空时按同步链路
 // 状态区分「无事件」(正常空) /「从未同步」(引导点同步) /「同步失败」
-// (提示看状态栏). P5 起日/周主数据 = useCalendarAgenda (三源聚合), 空/错
+// (说明原因), 各给一个下一步按钮. P5 起日/周主数据 = useCalendarAgenda (三源聚合), 空/错
 // 判据换到 agenda 侧; DayView rail 已随重做移除, 错误态改断言主区错误屏.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import type {
   AgendaEntry,
@@ -14,7 +14,8 @@ import type {
   CalendarSyncStateItem
 } from '../../src/shared/api/types'
 
-const { eventsState, agendaState, syncState } = vi.hoisted(() => ({
+const { eventsState, agendaState, syncState, trigger } = vi.hoisted(() => ({
+  trigger: vi.fn(),
   eventsState: {
     data: [] as CalendarEventOccurrence[] | undefined,
     isLoading: false,
@@ -27,7 +28,8 @@ const { eventsState, agendaState, syncState } = vi.hoisted(() => ({
   },
   syncState: {
     data: undefined as CalendarSyncStateItem[] | undefined,
-    isLoading: false
+    isLoading: false,
+    pending: false
   }
 }))
 
@@ -62,7 +64,8 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', async (importOrig
       data: syncState.data,
       isLoading: syncState.isLoading,
       refetch: vi.fn()
-    })
+    }),
+    useCalendarSyncTrigger: () => ({ trigger, isPending: syncState.pending })
   }
 })
 
@@ -109,6 +112,8 @@ afterEach(() => {
   agendaState.isError = false
   syncState.data = undefined
   syncState.isLoading = false
+  syncState.pending = false
+  trigger.mockReset()
 })
 
 describe('WeekView 空态三语义 (S7)', () => {
@@ -140,6 +145,38 @@ describe('WeekView 空态三语义 (S7)', () => {
     ]
     render(<WeekView onSelect={() => {}} />)
     expect(screen.getByText('日历尚未同步')).toBeTruthy()
+  })
+})
+
+describe('空态的下一步', () => {
+  test('无日程 → 「新建日程」; 没有写日历的能力就不给', () => {
+    syncState.data = [makeSyncRow()]
+    const onCreate = vi.fn()
+    const { rerender } = render(<WeekView onSelect={() => {}} onCreate={onCreate} />)
+    fireEvent.click(screen.getByRole('button', { name: '新建日程' }))
+    expect(onCreate).toHaveBeenCalledWith()
+    rerender(<WeekView onSelect={() => {}} />)
+    expect(screen.queryByRole('button', { name: '新建日程' })).toBeNull()
+  })
+
+  test('从未同步 → 「立即同步」', () => {
+    syncState.data = []
+    render(<WeekView onSelect={() => {}} onCreate={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '立即同步' }))
+    expect(trigger).toHaveBeenCalledWith({ full: true })
+    expect(screen.queryByRole('button', { name: '新建日程' })).toBeNull()
+  })
+
+  test('同步失败 → 说清原因, 不露原始报错; 「重新同步」同步中置灰', () => {
+    syncState.data = [makeSyncRow({ last_error: 'CalDAV 401 Unauthorized' })]
+    const { rerender } = render(<WeekView onSelect={() => {}} />)
+    expect(screen.getByText(/邮箱登录已失效/)).toBeTruthy()
+    expect(screen.queryByText(/CalDAV/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新同步' }))
+    expect(trigger).toHaveBeenCalledTimes(1)
+    syncState.pending = true
+    rerender(<WeekView onSelect={() => {}} />)
+    expect(screen.getByRole('button', { name: '同步中…' })).toHaveProperty('disabled', true)
   })
 })
 

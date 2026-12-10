@@ -51,12 +51,14 @@ import { EventFormModal } from '../../src/shared/components/calendar/EventFormMo
 import { RESCHEDULE_PENDING_SCOPE } from '../../src/shared/components/calendar/hooks/useEventReschedule'
 import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
 import { __resetDeferredCommits, deferCommit } from '../../src/shared/lib/deferredCommit'
+import { useCalendarView } from '../../src/shared/state/calendar-view'
 import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 function renderModal(
   occurrence: CalendarEventOccurrence | null,
-  onClose: () => void = () => {}
+  onClose: () => void = () => {},
+  extra: { defaultStart?: Date; defaultAllDay?: boolean } = {}
 ): void {
   const qc = new QueryClient({
     defaultOptions: {
@@ -66,7 +68,7 @@ function renderModal(
   })
   render(
     <QueryClientProvider client={qc}>
-      <EventFormModal open onClose={onClose} occurrence={occurrence} />
+      <EventFormModal open onClose={onClose} occurrence={occurrence} {...extra} />
     </QueryClientProvider>
   )
 }
@@ -274,7 +276,7 @@ describe('EventFormModal — 保存之后', () => {
     fireEvent.click(screen.getByText('保存'))
     await screen.findByText('保存中…')
     fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.click(screen.getByLabelText('关闭 (Esc)'))
+    fireEvent.click(screen.getByLabelText('关闭'))
     expect(onClose).not.toHaveBeenCalled()
     finish({})
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -293,4 +295,107 @@ describe('EventFormModal — 保存之后', () => {
     fireEvent.click(screen.getByText('保存'))
     await waitFor(() => expect(order).toEqual(['reschedule', 'edit']))
   })
+})
+
+describe('EventFormModal — 新建的默认时间', () => {
+  test('用调用方给的起点，默认一小时', async () => {
+    renderModal(null, () => {}, { defaultStart: new Date(2026, 5, 18, 14, 15) })
+    expect(screen.getByLabelText('开始时间')).toHaveProperty('value', '2026-06-18T14:15')
+    expect(screen.getByLabelText('结束时间')).toHaveProperty('value', '2026-06-18T15:15')
+  })
+
+  test('全天：勾上「全天」，日期是那一天', async () => {
+    renderModal(null, () => {}, { defaultStart: new Date(2026, 5, 18, 9), defaultAllDay: true })
+    expect(screen.getByRole('checkbox')).toHaveProperty('checked', true)
+    expect(screen.getByLabelText('开始时间')).toHaveProperty('value', '2026-06-18')
+    expect(screen.getByLabelText('结束时间')).toHaveProperty('value', '2026-06-18')
+  })
+})
+
+describe('EventFormModal — 键盘', () => {
+  const title = (): HTMLElement => screen.getByPlaceholderText('事件标题')
+  const typeTitle = (): void => void fireEvent.change(title(), { target: { value: '测试会议' } })
+
+  test('标题框按回车保存；输入法选字的回车不算', async () => {
+    renderModal(null)
+    typeTitle()
+    fireEvent.keyDown(title(), { key: 'Enter', isComposing: true })
+    expect(eventCreate).not.toHaveBeenCalled()
+    fireEvent.keyDown(title(), { key: 'Enter' })
+    await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
+  })
+
+  test('⌘↩ 在描述框里也能保存，连按只发一次', async () => {
+    eventCreate.mockReturnValue(new Promise(() => {}))
+    renderModal(null)
+    typeTitle()
+    const desc = screen.getByPlaceholderText('议程、备注、相关链接…')
+    fireEvent.keyDown(desc, { key: 'Enter', metaKey: true })
+    await screen.findByText('创建中…')
+    fireEvent.keyDown(desc, { key: 'Enter', metaKey: true })
+    expect(eventCreate).toHaveBeenCalledTimes(1)
+  })
+
+  test('⌘↩ 时还没按回车的与会者邮箱也算数', async () => {
+    renderModal(null)
+    typeTitle()
+    const input = screen.getByLabelText('与会者')
+    input.focus()
+    fireEvent.change(input, { target: { value: 'bob@x.com' } })
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+    await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
+    expect(eventCreate.mock.calls[0][0].attendees).toEqual([{ email: 'bob@x.com' }])
+  })
+
+  test('Esc 只关表单，事件不再往下传；焦点在别的弹层里时不归表单', () => {
+    const onClose = vi.fn()
+    const below = vi.fn()
+    document.addEventListener('keydown', below)
+    const other = document.createElement('div')
+    other.setAttribute('role', 'dialog')
+    other.innerHTML = '<input>'
+    document.body.append(other)
+    renderModal(null, onClose)
+    fireEvent.keyDown(other.firstElementChild!, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    below.mockClear()
+    fireEvent.keyDown(title(), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(below).not.toHaveBeenCalled()
+    document.removeEventListener('keydown', below)
+    other.remove()
+  })
+
+  test('范围选择开着按 Esc：只关范围选择，表单内容还在', async () => {
+    const onClose = vi.fn()
+    renderModal(makeOccurrence({ is_recurrence_instance: true }), onClose)
+    fireEvent.change(title(), { target: { value: '周会（改）' } })
+    fireEvent.click(screen.getByText('保存'))
+    fireEvent.keyDown(await screen.findByRole('button', { name: '仅这一场' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('button', { name: '仅这一场' })).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(title()).toHaveProperty('value', '周会（改）')
+  })
+
+  test('打开期间日历快捷键让位，关掉后恢复', () => {
+    renderModal(null)
+    expect(useCalendarView.getState().blockingOverlays).toBe(1)
+    cleanup()
+    expect(useCalendarView.getState().blockingOverlays).toBe(0)
+  })
+})
+
+test('「这一场及以后」没等到回应：提醒先看日历，不给「重试」', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  eventUpdate.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'E_CALDAV' }))
+  renderModal(makeOccurrence({ is_recurrence_instance: true }))
+  fireEvent.click(screen.getByText('保存'))
+  fireEvent.click(await screen.findByRole('button', { name: '这一场及以后' }))
+  await waitFor(() => expect(useToastStore.getState().items[0]?.variant).toBe('error'))
+  const toast = useToastStore.getState().items[0]
+  expect(toast.detail).toContain('免得拆出两个系列')
+  expect(toast.action).toBeUndefined()
+  // 让用户去看的日历得是最新的，否则看到的还是改之前的样子。
+  expect(syncTrigger).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
 })

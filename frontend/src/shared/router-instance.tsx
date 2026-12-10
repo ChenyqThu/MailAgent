@@ -535,7 +535,7 @@ const adminKanbanRoute = createRoute({
 })
 
 // Phase 3 §3.3 — /admin/calendar?view=today|week|month|agenda|recurring.
-// 默认 view=week. validateSearch clamp 非法值 → 'week' 避免 hand-typed URL 崩页.
+// view 缺省或非法时留空, CalendarLayout 落到上次用的视图 (再缺省为 week).
 export const CALENDAR_VIEWS = ['today', 'week', 'month', 'agenda', 'recurring'] as const
 export type CalendarView = (typeof CALENDAR_VIEWS)[number]
 
@@ -546,12 +546,12 @@ const adminCalendarRoute = createRoute({
     () => import('./components/layout/CalendarLayout'),
     'CalendarLayout'
   ),
-  validateSearch: (search: Record<string, unknown>): { view: CalendarView } => {
+  validateSearch: (search: Record<string, unknown>): { view?: CalendarView } => {
     const v = search.view
     if (typeof v === 'string' && (CALENDAR_VIEWS as readonly string[]).includes(v)) {
       return { view: v as CalendarView }
     }
-    return { view: 'week' }
+    return {}
   }
 })
 

@@ -10,7 +10,8 @@
 //
 // occurrence: null=create 非空=edit.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +20,9 @@ import { AttendeeField } from './AttendeeField'
 import { CALENDAR_EVENTS_KEY, useCalendarEvent, useCalendarNames } from './hooks/useCalendarEvents'
 import { RRuleEditor } from './RRuleEditor'
 import { RecurrenceScopeDialog } from './RecurrenceScopeDialog'
+import { useBlockCalendarKeys } from './hooks/useCalendarShortcuts'
 import { RESCHEDULE_PENDING_SCOPE } from './hooks/useEventReschedule'
+import { syncQuietly } from './hooks/syncQuietly'
 import { calendarErrorText, toastCalendarFailure } from './lib/calendarErrorText'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import { seriesOverrideKey, type RecurrenceScope } from './lib/pendingWrites'
@@ -27,8 +30,10 @@ import { buildRRule, parseRRule, defaultRRuleState, type RRuleState } from './li
 import { resolveAttendeesUpdate } from './lib/attendees'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { qk } from '@shared/lib/queryKeys'
@@ -55,6 +60,11 @@ interface Props {
   occurrence: CalendarEventOccurrence | null
   /** 编辑时表单里先填的值，缺省用 occurrence。刚改过、服务端数据还没追上时两者不同。 */
   shown?: CalendarEventOccurrence
+  /** 新建时先填的开始时间，缺省从大约一小时后的整点或半点开始。表单打开期间引用要保持不变，变了会重置
+   *  已经填的内容。 */
+  defaultStart?: Date
+  /** 新建时先勾上「全天」。 */
+  defaultAllDay?: boolean
   /** 保存之后这一场换了身份（整个系列改了时间，或从这一场起拆成新系列）时调用。 */
   onReplaced?: (occ: CalendarEventOccurrence) => void
 }
@@ -99,11 +109,6 @@ function addDaysToDateStr(ds: string, n: number): string {
   const dt = new Date(Date.UTC(y, mo - 1, d + n))
   return dt.toISOString().slice(0, 10)
 }
-/** 本地今天 'YYYY-MM-DD' (create 全天默认). */
-function todayDateStr(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 
 /** 「整个系列」且改了时间：把表单上的时刻（全天则是跨几天）套到主事件自己的日期上。
  *  不挪日期：每周哪天开会由 RRULE 决定，把 DTSTART 挪到别的日子会让首场和规则对不上。 */
@@ -138,6 +143,8 @@ export function EventFormModal({
   onClose,
   occurrence,
   shown,
+  defaultStart,
+  defaultAllDay = false,
   onReplaced
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
@@ -246,17 +253,17 @@ export function EventFormModal({
         }))
       )
     } else {
-      // create defaults: 下一个 30 分钟整点 + 1h 长
-      const start = new Date(Date.now() + 60 * 60 * 1000)
-      start.setMinutes(Math.floor(start.getMinutes() / 30) * 30, 0, 0)
+      // create defaults: 调用方给的起点 (正在看的日期 / 双击的时段) + 1h 长
+      const start = defaultStart ?? new Date(Date.now() + 60 * 60 * 1000)
+      if (!defaultStart) start.setMinutes(Math.floor(start.getMinutes() / 30) * 30, 0, 0)
       const end = new Date(start.getTime() + 60 * 60 * 1000)
       setSummary('')
       setStartLocal(toDatetimeLocal(start))
       setEndLocal(toDatetimeLocal(end))
-      // Phase 4·#2 — create 默认非全天; 全天 date 默认今天单日 (toggle on 时用)
-      setIsAllDay(false)
-      setStartDate(todayDateStr())
-      setEndDate(todayDateStr())
+      // Phase 4·#2 — 全天 date 默认起点当天单日 (toggle on 时用)
+      setIsAllDay(defaultAllDay)
+      setStartDate(toDatetimeLocal(start).slice(0, 10))
+      setEndDate(toDatetimeLocal(start).slice(0, 10))
       setLocation('')
       setCalendarName('')
       setDescription('')
@@ -272,7 +279,7 @@ export function EventFormModal({
     // focus 标题 (mockup setTimeout 60 让 transition 先跑)
     const id = window.setTimeout(() => titleRef.current?.focus(), 60)
     return () => window.clearTimeout(id)
-  }, [open, base])
+  }, [open, base, defaultStart, defaultAllDay])
 
   // Phase 4·#3 — detail.rrule 到了预填 RRuleEditor (仅 edit + 未 dirty, 防覆盖
   // 用户已编辑). 复杂 RRULE parseRRule 回退 freq=NONE, 但 rruleDirty 仍 false →
@@ -312,19 +319,6 @@ export function EventFormModal({
       : startLocal.slice(0, 10) !== isoToDatetimeLocal(base.occurrence_start_iso).slice(0, 10))
   // 「整个系列」不挪日期；改了时间又还没读到主事件时，也没法换算。
   const allSeriesBlocked = dateChanged || (timeChanged && !seriesMaster)
-
-  /** 新建和编辑只写 Exchange，本地那一行要等同步。静默同步一次，结果几秒内出现在日历上，不用
-   *  等下一轮轮询（约 60 秒）。 */
-  const syncQuietly = async (calendarName: string | undefined): Promise<void> => {
-    try {
-      await mailApi.calendar.syncTrigger({ full: true, calendarName })
-      void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
-      void qc.invalidateQueries({ queryKey: qk.calendar.agenda() })
-      void qc.invalidateQueries({ queryKey: qk.calendar.event() })
-    } catch (err) {
-      console.error('[calendar] sync after save', err)
-    }
-  }
 
   /** 编辑已经保存：同步回来之前，日历和抽屉先按新值显示。 */
   const showSaved = (
@@ -450,23 +444,32 @@ export function EventFormModal({
       }
       void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
       void qc.invalidateQueries({ queryKey: qk.calendar.event() })
-      void syncQuietly(saved?.calendar_name ?? (calendarName || undefined))
+      void syncQuietly(mailApi, qc, saved?.calendar_name ?? (calendarName || undefined))
       onClose()
     },
     // 失败时表单一直开着，改过的内容都在，再点一次保存就是重试，提示里不另给按钮。
-    onError: (error: unknown) => {
+    onError: (error: unknown, scope) => {
+      // 没等到回应的写入可能已经生效，再做一次会多出一份的操作要先提醒去看日历。
+      const maybeApplied = asWriteError(error).code === 'E_CALDAV'
+      // 同步一次，用户去看的才是最新的日历。
+      if (maybeApplied) void syncQuietly(mailApi, qc, calendarName || undefined)
       const vars = { title: summary.trim().slice(0, 30), cause: calendarErrorText(error, t) }
       toastCalendarFailure({
         title: isEdit
           ? t('calendar.form.toastErrUpdate', '没能保存「{title}」：{cause}', vars)
           : t('calendar.form.toastErrCreate', '没能创建「{title}」：{cause}', vars),
         detail:
-          !isEdit && asWriteError(error).code === 'E_CALDAV'
+          maybeApplied && !isEdit
             ? t(
                 'calendar.form.createCheckFirst',
                 '再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。'
               )
-            : undefined,
+            : maybeApplied && scope === 'future'
+              ? t(
+                  'calendar.form.splitCheckFirst',
+                  '再点「保存」之前，先看看这一场及以后的场次是不是已经改好，免得拆出两个系列。'
+                )
+              : undefined,
         error,
         t
       })
@@ -513,6 +516,7 @@ export function EventFormModal({
   if (errTime && timeValidNow) setErrTime(false)
 
   const handleSubmit = (): void => {
+    if (mut.isPending || scopeDialogOpen) return
     if (!validate()) {
       requestAnimationFrame(() => {
         const invalidInputs = modalRef.current?.querySelectorAll<HTMLElement>('.ef-input.invalid')
@@ -540,16 +544,58 @@ export function EventFormModal({
     setAttendeesDirty(true)
   }, [])
 
-  // Esc 关闭 + Tab focus-trap (mockup §a11y)
+  useBlockCalendarKeys(open)
+
+  const submitRef = useRef(handleSubmit)
+  useLayoutEffect(() => {
+    submitRef.current = handleSubmit
+  })
+  useKeymapShortcut(
+    'calSubmitEvent',
+    (evt) => {
+      const target = evt.target as HTMLElement
+      // 焦点在别处（⌘K、AI 输入框）时，⌘↩ 归它们。
+      if (target !== document.body && !modalRef.current?.contains(target)) return false
+      evt.preventDefault()
+      if (evt.repeat) return true
+      const typing = target.closest<HTMLElement>('[role="combobox"]')
+      if (typing) {
+        // 与会者输入框里还没收进来的邮箱在失焦时才算数，先收进来再保存。
+        flushSync(() => typing.blur())
+        typing.focus()
+      }
+      submitRef.current()
+      return true
+    },
+    { allowInEditable: true, enabled: open && !scopeDialogOpen }
+  )
+
+  // Esc 在 capture 阶段处理，只关这一层，不连带关掉下面的抽屉。
+  useEffect(() => {
+    // 范围选择开着时 Esc 归它。
+    if (!open || scopeDialogOpen) return
+    const onEsc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      const target = e.target instanceof Element ? e.target : null
+      // 与会者候选列表开着：AttendeeField 自己收起来。
+      if (target?.closest('[role="combobox"][aria-expanded="true"]')) return
+      // 焦点在叠在上面的弹层（如 ⌘K）里：归它。
+      const layer = target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')
+      const below = layer?.parentElement?.hasAttribute('data-ui-drawer')
+      if (layer && layer !== modalRef.current && !below) return
+      e.preventDefault()
+      e.stopPropagation()
+      requestClose()
+    }
+    window.addEventListener('keydown', onEsc, true)
+    return () => window.removeEventListener('keydown', onEsc, true)
+  }, [open, scopeDialogOpen, requestClose])
+
+  // Tab focus-trap (mockup §a11y)，关闭时把焦点还给打开前的元素
   useEffect(() => {
     if (!open) return
     const prevFocus = lastFocusRef.current
     const handle = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        requestClose()
-        return
-      }
       if (e.key === 'Tab' && modalRef.current) {
         const focusables = modalRef.current.querySelectorAll<HTMLElement>(
           'button,input,textarea,[tabindex]:not([tabindex="-1"])'
@@ -574,7 +620,7 @@ export function EventFormModal({
       window.removeEventListener('keydown', handle)
       prevFocus?.focus?.()
     }
-  }, [open, requestClose])
+  }, [open])
 
   if (!shouldRender) return null
 
@@ -606,8 +652,8 @@ export function EventFormModal({
             type="button"
             className="efm-close"
             onClick={requestClose}
-            aria-label={t('calendar.shared.close', '关闭 (Esc)')}
-            title={t('calendar.shared.close', '关闭 (Esc)')}
+            aria-label={t('calendar.shared.close', '关闭')}
+            title={shortcutHint(t('calendar.shared.close', '关闭'), 'calClose')}
           >
             <X size={16} strokeWidth={2} />
           </button>
@@ -629,6 +675,11 @@ export function EventFormModal({
               className={cn('ef-input', errTitle && 'invalid')}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                handleSubmit()
+              }}
               placeholder={t('calendar.form.placeholderTitle', '事件标题')}
               autoComplete="off"
               aria-required
@@ -792,6 +843,12 @@ export function EventFormModal({
             className="btn-primary"
             onClick={handleSubmit}
             disabled={mut.isPending}
+            title={shortcutHint(
+              isEdit
+                ? t('calendar.form.actions.save', '保存')
+                : t('calendar.form.actions.create', '创建'),
+              'calSubmitEvent'
+            )}
           >
             {mut.isPending
               ? isEdit

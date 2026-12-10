@@ -121,6 +121,8 @@ export function AttendeeField({ value, onChange }: Props): React.ReactElement {
   )
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    // ⌘↩ 是保存整张表单，不是选候选人。
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return
     if (dropdownOpen) {
       if (e.key === 'ArrowDown') {
         e.preventDefault()

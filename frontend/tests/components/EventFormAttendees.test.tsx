@@ -61,13 +61,16 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
 
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
 
-function renderModal(occurrence: CalendarEventOccurrence | null): void {
+function renderModal(
+  occurrence: CalendarEventOccurrence | null,
+  onClose: () => void = () => {}
+): void {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } }
   })
   render(
     <QueryClientProvider client={qc}>
-      <EventFormModal open onClose={() => {}} occurrence={occurrence} />
+      <EventFormModal open onClose={onClose} occurrence={occurrence} />
     </QueryClientProvider>
   )
 }
@@ -186,6 +189,20 @@ describe('与会者 · 接通讯录', () => {
     fireEvent.click(screen.getByText('创建'))
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([{ email: 'stranger@x.com' }])
+  })
+
+  test('候选列表开着按 Esc 只收起列表，再按一次才关表单', async () => {
+    const onClose = vi.fn()
+    renderModal(null, onClose)
+    const input = attendeeInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'stranger@x.com' } })
+    await screen.findByRole('listbox', { name: '与会者候选' })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('listbox', { name: '与会者候选' })).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   test('失焦也提交（补全没开着的那条路）', async () => {

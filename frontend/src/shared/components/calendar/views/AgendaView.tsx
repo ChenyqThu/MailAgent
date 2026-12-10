@@ -13,7 +13,7 @@
 // 这条解析链); matter / agent → 投影槽位, 抽屉里渲染投影形态并在那儿给「去源头」。
 
 import { useRef } from 'react'
-import { Calendar as CalendarIcon, Video } from 'lucide-react'
+import { Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -30,12 +30,13 @@ import { candidateFromEntry, detectConflicts } from '../lib/conflict'
 import { shortTime } from '../lib/format'
 import { isAgendaEntrySelected } from '../lib/monthGrid'
 import { weekdayLong } from '../lib/weekdays'
-import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useCalendarView } from '@shared/state/calendar-view'
+
+import { CalendarViewEmpty } from './CalendarViewEmpty'
 
 interface Props {
   rangeDays?: number // default 14 天
@@ -44,6 +45,8 @@ interface Props {
   /** F4/Q13 — selected event key (= ``${id}-${occurrence_start_iso}``) 由
    *  Layout 传, 行比对高亮 drawer 当前 occurrence (跨天条目的每个日行同亮). */
   selectedKey?: string | null
+  /** 打开新建弹窗。不传 = 不能新建。 */
+  onCreate?: () => void
 }
 
 function mdLabel(d: Date): string {
@@ -81,7 +84,8 @@ function hasMeetingLink(occ: CalendarEventOccurrence): boolean {
 export function AgendaView({
   rangeDays = 14,
   onSelect,
-  selectedKey = null
+  selectedKey = null,
+  onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const sources = useCalendarView((s) => s.sources)
@@ -150,10 +154,9 @@ export function AgendaView({
   if (entries.length === 0) {
     return (
       <div className="cal-agenda">
-        <EmptyState
-          icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
-          title={t('calendar.empty.agenda', '未来 {n} 天无日程', { n: rangeDays })}
-          hint={t('calendar.empty.syncHint')}
+        <CalendarViewEmpty
+          emptyTitle={t('calendar.empty.agenda', '未来 {n} 天无日程', { n: rangeDays })}
+          onCreate={onCreate}
         />
       </div>
     )

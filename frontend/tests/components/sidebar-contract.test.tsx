@@ -482,7 +482,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       { to: '/', search: { view: 'inbox' } },
       { to: '/matters' },
       { to: '/today' },
-      { to: '/admin/calendar', search: { view: 'week' } },
+      { to: '/admin/calendar' },
       { to: '/contacts' },
       { to: '/agents' },
       { to: '/reports' },
@@ -530,7 +530,7 @@ describe('IconRail ↔ nav registry 投影', () => {
     for (const [path, label, expected] of [
       ['/', '邮件', { to: '/', search: { view: 'inbox' } }],
       ['/matters', '事项', { to: '/matters' }],
-      ['/admin/calendar', '日历', { to: '/admin/calendar', search: { view: 'week' } }]
+      ['/admin/calendar', '日历', { to: '/admin/calendar' }]
     ] as const) {
       const { container, router } = await renderShell(path)
       const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {})

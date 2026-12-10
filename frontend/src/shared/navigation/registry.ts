@@ -695,7 +695,7 @@ export function navigateToNavEntry(navigate: NavigateFn, entry: NavEntry): void 
       void navigate({ to: '/admin/kanban' })
       return
     case '/admin/calendar':
-      void navigate({ to: '/admin/calendar', search: { view: 'week' } })
+      void navigate({ to: '/admin/calendar' })
       return
     case '/contacts':
       void navigate({ to: '/contacts' })

@@ -11,7 +11,6 @@
 // 投影槽位, 在抽屉里渲染投影形态, 「去事项」「去 Agent」在抽屉内。
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Calendar as CalendarIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
@@ -32,13 +31,16 @@ import {
 } from '../hooks/useCalendarEvents'
 import { useAgendaEntryClick } from '../hooks/useAgendaEntryClick'
 import { useCalendarAgenda } from '../hooks/useCalendarAgenda'
+import { useBlockCalendarKeys } from '../hooks/useCalendarShortcuts'
+import { newEventOnDay, type NewEventDefaults } from '../lib/newEventDefaults'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
-import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { useCalendarView } from '@shared/state/calendar-view'
+
+import { CalendarViewEmpty } from './CalendarViewEmpty'
 
 interface Props {
   date?: Date
@@ -47,6 +49,8 @@ interface Props {
   onSelect: (occ: CalendarEventOccurrence) => void
   /** F4/Q13 — selected event key (= ``${id}-${occurrence_start_iso}``)。 */
   selectedKey?: string | null
+  /** 打开新建弹窗；`at` 是双击的那一天，不给就用正在看的日期。不传 = 不能新建。 */
+  onCreate?: (at?: NewEventDefaults) => void
 }
 
 interface PopState {
@@ -95,7 +99,8 @@ export function MonthView({
   date,
   calendarName: _calendarName,
   onSelect,
-  selectedKey = null
+  selectedKey = null,
+  onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const sources = useCalendarView((s) => s.sources)
@@ -117,6 +122,7 @@ export function MonthView({
     enterDuration: DUR.fast
   })
   const { dialogRef, handleTab } = useFocusTrap({ open: pop !== null })
+  useBlockCalendarKeys(pop !== null)
 
   const monthStart = useMemo(() => startOfMonth(date ?? new Date()), [date])
   const gridStart = useMemo(() => startOfWeek(monthStart), [monthStart])
@@ -200,10 +206,9 @@ export function MonthView({
   if (entries.length === 0) {
     return (
       <div className="cal-month">
-        <EmptyState
-          icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
-          title={t('calendar.empty.month', '本月无日程')}
-          hint={t('calendar.empty.syncHint')}
+        <CalendarViewEmpty
+          emptyTitle={t('calendar.empty.month', '本月无日程')}
+          onCreate={onCreate}
         />
       </div>
     )
@@ -226,7 +231,10 @@ export function MonthView({
               <button
                 key={`band-${band.entry.id}-${band.startCol}`}
                 type="button"
-                className="m-band"
+                className={cn(
+                  'm-band',
+                  isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
+                )}
                 data-src={agendaSrc(band.entry)}
                 style={{
                   left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
@@ -248,6 +256,13 @@ export function MonthView({
                   key={cell.key}
                   className={cn('m-cell', isOther && 'is-other', today && 'is-today')}
                   style={{ paddingTop: 4 + week.laneCount * 20 }}
+                  title={
+                    onCreate ? t('calendar.shared.dblClickToCreate', '双击新建日程') : undefined
+                  }
+                  onDoubleClick={(e) => {
+                    if ((e.target as Element).closest('button')) return
+                    onCreate?.(newEventOnDay(cell.date, new Date()))
+                  }}
                 >
                   {cell.visible.map((entry) => (
                     <AgendaChip

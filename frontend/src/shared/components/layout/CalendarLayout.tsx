@@ -10,17 +10,18 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Info } from 'lucide-react'
+import { CalendarDays, Info, Plus, RefreshCw, Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarErrorBoundary } from '../calendar/CalendarErrorBoundary'
 import { qk } from '@shared/lib/queryKeys'
 import { CalendarPage } from '../calendar/CalendarPage'
-import { CalendarShortcutModal } from '../calendar/CalendarShortcutModal'
 import { CalendarToolbar, type CalendarView } from '../calendar/CalendarToolbar'
 import { EventDetailDrawer } from '../calendar/EventDetailDrawer'
+import { EventFormModal } from '../calendar/EventFormModal'
 import { useCalendarShortcuts } from '../calendar/hooks/useCalendarShortcuts'
 import { useEventReschedule } from '../calendar/hooks/useEventReschedule'
+import { useCalendarAgenda } from '../calendar/hooks/useCalendarAgenda'
 import {
   pickSyncHead,
   relativeTime,
@@ -31,7 +32,11 @@ import {
   useCalendarSyncTrigger,
   useNowTick
 } from '../calendar/hooks/useCalendarEvents'
+import { resolveMailOccurrence } from '../calendar/lib/agendaLayout'
+import { calendarSyncErrorText } from '../calendar/lib/calendarErrorText'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
+import { nextJoinableMeeting, openMeetingLink } from '../calendar/lib/meeting-link'
+import { newEventDefaults, type NewEventDefaults } from '../calendar/lib/newEventDefaults'
 import { findLiveOccurrence } from '../calendar/lib/occurrence-key'
 import { selectionFromExclusions } from '../calendar/lib/sourceTree'
 
@@ -43,7 +48,10 @@ import {
   occurrenceKey,
   stepAnchor
 } from '../calendar/lib/key-nav'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
 import { useCalendarFocus, type CalendarFocusTarget } from '@shared/state/calendar-focus'
+import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { useCalendarView } from '@shared/state/calendar-view'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { AgendaView } from '../calendar/views/AgendaView'
@@ -83,11 +91,25 @@ function isoDateOnly(daysFromToday: number): string {
   return `${y}-${m}-${day}`
 }
 
+/** 这一场在日历上显示在哪一天（刚改过期、还没同步回来的按新时间算）。 */
+function shownDay(occ: CalendarEventOccurrence): Date {
+  const override = useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]
+  const startIso = override?.startIso ?? occ.occurrence_start_iso
+  if (!(override?.isAllDay ?? occ.is_all_day)) return new Date(startIso)
+  // 全天日程存的是 UTC 零点，直接转本地时间会落到前一天。
+  const [y, m, d] = startIso.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
 export function CalendarLayout(): React.ReactElement {
   const { t } = useTranslation()
   const search = useSearch({ from: '/admin/calendar' }) as { view?: CalendarView }
   const navigate = useNavigate({ from: '/admin/calendar' })
-  const view: CalendarView = search.view ?? 'week'
+  const lastView = useCalendarView((s) => s.lastView)
+  const setLastView = useCalendarView((s) => s.setLastView)
+  const view: CalendarView =
+    search.view ?? CALENDAR_VIEWS.find((v) => v === lastView) ?? 'week'
+  useEffect(() => setLastView(view), [view, setLastView])
 
   // P3 — currentDate 提升为模块级 store (calendar-view): 二级栏 (CalendarSourcePanel)
   // 靠它按同一个锚定日期算成员聚合窗口; 邮件里点会议邀请定位仍走 calendar-focus。
@@ -102,14 +124,15 @@ export function CalendarLayout(): React.ReactElement {
       m: currentDate.getMonth() + 1
     })
   )
-  const [shortcutOpen, setShortcutOpen] = useState(false)
   // Phase 4·#1 —「按日历筛选」多选 (空 = 全部). client-side filter 不重 fetch.
   //
   // dogfood 轮 2 收敛: 权威状态迁到 calendar-view store 的**邮箱组排除集** ——
   // 二级栏日历源树的邮箱组和这个下拉动的是同一份数据, 两处不许各存一套选中态.
   // 这里只做「排除集 ⇄ 选中集」的换算: 三源视图 (月/日/周/日程) 直接读 store,
   // 下拉与走老 events 端点的那几处 (j-k 巡航 / 副 statusbar) 收这个投影.
-  const excludedMail = useCalendarView((s) => s.excluded.mail)
+  const sources = useCalendarView((s) => s.sources)
+  const excluded = useCalendarView((s) => s.excluded)
+  const excludedMail = excluded.mail
   const { data: calendarNames } = useCalendarNames()
   const calendars = useMemo(() => calendarNames ?? [], [calendarNames])
   const selectedCalendars = useMemo(
@@ -129,24 +152,39 @@ export function CalendarLayout(): React.ReactElement {
   // 2.7 (F18/UX-P0④) — j/k 巡航锚点, 与 active (drawer) 解耦: j/k 只动锚点
   // 不开抽屉, Enter 才把锚点提升为 active. 点击事件两者同落 (j/k 从点击处续航).
   const [anchor, setAnchor] = useState<CalendarEventOccurrence | null>(null)
+  // 锚点在当前视图里的最新样子, 看不见 (翻走了 / 日历被关掉) 时为空。
+  const anchorRef = useRef<CalendarEventOccurrence | null>(null)
 
   const handleSelect = useCallback((occ: CalendarEventOccurrence): void => {
     setAnchor(occ)
     setActive(occ)
   }, [])
 
-  // 2.7 — Toolbar [+ 新建] modal 状态上提到 Layout, n 快捷键共用同一入口.
-  const [createOpen, setCreateOpen] = useState(false)
+  // 新建弹窗: 非空 = 打开, 值是先填的开始时间。工具栏按钮、N 键、空态按钮、双击共用。
+  const [createDefaults, setCreateDefaults] = useState<NewEventDefaults | null>(null)
+  const openCreate = useCallback(
+    (at?: NewEventDefaults): void =>
+      setCreateDefaults(
+        at ?? newEventDefaults(view, useCalendarView.getState().currentDate, new Date())
+      ),
+    [view]
+  )
+  const closeCreate = useCallback(() => setCreateDefaults(null), [])
 
   const setView = useCallback(
     (v: CalendarView): void => {
-      // F26 — 切 view 时 reset active. 月选中事件切到周时 drawer 可能显示
-      // 跨当前窗口外事件 (UX 怪), 切 view 时强制关闭让用户重新选.
-      setActive(null)
-      setAnchor(null)
+      if (v === view) return
+      if (v === 'recurring') {
+        // 定期邀请没有时间轴, 选中的那一场在这里无处显示。
+        setActive(null)
+        setAnchor(null)
+      } else if (anchorRef.current) {
+        // 选中和抽屉都留着, 新视图翻到那一场所在的日期。
+        setCurrentDate(shownDay(anchorRef.current))
+      }
       void navigate({ search: { view: v } })
     },
-    [navigate]
+    [navigate, view, setCurrentDate]
   )
 
   // Lane D — 视图切换入场动画. 包裹 view 区的稳定容器 (key 不变, 内部 view
@@ -171,9 +209,9 @@ export function CalendarLayout(): React.ReactElement {
     { dependencies: [view, reduceMotion], scope: viewScopeRef }
   )
 
-  const { trigger: triggerSync } = useCalendarSyncTrigger()
+  const { trigger: triggerSync, isPending: syncing } = useCalendarSyncTrigger()
   const { data: syncStatus } = useCalendarSyncStatus()
-  useNowTick()
+  const now = useNowTick()
 
   // §11.5 — 副 status bar 数据.
   // events count: 宽窗口 [-30d, +180d] master events (不展开 RRULE) — 跟后端
@@ -188,7 +226,7 @@ export function CalendarLayout(): React.ReactElement {
     },
     selectedCalendars
   )
-  const eventsCount = windowEvents?.length ?? null
+  const eventsCount = sources.mail ? (windowEvents?.length ?? null) : 0
 
   // recurring count: 90d 内 RRULE-bearing series (5min cache, mount auto fetch)
   const mailApi = useMailApi()
@@ -228,11 +266,14 @@ export function CalendarLayout(): React.ReactElement {
   // useCalendarEventsInWindow (同 queryKey → react-query 缓存命中, 零额外
   // IPC); recurring 无时间轴, enabled=false 不发查询也不参与巡航.
   const navWindow = useMemo(() => keyNavWindow(view, currentDate), [view, currentDate])
+  const navRange = { fromIso: navWindow?.fromIso ?? '', toIso: navWindow?.toIso ?? '' }
   const { data: navEvents, isFetching: navFetching } = useCalendarEventsInWindow(
-    { fromIso: navWindow?.fromIso ?? '', toIso: navWindow?.toIso ?? '' },
+    navRange,
     selectedCalendars,
     navWindow !== null
   )
+  // 视图实际画出来的同一份数据 (组开关和日历筛选都已生效)。
+  const { data: navEntries } = useCalendarAgenda(navRange, sources, navWindow !== null, excluded)
   // 抽屉和高亮跟着最新数据走: 编辑、回复、改期同步回来之后, 点开时的快照已经过时 (例外场次
   // 连 id 都会换)。抽屉里的日程不在当前窗口时沿用快照; 锚点不沿用, 否则按 Enter 会打开刚删掉的
   // 日程。
@@ -240,36 +281,63 @@ export function CalendarLayout(): React.ReactElement {
     () => active && ((navEvents && findLiveOccurrence(navEvents, active)) ?? active),
     [navEvents, active]
   )
+  // 键盘只在看得见的日程之间走: 关掉的日历不进序列, 锚点也不能停在上面。没有时间轴的视图里查询
+  // 停了, 但 navEntries 还留着上一个视图的数据, 所以要先看 navWindow。
+  const navSeq = useMemo(
+    () =>
+      navWindow && navEntries
+        ? buildKeyNavSequence(
+            view,
+            navEntries
+              .filter((e) => e.source === 'mail')
+              .map((e) => resolveMailOccurrence(e, navEvents ?? []))
+          )
+        : null,
+    [view, navWindow, navEntries, navEvents]
+  )
   const liveAnchor = useMemo(
-    () => (anchor && navEvents ? findLiveOccurrence(navEvents, anchor) : anchor),
-    [navEvents, anchor]
+    () => (anchor && navSeq ? findLiveOccurrence(navSeq, anchor) : anchor),
+    [navSeq, anchor]
   )
   const selected = liveAnchor ?? liveActive
   const selectedKey = selected ? occurrenceKey(selected) : null
-  const navSeq = useMemo(
-    () => (navWindow && navEvents ? buildKeyNavSequence(view, navEvents) : []),
-    [view, navWindow, navEvents]
-  )
   // 序列/锚点走 ref — j/k handler 保持稳定引用, keydown listener 不随数据
   // refetch / 每次巡航 re-bind.
   const navSeqRef = useRef<CalendarEventOccurrence[]>([])
   useEffect(() => {
-    navSeqRef.current = navSeq
+    navSeqRef.current = navSeq ?? []
   }, [navSeq])
-  const anchorRef = useRef<CalendarEventOccurrence | null>(null)
   useEffect(() => {
     anchorRef.current = liveAnchor
   }, [liveAnchor])
 
-  // 2.7 — j/k 选中变化把目标滚进视口. 四视图选中元素统一 .is-selected 标记
-  // (EventBlock/agenda 行/day rail), Layout 层 querySelector 即可
-  // 不碰视图文件; agenda 跨天多命中取首个 (最早一天).
+  // 抽屉里现在是哪一场。投影条目 (事项 / Agent 排程) 开着时, j/k 也要换到日程上。
+  const activeRef = useRef<CalendarEventOccurrence | null>(null)
   useEffect(() => {
-    if (!anchor) return
-    viewScopeRef.current
-      ?.querySelector('.is-selected')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [anchor])
+    activeRef.current = liveActive
+  }, [liveActive])
+
+  // 2.7 — 选中变化或切视图后把目标滚进视口; 目标视图的数据可能还没到, 等它画出来再滚。四视图
+  // 选中元素统一 .is-selected 标记; agenda 跨天多命中取首个 (最早一天).
+  const revealRef = useRef(false)
+  useEffect(() => {
+    const scope = viewScopeRef.current
+    revealRef.current = anchor !== null
+    if (!anchor || !scope) return
+    // 焦点原来在另一个日程上时跟着走, 否则按 Enter 打开的是焦点所在的旧日程。
+    const el = scope.querySelector<HTMLElement>('.is-selected')
+    const focused = document.activeElement
+    if (!(focused instanceof HTMLElement) || !scope.contains(focused)) return
+    if (!el) focused.blur()
+    else if (!el.contains(focused)) el.focus({ preventScroll: true })
+  }, [anchor, view])
+  useEffect(() => {
+    if (!revealRef.current) return
+    const el = viewScopeRef.current?.querySelector('.is-selected')
+    if (!el) return
+    revealRef.current = false
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [anchor, view, navSeq])
 
   // 2.2↔2.7 —「在日历中查看」跨面定位读侧: MeetingInviteCard 写 pending
   // target (calendar-focus store) 后 navigate 过来; 此处 consume (单次消费)
@@ -293,7 +361,11 @@ export function CalendarLayout(): React.ReactElement {
   if (focusTarget && navWindow && !navFetching && navEvents) {
     const targetMs = Date.parse(focusTarget.dateIso)
     if (targetMs >= Date.parse(navWindow.fromIso) && targetMs < Date.parse(navWindow.toIso)) {
-      const match = matchFocusTarget(navSeq, focusTarget, focusTarget.requestedAt)
+      const match = matchFocusTarget(
+        buildKeyNavSequence(view, navEvents),
+        focusTarget,
+        focusTarget.requestedAt
+      )
       if (match) {
         setAnchor(match)
         if (focusTarget.openDrawer) {
@@ -329,19 +401,16 @@ export function CalendarLayout(): React.ReactElement {
     [setCurrentDate]
   )
   const handleSync = useCallback(() => triggerSync({ full: true }), [triggerSync])
-  const handleHelp = useCallback(() => setShortcutOpen((v) => !v), [])
-  const handleEsc = useCallback(() => setShortcutOpen(false), [])
-  const handleNewEvent = useCallback(() => setCreateOpen(true), [])
-  const handleNextEvent = useCallback(() => {
-    const cur = anchorRef.current
-    const next = stepAnchor(navSeqRef.current, cur ? occurrenceKey(cur) : null, 1, Date.now())
-    if (next) setAnchor(next)
+  const stepEvent = useCallback((dir: 1 | -1): void => {
+    const cur = anchorRef.current ?? activeRef.current
+    const next = stepAnchor(navSeqRef.current, cur ? occurrenceKey(cur) : null, dir, Date.now())
+    if (!next) return
+    setAnchor(next)
+    // 抽屉开着: 内容跟着换, 高亮和抽屉里始终是同一场。
+    if (activeRef.current || useAgendaDetail.getState().entry) setActive(next)
   }, [])
-  const handlePrevEvent = useCallback(() => {
-    const cur = anchorRef.current
-    const next = stepAnchor(navSeqRef.current, cur ? occurrenceKey(cur) : null, -1, Date.now())
-    if (next) setAnchor(next)
-  }, [])
+  const handleNextEvent = useCallback(() => stepEvent(1), [stepEvent])
+  const handlePrevEvent = useCallback(() => stepEvent(-1), [stepEvent])
   const handleOpenSelected = useCallback(() => {
     const cur = anchorRef.current
     if (cur) setActive(cur)
@@ -353,14 +422,107 @@ export function CalendarLayout(): React.ReactElement {
     onPrev: handlePrev,
     onNext: handleNext,
     onSync: handleSync,
-    onHelp: handleHelp,
-    onEsc: handleEsc,
     // 阶段 3 (#11) — caps.write 门控, 与 Toolbar [+ 新建] 按钮同一判定.
-    onNew: caps.write ? handleNewEvent : undefined,
+    onNew: caps.write ? openCreate : undefined,
     onNextEvent: handleNextEvent,
     onPrevEvent: handlePrevEvent,
     onOpenSelected: handleOpenSelected
   })
+  const onCreate = caps.write ? openCreate : undefined
+
+  // 抽屉关掉后焦点回到选中的日程。
+  const getReturnFocus = useCallback(
+    () => viewScopeRef.current?.querySelector<HTMLElement>('.is-selected') ?? null,
+    []
+  )
+
+  // ⌘K 里的日历命令。「加入会议」看的是此刻, 与正在看哪一周无关; 窗口取本周, 与周视图共用缓存。
+  const thisWeek = keyNavWindow('week', new Date(now))!
+  const { data: thisWeekEvents } = useCalendarEventsInWindow({
+    fromIso: thisWeek.fromIso,
+    toIso: thisWeek.toIso
+  })
+  const joinable = nextJoinableMeeting(thisWeekEvents ?? [], now)
+  const overlayOpen = useCalendarView((s) => s.blockingOverlays > 0)
+  useRegisterPaletteCommands(
+    'calendar',
+    [
+      {
+        id: 'join',
+        label: t('calendar.palette.join', '加入会议「{title}」', {
+          title: joinable?.occ.summary || t('calendar.shared.untitled', '未命名事件')
+        }),
+        keywords: ['join next meeting', '加入下一场会议'],
+        icon: Video,
+        enabled: joinable !== null,
+        run: () => {
+          if (joinable) openMeetingLink(joinable.link)
+        }
+      },
+      {
+        id: 'new',
+        label: t('calendar.palette.newEvent', '新建日程'),
+        keywords: ['new event create meeting', '新建日程 会议'],
+        icon: Plus,
+        shortcut: 'calNewEvent',
+        enabled: caps.write,
+        run: () => openCreate()
+      },
+      {
+        id: 'today',
+        label: t('calendar.palette.today', '跳到今天'),
+        keywords: ['go to today', '跳到今天'],
+        icon: CalendarDays,
+        shortcut: 'calToday',
+        run: handleToday
+      },
+      {
+        id: 'viewDay',
+        label: t('calendar.palette.viewDay', '切到日视图'),
+        keywords: ['day view', '日视图'],
+        icon: CalendarDays,
+        shortcut: 'calViewDay',
+        enabled: view !== 'today',
+        run: () => setView('today')
+      },
+      {
+        id: 'viewWeek',
+        label: t('calendar.palette.viewWeek', '切到周视图'),
+        keywords: ['week view', '周视图'],
+        icon: CalendarDays,
+        shortcut: 'calViewWeek',
+        enabled: view !== 'week',
+        run: () => setView('week')
+      },
+      {
+        id: 'viewMonth',
+        label: t('calendar.palette.viewMonth', '切到月视图'),
+        keywords: ['month view', '月视图'],
+        icon: CalendarDays,
+        shortcut: 'calViewMonth',
+        enabled: view !== 'month',
+        run: () => setView('month')
+      },
+      {
+        id: 'viewAgenda',
+        label: t('calendar.palette.viewAgenda', '切到列表视图'),
+        keywords: ['agenda list view', '列表视图 日程'],
+        icon: CalendarDays,
+        shortcut: 'calViewAgenda',
+        enabled: view !== 'agenda',
+        run: () => setView('agenda')
+      },
+      {
+        id: 'sync',
+        label: t('calendar.palette.sync', '立即同步日历'),
+        keywords: ['sync calendar now refresh', '同步日历 刷新'],
+        icon: RefreshCw,
+        shortcut: 'calSync',
+        run: handleSync
+      }
+    ],
+    { title: t('calendar.palette.title', '日历'), level: 'page', enabled: !overlayOpen }
+  )
 
   return (
     <>
@@ -377,8 +539,7 @@ export function CalendarLayout(): React.ReactElement {
           calendars={calendars}
           selectedCalendars={selectedCalendars}
           onSelectedCalendarsChange={setSelectedCalendars}
-          createOpen={createOpen}
-          onCreateOpenChange={setCreateOpen}
+          onCreate={() => openCreate()}
         />
       {/* CALENDAR-02 — 窄屏收窄横向 padding 多给 grid 空间 (week/month 7 列)。 */}
       <div className="flex-1 min-h-0 px-2 sm:px-5 pb-4">
@@ -395,6 +556,7 @@ export function CalendarLayout(): React.ReactElement {
                   selectedKey={selectedKey}
                   onReschedule={onReschedule}
                   userEmail={userEmail}
+                  onCreate={onCreate}
                 />
               </CalendarErrorBoundary>
             )}
@@ -406,17 +568,23 @@ export function CalendarLayout(): React.ReactElement {
                   selectedKey={selectedKey}
                   onReschedule={onReschedule}
                   userEmail={userEmail}
+                  onCreate={onCreate}
                 />
               </CalendarErrorBoundary>
             )}
             {view === 'month' && (
               <CalendarErrorBoundary viewName={t('calendar.toolbar.viewMonth', '月')}>
-                <MonthView date={currentDate} onSelect={handleSelect} selectedKey={selectedKey} />
+                <MonthView
+                  date={currentDate}
+                  onSelect={handleSelect}
+                  selectedKey={selectedKey}
+                  onCreate={onCreate}
+                />
               </CalendarErrorBoundary>
             )}
             {view === 'agenda' && (
               <CalendarErrorBoundary viewName={t('calendar.toolbar.viewAgenda', 'Agenda')}>
-                <AgendaView onSelect={handleSelect} selectedKey={selectedKey} />
+                <AgendaView onSelect={handleSelect} selectedKey={selectedKey} onCreate={onCreate} />
               </CalendarErrorBoundary>
             )}
             {view === 'recurring' && (
@@ -438,10 +606,30 @@ export function CalendarLayout(): React.ReactElement {
                 <span className="sb-num">{recurringCount ?? '—'}</span> recurring
               </span>
               <span className="sb-sep">·</span>
-              <span>
-                {t('calendar.statusbar.autoSync', '自动同步')}{' '}
-                <span className="sb-num">{lastSyncLabel}</span>
-              </span>
+              {lastError ? (
+                <>
+                  <span className="text-fail" title={lastError}>
+                    {t('calendar.statusbar.syncFailed', '同步失败：{cause}', {
+                      cause: calendarSyncErrorText(lastError, t)
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-fail underline underline-offset-2 disabled:opacity-50"
+                    disabled={syncing}
+                    onClick={handleSync}
+                  >
+                    {syncing
+                      ? t('calendar.empty.syncing', '同步中…')
+                      : t('calendar.error.retry', '重试')}
+                  </button>
+                </>
+              ) : (
+                <span>
+                  {t('calendar.statusbar.autoSync', '自动同步')}{' '}
+                  <span className="sb-num">{lastSyncLabel}</span>
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -497,7 +685,13 @@ export function CalendarLayout(): React.ReactElement {
         </div>
       </div>
 
-      <CalendarShortcutModal open={shortcutOpen} onClose={() => setShortcutOpen(false)} />
+      <EventFormModal
+        open={createDefaults !== null}
+        onClose={closeCreate}
+        occurrence={null}
+        defaultStart={createDefaults?.start}
+        defaultAllDay={createDefaults?.allDay}
+      />
 
       {/* F5 — Drawer 单挂在 Layout 层, view 切换不卸载; undo 撤销可通过 onReopen
           复活选中事件 */}
@@ -505,6 +699,7 @@ export function CalendarLayout(): React.ReactElement {
         occurrence={liveActive}
         onClose={() => setActive(null)}
         onReopen={(occ) => handleSelect(occ)}
+        getReturnFocus={getReturnFocus}
         onReplaced={(occ) => {
           // 保存期间抽屉可能已经被关掉 (切视图), 不把它重新打开。
           setActive((cur) => cur && occ)

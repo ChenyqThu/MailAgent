@@ -15,7 +15,7 @@
 // 生效, 切勾选不重发请求。二级栏日历源树与工具条「按日历筛选」写的是同一份
 // store, 所以这里只读 store, 不再收 selectedCalendars prop。
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
@@ -31,6 +31,8 @@ import {
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
 import { isTodayLocal, pad, shortTime, ymd } from '../lib/format'
 import { occurrenceKey } from '../lib/key-nav'
+import { isAgendaEntrySelected } from '../lib/monthGrid'
+import { newEventAtOffset, type NewEventDefaults } from '../lib/newEventDefaults'
 import { canRsvpFor } from '../lib/rsvp'
 import { HOUR_PX } from '../lib/timeGrid'
 import { DOW_EN_FULL } from '../lib/weekdays'
@@ -61,6 +63,8 @@ interface Props {
   onReschedule?: (occ: CalendarEventOccurrence, next: EventRescheduleInput) => void
   /** 判组织者用 — 与 drawer 的编辑门控同一判据 (非组织者只能 RSVP, 不能改期)。 */
   userEmail?: string | null
+  /** 打开新建弹窗；`at` 是双击的时段，不给就用正在看的日期。不传 = 不能新建。 */
+  onCreate?: (at?: NewEventDefaults) => void
 }
 
 export function TimelineView({
@@ -70,7 +74,8 @@ export function TimelineView({
   onSelect,
   selectedKey = null,
   onReschedule,
-  userEmail = null
+  userEmail = null,
+  onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -106,12 +111,24 @@ export function TimelineView({
     return () => clearInterval(timer)
   }, [])
 
-  // 默认 scroll 到 8AM (加载完 / 切日期都 reset)。
-  useEffect(() => {
-    if (!isLoading && scrollRef.current) {
-      scrollRef.current.scrollTop = 8 * HOUR_PX - 16
+  // 第一次出现网格时定位: 含今天 → 当前时间往前 1 小时, 否则 8:00。之后翻页保持滚动位置;
+  // 空的一周会卸掉网格, 再出现时回到卸掉之前的位置。
+  const scrollTopRef = useRef<number | null>(null)
+  const positionedRef = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (positionedRef.current === el) return
+    positionedRef.current = el
+    if (!el) return
+    if (scrollTopRef.current === null) {
+      const at = new Date()
+      const hours = days.some(isTodayLocal)
+        ? Math.max(0, at.getHours() + at.getMinutes() / 60 - 1)
+        : 8
+      scrollTopRef.current = Math.max(0, hours * HOUR_PX - 16)
     }
-  }, [isLoading, gridStartMs])
+    el.scrollTop = scrollTopRef.current
+  })
 
   const gridCols = `56px repeat(${dayCount}, 1fr)`
 
@@ -133,7 +150,7 @@ export function TimelineView({
     // S7 — 空态三语义 (无事件/从未同步/同步失败) 由 CalendarViewEmpty 判定。
     return (
       <div className="cal-week">
-        <CalendarViewEmpty emptyTitle={emptyTitle} />
+        <CalendarViewEmpty emptyTitle={emptyTitle} onCreate={onCreate} />
       </div>
     )
   }
@@ -143,6 +160,7 @@ export function TimelineView({
   const timedByDay = groupEntriesByLocalDay(timed)
   const momentsByDay = groupEntriesByLocalDay(moments)
   const occs = windowEvents ?? []
+  const listed = new Set(occs)
 
   // now line — 区内含今天才画
   const showNow = days.some(isTodayLocal)
@@ -176,7 +194,10 @@ export function TimelineView({
                 <button
                   key={band.entry.id}
                   type="button"
-                  className="m-band"
+                  className={cn(
+                    'm-band',
+                    isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
+                  )}
                   data-src={agendaSrc(band.entry)}
                   data-resp={(occ?.response_status || '').toUpperCase() || undefined}
                   data-status={(occ?.status || '').toUpperCase() || undefined}
@@ -197,7 +218,13 @@ export function TimelineView({
       )}
 
       {/* scrolling timeline body */}
-      <div ref={scrollRef} className="wk-body scrollbar-thin">
+      <div
+        ref={scrollRef}
+        className="wk-body scrollbar-thin"
+        onScroll={(e) => {
+          scrollTopRef.current = e.currentTarget.scrollTop
+        }}
+      >
         <div className="wk-grid" style={{ gridTemplateColumns: gridCols }}>
           {/* hour gutter */}
           <div className="hour-gutter">
@@ -232,7 +259,17 @@ export function TimelineView({
               <div key={dayKey} className={cn('day-col', isTodayLocal(d) && 'is-today')}>
                 {/* 24 hour cells for visual grid */}
                 {Array.from({ length: 24 }, (_, h) => (
-                  <div key={h} className="hour-cell" />
+                  <div
+                    key={h}
+                    className="hour-cell"
+                    title={
+                      onCreate ? t('calendar.shared.dblClickToCreate', '双击新建日程') : undefined
+                    }
+                    onDoubleClick={(e) => {
+                      const offset = e.clientY - e.currentTarget.getBoundingClientRect().top
+                      onCreate?.(newEventAtOffset(d, h * HOUR_PX + offset))
+                    }}
+                  />
                 ))}
                 {/* mail 定时块 — EventBlock (拖拽/Join/形态化全保留), 按源着色 */}
                 {laid.map(({ occ, col, totalCols }) => {
@@ -246,7 +283,9 @@ export function TimelineView({
                   const heightPx = ((endMs - startMs) / 3_600_000) * HOUR_PX
                   const entry = entryOf.get(occ)
                   // 非组织者改不动 (服务端也会拒), 不给必失败的拖拽手感。
-                  const canDrag = !!onReschedule && !canRsvpFor(occ.organizer, userEmail)
+                  // 列表数据还没到时 occ 是临时拼的, 看不出是周期会议, 改期会改到整个系列。
+                  const canDrag =
+                    !!onReschedule && listed.has(occ) && !canRsvpFor(occ.organizer, userEmail)
                   return (
                     <EventBlock
                       key={`b-${key}`}

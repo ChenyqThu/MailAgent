@@ -30,6 +30,7 @@ import { calendarErrorText, toastCalendarFailure } from '../lib/calendarErrorTex
 import { shortTime } from '../lib/format'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from '../lib/occurrence-key'
 
+import { syncQuietly } from './syncQuietly'
 import { CALENDAR_EVENTS_KEY } from './useCalendarEvents'
 
 /** 还没发出的改期在 deferCommit 里登记的 scope，id 是 occurrenceKey。没有列表按它隐藏，只给
@@ -108,6 +109,7 @@ export function useEventReschedule(): (
             // 会让块弹回旧位、几十秒后再跳到新位 (见 calendar-time-override 文件头)。
             void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
             void qc.invalidateQueries({ queryKey: qk.calendar.event() })
+            void syncQuietly(mailApi, qc, occ.calendar_name || undefined)
           },
           onUndo: () => {
             restore()

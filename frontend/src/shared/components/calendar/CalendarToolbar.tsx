@@ -11,9 +11,8 @@
 // 接口不变 (view / onViewChange / currentDate / onDateChange …)。
 // CalendarView 类型从 router-instance 复用 (单一来源, 避免 enum 漂移)。
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -25,7 +24,6 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import { CalendarStatusLegend } from './CalendarStatusLegend'
-import { EventFormModal } from './EventFormModal'
 import { calendarCapabilities } from './lib/capabilities'
 
 const caps = calendarCapabilities()
@@ -37,7 +35,10 @@ import {
   addDays
 } from './hooks/useCalendarEvents'
 import type { AgendaSource } from '@shared/api/types'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
+import { formatShortcut, shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import { type CalendarView } from '@shared/router-instance'
 import { useCalendarView } from '@shared/state/calendar-view'
 
@@ -63,6 +64,14 @@ function fmtRangeLabel(t: TFunction, view: CalendarView, d: Date): string {
 
 const SOURCE_ORDER: readonly AgendaSource[] = ['mail', 'matter', 'agent']
 
+const VIEW_SHORTCUTS: ReadonlyArray<readonly [CalendarView, ShortcutId]> = [
+  ['today', 'calViewDay'],
+  ['week', 'calViewWeek'],
+  ['month', 'calViewMonth'],
+  ['agenda', 'calViewAgenda'],
+  ['recurring', 'calViewRecurring']
+]
+
 interface Props {
   view: CalendarView
   onViewChange: (v: CalendarView) => void
@@ -74,9 +83,8 @@ interface Props {
   selectedCalendars: string[]
   /** Phase 4·#1 — 选择变化回调。 */
   onSelectedCalendarsChange: (next: string[]) => void
-  /** 2.7 — create modal 状态上提到 Layout (n 快捷键与 [+ 新建] 按钮共用)。 */
-  createOpen: boolean
-  onCreateOpenChange: (open: boolean) => void
+  /** 打开新建弹窗 (挂在 Layout, 与 N 键、空态按钮共用)。 */
+  onCreate: () => void
 }
 
 export function CalendarToolbar({
@@ -87,13 +95,13 @@ export function CalendarToolbar({
   calendars,
   selectedCalendars,
   onSelectedCalendarsChange,
-  createOpen,
-  onCreateOpenChange
+  onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const { trigger, isPending } = useCalendarSyncTrigger()
   // P3 — 三源开关 (calendar-view store): 月视图工具条右簇的源色点与月网格同步变。
   const sources = useCalendarView((s) => s.sources)
+  const setGroupAll = useCalendarView((s) => s.setGroupAll)
 
   const VIEW_LABELS: Record<CalendarView, string> = {
     today: t('calendar.toolbar.viewDay', '日'),
@@ -108,54 +116,55 @@ export function CalendarToolbar({
     agent: t('calendar.sources.agent', 'Agent 日历')
   }
 
-  // 视图下拉 (「月 ▾」) — click-outside + Esc 关闭 (capture-phase mousedown,
-  // 参考旧 calendar filter 同款)。
   const [viewMenuOpen, setViewMenuOpen] = useState(false)
-  const viewMenuRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!viewMenuOpen) return
-    const onDown = (e: MouseEvent): void => {
-      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
-        setViewMenuOpen(false)
-      }
-    }
-    const onEsc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setViewMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onDown, true)
-    window.addEventListener('keydown', onEsc)
-    return () => {
-      document.removeEventListener('mousedown', onDown, true)
-      window.removeEventListener('keydown', onEsc)
-    }
-  }, [viewMenuOpen])
+  const viewTriggerRef = useRef<HTMLButtonElement>(null)
+  const viewItems: PopmenuItem[] = VIEW_SHORTCUTS.map(([v, shortcutId]) => ({
+    kind: 'radio',
+    id: v,
+    label: VIEW_LABELS[v],
+    checked: v === view,
+    shortcut: shortcutDisplay(shortcutId),
+    closeOnSelect: true,
+    onSelect: () => onViewChange(v)
+  }))
 
   // Phase 4·#1 — calendar 多选筛选 dropdown (仅 >1 calendar 时显示)。
   const [calFilterOpen, setCalFilterOpen] = useState(false)
-  const calFilterRef = useRef<HTMLDivElement | null>(null)
+  const filterTriggerRef = useRef<HTMLButtonElement>(null)
   const toggleCalendar = (name: string): void => {
     const set = new Set(selectedCalendars)
     if (set.has(name)) set.delete(name)
     else set.add(name)
     onSelectedCalendarsChange(Array.from(set))
   }
-  useEffect(() => {
-    if (!calFilterOpen) return
-    const onDown = (e: MouseEvent): void => {
-      if (calFilterRef.current && !calFilterRef.current.contains(e.target as Node)) {
-        setCalFilterOpen(false)
-      }
-    }
-    const onEsc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setCalFilterOpen(false)
-    }
-    document.addEventListener('mousedown', onDown, true)
-    window.addEventListener('keydown', onEsc)
-    return () => {
-      document.removeEventListener('mousedown', onDown, true)
-      window.removeEventListener('keydown', onEsc)
-    }
-  }, [calFilterOpen])
+  const allSelected = sources.mail && selectedCalendars.length === 0
+  const filterItems: PopmenuItem[] = [
+    ...(sources.mail
+      ? []
+      : [
+          {
+            kind: 'action' as const,
+            id: 'show-mail',
+            label: t('calendar.toolbar.calendarFilter.showMail', '显示邮箱日历'),
+            onSelect: () => setGroupAll('mail', true)
+          },
+          { kind: 'separator' as const, id: 'show-mail-sep' }
+        ]),
+    {
+      kind: 'checkbox',
+      id: 'all',
+      label: t('calendar.toolbar.calendarFilter.all', '全部日历'),
+      checked: allSelected,
+      onToggle: () => onSelectedCalendarsChange([])
+    },
+    ...calendars.map((name) => ({
+      kind: 'checkbox' as const,
+      id: `cal:${name}`,
+      label: name,
+      checked: selectedCalendars.includes(name),
+      onToggle: () => toggleCalendar(name)
+    }))
+  ]
 
   const showDateNav = view === 'today' || view === 'week' || view === 'month'
   // P5 — 三源聚合接完日/周后, 源色点覆盖月/周/日三个网格视图 (agenda/recurring
@@ -170,52 +179,34 @@ export function CalendarToolbar({
         type="button"
         className="today-btn"
         onClick={() => onDateChange(new Date())}
-        title={t('calendar.toolbar.todayTitle', '今天 (T)')}
+        title={shortcutHint(t('calendar.toolbar.todayTitle', '跳到今天'), 'calToday')}
       >
         {t('calendar.toolbar.today', '今天')}
       </button>
 
       {/* 视图下拉 — 「月 ▾」 */}
-      <div className="relative" ref={viewMenuRef}>
-        <button
-          type="button"
-          className="nav-btn"
-          style={{ width: 'auto', padding: '0 9px', gap: 4, fontSize: 13 }}
-          onClick={() => setViewMenuOpen((v) => !v)}
-          aria-haspopup="true"
-          aria-expanded={viewMenuOpen}
-          title={t('calendar.toolbar.viewAria', '视图切换')}
-        >
-          <span>{VIEW_LABELS[view]}</span>
-          <ChevronDown size={12} strokeWidth={2.2} />
-        </button>
-        {viewMenuOpen && (
-          <div
-            className="glass-pop absolute left-0 mt-1.5 z-30 min-w-[132px] p-1 rounded-[var(--r-ctl)]"
-            role="menu"
-            aria-label={t('calendar.toolbar.viewAria', '视图切换')}
-          >
-            {(['today', 'week', 'month', 'agenda', 'recurring'] as CalendarView[]).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="menuitemradio"
-                aria-checked={v === view}
-                onClick={() => {
-                  onViewChange(v)
-                  setViewMenuOpen(false)
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-aux text-ink-fg hover:bg-ink-2/60 text-left"
-              >
-                <span className="w-3.5 inline-flex justify-center shrink-0 text-coral">
-                  {v === view && <Check size={13} strokeWidth={2.4} />}
-                </span>
-                <span>{VIEW_LABELS[v]}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <button
+        ref={viewTriggerRef}
+        type="button"
+        className="nav-btn"
+        style={{ width: 'auto', padding: '0 9px', gap: 4, fontSize: 13 }}
+        onClick={() => setViewMenuOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={viewMenuOpen}
+        title={t('calendar.toolbar.viewAria', '视图切换')}
+      >
+        <span>{VIEW_LABELS[view]}</span>
+        <ChevronDown size={12} strokeWidth={2.2} />
+      </button>
+      <Popmenu
+        open={viewMenuOpen}
+        onClose={() => setViewMenuOpen(false)}
+        ariaLabel={t('calendar.toolbar.viewAria', '视图切换')}
+        items={viewItems}
+        triggerRef={viewTriggerRef}
+        width={200}
+        portal
+      />
 
       {/* date nav — agenda/recurring 隐藏 */}
       {showDateNav && (
@@ -225,7 +216,7 @@ export function CalendarToolbar({
             className="nav-btn"
             onClick={() => onDateChange(stepViewDate(view, -1, currentDate))}
             aria-label={t('calendar.toolbar.prevAria', '上一段')}
-            title={t('calendar.toolbar.prevTitle', '上一段 (←)')}
+            title={`${t('calendar.toolbar.prevTitle', '上一段时间')} · ${formatShortcut('←')}`}
           >
             <ChevronLeft size={14} strokeWidth={2.2} />
           </button>
@@ -234,7 +225,7 @@ export function CalendarToolbar({
             className="nav-btn"
             onClick={() => onDateChange(stepViewDate(view, 1, currentDate))}
             aria-label={t('calendar.toolbar.nextAria', '下一段')}
-            title={t('calendar.toolbar.nextTitle', '下一段 (→)')}
+            title={`${t('calendar.toolbar.nextTitle', '下一段时间')} · ${formatShortcut('→')}`}
           >
             <ChevronRight size={14} strokeWidth={2.2} />
           </button>
@@ -261,64 +252,39 @@ export function CalendarToolbar({
             mail 条目带 calendarName, 筛选对三源数据同样生效 (只滤 mail;
             matter/agent 恒显示), 控件恢复全视图常驻。 */}
         {calendars.length > 1 && (
-          <div className="relative" ref={calFilterRef}>
+          <>
             <button
+              ref={filterTriggerRef}
               type="button"
               className="nav-btn"
               style={{ width: 'auto', padding: '0 9px', gap: 5, fontSize: 13 }}
               onClick={() => setCalFilterOpen((v) => !v)}
-              aria-haspopup="true"
+              aria-haspopup="menu"
               aria-expanded={calFilterOpen}
               title={t('calendar.toolbar.calendarFilter.title', '按日历筛选')}
             >
               <ListFilter size={13} strokeWidth={2} />
               <span>
-                {selectedCalendars.length === 0
-                  ? t('calendar.toolbar.calendarFilter.all', '全部日历')
-                  : t('calendar.toolbar.calendarFilter.selected', '{n} 个日历', {
-                      n: selectedCalendars.length
-                    })}
+                {!sources.mail
+                  ? t('calendar.toolbar.calendarFilter.hidden', '邮箱日历已隐藏')
+                  : allSelected
+                    ? t('calendar.toolbar.calendarFilter.all', '全部日历')
+                    : t('calendar.toolbar.calendarFilter.selected', '{n} 个日历', {
+                        n: selectedCalendars.length
+                      })}
               </span>
             </button>
-            {calFilterOpen && (
-              <div
-                className="glass-pop absolute right-0 mt-1.5 z-30 min-w-[180px] max-w-[280px] p-1 rounded-[var(--r-ctl)]"
-                role="menu"
-                aria-label={t('calendar.toolbar.calendarFilter.ariaLabel', '日历筛选')}
-              >
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={selectedCalendars.length === 0}
-                  onClick={() => onSelectedCalendarsChange([])}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-aux text-ink-fg hover:bg-ink-2/60 text-left"
-                >
-                  <span className="w-3.5 inline-flex justify-center shrink-0 text-coral">
-                    {selectedCalendars.length === 0 && <Check size={13} strokeWidth={2.4} />}
-                  </span>
-                  <span>{t('calendar.toolbar.calendarFilter.all', '全部日历')}</span>
-                </button>
-                {calendars.map((name) => {
-                  const checked = selectedCalendars.includes(name)
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={checked}
-                      onClick={() => toggleCalendar(name)}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-aux text-ink-fg hover:bg-ink-2/60 text-left"
-                    >
-                      <span className="w-3.5 inline-flex justify-center shrink-0 text-coral">
-                        {checked && <Check size={13} strokeWidth={2.4} />}
-                      </span>
-                      <span className="truncate">{name}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+            <Popmenu
+              open={calFilterOpen}
+              onClose={() => setCalFilterOpen(false)}
+              ariaLabel={t('calendar.toolbar.calendarFilter.ariaLabel', '日历筛选')}
+              items={filterItems}
+              triggerRef={filterTriggerRef}
+              align="end"
+              width={240}
+              portal
+            />
+          </>
         )}
 
         {/* sync — icon-only 急刷; 上次同步/错误态常驻在底部 statusbar */}
@@ -328,9 +294,9 @@ export function CalendarToolbar({
           onClick={() => trigger({ full: true })}
           disabled={isPending}
           aria-label={t('calendar.toolbar.syncBtn', '同步')}
-          title={t(
-            'calendar.toolbar.syncTitle',
-            '急刷 (⌘R) · 后台 worker 每 60s 自动同步, 此按钮触发立即全量拉取'
+          title={shortcutHint(
+            t('calendar.toolbar.syncTitle', '立即同步日历（平时每分钟自动同步一次）'),
+            'calSync'
           )}
         >
           <RefreshCw size={13} strokeWidth={2} className={cn(isPending && 'animate-spin')} />
@@ -344,22 +310,17 @@ export function CalendarToolbar({
           <button
             type="button"
             className="btn-coral"
-            onClick={() => onCreateOpenChange(true)}
-            title={t('calendar.toolbar.newTitle', '新建事件 — 直接写到 Exchange (CalDAV PUT)')}
+            onClick={onCreate}
+            title={shortcutHint(
+              t('calendar.toolbar.newTitle', '新建日程，保存后写入 Exchange 日历'),
+              'calNewEvent'
+            )}
           >
             <Plus size={14} strokeWidth={2.4} />
             <span>{t('calendar.toolbar.newBtn', '新建日程')}</span>
           </button>
         )}
       </div>
-
-      {/* Phase 2.2 — create modal (occurrence=null = create 语义); 2.7 状态上提
-          Layout (n 快捷键与按钮共用入口)。 */}
-      <EventFormModal
-        open={createOpen}
-        onClose={() => onCreateOpenChange(false)}
-        occurrence={null}
-      />
     </div>
   )
 }

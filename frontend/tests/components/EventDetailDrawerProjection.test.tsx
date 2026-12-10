@@ -347,6 +347,20 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
     expect(screen.getByText('这是事项的投影 —— 改时间或内容要去事项里改')).toBeTruthy()
   })
 
+  test('投影开着时按 J 换到日程 → 焦点落在新标题上, 不掉到页面上', async () => {
+    useAgendaDetail.getState().open(matterEntry())
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    const ui = (occ: CalendarEventOccurrence | null): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EventDetailDrawer occurrence={occ} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(null))
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('合同交付截止'))
+    rerender(ui(occurrence()))
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('架构评审会'))
+  })
+
   test('occurrence 换了 (j/k 巡航 Enter) → 投影让位给邮件详情', async () => {
     useAgendaDetail.getState().open(matterEntry())
     const qc = new QueryClient({

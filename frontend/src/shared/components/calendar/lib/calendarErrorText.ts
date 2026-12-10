@@ -25,6 +25,25 @@ export function calendarErrorText(err: unknown, t: TFunction): string {
   }
 }
 
+/** 后台同步留下的是原始异常文字（`str(e)`），没有错误码，只能按字面归成几类原因。返回的是
+ *  半句话，嵌在「同步失败：{cause}」这类句子里用。 */
+export function calendarSyncErrorText(lastError: string, t: TFunction): string {
+  if (/\b40[13]\b|unauthori[sz]ed|forbidden|authenticat|invalid_grant|AADSTS|token (has )?expired/i.test(lastError)) {
+    return t('calendar.syncErrors.auth', '邮箱登录已失效，请到「设置 → 账户与同步」重新登录')
+  }
+  if (/timed?[ -]?out/i.test(lastError)) {
+    return t('calendar.syncErrors.timeout', '服务器太久没有响应')
+  }
+  if (
+    /connect|refused|unreachable|resolve|getaddrinfo|max retries|reset by peer|\b50[234]\b/i.test(
+      lastError
+    )
+  ) {
+    return t('calendar.syncErrors.unreachable', '连不上 Exchange 日历')
+  }
+  return t('calendar.syncErrors.other', '服务器返回了意外的结果')
+}
+
 /** 重发同一个请求也不会成功的错误，不给「重试」。 */
 const NOT_RETRYABLE = new Set(['E_NOT_FOUND', 'E_INVALID_ARG', 'E_OCCURRENCE_NOT_ISOLATED'])
 

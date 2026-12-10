@@ -22,6 +22,7 @@ import { create } from 'zustand'
 import type { AgendaSource } from '@shared/api/types'
 
 const SOURCES_KEY = 'mailagent.calendar.sources.v1'
+const LAST_VIEW_KEY = 'mailagent.calendar.last-view.v1'
 
 export type CalendarSourceToggles = Record<AgendaSource, boolean>
 /** 组内被取消勾选的成员 id 集合（空 = 该组全选）。 */
@@ -105,7 +106,24 @@ function writeState(next: PersistedState): void {
   }
 }
 
+function readLastView(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage.getItem(LAST_VIEW_KEY)
+  } catch {
+    return null
+  }
+}
+
 interface CalendarViewState extends PersistedState {
+  /** 上次用的视图。存原样字符串，读的一侧自己校验（视图清单在 router-instance，这里不能引）。 */
+  lastView: string | null
+  setLastView(view: string): void
+  /** 盖在日历上、自己接管键盘的弹层数量（编辑弹窗、范围选择、「还有 N 项」）。大于 0 时日历
+   *  快捷键让位；详情抽屉不算，J / K 在抽屉打开时照常换场。 */
+  blockingOverlays: number
+  /** 登记一个弹层，返回撤销登记的函数。 */
+  holdBlockingOverlay(): () => void
   /** 主视图当前锚定日期（月视图 = 该月，日/周视图 = 该日所在段）。 */
   currentDate: Date
   setCurrentDate(d: Date): void
@@ -113,7 +131,8 @@ interface CalendarViewState extends PersistedState {
   setGroupAll(s: AgendaSource, on: boolean): void
   /** 成员勾选。`memberIds` = 该组当前全部成员，用来判「是不是把最后一条也关了」。 */
   toggleMember(s: AgendaSource, id: string, memberIds: readonly string[]): void
-  /** 「按日历筛选」下拉写回：选中集 → 排除集。空选中集 = 全选（下拉既有语义）。 */
+  /** 「按日历筛选」下拉写回：选中集 → 排除集。空选中集 = 全选（下拉既有语义）。组关着时
+   *  一并打开，否则点了没有变化。 */
   setSelectedMembers(s: AgendaSource, allIds: readonly string[], selected: readonly string[]): void
 }
 
@@ -124,6 +143,21 @@ export const useCalendarView = create<CalendarViewState>((set, get) => {
   }
   return {
     ...readState(),
+    lastView: readLastView(),
+    setLastView: (view) => {
+      if (get().lastView === view) return
+      set({ lastView: view })
+      try {
+        window.localStorage.setItem(LAST_VIEW_KEY, view)
+      } catch {
+        /* quota / private mode —— 状态留在内存里 */
+      }
+    },
+    blockingOverlays: 0,
+    holdBlockingOverlay: () => {
+      set((s) => ({ blockingOverlays: s.blockingOverlays + 1 }))
+      return () => set((s) => ({ blockingOverlays: s.blockingOverlays - 1 }))
+    },
     currentDate: new Date(),
     setCurrentDate: (d) => set({ currentDate: d }),
     setGroupAll: (s, on) => {
@@ -164,7 +198,7 @@ export const useCalendarView = create<CalendarViewState>((set, get) => {
       const st = get()
       const keep = new Set(selected)
       commit({
-        sources: st.sources,
+        sources: { ...st.sources, [s]: true },
         excluded: {
           ...st.excluded,
           [s]: keep.size === 0 ? new Set() : new Set(allIds.filter((id) => !keep.has(id)))

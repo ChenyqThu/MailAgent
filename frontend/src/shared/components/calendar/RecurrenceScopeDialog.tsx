@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 
+import { useBlockCalendarKeys } from './hooks/useCalendarShortcuts'
 import type { RecurrenceScope } from './lib/pendingWrites'
 
 interface Props {
@@ -37,6 +38,7 @@ export function RecurrenceScopeDialog({
     card: '[data-anim-card]'
   })
   const { handleTab } = useFocusTrap({ open, containerRef: scopeRef })
+  useBlockCalendarKeys(open)
 
   useEffect(() => {
     if (!open) return

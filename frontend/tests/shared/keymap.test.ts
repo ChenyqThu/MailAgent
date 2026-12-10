@@ -83,14 +83,12 @@ describe('key conflicts', () => {
     }
   })
 
-  test('page scopes only shadow a global key on purpose', () => {
-    // 日历页的 `?` 打开日历自己的快捷键清单。
-    const allowed = ['calHelp']
+  test('page scopes never shadow a global key', () => {
     const global = new Set(groupByScope().global.flatMap((def) => combos(def.spec)))
     const shadowing = SHORTCUTS.filter(
       (def) => def.scope !== 'global' && combos(def.spec).some((combo) => global.has(combo))
     ).map((def) => def.id)
-    expect(shadowing).toEqual(allowed)
+    expect(shadowing).toEqual([])
   })
 })
 

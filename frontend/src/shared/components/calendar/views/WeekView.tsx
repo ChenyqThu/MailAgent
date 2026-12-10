@@ -9,6 +9,7 @@ import type { CalendarEventOccurrence } from '@shared/api/types'
 
 import type { EventRescheduleInput } from '../EventBlock'
 import { startOfWeek } from '../hooks/useCalendarEvents'
+import type { NewEventDefaults } from '../lib/newEventDefaults'
 import { TimelineView } from './TimelineView'
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
   /** Lane C (#5) — 拖拽改期提交口 (Layout 持 mutation)。不传 = 只读。 */
   onReschedule?: (occ: CalendarEventOccurrence, next: EventRescheduleInput) => void
   userEmail?: string | null
+  /** 见 TimelineView。 */
+  onCreate?: (at?: NewEventDefaults) => void
 }
 
 export function WeekView({
@@ -26,7 +29,8 @@ export function WeekView({
   onSelect,
   selectedKey = null,
   onReschedule,
-  userEmail = null
+  userEmail = null,
+  onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const weekStart = useMemo(() => startOfWeek(date ?? new Date()), [date])
@@ -40,6 +44,7 @@ export function WeekView({
       selectedKey={selectedKey}
       onReschedule={onReschedule}
       userEmail={userEmail}
+      onCreate={onCreate}
     />
   )
 }

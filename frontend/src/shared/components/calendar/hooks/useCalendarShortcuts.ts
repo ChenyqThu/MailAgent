@@ -1,23 +1,15 @@
-// mockup-calendar.html §keyboard shortcuts 实现 —
-// G+D/W/M/A/R (G prefix 800ms 内接视图键) / T 跳今天 / ← → step / ⌘R (或 Ctrl+R)
-// 触发 sync / ? 开 help modal / Esc 关弹层.
-// 阶段2·2.7 (F18/UX-P0④) — N 新建 / J·K 巡航选中 / Enter 打开选中.
+// 日历页的快捷键。单键走共享总线（useKeymapShortcut），G 开头的两键序列总线不认，自己在
+// capture 阶段监听：命中第二键时 preventDefault，总线就不会把同一个字母再当单键执行一遍。
 //
-// 排除 INPUT / TEXTAREA / contentEditable target, 避免劫持表单输入.
-// CalendarLayout mount 一次, view-agnostic.
-//
-// 收尾批 (Lane G) — ? 双开修复: GlobalShortcuts.tsx 的全局快捷键总线也在
-// document 上监听 '?' (冒泡阶段), 而本 hook 监听在 window 上 (同为冒泡阶段);
-// 冒泡从 target 往上先到 document 再到 window, 导致全局帮助弹层 (无关的
-// KeyboardHelpModal) 先于本 hook 的 onHelp 被触发, 一次按键开出两层弹层。
-// 修法: 在 window 上加一个 capture 阶段的 '?' 专用监听器 — capture 阶段严格
-// 早于冒泡阶段, 在此处 stopPropagation() 即可让事件永远走不到 document 的冒泡
-// 监听器 (全局总线), 从而只保留日历页内的 CalendarShortcutModal toggle。
+// 除 Esc 外全部先问 calendarKeysYield：弹窗、菜单或写邮件浮窗盖在上面时，这些键不归日历。
 
 import { useEffect } from 'react'
 
-import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
+import { useKeymapPresence, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
 import type { CalendarView } from '@shared/router-instance'
+import { useCalendarView } from '@shared/state/calendar-view'
+import { useComposeNewStore } from '@shared/state/compose-new'
 
 interface ShortcutOpts {
   onView: (v: CalendarView) => void
@@ -25,21 +17,75 @@ interface ShortcutOpts {
   onPrev: () => void
   onNext: () => void
   onSync: () => void
-  onHelp: () => void
-  onEsc: () => void
-  /** 2.7 — n 新建事件; caller 按 calendarCapabilities().write 不传即关掉. */
+  /** 不传 = 没有写日历的能力。 */
   onNew?: () => void
-  /** 2.7 — j 选中下一个事件 (只动锚点, 不开抽屉). */
-  onNextEvent?: () => void
-  /** 2.7 — k 选中上一个事件. */
-  onPrevEvent?: () => void
-  /** 2.7 — Enter 打开当前选中事件的 drawer. */
-  onOpenSelected?: () => void
+  onNextEvent: () => void
+  onPrevEvent: () => void
+  onOpenSelected: () => void
+}
+
+const VIEW_KEYS: Readonly<Record<string, CalendarView>> = {
+  d: 'today',
+  w: 'week',
+  m: 'month',
+  a: 'agenda',
+  r: 'recurring'
+}
+const SEQUENCE_MS = 800
+
+const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+
+function layerOf(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest(LAYERS) : null
+}
+
+/** 日历快捷键现在要不要让位。日程详情抽屉不算遮挡：打开它也能继续换场、编辑、回复。 */
+export function calendarKeysYield(target: EventTarget | null): boolean {
+  // 不用 isComposerActive()：邮件页写了一半的回复离开后仍算「打开」，日历的键会一直失效。
+  if (useCalendarView.getState().blockingOverlays > 0 || useComposeNewStore.getState().open) {
+    return true
+  }
+  const layer = layerOf(target)
+  return layer !== null && layer.closest('[data-ui-drawer]') !== layer.parentElement
+}
+
+/** 盖在日历上的弹层打开期间，日历快捷键全部让位。 */
+export function useBlockCalendarKeys(open: boolean): void {
+  const hold = useCalendarView((s) => s.holdBlockingOverlay)
+  useEffect(() => (open ? hold() : undefined), [open, hold])
+}
+
+/** Enter 在这些元素上是「激活它」。 */
+function activatesOnEnter(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('button, a, [role="button"]') !== null
 }
 
 export function useCalendarShortcuts(opts: ShortcutOpts): void {
-  const { onView, onToday, onPrev, onNext, onSync, onHelp, onEsc } = opts
-  const { onNew, onNextEvent, onPrevEvent, onOpenSelected } = opts
+  const { onView, onToday, onPrev, onNext, onSync, onNew } = opts
+  const { onNextEvent, onPrevEvent, onOpenSelected } = opts
+
+  const run = (evt: KeyboardEvent, action: () => void): boolean => {
+    if (calendarKeysYield(evt.target)) return false
+    evt.preventDefault()
+    action()
+    return true
+  }
+
+  useKeymapShortcut('calToday', (evt) => run(evt, onToday))
+  useKeymapShortcut('calPrevNext', (evt) => run(evt, evt.key === 'ArrowLeft' ? onPrev : onNext))
+  useKeymapShortcut('calNextEvent', (evt) => run(evt, onNextEvent))
+  useKeymapShortcut('calPrevEvent', (evt) => run(evt, onPrevEvent))
+  useKeymapShortcut('calNewEvent', (evt) => run(evt, onNew!), { enabled: onNew !== undefined })
+  useKeymapShortcut('calOpenSelected', (evt) => {
+    if (activatesOnEnter(evt.target) || layerOf(evt.target) !== null) return false
+    return run(evt, onOpenSelected)
+  })
+  useKeymapShortcut('calSync', (evt) => {
+    // 让位时也要拦住，否则 ⌘R 会刷新整个窗口，正在填的表单就没了。
+    evt.preventDefault()
+    if (!calendarKeysYield(evt.target)) onSync()
+    return true
+  })
 
   useKeymapPresence([
     'calViewDay',
@@ -47,152 +93,39 @@ export function useCalendarShortcuts(opts: ShortcutOpts): void {
     'calViewMonth',
     'calViewAgenda',
     'calViewRecurring',
-    'calPrevNext',
-    'calToday',
-    'calSync',
-    'calNewEvent',
-    'calNextEvent',
-    'calPrevEvent',
-    'calOpenSelected',
-    'calClose',
-    'calHelp'
+    'calClose'
   ])
 
   useEffect(() => {
-    let gPressed = false
-    let gTimer: ReturnType<typeof setTimeout> | null = null
-    const clearG = (): void => {
-      gPressed = false
-      if (gTimer) {
-        clearTimeout(gTimer)
-        gTimer = null
-      }
+    let pending: ReturnType<typeof setTimeout> | null = null
+    const clear = (): void => {
+      if (pending !== null) clearTimeout(pending)
+      pending = null
     }
 
-    const handler = (e: KeyboardEvent): void => {
-      const target = e.target as HTMLElement | null
-      const tag = target?.tagName
-      const editable = target?.isContentEditable
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || editable) return
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return
+      const waiting = pending !== null
+      clear()
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
+      if (isEditableTarget(e.target) || calendarKeysYield(e.target)) return
 
-      // ⌘R / Ctrl+R = sync
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'r' || e.key === 'R')) {
-        e.preventDefault()
-        onSync()
+      const key = e.key.toLowerCase()
+      if (key === 'g') {
+        pending = setTimeout(clear, SEQUENCE_MS)
         return
       }
-
-      // Esc = close modal/drawer/popover
-      if (e.key === 'Escape') {
-        onEsc()
-        clearG()
-        return
-      }
-
-      // ? 已由下方 capture 阶段监听器专门拦截并消费 (见文件头注释), 此处不再
-      // 重复处理 — 事件走到这里时 capture 监听器已 stopPropagation.
-
-      // G prefix: 800ms 内接 d/w/m/a/r
-      if (gPressed) {
-        clearG()
-        const k = e.key.toLowerCase()
-        if (k === 'd') onView('today')
-        else if (k === 'w') onView('week')
-        else if (k === 'm') onView('month')
-        else if (k === 'a') onView('agenda')
-        // 阶段1·1.9 (F18/Q12) — recurring 视图此前无键达
-        else if (k === 'r') onView('recurring')
-        return
-      }
-      if (e.key === 'g' || e.key === 'G') {
-        gPressed = true
-        gTimer = setTimeout(() => {
-          gPressed = false
-          gTimer = null
-        }, 800)
-        return
-      }
-
-      // T = today
-      if (e.key === 't' || e.key === 'T') {
-        onToday()
-        return
-      }
-
-      // 阶段2·2.7 — N 新建 / J·K 巡航 / Enter 打开选中. 带 ⌘/Ctrl/⌥ 时让位
-      // (⌘J chat modal / ⌘N compose 等全局绑定同键, 不可劫持).
-      const plain = !e.metaKey && !e.ctrlKey && !e.altKey
-      if (plain && (e.key === 'n' || e.key === 'N')) {
-        onNew?.()
-        return
-      }
-      if (plain && (e.key === 'j' || e.key === 'J')) {
-        onNextEvent?.()
-        return
-      }
-      if (plain && (e.key === 'k' || e.key === 'K')) {
-        onPrevEvent?.()
-        return
-      }
-      if (plain && e.key === 'Enter') {
-        // 焦点在按钮/链接等可交互元素上时让位原生激活 (Enter=click), 只在
-        // 无焦点语境 (body / 容器) 下打开选中事件.
-        if (
-          tag === 'BUTTON' ||
-          tag === 'A' ||
-          tag === 'SELECT' ||
-          target?.getAttribute?.('role') === 'button'
-        ) {
-          return
-        }
-        onOpenSelected?.()
-        return
-      }
-
-      // ← / → = step
-      if (e.key === 'ArrowLeft') {
-        onPrev()
-        return
-      }
-      if (e.key === 'ArrowRight') {
-        onNext()
-        return
-      }
-    }
-
-    // ? = help (Shift+/) — capture 阶段专用监听器, 见文件头注释. 与 handler
-    // 共用同一份 gPressed/gTimer 闭包状态 (clearG), 门控逻辑 (INPUT/TEXTAREA/
-    // contentEditable 让位) 与其余分支保持一致.
-    const helpCapture = (e: KeyboardEvent): void => {
-      if (e.key !== '?') return
-      const target = e.target as HTMLElement | null
-      const tag = target?.tagName
-      const editable = target?.isContentEditable
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || editable) return
+      if (!waiting || !/^[a-z]$/.test(key)) return
+      // 序列里的第二个字母不管认不认识都吃掉，按错的 G J 不能变成「下一场」。
       e.preventDefault()
-      e.stopPropagation()
-      onHelp()
-      clearG()
+      const view = VIEW_KEYS[key]
+      if (view) onView(view)
     }
 
-    window.addEventListener('keydown', handler)
-    window.addEventListener('keydown', helpCapture, true)
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('keydown', handler)
-      window.removeEventListener('keydown', helpCapture, true)
-      clearG()
+      window.removeEventListener('keydown', onKeyDown, true)
+      clear()
     }
-  }, [
-    onView,
-    onToday,
-    onPrev,
-    onNext,
-    onSync,
-    onHelp,
-    onEsc,
-    onNew,
-    onNextEvent,
-    onPrevEvent,
-    onOpenSelected
-  ])
+  }, [onView])
 }

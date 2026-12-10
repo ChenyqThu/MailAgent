@@ -476,6 +476,12 @@
   background: rgb(var(--c-low) / 0.09);
   color: rgb(var(--c-low));
 }
+.m-band.is-selected { box-shadow: 0 0 0 1.5px rgb(var(--c-accent) / 0.5); }
+.m-band.is-selected[data-resp='NEEDS-ACTION'] {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--src)),
+    0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+}
 
 /* P5 — 时刻标记 (日/周 timeline): matter 截止 / agent 排程是时间点不撑假时长,
  * 薄条压在时间轴上 (now-line 同族的「时刻」语言), 内部沿用月视图胶囊件
@@ -1098,68 +1104,6 @@
 }
 .skel + .skel { margin-top: 7px; }
 .skel.av { width: 22px; height: 22px; border-radius: 50%; }
-
-/* ── Shortcut help modal (?) ─────────────────────────────────────── */
-.sk-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-:root[data-theme='light'] .sk-backdrop { background: rgba(20, 24, 40, 0.18); }
-.sk-modal {
-  width: 420px;
-  max-width: 92vw;
-  /* 主题 v3 C8/批 4: 模态浮窗 14px → token 化 --r-pop */
-  border-radius: var(--r-pop);
-  padding: 20px 22px;
-}
-.sk-modal h3 {
-  font-size: 15px;
-  font-weight: 600;
-  color: rgb(var(--ink-fg));
-  margin: 0 0 4px;
-}
-/* 阶段1·1.9 (F7/Q12) — 标题行 + 关闭钮 (focus trap 需要 ≥1 focusable;
-   视觉同 .dw-close / .efm-close). */
-.cal-sk-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-.cal-sk-close {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--ink-fg-2));
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-}
-.cal-sk-close:hover { background: rgb(var(--ink-3)); color: rgb(var(--ink-fg)); }
-.sk-sub {
-  font-size: 12px;
-  color: rgb(var(--ink-fg-2));
-  margin-bottom: 14px;
-}
-.sk-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid rgb(var(--ink-border-soft) / 0.6);
-}
-.sk-row:last-child { border-bottom: 0; }
-.sk-label { font-size: 13.5px; color: rgb(var(--ink-fg-1)); }
-.sk-keys { display: flex; gap: 4px; }
 
 /* ── Shared toolbar / chip utility (mockup §toolbar) ──────────────
    Recurring view 头部 chip + 扫描按钮共用. toolbar 自己暂用 Tailwind

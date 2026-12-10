@@ -9,11 +9,14 @@
       "month": "本月无日程",
       "agenda": "未来 {n} 天无日程",
       "recurring": "未发现周期会议",
-      "syncHint": "日历同步尚未就绪，请稍后重试或联系管理员",
+      "syncHint": "这段时间没有日程。可以点「新建日程」添加一个。",
       "neverSynced": "日历尚未同步",
-      "neverSyncedHint": "点击工具栏的同步按钮拉取日历事件",
+      "neverSyncedHint": "日历还没同步过。点「立即同步」拉取 Exchange 日历。",
       "syncFailed": "日历同步失败",
-      "syncFailedHint": "上次同步出错——悬停底部状态栏的 ℹ️ 查看错误详情"
+      "syncFailedHint": "最近一次同步没有成功：{cause}。点「重新同步」再试一次。",
+      "actionSyncNow": "立即同步",
+      "actionResync": "重新同步",
+      "syncing": "同步中…"
     },
     "emptyHint": "调整时间范围或确认 .ics 邀请已被同步",
     "replay": "重放",
@@ -53,17 +56,18 @@
       "loading": "加载中…",
       "syncing": "同步中",
       "cancel": "取消",
-      "close": "关闭 (Esc)",
+      "close": "关闭",
       "closeAria": "关闭",
+      "dblClickToCreate": "双击新建日程",
       "yearMonth": "{y} 年 {m} 月"
     },
     "toolbar": {
       "prevAria": "上一段",
-      "prevTitle": "上一段 (←)",
+      "prevTitle": "上一段时间",
       "nextAria": "下一段",
-      "nextTitle": "下一段 (→)",
+      "nextTitle": "下一段时间",
       "today": "今天",
-      "todayTitle": "今天 (T)",
+      "todayTitle": "跳到今天",
       "viewAria": "视图切换",
       "viewDay": "日",
       "viewWeek": "周",
@@ -71,9 +75,9 @@
       "viewAgenda": "Agenda",
       "viewRecurring": "定期邀请",
       "newBtn": "新建日程",
-      "newTitle": "新建事件 — 直接写到 Exchange (CalDAV PUT)",
+      "newTitle": "新建日程，保存后写入 Exchange 日历",
       "syncBtn": "同步",
-      "syncTitle": "急刷 (⌘R) · 后台 worker 每 60s 自动同步, 此按钮触发立即全量拉取",
+      "syncTitle": "立即同步日历（平时每分钟自动同步一次）",
       "range": {
         "agenda": "未来 14 天",
         "recurring": "全部定期事件"
@@ -82,6 +86,8 @@
         "title": "按日历筛选",
         "all": "全部日历",
         "selected": "{n} 个日历",
+        "hidden": "邮箱日历已隐藏",
+        "showMail": "显示邮箱日历",
         "ariaLabel": "日历筛选"
       },
       "legend": {
@@ -99,6 +105,7 @@
     },
     "statusbar": {
       "autoSync": "自动同步",
+      "syncFailed": "同步失败：{cause}",
       "popoverAria": "同步与后台详情",
       "popoverTitle": "同步与后台",
       "noSync": "尚未同步",
@@ -146,7 +153,7 @@
       }
     },
     "drawer": {
-      "closeTitle": "关闭 (Esc)",
+      "closeTitle": "关闭",
       "noRelatedEmail": "无关联邮件",
       "sourceEmail": {
         "openTitle": "在收件箱中定位该邮件",
@@ -189,6 +196,7 @@
         "delete": "删除",
         "deleteScoped": "删除…",
         "editTitle": "编辑这个日程",
+        "editPending": "还没读到这场日程的完整信息，暂时不能编辑",
         "deleteTitle": "删除这个日程，{seconds} 秒内可撤销",
         "deleteScopedTitle": "先选删除哪些场次，删除后 {seconds} 秒内可撤销",
         "ownerOnly": "只能由组织者修改"
@@ -291,7 +299,8 @@
       "toastUpdated": "已保存「{title}」",
       "toastErrCreate": "没能创建「{title}」：{cause}",
       "toastErrUpdate": "没能保存「{title}」：{cause}",
-      "createCheckFirst": "再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。"
+      "createCheckFirst": "再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。",
+      "splitCheckFirst": "再点「保存」之前，先看看这一场及以后的场次是不是已经改好，免得拆出两个系列。"
     },
     "recurrenceScope": {
       "title": "周期会议",
@@ -305,6 +314,12 @@
       "notFound": "这场会已被组织者删除或改动，请刷新日历",
       "invalid": "内容不完整或格式不对，请检查后再试",
       "notIsolated": "这个周期会议的相邻场次日期有重叠，单独删除可能误删别的场次，请到 Outlook 里删除"
+    },
+    "syncErrors": {
+      "auth": "邮箱登录已失效，请到「设置 → 账户与同步」重新登录",
+      "timeout": "服务器太久没有响应",
+      "unreachable": "连不上 Exchange 日历",
+      "other": "服务器返回了意外的结果"
     },
     "invite": {
       "title": "会议邀请",
@@ -374,9 +389,16 @@
         "gapRange": "{from} – {to} 无日程"
       }
     },
-    "shortcut": {
-      "title": "键盘快捷键",
-      "subtitle": "G 开头为视图跳转 (先按 G 再按视图键, 800ms 内有效)"
+    "palette": {
+      "title": "日历",
+      "join": "加入会议「{title}」",
+      "newEvent": "新建日程",
+      "today": "跳到今天",
+      "viewDay": "切到日视图",
+      "viewWeek": "切到周视图",
+      "viewMonth": "切到月视图",
+      "viewAgenda": "切到列表视图",
+      "sync": "立即同步日历"
     },
     "sources": {
       "legend": "日历源",
