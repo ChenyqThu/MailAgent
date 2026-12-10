@@ -34,6 +34,8 @@ import type {
   ContactProfileEvolutionItem,
   ContactProfileSuggestionField
 } from '@shared/api/types/contact'
+import { useAgentsNavigation } from '@shared/components/agents/navigation'
+import { CONTACT_PROFILE_AGENT_ID } from '@shared/components/agents/shared'
 import { SuggestRow } from '@shared/components/ui/suggest-row'
 import {
   Tooltip,
@@ -41,6 +43,7 @@ import {
   TooltipProvider,
   TooltipTrigger
 } from '@shared/components/ui/tooltip'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
@@ -257,7 +260,7 @@ function Evolution({
   )
 }
 
-/** provenance 行：证据窗 / 模型 / 更新时间 +（失败时）红 pip +「立即更新画像」。 */
+/** provenance 行：邮件数 / 更新时间 +（失败时）红 pip +「立即更新画像」。 */
 function Provenance({
   document,
   profile,
@@ -274,35 +277,24 @@ function Provenance({
   onRefresh(): void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const provenanceClass = useCjkMonoSwap('font-mono text-micro leading-[1.5]')
   const window = document.evidence_window
-  const model = profile.profile_model || '—'
   const ago =
     profile.profile_updated_at != null
       ? formatMatterAgo(profile.profile_updated_at, now, locale)
       : '—'
   const mailCount = window?.mail_count ?? profile.profile_mail_count ?? 0
-  // 🔴 `from`/`to` 是 internal_id 整数（与 evolution 的 `证据 {ev}` 同坐标系），不是月份。
-  // 增量轮可能 0 新证据 → 两端 null，此时退到不带窗口的那句（否则渲染出「基于 null~null」）。
-  const hasWindow = window != null && window.from != null && window.to != null
+  // 证据窗的 `from`/`to` 是邮件内部编号，不是日期，对用户没有意义，所以只说邮件数；
+  // 模型 ID 同理不展示（没有可读的模型显示名可用）。
+  // 🔴 增量轮的 `mail_count` 只是这一轮新读的封数，画像还建立在之前各轮之上，不能说「基于 n 封」。
+  const provenanceKey =
+    window?.mode === 'incremental'
+      ? 'contacts.profile.provenanceIncremental'
+      : 'contacts.profile.provenance'
   return (
     <div className="flex flex-wrap items-center gap-2.5 border-t border-ink-border-soft pt-2.5">
-      <span className="font-mono text-micro leading-[1.5] text-ink-fg-3">
-        {hasWindow
-          ? t('contacts.profile.provenance', {
-              from: window.from,
-              to: window.to,
-              n: mailCount,
-              model,
-              ago
-            })
-          : t('contacts.profile.provenanceNoWindow', { n: mailCount, model, ago })}
-        {window
-          ? ` ${t(
-              window.mode === 'incremental'
-                ? 'contacts.profile.modeIncremental'
-                : 'contacts.profile.modeFirst'
-            )}`
-          : ''}
+      <span className={cn(provenanceClass, 'text-ink-fg-3')}>
+        {t(provenanceKey, { n: mailCount, ago })}
       </span>
       <span aria-hidden className="flex-1" />
       {profile.status === 'failed' ? (
@@ -349,6 +341,7 @@ export function ContactProfileCard({
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'zh-CN'
   const navigate = useNavigate()
+  const openAgentConfig = useAgentsNavigation((state) => state.openConfig)
   const setActiveEmail = useActiveEmail((state) => state.setActive)
   // render 期不许调 Date.now()（react-hooks/purity）—— 同 ContactDetail 的快照模式。
   const [now] = useState(() => Date.now())
@@ -444,7 +437,10 @@ export function ContactProfileCard({
             </p>
             <button
               type="button"
-              onClick={() => void navigate({ to: '/agents' })}
+              onClick={() => {
+                openAgentConfig(CONTACT_PROFILE_AGENT_ID)
+                void navigate({ to: '/agents' })
+              }}
               className="mt-2.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3"
             >
               {t('contacts.profile.offCta')}

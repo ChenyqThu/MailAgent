@@ -112,10 +112,28 @@ export function splitDueSignals(groups: readonly TodayGroup[]): {
 
 // ── 简化行（meet / reply / 报告） ──────────────────────────────────────────
 
+export type TodaySectionCalendarLink = {
+  kind: 'calendar'
+  /** 那一场的起始时刻，日历据此翻到对应的一天。 */
+  dateIso: string
+  /** 缺 icalUid 的日程（不是邮箱日历源）定位不到具体一场，只能进日历首页。 */
+  icalUid?: string
+  recurrenceId: string | null
+}
+
 export type TodaySectionLink =
   | { kind: 'mail'; internalId: number }
-  | { kind: 'calendar' }
+  | TodaySectionCalendarLink
   | { kind: 'report'; reportId: string }
+
+export function calendarLinkOf(entry: AgendaEntry): TodaySectionCalendarLink {
+  return {
+    kind: 'calendar',
+    dateIso: entry.startIso,
+    ...(entry.icalUid !== undefined ? { icalUid: entry.icalUid } : {}),
+    recurrenceId: entry.recurrenceId ?? null
+  }
+}
 
 export interface TodaySectionItem {
   /** 跨源唯一（`{source}:{源实体主键}`）—— 同 `TodayItemBase` 的身份纪律。 */
@@ -166,7 +184,7 @@ export function buildMeetItems(
       // 会议本身没有「在这一行做完」的动作（加入链接不在 agenda 投影里）——
       // 它是知会型，平铺不加动作钮。
       actionable: false,
-      link: { kind: 'calendar' }
+      link: calendarLinkOf(entry)
     })
   }
   items.sort((a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))

@@ -17,7 +17,7 @@
 // **行内的可操作性**。
 
 import { useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { MoreHorizontal, type LucideIcon } from 'lucide-react'
@@ -25,11 +25,19 @@ import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
 import { fetchPendingApproval } from '@shared/assistant/approvalRecordClient'
 import { RunStateBadge } from '@shared/components/agents/CustomAgentDrawer'
+import {
+  clearMatterEditDraft,
+  readMatterEditDraft,
+  writeMatterEditDraft
+} from '@shared/components/matters/detail/matterEditDrafts'
 import { MatterDispatchStateBadge } from '@shared/components/matters/MatterDispatchStateBadge'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
+import { toastError } from '@shared/state/toast'
 
 import type { AttentionAction } from '@shared/components/matters/hooks'
 import type { TodayGroupId, TodayItem } from './todayGroups'
@@ -58,10 +66,12 @@ export interface TodayRowHandlers {
   ): void
   /** run `paused_pending` / 派发 `awaiting_input` 行内展开 / 收起（审批卡 / 回答框）。 */
   onToggleExpand(itemId: string | null): void
+  /** 只在展开的仍是这一行时收起。异步完成后用它：等待期间用户可能已经展开了别的行。 */
+  onCollapse(itemId: string): void
   /** 决策落地后让父层刷新四条源。 */
   onDecided(): void
   /** 回答 agent 的反问（派发 `awaiting_input`）—— 回答后服务端开新一轮 run。 */
-  onDispatchAnswer(matterPublicId: string, dispatchId: number, text: string): void
+  onDispatchAnswer(matterPublicId: string, dispatchId: number, text: string): Promise<unknown>
   /** 取消一次派发（只在还能取消的态上给入口）。 */
   onDispatchCancel(matterPublicId: string, dispatchId: number): void
 }
@@ -72,6 +82,7 @@ export function TodayItemRow({
   nowMs,
   expanded,
   menuOpen,
+  dismissIntent,
   onMenuOpenChange,
   handlers
 }: {
@@ -82,11 +93,14 @@ export function TodayItemRow({
   nowMs: number
   expanded: boolean
   menuOpen: boolean
+  /** 菜单是被「d」键打开的：直接进入忽略理由框，不先给三选一。 */
+  dismissIntent: boolean
   onMenuOpenChange(id: string | null): void
   handlers: TodayRowHandlers
 }): React.ReactElement {
   const { t } = useTranslation()
   const moreRef = useRef<HTMLButtonElement>(null)
+  const rowRef = useRef<HTMLButtonElement>(null)
   const toneClass = TODAY_TONE_CLASS[TODAY_GROUP_TONE[groupId]]
   const icon = TODAY_SOURCE_ICONS[item.source]
 
@@ -103,6 +117,8 @@ export function TodayItemRow({
     if (!menuOpen) {
       setDismissReasonOpen(false)
       setDismissReasonText('')
+    } else if (dismissIntent) {
+      setDismissReasonOpen(true)
     }
   }
 
@@ -181,6 +197,12 @@ export function TodayItemRow({
                     value={dismissReasonText}
                     onChange={setDismissReasonText}
                     onBack={() => {
+                      // 「d」键直接进的理由框，没有经过三选一菜单，返回就是回到这一行。
+                      if (dismissIntent) {
+                        onMenuOpenChange(null)
+                        rowRef.current?.focus()
+                        return
+                      }
                       setDismissReasonOpen(false)
                       setDismissReasonText('')
                     }}
@@ -243,7 +265,9 @@ export function TodayItemRow({
           <span className="flex min-w-0 flex-1 gap-2.5 text-left">{face}</span>
         ) : (
           <button
+            ref={rowRef}
             type="button"
+            data-today-row={item.id}
             onClick={primary}
             aria-expanded={canApprove ? expanded : undefined}
             className="flex min-w-0 flex-1 gap-2.5 text-left"
@@ -323,14 +347,18 @@ export function TodayItemRow({
       {expanded && item.source === 'dispatch' && isAwaitingAnswer && (
         <div className="px-3 pb-3 pt-1.5">
           <DispatchAnswerForm
+            draftKey={`dispatch-answer:${item.link.dispatchId}`}
             question={item.question}
             options={item.options}
-            onSubmit={(text) => {
-              handlers.onToggleExpand(null)
-              handlers.onDispatchAnswer(item.link.matterPublicId, item.link.dispatchId, text)
+            onSubmit={async (text) => {
+              await handlers.onDispatchAnswer(item.link.matterPublicId, item.link.dispatchId, text)
+              handlers.onCollapse(item.id)
               handlers.onDecided()
             }}
-            onCancel={() => handlers.onToggleExpand(null)}
+            onCancel={() => {
+              handlers.onCollapse(item.id)
+              rowRef.current?.focus()
+            }}
             t={t}
           />
         </div>
@@ -340,30 +368,96 @@ export function TodayItemRow({
 }
 
 /**
+ * 表单内的 ⌘↩ 提交。只在焦点落在这张表单里时响应：回答框和忽略理由框可能同时在场，
+ * 总线按后注册优先，不限定范围会让一张表单的 ⌘↩ 提交到另一张。
+ */
+function useSubmitShortcut(
+  rootRef: React.RefObject<HTMLElement | null>,
+  onSubmit: () => void
+): void {
+  const latest = useRef(onSubmit)
+  useEffect(() => {
+    latest.current = onSubmit
+  })
+  const handler = useCallback(
+    (evt: KeyboardEvent): boolean => {
+      if (!(evt.target instanceof Node) || !rootRef.current?.contains(evt.target)) return false
+      evt.preventDefault()
+      latest.current()
+      return true
+    },
+    [rootRef]
+  )
+  useKeymapShortcut('todaySubmit', handler, { allowInEditable: true })
+}
+
+/** Esc 返回，并停在表单这一层，不再冒泡给别处的 Esc 处理（如把整个弹出菜单关掉）。 */
+function escapeToBack(onBack: () => void): (e: React.KeyboardEvent) => void {
+  return (e) => {
+    // 输入法选词时的 Esc 是取消候选，不是返回。
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    onBack()
+  }
+}
+
+/**
  * agent 反问的回答框 —— 两步式的第二步（第一步是行主动作展开它），交互样式与
  * `DismissReasonForm` 同源：抬头 + textarea + 返回/确认。
  *
  * 🔴 空回答不给提交：服务端 `text` 是 `min_length=1`，点下去只会拿到一个 400。
  * 备选项（agent 给了才有）是**填充**输入框而不是直接提交 —— 人可以改。
+ *
+ * 没发出去的内容按派发暂存在内存里，发送成功才清：收起、展开别的行、离开今日页都会卸载
+ * 这张表单，而发送可能在那之后才失败。
  */
 function DispatchAnswerForm({
+  draftKey,
   question,
   options,
   onSubmit,
   onCancel,
   t
 }: {
+  draftKey: string
   question: string | null
   options: readonly string[]
-  onSubmit(text: string): void
+  /** 抛错 = 没发出去：表单与已写的内容保留，由这里提示。成功后调用方收起表单。 */
+  onSubmit(text: string): Promise<void>
   onCancel(): void
   t: TFunction
 }): React.ReactElement {
   const fieldId = useId()
-  const [text, setText] = useState('')
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const [text, setTextState] = useState(() => readMatterEditDraft<string>(draftKey) ?? '')
+  const setText = (next: string): void => {
+    setTextState(next)
+    writeMatterEditDraft(draftKey, next)
+  }
+  const [submitting, setSubmitting] = useState(false)
   const trimmed = text.trim()
+  const submit = async (): Promise<void> => {
+    if (trimmed.length === 0 || submitting) return
+    setSubmitting(true)
+    try {
+      await onSubmit(trimmed)
+      clearMatterEditDraft(draftKey)
+    } catch (err) {
+      toastError(t('today.dispatch.answerFailed'), describeError(err, t).message)
+      fieldRef.current?.focus()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  const rootRef = useRef<HTMLDivElement>(null)
+  useSubmitShortcut(rootRef, () => void submit())
   return (
     <div
+      ref={rootRef}
+      onKeyDown={escapeToBack(() => {
+        if (!submitting) onCancel()
+      })}
       data-testid="today-dispatch-answer"
       className="space-y-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2/70 p-2.5"
     >
@@ -386,6 +480,7 @@ function DispatchAnswerForm({
       )}
       <textarea
         id={fieldId}
+        ref={fieldRef}
         rows={2}
         autoFocus
         value={text}
@@ -397,17 +492,18 @@ function DispatchAnswerForm({
         <button
           type="button"
           onClick={onCancel}
-          className="mr-auto rounded-md text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2"
+          disabled={submitting}
+          className="mr-auto rounded-md text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2 disabled:opacity-50"
         >
           {t('today.dispatch.answerBack')}
         </button>
         <button
           type="button"
-          disabled={trimmed.length === 0}
-          onClick={() => onSubmit(trimmed)}
+          disabled={trimmed.length === 0 || submitting}
+          onClick={() => void submit()}
           className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
         >
-          {t('today.dispatch.answerConfirm')}
+          {submitting ? t('today.dispatch.answerSending') : t('today.dispatch.answerConfirm')}
         </button>
       </div>
     </div>
@@ -432,8 +528,10 @@ function DismissReasonForm({
   onConfirm(): void
   t: TFunction
 }): React.ReactElement {
+  const rootRef = useRef<HTMLDivElement>(null)
+  useSubmitShortcut(rootRef, onConfirm)
   return (
-    <div className="space-y-1.5 p-1">
+    <div ref={rootRef} onKeyDown={escapeToBack(onBack)} className="space-y-1.5 p-1">
       <label className="block text-meta text-ink-fg-3" htmlFor={id}>
         {t('today.menu.dismissReasonLabel')}
       </label>

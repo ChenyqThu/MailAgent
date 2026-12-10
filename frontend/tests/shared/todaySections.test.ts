@@ -147,6 +147,34 @@ describe('buildMeetItems', () => {
     expect(items.every((i) => i.actionable === false)).toBe(true)
   })
 
+  test('落点带上那一场的定位信息；缺 icalUid 的日程不编造一个', () => {
+    const startIso = new Date(NOW + 3600_000).toISOString()
+    const base = { source: 'mail' as const, hot: false, startIso, endIso: null }
+    const [located, unlocated] = buildMeetItems(
+      [
+        {
+          ...base,
+          id: 'a',
+          title: 'A',
+          allDay: false,
+          multiDay: false,
+          icalUid: 'uid-1',
+          recurrenceId: '2026-08-31T06:00:00Z'
+        },
+        { ...base, id: 'b', title: 'B', allDay: false, multiDay: false }
+      ],
+      NOW,
+      ctx
+    )
+    expect(located.link).toEqual({
+      kind: 'calendar',
+      dateIso: startIso,
+      icalUid: 'uid-1',
+      recurrenceId: '2026-08-31T06:00:00Z'
+    })
+    expect(unlocated.link).toEqual({ kind: 'calendar', dateIso: startIso, recurrenceId: null })
+  })
+
   test('startIso 解析不了的条目直接丢（说不出几点 = 说不出为什么是今天）', () => {
     const items = buildMeetItems(
       [

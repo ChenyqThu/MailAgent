@@ -14,7 +14,7 @@
 // 只会变成一屏 CORS 噪声，测不出任何东西。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -27,6 +27,15 @@ import {
 } from '@tanstack/react-router'
 
 import i18n from '../../src/shared/i18n'
+import { useToastStore } from '../../src/shared/state/toast'
+import { useActiveEmail } from '../../src/shared/state/active-email'
+import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
+import { useComposeStore } from '../../src/shared/state/compose'
+import { useTodaySection } from '../../src/shared/state/today-section'
+import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
+import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-workspace-bridge'
+import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
+import { clearMatterEditDraft } from '../../src/shared/components/matters/detail/matterEditDrafts'
 import type {
   AgendaEntry,
   AgentRunHistoryItem,
@@ -62,7 +71,7 @@ const { state, attentionMutate, dispatchMutate, refetchSignals, refetchAgenda } 
     refetchAgenda: vi.fn(),
     // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
     attentionMutate: vi.fn(),
-    dispatchMutate: vi.fn()
+    dispatchMutate: vi.fn(async (..._args: unknown[]) => undefined)
   })
 )
 
@@ -117,7 +126,11 @@ vi.mock('@shared/components/matters/hooks', () => ({
     isPending: false,
     isError: false
   }),
-  useItemDispatchAction: () => ({ mutate: dispatchMutate, isPending: false })
+  useItemDispatchAction: () => ({
+    mutate: dispatchMutate,
+    mutateAsync: dispatchMutate,
+    isPending: false
+  })
 }))
 
 vi.mock('@shared/assistant/approvalRecordClient', () => ({
@@ -248,11 +261,34 @@ beforeEach(async () => {
   refetchSignals.mockClear()
   refetchAgenda.mockClear()
   attentionMutate.mockClear()
-  dispatchMutate.mockClear()
+  dispatchMutate.mockReset()
+  dispatchMutate.mockResolvedValue(undefined)
+  useToastStore.getState().clear()
+  __resetShortcutBus()
+  useTodaySection.setState({ section: 'decide', nonce: 0 })
+  for (const id of [31, 32]) clearMatterEditDraft(`dispatch-answer:${id}`)
   await i18n.changeLanguage('zh-CN')
 })
 
 afterEach(() => cleanup())
+
+describe('页眉', () => {
+  test('kicker 显示当天日期（随界面语言），不是英文大写的 TODAY', async () => {
+    await renderSurface()
+    const kicker = screen.getByTestId('today-kicker')
+    const expected = (lng: string): string =>
+      new Intl.DateTimeFormat(lng, { month: 'long', day: 'numeric', weekday: 'short' }).format(
+        new Date()
+      )
+    expect(kicker.textContent).toBe(expected('zh-CN'))
+    expect(kicker.textContent).not.toContain('TODAY')
+
+    cleanup()
+    await i18n.changeLanguage('en-US')
+    await renderSurface()
+    expect(screen.getByTestId('today-kicker').textContent).toBe(expected('en-US'))
+  })
+})
 
 describe('五节主区渲染', () => {
   test('全部源为空 → 引导空态，不渲染任何节', async () => {
@@ -489,6 +525,117 @@ describe('行动项派发（例外面第四源）', () => {
     })
   })
 
+  test('🔴 回答发送失败：表单和已写的内容留着，弹提示，行仍在待处理里', async () => {
+    state.dispatches = [dispatch()]
+    dispatchMutate.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'E_NETWORK' }))
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    await waitFor(() => expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy())
+    const box = screen.getByPlaceholderText(
+      i18n.t('today.dispatch.answerPlaceholder')
+    ) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: '按第 3 版发' } })
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
+
+    await waitFor(() =>
+      expect(
+        useToastStore
+          .getState()
+          .items.some((x) => x.title === i18n.t('today.dispatch.answerFailed'))
+      ).toBe(true)
+    )
+    const kept = screen.getByPlaceholderText(
+      i18n.t('today.dispatch.answerPlaceholder')
+    ) as HTMLTextAreaElement
+    expect(kept.value).toBe('按第 3 版发')
+    expect(document.activeElement).toBe(kept)
+    // 发送中的文案已经退回「回答」，可以再发一次。
+    expect(screen.getByText(i18n.t('today.dispatch.answerConfirm'))).toBeTruthy()
+  })
+
+  test('回答发送成功后才收起表单', async () => {
+    state.dispatches = [dispatch()]
+    let resolve: () => void = () => {}
+    dispatchMutate.mockReturnValueOnce(
+      new Promise<undefined>((r) => (resolve = () => r(undefined)))
+    )
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    await waitFor(() => expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy())
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder')), {
+      target: { value: '第 2 版' }
+    })
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
+    // 在途：表单还在，按钮换成「发送中」且点不了。
+    const sending = screen.getByText(i18n.t('today.dispatch.answerSending')) as HTMLButtonElement
+    expect(sending.disabled).toBe(true)
+    expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy()
+    resolve()
+    await waitFor(() => expect(screen.queryByTestId('today-dispatch-answer')).toBeNull())
+  })
+
+  test('🔴 A 行还在发送时展开了 B 行：A 成功不收起 B，也不动 B 里写的内容', async () => {
+    state.dispatches = [dispatch(), dispatch({ id: 32, item_title: '确认交期' })]
+    let resolve: () => void = () => {}
+    dispatchMutate.mockReturnValueOnce(
+      new Promise<undefined>((r) => (resolve = () => r(undefined)))
+    )
+    const placeholder = i18n.t('today.dispatch.answerPlaceholder')
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    fireEvent.change(await screen.findByPlaceholderText(placeholder), { target: { value: 'A' } })
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
+
+    fireEvent.click(main().getByText('确认交期'))
+    fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value: 'B 写了一半' } })
+    await act(async () => resolve())
+    expect((screen.getByPlaceholderText(placeholder) as HTMLTextAreaElement).value).toBe(
+      'B 写了一半'
+    )
+  })
+
+  test('🔴 发送途中收起了表单、随后失败：重新展开时写好的内容还在', async () => {
+    state.dispatches = [dispatch()]
+    let reject: (err: Error) => void = () => {}
+    dispatchMutate.mockReturnValueOnce(new Promise<undefined>((_r, rej) => (reject = rej)))
+    const placeholder = i18n.t('today.dispatch.answerPlaceholder')
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    fireEvent.change(await screen.findByPlaceholderText(placeholder), {
+      target: { value: '按第 3 版发' }
+    })
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.answerConfirm')))
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
+    await act(async () => reject(new Error('down')))
+
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    expect((screen.getByPlaceholderText(placeholder) as HTMLTextAreaElement).value).toBe(
+      '按第 3 版发'
+    )
+  })
+
+  test('取消派发失败 → 弹提示', async () => {
+    state.dispatches = [dispatch()]
+    dispatchMutate.mockRejectedValueOnce(new Error('409'))
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
+    await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
+    await waitFor(() =>
+      expect(
+        useToastStore
+          .getState()
+          .items.some((x) => x.title === i18n.t('today.dispatch.cancelFailed'))
+      ).toBe(true)
+    )
+  })
+
   test('取消派发：awaiting_input 有菜单入口，failed（终态）没有', async () => {
     state.dispatches = [dispatch()]
     await renderSurface()
@@ -696,6 +843,322 @@ describe('P4c 五节', () => {
       minute: '2-digit'
     })
     expect(main().getByText(i18n.t('today.why.meetUpcoming', { time }))).toBeTruthy()
+  })
+})
+
+describe('跳转到具体对象', () => {
+  beforeEach(() => {
+    useCalendarFocus.setState({ pending: null })
+    useComposeStore.setState({ open: false, internalId: null })
+  })
+
+  test('点会议行 → 请求日历定位到那一场并打开详情', async () => {
+    const entry = agendaEntry({
+      title: '供应商评审会',
+      icalUid: 'uid-7',
+      recurrenceId: '2026-08-31T06:00:00Z'
+    })
+    state.agenda = [entry]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('供应商评审会')).toBeTruthy())
+    fireEvent.click(main().getByText('供应商评审会'))
+    expect(useCalendarFocus.getState().pending).toEqual({
+      dateIso: entry.startIso,
+      icalUid: 'uid-7',
+      recurrenceId: '2026-08-31T06:00:00Z',
+      openDrawer: true
+    })
+  })
+
+  test('会议没有 icalUid（定位不到具体一场）→ 只进日历，不留悬空的定位请求', async () => {
+    state.agenda = [agendaEntry({ title: '没有 uid 的会' })]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('没有 uid 的会')).toBeTruthy())
+    fireEvent.click(main().getByText('没有 uid 的会'))
+    expect(useCalendarFocus.getState().pending).toBeNull()
+  })
+
+  test('页首「下一个硬时间点」同样定位到那一场', async () => {
+    const entry = agendaEntry({ title: '下一场会', icalUid: 'uid-9', recurrenceId: null })
+    state.today = { reply: [], nextHardPoint: entry }
+    await renderSurface()
+    await waitFor(() => expect(screen.getByTestId('today-next-hard-point')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('today-next-hard-point'))
+    expect(useCalendarFocus.getState().pending).toMatchObject({
+      icalUid: 'uid-9',
+      recurrenceId: null,
+      openDrawer: true
+    })
+  })
+
+  test('「去回复」直接打开那封信的回复编辑器', async () => {
+    state.today = {
+      reply: [reply({ link: { kind: 'mail', internalId: 5001 } })],
+      nextHardPoint: null
+    }
+    await renderSurface()
+    await waitFor(() => expect(screen.getByText(i18n.t('today.action.openMail'))).toBeTruthy())
+    fireEvent.click(screen.getByText(i18n.t('today.action.openMail')))
+    expect(useComposeStore.getState()).toMatchObject({
+      open: true,
+      internalId: 5001,
+      mode: 'reply'
+    })
+  })
+
+  test('点信的那一行只打开信，不进回复', async () => {
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('关于 6.5 版本兼容表')).toBeTruthy())
+    fireEvent.click(main().getByText('关于 6.5 版本兼容表'))
+    expect(useActiveEmail.getState().activeInternalId).toBe(5001)
+    expect(useComposeStore.getState().open).toBe(false)
+  })
+
+  test('🔴 这封信已有写了一半的「回复全部」：「去回复」接着写它，不换成「回复」把它丢掉', async () => {
+    openObjectTab('email', 5001)
+    saveObjectTabDraft('email', 5001, {
+      kind: 'compose',
+      mode: 'reply-all',
+      to: ['a@corp.test'],
+      cc: [],
+      bcc: [],
+      subject: 'Re: 兼容表',
+      bodyHtml: '<p>写了一半</p>',
+      dirty: true
+    })
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderSurface()
+    await waitFor(() => expect(screen.getByText(i18n.t('today.action.openMail'))).toBeTruthy())
+    fireEvent.click(screen.getByText(i18n.t('today.action.openMail')))
+    expect(useComposeStore.getState()).toMatchObject({ internalId: 5001, mode: 'reply-all' })
+    useTabWorkspace.setState({ tabs: [] })
+  })
+})
+
+// ───────────── 键盘 ─────────────
+//
+// 单键只在今日页挂载、焦点不在输入框和弹层里时生效（D6）。行与行之间用 j/k 移动焦点，
+// 信号行上 e / z / d 对应 解决 / 稍后 / 忽略。
+
+describe('键盘', () => {
+  function key(target: Element | Document, init: KeyboardEventInit): void {
+    fireEvent.keyDown(target, init)
+  }
+  function rowButton(id: string): HTMLElement {
+    const el = document.querySelector<HTMLElement>(`[data-today-row="${id}"]`)
+    if (el === null) throw new Error(`no row ${id}`)
+    return el
+  }
+
+  beforeEach(() => {
+    const w = window as unknown as { electron?: unknown }
+    w.electron = { process: { platform: 'darwin' } }
+  })
+  afterEach(() => {
+    delete (window as unknown as { electron?: unknown }).electron
+  })
+
+  test('1–5 跳到对应的节', async () => {
+    state.signals = [signal()]
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBeGreaterThan(0))
+    key(document.body, { key: '2' })
+    expect(useTodaySection.getState().section).toBe('meet')
+    key(document.body, { key: '5' })
+    expect(useTodaySection.getState().section).toBe('out')
+  })
+
+  test('j / k 在行之间移动焦点，到头不越界', async () => {
+    state.today = {
+      reply: [
+        reply({ id: 'mail:1', title: '第一封', link: { kind: 'mail', internalId: 1 } }),
+        reply({ id: 'mail:2', title: '第二封', link: { kind: 'mail', internalId: 2 } })
+      ],
+      nextHardPoint: null
+    }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
+    key(document.body, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:1'))
+    key(document.activeElement as Element, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:2'))
+    key(document.activeElement as Element, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:2'))
+    key(document.activeElement as Element, { key: 'k' })
+    expect(document.activeElement).toBe(rowButton('mail:1'))
+  })
+
+  test('按数字跳节后，j 从那一节往下走，不回到页首', async () => {
+    state.signals = [signal({ id: 11 })]
+    state.today = {
+      reply: [
+        reply({ id: 'mail:1', link: { kind: 'mail', internalId: 1 } }),
+        reply({ id: 'mail:2', link: { kind: 'mail', internalId: 2 } })
+      ],
+      nextHardPoint: null
+    }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
+    key(document.body, { key: '3' })
+    expect(document.activeElement).toBe(rowButton('mail:1'))
+    key(document.activeElement as Element, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:2'))
+  })
+
+  test('焦点在行内的其他按钮上时，j 去下一行而不是第一行', async () => {
+    state.today = {
+      reply: [1, 2, 3].map((n) =>
+        reply({ id: `mail:${n}`, link: { kind: 'mail', internalId: n } })
+      ),
+      nextHardPoint: null
+    }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
+    const action = screen.getAllByText(i18n.t('today.action.openMail'))[1]
+    action.focus()
+    key(action, { key: 'j' })
+    expect(document.activeElement).toBe(rowButton('mail:3'))
+  })
+
+  test('🔴 按住 e 不放（连发）只处理一条', async () => {
+    state.signals = [signal({ id: 11 }), signal({ id: 12 })]
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
+    rowButton('signal:11').focus()
+    key(rowButton('signal:11'), { key: 'e' })
+    await waitFor(() => expect(document.activeElement).toBe(rowButton('signal:12')))
+    key(rowButton('signal:12'), { key: 'e', repeat: true })
+    expect(attentionMutate).toHaveBeenCalledTimes(1)
+  })
+
+  test('d 打开的理由框：Esc 直接回到这一行；⌘↩ 忽略后焦点到下一行', async () => {
+    state.signals = [signal({ id: 11 }), signal({ id: 12 })]
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
+    const placeholder = i18n.t('today.menu.dismissReasonPlaceholder')
+    const row = rowButton('signal:11')
+    row.focus()
+    key(row, { key: 'd' })
+    key(await screen.findByPlaceholderText(placeholder), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(document.activeElement).toBe(row)
+    expect(attentionMutate).not.toHaveBeenCalled()
+
+    key(row, { key: 'd' })
+    key(await screen.findByPlaceholderText(placeholder), { key: 'Enter', metaKey: true })
+    expect(attentionMutate).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(document.activeElement).toBe(rowButton('signal:12')))
+  })
+
+  test('🔴 输入法选词时按 Esc 只取消候选，不收起回答框；真正的 Esc 把焦点还给这一行', async () => {
+    state.dispatches = [dispatch()]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
+    key(box, { key: 'Escape', isComposing: true })
+    expect(screen.getByTestId('today-dispatch-answer')).toBeTruthy()
+    key(box, { key: 'Escape' })
+    expect(screen.queryByTestId('today-dispatch-answer')).toBeNull()
+    expect(document.activeElement).toBe(rowButton('dispatch:31'))
+  })
+
+  test('焦点在输入框里时 j 照常打字，不移动行焦点', async () => {
+    state.dispatches = [dispatch()]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
+    const notPrevented = fireEvent.keyDown(box, { key: 'j' })
+    expect(notPrevented).toBe(true)
+    expect(document.activeElement).toBe(box)
+  })
+
+  test('焦点在信号行：e 解决、z 稍后、d 先问理由再忽略', async () => {
+    state.signals = [signal({ id: 11 })]
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
+    const row = rowButton('signal:11')
+
+    row.focus()
+    key(row, { key: 'e' })
+    expect(attentionMutate).toHaveBeenLastCalledWith({
+      matterId: 'm-abc',
+      signalId: 11,
+      action: 'resolved',
+      reason: undefined
+    })
+    key(row, { key: 'z' })
+    expect(attentionMutate).toHaveBeenLastCalledWith({
+      matterId: 'm-abc',
+      signalId: 11,
+      action: 'snoozed',
+      reason: undefined
+    })
+
+    // d 不直接忽略：打开理由框，确认后才提交。
+    attentionMutate.mockClear()
+    key(row, { key: 'd' })
+    expect(attentionMutate).not.toHaveBeenCalled()
+    const reason = await screen.findByPlaceholderText(i18n.t('today.menu.dismissReasonPlaceholder'))
+    fireEvent.change(reason, { target: { value: '先放一放' } })
+    fireEvent.keyDown(reason, { key: 'Enter', metaKey: true })
+    expect(attentionMutate).toHaveBeenCalledWith({
+      matterId: 'm-abc',
+      signalId: 11,
+      action: 'dismissed',
+      reason: '先放一放'
+    })
+  })
+
+  test('焦点不在信号行（或在别的行型上）时 e / z / d 什么都不做', async () => {
+    state.signals = [signal({ id: 11 })]
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
+    key(document.body, { key: 'e' })
+    const mailRow = rowButton('mail:5001')
+    mailRow.focus()
+    key(mailRow, { key: 'z' })
+    key(mailRow, { key: 'd' })
+    expect(attentionMutate).not.toHaveBeenCalled()
+  })
+
+  test('回答框：⌘↩ 提交，Esc 返回', async () => {
+    state.dispatches = [dispatch()]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
+    fireEvent.change(box, { target: { value: '第 2 版' } })
+    fireEvent.keyDown(box, { key: 'Enter', metaKey: true })
+    expect(dispatchMutate).toHaveBeenCalledWith({
+      matterId: 'm-abc',
+      dispatchId: 31,
+      action: 'answer',
+      text: '第 2 版'
+    })
+    await waitFor(() => expect(screen.queryByTestId('today-dispatch-answer')).toBeNull())
+
+    // 再展开一次：Esc 收起，且不提交。
+    dispatchMutate.mockClear()
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    const again = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
+    fireEvent.change(again, { target: { value: '写了一半' } })
+    fireEvent.keyDown(again, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('today-dispatch-answer')).toBeNull())
+    expect(dispatchMutate).not.toHaveBeenCalled()
+  })
+
+  test('空回答时 ⌘↩ 不提交', async () => {
+    state.dispatches = [dispatch()]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
+    fireEvent.click(main().getByText('把报价单发给财务'))
+    const box = await screen.findByPlaceholderText(i18n.t('today.dispatch.answerPlaceholder'))
+    fireEvent.keyDown(box, { key: 'Enter', metaKey: true })
+    expect(dispatchMutate).not.toHaveBeenCalled()
   })
 })
 

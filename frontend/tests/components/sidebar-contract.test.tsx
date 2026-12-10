@@ -597,7 +597,7 @@ describe('DomainPanel ↔ nav registry 投影', () => {
       '今天的会',
       '待回邮件',
       '临期事项',
-      '智能体产出'
+      'Agent 产出'
     ])
   })
 
@@ -790,7 +790,7 @@ describe('全域 peek（09-01 侧栏批）', () => {
       Array.from(container.querySelectorAll('[data-nav-panel-peek] .row')).map((row) =>
         (row.querySelector('span.flex-1') as HTMLElement | null)?.textContent?.trim()
       )
-    ).toEqual(['等你拍板', '今天的会', '待回邮件', '临期事项', '智能体产出'])
+    ).toEqual(['等你拍板', '今天的会', '待回邮件', '临期事项', 'Agent 产出'])
     // 左列边界不动：浮层脱流。
     expect(document.documentElement.style.getPropertyValue('--app-nav-w')).toBe('56px')
     fireEvent.keyDown(document, { key: 'Escape' })

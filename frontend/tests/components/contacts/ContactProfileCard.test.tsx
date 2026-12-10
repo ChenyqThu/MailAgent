@@ -55,6 +55,8 @@ vi.mock('@shared/components/contacts/hooks', async () => {
 import i18n from '@shared/i18n'
 import type { ContactProfileDocument, ContactProfileDto } from '@shared/api/types/contact'
 import { ContactProfileCard } from '@shared/components/contacts/ContactProfileCard'
+import { CONTACT_PROFILE_AGENT_ID } from '@shared/components/agents/shared'
+import { useAgentsNavigation } from '@shared/components/agents/navigation'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -410,6 +412,17 @@ describe('ContactProfileCard · 四种「没有画像」文案语义不混', () 
     expect(screen.queryByText('再试一次')).toBeNull()
   })
 
+  test('未开启：点「到 Agents 页开启」先点名画像 Agent 的配置，再跳 Agents 页', () => {
+    useAgentsNavigation.getState().clear()
+    mockNavigate.mockClear()
+    renderCard(profileOf({ document: null, status: 'unconfigured', eligible: false }))
+
+    fireEvent.click(screen.getByText('到 Agents 页开启画像 Agent'))
+
+    expect(useAgentsNavigation.getState().targetAgentId).toBe(CONTACT_PROFILE_AGENT_ID)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/agents' })
+  })
+
   test('未达阈值：文案读后端的 profile_min / needed_mail_count，不是前端写死的 50', () => {
     renderCard(
       profileOf({
@@ -458,15 +471,29 @@ describe('ContactProfileCard · 四种「没有画像」文案语义不混', () 
 })
 
 describe('ContactProfileCard · provenance 与手动更新', () => {
-  test('provenance 渲染证据窗 / 模型 / 增量尾缀', () => {
-    renderCard(profileOf())
+  test('provenance 只说邮件数和更新时间：不露内部编号区间、模型 ID、首轮/增量', () => {
+    renderCard(
+      profileOf({
+        document: documentOf({
+          evidence_window: { from: 41230, to: 53675, mail_count: 24, mode: 'first' }
+        })
+      })
+    )
 
-    expect(screen.getByText(/基于 41230~53675 的 24 封邮件/)).toBeTruthy()
-    expect(screen.getByText(/claude-sonnet/)).toBeTruthy()
-    expect(screen.getByText(/· 增量/)).toBeTruthy()
+    expect(screen.getByText(/基于 24 封邮件/)).toBeTruthy()
+    expect(screen.queryByText(/41230|53675|~/)).toBeNull()
+    expect(screen.queryByText(/claude-sonnet/)).toBeNull()
+    expect(screen.queryByText(/首轮|增量/)).toBeNull()
   })
 
-  test('证据窗两端为 null 时退到不带窗口的那句（不渲染 null~null）', () => {
+  test('增量更新：mail_count 只是这一轮新读的封数，不说成整份画像「基于 n 封」', () => {
+    renderCard(profileOf())
+
+    expect(screen.getByText(/上次更新新读了 24 封邮件/)).toBeTruthy()
+    expect(screen.queryByText(/基于 24 封邮件/)).toBeNull()
+  })
+
+  test('没有证据窗（0 新证据）时同样不渲染 null', () => {
     renderCard(
       profileOf({
         document: documentOf({
@@ -477,7 +504,6 @@ describe('ContactProfileCard · provenance 与手动更新', () => {
 
     expect(screen.getByText(/基于 0 封邮件/)).toBeTruthy()
     expect(screen.queryByText(/null/)).toBeNull()
-    expect(screen.getByText(/· 首轮/)).toBeTruthy()
   })
 
   test('失败态：保留旧画像正文，同时在 provenance 行挂「上次更新失败」', () => {

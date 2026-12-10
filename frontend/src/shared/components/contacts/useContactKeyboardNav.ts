@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -22,6 +23,8 @@ export function useContactKeyboardNav(
   useEffect(() => {
     function onKeyDown(evt: KeyboardEvent): void {
       if (evt.metaKey || evt.ctrlKey || evt.altKey) return
+      // 弹出菜单、对话框等自己接管按键，它们处理过（preventDefault）的按键不能再切换联系人。
+      if (evt.defaultPrevented || isInsideOverlay(evt.target)) return
       if (isEditableTarget(evt.target)) return
 
       const key = evt.key

@@ -1,12 +1,11 @@
-// DESIGN.md §3.3 — sidebar/right-panel section labels stay English UPPERCASE
-// mono 11px on purpose. CJK at this size is the banned "韩式糊字号" look, and
-// the english label evokes Mimestream/Linear/VS Code tool typography. Lint
-// rule no-cjk-in-mono-size (DESIGN.md §16.6, Sprint 1.7) enforces this at CI.
+// 侧栏 / 右栏的分节标签走 i18n，中文界面显示中文。11px 等宽字号放中文会发糊
+// （lint 规则 no-cjk-in-mono-size 守着这一条），所以中文界面经 `useCjkMonoSwap`
+// 换成同层级的中文安全字号，英文界面保持大写等宽。只有 AIBadge 这类品牌标识保留英文。
 
 import { cn } from '@shared/lib/cn'
 
 interface Props {
-  /** English UPPERCASE label. Use the `<count>` slot for numeric tail (e.g. "8 / 11"). */
+  /** 已本地化的标签文字（英文界面显示为大写等宽）。数字尾巴走 `count`（如 "8 / 11"）。 */
   label: string
   count?: string | number
   className?: string

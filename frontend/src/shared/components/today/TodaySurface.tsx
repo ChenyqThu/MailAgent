@@ -12,7 +12,7 @@
 // 定位（owner 拍板 D5，未变）：今日页是**回顾面**，不是审批队列 —— 「agent 做了什么 +
 // 我可事后改」。北极星是每天需要 owner 亲自做的决定数单调下降。
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, RefreshCw, Sun } from 'lucide-react'
@@ -21,12 +21,19 @@ import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { StatusChip } from '@shared/components/feedback/StatusChip'
 import { Button } from '@shared/components/ui/button'
 import { useAttentionAction, useItemDispatchAction } from '@shared/components/matters/hooks'
+import { readComposeTabDraft } from '@shared/components/email/compose/composeTabDraft'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useCalendarFocus } from '@shared/state/calendar-focus'
+import { openCompose } from '@shared/state/compose'
+import { getObjectTab } from '@shared/state/tab-workspace-bridge'
 import { useTodaySection, type TodaySectionId } from '@shared/state/today-section'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
+import { toastError } from '@shared/state/toast'
 
 import { TodayItemRow, type TodayRowHandlers } from './TodayItemRow'
 import { TodayNextHardPoint } from './TodayNextHardPoint'
@@ -35,7 +42,12 @@ import { TodayReplyThreadRow } from './TodayReplyThreadRow'
 import { TodayListSkeleton } from './TodaySkeleton'
 import { TodayTimeline } from './TodayTimeline'
 import { TODAY_GROUP_ICONS, TODAY_GROUP_TONE, TODAY_TONE_CLASS } from './todayVocab'
-import type { TodaySectionItem } from './todaySections'
+import {
+  calendarLinkOf,
+  type TodaySectionCalendarLink,
+  type TodaySectionItem
+} from './todaySections'
+import { handOffRowFocus, useTodayShortcuts, type TodaySignalTarget } from './useTodayShortcuts'
 import { useTodaySections } from './useTodaySections'
 
 export function TodaySurface(): React.ReactElement {
@@ -68,6 +80,7 @@ export function TodaySurface(): React.ReactElement {
 
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
+  const [dismissIntentId, setDismissIntentId] = useState<string | null>(null)
   const openMatter = useMatterNavigation((state) => state.open)
   const setActiveEmail = useActiveEmail((s) => s.setActive)
   const attentionAction = useAttentionAction()
@@ -85,16 +98,22 @@ export function TodaySurface(): React.ReactElement {
       void navigate({ to: '/sessions' })
     },
     onSignalAction: (matterId, signalId, action, reason) => {
+      handOffRowFocus(rootRef.current, `signal:${signalId}`)
       attentionAction.mutate({ matterId, signalId, action, reason })
     },
     // 派发的回答 / 取消走事项域的共享写口（它自己带 refreshMatter，跨事项聚合也一起刷）。
-    onDispatchAnswer: (matterId, dispatchId, text) => {
-      dispatchAction.mutate({ matterId, dispatchId, action: 'answer', text })
-    },
+    // 回答要等到服务端确认才收起表单，所以返回 promise 交给表单自己处理失败。
+    onDispatchAnswer: (matterId, dispatchId, text) =>
+      dispatchAction.mutateAsync({ matterId, dispatchId, action: 'answer', text }),
     onDispatchCancel: (matterId, dispatchId) => {
-      dispatchAction.mutate({ matterId, dispatchId, action: 'cancel' })
+      dispatchAction
+        .mutateAsync({ matterId, dispatchId, action: 'cancel' })
+        .catch((err: unknown) =>
+          toastError(t('today.dispatch.cancelFailed'), describeError(err, t).message)
+        )
     },
     onToggleExpand: setExpandedId,
+    onCollapse: (itemId) => setExpandedId((current) => (current === itemId ? null : current)),
     onDecided: refreshRuns
   }
 
@@ -109,15 +128,76 @@ export function TodaySurface(): React.ReactElement {
         void navigate({ to: '/' })
         return
       case 'calendar':
-        // 🔴 路径字面量不出 registry —— 日历的真实路由是 `/admin/calendar?view=week`，
-        // 侧栏 `match.exact` 里那个 `/calendar` 只是匹配用的别名，直接 navigate 过去
-        // 会落到不存在的路由（typecheck 当场红，这条已经踩过）。
-        navigateToNavEntry(navigate, navEntry('calendar'))
+        openCalendar(item.link)
         return
       case 'report':
         navigateToReport(navigate, item.link.reportId)
         return
     }
+  }
+
+  /** 「去回复」：打开那封信，并直接进入回复。 */
+  const replyToItem = (item: TodaySectionItem): void => {
+    openSectionItem(item)
+    if (item.link.kind !== 'mail') return
+    const { internalId } = item.link
+    // 这封信的标签上可能有写了一半的内容；换一种方式打开，编辑器会整份放弃它。
+    const draft = readComposeTabDraft(getObjectTab('email', internalId)?.draft)
+    openCompose(internalId, draft !== null && draft.mode !== 'draft-edit' ? draft.mode : 'reply')
+  }
+
+  const kickerClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
+  const kickerDate = new Intl.DateTimeFormat(i18n.language, {
+    month: 'long',
+    day: 'numeric',
+    weekday: 'short'
+  }).format(nowMs)
+
+  const signalsById = useMemo(() => {
+    const map = new Map<string, TodaySignalTarget>()
+    for (const view of sections) {
+      for (const group of view.groups) {
+        for (const item of group.items) {
+          if (item.source === 'signal') {
+            map.set(item.id, {
+              matterPublicId: item.link.matterPublicId,
+              signalId: item.link.signalId
+            })
+          }
+        }
+      }
+    }
+    return map
+  }, [sections])
+  useTodayShortcuts({
+    rootRef,
+    // 行菜单或理由框开着时，按键不能同时驱动后面的列表（焦点未必在菜单里）。
+    enabled: menuOpenId === null,
+    signalOf: (rowId) => signalsById.get(rowId) ?? null,
+    onSignalAction: (target, action) =>
+      handlers.onSignalAction(target.matterPublicId, target.signalId, action),
+    onRequestDismiss: (rowId) => {
+      setMenuOpenId(rowId)
+      setDismissIntentId(rowId)
+    }
+  })
+
+  /** 会议落点：能定位到具体一场（有 icalUid）就翻到那一天并打开详情，否则只进日历。 */
+  const openCalendar = (link: TodaySectionCalendarLink): void => {
+    if (link.icalUid === undefined) {
+      // 🔴 路径字面量不出 registry —— 日历的真实路由是 `/admin/calendar?view=week`，
+      // 侧栏 `match.exact` 里那个 `/calendar` 只是匹配用的别名，直接 navigate 过去
+      // 会落到不存在的路由（typecheck 当场红，这条已经踩过）。
+      navigateToNavEntry(navigate, navEntry('calendar'))
+      return
+    }
+    useCalendarFocus.getState().request({
+      dateIso: link.dateIso,
+      icalUid: link.icalUid,
+      recurrenceId: link.recurrenceId,
+      openDrawer: true
+    })
+    void navigate({ to: '/admin/calendar', search: { view: 'today' } })
   }
 
   const total = sections.reduce((n, s) => n + s.count, 0)
@@ -135,8 +215,8 @@ export function TodaySurface(): React.ReactElement {
       className="mx-auto w-full max-w-[880px] px-6 py-6 [@media(min-width:1360px)]:max-w-[1194px]"
     >
       <header className="mb-4 flex flex-col gap-[3px]">
-        <div className="text-micro font-mono uppercase tracking-wider text-ink-fg-2">
-          {t('today.kicker')}
+        <div data-testid="today-kicker" className={cn(kickerClass, 'text-ink-fg-2')}>
+          {t('today.kicker', { date: kickerDate })}
         </div>
         <h1 className="text-subj font-semibold text-ink-fg">{t('today.title')}</h1>
         <p className="text-meta text-ink-fg-3">
@@ -153,7 +233,9 @@ export function TodaySurface(): React.ReactElement {
         entry={nextHardPoint}
         nowMs={nowMs}
         pendingDecisions={pendingDecisions}
-        onOpen={() => navigateToNavEntry(navigate, navEntry('calendar'))}
+        onOpen={() => {
+          if (nextHardPoint !== null) openCalendar(calendarLinkOf(nextHardPoint))
+        }}
       />
 
       {/* 原型 `.today2` —— 主区 flex-1 + 右侧时间线列 292，gap 22。 */}
@@ -224,9 +306,19 @@ export function TodaySurface(): React.ReactElement {
                       {/* 简化行在前（会 / 待回的信 / 当天报告 —— 这一节的正题），读态组在后。 */}
                       {view.rows.map((item) =>
                         item.reply ? (
-                          <TodayReplyThreadRow key={item.id} item={item} onOpen={openSectionItem} />
+                          <TodayReplyThreadRow
+                            key={item.id}
+                            item={item}
+                            onOpen={openSectionItem}
+                            onReply={replyToItem}
+                          />
                         ) : (
-                          <TodaySectionRow key={item.id} item={item} onOpen={openSectionItem} />
+                          <TodaySectionRow
+                            key={item.id}
+                            item={item}
+                            onOpen={openSectionItem}
+                            onAction={replyToItem}
+                          />
                         )
                       )}
                       {view.groups.map((group) => {
@@ -265,7 +357,11 @@ export function TodaySurface(): React.ReactElement {
                                 nowMs={nowMs}
                                 expanded={expandedId === item.id}
                                 menuOpen={menuOpenId === item.id}
-                                onMenuOpenChange={setMenuOpenId}
+                                dismissIntent={dismissIntentId === item.id}
+                                onMenuOpenChange={(id) => {
+                                  setMenuOpenId(id)
+                                  setDismissIntentId(null)
+                                }}
                                 handlers={handlers}
                               />
                             ))}

@@ -196,7 +196,8 @@
       "evidence": "Evidence {ref}",
       "evidenceMissing": "That email is gone or was deleted",
       "contradiction": "Unresolved · {text}",
-      "provenance": "From {n} messages, {from}–{to} · {model} · {ago}",
+      "provenance": "From {n} messages · {ago}",
+      "provenanceIncremental": "Last update read {n, plural, one {# new message} other {# new messages}} · {ago}",
       "refresh": "Refresh profile",
       "refreshing": "Generating…",
       "aiRole": "Role inferred by AI",
@@ -217,10 +218,7 @@
       "insufficientHint": "We read {n} messages, but they’re mostly forwards and one-line confirmations, so the model declined to write a profile this round. It will retry.",
       "retry": "Try again",
       "failed": "Last refresh failed",
-      "notPerson": "Marked as {kind}; no profile is generated. Reclassify as a person if that’s wrong.",
-      "provenanceNoWindow": "From {n} messages · {model} · {ago}",
-      "modeFirst": "· first pass",
-      "modeIncremental": "· incremental"
+      "notPerson": "Marked as {kind}; no profile is generated. Reclassify as a person if that’s wrong."
     },
     "merge": {
       "title": "Merge contacts",
@@ -270,7 +268,7 @@
       "profileRunning": "Generating the profile · takes minutes; feel free to leave",
       "profileDone": "Profile updated",
       "profileFailed": "Profile refresh failed · model timed out; previous version kept",
-      "composePrefill": "Compose opened with {email} prefilled",
+      "composePrefill": "New email opened · To: {email}",
       "pickerAdded": "{n} stakeholders added · names and titles sync from contacts",
       "pickerCreated": "Contact created from {email} and added to the matter",
       "mergeFailed": "Merge didn't complete · both records unchanged",
@@ -308,7 +306,7 @@
       },
       "blocked": {
         "title": "Blocked suggestions",
-        "hint": "An invariant guard stopped these on adoption. They stay in the queue and nothing was written."
+        "hint": "These failed a consistency check on adoption (they'd clash with existing data). Nothing was written; they stay in the queue."
       },
       "bulk": {
         "prompt": "{count} suggestions to review",

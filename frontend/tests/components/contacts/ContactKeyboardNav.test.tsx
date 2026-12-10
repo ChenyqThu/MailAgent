@@ -1,0 +1,177 @@
+// @vitest-environment happy-dom
+//
+// 通讯录键盘：j/k 选中后列表要跟着滚；菜单、对话框里的按键不能同时驱动列表；`/` 聚焦搜索。
+
+import { useImperativeHandle } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+
+import type { ContactRowDto } from '@shared/api/types/contact'
+
+const { scrollToRow } = vi.hoisted(() => ({ scrollToRow: vi.fn() }))
+
+// happy-dom 量不到容器尺寸，真实的 List 一行都不渲染；这里只关心 listRef 上的 scrollToRow。
+vi.mock('react-window', () => ({
+  List: ({ listRef }: { listRef?: React.Ref<unknown> }) => {
+    useImperativeHandle(listRef, () => ({ scrollToRow, element: null }), [])
+    return null
+  }
+}))
+
+import i18n from '@shared/i18n'
+import { ContactListPane } from '@shared/components/contacts/ContactListPane'
+import { useContactKeyboardNav } from '@shared/components/contacts/useContactKeyboardNav'
+import type { ContactListRow } from '@shared/components/contacts/contactListModel'
+import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+
+function person(id: number): ContactRowDto {
+  return {
+    id,
+    display_name: `联系人${id}`,
+    formal_name: null,
+    organization: null,
+    department: null,
+    role_title: null,
+    function: null,
+    seniority: null,
+    gender: null,
+    kind: 'person',
+    hidden_at: null,
+    is_self: false,
+    mail_count: 10,
+    sent_to_count: 2,
+    first_seen_at: 1,
+    last_seen_at: 2,
+    email_count: 1,
+    primary_email: `p${id}@corp.test`,
+    manager_contact_id: null,
+    manager_display_name: null,
+    profile_summary: null,
+    profile_min: 50,
+    profile_eligible: false
+  }
+}
+
+beforeEach(async () => {
+  scrollToRow.mockClear()
+  __resetShortcutBus()
+  await i18n.changeLanguage('zh-CN')
+})
+afterEach(() => cleanup())
+
+function NavProbe({ onSelect }: { onSelect(id: number): void }): React.ReactElement {
+  useContactKeyboardNav([1, 2, 3], 1, onSelect)
+  return (
+    <div>
+      <div role="menu">
+        <button type="button">菜单项</button>
+      </div>
+      <div role="dialog">
+        <button type="button">对话框按钮</button>
+      </div>
+      <button type="button">普通按钮</button>
+    </div>
+  )
+}
+
+describe('useContactKeyboardNav 让路', () => {
+  test('基线：焦点在普通控件上，j 选中下一位', () => {
+    const onSelect = vi.fn()
+    render(<NavProbe onSelect={onSelect} />)
+    fireEvent.keyDown(screen.getByText('普通按钮'), { key: 'j' })
+    expect(onSelect).toHaveBeenCalledWith(2)
+  })
+
+  test.each([['菜单项'], ['对话框按钮']])('焦点在「%s」里时不换人', (label) => {
+    const onSelect = vi.fn()
+    render(<NavProbe onSelect={onSelect} />)
+    fireEvent.keyDown(screen.getByText(label), { key: 'ArrowDown' })
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  test('别处已经处理过的按键（defaultPrevented）不再驱动列表', () => {
+    const onSelect = vi.fn()
+    render(<NavProbe onSelect={onSelect} />)
+    document.addEventListener('keydown', (e) => e.preventDefault(), { once: true, capture: true })
+    fireEvent.keyDown(screen.getByText('普通按钮'), { key: 'j' })
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+})
+
+function pane(selectedId: number | null, count = 60): React.ReactElement {
+  const rows: ContactListRow[] = Array.from({ length: count }, (_unused, i) => ({
+    type: 'contact',
+    key: `c:${i + 1}`,
+    item: person(i + 1)
+  }))
+  const noop = vi.fn()
+  return (
+    <ContactListPane
+      view="known"
+      onViewChange={noop}
+      onSearchChange={noop}
+      sort="density"
+      onSortChange={noop}
+      groupBy="none"
+      onGroupByChange={noop}
+      density="compact"
+      onDensityChange={noop}
+      kindFilter={new Set(['person'])}
+      onKindFilterToggle={noop}
+      rows={rows}
+      total={count}
+      loading={false}
+      onLoadMore={noop}
+      hasMore={false}
+      progress={undefined}
+      selectedId={selectedId}
+      onToggleGroup={noop}
+      actions={{ onOpen: noop, onSetKind: noop, onToggleSelf: noop, onToggleHidden: noop }}
+      agentEnabled={false}
+      pendingCount={0}
+      onOpenAgent={noop}
+    />
+  )
+}
+
+describe('ContactListPane', () => {
+  test('选中项换了 → 滚到那一行（虚拟列表里视口外的行不在 DOM）', () => {
+    const { rerender } = render(pane(null))
+    expect(scrollToRow).not.toHaveBeenCalled()
+    rerender(pane(40))
+    expect(scrollToRow).toHaveBeenLastCalledWith({ index: 39, align: 'auto' })
+    rerender(pane(41))
+    expect(scrollToRow).toHaveBeenLastCalledWith({ index: 40, align: 'auto' })
+  })
+
+  test('同一个选中项在列表续拉 / 刷新（rows 变了）时不重复滚动，不把用户滚走的位置拽回来', () => {
+    const { rerender } = render(pane(40, 60))
+    expect(scrollToRow).toHaveBeenCalledTimes(1)
+    rerender(pane(40, 80))
+    expect(scrollToRow).toHaveBeenCalledTimes(1)
+  })
+
+  test('`/` 聚焦搜索框，且不把斜杠打进去', () => {
+    render(pane(null))
+    const input = screen.getByPlaceholderText(i18n.t('contacts.search.placeholder'))
+    expect(document.activeElement).not.toBe(input)
+    const notPrevented = fireEvent.keyDown(document.body, { key: '/' })
+    expect(document.activeElement).toBe(input)
+    expect(notPrevented).toBe(false)
+  })
+
+  test('焦点在对话框里时 `/` 不把焦点抢到后面的搜索框', () => {
+    render(
+      <>
+        {pane(null)}
+        <div role="dialog">
+          <button type="button">对话框按钮</button>
+        </div>
+      </>
+    )
+    const inDialog = screen.getByText('对话框按钮')
+    inDialog.focus()
+    fireEvent.keyDown(inDialog, { key: '/' })
+    expect(document.activeElement).toBe(inDialog)
+  })
+})

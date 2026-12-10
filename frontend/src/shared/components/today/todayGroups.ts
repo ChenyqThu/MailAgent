@@ -289,9 +289,10 @@ function buildProposalItems(
       // 🔴 `is_stale` 与 `review_status` 是**正交**两轴：事项版本前进后那条提案还挂着
       // pending，但它锚定的已经不是当前状态了 —— 让人去评审一份过期提案是浪费。
       if (update.review_status !== 'pending' || update.is_stale) continue
-      const parts: string[] = []
-      if (update.summary != null && update.summary.length > 0) parts.push(update.summary)
-      parts.push(ctx.t('today.triage.proposalChanges', { count: update.change_count }))
+      const summary = update.summary ?? ''
+      const parts: string[] = [
+        ctx.t('today.triage.proposalChanges', { count: update.change_count })
+      ]
       if (update.confidence != null) {
         parts.push(
           ctx.t('today.triage.proposalConfidence', {
@@ -303,7 +304,7 @@ function buildProposalItems(
         id: `proposal:${update.id}`,
         source: 'proposal',
         state: 'pending',
-        title: ctx.t('today.item.proposalTitle'),
+        title: summary.length > 0 ? summary : ctx.t('today.item.proposalTitle'),
         triageLogic: parts.join(' · '),
         at: update.created_at,
         severity: 'info',

@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { List } from 'react-window'
+import { List, type ListImperativeAPI } from 'react-window'
 import {
   ArrowUpDown,
   Briefcase,
@@ -30,6 +30,8 @@ import {
 } from 'lucide-react'
 
 import type { ContactBackfillProgress, ContactSort, ContactView } from '@shared/api/types/contact'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
@@ -111,8 +113,34 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
   const [qInput, setQInput] = useState('')
   const sortTriggerRef = useRef<HTMLButtonElement>(null)
   const groupTriggerRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<ListImperativeAPI | null>(null)
 
-  const { hasMore, onLoadMore, onSearchChange, rows } = props
+  const { hasMore, onLoadMore, onSearchChange, rows, selectedId } = props
+
+  // 虚拟列表里视口外的行不在 DOM 中：j/k 换人后要把选中行滚进视口，否则选中项在视觉上丢失。
+  // 每个选中值只滚一次，翻页续拉或刷新不会把用户手动滚走的位置拽回来；行还没出现
+  // （分页未到）就等 rows 变了再试。
+  const scrolledIdRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (selectedId === null) {
+      scrolledIdRef.current = null
+      return
+    }
+    if (scrolledIdRef.current === selectedId) return
+    const index = rows.findIndex((row) => row.type === 'contact' && row.item.id === selectedId)
+    if (index < 0) return
+    scrolledIdRef.current = selectedId
+    listRef.current?.scrollToRow({ index, align: 'auto' })
+  }, [rows, selectedId])
+
+  const focusSearch = useCallback((evt: KeyboardEvent): boolean => {
+    if (isInsideOverlay(evt.target)) return false
+    evt.preventDefault()
+    searchRef.current?.focus()
+    return true
+  }, [])
+  useKeymapShortcut('contactsSearch', focusSearch)
 
   // 搜索防抖 → 上行给 workspace 当查询条件（主 session 裁决项 6：搜索走服务端 LIKE，即输即搜）。
   useEffect(() => {
@@ -226,6 +254,7 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
           <label className="flex h-7 min-w-0 flex-1 items-center gap-[7px] rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5">
             <Search size={13} aria-hidden className="shrink-0 text-ink-fg-3" />
             <input
+              ref={searchRef}
               value={qInput}
               onChange={(event) => setQInput(event.target.value)}
               placeholder={t('contacts.search.placeholder')}
@@ -381,6 +410,7 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
           <ContactListSkeleton density={props.density} />
         ) : (
           <List<ContactRowsProps>
+            listRef={listRef}
             rowComponent={ContactVirtualRow}
             rowCount={props.rows.length}
             rowHeight={(index: number) => rowHeightFor(props.rows[index], props.density)}

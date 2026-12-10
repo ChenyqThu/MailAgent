@@ -225,7 +225,7 @@
       "adminMeta": "同步队列与失败重试",
       "contacts": "打开通讯录",
       "contactsMeta": "人物档案",
-      "todayMeta": "等我处理的事",
+      "todayMeta": "等你处理的事",
       "mattersMeta": "事项工作台",
       "calendarMeta": "日程与会议",
       "customAiMeta": "智能体团队 · 配置与运行",
@@ -664,7 +664,7 @@
     "replyDismissOne": "无需回复",
     "replyDismissed": "已标记无需回复",
     "replyActionFailed": "操作失败，请重试",
-    "kicker": "TODAY",
+    "kicker": "{date}",
     "nav": {
       "groupNeedYou": "需要你",
       "groupNext": "接下来",
@@ -672,7 +672,7 @@
       "meet": "今天的会",
       "reply": "待回邮件",
       "due": "临期事项",
-      "out": "智能体产出"
+      "out": "Agent 产出"
     },
     "title": "今天",
     "subtitle": "{count} 条等你看一眼",
@@ -686,10 +686,10 @@
     },
     "empty": {
       "title": "今天没有需要你的事",
-      "hint": "等你拍板的、今天的会、待回的信、临期事项、智能体产出，都会汇到这里；现在一条都没有。"
+      "hint": "等你拍板的、今天的会、待回的信、临期事项、Agent 产出，都会汇到这里；现在一条都没有。"
     },
     "group": {
-      "waiting": "等我处理",
+      "waiting": "等你处理",
       "inProgress": "进行中",
       "expired": "已失效",
       "attention": "需要留意",
@@ -697,7 +697,7 @@
     },
     "groupCount": "{count} 条",
     "item": {
-      "proposalTitle": "Agent 提案待评审"
+      "proposalTitle": "Agent 提了一份修改，等你审"
     },
     "triage": {
       "runTrigger": "由「{trigger}」触发",
@@ -730,7 +730,10 @@
       "answerLabel": "回答 Agent 的提问",
       "answerPlaceholder": "把它缺的那条信息补给它",
       "answerConfirm": "回答",
-      "answerBack": "返回"
+      "answerBack": "返回",
+      "answerSending": "发送中…",
+      "answerFailed": "回答没送到 Agent · 内容还在输入框里，可以再发一次",
+      "cancelFailed": "没能取消派发 · Agent 仍在等你回答"
     },
     "meet": {
       "allDay": "全天",

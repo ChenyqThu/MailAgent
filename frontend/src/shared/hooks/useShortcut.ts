@@ -116,6 +116,17 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
+/** 目标是不是在菜单、对话框、列表框、单选组这类自己接管按键的弹层里。页面级单键
+ *  快捷键（j/k 之类）自己监听 document 时用它让路。 */
+export function isInsideOverlay(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest(
+      '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [role="radiogroup"]'
+    ) !== null
+  )
+}
+
 function matches(evt: KeyboardEvent, spec: ParsedSpec): boolean {
   if (normalizeKey(evt.key, evt.altKey) !== spec.key) return false
 

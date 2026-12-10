@@ -45,10 +45,12 @@ function withoutDismissed(
 
 export function TodayReplyThreadRow({
   item,
-  onOpen
+  onOpen,
+  onReply
 }: {
   item: TodaySectionItem
   onOpen(item: TodaySectionItem): void
+  onReply?(item: TodaySectionItem): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
@@ -76,7 +78,7 @@ export function TodayReplyThreadRow({
   })
   return (
     <div data-testid="today-reply-thread" className="mb-2">
-      <TodaySectionRow item={item} onOpen={onOpen} />
+      <TodaySectionRow item={item} onOpen={onOpen} onAction={onReply} />
       <div className="relative -mt-1 flex items-center gap-2 px-3 pb-1 text-micro text-ink-fg-3">
         {messages.length > 1 && (
           <button

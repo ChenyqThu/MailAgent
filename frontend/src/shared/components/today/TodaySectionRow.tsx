@@ -31,10 +31,13 @@ const ACTION_LABEL_KEY: Record<TodaySectionItem['source'], string> = {
 
 export function TodaySectionRow({
   item,
-  onOpen
+  onOpen,
+  onAction = onOpen
 }: {
   item: TodaySectionItem
   onOpen(item: TodaySectionItem): void
+  /** 右侧动作钮。不传 = 与点行相同。 */
+  onAction?(item: TodaySectionItem): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const Icon = SECTION_ROW_ICONS[item.source]
@@ -54,6 +57,7 @@ export function TodaySectionRow({
       <div className="flex items-start gap-2.5 px-3 py-2.5">
         <button
           type="button"
+          data-today-row={item.id}
           onClick={() => onOpen(item)}
           className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
         >
@@ -84,7 +88,7 @@ export function TodaySectionRow({
         {item.actionable && (
           <button
             type="button"
-            onClick={() => onOpen(item)}
+            onClick={() => onAction(item)}
             className={cn(
               'mt-px shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-micro font-medium',
               'bg-[rgb(var(--c-accent))]/14 text-[rgb(var(--c-accent))]',

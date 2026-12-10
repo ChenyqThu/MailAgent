@@ -32,7 +32,7 @@ function row(id: string, atMs: number, over: Partial<TodaySectionItem> = {}): To
     meta: '',
     atMs,
     actionable: false,
-    link: { kind: 'calendar' },
+    link: { kind: 'calendar', dateIso: '2026-08-31T06:00:00.000Z', recurrenceId: null },
     ...over
   }
 }

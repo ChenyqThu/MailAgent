@@ -664,7 +664,7 @@
     "replyDismissOne": "No reply needed",
     "replyDismissed": "Marked as no reply needed",
     "replyActionFailed": "Action failed. Please try again.",
-    "kicker": "TODAY",
+    "kicker": "{date}",
     "nav": {
       "groupNeedYou": "Needs you",
       "groupNext": "Up next",
@@ -697,7 +697,7 @@
     },
     "groupCount": "{count, plural, one {# item} other {# items}}",
     "item": {
-      "proposalTitle": "Agent proposal to review"
+      "proposalTitle": "The agent proposed changes for you to review"
     },
     "triage": {
       "runTrigger": "Triggered by {trigger}",
@@ -730,7 +730,10 @@
       "answerLabel": "Answer the agent",
       "answerPlaceholder": "Give it the piece it is missing",
       "answerConfirm": "Answer",
-      "answerBack": "Back"
+      "answerBack": "Back",
+      "answerSending": "Sending…",
+      "answerFailed": "Your answer didn't reach the agent · it's still in the box, send it again",
+      "cancelFailed": "Couldn't cancel the dispatch · the agent is still waiting on you"
     },
     "meet": {
       "allDay": "All day",

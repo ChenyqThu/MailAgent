@@ -347,12 +347,28 @@ describe('buildTodayItems — 行装配', () => {
     expect(items.map((item) => item.id)).toEqual(['proposal:3'])
   })
 
-  test('提案 triage = summary + 变更数 + 置信度（置信度缺席则省略那一段）', () => {
+  test('提案：有 summary 时它当标题（多条提案分得出来），空则退回通用标题', () => {
+    const [titled] = buildTodayItems(
+      { runs: [], proposals: [proposalEntry('m-1')], signals: [] },
+      ctx
+    )
+    expect(titled?.title).toBe('本周三家供应商已回复')
+    expect(titled?.triageLogic).not.toContain('本周三家供应商已回复')
+
+    for (const summary of [null, '']) {
+      const [fallback] = buildTodayItems(
+        { runs: [], proposals: [proposalEntry('m-1', { summary })], signals: [] },
+        ctx
+      )
+      expect(fallback?.title).toBe('today.item.proposalTitle')
+    }
+  })
+
+  test('提案 triage = 变更数 + 置信度（置信度缺席则省略那一段）', () => {
     const [withConfidence] = buildTodayItems(
       { runs: [], proposals: [proposalEntry('m-1')], signals: [] },
       ctx
     )
-    expect(withConfidence?.triageLogic).toContain('本周三家供应商已回复')
     expect(withConfidence?.triageLogic).toContain('today.triage.proposalChanges')
     expect(withConfidence?.triageLogic).toContain('"percent":82')
 
