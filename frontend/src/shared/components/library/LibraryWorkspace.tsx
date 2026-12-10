@@ -28,14 +28,20 @@ import type { MainPage } from '@shared/state/tab-workspace'
 import { toastInfo } from '@shared/state/toast'
 
 import { parseLibraryFileParam } from './deeplink'
-import { isProjection, refKey, refOf, type LibraryFileRef } from './fileMeta'
+import {
+  displayPath,
+  isProjection,
+  pathLabels,
+  refKey,
+  refOf,
+  type LibraryFileRef
+} from './fileMeta'
 import { FilePreview } from './FilePreview'
 import { FolderView } from './FolderView'
 import { buildLibraryChatPrompt, libraryMentionRefOf } from './libraryChat'
 import { LibrarySearchResults } from './LibrarySearchPanel'
-import { useLibraryApi, useLibraryTreeQuery, useLibraryUpload } from './hooks'
+import { settlePendingTrash, useLibraryApi, useLibraryTreeQuery, useLibraryUpload } from './hooks'
 import { LibraryTreePanel } from './LibraryTreePanel'
-import { rootLabelKey } from './fileMeta'
 import { revealLibraryTarget } from './libraryIpc'
 import { useLibraryFileActions } from './useLibraryFileActions'
 
@@ -82,8 +88,8 @@ export function LibraryWorkspace(): ReactElement {
   const tree = useLibraryTreeQuery()
   const mount =
     tree.data?.mounts.find((m) => path === m.path || path.startsWith(`${m.path}/`)) ?? null
-  const segments = path.split('/').map((seg, index) => (index === 0 ? t(rootLabelKey(seg)) : seg))
-  const breadcrumb = segments.join(' / ')
+  const segments = pathLabels(path, t)
+  const breadcrumb = displayPath(path, t)
   /** 预览面返回按钮上的落点名 —— 当前文件夹的末段（顶层走 i18n，同面包屑）。 */
   const currentFolderLabel = segments[segments.length - 1] ?? path
   useMainBreadcrumb(LIBRARY_MAIN_PAGE, breadcrumb)
@@ -130,12 +136,23 @@ export function LibraryWorkspace(): ReactElement {
     setAttachmentRef(null)
   }, [selectFile])
 
+  // 去某个文件：清掉搜索词（否则结果面继续盖着预览）、树与「返回」都指到它所在的文件夹、选中它。
+  const goToFile = useCallback(
+    (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
+      setQuery('')
+      revealPath(file.parent_path)
+      openFile(file)
+    },
+    [openFile, revealPath]
+  )
+
   const actions = useLibraryFileActions({
     // 删除之后那份预览指向的行已经进了废纸篓：回到文件夹视图，别停在一个死引用上。
     // 移动 / 另存 / 另存解析版则相反 —— 新落点就是用户下一步想看的东西，直接跟过去。
     onTrashed: clearSelection,
     onPurged: clearSelection,
-    onMoved: (moved) => openFile(moved),
+    onMoved: goToFile,
+    onRestored: goToFile,
     onKept: (kept) => openFile(kept),
     onDerived: (derived) => openFile(derived)
   })
@@ -181,9 +198,11 @@ export function LibraryWorkspace(): ReactElement {
     (folderPath: string): void => {
       void (async () => {
         try {
+          const filename = t('library.tree.menu.newMarkdown') + '.md'
+          await settlePendingTrash(folderPath, filename)
           const created = await api.createTextFile({
             parent_path: folderPath,
-            filename: t('library.tree.menu.newMarkdown') + '.md',
+            filename,
             content: ''
           })
           openFolder(folderPath)
@@ -212,17 +231,6 @@ export function LibraryWorkspace(): ReactElement {
       )
     },
     [t]
-  )
-
-  // 命中一行 = 去那个文件：清掉搜索词（否则结果面继续盖着预览）、展开它所在的文件夹、选中它。
-  const openHit = useCallback(
-    (hit: { id: number; parent_path: string }): void => {
-      setQuery('')
-      revealPath(hit.parent_path)
-      setAttachmentRef(null)
-      selectFile(hit.id)
-    },
-    [revealPath, selectFile]
   )
 
   const projection = isProjection({ path })
@@ -276,11 +284,11 @@ export function LibraryWorkspace(): ReactElement {
               关键词切面 —— 有关键词时结果面**顶掉**文件夹 / 预览，清空即回到原来看的东西。
               它与文件夹工具条上那个窄的「在当前文件夹中过滤」仍是两件事，刻意不合成一个框。 */}
           {searching ? (
-            <LibrarySearchResults query={effectiveQuery} onSelectFile={openHit} />
+            <LibrarySearchResults query={effectiveQuery} onSelectFile={goToFile} />
           ) : fileRef !== null ? (
             <FilePreview
-              // 换文件 = 换实例：编辑态草稿 / 冲突态 / 历史抽屉都是「这一个文件」的局部状态，
-              // 跨文件保留下来就会把 A 的未保存文本带进 B 的编辑框。
+              // 换文件 = 换实例：编辑还是阅读、历史抽屉开没开，都是「这一个文件」的局部状态。
+              // 没保存的草稿按文件 id 存在 `state/library-drafts`，不随实例消失。
               key={refKey(fileRef)}
               fileRef={fileRef}
               actions={actions}

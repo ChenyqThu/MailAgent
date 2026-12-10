@@ -2,7 +2,7 @@
 //
 // 历史抽屉的三条判据（task 09-03 P2-L4；design §4，mockup C9）：
 //   ① 快照正文**不在列表里** —— 只有点开某一行才去打单条快照端点，且打的是那一行的 id；
-//   ② 回滚是**二次确认**：点「回滚到这一版」不写盘，点确认才发请求；与磁盘同 hash 的那条
+//   ② 回滚直接执行、可撤销（文件之后又被改过就不撤销）；与磁盘同 hash 的那条
 //      根本不给回滚入口（回滚到当前版本是空操作）；
 //   ③ 回滚**会撞 409**（它就是一次普通写）—— 撞了要出冲突条 + 「重试」，而不是一句失败 toast；
 //      重试再发一次（服务端下一次用新 hash 重算）。
@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api } = vi.hoisted(() => ({
   api: {
+    file: vi.fn(),
     history: vi.fn(),
     historySnapshot: vi.fn(),
     rollback: vi.fn()
@@ -29,6 +30,7 @@ vi.mock('@shared/components/settings/custom-ai/shared', () => ({
 
 import i18n from '@shared/i18n'
 import { HistoryDrawer } from '@shared/components/library/HistoryDrawer'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { LibraryFile, LibraryHistoryEntry } from '@shared/api/types/library'
 
 await i18n.changeLanguage('en-US')
@@ -93,6 +95,10 @@ function rows(): HTMLElement[] {
   return Array.from(document.querySelectorAll('[data-testid="library-history-row"]'))
 }
 
+function lastToast() {
+  return useToastStore.getState().items.at(-1)
+}
+
 /** 某一行上的按钮（行内只有「查看快照」与「回滚到这一版」两个）。 */
 function rowButton(historyId: number, testid: string): HTMLElement | null {
   const row = rows().find((r) => r.dataset.historyId === String(historyId))
@@ -101,6 +107,7 @@ function rowButton(historyId: number, testid: string): HTMLElement | null {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetToastStore()
   api.history.mockResolvedValue(ENTRIES)
   api.historySnapshot.mockResolvedValue({
     id: 20,
@@ -115,6 +122,7 @@ beforeEach(() => {
     content_snapshot: '# 旧版正文\n交付日期 3 月 1 日'
   })
   api.rollback.mockResolvedValue({ ...FILE, content_hash: 'hash-b' })
+  api.file.mockResolvedValue({ ...FILE, content: '', content_hash: 'hash-b' })
 })
 
 afterEach(() => {
@@ -135,17 +143,39 @@ describe('P2-L4 历史抽屉', () => {
     )
   })
 
-  test('回滚要二次确认：点按钮不写盘，确认后才发 rollback', async () => {
+  test('回滚直接执行，给撤销；撤销 = 滚回到回滚前的那一版', async () => {
     renderDrawer()
     await waitFor(() => expect(rows()).toHaveLength(3))
 
     fireEvent.click(rowButton(10, 'library-history-rollback')!)
-    expect(api.rollback).not.toHaveBeenCalled()
-    expect(screen.getByTestId('library-history-confirm')).toBeTruthy()
-
-    fireEvent.click(screen.getByTestId('library-history-confirm-ok'))
     await waitFor(() => expect(api.rollback).toHaveBeenCalledWith(7, 10))
-    await waitFor(() => expect(screen.queryByTestId('library-history-confirm')).toBeNull())
+    await waitFor(() => expect(lastToast()?.action?.kind).toBe('undo'))
+
+    lastToast()!.action!.onClick()
+    await waitFor(() => expect(api.rollback).toHaveBeenLastCalledWith(7, 30))
+  })
+
+  test('🔴 回滚之后文件又被改过：撤销不写盘，说明原因', async () => {
+    api.file.mockResolvedValue({ ...FILE, content: '', content_hash: 'hash-someone-else' })
+    renderDrawer()
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    fireEvent.click(rowButton(10, 'library-history-rollback')!)
+    await waitFor(() => expect(lastToast()?.action?.kind).toBe('undo'))
+
+    lastToast()!.action!.onClick()
+    await waitFor(() =>
+      expect(lastToast()?.title).toBe(i18n.t('library.history.undoConflict'))
+    )
+    expect(api.rollback).toHaveBeenCalledTimes(1)
+  })
+
+  test('当前正文不在历史里：照样回滚，但不给撤销（没有可回去的那一版）', async () => {
+    api.history.mockResolvedValue(ENTRIES.slice(1))
+    renderDrawer()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    fireEvent.click(rowButton(10, 'library-history-rollback')!)
+    await waitFor(() => expect(lastToast()?.variant).toBe('success'))
+    expect(lastToast()?.action).toBeUndefined()
   })
 
   test('与当前正文同 hash 的那条不给回滚入口（回滚到当前版本是空操作）', async () => {
@@ -164,9 +194,7 @@ describe('P2-L4 历史抽屉', () => {
     await waitFor(() => expect(rows()).toHaveLength(3))
 
     fireEvent.click(rowButton(20, 'library-history-rollback')!)
-    fireEvent.click(screen.getByTestId('library-history-confirm-ok'))
     await waitFor(() => expect(screen.getByTestId('library-history-conflict')).toBeTruthy())
-    expect(screen.queryByTestId('library-history-confirm')).toBeNull()
 
     fireEvent.click(screen.getByTestId('library-history-retry'))
     await waitFor(() => expect(api.rollback).toHaveBeenCalledTimes(2))

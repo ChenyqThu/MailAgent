@@ -14,12 +14,14 @@ import {
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type QueryKey,
   type UseInfiniteQueryResult,
   type UseQueryResult
 } from '@tanstack/react-query'
 
 import {
   createLibraryApi,
+  isLibraryVersionConflict,
   type LibraryApi,
   type LibraryFolderQuery,
   type LibraryFolderSort,
@@ -37,12 +39,20 @@ import type {
   LibraryTreeResponse
 } from '@shared/api/types/library'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
+import { formatFileSize } from '@shared/format'
 import { UPLOAD_MAX_BYTES, type LibrarySearchMode } from '@shared/libraryConstants'
+import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 
-import { refKey, type LibraryFileRef } from './fileMeta'
+import {
+  displayPath,
+  LIBRARY_TRASH_HIDE_SCOPE,
+  refKey,
+  trashPathKey,
+  type LibraryFileRef
+} from './fileMeta'
 
 export function useLibraryApi(): LibraryApi {
   return useMemo(() => createLibraryApi(resolveApiBaseUrl()), [])
@@ -206,6 +216,10 @@ export function useInvalidateLibrary(): {
   tree(): Promise<void>
   folder(path: string): Promise<void>
   file(ref: LibraryFileRef): Promise<void>
+  /** 一次写入之后只重拉受影响的部分：树、这些文件夹（连同它们的上一级，那里显示文件数）、
+   *  搜索结果、这个文件的详情与历史。其余的只标成过期，下次用到时再拉。调用方不必等它，关窗和
+   *  提示不该等刷新。 */
+  changed(scope: { folders: readonly string[]; fileId?: number }): Promise<void>
 } {
   const qc = useQueryClient()
   return useMemo(
@@ -221,7 +235,25 @@ export function useInvalidateLibrary(): {
         Promise.all([
           qc.invalidateQueries({ queryKey: libQk.file(ref) }),
           qc.invalidateQueries({ queryKey: libQk.text(ref) })
+        ]).then(() => undefined),
+      changed: ({ folders, fileId }) => {
+        const paths = new Set<unknown>(
+          folders.flatMap((path) => [path, path.split('/').slice(0, -1).join('/')])
+        )
+        const keys: QueryKey[] = [libQk.tree(), ['library', 'search']]
+        if (fileId !== undefined) {
+          const ref = { id: fileId }
+          keys.push(libQk.file(ref), libQk.text(ref), libQk.history(fileId))
+        }
+        void qc.invalidateQueries({ queryKey: libQk.all(), refetchType: 'none' })
+        return Promise.all([
+          ...keys.map((queryKey) => qc.invalidateQueries({ queryKey })),
+          qc.invalidateQueries({
+            predicate: ({ queryKey }) =>
+              queryKey[0] === 'library' && queryKey[1] === 'folder' && paths.has(queryKey[2])
+          })
         ]).then(() => undefined)
+      }
     }),
     [qc]
   )
@@ -242,44 +274,142 @@ export function useRefetchDetail(): (ref: LibraryFileRef) => Promise<LibraryFile
   )
 }
 
-/** 拖入 / 「导入文件…」共用的上传：逐个 `POST /library/files`（octet-stream），超 15 MiB 的跳过并
- *  单独提示；结束后整域失效（树的角标与文件夹列表都变了）。返回入库的文件对象。 */
-export function useLibraryUpload(): (folderPath: string, files: readonly File[]) => Promise<LibraryFile[]> {
+/** 文件夹列表缓存里去掉一个文件（该文件夹的每份筛选 / 排序各是一条缓存，逐条调用）。 */
+export function withoutFile(
+  data: InfiniteData<LibraryFolderPage>,
+  fileId: number
+): InfiniteData<LibraryFolderPage> {
+  if (!data.pages.some((page) => page.files.some((file) => file.id === fileId))) return data
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      total: page.total - 1,
+      files: page.files.filter((file) => file.id !== fileId)
+    }))
+  }
+}
+
+/** 写入已经成功、但服务端列表要过一会儿才更新时，先把这一行从文件夹列表里拿掉。 */
+export function useDropFromFolder(): (path: string, fileId: number) => void {
+  const qc = useQueryClient()
+  return useCallback(
+    (path, fileId) => {
+      const queryKey = ['library', 'folder', path]
+      // 在途的读取返回时会把这一行带回来。
+      void qc.cancelQueries({ queryKey })
+      qc.setQueriesData<InfiniteData<LibraryFolderPage>>(
+        { queryKey },
+        (data) => data && withoutFile(data, fileId)
+      )
+    },
+    [qc]
+  )
+}
+
+/** 滤掉撤销窗口里的文件。每个列出库内文件的列表都要过一遍。 */
+export function useWithoutPendingTrash<T extends Pick<LibraryFile, 'id'>>(
+  files: readonly T[]
+): readonly T[] {
+  const hidden = useDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE)
+  return useMemo(
+    () =>
+      hidden.size === 0
+        ? files
+        : files.filter((file) => file.id === null || !hidden.has(String(file.id))),
+    [files, hidden]
+  )
+}
+
+/** 往某个位置放文件之前调用：撤销窗口里的文件其实还占着原位置，先让它真正进废纸篓。 */
+export function settlePendingTrash(folderPath: string, filename: string): Promise<void> {
+  return commitDeferredFor(LIBRARY_TRASH_HIDE_SCOPE, trashPathKey(`${folderPath}/${filename}`))
+}
+
+const MAX_NAME_ATTEMPTS = 20
+
+/** 按 `nameOf(1)`、`nameOf(2)`…… 依次尝试建文件，直到不重名；别的错误照常抛出。 */
+export async function createWithFreeName<T>(
+  nameOf: (attempt: number) => string,
+  create: (filename: string) => Promise<T>
+): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await create(nameOf(attempt))
+    } catch (err) {
+      if (!isLibraryVersionConflict(err) || attempt >= MAX_NAME_ATTEMPTS) throw err
+    }
+  }
+}
+
+const UPLOAD_CONCURRENCY = 3
+
+/** 拖入 / 「导入文件…」共用的上传：`POST /library/files`（octet-stream），同时传 3 个，右上角
+ *  显示进度；超过大小上限的跳过并单独提示。返回入库的文件对象。 */
+export function useLibraryUpload(): (
+  folderPath: string,
+  files: readonly File[]
+) => Promise<LibraryFile[]> {
   const { t } = useTranslation()
   const api = useLibraryApi()
   const invalidate = useInvalidateLibrary()
   return useCallback(
     async (folderPath, files) => {
-      const uploaded: LibraryFile[] = []
-      let failed = 0
+      const accepted: File[] = []
       for (const file of files) {
-        if (file.size > UPLOAD_MAX_BYTES) {
-          toastError(t('library.folder.tooLargeToast', { name: file.name }))
-          continue
-        }
-        try {
-          uploaded.push(
-            await api.uploadFile({
-              parent_path: folderPath,
-              filename: file.name,
-              bytes: await file.arrayBuffer()
+        if (file.size <= UPLOAD_MAX_BYTES) accepted.push(file)
+        else {
+          toastError(
+            t('library.folder.tooLargeToast', {
+              name: file.name,
+              limit: formatFileSize(UPLOAD_MAX_BYTES)
             })
           )
-        } catch (err) {
-          failed += 1
-          toastError(t('library.folder.uploadFailedToast', { name: file.name }), errorMessage(err))
         }
       }
+      if (accepted.length === 0) return []
+
+      const uploaded: LibraryFile[] = []
+      const { push, setProgress, dismiss } = useToastStore.getState()
+      const progressId = push({
+        title: t('library.folder.uploadingToast', { n: accepted.length }),
+        progress: 0
+      })
+      let next = 0
+      let done = 0
+      const worker = async (): Promise<void> => {
+        while (next < accepted.length) {
+          const file = accepted[next++]
+          try {
+            await settlePendingTrash(folderPath, file.name)
+            uploaded.push(
+              await api.uploadFile({
+                parent_path: folderPath,
+                filename: file.name,
+                bytes: await file.arrayBuffer()
+              })
+            )
+          } catch (err) {
+            toastError(
+              t('library.folder.uploadFailedToast', { name: file.name }),
+              errorMessage(err)
+            )
+          }
+          done += 1
+          setProgress(progressId, done / accepted.length)
+        }
+      }
+      await Promise.all(Array.from({ length: UPLOAD_CONCURRENCY }, worker))
+      dismiss(progressId)
       if (uploaded.length > 0) {
-        await invalidate.all()
+        void invalidate.changed({ folders: [folderPath] })
         toastSuccess(
           t('library.folder.uploadedToast', {
             n: uploaded.length,
-            folder: folderPath.split('/').pop() ?? folderPath
+            folder: displayPath(folderPath, t)
           })
         )
       }
-      if (uploaded.length === 0 && failed === 0 && files.length > 0) await invalidate.all()
       return uploaded
     },
     [api, invalidate, t]

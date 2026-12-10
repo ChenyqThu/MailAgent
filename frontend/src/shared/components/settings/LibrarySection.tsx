@@ -23,7 +23,7 @@ import { useAddMountFlow } from '@shared/components/library/useAddMountFlow'
 import {
   mountErrorText,
   useLibraryMountsQuery,
-  useMountMutations
+  useRemoveMountWithUndo
 } from '@shared/components/library/mountHooks'
 import { Pill } from '@shared/components/library/parts'
 import { formatFileSize } from '@shared/format'
@@ -135,7 +135,7 @@ function MountsSection(): ReactElement {
 
 function MountRow({ mount }: { mount: LibraryMount }): ReactElement {
   const { t } = useTranslation()
-  const mutations = useMountMutations()
+  const { remove, busy } = useRemoveMountWithUndo()
   const unavailable = mount.status !== 'ok'
 
   return (
@@ -183,13 +183,8 @@ function MountRow({ mount }: { mount: LibraryMount }): ReactElement {
         <Button
           size="sm"
           variant="ghost"
-          disabled={mutations.busy}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => {
-            void mutations.remove(mount.id).catch((err: unknown) => {
-              toastError(t('library.tree.menu.unmount'), mountErrorText(err))
-            })
-          }}
+          disabled={busy}
+          onClick={() => remove({ id: mount.id, label: mount.label, available: !unavailable })}
         >
           {t('library.tree.menu.unmount')}
         </Button>

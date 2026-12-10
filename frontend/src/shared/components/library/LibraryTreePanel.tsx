@@ -10,7 +10,7 @@
 // 废纸篓 path 是 `.trash`（key `trash`），挂载分组头是合成的 `__mounts__`（key `mounts`）。
 //
 // 挂载根（design §8.2）：底部「添加文件夹」+ 根节点菜单（重命名标签 / 切只读 / 在访达中显示 /
-// 卸载）。🔴 树里**没有绝对路径可显示** —— 数据来自 `GET /library/tree` 内嵌的
+// 从资料库移除）。🔴 树里**没有绝对路径可显示** —— 数据来自 `GET /library/tree` 内嵌的
 // `LibraryMountSummary`，那个类型没有 `abs_path` 字段。
 
 import { useMemo, useRef, useState, type ReactElement } from 'react'
@@ -34,21 +34,19 @@ import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
-import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
 import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
 
-import { isProjection, rootLabelKey } from './fileMeta'
+import { isProjection, pathLabels, rootLabelKey } from './fileMeta'
 import { toastError } from '@shared/state/toast'
 
 import { LibrarySearchBar } from './LibrarySearchPanel'
@@ -56,7 +54,7 @@ import { Notice } from './parts'
 import { useAddMountFlow } from './useAddMountFlow'
 import { useCursorMenu } from './cursorMenu'
 import { useLibraryTreeQuery } from './hooks'
-import { mountErrorText, useMountMutations } from './mountHooks'
+import { mountErrorText, useMountMutations, useRemoveMountWithUndo } from './mountHooks'
 import { buildLibraryTree, MOUNTS_GROUP_PATH, type LibraryTreeNode } from './tree'
 
 const ICON_SIZE = 14
@@ -119,8 +117,8 @@ export function LibraryTreePanel({
   const [importTargetBox] = useState(() => new LiveBox<string | null>(null))
   const addMount = useAddMountFlow()
   const mounts = useMountMutations()
+  const { remove: removeMount } = useRemoveMountWithUndo()
   const [renaming, setRenaming] = useState<{ id: number; label: string } | null>(null)
-  const [unmounting, setUnmounting] = useState<{ id: number; label: string } | null>(null)
   const [sortOpen, setSortOpen] = useState(false)
   const sortTrigger = useRef<HTMLButtonElement | null>(null)
   const sortKey = useLibraryTree((s) => s.sortKey)
@@ -197,15 +195,13 @@ export function LibraryTreePanel({
         node.unavailable || node.readonly || node.fileCount > 0 ? (
           <span className="flex items-center gap-1">
             {node.unavailable ? (
-              <HoverTip portal text={t('library.tree.mountUnavailable')}>
-                <TriangleAlert
-                  size={11}
-                  strokeWidth={2}
-                  className="text-warn"
-                  aria-hidden
-                  data-library-mount-warning
-                />
-              </HoverTip>
+              <TriangleAlert
+                size={11}
+                strokeWidth={2}
+                className="text-warn"
+                aria-hidden
+                data-library-mount-warning
+              />
             ) : node.readonly ? (
               <Lock size={10} strokeWidth={2} className="text-ink-fg-3" aria-hidden />
             ) : null}
@@ -221,6 +217,7 @@ export function LibraryTreePanel({
         icon,
         trailing,
         disabled: node.unavailable,
+        description: node.unavailable ? t('library.tree.mountUnavailable') : undefined,
         className:
           node.kind === 'group'
             ? 'mt-3 text-micro font-mono uppercase tracking-widest text-ink-fg-3'
@@ -259,18 +256,25 @@ export function LibraryTreePanel({
       label: t('library.tree.menu.revealInFinder'),
       onSelect: () => onReveal(node.path)
     }
-    // 挂载根：这一支必须排在 `node.readonly` 短路之前 —— 只读挂载根照样要能改名 / 切回可写 / 卸载。
+    // 挂载根：这一支必须排在 `node.readonly` 短路之前 —— 只读挂载根照样要能改名 / 切回可写 / 移除。
     if (node.kind === 'root' && node.mount !== null) {
       const mount = node.mount
       const unmount: PopmenuItem = {
         kind: 'action',
         id: 'unmount',
-        tone: 'danger',
         label: t('library.tree.menu.unmount'),
-        onSelect: () => setUnmounting({ id: mount.id, label: mount.label })
+        onSelect: () =>
+          removeMount({ id: mount.id, label: mount.label, available: !node.unavailable })
       }
-      // 卷拔了 / 目录移走：读盘的动作全无意义，但卸载必须留着，否则这一根永远摘不掉。
-      if (node.unavailable) return [unmount]
+      const unmountHint: PopmenuItem = {
+        kind: 'custom',
+        id: 'unmount-hint',
+        content: (
+          <p className="text-aux text-ink-fg-3">{t('library.tree.menu.unmountHint')}</p>
+        )
+      }
+      // 卷拔了 / 目录移走：读盘的动作全无意义，但移除必须留着，否则这一根永远摘不掉。
+      if (node.unavailable) return [unmount, unmountHint]
       const toMode = mount.mode === 'ro' ? 'rw' : 'ro'
       return [
         {
@@ -287,7 +291,7 @@ export function LibraryTreePanel({
           ),
           // 🔴 切只读**不问**有没有文件正在编辑：F5 拍板是「编辑器降级只读并保留未保存文本」，
           // 不是拒绝切换。降级由 `FilePreview` 按 `mount.mode` 自己完成（本次 PATCH 失效树查询
-          // → 它读到 ro → 编辑面收起，草稿留在编辑器 state 里）。
+          // → 它读到 ro → 编辑面收起，草稿留在 `state/library-drafts` 里）。
           onSelect: () => {
             void mounts.patch(mount.id, { mode: toMode }).catch((err: unknown) => {
               toastError(
@@ -302,7 +306,8 @@ export function LibraryTreePanel({
         { kind: 'separator', id: 's0' },
         reveal,
         { kind: 'separator', id: 's1' },
-        unmount
+        unmount,
+        unmountHint
       ]
     }
     if (node.readonly) return [reveal]
@@ -325,7 +330,7 @@ export function LibraryTreePanel({
       { kind: 'separator', id: 's1' },
       reveal
     ]
-  }, [fileInputBox, importTargetBox, menuPayload, mounts, onNewMarkdown, onReveal, t])
+  }, [fileInputBox, importTargetBox, menuPayload, mounts, onNewMarkdown, onReveal, removeMount, t])
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -404,7 +409,7 @@ export function LibraryTreePanel({
           onNodeContextMenu={(node, event) => {
             const target = byPath.get(node.value)
             if (!target || target.kind === 'group') return
-            // 不可用的挂载根仍要能右键 —— 「卸载」是它唯一的出口（卷拔了 / 目录移走）。
+            // 不可用的挂载根仍要能右键 —— 「从资料库移除」是它唯一的出口（卷拔了 / 目录移走）。
             const isMountRoot = target.kind === 'root' && target.mount !== null
             if (target.unavailable && !isMountRoot) return
             openMenuAt(event, target)
@@ -430,7 +435,9 @@ export function LibraryTreePanel({
       <Popmenu
         open={menuOpen && menuItems.length > 0}
         onClose={closeMenu}
-        ariaLabel={t('library.tree.nodeMenuAria', { name: menuPayload?.name ?? '' })}
+        ariaLabel={t('library.tree.nodeMenuAria', {
+          name: menuPayload === null ? '' : (pathLabels(menuPayload.path, t).at(-1) ?? '')
+        })}
         portal
         triggerRef={menuAnchorRef}
         align="start"
@@ -445,17 +452,6 @@ export function LibraryTreePanel({
           mounts.patch(renaming?.id ?? 0, { label }).then(
             () => setRenaming(null),
             (err: unknown) => toastError(t('library.tree.menu.renameLabel'), mountErrorText(err))
-          )
-        }
-        busy={mounts.busy}
-      />
-      <UnmountDialog
-        target={unmounting}
-        onClose={() => setUnmounting(null)}
-        onConfirm={() =>
-          mounts.remove(unmounting?.id ?? 0).then(
-            () => setUnmounting(null),
-            (err: unknown) => toastError(t('library.tree.menu.unmount'), mountErrorText(err))
           )
         }
         busy={mounts.busy}
@@ -552,49 +548,5 @@ function RenameMountBody({
         </Button>
       </DialogFooter>
     </DialogContent>
-  )
-}
-
-/** 卸载确认。🔴 正文说的是 F5 拍板的语义：**不删行、不动磁盘** —— 挂载行标 `unmounted`、
- *  其下文件行标 `missing`，事项 / 会话里的 `library:{id}` 引用灰显而不是悬空，重新挂回同一
- *  目录会沿用原来的文件 id。 */
-function UnmountDialog({
-  target,
-  onClose,
-  onConfirm,
-  busy
-}: {
-  target: MountTarget | null
-  onClose(): void
-  onConfirm(): void
-  busy: boolean
-}): ReactElement {
-  const { t } = useTranslation()
-  return (
-    <Dialog
-      open={target !== null}
-      onOpenChange={(next) => {
-        if (!next) onClose()
-      }}
-    >
-      {target !== null ? (
-        <DialogContent className="w-[480px]">
-          <DialogHeader>
-            <DialogTitle>
-              {t('library.tree.menu.unmount')} @{target.label}
-            </DialogTitle>
-            <DialogDescription>{t('library.tree.menu.unmountHint')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              {t('library.actions.cancel')}
-            </Button>
-            <Button variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>
-              {t('library.tree.menu.unmount')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      ) : null}
-    </Dialog>
   )
 }

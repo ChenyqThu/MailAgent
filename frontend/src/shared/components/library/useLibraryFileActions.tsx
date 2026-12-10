@@ -2,13 +2,15 @@
 // 另存到资料库 / 移到… / 删除（→ .trash 或系统废纸篓）/ 恢复 / 立即永久删除 / 另存解析版。
 // 文件夹视图的行菜单与预览面的动作条共用同一份 —— 两处各写一遍就会有两套确认框文案。
 //
-// 对话框由本 hook 持有，调用方把 `dialogs` 渲染一次即可。写操作成功后整域失效（树的角标、
-// 文件夹列表、文件详情都会变）。F3：另存 / 另存解析版的回执恒带「打开」深链。
+// 对话框由本 hook 持有，调用方把 `dialogs` 渲染一次即可。写操作成功后只重拉受影响的文件夹、树和
+// 文件详情（`useInvalidateLibrary().changed`），关窗和提示都不等它。F3：另存 / 另存解析版的回执恒带「打开」深链。
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { LibraryFile } from '@shared/api/types/library'
+import type { InfiniteData } from '@tanstack/react-query'
+
+import type { LibraryFile, LibraryFolderPage } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
@@ -18,12 +20,25 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
+import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
+import { TRASH_SLUG } from '@shared/libraryConstants'
+import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { useLibraryOpenToast } from './deeplink'
 import { FolderPickerDialog } from './FolderPickerDialog'
-import { useInvalidateLibrary, useLibraryApi } from './hooks'
+import { displayPath, LIBRARY_TRASH_HIDE_SCOPE, trashPathKey } from './fileMeta'
+import {
+  createWithFreeName,
+  settlePendingTrash,
+  useDropFromFolder,
+  useInvalidateLibrary,
+  useLibraryApi,
+  withoutFile
+} from './hooks'
 import {
   openLibraryTarget,
   openTargetOf,
@@ -44,19 +59,30 @@ export interface LibraryFileActions {
   purge(file: LibraryFile): void
   /** 「另存解析版为 markdown」：`source='derived'`、`source_ref=原文件 id`，此后独立演化。 */
   saveParsedMarkdown(file: LibraryFile, markdown: string): void
+  /** 正在恢复的文件：这期间「恢复」按钮要禁用，重复提交会报错。 */
+  restoringIds: ReadonlySet<number>
   dialogs: ReactNode
 }
 
 export interface LibraryFileActionHandlers {
   onMoved?(file: LibraryFile): void
   onTrashed?(file: LibraryFile): void
+  /** 撤销「移到废纸篓」之后：把用户带回这个文件。 */
   onRestored?(file: LibraryFile): void
   onPurged?(file: LibraryFile): void
   onKept?(file: LibraryFile): void
   onDerived?(file: LibraryFile): void
 }
 
+/** `trash` 只用于挂载区的文件（进系统废纸篓）；库内文件直接移走，给撤销。 */
 type Confirm = { kind: 'trash' | 'purge'; file: LibraryFile }
+
+interface MoveVariables {
+  fileId: number
+  filename: string
+  fromPath: string
+  targetPath: string
+}
 
 /** 选择器的目标已经归一成「要往哪个端点发什么」：`keep` 只需要 attachment id，`move` 只需要
  *  file id。对话框自己只吃 `{filename, path}`（`path` 仅 move 的「从 → 到」预览用得着）。 */
@@ -68,10 +94,12 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
   const { t } = useTranslation()
   const api = useLibraryApi()
   const invalidate = useInvalidateLibrary()
+  const dropFromFolder = useDropFromFolder()
   const openToast = useLibraryOpenToast()
   const [picker, setPicker] = useState<PickerTarget | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [busy, setBusy] = useState(false)
+  const [restoringIds, setRestoringIds] = useState<ReadonlySet<number>>(() => new Set())
 
   const open = useCallback(
     (file: LibraryFile): void => {
@@ -95,32 +123,98 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
     [t]
   )
 
+  // 文件不在了、已在废纸篓里也是这个错误码，只能靠报错开头认出重名。
+  const moveErrorText = (err: unknown): string | undefined => {
+    const { code, message } = asWriteError(err)
+    return code === 'E_INVALID_STATE' && message.startsWith('target already exists')
+      ? t('library.error.targetExists')
+      : undefined
+  }
+
+  const { mutate: moveFile } = useOptimisticMutation({
+    mutationFn: async ({ fileId, filename, targetPath }: MoveVariables) => {
+      await settlePendingTrash(targetPath, filename)
+      return api.moveFile(fileId, targetPath)
+    },
+    optimistic: ({ fileId, fromPath }) => [
+      patchCache<InfiniteData<LibraryFolderPage>>(['library', 'folder', fromPath], (data) =>
+        withoutFile(data, fileId)
+      )
+    ],
+    errorTitle: t('library.toast.moveFailed'),
+    errorDetail: moveErrorText,
+    retryable: true,
+    onSuccess: (moved, { fileId, fromPath, targetPath }, { undo }) => {
+      void invalidate.changed({ folders: [moved.parent_path], fileId })
+      handlers.onMoved?.(moved)
+      offerUndo({
+        title: t('library.toast.movedTo', { path: displayPath(targetPath, t) }),
+        undo: () =>
+          undo(async () => {
+            const back = await api.moveFile(fileId, fromPath)
+            void invalidate.changed({ folders: [moved.parent_path, fromPath], fileId })
+            handlers.onMoved?.(back)
+          }),
+        onUndoError: (err) =>
+          toastError(t('undo.failed'), moveErrorText(err) ?? describeError(err, t).message)
+      })
+    }
+  })
+
   const runPicker = useCallback(
     async (targetPath: string): Promise<void> => {
       if (!picker) return
+      if (picker.mode === 'move') {
+        setPicker(null)
+        moveFile({
+          fileId: picker.fileId,
+          filename: picker.filename,
+          fromPath: picker.parentPath,
+          targetPath
+        })
+        return
+      }
       setBusy(true)
       try {
-        if (picker.mode === 'keep') {
-          const kept = await api.keepAttachment(picker.attachmentId, targetPath)
-          await invalidate.all()
-          setPicker(null)
-          // F3：回执恒带一个「打开」深链 —— 没有去处的回执一律视为缺陷（design §9.5）。
-          if (kept.id !== null) openToast(t('library.toast.keptTo', { path: kept.path }), kept.id)
-          handlers.onKept?.(kept)
-        } else {
-          const moved = await api.moveFile(picker.fileId, targetPath)
-          await invalidate.all()
-          setPicker(null)
-          toastSuccess(t('library.toast.movedTo', { folder: targetPath }))
-          handlers.onMoved?.(moved)
+        const kept = await api.keepAttachment(picker.attachmentId, targetPath)
+        void invalidate.changed({ folders: [kept.parent_path] })
+        setPicker(null)
+        // F3：回执恒带一个「打开」深链 —— 没有去处的回执一律视为缺陷（design §9.5）。
+        if (kept.id !== null) {
+          openToast(t('library.toast.keptTo', { path: displayPath(kept.path, t) }), kept.id)
         }
+        handlers.onKept?.(kept)
       } catch (err) {
         toastError(t('library.toast.actionFailed'), errorMessage(err))
       } finally {
         setBusy(false)
       }
     },
-    [api, handlers, invalidate, openToast, picker, t]
+    [api, handlers, invalidate, moveFile, openToast, picker, t]
+  )
+
+  const trash = useCallback(
+    (file: LibraryFile): void => {
+      if (file.id === null) return
+      // 挂载区的文件进的是系统废纸篓，应用内撤不回来，所以先确认。
+      if (file.mount_id > 0) {
+        setConfirm({ kind: 'trash', file })
+        return
+      }
+      const id = file.id
+      deferCommit({
+        title: t('library.trash.deletedToastLibrary', { name: file.filename }),
+        hide: { scope: LIBRARY_TRASH_HIDE_SCOPE, ids: [id, trashPathKey(file.path)] },
+        commit: async () => {
+          await api.trashFile(id)
+          await invalidate.changed({ folders: [file.parent_path, TRASH_SLUG], fileId: id })
+        },
+        undo: () => handlers.onRestored?.(file),
+        onError: (err) => toastError(t('library.trash.trashFailed'), describeError(err, t).message)
+      })
+      handlers.onTrashed?.(file)
+    },
+    [api, handlers, invalidate, t]
   )
 
   const runConfirm = useCallback(async (): Promise<void> => {
@@ -129,59 +223,71 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
     if (kind === undefined || file === undefined || id == null) return
     setBusy(true)
     try {
-      if (kind === 'trash' && file.mount_id > 0) {
+      if (kind === 'trash') {
         // 🔴 挂载区删除走**系统废纸篓**（F12 / design §8.2）：服务端对挂载区文件的
         // `DELETE /library/file/{id}` 恒拒 `E_AUTH_FAILED` —— 那是有意的，我们不接管用户
-        // 自己目录里的文件。删完让索引对账一次，否则那一行会以 present 的样子留在列表里
-        // 直到下次有人打开它。
+        // 自己目录里的文件。
         const target = openTargetOf(file)
         const result = target
           ? await trashLibraryTarget(target)
           : ({ ok: false, code: 'E_INVALID_ARG', message: 'no target' } as const)
         if (!result.ok) {
-          toastError(t('library.toast.actionFailed'), result.message)
+          toastError(t('library.trash.trashFailed'), result.message)
           return
         }
-        await api.rescan(file.mount_id).catch(() => undefined)
-        await invalidate.all()
         setConfirm(null)
+        dropFromFolder(file.parent_path, id)
         toastSuccess(t('library.trash.deletedToastMount'))
         handlers.onTrashed?.(file)
-      } else if (kind === 'trash') {
-        await api.trashFile(id)
-        await invalidate.all()
-        setConfirm(null)
-        toastSuccess(t('library.trash.deletedToastLibrary'))
-        handlers.onTrashed?.(file)
+        // 索引要重扫才知道文件没了。大目录要扫好几秒，扫完再刷新列表，早了会把这一行带回来。
+        void api
+          .rescan(file.mount_id)
+          .catch(() => undefined)
+          .then(() => invalidate.changed({ folders: [file.parent_path], fileId: id }))
       } else {
         await api.purgeFile(id)
-        await invalidate.all()
+        useLibraryDrafts.getState().clear(id)
         setConfirm(null)
+        dropFromFolder(TRASH_SLUG, id)
         handlers.onPurged?.(file)
+        void invalidate.changed({ folders: [TRASH_SLUG] })
       }
     } catch (err) {
       toastError(t('library.toast.actionFailed'), errorMessage(err))
     } finally {
       setBusy(false)
     }
-  }, [api, confirm, handlers, invalidate, t])
+  }, [api, confirm, dropFromFolder, handlers, invalidate, t])
 
   const restore = useCallback(
     (file: LibraryFile): void => {
       if (file.id === null) return
       const id = file.id
+      setRestoringIds((prev) => new Set(prev).add(id))
       void (async () => {
         try {
+          await settlePendingTrash(file.parent_path, file.filename)
           const restored = await api.restoreFile(id)
-          await invalidate.all()
-          toastSuccess(t('library.trash.restoredToast'))
-          handlers.onRestored?.(restored)
+          openToast(t('library.trash.restoredToast'), id)
+          // 刷新完才放开按钮：在那之前这一行还在，再点一次会报错。
+          await invalidate.changed({ folders: [TRASH_SLUG, restored.parent_path], fileId: id })
         } catch (err) {
-          toastError(t('library.toast.actionFailed'), errorMessage(err))
+          toastError(
+            t('library.trash.restoreFailed'),
+            asWriteError(err).code === 'E_INVALID_STATE'
+              ? t('library.error.restoreOccupied')
+              : describeError(err, t).message
+          )
+        } finally {
+          setRestoringIds((prev) => {
+            const next = new Set(prev)
+            next.delete(id)
+            return next
+          })
         }
       })()
     },
-    [api, handlers, invalidate, t]
+    [api, invalidate, openToast, t]
   )
 
   const saveParsedMarkdown = useCallback(
@@ -189,19 +295,26 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       if (file.id === null) return
       const id = file.id
       const dot = file.filename.lastIndexOf('.')
-      const stem = dot > 0 ? file.filename.slice(0, dot) : file.filename
+      const name = dot > 0 ? file.filename.slice(0, dot) : file.filename
       void (async () => {
         try {
-          const derived = await api.createTextFile({
-            parent_path: file.parent_path,
-            filename: t('library.preview.derivedFilename', { stem }),
-            content: markdown,
-            source: 'derived',
-            source_ref: String(id)
-          })
-          await invalidate.all()
+          const derived = await createWithFreeName(
+            (n) =>
+              n === 1
+                ? `${t('library.preview.derivedFilename', { name })}.md`
+                : `${t('library.preview.derivedFilenameN', { name, n })}.md`,
+            (filename) =>
+              api.createTextFile({
+                parent_path: file.parent_path,
+                filename,
+                content: markdown,
+                source: 'derived',
+                source_ref: String(id)
+              })
+          )
+          void invalidate.changed({ folders: [derived.parent_path] })
           if (derived.id !== null) {
-            openToast(t('library.toast.derivedSaved', { path: derived.path }), derived.id)
+            openToast(t('library.toast.derivedSaved', { name: derived.filename }), derived.id)
           }
           handlers.onDerived?.(derived)
         } catch (err) {
@@ -240,16 +353,12 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
                 <DialogTitle>
                   {confirm.kind === 'purge'
                     ? t('library.trash.deleteForeverConfirmTitle', { name: confirm.file.filename })
-                    : confirm.file.mount_id > 0
-                      ? t('library.trash.deleteConfirmTitleMount')
-                      : t('library.trash.deleteConfirmTitleLibrary')}
+                    : t('library.trash.deleteConfirmTitleMount', { name: confirm.file.filename })}
                 </DialogTitle>
                 <DialogDescription>
                   {confirm.kind === 'purge'
                     ? t('library.trash.deleteForeverConfirmBody')
-                    : confirm.file.mount_id > 0
-                      ? t('library.trash.deleteConfirmBodyMount')
-                      : t('library.trash.deleteConfirmBodyLibrary', { name: confirm.file.filename })}
+                    : t('library.trash.deleteConfirmBodyMount')}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
@@ -264,7 +373,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
                 >
                   {confirm.kind === 'purge'
                     ? t('library.trash.deleteForeverConfirm')
-                    : t('library.actions.delete')}
+                    : t('library.trash.moveToSystemTrash')}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -299,12 +408,13 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           parentPath: file.parent_path
         })
       },
-      trash: (file) => setConfirm({ kind: 'trash', file }),
+      trash,
       restore,
       purge: (file) => setConfirm({ kind: 'purge', file }),
       saveParsedMarkdown,
+      restoringIds,
       dialogs
     }),
-    [dialogs, open, restore, reveal, saveParsedMarkdown]
+    [dialogs, open, restore, restoringIds, reveal, saveParsedMarkdown, trash]
   )
 }

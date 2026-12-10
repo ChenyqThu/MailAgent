@@ -8,7 +8,7 @@
 //   ③ 我的文本不丢 —— 编辑框里还是我敲的那份，「用我的覆盖」拿新 hash 再写一次。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api } = vi.hoisted(() => ({
@@ -38,6 +38,8 @@ vi.mock('@shared/components/email/TranslatedBody', () => ({
 import i18n from '@shared/i18n'
 import { LIBRARY_VERSION_CONFLICT } from '@shared/api/library'
 import { FilePreview } from '@shared/components/library/FilePreview'
+import { useLibraryDrafts } from '@shared/state/library-drafts'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { LibraryFileActions } from '@shared/components/library/useLibraryFileActions'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 
@@ -81,6 +83,7 @@ const actions: LibraryFileActions = {
   restore: vi.fn(),
   purge: vi.fn(),
   saveParsedMarkdown: vi.fn(),
+  restoringIds: new Set(),
   dialogs: null
 }
 
@@ -115,6 +118,8 @@ async function editAndSave(): Promise<HTMLTextAreaElement> {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useLibraryDrafts.setState({ drafts: {} })
+  __resetToastStore()
   api.tree.mockResolvedValue({ folders: [], mounts: [], file_count: 0 })
 })
 
@@ -180,6 +185,94 @@ describe('markdown 保存冲突（409）', () => {
       )
     )
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit' })).toBeNull())
+    expect(screen.queryByText('File was changed')).toBeNull()
+  })
+})
+
+describe('没保存的草稿不丢', () => {
+  /** 进编辑态写下 `MINE`，不保存。 */
+  async function editWithoutSaving(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Edit' }), {
+      target: { value: MINE }
+    })
+  }
+
+  test('预览卸载再打开：标出未保存，「继续编辑」接着原来的文本', async () => {
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    await editWithoutSaving()
+    cleanup()
+
+    renderPreview()
+    expect(await screen.findByText('This file has unsaved changes')).toBeTruthy()
+    expect(screen.getByText('Unsaved changes')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect((screen.getByRole('textbox', { name: 'Edit' }) as HTMLTextAreaElement).value).toBe(MINE)
+  })
+
+  test('离开期间文件被改过：再进编辑直接进冲突界面，不会悄悄覆盖', async () => {
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    await editWithoutSaving()
+    cleanup()
+
+    api.file.mockResolvedValue(detail({ content: THEIRS, content_hash: 'newhash1111' }))
+    renderPreview()
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByText('File was changed')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('textbox', { name: 'Edit' }) as HTMLTextAreaElement).value).toBe(MINE)
+  })
+
+  test('「放弃修改」立即退出，撤销把草稿和编辑态都带回来', async () => {
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    await editWithoutSaving()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.queryByRole('textbox', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+
+    act(() => useToastStore.getState().items.at(-1)!.action!.onClick())
+    const box = (await screen.findByRole('textbox', { name: 'Edit' })) as HTMLTextAreaElement
+    expect(box.value).toBe(MINE)
+  })
+
+  test('放弃之后又写了新内容：撤销不覆盖新的那份', async () => {
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    await editWithoutSaving()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    const undo = useToastStore.getState().items.at(-1)!.action!.onClick
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit' }), { target: { value: '新的' } })
+    act(() => undo())
+    await waitFor(() => expect(useToastStore.getState().items.at(-1)?.variant).toBe('error'))
+    expect(useLibraryDrafts.getState().drafts[1]?.text).toBe('新的')
+  })
+
+  test('保存途中又敲的字留在编辑框里，接着新版本改', async () => {
+    let finish: (file: LibraryFileDetail) => void = () => undefined
+    api.file
+      .mockResolvedValueOnce(detail({}))
+      .mockResolvedValue(detail({ content: MINE, content_hash: 'newhash2222' }))
+    api.writeFile.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderPreview()
+    const box = await editAndSave()
+    fireEvent.change(box, { target: { value: `${MINE}!` } })
+    finish(detail({ content_hash: 'newhash2222' }))
+
+    await waitFor(() =>
+      expect(useLibraryDrafts.getState().drafts[1]).toEqual({
+        text: `${MINE}!`,
+        note: '',
+        baseHash: 'newhash2222'
+      })
+    )
+    expect((screen.getByRole('textbox', { name: 'Edit' }) as HTMLTextAreaElement).value).toBe(
+      `${MINE}!`
+    )
     expect(screen.queryByText('File was changed')).toBeNull()
   })
 })

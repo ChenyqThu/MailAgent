@@ -91,3 +91,36 @@ describe('资料库 i18n 的动态 key 子树', () => {
     expect(prompt as string).not.toContain('{{mention}}')
   })
 })
+
+describe('带变量的文案：传的变量名与占位符一致', () => {
+  // i18next-icu 缺变量时不报错，原样返回模板 —— 用户看到的就是字面量「{path}」。
+  // 这里的参数与调用处逐字相同。
+  const CASES: ReadonlyArray<[key: string, vars: Record<string, string | number>]> = [
+    ['library.toast.movedTo', { path: '我的文档 / 合同' }],
+    ['library.toast.derivedSaved', { name: '报价（解析版）.md' }],
+    ['library.preview.derivedFilename', { name: '报价' }],
+    ['library.preview.derivedFilenameN', { name: '报价', n: 2 }],
+    ['library.folder.tooLargeToast', { name: '录像.mov', limit: '15.0 MB' }],
+    ['library.folder.uploadingToast', { n: 3 }],
+    ['library.folder.uploadedToast', { n: 3, folder: '我的文档' }],
+    ['library.folder.openAria', { name: 'a.md' }],
+    ['library.folder.fileMenuAria', { name: 'a.md' }],
+    ['library.tree.nodeMenuAria', { name: '合同' }],
+    ['library.trash.deletedToastLibrary', { name: 'a.md' }],
+    ['library.trash.deleteConfirmTitleMount', { name: 'a.md' }],
+    ['library.history.rollbackDoneToast', { time: '2026-12-09 10:00' }],
+    ['library.tree.unmountedToast', { label: '工作区' }],
+    ['library.tree.unmountFailed', { label: '工作区' }],
+    ['library.tree.remountedToast', { label: '工作区' }]
+  ]
+
+  test.each(LOCALES)('%s', async (locale) => {
+    await i18n.changeLanguage(locale)
+    for (const [key, vars] of CASES) {
+      const text = i18n.t(key, vars)
+      expect(text, key).not.toBe(key)
+      expect(text, key).not.toContain('{')
+      for (const value of Object.values(vars)) expect(text, key).toContain(String(value))
+    }
+  })
+})

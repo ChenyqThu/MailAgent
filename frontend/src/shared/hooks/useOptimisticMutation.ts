@@ -167,6 +167,8 @@ export interface OptimisticMutationOptions<TData, TVariables> {
   optimistic: (variables: TVariables) => ReadonlyArray<CachePatch>
   /** 失败提示的标题，写清哪个动作没成功。原因和下一步由 describeError 补在第二行。 */
   errorTitle: string
+  /** 本领域特有的失败原因；返回 undefined 就用 describeError 的通用说法。 */
+  errorDetail?: (error: Error) => string | undefined
   /** 失败提示上带「重试」，点了用同样的参数再试一次。 */
   retryable?: boolean
   onSuccess?: (data: TData, variables: TVariables, context: OptimisticContext) => void
@@ -240,7 +242,7 @@ export function useOptimisticMutation<TData, TVariables = void>(
       useToastStore.getState().push({
         variant: 'error',
         title: options.errorTitle,
-        detail: describeError(error, t).message,
+        detail: options.errorDetail?.(error) ?? describeError(error, t).message,
         ttlMs: 5000,
         action: options.retryable
           ? { label: t('common.retry'), onClick: () => retryRef.current(variables) }

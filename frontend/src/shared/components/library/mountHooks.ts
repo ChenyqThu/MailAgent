@@ -9,13 +9,17 @@
 // query key 挂在 `['library']` 前缀下，`useInvalidateLibrary().all()` 一刀能带上它。
 
 import { useCallback, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 
-import type { LibraryMount } from '@shared/api/types/library'
+import type { LibraryMount, LibraryTreeResponse } from '@shared/api/types/library'
 import type { LibraryMountMode } from '@shared/libraryConstants'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { offerUndo, UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
+import { toastError, useToastStore } from '@shared/state/toast'
 
-import { useLibraryApi } from './hooks'
+import { libQk, useLibraryApi } from './hooks'
 
 export const libMountsQk = ['library', 'mounts'] as const
 
@@ -75,7 +79,20 @@ export function useMountMutations(): MountMutations {
   })
   const remove = useMutation({
     mutationFn: (mountId: number) => api.removeMount(mountId),
-    onSuccess: invalidateAll
+    onSuccess: (_removed, mountId) => {
+      // 先把它从两份列表里拿掉，不等整域刷新：那之前再点一次「移除」会报找不到。
+      qc.setQueryData<LibraryMount[]>(libMountsQk, (rows) => rows?.filter((m) => m.id !== mountId))
+      qc.setQueryData<LibraryTreeResponse>(
+        libQk.tree(),
+        (tree) =>
+          tree && {
+            ...tree,
+            folders: tree.folders.filter((f) => f.mount_id !== mountId),
+            mounts: tree.mounts.filter((m) => m.id !== mountId)
+          }
+      )
+      void invalidateAll()
+    }
   })
 
   return useMemo(
@@ -87,6 +104,63 @@ export function useMountMutations(): MountMutations {
     }),
     [add, patch, remove]
   )
+}
+
+/**
+ * 把一个挂载的文件夹从资料库移除，并给撤销。移除只是摘掉索引，重新添加同一个目录会沿用原来的
+ * 记录和文件 id，所以不用确认；代价是要重新扫描、重新解析，提示里写明。
+ *
+ * `available=false`（磁盘没接上）时重新添加必然失败，不给撤销，只说明以后怎么加回来。
+ *
+ * 撤销可能发生在发起的组件卸载之后（设置页那一行已经没了），所以直接走 api，不经过组件里的
+ * mutation。
+ */
+export function useRemoveMountWithUndo(): {
+  remove(mount: { id: number; label: string; available: boolean }): void
+  busy: boolean
+} {
+  const { t } = useTranslation()
+  const api = useLibraryApi()
+  const qc = useQueryClient()
+  const { remove: removeMount, busy } = useMountMutations()
+
+  const remove = useCallback(
+    ({ id, label, available }: { id: number; label: string; available: boolean }): void => {
+      removeMount(id).then(
+        (removed) => {
+          const title = t('library.tree.unmountedToast', { label })
+          if (!available) {
+            useToastStore.getState().push({
+              variant: 'success',
+              title,
+              detail: t('library.tree.unmountedOfflineHint'),
+              ttlMs: UNDO_WINDOW_MS
+            })
+            return
+          }
+          offerUndo({
+            title,
+            detail: t('library.tree.unmountedUndoHint'),
+            undo: async () => {
+              const { push, dismiss } = useToastStore.getState()
+              const progressId = push({ title: t('library.tree.remounting'), ttlMs: 0 })
+              try {
+                await api.addMount(removed.abs_path, removed.label, removed.mode)
+              } finally {
+                dismiss(progressId)
+              }
+            },
+            onUndone: () => void qc.invalidateQueries({ queryKey: libQk.all() }),
+            undoneTitle: t('library.tree.remountedToast', { label })
+          })
+        },
+        (err: unknown) =>
+          toastError(t('library.tree.unmountFailed', { label }), describeError(err, t).message)
+      )
+    },
+    [api, qc, removeMount, t]
+  )
+  return useMemo(() => ({ remove, busy }), [busy, remove])
 }
 
 /**

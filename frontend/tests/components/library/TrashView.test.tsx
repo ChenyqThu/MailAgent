@@ -36,6 +36,9 @@ import i18n from '@shared/i18n'
 import { FolderView } from '@shared/components/library/FolderView'
 import { useLibraryFileActions } from '@shared/components/library/useLibraryFileActions'
 import { TRASH_SLUG, TRASH_TTL_DAYS } from '@shared/libraryConstants'
+import { LIBRARY_TRASH_HIDE_SCOPE } from '@shared/components/library/fileMeta'
+import { __resetDeferredCommits, deferCommit } from '@shared/lib/deferredCommit'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { LibraryFile } from '@shared/api/types/library'
 
 await i18n.changeLanguage('en-US')
@@ -99,6 +102,8 @@ function renderTrash(): void {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetDeferredCommits()
+  __resetToastStore()
   api.tree.mockResolvedValue({ folders: [], mounts: [], file_count: 0 })
   api.folder.mockResolvedValue(page([TRASHED]))
   api.restoreFile.mockResolvedValue({ ...TRASHED, status: 'present' })
@@ -133,6 +138,46 @@ describe('P2-L4 废纸篓视图', () => {
     await screen.findByTestId('library-trash-row')
     fireEvent.click(screen.getByTestId('library-trash-restore'))
     await waitFor(() => expect(api.restoreFile).toHaveBeenCalledWith(7))
+  })
+
+  test('恢复途中按钮禁用，连点也只发一次', async () => {
+    let finish: (file: LibraryFile) => void = () => undefined
+    api.restoreFile.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderTrash()
+    await screen.findByTestId('library-trash-row')
+    fireEvent.click(screen.getByTestId('library-trash-restore'))
+    const button = screen.getByTestId('library-trash-restore') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    await waitFor(() => expect(api.restoreFile).toHaveBeenCalledTimes(1))
+
+    api.folder.mockResolvedValue(page([]))
+    finish({ ...TRASHED, status: 'present' })
+    await waitFor(() => expect(screen.queryByTestId('library-trash-row')).toBeNull())
+    expect(api.restoreFile).toHaveBeenCalledTimes(1)
+  })
+
+  test('原位置被占：说清原因，按钮放开可以再试', async () => {
+    api.restoreFile.mockRejectedValue(
+      Object.assign(new Error('occupied'), { code: 'E_INVALID_STATE' })
+    )
+    renderTrash()
+    await screen.findByTestId('library-trash-row')
+    fireEvent.click(screen.getByTestId('library-trash-restore'))
+    await waitFor(() =>
+      expect(useToastStore.getState().items.at(-1)?.detail).toBe(
+        i18n.t('library.error.restoreOccupied')
+      )
+    )
+    expect((screen.getByTestId('library-trash-restore') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test('打开废纸篓时，还在撤销窗口里的文件立即真正移进来', async () => {
+    const commit = vi.fn()
+    deferCommit({ title: 'x', hide: { scope: LIBRARY_TRASH_HIDE_SCOPE, ids: [7] }, commit })
+    renderTrash()
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('library-trash-row')).toBeTruthy()
   })
 
   test('🔴 F11 永久删除必须二次确认：点按钮不删，确认后才 purge', async () => {

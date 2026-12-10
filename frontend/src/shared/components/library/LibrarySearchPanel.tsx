@@ -34,7 +34,7 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import type { LibrarySearchLane } from '@shared/libraryConstants'
 
 import { displayName, fileTimeLabel, libraryIconTone } from './fileMeta'
-import { SEARCH_PAGE_LIMIT, useLibraryApi } from './hooks'
+import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
 import { Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
 
@@ -178,6 +178,10 @@ export function LibrarySearchResults({
     queryKeyPrefix: ['library', 'search']
   })
 
+  const addressable = useWithoutPendingTrash(
+    useMemo(() => libraryAddressableHits(search.data?.hits ?? []), [search.data])
+  )
+
   if (query.trim() === '' || search.isPending || search.data === undefined) {
     return <Skeleton rows={5} className="px-4 py-3" width="2/3" />
   }
@@ -192,8 +196,7 @@ export function LibrarySearchResults({
     )
   }
 
-  const { hits, warnings, semantic } = search.data
-  const addressable = libraryAddressableHits(hits)
+  const { warnings, semantic } = search.data
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
       {search.isEnhancing ? (

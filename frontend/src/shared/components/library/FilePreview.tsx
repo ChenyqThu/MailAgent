@@ -32,6 +32,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
+import { useLibraryDraft } from '@shared/state/library-drafts'
 
 import {
   deleteActionLabelKey,
@@ -65,10 +66,12 @@ function isNonInlineKind(file: Pick<LibraryFile, 'kind' | 'mime'>): boolean {
 function StatusBanner({
   file,
   mountUnavailable,
+  restoring,
   onRestore
 }: {
   file: LibraryFileDetail
   mountUnavailable: boolean
+  restoring: boolean
   onRestore(): void
 }): ReactElement | null {
   const { t } = useTranslation()
@@ -100,9 +103,9 @@ function StatusBanner({
             </span>
           </Notice>
         </div>
-        <Button size="sm" variant="secondary" onClick={onRestore}>
+        <Button size="sm" variant="secondary" disabled={restoring} onClick={onRestore}>
           <RotateCcw size={13} aria-hidden />
-          {t('library.trash.restoreAction')}
+          {t(restoring ? 'library.trash.restoring' : 'library.trash.restoreAction')}
         </Button>
       </div>
     )
@@ -118,6 +121,8 @@ interface ActionSpec {
   primary?: boolean
   danger?: boolean
   disabled?: boolean
+  /** 开关型动作的当前状态。 */
+  pressed?: boolean
 }
 
 function FileHeader({
@@ -134,6 +139,7 @@ function FileHeader({
   onChat(): void
 }): ReactElement {
   const { t } = useTranslation()
+  const unsaved = useLibraryDraft(file.id) !== undefined
   const tone = libraryIconTone(file)
   const I = tone.Icon
   return (
@@ -172,6 +178,7 @@ function FileHeader({
             <SourcePill file={file} />
             <TextStatusPill file={file} />
             <FileStatusPill file={file} />
+            {unsaved ? <Pill tone="warn">{t('library.preview.unsavedPill')}</Pill> : null}
           </div>
           <div className="mt-1 truncate font-mono text-micro text-ink-fg-3" title={file.path}>
             {file.path}
@@ -183,6 +190,7 @@ function FileHeader({
               key={a.id}
               size="sm"
               disabled={a.disabled}
+              aria-pressed={a.pressed}
               variant={a.primary ? 'default' : a.danger ? 'ghost' : 'secondary'}
               onClick={a.onClick}
               className={a.danger ? 'text-fail hover:bg-fail/10 hover:text-fail' : undefined}
@@ -268,14 +276,16 @@ export function FilePreview({
   const mountUnavailable = mount !== null && mount.status !== 'ok'
   const readonly = projection || mountUnavailable || (mount !== null && mount.mode === 'ro')
   const present = file.status === 'present'
+  const canEdit = file.kind === 'markdown' && !readonly && present
   const app = openWithApp(file)
   const parsedMarkdown = text.data?.markdown ?? null
 
   const specs: ActionSpec[] = []
-  if (file.kind === 'markdown' && !readonly && present) {
+  if (canEdit) {
     specs.push({
       id: 'edit',
-      label: t('library.actions.edit'),
+      label: t(mode === 'edit' ? 'library.preview.hideEditor' : 'library.actions.edit'),
+      pressed: mode === 'edit',
       icon: <Pencil size={13} aria-hidden />,
       primary: mode === 'read',
       onClick: () => setMode(mode === 'edit' ? 'read' : 'edit')
@@ -352,6 +362,7 @@ export function FilePreview({
       <StatusBanner
         file={file}
         mountUnavailable={mountUnavailable}
+        restoring={file.id !== null && actions.restoringIds.has(file.id)}
         onRestore={() => actions.restore(file)}
       />
       {/* dogfood 0903 第 2 件：这份资料与邮件 / 会话 / 原文件 / 事项的关联（design §9.2 的
@@ -364,7 +375,12 @@ export function FilePreview({
             {t('library.preview.noInline')}
           </div>
         ) : file.kind === 'markdown' ? (
-          <MarkdownEditor file={file} mode={readonly ? 'read' : mode} onModeChange={setMode} />
+          <MarkdownEditor
+            file={file}
+            mode={canEdit ? mode : 'read'}
+            readonly={!canEdit}
+            onModeChange={setMode}
+          />
         ) : file.kind === 'html' ? (
           <HtmlPreview file={file} />
         ) : file.kind === 'image' ? (

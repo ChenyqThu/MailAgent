@@ -1,24 +1,32 @@
 // markdown 三态（design §2.4 / §4；mockup C2）：只读（Streamdown，F1 剥 frontmatter 渲成文件头元信息）
-// → 编辑（textarea + 变更说明 + 保存 / 取消，抄 StandingDocsSection）→ 保存冲突（409）。
+// → 编辑（textarea + 变更说明 + 保存 / 放弃修改）→ 保存冲突（409）。
+//
+// 没保存的文本不在组件里，在 `state/library-drafts`：换文件、返回、挂载切成只读（F5）、应用重启，
+// 草稿都还在，下次进编辑态接着改。只有保存成功和「放弃修改」会清掉它，后者可以撤销。
 //
 // 保存走 CAS：`PUT /library/file/{id}` 带打开时读到的 `content_hash`。撞 409 三件事：
 // 提示「已被改动」、显示当前版本（🔴 靠重拉 `GET /library/file/{id}`，409 body 到不了 UI）、
 // 保留我的文本不丢。「用我的覆盖」= 拿当前版本的 hash 再写一次；「放弃」= 回到当前版本。
 
-import { useCallback, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
 
 import { isLibraryVersionConflict } from '@shared/api/library'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
+import { cn } from '@shared/lib/cn'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
+import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { stripFrontmatter, type FrontmatterMeta } from './fileMeta'
-import { useInvalidateLibrary, useLibraryApi, useRefetchDetail } from './hooks'
-import { Pill } from './parts'
+import { libQk, useInvalidateLibrary, useLibraryApi, useRefetchDetail } from './hooks'
+import { Notice, Pill } from './parts'
 
 export type MarkdownMode = 'read' | 'edit'
 
@@ -41,71 +49,103 @@ export function FrontmatterLine({ meta }: { meta: FrontmatterMeta | null }): Rea
   )
 }
 
+/** 这次撤销没做成：放弃之后用户又在同一个文件里写了新的内容，恢复会盖掉它。 */
+class NewerDraftError extends Error {}
+
 interface Props {
   file: LibraryFileDetail
   mode: MarkdownMode
+  /** 现在不能写（只读挂载、挂载不可用、投影行）：草稿留着，但不给「继续编辑」。 */
+  readonly: boolean
   onModeChange(next: MarkdownMode): void
 }
 
-export function MarkdownEditor({ file, mode, onModeChange }: Props): ReactElement {
+export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): ReactElement {
   const { t } = useTranslation()
   const api = useLibraryApi()
+  const qc = useQueryClient()
   const invalidate = useInvalidateLibrary()
   const refetchDetail = useRefetchDetail()
   const content = file.content ?? ''
-  const [text, setText] = useState(content)
-  const [note, setNote] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [conflict, setConflict] = useState<LibraryFileDetail | null>(null)
+  const draft = useLibraryDraft(file.id)
+  const text = draft?.text ?? content
+  const note = draft?.note ?? ''
+  const [saving, setSaving] = useState<'save' | 'overwrite' | null>(null)
 
-  // F5（owner 09-02 拍板）「不丢」：挂载根切只读时正在编辑的文件降级为只读，**未保存文本不丢**。
-  // 判据是「上一次是怎么离开编辑态的」：
-  //   · 用户自己离开（取消 / 保存成功 / 放弃冲突，都经 `leaveEdit`）→ 回到编辑态按磁盘正文重新起草
-  //     （「取消 = 丢弃草稿」的语义就在这里）；
-  //   · 被 readonly 压出去（mode prop 自己从 edit 变 read，没人经过 `leaveEdit`）→ 切回可写时
-  //     **跳过** reseed，草稿原样留在编辑框里。
-  // 🔴 不要改成「content 没变就不 seed」—— 那会连带把取消的丢弃语义一起改掉。
-  // 头部那枚「编辑」按钮再点一次也属于后者（它是显示开关，不是取消）：草稿留着。
-  const [userLeftEdit, setUserLeftEdit] = useState(true)
-  const leaveEdit = useCallback((): void => {
-    setUserLeftEdit(true)
-    onModeChange('read')
-  }, [onModeChange])
+  // 草稿是照着旧版本起的，文件已经变了 —— 保存时撞 409、应用重启后恢复草稿、编辑期间被别处改动，
+  // 三种来路都落在这里。普通保存的途中不算：那时的「变了」就是自己刚写进去的。
+  const conflicted =
+    draft !== undefined && draft.baseHash !== file.content_hash && saving !== 'save'
 
-  // 进编辑态时从当前正文起草；只读态下正文更新（别处保存 / 外部改动）也跟着刷。
-  const [seeded, setSeeded] = useState<{ hash: string | null; mode: MarkdownMode }>({
-    hash: file.content_hash,
-    mode
-  })
-  if (seeded.mode !== mode || seeded.hash !== file.content_hash) {
-    setSeeded({ hash: file.content_hash, mode })
-    if (mode === 'edit' && seeded.mode !== 'edit' && userLeftEdit) {
-      // 刚进编辑态：草稿 = 磁盘原文（含 frontmatter，用户编辑的是真文件）。
-      setText(content)
-      setNote('')
-      setConflict(null)
-      setUserLeftEdit(false)
+  function edit(patch: { text?: string; note?: string }): void {
+    if (file.id === null) return
+    const next = {
+      text: patch.text ?? text,
+      note: patch.note ?? note,
+      baseHash: draft?.baseHash ?? file.content_hash
     }
+    const unchanged =
+      next.text === content && next.note === '' && next.baseHash === file.content_hash
+    const { set, clear } = useLibraryDrafts.getState()
+    if (unchanged) clear(file.id)
+    else set(file.id, next)
+  }
+
+  function discard(): void {
+    onModeChange('read')
+    if (file.id === null || draft === undefined) return
+    const id = file.id
+    useLibraryDrafts.getState().clear(id)
+    offerUndo({
+      title: t('library.preview.discardedToast'),
+      undo: () => {
+        const { drafts, set } = useLibraryDrafts.getState()
+        if (drafts[id] !== undefined) throw new NewerDraftError()
+        set(id, draft)
+        onModeChange('edit')
+      },
+      onUndoError: (err) =>
+        toastError(
+          t('undo.failed'),
+          err instanceof NewerDraftError
+            ? t('library.preview.discardUndoBlocked')
+            : describeError(err, t).message
+        )
+    })
   }
 
   async function write(expectedHash: string | null): Promise<void> {
-    if (file.id === null) return
-    setSaving(true)
+    if (file.id === null || draft === undefined) return
+    const id = file.id
+    setSaving(conflicted ? 'overwrite' : 'save')
     try {
-      await api.writeFile(file.id, {
-        content: text,
+      const saved = await api.writeFile(id, {
+        content: draft.text,
         expected_hash: expectedHash,
-        change_note: note.trim() === '' ? undefined : note.trim()
+        change_note: draft.note.trim() === '' ? undefined : draft.note.trim()
       })
-      await invalidate.file({ id: file.id })
-      setConflict(null)
-      leaveEdit()
+      qc.setQueryData<LibraryFileDetail>(
+        libQk.file({ id }),
+        (current) => current && { ...current, ...saved, content: draft.text }
+      )
+      // react-query 到下一个宏任务才把新正文通知给组件。先清草稿的话，编辑框会用旧正文闪一帧。
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const { drafts, set, clear } = useLibraryDrafts.getState()
+      const latest = drafts[id]
+      if (latest !== undefined && latest.text !== draft.text) {
+        // 保存途中又敲了字：这部分还没存，留在编辑框里接着改。
+        set(id, { text: latest.text, note: '', baseHash: saved.content_hash })
+      } else {
+        clear(id)
+        onModeChange('read')
+      }
+      void invalidate.changed({ folders: [file.parent_path], fileId: id })
       toastSuccess(t('library.preview.savedToast'))
     } catch (err) {
       if (isLibraryVersionConflict(err)) {
-        // 我的文本原样留在编辑框；并排显示磁盘上的当前版本。
+        // 重拉之后 `content_hash` 变了，`conflicted` 随之成立；我的文本原样留在草稿里。
         try {
-          setConflict(await refetchDetail({ id: file.id }))
+          await refetchDetail({ id })
         } catch (refetchErr) {
           toastError(t('library.preview.saveFailedToast'), errorMessage(refetchErr))
         }
@@ -113,7 +153,7 @@ export function MarkdownEditor({ file, mode, onModeChange }: Props): ReactElemen
         toastError(t('library.preview.saveFailedToast'), errorMessage(err))
       }
     } finally {
-      setSaving(false)
+      setSaving(null)
     }
   }
 
@@ -121,6 +161,18 @@ export function MarkdownEditor({ file, mode, onModeChange }: Props): ReactElemen
     const { body, meta } = stripFrontmatter(content)
     return (
       <div className="px-5 py-4">
+        {draft !== undefined ? (
+          <Notice tone="warn" className="mb-3">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              {t('library.preview.unsavedNotice')}
+              {readonly ? null : (
+                <Button size="sm" variant="secondary" onClick={() => onModeChange('edit')}>
+                  {t('library.preview.resumeEdit')}
+                </Button>
+              )}
+            </span>
+          </Notice>
+        ) : null}
         <FrontmatterLine meta={meta} />
         {body.trim() === '' ? (
           <div className="text-meta text-ink-fg-3">{t('library.preview.noContent')}</div>
@@ -131,89 +183,90 @@ export function MarkdownEditor({ file, mode, onModeChange }: Props): ReactElemen
     )
   }
 
-  const editor = (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        spellCheck={false}
-        aria-label={t('library.actions.edit')}
-        className="min-h-[260px] flex-1 resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-aux leading-6 text-ink-fg outline-none transition-colors duration-fast focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
-      />
-      <div className="flex items-center gap-2">
-        <input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder={t('library.history.changeNotePlaceholder')}
-          aria-label={t('library.history.changeNoteLabel')}
-          className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus-visible:border-coral/60"
-        />
-        <Button size="sm" variant="ghost" disabled={saving} onClick={leaveEdit}>
-          {t('library.actions.cancel')}
-        </Button>
-        <Button size="sm" disabled={saving} onClick={() => void write(file.content_hash)}>
-          {t('library.actions.save')}
-        </Button>
-      </div>
-    </div>
-  )
-
-  if (conflict === null) {
-    return <div className="flex min-h-0 flex-1 flex-col px-5 py-4">{editor}</div>
-  }
-
-  const current = stripFrontmatter(conflict.content ?? '')
+  const current = conflicted ? stripFrontmatter(content) : null
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
-      <div
-        role="alert"
-        className="rounded-[var(--r-card)] border border-warn/35 bg-warn/[0.07] px-3 py-2"
-      >
-        <div className="flex items-center gap-1.5 text-aux font-medium text-warn">
-          <TriangleAlert size={14} strokeWidth={2} aria-hidden />
-          {t('library.preview.conflictTitle')}
+      {current !== null ? (
+        <div
+          role="alert"
+          className="rounded-[var(--r-card)] border border-warn/35 bg-warn/[0.07] px-3 py-2"
+        >
+          <div className="flex items-center gap-1.5 text-aux font-medium text-warn">
+            <TriangleAlert size={14} strokeWidth={2} aria-hidden />
+            {t('library.preview.conflictTitle')}
+          </div>
+          <p className="mt-1 text-meta leading-relaxed text-ink-fg-1">
+            {t('library.preview.conflictBody')}
+          </p>
+          <p className="mt-0.5 font-mono text-micro text-ink-fg-3">
+            expected_hash {shortHash(draft?.baseHash ?? null)} → {shortHash(file.content_hash)}
+          </p>
+          <div className="mt-2 flex items-center gap-1.5">
+            <Button
+              size="sm"
+              disabled={saving !== null}
+              onClick={() => void write(file.content_hash)}
+            >
+              {t('library.preview.conflictKeepMine')}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={saving !== null} onClick={discard}>
+              {t('library.preview.conflictDiscard')}
+            </Button>
+          </div>
         </div>
-        <p className="mt-1 text-meta leading-relaxed text-ink-fg-1">{t('library.preview.conflictBody')}</p>
-        <p className="mt-0.5 font-mono text-micro text-ink-fg-3">
-          expected_hash {shortHash(file.content_hash)} → {shortHash(conflict.content_hash)}
-        </p>
-        <div className="mt-2 flex items-center gap-1.5">
-          <Button size="sm" disabled={saving} onClick={() => void write(conflict.content_hash)}>
-            {t('library.preview.conflictKeepMine')}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={saving}
-            onClick={() => {
-              setText(conflict.content ?? '')
-              setConflict(null)
-              leaveEdit()
-            }}
-          >
-            {t('library.preview.conflictDiscard')}
-          </Button>
-        </div>
-      </div>
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+      ) : null}
+      {/* 有没有冲突，编辑框都在同一个位置上：冲突可能在打字途中出现，换位置会重建输入框、丢焦点。 */}
+      <div className={cn('grid min-h-0 flex-1 gap-3', current !== null && 'grid-cols-2')}>
         <div className="flex min-h-0 flex-col">
-          <div className="mb-1 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
-            {t('library.preview.mineUnsaved')}
+          {current !== null ? (
+            <div className="mb-1 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
+              {t('library.preview.mineUnsaved')}
+            </div>
+          ) : null}
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <textarea
+              autoFocus
+              value={text}
+              onChange={(e) => edit({ text: e.target.value })}
+              spellCheck={false}
+              aria-label={t('library.actions.edit')}
+              className="min-h-[260px] flex-1 resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-aux leading-6 text-ink-fg outline-none transition-colors duration-fast focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
+            />
+            <div className="flex items-center gap-2">
+              <input
+                value={note}
+                onChange={(e) => edit({ note: e.target.value })}
+                placeholder={t('library.history.changeNotePlaceholder')}
+                aria-label={t('library.history.changeNoteLabel')}
+                className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus-visible:border-coral/60"
+              />
+              <Button size="sm" variant="ghost" disabled={saving !== null} onClick={discard}>
+                {t('library.preview.discardEdit')}
+              </Button>
+              <Button
+                size="sm"
+                disabled={saving !== null || draft === undefined || conflicted}
+                onClick={() => void write(file.content_hash)}
+              >
+                {t('library.actions.save')}
+              </Button>
+            </div>
           </div>
-          {editor}
         </div>
-        <div className="flex min-h-0 flex-col">
-          <div className="mb-1 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
-            {t('library.preview.currentVersion')}
+        {current !== null ? (
+          <div className="flex min-h-0 flex-col">
+            <div className="mb-1 font-mono text-micro uppercase tracking-widest text-ink-fg-3">
+              {t('library.preview.currentVersion')}
+            </div>
+            <div
+              data-testid="library-conflict-current"
+              className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 scrollbar-thin"
+            >
+              <FrontmatterLine meta={current.meta} />
+              <TranslatedBody text={current.body} />
+            </div>
           </div>
-          <div
-            data-testid="library-conflict-current"
-            className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 scrollbar-thin"
-          >
-            <FrontmatterLine meta={current.meta} />
-            <TranslatedBody text={current.body} />
-          </div>
-        </div>
+        ) : null}
       </div>
     </div>
   )

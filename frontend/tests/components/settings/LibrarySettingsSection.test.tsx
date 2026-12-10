@@ -109,14 +109,14 @@ describe('挂载列表 = 绝对路径的唯一露出点', () => {
     expect(screen.getByText(/absolute path is shown only here/i)).toBeTruthy()
   })
 
-  test('不可用的挂载灰示原因，「在访达中显示」禁用，但仍能卸载', async () => {
+  test('不可用的挂载灰示原因，「在访达中显示」禁用，但仍能移除', async () => {
     api.mounts.mockResolvedValue([mountRow({ status: 'unavailable' })])
     api.removeMount.mockResolvedValue(mountRow({ status: 'unmounted' }))
     renderSection()
 
     expect(await screen.findByText(/external volume was unplugged/i)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reveal in Finder' })).toHaveProperty('disabled', true)
-    fireEvent.click(screen.getByRole('button', { name: 'Unmount' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from Library' }))
     await waitFor(() => expect(api.removeMount).toHaveBeenCalledWith(7))
   })
 })

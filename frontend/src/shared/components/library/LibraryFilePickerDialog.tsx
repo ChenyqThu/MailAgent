@@ -37,7 +37,12 @@ import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 
 import { displayName, libraryIconTone, refKey, refOf, rootLabelKey } from './fileMeta'
-import { useLibraryFolderPages, useLibrarySearchQuery, useLibraryTreeQuery } from './hooks'
+import {
+  useLibraryFolderPages,
+  useLibrarySearchQuery,
+  useLibraryTreeQuery,
+  useWithoutPendingTrash
+} from './hooks'
 import { Notice } from './parts'
 import {
   BUILT_IN_ROOT_SLUGS,
@@ -117,7 +122,9 @@ function FolderFiles({
 }): ReactElement {
   const { t } = useTranslation()
   const pages = useLibraryFolderPages(folder, PICKER_SORT)
-  const files = useMemo(() => (pages.data?.pages ?? []).flatMap((page) => page.files), [pages.data])
+  const files = useWithoutPendingTrash(
+    useMemo(() => (pages.data?.pages ?? []).flatMap((page) => page.files), [pages.data])
+  )
 
   if (pages.isPending) return <Skeleton rows={4} className="p-1" width="2/3" />
   if (pages.isError) {
@@ -175,6 +182,9 @@ function SearchFiles({
 }): ReactElement | null {
   const { t } = useTranslation()
   const search = useLibrarySearchQuery(query, 'hybrid')
+  const hits = useWithoutPendingTrash(
+    useMemo(() => libraryAddressableHits(search.data?.hits ?? []), [search.data])
+  )
 
   // 空 query 不发请求（hook 的 `enabled`）—— 此时 isPending 恒真，画骨架会是永久骨架。
   if (query.trim() === '') return null
@@ -188,7 +198,6 @@ function SearchFiles({
     )
   }
 
-  const hits = libraryAddressableHits(search.data.hits)
   return (
     <div className="space-y-1">
       <LibrarySearchWarnings warnings={search.data.warnings} className="px-1 py-1" />

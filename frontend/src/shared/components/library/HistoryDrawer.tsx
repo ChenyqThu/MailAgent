@@ -1,4 +1,4 @@
-// 历史抽屉（design §4；mockup C9）：版本列表 + 单条快照查看 + 回滚（二次确认 / 409 态）。
+// 历史抽屉（design §4；mockup C9）：版本列表 + 单条快照查看 + 回滚（直接执行、可撤销 / 409 态）。
 //
 // 三条服务端语义，UI 措辞与分支全靠它们，别按直觉改：
 //   · 列表是**新 → 旧**，且**不带快照正文**（只有 `snapshot_bytes`）—— 展开某一行才去
@@ -13,9 +13,9 @@
 // change_note（它是打开时对账补记的外部改动，mockup F8：这是用户唯一一次被告知我们做了
 // 尽力而为的对账），占位文案必须把这件事说出来。
 
-import { useCallback, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Clock3, Info, RotateCcw, X } from 'lucide-react'
+import { Clock3, RotateCcw, X } from 'lucide-react'
 
 import type { LibraryFile, LibraryHistoryEntry } from '@shared/api/types/library'
 import { isLibraryVersionConflict } from '@shared/api/library'
@@ -24,6 +24,8 @@ import { Drawer } from '@shared/components/ui/drawer'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { formatFileSize } from '@shared/format'
 import { HISTORY_MAX_PER_FILE, HISTORY_MAX_TOTAL_BYTES } from '@shared/libraryConstants'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
@@ -32,9 +34,13 @@ import {
   useInvalidateLibrary,
   useLibraryApi,
   useLibraryHistoryQuery,
-  useLibraryHistorySnapshotQuery
+  useLibraryHistorySnapshotQuery,
+  useRefetchDetail
 } from './hooks'
 import { Notice, Pill } from './parts'
+
+/** 回滚之后文件又被改过：这时撤销会盖掉那次改动。 */
+class ChangedSinceRollbackError extends Error {}
 
 interface Props {
   open: boolean
@@ -78,41 +84,68 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
   const { t } = useTranslation()
   const api = useLibraryApi()
   const invalidate = useInvalidateLibrary()
+  const refetchDetail = useRefetchDetail()
   const history = useLibraryHistoryQuery(file.id, open)
   const [snapshotId, setSnapshotId] = useState<number | null>(null)
-  const [confirmId, setConfirmId] = useState<number | null>(null)
   /** 撞了 409 的那一条 —— 只有它显示冲突条与「重试」。 */
   const [conflictId, setConflictId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const runRollback = useCallback(
-    async (historyId: number): Promise<void> => {
-      if (file.id === null) return
-      setBusy(true)
-      try {
-        await api.rollback(file.id, historyId)
-        setConfirmId(null)
-        setConflictId(null)
-        await invalidate.all()
-        toastSuccess(t('library.history.rollbackDoneToast'))
-      } catch (err) {
-        if (isLibraryVersionConflict(err)) {
-          // 文件在应用之外被改过 ⇒ 服务端拿到的当前 hash 与它自己读到的对不上。重拉一遍
-          // （预览面 / 历史列表都要跟着变），再让用户决定要不要用新版本再回滚一次。
-          setConfirmId(null)
-          setConflictId(historyId)
-          await invalidate.all()
-        } else {
-          toastError(t('library.toast.actionFailed'), errorMessage(err))
-        }
-      } finally {
-        setBusy(false)
-      }
-    },
-    [api, file.id, invalidate, t]
-  )
-
   const entries: readonly LibraryHistoryEntry[] = history.data ?? []
+
+  const runRollback = async (entry: LibraryHistoryEntry): Promise<void> => {
+    if (file.id === null) return
+    const id = file.id
+    // 回滚前的正文 = 历史里最新那条，前提是它确实就是磁盘上的当前版本。
+    const head = entries[0]
+    const undoTo = head !== undefined && head.new_hash === file.content_hash ? head.id : null
+    setBusy(true)
+    try {
+      const rolledBack = await api.rollback(id, entry.id)
+      setConflictId(null)
+      const title = t('library.history.rollbackDoneToast', {
+        time: formatShortTime(entry.created_at)
+      })
+      if (undoTo === null) toastSuccess(title)
+      else offerRollbackUndo(id, undoTo, rolledBack.content_hash, title)
+      // 刷新完才放开按钮：在那之前列表与当前版本对不上，接着回滚会记错撤销的落点。
+      await invalidate.changed({ folders: [file.parent_path], fileId: id })
+    } catch (err) {
+      if (isLibraryVersionConflict(err)) {
+        // 文件在应用之外被改过 ⇒ 服务端拿到的当前 hash 与它自己读到的对不上。重拉一遍
+        // （预览面 / 历史列表都要跟着变），再让用户决定要不要用新版本再回滚一次。
+        setConflictId(entry.id)
+        await invalidate.changed({ folders: [file.parent_path], fileId: id })
+      } else {
+        toastError(t('library.toast.actionFailed'), errorMessage(err))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 撤销 = 再滚回去。rollback 接口不收客户端的 hash，中途别人改过它也照写，所以先自己比一遍。 */
+  const offerRollbackUndo = (
+    id: number,
+    historyId: number,
+    expectedHash: string | null,
+    title: string
+  ): void => {
+    offerUndo({
+      title,
+      undo: async () => {
+        const current = await refetchDetail({ id })
+        if (current.content_hash !== expectedHash) throw new ChangedSinceRollbackError()
+        await api.rollback(id, historyId)
+      },
+      onUndone: () => void invalidate.changed({ folders: [file.parent_path], fileId: id }),
+      onUndoError: (err) => {
+        if (err instanceof ChangedSinceRollbackError || isLibraryVersionConflict(err)) {
+          toastError(t('library.history.undoConflict'))
+        } else toastError(t('undo.failed'), describeError(err, t).message)
+      }
+    })
+  }
 
   const changedByLabel = (who: string): string => {
     if (who === 'user') return t('library.history.changedByUser')
@@ -215,7 +248,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
                           data-testid="library-history-rollback"
                           onClick={() => {
                             setConflictId(null)
-                            setConfirmId(entry.id)
+                            void runRollback(entry)
                           }}
                         >
                           <RotateCcw size={13} aria-hidden />
@@ -242,32 +275,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
           )}
         </div>
 
-        {confirmId !== null ? (
-          <div
-            data-testid="library-history-confirm"
-            className="shrink-0 border-t border-ink-border bg-ink-2 px-4 py-3"
-          >
-            <div className="flex items-start gap-2">
-              <Info size={14} className="mt-0.5 shrink-0 text-info" aria-hidden />
-              <div className="min-w-0 flex-1 text-meta leading-relaxed text-ink-fg-1">
-                {t('library.history.rollbackConfirmBody')}
-              </div>
-            </div>
-            <div className="mt-2 flex justify-end gap-1.5">
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmId(null)}>
-                {t('library.actions.cancel')}
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy}
-                data-testid="library-history-confirm-ok"
-                onClick={() => void runRollback(confirmId)}
-              >
-                {t('library.actions.confirm')}
-              </Button>
-            </div>
-          </div>
-        ) : conflictId !== null ? (
+        {conflictId !== null ? (
           <div
             data-testid="library-history-conflict"
             className="shrink-0 border-t border-ink-border bg-ink-2 px-4 py-3"
@@ -284,7 +292,10 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
                 size="sm"
                 disabled={busy}
                 data-testid="library-history-retry"
-                onClick={() => void runRollback(conflictId)}
+                onClick={() => {
+                  const entry = entries.find((e) => e.id === conflictId)
+                  if (entry) void runRollback(entry)
+                }}
               >
                 {t('library.actions.retry')}
               </Button>

@@ -39,6 +39,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '@shared/i18n'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { LibraryTreePanel } from '@shared/components/library/LibraryTreePanel'
 import type { LibraryMountSummary, LibraryTreeResponse } from '@shared/api/types/library'
 
@@ -104,6 +105,7 @@ async function openMountMenu(): Promise<string[]> {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetToastStore()
   api.tree.mockResolvedValue(tree([mount()]))
   api.patchMount.mockResolvedValue({})
   api.removeMount.mockResolvedValue({})
@@ -112,13 +114,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('挂载根节点菜单', () => {
-  test('可写挂载根给出改名 / 切只读 / 访达 / 卸载四项', async () => {
+  test('可写挂载根给出改名 / 切只读 / 访达 / 移除四项', async () => {
     renderTree()
     expect(await openMountMenu()).toEqual([
       'Rename label',
       'Set to read-only',
       'Reveal in Finder',
-      'Unmount'
+      'Remove from Library'
     ])
   })
 
@@ -128,43 +130,78 @@ describe('挂载根节点菜单', () => {
     expect(await openMountMenu()).toContain('Set to writable')
   })
 
-  test('不可用的挂载根只剩「卸载」，但那一项必须还在（否则这根摘不掉）', async () => {
+  test('不可用的挂载根只剩「从资料库移除」，但那一项必须还在（否则这根摘不掉）', async () => {
     api.tree.mockResolvedValue(tree([mount({ status: 'unavailable' })]))
     renderTree()
-    expect(await openMountMenu()).toEqual(['Unmount'])
+    expect(await openMountMenu()).toEqual(['Remove from Library'])
   })
 })
 
-describe('卸载语义（F5：不删行、不动磁盘）', () => {
-  test('确认文案讲的是「磁盘上的文件一个都不动」，不是「只删索引」', async () => {
+describe('节点菜单的说明', () => {
+  test('「从资料库移除」下面写明磁盘上的文件不动', async () => {
     renderTree()
     await openMountMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unmount' }))
-
-    const body = await screen.findByText(/Nothing on disk is touched/i)
-    expect(body.textContent).toMatch(/gray out instead of breaking/i)
-    expect(body.textContent).not.toMatch(/index only|only the index/i)
+    expect(screen.getByText(i18n.t('library.tree.menu.unmountHint'))).toBeTruthy()
   })
 
-  test('确认后只发 removeMount，一个文件端点都不碰', async () => {
+  test('内置根的菜单用界面上的名字，读屏器不会念出内部代号', async () => {
+    renderTree()
+    fireEvent.contextMenu((await screen.findByText('My docs')).closest('button') as HTMLElement)
+    expect((await screen.findByRole('menu')).getAttribute('aria-label')).toContain('My docs')
+  })
+})
+
+describe('从资料库移除（F5：不删行、不动磁盘）', () => {
+  const REMOVED = { id: 7, abs_path: ABS_PATH, label: '工作区', mode: 'rw', status: 'unmounted' }
+  const lastToast = () => useToastStore.getState().items.at(-1)
+
+  async function removeFromMenu(): Promise<void> {
     renderTree()
     await openMountMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unmount' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Unmount' }))
-
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from Library' }))
     await waitFor(() => expect(api.removeMount).toHaveBeenCalledWith(7))
+  }
+
+  test('不弹确认，只发 removeMount，一个文件端点都不碰', async () => {
+    api.removeMount.mockResolvedValue(REMOVED)
+    await removeFromMenu()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(api.trashFile).not.toHaveBeenCalled()
     expect(api.moveFile).not.toHaveBeenCalled()
   })
 
-  test('取消 = 什么都不发', async () => {
-    renderTree()
-    await openMountMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unmount' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+  test('撤销 = 用原来的路径、标签和权限重新添加', async () => {
+    api.removeMount.mockResolvedValue(REMOVED)
+    await removeFromMenu()
+    await waitFor(() => expect(lastToast()?.action?.kind).toBe('undo'))
+    expect(lastToast()?.title).toContain('工作区')
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Unmount' })).toBeNull())
-    expect(api.removeMount).not.toHaveBeenCalled()
+    lastToast()!.action!.onClick()
+    await waitFor(() => expect(api.addMount).toHaveBeenCalledWith(ABS_PATH, '工作区', 'rw'))
+  })
+
+  test('磁盘没接上时不给撤销，说明以后怎么加回来', async () => {
+    api.tree.mockResolvedValue(tree([mount({ status: 'unavailable' })]))
+    api.removeMount.mockResolvedValue(REMOVED)
+    await removeFromMenu()
+    await waitFor(() => expect(lastToast()?.variant).toBe('success'))
+    expect(lastToast()?.action).toBeUndefined()
+    expect(lastToast()?.detail).toMatch(/Add folder/)
+  })
+
+  test('移除失败时说清没成', async () => {
+    api.removeMount.mockRejectedValue(new Error('boom'))
+    await removeFromMenu()
+    await waitFor(() => expect(lastToast()?.variant).toBe('error'))
+    expect(lastToast()?.title).toContain('工作区')
+    expect(screen.getByText('@工作区')).toBeTruthy()
+  })
+
+  test('不可用的原因挂在整行上，读屏器念得到', async () => {
+    api.tree.mockResolvedValue(tree([mount({ status: 'unavailable' })]))
+    renderTree()
+    const row = (await screen.findByText('@工作区')).closest('button')!
+    expect(row.getAttribute('aria-description')).toMatch(/unavailable/i)
   })
 })
 
@@ -175,7 +212,7 @@ describe('切只读（F5：不拒切）', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Set to read-only' }))
 
     await waitFor(() => expect(api.patchMount).toHaveBeenCalledWith(7, { mode: 'ro' }))
-    // 中间没有任何确认对话框 —— 唯一的 dialog 角色只会来自卸载确认 / 改名。
+    // 中间没有任何确认对话框 —— 唯一的 dialog 角色只会来自改名。
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

@@ -378,7 +378,7 @@ export function createLibraryApi(baseUrl: string): LibraryApi {
     },
 
     trashFile(fileId: number): Promise<LibraryFile> {
-      return request(baseUrl, 'DELETE', `/library/file/${fileId}`)
+      return request(baseUrl, 'DELETE', `/library/file/${fileId}`, { keepalive: true })
     },
 
     purgeFile(fileId: number): Promise<LibraryFile> {

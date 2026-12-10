@@ -10,7 +10,7 @@
 // 文案同样在菜单层就分开（F12）：挂载区那条是「移到系统废纸篓」，别让用户以为进的是库内废纸篓。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api, trashLibraryTarget } = vi.hoisted(() => ({
@@ -47,6 +47,13 @@ vi.mock('@shared/components/email/TranslatedBody', () => ({
 import i18n from '@shared/i18n'
 import { FilePreview } from '@shared/components/library/FilePreview'
 import { useLibraryFileActions } from '@shared/components/library/useLibraryFileActions'
+import { LIBRARY_TRASH_HIDE_SCOPE } from '@shared/components/library/fileMeta'
+import {
+  __resetDeferredCommits,
+  flushDeferredCommits,
+  isDeferredHidden
+} from '@shared/lib/deferredCommit'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 
 await i18n.changeLanguage('en-US')
@@ -94,8 +101,19 @@ function treeWithMount() {
   }
 }
 
+const handlers = { onTrashed: vi.fn(), onRestored: vi.fn() }
+
+/** 确认框写明是哪个文件，按钮说的也是「移到系统废纸篓」。 */
+async function confirmInDialog(): Promise<void> {
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog.textContent).toContain('note.md')
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: i18n.t('library.trash.moveToSystemTrash') })
+  )
+}
+
 function Harness(): React.JSX.Element {
-  const actions = useLibraryFileActions()
+  const actions = useLibraryFileActions(handlers)
   return (
     <>
       <FilePreview
@@ -122,6 +140,8 @@ function renderPreview(): void {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetDeferredCommits()
+  __resetToastStore()
   api.tree.mockResolvedValue(treeWithMount())
   api.text.mockResolvedValue({ file_id: 1, markdown: 'body', text_status: 'extracted' })
   api.trashFile.mockResolvedValue(detail(0))
@@ -141,9 +161,7 @@ describe('挂载区删除（F12）', () => {
       name: i18n.t('library.trash.moveToSystemTrash')
     })
     fireEvent.click(del)
-    fireEvent.click(
-      await screen.findByRole('button', { name: i18n.t('library.actions.delete') })
-    )
+    await confirmInDialog()
 
     await waitFor(() =>
       expect(trashLibraryTarget).toHaveBeenCalledWith({ kind: 'file', fileId: 1 })
@@ -152,21 +170,52 @@ describe('挂载区删除（F12）', () => {
     await waitFor(() => expect(api.rescan).toHaveBeenCalledWith(MOUNT_ID))
   })
 
-  test('库内：照旧进库内 .trash，IPC 一次都不调', async () => {
+  test('库内：不弹确认，立即离开预览；窗口结束才调 trashFile，IPC 一次都不调', async () => {
     api.file.mockResolvedValue(detail(0))
     renderPreview()
 
-    const del = await screen.findByRole('button', { name: i18n.t('library.actions.delete') })
-    fireEvent.click(del)
-    // 确认框的确认键与库内删除动作同名，取最后一个（对话框后渲染）。
-    const confirms = await screen.findAllByRole('button', {
-      name: i18n.t('library.actions.delete')
-    })
-    fireEvent.click(confirms[confirms.length - 1] as HTMLElement)
+    fireEvent.click(
+      await screen.findByRole('button', { name: i18n.t('library.actions.moveToTrash') })
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(handlers.onTrashed).toHaveBeenCalled()
+    expect(api.trashFile).not.toHaveBeenCalled()
 
+    flushDeferredCommits()
     await waitFor(() => expect(api.trashFile).toHaveBeenCalledWith(1))
     expect(trashLibraryTarget).not.toHaveBeenCalled()
     expect(api.rescan).not.toHaveBeenCalled()
+  })
+
+  test('库内：撤销就不写盘，并把用户带回这个文件', async () => {
+    api.file.mockResolvedValue(detail(0))
+    renderPreview()
+    fireEvent.click(
+      await screen.findByRole('button', { name: i18n.t('library.actions.moveToTrash') })
+    )
+    expect(isDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE, 1)).toBe(true)
+
+    useToastStore.getState().items.at(-1)!.action!.onClick()
+    flushDeferredCommits()
+    expect(api.trashFile).not.toHaveBeenCalled()
+    expect(isDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE, 1)).toBe(false)
+    expect(handlers.onRestored).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+  })
+
+  test('库内：提交失败把文件放回列表，并说清没成', async () => {
+    api.file.mockResolvedValue(detail(0))
+    api.trashFile.mockRejectedValue(new Error('boom'))
+    renderPreview()
+    fireEvent.click(
+      await screen.findByRole('button', { name: i18n.t('library.actions.moveToTrash') })
+    )
+    flushDeferredCommits()
+    await waitFor(() =>
+      expect(useToastStore.getState().items.at(-1)?.title).toBe(
+        i18n.t('library.trash.trashFailed')
+      )
+    )
+    expect(isDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE, 1)).toBe(false)
   })
 
   test('系统废纸篓失败 → 不谎报成功（不发对账、确认框留着）', async () => {
@@ -177,12 +226,11 @@ describe('挂载区删除（F12）', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: i18n.t('library.trash.moveToSystemTrash') })
     )
-    fireEvent.click(
-      await screen.findByRole('button', { name: i18n.t('library.actions.delete') })
-    )
+    await confirmInDialog()
 
     await waitFor(() => expect(trashLibraryTarget).toHaveBeenCalled())
     expect(api.rescan).not.toHaveBeenCalled()
     expect(api.trashFile).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })

@@ -39,6 +39,7 @@ import {
 import { List, type ListImperativeAPI, type RowComponentProps } from 'react-window'
 
 import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SharedLayoutBg } from '@shared/components/ui/SharedLayoutBg'
 import { cn } from '@shared/lib/cn'
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@shared/lib/motion-tokens'
@@ -57,6 +58,8 @@ export interface FileTreeNode {
   disabled?: boolean
   /** 可点但灰显（`status='missing'` 的行、iCloud 未下载的占位文件）。 */
   muted?: boolean
+  /** 这一行的补充说明（例如为什么不可用）：悬停或键盘聚焦时显示，读屏器随行一起念。 */
+  description?: string
   className?: string
 }
 
@@ -174,7 +177,7 @@ function FileTreeRow(props: {
 }): ReactElement {
   const { row, isOpen, isSelected, classNames } = props
   const { node } = row
-  return (
+  const button = (
     <button
       ref={(el) => props.registerRef(node.value, el)}
       type="button"
@@ -185,6 +188,7 @@ function FileTreeRow(props: {
       aria-selected={isSelected}
       aria-expanded={node.type === 'folder' ? isOpen : undefined}
       aria-disabled={node.disabled || undefined}
+      aria-description={node.description}
       tabIndex={props.focused ? 0 : -1}
       onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
@@ -228,6 +232,13 @@ function FileTreeRow(props: {
         <span className="relative z-10 shrink-0 text-micro text-ink-fg-3">{node.trailing}</span>
       ) : null}
     </button>
+  )
+  return node.description === undefined ? (
+    button
+  ) : (
+    <HoverTip portal text={node.description} className="flex w-full">
+      {button}
+    </HoverTip>
   )
 }
 

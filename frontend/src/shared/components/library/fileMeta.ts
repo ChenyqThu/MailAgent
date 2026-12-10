@@ -1,6 +1,8 @@
 // 资料库文件对象的纯函数层（design §2.3 / §2.4 / §9.5）：寻址、显示名、图标色调、frontmatter
 // 剥离、时间 / 废纸篓倒计时。不产 JSX、不 import 组件，FolderView / FilePreview / 树 / 附件面共用。
 
+import type { TFunction } from 'i18next'
+
 import type { LibraryFile } from '@shared/api/types/library'
 import { pickIconTone, type IconTone } from '@shared/components/email/attachmentPreview'
 import {
@@ -139,7 +141,7 @@ export function openWithApp(file: Pick<LibraryFile, 'filename' | 'mime'>): OpenW
  *  磁盘上的真文件、交给系统废纸篓（服务端对挂载区的 `DELETE /library/file/{id}` 恒拒）。
  *  差异前移到菜单文案上 —— 都叫「删除」会让用户以为进的是库内废纸篓。 */
 export function deleteActionLabelKey(file: Pick<LibraryFile, 'mount_id'>): string {
-  return file.mount_id > 0 ? 'library.trash.moveToSystemTrash' : 'library.actions.delete'
+  return file.mount_id > 0 ? 'library.trash.moveToSystemTrash' : 'library.actions.moveToTrash'
 }
 
 export function sourceTone(source: LibrarySource): 'info' | 'ai' | 'ink' {
@@ -239,6 +241,28 @@ export function rootLabelKey(path: string): string {
   if (path === TRASH_SLUG) return 'library.tree.roots.trash'
   if (path === MOUNTS_GROUP_PATH) return 'library.tree.roots.mounts'
   return `library.tree.roots.${path}`
+}
+
+/** 虚拟路径的逐段显示名：第一段是内置根的 slug 时换成界面上的名字，挂载根去掉 `@`，
+ *  其余是真实目录名，原样显示。 */
+export function pathLabels(path: string, t: TFunction): string[] {
+  return path.split('/').map((segment, index) => {
+    if (index > 0) return segment
+    return segment.startsWith('@') ? segment.slice(1) : t(rootLabelKey(segment))
+  })
+}
+
+/** 给人看的路径：`my-docs/合同` → 「我的文档 / 合同」。 */
+export function displayPath(path: string, t: TFunction): string {
+  return pathLabels(path, t).join(' / ')
+}
+
+/** 已移到废纸篓、还在撤销窗口里的文件（`deferCommit` 的隐藏范围）。 */
+export const LIBRARY_TRASH_HIDE_SCOPE = 'library-trash'
+
+/** 上面那个范围里按路径找文件用的键。大小写与 Unicode 归一的口径同服务端的 `rel_key`。 */
+export function trashPathKey(path: string): string {
+  return path.normalize('NFC').toLowerCase()
 }
 
 /** PDF 抽取文本按 form feed 分页（pypdf 逐页拼接时用 `\f` 分隔）；没有分隔符就整段一页。 */

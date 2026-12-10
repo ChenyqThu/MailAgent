@@ -89,6 +89,7 @@ function stubActions(): LibraryFileActions {
     restore: vi.fn(),
     purge: vi.fn(),
     saveParsedMarkdown: vi.fn(),
+    restoringIds: new Set(),
     dialogs: null
   }
 }

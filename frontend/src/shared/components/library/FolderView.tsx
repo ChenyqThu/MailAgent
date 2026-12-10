@@ -21,6 +21,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { formatFileSize } from '@shared/format'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { cn } from '@shared/lib/cn'
+import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { useLibraryTree } from '@shared/state/library-tree'
 
@@ -32,10 +33,11 @@ import {
   rootLabelKey,
   fileTimeLabel,
   isProjection,
+  LIBRARY_TRASH_HIDE_SCOPE,
   libraryIconTone,
   trashDaysLeft
 } from './fileMeta'
-import { useLibraryFolderPages } from './hooks'
+import { useLibraryFolderPages, useWithoutPendingTrash } from './hooks'
 import { FileStatusPill, Notice, Pill, SourcePill, TextStatusPill } from './parts'
 import type { LibraryFileActions } from './useLibraryFileActions'
 
@@ -293,6 +295,7 @@ function TrashRow({
 }): ReactElement {
   const { t } = useTranslation()
   const days = trashDaysLeft(file)
+  const restoring = file.id !== null && actions.restoringIds.has(file.id)
   return (
     <div
       data-testid="library-trash-row"
@@ -316,16 +319,18 @@ function TrashRow({
         size="sm"
         variant="secondary"
         data-testid="library-trash-restore"
+        disabled={restoring}
         onClick={() => actions.restore(file)}
       >
         <RotateCcw size={13} aria-hidden />
-        {t('library.trash.restoreAction')}
+        {t(restoring ? 'library.trash.restoring' : 'library.trash.restoreAction')}
       </Button>
       {/* F11：立即永久删除。二次确认在 `useLibraryFileActions` 的对话框里 —— 这里只开框。 */}
       <Button
         size="sm"
         variant="ghost"
         data-testid="library-trash-purge"
+        disabled={restoring}
         className="text-fail hover:bg-fail/10 hover:text-fail"
         onClick={() => actions.purge(file)}
       >
@@ -376,7 +381,16 @@ export function FolderView({
   }
 
   const pages = useLibraryFolderPages(path, { q: debouncedFilter, sort: sortKey, dir: sortDir })
-  const files = useMemo(() => (pages.data?.pages ?? []).flatMap((p) => p.files), [pages.data])
+  const loaded = useMemo(() => (pages.data?.pages ?? []).flatMap((p) => p.files), [pages.data])
+  const kept = useWithoutPendingTrash(loaded)
+  const files = trash ? loaded : kept
+  // 打开废纸篓时，撤销窗口里的文件立即真正移进来：刚删的东西在这里找不到，会以为丢了。
+  // 之后用「恢复」把它拿回去，等同撤销。
+  const pendingTrash = useDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE)
+  useEffect(() => {
+    if (!trash) return
+    for (const id of pendingTrash) void commitDeferredFor(LIBRARY_TRASH_HIDE_SCOPE, id)
+  }, [pendingTrash, trash])
   const total = pages.data?.pages[0]?.total ?? 0
   // 🔴 子文件夹只在第 0 页给（服务端每页都返同一份，`folders` 不分页），所以取第 0 页而不是
   // 跨页 flatMap —— 后者会在翻页后把同一批文件夹重复画出来。
