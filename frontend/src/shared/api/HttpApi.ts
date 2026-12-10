@@ -462,6 +462,9 @@ export class HttpApi implements MailApi {
       // throws with the code. No --allow-concurrent on this one.
       this.req<unknown>('POST', `/email/${internalId}/archive`, { body: {} }),
 
+    move: (internalId: number, dstImapName: string): Promise<unknown> =>
+      this.req<unknown>('POST', `/email/${internalId}/move`, { body: { dstImapName } }),
+
     batchResync: (internalIds: number[], opts?: ResyncOpts): Promise<JobEnqueueResult> =>
       // D2b — enqueue an async_jobs resync job (mirror write_ops.runBatchResync).
       // POST /jobs, camelCase envelope + params snake_case. replace_existing

@@ -126,6 +126,37 @@ describe('useOptimisticMutation', () => {
     expect(onSuccess.mock.calls[0].slice(0, 2)).toEqual(['ok', 1])
   })
 
+  test('exact：只改、只取消、只重拉这一个键，它下面挂着的数据不受影响', async () => {
+    const { client } = setup(() => Promise.resolve('ok'))
+    client.setQueryData(['mail', 1], { read: false })
+    client.setQueryData(['mail', 1, 'body'], { read: false })
+    let finishBody!: (v: string) => void
+    const attachments = client.fetchQuery({
+      queryKey: ['mail', 1, 'attachments'],
+      queryFn: () => new Promise<string>((resolve) => (finishBody = resolve))
+    })
+    const { result } = renderHook(
+      () =>
+        useOptimisticMutation<string>({
+          mutationFn: () => Promise.resolve('ok'),
+          optimistic: () => [patchCache(['mail', 1], () => ({ read: true }), { exact: true })],
+          errorTitle: 'x'
+        }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        )
+      }
+    )
+    act(() => result.current.mutate())
+    await waitFor(() => expect(client.getQueryState(['mail', 1])?.isInvalidated).toBe(true))
+    expect(client.getQueryData(['mail', 1])).toEqual({ read: true })
+    expect(client.getQueryData(['mail', 1, 'body'])).toEqual({ read: false })
+    expect(client.getQueryState(['mail', 1, 'body'])?.isInvalidated).toBe(false)
+    finishBody('a.pdf')
+    await expect(attachments).resolves.toBe('a.pdf')
+  })
+
   test('optimistic 的 update 抛错：按失败提示，之后的写入照常重拉', async () => {
     const { client, hook } = setup(() => Promise.resolve('ok'))
     client.setQueryData(['rows', 'list', 'broken'], { not: 'a list' })

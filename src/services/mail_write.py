@@ -35,6 +35,7 @@ from loguru import logger
 from src.mail.mailbox_semantics import (
     ARCHIVE_LABEL,
     DRAFT_MAILBOX_LABELS,
+    INBOX_LABEL,
     STANDARD_MAILBOXES,
     is_drafts_mailbox,
     is_inbox_mailbox,
@@ -1176,7 +1177,12 @@ class MailWriteService:
                 f"Email metadata not found for internal_id={internal_id}"
             )
         current_mailbox = meta.get("mailbox") or ""
-        dst_label = decode_imap_utf7(dst_imap_name)
+        # 写入面只用 canonical label: 收件箱的 IMAP 原始名 'INBOX' 不能直接落库 / 落 Notion。
+        dst_label = (
+            INBOX_LABEL
+            if dst_imap_name.upper() == "INBOX"
+            else decode_imap_utf7(dst_imap_name)
+        )
         if current_mailbox == dst_label:
             raise ServiceInvalidArgError(
                 f"Email {internal_id} 已在 {dst_label!r}"

@@ -112,6 +112,7 @@ function renderRowAt(rows: ListRow[], index: number): Rendered {
         activeId={null}
         newIds={new Set<number>()}
         onSelect={onSelect}
+        onExtendSelection={() => {}}
         onToggleGroup={() => {}}
         onToggleThread={() => {}}
         onExpandThread={() => {}}

@@ -10,23 +10,30 @@
 //
 // Backend wiring status:
 //   - Draft Reply / Translate / Resync / AI Re-run — real CLI/IPC paths
-//   - Mark Read / Mark Flag — Sprint 15 D 块已切到 `mailApi.email.flag(...)`
-//     (parent EmailDetail handles the call; this toolbar only emits
-//     `onToggleRead` / `onToggleFlag` callbacks). SSoT inversion: writes
-//     SQLite intent + outbox dual target, FanoutWorker async dispatch.
+//   - Mark Read / Mark Flag / Mark Done — parent EmailDetail writes through
+//     useEmailFlagMutation; this toolbar only emits the callbacks.
 //   - Mark Important — no write path. Backend writes the bit from RFC
 //     headers (Importance / X-Priority / X-MSMail-Priority). We render a
 //     passive ❗ indicator when isImportant=true; clicking is not a thing.
-//   - Archive — no `mailagent email archive` CLI yet. Button stays in
-//     the layout (mockup placement) but is data-disabled + HoverTip
-//     explains the gap (i18n key toolbar.archiveBlocked).
+//   - Archive — needs a mail source that can move mail. With Mail.app the
+//     button stays in the layout, disabled, and HoverTip says why
+//     (i18n key toolbar.archiveBlocked).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, ArrowLeft, BriefcaseBusiness, ChevronDown, Loader2 } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowLeft,
+  BriefcaseBusiness,
+  Check,
+  ChevronDown,
+  Flag,
+  Loader2
+} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import {
   AnimatedIconActiveProvider,
   ArchiveIcon,
@@ -34,21 +41,20 @@ import {
   CheckCheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  DeleteIcon,
+  CircleCheckIcon,
   ExternalLinkIcon,
   LanguagesIcon,
   MapPinCheckIcon,
   MapPinIcon,
   RefreshCcwIcon,
   RocketIcon,
-  SparklesIcon,
-  ZapIcon,
-  ZapOffIcon
+  SparklesIcon
 } from '@shared/components/icons'
 import { DUR } from '@shared/lib/gsap'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { FLAG_NEXT_LABEL_KEY, type FlagState } from '@shared/hooks/useEmailFlagMutation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import type { ComposeMode } from '@shared/api/types'
 
@@ -58,6 +64,12 @@ import type { ComposeMode } from '@shared/api/types'
 // 任何 `absolute` 子浮层都只剩几像素露在 44px 高的框内 = 用户眼里"点了没反应"（0812 dogfood）。
 /** 撰写下拉的 min-width，同时是锚点右边界夹取的依据（与 `min-w-[160px]` 同值）。 */
 const COMPOSE_MENU_WIDTH = 160
+
+const FLAG_LABEL_KEY: Readonly<Record<FlagState, string>> = {
+  none: 'toolbar.toggleFlag',
+  flagged: 'toolbar.flagged',
+  done: 'toolbar.done'
+}
 
 export type TranslateStatus = 'idle' | 'loading' | 'translated' | 'error'
 
@@ -111,11 +123,10 @@ interface ToolbarProps {
 
   onToggleRead?: () => void
   isRead?: boolean
-  readState?: WriteActionState
 
   onToggleFlag?: () => void
-  isFlagged?: boolean
-  flagState?: WriteActionState
+  /** 旗标三态，按钮点一下走到下一步（与行内旗标、S 键相同）。 */
+  flagState?: FlagState
 
   /** 置顶/取消置顶 (本地 is_pinned flag, 不走 davmail/Notion, 秒回显). #3 —
    *  复用 usePinned/useTogglePin 系统, 与 EmailRow 行内 pin 一致。 */
@@ -123,15 +134,13 @@ interface ToolbarProps {
   isPinned?: boolean
   pinState?: WriteActionState
 
-  /** 归档收件箱邮件 (IMAP MOVE INBOX→Archive + Mailbox→存档). davmail-only —
-   *  EmailDetail 在非 davmail 后端可不传, 按钮则保持禁用占位。 */
+  /** 归档 = 把邮件移出收件箱（移到存档文件夹）。邮件源是 Mail.app 时做不到，EmailDetail
+   *  不传，按钮禁用并说明原因。 */
   onArchive?: () => void
   archiveState?: WriteActionState
 
-  /** 删除（收件箱语义 = flag→done 归档完成, 非物理删除 — 见 types.ts deleteDraft 注释
-   *  + EmailDetail.handleDelete; 草稿走 compose 编辑态不经此工具栏）。不传则按钮禁用。 */
-  onDelete?: () => void
-  deleteState?: WriteActionState
+  /** 标记完成：处理状态改为「已完成」并摘旗，邮件留在原来的文件夹。 */
+  onMarkDone?: () => void
 
   /** Sprint 13 — passive read-out from `email_metadata.is_important`
    *  (RFC header bit, see reader._parse_importance). No write path. */
@@ -194,6 +203,12 @@ interface GhostBtnProps {
   /** Override the HoverTip text; defaults to `label`. Use to attach a shortcut
    *  hint (e.g. "U") or — when `disabled` — an explanation of the gap. */
   hoverHint?: string
+  /** 文字写的是状态、提示写的是下一步动作时传 true：文字显示着也给提示。 */
+  alwaysHint?: boolean
+  /** 读屏标签；默认同 `label`。 */
+  ariaLabel?: string
+  /** 禁用时仍能用键盘聚焦，好读到提示里的原因。 */
+  focusableWhenDisabled?: boolean
   active?: boolean
   pending?: boolean
   disabled?: boolean
@@ -210,6 +225,9 @@ function GhostBtn({
   label,
   showLabel,
   hoverHint,
+  alwaysHint,
+  ariaLabel = label,
+  focusableWhenDisabled,
   active,
   pending,
   disabled,
@@ -223,17 +241,18 @@ function GhostBtn({
   const btn = (
     <button
       type="button"
-      onClick={onClick}
+      onClick={isDisabled ? undefined : onClick}
       onPointerEnter={() => setIconActive(true)}
       onPointerLeave={() => setIconActive(false)}
       onFocus={() => setIconActive(true)}
       onBlur={() => setIconActive(false)}
-      disabled={isDisabled}
-      aria-label={label}
+      disabled={isDisabled && !focusableWhenDisabled}
+      aria-disabled={isDisabled && focusableWhenDisabled ? true : undefined}
+      aria-label={ariaLabel}
       aria-pressed={pressed === true ? true : pressed === false ? false : undefined}
       aria-expanded={expanded === undefined ? undefined : expanded}
       data-disabled={isDisabled ? '' : undefined}
-      tabIndex={isDisabled ? -1 : 0}
+      tabIndex={isDisabled && !focusableWhenDisabled ? -1 : 0}
       className={cn(
         'flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--r-ctl)] text-aux',
         'transition-colors duration-fast',
@@ -243,7 +262,8 @@ function GhostBtn({
         'hover:text-ink-fg hover:bg-ink-4',
         // 弹层展开 = 按下态背景（与 hover 同一档 ink-4，松手不掉）。
         expanded === true && 'bg-ink-4',
-        'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-fg-1'
+        'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-fg-1',
+        'aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-fg-1'
       )}
     >
       <span className="shrink-0 grid place-items-center w-[13px] h-[13px]">
@@ -259,7 +279,7 @@ function GhostBtn({
   // When label is hidden OR action is disabled (so user can see why), wrap
   // with HoverTip. When label is visible AND action is live, the label
   // itself is the cue — no tooltip needed.
-  if (showLabel && !isDisabled) return btn
+  if (showLabel && !isDisabled && !alwaysHint) return btn
   return (
     <HoverTip text={hoverHint ?? label} side="bottom" portal>
       {btn}
@@ -770,17 +790,14 @@ export function EmailToolbar({
   matter,
   onToggleRead,
   isRead,
-  readState,
   onToggleFlag,
-  isFlagged,
-  flagState,
+  flagState = 'none',
   onTogglePin,
   isPinned,
   pinState,
   onArchive,
   archiveState,
-  onDelete,
-  deleteState,
+  onMarkDone,
   isImportant,
   notionUrl,
   onOpenDetached,
@@ -814,6 +831,9 @@ export function EmailToolbar({
   const resyncLabel = resyncState?.pending ? t('toolbar.resyncPending') : t('toolbar.resync')
   const llmLabel = llmRunState?.pending ? t('toolbar.llmRunPending') : t('toolbar.llmRun')
   const readLabel = isRead ? t('toolbar.markUnread') : t('toolbar.markRead')
+  // 按钮上写现在的状态，提示写点下去会怎样。
+  const flagLabel = t(FLAG_LABEL_KEY[flagState])
+  const flagNext = t(FLAG_NEXT_LABEL_KEY[flagState])
 
   return (
     <header
@@ -878,33 +898,27 @@ export function EmailToolbar({
 
       <Divider />
 
-      {/* Mark Read / Mark Flag — Sprint 15 D 块: parent EmailDetail's
-          handleToggleRead / handleToggleFlag now call `mailApi.email.flag()`
-          (SSoT inversion: SQLite intent + outbox dual fanout). */}
       <GhostBtn
         icon={<CheckCheckIcon size={13} strokeWidth={2} />}
         label={readLabel}
         showLabel={wantsLabels}
-        hoverHint={`${readLabel} · U`}
-        active={isRead}
-        pressed={isRead}
-        pending={readState?.pending}
+        hoverHint={shortcutHint(readLabel, 'toggleRead')}
         onClick={onToggleRead}
       />
       <GhostBtn
         icon={
-          isFlagged ? (
-            <ZapIcon size={13} strokeWidth={1.75} />
+          flagState === 'done' ? (
+            <Check size={13} strokeWidth={2.5} />
           ) : (
-            <ZapOffIcon size={13} strokeWidth={1.75} />
+            <Flag size={13} strokeWidth={2} />
           )
         }
-        label={t('toolbar.toggleFlag')}
+        label={flagLabel}
+        ariaLabel={flagState === 'none' ? flagLabel : `${flagLabel} · ${flagNext}`}
         showLabel={wantsLabels}
-        hoverHint={`${t('toolbar.toggleFlag')} · S`}
-        active={isFlagged}
-        pressed={isFlagged}
-        pending={flagState?.pending}
+        hoverHint={shortcutHint(flagNext, 'toggleFlag')}
+        alwaysHint={flagState !== 'none'}
+        active={flagState !== 'none'}
         onClick={onToggleFlag}
       />
       {/* 置顶 — 放在旗标之后 (#3). 本地 is_pinned, 秒回显 (optimistic flip). */}
@@ -941,26 +955,24 @@ export function EmailToolbar({
         </HoverTip>
       )}
 
-      {/* Archive — IMAP MOVE INBOX→Archive via `mailagent email archive`
-          (davmail-only). onArchive 未接 (非 davmail 后端) 时 GhostBtn 因 !onClick
-          自动禁用, hoverHint 解释 davmail 限制, 用户不会以为按钮坏了。 */}
       <GhostBtn
         icon={<ArchiveIcon size={13} strokeWidth={2} />}
         label={t('toolbar.archive')}
         showLabel={wantsLabels}
         hoverHint={onArchive ? t('toolbar.archive') : t('toolbar.archiveBlocked')}
+        ariaLabel={
+          onArchive ? undefined : `${t('toolbar.archive')} · ${t('toolbar.archiveBlocked')}`
+        }
         pending={archiveState?.pending}
+        focusableWhenDisabled
         onClick={onArchive}
       />
-      {/* 删除（收件箱语义 = 归档完成 flag→done，非物理删除；与上面 archive 的 IMAP MOVE
-          移文件夹区分）。垃圾桶动画图标 DeleteIcon（lucide-animated delete，hover 掀盖）。 */}
       <GhostBtn
-        icon={<DeleteIcon size={13} strokeWidth={2} />}
-        label={t('toolbar.delete')}
+        icon={<CircleCheckIcon size={13} strokeWidth={2} />}
+        label={t('toolbar.markDone')}
         showLabel={wantsLabels}
-        hoverHint={t('toolbar.delete')}
-        pending={deleteState?.pending}
-        onClick={onDelete}
+        hoverHint={shortcutHint(t('toolbar.markDone'), 'markDone')}
+        onClick={onMarkDone}
       />
 
       <Divider />

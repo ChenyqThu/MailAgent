@@ -54,6 +54,7 @@ function renderRow(index: number, rows: ListRow[], revealThreadId: string | null
     activeId: null,
     newIds: new Set<number>(),
     onSelect: () => {},
+    onExtendSelection: () => {},
     onToggleGroup: () => {},
     onToggleThread: () => {},
     onExpandThread: () => {},

@@ -260,6 +260,7 @@ describe('ElectronApi loopback HTTP routing across 9 domains', () => {
     await api.email.resync(7, { replaceExisting: true })
     const pinned = await api.email.pin(7, true)
     await api.email.archive(7)
+    await api.email.move(7, 'INBOX')
     await api.email.flag(7, { isFlagged: true, processingStatus: '' })
     await api.email.flag(null, { ids: [1, 2], isRead: true })
     await api.email.batchResync([1, 2])
@@ -285,6 +286,7 @@ describe('ElectronApi loopback HTTP routing across 9 domains', () => {
       ['POST', 'http://127.0.0.1:9321/api/email/7/resync'],
       ['POST', 'http://127.0.0.1:9321/api/email/7/pin'],
       ['POST', 'http://127.0.0.1:9321/api/email/7/archive'],
+      ['POST', 'http://127.0.0.1:9321/api/email/7/move'],
       ['POST', 'http://127.0.0.1:9321/api/email/7/flag'],
       ['POST', 'http://127.0.0.1:9321/api/email/0/flag'],
       ['POST', 'http://127.0.0.1:9321/api/jobs'],
@@ -296,15 +298,19 @@ describe('ElectronApi loopback HTTP routing across 9 domains', () => {
       ['PUT', 'http://127.0.0.1:9321/api/email/compose-attachment?filename=a.pdf&mime=application%2Fpdf']
     ])
 
+    expect(JSON.parse(String((fetchMock.mock.calls[3][1] as RequestInit).body))).toEqual({
+      dstImapName: 'INBOX'
+    })
+
     // Single flag omits empty processingStatus
-    const singleFlagBody = JSON.parse(String((fetchMock.mock.calls[3][1] as RequestInit).body)) as Record<
+    const singleFlagBody = JSON.parse(String((fetchMock.mock.calls[4][1] as RequestInit).body)) as Record<
       string,
       unknown
     >
     expect(singleFlagBody).toEqual({ isFlagged: true })
 
     // Upload sends raw octet-stream bytes
-    const uploadInit = fetchMock.mock.calls[11][1] as RequestInit
+    const uploadInit = fetchMock.mock.calls[12][1] as RequestInit
     expect((uploadInit.headers as Record<string, string>)['Content-Type']).toBe(
       'application/octet-stream'
     )

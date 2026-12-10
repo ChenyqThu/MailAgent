@@ -22,20 +22,22 @@
 
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Paperclip } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { actionLabelChinese } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { qk } from '@shared/lib/queryKeys'
 import { formatRelativeTime } from '@shared/format'
-import { useMailApi } from '@shared/hooks/useMailApi'
+import {
+  FLAG_NEXT_LABEL_KEY,
+  flagStateOf,
+  nextFlagOpts,
+  useEmailFlagMutation,
+  type FlagState
+} from '@shared/hooks/useEmailFlagMutation'
 import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { useBatch } from '@shared/state/batch'
 import { usePinned } from '@shared/state/pinned'
-import { toastError } from '@shared/state/toast'
 import { useActiveEmail } from '@shared/state/active-email'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { EnrichedEmailMeta, AIPriority } from '@shared/api/types'
@@ -66,6 +68,8 @@ interface Props {
    *  单封 / 发件箱 sent-anchor 行为 undefined = 逐字节的单封语义. */
   threadHead?: ThreadHeadProps
   onSelect(): void
+  /** ⇧ 点击这一行。引用要稳定，memo 不比较它。 */
+  onExtendSelection?(id: number): void
 }
 
 /**
@@ -177,6 +181,9 @@ const importantSvg = (
     />
   </svg>
 )
+// CSS 钩子 .ricon-flag[data-flag-state=…] 的取值。
+const FLAG_STATE_ATTR: Record<FlagState, '0' | '1' | '2'> = { none: '0', flagged: '1', done: '2' }
+
 function EmailRowInner({
   email,
   selected,
@@ -185,7 +192,8 @@ function EmailRowInner({
   compact,
   threadChevron,
   threadHead,
-  onSelect
+  onSelect,
+  onExtendSelection
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const rowRef = useRef<HTMLElement>(null)
@@ -195,8 +203,7 @@ function EmailRowInner({
       .getState()
       .setActive(email.internal_id, { mode: 'open', title: email.subject ?? '' })
   }
-  const mailApi = useMailApi()
-  const queryClient = useQueryClient()
+  const { write: writeFlags } = useEmailFlagMutation()
   const batchMode = useBatch((s) => s.mode)
   const batchToggle = useBatch((s) => s.toggle)
   const batchIsSelected = useBatch((s) => s.selectedIds.includes(email.internal_id))
@@ -211,11 +218,6 @@ function EmailRowInner({
   const togglePin = useTogglePin()
 
   const unread = !email.is_read
-  // Sprint 15 D 块: 'done' 三态用 Notion Processing Status 镜像判. 之前用
-  // `sync_status === 'deleted'` 永远 false (sync_status 没这个枚举值), 导致
-  // done 状态 / 绿色 check icon 从来不显示.
-  const isDone = email.processing_status === '已完成'
-  const isFlagged = email.is_flagged && !isDone
   const failed = email.sync_status === 'failed' || email.sync_status === 'dead_letter'
   const parsed = parseSender(email.sender)
   const senderName = email.sender_name || parsed.name || parsed.email.split('@')[0] || ''
@@ -234,35 +236,33 @@ function EmailRowInner({
 
   const aiStripVisible = Boolean(email.ai_priority || actionLabel || failed || isNew)
 
-  // Flag state for the .ricon-flag[data-flag-state=...] CSS hook.
-  // 0 = none, 1 = flagged (coral), 2 = done (green check).
-  //
   // 虚拟头按线程聚合: 任一成员带旗 → 红旗 (优先, 它是「这条线程还有待办」的信号);
   // 否则退到最新一封自己的 done 态; 都没有 → 无标记.
-  const flagState: '0' | '1' | '2' = threadHead
+  const ownFlagState = flagStateOf(email)
+  const flagState: FlagState = threadHead
     ? threadHead.aggFlagged
-      ? '1'
-      : isDone
-        ? '2'
-        : '0'
-    : isDone
-      ? '2'
-      : isFlagged
-        ? '1'
-        : '0'
-  const flagSvgEl = flagState === '2' ? doneSvg : flagSvg
+      ? 'flagged'
+      : ownFlagState === 'done'
+        ? 'done'
+        : 'none'
+    : ownFlagState
+  const flagSvgEl = flagState === 'done' ? doneSvg : flagSvg
 
-  // Row-level click — batch toggle in batch mode, otherwise standard select.
-  const handleRowClick = useCallback(() => {
-    if (batchMode === 'on') batchToggle(email.internal_id)
-    else onSelect()
-  }, [batchMode, batchToggle, email.internal_id, onSelect])
+  // Row-level click — ⇧ 延伸区间; batch toggle in batch mode, otherwise standard select.
+  const handleRowClick = useCallback(
+    (evt: React.MouseEvent | React.KeyboardEvent) => {
+      if (evt.shiftKey && onExtendSelection) onExtendSelection(email.internal_id)
+      else if (batchMode === 'on') batchToggle(email.internal_id)
+      else onSelect()
+    },
+    [batchMode, batchToggle, email.internal_id, onExtendSelection, onSelect]
+  )
 
   const handleRowKey = useCallback(
     (evt: React.KeyboardEvent) => {
       if (evt.key !== 'Enter' && evt.key !== ' ') return
       evt.preventDefault()
-      handleRowClick()
+      handleRowClick(evt)
     },
     [handleRowClick]
   )
@@ -274,77 +274,19 @@ function EmailRowInner({
     handler()
   }
 
-  const invalidate = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
-  }, [queryClient])
-
-  // Sprint 15 D 块 — Optimistic UI helper.
-  //
-  // CLI fork (~500ms-1s Python startup) + invalidate refetch 的连环 await 让
-  // 点 flag 后 UI 反应卡顿好几秒. 改成 TanStack Query 的 optimistic update 模式:
-  //   1. 立即把目标状态写回 ['emails'] cache, UI 瞬时翻
-  //   2. 后台跑 CLI; SQLite 已经被 CLI 写入新状态, 后续真 refetch 会一致
-  //   3. CLI 失败 -> rollback (invalidateQueries 把 cache 重读到真实状态) + toast
-  //
-  // 我们 mutate 所有 ['emails', ...] query key 的 cache (列表 / mailbox 切分等),
-  // 因为 EmailList 的 useQuery key 可能是 ['emails', mailbox, view]. setQueriesData
-  // 的 type predicate 让我们一次性命中所有.
-  const optimisticPatch = useCallback(
-    (patch: Partial<EnrichedEmailMeta>, ids: ReadonlyArray<number>) => {
-      // ids 是集合而非单个 —— 线程级联要在同一帧翻掉所有成员 (owner 红线「秒反应」),
-      // 而不是等后端 SSE 回来才动 (那是几百毫秒后的校正, 不是反馈).
-      const targets = new Set(ids)
-      queryClient.setQueriesData<EnrichedEmailMeta[]>({ queryKey: qk.emails.all() }, (old) => {
-        if (!Array.isArray(old)) return old
-        return old.map((e) => (targets.has(e.internal_id) ? { ...e, ...patch } : e))
-      })
-    },
-    [queryClient]
-  )
-
-  const handleFlagClick = useCallback(async () => {
-    // 计算目标状态 + CLI opts.  三态 cycle (单封):
-    //   none(0)    → flagged(1)  : isFlagged=true,  processing_status 不动
-    //   flagged(1) → done(2)     : isFlagged=false, processing_status='已完成'
-    //   done(2)    → none(0)     : isFlagged=false, processing_status='已同步'
-    //                              (写非 '已完成' 才能脱离 isDone, 不能省略 status)
-    //
-    // 虚拟头 (threadHead) 的 flagged(1) 分支 = 「这条线程办完了」: 最新一封转已完成,
-    // **同时**级联清掉线程内其他成员的旗标 (一次调用, 服务端按 thread_id 展开权威
-    // 成员集; 前端只对已知可见成员做乐观翻转). 另两个分支仍是纯单封语义 ——
-    // 「加旗」加在最新一封上, 「清 done」清最新一封的.
-    let patch: Partial<EnrichedEmailMeta>
-    let opts: { isFlagged?: boolean; processingStatus?: string; cascadeThread?: boolean }
-    if (flagState === '0') {
-      patch = { is_flagged: true }
-      opts = { isFlagged: true }
-    } else if (flagState === '1') {
-      patch = { is_flagged: false, processing_status: '已完成' }
-      opts = { isFlagged: false, processingStatus: '已完成' }
-      if (threadHead) opts.cascadeThread = true
-    } else {
-      patch = { is_flagged: false, processing_status: '已同步' }
-      opts = { isFlagged: false, processingStatus: '已同步' }
-    }
-    // Optimistic — UI 瞬时翻
-    optimisticPatch(patch, [email.internal_id])
-    if (opts.cascadeThread && threadHead) {
-      // 其他成员只摘旗, 不动 processing_status (与服务端级联语义逐字对齐).
-      const others = threadHead.memberIds.filter((id) => id !== email.internal_id)
-      if (others.length > 0) optimisticPatch({ is_flagged: false }, others)
-    }
-    try {
-      await mailApi.email.flag(email.internal_id, opts)
-      // 成功: CLI 已写 SQLite, 下一次 refetch 会拿到一致数据. 不主动 invalidate
-      // 避免一来一回的双重渲染; EmailList 自身的 5s poll 会拉真实 state, 失败时
-      // 才回放真值.
-    } catch (err) {
-      // 失败: rollback cache 到 SQLite 真值 + toast
-      await invalidate()
-      const msg = errorMessage(err)
-      toastError('Flag toggle failed', msg)
-    }
-  }, [email.internal_id, flagState, invalidate, mailApi, optimisticPatch, threadHead])
+  // 虚拟头 (threadHead) 从「已标旗」往下走 = 「这条线程办完了」: 最新一封转已完成,
+  // **同时**级联清掉线程内其他成员的旗标 (一次调用, 服务端按 thread_id 展开权威
+  // 成员集; 前端只对已知可见成员做乐观翻转). 另两步仍是纯单封语义 ——
+  // 「加旗」加在最新一封上, 「取消完成」清最新一封的.
+  const handleFlagClick = (): void =>
+    writeFlags({
+      ids: [email.internal_id],
+      opts: nextFlagOpts(flagState),
+      cascadeIds:
+        threadHead && flagState === 'flagged'
+          ? threadHead.memberIds.filter((id) => id !== email.internal_id)
+          : undefined
+    })
 
   const cbClass = useMemo(() => cn('cb', batchIsSelected && 'cb-on'), [batchIsSelected])
 
@@ -353,6 +295,13 @@ function EmailRowInner({
       ref={rowRef}
       role="button"
       tabIndex={0}
+      aria-pressed={batchMode === 'on' ? batchIsSelected : undefined}
+      onMouseDown={(evt) => {
+        if (!evt.shiftKey) return
+        // 浏览器默认会从上次点击处扩选文字；拦下后焦点要自己移过来。
+        evt.preventDefault()
+        evt.currentTarget.focus({ preventScroll: true })
+      }}
       onClick={handleRowClick}
       onContextMenu={(event) => {
         if (batchMode === 'on') return
@@ -362,7 +311,7 @@ function EmailRowInner({
       onKeyDown={handleRowKey}
       data-internal-id={email.internal_id}
       data-read={String(!unread)}
-      data-flag={flagState === '2' ? 'done' : flagState === '1' ? 'flagged' : 'none'}
+      data-flag={flagState}
       data-pinned={String(pinned)}
       data-important={String(important)}
       data-priority={email.ai_priority ? PRIORITY_SLUG[email.ai_priority] : 'norm'}
@@ -396,12 +345,7 @@ function EmailRowInner({
             反而添乱 (用户定稿删除)。 */}
       </span>
       {/* Batch checkbox — visible when body[data-batch-mode='true']. */}
-      <span
-        className={cbClass}
-        role="checkbox"
-        aria-checked={batchIsSelected}
-        aria-hidden={batchMode === 'off'}
-      />
+      <span className={cbClass} aria-hidden />
       <span
         className={cn('avatar', `avatar-${slot}`)}
         aria-hidden
@@ -439,9 +383,9 @@ function EmailRowInner({
             <button
               type="button"
               className="ricon ricon-flag"
-              data-flag-state={flagState}
-              aria-label={t('emailRow.toggleFlag')}
-              onClick={stopAnd(() => void handleFlagClick())}
+              data-flag-state={FLAG_STATE_ATTR[flagState]}
+              aria-label={t(FLAG_NEXT_LABEL_KEY[flagState])}
+              onClick={stopAnd(handleFlagClick)}
             >
               {flagSvgEl}
             </button>

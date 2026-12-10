@@ -52,6 +52,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 const { useEmailListRows } = await import('@shared/hooks/useEmailListRows')
 const { useActiveEmail } = await import('@shared/state/active-email')
+const { useBatch } = await import('@shared/state/batch')
 const { useEmailFilter } = await import('@shared/state/email-filter')
 
 await i18n.changeLanguage('zh-CN')
@@ -82,6 +83,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  useBatch.getState().exit()
   useEmailFilter.setState({ unread: false })
 })
 
@@ -108,5 +110,18 @@ describe('useEmailListRows — 正在看的邮件被标已读后留在「未读�
     act(() => useActiveEmail.setState({ activeInternalId: 2 }))
     await waitFor(() => expect(result.current.orderedIds).toEqual([2, 1]))
     expect(useActiveEmail.getState().activeInternalId).toBe(2)
+  })
+
+  test('批量勾选的已读邮件也留在列表里，取消勾选后才离开', async () => {
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2, 1]))
+    act(() => useBatch.getState().toggle(3))
+    act(() => markRead(3))
+    act(() => useActiveEmail.setState({ activeInternalId: 2 }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
+    expect(result.current.orderedIds).toEqual([3, 2, 1])
+
+    act(() => useBatch.getState().clear())
+    await waitFor(() => expect(result.current.orderedIds).toEqual([2, 1]))
   })
 })

@@ -23,7 +23,9 @@ import {
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { FLAG_NEXT_LABEL_KEY, flagStateOf } from '@shared/hooks/useEmailFlagMutation'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { parseAddressList, parseSender } from '@shared/lib/mail_parse'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
@@ -226,7 +228,12 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       ? detailQ.data
       : null
   const isRead = commandEmail?.is_read === true
-  const isFlagged = commandEmail?.is_flagged === true
+  // 处理状态只在 AI 字段里；切换邮件期间那份还是上一封的。
+  const flagState = flagStateOf({
+    is_flagged: detailQ.data?.is_flagged === true,
+    processing_status: ai?.internal_id === detailQ.data?.internal_id ? ai?.processing_status : null
+  })
+  const canArchive = useMailBackendKind() !== 'applescript'
   // 写信面板盖住详情时，换一种回复方式会重建面板、归档会切走这封邮件，没发出的内容都会丢；
   // 关联事项的浮层则被面板挡住。
   const notComposing = !tabSync.composeOpenHere
@@ -273,22 +280,22 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         keywords: isRead ? ['mark as unread', '标为未读'] : ['mark as read', '标为已读'],
         icon: isRead ? Mail : MailOpen,
         shortcut: 'toggleRead',
-        run: () => actions.handleToggleRead(isRead)
+        run: actions.handleToggleRead
       },
       {
         id: 'toggleFlag',
-        label: isFlagged ? t('palette.commands.unflag') : t('palette.commands.flag'),
-        keywords: isFlagged ? ['unflag remove star', '取消标旗'] : ['flag star', '标旗'],
+        label: t(FLAG_NEXT_LABEL_KEY[flagState]),
+        keywords: ['flag star mark done', '标旗 标记完成 取消完成'],
         icon: Flag,
         shortcut: 'toggleFlag',
-        run: () => actions.handleToggleFlag(isFlagged)
+        run: actions.handleToggleFlag
       },
       {
         id: 'archive',
         label: t('palette.commands.archive'),
         keywords: ['archive', '归档'],
         icon: Archive,
-        enabled: notComposing,
+        enabled: notComposing && canArchive,
         run: () => actions.handleArchive()
       },
       {
@@ -423,12 +430,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             : undefined
         }
         llmRunState={{ pending: actions.pending.llmRun }}
-        onToggleRead={() => void actions.handleToggleRead(email.is_read)}
+        onToggleRead={actions.handleToggleRead}
         isRead={email.is_read}
-        readState={{ pending: actions.pending.read }}
-        onToggleFlag={() => void actions.handleToggleFlag(email.is_flagged)}
-        isFlagged={email.is_flagged}
-        flagState={{ pending: actions.pending.flag }}
+        onToggleFlag={actions.handleToggleFlag}
+        flagState={flagState}
         onTogglePin={() => {
           if (internalId !== null) void togglePin(internalId)
         }}
@@ -440,10 +445,9 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             ? () => mailApi.email.openDetached(email.internal_id)
             : undefined
         }
-        onArchive={actions.handleArchive}
+        onArchive={canArchive ? () => void actions.handleArchive() : undefined}
         archiveState={{ pending: actions.pending.archive }}
-        onDelete={() => void actions.handleDelete()}
-        deleteState={{ pending: actions.pending.delete }}
+        onMarkDone={actions.handleMarkDone}
         onPrev={actions.onPrev}
         onNext={actions.onNext}
       />
@@ -464,7 +468,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
 
       <div
         ref={bodyScopeRef}
-        className="flex-1 overflow-y-auto scrollbar-thin"
+        className="email-detail-scroll flex-1 overflow-y-auto scrollbar-thin"
         onScroll={(e) => {
           tabSync.handleBodyScroll(e.currentTarget.scrollTop)
         }}

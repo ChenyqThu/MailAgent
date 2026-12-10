@@ -10,18 +10,19 @@
 // QueryClientProvider in the tree.
 
 import { describe, expect, test, beforeEach } from 'vitest'
-import { render, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, render, cleanup, fireEvent, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
+import { useBatch } from '@shared/state/batch'
 import { usePinned } from '@shared/state/pinned'
 import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { EmailRow } from '../../src/shared/components/email/EmailRow'
 import type { EnrichedEmailMeta } from '../../src/shared/api/types'
 
-// EmailRow renders i18n aria-labels (emailRow.toggleFlag/togglePin/important/
+// EmailRow renders i18n aria-labels (toolbar.toggleFlag, emailRow.togglePin/important/
 // archive/…) + the NEW chip. The stored combo snapshots + the isNew assertion
-// are en-US ("Toggle flag" / "NEW"). Init i18n to en-US so t() returns real
+// are en-US ("Flag" / "NEW"). Init i18n to en-US so t() returns real
 // strings instead of raw keys (same pattern as EmailDetail/ChatSidebar tests,
 // which call i18n.changeLanguage at module top-level). Without this every
 // aria-label renders as its key and the 8 snapshots + NEW chip mismatch.
@@ -112,6 +113,51 @@ describe('EmailRow — 8 combo render snapshots (DESIGN.md §5.1)', () => {
 })
 
 describe('EmailRow — semantic behaviour', () => {
+  test('旗标按钮的读屏标签说明下一步动作', () => {
+    const labelFor = (over: Partial<EnrichedEmailMeta>): string | null | undefined => {
+      cleanup()
+      return renderRow({ email: makeEmail(over), selected: false })
+        .container.querySelector('.ricon-flag')
+        ?.getAttribute('aria-label')
+    }
+    expect(labelFor({})).toBe('Flag')
+    expect(labelFor({ is_flagged: true })).toBe('Mark as done')
+    expect(labelFor({ processing_status: '已完成' })).toBe('Clear done')
+  })
+
+  test('批量模式下，读屏能听到这一行选没选中', () => {
+    const { container } = renderRow({ email: makeEmail(), selected: false })
+    const row = container.querySelector('article')
+    expect(row?.getAttribute('aria-pressed')).toBeNull()
+    act(() => useBatch.getState().enter())
+    expect(row?.getAttribute('aria-pressed')).toBe('false')
+    act(() => useBatch.getState().toggle(101))
+    expect(row?.getAttribute('aria-pressed')).toBe('true')
+    act(() => useBatch.getState().exit())
+  })
+
+  test('⇧ 点击延伸批量选择，不打开邮件，也不选中行里的文字', () => {
+    const extended: number[] = []
+    const opened: number[] = []
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EmailRow
+          email={makeEmail()}
+          selected={false}
+          onSelect={() => opened.push(101)}
+          onExtendSelection={(id) => extended.push(id)}
+        />
+      </QueryClientProvider>
+    )
+    const row = container.querySelector('article')!
+    // fireEvent 返回 false = 默认行为（浏览器扩选文字）被拦下；普通点击不受影响。
+    expect(fireEvent.mouseDown(row)).toBe(true)
+    expect(fireEvent.mouseDown(row, { shiftKey: true })).toBe(false)
+    expect(document.activeElement).toBe(row)
+    fireEvent.click(row, { shiftKey: true })
+    expect([extended, opened]).toEqual([[101], []])
+  })
+
   test('double-click does not retain; context menu retains the same tab without duplicates', async () => {
     useTabWorkspace.setState({ tabs: [], active: 'main', emailOpenInNewTab: false })
     useTabWorkspace.getState().browseEmail(101)

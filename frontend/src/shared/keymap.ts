@@ -322,11 +322,11 @@ const CATALOG = [
     display: 'X',
     scope: 'row',
     labelKey: 'shortcutHelp.binding.toggleBatchSelect',
-    wired: false
+    wired: true
   },
-  binding({ id: 'batchExtendDown', scope: 'row', spec: 'shift+j', display: '⇧J', wired: false }),
-  binding({ id: 'batchExtendUp', scope: 'row', spec: 'shift+k', display: '⇧K', wired: false }),
-  binding({ id: 'batchExit', scope: 'row', spec: 'esc', display: 'Esc', wired: false }),
+  binding({ id: 'batchExtendDown', scope: 'row', spec: 'shift+j', display: '⇧J', wired: true }),
+  binding({ id: 'batchExtendUp', scope: 'row', spec: 'shift+k', display: '⇧K', wired: true }),
+  binding({ id: 'batchExit', scope: 'row', spec: 'esc', display: 'Esc', wired: true }),
   // ── Compose ───────────────────────────────────────────────────────────
   binding({ id: 'composeSend', scope: 'compose', spec: 'cmd+enter', display: '⌘↩', wired: false }),
   binding({ id: 'composeSaveDraft', scope: 'compose', spec: 'cmd+s', display: '⌘S', wired: false }),
@@ -585,19 +585,19 @@ const CATALOG = [
     labelKey: 'shortcutHelp.binding.contactsNavUp',
     wired: true
   },
-  binding({ id: 'contactsSearch', scope: 'contacts', spec: '/', display: '/', wired: false }),
+  binding({ id: 'contactsSearch', scope: 'contacts', spec: '/', display: '/', wired: true }),
   binding({ id: 'contactsCompose', scope: 'contacts', spec: 'c', display: 'C', wired: false }),
   binding({ id: 'contactsHide', scope: 'contacts', spec: 'h', display: 'H', wired: false }),
   binding({ id: 'contactsMerge', scope: 'contacts', spec: 'm', display: 'M', wired: false }),
   // ── Today ─────────────────────────────────────────────────────────────
-  binding({ id: 'todaySection', scope: 'today', spec: '1 2 3 4 5', display: '1-5', wired: false }),
-  binding({ id: 'todayNavDown', scope: 'today', spec: 'j down', display: 'J / ↓', wired: false }),
-  binding({ id: 'todayNavUp', scope: 'today', spec: 'k up', display: 'K / ↑', wired: false }),
-  binding({ id: 'todayOpen', scope: 'today', spec: 'enter', display: '↩', wired: false }),
-  binding({ id: 'todayResolve', scope: 'today', spec: 'e', display: 'E', wired: false }),
-  binding({ id: 'todaySnooze', scope: 'today', spec: 'z', display: 'Z', wired: false }),
-  binding({ id: 'todayDismiss', scope: 'today', spec: 'd', display: 'D', wired: false }),
-  binding({ id: 'todaySubmit', scope: 'today', spec: 'cmd+enter', display: '⌘↩', wired: false }),
+  binding({ id: 'todaySection', scope: 'today', spec: '1 2 3 4 5', display: '1-5', wired: true }),
+  binding({ id: 'todayNavDown', scope: 'today', spec: 'j down', display: 'J / ↓', wired: true }),
+  binding({ id: 'todayNavUp', scope: 'today', spec: 'k up', display: 'K / ↑', wired: true }),
+  binding({ id: 'todayOpen', scope: 'today', spec: 'enter', display: '↩', wired: true }),
+  binding({ id: 'todayResolve', scope: 'today', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'todaySnooze', scope: 'today', spec: 'z', display: 'Z', wired: true }),
+  binding({ id: 'todayDismiss', scope: 'today', spec: 'd', display: 'D', wired: true }),
+  binding({ id: 'todaySubmit', scope: 'today', spec: 'cmd+enter', display: '⌘↩', wired: true }),
   // ── Matters ───────────────────────────────────────────────────────────
   // N = "new" as on the calendar, so logging progress takes P.
   binding({ id: 'mattersNavDown', scope: 'matters', spec: 'j', display: 'J', wired: true }),

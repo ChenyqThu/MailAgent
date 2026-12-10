@@ -8,7 +8,8 @@
 //   - onResync opens a confirm dialog; clicking "试跑" / "直接重传"
 //     dispatches with the correct dryRun flag
 //   - pending flag disables the button + shows spinner (Loader2 → role=img)
-//   - isRead / isFlagged drives the label & `active` state
+//   - 已读按钮写下一步动作；旗标按钮三态，写现在的状态，提示写下一步
+//   - 归档不可用时仍能聚焦，并读得到原因
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -78,21 +79,41 @@ describe('EmailToolbar — write button wiring', () => {
     expect(screen.queryByRole('button', { name: '直接重传' })).toBeNull()
   })
 
-  test('isRead drives the label between 已读 / 未读', () => {
+  test('已读按钮写点下去会怎样，不带「按下」的高亮', () => {
     const onToggleRead = vi.fn()
     const { rerender } = render(<EmailToolbar onToggleRead={onToggleRead} isRead={false} />)
-    expect(screen.getByRole('button', { name: /^已读$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '标为已读' })).toBeTruthy()
     rerender(<EmailToolbar onToggleRead={onToggleRead} isRead={true} />)
-    expect(screen.getByRole('button', { name: /^未读$/ })).toBeTruthy()
+    const btn = screen.getByRole('button', { name: '标为未读' })
+    expect(btn.className).not.toContain('text-coral')
+    expect(btn.getAttribute('aria-pressed')).toBeNull()
   })
 
-  test('isFlagged toggles the Star fill class (active state)', () => {
-    const onToggleFlag = vi.fn()
-    render(<EmailToolbar onToggleFlag={onToggleFlag} isFlagged={true} />)
-    const btn = screen.getByRole('button', { name: /^标旗$/ })
-    // active=true gives text-coral (主题 accent) — v0.7.1 round 2 把固定橙黄
-    // text-urg 换成跟随主题的 accent (用户反馈 active 填充色应是主题高亮色)。
-    expect(btn.className).toContain('text-coral')
+  test('旗标按钮三态：写现在的状态，提示写下一步和 S 键', () => {
+    const { rerender } = render(<EmailToolbar onToggleFlag={vi.fn()} flagState="none" />)
+    const hintOf = (name: string): string | null | undefined => {
+      const btn = screen.getByRole('button', { name })
+      fireEvent.mouseEnter(btn.parentElement as HTMLElement)
+      const tip = document.querySelector('[role="tooltip"]')?.textContent
+      fireEvent.mouseLeave(btn.parentElement as HTMLElement)
+      return tip
+    }
+    expect(screen.getByRole('button', { name: '标旗' }).className).not.toContain('text-coral')
+    rerender(<EmailToolbar onToggleFlag={vi.fn()} flagState="flagged" />)
+    expect(screen.getByRole('button', { name: '已标旗 · 标记完成' }).className).toContain(
+      'text-coral'
+    )
+    expect(hintOf('已标旗 · 标记完成')).toBe('标记完成 · S')
+    rerender(<EmailToolbar onToggleFlag={vi.fn()} flagState="done" />)
+    expect(hintOf('已完成 · 取消完成')).toBe('取消完成 · S')
+  })
+
+  test('「标记完成」触发 onMarkDone；不再有「删除」按钮', () => {
+    const onMarkDone = vi.fn()
+    render(<EmailToolbar onMarkDone={onMarkDone} />)
+    fireEvent.click(screen.getByRole('button', { name: '标记完成' }))
+    expect(onMarkDone).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
   })
 
   test('notionUrl renders a Notion button that opens in a new tab on click', () => {
@@ -107,15 +128,22 @@ describe('EmailToolbar — write button wiring', () => {
     open.mockRestore()
   })
 
-  test('Sprint 13 — Archive button is data-disabled + carries the blocked hint', () => {
-    // Backend has no `mailagent email archive` CLI; the button stays in the
-    // mockup layout but never fires. data-disabled + opacity-50 + aria-label
-    // make the state visible to keyboard / screen-reader users.
+  test('归档不可用（不传 onArchive）：看得出禁用，键盘仍能聚焦并读到原因', () => {
     render(<EmailToolbar />)
-    const archive = screen.getByRole('button', { name: /^归档$/ })
-    expect((archive as HTMLButtonElement).disabled).toBe(true)
-    expect(archive.getAttribute('data-disabled')).toBe('')
-    expect(archive.tabIndex).toBe(-1)
+    const archive = screen.getByRole('button', { name: /^归档 · 邮件源为 Mail\.app 时不能归档/ })
+    expect(archive.getAttribute('aria-disabled')).toBe('true')
+    expect((archive as HTMLButtonElement).disabled).toBe(false)
+    expect(archive.tabIndex).toBe(0)
+    fireEvent.focus(archive)
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('可改用「标记完成」')
+  })
+
+  test('归档进行中：点了不再重复触发', () => {
+    const onArchive = vi.fn()
+    render(<EmailToolbar onArchive={onArchive} archiveState={{ pending: true }} />)
+    const archive = screen.getByRole('button', { name: '归档' })
+    fireEvent.click(archive)
+    expect(onArchive).not.toHaveBeenCalled()
   })
 
   test('Sprint 13 — isImportant=true surfaces the ❗ passive indicator', () => {

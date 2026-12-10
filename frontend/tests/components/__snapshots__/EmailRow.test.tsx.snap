@@ -18,10 +18,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -75,7 +73,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -224,10 +222,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -281,7 +277,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -430,10 +426,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -487,7 +481,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -636,10 +630,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -693,7 +685,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -852,10 +844,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -909,7 +899,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -1058,10 +1048,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -1115,7 +1103,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -1264,10 +1252,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -1321,7 +1307,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"
@@ -1470,10 +1456,8 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
     class="thread-chevron-cell"
   />
   <span
-    aria-checked="false"
     aria-hidden="true"
     class="cb"
-    role="checkbox"
   />
   <span
     aria-hidden="true"
@@ -1527,7 +1511,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
         class="row-actions"
       >
         <button
-          aria-label="Toggle flag"
+          aria-label="Flag"
           class="ricon ricon-flag"
           data-flag-state="0"
           type="button"

@@ -16,6 +16,8 @@ export interface RowProps {
   activeId: number | null
   newIds: ReadonlySet<number>
   onSelect(id: number): void
+  /** ⇧ 点击：批量选择延伸到这一行。引用要稳定，行的 memo 不比较它。 */
+  onExtendSelection(id: number): void
   onToggleGroup(key: GroupKey): void
   onToggleThread(threadId: string): void
   onExpandThread(threadId: string, headInternalId: number): void
@@ -32,6 +34,7 @@ export function VirtualRow({
   // RowProps so the List parent re-renders rows when active changes.
   newIds,
   onSelect,
+  onExtendSelection,
   onToggleGroup,
   onToggleThread,
   onExpandThread,
@@ -159,6 +162,7 @@ export function VirtualRow({
         threadChevron={threadChevron}
         threadHead={threadHead}
         onSelect={handleSelect}
+        onExtendSelection={onExtendSelection}
       />
     </div>
   )

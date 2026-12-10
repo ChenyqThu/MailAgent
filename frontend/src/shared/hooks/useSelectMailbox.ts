@@ -15,6 +15,7 @@ import { useNavigate } from '@tanstack/react-router'
 import type { FolderNode } from '@shared/lib/folderTree'
 import { mailboxForView } from '@shared/lib/mailboxSemantics'
 import { NAV_ENTRIES, navDomainPanelEntries, navigateToNavEntry } from '@shared/navigation/registry'
+import { useBatch } from '@shared/state/batch'
 import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import { useMailbox } from '@shared/state/mailbox'
 
@@ -39,6 +40,7 @@ export function useSelectMailbox(): SelectMailbox {
    *  （Sidebar.handleViewClick）同一套动作；路径字面量仍只在 registry 里。 */
   const selectView = useCallback(
     (next: EmailView): void => {
+      useBatch.getState().clear()
       setView(next)
       const nextMailbox = mailboxForView(next)
       // flagged / all 是跨邮箱虚拟视图，没有具体 mailbox —— 保持 StatusBar 原值。
@@ -53,6 +55,7 @@ export function useSelectMailbox(): SelectMailbox {
    *  `email_metadata.mailbox` 存完整解码路径）；path 供列表头显示叶子名。 */
   const selectFolder = useCallback(
     (node: FolderNode): void => {
+      useBatch.getState().clear()
       setCustomMailbox(node.fullDisplayName, node.path)
       setActiveMailbox(node.fullDisplayName)
     },

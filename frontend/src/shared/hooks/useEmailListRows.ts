@@ -112,8 +112,11 @@ export interface UseEmailListRowsReturn {
   rows: ListRow[]
   /** O(1) pre-budgeted row-height lookup for react-window (§7.1 铁律). */
   getRowHeight: (index: number) => number
-  /** Selectable ids in render order — keyboard nav + BatchActionBar. */
+  /** Selectable ids in render order — keyboard nav. Includes the members of
+   *  collapsed threads and groups, which have no row of their own. */
   orderedIds: number[]
+  /** 邮箱 + 筛选条件的组合，任何一项变了就不同。 */
+  filterKey: string
   activeId: number | null
   newIds: ReadonlySet<number>
   counts: {
@@ -378,12 +381,15 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     const nextId = passes ? activeId : null
     if (held.id !== nextId || held.key !== filterKey) setHeld({ id: nextId, key: filterKey })
   }
+  // 批量勾选的也先留着：「未读」筛选下边走边勾，读过的那几封不该从选择里掉出去。
   const filteredHeld = useMemo(() => {
-    if (held.id === null || held.id !== activeId) return filteredBase
-    if (filteredBase.some((e) => e.internal_id === held.id)) return filteredBase
-    const row = tabFiltered.find((e) => e.internal_id === held.id)
-    return row ? [...filteredBase, row] : filteredBase
-  }, [held.id, activeId, filteredBase, tabFiltered])
+    const hold = new Set(selectedIds)
+    if (held.id !== null && held.id === activeId) hold.add(held.id)
+    for (const e of filteredBase) hold.delete(e.internal_id)
+    if (hold.size === 0) return filteredBase
+    const rows = tabFiltered.filter((e) => hold.has(e.internal_id))
+    return rows.length > 0 ? [...filteredBase, ...rows] : filteredBase
+  }, [held.id, activeId, selectedIds, filteredBase, tabFiltered])
   // Union pinned 邮件进 filtered. dedupe by internal_id, pinned 永远进结果集
   // 但仍走 partitionByDate → pinned 桶路由, 所以 UI 体验不变, 只是不会被丢掉.
   // 发件箱例外: pinnedSupp 是跨邮箱置顶 (主要是收件箱置顶), 不该拉进发件箱视图。
@@ -900,6 +906,7 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     rows,
     getRowHeight,
     orderedIds,
+    filterKey,
     activeId,
     newIds,
     counts,

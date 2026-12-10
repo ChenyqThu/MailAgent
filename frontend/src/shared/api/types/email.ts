@@ -433,6 +433,9 @@ export interface EmailApi {
    *  视图 (Archive 副本留在 Exchange 端; 若 Archive 在 SYNC_FOLDERS 白名单则走主链路可见)。
    *  返回 CLI data 块 {success, from_mailbox, to_mailbox, notion_updated} 或抛 Error&{code}。 */
   archive(internalId: number): Promise<unknown>
+  /** 把邮件移到指定文件夹（IMAP MOVE，davmail / outlook_com）。`dstImapName` 是 IMAP 原始名，
+   *  收件箱为 'INBOX'。返回 {success, from_mailbox, to_mailbox, …} 或抛 Error&{code}。 */
+  move(internalId: number, dstImapName: string): Promise<unknown>
   /** P4b — AI 自然语言检索: 一句自然语言 → 搜索 DSL (单次 LLM 调用, main 进程,
    *  不碰 P4a 搜索逻辑)。结果由调用方填回搜索框跑既有搜索。永不 reject —— 失败
    *  以 {dsl:'', error} 形态返回 (E_NO_LLM_KEY / E_EMPTY / E_UPSTREAM / E_QUOTA /

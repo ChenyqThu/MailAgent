@@ -1,34 +1,60 @@
-// Email detail write action handlers (archive / delete / resync / llm / read / flag),
-// optimistic list+detail patching, prev/next navigation, and auto-mark-read.
+// Email detail write action handlers (archive / mark done / resync / llm / read / flag),
+// prev/next navigation, and auto-mark-read.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
+import {
+  flagStateOf,
+  nextFlagOpts,
+  readEmailFlags,
+  selectNeighbor,
+  useEmailFlagMutation,
+  useMarkEmailDone
+} from '@shared/hooks/useEmailFlagMutation'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
+import { decodeImapUtf7 } from '@shared/lib/imapUtf7'
 import { asWriteError } from '@shared/lib/ipcErrors'
+import { isInboxMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail, pickNext, pickPrev } from '@shared/state/active-email'
 import { toastError, toastSuccess } from '@shared/state/toast'
-import type { EmailDetail } from '@shared/api/types'
+import type { EmailDetail, MailApi } from '@shared/api/types'
 
 // Sprint 5 §2.2 — single pending bit per write op so toolbar buttons disable independently.
 export type PendingMap = {
   resync: boolean
   llmRun: boolean
-  read: boolean
-  flag: boolean
   archive: boolean
-  delete: boolean
 }
 
 const NO_PENDING: PendingMap = {
   resync: false,
   llmRun: false,
-  read: false,
-  flag: false,
-  archive: false,
-  delete: false
+  archive: false
+}
+
+/** 邮箱名对应的 IMAP 文件夹名。只认得收件箱和同步列表里的自定义文件夹，其余返回 null。 */
+async function imapNameOf(
+  mailbox: string | undefined,
+  queryClient: QueryClient,
+  mailApi: MailApi
+): Promise<string | null> {
+  if (!mailbox) return null
+  if (isInboxMailbox(mailbox)) return 'INBOX'
+  try {
+    const { folders } = await queryClient.fetchQuery({
+      queryKey: qk.folder.whitelist(),
+      queryFn: () => mailApi.folder.getWhitelist(),
+      staleTime: 30_000
+    })
+    return folders.find((name) => decodeImapUtf7(name) === mailbox) ?? null
+  } catch {
+    return null
+  }
 }
 
 interface UseEmailDetailActionsOpts {
@@ -42,11 +68,11 @@ export interface EmailDetailActionsController {
   onPrev: (() => void) | undefined
   onNext: (() => void) | undefined
   handleArchive: () => Promise<void>
-  handleDelete: () => Promise<void>
+  handleMarkDone: () => void
   handleResync: (opts: { dryRun: boolean }) => Promise<void>
   handleLlmRun: () => Promise<void>
-  handleToggleRead: (currentIsRead: boolean) => Promise<void>
-  handleToggleFlag: (currentIsFlagged: boolean) => Promise<void>
+  handleToggleRead: () => void
+  handleToggleFlag: () => void
 }
 
 /** Owns detail toolbar mutations, prev/next email stepping, and auto-mark-read. */
@@ -80,67 +106,45 @@ export function useEmailDetailActions({
       ? () => setActive(nextId, { mode: 'replace' })
       : undefined
 
-  // Optimistic UI patch across detail cache + ['emails'] list caches.
-  const optimisticDetail = useCallback(
-    (patch: Record<string, unknown>) => {
-      if (internalId === null) return
-      queryClient.setQueryData(qk.email.detail(internalId), (old: unknown) =>
-        old && typeof old === 'object' ? { ...(old as object), ...patch } : old
-      )
-      queryClient.setQueriesData({ queryKey: qk.emails.all() }, (old: unknown) => {
-        if (!Array.isArray(old)) return old
-        return old.map((e) =>
-          e && typeof e === 'object' && (e as { internal_id?: number }).internal_id === internalId
-            ? { ...(e as object), ...patch }
-            : e
-        )
-      })
-    },
-    [internalId, queryClient]
-  )
+  const { write } = useEmailFlagMutation()
 
   const handleArchive = useCallback(async (): Promise<void> => {
     if (internalId === null) return
     const archivingId = internalId
+    const invalidate = (): void => {
+      void queryClient.invalidateQueries({ queryKey: qk.emails.all() })
+      void queryClient.invalidateQueries({ queryKey: qk.email.detail(archivingId) })
+    }
     setPending((p) => ({ ...p, archive: true }))
     try {
-      await mailApi.email.archive(archivingId)
-      toastSuccess(t('toolbarToast.archiveOk'))
-      // 归档后自动续选 = 原位换目标（replace），不开新标签。
-      if (nextId !== null && nextId !== archivingId) setActive(nextId, { mode: 'replace' })
-      else if (prevId !== null && prevId !== archivingId) setActive(prevId, { mode: 'replace' })
-      await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
-      await queryClient.invalidateQueries({ queryKey: qk.email.detail(archivingId) })
+      const result = (await mailApi.email.archive(archivingId)) as { from_mailbox?: string } | null
+      const restoreSelection = selectNeighbor(archivingId)
+      invalidate()
+      const title = t('toolbarToast.archiveOk')
+      const origin = await imapNameOf(result?.from_mailbox, queryClient, mailApi)
+      if (origin === null) {
+        toastSuccess(title)
+        return
+      }
+      offerUndo({
+        title,
+        undo: () => mailApi.email.move(archivingId, origin),
+        onUndone: () => {
+          invalidate()
+          restoreSelection()
+        }
+      })
     } catch (err) {
-      const e = asWriteError(err)
-      toastError(t('toolbarToast.archiveFail'), e.code ? `${e.code} · ${e.message}` : e.message)
+      toastError(t('toolbarToast.archiveFail'), describeError(err, t).message)
     } finally {
       setPending((p) => ({ ...p, archive: false }))
     }
-  }, [internalId, mailApi, queryClient, t, nextId, prevId, setActive])
+  }, [internalId, mailApi, queryClient, t])
 
-  // 删除（收件箱语义 = flag→done 归档完成, 非物理删除; 草稿在 EmailDetail 已走 compose 编辑态不到这里）。
-  const handleDelete = useCallback(async (): Promise<void> => {
-    if (internalId === null) return
-    const deletingId = internalId
-    setPending((p) => ({ ...p, delete: true }))
-    try {
-      await mailApi.email.flag(deletingId, { isFlagged: false, processingStatus: '已完成' })
-      toastSuccess(t('toolbarToast.deleteOk', { defaultValue: '已删除（归档完成）' }))
-      if (nextId !== null && nextId !== deletingId) setActive(nextId, { mode: 'replace' })
-      else if (prevId !== null && prevId !== deletingId) setActive(prevId, { mode: 'replace' })
-      await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
-      await queryClient.invalidateQueries({ queryKey: qk.email.detail(deletingId) })
-    } catch (err) {
-      const e = asWriteError(err)
-      toastError(
-        t('toolbarToast.deleteFail', { defaultValue: '删除失败' }),
-        e.code ? `${e.code} · ${e.message}` : e.message
-      )
-    } finally {
-      setPending((p) => ({ ...p, delete: false }))
-    }
-  }, [internalId, mailApi, queryClient, t, nextId, prevId, setActive])
+  const markDone = useMarkEmailDone()
+  const handleMarkDone = useCallback((): void => {
+    if (internalId !== null) markDone(internalId)
+  }, [internalId, markDone])
 
   const handleResync = useCallback(
     async ({ dryRun }: { dryRun: boolean }): Promise<void> => {
@@ -184,67 +188,30 @@ export function useEmailDetailActions({
     }
   }, [internalId, mailApi, queryClient, t])
 
-  const handleToggleRead = useCallback(
-    async (currentIsRead: boolean): Promise<void> => {
-      if (internalId === null) return
-      const target = !currentIsRead
-      setPending((p) => ({ ...p, read: true }))
-      optimisticDetail({ is_read: target })
-      try {
-        await mailApi.email.flag(internalId, { isRead: target })
-        toastSuccess(t('toolbarToast.flagOk'))
-      } catch (err) {
-        // Rollback — refetch to 真实 SQLite state
-        await queryClient.invalidateQueries({ queryKey: qk.email.detail(internalId) })
-        await queryClient.invalidateQueries({ queryKey: qk.email.ai(internalId) })
-        const e = asWriteError(err)
-        toastError(
-          t('toolbarToast.flagFailGeneric'),
-          e.code ? `${e.code} · ${e.message}` : e.message
-        )
-      } finally {
-        setPending((p) => ({ ...p, read: false }))
-      }
-    },
-    [internalId, mailApi, optimisticDetail, queryClient, t]
-  )
-
-  const handleToggleFlag = useCallback(
-    async (currentIsFlagged: boolean): Promise<void> => {
-      if (internalId === null) return
-      const target = !currentIsFlagged
-      setPending((p) => ({ ...p, flag: true }))
-      optimisticDetail({ is_flagged: target })
-      try {
-        await mailApi.email.flag(internalId, { isFlagged: target })
-        toastSuccess(t('toolbarToast.flagOk'))
-      } catch (err) {
-        await queryClient.invalidateQueries({ queryKey: qk.email.detail(internalId) })
-        await queryClient.invalidateQueries({ queryKey: qk.email.ai(internalId) })
-        const e = asWriteError(err)
-        toastError(
-          t('toolbarToast.flagFailGeneric'),
-          e.code ? `${e.code} · ${e.message}` : e.message
-        )
-      } finally {
-        setPending((p) => ({ ...p, flag: false }))
-      }
-    },
-    [internalId, mailApi, optimisticDetail, queryClient, t]
-  )
-
-  // Sprint 17 — 打开未读邮件自动标已读; useRef 记录已 marked 的 id 防止重复触发。
-  const autoMarkedRef = useRef<Set<number>>(new Set())
-  useEffect(() => {
+  // 切换的方向按缓存里此刻的状态算，与 S / U 键一致。
+  const handleToggleRead = useCallback((): void => {
     if (internalId === null) return
-    if (!detailData || detailData.is_read) return
-    if (autoMarkedRef.current.has(internalId)) return
-    autoMarkedRef.current.add(internalId)
-    optimisticDetail({ is_read: true })
-    void mailApi.email.flag(internalId, { isRead: true }).catch(() => {
-      // 静默 — auto-markRead 失败不打扰用户; 用户仍可在 toolbar 手动标
-    })
-  }, [internalId, detailData, mailApi, optimisticDetail])
+    const flags = readEmailFlags(queryClient, [internalId]).get(internalId)
+    if (flags) write({ ids: [internalId], opts: { isRead: !flags.is_read } })
+  }, [internalId, queryClient, write])
+
+  const handleToggleFlag = useCallback((): void => {
+    if (internalId === null) return
+    const flags = readEmailFlags(queryClient, [internalId]).get(internalId)
+    if (flags) write({ ids: [internalId], opts: nextFlagOpts(flagStateOf(flags)) })
+  }, [internalId, queryClient, write])
+
+  // Sprint 17 — 打开未读邮件自动标已读。每次打开只在数据到达时判断一次，之后用户手动
+  // 标回未读，不会又被改成已读。
+  const autoReadCheckedRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (internalId === null) autoReadCheckedRef.current = null
+    // 切换邮件期间 detailData 还是上一封的。
+    if (internalId === null || detailData?.internal_id !== internalId) return
+    if (autoReadCheckedRef.current === internalId) return
+    autoReadCheckedRef.current = internalId
+    if (!detailData.is_read) write({ ids: [internalId], opts: { isRead: true } })
+  }, [internalId, detailData, write])
 
   return {
     pending,
@@ -252,7 +219,7 @@ export function useEmailDetailActions({
     onPrev,
     onNext,
     handleArchive,
-    handleDelete,
+    handleMarkDone,
     handleResync,
     handleLlmRun,
     handleToggleRead,

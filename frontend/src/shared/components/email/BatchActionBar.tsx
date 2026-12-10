@@ -7,31 +7,46 @@
 // mounted (with .hidden class for the fade-out CSS) once the user has
 // entered batch mode, even if selection drops to 0. Esc exits.
 
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, CheckCircle2, Flag, Mail, RefreshCw, X } from 'lucide-react'
+import { CheckCircle2, Flag, Mail, RefreshCw, X } from 'lucide-react'
 
 import type { JobEnqueueResult } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { qk } from '@shared/lib/queryKeys'
+import { describeError } from '@shared/lib/describeError'
+import {
+  MARK_DONE_OPTS,
+  useEmailFlagMutation,
+  type EmailFlagWrite
+} from '@shared/hooks/useEmailFlagMutation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useBatch } from '@shared/state/batch'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { watchResyncJob } from '@shared/state/resyncJob'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastError } from '@shared/state/toast'
+
+// 不含 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着，算进来 Esc 就永远退不出去。
+const OPEN_OVERLAY = '[role="menu"], [role="listbox"], [aria-modal="true"], [data-nav-peek]'
+
+const ACTION_BTN =
+  'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast'
 
 interface Props {
-  /** Live ids on the current view — feeds "select all N" and clamps clears. */
+  /** 列表里此刻显示着的邮件 —— 「选择已加载的 N 封」的范围，选择也只保留在这个范围里。 */
   visibleIds: ReadonlyArray<number>
+  /** 邮箱 + 筛选条件的组合，变了就清空选择。 */
+  filterKey: string
   /** 选中邮件是否全部已加旗标 — 决定旗标按钮 toggle 方向 (全 flagged→取消, 否则→加旗标)。 */
   selectedAllFlagged: boolean
 }
 
 export function BatchActionBar({
   visibleIds,
+  filterKey,
   selectedAllFlagged
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
@@ -43,6 +58,20 @@ export function BatchActionBar({
   const clear = useBatch((s) => s.clear)
   const selectAll = useBatch((s) => s.selectAll)
   const selectedIds = useBatch((s) => s.selectedIds)
+  const retainOnly = useBatch((s) => s.retainOnly)
+  const { write, isPending } = useEmailFlagMutation()
+  const [enqueuing, setEnqueuing] = useState(false)
+  const busy = isPending || enqueuing
+
+  const filterKeyRef = useRef(filterKey)
+  useEffect(() => {
+    if (filterKeyRef.current === filterKey) return
+    filterKeyRef.current = filterKey
+    clear()
+  }, [filterKey, clear])
+  useEffect(() => {
+    retainOnly(visibleIds)
+  }, [visibleIds, selectedIds, retainOnly])
 
   // 进出场：底部浮动条，进 y:16→0 + autoAlpha(DUR.base)，退反向(DUR.fast)。
   // 退场延迟卸载，index.css 已移除会瞬间隐藏的 display:none!important。
@@ -51,70 +80,59 @@ export function BatchActionBar({
     from: { autoAlpha: 0, y: 16 }
   })
 
-  // Esc exits batch mode entirely (mockup contract).
-  useEffect(() => {
-    if (mode === 'off') return
-    function onKey(ev: KeyboardEvent): void {
-      if (ev.key === 'Escape') {
-        ev.preventDefault()
-        exit()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [mode, exit])
+  // Esc exits batch mode entirely (mockup contract)，但先让给开着的菜单和对话框：它们自己
+  // 监听 Esc，焦点也不一定在里面。
+  const onEscape = useCallback(
+    (evt: KeyboardEvent): boolean => {
+      if (isInsideOverlay(evt.target) || document.querySelector(OPEN_OVERLAY) !== null) return false
+      evt.preventDefault()
+      exit()
+      return true
+    },
+    [exit]
+  )
+  useKeymapShortcut('batchExit', onEscape, { enabled: mode === 'on' })
 
   if (!shouldRender || typeof document === 'undefined') return null
 
   const selected = selectedIds.length
   const empty = selected === 0
   const total = visibleIds.length
+  const flagLabel = t(selectedAllFlagged ? 'batchbar.unflag' : 'batchbar.flag')
 
-  // Sprint 15 D — replaced N×IPC fork loop with a single `email.flag(--ids)` call.
-  // The CLI inserts N×2 outbox rows in one transaction; FanoutWorker on
-  // mail-sync's side dispatches Mail.app + Notion async. Error aggregation
-  // comes from the CLI's returned shape:
-  //   {updated_ids: [...], not_found?: [...], outbox_entries: [...]}.
-  async function runBulk(
-    label: string,
-    payload: { isRead?: boolean; isFlagged?: boolean; processingStatus?: string }
-  ): Promise<void> {
-    if (selectedIds.length === 0) return
+  // 一次批量写入，列表当场就变；失败整批回滚，`not_found` 的逐封回滚，成功提示带「撤销」。
+  function runBulk(label: string, opts: EmailFlagWrite['opts']): void {
+    if (empty) return
     const ids = [...selectedIds]
-    try {
-      const result = (await mailApi.email.flag(null, { ids, ...payload })) as {
-        updated_ids?: number[]
-        not_found?: number[]
+    const startedIn = filterKey
+    write({
+      ids,
+      opts,
+      undo: { title: (n) => t('batchToast.ok', { op: label, n }) },
+      onFailed: () => {
+        // 还在原来的视图里、也没有另选别的，就把选择还回去，方便再试一次。
+        const batch = useBatch.getState()
+        if (batch.mode === 'off' || batch.selectedIds.length > 0) return
+        if (filterKeyRef.current === startedIn) batch.selectAll(ids)
       }
-      const ok = result?.updated_ids?.length ?? 0
-      const failed = result?.not_found?.length ?? 0
-      if (failed === 0) {
-        toastSuccess(`${label}: ${ok} 封完成`)
-      } else if (ok === 0) {
-        toastError(`${label} 失败`, `${failed} 封未找到`)
-      } else {
-        toastError(`${label}: ${ok}/${ids.length}`, `${failed} 封未找到`)
-      }
-    } catch (err) {
-      // Single CLI call → single failure surface (E_AUTH / E_PM2_RUNNING /
-      // network). Whole batch failed; no partial state to report.
-      const msg = errorMessage(err)
-      toastError(`${label} 失败`, msg)
-    }
-    await queryClient.invalidateQueries({ queryKey: qk.emails.all() })
+    })
+    clear()
   }
 
   // D2b — 批量重传 Notion: 起一个 async_jobs resync job (后台串行), watchResyncJob
   // 接管进度 toast + 终态 (不阻塞 / 不依赖本组件存活)。enqueue 本身失败才在此报错。
   async function runResyncBatch(): Promise<void> {
-    if (selectedIds.length === 0) return
+    if (empty) return
     const ids = [...selectedIds]
+    setEnqueuing(true)
     try {
       const res = (await mailApi.email.batchResync(ids)) as JobEnqueueResult
+      clear()
       watchResyncJob({ mailApi, queryClient, t, jobId: res.job_id, total: ids.length })
     } catch (err) {
-      const msg = errorMessage(err)
-      toastError(`${t('batchbar.resync')} 失败`, msg)
+      toastError(t('toolbarToast.resyncFailGeneric'), describeError(err, t).message)
+    } finally {
+      setEnqueuing(false)
     }
   }
 
@@ -154,49 +172,39 @@ export function BatchActionBar({
 
       <button
         type="button"
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast"
-        onClick={() => void runBulk(t('batchbar.markRead'), { isRead: true })}
+        className={ACTION_BTN}
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => runBulk(t('batchbar.markRead'), { isRead: true })}
       >
         <Mail size={13} strokeWidth={2} />
         <span>{t('batchbar.markRead')}</span>
       </button>
       <button
         type="button"
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast"
-        onClick={() => void runBulk(t('batchbar.toggleFlag'), { isFlagged: !selectedAllFlagged })}
+        className={ACTION_BTN}
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => runBulk(flagLabel, { isFlagged: !selectedAllFlagged })}
       >
         <Flag size={13} strokeWidth={2} />
-        <span>{t('batchbar.toggleFlag')}</span>
+        <span>{flagLabel}</span>
       </button>
       <button
         type="button"
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast"
-        onClick={() =>
-          void runBulk(t('batchbar.markDone'), {
-            isFlagged: false,
-            processingStatus: '已完成'
-          })
-        }
+        className={ACTION_BTN}
+        disabled={busy}
+        aria-busy={busy}
+        onClick={() => runBulk(t('batchbar.markDone'), MARK_DONE_OPTS)}
       >
         <CheckCircle2 size={13} strokeWidth={2} />
         <span>{t('batchbar.markDone')}</span>
       </button>
       <button
         type="button"
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast"
-        onClick={() =>
-          void runBulk(t('batchbar.archive'), {
-            isFlagged: false,
-            processingStatus: '已完成'
-          })
-        }
-      >
-        <Archive size={13} strokeWidth={2} />
-        <span>{t('batchbar.archive')}</span>
-      </button>
-      <button
-        type="button"
-        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast"
+        className={ACTION_BTN}
+        disabled={busy}
+        aria-busy={busy}
         onClick={() => void runResyncBatch()}
       >
         <RefreshCw size={13} strokeWidth={2} />

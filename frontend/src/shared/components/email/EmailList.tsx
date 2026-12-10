@@ -21,13 +21,14 @@
 //     toggle (reads useEmailFilter + useBatch stores directly; only the
 //     pipeline-derived counts arrive as props)
 
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { List } from 'react-window'
 import { Mail } from 'lucide-react'
 
 import { useActiveEmail } from '@shared/state/active-email'
 import { useGroupCollapse } from '@shared/state/group-collapse'
+import { useBatchSelectionShortcuts } from '@shared/hooks/useBatchSelectionShortcuts'
 import { useEmailKeyboardNav } from '@shared/hooks/useEmailKeyboardNav'
 import { useInboxActionShortcuts } from '@shared/hooks/useInboxActionShortcuts'
 import { useEmailListRows } from '@shared/hooks/useEmailListRows'
@@ -48,6 +49,7 @@ export function EmailList(): React.ReactElement {
     rows,
     getRowHeight,
     orderedIds,
+    filterKey,
     activeId,
     newIds,
     counts,
@@ -67,6 +69,19 @@ export function EmailList(): React.ReactElement {
 
   useEmailKeyboardNav(orderedIds)
   useInboxActionShortcuts()
+
+  // 批量选择只认列表里显示着的行。展开的线程里，最新一封既是母行又是子行，去重。
+  const { batchIds, cursorId } = useMemo(() => {
+    const ids = new Set<number>()
+    let cursor: number | null = null
+    for (const row of rows) {
+      if (row.type !== 'email') continue
+      ids.add(row.email.internal_id)
+      if (row.bundleSelected) cursor = row.email.internal_id
+    }
+    return { batchIds: [...ids], cursorId: cursor }
+  }, [rows])
+  const handleExtendSelection = useBatchSelectionShortcuts(batchIds, cursorId)
 
   // 08-27 标签工作区：点行 = 开标签（去重激活在 store），标题从行数据带上（避免新标签
   // 顶着空标题等详情回填）。rows 走 ref —— 放进 useCallback 依赖会让 5s poll 的每次
@@ -136,6 +151,7 @@ export function EmailList(): React.ReactElement {
               activeId,
               newIds,
               onSelect: handleSelect,
+              onExtendSelection: handleExtendSelection,
               onToggleGroup: toggleGroup,
               onToggleThread: handleToggleThread,
               onExpandThread: handleExpandThread,
@@ -145,13 +161,17 @@ export function EmailList(): React.ReactElement {
             // 主题 v3 tweak (2026-07-12): scrollbar-thin 的 8px 经典槽位即使
             // thumb 透明也占布局 → 列表右缘留白。owner 拍板无滚动条设计:
             // scrollbar-none 零槽位, 滚动靠触控板/j·k, 药丸右缘贴齐列表边。
-            className="scrollbar-none"
+            className="email-list-scroll scrollbar-none"
             style={{ height: '100%' }}
           />
         )}
       </div>
 
-      <BatchActionBar visibleIds={orderedIds} selectedAllFlagged={selectedAllFlagged} />
+      <BatchActionBar
+        visibleIds={batchIds}
+        filterKey={filterKey}
+        selectedAllFlagged={selectedAllFlagged}
+      />
     </section>
   )
 }

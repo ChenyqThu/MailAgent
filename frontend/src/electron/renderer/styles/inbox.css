@@ -333,9 +333,25 @@ body:not([data-batch-mode='true']) .email-row .cb {
   opacity: 0.45;
   pointer-events: none;
 }
+#batch-bar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 @media (prefers-reduced-motion: reduce) {
   #batch-bar.floating {
     transition: none;
+  }
+}
+/* bar 盖住的那一截（高 56 + 底距 12 + 余量）留成空白，最后几行能滚到它上面。宽窗口下
+   盖的是正文，窄窗口下正文收起，盖的是列表。 */
+@media (min-width: 1024px) {
+  body[data-batch-mode='true'] .email-detail-scroll {
+    padding-bottom: 80px;
+  }
+}
+@media (max-width: 1023.98px) {
+  body[data-batch-mode='true'] .email-list-scroll {
+    padding-bottom: 80px;
   }
 }
 

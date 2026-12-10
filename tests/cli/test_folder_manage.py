@@ -272,6 +272,46 @@ def test_move_to_folder_resolves_src(seeded_db, monkeypatch):
     assert mb == "Jira"
 
 
+def test_move_to_inbox_writes_canonical_label(seeded_db, monkeypatch):
+    """移回 INBOX (撤销归档): 本地与 Notion 写「收件箱」, 不能写 IMAP 原始名 'INBOX'。"""
+    import sqlite3
+
+    from src.cli.context import CliContext
+    from src.services.guards import Actor
+    from src.services.mail_write import MailWriteService
+
+    class _R:
+        def resolve_imap_folder(self, name):
+            return "Archive"
+
+        def move_by_message_id(self, src_imap, message_id, dst_imap, fallback_uid=None):
+            return (src_imap, dst_imap) == ("Archive", "INBOX")
+
+    conn = sqlite3.connect(str(seeded_db))
+    conn.execute(
+        "UPDATE email_metadata SET mailbox='存档', notion_page_id='p1' WHERE internal_id=12345"
+    )
+    conn.commit()
+    conn.close()
+
+    notion_labels = []
+
+    async def _record_notion(self, page_id, mailbox):
+        notion_labels.append(mailbox)
+
+    monkeypatch.setattr(MailWriteService, "_folder_imap_reader", lambda self: _R())
+    monkeypatch.setattr(MailWriteService, "_update_notion_mailbox", _record_notion)
+    svc = MailWriteService(CliContext.from_flags(db_path=str(seeded_db)))
+    actor = Actor(kind="cli", authenticated=True, label="t")
+
+    assert svc.move_to_folder(12345, "INBOX", actor=actor).to_mailbox == "收件箱"
+    assert notion_labels == ["收件箱"]
+    conn = sqlite3.connect(str(seeded_db))
+    row = conn.execute("SELECT mailbox FROM email_metadata WHERE internal_id=12345").fetchone()
+    conn.close()
+    assert row[0] == "收件箱"
+
+
 # ============================================================
 # P4 review 修复: delete 级联清理 + restart_required + 嵌套 rename + move trash 守卫
 # ============================================================

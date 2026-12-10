@@ -275,6 +275,9 @@ class ElectronEmailApi implements EmailApi {
   async archive(internalId: number): Promise<unknown> {
     return this.loopbackHttp.email.archive(internalId)
   }
+  async move(internalId: number, dstImapName: string): Promise<unknown> {
+    return this.loopbackHttp.email.move(internalId, dstImapName)
+  }
   async batchResync(internalIds: number[], opts?: ResyncOpts): Promise<JobEnqueueResult> {
     return this.loopbackHttp.email.batchResync(internalIds, opts)
   }

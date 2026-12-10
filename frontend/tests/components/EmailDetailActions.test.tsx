@@ -1,0 +1,236 @@
+// @vitest-environment happy-dom
+//
+// 详情工具栏的写操作：归档能移回原文件夹，邮件源做不到归档时说明原因；旗标与 S 键同样
+// 三态；自动标已读只在打开时判断一次。
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const { api, envGet } = vi.hoisted(() => ({
+  envGet: vi.fn(),
+  api: {
+    email: {
+      get: vi.fn(),
+      aiFields: vi.fn(),
+      listByThread: vi.fn(async () => []),
+      listPinnedIds: vi.fn(async () => []),
+      draftPlan: vi.fn(async () => ({})),
+      flag: vi.fn(),
+      archive: vi.fn(),
+      move: vi.fn()
+    },
+    folder: { getWhitelist: vi.fn() },
+    attachment: { list: vi.fn(async () => []), localPath: vi.fn() },
+    ai: { getCached: vi.fn(async () => null), abortTranslate: vi.fn() },
+    calendar: { emailLink: vi.fn(async () => null) }
+  }
+}))
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
+vi.mock('@shared/api/factory', () => ({ makeMailApi: () => ({ ...api, env: { get: envGet } }) }))
+
+import i18n from '@shared/i18n'
+import { EmailDetail } from '@shared/components/email/EmailDetail'
+import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
+import { useActiveEmail } from '@shared/state/active-email'
+import { useCommandContext } from '@shared/state/command-context'
+import { useEnvStore } from '@shared/state/env'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
+
+await i18n.changeLanguage('zh-CN')
+
+/** 假服务端：flag 写到这里，重拉读到的是写后的值。 */
+let server: Record<string, unknown>
+const env = (backend?: string): unknown => ({
+  path: '',
+  exists: true,
+  values: backend === undefined ? {} : { MAILAGENT_BACKEND: backend },
+  managedKeys: [],
+  secretKeys: []
+})
+
+async function open(): Promise<void> {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <EmailDetail internalId={2} />
+    </QueryClientProvider>
+  )
+  await waitFor(() => screen.getByRole('button', { name: '标记完成' }))
+}
+async function click(name: string | RegExp): Promise<void> {
+  const button = await screen.findByRole('button', { name })
+  await act(async () => {
+    fireEvent.click(button)
+  })
+}
+const toasts = (): ReturnType<typeof useToastStore.getState>['items'] =>
+  useToastStore.getState().items
+const active = (): number | null => useActiveEmail.getState().activeInternalId
+
+beforeEach(() => {
+  __resetToastStore()
+  vi.clearAllMocks()
+  server = {
+    internal_id: 2,
+    message_id: '<2@x>',
+    thread_id: null,
+    subject: 's',
+    sender: 'a@x.com',
+    sender_name: 'A',
+    to_addr: 'me@x.com',
+    date_received: '2026-05-15T09:00:00+08:00',
+    mailbox: '收件箱',
+    is_read: true,
+    is_flagged: false,
+    is_important: false,
+    sync_status: 'synced',
+    notion_url: null,
+    attachments: []
+  }
+  api.email.get.mockImplementation(async () => ({ ...server }))
+  api.email.aiFields.mockImplementation(async () => ({
+    internal_id: 2,
+    processing_status: server.processing_status ?? null,
+    is_read: server.is_read,
+    is_flagged: server.is_flagged
+  }))
+  api.email.flag.mockImplementation(async (id: number, opts: Record<string, unknown>) => {
+    if ('isRead' in opts) server.is_read = opts.isRead
+    if ('isFlagged' in opts) server.is_flagged = opts.isFlagged
+    if ('processingStatus' in opts) server.processing_status = opts.processingStatus
+    return { updated_ids: [id] }
+  })
+  api.email.archive.mockResolvedValue({ from_mailbox: '收件箱', to_mailbox: '存档' })
+  api.email.move.mockResolvedValue({ success: true })
+  api.folder.getWhitelist.mockResolvedValue({ folders: ['Jira', '&UXZO1g-'] })
+  envGet.mockResolvedValue(env('davmail'))
+  global.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ data: {} })
+  }) as unknown as typeof fetch
+  useEnvStore.setState({ state: { status: 'idle' } })
+  useActiveEmail.setState({ activeInternalId: 2, orderedIds: [3, 2, 1], navTargetId: null })
+})
+afterEach(cleanup)
+
+describe('归档', () => {
+  test('换到下一封并能撤销：移回收件箱，选中项换回来', async () => {
+    await open()
+    await click('归档')
+    expect(active()).toBe(1)
+    const [toast] = toasts()
+    expect([toast.title, toast.action?.kind]).toEqual(['已归档', 'undo'])
+    await act(async () => useToastStore.getState().runAction(toast.id))
+    expect(api.email.move).toHaveBeenCalledWith(2, 'INBOX')
+    expect(active()).toBe(2)
+  })
+
+  test('从自定义文件夹归档：移回那个文件夹的 IMAP 名', async () => {
+    api.email.archive.mockResolvedValue({ from_mailbox: '其他' })
+    api.folder.getWhitelist.mockResolvedValue({ folders: ['Jira', '&UXZO1g-'] })
+    await open()
+    await click('归档')
+    await waitFor(() => expect(toasts()).toHaveLength(1))
+    await act(async () => useToastStore.getState().runAction(toasts()[0].id))
+    expect(api.email.move).toHaveBeenCalledWith(2, '&UXZO1g-')
+  })
+
+  test('对不上原文件夹：只报结果，不给「撤销」', async () => {
+    api.email.archive.mockResolvedValue({ from_mailbox: '发件箱' })
+    await open()
+    await click('归档')
+    await waitFor(() => expect(toasts()).toHaveLength(1))
+    expect(toasts()[0].action).toBeUndefined()
+  })
+
+  test('归档期间已经换到别的邮件：不再自动跳走', async () => {
+    let finish!: (v: unknown) => void
+    api.email.archive.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    await open()
+    await click('归档')
+    act(() => useActiveEmail.getState().setActive(3, { mode: 'replace' }))
+    await act(async () => finish({ from_mailbox: '收件箱' }))
+    expect(active()).toBe(3)
+  })
+
+  test('失败：提示里没有错误码和环境变量名', async () => {
+    api.email.archive.mockRejectedValue(
+      Object.assign(new Error('需要 MAILAGENT_BACKEND=davmail'), { code: 'E_INVALID_ARG' })
+    )
+    await open()
+    await click('归档')
+    expect(toasts()[0].title).toBe('归档失败')
+    expect(toasts()[0].detail).not.toMatch(/E_INVALID_ARG|MAILAGENT_BACKEND/)
+    expect(active()).toBe(2)
+  })
+
+  test('邮件源是 Mail.app（含没配置）：按钮说明原因，点了不发请求，⌘K 里也没有', async () => {
+    envGet.mockResolvedValue(env())
+    await open()
+    const name = /^归档 · 邮件源为 Mail\.app/
+    await waitFor(() => screen.getByRole('button', { name }))
+    await click(name)
+    expect(api.email.archive).not.toHaveBeenCalled()
+    const labels = useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands.map((c) => c.label))
+    expect(labels).not.toContain('归档')
+  })
+})
+
+describe('useMailBackendKind', () => {
+  test('读到之前和读取失败时未知；空值按默认的 Mail.app', async () => {
+    envGet.mockRejectedValueOnce(new Error('web'))
+    const { result } = renderHook(() => useMailBackendKind())
+    expect(result.current).toBeNull()
+    await waitFor(() => expect(useEnvStore.getState().state.status).toBe('error'))
+    expect(result.current).toBeNull()
+
+    envGet.mockResolvedValueOnce(env(''))
+    await act(() => useEnvStore.getState().refresh())
+    expect(result.current).toBe('applescript')
+    envGet.mockResolvedValueOnce(env(' Outlook_COM '))
+    await act(() => useEnvStore.getState().refresh())
+    expect(result.current).toBe('outlook_com')
+  })
+})
+
+describe('旗标与已读', () => {
+  test('旗标按钮三态，与 S 键相同；成功不弹提示', async () => {
+    await open()
+    await click('标旗')
+    await click('已标旗 · 标记完成')
+    await click('已完成 · 取消完成')
+    expect(api.email.flag.mock.calls.map(([, opts]) => opts)).toEqual([
+      { isFlagged: true },
+      { isFlagged: false, processingStatus: '已完成' },
+      { isFlagged: false, processingStatus: '已同步' }
+    ])
+    expect(toasts()).toEqual([])
+  })
+
+  test('「标记完成」换到下一封，提示「已标记完成」', async () => {
+    await open()
+    await click('标记完成')
+    expect(active()).toBe(1)
+    expect(toasts()[0].title).toBe('已标记完成')
+  })
+
+  test('打开未读邮件自动标已读；手动标回未读后不会又被改成已读', async () => {
+    server.is_read = false
+    await open()
+    await waitFor(() => expect(server.is_read).toBe(true))
+    await click('标为未读')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(server.is_read).toBe(false)
+    expect(api.email.flag).toHaveBeenCalledTimes(2)
+  })
+
+  test('打开已读邮件再标为未读：保持未读', async () => {
+    await open()
+    await click('标为未读')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(api.email.flag.mock.calls).toEqual([[2, { isRead: false }]])
+  })
+})

@@ -15,6 +15,8 @@ import { useToastStore } from '@shared/state/toast'
 
 export interface CachePatch {
   queryKey: QueryKey
+  /** 只认这一个键，不碰以它为前缀的其他缓存。 */
+  exact?: boolean
   update: (current: unknown) => unknown
 }
 
@@ -22,9 +24,16 @@ export interface CachePatch {
  * 声明一处要乐观改写的缓存。`queryKey` 按前缀匹配，命中的每条缓存都会改写（同一份列表
  * 常按筛选条件、时区等存成多条）；还没加载过的缓存不会被改写。`update` 要返回新对象，
  * 不要原地修改。
+ *
+ * 键下面还挂着别的数据时传 `exact: true`（邮件详情 `['email', id]` 下面有正文、译文），
+ * 不然这些数据在途的读取会被一起取消、重拉。
  */
-export function patchCache<T>(queryKey: QueryKey, update: (current: T) => T): CachePatch {
-  return { queryKey, update: update as (current: unknown) => unknown }
+export function patchCache<T>(
+  queryKey: QueryKey,
+  update: (current: T) => T,
+  { exact = false }: { exact?: boolean } = {}
+): CachePatch {
+  return { queryKey, exact, update: update as (current: unknown) => unknown }
 }
 
 export interface OptimisticContext {
@@ -50,11 +59,14 @@ interface Layer {
   next: Layer | null
 }
 
+/** 一次写入涉及的缓存。 */
+type Target = Pick<CachePatch, 'queryKey' | 'exact'>
+
 interface WriteLog {
   /** 在途的写入，每个元素是那次写入涉及的键。 */
-  inFlight: Set<ReadonlyArray<QueryKey>>
+  inFlight: Set<ReadonlyArray<Target>>
   /** 该重拉、但还有写入在途而推迟的键。 */
-  owed: QueryKey[]
+  owed: Target[]
   /** 最近一次改写。只有后一次被前一次引用，用不到的旧改写会随 mutation 一起回收。 */
   last: Layer | null
 }
@@ -71,28 +83,43 @@ function writeLogOf(client: QueryClient): WriteLog {
 }
 
 /** 登记一次在途的写入。返回的函数在写入结束时调用：重拉这些键，还被占用的推迟。 */
-function beginWrite(client: QueryClient, keys: ReadonlyArray<QueryKey>): () => void {
+function beginWrite(client: QueryClient, targets: ReadonlyArray<Target>): () => void {
   const log = writeLogOf(client)
-  log.inFlight.add(keys)
+  log.inFlight.add(targets)
   return () => {
-    log.inFlight.delete(keys)
+    log.inFlight.delete(targets)
     const busy = [...log.inFlight].flat()
-    const due = new Map([...log.owed, ...keys].map((key) => [hashKey(key), key]))
+    const due = new Map(
+      [...log.owed, ...targets].map(({ queryKey, exact = false }) => [
+        hashKey([exact, queryKey]),
+        { queryKey, exact }
+      ])
+    )
     log.owed = []
-    for (const key of due.values()) {
-      if (busy.some((other) => partialMatchKey(key, other) || partialMatchKey(other, key))) {
-        log.owed.push(key)
+    for (const target of due.values()) {
+      const key = target.queryKey
+      if (
+        busy.some(
+          ({ queryKey: other }) => partialMatchKey(key, other) || partialMatchKey(other, key)
+        )
+      ) {
+        log.owed.push(target)
       } else {
-        void client.invalidateQueries({ queryKey: key })
+        void client.invalidateQueries(target)
       }
     }
   }
 }
 
+function covers(patch: CachePatch, queryKey: QueryKey): boolean {
+  return patch.exact
+    ? hashKey(patch.queryKey) === hashKey(queryKey)
+    : partialMatchKey(queryKey, patch.queryKey)
+}
+
 function patchData(layer: Layer, queryKey: QueryKey, data: unknown): unknown {
   return layer.patches.reduce(
-    (current, patch) =>
-      partialMatchKey(queryKey, patch.queryKey) ? patch.update(current) : current,
+    (current, patch) => (covers(patch, queryKey) ? patch.update(current) : current),
     data
   )
 }
@@ -101,7 +128,8 @@ function patchData(layer: Layer, queryKey: QueryKey, data: unknown): unknown {
 function applyPatches(client: QueryClient, patches: ReadonlyArray<CachePatch>): () => void {
   const layer: Layer = { patches, before: new Map(), reverted: false, next: null }
   for (const patch of patches) {
-    for (const [queryKey, data] of client.getQueriesData({ queryKey: patch.queryKey })) {
+    const { queryKey: target, exact } = patch
+    for (const [queryKey, data] of client.getQueriesData({ queryKey: target, exact })) {
       if (data !== undefined) layer.before.set(hashKey(queryKey), { queryKey, data })
     }
   }
@@ -182,18 +210,18 @@ export function useOptimisticMutation<TData, TVariables = void>(
     mutationFn: options.mutationFn,
     onMutate: async (variables) => {
       const patches = options.optimistic(variables)
-      const keys = patches.map((patch) => patch.queryKey)
+      const targets = patches.map(({ queryKey, exact }) => ({ queryKey, exact }))
       // 在等「取消读请求」之前就登记，不然别的写入恰好这时结束，它触发的重拉会盖掉乐观值。
-      const finish = beginWrite(client, keys)
+      const finish = beginWrite(client, targets)
       try {
         // 先取消在途的读请求，不然它稍后返回会把乐观值盖回旧值。
-        await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })))
+        await Promise.all(targets.map((target) => client.cancelQueries(target)))
         const revert = applyPatches(client, patches)
         return {
           revert,
           finish,
           undo: async (write) => {
-            const finishUndo = beginWrite(client, [...keys])
+            const finishUndo = beginWrite(client, [...targets])
             revert()
             try {
               return await write()

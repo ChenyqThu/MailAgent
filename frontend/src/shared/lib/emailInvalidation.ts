@@ -24,8 +24,8 @@
 //     email (an old pinned/thread member beyond the list window) pulls in its
 //     one owning supplement (→ 2).
 //
-// EmailRow.optimisticPatch keeps writing the full ['emails'] prefix via
-// setQueriesData (arrays only). That cache-WRITE surface is intentionally
+// useEmailFlagMutation keeps writing the full ['emails'] prefix (arrays
+// only). That cache-WRITE surface is intentionally
 // decoupled from this refetch routing and is NOT touched here: an SSE event
 // that follows an optimistic patch still reconciles every cache the patch
 // could have reached, because the main list always refetches and any
