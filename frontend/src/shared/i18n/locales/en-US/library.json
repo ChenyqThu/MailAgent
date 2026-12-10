@@ -12,10 +12,10 @@
         "trash": "Trash"
       },
       "rootHint": {
-        "mail-attachments": "Projection · read-only",
-        "chat-attachments": "Archived on send",
-        "agent-docs": "Agent read/write",
-        "my-docs": "Agent read-only by default"
+        "mail-attachments": "Synced from email · read-only",
+        "chat-attachments": "Saved automatically on send",
+        "agent-docs": "Agents can read and edit",
+        "my-docs": "Agents can only read by default"
       },
       "addFolder": "Add folder",
       "loadFailed": "Couldn't load the folder list",
@@ -67,11 +67,12 @@
       "fileMenuAria": "Actions for “{name}”",
       "loadFailed": "Could not load this folder",
       "loadMore": "Load more",
-      "menuOpen": "More actions",
+      "loadMoreFailed": "Couldn't load the rest of the files",
+      "menuOpen": "Open",
       "moreAria": "More",
       "openAria": "Open “{name}”",
       "sortAria": "Sort by",
-      "sortDisabledHint": "Sorting for this folder is fixed on the server for now",
+      "sortDisabledHint": "This folder is always sorted by time, newest first",
       "tooLargeToast": "“{name}” is over {limit} and was not saved",
       "uploadFailedToast": "Could not save “{name}” to the library",
       "uploadingToast": "Importing {n, plural, one {# file} other {# files}}…",
@@ -83,7 +84,13 @@
     },
     "empty": {
       "folderTitle": "No files in this folder yet",
-      "folderHint": "Drop files in, or use “New markdown” in the top right."
+      "folderHint": "Drop files in, or use “New markdown” in the top right.",
+      "readonlyHint": "This folder is read-only, so you can't add files here.",
+      "filteredTitle": "Nothing in this folder matches “{q}”",
+      "clearFilter": "Clear filter",
+      "searchAll": "Search all of Library for “{q}”",
+      "mountRemovedTitle": "This folder is no longer in the Library",
+      "mountRemovedHint": "Pick another folder on the left, or use “Add folder” to bring it back."
     },
     "actions": {
       "edit": "Edit",
@@ -124,8 +131,6 @@
       "snapshotEmpty": "(empty file)"
     },
     "preview": {
-      "tabParsed": "Parsed view",
-      "tabOriginal": "Original",
       "tabText": "Text",
       "tabImage": "Image",
       "parsedHint": "This is the parsed markdown, used for preview, search, and agent reading. Open the original with its matching app to see it as-is.",
@@ -163,7 +168,7 @@
       "truncated": "Long file — only the beginning is shown",
       "stale": "The parsed text is older than the file; re-parsing",
       "extractor": "Parsed with {name}",
-      "pendingHint": "Parsing — check back shortly",
+      "pendingHint": "It'll show up here once parsing finishes",
       "failedHint": "Could not get any text out of this file",
       "placeholderNotice": "This is an iCloud placeholder — the content is not on this Mac yet",
       "derivedFilename": "{name} (parsed)",
@@ -176,9 +181,10 @@
       "discardedToast": "Changes discarded",
       "discardUndoBlocked": "You've already started new changes, so the discarded ones weren't restored",
       "imageTooLarge": "Image is too large to show inline",
+      "imageMissing": "This file is no longer in its original location, so it can't be previewed",
+      "imageLoadFailed": "Couldn't load the image",
       "imageViewAria": "Image view",
-      "pdfViewAria": "PDF view",
-      "pdfOriginalPlaceholder": "Inline preview of the original is not built yet — open it in your PDF reader",
+      "tooLargeToEdit": "This file is too large to view or edit here ({size}). Open it in another app instead.",
       "back": "Back to {folder}"
     },
     "mount": {
@@ -237,6 +243,10 @@
       "noSemantic": "Semantic search isn't on (model not downloaded) — matching by keyword only.",
       "groupTitle": "Library",
       "clear": "Clear search",
+      "failed": "Search didn't go through",
+      "retry": "Retry search",
+      "resultCount": "Showing {n, plural, one {# matching file} other {# matching files}}",
+      "backToResults": "Back to results for “{q}”",
       "warnGeneric": "One part of this search didn't run."
     },
     "agent": {

@@ -111,7 +111,12 @@ describe('带变量的文案：传的变量名与占位符一致', () => {
     ['library.history.rollbackDoneToast', { time: '2026-12-09 10:00' }],
     ['library.tree.unmountedToast', { label: '工作区' }],
     ['library.tree.unmountFailed', { label: '工作区' }],
-    ['library.tree.remountedToast', { label: '工作区' }]
+    ['library.tree.remountedToast', { label: '工作区' }],
+    ['library.empty.filteredTitle', { q: '定价' }],
+    ['library.empty.searchAll', { q: '定价' }],
+    ['library.search.resultCount', { n: 3 }],
+    ['library.search.backToResults', { q: '定价' }],
+    ['library.preview.tooLargeToEdit', { size: '3.0 MB' }]
   ]
 
   test.each(LOCALES)('%s', async (locale) => {

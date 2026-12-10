@@ -223,12 +223,17 @@ class LibraryRepository:
         return [dict(r) for r in rows]
 
     def list_trash(
-        self, conn: sqlite3.Connection, *, offset: int = 0, limit: int = FOLDER_PAGE_SIZE
+        self, conn: sqlite3.Connection, *, offset: int = 0, limit: int = FOLDER_PAGE_SIZE, q: Optional[str] = None
     ) -> tuple[list[dict[str, Any]], int]:
-        total = int(conn.execute("SELECT COUNT(*) FROM library_file WHERE status='trashed'").fetchone()[0])
+        where = "status='trashed'"
+        params: list[Any] = []
+        if q:
+            where += " AND filename LIKE ? ESCAPE '\\'"
+            params.append(f"%{self._escape_like(q)}%")
+        total = int(conn.execute(f"SELECT COUNT(*) FROM library_file WHERE {where}", params).fetchone()[0])
         rows = conn.execute(
-            "SELECT * FROM library_file WHERE status='trashed' ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
-            (int(limit), int(offset)),
+            f"SELECT * FROM library_file WHERE {where} ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
         ).fetchall()
         return [dict(r) for r in rows], total
 

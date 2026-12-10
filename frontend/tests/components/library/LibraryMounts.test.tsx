@@ -130,6 +130,21 @@ describe('挂载根节点菜单', () => {
     expect(await openMountMenu()).toContain('Set to writable')
   })
 
+  test('锁形图标悬停说明这个文件夹为什么不能改', async () => {
+    api.tree.mockResolvedValue(tree([mount({ mode: 'ro' })]))
+    renderTree()
+    const row = (await screen.findByText('@工作区')).closest('button') as HTMLElement
+    fireEvent.mouseEnter(row.querySelector('.lucide-lock')?.parentElement as HTMLElement)
+    expect(screen.getByRole('tooltip').textContent).toBe(i18n.t('library.mount.roHint'))
+  })
+
+  test('内置根的菜单顶上写明 Agent 能做什么', async () => {
+    renderTree()
+    fireEvent.contextMenu(screen.getByText(i18n.t('library.tree.roots.agent-docs')))
+    const menu = await screen.findByRole('menu')
+    expect(menu.textContent).toContain(i18n.t('library.tree.rootHint.agent-docs'))
+  })
+
   test('不可用的挂载根只剩「从资料库移除」，但那一项必须还在（否则这根摘不掉）', async () => {
     api.tree.mockResolvedValue(tree([mount({ status: 'unavailable' })]))
     renderTree()

@@ -13,14 +13,15 @@
 //
 // 组件只负责「选」：不上传、不发送、不碰附件列表。
 
-import { useMemo, useState, type ReactElement } from 'react'
+import { useMemo, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Paperclip, Search } from 'lucide-react'
+import { Paperclip } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
 import { libraryAddressableHits } from '@shared/components/command/paletteLibrary'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import {
@@ -33,16 +34,19 @@ import {
 } from '@shared/components/ui/dialog'
 import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 
 import { displayName, libraryIconTone, refKey, refOf, rootLabelKey } from './fileMeta'
 import {
+  SEARCH_PAGE_LIMIT,
+  useLibraryApi,
   useLibraryFolderPages,
-  useLibrarySearchQuery,
   useLibraryTreeQuery,
   useWithoutPendingTrash
 } from './hooks'
+import { LibrarySearchBar } from './LibrarySearchPanel'
 import { Notice } from './parts'
 import {
   BUILT_IN_ROOT_SLUGS,
@@ -50,6 +54,7 @@ import {
   MOUNTS_GROUP_PATH,
   type LibraryTreeNode
 } from './tree'
+import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
 
 type PickerTab = 'tree' | 'search'
 
@@ -169,7 +174,7 @@ function FolderFiles({
   )
 }
 
-/** 搜索页签。恒发 `hybrid`（没下载语义模型时服务端自己退化成纯 FTS，形状不变）。
+/** 搜索页签：与资料库页同一套渐进检索，关键词结果先出，语义结果追加在后面。
  *  🔴 `warnings` 非空的零命中是「这次根本没查」（中文 1 字），不能渲染成「没有匹配的文件」。 */
 function SearchFiles({
   query,
@@ -179,27 +184,34 @@ function SearchFiles({
   query: string
   isPicked(file: LibraryFile): boolean
   onToggle(file: LibraryFile): void
-}): ReactElement | null {
+}): ReactElement {
   const { t } = useTranslation()
-  const search = useLibrarySearchQuery(query, 'hybrid')
+  const api = useLibraryApi()
+  const search = useProgressiveLibrarySearch({ api, query, limit: SEARCH_PAGE_LIMIT })
   const hits = useWithoutPendingTrash(
     useMemo(() => libraryAddressableHits(search.data?.hits ?? []), [search.data])
   )
 
-  // 空 query 不发请求（hook 的 `enabled`）—— 此时 isPending 恒真，画骨架会是永久骨架。
-  if (query.trim() === '') return null
-  if (search.isPending) return <Skeleton rows={4} className="p-1" width="2/3" />
-  if (search.isError) {
+  if (search.isError && search.data === undefined) {
     return (
-      <Notice tone="fail">
-        {t('library.folder.loadFailed')}
-        <span className="ml-1.5 text-ink-fg-3">{errorMessage(search.error)}</span>
-      </Notice>
+      <QueryErrorState
+        title={t('library.search.failed')}
+        retryLabel={t('library.search.retry')}
+        onRetry={() => void search.refetch()}
+        error={search.error}
+      />
     )
   }
+  if (search.data === undefined) return <Skeleton rows={4} className="p-1" width="2/3" />
 
   return (
-    <div className="space-y-1">
+    <div
+      aria-busy={search.isPlaceholderData}
+      className={cn(
+        'space-y-1 transition-opacity duration-fast',
+        search.isPlaceholderData && 'opacity-60'
+      )}
+    >
       <LibrarySearchWarnings warnings={search.data.warnings} className="px-1 py-1" />
       {hits.map((hit) => (
         <PickRow key={hit.id} file={hit} checked={isPicked(hit)} onToggle={() => onToggle(hit)} />
@@ -222,6 +234,8 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
   const [tab, setTab] = useState<PickerTab>('tree')
   const [folder, setFolder] = useState(DEFAULT_FOLDER)
   const [query, setQuery] = useState('')
+  const debouncedQuery = useDebouncedValue(query, 200)
+  const searchInput = useRef<HTMLInputElement>(null)
   // 选中的是**文件对象**而不是 id：确认时调用方要文件名 / 大小，回头再查一次没有意义。
   // 跨文件夹、跨页签累加，所以按寻址键去重而不是按当前列表位置。
   const [picked, setPicked] = useState<readonly { key: string; file: LibraryFile }[]>([])
@@ -275,7 +289,14 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
         onOpenChange(next)
       }}
     >
-      <DialogContent className="grid-rows-[auto_auto_1fr_auto] max-h-[84vh] w-[660px] max-w-[calc(100vw-2rem)]">
+      <DialogContent
+        className="grid-rows-[auto_auto_1fr_auto] max-h-[84vh] w-[660px] max-w-[calc(100vw-2rem)]"
+        // 搜索框里有词或正在选词时，第一下 Esc 归它，不关弹窗。
+        onEscapeKeyDown={(event) => {
+          if (event.target !== searchInput.current) return
+          if (query !== '' || event.isComposing) event.preventDefault()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('library.picker.title')}</DialogTitle>
           <DialogDescription>{t('library.picker.pickHint')}</DialogDescription>
@@ -314,18 +335,12 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
             </div>
           ) : (
             <div className="space-y-2">
-              <label className="flex h-8 items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5">
-                <Search size={13} strokeWidth={2} aria-hidden className="shrink-0 text-ink-fg-3" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  data-testid="library-picker-search-input"
-                  placeholder={t('library.search.placeholder')}
-                  aria-label={t('library.picker.tabSearch')}
-                  className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg outline-none placeholder:text-ink-fg-3"
-                />
-              </label>
-              <SearchFiles query={query} isPicked={isPicked} onToggle={toggle} />
+              <div className="flex">
+                <LibrarySearchBar value={query} onChange={setQuery} inputRef={searchInput} />
+              </div>
+              {query.trim() === '' ? null : (
+                <SearchFiles query={debouncedQuery} isPicked={isPicked} onToggle={toggle} />
+              )}
             </div>
           )}
         </div>

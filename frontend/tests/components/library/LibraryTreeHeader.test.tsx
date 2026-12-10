@@ -118,20 +118,25 @@ describe('资料库左树头部', () => {
 
   test('🔴 投影区文件夹：排序由服务端定死 ⇒ 钮置灰并给出原因', () => {
     renderTree(`${PROJECTION_SLUG}/2026-09`)
-    const button = screen.getByTestId('library-tree-sort') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    expect(button.title).toBe(i18n.t('library.folder.sortDisabledHint'))
+    const button = screen.getByTestId('library-tree-sort')
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    // 锁住时仍可聚焦，聚焦就说明原因；点了不开菜单。
+    fireEvent.focus(button)
+    expect(screen.getByRole('tooltip').textContent).toBe(i18n.t('library.folder.sortDisabledHint'))
+    fireEvent.click(button)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   test('🔴 废纸篓同理置灰', () => {
     renderTree(TRASH_SLUG)
-    expect((screen.getByTestId('library-tree-sort') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByTestId('library-tree-sort').getAttribute('aria-disabled')).toBe('true')
   })
 
-  test('普通文件夹不置灰，title 里带着当前排序', () => {
+  test('普通文件夹不置灰，提示里带着当前排序', () => {
     renderTree('my-docs')
-    const button = screen.getByTestId('library-tree-sort') as HTMLButtonElement
-    expect(button.disabled).toBe(false)
-    expect(button.title).toContain(i18n.t('library.folder.sortDate'))
+    const button = screen.getByTestId('library-tree-sort')
+    expect(button.getAttribute('aria-disabled')).toBe('false')
+    fireEvent.mouseEnter(button.parentElement as HTMLElement)
+    expect(screen.getByRole('tooltip').textContent).toContain(i18n.t('library.folder.sortDate'))
   })
 })

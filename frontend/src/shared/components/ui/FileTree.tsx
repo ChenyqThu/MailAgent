@@ -87,11 +87,17 @@ export interface FileTreeProps {
   rowHeight?: number
   /** pill 的类名覆盖（默认 = 全仓选中配方：`.acc-select` 底色 + `.row-selected` 左光条）。 */
   pillClassName?: string
-  /** 行级右键（资料库树的节点菜单）。不传 = 浏览器默认行为。 */
-  onNodeContextMenu?: (node: FileTreeNode, event: MouseEvent<HTMLButtonElement>) => void
+  /** 行级菜单（资料库树的节点菜单）：右键，或焦点在行上时按菜单键 / ⇧F10。不传 = 浏览器默认行为。 */
+  onNodeContextMenu?: (node: FileTreeNode, event: FileTreeMenuEvent) => void
   className?: string
   classNames?: FileTreeClassNames
 }
+
+/** 菜单要开在哪儿。键盘打开时没有鼠标事件，坐标取自那一行。 */
+export type FileTreeMenuEvent = Pick<
+  MouseEvent<HTMLButtonElement>,
+  'clientX' | 'clientY' | 'preventDefault'
+>
 
 interface FlatRow {
   node: FileTreeNode
@@ -427,9 +433,19 @@ export function FileTree({
       } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault()
         activateRow(row)
+      } else if (
+        onNodeContextMenu &&
+        (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
+      ) {
+        const rect = event.currentTarget.getBoundingClientRect()
+        onNodeContextMenu(row.node, {
+          clientX: rect.left + 24,
+          clientY: rect.bottom,
+          preventDefault: () => event.preventDefault()
+        })
       }
     },
-    [activateRow, expanded, focusRow, rows, toggleFolder]
+    [activateRow, expanded, focusRow, onNodeContextMenu, rows, toggleFolder]
   )
 
   if (virtualized) {

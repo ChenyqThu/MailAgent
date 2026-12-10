@@ -605,10 +605,10 @@ const CATALOG = [
     wired: false
   }),
   // ── Library ───────────────────────────────────────────────────────────
-  binding({ id: 'librarySearch', scope: 'library', spec: '/', display: '/', wired: false }),
-  binding({ id: 'libraryEdit', scope: 'library', spec: 'e', display: 'E', wired: false }),
-  binding({ id: 'librarySave', scope: 'library', spec: 'cmd+s', display: '⌘S', wired: false }),
-  binding({ id: 'libraryBack', scope: 'library', spec: 'esc', display: 'Esc', wired: false }),
+  binding({ id: 'librarySearch', scope: 'library', spec: '/', display: '/', wired: true }),
+  binding({ id: 'libraryEdit', scope: 'library', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'librarySave', scope: 'library', spec: 'cmd+s', display: '⌘S', wired: true }),
+  binding({ id: 'libraryBack', scope: 'library', spec: 'esc', display: 'Esc', wired: true }),
   // ── Reports ───────────────────────────────────────────────────────────
   binding({
     id: 'reportsNavDown',

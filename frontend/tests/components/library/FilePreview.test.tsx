@@ -38,6 +38,7 @@ vi.mock('@shared/components/email/TranslatedBody', () => ({
 
 import i18n from '@shared/i18n'
 import { FilePreview } from '@shared/components/library/FilePreview'
+import { useLibraryDrafts } from '@shared/state/library-drafts'
 import type { LibraryFileActions } from '@shared/components/library/useLibraryFileActions'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 
@@ -103,9 +104,14 @@ function renderPreview(ref: { id: number } | { attachmentId: number } = { id: 1 
   )
 }
 
-/** 动作条上的按钮名单（「Chat」恒在，不进断言噪音）。 */
-function actionLabels(): string[] {
-  return Array.from(document.querySelectorAll('header button')).map(
+/** 头部能做的全部动作：直接露出的按钮，加上「更多」里的。 */
+async function actionLabels(): Promise<string[]> {
+  const more = screen.queryByRole('button', { name: 'More' })
+  if (more) {
+    fireEvent.click(more)
+    await screen.findByRole('menu')
+  }
+  return Array.from(document.querySelectorAll('header button, [role="menuitem"]')).map(
     (b) => b.textContent?.trim() ?? ''
   )
 }
@@ -137,7 +143,7 @@ describe('FilePreview 动作可见性', () => {
     renderPreview()
 
     await screen.findByText('note.md')
-    const labels = actionLabels()
+    const labels = await actionLabels()
     expect(labels).toContain('Edit')
     expect(labels).toContain('Reveal in Finder')
     expect(labels).toContain('Move to…')
@@ -176,7 +182,7 @@ describe('FilePreview 动作可见性', () => {
     renderPreview({ attachmentId: 9 })
 
     await screen.findByText('合同.docx')
-    const labels = actionLabels()
+    const labels = await actionLabels()
     expect(labels).toContain('Save to Library')
     expect(labels).not.toContain('Edit')
     expect(labels).not.toContain('Move to…')
@@ -205,8 +211,10 @@ describe('FilePreview 动作可见性', () => {
     })
     renderPreview()
 
-    const button = await screen.findByRole('button', { name: 'Save parsed version as Markdown' })
-    fireEvent.click(button)
+    // 正文到了，「另存解析版」才出现在菜单里。
+    await screen.findByTestId('md')
+    await actionLabels()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save parsed version as Markdown' }))
     expect(actions.saveParsedMarkdown).toHaveBeenCalledWith(
       expect.objectContaining({ id: 1 }),
       '---\ntitle: A\n---\n\nbody'
@@ -238,7 +246,7 @@ describe('FilePreview 状态面', () => {
     const restore = await screen.findByRole('button', { name: 'Restore' })
     fireEvent.click(restore)
     expect(actions.restore).toHaveBeenCalledTimes(1)
-    const labels = actionLabels()
+    const labels = await actionLabels()
     expect(labels).not.toContain('Move to…')
     expect(labels).not.toContain('Move to Trash')
   })
@@ -264,8 +272,117 @@ describe('FilePreview 状态面', () => {
     })
     renderPreview()
 
-    expect(await screen.findByText(expected)).toBeTruthy()
+    // 头部的状态徽标与正文区用同一份状态。
+    expect((await screen.findAllByText(expected)).length).toBeGreaterThan(0)
     expect(screen.queryByText('一句服务端自由文本')).toBeNull()
+  })
+})
+
+describe('读不出正文的大文件', () => {
+  const big = (): LibraryFileDetail =>
+    detail({ kind: 'markdown', content: null, size_bytes: 3 * 1024 * 1024 })
+
+  test('🔴 content 为 null 时不给「编辑」，说明文件太大；E 也进不了编辑', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(big())
+    renderPreview()
+
+    expect(await screen.findByText(/too large to view or edit/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'e' })
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  test('🔴 手里有旧草稿也不能接着改：一保存就会盖掉整份原文', async () => {
+    actions = stubActions()
+    useLibraryDrafts.setState({
+      drafts: { 1: { text: 'few words', note: '', baseHash: 'aaaaaaaa1111' } }
+    })
+    api.file.mockResolvedValue(big())
+    renderPreview()
+
+    await screen.findByText(/too large to view or edit/)
+    expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull()
+    expect(useLibraryDrafts.getState().drafts[1]?.text).toBe('few words')
+    useLibraryDrafts.setState({ drafts: {} })
+  })
+
+  test('空文件（content 为空串）照常可以编辑', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({ content: '', size_bytes: 0 }))
+    renderPreview()
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeTruthy()
+  })
+})
+
+describe('预览不出来时说对原因', () => {
+  const image = (over: Partial<LibraryFileDetail>): LibraryFileDetail =>
+    detail({ kind: 'image', filename: 'p.png', mime: 'image/png', content: null, ...over })
+  /** 只管取原图的请求；头部其他组件的请求一律落空。 */
+  const fetchImage = vi.fn()
+
+  beforeEach(() => {
+    actions = stubActions()
+    fetchImage.mockReset()
+    vi.stubGlobal('fetch', (url: unknown) =>
+      String(url).endsWith('/inline') ? fetchImage() : Promise.reject(new Error('offline'))
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('图片太大 / 已不在原位置：两种说法，后一种不给打开按钮', async () => {
+    api.file.mockResolvedValue(image({ size_bytes: 60 * 1024 * 1024 }))
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.imageTooLarge'))).toBeTruthy()
+    cleanup()
+
+    api.file.mockResolvedValue(image({ status: 'missing' }))
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.imageMissing'))).toBeTruthy()
+    // 只剩头部那个（禁用的）。
+    const opens = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Open with system app' })
+    expect(opens.map((b) => b.disabled)).toEqual([true])
+    expect(fetchImage).not.toHaveBeenCalled()
+  })
+
+  test('图片加载失败：说没加载出来，重试后显示', async () => {
+    api.file.mockResolvedValue(image({ size_bytes: 10 }))
+    fetchImage.mockResolvedValueOnce({ ok: false, status: 500 })
+    fetchImage.mockResolvedValueOnce({ ok: true, blob: async () => new Blob(['x']) })
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.imageLoadFailed'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.actions.retry') }))
+    const img = await screen.findByAltText('p.png')
+    // 取到了但解不开，也算没加载出来。
+    fireEvent.error(img)
+    expect(await screen.findByText(i18n.t('library.preview.imageLoadFailed'))).toBeTruthy()
+  })
+
+  test('还在解析：不给重试，解析好了自己显示，头部状态一起更新', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const parsed = await api.text()
+      api.file.mockResolvedValue(detail({ kind: 'office', content: null, text_status: 'pending' }))
+      api.text.mockResolvedValueOnce({ ...parsed, text_status: 'pending', markdown: null })
+      renderPreview()
+      expect(await screen.findByText(i18n.t('library.preview.pendingHint'))).toBeTruthy()
+      expect(screen.queryByRole('button', { name: i18n.t('library.actions.retry') })).toBeNull()
+      await vi.advanceTimersByTimeAsync(3100)
+      expect((await screen.findByTestId('md')).textContent).toBe('parsed body')
+      expect(screen.queryByText('Parsing…')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('解析完是空的：说没有内容，不说还在解析；也没有「原件」页签', async () => {
+    const parsed = await api.text()
+    api.file.mockResolvedValue(detail({ kind: 'pdf', filename: 'a.pdf', content: null }))
+    api.text.mockResolvedValue({ ...parsed, markdown: '' })
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.noContent'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('library.preview.pendingHint'))).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 })
 

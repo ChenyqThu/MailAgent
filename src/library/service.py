@@ -432,7 +432,7 @@ class LibraryService:
             if top == PROJECTION_SLUG:
                 return self._projection_folder(rel, offset=offset, limit=limit, q=q)
             if top == TRASH_SLUG:
-                return self._trash_folder(offset=offset, limit=limit)
+                return self._trash_folder(offset=offset, limit=limit, q=q)
             if not rel:
                 conn = self.db.connect()
                 try:
@@ -574,10 +574,10 @@ class LibraryService:
             "hint": _text_hint(status or "pending", row.get("error_message")),
         }
 
-    def _trash_folder(self, *, offset: int, limit: int) -> dict[str, Any]:
+    def _trash_folder(self, *, offset: int, limit: int, q: Optional[str]) -> dict[str, Any]:
         conn = self.db.connect()
         try:
-            rows, total = self.repo.list_trash(conn, offset=offset, limit=limit)
+            rows, total = self.repo.list_trash(conn, offset=offset, limit=limit, q=q)
             return {
                 "path": TRASH_SLUG, "files": [self._file_dict(r, self.root) for r in rows], "folders": [],
                 "total": total, "offset": offset, "limit": limit, "has_more": offset + len(rows) < total,
@@ -1297,8 +1297,13 @@ class LibraryService:
         expected_hash: Optional[str],
         actor: Actor = USER,
         change_note: Optional[str] = None,
+        from_snapshot: bool = False,
     ) -> dict[str, Any]:
-        """整体覆写，``expected_hash`` CAS。相同 hash = no-op（不记历史）。"""
+        """整体覆写，``expected_hash`` CAS。相同 hash = no-op（不记历史）。
+
+        超过 ``READ_TOOL_MAX_BYTES`` 的文件，``file()`` 只给 hash、不给正文，调用方手里不可能有原文 ——
+        hash 对得上也拒绝，否则会用残缺的内容盖掉整份文件。``from_snapshot``（回滚）除外。
+        """
         data = content.encode("utf-8")
         self._check_size(len(data), actor)
         with self.db.transaction() as conn:
@@ -1322,6 +1327,12 @@ class LibraryService:
             new_hash = _sha256(data)
             if new_hash == current_hash:
                 return self._file_dict(row, resolved.mount)
+            if not from_snapshot and int(row["size_bytes"] or 0) > READ_TOOL_MAX_BYTES:
+                raise LibraryError(
+                    "E_INVALID_STATE",
+                    f"file {file_id} is too large to overwrite ({row['size_bytes']} > {READ_TOOL_MAX_BYTES} bytes)",
+                    hint="文件太大，读不出完整正文，不能整体覆写；只能追加，或用其他应用编辑",
+                )
             self._write_bytes(resolved, data, "overwrite")
             self._after_write(conn, row, data, new_hash)
             self._record_history(conn, row, old_hash=current_hash, content=data, actor=actor, change_note=change_note)
@@ -1476,7 +1487,7 @@ class LibraryService:
             raise LibraryError("E_NOT_FOUND", f"history {history_id} not found for file {file_id}")
         return self.write_file(
             file_id, str(hist["content_snapshot"]), expected_hash=row["content_hash"], actor=actor,
-            change_note=f"rollback to #{int(history_id)}",
+            change_note=f"rollback to #{int(history_id)}", from_snapshot=True,
         )
 
     def keep_attachment(

@@ -1,16 +1,15 @@
 // 解析视图（design §2.4；mockup C5 / C6）：`GET /library/file/{id}/text` 的 markdown 经 Streamdown
 // 渲染（与 chat 同一渲染器）；PDF 是带页分隔的纯文本（anydoc 的 pdf lane 默认不开），走 `<pre>`；
-// `text_status` 的 pending / failed / unsupported 三态各有措辞。「原件」页签在 PDF 上按原型放占位
-// （原件内嵌是 P3-L2）。解析版不落 sidecar，只活在 `library_text`。
+// `text_status` 的 pending / failed / unsupported 三态各有措辞。原件没有内嵌预览，一律用系统应用
+// 打开。解析版不落 sidecar，只活在 `library_text`。
 
-import { useState, type ReactElement } from 'react'
+import { type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, FolderOpen, RotateCcw } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
-import { SegmentedControl } from '@shared/components/ui/segmented'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { errorMessage } from '@shared/lib/ipcErrors'
 
@@ -18,8 +17,6 @@ import { openWithApp, splitPdfPages, stripFrontmatter, type LibraryFileRef } fro
 import { useLibraryTextQuery } from './hooks'
 import { FrontmatterLine } from './MarkdownEditor'
 import { Notice } from './parts'
-
-type Tab = 'parsed' | 'original'
 
 function OpenWithButton({
   file,
@@ -52,7 +49,6 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
   // 仍然读得出来（mockup C8）。真正读不到的只有「挂载不可用」，那一档由 FilePreview 直接
   // 不挂载本组件（不读盘），所以这里恒开。
   const text = useLibraryTextQuery(fileRef)
-  const [tab, setTab] = useState<Tab>('parsed')
 
   if (text.isPending) {
     return (
@@ -80,7 +76,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
   }
 
   const status = text.data.text_status
-  if (status === 'pending' || (status === 'extracted' && !text.data.markdown)) {
+  if (status === 'pending') {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">
         <div className="grid min-h-[240px] flex-1 place-items-center rounded-[var(--r-card)] border border-ink-border bg-ink-2">
@@ -88,10 +84,6 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
             <div className="text-aux text-ink-fg-1">{t('library.preview.pending')}</div>
             <div className="mt-1 text-meta text-ink-fg-3">{t('library.preview.pendingHint')}</div>
             <div className="mt-3 flex items-center justify-center gap-1.5">
-              <Button size="sm" variant="secondary" onClick={() => void text.refetch()}>
-                <RotateCcw size={13} aria-hidden />
-                {t('library.actions.retry')}
-              </Button>
               <OpenWithButton file={file} onOpen={onOpenExternal} />
             </div>
           </div>
@@ -137,19 +129,6 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl<Tab>
-          value={tab}
-          onChange={setTab}
-          ariaLabel={t('library.preview.pdfViewAria')}
-          options={
-            pdf
-              ? [
-                  { value: 'parsed', label: t('library.preview.tabParsed') },
-                  { value: 'original', label: t('library.preview.tabOriginal') }
-                ]
-              : [{ value: 'parsed', label: t('library.preview.tabParsed') }]
-          }
-        />
         <span className="font-mono text-micro text-ink-fg-3">
           {t('library.preview.extractor', { name: text.data.extractor ?? '—' })}
           {text.data.truncated ? ` · ${t('library.preview.truncated')}` : ''}
@@ -159,11 +138,9 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
         </span>
       </div>
       {text.data.stale ? <Notice tone="warn">{t('library.preview.stale')}</Notice> : null}
-      {tab === 'original' ? (
-        <div className="grid min-h-[320px] flex-1 place-items-center rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-6 text-center">
-          <div className="max-w-md text-meta leading-relaxed text-ink-fg-3">
-            {t('library.preview.pdfOriginalPlaceholder')}
-          </div>
+      {markdown.trim() === '' ? (
+        <div className="grid min-h-[240px] flex-1 place-items-center rounded-[var(--r-card)] border border-ink-border bg-ink-2 text-aux text-ink-fg-2">
+          {t('library.preview.noContent')}
         </div>
       ) : pdf ? (
         <div className="min-h-0 flex-1 overflow-auto rounded-[var(--r-card)] border border-ink-border bg-ink-2 scrollbar-thin">

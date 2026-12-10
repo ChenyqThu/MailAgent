@@ -191,6 +191,25 @@ describe('超阈值退化成虚拟列表', () => {
   })
 })
 
+describe('行级菜单', () => {
+  const ROWS: FileTreeNode[] = ['a', 'b', 'c'].map((name) => ({ value: name, name, type: 'file' }))
+
+  test.each([
+    ['菜单键', { key: 'ContextMenu' }],
+    ['⇧F10', { key: 'F10', shiftKey: true }]
+  ])('焦点在行上时按%s，与右键一样打开', (_name, init) => {
+    const onNodeContextMenu = vi.fn()
+    render(<FileTree nodes={ROWS} onNodeContextMenu={onNodeContextMenu} />)
+    const row = screen.getAllByRole('treeitem')[1]
+    row.focus()
+    fireEvent.keyDown(row, init)
+    expect(onNodeContextMenu).toHaveBeenCalledWith(
+      expect.objectContaining({ value: 'b' }),
+      expect.objectContaining({ clientX: expect.any(Number), clientY: expect.any(Number) })
+    )
+  })
+})
+
 describe('收编纪律（源码级）', () => {
   const dir = resolve(__dirname, '../../src/shared/components/ui')
   const names = ['FileTree.tsx', 'SharedLayoutBg.tsx']

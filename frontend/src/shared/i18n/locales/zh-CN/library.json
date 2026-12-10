@@ -12,10 +12,10 @@
         "trash": "废纸篓"
       },
       "rootHint": {
-        "mail-attachments": "投影区 · 只读",
-        "chat-attachments": "发送即入库",
-        "agent-docs": "agent 可读写",
-        "my-docs": "agent 默认只读"
+        "mail-attachments": "随邮件同步 · 只读",
+        "chat-attachments": "发送时自动存入",
+        "agent-docs": "Agent 可读写",
+        "my-docs": "Agent 默认只能读"
       },
       "addFolder": "添加文件夹",
       "loadFailed": "文件夹列表没能加载出来",
@@ -67,11 +67,12 @@
       "fileMenuAria": "「{name}」的操作",
       "loadFailed": "这个文件夹没能加载出来",
       "loadMore": "加载更多",
-      "menuOpen": "更多操作",
+      "loadMoreFailed": "后面的文件没能加载出来",
+      "menuOpen": "打开",
       "moreAria": "更多",
       "openAria": "打开「{name}」",
       "sortAria": "排序方式",
-      "sortDisabledHint": "这个文件夹的排序由服务端决定，暂不可改",
+      "sortDisabledHint": "这个文件夹固定按时间排序，最新的在前，不能更改",
       "tooLargeToast": "「{name}」超过 {limit}，没有存入",
       "uploadFailedToast": "「{name}」没能存进资料库",
       "uploadingToast": "正在导入 {n, plural, other {# 个文件}}…",
@@ -83,7 +84,13 @@
     },
     "empty": {
       "folderTitle": "这个文件夹还没有文件",
-      "folderHint": "把文件拖进来，或用右上角「新建 markdown」。"
+      "folderHint": "把文件拖进来，或用右上角「新建 markdown」。",
+      "readonlyHint": "这个文件夹是只读的，不能在这里新建或放入文件。",
+      "filteredTitle": "这个文件夹里没有匹配「{q}」的文件",
+      "clearFilter": "清除过滤",
+      "searchAll": "在整个资料库搜索「{q}」",
+      "mountRemovedTitle": "这个文件夹已不在资料库里",
+      "mountRemovedHint": "可以在左侧选另一个文件夹，或用「添加文件夹」把它加回来。"
     },
     "actions": {
       "edit": "编辑",
@@ -124,8 +131,6 @@
       "snapshotEmpty": "（空文件）"
     },
     "preview": {
-      "tabParsed": "解析视图",
-      "tabOriginal": "原件",
       "tabText": "文字",
       "tabImage": "图片",
       "parsedHint": "这是解析出来的 markdown，供预览、检索与 agent 阅读；原件请用对应应用打开。",
@@ -163,7 +168,7 @@
       "truncated": "正文太长，只显示了前面一段",
       "stale": "解析版比文件旧，正在重新解析",
       "extractor": "解析方式：{name}",
-      "pendingHint": "正在解析，稍后再看",
+      "pendingHint": "解析好后会自动显示",
       "failedHint": "这个文件没能解析出文字",
       "placeholderNotice": "这是 iCloud 的占位文件，内容还没下载到本机",
       "derivedFilename": "{name}（解析版）",
@@ -176,9 +181,10 @@
       "discardedToast": "已放弃修改",
       "discardUndoBlocked": "你已经开始了新的修改，没有恢复放弃的那一份",
       "imageTooLarge": "图片太大，没有内联显示",
+      "imageMissing": "文件已不在原位置，无法预览",
+      "imageLoadFailed": "图片没能加载出来",
       "imageViewAria": "图片视图",
-      "pdfViewAria": "PDF 视图",
-      "pdfOriginalPlaceholder": "原件内嵌预览还没做，先用系统阅读器打开",
+      "tooLargeToEdit": "文件太大（{size}），不能在应用里查看和编辑，请用其他应用打开。",
       "back": "返回 {folder}"
     },
     "mount": {
@@ -237,6 +243,10 @@
       "noSemantic": "语义检索未启用（模型未下载），当前只按关键词匹配。",
       "groupTitle": "资料库",
       "clear": "清除搜索",
+      "failed": "这次搜索没成功",
+      "retry": "重试搜索",
+      "resultCount": "显示 {n} 个匹配的文件",
+      "backToResults": "返回「{q}」的搜索结果",
       "warnGeneric": "这次检索有一处没生效。"
     },
     "agent": {

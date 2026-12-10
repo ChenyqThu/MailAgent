@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from src.library.constants import HISTORY_MAX_PER_FILE, TEXT_WRITE_MAX_BYTES
+from src.library.constants import HISTORY_MAX_PER_FILE, READ_TOOL_MAX_BYTES, TEXT_WRITE_MAX_BYTES
 from src.library.service import Actor, LibraryError, LibraryService
 
 
@@ -61,6 +61,31 @@ def test_create_write_cas_conflict_shape_and_noop(svc: LibraryService) -> None:
 
     g = svc.file(f["id"])
     assert g["content"] == "v2" and g["content_hash"] == f2["content_hash"]
+
+
+@pytest.mark.parametrize("content", ["", "几个字"])
+@pytest.mark.parametrize("with_hash", [True, False])
+def test_oversized_file_cannot_be_overwritten_blind(svc: LibraryService, content: str, with_hash: bool) -> None:
+    """读不出正文（``content: null``）的大文件：带着正确 hash 也不许整体覆写，原文一个字节都不动。"""
+    original = b"x" * (READ_TOOL_MAX_BYTES + 1)
+    f = svc.create_file("my-docs/big.md", original)
+    opened = svc.file(f["id"])
+    assert opened["content"] is None and opened["content_hash"] == _h(original)
+    with pytest.raises(LibraryError) as exc_info:
+        svc.write_file(f["id"], content, expected_hash=opened["content_hash"] if with_hash else None)
+    assert exc_info.value.code == ("E_INVALID_STATE" if with_hash else "E_VERSION_CONFLICT")
+    assert _disk(svc, "my-docs/big.md") == original
+    assert len(svc.history(f["id"])) == 1
+
+
+def test_oversized_file_can_still_append_and_roll_back(svc: LibraryService) -> None:
+    """追加不丢原文、回滚写的是用户选中的快照：都不受上一条限制。"""
+    f = svc.create_file("my-docs/grow.md", b"v1")
+    svc.append_file(f["id"], "x" * READ_TOOL_MAX_BYTES)
+    assert svc.file(f["id"])["content"] is None
+    svc.append_file(f["id"], "tail")
+    first = svc.history(f["id"])[-1]
+    assert svc.rollback(f["id"], first["id"])["content_hash"] == _h(b"v1")
 
 
 def test_append_records_full_snapshot(svc: LibraryService) -> None:

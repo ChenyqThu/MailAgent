@@ -294,6 +294,10 @@ def test_trash_restore_purge_history_rollback_rescan(lib):
     t = _data(c.delete(f"/api/library/file/{f['id']}"))
     assert t["status"] == "trashed" and t["parent_path"] == "my-docs"
     assert _data(c.get("/api/library/folder", params={"path": ".trash"}))["total"] == 1
+    # 废纸篓同样吃文件夹级过滤词
+    assert _data(c.get("/api/library/folder", params={"path": ".trash", "q": "T.m"}))["total"] == 1
+    miss = _data(c.get("/api/library/folder", params={"path": ".trash", "q": "没有这个"}))
+    assert miss["total"] == 0 and miss["files"] == []
     assert _err(c.put(f"/api/library/file/{f['id']}", json={"content": "x", "expected_hash": f["content_hash"]}))[:2] == (409, "E_INVALID_STATE")
     r = _data(c.post(f"/api/library/file/{f['id']}/restore"))
     assert r["status"] == "present" and r["path"] == "my-docs/t.md"

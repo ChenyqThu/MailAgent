@@ -129,6 +129,12 @@ function Harness(): React.JSX.Element {
   )
 }
 
+/** 打开预览头部的「更多」，取其中一项。 */
+async function menuItem(name: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('common.more') }))
+  return screen.findByRole('menuitem', { name })
+}
+
 function renderPreview(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
@@ -157,9 +163,7 @@ describe('挂载区删除（F12）', () => {
     renderPreview()
 
     // 菜单文案在这一层就分开了。
-    const del = await screen.findByRole('button', {
-      name: i18n.t('library.trash.moveToSystemTrash')
-    })
+    const del = await menuItem(i18n.t('library.trash.moveToSystemTrash'))
     fireEvent.click(del)
     await confirmInDialog()
 
@@ -175,7 +179,7 @@ describe('挂载区删除（F12）', () => {
     renderPreview()
 
     fireEvent.click(
-      await screen.findByRole('button', { name: i18n.t('library.actions.moveToTrash') })
+      await menuItem(i18n.t('library.actions.moveToTrash'))
     )
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(handlers.onTrashed).toHaveBeenCalled()
@@ -191,7 +195,7 @@ describe('挂载区删除（F12）', () => {
     api.file.mockResolvedValue(detail(0))
     renderPreview()
     fireEvent.click(
-      await screen.findByRole('button', { name: i18n.t('library.actions.moveToTrash') })
+      await menuItem(i18n.t('library.actions.moveToTrash'))
     )
     expect(isDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE, 1)).toBe(true)
 
@@ -207,7 +211,7 @@ describe('挂载区删除（F12）', () => {
     api.trashFile.mockRejectedValue(new Error('boom'))
     renderPreview()
     fireEvent.click(
-      await screen.findByRole('button', { name: i18n.t('library.actions.moveToTrash') })
+      await menuItem(i18n.t('library.actions.moveToTrash'))
     )
     flushDeferredCommits()
     await waitFor(() =>
@@ -224,7 +228,7 @@ describe('挂载区删除（F12）', () => {
     renderPreview()
 
     fireEvent.click(
-      await screen.findByRole('button', { name: i18n.t('library.trash.moveToSystemTrash') })
+      await menuItem(i18n.t('library.trash.moveToSystemTrash'))
     )
     await confirmInDialog()
 

@@ -9,7 +9,6 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  keepPreviousData,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -35,12 +34,11 @@ import type {
   LibraryHistoryEntry,
   LibraryHistorySnapshot,
   LibraryMountSummary,
-  LibrarySearchResponse,
   LibraryTreeResponse
 } from '@shared/api/types/library'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { formatFileSize } from '@shared/format'
-import { UPLOAD_MAX_BYTES, type LibrarySearchMode } from '@shared/libraryConstants'
+import { UPLOAD_MAX_BYTES } from '@shared/libraryConstants'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
@@ -68,9 +66,7 @@ export const libQk = {
   text: (ref: LibraryFileRef) => ['library', 'text', refKey(ref)] as const,
   history: (fileId: number) => ['library', 'history', fileId] as const,
   snapshot: (fileId: number, historyId: number) =>
-    ['library', 'snapshot', fileId, historyId] as const,
-  search: (q: string, mode: LibrarySearchMode, limit: number) =>
-    ['library', 'search', q, mode, limit] as const
+    ['library', 'snapshot', fileId, historyId] as const
 }
 
 export function fetchDetail(api: LibraryApi, ref: LibraryFileRef): Promise<LibraryFileDetail> {
@@ -123,8 +119,10 @@ export function useLibraryFolderPages(
     // 投影行与库内行来自两个数据源，`total` 与本页长度不保证同口径。
     getNextPageParam: (last) => (last.has_more ? last.offset + last.files.length : undefined),
     enabled: path !== null,
-    // 换过滤词 / 排序时保留上一份数据，避免列表闪一下骨架。
-    placeholderData: keepPreviousData,
+    // 换过滤词 / 排序时保留上一份数据，避免列表闪一下骨架。换文件夹不保留：标题已经是新的，
+    // 下面还列着旧文件夹的文件，会点错、也会把文件拖错地方。
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === (path ?? '') ? previous : undefined,
     staleTime: 10_000
   })
 }
@@ -139,6 +137,8 @@ export function useLibraryFileQuery(ref: LibraryFileRef | null): UseQueryResult<
   })
 }
 
+const TEXT_POLL_INTERVAL_MS = 3000
+
 export function useLibraryTextQuery(
   ref: LibraryFileRef | null,
   enabled = true
@@ -148,7 +148,12 @@ export function useLibraryTextQuery(
     queryKey: ref ? libQk.text(ref) : ['library', 'text', 'none'],
     queryFn: () => fetchText(api, ref as LibraryFileRef),
     enabled: ref !== null && enabled,
-    staleTime: 30_000
+    staleTime: 30_000,
+    // 还在解析、或解析版比文件旧：过一会儿再取，好了自动显示。
+    refetchInterval: ({ state }) =>
+      state.data?.text_status === 'pending' || state.data?.stale === true
+        ? TEXT_POLL_INTERVAL_MS
+        : false
   })
 }
 
@@ -184,25 +189,6 @@ export function useLibraryHistorySnapshotQuery(
 /** 页内搜索一次取多少条。⌘K 那条 lane 是 `LIBRARY_MAX_HITS`（8，弹层里只放得下这些）；
  *  页内是完整结果面，给得多一些，仍远低于服务端上限 100。 */
 export const SEARCH_PAGE_LIMIT = 30
-
-/** 页内全库搜索（design §9.1）。空 query 不发请求 —— 服务端 `q` 是 `min_length=1`。
- *  🔴 `mode` 进 key：切模式必须重查，不能读到另一档的结果。 */
-export function useLibrarySearchQuery(
-  query: string,
-  mode: LibrarySearchMode,
-  limit = SEARCH_PAGE_LIMIT
-): UseQueryResult<LibrarySearchResponse> {
-  const api = useLibraryApi()
-  const q = query.trim()
-  return useQuery<LibrarySearchResponse>({
-    queryKey: q === '' ? ['library', 'search', 'none'] : libQk.search(q, mode, limit),
-    queryFn: () => api.search(q, limit, mode),
-    enabled: q !== '',
-    // 换关键词时保留上一份结果：输入过程中列表整段闪骨架比等半秒更难受。
-    placeholderData: keepPreviousData,
-    staleTime: 10_000
-  })
-}
 
 /** 挂载根的只读 / 不可用判据来自树响应里的挂载投影（服务端不在文件行上重复这两个布尔）。 */
 export function useMountSummary(mountId: number): LibraryMountSummary | null {

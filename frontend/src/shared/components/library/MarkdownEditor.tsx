@@ -8,7 +8,7 @@
 // 提示「已被改动」、显示当前版本（🔴 靠重拉 `GET /library/file/{id}`，409 body 到不了 UI）、
 // 保留我的文本不丢。「用我的覆盖」= 拿当前版本的 hash 再写一次；「放弃」= 回到当前版本。
 
-import { useState, type ReactElement } from 'react'
+import { useCallback, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
@@ -17,14 +17,18 @@ import { isLibraryVersionConflict } from '@shared/api/library'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
+import { formatFileSize } from '@shared/format'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { stripFrontmatter, type FrontmatterMeta } from './fileMeta'
+import { isLibraryContentKey, LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { libQk, useInvalidateLibrary, useLibraryApi, useRefetchDetail } from './hooks'
 import { Notice, Pill } from './parts'
 
@@ -55,7 +59,7 @@ class NewerDraftError extends Error {}
 interface Props {
   file: LibraryFileDetail
   mode: MarkdownMode
-  /** 现在不能写（只读挂载、挂载不可用、投影行）：草稿留着，但不给「继续编辑」。 */
+  /** 现在不能写（只读挂载、挂载不可用、投影行、太大读不出正文）：草稿留着，但不给「继续编辑」。 */
   readonly: boolean
   onModeChange(next: MarkdownMode): void
 }
@@ -157,6 +161,35 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
     }
   }
 
+  const canSave = saving === null && draft !== undefined && !conflicted
+  // 每次渲染都换新的 handler：保存要用到最新的草稿和 hash。
+  useKeymapShortcut(
+    'librarySave',
+    (event) => {
+      if (!isLibraryContentKey(event)) return false
+      event.preventDefault()
+      if (canSave) void write(file.content_hash)
+      return true
+    },
+    { enabled: mode === 'edit' }
+  )
+  // 等同「收起编辑」：草稿留着。
+  const collapse = useCallback(
+    (event: KeyboardEvent): boolean => {
+      if (event.isComposing || !isLibraryContentKey(event)) return false
+      event.preventDefault()
+      // 编辑框随后就没了：焦点先交给内容区，Tab 才会从这里接着走。
+      if (event.target instanceof HTMLElement)
+        event.target
+          .closest<HTMLElement>(`[${LIBRARY_CONTENT_ATTR}]`)
+          ?.focus({ preventScroll: true })
+      onModeChange('read')
+      return true
+    },
+    [onModeChange]
+  )
+  useKeymapShortcut('libraryBack', collapse, { enabled: mode === 'edit', allowInEditable: true })
+
   if (mode === 'read') {
     const { body, meta } = stripFrontmatter(content)
     return (
@@ -174,7 +207,11 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
           </Notice>
         ) : null}
         <FrontmatterLine meta={meta} />
-        {body.trim() === '' ? (
+        {file.content === null && file.status === 'present' ? (
+          <Notice tone="info">
+            {t('library.preview.tooLargeToEdit', { size: formatFileSize(file.size_bytes ?? 0) })}
+          </Notice>
+        ) : body.trim() === '' ? (
           <div className="text-meta text-ink-fg-3">{t('library.preview.noContent')}</div>
         ) : (
           <TranslatedBody text={body} />
@@ -245,7 +282,8 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
               </Button>
               <Button
                 size="sm"
-                disabled={saving !== null || draft === undefined || conflicted}
+                disabled={!canSave}
+                title={shortcutHint(t('library.actions.save'), 'librarySave')}
                 onClick={() => void write(file.content_hash)}
               >
                 {t('library.actions.save')}

@@ -9,7 +9,15 @@
 // store 里那份全局 sortKey/sortDir，这里只读。工具条留下的两件都是「这一个文件夹」的：过滤词
 // 与网格 / 列表。
 
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type ReactElement
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Folder, MoreHorizontal, RotateCcw, Search, Trash2 } from 'lucide-react'
 
@@ -17,16 +25,19 @@ import type { LibraryFile, LibraryFolderEntry } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
-import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { useLibraryTree } from '@shared/state/library-tree'
 
 import { TOP_LEVEL_SLUGS } from '@shared/libraryConstants'
 
+import { useCursorMenu } from './cursorMenu'
 import {
   deleteActionLabelKey,
   displayName,
@@ -35,10 +46,12 @@ import {
   isProjection,
   LIBRARY_TRASH_HIDE_SCOPE,
   libraryIconTone,
+  refKey,
+  refOf,
   trashDaysLeft
 } from './fileMeta'
 import { useLibraryFolderPages, useWithoutPendingTrash } from './hooks'
-import { FileStatusPill, Notice, Pill, SourcePill, TextStatusPill } from './parts'
+import { FileStatusPill, Pill, SourcePill, TextStatusPill } from './parts'
 import type { LibraryFileActions } from './useLibraryFileActions'
 
 const FILTER_DEBOUNCE_MS = 250
@@ -52,6 +65,12 @@ function KindLabel({ file }: { file: Pick<LibraryFile, 'kind'> }): ReactElement 
   return <>{t(`library.common.kind.${file.kind}`)}</>
 }
 
+/** 打开按钮的身份：从预览返回时，按它把焦点放回原来那一个。 */
+function fileKeyOf(file: LibraryFile): string | undefined {
+  const ref = refOf(file)
+  return ref === null ? undefined : refKey(ref)
+}
+
 function creatorLabel(file: Pick<LibraryFile, 'created_by'>, t: (k: string) => string): string {
   if (file.created_by === 'user') return t('library.common.sourceLabel.user')
   return file.created_by ?? '—'
@@ -62,17 +81,20 @@ function creatorLabel(file: Pick<LibraryFile, 'created_by'>, t: (k: string) => s
 function Tile({
   file,
   onOpen,
-  onMenu
+  onMenu,
+  onContextMenu
 }: {
   file: LibraryFile
   onOpen(): void
   onMenu(el: HTMLButtonElement): void
+  onContextMenu(event: MouseEvent<HTMLElement>): void
 }): ReactElement {
   const { t } = useTranslation()
   const tone = libraryIconTone(file)
   const I = tone.Icon
   return (
     <div
+      onContextMenu={onContextMenu}
       className={cn(
         'group/tile relative flex items-start gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5',
         file.status !== 'present' && 'opacity-65'
@@ -90,7 +112,12 @@ function Tile({
       >
         <I size={16} strokeWidth={2} className={tone.text} />
       </button>
-      <button type="button" onClick={onOpen} className="min-w-0 flex-1 self-center text-left">
+      <button
+        type="button"
+        onClick={onOpen}
+        data-file-key={fileKeyOf(file)}
+        className="min-w-0 flex-1 self-center text-left"
+      >
         <div className="truncate text-aux font-medium text-ink-fg">{displayName(file)}</div>
         <div className="font-mono text-meta tabular-nums text-ink-fg-2">
           {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'}
@@ -107,7 +134,7 @@ function Tile({
         type="button"
         aria-label={t('library.folder.moreAria')}
         onClick={(e) => onMenu(e.currentTarget)}
-        className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/tile:opacity-100"
+        className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"
       >
         <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
       </button>
@@ -127,12 +154,14 @@ function Row({
   file,
   projection,
   onOpen,
-  onMenu
+  onMenu,
+  onContextMenu
 }: {
   file: LibraryFile
   projection: boolean
   onOpen(): void
   onMenu(el: HTMLButtonElement): void
+  onContextMenu(event: MouseEvent<HTMLElement>): void
 }): ReactElement {
   const { t } = useTranslation()
   const tone = libraryIconTone(file)
@@ -142,6 +171,7 @@ function Row({
     : t(`library.common.sourceLabel.${file.source}`)
   return (
     <div
+      onContextMenu={onContextMenu}
       className={cn(
         'group/row grid items-center gap-3 border-b border-ink-border-soft px-3 py-1.5 text-aux',
         'hover:bg-ink-3/60',
@@ -152,7 +182,12 @@ function Row({
       <span className={cn('grid size-5 place-items-center rounded', tone.bg)}>
         <I size={12} strokeWidth={2} className={tone.text} />
       </span>
-      <button type="button" onClick={onOpen} className="min-w-0 text-left">
+      <button
+        type="button"
+        onClick={onOpen}
+        data-file-key={fileKeyOf(file)}
+        className="min-w-0 text-left"
+      >
         <span className="block truncate text-ink-fg">{displayName(file)}</span>
         {displayName(file) !== file.filename ? (
           <span className="block truncate font-mono text-micro text-ink-fg-3">{file.filename}</span>
@@ -173,7 +208,7 @@ function Row({
         type="button"
         aria-label={t('library.folder.moreAria')}
         onClick={(e) => onMenu(e.currentTarget)}
-        className="grid size-6 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/row:opacity-100"
+        className="grid size-6 place-items-center rounded text-ink-fg-2 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/row:opacity-100"
       >
         <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
       </button>
@@ -341,6 +376,39 @@ function TrashRow({
   )
 }
 
+/** 按当前视图画骨架：加载完成时，内容出现在骨架原来的位置上。 */
+function FolderSkeleton({ grid }: { grid: boolean }): ReactElement {
+  if (!grid) {
+    return (
+      <div data-testid="library-folder-loading">
+        {Array.from({ length: 8 }, (_, i) => (
+          <SkeletonRow key={`library-row-skeleton-${i}`} />
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div
+      data-testid="library-folder-loading"
+      className="grid animate-pulse grid-cols-2 gap-2 p-3 motion-reduce:animate-none"
+    >
+      {Array.from({ length: 8 }, (_, i) => (
+        <div
+          key={`library-tile-skeleton-${i}`}
+          className="flex items-start gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5"
+        >
+          <div className="size-9 shrink-0 rounded-md bg-ink-3" />
+          <div className="min-w-0 flex-1 space-y-2 py-0.5">
+            <div className="h-3 w-2/3 rounded bg-ink-3" />
+            <div className="h-3 w-1/3 rounded bg-ink-3" />
+            <div className="h-3 w-1/4 rounded bg-ink-3" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /* ── 主体 ──────────────────────────────────────────────────────── */
 
 export interface FolderViewProps {
@@ -353,6 +421,8 @@ export interface FolderViewProps {
   /** 进入子文件夹（内容区双列同步：树也跟着展开 / 选中，见 LibraryWorkspace.openFolder）。 */
   onOpenFolder(path: string): void
   onDropFiles(files: File[]): void
+  /** 这个文件夹里没找到：拿同一个词去搜整个资料库。 */
+  onSearchLibrary(query: string): void
 }
 
 export function FolderView({
@@ -362,7 +432,8 @@ export function FolderView({
   actions,
   onOpenFile,
   onOpenFolder,
-  onDropFiles
+  onDropFiles,
+  onSearchLibrary
 }: FolderViewProps): ReactElement {
   const { t } = useTranslation()
   const projection = isProjection({ path })
@@ -372,7 +443,10 @@ export function FolderView({
   const setView = useLibraryTree((s) => s.setView)
 
   const [filter, setFilter] = useState('')
-  const debouncedFilter = useDebouncedValue(filter, FILTER_DEBOUNCE_MS)
+  const filterInput = useRef<HTMLInputElement>(null)
+  const debounced = useDebouncedValue(filter, FILTER_DEBOUNCE_MS)
+  // 清空立即生效，不等防抖 —— 换文件夹时尤其如此，否则新文件夹会先按旧的词筛一遍。
+  const activeFilter = filter.trim() === '' ? '' : debounced.trim()
   // 换文件夹清过滤词（过滤是「这一个文件夹」的，design §2.3 B3）。
   const [prevPath, setPrevPath] = useState(path)
   if (prevPath !== path) {
@@ -380,7 +454,7 @@ export function FolderView({
     setFilter('')
   }
 
-  const pages = useLibraryFolderPages(path, { q: debouncedFilter, sort: sortKey, dir: sortDir })
+  const pages = useLibraryFolderPages(path, { q: activeFilter, sort: sortKey, dir: sortDir })
   const loaded = useMemo(() => (pages.data?.pages ?? []).flatMap((p) => p.files), [pages.data])
   const kept = useWithoutPendingTrash(loaded)
   const files = trash ? loaded : kept
@@ -399,13 +473,15 @@ export function FolderView({
   // 客户端筛才是对的（服务端 `q` 根本不看文件夹）。
   const folders = useMemo(() => {
     const all = pages.data?.pages[0]?.folders ?? []
-    const needle = debouncedFilter.trim().toLowerCase()
+    const needle = activeFilter.toLowerCase()
     if (needle === '') return all
     return all.filter((f) => f.name.toLowerCase().includes(needle))
-  }, [debouncedFilter, pages.data])
+  }, [activeFilter, pages.data])
 
   const [menuFile, setMenuFile] = useState<LibraryFile | null>(null)
   const menuTrigger = useRef<HTMLButtonElement | null>(null)
+  const cursorMenu = useCursorMenu<LibraryFile>()
+  const shownMenuFile = menuFile ?? cursorMenu.payload
   const [dragging, setDragging] = useState(false)
   const dragDepth = useRef(0)
 
@@ -414,7 +490,7 @@ export function FolderView({
   }, [path])
 
   const fileMenuItems = useMemo((): readonly PopmenuItem[] => {
-    const file = menuFile
+    const file = shownMenuFile
     if (file === null) return []
     const items: PopmenuItem[] = [
       {
@@ -465,11 +541,15 @@ export function FolderView({
       })
     }
     return items
-  }, [actions, menuFile, onOpenFile, readonly, t])
+  }, [actions, onOpenFile, readonly, shownMenuFile, t])
 
   const openMenu = (file: LibraryFile, el: HTMLButtonElement): void => {
     menuTrigger.current = el
     setMenuFile(file)
+  }
+  const openMenuAtCursor = (file: LibraryFile, event: MouseEvent<HTMLElement>): void => {
+    setMenuFile(null)
+    cursorMenu.openAt(event, file)
   }
 
   const onDragEnter = (event: DragEvent<HTMLDivElement>): void => {
@@ -513,6 +593,7 @@ export function FolderView({
         <label className="flex h-7 w-[220px] items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2">
           <Search size={12} strokeWidth={2} aria-hidden className="shrink-0 text-ink-fg-3" />
           <input
+            ref={filterInput}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('library.folder.filterPlaceholder')}
@@ -552,15 +633,46 @@ export function FolderView({
           </div>
         ) : null}
 
-        {pages.isPending ? (
-          <Skeleton rows={6} className="p-4" width="2/3" />
-        ) : pages.isError ? (
-          <div className="p-4">
-            <Notice tone="fail">
-              {t('library.folder.loadFailed')}
-              <span className="ml-1.5 text-ink-fg-3">{errorMessage(pages.error)}</span>
-            </Notice>
-          </div>
+        {pages.isRefetchError ? (
+          <StaleDataNotice
+            updatedAt={pages.dataUpdatedAt}
+            onRetry={() => void pages.refetch()}
+            className="mx-3 mt-3"
+          />
+        ) : null}
+
+        {pages.isPending || (empty && pages.isPlaceholderData) ? (
+          // 换了过滤词、新结果还没到：上一个词的「没有」不等于这个词也没有。
+          <FolderSkeleton grid={view === 'grid' && !trash} />
+        ) : pages.data === undefined ? (
+          <QueryErrorState
+            title={t('library.folder.loadFailed')}
+            onRetry={() => void pages.refetch()}
+            error={pages.error}
+            className="py-16"
+          />
+        ) : empty && activeFilter !== '' ? (
+          <EmptyState
+            className="py-16"
+            title={t('library.empty.filteredTitle', { q: activeFilter })}
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setFilter('')
+                    filterInput.current?.focus()
+                  }}
+                >
+                  {t('library.empty.clearFilter')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => onSearchLibrary(activeFilter)}>
+                  {t('library.empty.searchAll', { q: activeFilter })}
+                </Button>
+              </div>
+            }
+          />
         ) : empty ? (
           // 废纸篓的空态是它自己的一句：普通文件夹那句「把文件拖进来，或新建 markdown」
           // 在这里是错的（废纸篓不能拖入、也不能新建）。
@@ -572,7 +684,13 @@ export function FolderView({
               {t(trash ? 'library.trash.emptyTitle' : 'library.empty.folderTitle')}
             </div>
             <div className="text-meta text-ink-fg-3">
-              {t(trash ? 'library.trash.emptyHint' : 'library.empty.folderHint')}
+              {t(
+                trash
+                  ? 'library.trash.emptyHint'
+                  : readonly
+                    ? 'library.empty.readonlyHint'
+                    : 'library.empty.folderHint'
+              )}
             </div>
           </div>
         ) : trash ? (
@@ -597,6 +715,7 @@ export function FolderView({
                 file={file}
                 onOpen={() => onOpenFile(file)}
                 onMenu={(el) => openMenu(file, el)}
+                onContextMenu={(event) => openMenuAtCursor(file, event)}
               />
             ))}
           </div>
@@ -619,13 +738,19 @@ export function FolderView({
                 projection={projection}
                 onOpen={() => onOpenFile(file)}
                 onMenu={(el) => openMenu(file, el)}
+                onContextMenu={(event) => openMenuAtCursor(file, event)}
               />
             ))}
           </div>
         )}
 
         {pages.hasNextPage ? (
-          <div className="flex justify-center px-4 py-3">
+          <div className="flex flex-col items-center gap-1.5 px-4 py-3">
+            {pages.isFetchNextPageError ? (
+              <span role="alert" className="text-aux text-fail">
+                {t('library.folder.loadMoreFailed')}
+              </span>
+            ) : null}
             <Button
               size="sm"
               variant="secondary"
@@ -645,16 +770,20 @@ export function FolderView({
           </div>
         ) : null}
 
-        {menuFile ? (
+        <span {...cursorMenu.anchorProps} />
+        {shownMenuFile ? (
           <Popmenu
             open
-            onClose={() => setMenuFile(null)}
-            ariaLabel={t('library.folder.fileMenuAria', { name: menuFile.filename })}
-            title={menuFile.filename}
+            onClose={() => {
+              setMenuFile(null)
+              cursorMenu.close()
+            }}
+            ariaLabel={t('library.folder.fileMenuAria', { name: shownMenuFile.filename })}
+            title={shownMenuFile.filename}
             portal
-            align="end"
+            align={menuFile ? 'end' : 'start'}
             width={252}
-            triggerRef={menuTrigger}
+            triggerRef={menuFile ? menuTrigger : cursorMenu.anchorRef}
             items={fileMenuItems}
           />
         ) : null}

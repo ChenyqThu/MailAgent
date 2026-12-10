@@ -11,7 +11,7 @@
 //   · `mountUnavailable`（挂载根拔了）—— **不读盘**，正文整段留空，只保留元信息（mockup C8）；
 //   · `readonly` = 投影 ∨ 只读挂载 ∨ 挂载不可用 —— 决定编辑 / 移动 / 删除 / 另存解析版在不在。
 
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
@@ -28,9 +28,13 @@ import {
 
 import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { formatFileSize } from '@shared/format'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { useLibraryDraft } from '@shared/state/library-drafts'
 
@@ -49,6 +53,7 @@ import { HistoryDrawer } from './HistoryDrawer'
 import { useLibraryFileQuery, useLibraryTextQuery, useMountSummary } from './hooks'
 import { HtmlPreview } from './HtmlPreview'
 import { ImagePreview } from './ImagePreview'
+import { isLibraryContentKey } from './libraryKeys'
 import { MarkdownEditor, type MarkdownMode } from './MarkdownEditor'
 import { OtherFilePreview } from './OtherFilePreview'
 import { ParsedTextView } from './ParsedTextView'
@@ -118,24 +123,56 @@ interface ActionSpec {
   label: string
   icon: ReactNode
   onClick(): void
-  primary?: boolean
-  danger?: boolean
   disabled?: boolean
   /** 开关型动作的当前状态。 */
   pressed?: boolean
+  title?: string
+}
+
+/** 返回入口。从搜索结果打开的文件回到结果列表，其余回到当前文件夹。 */
+function BackLink({
+  folder,
+  searchQuery,
+  onBack
+}: {
+  folder: string
+  searchQuery?: string
+  onBack(): void
+}): ReactElement {
+  const { t } = useTranslation()
+  const label =
+    searchQuery === undefined
+      ? t('library.preview.back', { folder })
+      : t('library.search.backToResults', { q: searchQuery })
+  return (
+    <button
+      type="button"
+      onClick={onBack}
+      title={shortcutHint(label, 'libraryBack')}
+      data-testid="library-preview-back"
+      className="-ml-1 mb-2 flex max-w-full items-center gap-1 rounded px-1 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+    >
+      <ArrowLeft size={13} strokeWidth={2} aria-hidden className="shrink-0" />
+      <span className="truncate">{label}</span>
+    </button>
+  )
 }
 
 function FileHeader({
   file,
-  actions,
-  backLabel,
-  onBack,
+  primary,
+  onHistory,
+  menu,
+  backLink,
   onChat
 }: {
   file: LibraryFileDetail
-  actions: readonly ActionSpec[]
-  backLabel: string
-  onBack(): void
+  /** 这类文件最常用的那一个动作。 */
+  primary: ActionSpec
+  /** 投影行没有历史。 */
+  onHistory?(): void
+  menu: readonly PopmenuItem[]
+  backLink: ReactNode
   onChat(): void
 }): ReactElement {
   const { t } = useTranslation()
@@ -146,15 +183,7 @@ function FileHeader({
     <header className="border-b border-ink-border px-4 py-3">
       {/* dogfood 0903：预览面**整块顶掉**文件夹视图（不是抽屉、不是分栏），所以没有返回入口时
           只能靠左树重新点一次文件夹才回得去。这一行就是那条回路。 */}
-      <button
-        type="button"
-        onClick={onBack}
-        data-testid="library-preview-back"
-        className="-ml-1 mb-2 flex items-center gap-1 rounded px-1 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-      >
-        <ArrowLeft size={13} strokeWidth={2} aria-hidden />
-        {t('library.preview.back', { folder: backLabel })}
-      </button>
+      {backLink}
       <div className="flex items-start gap-3">
         <span
           className={cn(
@@ -185,24 +214,28 @@ function FileHeader({
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          {actions.map((a) => (
-            <Button
-              key={a.id}
-              size="sm"
-              disabled={a.disabled}
-              aria-pressed={a.pressed}
-              variant={a.primary ? 'default' : a.danger ? 'ghost' : 'secondary'}
-              onClick={a.onClick}
-              className={a.danger ? 'text-fail hover:bg-fail/10 hover:text-fail' : undefined}
-            >
-              {a.icon}
-              {a.label}
-            </Button>
-          ))}
+          <Button
+            size="sm"
+            disabled={primary.disabled}
+            aria-pressed={primary.pressed}
+            title={primary.title}
+            variant={primary.pressed ? 'secondary' : 'default'}
+            onClick={primary.onClick}
+          >
+            {primary.icon}
+            {primary.label}
+          </Button>
           <Button size="sm" variant="secondary" onClick={onChat}>
             <Sparkles size={13} aria-hidden />
             {t('library.actions.chat')}
           </Button>
+          {onHistory ? (
+            <Button size="sm" variant="secondary" onClick={onHistory}>
+              <Clock3 size={13} aria-hidden />
+              {t('library.actions.history')}
+            </Button>
+          ) : null}
+          <OverflowMenu items={menu} />
         </div>
       </div>
     </header>
@@ -216,6 +249,8 @@ export interface FilePreviewProps {
   onBack(): void
   /** 返回按钮里那个文件夹名（已过 i18n）。 */
   backLabel: string
+  /** 这个文件是从搜索结果打开的：返回按钮说明回到哪一次搜索。 */
+  searchQuery?: string
   /** F2 回链 / 深链落点：换成另一个文件。 */
   onSelectFile(ref: LibraryFileRef): void
   /** P1 只开 dock（预置 @ 提及是 P2）。 */
@@ -227,6 +262,7 @@ export function FilePreview({
   actions,
   onBack,
   backLabel,
+  searchQuery,
   onSelectFile,
   onChat
 }: FilePreviewProps): ReactElement {
@@ -234,24 +270,43 @@ export function FilePreview({
   const detail = useLibraryFileQuery(fileRef)
   const [mode, setMode] = useState<MarkdownMode>('read')
   const [history, setHistory] = useState(false)
-  const file = detail.data ?? null
-  const mount = useMountSummary(file?.mount_id ?? 0)
+  const loaded = detail.data ?? null
+  const mount = useMountSummary(loaded?.mount_id ?? 0)
   // 「另存解析版」在头部，正文在 ParsedTextView —— 同一个 query key，TanStack 只发一次请求。
-  const text = useLibraryTextQuery(fileRef, file !== null && file.kind !== 'markdown')
+  const text = useLibraryTextQuery(fileRef, loaded !== null && loaded.kind !== 'markdown')
+  // 解析状态以正文那份为准：它会在解析途中自己更新，文件信息不会。
+  const file = loaded && { ...loaded, text_status: text.data?.text_status ?? loaded.text_status }
+
+  const projection = file !== null && isProjection(file)
+  const mountUnavailable = mount !== null && mount.status !== 'ok'
+  const readonly = projection || mountUnavailable || (mount !== null && mount.mode === 'ro')
+  const present = file?.status === 'present'
+  // 太大的文件服务端不给正文（`content` 为 null）：这时保存会用几个字盖掉整份原文。
+  const canEdit = file?.kind === 'markdown' && !readonly && present && file.content !== null
+  const editing = canEdit && mode === 'edit'
+
+  const startEdit = useCallback((event: KeyboardEvent): boolean => {
+    if (!isLibraryContentKey(event)) return false
+    event.preventDefault()
+    setMode('edit')
+    return true
+  }, [])
+  useKeymapShortcut('libraryEdit', startEdit, { enabled: canEdit && !editing && !history })
+  const goBack = useCallback(
+    (event: KeyboardEvent): boolean => {
+      if (!isLibraryContentKey(event)) return false
+      event.preventDefault()
+      onBack()
+      return true
+    },
+    [onBack]
+  )
+  // 编辑时的 Esc 归编辑器（收起编辑），再按一次才返回。
+  useKeymapShortcut('libraryBack', goBack, { enabled: !editing && !history })
 
   // 🔴 返回入口在这两个早退分支里也要有：文件读不出来（挂载拔了 / 行被清了）时，没有它
   // 用户就被钉在一个空错误面上，只能去左树重新点一次文件夹。
-  const backLink = (
-    <button
-      type="button"
-      onClick={onBack}
-      data-testid="library-preview-back"
-      className="-ml-1 mb-2 flex items-center gap-1 rounded px-1 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-    >
-      <ArrowLeft size={13} strokeWidth={2} aria-hidden />
-      {t('library.preview.back', { folder: backLabel })}
-    </button>
-  )
+  const backLink = <BackLink folder={backLabel} searchQuery={searchQuery} onBack={onBack} />
   if (detail.isPending) {
     return (
       <div className="p-4">
@@ -272,81 +327,85 @@ export function FilePreview({
     )
   }
 
-  const projection = isProjection(file)
-  const mountUnavailable = mount !== null && mount.status !== 'ok'
-  const readonly = projection || mountUnavailable || (mount !== null && mount.mode === 'ro')
-  const present = file.status === 'present'
-  const canEdit = file.kind === 'markdown' && !readonly && present
   const app = openWithApp(file)
   const parsedMarkdown = text.data?.markdown ?? null
 
-  const specs: ActionSpec[] = []
-  if (canEdit) {
-    specs.push({
-      id: 'edit',
-      label: t(mode === 'edit' ? 'library.preview.hideEditor' : 'library.actions.edit'),
-      pressed: mode === 'edit',
-      icon: <Pencil size={13} aria-hidden />,
-      primary: mode === 'read',
-      onClick: () => setMode(mode === 'edit' ? 'read' : 'edit')
-    })
-  }
-  specs.push({
+  const openSpec: ActionSpec = {
     id: 'open',
-    label: app ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) }) : t('library.actions.openSystem'),
+    label: app
+      ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) })
+      : t('library.actions.openSystem'),
     icon: <ExternalLink size={13} aria-hidden />,
     disabled: !present || mountUnavailable,
     onClick: () => actions.open(file)
-  })
+  }
+  const editLabel = t(editing ? 'library.preview.hideEditor' : 'library.actions.edit')
+  const primary: ActionSpec = canEdit
+    ? {
+        id: 'edit',
+        label: editLabel,
+        title: shortcutHint(editLabel, editing ? 'libraryBack' : 'libraryEdit'),
+        pressed: editing,
+        icon: <Pencil size={13} aria-hidden />,
+        onClick: () => setMode(editing ? 'read' : 'edit')
+      }
+    : projection
+      ? {
+          id: 'keep',
+          label: t('library.actions.keepToLibrary'),
+          icon: <FileDown size={13} aria-hidden />,
+          disabled: !present,
+          onClick: () => actions.keep(file)
+        }
+      : openSpec
+
+  const menu: PopmenuItem[] = []
+  if (primary !== openSpec) {
+    menu.push({
+      kind: 'action',
+      id: openSpec.id,
+      label: openSpec.label,
+      icon: openSpec.icon,
+      disabled: openSpec.disabled,
+      onSelect: openSpec.onClick
+    })
+  }
   if (!projection) {
-    specs.push({
+    menu.push({
+      kind: 'action',
       id: 'reveal',
       label: t('library.actions.reveal'),
       icon: <FolderOpen size={13} aria-hidden />,
       disabled: !present || mountUnavailable,
-      onClick: () => actions.reveal(file)
-    })
-  }
-  if (projection) {
-    specs.push({
-      id: 'keep',
-      label: t('library.actions.keepToLibrary'),
-      icon: <FileDown size={13} aria-hidden />,
-      primary: true,
-      disabled: !present,
-      onClick: () => actions.keep(file)
+      onSelect: () => actions.reveal(file)
     })
   }
   if (file.kind !== 'markdown' && !readonly && parsedMarkdown !== null) {
-    specs.push({
+    menu.push({
+      kind: 'action',
       id: 'savemd',
       label: t('library.actions.saveParsedMd'),
       icon: <FileDown size={13} aria-hidden />,
-      onClick: () => actions.saveParsedMarkdown(file, parsedMarkdown)
+      onSelect: () => actions.saveParsedMarkdown(file, parsedMarkdown)
     })
   }
   if (!readonly && file.status !== 'trashed') {
-    specs.push({
+    menu.push({
+      kind: 'action',
       id: 'move',
       label: t('library.actions.moveTo'),
       icon: <FolderInput size={13} aria-hidden />,
-      onClick: () => actions.move(file)
+      onSelect: () => actions.move(file)
     })
-    specs.push({
+    menu.push({ kind: 'separator', id: 'before-delete' })
+    menu.push({
+      kind: 'action',
       id: 'delete',
       // F12：挂载区那条是「移到系统废纸篓」——不是库内 `.trash`，文案在这里就分开。
       label: t(deleteActionLabelKey(file)),
       icon: <Trash2 size={13} aria-hidden />,
-      danger: true,
-      onClick: () => actions.trash(file)
-    })
-  }
-  if (file.id !== null) {
-    specs.push({
-      id: 'history',
-      label: t('library.actions.history'),
-      icon: <Clock3 size={13} aria-hidden />,
-      onClick: () => setHistory(true)
+      tone: 'danger',
+      onSelect: () => actions.trash(file)
     })
   }
 
@@ -354,9 +413,10 @@ export function FilePreview({
     <div className="flex h-full min-h-0 flex-col">
       <FileHeader
         file={file}
-        actions={specs}
-        backLabel={backLabel}
-        onBack={onBack}
+        primary={primary}
+        onHistory={file.id === null ? undefined : () => setHistory(true)}
+        menu={menu}
+        backLink={backLink}
         onChat={() => onChat(file)}
       />
       <StatusBanner
@@ -377,7 +437,7 @@ export function FilePreview({
         ) : file.kind === 'markdown' ? (
           <MarkdownEditor
             file={file}
-            mode={canEdit ? mode : 'read'}
+            mode={editing ? 'edit' : 'read'}
             readonly={!canEdit}
             onModeChange={setMode}
           />

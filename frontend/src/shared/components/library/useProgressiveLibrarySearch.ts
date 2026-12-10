@@ -4,7 +4,10 @@
 // 本地语义权重是否在盘；仅当 `semantic.available === true` 且 Stage 1 已落在当前 query 时，
 // 再后台并发 `mode='hybrid'`。输入变化时 TanStack Query 自动取消 in-flight AbortSignal。
 // 🔴 Stage 2 禁止用 keepPreviousData，避免上一词的 hybrid 结果覆盖当前词的新 FTS 结果。
+//
+// Stage 2 的结果只**追加**：已经显示的关键词结果保持原来的顺序，用户正要点的那一行不会跳走。
 
+import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import type { LibraryApi } from '@shared/api/library'
@@ -28,6 +31,24 @@ export interface ProgressiveLibrarySearchResult {
   isError: boolean
   error: unknown
   refetch: () => Promise<unknown>
+}
+
+function appendSemanticHits(
+  keyword: LibrarySearchResponse,
+  hybrid: LibrarySearchResponse
+): LibrarySearchResponse {
+  const laneOf = new Map(hybrid.hits.map((hit) => [hit.path, hit.lane]))
+  const shown = new Set(keyword.hits.map((hit) => hit.path))
+  return {
+    ...hybrid,
+    hits: [
+      ...keyword.hits.map((hit) => {
+        const lane = laneOf.get(hit.path) ?? 'fts'
+        return { ...hit, lane: lane === 'fts' ? hit.lane : ('both' as const) }
+      }),
+      ...hybrid.hits.filter((hit) => !shown.has(hit.path))
+    ]
+  }
 }
 
 export function useProgressiveLibrarySearch({
@@ -62,9 +83,16 @@ export function useProgressiveLibrarySearch({
   })
 
   const hasStage2 = stage2Enabled && stage2.data !== undefined
+  const data = useMemo(
+    () =>
+      hasStage2 && stage1.data !== undefined && stage2.data !== undefined
+        ? appendSemanticHits(stage1.data, stage2.data)
+        : stage1.data,
+    [hasStage2, stage1.data, stage2.data]
+  )
 
   return {
-    data: hasStage2 ? stage2.data : stage1.data,
+    data,
     isPending: stage1.isPending,
     isFetching: stage1.isFetching,
     isEnhancing: stage2Enabled && stage2.isFetching && stage2.data === undefined,

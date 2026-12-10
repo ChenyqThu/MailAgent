@@ -4,10 +4,10 @@
 
 import { useEffect, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, RotateCcw } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
-import { canPreviewImage } from '@shared/components/email/attachmentPreview'
+import { canPreviewImage, isImageAttachment } from '@shared/components/email/attachmentPreview'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { Button } from '@shared/components/ui/button'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -20,12 +20,18 @@ import { Notice, Pill } from './parts'
 type Tab = 'image' | 'text'
 
 /** 原件 → blob: URL；卸载 / 换文件时 revoke。返回 `null` = 还没到 / 不预览，`failed` = 拉不到。 */
-function useBlobUrl(url: string | null): { src: string | null; failed: boolean } {
+function useBlobUrl(url: string | null): {
+  src: string | null
+  failed: boolean
+  retry(): void
+  onDecodeError(): void
+} {
   const [state, setState] = useState<{ url: string | null; src: string | null; failed: boolean }>({
     url,
     src: null,
     failed: false
   })
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (url === null) return
     let objectUrl: string | null = null
@@ -47,9 +53,17 @@ function useBlobUrl(url: string | null): { src: string | null; failed: boolean }
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [url])
-  if (state.url !== url) return { src: null, failed: false }
-  return { src: state.src, failed: state.failed }
+  }, [url, attempt])
+  const current = state.url === url
+  return {
+    src: current ? state.src : null,
+    failed: current && state.failed,
+    retry: () => {
+      setState({ url, src: null, failed: false })
+      setAttempt((n) => n + 1)
+    },
+    onDecodeError: () => setState({ url, src: null, failed: true })
+  }
 }
 
 interface Props {
@@ -61,10 +75,10 @@ interface Props {
 export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactElement {
   const { t } = useTranslation()
   const api = useLibraryApi()
-  const previewable =
-    file.status === 'present' &&
-    canPreviewImage({ content_type: file.mime, filename: file.filename, size_bytes: file.size_bytes })
-  const { src, failed } = useBlobUrl(previewable ? inlineUrlOf(api, fileRef) : null)
+  const image = { content_type: file.mime, filename: file.filename, size_bytes: file.size_bytes }
+  const present = file.status === 'present'
+  const previewable = present && canPreviewImage(image)
+  const { src, failed, retry, onDecodeError } = useBlobUrl(previewable ? inlineUrlOf(api, fileRef) : null)
   // OCR 文本来自索引，磁盘上的原件没了也还在（只有 `previewable` 才需要 present）。
   const text = useLibraryTextQuery(fileRef, file.text_status === 'extracted')
   const ocr = text.data?.markdown?.trim() ? text.data.markdown : null
@@ -93,13 +107,31 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
         </pre>
       ) : !previewable || failed ? (
         <div className="flex flex-col gap-2">
-          <Notice tone="info">{t('library.preview.imageTooLarge')}</Notice>
-          <div>
-            <Button size="sm" variant="secondary" onClick={onOpenExternal}>
-              <ExternalLink size={13} aria-hidden />
-              {t('library.actions.openSystem')}
-            </Button>
-          </div>
+          <Notice tone={!present ? 'warn' : failed ? 'fail' : 'info'}>
+            {t(
+              !present
+                ? 'library.preview.imageMissing'
+                : failed
+                  ? 'library.preview.imageLoadFailed'
+                  : isImageAttachment(image)
+                    ? 'library.preview.imageTooLarge'
+                    : 'library.preview.noInline'
+            )}
+          </Notice>
+          {present ? (
+            <div className="flex items-center gap-2">
+              {failed ? (
+                <Button size="sm" variant="secondary" onClick={retry}>
+                  <RotateCcw size={13} aria-hidden />
+                  {t('library.actions.retry')}
+                </Button>
+              ) : null}
+              <Button size="sm" variant="secondary" onClick={onOpenExternal}>
+                <ExternalLink size={13} aria-hidden />
+                {t('library.actions.openSystem')}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : src === null ? (
         <Skeleton rows={4} className="p-2" width="1/2" />
@@ -109,7 +141,12 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
           onClick={() => setLightbox(true)}
           className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-3"
         >
-          <img src={src} alt={file.filename} className="max-h-[420px] max-w-full rounded" />
+          <img
+            src={src}
+            alt={file.filename}
+            onError={onDecodeError}
+            className="max-h-[420px] max-w-full rounded"
+          />
         </button>
       )}
       {lightbox && src ? <ImageLightbox src={src} onClose={() => setLightbox(false)} /> : null}

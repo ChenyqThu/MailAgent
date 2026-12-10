@@ -85,6 +85,7 @@ function Harness(): React.JSX.Element {
         onOpenFile={vi.fn()}
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
+        onSearchLibrary={vi.fn()}
       />
       {actions.dialogs}
     </>

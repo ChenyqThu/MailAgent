@@ -14,7 +14,7 @@
 //   ④ 2 字走 LIKE：有结果、但服务端 `rank` 为 null（按 mtime 排）——照样出行，不显示相关度。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api } = vi.hoisted(() => ({ api: { search: vi.fn() } }))
@@ -81,14 +81,18 @@ function response(over: Partial<LibrarySearchResponse> = {}): LibrarySearchRespo
 
 const onSelect = vi.fn()
 
-function renderResults(query: string): void {
+function renderWith(query: string): { qc: QueryClient; rerender(next: string): void } {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  render(
+  const ui = (q: string) => (
     <QueryClientProvider client={qc}>
-      <LibrarySearchResults query={query} onSelectFile={onSelect} />
+      <LibrarySearchResults query={q} onSelectFile={onSelect} />
     </QueryClientProvider>
   )
+  const { rerender } = render(ui(query))
+  return { qc, rerender: (next) => rerender(ui(next)) }
 }
+
+const renderResults = (query: string): QueryClient => renderWith(query).qc
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -200,6 +204,80 @@ describe('P2-L7 资料库页内搜索', () => {
     fireEvent.compositionEnd(input, { target: { value: '合同' } })
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('合同')
+  })
+
+  test('🔴 第一次搜索就失败：说没成功并给重试，不停在骨架屏', async () => {
+    api.search.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:8200'))
+    renderResults('客单价')
+    const retry = await screen.findByRole('button', { name: i18n.t('library.search.retry') })
+    expect(screen.getByText(i18n.t('library.search.failed'))).toBeTruthy()
+    // 原始报错不进正文。
+    expect(screen.queryByText(/ECONNREFUSED/)).toBeNull()
+
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('library-search-row')).toBeTruthy()
+  })
+
+  test('已有结果、重新拉取失败：列表还在，上方说明并可重试', async () => {
+    api.search.mockImplementation(async (_q: string, _l: number, mode?: string) =>
+      response({ search_mode: mode === 'fts' ? 'fts' : 'hybrid', semantic: { available: false, model: null, chunks: 0 } })
+    )
+    const qc = renderResults('客单价')
+    await screen.findByTestId('library-search-row')
+    api.search.mockRejectedValue(new Error('down'))
+    await act(() => qc.invalidateQueries({ queryKey: ['library', 'search'] }))
+    expect(await screen.findByRole('button', { name: i18n.t('library.search.retry') })).toBeTruthy()
+    expect(screen.getByTestId('library-search-row')).toBeTruthy()
+  })
+
+  test('换了词、新结果没到：旧结果变淡并标 aria-busy', async () => {
+    const { rerender } = renderWith('客单价')
+    await screen.findByTestId('library-search-row')
+    api.search.mockReturnValue(new Promise(() => undefined))
+    rerender('客单')
+    await waitFor(() =>
+      expect(screen.getByTestId('library-search-list').getAttribute('aria-busy')).toBe('true')
+    )
+  })
+
+  test('🔴 语义结果排得更靠前也只追加在后面：已显示的顺序不动', async () => {
+    api.search.mockImplementation(async (_q: string, _limit: number, mode?: string) =>
+      mode === 'fts'
+        ? response({ hits: [hit({ id: 1, path: 'a.md', filename: 'a.md' }), hit({ id: 2, path: 'b.md', filename: 'b.md' })] })
+        : response({
+            hits: [
+              hit({ id: 9, path: 'sem.md', filename: 'sem.md', lane: 'vec' }),
+              hit({ id: 2, path: 'b.md', filename: 'b.md', lane: 'both' })
+            ]
+          })
+    )
+    renderResults('客单价')
+    await waitFor(() => expect(screen.getAllByTestId('library-search-row')).toHaveLength(3))
+    const rows = screen.getAllByTestId('library-search-row')
+    expect(rows.map((r) => /(a|b|sem)\.md/.exec(r.textContent ?? '')?.[0])).toEqual([
+      'a.md',
+      'b.md',
+      'sem.md'
+    ])
+    expect(rows[2].textContent).toContain(i18n.t('library.search.matchVec'))
+  })
+
+  test('搜索框：Esc 清空并失焦，↓ 进入结果；选词中的按键归输入法', () => {
+    const onChange = vi.fn()
+    const onEnterResults = vi.fn()
+    render(<LibrarySearchBar value="客单价" onChange={onChange} onEnterResults={onEnterResults} />)
+    const input = screen.getByTestId('library-search-input')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(onEnterResults).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(onEnterResults).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onChange).toHaveBeenLastCalledWith('')
+    expect(document.activeElement).not.toBe(input)
   })
 
   test('渐进检索：Stage 1 先出 FTS 结果并展示语义补充提示，Stage 2 到来后合入 vec 命中', async () => {

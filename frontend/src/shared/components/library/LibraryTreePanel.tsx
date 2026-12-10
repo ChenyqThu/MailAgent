@@ -13,8 +13,9 @@
 // 从资料库移除）。🔴 树里**没有绝对路径可显示** —— 数据来自 `GET /library/tree` 内嵌的
 // `LibraryMountSummary`，那个类型没有 `abs_path` 字段。
 
-import { useMemo, useRef, useState, type ReactElement } from 'react'
+import { useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowUpDown,
   Bot,
@@ -29,6 +30,7 @@ import {
   User
 } from 'lucide-react'
 
+import type { LibraryTreeResponse } from '@shared/api/types/library'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { Button } from '@shared/components/ui/button'
 import {
@@ -40,6 +42,7 @@ import {
 } from '@shared/components/ui/dialog'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
@@ -53,7 +56,7 @@ import { LibrarySearchBar } from './LibrarySearchPanel'
 import { Notice } from './parts'
 import { useAddMountFlow } from './useAddMountFlow'
 import { useCursorMenu } from './cursorMenu'
-import { useLibraryTreeQuery } from './hooks'
+import { libQk, useLibraryTreeQuery } from './hooks'
 import { mountErrorText, useMountMutations, useRemoveMountWithUndo } from './mountHooks'
 import { buildLibraryTree, MOUNTS_GROUP_PATH, type LibraryTreeNode } from './tree'
 
@@ -61,7 +64,7 @@ const ICON_SIZE = 14
 
 /** 头部工具钮：逐属性抄通讯录清单列的 `TOOL_BUTTON_CLASS`（26px 方钮 + 8% 前景 hover 底）。 */
 const TOOL_BUTTON_CLASS =
-  'grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-50'
+  'grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
 
 /** 排序值域与文案 —— 从 FolderView 的工具条搬上来（同一份 store 状态只留一个控件）。 */
 const SORT_KEYS: readonly LibrarySortKey[] = ['name', 'size', 'type', 'date']
@@ -85,6 +88,8 @@ interface Props {
   /** 全库搜索词。住在 workspace（内容区要按它切结果面），头部只是它的输入口。 */
   searchQuery: string
   onSearchChange(next: string): void
+  searchInputRef?: RefObject<HTMLInputElement | null>
+  onEnterSearchResults?(): void
   onSelectFolder(path: string): void
   onExpandedChange(next: string[]): void
   onNewMarkdown(folderPath: string): void
@@ -97,6 +102,8 @@ export function LibraryTreePanel({
   expanded,
   searchQuery,
   onSearchChange,
+  searchInputRef,
+  onEnterSearchResults,
   onSelectFolder,
   onExpandedChange,
   onNewMarkdown,
@@ -117,6 +124,7 @@ export function LibraryTreePanel({
   const [importTargetBox] = useState(() => new LiveBox<string | null>(null))
   const addMount = useAddMountFlow()
   const mounts = useMountMutations()
+  const qc = useQueryClient()
   const { remove: removeMount } = useRemoveMountWithUndo()
   const [renaming, setRenaming] = useState<{ id: number; label: string } | null>(null)
   const [sortOpen, setSortOpen] = useState(false)
@@ -203,7 +211,17 @@ export function LibraryTreePanel({
                 data-library-mount-warning
               />
             ) : node.readonly ? (
-              <Lock size={10} strokeWidth={2} className="text-ink-fg-3" aria-hidden />
+              <HoverTip
+                portal
+                side="right"
+                text={t(
+                  node.path.startsWith(PROJECTION_SLUG)
+                    ? `library.tree.rootHint.${PROJECTION_SLUG}`
+                    : 'library.mount.roHint'
+                )}
+              >
+                <Lock size={10} strokeWidth={2} className="text-ink-fg-3" aria-hidden />
+              </HoverTip>
             ) : null}
             {node.fileCount > 0 ? (
               <span className="font-mono tabular-nums">{node.fileCount}</span>
@@ -312,6 +330,15 @@ export function LibraryTreePanel({
     }
     if (node.readonly) return [reveal]
     return [
+      ...(node.kind === 'root'
+        ? [
+            {
+              kind: 'label' as const,
+              id: 'root-hint',
+              label: t(`library.tree.rootHint.${node.path}`)
+            }
+          ]
+        : []),
       {
         kind: 'action',
         id: 'newmd',
@@ -349,26 +376,44 @@ export function LibraryTreePanel({
           ) : null}
         </div>
         <div className="mt-2 flex items-center gap-1.5">
-          <LibrarySearchBar value={searchQuery} onChange={onSearchChange} />
+          <LibrarySearchBar
+            value={searchQuery}
+            onChange={onSearchChange}
+            inputRef={searchInputRef}
+            shortcut="librarySearch"
+            onEnterResults={onEnterSearchResults}
+          />
           <div className="relative">
-            <button
-              ref={sortTrigger}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={sortOpen}
-              aria-label={t('library.folder.sortAria')}
-              data-testid="library-tree-sort"
-              disabled={sortLocked}
-              title={
+            <HoverTip
+              portal
+              side="bottom"
+              text={
                 sortLocked
                   ? t('library.folder.sortDisabledHint')
                   : `${t('library.folder.sortAria')}：${t(SORT_LABEL_KEY[sortKey])}`
               }
-              onClick={() => setSortOpen((open) => !open)}
-              className={cn(TOOL_BUTTON_CLASS, sortOpen && 'bg-ink-fg/[0.08] text-ink-fg')}
             >
-              <ArrowUpDown size={14} />
-            </button>
+              {/* 用 aria-disabled 而不是 disabled：锁住时也要能聚焦、能悬停，才看得到原因。 */}
+              <button
+                ref={sortTrigger}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={sortOpen}
+                aria-label={
+                  sortLocked
+                    ? `${t('library.folder.sortAria')}：${t('library.folder.sortDisabledHint')}`
+                    : t('library.folder.sortAria')
+                }
+                data-testid="library-tree-sort"
+                aria-disabled={sortLocked}
+                onClick={() => {
+                  if (!sortLocked) setSortOpen((open) => !open)
+                }}
+                className={cn(TOOL_BUTTON_CLASS, sortOpen && 'bg-ink-fg/[0.08] text-ink-fg')}
+              >
+                <ArrowUpDown size={14} />
+              </button>
+            </HoverTip>
             <Popmenu
               open={sortOpen}
               onClose={() => setSortOpen(false)}
@@ -448,12 +493,28 @@ export function LibraryTreePanel({
       <RenameMountDialog
         target={renaming}
         onClose={() => setRenaming(null)}
-        onSubmit={(label) =>
-          mounts.patch(renaming?.id ?? 0, { label }).then(
-            () => setRenaming(null),
+        onSubmit={(label) => {
+          const id = renaming?.id ?? 0
+          const before = tree.data?.mounts.find((m) => m.id === id)?.path
+          void mounts.patch(id, { label }).then(
+            () => {
+              setRenaming(null)
+              // 显示名就是路径前缀：正停在这个文件夹里的话，选中项跟着换到新路径。
+              const after = qc
+                .getQueryData<LibraryTreeResponse>(libQk.tree())
+                ?.mounts.find((m) => m.id === id)?.path
+              const { selectedPath: current, selectedFileId, selectFile } =
+                useLibraryTree.getState()
+              if (before === undefined || after === undefined || before === after) return
+              if (current === before || current?.startsWith(`${before}/`)) {
+                onSelectFolder(after + current.slice(before.length))
+                // 选文件夹会关掉正开着的文件；改名不该让它消失。
+                selectFile(selectedFileId)
+              }
+            },
             (err: unknown) => toastError(t('library.tree.menu.renameLabel'), mountErrorText(err))
           )
-        }
+        }}
         busy={mounts.busy}
       />
       <input

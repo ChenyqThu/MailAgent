@@ -17,9 +17,16 @@
 // 文案与 placeholder **不许暗示有字段语法**：资料库检索是纯关键词，抄邮件的 `from:` 说明会
 // 让模型 / 用户往里塞字段，被当字面文本召回归零且没有任何 warning。
 
-import { useMemo, useRef, useState, type ReactElement } from 'react'
+import {
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+  type RefObject
+} from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, X } from 'lucide-react'
+import { RotateCcw, Search, X } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
@@ -28,12 +35,15 @@ import {
   parseLibrarySnippet
 } from '@shared/components/command/paletteLibrary'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { shortcutHint } from '@shared/lib/formatShortcut'
+import type { ShortcutId } from '@shared/keymap'
 import type { LibrarySearchLane } from '@shared/libraryConstants'
 
-import { displayName, fileTimeLabel, libraryIconTone } from './fileMeta'
+import { displayName, fileTimeLabel, libraryIconTone, refKey } from './fileMeta'
 import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
 import { Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
@@ -54,10 +64,18 @@ const LANE_LABEL_KEY: Record<LibrarySearchLane, string> = {
  *  焦点提示删掉。 */
 export function LibrarySearchBar({
   value,
-  onChange
+  onChange,
+  inputRef,
+  shortcut,
+  onEnterResults
 }: {
   value: string
   onChange(next: string): void
+  inputRef?: RefObject<HTMLInputElement | null>
+  /** 聚焦这个框的快捷键，写进悬停提示。文件选择器里「/」不起作用，不传。 */
+  shortcut?: ShortcutId
+  /** 按 ↓：把焦点移到第一条结果上。 */
+  onEnterResults?(): void
 }): ReactElement {
   const { t } = useTranslation()
   const composingRef = useRef(false)
@@ -65,10 +83,19 @@ export function LibrarySearchBar({
   const [draft, setDraft] = useState(value)
   const displayed = composing ? draft : value
 
+  function clear(): void {
+    composingRef.current = false
+    setComposing(false)
+    setDraft('')
+    onChange('')
+  }
+
   return (
     <label className="flex h-7 min-w-0 flex-1 items-center gap-[7px] rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 focus-within:border-coral/60">
       <Search size={13} aria-hidden className="shrink-0 text-ink-fg-3" />
       <input
+        ref={inputRef}
+        title={shortcut && shortcutHint(t('library.search.placeholder'), shortcut)}
         value={displayed}
         onChange={(e) => {
           const next = e.target.value
@@ -87,6 +114,17 @@ export function LibrarySearchBar({
           setDraft(next)
           onChange(next)
         }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            if (displayed !== '') clear()
+            e.currentTarget.blur()
+          } else if (e.key === 'ArrowDown' && onEnterResults) {
+            e.preventDefault()
+            onEnterResults()
+          }
+        }}
         data-testid="library-search-input"
         placeholder={t('library.search.placeholder')}
         aria-label={t('library.folder.searchLibraryPlaceholder')}
@@ -97,12 +135,7 @@ export function LibrarySearchBar({
           type="button"
           data-testid="library-search-clear"
           aria-label={t('library.search.clear')}
-          onClick={() => {
-            composingRef.current = false
-            setComposing(false)
-            setDraft('')
-            onChange('')
-          }}
+          onClick={clear}
           className="grid size-5 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
         >
           <X size={11} aria-hidden />
@@ -122,6 +155,7 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
     <button
       type="button"
       data-testid="library-search-row"
+      data-file-key={hit.id === null ? undefined : refKey({ id: hit.id })}
       onClick={onSelect}
       className="flex w-full items-start gap-2.5 border-b border-ink-border-soft px-4 py-2 text-left transition-colors duration-fast hover:bg-ink-3/60"
     >
@@ -161,6 +195,19 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
   )
 }
 
+/** 结果行之间用 ↑ / ↓ 移动（从搜索框按 ↓ 进来之后接着走）。 */
+function moveRowFocus(event: KeyboardEvent<HTMLDivElement>): void {
+  const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (step === 0) return
+  const rows = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('[data-testid="library-search-row"]')
+  )
+  const index = rows.findIndex((row) => row === document.activeElement)
+  if (index < 0) return
+  event.preventDefault()
+  rows[index + step]?.focus()
+}
+
 export function LibrarySearchResults({
   query,
   onSelectFile
@@ -182,40 +229,67 @@ export function LibrarySearchResults({
     useMemo(() => libraryAddressableHits(search.data?.hits ?? []), [search.data])
   )
 
-  if (query.trim() === '' || search.isPending || search.data === undefined) {
-    return <Skeleton rows={5} className="px-4 py-3" width="2/3" />
-  }
-  if (search.isError) {
+  if (query.trim() !== '' && search.isError && search.data === undefined) {
     return (
-      <div className="px-4 py-3">
-        <Notice tone="fail">
-          {t('library.folder.loadFailed')}
-          <span className="ml-1.5 text-ink-fg-3">{errorMessage(search.error)}</span>
-        </Notice>
-      </div>
+      <QueryErrorState
+        title={t('library.search.failed')}
+        retryLabel={t('library.search.retry')}
+        onRetry={() => void search.refetch()}
+        error={search.error}
+        className="py-16"
+      />
     )
+  }
+  if (query.trim() === '' || search.data === undefined) {
+    return <Skeleton rows={5} className="px-4 py-3" width="2/3" />
   }
 
   const { warnings, semantic } = search.data
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-      {search.isEnhancing ? (
-        <div
-          data-testid="library-search-enhancing"
-          className="border-b border-ink-border-soft px-4 py-1.5 text-aux text-ink-fg-2"
-        >
-          {t('library.search.enhancingSemantic')}
-        </div>
-      ) : null}
-      {semantic?.available === false ? (
-        <div className="border-b border-ink-border-soft px-4 py-1.5 text-meta text-ink-fg-2">
-          {t('library.search.noSemantic')}
+    <div
+      className="h-full min-h-0 overflow-y-auto scrollbar-thin"
+      onKeyDown={moveRowFocus}
+    >
+      {/* 这一行始终占位，只换文字：语义结果开始和结束时，下面的列表都不会上下移动。 */}
+      <div
+        role="status"
+        data-testid={search.isEnhancing ? 'library-search-enhancing' : undefined}
+        className="min-h-[29px] border-b border-ink-border-soft px-4 py-1.5 text-meta text-ink-fg-2"
+      >
+        {search.isEnhancing
+          ? t('library.search.enhancingSemantic')
+          : semantic?.available === false
+            ? t('library.search.noSemantic')
+            : addressable.length > 0
+              ? t('library.search.resultCount', { n: addressable.length })
+              : null}
+      </div>
+      {search.isError ? (
+        <div className="px-4 py-2">
+          <Notice tone="fail">
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              {t('library.search.failed')}
+              <Button size="sm" variant="secondary" onClick={() => void search.refetch()}>
+                <RotateCcw size={13} aria-hidden />
+                {t('library.search.retry')}
+              </Button>
+            </span>
+          </Notice>
         </div>
       ) : null}
       <LibrarySearchWarnings warnings={warnings} className="px-4 py-2" />
-      {addressable.map((hit) => (
-        <HitRow key={hit.id} hit={hit} onSelect={() => onSelectFile(hit)} />
-      ))}
+      <div
+        data-testid="library-search-list"
+        aria-busy={search.isPlaceholderData}
+        className={cn(
+          'transition-opacity duration-fast',
+          search.isPlaceholderData && 'opacity-60'
+        )}
+      >
+        {addressable.map((hit) => (
+          <HitRow key={hit.id} hit={hit} onSelect={() => onSelectFile(hit)} />
+        ))}
+      </div>
       {addressable.length === 0 && warnings.length === 0 ? (
         <div
           data-testid="library-search-empty"

@@ -60,6 +60,7 @@ function renderAt(path: string): void {
         onOpenFile={vi.fn()}
         onOpenFolder={onOpenFolder}
         onDropFiles={vi.fn()}
+        onSearchLibrary={vi.fn()}
       />
     </QueryClientProvider>
   )

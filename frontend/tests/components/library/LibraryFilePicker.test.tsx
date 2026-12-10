@@ -196,7 +196,7 @@ describe('资料库文件选择器', () => {
     fireEvent.click(screen.getByLabelText('定价.md'))
 
     fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
-    fireEvent.change(screen.getByTestId('library-picker-search-input'), {
+    fireEvent.change(screen.getByTestId('library-search-input'), {
       target: { value: '合同' }
     })
     await screen.findByLabelText('合同.pdf')
@@ -218,7 +218,7 @@ describe('资料库文件选择器', () => {
     api.search.mockResolvedValue(searchResponse({ hits: [], warnings: [] }))
     renderPicker()
     fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
-    fireEvent.change(screen.getByTestId('library-picker-search-input'), {
+    fireEvent.change(screen.getByTestId('library-search-input'), {
       target: { value: 'zzz' }
     })
     expect(await screen.findByTestId('library-picker-search-empty')).toBeTruthy()
@@ -228,9 +228,37 @@ describe('资料库文件选择器', () => {
     api.search.mockResolvedValue(searchResponse({ hits: [], warnings: ['cjk_too_short:价'] }))
     renderPicker()
     fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
-    fireEvent.change(screen.getByTestId('library-picker-search-input'), { target: { value: '价' } })
+    fireEvent.change(screen.getByTestId('library-search-input'), { target: { value: '价' } })
     await waitFor(() => expect(screen.getByText(i18n.t('library.search.tooShort'))).toBeTruthy())
     expect(screen.queryByTestId('library-picker-search-empty')).toBeNull()
+  })
+
+  test('🔴 搜索失败：说没成功并给重试，不停在骨架屏', async () => {
+    api.search.mockRejectedValueOnce(new Error('connect ECONNREFUSED'))
+    renderPicker()
+    fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
+    fireEvent.change(screen.getByTestId('library-search-input'), { target: { value: '合同' } })
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('library.search.retry') }))
+    expect(await screen.findByLabelText('合同.pdf')).toBeTruthy()
+  })
+
+  test('搜索框的提示不写「/」：弹窗里这个键不起作用', () => {
+    renderPicker()
+    fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
+    expect(screen.getByTestId('library-search-input').title).not.toContain('/')
+  })
+
+  test('搜索框里有词时 Esc 只清空它；再按一次才关弹窗', async () => {
+    renderPicker()
+    fireEvent.click(screen.getByRole('tab', { name: '搜索' }))
+    const input = screen.getByTestId<HTMLInputElement>('library-search-input')
+    input.focus()
+    fireEvent.change(input, { target: { value: '合同' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   test('取消：不回调 onConfirm，关闭', async () => {

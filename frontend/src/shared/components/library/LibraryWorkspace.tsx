@@ -18,9 +18,11 @@ import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { PageFrame } from '@shared/components/layout/PageFrame'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { TRASH_SLUG } from '@shared/libraryConstants'
-import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
+import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
 import { startLibraryChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useLibraryTree } from '@shared/state/library-tree'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
@@ -39,6 +41,7 @@ import {
 import { FilePreview } from './FilePreview'
 import { FolderView } from './FolderView'
 import { buildLibraryChatPrompt, libraryMentionRefOf } from './libraryChat'
+import { LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { LibrarySearchResults } from './LibrarySearchPanel'
 import { settlePendingTrash, useLibraryApi, useLibraryTreeQuery, useLibraryUpload } from './hooks'
 import { LibraryTreePanel } from './LibraryTreePanel'
@@ -79,6 +82,12 @@ export function LibraryWorkspace(): ReactElement {
   const debouncedQuery = useDebouncedValue(query, 200)
   const effectiveQuery = query.trim() === '' ? '' : debouncedQuery
   const searching = query.trim() !== ''
+  // 正在看的文件是从搜索结果打开的：结果列表留在底下，返回时原样露出来。
+  const [fromSearch, setFromSearch] = useState(false)
+  const changeQuery = useCallback((next: string): void => {
+    setQuery(next)
+    setFromSearch(false)
+  }, [])
   const fileRef: LibraryFileRef | null =
     selectedFileId !== null ? { id: selectedFileId } : attachmentRef
 
@@ -88,6 +97,11 @@ export function LibraryWorkspace(): ReactElement {
   const tree = useLibraryTreeQuery()
   const mount =
     tree.data?.mounts.find((m) => path === m.path || path.startsWith(`${m.path}/`)) ?? null
+  const unknownMount = path.startsWith('@') && mount === null
+  // 停在一个刚被移除的文件夹里。选中项不动：撤销之后内容自己回来。
+  const mountGone = unknownMount && tree.data !== undefined
+  const previewing = fileRef !== null && !mountGone && (!searching || fromSearch)
+  const previewKey = previewing ? refKey(fileRef) : null
   const segments = pathLabels(path, t)
   const breadcrumb = displayPath(path, t)
   /** 预览面返回按钮上的落点名 —— 当前文件夹的末段（顶层走 i18n，同面包屑）。 */
@@ -124,27 +138,96 @@ export function LibraryWorkspace(): ReactElement {
 
   const openFolder = useCallback(
     (next: string): void => {
+      changeQuery('')
       setAttachmentRef(null)
       selectFolder(next)
       setExpanded(next, true)
     },
-    [selectFolder, setExpanded]
+    [changeQuery, selectFolder, setExpanded]
   )
 
   const clearSelection = useCallback((): void => {
     selectFile(null)
     setAttachmentRef(null)
+    setFromSearch(false)
   }, [selectFile])
 
   // 去某个文件：清掉搜索词（否则结果面继续盖着预览）、树与「返回」都指到它所在的文件夹、选中它。
   const goToFile = useCallback(
     (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
-      setQuery('')
+      changeQuery('')
+      revealPath(file.parent_path)
+      openFile(file)
+    },
+    [changeQuery, openFile, revealPath]
+  )
+
+  const openHit = useCallback(
+    (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
+      setFromSearch(true)
       revealPath(file.parent_path)
       openFile(file)
     },
     [openFile, revealPath]
   )
+
+  // ── 键盘与焦点 ────────────────────────────────────────────────────────────
+  const rootRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  const focusSearch = useCallback((): void => {
+    if (listCollapsed && !stacked) useNavShell.getState().setCollapsed('library', false)
+    // 展开之前输入框是 visibility:hidden，聚焦不上：等这一帧画完。
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus()
+      searchInputRef.current?.select()
+    })
+  }, [listCollapsed, stacked])
+  const onSearchKey = useCallback(
+    (event: KeyboardEvent): boolean => {
+      const { target } = event
+      const inside =
+        target === document.body ||
+        (target instanceof Element &&
+          rootRef.current?.contains(target) === true &&
+          !isInsideOverlay(target))
+      if (!inside) return false
+      event.preventDefault()
+      focusSearch()
+      return true
+    },
+    [focusSearch]
+  )
+  useKeymapShortcut('librarySearch', onSearchKey)
+
+  const enterResults = useCallback((): void => {
+    setFromSearch(false)
+    requestAnimationFrame(() =>
+      contentRef.current
+        ?.querySelector<HTMLElement>('[data-testid="library-search-row"]')
+        ?.focus()
+    )
+  }, [])
+
+  // 打开文件后焦点进内容区（E / Esc 从这里起作用）；返回时回到打开它的那一行。焦点在树、搜索框
+  // 或对话面板上就不动它。
+  const lastPreviewKey = useRef<string | null>(null)
+  useEffect(() => {
+    const previous = lastPreviewKey.current
+    lastPreviewKey.current = previewKey
+    const content = contentRef.current
+    if (previous === previewKey || content === null) return
+    const active = document.activeElement
+    if (active !== null && active !== document.body && !content.contains(active)) return
+    const opener =
+      previewKey !== null
+        ? undefined
+        : Array.from(content.querySelectorAll<HTMLElement>('[data-file-key]')).find(
+            (el) => el.dataset.fileKey === previous && el.closest('[hidden]') === null
+          )
+    ;(opener ?? content).focus({ preventScroll: true })
+  }, [previewKey])
 
   const actions = useLibraryFileActions({
     // 删除之后那份预览指向的行已经进了废纸篓：回到文件夹视图，别停在一个死引用上。
@@ -181,6 +264,7 @@ export function LibraryWorkspace(): ReactElement {
         } else {
           revealPath(file.parent_path)
         }
+        changeQuery('')
         setAttachmentRef(null)
         selectFile(deepLinkId)
       } catch {
@@ -190,7 +274,7 @@ export function LibraryWorkspace(): ReactElement {
     return () => {
       cancelled = true
     }
-  }, [api, deepLinkId, revealPath, selectFile, t])
+  }, [api, changeQuery, deepLinkId, revealPath, selectFile, t])
 
   // 「新建 markdown」：直接落一个空文件再进编辑态 —— P1 不做命名对话框（文件名可在
   // 「移到…」里改，重命名是 P2）。
@@ -236,7 +320,10 @@ export function LibraryWorkspace(): ReactElement {
   const projection = isProjection({ path })
   const trash = path === TRASH_SLUG || path.startsWith(`${TRASH_SLUG}/`)
   const readonly =
-    projection || trash || (mount !== null && (mount.mode === 'ro' || mount.status !== 'ok'))
+    projection ||
+    trash ||
+    unknownMount ||
+    (mount !== null && (mount.mode === 'ro' || mount.status !== 'ok'))
 
   return (
     <PageFrame
@@ -244,7 +331,7 @@ export function LibraryWorkspace(): ReactElement {
       mainClassName="flex-1 min-w-0 overflow-hidden"
       rightDock={<AssistantChatDock />}
     >
-      <div className={WORKSPACE_GRID_CLASS}>
+      <div ref={rootRef} className={WORKSPACE_GRID_CLASS}>
         <div
           className="nav-second-col flex-col border-r border-ink-border"
           data-nav-second
@@ -262,7 +349,9 @@ export function LibraryWorkspace(): ReactElement {
               selectedPath={selectedPath}
               expanded={expanded}
               searchQuery={query}
-              onSearchChange={setQuery}
+              onSearchChange={changeQuery}
+              searchInputRef={searchInputRef}
+              onEnterSearchResults={enterResults}
               onSelectFolder={openFolder}
               onExpandedChange={(next) => {
                 for (const p of next) if (!expanded.has(p)) setExpanded(p, true)
@@ -279,35 +368,65 @@ export function LibraryWorkspace(): ReactElement {
             />
           </div>
         </div>
-        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <div
+          ref={contentRef}
+          tabIndex={-1}
+          {...{ [LIBRARY_CONTENT_ATTR]: '' }}
+          className="flex h-full min-h-0 flex-col overflow-hidden outline-none"
+        >
           {/* 全库搜索的输入口在左树头部（dogfood 0903 第 3 件：页头那条通栏太重）；内容区只按
               关键词切面 —— 有关键词时结果面**顶掉**文件夹 / 预览，清空即回到原来看的东西。
-              它与文件夹工具条上那个窄的「在当前文件夹中过滤」仍是两件事，刻意不合成一个框。 */}
+              它与文件夹工具条上那个窄的「在当前文件夹中过滤」仍是两件事，刻意不合成一个框。
+
+              被盖住的文件夹和结果面只是 hidden、不卸载：过滤词、滚动位置和已加载的分页都还在。
+              hidden 的那层不能带 flex 之类的 display 类，否则盖不住。 */}
           {searching ? (
-            <LibrarySearchResults query={effectiveQuery} onSelectFile={goToFile} />
-          ) : fileRef !== null ? (
-            <FilePreview
-              // 换文件 = 换实例：编辑还是阅读、历史抽屉开没开，都是「这一个文件」的局部状态。
-              // 没保存的草稿按文件 id 存在 `state/library-drafts`，不随实例消失。
-              key={refKey(fileRef)}
-              fileRef={fileRef}
-              actions={actions}
-              onBack={clearSelection}
-              backLabel={currentFolderLabel}
-              onSelectFile={selectRef}
-              onChat={openChatFor}
-            />
+            <div hidden={previewing} className="min-h-0 flex-1">
+              <LibrarySearchResults query={effectiveQuery} onSelectFile={openHit} />
+            </div>
+          ) : null}
+          {previewing ? (
+            <div className="min-h-0 flex-1">
+              <FilePreview
+                // 换文件 = 换实例：编辑还是阅读、历史抽屉开没开，都是「这一个文件」的局部状态。
+                // 没保存的草稿按文件 id 存在 `state/library-drafts`，不随实例消失。
+                key={previewKey}
+                fileRef={fileRef}
+                actions={actions}
+                onBack={clearSelection}
+                backLabel={currentFolderLabel}
+                searchQuery={fromSearch ? query.trim() : undefined}
+                onSelectFile={selectRef}
+                onChat={openChatFor}
+              />
+            </div>
+          ) : null}
+          {mountGone ? (
+            searching ? null : (
+              <EmptyState
+                fill
+                icon={<FolderTree size={20} strokeWidth={1.8} aria-hidden />}
+                title={t('library.empty.mountRemovedTitle')}
+                hint={t('library.empty.mountRemovedHint')}
+              />
+            )
           ) : selectedPath !== null ? (
-            <FolderView
-              path={path}
-              readonly={readonly}
-              trash={trash}
-              actions={actions}
-              onOpenFile={openFile}
-              onOpenFolder={openFolder}
-              onDropFiles={(files) => void upload(path, files)}
-            />
-          ) : (
+            <div hidden={searching || previewing} className="min-h-0 flex-1">
+              <FolderView
+                path={path}
+                readonly={readonly}
+                trash={trash}
+                actions={actions}
+                onOpenFile={openFile}
+                onOpenFolder={openFolder}
+                onDropFiles={(files) => void upload(path, files)}
+                onSearchLibrary={(q) => {
+                  changeQuery(q)
+                  focusSearch()
+                }}
+              />
+            </div>
+          ) : searching || previewing ? null : (
             <EmptyState
               icon={<FolderTree size={20} strokeWidth={1.8} aria-hidden />}
               title={t('library.empty.folderTitle')}
