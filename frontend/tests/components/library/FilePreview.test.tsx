@@ -223,10 +223,11 @@ describe('FilePreview 状态面', () => {
     // 头部徽标与横幅同文案：按 role=alert 定位横幅本身，才不是「徽标在就算过」。
     const banner = await screen.findByRole('alert')
     expect(banner.textContent).toContain('File is no longer on disk')
-    // missing 的解析文本还在索引里 —— 面不能空。先等它出来：加载占位里也有一个同名按钮。
+    // missing 的解析文本还在索引里 —— 面不能空。
     expect(await screen.findByTestId('md')).toBeTruthy()
-    const open = screen.getByRole('button', { name: 'Open with system app' })
-    expect((open as HTMLButtonElement).disabled).toBe(true)
+    // 头部和文本预览区各有一个打开按钮，都要禁用。
+    const opens = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Open with system app' })
+    expect(opens.every((b) => b.disabled)).toBe(true)
   })
 
   test('trashed：出恢复按钮，写动作（移动 / 删除）收掉', async () => {

@@ -31,7 +31,7 @@ function OpenWithButton({
   const { t } = useTranslation()
   const app = openWithApp(file)
   return (
-    <Button size="sm" variant="secondary" onClick={onOpen}>
+    <Button size="sm" variant="secondary" disabled={file.status !== 'present'} onClick={onOpen}>
       <ExternalLink size={13} aria-hidden />
       {app ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) }) : t('library.actions.openSystem')}
     </Button>
@@ -117,7 +117,12 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
               </Button>
             ) : null}
             <OpenWithButton file={file} onOpen={onOpenExternal} />
-            <Button size="sm" variant="ghost" onClick={onReveal}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={file.status !== 'present'}
+              onClick={onReveal}
+            >
               <FolderOpen size={13} aria-hidden />
               {t('library.actions.reveal')}
             </Button>
