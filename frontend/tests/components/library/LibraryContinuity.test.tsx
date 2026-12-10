@@ -15,7 +15,9 @@ const { api } = vi.hoisted(() => ({
     text: vi.fn(),
     search: vi.fn(),
     writeFile: vi.fn(),
-    patchMount: vi.fn()
+    patchMount: vi.fn(),
+    createTextFile: vi.fn(),
+    uploadFile: vi.fn()
   }
 }))
 
@@ -46,6 +48,9 @@ vi.mock('@shared/components/agents/MarkdownMessage', () => ({
 import i18n from '@shared/i18n'
 import { LibraryWorkspace } from '@shared/components/library/LibraryWorkspace'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+import { LIBRARY_VERSION_CONFLICT } from '@shared/api/library'
+import { useCommandContext } from '@shared/state/command-context'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { resetLibraryTreeState, useLibraryTree } from '@shared/state/library-tree'
 import type { LibraryFileDetail } from '@shared/api/types/library'
@@ -124,6 +129,7 @@ beforeEach(() => {
   __resetShortcutBus()
   window.localStorage.clear()
   resetLibraryTreeState()
+  __resetToastStore()
   useLibraryDrafts.setState({ drafts: {} })
   api.tree.mockResolvedValue(treeWith([]))
   api.folder.mockImplementation(async (path: string, { q }: { q?: string }) => {
@@ -263,6 +269,98 @@ describe('资料库：按键', () => {
   })
 })
 
+describe('资料库：新建和导入', () => {
+  test('🔴 「新建 Markdown」重名时换个序号，建好直接进编辑，光标在正文里', async () => {
+    const created = { ...file(3, '未命名 2.md'), content: '' }
+    api.createTextFile
+      .mockRejectedValueOnce(Object.assign(new Error('exists'), { code: LIBRARY_VERSION_CONFLICT }))
+      .mockResolvedValue(created)
+    api.file.mockResolvedValue(created)
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') })
+    )
+
+    const box = await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
+    await waitFor(() => expect(document.activeElement).toBe(box))
+    expect(api.createTextFile.mock.calls.map(([body]) => body)).toEqual([
+      { parent_path: 'my-docs', filename: '未命名.md', content: '' },
+      { parent_path: 'my-docs', filename: '未命名 2.md', content: '' }
+    ])
+  })
+
+  test('新建之后再从搜索打开同一个文件：先看，不直接进编辑', async () => {
+    const created = { ...file(3, '未命名.md'), content: '' }
+    api.createTextFile.mockResolvedValue(created)
+    api.file.mockResolvedValue(created)
+    api.search.mockResolvedValue({
+      hits: [{ ...created, snippet: '', rank: -1, match: 'filename', lane: 'fts' }],
+      total: 1,
+      warnings: [],
+      search_mode: 'fts',
+      semantic: { available: true, model: 'm', chunks: 1 }
+    })
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') })
+    )
+    await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
+
+    fireEvent.change(searchBox(), { target: { value: '未命名' } })
+    fireEvent.click(await screen.findByTestId('library-search-row'))
+    await screen.findByRole('button', { name: i18n.t('library.actions.edit') })
+    expect(screen.queryByRole('textbox', { name: i18n.t('library.actions.edit') })).toBeNull()
+  })
+
+  test('新建失败：说清没建成和原因，不再说成「文件夹没能加载」', async () => {
+    api.createTextFile.mockRejectedValue(
+      Object.assign(new Error('denied'), { code: 'E_AUTH_FAILED', data: { reason: 'read_only' } })
+    )
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') })
+    )
+    await waitFor(() => expect(useToastStore.getState().items.at(-1)?.variant).toBe('error'))
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.title).toBe(i18n.t('library.toast.createFailed'))
+    expect(toast?.detail).toBe(i18n.t('library.error.readOnly'))
+  })
+
+  test('「导入文件…」把选的文件传进当前文件夹', async () => {
+    api.uploadFile.mockResolvedValue(file(9, 'c.md'))
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.importFile') }))
+    fireEvent.change(screen.getByTestId('library-import-input'), {
+      target: { files: [new File(['x'], 'c.md')] }
+    })
+    await waitFor(() =>
+      expect(api.uploadFile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          parent_path: 'my-docs',
+          filename: 'c.md',
+          on_conflict: 'rename'
+        })
+      )
+    )
+  })
+
+  test('⌘K 里有「搜索资料库」，打开可编辑的文件时多一个「编辑」', async () => {
+    const commandIds = (): string[] =>
+      useCommandContext
+        .getState()
+        .registrations.flatMap((group) => group.commands.map((command) => command.id))
+    renderPage()
+    await openFile(1)
+    expect(commandIds()).toEqual(expect.arrayContaining(['search', 'edit']))
+    press('Escape')
+    await waitFor(() => expect(commandIds()).not.toContain('edit'))
+  })
+})
+
 async function renameMountTo(label: string): Promise<void> {
   await waitFor(() => expect(screen.getAllByRole('treeitem').length).toBeGreaterThan(4))
   const row = screen.getAllByRole('treeitem').find((el) => el.textContent?.includes('W'))
@@ -276,7 +374,7 @@ async function renameMountTo(label: string): Promise<void> {
     api.tree.mockResolvedValue(treeWith([{ ...MOUNT, label, path: `@${label}` }]))
     return { ...MOUNT, label }
   })
-  fireEvent.click(screen.getByRole('button', { name: i18n.t('library.actions.confirm') }))
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.saveLabel') }))
 }
 
 describe('停在刚被移除的文件夹里', () => {

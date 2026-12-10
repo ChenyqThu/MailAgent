@@ -6,13 +6,14 @@
 //
 // 排序 / 过滤都发给服务端（`q` / `sort` / `dir`）：分页 200 之后客户端只能排当前页。
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
   type QueryKey,
   type UseInfiniteQueryResult,
   type UseQueryResult
@@ -38,12 +39,13 @@ import type {
 } from '@shared/api/types/library'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { formatFileSize } from '@shared/format'
-import { UPLOAD_MAX_BYTES } from '@shared/libraryConstants'
+import { TRASH_SLUG, UPLOAD_MAX_BYTES, type LibraryKind } from '@shared/libraryConstants'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 
+import { useLibraryOpenToast } from './deeplink'
+import { toastLibraryFailure } from './failure'
 import {
   displayPath,
   LIBRARY_TRASH_HIDE_SCOPE,
@@ -51,6 +53,7 @@ import {
   trashPathKey,
   type LibraryFileRef
 } from './fileMeta'
+import { trashLibraryTarget } from './libraryIpc'
 
 export function useLibraryApi(): LibraryApi {
   return useMemo(() => createLibraryApi(resolveApiBaseUrl()), [])
@@ -59,12 +62,17 @@ export function useLibraryApi(): LibraryApi {
 /** 本域的 query key。前缀 `['library']` 一刀失效整域（写操作后用）。 */
 export const libQk = {
   all: qk.library.all,
-  tree: () => ['library', 'tree'] as const,
+  tree: qk.library.tree,
   folder: (path: string, query: Pick<LibraryFolderQuery, 'q' | 'sort' | 'dir'>) =>
-    ['library', 'folder', path, query.q ?? '', query.sort ?? 'name', query.dir ?? 'asc'] as const,
-  file: (ref: LibraryFileRef) => ['library', 'file', refKey(ref)] as const,
-  text: (ref: LibraryFileRef) => ['library', 'text', refKey(ref)] as const,
-  history: (fileId: number) => ['library', 'history', fileId] as const,
+    [
+      ...qk.library.folder(path),
+      query.q ?? '',
+      query.sort ?? 'name',
+      query.dir ?? 'asc'
+    ] as const,
+  file: (ref: LibraryFileRef) => qk.library.file(refKey(ref)),
+  text: (ref: LibraryFileRef) => qk.library.text(refKey(ref)),
+  history: qk.library.history,
   snapshot: (fileId: number, historyId: number) =>
     ['library', 'snapshot', fileId, historyId] as const
 }
@@ -138,23 +146,47 @@ export function useLibraryFileQuery(ref: LibraryFileRef | null): UseQueryResult<
 }
 
 const TEXT_POLL_INTERVAL_MS = 3000
+/** 等这么久还没好就停下，改由用户手动刷新。 */
+const TEXT_POLL_LIMIT_MS = 120_000
 
-export function useLibraryTextQuery(
-  ref: LibraryFileRef | null,
-  enabled = true
-): UseQueryResult<LibraryFileText> {
+function isParsing(text: LibraryFileText | undefined): boolean {
+  return text?.text_status === 'pending' || text?.stale === true
+}
+
+export interface LibraryTextState {
+  text: UseQueryResult<LibraryFileText>
+  /** 等了很久还没解析好，已经不再自动取了。 */
+  stalled: boolean
+  /** 再取一次，没好就接着等。 */
+  keepWaiting(): void
+}
+
+export function useLibraryTextQuery(ref: LibraryFileRef | null, enabled = true): LibraryTextState {
   const api = useLibraryApi()
-  return useQuery<LibraryFileText>({
+  const [gaveUp, setGaveUp] = useState(false)
+  const text = useQuery<LibraryFileText>({
     queryKey: ref ? libQk.text(ref) : ['library', 'text', 'none'],
     queryFn: () => fetchText(api, ref as LibraryFileRef),
     enabled: ref !== null && enabled,
     staleTime: 30_000,
     // 还在解析、或解析版比文件旧：过一会儿再取，好了自动显示。
     refetchInterval: ({ state }) =>
-      state.data?.text_status === 'pending' || state.data?.stale === true
-        ? TEXT_POLL_INTERVAL_MS
-        : false
+      !gaveUp && isParsing(state.data) ? TEXT_POLL_INTERVAL_MS : false
   })
+  const parsing = isParsing(text.data)
+  useEffect(() => {
+    if (!parsing || gaveUp) return
+    const timer = setTimeout(() => setGaveUp(true), TEXT_POLL_LIMIT_MS)
+    return () => clearTimeout(timer)
+  }, [gaveUp, parsing])
+  return {
+    text,
+    stalled: gaveUp && parsing,
+    keepWaiting: () => {
+      setGaveUp(false)
+      void text.refetch()
+    }
+  }
 }
 
 export function useLibraryHistoryQuery(
@@ -197,6 +229,27 @@ export function useMountSummary(mountId: number): LibraryMountSummary | null {
   return tree.data?.mounts.find((m) => m.id === mountId) ?? null
 }
 
+/** 文件变动之后只重拉受影响的部分，见 `useInvalidateLibrary().changed`。界面自己的写入和后端的
+ *  `library.changed` 事件（`useEventBridge`）共用这一份。 */
+export function invalidateLibraryChange(
+  qc: QueryClient,
+  { folders, fileIds }: { folders: readonly string[]; fileIds: readonly number[] }
+): Promise<void> {
+  const paths = new Set<unknown>(
+    folders.flatMap((path) => [path, path.split('/').slice(0, -1).join('/')])
+  )
+  const keys: QueryKey[] = [libQk.tree(), qk.library.search()]
+  for (const id of fileIds) keys.push(libQk.file({ id }), libQk.text({ id }), libQk.history(id))
+  void qc.invalidateQueries({ queryKey: libQk.all(), refetchType: 'none' })
+  return Promise.all([
+    ...keys.map((queryKey) => qc.invalidateQueries({ queryKey })),
+    qc.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        queryKey[0] === 'library' && queryKey[1] === 'folder' && paths.has(queryKey[2])
+    })
+  ]).then(() => undefined)
+}
+
 export function useInvalidateLibrary(): {
   all(): Promise<void>
   tree(): Promise<void>
@@ -212,34 +265,14 @@ export function useInvalidateLibrary(): {
     () => ({
       all: () => qc.invalidateQueries({ queryKey: libQk.all() }),
       tree: () => qc.invalidateQueries({ queryKey: libQk.tree() }),
-      folder: (path: string) =>
-        qc.invalidateQueries({
-          predicate: (q) =>
-            q.queryKey[0] === 'library' && q.queryKey[1] === 'folder' && q.queryKey[2] === path
-        }),
+      folder: (path: string) => qc.invalidateQueries({ queryKey: qk.library.folder(path) }),
       file: (ref: LibraryFileRef) =>
         Promise.all([
           qc.invalidateQueries({ queryKey: libQk.file(ref) }),
           qc.invalidateQueries({ queryKey: libQk.text(ref) })
         ]).then(() => undefined),
-      changed: ({ folders, fileId }) => {
-        const paths = new Set<unknown>(
-          folders.flatMap((path) => [path, path.split('/').slice(0, -1).join('/')])
-        )
-        const keys: QueryKey[] = [libQk.tree(), ['library', 'search']]
-        if (fileId !== undefined) {
-          const ref = { id: fileId }
-          keys.push(libQk.file(ref), libQk.text(ref), libQk.history(fileId))
-        }
-        void qc.invalidateQueries({ queryKey: libQk.all(), refetchType: 'none' })
-        return Promise.all([
-          ...keys.map((queryKey) => qc.invalidateQueries({ queryKey })),
-          qc.invalidateQueries({
-            predicate: ({ queryKey }) =>
-              queryKey[0] === 'library' && queryKey[1] === 'folder' && paths.has(queryKey[2])
-          })
-        ]).then(() => undefined)
-      }
+      changed: ({ folders, fileId }) =>
+        invalidateLibraryChange(qc, { folders, fileIds: fileId === undefined ? [] : [fileId] })
     }),
     [qc]
   )
@@ -281,7 +314,7 @@ export function useDropFromFolder(): (path: string, fileId: number) => void {
   const qc = useQueryClient()
   return useCallback(
     (path, fileId) => {
-      const queryKey = ['library', 'folder', path]
+      const queryKey = qk.library.folder(path)
       // 在途的读取返回时会把这一行带回来。
       void qc.cancelQueries({ queryKey })
       qc.setQueriesData<InfiniteData<LibraryFolderPage>>(
@@ -328,10 +361,57 @@ export async function createWithFreeName<T>(
   }
 }
 
+/** 有正文语义、写入会进历史的类型（`service.py::TEXT_KINDS`）。 */
+const TEXT_KINDS: readonly LibraryKind[] = ['markdown', 'html', 'text']
+
+/** 存下来的名字是不是因为重名才换的。非法字符和 Unicode 写法的归一不算。 */
+export function renamedOnConflict(requested: string, saved: string): boolean {
+  const key = (name: string): string => name.normalize('NFC').replace(/[^\p{L}\p{N}.]/gu, '_')
+  const wanted = key(requested)
+  const got = key(saved)
+  return got !== wanted && got.replace(/_\d+(\.[^.]*)?$/, '$1') === wanted
+}
+
+interface Replaceable {
+  original: LibraryFileDetail & { id: number }
+  content: string
+}
+
+/** 新文件能不能直接替换同名的那一份。只有文本类能：替换走普通写入，原内容进历史、随时能
+ *  回滚。读不全、不是 UTF-8、或原内容还没进历史的不行。查不出来就当不能，不影响已经存好的新文件。 */
+async function findReplaceable(
+  api: LibraryApi,
+  originalName: string,
+  saved: LibraryFile
+): Promise<Replaceable | null> {
+  if (saved.id === null || !TEXT_KINDS.includes(saved.kind)) return null
+  try {
+    const wanted = trashPathKey(originalName)
+    const page = await api.folder(saved.parent_path, { q: originalName })
+    const match = page.files.find((file) => trashPathKey(file.filename) === wanted)
+    if (match?.id == null) return null
+    const [original, incoming, history] = await Promise.all([
+      api.file(match.id),
+      api.file(saved.id),
+      api.history(match.id)
+    ])
+    if (!history.some((entry) => entry.new_hash === original.content_hash)) return null
+    if (original.content === null || original.is_utf8 === false) return null
+    if (incoming.content === null || incoming.is_utf8 === false) return null
+    return { original: { ...original, id: match.id }, content: incoming.content }
+  } catch {
+    return null
+  }
+}
+
+/** 逐个提示重名文件的上限，再多就合成一条。 */
+const MAX_RENAMED_TOASTS = 3
+
 const UPLOAD_CONCURRENCY = 3
 
 /** 拖入 / 「导入文件…」共用的上传：`POST /library/files`（octet-stream），同时传 3 个，右上角
- *  显示进度；超过大小上限的跳过并单独提示。返回入库的文件对象。 */
+ *  显示进度；超过大小上限的跳过并单独提示。同名时两份都留，文本类的可以改成替换。返回入库的
+ *  文件对象。 */
 export function useLibraryUpload(): (
   folderPath: string,
   files: readonly File[]
@@ -339,6 +419,41 @@ export function useLibraryUpload(): (
   const { t } = useTranslation()
   const api = useLibraryApi()
   const invalidate = useInvalidateLibrary()
+  const openToast = useLibraryOpenToast()
+
+  const replaceOriginal = useCallback(
+    async ({ original, content }: Replaceable, copy: LibraryFile): Promise<void> => {
+      const { id } = original
+      try {
+        await api.writeFile(id, { content, expected_hash: original.content_hash })
+      } catch (err) {
+        toastLibraryFailure(t('library.folder.replaceFailed', { name: original.filename }), err, t)
+        return
+      }
+      openToast(
+        t('library.folder.replacedToast', { name: original.filename }),
+        id,
+        t('library.folder.replacedHint')
+      )
+      try {
+        if (copy.id === null) return
+        if (copy.mount_id > 0) {
+          // 挂载的文件夹里的删除走系统废纸篓，索引要重扫才知道文件没了。
+          const result = await trashLibraryTarget({ kind: 'file', fileId: copy.id })
+          if (!result.ok) throw new Error(result.message)
+          await api.rescan(copy.mount_id)
+        } else {
+          await api.trashFile(copy.id)
+        }
+      } catch (err) {
+        toastLibraryFailure(t('library.trash.trashFailed'), err, t)
+      } finally {
+        void invalidate.changed({ folders: [original.parent_path, TRASH_SLUG], fileId: id })
+      }
+    },
+    [api, invalidate, openToast, t]
+  )
+
   return useCallback(
     async (folderPath, files) => {
       const accepted: File[] = []
@@ -356,6 +471,7 @@ export function useLibraryUpload(): (
       if (accepted.length === 0) return []
 
       const uploaded: LibraryFile[] = []
+      const renamed: { name: string; saved: LibraryFile }[] = []
       const { push, setProgress, dismiss } = useToastStore.getState()
       const progressId = push({
         title: t('library.folder.uploadingToast', { n: accepted.length }),
@@ -368,18 +484,17 @@ export function useLibraryUpload(): (
           const file = accepted[next++]
           try {
             await settlePendingTrash(folderPath, file.name)
-            uploaded.push(
-              await api.uploadFile({
-                parent_path: folderPath,
-                filename: file.name,
-                bytes: await file.arrayBuffer()
-              })
-            )
+            const saved = await api.uploadFile({
+              parent_path: folderPath,
+              filename: file.name,
+              bytes: await file.arrayBuffer(),
+              on_conflict: 'rename'
+            })
+            uploaded.push(saved)
+            if (renamedOnConflict(file.name, saved.filename))
+              renamed.push({ name: file.name, saved })
           } catch (err) {
-            toastError(
-              t('library.folder.uploadFailedToast', { name: file.name }),
-              errorMessage(err)
-            )
+            toastLibraryFailure(t('library.folder.uploadFailedToast', { name: file.name }), err, t)
           }
           done += 1
           setProgress(progressId, done / accepted.length)
@@ -389,15 +504,34 @@ export function useLibraryUpload(): (
       dismiss(progressId)
       if (uploaded.length > 0) {
         void invalidate.changed({ folders: [folderPath] })
-        toastSuccess(
-          t('library.folder.uploadedToast', {
-            n: uploaded.length,
-            folder: displayPath(folderPath, t)
-          })
-        )
+        const plain = uploaded.length - renamed.length
+        if (plain > 0) {
+          toastSuccess(
+            t('library.folder.uploadedToast', { n: plain, folder: displayPath(folderPath, t) })
+          )
+        }
+      }
+      if (renamed.length > MAX_RENAMED_TOASTS) {
+        toastSuccess(t('library.folder.uploadedManyRenamedToast', { n: renamed.length }))
+      } else {
+        for (const { name, saved } of renamed) {
+          if (saved.id === null) continue
+          const replaceable = await findReplaceable(api, name, saved)
+          openToast(
+            t('library.folder.uploadedRenamedToast', { name: saved.filename }),
+            saved.id,
+            undefined,
+            replaceable === null
+              ? undefined
+              : {
+                  label: t('library.folder.replaceOriginal'),
+                  onClick: () => void replaceOriginal(replaceable, saved)
+                }
+          )
+        }
       }
       return uploaded
     },
-    [api, invalidate, t]
+    [api, invalidate, openToast, replaceOriginal, t]
   )
 }

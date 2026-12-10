@@ -23,6 +23,7 @@ import {
   Pencil,
   RotateCcw,
   Sparkles,
+  TextCursorInput,
   Trash2
 } from 'lucide-react'
 
@@ -30,19 +31,24 @@ import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
+import { errorKindOf } from '@shared/lib/describeError'
 import { shortcutHint } from '@shared/lib/formatShortcut'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { useLibraryDraft } from '@shared/state/library-drafts'
 
 import {
   deleteActionLabelKey,
   displayName,
+  displayPath,
   fileTimeLabel,
   isProjection,
+  libraryErrorText,
   libraryIconTone,
   openWithApp,
   trashDaysLeft,
@@ -179,6 +185,7 @@ function FileHeader({
   const unsaved = useLibraryDraft(file.id) !== undefined
   const tone = libraryIconTone(file)
   const I = tone.Icon
+  const path = displayPath(file.path, t)
   return (
     <header className="border-b border-ink-border px-4 py-3">
       {/* dogfood 0903：预览面**整块顶掉**文件夹视图（不是抽屉、不是分栏），所以没有返回入口时
@@ -209,8 +216,8 @@ function FileHeader({
             <FileStatusPill file={file} />
             {unsaved ? <Pill tone="warn">{t('library.preview.unsavedPill')}</Pill> : null}
           </div>
-          <div className="mt-1 truncate font-mono text-micro text-ink-fg-3" title={file.path}>
-            {file.path}
+          <div className="mt-1 truncate text-micro text-ink-fg-3" title={path}>
+            {path}
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -245,6 +252,8 @@ function FileHeader({
 export interface FilePreviewProps {
   fileRef: LibraryFileRef
   actions: LibraryFileActions
+  /** 打开时就进编辑（刚新建的文件）。默认先看。 */
+  initialMode?: MarkdownMode
   /** 返回按钮的落点：清掉选中文件，内容区回到当前文件夹视图。 */
   onBack(): void
   /** 返回按钮里那个文件夹名（已过 i18n）。 */
@@ -260,6 +269,7 @@ export interface FilePreviewProps {
 export function FilePreview({
   fileRef,
   actions,
+  initialMode = 'read',
   onBack,
   backLabel,
   searchQuery,
@@ -268,12 +278,12 @@ export function FilePreview({
 }: FilePreviewProps): ReactElement {
   const { t } = useTranslation()
   const detail = useLibraryFileQuery(fileRef)
-  const [mode, setMode] = useState<MarkdownMode>('read')
+  const [mode, setMode] = useState<MarkdownMode>(initialMode)
   const [history, setHistory] = useState(false)
   const loaded = detail.data ?? null
   const mount = useMountSummary(loaded?.mount_id ?? 0)
   // 「另存解析版」在头部，正文在 ParsedTextView —— 同一个 query key，TanStack 只发一次请求。
-  const text = useLibraryTextQuery(fileRef, loaded !== null && loaded.kind !== 'markdown')
+  const { text } = useLibraryTextQuery(fileRef, loaded !== null && loaded.kind !== 'markdown')
   // 解析状态以正文那份为准：它会在解析途中自己更新，文件信息不会。
   const file = loaded && { ...loaded, text_status: text.data?.text_status ?? loaded.text_status }
 
@@ -282,7 +292,13 @@ export function FilePreview({
   const readonly = projection || mountUnavailable || (mount !== null && mount.mode === 'ro')
   const present = file?.status === 'present'
   // 太大的文件服务端不给正文（`content` 为 null）：这时保存会用几个字盖掉整份原文。
-  const canEdit = file?.kind === 'markdown' && !readonly && present && file.content !== null
+  // 不是 UTF-8 的文件给了正文，但里面有认不出的字，保存会把它们写死在原文里。
+  const canEdit =
+    file?.kind === 'markdown' &&
+    !readonly &&
+    present &&
+    file.content !== null &&
+    file.is_utf8 !== false
   const editing = canEdit && mode === 'edit'
 
   const startEdit = useCallback((event: KeyboardEvent): boolean => {
@@ -291,7 +307,25 @@ export function FilePreview({
     setMode('edit')
     return true
   }, [])
-  useKeymapShortcut('libraryEdit', startEdit, { enabled: canEdit && !editing && !history })
+  const editable = canEdit && !editing && !history
+  useKeymapShortcut('libraryEdit', startEdit, { enabled: editable })
+  useRegisterPaletteCommands(
+    'library-file',
+    [
+      {
+        id: 'edit',
+        label: t('palette.commands.editFile'),
+        keywords: ['edit', '编辑'],
+        icon: Pencil,
+        shortcut: 'libraryEdit',
+        run: () => setMode('edit')
+      }
+    ],
+    {
+      title: t('palette.context.libraryFile', { name: file === null ? '' : displayName(file) }),
+      enabled: editable
+    }
+  )
   const goBack = useCallback(
     (event: KeyboardEvent): boolean => {
       if (!isLibraryContentKey(event)) return false
@@ -315,14 +349,18 @@ export function FilePreview({
       </div>
     )
   }
-  if (detail.isError || file === null) {
+  // 有旧内容时，重新加载失败不该把正在看（或正在改）的文件换成错误页；文件没了除外。
+  if (file === null || (detail.isError && errorKindOf(detail.error) === 'notFound')) {
     return (
       <div className="p-4">
         {backLink}
-        <Notice tone="fail">
-          {t('library.preview.loadFailed')}
-          <span className="ml-1.5 text-ink-fg-3">{errorMessage(detail.error)}</span>
-        </Notice>
+        <QueryErrorState
+          title={t('library.preview.loadFailed')}
+          hint={libraryErrorText(detail.error, t)}
+          onRetry={() => void detail.refetch()}
+          error={detail.error}
+          className="py-16"
+        />
       </div>
     )
   }
@@ -392,6 +430,14 @@ export function FilePreview({
   if (!readonly && file.status !== 'trashed') {
     menu.push({
       kind: 'action',
+      id: 'rename',
+      label: t('library.actions.rename'),
+      icon: <TextCursorInput size={13} aria-hidden />,
+      disabled: !present,
+      onSelect: () => actions.rename(file)
+    })
+    menu.push({
+      kind: 'action',
       id: 'move',
       label: t('library.actions.moveTo'),
       icon: <FolderInput size={13} aria-hidden />,
@@ -419,6 +465,13 @@ export function FilePreview({
         backLink={backLink}
         onChat={() => onChat(file)}
       />
+      {detail.isError ? (
+        <StaleDataNotice
+          updatedAt={detail.dataUpdatedAt}
+          onRetry={() => void detail.refetch()}
+          className="mx-4 mt-3"
+        />
+      ) : null}
       <StatusBanner
         file={file}
         mountUnavailable={mountUnavailable}

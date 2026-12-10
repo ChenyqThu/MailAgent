@@ -3,7 +3,7 @@
 // 资料库写操作的反馈（移动 / 上传 / 另存解析版）：界面先生效，失败放回并说清原因，
 // 重名时自动换一个名字。列表隐藏、确认框这类界面判据在 MountDelete / TrashView 里。
 
-import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -13,7 +13,12 @@ const { api } = vi.hoisted(() => ({
     moveFile: vi.fn(),
     trashFile: vi.fn(),
     uploadFile: vi.fn(),
-    createTextFile: vi.fn()
+    createTextFile: vi.fn(),
+    restoreFile: vi.fn(),
+    folder: vi.fn(),
+    file: vi.fn(),
+    history: vi.fn(),
+    writeFile: vi.fn()
   }
 }))
 
@@ -142,7 +147,8 @@ describe('移动', () => {
   test('目标有同名文件：放回原处，说的是重名，不是「内容被改过」', async () => {
     api.moveFile.mockRejectedValue(
       Object.assign(new Error('target already exists: my-docs/合同/a.pdf'), {
-        code: 'E_INVALID_STATE'
+        code: 'E_INVALID_STATE',
+        data: { reason: 'name_taken' }
       })
     )
     const { pick, onMoved } = renderActions()
@@ -224,6 +230,120 @@ describe('上传', () => {
     expect(titles).toContain('Saved 6 files to “My docs”')
     expect(titles.some((title) => title.includes('f2'))).toBe(true)
     expect(titles.some((title) => title.startsWith('Importing'))).toBe(false)
+  })
+})
+
+describe('上传遇到同名文件', () => {
+  const ORIGINAL = { id: 1, filename: 'a.md', path: 'my-docs/a.md', kind: 'markdown' } as const
+  const COPY = { id: 9, filename: 'a_1.md', path: 'my-docs/a_1.md', kind: 'markdown' } as const
+
+  function stub({ historyHash = 'h', utf8 = true } = {}): void {
+    api.uploadFile.mockResolvedValue(file(COPY))
+    api.folder.mockResolvedValue({ files: [file(ORIGINAL), file(COPY)] })
+    api.file.mockImplementation(async (id: number) =>
+      id === 1
+        ? { ...file(ORIGINAL), content: '旧', is_utf8: utf8 }
+        : { ...file(COPY), content: '新', is_utf8: true }
+    )
+    api.history.mockResolvedValue([{ id: 1, new_hash: historyHash }])
+  }
+  async function upload(): Promise<void> {
+    const { result } = renderHook(() => useLibraryUpload(), { wrapper })
+    await act(() => result.current('my-docs', [new File(['新'], 'a.md')]).then(() => undefined))
+  }
+
+  test('两份都留，说出新文件的名字；选「替换」走普通写入，副本进废纸篓', async () => {
+    stub()
+    api.writeFile.mockResolvedValue(file(ORIGINAL))
+    api.trashFile.mockResolvedValue(file(COPY))
+    await upload()
+    expect(lastToast()?.title).toContain('a_1.md')
+    expect(api.writeFile).not.toHaveBeenCalled()
+
+    await act(async () => lastToast()!.secondaryAction!.onClick())
+    await waitFor(() => expect(api.trashFile).toHaveBeenCalledWith(9))
+    expect(api.writeFile).toHaveBeenCalledWith(1, { content: '新', expected_hash: 'h' })
+  })
+
+  test('替换没写成：副本留着', async () => {
+    stub()
+    api.writeFile.mockRejectedValue(
+      Object.assign(new Error('x'), { code: LIBRARY_VERSION_CONFLICT })
+    )
+    await upload()
+    await act(async () => lastToast()!.secondaryAction!.onClick())
+    await waitFor(() => expect(lastToast()?.variant).toBe('error'))
+    expect(api.trashFile).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['原内容还没进历史', { historyHash: 'other' }],
+    ['原文件不是 UTF-8', { utf8: false }]
+  ])('🔴 %s：不给「替换」', async (_name, options) => {
+    stub(options)
+    await upload()
+    expect(lastToast()?.title).toContain('a_1.md')
+    expect(lastToast()?.secondaryAction).toBeUndefined()
+  })
+})
+
+describe('重命名', () => {
+  function openDialog(): HTMLInputElement {
+    const actions: { current: LibraryFileActions | null } = { current: null }
+    const Harness = () => {
+      actions.current = useLibraryFileActions()
+      return <>{actions.current.dialogs}</>
+    }
+    render(<Harness />, { wrapper })
+    act(() => actions.current!.rename(file()))
+    return screen.getByRole<HTMLInputElement>('textbox', { name: 'File name' })
+  }
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+
+  test('只改主文件名，扩展名不变；成功后给撤销，撤销改回原名', async () => {
+    api.moveFile.mockResolvedValue(file())
+    const box = openDialog()
+    expect(box.value).toBe('a')
+    fireEvent.change(box, { target: { value: ' 合同 ' } })
+    submit()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.moveFile).toHaveBeenLastCalledWith(1, 'my-docs/合同.pdf', { exact: true })
+
+    expect(lastToast()?.action?.kind).toBe('undo')
+    await act(async () => lastToast()!.action!.onClick())
+    await waitFor(() =>
+      expect(api.moveFile).toHaveBeenLastCalledWith(1, 'my-docs/a.pdf', { exact: true })
+    )
+  })
+
+  test('名字里有不能用的字符：提示写的是实际存下来的名字', async () => {
+    api.moveFile.mockResolvedValue(file({ filename: 'Q3_ 计划.pdf' }))
+    fireEvent.change(openDialog(), { target: { value: 'Q3: 计划' } })
+    submit()
+    await waitFor(() => expect(lastToast()?.title).toContain('Q3_ 计划.pdf'))
+  })
+
+  test('空名字和「/」提交不了；重名时对话框留着，说明原因', async () => {
+    const box = openDialog()
+    const button = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Rename' })
+    fireEvent.change(box, { target: { value: '  ' } })
+    expect(button().disabled).toBe(true)
+    fireEvent.change(box, { target: { value: 'x/y' } })
+    expect(button().disabled).toBe(true)
+    expect(screen.getByRole('alert').textContent).toBe(i18n.t('library.rename.invalid'))
+
+    api.moveFile.mockRejectedValue(
+      Object.assign(new Error('exists'), {
+        code: 'E_INVALID_STATE',
+        data: { reason: 'name_taken' }
+      })
+    )
+    fireEvent.change(box, { target: { value: 'b' } })
+    submit()
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(i18n.t('library.rename.taken'))
+    )
+    expect(box.value).toBe('b')
   })
 })
 

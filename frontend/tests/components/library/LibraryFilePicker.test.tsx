@@ -147,6 +147,13 @@ describe('资料库文件选择器', () => {
     expect(api.folder).toHaveBeenCalledWith('my-docs', expect.objectContaining({ sort: 'date' }))
   })
 
+  test('行上的位置用界面上的名字，不露内部路径', async () => {
+    renderPicker()
+    const row = (await screen.findByLabelText('定价.md')).closest('label')
+    expect(row?.textContent).toContain(`${i18n.t('library.tree.roots.my-docs')} / 定价.md`)
+    expect(row?.textContent).not.toContain('my-docs')
+  })
+
   test('没选任何文件时确认钮禁用；选了才可点', async () => {
     renderPicker()
     await screen.findByLabelText('定价.md')

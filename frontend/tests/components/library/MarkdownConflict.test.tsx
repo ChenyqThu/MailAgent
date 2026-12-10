@@ -37,6 +37,7 @@ vi.mock('@shared/components/email/TranslatedBody', () => ({
 
 import i18n from '@shared/i18n'
 import { LIBRARY_VERSION_CONFLICT } from '@shared/api/library'
+import { invalidateLibraryChange } from '@shared/components/library/hooks'
 import { FilePreview } from '@shared/components/library/FilePreview'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
@@ -79,6 +80,7 @@ const actions: LibraryFileActions = {
   keep: vi.fn(),
   keepAttachment: vi.fn(),
   move: vi.fn(),
+  rename: vi.fn(),
   trash: vi.fn(),
   restore: vi.fn(),
   purge: vi.fn(),
@@ -91,7 +93,7 @@ function conflictError(): Error {
   return Object.assign(new Error('version conflict'), { code: LIBRARY_VERSION_CONFLICT })
 }
 
-function renderPreview(): void {
+function renderPreview(): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
     <QueryClientProvider client={qc}>
@@ -105,6 +107,7 @@ function renderPreview(): void {
       />
     </QueryClientProvider>
   )
+  return qc
 }
 
 /** 进编辑态、把正文换成 `MINE`、点保存。 */
@@ -186,6 +189,51 @@ describe('markdown 保存冲突（409）', () => {
     )
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit' })).toBeNull())
     expect(screen.queryByText('File was changed')).toBeNull()
+  })
+})
+
+describe('编辑途中文件被改动', () => {
+  test('还没按保存就提示冲突，我的文本不丢', async () => {
+    api.file
+      .mockResolvedValueOnce(detail({}))
+      .mockResolvedValue(detail({ content: THEIRS, content_hash: 'newhash1111' }))
+    const qc = renderPreview()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const box = (await screen.findByRole('textbox', { name: 'Edit' })) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: MINE } })
+    await act(() => invalidateLibraryChange(qc, { folders: ['my-docs'], fileIds: [1] }))
+
+    expect(await screen.findByText('File was changed')).toBeTruthy()
+    expect(box.value).toBe(MINE)
+    expect(api.writeFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('🔴 不是 UTF-8 的文件', () => {
+  test('只能看：没有「编辑」，按 E 也不进编辑，说明原因', async () => {
+    api.file.mockResolvedValue(detail({ content: '\ufffd\ufffd', is_utf8: false }))
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.notUtf8'))).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'e' })
+    expect(screen.queryByRole('textbox', { name: 'Edit' })).toBeNull()
+  })
+
+  test('编辑途中被换成别的编码：保存被拒并说明，界面改成只读，草稿还在', async () => {
+    api.file
+      .mockResolvedValueOnce(detail({}))
+      .mockResolvedValue(detail({ content: '\ufffd', content_hash: 'gbk', is_utf8: false }))
+    api.writeFile.mockRejectedValue(
+      Object.assign(new Error('not utf-8'), {
+        code: 'E_INVALID_STATE',
+        data: { reason: 'not_utf8' }
+      })
+    )
+    renderPreview()
+    await editAndSave()
+    expect(await screen.findByText(i18n.t('library.preview.notUtf8'))).toBeTruthy()
+    expect(useToastStore.getState().items.at(-1)?.detail).toBe(i18n.t('library.error.notUtf8'))
+    expect(useLibraryDrafts.getState().drafts[1]?.text).toBe(MINE)
   })
 })
 

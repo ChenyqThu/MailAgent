@@ -10,7 +10,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useToastStore, type ToastInput } from '@shared/state/toast'
+import { useToastStore, type ToastAction, type ToastInput } from '@shared/state/toast'
 
 export function libraryFileHref(fileId: number): string {
   return `/library?file=${fileId}`
@@ -36,22 +36,32 @@ export function navigateToLibraryFile(router: HistoryLike | null | undefined, fi
   router?.history.push(libraryFileHref(fileId))
 }
 
+/** 带按钮的回执停留多久：读完一句话还来得及点。 */
+const OPEN_TOAST_TTL_MS = 8000
+
 /** 「已进资料库」的成功 toast：标题由调用方给，动作恒为「打开」。 */
-export function useLibraryOpenToast(): (title: string, fileId: number, detail?: string) => number {
+export function useLibraryOpenToast(): (
+  title: string,
+  fileId: number,
+  detail?: string,
+  secondaryAction?: ToastAction
+) => number {
   const { t } = useTranslation()
   // `warn: false`：这个 toast 挂在邮件详情的附件行上，那条渲染路径（以及它的组件测试）
   // 不保证有 RouterProvider。没有 router 时 push 静默跳过，toast 本身照出。
   const router = useRouter({ warn: false }) as unknown as HistoryLike | null
   return useCallback(
-    (title, fileId, detail) => {
+    (title, fileId, detail, secondaryAction) => {
       const input: ToastInput = {
         variant: 'success',
         title,
         detail,
+        ttlMs: OPEN_TOAST_TTL_MS,
         action: {
           label: t('library.toast.openAction'),
           onClick: () => navigateToLibraryFile(router, fileId)
-        }
+        },
+        secondaryAction
       }
       return useToastStore.getState().push(input)
     },

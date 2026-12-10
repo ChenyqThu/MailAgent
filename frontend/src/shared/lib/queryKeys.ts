@@ -307,6 +307,14 @@ export const qk = {
   library: {
     /** 整域前缀：写操作后、serve-api 就绪后一刀失效。 */
     all: () => ['library'] as const,
+    tree: () => ['library', 'tree'] as const,
+    /** 一个文件夹的全部列表（每份过滤 / 排序各是一条，接在后面）。 */
+    folder: (path: string) => ['library', 'folder', path] as const,
+    /** `refKey` 见 `library/fileMeta.ts`：库内文件是 `f:<id>`。 */
+    file: (refKey: string) => ['library', 'file', refKey] as const,
+    text: (refKey: string) => ['library', 'text', refKey] as const,
+    history: (fileId: number) => ['library', 'history', fileId] as const,
+    search: () => ['library', 'search'] as const,
     // P2-L7 检索面：⌘K 第五 lane 与 `/search` 页组共享这一个 key（也就共享缓存与那
     // 一次请求）。🔴 共享缓存 ⇒ 两个消费方必须传同一个 limit（`LIBRARY_MAX_HITS`），
     // 否则谁先跑谁的形状就成了另一个人的结果集。

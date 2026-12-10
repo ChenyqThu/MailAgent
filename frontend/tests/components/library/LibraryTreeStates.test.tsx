@@ -62,7 +62,7 @@ function renderTree(): void {
         onSelectFolder={vi.fn()}
         onExpandedChange={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onImportFiles={vi.fn()}
+        onImport={vi.fn()}
         onReveal={vi.fn()}
       />
     </QueryClientProvider>
@@ -90,7 +90,7 @@ describe('资料库左树：加载中 / 读失败', () => {
     renderTree()
 
     await waitFor(() => expect(screen.getByText(i18n.t('library.tree.loadFailed'))).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.actions.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
     await waitFor(() => expect(screen.queryByText(i18n.t('library.tree.loadFailed'))).toBeNull())
     expect(api.tree).toHaveBeenCalledTimes(2)
   })

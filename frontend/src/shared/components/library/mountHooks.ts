@@ -16,20 +16,12 @@ import type { LibraryMount, LibraryTreeResponse } from '@shared/api/types/librar
 import type { LibraryMountMode } from '@shared/libraryConstants'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { offerUndo, UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
-import { toastError, useToastStore } from '@shared/state/toast'
+import { useToastStore } from '@shared/state/toast'
 
+import { toastLibraryFailure } from './failure'
 import { libQk, useLibraryApi } from './hooks'
 
 export const libMountsQk = ['library', 'mounts'] as const
-
-/** 服务端的拒绝原因，原样呈现（design §8.2：拒挂规则由服务端强制，前端不再造一套判断）。
- *  envelope 的 `hint` 是给人看的那半句（如「选一个更小的文件夹」），跟在 message 后面。 */
-export function mountErrorText(err: unknown): string {
-  const e = err as { message?: unknown; hint?: unknown } | null
-  const message = typeof e?.message === 'string' ? e.message : String(err)
-  return typeof e?.hint === 'string' && e.hint !== '' ? `${message} · ${e.hint}` : message
-}
 
 /** 末段目录名 = 挂载的默认显示名。两种分隔符都切，Windows 侧同样成立。 */
 export function mountLabelFromPath(absPath: string): string {
@@ -151,11 +143,12 @@ export function useRemoveMountWithUndo(): {
               }
             },
             onUndone: () => void qc.invalidateQueries({ queryKey: libQk.all() }),
-            undoneTitle: t('library.tree.remountedToast', { label })
+            undoneTitle: t('library.tree.remountedToast', { label }),
+            onUndoError: (err) => toastLibraryFailure(t('undo.failed'), err, t)
           })
         },
         (err: unknown) =>
-          toastError(t('library.tree.unmountFailed', { label }), describeError(err, t).message)
+          toastLibraryFailure(t('library.tree.unmountFailed', { label }), err, t)
       )
     },
     [api, qc, removeMount, t]

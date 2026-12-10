@@ -22,21 +22,17 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
-import { stripFrontmatter, type FrontmatterMeta } from './fileMeta'
+import { toastLibraryFailure } from './failure'
+import { libraryErrorReason, stripFrontmatter, type FrontmatterMeta } from './fileMeta'
 import { isLibraryContentKey, LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { libQk, useInvalidateLibrary, useLibraryApi, useRefetchDetail } from './hooks'
 import { Notice, Pill } from './parts'
 
 export type MarkdownMode = 'read' | 'edit'
-
-function shortHash(hash: string | null): string {
-  return hash ? hash.slice(0, 8) : '—'
-}
 
 export function FrontmatterLine({ meta }: { meta: FrontmatterMeta | null }): ReactElement | null {
   if (!meta || (!meta.title && !meta.summary && meta.tags.length === 0)) return null
@@ -59,7 +55,7 @@ class NewerDraftError extends Error {}
 interface Props {
   file: LibraryFileDetail
   mode: MarkdownMode
-  /** 现在不能写（只读挂载、挂载不可用、投影行、太大读不出正文）：草稿留着，但不给「继续编辑」。 */
+  /** 现在不能写（只读挂载、挂载不可用、投影行、太大读不出正文、不是 UTF-8）：草稿留着，但不给「继续编辑」。 */
   readonly: boolean
   onModeChange(next: MarkdownMode): void
 }
@@ -151,10 +147,12 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
         try {
           await refetchDetail({ id })
         } catch (refetchErr) {
-          toastError(t('library.preview.saveFailedToast'), errorMessage(refetchErr))
+          toastLibraryFailure(t('library.preview.saveFailedToast'), refetchErr, t)
         }
       } else {
-        toastError(t('library.preview.saveFailedToast'), errorMessage(err))
+        toastLibraryFailure(t('library.preview.saveFailedToast'), err, t)
+        // 文件在编辑途中换成了别的编码：重取详情，界面随之改成只读并说明原因，草稿还在。
+        if (libraryErrorReason(err) === 'not_utf8') void invalidate.file({ id })
       }
     } finally {
       setSaving(null)
@@ -206,6 +204,11 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
             </span>
           </Notice>
         ) : null}
+        {file.is_utf8 === false ? (
+          <Notice tone="warn" className="mb-3">
+            {t('library.preview.notUtf8')}
+          </Notice>
+        ) : null}
         <FrontmatterLine meta={meta} />
         {file.content === null && file.status === 'present' ? (
           <Notice tone="info">
@@ -234,9 +237,6 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
           </div>
           <p className="mt-1 text-meta leading-relaxed text-ink-fg-1">
             {t('library.preview.conflictBody')}
-          </p>
-          <p className="mt-0.5 font-mono text-micro text-ink-fg-3">
-            expected_hash {shortHash(draft?.baseHash ?? null)} → {shortHash(file.content_hash)}
           </p>
           <div className="mt-2 flex items-center gap-1.5">
             <Button
@@ -283,10 +283,10 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
               <Button
                 size="sm"
                 disabled={!canSave}
-                title={shortcutHint(t('library.actions.save'), 'librarySave')}
+                title={shortcutHint(t('common.save'), 'librarySave')}
                 onClick={() => void write(file.content_hash)}
               >
-                {t('library.actions.save')}
+                {t('common.save')}
               </Button>
             </div>
           </div>

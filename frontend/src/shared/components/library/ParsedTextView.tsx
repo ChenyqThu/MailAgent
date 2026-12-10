@@ -7,13 +7,18 @@ import { type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, FolderOpen, RotateCcw } from 'lucide-react'
 
-import type { LibraryFile } from '@shared/api/types/library'
+import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
-import { errorMessage } from '@shared/lib/ipcErrors'
 
-import { openWithApp, splitPdfPages, stripFrontmatter, type LibraryFileRef } from './fileMeta'
+import {
+  libraryErrorText,
+  openWithApp,
+  splitPdfPages,
+  stripFrontmatter,
+  type LibraryFileRef
+} from './fileMeta'
 import { useLibraryTextQuery } from './hooks'
 import { FrontmatterLine } from './MarkdownEditor'
 import { Notice } from './parts'
@@ -36,7 +41,7 @@ function OpenWithButton({
 }
 
 interface Props {
-  file: LibraryFile
+  file: LibraryFileDetail
   fileRef: LibraryFileRef
   onOpenExternal(): void
   onReveal(): void
@@ -48,7 +53,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
   // 🔴 不按 `status === 'present'` 关掉：missing / trashed 的解析文本还留在 `library_text`，
   // 仍然读得出来（mockup C8）。真正读不到的只有「挂载不可用」，那一档由 FilePreview 直接
   // 不挂载本组件（不读盘），所以这里恒开。
-  const text = useLibraryTextQuery(fileRef)
+  const { text, stalled, keepWaiting } = useLibraryTextQuery(fileRef)
 
   if (text.isPending) {
     return (
@@ -62,12 +67,12 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
       <div className="flex flex-col gap-3 px-4 py-3">
         <Notice tone="fail">
           {t('library.preview.loadFailed')}
-          <span className="ml-1.5 text-ink-fg-3">{errorMessage(text.error)}</span>
+          <span className="ml-1.5 text-ink-fg-3">{libraryErrorText(text.error, t)}</span>
         </Notice>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="secondary" onClick={() => void text.refetch()}>
             <RotateCcw size={13} aria-hidden />
-            {t('library.actions.retry')}
+            {t('common.retry')}
           </Button>
           <OpenWithButton file={file} onOpen={onOpenExternal} />
         </div>
@@ -81,9 +86,19 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">
         <div className="grid min-h-[240px] flex-1 place-items-center rounded-[var(--r-card)] border border-ink-border bg-ink-2">
           <div className="text-center">
-            <div className="text-aux text-ink-fg-1">{t('library.preview.pending')}</div>
-            <div className="mt-1 text-meta text-ink-fg-3">{t('library.preview.pendingHint')}</div>
+            <div className="text-aux text-ink-fg-1">
+              {t(stalled ? 'library.preview.pendingStalled' : 'library.preview.pending')}
+            </div>
+            <div className="mt-1 text-meta text-ink-fg-3">
+              {t(stalled ? 'library.preview.pendingStalledHint' : 'library.preview.pendingHint')}
+            </div>
             <div className="mt-3 flex items-center justify-center gap-1.5">
+              {stalled ? (
+                <Button size="sm" onClick={keepWaiting}>
+                  <RotateCcw size={13} aria-hidden />
+                  {t('library.preview.refresh')}
+                </Button>
+              ) : null}
               <OpenWithButton file={file} onOpen={onOpenExternal} />
             </div>
           </div>
@@ -105,7 +120,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
             {failed ? (
               <Button size="sm" variant="secondary" onClick={() => void text.refetch()}>
                 <RotateCcw size={13} aria-hidden />
-                {t('library.actions.retry')}
+                {t('common.retry')}
               </Button>
             ) : null}
             <OpenWithButton file={file} onOpen={onOpenExternal} />
@@ -137,7 +152,23 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
           <OpenWithButton file={file} onOpen={onOpenExternal} />
         </span>
       </div>
-      {text.data.stale ? <Notice tone="warn">{t('library.preview.stale')}</Notice> : null}
+      {file.is_utf8 === false ? (
+        <Notice tone="warn">{t('library.preview.notUtf8')}</Notice>
+      ) : null}
+      {text.data.stale ? (
+        <Notice tone="warn">
+          {stalled ? (
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              {t('library.preview.staleStalled')}
+              <Button size="sm" variant="secondary" onClick={keepWaiting}>
+                {t('library.preview.refresh')}
+              </Button>
+            </span>
+          ) : (
+            t('library.preview.stale')
+          )}
+        </Notice>
+      ) : null}
       {markdown.trim() === '' ? (
         <div className="grid min-h-[240px] flex-1 place-items-center rounded-[var(--r-card)] border border-ink-border bg-ink-2 text-aux text-ink-fg-2">
           {t('library.preview.noContent')}

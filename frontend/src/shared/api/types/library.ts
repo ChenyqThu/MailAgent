@@ -156,6 +156,9 @@ export interface LibraryFolderPage {
  *  否则 null（可读正文走 `/text` 的解析版）。 */
 export interface LibraryFileDetail extends LibraryFile {
   content: string | null
+  /** 正文是不是 UTF-8。`false` = `content` 里有认不出的字，写回去会损坏原文，只能看；
+   *  没读正文时是 null。 */
+  is_utf8?: boolean | null
 }
 
 /** `GET /library/file/{id}/text` —— 解析版（`library_text`），预览 / 搜索 / agent 读同一来源。 */

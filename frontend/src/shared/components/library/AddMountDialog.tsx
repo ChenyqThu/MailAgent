@@ -5,7 +5,7 @@
 //
 // 🔴 **拒挂规则一律由服务端强制**（`/`、`~`、`~/Library`、DATA_ROOT、与已有挂载嵌套、超 2 万文件、
 // label 重名），前端不复制一份判断 —— 复制的那份迟早与服务端漂开，而漂开的方向恒是「前端放行、
-// 服务端拒」或反过来「前端拦住了合法目录」。失败时原样显示服务端给的 message + hint。
+// 服务端拒」或反过来「前端拦住了合法目录」。失败时按服务端给的原因显示说明。
 //
 // 🔴 这里显示的绝对路径是用户**刚刚在系统对话框里亲手选中**的那一个，不是从库里读回来的；
 // 库里存的绝对路径只在设置页的挂载列表出现（design §8.2）。
@@ -26,7 +26,8 @@ import { Input } from '@shared/components/ui/input'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import type { LibraryMountMode } from '@shared/libraryConstants'
 
-import { mountErrorText, mountLabelFromPath, useMountMutations } from './mountHooks'
+import { libraryErrorReason, libraryErrorText } from './fileMeta'
+import { mountLabelFromPath, useMountMutations } from './mountHooks'
 import { Notice } from './parts'
 
 interface Props {
@@ -41,7 +42,7 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
   const mounts = useMountMutations()
   const [label, setLabel] = useState(() => mountLabelFromPath(absPath))
   const [mode, setMode] = useState<LibraryMountMode>('rw')
-  const [refused, setRefused] = useState<string | null>(null)
+  const [refused, setRefused] = useState<{ title: string; reason: string } | null>(null)
 
   const trimmed = label.trim()
 
@@ -51,7 +52,14 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
       await mounts.add(absPath, trimmed, mode)
       onAdded()
     } catch (err) {
-      setRefused(mountErrorText(err))
+      setRefused({
+        title: t(
+          libraryErrorReason(err) === 'mount_too_many'
+            ? 'library.mount.tooManyTitle'
+            : 'library.mount.refusedTitle'
+        ),
+        reason: libraryErrorText(err, t)
+      })
     }
   }
 
@@ -104,15 +112,15 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
 
           {refused !== null ? (
             <Notice tone="fail">
-              <span className="font-medium">{t('library.mount.refusedTitle')}</span>
-              <span className="ml-1.5 break-all">{refused}</span>
+              <span className="font-medium">{refused.title}</span>
+              <span className="ml-1.5">{refused.reason}</span>
             </Notice>
           ) : null}
         </div>
 
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={onClose}>
-            {t('library.actions.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             size="sm"

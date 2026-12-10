@@ -73,6 +73,8 @@ function renderView(path = 'my-docs', readonly = false) {
         onOpenFile={onOpenFile}
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
+        onNewMarkdown={vi.fn()}
+        onImport={vi.fn()}
         onSearchLibrary={onSearchLibrary}
       />
     </QueryClientProvider>

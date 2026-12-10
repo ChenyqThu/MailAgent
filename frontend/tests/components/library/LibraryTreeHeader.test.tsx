@@ -48,7 +48,7 @@ function renderTree(selectedPath: string, query = ''): void {
         onSelectFolder={vi.fn()}
         onExpandedChange={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onImportFiles={vi.fn()}
+        onImport={vi.fn()}
         onReveal={vi.fn()}
       />
     </QueryClientProvider>

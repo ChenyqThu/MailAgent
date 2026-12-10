@@ -1,5 +1,5 @@
 // 文件动作的单一实现（design §2.3 动作条；mockup C11 / C12 / C13 / G4）：用系统应用打开 / 访达显示 /
-// 另存到资料库 / 移到… / 删除（→ .trash 或系统废纸篓）/ 恢复 / 立即永久删除 / 另存解析版。
+// 存到资料库 / 重命名 / 移到… / 删除（→ .trash 或系统废纸篓）/ 恢复 / 立即永久删除 / 另存解析版。
 // 文件夹视图的行菜单与预览面的动作条共用同一份 —— 两处各写一遍就会有两套确认框文案。
 //
 // 对话框由本 hook 持有，调用方把 `dialogs` 渲染一次即可。写操作成功后只重拉受影响的文件夹、树和
@@ -22,15 +22,21 @@ import {
 } from '@shared/components/ui/dialog'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
-import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
 import { TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useLibraryOpenToast } from './deeplink'
 import { FolderPickerDialog } from './FolderPickerDialog'
-import { displayPath, LIBRARY_TRASH_HIDE_SCOPE, trashPathKey } from './fileMeta'
+import { toastLibraryFailure } from './failure'
+import {
+  displayPath,
+  LIBRARY_TRASH_HIDE_SCOPE,
+  libraryErrorText,
+  pathLabels,
+  splitFilename,
+  trashPathKey
+} from './fileMeta'
 import {
   createWithFreeName,
   settlePendingTrash,
@@ -45,15 +51,17 @@ import {
   revealLibraryTarget,
   trashLibraryTarget
 } from './libraryIpc'
+import { RenameFileDialog } from './RenameFileDialog'
 
 export interface LibraryFileActions {
   open(file: LibraryFile): void
   reveal(file: LibraryFile): void
   keep(file: LibraryFile): void
-  /** 「另存到资料库」的裸入口：邮件详情的附件行没有 library 行对象，只有 attachment id +
+  /** 「存到资料库」的裸入口：邮件详情的附件行没有 library 行对象，只有 attachment id +
    *  文件名。与投影行的 `keep` 走同一个选择器、同一个端点、同一句带深链的回执。 */
   keepAttachment(target: { attachmentId: number; filename: string }): void
   move(file: LibraryFile): void
+  rename(file: LibraryFile): void
   trash(file: LibraryFile): void
   restore(file: LibraryFile): void
   purge(file: LibraryFile): void
@@ -98,6 +106,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
   const openToast = useLibraryOpenToast()
   const [picker, setPicker] = useState<PickerTarget | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [renaming, setRenaming] = useState<LibraryFile | null>(null)
   const [busy, setBusy] = useState(false)
   const [restoringIds, setRestoringIds] = useState<ReadonlySet<number>>(() => new Set())
 
@@ -106,7 +115,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       const target = openTargetOf(file)
       if (!target) return
       void openLibraryTarget(target).then((result) => {
-        if (!result.ok) toastError(t('library.toast.openFailed'), result.message)
+        if (!result.ok) toastLibraryFailure(t('library.toast.openFailed'), result, t)
       })
     },
     [t]
@@ -117,19 +126,11 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       const target = openTargetOf(file)
       if (!target) return
       void revealLibraryTarget(target).then((result) => {
-        if (!result.ok) toastError(t('library.toast.openFailed'), result.message)
+        if (!result.ok) toastLibraryFailure(t('library.toast.openFailed'), result, t)
       })
     },
     [t]
   )
-
-  // 文件不在了、已在废纸篓里也是这个错误码，只能靠报错开头认出重名。
-  const moveErrorText = (err: unknown): string | undefined => {
-    const { code, message } = asWriteError(err)
-    return code === 'E_INVALID_STATE' && message.startsWith('target already exists')
-      ? t('library.error.targetExists')
-      : undefined
-  }
 
   const { mutate: moveFile } = useOptimisticMutation({
     mutationFn: async ({ fileId, filename, targetPath }: MoveVariables) => {
@@ -142,7 +143,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       )
     ],
     errorTitle: t('library.toast.moveFailed'),
-    errorDetail: moveErrorText,
+    errorDetail: (err) => libraryErrorText(err, t),
     retryable: true,
     onSuccess: (moved, { fileId, fromPath, targetPath }, { undo }) => {
       void invalidate.changed({ folders: [moved.parent_path], fileId })
@@ -155,11 +156,32 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
             void invalidate.changed({ folders: [moved.parent_path, fromPath], fileId })
             handlers.onMoved?.(back)
           }),
-        onUndoError: (err) =>
-          toastError(t('undo.failed'), moveErrorText(err) ?? describeError(err, t).message)
+        onUndoError: (err) => toastLibraryFailure(t('undo.failed'), err, t)
       })
     }
   })
+
+  const renameFile = useCallback(
+    async (file: LibraryFile, filename: string): Promise<void> => {
+      if (file.id === null) return
+      const id = file.id
+      const folder = file.parent_path
+      const rename = async (next: string): Promise<string> => {
+        await settlePendingTrash(folder, next)
+        const renamed = await api.moveFile(id, `${folder}/${next}`, { exact: true })
+        void invalidate.changed({ folders: [folder], fileId: id })
+        return renamed.filename
+      }
+      // 服务端会把文件名里不能用的字符换掉，回执说实际的名字。
+      const name = await rename(filename)
+      offerUndo({
+        title: t('library.toast.renamedTo', { name }),
+        undo: () => rename(file.filename),
+        onUndoError: (err) => toastLibraryFailure(t('undo.failed'), err, t)
+      })
+    },
+    [api, invalidate, t]
+  )
 
   const runPicker = useCallback(
     async (targetPath: string): Promise<void> => {
@@ -185,7 +207,11 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         }
         handlers.onKept?.(kept)
       } catch (err) {
-        toastError(t('library.toast.actionFailed'), errorMessage(err))
+        toastLibraryFailure(
+          t('library.folder.uploadFailedToast', { name: picker.filename }),
+          err,
+          t
+        )
       } finally {
         setBusy(false)
       }
@@ -210,7 +236,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           await invalidate.changed({ folders: [file.parent_path, TRASH_SLUG], fileId: id })
         },
         undo: () => handlers.onRestored?.(file),
-        onError: (err) => toastError(t('library.trash.trashFailed'), describeError(err, t).message)
+        onError: (err) => toastLibraryFailure(t('library.trash.trashFailed'), err, t)
       })
       handlers.onTrashed?.(file)
     },
@@ -232,7 +258,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           ? await trashLibraryTarget(target)
           : ({ ok: false, code: 'E_INVALID_ARG', message: 'no target' } as const)
         if (!result.ok) {
-          toastError(t('library.trash.trashFailed'), result.message)
+          toastLibraryFailure(t('library.trash.trashFailed'), result, t)
           return
         }
         setConfirm(null)
@@ -253,7 +279,11 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         void invalidate.changed({ folders: [TRASH_SLUG] })
       }
     } catch (err) {
-      toastError(t('library.toast.actionFailed'), errorMessage(err))
+      toastLibraryFailure(
+        t(kind === 'purge' ? 'library.trash.purgeFailed' : 'library.trash.trashFailed'),
+        err,
+        t
+      )
     } finally {
       setBusy(false)
     }
@@ -268,16 +298,16 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         try {
           await settlePendingTrash(file.parent_path, file.filename)
           const restored = await api.restoreFile(id)
-          openToast(t('library.trash.restoredToast'), id)
+          openToast(
+            t('library.trash.restoredToast', {
+              folder: pathLabels(restored.parent_path, t).at(-1) ?? ''
+            }),
+            id
+          )
           // 刷新完才放开按钮：在那之前这一行还在，再点一次会报错。
           await invalidate.changed({ folders: [TRASH_SLUG, restored.parent_path], fileId: id })
         } catch (err) {
-          toastError(
-            t('library.trash.restoreFailed'),
-            asWriteError(err).code === 'E_INVALID_STATE'
-              ? t('library.error.restoreOccupied')
-              : describeError(err, t).message
-          )
+          toastLibraryFailure(t('library.trash.restoreFailed'), err, t)
         } finally {
           setRestoringIds((prev) => {
             const next = new Set(prev)
@@ -294,8 +324,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
     (file: LibraryFile, markdown: string): void => {
       if (file.id === null) return
       const id = file.id
-      const dot = file.filename.lastIndexOf('.')
-      const name = dot > 0 ? file.filename.slice(0, dot) : file.filename
+      const name = splitFilename(file.filename).stem
       void (async () => {
         try {
           const derived = await createWithFreeName(
@@ -318,7 +347,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           }
           handlers.onDerived?.(derived)
         } catch (err) {
-          toastError(t('library.toast.actionFailed'), errorMessage(err))
+          toastLibraryFailure(t('library.toast.derivedFailed'), err, t)
         }
       })()
     },
@@ -339,6 +368,13 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
             disabledPaths={picker.mode === 'move' ? [picker.parentPath] : []}
             busy={busy}
             onConfirm={(target) => void runPicker(target)}
+          />
+        ) : null}
+        {renaming ? (
+          <RenameFileDialog
+            file={renaming}
+            onClose={() => setRenaming(null)}
+            onRename={(filename) => renameFile(renaming, filename)}
           />
         ) : null}
         <Dialog
@@ -363,7 +399,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
               </DialogHeader>
               <DialogFooter>
                 <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
-                  {t('library.actions.cancel')}
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   variant="destructive"
@@ -381,7 +417,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         </Dialog>
       </>
     ),
-    [busy, confirm, picker, runConfirm, runPicker, t]
+    [busy, confirm, picker, renameFile, renaming, runConfirm, runPicker, t]
   )
 
   return useMemo(
@@ -407,6 +443,9 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           path: file.path,
           parentPath: file.parent_path
         })
+      },
+      rename: (file) => {
+        if (file.id !== null) setRenaming(file)
       },
       trash,
       restore,

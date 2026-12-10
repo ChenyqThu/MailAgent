@@ -19,7 +19,16 @@ import {
   type ReactElement
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Folder, MoreHorizontal, RotateCcw, Search, Trash2 } from 'lucide-react'
+import {
+  ChevronRight,
+  FilePlus2,
+  Folder,
+  Import,
+  MoreHorizontal,
+  RotateCcw,
+  Search,
+  Trash2
+} from 'lucide-react'
 
 import type { LibraryFile, LibraryFolderEntry } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
@@ -41,6 +50,8 @@ import { useCursorMenu } from './cursorMenu'
 import {
   deleteActionLabelKey,
   displayName,
+  displayPath,
+  pathLabels,
   rootLabelKey,
   fileTimeLabel,
   isProjection,
@@ -51,7 +62,7 @@ import {
   trashDaysLeft
 } from './fileMeta'
 import { useLibraryFolderPages, useWithoutPendingTrash } from './hooks'
-import { FileStatusPill, Pill, SourcePill, TextStatusPill } from './parts'
+import { ActorName, FileStatusPill, Pill, SourcePill, TextStatusPill } from './parts'
 import type { LibraryFileActions } from './useLibraryFileActions'
 
 const FILTER_DEBOUNCE_MS = 250
@@ -69,11 +80,6 @@ function KindLabel({ file }: { file: Pick<LibraryFile, 'kind'> }): ReactElement 
 function fileKeyOf(file: LibraryFile): string | undefined {
   const ref = refOf(file)
   return ref === null ? undefined : refKey(ref)
-}
-
-function creatorLabel(file: Pick<LibraryFile, 'created_by'>, t: (k: string) => string): string {
-  if (file.created_by === 'user') return t('library.common.sourceLabel.user')
-  return file.created_by ?? '—'
 }
 
 /* ── 网格磁贴（照 AttachmentList 的配方重排：2 列 / 9×9 色调方块 / 名 + 大小两行） ─────── */
@@ -203,7 +209,9 @@ function Row({
       <span className="min-w-0 truncate text-meta text-ink-fg-2" title={sourceText}>
         {sourceText}
       </span>
-      <span className="truncate text-meta text-ink-fg-2">{creatorLabel(file, t)}</span>
+      <span className="truncate text-meta text-ink-fg-2">
+        {file.created_by === null ? '—' : <ActorName who={file.created_by} />}
+      </span>
       <button
         type="button"
         aria-label={t('library.folder.moreAria')}
@@ -331,6 +339,7 @@ function TrashRow({
   const { t } = useTranslation()
   const days = trashDaysLeft(file)
   const restoring = file.id !== null && actions.restoringIds.has(file.id)
+  const origin = displayPath(file.parent_path, t)
   return (
     <div
       data-testid="library-trash-row"
@@ -342,11 +351,11 @@ function TrashRow({
             —— 后者已经被搬成 `.trash/{id}/{filename}`，显示出来等于没说文件原来在哪。
             行是 truncate 的，长路径靠 title 兜住。 */}
         <div
-          title={file.parent_path}
+          title={origin}
           data-trash-origin={file.parent_path}
-          className="truncate font-mono text-micro text-ink-fg-3"
+          className="truncate text-micro text-ink-fg-3"
         >
-          {t('library.trash.originalLocation', { path: file.parent_path })}
+          {t('library.trash.originalLocation', { path: origin })}
         </div>
       </div>
       <Pill tone={days <= 5 ? 'warn' : 'ink'}>{t('library.trash.fileTrashedHint', { days })}</Pill>
@@ -421,6 +430,9 @@ export interface FolderViewProps {
   /** 进入子文件夹（内容区双列同步：树也跟着展开 / 选中，见 LibraryWorkspace.openFolder）。 */
   onOpenFolder(path: string): void
   onDropFiles(files: File[]): void
+  onNewMarkdown(): void
+  /** 选文件导入到这个文件夹。 */
+  onImport(): void
   /** 这个文件夹里没找到：拿同一个词去搜整个资料库。 */
   onSearchLibrary(query: string): void
 }
@@ -433,6 +445,8 @@ export function FolderView({
   onOpenFile,
   onOpenFolder,
   onDropFiles,
+  onNewMarkdown,
+  onImport,
   onSearchLibrary
 }: FolderViewProps): ReactElement {
   const { t } = useTranslation()
@@ -527,6 +541,13 @@ export function FolderView({
       items.push({ kind: 'separator', id: 's1' })
       items.push({
         kind: 'action',
+        id: 'rename',
+        label: t('library.actions.rename'),
+        disabled: file.status !== 'present',
+        onSelect: () => actions.rename(file)
+      })
+      items.push({
+        kind: 'action',
         id: 'move',
         label: t('library.actions.moveTo'),
         onSelect: () => actions.move(file)
@@ -583,7 +604,7 @@ export function FolderView({
       ? t(rootLabelKey(entry.path))
       : entry.name
 
-  const folderName = path.split('/').pop() ?? path
+  const folderName = pathLabels(path, t).at(-1) ?? path
   const empty = !pages.isPending && files.length === 0 && folders.length === 0
 
   return (
@@ -602,6 +623,18 @@ export function FolderView({
           />
         </label>
         <div className="ml-auto flex items-center gap-2">
+          {readonly || trash ? null : (
+            <>
+              <Button size="sm" variant="secondary" onClick={onNewMarkdown}>
+                <FilePlus2 size={13} aria-hidden />
+                {t('library.tree.menu.newMarkdown')}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={onImport}>
+                <Import size={13} aria-hidden />
+                {t('library.tree.menu.importFile')}
+              </Button>
+            </>
+          )}
           <SegmentedControl
             value={view}
             onChange={setView}

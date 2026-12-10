@@ -85,6 +85,8 @@ function Harness(): React.JSX.Element {
         onOpenFile={vi.fn()}
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
+        onNewMarkdown={vi.fn()}
+        onImport={vi.fn()}
         onSearchLibrary={vi.fn()}
       />
       {actions.dialogs}
@@ -160,7 +162,10 @@ describe('P2-L4 废纸篓视图', () => {
 
   test('原位置被占：说清原因，按钮放开可以再试', async () => {
     api.restoreFile.mockRejectedValue(
-      Object.assign(new Error('occupied'), { code: 'E_INVALID_STATE' })
+      Object.assign(new Error('occupied'), {
+        code: 'E_INVALID_STATE',
+        data: { reason: 'restore_occupied' }
+      })
     )
     renderTrash()
     await screen.findByTestId('library-trash-row')

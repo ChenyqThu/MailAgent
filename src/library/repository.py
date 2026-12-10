@@ -355,6 +355,10 @@ class LibraryRepository:
             (int(file_id), filename, text, extractor, source_hash, 1 if truncated else 0, extracted_at or time.time()),
         )
 
+    def rename_text(self, conn: sqlite3.Connection, file_id: int, filename: str) -> None:
+        """改名后同步检索用的文件名（触发器随 UPDATE 更新两张 FTS 表）。"""
+        conn.execute("UPDATE library_text SET filename=? WHERE file_id=?", (filename, int(file_id)))
+
     def delete_text(self, conn: sqlite3.Connection, file_id: int) -> None:
         conn.execute("DELETE FROM library_text WHERE file_id=?", (int(file_id),))
 

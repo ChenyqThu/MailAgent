@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import os
 import shutil
@@ -27,9 +28,10 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import numpy as np
 from loguru import logger
@@ -40,6 +42,7 @@ from src.embedding import (
     two_stage_rank,
     unpack_bq_matrix,
 )
+from src.events.publisher import safe_publish
 from src.library import embed as E
 from src.library import paths as P
 from src.library.constants import (
@@ -72,14 +75,26 @@ from src.services.compose_staging import guess_mime
 
 
 class LibraryError(RuntimeError):
-    """领域错误 → router 映射成 APIError；``data`` 只有 409 CAS 冲突用（当前 hash + content）。"""
+    """领域错误 → router 映射成 APIError。
 
-    def __init__(self, code: str, message: str, *, hint: Optional[str] = None, data: Optional[dict[str, Any]] = None) -> None:
+    ``reason`` 区分同一错误码下的不同原因，界面按它选文案（词表 ``ERROR_REASONS``，
+    两侧对账），随 ``data`` 一起上 wire；``data`` 另带原因的参数，或 409 CAS 冲突的现状。
+    """
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        hint: Optional[str] = None,
+        reason: Optional[str] = None,
+        data: Optional[dict[str, Any]] = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.hint = hint
-        self.data = data
+        self.data = {"reason": reason, **(data or {})} if reason else data
 
 
 @dataclass(frozen=True)
@@ -156,6 +171,30 @@ def _mime(filename: str) -> str:
     return _MIME_OVERRIDES.get(Path(filename).suffix.lower()) or guess_mime(filename)
 
 
+def _is_utf8(data: bytes) -> bool:
+    """能不能按 UTF-8 读出来再原样写回去。不带 BOM 的 UTF-16 能通过解码，靠 NUL 字节认出来。"""
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _decode_text(data: bytes) -> str:
+    """给人或 Agent 看的正文：去掉开头的 BOM，坏字节换成替换符。"""
+    return data.removeprefix(codecs.BOM_UTF8).decode("utf-8", errors="replace")
+
+
+def _not_utf8_error(file_id: int) -> LibraryError:
+    return LibraryError(
+        "E_INVALID_STATE", f"file {file_id} is not UTF-8 text",
+        hint="这个文件的编码不是 UTF-8，读出来的正文有缺损，写回去会损坏原文。不要重试；需要修改就另建一个新文件",
+        reason="not_utf8",
+    )
+
+
 def _cap_text(text: str, max_bytes: int) -> tuple[str, bool]:
     """按 utf-8 字节上限截断（gateway 读工具下推的天花板 ``max_bytes``），不切坏多字节字符。"""
     encoded = text.encode("utf-8")
@@ -201,6 +240,22 @@ class LibraryService:
         self._job_lock = threading.Lock()
         self._download_cancel: Optional[threading.Event] = None
 
+    @contextmanager
+    def _changing(self) -> Iterator[tuple[Any, list[dict[str, Any]]]]:
+        """写事务 + 变更事件：登记进列表的 payload 在提交**之后**才发 ``library.changed``，回滚则不发。
+
+        事件只是刷新提示（可能丢），``parent_path`` / ``old_parent_path`` 都是虚拟路径，与前端文件夹缓存键一致。
+        """
+        changes: list[dict[str, Any]] = []
+        with self.db.transaction() as conn:
+            yield conn, changes
+        for data in changes:
+            safe_publish("library.changed", data=data)
+
+    @staticmethod
+    def _change(file_id: int, parent_path: str, old_parent_path: Optional[str] = None) -> dict[str, Any]:
+        return {"file_id": int(file_id), "parent_path": parent_path, "old_parent_path": old_parent_path}
+
     # ── 挂载根 ────────────────────────────────────────────────────────────────
 
     @staticmethod
@@ -213,7 +268,7 @@ class LibraryService:
         if not os.path.isdir(row["abs_path"]):
             if row["status"] != "unavailable":
                 self.repo.update_mount(conn, int(row["id"]), status="unavailable")
-            raise LibraryError("E_INVALID_STATE", f"mount {ref} is unavailable", hint="外置卷拔了 / 目录被移走；树里灰显，行不删")
+            raise LibraryError("E_INVALID_STATE", f"mount {ref} is unavailable", hint="外置卷拔了 / 目录被移走；树里灰显，行不删", reason="mount_unavailable")
         if row["status"] == "unavailable":
             self.repo.update_mount(conn, int(row["id"]), status="ok")
         return self._mount_from_row(row)
@@ -256,44 +311,47 @@ class LibraryService:
             raise LibraryError("E_INVALID_ARG", f"invalid mode: {mode}")
         real = os.path.realpath(os.path.expanduser(str(abs_path)))
         if not os.path.isdir(real):
-            raise LibraryError("E_INVALID_ARG", "mount path is not a directory")
+            raise LibraryError("E_INVALID_ARG", "mount path is not a directory", reason="mount_rejected")
         home = os.path.realpath(os.path.expanduser("~"))
         rejected = {"/", home, self.root_path, os.path.dirname(self.root_path)}
         rejected.update(os.path.join(home, d) for d in _MOUNT_REJECT_HOME_SUBDIRS)
         if real in rejected:
-            raise LibraryError("E_INVALID_ARG", "this directory cannot be mounted", hint="拒挂 / 、~ 本身、~/Library、DATA_ROOT")
+            raise LibraryError("E_INVALID_ARG", "this directory cannot be mounted", hint="拒挂 / 、~ 本身、~/Library、DATA_ROOT", reason="mount_rejected")
         label = _nfc(label or os.path.basename(real)).strip()
         if not label or "/" in label or label.startswith("@"):
-            raise LibraryError("E_INVALID_ARG", "invalid mount label")
+            raise LibraryError("E_INVALID_ARG", "invalid mount label", reason="label_invalid")
         file_count = self._count_files_on_disk(real)
         if file_count > MOUNT_MAX_FILES:
             raise LibraryError(
                 "E_INVALID_ARG",
                 f"directory has {file_count} files (limit {MOUNT_MAX_FILES})",
                 hint="选一个更小的文件夹",
+                reason="mount_too_many",
+                data={"file_count": file_count},
             )
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             for other in self.repo.list_mounts(conn):
                 op = str(other["abs_path"])
                 if real == op or real.startswith(op + os.sep) or op.startswith(real + os.sep):
-                    raise LibraryError("E_INVALID_STATE", f"overlaps mount @{other['label']}")
+                    raise LibraryError("E_INVALID_STATE", f"overlaps mount @{other['label']}", reason="mount_overlaps", data={"label": str(other["label"])})
             existing = self.repo.get_mount_by_path(conn, real)
             if existing is not None:  # unmounted 行重新挂同一路径：复用行（文件 id 因此不变）
                 if self.repo.get_mount_by_label(conn, label) not in (None, existing):
-                    raise LibraryError("E_INVALID_STATE", f"label @{label} already in use")
+                    raise LibraryError("E_INVALID_STATE", f"label @{label} already in use", reason="label_taken")
                 self.repo.update_mount(conn, int(existing["id"]), label=label, mode=mode, status="ok")
                 mount_id = int(existing["id"])
             else:
                 if self.repo.get_mount_by_label(conn, label) is not None:
-                    raise LibraryError("E_INVALID_STATE", f"label @{label} already in use")
+                    raise LibraryError("E_INVALID_STATE", f"label @{label} already in use", reason="label_taken")
                 mount_id = self.repo.insert_mount(conn, label=label, abs_path=real, mode=mode, added_at=time.time())
             mount = self._mount_from_row(self.repo.get_mount(conn, mount_id))
             self._rescan_mount(conn, mount)
+            changes.append({"mount_id": mount_id})
             return self._mount_dict(conn, self.repo.get_mount(conn, mount_id))
 
     def remove_mount(self, mount_id: int) -> dict[str, Any]:
         """卸载：挂载行标 ``unmounted``、其下文件行标 ``missing``、清文本 / FTS / 向量；不删行、不动磁盘。"""
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self.repo.get_mount(conn, int(mount_id))
             if row is None or row["status"] == "unmounted":
                 raise LibraryError("E_NOT_FOUND", f"mount {mount_id} not found")
@@ -303,10 +361,11 @@ class LibraryService:
                 self.repo.delete_chunks(conn, file_id=int(f["id"]))
                 self.repo.update_file(conn, int(f["id"]), status="missing", text_status=None, updated_at=now)
             self.repo.update_mount(conn, int(mount_id), status="unmounted")
+            changes.append({"mount_id": int(mount_id)})
             return self._mount_dict(conn, self.repo.get_mount(conn, int(mount_id)))
 
     def patch_mount(self, mount_id: int, *, label: Optional[str] = None, mode: Optional[str] = None) -> dict[str, Any]:
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self.repo.get_mount(conn, int(mount_id))
             if row is None or row["status"] == "unmounted":
                 raise LibraryError("E_NOT_FOUND", f"mount {mount_id} not found")
@@ -314,16 +373,17 @@ class LibraryService:
             if label is not None:
                 label = _nfc(label).strip()
                 if not label or "/" in label or label.startswith("@"):
-                    raise LibraryError("E_INVALID_ARG", "invalid mount label")
+                    raise LibraryError("E_INVALID_ARG", "invalid mount label", reason="label_invalid")
                 other = self.repo.get_mount_by_label(conn, label)
                 if other is not None and int(other["id"]) != int(mount_id):
-                    raise LibraryError("E_INVALID_STATE", f"label @{label} already in use")
+                    raise LibraryError("E_INVALID_STATE", f"label @{label} already in use", reason="label_taken")
                 fields["label"] = label
             if mode is not None:
                 if mode not in MOUNT_MODES:
                     raise LibraryError("E_INVALID_ARG", f"invalid mode: {mode}")
                 fields["mode"] = mode
             self.repo.update_mount(conn, int(mount_id), **fields)
+            changes.append({"mount_id": int(mount_id)})
             return self._mount_dict(conn, self.repo.get_mount(conn, int(mount_id)))
 
     # ── 读面 ──────────────────────────────────────────────────────────────────
@@ -589,7 +649,8 @@ class LibraryService:
         """元数据 + 文本类正文 + ``content_hash``；打开即对账。
 
         ``content`` 只给文本类且文件 ≤ READ_TOOL_MAX_BYTES；``max_bytes``（gateway 读工具下推的天花板）
-        再往下截，截了 ``truncated: true``。
+        再往下截，截了 ``truncated: true``。``is_utf8=False`` = 编码不是 UTF-8，正文里有替换符，
+        只能看、不能写回；没读正文时为 None。
         """
         with self.db.transaction() as conn:
             row = self._require_file(conn, file_id)
@@ -597,8 +658,11 @@ class LibraryService:
             out = self._file_dict(row, self._mount_by_id_lenient(conn, int(row["mount_id"])))
             out["content"] = None
             out["truncated"] = False
+            out["is_utf8"] = None
             if row["status"] == "present" and row["kind"] in TEXT_KINDS and int(row["size_bytes"] or 0) <= READ_TOOL_MAX_BYTES:
-                text = self._read_bytes(self._resolve_row(conn, row)).decode("utf-8", errors="replace")
+                raw = self._read_bytes(self._resolve_row(conn, row))
+                out["is_utf8"] = _is_utf8(raw)
+                text = _decode_text(raw)
                 if max_bytes is not None:
                     text, out["truncated"] = _cap_text(text, max_bytes)
                 out["content"] = text
@@ -1230,7 +1294,7 @@ class LibraryService:
             row = self.repo.get_history(conn, int(history_id))
             if row is None or int(row["file_id"]) != int(file_id):
                 raise LibraryError("E_NOT_FOUND", f"history {history_id} not found for file {file_id}")
-            return dict(row)
+            return {**row, "content_snapshot": str(row["content_snapshot"]).removeprefix("\ufeff")}
         finally:
             conn.close()
 
@@ -1240,7 +1304,7 @@ class LibraryService:
         top = rel_path.split("/")[0] if rel_path else ""
         if not mount.is_external:
             if top == PROJECTION_SLUG:
-                raise LibraryError("E_AUTH_FAILED", "mail-attachments projection is read-only", hint="用「另存到资料库」复制一份")
+                raise LibraryError("E_AUTH_FAILED", "mail-attachments projection is read-only", hint="用「存到资料库」复制一份")
             if top == TRASH_SLUG:
                 raise LibraryError("E_AUTH_FAILED", ".trash is managed by the service")
             if top not in ROOT_WRITABLE_TOP:
@@ -1250,17 +1314,34 @@ class LibraryService:
             if actor.kind == "main_agent" and top not in (AGENT_DOCS_SLUG, "my-docs"):
                 raise LibraryError("E_AUTH_FAILED", f"main agent may only write under {AGENT_DOCS_SLUG}/ or my-docs/")
         elif mount.mode != "rw":
-            raise LibraryError("E_AUTH_FAILED", f"mount @{mount.label} is read-only")
+            raise LibraryError("E_AUTH_FAILED", f"mount @{mount.label} is read-only", reason="read_only")
         if actor.is_agent and check_ext:
             ext = Path(rel_path).suffix.lower()
             if ext not in WRITE_EXT_ALLOWLIST:
                 raise LibraryError("E_AUTH_FAILED", f"agents may only write {', '.join(WRITE_EXT_ALLOWLIST)} files")
 
     @staticmethod
+    def _is_occupied(resolved: ResolvedPath, row: Optional[dict[str, Any]]) -> bool:
+        return os.path.lexists(resolved.abs_path) or (row is not None and row["status"] != "missing")
+
+    def _dedupe_target(self, conn, wanted: ResolvedPath) -> ResolvedPath:
+        """同名冲突加 _1 _2 后缀（与 AttachmentStore.save 的 dedup 同款）。"""
+        stem, suffix = os.path.splitext(wanted.filename)
+        stem = stem[:180]  # 落名时最长截到 200 字符，序号被截掉就永远找不到空位
+        resolved = wanted
+        counter = 1
+        while self._is_occupied(resolved, self.repo.get_file_by_key(conn, resolved.mount.id, resolved.rel_key)):
+            alt = f"{stem}_{counter}{suffix}"
+            rel = f"{wanted.parent_path}/{alt}" if wanted.parent_path else alt
+            resolved = self._resolve_virtual(conn, P.join_virtual(wanted.mount, rel), for_write=True)
+            counter += 1
+        return resolved
+
+    @staticmethod
     def _check_size(nbytes: int, actor: Actor) -> None:
         cap = TEXT_WRITE_MAX_BYTES if actor.is_agent else UPLOAD_MAX_BYTES
         if nbytes > cap:
-            raise LibraryError("E_INVALID_ARG", f"content too large ({nbytes} > {cap} bytes)")
+            raise LibraryError("E_INVALID_ARG", f"content too large ({nbytes} > {cap} bytes)", reason="too_large")
 
     def create_file(
         self,
@@ -1271,22 +1352,27 @@ class LibraryService:
         source: str = "user",
         source_ref: Optional[str] = None,
         change_note: Optional[str] = None,
+        on_conflict: str = "fail",
     ) -> dict[str, Any]:
-        """新建（``expected_hash=None`` 语义）：路径已存在 → 409 ``E_VERSION_CONFLICT``。"""
+        """新建（``expected_hash=None`` 语义）：路径已存在 → 409 ``E_VERSION_CONFLICT``；
+        ``on_conflict='rename'`` 则改存为 ``名字_1``，返回体里的 ``filename`` 是实际落地的名字。"""
         self._check_size(len(content), actor)
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             resolved = self._resolve_virtual(conn, path, for_write=True)
             if not resolved.filename:
                 raise LibraryError("E_INVALID_ARG", "path must name a file")
             self._assert_writable(resolved.mount, resolved.rel_path, actor)
+            if on_conflict == "rename":
+                resolved = self._dedupe_target(conn, resolved)
             existing = self.repo.get_file_by_key(conn, resolved.mount.id, resolved.rel_key)
-            if (existing is not None and existing["status"] != "missing") or os.path.lexists(resolved.abs_path):
-                raise LibraryError("E_VERSION_CONFLICT", f"already exists: {resolved.virtual_path}", hint="覆写请带 expected_hash")
+            if self._is_occupied(resolved, existing):
+                raise LibraryError("E_VERSION_CONFLICT", f"already exists: {resolved.virtual_path}", hint="覆写请带 expected_hash", reason="name_taken")
             self._write_bytes(resolved, content, "create_new")
             file_id = self._register(conn, resolved, existing, content=content, source=source, source_ref=source_ref, created_by=actor.changed_by)
             row = self.repo.get_file(conn, file_id)
             if row["kind"] in TEXT_KINDS:
                 self._record_history(conn, row, old_hash=None, content=content, actor=actor, change_note=change_note)
+            changes.append(self._change(file_id, P.join_virtual(resolved.mount, resolved.parent_path)))
             return self._file_dict(row, resolved.mount)
 
     def write_file(
@@ -1303,26 +1389,34 @@ class LibraryService:
 
         超过 ``READ_TOOL_MAX_BYTES`` 的文件，``file()`` 只给 hash、不给正文，调用方手里不可能有原文 ——
         hash 对得上也拒绝，否则会用残缺的内容盖掉整份文件。``from_snapshot``（回滚）除外。
+
+        不是 UTF-8 的文件一律拒绝，回滚也不例外：它现在的内容没有进历史，盖掉就找不回来。先于 hash 判断，
+        免得冲突响应把缺损的正文带给调用方去合并。原文带 BOM 而 ``content`` 没有时补回来（读接口去掉了它）；
+        回滚要精确还原当时的字节，不补。
         """
         data = content.encode("utf-8")
         self._check_size(len(data), actor)
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self._require_file(conn, file_id)
             if row["status"] != "present":
-                raise LibraryError("E_INVALID_STATE", f"file {file_id} is {row['status']}")
+                raise LibraryError("E_INVALID_STATE", f"file {file_id} is {row['status']}", reason="file_missing")
             if row["kind"] not in TEXT_KINDS:
                 raise LibraryError("E_INVALID_ARG", "only text files can be written through the editor")
             resolved = self._resolve_row(conn, row)
             self._assert_writable(resolved.mount, resolved.rel_path, actor)
             row = self._reconcile_file(conn, row)
             current_hash = row["content_hash"]
+            current = self._read_bytes(resolved)
+            if not _is_utf8(current):
+                raise _not_utf8_error(file_id)
+            if current.startswith(codecs.BOM_UTF8) and not from_snapshot and not data.startswith(codecs.BOM_UTF8):
+                data = codecs.BOM_UTF8 + data
             if expected_hash is None or expected_hash != current_hash:
-                current_text = self._read_bytes(resolved).decode("utf-8", errors="replace")
                 raise LibraryError(
                     "E_VERSION_CONFLICT",
                     "file changed since it was read" if expected_hash else "file already exists",
                     hint="按返回的 content_hash / content 合并后重试一次",
-                    data={"content_hash": current_hash, "content": current_text},
+                    data={"content_hash": current_hash, "content": _decode_text(current)},
                 )
             new_hash = _sha256(data)
             if new_hash == current_hash:
@@ -1332,43 +1426,51 @@ class LibraryService:
                     "E_INVALID_STATE",
                     f"file {file_id} is too large to overwrite ({row['size_bytes']} > {READ_TOOL_MAX_BYTES} bytes)",
                     hint="文件太大，读不出完整正文，不能整体覆写；只能追加，或用其他应用编辑",
+                    reason="too_large",
                 )
             self._write_bytes(resolved, data, "overwrite")
             self._after_write(conn, row, data, new_hash)
+            changes.append(self._change(file_id, P.join_virtual(resolved.mount, resolved.parent_path)))
             self._record_history(conn, row, old_hash=current_hash, content=data, actor=actor, change_note=change_note)
             return self._file_dict(self.repo.get_file(conn, int(file_id)), resolved.mount)
 
     def append_file(self, file_id: int, content: str, *, actor: Actor = USER, change_note: Optional[str] = None) -> dict[str, Any]:
         """只追加（加性，冲突面为零）；历史快照仍是追加后的全文。"""
         data = content.encode("utf-8")
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self._require_file(conn, file_id)
             if row["status"] != "present":
-                raise LibraryError("E_INVALID_STATE", f"file {file_id} is {row['status']}")
+                raise LibraryError("E_INVALID_STATE", f"file {file_id} is {row['status']}", reason="file_missing")
             if row["kind"] not in TEXT_KINDS:
                 raise LibraryError("E_INVALID_ARG", "only text files can be appended")
             resolved = self._resolve_row(conn, row)
             self._assert_writable(resolved.mount, resolved.rel_path, actor)
             row = self._reconcile_file(conn, row)
+            if not _is_utf8(self._read_bytes(resolved)):
+                raise _not_utf8_error(file_id)
             self._check_size(len(data) + int(row["size_bytes"] or 0), actor)
             old_hash = row["content_hash"]
             self._write_bytes(resolved, data, "append")
             full = self._read_bytes(resolved)
             new_hash = _sha256(full)
             self._after_write(conn, row, full, new_hash)
+            changes.append(self._change(file_id, P.join_virtual(resolved.mount, resolved.parent_path)))
             self._record_history(conn, row, old_hash=old_hash, content=full, actor=actor, change_note=change_note)
             return self._file_dict(self.repo.get_file(conn, int(file_id)), resolved.mount)
 
-    def move_file(self, file_id: int, target_path: str, *, actor: Actor = USER) -> dict[str, Any]:
-        """``target_path`` = 新的完整虚拟路径；指向已有目录时保留文件名移进去。目标被占 → 409。"""
-        with self.db.transaction() as conn:
+    def move_file(self, file_id: int, target_path: str, *, actor: Actor = USER, exact: bool = False) -> dict[str, Any]:
+        """``target_path`` = 新的完整虚拟路径；指向已有目录时保留文件名移进去。目标被占 → 409。
+
+        ``exact``（改名）：目标就是最终路径，同名文件夹算被占，不移进去。
+        """
+        with self._changing() as (conn, changes):
             row = self._require_file(conn, file_id)
             if row["status"] != "present":
-                raise LibraryError("E_INVALID_STATE", f"file {file_id} is {row['status']}")
+                raise LibraryError("E_INVALID_STATE", f"file {file_id} is {row['status']}", reason="file_missing")
             src = self._resolve_row(conn, row)
             self._assert_writable(src.mount, src.rel_path, actor, check_ext=False)
             probe = self._resolve_virtual(conn, target_path)
-            if os.path.isdir(probe.abs_path):
+            if not exact and os.path.isdir(probe.abs_path):
                 target_path = P.join_virtual(probe.mount, f"{probe.rel_path}/{row['filename']}" if probe.rel_path else str(row["filename"]))
             dst = self._resolve_virtual(conn, target_path, for_write=True)
             if not dst.filename:
@@ -1381,20 +1483,30 @@ class LibraryService:
             if (occupied is not None and not same_row and occupied["status"] != "missing") or (
                 os.path.lexists(dst.abs_path) and not (same_row and os.path.samefile(src.abs_path, dst.abs_path))
             ):
-                raise LibraryError("E_INVALID_STATE", f"target already exists: {dst.virtual_path}")
+                raise LibraryError("E_INVALID_STATE", f"target already exists: {dst.virtual_path}", reason="name_taken")
             if occupied is not None and not same_row:  # missing 行占着 key：让位（其 id 已悬空于磁盘）
                 self.repo.delete_file(conn, int(occupied["id"]))
             os.makedirs(os.path.dirname(dst.abs_path), exist_ok=True)
             shutil.move(src.abs_path, dst.abs_path)
+            fields: dict[str, Any] = {}
+            kind = kind_for_filename(dst.filename)
+            if kind != row["kind"]:
+                fields = {"kind": kind, "text_status": initial_text_status(kind)}
+                self.repo.delete_text(conn, int(file_id))
+            elif dst.filename != row["filename"]:
+                self.repo.rename_text(conn, int(file_id), dst.filename)
             self.repo.update_file(
                 conn, int(file_id), mount_id=dst.mount.id, rel_path=dst.rel_path, rel_key=dst.rel_key,
-                parent_path=dst.parent_path, filename=dst.filename, updated_at=time.time(),
+                parent_path=dst.parent_path, filename=dst.filename, updated_at=time.time(), **fields,
             )
+            changes.append(self._change(
+                file_id, P.join_virtual(dst.mount, dst.parent_path), P.join_virtual(src.mount, src.parent_path),
+            ))
             return self._file_dict(self.repo.get_file(conn, int(file_id)), dst.mount)
 
     def trash_file(self, file_id: int, *, actor: Actor = USER) -> dict[str, Any]:
         """软删：搬到 ``.trash/{id}/{filename}``；``parent_path`` 保留原文件夹供 restore。挂载区拒（走系统废纸篓）。"""
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self._require_file(conn, file_id)
             if row["status"] == "trashed":
                 return self._file_dict(row, self.root)
@@ -1410,12 +1522,13 @@ class LibraryService:
             self.repo.update_file(
                 conn, int(file_id), rel_path=trash_rel, rel_key=P.rel_key_of(trash_rel), status="trashed", updated_at=time.time(),
             )
+            changes.append(self._change(file_id, TRASH_SLUG, str(row["parent_path"])))
             out = self._file_dict(self.repo.get_file(conn, int(file_id)), self.root)
         self.sweep_trash()
         return out
 
     def restore_file(self, file_id: int) -> dict[str, Any]:
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self._require_file(conn, file_id)
             if row["status"] != "trashed":
                 raise LibraryError("E_INVALID_STATE", f"file {file_id} is not in trash")
@@ -1423,7 +1536,7 @@ class LibraryService:
             dst = self._resolve_virtual(conn, original, for_write=True)
             occupied = self.repo.get_file_by_key(conn, 0, dst.rel_key)
             if (occupied is not None and occupied["status"] != "missing") or os.path.lexists(dst.abs_path):
-                raise LibraryError("E_INVALID_STATE", f"original path is occupied: {original}", hint="先把占位的文件移走")
+                raise LibraryError("E_INVALID_STATE", f"original path is occupied: {original}", hint="先把占位的文件移走", reason="restore_occupied")
             if occupied is not None:
                 self.repo.delete_file(conn, int(occupied["id"]))
             src_abs = os.path.join(self.root_path, *str(row["rel_path"]).split("/"))
@@ -1437,16 +1550,18 @@ class LibraryService:
             self.repo.update_file(
                 conn, int(file_id), rel_path=dst.rel_path, rel_key=dst.rel_key, status=status, updated_at=time.time(),
             )
+            changes.append(self._change(file_id, dst.parent_path, TRASH_SLUG))
             return self._file_dict(self.repo.get_file(conn, int(file_id)), self.root)
 
     def purge_file(self, file_id: int) -> dict[str, Any]:
         """立即永久删除（F11）：只对 ``trashed`` 行；真删文件 + 删行（历史 / 文本 / FTS 一并清）。"""
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             row = self._require_file(conn, file_id)
             if row["status"] != "trashed":
                 raise LibraryError("E_INVALID_STATE", "only trashed files can be purged", hint="先删除进废纸篓")
             shutil.rmtree(os.path.join(self.root_path, TRASH_SLUG, str(int(file_id))), ignore_errors=True)
             self.repo.delete_file(conn, int(file_id))
+            changes.append(self._change(file_id, TRASH_SLUG))
             return {"id": int(file_id), "purged": True}
 
     def sweep_trash(self, ttl_seconds: int = TRASH_TTL_DAYS * 86400) -> int:
@@ -1485,8 +1600,14 @@ class LibraryService:
             conn.close()
         if hist is None or int(hist["file_id"]) != int(file_id):
             raise LibraryError("E_NOT_FOUND", f"history {history_id} not found for file {file_id}")
+        snapshot = str(hist["content_snapshot"])
+        if _sha256(snapshot.encode("utf-8")) != hist["new_hash"]:
+            raise LibraryError(
+                "E_INVALID_STATE", f"history {history_id} does not match the bytes it was taken from",
+                hint="这条快照是从非 UTF-8 文件转出来的，内容有缺损", reason="snapshot_damaged",
+            )
         return self.write_file(
-            file_id, str(hist["content_snapshot"]), expected_hash=row["content_hash"], actor=actor,
+            file_id, snapshot, expected_hash=row["content_hash"], actor=actor,
             change_note=f"rollback to #{int(history_id)}", from_snapshot=True,
         )
 
@@ -1505,28 +1626,20 @@ class LibraryService:
         ``src_path`` 由调用方经 ``attachment.py::_resolve_guarded_path`` 钉在附件存储根内后传入。
         ``text`` = ``{text_content, extractor, truncated}``（``email_attachment_text`` 的 extracted 行）或 None。
         """
-        with self.db.transaction() as conn:
+        with self._changing() as (conn, changes):
             folder = self._resolve_virtual(conn, target_folder)
             self._assert_writable(folder.mount, folder.rel_path, actor, check_ext=False)
             if not os.path.isdir(folder.abs_path):
                 raise LibraryError("E_NOT_FOUND", f"folder not found: {target_folder}")
             base = folder.rel_path
             resolved = self._resolve_virtual(conn, P.join_virtual(folder.mount, f"{base}/{filename}" if base else filename), for_write=True)
-            stem, suffix = os.path.splitext(resolved.filename)
-            counter = 1
-            while True:  # 同名冲突加 _1 _2 后缀（与 AttachmentStore.save 的 dedup 同款）
-                occupied = self.repo.get_file_by_key(conn, resolved.mount.id, resolved.rel_key)
-                if not os.path.lexists(resolved.abs_path) and (occupied is None or occupied["status"] == "missing"):
-                    break
-                alt = f"{stem}_{counter}{suffix}"
-                resolved = self._resolve_virtual(conn, P.join_virtual(folder.mount, f"{base}/{alt}" if base else alt), for_write=True)
-                counter += 1
+            resolved = self._dedupe_target(conn, resolved)
             try:
                 size = os.stat(src_path).st_size
             except OSError as exc:
                 raise LibraryError("E_NOT_FOUND", "attachment file missing on disk") from exc
             if size > UPLOAD_MAX_BYTES:
-                raise LibraryError("E_INVALID_ARG", f"attachment too large ({size} > {UPLOAD_MAX_BYTES} bytes)")
+                raise LibraryError("E_INVALID_ARG", f"attachment too large ({size} > {UPLOAD_MAX_BYTES} bytes)", reason="too_large")
             os.makedirs(os.path.dirname(resolved.abs_path), exist_ok=True)
             shutil.copyfile(src_path, resolved.abs_path)
             content = self._read_bytes(resolved)
@@ -1541,6 +1654,7 @@ class LibraryService:
                     truncated=bool(text.get("truncated")),
                 )
                 self.repo.update_file(conn, file_id, text_status="extracted", updated_at=time.time())
+            changes.append(self._change(file_id, P.join_virtual(resolved.mount, resolved.parent_path)))
             return self._file_dict(self.repo.get_file(conn, file_id), resolved.mount)
 
     def rescan(self, mount_id: Optional[int] = None) -> dict[str, Any]:
@@ -1734,10 +1848,11 @@ class LibraryService:
                 and row["kind"] in TEXT_KINDS
                 and isinstance(data, bytes)
                 and len(data) <= TEXT_WRITE_MAX_BYTES
+                and _is_utf8(data)
             ):
                 self.repo.insert_history(
                     conn, file_id=int(row["id"]), old_hash=row["content_hash"], new_hash=new_hash,
-                    content_snapshot=data.decode("utf-8", errors="replace"), changed_by="external",
+                    content_snapshot=data.decode("utf-8"), changed_by="external",
                     change_note=None, created_at=time.time(),
                 )
                 self.repo.prune_history(conn, int(row["id"]))
@@ -1793,9 +1908,11 @@ class LibraryService:
         self.repo.update_file(conn, int(row["id"]), **fields)
 
     def _record_history(self, conn, row: dict[str, Any], *, old_hash: Optional[str], content: bytes, actor: Actor, change_note: Optional[str]) -> None:
+        if not _is_utf8(content):  # 有损的快照回滚时会写坏文件，宁可不记
+            return
         self.repo.insert_history(
             conn, file_id=int(row["id"]), old_hash=old_hash, new_hash=_sha256(content),
-            content_snapshot=content.decode("utf-8", errors="replace"), changed_by=actor.changed_by,
+            content_snapshot=content.decode("utf-8"), changed_by=actor.changed_by,
             change_note=change_note, session_id=actor.session_id, message_id=actor.message_id, created_at=time.time(),
         )
         self.repo.prune_history(conn, int(row["id"]))
@@ -1836,7 +1953,7 @@ class LibraryService:
             "mount_id": int(row["mount_id"]),
             "path": P.join_virtual(mount, str(row["rel_path"])),
             "rel_path": row["rel_path"],
-            "parent_path": row["parent_path"],
+            "parent_path": P.join_virtual(mount, str(row["parent_path"])),
             "filename": row["filename"],
             "kind": row["kind"],
             "mime": _mime(str(row["filename"])),

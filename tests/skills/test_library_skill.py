@@ -159,3 +159,9 @@ def test_list_symlink_into_trash_rejected(env):
 def test_library_tools_run_off_the_event_loop():
     # 搜索可能首次加载语义模型、读 pending 文件会就地抽取（含 OCR）——不放线程池就卡住整个 serve-api。
     assert all(tool.blocking for tool in library_skill.build_skill().tools)
+
+
+def test_read_warns_when_file_is_not_utf8(env):
+    f = env.svc.create_file("my-docs/old.txt", "旧合同".encode("gbk"))
+    assert "not UTF-8" in _call("library_read", env.ctx, file_id=int(f["id"]))["hint"]
+    assert _call("library_read", env.ctx, file_id=env.keep)["hint"] is None

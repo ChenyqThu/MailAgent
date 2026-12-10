@@ -5,11 +5,14 @@ import type { TFunction } from 'i18next'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { pickIconTone, type IconTone } from '@shared/components/email/attachmentPreview'
+import { describeError } from '@shared/lib/describeError'
 import {
+  ERROR_REASONS,
   PROJECTION_SLUG,
   RESOURCE_KEY_PREFIX,
   TRASH_SLUG,
   TRASH_TTL_DAYS,
+  type LibraryErrorReason,
   type LibrarySource
 } from '@shared/libraryConstants'
 import { MOUNTS_GROUP_PATH } from './tree'
@@ -54,6 +57,14 @@ export function libraryIconTone(
 export function displayName(file: Pick<LibraryFile, 'filename' | 'kind' | 'title'>): string {
   const title = file.title?.trim()
   return file.kind === 'markdown' && title ? title : file.filename
+}
+
+/** 主文件名与扩展名（带点）。`.env` 这类只有一段的算没有扩展名。 */
+export function splitFilename(filename: string): { stem: string; ext: string } {
+  const dot = filename.lastIndexOf('.')
+  return dot > 0
+    ? { stem: filename.slice(0, dot), ext: filename.slice(dot) }
+    : { stem: filename, ext: '' }
 }
 
 /** 预览协议用的虚拟路径：投影行没有磁盘路径，走 `mail-attachments/<attachment_id>/<文件名>`
@@ -255,6 +266,54 @@ export function pathLabels(path: string, t: TFunction): string[] {
 /** 给人看的路径：`my-docs/合同` → 「我的文档 / 合同」。 */
 export function displayPath(path: string, t: TFunction): string {
   return pathLabels(path, t).join(' / ')
+}
+
+const ERROR_TEXT_KEY: Record<LibraryErrorReason, string> = {
+  mount_rejected: 'library.error.mountRejected',
+  mount_too_many: 'library.mount.tooMany',
+  mount_overlaps: 'library.error.mountOverlaps',
+  mount_unavailable: 'library.error.mountUnavailable',
+  label_invalid: 'library.error.labelInvalid',
+  label_taken: 'library.error.labelTaken',
+  name_taken: 'library.error.targetExists',
+  restore_occupied: 'library.error.restoreOccupied',
+  read_only: 'library.error.readOnly',
+  file_missing: 'library.error.fileMissing',
+  too_large: 'library.error.tooLarge',
+  not_utf8: 'library.error.notUtf8',
+  snapshot_damaged: 'library.error.snapshotDamaged'
+}
+
+/** 服务端给的具体原因（错误信封 `data.reason`）；没有或不认识时是 null。 */
+export function libraryErrorReason(err: unknown): LibraryErrorReason | null {
+  const reason = (err as { data?: { reason?: unknown } | null } | null)?.data?.reason
+  return ERROR_REASONS.find((known) => known === reason) ?? null
+}
+
+/** 资料库操作失败的原因和下一步。先看服务端给的具体原因，再按错误码说。原始报错不进这句话，
+ *  用 `toastFailure` / `QueryErrorState` 提示时在「复制详情」里。 */
+export function libraryErrorText(err: unknown, t: TFunction): string {
+  const reason = libraryErrorReason(err)
+  if (reason !== null) {
+    const { file_count: n, label } = (err as { data: { file_count?: number; label?: string } }).data
+    return t(ERROR_TEXT_KEY[reason], { n, label })
+  }
+  // 桌面端 IPC 的失败结果是普通对象，不是 Error，所以直接取 code。
+  const { code, httpStatus } = (err ?? {}) as { code?: unknown; httpStatus?: unknown }
+  // 「现在的状态下做不了」也是 HTTP 409，describeError 会把它说成「内容已在别处被修改」。
+  if (code === 'E_INVALID_STATE') return t('library.toast.actionFailed')
+  // 资料库用它拒绝不该碰的名字和位置，describeError 会让用户去检查账户。401 才是登录问题。
+  if (code === 'E_AUTH_FAILED' && httpStatus !== 401) return t('library.error.notAllowed')
+  return describeError(err, t).message
+}
+
+/** 谁写的文件（`created_by` / `changed_by`）。只有自定义 Agent 要按 id 去查名字，见
+ *  `parts.tsx::ActorName`，这里查不到就返回 null。 */
+export function knownActorLabel(who: string, t: TFunction): string | null {
+  if (who === 'user') return t('library.history.changedByUser')
+  if (who === 'external') return t('library.history.changedByExternal')
+  if (who === 'main_agent') return t('library.common.actorMainAgent')
+  return null
 }
 
 /** 已移到废纸篓、还在撤销窗口里的文件（`deferCommit` 的隐藏范围）。 */

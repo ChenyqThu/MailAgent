@@ -57,6 +57,7 @@ class LibraryFileItemDto(BaseModel):
     updated_at: Optional[float] = None
     content: Optional[str] = None
     truncated: Optional[bool] = None
+    is_utf8: Optional[bool] = None
     is_projection: Optional[bool] = None
 
 

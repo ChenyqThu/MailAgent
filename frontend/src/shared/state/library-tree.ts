@@ -3,7 +3,7 @@
 // 「按域缺省」= 这些是资料库这一个域自己的偏好，与邮件 / 事项的列表视图互不相干，
 // 因此单独一把 localStorage key、单独一份缺省值，不去挤别的域的 store。
 //
-// 持久化：展开态 / 当前文件夹 / 视图 / 排序（回到这个域时还在原地）。
+// 持久化：展开态 / 当前文件夹 / 视图 / 排序 / 上次存到哪（回到这个域时还在原地）。
 // **不**持久化 `selectedFileId` —— 文件可能已被删/移走，冷启第一帧就撞 missing 态没意义；
 // 重新打开某个文件是深链（`/library?file={id}`）的事。
 //
@@ -42,6 +42,7 @@ interface Persisted {
   view: LibraryFolderView
   sortKey: LibrarySortKey
   sortDir: LibrarySortDir
+  lastKeepFolder: string | null
 }
 
 function fallback(): Persisted {
@@ -50,7 +51,8 @@ function fallback(): Persisted {
     selectedPath: DEFAULT_SELECTED_PATH,
     view: 'grid',
     sortKey: 'date',
-    sortDir: 'desc'
+    sortDir: 'desc',
+    lastKeepFolder: null
   }
 }
 
@@ -74,7 +76,8 @@ function readPersisted(): Persisted {
       selectedPath: typeof rec.selectedPath === 'string' ? rec.selectedPath : null,
       view: pick(rec.view, VIEWS, dflt.view),
       sortKey: pick(rec.sortKey, SORT_KEYS, dflt.sortKey),
-      sortDir: pick(rec.sortDir, SORT_DIRS, dflt.sortDir)
+      sortDir: pick(rec.sortDir, SORT_DIRS, dflt.sortDir),
+      lastKeepFolder: typeof rec.lastKeepFolder === 'string' ? rec.lastKeepFolder : null
     }
   } catch {
     return dflt
@@ -89,7 +92,8 @@ function writePersisted(state: LibraryTreeState): void {
       selectedPath: state.selectedPath,
       view: state.view,
       sortKey: state.sortKey,
-      sortDir: state.sortDir
+      sortDir: state.sortDir,
+      lastKeepFolder: state.lastKeepFolder
     }
     window.localStorage.setItem(KEY, JSON.stringify(payload))
   } catch {
@@ -106,6 +110,8 @@ interface LibraryTreeState {
   view: LibraryFolderView
   sortKey: LibrarySortKey
   sortDir: LibrarySortDir
+  /** 上次「存到资料库」选的文件夹，下次默认选它。可能已经不在了，用之前要核对。 */
+  lastKeepFolder: string | null
 }
 
 interface LibraryTreeStore extends LibraryTreeState {
@@ -117,6 +123,7 @@ interface LibraryTreeStore extends LibraryTreeState {
   revealPath(path: string): void
   setView(view: LibraryFolderView): void
   setSort(key: LibrarySortKey, dir?: LibrarySortDir): void
+  setLastKeepFolder(path: string): void
 }
 
 function initialState(): LibraryTreeState {
@@ -127,7 +134,8 @@ function initialState(): LibraryTreeState {
     selectedFileId: null,
     view: persisted.view,
     sortKey: persisted.sortKey,
-    sortDir: persisted.sortDir
+    sortDir: persisted.sortDir,
+    lastKeepFolder: persisted.lastKeepFolder
   }
 }
 
@@ -180,6 +188,11 @@ export const useLibraryTree = create<LibraryTreeStore>((set, get) => ({
           ? 'asc'
           : 'desc')
     set({ sortKey: key, sortDir: next })
+    writePersisted(get())
+  },
+
+  setLastKeepFolder(path) {
+    set({ lastKeepFolder: path })
     writePersisted(get())
   }
 }))

@@ -42,6 +42,7 @@ VOCABULARIES = (
     "GATEWAY_LIBRARY_WRITE_TOOL_NAMES",
     "SEARCH_MODES",
     "SEARCH_LANES",
+    "ERROR_REASONS",
 )
 
 #: 每组词表的成员数下限（canary：解析器退化成「抓到个空数组」时必须红，而不是平凡绿）。
@@ -60,6 +61,7 @@ VOCAB_FLOOR = {
     "GATEWAY_LIBRARY_WRITE_TOOL_NAMES": 4,
     "SEARCH_MODES": 2,
     "SEARCH_LANES": 3,
+    "ERROR_REASONS": 13,
 }
 
 #: 数值上限（两侧同名；TS 侧允许 ``1024 * 1024`` 乘法表达式，Python 侧同样）。

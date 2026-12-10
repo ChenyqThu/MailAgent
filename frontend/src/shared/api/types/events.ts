@@ -47,6 +47,8 @@ export const SSE_EVENT_TYPES = [
   'matter.item.dispatch.changed',
   // 通讯录（R1-3: 扫描 tick / 画像 / 建议采纳）
   'contact.changed',
+  // 资料库：文件或挂载的文件夹有变动，人和 Agent 的写入都发
+  'library.changed',
   // custom agent run 生命周期（R1-5）
   'agent.run.changed',
   // 统一通知中心（08-20）：SSE 只当刷新信号, payload 不含行 id

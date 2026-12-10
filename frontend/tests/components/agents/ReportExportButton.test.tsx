@@ -113,8 +113,10 @@ describe('导出到资料库', () => {
   })
 
   test('非重名的失败照实报错，不退让重试', async () => {
-    const denied = new Error('read-only') as Error & { code: string }
-    denied.code = 'E_AUTH_FAILED'
+    const denied = Object.assign(new Error('read-only'), {
+      code: 'E_AUTH_FAILED',
+      data: { reason: 'read_only' }
+    })
     hoisted.createTextFile.mockRejectedValue(denied)
     render(<ReportExportButton doc={DOC} fallbackTitle="兜底" />)
     fireEvent.click(screen.getByText('导出到资料库'))
@@ -124,6 +126,6 @@ describe('导出到资料库', () => {
     expect(hoisted.createTextFile).toHaveBeenCalledTimes(1)
     const toast = useToastStore.getState().items.at(-1)
     expect(toast?.variant).toBe('error')
-    expect(toast?.detail).toContain('read-only')
+    expect(toast?.detail).toBe('这个文件夹是只读的，里面的文件不能修改。')
   })
 })

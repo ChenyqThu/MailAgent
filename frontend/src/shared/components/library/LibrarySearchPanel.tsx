@@ -40,10 +40,11 @@ import { Button } from '@shared/components/ui/button'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import { shortcutHint } from '@shared/lib/formatShortcut'
+import { qk } from '@shared/lib/queryKeys'
 import type { ShortcutId } from '@shared/keymap'
 import type { LibrarySearchLane } from '@shared/libraryConstants'
 
-import { displayName, fileTimeLabel, libraryIconTone, refKey } from './fileMeta'
+import { displayName, displayPath, fileTimeLabel, libraryIconTone, refKey } from './fileMeta'
 import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
 import { Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
@@ -173,7 +174,9 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
             {hit.size_bytes != null ? ` · ${formatFileSize(hit.size_bytes)}` : ''}
           </span>
         </span>
-        <span className="mt-0.5 block truncate font-mono text-micro text-ink-fg-3">{hit.path}</span>
+        <span className="mt-0.5 block truncate text-micro text-ink-fg-3">
+          {displayPath(hit.path, t)}
+        </span>
         {segments.length > 0 ? (
           <span
             data-testid="library-search-snippet"
@@ -222,7 +225,7 @@ export function LibrarySearchResults({
     api,
     query,
     limit: SEARCH_PAGE_LIMIT,
-    queryKeyPrefix: ['library', 'search']
+    queryKeyPrefix: qk.library.search()
   })
 
   const addressable = useWithoutPendingTrash(

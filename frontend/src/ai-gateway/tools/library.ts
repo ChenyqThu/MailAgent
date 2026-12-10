@@ -74,6 +74,11 @@ const FENCE = 'LIBRARY_FILE'
 /** 文件自己的字节就是正文的 kind（其余一律走 `library_text` 的解析版）。 */
 const TEXT_NATIVE_KINDS = new Set(['markdown', 'text', 'html'])
 
+/** 与对外 MCP 的 `src/skills/builtin/library.py::_NOT_UTF8_HINT` 同文。 */
+const NOT_UTF8_HINT =
+  'This file is not UTF-8 text: undecodable bytes are shown as replacement characters, so this ' +
+  'text is damaged and must not be written back. MailAgent refuses to edit or append to it.'
+
 /** 拿不到正文时给模型的一句解释（服务端给了 `hint` 就用服务端的）。 */
 function textStatusHint(status: string | null, serverHint: string | null): string {
   if (serverHint != null) return serverHint
@@ -299,7 +304,7 @@ export function createLibraryReadTools(
             extractor: 'native',
             truncated: clipped.truncated,
             stale: false,
-            hint: null
+            hint: row.is_utf8 === false ? NOT_UTF8_HINT : null
           }
         }
 
@@ -538,7 +543,7 @@ function isVersionConflict(e: unknown): e is DomainError {
 }
 
 /** A server refusal reaches the model verbatim. normalizeToolError keeps only {code, message}, so
- *  the server's `hint` — the actionable half of a library refusal（「可写顶层：…」/「用另存到资料库
+ *  the server's `hint` — the actionable half of a library refusal（「可写顶层：…」/「用「存到资料库」
  *  复制一份」）— is folded into the message here; code and data are untouched. */
 function surfaced<T>(p: Promise<T>): Promise<T> {
   return p.catch((e: unknown) => {
@@ -611,7 +616,8 @@ export function createLibraryWriteTools(
         'Server-enforced rules (a refusal comes back as an error saying why — do not work around ' +
         'it): custom agents write only under agent-docs/, the main assistant also under my-docs/, ' +
         'both may write inside writable (rw) mounted folders (@label/…); mail-attachments is a ' +
-        `read-only projection; agent-written files must use one of ${EXT_LIST}. Every write is ` +
+        `read-only projection; agent-written files must use one of ${EXT_LIST}; a file that is not ` +
+        'UTF-8 text cannot be appended to or overwritten. Every write is ' +
         'snapshotted in the file history (the user can roll it back). Edit tier.',
       inputSchema: appendSchema,
       risk: 'edit',
@@ -647,7 +653,8 @@ export function createLibraryWriteTools(
         'someone else): merge your change INTO current_content, then call again ONCE with ' +
         'expected_hash = current_hash; if that conflicts too, stop and tell the user. ' +
         'Server-enforced write rules are the same as library_append (custom agents: agent-docs/ ' +
-        'only; main assistant: also my-docs/; rw mounts; mail-attachments read-only). Every write ' +
+        'only; main assistant: also my-docs/; rw mounts; mail-attachments read-only; files that are ' +
+        'not UTF-8 text are refused). Every write ' +
         'is snapshotted in the file history. Edit tier — the user may edit path / content on the ' +
         'approval card.',
       inputSchema: writeSchema,

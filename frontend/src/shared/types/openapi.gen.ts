@@ -4238,6 +4238,7 @@ export interface LibraryFileItemDto {
   updated_at?: number | null
   content?: string | null
   truncated?: boolean | null
+  is_utf8?: boolean | null
   is_projection?: boolean | null
   [k: string]: unknown
 }

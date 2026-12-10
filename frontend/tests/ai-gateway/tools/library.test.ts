@@ -284,6 +284,17 @@ describe('library_read', () => {
     expect(out).not.toHaveProperty('data_url')
   })
 
+  test('正文不是 UTF-8：照常给出文本，但说明它有缺损、不能写回', async () => {
+    const read = async (is_utf8: boolean): Promise<Record<string, unknown>> => {
+      const t = tools(() => okEnvelope({ ...ROW, content: '合同\ufffd', is_utf8 }))
+      return (await runTool(t.library_read, { file_id: 42 })) as Record<string, unknown>
+    }
+    const damaged = await read(false)
+    expect(String(damaged.content)).toContain('合同')
+    expect(String(damaged.hint)).toContain('not UTF-8')
+    expect((await read(true)).hint).toBeNull()
+  })
+
   test('pending extraction: content null, status surfaced, and /text was called (that triggers it)', async () => {
     const seen: string[] = []
     const t = tools((url) => {

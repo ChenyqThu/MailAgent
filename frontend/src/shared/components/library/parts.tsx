@@ -6,9 +6,10 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Info } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
+import { useReportConfig } from '@shared/components/agents/hooks'
 import { cn } from '@shared/lib/cn'
 
-import { sourceTone, trashDaysLeft } from './fileMeta'
+import { knownActorLabel, sourceTone, trashDaysLeft } from './fileMeta'
 
 export type PillTone = 'ink' | 'accent' | 'ok' | 'warn' | 'fail' | 'info' | 'ai'
 
@@ -121,6 +122,20 @@ export function FileStatusPill({
     )
   }
   return null
+}
+
+function CustomAgentName({ agentId }: { agentId: string }): React.ReactElement {
+  const { t } = useTranslation()
+  const { agents } = useReportConfig()
+  const title = agents.find((agent) => agent.id === agentId)?.title.trim()
+  return <>{title ? title : t('library.common.actorAgentFallback')}</>
+}
+
+/** 谁写的文件：你 / 应用之外 / 通用 Agent / 自定义 Agent 的名字；查不到名字就说「AI 助手」。 */
+export function ActorName({ who }: { who: string }): React.ReactElement {
+  const { t } = useTranslation()
+  const known = knownActorLabel(who, t)
+  return known === null ? <CustomAgentName agentId={who} /> : <>{known}</>
 }
 
 export function SourcePill({ file }: { file: Pick<LibraryFile, 'source'> }): React.ReactElement {

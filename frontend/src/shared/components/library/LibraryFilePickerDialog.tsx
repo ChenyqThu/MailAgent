@@ -36,9 +36,16 @@ import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 
-import { displayName, libraryIconTone, refKey, refOf, rootLabelKey } from './fileMeta'
+import {
+  displayName,
+  displayPath,
+  libraryErrorText,
+  libraryIconTone,
+  refKey,
+  refOf,
+  rootLabelKey
+} from './fileMeta'
 import {
   SEARCH_PAGE_LIMIT,
   useLibraryApi,
@@ -88,6 +95,7 @@ function PickRow({
   checked: boolean
   onToggle(): void
 }): ReactElement {
+  const { t } = useTranslation()
   const tone = libraryIconTone(file)
   const Icon = tone.Icon
   return (
@@ -106,9 +114,9 @@ function PickRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-aux text-ink-fg">{displayName(file)}</span>
-        {/* 虚拟路径（不是 rel_path）：搜索结果跨根，同名文件只靠根 slug 才分得开。 */}
-        <span className="mt-0.5 block truncate font-mono text-micro text-ink-fg-3">
-          {file.path}
+        {/* 带上所在的根：搜索结果跨根，同名文件只靠它才分得开。 */}
+        <span className="mt-0.5 block truncate text-micro text-ink-fg-3">
+          {displayPath(file.path, t)}
         </span>
       </span>
     </label>
@@ -136,7 +144,7 @@ function FolderFiles({
     return (
       <Notice tone="fail">
         {t('library.folder.loadFailed')}
-        <span className="ml-1.5 text-ink-fg-3">{errorMessage(pages.error)}</span>
+        <span className="ml-1.5 text-ink-fg-3">{libraryErrorText(pages.error, t)}</span>
       </Notice>
     )
   }
@@ -350,7 +358,7 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
             {t('library.picker.selectedCount', { n: picked.length })}
           </span>
           <Button variant="ghost" className="ml-auto" onClick={close}>
-            {t('library.actions.cancel')}
+            {t('common.cancel')}
           </Button>
           <Button
             disabled={picked.length === 0}

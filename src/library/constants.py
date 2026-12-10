@@ -162,3 +162,20 @@ SEARCH_MODES: Tuple[str, ...] = ("fts", "hybrid")
 #: 命中来自哪条 lane（响应体 ``lane``）。
 #: 🔴 与 P1 的 ``match: 'filename'|'text'`` **不是一回事**，两个字段各自独立。
 SEARCH_LANES: Tuple[str, ...] = ("fts", "vec", "both")
+
+#: 同一错误码下的具体原因（错误信封 ``data.reason``），界面按它选文案。
+ERROR_REASONS: Tuple[str, ...] = (
+    "mount_rejected",
+    "mount_too_many",
+    "mount_overlaps",
+    "mount_unavailable",
+    "label_invalid",
+    "label_taken",
+    "name_taken",
+    "restore_occupied",
+    "read_only",
+    "file_missing",
+    "too_large",
+    "not_utf8",
+    "snapshot_damaged",
+)

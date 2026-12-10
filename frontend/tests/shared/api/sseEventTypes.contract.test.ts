@@ -49,6 +49,7 @@ const PINNED_PUBLISHER_FILES: Record<string, number> = {
   'agents/run_queue.py': 1, // agent.run.changed
   'agents/run_worker.py': 1, // agent.run.changed
   'api/routers/agent_runs.py': 1, // agent.run.changed
+  'library/service.py': 1, // library.changed
   'matters/service.py': 1, // matter.changed
   'matters/worker.py': 2, // matter.attention + matter.notify
   'matters/run_service.py': 1, // matter.run.changed

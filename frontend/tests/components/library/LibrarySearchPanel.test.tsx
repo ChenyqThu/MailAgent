@@ -108,7 +108,7 @@ describe('P2-L7 资料库页内搜索', () => {
     renderResults('客单价')
     const row = await screen.findByTestId('library-search-row')
     expect(row.textContent).toContain('定价.md')
-    expect(row.textContent).toContain('my-docs/plans/定价.md')
+    expect(row.textContent).toContain('My docs / plans')
 
     const snippet = screen.getByTestId('library-search-snippet')
     // 命中段是真的 <mark> 节点……

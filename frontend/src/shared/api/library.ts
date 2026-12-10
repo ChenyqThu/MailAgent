@@ -165,7 +165,11 @@ export interface LibraryCreateTextFile {
    *  发一个服务端没声明的键会被 422 打回，不是被忽略。 */
   source_ref?: string
   change_note?: string
+  /** 同名文件已存在时：缺省 `fail`（409），`rename` = 保留两份，服务端换个名字存。 */
+  on_conflict?: LibraryOnConflict
 }
+
+export type LibraryOnConflict = 'fail' | 'rename'
 
 export interface LibraryUploadFile {
   parent_path: string
@@ -176,6 +180,7 @@ export interface LibraryUploadFile {
    *  `chat` = `'{sessionId}:{uiMessageId}'`（对话附件发送即入库，design §1.4）、
    *  `derived` = 原文件 id 的字符串形式、`agent` = agent_id。不传就不发。 */
   source_ref?: string
+  on_conflict?: LibraryOnConflict
 }
 
 export interface LibraryWrite {
@@ -214,7 +219,12 @@ export interface LibraryApi {
   createTextFile(input: LibraryCreateTextFile): Promise<LibraryFile>
   uploadFile(input: LibraryUploadFile): Promise<LibraryFile>
   writeFile(fileId: number, input: LibraryWrite): Promise<LibraryFile>
-  moveFile(fileId: number, targetPath: string): Promise<LibraryFile>
+  /** `targetPath` 是已有文件夹时移进去。`exact` = 它就是完整的新路径（改名用），不猜。 */
+  moveFile(
+    fileId: number,
+    targetPath: string,
+    options?: { exact?: boolean }
+  ): Promise<LibraryFile>
   /** 软删 → `.trash`（挂载区走系统废纸篓，由服务端按 mount 分流）。 */
   trashFile(fileId: number): Promise<LibraryFile>
   /** 立即永久删除（mockup F11）。🔴 只对**已在废纸篓**的行成立，服务端会拒别的行。 */
@@ -356,7 +366,8 @@ export function createLibraryApi(baseUrl: string): LibraryApi {
           parent_path: input.parent_path,
           filename: input.filename,
           source: input.source,
-          source_ref: input.source_ref
+          source_ref: input.source_ref,
+          on_conflict: input.on_conflict
         }
       })
     },
@@ -371,9 +382,13 @@ export function createLibraryApi(baseUrl: string): LibraryApi {
       })
     },
 
-    moveFile(fileId: number, targetPath: string): Promise<LibraryFile> {
+    moveFile(
+      fileId: number,
+      targetPath: string,
+      { exact }: { exact?: boolean } = {}
+    ): Promise<LibraryFile> {
       return request(baseUrl, 'POST', `/library/file/${fileId}/move`, {
-        body: { target_path: targetPath }
+        body: exact ? { target_path: targetPath, exact } : { target_path: targetPath }
       })
     },
 

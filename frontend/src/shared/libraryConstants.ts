@@ -124,3 +124,21 @@ export type LibrarySearchMode = (typeof SEARCH_MODES)[number]
  */
 export const SEARCH_LANES = ['fts', 'vec', 'both'] as const
 export type LibrarySearchLane = (typeof SEARCH_LANES)[number]
+
+/** 同一错误码下的具体原因（错误信封 `data.reason`），`fileMeta.ts::libraryErrorText` 按它选文案。 */
+export const ERROR_REASONS = [
+  'mount_rejected',
+  'mount_too_many',
+  'mount_overlaps',
+  'mount_unavailable',
+  'label_invalid',
+  'label_taken',
+  'name_taken',
+  'restore_occupied',
+  'read_only',
+  'file_missing',
+  'too_large',
+  'not_utf8',
+  'snapshot_damaged'
+] as const
+export type LibraryErrorReason = (typeof ERROR_REASONS)[number]

@@ -162,10 +162,14 @@
     "providerFailed": "没加载出来",
     "context": {
       "email": "这封邮件 · {subject}",
-      "matter": "这个事项 · {title}"
+      "matter": "这个事项 · {title}",
+      "library": "资料库",
+      "libraryFile": "这个文件 · {name}"
     },
     "commands": {
       "title": "命令",
+      "searchLibrary": "搜索资料库",
+      "editFile": "编辑",
       "compose": "写邮件",
       "newTab": "新标签页",
       "reopenTab": "重新打开关闭的标签",

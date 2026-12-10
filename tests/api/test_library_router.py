@@ -465,3 +465,41 @@ def test_history_snapshot_returns_body_and_refuses_cross_file_ids(lib):
     assert snap["content_snapshot"] == "v1"
     # 拿 a 的 history_id 去 b 的路径下读 → 404，不是把 a 的正文交出去
     assert _err(c.get(f"/api/library/file/{b['id']}/history/{hist[0]['id']}"))[:2] == (404, "E_NOT_FOUND")
+
+
+# ── 同名改存 / 精确改名 / 错误原因 ─────────────────────────────────────────────
+
+
+def test_on_conflict_rename_for_text_and_binary(lib):
+    c, _ = lib
+    _create(c, "my-docs", "a.md", "v1")
+    assert _create(c, "my-docs", "a.md", "v2", on_conflict="rename")["filename"] == "a_1.md"
+    params = {"parent_path": "my-docs", "filename": "b.pdf"}
+    octet = {"content-type": "application/octet-stream"}
+    _data(c.post("/api/library/files", params=params, content=b"1", headers=octet))
+    second = _data(c.post("/api/library/files", params={**params, "on_conflict": "rename"}, content=b"2", headers=octet))
+    assert second["filename"] == "b_1.pdf"
+    assert _err(c.post("/api/library/files", params=params, content=b"2", headers=octet))[0] == 409
+    assert _err(c.post("/api/library/files", params={**params, "on_conflict": "x"}, content=b"2", headers=octet))[0] == 400
+
+
+def test_error_envelope_carries_reason(lib):
+    c, _ = lib
+    a = _create(c, "my-docs", "a.md", "v1")
+    _create(c, "my-docs", "b.md", "v1")
+    status, code, body = _err(c.post(f"/api/library/file/{a['id']}/move", json={"target_path": "my-docs/b.md", "exact": True}))
+    assert (status, code, body["data"]) == (409, "E_INVALID_STATE", {"reason": "name_taken"})
+
+
+def test_not_utf8_text_is_flagged_and_refused(lib):
+    c, _ = lib
+    raw = "旧合同".encode("gbk")
+    f = _data(c.post(
+        "/api/library/files", params={"parent_path": "my-docs", "filename": "old.txt"},
+        content=raw, headers={"content-type": "application/octet-stream"},
+    ))
+    opened = _data(c.get(f"/api/library/file/{f['id']}"))
+    assert opened["is_utf8"] is False
+    status, _, body = _err(c.put(f"/api/library/file/{f['id']}", json={"content": opened["content"], "expected_hash": opened["content_hash"]}))
+    assert status == 409 and body["data"] == {"reason": "not_utf8"}
+    assert c.get(f"/api/library/file/{f['id']}/inline").content == raw

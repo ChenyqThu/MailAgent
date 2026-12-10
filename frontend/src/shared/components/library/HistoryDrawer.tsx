@@ -9,7 +9,7 @@
 //     文件在应用之外被改了。撞了不是失败到此为止 —— 服务端下一次会用新 hash 重算，所以给
 //     「重试」而不是只弹一句 toast。
 //
-// `changed_by` 三档（`'user'` / agent id / `'external'`）各有措辞；`external` 那档**天生没有**
+// `changed_by` 三档（`'user'` / agent id / `'external'`）各有措辞（`parts.tsx::ActorName`）；`external` 那档**天生没有**
 // change_note（它是打开时对账补记的外部改动，mockup F8：这是用户唯一一次被告知我们做了
 // 尽力而为的对账），占位文案必须把这件事说出来。
 
@@ -25,11 +25,10 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { formatFileSize } from '@shared/format'
 import { HISTORY_MAX_PER_FILE, HISTORY_MAX_TOTAL_BYTES } from '@shared/libraryConstants'
 import { offerUndo } from '@shared/lib/deferredCommit'
-import { describeError } from '@shared/lib/describeError'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
-import { formatShortTime } from './fileMeta'
+import { toastLibraryFailure } from './failure'
+import { formatShortTime, libraryErrorText } from './fileMeta'
 import {
   useInvalidateLibrary,
   useLibraryApi,
@@ -37,7 +36,7 @@ import {
   useLibraryHistorySnapshotQuery,
   useRefetchDetail
 } from './hooks'
-import { Notice, Pill } from './parts'
+import { ActorName, Notice, Pill } from './parts'
 
 /** 回滚之后文件又被改过：这时撤销会盖掉那次改动。 */
 class ChangedSinceRollbackError extends Error {}
@@ -64,7 +63,7 @@ function SnapshotBody({
       <div className="mt-2">
         <Notice tone="fail">
           {t('library.history.snapshotFailed')}
-          <span className="ml-1.5 text-ink-fg-3">{errorMessage(snapshot.error)}</span>
+          <span className="ml-1.5 text-ink-fg-3">{libraryErrorText(snapshot.error, t)}</span>
         </Notice>
       </div>
     )
@@ -117,7 +116,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
         setConflictId(entry.id)
         await invalidate.changed({ folders: [file.parent_path], fileId: id })
       } else {
-        toastError(t('library.toast.actionFailed'), errorMessage(err))
+        toastLibraryFailure(t('library.history.rollbackFailed'), err, t)
       }
     } finally {
       setBusy(false)
@@ -142,28 +141,22 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
       onUndoError: (err) => {
         if (err instanceof ChangedSinceRollbackError || isLibraryVersionConflict(err)) {
           toastError(t('library.history.undoConflict'))
-        } else toastError(t('undo.failed'), describeError(err, t).message)
+        } else toastLibraryFailure(t('undo.failed'), err, t)
       }
     })
   }
 
-  const changedByLabel = (who: string): string => {
-    if (who === 'user') return t('library.history.changedByUser')
-    if (who === 'external') return t('library.history.changedByExternal')
-    return who
-  }
-
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} ariaLabel={t('library.actions.history')} width={560}>
+    <Drawer open={open} onOpenChange={onOpenChange} ariaLabel={t('library.history.title')} width={560}>
       <div className="flex h-full flex-col bg-ink-1">
         <div className="flex h-[41px] shrink-0 items-center gap-2 border-b border-ink-border px-4">
           <Clock3 size={14} strokeWidth={1.9} aria-hidden className="text-ink-fg-2" />
           <span className="flex-1 truncate text-body font-medium text-ink-fg">
-            {t('library.actions.history')} · {file.filename}
+            {t('library.history.title')} · {file.filename}
           </span>
           <button
             type="button"
-            aria-label={t('library.actions.close')}
+            aria-label={t('common.close')}
             onClick={() => onOpenChange(false)}
             className="grid size-7 place-items-center rounded text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg"
           >
@@ -184,7 +177,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
             <div className="px-4 py-2">
               <Notice tone="fail">
                 {t('library.history.loadFailed')}
-                <span className="ml-1.5 text-ink-fg-3">{errorMessage(history.error)}</span>
+                <span className="ml-1.5 text-ink-fg-3">{libraryErrorText(history.error, t)}</span>
               </Notice>
             </div>
           ) : entries.length === 0 ? (
@@ -216,7 +209,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
                             : 'ai'
                       }
                     >
-                      {changedByLabel(entry.changed_by)}
+                      <ActorName who={entry.changed_by} />
                     </Pill>
                     <span className="font-mono text-micro tabular-nums text-ink-fg-3">
                       {formatFileSize(entry.snapshot_bytes)}
@@ -286,7 +279,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
             </Notice>
             <div className="mt-2 flex justify-end gap-1.5">
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConflictId(null)}>
-                {t('library.actions.cancel')}
+                {t('common.cancel')}
               </Button>
               <Button
                 size="sm"
@@ -297,7 +290,7 @@ export function HistoryDrawer({ open, onOpenChange, file }: Props): ReactElement
                   if (entry) void runRollback(entry)
                 }}
               >
-                {t('library.actions.retry')}
+                {t('common.retry')}
               </Button>
             </div>
           </div>

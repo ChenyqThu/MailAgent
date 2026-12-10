@@ -17,18 +17,18 @@ import type { LibraryEmbedProbeResponse, LibraryEmbedStatus } from '@shared/api/
 import { EMBED_MODEL_APPROX_BYTES } from '@shared/libraryConstants'
 import type { LibraryMount } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
+import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useLibraryApi } from '@shared/components/library/hooks'
 import { revealLibraryTarget, libraryUsageBytes } from '@shared/components/library/libraryIpc'
 import { useAddMountFlow } from '@shared/components/library/useAddMountFlow'
 import {
-  mountErrorText,
   useLibraryMountsQuery,
   useRemoveMountWithUndo
 } from '@shared/components/library/mountHooks'
 import { Pill } from '@shared/components/library/parts'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { Row } from './parts/Row'
 import { Section } from './parts/Section'
@@ -87,13 +87,17 @@ function RescanRow(): ReactElement {
     try {
       const result = await api.rescan()
       await qc.invalidateQueries({ queryKey: ['library'] })
-      // 计数是纯数字，不拼中文；四个字段的含义在按钮的 helper 里已经说清了。
       toastSuccess(
-        t('library.settings.rescan'),
-        `${result.scanned} · +${result.added} · ~${result.updated} · −${result.missing}`
+        t('library.settings.rescanDone'),
+        t('library.settings.rescanResult', {
+          scanned: result.scanned,
+          added: result.added,
+          updated: result.updated,
+          missing: result.missing
+        })
       )
     } catch (err) {
-      toastError(t('library.settings.rescan'), mountErrorText(err))
+      toastLibraryFailure(t('library.settings.rescanFailed'), err, t)
     } finally {
       setBusy(false)
     }
@@ -239,7 +243,7 @@ function SemanticSection(): ReactElement {
         setSelectedLocalModel(firstRunning.models[0]?.id ?? '')
       }
     } catch (err) {
-      toastError(t('library.settings.detectServers'), mountErrorText(err))
+      toastLibraryFailure(t('library.settings.detectFailed'), err, t)
     } finally {
       setProbeBusy(false)
     }
@@ -255,7 +259,7 @@ function SemanticSection(): ReactElement {
       const next = await api.embedSetProvider(config)
       qc.setQueryData(['library', 'embed', 'status'], next)
     } catch (err) {
-      toastError(t('library.settings.providerTitle'), mountErrorText(err))
+      toastLibraryFailure(t('library.settings.providerFailed'), err, t)
     } finally {
       setBusy(false)
     }
@@ -268,9 +272,12 @@ function SemanticSection(): ReactElement {
       qc.setQueryData(['library', 'embed', 'status'], next)
     } catch (err) {
       // 已下载 / 已有作业在跑 / 没模型都是 E_INVALID_STATE（HTTP 409，不是 400）。
-      toastError(
-        t(kind === 'download' ? 'library.settings.downloadModel' : 'library.settings.rebuildIndex'),
-        mountErrorText(err)
+      toastLibraryFailure(
+        t(
+          kind === 'download' ? 'library.settings.downloadFailed' : 'library.settings.rebuildFailed'
+        ),
+        err,
+        t
       )
     } finally {
       setBusy(false)
@@ -283,7 +290,7 @@ function SemanticSection(): ReactElement {
       const next = await api.embedCancel()
       qc.setQueryData(['library', 'embed', 'status'], next)
     } catch (err) {
-      toastError(t('library.settings.cancelDownload'), mountErrorText(err))
+      toastLibraryFailure(t('library.settings.cancelFailed'), err, t)
     } finally {
       setBusy(false)
     }

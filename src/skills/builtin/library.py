@@ -30,6 +30,11 @@ from src.skills.registry import BoundSkill, BoundTool
 
 _FENCE = "LIBRARY_FILE"
 _TEXT_NATIVE_KINDS = frozenset({"markdown", "text", "html"})
+#: 与 gateway ``tools/library.ts`` 的 ``NOT_UTF8_HINT`` 同文。
+_NOT_UTF8_HINT = (
+    "This file is not UTF-8 text: undecodable bytes are shown as replacement characters, so this text is "
+    "damaged and must not be written back. MailAgent refuses to edit or append to it."
+)
 _PATH_MAX_CHARS = 1000
 _QUERY_MAX_CHARS = 200
 _SEARCH_LIMIT_MAX = 50  # == gateway searchSchema.limit.max
@@ -201,7 +206,7 @@ def _library_read(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
             "extractor": "native",
             "truncated": cut,
             "stale": False,
-            "hint": None,
+            "hint": _NOT_UTF8_HINT if row.get("is_utf8") is False else None,
         }
 
     try:

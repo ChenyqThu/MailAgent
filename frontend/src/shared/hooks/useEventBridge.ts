@@ -45,6 +45,7 @@ import {
   matterItemDispatchesKey,
   matterRunsKey
 } from '@shared/components/matters/hooks'
+import { invalidateLibraryChange } from '@shared/components/library/hooks'
 import { refreshMatter } from '@shared/components/matters/matterMutation'
 import { handleScheduledSendEvent } from '@shared/components/email/compose/pendingSends'
 import { refreshNotifications } from '@shared/components/notifications/notificationMutation'
@@ -164,6 +165,18 @@ export function useEventBridge(): void {
       }
     }
 
+    // 资料库的变动攒在一起刷：一次对话或一次导入可能连着改好几个文件。
+    const libraryFolders = new Set<string>()
+    const libraryFileIds = new Set<number>()
+
+    function flushLibrary(): void {
+      const folders = [...libraryFolders]
+      const fileIds = [...libraryFileIds]
+      libraryFolders.clear()
+      libraryFileIds.clear()
+      void invalidateLibraryChange(queryClient, { folders, fileIds })
+    }
+
     // ---- event → invalidate router ----
     function handleEvent(ev: SseEvent): void {
       // Matters P5 — matter.attention 走这里而**不是** planInvalidation：那个 switch 的
@@ -265,6 +278,26 @@ export function useEventBridge(): void {
             queryClient.invalidateQueries({ queryKey: ['contacts', 'detail', id] })
           )
         }
+        return
+      }
+      // 资料库：文件变动带 file_id 和所在文件夹；挂载的增删改会牵动整棵树，整域刷。
+      if (ev.event_type === 'library.changed') {
+        const change = ev.data as {
+          file_id?: unknown
+          parent_path?: unknown
+          old_parent_path?: unknown
+        } | null
+        if (typeof change?.file_id !== 'number') {
+          debounceInvalidate('library:all', () =>
+            queryClient.invalidateQueries({ queryKey: qk.library.all() })
+          )
+          return
+        }
+        libraryFileIds.add(change.file_id)
+        for (const path of [change.parent_path, change.old_parent_path]) {
+          if (typeof path === 'string') libraryFolders.add(path)
+        }
+        debounceInvalidate('library:changed', flushLibrary)
         return
       }
       // S1 — 事项本体的变更（owner 在 UI 里改的 / agent 工具改的 / 跟进 run 落的提案）。

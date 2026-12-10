@@ -31,7 +31,6 @@ import {
 } from 'lucide-react'
 
 import type { LibraryTreeResponse } from '@shared/api/types/library'
-import { LiveBox } from '@shared/hooks/liveBox'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
@@ -50,14 +49,13 @@ import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
 
 import { isProjection, pathLabels, rootLabelKey } from './fileMeta'
-import { toastError } from '@shared/state/toast'
-
 import { LibrarySearchBar } from './LibrarySearchPanel'
 import { Notice } from './parts'
 import { useAddMountFlow } from './useAddMountFlow'
 import { useCursorMenu } from './cursorMenu'
+import { toastLibraryFailure } from './failure'
 import { libQk, useLibraryTreeQuery } from './hooks'
-import { mountErrorText, useMountMutations, useRemoveMountWithUndo } from './mountHooks'
+import { useMountMutations, useRemoveMountWithUndo } from './mountHooks'
 import { buildLibraryTree, MOUNTS_GROUP_PATH, type LibraryTreeNode } from './tree'
 
 const ICON_SIZE = 14
@@ -93,7 +91,7 @@ interface Props {
   onSelectFolder(path: string): void
   onExpandedChange(next: string[]): void
   onNewMarkdown(folderPath: string): void
-  onImportFiles(folderPath: string, files: File[]): void
+  onImport(folderPath: string): void
   onReveal(folderPath: string): void
 }
 
@@ -107,7 +105,7 @@ export function LibraryTreePanel({
   onSelectFolder,
   onExpandedChange,
   onNewMarkdown,
-  onImportFiles,
+  onImport,
   onReveal
 }: Props): ReactElement {
   const { t } = useTranslation()
@@ -120,8 +118,6 @@ export function LibraryTreePanel({
     anchorProps: menuAnchorProps,
     anchorRef: menuAnchorRef
   } = useCursorMenu<LibraryTreeNode>()
-  const [fileInputBox] = useState(() => new LiveBox<HTMLInputElement | null>(null))
-  const [importTargetBox] = useState(() => new LiveBox<string | null>(null))
   const addMount = useAddMountFlow()
   const mounts = useMountMutations()
   const qc = useQueryClient()
@@ -312,11 +308,12 @@ export function LibraryTreePanel({
           // → 它读到 ro → 编辑面收起，草稿留在 `state/library-drafts` 里）。
           onSelect: () => {
             void mounts.patch(mount.id, { mode: toMode }).catch((err: unknown) => {
-              toastError(
+              toastLibraryFailure(
                 t(
-                  toMode === 'ro' ? 'library.tree.menu.toReadonly' : 'library.tree.menu.toWritable'
+                  toMode === 'ro' ? 'library.tree.toReadonlyFailed' : 'library.tree.toWritableFailed'
                 ),
-                mountErrorText(err)
+                err,
+                t
               )
             })
           }
@@ -349,15 +346,12 @@ export function LibraryTreePanel({
         kind: 'action',
         id: 'import',
         label: t('library.tree.menu.importFile'),
-        onSelect: () => {
-          importTargetBox.set(node.path)
-          fileInputBox.get()?.click()
-        }
+        onSelect: () => onImport(node.path)
       },
       { kind: 'separator', id: 's1' },
       reveal
     ]
-  }, [fileInputBox, importTargetBox, menuPayload, mounts, onNewMarkdown, onReveal, removeMount, t])
+  }, [menuPayload, mounts, onImport, onNewMarkdown, onReveal, removeMount, t])
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -437,7 +431,7 @@ export function LibraryTreePanel({
               onClick={() => void tree.refetch()}
             >
               <RotateCcw size={13} aria-hidden />
-              {t('library.actions.retry')}
+              {t('common.retry')}
             </Button>
           </Notice>
         )}
@@ -512,25 +506,11 @@ export function LibraryTreePanel({
                 selectFile(selectedFileId)
               }
             },
-            (err: unknown) => toastError(t('library.tree.menu.renameLabel'), mountErrorText(err))
+            (err: unknown) =>
+              toastLibraryFailure(t('library.tree.renameLabelFailed'), err, t)
           )
         }}
         busy={mounts.busy}
-      />
-      <input
-        ref={(el) => {
-          fileInputBox.set(el)
-        }}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          const folder = importTargetBox.get()
-          const files = Array.from(event.target.files ?? [])
-          event.target.value = ''
-          importTargetBox.set(null)
-          if (folder && files.length > 0) onImportFiles(folder, files)
-        }}
       />
     </div>
   )
@@ -602,10 +582,10 @@ function RenameMountBody({
       </label>
       <DialogFooter>
         <Button variant="ghost" size="sm" onClick={onClose}>
-          {t('library.actions.cancel')}
+          {t('common.cancel')}
         </Button>
         <Button size="sm" disabled={busy || trimmed === ''} onClick={() => onSubmit(trimmed)}>
-          {t('library.actions.confirm')}
+          {t('library.tree.menu.saveLabel')}
         </Button>
       </DialogFooter>
     </DialogContent>

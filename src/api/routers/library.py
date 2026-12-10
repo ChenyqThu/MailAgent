@@ -126,6 +126,7 @@ class CreateTextRequest(BaseModel):
     #: ``derived`` = 原文件 id（「派生自 X」回链，F2）；``chat`` = '{sessionId}:{uiMessageId}'（§1.4）。
     source_ref: Optional[str] = None
     change_note: Optional[str] = None
+    on_conflict: Literal["fail", "rename"] = "fail"
     actor: Optional[ActorSpec] = None
 
 
@@ -147,6 +148,8 @@ class AppendRequest(BaseModel):
 class MoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target_path: str
+    #: 改名用：``target_path`` 就是最终路径，碰到同名文件夹报重名，而不是移进去。
+    exact: bool = False
     actor: Optional[ActorSpec] = None
 
 
@@ -563,9 +566,9 @@ def library_attachment_inline(request: Request, attachment_id: int, repo=Depends
     response_model_exclude_unset=True,
 )
 async def library_create_file(request: Request, service: LibraryService = Depends(get_library_service)):
-    """新建 / 上传。JSON ``{parent_path, filename, content, source?, source_ref?, change_note?, actor?}``
-    写文本；``application/octet-stream`` + query ``parent_path, filename, source?, source_ref?`` 落二进制。
-    已存在 → 409。``source_ref``：``derived`` 存原文件 id（F2 回链），``chat`` 存
+    """新建 / 上传。JSON ``{parent_path, filename, content, source?, source_ref?, change_note?, on_conflict?, actor?}``
+    写文本；``application/octet-stream`` + query ``parent_path, filename, source?, source_ref?, on_conflict?`` 落二进制。
+    已存在 → 409；``on_conflict='rename'`` 改存为 ``名字_1``，以返回的 ``filename`` 为准。``source_ref``：``derived`` 存原文件 id（F2 回链），``chat`` 存
     ``'{sessionId}:{uiMessageId}'``（§1.4）。"""
     content_type = request.headers.get("content-type", "")
     if content_type.startswith("application/json"):
@@ -578,6 +581,7 @@ async def library_create_file(request: Request, service: LibraryService = Depend
         parent, filename, source = body.parent_path, body.filename, body.source
         source_ref = body.source_ref
         change_note, actor = body.change_note, _actor(body.actor)
+        on_conflict = body.on_conflict
     else:
         data = await request.body()
         parent = request.query_params.get("parent_path", "")
@@ -585,13 +589,16 @@ async def library_create_file(request: Request, service: LibraryService = Depend
         source = request.query_params.get("source", "user")
         source_ref = request.query_params.get("source_ref")
         change_note, actor = None, Actor()
+        on_conflict = request.query_params.get("on_conflict", "fail")
+        if on_conflict not in ("fail", "rename"):
+            raise APIError("E_INVALID_ARG", f"invalid on_conflict: {on_conflict!r}", source=_SOURCE)
         if not filename:
             raise APIError("E_INVALID_ARG", "query param `filename` is required for binary uploads", source=_SOURCE)
     _require_source(source)
     path = f"{parent}/{filename}" if parent else filename
     return await run_in_threadpool(
         _run, request, service.create_file, path, data,
-        actor=actor, source=source, source_ref=source_ref, change_note=change_note,
+        actor=actor, source=source, source_ref=source_ref, change_note=change_note, on_conflict=on_conflict,
     )
 
 
@@ -624,7 +631,7 @@ def library_append_file(request: Request, file_id: int, body: AppendRequest, ser
     response_model_exclude_unset=True,
 )
 def library_move_file(request: Request, file_id: int, body: MoveRequest, service: LibraryService = Depends(get_library_service)):
-    return _run(request, service.move_file, file_id, body.target_path, actor=_actor(body.actor))
+    return _run(request, service.move_file, file_id, body.target_path, actor=_actor(body.actor), exact=body.exact)
 
 
 @router.delete(

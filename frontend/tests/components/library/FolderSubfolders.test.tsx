@@ -38,6 +38,7 @@ function stubActions(): LibraryFileActions {
     reveal: vi.fn(),
     keep: vi.fn(),
     move: vi.fn(),
+    rename: vi.fn(),
     trash: vi.fn(),
     restore: vi.fn(),
     purge: vi.fn(),
@@ -60,6 +61,8 @@ function renderAt(path: string): void {
         onOpenFile={vi.fn()}
         onOpenFolder={onOpenFolder}
         onDropFiles={vi.fn()}
+        onNewMarkdown={vi.fn()}
+        onImport={vi.fn()}
         onSearchLibrary={vi.fn()}
       />
     </QueryClientProvider>

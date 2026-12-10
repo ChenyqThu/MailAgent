@@ -106,7 +106,7 @@ describe('挂载列表 = 绝对路径的唯一露出点', () => {
     expect(screen.getByText('Writable')).toBeTruthy()
     expect(screen.getByText('1284')).toBeTruthy()
     // 「只在这里显示」这句话本身也得在场，否则读者无从知道别处为什么看不到路径。
-    expect(screen.getByText(/absolute path is shown only here/i)).toBeTruthy()
+    expect(screen.getByText(/full path on this computer is shown only here/i)).toBeTruthy()
   })
 
   test('不可用的挂载灰示原因，「在访达中显示」禁用，但仍能移除', async () => {
@@ -114,7 +114,7 @@ describe('挂载列表 = 绝对路径的唯一露出点', () => {
     api.removeMount.mockResolvedValue(mountRow({ status: 'unmounted' }))
     renderSection()
 
-    expect(await screen.findByText(/external volume was unplugged/i)).toBeTruthy()
+    expect(await screen.findByText(/can't be read right now/i)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reveal in Finder' })).toHaveProperty('disabled', true)
     fireEvent.click(screen.getByRole('button', { name: 'Remove from Library' }))
     await waitFor(() => expect(api.removeMount).toHaveBeenCalledWith(7))
@@ -130,15 +130,15 @@ describe('库占用与重扫', () => {
 
   test('「重扫资料库」打 POST /library/rescan（全库，不带 mount_id）', async () => {
     renderSection()
-    fireEvent.click(await screen.findByRole('button', { name: /Rescan library/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Rescan Library/ }))
     await waitFor(() => expect(api.rescan).toHaveBeenCalledWith())
   })
 })
 
 describe('语义检索四态', () => {
-  test('未下载：说明纯 FTS + 一个下载按钮', async () => {
+  test('未下载：说明只按关键词搜索 + 一个下载按钮', async () => {
     renderSection()
-    expect(await screen.findByText(/keyword-only search \(FTS5\)/i)).toBeTruthy()
+    expect(await screen.findByText(/matches keywords only/i)).toBeTruthy()
     const button = screen.getByRole('button', { name: /Download semantic model/ })
     api.embedDownload.mockResolvedValue(embed({ job: job('download', 0, 614_000_000) }))
     fireEvent.click(button)
@@ -164,7 +164,7 @@ describe('语义检索四态', () => {
     )
     renderSection()
 
-    expect(await screen.findByText('Library embedded 1820 / 4412 files')).toBeTruthy()
+    expect(await screen.findByText('1820 / 4412 files processed')).toBeTruthy()
     expect(screen.queryByText('Downloading model')).toBeNull()
     // 作业在跑时不给「重建索引」按钮（服务端是进程内单实例，按了也是 409）。
     expect(screen.queryByRole('button', { name: 'Rebuild index' })).toBeNull()

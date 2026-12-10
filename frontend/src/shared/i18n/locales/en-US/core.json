@@ -162,10 +162,14 @@
     "providerFailed": "Couldn't load",
     "context": {
       "email": "This email · {subject}",
-      "matter": "This matter · {title}"
+      "matter": "This matter · {title}",
+      "library": "Library",
+      "libraryFile": "This file · {name}"
     },
     "commands": {
       "title": "Commands",
+      "searchLibrary": "Search Library",
+      "editFile": "Edit",
       "compose": "Compose",
       "newTab": "New tab",
       "reopenTab": "Reopen closed tab",

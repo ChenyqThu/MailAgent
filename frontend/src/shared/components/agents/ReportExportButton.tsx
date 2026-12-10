@@ -12,10 +12,10 @@ import { useTranslation } from 'react-i18next'
 import type { LibraryApi } from '@shared/api/library'
 import type { LibraryFile } from '@shared/api/types/library'
 import type { ReportDoc } from '@shared/api/types'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import { FolderPickerDialog } from '@shared/components/library/FolderPickerDialog'
 import { useLibraryOpenToast } from '@shared/components/library/deeplink'
+import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useInvalidateLibrary, useLibraryApi } from '@shared/components/library/hooks'
 
 import { ReportIcon } from './primitives'
@@ -86,7 +86,7 @@ export function ReportExportButton({
         if (saved.id !== null) openToast(title, saved.id)
         else toastSuccess(title)
       } catch (err) {
-        toastError(t('library.toast.actionFailed'), errorMessage(err))
+        toastLibraryFailure(t('library.report.exportFailed'), err, t)
       } finally {
         setBusy(false)
       }

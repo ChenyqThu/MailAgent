@@ -9,12 +9,14 @@
 // —— 那个字面量要等 L8 注册完路由才存在（见 deeplink.ts）。
 
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useRouterState } from '@tanstack/react-router'
-import { FolderTree } from 'lucide-react'
+import { FolderTree, Search } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { PageFrame } from '@shared/components/layout/PageFrame'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
@@ -30,6 +32,7 @@ import type { MainPage } from '@shared/state/tab-workspace'
 import { toastInfo } from '@shared/state/toast'
 
 import { parseLibraryFileParam } from './deeplink'
+import { toastLibraryFailure } from './failure'
 import {
   displayPath,
   isProjection,
@@ -43,7 +46,14 @@ import { FolderView } from './FolderView'
 import { buildLibraryChatPrompt, libraryMentionRefOf } from './libraryChat'
 import { LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { LibrarySearchResults } from './LibrarySearchPanel'
-import { settlePendingTrash, useLibraryApi, useLibraryTreeQuery, useLibraryUpload } from './hooks'
+import {
+  createWithFreeName,
+  settlePendingTrash,
+  useInvalidateLibrary,
+  useLibraryApi,
+  useLibraryTreeQuery,
+  useLibraryUpload
+} from './hooks'
 import { LibraryTreePanel } from './LibraryTreePanel'
 import { revealLibraryTarget } from './libraryIpc'
 import { useLibraryFileActions } from './useLibraryFileActions'
@@ -61,6 +71,7 @@ export function LibraryWorkspace(): ReactElement {
   const { t } = useTranslation()
   const api = useLibraryApi()
   const upload = useLibraryUpload()
+  const invalidate = useInvalidateLibrary()
 
   const stacked = useMediaQuery(WORKSPACE_STACKED_QUERY)
   const listCollapsed = useDomainCollapsed('library')
@@ -77,6 +88,8 @@ export function LibraryWorkspace(): ReactElement {
   // 投影行没有 library id（`id: null`），store 的 `selectedFileId` 装不下它 —— 另存一份
   // attachment 寻址。两者互斥：选中哪一种就把另一种清掉。
   const [attachmentRef, setAttachmentRef] = useState<LibraryFileRef | null>(null)
+  // 刚新建的文件：打开就进编辑。离开之后再打开，和别的文件一样先看。
+  const [createdId, setCreatedId] = useState<number | null>(null)
   // 全库搜索的关键词。非空 = 内容区显示结果面（不是「另开一个页面」，清空即原样回来）。
   const [query, setQuery] = useState('')
   const debouncedQuery = useDebouncedValue(query, 200)
@@ -140,6 +153,7 @@ export function LibraryWorkspace(): ReactElement {
     (next: string): void => {
       changeQuery('')
       setAttachmentRef(null)
+      setCreatedId(null)
       selectFolder(next)
       setExpanded(next, true)
     },
@@ -149,6 +163,7 @@ export function LibraryWorkspace(): ReactElement {
   const clearSelection = useCallback((): void => {
     selectFile(null)
     setAttachmentRef(null)
+    setCreatedId(null)
     setFromSearch(false)
   }, [selectFile])
 
@@ -156,6 +171,7 @@ export function LibraryWorkspace(): ReactElement {
   const goToFile = useCallback(
     (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
       changeQuery('')
+      setCreatedId(null)
       revealPath(file.parent_path)
       openFile(file)
     },
@@ -165,6 +181,7 @@ export function LibraryWorkspace(): ReactElement {
   const openHit = useCallback(
     (file: Pick<LibraryFile, 'id' | 'attachment_id' | 'parent_path'>): void => {
       setFromSearch(true)
+      setCreatedId(null)
       revealPath(file.parent_path)
       openFile(file)
     },
@@ -200,6 +217,20 @@ export function LibraryWorkspace(): ReactElement {
     [focusSearch]
   )
   useKeymapShortcut('librarySearch', onSearchKey)
+  useRegisterPaletteCommands(
+    'library',
+    [
+      {
+        id: 'search',
+        label: t('palette.commands.searchLibrary'),
+        keywords: ['search library', '搜索资料库'],
+        icon: Search,
+        shortcut: 'librarySearch',
+        run: focusSearch
+      }
+    ],
+    { title: t('palette.context.library'), level: 'page' }
+  )
 
   const enterResults = useCallback((): void => {
     setFromSearch(false)
@@ -276,30 +307,40 @@ export function LibraryWorkspace(): ReactElement {
     }
   }, [api, changeQuery, deepLinkId, revealPath, selectFile, t])
 
-  // 「新建 markdown」：直接落一个空文件再进编辑态 —— P1 不做命名对话框（文件名可在
-  // 「移到…」里改，重命名是 P2）。
   const newMarkdown = useCallback(
     (folderPath: string): void => {
       void (async () => {
         try {
-          const filename = t('library.tree.menu.newMarkdown') + '.md'
-          await settlePendingTrash(folderPath, filename)
-          const created = await api.createTextFile({
-            parent_path: folderPath,
-            filename,
-            content: ''
-          })
+          const untitled = t('library.folder.untitledName')
+          const created = await createWithFreeName(
+            (n) => (n === 1 ? `${untitled}.md` : `${untitled} ${n}.md`),
+            async (filename) => {
+              await settlePendingTrash(folderPath, filename)
+              return api.createTextFile({ parent_path: folderPath, filename, content: '' })
+            }
+          )
+          void invalidate.changed({ folders: [folderPath] })
           openFolder(folderPath)
+          // 预览按文件重建，`initialMode` 只在那一刻读：要先落定，再选中文件。
+          flushSync(() => setCreatedId(created.id))
           openFile(created)
-        } catch {
-          toastInfo(t('library.folder.loadFailed'))
+        } catch (err) {
+          toastLibraryFailure(t('library.toast.createFailed'), err, t)
         }
       })()
     },
-    [api, openFile, openFolder, t]
+    [api, invalidate, openFile, openFolder, t]
   )
 
-  // 「对话」按钮（design §9.4 「资料库页 dock」+ L16）：**不加 ConversationContextSource
+  // 「导入文件…」：树的右键菜单和文件夹工具条共用一个文件选择框。
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const importTarget = useRef<string | null>(null)
+  const importInto = useCallback((folderPath: string): void => {
+    importTarget.current = folderPath
+    fileInputRef.current?.click()
+  }, [])
+
+  // 「问 AI」按钮（design §9.4 「资料库页 dock」+ L16）：**不加 ConversationContextSource
   // 第五档**，走显式声明那条路 —— 唤出 dock 并预置一枚与用户自己 @ 出来逐字一样的库文件提及。
   // 投影行（邮件附件，没有 library id）没法被 `library_read` 读，只开 dock 不预置。
   const openChatFor = useCallback(
@@ -358,10 +399,7 @@ export function LibraryWorkspace(): ReactElement {
                 for (const p of expanded) if (!next.includes(p)) setExpanded(p, false)
               }}
               onNewMarkdown={newMarkdown}
-              onImportFiles={(folderPath, files) => {
-                openFolder(folderPath)
-                void upload(folderPath, files)
-              }}
+              onImport={importInto}
               onReveal={(folderPath) =>
                 void revealLibraryTarget({ kind: 'folder', path: folderPath })
               }
@@ -393,6 +431,7 @@ export function LibraryWorkspace(): ReactElement {
                 key={previewKey}
                 fileRef={fileRef}
                 actions={actions}
+                initialMode={'id' in fileRef && fileRef.id === createdId ? 'edit' : 'read'}
                 onBack={clearSelection}
                 backLabel={currentFolderLabel}
                 searchQuery={fromSearch ? query.trim() : undefined}
@@ -420,6 +459,8 @@ export function LibraryWorkspace(): ReactElement {
                 onOpenFile={openFile}
                 onOpenFolder={openFolder}
                 onDropFiles={(files) => void upload(path, files)}
+                onNewMarkdown={() => newMarkdown(path)}
+                onImport={() => importInto(path)}
                 onSearchLibrary={(q) => {
                   changeQuery(q)
                   focusSearch()
@@ -429,12 +470,27 @@ export function LibraryWorkspace(): ReactElement {
           ) : searching || previewing ? null : (
             <EmptyState
               icon={<FolderTree size={20} strokeWidth={1.8} aria-hidden />}
-              title={t('library.empty.folderTitle')}
-              hint={t('library.empty.folderHint')}
+              title={t('library.empty.pickFolderTitle')}
             />
           )}
         </div>
       </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        hidden
+        data-testid="library-import-input"
+        onChange={(event) => {
+          const folder = importTarget.current
+          const files = Array.from(event.target.files ?? [])
+          event.target.value = ''
+          importTarget.current = null
+          if (folder === null || files.length === 0) return
+          openFolder(folder)
+          void upload(folder, files)
+        }}
+      />
       {actions.dialogs}
     </PageFrame>
   )

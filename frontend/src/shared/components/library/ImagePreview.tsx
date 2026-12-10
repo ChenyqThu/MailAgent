@@ -80,7 +80,7 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
   const previewable = present && canPreviewImage(image)
   const { src, failed, retry, onDecodeError } = useBlobUrl(previewable ? inlineUrlOf(api, fileRef) : null)
   // OCR 文本来自索引，磁盘上的原件没了也还在（只有 `previewable` 才需要 present）。
-  const text = useLibraryTextQuery(fileRef, file.text_status === 'extracted')
+  const { text } = useLibraryTextQuery(fileRef, file.text_status === 'extracted')
   const ocr = text.data?.markdown?.trim() ? text.data.markdown : null
   const [tab, setTab] = useState<Tab>('image')
   const [lightbox, setLightbox] = useState(false)
@@ -123,7 +123,7 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
               {failed ? (
                 <Button size="sm" variant="secondary" onClick={retry}>
                   <RotateCcw size={13} aria-hidden />
-                  {t('library.actions.retry')}
+                  {t('common.retry')}
                 </Button>
               ) : null}
               <Button size="sm" variant="secondary" onClick={onOpenExternal}>

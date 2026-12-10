@@ -86,7 +86,7 @@ function renderTree(): void {
         onSelectFolder={vi.fn()}
         onExpandedChange={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onImportFiles={vi.fn()}
+        onImport={vi.fn()}
         onReveal={vi.fn()}
       />
     </QueryClientProvider>
@@ -216,7 +216,7 @@ describe('从资料库移除（F5：不删行、不动磁盘）', () => {
     api.tree.mockResolvedValue(tree([mount({ status: 'unavailable' })]))
     renderTree()
     const row = (await screen.findByText('@工作区')).closest('button')!
-    expect(row.getAttribute('aria-description')).toMatch(/unavailable/i)
+    expect(row.getAttribute('aria-description')).toBe(i18n.t('library.tree.mountUnavailable'))
   })
 })
 
@@ -250,7 +250,7 @@ describe('重命名标签', () => {
     const input = (await screen.findByRole('dialog')).querySelector('input') as HTMLInputElement
     expect(input.value).toBe('工作区')
     fireEvent.change(input, { target: { value: '招投标' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
 
     await waitFor(() => expect(api.patchMount).toHaveBeenCalledWith(7, { label: '招投标' }))
   })
@@ -284,11 +284,11 @@ describe('添加文件夹', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  test('服务端拒挂时原样显示它给的原因，面板不关', async () => {
+  test('服务端拒挂时说清原因和下一步，不露原始报错，面板不关', async () => {
     pickFolder.mockResolvedValue(ABS_PATH)
     const err = Object.assign(new Error('directory has 84207 files (limit 20000)'), {
       code: 'E_INVALID_ARG',
-      hint: '选一个更小的文件夹'
+      data: { reason: 'mount_too_many', file_count: 84207 }
     })
     api.addMount.mockRejectedValue(err)
     renderTree()
@@ -300,8 +300,8 @@ describe('添加文件夹', () => {
       ) as HTMLElement
     )
 
-    expect(await screen.findByText(/directory has 84207 files/)).toBeTruthy()
-    expect(screen.getByText(/选一个更小的文件夹/)).toBeTruthy()
+    expect(await screen.findByText(/It has at least 84,207 files.*Choose a smaller subfolder/)).toBeTruthy()
+    expect(screen.queryByText(/directory has 84207 files/)).toBeNull()
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })

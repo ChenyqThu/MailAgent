@@ -27,6 +27,10 @@ vi.mock('@shared/api/library', async (importOriginal) => ({
 vi.mock('@shared/components/settings/custom-ai/shared', () => ({
   resolveApiBaseUrl: () => 'http://127.0.0.1:8200/api'
 }))
+// 自定义 Agent 的名字来自 Agent 列表。
+vi.mock('@shared/components/agents/hooks', () => ({
+  useReportConfig: () => ({ agents: [{ id: 'agent-7', title: '周报助手' }] })
+}))
 
 import i18n from '@shared/i18n'
 import { HistoryDrawer } from '@shared/components/library/HistoryDrawer'
@@ -127,6 +131,14 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+})
+
+test('改动者显示名字，不露内部 id', async () => {
+  renderDrawer()
+  await waitFor(() => expect(rows()).toHaveLength(3))
+  expect(rows()[1].textContent).toContain('周报助手')
+  expect(rows()[1].textContent).not.toContain('agent-7')
+  expect(rows()[2].textContent).toContain(i18n.t('library.history.changedByExternal'))
 })
 
 describe('P2-L4 历史抽屉', () => {

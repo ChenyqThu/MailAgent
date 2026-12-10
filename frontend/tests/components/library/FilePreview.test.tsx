@@ -8,7 +8,7 @@
 //   · F1 剥 frontmatter（只读面不能出现 `---` 与 `title:`）、F2「派生自 X」回链 chip。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api } = vi.hoisted(() => ({
@@ -76,6 +76,7 @@ function stubActions(): LibraryFileActions {
     keep: vi.fn(),
     keepAttachment: vi.fn(),
     move: vi.fn(),
+    rename: vi.fn(),
     trash: vi.fn(),
     restore: vi.fn(),
     purge: vi.fn(),
@@ -137,7 +138,7 @@ afterEach(() => {
 })
 
 describe('FilePreview 动作可见性', () => {
-  test('库内 markdown：编辑 / 移动 / 删除 / 历史都在，没有「另存到资料库」', async () => {
+  test('库内 markdown：编辑 / 移动 / 删除 / 历史都在，没有「存到资料库」', async () => {
     actions = stubActions()
     api.file.mockResolvedValue(detail({}))
     renderPreview()
@@ -148,7 +149,7 @@ describe('FilePreview 动作可见性', () => {
     expect(labels).toContain('Reveal in Finder')
     expect(labels).toContain('Move to…')
     expect(labels).toContain('Move to Trash')
-    expect(labels).toContain('History')
+    expect(labels).toContain('View history')
     expect(labels).not.toContain('Save to Library')
   })
 
@@ -187,14 +188,14 @@ describe('FilePreview 动作可见性', () => {
     expect(labels).not.toContain('Edit')
     expect(labels).not.toContain('Move to…')
     expect(labels).not.toContain('Move to Trash')
-    expect(labels).not.toContain('History')
+    expect(labels).not.toContain('View history')
     expect(labels).not.toContain('Reveal in Finder')
     // 端点选择只在 hooks 层做一次：投影行恒走 attachment 兄弟端点，不碰 /file/{id}。
     expect(api.file).not.toHaveBeenCalled()
     expect(api.attachment).toHaveBeenCalledWith(9)
   })
 
-  test('非 markdown 且已解析：出「另存解析版为 markdown」，点了带原文（未剥 frontmatter）', async () => {
+  test('非 markdown 且已解析：出「把解析出的文字存为 Markdown」，点了带原文（未剥 frontmatter）', async () => {
     actions = stubActions()
     const office = detail({ kind: 'office', filename: 'a.docx', content: null })
     api.file.mockResolvedValue(office)
@@ -214,7 +215,7 @@ describe('FilePreview 动作可见性', () => {
     // 正文到了，「另存解析版」才出现在菜单里。
     await screen.findByTestId('md')
     await actionLabels()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Save parsed version as Markdown' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save extracted text as Markdown' }))
     expect(actions.saveParsedMarkdown).toHaveBeenCalledWith(
       expect.objectContaining({ id: 1 }),
       '---\ntitle: A\n---\n\nbody'
@@ -351,7 +352,7 @@ describe('预览不出来时说对原因', () => {
     fetchImage.mockResolvedValueOnce({ ok: true, blob: async () => new Blob(['x']) })
     renderPreview()
     expect(await screen.findByText(i18n.t('library.preview.imageLoadFailed'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.actions.retry') }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
     const img = await screen.findByAltText('p.png')
     // 取到了但解不开，也算没加载出来。
     fireEvent.error(img)
@@ -366,7 +367,7 @@ describe('预览不出来时说对原因', () => {
       api.text.mockResolvedValueOnce({ ...parsed, text_status: 'pending', markdown: null })
       renderPreview()
       expect(await screen.findByText(i18n.t('library.preview.pendingHint'))).toBeTruthy()
-      expect(screen.queryByRole('button', { name: i18n.t('library.actions.retry') })).toBeNull()
+      expect(screen.queryByRole('button', { name: i18n.t('common.retry') })).toBeNull()
       await vi.advanceTimersByTimeAsync(3100)
       expect((await screen.findByTestId('md')).textContent).toBe('parsed body')
       expect(screen.queryByText('Parsing…')).toBeNull()
@@ -423,5 +424,37 @@ describe('FilePreview F1 / F2', () => {
 
     await screen.findByText('note.md')
     await waitFor(() => expect(screen.queryByText(/Derived from/)).toBeNull())
+  })
+})
+
+describe('加载与解析', () => {
+  test('文件没加载出来：说明原因，「重试」后显示', async () => {
+    api.file.mockRejectedValueOnce(new Error('boom')).mockResolvedValue(detail({}))
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.loadFailed'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    expect(await screen.findByText('note.md')).toBeTruthy()
+  })
+
+  test('解析 2 分钟还没好：停止自动刷新，手动刷新后接着等', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const pending = { text_status: 'pending', markdown: null, stale: false }
+      api.file.mockResolvedValue(detail({ kind: 'pdf', filename: 'a.pdf', content: null }))
+      api.text.mockResolvedValue(pending)
+      renderPreview()
+      await screen.findByText(i18n.t('library.preview.pending'))
+      await act(() => vi.advanceTimersByTimeAsync(125_000))
+      expect(screen.getByText(i18n.t('library.preview.pendingStalled'))).toBeTruthy()
+      const calls = api.text.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      expect(api.text.mock.calls.length).toBe(calls)
+
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('library.preview.refresh') }))
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(api.text.mock.calls.length).toBeGreaterThan(calls + 1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
