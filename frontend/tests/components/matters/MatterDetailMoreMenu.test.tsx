@@ -57,6 +57,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 vi.mock('@shared/state/toast', () => ({
+  useToastStore: { getState: () => ({ push: vi.fn(), dismiss: vi.fn() }) },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn()

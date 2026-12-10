@@ -58,7 +58,7 @@ export function ItemGroups({
   resources,
   now,
   locale,
-  busy,
+  busyItemIds,
   onToggle,
   onAdd,
   onRename,
@@ -71,7 +71,7 @@ export function ItemGroups({
   resources: readonly MatterResourceListItem[]
   now: number
   locale: string
-  busy: boolean
+  busyItemIds: ReadonlySet<number>
   onAdd(kind: MatterItemKind): void
 } & ItemRowCallbacks &
   ItemDispatchProps): React.ReactElement {
@@ -129,7 +129,7 @@ export function ItemGroups({
           resourcesById={resourcesById}
           now={now}
           locale={locale}
-          busy={busy}
+          busyItemIds={busyItemIds}
           onToggle={onToggle}
           onAdd={onAdd}
           onRename={onRename}
@@ -149,7 +149,7 @@ function ItemGroup({
   resourcesById,
   now,
   locale,
-  busy,
+  busyItemIds,
   onToggle,
   onAdd,
   onRename,
@@ -168,7 +168,7 @@ function ItemGroup({
   resourcesById: ReadonlyMap<number, MatterResourceListItem>
   now: number
   locale: string
-  busy: boolean
+  busyItemIds: ReadonlySet<number>
   onAdd(kind: MatterItemKind): void
 } & ItemRowCallbacks &
   ItemDispatchProps): React.ReactElement {
@@ -238,6 +238,7 @@ function ItemGroup({
             const isExpanded = expanded.has(item.id)
             const done = item.status === 'done'
             const editing = editingId === item.id
+            const busy = busyItemIds.has(item.id)
             // G-11 meta 行的数据面：状态 Pip（action 未完成）· 等 {人} · 到期 · 完成时间 ·
             // 来源链接。设计里的 `已阻塞 {时长}`（it.since）与 owner 头像是 mock-only 字段，
             // 数据里没有，不渲染。

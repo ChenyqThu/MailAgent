@@ -25,11 +25,11 @@ import { useTranslation } from 'react-i18next'
 
 import { readMatterUndoDescriptor } from '@shared/api/matters'
 import { offerUndo } from '@shared/lib/deferredCommit'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastError, useToastStore } from '@shared/state/toast'
 
 import { useMatterChatApi } from './hooks'
 import { refreshMatter } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { MATTER_UNDO_REASON } from './useMatterUndoRunner'
 
 export interface MatterUndoToastPusher {
@@ -37,7 +37,8 @@ export interface MatterUndoToastPusher {
    * 推一条写操作结果 toast；`result` 里带得出可执行的 undo descriptor 时才附「撤销」。
    *
    * @param title    已翻译好的结果文案（设计 §2.23 的那一句）
-   * @param result   写操作的返回（`MatterMutationResult`，服务端恒带 `undo` 键）
+   * @param result   写操作的返回（`MatterMutationResult`，服务端恒带 `undo` 键）。一个动作写了
+   *                 几次时，按写入顺序传数组：撤销从最后一次往回做；有一次不可逆就不给按钮。
    * @param matterId 撤销成功后要失效的事项（撤销落在服务端，缓存必须跟着走）
    * @param onUndone 撤销成功后的额外善后（恢复选中、把行放回原位等）
    */
@@ -51,26 +52,33 @@ export function useMatterUndoToast(): MatterUndoToastPusher {
 
   return useCallback(
     (title, result, matterId, onUndone) => {
-      const descriptor = readMatterUndoDescriptor(result)
-      if (descriptor === null) {
+      const descriptors = (Array.isArray(result) ? result : [result]).map(readMatterUndoDescriptor)
+      const undoable = descriptors.filter((descriptor) => descriptor !== null)
+      if (undoable.length === 0 || undoable.length < descriptors.length) {
         useToastStore.getState().push({ variant: 'success', title })
         return
       }
       offerUndo({
         title,
-        undo: () => chatApi.applyUndo(descriptor, { reason: MATTER_UNDO_REASON }),
+        undo: async () => {
+          for (const descriptor of [...undoable].reverse()) {
+            await chatApi.applyUndo(descriptor, { reason: MATTER_UNDO_REASON })
+          }
+        },
         onUndone: () => {
           void refreshMatter(queryClient, matterId)
           onUndone?.()
         },
         onUndoError: (error) => {
+          // 几次写入可能只撤销了一部分，界面要换成真实状态。
+          if (undoable.length > 1) void refreshMatter(queryClient, matterId)
           // 版本冲突 = 撤销之后事项又被改过 —— 这恰恰是"盲目回滚"最不该发生的时刻，
           // 如实说，不重试（同 useMatterUndoRunner 的处置）。
           if ((error as { code?: string } | null)?.code === 'E_VERSION_CONFLICT') {
             toastError(t('matters.chat.undo.conflict'))
             return
           }
-          toastError(t('matters.chat.undo.failed'), errorMessage(error))
+          toastMatterFailure(t('matters.chat.undo.failed'), error, t)
         }
       })
     },

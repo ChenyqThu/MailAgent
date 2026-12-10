@@ -39,12 +39,12 @@ import {
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import {
   MATTER_STAKEHOLDER_ROLE_PRESETS,
   PICKER_POOL_CAP,
@@ -201,7 +201,7 @@ export function MatterStakeholderPicker({
       onOpenChange(false)
       onChanged()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const canSave = editing ? true : picked.length > 0

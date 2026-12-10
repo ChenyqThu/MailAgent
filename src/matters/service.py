@@ -1241,6 +1241,13 @@ class MatterService(
             payload["narrative"] = narrative
         return payload
 
+    @staticmethod
+    def _mark_changed(public_id: str) -> None:
+        """登记「这个事项的界面要刷新」，由 `_transaction()` 在提交后广播。"""
+        pending = _pending_changed.get()
+        if pending is not None:
+            pending.add(public_id)
+
     def _append_event(
         self,
         conn: sqlite3.Connection,
@@ -1269,11 +1276,10 @@ class MatterService(
         # 登记「这个事项变了」, 由 `_transaction()` 在**提交后**广播 (S1)。
         # 判据是「真的落了一条 matter_event」而不是「调了一个写方法」—— 幂等重放
         # (`_replay`) 不落新事件 ⇒ 不发事件 ⇒ 前端不做无谓 refetch。这个语义是免费送的。
-        pending = _pending_changed.get()
-        if pending is not None:
+        if _pending_changed.get() is not None:
             public_id = self.repository.public_id_of(conn, matter_id)
             if public_id:
-                pending.add(public_id)
+                self._mark_changed(public_id)
         return self.repository.insert_event(
             conn,
             {

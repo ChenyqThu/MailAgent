@@ -6,11 +6,11 @@ import type {
   MatterResourceListItem,
   MatterSuggestionBulkAction
 } from '@shared/api/types/matter'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 interface MatterSuggestedResourceActionsProps {
   matter: Matter
@@ -48,8 +48,7 @@ export function MatterSuggestedResourceActions({
       toastSuccess(t('matters.resource.suggestionConfirmed'))
       onChanged()
     },
-    onError: (error) =>
-      toastError(t('matters.resource.suggestionActionFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.resource.suggestionActionFailed'), error, t)
   })
   const reject = useMatterMutation({
     matterId: matter.public_id,
@@ -59,8 +58,7 @@ export function MatterSuggestedResourceActions({
         reason: 'user_marked_resource_suggestion_irrelevant'
       }),
     onSuccess: onChanged,
-    onError: (error) =>
-      toastError(t('matters.resource.suggestionActionFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.resource.suggestionActionFailed'), error, t)
   })
 
   if (!suggested) return null
@@ -166,8 +164,7 @@ export function MatterSuggestedResourceBulkActions({
       )
       onChanged()
     },
-    onError: (error) =>
-      toastError(t('matters.resource.suggestionActionFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.resource.suggestionActionFailed'), error, t)
   })
 
   if (suggestedIds.length === 0) return null

@@ -502,6 +502,11 @@ class _MatterStakeholderMixin:
         return self._mutate_relation(public_id, relation_id, patch, "relation_updated", **mutation)
 
     def delete_relation(self, public_id: str, relation_id: int, **mutation: Any) -> dict[str, Any]:
+        """两端都能解除。写入、事件、返回的 `matter` / `version` / `undo` 恒属**源事项**。
+
+        从目标事项一侧解除时，`expected_version` 是目标事项的版本：关系行只随源事项的版本
+        走，目标这边只校验调用方手里的版本没有过期到不可用。
+        """
         return self._mutate_relation(public_id, relation_id, {"deleted_at": self.clock_ms()}, "relation_removed", **mutation)
 
     def restore_relation(self, public_id: str, relation_id: int, **mutation: Any) -> dict[str, Any]:
@@ -516,6 +521,21 @@ class _MatterStakeholderMixin:
                 return replay
             matter = self._require_matter(conn, public_id)
             relation = conn.execute("SELECT * FROM matter_relation WHERE id=? AND source_matter_id=?", (relation_id, matter["id"])).fetchone()
+            if not relation and event_kind == "relation_removed":
+                relation = conn.execute(
+                    "SELECT * FROM matter_relation WHERE id=? AND target_matter_id=? "
+                    "AND deleted_at IS NULL",
+                    (relation_id, matter["id"]),
+                ).fetchone()
+                if relation:
+                    self._require_rebasable(
+                        conn, matter, expected_version, scope_from_relations([relation_id])
+                    )
+                    # 没有事件落在目标事项上，它的界面要单独通知。
+                    self._mark_changed(public_id)
+                    matter = self.repository.get_matter_by_id(conn, relation["source_matter_id"])
+                    public_id = matter["public_id"]
+                    expected_version = matter["version"]
             if not relation:
                 raise MatterError("E_CHILD_NOT_FOUND", f"relation {relation_id} not found")
             if "relation_type" in patch and patch["relation_type"] is not None:

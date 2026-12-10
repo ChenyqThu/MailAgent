@@ -195,6 +195,14 @@ describe('P4 renderer surfaces', () => {
     expect(screen.getByText('审阅')).toBeTruthy()
   })
 
+  test('RunOverlay 失败时说人话，后端原文只在悬停说明里', () => {
+    const failed = { ...run('fail'), error: { code: 'E_RUN_TIMEOUT', message: 'deadline 600s hit' } }
+    render(<RunOverlay run={failed} onReview={vi.fn()} onClose={vi.fn()} />)
+    const reason = screen.getByText(i18n.t('runErrors.E_RUN_TIMEOUT'))
+    expect(reason.getAttribute('title')).toBe('deadline 600s hit')
+    expect(screen.queryByText(/deadline/)).toBeNull()
+  })
+
   test('ReviewModal disables stale acceptance; reject passes the typed reason', () => {
     const reject = vi.fn()
     const view = render(
@@ -477,7 +485,11 @@ describe('P4 renderer surfaces', () => {
   // codex 反例 #8：原实现发起 mutation 后立即 onClose ⇒ 版本冲突/网络错误时四个字段的
   // 编辑全丢，用户只剩一个 toast。
   test('agent config modal keeps the draft and shows the error when the patch fails', async () => {
-    const patch = vi.fn().mockRejectedValue(new Error('version conflict'))
+    const patch = vi
+      .fn()
+      .mockRejectedValue(
+        Object.assign(new Error('matter version changed'), { code: 'E_VERSION_CONFLICT' })
+      )
     const close = vi.fn()
     renderModal(
       <MatterAgentConfigModal
@@ -492,7 +504,8 @@ describe('P4 renderer surfaces', () => {
     fireEvent.click(screen.getByText('保存规则'))
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
     expect(close).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert').textContent).toContain('version conflict')
+    expect(screen.getByRole('alert').textContent).toContain(i18n.t('errors.conflict'))
+    expect(screen.getByRole('alert').textContent).not.toContain('matter version changed')
     // 草稿还在：重试一次发出去的排程与第一次逐字相同（不是被重置回 matter 的空排程）。
     fireEvent.click(screen.getByText('保存规则'))
     expect(patch).toHaveBeenCalledTimes(2)

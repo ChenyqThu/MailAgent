@@ -265,6 +265,10 @@
       "waitingContext": "等待 · {context}",
       "waitingEdit": "编辑等待原因",
       "waitingClear": "清除等待原因",
+      "waitingCleared": "已清除等待原因",
+      "dueCleared": "已清除截止时间",
+      "loadFailedTitle": "这个事项没能打开",
+      "loadFailedHint": "本地服务可能暂时不可用，请重新加载。如果它已被删除，请返回事项清单。",
       "waitingPlaceholder": "在等谁、等什么？"
     },
     "tags": {
@@ -347,6 +351,7 @@
       "title": "当前状态",
       "noSummary": "还没有当前摘要。",
       "summaryGuard": "跟进 Agent 只能提出更新提案，接受后才会写进这里；你也可以直接编辑。",
+      "goalCheckDeleted": "已删除完成标志",
       "summaryUpdatedAt": "更新于 {time}",
       "summaryBy": {
         "user": "由你更新",
@@ -396,6 +401,7 @@
       "source": "来源",
       "editTitle": "编辑标题",
       "deleteItem": "删除条目",
+      "deleted": "已删除条目「{title}」",
       "kinds": {
         "action": "行动项",
         "milestone": "里程碑",
@@ -418,6 +424,8 @@
       "answerLabel": "回答 Agent 的提问",
       "answerPlaceholder": "把它缺的那条信息补给它",
       "answerConfirm": "提交回答",
+      "answerFailed": "回答没有发出去，内容还在输入框里",
+      "actionFailed": "派发操作没有完成",
       "answerBack": "返回",
       "review": "去看提案",
       "history": "执行历史 {count} 次",
@@ -727,7 +735,8 @@
         "shield": "每份资料可设为「允许读取 / 仅元数据 / 排除」；资料正文按不可信数据处理"
       },
       "openLastContact": "打开这封邮件",
-      "removeStakeholder": "移除干系人"
+      "removeStakeholder": "移除干系人",
+      "stakeholderRemoved": "已移除干系人 {name}"
     },
     "linkResource": {
       "open": "关联资料",
@@ -744,6 +753,10 @@
       "selected": "已选 {count} 项",
       "pinAfterLink": "关联后置顶 · 摘录进入 Agent 上下文",
       "linkedDetail": "已关联 {count} 项资料{subscribed, plural, =0 {} other { · # 个会话已订阅后续邮件}}",
+      "partialFailed": "已关联 {ok} 份，{failed} 份没有成功",
+      "allFailed": "资料没有关联成功",
+      "notLinked": "没有关联上",
+      "retryFailed": "重试 {count} 份",
       "mailSearchPlaceholder": "搜索邮件与会话：主题 / 发件人",
       "groupRelated": "与本事项相关",
       "groupRelatedHint": "相似度只是建议，需你确认",
@@ -788,6 +801,9 @@
       "confirmAdd": "建立关系",
       "added": "已建立关联",
       "removed": "已解除关联",
+      "noMatch": "没有匹配「{query}」的事项",
+      "loadFailed": "关联事项没能加载",
+      "candidatesFailed": "可关联的事项没能加载",
       "remove": "解除关联",
       "emptyTitle": "还没有关联事项",
       "emptyHint": "把有依赖、阻塞或承接关系的事项挂上，跟进时能一起看到。",
@@ -1004,7 +1020,8 @@
       "changed": "检出 {count} 项变化",
       "runNow": "立即跟进",
       "coalesced": "已有一轮跟进在进行",
-      "startFailed": "请刷新后重试",
+      "startFailed": "没能开始跟进",
+      "cancelFailed": "没能取消这次跟进",
       "runNowChatHint": "在 AI 对话里跟进这件事，过程留在会话记录里",
       "runNowPrompt": "帮我跟进这件事（{publicId} · {title}）。先读它当前的状态、开放项、干系人与已关联的邮件/文档，再检索最近有没有新证据；然后告诉我：有什么新进展、卡在哪、下一步该做什么。需要改事项本身（状态、行动项、摘要等）时，先说清楚要改什么再动手，我会在审批卡上确认。",
       "status": {
@@ -1073,6 +1090,7 @@
       "questions": "Agent 提出的待解问题",
       "staleHint": "这份提案依据的事项内容已经变了，它要改的地方后来被改过。让 Agent 按最新情况重新跑一轮。",
       "staleRerun": "重新跑一轮",
+      "openFailed": "提案没能打开",
       "staleReload": "这份提案依据的事项内容已经变了，事项数据已刷新。让 Agent 按最新情况重新跑一轮。",
       "versionReload": "事项已被更新，已刷新最新版本。请重载后重试。",
       "openCitation": "打开证据 #{id}",
@@ -1396,8 +1414,15 @@
       "matter_retry": "失败重试",
       "mcp": "外部 Agent（MCP）"
     },
+    "errors": {
+      "childNotFound": "要修改的内容已经不存在，可能刚被删除。",
+      "matterNotFound": "这个事项已经不存在，可能刚被删除。",
+      "invalidState": "它的状态已经变了，不能再执行这一步。请按最新状态操作。",
+      "dispatchActive": "这条行动项已经有一轮派发在进行。请等它结束，或先取消它。"
+    },
     "toast": {
       "saveFailed": "事项更新失败",
+      "conflict": "这个事项刚在别处被改过，已载入最新内容。你的修改没有保存，请重新修改。",
       "createFailed": "事项创建失败",
       "notFound": "找不到这个事项",
       "notFoundDetail": "它可能已被永久删除，或链接已失效。",

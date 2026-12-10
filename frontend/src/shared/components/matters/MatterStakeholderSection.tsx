@@ -28,11 +28,10 @@ import {
   TooltipTrigger
 } from '@shared/components/ui/tooltip'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { buildReorderPayload, splitStakeholdersByTier } from './matterStakeholderTier'
 
 /** 卡片的 grid：4 列密度下 248px 是「Lucien Chen（陈源泉）」这类长名不折行的下限。
@@ -45,7 +44,7 @@ interface StakeholderSectionProps {
   stakeholders: readonly MatterStakeholder[]
   resources: readonly MatterResourceListItem[]
   onEdit(stakeholder: MatterStakeholder): void
-  onRemove(stakeholderId: number): void
+  onRemove(stakeholder: MatterStakeholder): void
   onChanged(): void
   /** 单个干系人卡的内容（identity + 角色 + relationship + 底栏「最近联系」）。
    *  由 MatterContextTab 提供 —— 那些子组件（StakeholderIdentity / StakeholderLastContact）
@@ -138,7 +137,7 @@ export function MatterStakeholderSection({
     onSuccess: onChanged,
     onError: (error) => {
       setReorderFailures((count) => count + 1)
-      toastError(t('matters.toast.saveFailed'), errorMessage(error))
+      toastMatterFailure(t('matters.toast.saveFailed'), error, t)
     }
   })
 
@@ -206,7 +205,7 @@ export function MatterStakeholderSection({
           </CardAction>
           <CardAction
             label={t('matters.context.removeStakeholder')}
-            onClick={() => onRemove(row.id)}
+            onClick={() => onRemove(row)}
             danger
           >
             <Trash2 size={13} />

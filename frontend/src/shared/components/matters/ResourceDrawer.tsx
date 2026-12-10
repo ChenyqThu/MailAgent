@@ -44,6 +44,7 @@ import {
 import { useMattersApi } from './hooks'
 import { useMatterMutation } from './matterMutation'
 import { useMatterUndoToast } from './useMatterUndoToast'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 interface ResourceDrawerProps {
   open: boolean
@@ -116,7 +117,7 @@ export function ResourceDrawer({
       onChanged()
       if (input.access_policy) toastSuccess(t('matters.resource.visibilityChanged'))
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const unlink = useMatterMutation({
@@ -134,7 +135,7 @@ export function ResourceDrawer({
       onChanged()
       onClose()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   // G-32 —— 设计 §2.x 抽屉 = `slideIn 220ms`（translateX 24px + 淡入）+ 遮罩 `fadeIn`。

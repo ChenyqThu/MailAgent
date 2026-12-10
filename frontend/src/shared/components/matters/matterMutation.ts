@@ -19,6 +19,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient, UseMutationOptions, UseMutationResult } from '@tanstack/react-query'
 
+import type { MatterMutationResult } from '@shared/api/types/matter'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 
@@ -68,6 +69,11 @@ export async function refreshMatter(
   client: QueryClient,
   matterId: string | null | undefined
 ): Promise<void> {
+  // 还有写入在排队时重拉详情，拿回来的数据里没有后面那几次写入，刚改好的控件会闪回旧值。
+  // 推迟到队列清空再拉。
+  const queue = matterId ? writeQueues.get(client)?.get(matterId) : undefined
+  const deferDetail = queue !== undefined && queue.pending > 0
+  if (deferDetail) queue.refreshOwed = true
   await Promise.all([
     client.invalidateQueries({ queryKey: qk.matters.list() }),
     client.invalidateQueries({ queryKey: qk.matters.pendingUpdates() }),
@@ -75,8 +81,68 @@ export async function refreshMatter(
     // detail 前缀覆盖不到它 —— 在详情里回答 / 取消一次派发后，例外面那条不失效就会挂着。
     client.invalidateQueries({ queryKey: qk.matters.itemDispatches() }),
     client.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY }),
-    ...(matterId ? [client.invalidateQueries({ queryKey: qk.matters.detail(matterId) })] : [])
+    ...(matterId && !deferDetail
+      ? [client.invalidateQueries({ queryKey: qk.matters.detail(matterId) })]
+      : [])
   ])
+}
+
+interface MatterWriteQueue {
+  tail: Promise<unknown>
+  /** 排队和在途的写入数。 */
+  pending: number
+  /** 有人要重拉详情，但当时还有写入没结束。 */
+  refreshOwed: boolean
+  /** 自己的写入把哪个版本推进到了哪个版本。 */
+  advanced: Map<number, number>
+}
+
+const writeQueues = new WeakMap<QueryClient, Map<string, MatterWriteQueue>>()
+
+/**
+ * 同一事项的写入逐个发出，后一次用前一次推进后的版本。
+ *
+ * 界面先行更新之后，用户会在前一次写入返回之前就点下一个控件，这时手里还是旧版本；事项级
+ * 字段是严格的版本比较，直接发出去必然冲突。`seenVersion` 是用户操作时看到的版本。
+ *
+ * 只沿着「恰好推进一版」的结果往前走：多于一版说明中间夹了别人的修改，用户没看到过，仍要
+ * 按冲突处理。
+ */
+export function queueMatterWrite<T extends MatterMutationResult>(
+  client: QueryClient,
+  matterId: string,
+  seenVersion: number,
+  write: (expectedVersion: number) => Promise<T>
+): Promise<T> {
+  const byMatter = writeQueues.get(client) ?? new Map<string, MatterWriteQueue>()
+  writeQueues.set(client, byMatter)
+  const queue: MatterWriteQueue = byMatter.get(matterId) ?? {
+    tail: Promise.resolve(),
+    pending: 0,
+    refreshOwed: false,
+    advanced: new Map()
+  }
+  byMatter.set(matterId, queue)
+
+  const run = async (): Promise<T> => {
+    try {
+      let version = seenVersion
+      for (let next; (next = queue.advanced.get(version)) !== undefined; ) version = next
+      const result = await write(version)
+      if (result.matter?.version === version + 1) queue.advanced.set(version, version + 1)
+      return result
+    } finally {
+      queue.pending -= 1
+      if (queue.pending === 0 && queue.refreshOwed) {
+        queue.refreshOwed = false
+        void refreshMatter(client, matterId)
+      }
+    }
+  }
+  queue.pending += 1
+  const result = queue.tail.then(run)
+  queue.tail = result.catch(() => undefined)
+  return result
 }
 
 /** 事项标识：定值，或从 mutation 变量里取（一个面板对多个事项写入时，如捕获浮层）。 */

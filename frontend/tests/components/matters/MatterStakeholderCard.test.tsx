@@ -17,18 +17,22 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import type { Matter, MatterStakeholder } from '@shared/api/types/matter'
+import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
 
-const { navigate, listRelations, deleteStakeholder, unlinkResource, list } = vi.hoisted(() => ({
-  navigate: vi.fn(),
-  listRelations: vi.fn(),
-  deleteStakeholder: vi.fn(),
-  unlinkResource: vi.fn(),
-  list: vi.fn()
-}))
+const { navigate, listRelations, deleteStakeholder, unlinkResource, list, applyUndo } = vi.hoisted(
+  () => ({
+    applyUndo: vi.fn(),
+    navigate: vi.fn(),
+    listRelations: vi.fn(),
+    deleteStakeholder: vi.fn(),
+    unlinkResource: vi.fn(),
+    list: vi.fn()
+  })
+)
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 vi.mock('@shared/components/contacts/hooks', async (importOriginal) => {
@@ -36,7 +40,7 @@ vi.mock('@shared/components/contacts/hooks', async (importOriginal) => {
   return { ...actual, useContactsEnabled: () => ({ enabled: false, loading: false }) }
 })
 vi.mock('@shared/components/matters/hooks', () => ({
-  useMatterChatApi: () => ({ contextSnapshot: vi.fn(), applyUndo: vi.fn() }),
+  useMatterChatApi: () => ({ contextSnapshot: vi.fn(), applyUndo }),
   useMattersApi: () => ({
     listRelations,
     deleteStakeholder,
@@ -97,6 +101,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   listRelations.mockResolvedValue([])
   list.mockResolvedValue({ items: [] })
+  __resetToastStore()
 })
 
 afterEach(cleanup)
@@ -174,5 +179,26 @@ describe('干系人卡版式', () => {
     expect(hint.closest('[class*="min-h-[92px]"]')).not.toBeNull()
     // 虚线框，且它就是 core 组的空态（normal 组有人，不走空态）。
     expect(container.querySelector('.border-dashed')).not.toBeNull()
+  })
+})
+
+describe('移除干系人', () => {
+  test('报出移除了谁，可以撤销', async () => {
+    const undo = {
+      tool: 'matter_stakeholder_mutate',
+      label: '恢复',
+      input: { public_id: 'MAT-0001', operation: 'restore', stakeholder_id: 1, expected_version: 4 }
+    }
+    deleteStakeholder.mockResolvedValue({ matter: { ...matter, version: 4 }, undo })
+    applyUndo.mockResolvedValue({})
+    renderTab([stakeholder()])
+    fireEvent.click(screen.getByRole('button', { name: '移除干系人' }))
+    await waitFor(() =>
+      expect(useToastStore.getState().items.map((item) => item.title)).toEqual([
+        '已移除干系人 Lucien Chen（陈源泉）'
+      ])
+    )
+    undoLatestToast()
+    await waitFor(() => expect(applyUndo).toHaveBeenCalledWith(undo, { reason: '撤销' }))
   })
 })

@@ -3,22 +3,35 @@ import { useTranslation } from 'react-i18next'
 
 import type {
   Matter,
+  MatterDetailResponse,
   MatterItem,
   MatterItemCreateInput,
   MatterItemExecProfile,
+  MatterMutationResult,
   MatterPatchInput,
   MatterResourceListItem,
   MatterUpdateSummary
 } from '@shared/api/types/matter'
-import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { qk } from '@shared/lib/queryKeys'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from '../hooks'
 import type { ReviewAcceptPayload } from '../MatterUpdateReview'
-import { refreshMatter, isMatterStaleError, useMatterMutation } from '../matterMutation'
+import {
+  refreshMatter,
+  isMatterStaleError,
+  queueMatterWrite,
+  useMatterMutation
+} from '../matterMutation'
+import { toastMatterFailure, matterWriteErrorText } from '../matterWriteErrorText'
 import type { useMatterUndoToast } from '../useMatterUndoToast'
 
 type MattersApi = ReturnType<typeof useMattersApi>
+
+/** 点一下就改完的字段：先在界面上生效，再写入。 */
+export type MatterQuickFields = Pick<MatterPatchInput, 'status' | 'health' | 'priority' | 'tags'>
 
 export interface UseMatterDetailMutationsArgs {
   matterId: string
@@ -52,11 +65,12 @@ export interface MatterDetailMutations {
     Error,
     MatterItemCreateInput
   >
-  updateItem: UseMutationResult<
-    Awaited<ReturnType<MattersApi['patchItem']>>,
-    Error,
-    { item: MatterItem; status: 'done' | 'open' }
-  >
+  /** 改状态、健康度、优先级、标签。界面立即变，失败回滚。 */
+  setFields(input: MatterQuickFields): void
+  /** 勾选 / 取消勾选行动项。界面立即变，失败回滚。 */
+  toggleItem(item: MatterItem): void
+  /** 正在写入的条目，只锁这几行。 */
+  busyItemIds: ReadonlySet<number>
   setItemProfile: UseMutationResult<
     Awaited<ReturnType<MattersApi['patchItem']>>,
     Error,
@@ -108,14 +122,19 @@ export function useMatterDetailMutations({
   // resources / stakeholders / runs / updates 都挂在 `detail(id)` 前缀下，前缀一失效就连带刷新。
   const refresh = (): Promise<void> => refreshMatter(queryClient, matterId)
 
+  const write = <T extends MatterMutationResult>(
+    run: (expectedVersion: number) => Promise<T>
+  ): Promise<T> =>
+    matter
+      ? queueMatterWrite(queryClient, matterId, matter.version, run)
+      : Promise.reject(new Error('Matter is not loaded'))
+
   const patch = useMatterMutation({
     matterId,
-    mutationFn: (input: MatterPatchInput) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.patch(matterId, input, { expectedVersion: matter.version })
-    },
+    mutationFn: (input: MatterPatchInput) =>
+      write((expectedVersion) => api.patch(matterId, input, { expectedVersion })),
     onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   /**
@@ -139,84 +158,128 @@ export function useMatterDetailMutations({
 
   const transition = useMatterMutation({
     matterId,
-    mutationFn: async (operation: 'archive' | 'reopen' | 'trash' | 'restore') => {
-      if (!matter) throw new Error('Matter is not loaded')
-      return api[operation](matterId, { expectedVersion: matter.version })
-    },
+    mutationFn: (operation: 'archive' | 'reopen' | 'trash' | 'restore') =>
+      write((expectedVersion) => api[operation](matterId, { expectedVersion })),
     // G-33 —— 四个生命周期动作各自报自己的后果（设计 §2.23），不再统一「事项已更新」。
     // 四者在服务端都有反向操作（`_timestamp_transition` 恒返回 undo descriptor），故都带撤销。
     onSuccess: async (result, operation) => {
       await refresh()
       pushUndoToast(t(`matters.toast.transition.${operation}`), result, matterId)
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const addItem = useMatterMutation({
     matterId,
-    mutationFn: (input: MatterItemCreateInput) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.createItem(matterId, input, { expectedVersion: matter.version })
-    },
+    mutationFn: (input: MatterItemCreateInput) =>
+      write((expectedVersion) => api.createItem(matterId, input, { expectedVersion })),
     onSuccess: async () => {
       setAddOpen(false)
       await refresh()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
-  const updateItem = useMatterMutation({
-    matterId,
-    mutationFn: ({ item, status }: { item: MatterItem; status: 'done' | 'open' }) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.patchItem(
-        matterId,
-        item.id,
-        { status, completed_at: status === 'done' ? Date.now() : null },
-        { expectedVersion: matter.version }
-      )
-    },
-    onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+  // 目标事项和版本放进变量：写入途中切到别的事项，回调仍作用在原来那一条上。
+  type QuickWrite<T> = { matterId: string; seenVersion: number; change: T }
+  const optimisticDetail = (
+    target: string,
+    update: (current: MatterDetailResponse) => MatterDetailResponse
+  ): ReturnType<typeof patchCache>[] => [
+    patchCache<MatterDetailResponse>(qk.matters.detail(target), update, { exact: true })
+  ]
+  const quickWriteFeedback = {
+    errorTitle: t('matters.toast.saveFailed'),
+    errorDetail: (error: Error) => matterWriteErrorText(error, t)
+  }
+
+  const quickPatch = useOptimisticMutation({
+    ...quickWriteFeedback,
+    mutationFn: ({ matterId: target, seenVersion, change }: QuickWrite<MatterQuickFields>) =>
+      queueMatterWrite(queryClient, target, seenVersion, (expectedVersion) =>
+        api.patch(target, change, { expectedVersion })
+      ),
+    optimistic: ({ matterId: target, change }) =>
+      optimisticDetail(target, (current) => ({
+        ...current,
+        matter: { ...current.matter, ...change }
+      })),
+    onSuccess: (_result, variables) => void refreshMatter(queryClient, variables.matterId),
+    onError: (_error, variables) => void refreshMatter(queryClient, variables.matterId)
   })
+
+  const updateItem = useOptimisticMutation({
+    ...quickWriteFeedback,
+    mutationFn: ({
+      matterId: target,
+      seenVersion,
+      change: { itemId, ...fields }
+    }: QuickWrite<{ itemId: number; status: 'done' | 'open'; completed_at: number | null }>) =>
+      queueMatterWrite(queryClient, target, seenVersion, (expectedVersion) =>
+        api.patchItem(target, itemId, fields, { expectedVersion })
+      ),
+    optimistic: ({ matterId: target, change: { itemId, ...fields } }) =>
+      optimisticDetail(target, (current) => ({
+        ...current,
+        items: current.items?.map((item) => (item.id === itemId ? { ...item, ...fields } : item))
+      })),
+    onSuccess: (_result, variables) => void refreshMatter(queryClient, variables.matterId),
+    onError: (_error, variables) => void refreshMatter(queryClient, variables.matterId)
+  })
+
+  const setFields = (change: MatterQuickFields): void => {
+    if (matter) quickPatch.mutate({ matterId, seenVersion: matter.version, change })
+  }
+  const toggleItem = (item: MatterItem): void => {
+    if (!matter) return
+    const done = item.status !== 'done'
+    updateItem.mutate({
+      matterId,
+      seenVersion: matter.version,
+      change: {
+        itemId: item.id,
+        status: done ? 'done' : 'open',
+        completed_at: done ? Date.now() : null
+      }
+    })
+  }
 
   // L4 批次 3 —— 行动项的**执行档**（`exec_profile`）走既有 item PATCH 面，不新开端点：
   // 派发时服务端从 item 冻结这一档，所以改的是「以后派出去按哪档结算」。
   const setItemProfile = useMatterMutation({
     matterId,
     mutationFn: ({ item, profile }: { item: MatterItem; profile: MatterItemExecProfile }) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.patchItem(
-        matterId,
-        item.id,
-        { exec_profile: profile },
-        { expectedVersion: matter.version }
+      return write((expectedVersion) =>
+        api.patchItem(matterId, item.id, { exec_profile: profile }, { expectedVersion })
       )
     },
     onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   // G-11 —— 行内改标题 / 删除条目。与勾选完成同一条用户直接操作路径（patchItem/deleteItem +
   // 乐观锁），不是 Agent 提案；删除是软删（后端留 restoreItem 反向通道），不弹二次确认。
   const renameItem = useMatterMutation({
     matterId,
-    mutationFn: ({ item, title }: { item: MatterItem; title: string }) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.patchItem(matterId, item.id, { title }, { expectedVersion: matter.version })
-    },
+    mutationFn: ({ item, title }: { item: MatterItem; title: string }) =>
+      write((expectedVersion) => api.patchItem(matterId, item.id, { title }, { expectedVersion })),
     onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const removeItem = useMatterMutation({
     matterId,
-    mutationFn: (item: MatterItem) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.deleteItem(matterId, item.id, { expectedVersion: matter.version })
+    mutationFn: (item: MatterItem) =>
+      write((expectedVersion) => api.deleteItem(matterId, item.id, { expectedVersion })),
+    onSuccess: (result, item) => {
+      void refresh()
+      pushUndoToast(
+        t('matters.item.deleted', { title: item.title }),
+        result,
+        result.matter?.public_id ?? matterId
+      )
     },
-    onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const permanentDelete = useMatterMutation({
@@ -235,29 +298,29 @@ export function useMatterDetailMutations({
       setDeleteOpen(false)
       onRemoved()
     },
-    onError: (error) => toastError(t('matters.toast.deleteFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.deleteFailed'), error, t)
   })
 
   const toggleResourcePin = useMatterMutation({
     matterId,
-    mutationFn: (item: MatterResourceListItem) => {
-      if (!matter) return Promise.reject(new Error('Matter is not loaded'))
-      return api.patchResource(
-        matterId,
-        item.resource.id,
-        { pinned: !item.link.pinned },
-        { expectedVersion: matter.version }
-      )
-    },
+    mutationFn: (item: MatterResourceListItem) =>
+      write((expectedVersion) =>
+        api.patchResource(
+          matterId,
+          item.resource.id,
+          { pinned: !item.link.pinned },
+          { expectedVersion }
+        )
+      ),
     onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const cancelRun = useMatterMutation({
     matterId,
     mutationFn: (runId: number) => api.cancelRun(matterId, runId),
     onSuccess: () => void refresh(),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.runs.cancelFailed'), error, t)
   })
   const reviewMutation = useMatterMutation({
     matterId,
@@ -320,9 +383,14 @@ export function useMatterDetailMutations({
         )
         return
       }
-      toastError(t('matters.toast.saveFailed'), errorMessage(error))
+      toastMatterFailure(t('matters.toast.saveFailed'), error, t)
     }
   })
+
+  const busyItemIds = new Set<number>()
+  if (renameItem.isPending) busyItemIds.add(renameItem.variables.item.id)
+  if (removeItem.isPending) busyItemIds.add(removeItem.variables.id)
+  if (updateItem.isPending) busyItemIds.add(updateItem.variables.change.itemId)
 
   return {
     refresh,
@@ -330,7 +398,9 @@ export function useMatterDetailMutations({
     patchAgentConfig,
     transition,
     addItem,
-    updateItem,
+    setFields,
+    toggleItem,
+    busyItemIds,
     setItemProfile,
     renameItem,
     removeItem,

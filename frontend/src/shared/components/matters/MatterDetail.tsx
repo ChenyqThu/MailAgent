@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import {
   Archive,
   ArrowLeft,
+  Loader2,
   MoreHorizontal,
   Pencil,
   Play,
@@ -22,6 +23,8 @@ import type {
   MatterAttentionSignal,
   MatterItemDispatch,
   MatterItemKind,
+  MatterMutationResult,
+  MatterPatchInput,
   MatterResourceListItem,
   MatterTagDefinition,
   MatterUpdateSummary
@@ -29,14 +32,16 @@ import type {
 import { preview } from '@shared/components/agents/schedule/occurrences'
 import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -46,7 +51,7 @@ import {
   saveObjectTabScroll,
   setObjectTabTitle
 } from '@shared/state/tab-workspace-bridge'
-import { toastError, toastInfo } from '@shared/state/toast'
+import { toastInfo } from '@shared/state/toast'
 
 import { AddItemModal } from './AddItemModal'
 import { AttnBand } from './attention'
@@ -84,6 +89,7 @@ import { resolveMatterCitationTarget } from './navigation'
 import { ResourceDrawer } from './ResourceDrawer'
 import { RunOverlay } from './RunOverlay'
 import { useMatterUndoToast } from './useMatterUndoToast'
+import { toastMatterFailure } from './matterWriteErrorText'
 import {
   AgentPill,
   DueDateControl,
@@ -173,9 +179,7 @@ export function MatterDetail({
   const [drawerItem, setDrawerItem] = useState<MatterResourceListItem | null>(null)
   const [reviewId, setReviewId] = useState<number | null>(null)
   const [reviewError, setReviewError] = useState<string | null>(null)
-  // Agent 芯片「下次运行」的基准时刻挂载时冻结（react-hooks/purity：render 期间不许
-  // 调 Date.now()）。与 MatterFocus / MatterAgentCard 同一模式。
-  const [now] = useState(() => Date.now())
+  const now = useNowTick()
   const [overlayRunId, setOverlayRunId] = useState<number | null>(null)
   const [agentConfigOpen, setAgentConfigOpen] = useState(false)
   // D7 —— tab 面板的进场（见下方渲染处的说明）。`deps:[tab]` 让每次切 tab 重跑一次。
@@ -468,11 +472,29 @@ export function MatterDetail({
     },
     { dependencies: [matterId, reduceTabMotion], scope: bodyScrollRef }
   )
+  // 提案只属于它自己的事项：切走还留着选中的话，会拿它去请求下一条事项。
+  const [reviewMatterId, setReviewMatterId] = useState(matterId)
+  if (reviewMatterId !== matterId) {
+    setReviewMatterId(matterId)
+    setReviewId(null)
+  }
   const selectedUpdate = useQuery({
     queryKey: [...qk.matters.detail(matterId), 'update', reviewId],
     queryFn: () => api.getUpdate(matterId, reviewId as number),
     enabled: reviewId != null
   })
+  const reviewOpening = selectedUpdate.isLoading
+  // 没打开就清掉选中：reviewId 不变的话，再点同一条提案不会重新请求。
+  const [reviewOpenError, setReviewOpenError] = useState<Error | null>(null)
+  if (selectedUpdate.isLoadingError) {
+    setReviewOpenError(selectedUpdate.error)
+    setReviewId(null)
+  }
+  useEffect(() => {
+    if (reviewOpenError === null) return
+    // 用 i18n.t 而不是 t：后者随语言变，切换语言会把同一条失败再提示一遍。
+    toastMatterFailure(i18n.t('matters.review.openFailed'), reviewOpenError, i18n.t)
+  }, [i18n, reviewOpenError])
 
   const [prevReviewId, setPrevReviewId] = useState(reviewId)
   if (prevReviewId !== reviewId) {
@@ -507,7 +529,9 @@ export function MatterDetail({
     patchAgentConfig,
     transition,
     addItem,
-    updateItem,
+    setFields,
+    toggleItem,
+    busyItemIds,
     setItemProfile,
     renameItem,
     removeItem,
@@ -528,6 +552,17 @@ export function MatterDetail({
     onRemoved,
     pushUndoToast
   })
+
+  const saving = (...fields: (keyof MatterPatchInput)[]): boolean =>
+    patch.isPending && fields.some((field) => field in patch.variables)
+  // 用 mutateAsync：几项可以同时在保存，mutate 的单次回调只对最后发起的那一次生效。
+  // 失败提示在 patch 的 onError 里。
+  const savePatch = (
+    input: MatterPatchInput,
+    onSaved?: (result: MatterMutationResult) => void
+  ): void => {
+    patch.mutateAsync(input).then(onSaved, () => undefined)
+  }
 
   useRegisterPaletteCommands(
     'matter',
@@ -576,7 +611,23 @@ export function MatterDetail({
   )
 
   // task 08-20 P0-2 —— 第一次进来（没有上一条可留）出骨架，不再是一行「加载中」文字。
-  // 有 `placeholderData` 之后这条分支只覆盖「首次加载 / 拿不到数据」两种情况。
+  if (!matter && detail.isError) {
+    return (
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-1">
+        <QueryErrorState
+          title={t('matters.detail.loadFailedTitle')}
+          hint={t('matters.detail.loadFailedHint')}
+          retryLabel={t('common.reload')}
+          onRetry={() => void detail.refetch()}
+          error={detail.error}
+          className="pb-0"
+        />
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          {t('matters.shell.backToList')}
+        </Button>
+      </div>
+    )
+  }
   if (!matter) return <MatterDetailSkeleton />
 
   /**
@@ -609,7 +660,7 @@ export function MatterDetail({
           onStarted?.()
           if (result.coalesced) toastInfo(t('matters.runs.coalesced'))
         },
-        onError: (error) => toastError(t('matters.runs.startFailed'), errorMessage(error))
+        onError: (error) => toastMatterFailure(t('matters.runs.startFailed'), error, t)
       }
     )
   }
@@ -621,7 +672,7 @@ export function MatterDetail({
       setTitleEditing(false)
       return
     }
-    patch.mutate({ title }, { onSuccess: () => setTitleEditing(false) })
+    savePatch({ title }, () => setTitleEditing(false))
   }
 
   const openReviewSource = (resourceId: number): void => {
@@ -697,8 +748,8 @@ export function MatterDetail({
                 </span>
                 <MatterTypeEditor
                   value={matter.matter_type}
-                  busy={patch.isPending}
-                  onChange={(matterType) => patch.mutate({ matter_type: matterType })}
+                  busy={saving('matter_type')}
+                  onChange={(matterType) => savePatch({ matter_type: matterType })}
                 />
                 <span aria-hidden className="text-ink-fg-3">
                   ·
@@ -728,7 +779,7 @@ export function MatterDetail({
                     />
                     <button
                       type="button"
-                      disabled={!titleDraft.trim() || patch.isPending}
+                      disabled={!titleDraft.trim() || saving('title')}
                       onClick={saveTitle}
                       aria-label={t('matters.actions.save')}
                       className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
@@ -762,25 +813,37 @@ export function MatterDetail({
                 )}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <StatusMenu value={matter.status} onChange={(status) => patch.mutate({ status })} />
-                <HealthMenu value={matter.health} onChange={(health) => patch.mutate({ health })} />
+                <StatusMenu value={matter.status} onChange={(status) => setFields({ status })} />
+                <HealthMenu value={matter.health} onChange={(health) => setFields({ health })} />
                 <PriorityMenu
                   value={matter.priority}
-                  onChange={(priority) => patch.mutate({ priority })}
+                  onChange={(priority) => setFields({ priority })}
                 />
                 <DueDateControl
                   value={matter.due_at}
                   now={now}
-                  saving={patch.isPending}
-                  onChange={(due_at) => patch.mutate({ due_at })}
+                  saving={saving('due_at')}
+                  onChange={(due_at) =>
+                    savePatch({ due_at }, (result) => {
+                      if (due_at === null) {
+                        pushUndoToast(t('matters.detail.dueCleared'), result, matterId)
+                      }
+                    })
+                  }
                 />
                 {/* G-08 等待条（设计 detail.jsx:205-209）：waiting_context / 等待中干系人
                     非空时的 warn 色一行，点击就地编辑或清除（DIRECT_PATCH_FIELDS 通道）。 */}
                 <MatterWaitingBar
                   waitingContext={matter.waiting_context}
                   stakeholders={stakeholderItems}
-                  saving={patch.isPending}
-                  onSave={(waiting_context) => patch.mutate({ waiting_context })}
+                  saving={saving('waiting_context')}
+                  onSave={(waiting_context) =>
+                    savePatch({ waiting_context }, (result) => {
+                      if (waiting_context === null) {
+                        pushUndoToast(t('matters.detail.waitingCleared'), result, matterId)
+                      }
+                    })
+                  }
                 />
               </div>
               {/* 轮 3 #8 —— 跟进 pill **完全独立成行、自然左对齐**：轮 2 曾按设计
@@ -804,9 +867,8 @@ export function MatterDetail({
                   <MatterTagChip
                     key={tag}
                     tag={resolveMatterTag(tagsByName, tag)}
-                    disabled={patch.isPending}
                     onRemove={() =>
-                      patch.mutate({ tags: matter.tags.filter((value) => value !== tag) })
+                      setFields({ tags: matter.tags.filter((value) => value !== tag) })
                     }
                     removeLabel={t('matters.actions.removeTag', { tag })}
                   />
@@ -814,14 +876,13 @@ export function MatterDetail({
                 <MatterTagPicker
                   selectedTags={matter.tags}
                   tagDefinitions={tagItems}
-                  disabled={patch.isPending}
-                  onChange={(tags) => patch.mutate({ tags })}
+                  onChange={(tags) => setFields({ tags })}
                   // 轮 3 #2 —— 设计的创建流带 StylePicker：名字进 matter.tags；选了非默认
                   // 样式才 upsert 定义行（`upsert_tag_style` 服务端就是 upsert，行不存在会建；
                   // 默认样式跳过写 = 与旧「加名字即隐式建标签」路径逐字节同）。样式写失败
                   // 不拦标签本身 —— 标签已在，样式仍可去管理器里补。
                   onCreate={(name, color, shape) => {
-                    patch.mutate({ tags: [...matter.tags, name] })
+                    setFields({ tags: [...matter.tags, name] })
                     if (color !== MATTER_TAG_DEFAULT_COLOR || shape !== MATTER_TAG_DEFAULT_SHAPE) {
                       api
                         .setTagStyle(
@@ -833,7 +894,7 @@ export function MatterDetail({
                           queryClient.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY })
                         )
                         .catch((error: unknown) =>
-                          toastError(t('matters.toast.saveFailed'), errorMessage(error))
+                          toastMatterFailure(t('matters.toast.saveFailed'), error, t)
                         )
                     }
                   }}
@@ -1028,9 +1089,11 @@ export function MatterDetail({
               </div>
               <button
                 type="button"
+                disabled={reviewOpening}
                 onClick={() => setReviewId(updates[0].id)}
-                className="rounded-lg bg-ai px-3 py-2 text-aux text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ai px-3 py-2 text-aux text-white disabled:opacity-60"
               >
+                {reviewOpening ? <Loader2 size={12} className="animate-spin" /> : null}
                 {t('matters.runs.review')}
               </button>
             </div>
@@ -1058,21 +1121,25 @@ export function MatterDetail({
                   （补充规格 §5.1）。这两张卡此前挤在同一张 StateCard 里，且顺序相反。 */}
                 <GoalCard
                   matter={matter}
-                  saving={patch.isPending}
-                  onProseSave={(prose, onSaved) => patch.mutate(prose, { onSuccess: onSaved })}
-                  onGoalChecksSave={(goal_checks, onSaved) =>
-                    patch.mutate({ goal_checks }, { onSuccess: onSaved })
+                  saving={saving('background', 'goal', 'goal_checks')}
+                  onProseSave={savePatch}
+                  onGoalChecksSave={(goal_checks, onSaved) => savePatch({ goal_checks }, onSaved)}
+                  onGoalCheckDelete={(goal_checks) =>
+                    savePatch({ goal_checks }, (result) =>
+                      pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
+                    )
                   }
                 />
                 <StateCard
                   matter={matter}
                   pendingCount={updates.length}
                   onReview={() => setReviewId(updates[0]?.id ?? null)}
-                  saving={patch.isPending}
+                  reviewOpening={reviewOpening}
+                  saving={saving('current_summary')}
                   now={now}
                   locale={i18n.language || 'zh-CN'}
                   onSummarySave={(current_summary, onSaved) =>
-                    patch.mutate({ current_summary }, { onSuccess: onSaved })
+                    savePatch({ current_summary }, onSaved)
                   }
                   // G-10 —— 「重新生成摘要」实质 = 触发一次跟进 run；flag 关时只留新鲜度指示。
                   onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
@@ -1092,10 +1159,8 @@ export function MatterDetail({
                   agentProfiles={profilesQuery.data ?? EMPTY_AGENT_PROFILES}
                   onSetItemProfile={(item, profile) => setItemProfile.mutate({ item, profile })}
                   onReviewUpdate={setReviewId}
-                  busy={renameItem.isPending || removeItem.isPending || updateItem.isPending}
-                  onToggle={(item) =>
-                    updateItem.mutate({ item, status: item.status === 'done' ? 'open' : 'done' })
-                  }
+                  busyItemIds={busyItemIds}
+                  onToggle={toggleItem}
                   onAdd={(kind) => {
                     setAddKind(kind)
                     setAddOpen(true)

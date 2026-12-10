@@ -11,13 +11,14 @@
 // 本批不动 schema。代价是备注只能在创建时写、之后不可编辑（`patch_relation` 不收 provenance）。
 
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, GitBranch, Plus, Search, X } from 'lucide-react'
+import { ChevronRight, GitBranch, Loader2, Plus, Search, X } from 'lucide-react'
 
 import { MATTER_RELATION_TYPES } from '@shared/api/types/matter'
 import type { Matter, MatterRelation, MatterRelationType } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import {
   Dialog,
   DialogContent,
@@ -28,13 +29,14 @@ import {
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
-import { useMatterMutation } from './matterMutation'
+import { refreshMatter, useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterNavigation } from './navigation'
+import { useMatterUndoToast } from './useMatterUndoToast'
 
 const RELATION_NOTE_MAX = 200
 
@@ -63,6 +65,8 @@ export function MatterRelationsSection({
 }: MatterRelationsSectionProps): React.ReactElement {
   const { t } = useTranslation()
   const api = useMattersApi()
+  const queryClient = useQueryClient()
+  const pushUndoToast = useMatterUndoToast()
   const openMatter = useMatterNavigation((state) => state.open)
   const [adding, setAdding] = useState(false)
 
@@ -79,11 +83,26 @@ export function MatterRelationsSection({
         expectedVersion: matter.version,
         reason: 'user_removed_matter_relation'
       }),
-    onSuccess: () => {
-      toastSuccess(t('matters.relations.removed'))
-      onChanged()
+    // 关系在两端的详情里都列着，解除和撤销之后都要刷新。撤销在源事项上执行。
+    onSuccess: (result, relation) => {
+      const refreshBothEnds = (): void => {
+        onChanged()
+        void refreshMatter(
+          queryClient,
+          relation.source_public_id === matter.public_id
+            ? relation.target_public_id
+            : relation.source_public_id
+        )
+      }
+      pushUndoToast(
+        t('matters.relations.removed'),
+        result,
+        relation.source_public_id,
+        refreshBothEnds
+      )
+      refreshBothEnds()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const rows = relations.data ?? []
@@ -164,6 +183,14 @@ export function MatterRelationsSection({
             )
           })}
         </div>
+      ) : relations.isPending ? (
+        <PickerLoading />
+      ) : relations.isError ? (
+        <QueryErrorState
+          title={t('matters.relations.loadFailed')}
+          error={relations.error}
+          onRetry={() => void relations.refetch()}
+        />
       ) : (
         <EmptyState
           icon={<GitBranch size={22} />}
@@ -180,6 +207,16 @@ export function MatterRelationsSection({
         onChanged={onChanged}
       />
     </section>
+  )
+}
+
+function PickerLoading(): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <p className="flex items-center justify-center gap-2 px-3 py-6 text-meta text-ink-fg-3">
+      <Loader2 size={13} className="animate-spin" />
+      {t('common.loading')}
+    </p>
   )
 }
 
@@ -247,7 +284,7 @@ function MatterRelationAddDialog({
       onOpenChange(false)
       onChanged()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   // 每次打开都回到干净状态。
@@ -305,9 +342,19 @@ function MatterRelationAddDialog({
                   </button>
                 )
               })
+            ) : candidates.isPending ? (
+              <PickerLoading />
+            ) : candidates.isError ? (
+              <QueryErrorState
+                title={t('matters.relations.candidatesFailed')}
+                error={candidates.error}
+                onRetry={() => void candidates.refetch()}
+              />
             ) : (
               <p className="px-3 py-6 text-center text-meta text-ink-fg-3">
-                {t('matters.relations.noCandidates')}
+                {normalised
+                  ? t('matters.relations.noMatch', { query: normalised })
+                  : t('matters.relations.noCandidates')}
               </p>
             )}
           </div>

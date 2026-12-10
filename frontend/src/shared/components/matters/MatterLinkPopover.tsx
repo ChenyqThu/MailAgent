@@ -5,20 +5,21 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { Bot, ExternalLink, Pause, Play, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 
-import type { Matter, MatterLinkScope } from '@shared/api/types/matter'
+import type { Matter, MatterLinkScope, MatterMutationResult } from '@shared/api/types/matter'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { DUR } from '@shared/lib/gsap'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
+import { useToastStore } from '@shared/state/toast'
 
 import { MatterCreateDialog } from './MatterCreateDialog'
 import type { MatterCreateSource } from './MatterCreateDialog'
 import { buildMatterResourceLookupKeys, mergeMatterResourceLinkHits } from './matterResource'
 import { useMattersApi } from './hooks'
 import { refreshMatter, useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterNavigation } from './navigation'
+import { useMatterUndoToast } from './useMatterUndoToast'
 
 /** 面板宽度 / 列表最大高度 —— 与旧 `w-[340px]` / `max-h-[540px]` 逐字一致，只是从 class
  *  搬进常量供锚点计算复用（视口不够高时按可用空间收口，见 useAnchoredPosition）。 */
@@ -53,6 +54,7 @@ export function MatterLinkPopover({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const openMatter = useMatterNavigation((state) => state.open)
+  const pushUndoToast = useMatterUndoToast()
   const [createOpen, setCreateOpen] = useState(false)
   const [search, setSearch] = useState('')
   const lookupKeys = useMemo(
@@ -112,8 +114,16 @@ export function MatterLinkPopover({
         },
         { expectedVersion: matter.version }
       ),
-    onSuccess: (_result, { matter }) => void refresh(matter.public_id),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onSuccess: (result, { matter }) => {
+      void refresh(matter.public_id)
+      pushUndoToast(
+        t('matters.capture.addedToast', { title: matter.title }),
+        result,
+        matter.public_id,
+        () => void refresh(matter.public_id)
+      )
+    },
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const unlink = useMatterMutation({
@@ -121,19 +131,31 @@ export function MatterLinkPopover({
     mutationFn: async (entry: (typeof linked)[number]) => {
       const detail = await api.get(entry.publicId)
       let version = detail.matter.version
+      const results: MatterMutationResult[] = []
       for (const resourceId of [...new Set(entry.links.map((hit) => hit.resource_id))]) {
         const result = await api.unlinkResource(entry.publicId, resourceId, {
           expectedVersion: version,
           reason: 'user_unlinked_email_capture'
         })
         version = result.matter?.version ?? version + 1
+        results.push(result)
       }
+      return results
     },
-    onSuccess: (_result, entry) => {
-      toastSuccess(t('matters.resource.unlinkedNoDelete'))
+    onSuccess: (results, entry) => {
       void refresh(entry.publicId)
+      pushUndoToast(
+        t('matters.resource.unlinkedNoDelete'),
+        results,
+        entry.publicId,
+        () => void refresh(entry.publicId)
+      )
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error, entry) => {
+      // 前面几份可能已经解除了。
+      void refresh(entry.publicId)
+      toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+    }
   })
 
   const subscription = useMatterMutation({
@@ -149,7 +171,7 @@ export function MatterLinkPopover({
       )
     },
     onSuccess: (_result, entry) => void refresh(entry.publicId),
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   // 新建没有 `expectedVersion`（事项还不存在），结构上撞不到版本冲突 —— 走同一个出口只是
@@ -166,7 +188,7 @@ export function MatterLinkPopover({
         onClose()
       }
     },
-    onError: (error) => toastError(t('matters.toast.createFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.createFailed'), error, t)
   })
 
   // 面板可见期间才测量/挂 resize·scroll 监听；createOpen 时面板本就不渲染。
@@ -246,6 +268,7 @@ export function MatterLinkPopover({
                   </span>
                   <button
                     type="button"
+                    aria-label={t('common.close')}
                     onClick={onClose}
                     className="rounded-[var(--r-ctl)] p-1 hover:bg-ink-3"
                   >

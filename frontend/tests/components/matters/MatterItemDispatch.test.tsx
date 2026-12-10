@@ -17,6 +17,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ChatSessionListItem } from '@shared/api/types/chat'
 import type { Matter, MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
 import i18n from '@shared/i18n'
+import {
+  clearMatterEditDraft,
+  readMatterEditDraft
+} from '@shared/components/matters/detail/matterEditDrafts'
 
 const {
   mattersApi,
@@ -25,7 +29,8 @@ const {
   dispatchState,
   mailApi,
   sessionState,
-  openAgentSession
+  openAgentSession,
+  toastPush
 } = vi.hoisted(() => ({
   mattersApi: {
     get: vi.fn(),
@@ -42,7 +47,8 @@ const {
   dispatchState: { items: [] as MatterItemDispatch[] },
   sessionState: { rows: [] as ChatSessionListItem[] },
   mailApi: { chat: { listAllSessions: vi.fn() } },
-  openAgentSession: vi.fn()
+  openAgentSession: vi.fn(),
+  toastPush: vi.fn()
 }))
 
 vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
@@ -66,11 +72,11 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     }),
     useMatterItemDispatches: () => ({ data: dispatchState.items, isLoading: false }),
     useMatterAttention: () => ({ data: undefined, isLoading: false }),
-    useItemDispatchAction: () => ({ mutate: dispatchMutate, isPending: false })
+    useItemDispatchAction: () => ({ mutateAsync: dispatchMutate, isPending: false })
   }
 })
 vi.mock('@shared/state/toast', () => ({
-  useToastStore: { getState: () => ({ push: vi.fn(), dismiss: vi.fn() }) },
+  useToastStore: { getState: () => ({ push: toastPush, dismiss: vi.fn() }) },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn()
@@ -98,6 +104,8 @@ beforeEach(() => {
   dispatchState.items = []
   sessionState.rows = []
   mailApi.chat.listAllSessions.mockImplementation(async () => sessionState.rows)
+  dispatchMutate.mockResolvedValue({})
+  clearMatterEditDraft('dispatch-answer:31')
   mattersApi.patch.mockResolvedValue({ matter: matter() })
   mattersApi.patchItem.mockResolvedValue({ matter: matter() })
   mattersApi.listResources.mockResolvedValue([])
@@ -197,6 +205,73 @@ describe('活跃派发的状态与动作', () => {
     })
   })
 
+  test('回答没发出去：内容留在框里并提示；再发成功才收起并清掉草稿', async () => {
+    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
+    dispatchMutate.mockRejectedValueOnce(
+      Object.assign(new Error('cannot answer a dispatch in state canceled'), {
+        code: 'E_INVALID_STATE'
+      })
+    )
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
+    const field = (): HTMLTextAreaElement =>
+      screen.getByLabelText<HTMLTextAreaElement>(i18n.t('matters.dispatch.answerLabel'))
+    fireEvent.change(field(), { target: { value: '按第 3 版' } })
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerConfirm')))
+
+    await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(1))
+    expect(toastPush.mock.calls[0]![0]).toMatchObject({
+      title: i18n.t('matters.dispatch.answerFailed'),
+      detail: i18n.t('matters.errors.invalidState')
+    })
+    expect(field().value).toBe('按第 3 版')
+    expect(document.activeElement).toBe(field())
+    // 草稿与今日页的回答框共用。
+    expect(readMatterEditDraft('dispatch-answer:31')).toBe('按第 3 版')
+
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerConfirm')))
+    await waitFor(() => expect(screen.queryByTestId('item-dispatch-answer')).toBeNull())
+    expect(readMatterEditDraft('dispatch-answer:31')).toBeUndefined()
+  })
+
+  test('返回保留草稿，重新展开还在', async () => {
+    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
+    const label = i18n.t('matters.dispatch.answerLabel')
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '写了一半' } })
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answerBack')))
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
+    expect(screen.getByLabelText<HTMLTextAreaElement>(label).value).toBe('写了一半')
+  })
+
+  test('派发、取消派发失败都有提示；派发失败时选项面板不收起', async () => {
+    dispatchMutate.mockRejectedValue(
+      Object.assign(new Error('item 7 already has an active dispatch'), {
+        code: 'E_DISPATCH_ACTIVE'
+      })
+    )
+    const view = renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByTestId('item-dispatch-start'))
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.confirm')))
+    await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(1))
+    expect(toastPush.mock.calls[0]![0]).toMatchObject({
+      title: i18n.t('matters.dispatch.actionFailed'),
+      detail: i18n.t('matters.errors.dispatchActive')
+    })
+    expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy()
+    view.unmount()
+
+    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'running' })]
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
+    await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(2))
+  })
+
   test('取消派发调 cancel；执行历史按派发史逐行列出', async () => {
     dispatchState.items = [
       dispatchRow({ id: 33, item_id: 7, state: 'running', question: null, attempt_count: 2 }),
@@ -234,13 +309,14 @@ describe('活跃派发的状态与动作', () => {
         state: 'failed',
         question: null,
         ended_at: 9,
-        error: { code: 'claim_expired' }
+        error: { code: 'claim_expired', message: 'lease expired at 12:03' }
       })
     ]
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
     const reason = screen.getByText(i18n.t('runErrors.claim_expired'))
-    expect(reason.getAttribute('title')).toBe('claim_expired')
+    expect(reason.getAttribute('title')).toBe('claim_expired：lease expired at 12:03')
+    expect(screen.queryByText(/lease expired/)).toBeNull()
     expect(screen.queryByText('claim_expired')).toBeNull()
   })
 })

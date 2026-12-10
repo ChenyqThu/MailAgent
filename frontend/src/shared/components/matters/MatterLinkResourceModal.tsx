@@ -24,6 +24,7 @@ import type { LibrarySearchHit } from '@shared/api/types/library'
 import type {
   Matter,
   MatterMutationResult,
+  MatterResourceLinkInput,
   MatterResourceAttachment,
   MatterResourceCandidate,
   MatterResourceListItem
@@ -49,9 +50,8 @@ import { useConnectorQuickRows } from '@shared/hooks/useConnectorQuickRows'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import {
@@ -62,10 +62,16 @@ import {
   normalizeMatterLinkUrl
 } from './matterLinkProviders'
 import { libraryResourceKey } from './matterResource'
-import { useMatterMutation } from './matterMutation'
+import { isMatterStaleError, useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterUndoToast } from './useMatterUndoToast'
 
 export type MatterLinkResourceTab = 'mail' | 'link' | 'file' | 'library'
+
+const NO_FAILED: ReadonlySet<string> = new Set()
+
+/** 四个 tab 里勾中的资料共用一套键，用来记哪几份没关联上。 */
+const pickKey = (tab: MatterLinkResourceTab, id: string | number): string => `${tab}:${id}`
 
 const MAIL_SEARCH_LIMIT = 25
 const RECENT_MAIL_LIMIT = 20
@@ -130,6 +136,8 @@ export function MatterLinkResourceModal({
   const [linkOff, setLinkOff] = useState<string[]>([])
   const [subscribeThread, setSubscribeThread] = useState(true)
   const [pinned, setPinned] = useState(false)
+  /** 上次提交没关联上的资料（`pickKey`）。 */
+  const [failed, setFailed] = useState<ReadonlySet<string>>(NO_FAILED)
 
   // 每次打开都回到干净状态（tab 跟随调用方的预选）。
   const [prevModalSync, setPrevModalSync] = useState({ open, initialTab })
@@ -146,6 +154,7 @@ export function MatterLinkResourceModal({
       setLinkOff([])
       setSubscribeThread(true)
       setPinned(false)
+      setFailed(NO_FAILED)
     }
   }
 
@@ -288,8 +297,31 @@ export function MatterLinkResourceModal({
   )
 
   // ── 提交 ─────────────────────────────────────────────────────────────────
-  const selectedCount =
-    mailPicked.length + activeLinkCards.length + attachmentPicked.length + libraryPicked.length
+  const pickedKeys = [
+    ...mailPicked.map((id) => pickKey('mail', id)),
+    ...activeLinkCards.map((card) => pickKey('link', card.url)),
+    ...attachmentPicked.map((key) => pickKey('file', key)),
+    ...libraryPicked.map((row) => pickKey('library', row.fileId))
+  ]
+  // 剩下的全是上次没成功的，提交就是重试。
+  const retrying = pickedKeys.length > 0 && pickedKeys.every((key) => failed.has(key))
+
+  const clearPicked = (done: ReadonlySet<string>): void => {
+    setMailPicked((current) => current.filter((id) => !done.has(pickKey('mail', id))))
+    setAttachmentPicked((current) => current.filter((key) => !done.has(pickKey('file', key))))
+    setLibraryPicked((current) =>
+      current.filter((row) => !done.has(pickKey('library', row.fileId)))
+    )
+    // 链接的选择来自粘贴的文本，成功的要从文本里去掉。
+    if (activeLinkCards.some((card) => done.has(pickKey('link', card.url)))) {
+      setRawLinks((current) =>
+        current
+          .split(/\s+/)
+          .filter((token) => token && !done.has(pickKey('link', normalizeMatterLinkUrl(token))))
+          .join('\n')
+      )
+    }
+  }
 
   const link = useMatterMutation({
     matterId: matter.public_id,
@@ -297,120 +329,140 @@ export function MatterLinkResourceModal({
       const attachmentIndex = new Map(
         (attachments.data ?? []).map((row) => [row.external_key, row])
       )
-      // 🔴 逐条串行 + 每条用**上一条返回的 version**：`add_resource` 是带 CAS 的写，一批并发
-      // 发出去必然自撞乐观锁（0812 那条「Agent 挂十几份就撞锁」是同一个病根）。
-      let version = matter.version
-      // G-33 —— 留住最后一条写入的返回，供「只关联了一项」时给 toast 配撤销（见 onSuccess）。
-      let lastResult: MatterMutationResult | null = null
-      // LOW-3 —— 真正被订阅的会话数。勾了「订阅整条会话」**不等于**每封都能订阅：没有
-      // thread_id 的邮件后端会退成单封关联并回一条 `thread_unavailable` warning，按选中数报
-      // 就是高报。判据取每次写入自己的 warnings，不靠 UI 侧猜。
-      let subscribedThreads = 0
-      const advance = (next: MatterMutationResult | null | undefined): void => {
-        version = next?.matter?.version ?? version + 1
-        lastResult = next ?? null
-      }
-      for (const internalId of mailPicked) {
-        const result = await api.linkResource(
-          matter.public_id,
-          {
+      const jobs: Array<{ key: string; input: MatterResourceLinkInput; reason: string }> = [
+        ...mailPicked.map((internalId) => ({
+          key: pickKey('mail', internalId),
+          input: {
             source_resource: {
-              provider: 'mailagent',
-              kind: 'email',
+              provider: 'mailagent' as const,
+              kind: 'email' as const,
               internal_id: internalId,
-              link_scope: subscribeThread ? 'thread' : 'single'
+              link_scope: subscribeThread ? ('thread' as const) : ('single' as const)
             },
             pinned,
             confirmed: true
           },
-          { expectedVersion: version, reason: 'user_linked_resource_from_context' }
-        )
-        if (subscribeThread && !(result.warnings ?? []).includes('thread_unavailable')) {
-          subscribedThreads += 1
+          reason: 'user_linked_resource_from_context'
+        })),
+        ...activeLinkCards.map((card) => ({
+          key: pickKey('link', card.url),
+          input: {
+            // 落库形状固定 web/url —— provider 识别只是显示层，见 matterLinkProviders.ts。
+            provider: 'web',
+            kind: 'url' as const,
+            external_key: card.url,
+            canonical_url: card.url,
+            title: card.title,
+            pinned,
+            confirmed: true
+          },
+          reason: 'user_linked_url_from_context'
+        })),
+        ...attachmentPicked.flatMap((key) => {
+          const row = attachmentIndex.get(key)
+          if (!row) return []
+          return [
+            {
+              key: pickKey('file', key),
+              input: {
+                provider: 'mailagent',
+                kind: 'file' as const,
+                external_key: row.external_key,
+                title: row.filename,
+                pinned,
+                confirmed: true
+              },
+              reason: 'user_linked_attachment_from_context'
+            }
+          ]
+        }),
+        ...libraryPicked.map((row) => ({
+          key: pickKey('library', row.fileId),
+          input: {
+            // 与附件同为 `kind='file'`，靠 `library:` 前缀区分（`uq_resource_provider_key`
+            // 是 `(provider, external_key)` 不含 kind，两个前缀必须互斥）。
+            // 🔴 `sum` 与 `metadata.cached_excerpt` 由**服务端**填（frontmatter summary →
+            // 抽取文本首 300 字 / 前 2000 字），前端一个字都不发。
+            provider: 'mailagent',
+            kind: 'file' as const,
+            external_key: libraryResourceKey(row.fileId),
+            title: row.filename,
+            pinned,
+            confirmed: true
+          },
+          reason: 'user_linked_library_file_from_context'
+        }))
+      ]
+      // 🔴 逐条串行 + 每条用**上一条返回的 version**：`add_resource` 是带 CAS 的写，一批并发
+      // 发出去必然自撞乐观锁（0812 那条「Agent 挂十几份就撞锁」是同一个病根）。
+      let version = matter.version
+      const linkOne = async (job: (typeof jobs)[number]): Promise<MatterMutationResult> => {
+        const result = await api.linkResource(matter.public_id, job.input, {
+          expectedVersion: version,
+          reason: job.reason
+        })
+        version = result.matter?.version ?? version + 1
+        return result
+      }
+      const linked: Array<{ key: string; result: MatterMutationResult }> = []
+      const failures: Array<{ key: string; error: unknown }> = []
+      for (const job of jobs) {
+        try {
+          let result: MatterMutationResult
+          try {
+            result = await linkOne(job)
+          } catch (error) {
+            if (!isMatterStaleError(error)) throw error
+            version = (await api.get(matter.public_id)).matter.version
+            result = await linkOne(job)
+          }
+          linked.push({ key: job.key, result })
+        } catch (error) {
+          failures.push({ key: job.key, error })
         }
-        advance(result)
       }
-      for (const card of activeLinkCards) {
-        advance(
-          await api.linkResource(
-            matter.public_id,
-            {
-              // 落库形状固定 web/url —— provider 识别只是显示层，见 matterLinkProviders.ts。
-              provider: 'web',
-              kind: 'url',
-              external_key: card.url,
-              canonical_url: card.url,
-              title: card.title,
-              pinned,
-              confirmed: true
-            },
-            { expectedVersion: version, reason: 'user_linked_url_from_context' }
-          )
-        )
-      }
-      for (const key of attachmentPicked) {
-        const row = attachmentIndex.get(key)
-        if (!row) continue
-        advance(
-          await api.linkResource(
-            matter.public_id,
-            {
-              provider: 'mailagent',
-              kind: 'file',
-              external_key: row.external_key,
-              title: row.filename,
-              pinned,
-              confirmed: true
-            },
-            { expectedVersion: version, reason: 'user_linked_attachment_from_context' }
-          )
-        )
-      }
-      for (const row of libraryPicked) {
-        advance(
-          await api.linkResource(
-            matter.public_id,
-            {
-              // 与附件同为 `kind='file'`，靠 `library:` 前缀区分（`uq_resource_provider_key`
-              // 是 `(provider, external_key)` 不含 kind，两个前缀必须互斥）。
-              // 🔴 `sum` 与 `metadata.cached_excerpt` 由**服务端**填（frontmatter summary →
-              // 抽取文本首 300 字 / 前 2000 字），前端一个字都不发。
-              provider: 'mailagent',
-              kind: 'file',
-              external_key: libraryResourceKey(row.fileId),
-              title: row.filename,
-              pinned,
-              confirmed: true
-            },
-            { expectedVersion: version, reason: 'user_linked_library_file_from_context' }
-          )
-        )
-      }
-      return {
-        version,
-        lastResult: lastResult as MatterMutationResult | null,
-        subscribedThreads
-      }
+      return { linked, failures }
     },
-    // G-33 —— 设计 §2.23：报「关联了几项」+「几条会话被订阅」，订阅是这次操作的**后续影响**，
-    // 不说出来用户不知道以后的回复会自动进来。
-    // 🔴 撤销只在**恰好一项**时给：后端每次 `add_resource` 只为单条产出 undo descriptor，多选
-    // 是 N 次串行写入，拿最后一条的 descriptor 当「撤销」会只撤掉一条却让人以为全撤了。这条
-    // 纪律与后端 `len(pending) == 1` 的判据同源。
-    onSuccess: (result) => {
+    onSuccess: ({ linked, failures }) => {
+      onChanged()
+      if (failures.length > 0) {
+        clearPicked(new Set(linked.map(({ key }) => key)))
+        setFailed(new Set(failures.map(({ key }) => key)))
+        toastMatterFailure(
+          linked.length > 0
+            ? t('matters.linkResource.partialFailed', {
+                ok: linked.length,
+                failed: failures.length
+              })
+            : t('matters.linkResource.allFailed'),
+          failures[0].error,
+          t
+        )
+        return
+      }
+      // G-33 —— 设计 §2.23：报「关联了几项」+「几条会话被订阅」，订阅是这次操作的**后续影响**，
+      // 不说出来用户不知道以后的回复会自动进来。
       const title = t('matters.linkResource.linkedDetail', {
-        count: selectedCount,
-        subscribed: result.subscribedThreads
+        count: linked.length,
+        // LOW-3 —— 勾了「订阅整条会话」**不等于**每封都能订阅：没有 thread_id 的邮件后端会退成
+        // 单封关联并回一条 `thread_unavailable` warning，按选中数报就是高报。
+        subscribed: linked.filter(
+          ({ key, result }) =>
+            subscribeThread &&
+            key.startsWith('mail:') &&
+            !(result.warnings ?? []).includes('thread_unavailable')
+        ).length
       })
-      if (selectedCount === 1) {
-        pushUndoToast(title, result.lastResult, matter.public_id)
+      // 🔴 撤销只在**恰好一项**时给：后端每次 `add_resource` 只为单条产出 undo descriptor，多选
+      // 是 N 次串行写入，拿最后一条的 descriptor 当「撤销」会只撤掉一条却让人以为全撤了。这条
+      // 纪律与后端 `len(pending) == 1` 的判据同源。
+      if (linked.length === 1) {
+        pushUndoToast(title, linked[0].result, matter.public_id)
       } else {
         toastSuccess(title)
       }
       onOpenChange(false)
-      onChanged()
-    },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    }
   })
 
   // labelKey 显式写出来而不是由 key 拼：第四 tab 的文案属于资料库自己的命名空间
@@ -493,6 +545,7 @@ export function MatterLinkResourceModal({
               onSearch={setSearch}
               loading={candidates.isPending || mailSearch.isFetching}
               picked={mailPicked}
+              failed={failed}
               onToggle={(id) =>
                 setMailPicked((current) =>
                   current.includes(id) ? current.filter((value) => value !== id) : [...current, id]
@@ -508,6 +561,7 @@ export function MatterLinkResourceModal({
               raw={rawLinks}
               onRaw={setRawLinks}
               cards={linkCards}
+              failed={failed}
               off={linkOff}
               onToggle={(url) =>
                 setLinkOff((current) =>
@@ -527,6 +581,7 @@ export function MatterLinkResourceModal({
               rows={attachmentRows}
               loading={attachments.isPending}
               picked={attachmentPicked}
+              failed={failed}
               onToggle={(key) =>
                 setAttachmentPicked((current) =>
                   current.includes(key)
@@ -546,6 +601,7 @@ export function MatterLinkResourceModal({
               loading={library.isFetching}
               warnings={library.data?.warnings ?? []}
               picked={libraryPicked}
+              failed={failed}
               onToggle={(row) =>
                 setLibraryPicked((current) =>
                   current.some((item) => item.fileId === row.fileId)
@@ -563,7 +619,7 @@ export function MatterLinkResourceModal({
             {t('matters.linkResource.pinAfterLink')}
           </label>
           <span className="ml-auto text-aux text-ink-fg-3">
-            {t('matters.linkResource.selected', { count: selectedCount })}
+            {t('matters.linkResource.selected', { count: pickedKeys.length })}
           </span>
           <button
             type="button"
@@ -574,12 +630,14 @@ export function MatterLinkResourceModal({
           </button>
           <button
             type="button"
-            disabled={selectedCount === 0 || link.isPending}
+            disabled={pickedKeys.length === 0 || link.isPending}
             onClick={() => link.mutate()}
             className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
           >
             {link.isPending ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
-            {t('matters.linkResource.submit')}
+            {retrying
+              ? t('matters.linkResource.retryFailed', { count: pickedKeys.length })
+              : t('matters.linkResource.submit')}
           </button>
         </DialogFooter>
       </DialogContent>
@@ -602,6 +660,7 @@ function MailTab({
   onSearch,
   loading,
   picked,
+  failed,
   onToggle,
   subscribeThread,
   onSubscribeThread
@@ -615,6 +674,7 @@ function MailTab({
   onSearch(value: string): void
   loading: boolean
   picked: number[]
+  failed: ReadonlySet<string>
   onToggle(internalId: number): void
   subscribeThread: boolean
   onSubscribeThread(value: boolean): void
@@ -645,6 +705,7 @@ function MailTab({
               key={row.internalId}
               row={row}
               on={picked.includes(row.internalId)}
+              failed={failed.has(pickKey('mail', row.internalId))}
               onToggle={() => onToggle(row.internalId)}
             />
           ))}
@@ -663,6 +724,7 @@ function MailTab({
               key={row.internalId}
               row={row}
               on={picked.includes(row.internalId)}
+              failed={failed.has(pickKey('mail', row.internalId))}
               onToggle={() => onToggle(row.internalId)}
             />
           ))}
@@ -694,14 +756,16 @@ function MailTab({
 function MailPickRow({
   row,
   on,
+  failed,
   onToggle
 }: {
   row: MailRow
   on: boolean
+  failed: boolean
   onToggle(): void
 }): React.ReactElement {
   return (
-    <PickerRow on={on} onToggle={onToggle}>
+    <PickerRow on={on} failed={failed} onToggle={onToggle}>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body text-ink-fg">{row.subject}</span>
         <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
@@ -726,6 +790,7 @@ function LinkTab({
   raw,
   onRaw,
   cards,
+  failed,
   off,
   onToggle,
   flagEnabled,
@@ -735,6 +800,7 @@ function LinkTab({
   raw: string
   onRaw(value: string): void
   cards: LinkCard[]
+  failed: ReadonlySet<string>
   off: string[]
   onToggle(url: string): void
   flagEnabled: boolean | undefined
@@ -806,6 +872,7 @@ function LinkTab({
                         ? t('matters.linkResource.providerDisconnected', { name: providerName })
                         : t('matters.linkResource.providerLinkOnly')}
                   </div>
+                  {on && failed.has(pickKey('link', card.url)) ? <NotLinkedMark /> : null}
                 </div>
               </div>
             )
@@ -822,11 +889,13 @@ function FileTab({
   rows,
   loading,
   picked,
+  failed,
   onToggle
 }: {
   rows: MatterResourceAttachment[]
   loading: boolean
   picked: string[]
+  failed: ReadonlySet<string>
   onToggle(key: string): void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -857,6 +926,7 @@ function FileTab({
         <PickerRow
           key={row.external_key}
           on={picked.includes(row.external_key)}
+          failed={failed.has(pickKey('file', row.external_key))}
           onToggle={() => onToggle(row.external_key)}
         >
           <Paperclip size={13} className="shrink-0 text-ink-fg-3" />
@@ -888,6 +958,7 @@ function LibraryTab({
   loading,
   warnings,
   picked,
+  failed,
   onToggle
 }: {
   rows: Array<LibrarySearchHit & { id: number }>
@@ -899,6 +970,7 @@ function LibraryTab({
   /** 🔴 服务端 `warnings` 是**数组**，逐条渲染，不要只取 `[0]`。 */
   warnings: readonly string[]
   picked: LibraryPickRow[]
+  failed: ReadonlySet<string>
   onToggle(row: LibraryPickRow): void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -929,6 +1001,7 @@ function LibraryTab({
               <PickerRow
                 key={row.id}
                 on={picked.some((item) => item.fileId === row.id)}
+                failed={failed.has(pickKey('library', row.id))}
                 onToggle={() =>
                   onToggle({ fileId: row.id, filename: row.filename, path: row.path })
                 }
@@ -1021,10 +1094,12 @@ function PickerGroup({
 
 function PickerRow({
   on,
+  failed,
   onToggle,
   children
 }: {
   on: boolean
+  failed: boolean
   onToggle(): void
   children: React.ReactNode
 }): React.ReactElement {
@@ -1038,6 +1113,12 @@ function PickerRow({
     >
       <Checkbox checked={on} onCheckedChange={onToggle} className="mt-0.5" />
       {children}
+      {on && failed ? <NotLinkedMark /> : null}
     </label>
   )
+}
+
+function NotLinkedMark(): React.ReactElement {
+  const { t } = useTranslation()
+  return <span className="shrink-0 text-aux text-fail">{t('matters.linkResource.notLinked')}</span>
 }

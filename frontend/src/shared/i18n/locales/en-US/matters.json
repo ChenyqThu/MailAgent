@@ -265,6 +265,10 @@
       "waitingContext": "Waiting · {context}",
       "waitingEdit": "Edit waiting reason",
       "waitingClear": "Clear waiting reason",
+      "waitingCleared": "Waiting reason cleared",
+      "dueCleared": "Due date cleared",
+      "loadFailedTitle": "This matter couldn't be opened",
+      "loadFailedHint": "The local service may be briefly unavailable. Reload to try again. If the matter was deleted, go back to the list.",
       "waitingPlaceholder": "Who or what are you waiting on?"
     },
     "tags": {
@@ -347,6 +351,7 @@
       "title": "Current state",
       "noSummary": "No current summary yet.",
       "summaryGuard": "The follow-up agent can only propose updates; they land here once you accept them. You can also edit this directly.",
+      "goalCheckDeleted": "Completion criterion deleted",
       "summaryUpdatedAt": "Updated {time}",
       "summaryBy": {
         "user": "Updated by you",
@@ -396,6 +401,7 @@
       "source": "Source",
       "editTitle": "Edit title",
       "deleteItem": "Delete item",
+      "deleted": "Deleted item “{title}”",
       "kinds": {
         "action": "Action",
         "milestone": "Milestone",
@@ -418,6 +424,8 @@
       "answerLabel": "Answer the agent",
       "answerPlaceholder": "Give it the piece it is missing",
       "answerConfirm": "Send answer",
+      "answerFailed": "Your answer wasn't sent. It's still in the box.",
+      "actionFailed": "The dispatch action didn't go through.",
       "answerBack": "Back",
       "review": "Review the proposal",
       "history": "{count, plural, one {# run} other {# runs}}",
@@ -727,7 +735,8 @@
         "shield": "Each resource can be set to Read allowed / Metadata only / Excluded; resource bodies are treated as untrusted data"
       },
       "openLastContact": "Open this email",
-      "removeStakeholder": "Remove stakeholder"
+      "removeStakeholder": "Remove stakeholder",
+      "stakeholderRemoved": "Removed stakeholder {name}"
     },
     "linkResource": {
       "open": "Link resources",
@@ -744,6 +753,10 @@
       "selected": "{count} selected",
       "pinAfterLink": "Pin after linking · excerpt enters the agent context",
       "linkedDetail": "Linked {count} resources{subscribed, plural, =0 {} other { · # threads now subscribed for follow-up mail}}",
+      "partialFailed": "Linked {ok}, {failed} failed",
+      "allFailed": "Couldn't link the resources",
+      "notLinked": "Not linked",
+      "retryFailed": "Retry {count}",
       "mailSearchPlaceholder": "Search mail and threads: subject / sender",
       "groupRelated": "Related to this matter",
       "groupRelatedHint": "Similarity is a suggestion — you confirm",
@@ -788,6 +801,9 @@
       "confirmAdd": "Create relation",
       "added": "Relation created",
       "removed": "Relation removed",
+      "noMatch": "No matters match “{query}”",
+      "loadFailed": "Couldn't load related matters",
+      "candidatesFailed": "Couldn't load matters to link",
       "remove": "Remove relation",
       "emptyTitle": "No related matters yet",
       "emptyHint": "Attach matters that depend on, block, or follow up from this one so they surface together.",
@@ -1004,7 +1020,8 @@
       "changed": "Found {count} changes",
       "runNow": "Run now",
       "coalesced": "A follow-up run is already active",
-      "startFailed": "Refresh and try again",
+      "startFailed": "Couldn't start the follow-up",
+      "cancelFailed": "Couldn't cancel this follow-up",
       "runNowChatHint": "Follow this Matter up in an AI conversation — the whole exchange stays in the session history",
       "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, open items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
       "status": {
@@ -1073,6 +1090,7 @@
       "questions": "Questions from the agent",
       "staleHint": "The matter changed after this proposal was written — something it wants to edit has since been edited. Run the agent again on the current state.",
       "staleRerun": "Run the agent again",
+      "openFailed": "Couldn't open the proposal",
       "staleReload": "The matter changed after this proposal was written and its data has been refreshed. Run the agent again on the current state.",
       "versionReload": "The matter changed and its latest version was refreshed. Reload, then retry.",
       "openCitation": "Open evidence #{id}",
@@ -1396,8 +1414,15 @@
       "matter_retry": "Retry",
       "mcp": "External agent (MCP)"
     },
+    "errors": {
+      "childNotFound": "The item you changed no longer exists. It may have just been deleted.",
+      "matterNotFound": "This matter no longer exists. It may have just been deleted.",
+      "invalidState": "Its status has changed, so this step no longer applies. Check the latest status first.",
+      "dispatchActive": "This item already has a dispatch running. Wait for it to finish or cancel it first."
+    },
     "toast": {
       "saveFailed": "Could not update matter",
+      "conflict": "This matter was just changed elsewhere and the latest version is loaded. Your edit wasn't saved. Please make it again.",
       "createFailed": "Could not create matter",
       "notFound": "Couldn't find this matter",
       "notFoundDetail": "It may have been permanently deleted, or the link is out of date.",

@@ -13,7 +13,7 @@
  *    再单独传一份 —— 服务端本来就会从 item 冻结。两处各传一份 = 两个会漂的真值。
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -33,9 +33,15 @@ import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
+import {
+  clearMatterEditDraft,
+  readMatterEditDraft,
+  writeMatterEditDraft
+} from './detail/matterEditDrafts'
 import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
 import { MatterDispatchStateBadge } from './MatterDispatchStateBadge'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 const BUILTIN_EXECUTOR = 'matter_followup'
 const DEFAULT_PROFILE: MatterItemExecProfile = 'propose_only'
@@ -70,7 +76,6 @@ export function MatterItemDispatchBlock({
   const [launcherOpen, setLauncherOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [answerOpen, setAnswerOpen] = useState(false)
-  const [answerText, setAnswerText] = useState('')
   const [executorId, setExecutorId] = useState<string>(BUILTIN_EXECUTOR)
 
   // 这条行动项名下的全部会话（`ai_chat_sessions.item_id` 反查，含 headless 执行 run）——
@@ -112,13 +117,11 @@ export function MatterItemDispatchBlock({
   const profile = item.exec_profile ?? DEFAULT_PROFILE
   const pending = action.isPending || busy
 
-  const submitAnswer = (): void => {
-    const text = answerText.trim()
-    if (text.length === 0 || live === null) return
-    setAnswerOpen(false)
-    setAnswerText('')
-    action.mutate({ matterId, dispatchId: live.id, action: 'answer', text })
-  }
+  const actionFailed = (error: unknown): void =>
+    toastMatterFailure(t('matters.dispatch.actionFailed'), error, t)
+  const headlineError = [headline?.error?.code, headline?.error?.message].filter(
+    (part): part is string => typeof part === 'string' && part !== ''
+  )
 
   return (
     <div data-testid="item-dispatch-block" data-item={item.id} className="mt-2">
@@ -126,15 +129,13 @@ export function MatterItemDispatchBlock({
         {headline !== null && <MatterDispatchStateBadge state={headline.state} />}
         {/* 失败原因当场说出来（不用展开历史）。 */}
         {headline !== null && headline.state === 'failed' && (
-          <span
-            title={typeof headline.error?.code === 'string' ? headline.error.code : undefined}
-            className="text-micro text-fail"
-          >
-            {typeof headline.error?.message === 'string'
-              ? headline.error.message
-              : typeof headline.error?.code === 'string'
-                ? runErrorText(headline.error.code, t)
-                : ''}
+          <span title={headlineError.join('：') || undefined} className="text-micro text-fail">
+            {headlineError.length > 0
+              ? runErrorText(
+                  typeof headline.error?.code === 'string' ? headline.error.code : 'E_RUN_ERROR',
+                  t
+                )
+              : ''}
           </span>
         )}
         {live !== null && (
@@ -161,7 +162,11 @@ export function MatterItemDispatchBlock({
             <button
               type="button"
               disabled={pending}
-              onClick={() => action.mutate({ matterId, dispatchId: live.id, action: 'cancel' })}
+              onClick={() => {
+                action
+                  .mutateAsync({ matterId, dispatchId: live.id, action: 'cancel' })
+                  .catch(actionFailed)
+              }}
               className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:text-fail disabled:opacity-50"
             >
               {t('matters.dispatch.cancel')}
@@ -182,72 +187,30 @@ export function MatterItemDispatchBlock({
             onExecutorChange={setExecutorId}
             onProfileChange={onProfileChange}
             onConfirm={() => {
-              setLauncherOpen(false)
-              action.mutate({
-                matterId,
-                itemId: item.id,
-                action: 'dispatch',
-                // 🔴 不传 profile：服务端从 item 的 `exec_profile` 冻结（上面那颗 Select 改的
-                // 就是它）。传一份等于把同一个真值写两遍。
-                executorId: executorId === BUILTIN_EXECUTOR ? null : executorId
-              })
+              action
+                .mutateAsync({
+                  matterId,
+                  itemId: item.id,
+                  action: 'dispatch',
+                  // 🔴 不传 profile：服务端从 item 的 `exec_profile` 冻结（上面那颗 Select 改的
+                  // 就是它）。传一份等于把同一个真值写两遍。
+                  executorId: executorId === BUILTIN_EXECUTOR ? null : executorId
+                })
+                .then(() => setLauncherOpen(false), actionFailed)
             }}
           />
         )}
       </div>
 
       {answerOpen && live !== null && (
-        <div
-          data-testid="item-dispatch-answer"
-          className="mt-1.5 space-y-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2/70 p-2"
-        >
-          <div className="text-meta text-ink-fg-2">
-            {live.question?.question ?? t('matters.dispatch.answerLabel')}
-          </div>
-          {(live.question?.options ?? []).length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {(live.question?.options ?? []).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setAnswerText(option)}
-                  className="rounded-full border border-ink-border-soft px-2 py-0.5 text-micro text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-          )}
-          <textarea
-            rows={2}
-            autoFocus
-            value={answerText}
-            aria-label={t('matters.dispatch.answerLabel')}
-            placeholder={t('matters.dispatch.answerPlaceholder')}
-            onChange={(event) => setAnswerText(event.target.value)}
-            className="w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-ink-border focus:outline-none"
-          />
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setAnswerOpen(false)
-                setAnswerText('')
-              }}
-              className="mr-auto text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2"
-            >
-              {t('matters.dispatch.answerBack')}
-            </button>
-            <button
-              type="button"
-              disabled={answerText.trim().length === 0 || pending}
-              onClick={submitAnswer}
-              className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
-            >
-              {t('matters.dispatch.answerConfirm')}
-            </button>
-          </div>
-        </div>
+        <DispatchAnswerForm
+          key={live.id}
+          dispatch={live}
+          onSubmit={(text) =>
+            action.mutateAsync({ matterId, dispatchId: live.id, action: 'answer', text })
+          }
+          onClose={() => setAnswerOpen(false)}
+        />
       )}
 
       {dispatches.length > 0 && (
@@ -301,6 +264,94 @@ export function MatterItemDispatchBlock({
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** 回答 Agent 的提问。没发出去的内容按派发存草稿，今日页的回答框读写同一份。 */
+function DispatchAnswerForm({
+  dispatch,
+  onSubmit,
+  onClose
+}: {
+  dispatch: MatterItemDispatch
+  onSubmit(text: string): Promise<unknown>
+  onClose(): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const draftKey = `dispatch-answer:${dispatch.id}`
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const [text, setTextState] = useState(() => readMatterEditDraft<string>(draftKey) ?? '')
+  const setText = (next: string): void => {
+    setTextState(next)
+    writeMatterEditDraft(draftKey, next)
+  }
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (): Promise<void> => {
+    setSubmitting(true)
+    try {
+      await onSubmit(text.trim())
+      clearMatterEditDraft(draftKey)
+      onClose()
+    } catch (error) {
+      toastMatterFailure(t('matters.dispatch.answerFailed'), error, t)
+      setSubmitting(false)
+      fieldRef.current?.focus()
+    }
+  }
+  const options = dispatch.question?.options ?? []
+  return (
+    <div
+      data-testid="item-dispatch-answer"
+      className="mt-1.5 space-y-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2/70 p-2"
+    >
+      <div className="text-meta text-ink-fg-2">
+        {dispatch.question?.question ?? t('matters.dispatch.answerLabel')}
+      </div>
+      {options.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {options.map((option) => (
+            <button
+              key={option}
+              type="button"
+              disabled={submitting}
+              onClick={() => setText(option)}
+              className="rounded-full border border-ink-border-soft px-2 py-0.5 text-micro text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={fieldRef}
+        rows={2}
+        autoFocus
+        readOnly={submitting}
+        value={text}
+        aria-label={t('matters.dispatch.answerLabel')}
+        placeholder={t('matters.dispatch.answerPlaceholder')}
+        onChange={(event) => setText(event.target.value)}
+        className="w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-ink-border focus:outline-none"
+      />
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={onClose}
+          className="mr-auto text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2 disabled:opacity-50"
+        >
+          {t('matters.dispatch.answerBack')}
+        </button>
+        <button
+          type="button"
+          disabled={text.trim().length === 0 || submitting}
+          onClick={() => void submit()}
+          className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
+        >
+          {t('matters.dispatch.answerConfirm')}
+        </button>
+      </div>
     </div>
   )
 }

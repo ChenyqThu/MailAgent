@@ -27,9 +27,7 @@ import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared/components/ui/tooltip'
 import { formatRelativeTime } from '@shared/format'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { useActiveEmail } from '@shared/state/active-email'
-import { toastError } from '@shared/state/toast'
 
 import {
   DOC_PROVIDER_ICONS,
@@ -44,6 +42,7 @@ import { MatterLinkResourceModal } from './MatterLinkResourceModal'
 import type { MatterLinkResourceTab } from './MatterLinkResourceModal'
 import { MatterRelationsSection } from './MatterRelationsSection'
 import { useMatterMutation } from './matterMutation'
+import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { MatterStakeholderPicker } from './MatterStakeholderPicker'
 import { MatterStakeholderSection } from './MatterStakeholderSection'
@@ -84,6 +83,7 @@ export function MatterContextTab({
 }: MatterContextTabProps): React.ReactElement {
   const { t } = useTranslation()
   const api = useMattersApi()
+  const pushUndoToast = useMatterUndoToast()
   // 通讯录 WP4 —— 干系人卡（contact_id 非空时）「头像+姓名+副行」块可点跳人物页。
   // flag off 不可点（现状字节级不变）。跳转 hooks 收在 StakeholderIdentity 里
   // （镜像 StakeholderLastContact：useNavigate 只在渲染干系人卡时才被调用）。
@@ -110,13 +110,23 @@ export function MatterContextTab({
 
   const remove = useMatterMutation({
     matterId: matter.public_id,
-    mutationFn: (stakeholderId: number) =>
-      api.deleteStakeholder(matter.public_id, stakeholderId, {
+    mutationFn: (stakeholder: MatterStakeholder) =>
+      api.deleteStakeholder(matter.public_id, stakeholder.id, {
         expectedVersion: matter.version,
         reason: 'user_removed_stakeholder'
       }),
-    onSuccess: onChanged,
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onSuccess: (result, stakeholder) => {
+      onChanged()
+      pushUndoToast(
+        t('matters.context.stakeholderRemoved', {
+          name:
+            stakeholder.display_name ?? stakeholder.email_normalized ?? t('matters.context.unnamed')
+        }),
+        result,
+        matter.public_id
+      )
+    },
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const openItems = items.filter(
@@ -146,7 +156,7 @@ export function MatterContextTab({
           stakeholders={stakeholders}
           resources={resources}
           onEdit={setEditor}
-          onRemove={(stakeholderId) => remove.mutate(stakeholderId)}
+          onRemove={remove.mutate}
           onChanged={onChanged}
           renderBody={(stakeholder, { actions }) => (
             // 卡壳（边框 / 底色 / h-full flex-col）在 MatterStakeholderSection；这里只排内容。
@@ -539,7 +549,7 @@ function ResourceRow({
       pushUndoToast(t('matters.resource.unlinkedNoDelete'), result, matter.public_id)
       onChanged()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   return (

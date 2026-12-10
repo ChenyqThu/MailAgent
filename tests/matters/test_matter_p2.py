@@ -169,6 +169,148 @@ def test_relation_self_loop_and_live_uniqueness(service):
     assert len(service.list_relations(source_id)) == 1
 
 
+def test_consecutive_unlinks_can_be_undone_in_reverse_order(service):
+    matter = create_matter(service)
+    public_id = matter["matter"]["public_id"]
+    version = matter["version"]
+    for name in ("a", "b"):
+        added = service.add_resource(
+            public_id,
+            {"provider": "web", "kind": "url", "external_key": f"https://x.test/{name}"},
+            **mutation(version, f"add-{name}"),
+        )
+        version = added["version"]
+    resource_ids = [row["resource"]["id"] for row in service.list_resources(public_id)]
+    undos = []
+    for resource_id in resource_ids:
+        removed = service.unlink_resource(
+            public_id, resource_id, **mutation(version, f"unlink-{resource_id}")
+        )
+        version = removed["version"]
+        undos.append(removed["undo"]["input"])
+    assert service.list_resources(public_id) == []
+
+    # 先撤的那次推进了版本，后撤的仍带着自己当时的版本。
+    for undo in reversed(undos):
+        service.restore_resource(
+            public_id,
+            undo["resource_id"],
+            reverses_event_id=undo["reverses_event_id"],
+            **mutation(undo["expected_version"], f"restore-{undo['resource_id']}"),
+        )
+    assert {row["resource"]["id"] for row in service.list_resources(public_id)} == set(resource_ids)
+
+
+def _linked_pair(service):
+    source = create_matter(service, "Source")
+    target = create_matter(service, "Target")
+    created = service.create_relation(
+        source["matter"]["public_id"],
+        {
+            "target_public_id": target["matter"]["public_id"],
+            "relation_type": "blocks",
+            "provenance": {"note": "waiting on compliance"},
+        },
+        **mutation(source["version"], "pair"),
+    )
+    return source["matter"]["public_id"], target["matter"]["public_id"], created
+
+
+def test_relation_can_be_removed_from_target_side(service, monkeypatch):
+    published = []
+    monkeypatch.setattr(
+        "src.matters.service.safe_publish",
+        lambda kind, data=None, **_: published.append((kind, data)),
+    )
+    source_id, target_id, created = _linked_pair(service)
+    target_version = service.get_matter(target_id)["matter"]["version"]
+    published.clear()
+
+    removed = service.delete_relation(
+        target_id, created["relation"]["id"], **mutation(target_version, "remove-inbound")
+    )
+
+    assert service.list_relations(target_id) == []
+    assert service.list_relations(source_id) == []
+    # 写入和事件都记在源事项上，目标事项不变。
+    assert removed["matter"]["public_id"] == source_id
+    assert removed["version"] == created["version"] + 1
+    assert service.get_matter(target_id)["matter"]["version"] == target_version
+    with service.repository.connect() as conn:
+        owners = conn.execute(
+            "SELECT m.public_id FROM matter_event e JOIN matter m ON m.id=e.matter_id "
+            "WHERE e.kind='relation_removed'"
+        ).fetchall()
+    assert [row["public_id"] for row in owners] == [source_id]
+    # 两端的界面都列着这条关系，都要收到刷新。
+    assert {data["public_id"] for kind, data in published if kind == "matter.changed"} == {
+        source_id,
+        target_id,
+    }
+
+    undo = dict(removed["undo"]["input"])
+    assert undo["public_id"] == source_id
+    service.restore_relation(
+        source_id,
+        undo["relation_id"],
+        reverses_event_id=undo["reverses_event_id"],
+        **mutation(undo["expected_version"], "undo-remove-inbound"),
+    )
+    restored = service.list_relations(target_id)
+    assert [row["provenance"]["note"] for row in restored] == ["waiting on compliance"]
+
+
+def test_target_side_removal_rejects_stale_future_and_unrelated_callers(service):
+    source_id, target_id, created = _linked_pair(service)
+    relation_id = created["relation"]["id"]
+    target_version = service.get_matter(target_id)["matter"]["version"]
+    unrelated = create_matter(service, "Unrelated")
+
+    with pytest.raises(MatterError) as exc:
+        service.delete_relation(
+            unrelated["matter"]["public_id"], relation_id,
+            **mutation(unrelated["version"], "remove-unrelated"),
+        )
+    assert exc.value.code == "E_CHILD_NOT_FOUND"
+    with pytest.raises(MatterError) as exc:
+        service.delete_relation(
+            target_id, relation_id, **mutation(target_version + 5, "remove-future")
+        )
+    assert exc.value.code == "E_VERSION_CONFLICT"
+    assert len(service.list_relations(source_id)) == 1
+
+    # 源事项那边先解除了：目标这边再解除不重复写事件。
+    service.delete_relation(
+        source_id, relation_id, **mutation(created["version"], "remove-outbound")
+    )
+    with pytest.raises(MatterError) as exc:
+        service.delete_relation(
+            target_id, relation_id, **mutation(target_version, "remove-gone")
+        )
+    assert exc.value.code == "E_CHILD_NOT_FOUND"
+
+
+def test_target_side_removal_replays_and_other_edits_stay_source_only(service):
+    source_id, target_id, created = _linked_pair(service)
+    relation_id = created["relation"]["id"]
+    target_version = service.get_matter(target_id)["matter"]["version"]
+    with pytest.raises(MatterError) as exc:
+        service.patch_relation(
+            target_id, relation_id, {"relation_type": "related_to"},
+            **mutation(target_version, "patch-inbound"),
+        )
+    assert exc.value.code == "E_CHILD_NOT_FOUND"
+
+    first = service.delete_relation(
+        target_id, relation_id, **mutation(target_version, "remove-once")
+    )
+    replay = service.delete_relation(
+        target_id, relation_id, **mutation(target_version, "remove-once")
+    )
+    assert replay["event_ids"] == first["event_ids"]
+    assert replay["version"] == first["version"]
+
+
 def test_search_projection_matches_title_items_stakeholders_notes_and_rebuild(service):
     created = service.create_matter(
         {"title": "Alpha Project", "description": "description needle"},

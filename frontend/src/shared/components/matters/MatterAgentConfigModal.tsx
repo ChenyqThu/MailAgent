@@ -10,6 +10,7 @@ import { newScheduleValue } from '@shared/components/agents/schedule/migrate'
 import { preview } from '@shared/components/agents/schedule/occurrences'
 import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { DEFAULT_RULE } from '@shared/components/agents/schedule/types'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import {
@@ -23,7 +24,7 @@ import { Switch } from '@shared/components/ui/switch'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { toastSuccess } from '@shared/state/toast'
 
 import { MatterGlobalAgentModal } from './MatterGlobalAgentModal'
@@ -116,7 +117,7 @@ export function MatterAgentConfigModal({
   const [contractOpen, setContractOpen] = useState(false)
   const [globalAgentOpen, setGlobalAgentOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<DescribedError | null>(null)
   // 「下次运行」的基准时刻挂载时冻结：render 期间调 Date.now() 会被 react-hooks/purity 拒绝。
   const [now] = useState(() => Date.now())
   const scopeRef = useRef<HTMLDivElement>(null)
@@ -245,7 +246,7 @@ export function MatterAgentConfigModal({
       },
       (error: unknown) => {
         setSaving(false)
-        setSaveError(errorMessage(error))
+        setSaveError(describeError(error, t))
       }
     )
   }
@@ -549,12 +550,15 @@ export function MatterAgentConfigModal({
         <footer className="shrink-0 border-t border-ink-border px-5 py-3">
           {/* 保存失败留在模态里：草稿还在，改一改就能重试。 */}
           {saveError ? (
-            <p
+            <div
               role="alert"
-              className="mb-2 rounded-[var(--r-ctl)] bg-fail/10 px-2 py-1.5 text-aux leading-5 text-fail"
+              className="mb-2 flex items-center gap-2 rounded-[var(--r-ctl)] bg-fail/10 px-2 py-1.5 text-aux leading-5 text-fail"
             >
-              {t('matters.toast.saveFailed')} · {saveError}
-            </p>
+              <span className="min-w-0 flex-1">
+                {t('matters.toast.saveFailed')} · {saveError.message}
+              </span>
+              {saveError.details !== '' ? <CopyDetailsButton details={saveError.details} /> : null}
+            </div>
           ) : null}
           <div className="flex items-center gap-2.5">
             <Shield size={12} className="shrink-0 text-ink-fg-3" />

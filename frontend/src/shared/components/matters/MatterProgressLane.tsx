@@ -27,9 +27,7 @@ import type {
 } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Input } from '@shared/components/ui/input'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { cn } from '@shared/lib/cn'
-import { toastError } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { dayLabelOf, groupByDay, type Translate } from './matterDayGroups'
@@ -39,6 +37,7 @@ import { mcpActorName } from './matterTimelineModel'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 import { MATTER_PROGRESS_KIND_ICONS, MATTER_PROGRESS_KIND_TONE_CLASS } from './matterProgressVocab'
 import { useMatterUndoToast } from './useMatterUndoToast'
+import { toastMatterFailure } from './matterWriteErrorText'
 
 /**
  * 事项详情的「进展」tab —— **curated lane**（task 08-25）。
@@ -97,7 +96,7 @@ export function MatterProgressLane({
       setComposerOpen(false)
       await refresh()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const editProgress = useMatterMutation({
@@ -108,7 +107,7 @@ export function MatterProgressLane({
       setEditingId(null)
       await refresh()
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
 
   const removeProgress = useMatterMutation({
@@ -120,7 +119,7 @@ export function MatterProgressLane({
       // 软删 —— 服务端给得出反向 descriptor（restore），toast 上就有撤销。
       pushUndoToast(t('matters.progress.deleted'), result, matterId)
     },
-    onError: (error) => toastError(t('matters.toast.deleteFailed'), errorMessage(error))
+    onError: (error) => toastMatterFailure(t('matters.toast.deleteFailed'), error, t)
   })
 
   const busy = addProgress.isPending || editProgress.isPending || removeProgress.isPending

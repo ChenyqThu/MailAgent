@@ -73,6 +73,31 @@ describe('useMatterUndoToast', () => {
     expect(toasts().map((item) => [item.variant, item.title])).toEqual([['success', 'undo.done']])
   })
 
+  test('一个动作写了几次：从最后一次往回撤；中途失败也刷新，界面回到真实状态', async () => {
+    const step = (resourceId: number): { undo: object } => ({
+      undo: {
+        tool: 'matter_resource_mutate',
+        label: '恢复',
+        input: { public_id: 'm-1', operation: 'restore', resource_id: resourceId }
+      }
+    })
+    renderPusher()('已取消关联', [step(1), step(2)], 'm-1')
+    undoLatestToast()
+    await waitFor(() => expect(applyUndo).toHaveBeenCalledTimes(2))
+    expect(applyUndo.mock.calls.map(([undo]) => undo.input.resource_id)).toEqual([2, 1])
+    await waitFor(() => expect(refreshMatter).toHaveBeenCalledTimes(1))
+
+    applyUndo.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('boom'))
+    renderPusher()('已取消关联', [step(1), step(2)], 'm-1')
+    undoLatestToast()
+    await waitFor(() => expect(refreshMatter).toHaveBeenCalledTimes(2))
+  })
+
+  test('几次写入里有一次不可逆：不出撤销按钮', () => {
+    renderPusher()('已取消关联', [REVERSIBLE, { undo: null }], 'm-1')
+    expect(toasts()[0].action).toBeUndefined()
+  })
+
   test('撤销时事项已被别处改过：如实说冲突，不刷新也不通知', async () => {
     applyUndo.mockRejectedValue(
       Object.assign(new Error('conflict'), { code: 'E_VERSION_CONFLICT' })
@@ -95,7 +120,7 @@ describe('useMatterUndoToast', () => {
     undoLatestToast()
     await waitFor(() =>
       expect(toasts().map((item) => [item.title, item.detail])).toEqual([
-        ['matters.chat.undo.failed', 'boom']
+        ['matters.chat.undo.failed', 'errors.generic']
       ])
     )
   })

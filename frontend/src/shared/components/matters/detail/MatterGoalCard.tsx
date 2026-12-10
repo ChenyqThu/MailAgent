@@ -27,12 +27,15 @@ export function GoalCard({
   matter,
   saving,
   onProseSave,
-  onGoalChecksSave
+  onGoalChecksSave,
+  onGoalCheckDelete
 }: {
   matter: Matter
   saving: boolean
   onProseSave(prose: { background: string; goal: string }, onSaved: () => void): void
   onGoalChecksSave(goalChecks: MatterGoalCheck[], onSaved?: () => void): void
+  /** 入参是删掉之后剩下的完成标志。 */
+  onGoalCheckDelete(remaining: MatterGoalCheck[]): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const fieldId = useId()
@@ -98,7 +101,7 @@ export function GoalCard({
   }
 
   const removeGoalCheck = (index: number): void => {
-    onGoalChecksSave(goalChecks.filter((_, candidateIndex) => candidateIndex !== index))
+    onGoalCheckDelete(goalChecks.filter((_, candidateIndex) => candidateIndex !== index))
   }
 
   return (

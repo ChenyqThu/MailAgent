@@ -1000,6 +1000,20 @@ class _MatterUpdateMixin:
         🔴 只给子实体路径用。matter 级字段写（patch_matter/归档/接受提案…）保持严格
         CAS —— 「两处同时改 matter 的 state/goal 必须被挡」是拍板过的语义。
         """
+        self._require_rebasable(conn, matter, expected_version, scope)
+        if not self._cas_update(
+            conn, int(matter["id"]), int(matter["version"]), changes, scope=scope
+        ):
+            raise self._version_conflict()
+
+    def _require_rebasable(
+        self,
+        conn: sqlite3.Connection,
+        matter: Mapping[str, Any],
+        expected_version: int,
+        scope: MatterWriteScope,
+    ) -> None:
+        """`_cas_update_rebase` 的判据部分：版本冲突就抛，否则可以按当前版本写。"""
         current = int(matter["version"])
         expected = int(expected_version)
         if expected != current:
@@ -1007,8 +1021,6 @@ class _MatterUpdateMixin:
                 conn, int(matter["id"]), expected, current, scope
             ):
                 raise self._version_conflict()
-        if not self._cas_update(conn, int(matter["id"]), current, changes, scope=scope):
-            raise self._version_conflict()
 
     def _gap_conflicts(
         self,

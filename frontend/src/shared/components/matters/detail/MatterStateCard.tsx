@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, FileCheck, Pencil, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
+import {
+  CheckCircle2,
+  FileCheck,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+  TriangleAlert
+} from 'lucide-react'
 
 import type { Matter } from '@shared/api/types/matter'
 import { cn } from '@shared/lib/cn'
@@ -20,6 +28,7 @@ export function StateCard({
   matter,
   pendingCount,
   onReview,
+  reviewOpening = false,
   saving,
   now,
   locale,
@@ -30,6 +39,8 @@ export function StateCard({
   matter: Matter
   pendingCount: number
   onReview(): void
+  /** 提案详情在读取，审阅面还没出来。 */
+  reviewOpening?: boolean
   saving: boolean
   now: number
   locale: string
@@ -197,10 +208,15 @@ export function StateCard({
         {pendingCount > 0 ? (
           <button
             type="button"
+            disabled={reviewOpening}
             onClick={onReview}
-            className="mt-4 inline-flex items-center gap-1 rounded-lg bg-ai/10 px-3 py-2 text-aux text-ai"
+            className="mt-4 inline-flex items-center gap-1 rounded-lg bg-ai/10 px-3 py-2 text-aux text-ai disabled:opacity-60"
           >
-            <Sparkles size={12} />
+            {reviewOpening ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Sparkles size={12} />
+            )}
             {t('matters.state.pendingProposals', { count: pendingCount })}
           </button>
         ) : null}
