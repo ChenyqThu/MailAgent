@@ -112,6 +112,7 @@ import type {
   ResyncResult,
   SearchOpts,
   SearchResult,
+  ScheduledSend,
   SecretsStatus,
   SendEmailOpts,
   StagedAttachment,
@@ -370,12 +371,18 @@ export class HttpApi implements MailApi {
     deleteDraft: (internalId: number): Promise<unknown> =>
       // 草稿真删除 (IMAP \Deleted+EXPUNGE + 本地行清理)。davmail-only,
       // 仅 mailbox=草稿箱 (否则 E_INVALID_ARG)。
-      this.req<unknown>('DELETE', `/email/draft/${internalId}`),
+      // 撤销窗口还没过就关窗时，删除在 pagehide 里发出，所以带 keepalive。
+      this.req<unknown>('DELETE', `/email/draft/${internalId}`, { keepalive: true }),
 
     send: (opts: SendEmailOpts): Promise<unknown> =>
-      // Irreversible SMTP send. Server always passes --yes (the renderer
-      // shows SendConfirmDialog first — there is no flag to suppress send).
+      // 不带 delaySeconds = 立即真实发出，不可逆；带上则排队，到点由后台发出。
       this.req<unknown>('POST', '/email/send', { body: opts }),
+
+    cancelScheduledSend: (scheduleId: string): Promise<ScheduledSend> =>
+      this.req<ScheduledSend>('POST', `/email/send/${encodeURIComponent(scheduleId)}/cancel`),
+
+    getScheduledSend: (scheduleId: string): Promise<ScheduledSend> =>
+      this.req<ScheduledSend>('GET', `/email/send/${encodeURIComponent(scheduleId)}`),
 
     uploadComposeAttachment: (opts: UploadComposeAttachmentOpts): Promise<StagedAttachment> =>
       // D1 — staging 上传: raw bytes PUT (application/octet-stream, 服务端无

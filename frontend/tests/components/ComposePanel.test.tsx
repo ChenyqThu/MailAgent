@@ -40,6 +40,8 @@ import i18n from '@shared/i18n'
 import { ComposePanel } from '../../src/shared/components/email/compose/ComposePanel'
 import { RecipientField } from '../../src/shared/components/email/compose/RecipientField'
 import { useComposeStore } from '../../src/shared/state/compose'
+import { __resetComposeRecovery } from '../../src/shared/state/compose-recovery'
+import { __resetPendingSends } from '../../src/shared/components/email/compose/pendingSends'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -66,9 +68,11 @@ const PLAN = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetComposeRecovery()
+  __resetPendingSends()
   mockDraftPlan.mockResolvedValue(PLAN)
   mockDraft.mockResolvedValue({ success: true })
-  mockSend.mockResolvedValue({ sent: true })
+  mockSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com' })
   mockEmailGet.mockResolvedValue({ internal_id: 42, attachments: [] })
   // Reset the singleton store between tests.
@@ -107,7 +111,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
     // dialog up; send not yet dispatched
     expect(mockSend).not.toHaveBeenCalled()
-    expect(screen.getByText(/确认发送给/)).toBeTruthy()
+    expect(screen.getByText('发送给 1 位收件人？')).toBeTruthy()
   })
 
   test('confirm send dispatches email.send with edited recipients', async () => {
@@ -115,7 +119,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     renderWithClient(<ComposePanel />)
     await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const arg = mockSend.mock.calls[0][0]
     expect(arg).toMatchObject({ internalId: 42, mode: 'reply' })
@@ -155,7 +159,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     // 折叠 toggle 出现 (引用块没有灌进编辑器)
     expect(screen.getByText('引用原文')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const body = mockSend.mock.calls[0][0].bodyHtml as string
     expect(body).toContain('你好') // 建议 (编辑器)
@@ -171,7 +175,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
     expect(mockSend).not.toHaveBeenCalled()
-    expect(screen.queryByText(/确认发送给/)).toBeNull()
+    expect(screen.queryByText(/^发送给/)).toBeNull()
   })
 
   // 回归：回复 / 回复全部清空「收件人」只留抄送时，服务端会把收件人推导回原发件人并丢掉抄送。
@@ -184,7 +188,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
       await waitFor(() => expect(screen.getByText('carol@acme.com')).toBeTruthy())
       fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
       expect(mockSend).not.toHaveBeenCalled()
-      expect(screen.queryByText(/确认发送给/)).toBeNull()
+      expect(screen.queryByText(/^发送给/)).toBeNull()
     }
   )
 

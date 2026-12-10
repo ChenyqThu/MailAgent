@@ -138,10 +138,9 @@ export function closeObjectTab(kind: TabKind, targetId: number): void {
 // ── 关闭守卫（dogfood 波3 草稿 tab）─────────────────────────────────────────
 //
 // ⌘W / 标签条 × 不再直打 store.closeTab：目标是 email 标签且 draft 快照 dirty 时，
-// 先激活该标签（拍板：先激活再弹框），把「待关闭」挂在这里；EmailDetail 看到请求后
-// 经当页 compose 面板的守卫句柄弹 UnsavedChangesDialog（保存链在面板里，这里只管
-// 请求状态）。非 dirty / 非 email 标签维持 closeTab 原语义。
-// 时序坑：closeTab 先摘标签再弹框的老路，取消时已无标签可回；先激活则面板在场，
+// 先激活该标签，把「待关闭」挂在这里；EmailDetail 看到请求后经当页 compose 面板的守卫
+// 句柄先存成草稿再关（保存链在面板里，这里只管请求状态）。非 dirty / 非 email 标签维持 closeTab 原语义。
+// 时序坑：先摘标签再保存的话，存不成时已无标签可回；先激活则面板在场，
 // dirty 态与保存链都是现成的。
 
 export interface PendingTabClose {

@@ -14,7 +14,8 @@
 // 顶爆配额（updateTab 每次提交都整份重写）。bodyHtml 为 null = 用户没动过正文，恢复时
 // 保留 plan 的建议正文。
 //
-// 真实草稿仍走后端草稿箱（store 契约注释）；本快照不跨 force-quit（unmount cleanup 才写）。
+// 真实草稿仍走后端草稿箱（store 契约注释）。标签快照只在首次改动和卸载时写；退出、崩溃、
+// 重载靠输入过程中持续写入的恢复槽（state/compose-recovery.ts），两者用同一个形状。
 
 import type { ComposeMode } from '@shared/api/types'
 import type { DraftSnapshot } from '@shared/state/tab-workspace'
@@ -32,8 +33,14 @@ export interface ComposeTabDraftAttachment {
 }
 
 /** 参与快照链的面板模式。dogfood 波3 起 draft-edit（草稿点开即编辑）也进快照 ——
- *  与 overlay 的差别：它不经 compose store，恢复入口是 EmailDetail 的草稿箱分支。 */
-export type ComposeTabDraftMode = ComposeMode | 'draft-edit'
+ *  与 overlay 的差别：它不经 compose store，恢复入口是 EmailDetail 的草稿箱分支。
+ *  'new' 没有标签，只进恢复槽。 */
+export type ComposeTabDraftMode = ComposeMode | 'draft-edit' | 'new'
+
+/** 盖在邮件详情上的撰写（回复 / 回复全部 / 转发），走 compose store 打开。 */
+export function isOverlayMode(mode: ComposeTabDraftMode): mode is ComposeMode {
+  return mode !== 'draft-edit' && mode !== 'new'
+}
 
 export interface ComposeTabDraft {
   /** 快照种类标记 —— TabDescriptor.draft 是 store 不解释的开放形状，读侧靠它收窄。 */
@@ -60,13 +67,22 @@ export interface ComposeTabDraft {
   readonly draftRowId?: number
   /** draft-edit 专用 —— 「已保存 HH:MM」时间戳（epoch ms），恢复时重建 lastSavedAt。 */
   readonly lastSavedAtMs?: number
+  /** 回复 / 转发 / 写新邮件已经存成的服务器草稿；再保存或发送时替换它，不会多出一封。 */
+  readonly savedDraftId?: number
+  /** 写下这份内容的时刻（epoch ms）。同一封有两份时用较新的。 */
+  readonly savedAtMs?: number
+  /** 写入恢复槽时去掉了图片或格式。 */
+  readonly trimmed?: boolean
+  /** 写下时预填（收件人、引用）还没到。恢复后预填到达时要补上，不能当成用户删掉了。 */
+  readonly planPending?: boolean
 }
 
 const COMPOSE_MODES: readonly ComposeTabDraftMode[] = [
   'reply',
   'reply-all',
   'forward',
-  'draft-edit'
+  'draft-edit',
+  'new'
 ]
 
 function isStringArray(v: unknown): v is string[] {
@@ -122,7 +138,15 @@ export function readComposeTabDraft(
       : {}),
     ...(typeof rec.lastSavedAtMs === 'number' && Number.isFinite(rec.lastSavedAtMs)
       ? { lastSavedAtMs: rec.lastSavedAtMs }
-      : {})
+      : {}),
+    ...(typeof rec.savedDraftId === 'number' && Number.isInteger(rec.savedDraftId)
+      ? { savedDraftId: rec.savedDraftId }
+      : {}),
+    ...(typeof rec.savedAtMs === 'number' && Number.isFinite(rec.savedAtMs)
+      ? { savedAtMs: rec.savedAtMs }
+      : {}),
+    ...(rec.trimmed === true ? { trimmed: true } : {}),
+    ...(rec.planPending === true ? { planPending: true } : {})
   }
 }
 

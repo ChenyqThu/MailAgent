@@ -262,8 +262,23 @@ export interface ComposeDraftOpts {
   sourceDraftId?: number
 }
 
-/** Send 与 draft 同形 (内部 IPC handler 给 send 追加 --yes)。 */
-export type SendEmailOpts = ComposeDraftOpts
+/** Send 与 draft 同形，另加撤销发送的等待时间。 */
+export interface SendEmailOpts extends ComposeDraftOpts {
+  /** 1–30：排队，到点由后台发出，期间可用 `cancelScheduledSend` 撤回。缺省或 0：立即发送。 */
+  delaySeconds?: number
+}
+
+/** 一封排队等待发送的信（排队、撤回、查询三个接口共用）。 */
+export interface ScheduledSend {
+  schedule_id: string
+  /** 请求里的 internalId；写新邮件时为 -1。 */
+  internal_id: number
+  status: 'pending' | 'sending' | 'sent' | 'failed' | 'cancelled'
+  /** 到点时刻，ISO 8601 UTC。 */
+  send_at: string
+  error_code: string | null
+  error_message: string | null
+}
 
 export interface DraftPlanOpts {
   internalId: number
@@ -392,10 +407,14 @@ export interface EmailApi {
    *  列表行的删除按钮。区别于收件箱删除按钮的归档语义 (flag→done)。davmail-only,
    *  仅 mailbox=草稿箱 的行 (否则 E_INVALID_ARG)。Throws Error & { code }。 */
   deleteDraft(internalId: number): Promise<unknown>
-  /** Compose — SMTP real send (irreversible) via `mailagent email send`.
-   *  The IPC handler always passes `--yes`; the renderer must show its own
-   *  SendConfirmDialog before calling. Throws Error & { code } on failure. */
+  /** Compose — SMTP real send. 不带 `delaySeconds` 时立即发出、不可逆，返回发送结果；带上时
+   *  只排队，返回 `ScheduledSend`（外加 sent:false、scheduled:true）。
+   *  Throws Error & { code } on failure. */
   send(opts: SendEmailOpts): Promise<unknown>
+  /** 撤回一封还在等待发送的信。已经在发、已发出或发送失败时抛 E_INVALID_STATE，
+   *  `err.data` 是这封信当前的 `ScheduledSend`。 */
+  cancelScheduledSend(scheduleId: string): Promise<ScheduledSend>
+  getScheduledSend(scheduleId: string): Promise<ScheduledSend>
   /** D1 — compose 附件 staging 上传 (raw bytes PUT, 非 multipart)。返回暂存回执,
    *  其 stage_id 进 draft/send 的 attachments refs。单文件 20MB cap 由前端先拦 +
    *  服务端权威复核。Throws Error & { code } on failure。 */

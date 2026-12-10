@@ -53,7 +53,9 @@ import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useThreadCollapseShift } from '@shared/hooks/useThreadCollapseShift'
 import { gsap, DUR } from '@shared/lib/gsap'
 import type { AIPriority, EmailMeta, EnrichedEmailMeta, ListOpts } from '@shared/api/types'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { EMAIL_DRAFT_HIDE_SCOPE } from '@shared/components/email/compose/draftActions'
 import {
   GROUP_ORDER,
   applyAxisFilters,
@@ -297,8 +299,17 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     placeholderData: keepPreviousData
   })
 
-  const all = useMemo(() => data ?? [], [data])
-  const crossAll = useMemo(() => crossQ.data ?? [], [crossQ.data])
+  // 等待删除、或正排队发送的草稿先不显示；撤销后原样放回。
+  const hiddenDrafts = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
+  const withoutHidden = useCallback(
+    (rows: EnrichedEmailMeta[] | undefined): EnrichedEmailMeta[] =>
+      hiddenDrafts.size === 0
+        ? (rows ?? [])
+        : (rows ?? []).filter((e) => !hiddenDrafts.has(String(e.internal_id))),
+    [hiddenDrafts]
+  )
+  const all = useMemo(() => withoutHidden(data), [data, withoutHidden])
+  const crossAll = useMemo(() => withoutHidden(crossQ.data), [crossQ.data, withoutHidden])
 
   // Pinned supplement — 用户固定的邮件不管多久前一定要出现在 pinned 桶里.
   // listEnriched({mailbox, limit}) 只 cover 最新 fetchLimit 封, 老 pinned 会被
@@ -317,7 +328,10 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     refetchIntervalInBackground: false,
     placeholderData: keepPreviousData
   })
-  const pinnedSupp = useMemo(() => pinnedSupplementQ.data ?? [], [pinnedSupplementQ.data])
+  const pinnedSupp = useMemo(
+    () => withoutHidden(pinnedSupplementQ.data),
+    [pinnedSupplementQ.data, withoutHidden]
+  )
   // 多文件夹同步 (P3) — 自定义文件夹视图下「固定/置顶」区只显示该文件夹的置顶邮件
   // (而非全部 mailbox 的置顶)。pinnedSupp 按 internal_id 跨 mailbox 拉全部置顶,
   // customMailbox 非空时收窄到 mailbox === customMailbox; 收窄后为空 → union 不进任何
@@ -662,16 +676,18 @@ export function useEmailListRows(): UseEmailListRowsReturn {
       if (!data) continue
       m.set(
         tid,
-        data.map(
-          (meta) =>
-            enrichedById.get(meta.internal_id) ??
-            threadEnrichedById.get(meta.internal_id) ??
-            enrichDefaults(meta)
-        )
+        data
+          .filter((meta) => !hiddenDrafts.has(String(meta.internal_id)))
+          .map(
+            (meta) =>
+              enrichedById.get(meta.internal_id) ??
+              threadEnrichedById.get(meta.internal_id) ??
+              enrichDefaults(meta)
+          )
       )
     }
     return m
-  }, [uniqueThreadIds, threadBatch, enrichedById, threadEnrichedById])
+  }, [uniqueThreadIds, threadBatch, enrichedById, threadEnrichedById, hiddenDrafts])
 
   // 发件箱用 groupBySentAnchor (发件作母邮件 + 之前线程作子邮件); 其余视图
   // 用 groupByThread (线程最新邮件作 head)。

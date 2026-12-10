@@ -34,7 +34,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
   toastError: mockToastError,
   toastSuccess: vi.fn()
 }))
@@ -45,6 +46,12 @@ vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({
 
 import i18n from '@shared/i18n'
 import { ComposePanelInner } from '../../src/shared/components/email/compose/ComposePanel'
+import {
+  __resetComposeRecovery,
+  latestNewSlotKey,
+  readRecoverySlot
+} from '../../src/shared/state/compose-recovery'
+import { __resetPendingSends } from '../../src/shared/components/email/compose/pendingSends'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -101,8 +108,10 @@ const FORWARD_DETAIL = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetComposeRecovery()
+  __resetPendingSends()
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com', signature: null })
-  mockSend.mockResolvedValue({ sent: true })
+  mockSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
   mockUpload.mockResolvedValue({
     stage_id: 'st-1',
     filename: 'report.pdf',
@@ -116,6 +125,25 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('ComposePanel — D6 附件面 (mode=new)', () => {
+  test('附件传完 → 不用再改别的，恢复内容里就有它', async () => {
+    renderWithClient(<ComposePanelInner internalId={-1} mode="new" onClose={() => {}} />)
+    await addRecipient('bob@acme.com')
+    let finishUpload!: (v: unknown) => void
+    mockUpload.mockImplementation(() => new Promise((r) => (finishUpload = r)))
+    pickFiles(makeFile('report.pdf', [1, 2, 3]))
+    await waitFor(() => expect(mockUpload).toHaveBeenCalled())
+    // 上传比停止输入后的那次写入慢。
+    await new Promise((r) => setTimeout(r, 900))
+    finishUpload({ stage_id: 'st-1', filename: 'report.pdf', size: 3, mime: 'application/pdf' })
+    await waitFor(
+      () =>
+        expect(readRecoverySlot(latestNewSlotKey() ?? '')?.attachments).toEqual([
+          { filename: 'report.pdf', size: 3, stageId: 'st-1' }
+        ]),
+      { timeout: 2000 }
+    )
+  })
+
   test('composer 根节点裁剪溢出, 附件/正文共用 min-h-0 滚动区', () => {
     renderWithClient(<ComposePanelInner internalId={-1} mode="new" onClose={() => {}} />)
     const panel = screen.getByLabelText('compose-panel')
@@ -169,7 +197,7 @@ describe('ComposePanel — D6 附件面 (mode=new)', () => {
     resolveUpload({ stage_id: 'st-9', filename: 'report.pdf', size: 1, mime: null })
     await waitFor(() => expect(sendBtn.disabled).toBe(false))
     fireEvent.click(sendBtn)
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     expect(mockSend.mock.calls[0][0].attachments).toEqual([{ stage_id: 'st-9' }])
   })
@@ -182,7 +210,7 @@ describe('ComposePanel — D6 附件面 (mode=new)', () => {
     fireEvent.click(screen.getByLabelText('移除 report.pdf'))
     expect(screen.queryByText('report.pdf')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     expect(mockSend.mock.calls[0][0].attachments).toBeUndefined()
   })
@@ -203,7 +231,7 @@ describe('ComposePanel — forward 附件权威列表 (codex F1)', () => {
 
   async function confirmSend(): Promise<void> {
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
   }
 
   test('① 打开即 hydrate: 原邮件非 inline 附件 (含 derived) 成可移除 chips', async () => {

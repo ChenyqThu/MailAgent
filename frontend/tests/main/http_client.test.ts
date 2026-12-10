@@ -97,4 +97,25 @@ describe('http_client.requestWithMeta — 分页 meta 透传', () => {
       code: 'E_NOT_FOUND'
     })
   })
+
+  test('错误信封里的 data 随错误一起抛出；没有 data 时不加这个字段', async () => {
+    const errorResponse = (data: unknown): Response =>
+      new Response(
+        JSON.stringify({
+          status: 'error',
+          data,
+          error: { code: 'E_INVALID_STATE', message: 'no' }
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } }
+      )
+    fetchMock.mockResolvedValueOnce(errorResponse({ status: 'sending' }))
+    await expect(requestWithMeta('http://h/api', 'POST', '/x')).rejects.toMatchObject({
+      code: 'E_INVALID_STATE',
+      httpStatus: 409,
+      data: { status: 'sending' }
+    })
+    fetchMock.mockResolvedValueOnce(errorResponse(null))
+    const err = await requestWithMeta('http://h/api', 'POST', '/x').catch((e: unknown) => e)
+    expect(err).not.toHaveProperty('data')
+  })
 })

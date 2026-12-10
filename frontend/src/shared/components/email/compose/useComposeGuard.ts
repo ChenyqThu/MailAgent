@@ -1,133 +1,95 @@
-// Compose leave-guard — Bug C / contract D3 (T6). Stops unsaved compose edits
-// from being silently dropped when the composer closes (ESC / 丢弃 / 切邮件 /
-// 新邮件浮窗 scrim·×). Dirty tracking lives in ComposePanelInner (baseline =
-// after prefill completes, so pre-fill setContent never marks dirty — the
-// 6-month regression this epic explicitly guards against); this hook owns the
-// confirm-dialog state machine + the "run after the user decides" plumbing.
-//
-//   guardClose(proceed):   dirty → open UnsavedChangesDialog, stash `proceed`.
-//                          clean → run `proceed` right away (no dialog).
-//   onSaveDraft:           await saveDraft(); success → run proceed; failure →
-//                          keep the composer + its content (the save mutation
-//                          already surfaced the error toast), just drop dialog +
-//                          notify `onAbort` (the close intent is off).
-//   onDiscard:             run proceed (drop edits).
-//   onCancel:              forget the pending proceed, stay in the composer,
-//                          notify `onAbort`.
-//
-// `onAbort` (dogfood 波3): tab-close requests parked in the bridge must be
-// cleared when the user backs out, or ⌘W goes permanently mute — the optional
-// second argument of attemptClose is that notifier.
+// 关闭撰写的守卫：没有改动直接关；有改动先存成草稿再关，存不成就留在撰写里。
+// 面板自己的关闭（Esc、保存草稿）和外部的关闭（写新邮件浮窗的遮罩与 ×、关标签）都走这里。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-/** Imperative handle a parent uses to route an *external* close (新邮件浮窗的
- *  scrim/× · 标签关闭守卫) through the same guard the composer's own ESC /
- *  丢弃 paths use. Kept ref-stable so wiring it into a parent ref is cheap. */
+/** 外部关闭方持有的句柄，引用恒定。 */
 export interface ComposeGuardHandle {
   isDirty: () => boolean
+  /** 可以关时调 `proceed`；关不成（存草稿失败、附件还在上传）时调 `onAbort`，
+   *  挂着等结果的关闭请求要在那里收回，否则 ⌘W 会一直没反应。 */
   attemptClose: (proceed: () => void, onAbort?: () => void) => void
 }
 
 interface UseComposeGuardArgs {
-  dirty: boolean
-  /** Persist the current form as a draft. Resolves on success, rejects on
-   *  failure (caller's mutation owns the error toast). */
-  saveDraft: () => Promise<unknown>
+  /** 有没有未保存的内容。 */
+  isDirty: () => boolean
+  /** 存成草稿。成功时返回收尾动作，紧接着关闭执行；不能关时返回 null，原因由它自己提示。 */
+  saveBeforeClose: () => Promise<(() => void) | null>
+  /** 没有改动、直接关闭之前调用。 */
+  onCleanClose: () => void
 }
 
 export interface ComposeGuard {
-  /** Guarded close: prompt when dirty, else run `proceed` now. */
-  guardClose: (proceed: () => void) => void
-  /** Stable imperative handle for parent-initiated closes. */
+  attemptClose: ComposeGuardHandle['attemptClose']
+  /** 不管有没有改动都先存成草稿再关（「保存草稿」按钮）。 */
+  saveAndClose: (proceed: () => void) => void
   handle: ComposeGuardHandle
-  /** UnsavedChangesDialog visibility. */
-  unsavedOpen: boolean
-  /** save-draft-then-proceed in flight. */
-  saving: boolean
-  onSaveDraft: () => void
-  onDiscard: () => void
-  onCancel: () => void
+  /** 正在存草稿、存完就关。 */
+  closing: boolean
 }
 
-export function useComposeGuard({ dirty, saveDraft }: UseComposeGuardArgs): ComposeGuard {
-  const [unsavedOpen, setUnsavedOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const proceedRef = useRef<(() => void) | null>(null)
-  const abortRef = useRef<(() => void) | null>(null)
-  // Latest dirty / saveDraft in refs so guardClose + the imperative handle stay
-  // reference-stable (parents capture the handle once) yet still read the current
-  // values. Refs are written in an effect — writing them during render violates
-  // react-hooks/refs; the effect runs on commit, before any close-event fires.
-  const dirtyRef = useRef(dirty)
-  const saveDraftRef = useRef(saveDraft)
-  useEffect(() => {
-    dirtyRef.current = dirty
-    saveDraftRef.current = saveDraft
-  })
+interface CloseRequest {
+  proceed: () => void
+  onAbort?: () => void
+}
 
-  const attemptClose = useCallback((proceed: () => void, onAbort?: () => void): void => {
-    if (!dirtyRef.current) {
-      proceed()
-      return
+export function useComposeGuard({
+  isDirty,
+  saveBeforeClose,
+  onCleanClose
+}: UseComposeGuardArgs): ComposeGuard {
+  const [closing, setClosing] = useState(false)
+  const requestRef = useRef<CloseRequest | null>(null)
+  const mountedRef = useRef(true)
+  // 句柄被外部长期持有，所以引用恒定，内部读最新的回调。
+  const latestRef = useRef({ saveBeforeClose, onCleanClose })
+  useEffect(() => {
+    latestRef.current = { saveBeforeClose, onCleanClose }
+  })
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
     }
-    proceedRef.current = proceed
-    abortRef.current = onAbort ?? null
-    setUnsavedOpen(true)
   }, [])
 
-  const guardClose = useCallback(
-    (proceed: () => void): void => attemptClose(proceed),
-    [attemptClose]
+  const saveAndClose = useCallback((proceed: () => void, onAbort?: () => void): void => {
+    // 存草稿期间又来一次关闭（Esc 之后再按 ⌘W）：以后来的为准，只存一次。
+    const saving = requestRef.current !== null
+    requestRef.current?.onAbort?.()
+    requestRef.current = { proceed, onAbort }
+    if (saving) return
+    setClosing(true)
+    void latestRef.current
+      .saveBeforeClose()
+      .catch(() => null)
+      .then((finish) => {
+        const request = requestRef.current
+        requestRef.current = null
+        setClosing(false)
+        finish?.()
+        // 存的时候用户已经去了别处：草稿存好了，但不要再替他关现在看着的东西。
+        if (finish !== null && mountedRef.current) request?.proceed()
+        else request?.onAbort?.()
+      })
+  }, [])
+
+  const attemptClose = useCallback(
+    (proceed: () => void, onAbort?: () => void): void => {
+      if (isDirty()) {
+        saveAndClose(proceed, onAbort)
+        return
+      }
+      latestRef.current.onCleanClose()
+      proceed()
+    },
+    [isDirty, saveAndClose]
   )
 
-  const runProceed = useCallback((): void => {
-    const proceed = proceedRef.current
-    proceedRef.current = null
-    abortRef.current = null
-    setUnsavedOpen(false)
-    proceed?.()
-  }, [])
-
-  // 用户退出关闭意图（取消 / 保存失败留守）→ 通知发起方收回请求。
-  const runAbort = useCallback((): void => {
-    const abort = abortRef.current
-    proceedRef.current = null
-    abortRef.current = null
-    setUnsavedOpen(false)
-    abort?.()
-  }, [])
-
-  const onDiscard = useCallback((): void => {
-    runProceed()
-  }, [runProceed])
-
-  const onSaveDraft = useCallback((): void => {
-    setSaving(true)
-    saveDraftRef
-      .current()
-      .then(() => {
-        runProceed()
-      })
-      .catch(() => {
-        // Save failed — mutation already toasted. Keep the composer + content
-        // so the user can retry; drop the dialog + abort the close intent.
-        runAbort()
-      })
-      .finally(() => {
-        setSaving(false)
-      })
-  }, [runProceed, runAbort])
-
-  const onCancel = useCallback((): void => {
-    runAbort()
-  }, [runAbort])
-
-  const isDirty = useCallback((): boolean => dirtyRef.current, [])
   const handle = useMemo<ComposeGuardHandle>(
     () => ({ isDirty, attemptClose }),
     [isDirty, attemptClose]
   )
-
-  return { guardClose, handle, unsavedOpen, saving, onSaveDraft, onDiscard, onCancel }
+  return { attemptClose, saveAndClose, handle, closing }
 }

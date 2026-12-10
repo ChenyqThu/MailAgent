@@ -106,10 +106,8 @@ interface ComposeActionHeaderProps {
   busy: boolean
   sendDisabled: boolean
   sendPending: boolean
-  deletePending: boolean
   savePending: boolean
-  uploadsPending: boolean
-  fwdAttachBlocked: boolean
+  saveDisabled: boolean
   lastSavedAt: Date | null
   signature: string | null
   libraryPickerAvailable: boolean
@@ -129,10 +127,8 @@ export function ComposeActionHeader({
   busy,
   sendDisabled,
   sendPending,
-  deletePending,
   savePending,
-  uploadsPending,
-  fwdAttachBlocked,
+  saveDisabled,
   lastSavedAt,
   signature,
   libraryPickerAvailable,
@@ -168,23 +164,15 @@ export function ComposeActionHeader({
         disabled={busy}
         className="gbtn gbtn-bare"
         style={{ height: '34px' }}
-        title={isDraftEdit ? t('compose.deleteDraft') : `${t('compose.discard')} · Esc`}
       >
-        {deletePending ? (
-          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-        ) : (
-          <Trash2 size={13} strokeWidth={2} />
-        )}
+        <Trash2 size={13} strokeWidth={2} />
         {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
       </button>
-      {/* 保存草稿 — draft-edit 也有 (task 08-20 draft-save B: 原「改完就发」设计
-          把唯一保存路径留给离开守卫弹框)。draft-edit 语义 = 存后留在编辑态
-          (replace 保存, 锚换新行); 其余模式维持存后关闭。走单飞 saveDraftAsync,
-          与离开守卫共用 in-flight。 */}
+      {/* 保存草稿：草稿编辑存后留在编辑态（替换保存），其余模式存后关闭。 */}
       <button
         type="button"
         onClick={onSaveDraftClick}
-        disabled={busy || uploadsPending || fwdAttachBlocked}
+        disabled={saveDisabled}
         className="gbtn"
         style={{ height: '34px' }}
       >
@@ -404,20 +392,20 @@ export function ComposeHeaderFields({
 
 /** draftPlan 失败 banner (reply/forward only) — 收件人/正文预填失败时显式告知 + 重试。 */
 export function ComposePlanErrorBanner({
-  code,
+  title,
+  hint,
   onRetry
 }: {
-  code: string
+  title: string
+  hint: string
   onRetry: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div className="border-b border-ink-border/60 shrink-0 px-4 py-3 flex items-start gap-3 bg-fail/10">
       <div className="flex-1 text-aux text-fail">
-        <div className="font-medium">{t('compose.planError')}</div>
-        <div className="text-meta font-mono text-ink-fg-2 mt-0.5">
-          {t('compose.planErrorHint', { code })}
-        </div>
+        <div className="font-medium">{title}</div>
+        <div className="text-meta text-ink-fg-2 mt-0.5">{hint}</div>
       </div>
       <button
         type="button"
@@ -426,6 +414,44 @@ export function ComposePlanErrorBanner({
       >
         <RotateCcw size={11} strokeWidth={2} />
         {t('compose.planRetry')}
+      </button>
+    </div>
+  )
+}
+
+/** 正文上方的一行说明加动作：恢复了上次的内容、建议回复晚到。 */
+export function ComposeNoticeBar({
+  message,
+  actionLabel,
+  onAction,
+  onDismiss
+}: {
+  message: string
+  actionLabel: string
+  onAction: () => void
+  onDismiss: () => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <div
+      role="status"
+      className="border-b border-ink-border/60 shrink-0 px-4 py-2 flex items-center gap-3 bg-ink-2/60 text-aux text-ink-fg-1"
+    >
+      <span className="min-w-0 flex-1">{message}</span>
+      <button
+        type="button"
+        onClick={onAction}
+        className="shrink-0 rounded px-2 py-1 font-medium text-coral transition-colors duration-fast hover:bg-coral/10"
+      >
+        {actionLabel}
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t('compose.close')}
+        className="shrink-0 rounded p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg"
+      >
+        <X size={13} strokeWidth={2} />
       </button>
     </div>
   )

@@ -29,7 +29,7 @@ function activateSlot(slot: ActiveSlot): void {
 }
 
 /** ⌘W。关掉当前对象标签；主标签激活时**什么也不做**（主标签不可关）。
- *  dogfood 波3 起经 bridge 的关闭守卫：dirty 草稿标签先弹 UnsavedChangesDialog，
+ *  dogfood 波3 起经 bridge 的关闭守卫：dirty 草稿标签先存成草稿再关，
  *  非 dirty 维持直接关。返回是否消费了这次意图 —— 调用方无论真假都要消费掉按键
  *  （见 GlobalShortcuts）。 */
 export function closeActiveTab(): boolean {

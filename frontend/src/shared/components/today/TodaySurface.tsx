@@ -21,7 +21,10 @@ import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { StatusChip } from '@shared/components/feedback/StatusChip'
 import { Button } from '@shared/components/ui/button'
 import { useAttentionAction, useItemDispatchAction } from '@shared/components/matters/hooks'
-import { readComposeTabDraft } from '@shared/components/email/compose/composeTabDraft'
+import {
+  isOverlayMode,
+  readComposeTabDraft
+} from '@shared/components/email/compose/composeTabDraft'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
@@ -143,7 +146,7 @@ export function TodaySurface(): React.ReactElement {
     const { internalId } = item.link
     // 这封信的标签上可能有写了一半的内容；换一种方式打开，编辑器会整份放弃它。
     const draft = readComposeTabDraft(getObjectTab('email', internalId)?.draft)
-    openCompose(internalId, draft !== null && draft.mode !== 'draft-edit' ? draft.mode : 'reply')
+    openCompose(internalId, draft !== null && isOverlayMode(draft.mode) ? draft.mode : 'reply')
   }
 
   const kickerClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')

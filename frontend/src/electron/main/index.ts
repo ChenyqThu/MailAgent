@@ -14,11 +14,13 @@ import {
   configureBackendBridgeHooks,
   readDbIntegrityFailure,
   registerBackendLifecycle,
+  registerBackendQuitDrain,
   registerBackendQuitHook,
   registerBackendStopHook,
   resolveApiPort
 } from './backend_lifecycle'
 import { getDavMailManager } from './davmail_manager'
+import { finishPendingWorkBeforeQuit } from './quit_drain'
 import { registerDavmailManagedHandlers } from './handlers/davmail_managed'
 import { getLocalApiToken } from './local_token'
 import { registerEmbeddedBrowser, type EmbeddedBrowserController } from './embedded_browser'
@@ -569,6 +571,9 @@ app.whenReady().then(async () => {
   registerServicesHandlers()
   registerDavmailManagedHandlers()
   registerBackendStopHook(() => getDavMailManager().stop())
+  registerBackendQuitDrain(finishPendingWorkBeforeQuit)
+  // 这里就挂上退出钩子：DavMail 可能先于后台启动，此时退出也要把它停掉。
+  registerBackendQuitHook()
   // 打包 P2/P3 — onboarding 向导 IPC (status / complete)。
   registerOnboardingHandlers()
   // task 08-27 P4a — 快捷反馈 (截图 / 诊断包 / 提交 / 台账 / 表单页降级)。
@@ -671,7 +676,6 @@ app.whenReady().then(async () => {
       }
       createWindow()
     } else {
-      registerBackendQuitHook() // 只挂退出钩子, 不 start
       console.log(`[startup] 用户状态=${state}, 进入 onboarding 配置向导。`)
       createWindow({ onboarding: true })
     }
@@ -755,7 +759,7 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   cuOverlayDispose?.()
   void embeddedBrowserDispose?.()
-  void getDavMailManager().stop()
+  // DavMail 由后台停止钩子一起停：排队中的邮件要经它发出，这里先停会让它们发不出去。
   // V2.1 阶段 3c-4 cutover：chat dispatcher 的 _inflight 现在在 renderer 进程（ChatRuntime），
   // 随窗口生命周期销毁，main 不再持 → 无 abortAllChatSessions()。notion-agent 子进程串行闸
   // （drainNotionAgentGate）随 main execa backend 一并删除（serve-api asyncio spawn 接管）。

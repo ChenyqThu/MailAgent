@@ -37,8 +37,6 @@ describe('readComposeTabDraft', () => {
     expect(readComposeTabDraft(undefined)).toBeNull()
     expect(readComposeTabDraft({})).toBeNull()
     expect(readComposeTabDraft({ ...VALID, kind: 'other' })).toBeNull()
-    // 'new'（写新邮件）与乱值都不进快照链；'draft-edit' 自 dogfood 波3 起是合法模式。
-    expect(readComposeTabDraft({ ...VALID, mode: 'new' })).toBeNull()
     expect(readComposeTabDraft({ ...VALID, mode: 'nope' })).toBeNull()
     expect(readComposeTabDraft({ ...VALID, to: 'a@x.com' })).toBeNull()
     expect(readComposeTabDraft({ ...VALID, subject: 7 })).toBeNull()

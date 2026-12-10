@@ -46,6 +46,7 @@ import {
   matterRunsKey
 } from '@shared/components/matters/hooks'
 import { refreshMatter } from '@shared/components/matters/matterMutation'
+import { handleScheduledSendEvent } from '@shared/components/email/compose/pendingSends'
 import { refreshNotifications } from '@shared/components/notifications/notificationMutation'
 
 const DEBOUNCE_MS = 200
@@ -301,6 +302,10 @@ export function useEventBridge(): void {
         debounceInvalidate('today:aggregate', () =>
           queryClient.invalidateQueries({ queryKey: qk.today.all() })
         )
+      }
+      // 排队发送的结果：收掉撤销提示、报告成败。列表刷新仍走下面的 planInvalidation。
+      if (ev.event_type === 'email.send.completed' || ev.event_type === 'email.send.failed') {
+        handleScheduledSendEvent(ev)
       }
       const directives = planInvalidation(ev.event_type, ev.internal_id, ev.data)
       const ids = eventInternalIds(ev.internal_id, ev.data)

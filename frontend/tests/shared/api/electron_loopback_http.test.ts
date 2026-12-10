@@ -266,7 +266,9 @@ describe('ElectronApi loopback HTTP routing across 9 domains', () => {
     await api.email.batchResync([1, 2])
     await api.email.draft({ internalId: 7, mode: 'reply', bodyHtml: '<p>hi</p>' })
     await api.email.deleteDraft(7)
-    await api.email.send({ internalId: 7, mode: 'reply', bodyHtml: '<p>go</p>' })
+    await api.email.send({ internalId: 7, mode: 'reply', bodyHtml: '<p>go</p>', delaySeconds: 10 })
+    await api.email.cancelScheduledSend('s-1')
+    await api.email.getScheduledSend('s-1')
     await api.email.draftPlan({ internalId: 7, mode: 'reply' })
     await api.email.setReplySuggestion({ internalId: 7, body: 'Thanks!' })
     await api.email.uploadComposeAttachment({
@@ -293,6 +295,8 @@ describe('ElectronApi loopback HTTP routing across 9 domains', () => {
       ['POST', 'http://127.0.0.1:9321/api/email/draft'],
       ['DELETE', 'http://127.0.0.1:9321/api/email/draft/7'],
       ['POST', 'http://127.0.0.1:9321/api/email/send'],
+      ['POST', 'http://127.0.0.1:9321/api/email/send/s-1/cancel'],
+      ['GET', 'http://127.0.0.1:9321/api/email/send/s-1'],
       ['POST', 'http://127.0.0.1:9321/api/email/7/draft-plan'],
       ['POST', 'http://127.0.0.1:9321/api/email/7/reply-suggestion'],
       ['PUT', 'http://127.0.0.1:9321/api/email/compose-attachment?filename=a.pdf&mime=application%2Fpdf']
@@ -309,8 +313,13 @@ describe('ElectronApi loopback HTTP routing across 9 domains', () => {
     >
     expect(singleFlagBody).toEqual({ isFlagged: true })
 
+    // 撤销发送的等待时间原样送到后台
+    expect(JSON.parse(String((fetchMock.mock.calls[9][1] as RequestInit).body))).toMatchObject({
+      delaySeconds: 10
+    })
+
     // Upload sends raw octet-stream bytes
-    const uploadInit = fetchMock.mock.calls[12][1] as RequestInit
+    const uploadInit = fetchMock.mock.calls[14][1] as RequestInit
     expect((uploadInit.headers as Record<string, string>)['Content-Type']).toBe(
       'application/octet-stream'
     )

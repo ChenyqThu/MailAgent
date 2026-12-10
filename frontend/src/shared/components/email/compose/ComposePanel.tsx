@@ -2,17 +2,20 @@
 // 布局参考 Outlook: 顶部动作工具栏 (发送/放弃/[保存草稿]/签名) + From(只读)/To/
 // Cc·Bcc/Subject(右侧 重要性) 表头 + 格式工具栏 + 正文 + 原文引用块。
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import { useEditor } from '@tiptap/react'
 import { ChevronRight, Paperclip, RotateCcw } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError } from '@shared/state/toast'
+import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
 import { useComposeStore } from '@shared/state/compose'
-import { asWriteError } from '@shared/lib/ipcErrors'
+import { useComposeNewStore } from '@shared/state/compose-new'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { sanitizeEmailHtml } from '@shared/lib/emailSanitize'
 import { parseAddressList } from '@shared/lib/mail_parse'
@@ -26,8 +29,9 @@ import { plaintextToHtml } from '@shared/lib/plaintext_html'
 import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
-import { clearObjectTabDraft } from '@shared/state/tab-workspace-bridge'
+import type { ComposePlace, ComposeRestore } from '@shared/state/compose-recovery'
 import type {
+  ComposeDraftOpts,
   ComposeImportance,
   ComposeMode,
   ComposeWireMode,
@@ -36,18 +40,29 @@ import type {
 } from '@shared/api/types'
 
 import { EmailBodyFrame } from '../EmailBodyFrame'
-import type { ComposeTabDraft } from './composeTabDraft'
+import { isOverlayMode, type ComposeTabDraft } from './composeTabDraft'
 import { ComposeEditor, ComposeFormatToolbar } from './ComposeEditor'
-import { DeleteDraftDialog, SendConfirmDialog, UnsavedChangesDialog } from './ComposeDialogs'
+import { SendConfirmDialog } from './ComposeDialogs'
+import {
+  deleteDraftWithUndo,
+  putBackCompose,
+  refreshDraftLists,
+  restoreDeletedDraft,
+  toastDraftSaved
+} from './draftActions'
 import { useComposeGuard, type ComposeGuardHandle } from './useComposeGuard'
 import { buildComposeExtensions } from './editor-extensions'
 import { AttachmentTray } from './AttachmentTray'
 import { useComposeAttachments } from './useComposeAttachments'
-import { useComposeTabSnapshot } from './useComposeTabSnapshot'
-import { useComposeMutations } from './useComposeMutations'
+import { isExternalAddress } from './externalAddress'
+import { trackScheduledSend } from './pendingSends'
+import { registerLiveComposer, type ComposeContext } from './reopenCompose'
+import { useComposeRestoreSource, useComposeTabSnapshot } from './useComposeTabSnapshot'
+import { useComposeMutations, type QueuedSend } from './useComposeMutations'
 import {
   ComposeActionHeader,
   ComposeHeaderFields,
+  ComposeNoticeBar,
   ComposePlanErrorBanner
 } from './ComposeHeaderFields'
 
@@ -59,9 +74,19 @@ export type PanelMode = ComposeMode | 'draft-edit' | 'new'
  *  对应标签；普通关闭（取消编辑 / 存后关闭）不带原因，标签保留。 */
 export type ComposeCloseReason = 'sent' | 'deleted'
 
+/** 收件人（含抄送、密送）超过这个数，发送前要确认。 */
+const MANY_RECIPIENTS = 10
+
 /** "name" <a@x>, b@y; c@z → ['a@x','b@y','c@z'] —— 草稿回填 to_addr/cc_addr 提纯。 */
 function parseAddrList(raw?: string | null): string[] {
   return parseAddressList(raw).map((entry) => entry.email)
+}
+
+/** 并集，不分大小写；已有的在前。 */
+function mergeAddresses(current: string[], incoming: readonly string[] | undefined): string[] {
+  const seen = new Set(current.map((v) => v.toLowerCase()))
+  const added = (incoming ?? []).filter((v) => !seen.has(v.toLowerCase()))
+  return added.length > 0 ? [...current, ...added] : current
 }
 
 interface Props {
@@ -75,20 +100,33 @@ interface Props {
    *  'modal' = 居中模态卡片内 (写新邮件，外壳 ComposeNewModal 提供遮罩/卡框)。 */
   variant?: 'column' | 'modal'
   /** T6 离开守卫句柄出口 —— 外部关闭方 (新邮件浮窗 scrim·× / 标签关闭守卫) 持有此
-   *  ref, 经 handle.attemptClose 走同一守卫 (dirty → 弹确认)。 */
+   *  ref, 经 handle.attemptClose 走同一守卫 (有改动 → 先存成草稿再关)。 */
   guardRef?: React.MutableRefObject<ComposeGuardHandle | null>
   /** mode='new' 专用：预填收件人（通讯录「写邮件」入口）。 */
   initialTo?: readonly string[]
   /** mode='new' 专用：预填抄送（WP5「写邮件并抄送上级」）。 */
   initialCc?: readonly string[]
   /** 08-27 标签工作区 —— 每标签 compose 现场快照（overlay 三模式 + draft-edit）。 */
-  snapshotRef?: React.MutableRefObject<(() => ComposeTabDraft | null) | null>
   initialTabDraft?: ComposeTabDraft | null
 }
 
 /** Inner panel — keyed on (internalId, mode) by the caller so a mode switch
  *  remounts with a fresh editor + prefill instead of carrying stale state. */
-export function ComposePanelInner({
+export function ComposePanelInner(props: Props): React.ReactElement {
+  // 换一份内容重新开始（丢弃恢复出来的内容、把撤销的内容放回来）= 整个重挂。
+  const [epoch, setEpoch] = useState(0)
+  const remount = useCallback(() => setEpoch((n) => n + 1), [])
+  return (
+    <ComposePanelBody
+      key={epoch}
+      {...props}
+      initialTabDraft={epoch > 0 ? null : props.initialTabDraft}
+      onRemount={remount}
+    />
+  )
+}
+
+function ComposePanelBody({
   internalId,
   mode,
   onClose,
@@ -96,28 +134,48 @@ export function ComposePanelInner({
   guardRef,
   initialTo,
   initialCc,
-  snapshotRef,
-  initialTabDraft
-}: Props): React.ReactElement {
+  initialTabDraft,
+  onRemount
+}: Props & { onRemount: () => void }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const isDraftEdit = mode === 'draft-edit'
   const isNew = mode === 'new'
   const wireMode: ComposeWireMode = isDraftEdit || isNew ? 'new' : mode
+  const queryClient = useQueryClient()
+  // 详情列的组件测试和独立窗口都没有 RouterProvider。
+  const router = useRouter({ warn: false }) as unknown as {
+    history: { location: { pathname: string }; push(path: string): void }
+  } | null
+  const context = useMemo<ComposeContext>(
+    () => ({
+      api: mailApi,
+      queryClient,
+      showMail: () => {
+        if (router !== null && router.history.location.pathname !== '/') router.history.push('/')
+      }
+    }),
+    [mailApi, queryClient, router]
+  )
+  const place = useMemo<ComposePlace>(() => ({ mode, internalId }), [mode, internalId])
+  const source = useComposeRestoreSource({
+    place,
+    prefilled: (initialTo?.length ?? 0) > 0 || (initialCc?.length ?? 0) > 0,
+    initialTabDraft
+  })
 
   const [to, setTo] = useState<string[]>([])
   const [cc, setCc] = useState<string[]>([])
   const [bcc, setBcc] = useState<string[]>([])
   const [subject, setSubject] = useState('')
-  // C-1 replace 锚 (task 08-20 draft-save) — draft-edit 保存成功后服务端删旧行、
-  // 建本地镜像新行, 本地锚随响应的 mirror_internal_id 换新。非 draft-edit 恒等于 internalId。
-  const [draftRowId, setDraftRowId] = useState(internalId)
+  // 草稿编辑保存成功后服务端删旧行、建新行，锚随之换新。非草稿编辑恒等于 internalId。
+  const rowIdRef = useRef(internalId)
+  const savedDraftIdRef = useRef<number | null>(null)
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [importance, setImportance] = useState<ComposeImportance>('normal')
   const [ccVisible, setCcVisible] = useState(false)
   const [bccVisible, setBccVisible] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [planAttachments, setPlanAttachments] = useState(0)
   const [quoteHtml, setQuoteHtml] = useState('')
   const [quoteOpen, setQuoteOpen] = useState(false)
@@ -127,12 +185,20 @@ export function ComposePanelInner({
   const [libraryPickerOpen, setLibraryPickerOpen] = useState(false)
   const libraryPickerAvailable = desktopMacEnabled()
 
-  // T6 Bug C — dirty 跟踪: baseline = 预填完成 (planApplied) 之后的变更才算脏。
+  // 有没有未保存的改动。ref 在改动的当下就更新，state 给渲染用。
   const [dirty, setDirty] = useState(false)
-  const baselineReadyRef = useRef(false)
+  const dirtyRef = useRef(false)
+  const revisionRef = useRef(0)
+  const noteEditRef = useRef<() => void>(() => {})
   const markDirty = useCallback(() => {
-    if (!baselineReadyRef.current) return
-    setDirty((d) => (d ? d : true))
+    revisionRef.current += 1
+    dirtyRef.current = true
+    setDirty(true)
+    noteEditRef.current()
+  }, [])
+  const markClean = useCallback(() => {
+    dirtyRef.current = false
+    setDirty(false)
   }, [])
   const withDirty = useCallback(
     <T,>(setter: (value: T) => void) =>
@@ -144,6 +210,8 @@ export function ComposePanelInner({
   )
   // 08-27 标签快照 —— 正文的最新 HTML 走 ref（editor 'update' 顺手记，不逼组件重渲）。
   const latestBodyHtmlRef = useRef<string | null>(null)
+  // 程序写入正文（预填、恢复）也会触发编辑器的 update，不能算成用户的改动。
+  const programmaticRef = useRef(false)
   const busyRef = useRef(false)
 
   // @mention 选中联系人 → 不在任何收件人字段时自动加进 To (契约 D4)。
@@ -186,7 +254,6 @@ export function ComposePanelInner({
     staleTime: Infinity,
     retry: false
   })
-  const planError = planQ.isError ? asWriteError(planQ.error) : null
 
   const draftQ = useQuery({
     queryKey: qk.compose.draftEdit(internalId),
@@ -221,10 +288,13 @@ export function ComposePanelInner({
             })
           )
           if (dataUrls.size > 0) {
-            const rewrittenReply = reply.replace(localSrcRe, (whole, q: string, rawName: string) => {
-              const hit = dataUrls.get(rawName.toLowerCase())
-              return hit ? `src=${q}${hit}${q}` : whole
-            })
+            const rewrittenReply = reply.replace(
+              localSrcRe,
+              (whole, q: string, rawName: string) => {
+                const hit = dataUrls.get(rawName.toLowerCase())
+                return hit ? `src=${q}${hit}${q}` : whole
+              }
+            )
             html = quote !== null ? rewrittenReply + quote : rewrittenReply
           }
         }
@@ -253,17 +323,31 @@ export function ComposePanelInner({
   const attachments = useComposeAttachments({
     internalId,
     mode,
-    initialTabDraft,
+    initialTabDraft: source.restore?.draft,
     busyRef,
     markDirty
   })
   const { hydrateDraftAttachments, restoreSnapshotAttachments, remapMirrorAttachments } =
     attachments
 
+  const setBodyHtml = useCallback(
+    (html: string): void => {
+      programmaticRef.current = true
+      editor?.commands.setContent(html)
+      programmaticRef.current = false
+    },
+    [editor]
+  )
+
   // 一次性预填 (planApplied guard); editor.commands.setContent 是命令式副作用须留 effect。
   const [planApplied, setPlanApplied] = useState(false)
+  // 预填到达前已经有内容（用户在输入，或恢复了当时没等到预填的内容）：合并，不覆盖。
+  // 恢复的内容当时已经带着预填（complete）：收件人和主题以它为准，用户删掉的不再加回来。
+  const [restoredAs, setRestoredAs] = useState<'partial' | 'complete' | null>(null)
+  const awaitingRestore = source.restore?.draft.planPending === true && restoredAs === null
+  const [planSuggestion, setPlanSuggestion] = useState<string | null>(null)
   useEffect(() => {
-    if (planApplied || !editor) return
+    if (planApplied || !editor || awaitingRestore) return
     if (isDraftEdit) {
       const d = draftQ.data
       if (!d) return
@@ -286,7 +370,7 @@ export function ComposePanelInner({
         } else {
           setQuoteHtml(quote)
           if (replyAssessment.compatibility !== 'empty') {
-            editor.commands.setContent(replyAssessment.html)
+            setBodyHtml(replyAssessment.html)
           }
         }
       } else {
@@ -297,12 +381,12 @@ export function ComposePanelInner({
           assessment.compatibility === 'editable' ||
           assessment.compatibility === 'normalize-editable'
         ) {
-          editor.commands.setContent(assessment.html)
+          setBodyHtml(assessment.html)
         } else if (assessment.compatibility === 'preserve-only') {
           setQuoteHtml(d.html)
           setPreserveOriginal(true)
         } else if (d.markdown) {
-          editor.commands.setContent(plaintextToHtml(d.markdown))
+          setBodyHtml(plaintextToHtml(d.markdown))
         }
       }
       if (d.detail?.attachments) {
@@ -322,19 +406,33 @@ export function ComposePanelInner({
     }
     const plan = planQ.data
     if (!plan) return
-    setTo(plan.to ?? [])
-    setCc(plan.cc ?? [])
-    setBcc(plan.bcc ?? [])
-    setSubject(plan.subject ?? '')
+    const editorHtml = mode === 'forward' ? '' : plan.reply_html || ''
+    if (restoredAs === 'complete') {
+      if (editorHtml && latestBodyHtmlRef.current === null) setBodyHtml(editorHtml)
+    } else if (revisionRef.current > 0 || restoredAs === 'partial') {
+      setTo((prev) => mergeAddresses(prev, plan.to))
+      setCc((prev) => mergeAddresses(prev, plan.cc))
+      setBcc((prev) => mergeAddresses(prev, plan.bcc))
+      setSubject((prev) => prev || (plan.subject ?? ''))
+      if (editorHtml && !editor.isEmpty) setPlanSuggestion(editorHtml)
+      else if (editorHtml) setBodyHtml(editorHtml)
+    } else {
+      setTo(plan.to ?? [])
+      setCc(plan.cc ?? [])
+      setBcc(plan.bcc ?? [])
+      setSubject(plan.subject ?? '')
+      if (editorHtml) setBodyHtml(editorHtml)
+    }
     if ((plan.cc ?? []).length > 0) setCcVisible(true)
     if ((plan.bcc ?? []).length > 0) setBccVisible(true)
     setPlanAttachments(plan.attachments ?? 0)
-    const editorHtml = mode === 'forward' ? '' : plan.reply_html || ''
-    if (editorHtml) editor.commands.setContent(editorHtml)
     setQuoteHtml(plan.quote_html || plan.forward_intro_html || '')
     setPlanApplied(true)
   }, [
     planApplied,
+    awaitingRestore,
+    restoredAs,
+    setBodyHtml,
     isDraftEdit,
     isNew,
     initialTo,
@@ -346,13 +444,13 @@ export function ComposePanelInner({
     hydrateDraftAttachments
   ])
 
-  useEffect(() => {
-    if (planApplied) baselineReadyRef.current = true
-  }, [planApplied])
+  // 预填失败也算就绪：用户照着提示自己写，写的内容同样要保存、要能发出。
+  const formReady = planApplied || (isOverlayMode(mode) && planQ.isError)
 
   useEffect(() => {
-    if (!editor || !planApplied) return
+    if (!editor) return
     const onUpdate = (): void => {
+      if (programmaticRef.current) return
       latestBodyHtmlRef.current = editor.getHTML()
       markDirty()
     }
@@ -360,10 +458,11 @@ export function ComposePanelInner({
     return () => {
       editor.off('update', onUpdate)
     }
-  }, [editor, planApplied, markDirty])
+  }, [editor, markDirty])
 
-  const handleRestoreTabDraft = useCallback(
-    (snap: ComposeTabDraft) => {
+  const [recovery, setRecovery] = useState<'full' | 'trimmed' | null>(null)
+  const handleRestore = useCallback(
+    ({ draft: snap, from, handoff }: ComposeRestore) => {
       setTo([...snap.to])
       setCc([...snap.cc])
       setBcc([...snap.bcc])
@@ -373,41 +472,75 @@ export function ComposePanelInner({
       if (snap.bcc.length > 0 || snap.bccVisible) setBccVisible(true)
       if (snap.lineHeightChoice !== '') setLineHeightChoice(snap.lineHeightChoice)
       if (snap.attachments.length > 0 || isDraftEdit) {
-        restoreSnapshotAttachments(snap.attachments)
+        restoreSnapshotAttachments(snap.attachments, { keepExisting: !snap.fwdHydrated })
       }
       if (isDraftEdit) {
-        if (typeof snap.draftRowId === 'number') setDraftRowId(snap.draftRowId)
+        if (typeof snap.draftRowId === 'number') rowIdRef.current = snap.draftRowId
         if (typeof snap.lastSavedAtMs === 'number') setLastSavedAt(new Date(snap.lastSavedAtMs))
       }
-      if (snap.dirty) setDirty(true)
+      if (snap.savedDraftId !== undefined) savedDraftIdRef.current = snap.savedDraftId
+      if (snap.bodyHtml !== null) {
+        setBodyHtml(snap.bodyHtml)
+        latestBodyHtmlRef.current = snap.bodyHtml
+      }
+      setRestoredAs(snap.planPending ? 'partial' : 'complete')
+      if (snap.dirty) {
+        dirtyRef.current = true
+        setDirty(true)
+      }
+      if (from === 'slot') setRecovery(snap.trimmed ? 'trimmed' : 'full')
+      if (handoff?.focusBody) editor?.commands.focus('end')
     },
-    [isDraftEdit, restoreSnapshotAttachments]
+    [editor, isDraftEdit, restoreSnapshotAttachments, setBodyHtml]
   )
 
-  const { suppressUnmountSnapshot, schedulePostSaveSnapshot } = useComposeTabSnapshot({
-    internalId,
-    mode,
-    isDraftEdit,
-    editor,
-    planApplied,
-    initialTabDraft,
-    snapshotRef,
-    to,
-    cc,
-    bcc,
-    subject,
-    importance,
-    ccVisible,
-    bccVisible,
-    lineHeightChoice,
-    attachList: attachments.attachList,
-    fwdAttachState: attachments.fwdAttachState,
-    dirty,
-    draftRowId,
-    lastSavedAt,
-    latestBodyHtmlRef,
-    onRestore: handleRestoreTabDraft
-  })
+  const { restored, hasPendingRestore, getSnapshot, noteEdit, endSession, moveToSavedRow } =
+    useComposeTabSnapshot({
+      place,
+      source,
+      editor,
+      planApplied,
+      formReady,
+      initialTabDraft,
+      to,
+      cc,
+      bcc,
+      subject,
+      importance,
+      ccVisible,
+      bccVisible,
+      lineHeightChoice,
+      attachList: attachments.attachList,
+      fwdAttachState: attachments.fwdAttachState,
+      dirty,
+      dirtyRef,
+      rowIdRef,
+      savedDraftIdRef,
+      lastSavedAt,
+      latestBodyHtmlRef,
+      onRestore: handleRestore
+    })
+  useEffect(() => {
+    noteEditRef.current = noteEdit
+  }, [noteEdit])
+
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // 还没放回表单的内容也算未保存：这时关闭同样不能丢。
+  const hasUnsaved = useCallback(
+    (): boolean => dirtyRef.current || hasPendingRestore(),
+    [hasPendingRestore]
+  )
+  useEffect(
+    () => registerLiveComposer(place, { isDirty: hasUnsaved, remount: onRemount }),
+    [place, hasUnsaved, onRemount]
+  )
 
   const getSanitizedHtml = useCallback((): string => {
     const body = serializeEmailComposerHtml(editor?.getHTML() ?? '', {
@@ -423,20 +556,36 @@ export function ComposePanelInner({
     editor.chain().focus().insertContent(html).run()
   }, [editor, signature])
 
-  const {
-    savePending,
-    sendPending,
-    deletePending,
-    sendMutate,
-    deleteMutate,
-    saveDraftAsync,
-    busy
-  } = useComposeMutations({
+  const handleQueued = useCallback(
+    ({ scheduled, payload, snapshot }: QueuedSend) => {
+      const draftRowId = isDraftEdit ? rowIdRef.current : savedDraftIdRef.current
+      endSession()
+      markClean()
+      setSendOpen(false)
+      if (snapshot !== null) {
+        trackScheduledSend(scheduled, {
+          place: isDraftEdit ? { mode, internalId: rowIdRef.current } : place,
+          // 草稿编辑没有改动时，草稿行里就是这份内容；其余的只剩这一份，放回后要当成没保存。
+          snapshot: isDraftEdit ? snapshot : { ...snapshot, dirty: true },
+          payload,
+          draftRowId,
+          ctx: context
+        })
+      }
+      // 排队期间用户已经去了别处：onClose 会关掉他现在看着的东西。
+      if (mountedRef.current) onClose(isDraftEdit ? 'sent' : undefined)
+    },
+    [isDraftEdit, mode, place, context, endSession, markClean, onClose]
+  )
+
+  const { savePending, sendPending, send, saveDraftAsync, buildPayload } = useComposeMutations({
     internalId,
     mode,
     wireMode,
     isDraftEdit,
-    draftRowId,
+    rowIdRef,
+    savedDraftIdRef,
+    revisionRef,
     to,
     cc,
     bcc,
@@ -446,28 +595,102 @@ export function ComposePanelInner({
     attachList: attachments.attachList,
     inlineRefs: attachments.inlineRefs,
     fwdAttachState: attachments.fwdAttachState,
-    setDirty,
-    setDraftRowId,
+    isBodyFocused: () => editor?.isFocused === true,
+    getSnapshot,
+    markClean,
     setLastSavedAt,
-    setSendOpen,
     remapMirrorAttachments,
-    schedulePostSaveSnapshot,
-    onClose
+    moveToSavedRow,
+    onQueued: handleQueued,
+    onSendFailed: () => setSendOpen(false)
   })
 
+  const saveRef = useRef(saveDraftAsync)
+  useEffect(() => {
+    saveRef.current = saveDraftAsync
+  })
+
+  // 预填或恢复的内容还在路上就要关：等它落进表单再存，否则存下的草稿是残缺的。
+  // 草稿读不出来时等不到，得到 false。
+  const readyWaitersRef = useRef<Array<(ready: boolean) => void>>([])
+  const settled = formReady && restored && attachments.fwdAttachState !== 'pending'
+  const draftUnreadable = isDraftEdit && !settled && draftQ.isError
+  useEffect(() => {
+    if (!settled && !draftUnreadable) return
+    for (const resolve of readyWaitersRef.current.splice(0)) resolve(settled)
+  }, [settled, draftUnreadable])
+
+  const failedUploads = attachments.attachList.filter((a) => a.status === 'error').length
+
+  const saveBeforeClose = async (): Promise<(() => void) | null> => {
+    if (sendPending) return null
+    if (attachments.uploadsPending) {
+      toastInfo(t('compose.toast.closeWhileUploading'))
+      return null
+    }
+    const blank =
+      isNew &&
+      settled &&
+      to.length + cc.length + bcc.length + attachments.readyAttachments.length === 0 &&
+      subject.trim() === '' &&
+      editor?.isEmpty === true
+    if (blank) return endSession
+    const focused = document.activeElement
+    if (!settled) {
+      const ready =
+        !draftUnreadable &&
+        (await new Promise<boolean>((resolve) => readyWaitersRef.current.push(resolve)))
+      // 没保存的改动留在原处，下次打开这封草稿时再放回。
+      if (!ready) return () => {}
+    }
+    try {
+      let saved = await saveRef.current()
+      // 接上了一次更早发起的保存，之后又有改动：再存一次。
+      if (!saved.clean && mountedRef.current && !isDraftEdit) saved = await saveRef.current()
+      if (!saved.clean) {
+        saved.retarget(true)
+        void refreshDraftLists(context)
+        return null
+      }
+      const savedSubject = getSnapshot()?.subject ?? subject
+      return () => {
+        saved.retarget(false)
+        endSession()
+        toastDraftSaved(
+          {
+            title: t('compose.toast.savedAsDraft'),
+            detail:
+              failedUploads > 0
+                ? t('compose.toast.failedAttachmentsNotSaved', { n: failedUploads })
+                : undefined,
+            rowId: saved.rowId,
+            subject: savedSubject,
+            discardable: !isDraftEdit
+          },
+          context
+        )
+        void refreshDraftLists(context)
+      }
+    } catch {
+      // 失败原因由保存本身提示。存的时候表单不可操作、焦点已经掉了，留下来就还给用户。
+      requestAnimationFrame(() => {
+        if (focused instanceof HTMLElement) focused.focus()
+      })
+      return null
+    }
+  }
+
+  const {
+    attemptClose,
+    saveAndClose,
+    handle: guardHandle,
+    closing
+  } = useComposeGuard({ isDirty: hasUnsaved, saveBeforeClose, onCleanClose: endSession })
+
+  const busy = savePending || sendPending || closing
   useEffect(() => {
     busyRef.current = busy
   }, [busy])
-
-  const {
-    guardClose,
-    handle: guardHandle,
-    unsavedOpen: guardUnsavedOpen,
-    saving: guardSaving,
-    onSaveDraft: onGuardSave,
-    onDiscard: onGuardDiscard,
-    onCancel: onGuardCancel
-  } = useComposeGuard({ dirty, saveDraft: saveDraftAsync })
 
   useEffect(() => {
     if (!guardRef) return
@@ -477,36 +700,102 @@ export function ComposePanelInner({
     }
   }, [guardRef, guardHandle])
 
+  const planLoading = isOverlayMode(mode) && planQ.isPending
+  const draftLoading = isDraftEdit && !planApplied
+  // 表单里的内容随时会被整份换掉，或正在存 / 发，这时的输入留不住。
+  const locked =
+    closing ||
+    sendPending ||
+    draftLoading ||
+    (isOverlayMode(mode) && source.restore !== null && !restored)
+
   // 空收件人不禁用按钮：点「发送」时说明原因。回复 / 回复全部也必须有收件人——
   // to 为空时服务端会改回推导收件人（回复 = 原发件人，并丢掉用户填的抄送）。
-  const sendDisabled = busy || attachments.uploadsPending || attachments.fwdAttachBlocked
+  const sendDisabled =
+    busy || !formReady || attachments.uploadsPending || attachments.fwdAttachBlocked
 
   const handleSendClick = useCallback(() => {
     if (to.length === 0) {
       toastError(t('compose.toast.toRequired'))
       return
     }
-    setSendOpen(true)
-  }, [to.length, t])
+    const recipients = [...to, ...cc, ...bcc]
+    const risky =
+      recipients.length > MANY_RECIPIENTS ||
+      recipients.some((addr) => isExternalAddress(addr)) ||
+      failedUploads > 0
+    if (risky) setSendOpen(true)
+    else send()
+  }, [to, cc, bcc, failedUploads, send, t])
 
-  const handleDiscard = useCallback(() => {
-    if (isDraftEdit) {
-      setDeleteConfirmOpen(true)
+  const handleSaveDraft = (): void => {
+    if (!isDraftEdit) {
+      saveAndClose(onClose)
       return
     }
-    guardClose(onClose)
-  }, [isDraftEdit, onClose, guardClose])
+    saveDraftAsync().then(
+      (saved) => {
+        toastSuccess(t('compose.toast.draftOk'))
+        saved.retarget(true)
+        void refreshDraftLists(context)
+      },
+      () => {}
+    )
+  }
+
+  const handleDeleteDraft = (): void => {
+    const rowId = rowIdRef.current
+    // 草稿还没读出来时表单是空的，撤销后不能拿它盖住真正的草稿。
+    const snapshot = settled ? getSnapshot() : (source.restore?.draft ?? null)
+    endSession()
+    markClean()
+    onClose('deleted')
+    deleteDraftWithUndo(rowId, context, () => restoreDeletedDraft(rowId, snapshot, context))
+  }
+
+  /** 丢弃没保存的内容，8 秒内可撤销。`leave` 负责关掉或重新开始。 */
+  const discardChanges = (leave: () => void): void => {
+    const current = getSnapshot()
+    // 内容还没放回表单时，表单是空的。
+    const snapshot = current ?? source.restore?.draft ?? null
+    let payload: ComposeDraftOpts | null = null
+    if (current !== null) {
+      try {
+        payload = buildPayload()
+      } catch {
+        // 转发的原附件没加载出来，拼不出能存的草稿；撤销时仍可以放回撰写窗口。
+      }
+    }
+    endSession()
+    markClean()
+    leave()
+    if (snapshot === null) return
+    offerUndo({
+      title: t('compose.toast.discarded'),
+      undo: () => putBackCompose({ place, snapshot, payload, ctx: context }, t('undo.done')),
+      undoneTitle: false
+    })
+  }
+
+  const handleDiscard = (): void => {
+    if (isDraftEdit) handleDeleteDraft()
+    else if (hasUnsaved()) discardChanges(onClose)
+    else attemptClose(onClose)
+  }
 
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      if (sendOpen || deleteConfirmOpen || guardUnsavedOpen) return
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      // 信已经交出去了，这时按 Esc 取消不了发送，不能表现得像取消了。
+      if (sendOpen || sendPending || libraryPickerOpen) return
+      // 写新邮件的浮窗盖在上面时，Esc 归它。
+      if (variant !== 'modal' && useComposeNewStore.getState().open) return
       e.preventDefault()
-      guardClose(onClose)
+      attemptClose(onClose)
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [sendOpen, deleteConfirmOpen, guardUnsavedOpen, guardClose, onClose])
+  }, [sendOpen, sendPending, libraryPickerOpen, variant, attemptClose, onClose])
 
   const headerHint =
     isDraftEdit || isNew
@@ -546,10 +835,10 @@ export function ComposePanelInner({
         busy={busy}
         sendDisabled={sendDisabled}
         sendPending={sendPending}
-        deletePending={deletePending}
         savePending={savePending}
-        uploadsPending={attachments.uploadsPending}
-        fwdAttachBlocked={attachments.fwdAttachBlocked}
+        saveDisabled={
+          busy || draftLoading || attachments.uploadsPending || attachments.fwdAttachBlocked
+        }
         lastSavedAt={lastSavedAt}
         signature={signature}
         libraryPickerAvailable={libraryPickerAvailable}
@@ -557,16 +846,7 @@ export function ComposePanelInner({
         fileInputRef={attachments.fileInputRef}
         onSendClick={handleSendClick}
         onDiscard={handleDiscard}
-        onSaveDraftClick={() => {
-          if (isDraftEdit) {
-            saveDraftAsync().catch(() => {})
-          } else {
-            saveDraftAsync().then(
-              () => onClose(),
-              () => {}
-            )
-          }
-        }}
+        onSaveDraftClick={handleSaveDraft}
         onInsertSignature={insertSignature}
         onOpenLibraryPicker={() => setLibraryPickerOpen(true)}
         onFilesSelected={attachments.handleFilesSelected}
@@ -574,134 +854,167 @@ export function ComposePanelInner({
 
       {!isDraftEdit && planQ.isError && (
         <ComposePlanErrorBanner
-          code={planError?.code ?? planError?.message ?? 'E_UNKNOWN'}
+          title={t('compose.planError')}
+          hint={describeError(planQ.error, t).message}
           onRetry={() => void planQ.refetch()}
         />
       )}
-
-      <ComposeHeaderFields
-        selfEmail={selfEmail}
-        isNew={isNew}
-        to={to}
-        cc={cc}
-        bcc={bcc}
-        subject={subject}
-        importance={importance}
-        ccVisible={ccVisible}
-        bccVisible={bccVisible}
-        onToChange={withDirty(setTo)}
-        onCcChange={withDirty(setCc)}
-        onBccChange={withDirty(setBcc)}
-        onSubjectChange={withDirty(setSubject)}
-        onImportanceChange={withDirty(setImportance)}
-        onShowCc={() => setCcVisible(true)}
-        onShowBcc={() => setBccVisible(true)}
-        onCollapseCc={() => {
-          setCc([])
-          setCcVisible(false)
-          markDirty()
-        }}
-        onCollapseBcc={() => {
-          setBcc([])
-          setBccVisible(false)
-          markDirty()
-        }}
-      />
-
-      {editor && (
-        <ComposeFormatToolbar
-          editor={editor}
-          lineHeight={lineHeightChoice}
-          onLineHeightChange={withDirty(setLineHeightChoice)}
+      {isDraftEdit && draftQ.isError && (
+        <ComposePlanErrorBanner
+          title={t('compose.draftLoadError')}
+          hint={describeError(draftQ.error, t).message}
+          onRetry={() => void draftQ.refetch()}
+        />
+      )}
+      {recovery !== null && dirty && (
+        <ComposeNoticeBar
+          message={t(recovery === 'trimmed' ? 'compose.recoveredTrimmed' : 'compose.recovered')}
+          actionLabel={t('compose.recoveredDiscard')}
+          onAction={() => discardChanges(onRemount)}
+          onDismiss={() => setRecovery(null)}
+        />
+      )}
+      {planSuggestion !== null && (
+        <ComposeNoticeBar
+          message={t('compose.planSuggestionReady')}
+          actionLabel={t('compose.planSuggestionInsert')}
+          onAction={() => {
+            editor?.chain().focus('end').insertContent(planSuggestion).run()
+            setPlanSuggestion(null)
+          }}
+          onDismiss={() => setPlanSuggestion(null)}
         />
       )}
 
-      <div
-        data-testid="compose-scroll-owner"
-        className="flex-1 min-h-0 overflow-y-auto scrollbar-thin flex flex-col"
-        style={{ scrollbarGutter: 'stable' }}
-      >
-        {mode === 'forward' && attachments.fwdAttachState === 'error' && (
-          <div className="border-b border-ink-border/60 shrink-0 px-4 py-2.5 flex items-center gap-3 bg-fail/10">
-            <div className="flex-1 text-aux text-fail">{t('compose.forwardAttachError')}</div>
-            <button
-              type="button"
-              onClick={attachments.retryForwardAttachments}
-              className="shrink-0 px-2.5 py-1.5 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1.5"
-            >
-              <RotateCcw size={11} strokeWidth={2} />
-              {t('compose.planRetry')}
-            </button>
-          </div>
+      <div inert={locked} className="flex min-h-0 flex-1 flex-col">
+        <ComposeHeaderFields
+          selfEmail={selfEmail}
+          isNew={isNew}
+          to={to}
+          cc={cc}
+          bcc={bcc}
+          subject={subject}
+          importance={importance}
+          ccVisible={ccVisible}
+          bccVisible={bccVisible}
+          onToChange={withDirty(setTo)}
+          onCcChange={withDirty(setCc)}
+          onBccChange={withDirty(setBcc)}
+          onSubjectChange={withDirty(setSubject)}
+          onImportanceChange={withDirty(setImportance)}
+          onShowCc={() => setCcVisible(true)}
+          onShowBcc={() => setBccVisible(true)}
+          onCollapseCc={() => {
+            setCc([])
+            setCcVisible(false)
+            markDirty()
+          }}
+          onCollapseBcc={() => {
+            setBcc([])
+            setBccVisible(false)
+            markDirty()
+          }}
+        />
+
+        {editor && (
+          <ComposeFormatToolbar
+            editor={editor}
+            lineHeight={lineHeightChoice}
+            onLineHeightChange={withDirty(setLineHeightChoice)}
+          />
         )}
 
-        {attachments.attachList.length > 0 && (
-          <div className="border-b border-ink-border/60 bg-ink-2/40 shrink-0">
-            <AttachmentTray
-              items={attachments.attachList.map((a) => ({
-                localId: a.localId,
-                filename: a.filename,
-                size: a.size,
-                status: a.status,
-                previewUrl: a.previewUrl
-              }))}
-              onAdd={() => attachments.fileInputRef.current?.click()}
-              onRemove={attachments.removeAttachment}
-            />
-          </div>
-        )}
-
-        <ComposeEditor editor={editor} lineHeight={effectiveLineHeight} />
-
-        {quoteHtml && (!isDraftEdit || preserveOriginal || splitQuote) && (
-          <div className="border-t border-ink-border/60 bg-ink-2/40 shrink-0 min-h-0 flex flex-col">
-            <div className="shrink-0 flex items-center gap-1.5 pr-3">
+        <div
+          data-testid="compose-scroll-owner"
+          className="flex-1 min-h-0 overflow-y-auto scrollbar-thin flex flex-col"
+          style={{ scrollbarGutter: 'stable' }}
+        >
+          {mode === 'forward' && attachments.fwdAttachState === 'error' && (
+            <div className="border-b border-ink-border/60 shrink-0 px-4 py-2.5 flex items-center gap-3 bg-fail/10">
+              <div className="flex-1 text-aux text-fail">{t('compose.forwardAttachError')}</div>
               <button
                 type="button"
-                onClick={() => setQuoteOpen((v) => !v)}
-                aria-expanded={quoteOpen}
-                className="flex items-center gap-1.5 px-3 py-2 text-meta font-mono uppercase tracking-wider text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
+                onClick={attachments.retryForwardAttachments}
+                className="shrink-0 px-2.5 py-1.5 rounded text-aux text-fail hover:bg-fail/15 transition-colors duration-fast inline-flex items-center gap-1.5"
               >
-                <ChevronRight
-                  size={12}
-                  strokeWidth={2}
-                  className={`transition-transform duration-fast ${quoteOpen ? 'rotate-90' : ''}`}
-                />
-                {t(
-                  isDraftEdit
-                    ? preserveOriginal
-                      ? 'compose.quote.original'
-                      : 'compose.quote.reply'
-                    : mode === 'forward'
-                      ? 'compose.quote.forward'
-                      : 'compose.quote.reply'
-                )}
+                <RotateCcw size={11} strokeWidth={2} />
+                {t('compose.planRetry')}
               </button>
-              {isDraftEdit && preserveOriginal && (
-                <span className="text-meta text-ink-fg-3 truncate">
-                  {t('compose.richPreserveHint')}
-                </span>
+            </div>
+          )}
+
+          {attachments.attachList.length > 0 && (
+            <div className="border-b border-ink-border/60 bg-ink-2/40 shrink-0">
+              <AttachmentTray
+                items={attachments.attachList.map((a) => ({
+                  localId: a.localId,
+                  filename: a.filename,
+                  size: a.size,
+                  status: a.status,
+                  previewUrl: a.previewUrl
+                }))}
+                onAdd={() => attachments.fileInputRef.current?.click()}
+                onRemove={attachments.removeAttachment}
+              />
+            </div>
+          )}
+
+          <ComposeEditor
+            editor={editor}
+            lineHeight={effectiveLineHeight}
+            loading={planLoading || (draftLoading && !draftQ.isError)}
+          />
+
+          {quoteHtml && (!isDraftEdit || preserveOriginal || splitQuote) && (
+            <div className="border-t border-ink-border/60 bg-ink-2/40 shrink-0 min-h-0 flex flex-col">
+              <div className="shrink-0 flex items-center gap-1.5 pr-3">
+                <button
+                  type="button"
+                  onClick={() => setQuoteOpen((v) => !v)}
+                  aria-expanded={quoteOpen}
+                  className="flex items-center gap-1.5 px-3 py-2 text-meta font-mono uppercase tracking-wider text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
+                >
+                  <ChevronRight
+                    size={12}
+                    strokeWidth={2}
+                    className={`transition-transform duration-fast ${quoteOpen ? 'rotate-90' : ''}`}
+                  />
+                  {t(
+                    isDraftEdit
+                      ? preserveOriginal
+                        ? 'compose.quote.original'
+                        : 'compose.quote.reply'
+                      : mode === 'forward'
+                        ? 'compose.quote.forward'
+                        : 'compose.quote.reply'
+                  )}
+                </button>
+                {isDraftEdit && preserveOriginal && (
+                  <span className="text-meta text-ink-fg-3 truncate">
+                    {t('compose.richPreserveHint')}
+                  </span>
+                )}
+              </div>
+              {quoteOpen && (
+                <div className="px-3 pb-3">
+                  <div className="border border-ink-border-soft rounded-md bg-ink-2/40 px-4 py-3.5">
+                    <EmailBodyFrame
+                      internalId={internalId}
+                      attachments={quoteAttachments}
+                      htmlOverride={isDraftEdit ? quoteHtml : undefined}
+                    />
+                  </div>
+                </div>
               )}
             </div>
-            {quoteOpen && (
-              <div className="px-3 pb-3">
-                <div className="border border-ink-border-soft rounded-md bg-ink-2/40 px-4 py-3.5">
-                  <EmailBodyFrame
-                    internalId={internalId}
-                    attachments={quoteAttachments}
-                    htmlOverride={isDraftEdit ? quoteHtml : undefined}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {!isDraftEdit && mode !== 'forward' && planAttachments > 0 && (
-          <div className="border-t border-ink-border/60 bg-ink-2/40 px-3 py-2 shrink-0 text-meta font-mono text-ink-fg-2">
-            {t('compose.attachmentsNote', { n: planAttachments })}
-          </div>
-        )}
+          {!isDraftEdit && mode !== 'forward' && planAttachments > 0 && (
+            <div className="border-t border-ink-border/60 bg-ink-2/40 px-3 py-2 shrink-0 text-meta font-mono text-ink-fg-2">
+              {t('compose.attachmentsNote', { n: planAttachments })}
+            </div>
+          )}
+        </div>
       </div>
 
       <SendConfirmDialog
@@ -712,8 +1025,9 @@ export function ComposePanelInner({
         attachments={
           (mode === 'forward' ? 0 : planAttachments) + attachments.readyAttachments.length
         }
+        failedAttachments={failedUploads}
         pending={sendPending}
-        onConfirm={sendMutate}
+        onConfirm={send}
         onCancel={() => setSendOpen(false)}
       />
       {libraryPickerAvailable && (
@@ -723,25 +1037,6 @@ export function ComposePanelInner({
           onConfirm={attachments.addLibraryFiles}
         />
       )}
-      <DeleteDraftDialog
-        open={deleteConfirmOpen}
-        pending={deletePending}
-        onConfirm={deleteMutate}
-        onCancel={() => setDeleteConfirmOpen(false)}
-      />
-      <UnsavedChangesDialog
-        open={guardUnsavedOpen}
-        pending={guardSaving}
-        onSave={onGuardSave}
-        onDiscard={() => {
-          if (isDraftEdit) {
-            suppressUnmountSnapshot()
-            clearObjectTabDraft('email', draftRowId)
-          }
-          onGuardDiscard()
-        }}
-        onCancel={onGuardCancel}
-      />
     </main>
   )
 }
@@ -749,11 +1044,9 @@ export function ComposePanelInner({
 /** Store-driven wrapper (reply / reply-all / forward overlay). 草稿编辑态由 EmailDetail
  *  直接渲染 ComposePanelInner (mode='draft-edit'), 不走此 store。 */
 export function ComposePanel({
-  snapshotRef,
   initialTabDraft,
   guardRef
 }: {
-  snapshotRef?: React.MutableRefObject<(() => ComposeTabDraft | null) | null>
   initialTabDraft?: ComposeTabDraft | null
   guardRef?: React.MutableRefObject<ComposeGuardHandle | null>
 } = {}): React.ReactElement | null {
@@ -769,7 +1062,6 @@ export function ComposePanel({
       internalId={internalId}
       mode={mode}
       onClose={closeCompose}
-      snapshotRef={snapshotRef}
       initialTabDraft={initialTabDraft}
       guardRef={guardRef}
     />

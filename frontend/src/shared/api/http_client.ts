@@ -41,13 +41,22 @@ export interface ApiError extends Error {
   /** Raw HTTP status when synthesized from a non-enveloped response; absent
    *  when the code came from a parsed envelope error. */
   httpStatus?: number
+  /** 错误信封里的 `data`：服务端随错误带回的现状（例如撤回发送 409 时那封信的当前状态）。 */
+  data?: unknown
 }
 
-function makeApiError(message: string, code: string, hint?: string, httpStatus?: number): ApiError {
+function makeApiError(
+  message: string,
+  code: string,
+  hint?: string,
+  httpStatus?: number,
+  data?: unknown
+): ApiError {
   const err = new Error(message) as ApiError
   err.code = code
   if (hint !== undefined) err.hint = hint
   if (httpStatus !== undefined) err.httpStatus = httpStatus
+  if (data !== undefined && data !== null) err.data = data
   return err
 }
 
@@ -246,7 +255,7 @@ async function sendAndUnwrapWithMeta<T>(
     // own code, preferred over the HTTP status mapping.
     const code = env.error?.code ?? httpStatusToCode(res.status)
     const message = env.error?.message ?? `request failed (${res.status})`
-    throw makeApiError(message, code, env.error?.hint, res.status)
+    throw makeApiError(message, code, env.error?.hint, res.status, env.data)
   }
 
   // No parseable envelope. If the HTTP layer itself failed, synthesize a code

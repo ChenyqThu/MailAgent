@@ -36,6 +36,7 @@ export type {
   UploadComposeAttachmentOpts,
   ComposeDraftOpts,
   SendEmailOpts,
+  ScheduledSend,
   DraftPlanOpts,
   DraftPlanResult,
   EmailFlagOpts,

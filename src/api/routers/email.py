@@ -1573,6 +1573,35 @@ async def cancel_scheduled_send(request: Request, schedule_id: str):
 
 
 @router.get(
+    "/send",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[dict[str, Any]],
+    response_model_exclude_unset=True,
+)
+async def list_unfinished_sends(request: Request):
+    """还没有结果的延迟发送 (pending / sending)。主进程退出前查它, 等这些信发完再停后台。
+
+    data = {items: [{schedule_id, status, send_at}]}, 按到点先后, 不含收件人和正文。
+    """
+    store = ScheduledSendStore(get_service_ctx().config.sync_store_db_path)
+    items = await asyncio.to_thread(store.list_unfinished)
+    return success_payload(
+        {
+            "items": [
+                {
+                    "schedule_id": item.schedule_id,
+                    "status": item.status,
+                    "send_at": _iso_utc(item.send_at),
+                }
+                for item in items
+            ]
+        },
+        request=request,
+        source="sqlite",
+    )
+
+
+@router.get(
     "/send/{schedule_id}",
     dependencies=[Depends(verify_cf_access)],
     response_model=SuccessEnvelope[dict[str, Any]],

@@ -241,6 +241,11 @@ export function planInvalidation(
       }
       return out
     }
+    // 延迟发送有了结果：已发送与草稿箱的列表、计数都可能变。源草稿行的删除另有
+    // email.synced（后台先发本事件、再删草稿）。
+    case 'email.send.completed':
+    case 'email.send.failed':
+      return [{ kind: 'main-list' }, { kind: 'key', key: ['mailboxes'] }]
     // pin / unpin: refresh ['pinnedIds'] → usePinnedSync updates the zustand
     // mirror → pinnedList changes → the pinned-supplement queryKey changes and
     // refetches on its own. Main list carries the pinned-bucket routing. The

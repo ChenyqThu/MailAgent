@@ -24,7 +24,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
   toastError: mockToastError,
   toastSuccess: vi.fn()
 }))

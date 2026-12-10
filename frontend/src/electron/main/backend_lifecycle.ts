@@ -314,6 +314,15 @@ export function probeApiHealth(port: number = DEFAULT_API_PORT): Promise<boolean
 let _extraEnvProvider: (() => Record<string, string>) | null = null
 let _onApiReadyHook: (() => void) | null = null
 let _extraStopHooks: Array<() => Promise<void>> = []
+let _quitDrain: (() => Promise<void>) | null = null
+
+/**
+ * 退出时、停后台之前要等完的收尾（排队中的邮件发完等）。`drain` 必须自带时限：
+ * 它不结束，退出就一直等着。
+ */
+export function registerBackendQuitDrain(drain: () => Promise<void>): void {
+  _quitDrain = drain
+}
 
 export function registerBackendStopHook(fn: () => Promise<void>): void {
   if (!_extraStopHooks.includes(fn)) {
@@ -1275,13 +1284,21 @@ export function registerBackendQuitHook(): BackendLifecycleManager {
       }
       event.preventDefault()
       if (!_stopPromise) {
-        // 硬上限: 防 stop() 本身 hang 把 quit 永久卡死。unref 让该 timer 不撑住进程
-        // (单测/极端场景下事件循环可正常排空)。
-        const hardCap = new Promise<void>((resolve) => {
-          const t = setTimeout(resolve, QUIT_STOP_HARD_CAP_MS)
-          if (typeof t.unref === 'function') t.unref()
-        })
-        _stopPromise = Promise.race([mgr.stop(), hardCap]).catch((err) => {
+        const stopWithHardCap = (): Promise<void> => {
+          // 硬上限: 防 stop() 本身 hang 把 quit 永久卡死。unref 让该 timer 不撑住进程
+          // (单测/极端场景下事件循环可正常排空)。
+          const hardCap = new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, QUIT_STOP_HARD_CAP_MS)
+            if (typeof t.unref === 'function') t.unref()
+          })
+          return Promise.race([mgr.stop(), hardCap])
+        }
+        const stopped = _quitDrain
+          ? _quitDrain()
+              .catch((err) => console.error('[backend_lifecycle] quit drain 失败', err))
+              .then(stopWithHardCap)
+          : stopWithHardCap()
+        _stopPromise = stopped.catch((err) => {
           // stop() 异常也必须放行 quit (绝不让退出被错误卡死), 只留日志。
           console.error('[backend_lifecycle] before-quit stop() 失败', err)
         })
@@ -1310,4 +1327,5 @@ export function _resetBackendLifecycleForTests(): void {
   _extraEnvProvider = null
   _onApiReadyHook = null
   _extraStopHooks = []
+  _quitDrain = null
 }

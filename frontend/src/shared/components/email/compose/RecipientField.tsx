@@ -45,6 +45,7 @@ import { cn } from '@shared/lib/cn'
 import type { ContactSuggestion } from '@shared/api/types'
 import { ContactSuggestAddRow, ContactSuggestRow } from './ContactSuggestRow'
 import { useContactSuggest } from './contact-suggest'
+import { DEFAULT_INTERNAL_DOMAINS, isExternalAddress } from './externalAddress'
 import { RecipientAvatar } from './recipient-avatar'
 import { RecipientDetailPopover } from './recipient-detail'
 import { useRecipientDirectoryNames } from './useRecipientDirectory'
@@ -63,10 +64,6 @@ interface Props {
   /** Focus the input on mount (new-compose To field). */
   autoFocus?: boolean
 }
-
-// Fixed org whitelist for internal/external classification (owner decision,
-// 2026-07-15). Overridable per-instance via the `internalDomains` prop.
-const DEFAULT_INTERNAL_DOMAINS = ['tp-link.com', 'tp-link.com.hk', 'omadanetworks.com']
 
 // Address-looking token finder (paste / comma-typed multi). Parens / quotes /
 // square brackets are excluded from tokens so "Alice (alice@example.com)"
@@ -164,12 +161,7 @@ export function RecipientField({
   }, [internalDomains])
 
   const isExternal = useCallback(
-    (email: string): boolean => {
-      if (internalDomainSet.size === 0) return false
-      const domain = (email.split('@')[1] ?? '').toLowerCase()
-      if (!domain) return false
-      return !internalDomainSet.has(domain)
-    },
+    (email: string): boolean => isExternalAddress(email, internalDomainSet),
     [internalDomainSet]
   )
 

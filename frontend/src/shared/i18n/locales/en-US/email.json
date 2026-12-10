@@ -102,6 +102,10 @@
   },
   "emailDetail": {
     "loading": "Loading…",
+    "draftLeaving": {
+      "title": "This draft is being sent or deleted",
+      "hint": "To keep editing it, click Undo before the notice goes away."
+    },
     "notionOpen": "Open",
     "threadCount": "{n, plural, =1 {1 in thread} other {# in thread}}",
     "viewSource": "View source (.eml)",
@@ -315,8 +319,13 @@
     "richPreserveHint": "Rich-format original preserved as-is; appended after your new content on send",
     "loadingPlan": "Loading…",
     "planError": "Pre-fill failed",
-    "planErrorHint": "Couldn't load recipients & draft body ({code}). Retry, or check the backend service.",
     "planRetry": "Retry",
+    "draftLoadError": "Couldn't open this draft",
+    "recovered": "Restored the message you didn't send",
+    "recoveredTrimmed": "Restored the message you didn't send. Images or some formatting in the body weren't kept, so you'll need to add them again.",
+    "recoveredDiscard": "Discard restored text",
+    "planSuggestionReady": "A suggested reply is ready. It wasn't inserted because you've started typing.",
+    "planSuggestionInsert": "Insert suggested reply",
     "editor": {
       "bodyPlaceholder": "Write your message…",
       "bold": "Bold",
@@ -390,50 +399,45 @@
       "slashHrSub": "Horizontal rule"
     },
     "sendConfirm": {
-      "title": "Send to {n} recipient(s)?",
-      "body": "This email will be sent for real via SMTP and cannot be recalled.",
-      "confirm": "Confirm send",
+      "title": "{n, plural, one {Send to # recipient?} other {Send to # recipients?}}",
+      "body": "Once sent, this email can't be recalled. Check the recipients and attachments.",
+      "confirm": "{n, plural, one {Send to # person} other {Send to # people}}",
+      "external": "External",
       "attachments": "Includes {n} attachment(s)",
+      "failedAttachments": "{n, plural, one {# attachment didn't upload and won't be sent.} other {# attachments didn't upload and won't be sent.}}",
       "moreRecipients": "+{n} more"
-    },
-    "discardConfirm": {
-      "title": "Discard this email?",
-      "body": "Unsaved changes will be lost and cannot be recovered.",
-      "confirm": "Discard"
-    },
-    "unsaved": {
-      "title": "Unsaved changes",
-      "body": "This message has unsaved changes. Save it as a draft first?",
-      "save": "Save draft",
-      "discard": "Discard changes",
-      "cancel": "Keep editing"
-    },
-    "deleteConfirm": {
-      "title": "Delete draft?",
-      "body": "This draft will be permanently removed from Drafts and cannot be recovered.",
-      "confirm": "Delete"
     },
     "toast": {
       "draftOk": "Draft saved to Drafts",
       "sendOk": "Email sent",
+      "sending": "Sending…",
+      "sendScheduled": "{n, plural, one {Sending in # second} other {Sending in # seconds}}",
+      "sendUndone": "Send undone. Your message is back in the composer.",
+      "undoTooLateSending": "The email is already being sent, so it can't be undone",
+      "undoTooLateSent": "The email has already been sent, so it can't be undone",
+      "sendNotSent": "The email wasn't sent",
+      "sendResultUnknown": "We can't tell whether the email was sent. Check Sent before sending it again.",
+      "reopen": "Reopen",
+      "putInDrafts": "Couldn't put the message back in the composer, so it's in Drafts",
+      "savedAsDraft": "Saved as draft",
+      "openDraft": "Open draft",
+      "discarded": "Unsaved changes discarded",
+      "closeWhileUploading": "Attachments are still uploading. Close once they finish.",
+      "failedAttachmentsNotSaved": "{n, plural, one {# attachment didn't upload and isn't in the draft} other {# attachments didn't upload and aren't in the draft}}",
       "toRequired": "Add at least one recipient",
-      "draftFailAuth": "Draft save failed: unauthorized",
-      "draftFailArg": "Draft save failed: invalid argument",
       "draftFailGeneric": "Draft save failed",
-      "sendFailAuth": "Send failed: unauthorized",
-      "sendFailArg": "Send failed: invalid argument",
       "sendFailGeneric": "Send failed",
       "draftDeleted": "Draft deleted",
-      "draftDeleteFail": "Failed to delete draft",
+      "draftDeleteFail": "Couldn't delete the draft. It's still in Drafts.",
       "attachmentTooLarge": "Attachment exceeds the {max}MB limit: {name}",
       "attachmentUploadFail": "Attachment upload failed: {name}",
-      "forwardAttachLoadFail": "Could not load the original email's attachments; send canceled to avoid losing them, please retry"
+      "forwardAttachLoadFail": "The original email's attachments didn't load. Retry loading them in the composer, then send or save."
     },
     "modeReply": "Reply",
     "modeReplyAll": "Reply all",
     "modeForward": "Forward",
     "modeDraftEdit": "Edit draft",
-    "deleteDraft": "Delete",
+    "deleteDraft": "Delete draft",
     "signature": "Signature",
     "signatureInsert": "Insert signature at cursor",
     "signatureEmpty": "No signature set (configure in Settings → Accounts)",

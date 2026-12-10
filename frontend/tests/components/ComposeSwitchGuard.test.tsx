@@ -6,12 +6,12 @@
 // 显式关闭清快照。draft 快照在场的标签 locked (不参与 LRU 自动淘汰)。
 // dogfood 波3 — draft-edit (草稿点开即编辑, 非 store 驱动) 同入快照链, T9 钉住退役:
 //   - 切换 = 快照静默携带 (无弹窗), 切回经 initialTabDraft 恢复;
-//   - 关标签 = 关闭守卫 (requestCloseTab → EmailDetail 承接 → 面板 UnsavedChangesDialog)。
+//   - 关标签 = 关闭守卫 (requestCloseTab → EmailDetail 承接 → 面板先存成草稿再关)。
 // 另含 404 轻量核销 (isSuccess 且 data===null → 收标签 + toast)。
 // 详情列子组件非本用例关注点 → stub, 只保留 compose 面板。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const {
@@ -81,6 +81,8 @@ import {
 } from '../../src/shared/state/tab-workspace-bridge'
 import { useToastStore, __resetToastStore } from '../../src/shared/state/toast'
 import { readComposeTabDraft } from '../../src/shared/components/email/compose/composeTabDraft'
+import { __resetComposeRecovery } from '../../src/shared/state/compose-recovery'
+import { __resetPendingSends } from '../../src/shared/components/email/compose/pendingSends'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -136,6 +138,8 @@ function view(id: number): React.ReactElement {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetComposeRecovery()
+  __resetPendingSends()
   qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   mockGet.mockImplementation((id: number) =>
     Promise.resolve(id === 99 ? DRAFT_99 : id === 43 ? EMAIL_43 : EMAIL_42)
@@ -144,7 +148,7 @@ beforeEach(() => {
   mockGetCached.mockResolvedValue(null)
   mockDraftPlan.mockResolvedValue(PLAN)
   mockDraft.mockResolvedValue({ success: true })
-  mockSend.mockResolvedValue({ sent: true })
+  mockSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
   mockBody.mockResolvedValue({ content: '<p>草稿正文</p>', format: 'html' })
   mockDeleteDraft.mockResolvedValue({ success: true })
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com', signature: null })
@@ -175,7 +179,7 @@ describe('EmailDetail 切邮件 — overlay compose 现场快照进标签 (08-27
     // 切到邮件 43 —— 静默携带: 无守卫弹窗, 快照落在 email:42 的描述符上
     rerender(view(43))
     await waitFor(() => expect(useComposeStore.getState().open).toBe(false))
-    expect(screen.queryByText('未保存的更改')).toBeNull()
+    expect(mockDraft).not.toHaveBeenCalled()
     const tab42 = useTabWorkspace.getState().tabs.find((t) => t.id === 'email:42')
     const snap = readComposeTabDraft(tab42?.draft)
     expect(snap).not.toBeNull()
@@ -202,6 +206,35 @@ describe('EmailDetail 切邮件 — overlay compose 现场快照进标签 (08-27
     )
   })
 
+  test('切走再切回 → 正文里的图片还在，也不说成「恢复」出来的内容', async () => {
+    // 让每次取时间都不同：两份现场先后写下时，后写的那份会显得更新。
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => ++now)
+    try {
+      const { rerender } = render(view(42))
+      act(() => useComposeStore.getState().openCompose(42, 'reply'))
+      await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
+      const dom = document.querySelector('.ProseMirror') as HTMLElement & {
+        editor: { commands: { setContent: (v: string, o: { emitUpdate: boolean }) => void } }
+      }
+      act(() =>
+        dom.editor.commands.setContent('<p>看图</p><img src="data:image/png;base64,AAAA">', {
+          emitUpdate: true
+        })
+      )
+      rerender(view(43))
+      await waitFor(() => expect(useComposeStore.getState().open).toBe(false))
+      rerender(view(42))
+      await waitFor(() =>
+        expect(document.querySelector('.ProseMirror')?.textContent).toContain('看图')
+      )
+      expect(document.querySelector('.ProseMirror img[src^="data:"]')).toBeTruthy()
+      expect(screen.queryByText(/已恢复上次没发出的内容/)).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   test('overlay clean → 切邮件: store 关闭但快照仍携带 (切回 compose 仍开)', async () => {
     const { rerender } = render(view(42))
     act(() => useComposeStore.getState().openCompose(42, 'reply'))
@@ -209,7 +242,7 @@ describe('EmailDetail 切邮件 — overlay compose 现场快照进标签 (08-27
     // 不编辑 → clean → 切邮件
     rerender(view(43))
     await waitFor(() => expect(useComposeStore.getState().open).toBe(false))
-    expect(screen.queryByText('未保存的更改')).toBeNull()
+    expect(mockDraft).not.toHaveBeenCalled()
     // clean 快照: bodyHtml null (没动过正文 → 恢复时保留 plan 建议正文), dirty false
     const snap = readComposeTabDraft(
       useTabWorkspace.getState().tabs.find((t) => t.id === 'email:42')?.draft
@@ -217,6 +250,25 @@ describe('EmailDetail 切邮件 — overlay compose 现场快照进标签 (08-27
     expect(snap).not.toBeNull()
     expect(snap?.bodyHtml).toBeNull()
     expect(snap?.dirty).toBe(false)
+  })
+
+  test('在今日页直接打开另一封的回复 → 原来那封写了一半的内容还能找回', async () => {
+    const inbox = render(view(42))
+    act(() => useComposeStore.getState().openCompose(42, 'reply'))
+    await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
+    fireEvent.change(screen.getByLabelText('主题'), { target: { value: '改了一次' } })
+    // 第二次编辑只有卸载时的写入能带走。
+    fireEvent.change(screen.getByLabelText('主题'), { target: { value: '又改了' } })
+    // 今日页「去回复」：先换撰写指向，再卸载收件箱页面。
+    act(() => useComposeStore.getState().openCompose(43, 'reply'))
+    inbox.unmount()
+    const { rerender } = render(view(43))
+    await waitFor(() => expect(screen.getByLabelText('主题')).toBeTruthy())
+    rerender(view(42))
+    await waitFor(() =>
+      expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('又改了')
+    )
+    expect(useComposeStore.getState().internalId).toBe(42)
   })
 
   test('显式丢弃 (自己标签上关闭) → 已携带的快照清除, 切回不再重开', async () => {
@@ -270,7 +322,7 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '草稿99又改了' } })
     r.rerender(view(42))
     await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
-    expect(screen.queryByText('未保存的更改')).toBeNull()
+    expect(mockDraft).not.toHaveBeenCalled()
     const tab = draft99Tab()
     const snap = readComposeTabDraft(tab?.draft)
     expect(snap).not.toBeNull()
@@ -297,7 +349,7 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
     rerender(view(42))
     await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
-    expect(screen.queryByText('未保存的更改')).toBeNull()
+    expect(mockDraft).not.toHaveBeenCalled()
     const tab = draft99Tab()
     expect(tab?.draft).toBeUndefined()
     expect(tab?.locked).toBe(false)
@@ -306,17 +358,19 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
 })
 
 describe('删除 / 发送联动关标签 (dogfood 波3) — 对象消亡才收 tab', () => {
-  test('删除草稿确认后 → 关闭 email:99 标签 (死 tab 不留)', async () => {
+  test('删除草稿 → 标签立即关闭；撤销重新打开，删除从未发出', async () => {
     useTabWorkspace.getState().openTab('email', 99, '草稿99')
     render(view(99))
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /^删除$/ }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /^删除$/ }))
-    await waitFor(() => expect(mockDeleteDraft).toHaveBeenCalledWith(99))
-    await waitFor(() =>
-      expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(false)
-    )
+    fireEvent.click(screen.getByRole('button', { name: /^删除草稿$/ }))
+    expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(false)
+    // 等待删除期间，这封草稿不能再编辑。
+    await waitFor(() => expect(screen.getByText('这封草稿正在发出或删除')).toBeTruthy())
+    const toast = useToastStore.getState().items.find((i) => i.title === '草稿已删除')
+    act(() => useToastStore.getState().runAction(toast!.id))
+    expect(useTabWorkspace.getState().active).toBe('email:99')
+    await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
+    expect(mockDeleteDraft).not.toHaveBeenCalled()
   })
 
   test('发送成功后 (替换语义顺带删原稿) → 同样收标签', async () => {
@@ -324,7 +378,7 @@ describe('删除 / 发送联动关标签 (dogfood 波3) — 对象消亡才收 t
     render(view(99))
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     await waitFor(() =>
       expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(false)
@@ -356,59 +410,43 @@ describe('标签关闭守卫 (dogfood 波3) — requestCloseTab 对 dirty 草稿
     return useTabWorkspace.getState().tabs.find((t) => t.id === 'email:99')?.draft
   }
 
-  test('dirty 标签 → 请求关闭: 弹 UnsavedChangesDialog, 标签不直接关', async () => {
+  test('请求关闭 → 存成草稿后关标签, 入最近关闭栈', async () => {
+    let resolveDraft!: (v: unknown) => void
+    mockDraft.mockImplementation(() => new Promise((r) => (resolveDraft = r)))
     await renderDirtyDraft99()
     act(() => {
       requestCloseTab('email:99')
     })
-    expect(await screen.findByText('未保存的更改')).toBeTruthy()
-    // 标签仍在 (先激活 + 弹框, 不是先摘标签)
-    expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(true)
+    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // 存好之前标签还在。
     expect(useTabWorkspace.getState().active).toBe('email:99')
     expect(useTabCloseGuard.getState().pending?.tabId).toBe('email:99')
-  })
-
-  test('守卫 → 保存草稿: email.draft 成功后关标签, 入最近关闭栈', async () => {
-    await renderDirtyDraft99()
-    act(() => {
-      requestCloseTab('email:99')
-    })
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存草稿' }))
-    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
+    // 服务端换成了新的一行：关掉的是换行之后的标签。
+    await act(async () => resolveDraft({ success: true, mirror_internal_id: 1099 }))
     await waitFor(() =>
-      expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(false)
+      expect(
+        useTabWorkspace
+          .getState()
+          .tabs.some((t) => t.kind === 'email' && [99, 1099].includes(t.targetId))
+      ).toBe(false)
     )
-    const stack = useTabWorkspace.getState().closedStack
-    expect(stack[stack.length - 1]).toMatchObject({ kind: 'email', targetId: 99 })
+    expect(useTabWorkspace.getState().closedStack.at(-1)).toMatchObject({
+      kind: 'email',
+      targetId: 1099
+    })
     expect(useTabCloseGuard.getState().pending).toBeNull()
   })
 
-  test('守卫 → 丢弃更改: 关标签, 未存草稿', async () => {
+  test('存草稿失败 → 请求作废, 标签保留, 编辑增量仍在', async () => {
+    mockDraft.mockRejectedValue(new Error('boom'))
     await renderDirtyDraft99()
     act(() => {
       requestCloseTab('email:99')
     })
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: '丢弃更改' }))
-    await waitFor(() =>
-      expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(false)
-    )
-    expect(mockDraft).not.toHaveBeenCalled()
-    expect(useTabCloseGuard.getState().pending).toBeNull()
-  })
-
-  test('守卫 → 继续编辑 (取消): 请求作废, 标签保留, 编辑增量仍在', async () => {
-    await renderDirtyDraft99()
-    act(() => {
-      requestCloseTab('email:99')
-    })
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: '继续编辑' }))
-    await waitFor(() => expect(screen.queryByText('未保存的更改')).toBeNull())
+    // 不收回请求的话，后面的 ⌘W 会一直没反应。
+    await waitFor(() => expect(useTabCloseGuard.getState().pending).toBeNull())
     expect(useTabWorkspace.getState().tabs.some((t) => t.id === 'email:99')).toBe(true)
-    // 取消经 attemptClose 的 onAbort 收回请求 —— 不清会让后续 ⌘W 永久哑掉
-    expect(useTabCloseGuard.getState().pending).toBeNull()
     expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('草稿99改了')
   })
 })

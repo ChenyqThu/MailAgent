@@ -334,3 +334,43 @@ def test_status_unknown_id_is_404(client, ctx):
     r = client.get("/api/email/send/no-such-id")
     assert r.status_code == 404
     assert r.json()["error"]["code"] == "E_NOT_FOUND"
+
+
+# ---------------------------------------------------------------------------
+# 还没发完的信 (主进程退出前查它)
+# ---------------------------------------------------------------------------
+
+
+def test_unfinished_list_is_empty_without_queued_mail(client, ctx):
+    r = client.get("/api/email/send")
+    assert r.status_code == 200, r.text
+    assert r.json()["data"] == {"items": []}
+
+
+def test_unfinished_list_covers_waiting_and_sending_only(client, ctx, store):
+    sending = _schedule(client)
+    waiting = _schedule(client)
+    cancelled = _schedule(client)
+    client.post(f"/api/email/send/{cancelled['schedule_id']}/cancel")
+    # 认领之后、SMTP 还没发完: 这时停掉后台, 这封信就成了「发送结果未知」。
+    store.claim_due(now=_due(sending))
+
+    def unfinished() -> list[dict]:
+        return client.get("/api/email/send").json()["data"]["items"]
+
+    assert unfinished() == [
+        {
+            "schedule_id": sending["schedule_id"],
+            "status": "sending",
+            "send_at": sending["send_at"],
+        },
+        {
+            "schedule_id": waiting["schedule_id"],
+            "status": "pending",
+            "send_at": waiting["send_at"],
+        },
+    ]
+
+    store.mark_sent(sending["schedule_id"], {}, now=_due(sending))
+    _run_worker(ctx, at=_due(waiting))
+    assert unfinished() == []

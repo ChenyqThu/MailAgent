@@ -48,13 +48,15 @@ function ToastCard({
   toast,
   undoKey,
   onDismiss,
-  onAction
+  onAction,
+  onSecondaryAction
 }: {
   toast: ToastModel
   /** 这条是 ⌘Z 会撤销的那一条时传键位，显示在「撤销」旁边。 */
   undoKey?: string
   onDismiss(): void
   onAction(): void
+  onSecondaryAction(): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const reduceMotion = useReducedMotion()
@@ -130,6 +132,18 @@ function ToastCard({
             >
               {toast.action.label}
               {undoKey && <kbd className="font-mono text-micro text-ink-fg-3">{undoKey}</kbd>}
+            </button>
+          )}
+          {toast.action && toast.secondaryAction && (
+            <button
+              type="button"
+              onClick={onSecondaryAction}
+              className={cn(
+                'ml-3 mt-1.5 inline-flex text-meta font-medium text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg',
+                FOCUS_RING
+              )}
+            >
+              {toast.secondaryAction.label}
             </button>
           )}
         </div>
@@ -249,6 +263,7 @@ export function ToastContainer(): React.ReactElement | null {
                 undoKey={toast.id === latestUndoId ? undoKey : undefined}
                 onDismiss={() => dismiss(toast.id)}
                 onAction={() => runAction(toast.id)}
+                onSecondaryAction={() => runAction(toast.id, 'secondaryAction')}
               />
             </motion.li>
           )

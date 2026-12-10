@@ -37,6 +37,7 @@ import type {
   SetReplySuggestionResult,
   DraftPlanOpts,
   DraftPlanResult,
+  ScheduledSend,
   SendEmailOpts,
   StagedAttachment,
   UploadComposeAttachmentOpts,
@@ -257,6 +258,12 @@ class ElectronEmailApi implements EmailApi {
   }
   async send(opts: SendEmailOpts): Promise<unknown> {
     return this.loopbackHttp.email.send(opts)
+  }
+  async cancelScheduledSend(scheduleId: string): Promise<ScheduledSend> {
+    return this.loopbackHttp.email.cancelScheduledSend(scheduleId)
+  }
+  async getScheduledSend(scheduleId: string): Promise<ScheduledSend> {
+    return this.loopbackHttp.email.getScheduledSend(scheduleId)
   }
   async uploadComposeAttachment(opts: UploadComposeAttachmentOpts): Promise<StagedAttachment> {
     return this.loopbackHttp.email.uploadComposeAttachment(opts)

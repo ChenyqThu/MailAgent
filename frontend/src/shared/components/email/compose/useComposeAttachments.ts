@@ -71,7 +71,10 @@ export interface ComposeAttachmentsController {
   handleDragLeave: () => void
   handleDrop: (e: React.DragEvent) => void
   hydrateDraftAttachments: (attachments: NonNullable<EmailDetail['attachments']>) => void
-  restoreSnapshotAttachments: (attachments: readonly ComposeTabDraftAttachment[]) => void
+  restoreSnapshotAttachments: (
+    attachments: readonly ComposeTabDraftAttachment[],
+    opts?: { keepExisting?: boolean }
+  ) => void
   remapMirrorAttachments: (idMap: Record<string, number>) => void
   retryForwardAttachments: () => void
 }
@@ -146,18 +149,21 @@ export function useComposeAttachments({
   )
 
   const restoreSnapshotAttachments = useCallback(
-    (attachments: readonly ComposeTabDraftAttachment[]) => {
-      setAttachList(
-        attachments.map((a) => ({
-          localId: ++attachSeq.current,
-          filename: a.filename,
-          size: a.size,
-          status: 'done' as const,
-          ...(a.stageId !== undefined ? { stageId: a.stageId } : {}),
-          ...(a.attachmentId !== undefined ? { attachmentId: a.attachmentId } : {}),
-          ...(a.libraryFileId !== undefined ? { libraryFileId: a.libraryFileId } : {})
-        }))
-      )
+    (
+      attachments: readonly ComposeTabDraftAttachment[],
+      // 快照写下时转发的原附件还没拉到：已经拉到的要留着，不能整份换掉。
+      { keepExisting = false }: { keepExisting?: boolean } = {}
+    ) => {
+      const restored = attachments.map((a) => ({
+        localId: ++attachSeq.current,
+        filename: a.filename,
+        size: a.size,
+        status: 'done' as const,
+        ...(a.stageId !== undefined ? { stageId: a.stageId } : {}),
+        ...(a.attachmentId !== undefined ? { attachmentId: a.attachmentId } : {}),
+        ...(a.libraryFileId !== undefined ? { libraryFileId: a.libraryFileId } : {})
+      }))
+      setAttachList((prev) => (keepExisting ? [...prev, ...restored] : restored))
     },
     []
   )

@@ -274,3 +274,26 @@ describe('ToastContainer — 和弹窗同时出现', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })
+
+describe('ToastContainer — 两个动作', () => {
+  test('两个按钮各做各的，点任意一个提示就收起', () => {
+    const open = vi.fn()
+    const discard = vi.fn()
+    render(<ToastContainer />)
+    const pushBoth = (): void =>
+      void useToastStore.getState().push({
+        title: '已存为草稿',
+        action: { label: '打开草稿', onClick: open },
+        secondaryAction: { label: '丢弃', onClick: discard }
+      })
+    act(pushBoth)
+    fireEvent.click(screen.getByRole('button', { name: '丢弃' }))
+    expect(discard).toHaveBeenCalledTimes(1)
+    expect(open).not.toHaveBeenCalled()
+    expect(useToastStore.getState().items).toHaveLength(0)
+    act(pushBoth)
+    fireEvent.click(screen.getAllByRole('button', { name: '打开草稿' })[0])
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(discard).toHaveBeenCalledTimes(1)
+  })
+})

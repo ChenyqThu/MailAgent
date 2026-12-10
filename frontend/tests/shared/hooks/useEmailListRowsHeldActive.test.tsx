@@ -10,6 +10,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
 import type { EnrichedEmailMeta } from '@shared/api/types'
+import { EMAIL_DRAFT_HIDE_SCOPE } from '@shared/components/email/compose/draftActions'
+import { setDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 
 function email(id: number, isRead: boolean): EnrichedEmailMeta {
@@ -185,6 +187,19 @@ describe('useEmailListRows — 选中项离开列表', () => {
     act(() => markRead(2))
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
     expect(scrollToRow).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useEmailListRows — 等待删除或排队发送的草稿', () => {
+  test('隐藏期间重拉也不出现，放开后原样回来', async () => {
+    const { result } = renderRows()
+    await waitFor(() => expect(result.current.orderedIds).toEqual([3, 2, 1]))
+    act(() => setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [2], true))
+    expect(result.current.orderedIds).toEqual([3, 1])
+    await act(() => client.invalidateQueries({ queryKey: qk.emails.all() }))
+    expect(result.current.orderedIds).toEqual([3, 1])
+    act(() => setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [2], false))
+    expect(result.current.orderedIds).toEqual([3, 2, 1])
   })
 })
 

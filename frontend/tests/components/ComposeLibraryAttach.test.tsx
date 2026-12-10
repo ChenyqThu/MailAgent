@@ -48,7 +48,11 @@ vi.mock('@shared/hooks/useMailApi', () => ({
     settings: { get: mockSettingsGet }
   })
 }))
-vi.mock('@shared/state/toast', () => ({ toastError: mockToastError, toastSuccess: vi.fn() }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError: mockToastError,
+  toastSuccess: vi.fn()
+}))
 vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({ EmailBodyFrame: () => null }))
 vi.mock('@shared/components/library/LibraryFilePickerDialog', () => ({
   LibraryFilePickerDialog: ({
@@ -67,6 +71,8 @@ vi.mock('@shared/components/library/LibraryFilePickerDialog', () => ({
 
 import i18n from '@shared/i18n'
 import { ComposePanelInner } from '../../src/shared/components/email/compose/ComposePanel'
+import { __resetComposeRecovery } from '../../src/shared/state/compose-recovery'
+import { __resetPendingSends } from '../../src/shared/components/email/compose/pendingSends'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -124,16 +130,18 @@ async function addRecipient(addr: string): Promise<void> {
 
 async function send(): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-  fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
   await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetComposeRecovery()
+  __resetPendingSends()
   setPlatform('darwin')
   picked.files = [libFile()]
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com', signature: null })
-  mockSend.mockResolvedValue({ sent: true })
+  mockSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
 })
 
 afterEach(() => {

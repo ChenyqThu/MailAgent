@@ -17,7 +17,6 @@ import {
   clearTabCloseRequest,
   closeObjectTab,
   getObjectTabScroll,
-  saveObjectTabDraft,
   saveObjectTabScroll,
   setObjectTabTitle,
   tabsInert,
@@ -29,8 +28,8 @@ import type { ComposeMode, EmailDetail } from '@shared/api/types'
 
 import type { ComposeCloseReason } from '../compose/ComposePanel'
 import {
+  isOverlayMode,
   readComposeTabDraft,
-  toDraftSnapshot,
   type ComposeTabDraft
 } from '../compose/composeTabDraft'
 import type { ComposeGuardHandle } from '../compose/useComposeGuard'
@@ -46,7 +45,6 @@ interface UseEmailTabSyncOpts {
 export interface EmailTabSyncController {
   composeOpenHere: boolean
   composeTabDraft: ComposeTabDraft | null
-  composeSnapshotRef: React.MutableRefObject<(() => ComposeTabDraft | null) | null>
   draftEditGuardRef: React.MutableRefObject<ComposeGuardHandle | null>
   overlayGuardRef: React.MutableRefObject<ComposeGuardHandle | null>
   handleOpenCompose: (mode: ComposeMode) => void
@@ -67,7 +65,6 @@ export function useEmailTabSync({
   const queryClient = useQueryClient()
   const setActive = useActiveEmail((s) => s.setActive)
 
-  const composeSnapshotRef = useRef<(() => ComposeTabDraft | null) | null>(null)
   const draftEditGuardRef = useRef<ComposeGuardHandle | null>(null)
   const overlayGuardRef = useRef<ComposeGuardHandle | null>(null)
 
@@ -92,25 +89,23 @@ export function useEmailTabSync({
   )
   const composeTabDraft = useMemo(() => readComposeTabDraft(activeTabDraft), [activeTabDraft])
 
-  // 切邮件：遗留的上一封 overlay composer → 经 snapshotRef 取现场快照写进它的标签，再关；
+  // 切邮件：上一封的 overlay composer 还开着就关掉（它卸载时自己把现场写进标签）；
   // 随后：本标签挂着 compose 快照且 store 空闲 → 自动重开（「切回来 compose 仍开」）。
   const autoReopenIdRef = useRef<number | null>(null)
   useEffect(() => {
-    const cs = useComposeStore.getState()
-    if (cs.open && cs.internalId !== null && cs.internalId !== internalId) {
-      const snap = composeSnapshotRef.current?.()
-      if (snap !== null && snap !== undefined) {
-        saveObjectTabDraft('email', cs.internalId, toDraftSnapshot(snap))
-      }
-      closeCompose()
-    }
     const arrived = autoReopenIdRef.current !== internalId
     autoReopenIdRef.current = internalId
+    // 只在真的换了邮件时关：指向先换、邮件后换时（从别处直接「去回复」另一封），这里会因为
+    // 快照更新先跑一次，那时关掉的是用户刚要打开的那封。
+    const cs = useComposeStore.getState()
+    if (arrived && cs.open && cs.internalId !== null && cs.internalId !== internalId) {
+      closeCompose()
+    }
     if (
       arrived &&
       internalId !== null &&
       composeTabDraft !== null &&
-      composeTabDraft.mode !== 'draft-edit' &&
+      isOverlayMode(composeTabDraft.mode) &&
       !useComposeStore.getState().open
     ) {
       useComposeStore.getState().openCompose(internalId, composeTabDraft.mode)
@@ -250,7 +245,6 @@ export function useEmailTabSync({
   return {
     composeOpenHere,
     composeTabDraft,
-    composeSnapshotRef,
     draftEditGuardRef,
     overlayGuardRef,
     handleOpenCompose,

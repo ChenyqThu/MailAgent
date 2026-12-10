@@ -36,6 +36,7 @@ import { parseAddressList, parseSender } from '@shared/lib/mail_parse'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { mapLanguage } from '@shared/lib/ai_mapping'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
@@ -68,6 +69,7 @@ import { MatterLinkPopover } from '../matters/MatterLinkPopover'
 import { CustomAgentDrawer } from '../agents/CustomAgentDrawer'
 import { useTriggerV2Enabled } from '../agents/hooks'
 import { ComposePanel, ComposePanelInner } from './compose/ComposePanel'
+import { EMAIL_DRAFT_HIDE_SCOPE } from './compose/draftActions'
 import { useEmailDetailTranslation } from './detail/useEmailDetailTranslation'
 import { useEmailDetailActions } from './detail/useEmailDetailActions'
 import { useEmailTabSync } from './detail/useEmailTabSync'
@@ -207,6 +209,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   })
   const actions = useEmailDetailActions({ internalId, detailData: detailQ.data })
   const bodyScopeRef = useRef<HTMLDivElement>(null)
+  const hiddenDrafts = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
   const tabSync = useEmailTabSync({
     internalId,
     detailData: detailQ.data,
@@ -455,6 +458,18 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   const email = detailQ.data
 
   if (isDraftsMailbox(email.mailbox)) {
+    // 正在等待删除、或正排队发送：这时改它没有意义，改了也留不住。
+    if (hiddenDrafts.has(String(email.internal_id))) {
+      return (
+        <EmptyShell>
+          <EmptyState
+            icon={<Mail size={28} strokeWidth={1.5} className="opacity-40" />}
+            title={t('emailDetail.draftLeaving.title')}
+            hint={t('emailDetail.draftLeaving.hint')}
+          />
+        </EmptyShell>
+      )
+    }
     return (
       <ComposePanelInner
         key={`draft-${email.internal_id}`}
@@ -474,7 +489,6 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       {composeShouldRender && (
         <div ref={composeScopeRef} className="absolute inset-0 z-20 flex flex-col bg-ink-3">
           <ComposePanel
-            snapshotRef={tabSync.composeSnapshotRef}
             initialTabDraft={tabSync.composeTabDraft}
             guardRef={tabSync.overlayGuardRef}
           />

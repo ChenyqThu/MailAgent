@@ -10,6 +10,9 @@ import { create } from 'zustand'
 
 interface ComposeNewStore {
   open: boolean
+  /** 每次从关闭到打开加一，用作面板的 key：上一封的退场动画还没播完就重新打开时，
+   *  不会接着用上一封的表单。 */
+  session: number
   /** 预填收件人（通讯录「写邮件」等入口；null = 空表单）。仅在打开那一刻消费，
    *  关闭即清 —— 下一次 ⌘N 不带上一次的人。 */
   prefillTo: string | null
@@ -24,14 +27,16 @@ interface ComposeNewStore {
 
 export const useComposeNewStore = create<ComposeNewStore>((set) => ({
   open: false,
+  session: 0,
   prefillTo: null,
   prefillCc: null,
   openCompose(prefillTo?: string, prefillCc?: string[]) {
-    set({
+    set((s) => ({
       open: true,
+      session: s.open ? s.session : s.session + 1,
       prefillTo: prefillTo ?? null,
       prefillCc: prefillCc && prefillCc.length > 0 ? prefillCc : null
-    })
+    }))
   },
   close() {
     set({ open: false, prefillTo: null, prefillCc: null })

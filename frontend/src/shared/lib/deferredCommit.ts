@@ -39,7 +39,15 @@ interface HiddenState {
 const NONE: ReadonlySet<string> = new Set()
 const useHiddenStore = create<HiddenState>(() => ({ byScope: {} }))
 
-function setHidden(scope: string, ids: ReadonlyArray<string | number>, hidden: boolean): void {
+/**
+ * 直接隐藏或放回条目，不经过延迟提交。给「写入由后台稍后完成」的场合用：排队发送的草稿
+ * 要一直隐藏到后台发完。普通的延迟提交用 `deferCommit` 的 `hide`，不要调这个。
+ */
+export function setDeferredHidden(
+  scope: string,
+  ids: ReadonlyArray<string | number>,
+  hidden: boolean
+): void {
   useHiddenStore.setState((s) => {
     const next = new Set(s.byScope[scope])
     for (const id of ids) {
@@ -121,7 +129,7 @@ const pending = new Map<DeferredCommitHandle, DeferCommitOptions['hide']>()
 export function deferCommit(opts: DeferCommitOptions): DeferredCommitHandle {
   const { hide } = opts
   const unhide = (): void => {
-    if (hide) setHidden(hide.scope, hide.ids, false)
+    if (hide) setDeferredHidden(hide.scope, hide.ids, false)
   }
   const fail = (err: unknown): void => {
     unhide()
@@ -159,7 +167,7 @@ export function deferCommit(opts: DeferCommitOptions): DeferredCommitHandle {
     }
   }
 
-  if (hide) setHidden(hide.scope, hide.ids, true)
+  if (hide) setDeferredHidden(hide.scope, hide.ids, true)
   pending.set(handle, hide)
   toastId = useToastStore.getState().push({
     variant: 'success',

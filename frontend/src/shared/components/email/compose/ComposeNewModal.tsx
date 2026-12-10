@@ -35,13 +35,13 @@ const NEW_COMPOSE_SENTINEL = -1
 export function ComposeNewModal(): React.ReactElement | null {
   const { t } = useTranslation()
   const open = useComposeNewStore((s) => s.open)
+  const session = useComposeNewStore((s) => s.session)
   const close = useComposeNewStore((s) => s.close)
   // 通讯录「写邮件」等入口的预填收件人 / 抄送（打开那一刻的快照；store 关闭即清）。
   const prefillTo = useComposeNewStore((s) => s.prefillTo)
   const prefillCc = useComposeNewStore((s) => s.prefillCc)
-  // T6 离开守卫: scrim / 标题栏 × 关闭前先问 ComposePanelInner (经 guardRef) 有没有
-  // 未保存更改 —— 有则弹确认 (保存草稿/丢弃/取消), 无则直接关。ComposePanelInner 内部
-  // ESC/丢弃走 onClose=close (自身已守卫), 不经此 ref, 故两侧不会双重弹窗。
+  // scrim / 标题栏 × 关闭前经 guardRef 走 ComposePanelInner 的守卫：有未保存的内容
+  // 先存成草稿再关。ComposePanelInner 自己的 Esc / 丢弃直接用 onClose=close。
   const guardRef = useRef<ComposeGuardHandle | null>(null)
   const guardedClose = useCallback(() => {
     const g = guardRef.current
@@ -69,8 +69,8 @@ export function ComposeNewModal(): React.ReactElement | null {
   // tabIndex=-1) 作 fallback 焦点目标。初始 focus 若已被面板内 autoFocus (To 字段)
   // 占住则不抢 (useFocusTrap 的 contains(activeElement) 守卫)。ESC 关闭由
   // ComposePanelInner 的 window keydown handler 接管 (此处 onKeyDown 只管 Tab)。
-  // ignoreOutsideTargets (codex F3): 面板内的 Radix 子弹窗 (UnsavedChanges/
-  // SendConfirm/DeleteDraft) portal 到 body, 其 Tab 经 React 树冒泡到浮窗 —— 不
+  // ignoreOutsideTargets (codex F3): 面板内的 Radix 子弹窗 (SendConfirm、
+  // 资料库选择器) portal 到 body, 其 Tab 经 React 树冒泡到浮窗 —— 不
   // 接管, 否则 snap-back 会把子弹窗焦点拖回背景 composer (双焦点陷阱互抢)。
   const { dialogRef, handleTab } = useFocusTrap({
     open,
@@ -168,7 +168,7 @@ export function ComposeNewModal(): React.ReactElement | null {
             </div>
           </div>
           <ComposePanelInner
-            key="new"
+            key={session}
             internalId={NEW_COMPOSE_SENTINEL}
             mode="new"
             variant="modal"

@@ -40,7 +40,11 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess: vi.fn() }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn()
+}))
 vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({
   EmailBodyFrame: () => null
 }))

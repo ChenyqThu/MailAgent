@@ -178,6 +178,16 @@ describe('planInvalidation', () => {
     ])
   })
 
+  test.each(['email.send.completed', 'email.send.failed'])(
+    '%s：排队发送有了结果 → 列表和邮箱计数都刷新',
+    (type) => {
+      expect(planInvalidation(type, null)).toEqual([
+        { kind: 'main-list' },
+        { kind: 'key', key: ['mailboxes'] }
+      ])
+    }
+  )
+
   test('mailbox write with no internal_id drops supplements + detail', () => {
     expect(planInvalidation('email.flag_changed', null)).toEqual([
       { kind: 'main-list' },

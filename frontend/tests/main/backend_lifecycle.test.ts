@@ -218,6 +218,7 @@ const {
   readDbIntegrityFailure,
   resolveSsePort,
   rotateLogChain,
+  registerBackendQuitDrain,
   registerBackendQuitHook,
   _resetBackendLifecycleForTests
 } = await import('../../src/electron/main/backend_lifecycle')
@@ -1361,6 +1362,25 @@ describe('registerBackendQuitHook — before-quit 等 stop 完成 (SIGKILL 升�
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test('登记了收尾工作: 收尾结束才停后台; 收尾失败也照常停', async () => {
+    appMock.isPackaged = true
+    process.env.MAILAGENT_REMOTE_ACCESS_ENABLED = 'false'
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let failDrain: (err: Error) => void = () => {}
+    registerBackendQuitDrain(() => new Promise<void>((_, reject) => (failDrain = reject)))
+    const mgr = registerBackendQuitHook()
+    const stopSpy = vi.spyOn(mgr, 'stop').mockResolvedValue(undefined)
+
+    lastBeforeQuitHandler()({ preventDefault: vi.fn() })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(stopSpy).not.toHaveBeenCalled()
+    expect(appMock.quit).not.toHaveBeenCalled()
+
+    failDrain(new Error('boom'))
+    await vi.waitFor(() => expect(appMock.quit).toHaveBeenCalledTimes(1))
+    expect(stopSpy).toHaveBeenCalledTimes(1)
   })
 
   test('dev 模式 (isManaged=false): 不 preventDefault, 行为与旧版零变更', () => {

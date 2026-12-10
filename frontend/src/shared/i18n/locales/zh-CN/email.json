@@ -102,6 +102,10 @@
   },
   "emailDetail": {
     "loading": "加载中…",
+    "draftLeaving": {
+      "title": "这封草稿正在发出或删除",
+      "hint": "想继续编辑，请在提示消失前点「撤销」。"
+    },
     "notionOpen": "打开",
     "threadCount": "本对话 {n, plural, =1 {1 封} other {# 封}}",
     "viewSource": "查看原文 (.eml)",
@@ -315,8 +319,13 @@
     "richPreserveHint": "复杂格式原文已保真保留，发送时自动附在新内容之后",
     "loadingPlan": "加载中…",
     "planError": "预填加载失败",
-    "planErrorHint": "拿不到收件人与正文建议（{code}）。点重试，或检查后端服务是否在运行。",
     "planRetry": "重试",
+    "draftLoadError": "没能打开这封草稿",
+    "recovered": "已恢复上次没发出的内容",
+    "recoveredTrimmed": "已恢复上次没发出的内容。正文里的图片或部分格式没有保留，需要重新添加。",
+    "recoveredDiscard": "丢弃恢复内容",
+    "planSuggestionReady": "建议的回复已准备好。你已经开始输入，所以没有自动替换。",
+    "planSuggestionInsert": "插入建议回复",
     "editor": {
       "bodyPlaceholder": "撰写正文…",
       "bold": "加粗",
@@ -390,50 +399,45 @@
       "slashHrSub": "水平分隔线"
     },
     "sendConfirm": {
-      "title": "确认发送给 {n} 人？",
-      "body": "这封邮件将通过 SMTP 真实发出，发送后无法撤回。",
-      "confirm": "确认发送",
+      "title": "发送给 {n} 位收件人？",
+      "body": "发出后无法撤回。请确认收件人和附件无误。",
+      "confirm": "发送给 {n} 人",
+      "external": "外部",
       "attachments": "含 {n} 个附件",
+      "failedAttachments": "{n} 个附件没有上传成功，不会随信发出。",
       "moreRecipients": "+{n} 位"
-    },
-    "discardConfirm": {
-      "title": "丢弃这封邮件？",
-      "body": "未保存的更改将丢失且无法恢复。",
-      "confirm": "丢弃"
-    },
-    "unsaved": {
-      "title": "未保存的更改",
-      "body": "这封邮件有未保存的更改。要先保存为草稿吗？",
-      "save": "保存草稿",
-      "discard": "丢弃更改",
-      "cancel": "继续编辑"
-    },
-    "deleteConfirm": {
-      "title": "删除草稿？",
-      "body": "草稿将从草稿箱永久删除，无法恢复。",
-      "confirm": "删除"
     },
     "toast": {
       "draftOk": "草稿已保存到草稿箱",
       "sendOk": "邮件已发送",
+      "sending": "正在发送…",
+      "sendScheduled": "{n} 秒后发出",
+      "sendUndone": "已撤销发送，邮件放回了撰写窗口",
+      "undoTooLateSending": "邮件正在发出，来不及撤销了",
+      "undoTooLateSent": "邮件已经发出，来不及撤销了",
+      "sendNotSent": "邮件没有发出",
+      "sendResultUnknown": "不确定邮件有没有发出，请先到「已发送」确认，再决定是否重发",
+      "reopen": "重新打开",
+      "putInDrafts": "没能放回撰写窗口，已存到草稿箱",
+      "savedAsDraft": "已存为草稿",
+      "openDraft": "打开草稿",
+      "discarded": "已丢弃未保存的更改",
+      "closeWhileUploading": "附件还在上传，传完再关闭",
+      "failedAttachmentsNotSaved": "{n} 个附件没有上传成功，没存进草稿",
       "toRequired": "请至少填写一个收件人",
-      "draftFailAuth": "草稿保存失败：未授权",
-      "draftFailArg": "草稿保存失败：参数无效",
       "draftFailGeneric": "草稿保存失败",
-      "sendFailAuth": "发送失败：未授权",
-      "sendFailArg": "发送失败：参数无效",
       "sendFailGeneric": "发送失败",
       "draftDeleted": "草稿已删除",
-      "draftDeleteFail": "草稿删除失败",
+      "draftDeleteFail": "草稿没能删除，仍在草稿箱，可以稍后再删",
       "attachmentTooLarge": "附件超过 {max}MB 上限：{name}",
       "attachmentUploadFail": "附件上传失败：{name}",
-      "forwardAttachLoadFail": "无法加载原邮件附件，为避免丢失已取消发送，请重试"
+      "forwardAttachLoadFail": "原邮件的附件没能加载。请先在撰写窗口重试加载附件，再发送或保存"
     },
     "modeReply": "回复",
     "modeReplyAll": "回复全部",
     "modeForward": "转发",
     "modeDraftEdit": "编辑草稿",
-    "deleteDraft": "删除",
+    "deleteDraft": "删除草稿",
     "signature": "签名",
     "signatureInsert": "在光标处插入签名",
     "signatureEmpty": "未设置签名（在 设置 → 账户 中配置）",

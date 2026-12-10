@@ -163,6 +163,22 @@ class ScheduledSendStore:
             conn.close()
         return _from_row(row) if row else None
 
+    def list_unfinished(self) -> list[ScheduledSend]:
+        """还没有结果的行 (pending / sending), 按到点先后。
+
+        主进程退出前据此决定要不要等: 只看 pending 的话, 认领之后、SMTP 还没发完的那几秒
+        会被当成已经发完。
+        """
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM email_scheduled_send "
+                "WHERE status IN ('pending', 'sending') ORDER BY send_at"
+            ).fetchall()
+        finally:
+            conn.close()
+        return [_from_row(row) for row in rows]
+
     def cancel(self, schedule_id: str, *, now: float) -> ScheduledSend:
         """撤回一封还在等待发送的信。已撤回的再撤一次算成功 (连点)。
 

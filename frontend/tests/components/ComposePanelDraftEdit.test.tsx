@@ -2,11 +2,11 @@
 //
 // 草稿编辑态 (draft-edit) + 重要性 — ComposePanelInner mode='draft-edit':
 //   - 回填走 email.get (to/cc/subject/is_important) + email.body(html) (正文), 不调 draftPlan。
-//   - 发送 = email.send(mode='new', importance) → 成功后 email.deleteDraft (替换语义)。
-//   - 放弃 = email.deleteDraft。
+//   - 发送 = email.send(mode='new', importance, sourceDraftId)，原草稿由后台发出后删除。
+//   - 删除 = 8 秒后才 email.deleteDraft，期间可撤销。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const {
@@ -55,6 +55,15 @@ import { ComposePanelInner } from '../../src/shared/components/email/compose/Com
 import { MAIN_SLOT, useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import { _resetTabBridgeForTest } from '../../src/shared/state/tab-workspace-bridge'
 import { readComposeTabDraft } from '../../src/shared/components/email/compose/composeTabDraft'
+import { __resetComposeRecovery, peekComposeHandoff } from '../../src/shared/state/compose-recovery'
+import { __resetPendingSends } from '../../src/shared/components/email/compose/pendingSends'
+import { EMAIL_DRAFT_HIDE_SCOPE } from '../../src/shared/components/email/compose/draftActions'
+import {
+  flushDeferredCommits,
+  isDeferredHidden,
+  setDeferredHidden
+} from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -76,13 +85,17 @@ const DRAFT = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetComposeRecovery()
+  __resetPendingSends()
+  __resetToastStore()
+  setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [99], false)
   useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
   _resetTabBridgeForTest()
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com', signature: null })
   mockEmailGet.mockResolvedValue(DRAFT)
   mockEmailBody.mockResolvedValue({ content: '<p>草稿正文ABC</p>', format: 'html' })
   mockDraft.mockResolvedValue({ success: true, mirror_internal_id: null })
-  mockSend.mockResolvedValue({ sent: true })
+  mockSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
   mockDeleteDraft.mockResolvedValue({ success: true })
   mockReadDataUrl.mockResolvedValue(null)
 })
@@ -101,45 +114,84 @@ describe('ComposePanel — 草稿编辑态 (draft-edit)', () => {
     expect(mockEmailBody).toHaveBeenCalledWith(99, { format: 'html' })
   })
 
-  test('发送 → email.send(mode=new, importance=high) → deleteDraft 后台执行不阻塞关闭', async () => {
-    // task 08-20: 删草稿 IMAP 慢链 (2.5-5.4s) 曾把发送反馈拖到 ~11.5s —— 现在
-    // 发送成功即关面板, deleteDraft 后台跑。用 pending promise 断言顺序。
-    let resolveDelete!: (v: unknown) => void
-    mockDeleteDraft.mockImplementation(() => new Promise((r) => (resolveDelete = r)))
+  test('发送 → email.send(mode=new, importance=high) 排队后即关，原草稿交给后台删', async () => {
     const onClose = vi.fn()
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const arg = mockSend.mock.calls[0][0]
     // wire mode = 'new' (零线程派生); is_important=true → importance='high'
-    expect(arg).toMatchObject({ internalId: 99, mode: 'new', importance: 'high' })
+    expect(arg).toMatchObject({ internalId: 99, mode: 'new', importance: 'high', delaySeconds: 10 })
     // D1 Bug A — draft-edit 发送带草稿行自己的 id, 服务端据此恢复回复线程 linkage。
     expect(arg.sourceDraftId).toBe(99)
     expect(arg.to).toEqual(['chenyq.thu@gmail.com'])
-    // 发送成功后删原草稿 (替换语义); deleteDraft 还 pending, 面板已关 (不再 await)
-    await waitFor(() => expect(mockDeleteDraft).toHaveBeenCalledWith(99))
-    expect(onClose).toHaveBeenCalled()
-    await act(async () => resolveDelete({ success: true }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith('sent'))
+    // 还在撤销窗口里，前端不能自己删草稿。
+    expect(mockDeleteDraft).not.toHaveBeenCalled()
+    expect(isDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, 99)).toBe(true)
   })
 
-  test('删除 → 二次确认弹窗 → 确认后 deleteDraft + 面板即关 (乐观, 不等 IMAP 慢链)', async () => {
-    let resolveDelete!: (v: unknown) => void
-    mockDeleteDraft.mockImplementation(() => new Promise((r) => (resolveDelete = r)))
+  test('删除 → 面板即关、不弹窗，窗口结束才 deleteDraft；失败放回并说明', async () => {
+    mockDeleteDraft.mockRejectedValue(new Error('imap down'))
     const onClose = vi.fn()
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
-    // 点顶部「删除」→ 不立即删, 先弹二次确认 (草稿删除不可逆)
-    fireEvent.click(screen.getByRole('button', { name: /^删除$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^删除草稿$/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onClose).toHaveBeenCalledWith('deleted')
     expect(mockDeleteDraft).not.toHaveBeenCalled()
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('删除草稿？')).toBeTruthy()
-    // 弹窗内确认 → deleteDraft 发起; task 08-20 乐观删除: 请求还 pending 面板已关
-    fireEvent.click(within(dialog).getByRole('button', { name: /^删除$/ }))
-    await waitFor(() => expect(mockDeleteDraft).toHaveBeenCalledWith(99))
-    expect(onClose).toHaveBeenCalled()
-    await act(async () => resolveDelete({ success: true }))
+    expect(isDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, 99)).toBe(true)
+    await act(async () => flushDeferredCommits())
+    expect(mockDeleteDraft).toHaveBeenCalledWith(99)
+    await waitFor(() => expect(isDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, 99)).toBe(false))
+    expect(useToastStore.getState().items.map((i) => i.title)).toContain(
+      '草稿没能删除，仍在草稿箱，可以稍后再删'
+    )
+  })
+
+  test('草稿没打开时删除再撤销 → 不用空表单盖住真正的草稿', async () => {
+    mockEmailBody.mockRejectedValueOnce(new Error('boom'))
+    renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
+    await waitFor(() => expect(screen.getByText('没能打开这封草稿')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /^删除草稿$/ }))
+    const toast = useToastStore.getState().items.find((i) => i.title === '草稿已删除')
+    act(() => useToastStore.getState().runAction(toast!.id))
+    expect(peekComposeHandoff({ mode: 'draft-edit', internalId: 99 })).toBeNull()
+  })
+
+  test('草稿没打开、但有没保存的改动 → 删除再撤销，改动还在', async () => {
+    const first = renderWithClient(
+      <ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />
+    )
+    await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
+    fireEvent.change(screen.getByLabelText('主题'), { target: { value: '没保存的主题' } })
+    first.unmount()
+
+    mockEmailBody.mockRejectedValueOnce(new Error('boom'))
+    renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
+    await waitFor(() => expect(screen.getByText('没能打开这封草稿')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /^删除草稿$/ }))
+    const toast = useToastStore.getState().items.find((i) => i.title === '草稿已删除')
+    act(() => useToastStore.getState().runAction(toast!.id))
+    expect(peekComposeHandoff({ mode: 'draft-edit', internalId: 99 })?.draft.subject).toBe(
+      '没保存的主题'
+    )
+  })
+
+  test('草稿没打开 → 表单锁住、不能保存，重试后恢复', async () => {
+    mockEmailBody.mockRejectedValueOnce(new Error('boom'))
+    renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
+    await waitFor(() => expect(screen.getByText('没能打开这封草稿')).toBeTruthy())
+    const save = screen.getByRole('button', { name: /^保存草稿$/ }) as HTMLButtonElement
+    // 空表单存下去会盖掉真正的草稿。
+    expect(save.disabled).toBe(true)
+    expect(screen.getByLabelText('主题').closest('[inert]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
+    expect(screen.queryByText('没能打开这封草稿')).toBeNull()
+    expect(screen.getByLabelText('主题').closest('[inert]')).toBeNull()
   })
 })
 
@@ -156,7 +208,7 @@ describe('ComposePanel — D2 marker 拆分回填 (draft-edit)', () => {
     expect(screen.getByText('引用原文')).toBeTruthy()
     expect(screen.queryByText(/保真保留/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const body = mockSend.mock.calls[0][0].bodyHtml as string
     expect(body).toContain('回复段REPLY') // 编辑器段
@@ -177,7 +229,7 @@ describe('ComposePanel — D2 marker 拆分回填 (draft-edit)', () => {
     expect(screen.getByText('原文')).toBeTruthy()
     expect(screen.getByText(/保真保留/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const body = mockSend.mock.calls[0][0].bodyHtml as string
     expect(body).toContain('表格回复段TBL')
@@ -198,7 +250,7 @@ describe('ComposePanel — D5 富文本混合门 (draft-edit)', () => {
     expect(screen.queryByText('原文')).toBeNull()
     expect(screen.queryByText(/保真保留/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const body = mockSend.mock.calls[0][0].bodyHtml as string
     expect(body).toContain('季度数据QX')
@@ -221,7 +273,7 @@ describe('ComposePanel — D5 富文本混合门 (draft-edit)', () => {
     expect(mockEmailBody).toHaveBeenCalledWith(99, { format: 'markdown' })
     // markdown 内容进了编辑器 → 发送正文里有
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     expect(mockSend.mock.calls[0][0].bodyHtml as string).toContain('纯文本草稿内容MD')
   })
@@ -241,7 +293,7 @@ describe('ComposePanel — D5 富文本混合门 (draft-edit)', () => {
     expect(screen.queryByText('logo.png')).toBeNull()
     expect(screen.queryByText('plan.csv')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     // task 08-20 D2: inline 部件 (id 8) 随隐藏保真集进 refs — 不进 tray 但必须过线,
     // 否则替换保存的 EML 有 cid 引用无 part; derived (id 9) 仍排除。
@@ -301,20 +353,16 @@ describe('ComposePanel — 保存按钮 + C-1 replace 锚 (task 08-20 draft-save
     expect(second.attachments).toEqual([{ attachment_id: 501 }, { attachment_id: 502 }])
   })
 
-  test('守卫与按钮双入口单飞: 保存 in-flight 时守卫「保存草稿」不发第二次 APPEND', async () => {
+  test('按钮与关闭共用一次保存: 保存 in-flight 时按 Esc 不发第二次 APPEND', async () => {
     let resolveDraft!: (v: unknown) => void
     mockDraft.mockImplementation(() => new Promise((r) => (resolveDraft = r)))
     const onClose = vi.fn()
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
-    // 改主题标脏 → ESC 会弹离开守卫
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '改过的主题' } })
     fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
-    // in-flight 中经 ESC 走离开守卫 → 弹未保存确认
     fireEvent.keyDown(window, { key: 'Escape' })
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /^保存草稿$/ }))
     // 单飞: 复用同一 in-flight promise, 不发第二次 APPEND
     expect(mockDraft).toHaveBeenCalledTimes(1)
     await act(async () => resolveDraft({ success: true, mirror_internal_id: null }))
@@ -391,7 +439,7 @@ describe('ComposePanel — 草稿内联图回解 (draft-edit)', () => {
     expect(screen.queryByText(/保真保留/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
     const sentHtml = mockSend.mock.calls[0][0].bodyHtml as string
     expect(sentHtml).toContain(`src="${inlineDataUrl}"`)

@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
 //
-// T6 Bug C — compose 离开守卫 (dirty 跟踪 + UnsavedChangesDialog)。
-//   - 预填/回填绝不标脏 (reply plan + draft-edit body 两例) → 未编辑即关闭无弹窗。
-//   - 编辑字段后标脏 → 关闭 (丢弃/ESC) 弹三键确认。
-//   - 三键: 取消 (留守) / 丢弃 (关闭不存) / 保存草稿 (存后关闭; 失败留守)。
-//   - 发送成功不弹守卫。
-//   - useComposeGuard 状态机 (含保存失败留守) 单测。
-//   - 新邮件浮窗 scrim/× 经守卫桥关闭 (dirty 弹, clean 直接关)。
+// 关闭撰写：
+//   - 预填/回填不算改动 (reply plan + draft-edit body 两例) → 直接关，不存草稿。
+//   - 有改动 → 先存成服务器草稿再关；存不成就留在撰写里。
+//   - 「丢弃」立即关闭，8 秒内可撤销。
+//   - 新邮件浮窗 scrim/× 走同一个守卫。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
@@ -57,6 +55,9 @@ import { ComposeNewModal } from '../../src/shared/components/email/compose/Compo
 import { useComposeStore } from '../../src/shared/state/compose'
 import { useComposeNewStore } from '../../src/shared/state/compose-new'
 import { useComposeGuard } from '../../src/shared/components/email/compose/useComposeGuard'
+import { __resetComposeRecovery } from '../../src/shared/state/compose-recovery'
+import { __resetPendingSends } from '../../src/shared/components/email/compose/pendingSends'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -80,9 +81,12 @@ const PLAN = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetComposeRecovery()
+  __resetPendingSends()
+  __resetToastStore()
   mockDraftPlan.mockResolvedValue(PLAN)
   mockDraft.mockResolvedValue({ success: true })
-  mockSend.mockResolvedValue({ sent: true })
+  mockSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
   mockSettingsGet.mockResolvedValue({ userEmail: 'me@acme.com', signature: null })
   mockEmailGet.mockResolvedValue({ internal_id: 42, attachments: [] })
   mockEmailBody.mockResolvedValue({ content: '<p>草稿正文</p>', format: 'html' })
@@ -104,15 +108,13 @@ function editSubject(value: string): void {
 }
 
 describe('ComposePanel 离开守卫 — 预填不标脏', () => {
-  test('reply 预填后未编辑 → 丢弃直接关闭, 无未保存弹窗 (旧坑回归守护)', async () => {
+  test('reply 预填后未编辑 → 丢弃直接关闭, 不存草稿 (旧坑回归守护)', async () => {
     await openReply()
     fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    // dirty=false → 直接 proceed, 不弹 UnsavedChangesDialog。
-    expect(screen.queryByText('未保存的更改')).toBeNull()
     await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
   })
 
-  test('draft-edit 回填后未编辑 → ESC 直接关闭, 无未保存弹窗', async () => {
+  test('draft-edit 回填后未编辑 → ESC 直接关闭, 不存草稿', async () => {
     const onClose = vi.fn()
     mockEmailGet.mockResolvedValue({
       internal_id: 99,
@@ -126,180 +128,163 @@ describe('ComposePanel 离开守卫 — 预填不标脏', () => {
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByText('未保存的更改')).toBeNull()
+    expect(mockDraft).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('ComposePanel 离开守卫 — 编辑后三键', () => {
-  test('编辑主题 → 丢弃弹 UnsavedChangesDialog', async () => {
-    await openReply()
-    editSubject('Re: 合同审阅 (改)')
-    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    expect(await screen.findByText('未保存的更改')).toBeTruthy()
-    // 面板仍在 (未关闭)
-    expect(document.querySelector('[aria-label="compose-panel"]')).toBeTruthy()
-  })
+describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
+  function panel(): Element | null {
+    return document.querySelector('[aria-label="compose-panel"]')
+  }
+  function toastTitles(): string[] {
+    return useToastStore.getState().items.map((i) => i.title)
+  }
 
-  test('弹窗默认焦点在「保存草稿」：顺手按回车是保存，不是丢弃', async () => {
-    await openReply()
-    editSubject('改了')
-    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    const dialog = await screen.findByRole('dialog')
-    await waitFor(() =>
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: /保存草稿/ }))
-    )
-  })
-
-  test('取消 (继续编辑) → 弹窗关, composer 留守', async () => {
-    await openReply()
-    editSubject('改了')
-    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /继续编辑/ }))
-    await waitFor(() => expect(screen.queryByText('未保存的更改')).toBeNull())
-    expect(document.querySelector('[aria-label="compose-panel"]')).toBeTruthy()
-    expect(mockDraft).not.toHaveBeenCalled()
-  })
-
-  test('丢弃更改 → composer 关闭, 不保存草稿', async () => {
-    await openReply()
-    editSubject('改了')
-    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /丢弃更改/ }))
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
-    expect(mockDraft).not.toHaveBeenCalled()
-  })
-
-  test('保存草稿 → email.draft 调用, 成功后关闭', async () => {
+  test('Esc → 存成草稿后关闭，不弹窗，提示带「打开草稿」和「丢弃」', async () => {
+    mockDraft.mockResolvedValue({ success: true, mirror_internal_id: 501 })
     await openReply()
     editSubject('改了主题XYZ')
-    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /保存草稿/ }))
-    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
-    // 存的正是编辑后的主题
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(panel()).toBeNull())
+    expect(mockDraft).toHaveBeenCalledTimes(1)
     expect(mockDraft.mock.calls[0][0].subject).toBe('改了主题XYZ')
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    const toast = useToastStore.getState().items.find((i) => i.title === '已存为草稿')
+    expect(toast?.action?.label).toBe('打开草稿')
+    expect(toast?.secondaryAction?.label).toBe('丢弃')
   })
 
-  test('保存草稿失败 → composer 留守 (未关闭), 弹窗关', async () => {
+  test('存草稿失败 → 留在撰写里，内容还在，提示失败', async () => {
     mockDraft.mockRejectedValue(Object.assign(new Error('boom'), { code: 'E_AUTH' }))
     await openReply()
     editSubject('改了')
-    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /保存草稿/ }))
-    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
-    // 失败: 守卫弹窗关闭, 但 composer 仍在 (用户可重试)。
-    await waitFor(() => expect(screen.queryByText('未保存的更改')).toBeNull())
-    expect(document.querySelector('[aria-label="compose-panel"]')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(toastTitles()).toContain('草稿保存失败'))
+    expect(panel()).toBeTruthy()
+    expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('改了')
+    // 放开表单，可以接着改。
+    await waitFor(() => expect(screen.getByLabelText('主题').closest('[inert]')).toBeNull())
   })
-})
 
-describe('ComposePanel 离开守卫 — ESC / 发送', () => {
-  test('ESC dirty → 弹守卫 (不直接关)', async () => {
+  test('保存期间锁住表单：这时输入的内容存不进草稿', async () => {
+    let resolveDraft!: (v: unknown) => void
+    mockDraft.mockImplementation(() => new Promise((r) => (resolveDraft = r)))
     await openReply()
     editSubject('改了')
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(await screen.findByText('未保存的更改')).toBeTruthy()
-    expect(document.querySelector('[aria-label="compose-panel"]')).toBeTruthy()
+    await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
+    expect(screen.getByLabelText('主题').closest('[inert]')).toBeTruthy()
+    await act(async () => resolveDraft({ success: true, mirror_internal_id: 501 }))
+    await waitFor(() => expect(panel()).toBeNull())
   })
 
-  test('发送成功 → 不弹未保存弹窗 (发送不是丢弃)', async () => {
+  test('丢弃 → 立即关闭、不存草稿；撤销把内容放回撰写窗口', async () => {
+    await openReply()
+    editSubject('改了')
+    fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
+    await waitFor(() => expect(panel()).toBeNull())
+    expect(mockDraft).not.toHaveBeenCalled()
+    const toast = useToastStore.getState().items.find((i) => i.title === '已丢弃未保存的更改')
+    expect(toast?.action?.kind).toBe('undo')
+    act(() => useToastStore.getState().runAction(toast!.id))
+    await waitFor(() =>
+      expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('改了')
+    )
+  })
+
+  test('发送中按 Esc 不关闭、不存草稿', async () => {
+    mockSend.mockImplementation(() => new Promise(() => {}))
     await openReply()
     editSubject('改了')
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
-    fireEvent.click(screen.getByRole('button', { name: /确认发送/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText('未保存的更改')).toBeNull()
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(panel()).toBeTruthy()
+    expect(mockDraft).not.toHaveBeenCalled()
+  })
+
+  test('发送成功 → 直接关闭，不存草稿', async () => {
+    await openReply()
+    editSubject('改了')
+    fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
+    await waitFor(() => expect(panel()).toBeNull())
+    expect(mockSend).toHaveBeenCalledTimes(1)
+    expect(mockDraft).not.toHaveBeenCalled()
   })
 })
 
 describe('useComposeGuard — 状态机', () => {
-  test('clean → guardClose 直接 proceed, 不开弹窗', () => {
-    const proceed = vi.fn()
-    const saveDraft = vi.fn().mockResolvedValue(undefined)
-    const { result } = renderHook(() => useComposeGuard({ dirty: false, saveDraft }))
-    act(() => result.current.guardClose(proceed))
-    expect(proceed).toHaveBeenCalledTimes(1)
-    expect(result.current.unsavedOpen).toBe(false)
-  })
-
-  test('dirty → guardClose 开弹窗; 丢弃 proceed; 取消不 proceed', () => {
-    const proceed = vi.fn()
-    const saveDraft = vi.fn().mockResolvedValue(undefined)
-    const { result, rerender } = renderHook(
-      ({ dirty }: { dirty: boolean }) => useComposeGuard({ dirty, saveDraft }),
-      { initialProps: { dirty: true } }
+  function mountGuard(
+    dirty: boolean,
+    saveBeforeClose: () => Promise<(() => void) | null>
+  ): {
+    hook: { current: ReturnType<typeof useComposeGuard> }
+    clean: ReturnType<typeof vi.fn>
+    unmount: () => void
+  } {
+    const clean = vi.fn()
+    const { result, unmount } = renderHook(() =>
+      useComposeGuard({ isDirty: () => dirty, saveBeforeClose, onCleanClose: clean })
     )
-    act(() => result.current.guardClose(proceed))
-    expect(result.current.unsavedOpen).toBe(true)
-    expect(proceed).not.toHaveBeenCalled()
-    // 取消 → 不 proceed, 弹窗关
-    act(() => result.current.onCancel())
-    expect(result.current.unsavedOpen).toBe(false)
-    expect(proceed).not.toHaveBeenCalled()
-    // 再来一次 → 丢弃 → proceed
-    rerender({ dirty: true })
-    act(() => result.current.guardClose(proceed))
-    act(() => result.current.onDiscard())
-    expect(proceed).toHaveBeenCalledTimes(1)
-  })
+    return { hook: result, clean, unmount }
+  }
 
-  test('attemptClose 的 onAbort（波3）：取消 / 保存失败通知发起方收回请求，成功不通知', async () => {
-    // 关闭守卫（⌘W / ×）把「待关闭」挂在 bridge —— 取消或保存失败必须经 onAbort 收回，
-    // 否则请求悬着，后续 ⌘W 永久哑掉。
-    const saveOk = vi.fn().mockResolvedValue(undefined)
-    const hook = renderHook(() => useComposeGuard({ dirty: true, saveDraft: saveOk }))
+  test('没有改动 → 直接关，不存草稿', () => {
+    const save = vi.fn()
     const proceed = vi.fn()
-    const abort = vi.fn()
-    act(() => hook.result.current.handle.attemptClose(proceed, abort))
-    act(() => hook.result.current.onCancel())
-    expect(abort).toHaveBeenCalledTimes(1)
-    expect(proceed).not.toHaveBeenCalled()
-    // 保存失败 → onAbort
-    const saveFail = vi.fn().mockRejectedValue(new Error('nope'))
-    const failHook = renderHook(() => useComposeGuard({ dirty: true, saveDraft: saveFail }))
-    const failAbort = vi.fn()
-    act(() => failHook.result.current.handle.attemptClose(proceed, failAbort))
-    await act(async () => {
-      failHook.result.current.onSaveDraft()
-    })
-    await waitFor(() => expect(failAbort).toHaveBeenCalledTimes(1))
-    expect(proceed).not.toHaveBeenCalled()
-    // 保存成功 → proceed，不 abort
-    const okHook = renderHook(() => useComposeGuard({ dirty: true, saveDraft: saveOk }))
-    const okAbort = vi.fn()
-    act(() => okHook.result.current.handle.attemptClose(proceed, okAbort))
-    await act(async () => {
-      okHook.result.current.onSaveDraft()
-    })
-    await waitFor(() => expect(proceed).toHaveBeenCalledTimes(1))
-    expect(okAbort).not.toHaveBeenCalled()
+    const { hook, clean } = mountGuard(false, save)
+    act(() => hook.current.attemptClose(proceed))
+    expect(clean).toHaveBeenCalledTimes(1)
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(save).not.toHaveBeenCalled()
   })
 
-  test('保存成功 → proceed; 保存失败 → 不 proceed (留守)', async () => {
-    const okProceed = vi.fn()
-    const okSave = vi.fn().mockResolvedValue(undefined)
-    const ok = renderHook(() => useComposeGuard({ dirty: true, saveDraft: okSave }))
-    act(() => ok.result.current.guardClose(okProceed))
-    await act(async () => {
-      ok.result.current.onSaveDraft()
-    })
-    await waitFor(() => expect(okProceed).toHaveBeenCalledTimes(1))
+  test('存好 → 先收尾再关；关不成 → 通知发起方收回请求', async () => {
+    const order: string[] = []
+    const ok = mountGuard(true, async () => () => void order.push('finish'))
+    const abort = vi.fn()
+    await act(async () => ok.hook.current.attemptClose(() => void order.push('proceed'), abort))
+    expect(order).toEqual(['finish', 'proceed'])
+    expect(abort).not.toHaveBeenCalled()
 
-    const failProceed = vi.fn()
-    const failSave = vi.fn().mockRejectedValue(new Error('nope'))
-    const fail = renderHook(() => useComposeGuard({ dirty: true, saveDraft: failSave }))
-    act(() => fail.result.current.guardClose(failProceed))
-    await act(async () => {
-      fail.result.current.onSaveDraft()
-    })
-    await waitFor(() => expect(fail.result.current.unsavedOpen).toBe(false))
-    expect(failProceed).not.toHaveBeenCalled()
+    const proceed = vi.fn()
+    const blocked = mountGuard(true, async () => null)
+    await act(async () => blocked.hook.current.attemptClose(proceed, abort))
+    expect(proceed).not.toHaveBeenCalled()
+    expect(abort).toHaveBeenCalledTimes(1)
+    expect(blocked.hook.current.closing).toBe(false)
+  })
+
+  test('存的时候又来一次关闭 → 只存一次，以后来的为准', async () => {
+    let resolveSave!: (finish: () => void) => void
+    const save = vi.fn(() => new Promise<() => void>((r) => (resolveSave = r)))
+    const { hook } = mountGuard(true, save)
+    const [first, firstAbort, second] = [vi.fn(), vi.fn(), vi.fn()]
+    act(() => hook.current.attemptClose(first, firstAbort))
+    act(() => hook.current.attemptClose(second))
+    await act(async () => resolveSave(() => {}))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(first).not.toHaveBeenCalled()
+    expect(firstAbort).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  test('存的时候面板已经卸载 → 收尾照做，但不替用户关现在看着的东西', async () => {
+    let resolveSave!: (finish: () => void) => void
+    const finish = vi.fn()
+    const proceed = vi.fn()
+    const { hook, unmount } = mountGuard(
+      true,
+      () => new Promise<() => void>((r) => (resolveSave = r))
+    )
+    act(() => hook.current.attemptClose(proceed))
+    unmount()
+    await act(async () => resolveSave(finish))
+    expect(finish).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
   })
 })
 
@@ -323,36 +308,45 @@ describe('ComposeNewModal 离开守卫 — scrim/× 经守卫桥', () => {
     })
   }
 
-  test('未编辑 → 点关闭直接关 (store open=false), 无守卫弹窗', async () => {
+  test('未编辑 → 点关闭直接关 (store open=false), 不存草稿', async () => {
     await openNewModalReady()
     fireEvent.click(screen.getByLabelText('关闭'))
-    expect(screen.queryByText('未保存的更改')).toBeNull()
+    expect(mockDraft).not.toHaveBeenCalled()
     expect(useComposeNewStore.getState().open).toBe(false)
   })
 
-  test('编辑主题 → 点关闭弹守卫 (不关), store 仍 open', async () => {
+  test('编辑主题 → 点关闭先存成草稿再关，没有可打开的草稿行时提示不带按钮', async () => {
     await openNewModalReady()
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '新邮件主题' } })
     fireEvent.click(screen.getByLabelText('关闭'))
-    expect(await screen.findByText('未保存的更改')).toBeTruthy()
-    expect(useComposeNewStore.getState().open).toBe(true)
+    await waitFor(() => expect(useComposeNewStore.getState().open).toBe(false))
+    expect(mockDraft.mock.calls[0][0]).toMatchObject({ mode: 'new', subject: '新邮件主题' })
+    const toast = useToastStore.getState().items.find((i) => i.title === '已存为草稿')
+    expect(toast).toBeTruthy()
+    expect(toast?.action).toBeUndefined()
   })
 
-  test('守卫弹窗 (portal 到 body) 内 Tab → 浮窗 trap 不抢焦点 (codex F3)', async () => {
+  test('写了又删空 → 直接关，不留空草稿', async () => {
     await openNewModalReady()
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '新邮件主题' } })
+    fireEvent.change(screen.getByLabelText('主题'), { target: { value: '' } })
     fireEvent.click(screen.getByLabelText('关闭'))
-    expect(await screen.findByText('未保存的更改')).toBeTruthy()
-    // Radix 弹窗 portal 到 body (DOM 不在浮窗容器内), 但 Tab 合成事件仍沿 React
-    // 树冒泡到浮窗 onKeyDown —— 修复前浮窗 trap 会 preventDefault + 把焦点拖回
-    // 背景 composer (Radix 自己的 trapped focusin 守卫随即拉回 → 真实表现为 Tab
-    // 永远不前进/焦点闪烁, activeElement 终态分辨不出, 故断言 defaultPrevented:
-    // fireEvent 返回 false = 事件被取消 = 外层 trap 接管过)。
-    const guardDialog = screen.getByText('未保存的更改').closest('[role="dialog"]') as HTMLElement
-    const cancelBtn = within(guardDialog).getByRole('button', { name: '继续编辑' })
+    await waitFor(() => expect(useComposeNewStore.getState().open).toBe(false))
+    expect(mockDraft).not.toHaveBeenCalled()
+  })
+
+  test('发送确认框 (portal 到 body) 内 Tab → 浮窗 trap 不抢焦点 (codex F3)', async () => {
+    await openNewModalReady()
+    const toField = screen.getByLabelText('收件人')
+    fireEvent.change(toField, { target: { value: 'alice@acme.com' } })
+    fireEvent.keyDown(toField, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('button', { name: /^发送$/ }))
+    // 确认框 portal 到 body (DOM 不在浮窗容器内)，但 Tab 合成事件仍沿 React 树冒泡到浮窗
+    // onKeyDown。fireEvent 返回 false = 事件被取消 = 外层 trap 接管过。
+    const dialog = screen.getByText('发送给 1 位收件人？').closest('[role="dialog"]') as HTMLElement
+    const cancelBtn = within(dialog).getByRole('button', { name: '取消' })
     act(() => cancelBtn.focus())
-    const notCanceled = fireEvent.keyDown(cancelBtn, { key: 'Tab' })
-    expect(notCanceled).toBe(true) // 外层 trap 不接管 portaled 子弹窗的 Tab
+    expect(fireEvent.keyDown(cancelBtn, { key: 'Tab' })).toBe(true)
     expect(document.activeElement).toBe(cancelBtn)
   })
 })

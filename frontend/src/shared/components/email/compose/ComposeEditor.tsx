@@ -1136,9 +1136,12 @@ export function ComposeFormatToolbar({
 
 export function ComposeEditor({
   editor,
-  lineHeight
+  lineHeight,
+  loading = false
 }: {
   editor: Editor | null
+  /** 正文还在加载：编辑器为空时用静态骨架行代替占位文字。 */
+  loading?: boolean
   /** 生效行距 (本封覆写 ?? 设置默认)。注入 --ma-compose-lh, 由 index.css 的
    *  `.folder-draft-editor .ProseMirror` 消费; 缺省时走 CSS fallback。 */
   lineHeight?: number
@@ -1180,7 +1183,18 @@ export function ComposeEditor({
       {/* 正文用满宽 + 24px 内边距 (旧 px-10=40px + max-w-760 居中导致大段留白, 观感
           像"缩进很多"); 去掉宽度上限让正文铺满 compose 列, 与 Outlook 撰写区一致。 */}
       <div className="relative px-6 pt-6 pb-10">
-        {isEmpty && (
+        {isEmpty && loading && (
+          <div
+            aria-hidden
+            data-testid="compose-body-skeleton"
+            className="pointer-events-none absolute inset-x-6 top-7 flex flex-col gap-3"
+          >
+            {['w-11/12', 'w-4/5', 'w-3/5'].map((width) => (
+              <span key={width} className={`h-3 rounded-sm bg-ink-3/60 ${width}`} />
+            ))}
+          </div>
+        )}
+        {isEmpty && !loading && (
           <div
             aria-hidden
             className="pointer-events-none absolute left-6 top-6 text-body text-ink-fg-3"

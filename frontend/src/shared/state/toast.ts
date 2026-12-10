@@ -51,6 +51,8 @@ export interface ToastInput {
    *  Absent (undefined) for every existing caller → no button, zero visual
    *  change. */
   action?: ToastAction
+  /** 第二个动作，排在 `action` 后面、样式较弱。只在有 `action` 时显示，不要标 'undo'。 */
+  secondaryAction?: ToastAction
   /** 提示离开屏幕时调用一次，并说明原因。 */
   onClose?: (reason: ToastCloseReason) => void
 }
@@ -73,7 +75,7 @@ interface ToastStore {
   setProgress(id: number, progress: number): void
   dismiss(id: number): void
   /** 执行提示上的动作并移除提示。同一条提示只会执行一次。 */
-  runAction(id: number): void
+  runAction(id: number, which?: 'action' | 'secondaryAction'): void
   /** 暂停 / 恢复全部提示的自动消失计时。暂停期间推入的提示也不计时。 */
   setPaused(paused: boolean): void
   clear(): void
@@ -165,6 +167,7 @@ export const useToastStore = create<ToastStore>((set, get) => {
         ttlMs: ttl,
         progress: input.progress,
         action: input.action,
+        secondaryAction: input.secondaryAction,
         onClose: input.onClose,
         expiresAt: autoDismiss && !paused ? Date.now() + ttl : null,
         remainingMs: autoDismiss && paused ? ttl : null
@@ -196,11 +199,12 @@ export const useToastStore = create<ToastStore>((set, get) => {
     dismiss(id) {
       remove(id, 'dismiss')
     },
-    runAction(id) {
+    runAction(id, which = 'action') {
       const toast = remove(id, 'action')
-      if (!toast?.action) return
+      const action = toast?.[which]
+      if (!action) return
       try {
-        toast.action.onClick()
+        action.onClick()
       } catch (err) {
         console.error('[toast] action error', err)
       }
