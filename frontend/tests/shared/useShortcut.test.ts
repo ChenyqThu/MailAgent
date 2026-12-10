@@ -327,3 +327,87 @@ describe('useShortcut — listener lifecycle', () => {
     expect(handler).toHaveBeenCalledTimes(1) // still 1 — disabled
   })
 })
+
+describe('useShortcut — platform mapping of cmd', () => {
+  const global = window as unknown as { electron?: { process: { platform: string } } }
+  const press = (k: string, mods: { ctrl?: boolean; meta?: boolean; shift?: boolean }): void => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: k,
+        ctrlKey: mods.ctrl ?? false,
+        metaKey: mods.meta ?? false,
+        shiftKey: mods.shift ?? false,
+        bubbles: true,
+        cancelable: true
+      })
+    )
+  }
+
+  afterEach(() => {
+    delete global.electron
+  })
+
+  test('win32: cmd+k fires on Ctrl+K, not on Win+K', () => {
+    global.electron = { process: { platform: 'win32' } }
+    const handler = vi.fn()
+    renderHook(() => useShortcut('cmd+k', handler))
+    press('k', { meta: true })
+    press('k', { ctrl: true, meta: true })
+    expect(handler).not.toHaveBeenCalled()
+    press('k', { ctrl: true })
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  test('win32: shift+cmd+n and cmd+n stay apart', () => {
+    global.electron = { process: { platform: 'win32' } }
+    const compose = vi.fn()
+    const notifications = vi.fn()
+    renderHook(() => useShortcut('cmd+n', compose))
+    renderHook(() => useShortcut('shift+cmd+n', notifications))
+    press('N', { ctrl: true, shift: true })
+    expect(notifications).toHaveBeenCalledTimes(1)
+    expect(compose).not.toHaveBeenCalled()
+  })
+
+  test('darwin: cmd+k fires on ⌘K only', () => {
+    global.electron = { process: { platform: 'darwin' } }
+    const handler = vi.fn()
+    renderHook(() => useShortcut('cmd+k', handler))
+    press('k', { ctrl: true })
+    expect(handler).not.toHaveBeenCalled()
+    press('k', { meta: true })
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useShortcut — alternatives in one spec', () => {
+  test('space-separated alternatives share one handler; arrow aliases resolve', () => {
+    const handler = vi.fn()
+    const { unmount } = renderHook(() => useShortcut('j down', handler))
+    dispatch(key({ key: 'j' }))
+    dispatch(key({ key: 'ArrowDown' }))
+    dispatch(key({ key: 'ArrowUp' }))
+    expect(handler).toHaveBeenCalledTimes(2)
+    unmount()
+    dispatch(key({ key: 'j' }))
+    expect(handler).toHaveBeenCalledTimes(2)
+  })
+
+  test('a plain key already handled by the focused component stays there', () => {
+    const handler = vi.fn()
+    renderHook(() => useShortcut('down', handler))
+    const el = document.createElement('button')
+    el.addEventListener('keydown', (e) => e.preventDefault())
+    document.body.appendChild(el)
+    el.dispatchEvent(key({ key: 'ArrowDown' }))
+    expect(handler).not.toHaveBeenCalled()
+    el.remove()
+  })
+
+  test('esc matches the Escape key', () => {
+    const handler = vi.fn()
+    renderHook(() => useShortcut('esc', handler))
+    dispatch(key({ key: 'Escape' }))
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+})

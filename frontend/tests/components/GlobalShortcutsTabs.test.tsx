@@ -155,4 +155,11 @@ describe('GlobalShortcuts — 标签快捷键接线', () => {
     // 群聊是页面域（主标签承载），不该开对象标签。
     expect(ids()).toEqual([tabId('email', 1), tabId('email', 2)])
   })
+
+  // `?` 不拦下来，减弱动效时这个字符会打进帮助面板刚聚焦的筛选框；其余几个不拦，Windows
+  // 浏览器里的 Ctrl+J / Ctrl+O 会同时弹出下载页和「打开文件」。
+  test.each(['?', 'k', 'j', 'o', 'g'])('%s 触发后拦下浏览器自己的行为', (key) => {
+    const evt = press(key, { meta: key !== '?', shift: key === '?' })
+    expect(evt.defaultPrevented).toBe(true)
+  })
 })

@@ -34,8 +34,7 @@ const { DEFAULT_MAIN_PAGE, MAIN_SLOT, tabId, useTabWorkspace } =
 const { closeActiveTab, cycleTab, jumpToSlot, reopenClosedTab } =
   await import('@shared/state/tab-commands')
 const { __resetToastStore, useToastStore } = await import('@shared/state/toast')
-const { SHORTCUTS, TAB_CLOSE_SPEC, TAB_CYCLE_NEXT_SPEC, TAB_CYCLE_PREV_SPEC, TAB_JUMP_SPECS } =
-  await import('@shared/keymap')
+const { SHORTCUTS } = await import('@shared/keymap')
 const i18n = (await import('@shared/i18n')).default
 
 // t() 要返回真实 zh-CN 资源，中文断言才成立（spec frontend/i18n.md）。
@@ -241,11 +240,11 @@ describe('keymap 目录', () => {
     }
   })
 
-  test('catalog 的 spec 由常量拼出，与注册点同源', () => {
-    expect(byId('tabClose')?.spec).toBe(TAB_CLOSE_SPEC)
-    expect(byId('tabCycle')?.spec).toBe(`${TAB_CYCLE_NEXT_SPEC} ${TAB_CYCLE_PREV_SPEC}`)
-    expect(byId('tabJump')?.spec).toBe(TAB_JUMP_SPECS.join(' '))
-    expect(TAB_JUMP_SPECS).toHaveLength(9)
+  test('一条绑定覆盖多个键位：⌃⇥ 正反两向、⌘1-9 九个位置', () => {
+    expect(byId('tabCycle')?.spec).toBe('ctrl+tab ctrl+shift+tab')
+    expect(byId('tabJump')?.spec.split(' ')).toEqual(
+      Array.from({ length: 9 }, (_, i) => `cmd+${i + 1}`)
+    )
   })
 
   test('新绑定的 label 在两侧 locale 都有真实文案', async () => {

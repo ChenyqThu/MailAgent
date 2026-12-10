@@ -12,24 +12,14 @@
 //
 // Mounted once at the App root next to ToastContainer.
 
-import { useCallback, type ReactElement } from 'react'
+import { useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import i18n from '@shared/i18n'
 
-import { useShortcut } from '@shared/hooks/useShortcut'
-import {
-  NAV_EXPAND_FOCUS_SPEC,
-  NAV_TOGGLE_SPEC,
-  TAB_CLOSE_SPEC,
-  TAB_CYCLE_NEXT_SPEC,
-  TAB_CYCLE_PREV_SPEC,
-  TAB_JUMP_SPECS,
-  TAB_NEW_SPEC,
-  TAB_REOPEN_SPEC
-} from '@shared/keymap'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 // ⌘, / ⌘O 的**目标**来自 nav registry（与侧栏、⌘K jump 同一条 entry），**组合键**仍来自
 // keymap.ts（registry 只引用它的 binding id）—— 两者都不在本文件写死。
-import { navEntry, navigateToNavEntry, navShortcutSpec } from '@shared/navigation/registry'
+import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { openNewChatTab } from '@shared/state/active-chat'
 import { toggleChatModal } from '@shared/state/ai-chat-panel'
 import { useCommandPalette } from '@shared/state/command-palette'
@@ -49,28 +39,12 @@ const settingsEntry = navEntry('settings')
 const generalAgentEntry = navEntry('sessions')
 const groupsEntry = navEntry('groups')
 
-/** ⌘1-9 各注册一条。写成叶子组件而不是在循环里调 hook —— 数组长度虽然恒定，
- *  循环里调 hook 仍然违反 hooks 规则（也过不了 eslint），而九个手写 `useShortcut`
- *  行会把「位置 = 下标 + 1」这条契约拆散在九处。 */
-function TabJumpShortcut({ spec, position }: { spec: string; position: number }): null {
-  const handler = useCallback(
-    (evt: KeyboardEvent) => {
-      evt.preventDefault()
-      jumpToSlot(position)
-      // 位置上没有标签时也消费掉：⌘3 在只开了两个标签时该是「无事发生」，
-      // 不该漏给别的 handler。
-      return true
-    },
-    [position]
-  )
-  useShortcut(spec, handler)
-  return null
-}
-
-export function GlobalShortcuts(): ReactElement {
+export function GlobalShortcuts(): null {
   const navigate = useNavigate()
 
-  const openHelp = useCallback(() => {
+  const openHelp = useCallback((evt: KeyboardEvent) => {
+    // 不拦的话，减弱动效时筛选框当场拿到焦点，这个「?」会打进去。
+    evt.preventDefault()
     openKeyboardHelp()
   }, [])
 
@@ -78,7 +52,8 @@ export function GlobalShortcuts(): ReactElement {
   // instead of just opening it, so a second ⌘K dismisses without forcing
   // Esc. The `toggle()` method existed on the zustand store since Sprint 7
   // but was unreachable (dead code) until now.
-  const togglePalette = useCallback(() => {
+  const togglePalette = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
     useCommandPalette.getState().toggle()
   }, [])
 
@@ -93,7 +68,8 @@ export function GlobalShortcuts(): ReactElement {
   // 与上面 ⌘K 同理 —— 只开不关会逼用户改用 Esc / 点 FAB 才能收回，第二次 ⌘J 应该收回。
   // ⌘ 组合键自动跳过 editable-target gating（useShortcut），所以在 chat 输入框里打字时
   // 按 ⌘J 一样能收起 dock。
-  const toggleModal = useCallback(() => {
+  const toggleModal = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
     toggleChatModal()
   }, [])
 
@@ -101,13 +77,15 @@ export function GlobalShortcuts(): ReactElement {
   // 是「导航 + 在页内新建会话」，会话引擎在组件实例里、模块级 handler 够不着，故绕
   // ai-chat-panel 排一次性请求 —— `chats` 升对象域后新会话就是一个标签，那条通道退役）。
   // 连按三次 = 三个「新对话」标签（openTab 的去重键是 kind+targetId，临时 id 每次都新）。
-  const openNewChat = useCallback(() => {
+  const openNewChat = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
     navigateToNavEntry(navigate, generalAgentEntry)
     openNewChatTab()
   }, [navigate])
 
   // ⌘G — 去群聊域 (/groups)。只导航，不建群。
-  const goGroups = useCallback(() => {
+  const goGroups = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
     navigateToNavEntry(navigate, groupsEntry)
   }, [navigate])
 
@@ -139,16 +117,10 @@ export function GlobalShortcuts(): ReactElement {
 
   // ⌃⇥ / ⌃⇧⇥ —— 循环切标签。useShortcut 的 `ctrl` 是跨平台别名（⌘ 也算），这里要的是
   // **严格 ⌃**，故在 handler 里补一道 ctrlKey 判据；不匹配就不消费，让给后面的注册项。
-  const cycleNext = useCallback((evt: KeyboardEvent) => {
+  const cycleTabs = useCallback((evt: KeyboardEvent) => {
     if (!evt.ctrlKey) return false
     evt.preventDefault()
-    cycleTab(1)
-    return true
-  }, [])
-  const cyclePrev = useCallback((evt: KeyboardEvent) => {
-    if (!evt.ctrlKey) return false
-    evt.preventDefault()
-    cycleTab(-1)
+    cycleTab(evt.shiftKey ? -1 : 1)
     return true
   }, [])
 
@@ -187,32 +159,34 @@ export function GlobalShortcuts(): ReactElement {
     return true
   }, [])
 
+  // ⌘1-9 —— 位置上没有标签时也消费掉：⌘3 在只开了两个标签时该是「无事发生」，
+  // 不该漏给别的 handler。
+  const jumpTab = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
+    jumpToSlot(Number(evt.key))
+    return true
+  }, [])
+
   // `?` requires shift on US/UK keyboards; useShortcut ignores Shift for plain
   // symbol specs, so spec='?' matches the real Shift+/ keypress.
-  useShortcut('?', openHelp)
-  useShortcut('cmd+k', togglePalette)
-  useShortcut(navShortcutSpec(settingsEntry), goSettings)
-  useShortcut('cmd+j', toggleModal)
-  useShortcut(navShortcutSpec(generalAgentEntry), openNewChat)
-  useShortcut(navShortcutSpec(groupsEntry), goGroups)
+  useKeymapShortcut('shortcutHelp', openHelp)
+  useKeymapShortcut('commandPalette', togglePalette)
+  useKeymapShortcut('settings', goSettings)
+  useKeymapShortcut('openAiPanel', toggleModal)
+  useKeymapShortcut('generalAgent', openNewChat)
+  useKeymapShortcut('groups', goGroups)
   // ⌘N — 写新邮件 (居中模态, ComposeNewModal 挂 RootLayout)。global scope: 任意
   // 页面可开, 与全局侧边栏「写邮件」按钮一致。editable context 默认 short-circuit,
   // chat / 主题输入框打字不误触。
-  useShortcut('cmd+n', () => openNewCompose())
-  useShortcut('alt+g', toggleLocale)
-  useShortcut(NAV_TOGGLE_SPEC, toggleNav)
-  useShortcut(NAV_EXPAND_FOCUS_SPEC, expandNav)
-  useShortcut(TAB_NEW_SPEC, newTab)
-  useShortcut(TAB_CLOSE_SPEC, closeTab)
-  useShortcut(TAB_REOPEN_SPEC, reopenTab)
-  useShortcut(TAB_CYCLE_NEXT_SPEC, cycleNext)
-  useShortcut(TAB_CYCLE_PREV_SPEC, cyclePrev)
+  useKeymapShortcut('composeNew', () => openNewCompose())
+  useKeymapShortcut('toggleLocale', toggleLocale)
+  useKeymapShortcut('navToggle', toggleNav)
+  useKeymapShortcut('navExpandFocus', expandNav)
+  useKeymapShortcut('tabNew', newTab)
+  useKeymapShortcut('tabClose', closeTab)
+  useKeymapShortcut('tabReopen', reopenTab)
+  useKeymapShortcut('tabCycle', cycleTabs)
+  useKeymapShortcut('tabJump', jumpTab)
 
-  return (
-    <>
-      {TAB_JUMP_SPECS.map((spec, idx) => (
-        <TabJumpShortcut key={spec} spec={spec} position={idx + 1} />
-      ))}
-    </>
-  )
+  return null
 }

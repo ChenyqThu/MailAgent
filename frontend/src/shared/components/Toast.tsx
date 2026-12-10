@@ -6,8 +6,9 @@ import { Check, Info as InfoIcon, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { isEditableTarget, useShortcut } from '@shared/hooks/useShortcut'
-import { getShortcutById, UNDO_LAST_SPEC } from '@shared/keymap'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { cn } from '@shared/lib/cn'
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@shared/lib/motion-tokens'
 import { undoLatestToast, useToastStore, type Toast as ToastModel } from '@shared/state/toast'
@@ -174,9 +175,9 @@ export function ToastContainer(): React.ReactElement | null {
   const hoveredIdRef = useRef<number | null>(null)
   const ordered = [...items].reverse()
   const latestUndoId = ordered.find((toast) => toast.action?.kind === 'undo')?.id
-  const undoKey = getShortcutById('undoLast')?.display
+  const undoKey = shortcutDisplay('undoLast')
 
-  useShortcut(UNDO_LAST_SPEC, handleUndoLast, { enabled: latestUndoId !== undefined })
+  useKeymapShortcut('undoLast', handleUndoLast, { enabled: latestUndoId !== undefined })
 
   // 悬停和焦点只认还在队列里的提示。被移除的提示要播完退场动画才离开 DOM，期间焦点仍在它
   // 上面、指针也可能还压着它，而节点删掉时 React 收不到 blur / mouseleave；把它算进来，

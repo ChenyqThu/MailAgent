@@ -34,6 +34,7 @@ import {
   type NavDomain,
   type NavEntry
 } from '@shared/navigation/registry'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 
 /** 底部沉的两个域（方案 B 板：运维 + 设置贴底）。 */
@@ -109,7 +110,7 @@ function RailCell({
       onFocus={enter}
       onBlur={leave}
       // 9px 标签之外的文字提示（OS tooltip）；peek 是折叠态的替代辨识路径，这条是兜底。
-      title={label}
+      title={entry.shortcutId ? shortcutHint(label, entry.shortcutId) : label}
       aria-label={label}
       aria-current={selected ? 'page' : undefined}
     >
@@ -145,7 +146,7 @@ function RailToggle({
       onPointerLeave={() => setIconActive(false)}
       onFocus={() => setIconActive(true)}
       onBlur={() => setIconActive(false)}
-      title={`${label} · [`}
+      title={shortcutHint(label, 'navToggle')}
       aria-label={label}
       aria-expanded={!collapsed}
     >

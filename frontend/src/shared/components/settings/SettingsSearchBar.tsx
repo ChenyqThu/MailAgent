@@ -5,6 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
 
+import { Kbd } from '@shared/components/ui/Kbd'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+
 import { scrollToAnchorWhenReady } from './aiTabAnchors'
 import { searchSettingsItems, type SettingsSearchEntry } from './settingsSearchIndex'
 import { settingsTabLabelKey } from './settingsTabMeta'
@@ -37,18 +40,14 @@ export function SettingsSearchBar({
   }
 
   // ⌘F / Ctrl+F 劫持为设置页全局检索，避免原生页内查找遮挡结果面板。
-  React.useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
-        e.preventDefault()
-        inputRef.current?.focus()
-        inputRef.current?.select()
-        setOpen(true)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+  const focusSearch = React.useCallback((e: KeyboardEvent) => {
+    e.preventDefault()
+    inputRef.current?.focus()
+    inputRef.current?.select()
+    setOpen(true)
+    return true
   }, [])
+  useKeymapShortcut('settingsSearch', focusSearch)
 
   // 点击外部收起下拉结果。
   React.useEffect(() => {
@@ -144,15 +143,16 @@ export function SettingsSearchBar({
               setQuery('')
               inputRef.current?.focus()
             }}
-            aria-label={t('common.clear', { defaultValue: 'Clear' })}
+            aria-label={t('settings.clear')}
             className="rounded p-0.5 text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         ) : (
-          <kbd className="hidden sm:inline-flex shrink-0 items-center rounded border border-ink-border-soft bg-ink-2 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2">
-            {t('settings.search.shortcut')}
-          </kbd>
+          <Kbd
+            shortcut="settingsSearch"
+            className="hidden sm:inline-flex shrink-0 items-center rounded border border-ink-border-soft bg-ink-2 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2"
+          />
         )}
       </div>
 

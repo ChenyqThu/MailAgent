@@ -47,6 +47,7 @@ import {
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 import { SUPPORTED_LOCALES, type Locale } from '@shared/i18n'
 import { cn } from '@shared/lib/cn'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { Slider } from '@shared/components/ui/slider'
 import { Switch } from '@shared/components/ui/switch'
 import { useFeedbackStore } from '@shared/state/feedback'
@@ -263,6 +264,7 @@ function Stepper({
   canDec: boolean
   canInc: boolean
 }): React.ReactElement {
+  const { t } = useTranslation()
   const btn = cn(
     'relative inline-flex size-7 items-center justify-center rounded-md border border-ink-border-soft',
     // #16: 视觉保持 28px，伪元素把命中域扩到 40×40（28+12）；下方 gap 提到
@@ -281,7 +283,7 @@ function Stepper({
       <div className="inline-flex items-center gap-3 shrink-0">
         <button
           type="button"
-          aria-label="decrease"
+          aria-label={t('settings.general.stepper.decrease')}
           onClick={onDec}
           disabled={!canDec}
           className={btn}
@@ -293,7 +295,7 @@ function Stepper({
         </span>
         <button
           type="button"
-          aria-label="increase"
+          aria-label={t('settings.general.stepper.increase')}
           onClick={onInc}
           disabled={!canInc}
           className={btn}
@@ -583,7 +585,7 @@ export function GeneralTab(): React.ReactElement {
         <div className="tile rounded-[var(--r-card)] p-5 border border-ink-border-soft">
           <div
             role="radiogroup"
-            aria-label="accent"
+            aria-label={t('settings.accent', { defaultValue: '强调色' })}
             onKeyDown={makeRovingKeyDown(accentValues, accent, setAccent)}
             className="grid grid-cols-6 gap-x-2 gap-y-3 place-items-center mb-3"
           >
@@ -622,15 +624,11 @@ export function GeneralTab(): React.ReactElement {
       <section className="mb-[var(--settings-block-gap,1.75rem)]">
         <BlockHeader
           title={t('settings.general.language.title', { defaultValue: '语言' })}
-          meta={
-            <span className="inline-flex items-center gap-1">
-              <kbd>⌥G</kbd>
-            </span>
-          }
+          meta={<Kbd shortcut="toggleLocale" />}
         />
         <div
           role="radiogroup"
-          aria-label="locale"
+          aria-label={t('settings.general.language.title', { defaultValue: '语言' })}
           onKeyDown={makeRovingKeyDown(localeValues, currentLocale, handleLocaleChange)}
           className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
         >
@@ -655,17 +653,10 @@ export function GeneralTab(): React.ReactElement {
 
       {/* ── 3. Theme block ────────────────────────────────────────── */}
       <section className="mb-[var(--settings-block-gap,1.75rem)]">
-        <BlockHeader
-          title={t('settings.general.theme.title', { defaultValue: '主题' })}
-          meta={
-            <span className="inline-flex items-center gap-1">
-              <kbd>⌥L</kbd>
-            </span>
-          }
-        />
+        <BlockHeader title={t('settings.general.theme.title', { defaultValue: '主题' })} />
         <div
           role="radiogroup"
-          aria-label="theme"
+          aria-label={t('settings.general.theme.title', { defaultValue: '主题' })}
           onKeyDown={makeRovingKeyDown(themeValues, themeMode, setThemeMode)}
           className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
         >
@@ -690,7 +681,7 @@ export function GeneralTab(): React.ReactElement {
         />
         <div
           role="radiogroup"
-          aria-label="surface"
+          aria-label={t('settings.general.surface.title', { defaultValue: '界面材质' })}
           onKeyDown={makeRovingKeyDown(surfaceValues, surface, setSurface)}
           className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
         >
@@ -720,7 +711,7 @@ export function GeneralTab(): React.ReactElement {
         />
         <div
           role="radiogroup"
-          aria-label="glass mood"
+          aria-label={t('settings.general.glass.title', { defaultValue: '玻璃气质' })}
           onKeyDown={makeRovingKeyDown(glassMoodValues, glassMood, setGlassMood)}
           className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
         >
@@ -814,7 +805,7 @@ export function GeneralTab(): React.ReactElement {
           {/* radiogroup 只包字体选项 — 不把下面的 Stepper 混进 radiogroup (a11y, codex Low)。 */}
           <div
             role="radiogroup"
-            aria-label="body font"
+            aria-label={t('settings.general.bodyText.font.label')}
             onKeyDown={makeRovingKeyDown(bodyFontValues, bodyFont, setBodyFont)}
             className="divide-y divide-ink-border-soft"
           >

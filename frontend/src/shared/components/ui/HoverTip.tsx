@@ -14,11 +14,16 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { cn } from '@shared/lib/cn'
+import type { ShortcutId } from '@shared/keymap'
+
+import { Kbd } from './Kbd'
 
 type HoverTipSide = 'top' | 'bottom' | 'left' | 'right'
 
 interface HoverTipProps {
   text: string
+  /** Keymap id; its key is shown after the text in the platform's notation. */
+  shortcut?: ShortcutId
   /** Defaults to `top`. `top/bottom` for footers/headers; `left/right` for
    *  list-row icon buttons where stacking above would overlap the row's
    *  primary content (e.g. ChatSidebar's delete-confirm pair). */
@@ -108,6 +113,7 @@ const CHIP_CLASS = cn(
 
 export function HoverTip({
   text,
+  shortcut,
   side = 'top',
   className,
   portal = false,
@@ -126,6 +132,12 @@ export function HoverTip({
     setHover(true)
   }
   const hide = (): void => setHover(false)
+  const content = (
+    <>
+      {text}
+      {shortcut !== undefined && <Kbd shortcut={shortcut} className="ml-1.5 align-middle" />}
+    </>
+  )
 
   return (
     <span
@@ -151,13 +163,13 @@ export function HoverTip({
                 }}
                 className={CHIP_CLASS}
               >
-                {text}
+                {content}
               </span>,
               document.body
             )
           : !portal && (
               <span role="tooltip" className={cn('absolute z-50', SIDE_POSITION[side], CHIP_CLASS)}>
-                {text}
+                {content}
               </span>
             ))}
     </span>

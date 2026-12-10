@@ -10,7 +10,7 @@
 // ② 每条 hover 出 `⋯` → Snooze / 标记已处理；③ deep-link 从两型扩到六型（解析仍在
 // `navigation.ts` 单源，这里只负责「解析结果 → 落地动作」的那一跳）。
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -31,6 +31,7 @@ import { cn } from '@shared/lib/cn'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { navigateToReport } from '@shared/navigation/registry'
 import {
@@ -131,6 +132,7 @@ const SNOOZE_LABEL_KEY: Record<SnoozePreset, string> = {
 function NotificationRow({
   item,
   nowMs,
+  first = false,
   history = false,
   menuOpen,
   onMenuOpenChange,
@@ -143,6 +145,8 @@ function NotificationRow({
   /** 由面板统一注入的「此刻」（见 NotificationPanel 里 nowMs 的取法）—— 逐行各读一次
    *  `Date.now()` 会让同一屏的相对时间基准不一致，也过不了 react-hooks/purity。 */
   nowMs: number
+  /** 列表第一条：面板打开时焦点落在它上面。 */
+  first?: boolean
   /** 历史（已处理）视图：行是终态，既没有可做的动作也没有未读态，时间读处理时刻。 */
   history?: boolean
   menuOpen: boolean
@@ -194,6 +198,7 @@ function NotificationRow({
 
   return (
     <div
+      data-notification-row
       className={cn(
         'group relative flex items-start gap-2.5 px-4 py-2.5',
         'border-b border-[var(--hairline)] last:border-b-0',
@@ -204,6 +209,7 @@ function NotificationRow({
       <div className="flex min-w-0 flex-1 flex-col">
         <button
           type="button"
+          data-autofocus={first || undefined}
           onClick={() => onActivate(item)}
           className="flex min-w-0 w-full gap-2.5 text-left"
         >
@@ -333,6 +339,15 @@ function NotificationRow({
   )
 }
 
+function rowElements(list: HTMLElement | null): HTMLElement[] {
+  return Array.from(list?.querySelectorAll<HTMLElement>('[data-notification-row]') ?? [])
+}
+
+/** 焦点落在行的主按钮上（⏎ 打开）；行尾的「更多」用 Tab 到达。 */
+function focusRow(row: HTMLElement | undefined): void {
+  row?.querySelector('button')?.focus()
+}
+
 export function NotificationPanel({ onClose }: { onClose(): void }): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -384,6 +399,28 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
     () => groupByDay(items, nowMs, history ? historyTimeOf : undefined),
     [items, nowMs, history]
   )
+
+  useKeymapPresence(['notificationsDown', 'notificationsUp'])
+  const listRef = useRef<HTMLDivElement>(null)
+  const lastRowRef = useRef(0)
+  const onListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    // 行菜单 portal 在 body 上，它的方向键会沿 React 树冒泡到这里。
+    if (!(e.target instanceof Node) || !listRef.current?.contains(e.target)) return
+    e.preventDefault()
+    const rows = rowElements(listRef.current)
+    const current = rows.findIndex((row) => row.contains(e.target as Node))
+    focusRow(rows[current + (e.key === 'ArrowDown' ? 1 : current < 0 ? 1 : -1)])
+  }
+  // 有焦点的那一行被处理掉、或面板打开后列表才加载出来时，焦点会掉到 body 或停在列表容器
+  // 上：接到原位置的那一行，列表空了就留在容器里，Esc / Tab 才继续有效。
+  useEffect(() => {
+    const active = document.activeElement
+    if (active !== document.body && active !== listRef.current) return
+    const rows = rowElements(listRef.current)
+    if (rows.length > 0) focusRow(rows[Math.min(lastRowRef.current, rows.length - 1)])
+    else listRef.current?.focus()
+  }, [items])
 
   const activate = (item: NotificationItem): void => {
     // 历史视图是只读的：不回写 readAt（已处理行不进任何徽标口径，标它没有消费点），
@@ -540,73 +577,86 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
         />
       </div>
 
-      {list.isPending ? (
-        <NotificationListSkeleton />
-      ) : list.isError ? (
-        <div className="px-4 py-8 text-center text-meta text-ink-fg-3">
-          {t('notifications.error')}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="min-h-[180px] flex flex-col items-center justify-center gap-2.5 p-6">
-          <div className="w-11 h-11 rounded-full bg-ink-3 border border-[var(--hairline)] text-ink-fg-3 flex items-center justify-center">
-            <Bell size={20} strokeWidth={1.75} />
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        data-autofocus={items.length === 0 || undefined}
+        onKeyDown={onListKeyDown}
+        onFocus={(e) => {
+          const index = rowElements(listRef.current).findIndex((row) => row.contains(e.target))
+          if (index >= 0) lastRowRef.current = index
+        }}
+        className="max-h-[420px] overflow-y-auto focus:outline-none"
+      >
+        {list.isPending ? (
+          <NotificationListSkeleton />
+        ) : list.isError ? (
+          <div className="px-4 py-8 text-center text-meta text-ink-fg-3">
+            {t('notifications.error')}
           </div>
-          <div className="flex flex-col items-center gap-[3px]">
-            <div className="text-aux text-ink-fg-1">
-              {t(history ? 'notifications.history.empty.title' : 'notifications.empty.title')}
+        ) : items.length === 0 ? (
+          <div className="min-h-[180px] flex flex-col items-center justify-center gap-2.5 p-6">
+            <div className="w-11 h-11 rounded-full bg-ink-3 border border-[var(--hairline)] text-ink-fg-3 flex items-center justify-center">
+              <Bell size={20} strokeWidth={1.75} />
             </div>
-            <div className="text-meta text-ink-fg-3">
-              {t(history ? 'notifications.history.empty.hint' : 'notifications.empty.hint')}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="max-h-[420px] overflow-y-auto">
-          {groups.map((group, i) => (
-            <div
-              key={`${group.bucket}-${i}`}
-              className={cn(i > 0 && 'border-t border-[var(--hairline)]')}
-            >
-              <div
-                className={cn(
-                  'px-4 pb-0.5 text-micro font-mono uppercase tracking-wider text-ink-fg-3',
-                  i === 0 ? 'pt-2' : 'pt-1.5'
-                )}
-              >
-                {t(`notifications.group.${group.bucket}`)}
+            <div className="flex flex-col items-center gap-[3px]">
+              <div className="text-aux text-ink-fg-1">
+                {t(history ? 'notifications.history.empty.title' : 'notifications.empty.title')}
               </div>
-              {group.items.map((item) => (
-                <NotificationRow
-                  key={item.id}
-                  item={item}
-                  nowMs={nowMs}
-                  history={history}
-                  menuOpen={menuOpenId === item.id}
-                  onMenuOpenChange={setMenuOpenId}
-                  onActivate={activate}
-                  onAction={(target, act): void => {
-                    if (!history && target.readAt == null) markRead.mutate(target.id)
-                    if (act.id !== 'snooze_1h') onClose()
-                    executeNotificationAction(act, {
-                      navigate,
-                      onSnooze1h: () =>
-                        snooze.mutate({ id: target.id, untilMs: Date.now() + 3_600_000 })
-                    })
-                  }}
-                  onSnooze={(target, preset) => {
-                    setMenuOpenId(null)
-                    snooze.mutate({ id: target.id, untilMs: snoozeUntilMs(preset, Date.now()) })
-                  }}
-                  onResolve={(target) => {
-                    setMenuOpenId(null)
-                    resolve.mutate(target.id)
-                  }}
-                />
-              ))}
+              <div className="text-meta text-ink-fg-3">
+                {t(history ? 'notifications.history.empty.hint' : 'notifications.empty.hint')}
+              </div>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        ) : (
+          <>
+            {groups.map((group, i) => (
+              <div
+                key={`${group.bucket}-${i}`}
+                className={cn(i > 0 && 'border-t border-[var(--hairline)]')}
+              >
+                <div
+                  className={cn(
+                    'px-4 pb-0.5 text-micro font-mono uppercase tracking-wider text-ink-fg-3',
+                    i === 0 ? 'pt-2' : 'pt-1.5'
+                  )}
+                >
+                  {t(`notifications.group.${group.bucket}`)}
+                </div>
+                {group.items.map((item) => (
+                  <NotificationRow
+                    key={item.id}
+                    item={item}
+                    nowMs={nowMs}
+                    first={item === groups[0]?.items[0]}
+                    history={history}
+                    menuOpen={menuOpenId === item.id}
+                    onMenuOpenChange={setMenuOpenId}
+                    onActivate={activate}
+                    onAction={(target, act): void => {
+                      if (!history && target.readAt == null) markRead.mutate(target.id)
+                      if (act.id !== 'snooze_1h') onClose()
+                      executeNotificationAction(act, {
+                        navigate,
+                        onSnooze1h: () =>
+                          snooze.mutate({ id: target.id, untilMs: Date.now() + 3_600_000 })
+                      })
+                    }}
+                    onSnooze={(target, preset) => {
+                      setMenuOpenId(null)
+                      snooze.mutate({ id: target.id, untilMs: snoozeUntilMs(preset, Date.now()) })
+                    }}
+                    onResolve={(target) => {
+                      setMenuOpenId(null)
+                      resolve.mutate(target.id)
+                    }}
+                  />
+                ))}
+              </div>
+            ))}
+          </>
+        )}
+      </div>
     </>
   )
 }

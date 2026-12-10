@@ -20,15 +20,18 @@
 // `useAnchoredPopover`（`.theme-popover` 写死的 right:12px 只对贴着视口右缘的按钮成立；铃铛
 // 不在那个位置——dogfood 轮4 起整簇在顶栏左段——不按触发器实测会整整偏出一个面板宽）。
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Bell } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR } from '@shared/lib/gsap'
 import { useAnchoredPopover } from '@shared/hooks/useAnchoredPopover'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 
 import { NotificationPanel } from './NotificationPanel'
 import { useNotificationUnreadCount } from './hooks'
@@ -65,6 +68,19 @@ export function NotificationBellBadge(): React.ReactElement {
     enterDuration: DUR.base
   })
   const placement = useAnchoredPopover(triggerRef, scopeRef, shouldRender)
+  // 行菜单（Popmenu portal 档）不在浮层 DOM 里，它的 Tab 归自己管。
+  const { handleTab } = useFocusTrap({
+    open,
+    containerRef: scopeRef,
+    fallbackRef: scopeRef,
+    ignoreOutsideTargets: true
+  })
+  const toggleOpen = useCallback((evt: KeyboardEvent) => {
+    evt.preventDefault()
+    setOpen((o) => !o)
+    return true
+  }, [])
+  useKeymapShortcut('notifications', toggleOpen)
 
   const unreadQuery = useNotificationUnreadCount()
   // 未加载 / 请求失败 → unread 为 null（不是 0）：下面据此不渲染计数点。
@@ -119,7 +135,7 @@ export function NotificationBellBadge(): React.ReactElement {
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        title={label}
+        title={shortcutHint(label, 'notifications')}
         aria-live="polite"
         aria-label={label}
         aria-haspopup="dialog"
@@ -194,8 +210,16 @@ export function NotificationBellBadge(): React.ReactElement {
             <div
               ref={scopeRef}
               role="dialog"
+              aria-modal="true"
               aria-label={t('notifications.title')}
-              className="theme-popover glass-pop flex flex-col"
+              tabIndex={-1}
+              onKeyDown={(e) => {
+                if (handleTab(e)) return
+                // 焦点在浮层里时，单键快捷键不该落到后面的页面上（E 会把背后那封邮件标记
+                // 完成）。Esc 要放行给上面的 document 监听。
+                if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation()
+              }}
+              className="theme-popover glass-pop flex flex-col focus:outline-none"
               style={
                 {
                   width: 380,

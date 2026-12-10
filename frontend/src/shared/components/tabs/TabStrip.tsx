@@ -53,6 +53,7 @@ import { Globe, Pin } from 'lucide-react'
 
 import { PlusIcon, SearchIcon, XIcon } from '@shared/components/icons'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { NAV_DOMAINS } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { openSearchTab } from '@shared/state/tab-commands'
@@ -394,7 +395,7 @@ export function TabStrip(): React.ReactElement {
           type="button"
           className="tstrip-plus"
           style={NO_DRAG}
-          title={t('tabs.newTab')}
+          title={shortcutHint(t('tabs.newTab'), 'tabNew')}
           aria-label={t('tabs.newTab')}
           onClick={openSearchTab}
         >
@@ -518,7 +519,7 @@ function ObjectTab({
         type="button"
         className="ttab-close"
         aria-label={t('tabs.close')}
-        title={t('tabs.close')}
+        title={shortcutHint(t('tabs.close'), 'tabClose')}
         style={NO_DRAG}
         tabIndex={closing ? -1 : 0}
         onClick={(e) => {

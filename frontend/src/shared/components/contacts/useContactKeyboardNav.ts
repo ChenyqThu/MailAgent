@@ -3,6 +3,8 @@
 
 import { useEffect } from 'react'
 
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
@@ -16,6 +18,7 @@ export function useContactKeyboardNav(
   selectedId: number | null,
   onSelect: (id: number) => void
 ): void {
+  useKeymapPresence(['contactsNavDown', 'contactsNavUp'])
   useEffect(() => {
     function onKeyDown(evt: KeyboardEvent): void {
       if (evt.metaKey || evt.ctrlKey || evt.altKey) return

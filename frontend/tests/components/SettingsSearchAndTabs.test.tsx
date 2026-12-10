@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const { navigateMock } = vi.hoisted(() => ({
   navigateMock: vi.fn()
@@ -85,7 +85,7 @@ describe('Phase 2 — Global settings search index & bar', () => {
       render(<SettingsSearchBar includeMatters={false} />)
       const input = screen.getByRole('combobox') as HTMLInputElement
 
-      fireEvent.keyDown(window, { key: 'f', metaKey: true })
+      fireEvent.keyDown(document.body, { key: 'f', metaKey: true })
       expect(document.activeElement).toBe(input)
 
       fireEvent.change(input, { target: { value: 'Cloudflare' } })
@@ -112,13 +112,15 @@ describe('Phase 2 — ConnectorsTab section switcher', () => {
   })
 
   test('renders ConnectorsConsolePage by default and switches to McpServiceTab', () => {
-    const { rerender } = render(<ConnectorsTab />)
+    const onSectionChange = vi.fn()
+    const { rerender } = render(<ConnectorsTab onSectionChange={onSectionChange} />)
 
     expect(screen.getByTestId('connectors-console-mock')).toBeTruthy()
     expect(screen.queryByTestId('mcp-service-mock')).toBeNull()
 
     const mcpTab = screen.getByRole('tab', { name: i18n.t('settings.connectorsTab.mcp') })
-    fireEvent.click(mcpTab)
+    fireEvent.mouseDown(mcpTab)
+    expect(onSectionChange).toHaveBeenCalledWith('mcp')
 
     expect(screen.getByTestId('mcp-service-mock')).toBeTruthy()
     expect(document.getElementById('settings-connectors-mcp')).not.toBeNull()
@@ -129,5 +131,15 @@ describe('Phase 2 — ConnectorsTab section switcher', () => {
 
     rerender(<ConnectorsTab initialSection="connectors" />)
     expect(screen.getByTestId('connectors-console-mock')).toBeTruthy()
+  })
+
+  test('arrow keys move between the section tabs', async () => {
+    render(<ConnectorsTab />)
+    const connectors = screen.getByRole('tab', {
+      name: i18n.t('settings.connectorsTab.connectors')
+    })
+    act(() => connectors.focus())
+    fireEvent.keyDown(connectors, { key: 'ArrowRight' })
+    await waitFor(() => expect(screen.getByTestId('mcp-service-mock')).toBeTruthy())
   })
 })

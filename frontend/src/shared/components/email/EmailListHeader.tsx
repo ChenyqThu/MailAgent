@@ -39,7 +39,8 @@ import {
 import { useBatch } from '@shared/state/batch'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { useShortcut } from '@shared/hooks/useShortcut'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useSyncedFolderTree } from '@shared/hooks/useSyncedFolderTree'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { MAIL_VIEW_ENTRIES, useSelectMailbox } from '@shared/hooks/useSelectMailbox'
@@ -284,9 +285,9 @@ export function EmailListHeader({
     toggleBool('hasAttach')
     return true
   }, [toggleBool])
-  useShortcut('shift+cmd+o', kbUnread)
-  useShortcut('alt+cmd+o', kbFlagged)
-  useShortcut('shift+cmd+a', kbAttach)
+  useKeymapShortcut('filterUnread', kbUnread)
+  useKeymapShortcut('filterFlagged', kbFlagged)
+  useKeymapShortcut('filterHasAttach', kbAttach)
 
   const priCount = selectedPriorities.size
   const catCount = selectedCategories.size
@@ -300,7 +301,7 @@ export function EmailListHeader({
       label: t('emailList.filter.unread'),
       checked: unread,
       count: counts.unread,
-      shortcut: '⇧⌘O',
+      shortcut: shortcutDisplay('filterUnread'),
       onToggle: () => toggleBool('unread')
     },
     {
@@ -320,7 +321,7 @@ export function EmailListHeader({
           label: t('emailList.filter.flagged'),
           checked: flagMark === 'flagged',
           count: counts.flagged,
-          shortcut: '⌥⌘O',
+          shortcut: shortcutDisplay('filterFlagged'),
           onSelect: () => toggleFlagMark('flagged')
         },
         {
@@ -348,7 +349,7 @@ export function EmailListHeader({
       label: t('list.filter.hasAttach'),
       checked: hasAttach,
       count: counts.hasAttach,
-      shortcut: '⇧⌘A',
+      shortcut: shortcutDisplay('filterHasAttach'),
       onToggle: () => toggleBool('hasAttach')
     },
     {

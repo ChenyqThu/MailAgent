@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 
 import type { FolderInfo, FolderTreeNode } from '@shared/api/types'
+import { Popmenu } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
 
 // 大文件夹阈值 — 超过则展示「较大」徽标 + 首次同步较慢提示 (照 mockup ① · §4)。
@@ -95,6 +96,7 @@ function InlineEditRow({
   onSubmit: () => void
   onCancel: () => void
 }): React.ReactElement {
+  const { t } = useTranslation()
   const indentPx = depth * 22
   // inline 编辑刚由用户主动触发 → mount 时聚焦 + 全选 (ref+effect, 不用 autoFocus
   // 属性以满足 jsx-a11y 与 React 受控聚焦时机)。
@@ -131,6 +133,8 @@ function InlineEditRow({
         type="button"
         onClick={onSubmit}
         disabled={busy || value.trim() === ''}
+        aria-label={t('common.save')}
+        title={t('common.save')}
         className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded text-ok hover:bg-ink-3 transition-colors duration-fast disabled:opacity-40 disabled:pointer-events-none"
       >
         {busy ? (
@@ -143,6 +147,8 @@ function InlineEditRow({
         type="button"
         onClick={onCancel}
         disabled={busy}
+        aria-label={t('common.cancel')}
+        title={t('common.cancel')}
         className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast disabled:opacity-40"
       >
         <X size={14} strokeWidth={2} />
@@ -175,6 +181,7 @@ export function FolderRow({
   const isCreatingHere =
     manage.edit?.mode === 'create' && manage.edit.parentImapName === node.imap_name
   const menuOpen = manage.menuFor === node.imap_name
+  const menuTriggerRef = React.useRef<HTMLButtonElement>(null)
 
   // 重命名态: 整行替换为 inline 输入 (预填当前名)。
   if (isRenaming && manage.edit) {
@@ -301,8 +308,9 @@ export function FolderRow({
           </span>
         ) : null}
 
-        {/* ⋯ 管理菜单 (P4) — hover 显 (菜单打开时常驻); 系统文件夹禁用 + tooltip。 */}
+        {/* ⋯ 管理菜单 (P4) — hover / 键盘聚焦时显 (菜单打开时常驻); 系统文件夹禁用 + tooltip。 */}
         <button
+          ref={menuTriggerRef}
           type="button"
           aria-label={t('settings.folder.picker.manage.menuLabel', { defaultValue: '管理文件夹' })}
           aria-haspopup="menu"
@@ -322,48 +330,54 @@ export function FolderRow({
               ? 'opacity-40 cursor-not-allowed text-ink-fg-3'
               : cn(
                   'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg',
-                  menuOpen ? 'bg-ink-4 text-ink-fg' : 'opacity-0 group-hover/frow:opacity-100'
+                  menuOpen
+                    ? 'bg-ink-4 text-ink-fg'
+                    : 'opacity-0 group-hover/frow:opacity-100 focus-visible:opacity-100'
                 )
           )}
         >
           <MoreHorizontal size={15} strokeWidth={2} />
         </button>
 
-        {/* 菜单 popup — 仅自定义文件夹。新建子文件夹 / 重命名 / 删除。 */}
-        {menuOpen && !node.is_system ? (
-          <div
-            role="menu"
-            className="absolute right-2 top-9 z-20 min-w-40 py-1 rounded-md border border-ink-border bg-ink-1 shadow-md"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => manage.onStartCreate(node.imap_name)}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 text-meta text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast"
-            >
-              <FolderPlus size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-2" />
-              {t('settings.folder.picker.manage.newChild', { defaultValue: '新建子文件夹' })}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => manage.onStartRename(node)}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 text-meta text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast"
-            >
-              <Pencil size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-2" />
-              {t('settings.folder.picker.manage.rename', { defaultValue: '重命名' })}
-            </button>
-            <div className="my-1 h-px bg-ink-border-soft" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => manage.onRequestDelete(node)}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 text-meta text-fail hover:bg-fail/10 transition-colors duration-fast"
-            >
-              <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
-              {t('settings.folder.picker.manage.delete', { defaultValue: '删除' })}
-            </button>
-          </div>
+        {!node.is_system ? (
+          <Popmenu
+            open={menuOpen}
+            onClose={() => manage.onOpenMenu(null)}
+            ariaLabel={t('settings.folder.picker.manage.menuLabel', {
+              defaultValue: '管理文件夹'
+            })}
+            items={[
+              {
+                kind: 'action',
+                id: 'newChild',
+                label: t('settings.folder.picker.manage.newChild', {
+                  defaultValue: '新建子文件夹'
+                }),
+                icon: <FolderPlus size={14} strokeWidth={1.75} />,
+                onSelect: () => manage.onStartCreate(node.imap_name)
+              },
+              {
+                kind: 'action',
+                id: 'rename',
+                label: t('settings.folder.picker.manage.rename', { defaultValue: '重命名' }),
+                icon: <Pencil size={14} strokeWidth={1.75} />,
+                onSelect: () => manage.onStartRename(node)
+              },
+              { kind: 'separator', id: 'sep' },
+              {
+                kind: 'action',
+                id: 'delete',
+                label: t('settings.folder.picker.manage.delete', { defaultValue: '删除' }),
+                icon: <Trash2 size={14} strokeWidth={1.75} />,
+                tone: 'danger',
+                onSelect: () => manage.onRequestDelete(node)
+              }
+            ]}
+            triggerRef={menuTriggerRef}
+            portal
+            align="end"
+            width={200}
+          />
         ) : null}
       </div>
 

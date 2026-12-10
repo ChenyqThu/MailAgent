@@ -41,6 +41,7 @@ import { useLibraryApi } from '@shared/components/library/hooks'
 import { useProgressiveLibrarySearch } from '@shared/components/library/useProgressiveLibrarySearch'
 import { useMattersApi, useMattersEnabled } from '@shared/components/matters/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useProgressiveEmailSearch } from '@shared/hooks/useProgressiveEmailSearch'
@@ -446,9 +447,10 @@ export function SearchTabPage(): React.ReactElement {
               aria-label={t('tabs.searchTitle')}
               className="min-w-0 flex-1 bg-transparent text-[15px] text-ink-fg outline-none placeholder:text-ink-fg-2"
             />
-            <kbd className="flex h-[22px] shrink-0 items-center rounded-[5px] border border-ink-border px-1.5 font-mono text-micro text-ink-fg-2">
-              ⌘K
-            </kbd>
+            <Kbd
+              shortcut="commandPalette"
+              className="flex h-[22px] shrink-0 items-center rounded-[5px] border border-ink-border px-1.5 font-mono text-micro text-ink-fg-2"
+            />
           </div>
 
           <div className="mt-3 flex justify-center gap-2">

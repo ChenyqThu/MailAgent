@@ -16,6 +16,7 @@
 
 import { useEffect } from 'react'
 
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import type { CalendarView } from '@shared/router-instance'
 
 interface ShortcutOpts {
@@ -39,6 +40,23 @@ interface ShortcutOpts {
 export function useCalendarShortcuts(opts: ShortcutOpts): void {
   const { onView, onToday, onPrev, onNext, onSync, onHelp, onEsc } = opts
   const { onNew, onNextEvent, onPrevEvent, onOpenSelected } = opts
+
+  useKeymapPresence([
+    'calViewDay',
+    'calViewWeek',
+    'calViewMonth',
+    'calViewAgenda',
+    'calViewRecurring',
+    'calPrevNext',
+    'calToday',
+    'calSync',
+    'calNewEvent',
+    'calNextEvent',
+    'calPrevEvent',
+    'calOpenSelected',
+    'calClose',
+    'calHelp'
+  ])
 
   useEffect(() => {
     let gPressed = false

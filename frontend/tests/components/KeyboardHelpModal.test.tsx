@@ -4,12 +4,14 @@
 // list and respects open/close state from the zustand store.
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { I18nextProvider } from 'react-i18next'
 
 import i18n from '../../src/shared/i18n'
 import { KeyboardHelpModal } from '../../src/shared/components/keyboard/KeyboardHelpModal'
+import { useKeymapShortcut } from '../../src/shared/hooks/useKeymapShortcut'
+import { SHORTCUTS } from '../../src/shared/keymap'
 import { closeKeyboardHelp, openKeyboardHelp } from '../../src/shared/state/keyboard-help'
 
 function renderModal(): ReturnType<typeof render> {
@@ -48,13 +50,61 @@ describe('KeyboardHelpModal', () => {
     expect(screen.getAllByText('K').length).toBeGreaterThan(0)
   })
 
-  test('marks unwired bindings with the "soon" pill', () => {
+  test('lists only bindings that have a handler', () => {
     openKeyboardHelp()
     renderModal()
-    // The pill copy comes from i18n; `shortcutHelp.soon` resolves to "soon"
-    // in en-US or "即将上线" in zh-CN. We accept either.
-    const pills = screen.queryAllByText(/^(soon|即将上线)$/)
-    expect(pills.length).toBeGreaterThan(0)
+    for (const id of ['inspectorToggle', 'mattersNavDown', 'settingsSearch', 'notifications']) {
+      expect(screen.getAllByText(i18n.t(`shortcutHelp.binding.${id}`)).length, id).toBeGreaterThan(
+        0
+      )
+    }
+    for (const def of SHORTCUTS.filter((s) => !s.wired && s.scope === 'compose')) {
+      expect(screen.queryByText(i18n.t(def.labelKey)), def.id).toBeNull()
+    }
+  })
+
+  test('focuses the filter, narrows by label or key, and resets when reopened', () => {
+    openKeyboardHelp()
+    renderModal()
+    const filter = screen.getByRole('textbox')
+    expect(document.activeElement).toBe(filter)
+
+    fireEvent.change(filter, { target: { value: '⌘K' } })
+    expect(screen.getByText(i18n.t('shortcutHelp.binding.commandPalette'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('shortcutHelp.binding.settings'))).toBeNull()
+
+    fireEvent.change(filter, { target: { value: 'zzz' } })
+    expect(screen.getByRole('status').textContent).toBe(i18n.t('shortcutHelp.noMatch'))
+
+    act(() => closeKeyboardHelp())
+    act(() => openKeyboardHelp())
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('')
+  })
+
+  test('puts the scopes that are live on the current page first', () => {
+    function MattersPage(): null {
+      useKeymapShortcut('mattersNavDown', () => {})
+      return null
+    }
+    render(<MattersPage />)
+    openKeyboardHelp()
+    renderModal()
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings.slice(0, 2)).toEqual([
+      i18n.t('shortcutHelp.scope.matters'),
+      i18n.t('shortcutHelp.scope.global')
+    ])
+  })
+
+  test('gives focus back to where it was on close', () => {
+    render(<button type="button">row</button>)
+    const row = screen.getByRole('button', { name: 'row' })
+    row.focus()
+    renderModal()
+    act(() => openKeyboardHelp())
+    expect(document.activeElement).toBe(screen.getByRole('textbox'))
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+    expect(document.activeElement).toBe(row)
   })
 
   // 08-27 标签工作区 P2 — 四条标签绑定必须出现在帮助面板里。面板按 keymap 目录

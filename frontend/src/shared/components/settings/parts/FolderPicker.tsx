@@ -279,10 +279,6 @@ export function FolderPicker(): React.ReactElement {
 
   return (
     <div className="relative rounded-lg border border-ink-border-soft overflow-visible">
-      {folderManage.menuFor !== null ? (
-        <div className="fixed inset-0 z-10" aria-hidden="true" onClick={folderManage.dismissMenu} />
-      ) : null}
-
       <div className="flex items-center gap-2.5 px-3 py-2 border-b border-ink-border-soft">
         <button
           type="button"

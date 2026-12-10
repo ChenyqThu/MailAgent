@@ -322,3 +322,53 @@ describe('NotificationBellBadge — 外部点击与失焦关闭', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('NotificationBellBadge — 键盘', () => {
+  const pressToggle = (): void => {
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'N',
+      metaKey: true,
+      shiftKey: true
+    })
+  }
+
+  test('⇧⌘N 打开，焦点进浮层；关掉后回到原来的位置', () => {
+    renderWith(counts(1, 0))
+    render(<button type="button">mail row</button>)
+    const row = screen.getByRole('button', { name: 'mail row' })
+    row.focus()
+
+    pressToggle()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(row)
+
+    pressToggle()
+    pressToggle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  test('浮层里的单键不落到后面的页面，带 ⌘ 的组合键照常', () => {
+    const button = renderWith(counts(1, 0))
+    fireEvent.click(button)
+    const behind = vi.fn()
+    document.addEventListener('keydown', behind)
+    try {
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'e' })
+      expect(behind).not.toHaveBeenCalled()
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'k', metaKey: true })
+      expect(behind).toHaveBeenCalledTimes(1)
+    } finally {
+      document.removeEventListener('keydown', behind)
+    }
+  })
+
+  test('悬停提示带上快捷键，读屏名称不带', () => {
+    const button = renderWith(counts(0, 0))
+    expect(button.title).toMatch(/ · ⇧⌘N$/)
+    expect(button.getAttribute('aria-label')).not.toContain('⌘')
+  })
+})

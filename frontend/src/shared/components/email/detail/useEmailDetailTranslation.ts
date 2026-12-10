@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { useShortcut } from '@shared/hooks/useShortcut'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import type { TranslateBatchResult, TranslationSegment } from '@shared/api/types'
 import type { TranslateStatus } from '../EmailToolbar'
@@ -196,7 +196,7 @@ export function useEmailDetailTranslation({
   }, [activeKey])
 
   // ⌥T toggle. `useShortcut` short-circuits in editable contexts so typing "t" doesn't fire.
-  useShortcut('alt+t', toggleTranslation)
+  useKeymapShortcut('translate', toggleTranslation)
 
   const showTranslation = activeKey ? Boolean(showByKey[activeKey]) : false
   const translateError = activeKey ? errorByKey[activeKey] ?? null : null

@@ -21,6 +21,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import type { EmailFlagOpts, EnrichedEmailMeta } from '@shared/api/types'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastError } from '@shared/state/toast'
 import { errorMessage } from '@shared/lib/ipcErrors'
@@ -38,6 +39,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 export function useInboxActionShortcuts(): void {
   const queryClient = useQueryClient()
   const mailApi = useMailApi()
+  useKeymapPresence(['toggleFlag', 'toggleRead', 'markDone'])
 
   useEffect(() => {
     function findActive(): EnrichedEmailMeta | null {

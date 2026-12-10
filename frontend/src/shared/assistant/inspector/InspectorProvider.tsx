@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 
 import type { ContextUsageView } from '@shared/assistant/components/contextUsage.lib'
-import { useShortcut } from '@shared/hooks/useShortcut'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import {
   EMPTY_WORKSPACE_SNAPSHOT,
   type SessionWorkspaceSnapshot
@@ -93,7 +93,7 @@ export function InspectorProvider({
     setSnapshot(next)
   }, [])
 
-  useShortcut('cmd+.', toggle, { enabled: shortcutEnabled })
+  useKeymapShortcut('inspectorToggle', toggle, { enabled: shortcutEnabled })
 
   const value = useMemo<SessionInspectorContextValue>(
     () => ({

@@ -8,14 +8,17 @@
 // the backdrop closes. Tab cycles within the modal via the same
 // querySelectorAll focus-trap pattern as ResyncConfirmDialog.
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Keyboard, X } from 'lucide-react'
 
+import { Kbd } from '@shared/components/ui/Kbd'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { liveShortcutScopes } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
+import { formatShortcut } from '@shared/lib/formatShortcut'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { SCOPE_ORDER, type ShortcutDef, type ShortcutScope, groupByScope } from '@shared/keymap'
 import { closeKeyboardHelp, useKeyboardHelp } from '@shared/state/keyboard-help'
@@ -24,28 +27,14 @@ function ShortcutRow({ def }: { def: ShortcutDef }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <li className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-ink-3">
-      <span className="text-aux text-ink-fg-1 flex items-center gap-2">
-        {t(def.labelKey)}
-        {!def.wired && (
-          <span
-            className={cn(
-              'text-micro font-mono uppercase px-1.5 py-0.5 rounded',
-              'text-warn bg-warn/10 border border-warn/30'
-            )}
-            title={t('shortcutHelp.soonHint')}
-          >
-            {t('shortcutHelp.soon')}
-          </span>
-        )}
-      </span>
-      <kbd
+      <span className="text-aux text-ink-fg-1">{t(def.labelKey)}</span>
+      <Kbd
+        keys={def.display}
         className={cn(
           'text-meta font-mono tabular-nums px-2 py-0.5 rounded',
           'bg-ink-3 border border-ink-border text-ink-fg'
         )}
-      >
-        {def.display}
-      </kbd>
+      />
     </li>
   )
 }
@@ -56,9 +45,8 @@ function ScopeSection({
 }: {
   scope: ShortcutScope
   bindings: ShortcutDef[]
-}): React.ReactElement | null {
+}): React.ReactElement {
   const { t } = useTranslation()
-  if (bindings.length === 0) return null
   return (
     <section className="space-y-1">
       <h3
@@ -81,6 +69,71 @@ function ScopeSection({
   )
 }
 
+/** 当前页面有快捷键在场的作用域排最前，其次全局，再是其余。 */
+function orderedScopes(): ShortcutScope[] {
+  const live = liveShortcutScopes()
+  const rank = (scope: ShortcutScope): number => (live.has(scope) ? 0 : scope === 'global' ? 1 : 2)
+  return (
+    SCOPE_ORDER
+      // Windows 日历整体出范围（2026-08-13 拍板）→ 帮助面板不列日历快捷键
+      // （其注册在 CalendarLayout, win 上本就不可达, 列出来只会误导）。
+      .filter((scope) => scope !== 'calendar' || calendarUiEnabled(detectUiPlatform()))
+      .sort((a, b) => rank(a) - rank(b))
+  )
+}
+
+/** 筛选框和清单。单独成组件，弹窗每次打开都从空筛选开始。 */
+function ShortcutList(): React.ReactElement {
+  const { t } = useTranslation()
+  const [query, setQuery] = useState('')
+  // 打开那一刻定序：面板开着的时候清单不该自己换位置。
+  const [scopes] = useState(orderedScopes)
+
+  const q = query.trim().toLowerCase()
+  const grouped = groupByScope()
+  const sections = scopes
+    .map((scope) => ({
+      scope,
+      bindings: grouped[scope].filter(
+        (def) =>
+          def.wired &&
+          [t(def.labelKey), t(`shortcutHelp.scope.${scope}`), formatShortcut(def.display)].some(
+            (text) => text.toLowerCase().includes(q)
+          )
+      )
+    }))
+    .filter((section) => section.bindings.length > 0)
+
+  return (
+    <>
+      <div className="px-3 pt-3">
+        <input
+          type="text"
+          data-autofocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('shortcutHelp.filterPlaceholder')}
+          aria-label={t('shortcutHelp.filterPlaceholder')}
+          className={cn(
+            'w-full rounded-md border border-ink-border-soft bg-ink-1 px-2.5 py-1.5 text-aux text-ink-fg',
+            'placeholder:text-ink-fg-3 outline-none focus:border-coral'
+          )}
+        />
+      </div>
+      <div className="flex-1 overflow-y-auto scrollbar-thin px-3 py-2 space-y-3">
+        {sections.map(({ scope, bindings }) => (
+          <ScopeSection key={scope} scope={scope} bindings={bindings} />
+        ))}
+        {sections.length === 0 && (
+          <p role="status" className="px-2 py-6 text-center text-aux text-ink-fg-2">
+            {t('shortcutHelp.noMatch')}
+          </p>
+        )}
+      </div>
+    </>
+  )
+}
+
 export function KeyboardHelpModal(): React.ReactElement | null {
   const { t } = useTranslation()
   const open = useKeyboardHelp((s) => s.open)
@@ -96,7 +149,8 @@ export function KeyboardHelpModal(): React.ReactElement | null {
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === 'Escape') {
+      // 输入法组字时的 Esc 是取消候选，不关面板。
+      if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
         e.preventDefault()
         e.stopPropagation()
         closeKeyboardHelp()
@@ -108,8 +162,6 @@ export function KeyboardHelpModal(): React.ReactElement | null {
   )
 
   if (!shouldRender) return null
-
-  const grouped = groupByScope()
 
   return createPortal(
     <div
@@ -152,15 +204,7 @@ export function KeyboardHelpModal(): React.ReactElement | null {
             <X size={14} strokeWidth={2} />
           </button>
         </header>
-        <div className="flex-1 overflow-y-auto scrollbar-thin px-3 py-2 space-y-3">
-          {/* Windows 日历整体出范围（2026-08-13 拍板）→ 帮助面板不列日历快捷键
-              （其注册在 CalendarLayout, win 上本就不可达, 列出来只会误导）。 */}
-          {SCOPE_ORDER.filter(
-            (scope) => scope !== 'calendar' || calendarUiEnabled(detectUiPlatform())
-          ).map((scope) => (
-            <ScopeSection key={scope} scope={scope} bindings={grouped[scope]} />
-          ))}
-        </div>
+        <ShortcutList />
         <footer className="px-4 py-2 border-t border-ink-border-soft text-meta text-ink-fg-3">
           {t('shortcutHelp.footer')}
         </footer>

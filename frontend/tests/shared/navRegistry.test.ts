@@ -25,8 +25,6 @@ import {
   navActiveDomain,
   navEntry,
   navPaletteEntries,
-  navShortcutDisplay,
-  navShortcutSpec,
   type NavDomain
 } from '../../src/shared/navigation/registry'
 
@@ -154,19 +152,18 @@ describe('nav registry — 通知深链白名单', () => {
 
 describe('nav registry — 全局快捷键', () => {
   test('⌘, → 设置 · ⌘O → AI Chat · ⌘G → 群聊（组合键权威仍是 keymap.ts）', () => {
-    expect(navShortcutSpec(navEntry('settings'))).toBe('cmd+,')
-    expect(navShortcutDisplay(navEntry('settings'))).toBe('⌘,')
-    expect(navShortcutSpec(navEntry('sessions'))).toBe('cmd+o')
-    expect(navShortcutSpec(navEntry('groups'))).toBe('cmd+g')
-    expect(navShortcutDisplay(navEntry('groups'))).toBe('⌘G')
+    const spec = (id: 'settings' | 'sessions' | 'groups'): string | undefined =>
+      SHORTCUTS.find((s) => s.id === navEntry(id).shortcutId)?.spec
+    expect(spec('settings')).toBe('cmd+,')
+    expect(spec('sessions')).toBe('cmd+o')
+    expect(spec('groups')).toBe('cmd+g')
   })
 
-  test('每个 shortcutId 在 keymap 里都存在（改了 id 不会静默变成永不命中的空 spec）', () => {
+  test('每个 shortcutId 在 keymap 里都存在（改了 id 不会静默变成不显示的键位）', () => {
     for (const entry of NAV_ENTRIES) {
       if (entry.shortcutId === undefined) continue
       const def = SHORTCUTS.find((s) => s.id === entry.shortcutId)
       expect(def, `keymap 缺 binding: ${entry.shortcutId}`).toBeTruthy()
-      expect(navShortcutSpec(entry)).toBe(def?.spec)
     }
   })
 })

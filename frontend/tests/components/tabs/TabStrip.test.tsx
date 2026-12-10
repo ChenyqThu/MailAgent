@@ -145,7 +145,7 @@ describe('TabStrip — 对象标签', () => {
       useTabWorkspace.getState().openTab('email', 1, '周报确认')
       useTabWorkspace.getState().openTab('email', 2, '供应商合同')
     })
-    const closes = screen.getAllByRole('button', { name: '关闭标签（⌘W）' })
+    const closes = screen.getAllByRole('button', { name: '关闭标签' })
     expect(closes.length).toBe(2)
     fireEvent.click(closes[0]) // 关第一个（非激活）
     const state = useTabWorkspace.getState()
@@ -182,14 +182,14 @@ describe('TabStrip — 对象标签', () => {
     expect(tab.textContent).toContain('新标签页')
     expect(tab.textContent).not.toContain('快照里的旧标题')
     // 可关（⌘W / 关闭钮），与对象标签同款
-    expect(screen.getAllByRole('button', { name: '关闭标签（⌘W）' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: '关闭标签' })).toHaveLength(1)
   })
 })
 
 describe('TabStrip — 「+」新标签页钮', () => {
   test('点击开搜索单例并激活；再点只激活不重复开', () => {
     render(<TabStrip />)
-    const plus = screen.getByRole('button', { name: '新标签页（⌘T）' })
+    const plus = screen.getByRole('button', { name: '新标签页' })
     fireEvent.click(plus)
     expect(useTabWorkspace.getState().tabs.map((tb) => tb.id)).toEqual([SEARCH_TAB_ID])
     expect(useTabWorkspace.getState().active).toBe(SEARCH_TAB_ID)
@@ -287,7 +287,7 @@ describe('TabStrip — 改动点与关闭守卫（dogfood 波3）', () => {
       useTabWorkspace.getState().openTab('email', 2, '别的')
       useTabWorkspace.getState().updateTab('email:1', { draft: { kind: 'compose', dirty: true } })
     })
-    const closes = screen.getAllByRole('button', { name: '关闭标签（⌘W）' })
+    const closes = screen.getAllByRole('button', { name: '关闭标签' })
     fireEvent.click(closes[0]) // × 第一个（dirty、非激活）
     const state = useTabWorkspace.getState()
     expect(state.tabs.some((t) => t.id === 'email:1')).toBe(true)

@@ -31,7 +31,7 @@ import { Input } from '@shared/components/ui/input'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { useShortcut } from '@shared/hooks/useShortcut'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { errorMessage } from '@shared/lib/ipcErrors'
@@ -260,8 +260,8 @@ export function MatterDetail({
     [navigateByOffset]
   )
 
-  useShortcut('k', handlePreviousMatterShortcut, { enabled: canNavigatePrevious })
-  useShortcut('j', handleNextMatterShortcut, { enabled: canNavigateNext })
+  useKeymapShortcut('mattersNavUp', handlePreviousMatterShortcut, { enabled: canNavigatePrevious })
+  useKeymapShortcut('mattersNavDown', handleNextMatterShortcut, { enabled: canNavigateNext })
 
   const detail = useQuery({
     queryKey: qk.matters.detail(matterId),

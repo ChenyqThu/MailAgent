@@ -234,6 +234,42 @@ describe('useFocusTrap', () => {
     }
   })
 
+  test('retries against the current content when it is replaced while the dialog is hidden', async () => {
+    // 弹窗还没显出来时内容就换了（骨架 → 加载完的列表）：焦点要落到换上来的那一项。
+    const realFocus = HTMLElement.prototype.focus
+    let hidden = true
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      opts?: FocusOptions
+    ) {
+      if (!hidden) realFocus.call(this, opts)
+    })
+    function Panel({ loaded }: { loaded: boolean }): React.ReactElement {
+      const { dialogRef } = useFocusTrap({ open: true })
+      return (
+        <div ref={dialogRef}>
+          <div data-testid="list" tabIndex={-1} data-autofocus={!loaded || undefined}>
+            {loaded && (
+              <button type="button" data-autofocus>
+                Row
+              </button>
+            )}
+          </div>
+        </div>
+      )
+    }
+    try {
+      const { rerender } = render(<Panel loaded={false} />)
+      rerender(<Panel loaded />)
+      hidden = false
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Row' }))
+      )
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   test('prefers returnFocusRef when provided and safely skips detached elements', () => {
     render(<FocusTrapHarness useExplicitReturnRef />)
     const openBtn = screen.getByRole('button', { name: 'Open' })
@@ -249,5 +285,44 @@ describe('useFocusTrap', () => {
     altBtn.remove()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(document.activeElement).not.toBe(altBtn)
+  })
+
+  test('returns focus to the opener by default, even when a child takes focus on mount', () => {
+    function Harness(): React.ReactElement {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open
+          </button>
+          {open && <DialogPanel open autoFocusSecond onClose={() => setOpen(false)} />}
+        </>
+      )
+    }
+    render(<Harness />)
+    const openBtn = screen.getByRole('button', { name: 'Open' })
+    openBtn.focus()
+    fireEvent.click(openBtn)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Second' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).toBe(openBtn)
+  })
+
+  test('does not pull focus back when it already moved elsewhere on purpose', () => {
+    const tree = (open: boolean): React.ReactElement => (
+      <>
+        <input aria-label="search" />
+        <button type="button">Opener</button>
+        <DialogPanel open={open} />
+      </>
+    )
+    const { rerender } = render(tree(false))
+    screen.getByRole('button', { name: 'Opener' }).focus()
+    rerender(tree(true))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
+    const search = screen.getByLabelText('search')
+    search.focus()
+    rerender(tree(false))
+    expect(document.activeElement).toBe(search)
   })
 })

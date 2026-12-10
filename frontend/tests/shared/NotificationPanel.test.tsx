@@ -410,3 +410,42 @@ describe('NotificationPanel — 条目点击', () => {
     expect(onClose).toHaveBeenCalled()
   })
 })
+
+describe('NotificationPanel — 键盘', () => {
+  const rows = (): HTMLElement[] => [
+    screen.getByRole('button', { name: /第一条/ }),
+    screen.getByRole('button', { name: /第二条/ }),
+    screen.getByRole('button', { name: /第三条/ })
+  ]
+  const three = [
+    item({ id: 1, title: '第一条' }),
+    item({ id: 2, title: '第二条' }),
+    item({ id: 3, title: '第三条' })
+  ]
+
+  test('↑/↓ 在行之间移动，到头停住；菜单里的方向键不移动行', () => {
+    hoisted.listState.items = three
+    render(<NotificationPanel onClose={vi.fn()} />)
+    const [first, second] = rows()
+    first!.focus()
+    fireEvent.keyDown(first!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(second)
+
+    fireEvent.click(screen.getAllByRole('button', { name: '更多操作' })[1]!)
+    const entry = screen.getByRole('menuitem', { name: /稍后提醒/ })
+    entry.focus()
+    fireEvent.keyDown(entry, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /标记为已处理/ }))
+  })
+
+  test('处理掉有焦点的那一行，焦点接到同一位置的下一条', () => {
+    hoisted.listState.items = three
+    const { rerender } = render(<NotificationPanel onClose={vi.fn()} />)
+    rows()[1]!.focus()
+    hoisted.listState.items = [three[0], three[2]]
+    rerender(<NotificationPanel onClose={vi.fn()} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /第三条/ }))
+  })
+})

@@ -2,6 +2,7 @@ import { PanelRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useSessionInspector } from './inspectorContext'
 
 export interface InspectorTogglePillProps {
@@ -32,7 +33,7 @@ export function InspectorTogglePill({
       data-testid="inspector-toggle-pill"
       aria-label={`${label} (${count})`}
       aria-expanded={inspector.open}
-      title={`${label} (⌘.)`}
+      title={shortcutHint(label, 'inspectorToggle')}
       onClick={inspector.toggle}
       className={cn(
         'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 transition-colors duration-fast',

@@ -352,10 +352,13 @@ export function Popmenu({
 
   const select = useCallback(
     (run: () => void, close: boolean) => {
+      // 先把焦点还给触发器再执行：菜单项常常会打开弹窗或行内输入框，它们要从触发器手里
+      // 接过焦点，关闭时才还得回来；事后再还会把焦点从它们那里抢走。
+      if (close) triggerRef?.current?.focus({ preventScroll: true })
       run()
-      if (close) closeMenu(true)
+      if (close) closeMenu(false)
     },
-    [closeMenu]
+    [closeMenu, triggerRef]
   )
 
   const focusIndex = useCallback((index: number) => {

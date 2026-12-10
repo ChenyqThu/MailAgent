@@ -204,7 +204,7 @@ export function AgentChatHeaderBar({
         </HoverTip>
 
         {showInspectorButton && (
-          <HoverTip text={`${t('chat.inspector.toggle')} (⌘.)`} side="bottom">
+          <HoverTip text={t('chat.inspector.toggle')} shortcut="inspectorToggle" side="bottom">
             <button
               type="button"
               data-testid="inspector-toggle-pill"

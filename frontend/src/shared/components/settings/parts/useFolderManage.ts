@@ -30,8 +30,6 @@ interface UseFolderManageOpts {
 }
 
 export interface FolderManageController {
-  menuFor: string | null
-  dismissMenu: () => void
   manage: ManageHandlers
   deleteDlgRender: boolean
   renderDeleteTarget: FolderTreeNode | null
@@ -255,13 +253,10 @@ export function useFolderManage({
     []
   )
 
-  const dismissMenu = React.useCallback(() => setMenuFor(null), [])
   const closeDelete = React.useCallback(() => setDeleteTarget(null), [])
   const closeIconPicker = React.useCallback(() => setIconAnchor(null), [])
 
   return {
-    menuFor,
-    dismissMenu,
     manage,
     deleteDlgRender,
     renderDeleteTarget,

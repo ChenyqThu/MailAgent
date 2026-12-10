@@ -32,7 +32,6 @@ import type { useNavigate, useRouter } from '@tanstack/react-router'
 import type { EmailView } from '@shared/state/email-filter'
 import type { DeeplinkTarget } from '@shared/lib/deeplink_target'
 import type { LegacySettingsTab, SettingsTab } from '@shared/lib/settingsTabs'
-import { SHORTCUTS } from '@shared/keymap'
 import {
   BotIcon,
   BriefcaseBusinessIcon,
@@ -578,21 +577,6 @@ export const NAV_DEEPLINK_PATH: {
 } = Object.fromEntries(
   NAV_ENTRIES.filter((e) => e.deeplinkKind !== undefined).map((e) => [e.deeplinkKind, e.to])
 ) as { readonly [K in DeeplinkTarget['kind']]: DeeplinkEntry<K>['to'] }
-
-// ── 派生 ③：快捷键组合（组合键权威仍是 keymap.ts） ──────────────────────────
-
-/** entry 绑定的组合键。keymap 里没有那条 id 时返回 ''（`useShortcut('')` 永不命中，
- *  不会误绑别的键）；一致性由 `navRegistry.test` 钉死。 */
-export function navShortcutSpec(entry: NavEntry): string {
-  if (entry.shortcutId === undefined) return ''
-  return SHORTCUTS.find((s) => s.id === entry.shortcutId)?.spec ?? ''
-}
-
-/** 组合键的展示形（`⌘,`）—— 侧栏行尾那颗 kbd 读它，不自己拼 glyph。 */
-export function navShortcutDisplay(entry: NavEntry): string {
-  if (entry.shortcutId === undefined) return ''
-  return SHORTCUTS.find((s) => s.id === entry.shortcutId)?.display ?? ''
-}
 
 // ── 通用工具 ────────────────────────────────────────────────────────────────
 

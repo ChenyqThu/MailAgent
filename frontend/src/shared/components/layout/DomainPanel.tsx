@@ -29,7 +29,6 @@ import {
   navDomainPanelEntries,
   navigateToSettingsTab,
   navLabel,
-  navShortcutDisplay,
   type NavDomain,
   type NavEntry
 } from '@shared/navigation/registry'
@@ -39,6 +38,7 @@ import { clampSettingsTab, SETTINGS_TABS, type SettingsTab } from '@shared/lib/s
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { CalendarSourcePanel } from '@shared/components/calendar/CalendarSourcePanel'
 import { TodayNavPanel } from '@shared/components/today/TodayNavPanel'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
 import { useFeedbackStore } from '@shared/state/feedback'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -173,7 +173,7 @@ export function DomainPanel({
       selected={isNavEntryActive(entry, pathname)}
       onClick={() => onEntryClick(entry)}
       onHover={entry.preloadOnHover === true ? () => onEntryHover(entry) : undefined}
-      right={entry.panel?.kbd === true ? <kbd>{navShortcutDisplay(entry)}</kbd> : undefined}
+      right={entry.panel?.kbd === true ? <Kbd shortcut={entry.shortcutId} /> : undefined}
     />
   )
 

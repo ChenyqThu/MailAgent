@@ -20,7 +20,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearch } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Info } from 'lucide-react'
 
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
@@ -56,6 +56,7 @@ export function SettingsShell(): React.ReactElement {
     section?: 'connectors' | 'mcp'
     anchor?: string
   }
+  const navigate = useNavigate()
   const refresh = useEnvStore((s) => s.refresh)
   const mattersEnabled = useMattersEnabled()
   // Remote web (HttpApi) is read-only: env.set is notImplemented and every
@@ -173,6 +174,13 @@ export function SettingsShell(): React.ReactElement {
               <ConnectorsTab
                 initialSection={
                   search.section === 'mcp' || rawTab === 'mcp' ? 'mcp' : 'connectors'
+                }
+                onSectionChange={(section) =>
+                  void navigate({
+                    to: '/settings',
+                    search: { tab: 'connectors', section },
+                    replace: true
+                  })
                 }
               />
             </TabsContent>

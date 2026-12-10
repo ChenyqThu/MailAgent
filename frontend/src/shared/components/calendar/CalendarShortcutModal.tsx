@@ -17,13 +17,14 @@ import { useTranslation } from 'react-i18next'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { SHORTCUTS } from '@shared/keymap'
+import { formatShortcut } from '@shared/lib/formatShortcut'
 
 interface Props {
   open: boolean
   onClose: () => void
 }
 
-const CAL_ROWS = SHORTCUTS.filter((s) => s.scope === 'calendar')
+const CAL_ROWS = SHORTCUTS.filter((s) => s.scope === 'calendar' && s.wired)
 
 export function CalendarShortcutModal({ open, onClose }: Props): React.ReactElement | null {
   const { t } = useTranslation()
@@ -72,11 +73,13 @@ export function CalendarShortcutModal({ open, onClose }: Props): React.ReactElem
           <div key={r.id} className="sk-row">
             <span className="sk-label">{t(r.labelKey)}</span>
             <span className="sk-keys">
-              {r.display.split(' ').map((k, i) => (
-                <kbd key={i} className="kbd">
-                  {k}
-                </kbd>
-              ))}
+              {formatShortcut(r.display)
+                .split(' ')
+                .map((k, i) => (
+                  <kbd key={i} className="kbd">
+                    {k}
+                  </kbd>
+                ))}
             </span>
           </div>
         ))}

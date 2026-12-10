@@ -1,8 +1,13 @@
+// @vitest-environment happy-dom
+//
 // Sprint 7 D2 — SHORTCUTS SSoT shape contract. Locks the keys the help
 // modal renders so a rename / removal of any binding doesn't break the
 // modal silently.
 
-import { describe, expect, test } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { afterEach, describe, expect, test } from 'vitest'
 
 import {
   SCOPE_ORDER,
@@ -11,6 +16,8 @@ import {
   groupByScope,
   type ShortcutScope
 } from '../../src/shared/keymap'
+import i18n from '../../src/shared/i18n'
+import { formatShortcut, shortcutDisplay, shortcutHint } from '../../src/shared/lib/formatShortcut'
 
 describe('SHORTCUTS catalog', () => {
   test('every binding has a unique id', () => {
@@ -23,8 +30,8 @@ describe('SHORTCUTS catalog', () => {
       expect(def.id).toBeTruthy()
       expect(def.spec).toBeTruthy()
       expect(def.display).toBeTruthy()
-      expect(['global', 'inbox', 'row', 'chat', 'calendar', 'contacts']).toContain(def.scope)
-      expect(def.labelKey).toMatch(/^shortcutHelp\.binding\./)
+      expect(SCOPE_ORDER).toContain(def.scope)
+      expect(def.labelKey).toBe(`shortcutHelp.binding.${def.id}`)
       expect(typeof def.wired).toBe('boolean')
     }
   })
@@ -54,8 +61,105 @@ describe('SHORTCUTS catalog', () => {
   })
 
   test('SCOPE_ORDER is exhaustive', () => {
-    // 阶段2·2.7 — calendar scope 收编进统一登记面 (ux-benchmark §五-5)
-    // WP2 — contacts scope（通讯录 j/k 导航）随 08-13 通讯录批收编。
-    expect(SCOPE_ORDER).toEqual(['global', 'inbox', 'row', 'chat', 'calendar', 'contacts'])
+    expect([...SCOPE_ORDER].sort()).toEqual(Object.keys(groupByScope()).sort())
+  })
+})
+
+/** 把 spec 拆成可比较的键位：同一组合不论修饰键写在前后都相等。 */
+function combos(spec: string): string[] {
+  return spec.split(' ').map((part) => part.split('+').sort().join('+'))
+}
+
+describe('key conflicts', () => {
+  test('no two bindings of one scope claim the same key', () => {
+    for (const [scope, defs] of Object.entries(groupByScope())) {
+      const owner = new Map<string, string>()
+      for (const def of defs) {
+        for (const combo of combos(def.spec)) {
+          expect(owner.get(combo), `${scope}: ${def.id} 与它抢 ${combo}`).toBeUndefined()
+          owner.set(combo, def.id)
+        }
+      }
+    }
+  })
+
+  test('page scopes only shadow a global key on purpose', () => {
+    // 日历页的 `?` 打开日历自己的快捷键清单。
+    const allowed = ['calHelp']
+    const global = new Set(groupByScope().global.flatMap((def) => combos(def.spec)))
+    const shadowing = SHORTCUTS.filter(
+      (def) => def.scope !== 'global' && combos(def.spec).some((combo) => global.has(combo))
+    ).map((def) => def.id)
+    expect(shadowing).toEqual(allowed)
+  })
+})
+
+describe('copy', () => {
+  test.each(['zh-CN', 'en-US'])('%s has a label for every binding and scope', (locale) => {
+    const t = i18n.getFixedT(locale)
+    for (const key of [
+      ...SHORTCUTS.map((def) => def.labelKey),
+      ...SCOPE_ORDER.map((scope) => `shortcutHelp.scope.${scope}`)
+    ]) {
+      expect(i18n.exists(key, { lng: locale, fallbackLng: false }), `${locale} ${key}`).toBe(true)
+      // 键位由 formatShortcut 按平台给出，文案里不许写死。
+      expect(t(key)).not.toMatch(/[⌘⌥⇧⌃]/)
+    }
+  })
+})
+
+describe('wired matches the registration sites', () => {
+  const sources = (function walk(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return walk(path)
+      return /\.tsx?$/.test(entry.name) && entry.name !== 'useKeymapShortcut.ts'
+        ? [readFileSync(path, 'utf8')]
+        : []
+    })
+  })(join(__dirname, '../../src/shared')).join('\n')
+
+  const registered = new Set<string>()
+  for (const [, id] of sources.matchAll(/useKeymapShortcut\(\s*'(\w+)'/g)) registered.add(id!)
+  for (const [, list] of sources.matchAll(/useKeymapPresence\(\s*\[([^\]]*)\]/g)) {
+    for (const [, id] of list!.matchAll(/'(\w+)'/g)) registered.add(id!)
+  }
+
+  test('every wired binding has a handler, and every handler is marked wired', () => {
+    const wired = SHORTCUTS.filter((def) => def.wired).map((def) => def.id)
+    expect([...registered].sort()).toEqual([...wired].sort())
+  })
+})
+
+describe('formatShortcut', () => {
+  const global = window as unknown as { electron?: { process: { platform: string } } }
+  afterEach(() => {
+    delete global.electron
+  })
+
+  test('macOS keeps the glyphs', () => {
+    global.electron = { process: { platform: 'darwin' } }
+    expect(formatShortcut('⇧⌘T')).toBe('⇧⌘T')
+    expect(shortcutHint('关闭标签', 'tabClose')).toBe('关闭标签 · ⌘W')
+  })
+
+  test.each([
+    ['⌘K', 'Ctrl+K'],
+    ['⇧⌘T', 'Ctrl+Shift+T'],
+    ['⌥⌘O', 'Ctrl+Alt+O'],
+    ['⌃⇥ / ⌃⇧⇥', 'Ctrl+Tab / Ctrl+Shift+Tab'],
+    ['⌘1-9', 'Ctrl+1-9'],
+    ['⌘↩', 'Ctrl+Enter'],
+    ['⌘⌫', 'Ctrl+Backspace'],
+    ['J / ↓', 'J / ↓'],
+    ['?', '?']
+  ])('Windows shows %s as %s', (display, expected) => {
+    global.electron = { process: { platform: 'win32' } }
+    expect(formatShortcut(display)).toBe(expected)
+  })
+
+  test('bindings without a handler are never advertised', () => {
+    expect(shortcutDisplay('composeSend')).toBeUndefined()
+    expect(shortcutHint('发送', 'composeSend')).toBe('发送')
   })
 })

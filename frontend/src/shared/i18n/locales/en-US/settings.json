@@ -956,6 +956,10 @@
         "eyebrow": "GENERAL",
         "title": "General"
       },
+      "stepper": {
+        "decrease": "Decrease",
+        "increase": "Increase"
+      },
       "accent": {
         "meta": "9 prebuilt",
         "note": "Drives the toolbar, selected row, status chips, Island accent and batch-bar badge. Each change broadcasts to the ping-island bridge."
@@ -995,6 +999,7 @@
         "meta": "Email body only",
         "note": "Font, size and line height apply to the email reading area; compose line height applies to the composer and is sent with the email, so recipients see the same spacing you typed. Defaults: 1.15 reading, 1.5 compose. List rows, AI fields and other UI text are unaffected.",
         "font": {
+          "label": "Body font",
           "system": "System default",
           "systemMeta": "Sans-serif system font",
           "serif": "Serif",
@@ -1095,7 +1100,6 @@
     },
     "search": {
       "placeholder": "Search settings, env keys, or keywords…",
-      "shortcut": "⌘F",
       "empty": "No matching settings found",
       "aria": "Search all settings"
     },

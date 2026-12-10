@@ -11,6 +11,7 @@
 
 import { useEffect } from 'react'
 
+import { useKeymapPresence } from './useKeymapShortcut'
 import { pickNext, pickPrev, useActiveEmail } from '../state/active-email'
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -22,6 +23,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function useEmailKeyboardNav(orderedIds: ReadonlyArray<number>): void {
+  useKeymapPresence(['nextEmail', 'prevEmail'])
   useEffect(() => {
     function onKeyDown(evt: KeyboardEvent): void {
       if (evt.metaKey || evt.ctrlKey || evt.altKey) return

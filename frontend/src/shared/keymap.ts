@@ -7,24 +7,24 @@
 // owns the catalog.
 //
 // Registration stays the responsibility of the component that owns the
-// behaviour (composer ⌘↩ needs the composer's send handler; ⌥B needs the
-// AI panel's backend setter). What this module owns:
-//   - the spec string ("alt+t", "cmd+enter", "?") — keep these in lockstep
-//     with the call site, lint may grow to verify them
+// behaviour: it calls `useKeymapShortcut('<id>', handler)` and the spec comes
+// from here. What this module owns:
+//   - the spec string ("alt+t", "cmd+enter", "?")
 //   - i18n labels for the help modal
 //   - the scope (when does this fire?) for grouping in the help modal
-//   - whether the binding is "default" (shipping in V1) or "candidate"
-//     (defined in design but not yet wired — kept in the catalog so the
-//     help modal can show "coming soon" for unwired bindings)
+//   - whether the binding has a live handler (`wired`). Unwired entries reserve
+//     their key but never show up in the help modal or in tooltips.
+// keymap.test.ts checks that `wired` matches the registration sites and that no
+// two entries of one scope claim the same key.
 
 export type ShortcutScope =
   /** Always active (navigation, command palette, help). */
   | 'global'
   /** Active when the inbox is mounted (J/K row navigation, R reply, etc). */
   | 'inbox'
-  /** Active when AIChatPanel has focus (⌘↩ send, ⌘N new conv). */
+  /** Active when an AI conversation is on screen (composer + workspace pane). */
   | 'chat'
-  /** Active when the row has focus (X toggle select). */
+  /** Batch selection of email rows (X toggle select). */
   | 'row'
   /** Active when the calendar page is mounted (CalendarLayout's
    *  useCalendarShortcuts window listener; CalendarShortcutModal derives
@@ -33,68 +33,59 @@ export type ShortcutScope =
   /** Active when the contacts page is mounted (useContactKeyboardNav's
    *  document listener — j/k + ↑/↓ list navigation). */
   | 'contacts'
+  /** Active when a compose surface is open and focused. */
+  | 'compose'
+  /** Active when a tool-approval card has focus. */
+  | 'approval'
+  /** Active when the AI conversation list is mounted. */
+  | 'sessions'
+  /** Active when the group chat list is mounted. */
+  | 'groups'
+  /** Active when the today page is mounted. */
+  | 'today'
+  /** Active when the matters page is mounted. */
+  | 'matters'
+  /** Active when the library page is mounted. */
+  | 'library'
+  /** Active when the reports page is mounted. */
+  | 'reports'
+  /** Active when the team page is mounted. */
+  | 'agents'
+  /** Active when the settings page is mounted. */
+  | 'settings'
+  /** Active while the notification popover is open. */
+  | 'notifications'
 
 export interface ShortcutDef {
   /** Stable id used by tests + telemetry. */
   id: string
   /** Spec string accepted by `useShortcut(spec, …)`. Macro keys ("?" / "/"
-   *  / "[" / "]") must use the literal character. */
+   *  / "[" / "]") must use the literal character. Alternatives are separated by
+   *  a space ("j down"); key sequences use `>` ("g>d") and are handled by the
+   *  owner's own listener, not by `useShortcut`. */
   spec: string
-  /** Pretty form rendered in the help modal — the modifier glyphs
-   *  (`⌘ ⌥ ⇧ ⌃ ↩ ⌫`) live here so the modal doesn't have to re-derive
-   *  them from `spec`. */
+  /** macOS form (`⌘ ⌥ ⇧ ⌃ ↩ ⌫` glyphs). Never render it directly: go through
+   *  `lib/formatShortcut` so other platforms get `Ctrl+K`. */
   display: string
   scope: ShortcutScope
   /** i18n key for the row's human-readable label. Lives under
    *  `shortcutHelp.binding.<id>` in both locales. */
   labelKey: string
-  /** Whether the binding has a real handler wired in V1. `false` keeps the
-   *  binding visible in the help modal with a "soon" pill so users know
-   *  what's coming. */
+  /** Whether a component registers a handler for it. `false` reserves the key
+   *  and hides the entry from the help modal and tooltips. */
   wired: boolean
 }
 
-// ── 标签工作区的 spec 常量（task 08-27-l4-tab-workspace P2）─────────────────
-//
-// 这几条不是「一个 spec 一行 catalog」：⌘1-9 是九个 spec 合成一行，⌃⇥ / ⌃⇧⇥ 是一对。
-// 常量导出后 GlobalShortcuts 直接消费同一份，catalog 的 `spec` 也由它们拼出来 ——
-// 「spec 与调用点 lockstep」就不再靠人眼盯两处（改这里，两侧一起动）。
-// 多 spec 合成一行时用**空格分隔**，与 calendar 的 `'g d'` / `'left right'` 同写法。
-
-export const TAB_NEW_SPEC = 'cmd+t'
-export const TAB_CLOSE_SPEC = 'cmd+w'
-export const TAB_REOPEN_SPEC = 'shift+cmd+t'
-export const TAB_CYCLE_NEXT_SPEC = 'ctrl+tab'
-export const TAB_CYCLE_PREV_SPEC = 'ctrl+shift+tab'
-
-// ── 导航壳（task 09-01-sidebar-fluid-optimization）─────────────────────────
-// `[` 折叠 / 展开当前域的二级栏；`]` 展开并把焦点移到二级栏首个可聚焦项（三条恢复入口
-// 之一）。抽屉态（远程 web <768）两键都作用于抽屉开合。plain key ⇒ useShortcut 的
-// editable-target gating 自动生效：输入框 / contenteditable 里打 `[` 不触发。
-export const NAV_TOGGLE_SPEC = '['
-export const NAV_EXPAND_FOCUS_SPEC = ']'
-
-// ⌘Z 撤销最新一条还在屏幕上的撤销提示。注册在 ToastContainer（每个窗口都挂），只在有撤销
-// 提示时才注册；焦点在输入框里时让给输入框自己的文字撤销。
-export const UNDO_LAST_SPEC = 'cmd+z'
-
-/** ⌘1-9 位置直达：**⌘1 = 主标签**，⌘2-9 = 对象标签按标签条顺序的第 1-8 个。
- *  数组序 = 位置序，GlobalShortcuts 按下标注册。 */
-export const TAB_JUMP_SPECS: ReadonlyArray<string> = [
-  'cmd+1',
-  'cmd+2',
-  'cmd+3',
-  'cmd+4',
-  'cmd+5',
-  'cmd+6',
-  'cmd+7',
-  'cmd+8',
-  'cmd+9'
-]
+/** Catalog row whose `labelKey` follows from its id. */
+function binding<const I extends string>(
+  def: Omit<ShortcutDef, 'id' | 'labelKey'> & { id: I }
+): ShortcutDef & { id: I } {
+  return { ...def, labelKey: `shortcutHelp.binding.${def.id}` }
+}
 
 /** Ordered by DESIGN.md §9.5 — keep in sync. Scope ordering used by the
  *  help modal to group rows under section headers. */
-export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
+const CATALOG = [
   // ── Global ────────────────────────────────────────────────────────────
   {
     id: 'commandPalette',
@@ -153,12 +144,12 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     labelKey: 'shortcutHelp.binding.groups',
     wired: true
   },
-  // ── 标签工作区（08-27 P2）— 注册在 GlobalShortcuts，spec 取上面的常量 ──────
+  // ── 标签工作区（08-27 P2）— 注册在 GlobalShortcuts ──────────────────
   {
     // ⌘T — 打开「新标签页」（kind='search' 搜索单例，/search 路由）。已开着则只激活
     // （store 去重语义）。标签条行尾的「+」钮是同一个动作的鼠标入口。
     id: 'tabNew',
-    spec: TAB_NEW_SPEC,
+    spec: 'cmd+t',
     display: '⌘T',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabNew',
@@ -169,7 +160,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     // ⌘W，不消费就变成「按一下关掉整个窗口」。同一条 preventDefault 覆盖菜单
     // 加速键的先例见 useCalendarShortcuts 的 ⌘R（viewMenu reload role）。
     id: 'tabClose',
-    spec: TAB_CLOSE_SPEC,
+    spec: 'cmd+w',
     display: '⌘W',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabClose',
@@ -177,7 +168,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   {
     id: 'tabReopen',
-    spec: TAB_REOPEN_SPEC,
+    spec: 'shift+cmd+t',
     display: '⇧⌘T',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabReopen',
@@ -186,35 +177,42 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   {
     // 一行两个 spec：⌃⇥ 往后 / ⌃⇧⇥ 往前。循环序 = 主标签 → 对象标签数组序 → 回主标签。
     id: 'tabCycle',
-    spec: `${TAB_CYCLE_NEXT_SPEC} ${TAB_CYCLE_PREV_SPEC}`,
+    spec: 'ctrl+tab ctrl+shift+tab',
     display: '⌃⇥ / ⌃⇧⇥',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabCycle',
     wired: true
   },
   {
+    // 位置直达：⌘1 = 主标签，⌘2-9 = 对象标签按标签条顺序的第 1-8 个。
     id: 'tabJump',
-    spec: TAB_JUMP_SPECS.join(' '),
+    spec: 'cmd+1 cmd+2 cmd+3 cmd+4 cmd+5 cmd+6 cmd+7 cmd+8 cmd+9',
     display: '⌘1-9',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabJump',
     wired: true
   },
   {
+    // 撤销最新一条还在屏幕上的撤销提示。注册在 ToastContainer（每个窗口都挂），只在有撤销
+    // 提示时才注册；焦点在输入框里时让给输入框自己的文字撤销。
     id: 'undoLast',
-    spec: UNDO_LAST_SPEC,
+    spec: 'cmd+z',
     display: '⌘Z',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.undoLast',
     wired: true
   },
+  binding({
+    id: 'notifications',
+    scope: 'global',
+    spec: 'shift+cmd+n',
+    display: '⇧⌘N',
+    wired: true
+  }),
   // ── Inbox ─────────────────────────────────────────────────────────────
-  // `wired` flags track "has a real handler producing the documented behavior
-  // today", NOT design intent. Wired: J / K row nav (useEmailKeyboardNav) +
-  // S / U / E flag/read/archive on the active email (useInboxActionShortcuts,
-  // mirrors EmailRow's click handlers). Still unwired (keep "soon" pill): R / F
-  // reply/forward (need the compose panel), ⌘⌫ delete (one-key delete is a
-  // mis-delete risk), X batch-select — spec'd in DESIGN §9.5, no handler yet.
+  // J / K row nav (useEmailKeyboardNav) + S / U / E on the active email
+  // (useInboxActionShortcuts, mirrors EmailRow's click handlers). ⌘⌫ delete
+  // stays unwired on purpose: one-key delete is a mis-delete risk.
   {
     id: 'nextEmail',
     spec: 'j',
@@ -239,6 +237,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     labelKey: 'shortcutHelp.binding.reply',
     wired: false
   },
+  binding({ id: 'replyAll', scope: 'inbox', spec: 'shift+r', display: '⇧R', wired: false }),
   {
     id: 'forward',
     spec: 'f',
@@ -264,11 +263,12 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     wired: true
   },
   {
-    id: 'archive',
+    // Sets the processing status to done; the mail stays in its mailbox.
+    id: 'markDone',
     spec: 'e',
     display: 'E',
     scope: 'inbox',
-    labelKey: 'shortcutHelp.binding.archive',
+    labelKey: 'shortcutHelp.binding.markDone',
     wired: true
   },
   {
@@ -324,27 +324,82 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     labelKey: 'shortcutHelp.binding.toggleBatchSelect',
     wired: false
   },
+  binding({ id: 'batchExtendDown', scope: 'row', spec: 'shift+j', display: '⇧J', wired: false }),
+  binding({ id: 'batchExtendUp', scope: 'row', spec: 'shift+k', display: '⇧K', wired: false }),
+  binding({ id: 'batchExit', scope: 'row', spec: 'esc', display: 'Esc', wired: false }),
+  // ── Compose ───────────────────────────────────────────────────────────
+  binding({ id: 'composeSend', scope: 'compose', spec: 'cmd+enter', display: '⌘↩', wired: false }),
+  binding({ id: 'composeSaveDraft', scope: 'compose', spec: 'cmd+s', display: '⌘S', wired: false }),
+  binding({ id: 'composeClose', scope: 'compose', spec: 'esc', display: 'Esc', wired: false }),
   // ── Chat ──────────────────────────────────────────────────────────────
   {
     // S3 W2 — legacy 侧边面板的 ⌘L toggle 随 legacy runtime 退役；真实绑定
     // 是 ⌘J (GlobalShortcuts useShortcut('cmd+j', toggleModal) → chat dock)。
     // 0821 owner dogfood：⌘J 由「只开」改为**开关**，文案随之改成「开关侧边 AI 对话」。
     // id 保持 openAiPanel（外部引用 / 测试的稳定标识），改的是行为与 label。
+    // 归 global：任意页面都能按，不以对话在屏为前提。
     id: 'openAiPanel',
     spec: 'cmd+j',
     display: '⌘J',
-    scope: 'chat',
+    scope: 'global',
     labelKey: 'shortcutHelp.binding.openAiPanel',
     wired: true
   },
   {
+    // 按键由 Lexical 输入框自己处理（submitMode='enter'），AgentComposer 只登记。
     id: 'sendChat',
-    spec: 'cmd+enter',
-    display: '⌘↩',
+    spec: 'enter',
+    display: '↩',
     scope: 'chat',
     labelKey: 'shortcutHelp.binding.sendChat',
     wired: true
   },
+  binding({ id: 'chatNewline', scope: 'chat', spec: 'shift+enter', display: '⇧↩', wired: false }),
+  binding({ id: 'chatStop', scope: 'chat', spec: 'esc', display: 'Esc', wired: false }),
+  binding({ id: 'inspectorToggle', scope: 'chat', spec: 'cmd+.', display: '⌘.', wired: true }),
+  // ── Approval card ─────────────────────────────────────────────────────
+  // Own scope because ↩ means "approve" on a focused card and "send" in the composer.
+  binding({ id: 'approvalApprove', scope: 'approval', spec: 'enter', display: '↩', wired: false }),
+  binding({
+    id: 'approvalReject',
+    scope: 'approval',
+    spec: 'cmd+backspace',
+    display: '⌘⌫',
+    wired: false
+  }),
+  binding({ id: 'approvalPrev', scope: 'approval', spec: 'left', display: '←', wired: false }),
+  binding({ id: 'approvalNext', scope: 'approval', spec: 'right', display: '→', wired: false }),
+  // ── AI conversation list / group chat list ────────────────────────────
+  binding({
+    id: 'sessionsNavDown',
+    scope: 'sessions',
+    spec: 'j down',
+    display: 'J / ↓',
+    wired: false
+  }),
+  binding({ id: 'sessionsNavUp', scope: 'sessions', spec: 'k up', display: 'K / ↑', wired: false }),
+  binding({ id: 'sessionsRename', scope: 'sessions', spec: 'f2', display: 'F2', wired: false }),
+  binding({
+    id: 'sessionsDelete',
+    scope: 'sessions',
+    spec: 'backspace delete',
+    display: '⌫',
+    wired: false
+  }),
+  binding({ id: 'sessionsArchive', scope: 'sessions', spec: 'e', display: 'E', wired: false }),
+  binding({ id: 'sessionsPin', scope: 'sessions', spec: 'p', display: 'P', wired: false }),
+  binding({ id: 'groupsNavDown', scope: 'groups', spec: 'j down', display: 'J / ↓', wired: false }),
+  binding({ id: 'groupsNavUp', scope: 'groups', spec: 'k up', display: 'K / ↑', wired: false }),
+  binding({ id: 'groupsRename', scope: 'groups', spec: 'f2', display: 'F2', wired: false }),
+  binding({
+    id: 'groupsDelete',
+    scope: 'groups',
+    spec: 'backspace delete',
+    display: '⌫',
+    wired: false
+  }),
+  binding({ id: 'groupsArchive', scope: 'groups', spec: 'e', display: 'E', wired: false }),
+  binding({ id: 'groupsPin', scope: 'groups', spec: 'p', display: 'P', wired: false }),
   // ── Sprint 11 V1.4 — locale toggle ─────────────────────────────────
   // （同批的 `toggleNav`(⌥B) 已在 08-27 二级栏定宽时退役；09-01 侧栏批折叠回来后
   //   换了绑定，见上面的 navToggle `[` / navExpandFocus `]`，⌥B 不再复活。）
@@ -358,16 +413,18 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   // ── 导航壳（09-01 侧栏批）——注册在 GlobalShortcuts ─────────────────────
   {
+    // 折叠 / 展开当前域的二级栏；抽屉态（远程 web <768）`[` `]` 都作用于抽屉开合。
     id: 'navToggle',
-    spec: NAV_TOGGLE_SPEC,
+    spec: '[',
     display: '[',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.navToggle',
     wired: true
   },
   {
+    // 展开并把焦点移到二级栏首个可聚焦项（三条恢复入口之一）。
     id: 'navExpandFocus',
-    spec: NAV_EXPAND_FOCUS_SPEC,
+    spec: ']',
     display: ']',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.navExpandFocus',
@@ -376,11 +433,11 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   // ── Calendar (阶段2·2.7, ux-benchmark §五-5 统一登记) ─────────────────
   // Registration lives in `useCalendarShortcuts` (its own window listener
   // with G-prefix two-key sequences + editable-target guard), NOT
-  // `useShortcut`; sequence specs use space-separated notation ("g d").
+  // `useShortcut`; sequence specs use `>` notation ("g>d").
   // Display 空格分段被 CalendarShortcutModal 渲染成多枚 kbd ("G D" → G·D).
   {
     id: 'calViewDay',
-    spec: 'g d',
+    spec: 'g>d',
     display: 'G D',
     scope: 'calendar',
     labelKey: 'shortcutHelp.binding.calViewDay',
@@ -388,7 +445,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   {
     id: 'calViewWeek',
-    spec: 'g w',
+    spec: 'g>w',
     display: 'G W',
     scope: 'calendar',
     labelKey: 'shortcutHelp.binding.calViewWeek',
@@ -396,7 +453,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   {
     id: 'calViewMonth',
-    spec: 'g m',
+    spec: 'g>m',
     display: 'G M',
     scope: 'calendar',
     labelKey: 'shortcutHelp.binding.calViewMonth',
@@ -404,7 +461,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   {
     id: 'calViewAgenda',
-    spec: 'g a',
+    spec: 'g>a',
     display: 'G A',
     scope: 'calendar',
     labelKey: 'shortcutHelp.binding.calViewAgenda',
@@ -412,7 +469,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   {
     id: 'calViewRecurring',
-    spec: 'g r',
+    spec: 'g>r',
     display: 'G R',
     scope: 'calendar',
     labelKey: 'shortcutHelp.binding.calViewRecurring',
@@ -490,11 +547,31 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     labelKey: 'shortcutHelp.binding.calHelp',
     wired: true
   },
+  binding({ id: 'calEditEvent', scope: 'calendar', spec: 'e', display: 'E', wired: false }),
+  binding({
+    id: 'calDeleteEvent',
+    scope: 'calendar',
+    spec: 'backspace delete',
+    display: '⌫',
+    wired: false
+  }),
+  binding({
+    id: 'calSubmitEvent',
+    scope: 'calendar',
+    spec: 'cmd+enter',
+    display: '⌘↩',
+    wired: false
+  }),
+  // RSVP keys avoid T and the letters after G (D W M A R): a slow "G A" must not
+  // turn into "accept".
+  binding({ id: 'calAccept', scope: 'calendar', spec: 'y', display: 'Y', wired: false }),
+  binding({ id: 'calTentative', scope: 'calendar', spec: 'u', display: 'U', wired: false }),
+  binding({ id: 'calDecline', scope: 'calendar', spec: 'x', display: 'X', wired: false }),
 
   // ── Contacts（通讯录 WP2）— registration lives in useContactKeyboardNav ──
   {
     id: 'contactsNavDown',
-    spec: 'j',
+    spec: 'j down',
     display: 'J / ↓',
     scope: 'contacts',
     labelKey: 'shortcutHelp.binding.contactsNavDown',
@@ -502,13 +579,97 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   },
   {
     id: 'contactsNavUp',
-    spec: 'k',
+    spec: 'k up',
     display: 'K / ↑',
     scope: 'contacts',
     labelKey: 'shortcutHelp.binding.contactsNavUp',
     wired: true
-  }
-] as const
+  },
+  binding({ id: 'contactsSearch', scope: 'contacts', spec: '/', display: '/', wired: false }),
+  binding({ id: 'contactsCompose', scope: 'contacts', spec: 'c', display: 'C', wired: false }),
+  binding({ id: 'contactsHide', scope: 'contacts', spec: 'h', display: 'H', wired: false }),
+  binding({ id: 'contactsMerge', scope: 'contacts', spec: 'm', display: 'M', wired: false }),
+  // ── Today ─────────────────────────────────────────────────────────────
+  binding({ id: 'todaySection', scope: 'today', spec: '1 2 3 4 5', display: '1-5', wired: false }),
+  binding({ id: 'todayNavDown', scope: 'today', spec: 'j down', display: 'J / ↓', wired: false }),
+  binding({ id: 'todayNavUp', scope: 'today', spec: 'k up', display: 'K / ↑', wired: false }),
+  binding({ id: 'todayOpen', scope: 'today', spec: 'enter', display: '↩', wired: false }),
+  binding({ id: 'todayResolve', scope: 'today', spec: 'e', display: 'E', wired: false }),
+  binding({ id: 'todaySnooze', scope: 'today', spec: 'z', display: 'Z', wired: false }),
+  binding({ id: 'todayDismiss', scope: 'today', spec: 'd', display: 'D', wired: false }),
+  binding({ id: 'todaySubmit', scope: 'today', spec: 'cmd+enter', display: '⌘↩', wired: false }),
+  // ── Matters ───────────────────────────────────────────────────────────
+  // N = "new" as on the calendar, so logging progress takes P.
+  binding({ id: 'mattersNavDown', scope: 'matters', spec: 'j', display: 'J', wired: true }),
+  binding({ id: 'mattersNavUp', scope: 'matters', spec: 'k', display: 'K', wired: true }),
+  binding({ id: 'mattersNew', scope: 'matters', spec: 'n', display: 'N', wired: false }),
+  binding({ id: 'mattersSearch', scope: 'matters', spec: '/', display: '/', wired: false }),
+  binding({ id: 'mattersStatus', scope: 'matters', spec: 's', display: 'S', wired: false }),
+  binding({ id: 'mattersProgress', scope: 'matters', spec: 'p', display: 'P', wired: false }),
+  binding({ id: 'mattersAddItem', scope: 'matters', spec: 'a', display: 'A', wired: false }),
+  binding({ id: 'mattersReview', scope: 'matters', spec: 'r', display: 'R', wired: false }),
+  binding({
+    id: 'mattersSubmit',
+    scope: 'matters',
+    spec: 'cmd+enter',
+    display: '⌘↩',
+    wired: false
+  }),
+  // ── Library ───────────────────────────────────────────────────────────
+  binding({ id: 'librarySearch', scope: 'library', spec: '/', display: '/', wired: false }),
+  binding({ id: 'libraryEdit', scope: 'library', spec: 'e', display: 'E', wired: false }),
+  binding({ id: 'librarySave', scope: 'library', spec: 'cmd+s', display: '⌘S', wired: false }),
+  binding({ id: 'libraryBack', scope: 'library', spec: 'esc', display: 'Esc', wired: false }),
+  // ── Reports ───────────────────────────────────────────────────────────
+  binding({
+    id: 'reportsNavDown',
+    scope: 'reports',
+    spec: 'j down',
+    display: 'J / ↓',
+    wired: false
+  }),
+  binding({ id: 'reportsNavUp', scope: 'reports', spec: 'k up', display: 'K / ↑', wired: false }),
+  binding({ id: 'reportsRename', scope: 'reports', spec: 'f2', display: 'F2', wired: false }),
+  binding({
+    id: 'reportsDelete',
+    scope: 'reports',
+    spec: 'backspace delete',
+    display: '⌫',
+    wired: false
+  }),
+  binding({ id: 'reportsArchive', scope: 'reports', spec: 'e', display: 'E', wired: false }),
+  binding({ id: 'reportsPin', scope: 'reports', spec: 'p', display: 'P', wired: false }),
+  binding({ id: 'reportsRegenerate', scope: 'reports', spec: 'r', display: 'R', wired: false }),
+  // ── Team ──────────────────────────────────────────────────────────────
+  binding({ id: 'agentsNavDown', scope: 'agents', spec: 'j down', display: 'J / ↓', wired: false }),
+  binding({ id: 'agentsNavUp', scope: 'agents', spec: 'k up', display: 'K / ↑', wired: false }),
+  binding({
+    id: 'agentsRecordDown',
+    scope: 'agents',
+    spec: 'shift+j',
+    display: '⇧J',
+    wired: false
+  }),
+  binding({ id: 'agentsRecordUp', scope: 'agents', spec: 'shift+k', display: '⇧K', wired: false }),
+  binding({ id: 'agentsSave', scope: 'agents', spec: 'cmd+s', display: '⌘S', wired: false }),
+  // ── Settings ──────────────────────────────────────────────────────────
+  binding({ id: 'settingsSearch', scope: 'settings', spec: 'cmd+f', display: '⌘F', wired: true }),
+  binding({ id: 'settingsSave', scope: 'settings', spec: 'cmd+s', display: '⌘S', wired: false }),
+  // ── Notification popover ──────────────────────────────────────────────
+  binding({
+    id: 'notificationsDown',
+    scope: 'notifications',
+    spec: 'down',
+    display: '↓',
+    wired: true
+  }),
+  binding({ id: 'notificationsUp', scope: 'notifications', spec: 'up', display: '↑', wired: true })
+] as const satisfies ReadonlyArray<ShortcutDef>
+
+export const SHORTCUTS: ReadonlyArray<ShortcutDef> = CATALOG
+
+/** Every id in the catalog, so a typo in `useKeymapShortcut('…')` fails typecheck. */
+export type ShortcutId = (typeof CATALOG)[number]['id']
 
 /** Lookup by id — handy for tests / future "rebind" UI. */
 export function getShortcutById(id: string): ShortcutDef | undefined {
@@ -524,7 +685,18 @@ export function groupByScope(): Record<ShortcutScope, ShortcutDef[]> {
     row: [],
     chat: [],
     calendar: [],
-    contacts: []
+    contacts: [],
+    compose: [],
+    approval: [],
+    sessions: [],
+    groups: [],
+    today: [],
+    matters: [],
+    library: [],
+    reports: [],
+    agents: [],
+    settings: [],
+    notifications: []
   }
   for (const s of SHORTCUTS) out[s.scope].push(s)
   return out
@@ -535,7 +707,18 @@ export const SCOPE_ORDER: ReadonlyArray<ShortcutScope> = [
   'global',
   'inbox',
   'row',
-  'chat',
+  'compose',
+  'today',
+  'matters',
   'calendar',
-  'contacts'
+  'contacts',
+  'chat',
+  'approval',
+  'sessions',
+  'groups',
+  'library',
+  'reports',
+  'agents',
+  'settings',
+  'notifications'
 ]

@@ -56,6 +56,7 @@ import { LexicalComposerInput } from '@assistant-ui/react-lexical'
 
 import { BorderGlow } from '@shared/components/effects/BorderGlow'
 import type { SearchHit, SearchResult } from '@shared/api/types'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { ComposerFrame } from '@shared/assistant/components/composer'
 import {
@@ -380,6 +381,7 @@ function AgentComposerInput(): React.JSX.Element {
   // dogfood-3: placeholder 只在首次空对话(welcome 态)显示长引导文案；进入对话后底部 docked composer
   // 不再显示 placeholder（用户要求）。空线程 = thread.messages 为空（同 AgentThread 的 isNewChatView）。
   const isEmptyThread = useAuiState((s) => s.thread.messages.length === 0)
+  useKeymapPresence(['sendChat'])
   const onKeyDownCapture = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>): void => {
       if (!queueModeActive || sendDisabled || triggerPopoverOpen) return

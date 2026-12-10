@@ -18,14 +18,18 @@
 //     shortcuts skip when the target is <input>/<textarea>/contenteditable;
 //     `⌘`-modified shortcuts auto-pass (macOS convention — ⌘K should still
 //     open search even when typing in a filter input).
-//   - `cmd+k` is strict macOS metaKey; `ctrl+k` is the cross-platform alias
-//     that also matches metaKey (so the V2 Web build on Windows users gets
-//     the same physical bindings).
+//   - a focused menu owns its plain keys, and so does any component that already
+//     called preventDefault: ↓ / Esc inside a row's menu must not also drive
+//     the list behind it.
+//   - `cmd+k` is the platform's main modifier: strict ⌘ on macOS, strict Ctrl
+//     elsewhere. `ctrl+k` is the alias that accepts either modifier anywhere.
 //   - macOS dead-key alt glyphs (⌥T → "†", ⌥K → "˚", …) normalize back to
 //     the base letter so `alt+t` matches both shapes — Sprint 3 already had
 //     this quirk hard-coded; here it's centralized.
 
 import { useEffect } from 'react'
+
+import { usesCommandKey } from '@shared/lib/formatShortcut'
 
 // ── spec parsing ─────────────────────────────────────────────────────────
 
@@ -36,6 +40,15 @@ interface ParsedSpec {
   mode: ModMode
   alt: boolean
   shift: boolean
+}
+
+const KEY_ALIASES: Readonly<Record<string, string>> = {
+  esc: 'escape',
+  up: 'arrowup',
+  down: 'arrowdown',
+  left: 'arrowleft',
+  right: 'arrowright',
+  space: ' '
 }
 
 function parse(spec: string): ParsedSpec {
@@ -50,7 +63,7 @@ function parse(spec: string): ParsedSpec {
       if (out.mode === 'no-mod') out.mode = 'mod'
     } else if (tok === 'alt' || tok === 'opt' || tok === 'option' || tok === '⌥') out.alt = true
     else if (tok === 'shift' || tok === '⇧') out.shift = true
-    else out.key = tok
+    else out.key = KEY_ALIASES[tok] ?? tok
   }
   return out
 }
@@ -108,9 +121,9 @@ function matches(evt: KeyboardEvent, spec: ParsedSpec): boolean {
 
   switch (spec.mode) {
     case 'cmd-only':
-      // Strict macOS ⌘: evt.metaKey ONLY. cmd+ctrl combos are rejected so
-      // that "⌘K" doesn't accidentally fire on "^K" (Emacs erase-line).
-      if (!evt.metaKey || evt.ctrlKey) return false
+      // Exactly the main modifier. On macOS that keeps "⌘K" from firing on "^K"
+      // (Emacs erase-line); elsewhere the Win key combos belong to the system.
+      if (usesCommandKey() ? !evt.metaKey || evt.ctrlKey : !evt.ctrlKey || evt.metaKey) return false
       break
     case 'mod':
       // Cross-platform alias — either modifier counts.
@@ -144,11 +157,15 @@ const subs: Registration[] = []
 let installed = false
 
 function onKeyDown(evt: KeyboardEvent): void {
+  const plainKeyTaken =
+    evt.defaultPrevented ||
+    (evt.target instanceof Element && evt.target.closest('[role="menu"]') !== null)
   // Walk LIFO so the most-recently-mounted handler wins. A focused composer
   // mounted after the global search hook will see ⌘↩ first.
   for (let i = subs.length - 1; i >= 0; i--) {
     const sub = subs[i]
     if (!matches(evt, sub.parsed)) continue
+    if (plainKeyTaken && sub.parsed.mode === 'no-mod') continue
 
     // Editable-target gating. ⌘-modified shortcuts auto-pass (macOS UX) —
     // typing in a filter input shouldn't break ⌘K. Plain and alt-only
@@ -193,8 +210,14 @@ export interface ShortcutOptions {
  *   useShortcut('alt+t', toggleTranslation)
  *   useShortcut('cmd+enter', sendMessage, { allowInEditable: true })
  *
+ * Catalogued shortcuts go through `useKeymapShortcut(id, …)` instead of a
+ * literal spec.
+ *
+ * `spec` may list alternatives separated by spaces ('j down'); they share the
+ * handler, which can tell them apart by `evt.key`.
+ *
  * Modifier tokens accepted in `spec`:
- *   `cmd` / `meta` / `⌘`  → strict metaKey
+ *   `cmd` / `meta` / `⌘`  → ⌘ on macOS, Ctrl elsewhere
  *   `ctrl` / `mod`         → cross-platform (metaKey OR ctrlKey)
  *   `alt` / `opt` / `option` / `⌥`
  *   `shift` / `⇧`
@@ -210,15 +233,16 @@ export function useShortcut(
   useEffect(() => {
     if (!enabled) return
     ensureInstalled()
-    const reg: Registration = {
-      parsed: parse(spec),
-      handler,
-      allowInEditable
-    }
-    subs.push(reg)
+    const regs: Registration[] = spec
+      .split(' ')
+      .filter(Boolean)
+      .map((part) => ({ parsed: parse(part), handler, allowInEditable }))
+    subs.push(...regs)
     return () => {
-      const idx = subs.indexOf(reg)
-      if (idx >= 0) subs.splice(idx, 1)
+      for (const reg of regs) {
+        const idx = subs.indexOf(reg)
+        if (idx >= 0) subs.splice(idx, 1)
+      }
       uninstallIfEmpty()
     }
   }, [spec, handler, allowInEditable, enabled])

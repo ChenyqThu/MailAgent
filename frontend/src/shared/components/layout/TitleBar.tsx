@@ -26,7 +26,9 @@ import { Menu } from 'lucide-react'
 
 import { AnimatedIconActiveProvider, CircleHelpIcon, SearchIcon } from '@shared/components/icons'
 import { TabStrip } from '@shared/components/tabs/TabStrip'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useCommandPalette } from '@shared/state/command-palette'
 import { openKeyboardHelp } from '@shared/state/keyboard-help'
 import { useNavSecondCollapsed, useNavShell } from '@shared/state/nav-shell'
@@ -65,7 +67,7 @@ function ChromeCluster(): React.ReactElement {
         <AnimatedIconActiveProvider active={searchActive}>
           <SearchIcon size={13} strokeWidth={2} />
         </AnimatedIconActiveProvider>
-        <kbd className="group-hover:bg-ink-4">⌘K</kbd>
+        <Kbd shortcut="commandPalette" className="group-hover:bg-ink-4" />
       </button>
       {/* 08-20 — 统一通知中心铃铛，chrome 上唯一的告警/待办入口（M3 批 C5 收编了
           SystemAlertBadge 与 TitleBarAgentPendingBadge）。 */}
@@ -74,7 +76,7 @@ function ChromeCluster(): React.ReactElement {
       <button
         type="button"
         onClick={openKeyboardHelp}
-        title={t('nav.shortcuts')}
+        title={shortcutHint(t('nav.shortcuts'), 'shortcutHelp')}
         aria-label={t('nav.shortcuts')}
         style={NO_DRAG}
         className={cn(

@@ -24,7 +24,7 @@ function limitRow(): HTMLElement {
   return row
 }
 
-function button(row: HTMLElement, label: 'decrease' | 'increase'): HTMLButtonElement {
+function button(row: HTMLElement, label: '减少' | '增加'): HTMLButtonElement {
   return within(row).getByLabelText(label) as HTMLButtonElement
 }
 
@@ -52,11 +52,11 @@ describe('设置 · 标签工作区', () => {
     const row = limitRow()
     expect(within(row).getByText('8')).toBeTruthy()
 
-    fireEvent.click(within(row).getByLabelText('increase'))
+    fireEvent.click(within(row).getByLabelText('增加'))
     expect(useTabWorkspace.getState().maxTabs).toBe(9)
 
-    fireEvent.click(within(row).getByLabelText('decrease'))
-    fireEvent.click(within(row).getByLabelText('decrease'))
+    fireEvent.click(within(row).getByLabelText('减少'))
+    fireEvent.click(within(row).getByLabelText('减少'))
     expect(useTabWorkspace.getState().maxTabs).toBe(7)
   })
 
@@ -64,15 +64,15 @@ describe('设置 · 标签工作区', () => {
     useTabWorkspace.setState({ maxTabs: MAX_TABS_MIN })
     renderTab()
     const row = limitRow()
-    expect(button(row, 'decrease').disabled).toBe(true)
-    expect(button(row, 'increase').disabled).toBe(false)
+    expect(button(row, '减少').disabled).toBe(true)
+    expect(button(row, '增加').disabled).toBe(false)
   })
 
   test('到上限 12 时加号置灰', () => {
     useTabWorkspace.setState({ maxTabs: MAX_TABS_MAX })
     renderTab()
     const row = limitRow()
-    expect(button(row, 'increase').disabled).toBe(true)
-    expect(button(row, 'decrease').disabled).toBe(false)
+    expect(button(row, '增加').disabled).toBe(true)
+    expect(button(row, '减少').disabled).toBe(false)
   })
 })
