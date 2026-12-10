@@ -54,6 +54,33 @@ export function hasLiveComposer(place: ComposePlace): boolean {
   return liveComposers.has(composePlaceKey(place))
 }
 
+// ── 还没返回的发送和保存 ─────────────────────────────────────────────────
+
+/** 'gone' = 内容已经发出或存成草稿后关闭，撰写到此结束；'kept' = 没成，或存完接着写。 */
+export type ComposeWriteOutcome = 'gone' | 'kept'
+
+const writesInFlight = new Map<string, Promise<ComposeWriteOutcome>>()
+
+/** 面板开始发送或保存时登记，返回的函数用来报告结果。 */
+export function beginComposeWrite(place: ComposePlace): (outcome: ComposeWriteOutcome) => void {
+  const key = composePlaceKey(place)
+  let settle!: (outcome: ComposeWriteOutcome) => void
+  const write = new Promise<ComposeWriteOutcome>((resolve) => (settle = resolve))
+  writesInFlight.set(key, write)
+  return (outcome) => {
+    if (writesInFlight.get(key) === write) writesInFlight.delete(key)
+    settle(outcome)
+  }
+}
+
+/**
+ * 同一封上一个面板发起、还没返回的发送或保存。用户离开又回来时，新面板先等它的结果，
+ * 否则会把同样的内容再存一份或再发一次。写新邮件每次都是另一封，不算。
+ */
+export function composeWriteInFlight(place: ComposePlace): Promise<ComposeWriteOutcome> | null {
+  return place.mode === 'new' ? null : (writesInFlight.get(composePlaceKey(place)) ?? null)
+}
+
 /** 这封邮件的回复正开着时，原地换成另一种方式。没有开着时返回 false。 */
 export function switchLiveComposer(internalId: number, next: ComposeMode): boolean {
   const { open, internalId: current, mode } = useComposeStore.getState()

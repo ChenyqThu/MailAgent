@@ -61,6 +61,7 @@ describe('AttachmentTray — 汇总行', () => {
         ]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     expect(screen.getByText(/2 个附件/)).toBeTruthy()
@@ -74,6 +75,7 @@ describe('AttachmentTray — 汇总行', () => {
         items={[item({ localId: 1, filename: 'pending.pdf', size: null, status: 'uploading' })]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     expect(screen.getByText(/1 个附件/)).toBeTruthy()
@@ -81,13 +83,22 @@ describe('AttachmentTray — 汇总行', () => {
   })
 
   test('空数组渲染 null (不显示汇总行/grid)', () => {
-    const { container } = render(<AttachmentTray items={[]} onAdd={vi.fn()} onRemove={vi.fn()} />)
+    const { container } = render(
+      <AttachmentTray items={[]} onAdd={vi.fn()} onRemove={vi.fn()} onRetry={() => {}} />
+    )
     expect(container.firstChild).toBeNull()
   })
 
   test('点击「添加」按钮触发 onAdd', () => {
     const onAdd = vi.fn()
-    render(<AttachmentTray items={[item({ localId: 1 })]} onAdd={onAdd} onRemove={vi.fn()} />)
+    render(
+      <AttachmentTray
+        items={[item({ localId: 1 })]}
+        onAdd={onAdd}
+        onRemove={vi.fn()}
+        onRetry={() => {}}
+      />
+    )
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
     expect(onAdd).toHaveBeenCalledTimes(1)
   })
@@ -100,6 +111,7 @@ describe('AttachmentTray — 汇总行', () => {
         )}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
 
@@ -124,6 +136,7 @@ describe('AttachmentTray — 汇总行', () => {
         items={[item({ localId: 1, filename: 'only.pdf' })]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     expect(screen.getByRole('button', { name: /1 个附件/ }).getAttribute('aria-expanded')).toBe(
@@ -138,11 +151,18 @@ describe('AttachmentTray — 汇总行', () => {
         item({ localId: i + 1, filename: `f-${i + 1}.pdf`, status: i === 4 ? status : 'done' })
       )
     const { rerender } = render(
-      <AttachmentTray items={many('uploading')} onAdd={vi.fn()} onRemove={vi.fn()} />
+      <AttachmentTray
+        items={many('uploading')}
+        onAdd={vi.fn()}
+        onRemove={vi.fn()}
+        onRetry={() => {}}
+      />
     )
     expect(screen.getByText('f-5.pdf')).toBeTruthy()
     // 上传完成 → 5 个全 done, 若按条数重算会收起; 展开态必须粘住。
-    rerender(<AttachmentTray items={many('done')} onAdd={vi.fn()} onRemove={vi.fn()} />)
+    rerender(
+      <AttachmentTray items={many('done')} onAdd={vi.fn()} onRemove={vi.fn()} onRetry={() => {}} />
+    )
     expect(screen.getByText('f-5.pdf')).toBeTruthy()
   })
 
@@ -152,6 +172,7 @@ describe('AttachmentTray — 汇总行', () => {
         items={Array.from({ length: 24 }, (_, i) => item({ localId: i + 1 }))}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     fireEvent.click(screen.getByRole('button', { name: /24 个附件/ }))
@@ -172,6 +193,7 @@ describe('AttachmentTray — 卡片', () => {
         ]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     const img = screen.getByAltText('') as HTMLImageElement
@@ -186,6 +208,7 @@ describe('AttachmentTray — 卡片', () => {
         items={[item({ localId: 7, filename: 'contract.docx' })]}
         onAdd={vi.fn()}
         onRemove={onRemove}
+        onRetry={() => {}}
       />
     )
     fireEvent.click(screen.getByLabelText('移除 contract.docx'))
@@ -198,6 +221,7 @@ describe('AttachmentTray — 卡片', () => {
         items={[item({ localId: 1, filename: 'broken.pdf', status: 'error' })]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     expect(screen.queryByRole('progressbar')).toBeNull()
@@ -209,6 +233,7 @@ describe('AttachmentTray — 卡片', () => {
         items={[item({ localId: 1, filename: 'up.pdf', status: 'uploading', size: 500 })]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     const bar = screen.getByRole('progressbar')
@@ -224,6 +249,7 @@ describe('AttachmentTray — 卡片', () => {
         ]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     const bar = screen.getByRole('progressbar')
@@ -238,6 +264,7 @@ describe('AttachmentTray — 卡片', () => {
         items={[item({ localId: 1, filename: 'done.pdf', status: 'done' })]}
         onAdd={vi.fn()}
         onRemove={vi.fn()}
+        onRetry={() => {}}
       />
     )
     expect(screen.queryByRole('progressbar')).toBeNull()

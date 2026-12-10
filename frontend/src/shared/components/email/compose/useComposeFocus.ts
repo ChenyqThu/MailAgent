@@ -11,7 +11,7 @@ export type ComposeFocusHint = Pick<ComposeHandoff, 'focusBody' | 'bodySelection
 /** 放不进去时逐帧重试的上限，约 1 秒：入场动画期间面板是 visibility:hidden，focus() 静默失败。 */
 const MAX_FRAMES = 60
 
-function fieldByLabel(panel: HTMLElement, label: string): HTMLElement | null {
+export function fieldByLabel(panel: HTMLElement, label: string): HTMLElement | null {
   return (
     Array.from(panel.querySelectorAll('input')).find(
       (input) => input.getAttribute('aria-label') === label

@@ -138,7 +138,7 @@ describe('ComposePanel — D6 附件面 (mode=new)', () => {
     await waitFor(
       () =>
         expect(readRecoverySlot(latestNewSlotKey() ?? '')?.attachments).toEqual([
-          { filename: 'report.pdf', size: 3, stageId: 'st-1' }
+          { filename: 'report.pdf', size: 3, stageId: 'st-1', stagedAtMs: expect.any(Number) }
         ]),
       { timeout: 2000 }
     )
@@ -146,7 +146,7 @@ describe('ComposePanel — D6 附件面 (mode=new)', () => {
 
   test('composer 根节点裁剪溢出, 附件/正文共用 min-h-0 滚动区', () => {
     renderWithClient(<ComposePanelInner internalId={-1} mode="new" onClose={() => {}} />)
-    const panel = screen.getByLabelText('compose-panel')
+    const panel = screen.getByLabelText('撰写邮件')
     const scrollOwner = screen.getByTestId('compose-scroll-owner')
     expect(panel.className).toContain('overflow-hidden')
     expect(scrollOwner.className).toContain('min-h-0')
@@ -191,11 +191,11 @@ describe('ComposePanel — D6 附件面 (mode=new)', () => {
     pickFiles(makeFile('report.pdf', [9]))
     // 上传挂起 → 发送禁用
     await waitFor(() => expect(screen.getByText('report.pdf')).toBeTruthy())
-    const sendBtn = screen.getByRole('button', { name: /^发送$/ }) as HTMLButtonElement
-    expect(sendBtn.disabled).toBe(true)
+    const sendBtn = screen.getByRole('button', { name: /^发送$/ })
+    expect(sendBtn.getAttribute('aria-disabled')).toBe('true')
     // 回执落地 → 可发送, payload 带 {stage_id}
     resolveUpload({ stage_id: 'st-9', filename: 'report.pdf', size: 1, mime: null })
-    await waitFor(() => expect(sendBtn.disabled).toBe(false))
+    await waitFor(() => expect(sendBtn.getAttribute('aria-disabled')).toBeNull())
     fireEvent.click(sendBtn)
     fireEvent.click(screen.getByRole('button', { name: /^发送给/ }))
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
@@ -298,15 +298,15 @@ describe('ComposePanel — forward 附件权威列表 (codex F1)', () => {
       expect(screen.getByText('原邮件附件加载失败，重试成功前无法发送')).toBeTruthy()
     )
     // 发送/保存草稿按钮均禁用 (硬阻断, 绝不静默丢原附件)。
-    const sendBtn = screen.getByRole('button', { name: /^发送$/ }) as HTMLButtonElement
-    expect(sendBtn.disabled).toBe(true)
-    expect((screen.getByRole('button', { name: /保存草稿/ }) as HTMLButtonElement).disabled).toBe(
-      true
+    const sendBtn = screen.getByRole('button', { name: /^发送$/ })
+    expect(sendBtn.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByRole('button', { name: /保存草稿/ }).getAttribute('aria-disabled')).toBe(
+      'true'
     )
     expect(mockSend).not.toHaveBeenCalled()
     // 重试 → hydrate 成功 → chips 出现, 发送恢复可用。
     fireEvent.click(screen.getByRole('button', { name: /重试/ }))
     await waitForHydrated()
-    await waitFor(() => expect(sendBtn.disabled).toBe(false))
+    await waitFor(() => expect(sendBtn.getAttribute('aria-disabled')).toBeNull())
   })
 })

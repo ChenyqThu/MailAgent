@@ -17,6 +17,7 @@ import {
 import { tabsInert } from '@shared/state/tab-workspace-bridge'
 import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 
+import { composeSubmitErrorDetail } from './composeErrorText'
 import type { ComposeTabDraft } from './composeTabDraft'
 import { EMAIL_DRAFT_HIDE_SCOPE, putBackCompose, refreshDraftLists } from './draftActions'
 import { tr, type ComposeContext } from './reopenCompose'
@@ -84,11 +85,12 @@ interface SendError {
 
 function describeSendFailure({ code, message }: SendError): Parameters<typeof toastFailure>[0] {
   const unknown = code === RESULT_UNKNOWN
+  const error = { code: code ?? undefined, message: message ?? '' }
   return {
     title: tr(unknown ? 'compose.toast.sendResultUnknown' : 'compose.toast.sendNotSent'),
-    error: { code: code ?? undefined, message: message ?? '' },
+    error,
     t: tr,
-    detail: unknown ? null : undefined
+    detail: unknown ? null : composeSubmitErrorDetail(error, tr)
   }
 }
 
@@ -97,12 +99,17 @@ function settleFailed(send: PendingSend, error: SendError): void {
   showDraftAgain(send)
   // 提示可能没人看到就关了应用，内容要留得住。
   const slotKey = send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place)
-  writeRecoverySlot(slotKey, { ...send.snapshot, dirty: true })
+  const snapshot: ComposeTabDraft = {
+    ...send.snapshot,
+    dirty: true,
+    ...(error.code === RESULT_UNKNOWN ? { sendUnknown: true } : {})
+  }
+  writeRecoverySlot(slotKey, snapshot)
   toastFailure({
     ...describeSendFailure(error),
     action: {
       label: tr('compose.toast.reopen'),
-      onClick: () => putBackCompose({ ...send, slotKey })
+      onClick: () => putBackCompose({ ...send, snapshot, slotKey })
     }
   })
 }

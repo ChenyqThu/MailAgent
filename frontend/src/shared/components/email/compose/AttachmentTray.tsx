@@ -11,7 +11,7 @@
 // 图标换用项目既有 lucide-react 体系 (design demo 手写 SVG 集不引入)。
 //
 // i18n: T3 落地时缺口已由 T5 接线补齐 — 文案走 `compose.attachTray.*` (summary/add/
-// uploading/uploadFailed/dropzoneHint) + 复用既有 `compose.attachmentRemove`,
+// uploading/uploadFailed/…) + 复用既有 `compose.attachmentRemove`,
 // zh-CN / en-US 两份 locales 均有 key (ICU 单花括号插值)。
 
 import { useMemo, useState } from 'react'
@@ -31,6 +31,8 @@ import {
 
 import { cn } from '@shared/lib/cn'
 import { formatFileSize } from '@shared/format'
+
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB } from './attachmentLimits'
 
 /** 附件类型分桶 — 按扩展名判定, 参考 design/attachments.jsx `kindFromName`。 */
 export type AttachmentKind = 'pdf' | 'sheet' | 'doc' | 'zip' | 'image' | 'text' | 'file'
@@ -53,6 +55,8 @@ export interface AttachmentTrayItem {
   /** 0-100 上传进度。现有生产上传管线只有 uploading/done/error 布尔态、无百分比 —
    *  该字段留给未来接真实进度用; status='uploading' 且此字段缺省时渲染不定态进度条。 */
   progress?: number
+  /** status='error' 且手里没有原文件：不能重试，只能重新添加。 */
+  needsReattach?: boolean
 }
 
 export interface AttachmentTrayProps {
@@ -61,6 +65,8 @@ export interface AttachmentTrayProps {
   onAdd: () => void
   /** 卡片 hover 删除钮回调, 传 item.localId。 */
   onRemove: (localId: number) => void
+  /** 失败卡片的「重试上传」, 传 item.localId。 */
+  onRetry: (localId: number) => void
   className?: string
 }
 
@@ -77,6 +83,8 @@ const ATTACHMENT_GRID_MAX_HEIGHT = ATTACHMENT_CARD_HEIGHT * 2 + ATTACHMENT_GRID_
 /** 附件数 ≤ 此值默认展开 (1-2 个只占一行, 直接看到缩略图比数字摘要有用);
  *  更多则默认折叠成一行摘要, 优先把可视区留给正文。 */
 const AUTO_EXPAND_MAX_ITEMS = 2
+/** 用量到上限的这个比例就提醒。 */
+const WARN_USAGE = 0.8
 
 /** 图标 + 角标色元数据。色值暂沿用 design KIND_META 的 hex —— TODO: token 化
  *  (design/compose-handoff.md §7: 「附件角标色 KIND_META 是例外, 可后续 token 化」)。 */
@@ -112,10 +120,12 @@ function extLabel(name: string): string {
 
 function AttachCard({
   item,
-  onRemove
+  onRemove,
+  onRetry
 }: {
   item: AttachmentTrayItem
   onRemove: (localId: number) => void
+  onRetry: (localId: number) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const kind = kindFromName(item.filename)
@@ -132,11 +142,7 @@ function AttachCard({
           ? 'border-fail/40 bg-fail/5'
           : 'border-ink-border-soft bg-ink-fg/[0.02] hover:border-ink-border'
       )}
-      title={
-        item.status === 'error'
-          ? `${item.filename} · ${t('compose.attachTray.uploadFailed')}`
-          : item.filename
-      }
+      title={item.filename}
       data-kind={kind}
       data-status={item.status}
     >
@@ -168,6 +174,7 @@ function AttachCard({
           className={cn(
             'absolute top-1.5 right-1.5 w-5 h-5 rounded-full grid place-items-center',
             'bg-[rgb(10_12_18_/_0.55)] text-white opacity-0 group-hover:opacity-100',
+            'group-focus-within:opacity-100 focus-visible:opacity-100',
             'hover:bg-fail transition-opacity duration-fast'
           )}
         >
@@ -194,10 +201,30 @@ function AttachCard({
       <div className="px-[9px] pt-[7px] pb-0.5 text-aux font-medium whitespace-nowrap overflow-hidden text-ellipsis text-ink-fg">
         {item.filename}
       </div>
-      <div className="px-[9px] pb-2 text-meta font-mono text-ink-fg-2">
-        {item.size != null ? formatFileSize(item.size) : ''}
-        {uploading ? ` · ${t('compose.attachTray.uploading')}` : ''}
-      </div>
+      {item.status === 'error' ? (
+        <div className="px-[9px] pb-2 flex flex-wrap items-center gap-x-2 text-aux text-fail">
+          {t(
+            item.needsReattach
+              ? 'compose.attachTray.needsReattach'
+              : 'compose.attachTray.uploadFailed'
+          )}
+          {!item.needsReattach && (
+            <button
+              type="button"
+              aria-label={t('compose.attachTray.retryNamed', { name: item.filename })}
+              onClick={() => onRetry(item.localId)}
+              className="rounded font-medium text-coral hover:underline"
+            >
+              {t('compose.attachTray.retry')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="px-[9px] pb-2 text-meta font-mono text-ink-fg-2">
+          {item.size != null ? formatFileSize(item.size) : ''}
+          {uploading ? ` · ${t('compose.attachTray.uploading')}` : ''}
+        </div>
+      )}
     </div>
   )
 }
@@ -207,10 +234,16 @@ export function AttachmentTray({
   items,
   onAdd,
   onRemove,
+  onRetry,
   className
 }: AttachmentTrayProps): React.ReactElement | null {
   const { t } = useTranslation()
-  const totalSize = useMemo(() => items.reduce((sum, it) => sum + (it.size ?? 0), 0), [items])
+  // 传失败的不会随信发出，不占用量。
+  const totalSize = useMemo(
+    () => items.reduce((sum, it) => sum + (it.status === 'error' ? 0 : (it.size ?? 0)), 0),
+    [items]
+  )
+  const failed = items.filter((it) => it.status === 'error').length
   // 有上传中/失败的条目 = 用户刚挑了文件 → 展开: 进度条和失败态藏在折叠摘要后面
   // 等于没有。draft-edit / forward 异步 hydrate 出来的原附件一进来就是 done,
   // 不触发这条, 仍按条数走默认 (多附件默认折叠, 把可视区留给正文)。
@@ -245,7 +278,21 @@ export function AttachmentTray({
             className={`transition-transform duration-fast ${isExpanded ? 'rotate-90' : ''}`}
           />
           <Paperclip size={13} strokeWidth={2} />
-          {t('compose.attachTray.summary', { n: items.length, size: formatFileSize(totalSize) })}
+          <span
+            className={cn(
+              totalSize >= MAX_ATTACHMENT_BYTES * WARN_USAGE && 'text-warn',
+              totalSize > MAX_ATTACHMENT_BYTES && 'text-fail'
+            )}
+          >
+            {t('compose.attachTray.summary', {
+              n: items.length,
+              size: formatFileSize(totalSize),
+              max: MAX_ATTACHMENT_MB
+            })}
+          </span>
+          {failed > 0 && (
+            <span className="text-fail">{t('compose.attachTray.failedCount', { n: failed })}</span>
+          )}
         </button>
         <button
           type="button"
@@ -266,7 +313,7 @@ export function AttachmentTray({
           }}
         >
           {items.map((it) => (
-            <AttachCard key={it.localId} item={it} onRemove={onRemove} />
+            <AttachCard key={it.localId} item={it} onRemove={onRemove} onRetry={onRetry} />
           ))}
         </div>
       )}

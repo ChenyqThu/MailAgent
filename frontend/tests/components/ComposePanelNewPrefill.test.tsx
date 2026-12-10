@@ -93,7 +93,7 @@ describe('ComposePanelInner mode=new — initialTo/initialCc 预填', () => {
     await waitFor(() => expect(screen.getByText('alice@x.com')).toBeTruthy())
     expect(screen.queryByText('boss@x.com')).toBeNull()
     // 收起态的 cc 是「Cc」展开钮而不是输入行
-    expect(screen.getByRole('button', { name: 'Cc' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '抄送' })).toBeTruthy()
   })
 
   test('预填不标脏：guard.attemptClose 直接关、不弹未保存确认', async () => {

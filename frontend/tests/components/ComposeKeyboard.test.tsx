@@ -94,7 +94,7 @@ const mount = (node: React.ReactNode): ReturnType<typeof render> =>
 
 const subject = (): HTMLInputElement => screen.getByLabelText('主题')
 const prose = (): HTMLElement => document.querySelector<HTMLElement>('.ProseMirror')!
-const panel = (): Element | null => document.querySelector('[aria-label="compose-panel"]')
+const panel = (): Element | null => document.querySelector('[aria-label="撰写邮件"]')
 const hasToast = (title: string): boolean =>
   useToastStore.getState().items.some((i) => i.title === title)
 const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body): void =>
@@ -104,8 +104,8 @@ const press = (key: string, init: KeyboardEventInit = {}, target: Element = docu
 function recipients(label: '收件人' | '抄送'): string[] {
   const row = screen.getByLabelText(label).closest('.folder-field-row') as HTMLElement
   return within(row)
-    .queryAllByRole('button', { name: /^remove / })
-    .map((b) => b.getAttribute('aria-label')!.slice('remove '.length))
+    .queryAllByRole('button', { name: /^移除 .+@/ })
+    .map((b) => b.getAttribute('aria-label')!.slice('移除 '.length))
 }
 function addTo(label: '收件人' | '抄送', addr: string): void {
   const field = screen.getByLabelText(label)
@@ -294,7 +294,7 @@ describe('存草稿的同时又改了内容，再按 Esc', () => {
     api.email.draft.mockRejectedValue(new Error('boom'))
     const { onClose, finish } = await saveThenTypeThenEsc()
     await finish(FIRST)
-    await waitFor(() => expect(hasToast('草稿保存失败')).toBe(true))
+    await waitFor(() => expect(hasToast('草稿没能保存，内容已保留')).toBe(true))
     expect(onClose).not.toHaveBeenCalled()
     expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual(['email:501'])
   })
@@ -479,7 +479,7 @@ describe('回复方式', () => {
 
   test('自己加的抄送恰好也在回复全部里：换过去再换回来，这个人还在', async () => {
     await openOverlay('reply')
-    fireEvent.click(screen.getByRole('button', { name: 'Cc' }))
+    fireEvent.click(screen.getByRole('button', { name: '抄送' }))
     addTo('抄送', B)
     act(() => void switchLiveComposer(42, 'reply-all'))
     await waitFor(() => expect(recipients('抄送')).toEqual([B, C]))

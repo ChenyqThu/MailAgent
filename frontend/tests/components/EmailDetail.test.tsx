@@ -186,14 +186,14 @@ describe('EmailDetail — draft-edit 在 replace 删行后的存活 (task 08-20 
         <EmailDetail internalId={99} />
       </QueryClientProvider>
     )
-    await screen.findByLabelText('compose-panel')
+    await screen.findByLabelText('撰写邮件')
     // C-1 replace: 保存后服务端删掉行 99 → email.synced 失效 → detail 重取 404
     mockGet.mockRejectedValue(Object.assign(new Error('not found'), { code: 'E_NOT_FOUND' }))
     await act(async () => {
       await qc.invalidateQueries({ queryKey: ['email', 99] })
     })
     // 编辑器不被 unmount (换错误壳 = 编辑增量随之丢失)
-    expect(screen.getByLabelText('compose-panel')).toBeTruthy()
+    expect(screen.getByLabelText('撰写邮件')).toBeTruthy()
   })
 })
 

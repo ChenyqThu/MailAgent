@@ -23,7 +23,11 @@ vi.mock('@shared/components/contacts/hooks', () => ({
   useContactsApi: () => ({ resolve: vi.fn(async () => ({ items: {} })) })
 }))
 
+import i18n from '@shared/i18n'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { RecipientField } from '../../src/shared/components/email/compose/RecipientField'
+
+await i18n.changeLanguage('zh-CN')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -130,7 +134,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     fireEvent.click(screen.getByTitle('b@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
-    const editInput = (await screen.findByLabelText('edit b@x.com')) as HTMLInputElement
+    const editInput = (await screen.findByLabelText('编辑 b@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'A@X.com' } })
     fireEvent.blur(editInput)
     expect(onChange).toHaveBeenCalledWith(['a@x.com'])
@@ -141,7 +145,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     fireEvent.click(screen.getByTitle('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
-    const editInput = (await screen.findByLabelText('edit a@x.com')) as HTMLInputElement
+    const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'not-an-email' } })
     fireEvent.blur(editInput)
     expect(onChange).not.toHaveBeenCalled()
@@ -153,7 +157,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     fireEvent.click(screen.getByTitle('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
-    const editInput = (await screen.findByLabelText('edit a@x.com')) as HTMLInputElement
+    const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: '(alan@x.com)' } })
     fireEvent.blur(editInput)
     expect(onChange).toHaveBeenCalledWith(['alan@x.com'])
@@ -284,9 +288,25 @@ describe('RecipientField — detail popover', () => {
     fireEvent.click(screen.getByTitle('bob@acme.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
-    const editInput = (await screen.findByLabelText('edit bob@acme.com')) as HTMLInputElement
+    const editInput = (await screen.findByLabelText('编辑 bob@acme.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'bobby@acme.com' } })
     fireEvent.blur(editInput)
     expect(onChange).toHaveBeenCalledWith(['bobby@acme.com'])
+  })
+})
+
+describe('RecipientField — 复制邮箱', () => {
+  test.each([
+    ['成功', () => Promise.resolve(), '已复制 bob@acme.com'],
+    ['失败', () => Promise.reject(new Error('denied')), '复制失败']
+  ])('%s后弹层关掉，用提示说明结果', async (_name, writeText, title) => {
+    __resetToastStore()
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    setup({ values: ['bob@acme.com'] })
+    fireEvent.click(screen.getByTitle('bob@acme.com'))
+    fireEvent.click(await screen.findByRole('button', { name: '复制邮箱' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(useToastStore.getState().items[0]?.title).toBe(title))
+    vi.unstubAllGlobals()
   })
 })

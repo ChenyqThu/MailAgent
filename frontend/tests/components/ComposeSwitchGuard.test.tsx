@@ -332,7 +332,7 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
     const r = render(view(99))
     // draft-edit 面板渲染 (to_addr 提纯成 chip → 预填完成 → dirty baseline 就位)
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
-    expect(document.querySelector('[aria-label="compose-panel"]')).toBeTruthy()
+    expect(document.querySelector('[aria-label="撰写邮件"]')).toBeTruthy()
     // 编辑主题 → dirty (预填 setContent 不标脏, 用户改主题才标)
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '草稿99改了' } })
     return r
@@ -344,7 +344,7 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
     // 断言它就是在钉「cleanup 捕获的是最新现场」，砍掉 cleanup 会红。
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '草稿99又改了' } })
     r.rerender(view(42))
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    await waitFor(() => expect(document.querySelector('[aria-label="撰写邮件"]')).toBeNull())
     expect(mockDraft).not.toHaveBeenCalled()
     const tab = draft99Tab()
     const snap = readComposeTabDraft(tab?.draft)
@@ -358,7 +358,7 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
   test('dirty → 切走再切回: 面板经 initialTabDraft 恢复编辑增量', async () => {
     const r = await renderDirtyDraft()
     r.rerender(view(42))
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    await waitFor(() => expect(document.querySelector('[aria-label="撰写邮件"]')).toBeNull())
     r.rerender(view(99))
     await waitFor(() =>
       expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('草稿99改了')
@@ -371,7 +371,7 @@ describe('EmailDetail 切邮件 — draft-edit 现场快照进标签 (dogfood �
     const { rerender } = render(view(99))
     await waitFor(() => expect(screen.getByText('bob@acme.com')).toBeTruthy())
     rerender(view(42))
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    await waitFor(() => expect(document.querySelector('[aria-label="撰写邮件"]')).toBeNull())
     expect(mockDraft).not.toHaveBeenCalled()
     const tab = draft99Tab()
     expect(tab?.draft).toBeUndefined()

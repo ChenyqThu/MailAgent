@@ -27,6 +27,7 @@ import {
 } from '@shared/state/tab-workspace-bridge'
 
 import {
+  hasAttachmentSource,
   isOverlayMode,
   toDraftSnapshot,
   type ComposeTabDraft,
@@ -95,6 +96,8 @@ interface UseComposeTabSnapshotOpts {
   rowIdRef: React.RefObject<number>
   savedDraftIdRef: React.RefObject<number | null>
   lastSavedAt: Date | null
+  /** 这封信发过一次，但不知道发没发出去。 */
+  sendUnknown: boolean
   latestBodyHtmlRef: React.RefObject<string | null>
   /** 把内容放回表单和编辑器。 */
   onRestore: (restore: ComposeRestore) => void
@@ -143,6 +146,7 @@ export function useComposeTabSnapshot({
   rowIdRef,
   savedDraftIdRef,
   lastSavedAt,
+  sendUnknown,
   latestBodyHtmlRef,
   onRestore
 }: UseComposeTabSnapshotOpts): ComposeTabSnapshotController {
@@ -204,21 +208,25 @@ export function useComposeTabSnapshot({
       ccVisible,
       bccVisible,
       lineHeightChoice,
-      attachments: attachList
-        .filter((a) => a.status === 'done')
-        .map(
-          (a): ComposeTabDraftAttachment => ({
-            filename: a.filename,
-            size: a.size,
-            ...(a.stageId !== undefined ? { stageId: a.stageId } : {}),
-            ...(a.attachmentId !== undefined ? { attachmentId: a.attachmentId } : {}),
-            ...(a.libraryFileId !== undefined ? { libraryFileId: a.libraryFileId } : {})
-          })
-        ),
+      attachments: attachList.map(
+        (a): ComposeTabDraftAttachment => ({
+          filename: a.filename,
+          size: a.size,
+          ...(a.status !== 'done'
+            ? {}
+            : {
+                ...(a.stageId !== undefined ? { stageId: a.stageId } : {}),
+                ...(a.stagedAtMs !== undefined ? { stagedAtMs: a.stagedAtMs } : {}),
+                ...(a.attachmentId !== undefined ? { attachmentId: a.attachmentId } : {}),
+                ...(a.libraryFileId !== undefined ? { libraryFileId: a.libraryFileId } : {})
+              })
+        })
+      ),
       fwdHydrated: mode !== 'forward' || fwdAttachState === 'done',
       dirty,
       ...(isDraftEdit && lastSavedAt !== null ? { lastSavedAtMs: lastSavedAt.getTime() } : {}),
-      ...(isOverlayMode(mode) && !planMerged ? { planPending: true } : {})
+      ...(isOverlayMode(mode) && !planMerged ? { planPending: true } : {}),
+      ...(sendUnknown ? { sendUnknown: true } : {})
     }
   })
 
@@ -327,7 +335,7 @@ export function useComposeTabSnapshot({
         lastSavedAtMs: Date.now(),
         // 旧行的附件随旧行一起删了，引用要换到新行上。
         attachments: base.attachments.map((a) =>
-          attachmentIds[a.filename] === undefined
+          attachmentIds[a.filename] === undefined || !hasAttachmentSource(a)
             ? a
             : { filename: a.filename, size: a.size, attachmentId: attachmentIds[a.filename] }
         )

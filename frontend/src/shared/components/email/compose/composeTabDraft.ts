@@ -21,15 +21,22 @@ import type { ComposeMode } from '@shared/api/types'
 import type { DraftSnapshot } from '@shared/state/tab-workspace'
 
 /** 附件 chip 的可序列化半边（previewUrl 是 objectURL，不可序列化，恢复后无缩略图）。
- *  status 只留 'done'：uploading 中的丢弃（stage 未完成，引用不了），error 的本来就要重传。 */
+ *  三个来源字段都没有 = 写下时没传上去（上传中、失败、已过期），恢复后提示重新添加。 */
 export interface ComposeTabDraftAttachment {
   readonly filename: string
   readonly size: number | null
   readonly stageId?: string
+  /** 传上去的时刻（epoch ms）。服务端的暂存文件只留一天。 */
+  readonly stagedAtMs?: number
   readonly attachmentId?: number
   /** 资料库选来的库内文件（chip 三条腿之一）。🔴 漏了它，快照往返回来的 chip 三个来源
    *  字段全空 → 发送时落成 `{attachment_id: undefined}`，附件静默变成一条坏 ref。 */
   readonly libraryFileId?: number
+}
+
+/** 这个附件有没有可以随信带走的来源。 */
+export function hasAttachmentSource(a: ComposeTabDraftAttachment): boolean {
+  return a.stageId !== undefined || a.attachmentId !== undefined || a.libraryFileId !== undefined
 }
 
 /** 参与快照链的面板模式。dogfood 波3 起 draft-edit（草稿点开即编辑）也进快照 ——
@@ -75,6 +82,8 @@ export interface ComposeTabDraft {
   readonly trimmed?: boolean
   /** 写下时预填（收件人、引用）还没到。恢复后预填到达时要补上，不能当成用户删掉了。 */
   readonly planPending?: boolean
+  /** 这封信发过一次，但不知道发没发出去。 */
+  readonly sendUnknown?: boolean
 }
 
 const COMPOSE_MODES: readonly ComposeTabDraftMode[] = [
@@ -112,6 +121,7 @@ export function readComposeTabDraft(
         filename: a.filename,
         size: typeof a.size === 'number' ? a.size : null,
         ...(typeof a.stageId === 'string' ? { stageId: a.stageId } : {}),
+        ...(typeof a.stagedAtMs === 'number' ? { stagedAtMs: a.stagedAtMs } : {}),
         ...(typeof a.attachmentId === 'number' ? { attachmentId: a.attachmentId } : {}),
         ...(typeof a.libraryFileId === 'number' ? { libraryFileId: a.libraryFileId } : {})
       })
@@ -146,7 +156,8 @@ export function readComposeTabDraft(
       ? { savedAtMs: rec.savedAtMs }
       : {}),
     ...(rec.trimmed === true ? { trimmed: true } : {}),
-    ...(rec.planPending === true ? { planPending: true } : {})
+    ...(rec.planPending === true ? { planPending: true } : {}),
+    ...(rec.sendUnknown === true ? { sendUnknown: true } : {})
   }
 }
 

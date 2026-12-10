@@ -5,9 +5,11 @@
 // bounding rect so it escapes the chip row's scroll clip.
 
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, Copy, Globe, Pencil, Trash2 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { toastError, toastSuccess } from '@shared/state/toast'
 import { RecipientAvatar } from './recipient-avatar'
 
 const POPOVER_W = 272
@@ -35,6 +37,7 @@ export function RecipientDetailPopover({
   onEdit,
   onRemove
 }: Props): React.ReactElement {
+  const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -67,7 +70,7 @@ export function RecipientDetailPopover({
     <div
       ref={ref}
       role="dialog"
-      aria-label={`${contact.name || contact.email} 详情`}
+      aria-label={t('compose.recipient.detailAria', { name: contact.name || contact.email })}
       className="glass-pop fixed z-[60] flex flex-col gap-2.5 p-3 text-ink-fg"
       style={{ top, left, width: POPOVER_W }}
     >
@@ -82,7 +85,9 @@ export function RecipientDetailPopover({
       {contact.determinable && (
         <div className="flex items-center gap-1.5 text-meta text-ink-fg-2">
           <BadgeIcon size={13} style={{ color: badgeColor }} />
-          <span>{contact.external ? '外部联系人' : '内部联系人'}</span>
+          <span>
+            {t(contact.external ? 'compose.recipient.external' : 'compose.recipient.internal')}
+          </span>
         </div>
       )}
 
@@ -99,12 +104,18 @@ export function RecipientDetailPopover({
           )}
         >
           <Pencil size={13} />
-          编辑
+          {t('compose.recipient.edit')}
         </button>
         <button
           type="button"
           onClick={() => {
-            void navigator.clipboard?.writeText(contact.email)
+            // 点完弹层就关，结果只能用提示说。
+            Promise.resolve()
+              .then(() => navigator.clipboard.writeText(contact.email))
+              .then(
+                () => toastSuccess(t('contacts.email.copied', { email: contact.email })),
+                () => toastError(t('common.copyFailed'))
+              )
             onClose()
           }}
           className={cn(
@@ -113,7 +124,7 @@ export function RecipientDetailPopover({
           )}
         >
           <Copy size={13} />
-          复制
+          {t('compose.recipient.copy')}
         </button>
         <button
           type="button"
@@ -125,7 +136,7 @@ export function RecipientDetailPopover({
           style={{ color: 'rgb(var(--c-fail))' }}
         >
           <Trash2 size={13} />
-          移除
+          {t('compose.recipient.remove')}
         </button>
       </div>
     </div>

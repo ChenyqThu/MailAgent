@@ -184,9 +184,9 @@ describe('ComposePanel — 草稿编辑态 (draft-edit)', () => {
     mockEmailBody.mockRejectedValueOnce(new Error('boom'))
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
     await waitFor(() => expect(screen.getByText('没能打开这封草稿')).toBeTruthy())
-    const save = screen.getByRole('button', { name: /^保存草稿$/ }) as HTMLButtonElement
+    const save = screen.getByRole('button', { name: /^保存草稿$/ })
     // 空表单存下去会盖掉真正的草稿。
-    expect(save.disabled).toBe(true)
+    expect(save.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByLabelText('主题').closest('[inert]')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())

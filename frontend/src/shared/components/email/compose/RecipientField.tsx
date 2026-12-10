@@ -39,6 +39,7 @@
 //                                 title 恒带完整地址 (显示名字时也看得到原地址)。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
@@ -63,6 +64,12 @@ interface Props {
   internalDomains?: string[]
   /** Focus the input on mount (new-compose To field). */
   autoFocus?: boolean
+  /** 输入框里还没变成收件人的文字。发送前要看有没有没写完的。 */
+  onInputChange?: (text: string) => void
+  /** 字段下方的提示：漏填，或有一段不是完整地址。 */
+  error?: string
+  /** 刚被自动加进来的地址，高亮一下。 */
+  justAdded?: string | null
 }
 
 // Address-looking token finder (paste / comma-typed multi). Parens / quotes /
@@ -99,6 +106,17 @@ function extractEmails(raw: string): string[] {
   return out
 }
 
+/** 逗号、分号隔开的几段里没有地址的那几段。收走地址时留在输入框里，不能悄悄丢掉。
+ *  「Li, Bob <bob@x.com>」里尖括号前面的是姓名，逗号不算分隔。 */
+function withoutEmails(raw: string): string {
+  return raw
+    .replace(/[^;<>]*<[^<>]*>/g, ';')
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter((part) => part !== '' && extractEmails(part).length === 0)
+    .join(', ')
+}
+
 interface ChipContact {
   email: string
   name: string
@@ -115,8 +133,12 @@ export function RecipientField({
   selfEmail,
   excludeEmails,
   internalDomains,
-  autoFocus
+  autoFocus,
+  onInputChange,
+  error,
+  justAdded
 }: Props): React.ReactElement {
+  const { t } = useTranslation()
   const [input, setInput] = useState('')
   const [focused, setFocused] = useState(false)
   // Esc dismisses the dropdown without clearing the input; reset on next edit.
@@ -131,6 +153,14 @@ export function RecipientField({
 
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    onInputChange?.(input)
+    return () => onInputChange?.('')
+  }, [input, onInputChange])
+
+  // 高亮只播一次：前面的人被移除时这个 chip 会重建。
+  const [highlighted, setHighlighted] = useState<string | null>(null)
 
   const normalizedSelf = (selfEmail ?? '').trim().toLowerCase()
 
@@ -243,7 +273,7 @@ export function RecipientField({
     const emails = extractEmails(input)
     if (emails.length === 0) return false
     addTokens(emails)
-    setInput('')
+    setInput(withoutEmails(input))
     setDismissed(false)
     return true
   }, [input, addTokens])
@@ -337,7 +367,8 @@ export function RecipientField({
           }
           return
         }
-        if (e.key === 'Enter') {
+        // ⌘↩ 是发送，交给撰写面板。
+        if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
           e.preventDefault()
           openDetailAt(chipSel)
           return
@@ -370,6 +401,14 @@ export function RecipientField({
           if (highlightedIndex < suggestions.length) {
             const c = suggestions[highlightedIndex]
             if (c) selectSuggestion(c)
+            // 高亮的联系人不是用户打的字：这次 ⌘↩ 只确认联系人，看过再按一次才发送。
+            if (
+              e.key === 'Enter' &&
+              (e.metaKey || e.ctrlKey) &&
+              c?.email.toLowerCase() !== canonicalInput?.toLowerCase()
+            ) {
+              e.nativeEvent.stopImmediatePropagation()
+            }
           } else if (rawAddVisible) {
             pickRawAdd()
           }
@@ -424,6 +463,7 @@ export function RecipientField({
       rawAddVisible,
       selectSuggestion,
       pickRawAdd,
+      canonicalInput,
       input,
       trimmed,
       commitInput
@@ -438,8 +478,12 @@ export function RecipientField({
       // it drop into the input normally (e.g. pasting a half-typed local part).
       if (emails.length >= 1 && (emails.length > 1 || /[\s,;<>]/.test(text.trim()))) {
         e.preventDefault()
-        addTokens(emails)
-        setInput('')
+        // 框里已经打的字留着，选中的那段照常被替换。
+        const { value, selectionStart, selectionEnd } = e.currentTarget
+        const typed = value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? 0)
+        const all = `${typed}, ${text}`
+        addTokens(extractEmails(all))
+        setInput(withoutEmails(all))
         setDismissed(false)
       }
     },
@@ -452,6 +496,7 @@ export function RecipientField({
   }, [commitInput])
 
   const listboxId = `recipient-suggest-${label}`
+  const errorId = `${listboxId}-error`
   const rawOptionIndex = suggestions.length
 
   return (
@@ -478,7 +523,7 @@ export function RecipientField({
                   key={`edit-${addr}-${i}`}
                   autoFocus
                   defaultValue={addr}
-                  aria-label={`edit ${addr}`}
+                  aria-label={t('compose.recipient.editAria', { email: addr })}
                   className="recipient-chip !bg-ink-3 min-w-[160px] outline-none"
                   onBlur={(e) => commitChipEdit(i, e.target.value)}
                   onKeyDown={(e) => {
@@ -499,7 +544,11 @@ export function RecipientField({
                 key={`${addr}-${i}`}
                 data-recipient-chip
                 data-selected={selected || undefined}
-                className={cn('recipient-chip cursor-pointer select-none')}
+                className={cn(
+                  'recipient-chip cursor-pointer select-none',
+                  justAdded === addr && highlighted !== addr && 'is-just-added'
+                )}
+                onAnimationEnd={() => setHighlighted(addr)}
                 style={{
                   ...(chip.external
                     ? {
@@ -517,7 +566,7 @@ export function RecipientField({
                 <span className="max-w-[220px] truncate">{chip.name || chip.email}</span>
                 {chip.external && (
                   <span
-                    title="外部联系人"
+                    title={t('compose.recipient.external')}
                     style={{
                       width: 6,
                       height: 6,
@@ -531,7 +580,7 @@ export function RecipientField({
                 <button
                   type="button"
                   className="rc-close"
-                  aria-label={`remove ${chip.email}`}
+                  aria-label={t('compose.recipient.removeAria', { email: chip.email })}
                   onClick={(e) => {
                     e.stopPropagation()
                     removeAt(i)
@@ -570,9 +619,17 @@ export function RecipientField({
                   ? `${listboxId}-rawadd`
                   : undefined
             }
+            aria-invalid={error !== undefined || undefined}
+            aria-describedby={error !== undefined ? errorId : undefined}
             autoComplete="off"
           />
         </div>
+
+        {error !== undefined && (
+          <div id={errorId} role="alert" className="pt-1 text-aux text-fail">
+            {error}
+          </div>
+        )}
 
         {dropdownOpen && (
           <ul
@@ -595,7 +652,7 @@ export function RecipientField({
                 badge={
                   isExternal(c.email) ? (
                     <span
-                      title="外部联系人"
+                      title={t('compose.recipient.external')}
                       style={{
                         width: 6,
                         height: 6,
@@ -612,8 +669,8 @@ export function RecipientField({
 
             {rawAddVisible && (
               <ContactSuggestAddRow
-                label={`添加 “${canonicalInput}”`}
-                hint="使用这个邮箱地址"
+                label={t('compose.recipient.addRaw', { email: canonicalInput })}
+                hint={t('compose.recipient.addRawHint')}
                 active={highlightedIndex === rawOptionIndex}
                 optionId={`${listboxId}-rawadd`}
                 onPick={() => pickRawAdd()}

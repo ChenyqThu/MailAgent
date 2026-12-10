@@ -93,9 +93,9 @@ export function ContactSuggestRow({
 }
 
 interface ContactSuggestAddRowProps {
-  /** e.g. 「添加 “bob@x.com”」 */
+  /** e.g. 添加「bob@x.com」 */
   label: string
-  /** e.g. 「使用这个邮箱地址」 */
+  /** e.g. 用这个邮箱地址 */
   hint: string
   active: boolean
   optionId: string

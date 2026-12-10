@@ -20,6 +20,7 @@ import type {
   ScheduledSend
 } from '@shared/api/types'
 
+import { composeSubmitErrorDetail } from './composeErrorText'
 import { toDraftSnapshot, type ComposeTabDraft } from './composeTabDraft'
 import { SEND_UNDO_SECONDS } from './pendingSends'
 import { attachmentRefOf, type ComposeAttachmentChip } from './useComposeAttachments'
@@ -174,9 +175,7 @@ export function useComposeMutations({
   ])
 
   const reportFailure = (title: string, error: unknown): void => {
-    // 这一种是本地拦下的，原因已经写成了给用户看的话。
-    const local = (error as { code?: string } | null)?.code === 'E_FORWARD_ATTACH'
-    toastFailure({ title, error, t, detail: local ? (error as Error).message : undefined })
+    toastFailure({ title, error, t, detail: composeSubmitErrorDetail(error, t) })
   }
 
   const saveMut = useMutation({

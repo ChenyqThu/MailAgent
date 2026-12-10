@@ -356,7 +356,7 @@ describe('ComposeFormatToolbar — 命令接线（新装配）', () => {
     act(() => {
       editor.commands.focus('end')
     })
-    fireEvent.click(screen.getByLabelText('提及某人 @'))
+    fireEvent.click(screen.getByLabelText('提及联系人（@），并加到收件人'))
     expect(editor.getText()).toContain('hello world @')
   })
 
@@ -928,7 +928,7 @@ describe('格式工具栏的布局与键盘', () => {
       '有序列表',
       '链接',
       '插入图片',
-      '提及某人 @',
+      '提及联系人（@），并加到收件人',
       '更多格式'
     ])
     const more = screen.getByRole('button', { name: '更多格式' })

@@ -6,19 +6,26 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError } from '@shared/state/toast'
 import type { ComposeAttachmentRef, EmailDetail } from '@shared/api/types'
 import type { LibraryFile } from '@shared/api/types/library'
 
 import { kindFromName } from './AttachmentTray'
-import type { ComposeTabDraft, ComposeTabDraftAttachment } from './composeTabDraft'
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB } from './attachmentLimits'
+import { composeErrorDetail } from './composeErrorText'
+import {
+  hasAttachmentSource,
+  type ComposeTabDraft,
+  type ComposeTabDraftAttachment
+} from './composeTabDraft'
 import { COMPOSE_INLINE_IMAGE_DROP_FLAG } from './editor-extensions'
 
-/** 单附件上限 — mirror 服务端 _MAX_FORWARD_ATTACH_BYTES (20MB, mail_write.py:157)。
- *  前端先拦是 UX; 服务端 staging 端点是权威复核。 */
-export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+/** 服务端的暂存文件留 24 小时（compose_staging.py 的 STAGING_TTL_SECONDS）。提前 10 分钟
+ *  就当它没了，给保存和排队发送留出时间。 */
+const STAGE_USABLE_MS = (24 * 60 - 10) * 60_000
+const STAGE_CHECK_MS = 60_000
 
 /** compose 附件 chip 本地态。三选一来源 (发送时各落成一种 ref, 见 attachmentRefOf):
  *  - staged: 用户新上传 → staging 端点回执 stageId → payload {stage_id}
@@ -32,8 +39,12 @@ export interface ComposeAttachmentChip {
   size: number | null
   status: 'uploading' | 'done' | 'error'
   stageId?: string
+  /** 传上去的时刻；暂存文件过期后要重新传。 */
+  stagedAtMs?: number
   attachmentId?: number
   libraryFileId?: number
+  /** 原文件，重试用。只在内存里，恢复出来的附件没有。 */
+  file?: File
   /** staged 图片的本地缩略预览 (URL.createObjectURL); 移除/卸载时 revoke。 */
   previewUrl?: string
 }
@@ -44,6 +55,25 @@ export function attachmentRefOf(a: ComposeAttachmentChip): ComposeAttachmentRef 
   if (a.stageId != null) return { stage_id: a.stageId }
   if (a.libraryFileId != null) return { library_file_id: a.libraryFileId }
   return { attachment_id: a.attachmentId as number }
+}
+
+/** 没传上去、手里也没有原文件：只能让用户重新添加。 */
+export function needsReattach(a: ComposeAttachmentChip): boolean {
+  return a.status === 'error' && a.file === undefined
+}
+
+/** 会随信带走的字节数。传失败的不算，重试时再核对。 */
+function usedBytes(list: readonly ComposeAttachmentChip[]): number {
+  return list.reduce((sum, a) => sum + (a.status === 'error' ? 0 : (a.size ?? 0)), 0)
+}
+
+/** 重新添加了同名文件：占位的那张卡片就不用留了。同名的占位有几张时，一次只顶替一张。 */
+function withoutReplaced(
+  list: readonly ComposeAttachmentChip[],
+  filename: string
+): ComposeAttachmentChip[] {
+  const replaced = list.find((a) => needsReattach(a) && a.filename === filename)
+  return list.filter((a) => a !== replaced)
 }
 
 interface UseComposeAttachmentsOpts {
@@ -63,9 +93,12 @@ export interface ComposeAttachmentsController {
   uploadsPending: boolean
   readyAttachments: ComposeAttachmentChip[]
   fwdAttachBlocked: boolean
+  /** 总量超过上限（转发或草稿带来的原附件不经过添加时的检查）。 */
+  overLimit: boolean
   handleFilesSelected: (files: FileList | null) => void
   addLibraryFiles: (files: readonly LibraryFile[]) => void
   removeAttachment: (localId: number) => void
+  retryAttachment: (localId: number) => void
   handleDragEnter: (e: React.DragEvent) => void
   handleDragOver: (e: React.DragEvent) => void
   handleDragLeave: () => void
@@ -73,7 +106,7 @@ export interface ComposeAttachmentsController {
   hydrateDraftAttachments: (attachments: NonNullable<EmailDetail['attachments']>) => void
   restoreSnapshotAttachments: (
     attachments: readonly ComposeTabDraftAttachment[],
-    opts?: { keepExisting?: boolean }
+    opts?: { keepExisting?: boolean; savedAtMs?: number }
   ) => void
   remapMirrorAttachments: (idMap: Record<string, number>) => void
   retryForwardAttachments: () => void
@@ -152,17 +185,22 @@ export function useComposeAttachments({
     (
       attachments: readonly ComposeTabDraftAttachment[],
       // 快照写下时转发的原附件还没拉到：已经拉到的要留着，不能整份换掉。
-      { keepExisting = false }: { keepExisting?: boolean } = {}
+      { keepExisting = false, savedAtMs }: { keepExisting?: boolean; savedAtMs?: number } = {}
     ) => {
-      const restored = attachments.map((a) => ({
-        localId: ++attachSeq.current,
-        filename: a.filename,
-        size: a.size,
-        status: 'done' as const,
-        ...(a.stageId !== undefined ? { stageId: a.stageId } : {}),
-        ...(a.attachmentId !== undefined ? { attachmentId: a.attachmentId } : {}),
-        ...(a.libraryFileId !== undefined ? { libraryFileId: a.libraryFileId } : {})
-      }))
+      const now = Date.now()
+      const restored = attachments.map((a): ComposeAttachmentChip => {
+        const base = { localId: ++attachSeq.current, filename: a.filename, size: a.size }
+        const stagedAtMs = a.stagedAtMs ?? savedAtMs ?? now
+        const expired = a.stageId !== undefined && now - stagedAtMs > STAGE_USABLE_MS
+        if (expired || !hasAttachmentSource(a)) return { ...base, status: 'error' }
+        return {
+          ...base,
+          status: 'done',
+          ...(a.stageId !== undefined ? { stageId: a.stageId, stagedAtMs } : {}),
+          ...(a.attachmentId !== undefined ? { attachmentId: a.attachmentId } : {}),
+          ...(a.libraryFileId !== undefined ? { libraryFileId: a.libraryFileId } : {})
+        }
+      })
       setAttachList((prev) => (keepExisting ? [...prev, ...restored] : restored))
     },
     []
@@ -172,7 +210,9 @@ export function useComposeAttachments({
     setAttachList((prev) =>
       prev.map((c) => {
         const nid = idMap[c.filename]
-        return typeof nid === 'number' ? { ...c, attachmentId: nid, stageId: undefined } : c
+        return typeof nid === 'number' && c.status === 'done'
+          ? { ...c, attachmentId: nid, stageId: undefined, stagedAtMs: undefined }
+          : c
       })
     )
     setInlineRefs((prev) =>
@@ -188,20 +228,9 @@ export function useComposeAttachments({
   }, [])
 
   // D6 — 附件上传: File → ArrayBuffer → staging 端点 (PUT raw bytes), 回执 stage_id
-  // 落进 chip。失败 chip 标红 (可删掉重传), 不阻断其余文件。
-  const uploadAttachment = useCallback(
-    async (file: File) => {
-      const localId = ++attachSeq.current
-      // 图片附件生成本地缩略预览 (AttachmentTray 卡片); objectURL 在移除/卸载时 revoke。
-      let previewUrl: string | undefined
-      if (file.type.startsWith('image/') || kindFromName(file.name) === 'image') {
-        previewUrl = URL.createObjectURL(file)
-        previewUrlsRef.current.add(previewUrl)
-      }
-      setAttachList((prev) => [
-        ...prev,
-        { localId, filename: file.name, size: file.size, status: 'uploading', previewUrl }
-      ])
+  // 落进 chip。失败的可以重试或移除, 不阻断其余文件。
+  const runUpload = useCallback(
+    async (localId: number, file: File) => {
       try {
         const bytes = await file.arrayBuffer()
         const staged = await mailApi.email.uploadComposeAttachment({
@@ -211,37 +240,109 @@ export function useComposeAttachments({
         })
         setAttachList((prev) =>
           prev.map((a) =>
-            a.localId === localId ? { ...a, status: 'done', stageId: staged.stage_id } : a
+            a.localId === localId
+              ? { ...a, status: 'done', stageId: staged.stage_id, stagedAtMs: Date.now() }
+              : a
           )
         )
-      } catch (err) {
-        const e = asWriteError(err)
+      } catch (error) {
         setAttachList((prev) =>
           prev.map((a) => (a.localId === localId ? { ...a, status: 'error' } : a))
         )
-        toastError(
-          t('compose.toast.attachmentUploadFail', { name: file.name }),
-          e.code ? `${e.code} · ${e.message}` : e.message
-        )
+        toastFailure({
+          title: t('compose.toast.attachmentUploadFail', { name: file.name }),
+          error,
+          t,
+          detail: composeErrorDetail(error, t)
+        })
       }
     },
     [mailApi, t]
   )
 
+  const uploadAttachment = useCallback(
+    (file: File) => {
+      const localId = ++attachSeq.current
+      // 图片附件生成本地缩略预览 (AttachmentTray 卡片); objectURL 在移除/卸载时 revoke。
+      let previewUrl: string | undefined
+      if (file.type.startsWith('image/') || kindFromName(file.name) === 'image') {
+        previewUrl = URL.createObjectURL(file)
+        previewUrlsRef.current.add(previewUrl)
+      }
+      setAttachList((prev) => [
+        ...withoutReplaced(prev, file.name),
+        { localId, filename: file.name, size: file.size, status: 'uploading', previewUrl, file }
+      ])
+      void runUpload(localId, file)
+    },
+    [runUpload]
+  )
+
+  /** 加得下返回 true；加不下说明原因。 */
+  const checkFits = useCallback(
+    (name: string, size: number, used: number): boolean => {
+      if (used + size <= MAX_ATTACHMENT_BYTES) return true
+      toastError(
+        t(
+          size > MAX_ATTACHMENT_BYTES
+            ? 'compose.toast.attachmentTooLarge'
+            : 'compose.attachTray.totalTooLarge',
+          { name, max: MAX_ATTACHMENT_MB }
+        )
+      )
+      return false
+    },
+    [t]
+  )
+
   const handleFilesSelected = useCallback(
     (files: FileList | null) => {
       if (!files) return
+      let used = usedBytes(attachList)
       for (const file of Array.from(files)) {
-        if (file.size > MAX_ATTACHMENT_BYTES) {
-          toastError(t('compose.toast.attachmentTooLarge', { name: file.name, max: 20 }))
-          continue
-        }
+        if (!checkFits(file.name, file.size, used)) continue
+        used += file.size
         markDirty()
-        void uploadAttachment(file)
+        uploadAttachment(file)
       }
     },
-    [uploadAttachment, t, markDirty]
+    [attachList, checkFits, uploadAttachment, markDirty]
   )
+
+  const retryAttachment = useCallback(
+    (localId: number) => {
+      const hit = attachList.find((a) => a.localId === localId)
+      if (hit?.status !== 'error' || hit.file === undefined) return
+      if (!checkFits(hit.filename, hit.file.size, usedBytes(attachList))) return
+      markDirty()
+      setAttachList((prev) =>
+        prev.map((a) => (a.localId === localId ? { ...a, status: 'uploading' } : a))
+      )
+      void runUpload(localId, hit.file)
+    },
+    [attachList, checkFits, markDirty, runUpload]
+  )
+
+  // 撰写一直开着，暂存文件也会过期：有原文件就再传一次，没有就请用户重新添加。
+  // 定时查而不是掐着到期时刻：电脑睡眠时计时器不走，醒来后会晚很久才到。
+  useEffect(() => {
+    const staged = attachList.filter((a) => a.status === 'done' && a.stagedAtMs !== undefined)
+    if (staged.length === 0) return
+    const timer = setInterval(() => {
+      const expired = staged.filter((a) => a.stagedAtMs! + STAGE_USABLE_MS <= Date.now())
+      if (expired.length === 0) return
+      const ids = new Set(expired.map((a) => a.localId))
+      setAttachList((prev) =>
+        prev.map((a) =>
+          ids.has(a.localId)
+            ? { ...a, status: a.file === undefined ? 'error' : 'uploading', stageId: undefined }
+            : a
+        )
+      )
+      for (const a of expired) if (a.file !== undefined) void runUpload(a.localId, a.file)
+    }, STAGE_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [attachList, runUpload])
 
   // 资料库选择器的回执 —— 库内文件不经 staging (字节已在库里), 落地即 'done';
   // 服务端按 library_file_id 过路径 jail 后自己读原件。
@@ -254,13 +355,11 @@ export function useComposeAttachments({
           ? attachList.some((a) => a.libraryFileId === file.id)
           : attachList.some((a) => a.attachmentId === file.attachment_id)
       const added: ComposeAttachmentChip[] = []
+      let used = usedBytes(attachList)
       for (const file of files) {
         if (already(file)) continue
-        // 与本机文件那条路同口径 (服务端 20MB 复核是权威, 前端先拦是 UX)。
-        if (file.size_bytes != null && file.size_bytes > MAX_ATTACHMENT_BYTES) {
-          toastError(t('compose.toast.attachmentTooLarge', { name: file.filename, max: 20 }))
-          continue
-        }
+        if (!checkFits(file.filename, file.size_bytes ?? 0, used)) continue
+        used += file.size_bytes ?? 0
         added.push({
           localId: ++attachSeq.current,
           filename: file.filename,
@@ -273,10 +372,13 @@ export function useComposeAttachments({
         })
       }
       if (added.length === 0) return
-      setAttachList((prev) => [...prev, ...added])
+      setAttachList((prev) => [
+        ...added.reduce((list, a) => withoutReplaced(list, a.filename), prev),
+        ...added
+      ])
       markDirty()
     },
-    [attachList, markDirty, t]
+    [attachList, checkFits, markDirty]
   )
 
   const removeAttachment = useCallback(
@@ -374,6 +476,7 @@ export function useComposeAttachments({
   // codex F1 — forward 原附件未 hydrate 成功 (pending/error) 期间发/存硬阻断,
   // 权威列表不完整就发会静默丢原附件。
   const fwdAttachBlocked = mode === 'forward' && fwdAttachState !== 'done'
+  const overLimit = usedBytes(attachList) > MAX_ATTACHMENT_BYTES
 
   return {
     attachList,
@@ -384,9 +487,11 @@ export function useComposeAttachments({
     uploadsPending,
     readyAttachments,
     fwdAttachBlocked,
+    overLimit,
     handleFilesSelected,
     addLibraryFiles,
     removeAttachment,
+    retryAttachment,
     handleDragEnter,
     handleDragOver,
     handleDragLeave,

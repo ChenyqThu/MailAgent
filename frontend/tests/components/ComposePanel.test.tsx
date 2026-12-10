@@ -86,7 +86,7 @@ afterEach(() => {
 describe('ComposePanel — pre-fill + send flow', () => {
   test('closed store → renders nothing', () => {
     const { container } = renderWithClient(<ComposePanel />)
-    expect(container.querySelector('[aria-label="compose-panel"]')).toBeNull()
+    expect(container.querySelector('[aria-label="撰写邮件"]')).toBeNull()
   })
 
   test('open → draftPlan fetched + recipients/subject pre-filled', async () => {
@@ -146,7 +146,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
     // closeCompose → 面板渲染 null
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    await waitFor(() => expect(document.querySelector('[aria-label="撰写邮件"]')).toBeNull())
   })
 
   test('quote_html: 引用块折叠 toggle 渲染 + 发送正文拼回引用 (不灌进编辑器)', async () => {
@@ -247,7 +247,7 @@ describe('RecipientField — chip entry', () => {
         />
       </QueryClientProvider>
     )
-    fireEvent.click(screen.getByLabelText('remove bob@acme.com'))
+    fireEvent.click(screen.getByLabelText('移除 bob@acme.com'))
     expect(onChange).toHaveBeenCalledWith([])
   })
 

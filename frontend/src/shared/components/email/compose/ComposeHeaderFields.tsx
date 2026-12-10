@@ -2,7 +2,7 @@
 // ComposeActionHeader (Outlook-style top action toolbar) and
 // ComposeHeaderFields (From / To / Cc / Bcc / Subject + Importance).
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronDown,
@@ -20,11 +20,13 @@ import {
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { ComposeImportance, ComposeMode } from '@shared/api/types'
 
 import { isOverlayMode, type ComposeTabDraftMode } from './composeTabDraft'
 import { RecipientField } from './RecipientField'
 import { SenderChip } from './SenderChip'
+import type { RecipientKey } from './useRecipientUndo'
 
 const IMPORTANCE_OPTS: ReadonlyArray<{ value: ComposeImportance; key: string }> = [
   { value: 'high', key: 'compose.importanceHigh' },
@@ -152,10 +154,13 @@ interface ComposeActionHeaderProps {
   modeLocked: boolean
   onSwitchMode: (next: ComposeMode) => void
   busy: boolean
-  sendDisabled: boolean
+  /** 现在不能发送 / 保存的原因；能做时为 null。 */
+  sendBlocked: string | null
+  saveBlocked: string | null
+  /** 还在上传的附件数。 */
+  uploading: number
   sendPending: boolean
   savePending: boolean
-  saveDisabled: boolean
   lastSavedAt: Date | null
   signature: string | null
   libraryPickerAvailable: boolean
@@ -175,10 +180,11 @@ export function ComposeActionHeader({
   modeLocked,
   onSwitchMode,
   busy,
-  sendDisabled,
+  sendBlocked,
+  saveBlocked,
+  uploading,
   sendPending,
   savePending,
-  saveDisabled,
   lastSavedAt,
   signature,
   libraryPickerAvailable,
@@ -195,11 +201,17 @@ export function ComposeActionHeader({
   const isDraftEdit = mode === 'draft-edit'
   return (
     <header className="h-12 shrink-0 border-b border-ink-border/60 flex items-center gap-1.5 px-3">
-      <HoverTip text={t('compose.send')} shortcut="composeSend" side="bottom" portal>
+      <HoverTip
+        text={sendBlocked ?? t('compose.send')}
+        shortcut={sendBlocked === null ? 'composeSend' : undefined}
+        side="bottom"
+        portal
+      >
         <button
           type="button"
           onClick={onSendClick}
-          disabled={sendDisabled}
+          aria-disabled={sendBlocked !== null || undefined}
+          aria-description={sendBlocked ?? undefined}
           className="gbtn gbtn-primary"
           style={{ height: '34px' }}
         >
@@ -222,11 +234,17 @@ export function ComposeActionHeader({
         {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
       </button>
       {/* 保存草稿：草稿编辑存后留在编辑态（替换保存），其余模式存后关闭。 */}
-      <HoverTip text={t('compose.saveDraft')} shortcut="composeSaveDraft" side="bottom" portal>
+      <HoverTip
+        text={saveBlocked ?? t('compose.saveDraft')}
+        shortcut={saveBlocked === null ? 'composeSaveDraft' : undefined}
+        side="bottom"
+        portal
+      >
         <button
           type="button"
           onClick={onSaveDraftClick}
-          disabled={saveDisabled}
+          aria-disabled={saveBlocked !== null || undefined}
+          aria-description={saveBlocked ?? undefined}
           className="gbtn"
           style={{ height: '34px' }}
         >
@@ -234,6 +252,11 @@ export function ComposeActionHeader({
           {t('compose.saveDraft')}
         </button>
       </HoverTip>
+      {uploading > 0 && (
+        <span role="status" className="shrink-0 text-aux text-ink-fg-2">
+          {t('compose.waitingUploads', { n: uploading })}
+        </span>
+      )}
       {isDraftEdit && lastSavedAt && (
         <span className="text-meta font-mono text-ink-fg-3">
           {t('compose.savedAt', {
@@ -316,8 +339,35 @@ interface ComposeHeaderFieldsProps {
   onImportanceChange: (next: ComposeImportance) => void
   onShowCc: () => void
   onShowBcc: () => void
-  onCollapseCc: () => void
-  onCollapseBcc: () => void
+  /** 收起抄送或密送，里面的人一并移除。 */
+  onCollapse: (field: 'cc' | 'bcc') => void
+  /** 各栏输入框里还没变成收件人的文字。 */
+  onTyping: (field: RecipientKey, text: string) => void
+  /** 显示在对应那一栏下方。 */
+  recipientError: { field: RecipientKey; message: string } | null
+  justAdded: string | null
+}
+
+/** 抄送 / 密送行末尾的 ×。里面有人时会一并移除，按钮上要写明。 */
+function CollapseButton({
+  label,
+  onClick
+}: {
+  label: string
+  onClick: () => void
+}): React.ReactElement {
+  return (
+    <HoverTip text={label} side="left" className="absolute right-3 top-2.5">
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className="p-1 rounded-[var(--r-ctl)] text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+      >
+        <X size={13} strokeWidth={2} />
+      </button>
+    </HoverTip>
+  )
 }
 
 /** Envelope header rows: From(read-only) / To / Cc·Bcc / Subject(with Importance). */
@@ -338,10 +388,23 @@ export function ComposeHeaderFields({
   onImportanceChange,
   onShowCc,
   onShowBcc,
-  onCollapseCc,
-  onCollapseBcc
+  onCollapse,
+  onTyping,
+  recipientError,
+  justAdded
 }: ComposeHeaderFieldsProps): React.ReactElement {
   const { t } = useTranslation()
+  const showRowClass = useCjkMonoSwap('text-meta font-mono')
+  const typing = useMemo(
+    () => ({
+      to: (text: string) => onTyping('to', text),
+      cc: (text: string) => onTyping('cc', text),
+      bcc: (text: string) => onTyping('bcc', text)
+    }),
+    [onTyping]
+  )
+  const errorOf = (field: RecipientKey): string | undefined =>
+    recipientError?.field === field ? recipientError.message : undefined
   return (
     <div className="border-b border-ink-border/60 shrink-0">
       <div className="folder-field-row">
@@ -361,16 +424,24 @@ export function ComposeHeaderFields({
           selfEmail={selfEmail}
           excludeEmails={[...cc, ...bcc]}
           autoFocus={isNew}
+          onInputChange={typing.to}
+          error={errorOf('to')}
+          justAdded={justAdded}
         />
         {(!ccVisible || !bccVisible) && (
-          <div className="absolute right-3 top-2 flex items-center gap-1 text-meta font-mono text-ink-fg-2">
+          <div
+            className={cn(
+              'absolute right-3 top-2 flex items-center gap-1 text-ink-fg-2',
+              showRowClass
+            )}
+          >
             {!ccVisible && (
               <button
                 type="button"
                 onClick={onShowCc}
                 className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
               >
-                Cc
+                {t('compose.cc')}
               </button>
             )}
             {!ccVisible && !bccVisible && <span className="text-ink-fg-3">·</span>}
@@ -380,7 +451,7 @@ export function ComposeHeaderFields({
                 onClick={onShowBcc}
                 className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
               >
-                Bcc
+                {t('compose.bcc')}
               </button>
             )}
           </div>
@@ -396,17 +467,13 @@ export function ComposeHeaderFields({
             onChange={onCcChange}
             selfEmail={selfEmail}
             excludeEmails={[...to, ...bcc]}
+            onInputChange={typing.cc}
+            error={errorOf('cc')}
           />
-          {/* × 收起并清空 (design/app.jsx ComposeFields cmp-fieldx)。 */}
-          <button
-            type="button"
-            aria-label={t('compose.ccCollapse')}
-            title={t('compose.ccCollapse')}
-            onClick={onCollapseCc}
-            className="absolute right-3 top-2.5 p-1 rounded-[var(--r-ctl)] text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
-          >
-            <X size={13} strokeWidth={2} />
-          </button>
+          <CollapseButton
+            label={t(cc.length > 0 ? 'compose.ccClear' : 'compose.ccCollapse')}
+            onClick={() => onCollapse('cc')}
+          />
         </div>
       )}
       {bccVisible && (
@@ -418,16 +485,13 @@ export function ComposeHeaderFields({
             onChange={onBccChange}
             selfEmail={selfEmail}
             excludeEmails={[...to, ...cc]}
+            onInputChange={typing.bcc}
+            error={errorOf('bcc')}
           />
-          <button
-            type="button"
-            aria-label={t('compose.bccCollapse')}
-            title={t('compose.bccCollapse')}
-            onClick={onCollapseBcc}
-            className="absolute right-3 top-2.5 p-1 rounded-[var(--r-ctl)] text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
-          >
-            <X size={13} strokeWidth={2} />
-          </button>
+          <CollapseButton
+            label={t(bcc.length > 0 ? 'compose.bccClear' : 'compose.bccCollapse')}
+            onClick={() => onCollapse('bcc')}
+          />
         </div>
       )}
 

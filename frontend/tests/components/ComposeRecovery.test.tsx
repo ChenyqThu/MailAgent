@@ -177,8 +177,8 @@ describe('预填晚到或失败 (compose-04)', () => {
     mount(<ComposePanelInner internalId={42} mode="reply" onClose={() => {}} guardRef={guard} />)
     await editorReady()
     expect(screen.getByTestId('compose-body-skeleton')).toBeTruthy()
-    expect((screen.getByRole('button', { name: /^发送$/ }) as HTMLButtonElement).disabled).toBe(
-      true
+    expect(screen.getByRole('button', { name: /^发送$/ }).getAttribute('aria-disabled')).toBe(
+      'true'
     )
     await typeBody('我先写的')
     expect(guard.current?.isDirty()).toBe(true)
@@ -253,7 +253,7 @@ describe('内容还没放回表单时 (compose-02)', () => {
   async function leaveReply(): Promise<void> {
     const first = mount(<ComposePanelInner internalId={42} mode="reply" onClose={() => {}} />)
     await waitFor(() => expect(subjectField().value).toBe('Re: 合同审阅'))
-    fireEvent.click(screen.getByLabelText('remove carol@acme.com'))
+    fireEvent.click(screen.getByLabelText('移除 carol@acme.com'))
     editSubject('我改的主题')
     await typeBody('我写的正文')
     first.unmount()

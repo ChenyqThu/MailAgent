@@ -304,14 +304,15 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.gbtn:hover:not(:disabled) {
+.gbtn:hover:not(:disabled, [aria-disabled='true']) {
   background: rgb(var(--ink-4));
   color: rgb(var(--ink-fg));
 }
-.gbtn:active:not(:disabled) {
+.gbtn:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.98);
 }
-.gbtn:disabled {
+.gbtn:disabled,
+.gbtn[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -326,7 +327,7 @@
   color: rgb(var(--c-cta-fg));
   font-weight: 500;
 }
-.gbtn-primary:hover:not(:disabled) {
+.gbtn-primary:hover:not(:disabled, [aria-disabled='true']) {
   background: rgb(var(--c-cta-bg-hover));
   color: rgb(var(--c-cta-fg));
 }
@@ -475,6 +476,22 @@
 }
 .recipient-chip .rc-close:active {
   background: rgb(var(--ink-fg) / 0.12);
+}
+
+/* 因为在正文里 @ 而自动加进来的人：亮一下再淡出。 */
+.recipient-chip.is-just-added {
+  animation: recipient-chip-added 0.12s cubic-bezier(0.4, 0, 0.2, 1) 0.6s backwards;
+}
+@keyframes recipient-chip-added {
+  from {
+    background: rgb(var(--c-accent) / 0.22);
+    border-color: rgb(var(--c-accent) / 0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recipient-chip.is-just-added {
+    animation: none;
+  }
 }
 
 /* ── Composer field rows — From/To/Cc/Subject (mockup .field-row). ───────── */

@@ -14,6 +14,7 @@ import {
 import { tabsInert } from '@shared/state/tab-workspace-bridge'
 import { toastError, toastSuccess, useToastStore, type ToastAction } from '@shared/state/toast'
 
+import { composeSubmitErrorDetail } from './composeErrorText'
 import type { ComposeTabDraft } from './composeTabDraft'
 import { reopenCompose, showEmail, tr, type ComposeContext } from './reopenCompose'
 
@@ -144,7 +145,12 @@ export function putBackCompose(
     },
     (error: unknown) => {
       keepForNextTime()
-      toastFailure({ title: tr('compose.toast.draftFailGeneric'), error, t: tr })
+      toastFailure({
+        title: tr('compose.toast.draftFailGeneric'),
+        error,
+        t: tr,
+        detail: composeSubmitErrorDetail(error, tr)
+      })
     }
   )
 }

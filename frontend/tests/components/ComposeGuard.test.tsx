@@ -111,7 +111,7 @@ describe('ComposePanel 离开守卫 — 预填不标脏', () => {
   test('reply 预填后未编辑 → 丢弃直接关闭, 不存草稿 (旧坑回归守护)', async () => {
     await openReply()
     fireEvent.click(screen.getByRole('button', { name: /^丢弃$/ }))
-    await waitFor(() => expect(document.querySelector('[aria-label="compose-panel"]')).toBeNull())
+    await waitFor(() => expect(document.querySelector('[aria-label="撰写邮件"]')).toBeNull())
   })
 
   test('draft-edit 回填后未编辑 → ESC 直接关闭, 不存草稿', async () => {
@@ -135,7 +135,7 @@ describe('ComposePanel 离开守卫 — 预填不标脏', () => {
 
 describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
   function panel(): Element | null {
-    return document.querySelector('[aria-label="compose-panel"]')
+    return document.querySelector('[aria-label="撰写邮件"]')
   }
   function toastTitles(): string[] {
     return useToastStore.getState().items.map((i) => i.title)
@@ -160,7 +160,7 @@ describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
     await openReply()
     editSubject('改了')
     fireEvent.keyDown(document.body, { key: 'Escape' })
-    await waitFor(() => expect(toastTitles()).toContain('草稿保存失败'))
+    await waitFor(() => expect(toastTitles()).toContain('草稿没能保存，内容已保留'))
     expect(panel()).toBeTruthy()
     expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('改了')
     // 放开表单，可以接着改。
@@ -194,7 +194,8 @@ describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
   })
 
   test('发送中按 Esc 不关闭、不存草稿', async () => {
-    mockSend.mockImplementation(() => new Promise(() => {}))
+    let finish!: (v: unknown) => void
+    mockSend.mockImplementation(() => new Promise((r) => (finish = r)))
     await openReply()
     editSubject('改了')
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
@@ -203,6 +204,7 @@ describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(panel()).toBeTruthy()
     expect(mockDraft).not.toHaveBeenCalled()
+    await act(async () => finish({ schedule_id: 's-1', status: 'pending' }))
   })
 
   test('发送成功 → 直接关闭，不存草稿', async () => {
