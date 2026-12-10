@@ -1,0 +1,351 @@
+// @vitest-environment happy-dom
+//
+// 处理完一条事项后接着看哪一条、筛选挡住正在看的事项时怎么办，以及清单的键盘操作。
+// 清单用真的，详情换成两个按钮：归档成功、归档被撤销。
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+import i18n from '@shared/i18n'
+import type { Matter, MatterListOptions } from '@shared/api/types/matter'
+
+await i18n.changeLanguage('zh-CN')
+
+const { api, detailProps } = vi.hoisted(() => ({
+  detailProps: { current: null as { onLifecycleLeave(id: string): void } | null },
+  api: {
+    list: vi.fn(),
+    get: vi.fn(),
+    create: vi.fn(),
+    listTags: async () => ({ items: [] }),
+    duplicateCandidates: async () => []
+  }
+}))
+
+vi.mock('@shared/components/matters/matterLastSelected', () => ({
+  readLastSelectedMatterId: () => null,
+  writeLastSelectedMatterId: () => {}
+}))
+vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shared/components/matters/hooks')>()
+  return {
+    ...actual,
+    useMattersApi: () => api,
+    useMatterFlags: () => ({ mattersEnabled: true, matterAgentEnabled: false }),
+    useGlobalAttention: () => ({ data: { items: [] }, isError: false })
+  }
+})
+vi.mock('@shared/components/matters/MatterDetail', () => ({
+  MatterDetail: (props: {
+    matterId: string
+    onLifecycleLeave(id: string): void
+    onLifecycleUndone(id: string): void
+  }) => {
+    detailProps.current = props
+    return (
+      <div data-testid="matter-detail" data-matter-id={props.matterId}>
+        <button onClick={() => props.onLifecycleLeave(props.matterId)}>离开</button>
+        <button onClick={() => props.onLifecycleUndone('MAT-0002')}>撤销归档</button>
+      </div>
+    )
+  }
+}))
+
+const { MattersWorkspace } = await import('@shared/components/matters/MattersWorkspace')
+const { resetMatterWorkspace, useMatterWorkspace } =
+  await import('@shared/components/matters/matterWorkspaceStore')
+const { resetMatterCreateDrafts } = await import('@shared/components/matters/matterCreateDraft')
+const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
+const { _resetMatterIdentityForTest } = await import('@shared/components/matters/matterTabIdentity')
+const { useComposeNewStore } = await import('@shared/state/compose-new')
+const { useNavShell } = await import('@shared/state/nav-shell')
+const { qk } = await import('@shared/lib/queryKeys')
+const { __resetShortcutBus } = await import('@shared/hooks/useShortcut')
+const { __resetToastStore, undoLatestToast, useToastStore } = await import('@shared/state/toast')
+
+const makeMatter = (id: number, overrides: Partial<Matter> = {}): Matter =>
+  ({
+    id,
+    public_id: `MAT-000${id}`,
+    title: `事项${id}`,
+    background: '',
+    goal: '',
+    matter_type: null,
+    tags: [],
+    status: 'active',
+    health: 'on_track',
+    priority: 'p1',
+    due_at: null,
+    current_summary: null,
+    archived_at: null,
+    deleted_at: null,
+    purge_after: null,
+    created_at: 1,
+    updated_at: 10 - id,
+    ...overrides
+  }) as Matter
+
+let server: Matter[] = []
+let client: QueryClient
+
+const store = (): ReturnType<typeof useMatterWorkspace.getState> => useMatterWorkspace.getState()
+const selected = (): string | null => store().selectedId
+const shownDetail = (): string | null | undefined =>
+  screen.queryByTestId('matter-detail')?.getAttribute('data-matter-id')
+const row = (id: string): HTMLElement | null => document.querySelector(`[data-matter-row="${id}"]`)
+const press = (key: string, target: Element = document.body): void =>
+  void fireEvent.keyDown(target, { key })
+const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/中搜索…$/)
+const hiddenNotice = (): HTMLElement | null =>
+  screen.queryByText('正在查看的事项不在当前筛选结果里')
+const refetch = (): Promise<void> =>
+  act(() => client.invalidateQueries({ queryKey: qk.matters.all() }))
+
+async function open(id = 'MAT-0002'): Promise<void> {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MattersWorkspace />
+    </QueryClientProvider>
+  )
+  await waitFor(() => expect(row(id)).toBeTruthy())
+  fireEvent.click(row(id)!)
+  await waitFor(() => expect(shownDetail()).toBe(id))
+}
+
+beforeEach(() => {
+  server = [makeMatter(1), makeMatter(2), makeMatter(3)]
+  api.list.mockReset().mockImplementation(async (options: MatterListOptions = {}) => {
+    const items = server.filter((item) =>
+      options.view === 'archived' ? item.archived_at !== null : item.archived_at === null
+    )
+    const hits = options.q ? items.filter((item) => item.title.includes(options.q!)) : items
+    return { items: hits, next_cursor: null, total: hits.length }
+  })
+  api.get.mockReset()
+  api.create.mockReset()
+  resetMatterWorkspace()
+  resetMatterCreateDrafts()
+  useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
+  _resetMatterIdentityForTest()
+  __resetToastStore()
+})
+afterEach(() => {
+  cleanup()
+  __resetShortcutBus()
+  useComposeNewStore.setState({ open: false })
+})
+
+describe('归档之后', () => {
+  const archive = async (id: string): Promise<void> => {
+    server = server.map((item) => (item.public_id === id ? { ...item, archived_at: 5 } : item))
+    await refetch()
+    fireEvent.click(screen.getByText('离开'))
+  }
+
+  test('前进到下一条，沿用同一个标签；撤销回到原来那条', async () => {
+    await open()
+    const before = useTabWorkspace.getState().tabs.length
+    await archive('MAT-0002')
+    expect(selected()).toBe('MAT-0003')
+    const tabs = useTabWorkspace.getState().tabs.map((tab) => tab.id)
+    expect(tabs).toHaveLength(before)
+    expect(tabs).toContain('matter:3')
+    expect(tabs).not.toContain('matter:2')
+
+    server = server.map((item) => ({ ...item, archived_at: null }))
+    await refetch()
+    fireEvent.click(screen.getByText('撤销归档'))
+    expect(selected()).toBe('MAT-0002')
+  })
+
+  test('是最后一条时退到上一条', async () => {
+    await open('MAT-0003')
+    await archive('MAT-0003')
+    expect(selected()).toBe('MAT-0002')
+  })
+
+  test('写入返回之前人已经去看别的页面：不把他拽回来', async () => {
+    await open()
+    cleanup()
+    useTabWorkspace.getState().openTab('email', 7, '邮件')
+    detailProps.current!.onLifecycleLeave('MAT-0002')
+    expect(useTabWorkspace.getState().active).toBe('email:7')
+    expect(selected()).toBe('MAT-0002')
+  })
+
+  test('一条都不剩：收起详情，标签也不留', async () => {
+    server = [makeMatter(2)]
+    await open()
+    await archive('MAT-0002')
+    expect(selected()).toBeNull()
+    expect(useTabWorkspace.getState().tabs).toEqual([])
+  })
+})
+
+describe('正在看的事项不在清单里', () => {
+  test('被筛选挡住：详情留着并说明，清除筛选后回到清单', async () => {
+    await open()
+    act(() => store().setQuery({ ...store().query, priorities: ['p0'] }))
+    expect(hiddenNotice()).toBeTruthy()
+    expect(shownDetail()).toBe('MAT-0002')
+
+    const notice = hiddenNotice()!.parentElement!
+    fireEvent.click(notice.querySelector('button')!)
+    expect(hiddenNotice()).toBeNull()
+    expect(row('MAT-0002')).toBeTruthy()
+    expect(selected()).toBe('MAT-0002')
+  })
+
+  test('切换范围：它不在新范围里就收起', async () => {
+    await open()
+    act(() => store().setQuery({ ...store().query, scope: 'archived' }))
+    await waitFor(() => expect(selected()).toBeNull())
+    expect(hiddenNotice()).toBeNull()
+  })
+
+  test.each(['all', 'open'] as const)(
+    '范围是 %s 时别的事项更新把它挤出已加载的页：详情留着，不说是筛选挡住的',
+    async (scope) => {
+      await open()
+      client.setQueryData(qk.matters.detail('MAT-0002'), { matter: server[1], items: [] })
+      act(() => store().setQuery({ ...store().query, scope }))
+      server = server.filter((item) => item.public_id !== 'MAT-0002')
+      await refetch()
+      await waitFor(() => expect(row('MAT-0002')).toBeNull())
+      expect(shownDetail()).toBe('MAT-0002')
+      expect(hiddenNotice()).toBeNull()
+    }
+  )
+})
+
+test('正在看的事项被别处归档，范围是「进行中」：说明它不在结果里', async () => {
+  await open()
+  act(() => store().setQuery({ ...store().query, scope: 'open' }))
+  client.setQueryData(qk.matters.detail('MAT-0002'), {
+    matter: { ...server[1], archived_at: 5 },
+    items: []
+  })
+  server = server.filter((item) => item.public_id !== 'MAT-0002')
+  await refetch()
+  await waitFor(() => expect(hiddenNotice()).toBeTruthy())
+  expect(shownDetail()).toBe('MAT-0002')
+})
+
+describe('键盘', () => {
+  test('J / K 逐条走，到头停住，不增加标签', async () => {
+    await open('MAT-0001')
+    press('j')
+    expect(selected()).toBe('MAT-0002')
+    press('j')
+    press('j')
+    expect(selected()).toBe('MAT-0003')
+    press('k')
+    expect(selected()).toBe('MAT-0002')
+    expect(useTabWorkspace.getState().tabs).toHaveLength(1)
+    expect(row('MAT-0002')!.getAttribute('aria-current')).toBe('true')
+    expect(row('MAT-0001')!.hasAttribute('aria-current')).toBe(false)
+  })
+
+  test('正在看的那条被筛掉之后，J 从它原来的位置接着走', async () => {
+    server = [makeMatter(1), makeMatter(2, { priority: 'p2' }), makeMatter(3)]
+    store().setQuery({ ...store().query, sort: 'updated', group: 'none' })
+    await open()
+    act(() => store().setQuery({ ...store().query, priorities: ['p1'] }))
+    press('j')
+    expect(selected()).toBe('MAT-0003')
+  })
+
+  test('写新邮件、菜单、新建弹窗开着，或正在输入时不响应', async () => {
+    await open('MAT-0001')
+    press('j', searchBox())
+    act(() => useComposeNewStore.setState({ open: true }))
+    press('j')
+    act(() => useComposeNewStore.setState({ open: false }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^筛选/ }))
+    press('j')
+    expect(selected()).toBe('MAT-0001')
+    fireEvent.click(screen.getByRole('button', { name: /^筛选/ }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    press('n')
+    expect(store().dialog).toBe('create')
+    press('j')
+    expect(selected()).toBe('MAT-0001')
+  })
+
+  test('/ 聚焦搜索框，清单列收起时先展开；Esc 先清空再离开；↓ 进清单', async () => {
+    await open()
+    act(() => useNavShell.getState().setCollapsed('matters', true))
+    press('/')
+    expect(useNavShell.getState().prefs.matters?.collapsed).toBe(false)
+    await waitFor(() => expect(document.activeElement).toBe(searchBox()))
+
+    fireEvent.change(searchBox(), { target: { value: '事项' } })
+    press('Escape', searchBox())
+    expect(searchBox().value).toBe('')
+    expect(document.activeElement).toBe(searchBox())
+    press('ArrowDown', searchBox())
+    await waitFor(() => expect(document.activeElement).toBe(row('MAT-0002')))
+    // 焦点在行上时跟着选中走。
+    press('j', row('MAT-0002')!)
+    await waitFor(() => expect(document.activeElement).toBe(row('MAT-0003')))
+
+    searchBox().focus()
+    press('Escape', searchBox())
+    expect(document.activeElement).not.toBe(searchBox())
+  })
+})
+
+describe('新建', () => {
+  test('搜不到时用搜索词新建；创建后搜索词被换掉，可以恢复', async () => {
+    await open()
+    fireEvent.change(searchBox(), { target: { value: '续签' } })
+    fireEvent.click(await screen.findByRole('button', { name: '以「续签」新建事项' }))
+    const title = screen.getByRole<HTMLInputElement>('textbox', { name: '标题' })
+    expect(title.value).toBe('续签')
+    fireEvent.change(title, { target: { value: '合同' } })
+
+    const created = makeMatter(4, { title: '合同' })
+    api.create.mockImplementation(async () => {
+      server = [...server, created]
+      return { matter: created }
+    })
+    fireEvent.keyDown(title, { key: 'Enter' })
+    await waitFor(() => expect(selected()).toBe('MAT-0004'))
+    expect(store().search).toBe('')
+    const toasts = useToastStore.getState().items
+    expect(toasts.map((toast) => toast.detail)).toEqual(['已调整筛选以显示「合同」'])
+    act(() => toasts[0].action!.onClick())
+    expect(store().search).toBe('续签')
+    expect(shownDetail()).toBe('MAT-0004')
+  })
+
+  test('创建失败：弹窗和内容都在', async () => {
+    api.create.mockRejectedValue(new Error('down'))
+    await open()
+    press('n')
+    const title = screen.getByRole<HTMLInputElement>('textbox', { name: '标题' })
+    fireEvent.change(title, { target: { value: '合同' } })
+    fireEvent.keyDown(title, { key: 'Enter' })
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(store().dialog).toBe('create')
+    expect(title.value).toBe('合同')
+  })
+})
+
+test('从链接打开被筛选挡住的事项：说明调整了筛选，撤销换回来', async () => {
+  const { useMatterNavigation } = await import('@shared/components/matters/navigation')
+  await open('MAT-0001')
+  act(() => store().setQuery({ ...store().query, priorities: ['p0'], sort: 'due' }))
+  act(() => useMatterNavigation.getState().open('MAT-0003'))
+  await waitFor(() => expect(selected()).toBe('MAT-0003'))
+  expect(store().query).toMatchObject({ priorities: [], sort: 'due' })
+  expect(useToastStore.getState().items.map((toast) => toast.title)).toEqual([
+    '已调整筛选以显示「事项3」'
+  ])
+  act(() => void undoLatestToast())
+  expect(store().query.priorities).toEqual(['p0'])
+})

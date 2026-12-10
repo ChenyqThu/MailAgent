@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '../../src/shared/i18n'
 import { MatterCreateDialog } from '../../src/shared/components/matters/MatterCreateDialog'
+import { resetMatterCreateDrafts } from '../../src/shared/components/matters/matterCreateDraft'
 
 await i18n.changeLanguage('zh-CN')
 
 afterEach(() => {
   cleanup()
+  resetMatterCreateDrafts()
   vi.unstubAllGlobals()
 })
 
@@ -101,7 +103,7 @@ describe('MatterCreateDialog email source scope', () => {
     fireEvent.click(view.getByRole('button', { name: '新建事项' }))
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       source_resource: expect.objectContaining({ link_scope: 'single', internal_id: 42856 })
-    }))
+    }), expect.any(Function))
   })
 })
 
@@ -249,7 +251,7 @@ describe('MatterCreateDialog create research', () => {
       target: { value: 'Manual fallback title' }
     })
     fireEvent.click(view.getByRole('button', { name: '新建事项' }))
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Manual fallback title' }))
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Manual fallback title' }), expect.any(Function))
   })
 })
 
@@ -263,7 +265,7 @@ describe('MatterCreateDialog type selection', () => {
     })
     fireEvent.click(view.getByRole('button', { name: '新建事项' }))
 
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ matter_type: null }))
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ matter_type: null }), expect.any(Function))
   })
 
   test('submits a selected built-in type', async () => {
@@ -277,7 +279,7 @@ describe('MatterCreateDialog type selection', () => {
     fireEvent.click(await view.findByRole('option', { name: '商务' }))
     fireEvent.click(view.getByRole('button', { name: '新建事项' }))
 
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ matter_type: '商务' }))
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ matter_type: '商务' }), expect.any(Function))
   })
 
   test('keeps the custom type escape hatch and resets it on reopen', async () => {
@@ -294,12 +296,167 @@ describe('MatterCreateDialog type selection', () => {
     })
     fireEvent.click(view.getByRole('button', { name: '新建事项' }))
 
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ matter_type: '合规审查' }))
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ matter_type: '合规审查' }), expect.any(Function))
 
+    // 创建成功之后草稿作废。
+    onCreate.mock.calls[0][1]()
     view.rerender(<MatterCreateDialog open={false} onClose={vi.fn()} onCreate={onCreate} />)
     view.rerender(<MatterCreateDialog open onClose={vi.fn()} onCreate={onCreate} />)
     await waitFor(() => expect(view.getByRole('combobox', { name: '类型' }).textContent).toContain('未指定'))
     expect(view.queryByRole('textbox', { name: '自定义…' })).toBeNull()
+  })
+})
+
+describe('MatterCreateDialog 键盘与草稿', () => {
+  type DialogProps = React.ComponentProps<typeof MatterCreateDialog>
+  const titleBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: '标题' })
+  const goalBox = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '目标' })
+  const type = (element: HTMLElement, value: string): void =>
+    void fireEvent.change(element, { target: { value } })
+
+  function setup(props: Partial<DialogProps> = {}) {
+    const onClose = vi.fn()
+    const onCreate = vi.fn()
+    const element = (extra: Partial<DialogProps>) => (
+      <MatterCreateDialog open onClose={onClose} onCreate={onCreate} {...props} {...extra} />
+    )
+    const view = render(element({}))
+    return {
+      onClose,
+      onCreate,
+      show: (extra: Partial<DialogProps>) => view.rerender(element(extra)),
+      reopen: (extra: Partial<DialogProps> = {}) => {
+        view.rerender(element({ open: false }))
+        view.rerender(element(extra))
+      }
+    }
+  }
+
+  test('Esc 关闭；下拉开着时只关下拉', async () => {
+    const { onClose } = setup()
+    fireEvent.click(screen.getByRole('combobox', { name: '类型' }))
+    const option = await screen.findByRole('option', { name: '商务' })
+    fireEvent.keyDown(option, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    await waitFor(() => expect(screen.queryByRole('option', { name: '商务' })).toBeNull())
+    fireEvent.keyDown(titleBox(), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  test('标题框 ↩ 和任意处 ⌘↩ 提交；目标框里的 ↩ 留给换行；拼音选字和空标题不提交', () => {
+    const { onCreate } = setup()
+    fireEvent.keyDown(titleBox(), { key: 'Enter' })
+    type(titleBox(), '续签合同')
+    fireEvent.keyDown(titleBox(), { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(goalBox(), { key: 'Enter' })
+    expect(onCreate).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(titleBox(), { key: 'Enter' })
+    fireEvent.keyDown(goalBox(), { key: 'Enter', metaKey: true })
+    fireEvent.keyDown(goalBox(), { key: 'Enter', ctrlKey: true })
+    expect(onCreate).toHaveBeenCalledTimes(3)
+  })
+
+  test('打开时焦点在标题上，Tab 在对话框里循环；关闭按钮有名字', async () => {
+    setup()
+    await waitFor(() => expect(document.activeElement).toBe(titleBox()))
+    type(titleBox(), '续签')
+    const submit = screen.getByRole('button', { name: '新建事项' })
+    submit.focus()
+    fireEvent.keyDown(submit, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '关闭' }))
+  })
+
+  test('关掉再打开恢复草稿；「清空草稿」回到空白，之后不再恢复', async () => {
+    const { reopen } = setup()
+    type(titleBox(), '续签合同')
+    type(goalBox(), '签完')
+    reopen()
+    expect(titleBox().value).toBe('续签合同')
+    expect(goalBox().value).toBe('签完')
+    expect(screen.getByText(/已恢复上次没写完的草稿/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '清空草稿' }))
+    expect(titleBox().value).toBe('')
+    expect(document.activeElement).toBe(titleBox())
+    reopen()
+    expect(goalBox().value).toBe('')
+    expect(screen.queryByText(/已恢复上次没写完的草稿/)).toBeNull()
+  })
+
+  test('弹窗整个卸载（离开事项页）也不丢', () => {
+    setup()
+    type(titleBox(), '续签合同')
+    cleanup()
+    setup()
+    expect(titleBox().value).toBe('续签合同')
+  })
+
+  test('创建失败草稿还在，创建成功才删', () => {
+    const { onCreate, reopen } = setup()
+    type(titleBox(), '续签合同')
+    fireEvent.keyDown(titleBox(), { key: 'Enter' })
+    reopen()
+    expect(titleBox().value).toBe('续签合同')
+    onCreate.mock.calls[0][1]()
+    reopen()
+    expect(titleBox().value).toBe('')
+  })
+
+  test('每封来源邮件各存一份，互不串', () => {
+    const { reopen } = setup({ source: source() })
+    type(goalBox(), '甲的目标')
+    reopen({ source: source({ internalId: 7, subject: '另一封' }) })
+    expect(goalBox().value).toBe('')
+    expect(titleBox().value).toBe('另一封')
+    reopen()
+    expect(goalBox().value).toBe('甲的目标')
+  })
+
+  test('按筛选带入标题、标签和优先级：说明带入了什么，标签可以移除', () => {
+    const tag = { name: '法务', color: '--c-accent', shape: 'circle', usage_count: 1 }
+    const { onCreate, show } = setup({
+      defaults: { title: '续签', tags: ['法务'], priority: 'p0' },
+      tagDefinitions: [tag] as unknown as DialogProps['tagDefinitions']
+    })
+    expect(screen.getByText('已按当前筛选填好标签和优先级，可以修改')).toBeTruthy()
+    fireEvent.keyDown(titleBox(), { key: 'Enter' })
+    expect(onCreate.mock.calls[0][0]).toMatchObject({
+      title: '续签',
+      tags: ['法务'],
+      priority: 'p0'
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.actions.removeTag', { tag: '法务' }) }))
+    fireEvent.keyDown(titleBox(), { key: 'Enter' })
+    expect(onCreate.mock.calls[1][0].tags).toBeUndefined()
+
+    show({ open: false })
+    show({ defaults: { priority: 'p0' } })
+    expect(screen.getByText('已按当前筛选填好优先级，可以修改')).toBeTruthy()
+  })
+
+  test('检查重复时只在标题下的固定行里说明，没有候选就不插入区块', async () => {
+    let finish: (value: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (finish = resolve)))
+    )
+    setup()
+    const note = titleBox().closest('div')!.querySelector('[aria-live]')!
+    expect(note.textContent).toBe('')
+    type(titleBox(), '续签合同')
+    await waitFor(() => expect(note.textContent).toBe('正在检查重复事项…'))
+    expect(screen.queryByText('没有合适的就忽略这些提示，继续创建。')).toBeNull()
+    finish(
+      new Response(JSON.stringify({ status: 'success', schema_version: 1, data: { items: [] } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    )
+    await waitFor(() => expect(note.textContent).toBe(''))
+    expect(note.isConnected).toBe(true)
   })
 })
 

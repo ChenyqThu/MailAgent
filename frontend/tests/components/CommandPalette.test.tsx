@@ -135,6 +135,11 @@ vi.mock('@shared/lib/formatShortcut', async (importOriginal) => ({
 
 import i18n from '@shared/i18n'
 import { CommandPalette } from '@shared/components/command/CommandPalette'
+import {
+  resetMatterWorkspace,
+  useMatterWorkspace
+} from '@shared/components/matters/matterWorkspaceStore'
+import { APP_CONFIG_QUERY_KEY } from '@shared/hooks/useAppConfig'
 import { qk } from '@shared/lib/queryKeys'
 import { useCommandContext } from '@shared/state/command-context'
 import { useRestartStore } from '@shared/state/restart'
@@ -802,6 +807,29 @@ describe('CommandPalette — 命令与设置', () => {
     expect(screen.queryByText('写邮件')).toBeNull()
     fireEvent.change(input, { target: { value: '切换语言' } })
     await waitFor(() => screen.getByText('切换语言'))
+  })
+
+  test('「新建事项」打开一张不带筛选条件的新建表单；事项没开时不列', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const typeCommand = async (): Promise<void> => {
+      const input = await waitFor(() => screen.getByRole('combobox'))
+      fireEvent.change(input, { target: { value: '新建事项' } })
+    }
+    openPalette()
+    const { unmount } = renderPalette(qc)
+    await typeCommand()
+    expect(screen.queryByText('新建事项')).toBeNull()
+    unmount()
+
+    qc.setQueryData(APP_CONFIG_QUERY_KEY, { mattersEnabled: true, matterAgentEnabled: false })
+    useMatterWorkspace.getState().setSearch('别的搜索词')
+    renderPalette(qc)
+    await typeCommand()
+    fireEvent.click(await screen.findByText('新建事项'))
+    expect(useMatterWorkspace.getState().dialog).toBe('create')
+    expect(useMatterWorkspace.getState().createDefaults).toBeNull()
+    expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ to: '/matters' }))
+    resetMatterWorkspace()
   })
 
   test('有改动等着重启时，不输入也列出重启命令并写明项数', async () => {

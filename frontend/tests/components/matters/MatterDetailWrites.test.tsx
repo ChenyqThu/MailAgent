@@ -16,6 +16,7 @@ const { mattersApi, applyUndo, pending } = vi.hoisted(() => ({
   mattersApi: {
     get: vi.fn(),
     patch: vi.fn(),
+    archive: vi.fn(),
     patchItem: vi.fn(),
     deleteItem: vi.fn(),
     listUpdates: vi.fn(async () => ({ items: [] })),
@@ -215,6 +216,19 @@ describe('点一下就生效的写入', () => {
     expect(held[1]!.version).toBe(3)
   })
 
+  test('标签没有保存：回滚，并说清是标签', async () => {
+    server.matter = matter({ tags: ['法务'] })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('matters.actions.removeTag', { tag: '法务' }) })
+    )
+    await waitFor(() => expect(screen.queryByText('法务')).toBeNull())
+    act(() => held[0]!.fail(codeError('E_INTERNAL')))
+    await waitFor(() => expect(screen.getByText('法务')).toBeTruthy())
+    expect(toasts().map((toast) => toast.title)).toEqual(['标签没有保存'])
+  })
+
   test('正在勾选的只锁自己那一行', async () => {
     server.items = [item({ id: 7 }), item({ id: 8, title: '整理报价' })]
     renderDetail()
@@ -285,6 +299,34 @@ describe('删除和清除之后可以撤销', () => {
   })
 })
 
+describe('归档', () => {
+  test('写入成功就通知事项页，不等刷新；撤销之后再通知一次', async () => {
+    const undo = {
+      tool: 'matter_update',
+      label: '恢复',
+      input: { public_id: 'MAT-0042', operation: 'reopen', expected_version: 4 }
+    }
+    mattersApi.archive.mockResolvedValue({ matter: matter({ version: 4 }), undo })
+    const { onLeave, onUndone } = renderDetail()
+    await screen.findByText('Vendor launch')
+    let finishRefresh = (): void => {}
+    mattersApi.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = () => resolve({ ...server, timeline: [] })
+        })
+    )
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
+    fireEvent.click(await screen.findByText(i18n.t('matters.actions.archive')))
+    await waitFor(() => expect(onLeave).toHaveBeenCalledWith('MAT-0042'))
+    act(() => finishRefresh())
+    await waitFor(() => expect(toasts()).toHaveLength(1))
+    expect(onUndone).not.toHaveBeenCalled()
+    undoLatestToast()
+    await waitFor(() => expect(onUndone).toHaveBeenCalledWith('MAT-0042'))
+  })
+})
+
 describe('查看提案', () => {
   const buttons = (): HTMLButtonElement[] => [
     screen.getByRole<HTMLButtonElement>('button', { name: i18n.t('matters.runs.review') }),
@@ -345,19 +387,29 @@ describe('查看提案', () => {
 function renderDetail(): {
   client: QueryClient
   onBack: ReturnType<typeof vi.fn>
+  onLeave: ReturnType<typeof vi.fn>
+  onUndone: ReturnType<typeof vi.fn>
   show(matterId: string): void
 } {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
   const onBack = vi.fn()
+  const onLeave = vi.fn()
+  const onUndone = vi.fn()
   const tree = (matterId: string): React.ReactElement => (
     <QueryClientProvider client={client}>
-      <MatterDetail matterId={matterId} onBack={onBack} onRemoved={vi.fn()} />
+      <MatterDetail
+        matterId={matterId}
+        onBack={onBack}
+        onRemoved={vi.fn()}
+        onLifecycleLeave={onLeave}
+        onLifecycleUndone={onUndone}
+      />
     </QueryClientProvider>
   )
   const view = render(tree('MAT-0042'))
-  return { client, onBack, show: (matterId) => view.rerender(tree(matterId)) }
+  return { client, onBack, onLeave, onUndone, show: (matterId) => view.rerender(tree(matterId)) }
 }
 
 function item(overrides: Partial<MatterItem> = {}): MatterItem {

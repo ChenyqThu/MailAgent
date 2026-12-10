@@ -178,8 +178,10 @@ export function MatterLinkPopover({
   // 为了让「这个文件里还有一个裸 useMutation」不成立（闸按文件判，见 matterMutationGate）。
   const create = useMatterMutation({
     matterId: null,
-    mutationFn: (input: Parameters<typeof api.create>[0]) => api.create(input),
-    onSuccess: async (result) => {
+    mutationFn: ({ input }: { input: Parameters<typeof api.create>[0]; clearDraft: () => void }) =>
+      api.create(input),
+    onSuccess: async (result, { clearDraft }) => {
+      clearDraft()
       setCreateOpen(false)
       await refresh(result.matter?.public_id)
       if (result.matter) {
@@ -222,7 +224,8 @@ export function MatterLinkPopover({
     openerRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      // 新建弹窗刚被这一下 Esc 关掉时，面板会赶在事件冒到 document 之前重新出现。
+      if (event.key !== 'Escape' || event.defaultPrevented) return
       event.stopPropagation()
       onCloseRef.current()
     }
@@ -431,7 +434,7 @@ export function MatterLinkPopover({
         busy={create.isPending}
         source={source}
         onClose={() => setCreateOpen(false)}
-        onCreate={(input) => create.mutate(input)}
+        onCreate={(input, clearDraft) => create.mutate({ input, clearDraft })}
         onUseExisting={async (candidate, linkScope) => {
           const detail = await api.get(candidate.matter.public_id)
           await api.linkResource(

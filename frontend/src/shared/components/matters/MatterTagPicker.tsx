@@ -26,9 +26,10 @@ interface MatterTagPickerProps {
   disabled?: boolean
   onChange(tags: string[]): void
   /** 新建标签（轮 3 #2）：设计的创建流带 StylePicker，样式与名字一起交出去 ——
-   *  调用方负责「加进 matter.tags + 非默认样式时 upsert 定义行」。 */
-  onCreate(name: string, color: MatterTagColor, shape: MatterTagShape): void
-  onManage(): void
+   *  调用方负责「加进 matter.tags + 非默认样式时 upsert 定义行」。不传 = 只能选已有标签。 */
+  onCreate?(name: string, color: MatterTagColor, shape: MatterTagShape): void
+  /** 不传 = 这一处不能管理标签。 */
+  onManage?(): void
 }
 
 /**
@@ -38,7 +39,7 @@ interface MatterTagPickerProps {
  * 转 accent）；面板 = 256px：内嵌深一档底（`--ink-3`）的搜索盒 → 标签行
  * （标记 · 名字 · **紧跟名字的 accent 勾（选中态）** · spacer · mono 计数）→
  * 命中不了时的「创建标签」区（含收合式 StylePicker：形状 5 档 × 颜色 6 档）→
- * 「管理全部标签…」页脚。行**没有**选中底色 —— 设计里选中只由勾表达。
+ * 「管理标签…」页脚。行**没有**选中底色 —— 设计里选中只由勾表达。
  */
 export function MatterTagPicker({
   selectedTags,
@@ -66,7 +67,14 @@ export function MatterTagPicker({
     }
   }
   const normalizedSearch = normalizeMatterTagInput(search)
-  const selectedSet = useMemo(() => new Set(selectedTags), [selectedTags])
+  // 连点几个标签时，后一次要在前一次的结果上加，等不到 `selectedTags` 更新回来。
+  const [picked, setPicked] = useState(selectedTags)
+  const [prevSelected, setPrevSelected] = useState(selectedTags)
+  if (prevSelected !== selectedTags) {
+    setPrevSelected(selectedTags)
+    setPicked(selectedTags)
+  }
+  const selectedSet = useMemo(() => new Set(picked), [picked])
   const pendingDelete = useDeferredHidden(MATTER_TAG_HIDE_SCOPE)
   const availableTags = useMemo(
     () =>
@@ -84,19 +92,18 @@ export function MatterTagPicker({
   const exactMatch = normalizedSearch
     ? availableTags.some((tag) => tag.name === normalizedSearch)
     : true
-  const canCreate = normalizedSearch.length > 0 && !exactMatch
+  const canCreate = onCreate !== undefined && normalizedSearch.length > 0 && !exactMatch
 
-  const setTagSelected = (tagName: string, selected: boolean): void => {
-    if (selected) {
-      if (selectedSet.has(tagName)) return
-      onChange([...selectedTags, tagName])
-    } else {
-      onChange(selectedTags.filter((tag) => tag !== tagName))
-    }
+  const toggleTag = (tagName: string): void => {
+    const next = picked.includes(tagName)
+      ? picked.filter((tag) => tag !== tagName)
+      : [...picked, tagName]
+    setPicked(next)
+    onChange(next)
   }
 
   const createTag = (): void => {
-    if (!canCreate) return
+    if (!canCreate || !onCreate) return
     // 同名标签可能刚被删掉、还在撤销窗口里：先把那次删除提交掉，不然到期时会连新建的
     // 一起删。
     void commitDeferredFor(MATTER_TAG_HIDE_SCOPE, normalizedSearch).then(() =>
@@ -139,10 +146,11 @@ export function MatterTagPicker({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && canCreate) {
-                event.preventDefault()
-                createTag()
-              }
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || !normalizedSearch)
+                return
+              event.preventDefault()
+              if (canCreate) createTag()
+              else if (exactMatch) toggleTag(normalizedSearch)
             }}
             placeholder={t('matters.tags.search')}
             className="min-w-0 flex-1 bg-transparent text-meta text-ink-fg outline-none placeholder:text-ink-fg-3"
@@ -156,7 +164,8 @@ export function MatterTagPicker({
                 key={tag.name}
                 type="button"
                 disabled={disabled}
-                onClick={() => setTagSelected(tag.name, !selected)}
+                aria-pressed={selected}
+                onClick={() => toggleTag(tag.name)}
                 className={cn(
                   'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg',
                   'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05]',
@@ -178,7 +187,7 @@ export function MatterTagPicker({
           })}
           {filteredTags.length === 0 && !canCreate ? (
             <p className="px-2 py-2.5 text-center text-micro text-ink-fg-3">
-              {t('matters.tags.emptyCreateHint')}
+              {t(onCreate ? 'matters.tags.emptyCreateHint' : 'matters.tags.empty')}
             </p>
           ) : null}
         </div>
@@ -275,23 +284,25 @@ export function MatterTagPicker({
             </div>
           </div>
         ) : null}
-        <div className="mt-1 border-t border-ink-border-soft pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              onManage()
-            }}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg-2',
-              'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05] hover:text-ink-fg',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
-            )}
-          >
-            <Settings2 size={11} className="shrink-0" />
-            {t('matters.tags.manage')}
-          </button>
-        </div>
+        {onManage ? (
+          <div className="mt-1 border-t border-ink-border-soft pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                onManage()
+              }}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-meta text-ink-fg-2',
+                'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05] hover:text-ink-fg',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+              )}
+            >
+              <Settings2 size={11} className="shrink-0" />
+              {t('matters.tags.manage')}
+            </button>
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   )

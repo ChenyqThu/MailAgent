@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import type { Matter, MatterCreateInput } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { pickNeighbor } from '@shared/hooks/useListContinuity'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import { cn } from '@shared/lib/cn'
+import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { boardAttentionSignals } from '@shared/lib/matterDerive'
-import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
+import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
 import { selectActiveTargetId, useTabWorkspace } from '@shared/state/tab-workspace'
 import { closeObjectTab } from '@shared/state/tab-workspace-bridge'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 
 import { MatterCreateDialog } from './MatterCreateDialog'
 import { MatterDetail } from './MatterDetail'
@@ -33,14 +35,20 @@ import { matterNumericId, registerMatterIdentity } from './matterTabIdentity'
 import { readLastSelectedMatterId } from './matterLastSelected'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 import {
+  activeMatterFilterCount,
   applyMatterListQuery,
   DEFAULT_MATTER_LIST_QUERY,
   groupMatters,
+  matterInScope,
   MATTER_TAB_ICONS,
-  orderedMatterIds
+  orderedMatterIds,
+  relaxViewToShow
 } from './matterListQuery'
+import type { MatterRevealTarget } from './matterListQuery'
 import { useMatterNavigation } from './navigation'
+import { focusWhenVisible } from './focusWhenVisible'
 import { useMatterListRows } from './useMatterListRows'
+import { adjacentMatterId, useMatterShortcuts } from './useMatterShortcuts'
 
 // V3-10 —— 「让位给详情」的断点按设计 H3§1 定 880（原 1180）。镜像下方 grid 的
 // `max-[880px]:grid-cols-1` 断点（清单/详情单列折叠 = 同一时刻只露一个面）。用它判定
@@ -88,6 +96,12 @@ export function MattersWorkspace(): React.ReactElement | null {
   )
   const revealedId = useMatterWorkspace((state) => state.revealedId)
   const clearRevealed = useMatterWorkspace((state) => state.clearRevealed)
+  const clearFiltersKeepingSelection = useMatterWorkspace(
+    (state) => state.clearFiltersKeepingSelection
+  )
+  const restoreView = useMatterWorkspace((state) => state.restoreView)
+  const openCreate = useMatterWorkspace((state) => state.openCreate)
+  const createDefaults = useMatterWorkspace((state) => state.createDefaults)
   const dialog = useMatterWorkspace((state) => state.dialog)
   const setDialog = useMatterWorkspace((state) => state.setDialog)
   // 进来之前（侧栏速览）请求打开的弹窗照常打开；离开时收起，否则下次进来会凭空弹出一张空表单。
@@ -145,6 +159,19 @@ export function MattersWorkspace(): React.ReactElement | null {
     [now, query.group, visible]
   )
 
+  // 归档、移入回收站之后要选相邻的一条，或从一条已被筛掉的事项按 J / K 往下走时，那一行可能
+  // 已经不在清单里了，所以记住它最后一次在场时的顺序。
+  const visibleIdsRef = useRef(visibleIds)
+  const lastSeenIdsRef = useRef(visibleIds)
+  useEffect(() => {
+    visibleIdsRef.current = visibleIds
+    if (selectedId !== null && visibleIds.includes(selectedId)) lastSeenIdsRef.current = visibleIds
+  }, [selectedId, visibleIds])
+  const queryContextRef = useRef(queryContext)
+  useEffect(() => {
+    queryContextRef.current = queryContext
+  }, [queryContext])
+
   // V3-01 —— 看板 tab 的 badge = 开放关注信号数 + 待审阅提案数（H3§1，--c-crit 语气）。
   const reviewPendingCount = useMemo(
     () =>
@@ -191,6 +218,25 @@ export function MattersWorkspace(): React.ReactElement | null {
       }
     )
   }
+
+  // 打开一件被筛选或搜索挡住的事项时，替用户放宽了条件：说清改了什么，并能换回去。
+  const showMatter = useCallback(
+    (matter: MatterRevealTarget): void => {
+      const before = revealMatter(matter, queryContextRef.current)
+      if (!before) return
+      useToastStore.getState().push({
+        variant: 'info',
+        title: t('matters.list.filtersRelaxed', { title: matter.title }),
+        ttlMs: UNDO_WINDOW_MS,
+        action: {
+          kind: 'undo',
+          label: t('common.undo'),
+          onClick: () => restoreView(before)
+        }
+      })
+    },
+    [restoreView, revealMatter, t]
+  )
 
   // 「展示某个具体事项」（看板卡片 / 深链 / 新建落点）与「看板 tile 跳转」都是 store 里的
   // 组合 action（`revealMatter` / `applyQuickFilter`，见 matterWorkspaceStore.ts）：它们要
@@ -257,27 +303,118 @@ export function MattersWorkspace(): React.ReactElement | null {
     setTab
   ])
 
-  // 「选中项掉出可见集就丢选中」守卫（旧左轨语义的等价保留）。scope 数据未就绪（archived/
-  // trash 切入的首次请求在途）或搜索结果未到时不判 —— 瞬时空集不该吞掉刚设好的选中。
-  // `revealedId` 是刚打开、清单可能还没加载到的那条：豁免到它作为普通行出现为止。
+  // 换了范围（已归档、回收站……）且选中项不在新范围里时收起详情。筛选、搜索、别的事项更新把它
+  // 挤出已加载的页都不算，详情留着。范围数据还没到、搜索结果还没到时先不判。`revealedId` 是刚
+  // 打开、清单可能还没加载到的那条，不受此限。
+  const judgedScopeRef = useRef(query.scope)
+  const selectedRow = useMemo(
+    () => scopeRows.find((matter) => matter.public_id === selectedId),
+    [scopeRows, selectedId]
+  )
+  const selectedVisible = useMemo(
+    () => visible.some((matter) => matter.public_id === selectedId),
+    [selectedId, visible]
+  )
   useEffect(() => {
-    if (!selectedId || !scopeLoaded || searchPending) return
-    const isVisible = visible.some((matter) => matter.public_id === selectedId)
-    if (revealedId === selectedId) {
-      if (isVisible && scopeRows.some((matter) => matter.public_id === selectedId)) clearRevealed()
+    if (!selectedId) {
+      judgedScopeRef.current = query.scope
       return
     }
-    if (!isVisible) selectMatter(null)
+    if (!scopeLoaded || searchPending) return
+    const scopeChanged = judgedScopeRef.current !== query.scope
+    judgedScopeRef.current = query.scope
+    if (revealedId === selectedId) {
+      if (selectedVisible && selectedRow) clearRevealed()
+      return
+    }
+    const inScope = selectedVisible || (selectedRow && matterInScope(selectedRow, query.scope))
+    if (scopeChanged && !inScope) selectMatter(null)
   }, [
     clearRevealed,
+    query.scope,
     revealedId,
     scopeLoaded,
-    scopeRows,
     searchPending,
     selectMatter,
     selectedId,
-    visible
+    selectedRow,
+    selectedVisible
   ])
+
+  // 正在看的事项不在清单里时说明原因。没有筛选、它也确实在当前范围里，就只是还没加载到，不提示。
+  // 它不在已加载的行里时，归属从详情缓存里看（详情区负责取，这里只读）。
+  const { data: selectedDetail } = useQuery({
+    ...matterDetailQueryOptions(api, selectedId ?? ''),
+    enabled: false
+  })
+  const selectedMatter = selectedRow ?? selectedDetail?.matter
+  const selectionHidden =
+    tab === 'list' &&
+    selectedId !== null &&
+    scopeLoaded &&
+    !searchPending &&
+    !selectedVisible &&
+    (activeMatterFilterCount(query) > 0 ||
+      search.trim() !== '' ||
+      (selectedMatter !== undefined && !matterInScope(selectedMatter, query.scope)))
+  const showSelectedInList = (): void => {
+    clearFiltersKeepingSelection(
+      selectedMatter ? relaxViewToShow(selectedMatter, { query, search }).query.scope : query.scope
+    )
+  }
+
+  const closeRemoved = (matterId: string): void => {
+    // 先清本地选中（后继标签接管时会重设），再收掉它的标签 —— 反过来的话 closeTab 的后继
+    // 同步刚设好的选中会被 null 冲掉。
+    const numericId = matterNumericId(matterId)
+    selectMatter(null)
+    if (numericId !== null) closeObjectTab('matter', numericId)
+  }
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+  // 归档或移入回收站之后接着看相邻的一条；一条都不剩才收起详情和它的标签。
+  const handleLifecycleLeave = (matterId: string): void => {
+    // 写入返回时人可能已经离开事项页：这时换选会激活事项标签，把他拽回来。
+    if (!mountedRef.current || useMatterWorkspace.getState().selectedId !== matterId) return
+    const neighbor = pickNeighbor(lastSeenIdsRef.current, visibleIdsRef.current, matterId)
+    if (neighbor) selectMatter(neighbor, { mode: 'replace' })
+    else closeRemoved(matterId)
+  }
+  const handleLifecycleUndone = (matterId: string): void => {
+    // 提示还在、人已经离开事项页：数据照样恢复，但不把他拽回来。
+    if (!mountedRef.current) return
+    selectMatter(matterId)
+    setTab('list')
+  }
+
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  useMatterShortcuts({
+    enabled,
+    onNavigate: (offset) => {
+      const next = adjacentMatterId(visibleIds, selectedId, offset, lastSeenIdsRef.current)
+      if (next === null) return
+      markInitialSelectionApplied()
+      clearNavigationTarget()
+      selectMatter(next, { mode: 'replace' })
+      setTab('list')
+    },
+    onCreate: () => openCreate({ withContext: true }),
+    onSearch: () => {
+      if (stackedLayout) {
+        // 单列布局里详情和清单只露一个，搜索框在清单那一面。
+        setTab('list')
+        selectMatter(null)
+      } else {
+        useNavShell.getState().setCollapsed('matters', false)
+      }
+      focusWhenVisible(() => searchInputRef.current)
+    }
+  })
 
   // 深链跳转（`useMatterNavigation`）：一次性目标，成功或失败后都清掉。目标不在已加载的活跃
   // 清单里（已归档、在回收站、排在后面的页）时按 id 单独取，再切到它所在的范围。
@@ -286,7 +423,7 @@ export function MattersWorkspace(): React.ReactElement | null {
     const open = (matter: Matter): void => {
       registerMatterIdentity(matter.id, matter.public_id)
       markInitialSelectionApplied()
-      revealMatter(matter)
+      showMatter(matter)
       clearNavigationTarget()
     }
     const loaded = liveMatters.find((matter) => matter.public_id === navigationTarget)
@@ -322,20 +459,32 @@ export function MattersWorkspace(): React.ReactElement | null {
     markInitialSelectionApplied,
     navigationTarget,
     queryClient,
-    revealMatter,
+    showMatter,
     t
   ])
 
   const create = useMutation({
-    mutationFn: (input: MatterCreateInput) => api.create(input),
-    onSuccess: async (result) => {
+    mutationFn: ({ input }: { input: MatterCreateInput; clearDraft: () => void }) =>
+      api.create(input),
+    onSuccess: async (result, { clearDraft }) => {
+      clearDraft()
       setDialog(null)
       await refreshMatter(queryClient, result.matter?.public_id ?? null)
-      if (result.matter) revealMatter(result.matter)
+      const before = result.matter ? revealMatter(result.matter, queryContextRef.current) : null
       // G-33 —— 设计 §2.23：创建后的这一句同时是「其余可以随后补齐」的教学位。
       // 🔴 不带撤销：后端确实给了「移入废纸篓」的 undo descriptor，但这里刚刚把用户**导航到
       // 了新建的事项详情**，撤销等于当场把他正看着的东西删掉；设计那张表也没给创建配撤销。
-      toastSuccess(t('matters.toast.created'))
+      if (!result.matter || !before) {
+        toastSuccess(t('matters.toast.created'))
+        return
+      }
+      useToastStore.getState().push({
+        variant: 'success',
+        title: t('matters.toast.created'),
+        detail: t('matters.list.filtersRelaxed', { title: result.matter.title }),
+        ttlMs: UNDO_WINDOW_MS,
+        action: { label: t('matters.list.restoreFilters'), onClick: () => restoreView(before) }
+      })
     },
     onError: (error) => toastError(t('matters.toast.createFailed'), errorMessage(error))
   })
@@ -403,7 +552,7 @@ export function MattersWorkspace(): React.ReactElement | null {
               boardAttention={boardAttention}
               boardReview={reviewPendingCount}
               onSelectTab={setTab}
-              onCreate={() => setDialog('create')}
+              onCreate={() => openCreate({ withContext: true })}
             />
             <div className="min-h-0 flex-1">
               <MatterList
@@ -424,8 +573,10 @@ export function MattersWorkspace(): React.ReactElement | null {
                 onRetrySearch={onRetrySearch}
                 partial={partial}
                 onSearchChange={setSearch}
+                searchInputRef={searchInputRef}
+                onShowSelected={selectionHidden ? showSelectedInList : undefined}
                 onSelect={handleSelectMatter}
-                onCreate={() => setDialog('create')}
+                onCreate={() => openCreate({ withContext: true })}
                 onManageTags={() => setDialog('tags')}
               />
             </div>
@@ -453,29 +604,25 @@ export function MattersWorkspace(): React.ReactElement | null {
                 signals={attentionItems}
                 updates={updateIndex}
                 now={now}
-                onSelect={revealMatter}
+                onSelect={showMatter}
                 onReview={(matter, updateId) => {
-                  revealMatter(matter)
+                  showMatter(matter)
                   setReviewTarget({ matterId: matter.public_id, updateId })
                 }}
                 onSignal={handleAttentionAction}
                 onJump={jumpToQuickFilter}
                 onRetryAttention={onRetryAttention}
                 reviewUnavailable={reviewUnavailable}
-                onCreateFirst={liveMatters.length === 0 ? () => setDialog('create') : undefined}
+                onCreateFirst={liveMatters.length === 0 ? () => openCreate() : undefined}
               />
             )
           ) : selectedId ? (
             <MatterDetail
               matterId={selectedId}
               onBack={() => selectMatter(null)}
-              onRemoved={() => {
-                // 对象已被删除/归档：先清本地选中（后继标签接管时会重设），再收掉它的
-                // 标签 —— 反过来的话 closeTab 的后继同步刚设好的选中会被 null 冲掉。
-                const removedId = matterNumericId(selectedId)
-                selectMatter(null)
-                if (removedId !== null) closeObjectTab('matter', removedId)
-              }}
+              onRemoved={() => closeRemoved(selectedId)}
+              onLifecycleLeave={handleLifecycleLeave}
+              onLifecycleUndone={handleLifecycleUndone}
               navigationMatterIds={visibleIds}
               // E10③—— 并排可见时不传 onNavigateMatter：MatterDetail 的
               // `showNavigation` 判据里 `Boolean(onNavigateMatter)` 是硬门槛，undefined
@@ -489,7 +636,9 @@ export function MattersWorkspace(): React.ReactElement | null {
               }
               attentionSignals={attentionIndex.get(selectedId)}
               onAttentionAction={handleAttentionAction}
-              initialReviewId={reviewTarget?.matterId === selectedId ? reviewTarget.updateId : null}
+              initialReviewId={
+                reviewTarget && reviewTarget.matterId === selectedId ? reviewTarget.updateId : null
+              }
               onReviewOpened={() => setReviewTarget(null)}
             />
           ) : scopePending ? (
@@ -512,10 +661,12 @@ export function MattersWorkspace(): React.ReactElement | null {
         open={dialog === 'create'}
         busy={create.isPending}
         onClose={() => setDialog(null)}
-        onCreate={(input) => create.mutate(input)}
+        defaults={createDefaults}
+        tagDefinitions={tagDefinitions}
+        onCreate={(input, clearDraft) => create.mutate({ input, clearDraft })}
         onUseExisting={(candidate) => {
           setDialog(null)
-          revealMatter(candidate.matter)
+          showMatter(candidate.matter)
         }}
       />
       <MatterTagManagerModal

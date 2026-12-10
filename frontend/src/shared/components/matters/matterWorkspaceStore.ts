@@ -16,19 +16,27 @@
 
 import { create } from 'zustand'
 
+import type { MatterCreateInput } from '@shared/api/types/matter'
 import { usePopoutMode } from '@shared/state/popout-mode'
 import { selectActiveTargetId, useTabWorkspace } from '@shared/state/tab-workspace'
 import { openObjectTab, replaceObjectTab } from '@shared/state/tab-workspace-bridge'
 
-import { DEFAULT_MATTER_LIST_QUERY, matterScopeOf } from './matterListQuery'
+import { DEFAULT_MATTER_LIST_QUERY, relaxViewToShow } from './matterListQuery'
 import type {
   MatterListQuery,
+  MatterListView,
+  MatterQueryContext,
   MatterQuickFilter,
-  MatterScopeFields,
+  MatterRevealTarget,
   MatterTab
 } from './matterListQuery'
 import { matterNumericId, matterPublicIdOf } from './matterTabIdentity'
 import { writeLastSelectedMatterId } from './matterLastSelected'
+
+/** 新建事项时按清单当前的搜索词和筛选预填的内容。 */
+export type MatterCreateDefaults = Pick<MatterCreateInput, 'tags' | 'priority'> & {
+  title?: string
+}
 
 export interface MatterWorkspaceState {
   tab: MatterTab
@@ -36,11 +44,13 @@ export interface MatterWorkspaceState {
   search: string
   selectedId: string | null
   /** 刚被选中、还没在「已加载且可见」的清单里出现过的事项。清单可能没加载到它（排在后面的页、
-   *  从链接打开），「掉出可见集就丢选中」守卫对它豁免；改筛选时清掉。 */
+   *  从链接打开），切换范围时「不在新范围里就收起详情」对它豁免；改筛选时清掉。 */
   revealedId: string | null
   /** 工作台上开着的弹窗。放在 store 里，侧栏速览才能请求打开：速览是悬停浮层，自己挂弹窗的话
    *  指针一离开就连同填了一半的内容一起卸载。 */
   dialog: 'create' | 'tags' | null
+  /** 打开新建弹窗那一刻带入的内容，弹窗开着时再改筛选不影响它。 */
+  createDefaults: MatterCreateDefaults | null
   /** V3-05 行内分组的折叠态（key 自带维度前缀，见 matterListQuery::MatterGroup）。 */
   collapsedGroups: ReadonlySet<string>
   /** 冷启动「记住上次选中 / 选第一条」是否已跑过 —— 提升到 store 后，重进事项页不再重挑一次。 */
@@ -49,10 +59,16 @@ export interface MatterWorkspaceState {
   setQuery(query: MatterListQuery): void
   setSearch(search: string): void
   setDialog(dialog: MatterWorkspaceState['dialog']): void
+  /** 打开新建弹窗。在清单旁边新建时传 `withContext`，把搜索词、标签和优先级筛选带进表单。 */
+  openCreate(opts?: { withContext?: boolean }): void
   clearRevealed(): void
+  /** 清掉筛选和搜索，让正在查看的事项回到清单里。`scope` 是它所在的范围。 */
+  clearFiltersKeepingSelection(scope: MatterListQuery['scope']): void
+  /** 标签改名（`next` 为 null 表示已删除）后，筛选条件和折叠态里的旧名跟着换。 */
+  replaceTagInView(name: string, next: string | null): void
   /**
-   * V3-11 —— 只在选中一条真实事项时持久化 seed；取消选中（`publicId === null`，例如「选中项
-   * 掉出可见集就丢选中」守卫）不清空记录：记录留着，下次冷启动按「当前 scope 可见集里找不找
+   * V3-11 —— 只在选中一条真实事项时持久化 seed；取消选中（`publicId === null`，例如切换范围后
+   * 收起详情）不清空记录：记录留着，下次冷启动按「当前 scope 可见集里找不找
    * 得到」重新判定，找不到自然退化成选第一条。
    *
    * 08-27 标签工作区（Lane W）—— selectMatter 是事项侧的**唯一桥**（对应 active-email 的
@@ -62,11 +78,15 @@ export interface MatterWorkspaceState {
    */
   selectMatter(publicId: string | null, opts?: { mode?: 'open' | 'replace'; title?: string }): void
   /**
-   * 展示某个具体事项（看板卡片 / 深链 / 新建落点）：切到清单并把筛选复位到「该事项可见」的
-   * 最小状态 —— 本模块有「选中项掉出可见集就丢选中」守卫，保留旧筛选会让跳转当场被守卫吞掉。
+   * 展示某个具体事项（看板卡片 / 深链 / 新建落点）：切到清单并选中它。筛选或搜索挡住它时只
+   * 放宽挡住的那几项，并返回放宽之前的筛选和搜索词，给调用方做「恢复」；没动过返回 null。
+   * `context` 用来判断快捷筛选和搜索命中，不传则这两类一律当作挡住。
    */
-  revealMatter(matter: MatterScopeFields & { public_id: string; title?: string }): void
-  /** V3-13 —— 看板 tile 的跳转载荷：切到清单 tab 并套用对应快捷筛选预设，其余条件一并复位。 */
+  revealMatter(matter: MatterRevealTarget, context?: MatterQueryContext): MatterListView | null
+  /** 换回 `revealMatter` 放宽之前的筛选和搜索词。正在查看的事项留着。 */
+  restoreView(view: MatterListView): void
+  /** V3-13 —— 看板 tile 的跳转载荷：切到清单 tab 并套用对应快捷筛选预设，范围、其余筛选和搜索
+   *  一并复位（清单条数才与 tile 上的数一致），分组、排序、方向保留。 */
   applyQuickFilter(quick: MatterQuickFilter): void
   toggleGroup(key: string): void
   clearCollapsedGroups(): void
@@ -85,6 +105,7 @@ function initialState(): Pick<
   | 'selectedId'
   | 'revealedId'
   | 'dialog'
+  | 'createDefaults'
   | 'collapsedGroups'
   | 'initialSelectionApplied'
 > {
@@ -97,6 +118,7 @@ function initialState(): Pick<
     selectedId: null,
     revealedId: null,
     dialog: null,
+    createDefaults: null,
     collapsedGroups: EMPTY_COLLAPSED,
     initialSelectionApplied: false
   }
@@ -135,7 +157,38 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
     })),
   setSearch: (search) => set({ search }),
   setDialog: (dialog) => set({ dialog }),
+  openCreate: ({ withContext = false } = {}) =>
+    set(({ query, search }) => ({
+      dialog: 'create',
+      createDefaults: withContext
+        ? {
+            title: search.trim() || undefined,
+            tags: query.tags.length > 0 ? [...query.tags] : undefined,
+            priority: query.priorities.length === 1 ? query.priorities[0] : undefined
+          }
+        : null
+    })),
   clearRevealed: () => set({ revealedId: null }),
+  clearFiltersKeepingSelection: (scope) =>
+    set((state) => ({
+      search: '',
+      query: { ...state.query, scope, quick: [], statusGroups: [], priorities: [], tags: [] },
+      revealedId: state.selectedId
+    })),
+  replaceTagInView: (name, next) =>
+    set(({ query, collapsedGroups }) => {
+      const rename = (values: Iterable<string>, from: string, to: string | null): string[] => [
+        ...new Set([...values].flatMap((value) => (value === from ? (to ?? []) : value)))
+      ]
+      return {
+        query: query.tags.includes(name)
+          ? { ...query, tags: rename(query.tags, name, next) }
+          : query,
+        collapsedGroups: collapsedGroups.has(`tag:${name}`)
+          ? new Set(rename(collapsedGroups, `tag:${name}`, next && `tag:${next}`))
+          : collapsedGroups
+      }
+    }),
   selectMatter: (selectedId, opts) => {
     const { selectedId: prevSelected, revealedId: prevRevealed } = useMatterWorkspace.getState()
     set({ selectedId, revealedId: selectedId })
@@ -146,30 +199,37 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
       else set({ selectedId: prevSelected, revealedId: prevRevealed })
     }
   },
-  revealMatter: (matter) => {
-    const { selectedId: prevSelected, revealedId: prevRevealed } = useMatterWorkspace.getState()
+  revealMatter: (matter, context) => {
+    const {
+      query,
+      search,
+      selectedId: prevSelected,
+      revealedId: prevRevealed
+    } = useMatterWorkspace.getState()
+    const view = { query, search }
+    const shown = relaxViewToShow(matter, view, context)
     set({
       tab: 'list',
-      search: '',
-      query: { ...DEFAULT_MATTER_LIST_QUERY, scope: matterScopeOf(matter) },
+      ...shown,
       selectedId: matter.public_id,
       revealedId: matter.public_id
     })
-    // 被拒只回滚选中：tab/筛选的切换留着（用户意图里「去清单看这件事」的一半已达成），
-    // 旧选中若掉出新筛选可见集，由既有「掉出可见集丢选中」守卫自然清掉。
+    // 被拒只回滚选中：已经切到清单并放宽的筛选留着（用户意图里「去清单看这件事」的一半已达成）。
     if (forwardMatterSelectToTab(matter.public_id, { title: matter.title })) {
       writeLastSelectedMatterId(matter.public_id)
     } else {
       set({ selectedId: prevSelected, revealedId: prevRevealed })
     }
+    return shown === view ? null : view
   },
+  restoreView: (view) => set((state) => ({ ...view, revealedId: state.selectedId })),
   applyQuickFilter: (quick) =>
-    set({
+    set(({ query: { group, sort, dir } }) => ({
       tab: 'list',
       search: '',
-      query: { ...DEFAULT_MATTER_LIST_QUERY, quick: [quick] },
+      query: { ...DEFAULT_MATTER_LIST_QUERY, quick: [quick], group, sort, dir },
       revealedId: null
-    }),
+    })),
   toggleGroup: (key) =>
     set((state) => {
       const next = new Set(state.collapsedGroups)
@@ -192,7 +252,7 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
 }))
 
 // 标签 store → selectedId 的反向投影（事件驱动：只对「激活事项目标变化」动作，
-// 「选中项掉出可见集」的本地清空不会被无关标签提交翻回来 —— active-email 同款模型）。
+// 切换范围后收起详情的本地清空不会被无关标签提交翻回来 —— active-email 同款模型）。
 // 顺带切到清单 tab：从标签条激活一件事，落在看板上是看不见它的。
 useTabWorkspace.subscribe((state, prev) => {
   if (usePopoutMode.getState().isPopout) return

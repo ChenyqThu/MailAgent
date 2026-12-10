@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Save, Trash2 } from 'lucide-react'
@@ -17,6 +17,7 @@ import {
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError, errorKindOf } from '@shared/lib/describeError'
@@ -26,7 +27,8 @@ import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { MatterTagMarker } from './MatterTagMarker'
-import { MATTER_TAG_HIDE_SCOPE, normalizeMatterTagInput } from './matterTags'
+import { MATTER_TAG_HIDE_SCOPE, MATTER_TAGS_QUERY_KEY, normalizeMatterTagInput } from './matterTags'
+import { useMatterWorkspace } from './matterWorkspaceStore'
 
 interface MatterTagManagerModalProps {
   open: boolean
@@ -56,25 +58,43 @@ export function MatterTagManagerModal({
     if (!open) setRenameDrafts({})
   }
 
+  const replaceTagInView = useMatterWorkspace((state) => state.replaceTagInView)
   const invalidateMatterTags = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: qk.matters.all() })
   }
 
-  const styleMutation = useMutation({
+  // 同一个标签连着改几次时排队写，后点的不会先落库再被前一次盖掉。
+  const styleWrites = useRef(new Map<string, Promise<unknown>>())
+  const styleMutation = useOptimisticMutation({
     mutationFn: ({
-      tag,
+      name,
       color,
       shape
     }: {
-      tag: MatterTagDefinition
+      name: string
       color: MatterTagColor
       shape: MatterTagShape
-    }) => api.setTagStyle(tag.name, { color, shape }, { reason: 'user_updated_matter_tag_style' }),
-    onSuccess: async () => {
-      await invalidateMatterTags()
-      toastSuccess(t('matters.tags.saved'))
+    }) => {
+      const before = styleWrites.current.get(name) ?? Promise.resolve()
+      const write = before
+        .catch(() => undefined)
+        .then(() =>
+          api.setTagStyle(name, { color, shape }, { reason: 'user_updated_matter_tag_style' })
+        )
+      styleWrites.current.set(name, write)
+      return write
     },
-    onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
+    optimistic: ({ name, color, shape }) => [
+      patchCache<{ items: MatterTagDefinition[] }>(
+        MATTER_TAGS_QUERY_KEY,
+        (current) => ({
+          ...current,
+          items: current.items.map((tag) => (tag.name === name ? { ...tag, color, shape } : tag))
+        }),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('matters.tags.styleFailed')
   })
 
   const renameMutation = useMutation({
@@ -84,13 +104,14 @@ export function MatterTagManagerModal({
       await commitDeferredFor(MATTER_TAG_HIDE_SCOPE, nextName)
       return api.renameTag(name, nextName, { reason: 'user_renamed_matter_tag' })
     },
-    onSuccess: async (_result, variables) => {
+    onSuccess: async (_result, { name, nextName }) => {
       setRenameDrafts((current) => {
         const next = { ...current }
-        delete next[variables.name]
+        delete next[name]
         return next
       })
       await invalidateMatterTags()
+      replaceTagInView(name, nextName)
       toastSuccess(t('matters.tags.renameSaved'))
     },
     onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
@@ -109,6 +130,7 @@ export function MatterTagManagerModal({
           if (errorKindOf(error) !== 'notFound') throw error
         }
         await invalidateMatterTags()
+        replaceTagInView(name, null)
       },
       onError: (error) =>
         toastError(t('matters.tags.deleteFailed'), describeError(error, t).message)
@@ -128,12 +150,22 @@ export function MatterTagManagerModal({
     const color = patch.color ?? tag.color
     const shape = patch.shape ?? tag.shape
     if (color === tag.color && shape === tag.shape) return
-    styleMutation.mutate({ tag, color, shape })
+    styleMutation.mutate({ name: tag.name, color, shape })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[84vh] max-w-2xl grid-rows-[auto_1fr_auto]">
+      <DialogContent
+        className="max-h-[84vh] max-w-2xl grid-rows-[auto_1fr_auto]"
+        // 正在改名时 Esc 先放弃改名，再按一次才关对话框。拼音输入中的 Esc 归输入法。
+        onEscapeKeyDown={(event) => {
+          if (event.isComposing) event.preventDefault()
+          else if (tags.some((tag) => (renameDrafts[tag.name] ?? tag.name) !== tag.name)) {
+            event.preventDefault()
+            setRenameDrafts({})
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('matters.tags.managerTitle')}</DialogTitle>
           <DialogDescription>{t('matters.tags.managerDescription')}</DialogDescription>
@@ -154,11 +186,7 @@ export function MatterTagManagerModal({
                     className="rounded-[var(--r-card)] border border-ink-border bg-ink-1/70 p-3"
                   >
                     <div className="flex items-center gap-3">
-                      <TagStylePopover
-                        tag={tag}
-                        busy={styleMutation.isPending}
-                        onChange={(patch) => setTagStyle(tag, patch)}
-                      />
+                      <TagStylePopover tag={tag} onChange={(patch) => setTagStyle(tag, patch)} />
                       <Input
                         value={draft}
                         disabled={renameMutation.isPending}
@@ -169,13 +197,9 @@ export function MatterTagManagerModal({
                           }))
                         }
                         onKeyDown={(event) => {
-                          if (event.key === 'Enter') saveRename(tag)
-                          if (event.key === 'Escape')
-                            setRenameDrafts((current) => {
-                              const next = { ...current }
-                              delete next[tag.name]
-                              return next
-                            })
+                          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                            saveRename(tag)
+                          }
                         }}
                         aria-label={t('matters.tags.renamePlaceholder')}
                         className="min-w-0 flex-1"
@@ -220,20 +244,18 @@ export function MatterTagManagerModal({
 
 interface TagStylePopoverProps {
   tag: MatterTagDefinition
-  busy: boolean
   onChange(patch: Partial<Pick<MatterTagDefinition, 'color' | 'shape'>>): void
 }
 
-function TagStylePopover({ tag, busy, onChange }: TagStylePopoverProps): React.ReactElement {
+function TagStylePopover({ tag, onChange }: TagStylePopoverProps): React.ReactElement {
   const { t } = useTranslation()
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          disabled={busy}
           aria-label={t('matters.tags.style', { name: tag.name })}
-          className="grid size-8 shrink-0 place-items-center rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 transition-[background-color,border-color,transform] duration-fast ease-standard hover:border-coral/40 hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96] disabled:opacity-50"
+          className="grid size-8 shrink-0 place-items-center rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 transition-[background-color,border-color,transform] duration-fast ease-standard hover:border-coral/40 hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.96]"
         >
           <MatterTagMarker color={tag.color} shape={tag.shape} />
         </button>
@@ -246,7 +268,6 @@ function TagStylePopover({ tag, busy, onChange }: TagStylePopoverProps): React.R
               <button
                 key={shape}
                 type="button"
-                disabled={busy}
                 aria-label={t(`matters.tags.shapes.${shape}`)}
                 aria-pressed={tag.shape === shape}
                 onClick={() => onChange({ shape })}
@@ -269,7 +290,6 @@ function TagStylePopover({ tag, busy, onChange }: TagStylePopoverProps): React.R
               <button
                 key={color}
                 type="button"
-                disabled={busy}
                 aria-label={t(`matters.tags.colors.${color}`)}
                 aria-pressed={tag.color === color}
                 onClick={() => onChange({ color })}

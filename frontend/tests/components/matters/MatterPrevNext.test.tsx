@@ -79,7 +79,7 @@ afterEach(() => {
 })
 
 describe('MatterDetail prev/next navigation', () => {
-  test('renders current position and navigates by buttons and J/K', async () => {
+  test('renders current position and navigates by buttons', async () => {
     const navigate = vi.fn()
     renderDetail('MAT-0042', navigate)
 
@@ -89,14 +89,11 @@ describe('MatterDetail prev/next navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: '上一条 (K)' }))
     expect(navigate).toHaveBeenLastCalledWith('MAT-0001')
 
-    fireEvent.keyDown(document, { key: 'j' })
+    fireEvent.click(screen.getByRole('button', { name: '下一条 (J)' }))
     expect(navigate).toHaveBeenLastCalledWith('MAT-0099')
-
-    fireEvent.keyDown(document, { key: 'K' })
-    expect(navigate).toHaveBeenLastCalledWith('MAT-0001')
   })
 
-  test('disables edges and skips shortcuts while editing text', async () => {
+  test('disables edges and leaves J/K to the workspace', async () => {
     const navigate = vi.fn()
     renderDetail('MAT-0001', navigate)
 
@@ -104,12 +101,7 @@ describe('MatterDetail prev/next navigation', () => {
     expect((screen.getByRole('button', { name: '上一条 (K)' }) as HTMLButtonElement).disabled).toBe(
       true
     )
-    fireEvent.keyDown(document, { key: 'k' })
-    expect(navigate).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: '编辑事项标题' }))
-    const titleInput = screen.getByRole('textbox', { name: '事项标题' })
-    fireEvent.keyDown(titleInput, { key: 'j' })
+    fireEvent.keyDown(document, { key: 'j' })
     expect(navigate).not.toHaveBeenCalled()
   })
 })

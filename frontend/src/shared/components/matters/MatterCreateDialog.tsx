@@ -20,10 +20,12 @@ import type {
   MatterCreateInput,
   MatterDuplicateCandidate,
   MatterLinkScope,
-  MatterPriority
+  MatterPriority,
+  MatterTagDefinition
 } from '@shared/api/types/matter'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import {
   Select,
   SelectContent,
@@ -35,7 +37,19 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastError } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
+import {
+  clearMatterCreateDraft,
+  matterCreateDraftKey,
+  readMatterCreateDraft,
+  writeMatterCreateDraft,
+  type MatterCreateFields,
+  type MatterCreateResearch
+} from './matterCreateDraft'
 import { stripEmailSubjectPrefix } from './matterResource'
+import { MatterTagChip } from './MatterTagMarker'
+import { MatterTagPicker } from './MatterTagPicker'
+import { matterTagMap, resolveMatterTag } from './matterTags'
+import type { MatterCreateDefaults } from './matterWorkspaceStore'
 
 const TYPE_UNSET = '__matter_type_unset__'
 const TYPE_CUSTOM = '__matter_type_custom__'
@@ -57,18 +71,43 @@ interface MatterCreateDialogProps {
   open: boolean
   busy?: boolean
   source?: MatterCreateSource | null
+  /** 预填的标题、标签和优先级。有来源邮件时不用。 */
+  defaults?: MatterCreateDefaults | null
+  /** 可选的标签。不传就不出标签这一行。 */
+  tagDefinitions?: readonly MatterTagDefinition[]
   onClose(): void
-  onCreate(input: MatterCreateInput): void
+  /** 创建成功后调用 `clearDraft`，否则下次打开还会恢复这份内容。 */
+  onCreate(input: MatterCreateInput, clearDraft: () => void): void
   onUseExisting?(
     candidate: MatterDuplicateCandidate,
     linkScope: MatterLinkScope
   ): void | Promise<void>
 }
 
+function initialFields(
+  source: MatterCreateSource | null,
+  defaults: MatterCreateDefaults | null
+): MatterCreateFields {
+  const prefill = source ? null : defaults
+  return {
+    title: source ? stripEmailSubjectPrefix(source.subject) : (prefill?.title ?? ''),
+    matterType: TYPE_UNSET,
+    customMatterType: '',
+    priority: prefill?.priority ?? 'p1',
+    tags: prefill?.tags ?? [],
+    background: '',
+    goal: '',
+    linkScope: source?.threadId ? 'thread' : 'single',
+    research: null
+  }
+}
+
 export function MatterCreateDialog({
   open,
   busy = false,
   source = null,
+  defaults = null,
+  tagDefinitions,
   onClose,
   onCreate,
   onUseExisting
@@ -79,6 +118,7 @@ export function MatterCreateDialog({
   const [matterTypeSelection, setMatterTypeSelection] = useState<MatterTypeSelection>(TYPE_UNSET)
   const [customMatterType, setCustomMatterType] = useState('')
   const [priority, setPriority] = useState<MatterPriority>('p1')
+  const [tags, setTags] = useState<string[]>([])
   // v61：背景与目标是两个独立字段，创建面也照拆 —— 详情页能分开写、创建页只能合着写
   // 的话，第一版内容永远落在错误的那一列。
   const [background, setBackground] = useState('')
@@ -92,12 +132,9 @@ export function MatterCreateDialog({
   const [researchState, setResearchState] = useState<ResearchState>('idle')
   const [researchStep, setResearchStep] = useState(0)
   const [researchError, setResearchError] = useState('')
-  const [researchSummary, setResearchSummary] = useState<{
-    threadEmailCount: number
-    relatedEmailCount: number
-    notionStatus: 'disabled' | 'searched' | 'failed'
-    warningCount: number
-  } | null>(null)
+  const [researchSummary, setResearchSummary] = useState<MatterCreateResearch['summary'] | null>(
+    null
+  )
   const [suggestedResources, setSuggestedResources] = useState<MatterCreateDraftResource[]>([])
   const [suggestedStakeholders, setSuggestedStakeholders] = useState<
     MatterCreateDraftStakeholder[]
@@ -105,37 +142,61 @@ export function MatterCreateDialog({
   const researchAbortRef = useRef<AbortController | null>(null)
   const researchRequestRef = useRef(0)
 
-  const [prevDialogSync, setPrevDialogSync] = useState<{
-    open: boolean
-    source: MatterCreateSource | null | undefined
-  }>({ open: false, source: undefined })
-  if (prevDialogSync.open !== open || prevDialogSync.source !== source) {
-    setPrevDialogSync({ open, source })
+  const titleRef = useRef<HTMLInputElement>(null)
+
+  const draftKey = matterCreateDraftKey(source?.internalId, defaults?.title)
+  const initial = initialFields(source, defaults)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const fill = (fields: MatterCreateFields): void => {
+    setTitle(fields.title)
+    setMatterTypeSelection(fields.matterType as MatterTypeSelection)
+    setCustomMatterType(fields.customMatterType)
+    setPriority(fields.priority)
+    setTags(fields.tags)
+    setBackground(fields.background)
+    setGoal(fields.goal)
+    setLinkScope(fields.linkScope)
+    setResearchState(fields.research ? 'success' : 'idle')
+    setResearchStep(0)
+    setResearchError('')
+    setResearchSummary(fields.research?.summary ?? null)
+    setSuggestedResources(fields.research?.resources ?? [])
+    setSuggestedStakeholders(fields.research?.stakeholders ?? [])
+  }
+  const [prevDialogSync, setPrevDialogSync] = useState({ open: false, draftKey })
+  if (prevDialogSync.open !== open || prevDialogSync.draftKey !== draftKey) {
+    setPrevDialogSync({ open, draftKey })
     if (open) {
-      setTitle(source ? stripEmailSubjectPrefix(source.subject) : '')
-      setMatterTypeSelection(TYPE_UNSET)
-      setCustomMatterType('')
-      setPriority('p1')
-      setBackground('')
-      setGoal('')
-      setLinkScope(source?.threadId ? 'thread' : 'single')
+      const draft = readMatterCreateDraft(draftKey)
+      fill(draft ?? initial)
+      setDraftRestored(draft !== null)
       setDuplicateCandidates([])
       setDuplicatesLoading(false)
       setUsingExistingId(null)
-      setResearchState('idle')
-      setResearchStep(0)
-      setResearchError('')
-      setResearchSummary(null)
-      setSuggestedResources([])
-      setSuggestedStakeholders([])
     }
   }
-
-  useEffect(() => {
-    if (open) return
+  const cancelResearch = (): void => {
     researchRequestRef.current += 1
     researchAbortRef.current?.abort()
     researchAbortRef.current = null
+  }
+  const discardDraft = (): void => {
+    cancelResearch()
+    fill(initial)
+    setDraftRestored(false)
+    // 按钮随提示一起消失，焦点交给标题。
+    titleRef.current?.focus()
+  }
+  const prefillHint = (): string | null => {
+    if (source || !defaults) return null
+    if (defaults.tags && defaults.priority) return t('matters.create.prefilledFromFilter')
+    if (defaults.tags) return t('matters.create.prefilledTags')
+    return defaults.priority ? t('matters.create.prefilledPriority') : null
+  }
+  const prefilled = prefillHint()
+
+  useEffect(() => {
+    if (!open) cancelResearch()
   }, [open])
 
   useEffect(() => {
@@ -153,6 +214,31 @@ export function MatterCreateDialog({
     },
     []
   )
+
+  const snapshot = JSON.stringify({
+    title,
+    matterType: matterTypeSelection,
+    customMatterType,
+    priority,
+    tags,
+    background,
+    goal,
+    linkScope,
+    research:
+      researchState === 'success' && researchSummary
+        ? {
+            summary: researchSummary,
+            resources: suggestedResources,
+            stakeholders: suggestedStakeholders
+          }
+        : null
+  } satisfies MatterCreateFields)
+  const untouched = snapshot === JSON.stringify(initial)
+  useEffect(() => {
+    if (!open) return
+    if (untouched) clearMatterCreateDraft(draftKey)
+    else writeMatterCreateDraft(draftKey, snapshot)
+  }, [draftKey, open, snapshot, untouched])
 
   const trimmedTitle = title.trim()
   const dupQueryReady = open && (trimmedTitle.length >= 3 || source !== null)
@@ -205,21 +291,29 @@ export function MatterCreateDialog({
     card: '[data-anim-card]'
   })
 
+  const { handleTab } = useFocusTrap({
+    open,
+    containerRef: scopeRef,
+    ignoreOutsideTargets: true
+  })
+
   if (!shouldRender) return null
 
+  const canSubmit = open && trimmedTitle !== '' && !busy && usingExistingId === null
+
   const submit = (): void => {
-    const trimmedTitle = title.trim()
-    if (!trimmedTitle) return
+    if (!canSubmit) return
     const matterType =
       matterTypeSelection === TYPE_UNSET
         ? null
         : matterTypeSelection === TYPE_CUSTOM
           ? customMatterType.trim() || null
           : matterTypeSelection
-    onCreate({
+    const input: MatterCreateInput = {
       title: trimmedTitle,
       matter_type: matterType,
       priority,
+      tags: tags.length > 0 ? tags : undefined,
       background,
       goal,
       source_resource: source
@@ -230,7 +324,24 @@ export function MatterCreateDialog({
             link_scope: source.threadId ? linkScope : 'single'
           }
         : undefined
-    })
+    }
+    onCreate(input, () => clearMatterCreateDraft(draftKey))
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+    // 下拉、标签面板挂在 body 上，但它们的按键仍会沿组件树冒泡过来；已经处理过的不再处理。
+    if (handleTab(event) || event.defaultPrevented || event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      onClose()
+    } else if (
+      event.key === 'Enter' &&
+      scopeRef.current?.contains(event.target as Node) &&
+      (event.metaKey || event.ctrlKey || event.target === titleRef.current)
+    ) {
+      event.preventDefault()
+      submit()
+    }
   }
 
   // 不叫 `useExisting`：`use` 前缀会让 react-hooks/rules-of-hooks 把它当 Hook，
@@ -315,6 +426,8 @@ export function MatterCreateDialog({
       ref={scopeRef}
       className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
       role="presentation"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
     >
       <section
         data-anim-card
@@ -338,12 +451,29 @@ export function MatterCreateDialog({
           <button
             type="button"
             onClick={onClose}
+            aria-label={t('common.close')}
+            title={t('common.close')}
             className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3"
           >
             <X size={16} />
           </button>
         </header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+          {draftRestored ? (
+            <p className="text-aux text-ink-fg-2">
+              {t('matters.create.draftRestored')}
+              {' · '}
+              <button
+                type="button"
+                onClick={discardDraft}
+                className="underline underline-offset-2 hover:text-ink-fg"
+              >
+                {t('matters.create.draftClear')}
+              </button>
+            </p>
+          ) : prefilled ? (
+            <p className="text-aux text-ink-fg-2">{prefilled}</p>
+          ) : null}
           {source ? (
             <div className="space-y-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-3">
               <div className="flex gap-3">
@@ -510,16 +640,23 @@ export function MatterCreateDialog({
               ) : null}
             </section>
           ) : null}
-          <label className="block space-y-1.5">
-            <span className="text-aux text-ink-fg-1">{t('matters.create.name')}</span>
-            <input
-              autoFocus
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none focus:border-coral/60"
-            />
-          </label>
-          {effectiveDuplicatesLoading || effectiveDuplicateCandidates.length > 0 ? (
+          <div>
+            <label className="block space-y-1.5">
+              <span className="text-aux text-ink-fg-1">{t('matters.create.name')}</span>
+              <input
+                ref={titleRef}
+                data-autofocus
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none focus:border-coral/60"
+              />
+            </label>
+            {/* 空闲时也占着这一行，边打字边检查时下面的字段不会上下跳。 */}
+            <p aria-live="polite" className="mt-1 h-4 text-meta leading-4 text-ink-fg-3">
+              {effectiveDuplicatesLoading ? t('matters.create.duplicates.loading') : null}
+            </p>
+          </div>
+          {effectiveDuplicateCandidates.length > 0 ? (
             <section
               className="rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] p-3"
               aria-label={t('matters.create.duplicates.title')}
@@ -535,11 +672,6 @@ export function MatterCreateDialog({
                   </p>
                 </div>
               </div>
-              {effectiveDuplicatesLoading ? (
-                <p className="mt-3 text-aux text-ink-fg-3">
-                  {t('matters.create.duplicates.loading')}
-                </p>
-              ) : null}
               <div className="mt-2 space-y-2">
                 {effectiveDuplicateCandidates.map((candidate) => (
                   <article
@@ -635,6 +767,26 @@ export function MatterCreateDialog({
               ariaLabel={t('matters.create.priority')}
             />
           </div>
+          {tagDefinitions ? (
+            <div className="space-y-1.5">
+              <span className="text-aux text-ink-fg-1">{t('matters.tags.pickerLabel')}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {tags.map((tag) => (
+                  <MatterTagChip
+                    key={tag}
+                    tag={resolveMatterTag(matterTagMap(tagDefinitions), tag)}
+                    onRemove={() => setTags((current) => current.filter((value) => value !== tag))}
+                    removeLabel={t('matters.actions.removeTag', { tag })}
+                  />
+                ))}
+                <MatterTagPicker
+                  selectedTags={tags}
+                  tagDefinitions={tagDefinitions}
+                  onChange={setTags}
+                />
+              </div>
+            </div>
+          ) : null}
           {source ? (
             <div className="space-y-1.5">
               <span className="text-aux text-ink-fg-1">{t('matters.create.linkScope')}</span>
@@ -682,7 +834,7 @@ export function MatterCreateDialog({
               rows={3}
               value={goal}
               onChange={(event) => setGoal(event.target.value)}
-              placeholder={t('matters.state.goalPlaceholder')}
+              placeholder={t('matters.create.goalPlaceholder')}
               className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none placeholder:text-ink-fg-3 focus:border-coral/60"
             />
           </label>
@@ -700,7 +852,7 @@ export function MatterCreateDialog({
           </button>
           <button
             type="button"
-            disabled={!title.trim() || busy || usingExistingId !== null}
+            disabled={!canSubmit}
             onClick={submit}
             className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-body font-medium text-accent-fg disabled:opacity-50"
           >

@@ -16,7 +16,8 @@ import {
   MATTER_SCOPES,
   matterInScope,
   matterScopeOf,
-  matterScopeParams
+  matterScopeParams,
+  relaxViewToShow
 } from '../../../src/shared/components/matters/matterListQuery'
 import type { MatterListQuery } from '../../../src/shared/components/matters/matterListQuery'
 import {
@@ -326,6 +327,54 @@ describe('排序四档与方向', () => {
 
   test('reverse 翻转整个序', () => {
     expect(ids({ sort: 'updated', dir: 'reverse' })).toEqual(['MAT-0001', 'MAT-0003', 'MAT-0002'])
+  })
+})
+
+test('按到期排序：没有到期日的两个方向都排在最后', () => {
+  const rows = [
+    matter({ public_id: 'NONE' }),
+    matter({ public_id: 'SOON', due_at: NOW }),
+    matter({ public_id: 'LATE', due_at: NOW + DAY })
+  ]
+  const ids = (dir: MatterListQuery['dir']): string[] =>
+    applyMatterListQuery(rows, query({ sort: 'due', dir }), '', { now: NOW }).map(
+      (row) => row.public_id
+    )
+  expect(ids('default')).toEqual(['SOON', 'LATE', 'NONE'])
+  expect(ids('reverse')).toEqual(['LATE', 'SOON', 'NONE'])
+})
+
+describe('relaxViewToShow —— 只放宽挡住目标的那几项', () => {
+  const display = { group: 'tag', sort: 'due', dir: 'reverse' } as const
+  const target = matter({ title: '合同续签', tags: ['法务'], priority: 'p2' })
+
+  test('本来就看得见：原样返回', () => {
+    const view = { query: query({ ...display, tags: ['法务'], scope: 'open' }), search: '合同' }
+    expect(relaxViewToShow(target, view, { now: NOW })).toBe(view)
+  })
+
+  test('只清掉挡住它的优先级、快捷筛选和搜索词，标签筛选与显示方式保留', () => {
+    const view = {
+      query: query({ ...display, tags: ['法务'], priorities: ['p0'], quick: ['due', 'nonext'] }),
+      search: '报价'
+    }
+    expect(relaxViewToShow(target, view, { now: NOW })).toEqual({
+      query: query({ ...display, tags: ['法务'], quick: ['nonext'] }),
+      search: ''
+    })
+  })
+
+  test('范围：已归档的切到「已归档」，进行中的从「已完成」回到「全部」', () => {
+    const scopeFor = (row: Matter, scope: MatterListQuery['scope']): string =>
+      relaxViewToShow(row, { query: query({ scope }), search: '' }).query.scope
+    expect(scopeFor(matter({ archived_at: 1 }), 'all')).toBe('archived')
+    expect(scopeFor(target, 'done')).toBe('all')
+  })
+
+  test('服务端搜索命中的不算被搜索挡住', () => {
+    const view = { query: query(), search: '备注里的词' }
+    const searchHits = new Set([target.public_id])
+    expect(relaxViewToShow(target, view, { now: NOW, searchHits })).toBe(view)
   })
 })
 

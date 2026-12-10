@@ -12,7 +12,11 @@ import type {
   MatterResourceListItem,
   MatterUpdateSummary
 } from '@shared/api/types/matter'
-import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import {
+  patchCache,
+  useOptimisticMutation,
+  type OptimisticMutationOptions
+} from '@shared/hooks/useOptimisticMutation'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastSuccess } from '@shared/state/toast'
@@ -44,6 +48,10 @@ export interface UseMatterDetailMutationsArgs {
   setReviewId(id: number | null): void
   setReviewError(error: string | null): void
   onRemoved(): void
+  /** 归档或移入回收站成功后调用，此时清单还没刷新。 */
+  onLifecycleLeave?(matterId: string): void
+  /** 上面两个动作被撤销之后调用。 */
+  onLifecycleUndone?(matterId: string): void
   pushUndoToast: ReturnType<typeof useMatterUndoToast>
 }
 
@@ -111,6 +119,8 @@ export function useMatterDetailMutations({
   setReviewId,
   setReviewError,
   onRemoved,
+  onLifecycleLeave,
+  onLifecycleUndone,
   pushUndoToast
 }: UseMatterDetailMutationsArgs): MatterDetailMutations {
   const { t } = useTranslation()
@@ -163,8 +173,18 @@ export function useMatterDetailMutations({
     // G-33 —— 四个生命周期动作各自报自己的后果（设计 §2.23），不再统一「事项已更新」。
     // 四者在服务端都有反向操作（`_timestamp_transition` 恒返回 undo descriptor），故都带撤销。
     onSuccess: async (result, operation) => {
-      await refresh()
-      pushUndoToast(t(`matters.toast.transition.${operation}`), result, matterId)
+      // 写入途中可能已经切到别的事项，目标以返回值为准。
+      const target = result.matter?.public_id ?? matterId
+      const leaves = operation === 'archive' || operation === 'trash'
+      // 先换到相邻的一条再刷新：刷新要等好几个请求，清单先少了这一行，详情却还停在它上面。
+      if (leaves) onLifecycleLeave?.(target)
+      await refreshMatter(queryClient, target)
+      pushUndoToast(
+        t(`matters.toast.transition.${operation}`),
+        result,
+        target,
+        leaves ? () => onLifecycleUndone?.(target) : undefined
+      )
     },
     onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
   })
@@ -193,7 +213,10 @@ export function useMatterDetailMutations({
     errorDetail: (error: Error) => matterWriteErrorText(error, t)
   }
 
-  const quickPatch = useOptimisticMutation({
+  const quickPatchOptions: OptimisticMutationOptions<
+    Awaited<ReturnType<MattersApi['patch']>>,
+    QuickWrite<MatterQuickFields>
+  > = {
     ...quickWriteFeedback,
     mutationFn: ({ matterId: target, seenVersion, change }: QuickWrite<MatterQuickFields>) =>
       queueMatterWrite(queryClient, target, seenVersion, (expectedVersion) =>
@@ -206,6 +229,11 @@ export function useMatterDetailMutations({
       })),
     onSuccess: (_result, variables) => void refreshMatter(queryClient, variables.matterId),
     onError: (_error, variables) => void refreshMatter(queryClient, variables.matterId)
+  }
+  const quickPatch = useOptimisticMutation(quickPatchOptions)
+  const tagPatch = useOptimisticMutation({
+    ...quickPatchOptions,
+    errorTitle: t('matters.tags.assignFailed')
   })
 
   const updateItem = useOptimisticMutation({
@@ -228,7 +256,10 @@ export function useMatterDetailMutations({
   })
 
   const setFields = (change: MatterQuickFields): void => {
-    if (matter) quickPatch.mutate({ matterId, seenVersion: matter.version, change })
+    if (!matter) return
+    const write = { matterId, seenVersion: matter.version, change }
+    if (change.tags) tagPatch.mutate(write)
+    else quickPatch.mutate(write)
   }
   const toggleItem = (item: MatterItem): void => {
     if (!matter) return

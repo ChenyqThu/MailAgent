@@ -149,6 +149,22 @@ describe('MatterLinkPopover — 键盘可退出 + 焦点归位（codex #8）', (
   })
 })
 
+test('上层弹窗已经处理过的 Esc 不再关掉面板', async () => {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <ToggleHost />
+    </QueryClientProvider>
+  )
+  const trigger = screen.getByTestId('trigger')
+  fireEvent.click(trigger)
+  await screen.findByRole('dialog', { name: '事项' })
+  trigger.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+  fireEvent.keyDown(trigger, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: '事项' })).toBeTruthy()
+})
+
 /** G-25 (Q2=c)：工具栏捕获形态 —— AI 调研创建 / 快速新建 / 跟进 Agent 次级入口。 */
 function CaptureHost({
   onAiResearch,

@@ -312,11 +312,8 @@ function sortComparator(
         return compareMatterRank(left, right, context.attention)
       case 'updated':
         return right.updated_at - left.updated_at
-      case 'due': {
-        const l = left.due_at ?? Number.MAX_SAFE_INTEGER
-        const r = right.due_at ?? Number.MAX_SAFE_INTEGER
-        return l - r || right.updated_at - left.updated_at
-      }
+      case 'due':
+        return (left.due_at ?? 0) - (right.due_at ?? 0) || right.updated_at - left.updated_at
       case 'priority':
         return (
           PRIORITY_RANK[left.priority] - PRIORITY_RANK[right.priority] ||
@@ -325,17 +322,26 @@ function sortComparator(
     }
   }
   // 设计 `applyList`：reverse 翻转整个比较器（sign * metric 差）。
-  return query.dir === 'reverse' ? (left, right) => -base(left, right) : base
+  const sign = query.dir === 'reverse' ? -1 : 1
+  return (left, right) => {
+    // 没有到期日的不参与翻转，两个方向都排在最后。
+    if (query.sort === 'due' && (left.due_at == null) !== (right.due_at == null)) {
+      return left.due_at == null ? 1 : -1
+    }
+    return sign * base(left, right)
+  }
 }
 
-function matchesSearch(matter: Matter, query: string): boolean {
+type MatterSearchFields = Pick<Matter, 'public_id' | 'title'> & Partial<Matter>
+
+function matchesSearch(matter: MatterSearchFields, query: string): boolean {
   return [
     matter.title,
     matter.public_id,
-    matter.background,
-    matter.goal,
+    matter.background ?? '',
+    matter.goal ?? '',
     matter.current_summary ?? '',
-    ...matter.tags
+    ...(matter.tags ?? [])
   ]
     .join('\n')
     .toLocaleLowerCase()
@@ -384,6 +390,67 @@ export function applyMatterListQuery(
     )
   }
   return [...rows].sort(sortComparator(query, context))
+}
+
+/** 清单当前显示的是哪一份：筛选与显示设置 + 搜索词。 */
+export interface MatterListView {
+  query: MatterListQuery
+  search: string
+}
+
+/** 要在清单里显示的事项。重复候选、链接目标可能只带几个字段，缺的字段判断不了，按挡住处理。 */
+export type MatterRevealTarget = MatterScopeFields & MatterSearchFields
+
+/**
+ * 让 `matter` 在清单里可见：只放宽挡住它的那几项，分组、排序、方向不动。本来就可见时原样
+ * 返回传入的 `view`（引用相等）。
+ */
+export function relaxViewToShow(
+  matter: MatterRevealTarget,
+  view: MatterListView,
+  context?: MatterQueryContext
+): MatterListView {
+  const { query } = view
+  const own = matterScopeOf(matter)
+  const live = own === 'open' || own === 'done'
+  const inScope = query.scope === own || (live && query.scope === 'all')
+  // 快捷筛选要看下一步、到期日和信号，字段不全时一个都判断不了。
+  const full = matter.tags !== undefined && context ? (matter as Matter) : null
+  const quick = query.quick.filter((key) => full && matterQuickFilterTest(full, key, context!))
+  const statusShown =
+    query.statusGroups.length === 0 ||
+    query.statusGroups.some((group) => MATTER_STATUS_GROUP_MEMBERS[group].includes(matter.status))
+  const priorityShown =
+    query.priorities.length === 0 ||
+    (matter.priority !== undefined && query.priorities.includes(matter.priority))
+  const tagShown = query.tags.length === 0 || query.tags.some((tag) => matter.tags?.includes(tag))
+  const term = view.search.trim().toLocaleLowerCase()
+  const searchShown =
+    term === '' ||
+    context?.searchHits?.has(matter.public_id) === true ||
+    matchesSearch(matter, term)
+
+  if (
+    inScope &&
+    quick.length === query.quick.length &&
+    statusShown &&
+    priorityShown &&
+    tagShown &&
+    searchShown
+  ) {
+    return view
+  }
+  return {
+    query: {
+      ...query,
+      scope: inScope ? query.scope : live ? 'all' : own,
+      quick,
+      statusGroups: statusShown ? query.statusGroups : [],
+      priorities: priorityShown ? query.priorities : [],
+      tags: tagShown ? query.tags : []
+    },
+    search: searchShown ? view.search : ''
+  }
 }
 
 // ── 行内分组（设计 `list.jsx::groupsFor`，规格 H3§2）──────────────────────────

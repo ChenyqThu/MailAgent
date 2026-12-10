@@ -9,7 +9,7 @@
 //    宽度按内容走，不通栏。选中态取 `.tab-active`（底部 accent 指示条）而不是导航行的
 //    `row-selected acc-select`（左条 + wash）—— 见 renderView 处的注释；
 //  · 「新建」= `.list-cta`（收件箱「写邮件」CTA 的同一配色层），实心 accent 与左侧两个
-//    视图钮区分出「动作」而非「视图」。它仍是唯一常驻创建入口（无 ⌘N、无第二条路径）。
+//    视图钮区分出「动作」而非「视图」。同一个动作还有 N 键和 ⌘K「新建事项」。
 //    可视文案压短成「新建」是为了单行放得下，无障碍名与 title 仍是完整的「新建事项」。
 //
 // 宽度预算（放不下时才该改形态）：容器 336 − px-1.5×2 = 324，中文占约 257、英文约 292。
@@ -20,6 +20,7 @@ import { Plus } from 'lucide-react'
 
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { MATTER_TAB_ICONS, type MatterTab } from './matterListQuery'
 
@@ -101,7 +102,7 @@ export function MatterViewNav({
         type="button"
         onClick={onCreate}
         aria-label={t('matters.create.title')}
-        title={t('matters.create.title')}
+        title={shortcutHint(t('matters.create.title'), 'mattersNew')}
         className={cn(ROW_CLASS, 'list-cta ml-auto shrink-0 font-medium')}
       >
         <Plus size={14} className="shrink-0" />

@@ -38,7 +38,6 @@ import { Input } from '@shared/components/ui/input'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
@@ -115,6 +114,9 @@ interface MatterDetailProps {
   matterId: string
   onBack(): void
   onRemoved(): void
+  /** 归档或移入回收站成功后调用，此时清单还没刷新：事项页据此换到相邻的一条。 */
+  onLifecycleLeave?(matterId: string): void
+  onLifecycleUndone?(matterId: string): void
   attentionSignals?: readonly MatterAttentionSignal[]
   onAttentionAction?(
     matterId: string,
@@ -149,6 +151,8 @@ export function MatterDetail({
   matterId,
   onBack,
   onRemoved,
+  onLifecycleLeave,
+  onLifecycleUndone,
   attentionSignals = [],
   onAttentionAction = () => undefined,
   initialReviewId = null,
@@ -243,12 +247,9 @@ export function MatterDetail({
   const canNavigatePrevious = showNavigation && navigationIndex > 0
   const canNavigateNext = showNavigation && navigationIndex < navigationTotal - 1
   const navigateByOffset = useCallback(
-    (offset: -1 | 1): boolean => {
-      if (!onNavigateMatter) return false
+    (offset: -1 | 1): void => {
       const nextMatterId = navigationMatterIds[navigationIndex + offset]
-      if (!nextMatterId) return false
-      onNavigateMatter(nextMatterId)
-      return true
+      if (nextMatterId) onNavigateMatter?.(nextMatterId)
     },
     [navigationIndex, navigationMatterIds, onNavigateMatter]
   )
@@ -258,25 +259,6 @@ export function MatterDetail({
   const handleNextMatter = useCallback(() => {
     navigateByOffset(1)
   }, [navigateByOffset])
-  const handlePreviousMatterShortcut = useCallback(
-    (event: KeyboardEvent): boolean => {
-      if (!navigateByOffset(-1)) return false
-      event.preventDefault()
-      return true
-    },
-    [navigateByOffset]
-  )
-  const handleNextMatterShortcut = useCallback(
-    (event: KeyboardEvent): boolean => {
-      if (!navigateByOffset(1)) return false
-      event.preventDefault()
-      return true
-    },
-    [navigateByOffset]
-  )
-
-  useKeymapShortcut('mattersNavUp', handlePreviousMatterShortcut, { enabled: canNavigatePrevious })
-  useKeymapShortcut('mattersNavDown', handleNextMatterShortcut, { enabled: canNavigateNext })
 
   const detail = useQuery({
     ...matterDetailQueryOptions(api, matterId),
@@ -550,6 +532,8 @@ export function MatterDetail({
     setReviewId,
     setReviewError,
     onRemoved,
+    onLifecycleLeave,
+    onLifecycleUndone,
     pushUndoToast
   })
 

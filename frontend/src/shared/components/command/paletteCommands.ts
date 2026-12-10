@@ -1,8 +1,10 @@
 // ⌘K 命令：页面登记入口、匹配规则，以及与页面无关的全局命令。
 
 import { useEffect, useId, useMemo, useRef } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
+  Briefcase,
   Languages,
   Moon,
   PanelLeft,
@@ -14,6 +16,9 @@ import {
   Undo2
 } from 'lucide-react'
 
+import { useMattersEnabled } from '@shared/components/matters/hooks'
+import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
+import { navigateToDomain } from '@shared/navigation/domain-location'
 import { toggleLocale } from '@shared/i18n'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { describeError } from '@shared/lib/describeError'
@@ -115,6 +120,8 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const hasClosedTab = useTabWorkspace((s) => s.closedStack.length > 0)
   const isDark = useAppearance((s) => s.resolvedTheme === 'dark')
   const setThemeMode = useAppearance((s) => s.setThemeMode)
+  const navigate = useNavigate()
+  const mattersEnabled = useMattersEnabled()
   const restartPending = useRestartStore((s) => s.required && !s.restarting)
   const restartCount = useRestartStore((s) => s.changedKeys.length)
 
@@ -138,6 +145,19 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         icon: PenSquare,
         shortcut: 'composeNew',
         run: () => openNewCompose()
+      },
+      {
+        id: 'newMatter',
+        label: t('matters.create.title'),
+        keywords: ['new create matter', '新建事项'],
+        icon: Briefcase,
+        shortcut: 'mattersNew',
+        enabled: mattersEnabled,
+        run: () => {
+          // 先请求弹窗再跳转：事项页挂载时读到请求就打开它。
+          useMatterWorkspace.getState().openCreate()
+          navigateToDomain(navigate, 'matters')
+        }
       },
       {
         id: 'newTab',
@@ -204,7 +224,18 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         }
       }
     ],
-    [t, api, navOpen, hasClosedTab, isDark, setThemeMode, restartPending, restartCount]
+    [
+      t,
+      api,
+      navigate,
+      mattersEnabled,
+      navOpen,
+      hasClosedTab,
+      isDark,
+      setThemeMode,
+      restartPending,
+      restartCount
+    ]
   )
 }
 

@@ -32,9 +32,9 @@
     "quick": {
       "attn": "Needs attention",
       "waiting": "Waiting on others",
-      "due": "Due / overdue",
+      "due": "Due within 7 days / overdue",
       "p01": "P0–P1",
-      "proposal": "Pending proposals",
+      "proposal": "Has proposals to review",
       "nonext": "Missing next step"
     },
     "statusGroup": {
@@ -46,7 +46,7 @@
       "closed": "Done / canceled"
     },
     "group": {
-      "status": "Semantic status",
+      "status": "Status",
       "due": "Due date",
       "priority": "Priority",
       "tag": "Tag",
@@ -70,16 +70,30 @@
       "due": "Due date",
       "priority": "Priority"
     },
-    "dir": {
-      "default": "Most urgent first",
-      "reverse": "Reversed"
+    "sortDir": {
+      "rank": {
+        "default": "Most urgent first",
+        "reverse": "Least urgent first"
+      },
+      "updated": {
+        "default": "Recently updated first",
+        "reverse": "Least recently updated first"
+      },
+      "due": {
+        "default": "Earliest due first",
+        "reverse": "Latest due first"
+      },
+      "priority": {
+        "default": "Highest priority first",
+        "reverse": "Lowest priority first"
+      }
     },
     "filter": {
       "trigger": "Filter",
       "title": "Filter & sort",
       "filterBy": "Filter by",
       "status": "Status",
-      "statusSection": "By semantic status",
+      "statusSection": "By status",
       "priority": "Priority",
       "prioritySection": "By priority",
       "tags": "Tags",
@@ -87,6 +101,7 @@
       "manageTags": "Manage tags…",
       "scopeSubmenu": "Scope · {scope}",
       "scopeSection": "Scope",
+      "display": "Display · {summary}",
       "groupBy": "Group by",
       "sortBy": "Sort by",
       "defaultSuffix": " (default)",
@@ -103,6 +118,9 @@
       "matchesTruncated": "Many matters match. Showing the {n} most recently updated; try a more specific term.",
       "loadMore": "Load more matters",
       "searchFailed": "Search didn't finish. These results only cover the matters already loaded.",
+      "selectedHidden": "The matter you're viewing isn't in the current results",
+      "filtersRelaxed": "Adjusted filters to show “{title}”",
+      "restoreFilters": "Restore previous filters",
       "healthHint": "Health: {label}",
       "countHint": "Showing {shown} of {total} in “{scope}”",
       "archived": "Archived",
@@ -126,6 +144,7 @@
       "hintDefault": "Turn an inbox email into a matter, or create one directly.",
       "hintFiltered": "Filters are a stackable, temporary state — clear them to get the full list back.",
       "clearFilters": "Clear filters",
+      "createFromSearch": "Create matter “{query}”",
       "hintArchived": "Archiving and business status are separate: completed matters are never archived automatically.",
       "hintTrash": "Deleted matters stay here for 30 days and can be restored. Deleting a matter never deletes email, calendar, or external documents.",
       "hintSearch": "Try another keyword, or switch to All and search again."
@@ -199,6 +218,12 @@
       "scopeSingle": "Only this message",
       "scopeHint": "The entire thread is linked by default so later replies are followed automatically",
       "threadUnavailable": "This email has no available thread, so only the current message can be linked",
+      "goalPlaceholder": "What must be true when this is done? You can add completion criteria after creating it.",
+      "prefilledFromFilter": "Tags and priority are filled in from the current filter. You can change them.",
+      "prefilledTags": "Tags are filled in from the current filter. You can change them.",
+      "prefilledPriority": "Priority is filled in from the current filter. You can change it.",
+      "draftRestored": "Restored your unfinished draft",
+      "draftClear": "Clear draft",
       "submit": "Create matter",
       "creating": "Creating…",
       "research": {
@@ -275,11 +300,11 @@
       "pickerLabel": "Tags",
       "search": "Search or create tags",
       "create": "Create tag \"{name}\"",
-      "manage": "Manage all tags…",
+      "manage": "Manage tags…",
       "empty": "No matching tags",
       "emptyCreateHint": "No tags yet — type a name to create the first one",
       "styleToggle": "Style",
-      "usageCount": "{count} uses",
+      "usageCount": "{count, plural, one {# matter} other {# matters}}",
       "managerTitle": "Manage tags",
       "managerDescription": "Click the marker on the left to change its shape and color. Renaming updates every matter that uses the tag. Deleting removes it from those matters; the matters themselves stay.",
       "renamePlaceholder": "Tag name",
@@ -290,7 +315,8 @@
       "delete": "Delete {name}",
       "deletedDetail": "Deleted tag “{name}”{count, plural, =0 {} one {. It will be removed from # matter.} other {. It will be removed from # matters.}}",
       "deleteFailed": "Couldn't delete the tag. It's back in the list.",
-      "saved": "Tag updated",
+      "styleFailed": "Tag style wasn't saved",
+      "assignFailed": "Tags weren't saved",
       "renameSaved": "Tag renamed",
       "noTags": "No tags yet",
       "shapes": {
@@ -1434,7 +1460,7 @@
       "reviewRejected": "Rejected · the official state is unchanged; the proposal and reason are archived",
       "agentRuleSaved": "Follow-up rule saved · {label}",
       "transition": {
-        "archive": "Archived · archiving is orthogonal to business status",
+        "archive": "Archived · Status is unchanged. Find it under the Archived scope.",
         "reopen": "Unarchived · business status unchanged",
         "trash": "Moved to trash · linked emails and external documents are untouched",
         "restore": "Restored from trash · business status unchanged"

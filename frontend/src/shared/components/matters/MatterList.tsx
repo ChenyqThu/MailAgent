@@ -4,6 +4,7 @@ import type { ListImperativeAPI, RowComponentProps } from 'react-window'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
+  ArrowDownUp,
   Ban,
   CheckCircle2,
   ChevronDown,
@@ -81,6 +82,7 @@ import type {
 import { MatterListSkeleton, MATTER_ROW_HEIGHT_ESTIMATE } from './MatterSkeleton'
 import { MatterTagMarker } from './MatterTagMarker'
 import type { MatterListPartial } from './useMatterListRows'
+import { focusWhenVisible } from './focusWhenVisible'
 import { useMatterWorkspace } from './matterWorkspaceStore'
 import {
   MATTER_HEALTH_ICONS,
@@ -104,8 +106,8 @@ const NARROW_LIST_WIDTH = 360
 const ID_HIDE_WIDTH = 440
 /** 设计 `list.jsx:170` `AvatarStack size={19} max={3}`。 */
 const AVATAR_STACK_MAX = 3
-/** 收件箱同款：筛选+分组+排序 20+ 行比基座默认的 288 高一截；Popmenu 仍按视口可用空间
- *  二次夹取，窗口矮时退化成面板内滚动（EmailListHeader 的先例注释同款理由）。 */
+/** 收件箱同款高度：快捷筛选和各子菜单入口一屏列完。Popmenu 仍按视口可用空间二次夹取，窗口矮
+ *  时退化成面板内滚动。 */
 const FILTER_MENU_MAX_HEIGHT = 640
 /** 虚拟列表量到真实可视高度之前的回落视口（px）。取一个接近常见窗口高度的数：0（库默认）
  *  会让首帧只渲染 overscan 那几行、量到之后再补齐，肉眼可见地「先出三行再长出来」。 */
@@ -161,6 +163,10 @@ interface MatterListProps {
   /** 清单没有覆盖全部事项时的说明与「加载更多事项」。 */
   partial?: MatterListPartial | null
   onSearchChange(value: string): void
+  /** 搜索框，事项页的 `/` 用它聚焦。 */
+  searchInputRef?: React.RefObject<HTMLInputElement | null>
+  /** 正在查看的事项被筛选或搜索挡住时传：清单顶部说明原因，点「清除筛选」把它找回来。 */
+  onShowSelected?: () => void
   onSelect(matter: Matter): void
   /** 不传 = 这一处不能新建，空态不出「新建事项」。 */
   onCreate?: () => void
@@ -173,6 +179,10 @@ interface MatterListProps {
 type MatterListRowItem =
   | { kind: 'head'; key: string; group: MatterGroup; collapsed: boolean }
   | { kind: 'matter'; key: string; matter: Matter }
+
+function findRow(root: HTMLElement | null, publicId: string): HTMLElement | null {
+  return root?.querySelector<HTMLElement>(`[data-matter-row="${publicId}"]`) ?? null
+}
 
 export function MatterList({
   matters,
@@ -190,13 +200,21 @@ export function MatterList({
   onRetrySearch,
   partial = null,
   onSearchChange,
+  searchInputRef,
+  onShowSelected,
   onSelect,
   onCreate,
   onManageTags
 }: MatterListProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const paneRef = useRef<HTMLElement>(null)
+  // 筛选菜单有两个入口：「筛选」按钮和当前显示方式的摘要。记住是哪个打开的，关掉时焦点还给它。
   const filterTriggerRef = useRef<HTMLButtonElement>(null)
+  const menuOpenerRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    // 在菜单里改回默认后摘要会消失，焦点改还给「筛选」按钮。
+    if (!menuOpenerRef.current?.isConnected) menuOpenerRef.current = filterTriggerRef.current
+  })
   const [filterOpen, setFilterOpen] = useState(false)
   const [narrow, setNarrow] = useState(false)
   // E10②：与 `narrow` 同一个 ResizeObserver 出两档（宽 → 隐编号 → 整段折叠），不另起监听。
@@ -250,8 +268,7 @@ export function MatterList({
   // 🔴 选中项落进折叠组时自动展开该组（reveal-on-navigate）：详情页的上/下条导航按分组后的
   // 视觉序走，不展开的话「下一条」会选中一个屏幕上根本看不见的行。只在**选中项变化**时触发
   // （依赖只有 selectedId，组数据从 ref 取）—— 挂在 groups 上会让任何一次列表刷新都撤销用户
-  // 刚做的手动折叠。折叠本身永远不动选中（本模块「掉出可见集才丢选中」的守卫读的是查询结果，
-  // 与折叠态无关，见 MattersWorkspace 的 effect）。
+  // 刚做的手动折叠。折叠本身永远不动选中。
   useEffect(() => {
     if (!selectedId) return
     expandGroups(
@@ -309,7 +326,34 @@ export function MatterList({
     if (index < 0) return
     scrolledSelectionRef.current = selectedId
     listRef.current?.scrollToRow({ index, align: 'auto' })
+    // 焦点原来在某一行上时跟着选中走，不然换了几条之后按回车打开的还是最初那一行。
+    if (document.activeElement?.closest('[data-matter-row]') && paneRef.current) {
+      const pane = paneRef.current
+      if (pane.contains(document.activeElement)) focusWhenVisible(() => findRow(pane, selectedId))
+    }
   }, [rows, selectedId])
+
+  /** 搜索框按 ↓：进到清单里，落在选中的那一行，没有就第一行。 */
+  const focusList = (): boolean => {
+    const matterRows = rows.flatMap((row, index) =>
+      row.kind === 'matter' ? [{ id: row.matter.public_id, index }] : []
+    )
+    const target = matterRows.find((row) => row.id === selectedId) ?? matterRows[0]
+    if (!target) return false
+    listRef.current?.scrollToRow({ index: target.index, align: 'auto' })
+    focusWhenVisible(() => findRow(paneRef.current, target.id))
+    return true
+  }
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (search) onSearchChange('')
+      else event.currentTarget.blur()
+    } else if (event.key === 'ArrowDown' && focusList()) {
+      event.preventDefault()
+    }
+  }
 
   const rowProps = useMemo(
     (): MatterVirtualRowProps => ({
@@ -355,10 +399,60 @@ export function MatterList({
     })
   const clearFilters = (): void => patch({ quick: [], statusGroups: [], priorities: [], tags: [] })
 
+  const toggleMenu = (event: React.MouseEvent<HTMLButtonElement>): void => {
+    menuOpenerRef.current = event.currentTarget
+    setFilterOpen((open) => !open)
+  }
+
   // 有事项在用的标签才进面板（设计 `liveTags = tags.filter(t => t.n > 0)`）；已被勾选的
   // 保底保留 —— 否则最后一个使用者被移除后 chip 无处可解除。
   const liveTags = tags.filter((tag) => tag.usage_count > 0 || query.tags.includes(tag.name))
   const ScopeIcon = MATTER_SCOPE_ICONS[query.scope]
+
+  const summary = [
+    t('matters.filter.summaryGroup', { group: t(`matters.group.${query.group}`) }),
+    t('matters.filter.summarySort', { sort: t(`matters.sort.${query.sort}`) }),
+    ...(query.dir === 'reverse' ? [t(`matters.sortDir.${query.sort}.reverse`)] : [])
+  ].join(' · ')
+
+  // 设一次就很少再动的显示设置，收进一个子菜单，不和高频筛选抢位置。
+  const displayItems: PopmenuItem[] = [
+    { kind: 'label', id: 'group-head', label: t('matters.filter.groupBy') },
+    ...MATTER_GROUP_MODES.map(
+      (mode: MatterGroupMode): PopmenuItem => ({
+        kind: 'radio',
+        id: `group-${mode}`,
+        label: t(`matters.group.${mode}`),
+        checked: query.group === mode,
+        onSelect: () => patch({ group: mode })
+      })
+    ),
+    { kind: 'separator', id: 'sep-sort' },
+    { kind: 'label', id: 'sort-head', label: t('matters.filter.sortBy') },
+    ...MATTER_SORTS.map(
+      (sort: MatterSortKey): PopmenuItem => ({
+        kind: 'radio',
+        id: `sort-${sort}`,
+        label:
+          sort === 'rank'
+            ? `${t(`matters.sort.${sort}`)}${t('matters.filter.defaultSuffix')}`
+            : t(`matters.sort.${sort}`),
+        checked: query.sort === sort,
+        onSelect: () => patch({ sort })
+      })
+    ),
+    { kind: 'separator', id: 'sep-dir' },
+    { kind: 'label', id: 'dir-head', label: t('matters.filter.direction') },
+    ...(['default', 'reverse'] as const).map(
+      (dir: MatterSortDir): PopmenuItem => ({
+        kind: 'radio',
+        id: `dir-${dir}`,
+        label: t(`matters.sortDir.${query.sort}.${dir}`),
+        checked: query.dir === dir,
+        onSelect: () => patch({ dir })
+      })
+    )
+  ]
 
   // ⚠️ V3-06 —— item 树**必须每次 render 重建**，绝不 useMemo：Popmenu 的子面板按 id 路径
   // 沿「当前 items」重解析（Popmenu.tsx:120-128 修过的真 bug —— memo 出陈旧快照会让已打开
@@ -469,42 +563,14 @@ export function MatterList({
         })
       ]
     },
-    { kind: 'separator', id: 'sep-group' },
-    { kind: 'label', id: 'group-head', label: t('matters.filter.groupBy') },
-    ...MATTER_GROUP_MODES.map(
-      (mode: MatterGroupMode): PopmenuItem => ({
-        kind: 'radio',
-        id: `group-${mode}`,
-        label: t(`matters.group.${mode}`),
-        checked: query.group === mode,
-        onSelect: () => patch({ group: mode })
-      })
-    ),
-    { kind: 'separator', id: 'sep-sort' },
-    { kind: 'label', id: 'sort-head', label: t('matters.filter.sortBy') },
-    ...MATTER_SORTS.map(
-      (sort: MatterSortKey): PopmenuItem => ({
-        kind: 'radio',
-        id: `sort-${sort}`,
-        label:
-          sort === 'rank'
-            ? `${t(`matters.sort.${sort}`)}${t('matters.filter.defaultSuffix')}`
-            : t(`matters.sort.${sort}`),
-        checked: query.sort === sort,
-        onSelect: () => patch({ sort })
-      })
-    ),
-    { kind: 'separator', id: 'sep-dir' },
-    { kind: 'label', id: 'dir-head', label: t('matters.filter.direction') },
-    ...(['default', 'reverse'] as const).map(
-      (dir: MatterSortDir): PopmenuItem => ({
-        kind: 'radio',
-        id: `dir-${dir}`,
-        label: t(`matters.dir.${dir}`),
-        checked: query.dir === dir,
-        onSelect: () => patch({ dir })
-      })
-    ),
+    { kind: 'separator', id: 'sep-display' },
+    {
+      kind: 'submenu',
+      id: 'display',
+      icon: <ArrowDownUp size={13} />,
+      label: t('matters.filter.display', { summary }),
+      items: displayItems
+    },
     ...(activeN > 0
       ? ([
           { kind: 'separator', id: 'sep-clear' },
@@ -526,11 +592,6 @@ export function MatterList({
     query.group !== 'status' ||
     query.sort !== 'rank' ||
     query.dir !== 'default'
-  const summary = [
-    t('matters.filter.summaryGroup', { group: t(`matters.group.${query.group}`) }),
-    t('matters.filter.summarySort', { sort: t(`matters.sort.${query.sort}`) }),
-    ...(query.dir === 'reverse' ? [t('matters.dir.reverse')] : [])
-  ].join(' · ')
 
   const countText =
     scopeTotal !== null && scopeTotal !== matters.length
@@ -543,6 +604,12 @@ export function MatterList({
   })
 
   const searchActive = search.trim().length > 0
+  const canClear = activeN > 0
+  const canCreate =
+    onCreate !== undefined &&
+    query.scope !== 'trash' &&
+    query.scope !== 'archived' &&
+    (searchActive || activeN === 0)
   const EmptyIcon = searchActive ? Search : activeN > 0 ? SlidersHorizontal : ScopeIcon
 
   return (
@@ -559,8 +626,10 @@ export function MatterList({
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-2">
             <Search size={14} className="text-ink-fg-2" />
             <input
+              ref={searchInputRef}
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
+              onKeyDown={onSearchKeyDown}
               // 设计 H3§3 —— placeholder 跟随当前范围名，而不是一句放之四海的通用提示。
               placeholder={t('matters.list.searchInView', { view: scopeLabel })}
               className="min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-ink-fg-2"
@@ -586,7 +655,7 @@ export function MatterList({
             aria-haspopup="menu"
             aria-expanded={filterOpen}
             aria-controls="matter-filter-pop"
-            onClick={() => setFilterOpen((open) => !open)}
+            onClick={toggleMenu}
             className="flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-1.5 text-meta text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
           >
             <SlidersHorizontal size={12} />
@@ -642,9 +711,17 @@ export function MatterList({
               />
             ))}
             <span className="flex-1" />
-            <span className="shrink-0 whitespace-nowrap font-mono text-[10.5px] text-ink-fg-3">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={filterOpen}
+              aria-controls="matter-filter-pop"
+              title={t('matters.filter.title')}
+              onClick={toggleMenu}
+              className="shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-1 font-mono text-[10.5px] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+            >
               {summary}
-            </span>
+            </button>
             {activeN > 1 ? (
               <button
                 type="button"
@@ -664,11 +741,19 @@ export function MatterList({
           items={menuItems}
           title={t('matters.filter.title')}
           ariaLabel={t('matters.filter.title')}
-          triggerRef={filterTriggerRef}
+          triggerRef={menuOpenerRef}
           anchorClassName="right-2 top-[calc(100%+0.375rem)]"
           maxHeight={FILTER_MENU_MAX_HEIGHT}
         />
       </div>
+      {onShowSelected ? (
+        <ListFootnote
+          className="border-b"
+          text={t('matters.list.selectedHidden')}
+          actionLabel={t('matters.empty.clearFilters')}
+          onAction={onShowSelected}
+        />
+      ) : null}
       <div className="min-h-0 flex-1">
         {/* V3-05 行内分组 —— 空组不渲染（groupMatters 已过滤），`none` 维度只出一个无头的组；
             组头与事项行一起进虚拟列表（见上方 rows 的注释）。 */}
@@ -731,22 +816,29 @@ export function MatterList({
             }
             className="px-5 py-12"
             action={
-              !searchActive && activeN > 0 ? (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg-1 hover:bg-ink-3"
-                >
-                  {t('matters.empty.clearFilters')}
-                </button>
-              ) : onCreate && query.scope !== 'trash' && query.scope !== 'archived' ? (
-                <button
-                  type="button"
-                  onClick={onCreate}
-                  className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
-                >
-                  {t('matters.create.submit')}
-                </button>
+              canClear || canCreate ? (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {canClear ? (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg-1 hover:bg-ink-3"
+                    >
+                      {t('matters.empty.clearFilters')}
+                    </button>
+                  ) : null}
+                  {canCreate ? (
+                    <button
+                      type="button"
+                      onClick={onCreate}
+                      className="max-w-full truncate rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
+                    >
+                      {searchActive
+                        ? t('matters.empty.createFromSearch', { query: search.trim() })
+                        : t('matters.create.submit')}
+                    </button>
+                  ) : null}
+                </div>
               ) : null
             }
           />
@@ -773,20 +865,22 @@ export function MatterList({
   )
 }
 
-/** 清单底部的覆盖范围说明。放在滚动区外面：筛选后一行不剩时它也要看得见。 */
+/** 清单的覆盖范围说明。放在滚动区外面：筛选后一行不剩时它也要看得见。 */
 function ListFootnote({
+  className = 'border-t',
   text,
   actionLabel,
   onAction,
   busy = false
 }: {
+  className?: string
   text: string
   actionLabel: string
   onAction?: () => void
   busy?: boolean
 }): React.ReactElement {
   return (
-    <div className="flex shrink-0 items-center gap-3 border-t border-ink-border px-3 py-2">
+    <div className={cn('flex shrink-0 items-center gap-3 border-ink-border px-3 py-2', className)}>
       <p className="min-w-0 flex-1 text-meta text-ink-fg-2">{text}</p>
       {onAction ? (
         <Button variant="secondary" size="sm" disabled={busy} onClick={onAction}>
@@ -1096,6 +1190,8 @@ function MatterRow({
     <button
       type="button"
       onClick={onSelect}
+      data-matter-row={matter.public_id}
+      aria-current={selected ? 'true' : undefined}
       data-critical={critical || undefined}
       className={cn(
         'relative block w-full border-b border-ink-border px-4 py-2.5 text-left transition-colors duration-fast',

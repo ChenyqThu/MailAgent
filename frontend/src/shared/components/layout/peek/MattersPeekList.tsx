@@ -25,15 +25,12 @@ export default function MattersPeekList({ onNavigate }: PeekListProps): React.Re
   const setQuery = useMatterWorkspace((s) => s.setQuery)
   const setSearch = useMatterWorkspace((s) => s.setSearch)
   const setDialog = useMatterWorkspace((s) => s.setDialog)
+  const openCreate = useMatterWorkspace((s) => s.openCreate)
   const revealMatter = useMatterWorkspace((s) => s.revealMatter)
 
   const goToMatters = (): void => {
     navigateToDomain(navigate, 'matters')
     onNavigate()
-  }
-  const openDialog = (dialog: 'create' | 'tags'): void => {
-    setDialog(dialog)
-    goToMatters()
   }
 
   return (
@@ -55,11 +52,17 @@ export default function MattersPeekList({ onNavigate }: PeekListProps): React.Re
         partial={list.partial}
         onSearchChange={setSearch}
         onSelect={(matter: Matter) => {
-          revealMatter(matter)
+          revealMatter(matter, list.queryContext)
           goToMatters()
         }}
-        onCreate={() => openDialog('create')}
-        onManageTags={() => openDialog('tags')}
+        onCreate={() => {
+          openCreate({ withContext: true })
+          goToMatters()
+        }}
+        onManageTags={() => {
+          setDialog('tags')
+          goToMatters()
+        }}
       />
     </div>
   )

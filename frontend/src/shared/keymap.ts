@@ -591,8 +591,8 @@ const CATALOG = [
   // N = "new" as on the calendar, so logging progress takes P.
   binding({ id: 'mattersNavDown', scope: 'matters', spec: 'j', display: 'J', wired: true }),
   binding({ id: 'mattersNavUp', scope: 'matters', spec: 'k', display: 'K', wired: true }),
-  binding({ id: 'mattersNew', scope: 'matters', spec: 'n', display: 'N', wired: false }),
-  binding({ id: 'mattersSearch', scope: 'matters', spec: '/', display: '/', wired: false }),
+  binding({ id: 'mattersNew', scope: 'matters', spec: 'n', display: 'N', wired: true }),
+  binding({ id: 'mattersSearch', scope: 'matters', spec: '/', display: '/', wired: true }),
   binding({ id: 'mattersStatus', scope: 'matters', spec: 's', display: 'S', wired: false }),
   binding({ id: 'mattersProgress', scope: 'matters', spec: 'p', display: 'P', wired: false }),
   binding({ id: 'mattersAddItem', scope: 'matters', spec: 'a', display: 'A', wired: false }),
