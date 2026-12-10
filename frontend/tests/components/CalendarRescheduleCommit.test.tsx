@@ -4,13 +4,15 @@
 //
 // 这条链的每一环都有「静默失效」的可能, 逐环钉住:
 //   ① 落手即写乐观 override —— 没有它, 松手块就弹回原位 (calendar-undo 是
-//      commit-delay 模型, 5s 内服务端根本还没收到请求);
+//      延迟提交, 撤销窗口内服务端根本还没收到请求);
 //   ② 撤销 = 请求**从未发出** (不是发出去再补一个反向请求);
-//   ③ 5s 到点才发 PATCH, 且周期实例恒带 recurrenceId (改这一次, 不动整系列);
+//   ③ 撤销窗口 (8 秒) 到点才发 PATCH, 且周期实例恒带 recurrenceId (改这一次, 不动整系列);
 //   ④ PATCH 失败清 override —— 块必须弹回, 不能让屏幕停在一个没落库的时间上;
 //   ⑤ 成功时**有意不清** override, 且 TTL 必须盖住本地回填窗口 —— PATCH 只写
 //      CalDAV, 本地 calendar_event 要等 CalendarSyncWorker 下一轮 (60s) 才
 //      reconcile; TTL 短于它 = 块中途弹回旧时间再跳回来。
+//   ⑥ 撤销提示走全局提示 (右上角), 不依赖日历页还挂着: 离开日历后仍能 ⌘Z 撤销,
+//      关窗 / 刷新时立即提交。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -30,13 +32,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ calendar: { eventUpdate } })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastSuccess: vi.fn(),
-  toastError: vi.fn()
-}))
-
 import { useEventReschedule } from '../../src/shared/components/calendar/hooks/useEventReschedule'
-import { useUndoToastStore } from '../../src/shared/state/calendar-undo'
+import { CALENDAR_UNDO_MS } from '../../src/shared/state/calendar-undo'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
 import {
   OVERRIDE_TTL_MS,
   useCalendarTimeOverrides
@@ -89,19 +88,24 @@ function overrides(): Record<string, { startIso: string; endIso: string }> {
   return useCalendarTimeOverrides.getState().overrides
 }
 
+function toasts(): ReturnType<typeof useToastStore.getState>['items'] {
+  return useToastStore.getState().items
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   eventUpdate.mockReset().mockResolvedValue({})
 })
 
 afterEach(() => {
-  useUndoToastStore.getState()._reset()
+  __resetDeferredCommits()
+  __resetToastStore()
   useCalendarTimeOverrides.getState()._reset()
   vi.useRealTimers()
 })
 
 describe('useEventReschedule — 提交链', () => {
-  test('落手即写 override + 推 5s 撤销 toast, 此刻还没发任何请求', () => {
+  test('落手即写 override + 推 8 秒撤销提示, 此刻还没发任何请求', () => {
     const { result } = renderReschedule()
     act(() => {
       result.current(makeOccurrence(), {
@@ -111,12 +115,18 @@ describe('useEventReschedule — 提交链', () => {
       })
     })
     expect(overrides()[KEY]).toEqual({ startIso: NEXT_START_ISO, endIso: NEXT_END_ISO })
-    expect(useUndoToastStore.getState().items).toHaveLength(1)
-    expect(useUndoToastStore.getState().items[0].kind).toBe('reschedule')
+    expect(CALENDAR_UNDO_MS).toBe(8000)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0].ttlMs).toBe(CALENDAR_UNDO_MS)
+    expect(toasts()[0].action?.kind).toBe('undo')
+    expect(eventUpdate).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(CALENDAR_UNDO_MS - 1)
+    })
     expect(eventUpdate).not.toHaveBeenCalled()
   })
 
-  test('5s 内撤销 → 请求从未发出 + override 清掉 (块弹回)', () => {
+  test('窗口内撤销 (⌘Z 同一路径) → 请求从未发出 + override 清掉 (块弹回)', () => {
     const { result } = renderReschedule()
     act(() => {
       result.current(makeOccurrence(), {
@@ -126,17 +136,38 @@ describe('useEventReschedule — 提交链', () => {
       })
     })
     act(() => {
-      const id = useUndoToastStore.getState().items[0].id
-      useUndoToastStore.getState().undo(id)
+      expect(undoLatestToast()).toBe(true)
     })
+    expect(toasts().map((item) => item.title)).toEqual(['已撤销改期，时间已恢复'])
     act(() => {
-      vi.advanceTimersByTime(10_000)
+      vi.advanceTimersByTime(60_000)
     })
     expect(eventUpdate).not.toHaveBeenCalled()
     expect(overrides()[KEY]).toBeUndefined()
   })
 
-  test('不撤销 → 5s 到点发 PATCH (绝对时间, 非周期不带 recurrenceId)', async () => {
+  test('日历页卸载后 (切到别的页面) 提示还在, 撤销照样生效', () => {
+    const { result, unmount } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    unmount()
+    expect(toasts()).toHaveLength(1)
+    act(() => {
+      expect(undoLatestToast()).toBe(true)
+    })
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(eventUpdate).not.toHaveBeenCalled()
+    expect(overrides()[KEY]).toBeUndefined()
+  })
+
+  test('关窗 / 刷新 (flushDeferredCommits) → 不等窗口结束, 立即发 PATCH', async () => {
     const { result } = renderReschedule()
     act(() => {
       result.current(makeOccurrence(), {
@@ -146,7 +177,23 @@ describe('useEventReschedule — 提交链', () => {
       })
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
+      flushDeferredCommits()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(eventUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  test('不撤销 → 窗口到点发 PATCH (绝对时间, 非周期不带 recurrenceId)', async () => {
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CALENDAR_UNDO_MS)
     })
     expect(eventUpdate).toHaveBeenCalledTimes(1)
     expect(eventUpdate.mock.calls[0][0]).toEqual({
@@ -166,7 +213,7 @@ describe('useEventReschedule — 提交链', () => {
       })
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
+      await vi.advanceTimersByTimeAsync(CALENDAR_UNDO_MS)
     })
     expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(START_ISO)
   })
@@ -182,10 +229,11 @@ describe('useEventReschedule — 提交链', () => {
       })
     })
     await act(async () => {
-      vi.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(CALENDAR_UNDO_MS)
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(overrides()[KEY]).toBeUndefined()
+    expect(toasts().map((item) => [item.variant, item.title])).toEqual([['error', '改期失败']])
   })
 
   test('PATCH 成功 → override 撑过本地回填窗口 (worker 60s) 才过期', async () => {
@@ -198,11 +246,11 @@ describe('useEventReschedule — 提交链', () => {
       })
     })
     await act(async () => {
-      vi.advanceTimersByTime(5000)
+      vi.advanceTimersByTime(CALENDAR_UNDO_MS)
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(overrides()[KEY]).toBeDefined()
-    // 最坏情况: PATCH 落地(t=5s) 之后再等满一轮 CalendarSyncWorker poll (60s)
+    // 最坏情况: PATCH 落地 (窗口结束) 之后再等满一轮 CalendarSyncWorker poll (60s)
     // 本地库才是新值。TTL 短于这条线 = 中途露出旧时间。
     act(() => {
       vi.advanceTimersByTime(60_000)
@@ -212,5 +260,31 @@ describe('useEventReschedule — 提交链', () => {
       vi.advanceTimersByTime(OVERRIDE_TTL_MS)
     })
     expect(overrides()[KEY]).toBeUndefined()
+  })
+
+  test('悬停暂停把窗口拉长 → override 的有效期从真正提交那一刻重新算', async () => {
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    act(() => {
+      useToastStore.getState().setPaused(true)
+      vi.advanceTimersByTime(OVERRIDE_TTL_MS - 1000)
+      useToastStore.getState().setPaused(false)
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(CALENDAR_UNDO_MS)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(eventUpdate).toHaveBeenCalledTimes(1)
+    // 提交之后再等满一轮本地回填 (60s), 块仍停在新时间。
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(overrides()[KEY]).toEqual({ startIso: NEXT_START_ISO, endIso: NEXT_END_ISO })
   })
 })

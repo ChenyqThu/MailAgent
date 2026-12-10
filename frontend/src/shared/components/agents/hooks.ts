@@ -169,6 +169,8 @@ export function useCreateAgent(): {
   const api = useMailApi()
   const qc = useQueryClient()
   const mut = useMutation({
+    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: (input: ReportAgentCreateInput) => api.report.createAgent(input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: CONFIG_KEY })
@@ -185,6 +187,8 @@ export function useDeleteAgent(): {
   const api = useMailApi()
   const qc = useQueryClient()
   const mut = useMutation({
+    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: (agentId: string) => api.report.deleteAgent(agentId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: CONFIG_KEY })
@@ -200,6 +204,8 @@ export function useSetConfig(): {
   const api = useMailApi()
   const qc = useQueryClient()
   const mut = useMutation({
+    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: ({ agentId, patch }: { agentId: string; patch: ReportConfigPatch }) =>
       api.report.setConfig(agentId, patch),
     onSuccess: () => {

@@ -103,7 +103,13 @@ export interface RequestOptions {
    *  `X-MailAgent-Local-Token` here when forwarding writes to the loopback
    *  serve-api; the remote web build leaves this unset (CF Access cookie). */
   headers?: Record<string, string>
+  /** 页面卸载（关窗、刷新）时也要送达的写请求带上它，否则请求会随页面一起被取消。
+   *  浏览器把 keepalive 请求体限制在 64 KB 以内，超出的请求照常发送、不带 keepalive。 */
+  keepalive?: boolean
 }
+
+/** keepalive 请求体的字节上限。 */
+const KEEPALIVE_MAX_BODY_BYTES = 64 * 1024
 
 /**
  * The core JSON request. Builds `${baseUrl}${path}${query}`, sends the CF
@@ -154,6 +160,9 @@ export async function requestWithMeta<T>(
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(opts.body)
   }
+  // 一个 UTF-16 码元最多编码成 3 个字节，按最坏情况估算，不必真去编码一遍。
+  const bodyBytesAtMost = typeof init.body === 'string' ? init.body.length * 3 : 0
+  if (opts.keepalive && bodyBytesAtMost <= KEEPALIVE_MAX_BODY_BYTES) init.keepalive = true
 
   return sendAndUnwrapWithMeta<T>(url, init)
 }

@@ -62,6 +62,8 @@ export function useMountMutations(): MountMutations {
   )
 
   const add = useMutation({
+    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: (v: { absPath: string; label: string; mode: LibraryMountMode }) =>
       api.addMount(v.absPath, v.label, v.mode),
     onSuccess: invalidateAll

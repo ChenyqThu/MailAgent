@@ -34,6 +34,7 @@
       "tabReopen": "恢复刚关闭的标签",
       "tabCycle": "循环切换标签",
       "tabJump": "跳到第 N 个标签（⌘1 = 主标签）",
+      "undoLast": "撤销刚才的操作",
       "nextEmail": "下一封邮件",
       "prevEmail": "上一封邮件",
       "reply": "AI 起草回复",
@@ -448,7 +449,16 @@
     "reload": "重新加载",
     "copyDetails": "复制详情",
     "copied": "已复制",
-    "copyFailed": "复制失败"
+    "copyFailed": "复制失败",
+    "undo": "撤销"
+  },
+  "toast": {
+    "dismiss": "关闭提示"
+  },
+  "undo": {
+    "windowHint": "{seconds} 秒内可撤销",
+    "done": "已撤销",
+    "failed": "没能撤销"
   },
   "errors": {
     "network": "连不上 MailAgent 后台服务。请确认它正在运行，然后重试。",
@@ -530,7 +540,6 @@
     "replyDismiss": "这 {count} 封无需回复",
     "replyDismissOne": "无需回复",
     "replyDismissed": "已标记无需回复",
-    "replyUndo": "撤销",
     "replyActionFailed": "操作失败，请重试",
     "kicker": "TODAY",
     "nav": {

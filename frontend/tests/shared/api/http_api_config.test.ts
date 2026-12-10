@@ -381,6 +381,32 @@ describe('HttpApi — calendar 写方法 (阶段 3.1 #11)', () => {
     expect(calledBody()).toMatchObject({ source: 'caldav' })
   })
 
+  // 删除、改期、回复邀请都走撤销窗口：关窗或刷新时才立即发出，不带 keepalive 会随页面
+  // 一起被取消。
+  test('eventDelete / eventUpdate / eventRsvp 带 keepalive；eventCreate 不带', async () => {
+    const keepalive = (): boolean | undefined =>
+      (fetchMock.mock.calls.at(-1)?.[1] as RequestInit).keepalive
+    fetchMock.mockImplementation(async () => envelopeResponse({}))
+    await api.calendar.eventDelete({ icalUid: 'u1' })
+    expect(keepalive()).toBe(true)
+    await api.calendar.eventUpdate({ icalUid: 'u1', summary: 'x' })
+    expect(keepalive()).toBe(true)
+    await api.calendar.eventRsvp({ icalUid: 'u1', response: 'accept' })
+    expect(keepalive()).toBe(true)
+    await api.calendar.eventCreate({
+      summary: 'x',
+      startIso: '2026-07-01T09:00:00Z',
+      endIso: '2026-07-01T10:00:00Z'
+    })
+    expect(keepalive()).toBeUndefined()
+  })
+
+  test('请求体超过 keepalive 的 64 KB 上限时不带 keepalive（否则浏览器直接拒发）', async () => {
+    fetchMock.mockImplementation(async () => envelopeResponse({}))
+    await api.calendar.eventUpdate({ icalUid: 'u1', description: '长'.repeat(30_000) })
+    expect((fetchMock.mock.calls.at(-1)?.[1] as RequestInit).keepalive).toBeUndefined()
+  })
+
   test('eventUpdate error envelope → throw err.code (E_NOT_FOUND)', async () => {
     fetchMock.mockResolvedValue(
       new Response(

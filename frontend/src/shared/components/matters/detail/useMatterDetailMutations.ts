@@ -126,6 +126,7 @@ export function useMatterDetailMutations({
    */
   const patchAgentConfig = useMatterMutation({
     matterId,
+    meta: { skipErrorFallback: true },
     mutationFn: ({
       input,
       expectedVersion
@@ -260,6 +261,8 @@ export function useMatterDetailMutations({
   })
   const reviewMutation = useMatterMutation({
     matterId,
+    // 提案或事项过期时由审阅面就地说明（setReviewError），不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: ({
       kind,
       payload

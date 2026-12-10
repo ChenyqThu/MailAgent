@@ -3,11 +3,34 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Check, Info as InfoIcon, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
+import { isEditableTarget, useShortcut } from '@shared/hooks/useShortcut'
+import { getShortcutById, UNDO_LAST_SPEC } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@shared/lib/motion-tokens'
-import { useToastStore, type Toast as ToastModel } from '@shared/state/toast'
+import { undoLatestToast, useToastStore, type Toast as ToastModel } from '@shared/state/toast'
+
+const FOCUS_RING =
+  'rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+
+// 带 ⌘ 的组合键不经过 useShortcut 的输入框过滤，这里自己判断：焦点在输入框里时把 ⌘Z 留给
+// 文字撤销。只有真的撤销了一条才 preventDefault —— 渲染进程先拿到按键，拦下来才不会同时
+// 触发应用菜单的「撤销」。
+function handleUndoLast(evt: KeyboardEvent): boolean {
+  if (isEditableTarget(evt.target)) return false
+  if (!undoLatestToast()) return false
+  evt.preventDefault()
+  return true
+}
+
+/** 元素属于哪条提示（`li` 上的 data-toast-id）；不在提示里时返回 null。 */
+function toastIdAt(target: EventTarget | null): number | null {
+  const item =
+    target instanceof Element ? target.closest<HTMLElement>('[data-toast-id]') : undefined
+  return item ? Number(item.dataset.toastId) : null
+}
 
 function VariantIcon({ variant }: { variant: ToastModel['variant'] }): React.ReactElement {
   switch (variant) {
@@ -22,34 +45,42 @@ function VariantIcon({ variant }: { variant: ToastModel['variant'] }): React.Rea
 
 function ToastCard({
   toast,
-  onDismiss
+  undoKey,
+  onDismiss,
+  onAction
 }: {
   toast: ToastModel
+  /** 这条是 ⌘Z 会撤销的那一条时传键位，显示在「撤销」旁边。 */
+  undoKey?: string
   onDismiss(): void
+  onAction(): void
 }): React.ReactElement {
-  const actionFiredRef = useRef(false)
+  const { t } = useTranslation()
   const reduceMotion = useReducedMotion()
   const [autoProgress, setAutoProgress] = useState(1)
+  const ttl = toast.ttlMs ?? 3000
+  const { expiresAt } = toast
 
   useEffect(() => {
-    if (toast.progress !== undefined) return
-    const ttl = toast.ttlMs ?? 3000
-    if (ttl <= 0) return
-
-    const start = Date.now()
+    if (expiresAt === null) return
     let frame = 0
     const tick = (): void => {
-      const elapsed = Date.now() - start
-      setAutoProgress(Math.max(0, 1 - elapsed / ttl))
-      if (elapsed < ttl) frame = requestAnimationFrame(tick)
+      const remaining = expiresAt - Date.now()
+      setAutoProgress(Math.max(0, remaining / ttl))
+      if (remaining > 0) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [toast.progress, toast.ttlMs])
+  }, [expiresAt, ttl])
 
-  const progressFraction =
-    toast.progress === undefined ? autoProgress : Math.max(0, Math.min(1, toast.progress))
   const isCallerProgress = toast.progress !== undefined
+  // 暂停时进度条停在剩余时间对应的位置。
+  const progressFraction = isCallerProgress
+    ? Math.max(0, Math.min(1, toast.progress ?? 0))
+    : toast.remainingMs !== null
+      ? Math.min(1, toast.remainingMs / ttl)
+      : autoProgress
+  const isUndo = toast.action?.kind === 'undo'
 
   return (
     <div
@@ -85,23 +116,30 @@ function ToastCard({
           {toast.action && (
             <button
               type="button"
-              onClick={() => {
-                if (actionFiredRef.current) return
-                actionFiredRef.current = true
-                toast.action?.onClick()
-                onDismiss()
-              }}
-              className="mt-1.5 text-meta font-medium text-coral transition-colors duration-fast hover:text-coral/80"
+              onClick={onAction}
+              title={
+                isUndo && ttl > 0
+                  ? t('undo.windowHint', { seconds: Math.round(ttl / 1000) })
+                  : undefined
+              }
+              className={cn(
+                'mt-1.5 inline-flex items-center gap-1.5 text-meta font-medium text-coral transition-colors duration-fast hover:text-coral/80',
+                FOCUS_RING
+              )}
             >
               {toast.action.label}
+              {undoKey && <kbd className="font-mono text-micro text-ink-fg-3">{undoKey}</kbd>}
             </button>
           )}
         </div>
         <button
           type="button"
           onClick={onDismiss}
-          className="-m-1 shrink-0 p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1"
-          aria-label="Dismiss"
+          className={cn(
+            '-m-1 shrink-0 p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1',
+            FOCUS_RING
+          )}
+          aria-label={t('toast.dismiss')}
         >
           <X size={12} strokeWidth={2} />
         </button>
@@ -127,19 +165,57 @@ function ToastCard({
 export function ToastContainer(): React.ReactElement | null {
   const items = useToastStore((state) => state.items)
   const dismiss = useToastStore((state) => state.dismiss)
+  const runAction = useToastStore((state) => state.runAction)
+  const setPaused = useToastStore((state) => state.setPaused)
+  // 指针悬停或键盘焦点在提示上时暂停计时，同时把叠放的提示展开。
+  const expanded = useToastStore((state) => state.paused)
   const reduceMotion = useReducedMotion()
-  const [expanded, setExpanded] = useState(false)
+  const listRef = useRef<HTMLOListElement>(null)
+  const hoveredIdRef = useRef<number | null>(null)
   const ordered = [...items].reverse()
+  const latestUndoId = ordered.find((toast) => toast.action?.kind === 'undo')?.id
+  const undoKey = getShortcutById('undoLast')?.display
+
+  useShortcut(UNDO_LAST_SPEC, handleUndoLast, { enabled: latestUndoId !== undefined })
+
+  // 悬停和焦点只认还在队列里的提示。被移除的提示要播完退场动画才离开 DOM，期间焦点仍在它
+  // 上面、指针也可能还压着它，而节点删掉时 React 收不到 blur / mouseleave；把它算进来，
+  // 剩下的提示就会一直停着不到期。
+  const syncPaused = useCallback(
+    (focusTarget: EventTarget | null = document.activeElement): void => {
+      const { items: live } = useToastStore.getState()
+      const focusedId = toastIdAt(focusTarget)
+      setPaused(live.some((t) => t.id === hoveredIdRef.current || t.id === focusedId))
+    },
+    [setPaused]
+  )
+
+  useEffect(() => syncPaused(), [items, syncPaused])
+  useEffect(() => () => setPaused(false), [setPaused])
 
   if (items.length === 0) return null
 
   return (
     <ol
+      ref={listRef}
       aria-live="polite"
       aria-atomic="false"
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
-      className="pointer-events-none fixed right-4 top-titlebar z-50 flex flex-col pt-2"
+      onMouseOver={(event) => {
+        hoveredIdRef.current = toastIdAt(event.target)
+        syncPaused()
+      }}
+      onMouseLeave={() => {
+        hoveredIdRef.current = null
+        syncPaused()
+      }}
+      // 弹窗靠 document 上的 pointerdown 判断「点了外面就关」。提示浮在弹窗之上，点提示上的
+      // 按钮不该顺带把弹窗关掉。
+      onPointerDown={(event) => event.stopPropagation()}
+      onFocus={(event) => syncPaused(event.target)}
+      onBlur={(event) => syncPaused(event.relatedTarget)}
+      // 层级要高于抽屉（z-60）、弹窗和浮层（最高 z-100），否则撤销窗口内再打开一个抽屉，
+      // 「撤销」就被盖住了。
+      className="pointer-events-none fixed right-4 top-titlebar z-[120] flex flex-col pt-2"
     >
       <AnimatePresence initial={false} mode="popLayout">
         {ordered.map((toast, index) => {
@@ -148,6 +224,7 @@ export function ToastContainer(): React.ReactElement | null {
           return (
             <motion.li
               key={toast.id}
+              data-toast-id={toast.id}
               layout={!reduceMotion}
               initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: 24, scale: 0.96 }}
               animate={{
@@ -166,7 +243,12 @@ export function ToastContainer(): React.ReactElement | null {
               className="pointer-events-auto relative origin-top-right will-change-transform"
               style={{ zIndex: ordered.length - index }}
             >
-              <ToastCard toast={toast} onDismiss={() => dismiss(toast.id)} />
+              <ToastCard
+                toast={toast}
+                undoKey={toast.id === latestUndoId ? undoKey : undefined}
+                onDismiss={() => dismiss(toast.id)}
+                onAction={() => runAction(toast.id)}
+              />
             </motion.li>
           )
         })}

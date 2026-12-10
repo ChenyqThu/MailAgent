@@ -118,6 +118,8 @@ export function useEmailDetailTranslation({
   }, [])
 
   const translateMut = useMutation({
+    // 失败显示在译文区，用户主动取消时不提示，不需要全局兜底再弹一条。
+    meta: { skipErrorFallback: true },
     mutationFn: async (targetId: number) => {
       return mailApi.ai.translateBatch(targetId, 'zh')
     },
@@ -126,6 +128,7 @@ export function useEmailDetailTranslation({
   })
 
   const retranslateMut = useMutation({
+    meta: { skipErrorFallback: true },
     mutationFn: async (targetId: number) => {
       await mailApi.ai.deleteCached(targetId, 'zh')
       return mailApi.ai.translateBatch(targetId, 'zh')

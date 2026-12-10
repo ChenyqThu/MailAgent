@@ -13,8 +13,10 @@ import { formatRelativeTime } from '@shared/format'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { isSessionUnread } from '@shared/lib/chatUnread'
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToDomain } from '@shared/navigation/domain-location'
+import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
 import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
@@ -31,7 +33,10 @@ export default function ChatsPeekList({ onNavigate }: PeekListProps): React.Reac
     queryFn: () => mailApi.chat.listAllSessions({ includeArchived: true, origin: 'interactive' }),
     staleTime: 10_000
   })
-  const items = (q.data ?? []).filter((s) => !s.archived).slice(0, MAX_ROWS)
+  const pendingDelete = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
+  const items = (q.data ?? [])
+    .filter((s) => !s.archived && !pendingDelete.has(String(s.id)))
+    .slice(0, MAX_ROWS)
 
   return (
     <>

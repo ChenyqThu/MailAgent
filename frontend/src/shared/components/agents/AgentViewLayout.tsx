@@ -21,9 +21,12 @@ import type { ComposerDraftBridgeProps } from '@shared/assistant/components/Comp
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useGeneralChat, type UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
 import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
+import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import {
+  CHAT_SESSION_HIDE_SCOPE,
   adoptChatSession,
   openChatTab,
   openNewChatTab,
@@ -146,7 +149,12 @@ function AgentViewLayoutInner(): React.ReactElement {
     queryFn: () => mailApi.chat.listAllSessions({ includeArchived: true, origin: 'interactive' }),
     staleTime: 10_000
   })
-  const items = sessionsQ.data ?? []
+  // 撤销窗口里待删除的对话先不显示。只靠改缓存不够：窗口内任何一次重拉都会让它重新出现。
+  const pendingDelete = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
+  const items = useMemo(() => {
+    const all = sessionsQ.data ?? []
+    return pendingDelete.size === 0 ? all : all.filter((s) => !pendingDelete.has(String(s.id)))
+  }, [sessionsQ.data, pendingDelete])
   const invalidateSessions = useCallback((): void => {
     void qc.invalidateQueries({ queryKey: ALL_SESSIONS_KEY })
   }, [qc])
@@ -198,12 +206,32 @@ function AgentViewLayoutInner(): React.ReactElement {
 
   const handleDeleteSession = useCallback(
     (id: number): void => {
-      // 标签先收（指着已删行的标签重启后是死标签；激活的那张被关 → 宿主随 key 卸载），
-      // 服务端删完再刷新列表。
+      const item = items.find((s) => s.id === id)
+      const title =
+        item !== undefined
+          ? titleOf(item, t)
+          : ((id === activeSessionId ? activeHeaderTitle : null) ?? t('sessions.untitled'))
+      const wasActive = useActiveChat.getState().activeChatTargetId === id
+      // 标签先收（指着已删行的标签重启后是死标签；激活的那张被关 → 宿主随 key 卸载）。
       closeObjectTab('chat', id)
-      void mailApi.chat.deleteSession(id).then(invalidateSessions).catch(actionFail)
+      // 服务端删除会连带清空消息、没有反向接口 → 延迟提交：撤销窗口结束才真正发请求。
+      deferCommit({
+        title: t('agentView.deleted', {
+          title: title.length > 30 ? `${title.slice(0, 30)}…` : title
+        }),
+        hide: { scope: CHAT_SESSION_HIDE_SCOPE, ids: [id] },
+        commit: async () => {
+          await mailApi.chat.deleteSession(id)
+          // 等列表重拉完再放开隐藏，否则旧缓存里的那一行会闪回来一下。
+          await qc.invalidateQueries({ queryKey: ALL_SESSIONS_KEY })
+        },
+        undo: () => {
+          if (wasActive) openChatTab(id, title)
+        },
+        onError: (err) => toastError(t('agentView.deleteFailed'), describeError(err, t).message)
+      })
     },
-    [actionFail, invalidateSessions, mailApi.chat]
+    [activeHeaderTitle, activeSessionId, items, mailApi.chat, qc, t]
   )
 
   const handleRenameSession = useCallback(

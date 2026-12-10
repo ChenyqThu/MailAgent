@@ -93,7 +93,9 @@ function normalizeKey(evtKey: string, isAlt: boolean): string {
   return evtKey.toLowerCase()
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
+/** 目标是不是能打字的地方（input / textarea / select / contenteditable）。带 ⌘ 的组合键
+ *  不经过下面的输入框过滤，需要把按键让给输入框的 handler 自己用它判断。 */
+export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true

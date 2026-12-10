@@ -15,6 +15,8 @@
  * 不过模型、带 expected_version + reverses_event_id），只是承载 UI 不同 —— 那边是卡片上的常驻
  * 按钮 + 三态，这边是 toast 上的一次性按钮。不共用一个 hook 的原因是状态机不同：toast 点完
  * 就消失，没有 busy/done 可展示，也就不需要那套跨会话竞态腰带。
+ *
+ * 提示本身走全应用统一的可逆写回（`offerUndo`）：8 秒窗口、悬停暂停、⌘Z 撤销最新一条。
  */
 
 import { useCallback } from 'react'
@@ -22,15 +24,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { readMatterUndoDescriptor } from '@shared/api/matters'
+import { offerUndo } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastError, useToastStore } from '@shared/state/toast'
 
 import { useMatterChatApi } from './hooks'
 import { refreshMatter } from './matterMutation'
 import { MATTER_UNDO_REASON } from './useMatterUndoRunner'
-
-/** 带撤销按钮的 toast 停留时长。默认 3s 对「读完一句话再决定要不要撤销」明显不够。 */
-export const MATTER_UNDO_TOAST_TTL_MS = 8_000
 
 export interface MatterUndoToastPusher {
   /**
@@ -39,8 +39,9 @@ export interface MatterUndoToastPusher {
    * @param title    已翻译好的结果文案（设计 §2.23 的那一句）
    * @param result   写操作的返回（`MatterMutationResult`，服务端恒带 `undo` 键）
    * @param matterId 撤销成功后要失效的事项（撤销落在服务端，缓存必须跟着走）
+   * @param onUndone 撤销成功后的额外善后（恢复选中、把行放回原位等）
    */
-  (title: string, result: unknown, matterId: string | null): void
+  (title: string, result: unknown, matterId: string | null, onUndone?: () => void): void
 }
 
 export function useMatterUndoToast(): MatterUndoToastPusher {
@@ -49,34 +50,27 @@ export function useMatterUndoToast(): MatterUndoToastPusher {
   const queryClient = useQueryClient()
 
   return useCallback(
-    (title, result, matterId) => {
+    (title, result, matterId, onUndone) => {
       const descriptor = readMatterUndoDescriptor(result)
       if (descriptor === null) {
         useToastStore.getState().push({ variant: 'success', title })
         return
       }
-      // 连点两下不会发两次反向写入：`Toast.tsx` 的按钮自带 `actionFiredRef` 单次闸，
-      // 点完还会 `onDismiss()`，故这里不用再自己关。
-      useToastStore.getState().push({
-        variant: 'success',
+      offerUndo({
         title,
-        ttlMs: MATTER_UNDO_TOAST_TTL_MS,
-        action: {
-          label: t('matters.undo.action'),
-          onClick: () => {
-            void chatApi
-              .applyUndo(descriptor, { reason: MATTER_UNDO_REASON })
-              .then(() => refreshMatter(queryClient, matterId))
-              .catch((error: unknown) => {
-                // 版本冲突 = 撤销之后事项又被改过 —— 这恰恰是"盲目回滚"最不该发生的时刻，
-                // 如实说，不重试（同 useMatterUndoRunner 的处置）。
-                if ((error as { code?: string } | null)?.code === 'E_VERSION_CONFLICT') {
-                  toastError(t('matters.chat.undo.conflict'))
-                  return
-                }
-                toastError(t('matters.chat.undo.failed'), errorMessage(error))
-              })
+        undo: () => chatApi.applyUndo(descriptor, { reason: MATTER_UNDO_REASON }),
+        onUndone: () => {
+          void refreshMatter(queryClient, matterId)
+          onUndone?.()
+        },
+        onUndoError: (error) => {
+          // 版本冲突 = 撤销之后事项又被改过 —— 这恰恰是"盲目回滚"最不该发生的时刻，
+          // 如实说，不重试（同 useMatterUndoRunner 的处置）。
+          if ((error as { code?: string } | null)?.code === 'E_VERSION_CONFLICT') {
+            toastError(t('matters.chat.undo.conflict'))
+            return
           }
+          toastError(t('matters.chat.undo.failed'), errorMessage(error))
         }
       })
     },

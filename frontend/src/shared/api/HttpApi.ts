@@ -902,7 +902,8 @@ export class HttpApi implements MailApi {
           recurrenceId: opts.recurrenceId,
           source: opts.source,
           dryRun: opts.dryRun
-        }
+        },
+        keepalive: true
       }),
 
     eventCreate: (opts: EventCreateOpts): Promise<unknown> =>
@@ -912,14 +913,16 @@ export class HttpApi implements MailApi {
       const { icalUid, ...body } = opts
       return this.req<unknown>('PATCH', '/calendar/events/by-uid', {
         query: { uid: icalUid },
-        body
+        body,
+        keepalive: true
       })
     },
 
     eventDelete: (opts: EventDeleteOpts): Promise<unknown> =>
-      // 硬删 (CalDAV DELETE); 5 秒撤销窗口在调用侧, 发出即确认 (= CLI --yes)。
+      // 硬删 (CalDAV DELETE); 撤销窗口在调用侧, 发出即确认 (= CLI --yes)。
       this.req<unknown>('DELETE', '/calendar/events/by-uid', {
-        query: { uid: opts.icalUid, calendarName: opts.calendarName }
+        query: { uid: opts.icalUid, calendarName: opts.calendarName },
+        keepalive: true
       })
   }
 

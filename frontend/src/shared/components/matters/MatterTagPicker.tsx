@@ -11,9 +11,14 @@ import {
 import type { MatterTagColor, MatterTagDefinition, MatterTagShape } from '@shared/api/types/matter'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { cn } from '@shared/lib/cn'
+import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 
 import { MatterTagMarker } from './MatterTagMarker'
-import { mergeMatterTagDefinitions, normalizeMatterTagInput } from './matterTags'
+import {
+  MATTER_TAG_HIDE_SCOPE,
+  mergeMatterTagDefinitions,
+  normalizeMatterTagInput
+} from './matterTags'
 
 interface MatterTagPickerProps {
   selectedTags: readonly string[]
@@ -62,9 +67,14 @@ export function MatterTagPicker({
   }
   const normalizedSearch = normalizeMatterTagInput(search)
   const selectedSet = useMemo(() => new Set(selectedTags), [selectedTags])
+  const pendingDelete = useDeferredHidden(MATTER_TAG_HIDE_SCOPE)
   const availableTags = useMemo(
-    () => mergeMatterTagDefinitions(tagDefinitions, selectedTags),
-    [selectedTags, tagDefinitions]
+    () =>
+      mergeMatterTagDefinitions(
+        tagDefinitions.filter((tag) => !pendingDelete.has(tag.name)),
+        selectedTags
+      ),
+    [pendingDelete, selectedTags, tagDefinitions]
   )
   const filteredTags = useMemo(() => {
     const query = normalizedSearch.toLocaleLowerCase()
@@ -87,7 +97,11 @@ export function MatterTagPicker({
 
   const createTag = (): void => {
     if (!canCreate) return
-    onCreate(normalizedSearch, color, shape)
+    // 同名标签可能刚被删掉、还在撤销窗口里：先把那次删除提交掉，不然到期时会连新建的
+    // 一起删。
+    void commitDeferredFor(MATTER_TAG_HIDE_SCOPE, normalizedSearch).then(() =>
+      onCreate(normalizedSearch, color, shape)
+    )
     setSearch('')
     setStyleOpen(false)
     setOpen(false)

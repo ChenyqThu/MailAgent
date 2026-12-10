@@ -266,16 +266,15 @@
       "styleToggle": "样式",
       "usageCount": "{count} 次",
       "managerTitle": "管理标签",
-      "managerDescription": "点左侧标记改形状与颜色；重命名同步到全部事项，删除只移除标签本身。",
+      "managerDescription": "点左侧标记改形状与颜色。重命名会同步到所有用到它的事项；删除会把它从这些事项上移除，事项本身不受影响。",
       "renamePlaceholder": "标签名",
       "style": "调整 {name} 的形状与颜色",
       "shape": "形状",
       "color": "颜色",
       "saveRename": "重命名 {name}",
       "delete": "删除 {name}",
-      "deleteConfirm": "确认删除",
-      "deleteWarning": "会影响 {count} 个事项。",
-      "deletedDetail": "已删除标签 #{name} · 影响 {count} 个事项",
+      "deletedDetail": "已删除标签「{name}」{count, plural, =0 {} other {，会从 # 个事项上移除}}",
+      "deleteFailed": "标签没删掉，已放回列表",
       "saved": "标签已更新",
       "renameSaved": "标签已重命名",
       "noTags": "还没有标签",
@@ -1398,9 +1397,6 @@
         "trash": "已移到回收站 · 关联的邮件与外部文档不受影响",
         "restore": "已从回收站恢复 · 业务状态不变"
       }
-    },
-    "undo": {
-      "action": "撤销"
     },
     "shell": {
       "backToList": "返回事项清单"

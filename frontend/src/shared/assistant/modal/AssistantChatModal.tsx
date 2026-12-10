@@ -35,10 +35,12 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useGeneralChat } from '@shared/hooks/useGeneralChat'
+import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
 import {
   useAIChatPanel,
@@ -191,6 +193,8 @@ function AssistantChatModalInner(): React.JSX.Element {
   })
   const items = sessionsQ.data ?? []
   const activeItem = items.find((s) => s.id === chat.activeSessionId) ?? null
+  // 撤销窗口里待删除的对话不进历史下拉（activeItem 仍读全量，不打断正开着的那场）。
+  const pendingDelete = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
 
   // 0813 dogfood 轮 3 #5 —— 「事项对话」**每次都开一场新对话**（owner：默认进新会话；历史仍从
   // 标题下拉的会话列表里进，一条不删）。
@@ -439,7 +443,7 @@ function AssistantChatModalInner(): React.JSX.Element {
           </button>
           {historyOpen && (
             <ChatModalHistoryDropdown
-              items={items}
+              items={items.filter((s) => !pendingDelete.has(String(s.id)))}
               activeSessionId={chat.activeSessionId}
               onSelect={(id) => {
                 // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，

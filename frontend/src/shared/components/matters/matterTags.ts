@@ -3,6 +3,11 @@ import type { MatterTagDefinition, MattersApi } from '@shared/api/types/matter'
 
 export const MATTER_TAGS_QUERY_KEY = ['matters', 'tags'] as const
 
+/** 删除标签走延迟提交（`deferCommit` 的 `hide.scope`，id = 标签名）：撤销窗口内，能管理或
+ *  挑选标签的地方都用 `useDeferredHidden(MATTER_TAG_HIDE_SCOPE)` 把待删除的过滤掉。标签按
+ *  名字识别，所以新建标签、把标签改名之前要先 `commitDeferredFor(MATTER_TAG_HIDE_SCOPE, 名字)`。 */
+export const MATTER_TAG_HIDE_SCOPE = 'matter-tag'
+
 export function normalizeMatterTagInput(value: string): string {
   return value.trim().replace(/^#/, '')
 }

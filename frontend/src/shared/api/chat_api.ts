@@ -111,7 +111,7 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
       // re-fetch sessions and undo its optimistic row removal. Callers that don't need
       // rollback attach their own `.catch` (see useGeneralChat.deleteSession).
       if (!Number.isInteger(sessionId) || sessionId < 0) return
-      await request(baseUrl, 'DELETE', `/chat/sessions/${sessionId}`)
+      await request(baseUrl, 'DELETE', `/chat/sessions/${sessionId}`, { keepalive: true })
     },
 
     async updateSessionTitle(sessionId: number, title: string): Promise<void> {

@@ -31,6 +31,10 @@ import {
   tabsInert
 } from './tab-workspace-bridge'
 
+/** 删除对话走延迟提交（`deferCommit` 的 `hide.scope`）：撤销窗口内，列出对话的地方都用
+ *  `useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)` 把待删除的那几条过滤掉。 */
+export const CHAT_SESSION_HIDE_SCOPE = 'chat-session'
+
 /** 会话内递减（不需要跨重启单调：负 id 标签根本不恢复）。 */
 let lastTempChatId = 0
 

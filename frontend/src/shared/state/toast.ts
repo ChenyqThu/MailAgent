@@ -10,13 +10,27 @@
 //   - At most `MAX_VISIBLE` toasts on screen at once. Beyond that, the
 //     oldest gets demoted (dropped) to keep the corner from filling the
 //     viewport.
-//   - Auto-dismiss is timer-driven; pause/resume on hover lands in
-//     Sprint 6 polish. For V1 we hard-dismiss at TTL.
+//   - Auto-dismiss is timer-driven. `setPaused(true)` (pointer or keyboard
+//     focus on the stack) freezes every timer and remembers what is left.
 //   - `id` is monotonic int. Renderer keys on it.
+//   - 撤销提示不直接用本 store 拼：延迟提交用 `deferCommit`、可逆写回用 `offerUndo`
+//     （都在 `@shared/lib/deferredCommit`），它们负责「提示离开屏幕时该不该提交」。
 
 import { create } from 'zustand'
 
 export type ToastVariant = 'success' | 'error' | 'info'
+
+/** 提示离开屏幕的原因：点了动作按钮 / 到期 / 被关掉（× 或代码调 dismiss）/
+ *  超过上限被挤掉 / 整个队列被清空。 */
+export type ToastCloseReason = 'action' | 'timeout' | 'dismiss' | 'evicted' | 'clear'
+
+export interface ToastAction {
+  label: string
+  onClick: () => void
+  /** 'undo' = 这是撤销按钮：⌘Z 触发最新的一条，按钮旁显示键位。「打开」这类
+   *  普通动作不要标。 */
+  kind?: 'undo'
+}
 
 export interface ToastInput {
   variant?: ToastVariant
@@ -36,20 +50,32 @@ export interface ToastInput {
    *  title/detail; clicking it runs `onClick` then dismisses the toast.
    *  Absent (undefined) for every existing caller → no button, zero visual
    *  change. */
-  action?: { label: string; onClick: () => void }
+  action?: ToastAction
+  /** 提示离开屏幕时调用一次，并说明原因。 */
+  onClose?: (reason: ToastCloseReason) => void
 }
 
 export interface Toast extends ToastInput {
   id: number
   pushedAt: number
+  /** 自动消失的时刻（`Date.now()` 刻度）。不自动消失、或计时暂停时为 null。 */
+  expiresAt: number | null
+  /** 计时暂停时还剩多少毫秒。没暂停、或不自动消失时为 null。 */
+  remainingMs: number | null
 }
 
 interface ToastStore {
   items: Toast[]
+  /** 计时是否暂停（指针悬停或键盘焦点在提示上）。 */
+  paused: boolean
   push(input: ToastInput): number
   /** Update progress on an in-flight long-task toast (BatchActionBar). */
   setProgress(id: number, progress: number): void
   dismiss(id: number): void
+  /** 执行提示上的动作并移除提示。同一条提示只会执行一次。 */
+  runAction(id: number): void
+  /** 暂停 / 恢复全部提示的自动消失计时。暂停期间推入的提示也不计时。 */
+  setPaused(paused: boolean): void
   clear(): void
 }
 
@@ -59,6 +85,7 @@ export const MAX_VISIBLE = 4
 const DEFAULT_TTL_MS = 3000
 
 let _nextId = 1
+let _errorToastCount = 0
 // Sprint 6 Day 1 (opus LOW carry-forward): track auto-dismiss timer ids so
 // `dismiss()` can cancel a still-pending timer instead of letting the
 // closure live + no-op. Stored module-side rather than on the Toast model
@@ -74,68 +101,139 @@ function clearTimerFor(id: number): void {
   }
 }
 
-export const useToastStore = create<ToastStore>((set, get) => ({
-  items: [],
-  push(input) {
-    const id = _nextId++
-    const toast: Toast = {
-      id,
-      pushedAt: Date.now(),
-      variant: input.variant ?? 'info',
-      title: input.title,
-      detail: input.detail,
-      ttlMs: input.ttlMs ?? DEFAULT_TTL_MS,
-      progress: input.progress,
-      action: input.action
+function notifyClosed(toast: Toast, reason: ToastCloseReason): void {
+  try {
+    toast.onClose?.(reason)
+  } catch (err) {
+    console.error('[toast] onClose error', err)
+  }
+}
+
+/** 超过上限时挤掉谁。优先级从先到后：已有的普通提示、已有的撤销提示、刚推入的这条、
+ *  进度提示；同级挤最旧的。撤销提示排在普通提示后面，是为了不让一串无关提示把撤销窗口
+ *  提前挤没；进度提示代表还在跑的长任务，最后才动。 */
+function pickEvictIndex(items: Toast[], newId: number): number {
+  let best = 0
+  let bestRank = Number.POSITIVE_INFINITY
+  items.forEach((t, i) => {
+    const rank =
+      t.progress !== undefined ? 3 : t.id === newId ? 2 : t.action?.kind === 'undo' ? 1 : 0
+    if (rank < bestRank) {
+      best = i
+      bestRank = rank
     }
-    set((s) => {
-      const next = [...s.items, toast]
-      // Over cap — drop the oldest NON-sticky toast first, so an in-flight
-      // long-task progress toast (progress !== undefined, e.g. batch resync's
-      // watchResyncJob) isn't silently demoted by a burst of regular toasts.
-      // Only when every toast is a progress toast do we fall back to dropping
-      // the oldest. Clear the dropped toast's pending timer so its closure
-      // doesn't linger in the event loop.
-      while (next.length > MAX_VISIBLE) {
-        let dropIdx = next.findIndex((t) => t.progress === undefined)
-        if (dropIdx === -1) dropIdx = 0 // all sticky progress → drop oldest
-        const [dropped] = next.splice(dropIdx, 1)
-        if (dropped) clearTimerFor(dropped.id)
-      }
-      return { items: next }
-    })
-    // Schedule auto-dismiss only when TTL > 0 AND no progress (sticky), and
-    // only if this toast survived the over-cap demotion above (a non-progress
-    // toast can be dropped on push when every visible slot holds a progress
-    // toast — don't arm a timer for a toast that's already gone).
-    const ttl = toast.ttlMs ?? DEFAULT_TTL_MS
-    if (ttl > 0 && toast.progress === undefined && get().items.some((t) => t.id === id)) {
-      const tid = setTimeout(() => {
-        _timers.delete(id)
-        // Re-check that the toast still exists — it may have been dismissed
-        // or replaced by an update with progress (which makes it sticky).
-        const cur = get().items.find((t) => t.id === id)
-        if (cur && cur.progress === undefined) get().dismiss(id)
-      }, ttl)
-      _timers.set(id, tid)
-    }
-    return id
-  },
-  setProgress(id, progress) {
-    set((s) => ({
-      items: s.items.map((t) => (t.id === id ? { ...t, progress: clamp01(progress) } : t))
-    }))
-  },
-  dismiss(id) {
+  })
+  return best
+}
+
+export const useToastStore = create<ToastStore>((set, get) => {
+  function remove(id: number, reason: ToastCloseReason): Toast | undefined {
+    const toast = get().items.find((t) => t.id === id)
+    if (!toast) return undefined
     clearTimerFor(id)
     set((s) => ({ items: s.items.filter((t) => t.id !== id) }))
-  },
-  clear() {
-    for (const tid of _timers.values()) clearTimeout(tid)
-    _timers.clear()
-    set({ items: [] })
+    notifyClosed(toast, reason)
+    return toast
   }
-}))
+
+  function arm(id: number, ms: number): void {
+    const tid = setTimeout(() => {
+      _timers.delete(id)
+      // Re-check that the toast still exists — it may have been dismissed
+      // or replaced by an update with progress (which makes it sticky).
+      const cur = get().items.find((t) => t.id === id)
+      if (cur && cur.progress === undefined) remove(id, 'timeout')
+    }, ms)
+    _timers.set(id, tid)
+  }
+
+  return {
+    items: [],
+    paused: false,
+    push(input) {
+      const id = _nextId++
+      if (input.variant === 'error') _errorToastCount++
+      const ttl = input.ttlMs ?? DEFAULT_TTL_MS
+      const autoDismiss = ttl > 0 && input.progress === undefined
+      const paused = get().paused
+      const toast: Toast = {
+        id,
+        pushedAt: Date.now(),
+        variant: input.variant ?? 'info',
+        title: input.title,
+        detail: input.detail,
+        ttlMs: ttl,
+        progress: input.progress,
+        action: input.action,
+        onClose: input.onClose,
+        expiresAt: autoDismiss && !paused ? Date.now() + ttl : null,
+        remainingMs: autoDismiss && paused ? ttl : null
+      }
+      const evicted: Toast[] = []
+      set((s) => {
+        const next = [...s.items, toast]
+        while (next.length > MAX_VISIBLE) {
+          const [dropped] = next.splice(pickEvictIndex(next, id), 1)
+          if (dropped) evicted.push(dropped)
+        }
+        return { items: next }
+      })
+      for (const dropped of evicted) {
+        clearTimerFor(dropped.id)
+        notifyClosed(dropped, 'evicted')
+      }
+      // Arm the timer only if this toast survived the over-cap demotion above
+      // (it can be dropped on push when every visible slot holds a progress
+      // toast — don't arm a timer for a toast that's already gone).
+      if (toast.expiresAt !== null && get().items.some((t) => t.id === id)) arm(id, ttl)
+      return id
+    },
+    setProgress(id, progress) {
+      set((s) => ({
+        items: s.items.map((t) => (t.id === id ? { ...t, progress: clamp01(progress) } : t))
+      }))
+    },
+    dismiss(id) {
+      remove(id, 'dismiss')
+    },
+    runAction(id) {
+      const toast = remove(id, 'action')
+      if (!toast?.action) return
+      try {
+        toast.action.onClick()
+      } catch (err) {
+        console.error('[toast] action error', err)
+      }
+    },
+    setPaused(paused) {
+      if (get().paused === paused) return
+      const now = Date.now()
+      set((s) => ({
+        paused,
+        items: s.items.map((t) => {
+          if (paused) {
+            if (t.expiresAt === null) return t
+            clearTimerFor(t.id)
+            return { ...t, expiresAt: null, remainingMs: Math.max(0, t.expiresAt - now) }
+          }
+          if (t.remainingMs === null) return t
+          return { ...t, expiresAt: now + t.remainingMs, remainingMs: null }
+        })
+      }))
+      if (paused) return
+      for (const t of get().items) {
+        if (t.expiresAt !== null && !_timers.has(t.id)) arm(t.id, t.expiresAt - now)
+      }
+    },
+    clear() {
+      const dropped = get().items
+      for (const tid of _timers.values()) clearTimeout(tid)
+      _timers.clear()
+      set({ items: [] })
+      for (const toast of dropped) notifyClosed(toast, 'clear')
+    }
+  }
+})
 
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return 0
@@ -156,10 +254,29 @@ export function toastInfo(title: string, detail?: string): number {
   return useToastStore.getState().push({ variant: 'info', title, detail })
 }
 
+/** ⌘Z：执行最新一条撤销提示（`action.kind === 'undo'`）的撤销动作。
+ *  屏幕上没有撤销提示时返回 false，调用方据此决定要不要吃掉按键。 */
+export function undoLatestToast(): boolean {
+  const { items, runAction } = useToastStore.getState()
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].action?.kind === 'undo') {
+      runAction(items[i].id)
+      return true
+    }
+  }
+  return false
+}
+
+/** 到目前为止推过多少条失败提示（只增不减）。全局写入失败兜底用它判断
+ *  「这次失败有没有人已经提示过」。 */
+export function errorToastCount(): number {
+  return _errorToastCount
+}
+
 /** Test escape — reset the monotonic id + clear queue between cases. */
 export function __resetToastStore(): void {
   for (const tid of _timers.values()) clearTimeout(tid)
   _timers.clear()
   _nextId = 1
-  useToastStore.setState({ items: [] })
+  useToastStore.setState({ items: [], paused: false })
 }

@@ -3,10 +3,11 @@
 // 导航速览浮层（shell-04）：
 //   · 列表读失败时说「没加载出来」并给「重试」，不再显示成空列表；
 //   · 报告速览不露垃圾桶（浮层里删除是空操作，点了 ✓ 报告还在）；
-//   · 事项速览空态不给「新建事项」（浮层里新建是空操作）。
+//   · 事项速览空态不给「新建事项」（浮层里新建是空操作）；
+//   · 对话速览不显示正在撤销窗口里、待删除的对话（groups_reports-01）。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -70,6 +71,9 @@ import GroupsPeekList from '../../src/shared/components/layout/peek/GroupsPeekLi
 import ChatsPeekList from '../../src/shared/components/layout/peek/ChatsPeekList'
 import ReportsPeekList from '../../src/shared/components/layout/peek/ReportsPeekList'
 import MattersPeekList from '../../src/shared/components/layout/peek/MattersPeekList'
+import { __resetDeferredCommits, deferCommit } from '../../src/shared/lib/deferredCommit'
+import { CHAT_SESSION_HIDE_SCOPE } from '../../src/shared/state/active-chat'
+import { __resetToastStore, undoLatestToast } from '../../src/shared/state/toast'
 
 const noop = (): void => {}
 
@@ -97,7 +101,11 @@ beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
+})
 
 describe('速览列表读失败', () => {
   test('群聊：失败显示「没加载出来」+ 重试，不显示空列表；重试成功后才落空态', async () => {
@@ -136,5 +144,31 @@ describe('速览里不放空操作', () => {
       )
     )
     expect(screen.queryByText(i18n.t('matters.create.submit'))).toBeNull()
+  })
+})
+
+describe('对话速览 —— 待删除的对话', () => {
+  test('撤销窗口内不显示；撤销后回到列表', async () => {
+    listAllSessions.mockResolvedValue([
+      { id: 7, title: '周报整理', archived: false, updated_at: 1_765_000_000_000 },
+      { id: 8, title: '合同条款', archived: false, updated_at: 1_765_000_000_000 }
+    ])
+    renderInRouter(<ChatsPeekList onNavigate={noop} />)
+    await waitFor(() => expect(screen.getByText('周报整理')).toBeTruthy())
+
+    act(() => {
+      deferCommit({
+        title: '已删除对话',
+        hide: { scope: CHAT_SESSION_HIDE_SCOPE, ids: [7] },
+        commit: () => {}
+      })
+    })
+    expect(screen.queryByText('周报整理')).toBeNull()
+    expect(screen.getByText('合同条款')).toBeTruthy()
+
+    act(() => {
+      undoLatestToast()
+    })
+    expect(screen.getByText('周报整理')).toBeTruthy()
   })
 })

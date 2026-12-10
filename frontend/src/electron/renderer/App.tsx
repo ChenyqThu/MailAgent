@@ -9,9 +9,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-import '@shared/i18n'
+import i18n from '@shared/i18n'
 import { bootAppearance } from '@shared/state/appearance'
+import { flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { installFileDropGuard } from '@shared/lib/fileDropGuard'
+import { createMutationCacheWithErrorFallback } from '@shared/lib/mutationErrorFallback'
 import { makeMailApi } from '@shared/api/factory'
 import { setUpdaterStatus } from '@shared/state/updater'
 import { AppRouter } from '@shared/router'
@@ -22,6 +24,7 @@ import { ToastContainer } from '@shared/components/Toast'
 import { UpdateReadyBanner } from '@shared/components/UpdateReadyBanner'
 import { useApiReadyRefresh } from '@shared/hooks/useApiReadyRefresh'
 import { useEventBridge } from '@shared/hooks/useEventBridge'
+import { useFlushOnUnload } from '@shared/hooks/useFlushOnUnload'
 import { useStartupPrefetch } from '@shared/hooks/useStartupPrefetch'
 import { usePopoutMode } from '@shared/state/popout-mode'
 import { useDetachedMode } from '@shared/state/detached-mode'
@@ -73,6 +76,8 @@ export default function App(): React.ReactElement {
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        // 没有人提示过的写入失败由它统一提示，不静默失败。
+        mutationCache: createMutationCacheWithErrorFallback(i18n.t),
         defaultOptions: {
           queries: {
             // Stale-while-revalidate baseline. EmailList overrides
@@ -92,6 +97,9 @@ export default function App(): React.ReactElement {
   useEffect(() => {
     bootAppearance()
   }, [])
+
+  // 正常关窗或刷新时，还在撤销窗口里的操作立即提交；崩溃和强退不提交。
+  useFlushOnUnload(flushDeferredCommits)
 
   // L0 — composer 拖拽附件的全局配套: 拖文件脱靶到 composer 外时, Chromium 默认
   // 会把窗口导航到 file:// (毁掉 app)。document 级兜底只阻断文件拖放的默认导航;

@@ -12,7 +12,7 @@
 //
 // 视觉沿用 RestartBanner 语言 (coral 竖条 + 玻璃底 + CTA text-white + dismiss X)。
 // 位置 fixed 右上角 (top-titlebar right-4, 用户要求常驻右上)。ToastContainer 同占
-// 右上 (z-50), 本卡 z-40 在其下 —— 短暂 toast 可临时盖住, 散后即露 (本卡持久仅手动
+// 右上 (z-120), 本卡 z-40 在其下 —— 短暂 toast 可临时盖住, 散后即露 (本卡持久仅手动
 // 关、toast 瞬态, 可接受的权衡)。不挤压页面布局 (no layout shift)。
 //
 // Motion: 入场 = slide-down (y:-12) + autoAlpha (DUR.base, 顶部锚自上而下滑入),
@@ -82,7 +82,7 @@ export function UpdateReadyBanner(): React.ReactElement | null {
       role="status"
       aria-live="polite"
       // 右上角常驻浮层 (用户要求): fixed top-right (titlebar 下方), z-40 低于
-      // toast(z-50) — 短暂 toast 可临时盖其上, 本卡常驻仅手动关。pointer-events
+      // toast(z-120) — 短暂 toast 可临时盖其上, 本卡常驻仅手动关。pointer-events
       // 默认 auto (要可点 CTA / dismiss)。不占文档流 → 无布局位移。
       className={cn(
         'fixed top-titlebar right-4 mt-2 z-40 w-[320px]',

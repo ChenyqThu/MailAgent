@@ -41,11 +41,6 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastSuccess: vi.fn(),
-  toastError: vi.fn()
-}))
-
 import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
 
 function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEventOccurrence {
@@ -77,7 +72,7 @@ function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEv
 function renderDrawer(
   onClose: () => void = () => {},
   occurrence: CalendarEventOccurrence = makeOccurrence()
-): { container: HTMLElement } {
+): { container: HTMLElement; unmount: () => void } {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
@@ -98,14 +93,19 @@ afterEach(() => {
   settingsGet.mockReset().mockResolvedValue({ userEmail: 'me@example.test' })
 })
 
-import { useUndoToastStore } from '../../src/shared/state/calendar-undo'
+import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 beforeEach(() => {
   settingsGet.mockResolvedValue({ userEmail: 'me@example.test' })
 })
 afterEach(() => {
-  useUndoToastStore.setState({ items: [] })
+  __resetDeferredCommits()
+  __resetToastStore()
 })
+
+const undoToast = (): ReturnType<typeof useToastStore.getState>['items'][number] | undefined =>
+  useToastStore.getState().items[0]
 
 // organizer = 自己 → owner 分支（编辑 / 删除可用）
 const OWN = { organizer: 'me@example.test' }
@@ -122,7 +122,9 @@ describe('EventDetailDrawer — 删除周期会议照实说「整个系列」', 
   test('单次日程：按钮写「删除」，撤销提示写「已删除「…」」', async () => {
     renderDrawer(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
-    expect(useUndoToastStore.getState().items[0]?.title).toBe('已删除「{title}」')
+    expect(undoToast()?.title).toBe('已删除「{title}」')
+    expect(undoToast()?.action?.kind).toBe('undo')
+    expect(undoToast()?.ttlMs).toBe(8000)
   })
 
   test.each([
@@ -131,10 +133,28 @@ describe('EventDetailDrawer — 删除周期会议照实说「整个系列」', 
   ])('%s：按钮写「删除整个系列」，撤销提示也说整个系列', async (_label, over) => {
     renderDrawer(() => {}, makeOccurrence({ ...OWN, ...over }))
     const btn = await enabledButton('删除整个系列')
-    expect(btn.getAttribute('title')).toBe('删除这个周期会议的所有场次，5 秒内可撤销')
+    expect(btn.getAttribute('title')).toBe('删除这个周期会议的所有场次，{seconds} 秒内可撤销')
     fireEvent.click(btn)
-    expect(useUndoToastStore.getState().items[0]?.title).toBe('已删除整个系列「{title}」')
-    // 5 秒撤销窗口内不发删除请求
+    expect(undoToast()?.title).toBe('已删除整个系列「{title}」')
+    // 撤销窗口内不发删除请求
+    expect(eventDelete).not.toHaveBeenCalled()
+  })
+
+  test('关掉撤销提示（×）= 接受删除，立即发请求；抽屉已卸载也照样提交', async () => {
+    const { unmount } = renderDrawer(() => {}, makeOccurrence(OWN))
+    fireEvent.click(await enabledButton('删除'))
+    unmount()
+    expect(eventDelete).not.toHaveBeenCalled()
+    useToastStore.getState().dismiss(undoToast()!.id)
+    await waitFor(() => expect(eventDelete).toHaveBeenCalledWith({ icalUid: 'uid-rsvp-1' }))
+  })
+
+  test('撤销 → 删除请求从未发出，并提示「已撤销删除」', async () => {
+    renderDrawer(() => {}, makeOccurrence(OWN))
+    fireEvent.click(await enabledButton('删除'))
+    useToastStore.getState().runAction(undoToast()!.id)
+    expect(useToastStore.getState().items.map((item) => item.title)).toEqual(['已撤销删除'])
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(eventDelete).not.toHaveBeenCalled()
   })
 })

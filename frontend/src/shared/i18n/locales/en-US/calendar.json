@@ -202,8 +202,8 @@
         "delete": "Delete",
         "deleteSeries": "Delete series",
         "editTitle": "Edit event — updates Exchange via CalDAV PUT",
-        "deleteTitle": "Delete this event. You can undo for 5 seconds.",
-        "deleteSeriesTitle": "Delete every occurrence of this recurring meeting. You can undo for 5 seconds.",
+        "deleteTitle": "Delete this event. You can undo for {seconds} seconds.",
+        "deleteSeriesTitle": "Delete every occurrence of this recurring meeting. You can undo for {seconds} seconds.",
         "ownerOnly": "Only the organizer can modify"
       },
       "rsvp": {
@@ -330,17 +330,15 @@
       "daysAgo": "{n}d ago"
     },
     "undo": {
-      "aria": "Pending undo actions",
-      "undo": "Undo",
       "deleted": "Deleted \"{title}\"",
       "deletedSeries": "Deleted the whole series \"{title}\"",
-      "deletedSubtitle": "Syncing to CalDAV in 5 seconds",
-      "restored": "Restored (deletion cancelled)",
+      "deletedSubtitle": "Removed from your Exchange calendar in {seconds} seconds",
+      "restored": "Deletion undone",
       "deleteFailed": "Failed to delete event",
       "rescheduled": "Rescheduled \"{title}\"",
       "resized": "Adjusted duration of \"{title}\"",
-      "rescheduledSubtitle": "{range} · Syncing to CalDAV in 5 seconds",
-      "rescheduleReverted": "Original time restored (not submitted)",
+      "rescheduledSubtitle": "{range} · Syncs to Exchange in {seconds} seconds",
+      "rescheduleReverted": "Reschedule undone",
       "rescheduleFailed": "Failed to reschedule event"
     },
     "view": {

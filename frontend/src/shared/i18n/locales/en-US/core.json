@@ -34,6 +34,7 @@
       "tabReopen": "Reopen last closed tab",
       "tabCycle": "Cycle through tabs",
       "tabJump": "Jump to tab N (⌘1 = main tab)",
+      "undoLast": "Undo the last action",
       "nextEmail": "Next email",
       "prevEmail": "Previous email",
       "reply": "AI draft reply",
@@ -448,7 +449,16 @@
     "reload": "Reload",
     "copyDetails": "Copy details",
     "copied": "Copied",
-    "copyFailed": "Couldn't copy"
+    "copyFailed": "Couldn't copy",
+    "undo": "Undo"
+  },
+  "toast": {
+    "dismiss": "Dismiss"
+  },
+  "undo": {
+    "windowHint": "Undo within {seconds, plural, one {# second} other {# seconds}}",
+    "done": "Undone",
+    "failed": "Couldn't undo"
   },
   "errors": {
     "network": "Can't reach the MailAgent background service. Make sure it's running, then retry.",
@@ -530,7 +540,6 @@
     "replyDismiss": "No reply needed for {count, plural, one {this message} other {these # messages}}",
     "replyDismissOne": "No reply needed",
     "replyDismissed": "Marked as no reply needed",
-    "replyUndo": "Undo",
     "replyActionFailed": "Action failed. Please try again.",
     "kicker": "TODAY",
     "nav": {

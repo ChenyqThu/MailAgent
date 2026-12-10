@@ -36,3 +36,17 @@ describe('createChatRuntime.importAgentPlugin', () => {
     })
   })
 })
+
+describe('createChatRuntime.deleteSession', () => {
+  // 删除对话走撤销窗口：关窗或刷新时才立即发出，不带 keepalive 会随页面一起被取消。
+  test('DELETE /chat/sessions/{id} 带 keepalive', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => envelope(null))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const api = createChatRuntime({ baseUrl: 'https://mail.example/api' })
+    await api.deleteSession(42)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://mail.example/api/chat/sessions/42')
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE', keepalive: true })
+  })
+})

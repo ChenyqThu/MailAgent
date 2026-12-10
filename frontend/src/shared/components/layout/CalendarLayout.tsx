@@ -3,7 +3,6 @@
 //
 // 结构: toolbar (外置) + cal-card (glass-2, 撑满剩余, 内含视图 + 内部
 // .statusbar 用户向 metric + hover ℹ️ popover 运维详情).
-// 加 <UndoToastStack /> 全局 mount 给 §11.2 删除撤销 toast 用.
 //
 // PageFrame 已经提供 TitleBar + Sidebar + StatusBar 三段; main override
 // 成 flex-col overflow-hidden 让 cal-card own scroll, 避免双滚动条.
@@ -20,7 +19,6 @@ import { CalendarPage } from '../calendar/CalendarPage'
 import { CalendarShortcutModal } from '../calendar/CalendarShortcutModal'
 import { CalendarToolbar, type CalendarView } from '../calendar/CalendarToolbar'
 import { EventDetailDrawer } from '../calendar/EventDetailDrawer'
-import { UndoToastStack } from '../calendar/UndoToastStack'
 import { useCalendarShortcuts } from '../calendar/hooks/useCalendarShortcuts'
 import { useEventReschedule } from '../calendar/hooks/useEventReschedule'
 import {
@@ -202,7 +200,7 @@ export function CalendarLayout(): React.ReactElement {
   })
   const recurringCount = recurringList?.length ?? null
 
-  // Lane C (#5) — 拖拽改期: mutation 挂在 Layout (5s 撤销窗口内切视图不丢);
+  // Lane C (#5) — 拖拽改期: mutation 挂在 Layout (撤销窗口内切视图不丢);
   // userEmail 判组织者 (与 drawer 编辑门控同判据), 与 drawer 共用 settings 缓存.
   const reschedule = useEventReschedule()
   const { data: settings } = useQuery({
@@ -495,9 +493,6 @@ export function CalendarLayout(): React.ReactElement {
         onClose={() => setActive(null)}
         onReopen={(occ) => handleSelect(occ)}
       />
-
-      {/* §11.2 — undo toast stack: fixed 定位脱离 layout flow, 出现在底部居中 */}
-      <UndoToastStack />
     </PageFrame>
     <ChatModalFab />
     </>

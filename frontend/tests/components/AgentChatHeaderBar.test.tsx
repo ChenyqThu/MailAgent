@@ -126,7 +126,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     expect(callbacks.onArchive).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }))
     expect(callbacks.onDelete).toHaveBeenCalledTimes(1)
 
     // Inline title rename

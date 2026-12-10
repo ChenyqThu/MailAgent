@@ -60,6 +60,8 @@ describe('Matter tags UI and API', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toMatchObject({
       mutation: { expected_version: null }
     })
+    // 删除走延迟提交，关窗时才发出的请求要能送达。
+    expect(fetchMock.mock.calls[3][1]?.keepalive).toBe(true)
   })
 
   test('searches matter tags by name (E16 dogfood 轮 2：清单行本身不再渲染标签 chip)', () => {

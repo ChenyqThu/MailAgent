@@ -189,8 +189,8 @@
         "delete": "删除",
         "deleteSeries": "删除整个系列",
         "editTitle": "编辑事件 — 通过 CalDAV PUT 改 Exchange 端",
-        "deleteTitle": "删除这个日程，5 秒内可撤销",
-        "deleteSeriesTitle": "删除这个周期会议的所有场次，5 秒内可撤销",
+        "deleteTitle": "删除这个日程，{seconds} 秒内可撤销",
+        "deleteSeriesTitle": "删除这个周期会议的所有场次，{seconds} 秒内可撤销",
         "ownerOnly": "只能由组织者修改"
       },
       "rsvp": {
@@ -330,17 +330,15 @@
       "daysAgo": "{n} 天前"
     },
     "undo": {
-      "aria": "待撤销操作",
-      "undo": "撤销",
       "deleted": "已删除「{title}」",
       "deletedSeries": "已删除整个系列「{title}」",
-      "deletedSubtitle": "5 秒后同步到 CalDAV",
-      "restored": "已恢复 (未提交删除)",
+      "deletedSubtitle": "{seconds} 秒后从 Exchange 日历删除",
+      "restored": "已撤销删除",
       "deleteFailed": "删除事件失败",
       "rescheduled": "已改期「{title}」",
       "resized": "已调整「{title}」时长",
-      "rescheduledSubtitle": "{range} · 5 秒后同步到 CalDAV",
-      "rescheduleReverted": "已恢复原时间 (未提交)",
+      "rescheduledSubtitle": "{range} · {seconds} 秒后同步到 Exchange",
+      "rescheduleReverted": "已撤销改期，时间已恢复",
       "rescheduleFailed": "改期失败"
     },
     "view": {

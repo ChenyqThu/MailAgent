@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Save, Trash2, X } from 'lucide-react'
+import { Save, Trash2 } from 'lucide-react'
 
 import { MATTER_TAG_COLORS, MATTER_TAG_SHAPES } from '@shared/api/types/matter'
 import type { MatterTagColor, MatterTagDefinition, MatterTagShape } from '@shared/api/types/matter'
@@ -18,13 +18,15 @@ import {
 import { Input } from '@shared/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { cn } from '@shared/lib/cn'
+import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { describeError, errorKindOf } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
 import { MatterTagMarker } from './MatterTagMarker'
-import { normalizeMatterTagInput } from './matterTags'
+import { MATTER_TAG_HIDE_SCOPE, normalizeMatterTagInput } from './matterTags'
 
 interface MatterTagManagerModalProps {
   open: boolean
@@ -38,22 +40,20 @@ function swatchStyle(color: MatterTagColor): React.CSSProperties {
 
 export function MatterTagManagerModal({
   open,
-  tags,
+  tags: allTags,
   onOpenChange
 }: MatterTagManagerModalProps): React.ReactElement {
   const { t } = useTranslation()
   const api = useMattersApi()
   const queryClient = useQueryClient()
   const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({})
-  const [pendingDeleteName, setPendingDeleteName] = useState<string | null>(null)
+  const pendingDelete = useDeferredHidden(MATTER_TAG_HIDE_SCOPE)
+  const tags = allTags.filter((tag) => !pendingDelete.has(tag.name))
 
   const [prevOpen, setPrevOpen] = useState(open)
   if (prevOpen !== open) {
     setPrevOpen(open)
-    if (!open) {
-      setRenameDrafts({})
-      setPendingDeleteName(null)
-    }
+    if (!open) setRenameDrafts({})
   }
 
   const invalidateMatterTags = async (): Promise<void> => {
@@ -78,34 +78,42 @@ export function MatterTagManagerModal({
   })
 
   const renameMutation = useMutation({
-    mutationFn: ({ name, nextName }: { name: string; nextName: string }) =>
-      api.renameTag(name, nextName, { reason: 'user_renamed_matter_tag' }),
+    mutationFn: async ({ name, nextName }: { name: string; nextName: string }) => {
+      // 新名字可能刚被删掉、还在撤销窗口里：先把那次删除提交掉，不然到期时会连改名后的
+      // 标签一起删。
+      await commitDeferredFor(MATTER_TAG_HIDE_SCOPE, nextName)
+      return api.renameTag(name, nextName, { reason: 'user_renamed_matter_tag' })
+    },
     onSuccess: async (_result, variables) => {
       setRenameDrafts((current) => {
         const next = { ...current }
         delete next[variables.name]
         return next
       })
-      setPendingDeleteName(null)
       await invalidateMatterTags()
       toastSuccess(t('matters.tags.renameSaved'))
     },
     onError: (error) => toastError(t('matters.toast.saveFailed'), errorMessage(error))
   })
 
-  const deleteMutation = useMutation({
-    mutationFn: (name: string) => api.deleteTag(name, { reason: 'user_deleted_matter_tag' }),
-    // G-33 —— 设计 §2.23：删标签要说清「影响了几个事项」（服务端 `delete_tag` 返回
-    // `affected_count`，此前只丢掉不用）。
-    // 🔴 **不带撤销**：`delete_tag` 不产出 undo descriptor，反向操作也不是一次调用 —— 它把标签
-    // 从 N 个事项上摘掉，"撤销"需要按事项逐个补回，当前 API 表达不了。宁可不给按钮。
-    onSuccess: async (result, name) => {
-      setPendingDeleteName(null)
-      await invalidateMatterTags()
-      toastSuccess(t('matters.tags.deletedDetail', { name, count: result.affected_count ?? 0 }))
-    },
-    onError: (error) => toastError(t('matters.toast.deleteFailed'), errorMessage(error))
-  })
+  // 服务端没有反向接口（撤销要按事项逐个补回标签），所以用延迟提交：窗口结束才真正删除。
+  const deleteTag = ({ name, usage_count: count }: MatterTagDefinition): void => {
+    deferCommit({
+      title: t('matters.tags.deletedDetail', { name, count }),
+      hide: { scope: MATTER_TAG_HIDE_SCOPE, ids: [name] },
+      commit: async () => {
+        try {
+          await api.deleteTag(name, { reason: 'user_deleted_matter_tag' })
+        } catch (error) {
+          // 没有定义行的标签从最后一个事项上摘掉之后就不存在了，窗口内可能发生。
+          if (errorKindOf(error) !== 'notFound') throw error
+        }
+        await invalidateMatterTags()
+      },
+      onError: (error) =>
+        toastError(t('matters.tags.deleteFailed'), describeError(error, t).message)
+    })
+  }
 
   const saveRename = (tag: MatterTagDefinition): void => {
     const nextName = normalizeMatterTagInput(renameDrafts[tag.name] ?? tag.name)
@@ -140,7 +148,6 @@ export function MatterTagManagerModal({
                 const draft = renameDrafts[tag.name] ?? tag.name
                 const nextName = normalizeMatterTagInput(draft)
                 const renameDirty = nextName.length > 0 && nextName !== tag.name
-                const confirmingDelete = pendingDeleteName === tag.name
                 return (
                   <div
                     key={tag.name}
@@ -187,37 +194,13 @@ export function MatterTagManagerModal({
                       </button>
                       <button
                         type="button"
-                        disabled={deleteMutation.isPending}
-                        onClick={() => setPendingDeleteName(tag.name)}
+                        onClick={() => deleteTag(tag)}
                         aria-label={t('matters.tags.delete', { name: tag.name })}
-                        className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-fail/10 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+                        className="rounded-[var(--r-ctl)] p-1.5 text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-fail/10 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                       >
                         <Trash2 size={14} />
                       </button>
                     </div>
-                    {confirmingDelete ? (
-                      <div className="mt-3 flex flex-wrap items-center justify-end gap-2 rounded-[var(--r-ctl)] border border-fail/25 bg-fail/10 px-3 py-2">
-                        <p className="mr-auto text-aux text-fail">
-                          {t('matters.tags.deleteWarning', { count: tag.usage_count })}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDeleteName(null)}
-                          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-                        >
-                          <X size={13} />
-                          {t('matters.actions.cancel')}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deleteMutation.isPending}
-                          onClick={() => deleteMutation.mutate(tag.name)}
-                          className="rounded-[var(--r-ctl)] bg-fail px-2.5 py-1.5 text-aux font-medium text-accent-fg transition-[background-color,transform] duration-fast ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:scale-[0.98] disabled:opacity-50"
-                        >
-                          {t('matters.tags.deleteConfirm')}
-                        </button>
-                      </div>
-                    ) : null}
                   </div>
                 )
               })}

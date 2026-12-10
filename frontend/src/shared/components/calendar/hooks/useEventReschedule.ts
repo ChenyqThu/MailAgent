@@ -1,11 +1,11 @@
 // Lane C (#5) — 拖拽落手之后的提交链，一条路走到底:
 //
-//   落手 → 本地乐观 override (10s) → calendar-undo push (5s commit-delay)
-//        → 5s 到点才真发 PATCH /calendar/events/{uid}
+//   落手 → 本地乐观 override → pushCalendarUndo (延迟提交, 撤销窗口 CALENDAR_UNDO_MS)
+//        → 窗口结束才真发 PATCH /calendar/events/{uid}
 //        → 撤销 = 清 override, 请求从未发出
 //        → PATCH 失败 = 清 override (块弹回) + error toast
 //
-// 挂在 CalendarLayout 而不是各视图: 5s 窗口内用户完全可能切视图, 视图一卸载
+// 挂在 CalendarLayout 而不是各视图: 撤销窗口内用户完全可能切视图, 视图一卸载
 // 那份 mutation 就没了 (删除流程的 F5 先例同理)。
 //
 // 周期实例恒走「改这一次」(detached override, recurrenceId = 该次原始 dtstart):
@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
-import { useUndoToastStore } from '@shared/state/calendar-undo'
+import { CALENDAR_UNDO_MS, pushCalendarUndo } from '@shared/state/calendar-undo'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import type { CalendarEventOccurrence, EventUpdateOpts } from '@shared/api/types'
@@ -28,8 +28,6 @@ import { occurrenceKey } from '../lib/key-nav'
 
 import { CALENDAR_EVENTS_KEY } from './useCalendarEvents'
 
-const UNDO_WINDOW_MS = 5000
-
 export function useEventReschedule(): (
   occ: CalendarEventOccurrence,
   next: EventRescheduleInput
@@ -37,7 +35,6 @@ export function useEventReschedule(): (
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const qc = useQueryClient()
-  const pushUndo = useUndoToastStore((s) => s.push)
   const setOverride = useCalendarTimeOverrides((s) => s.set)
   const clearOverride = useCalendarTimeOverrides((s) => s.clear)
 
@@ -81,23 +78,34 @@ export function useEventReschedule(): (
       }
 
       const titleShort = (occ.summary || t('calendar.shared.untitled', '未命名事件')).slice(0, 30)
-      pushUndo({
-        kind: 'reschedule',
+      pushCalendarUndo({
         title:
           next.mode === 'resize'
             ? t('calendar.undo.resized', '已调整「{title}」时长', { title: titleShort })
             : t('calendar.undo.rescheduled', '已改期「{title}」', { title: titleShort }),
-        subtitle: t('calendar.undo.rescheduledSubtitle', '{range} · 5 秒后同步到 CalDAV', {
-          range: `${shortTime(next.startIso)} – ${shortTime(next.endIso)}`
-        }),
-        durationMs: UNDO_WINDOW_MS,
-        onCommit: () => mutate({ key, opts }),
+        subtitle: t(
+          'calendar.undo.rescheduledSubtitle',
+          '{range} · {seconds} 秒后同步到 Exchange',
+          {
+            range: `${shortTime(next.startIso)} – ${shortTime(next.endIso)}`,
+            seconds: CALENDAR_UNDO_MS / 1000
+          }
+        ),
+        onCommit: () => {
+          // 悬停会暂停撤销窗口, 可能把它拉得比 override 的有效期还长: 真正提交时重新计时,
+          // 让 override 盖住之后的本地回填。同一块又被拖过 (override 已是更新的值) 时不动它。
+          const current = useCalendarTimeOverrides.getState().overrides[key]
+          if (!current || (current.startIso === next.startIso && current.endIso === next.endIso)) {
+            setOverride(key, { startIso: next.startIso, endIso: next.endIso })
+          }
+          mutate({ key, opts })
+        },
         onUndo: () => {
           clearOverride(key)
-          toastSuccess(t('calendar.undo.rescheduleReverted', '已恢复原时间 (未提交)'))
+          toastSuccess(t('calendar.undo.rescheduleReverted', '已撤销改期，时间已恢复'))
         }
       })
     },
-    [t, pushUndo, setOverride, clearOverride, mutate]
+    [t, setOverride, clearOverride, mutate]
   )
 }

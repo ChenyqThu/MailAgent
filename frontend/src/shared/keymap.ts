@@ -74,6 +74,10 @@ export const TAB_CYCLE_PREV_SPEC = 'ctrl+shift+tab'
 export const NAV_TOGGLE_SPEC = '['
 export const NAV_EXPAND_FOCUS_SPEC = ']'
 
+// ⌘Z 撤销最新一条还在屏幕上的撤销提示。注册在 ToastContainer（每个窗口都挂），只在有撤销
+// 提示时才注册；焦点在输入框里时让给输入框自己的文字撤销。
+export const UNDO_LAST_SPEC = 'cmd+z'
+
 /** ⌘1-9 位置直达：**⌘1 = 主标签**，⌘2-9 = 对象标签按标签条顺序的第 1-8 个。
  *  数组序 = 位置序，GlobalShortcuts 按下标注册。 */
 export const TAB_JUMP_SPECS: ReadonlyArray<string> = [
@@ -194,6 +198,14 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     display: '⌘1-9',
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabJump',
+    wired: true
+  },
+  {
+    id: 'undoLast',
+    spec: UNDO_LAST_SPEC,
+    display: '⌘Z',
+    scope: 'global',
+    labelKey: 'shortcutHelp.binding.undoLast',
     wired: true
   },
   // ── Inbox ─────────────────────────────────────────────────────────────

@@ -8,8 +8,8 @@
 // userEmail 走 mailApi.settings.get().userEmail (跟 Sidebar 同款 query
 // key='settings').  normalize = lowercase + strip "mailto:" 跟 organizer 比.
 //
-// Phase 2.5 §11.2 — 删除流程改 undo toast: 关 drawer + push 到 calendar-undo
-// store, 5s 内点 [撤销] 取消, 否则真发 CalDAV DELETE. 不再 window.confirm.
+// Phase 2.5 §11.2 — 删除流程改 undo toast: 关 drawer + pushCalendarUndo,
+// 撤销窗口内点 [撤销] 取消, 否则真发 CalDAV DELETE. 不再 window.confirm.
 //
 // task 08-27 P4d — 三源分形态: 本组件是**共用外壳**, 下面这一整套 (RSVP / 编辑 /
 // 删除撤销 / 关联邮件) 是 mail 源专属; matter / agent 两源在日历上是投影, 走
@@ -72,7 +72,7 @@ import { pad, shortTime } from './lib/format'
 import { AgendaProjectionDetail } from './detail/AgendaProjectionDetail'
 import { MetaRow } from './detail/MetaRow'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
-import { useUndoToastStore } from '@shared/state/calendar-undo'
+import { CALENDAR_UNDO_MS, pushCalendarUndo } from '@shared/state/calendar-undo'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 // 与会者头像 — mockup 同色, 6 色循环按 index. 数据驱动的头像底色循环表，本就该以
@@ -84,7 +84,7 @@ interface Props {
   /** Null = 关闭抽屉. 抽屉永远 mount 走 CSS transition, occurrence 控制 .open. */
   occurrence: CalendarEventOccurrence | null
   onClose: () => void
-  /** F5 — 5s undo 撤销时 reopen drawer (传 setActive(target) 复活选中事件).
+  /** F5 — 撤销删除时 reopen drawer (传 setActive(target) 复活选中事件).
    *  可选, 不传则撤销只显示 toast 不 reopen. */
   onReopen?: (occ: CalendarEventOccurrence) => void
 }
@@ -305,14 +305,13 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
     setRsvpDialogOpen(true)
   }
 
-  // Phase 2.5 §11.2 — 删除流程: 关 drawer + push 到 calendar-undo store,
-  // 5s 后真发 CalDAV DELETE. 不再 window.confirm.
-  const pushUndo = useUndoToastStore((s) => s.push)
+  // Phase 2.5 §11.2 — 删除流程: 关 drawer + pushCalendarUndo,
+  // 撤销窗口结束才真发 CalDAV DELETE. 不再 window.confirm.
   const [editModalOpen, setEditModalOpen] = useState(false)
   const deleteMut = useMutation({
     mutationFn: (icalUid: string) => mailApi.calendar.eventDelete({ icalUid }),
     onSuccess: () => {
-      // toast 已经在 undo stack 走过 commit 流程, 这里只 invalidate
+      // 撤销提示已经说过「已删除」, 这里只 invalidate
       void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
       void qc.invalidateQueries({ queryKey: qk.calendar.event() })
     },
@@ -340,19 +339,20 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
       30
     )
     onClose()
-    pushUndo({
+    pushCalendarUndo({
       title: isSeriesMember
         ? t('calendar.undo.deletedSeries', '已删除整个系列「{title}」', { title: summaryShort })
         : t('calendar.undo.deleted', '已删除「{title}」', { title: summaryShort }),
-      subtitle: t('calendar.undo.deletedSubtitle', '5 秒后同步到 CalDAV'),
-      durationMs: 5000,
+      subtitle: t('calendar.undo.deletedSubtitle', '{seconds} 秒后从 Exchange 日历删除', {
+        seconds: CALENDAR_UNDO_MS / 1000
+      }),
       onCommit: () => deleteMut.mutate(target.ical_uid),
       onUndo: () => {
         // F5 — drawer 已挂在 Layout 层 (单 mount), reopen 走 onReopen
         // callback 让 Layout setActive(target) 复活选中. 未传 onReopen
         // (CLI / 测试) 时降级仅 toast.
         if (onReopen) onReopen(target)
-        toastSuccess(t('calendar.undo.restored', '已恢复 (未提交删除)'))
+        toastSuccess(t('calendar.undo.restored', '已撤销删除'))
       }
     })
   }
@@ -712,9 +712,14 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
                           isSeriesMember
                             ? t(
                                 'calendar.drawer.ops.deleteSeriesTitle',
-                                '删除这个周期会议的所有场次，5 秒内可撤销'
+                                '删除这个周期会议的所有场次，{seconds} 秒内可撤销',
+                                { seconds: CALENDAR_UNDO_MS / 1000 }
                               )
-                            : t('calendar.drawer.ops.deleteTitle', '删除这个日程，5 秒内可撤销')
+                            : t(
+                                'calendar.drawer.ops.deleteTitle',
+                                '删除这个日程，{seconds} 秒内可撤销',
+                                { seconds: CALENDAR_UNDO_MS / 1000 }
+                              )
                         }
                       >
                         <Trash2 size={13} strokeWidth={2} />

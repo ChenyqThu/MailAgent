@@ -158,7 +158,10 @@ export function createMattersApi(baseUrl: string): MattersApi {
     },
 
     deleteTag(name, options = {}): Promise<MatterTagMutationResult> {
-      return request(baseUrl, 'DELETE', `/matters/tags/${segment(name)}`, mutationRequest(options))
+      return request(baseUrl, 'DELETE', `/matters/tags/${segment(name)}`, {
+        ...mutationRequest(options),
+        keepalive: true
+      })
     },
 
     get(matterId, include = []): Promise<MatterDetailResponse> {

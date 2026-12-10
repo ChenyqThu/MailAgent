@@ -17,14 +17,17 @@
  * MatterDetail 的数据流。少了这一层就只能测到「onError 被调用」，测不到「自愈」。
  */
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 
 import type { Matter, MatterResourceListItem } from '../../src/shared/api/types/matter'
 import { qk } from '../../src/shared/lib/queryKeys'
 import i18n from '../../src/shared/i18n'
-import { useMattersApi } from '../../src/shared/components/matters/hooks'
+import { createMutationCacheWithErrorFallback } from '../../src/shared/lib/mutationErrorFallback'
+import { __resetToastStore, toastError, useToastStore } from '../../src/shared/state/toast'
+import { useItemDispatchAction, useMattersApi } from '../../src/shared/components/matters/hooks'
 import { useMatterMutation } from '../../src/shared/components/matters/matterMutation'
 import { MatterSuggestedResourceActions } from '../../src/shared/components/matters/MatterSuggestedResourceActions'
 
@@ -206,6 +209,54 @@ describe('matter 版本冲突后的自愈', () => {
         (call) => JSON.stringify(call[0]?.queryKey) === JSON.stringify(qk.matters.detail(MATTER_ID))
       )
     ).toBe(true)
+  })
+})
+
+// 包装层总会给 useMutation 传一个 onError（处理版本冲突），它不等于「已经告诉用户了」。
+describe('事项写入失败而调用方没有提示 —— 全局兜底', () => {
+  const titles = (): string[] => useToastStore.getState().items.map((item) => item.title)
+
+  function wrapper({ children }: { children: React.ReactNode }): React.ReactElement {
+    const [client] = useState(
+      () =>
+        new QueryClient({
+          mutationCache: createMutationCacheWithErrorFallback(i18n.t),
+          defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+        })
+    )
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  }
+
+  beforeEach(() => __resetToastStore())
+
+  test('今日页、行动项里取消派发失败：弹出统一的失败提示', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed')
+      })
+    )
+    const { result } = renderHook(() => useItemDispatchAction(), { wrapper })
+    result.current.mutate({ matterId: MATTER_ID, dispatchId: 9, action: 'cancel' })
+    await waitFor(() => expect(titles()).toEqual([i18n.t('errors.network')]))
+  })
+
+  test('调用方的 onError 已经提示过：不重复', async () => {
+    const { result } = renderHook(
+      () =>
+        useMatterMutation<void, void>({
+          matterId: MATTER_ID,
+          mutationFn: async () => {
+            throw conflictError()
+          },
+          onError: () => void toastError('保存失败')
+        }),
+      { wrapper }
+    )
+    result.current.mutate()
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(titles()).toEqual(['保存失败'])
   })
 })
 

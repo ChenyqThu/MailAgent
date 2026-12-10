@@ -399,6 +399,8 @@ export function useContactAgentPrompt(
 export function useSaveContactAgentPrompt(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient()
   return useMutation({
+    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: async (content: string): Promise<void> => {
       const response = await fetch(`${resolveApiBaseUrl()}/agent/profile/docs/contact_agent`, {
         method: 'POST',
@@ -466,6 +468,8 @@ export function useContactOrgFrame(enabled: boolean): ReturnType<typeof useQuery
 export function useSaveContactOrgFrame(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient()
   return useMutation({
+    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
+    meta: { skipErrorFallback: true },
     mutationFn: async (content: string): Promise<void> => {
       const response = await fetch(`${resolveApiBaseUrl()}/agent/profile/docs/contact_org_frame`, {
         method: 'POST',

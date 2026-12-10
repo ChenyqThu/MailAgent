@@ -266,16 +266,15 @@
       "styleToggle": "Style",
       "usageCount": "{count} uses",
       "managerTitle": "Manage tags",
-      "managerDescription": "Click the marker on the left to change shape and color; renaming syncs to all matters, and deleting only removes the tag itself.",
+      "managerDescription": "Click the marker on the left to change its shape and color. Renaming updates every matter that uses the tag. Deleting removes it from those matters; the matters themselves stay.",
       "renamePlaceholder": "Tag name",
       "style": "Change shape and color for {name}",
       "shape": "Shape",
       "color": "Color",
       "saveRename": "Rename {name}",
       "delete": "Delete {name}",
-      "deleteConfirm": "Confirm delete",
-      "deleteWarning": "This affects {count} matters.",
-      "deletedDetail": "Deleted tag #{name} · affected {count} matters",
+      "deletedDetail": "Deleted tag “{name}”{count, plural, =0 {} one {. It will be removed from # matter.} other {. It will be removed from # matters.}}",
+      "deleteFailed": "Couldn't delete the tag. It's back in the list.",
       "saved": "Tag updated",
       "renameSaved": "Tag renamed",
       "noTags": "No tags yet",
@@ -1398,9 +1397,6 @@
         "trash": "Moved to trash · linked emails and external documents are untouched",
         "restore": "Restored from trash · business status unchanged"
       }
-    },
-    "undo": {
-      "action": "Undo"
     },
     "shell": {
       "backToList": "Back to matter list"
