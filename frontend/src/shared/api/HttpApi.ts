@@ -907,11 +907,12 @@ export class HttpApi implements MailApi {
       }),
 
     eventRsvp: (opts: EventRsvpOpts): Promise<unknown> =>
-      // ⚠️ 非 dry-run = 真发 iTIP REPLY 信给组织者, 不可撤回 (调用侧确认卡把关)。
+      // ⚠️ 非 dry-run = 真发 iTIP REPLY 信给组织者, 不可撤回 (撤销窗口在调用侧)。
       this.req<unknown>('POST', '/calendar/events/by-uid/rsvp', {
         query: { uid: opts.icalUid },
         body: {
           response: opts.response,
+          scope: opts.scope,
           recurrenceId: opts.recurrenceId,
           source: opts.source,
           dryRun: opts.dryRun
@@ -934,7 +935,12 @@ export class HttpApi implements MailApi {
     eventDelete: (opts: EventDeleteOpts): Promise<unknown> =>
       // 硬删 (CalDAV DELETE); 撤销窗口在调用侧, 发出即确认 (= CLI --yes)。
       this.req<unknown>('DELETE', '/calendar/events/by-uid', {
-        query: { uid: opts.icalUid, calendarName: opts.calendarName },
+        query: {
+          uid: opts.icalUid,
+          calendarName: opts.calendarName,
+          scope: opts.scope,
+          recurrenceId: opts.recurrenceId
+        },
         keepalive: true
       })
   }

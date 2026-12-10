@@ -142,9 +142,12 @@ describe('EventBlock 拖拽改期', () => {
     fireEvent.pointerDown(r.block, { button: 0, clientY: 200 })
     fireEvent.pointerMove(window, { clientY: 212 })
     expect((r.block as HTMLElement).style.top).toBe(`${TOP_PX + 12}px`)
+    // 块里写的时间跟着变, 松手前就知道会落在哪
+    expect(r.block.querySelector('.e-time')?.textContent).toContain('10:15 – 11:15')
     fireEvent.pointerUp(window, { clientY: 212 })
     // 松手后预览归零, 位置交回视图 (视图那边由 override 顶上)
     expect((r.block as HTMLElement).style.top).toBe(`${TOP_PX}px`)
+    expect(r.block.querySelector('.e-time')?.textContent).not.toContain('11:15')
   })
 
   test('Escape 取消 → 不提交, 也不开抽屉', () => {

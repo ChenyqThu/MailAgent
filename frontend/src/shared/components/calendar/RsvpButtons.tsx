@@ -1,0 +1,104 @@
+// 接受 / 暂定 / 拒绝三键，周期会议多一个「仅这一场 / 整个系列」切换（默认仅这一场）。
+// 详情抽屉和邮件里的邀请卡共用；撤销和发送见 hooks/useEventRsvp.ts。
+
+import { useState } from 'react'
+import { Check } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import { SegmentedControl } from '@shared/components/ui/segmented'
+import { cn } from '@shared/lib/cn'
+import { useCalendarReplies } from '@shared/state/calendar-replies'
+import type { CalendarEventSource, RsvpResponse } from '@shared/api/types'
+
+import { useEventRsvp, type RsvpScope } from './hooks/useEventRsvp'
+import { pendingReplyStatus } from './lib/pendingWrites'
+
+interface Props {
+  uid: string
+  title: string
+  source?: CalendarEventSource
+  /** 选中那一场的原始起点；非周期日程、或不知道是哪一场时传 null。 */
+  originIso: string | null
+  /** 这一场现在的回复状态。 */
+  serverStatus: string
+  /** 'choose' = 让用户选范围；null = 非周期日程；其余 = 只能按这个范围回复。 */
+  scope: 'choose' | RsvpScope | null
+  disabled?: boolean
+  rowClassName: string
+}
+
+export function RsvpButtons({
+  uid,
+  title,
+  source,
+  originIso,
+  serverStatus,
+  scope,
+  disabled = false,
+  rowClassName
+}: Props): React.ReactElement {
+  const { t } = useTranslation()
+  const reply = useEventRsvp()
+  const replies = useCalendarReplies((s) => s.replies)
+
+  // 选过的范围只对当前这一场有效，换一场回到「仅这一场」。
+  const occKey = `${uid}|${originIso ?? ''}`
+  const [picked, setPicked] = useState<{ occKey: string; scope: RsvpScope } | null>(null)
+  const effectiveScope =
+    scope === 'choose' ? (picked?.occKey === occKey ? picked.scope : 'this') : scope
+
+  const status = pendingReplyStatus(replies, uid, originIso) ?? (serverStatus || '').toUpperCase()
+
+  const onReply = (response: RsvpResponse): void =>
+    reply({ uid, title, source, scope: effectiveScope, originIso, serverStatus }, response)
+
+  return (
+    <>
+      {scope === 'choose' && (
+        <SegmentedControl<RsvpScope>
+          value={effectiveScope ?? 'this'}
+          onChange={(next) => setPicked({ occKey, scope: next })}
+          ariaLabel={t('calendar.drawer.rsvp.scopeAria', '回复范围')}
+          className="w-fit"
+          options={[
+            { value: 'this', label: t('calendar.recurrenceScope.this', '仅这一场') },
+            { value: 'series', label: t('calendar.recurrenceScope.series', '整个系列') }
+          ]}
+        />
+      )}
+      <div className={rowClassName}>
+        <button
+          type="button"
+          className={cn('btn-rsvp', status === 'ACCEPTED' && 'sel')}
+          aria-pressed={status === 'ACCEPTED'}
+          disabled={disabled}
+          onClick={() => onReply('accept')}
+          title={t('calendar.drawer.rsvp.acceptTitle', '接受邀请，并发邮件告诉组织者')}
+        >
+          <Check size={13} strokeWidth={2} />
+          {t('calendar.drawer.rsvp.accept', '接受')}
+        </button>
+        <button
+          type="button"
+          className={cn('btn-rsvp', status === 'TENTATIVE' && 'sel')}
+          aria-pressed={status === 'TENTATIVE'}
+          disabled={disabled}
+          onClick={() => onReply('tentative')}
+          title={t('calendar.drawer.rsvp.tentativeTitle', '暂定参加，并发邮件告诉组织者')}
+        >
+          {t('calendar.drawer.rsvp.tentative', '暂定')}
+        </button>
+        <button
+          type="button"
+          className={cn('btn-rsvp', status === 'DECLINED' && 'sel')}
+          aria-pressed={status === 'DECLINED'}
+          disabled={disabled}
+          onClick={() => onReply('decline')}
+          title={t('calendar.drawer.rsvp.declineTitle', '拒绝邀请，并发邮件告诉组织者')}
+        >
+          {t('calendar.drawer.rsvp.decline', '拒绝')}
+        </button>
+      </div>
+    </>
+  )
+}

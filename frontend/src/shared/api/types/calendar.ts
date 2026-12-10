@@ -239,7 +239,9 @@ export interface EventRsvpOpts {
   icalUid: string
   /** accept / tentative / decline. */
   response: RsvpResponse
-  /** 非空 = RSVP 单次跳脱 occurrence; 留空 = 整系列 REPLY. */
+  /** 回复范围：只回复这一场，或整个系列；非周期日程传 'series'。 */
+  scope?: 'this' | 'series'
+  /** 选中那一场的原始起点，scope 为 'this' 时必填。 */
   recurrenceId?: string | null
   /** 限定 source; 留空 = caldav → email_ics → legacy 自动查. */
   source?: CalendarEventSource
@@ -302,6 +304,10 @@ export interface EventUpdateOpts {
 export interface EventDeleteOpts {
   icalUid: string
   calendarName?: string
+  /** 周期会议删哪些场次，后端默认 'series'；非周期日程忽略它。 */
+  scope?: 'this' | 'future' | 'series'
+  /** 选中那一场的原始起点，scope 为 'this' / 'future' 时必填。 */
+  recurrenceId?: string
 }
 
 export interface CalendarApi {

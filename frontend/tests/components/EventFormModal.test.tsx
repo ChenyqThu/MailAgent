@@ -16,7 +16,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { CalendarEventOccurrence } from '../../src/shared/api/types'
 
 // hoisted spies (vi.mock factory 在 hoist 后引用).
-const { eventCreate, eventUpdate, stableDetail, stableNames } = vi.hoisted(() => ({
+const { eventCreate, eventUpdate, syncTrigger, stableDetail, stableNames } = vi.hoisted(() => ({
+  syncTrigger: vi.fn(),
   eventCreate: vi.fn(),
   eventUpdate: vi.fn(),
   // 稳定引用: useCalendarEvent 返回的 data (= EventFormModal 的 detail) 必须跨
@@ -36,7 +37,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ calendar: { eventCreate, eventUpdate } })
+  useMailApi: () => ({ calendar: { eventCreate, eventUpdate, syncTrigger } })
 }))
 
 // 避开 useCalendarEvent/Names 的 useQuery 异步: 直接返回非周期 detail.
@@ -46,14 +47,17 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
   useCalendarNames: () => ({ data: stableNames, isLoading: false })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastSuccess: vi.fn(),
-  toastError: vi.fn()
-}))
-
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
+import { RESCHEDULE_PENDING_SCOPE } from '../../src/shared/components/calendar/hooks/useEventReschedule'
+import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
+import { __resetDeferredCommits, deferCommit } from '../../src/shared/lib/deferredCommit'
+import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
-function renderModal(occurrence: CalendarEventOccurrence | null): void {
+function renderModal(
+  occurrence: CalendarEventOccurrence | null,
+  onClose: () => void = () => {}
+): void {
   const qc = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
@@ -62,7 +66,7 @@ function renderModal(occurrence: CalendarEventOccurrence | null): void {
   })
   render(
     <QueryClientProvider client={qc}>
-      <EventFormModal open onClose={() => {}} occurrence={occurrence} />
+      <EventFormModal open onClose={onClose} occurrence={occurrence} />
     </QueryClientProvider>
   )
 }
@@ -96,6 +100,10 @@ function makeOccurrence(
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
+  useCalendarTimeOverrides.getState()._reset()
+  syncTrigger.mockReset().mockResolvedValue({})
   eventCreate.mockReset().mockResolvedValue({})
   eventUpdate.mockReset().mockResolvedValue({})
   // 阶段1·1.4 测试会改 description; 保持引用稳定只重置字段
@@ -190,5 +198,99 @@ describe('EventFormModal — edit 描述回填 + dirty (阶段1·1.4 F15 数据�
     fireEvent.click(screen.getByText('保存'))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].description).toBe('')
+  })
+})
+
+describe('EventFormModal — 保存之后', () => {
+  const toast = (): ReturnType<typeof useToastStore.getState>['items'][number] =>
+    useToastStore.getState().items[0]
+  const title = (): HTMLElement => screen.getByPlaceholderText('事件标题')
+
+  test('新建成功：提示带「同步中」，立即触发一次同步', async () => {
+    eventCreate.mockResolvedValue({ action: 'created', calendar_name: 'Work' })
+    const onClose = vi.fn()
+    renderModal(null, onClose)
+    fireEvent.change(title(), { target: { value: '测试会议' } })
+    fireEvent.click(screen.getByText('创建'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect([toast().title, toast().detail]).toEqual(['已创建「{title}」', '同步中'])
+    expect(syncTrigger).toHaveBeenCalledWith({ full: true, calendarName: 'Work' })
+  })
+
+  test('编辑成功：同步回来之前日历先显示新标题；同步失败不打扰', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    syncTrigger.mockRejectedValue(new Error('offline'))
+    const occ = makeOccurrence()
+    renderModal(occ)
+    fireEvent.change(title(), { target: { value: '周会（改）' } })
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => expect(error).toHaveBeenCalled())
+    expect(useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]?.summary).toBe(
+      '周会（改）'
+    )
+    expect(useToastStore.getState().items.map((i) => i.title)).toEqual(['已保存「{title}」'])
+    error.mockRestore()
+  })
+
+  test('改回更早用过的时间：上一次改期留下的覆盖作废，同步后不会再跳走', async () => {
+    const occ = makeOccurrence()
+    const start = new Date(new Date(occ.occurrence_start_iso).getTime() - 3_600_000)
+    const p = (n: number): string => String(n).padStart(2, '0')
+    const local = `${start.getFullYear()}-${p(start.getMonth() + 1)}-${p(start.getDate())}T${p(start.getHours())}:${p(start.getMinutes())}`
+    useCalendarTimeOverrides.getState().set(`${occ.id}-${start.toISOString()}`, {
+      startIso: occ.occurrence_start_iso,
+      endIso: occ.occurrence_end_iso
+    })
+    renderModal(occ)
+    fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: local } })
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() =>
+      expect(Object.keys(useCalendarTimeOverrides.getState().overrides)).toEqual([
+        occurrenceKey(occ)
+      ])
+    )
+  })
+
+  test('保存失败：表单开着，内容还在，日历不显示没存下来的改动', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    eventUpdate.mockRejectedValue(Object.assign(new Error('boom'), { code: 'E_CALDAV' }))
+    const onClose = vi.fn()
+    renderModal(makeOccurrence(), onClose)
+    fireEvent.change(title(), { target: { value: '周会（改）' } })
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => expect(toast()?.variant).toBe('error'))
+    expect(toast().title).toBe('没能保存「{title}」：{cause}')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(title()).toHaveProperty('value', '周会（改）')
+    expect(useCalendarTimeOverrides.getState().overrides).toEqual({})
+    error.mockRestore()
+  })
+
+  test('保存中按 Esc 或点 ×：不关，等结果出来', async () => {
+    let finish: (value: unknown) => void = () => {}
+    eventUpdate.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const onClose = vi.fn()
+    renderModal(makeOccurrence(), onClose)
+    fireEvent.click(screen.getByText('保存'))
+    await screen.findByText('保存中…')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByLabelText('关闭 (Esc)'))
+    expect(onClose).not.toHaveBeenCalled()
+    finish({})
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  test('同一场还有没发出的拖动改期：先发改期，再发这次编辑', async () => {
+    const order: string[] = []
+    const occ = makeOccurrence()
+    deferCommit({
+      title: '已改期',
+      hide: { scope: RESCHEDULE_PENDING_SCOPE, ids: [occurrenceKey(occ)] },
+      commit: async () => void order.push('reschedule')
+    })
+    eventUpdate.mockImplementation(async () => void order.push('edit'))
+    renderModal(occ)
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => expect(order).toEqual(['reschedule', 'edit']))
   })
 })

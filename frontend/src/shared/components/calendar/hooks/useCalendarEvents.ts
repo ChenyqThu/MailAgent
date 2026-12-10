@@ -6,12 +6,13 @@
 // useCalendarSyncStatus: 拉 sync_state 表 (footer "上次同步 N 秒前" 提示).
 // useCalendarNames: 拉 distinct calendar_name list (顶部 calendar 切换 chip).
 
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery, useQueryClient, useMutation, keepPreviousData } from '@tanstack/react-query'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import type {
   CalendarEventDetail,
   CalendarEventOccurrence,
@@ -21,11 +22,19 @@ import type {
   EventsListOpts,
   SyncNowOpts
 } from '@shared/api/types'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { useCalendarReplies } from '@shared/state/calendar-replies'
+import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
+import { toastSuccess } from '@shared/state/toast'
 import { qk } from '@shared/lib/queryKeys'
 // type-only: router-instance ↔ calendar 组件间已有类型环 (CalendarToolbar 同款), 编译期擦除.
 import type { CalendarView } from '@shared/router-instance'
 import { filterOccurrencesByCalendars } from '../lib/calendar-filter'
+import { calendarErrorText, toastCalendarFailure } from '../lib/calendarErrorText'
+import {
+  CALENDAR_HIDE_SCOPE,
+  dropDeletedOccurrences,
+  overlayOccurrences
+} from '../lib/pendingWrites'
 
 // Re-export from the queryKeys factory (single literal source, P2-8).
 export const CALENDAR_EVENTS_KEY = qk.calendar.events()
@@ -84,8 +93,16 @@ export function useCalendarEventsInWindow(
     refetchIntervalInBackground: false, // tab 后台不刷, 省功
     refetchOnWindowFocus: true // 回到 tab 立即 refresh
   })
+  // 同 useCalendarAgenda; 起止保持原样, 由视图按 occurrenceKey 读 override。
+  const hidden = useDeferredHidden(CALENDAR_HIDE_SCOPE)
+  const overrides = useCalendarTimeOverrides((s) => s.overrides)
+  const replies = useCalendarReplies((s) => s.replies)
+  const data = useMemo(
+    () => q.data && overlayOccurrences(dropDeletedOccurrences(q.data, hidden), overrides, replies),
+    [q.data, hidden, overrides, replies]
+  )
   return {
-    data: q.data,
+    data,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
     isError: q.isError,
@@ -172,10 +189,15 @@ export function useCalendarSyncTrigger(): {
       void qc.invalidateQueries({ queryKey: qk.calendar.agenda() })
       void qc.invalidateQueries({ queryKey: CALENDAR_SYNC_STATUS_KEY })
     },
-    onError: (err: unknown) => {
-      const e = err as Error
-      toastError(t('calendar.syncTriggerFail', '日历同步失败'), e.message)
-    }
+    onError: (error: unknown, opts) =>
+      toastCalendarFailure({
+        title: t('calendar.syncTriggerFail', '日历同步没有成功：{cause}', {
+          cause: calendarErrorText(error, t)
+        }),
+        error,
+        t,
+        onRetry: () => trigger(opts)
+      })
   })
   // F6 (review #H1) — mut.mutate 在 react-query v5 是 referentially stable,
   // deps=[mut.mutate] 实际等价 deps=[]; useCallback 仍 wrap 为给 caller 提供

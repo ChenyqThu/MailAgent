@@ -4,8 +4,8 @@
 //
 //   ①【UI smoke — 默认跑】驱动打包 .app, 对真实 userData DB 做数据韧性冒烟:
 //      日历面可达 / 5 视图切换渲染 / 事件点击开抽屉 + Esc 关 / 键盘巡航
-//      (G 前缀视图 · T · ←→ · n 新建 · j/k 锚点 · Enter 开抽屉) / RSVP 确认卡
-//      开+取消 (绝不真发 iTIP REPLY) / 邮件详情 MeetingInviteCard「在日历中查看」跳转。
+//      (G 前缀视图 · T · ←→ · n 新建 · j/k 锚点 · Enter 开抽屉) / 回复邀请
+//      后立即撤销 (绝不真发 iTIP REPLY) / 邮件详情 MeetingInviteCard「在日历中查看」跳转。
 //      —— 本仓 e2e fixture (electron-fixture.ts) 无 seed 注入机制, 既有 smoke/
 //      screenshots 同样对真实 DB 跑 (screenshots.spec.ts ②「rows OR empty-state」),
 //      故所有依赖具体事件的用例走**数据韧性**: 找不到事件/邀请就 test.skip 并给
@@ -186,7 +186,7 @@ test('键盘: j 移动选中锚点, Enter 开抽屉 (数据韧性)', async () =>
   await win.keyboard.press('Escape')
 })
 
-test('RSVP 确认卡: 打开后取消 — 绝不发送 iTIP REPLY (数据韧性)', async () => {
+test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', async () => {
   await gotoCalendar(win)
   // 需要一个 attendee 事件 (非 owner) 的抽屉才有 .btn-rsvp。遍历 agenda 前若干
   // 事件找命中, 预算限制避免长跑; 找不到就跳过。
@@ -217,14 +217,16 @@ test('RSVP 确认卡: 打开后取消 — 绝不发送 iTIP REPLY (数据韧性)
     '真实 DB 前 8 个事件均无 attendee RSVP 键 (全 owner 事件) — 数据韧性跳过'
   )
 
-  // 点「接受」→ 确认卡 (role=dialog aria-labelledby=cal-rsvp-confirm-title) 出现。
+  // 点下去立即选中并出撤销提示, 回复 8 秒后才发。
+  // 🔴 鼠标一直停在提示上 (悬停暂停计时), 点「撤销」—— 发出去就收不回。
+  const wasPressed = await rsvpBtn!.getAttribute('aria-pressed')
+  test.skip(wasPressed === 'true', '这场已经接受过, 再点不会触发回复 — 数据韧性跳过')
   await rsvpBtn!.click()
-  const confirm = win.locator('[role="dialog"][aria-labelledby="cal-rsvp-confirm-title"]')
-  await expect(confirm).toBeVisible({ timeout: 5_000 })
-  // 🔴 只点「取消」(btn-ghost), 绝不点「发送回复」—— 不可撤回的 SMTP iTIP REPLY。
-  await confirm.getByRole('button', { name: '取消' }).click()
-  await expect(confirm).not.toBeVisible({ timeout: 5_000 })
-  // 抽屉仍在 (取消不关抽屉), 证明无副作用发出。
+  const undo = win.getByRole('button', { name: /^撤销/ })
+  await undo.hover({ timeout: 5_000 })
+  await expect(rsvpBtn!).toHaveAttribute('aria-pressed', 'true')
+  await undo.click()
+  await expect(rsvpBtn!).toHaveAttribute('aria-pressed', 'false')
   await expect(drawer).toBeVisible()
 })
 
@@ -302,11 +304,11 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
     const row = win.locator('.cal-agenda .ag-row', { hasText: summary })
     await expect(row).toBeVisible({ timeout: 20_000 })
 
-    // ── 删除: 开抽屉 → 删除 → 5s undo toast → 提交后消失 ──
+    // ── 删除: 开抽屉 → 删除 → 8 秒撤销提示 → 提交后消失 ──
     await row.click()
     await expect(drawer).toBeVisible({ timeout: 5_000 })
     await drawer.locator('.btn-op.delete').click()
-    // 删除关抽屉 + push undo toast; 等 undo 窗口 (5s) 过, 事件真 CalDAV DELETE。
+    // 删除关抽屉 + push undo toast; 等 undo 窗口 (8 秒) 过, 事件真 CalDAV DELETE。
     await expect(drawer).not.toBeVisible({ timeout: 5_000 })
     await expect(win.locator('.cal-agenda .ag-row', { hasText: summary })).toHaveCount(0, {
       timeout: 20_000
@@ -332,7 +334,7 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
           .locator('.btn-op.delete')
           .click({ timeout: 3_000 })
           .catch(() => {})
-        await win.waitForTimeout(6_000)
+        await win.waitForTimeout(10_000)
       }
     }
   }

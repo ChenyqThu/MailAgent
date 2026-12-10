@@ -1,4 +1,4 @@
-// Lane C (#5) — 拖拽改期的本地乐观 override。
+// Lane C (#5) — 拖拽改期和编辑日程的本地乐观 override。
 //
 // 为什么需要它: calendar-undo 是 **commit-delay** 模型 (8s 窗口内点撤销 = 请求
 // 从未发出), 所以松手那一刻服务端还什么都不知道; 视图若只认 react-query 缓存,
@@ -29,14 +29,19 @@ import { create } from 'zustand'
 /** 乐观 override 存活时长 (ms)。见文件头: 盖住 8s 撤销窗口 + 60s worker 回填 + 余量。 */
 export const OVERRIDE_TTL_MS = 90_000
 
+/** 只放改过的字段；没放的照服务端数据显示。 */
 export interface CalendarTimeOverride {
-  startIso: string
-  endIso: string
+  startIso?: string
+  endIso?: string
+  isAllDay?: boolean
+  summary?: string
+  location?: string
 }
 
 interface OverrideStore {
   /** key = `${occ.id}-${occ.occurrence_start_iso}` (occurrenceKey, 恒取**原始**
-   *  occurrence —— 同一块被连拖两次时覆盖同一条, 不产生链)。 */
+   *  occurrence —— 同一块被连拖两次时覆盖同一条, 不产生链)。编辑整个系列的标题和地点
+   *  用 `series:${uid}` (lib/pendingWrites seriesOverrideKey)。 */
   overrides: Record<string, CalendarTimeOverride>
   set(key: string, value: CalendarTimeOverride, ttlMs?: number): void
   clear(key: string): void
@@ -59,6 +64,18 @@ function dropKey(state: OverrideStore, key: string): Partial<OverrideStore> | nu
   const next = { ...state.overrides }
   delete next[key]
   return { overrides: next }
+}
+
+/** 又改回以前用过的起点时先调用：更早那次改期留下的覆盖正是按这个起点存的，不清掉的话，同步
+ *  回来后它会重新对上，把日程显示到更早改的时间。只用于有自己一行的日程；周期会议展开的场次
+ *  共用主事件的 id，同一起点可能是别的场次。 */
+export function dropOverrideAtStart(eventId: number, startIso: string): void {
+  const { overrides, clear } = useCalendarTimeOverrides.getState()
+  const prefix = `${eventId}-`
+  const startMs = Date.parse(startIso)
+  for (const key of Object.keys(overrides)) {
+    if (key.startsWith(prefix) && Date.parse(key.slice(prefix.length)) === startMs) clear(key)
+  }
 }
 
 export const useCalendarTimeOverrides = create<OverrideStore>((set, get) => ({

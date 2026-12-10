@@ -4,8 +4,8 @@
 //   1. 非会议邮件 (emailCalendarLink → null) 不渲染;
 //   2. REQUEST 全要素 (时间/地点/组织者/与会人折叠 + 冲突 chip 排除自身/已取消);
 //   3. CANCEL → 已取消态, 无 RSVP 三键;
-//   4. RSVP 恒确认卡 (D1) → 确认后才调 eventRsvp;
-//   5. in_calendar=false → 三键禁用 + 「尚未同步到日历」提示, 不出确认卡;
+//   4. 回复立即生效, 撤销窗口结束才调 eventRsvp; 周期会议按场次回复;
+//   5. in_calendar=false → 三键禁用 + 「尚未同步到日历」提示;
 //   6. 无重叠 → 「无冲突」chip。
 // mock 模式照 CalendarViewsError.test.tsx / EventDetailDrawerRsvp.test.tsx。
 
@@ -54,12 +54,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastSuccess: vi.fn(),
-  toastError: vi.fn()
-}))
-
 import { MeetingInviteCard } from '../../src/shared/components/calendar/MeetingInviteCard'
+import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 function makeEvent(over: Partial<CalendarEventDetail> = {}): CalendarEventDetail {
   return {
@@ -151,6 +149,9 @@ function renderCard(): { container: HTMLElement } {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  __resetPendingRsvps()
+  __resetToastStore()
   emailCalendarLink.mockReset()
   eventsList.mockReset().mockResolvedValue([])
   eventRsvp.mockReset().mockResolvedValue({})
@@ -207,30 +208,122 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     expect(eventsList).not.toHaveBeenCalled()
   })
 
-  test('RSVP 恒确认卡 (D1): 点 [接受] 先出卡不发请求, 确认后 eventRsvp(accept)', async () => {
+  test('点「接受」立即选中，撤销窗口结束才发给组织者', async () => {
     emailCalendarLink.mockResolvedValue(makeLink())
     renderCard()
-    fireEvent.click(await screen.findByRole('button', { name: '接受' }))
-    expect(screen.getByText('发送 RSVP 回复')).toBeTruthy()
+    const accept = await screen.findByRole('button', { name: '接受' })
+    fireEvent.click(accept)
+    expect(accept.getAttribute('aria-pressed')).toBe('true')
+    expect(useToastStore.getState().items[0].title).toBe('已接受「Q3 规划评审」')
     expect(eventRsvp).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '发送回复' }))
+    flushDeferredCommits()
     await waitFor(() => expect(eventRsvp).toHaveBeenCalledTimes(1))
     expect(eventRsvp.mock.calls[0][0]).toMatchObject({
       icalUid: 'uid-invite-1',
       response: 'accept',
-      recurrenceId: null,
+      scope: 'series',
       source: 'caldav'
     })
   })
 
-  test('in_calendar=false → 三键禁用 + 「尚未同步到日历」, 点了不出确认卡', async () => {
+  const series = (): EmailCalendarLink =>
+    makeLink({ is_recurring: true, event: makeEvent({ rrule: 'FREQ=WEEKLY' }) })
+
+  test('周期会议的邀请：默认只回复卡片上显示的下一场，状态也取那一场的', async () => {
+    const start = new Date(Date.now() + 86_400_000).toISOString()
+    emailCalendarLink.mockResolvedValue(series())
+    eventsList.mockResolvedValue([
+      makeOccurrence({
+        ical_uid: 'uid-invite-1',
+        is_recurrence_instance: true,
+        occurrence_start_iso: start,
+        occurrence_end_iso: new Date(Date.now() + 90_000_000).toISOString(),
+        response_status: 'TENTATIVE'
+      })
+    ])
+    renderCard()
+    const decline = await screen.findByRole('button', { name: '拒绝' })
+    await waitFor(() => expect(decline).toHaveProperty('disabled', false))
+    expect(screen.getByRole('button', { name: '暂定' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(decline)
+    expect(useToastStore.getState().items[0].title).toBe('已拒绝「Q3 规划评审」（仅这一场）')
+    flushDeferredCommits()
+    await waitFor(() => expect(eventRsvp).toHaveBeenCalledTimes(1))
+    expect(eventRsvp.mock.calls[0][0]).toMatchObject({ scope: 'this', recurrenceId: start })
+  })
+
+  test('周期会议找不到下一场：只能回复整个系列，并写明', async () => {
+    emailCalendarLink.mockResolvedValue(series())
+    eventsList.mockResolvedValue([])
+    renderCard()
+    expect(await screen.findByText('回复整个系列')).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: '仅这一场' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '接受' }))
+    flushDeferredCommits()
+    await waitFor(() => expect(eventRsvp).toHaveBeenCalledTimes(1))
+    expect(eventRsvp.mock.calls[0][0]).toMatchObject({ scope: 'series' })
+  })
+
+  test('单独改过的一场的邀请：固定只回复那一场，不给切范围', async () => {
+    const origin = '2026-07-20T02:00:00+00:00'
+    emailCalendarLink.mockResolvedValue(makeLink({ recurrence_id: origin, is_recurring: true }))
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: '接受' }))
+    expect(screen.queryByRole('tab', { name: '整个系列' })).toBeNull()
+    flushDeferredCommits()
+    await waitFor(() => expect(eventRsvp).toHaveBeenCalledTimes(1))
+    expect(eventRsvp.mock.calls[0][0]).toMatchObject({ scope: 'this', recurrenceId: origin })
+  })
+
+  test('单独改过的一场还没找到自己的行：不显示主事件的「已接受」，点「接受」照样发', async () => {
+    const origin = '2026-07-27T02:00:00+00:00'
+    emailCalendarLink.mockResolvedValue(
+      makeLink({
+        recurrence_id: origin,
+        is_recurring: true,
+        event: makeEvent({ rrule: 'FREQ=WEEKLY', response_status: 'ACCEPTED' })
+      })
+    )
+    renderCard()
+    const accept = await screen.findByRole('button', { name: '接受' })
+    expect(accept.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(accept)
+    flushDeferredCommits()
+    await waitFor(() => expect(eventRsvp).toHaveBeenCalledTimes(1))
+    expect(eventRsvp.mock.calls[0][0]).toMatchObject({ scope: 'this', recurrenceId: origin })
+  })
+
+  test('只被邀请了一场、时间又改过：原始起点的时区写法不同也认得出，时间和状态都取这一场的', async () => {
+    emailCalendarLink.mockResolvedValue(
+      makeLink({
+        recurrence_id: '2026-07-20T10:00:00+08:00',
+        event: makeEvent({
+          recurrence_id: '2026-07-20T02:00:00+00:00',
+          dtstart_iso: '2026-07-22T06:00:00+00:00',
+          dtend_iso: '2026-07-22T07:00:00+00:00',
+          response_status: 'ACCEPTED'
+        })
+      })
+    )
+    renderCard()
+    const accept = await screen.findByRole('button', { name: '接受' })
+    expect(accept.getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() =>
+      expect(eventsList).toHaveBeenCalledWith({
+        fromIso: '2026-07-22T06:00:00+00:00',
+        toIso: '2026-07-22T07:00:00+00:00'
+      })
+    )
+  })
+
+  test('in_calendar=false → 三键禁用 + 「尚未同步到日历」, 点了没反应', async () => {
     emailCalendarLink.mockResolvedValue(makeLink({ in_calendar: false, event: null }))
     renderCard()
     const accept = (await screen.findByRole('button', { name: '接受' })) as HTMLButtonElement
     expect(accept.disabled).toBe(true)
     expect(screen.getByText('尚未同步到日历')).toBeTruthy()
     fireEvent.click(accept)
-    expect(screen.queryByText('发送 RSVP 回复')).toBeNull()
+    expect(useToastStore.getState().items).toEqual([])
     expect(eventRsvp).not.toHaveBeenCalled()
   })
 

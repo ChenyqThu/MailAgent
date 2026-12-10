@@ -44,7 +44,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ calendar: { eventUpdate, eventCreate: vi.fn() } })
+  useMailApi: () => ({ calendar: { eventUpdate, eventCreate: vi.fn(), syncTrigger: vi.fn() } })
 }))
 
 // 带 recurrenceId 查的是例外行自己的详情，不带查的是主事件。
@@ -57,20 +57,22 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
   useCalendarNames: () => ({ data: stableNames, isLoading: false })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastSuccess: vi.fn(),
-  toastError: vi.fn()
-}))
-
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
+import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
+import { seriesOverrideKey } from '../../src/shared/components/calendar/lib/pendingWrites'
+import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
+import { __resetToastStore } from '../../src/shared/state/toast'
 
-function renderModal(occurrence: CalendarEventOccurrence): void {
+function renderModal(
+  occurrence: CalendarEventOccurrence,
+  props: Partial<React.ComponentProps<typeof EventFormModal>> = {}
+): void {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } }
   })
   render(
     <QueryClientProvider client={qc}>
-      <EventFormModal open onClose={() => {}} occurrence={occurrence} />
+      <EventFormModal open onClose={() => {}} occurrence={occurrence} {...props} />
     </QueryClientProvider>
   )
 }
@@ -123,6 +125,8 @@ function setTimes(start: string, end: string): void {
 
 afterEach(() => {
   cleanup()
+  __resetToastStore()
+  useCalendarTimeOverrides.getState()._reset()
   eventUpdate.mockReset().mockResolvedValue({})
 })
 
@@ -153,27 +157,27 @@ describe('周期会议编辑「整个系列」', () => {
     expect(opts.isAllDay).toBe(false)
   })
 
-  test('改了日期：「整个系列」不可选并说明原因，「仅此事件」照常可用', async () => {
+  test('改了日期：「整个系列」不可选并说明原因，「仅这一场」照常可用', async () => {
     renderModal(instance())
     setTimes('2026-06-16T09:00', '2026-06-16T10:00')
     fireEvent.click(screen.getByText('保存'))
     const all = await screen.findByRole('button', { name: /整个系列/ })
     expect(all).toHaveProperty('disabled', true)
     expect(screen.getByText(/改了日期/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '仅此事件' }))
+    fireEvent.click(screen.getByRole('button', { name: '仅这一场' }))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(instance().occurrence_start_iso)
   })
 })
 
 describe('单独改过的那一场（例外行）', () => {
-  test('保存时先问范围，「仅此事件」带上它的 recurrence_id', async () => {
+  test('保存时先问范围，「仅这一场」带上它的 recurrence_id', async () => {
     renderModal(exceptionRow())
     setTitle('周会（这一场改地点）')
     fireEvent.click(screen.getByText('保存'))
     expect(await screen.findByText('此修改应用到：')).toBeTruthy()
     expect(eventUpdate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '仅此事件' }))
+    fireEvent.click(screen.getByRole('button', { name: '仅这一场' }))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(exceptionRow().recurrence_id)
   })
@@ -188,5 +192,70 @@ describe('单独改过的那一场（例外行）', () => {
     expect(opts.recurrenceId).toBeUndefined()
     expect(opts.startIso).toBeUndefined()
     expect(opts.endIso).toBeUndefined()
+  })
+})
+
+describe('保存之后、同步回来之前', () => {
+  const overrides = (): ReturnType<typeof useCalendarTimeOverrides.getState>['overrides'] =>
+    useCalendarTimeOverrides.getState().overrides
+
+  test('仅这一场：日历先按新标题和新时间显示这一场', async () => {
+    const onReplaced = vi.fn()
+    renderModal(instance(), { onReplaced })
+    setTitle('周会（改）')
+    setTimes('2026-06-15T10:30', '2026-06-15T11:45')
+    fireEvent.click(screen.getByText('保存'))
+    expect(overrides()).toEqual({})
+    fireEvent.click(await screen.findByRole('button', { name: '仅这一场' }))
+    await waitFor(() =>
+      expect(overrides()[occurrenceKey(instance())]).toMatchObject({
+        summary: '周会（改）',
+        startIso: new Date(2026, 5, 15, 10, 30).toISOString(),
+        endIso: new Date(2026, 5, 15, 11, 45).toISOString(),
+        isAllDay: false
+      })
+    )
+    expect(onReplaced).not.toHaveBeenCalled()
+  })
+
+  test('整个系列只改标题：整个系列先按新标题显示，时间不动', async () => {
+    const onReplaced = vi.fn()
+    renderModal(instance(), { onReplaced })
+    setTitle('周会（改）')
+    fireEvent.click(screen.getByText('保存'))
+    fireEvent.click(await screen.findByRole('button', { name: /整个系列/ }))
+    await waitFor(() =>
+      expect(overrides()).toEqual({ [seriesOverrideKey('uid-weekly')]: { summary: '周会（改）' } })
+    )
+    expect(onReplaced).not.toHaveBeenCalled()
+  })
+
+  test('这一场及以后：拆成新系列，抽屉改跟新系列的第一场', async () => {
+    eventUpdate.mockResolvedValue({ action: 'series_split', new_ical_uid: 'uid-new' })
+    const onReplaced = vi.fn()
+    renderModal(instance(), { onReplaced })
+    setTimes('2026-06-15T10:30', '2026-06-15T11:45')
+    fireEvent.click(screen.getByText('保存'))
+    fireEvent.click(await screen.findByRole('button', { name: '这一场及以后' }))
+    await waitFor(() => expect(onReplaced).toHaveBeenCalledTimes(1))
+    expect(eventUpdate.mock.calls[0][0].splitFuture).toBe(true)
+    expect(onReplaced.mock.calls[0][0]).toMatchObject({
+      ical_uid: 'uid-new',
+      recurrence_id: null,
+      occurrence_start_iso: new Date(2026, 5, 15, 10, 30).toISOString()
+    })
+  })
+
+  test('刚改过、数据还没追上时再编辑：预填新值，请求仍指向原来那一场', async () => {
+    const shown = instance({
+      occurrence_start_iso: new Date(2026, 5, 15, 10, 30).toISOString(),
+      occurrence_end_iso: new Date(2026, 5, 15, 11, 45).toISOString()
+    })
+    renderModal(instance(), { shown })
+    expect(screen.getByLabelText('开始时间')).toHaveProperty('value', '2026-06-15T10:30')
+    fireEvent.click(screen.getByText('保存'))
+    fireEvent.click(await screen.findByRole('button', { name: '仅这一场' }))
+    await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
+    expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(instance().occurrence_start_iso)
   })
 })

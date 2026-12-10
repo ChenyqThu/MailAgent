@@ -3,7 +3,7 @@
 // 挂在 EmailDetail meta 区下方: emailCalendarLink (2.1 ical_uid 数据桥) 命中才
 // 渲染, null(非会议)/加载中/错误全部静默 —— 该反查是前端会议判定唯一来源。
 // 信息架构: 头部 (邀请/已取消 + 周期/本次例外 badge + 当日冲突 chip) → 行区
-// (时间/地点/组织者/与会人 +N 折叠) → 脚部 (RSVP 三键 D1 恒确认卡 + 在日历中查看)。
+// (时间/地点/组织者/与会人 +N 折叠) → 脚部 (RSVP 三键 + 在日历中查看)。
 //
 // method 语义: REQUEST/null=正常邀请; CANCEL=已取消态 (无 RSVP 键);
 // link.recurrence_id 非空 = override 邀请 (标「本次例外」)。
@@ -14,18 +14,16 @@
 // EmailDetail 只是挂载点; cal- 前缀样式与日历面同族, 便于后续与 drawer 收敛。
 
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
   CalendarClock,
   CalendarX2,
-  Check,
   Clock,
   ExternalLink,
   Info,
-  Loader2,
   MapPin,
   User,
   Users
@@ -36,13 +34,12 @@ import { calendarCapabilities } from './lib/capabilities'
 const caps = calendarCapabilities()
 import { pad } from './lib/format'
 import { canRsvpFor, normalizeEmail } from './lib/rsvp'
-import { RsvpConfirmDialog } from './RsvpConfirmDialog'
+import { occurrenceOriginIso } from './lib/occurrence-key'
+import { RsvpButtons } from './RsvpButtons'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
-import type { EmailCalendarLink, RsvpResponse } from '@shared/api/types'
+import type { EmailCalendarLink } from '@shared/api/types'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
 
 interface Props {
@@ -53,6 +50,13 @@ interface OccWindow {
   startIso: string
   endIso: string
   isAllDay: boolean
+}
+
+/** event 行就是邀请指向的那一场 (而不是系列主事件)。邮件里的 RECURRENCE-ID 带发件方时区,
+ *  日历行可能是 UTC, 按时刻比较。 */
+function isInvitedOccurrence(link: EmailCalendarLink): boolean {
+  const own = link.event?.recurrence_id
+  return !!own && !!link.recurrence_id && Date.parse(own) === Date.parse(link.recurrence_id)
 }
 
 /** 邀请指向的 occurrence 起止窗。override 邀请 (link.recurrence_id 非空):
@@ -68,7 +72,7 @@ function deriveOccWindow(link: EmailCalendarLink): OccWindow | null {
   const ev = link.event
   if (!ev?.dtstart_iso || !ev.dtend_iso) return null
   const base = { startIso: ev.dtstart_iso, endIso: ev.dtend_iso, isAllDay: ev.is_all_day }
-  if (!link.recurrence_id || ev.recurrence_id === link.recurrence_id) return base
+  if (!link.recurrence_id || isInvitedOccurrence(link)) return base
   const target = Date.parse(link.recurrence_id)
   const dur = Date.parse(ev.dtend_iso) - Date.parse(ev.dtstart_iso)
   if (!Number.isFinite(target) || !Number.isFinite(dur)) return base
@@ -110,7 +114,6 @@ function formatInviteRange(
 export function MeetingInviteCard({ internalId }: Props): React.ReactElement | null {
   const { t } = useTranslation()
   const mailApi = useMailApi()
-  const qc = useQueryClient()
   const navigate = useNavigate()
 
   // 会议判定 + 卡片数据 — null(非会议)/error 都不渲染 (retry:false 免非会议
@@ -198,57 +201,39 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
     ).length
   }, [conflictQ.data, link, occWindow])
 
-  // RSVP — 与 drawer rsvpMut 同款: DavMail SMTP iTIP REPLY → organizer。
-  // toast/确认卡文案复用 calendar.drawer.rsvp.* 单源, 保证双入口逐字一致。
-  const rsvpMut = useMutation({
-    mutationFn: (response: RsvpResponse) => {
-      if (!link) throw new Error('no meeting link')
-      return mailApi.calendar.eventRsvp({
-        icalUid: link.ical_uid,
-        response,
-        recurrenceId: link.recurrence_id,
-        source: narrowCalendarSource(event?.source)
-      })
-    },
-    onSuccess: (_d, response) => {
-      const toastMap: Record<RsvpResponse, string> = {
-        accept: t('calendar.drawer.rsvp.toastAccepted', 'RSVP 已接受 已发送给组织者'),
-        tentative: t('calendar.drawer.rsvp.toastTentative', 'RSVP 暂定 已发送给组织者'),
-        decline: t('calendar.drawer.rsvp.toastDeclined', 'RSVP 已拒绝 已发送给组织者')
-      }
-      toastSuccess(toastMap[response])
-      void qc.invalidateQueries({ queryKey: qk.calendar.events() })
-      void qc.invalidateQueries({ queryKey: qk.calendar.event() })
-      void qc.invalidateQueries({ queryKey: qk.calendar.emailLink(internalId) })
-    },
-    onError: (err: unknown, response) => {
-      const e = err as Error
-      toastError(
-        t('calendar.drawer.rsvp.toastErr', '发送 RSVP ({response}) 失败', { response }),
-        e.message || t('calendar.toolbar.syncTipUnknownErr', '未知错误')
-      )
-    }
-  })
-
-  // 收尾批 (Lane G) — RSVP 确认卡 (D1 拍板恒确认) 收敛进 RsvpConfirmDialog
-  // 共享组件 (与 EventDetailDrawer 同款), 此处只留开合状态接线。
-  const [pendingRsvp, setPendingRsvp] = useState<RsvpResponse | null>(null)
-  const [rsvpDialogOpen, setRsvpDialogOpen] = useState(false)
-
   if (!link) return null
 
-  const myResp = (event?.response_status || '').toUpperCase()
   // task 07-15 问题2 — event 行在库时按 organizer 门控 RSVP 区渲染 (canRsvpFor
   // 单源): 空 organizer / organizer=自己 → 整个三键区不渲染 (点击必失败)。
   // event=null (尚未同步到日历) 时 organizer 未知, 保留原禁用三键 + 提示。
   const rsvpEligible = !event || canRsvpFor(event.organizer, userEmail)
-  const canRsvp = link.in_calendar && !!event
+  // 周期会议的邀请默认只回复下一场 (卡片上显示的就是它的时间); 找不到下一场时不知道该回复
+  // 哪一场, 只能回复整个系列。单场例外的邀请只回复那一场。
+  const occurrenceIso = link.recurrence_id ?? (nextOcc ? occurrenceOriginIso(nextOcc) : null)
+  const rsvpScope = link.recurrence_id
+    ? 'this'
+    : seriesInvite
+      ? nextOcc
+        ? 'choose'
+        : 'series'
+      : null
+  const canRsvp = link.in_calendar && !!event && !(seriesInvite && nextOccQ.isPending)
+  // event 恒是主事件那一行, 单场的回复状态要从日程窗口里找。
+  const thisOcc =
+    nextOcc ??
+    (link.recurrence_id
+      ? conflictQ.data?.find(
+          (o) =>
+            o.ical_uid === link.ical_uid &&
+            Date.parse(occurrenceOriginIso(o)) === Date.parse(link.recurrence_id!)
+        )
+      : undefined)
+  // 例外场次找不到自己那一行时 (改到了别的时间、还没同步到) 状态未知, 不能拿主事件的顶替:
+  // 主事件已接受的话, 「接受」会显示成已选中, 点了也不发。
+  const eventApplies = !link.recurrence_id || isInvitedOccurrence(link)
+  const serverStatus =
+    thisOcc?.response_status ?? (eventApplies ? event?.response_status : undefined) ?? ''
   const attNames = (event?.attendees ?? []).map((a) => a.name || a.email).filter(Boolean)
-
-  const handleRsvp = (response: RsvpResponse): void => {
-    setPendingRsvp(response)
-    setRsvpDialogOpen(true)
-  }
 
   // 「在日历中查看」— 应用内导航到日历面 (F13 教训: 禁 <a href> 真导航)。
   // 定位深度: pending focus (日期+uid) 写入 calendar-focus store, Layout 读侧
@@ -350,56 +335,23 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
               task 07-15 — 叠加 rsvpEligible (空/自身 organizer 不渲染三键) */}
           {!isCancelled && caps.rsvp && rsvpEligible && (
             <>
-              <div className="cal-invite-rsvp">
-                <button
-                  type="button"
-                  className={cn('btn-rsvp', myResp === 'ACCEPTED' && 'sel')}
-                  disabled={!canRsvp || rsvpMut.isPending}
-                  onClick={() => handleRsvp('accept')}
-                  title={t(
-                    'calendar.drawer.rsvp.acceptTitle',
-                    '接受邀请 — 发 iTIP REPLY (PARTSTAT=ACCEPTED) 给组织者'
-                  )}
-                >
-                  {rsvpMut.isPending && rsvpMut.variables === 'accept' ? (
-                    <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-                  ) : (
-                    <Check size={13} strokeWidth={2} />
-                  )}
-                  {t('calendar.drawer.rsvp.accept', '接受')}
-                </button>
-                <button
-                  type="button"
-                  className={cn('btn-rsvp', myResp === 'TENTATIVE' && 'sel')}
-                  disabled={!canRsvp || rsvpMut.isPending}
-                  onClick={() => handleRsvp('tentative')}
-                  title={t(
-                    'calendar.drawer.rsvp.tentativeTitle',
-                    '暂定 — 发 iTIP REPLY (PARTSTAT=TENTATIVE) 给组织者'
-                  )}
-                >
-                  {rsvpMut.isPending && rsvpMut.variables === 'tentative' && (
-                    <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-                  )}
-                  {t('calendar.drawer.rsvp.tentative', '暂定')}
-                </button>
-                <button
-                  type="button"
-                  className={cn('btn-rsvp', myResp === 'DECLINED' && 'sel')}
-                  disabled={!canRsvp || rsvpMut.isPending}
-                  onClick={() => handleRsvp('decline')}
-                  title={t(
-                    'calendar.drawer.rsvp.declineTitle',
-                    '拒绝邀请 — 发 iTIP REPLY (PARTSTAT=DECLINED) 给组织者'
-                  )}
-                >
-                  {rsvpMut.isPending && rsvpMut.variables === 'decline' && (
-                    <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-                  )}
-                  {t('calendar.drawer.rsvp.decline', '拒绝')}
-                </button>
-              </div>
-              {!canRsvp && (
+              <RsvpButtons
+                uid={link.ical_uid}
+                title={event?.summary ?? ''}
+                source={narrowCalendarSource(event?.source)}
+                originIso={occurrenceIso}
+                serverStatus={serverStatus}
+                scope={rsvpScope}
+                disabled={!canRsvp}
+                rowClassName="cal-invite-rsvp"
+              />
+              {rsvpScope === 'series' && canRsvp && (
+                <span className="cal-invite-note">
+                  <Info size={11} strokeWidth={2} />
+                  {t('calendar.drawer.rsvp.labelSeries', '回复整个系列')}
+                </span>
+              )}
+              {!(link.in_calendar && event) && (
                 <span className="cal-invite-note">
                   <Info size={11} strokeWidth={2} />
                   {t('calendar.invite.notInCalendar', '尚未同步到日历')}
@@ -418,24 +370,6 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
           </button>
         </div>
       </section>
-
-      {/* 收尾批 (Lane G) — RSVP 确认卡, 收敛进 RsvpConfirmDialog 共享组件
-          (与 EventDetailDrawer 同款). titleId 保持原 "cal-invite-rsvp-confirm-title"
-          不变. */}
-      <RsvpConfirmDialog
-        open={rsvpDialogOpen}
-        pendingResponse={pendingRsvp}
-        eventSummary={event?.summary}
-        organizer={normalizeEmail(event?.organizer) || null}
-        onCancel={() => setRsvpDialogOpen(false)}
-        onConfirm={() => {
-          if (!pendingRsvp) return
-          setRsvpDialogOpen(false)
-          rsvpMut.mutate(pendingRsvp)
-        }}
-        confirmPending={rsvpMut.isPending}
-        titleId="cal-invite-rsvp-confirm-title"
-      />
     </>
   )
 }

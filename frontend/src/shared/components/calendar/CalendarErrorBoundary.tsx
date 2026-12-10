@@ -11,6 +11,8 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 import i18n from 'i18next'
 import { AlertCircle, RefreshCw } from 'lucide-react'
 
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+
 // F22 — ErrorBoundary 是 class component, hooks (useTranslation) 不可用.
 // 走 i18next module-level singleton ``i18n.t(...)`` 拿翻译, 第二参 fallback
 // 保护 key 漏不破.
@@ -23,16 +25,16 @@ interface Props {
 
 interface State {
   hasError: boolean
-  errorMessage: string | null
+  details: string
 }
 
 export class CalendarErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, errorMessage: null }
+  state: State = { hasError: false, details: '' }
 
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
-      errorMessage: (error && error.message) || String(error)
+      details: error?.stack || String(error)
     }
   }
 
@@ -45,12 +47,11 @@ export class CalendarErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = (): void => {
-    this.setState({ hasError: false, errorMessage: null })
+    this.setState({ hasError: false, details: '' })
   }
 
   render(): ReactNode {
     if (this.state.hasError) {
-      const msg = this.state.errorMessage
       return (
         <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
           <div className="w-12 h-12 rounded-full bg-coral/15 flex items-center justify-center">
@@ -61,22 +62,17 @@ export class CalendarErrorBoundary extends Component<Props, State> {
               view: this.props.viewName
             })}
           </div>
-          {msg && (
-            <div className="text-meta font-mono text-ink-fg-2 max-w-md break-words">
-              {msg.slice(0, 200)}
-              {msg.length > 200 ? '…' : ''}
-            </div>
-          )}
           <div className="text-meta text-ink-fg-3">
             {i18n.t(
               'calendar.errorBoundary.hint',
-              '切换视图或点 [重试] 重新加载. 详情见 DevTools console.'
+              '这个视图出错了。点「重试」重新加载，或先切换到其他视图。'
             )}
           </div>
           <button type="button" className="today-btn mt-2" onClick={this.handleReset}>
             <RefreshCw size={13} strokeWidth={2} />
             {i18n.t('calendar.errorBoundary.retry', '重试')}
           </button>
+          <CopyDetailsButton details={this.state.details} />
         </div>
       )
     }

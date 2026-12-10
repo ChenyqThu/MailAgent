@@ -8,8 +8,8 @@
 // userEmail 走 mailApi.settings.get().userEmail (跟 Sidebar 同款 query
 // key='settings').  normalize = lowercase + strip "mailto:" 跟 organizer 比.
 //
-// Phase 2.5 §11.2 — 删除流程改 undo toast: 关 drawer + pushCalendarUndo,
-// 撤销窗口内点 [撤销] 取消, 否则真发 CalDAV DELETE. 不再 window.confirm.
+// Phase 2.5 §11.2 — 删除走撤销提示 (hooks/useEventDelete), 不再 window.confirm;
+// 周期会议先选范围. 回复邀请同样是「立即生效, 窗口结束才发送」(RsvpButtons).
 //
 // task 08-27 P4d — 三源分形态: 本组件是**共用外壳**, 下面这一整套 (RSVP / 编辑 /
 // 删除撤销 / 关联邮件) 是 mail 源专属; matter / agent 两源在日历上是投影, 走
@@ -25,7 +25,6 @@ import {
   Check,
   Crown,
   ExternalLink,
-  Loader2,
   Lock,
   Mail,
   MapPin,
@@ -37,21 +36,25 @@ import {
   Video,
   X
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import { EventFormModal } from './EventFormModal'
-import { RsvpConfirmDialog } from './RsvpConfirmDialog'
+import { RecurrenceScopeDialog } from './RecurrenceScopeDialog'
+import { RsvpButtons } from './RsvpButtons'
 import { calendarCapabilities } from './lib/capabilities'
 import { candidateFromOccurrence, conflictsFor, type ConflictCandidate } from './lib/conflict'
-import { canRsvpFor, normalizeEmail } from './lib/rsvp'
+import { canRsvpFor } from './lib/rsvp'
 
 const caps = calendarCapabilities()
 import { extractMeetingLink, MEETING_PROVIDER_LABEL, openMeetingLink } from './lib/meeting-link'
-import { CALENDAR_EVENTS_KEY, useCalendarEvent } from './hooks/useCalendarEvents'
+import { useCalendarEvent } from './hooks/useCalendarEvents'
+import { useEventDelete } from './hooks/useEventDelete'
+import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
+import { displayOccurrence, type RecurrenceScope } from './lib/pendingWrites'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useActiveEmail } from '@shared/state/active-email'
 import { startChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
@@ -60,8 +63,7 @@ import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import type {
   CalendarEventAttendee,
   CalendarEventOccurrence,
-  EventSourceEmail,
-  RsvpResponse
+  EventSourceEmail
 } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
@@ -72,8 +74,9 @@ import { pad, shortTime } from './lib/format'
 import { AgendaProjectionDetail } from './detail/AgendaProjectionDetail'
 import { MetaRow } from './detail/MetaRow'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
-import { CALENDAR_UNDO_MS, pushCalendarUndo } from '@shared/state/calendar-undo'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { useCalendarReplies } from '@shared/state/calendar-replies'
+import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
+import { CALENDAR_UNDO_MS } from '@shared/state/calendar-undo'
 
 // 与会者头像 — mockup 同色, 6 色循环按 index. 数据驱动的头像底色循环表，本就该以
 // hex 字面量定义（非 UI token 滥用），规则豁免。
@@ -87,6 +90,8 @@ interface Props {
   /** F5 — 撤销删除时 reopen drawer (传 setActive(target) 复活选中事件).
    *  可选, 不传则撤销只显示 toast 不 reopen. */
   onReopen?: (occ: CalendarEventOccurrence) => void
+  /** 保存之后换了身份的场次 (整个系列改了时间, 或从这一场起拆成新系列)。 */
+  onReplaced?: (occ: CalendarEventOccurrence) => void
 }
 
 // F32 — pad 抽到 ./lib/format
@@ -170,22 +175,34 @@ function AttRow({
   )
 }
 
-export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): React.ReactElement {
+export function EventDetailDrawer({
+  occurrence: target,
+  onClose,
+  onReopen,
+  onReplaced
+}: Props): React.ReactElement {
   const { t } = useTranslation()
   // P4d — 投影条目 (matter / agent)。与 occurrence 是两个槽位, 同时有值时投影在前。
   const projection = useAgendaDetail((s) => s.entry)
+  // `target` 是服务端那一行, 删除、编辑、回复按它定位; `occurrence` 是现在该显示的样子
+  // (刚改过的时间、标题和回复状态, 本地数据几十秒后才追上)。
+  const overrides = useCalendarTimeOverrides((s) => s.overrides)
+  const replies = useCalendarReplies((s) => s.replies)
+  const occurrence = useMemo(
+    () => (target ? displayOccurrence(target, overrides, replies) : null),
+    [target, overrides, replies]
+  )
   const open = occurrence !== null || projection !== null
-  const opts = occurrence
+  const opts = target
     ? {
-        icalUid: occurrence.ical_uid,
-        recurrenceId: occurrence.recurrence_id,
-        source: narrowCalendarSource(occurrence.source)
+        icalUid: target.ical_uid,
+        recurrenceId: target.recurrence_id,
+        source: narrowCalendarSource(target.source)
       }
     : null
   const { data: detail, isLoading } = useCalendarEvent(opts)
 
   const mailApi = useMailApi()
-  const qc = useQueryClient()
   const navigate = useNavigate()
 
   // Phase 2.5 §11.6 — userEmail 用于判 isOwner. 跟 Sidebar 同 query key,
@@ -219,10 +236,11 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
   // 判据单源 lib/conflict.ts, 与日/周事件块、议程行同一把尺子。
   // 🔴 这里查的是真日历事件, **不吃**二级栏的日历勾选 —— 勾掉某个日历是「不想看」,
   // 不是「那场会不存在了」, 详情页不该跟着把已经存在的冲突藏起来。
-  const selfCandidate = useMemo(
-    () => (occurrence ? candidateFromOccurrence(occurrence) : null),
-    [occurrence]
-  )
+  const selfCandidate = useMemo(() => {
+    const self = occurrence ? candidateFromOccurrence(occurrence) : null
+    // id 取服务端那一行的, 刚改过时间的会才不会跟自己的旧时间「冲突」。
+    return self && target ? { ...self, id: occurrenceKey(target) } : null
+  }, [occurrence, target])
   const conflictQ = useQuery({
     queryKey: qk.calendar.inviteConflicts(
       occurrence?.occurrence_start_iso ?? '',
@@ -261,100 +279,32 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
     void navigate({ to: '/', search: { view } })
   }
 
-  // Phase 2.1 — RSVP mutation. 走 mailApi.calendar.eventRsvp → DavMail SMTP
-  // submission → Outlook Calendar Assistant 异步更新 organizer 端 PARTSTAT.
-  const rsvpMut = useMutation({
-    mutationFn: (response: RsvpResponse) => {
-      if (!occurrence) throw new Error('no occurrence selected')
-      return mailApi.calendar.eventRsvp({
-        icalUid: occurrence.ical_uid,
-        response,
-        recurrenceId: occurrence.recurrence_id,
-        source: narrowCalendarSource(occurrence.source)
-      })
-    },
-    onSuccess: (_d, response) => {
-      const toastMap: Record<RsvpResponse, string> = {
-        accept: t('calendar.drawer.rsvp.toastAccepted', 'RSVP 已接受 已发送给组织者'),
-        tentative: t('calendar.drawer.rsvp.toastTentative', 'RSVP 暂定 已发送给组织者'),
-        decline: t('calendar.drawer.rsvp.toastDeclined', 'RSVP 已拒绝 已发送给组织者')
-      }
-      toastSuccess(toastMap[response])
-      void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
-      void qc.invalidateQueries({ queryKey: qk.calendar.event() })
-    },
-    onError: (err: unknown, response) => {
-      const e = err as Error
-      toastError(
-        t('calendar.drawer.rsvp.toastErr', '发送 RSVP ({response}) 失败', { response }),
-        e.message || t('calendar.toolbar.syncTipUnknownErr', '未知错误')
-      )
-    }
-  })
+  // 打开编辑时冻结编辑目标: 后台重拉会换掉 occurrence 的引用, 表单跟着重置会丢掉正在改的内容。
+  const [editTarget, setEditTarget] = useState<{
+    target: CalendarEventOccurrence
+    shown: CalendarEventOccurrence
+  } | null>(null)
+  const closeEdit = useCallback(() => setEditTarget(null), [])
 
-  // 阶段1·1.5 (F16/D1 拍板) — RSVP 确认卡替代原生 window.confirm (照 EventFormModal
-  // scope-dialog 模式). 开合由 rsvpDialogOpen 驱动; pendingRsvp 关卡后保留, 让退场
-  // 动画期间卡内容不塌. 卡片本体 (useExitAnimation + Esc capture) 收敛进
-  // RsvpConfirmDialog 共享组件, 此处只留状态接线.
-  const [pendingRsvp, setPendingRsvp] = useState<RsvpResponse | null>(null)
-  const [rsvpDialogOpen, setRsvpDialogOpen] = useState(false)
+  // keepPreviousData: 刚切过来时 detail 可能还是上一个日程的, UID 对不上的不算数。
+  const ownDetail = detail && detail.ical_uid === target?.ical_uid ? detail : null
+  const isSeries = !!target && (isSeriesMember(target) || !!ownDetail?.rrule)
+  // 列表数据还没到时点开的条目是临时拼的 (agendaLayout.resolveMailOccurrence, status 为空),
+  // 看不出是不是周期会议: 等详情回来; 详情也读不到就照样问范围 (后端对单次日程忽略范围)。
+  const seriesUnknown = !!target && !isSeries && !target.status && !ownDetail
+  const deletePending = seriesUnknown && (isLoading || !!detail)
 
-  const handleRsvp = (response: RsvpResponse): void => {
-    if (!occurrence) return
-    setPendingRsvp(response)
-    setRsvpDialogOpen(true)
-  }
+  const deleteEvent = useEventDelete()
+  const [deleteScopeOpen, setDeleteScopeOpen] = useState(false)
+  const closeDeleteScope = useCallback(() => setDeleteScopeOpen(false), [])
+  if (deleteScopeOpen && !target) setDeleteScopeOpen(false)
 
-  // Phase 2.5 §11.2 — 删除流程: 关 drawer + pushCalendarUndo,
-  // 撤销窗口结束才真发 CalDAV DELETE. 不再 window.confirm.
-  const [editModalOpen, setEditModalOpen] = useState(false)
-  const deleteMut = useMutation({
-    mutationFn: (icalUid: string) => mailApi.calendar.eventDelete({ icalUid }),
-    onSuccess: () => {
-      // 撤销提示已经说过「已删除」, 这里只 invalidate
-      void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
-      void qc.invalidateQueries({ queryKey: qk.calendar.event() })
-    },
-    onError: (err: unknown) => {
-      const e = err as Error
-      toastError(
-        t('calendar.undo.deleteFailed', '删除事件失败'),
-        e.message || t('calendar.toolbar.syncTipUnknownErr', '未知错误')
-      )
-    }
-  })
-
-  // 删除按 UID 删整个日历资源：周期会议的任意一场（含单独改过的例外场次）都会连同整个系列
-  // 一起删掉，按钮和撤销提示必须照实说「整个系列」。
-  const isSeriesMember = Boolean(
-    occurrence?.is_recurrence_instance || occurrence?.recurrence_id || detail?.rrule
-  )
-
-  const handleDelete = (): void => {
-    if (!occurrence) return
-    // capture 当前 occurrence 到 closure, 避免后续 drawer 重选别的事件错改 UID
-    const target = occurrence
-    const summaryShort = (target.summary || t('calendar.shared.untitled', '未命名事件')).slice(
-      0,
-      30
-    )
+  const handleDelete = (scope: RecurrenceScope | null): void => {
+    if (!target) return
+    setDeleteScopeOpen(false)
     onClose()
-    pushCalendarUndo({
-      title: isSeriesMember
-        ? t('calendar.undo.deletedSeries', '已删除整个系列「{title}」', { title: summaryShort })
-        : t('calendar.undo.deleted', '已删除「{title}」', { title: summaryShort }),
-      subtitle: t('calendar.undo.deletedSubtitle', '{seconds} 秒后从 Exchange 日历删除', {
-        seconds: CALENDAR_UNDO_MS / 1000
-      }),
-      onCommit: () => deleteMut.mutate(target.ical_uid),
-      onUndo: () => {
-        // F5 — drawer 已挂在 Layout 层 (单 mount), reopen 走 onReopen
-        // callback 让 Layout setActive(target) 复活选中. 未传 onReopen
-        // (CLI / 测试) 时降级仅 toast.
-        if (onReopen) onReopen(target)
-        toastSuccess(t('calendar.undo.restored', '已撤销删除'))
-      }
-    })
+    // F5 — drawer 挂在 Layout 层 (单 mount), 撤销后由 Layout 复活选中。
+    deleteEvent(target, scope, () => onReopen?.(target))
   }
 
   // 阶段2·2.5 — Join: url/location/description 按序提取 Teams/Zoom/Meet 链接.
@@ -387,7 +337,7 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
   //
   // 🔴 判据是「换了」不是「非空」: 挂载时两边都可能已有值 (先点了一封会再点事项截止, 或
   // 抽屉重挂时 active 还是旧的), 按非空清会把刚打开的投影当场关掉。
-  const occKey = occurrence ? `${occurrence.ical_uid}|${occurrence.occurrence_start_iso}` : null
+  const occKey = target ? `${target.ical_uid}|${target.occurrence_start_iso}` : null
   const prevOccKey = useRef(occKey)
   useEffect(() => {
     if (occKey !== null && occKey !== prevOccKey.current) useAgendaDetail.getState().close()
@@ -695,11 +645,10 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
                       <button
                         type="button"
                         className="btn-op edit"
-                        onClick={() => setEditModalOpen(true)}
-                        title={t(
-                          'calendar.drawer.ops.editTitle',
-                          '编辑事件 — 通过 CalDAV PUT 改 Exchange 端'
-                        )}
+                        onClick={() => {
+                          if (target) setEditTarget({ target, shown: occurrence })
+                        }}
+                        title={t('calendar.drawer.ops.editTitle', '编辑这个日程')}
                       >
                         <Pencil size={13} strokeWidth={2} />
                         {t('calendar.drawer.ops.edit', '编辑')}
@@ -707,12 +656,15 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
                       <button
                         type="button"
                         className="btn-op delete"
-                        onClick={handleDelete}
+                        disabled={deletePending}
+                        onClick={() =>
+                          isSeries || seriesUnknown ? setDeleteScopeOpen(true) : handleDelete(null)
+                        }
                         title={
-                          isSeriesMember
+                          isSeries
                             ? t(
-                                'calendar.drawer.ops.deleteSeriesTitle',
-                                '删除这个周期会议的所有场次，{seconds} 秒内可撤销',
+                                'calendar.drawer.ops.deleteScopedTitle',
+                                '先选删除哪些场次，删除后 {seconds} 秒内可撤销',
                                 { seconds: CALENDAR_UNDO_MS / 1000 }
                               )
                             : t(
@@ -723,8 +675,8 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
                         }
                       >
                         <Trash2 size={13} strokeWidth={2} />
-                        {isSeriesMember
-                          ? t('calendar.drawer.ops.deleteSeries', '删除整个系列')
+                        {isSeries
+                          ? t('calendar.drawer.ops.deleteScoped', '删除…')
                           : t('calendar.drawer.ops.delete', '删除')}
                       </button>
                     </div>
@@ -739,54 +691,16 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
                           ? ' ' + t('calendar.drawer.rsvp.labelPending', '· 待回复')
                           : ''}
                       </div>
-                      <div className="rsvp-row">
-                        <button
-                          type="button"
-                          className={cn('btn-rsvp', myResp === 'ACCEPTED' && 'sel')}
-                          disabled={rsvpMut.isPending}
-                          onClick={() => handleRsvp('accept')}
-                          title={t(
-                            'calendar.drawer.rsvp.acceptTitle',
-                            '接受邀请 — 发 iTIP REPLY (PARTSTAT=ACCEPTED) 给组织者'
-                          )}
-                        >
-                          {rsvpMut.isPending && rsvpMut.variables === 'accept' ? (
-                            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-                          ) : (
-                            <Check size={13} strokeWidth={2} />
-                          )}
-                          {t('calendar.drawer.rsvp.accept', '接受')}
-                        </button>
-                        <button
-                          type="button"
-                          className={cn('btn-rsvp', myResp === 'TENTATIVE' && 'sel')}
-                          disabled={rsvpMut.isPending}
-                          onClick={() => handleRsvp('tentative')}
-                          title={t(
-                            'calendar.drawer.rsvp.tentativeTitle',
-                            '暂定 — 发 iTIP REPLY (PARTSTAT=TENTATIVE) 给组织者'
-                          )}
-                        >
-                          {rsvpMut.isPending && rsvpMut.variables === 'tentative' && (
-                            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-                          )}
-                          {t('calendar.drawer.rsvp.tentative', '暂定')}
-                        </button>
-                        <button
-                          type="button"
-                          className={cn('btn-rsvp', myResp === 'DECLINED' && 'sel')}
-                          disabled={rsvpMut.isPending}
-                          onClick={() => handleRsvp('decline')}
-                          title={t(
-                            'calendar.drawer.rsvp.declineTitle',
-                            '拒绝邀请 — 发 iTIP REPLY (PARTSTAT=DECLINED) 给组织者'
-                          )}
-                        >
-                          {rsvpMut.isPending && rsvpMut.variables === 'decline' && (
-                            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-                          )}
-                          {t('calendar.drawer.rsvp.decline', '拒绝')}
-                        </button>
+                      <div className="flex flex-col gap-2">
+                        <RsvpButtons
+                          uid={occurrence.ical_uid}
+                          title={occurrence.summary}
+                          source={narrowCalendarSource(occurrence.source)}
+                          originIso={isSeries && target ? occurrenceOriginIso(target) : null}
+                          serverStatus={target?.response_status ?? ''}
+                          scope={isSeries ? 'choose' : null}
+                          rowClassName="rsvp-row"
+                        />
                       </div>
                       <div className="owner-ops-row secondary">
                         <button
@@ -829,27 +743,18 @@ export function EventDetailDrawer({ occurrence, onClose, onReopen }: Props): Rea
 
       {/* Phase 2.3 — edit modal (occurrence 预填 = edit 语义) */}
       <EventFormModal
-        open={editModalOpen}
-        onClose={() => setEditModalOpen(false)}
-        occurrence={editModalOpen ? occurrence : null}
+        open={editTarget !== null}
+        onClose={closeEdit}
+        occurrence={editTarget?.target ?? null}
+        shown={editTarget?.shown}
+        onReplaced={onReplaced}
       />
 
-      {/* 阶段1·1.5 (F16/D1) — RSVP 确认卡, 收敛进 RsvpConfirmDialog 共享组件
-          (与 MeetingInviteCard 同款). titleId 保持 e2e (calendar-roundtrip.spec.ts)
-          依赖的 "cal-rsvp-confirm-title" 不变. */}
-      <RsvpConfirmDialog
-        open={rsvpDialogOpen}
-        pendingResponse={pendingRsvp}
-        eventSummary={occurrence?.summary}
-        organizer={normalizeEmail(occurrence?.organizer) || null}
-        onCancel={() => setRsvpDialogOpen(false)}
-        onConfirm={() => {
-          if (!pendingRsvp) return
-          setRsvpDialogOpen(false)
-          rsvpMut.mutate(pendingRsvp)
-        }}
-        confirmPending={rsvpMut.isPending}
-        titleId="cal-rsvp-confirm-title"
+      <RecurrenceScopeDialog
+        open={deleteScopeOpen}
+        body={t('calendar.recurrenceScope.deleteBody', '删除哪些场次？')}
+        onSelect={handleDelete}
+        onCancel={closeDeleteScope}
       />
     </>
   )

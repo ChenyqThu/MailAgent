@@ -43,7 +43,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
-    calendar: { eventCreate, eventUpdate },
+    calendar: { eventCreate, eventUpdate, syncTrigger: vi.fn() },
     email: { contactSuggest }
   })
 }))
@@ -58,8 +58,6 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
   useCalendarEvent: () => ({ data: stableDetail, isLoading: false }),
   useCalendarNames: () => ({ data: stableNames, isLoading: false })
 }))
-
-vi.mock('@shared/state/toast', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
 
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
 

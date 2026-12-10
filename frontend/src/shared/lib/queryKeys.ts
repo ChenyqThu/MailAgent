@@ -122,6 +122,7 @@ export const qk = {
     // 阶段 2.2 — 邮件详情邀请卡片: emailCalendarLink 反查 + 邀请窗口冲突查询。
     // inviteConflicts 挂在 'events' 前缀下, 日历写后/同步后的 events 族
     // invalidate 顺带刷新冲突 chip。
+    emailLinks: () => ['calendar', 'email-link'] as const,
     emailLink: (internalId: number) => ['calendar', 'email-link', internalId] as const,
     inviteConflicts: (fromIso: string, toIso: string) =>
       ['calendar', 'events', 'invite-conflict', fromIso, toIso] as const,

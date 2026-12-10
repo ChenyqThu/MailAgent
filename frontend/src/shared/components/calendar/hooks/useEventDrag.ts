@@ -50,6 +50,8 @@ export interface EventDragApi {
   offsetPx: number
   /** 预览: 块高增量 px (resize 模式)。 */
   heightDeltaPx: number
+  /** 预览: 现在松手会落在的起止时刻; 没在拖时为 null。 */
+  previewRange: { startMs: number; endMs: number } | null
   startDrag: (e: React.PointerEvent, mode: DragMode) => void
   /** 真拖拽刚结束时吞掉紧随的 click。读一次即复位。 */
   consumeClickSuppression: () => boolean
@@ -216,6 +218,7 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
     isDragging: preview !== null,
     offsetPx,
     heightDeltaPx,
+    previewRange: preview?.result ?? null,
     startDrag,
     consumeClickSuppression
   }

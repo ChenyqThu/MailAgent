@@ -28,7 +28,7 @@
       "viewInCalendar": "View in calendar"
     },
     "syncTriggered": "Calendar sync triggered",
-    "syncTriggerFail": "Calendar sync failed",
+    "syncTriggerFail": "Calendar sync didn't finish: {cause}",
     "replay": "Replay",
     "replayOk": "Email #{id} replayed",
     "replayFail": "Email #{id} replay failed",
@@ -64,6 +64,7 @@
       "untitled": "Untitled event",
       "allDay": "All day",
       "loading": "Loading…",
+      "syncing": "Syncing",
       "cancel": "Cancel",
       "close": "Close (Esc)",
       "closeAria": "Close",
@@ -86,7 +87,6 @@
       "newTitle": "New event — write directly to Exchange (CalDAV PUT)",
       "syncBtn": "Sync",
       "syncTitle": "Force sync (⌘R) · Background worker auto-syncs every 60s; this triggers an immediate full fetch",
-      "syncTipUnknownErr": "Unknown error",
       "range": {
         "agenda": "Next 14 days",
         "recurring": "All recurring events"
@@ -200,29 +200,27 @@
       "ops": {
         "edit": "Edit",
         "delete": "Delete",
-        "deleteSeries": "Delete series",
-        "editTitle": "Edit event — updates Exchange via CalDAV PUT",
+        "deleteScoped": "Delete…",
+        "editTitle": "Edit this event",
         "deleteTitle": "Delete this event. You can undo for {seconds} seconds.",
-        "deleteSeriesTitle": "Delete every occurrence of this recurring meeting. You can undo for {seconds} seconds.",
+        "deleteScopedTitle": "Choose which occurrences to delete. You can undo for {seconds} seconds.",
         "ownerOnly": "Only the organizer can modify"
       },
       "rsvp": {
         "label": "My response",
+        "labelSeries": "Reply to the whole series",
         "labelPending": "· Needs action",
+        "scopeAria": "Reply applies to",
         "accept": "Accept",
         "tentative": "Tentative",
         "decline": "Decline",
-        "acceptTitle": "Accept — sends iTIP REPLY (PARTSTAT=ACCEPTED) to organizer",
-        "tentativeTitle": "Tentative — sends iTIP REPLY (PARTSTAT=TENTATIVE) to organizer",
-        "declineTitle": "Decline — sends iTIP REPLY (PARTSTAT=DECLINED) to organizer",
-        "toastAccepted": "RSVP Accepted sent to organizer",
-        "toastTentative": "RSVP Tentative sent to organizer",
-        "toastDeclined": "RSVP Declined sent to organizer",
-        "toastErr": "Failed to send RSVP ({response})",
-        "confirmTitle": "Send RSVP reply",
-        "confirmBody": "This sends an \"{action}\" RSVP reply email (iTIP REPLY) to the organizer. It cannot be undone.",
-        "confirmEvent": "Event",
-        "confirmSend": "Send reply"
+        "acceptTitle": "Accept and email the organizer",
+        "tentativeTitle": "Mark as tentative and email the organizer",
+        "declineTitle": "Decline and email the organizer",
+        "toastAccepted": "Accepted — your reply was sent to the organizer",
+        "toastTentative": "Marked as tentative — your reply was sent to the organizer",
+        "toastDeclined": "Declined — your reply was sent to the organizer",
+        "toastErr": "Couldn't send your reply to the organizer: {cause}"
       }
     },
     "form": {
@@ -281,11 +279,7 @@
         }
       },
       "recurrenceScope": {
-        "title": "Recurring event",
         "body": "Apply this change to:",
-        "thisOnly": "This event only",
-        "thisAndFuture": "This and following",
-        "allSeries": "Entire series",
         "allSeriesHint": "Every occurrence gets the details and time entered here.",
         "allSeriesDateChanged": "You changed the date, which can't apply to the whole series: the repeat rule decides which day it meets.",
         "allSeriesNoMaster": "The series' main event hasn't loaded yet, so its time can't be changed for the whole series."
@@ -306,19 +300,33 @@
         "creating": "Creating…",
         "saving": "Saving…"
       },
-      "toastCreated": "Event created — syncs to local view within ~60s",
-      "toastUpdated": "Event updated",
-      "toastErrCreate": "Failed to create event",
-      "toastErrUpdate": "Failed to update event"
+      "toastCreated": "Created \"{title}\"",
+      "toastUpdated": "Saved \"{title}\"",
+      "toastErrCreate": "Couldn't create \"{title}\": {cause}",
+      "toastErrUpdate": "Couldn't save \"{title}\": {cause}",
+      "createCheckFirst": "Before you click Create again, check whether the event is already on your calendar so you don't end up with two."
+    },
+    "recurrenceScope": {
+      "title": "Recurring meeting",
+      "this": "This occurrence only",
+      "future": "This and later occurrences",
+      "series": "Entire series",
+      "deleteBody": "Which occurrences do you want to delete?"
+    },
+    "writeErrors": {
+      "unreachable": "Can't reach your Exchange calendar. Check your connection and try again.",
+      "notFound": "The organizer removed or changed this meeting. Refresh your calendar.",
+      "invalid": "Something is missing or in the wrong format. Check the details and try again.",
+      "notIsolated": "Occurrences of this recurring meeting overlap in date, so deleting one could remove another. Delete it in Outlook instead."
     },
     "errorBoundary": {
       "title": "{view} failed to load",
-      "hint": "Switch view or click Retry to reload. See DevTools console for details.",
+      "hint": "This view hit an error. Click Retry to reload it, or switch to another view.",
       "retry": "Retry"
     },
     "error": {
       "title": "Failed to load calendar data",
-      "hint": "Could not fetch events — the backend may be temporarily unavailable.",
+      "hint": "Can't reach the local calendar service right now. Wait a few seconds, then click Retry.",
       "retry": "Retry",
       "loadShort": "Failed to load"
     },
@@ -331,15 +339,24 @@
     },
     "undo": {
       "deleted": "Deleted \"{title}\"",
+      "deletedOnce": "Deleted this occurrence of \"{title}\"",
+      "deletedFuture": "Deleted this and later occurrences of \"{title}\"",
       "deletedSeries": "Deleted the whole series \"{title}\"",
       "deletedSubtitle": "Removed from your Exchange calendar in {seconds} seconds",
       "restored": "Deletion undone",
-      "deleteFailed": "Failed to delete event",
+      "deleteFailed": "Couldn't delete \"{title}\": {cause}",
       "rescheduled": "Rescheduled \"{title}\"",
+      "rescheduledOnce": "Rescheduled \"{title}\" (this occurrence only)",
       "resized": "Adjusted duration of \"{title}\"",
+      "resizedOnce": "Adjusted duration of \"{title}\" (this occurrence only)",
       "rescheduledSubtitle": "{range} · Syncs to Exchange in {seconds} seconds",
       "rescheduleReverted": "Reschedule undone",
-      "rescheduleFailed": "Failed to reschedule event"
+      "rescheduleFailed": "Couldn't reschedule \"{title}\" — original time restored",
+      "rsvp": "{state} \"{title}\"",
+      "rsvpOnce": "{state} \"{title}\" (this occurrence only)",
+      "rsvpSeries": "{state} \"{title}\" (entire series)",
+      "rsvpSubtitle": "Your reply goes to the organizer in {seconds} seconds",
+      "rsvpReverted": "Reply undone — nothing was sent to the organizer"
     },
     "view": {
       "month": {

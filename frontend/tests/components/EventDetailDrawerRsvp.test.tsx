@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 //
-// 阶段1·1.5 (F16/D1) — RSVP 确认卡组件测试: 点 RSVP 三键先出设计系统确认卡
-// (不再 window.confirm), 确认后才调 eventRsvp mutation, 取消/Esc 关卡无副作用
-// 且不连带关抽屉 (capture 期拦 Esc, Drawer 的 window listener 不该收到).
+// 回复会议邀请：点了立即生效，8 秒后才把回复发给组织者，期间可以撤销；改主意只发最后一次。
+// 周期会议默认只回复这一场，可以切到整个系列。
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { CalendarEventOccurrence } from '../../src/shared/api/types'
@@ -42,12 +41,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-vi.mock('@shared/state/toast', () => ({
-  toastSuccess: vi.fn(),
-  toastError: vi.fn()
-}))
-
 import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
+import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
 
 function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEventOccurrence {
   return {
@@ -92,51 +89,151 @@ function renderDrawer(
   )
 }
 
+beforeEach(() => {
+  eventRsvp.mockResolvedValue({})
+  settingsGet.mockResolvedValue({ userEmail: 'me@example.test' })
+})
+
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  __resetDeferredCommits()
+  __resetPendingRsvps()
+  __resetToastStore()
   eventRsvp.mockReset().mockResolvedValue({})
   eventDelete.mockReset().mockResolvedValue({})
   settingsGet.mockReset().mockResolvedValue({ userEmail: 'me@example.test' })
 })
 
-describe('EventDetailDrawer — RSVP 确认卡 (F16)', () => {
-  test('点 [接受] → 出确认卡不发请求; 确认 → eventRsvp(accept); 全程不碰 window.confirm', async () => {
-    // happy-dom 不带 window.confirm — stub 一个哨兵, 断言零调用 (F16 回归守卫)
-    const confirmSpy = vi.fn(() => true)
-    vi.stubGlobal('confirm', confirmSpy)
+const pressed = (name: string): string | null =>
+  screen.getByRole('button', { name }).getAttribute('aria-pressed')
+const click = (name: string): void => void fireEvent.click(screen.getByRole('button', { name }))
+const titles = (): string[] => useToastStore.getState().items.map((item) => item.title)
+const wait = (ms: number): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
+describe('EventDetailDrawer — 回复邀请', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  test('点「接受」：按钮立即选中，8 秒内不发请求，到点才发', async () => {
     renderDrawer()
-    fireEvent.click(screen.getByRole('button', { name: '接受' }))
-    expect(screen.getByText('发送 RSVP 回复')).toBeTruthy()
+    click('接受')
+    expect(pressed('接受')).toBe('true')
+    expect(titles()).toEqual(['{state}「{title}」'])
+    await wait(7_999)
     expect(eventRsvp).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '发送回复' }))
-    await waitFor(() => expect(eventRsvp).toHaveBeenCalledTimes(1))
+    await wait(1)
+    expect(eventRsvp).toHaveBeenCalledTimes(1)
     expect(eventRsvp.mock.calls[0][0]).toMatchObject({
       icalUid: 'uid-rsvp-1',
-      response: 'accept'
+      response: 'accept',
+      scope: 'series'
     })
-    expect(confirmSpy).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
+    expect(titles()).toContain('已接受邀请，回复已发给组织者')
+    expect(pressed('接受')).toBe('true')
   })
 
-  test('点 [拒绝] → 出确认卡; 取消 → 关卡且不调 mutation', () => {
+  test('8 秒内撤销（⌘Z 同一路径）：回到原来的状态，什么都没发', async () => {
     renderDrawer()
-    fireEvent.click(screen.getByRole('button', { name: '拒绝' }))
-    expect(screen.getByText('发送 RSVP 回复')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    // reduced-motion (tests/setup.ts) → 退场短路立即卸载
-    expect(screen.queryByText('发送 RSVP 回复')).toBeNull()
+    click('拒绝')
+    expect(pressed('拒绝')).toBe('true')
+    act(() => void undoLatestToast())
+    expect(pressed('拒绝')).toBe('false')
+    expect(titles()).toEqual(['已撤销回复，没有发给组织者'])
+    await wait(60_000)
     expect(eventRsvp).not.toHaveBeenCalled()
   })
 
-  test('卡开着按 Esc → 只关卡, 不连带关抽屉 (capture 拦截)', () => {
-    const onClose = vi.fn()
-    renderDrawer(onClose)
-    fireEvent.click(screen.getByRole('button', { name: '暂定' }))
-    expect(screen.getByText('发送 RSVP 回复')).toBeTruthy()
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(screen.queryByText('发送 RSVP 回复')).toBeNull()
-    expect(onClose).not.toHaveBeenCalled()
+  test('窗口内改口：只剩一条提示，只发最后一次', async () => {
+    renderDrawer()
+    click('接受')
+    click('拒绝')
+    expect(pressed('拒绝')).toBe('true')
+    expect(pressed('接受')).toBe('false')
+    expect(titles()).toHaveLength(1)
+    await wait(8_000)
+    expect(eventRsvp.mock.calls.map(([opts]) => opts.response)).toEqual(['decline'])
+  })
+
+  test('改口又点回原来的状态：等于撤销，不发请求', async () => {
+    // 日历会把待发的回复合进传下来的行里，抽屉拿到的 response_status 已经是新值
+    const accepted = makeOccurrence({ response_status: 'ACCEPTED' })
+    const qc = new QueryClient()
+    const ui = (occ: CalendarEventOccurrence): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EventDetailDrawer occurrence={occ} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(accepted))
+    click('拒绝')
+    rerender(ui({ ...accepted, response_status: 'DECLINED' }))
+    click('接受')
+    expect(titles()).toEqual(['已撤销回复，没有发给组织者'])
+    await wait(60_000)
     expect(eventRsvp).not.toHaveBeenCalled()
+  })
+
+  test('再点一次已经选中的状态：不重复发', async () => {
+    renderDrawer(() => {}, makeOccurrence({ response_status: 'ACCEPTED' }))
+    click('接受')
+    expect(titles()).toEqual([])
+  })
+
+  test('发送失败：状态放回，提示说明原因，重试直接再发', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    eventRsvp.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'E_CALDAV' }))
+    renderDrawer()
+    click('接受')
+    await wait(8_000)
+    expect(pressed('接受')).toBe('false')
+    const toast = useToastStore.getState().items[0]
+    expect([toast.variant, toast.title]).toEqual(['error', '没能把回复发给组织者：{cause}'])
+    act(() => useToastStore.getState().runAction(toast.id))
+    await wait(0)
+    expect(eventRsvp).toHaveBeenCalledTimes(2)
+    expect(pressed('接受')).toBe('true')
+  })
+
+  test('失败后改点别的、又点重试：只发重试的那个，待发的作废', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    eventRsvp.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'E_UPSTREAM' }))
+    renderDrawer()
+    click('接受')
+    await wait(8_000)
+    const failed = useToastStore.getState().items[0]
+    click('拒绝')
+    act(() => useToastStore.getState().runAction(failed.id))
+    await wait(20_000)
+    expect(eventRsvp.mock.calls.map(([opts]) => opts.response)).toEqual(['accept', 'accept'])
+    expect(pressed('接受')).toBe('true')
+  })
+
+  test('周期会议默认只回复这一场，带上它的原始起点', async () => {
+    renderDrawer(() => {}, makeOccurrence({ is_recurrence_instance: true }))
+    click('接受')
+    expect(titles()).toEqual(['{state}「{title}」（仅这一场）'])
+    await wait(8_000)
+    expect(eventRsvp.mock.calls[0][0]).toMatchObject({
+      response: 'accept',
+      scope: 'this',
+      recurrenceId: '2026-07-01T09:00:00+00:00'
+    })
+  })
+
+  test('切到「整个系列」：按整个系列回复，同一个会议待发的单场回复作废', async () => {
+    renderDrawer(() => {}, makeOccurrence({ is_recurrence_instance: true }))
+    click('接受')
+    fireEvent.click(screen.getByRole('tab', { name: '整个系列' }))
+    click('拒绝')
+    expect(titles()).toEqual(['{state}「{title}」（整个系列）'])
+    await wait(8_000)
+    expect(eventRsvp).toHaveBeenCalledTimes(1)
+    expect(eventRsvp.mock.calls[0][0]).toMatchObject({ response: 'decline', scope: 'series' })
+    expect(eventRsvp.mock.calls[0][0].recurrenceId).toBeUndefined()
   })
 })
 

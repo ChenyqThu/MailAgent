@@ -51,6 +51,7 @@
       "untitled": "未命名事件",
       "allDay": "全天",
       "loading": "加载中…",
+      "syncing": "同步中",
       "cancel": "取消",
       "close": "关闭 (Esc)",
       "closeAria": "关闭",
@@ -73,7 +74,6 @@
       "newTitle": "新建事件 — 直接写到 Exchange (CalDAV PUT)",
       "syncBtn": "同步",
       "syncTitle": "急刷 (⌘R) · 后台 worker 每 60s 自动同步, 此按钮触发立即全量拉取",
-      "syncTipUnknownErr": "未知错误",
       "range": {
         "agenda": "未来 14 天",
         "recurring": "全部定期事件"
@@ -187,29 +187,27 @@
       "ops": {
         "edit": "编辑",
         "delete": "删除",
-        "deleteSeries": "删除整个系列",
-        "editTitle": "编辑事件 — 通过 CalDAV PUT 改 Exchange 端",
+        "deleteScoped": "删除…",
+        "editTitle": "编辑这个日程",
         "deleteTitle": "删除这个日程，{seconds} 秒内可撤销",
-        "deleteSeriesTitle": "删除这个周期会议的所有场次，{seconds} 秒内可撤销",
+        "deleteScopedTitle": "先选删除哪些场次，删除后 {seconds} 秒内可撤销",
         "ownerOnly": "只能由组织者修改"
       },
       "rsvp": {
         "label": "我的回复",
+        "labelSeries": "回复整个系列",
         "labelPending": "· 待回复",
+        "scopeAria": "回复范围",
         "accept": "接受",
         "tentative": "暂定",
         "decline": "拒绝",
-        "acceptTitle": "接受邀请 — 发 iTIP REPLY (PARTSTAT=ACCEPTED) 给组织者",
-        "tentativeTitle": "暂定 — 发 iTIP REPLY (PARTSTAT=TENTATIVE) 给组织者",
-        "declineTitle": "拒绝邀请 — 发 iTIP REPLY (PARTSTAT=DECLINED) 给组织者",
-        "toastAccepted": "RSVP 已接受 已发送给组织者",
-        "toastTentative": "RSVP 暂定 已发送给组织者",
-        "toastDeclined": "RSVP 已拒绝 已发送给组织者",
-        "toastErr": "发送 RSVP ({response}) 失败",
-        "confirmTitle": "发送 RSVP 回复",
-        "confirmBody": "将向组织者发送「{action}」回复邮件 (iTIP REPLY), 该操作不可撤回。",
-        "confirmEvent": "事件",
-        "confirmSend": "发送回复"
+        "acceptTitle": "接受邀请，并发邮件告诉组织者",
+        "tentativeTitle": "暂定参加，并发邮件告诉组织者",
+        "declineTitle": "拒绝邀请，并发邮件告诉组织者",
+        "toastAccepted": "已接受邀请，回复已发给组织者",
+        "toastTentative": "已暂定，回复已发给组织者",
+        "toastDeclined": "已拒绝邀请，回复已发给组织者",
+        "toastErr": "没能把回复发给组织者：{cause}"
       }
     },
     "form": {
@@ -268,11 +266,7 @@
         }
       },
       "recurrenceScope": {
-        "title": "周期事件",
         "body": "此修改应用到：",
-        "thisOnly": "仅此事件",
-        "thisAndFuture": "此事件及以后",
-        "allSeries": "整个系列",
         "allSeriesHint": "每一场都改成这里填的内容和时刻。",
         "allSeriesDateChanged": "改了日期，不能用到整个系列：每周哪天开会由重复规则决定。",
         "allSeriesNoMaster": "还没读到这个系列的主事件，暂时不能改整个系列的时间。"
@@ -293,10 +287,24 @@
         "creating": "创建中…",
         "saving": "保存中…"
       },
-      "toastCreated": "事件已创建, ~60s 内同步到本地视图",
-      "toastUpdated": "事件已更新",
-      "toastErrCreate": "创建事件失败",
-      "toastErrUpdate": "更新事件失败"
+      "toastCreated": "已创建「{title}」",
+      "toastUpdated": "已保存「{title}」",
+      "toastErrCreate": "没能创建「{title}」：{cause}",
+      "toastErrUpdate": "没能保存「{title}」：{cause}",
+      "createCheckFirst": "再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。"
+    },
+    "recurrenceScope": {
+      "title": "周期会议",
+      "this": "仅这一场",
+      "future": "这一场及以后",
+      "series": "整个系列",
+      "deleteBody": "删除哪些场次？"
+    },
+    "writeErrors": {
+      "unreachable": "连不上 Exchange 日历，请检查网络后重试",
+      "notFound": "这场会已被组织者删除或改动，请刷新日历",
+      "invalid": "内容不完整或格式不对，请检查后再试",
+      "notIsolated": "这个周期会议的相邻场次日期有重叠，单独删除可能误删别的场次，请到 Outlook 里删除"
     },
     "invite": {
       "title": "会议邀请",
@@ -310,15 +318,15 @@
       "viewInCalendar": "在日历中查看"
     },
     "syncTriggered": "已触发日历同步",
-    "syncTriggerFail": "日历同步失败",
+    "syncTriggerFail": "日历同步没有成功：{cause}",
     "errorBoundary": {
       "title": "{view} 加载失败",
-      "hint": "切换视图或点 [重试] 重新加载. 详情见 DevTools console.",
+      "hint": "这个视图出错了。点「重试」重新加载，或先切换到其他视图。",
       "retry": "重试"
     },
     "error": {
       "title": "日历数据加载失败",
-      "hint": "获取日程失败, 可能是后端服务暂不可用.",
+      "hint": "暂时连不上本地日历服务。稍等几秒后点「重试」。",
       "retry": "重试",
       "loadShort": "加载失败"
     },
@@ -331,15 +339,24 @@
     },
     "undo": {
       "deleted": "已删除「{title}」",
+      "deletedOnce": "已删除「{title}」中的这一场",
+      "deletedFuture": "已删除「{title}」这一场及以后的场次",
       "deletedSeries": "已删除整个系列「{title}」",
       "deletedSubtitle": "{seconds} 秒后从 Exchange 日历删除",
       "restored": "已撤销删除",
-      "deleteFailed": "删除事件失败",
+      "deleteFailed": "没能删除「{title}」：{cause}",
       "rescheduled": "已改期「{title}」",
+      "rescheduledOnce": "已改期「{title}」（仅这一场）",
       "resized": "已调整「{title}」时长",
+      "resizedOnce": "已调整「{title}」时长（仅这一场）",
       "rescheduledSubtitle": "{range} · {seconds} 秒后同步到 Exchange",
       "rescheduleReverted": "已撤销改期，时间已恢复",
-      "rescheduleFailed": "改期失败"
+      "rescheduleFailed": "没能改期「{title}」，已恢复原时间",
+      "rsvp": "{state}「{title}」",
+      "rsvpOnce": "{state}「{title}」（仅这一场）",
+      "rsvpSeries": "{state}「{title}」（整个系列）",
+      "rsvpSubtitle": "{seconds} 秒后把回复发给组织者",
+      "rsvpReverted": "已撤销回复，没有发给组织者"
     },
     "view": {
       "month": {

@@ -354,6 +354,19 @@ describe('HttpApi — calendar 写方法 (阶段 3.1 #11)', () => {
     expect(url.pathname).toBe('/api/calendar/events/by-uid')
     expect(url.searchParams.get('uid')).toBe('uid a/b')
     expect(url.searchParams.get('calendarName')).toBe('Work')
+    expect(url.searchParams.has('scope')).toBe(false)
+  })
+
+  test('eventDelete 按范围删 → scope / recurrenceId 进 query', async () => {
+    fetchMock.mockResolvedValue(envelopeResponse({ action: 'deleted' }))
+    await api.calendar.eventDelete({
+      icalUid: 'u1',
+      scope: 'future',
+      recurrenceId: '2026-07-01T09:00:00+00:00'
+    })
+    const url = new URL(calledUrl(), 'http://127.0.0.1')
+    expect(url.searchParams.get('scope')).toBe('future')
+    expect(url.searchParams.get('recurrenceId')).toBe('2026-07-01T09:00:00+00:00')
   })
 
   test('eventRsvp → POST /calendar/events/by-uid/rsvp?uid=… + response/dryRun 透传', async () => {
@@ -363,12 +376,19 @@ describe('HttpApi — calendar 写方法 (阶段 3.1 #11)', () => {
     const out = await api.calendar.eventRsvp({
       icalUid: 'uid a/b',
       response: 'accept',
+      scope: 'this',
+      recurrenceId: '2026-07-01T09:00:00+00:00',
       dryRun: true
     })
     const url = new URL(calledUrl(), 'http://127.0.0.1')
     expect(url.pathname).toBe('/api/calendar/events/by-uid/rsvp')
     expect(url.searchParams.get('uid')).toBe('uid a/b')
-    expect(calledBody()).toMatchObject({ response: 'accept', dryRun: true })
+    expect(calledBody()).toMatchObject({
+      response: 'accept',
+      scope: 'this',
+      recurrenceId: '2026-07-01T09:00:00+00:00',
+      dryRun: true
+    })
     expect(out).toMatchObject({ response_status: 'ACCEPTED' })
   })
 

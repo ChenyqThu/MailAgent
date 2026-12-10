@@ -10,6 +10,7 @@
 
 import type { AgendaEntry, AgendaSource } from '@shared/api/types'
 
+import { agendaOrigin } from './agenda-origin'
 import { ymd } from './format'
 
 /** 每格基础容量 (无色带时)。 */
@@ -194,5 +195,5 @@ export function isAgendaEntrySelected(entry: AgendaEntry, selectedKey: string | 
   const prefix = `${entry.eventId}-`
   if (!selectedKey.startsWith(prefix)) return false
   const iso = selectedKey.slice(prefix.length)
-  return Date.parse(iso) === Date.parse(entry.startIso)
+  return Date.parse(iso) === Date.parse(agendaOrigin(entry).startIso)
 }

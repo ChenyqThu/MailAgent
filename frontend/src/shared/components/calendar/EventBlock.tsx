@@ -131,7 +131,11 @@ export function EventBlock({
       title={titleAttr}
     >
       <div className="e-time">
-        <span>{startTxt}</span>
+        <span>
+          {drag.previewRange
+            ? `${shortTime(new Date(drag.previewRange.startMs).toISOString())} – ${shortTime(new Date(drag.previewRange.endMs).toISOString())}`
+            : startTxt}
+        </span>
         {conflictCount > 0 && <ConflictMark count={conflictCount} />}
         {meeting && <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />}
       </div>

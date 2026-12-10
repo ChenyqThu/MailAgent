@@ -7,7 +7,7 @@
 //      延迟提交, 撤销窗口内服务端根本还没收到请求);
 //   ② 撤销 = 请求**从未发出** (不是发出去再补一个反向请求);
 //   ③ 撤销窗口 (8 秒) 到点才发 PATCH, 且周期实例恒带 recurrenceId (改这一次, 不动整系列);
-//   ④ PATCH 失败清 override —— 块必须弹回, 不能让屏幕停在一个没落库的时间上;
+//   ④ PATCH 失败还原 override —— 块必须弹回, 不能让屏幕停在一个没落库的时间上;
 //   ⑤ 成功时**有意不清** override, 且 TTL 必须盖住本地回填窗口 —— PATCH 只写
 //      CalDAV, 本地 calendar_event 要等 CalendarSyncWorker 下一轮 (60s) 才
 //      reconcile; TTL 短于它 = 块中途弹回旧时间再跳回来。
@@ -38,7 +38,8 @@ import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/l
 import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
 import {
   OVERRIDE_TTL_MS,
-  useCalendarTimeOverrides
+  useCalendarTimeOverrides,
+  type CalendarTimeOverride
 } from '../../src/shared/state/calendar-time-override'
 
 const START_ISO = '2026-08-24T02:00:00.000Z'
@@ -84,7 +85,7 @@ function renderReschedule(): ReturnType<
   })
 }
 
-function overrides(): Record<string, { startIso: string; endIso: string }> {
+function overrides(): Record<string, CalendarTimeOverride> {
   return useCalendarTimeOverrides.getState().overrides
 }
 
@@ -233,7 +234,101 @@ describe('useEventReschedule — 提交链', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(overrides()[KEY]).toBeUndefined()
-    expect(toasts().map((item) => [item.variant, item.title])).toEqual([['error', '改期失败']])
+    expect(toasts().map((item) => [item.variant, item.title])).toEqual([
+      ['error', '没能改期「{title}」，已恢复原时间']
+    ])
+  })
+
+  test('失败后点「重试」→ 块回到新时间, 立即重发 (不再等撤销窗口)', async () => {
+    eventUpdate.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'E_CALDAV' }))
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CALENDAR_UNDO_MS)
+    })
+    expect(overrides()[KEY]).toBeUndefined()
+    await act(async () => {
+      useToastStore.getState().runAction(toasts()[0].id)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(eventUpdate).toHaveBeenCalledTimes(2)
+    expect(overrides()[KEY]).toMatchObject({ startIso: NEXT_START_ISO, endIso: NEXT_END_ISO })
+  })
+
+  test.each([
+    ['move', '已改期「{title}」（仅这一场）'],
+    ['resize', '已调整「{title}」时长（仅这一场）']
+  ] as const)('周期会议的一场 (%s) → 提示写明「仅这一场」', (mode, title) => {
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence({ recurrence_id: START_ISO }), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode
+      })
+    })
+    expect(toasts()[0].title).toBe(title)
+  })
+
+  test('连拖两次都没发出去 → 回到最初的时间, 不停在从没保存过的第一次', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    eventUpdate.mockRejectedValue(new Error('offline'))
+    const { result } = renderReschedule()
+    for (const hour of ['04', '05']) {
+      act(() => {
+        result.current(makeOccurrence(), {
+          startIso: `2026-08-24T${hour}:00:00.000Z`,
+          endIso: `2026-08-24T${hour}:30:00.000Z`,
+          mode: 'move'
+        })
+      })
+      act(() => {
+        vi.advanceTimersByTime(1_000)
+      })
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CALENDAR_UNDO_MS)
+    })
+    expect(eventUpdate).toHaveBeenCalledTimes(2)
+    expect(overrides()[KEY]).toBeUndefined()
+  })
+
+  test('改期同步后又拖回原来的时间 → 更早那次改期的覆盖作废, 不再把块带走', () => {
+    // 先前 02:30 → 02:00 的改期已经同步回来, 它的覆盖还没过期
+    useCalendarTimeOverrides
+      .getState()
+      .set('9-2026-08-24T02:30:00+00:00', { startIso: START_ISO, endIso: END_ISO })
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    expect(Object.keys(overrides())).toEqual([KEY])
+  })
+
+  test('刚编辑过的日程再拖动, 撤销只退回编辑后的样子', () => {
+    const edited = { summary: '周会（改）', startIso: START_ISO, endIso: END_ISO }
+    useCalendarTimeOverrides.getState().set(KEY, edited)
+    const { result } = renderReschedule()
+    act(() => {
+      result.current(makeOccurrence(), {
+        startIso: NEXT_START_ISO,
+        endIso: NEXT_END_ISO,
+        mode: 'move'
+      })
+    })
+    expect(overrides()[KEY]).toMatchObject({ summary: '周会（改）', startIso: NEXT_START_ISO })
+    act(() => void undoLatestToast())
+    expect(overrides()[KEY]).toMatchObject(edited)
   })
 
   test('PATCH 成功 → override 撑过本地回填窗口 (worker 60s) 才过期', async () => {

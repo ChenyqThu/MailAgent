@@ -32,6 +32,7 @@ import {
   useNowTick
 } from '../calendar/hooks/useCalendarEvents'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
+import { findLiveOccurrence } from '../calendar/lib/occurrence-key'
 import { selectionFromExclusions } from '../calendar/lib/sourceTree'
 
 const caps = calendarCapabilities()
@@ -128,7 +129,6 @@ export function CalendarLayout(): React.ReactElement {
   // 2.7 (F18/UX-P0④) — j/k 巡航锚点, 与 active (drawer) 解耦: j/k 只动锚点
   // 不开抽屉, Enter 才把锚点提升为 active. 点击事件两者同落 (j/k 从点击处续航).
   const [anchor, setAnchor] = useState<CalendarEventOccurrence | null>(null)
-  const selectedKey = anchor ? occurrenceKey(anchor) : active ? occurrenceKey(active) : null
 
   const handleSelect = useCallback((occ: CalendarEventOccurrence): void => {
     setAnchor(occ)
@@ -233,6 +233,19 @@ export function CalendarLayout(): React.ReactElement {
     selectedCalendars,
     navWindow !== null
   )
+  // 抽屉和高亮跟着最新数据走: 编辑、回复、改期同步回来之后, 点开时的快照已经过时 (例外场次
+  // 连 id 都会换)。抽屉里的日程不在当前窗口时沿用快照; 锚点不沿用, 否则按 Enter 会打开刚删掉的
+  // 日程。
+  const liveActive = useMemo(
+    () => active && ((navEvents && findLiveOccurrence(navEvents, active)) ?? active),
+    [navEvents, active]
+  )
+  const liveAnchor = useMemo(
+    () => (anchor && navEvents ? findLiveOccurrence(navEvents, anchor) : anchor),
+    [navEvents, anchor]
+  )
+  const selected = liveAnchor ?? liveActive
+  const selectedKey = selected ? occurrenceKey(selected) : null
   const navSeq = useMemo(
     () => (navWindow && navEvents ? buildKeyNavSequence(view, navEvents) : []),
     [view, navWindow, navEvents]
@@ -245,8 +258,8 @@ export function CalendarLayout(): React.ReactElement {
   }, [navSeq])
   const anchorRef = useRef<CalendarEventOccurrence | null>(null)
   useEffect(() => {
-    anchorRef.current = anchor
-  }, [anchor])
+    anchorRef.current = liveAnchor
+  }, [liveAnchor])
 
   // 2.7 — j/k 选中变化把目标滚进视口. 四视图选中元素统一 .is-selected 标记
   // (EventBlock/agenda 行/day rail), Layout 层 querySelector 即可
@@ -486,12 +499,17 @@ export function CalendarLayout(): React.ReactElement {
 
       <CalendarShortcutModal open={shortcutOpen} onClose={() => setShortcutOpen(false)} />
 
-      {/* F5 — Drawer 单挂在 Layout 层, view 切换不卸载, deleteMut/rsvpMut
-          hook 持久; undo 撤销可通过 onReopen 复活选中事件 */}
+      {/* F5 — Drawer 单挂在 Layout 层, view 切换不卸载; undo 撤销可通过 onReopen
+          复活选中事件 */}
       <EventDetailDrawer
-        occurrence={active}
+        occurrence={liveActive}
         onClose={() => setActive(null)}
         onReopen={(occ) => handleSelect(occ)}
+        onReplaced={(occ) => {
+          // 保存期间抽屉可能已经被关掉 (切视图), 不把它重新打开。
+          setActive((cur) => cur && occ)
+          setAnchor((cur) => cur && occ)
+        }}
       />
     </PageFrame>
     <ChatModalFab />

@@ -10,15 +10,18 @@
 // 语义不同)。
 
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import type { AgendaEntry, AgendaSource } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import type { CalendarMemberExclusions } from '@shared/state/calendar-view'
 
 import { filterAgendaByMembers } from '../lib/calendar-filter'
 import { filterAgendaBySources } from '../lib/monthGrid'
+import { CALENDAR_HIDE_SCOPE, dropDeletedEntries, overlayEntries } from '../lib/pendingWrites'
 
 /** 本机 Olson 时区名 (module-level 求值一次; 会话内换系统时区不追)。 */
 export function localOlsonTz(): string {
@@ -64,8 +67,15 @@ export function useCalendarAgenda(
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true
   })
+  // 删除中的不显示, 刚改过的显示新值 —— 本地数据要等删除提交 / 下一轮同步才追上。
+  const hidden = useDeferredHidden(CALENDAR_HIDE_SCOPE)
+  const overrides = useCalendarTimeOverrides((s) => s.overrides)
+  const data = useMemo(
+    () => q.data && overlayEntries(dropDeletedEntries(q.data, hidden), overrides),
+    [q.data, hidden, overrides]
+  )
   return {
-    data: q.data,
+    data,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
     isError: q.isError,

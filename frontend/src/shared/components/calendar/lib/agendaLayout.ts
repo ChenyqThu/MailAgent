@@ -10,6 +10,7 @@
 
 import type { AgendaEntry, AgendaSource, CalendarEventOccurrence } from '@shared/api/types'
 
+import { agendaOrigin } from './agenda-origin'
 import { addLocalDays, assignBandLanes, diffLocalDays, entryDayRange, localDay } from './monthGrid'
 import { ymd } from './format'
 
@@ -25,7 +26,9 @@ export function resolveMailOccurrence(
   entry: AgendaEntry,
   occs: CalendarEventOccurrence[]
 ): CalendarEventOccurrence {
-  const t = Date.parse(entry.startIso)
+  // 刚改过期的条目 startIso 已是新值, occurrence 还在原来的起点上。
+  const origin = agendaOrigin(entry)
+  const t = Date.parse(origin.startIso)
   const hit =
     occs.find((o) => o.id === entry.eventId && Date.parse(o.occurrence_start_iso) === t) ??
     (entry.icalUid
@@ -38,8 +41,8 @@ export function resolveMailOccurrence(
     recurrence_id: entry.recurrenceId ?? null,
     sequence: 0,
     summary: entry.title,
-    occurrence_start_iso: entry.startIso,
-    occurrence_end_iso: entry.endIso ?? entry.startIso,
+    occurrence_start_iso: origin.startIso,
+    occurrence_end_iso: origin.endIso ?? origin.startIso,
     is_recurrence_instance: !!entry.recurrenceId,
     is_all_day: entry.allDay,
     calendar_name: entry.calendarName ?? '',

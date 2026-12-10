@@ -18,7 +18,7 @@ export function CalendarQueryError({ onRetry }: Props): React.ReactElement {
   return (
     <QueryErrorState
       title={t('calendar.error.title', '日历数据加载失败')}
-      hint={t('calendar.error.hint', '获取日程失败, 可能是后端服务暂不可用.')}
+      hint={t('calendar.error.hint', '暂时连不上本地日历服务。稍等几秒后点「重试」。')}
       retryLabel={t('calendar.error.retry', '重试')}
       onRetry={onRetry}
     />
