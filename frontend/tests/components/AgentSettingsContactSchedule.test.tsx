@@ -122,6 +122,9 @@ describe('ContactProfileSettings fire_hour 写回（变异 ①）', () => {
       }),
       { wrapper: makeQcWrapper() }
     )
+    fireEvent.change(screen.getByPlaceholderText('例如：多留意对方在合同条款上的口径变化。'), {
+      target: { value: '多留意口径变化' }
+    })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(mockSave).toHaveBeenCalledTimes(1)
     expect(mockSave.mock.calls[0][1]).not.toHaveProperty('trigger')

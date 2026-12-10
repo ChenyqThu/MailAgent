@@ -56,6 +56,7 @@ vi.mock('@shared/state/toast', () => ({ toastError: mockToastError, toastSuccess
 
 import i18n from '@shared/i18n'
 import { ReportAgentSettings } from '../../src/shared/components/agents/settings/ReportAgentSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -125,6 +126,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('daily_email_digest')
   vi.clearAllMocks()
   useEnvStore.setState({ state: { status: 'idle' } })
   useRestartStore.setState({ required: false, changedKeys: [] })
@@ -145,6 +147,15 @@ describe('保存语义 — prompt 默认态与头像 dirty', () => {
     renderSettings({ prompt: '按项目分组写', prompt_is_default: false })
     save()
     expect(lastPatch().prompt).toBe('按项目分组写')
+  })
+
+  test('保存失败 → 页头下说明原因，改动仍标未保存', async () => {
+    mockSave.mockRejectedValueOnce(new Error('E_IO: disk full'))
+    renderSettings()
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '新提示词' } })
+    save()
+    expect((await screen.findByRole('alert')).textContent).toContain('disk full')
+    expect(document.querySelector('[data-settings-unsaved]')).toBeTruthy()
   })
 
   test('改过 prompt → 回传文本', () => {

@@ -4,12 +4,12 @@
 // profile），身份文档走 StandingDocsSection（同一份数据、单一可写面）。**绝不**把它塞进
 // PUT /api/report-agents 的 patch 通道（r8 §B.1 的唯一例外）。
 //
-// 保存语义：名字回显当前生效名但未编辑不落库（nameDirty=false → 仍写 identity.name，
+// 保存语义：名字回显当前生效名但未编辑不落库（没改过 → 仍写 identity.name，
 // 可能是 null = 跟随默认名，不把默认字面量写死进库）。
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { AgentAvatarConfig, AssistantIdentity } from '@shared/api/types'
+import type { AssistantIdentity } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { primeAssistantIdentity, useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { StandingDocsSection } from '@shared/components/settings/CustomAiSection'
@@ -20,6 +20,7 @@ import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED } from '../shared'
 import { Field } from '../drawers/Field'
 import { ReadonlyCard, SettingsScaffold } from './sections'
+import { MAIN_DRAFT_KEY, useSettingsForm } from './settingsDraft'
 
 /** 名字上限（后端同款截断，PUT 前本地先切）。 */
 const NAME_MAX = 40
@@ -31,34 +32,22 @@ export function MainAssistantSettings(): React.ReactElement {
 
   const effectiveName = identity.name ?? t('chat.title')
 
-  const [name, setName] = useState(effectiveName)
-  const [nameDirty, setNameDirty] = useState(false)
-  const [avatar, setAvatar] = useState<AgentAvatarConfig | null>(identity.avatar)
-  const [avatarDirty, setAvatarDirty] = useState(false)
+  const form = useSettingsForm(MAIN_DRAFT_KEY, { name: effectiveName, avatar: identity.avatar })
+  const { values, dirty } = form
   const [saveState, setSaveState] = useState<StatefulButtonState>('idle')
 
-  // 服务端身份落定后回填 —— 仅未 dirty 的字段（assistantIdentity 是模块级 store，别处
-  // 消费点挂载会触发复取换新对象，无条件回填会把正在编辑的草稿清掉）。
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (!nameDirty) setName(identity.name ?? t('chat.title'))
-    if (!avatarDirty) setAvatar(identity.avatar)
-  }, [identity, t, nameDirty, avatarDirty])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
   const onSave = (): void => {
-    const trimmed = name.trim()
+    const trimmed = values.name.trim()
     const next: AssistantIdentity = {
-      name: nameDirty ? (trimmed ? trimmed.slice(0, NAME_MAX) : null) : identity.name,
-      avatar
+      name: dirty.name ? (trimmed ? trimmed.slice(0, NAME_MAX) : null) : identity.name,
+      avatar: values.avatar
     }
     setSaveState('loading')
     api.chat
       .setAssistantIdentity(next)
       .then((canonical) => {
         primeAssistantIdentity(canonical)
-        setNameDirty(false)
-        setAvatarDirty(false)
+        form.markSaved(values)
         setSaveState('success')
         window.setTimeout(() => setSaveState('idle'), 1600)
       })
@@ -73,22 +62,17 @@ export function MainAssistantSettings(): React.ReactElement {
       title={effectiveName}
       subtitle={t('agentSettings.main.role')}
       save={{ state: saveState, onSave }}
+      draft={form}
       sections={{
         identity: (
           <Field label={t('agents.avatar.identityLabel')} hint={t('agents.mainAgent.identityHint')}>
             <AgentIdentityHeader
               agentId={MAIN_ASSISTANT_SEED}
               // 恒非 null：喂官方形象让预览与 chat 实际渲染一致；draft null = 回落官方形象。
-              value={avatar ?? OFFICIAL_ASSISTANT_AVATAR}
-              onChange={(next) => {
-                setAvatar(next)
-                setAvatarDirty(true)
-              }}
-              name={name}
-              onNameChange={(next) => {
-                setName(next)
-                setNameDirty(true)
-              }}
+              value={values.avatar ?? OFFICIAL_ASSISTANT_AVATAR}
+              onChange={(avatar) => form.set({ avatar })}
+              name={values.name}
+              onNameChange={(name) => form.set({ name })}
               namePlaceholder={t('agents.mainAgent.namePlaceholder')}
             />
           </Field>

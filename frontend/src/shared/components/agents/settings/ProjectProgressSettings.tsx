@@ -1,5 +1,5 @@
 // P4a agent-config lane — 「项目周报同步」配置页。保存语义逐字段：
-// row 存 enabled + trigger email_filter；env 存总闸 / 项目库 ID / BU 过滤，
+// row 存 trigger email_filter；env 存总闸 / 项目库 ID / BU 过滤，
 // 走 dirty 追踪 + 重启横幅；空触发前端先拒。
 //
 // 本页新增的只有交互（r7 §三 判据 4 / 5）：
@@ -10,15 +10,10 @@
 //     没有「列出工作区全部库」的通用查询面 —— 造一个要开新端点，超出本批范围，
 //     故落「输入 + 校验反馈」的折中。
 // 执行历史不再渲染（判据 6）：记录列用 useProjectProgressRuns 承担。
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type {
-  AgentAvatarConfig,
-  CustomAgentTrigger,
-  ReportAgentConfig,
-  ReportConfigPatch
-} from '@shared/api/types'
+import type { CustomAgentTrigger, ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { errorMessage } from '@shared/lib/ipcErrors'
@@ -36,6 +31,9 @@ import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { compileSubjectRegex, parseNotionDatabaseId, testSubjectsAgainst } from './lib'
+import { useSettingsForm } from './settingsDraft'
+import { useAgentEnabled } from './useAgentEnabled'
+import { useFieldError } from './useFieldError'
 
 type SubjectTrial =
   | { phase: 'idle' }
@@ -49,26 +47,9 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
   const api = useMailApi()
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
 
-  const initialTrig = cfg.trigger?.v === 1 ? cfg.trigger : null
-  const [enabled, setEnabled] = useState(cfg.enabled)
-  const [sender, setSender] = useState(
-    initialTrig?.kind === 'email_filter' ? (initialTrig.sender_pattern ?? '') : ''
-  )
-  const [subject, setSubject] = useState(
-    initialTrig?.kind === 'email_filter' ? (initialTrig.subject_pattern ?? '') : ''
-  )
-  const [triggerDirty, setTriggerDirty] = useState(false)
-  const [avatar, setAvatar] = useState<AgentAvatarConfig | null>(cfg.avatar ?? null)
-  const [avatarDirty, setAvatarDirty] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
-  const [master, setMaster] = useState(false)
-  const [masterDirty, setMasterDirty] = useState(false)
-  const [dbId, setDbId] = useState('')
-  const [dbIdDirty, setDbIdDirty] = useState(false)
-  const [filterBu, setFilterBu] = useState('')
-  const [filterBuDirty, setFilterBuDirty] = useState(false)
   const [envSaving, setEnvSaving] = useState(false)
   const [trial, setTrial] = useState<SubjectTrial>({ phase: 'idle' })
 
@@ -90,19 +71,22 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
   )
   const masterEnabled = envMasterRaw !== null && envFlagOn(envMasterRaw)
 
-  // env 迟到回填（仅未 dirty 字段：env idle→ready 的迟到加载能纠正显示，
-  // 但绝不覆盖用户在页面里的编辑）。
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (envMasterRaw !== null && !masterDirty) setMaster(envFlagOn(envMasterRaw))
-  }, [envMasterRaw, masterDirty])
-  useEffect(() => {
-    if (envDbIdRaw !== null && !dbIdDirty) setDbId(envDbIdRaw)
-  }, [envDbIdRaw, dbIdDirty])
-  useEffect(() => {
-    if (envFilterBuRaw !== null && !filterBuDirty) setFilterBu(envFilterBuRaw)
-  }, [envFilterBuRaw, filterBuDirty])
-  /* eslint-enable react-hooks/set-state-in-effect */
+  const savedTrigger =
+    cfg.trigger?.v === 1 && cfg.trigger.kind === 'email_filter' ? cfg.trigger : null
+  const form = useSettingsForm(cfg.id, {
+    sender: savedTrigger?.sender_pattern ?? '',
+    subject: savedTrigger?.subject_pattern ?? '',
+    avatar: cfg.avatar ?? null,
+    // env 还没加载到时是 undefined。
+    master: envMasterRaw === null ? undefined : masterEnabled,
+    dbId: envDbIdRaw ?? undefined,
+    filterBu: envFilterBuRaw ?? undefined
+  })
+  const { values, dirty } = form
+  const { sender, subject, master = false, dbId = '', filterBu = '' } = values
+  const enable = useAgentEnabled(cfg, form.isDirty)
+  const fieldError = useFieldError<'subject'>()
+  const subjectField = fieldError.props('subject')
 
   // 标题正则的实时校验（判据 4）。空串 = 没写，不报错（sender/subject 至少一个即可）。
   const regexCheck = useMemo(
@@ -141,17 +125,17 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
 
   const onSave = async (): Promise<void> => {
     setSaveFailed(false)
-    const patch: ReportConfigPatch = { enabled }
-    if (triggerDirty) {
+    const patch: ReportConfigPatch = {}
+    if (dirty.sender || dirty.subject) {
       // 空触发（sender+subject 全空）= 永不匹配的死配置，后端 parse_trigger 会拒 ——
       // 前端先给友好错误（要停用请用启用开关）。
       if (!sender.trim() && !subject.trim()) {
-        setErr(t('agents.projectProgress.errEmptyTrigger'))
+        fieldError.show('subject', t('agents.projectProgress.errEmptyTrigger'))
         setSaveFailed(true)
         return
       }
       if (regexCheck && !regexCheck.ok) {
-        setErr(t('agentSettings.regex.invalid', { message: regexCheck.error }))
+        fieldError.show('subject', t('agentSettings.regex.invalid', { message: regexCheck.error }))
         setSaveFailed(true)
         return
       }
@@ -160,7 +144,8 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
       if (subject.trim()) trig.subject_pattern = subject.trim()
       patch.trigger = trig
     }
-    if (avatarDirty) patch.avatar = avatar
+    if (dirty.avatar) patch.avatar = values.avatar
+    fieldError.clear()
     setErr(null)
     // 1) env 写（总闸 / 项目库 ID / BU 过滤）：dirty 且值变化才写，变更键挂重启横幅。
     if (envReady && !IS_WEB) {
@@ -168,13 +153,13 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
       const vals = st.status === 'ready' ? st.snapshot.values : {}
       const envPatch: Record<string, string> = {}
       const nextMaster = master ? 'true' : 'false'
-      if (masterDirty && nextMaster !== (vals['PROJECT_PROGRESS_SYNC_ENABLED'] ?? '')) {
+      if (dirty.master && nextMaster !== (vals['PROJECT_PROGRESS_SYNC_ENABLED'] ?? '')) {
         envPatch['PROJECT_PROGRESS_SYNC_ENABLED'] = nextMaster
       }
-      if (dbIdDirty && dbId.trim() !== (vals['PROJECT_PROGRESS_DATABASE_ID'] ?? '')) {
+      if (dirty.dbId && dbId.trim() !== (vals['PROJECT_PROGRESS_DATABASE_ID'] ?? '')) {
         envPatch['PROJECT_PROGRESS_DATABASE_ID'] = dbId.trim()
       }
-      if (filterBuDirty && filterBu.trim() !== (vals['PROJECT_PROGRESS_FILTER_BU'] ?? '')) {
+      if (dirty.filterBu && filterBu.trim() !== (vals['PROJECT_PROGRESS_FILTER_BU'] ?? '')) {
         envPatch['PROJECT_PROGRESS_FILTER_BU'] = filterBu.trim()
       }
       if (Object.keys(envPatch).length > 0) {
@@ -194,10 +179,12 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
           setEnvSaving(false)
         }
       }
+      form.markSaved({ master, dbId, filterBu })
     }
-    // 2) row 保存（enabled + trigger，保存即生效无需重启）。
+    // 2) row 保存（trigger + 头像，保存即生效无需重启）。
     try {
-      await save(PROJECT_PROGRESS_AGENT_ID, patch)
+      if (Object.keys(patch).length > 0) await save(PROJECT_PROGRESS_AGENT_ID, patch)
+      form.markSaved({ sender, subject, avatar: values.avatar })
       setSaveDone(true)
       window.setTimeout(() => setSaveDone(false), 1600)
     } catch (e: unknown) {
@@ -230,18 +217,17 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
           {IS_WEB ? ` ${t('agents.projectProgress.webReadOnly')}` : null}
         </div>
       }
-      enable={{ on: enabled, onChange: setEnabled }}
+      error={err}
+      enable={enable}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
+      draft={form}
       sections={{
         identity: (
           <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
             <AgentIdentityHeader
               agentId={PROJECT_PROGRESS_AGENT_ID}
-              value={avatar}
-              onChange={(next) => {
-                setAvatar(next)
-                setAvatarDirty(true)
-              }}
+              value={values.avatar}
+              onChange={(avatar) => form.set({ avatar })}
               name={cfg.title}
             />
           </Field>
@@ -249,6 +235,7 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
         when: (
           <>
             <Field
+              {...subjectField}
               label={t('agents.projectProgress.subjectPattern')}
               hint={t('agents.projectProgress.subjectPatternHint')}
             >
@@ -257,14 +244,14 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
                 value={subject}
                 placeholder={t('agents.projectProgress.subjectPlaceholder')}
                 onChange={(e) => {
-                  setSubject(e.target.value)
-                  setTriggerDirty(true)
+                  form.set({ subject: e.target.value })
+                  fieldError.clear()
                   setTrial({ phase: 'idle' })
                 }}
                 style={{ ...INPUT_STYLE, fontFamily: 'var(--font-mono, monospace)' }}
               />
               {/* 实时校验（判据 4）：能不能编译当场说，不用等下一封周报邮件。 */}
-              {regexCheck && (
+              {regexCheck && !subjectField.error && (
                 <div
                   data-testid="subject-regex-feedback"
                   style={{
@@ -372,8 +359,8 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
                 value={sender}
                 placeholder={t('agents.projectProgress.senderPlaceholder')}
                 onChange={(e) => {
-                  setSender(e.target.value)
-                  setTriggerDirty(true)
+                  form.set({ sender: e.target.value })
+                  fieldError.clear()
                 }}
                 style={{ ...INPUT_STYLE, fontFamily: 'var(--font-mono, monospace)' }}
               />
@@ -410,10 +397,7 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
               label={t('agents.projectProgress.master')}
               hint={t('agents.projectProgress.masterHint')}
               on={master}
-              onChange={(v) => {
-                setMaster(v)
-                setMasterDirty(true)
-              }}
+              onChange={(v) => form.set({ master: v })}
               disabled={envDisabled}
             />
             <Field
@@ -425,10 +409,7 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
                 value={dbId}
                 disabled={envDisabled}
                 placeholder={t('agents.projectProgress.databaseUnset')}
-                onChange={(e) => {
-                  setDbId(e.target.value)
-                  setDbIdDirty(true)
-                }}
+                onChange={(e) => form.set({ dbId: e.target.value })}
                 style={{
                   ...INPUT_STYLE,
                   fontFamily: 'var(--font-mono, monospace)',
@@ -453,10 +434,7 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
                     className="btn-ghost"
                     style={{ fontFamily: 'inherit' }}
                     disabled={envDisabled}
-                    onClick={() => {
-                      setDbId(dbIdParse.id)
-                      setDbIdDirty(true)
-                    }}
+                    onClick={() => form.set({ dbId: dbIdParse.id })}
                   >
                     {t('agentSettings.notionDb.useParsed')}
                   </button>
@@ -484,10 +462,7 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
                 value={filterBu}
                 disabled={envDisabled}
                 placeholder={t('agents.projectProgress.filterBuPlaceholder')}
-                onChange={(e) => {
-                  setFilterBu(e.target.value)
-                  setFilterBuDirty(true)
-                }}
+                onChange={(e) => form.set({ filterBu: e.target.value })}
                 style={{
                   ...INPUT_STYLE,
                   fontFamily: 'var(--font-mono, monospace)',
@@ -495,11 +470,6 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
                 }}
               />
             </Field>
-            {err && (
-              <div style={{ fontSize: 12.5, color: 'rgb(var(--c-danger, var(--ink-fg-1)))' }}>
-                {err}
-              </div>
-            )}
           </>
         )
       }}

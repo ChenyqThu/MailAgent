@@ -13,6 +13,7 @@ import type { TFunction } from 'i18next'
 import { ChevronLeft, ChevronRight, MessageSquarePlus, Zap } from 'lucide-react'
 
 import type { AgentRunState, EnrichedEmailMeta } from '@shared/api/types'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
 import {
@@ -67,6 +68,8 @@ interface RecordRow {
   at: number
   auto: boolean
   dot: string
+  /** 触发了但没执行（每日运行上限）：只靠灰点看不出来，行里写明。 */
+  skipped?: boolean
 }
 
 function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
@@ -77,7 +80,8 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         title: entry.run.summary?.trim() || t('team.record.runUntitled'),
         at: entry.at,
         auto: entry.auto,
-        dot: RUN_DOT[entry.run.state]
+        dot: RUN_DOT[entry.run.state],
+        skipped: entry.run.state === 'skipped'
       }
     case 'runLog':
       // state 已是 9 值域（建表 CHECK 钉死）→ 与 run 行共用同一张点色表，零映射。
@@ -86,7 +90,8 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         title: entry.runLog.summary?.trim() || t('team.record.runUntitled'),
         at: entry.at,
         auto: entry.auto,
-        dot: RUN_DOT[entry.runLog.state]
+        dot: RUN_DOT[entry.runLog.state],
+        skipped: entry.runLog.state === 'skipped'
       }
     case 'session':
       return {
@@ -167,6 +172,7 @@ function RecordRowButton({
   onSelect: () => void
   t: TFunction
 }): React.ReactElement {
+  const skippedClass = useCjkMonoSwap('font-mono text-micro')
   return (
     <button
       type="button"
@@ -191,6 +197,9 @@ function RecordRowButton({
             <Zap size={9} strokeWidth={2} />
             {t('team.record.auto')}
           </span>
+        )}
+        {row.skipped && (
+          <span className={skippedClass}>{t('agents.custom.runs.state.skipped')}</span>
         )}
         <span>{relTime(row.at, t)}</span>
       </div>

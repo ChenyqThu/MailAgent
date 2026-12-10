@@ -92,8 +92,17 @@ export function CustomAgentTriggerSection({
     tzOptions,
     editTrigger,
     addTrigger,
+    removeTrigger,
     triggerEntrySummary
   } = form
+
+  // 选了「无」时保存读的是列表，列表里的开关和编辑器里的开关要一起改。
+  const setEntryEnabled = (index: number, enabled: boolean): void => {
+    setTriggerEntries((items) =>
+      items.map((item, itemIndex) => (itemIndex === index ? { ...item, enabled } : item))
+    )
+    if (editingTriggerIndex === index) setTriggerEnabled(enabled)
+  }
 
   return (
     <CustomAgentField
@@ -132,27 +141,13 @@ export function CustomAgentTriggerSection({
                 </div>
               </div>
               <Switch
-                on={entry.enabled}
-                onChange={(checked) => {
-                  setTriggerEntries((items) =>
-                    items.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, enabled: checked } : item
-                    )
-                  )
-                  if (editingTriggerIndex === index) setTriggerEnabled(checked)
-                }}
+                on={editingTriggerIndex === index ? triggerEnabled : entry.enabled}
+                onChange={(checked) => setEntryEnabled(index, checked)}
               />
               <button type="button" className="btn-ghost" onClick={() => editTrigger(index)}>
                 {t('agents.custom.trigger.edit')}
               </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => {
-                  setTriggerEntries((items) => items.filter((_, itemIndex) => itemIndex !== index))
-                  setEditingTriggerIndex(null)
-                }}
-              >
+              <button type="button" className="btn-ghost" onClick={() => removeTrigger(index)}>
                 {t('agents.custom.trigger.delete')}
               </button>
             </div>
@@ -162,7 +157,10 @@ export function CustomAgentTriggerSection({
           </button>
           {editingTriggerIndex !== null && (
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-              <Switch on={triggerEnabled} onChange={setTriggerEnabled} />
+              <Switch
+                on={triggerEnabled}
+                onChange={(checked) => setEntryEnabled(editingTriggerIndex, checked)}
+              />
               {t('agents.custom.trigger.enabled')}
             </label>
           )}
@@ -179,9 +177,15 @@ export function CustomAgentTriggerSection({
             style={{ flex: 1, justifyContent: 'center' }}
             onClick={() => {
               setTriggerKind(k)
-              if (triggerV2Enabled && editingTriggerIndex === null && k !== 'none') {
-                setEditingTriggerIndex(triggerEntries.length)
+              if (k === 'none') {
+                setTriggerEntries((items) => items.map((item) => ({ ...item, enabled: false })))
                 setTriggerEnabled(false)
+              } else if (
+                triggerV2Enabled &&
+                (editingTriggerIndex === null || triggerKind === 'none')
+              ) {
+                if (editingTriggerIndex === null) setEditingTriggerIndex(triggerEntries.length)
+                setTriggerEnabled(true)
               }
             }}
           >
@@ -190,7 +194,7 @@ export function CustomAgentTriggerSection({
         ))}
       </div>
 
-      {triggerKind === 'none' && (
+      {triggerKind === 'none' && !triggerEntries.some((entry) => entry.enabled) && (
         <div
           style={{
             fontSize: 11.5,

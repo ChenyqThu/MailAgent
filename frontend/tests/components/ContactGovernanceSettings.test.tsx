@@ -77,6 +77,7 @@ vi.mock('@shared/components/contacts/hooks', () => ({
 
 import i18n from '@shared/i18n'
 import { ContactGovernanceSettings } from '../../src/shared/components/agents/settings/ContactGovernanceSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import type { ReportAgentConfig } from '@shared/api/types'
 
 await i18n.changeLanguage('zh-CN')
@@ -136,6 +137,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('contact_governance_agent')
   vi.clearAllMocks()
 })
 
@@ -210,17 +212,16 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     // 🔴 `use_kos` 没被碰过也要一起发：整列覆写下漏发就把它抹回缺省。
     expect(mockSave).toHaveBeenCalledWith('contact_governance_agent', {
-      enabled: true,
       trigger: { fire_hour: 7, use_kos: true }
     })
     await waitFor(() => expect(savePrompt).toHaveBeenCalledWith('我们公司分三个事业部。'))
   })
 
-  test('没碰排程 / 没碰追加段 → 不发 trigger，也不发提示词那次', async () => {
+  test('什么都没碰 → 一个请求都不发，按钮照常显示已保存', async () => {
     renderSettings()
     save()
-    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-    expect(mockSave).toHaveBeenCalledWith('contact_governance_agent', { enabled: true })
+    expect(await screen.findByRole('button', { name: /已保存/ })).toBeTruthy()
+    expect(mockSave).not.toHaveBeenCalled()
     expect(savePrompt).not.toHaveBeenCalled()
   })
 
@@ -244,6 +245,7 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     // 相同会直接 bail out，mock 换了值也不会重渲染（实测过，断言会找不到失败行）。
     const { rerender } = render(view(CFG, client))
     fireEvent.change(appendBox(), { target: { value: '半截草稿' } })
+    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
 
     promptDoc.value = { data: undefined, isPending: false, isError: true }
     rerender(view(CFG, client))
@@ -261,6 +263,7 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
   test('行保存失败 → 错误如实显示，提示词那次不发（串行不吞）', async () => {
     mockSave.mockRejectedValue(new Error('E_INVALID_ARG: bad row'))
     renderSettings()
+    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
     fireEvent.change(appendBox(), { target: { value: '追加一段' } })
     save()
 
@@ -275,7 +278,8 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     save()
 
     await waitFor(() => expect(screen.getByText(/E_IO: doc write failed/)).toBeTruthy())
-    expect(mockSave).toHaveBeenCalledTimes(1)
+    expect(savePrompt).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-settings-unsaved]')).toBeTruthy()
   })
 })
 
@@ -297,6 +301,7 @@ describe('指令 — 组织架构框架', () => {
 
   test('改了才发；没碰过不发（避免把没动的文档重写一遍）', async () => {
     renderSettings()
+    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
     save()
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     expect(saveOrgFrame).not.toHaveBeenCalled()
@@ -324,6 +329,7 @@ describe('指令 — 组织架构框架', () => {
     // 🔴 每次现造新 element（同上：引用相同 React 会 bail out，mock 换值也不重渲染）。
     const { rerender } = render(view(CFG, client))
     fireEvent.change(frameBox(), { target: { value: '半截草稿' } })
+    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
 
     orgFrameDoc.value = { data: undefined, isPending: false, isError: true }
     rerender(view(CFG, client))
@@ -375,7 +381,6 @@ describe('它自己的设置 — 参考 KOS', () => {
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     expect(mockSave).toHaveBeenCalledWith('contact_governance_agent', {
-      enabled: true,
       trigger: { fire_hour: 6, use_kos: false }
     })
   })

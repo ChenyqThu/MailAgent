@@ -8,9 +8,12 @@
 //   🔴 写回格式不变：它只吐 0–23 的整数，trigger_json 仍存 {fire_hour,…} 字面字段
 //   （profile_config.py 行内热读这个形状），绝不产出 schedule envelope。
 // • ChoiceChip / SwitchCard：抽屉里手抄了十来份的 chip / 开关卡收敛成一份。
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { FieldErrorText } from '../drawers/Field'
 import { Switch } from '../primitives'
+import { INPUT_STYLE } from './inputStyle'
 
 export function ChoiceChip({
   on,
@@ -48,6 +51,25 @@ export function ChoiceChip({
   )
 }
 
+/** 跟在一句话后面的文字按钮（「撤销」「放弃修改」）。 */
+export function TextButton({
+  onClick,
+  children
+}: {
+  onClick: () => void
+  children: string
+}): React.ReactElement {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="shrink-0 font-medium text-ink-fg underline-offset-2 hover:underline"
+    >
+      {children}
+    </button>
+  )
+}
+
 /** 分区卡内的「一行设置」统一形态：左标题（+ 副说明），右控件。开关行走 SwitchCard，
  *  其余控件（数字框 / 下拉 / 一组按钮）走 SettingRow —— 两者共用同一副外壳配方，
  *  卡内不再出现各写一遍的裸 flex 行。 */
@@ -64,20 +86,64 @@ function RowLabel({ label, hint }: { label: string; hint?: string }): React.Reac
 }
 
 export function SettingRow({
+  id,
   label,
   hint,
+  error,
   children
 }: {
+  id?: string
   label: string
   hint?: string
+  /** 这一行没通过校验的原因，显示在行下面。 */
+  error?: string
   /** 右侧控件。自带 aria-label（本行的 label 不绑 htmlFor，控件多为非原生元素）。 */
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <div className={ROW_CLASS}>
-      <RowLabel label={label} hint={hint} />
-      <div className="shrink-0">{children}</div>
+    <div id={id}>
+      <div className={ROW_CLASS}>
+        <RowLabel label={label} hint={hint} />
+        <div className="shrink-0">{children}</div>
+      </div>
+      {error && <FieldErrorText>{error}</FieldErrorText>}
     </div>
+  )
+}
+
+/** 行内数字框。清空准备重填时不上报（空串会被当成 0 存下去），留空离开就回到原来的数。 */
+export function NumberInput({
+  label,
+  value,
+  onChange,
+  min,
+  max
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+  min?: number
+  max?: number
+}): React.ReactElement {
+  const [editing, setEditing] = useState<{ text: string; before: number } | null>(null)
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      min={min}
+      max={max}
+      value={editing?.text ?? value}
+      onChange={(e) => {
+        const text = e.target.value
+        setEditing((prev) => ({ text, before: prev?.before ?? value }))
+        if (text !== '') onChange(Number(text))
+      }}
+      onBlur={() => {
+        if (editing?.text === '') onChange(editing.before)
+        setEditing(null)
+      }}
+      style={{ ...INPUT_STYLE, width: 110 }}
+    />
   )
 }
 

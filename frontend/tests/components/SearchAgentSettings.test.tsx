@@ -59,6 +59,7 @@ vi.mock('@shared/hooks/useLlmModels', () => ({
 
 import i18n from '@shared/i18n'
 import { SearchAgentSettings } from '../../src/shared/components/agents/settings/SearchAgentSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { DEFAULT_SEARCH_AGENT_PROMPT } from '@shared/assistant/searchAgentClient'
 import type { ReportAgentConfig } from '@shared/api/types'
 import zhCommon from '../../src/shared/i18n/locales/zh-CN'
@@ -117,6 +118,7 @@ function openModelSelect(): HTMLElement {
 
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('email_search_agent')
   vi.clearAllMocks()
   mockSave.mockResolvedValue({})
   mockRemove.mockResolvedValue({ deleted: 'email_search_agent' })
@@ -142,7 +144,7 @@ describe('i18n 改名 Custom AI → Custom Agent', () => {
 })
 
 describe('保存 — 编辑既有行', () => {
-  test('patch 含 enabled/title/model/tools；prompt 默认态 → null（保持「用默认」）', () => {
+  test('patch 含 title/model/tools，不含即时生效的 enabled；prompt 默认态 → null（保持「用默认」）', () => {
     renderSettings()
     fireEvent.change(screen.getByPlaceholderText('如 邮件搜索助手'), {
       target: { value: '我的搜索 Agent' }
@@ -151,7 +153,7 @@ describe('保存 — 编辑既有行', () => {
     expect(mockSave.mock.calls[0][0]).toBe('email_search_agent')
     const patch = lastPatch()
     expect(patch.title).toBe('我的搜索 Agent')
-    expect(patch.enabled).toBe(true)
+    expect(patch).not.toHaveProperty('enabled')
     expect(patch.model).toBe('claude-opus-4-8')
     expect(patch.tools).toEqual(['email_search_fulltext'])
     // 未改 + prompt_is_default → null；发文本会把内置默认物化成用户自定义，
@@ -174,14 +176,11 @@ describe('保存 — 编辑既有行', () => {
     expect(lastPatch().prompt).toBe('只搜未读邮件')
   })
 
-  test('标题清空 → 回落 cfg.title（不把空串写进库）；关启用 → enabled=false', () => {
+  test('标题清空 → 回落 cfg.title（不把空串写进库）', () => {
     renderSettings()
     fireEvent.change(screen.getByPlaceholderText('如 邮件搜索助手'), { target: { value: '   ' } })
-    fireEvent.click(screen.getByRole('switch', { name: '启用此 Agent' }))
     save()
-    const patch = lastPatch()
-    expect(patch.title).toBe('邮件搜索助手')
-    expect(patch.enabled).toBe(false)
+    expect(lastPatch().title).toBe('邮件搜索助手')
   })
 
   test('保存失败 → 就地报错，不静默吞掉', async () => {

@@ -208,7 +208,16 @@ export function useSetConfig(): {
     meta: { skipErrorFallback: true },
     mutationFn: ({ agentId, patch }: { agentId: string; patch: ReportConfigPatch }) =>
       api.report.setConfig(agentId, patch),
-    onSuccess: () => {
+    onSuccess: (row, { agentId, patch }) => {
+      // 重拉完成之前就把存下的这一行写进缓存：设置页拿缓存里的配置拼整列覆写的补丁，
+      // 读到旧值会把刚收回的授权又写回去。启用开关另有乐观值，没写它就不动。
+      qc.setQueryData<ReportAgentConfig[]>(CONFIG_KEY, (rows) =>
+        rows?.map((current) =>
+          current.id === agentId
+            ? { ...current, ...row, enabled: 'enabled' in patch ? row.enabled : current.enabled }
+            : current
+        )
+      )
       void qc.invalidateQueries({ queryKey: CONFIG_KEY })
     }
   })

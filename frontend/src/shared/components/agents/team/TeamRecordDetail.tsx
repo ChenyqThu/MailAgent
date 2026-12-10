@@ -384,7 +384,11 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
             </>
           )}
         </dl>
-        <p className="text-aux text-ink-fg-3">{t('team.detail.noTranscript')}</p>
+        <p className="text-aux text-ink-fg-3">
+          {t(
+            run.state === 'skipped' ? 'agents.custom.runs.skippedHint' : 'team.detail.noTranscript'
+          )}
+        </p>
       </div>
     </div>
   )

@@ -269,6 +269,7 @@
       "skipped": "已跳过",
       "skipReason": "{month}只有 {days} 天",
       "nextRuns": "接下来 {count} 次运行",
+      "nextRunsInactive": "启用后接下来的 {count} 次运行",
       "sentence": {
         "freq": {
           "daily1": "每天",
@@ -606,7 +607,9 @@
       "errEmailPredicate": "邮件触发至少填一项：发件人 / 主题 / 文件夹 / 线程 ID。",
       "errCalendarLead": "会前时间需在 1 分钟到 30 天之间。",
       "errMaxRunSeconds": "单次运行秒数需在 1–{max} 之间。",
-      "errMaxRunsPerDay": "每日运行上限不能为负。",
+      "errMaxRunsPerDay": "每日运行上限至少为 1；想暂停它，请关掉页头的「启用此 Agent」。",
+      "runNeedsEnable": "先打开页头的「启用此 Agent」，才能运行。",
+      "runNeedsSave": "改动还没保存，保存后才能运行。",
       "trigger": {
         "label": "触发方式",
         "hint": "决定 Agent 何时自动运行",
@@ -618,7 +621,7 @@
           "calendar_event_change": "日历变化",
           "calendar_before_start": "会前"
         },
-        "noneHint": "未配置触发条件：Agent 保存为草稿、不会自动运行（仍可在下方手动运行一次）。",
+        "noneHint": "未设置触发条件：保存后不会自动运行。",
         "cronHint": "标准 5 段 cron（分 时 日 月 周），如 0 9 * * 1-5 = 工作日 9 点。",
         "upgradeToBuilder": "改用排程构建器",
         "legacyCronHint": "这是旧版 cron 配置，触发行为保持不变。切到排程构建器后无法切回（构建器不覆盖任意 cron 表达式）。",
@@ -642,7 +645,13 @@
         "calendarHint": "业务字段变化可触发；会前触发按事件开始时间减去提前量计算。未填日历名时匹配全部日历。",
         "triggerCalendarChange": "日历业务字段变化",
         "triggerCalendarBefore": "会前触发（{lead}）",
-        "add": "添加 Trigger",
+        "legacyCron": "自定义 cron：{cron}（{tz}）",
+        "scheduleIn": "{sentence}（{tz}）",
+        "draftEntry": "新条件（保存后生效）",
+        "editing": "编辑中",
+        "on": "已启用",
+        "off": "已停用",
+        "add": "添加触发条件",
         "edit": "编辑",
         "delete": "删除",
         "enabled": "启用自动触发"
@@ -955,6 +964,16 @@
     "notFound": "没有找到这位成员的配置。",
     "loading": "配置加载中…",
     "saveDone": "已保存",
+    "unsaved": "未保存",
+    "takesEffectOnSave": "保存后生效",
+    "draftRestored": "已恢复上次没保存的修改。",
+    "draftConflict": "这个 Agent 在别处被修改过，上次没保存的修改没有自动恢复。",
+    "restoreAnyway": "仍然恢复",
+    "discardDraft": "放弃修改",
+    "enabledToast": "已启用「{name}」",
+    "disabledToast": "已停用「{name}」",
+    "enabledUnsavedDetail": "还有改动没保存，它会先按上次保存的设置运行。",
+    "enableFailed": "没能更新「{name}」的启用状态",
     "header": {
       "tryRun": "试运行一次"
     },
@@ -972,6 +991,13 @@
       "timed": "按时间",
       "event": "按事件",
       "eventKindLabel": "触发事件",
+      "manualHint": "不会自动运行。需要它时，在「执行」页点「新对话」直接吩咐它。",
+      "disableNotice": "保存后会停用 {n} 个自动触发条件，条件本身保留。",
+      "willRun": "保存后会自动运行：{sentence}",
+      "runs": "会自动运行：{sentence}",
+      "separator": "；",
+      "triggerOff": "这个条件的「启用自动触发」还没打开，保存后不会自动运行。",
+      "agentOff": "页头的「启用此 Agent」还没打开，保存后不会自动运行。",
       "dailySentence": "每天 {time} 运行",
       "dailyHourLabel": "每日运行时刻",
       "dailyHourOnly": "这位成员按天跑一轮，只支持整点时刻。"
@@ -1074,7 +1100,8 @@
         "timed": "它按排程自动运行（{sentence}）；在这里说话就是直接吩咐它。",
         "timedPlain": "它按排程定时自动运行；在这里说话就是直接吩咐它。",
         "event": "它在邮件或日程命中条件时自动运行；在这里说话就是直接吩咐它。",
-        "manual": "它没有定时任务，只有你来找它才会动——在这里说话就是直接吩咐它。"
+        "manual": "它没有定时任务，只有你来找它才会动——在这里说话就是直接吩咐它。",
+        "disabled": "它还没启用，不会自动运行；在这里说话就是直接吩咐它。"
       }
     },
     "detail": {

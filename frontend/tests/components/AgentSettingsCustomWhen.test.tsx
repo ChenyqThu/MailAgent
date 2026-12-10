@@ -72,6 +72,7 @@ vi.mock('../../src/shared/components/agents/custom-agent/AutomationPolicySection
 
 import i18n from '@shared/i18n'
 import { CustomAgentSettings } from '../../src/shared/components/agents/settings/CustomAgentSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import type { ReportAgentConfig } from '@shared/api/types'
 
 await i18n.changeLanguage('zh-CN')
@@ -104,8 +105,28 @@ function makeCfg(over: Partial<ReportAgentConfig>): ReportAgentConfig {
   } as ReportAgentConfig
 }
 
+const WEEKLY = {
+  v: 1,
+  kind: 'schedule',
+  rule: {
+    freq: 'weekly',
+    interval: 1,
+    weekdays: [1, 3],
+    monthMode: 'date',
+    monthDay: 1,
+    ordinal: 1,
+    weekday: 1,
+    clamp: false,
+    hour: 9,
+    minute: 0
+  },
+  timezone: 'UTC',
+  anchor: '2026-01-05'
+}
+
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('my_custom')
   mockSave.mockClear()
 })
 
@@ -121,8 +142,11 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
     expect(screen.queryByRole('button', { name: '试运行一次' })).toBeNull()
   })
 
-  test('🔴 第一档保存 → patch.trigger === null（存储语义不动）', () => {
-    render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
+  test('🔴 从「按时间」改回第一档保存 → patch.trigger === null（存储语义不动）', () => {
+    render(createElement(CustomAgentSettings, { cfg: makeCfg({ trigger: WEEKLY as never }) }), {
+      wrapper: makeQcWrapper()
+    })
+    fireEvent.click(screen.getByRole('button', { name: '不定时 · 你找它才动' }))
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(mockSave).toHaveBeenCalledTimes(1)
     expect(mockSave.mock.calls[0][1].trigger).toBeNull()
@@ -143,24 +167,7 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
     render(
       createElement(CustomAgentSettings, {
         cfg: makeCfg({
-          trigger: {
-            v: 1,
-            kind: 'schedule',
-            rule: {
-              freq: 'weekly',
-              interval: 1,
-              weekdays: [1, 3],
-              monthMode: 'date',
-              monthDay: 1,
-              ordinal: 1,
-              weekday: 1,
-              clamp: false,
-              hour: 9,
-              minute: 0
-            },
-            timezone: 'UTC',
-            anchor: '2026-01-05'
-          } as never
+          trigger: WEEKLY as never
         })
       }),
       { wrapper: makeQcWrapper() }

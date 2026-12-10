@@ -672,8 +672,18 @@ export function useCustomAgentForm({
 
   const busy = isSaving || isCreating || isDeleting
 
+  /** 换编辑目标之前把正在编辑的那条写回列表；没填对就报错，停在原地。 */
+  const commitEditing = (): CustomAgentTriggerV2Entry[] | null => {
+    const error = triggerError()
+    setErr(error)
+    if (error) return null
+    const entries = mergedEntries()
+    setTriggerEntries(entries)
+    return entries
+  }
+
   const editTrigger = (index: number): void => {
-    const entry = triggerEntries[index]
+    const entry = commitEditing()?.[index]
     if (!entry) return
     setEditingTriggerIndex(index)
     setTriggerEnabled(entry.enabled)
@@ -704,9 +714,20 @@ export function useCustomAgentForm({
     }
   }
 
+  const removeTrigger = (index: number): void => {
+    setTriggerEntries((items) => items.filter((_, itemIndex) => itemIndex !== index))
+    if (editingTriggerIndex === null) return
+    if (editingTriggerIndex === index) {
+      setEditingTriggerIndex(null)
+      setTriggerKind('none')
+    } else if (index < editingTriggerIndex) setEditingTriggerIndex(editingTriggerIndex - 1)
+  }
+
   const addTrigger = (): void => {
-    setEditingTriggerIndex(triggerEntries.length)
-    setTriggerEnabled(false)
+    const entries = commitEditing()
+    if (!entries) return
+    setEditingTriggerIndex(entries.length)
+    setTriggerEnabled(true)
     setTriggerKind('email_filter')
     setSenderPattern('')
     setSubjectPattern('')
@@ -794,8 +815,22 @@ export function useCustomAgentForm({
     return null
   }
 
-  const shallowValidate = (): string | null => {
-    if (!title.trim()) return t('agents.custom.errTitleRequired')
+  /** 把正在编辑的那条并进列表。 */
+  const mergedEntries = (): CustomAgentTriggerV2Entry[] => {
+    const entries = [...triggerEntries]
+    const built = buildTrigger()
+    if (editingTriggerIndex === null || !built) return entries
+    const { v: _v, ...entryTrigger } = built
+    const previous = entries[editingTriggerIndex]
+    entries[editingTriggerIndex] = {
+      ...(previous?.id ? { id: previous.id } : {}),
+      enabled: triggerEnabled,
+      ...entryTrigger
+    }
+    return entries
+  }
+
+  const triggerError = (): string | null => {
     if (triggerKind === 'cron' && cronMode === 'legacy' && cron.trim().split(/\s+/).length !== 5) {
       return t('agents.custom.errCron5')
     }
@@ -814,6 +849,13 @@ export function useCustomAgentForm({
         return t('agents.custom.errCalendarLead')
       }
     }
+    return null
+  }
+
+  const shallowValidate = (): string | null => {
+    if (!title.trim()) return t('agents.custom.errTitleRequired')
+    const trigger = triggerError()
+    if (trigger) return trigger
     if (grantComputerUse?.enabled) {
       const doms = grantComputerUse.allowed_domains ?? []
       const apps = grantComputerUse.allowed_apps ?? []
@@ -828,7 +870,7 @@ export function useCustomAgentForm({
     if (maxRunSeconds < 1 || maxRunSeconds > MAX_RUN_SECONDS_CEILING) {
       return t('agents.custom.errMaxRunSeconds', { max: MAX_RUN_SECONDS_CEILING })
     }
-    if (maxRunsPerDay < 0) return t('agents.custom.errMaxRunsPerDay')
+    if (maxRunsPerDay < 1) return t('agents.custom.errMaxRunsPerDay')
     return null
   }
 
@@ -841,20 +883,9 @@ export function useCustomAgentForm({
     }
     setErr(null)
     setSaveFailed(false)
-    const builtTrigger = buildTrigger()
-    const nextEntries = [...triggerEntries]
-    if (triggerV2Enabled && editingTriggerIndex !== null && builtTrigger) {
-      const { v: _v, ...entryTrigger } = builtTrigger
-      const previous = nextEntries[editingTriggerIndex]
-      nextEntries[editingTriggerIndex] = {
-        ...(previous?.id ? { id: previous.id } : {}),
-        enabled: triggerEnabled,
-        ...entryTrigger
-      }
-    }
     const trigger: CustomAgentTrigger | TriggerSetV2 | null = triggerV2Enabled
-      ? { v: 2, triggers: nextEntries }
-      : builtTrigger
+      ? { v: 2, triggers: mergedEntries() }
+      : buildTrigger()
     const budget = {
       v: 1 as const,
       max_runs_per_day: maxRunsPerDay,
@@ -1093,6 +1124,7 @@ export function useCustomAgentForm({
     tzOptions,
     editTrigger,
     addTrigger,
+    removeTrigger,
     triggerEntrySummary,
     policyTriggerKind,
     onSave,

@@ -83,6 +83,8 @@ export interface ScheduleBuilderProps {
    * custom agent 侧不锁，组件全能力可用。
    */
   lockFreq?: boolean
+  /** 这份排程当前不会真的触发（没启用）。预览标题改成「启用后接下来……」。 */
+  inactive?: boolean
 }
 
 export function ScheduleBuilder({
@@ -90,7 +92,8 @@ export function ScheduleBuilder({
   onChange,
   showTimezone = true,
   occurrences = PREVIEW_COUNT,
-  lockFreq = false
+  lockFreq = false,
+  inactive = false
 }: ScheduleBuilderProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'zh-CN'
@@ -494,7 +497,9 @@ export function ScheduleBuilder({
               marginBottom: 6
             }}
           >
-            {t('agents.schedule.nextRuns', { count: runs.length })}
+            {t(inactive ? 'agents.schedule.nextRunsInactive' : 'agents.schedule.nextRuns', {
+              count: runs.length
+            })}
           </div>
           <ol
             data-testid="schedule-preview"

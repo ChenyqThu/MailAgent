@@ -18,6 +18,7 @@ export function memberScheduleHint(
 ): string {
   if (!cfg) return t('team.welcome.schedule.manual')
   if (cfg.type === 'report') {
+    if (!cfg.enabled) return t('team.welcome.schedule.disabled')
     if (isScheduleValue(cfg.schedule)) {
       return t('team.welcome.schedule.timed', {
         sentence: sentenceText(t, locale, coerceRule(cfg.schedule.rule))
@@ -31,7 +32,7 @@ export function memberScheduleHint(
     return t('team.welcome.schedule.report', { cadence: cadenceLabel })
   }
   if (cfg.type === 'contact_profile' || cfg.type === 'contact_governance') {
-    return t('team.welcome.schedule.daily')
+    return t(`team.welcome.schedule.${cfg.enabled ? 'daily' : 'disabled'}`)
   }
   // custom：trigger envelope（v2 集合 / 单条 legacy / null）→ 三档。
   const trigger = cfg.trigger
@@ -42,6 +43,7 @@ export function memberScheduleHint(
         ? trigger.triggers.filter((entry) => entry.enabled)
         : [trigger]
   if (entries.length === 0) return t('team.welcome.schedule.manual')
+  if (!cfg.enabled) return t('team.welcome.schedule.disabled')
   const scheduleEntry = entries.find((entry) => entry.kind === 'schedule')
   if (scheduleEntry != null && 'rule' in scheduleEntry) {
     return t('team.welcome.schedule.timed', {

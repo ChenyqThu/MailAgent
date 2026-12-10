@@ -415,6 +415,32 @@ describe('两档视图', () => {
 })
 
 describe('记录面壳', () => {
+  test('被跳过的执行：记录行写明「已跳过」，详情说明是到了每日运行上限', async () => {
+    mockListRuns.mockResolvedValue({
+      items: [
+        {
+          jobId: 1,
+          agentId: 'dms_helper',
+          state: 'skipped',
+          createdAt: 1_700_000_001_000,
+          triggerKind: 'schedule'
+        }
+      ],
+      total: 1
+    })
+    const container = await renderWorkspace()
+    fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    const row = await waitFor(() => {
+      const node = container.querySelector('[data-record-row="run:1"]')
+      expect(node?.textContent).toContain('已跳过')
+      return node!
+    })
+    fireEvent.click(row)
+    expect(container.querySelector('[data-team-run-stats="1"]')?.textContent).toContain(
+      '已达到每日运行上限'
+    )
+  })
+
   test('🔴 记录列穿插按时间倒序（会话落在两次执行之间）+ ⚡自动标记 + 新对话默认落点', async () => {
     mockListRuns.mockResolvedValue({
       items: [

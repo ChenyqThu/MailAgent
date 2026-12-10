@@ -17,8 +17,13 @@ import {
 } from 'lucide-react'
 
 import { StatefulButton, type StatefulButtonState } from '@shared/components/ui/stateful-button'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
+import { toastInfo } from '@shared/state/toast'
 import { Switch } from '../primitives'
 import { SettingsChromeContext } from './chrome'
+import { TextButton } from './controls'
+import type { SettingsForm } from './settingsDraft'
 
 export type SectionId =
   | 'identity'
@@ -61,26 +66,41 @@ export function SettingsScaffold({
   title,
   subtitle,
   banner,
+  error,
   enable,
   tryRun,
   save,
+  draft,
   sections
 }: {
   title: string
   subtitle?: string
   /** 页头下方的横幅（web 只读提示 / 新建提示等），可缺省。 */
   banner?: React.ReactNode
+  /** 保存、删除等请求失败的原因，固定在页头下方，不随内容滚走。某个字段没通过校验不走这里，
+   *  显示在那个字段下面（useFieldError）。 */
+  error?: string | null
   /** 缺省 = 页头不渲染启用开关（主 Agent 没有「停用」这回事）。 */
-  enable?: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }
-  /** 缺省 = 不渲染「试运行一次」（无定时行为 / 无 run-now 通道的成员）。 */
-  tryRun?: { onRun: () => void; running: boolean }
+  enable?: {
+    on: boolean
+    onChange: (v: boolean) => void
+    disabled?: boolean
+    /** 拨动后要点保存才生效（新建、预处理）。缺省 = 拨动即生效。 */
+    onSave?: boolean
+  }
+  /** 缺省 = 不渲染「试运行一次」（无定时行为 / 无 run-now 通道的成员）。`blockedReason` 有值
+   *  时按钮照样能点，点了只说明为什么现在不能运行。 */
+  tryRun?: { onRun: () => void; running: boolean; blockedReason?: string }
   save: { state: StatefulButtonState; onSave: () => void; disabled?: boolean; label?: string }
+  /** 表单的草稿状态：「未保存」标记和恢复提示。 */
+  draft?: Pick<SettingsForm<object>, 'isDirty' | 'notice' | 'restoreHeld' | 'discard'>
   sections: SectionMap
 }): React.ReactElement {
   const { t } = useTranslation()
   // 嵌在团队页成员详情里时，名字已由外层 52px 页头负责 —— 这里退成一条动作栏，
   // 左边只留角色副标题（那是外层页头没有的信息），标题不再说第二遍。
   const { embedded } = useContext(SettingsChromeContext)
+  const markClass = useCjkMonoSwap('text-micro')
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0 }}>
       <header
@@ -137,6 +157,11 @@ export function SettingsScaffold({
               ariaLabel={t('agents.config.enable')}
               onChange={enable.onChange}
             />
+            {enable.onSave && (
+              <span className={cn(markClass, 'text-ink-fg-3')}>
+                {t('agentSettings.takesEffectOnSave')}
+              </span>
+            )}
           </label>
         )}
         {tryRun && (
@@ -145,10 +170,17 @@ export function SettingsScaffold({
             className="btn-ghost"
             style={{ fontFamily: 'inherit', flexShrink: 0 }}
             disabled={tryRun.running}
-            onClick={tryRun.onRun}
+            onClick={() =>
+              tryRun.blockedReason ? toastInfo(tryRun.blockedReason) : tryRun.onRun()
+            }
           >
             {t('agentSettings.header.tryRun')}
           </button>
+        )}
+        {draft?.isDirty && (
+          <span className={cn(markClass, 'shrink-0 text-ink-fg-3')} data-settings-unsaved>
+            {t('agentSettings.unsaved')}
+          </span>
         )}
         <StatefulButton
           type="button"
@@ -160,6 +192,33 @@ export function SettingsScaffold({
           {save.label ?? t('agents.config.save')}
         </StatefulButton>
       </header>
+
+      {error && (
+        <div
+          role="alert"
+          className="shrink-0 break-words border-b border-fail/25 bg-fail/10 px-[18px] py-2.5 text-[12.5px] leading-[1.55] text-fail"
+        >
+          {error}
+        </div>
+      )}
+      {draft?.notice && (
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-border-soft px-[18px] py-2.5 text-[12.5px] leading-[1.55] text-ink-fg-2"
+        >
+          <span>
+            {t(
+              draft.notice === 'restored'
+                ? 'agentSettings.draftRestored'
+                : 'agentSettings.draftConflict'
+            )}
+          </span>
+          {draft.notice === 'conflict' && (
+            <TextButton onClick={draft.restoreHeld}>{t('agentSettings.restoreAnyway')}</TextButton>
+          )}
+          <TextButton onClick={draft.discard}>{t('agentSettings.discardDraft')}</TextButton>
+        </div>
+      )}
 
       <div className="scrollbar-thin" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
         <div

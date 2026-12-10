@@ -67,6 +67,7 @@ vi.mock('@shared/state/toast', () => ({
 
 import i18n from '@shared/i18n'
 import { PreprocessSettings } from '../../src/shared/components/agents/settings/PreprocessSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -146,6 +147,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('email_preprocess_agent')
   vi.clearAllMocks()
   useEnvStore.setState({ state: { status: 'idle' } })
   useRestartStore.setState({ required: false, changedKeys: [] })

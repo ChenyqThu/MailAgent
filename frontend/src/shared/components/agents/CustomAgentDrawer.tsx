@@ -296,7 +296,7 @@ export function CustomAgentDrawer({
                 </span>
                 <input
                   type="number"
-                  min={0}
+                  min={1}
                   value={maxRunsPerDay}
                   onChange={(e) => setMaxRunsPerDay(Number(e.target.value))}
                   style={{ ...CUSTOM_AGENT_INPUT_STYLE, width: 110 }}

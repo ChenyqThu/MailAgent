@@ -29,8 +29,13 @@ beforeAll(() => {
   }
 })
 
-const { mockSave } = vi.hoisted(() => ({ mockSave: vi.fn() }))
+const { mockSave, STABLE_API } = vi.hoisted(() => ({
+  mockSave: vi.fn(),
+  STABLE_API: { report: { setConfig: vi.fn() } }
+}))
 mockSave.mockResolvedValue({})
+
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => STABLE_API }))
 
 vi.mock('../../src/shared/components/agents/hooks', () => ({
   useSetConfig: () => ({ save: mockSave, isSaving: false }),
@@ -49,6 +54,7 @@ vi.mock('@shared/hooks/useLlmModels', () => ({
 
 import i18n from '@shared/i18n'
 import { ContactProfileSettings } from '../../src/shared/components/agents/settings/ContactProfileSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import type { ReportAgentConfig } from '@shared/api/types'
 
 await i18n.changeLanguage('zh-CN')
@@ -104,6 +110,7 @@ function lastPatch(): Record<string, unknown> {
 
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('contact_profile_agent')
   mockSave.mockClear()
 })
 
@@ -171,26 +178,38 @@ describe('上限校验', () => {
     renderSettings({ trigger: { fire_hour: 4, daily_limit: 50, use_kos: true } as never })
     fireEvent.change(capInput(), { target: { value: '0' } })
     save()
-    expect(screen.getByText('每轮人数上限要是大于 0 的整数')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe('每轮人数上限要是大于 0 的整数')
+    expect(document.activeElement).toBe(capInput())
     expect(mockSave).not.toHaveBeenCalled()
+    fireEvent.change(capInput(), { target: { value: '5' } })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('没碰排程时不校验（上限守卫只在整列覆写路径上）', () => {
     renderSettings({ trigger: { fire_hour: 4, daily_limit: 50, use_kos: true } as never })
+    fireEvent.change(screen.getByPlaceholderText('例如：多留意对方在合同条款上的口径变化。'), {
+      target: { value: '多留意口径变化' }
+    })
     save()
-    expect(mockSave).toHaveBeenCalledTimes(1)
-    expect(mockSave.mock.calls[0][1]).not.toHaveProperty('trigger')
+    expect(lastPatch()).toEqual({ prompt: '多留意口径变化' })
   })
 })
 
 describe('启用与提示词追加段', () => {
-  test('关启用 → patch.enabled=false；未触碰提示词且行是默认 → patch 不带 prompt', () => {
+  test('拨动启用立即写 enabled，不碰正在编辑的内容，也不走保存', async () => {
+    STABLE_API.report.setConfig.mockResolvedValue({})
     renderSettings()
+    fireEvent.change(capInput(), { target: { value: '12' } })
     fireEvent.click(screen.getByRole('switch', { name: '启用此 Agent' }))
+    await vi.waitFor(() =>
+      expect(STABLE_API.report.setConfig.mock.calls).toEqual([
+        ['contact_profile_agent', { enabled: false }]
+      ])
+    )
+    expect(mockSave).not.toHaveBeenCalled()
+    expect(capInput().value).toBe('12')
     save()
-    const patch = lastPatch()
-    expect(patch.enabled).toBe(false)
-    expect(patch).not.toHaveProperty('prompt')
+    expect(lastPatch()).toEqual({ trigger: { fire_hour: 4, daily_limit: 12, use_kos: true } })
   })
 
   test('改过提示词 → 带上追加段', () => {

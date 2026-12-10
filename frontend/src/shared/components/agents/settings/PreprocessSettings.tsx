@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 
-import type { AgentAvatarConfig, ReportAgentConfig } from '@shared/api/types'
+import type { ReportAgentConfig } from '@shared/api/types'
 import {
   Select,
   SelectContent,
@@ -35,6 +35,7 @@ import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { ChoiceChip, ModelGroup, SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
+import { useSettingsForm } from './settingsDraft'
 
 /** 模型下拉「跟随全局默认」哨兵（radix SelectItem 禁空串 value）。 */
 const FOLLOW_GLOBAL_MODEL = '__follow_global__'
@@ -55,12 +56,8 @@ function deriveContextSource(rawSource: string | null, rawPageId: string | null)
   return (rawPageId ?? '').trim().length > 0 ? 'notion_context' : 'standing_docs'
 }
 
-interface PromptDraft {
-  content: string
-  path: string
-  dirty: boolean
-}
-type PromptDrafts = Record<'inbox' | 'sent', PromptDraft>
+/** 两份分类 prompt 文件，来自 mailApi.prompts.read。 */
+type PromptFiles = Record<'inbox' | 'sent', { content: string; path: string }>
 
 export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.ReactElement {
   const { t } = useTranslation()
@@ -69,30 +66,8 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
   const navigate = useNavigate()
 
-  const [enabled, setEnabled] = useState(false)
-  const [enabledDirty, setEnabledDirty] = useState(false)
-  const [model, setModel] = useState<string>(cfg.model ?? '')
-  const [modelDirty, setModelDirty] = useState(false)
-  const [fallbackModel, setFallbackModel] = useState<string>(
-    cfg.fallback_models == null
-      ? FALLBACK_FOLLOW_GLOBAL
-      : cfg.fallback_models.length === 0
-        ? FALLBACK_NONE
-        : cfg.fallback_models[0]
-  )
-  const [fallbackModelDirty, setFallbackModelDirty] = useState(false)
-  const [markReadAfterProcessing, setMarkReadAfterProcessing] = useState(
-    cfg.mark_read_after_processing ?? true
-  )
-  const [avatar, setAvatar] = useState<AgentAvatarConfig | null>(cfg.avatar ?? null)
-  const [avatarDirty, setAvatarDirty] = useState(false)
-  const [contextDocs, setContextDocs] = useState<string[]>(cfg.context_docs ?? [])
-  const [contextSource, setContextSource] = useState<ContextSource>('standing_docs')
-  const [contextSourceDirty, setContextSourceDirty] = useState(false)
-  const [contextPageId, setContextPageId] = useState('')
-  const [contextPageIdDirty, setContextPageIdDirty] = useState(false)
   const [envSaving, setEnvSaving] = useState(false)
-  const [promptDrafts, setPromptDrafts] = useState<PromptDrafts | 'loading' | 'error'>('loading')
+  const [promptFiles, setPromptFiles] = useState<PromptFiles | 'loading' | 'error'>('loading')
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
   const [promptTab, setPromptTab] = useState<'inbox' | 'sent'>('inbox')
@@ -112,34 +87,38 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
     s.state.status === 'ready' ? (s.state.snapshot.values['LLM_CONTEXT_PAGE_ID'] ?? '') : null
   )
 
-  // env / 异步查询的迟到回填 —— 仅在用户未 dirty 该字段时同步（codex HIGH：迟到加载
-  // 纠正显示，但绝不覆盖用户在页面里的编辑）。
+  const loadedPrompts = typeof promptFiles === 'string' ? null : promptFiles
+  // env 和 prompt 文件还没加载到时是 undefined。
+  const form = useSettingsForm(cfg.id, {
+    enabled: envEnabledRaw === null ? undefined : envFlagOn(envEnabledRaw),
+    model: cfg.model ?? '',
+    fallbackModel:
+      cfg.fallback_models == null
+        ? FALLBACK_FOLLOW_GLOBAL
+        : (cfg.fallback_models[0] ?? FALLBACK_NONE),
+    markReadAfterProcessing: cfg.mark_read_after_processing ?? true,
+    avatar: cfg.avatar ?? null,
+    contextDocs: cfg.context_docs ?? [],
+    contextSource: deriveContextSource(cfg.context_source ?? null, envContextPageIdRaw),
+    contextPageId: envContextPageIdRaw ?? undefined,
+    inbox: loadedPrompts?.inbox.content,
+    sent: loadedPrompts?.sent.content
+  })
+  const { values, dirty } = form
+  const { enabled = false, contextPageId = '', contextSource, contextDocs } = values
+
   /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (envEnabledRaw !== null && !enabledDirty) setEnabled(envFlagOn(envEnabledRaw))
-  }, [envEnabledRaw, enabledDirty])
-  useEffect(() => {
-    if (!contextSourceDirty) {
-      setContextSource(deriveContextSource(cfg.context_source ?? null, envContextPageIdRaw))
-    }
-  }, [cfg, envContextPageIdRaw, contextSourceDirty])
-  useEffect(() => {
-    if (envContextPageIdRaw !== null && !contextPageIdDirty) setContextPageId(envContextPageIdRaw)
-  }, [envContextPageIdRaw, contextPageIdDirty])
   // 分类 prompt：挂载时经 mailApi.prompts.read 拉两份（与运行时 PromptLoader 同两份文件）。
   useEffect(() => {
     let cancelled = false
-    setPromptDrafts('loading')
+    setPromptFiles('loading')
     void Promise.all([api.prompts.read('inbox'), api.prompts.read('sent')])
       .then(([inbox, sent]) => {
         if (cancelled) return
-        setPromptDrafts({
-          inbox: { content: inbox.content, path: inbox.path, dirty: false },
-          sent: { content: sent.content, path: sent.path, dirty: false }
-        })
+        setPromptFiles({ inbox, sent })
       })
       .catch(() => {
-        if (!cancelled) setPromptDrafts('error')
+        if (!cancelled) setPromptFiles('error')
       })
     return () => {
       cancelled = true
@@ -164,10 +143,10 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
       const vals = st.status === 'ready' ? st.snapshot.values : {}
       const envPatch: Record<string, string> = {}
       const nextEnabled = enabled ? 'true' : 'false'
-      if (enabledDirty && nextEnabled !== (vals['LLM_AGENT_ENABLED'] ?? '')) {
+      if (dirty.enabled && nextEnabled !== (vals['LLM_AGENT_ENABLED'] ?? '')) {
         envPatch['LLM_AGENT_ENABLED'] = nextEnabled
       }
-      if (contextPageIdDirty && contextPageId !== (vals['LLM_CONTEXT_PAGE_ID'] ?? '')) {
+      if (dirty.contextPageId && contextPageId !== (vals['LLM_CONTEXT_PAGE_ID'] ?? '')) {
         envPatch['LLM_CONTEXT_PAGE_ID'] = contextPageId
       }
       if (Object.keys(envPatch).length > 0) {
@@ -184,41 +163,49 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
           setEnvSaving(false)
         }
       }
+      form.markSaved({ enabled, contextPageId })
     }
     // 2) 分类 prompt 写：仅 dirty 的 slot 写回 .md（PromptLoader mtime 热加载，保存即生效）。
-    if (promptDrafts !== 'loading' && promptDrafts !== 'error') {
-      let wrotePrompt = false
-      for (const slot of ['inbox', 'sent'] as const) {
-        const draft = promptDrafts[slot]
-        if (!draft.dirty) continue
-        const r = await api.prompts.write(slot, draft.content)
-        if (!r.ok) {
-          toastError(t('agents.preprocess.promptSaveError'), `${r.code}: ${r.message}`)
-          setSaveFailed(true)
-          return
-        }
-        wrotePrompt = true
+    let wrotePrompt = false
+    for (const slot of ['inbox', 'sent'] as const) {
+      const content = values[slot]
+      if (!dirty[slot] || content === undefined) continue
+      const r = await api.prompts.write(slot, content)
+      if (!r.ok) {
+        toastError(t('agents.preprocess.promptSaveError'), `${r.code}: ${r.message}`)
+        setSaveFailed(true)
+        return
       }
-      if (wrotePrompt) toastSuccess(t('agents.preprocess.promptSaved'))
+      form.markSaved({ [slot]: content })
+      wrotePrompt = true
     }
+    if (wrotePrompt) toastSuccess(t('agents.preprocess.promptSaved'))
     // 3) row 保存（模型 / fallback / 上下文源 / 头像按 dirty；文档勾选 + 标已读恒发）。
     try {
       await save(EMAIL_PREPROCESS_AGENT_ID, {
-        ...(modelDirty ? { model } : {}),
-        ...(fallbackModelDirty
+        ...(dirty.model ? { model: values.model } : {}),
+        ...(dirty.fallbackModel
           ? {
               fallback_models:
-                fallbackModel === FALLBACK_FOLLOW_GLOBAL
+                values.fallbackModel === FALLBACK_FOLLOW_GLOBAL
                   ? null
-                  : fallbackModel === FALLBACK_NONE
+                  : values.fallbackModel === FALLBACK_NONE
                     ? []
-                    : [fallbackModel]
+                    : [values.fallbackModel]
             }
           : {}),
-        ...(contextSourceDirty ? { context_source: contextSource } : {}),
-        ...(avatarDirty ? { avatar } : {}),
+        ...(dirty.contextSource ? { context_source: contextSource } : {}),
+        ...(dirty.avatar ? { avatar: values.avatar } : {}),
         context_docs: contextDocs,
-        mark_read_after_processing: markReadAfterProcessing
+        mark_read_after_processing: values.markReadAfterProcessing
+      })
+      form.markSaved({
+        model: values.model,
+        fallbackModel: values.fallbackModel,
+        markReadAfterProcessing: values.markReadAfterProcessing,
+        avatar: values.avatar,
+        contextDocs,
+        contextSource
       })
       setSaveDone(true)
       window.setTimeout(() => setSaveDone(false), 1600)
@@ -250,23 +237,19 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
       }
       enable={{
         on: enabled,
-        onChange: (v) => {
-          setEnabled(v)
-          setEnabledDirty(true)
-        },
-        disabled: !envReady || IS_WEB
+        onChange: (v) => form.set({ enabled: v }),
+        disabled: !envReady || IS_WEB,
+        onSave: true
       }}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
+      draft={form}
       sections={{
         identity: (
           <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
             <AgentIdentityHeader
               agentId={EMAIL_PREPROCESS_AGENT_ID}
-              value={avatar}
-              onChange={(next) => {
-                setAvatar(next)
-                setAvatarDirty(true)
-              }}
+              value={values.avatar}
+              onChange={(avatar) => form.set({ avatar })}
               name={cfg.title}
             />
           </Field>
@@ -284,27 +267,17 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                   </ChoiceChip>
                 ))}
               </div>
-              {promptDrafts === 'loading' ? (
+              {promptFiles === 'loading' ? (
                 <div style={{ ...INPUT_STYLE, color: 'rgb(var(--ink-fg-3))' }}>…</div>
-              ) : promptDrafts === 'error' ? (
+              ) : promptFiles === 'error' ? (
                 <div style={{ ...INPUT_STYLE, color: 'rgb(var(--ink-fg-3))' }}>
                   {t('agents.preprocess.promptLoadError')}
                 </div>
               ) : (
                 <>
                   <textarea
-                    value={promptDrafts[promptTab].content}
-                    onChange={(e) => {
-                      const next = e.target.value
-                      setPromptDrafts((prev) =>
-                        prev === 'loading' || prev === 'error'
-                          ? prev
-                          : {
-                              ...prev,
-                              [promptTab]: { ...prev[promptTab], content: next, dirty: true }
-                            }
-                      )
-                    }}
+                    value={values[promptTab] ?? ''}
+                    onChange={(e) => form.set({ [promptTab]: e.target.value })}
                     spellCheck={false}
                     placeholder={t('agents.preprocess.promptEmpty')}
                     className="scrollbar-thin"
@@ -317,7 +290,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                       resize: 'vertical'
                     }}
                   />
-                  {promptDrafts[promptTab].path && (
+                  {promptFiles[promptTab].path && (
                     <div
                       style={{
                         fontSize: 11,
@@ -326,7 +299,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                         wordBreak: 'break-all'
                       }}
                     >
-                      {promptDrafts[promptTab].path}
+                      {promptFiles[promptTab].path}
                     </div>
                   )}
                 </>
@@ -348,10 +321,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                   <ChoiceChip
                     key={src}
                     on={contextSource === src}
-                    onClick={() => {
-                      setContextSource(src)
-                      setContextSourceDirty(true)
-                    }}
+                    onClick={() => form.set({ contextSource: src })}
                   >
                     {t(`agents.preprocess.contextSourceOption.${src}`)}
                   </ChoiceChip>
@@ -372,10 +342,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                   <input
                     type="text"
                     value={contextPageId}
-                    onChange={(e) => {
-                      setContextPageId(e.target.value)
-                      setContextPageIdDirty(true)
-                    }}
+                    onChange={(e) => form.set({ contextPageId: e.target.value })}
                     disabled={!envReady || IS_WEB}
                     placeholder={t('agents.preprocess.contextPageIdPlaceholder')}
                     spellCheck={false}
@@ -413,9 +380,11 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                     key={doc}
                     on={contextDocs.includes(doc)}
                     onClick={() =>
-                      setContextDocs((prev) =>
-                        prev.includes(doc) ? prev.filter((x) => x !== doc) : [...prev, doc]
-                      )
+                      form.set((current) => ({
+                        contextDocs: current.contextDocs.includes(doc)
+                          ? current.contextDocs.filter((x) => x !== doc)
+                          : [...current.contextDocs, doc]
+                      }))
                     }
                   >
                     {t(`agents.preprocess.doc.${doc}`)}
@@ -444,11 +413,8 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
           <ModelGroup
             primary={
               <Select
-                value={model || FOLLOW_GLOBAL_MODEL}
-                onValueChange={(v) => {
-                  setModel(v === FOLLOW_GLOBAL_MODEL ? '' : v)
-                  setModelDirty(true)
-                }}
+                value={values.model || FOLLOW_GLOBAL_MODEL}
+                onValueChange={(v) => form.set({ model: v === FOLLOW_GLOBAL_MODEL ? '' : v })}
                 disabled={busy}
               >
                 <SelectTrigger aria-label={t('agentSettings.model.primary')}>
@@ -460,17 +426,14 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                       model: envModelRaw || 'claude-sonnet-5'
                     })}
                   </SelectItem>
-                  <ModelSelectItems models={enabledModels} current={model || null} />
+                  <ModelSelectItems models={enabledModels} current={values.model || null} />
                 </SelectContent>
               </Select>
             }
             fallback={
               <Select
-                value={fallbackModel}
-                onValueChange={(v) => {
-                  setFallbackModel(v)
-                  setFallbackModelDirty(true)
-                }}
+                value={values.fallbackModel}
+                onValueChange={(fallbackModel) => form.set({ fallbackModel })}
                 disabled={busy}
               >
                 <SelectTrigger aria-label={t('agentSettings.model.fallback')}>
@@ -488,8 +451,9 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                   <ModelSelectItems
                     models={enabledModels}
                     current={
-                      fallbackModel !== FALLBACK_FOLLOW_GLOBAL && fallbackModel !== FALLBACK_NONE
-                        ? fallbackModel
+                      values.fallbackModel !== FALLBACK_FOLLOW_GLOBAL &&
+                      values.fallbackModel !== FALLBACK_NONE
+                        ? values.fallbackModel
                         : null
                     }
                   />
@@ -504,8 +468,8 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
             <SwitchCard
               label={t('agents.preprocess.markReadAfterProcessing')}
               hint={t('agents.preprocess.markReadAfterProcessingHint')}
-              on={markReadAfterProcessing}
-              onChange={setMarkReadAfterProcessing}
+              on={values.markReadAfterProcessing}
+              onChange={(on) => form.set({ markReadAfterProcessing: on })}
             />
             {/* 预处理没有 per-run 记录（per-邮件的 llm_processing 聚合在 LLM 仪表盘），
                 这条入口不属于「运行记录」搬迁范围，保留。 */}

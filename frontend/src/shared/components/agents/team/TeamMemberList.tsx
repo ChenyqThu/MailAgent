@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useEnvStore } from '@shared/state/env'
@@ -19,8 +20,21 @@ import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, envFlagOn } from '../shared'
 import { useAgentRuns } from '../hooks'
+import { CREATE_DRAFT_KEY, MAIN_DRAFT_KEY, useHasUnsaved } from '../settings/settingsDraft'
 import { TeamAgentImportEntries } from './TeamAgentImportEntries'
 import { memberAvatarSeed, memberTitle, type TeamMember } from './teamMembers'
+
+/** 设置里有没保存的改动。 */
+function UnsavedMark({ draftKey }: { draftKey: string }): React.ReactElement | null {
+  const { t } = useTranslation()
+  const textClass = useCjkMonoSwap('text-micro')
+  if (!useHasUnsaved(draftKey)) return null
+  return (
+    <span className={cn(textClass, 'shrink-0 text-ink-fg-3')} data-member-unsaved>
+      {t('agentSettings.unsaved')}
+    </span>
+  )
+}
 
 function MemberRow({
   member,
@@ -38,6 +52,7 @@ function MemberRow({
   // 「工作中」判据：仅 hasLiveRunState 成员查最近一次 run（9 值域第一行）；其余成员
   // 传 null = 不发请求（r8 §D：它们运行中不广播事件，硬标就是装饰）。
   const { runs } = useAgentRuns(member.hasLiveRunState ? memberAgentId(member) : null, 1)
+  const draftKey = member.ref.kind === 'main' ? MAIN_DRAFT_KEY : memberAgentId(member)
   const lastState = runs[0]?.state ?? null
   const working = lastState === 'running' || lastState === 'queued'
 
@@ -110,6 +125,7 @@ function MemberRow({
         />
       )}
       <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-fg">{title}</span>
+      {draftKey !== null && <UnsavedMark draftKey={draftKey} />}
       <span className="flex shrink-0 items-center gap-1.5 text-micro text-ink-fg-3">
         <span
           data-status-dot={working ? 'working' : enabled ? 'on' : 'off'}
@@ -255,6 +271,7 @@ export function TeamMemberList({
                       <span className="min-w-0 flex-1 truncate text-body font-medium">
                         {t('team.list.newAgent')}
                       </span>
+                      <UnsavedMark draftKey={CREATE_DRAFT_KEY} />
                     </button>
                   )}
                   {/* 从零建之外的两条路：导入既有 Agent / 套模板（MAILAGENT_AGENT_PLUGINS 门控）。 */}

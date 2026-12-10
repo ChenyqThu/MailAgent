@@ -269,6 +269,7 @@
       "skipped": "skipped",
       "skipReason": "{month} has only {days} days",
       "nextRuns": "Next {count} runs",
+      "nextRunsInactive": "Next {count} runs once enabled",
       "sentence": {
         "freq": {
           "daily1": "Every day",
@@ -606,7 +607,9 @@
       "errEmailPredicate": "Email trigger needs at least one of: sender / subject / folders / thread IDs.",
       "errCalendarLead": "Lead time must be between 1 minute and 30 days.",
       "errMaxRunSeconds": "Max run seconds must be between 1 and {max}.",
-      "errMaxRunsPerDay": "Max runs per day cannot be negative.",
+      "errMaxRunsPerDay": "Max runs per day must be at least 1. To pause this agent, turn off “Enable this Agent” at the top.",
+      "runNeedsEnable": "Turn on “Enable this Agent” at the top before running it.",
+      "runNeedsSave": "You have unsaved changes. Save before running.",
       "trigger": {
         "label": "Trigger",
         "hint": "Decides when the agent runs automatically",
@@ -618,7 +621,7 @@
           "calendar_event_change": "Calendar change",
           "calendar_before_start": "Before start"
         },
-        "noneHint": "No trigger configured: the agent is saved as a draft and won't run automatically (you can still run it once manually below).",
+        "noneHint": "No trigger set: it won't run on its own after you save.",
         "cronHint": "Standard 5-field cron (min hour dom mon dow), e.g. 0 9 * * 1-5 = weekdays at 9am.",
         "upgradeToBuilder": "Switch to the schedule builder",
         "legacyCronHint": "Legacy cron config — firing behaviour is unchanged. Switching to the builder is one-way (the builder can't express every cron expression).",
@@ -642,10 +645,16 @@
         "calendarHint": "Business-field changes can trigger runs. Before-start runs fire at event start minus the lead time. Empty calendar names match all calendars.",
         "triggerCalendarChange": "Calendar business-field change",
         "triggerCalendarBefore": "Before start ({lead})",
-        "add": "Add Trigger",
+        "legacyCron": "Custom cron: {cron} ({tz})",
+        "scheduleIn": "{sentence} ({tz})",
+        "draftEntry": "New trigger (applies after saving)",
+        "editing": "Editing",
+        "on": "On",
+        "off": "Off",
+        "add": "Add trigger",
         "edit": "Edit",
         "delete": "Delete",
-        "enabled": "Automatic trigger enabled"
+        "enabled": "Run automatically"
       },
       "tools": {
         "label": "Allowed tools",
@@ -955,6 +964,16 @@
     "notFound": "No configuration found for this member.",
     "loading": "Loading configuration…",
     "saveDone": "Saved",
+    "unsaved": "Unsaved",
+    "takesEffectOnSave": "Takes effect after you save",
+    "draftRestored": "Restored your unsaved changes.",
+    "draftConflict": "This agent was changed elsewhere, so your unsaved changes weren't restored.",
+    "restoreAnyway": "Restore anyway",
+    "discardDraft": "Discard changes",
+    "enabledToast": "Turned on “{name}”",
+    "disabledToast": "Turned off “{name}”",
+    "enabledUnsavedDetail": "You have unsaved changes. Until you save, it runs with the last saved settings.",
+    "enableFailed": "Couldn't turn “{name}” on or off",
     "header": {
       "tryRun": "Run once now"
     },
@@ -972,6 +991,13 @@
       "timed": "On a schedule",
       "event": "On an event",
       "eventKindLabel": "Trigger event",
+      "manualHint": "It won't run on its own. When you need it, open Runs and start a New chat.",
+      "disableNotice": "Saving will turn off {n} automatic triggers. The triggers themselves are kept.",
+      "willRun": "After saving, it runs automatically: {sentence}",
+      "runs": "It runs automatically: {sentence}",
+      "separator": "; ",
+      "triggerOff": "“Run automatically” is off for this trigger, so it won't run on its own after saving.",
+      "agentOff": "“Enable this Agent” at the top is off, so it won't run on its own after saving.",
       "dailySentence": "Runs every day at {time}",
       "dailyHourLabel": "Daily run hour",
       "dailyHourOnly": "This member runs one batch per day and only supports whole-hour times."
@@ -1074,7 +1100,8 @@
         "timed": "It runs on its own schedule ({sentence}); anything you say here is a direct instruction to it.",
         "timedPlain": "It runs on its own schedule; anything you say here is a direct instruction to it.",
         "event": "It runs automatically when mail or calendar events match its trigger; anything you say here is a direct instruction to it.",
-        "manual": "It has no schedule — it only acts when you come to it. Anything you say here is a direct instruction to it."
+        "manual": "It has no schedule — it only acts when you come to it. Anything you say here is a direct instruction to it.",
+        "disabled": "It's turned off, so it won't run automatically; anything you say here is a direct instruction to it."
       }
     },
     "detail": {

@@ -8,12 +8,13 @@
 // 两条用例必红。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
 import { TeamMemberList } from '@shared/components/agents/team/TeamMemberList'
 import { mainMember, type TeamMember } from '@shared/components/agents/team/teamMembers'
+import { useSettingsForm } from '@shared/components/agents/settings/settingsDraft'
 import { memberRefKey } from '@shared/components/agents/shared'
 import { useTeamGroupCollapse } from '@shared/state/team-group-collapse'
 
@@ -66,6 +67,23 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+})
+
+describe('「未保存」标记', () => {
+  test('只标有没保存改动的成员，改动没了就消失', () => {
+    renderList(null)
+    const mark = (): Element | null | undefined =>
+      document
+        .querySelector(`[data-team-member="${CUSTOM_KEY}"]`)
+        ?.querySelector('[data-member-unsaved]')
+    expect(mark()).toBeNull()
+    const { result } = renderHook(() => useSettingsForm('agent-1', { title: 'a' }))
+    act(() => result.current.set({ title: 'b' }))
+    expect(mark()?.textContent).toBe('未保存')
+    expect(document.querySelectorAll('[data-member-unsaved]')).toHaveLength(1)
+    act(() => result.current.set({ title: 'a' }))
+    expect(mark()).toBeNull()
+  })
 })
 
 describe('TeamMemberList group collapse (task 09-02 misc08)', () => {

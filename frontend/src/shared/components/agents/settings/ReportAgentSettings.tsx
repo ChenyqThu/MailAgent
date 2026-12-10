@@ -6,9 +6,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { AgentAvatarConfig, ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
+import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
+import { errorMessage } from '@shared/lib/ipcErrors'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { toastError } from '@shared/state/toast'
@@ -20,16 +21,12 @@ import { useKosAvailable, useRunNow, useSetConfig } from '../hooks'
 import { IS_WEB, PREPROCESS_DOCS, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
-import {
-  ScheduleBuilder,
-  type ScheduleValue,
-  hostTimezone,
-  readReportSchedule,
-  writeReportSchedule
-} from '../schedule'
+import { ScheduleBuilder, hostTimezone, readReportSchedule, writeReportSchedule } from '../schedule'
 import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { ChoiceChip, ModelGroup, SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
+import { useSettingsForm } from './settingsDraft'
+import { useAgentEnabled } from './useAgentEnabled'
 
 // 顺序固定，与 src/llm_agent/schema.py PRIORITY_ENUM 对齐 —— 勾选的优先级邮件带完整正文。
 // value 是与后端 body_full_priorities 比较的权威值（一字不改）；显示文案走 i18n key。
@@ -81,31 +78,28 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
   const { run, isRunning } = useRunNow()
+  const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
 
-  // 整页按 cfg.id key 挂载（AgentSettingsView 传 key）→ 初值直接取 cfg，无需 [open,cfg] effect。
   const cadence = cfg.schedule.cadence
-  const [enabled, setEnabled] = useState(cfg.enabled)
-  const [avatar, setAvatar] = useState<AgentAvatarConfig | null>(cfg.avatar ?? null)
-  const [avatarDirty, setAvatarDirty] = useState(false)
-  const [prompt, setPrompt] = useState(cfg.prompt)
-  const [promptDirty, setPromptDirty] = useState(false)
-  // 🔴 空时区写实成宿主机 IANA（排程契约 §4）：报告 agent 空时区的历史语义就是宿主机本地，
-  // 留空会让统一后的逻辑退化成 UTC，现有 9:00 报告直接漂到别的时刻。
-  const [schedule, setSchedule] = useState<ScheduleValue>(() =>
-    readReportSchedule(cfg.schedule, cfg.timezone || hostTimezone())
-  )
-  const [triggerMode, setTriggerMode] = useState<'rolling_24h' | 'natural_day'>(
-    cfg.trigger_mode || 'rolling_24h'
-  )
-  const [bodyPriorities, setBodyPriorities] = useState<string[]>(
-    cfg.body_full_priorities?.length ? cfg.body_full_priorities : ['🔴 紧急', '🟡 重要']
-  )
-  const [contextDocs, setContextDocs] = useState<string[]>(cfg.context_docs ?? [])
+  const form = useSettingsForm(cfg.id, {
+    avatar: cfg.avatar ?? null,
+    prompt: cfg.prompt,
+    // 🔴 空时区写实成宿主机 IANA（排程契约 §4）：报告 agent 空时区的历史语义就是宿主机本地，
+    // 留空会让统一后的逻辑退化成 UTC，现有 9:00 报告直接漂到别的时刻。
+    schedule: readReportSchedule(cfg.schedule, cfg.timezone || hostTimezone()),
+    triggerMode: cfg.trigger_mode || 'rolling_24h',
+    bodyPriorities: cfg.body_full_priorities?.length
+      ? cfg.body_full_priorities
+      : ['🔴 紧急', '🟡 重要'],
+    contextDocs: cfg.context_docs ?? [],
+    model: cfg.model || '',
+    kosEnrich: cfg.kos_enrich
+  })
+  const { values, dirty } = form
+  const enable = useAgentEnabled(cfg, form.isDirty)
   const { models: enabledModels } = useEnabledModels()
-  const [model, setModel] = useState<string>(cfg.model || '')
-  const [kosEnrich, setKosEnrich] = useState(cfg.kos_enrich)
   const kosAvailable = useKosAvailable()
 
   const isDaily = cadence === 'daily'
@@ -119,51 +113,54 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         : 'idle'
 
   const onSave = (): void => {
+    setErr(null)
     setSaveFailed(false)
     const patch: ReportConfigPatch = {
-      enabled,
       // prompt 未改且仍是默认态 → 传 null 保持「用默认」；改过 → 传文本。
-      prompt: promptDirty ? prompt : cfg.prompt_is_default ? null : cfg.prompt,
-      model,
-      kos_enrich: kosEnrich,
-      context_docs: contextDocs,
+      prompt: dirty.prompt ? values.prompt : cfg.prompt_is_default ? null : cfg.prompt,
+      model: values.model,
+      kos_enrich: values.kosEnrich,
+      context_docs: values.contextDocs,
       // 老键先铺（保留后端可能存的未知键），再由 writeReportSchedule 覆盖权威字段。
       // cadence 恒 = rule.freq，而 freq 段被 lockFreq 锁死 → 报告种类不会被排程编辑改掉。
-      schedule: { ...cfg.schedule, ...writeReportSchedule(schedule) }
+      schedule: { ...cfg.schedule, ...writeReportSchedule(values.schedule) }
     }
-    if (avatarDirty) patch.avatar = avatar
+    if (dirty.avatar) patch.avatar = values.avatar
     // 触发模式 / 时区 / 带正文优先级仅 daily 有意义；周月报走层级聚合，不带这些。
     if (isDaily) {
-      patch.trigger_mode = triggerMode
-      patch.body_full_priorities = bodyPriorities
+      patch.trigger_mode = values.triggerMode
+      patch.body_full_priorities = values.bodyPriorities
       // 时区只在 natural_day 有意义（值取自构建器 —— 页面里只有一个时区来源）。
-      patch.timezone = triggerMode === 'natural_day' ? schedule.timezone : ''
+      patch.timezone = values.triggerMode === 'natural_day' ? values.schedule.timezone : ''
     }
     void save(cfg.id, patch)
       .then(() => {
+        form.markSaved(values)
         setSaveDone(true)
         window.setTimeout(() => setSaveDone(false), 1600)
       })
-      .catch(() => setSaveFailed(true))
+      .catch((e: unknown) => {
+        setErr(errorMessage(e))
+        setSaveFailed(true)
+      })
   }
 
   return (
     <SettingsScaffold
       title={cfg.title}
       subtitle={t('agentSettings.role.builtin')}
-      enable={{ on: enabled, onChange: setEnabled }}
+      error={err}
+      enable={enable}
       tryRun={{ onRun: () => void run(cfg.id), running: isRunning }}
       save={{ state: saveState, onSave }}
+      draft={form}
       sections={{
         identity: (
           <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
             <AgentIdentityHeader
               agentId={cfg.id}
-              value={avatar}
-              onChange={(next) => {
-                setAvatar(next)
-                setAvatarDirty(true)
-              }}
+              value={values.avatar}
+              onChange={(avatar) => form.set({ avatar })}
               name={cfg.title}
             />
           </Field>
@@ -172,12 +169,9 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
           <>
             <Field label={t('agents.config.prompt')} hint={t('agents.config.promptHint')}>
               <textarea
-                value={prompt}
+                value={values.prompt}
                 placeholder={t('agents.config.promptPlaceholder')}
-                onChange={(e) => {
-                  setPrompt(e.target.value)
-                  setPromptDirty(true)
-                }}
+                onChange={(e) => form.set({ prompt: e.target.value })}
                 rows={11}
                 className="scrollbar-thin"
                 style={{
@@ -204,11 +198,13 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                 {PREPROCESS_DOCS.map((doc) => (
                   <ChoiceChip
                     key={doc}
-                    on={contextDocs.includes(doc)}
+                    on={values.contextDocs.includes(doc)}
                     onClick={() =>
-                      setContextDocs((prev) =>
-                        prev.includes(doc) ? prev.filter((x) => x !== doc) : [...prev, doc]
-                      )
+                      form.set(({ contextDocs }) => ({
+                        contextDocs: contextDocs.includes(doc)
+                          ? contextDocs.filter((x) => x !== doc)
+                          : [...contextDocs, doc]
+                      }))
                     }
                   >
                     {t(`agents.preprocess.doc.${doc}`)}
@@ -234,12 +230,15 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         model: (
           <ModelGroup
             primary={
-              <Select value={model || undefined} onValueChange={setModel}>
+              <Select
+                value={values.model || undefined}
+                onValueChange={(model) => form.set({ model })}
+              >
                 <SelectTrigger aria-label={t('agents.config.model')}>
                   <SelectValue placeholder={t('agents.config.model')} />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
-                  <ModelSelectItems models={enabledModels} current={model || null} />
+                  <ModelSelectItems models={enabledModels} current={values.model || null} />
                 </SelectContent>
               </Select>
             }
@@ -251,7 +250,12 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
               <div className="flex items-center" style={{ gap: 10, marginBottom: 12 }}>
                 <CadencePill cadence={cadence} />
               </div>
-              <ScheduleBuilder value={schedule} onChange={setSchedule} lockFreq />
+              <ScheduleBuilder
+                value={values.schedule}
+                onChange={(schedule) => form.set({ schedule })}
+                lockFreq
+                inactive={!cfg.enabled}
+              />
             </Field>
             {isDaily && (
               <>
@@ -261,16 +265,16 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                       <button
                         key={mode}
                         type="button"
-                        className={triggerMode === mode ? 'on' : ''}
+                        className={values.triggerMode === mode ? 'on' : ''}
                         style={{ flex: 1, justifyContent: 'center' }}
-                        onClick={() => setTriggerMode(mode)}
+                        onClick={() => form.set({ triggerMode: mode })}
                       >
                         {t(`agents.config.trigger.${mode}`)}
                       </button>
                     ))}
                   </div>
                 </Field>
-                {triggerMode === 'natural_day' && (
+                {values.triggerMode === 'natural_day' && (
                   <div
                     style={{
                       fontSize: 11.5,
@@ -282,7 +286,7 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                       border: '1px solid rgb(var(--ink-border-soft))'
                     }}
                   >
-                    {t('agents.config.timezoneFromSchedule', { tz: schedule.timezone })}
+                    {t('agents.config.timezoneFromSchedule', { tz: values.schedule.timezone })}
                   </div>
                 )}
               </>
@@ -302,11 +306,13 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                   {PRIORITY_ENUM.map((p) => (
                     <ChoiceChip
                       key={p}
-                      on={bodyPriorities.includes(p)}
+                      on={values.bodyPriorities.includes(p)}
                       onClick={() =>
-                        setBodyPriorities((prev) =>
-                          prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]
-                        )
+                        form.set(({ bodyPriorities }) => ({
+                          bodyPriorities: bodyPriorities.includes(p)
+                            ? bodyPriorities.filter((x) => x !== p)
+                            : [...bodyPriorities, p]
+                        }))
                       }
                     >
                       {p in PRIORITY_LABEL_KEYS ? t(PRIORITY_LABEL_KEYS[p]) : p}
@@ -325,8 +331,8 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
               <SwitchCard
                 label={t('agents.config.kos')}
                 hint={t('agents.config.kosHint')}
-                on={kosEnrich}
-                onChange={setKosEnrich}
+                on={values.kosEnrich}
+                onChange={(kosEnrich) => form.set({ kosEnrich })}
               />
             )}
           </>

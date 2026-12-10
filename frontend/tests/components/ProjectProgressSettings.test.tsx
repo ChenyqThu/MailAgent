@@ -42,6 +42,7 @@ vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess: vi.fn
 
 import i18n from '@shared/i18n'
 import { ProjectProgressSettings } from '../../src/shared/components/agents/settings/ProjectProgressSettings'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -114,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearSettingsDraft('project_progress_sync')
   vi.clearAllMocks()
   useEnvStore.setState({ state: { status: 'idle' } })
   useRestartStore.setState({ required: false, changedKeys: [] })
@@ -141,30 +143,28 @@ describe('总闸口径', () => {
   })
 })
 
-describe('双源写 — env 总闸 / 库 ID / BU 过滤 + 行 enabled', () => {
-  test('打开同步总开关 → 写 env + 挂重启横幅，行 PATCH 仍带 enabled', async () => {
+describe('双源写 — env 总闸 / 库 ID / BU 过滤 + 行', () => {
+  test('打开同步总开关 → 写 env + 挂重启横幅，行没改就不发', async () => {
     renderSettings()
     fireEvent.click(screen.getByRole('switch', { name: '同步总开关' }))
     save()
     await waitFor(() => expect(mockApplyEnvPatch).toHaveBeenCalledTimes(1))
     expect(mockApplyEnvPatch).toHaveBeenCalledWith({ PROJECT_PROGRESS_SYNC_ENABLED: 'true' })
     expect(useRestartStore.getState().changedKeys).toContain('PROJECT_PROGRESS_SYNC_ENABLED')
-    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
-    expect(mockSave.mock.calls[0][0]).toBe('project_progress_sync')
-    expect(mockSave.mock.calls[0][1]).toEqual({ enabled: true })
+    expect(await screen.findByRole('button', { name: /已保存/ })).toBeTruthy()
+    expect(mockSave).not.toHaveBeenCalled()
   })
 
-  test('什么都没碰 → 不写 env，行 PATCH 只有 enabled（不覆写 trigger / 头像）', async () => {
+  test('什么都没碰 → 不写 env，也不写行', async () => {
     renderSettings()
     save()
-    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('button', { name: /已保存/ })).toBeTruthy()
     expect(mockApplyEnvPatch).not.toHaveBeenCalled()
-    const patch = mockSave.mock.calls[0][1] as Record<string, unknown>
-    expect(Object.keys(patch)).toEqual(['enabled'])
+    expect(mockSave).not.toHaveBeenCalled()
   })
 
   // 承接 ProjectProgressConfigDrawer.test 的头像三条（上面那条只钉住 dirty-gate 的否定面，
-  // 光有否定面时把 `if (avatarDirty) patch.avatar = avatar` 删掉两条都还是绿的）。
+  // 光有否定面时把写 patch.avatar 那行删掉两条都还是绿的）。
   test('头像编辑器默认折叠；展开选形状 → 行 PATCH 携带 avatar；名称仍不可编辑', async () => {
     renderSettings()
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
@@ -211,8 +211,9 @@ describe('触发规则的前端闸', () => {
       (screen.getByRole('button', { name: '拿最近 5 封标题试一下' }) as HTMLButtonElement).disabled
     ).toBe(true)
     save()
-    // 字段处的实时反馈 + 保存被拒的错误条，两处都在说同一件事。
-    await waitFor(() => expect(screen.getAllByText(/正则无法编译/)).toHaveLength(2))
+    // 错误只在字段下面说一次，光标落回输入框。
+    expect(screen.getAllByText(/正则无法编译/)).toHaveLength(1)
+    expect(document.activeElement).toBe(subjectInput())
     expect(mockSave).not.toHaveBeenCalled()
   })
 

@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { AgentAvatarConfig, ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
+import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { DEFAULT_SEARCH_AGENT_PROMPT } from '@shared/assistant/searchAgentClient'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
@@ -23,6 +23,8 @@ import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { SettingsScaffold } from './sections'
 import { ChoiceChip, ModelGroup } from './controls'
 import { INPUT_STYLE } from './inputStyle'
+import { clearSettingsDraft, useSettingsForm } from './settingsDraft'
+import { useAgentEnabled } from './useAgentEnabled'
 
 const SEARCH_TOOLS = ['email_search_fulltext'] as const
 
@@ -32,19 +34,16 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
   const { remove, isDeleting } = useDeleteAgent()
   const { models: enabledModels } = useEnabledModels()
 
-  const [enabled, setEnabled] = useState(cfg.enabled)
-  const [title, setTitle] = useState(cfg.title)
-  const [avatar, setAvatar] = useState<AgentAvatarConfig | null>(cfg.avatar ?? null)
-  const [avatarDirty, setAvatarDirty] = useState(false)
-  // prompt_is_default 的行后端返回空串 → 回显内置默认供查看/覆写；已自定义则回显自定义。
-  const [prompt, setPrompt] = useState(
-    cfg.prompt_is_default ? DEFAULT_SEARCH_AGENT_PROMPT : cfg.prompt
-  )
-  const [promptDirty, setPromptDirty] = useState(false)
-  const [model, setModel] = useState<string>(cfg.model || '')
-  const [tools, setTools] = useState<string[]>(
-    cfg.tools_json?.length ? cfg.tools_json : [...SEARCH_TOOLS]
-  )
+  const form = useSettingsForm(cfg.id, {
+    title: cfg.title,
+    avatar: cfg.avatar ?? null,
+    // prompt_is_default 的行后端返回空串 → 回显内置默认供查看/覆写；已自定义则回显自定义。
+    prompt: cfg.prompt_is_default ? DEFAULT_SEARCH_AGENT_PROMPT : cfg.prompt,
+    model: cfg.model || '',
+    tools: cfg.tools_json?.length ? cfg.tools_json : [...SEARCH_TOOLS]
+  })
+  const { values, dirty } = form
+  const enable = useAgentEnabled(cfg, form.isDirty)
   const [errKey, setErrKey] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -63,16 +62,16 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
     setErrKey(null)
     setSaveFailed(false)
     const patch: ReportConfigPatch = {
-      enabled,
-      title: title.trim() || cfg.title,
+      title: values.title.trim() || cfg.title,
       // prompt 未改且仍是默认态 → null 保持「用默认」；改过 → 文本。
-      prompt: promptDirty ? prompt : cfg.prompt_is_default ? null : cfg.prompt,
-      model,
-      tools
+      prompt: dirty.prompt ? values.prompt : cfg.prompt_is_default ? null : cfg.prompt,
+      model: values.model,
+      tools: values.tools
     }
-    if (avatarDirty) patch.avatar = avatar
+    if (dirty.avatar) patch.avatar = values.avatar
     void save(cfg.id, patch)
       .then(() => {
+        form.markSaved(values)
         setSaveDone(true)
         window.setTimeout(() => setSaveDone(false), 1600)
       })
@@ -85,30 +84,31 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
 
   const onDelete = (): void => {
     setErrKey(null)
-    void remove(cfg.id).catch((e: unknown) => {
-      console.warn('search agent delete failed', e)
-      setErrKey('errGeneric')
-    })
+    void remove(cfg.id)
+      .then(() => clearSettingsDraft(cfg.id))
+      .catch((e: unknown) => {
+        console.warn('search agent delete failed', e)
+        setErrKey('errGeneric')
+      })
   }
 
   return (
     <SettingsScaffold
-      title={title || cfg.title}
+      title={values.title || cfg.title}
       subtitle={t('agentSettings.role.builtin')}
-      enable={{ on: enabled, onChange: setEnabled }}
+      error={errKey && t(`agents.search.${errKey}`)}
+      enable={enable}
       save={{ state: saveState, onSave, disabled: busy }}
+      draft={form}
       sections={{
         identity: (
           <Field label={t('agents.avatar.identityLabel')} hint={t('agents.avatar.hint')}>
             <AgentIdentityHeader
               agentId={cfg.id}
-              value={avatar}
-              onChange={(next) => {
-                setAvatar(next)
-                setAvatarDirty(true)
-              }}
-              name={title}
-              onNameChange={setTitle}
+              value={values.avatar}
+              onChange={(avatar) => form.set({ avatar })}
+              name={values.title}
+              onNameChange={(title) => form.set({ title })}
               namePlaceholder={t('agents.search.titlePlaceholder')}
             />
           </Field>
@@ -116,12 +116,9 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         instructions: (
           <Field label={t('agents.search.promptLabel')} hint={t('agents.search.promptHint')}>
             <textarea
-              value={prompt}
+              value={values.prompt}
               placeholder={t('agents.search.promptPlaceholder')}
-              onChange={(e) => {
-                setPrompt(e.target.value)
-                setPromptDirty(true)
-              }}
+              onChange={(e) => form.set({ prompt: e.target.value })}
               rows={9}
               className="scrollbar-thin"
               style={{
@@ -137,12 +134,15 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         model: (
           <ModelGroup
             primary={
-              <Select value={model || undefined} onValueChange={setModel}>
+              <Select
+                value={values.model || undefined}
+                onValueChange={(model) => form.set({ model })}
+              >
                 <SelectTrigger aria-label={t('agents.config.model')}>
                   <SelectValue placeholder={t('agents.config.model')} />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
-                  <ModelSelectItems models={enabledModels} current={model || null} />
+                  <ModelSelectItems models={enabledModels} current={values.model || null} />
                 </SelectContent>
               </Select>
             }
@@ -154,11 +154,13 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
               {SEARCH_TOOLS.map((tool) => (
                 <ChoiceChip
                   key={tool}
-                  on={tools.includes(tool)}
+                  on={values.tools.includes(tool)}
                   onClick={() =>
-                    setTools((prev) =>
-                      prev.includes(tool) ? prev.filter((x) => x !== tool) : [...prev, tool]
-                    )
+                    form.set(({ tools }) => ({
+                      tools: tools.includes(tool)
+                        ? tools.filter((x) => x !== tool)
+                        : [...tools, tool]
+                    }))
                   }
                 >
                   {t(`agents.search.tool.${tool}`)}
@@ -225,20 +227,6 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                 <ReportIcon name="x" size={14} />
                 {t('agents.search.delete')}
               </button>
-            )}
-            {errKey && (
-              <div
-                style={{
-                  fontSize: 12.5,
-                  color: 'rgb(var(--c-fail))',
-                  padding: '10px 12px',
-                  borderRadius: 9,
-                  background: 'rgb(var(--c-fail) / 0.10)',
-                  border: '1px solid rgb(var(--c-fail) / 0.25)'
-                }}
-              >
-                {t(`agents.search.${errKey}`)}
-              </div>
             )}
           </>
         )

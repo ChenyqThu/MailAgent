@@ -41,6 +41,7 @@ import {
   type SessionsGrant,
   type WebGrant
 } from './shared'
+import { FieldErrorText } from '../drawers/Field'
 import { DangerBlock } from './DangerBlock'
 
 const CALENDAR_READ_TOOL_SET = new Set<string>(CUSTOM_AGENT_CAPABILITY_TOOL_SETS.calendar.read)
@@ -315,7 +316,8 @@ export function CapabilityCards({
   grantConnectorTools,
   onGrantConnectorToolsChange,
   grantComputerUse,
-  onGrantComputerUseChange
+  onGrantComputerUseChange,
+  computerUseScope
 }: {
   selectedTools: string[]
   onSelectedToolsChange: React.Dispatch<React.SetStateAction<string[]>>
@@ -338,6 +340,8 @@ export function CapabilityCards({
   onGrantConnectorToolsChange?: (next: ConnectorToolGrantMap) => void
   grantComputerUse?: CustomAgentComputerUseGrant | null
   onGrantComputerUseChange?: (next: CustomAgentComputerUseGrant | null) => void
+  /** 域名 / 应用范围没通过校验时的错误，以及供滚动定位的 id。 */
+  computerUseScope?: { id: string; error: string | undefined }
 }): React.ReactElement {
   const { t } = useTranslation()
   const [execConfirming, setExecConfirming] = useState(false)
@@ -817,7 +821,7 @@ export function CapabilityCards({
                 onChange={(nextTier) => emitCu(nextTier, domainsValue, appsValue)}
               />
               {cuTier !== 'off' && (
-                <div className="mt-2.5 space-y-2">
+                <div id={computerUseScope?.id} className="mt-2.5 space-y-2">
                   <div>
                     <label className="mb-1 block text-aux text-ink-fg-2">
                       {t('agents.custom.capabilityCards.computerUse.domainsLabel')}
@@ -850,6 +854,9 @@ export function CapabilityCards({
                       className="w-full rounded-md border border-ink-border bg-ink-1/70 px-2.5 py-1.5 font-mono text-meta text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
                     />
                   </div>
+                  {computerUseScope?.error && (
+                    <FieldErrorText>{computerUseScope.error}</FieldErrorText>
+                  )}
                 </div>
               )}
               {cuTier === 'allow_submit' && (

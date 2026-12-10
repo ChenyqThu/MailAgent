@@ -6,7 +6,7 @@
 //   • run 历史 9 状态穷举徽标 + paused_*/skipped 永不渲染为成功 + run-now 走 type:'custom'
 //   • i18n zh/en agents.custom key 对齐
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -241,7 +241,7 @@ describe('i18n — agents.custom key 对齐', () => {
 })
 
 describe('CustomAgentDrawer — 新建（两段式）', () => {
-  test('Trigger v2：新建自动 trigger 默认 disabled，保存构造 envelope', async () => {
+  test('Trigger v2：主动添加的触发条件默认启用，总开关仍关着；保存构造 envelope', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ data: { triggerV2Enabled: true, connectorToolsEnabled: true } })
@@ -252,13 +252,110 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
     fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), {
       target: { value: 'v2 agent' }
     })
-    await screen.findByText('添加 Trigger')
+    await screen.findByText('添加触发条件')
     fireEvent.click(screen.getByText('定时'))
     fireEvent.click(screen.getByText('创建'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     expect(mockSetConfig.mock.calls[0][1].trigger).toMatchObject({
       v: 2,
-      triggers: [{ enabled: false, kind: 'schedule' }]
+      triggers: [{ enabled: true, kind: 'schedule' }]
+    })
+    expect(mockSetConfig.mock.calls[0][1].enabled).toBe(false)
+  })
+
+  test('Trigger v2：切换编辑目标、删除别的条目都不丢正在编辑的改动；选「无」会停用全部', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { triggerV2Enabled: true } })
+    }) as unknown as typeof fetch
+    mockCreateAgent.mockResolvedValue(makeCustomCfg())
+    mockSetConfig.mockResolvedValue(makeCustomCfg())
+    renderUi(<CustomAgentDrawer cfg={null} open create onClose={() => {}} />)
+    fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), { target: { value: 'multi' } })
+    const add = await screen.findByText('添加触发条件')
+    const subject = (): HTMLInputElement => screen.getByPlaceholderText(/主题正则/)
+    fireEvent.click(add)
+    fireEvent.change(subject(), { target: { value: 'first' } })
+    fireEvent.click(add)
+    fireEvent.change(subject(), { target: { value: 'second' } })
+    fireEvent.click(add)
+    expect(screen.getByText('first')).toBeTruthy()
+    // 第三条还没填：不许切走，也不许把空条件写进列表。
+    fireEvent.click(screen.getAllByText('编辑')[0])
+    expect(subject().value).toBe('')
+    expect(screen.getByText(/邮件触发至少填一项/)).toBeTruthy()
+    fireEvent.change(subject(), { target: { value: 'third' } })
+    fireEvent.click(screen.getAllByText('删除')[0])
+    expect(subject().value).toBe('third')
+    fireEvent.click(screen.getByText('创建'))
+    await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
+    expect(mockSetConfig.mock.calls[0][1].trigger.triggers).toEqual([
+      { enabled: true, kind: 'email_filter', subject_pattern: 'second' },
+      { enabled: true, kind: 'email_filter', subject_pattern: 'third' }
+    ])
+    fireEvent.click(screen.getByText('无（草稿）'))
+    fireEvent.click(screen.getByText('创建'))
+    await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(2))
+    expect(
+      mockSetConfig.mock.calls[1][1].trigger.triggers.map((e: { enabled: boolean }) => e.enabled)
+    ).toEqual([false])
+  })
+
+  describe('Trigger v2：旧抽屉里的说明和实际启停一致', () => {
+    /** 列表第一条的开关。排在它前面的是页头「启用此 Agent」。 */
+    const rowSwitch = (): HTMLElement => screen.getAllByRole('switch')[1]
+    const openTwo = async (): Promise<void> => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: { triggerV2Enabled: true } })
+      }) as unknown as typeof fetch
+      const cfg = makeCustomCfg({
+        trigger: {
+          v: 2,
+          triggers: [
+            { id: 'a', enabled: true, kind: 'email_filter', subject_pattern: 'first' },
+            { id: 'b', enabled: true, kind: 'email_filter', subject_pattern: 'second' }
+          ]
+        }
+      })
+      mockSetConfig.mockResolvedValue(cfg)
+      renderUi(<CustomAgentDrawer cfg={cfg} open onClose={() => {}} />)
+      await screen.findByText('second')
+    }
+
+    test('删掉正在编辑的条件后，其余条件还开着就不说「不会自动运行」', async () => {
+      await openTwo()
+      fireEvent.click(screen.getAllByText('删除')[0])
+      expect(screen.queryByText('first')).toBeNull()
+      expect(screen.queryByText(/保存后不会自动运行/)).toBeNull()
+    })
+
+    test('选「无」后又选回来，正在编辑的条件重新启用，列表里的开关同步', async () => {
+      await openTwo()
+      fireEvent.click(screen.getByText('无（草稿）'))
+      expect(screen.getByText(/保存后不会自动运行/)).toBeTruthy()
+      expect(rowSwitch().getAttribute('aria-checked')).toBe('false')
+      fireEvent.click(screen.getByRole('button', { name: '邮件事件' }))
+      expect(rowSwitch().getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(screen.getByText('保存'))
+      await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
+      expect(
+        mockSetConfig.mock.calls[0][1].trigger.triggers.map((e: { enabled: boolean }) => e.enabled)
+      ).toEqual([true, false])
+    })
+
+    test('选「无」后从列表打开、又在编辑器里关掉，两处开关一致，保存仍是停用', async () => {
+      await openTwo()
+      fireEvent.click(screen.getByText('无（草稿）'))
+      fireEvent.click(rowSwitch())
+      fireEvent.click(within(screen.getByText('启用自动触发')).getByRole('switch'))
+      expect(rowSwitch().getAttribute('aria-checked')).toBe('false')
+      expect(screen.getByText(/保存后不会自动运行/)).toBeTruthy()
+      fireEvent.click(screen.getByText('保存'))
+      await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
+      expect(
+        mockSetConfig.mock.calls[0][1].trigger.triggers.map((e: { enabled: boolean }) => e.enabled)
+      ).toEqual([false, false])
     })
   })
 
@@ -512,7 +609,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
       v: 2,
       triggers: [
         {
-          enabled: false,
+          enabled: true,
           kind: 'calendar_event_change',
           title_pattern: 'Planning.*',
           attendee_pattern: '@example\\.com$',
@@ -546,7 +643,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     expect(mockSetConfig.mock.calls[0][1].trigger).toEqual({
       v: 2,
-      triggers: [{ enabled: false, kind: 'calendar_before_start', lead_seconds: 86400 }]
+      triggers: [{ enabled: true, kind: 'calendar_before_start', lead_seconds: 86400 }]
     })
 
     created.unmount()
@@ -666,7 +763,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
         onClose={() => {}}
       />
     )
-    await screen.findByText('添加 Trigger')
+    await screen.findByText('添加触发条件')
     expect((screen.getByPlaceholderText('如 DMS 审批助手') as HTMLInputElement).value).toBe(
       '跟进：采购审批'
     )
