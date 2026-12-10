@@ -2,14 +2,14 @@
 //
 // 照 mockup ①(docs/mockups/multi-folder-sync/index.html §s1): 刷新按钮拉
 // discover → 树形渲染 + 勾选框 + 邮件数 + 大文件夹提示 + 系统文件夹 lock 灰态 +
-// 空态 + davmail 门控态 + 保存(setWhitelist)。
+// 空态 + davmail 门控态 + 保存(setWhitelist)。没保存的改动在 folderDraft.ts。
 
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Folder, Loader2, RefreshCw, Server } from 'lucide-react'
 
-import type { FolderCleanupResult } from '@shared/api/types'
+import type { FolderCleanupResult, FolderDiscoverResult } from '@shared/api/types'
 import type { ReorderItem } from '@shared/components/ui/DragReorderList'
 import { envFlagOn } from '@shared/components/agents/shared'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -19,8 +19,11 @@ import { cn } from '@shared/lib/cn'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
+import { UnsavedBar } from '../UnsavedBar'
+import { rebaseFolderDraft, useFolderDraftStore, useFolderSyncGated } from './folderDraft'
 import { FolderDeleteConfirmDialog, FolderSyncedOrderSection } from './FolderSyncedOrderSection'
 import { FolderRow, type CleanupRowHandlers } from './FolderTreeRows'
 import { useFolderManage } from './useFolderManage'
@@ -54,20 +57,16 @@ export function FolderPicker(): React.ReactElement {
 
   // MAILAGENT_BACKEND env 值做乐观门控 (默认 applescript)。空 → 视作未知, 仍尝试
   // discover (远程 web 读不到本机 env, 靠 discover 的 400 兜底门控)。
-  const backendRaw = useEnvValue('MAILAGENT_BACKEND').trim().toLowerCase()
-  const envGated = backendRaw !== '' && backendRaw !== 'davmail'
+  const envGated = useFolderSyncGated()
 
   const customMailbox = useEmailFilter((s) => s.customMailbox)
   const setView = useEmailFilter((s) => s.setView)
 
-  // 已勾选文件夹的**有序**列表 —— 数组序 = SYNC_FOLDERS 数组序 = 侧边栏显示顺序。
-  const [order, setOrder] = React.useState<readonly string[]>([])
-  const selected = React.useMemo<ReadonlySet<string>>(() => new Set(order), [order])
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set())
   const [saving, setSaving] = React.useState(false)
 
   // P5 — 本地副本清理提示。
-  const [cleanupPrompts, setCleanupPrompts] = React.useState<ReadonlySet<string>>(new Set())
+  const [cleanupDismissed, setCleanupDismissed] = React.useState<ReadonlySet<string>>(new Set())
   const [cleanupBusy, setCleanupBusy] = React.useState<string | null>(null)
 
   const discoverQuery = useQuery({
@@ -95,47 +94,59 @@ export function FolderPicker(): React.ReactElement {
   const whitelist = React.useMemo(() => discoverData?.whitelist ?? [], [discoverData])
   const lastRefresh = isReady ? dataUpdatedAt : null
 
-  // 本机选中态/展开态/清理提示从 discover 的 whitelist seed；不许覆盖未保存的本地编辑。
-  const [seed, setSeed] = React.useState<{ at: number; whitelist: readonly string[] } | null>(null)
-  if (discoverData && dataUpdatedAt !== seed?.at) {
-    const wl = discoverData.whitelist
-    const edited = seed !== null && !sameSeq(order, seed.whitelist)
-    setSeed({ at: dataUpdatedAt, whitelist: edited ? seed.whitelist : wl })
-    if (!edited) {
-      setOrder(wl)
-      setCleanupPrompts(new Set())
-    }
+  const [seededAt, setSeededAt] = React.useState<number | null>(null)
+  if (discoverData && dataUpdatedAt !== seededAt) {
+    setSeededAt(dataUpdatedAt)
     const toExpand = new Set<string>()
     for (const f of discoverData.folders) {
-      if (f.parent && wl.includes(f.imap_name)) toExpand.add(f.parent)
+      if (f.parent && discoverData.whitelist.includes(f.imap_name)) toExpand.add(f.parent)
     }
     setExpanded(toExpand)
   }
 
+  const draft = useFolderDraftStore((s) => s.draft)
+  const setDraft = useFolderDraftStore((s) => s.setDraft)
+  const [returnedWithDraft] = React.useState(draft !== null)
+  const containerRef = React.useRef<HTMLDivElement>(null)
+
+  // 已勾选文件夹的**有序**列表 —— 数组序 = SYNC_FOLDERS 数组序 = 侧边栏显示顺序。
+  const order = React.useMemo(
+    () =>
+      draft === null
+        ? whitelist
+        : rebaseFolderDraft(draft, whitelist, new Set(folders.map((f) => f.imap_name))),
+    [draft, whitelist, folders]
+  )
+  const selected = React.useMemo<ReadonlySet<string>>(() => new Set(order), [order])
+  const dirty = isReady && !sameSeq(order, whitelist)
+
+  const editOrder = React.useCallback(
+    (next: readonly string[]): void =>
+      setDraft(sameSeq(next, whitelist) ? null : { base: whitelist, order: next }),
+    [setDraft, whitelist]
+  )
+
+  // 已保存的列表在别处变成了和草稿一样，草稿就没有内容了。
+  React.useEffect(() => {
+    if (isReady && draft !== null && !dirty) setDraft(null)
+  }, [isReady, draft, dirty, setDraft])
+
   const toggleSelect = React.useCallback(
     (imapName: string): void => {
-      const isDeselecting = selected.has(imapName)
-      setOrder((prev) =>
-        prev.includes(imapName) ? prev.filter((n) => n !== imapName) : [...prev, imapName]
-      )
-      if (isDeselecting) {
-        if (isReady && whitelist.includes(imapName)) {
-          setCleanupPrompts((p) => {
-            const np = new Set(p)
-            np.add(imapName)
-            return np
-          })
-        }
-      } else {
-        setCleanupPrompts((p) => {
-          if (!p.has(imapName)) return p
-          const np = new Set(p)
-          np.delete(imapName)
-          return np
-        })
+      if (selected.has(imapName)) {
+        editOrder(order.filter((n) => n !== imapName))
+        return
       }
+      editOrder([...order, imapName])
+      setCleanupDismissed((names) => new Set([...names].filter((n) => n !== imapName)))
     },
-    [selected, isReady, whitelist]
+    [selected, order, editOrder]
+  )
+
+  // 已同步的文件夹取消勾选后，问一句要不要清理本地副本。
+  const cleanupPrompts = React.useMemo<ReadonlySet<string>>(
+    () => new Set(whitelist.filter((n) => !selected.has(n) && !cleanupDismissed.has(n))),
+    [whitelist, selected, cleanupDismissed]
   )
 
   const toggleExpand = React.useCallback((imapName: string): void => {
@@ -147,25 +158,26 @@ export function FolderPicker(): React.ReactElement {
     })
   }, [])
 
-  const dirty = React.useMemo(
-    () => isReady && !sameSeq(order, whitelist),
-    [order, isReady, whitelist]
-  )
-
-  const setChanged = React.useMemo(() => {
-    if (!isReady) return false
-    if (order.length !== whitelist.length) return true
-    const base = new Set(whitelist)
-    for (const n of order) if (!base.has(n)) return true
-    return false
-  }, [order, isReady, whitelist])
+  const changedCount =
+    order.filter((n) => !whitelist.includes(n)).length +
+    whitelist.filter((n) => !selected.has(n)).length
 
   async function handleSave(): Promise<void> {
     setSaving(true)
     try {
       const res = await mailApi.folder.setWhitelist([...order])
-      setOrder(res.folders)
-      setSeed((s) => (s ? { ...s, whitelist: res.folders } : s))
+      qc.setQueryData<FolderDiscoverResult>(
+        qk.folder.discover(),
+        (data) => data && { ...data, whitelist: res.folders }
+      )
+      // 保存途中又改过的话，把新改的部分留作草稿；草稿空了是改回了保存前的样子。
+      const latest = useFolderDraftStore.getState().draft
+      setDraft(latest === draft ? null : { base: res.folders, order: latest?.order ?? whitelist })
+      // 保存条要消失了，焦点还在它上面才接过来；用户已经去了别处就不抢。
+      const focused = document.activeElement
+      if (focused === document.body || focused?.closest('[data-unsaved-bar]')) {
+        containerRef.current?.focus({ preventScroll: true })
+      }
       if (res.restart_required) markRestartRequired(['SYNC_FOLDERS'])
       if (customMailbox !== null) {
         const match = folders.find((f) => f.display_name === customMailbox)
@@ -173,18 +185,18 @@ export function FolderPicker(): React.ReactElement {
           setView('inbox')
         }
       }
-      toastSuccess(t('settings.folder.picker.saveOk', { defaultValue: '文件夹白名单已保存' }))
-      setCleanupPrompts(new Set())
+      toastSuccess(t('settings.folder.picker.saveOk', { defaultValue: '已更新要同步的文件夹' }))
       void qc.invalidateQueries({ queryKey: qk.folder.all() })
     } catch (e) {
-      toastError(
-        t('settings.folder.picker.saveFail', { defaultValue: '保存失败' }),
-        toErrorMessage(e)
-      )
+      toastFailure({ title: t('settings.folder.picker.saveFail'), error: e, t })
     } finally {
       setSaving(false)
     }
   }
+
+  const dismissCleanup = React.useCallback((imapName: string): void => {
+    setCleanupDismissed((names) => new Set(names).add(imapName))
+  }, [])
 
   const handleCleanup = React.useCallback(
     async (imapName: string, displayName: string): Promise<void> => {
@@ -192,11 +204,7 @@ export function FolderPicker(): React.ReactElement {
       try {
         const res: FolderCleanupResult = await mailApi.folder.cleanup(imapName)
         if (res.restart_required) markRestartRequired(['SYNC_FOLDERS'])
-        setCleanupPrompts((p) => {
-          const np = new Set(p)
-          np.delete(imapName)
-          return np
-        })
+        dismissCleanup(imapName)
         toastSuccess(
           t('settings.folder.picker.manage.cleanupOk', {
             defaultValue: '已清理「{name}」的本地副本（{count} 封）',
@@ -214,17 +222,8 @@ export function FolderPicker(): React.ReactElement {
         setCleanupBusy(null)
       }
     },
-    [mailApi, markRestartRequired, qc, t]
+    [mailApi, markRestartRequired, dismissCleanup, qc, t]
   )
-
-  const dismissCleanup = React.useCallback((imapName: string): void => {
-    setCleanupPrompts((p) => {
-      if (!p.has(imapName)) return p
-      const np = new Set(p)
-      np.delete(imapName)
-      return np
-    })
-  }, [])
 
   const displayNameByImap = React.useMemo(() => {
     const m = new Map<string, string>()
@@ -251,9 +250,10 @@ export function FolderPicker(): React.ReactElement {
     [order, displayNameByImap]
   )
 
-  const handleReorder = React.useCallback((list: ReorderItem[]): void => {
-    setOrder(list.map((item) => item.id))
-  }, [])
+  const handleReorder = React.useCallback(
+    (list: ReorderItem[]): void => editOrder(list.map((item) => item.id)),
+    [editOrder]
+  )
 
   const globalNotify = envFlagOn(useEnvValue('FEISHU_NOTIFY_ENABLED'))
   const globalAi = envFlagOn(useEnvValue('LLM_AGENT_ENABLED'))
@@ -278,7 +278,11 @@ export function FolderPicker(): React.ReactElement {
   }
 
   return (
-    <div className="relative rounded-lg border border-ink-border-soft overflow-visible">
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      className="relative rounded-lg border border-ink-border-soft overflow-visible outline-none"
+    >
       <div className="flex items-center gap-2.5 px-3 py-2 border-b border-ink-border-soft">
         <button
           type="button"
@@ -362,35 +366,27 @@ export function FolderPicker(): React.ReactElement {
             closeIconPicker={folderManage.closeIconPicker}
           />
 
-          <div className="flex items-center justify-end gap-2.5 px-3 py-2.5 border-t border-ink-border-soft">
-            {dirty ? (
-              <span className="mr-auto text-meta text-ink-fg-2">
-                {setChanged
+          {dirty ? (
+            <UnsavedBar
+              count={Math.max(changedCount, 1)}
+              hint={
+                changedCount > 0
                   ? t('settings.folder.picker.dirtyHint', {
-                      defaultValue: '保存后需重启同步服务生效'
+                      defaultValue: '保存并重启后台服务后生效'
                     })
                   : t('settings.folder.picker.orderOnlyHint', {
                       defaultValue: '仅调整显示顺序，保存后立即生效'
-                    })}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={!dirty || saving}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-aux',
-                'text-accent-fg bg-coral/100 hover:bg-coral-hover',
-                'transition-colors duration-fast',
-                'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-coral/100'
-              )}
-            >
-              {saving ? <Loader2 size={13} className="animate-spin" /> : null}
-              {saving
-                ? t('settings.folder.picker.saving', { defaultValue: '保存中…' })
-                : t('settings.folder.picker.save', { defaultValue: '保存' })}
-            </button>
-          </div>
+                    })
+              }
+              highlight={returnedWithDraft}
+              onSave={handleSave}
+              onDiscard={() => {
+                setDraft(null)
+                containerRef.current?.focus({ preventScroll: true })
+              }}
+              busy={saving}
+            />
+          ) : null}
         </>
       ) : isError ? (
         <div className="px-4 py-6 flex flex-col items-center gap-2 text-center">

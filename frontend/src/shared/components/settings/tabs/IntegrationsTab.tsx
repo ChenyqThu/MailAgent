@@ -149,6 +149,7 @@ export function IntegrationsTab(): React.ReactElement {
         <EnvField
           envKey="KOS_MCP_BASE"
           control="text"
+          format="url"
           label={t('settings.integrations.kos.endpoint.label', { defaultValue: 'KOS 服务地址' })}
           helper={t('settings.integrations.kos.endpoint.helper', {
             defaultValue: 'gbrain 服务的 MCP endpoint，例如 https://kos.example.com。'
@@ -349,6 +350,7 @@ export function IntegrationsTab(): React.ReactElement {
           <EnvField
             envKey="MAILAGENT_KOS_TIME_DECAY_ENABLED"
             control="toggle"
+            defaultOn
             label={t('settings.integrations.kos.timeDecay.label', { defaultValue: '时间衰减重排' })}
             helper={t('settings.integrations.kos.timeDecay.helper', {
               defaultValue: 'kos_query 命中结果按 14 天半衰期做时间衰减重排（更偏好近期）。默认开。'
@@ -393,6 +395,7 @@ export function IntegrationsTab(): React.ReactElement {
         <EnvField
           envKey="STATS_REPORT_URL"
           control="text"
+          format="url"
           label={t('settings.integrations.stats.url.label')}
           helper={t('settings.integrations.stats.url.helper')}
         />

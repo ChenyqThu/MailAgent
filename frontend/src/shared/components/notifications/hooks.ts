@@ -9,6 +9,7 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 
 import { createNotificationsApi } from '@shared/api/notifications'
 import type { NotificationsApi } from '@shared/api/notifications'
@@ -21,6 +22,7 @@ import type {
   NotificationUnreadCount
 } from '@shared/api/types/notifications'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { qk } from '@shared/lib/queryKeys'
 
 import { refreshNotifications } from './notificationMutation'
@@ -151,17 +153,49 @@ export function useNotificationPreferences(): UseQueryResult<NotificationPrefere
   })
 }
 
-export function useUpdateNotificationPreferences(): UseMutationResult<
-  NotificationPreferences,
-  Error,
-  Partial<NotificationPreferences>
-> {
+type PreferencesPatch = Partial<NotificationPreferences>
+
+interface PreferencesWrite {
+  patch: PreferencesPatch
+  /** 改之前的完整设置，`mirror` 失败时用它写回。 */
+  previous: NotificationPreferences
+}
+
+/**
+ * 通知偏好：点下去立刻生效，失败恢复原值并提示一次。`mirror` 把保存后的结果抄一份到别处
+ * （桌面端的离线兜底配置），只在保存成功后执行；它失败时偏好也写回原值，两边保持一致。
+ */
+export function useUpdateNotificationPreferences({
+  mirror,
+  onSuccess
+}: {
+  mirror?: (saved: NotificationPreferences, patch: PreferencesPatch) => Promise<void>
+  onSuccess?: (patch: PreferencesPatch) => void
+} = {}): UseMutationResult<NotificationPreferences, Error, PreferencesWrite> {
+  const { t } = useTranslation()
   const api = useNotificationsApi()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (patch: Partial<NotificationPreferences>) => api.updatePreferences(patch),
-    onSuccess: (next) => {
-      client.setQueryData(qk.notifications.preferences(), next)
-    }
+  return useOptimisticMutation({
+    mutationFn: async ({ patch, previous }: PreferencesWrite) => {
+      const saved = await api.updatePreferences(patch)
+      try {
+        await mirror?.(saved, patch)
+      } catch (error) {
+        const keys = Object.keys(patch) as Array<keyof NotificationPreferences>
+        await api.updatePreferences(
+          Object.fromEntries(keys.map((key) => [key, previous[key]])) as PreferencesPatch
+        )
+        throw error
+      }
+      return saved
+    },
+    optimistic: ({ patch }) => [
+      patchCache<NotificationPreferences>(
+        qk.notifications.preferences(),
+        (current) => ({ ...current, ...patch }),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('settings.notifications.channels.saveFailed'),
+    onSuccess: (_saved, { patch }) => onSuccess?.(patch)
   })
 }

@@ -1077,8 +1077,29 @@
       "secretUnset": "未设置",
       "reveal": "显示",
       "hide": "隐藏",
-      "clear": "清除",
-      "secretSaved": "已写入 keychain + .env"
+      "clear": "清除「{label}」",
+      "undoClear": "撤销清除「{label}」",
+      "cleared": "已清除「{label}」",
+      "clearFailed": "没能清除「{label}」",
+      "saving": "保存中…",
+      "saved": "已保存",
+      "failed": "保存失败",
+      "saveFailed": "没能保存「{label}」",
+      "keychainFailed": "「{label}」已保存，但没能更新系统钥匙串",
+      "keychainFailedHint": "现在用的已经是新值，钥匙串里留着旧的一份。想让两处一致，请重新填写并保存一次。",
+      "errors": {
+        "E_WRITE": "没能写入配置文件，原有设置未改动。请检查磁盘空间或文件权限后重试。",
+        "E_INVALID_KEY": "这一项不能在这里修改",
+        "E_NOT_FOUND": "找不到配置文件，原有设置未改动。请重启 App 后再试。"
+      },
+      "invalid": {
+        "port": "请输入 1–65535 之间的端口号",
+        "url": "请输入以 http:// 或 https:// 开头的地址",
+        "redisUrl": "请输入以 redis:// 或 rediss:// 开头的地址",
+        "range": "请输入 {min}–{max} 之间的整数",
+        "integer": "请输入整数",
+        "date": "请输入完整的日期"
+      }
     },
     "env": {
       "loadError": "配置加载失败",
@@ -1339,8 +1360,8 @@
           "switchToExternalTitle": "改用外部自建 DavMail",
           "switchToExternalHelper": "内置托管模式已自动管理本机监听地址、端口与加密密钥；仅当你自行运维外部 DavMail 时才需要切换。",
           "switchToExternalAction": "切换为外部自建 DavMail",
-          "switchToExternalOk": "已切换为外部自建 DavMail 模式",
-          "switchToExternalFail": "切换模式失败"
+          "switchToExternalOk": "已改用外部自建 DavMail，重启后台服务后生效",
+          "switchToExternalFail": "没能改用外部自建 DavMail"
         },
         "advanced": {
           "title": "外部 DavMail 连接（Host / 端口）",
@@ -1431,8 +1452,12 @@
         "title": "邮件签名",
         "helper": "撰写邮件时点工具栏「签名」按钮，在光标处插入。支持纯文本或 HTML。",
         "placeholder": "例如：\n<用户姓名>\n<公司或团队名称>",
-        "saved": "签名已保存",
-        "saveFail": "签名保存失败"
+        "saveFail": "没能保存签名",
+        "cleared": "已清除签名",
+        "loadFailed": "无法读取签名，为避免覆盖已暂停编辑",
+        "retry": "重新读取签名",
+        "readonly": "这里只能查看，请在桌面 App 中修改",
+        "saveHint": "点到别处或按 {keys} 保存，按 Esc 还原"
       },
       "page": {
         "eyebrow": "ACCOUNTS & SYNC",
@@ -1569,7 +1594,7 @@
         "allDefault": "全部默认",
         "countEnabled": "已启用 {count} 个模型",
         "saved": "启用模型列表已更新",
-        "saveFailed": "保存失败",
+        "saveFailed": "没能更新启用模型列表",
         "notEnabled": "（未启用）"
       },
       "model": {
@@ -1777,7 +1802,8 @@
           "results": "任务执行与报告结果",
           "system": "系统维护与服务告警"
         },
-        "saveFailed": "桌面通知设置保存失败"
+        "saveFailed": "菜单栏与 Dock 设置没有保存，已恢复原值",
+        "loadFailed": "无法读取菜单栏与 Dock 设置"
       },
       "channels": {
         "title": "分场景通知渠道与防重复",
@@ -1815,8 +1841,10 @@
         "backgroundHelper": "控制自定义 Agent、报告执行结果与服务监控告警的提醒去向。",
         "agentResultsLabel": "后台 Agent 与报告完成结果",
         "systemAlertsLabel": "系统健康与 DavMail 服务告警",
-        "saveFailed": "通知偏好保存失败"
+        "saveFailed": "通知设置没有保存，已恢复原值"
       },
+      "loadFailed": "无法读取通知设置，暂时不能修改",
+      "retry": "重新读取设置",
       "feishu": {
         "title": "飞书应用机器人",
         "helper": "重要邮件推送 + 交互回复按钮 → Openclaw",
@@ -1854,7 +1882,8 @@
         },
         "levels": {
           "label": "告警级别",
-          "helper": "逗号分隔: critical, error, warning, info"
+          "helper": "逗号分隔: critical, error, warning, info",
+          "invalid": "只能填 critical、error、warning、info，用逗号分隔"
         }
       },
       "matters": {
@@ -2461,6 +2490,7 @@
     },
     "unsavedBar": {
       "message": "有未保存的更改 · {count} 项",
+      "dot": "有未保存的更改",
       "save": "保存",
       "discard": "放弃"
     },
@@ -2502,8 +2532,6 @@
       "picker": {
         "refresh": "刷新",
         "retry": "重试",
-        "save": "保存",
-        "saving": "保存中…",
         "loading": "加载中…",
         "loadingMeta": "拉取文件夹…",
         "summary": "共 {count} 个文件夹",
@@ -2514,7 +2542,7 @@
         "largeTip": "超过 1000 封，首次同步可能较慢",
         "systemLockTip": "系统文件夹 · 始终同步",
         "systemState": "系统 · 始终同步",
-        "dirtyHint": "保存后需重启同步服务生效",
+        "dirtyHint": "保存并重启后台服务后生效",
         "orderOnlyHint": "仅调整显示顺序，保存后立即生效",
         "order": {
           "title": "已同步文件夹",
@@ -2592,8 +2620,8 @@
             "folders": "前层错开滑出，后层退让"
           }
         },
-        "saveOk": "文件夹白名单已保存",
-        "saveFail": "保存失败",
+        "saveOk": "已更新要同步的文件夹",
+        "saveFail": "没能更新要同步的文件夹",
         "errorTitle": "拉取文件夹失败",
         "emptyTitle": "没有可同步的自定义文件夹",
         "emptyBody": "你的邮箱里暂未发现收件箱 / 发件箱以外的文件夹。在 Outlook 里新建文件夹后点「刷新」重新拉取。",

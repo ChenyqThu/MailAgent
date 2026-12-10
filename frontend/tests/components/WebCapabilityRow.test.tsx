@@ -5,7 +5,7 @@
 //   • 开关 ON → 联动渲染 Tavily key（EnvField password）；OFF → 不渲染。
 //   • 拨动开关 → applyEnvPatch 写 MAILAGENT_OPENNESS_WEB_TOOLS，但不误拉只重启 mail-sync 的横幅。
 //   • Tavily reveal：已配置态 placeholder + reveal 切 password↔text。
-//   • Tavily 清除按钮（codex medium fix）：有值时在场 → 点击 applyEnvPatch({TAVILY_API_KEY:null})。
+//   • Tavily 清除按钮：有值时在场 → 点击后可撤销，到期才 applyEnvPatch({TAVILY_API_KEY:null})。
 //
 // applyEnvPatch 走真实实现（会乐观 setLocal/unsetLocal 真 store）；只 mock api factory 的 env.set。
 
@@ -21,6 +21,7 @@ vi.mock('@shared/api/factory', () => ({
 
 import i18n from '@shared/i18n'
 import { WebCapabilityRow } from '../../src/shared/components/settings/CustomAiSection'
+import { flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 
@@ -93,7 +94,7 @@ describe('WebCapabilityRow — 联网真开关 + Tavily key', () => {
     expect(input.getAttribute('type')).toBe('text')
   })
 
-  test('Tavily 清除按钮：有值 → 在场 → 点击 unset（applyEnvPatch null）', async () => {
+  test('Tavily 清除按钮：有值 → 在场 → 点击后到期才 unset（applyEnvPatch null）', async () => {
     mockEnvSet.mockResolvedValue({
       ok: true,
       path: '/tmp/.env',
@@ -102,14 +103,16 @@ describe('WebCapabilityRow — 联网真开关 + Tavily key', () => {
     })
     setEnv({ MAILAGENT_OPENNESS_WEB_TOOLS: 'true', TAVILY_API_KEY: '***' })
     render(<WebCapabilityRow />)
-    const clearBtn = screen.getByLabelText(i18n.t('settings.envField.clear'))
+    const clearBtn = screen.getByRole('button', { name: '清除「Tavily API Key」' })
     fireEvent.click(clearBtn)
+    expect(mockEnvSet).not.toHaveBeenCalled()
+    flushDeferredCommits()
     await waitFor(() => expect(mockEnvSet).toHaveBeenCalledWith({ TAVILY_API_KEY: null }))
   })
 
   test('Tavily 未配置 → 清除按钮不在场（只在有值时显示）', () => {
     setEnv({ MAILAGENT_OPENNESS_WEB_TOOLS: 'true' }) // TAVILY 未设
     render(<WebCapabilityRow />)
-    expect(screen.queryByLabelText(i18n.t('settings.envField.clear'))).toBeNull()
+    expect(screen.queryByRole('button', { name: '清除「Tavily API Key」' })).toBeNull()
   })
 })

@@ -1077,8 +1077,29 @@
       "secretUnset": "Not set",
       "reveal": "Show",
       "hide": "Hide",
-      "clear": "Clear",
-      "secretSaved": "Written to keychain + .env"
+      "clear": "Clear “{label}”",
+      "undoClear": "Undo clearing “{label}”",
+      "cleared": "Cleared “{label}”",
+      "clearFailed": "Couldn't clear “{label}”",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "failed": "Not saved",
+      "saveFailed": "Couldn't save “{label}”",
+      "keychainFailed": "Saved “{label}”, but couldn't update the system keychain",
+      "keychainFailedHint": "The new value is already in use; the keychain still holds the old copy. To bring them in line, enter and save it again.",
+      "errors": {
+        "E_WRITE": "Couldn't write the settings file, so nothing changed. Check disk space or file permissions, then try again.",
+        "E_INVALID_KEY": "This setting can't be changed here.",
+        "E_NOT_FOUND": "Couldn't find the settings file, so nothing changed. Restart the app and try again."
+      },
+      "invalid": {
+        "port": "Enter a port from 1 to 65535",
+        "url": "Enter an address that starts with http:// or https://",
+        "redisUrl": "Enter an address that starts with redis:// or rediss://",
+        "range": "Enter a whole number from {min} to {max}",
+        "integer": "Enter a whole number",
+        "date": "Enter a complete date"
+      }
     },
     "env": {
       "loadError": "Failed to load settings",
@@ -1339,8 +1360,8 @@
           "switchToExternalTitle": "Use an external self-hosted DavMail bridge",
           "switchToExternalHelper": "Built-in DavMail manages the local host, ports, and cipher key automatically. Switch only if you run your own external DavMail process.",
           "switchToExternalAction": "Switch to external DavMail",
-          "switchToExternalOk": "Switched to external DavMail mode",
-          "switchToExternalFail": "Failed to switch mode"
+          "switchToExternalOk": "Now using your own DavMail server. Takes effect after the background service restarts.",
+          "switchToExternalFail": "Couldn't switch to your own DavMail server"
         },
         "advanced": {
           "title": "External DavMail connection (Host / ports)",
@@ -1431,8 +1452,12 @@
         "title": "Email signature",
         "helper": "Click the Signature button in the compose toolbar to insert at the cursor. Plain text or HTML.",
         "placeholder": "e.g.\n<Your name>\n<Company or team>",
-        "saved": "Signature saved",
-        "saveFail": "Failed to save signature"
+        "saveFail": "Couldn't save your signature",
+        "cleared": "Signature cleared",
+        "loadFailed": "Couldn't load your signature. Editing is paused so it isn't overwritten.",
+        "retry": "Reload signature",
+        "readonly": "View only. Edit it in the desktop app.",
+        "saveHint": "Click elsewhere or press {keys} to save, Esc to revert"
       },
       "page": {
         "eyebrow": "ACCOUNTS & SYNC",
@@ -1569,7 +1594,7 @@
         "allDefault": "All defaults",
         "countEnabled": "{count} models enabled",
         "saved": "Enabled model list updated",
-        "saveFailed": "Save failed",
+        "saveFailed": "Couldn't update the enabled models",
         "notEnabled": "(not enabled)"
       },
       "model": {
@@ -1777,7 +1802,8 @@
           "results": "Completed runs & reports",
           "system": "System health & watchdog alerts"
         },
-        "saveFailed": "Failed to save notification settings"
+        "saveFailed": "Menu bar and Dock settings weren't saved. The previous values are back.",
+        "loadFailed": "Couldn't load menu bar and Dock settings"
       },
       "channels": {
         "title": "Scenario channels & deduplication",
@@ -1815,8 +1841,10 @@
         "backgroundHelper": "Route background Custom Agent runs, reports, and watchdog health alerts.",
         "agentResultsLabel": "Custom Agent & report completions",
         "systemAlertsLabel": "System health & DavMail watchdog alerts",
-        "saveFailed": "Failed to save notification preferences"
+        "saveFailed": "Notification settings weren't saved. The previous values are back."
       },
+      "loadFailed": "Couldn't load notification settings, so they can't be changed right now",
+      "retry": "Reload settings",
       "feishu": {
         "title": "Feishu app bot",
         "helper": "Important mail push + interactive reply buttons → Openclaw",
@@ -1854,7 +1882,8 @@
         },
         "levels": {
           "label": "Alert levels",
-          "helper": "Comma-separated: critical, error, warning, info"
+          "helper": "Comma-separated: critical, error, warning, info",
+          "invalid": "Use only critical, error, warning or info, separated by commas"
         }
       },
       "matters": {
@@ -2461,6 +2490,7 @@
     },
     "unsavedBar": {
       "message": "Unsaved changes · {count}",
+      "dot": "Unsaved changes",
       "save": "Save",
       "discard": "Discard"
     },
@@ -2502,8 +2532,6 @@
       "picker": {
         "refresh": "Refresh",
         "retry": "Retry",
-        "save": "Save",
-        "saving": "Saving…",
         "loading": "Loading…",
         "loadingMeta": "Fetching folders…",
         "summary": "{count} folders",
@@ -2514,7 +2542,7 @@
         "largeTip": "Over 1,000 messages — first sync may be slow",
         "systemLockTip": "System folder · always synced",
         "systemState": "System · always synced",
-        "dirtyHint": "Restart the sync service to apply",
+        "dirtyHint": "Takes effect after you save and restart the background service",
         "orderOnlyHint": "Display order only — applies immediately after saving",
         "order": {
           "title": "Synced folders",
@@ -2592,8 +2620,8 @@
             "folders": "Front sheet slides out, the back one recedes"
           }
         },
-        "saveOk": "Folder whitelist saved",
-        "saveFail": "Save failed",
+        "saveOk": "Updated the folders to sync",
+        "saveFail": "Couldn't update the folders to sync",
         "errorTitle": "Failed to fetch folders",
         "emptyTitle": "No custom folders to sync",
         "emptyBody": "No folders beyond Inbox / Outbox were found in your mailbox. Create one in Outlook, then hit Refresh.",

@@ -28,8 +28,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 // env store 的 refresh() 走 makeMailApi()（不是 useMailApi hook）—— done 事件后会调它。
 const envGetMock = vi.fn(async () => snapshotValue())
+const envSetMock = vi.fn()
 vi.mock('@shared/api/factory', () => ({
-  makeMailApi: () => ({ env: { get: envGetMock, set: vi.fn() } })
+  makeMailApi: () => ({ env: { get: envGetMock, set: (patch: unknown) => envSetMock(patch) } })
 }))
 
 const flagMock = vi.fn(async () => true)
@@ -201,6 +202,24 @@ describe('AccountsTab — 已连接判据（三项齐全才算连上）', () => 
 })
 
 describe('AccountsTab — 授权状态机 UI', () => {
+  test('刚清除的 Token 还没提交就点连接：先提交清除，之后写入的新 Token 不会被它清掉', async () => {
+    invokeMock.mockResolvedValue({ ok: true, attemptId: 'att-1' })
+    envSetMock.mockImplementation(async () => ({ ok: true, changedKeys: ['NOTION_TOKEN'] }))
+    setEnv({ NOTION_TOKEN: '***' })
+    renderTab()
+
+    const btn = await screen.findByRole('button', { name: CONNECT_BUTTON })
+    fireEvent.click(screen.getByText(MANUAL_DISCLOSURE))
+    fireEvent.click(await screen.findByRole('button', { name: /^清除「/ }))
+    expect(envSetMock).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(btn)
+    })
+    expect(envSetMock.mock.calls).toEqual([[{ NOTION_TOKEN: null }]])
+    cleanup()
+    expect(envSetMock).toHaveBeenCalledTimes(1)
+  })
+
   test('点连接 → 走 notionOauth:start；phase 与 errorCode 各有具体文案', async () => {
     invokeMock.mockResolvedValue({ ok: true, attemptId: 'att-1' })
     setEnv({})

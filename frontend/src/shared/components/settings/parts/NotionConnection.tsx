@@ -29,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { useNotionOauthFlow } from '@shared/hooks/useNotionOauthFlow'
 import {
   isNotionOauthConnected,
@@ -41,6 +42,7 @@ import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
+import { SECRET_CLEAR_SCOPE } from './envWrite'
 import { Row } from './Row'
 import { NotionDbSelectDialog } from './NotionDbSelectDialog'
 
@@ -287,7 +289,10 @@ export function NotionConnection(): React.ReactElement {
           <Button
             variant={connected ? 'secondary' : 'default'}
             size="sm"
-            onClick={flow.start}
+            onClick={() => {
+              void commitDeferredFor(SECRET_CLEAR_SCOPE, 'NOTION_TOKEN')
+              flow.start()
+            }}
             disabled={flow.busy || inFlight}
           >
             {flow.busy || inFlight ? (

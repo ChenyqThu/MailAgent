@@ -17,7 +17,7 @@
 // 防手写清单自己烂掉。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -195,6 +195,7 @@ import { useEmailFilter } from '../../src/shared/state/email-filter'
 import { useEventsStatusStore } from '../../src/shared/state/eventsStatus'
 import { useGroupsView } from '../../src/shared/state/groups-view'
 import { SETTINGS_TABS } from '../../src/shared/lib/settingsTabs'
+import { useFolderDraftStore } from '../../src/shared/components/settings/parts/folderDraft'
 
 /** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。08-27 批：对象域在前、
  *  页面域在后（两组之间有 .nav-rail-sep 分隔线）。09-02 对话域拆分：AI Chat 升对象域
@@ -615,6 +616,19 @@ describe('DomainPanel ↔ nav registry 投影', () => {
       i18n.t('calendar.sources.matter'),
       i18n.t('calendar.sources.agent')
     ])
+  })
+
+  test('文件夹同步有没保存的改动 → 「账户」行和设置格都有圆点', async () => {
+    useFolderDraftStore.setState({ draft: { base: [], order: ['Projects'] } })
+    const { container } = await renderShell('/settings')
+    const dot = screen.getByRole('img', { name: '有未保存的更改' })
+    expect(dot.closest('button')?.textContent).toBe(i18n.t('settings.tabs.accounts'))
+    const dots = (): number =>
+      container.querySelectorAll(".nav-rail-cell .railbadge[data-shape='dot']").length
+    const withDraft = dots()
+    act(() => useFolderDraftStore.setState({ draft: null }))
+    expect(screen.queryByRole('img', { name: '有未保存的更改' })).toBeNull()
+    expect(dots()).toBe(withDraft - 1)
   })
 
   test('设置域：面板行 = 13 个 tab 直达行（词表单源 SETTINGS_TABS）+ 版本 footer', async () => {

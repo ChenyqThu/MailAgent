@@ -2,24 +2,22 @@
 //
 // One <EnvField envKey="NOTION_TOKEN" control="password" label={t(...)}
 // helper={t(...)} /> draws a complete Row with the right control type, wires
-// blur → env:set, optimistically updates useEnvStore, and dispatches
-// markRestartRequired on success. On failure the local input reverts to the
-// store value and a toast carries the error code.
+// blur / Enter → env:set (Esc restores the stored value), optimistically
+// updates useEnvStore, and dispatches markRestartRequired on success. Success
+// shows inline (SavedIndicator); on failure the typed value stays and a toast
+// says why.
 //
-// SECRETS are handled here as `control="password"` for read-only mask UI —
-// the value bound to the input is ALWAYS '' (renderer never has the plaintext),
-// the input is write-only with a reveal toggle that flips type=password ↔
-// text on what the user is currently TYPING (not what's stored). For the two
+// SECRETS render as <SecretInput>: write-only (renderer never has the
+// plaintext), with an undoable clear. That covers `control="password"` and any
+// other key the snapshot reports as secret (REDIS_URL etc.). For the
 // secrets that Electron-main itself consumes (LLM_API_KEY,
 // MAILAGENT_CLI_API_KEY) use <EnvSecretField> instead — it dual-writes to
 // keytar + .env so both Python and the main process see the same key.
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff, Loader2, X } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 
-import type { EnvSetResult } from '@shared/api/types'
-import { cn } from '@shared/lib/cn'
 import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
 import {
@@ -31,11 +29,16 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { useRestartStore } from '@shared/state/restart'
 
+import { envErrorDetail, settleEnvWrite } from './envWrite'
+import { invalidNumberText, validateEnvValue, type EnvFieldFormat } from './envFieldValidation'
+import { FieldError } from './FieldError'
 import { Row } from './Row'
+import { SavedIndicator } from './SavedIndicator'
+import { useSaveStatus } from './saveStatus'
+import { SecretInput } from './SecretInput'
 
 /** Coerce a ReactNode label into a string for toast titles, which expect a
  *  plain string. Non-string nodes (rare — most labels are i18n strings) fall
@@ -80,13 +83,16 @@ interface EnvFieldProps {
   optionGroups?: EnvFieldOptionGroup[]
   /** Optional placeholder for text/number/password. */
   placeholder?: string
-  /** number-only — UI lets the user type within these bounds but server
-   *  validation isn't enforced (Python re-validates via pydantic). */
+  /** number-only — whole numbers within these bounds; anything else is refused
+   *  before it reaches .env. */
   min?: number
   max?: number
-  /** UI label for the toast that fires on successful save (e.g. "已保存
-   *  Notion Token"). Defaults to the label prop. */
-  savedToastTitle?: React.ReactNode
+  /** Built-in format check. Clearing a number or formatted field removes the
+   *  key, so the backend default applies. */
+  format?: EnvFieldFormat
+  /** Extra check, run after `format`. Returns the text to show, or null when
+   *  the value is fine. */
+  validate?: (value: string) => string | null
   /** Disable interaction (e.g. when a parent toggle is off). */
   disabled?: boolean
   /** Hide the field entirely (handy for conditional sub-fields). */
@@ -115,7 +121,7 @@ interface EnvFieldProps {
 
 function joinTags(value: string): string[] {
   return value
-    .split(',')
+    .split(/[,，]/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
 }
@@ -130,7 +136,8 @@ export function EnvField({
   placeholder,
   min,
   max,
-  savedToastTitle,
+  format,
+  validate,
   disabled = false,
   hidden = false,
   hotReload = false,
@@ -140,7 +147,8 @@ export function EnvField({
 }: EnvFieldProps): React.ReactElement | null {
   const { t } = useTranslation()
   const storeState = useEnvStore((s) => s.state)
-  const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
+  const id = React.useId()
+  const [status, setStatus] = useSaveStatus()
 
   // Remote web (HttpApi) is read-only: env.set is notImplemented, so all write
   // controls render disabled. Same VITE_BUILD_TARGET probe as api/factory.ts
@@ -155,11 +163,9 @@ export function EnvField({
   const isSecret =
     storeState.status === 'ready' ? storeState.snapshot.secretKeys.includes(envKey) : false
 
-  // Local mirror: what the user is currently editing. For secrets, the local
-  // state holds plaintext UNTIL blur (then it's sent through env:set and
-  // cleared). For non-secrets the local mirror matches the store value.
-  const [local, setLocalValue] = React.useState<string>(() => (isSecret ? '' : storeValue))
-  const [revealed, setRevealed] = React.useState(false)
+  // Local mirror: what the user is currently editing.
+  const [local, setLocalValue] = React.useState<string>(storeValue)
+  const [invalid, setInvalid] = React.useState<string | null>(null)
   const [submitting, setSubmitting] = React.useState(false)
   // React docs "Storing information from previous renders" pattern: hold the
   // last storeValue we synced from in plain state, then conditionally call
@@ -169,70 +175,97 @@ export function EnvField({
   const [lastSyncedStore, setLastSyncedStore] = React.useState(storeValue)
   if (storeValue !== lastSyncedStore) {
     setLastSyncedStore(storeValue)
-    if (!isSecret) setLocalValue(storeValue)
+    setLocalValue(storeValue)
   }
 
   if (hidden) return null
 
-  async function persist(patch: Record<string, string | null>): Promise<EnvSetResult> {
+  const name = labelString(label, envKey)
+  const secret = control === 'password' || isSecret
+
+  async function write(value: string | null): Promise<void> {
+    settleEnvWrite(await applyEnvPatch({ [envKey]: value }), { hotReload })
+  }
+
+  async function persist(value: string | null): Promise<void> {
     setSubmitting(true)
+    setStatus('saving')
     try {
-      const result = await applyEnvPatch(patch)
-      if (result.ok) {
-        if (!hotReload && result.changedKeys.length > 0) {
-          markRestartRequired(result.changedKeys)
-        }
-        toastSuccess(labelString(savedToastTitle ?? label, envKey))
-      } else {
-        toastError(labelString(label, envKey), `${result.error.code}: ${result.error.message}`)
-        // Revert local to whatever the store currently shows. The render-
-        // phase sync block above handles re-comparing on the next render —
-        // we don't need to touch lastSyncedStore manually.
-        setLocalValue(isSecret ? '' : storeValue)
-      }
-      return result
+      await write(value)
+      setStatus('saved')
+    } catch (error) {
+      setStatus('failed')
+      toastFailure({
+        title: t('settings.envField.saveFailed', { label: name }),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     } finally {
       setSubmitting(false)
     }
   }
 
-  function handleTextBlur(next: string): void {
-    const trimmed = next
-    if (trimmed === storeValue && !isSecret) return // no-op blur
-    if (trimmed.length === 0 && isSecret) return // empty secret blur = noop
-    void persist({ [envKey]: trimmed })
-    if (isSecret) {
-      // Clear plaintext from local memory the moment we hand it off to IPC.
-      // The IPC has already serialized the value into the rename-target
-      // string; React won't keep it longer than the next render.
-      setLocalValue('')
-      setRevealed(false)
+  function check(value: string): string | null {
+    return validateEnvValue(value, { control, format, min, max }, t) ?? validate?.(value) ?? null
+  }
+
+  function commitText(input: HTMLInputElement): void {
+    if (submitting) return
+    if (input.validity.badInput) {
+      setInvalid(
+        control === 'date'
+          ? t('settings.envField.invalid.date')
+          : invalidNumberText({ control, format, min, max }, t)
+      )
+      return
+    }
+    if (input.value === storeValue) return
+    const value =
+      control === 'tag-list'
+        ? joinTags(input.value).join(',')
+        : format !== undefined
+          ? input.value.trim()
+          : input.value
+    const problem = check(value)
+    setInvalid(problem)
+    if (problem !== null) return
+    if (value === storeValue) {
+      setLocalValue(storeValue)
+      return
+    }
+    // 空的数字写进 .env 会让后台服务启动失败，清空就当作「用默认值」。日期照写空值：空的
+    // 起始日期表示不按日期过滤。
+    const unset = value === '' && (control === 'number' || format !== undefined)
+    void persist(unset ? null : value)
+  }
+
+  function handleTextKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
+    if (e.nativeEvent.isComposing) return
+    const input = e.currentTarget
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      commitText(input)
+    } else if (
+      e.key === 'Escape' &&
+      !submitting &&
+      (input.value !== storeValue || input.validity.badInput)
+    ) {
+      e.preventDefault()
+      // 填的不是数字时 React 眼里的 value 一直是空串，得直接改输入框才清得掉。
+      input.value = storeValue
+      setLocalValue(storeValue)
+      setInvalid(null)
+      setStatus('idle')
     }
   }
 
-  async function handleToggle(checked: boolean): Promise<void> {
-    void persist({ [envKey]: checked ? 'true' : 'false' })
+  function handleToggle(checked: boolean): void {
+    void persist(checked ? 'true' : 'false')
   }
 
-  // password-only — explicit "clear" (env:set null → comments out the .env line).
-  // The plain blur-with-empty path is a no-op for secrets (line 166) so a set key
-  // can't be cleared by typing nothing; this CTA is the dedicated unset flow. Only
-  // rendered when a value is stored (hasStored) so it can't fire on an already-empty
-  // field. applyEnvPatch handles the null → unsetLocal optimistic drop.
-  function handleClear(): void {
-    void persist({ [envKey]: null })
-    setLocalValue('')
-    setRevealed(false)
-  }
-
-  async function handleSelect(value: string): Promise<void> {
-    void persist({ [envKey]: value })
-  }
-
-  function handleTagListBlur(next: string): void {
-    const normalized = joinTags(next).join(',')
-    if (normalized === storeValue) return
-    void persist({ [envKey]: normalized })
+  function handleSelect(value: string): void {
+    void persist(value)
   }
 
   // idle / loading → spinner (first env:get round-trip in flight).
@@ -268,14 +301,64 @@ export function EnvField({
     helper
   )
 
-  // sharedInputProps is reused across text/number/date/tag-list cases.
+  const rowProps = {
+    label,
+    helper: helperWithNotice,
+    className,
+    status: <SavedIndicator status={status} />
+  }
+
+  if (secret) {
+    return (
+      <Row {...rowProps} htmlFor={id}>
+        <SecretInput
+          id={id}
+          secretKey={envKey}
+          name={name}
+          hasStored={storeValue.length > 0}
+          placeholder={placeholder}
+          disabled={effectiveDisabled}
+          validate={(value) => check(value.trim())}
+          save={(value) => write(format !== undefined ? value.trim() : value)}
+          clear={() => write(null)}
+          onStatus={setStatus}
+        />
+      </Row>
+    )
+  }
+
+  const errorId = `${id}-error`
   // `placeholder` is deliberately NOT included — each case threads its own
   // placeholder so the per-case i18n default (tag-list comma-separated hint etc.)
   // can win over the caller-supplied prop without dropping it on tag-list.
+  // readOnly（不是 disabled）：回车保存时焦点要留在输入框里。
   const sharedInputProps = {
-    disabled: effectiveDisabled || submitting,
-    className: cn('w-[260px]')
+    id,
+    value: local,
+    disabled: effectiveDisabled,
+    readOnly: submitting,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setLocalValue(e.target.value)
+      setInvalid(null)
+      setStatus('idle')
+    },
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => commitText(e.target),
+    onKeyDown: handleTextKeyDown,
+    'aria-invalid': invalid !== null,
+    'aria-describedby': invalid !== null ? errorId : undefined
   }
+  const renderText = (
+    type: string,
+    width: string,
+    extra?: React.InputHTMLAttributes<HTMLInputElement>
+  ): React.ReactElement => (
+    <Row {...rowProps} htmlFor={id}>
+      <div className={width}>
+        <Input type={type} placeholder={placeholder} {...sharedInputProps} {...extra} />
+        <FieldError id={errorId} message={invalid} />
+      </div>
+    </Row>
+  )
 
   switch (control) {
     case 'toggle': {
@@ -283,12 +366,12 @@ export function EnvField({
       // literal. Mirrors WebCapabilityRow's envBool rendering for default-ON keys.
       const isOn = storeValue === '' ? defaultOn : storeValue === 'true' || storeValue === '1'
       return (
-        <Row label={label} helper={helperWithNotice} className={className}>
+        <Row {...rowProps}>
           <Switch
             checked={isOn}
             disabled={effectiveDisabled || submitting}
             onCheckedChange={handleToggle}
-            aria-label={typeof label === 'string' ? label : envKey}
+            aria-label={name}
           />
         </Row>
       )
@@ -311,14 +394,14 @@ export function EnvField({
             ? toDisplay(storeValue)
             : undefined
       return (
-        <Row label={label} helper={helperWithNotice} className={className}>
+        <Row {...rowProps}>
           <div className="w-[200px]">
             <Select
               value={selectValue}
               onValueChange={(v) => handleSelect(fromDisplay(v))}
               disabled={effectiveDisabled || submitting}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label={name}>
                 <SelectValue
                   placeholder={placeholder ?? t('settings.envField.selectPlaceholder')}
                 />
@@ -345,121 +428,17 @@ export function EnvField({
         </Row>
       )
     }
-    case 'number': {
-      return (
-        <Row label={label} helper={helperWithNotice} className={className}>
-          <Input
-            type="number"
-            value={local}
-            onChange={(e) => setLocalValue(e.target.value)}
-            onBlur={(e) => handleTextBlur(e.target.value)}
-            min={min}
-            max={max}
-            placeholder={placeholder}
-            {...sharedInputProps}
-            className={cn(sharedInputProps.className, 'w-[140px]')}
-          />
-        </Row>
-      )
-    }
-    case 'date': {
-      return (
-        <Row label={label} helper={helperWithNotice} className={className}>
-          <Input
-            type="date"
-            value={local}
-            onChange={(e) => setLocalValue(e.target.value)}
-            onBlur={(e) => handleTextBlur(e.target.value)}
-            placeholder={placeholder}
-            {...sharedInputProps}
-            className={cn(sharedInputProps.className, 'w-[180px]')}
-          />
-        </Row>
-      )
-    }
-    case 'tag-list': {
-      return (
-        <Row label={label} helper={helperWithNotice} className={className}>
-          <Input
-            value={local}
-            onChange={(e) => setLocalValue(e.target.value)}
-            onBlur={(e) => handleTagListBlur(e.target.value)}
-            {...sharedInputProps}
-            placeholder={placeholder ?? t('settings.envField.tagListPlaceholder')}
-          />
-        </Row>
-      )
-    }
-    case 'password': {
-      const hasStored = storeValue.length > 0
-      // Clear CTA only when a value is stored AND the field is writable (web is read-only,
-      // load-failed disables writes). Sits left of the reveal toggle; input reserves pr-16
-      // when both show, pr-9 when reveal-only (no stored value → nothing to clear).
-      const showClear = hasStored && !effectiveDisabled
-      return (
-        <Row label={label} helper={helperWithNotice} className={className}>
-          <div className="relative w-[260px]">
-            <Input
-              type={revealed ? 'text' : 'password'}
-              value={local}
-              onChange={(e) => setLocalValue(e.target.value)}
-              onBlur={(e) => handleTextBlur(e.target.value)}
-              placeholder={
-                hasStored
-                  ? t('settings.envField.secretSet')
-                  : (placeholder ?? t('settings.envField.secretUnset'))
-              }
-              disabled={effectiveDisabled || submitting}
-              className={showClear ? 'pr-16' : 'pr-9'}
-              aria-label={typeof label === 'string' ? label : envKey}
-            />
-            {showClear && (
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={handleClear}
-                disabled={submitting}
-                aria-label={t('settings.envField.clear')}
-                title={t('settings.envField.clear')}
-                className={cn(
-                  'absolute right-9 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md',
-                  'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-                  'transition-colors duration-fast ease-standard',
-                  'disabled:opacity-40 disabled:pointer-events-none'
-                )}
-              >
-                <X className="size-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => setRevealed((v) => !v)}
-              disabled={local.length === 0}
-              aria-label={revealed ? t('settings.envField.hide') : t('settings.envField.reveal')}
-              className={cn(
-                'absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md',
-                'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-                'transition-colors duration-fast ease-standard',
-                'disabled:opacity-40 disabled:pointer-events-none'
-              )}
-            >
-              <span className="icon-swap">
-                <span className="icon-swap-item" data-active={revealed ? 'true' : 'false'}>
-                  <EyeOff className="size-4" />
-                </span>
-                <span className="icon-swap-item" data-active={revealed ? 'false' : 'true'}>
-                  <Eye className="size-4" />
-                </span>
-              </span>
-            </button>
-          </div>
-        </Row>
-      )
-    }
+    case 'number':
+      return renderText('number', 'w-[140px]', { min, max })
+    case 'date':
+      return renderText('date', 'w-[180px]')
+    case 'tag-list':
+      return renderText('text', 'w-[260px]', {
+        placeholder: placeholder ?? t('settings.envField.tagListPlaceholder')
+      })
     case 'readonly': {
       return (
-        <Row label={label} helper={helperWithNotice} className={className}>
+        <Row {...rowProps}>
           <div className="w-[260px] text-aux text-ink-fg-1 truncate" title={storeValue}>
             {storeValue.length > 0 ? storeValue : <span className="text-ink-fg-3">—</span>}
           </div>
@@ -467,19 +446,7 @@ export function EnvField({
       )
     }
     case 'text':
-    default: {
-      return (
-        <Row label={label} helper={helperWithNotice} className={className}>
-          <Input
-            type="text"
-            value={local}
-            onChange={(e) => setLocalValue(e.target.value)}
-            onBlur={(e) => handleTextBlur(e.target.value)}
-            placeholder={placeholder}
-            {...sharedInputProps}
-          />
-        </Row>
-      )
-    }
+    default:
+      return renderText('text', 'w-[260px]')
   }
 }

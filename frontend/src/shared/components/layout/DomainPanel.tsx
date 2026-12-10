@@ -43,6 +43,7 @@ import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
 import { useFeedbackStore } from '@shared/state/feedback'
 import { useMailApi } from '@shared/hooks/useMailApi'
 
+import { useHasFolderDraft } from '../settings/parts/folderDraft'
 import { SETTINGS_TAB_ICON, settingsTabLabelKey } from '../settings/settingsTabMeta'
 
 interface NavRowProps {
@@ -181,6 +182,7 @@ export function DomainPanel({
    *  rail 迁入域面板，SettingsShell 那侧的水平 tab 条已随二级栏恒在一并退役）。
    *  词表单源 `SETTINGS_TABS`；matters tab 跟随模块开关。 */
   const activeSettingsTab = clampSettingsTab(searchTab)
+  const hasFolderDraft = useHasFolderDraft()
   const renderSettingsTabRow = (tab: SettingsTab): React.ReactElement => {
     const Icon = SETTINGS_TAB_ICON[tab]
     return (
@@ -190,6 +192,15 @@ export function DomainPanel({
         label={t(settingsTabLabelKey(tab), { defaultValue: tab })}
         selected={pathname === '/settings' && activeSettingsTab === tab}
         onClick={() => navigateToSettingsTab(navigate, tab)}
+        right={
+          tab === 'accounts' && hasFolderDraft ? (
+            <span
+              role="img"
+              aria-label={t('settings.unsavedBar.dot')}
+              className="block size-1.5 rounded-full bg-coral/100"
+            />
+          ) : undefined
+        }
       />
     )
   }

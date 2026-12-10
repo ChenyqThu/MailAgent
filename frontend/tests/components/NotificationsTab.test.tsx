@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -44,12 +44,17 @@ const hoisted = vi.hoisted(() => {
     authState: 'unknown' as const,
     lastTestedAt: null
   }))
-  const prefsUpdateMock = vi.fn()
+  const settingsGetMock = vi.fn(() => settingsSetMock({}))
+  const prefsGetMock = vi.fn<() => Promise<NotificationPreferences>>()
+  const prefsUpdateMock =
+    vi.fn<(patch: Partial<NotificationPreferences>) => Promise<NotificationPreferences>>()
   return {
     settingsSetMock,
+    settingsGetMock,
     reqPermMock,
     openSysMock,
     sysStatusMock,
+    prefsGetMock,
     prefsUpdateMock
   }
 })
@@ -70,17 +75,19 @@ let currentPrefs: NotificationPreferences = {
   skipBannerWhenFeishuSent: true
 }
 
-vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({
+// 真 useMailApi 是单例；每次渲染都换一个新对象会让读取设置的 effect 停不下来。
+vi.mock('@shared/hooks/useMailApi', () => {
+  const api = {
     settings: {
-      get: async () => hoisted.settingsSetMock({}),
+      get: hoisted.settingsGetMock,
       set: hoisted.settingsSetMock,
       systemNotificationStatus: hoisted.sysStatusMock,
       requestNotificationPermission: hoisted.reqPermMock,
       openNotificationSystemSettings: hoisted.openSysMock
     }
-  })
-}))
+  }
+  return { useMailApi: () => api }
+})
 
 vi.mock('@shared/components/matters/hooks', () => ({
   useMatterFlags: () => ({ mattersEnabled: false }),
@@ -92,18 +99,15 @@ vi.mock('@shared/components/settings/parts/EnvField', () => ({
   EnvField: ({ envKey }: { envKey: string }) => <div data-testid={`env-${envKey}`} />
 }))
 
-vi.mock('@shared/components/notifications/hooks', () => ({
-  useNotificationPreferences: () => ({ data: currentPrefs }),
-  useUpdateNotificationPreferences: () => ({
-    isPending: false,
-    mutate: (patch: Partial<NotificationPreferences>) => {
-      currentPrefs = { ...currentPrefs, ...patch }
-      hoisted.prefsUpdateMock(patch)
-    }
+vi.mock('@shared/api/notifications', () => ({
+  createNotificationsApi: () => ({
+    getPreferences: hoisted.prefsGetMock,
+    updatePreferences: hoisted.prefsUpdateMock
   })
 }))
 
 import { NotificationsTab } from '../../src/shared/components/settings/tabs/NotificationsTab'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -133,11 +137,18 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     hoisted.reqPermMock.mockClear()
     hoisted.openSysMock.mockClear()
     hoisted.sysStatusMock.mockClear()
-    hoisted.prefsUpdateMock.mockClear()
+    hoisted.settingsGetMock.mockClear()
+    hoisted.prefsGetMock.mockReset().mockImplementation(async () => currentPrefs)
+    hoisted.prefsUpdateMock.mockReset().mockImplementation(async (patch) => {
+      currentPrefs = { ...currentPrefs, ...patch }
+      return currentPrefs
+    })
   })
 
   afterEach(() => {
     cleanup()
+    __resetToastStore()
+    vi.unstubAllEnvs()
   })
 
   test('triggers macOS permission request & opens System Settings', async () => {
@@ -156,8 +167,8 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     const mailSelect = await screen.findByLabelText('邮件通知')
     fireEvent.change(mailSelect, { target: { value: 'system_only' } })
 
-    expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ mailDelivery: 'system_only' })
     await waitFor(() => expect(hoisted.reqPermMock).toHaveBeenCalledOnce())
+    expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ mailDelivery: 'system_only' })
   })
 
   test('enabling meeting prep preset reveals mode selector and updates preferences', async () => {
@@ -174,6 +185,129 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
     const leadSelect = screen.getByLabelText('自动准备提前量')
     fireEvent.change(leadSelect, { target: { value: '60' } })
-    expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ meetingPrepLeadMinutes: 60 })
+    await waitFor(() =>
+      expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ meetingPrepLeadMinutes: 60 })
+    )
+  })
+
+  const mail = (): HTMLSelectElement => screen.getByLabelText('邮件通知') as HTMLSelectElement
+  const settle = (): Promise<void> =>
+    act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+  // 读取设置也经过 settingsSetMock({})，这里只看真正的写入。
+  const desktopWrites = (): Array<Record<string, unknown>> =>
+    hoisted.settingsSetMock.mock.calls
+      .map(([patch]) => patch)
+      .filter((patch) => Object.keys(patch).length > 0)
+
+  test('还没读到时不显示默认值', async () => {
+    hoisted.prefsGetMock.mockImplementation(() => new Promise(() => {}))
+    renderTab()
+    await settle()
+    expect(screen.queryByLabelText('邮件通知')).toBeNull()
+    expect(screen.queryByText('无法读取通知设置，暂时不能修改')).toBeNull()
+  })
+
+  test('读取失败说明原因，可以重新读取', async () => {
+    hoisted.prefsGetMock.mockRejectedValueOnce(new Error('boom'))
+    renderTab()
+    expect(await screen.findByText('无法读取通知设置，暂时不能修改')).toBeTruthy()
+    expect(screen.queryByLabelText('邮件通知')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新读取设置' }))
+    await waitFor(() => expect(mail().value).toBe('both'))
+  })
+
+  test('保存中立刻显示新值，其他控件不锁，桌面端配置等保存成功才写', async () => {
+    let finish: () => void = () => {}
+    hoisted.prefsUpdateMock.mockImplementationOnce(
+      (patch) =>
+        new Promise((resolve) => {
+          finish = () => {
+            currentPrefs = { ...currentPrefs, ...patch }
+            resolve(currentPrefs)
+          }
+        })
+    )
+    renderTab()
+    await settle()
+    fireEvent.change(mail(), { target: { value: 'off' } })
+    await settle()
+    expect(mail().value).toBe('off')
+    expect((screen.getByLabelText('会议提醒与会前准备预设') as HTMLSelectElement).disabled).toBe(
+      false
+    )
+    expect(desktopWrites()).toEqual([])
+    finish()
+    await settle()
+    expect(desktopWrites()).toEqual([
+      {
+        notificationChannelPrefs: {
+          action_required: 'both',
+          reviews: 'off',
+          results: 'center_only',
+          system: 'center_only'
+        }
+      }
+    ])
+  })
+
+  test('保存失败恢复原值，只提示一次，不写桌面端配置', async () => {
+    hoisted.prefsUpdateMock.mockRejectedValueOnce(new Error('boom'))
+    renderTab()
+    await settle()
+    fireEvent.change(mail(), { target: { value: 'system_only' } })
+    await settle()
+    expect(mail().value).toBe('both')
+    expect(useToastStore.getState().items.map((item) => item.title)).toEqual([
+      '通知设置没有保存，已恢复原值'
+    ])
+    expect(desktopWrites()).toEqual([])
+    expect(hoisted.reqPermMock).not.toHaveBeenCalled()
+  })
+
+  test('桌面端配置没写成：通知设置也写回原值', async () => {
+    renderTab()
+    await settle()
+    hoisted.settingsSetMock.mockRejectedValueOnce(new Error('disk'))
+    fireEvent.change(mail(), { target: { value: 'off' } })
+    await settle()
+    expect(hoisted.prefsUpdateMock.mock.calls).toEqual([
+      [{ mailDelivery: 'off' }],
+      [{ mailDelivery: 'both' }]
+    ])
+    expect(mail().value).toBe('both')
+    expect(useToastStore.getState().items).toHaveLength(1)
+  })
+
+  test('菜单栏图标失败只恢复自己，不影响同时改的 Dock 角标', async () => {
+    renderTab()
+    await settle()
+    const tray = screen.getByRole('switch', { name: /菜单栏/ })
+    const dock = screen.getByRole('switch', { name: /Dock/ })
+    hoisted.settingsSetMock.mockRejectedValueOnce(new Error('disk'))
+    fireEvent.click(tray)
+    expect((dock as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(dock)
+    await settle()
+    expect(tray.getAttribute('aria-checked')).toBe('true')
+    expect(dock.getAttribute('aria-checked')).toBe('false')
+  })
+
+  test('菜单栏与 Dock 设置读不到时说明原因，可以重新读取', async () => {
+    hoisted.settingsGetMock.mockRejectedValueOnce(new Error('boom'))
+    renderTab()
+    expect(await screen.findByText('无法读取菜单栏与 Dock 设置')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重新读取设置' }))
+    await waitFor(() => expect(screen.queryByText('无法读取菜单栏与 Dock 设置')).toBeNull())
+  })
+
+  test('网页版能改通知设置，不去写桌面端', async () => {
+    vi.stubEnv('VITE_BUILD_TARGET', 'web')
+    renderTab()
+    await settle()
+    expect((screen.getByRole('switch', { name: /Dock/ }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(mail(), { target: { value: 'off' } })
+    await settle()
+    expect(mail().value).toBe('off')
+    expect(desktopWrites()).toEqual([])
   })
 })

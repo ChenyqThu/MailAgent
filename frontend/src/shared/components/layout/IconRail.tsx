@@ -37,6 +37,8 @@ import {
 import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 
+import { useHasFolderDraft } from '../settings/parts/folderDraft'
+
 /** 底部沉的两个域（方案 B 板：运维 + 设置贴底）。 */
 const BOTTOM_DOMAINS: readonly NavDomain[] = ['ops', 'settings']
 
@@ -200,6 +202,7 @@ export function IconRail({
   onCellEnter,
   onCellLeave
 }: IconRailProps): React.ReactElement {
+  const hasFolderDraft = useHasFolderDraft()
   const cells = navRailEntries(entries)
   const top = cells.filter((e) => !BOTTOM_DOMAINS.includes(e.domain))
   // 对象域（邮件 / 事项 / AI Chat）与页面域之间隔一条分隔线（原型 railsep）—— 前者点开
@@ -215,7 +218,13 @@ export function IconRail({
       key={entry.id}
       entry={entry}
       selected={entry.domain === activeDomain}
-      badge={railBadge(entry, badgeValue)}
+      badge={
+        entry.domain === 'settings' && hasFolderDraft ? (
+          <span className="railbadge" data-shape="dot" aria-hidden="true" />
+        ) : (
+          railBadge(entry, badgeValue)
+        )
+      }
       onClick={() => onCellClick(entry)}
       onHover={entry.preloadOnHover === true ? () => onCellHover(entry) : undefined}
       onEnter={() => onCellEnter(entry)}

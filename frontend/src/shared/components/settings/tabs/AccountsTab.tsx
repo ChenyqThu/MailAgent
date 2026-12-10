@@ -15,8 +15,7 @@
 // 二次读取 (持久 settings.userEmail 字段) 自动同步.
 //
 // 签名 (Signature) Section — PersistentSettings.signature, compose 工具栏「签名」
-// 按钮在光标处插入。读写走 settings:get/set (与 UpdatesTab autoDownload 同款
-// mount 读初值 + onBlur 写回 precedent), 非 .env。
+// 按钮在光标处插入。读写走 settings:get/set, 非 .env。
 
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
@@ -33,7 +32,9 @@ import { DavMailManagedCard } from '@shared/components/davmail/DavMailManagedCar
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { isWebBuild } from '@shared/components/connectors/consoleShared'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { formatShortcut } from '@shared/lib/formatShortcut'
 import {
   availableBackendsForPlatform,
   calendarUiEnabled,
@@ -42,8 +43,8 @@ import {
   type MailBackendKind
 } from '@shared/lib/mailBackend'
 import { qk } from '@shared/lib/queryKeys'
-import { useRestartStore } from '@shared/state/restart'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { useToastStore } from '@shared/state/toast'
 
 import { notionOauthAvailable } from '@shared/lib/notionOauthIpc'
 
@@ -55,6 +56,9 @@ import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { FolderPicker } from '../parts/FolderPicker'
 import { Row } from '../parts/Row'
 import { NotionConnection } from '../parts/NotionConnection'
+import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
+import { SavedIndicator } from '../parts/SavedIndicator'
+import { useSaveStatus } from '../parts/saveStatus'
 
 /** backend 值域/平台过滤单源 = @shared/lib/mailBackend (禁止此处再写字面量表)。 */
 type MailBackend = MailBackendKind
@@ -233,7 +237,6 @@ function DavMailAuthRow(): React.ReactElement {
 /** 邮件源 Section — SegmentedControl 切后端 + 条件渲染源字段面板。 */
 function MailSourceSection(): React.ReactElement {
   const { t } = useTranslation()
-  const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
 
   // Remote web (HttpApi) is read-only: env.set is notImplemented, so the source
   // toggle renders disabled. Mirror EnvField.tsx's VITE_BUILD_TARGET probe.
@@ -260,30 +263,27 @@ function MailSourceSection(): React.ReactElement {
   const davmailManagedRaw = useEnvValue('DAVMAIL_MANAGED')
   const davmailManaged = davmailManagedRaw === 'true' || davmailManagedRaw === '1'
   const [switchingExternal, setSwitchingExternal] = useState(false)
+  const [sourceStatus, setSourceStatus] = useSaveStatus()
 
   const handleSwitchToExternalDavmail = useCallback(async (): Promise<void> => {
     setSwitchingExternal(true)
     try {
-      const result = await applyEnvPatch({ DAVMAIL_MANAGED: 'false' })
-      if (result.ok) {
-        if (result.changedKeys.length > 0) markRestartRequired(result.changedKeys)
-        toastSuccess(
-          t('settings.accounts.davmail.managed.switchToExternalOk', {
-            defaultValue: '已切换为外部自建 DavMail 模式'
-          })
-        )
-      } else {
-        toastError(
-          t('settings.accounts.davmail.managed.switchToExternalFail', {
-            defaultValue: '切换模式失败'
-          }),
-          `${result.error.code}: ${result.error.message}`
-        )
-      }
+      settleEnvWrite(await applyEnvPatch({ DAVMAIL_MANAGED: 'false' }))
+      offerUndo({
+        title: t('settings.accounts.davmail.managed.switchToExternalOk'),
+        undo: async () => settleEnvWrite(await applyEnvPatch({ DAVMAIL_MANAGED: 'true' }))
+      })
+    } catch (error) {
+      toastFailure({
+        title: t('settings.accounts.davmail.managed.switchToExternalFail'),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     } finally {
       setSwitchingExternal(false)
     }
-  }, [markRestartRequired, t])
+  }, [t])
 
   const davmailLegacyCredFields = (
     <>
@@ -312,23 +312,24 @@ function MailSourceSection(): React.ReactElement {
     </>
   )
 
-  // 切源: 照 AiTab.handleToggleModel 范式 — await + 查 result.ok, 仅成功才
-  // markRestartRequired (避免 banner 误报已变更), 失败 toastError。与
-  // EnvField.persist / EnvSecretField 一致, 不 fire-and-forget。
   const onSourceChange = useCallback(
     async (next: MailBackend): Promise<void> => {
       if (next === backend) return
-      const result = await applyEnvPatch({ MAILAGENT_BACKEND: next })
-      if (result.ok) {
-        if (result.changedKeys.length > 0) markRestartRequired(result.changedKeys)
-      } else {
-        toastError(
-          t('settings.accounts.source.saveFail', { defaultValue: '切换邮件源失败' }),
-          `${result.error.code}: ${result.error.message}`
-        )
+      setSourceStatus('saving')
+      try {
+        settleEnvWrite(await applyEnvPatch({ MAILAGENT_BACKEND: next }))
+        setSourceStatus('saved')
+      } catch (error) {
+        setSourceStatus('failed')
+        toastFailure({
+          title: t('settings.accounts.source.saveFail', { defaultValue: '切换邮件源失败' }),
+          error,
+          t,
+          detail: envErrorDetail(error, t)
+        })
       }
     },
-    [backend, markRestartRequired, t]
+    [backend, setSourceStatus, t]
   )
 
   return (
@@ -363,6 +364,7 @@ function MailSourceSection(): React.ReactElement {
             }))}
             className={isWeb ? 'pointer-events-none opacity-60' : undefined}
           />
+          <SavedIndicator status={sourceStatus} />
         </div>
       </div>
 
@@ -480,6 +482,7 @@ function MailSourceSection(): React.ReactElement {
                 <EnvField
                   envKey="DAVMAIL_IMAP_PORT"
                   control="number"
+                  format="port"
                   label={t('settings.accounts.davmail.imapPort.label', { defaultValue: 'IMAP 端口' })}
                   helper={t('settings.accounts.davmail.imapPort.helper', {
                     defaultValue: '默认 1143。'
@@ -490,6 +493,7 @@ function MailSourceSection(): React.ReactElement {
                 <EnvField
                   envKey="DAVMAIL_SMTP_PORT"
                   control="number"
+                  format="port"
                   label={t('settings.accounts.davmail.smtpPort.label', { defaultValue: 'SMTP 端口' })}
                   helper={t('settings.accounts.davmail.smtpPort.helper', {
                     defaultValue: '默认 1025。'
@@ -500,6 +504,7 @@ function MailSourceSection(): React.ReactElement {
                 <EnvField
                   envKey="DAVMAIL_CALDAV_PORT"
                   control="number"
+                  format="port"
                   label={t('settings.accounts.davmail.caldavPort.label', {
                     defaultValue: 'CalDAV 端口'
                   })}
@@ -561,6 +566,7 @@ function MailSyncSection(): React.ReactElement | null {
           <EnvField
             envKey="DRAFTS_SYNC_ENABLED"
             control="toggle"
+            defaultOn
             label={t('settings.accounts.davmail.draftsSync.label', {
               defaultValue: '草稿箱同步'
             })}
@@ -798,68 +804,131 @@ function CalendarSyncSection(): React.ReactElement | null {
   )
 }
 
-/** 签名编辑框 — settings.signature (HTML/纯文本)。失焦保存; 空串存 null。 */
+/** 清空签名后的「撤销」。放在组件外：离开再回来后，提示还在屏幕上，撤销要让新的编辑框也恢复，
+ *  写了新签名也要能收掉它。 */
+const signatureUndo: { toastId: number | null; reload: () => void } = {
+  toastId: null,
+  reload: () => {}
+}
+
+/** 签名编辑框 — settings.signature (HTML/纯文本)。失焦或 ⌘↩ 保存, Esc 还原; 空串存 null。 */
 function SignatureSection(): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
-  // null = 尚未加载完 (mount 读 settings.get())。
-  const [value, setValue] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const isWeb = isWebBuild()
+  // 已保存的签名；null = 还没读到（加载中或读取失败），这时不能编辑。
+  const [saved, setSaved] = useState<string | null>(null)
+  const [value, setValue] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useSaveStatus()
+
+  useEffect(() => {
+    signatureUndo.reload = () => setAttempt((n) => n + 1)
+    return () => {
+      signatureUndo.reload = () => {}
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
-    void api.settings
-      .get()
-      .then((s) => {
-        if (!cancelled) setValue(s.signature ?? '')
-      })
-      .catch(() => {
-        if (!cancelled) setValue('')
-      })
+    api.settings.get().then(
+      (s) => {
+        if (cancelled) return
+        setSaved(s.signature ?? '')
+        setValue(s.signature ?? '')
+        setLoadFailed(false)
+      },
+      () => {
+        if (!cancelled) setLoadFailed(true)
+      }
+    )
     return () => {
       cancelled = true
     }
-  }, [api])
+  }, [api, attempt])
 
-  const save = useCallback(async () => {
-    if (value === null) return
-    setSaving(true)
-    try {
-      const trimmed = value.trim()
-      const updated = await api.settings.set({ signature: trimmed === '' ? null : trimmed })
-      setValue(updated.signature ?? '')
-      toastSuccess(t('settings.accounts.signature.saved', { defaultValue: '签名已保存' }))
-    } catch (err) {
-      toastError(
-        t('settings.accounts.signature.saveFail', { defaultValue: '签名保存失败' }),
-        errorMessage(err)
-      )
-    } finally {
-      setSaving(false)
+  async function save(): Promise<void> {
+    if (saved === null || isWeb || status === 'saving' || value === saved) return
+    const next = value.trim()
+    if (next === saved) {
+      setValue(saved)
+      return
     }
-  }, [api, value, t])
+    setStatus('saving')
+    try {
+      const updated = await api.settings.set({ signature: next === '' ? null : next })
+      setSaved(updated.signature ?? '')
+      setValue(updated.signature ?? '')
+      setStatus('saved')
+      if (signatureUndo.toastId !== null) useToastStore.getState().dismiss(signatureUndo.toastId)
+      signatureUndo.toastId =
+        next === ''
+          ? offerUndo({
+              title: t('settings.accounts.signature.cleared'),
+              undo: () => api.settings.set({ signature: saved }),
+              onUndone: () => signatureUndo.reload()
+            })
+          : null
+    } catch (error) {
+      setStatus('failed')
+      toastFailure({ title: t('settings.accounts.signature.saveFail'), error, t })
+    }
+  }
 
   return (
     <Section
       title={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
+      meta={<SavedIndicator status={status} />}
       helper={t('settings.accounts.signature.helper', {
         defaultValue: '撰写邮件时点工具栏「签名」按钮，在光标处插入。支持纯文本或 HTML。'
       })}
     >
       <textarea
-        value={value ?? ''}
-        disabled={value === null || saving}
-        onChange={(e) => setValue(e.target.value)}
+        value={value}
+        disabled={saved === null}
+        readOnly={isWeb || status === 'saving'}
+        onChange={(e) => {
+          setValue(e.target.value)
+          setStatus('idle')
+        }}
         onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            void save()
+          } else if (e.key === 'Escape' && saved !== null && value !== saved) {
+            e.preventDefault()
+            setValue(saved)
+            setStatus('idle')
+          }
+        }}
         rows={5}
         placeholder={
-          t('settings.accounts.signature.placeholder', {
-            defaultValue: '例如：\n<用户姓名>\n<公司或团队名称>'
-          }) ?? undefined
+          saved === null
+            ? undefined
+            : t('settings.accounts.signature.placeholder', {
+                defaultValue: '例如：\n<用户姓名>\n<公司或团队名称>'
+              })
         }
         aria-label={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
         className="w-full rounded-lg border border-ink-border bg-ink-2/60 px-3 py-2.5 text-aux text-ink-fg placeholder:text-ink-fg-3 leading-relaxed resize-y outline-none transition-colors duration-fast focus:border-coral/40 scrollbar-thin disabled:opacity-60"
       />
+      {loadFailed ? (
+        <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2">
+          <span className="text-aux text-fail">{t('settings.accounts.signature.loadFailed')}</span>
+          <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+            {t('settings.accounts.signature.retry')}
+          </Button>
+        </div>
+      ) : (
+        <p className="px-3 py-2 text-aux text-ink-fg-2">
+          {isWeb
+            ? t('settings.accounts.signature.readonly')
+            : t('settings.accounts.signature.saveHint', { keys: formatShortcut('⌘↩') })}
+        </p>
+      )}
     </Section>
   )
 }

@@ -7,6 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
+import { isWebBuild } from '@shared/components/connectors/consoleShared'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -18,7 +21,6 @@ import {
 import type { MatterNotifyLevel } from '@shared/api/types/matter'
 import type {
   MacNotificationAuthState,
-  NotificationChannelPrefs,
   NotificationSystemStatus,
   PersistentSettings
 } from '@shared/api/types'
@@ -30,29 +32,9 @@ import type {
 } from '@shared/api/types/notifications'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { errorMessage } from '@shared/lib/ipcErrors'
+import { toastFailure } from '@shared/lib/toastFailure'
 
-const DEFAULT_CHANNEL_PREFS: NotificationChannelPrefs = {
-  action_required: 'banner',
-  reviews: 'center_only',
-  results: 'center_only',
-  system: 'center_only'
-}
-
-const DEFAULT_PREFERENCES: NotificationPreferences = {
-  mailDelivery: 'both',
-  mailScope: 'urgent_and_important',
-  mailActionsEnabled: true,
-  meetingDelivery: 'both',
-  meetingLeadMinutes: 10,
-  meetingActionsEnabled: true,
-  meetingPrepEnabled: false,
-  meetingPrepMode: 'on_demand',
-  meetingPrepLeadMinutes: 30,
-  agentResultsDelivery: 'center_only',
-  systemAlertsDelivery: 'center_only',
-  suppressBannerWhenFocused: true,
-  skipBannerWhenFeishuSent: true
-}
+const ALERT_LEVELS: ReadonlySet<string> = new Set(['critical', 'error', 'warning', 'info'])
 
 const DELIVERY_MODES: readonly ScenarioDeliveryMode[] = [
   'both',
@@ -60,6 +42,8 @@ const DELIVERY_MODES: readonly ScenarioDeliveryMode[] = [
   'center_only',
   'off'
 ]
+
+type DesktopToggle = 'trayEnabled' | 'dockBadgeEnabled'
 
 function authStatusDotClass(supported: boolean, authState: MacNotificationAuthState): string {
   if (!supported) return 'bg-ink-fg-3'
@@ -71,12 +55,10 @@ function authStatusDotClass(supported: boolean, authState: MacNotificationAuthSt
 function DeliverySelect({
   ariaLabel,
   value,
-  disabled,
   onChange
 }: {
   ariaLabel: string
   value: ScenarioDeliveryMode
-  disabled: boolean
   onChange: (next: ScenarioDeliveryMode) => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -84,7 +66,6 @@ function DeliverySelect({
     <select
       aria-label={ariaLabel}
       value={value}
-      disabled={disabled}
       onChange={(event): void => onChange(event.target.value as ScenarioDeliveryMode)}
       className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
     >
@@ -97,6 +78,37 @@ function DeliverySelect({
   )
 }
 
+/** 保存后的通知设置换算成桌面端的离线兜底配置（前台抑制、分类通道）；没有要同步的就返回 null。 */
+function desktopMirrorOf(
+  saved: NotificationPreferences,
+  patch: Partial<NotificationPreferences>
+): Partial<PersistentSettings> | null {
+  const mirror: Partial<PersistentSettings> = {}
+  if ('suppressBannerWhenFocused' in patch) {
+    mirror.suppressBannerWhenFocused = saved.suppressBannerWhenFocused
+  }
+  if (
+    'mailDelivery' in patch ||
+    'meetingDelivery' in patch ||
+    'agentResultsDelivery' in patch ||
+    'systemAlertsDelivery' in patch
+  ) {
+    const actionWantsBanner =
+      saved.mailDelivery === 'both' ||
+      saved.mailDelivery === 'system_only' ||
+      saved.meetingDelivery === 'both' ||
+      saved.meetingDelivery === 'system_only'
+    const actionAllOff = saved.mailDelivery === 'off' && saved.meetingDelivery === 'off'
+    mirror.notificationChannelPrefs = {
+      action_required: actionAllOff ? 'off' : actionWantsBanner ? 'both' : 'center_only',
+      reviews: saved.mailDelivery,
+      results: saved.agentResultsDelivery,
+      system: saved.systemAlertsDelivery
+    }
+  }
+  return Object.keys(mirror).length > 0 ? mirror : null
+}
+
 export function NotificationsTab(): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
@@ -106,13 +118,14 @@ export function NotificationsTab(): React.ReactElement {
 
   const [settings, setSettings] = React.useState<PersistentSettings | null>(null)
   const [sysStatus, setSysStatus] = React.useState<NotificationSystemStatus | null>(null)
-  const [savingDesktop, setSavingDesktop] = React.useState(false)
+  const [settingsFailed, setSettingsFailed] = React.useState(false)
+  const [savingDesktop, setSavingDesktop] = React.useState<ReadonlySet<DesktopToggle>>(new Set())
   const [testingNotify, setTestingNotify] = React.useState(false)
 
+  // 网页版能读桌面端的设置，但不能改。
+  const isWeb = isWebBuild()
+
   const prefsQuery = useNotificationPreferences()
-  const updatePrefsMut = useUpdateNotificationPreferences()
-  const prefs = prefsQuery.data ?? DEFAULT_PREFERENCES
-  const savingPrefs = updatePrefsMut.isPending
 
   const refreshSystemStatus = React.useCallback((): void => {
     void api.settings
@@ -121,52 +134,37 @@ export function NotificationsTab(): React.ReactElement {
       .catch((): void => {})
   }, [api])
 
-  React.useEffect((): (() => void) => {
-    let cancelled = false
-    void api.settings
-      .get()
-      .then((res): void => {
-        if (!cancelled) setSettings(res)
-      })
-      .catch((): void => {})
-    void api.settings
-      .systemNotificationStatus()
-      .then((res): void => {
-        if (!cancelled) setSysStatus(res)
-      })
-      .catch((): void => {})
-    return (): void => {
-      cancelled = true
-    }
+  const loadSettings = React.useCallback((): void => {
+    api.settings.get().then(
+      (res): void => {
+        setSettings(res)
+        setSettingsFailed(false)
+      },
+      (): void => setSettingsFailed(true)
+    )
   }, [api])
 
-  const patchDesktop = React.useCallback(
-    async (partial: Partial<PersistentSettings>): Promise<void> => {
-      const prev = settings
-      if (prev) {
-        setSettings({
-          ...prev,
-          ...partial,
-          notificationChannelPrefs: {
-            ...DEFAULT_CHANNEL_PREFS,
-            ...(prev.notificationChannelPrefs ?? {}),
-            ...(partial.notificationChannelPrefs ?? {})
-          }
-        })
-      }
-      setSavingDesktop(true)
-      try {
-        const next = await api.settings.set(partial)
-        setSettings(next)
-      } catch (err) {
-        if (prev) setSettings(prev)
-        toastError(t('settings.notifications.desktop.saveFailed'), errorMessage(err))
-      } finally {
-        setSavingDesktop(false)
-      }
-    },
-    [api, settings, t]
-  )
+  React.useEffect((): void => {
+    loadSettings()
+    refreshSystemStatus()
+  }, [loadSettings, refreshSystemStatus])
+
+  async function toggleDesktop(key: DesktopToggle, checked: boolean): Promise<void> {
+    const setValue = (value: boolean | undefined): void =>
+      setSettings((current) => current && { ...current, [key]: value })
+    const previous = settings?.[key]
+    setValue(checked)
+    setSavingDesktop((keys) => new Set(keys).add(key))
+    try {
+      const next = await api.settings.set({ [key]: checked })
+      setValue(next[key])
+    } catch (error) {
+      setValue(previous)
+      toastFailure({ title: t('settings.notifications.desktop.saveFailed'), error, t })
+    } finally {
+      setSavingDesktop((keys) => new Set([...keys].filter((other) => other !== key)))
+    }
+  }
 
   const handleRequestPermission = React.useCallback(
     async (silentIfAlreadyDelivered = false): Promise<void> => {
@@ -203,62 +201,20 @@ export function NotificationsTab(): React.ReactElement {
     }
   }
 
-  const patchScenarioPrefs = React.useCallback(
-    (patch: Partial<NotificationPreferences>): void => {
-      const merged: NotificationPreferences = { ...prefs, ...patch }
-      updatePrefsMut.mutate(patch, {
-        onError: (err) => {
-          toastError(t('settings.notifications.channels.saveFailed'), errorMessage(err))
-        }
-      })
-
-      // 同步 Electron main 离线兜底配置（前台抑制 & 分类通道）
-      const desktopPatch: Partial<PersistentSettings> = {}
-      let hasDesktopPatch = false
-      if ('suppressBannerWhenFocused' in patch) {
-        desktopPatch.suppressBannerWhenFocused = patch.suppressBannerWhenFocused
-        hasDesktopPatch = true
-      }
-      if (
-        'mailDelivery' in patch ||
-        'meetingDelivery' in patch ||
-        'agentResultsDelivery' in patch ||
-        'systemAlertsDelivery' in patch
-      ) {
-        const currentDesktop = {
-          ...DEFAULT_CHANNEL_PREFS,
-          ...(settings?.notificationChannelPrefs ?? {})
-        }
-        const actionWantsBanner =
-          merged.mailDelivery === 'both' ||
-          merged.mailDelivery === 'system_only' ||
-          merged.meetingDelivery === 'both' ||
-          merged.meetingDelivery === 'system_only'
-        const actionAllOff = merged.mailDelivery === 'off' && merged.meetingDelivery === 'off'
-        currentDesktop.action_required = actionAllOff
-          ? 'off'
-          : actionWantsBanner
-            ? 'both'
-            : 'center_only'
-        currentDesktop.reviews = merged.mailDelivery
-        currentDesktop.results = merged.agentResultsDelivery
-        currentDesktop.system = merged.systemAlertsDelivery
-        desktopPatch.notificationChannelPrefs = currentDesktop
-        hasDesktopPatch = true
-      }
-      if (hasDesktopPatch) {
-        void patchDesktop(desktopPatch)
-      }
-
-      const enabledSystemBanner = (
-        [
-          patch.mailDelivery,
-          patch.meetingDelivery,
-          patch.agentResultsDelivery,
-          patch.systemAlertsDelivery
-        ] as Array<ScenarioDeliveryMode | undefined>
-      ).some((mode) => mode === 'both' || mode === 'system_only')
-
+  const updatePrefs = useUpdateNotificationPreferences({
+    mirror: isWeb
+      ? undefined
+      : async (saved, patch) => {
+          const mirror = desktopMirrorOf(saved, patch)
+          if (mirror !== null) await api.settings.set(mirror)
+        },
+    onSuccess: (patch) => {
+      const enabledSystemBanner = [
+        patch.mailDelivery,
+        patch.meetingDelivery,
+        patch.agentResultsDelivery,
+        patch.systemAlertsDelivery
+      ].some((mode) => mode === 'both' || mode === 'system_only')
       if (
         enabledSystemBanner &&
         sysStatus?.supported &&
@@ -266,9 +222,8 @@ export function NotificationsTab(): React.ReactElement {
       ) {
         void handleRequestPermission(true)
       }
-    },
-    [prefs, updatePrefsMut, settings, patchDesktop, sysStatus, handleRequestPermission, t]
-  )
+    }
+  })
 
   const authState: MacNotificationAuthState = !sysStatus?.supported
     ? 'unsupported'
@@ -284,7 +239,6 @@ export function NotificationsTab(): React.ReactElement {
           : t('settings.notifications.desktop.authUnknown')
 
   const isDarwin = (sysStatus?.platform ?? 'darwin') === 'darwin'
-  const mailBannerActive = prefs.mailDelivery === 'both' || prefs.mailDelivery === 'system_only'
 
   return (
     <>
@@ -349,6 +303,20 @@ export function NotificationsTab(): React.ReactElement {
           </div>
         </div>
 
+        {settingsFailed && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 border-t border-ink-border-soft pt-3"
+          >
+            <span className="text-aux text-fail">
+              {t('settings.notifications.desktop.loadFailed')}
+            </span>
+            <Button type="button" variant="ghost" size="sm" onClick={loadSettings}>
+              {t('settings.notifications.retry')}
+            </Button>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-3 border-t border-ink-border-soft pt-3">
           <div className="min-w-0 flex-1">
             <div className="text-body font-medium text-ink-fg">
@@ -359,10 +327,11 @@ export function NotificationsTab(): React.ReactElement {
             </div>
           </div>
           <Switch
-            checked={settings?.trayEnabled ?? true}
-            disabled={settings === null || savingDesktop}
+            aria-label={t('settings.notifications.desktop.trayLabel')}
+            checked={settings !== null && (settings.trayEnabled ?? true)}
+            disabled={settings === null || isWeb || savingDesktop.has('trayEnabled')}
             onCheckedChange={(checked): void => {
-              void patchDesktop({ trayEnabled: checked })
+              void toggleDesktop('trayEnabled', checked)
             }}
           />
         </div>
@@ -377,10 +346,11 @@ export function NotificationsTab(): React.ReactElement {
             </div>
           </div>
           <Switch
-            checked={settings?.dockBadgeEnabled ?? true}
-            disabled={settings === null || savingDesktop}
+            aria-label={t('settings.notifications.desktop.dockBadgeLabel')}
+            checked={settings !== null && (settings.dockBadgeEnabled ?? true)}
+            disabled={settings === null || isWeb || savingDesktop.has('dockBadgeEnabled')}
             onCheckedChange={(checked): void => {
-              void patchDesktop({ dockBadgeEnabled: checked })
+              void toggleDesktop('dockBadgeEnabled', checked)
             }}
           />
         </div>
@@ -391,298 +361,21 @@ export function NotificationsTab(): React.ReactElement {
         title={t('settings.notifications.channels.title')}
         helper={t('settings.notifications.channels.helper')}
       >
-        {/* 防重复打扰开关 */}
-        <div className="space-y-3 py-1">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-body font-medium text-ink-fg">
-                {t('settings.notifications.channels.suppressFocusedLabel')}
-              </div>
-              <div className="text-aux text-ink-fg-2">
-                {t('settings.notifications.channels.suppressFocusedHelper')}
-              </div>
-            </div>
-            <Switch
-              checked={prefs.suppressBannerWhenFocused}
-              disabled={savingPrefs}
-              onCheckedChange={(checked): void =>
-                patchScenarioPrefs({ suppressBannerWhenFocused: checked })
-              }
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3 border-t border-ink-border-soft pt-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-body font-medium text-ink-fg">
-                {t('settings.notifications.channels.skipFeishuLabel')}
-              </div>
-              <div className="text-aux text-ink-fg-2">
-                {t('settings.notifications.channels.skipFeishuHelper')}
-              </div>
-            </div>
-            <Switch
-              checked={prefs.skipBannerWhenFeishuSent}
-              disabled={savingPrefs}
-              onCheckedChange={(checked): void =>
-                patchScenarioPrefs({ skipBannerWhenFeishuSent: checked })
-              }
-            />
-          </div>
-        </div>
-
-        {/* 邮件通知 */}
-        <div className="space-y-3 border-t border-ink-border-soft pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-body font-medium text-ink-fg">
-                {t('settings.notifications.channels.mailTitle')}
-              </div>
-              <div className="text-aux text-ink-fg-2">
-                {t('settings.notifications.channels.mailHelper')}
-              </div>
-            </div>
-            <DeliverySelect
-              ariaLabel={t('settings.notifications.channels.mailTitle')}
-              value={prefs.mailDelivery}
-              disabled={savingPrefs}
-              onChange={(next): void => patchScenarioPrefs({ mailDelivery: next })}
-            />
-          </div>
-
-          {prefs.mailDelivery !== 'off' && (
-            <div className="space-y-2.5 rounded-lg border border-ink-border-soft bg-ink-2/60 p-3">
-              {mailBannerActive && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-aux text-ink-fg-1">
-                    {t('settings.notifications.channels.mailScopeLabel')}
-                  </span>
-                  <select
-                    aria-label={t('settings.notifications.channels.mailScopeLabel')}
-                    value={prefs.mailScope}
-                    disabled={savingPrefs}
-                    onChange={(event): void =>
-                      patchScenarioPrefs({
-                        mailScope: event.target.value as MailNotificationScope
-                      })
-                    }
-                    className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
-                  >
-                    <option value="urgent_and_important">
-                      {t('settings.notifications.channels.mailScopeUrgentAndImportant')}
-                    </option>
-                    <option value="urgent_only">
-                      {t('settings.notifications.channels.mailScopeUrgentOnly')}
-                    </option>
-                  </select>
-                </div>
-              )}
-
-              <div
-                className={`flex items-center justify-between gap-3 ${
-                  mailBannerActive ? 'border-t border-ink-border-soft pt-2.5' : ''
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-aux font-medium text-ink-fg">
-                    {t('settings.notifications.channels.mailActionsLabel')}
-                  </div>
-                  <div className="text-aux text-ink-fg-2">
-                    {t('settings.notifications.channels.mailActionsHelper')}
-                  </div>
-                </div>
-                <Switch
-                  checked={prefs.mailActionsEnabled}
-                  disabled={savingPrefs}
-                  onCheckedChange={(checked): void =>
-                    patchScenarioPrefs({ mailActionsEnabled: checked })
-                  }
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 会议提醒与会前准备预设 */}
-        <div className="space-y-3 border-t border-ink-border-soft pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-body font-medium text-ink-fg">
-                {t('settings.notifications.channels.meetingTitle')}
-              </div>
-              <div className="text-aux text-ink-fg-2">
-                {t('settings.notifications.channels.meetingHelper')}
-              </div>
-            </div>
-            <DeliverySelect
-              ariaLabel={t('settings.notifications.channels.meetingTitle')}
-              value={prefs.meetingDelivery}
-              disabled={savingPrefs}
-              onChange={(next): void => patchScenarioPrefs({ meetingDelivery: next })}
-            />
-          </div>
-
-          {prefs.meetingDelivery !== 'off' && (
-            <div className="space-y-2.5 rounded-lg border border-ink-border-soft bg-ink-2/60 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-aux text-ink-fg-1">
-                  {t('settings.notifications.channels.meetingLeadLabel')}
-                </span>
-                <select
-                  aria-label={t('settings.notifications.channels.meetingLeadLabel')}
-                  value={prefs.meetingLeadMinutes}
-                  disabled={savingPrefs}
-                  onChange={(event): void =>
-                    patchScenarioPrefs({
-                      meetingLeadMinutes: Number.parseInt(event.target.value, 10) as 5 | 10 | 15 | 30
-                    })
-                  }
-                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
-                >
-                  {([5, 10, 15, 30] as const).map((mins) => (
-                    <option key={mins} value={mins}>
-                      {t('settings.notifications.channels.meetingLeadMinutes', { count: mins })}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 border-t border-ink-border-soft pt-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="text-aux font-medium text-ink-fg">
-                    {t('settings.notifications.channels.meetingActionsLabel')}
-                  </div>
-                  <div className="text-aux text-ink-fg-2">
-                    {t('settings.notifications.channels.meetingActionsHelper')}
-                  </div>
-                </div>
-                <Switch
-                  checked={prefs.meetingActionsEnabled}
-                  disabled={savingPrefs}
-                  onCheckedChange={(checked): void =>
-                    patchScenarioPrefs({ meetingActionsEnabled: checked })
-                  }
-                />
-              </div>
-
-              <div className="space-y-2.5 border-t border-ink-border-soft pt-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-aux font-medium text-ink-fg">
-                      {t('settings.notifications.channels.meetingPrepLabel')}
-                    </div>
-                    <div className="text-aux text-ink-fg-2">
-                      {t('settings.notifications.channels.meetingPrepHelper')}
-                    </div>
-                  </div>
-                  <Switch
-                    checked={prefs.meetingPrepEnabled}
-                    disabled={savingPrefs}
-                    onCheckedChange={(checked): void =>
-                      patchScenarioPrefs({ meetingPrepEnabled: checked })
-                    }
-                  />
-                </div>
-
-                {prefs.meetingPrepEnabled && (
-                  <div className="space-y-2 rounded-md border border-ink-border-soft bg-ink-1/70 p-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-aux text-ink-fg-1">
-                        {t('settings.notifications.channels.meetingPrepModeLabel')}
-                      </span>
-                      <select
-                        aria-label={t('settings.notifications.channels.meetingPrepModeLabel')}
-                        value={prefs.meetingPrepMode}
-                        disabled={savingPrefs}
-                        onChange={(event): void =>
-                          patchScenarioPrefs({
-                            meetingPrepMode: event.target.value as MeetingPrepPresetMode
-                          })
-                        }
-                        className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
-                      >
-                        <option value="on_demand">
-                          {t('settings.notifications.channels.meetingPrepOnDemand')}
-                        </option>
-                        <option value="auto_before">
-                          {t('settings.notifications.channels.meetingPrepAutoBefore')}
-                        </option>
-                      </select>
-                    </div>
-
-                    {prefs.meetingPrepMode === 'auto_before' && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-border-soft pt-2">
-                        <span className="text-aux text-ink-fg-1">
-                          {t('settings.notifications.channels.meetingPrepLeadLabel')}
-                        </span>
-                        <select
-                          aria-label={t('settings.notifications.channels.meetingPrepLeadLabel')}
-                          value={prefs.meetingPrepLeadMinutes}
-                          disabled={savingPrefs}
-                          onChange={(event): void =>
-                            patchScenarioPrefs({
-                              meetingPrepLeadMinutes: Number.parseInt(event.target.value, 10) as
-                                | 15
-                                | 30
-                                | 60
-                                | 120
-                            })
-                          }
-                          className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
-                        >
-                          {([15, 30, 60, 120] as const).map((mins) => (
-                            <option key={mins} value={mins}>
-                              {t('settings.notifications.channels.meetingLeadMinutes', {
-                                count: mins
-                              })}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 后台任务与系统告警 */}
-        <div className="space-y-3 border-t border-ink-border-soft pt-4">
-          <div>
-            <div className="text-body font-medium text-ink-fg">
-              {t('settings.notifications.channels.backgroundTitle')}
-            </div>
-            <div className="text-aux text-ink-fg-2">
-              {t('settings.notifications.channels.backgroundHelper')}
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink-border-soft bg-ink-2/60 px-3 py-2">
-              <span className="text-aux text-ink-fg">
-                {t('settings.notifications.channels.agentResultsLabel')}
-              </span>
-              <DeliverySelect
-                ariaLabel={t('settings.notifications.channels.agentResultsLabel')}
-                value={prefs.agentResultsDelivery}
-                disabled={savingPrefs}
-                onChange={(next): void => patchScenarioPrefs({ agentResultsDelivery: next })}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink-border-soft bg-ink-2/60 px-3 py-2">
-              <span className="text-aux text-ink-fg">
-                {t('settings.notifications.channels.systemAlertsLabel')}
-              </span>
-              <DeliverySelect
-                ariaLabel={t('settings.notifications.channels.systemAlertsLabel')}
-                value={prefs.systemAlertsDelivery}
-                disabled={savingPrefs}
-                onChange={(next): void => patchScenarioPrefs({ systemAlertsDelivery: next })}
-              />
-            </div>
-          </div>
-        </div>
+        {prefsQuery.data !== undefined ? (
+          <ScenarioChannels
+            prefs={prefsQuery.data}
+            onPatch={(patch, previous) => updatePrefs.mutate({ patch, previous })}
+          />
+        ) : prefsQuery.isError ? (
+          <QueryErrorState
+            title={t('settings.notifications.loadFailed')}
+            error={prefsQuery.error}
+            retryLabel={t('settings.notifications.retry')}
+            onRetry={(): void => void prefsQuery.refetch()}
+          />
+        ) : (
+          <Skeleton className="py-2" rows={6} />
+        )}
       </Section>
 
       <Section
@@ -720,27 +413,37 @@ export function NotificationsTab(): React.ReactElement {
           title={t('settings.notifications.matters.title')}
           helper={t('settings.notifications.matters.helper')}
         >
-          <label className="grid gap-2">
-            <span className="text-body font-medium text-ink-fg">
-              {t('settings.notifications.matters.level')}
-            </span>
-            <select
-              value={notifyLevel.data?.level ?? 'high'}
-              disabled={notifyLevel.isLoading || setNotifyLevel.isPending}
-              onChange={(event): void =>
-                setNotifyLevel.mutate(event.target.value as MatterNotifyLevel, {
-                  onSuccess: () => toastSuccess(t('settings.notifications.matters.saved')),
-                  onError: (error) =>
-                    toastError(t('settings.notifications.matters.failed'), errorMessage(error))
-                })
-              }
-              className="max-w-sm rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body"
-            >
-              <option value="high">{t('settings.notifications.matters.high')}</option>
-              <option value="all">{t('settings.notifications.matters.all')}</option>
-              <option value="off">{t('settings.notifications.matters.off')}</option>
-            </select>
-          </label>
+          {notifyLevel.isError && notifyLevel.data === undefined ? (
+            <QueryErrorState
+              title={t('settings.notifications.loadFailed')}
+              error={notifyLevel.error}
+              retryLabel={t('settings.notifications.retry')}
+              onRetry={(): void => void notifyLevel.refetch()}
+            />
+          ) : (
+            <label className="grid gap-2">
+              <span className="text-body font-medium text-ink-fg">
+                {t('settings.notifications.matters.level')}
+              </span>
+              <select
+                value={notifyLevel.data?.level ?? ''}
+                disabled={notifyLevel.data === undefined || setNotifyLevel.isPending}
+                onChange={(event): void =>
+                  setNotifyLevel.mutate(event.target.value as MatterNotifyLevel, {
+                    onSuccess: () => toastSuccess(t('settings.notifications.matters.saved')),
+                    onError: (error) =>
+                      toastError(t('settings.notifications.matters.failed'), errorMessage(error))
+                  })
+                }
+                className="max-w-sm rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body"
+              >
+                {notifyLevel.data === undefined && <option value="" />}
+                <option value="high">{t('settings.notifications.matters.high')}</option>
+                <option value="all">{t('settings.notifications.matters.all')}</option>
+                <option value="off">{t('settings.notifications.matters.off')}</option>
+              </select>
+            </label>
+          )}
         </Section>
       ) : null}
 
@@ -757,6 +460,7 @@ export function NotificationsTab(): React.ReactElement {
         <EnvField
           envKey="ALERT_FEISHU_WEBHOOK_URL"
           control="text"
+          format="url"
           label={t('settings.notifications.alert.webhookUrl.label')}
           helper={t('settings.notifications.alert.webhookUrl.helper')}
         />
@@ -769,11 +473,307 @@ export function NotificationsTab(): React.ReactElement {
         <EnvField
           envKey="ALERT_LEVELS"
           control="tag-list"
+          validate={(value) =>
+            value.split(',').every((level) => level === '' || ALERT_LEVELS.has(level))
+              ? null
+              : t('settings.notifications.alert.levels.invalid')
+          }
           label={t('settings.notifications.alert.levels.label')}
           helper={t('settings.notifications.alert.levels.helper')}
           placeholder="critical,error,warning"
         />
       </Section>
+    </>
+  )
+}
+
+function ScenarioChannels({
+  prefs,
+  onPatch
+}: {
+  prefs: NotificationPreferences
+  onPatch: (patch: Partial<NotificationPreferences>, previous: NotificationPreferences) => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const mailBannerActive = prefs.mailDelivery === 'both' || prefs.mailDelivery === 'system_only'
+  const patch = (change: Partial<NotificationPreferences>): void => onPatch(change, prefs)
+
+  return (
+    <>
+      {/* 防重复打扰开关 */}
+      <div className="space-y-3 py-1">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-body font-medium text-ink-fg">
+              {t('settings.notifications.channels.suppressFocusedLabel')}
+            </div>
+            <div className="text-aux text-ink-fg-2">
+              {t('settings.notifications.channels.suppressFocusedHelper')}
+            </div>
+          </div>
+          <Switch
+            aria-label={t('settings.notifications.channels.suppressFocusedLabel')}
+            checked={prefs.suppressBannerWhenFocused}
+            onCheckedChange={(checked): void => patch({ suppressBannerWhenFocused: checked })}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-ink-border-soft pt-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-body font-medium text-ink-fg">
+              {t('settings.notifications.channels.skipFeishuLabel')}
+            </div>
+            <div className="text-aux text-ink-fg-2">
+              {t('settings.notifications.channels.skipFeishuHelper')}
+            </div>
+          </div>
+          <Switch
+            aria-label={t('settings.notifications.channels.skipFeishuLabel')}
+            checked={prefs.skipBannerWhenFeishuSent}
+            onCheckedChange={(checked): void => patch({ skipBannerWhenFeishuSent: checked })}
+          />
+        </div>
+      </div>
+
+      {/* 邮件通知 */}
+      <div className="space-y-3 border-t border-ink-border-soft pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-body font-medium text-ink-fg">
+              {t('settings.notifications.channels.mailTitle')}
+            </div>
+            <div className="text-aux text-ink-fg-2">
+              {t('settings.notifications.channels.mailHelper')}
+            </div>
+          </div>
+          <DeliverySelect
+            ariaLabel={t('settings.notifications.channels.mailTitle')}
+            value={prefs.mailDelivery}
+            onChange={(next): void => patch({ mailDelivery: next })}
+          />
+        </div>
+
+        {prefs.mailDelivery !== 'off' && (
+          <div className="space-y-2.5 rounded-lg border border-ink-border-soft bg-ink-2/60 p-3">
+            {mailBannerActive && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-aux text-ink-fg-1">
+                  {t('settings.notifications.channels.mailScopeLabel')}
+                </span>
+                <select
+                  aria-label={t('settings.notifications.channels.mailScopeLabel')}
+                  value={prefs.mailScope}
+                  onChange={(event): void =>
+                    patch({
+                      mailScope: event.target.value as MailNotificationScope
+                    })
+                  }
+                  className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
+                >
+                  <option value="urgent_and_important">
+                    {t('settings.notifications.channels.mailScopeUrgentAndImportant')}
+                  </option>
+                  <option value="urgent_only">
+                    {t('settings.notifications.channels.mailScopeUrgentOnly')}
+                  </option>
+                </select>
+              </div>
+            )}
+
+            <div
+              className={`flex items-center justify-between gap-3 ${
+                mailBannerActive ? 'border-t border-ink-border-soft pt-2.5' : ''
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-aux font-medium text-ink-fg">
+                  {t('settings.notifications.channels.mailActionsLabel')}
+                </div>
+                <div className="text-aux text-ink-fg-2">
+                  {t('settings.notifications.channels.mailActionsHelper')}
+                </div>
+              </div>
+              <Switch
+                aria-label={t('settings.notifications.channels.mailActionsLabel')}
+                checked={prefs.mailActionsEnabled}
+                onCheckedChange={(checked): void => patch({ mailActionsEnabled: checked })}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 会议提醒与会前准备预设 */}
+      <div className="space-y-3 border-t border-ink-border-soft pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-body font-medium text-ink-fg">
+              {t('settings.notifications.channels.meetingTitle')}
+            </div>
+            <div className="text-aux text-ink-fg-2">
+              {t('settings.notifications.channels.meetingHelper')}
+            </div>
+          </div>
+          <DeliverySelect
+            ariaLabel={t('settings.notifications.channels.meetingTitle')}
+            value={prefs.meetingDelivery}
+            onChange={(next): void => patch({ meetingDelivery: next })}
+          />
+        </div>
+
+        {prefs.meetingDelivery !== 'off' && (
+          <div className="space-y-2.5 rounded-lg border border-ink-border-soft bg-ink-2/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-aux text-ink-fg-1">
+                {t('settings.notifications.channels.meetingLeadLabel')}
+              </span>
+              <select
+                aria-label={t('settings.notifications.channels.meetingLeadLabel')}
+                value={prefs.meetingLeadMinutes}
+                onChange={(event): void =>
+                  patch({
+                    meetingLeadMinutes: Number.parseInt(event.target.value, 10) as 5 | 10 | 15 | 30
+                  })
+                }
+                className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
+              >
+                {([5, 10, 15, 30] as const).map((mins) => (
+                  <option key={mins} value={mins}>
+                    {t('settings.notifications.channels.meetingLeadMinutes', { count: mins })}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-ink-border-soft pt-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="text-aux font-medium text-ink-fg">
+                  {t('settings.notifications.channels.meetingActionsLabel')}
+                </div>
+                <div className="text-aux text-ink-fg-2">
+                  {t('settings.notifications.channels.meetingActionsHelper')}
+                </div>
+              </div>
+              <Switch
+                aria-label={t('settings.notifications.channels.meetingActionsLabel')}
+                checked={prefs.meetingActionsEnabled}
+                onCheckedChange={(checked): void => patch({ meetingActionsEnabled: checked })}
+              />
+            </div>
+
+            <div className="space-y-2.5 border-t border-ink-border-soft pt-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-aux font-medium text-ink-fg">
+                    {t('settings.notifications.channels.meetingPrepLabel')}
+                  </div>
+                  <div className="text-aux text-ink-fg-2">
+                    {t('settings.notifications.channels.meetingPrepHelper')}
+                  </div>
+                </div>
+                <Switch
+                  aria-label={t('settings.notifications.channels.meetingPrepLabel')}
+                  checked={prefs.meetingPrepEnabled}
+                  onCheckedChange={(checked): void => patch({ meetingPrepEnabled: checked })}
+                />
+              </div>
+
+              {prefs.meetingPrepEnabled && (
+                <div className="space-y-2 rounded-md border border-ink-border-soft bg-ink-1/70 p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-aux text-ink-fg-1">
+                      {t('settings.notifications.channels.meetingPrepModeLabel')}
+                    </span>
+                    <select
+                      aria-label={t('settings.notifications.channels.meetingPrepModeLabel')}
+                      value={prefs.meetingPrepMode}
+                      onChange={(event): void =>
+                        patch({
+                          meetingPrepMode: event.target.value as MeetingPrepPresetMode
+                        })
+                      }
+                      className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
+                    >
+                      <option value="on_demand">
+                        {t('settings.notifications.channels.meetingPrepOnDemand')}
+                      </option>
+                      <option value="auto_before">
+                        {t('settings.notifications.channels.meetingPrepAutoBefore')}
+                      </option>
+                    </select>
+                  </div>
+
+                  {prefs.meetingPrepMode === 'auto_before' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-border-soft pt-2">
+                      <span className="text-aux text-ink-fg-1">
+                        {t('settings.notifications.channels.meetingPrepLeadLabel')}
+                      </span>
+                      <select
+                        aria-label={t('settings.notifications.channels.meetingPrepLeadLabel')}
+                        value={prefs.meetingPrepLeadMinutes}
+                        onChange={(event): void =>
+                          patch({
+                            meetingPrepLeadMinutes: Number.parseInt(event.target.value, 10) as
+                              | 15
+                              | 30
+                              | 60
+                              | 120
+                          })
+                        }
+                        className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg"
+                      >
+                        {([15, 30, 60, 120] as const).map((mins) => (
+                          <option key={mins} value={mins}>
+                            {t('settings.notifications.channels.meetingLeadMinutes', {
+                              count: mins
+                            })}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 后台任务与系统告警 */}
+      <div className="space-y-3 border-t border-ink-border-soft pt-4">
+        <div>
+          <div className="text-body font-medium text-ink-fg">
+            {t('settings.notifications.channels.backgroundTitle')}
+          </div>
+          <div className="text-aux text-ink-fg-2">
+            {t('settings.notifications.channels.backgroundHelper')}
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink-border-soft bg-ink-2/60 px-3 py-2">
+            <span className="text-aux text-ink-fg">
+              {t('settings.notifications.channels.agentResultsLabel')}
+            </span>
+            <DeliverySelect
+              ariaLabel={t('settings.notifications.channels.agentResultsLabel')}
+              value={prefs.agentResultsDelivery}
+              onChange={(next): void => patch({ agentResultsDelivery: next })}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink-border-soft bg-ink-2/60 px-3 py-2">
+            <span className="text-aux text-ink-fg">
+              {t('settings.notifications.channels.systemAlertsLabel')}
+            </span>
+            <DeliverySelect
+              ariaLabel={t('settings.notifications.channels.systemAlertsLabel')}
+              value={prefs.systemAlertsDelivery}
+              onChange={(next): void => patch({ systemAlertsDelivery: next })}
+            />
+          </div>
+        </div>
+      </div>
     </>
   )
 }

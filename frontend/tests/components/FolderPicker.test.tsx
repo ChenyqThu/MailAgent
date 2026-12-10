@@ -14,7 +14,7 @@
 // useRestartStore 真 store (断言 markRestartRequired)。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '../../src/shared/i18n'
@@ -65,14 +65,21 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 // ── toast mock (避免真 toast store 副作用) ──────────────────────────────────
 const toastSuccess = vi.fn()
 const toastError = vi.fn()
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
   toastSuccess: (...a: unknown[]) => toastSuccess(...a),
   toastError: (...a: unknown[]) => toastError(...a)
 }))
 
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { FolderPicker } from '../../src/shared/components/settings/parts/FolderPicker'
+import {
+  rebaseFolderDraft,
+  useFolderDraftStore,
+  useHasFolderDraft
+} from '../../src/shared/components/settings/parts/folderDraft'
 
 /** 注入 env store ready 快照, 控制 MAILAGENT_BACKEND。 */
 function setBackend(backend: string): void {
@@ -177,6 +184,8 @@ beforeEach(() => {
   toastSuccess.mockReset()
   toastError.mockReset()
   useRestartStore.setState({ required: false, changedKeys: [] })
+  useFolderDraftStore.setState({ draft: null })
+  __resetToastStore()
   setBackend('davmail')
 })
 
@@ -195,6 +204,12 @@ function renderPicker(qc: QueryClient = makeQc()): ReturnType<typeof render> {
       <FolderPicker />
     </QueryClientProvider>
   )
+}
+
+const saveButton = (): HTMLElement | null => screen.queryByRole('button', { name: '保存' })
+const isChecked = (name: string): boolean => {
+  const box = screen.getByRole('checkbox', { name })
+  return box.getAttribute('aria-checked') === 'true' || (box as HTMLInputElement).checked === true
 }
 
 describe('FolderPicker — 多文件夹选择器', () => {
@@ -316,9 +331,7 @@ describe('FolderPicker — 多文件夹选择器', () => {
     renderPicker()
     await screen.findByText('已同步文件夹')
 
-    // 无改动时保存禁用。
-    const saveBtn = screen.getByRole('button', { name: '保存' })
-    expect((saveBtn as HTMLButtonElement).disabled).toBe(true)
+    expect(saveButton()).toBeNull()
 
     // 走 a11y 键盘路径重排: 抓起第 1 项 → ↓ 移到第 2 位。
     const grips = screen
@@ -328,11 +341,11 @@ describe('FolderPicker — 多文件夹选择器', () => {
     fireEvent.keyDown(grips[0], { key: ' ' })
     fireEvent.keyDown(grips[0], { key: 'ArrowDown' })
 
-    // dirty 是**有序**比较 → 仅调序也点亮保存。
-    await waitFor(() => expect((saveBtn as HTMLButtonElement).disabled).toBe(false))
+    // dirty 是**有序**比较 → 仅调序也算没保存。
+    const saveBtn = await screen.findByRole('button', { name: '保存' })
     // 集合未变 → 文案是「立即生效」而非「需重启」。
     expect(screen.getByText('仅调整显示顺序，保存后立即生效')).toBeTruthy()
-    expect(screen.queryByText('保存后需重启同步服务生效')).toBeNull()
+    expect(screen.queryByText('保存并重启后台服务后生效')).toBeNull()
 
     fireEvent.click(saveBtn)
     await waitFor(() => expect(mockSetWhitelist).toHaveBeenCalledTimes(1))
@@ -383,7 +396,7 @@ describe('FolderPicker — 多文件夹选择器', () => {
 
     // 用户拖的顺序还在, 保存钮还亮着 (还没落盘)。
     expect(orderShown()).toEqual(['Jira', 'DMS&VvpO9lPRXgM-'])
-    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(saveButton()).toBeTruthy()
   })
 
   test('保存成功后 baseline 推进 → 之后后端再改白名单, 刷新仍能 seed 进来', async () => {
@@ -404,25 +417,156 @@ describe('FolderPicker — 多文件夹选择器', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(mockSetWhitelist).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(mockDiscover).toHaveBeenCalledTimes(2))
-    await waitFor(() =>
-      expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(
-        true
-      )
-    )
+    await waitFor(() => expect(saveButton()).toBeNull())
 
     // 保存已落盘 ⇒ 不再是「未保存的编辑」, 后端的新白名单必须能 seed 进来。
     fireEvent.click(screen.getByRole('button', { name: '刷新' }))
     await waitFor(() => expect(mockDiscover).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(orderShown()).toEqual(['DMS&VvpO9lPRXgM-', 'Jira']))
-    expect((screen.getByRole('button', { name: '保存' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(saveButton()).toBeNull()
   })
 
-  test('保存按钮在无改动时禁用', async () => {
+  test('没改动时不出现保存条；改回原样就收起', async () => {
     mockDiscover.mockResolvedValue(discoverResult())
     renderPicker()
     await screen.findByText('Jira')
-    const saveBtn = screen.getByRole('button', { name: '保存' })
-    expect((saveBtn as HTMLButtonElement).disabled).toBe(true)
+    expect(saveButton()).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    expect(screen.getByText('有未保存的更改 · 1 项')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    expect(saveButton()).toBeNull()
+  })
+
+  test('没保存就切走再回来：改动还在；放弃后恢复已保存的勾选', async () => {
+    mockDiscover.mockResolvedValue(discoverResult())
+    const qc = makeQc()
+    const first = renderPicker(qc)
+    await screen.findByText('Jira')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    first.unmount()
+    expect(saveButton()).toBeNull()
+
+    renderPicker(qc)
+    await screen.findByRole('checkbox', { name: 'Jira' })
+    expect(isChecked('Jira')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '放弃' }))
+    expect(isChecked('Jira')).toBe(false)
+    expect(saveButton()).toBeNull()
+    expect(mockSetWhitelist).not.toHaveBeenCalled()
+  })
+
+  test('保存失败：勾选还在，说明没成功，可以再点保存', async () => {
+    mockDiscover.mockResolvedValue(discoverResult())
+    mockSetWhitelist.mockRejectedValue(new Error('boom'))
+    renderPicker()
+    await screen.findByText('Jira')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    fireEvent.click(saveButton()!)
+    await waitFor(() =>
+      expect(useToastStore.getState().items[0]?.title).toBe('没能更新要同步的文件夹')
+    )
+    expect(isChecked('Jira')).toBe(true)
+    await waitFor(() => expect((saveButton() as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  test('保存途中又改了一处：已保存的生效，新改的仍算没保存', async () => {
+    let finish: () => void = () => {}
+    mockDiscover.mockResolvedValue(discoverResult({ whitelist: ['DMS&VvpO9lPRXgM-', 'Jira'] }))
+    mockDiscover.mockResolvedValueOnce(discoverResult())
+    mockSetWhitelist.mockImplementation(
+      (folders: string[]) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ folders, restart_required: false })
+        })
+    )
+    renderPicker()
+    await screen.findByText('Jira')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    fireEvent.click(saveButton()!)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'DMS固件发布' }))
+    await act(async () => finish())
+    await waitFor(() => expect(mockDiscover).toHaveBeenCalledTimes(2))
+    expect(useFolderDraftStore.getState().draft).toEqual({
+      base: ['DMS&VvpO9lPRXgM-', 'Jira'],
+      order: ['Jira']
+    })
+    expect(isChecked('Jira')).toBe(true)
+    expect(isChecked('DMS固件发布')).toBe(false)
+  })
+
+  test('保存途中改回原样：改回的部分仍算没保存，不会悄悄变成已勾选', async () => {
+    let finish: () => void = () => {}
+    mockDiscover.mockResolvedValue(discoverResult({ whitelist: ['DMS&VvpO9lPRXgM-', 'Jira'] }))
+    mockDiscover.mockResolvedValueOnce(discoverResult())
+    mockSetWhitelist.mockImplementation(
+      (folders: string[]) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ folders, restart_required: true })
+        })
+    )
+    renderPicker()
+    await screen.findByText('Jira')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    fireEvent.click(saveButton()!)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    await act(async () => finish())
+    await waitFor(() => expect(mockDiscover).toHaveBeenCalledTimes(2))
+    expect(isChecked('Jira')).toBe(false)
+    expect(saveButton()).toBeTruthy()
+  })
+
+  test('保存完成时用户已经在别处输入：不抢焦点', async () => {
+    let finish: () => void = () => {}
+    mockDiscover.mockResolvedValue(discoverResult())
+    mockSetWhitelist.mockImplementation(
+      (folders: string[]) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ folders, restart_required: false })
+        })
+    )
+    render(<input aria-label="别处" />)
+    renderPicker()
+    await screen.findByText('Jira')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Jira' }))
+    fireEvent.click(saveButton()!)
+    screen.getByLabelText('别处').focus()
+    await act(async () => finish())
+    expect(document.activeElement).toBe(screen.getByLabelText('别处'))
+  })
+
+  test('已保存的列表在别处变了：只保留自己改的部分', () => {
+    const draft = { base: ['a', 'b', 'c'], order: ['c', 'a', 'x'] }
+    // 自己：去掉 b、加上 x、调序。别处：a 改名成 a2。
+    const saved = ['a2', 'b', 'c']
+    expect(rebaseFolderDraft(draft, saved, new Set([...saved, 'x']))).toEqual(['c', 'x', 'a2'])
+    // 刚勾选的 x 在邮箱里改名或删掉了，不能再存一个不存在的名字。
+    expect(rebaseFolderDraft(draft, saved, new Set(saved))).toEqual(['c', 'a2'])
+  })
+
+  test('带着草稿时别处改了名：保存后草稿清空', async () => {
+    useFolderDraftStore.setState({ draft: { base: ['旧名'], order: ['旧名', 'Jira'] } })
+    mockDiscover.mockResolvedValueOnce(discoverResult())
+    mockDiscover.mockResolvedValue(discoverResult({ whitelist: ['Jira', 'DMS&VvpO9lPRXgM-'] }))
+    mockSetWhitelist.mockImplementation(async (folders: string[]) => ({
+      folders,
+      restart_required: false
+    }))
+    renderPicker()
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mockDiscover).toHaveBeenCalledTimes(2))
+    expect(mockSetWhitelist).toHaveBeenCalledWith(['Jira', 'DMS&VvpO9lPRXgM-'])
+    expect(useFolderDraftStore.getState().draft).toBeNull()
+  })
+
+  test('换了邮件源就不再提示有没保存的文件夹改动', () => {
+    function Dot(): React.ReactElement {
+      return <span>{useHasFolderDraft() ? '有' : '无'}</span>
+    }
+    useFolderDraftStore.setState({ draft: { base: [], order: ['Jira'] } })
+    render(<Dot />)
+    expect(screen.getByText('有')).toBeTruthy()
+    act(() => setBackend('applescript'))
+    expect(screen.getByText('无')).toBeTruthy()
   })
 
   test('空态: tree 为空 → 引导文案 + 不渲染保存', async () => {

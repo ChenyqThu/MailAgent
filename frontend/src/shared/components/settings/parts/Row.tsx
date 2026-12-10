@@ -26,6 +26,9 @@ interface RowProps {
   /** Optional trailing badge/meta to the LEFT of the control — useful for
    *  "需重启" pills or status dots. */
   trailing?: React.ReactNode
+  /** Short save status (<SavedIndicator>), at the right end of the label line —
+   *  next to the control without re-wrapping the helper when it appears. */
+  status?: React.ReactNode
   /** The actual control: <Switch> / <Input> / <Select> / button cluster.
    *  Passed as children so call sites stay readable. */
   children: React.ReactNode
@@ -43,6 +46,7 @@ export function Row({
   label,
   helper,
   trailing,
+  status,
   children,
   htmlFor,
   className,
@@ -63,13 +67,16 @@ export function Row({
       )}
     >
       <div className="flex-1 min-w-0">
-        {htmlFor ? (
-          <label htmlFor={htmlFor} className="text-aux font-medium text-ink-fg cursor-pointer">
-            {label}
-          </label>
-        ) : (
-          <div className="text-aux font-medium text-ink-fg">{label}</div>
-        )}
+        <div className="flex items-baseline justify-between gap-2">
+          {htmlFor ? (
+            <label htmlFor={htmlFor} className="text-aux font-medium text-ink-fg cursor-pointer">
+              {label}
+            </label>
+          ) : (
+            <div className="text-aux font-medium text-ink-fg">{label}</div>
+          )}
+          {status}
+        </div>
         {helper ? <div className="text-meta text-ink-fg-2 mt-0.5">{helper}</div> : null}
       </div>
       {trailing ? <div className="shrink-0 text-meta text-ink-fg-2">{trailing}</div> : null}

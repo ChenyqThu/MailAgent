@@ -147,6 +147,7 @@ export function RealtimeStorageTab(): React.ReactElement {
         <EnvField
           envKey="MAILAGENT_SSE_ENABLED"
           control="toggle"
+          defaultOn
           label={t('settings.realtime.sse.enabled.label')}
           helper={t('settings.realtime.sse.enabled.helper')}
         />
@@ -165,6 +166,7 @@ export function RealtimeStorageTab(): React.ReactElement {
         <EnvField
           envKey="REDIS_URL"
           control="text"
+          format="redisUrl"
           label={t('settings.realtime.redis.url.label')}
           helper={t('settings.realtime.redis.url.helper')}
           placeholder="redis://localhost:6379"
@@ -178,6 +180,7 @@ export function RealtimeStorageTab(): React.ReactElement {
         <EnvField
           envKey="BODY_DUAL_WRITE_ENABLED"
           control="toggle"
+          defaultOn
           label={t('settings.realtime.body.dualWrite.label')}
           helper={t('settings.realtime.body.dualWrite.helper')}
         />

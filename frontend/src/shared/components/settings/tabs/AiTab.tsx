@@ -37,6 +37,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import {
   readAutoTitleSettings,
@@ -54,6 +55,7 @@ import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { EnvSecretField } from '../parts/EnvSecretField'
+import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { ModelServicesSection } from '../providers/ModelServicesSection'
 import { PrivacyMaskSection } from '../providers/PrivacyMaskSection'
 import { buildModelOptionGroups } from '../providers/modelOptionGroups'
@@ -246,19 +248,24 @@ export function AiTab(): React.ReactElement {
     const next = checked
       ? [...rawEnabled.filter((m) => m !== modelId), modelId]
       : rawEnabled.filter((m) => m !== modelId)
-    const result = await applyEnvPatch({ LLM_ENABLED_MODELS: next.join(',') })
-    if (result.ok) {
+    try {
       // LLM_ENABLED_MODELS is hot-read by serve-api dotenv_values — no restart needed.
-      // Invalidate so chat picker and the agent config pages immediately reflect the change.
-      // No success toast: checkbox state is immediate visual feedback; toasting every
-      // checkbox click causes toast storms when enabling multiple models in a row.
-      await qc.invalidateQueries({ queryKey: qk.chat.config('enabledModels') })
-    } else {
-      toastError(
-        t('settings.ai.enabledModels.saveFailed', { defaultValue: '保存失败' }),
-        result.error?.message ?? ''
-      )
+      settleEnvWrite(await applyEnvPatch({ LLM_ENABLED_MODELS: next.join(',') }), {
+        hotReload: true
+      })
+    } catch (error) {
+      toastFailure({
+        title: t('settings.ai.enabledModels.saveFailed'),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
+      return
     }
+    // Invalidate so chat picker and the agent config pages immediately reflect the change.
+    // No success toast: checkbox state is immediate visual feedback; toasting every
+    // checkbox click causes toast storms when enabling multiple models in a row.
+    await qc.invalidateQueries({ queryKey: qk.chat.config('enabledModels') })
   }
   // task 07-21 —— 收/发分类 prompt 的路径展示 + 编辑入口已从设置-AI 移除；唯一编辑入口
   // 收敛到团队页「AI 邮件预处理」配置页（内联 textarea，走同一 mailApi.prompts 读写）。
@@ -373,6 +380,7 @@ export function AiTab(): React.ReactElement {
             <EnvField
               envKey="LLM_API_BASE"
               control="text"
+              format="url"
               label={t('settings.ai.apiBase.label')}
               helper={t('settings.ai.apiBase.helper')}
               placeholder="https://crs.chenge.ink/api"
@@ -660,6 +668,7 @@ export function AiTab(): React.ReactElement {
               <EnvField
                 envKey="LLM_TRANSLATE_BASE_URL"
                 control="text"
+                format="url"
                 label={t('settings.ai.translateBaseUrl.label')}
                 helper={t('settings.ai.translateBaseUrl.helper')}
                 placeholder={t('settings.ai.translateBaseUrl.placeholder', {
@@ -687,6 +696,7 @@ export function AiTab(): React.ReactElement {
           <EnvField
             envKey="LLM_CACHE_ENABLED"
             control="toggle"
+            defaultOn
             label={t('settings.ai.cache.enabled.label')}
             helper={t('settings.ai.cache.enabled.helper')}
           />
