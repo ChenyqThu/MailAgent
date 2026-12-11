@@ -100,6 +100,9 @@ vi.mock('@shared/components/agents/AgentThread', () => ({
     )
   }
 }))
+vi.mock('@shared/assistant/components/ComposerDraftBridge', () => ({
+  ComposerDraftBridge: () => null
+}))
 vi.mock('@shared/assistant/components/ChatPromptDispatcher', () => ({
   ChatPromptDispatcher: ({ request }: { request: ChatPromptRequest | null }) => {
     capture.promptRequest = request
@@ -157,9 +160,8 @@ function fakeChat(over: Partial<UseGeneralChatReturn> = {}): UseGeneralChatRetur
     newSession: vi.fn(),
     selectSession: vi.fn(async () => {}),
     adoptSession: vi.fn(),
-    deleteSession: vi.fn(),
     refreshSessions: vi.fn(async () => {}),
-    reloadActiveSession: vi.fn(async () => {}),
+    reloadActiveSession: vi.fn(async () => true),
     ...over
   }
 }

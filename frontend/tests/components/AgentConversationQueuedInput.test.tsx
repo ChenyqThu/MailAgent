@@ -82,6 +82,9 @@ vi.mock('@shared/components/agents/AgentRecordView', () => ({
   AgentRecordConversation: () => <div data-testid="agent-record" />
 }))
 // 外部指令派发：真组件要 runtime 上下文（本文件把 runtime provider 桩成透传 div）。
+vi.mock('@shared/assistant/components/ComposerDraftBridge', () => ({
+  ComposerDraftBridge: () => null
+}))
 vi.mock('@shared/assistant/components/ChatPromptDispatcher', () => ({
   ChatPromptDispatcher: () => null
 }))
@@ -159,9 +162,8 @@ function fakeChat(over: Partial<UseGeneralChatReturn> = {}): UseGeneralChatRetur
     newSession: vi.fn(),
     selectSession: vi.fn(async () => {}),
     adoptSession: vi.fn(),
-    deleteSession: vi.fn(),
     refreshSessions: vi.fn(async () => {}),
-    reloadActiveSession: vi.fn(async () => {}),
+    reloadActiveSession: vi.fn(async () => true),
     ...over
   }
 }

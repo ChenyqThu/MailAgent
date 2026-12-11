@@ -845,19 +845,15 @@ export interface ChatApi {
    *  up in a specific email's sidebar. Read-only; degrades to [] on failure. */
   listGeneralSessions(): Promise<ChatSession[]>
   /**
-   * Sprint 14 PR E — spawn a dedicated popout window pinned to the
-   * given email's AI chat. Fire-and-forget: the new window shows
-   * itself; no resolved promise. Same ai_chat.db backing store as the
-   * main inbox panel, so flipping between the two windows is
-   * transparent (WAL + busy_timeout already configured in chat_db.ts).
+   * Open the chat in its own window, carrying the given email as context.
+   * With `sessionId` the window continues that conversation; without it, it
+   * starts a new one. Fire-and-forget: the new window shows itself.
    */
-  openPopout(emailId: number): void
+  openPopout(emailId: number, sessionId?: number): void
   /**
-   * Sprint 14 PR J — delete a session + its message rows (CASCADE). Caller
-   * (useEmailChat.deleteSession) updates renderer state optimistically before
-   * dispatching, then awaits/catches this to toast + re-fetch sessions on
-   * failure (P2-4). Callers that don't need rollback (useGeneralChat) attach
-   * their own `.catch` to keep the previous warn-only fire-and-forget behavior.
+   * Delete a session + its message rows (CASCADE). There is no way back on the
+   * server, so callers hide the row first and only send this once the undo
+   * window has passed (deferCommit). Rejects on failure.
    */
   deleteSession(sessionId: number): Promise<void>
   /**

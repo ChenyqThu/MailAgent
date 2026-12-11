@@ -24,7 +24,7 @@ import type { AgentAvatarConfig, ChatMessage, ChatSessionListItem } from '@share
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useActiveEmail } from '@shared/state/active-email'
-import { openAIChatSession } from '@shared/state/ai-chat-panel'
+import { openChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ReadOnlyTranscript } from '@shared/assistant/ReadOnlyTranscript'
@@ -275,9 +275,8 @@ function TranscriptPane({
     // in P3). Email sessions navigate to their owning email as before.
     if (session.email_id == null) return
     setActiveEmail(session.email_id, { navTarget: true })
-    // 交付文档 §3.1 — pass the session's backend kind so the panel opens on the
-    // matching agent (per-kind session scoping).
-    openAIChatSession(session.email_id, session.id, session.backend_kind)
+    openChatModal()
+    useAIChatPanel.getState().requestTabSession(session.id)
     void navigate({ to: '/' })
   }
 

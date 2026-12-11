@@ -40,7 +40,12 @@ export interface ChatComposerControls {
   sendDisabled?: boolean
   queuedInputEnabled?: boolean
   queueModeActive?: boolean
-  onEnqueueQueuedInput?: (text: string) => void
+  /** 返回 false = 没排上队（已自行提示），调用方把文字放回输入框。 */
+  onEnqueueQueuedInput?: (text: string) => Promise<boolean>
+  /** 开始一段新对话（输入框的 `/new`）。不供给 → 没有这条命令。 */
+  onNewChat?: () => void
+  /** 这段对话的标题，⌘K 里的命令用它写清是哪一段。新对话为 null。 */
+  sessionTitle?: string | null
   // C2-① @mention — referenced-email chips. The panel resolves each chip's body excerpt at SEND time
   // (buildMentionContext) and prepends an untrusted-framed block to the turn; chips clear after send.
   mentions: ReadonlyArray<SearchHit>

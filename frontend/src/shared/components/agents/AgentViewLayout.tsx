@@ -36,7 +36,8 @@ import {
   useActiveChat
 } from '@shared/state/active-chat'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
-import { useDomainCollapsed } from '@shared/state/nav-shell'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { useDomainCollapsed, useNavShell } from '@shared/state/nav-shell'
 import { useManagedBrowserUi } from '@shared/state/managed-browser-ui'
 import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
 import {
@@ -192,6 +193,17 @@ function AgentViewLayoutInner(): React.ReactElement {
     openChatTab(pendingAgentSessionId)
     consumeOpenAgentSession()
   }, [pendingAgentSessionId, consumeOpenAgentSession])
+
+  // dock 的历史菜单递来的「查看已归档」：把列表露出来，由 AgentThreadList 展开那一组。
+  const revealArchived = useAIChatPanel((s) => s.pendingArchivedSessions)
+  const consumeArchivedSessions = useAIChatPanel((s) => s.consumeArchivedSessions)
+  useEffect(() => {
+    if (!revealArchived) return
+    useNavShell.getState().setCollapsed('chats', false)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCollapsed(false)
+    setMobileDetail(false)
+  }, [revealArchived])
 
   // 进域时没有任何 chat 标签（rail 点进来 / 关掉最后一个之后再进来）→ 开一张新会话标签，
   // 与老行为「进 /sessions 就是一张新对话」一致。只在挂载时判一次：关掉最后一个标签时激活槽
@@ -387,6 +399,8 @@ function AgentViewLayoutInner(): React.ReactElement {
       onToggleCollapse={() => setCollapsed((c) => !c)}
       fluid={narrow}
       navHidden={navHidden}
+      revealArchived={revealArchived}
+      onArchivedRevealed={consumeArchivedSessions}
     />
   )
 
@@ -411,6 +425,7 @@ function AgentViewLayoutInner(): React.ReactElement {
         items={items}
         sessionsReady={sessionsQ.isSuccess}
         invalidateSessions={invalidateSessions}
+        onNewChat={handleNewSession}
       />
     )
 
@@ -528,12 +543,14 @@ function ChatTabHost({
   targetId,
   items,
   sessionsReady,
-  invalidateSessions
+  invalidateSessions,
+  onNewChat
 }: {
   targetId: number
   items: ChatSessionListItem[]
   sessionsReady: boolean
   invalidateSessions: () => void
+  onNewChat: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
@@ -623,6 +640,25 @@ function ChatTabHost({
     []
   )
 
+  // 只挡打开既有会话、从没读到过它的情形：新对话首发后列表还没刷新时绝不能把正在输出的正文换掉。
+  if (
+    targetId > 0 &&
+    sid === targetId &&
+    listedActiveItem === null &&
+    directSessionQ.isError &&
+    directSessionQ.data === undefined
+  ) {
+    return (
+      <QueryErrorState
+        fill
+        title={t('agentView.messagesLoadFailed')}
+        error={directSessionQ.error}
+        retrying={directSessionQ.isFetching}
+        onRetry={() => void directSessionQ.refetch()}
+      />
+    )
+  }
+
   if (missing) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
@@ -644,7 +680,12 @@ function ChatTabHost({
   // another session auto-clears the held error via resetKeys.
   return (
     <ChatPanelBoundary resetKeys={[chat.activeSessionId]}>
-      <AgentConversation chat={chatForTab} activeItem={activeItem} composerDraft={composerDraft} />
+      <AgentConversation
+        chat={chatForTab}
+        activeItem={activeItem}
+        composerDraft={composerDraft}
+        onNewChat={onNewChat}
+      />
     </ChatPanelBoundary>
   )
 }

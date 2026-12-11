@@ -145,7 +145,9 @@ describe('ElectronApi.chat — 3c-3 openPopout override', () => {
   test('openPopout(id) → window:openChatPopout IPC（shared runtime no-op 被 override）', () => {
     const api = new ElectronApi()
     api.chat.openPopout(42)
-    expect(sendMock).toHaveBeenCalledWith('window:openChatPopout', 42)
+    expect(sendMock).toHaveBeenCalledWith('window:openChatPopout', 42, undefined)
+    api.chat.openPopout(42, 7)
+    expect(sendMock).toHaveBeenLastCalledWith('window:openChatPopout', 42, 7)
   })
 
   test('openPopout 非法 id → 不发 IPC（guard 对齐旧 ElectronChatApi）', () => {

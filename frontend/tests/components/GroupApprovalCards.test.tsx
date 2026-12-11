@@ -188,7 +188,7 @@ describe('GroupPostCard', () => {
       />
     )
     expect(screen.getByText(/已发送（消息 #901）/)).toBeTruthy()
-    expect(screen.getByText('已唤醒：member-a、member-b')).toBeTruthy()
+    expect(screen.getByText('会回复：member-a、member-b')).toBeTruthy()
   })
 
   test('K5 没人被唤醒时说「无」，不是空白', () => {
@@ -197,6 +197,6 @@ describe('GroupPostCard', () => {
         {...doneProps('group_post', POST_ARGS, { ok: true, message_id: 901, woke: [] })}
       />
     )
-    expect(screen.getByText('已唤醒：无')).toBeTruthy()
+    expect(screen.getByText('会回复：无')).toBeTruthy()
   })
 })

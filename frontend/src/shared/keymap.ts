@@ -345,7 +345,7 @@ const CATALOG = [
     wired: true
   },
   {
-    // 按键由 Lexical 输入框自己处理（submitMode='enter'），AgentComposer 只登记。
+    // 按键由 Lexical 输入框自己处理，AgentComposer 只登记；⌘↩ 同样发送。换行和停止也是如此。
     id: 'sendChat',
     spec: 'enter',
     display: '↩',
@@ -353,9 +353,17 @@ const CATALOG = [
     labelKey: 'shortcutHelp.binding.sendChat',
     wired: true
   },
-  binding({ id: 'chatNewline', scope: 'chat', spec: 'shift+enter', display: '⇧↩', wired: false }),
-  binding({ id: 'chatStop', scope: 'chat', spec: 'esc', display: 'Esc', wired: false }),
+  binding({ id: 'chatNewline', scope: 'chat', spec: 'shift+enter', display: '⇧↩', wired: true }),
+  binding({ id: 'chatStop', scope: 'chat', spec: 'esc', display: 'Esc', wired: true }),
   binding({ id: 'inspectorToggle', scope: 'chat', spec: 'cmd+.', display: '⌘.', wired: true }),
+  // Email conversations only, and only where a second window exists (desktop app).
+  binding({
+    id: 'chatPopout',
+    scope: 'chat',
+    spec: 'alt+shift+w',
+    display: '⇧⌥W',
+    wired: true
+  }),
   // ── Approval card ─────────────────────────────────────────────────────
   // Own scope because ↩ means "approve" on a focused card and "send" in the composer.
   binding({ id: 'approvalApprove', scope: 'approval', spec: 'enter', display: '↩', wired: false }),

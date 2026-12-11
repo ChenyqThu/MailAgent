@@ -336,7 +336,7 @@ export function ThreadComposer(): React.JSX.Element {
   const enqueueQueuedText = (): void => {
     const text = composerText.trim()
     if (!text) return
-    controls?.onEnqueueQueuedInput?.(text)
+    void controls?.onEnqueueQueuedInput?.(text)
     aui.composer.setText('')
   }
   return (

@@ -35,6 +35,7 @@ import {
   LIBRARY_MAX_HITS,
   parseLibrarySnippet
 } from '@shared/components/command/paletteLibrary'
+import { displayPath } from '@shared/components/library/fileMeta'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { fetchConnectorToolsEnabled, resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { Checkbox } from '@shared/components/ui/checkbox'
@@ -1010,7 +1011,7 @@ function LibraryTab({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body text-ink-fg">{row.filename}</span>
                   <span className="mt-0.5 block truncate text-meta text-ink-fg-3">
-                    {[row.path, formatBytes(row.size_bytes)].filter(Boolean).join(' · ')}
+                    {[displayPath(row.path, t), formatBytes(row.size_bytes)].filter(Boolean).join(' · ')}
                   </span>
                   {segments.length > 0 ? (
                     // 服务端 snippet 的命中标记是一对**字面括号** `[` `]`，切成段按 React

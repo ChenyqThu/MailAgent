@@ -96,6 +96,8 @@ const MAC_ALT_GLYPH_TO_LETTER: Readonly<Record<string, string>> = {
   '¨': 'u',
   '√': 'v',
   '∑': 'w',
+  // ⇧⌥W
+  '„': 'w',
   '≈': 'x',
   '¥': 'y',
   Ω: 'z'

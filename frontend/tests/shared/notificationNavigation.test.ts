@@ -10,12 +10,14 @@ import type { ChatSession } from '@shared/api/types'
 import { navigateToGroupThread } from '@shared/components/agents/groups/navigation'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import {
+  executeNotificationAction,
   navigateNotificationRoute,
   openNotificationSession,
   resolveNotificationLink
 } from '@shared/components/notifications/navigation'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useGroupsView } from '@shared/state/groups-view'
+import i18n from '@shared/i18n'
 
 describe('resolveNotificationLink — 真实信源形状', () => {
   it('agent run 终态：session 型（run_worker.py 有 session_id 时）', () => {
@@ -396,5 +398,29 @@ describe('navigateToGroupThread — thread 型落地', () => {
     navigateToGroupThread(vi.fn() as never, 8, 10)
     expect(useGroupsView.getState().activeGroupSessionId).toBe(8)
     expect(useGroupsView.getState().activeThreadBySession).toEqual({ 7: 9, 8: 10 })
+  })
+})
+
+describe('executeNotificationAction — 会议提醒递给 AI 的话', () => {
+  const start = new Date(2026, 11, 10, 9, 30)
+  const meeting = {
+    label: 'x',
+    icalUid: 'uid-1',
+    occurrenceStartIso: start.toISOString(),
+    meetingSummary: 'Vendor sync'
+  }
+  const promptFor = (id: string, over: object = {}): string => {
+    executeNotificationAction({ id, ...meeting, ...over }, { navigate: vi.fn() as never })
+    return useAIChatPanel.getState().pendingPrompt?.text ?? ''
+  }
+
+  it.each(['zh-CN', 'en-US'])('%s：用当前界面语言和本地时间', async (lang) => {
+    await i18n.changeLanguage(lang)
+    const facts = { title: 'Vendor sync', time: '2026-12-10 09:30', organizer: '' }
+    expect(promptFor('open_calendar_ai')).toBe(i18n.t('calendar.drawer.aiPrompt.followUp', facts))
+    expect(promptFor('meeting_prep')).toBe(i18n.t('calendar.drawer.aiPrompt.prep', facts))
+    expect(promptFor('open_calendar_ai', { meetingSummary: undefined })).toContain(
+      i18n.t('calendar.shared.untitled')
+    )
   })
 })

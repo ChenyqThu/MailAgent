@@ -2,8 +2,8 @@
 // + an action (fullscreen → the /sessions agent view). The FAB expands into this.
 //
 // Rendered INLINE as a flex child of InboxLayout's master-detail row (NOT a portal): so the SIDEBAR
-// mode is a real embedded column that PUSHES the email content (resizable + width-cached, matching the
-// legacy AIChatPanel) rather than a floating overlay. The FLOATING mode positions the SAME element
+// mode is a real embedded column that PUSHES the email content (resizable + width-cached)
+// rather than a floating overlay. The FLOATING mode positions the SAME element
 // `fixed` (0 flow footprint). Switching floating↔sidebar only swaps this wrapper's className/positioning
 // — the active conversation body remains at the SAME mount point, so a mode switch never remounts it
 // (no dropped stream / lost timing).
@@ -27,8 +27,6 @@ import { useQuery } from '@tanstack/react-query'
 import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
 import {
-  Check,
-  ChevronDown,
   ChevronsRight,
   Minus,
   PenSquare,
@@ -38,27 +36,34 @@ import {
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useGeneralChat } from '@shared/hooks/useGeneralChat'
 import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
+import { canOpenDetachedWindow } from '@shared/state/detached-mode'
 import {
   useAIChatPanel,
   hideChatModal,
+  requestArchivedSessions,
   requestOpenAgentSession,
   type AssistantMode
 } from '@shared/state/ai-chat-panel'
 import { selectDockAnchorTab, useTabWorkspace, type TabId } from '@shared/state/tab-workspace'
 import { bindTabChatSession } from '@shared/state/tab-workspace-bridge'
 import { AgentConversation } from '@shared/components/agents/AgentConversation'
+import { titleOf } from '@shared/components/agents/sessionTitle'
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
 import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
 import { ChatModalHistoryDropdown } from './ChatModalHistoryDropdown'
 import { openDockForTab } from './dockForTab'
-import { titleOf } from './sessionTitle'
+import { useActiveSessionItem } from './useActiveSessionItem'
 import {
   clampSidebarWidth,
   readSidebarWidthPref,
@@ -106,7 +111,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   const pendingPrompt = useAIChatPanel((s) => s.pendingPrompt)
   const anchorTabId = useTabWorkspace((s) => selectDockAnchorTab(s)?.id ?? null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const modeButtonRef = useRef<HTMLButtonElement>(null)
   const sidebar = mode === 'sidebar'
 
   // harness-chat lane A（07-15 owner 需求「切出回来原样呈现」）— 唤出（⌘J，最小化→展开）
@@ -193,7 +198,7 @@ function AssistantChatModalInner(): React.JSX.Element {
     staleTime: 10_000
   })
   const items = sessionsQ.data ?? []
-  const activeItem = items.find((s) => s.id === chat.activeSessionId) ?? null
+  const { activeItem, listed: activeListed, lookup } = useActiveSessionItem(chat, items)
   // 撤销窗口里待删除的对话不进历史下拉（activeItem 仍读全量，不打断正开着的那场）。
   const pendingDelete = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
 
@@ -201,7 +206,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   // 标题下拉的会话列表里进，一条不删）。
   //
   // 改造前这里去 serve-api 的 list-for-matter 找这件事最近一次会话并选中它。那条路除了不合
-  // owner 的默认期待，还**结构性地**打断「立即跟进」（轮 3 #6）：会话发现是异步的，而
+  // owner 的默认期待，还**结构性地**打断「在对话中跟进」（轮 3 #6）：会话发现是异步的，而
   // `startMatterChatWithPrompt` 在同一次点击里还递了一条待发指令 —— 指令先在当前（空）会话上
   // append 出去，几十毫秒后 selectSession 落地把 runtime 换掉，刚发出的那轮连同它的流一起从
   // 界面上消失，用户看到的就是「浮窗出来了，然后什么都没发生」。同步新建把这个竞态从根上删掉。
@@ -218,8 +223,8 @@ function AssistantChatModalInner(): React.JSX.Element {
   const chatIsFresh = chat.activeSessionId === null && chat.messages.length === 0
 
   // 09-02 —— dock 里这场对话**属于哪个对象标签**（email / matter）。会话变化的写回、切标签时的
-  // 同步判据都看它，而不是「此刻激活的标签」：「立即跟进」的指令还在飞时用户切走了标签，首发拿到
-  // 的会话 id 必须落回发起它的那个标签。每次显式重定向（FAB / 切标签同步 / 立即跟进 / header
+  // 同步判据都看它，而不是「此刻激活的标签」：「在对话中跟进」的指令还在飞时用户切走了标签，首发拿到
+  // 的会话 id 必须落回发起它的那个标签。每次显式重定向（FAB / 切标签同步 / 在对话中跟进 / header
   // 新建·换会话）都把它拨到当时的锚标签；主标签 / chat 标签激活时为 null（无处可记）。
   const ownerTabRef = useRef<TabId | null>(anchorTabId)
   const retargetOwner = useCallback((): void => {
@@ -239,6 +244,21 @@ function AssistantChatModalInner(): React.JSX.Element {
     },
     [chatSelectSession, chatNewSession]
   )
+
+  // 打开着的这场在别处被删掉了：撤销窗口里先不动，真正删除后回到新对话，免得往已经不在的对话里发消息。
+  const activeSessionId = chat.activeSessionId
+  const activePendingDelete =
+    activeSessionId !== null && pendingDelete.has(String(activeSessionId))
+  const deletingRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (activePendingDelete) {
+      deletingRef.current = activeSessionId
+      return
+    }
+    const wasDeleting = deletingRef.current !== null && deletingRef.current === activeSessionId
+    deletingRef.current = null
+    if (wasDeleting && !activeListed) chatNewSession()
+  }, [activePendingDelete, activeListed, activeSessionId, chatNewSession])
 
   // 09-02 —— FAB 在事项标签上唤出时，同一次点击还递了这个标签的会话请求（下一个 effect 消费）；
   // 那条请求才是这场对话的归宿（回到绑定的会话 / 开新），本 effect 让位 —— 否则绑定的会话会先
@@ -266,7 +286,7 @@ function AssistantChatModalInner(): React.JSX.Element {
 
   // 09-02 —— dock 开着时切对象标签：按 FAB 同一套解析同步会话（新激活标签绑了 → 回它的会话；
   // 没绑 → 开新，首发后写回）。owner 原话：「原来的 ai chat 窗口是保留的，显示为原来的；新开的
-  // 显示新会话」。有待发指令（立即跟进的 pendingPrompt）或标签请求在飞时本次跳过 —— 同步会换掉
+  // 显示新会话」。有待发指令（在对话中跟进的 pendingPrompt）或标签请求在飞时本次跳过 —— 同步会换掉
   // runtime 把它冲掉；它们落地后本 effect 因依赖变化再跑一次，那时再按绑定处理。dock 收着时不动
   // （FAB 点击时才解析）。
   const inFlight = pendingPrompt !== null || pendingTabSession !== null
@@ -290,9 +310,14 @@ function AssistantChatModalInner(): React.JSX.Element {
     if (chat.messagesSessionId !== attempted) return
     attemptedSelectRef.current = null
     if (chat.messages.length > 0) return
-    void mailApi.chat.getSession(attempted).then((row) => {
-      if (row === null && activeSessionRef.current === attempted) chatNewSession()
-    })
+    mailApi.chat.getSession(attempted).then(
+      (row) => {
+        if (row === null && activeSessionRef.current === attempted) chatNewSession()
+      },
+      () => {
+        // 查不到它还在不在：绑定和当前对话都不动。
+      }
+    )
   }, [chat.activeSessionId, chat.messages, chat.messagesSessionId, chatNewSession, mailApi.chat])
 
   // 会话**变化** → 写回这场对话所属的对象标签（换会话 / header 新建 / 首发拿到真 id）。挂载那一帧的
@@ -307,16 +332,64 @@ function AssistantChatModalInner(): React.JSX.Element {
 
   // fullscreen = ACTION: park the active session for AgentViewLayout to select (P6), navigate, minimise.
   const onFullscreen = (): void => {
-    setMenuOpen(false)
     if (chat.activeSessionId != null) requestOpenAgentSession(chat.activeSessionId)
     clearMatterChat()
     void navigate({ to: '/sessions' })
     hideChatModal()
   }
-  const onPickMode = (next: AssistantMode): void => {
-    setMode(next)
-    setMenuOpen(false)
+  // 独立窗口只装邮件的对话：邮件锚定的那场，或者带着当前这封邮件的通用对话。事项对话不行，
+  // 那边没有事项的上下文。
+  const popoutEmailId =
+    !canOpenDetachedWindow() || matterTarget !== null || activeItem?.anchor_type === 'matter'
+      ? null
+      : activeItem?.anchor_type === 'email'
+        ? (activeItem.email_id ?? null)
+        : activeEmailId
+  const onPopout = (): void => {
+    if (popoutEmailId === null) return
+    mailApi.chat.openPopout(popoutEmailId, chat.activeSessionId ?? undefined)
+    hideChatModal()
   }
+  useKeymapShortcut('chatPopout', onPopout, {
+    enabled: visible && popoutEmailId !== null,
+    // dock 里焦点多半就在输入框。
+    allowInEditable: true
+  })
+
+  const onNewSession = useCallback((): void => {
+    retargetOwner()
+    chatNewSession()
+  }, [retargetOwner, chatNewSession])
+  const modeRow = (id: AssistantMode, label: string): PopmenuItem => ({
+    kind: 'radio',
+    id,
+    label,
+    checked: mode === id,
+    closeOnSelect: true,
+    onSelect: () => setMode(id)
+  })
+  const modeItems: PopmenuItem[] = [
+    modeRow('floating', t('chat.modal.modeFloating')),
+    modeRow('sidebar', t('chat.modal.modeSidebar')),
+    { kind: 'separator', id: 'windows' },
+    {
+      kind: 'action',
+      id: 'fullscreen',
+      label: t('chat.modal.modeFullscreen'),
+      onSelect: onFullscreen
+    },
+    ...(popoutEmailId === null
+      ? []
+      : [
+          {
+            kind: 'action' as const,
+            id: 'popout',
+            label: t('chat.modal.modePopout'),
+            shortcut: shortcutDisplay('chatPopout'),
+            onSelect: onPopout
+          }
+        ])
+  ]
 
   // GSAP 入场（替代 CSS animate-in，用户反馈：浮窗/抽屉打开动效统一走 GSAP）：floating 缩放+上浮+淡入，
   // sidebar 右滑+淡入。§8 standard ease + base 时长。只依赖 visible → 仅开窗（最小化→展开）时播；floating↔
@@ -379,7 +452,7 @@ function AssistantChatModalInner(): React.JSX.Element {
     ? 'hidden'
     : cn(
         sidebar
-          ? // 侧边态：与 AIChatPanel 一致用 glass-panel（侧面板玻璃），不再孤立 bg-ink-1
+          ? // 侧边态：侧面板玻璃 glass-panel
             'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)] glass-panel'
           : cn(
               // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
@@ -427,77 +500,59 @@ function AssistantChatModalInner(): React.JSX.Element {
         {/* 0812 —— 事项对话不再有自己的 header 分支（那是"第二套 UI"的最后一块）：事项身份
             由 composer 上方的 context chip 承载，标题/历史下拉一视同仁。 */}
         <div className="relative min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => setHistoryOpen((o) => !o)}
-            aria-label={t('chat.modal.history')}
-            aria-expanded={historyOpen}
-            className="flex max-w-full items-center gap-1 rounded-md px-1.5 py-1 text-body font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-          >
-            <span className="truncate">
-              {activeItem ? titleOf(activeItem, t) : t('chat.modal.newChat')}
-            </span>
-            <ChevronDown
-              size={14}
-              strokeWidth={2}
-              className={cn(
-                'shrink-0 text-ink-fg-3 transition-transform duration-fast',
-                historyOpen && 'rotate-180'
-              )}
-            />
-          </button>
-          {historyOpen && (
-            <ChatModalHistoryDropdown
-              items={items.filter((s) => !pendingDelete.has(String(s.id)))}
-              status={listStatusOf(sessionsQ)}
-              onRetry={() => void sessionsQ.refetch()}
-              activeSessionId={chat.activeSessionId}
-              onSelect={(id) => {
-                // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，
-                // AgentConversation 会从它自己的 anchor 认出来）。这场对话从此属于当前锚标签。
-                clearMatterChat()
-                retargetOwner()
-                void chat.selectSession(id)
-                setHistoryOpen(false)
-              }}
-              onClose={() => setHistoryOpen(false)}
-            />
-          )}
+          <ChatModalHistoryDropdown
+            title={activeItem ? titleOf(activeItem, t) : t('chat.modal.newChat')}
+            items={items.filter((s) => !pendingDelete.has(String(s.id)))}
+            status={listStatusOf(sessionsQ)}
+            onRetry={() => void sessionsQ.refetch()}
+            activeSessionId={chat.activeSessionId}
+            onSelect={(id) => {
+              // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，
+              // AgentConversation 会从它自己的 anchor 认出来）。这场对话从此属于当前锚标签。
+              clearMatterChat()
+              retargetOwner()
+              void chat.selectSession(id)
+            }}
+            onViewArchived={() => {
+              requestArchivedSessions()
+              void navigate({ to: '/sessions' })
+              hideChatModal()
+            }}
+          />
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <InspectorTogglePill compact />
           <button
             type="button"
-            onClick={() => {
-              retargetOwner()
-              chat.newSession()
-            }}
+            onClick={onNewSession}
             aria-label={t('chat.modal.newSession')}
             title={t('chat.modal.newSession')}
             className={HEADER_BTN}
           >
             <PenSquare size={15} strokeWidth={2} />
           </button>
-          <div className="relative">
+          <HoverTip text={t('chat.modal.switchMode')} side="bottom" portal>
             <button
+              ref={modeButtonRef}
               type="button"
               onClick={() => setMenuOpen((o) => !o)}
               aria-label={t('chat.modal.switchMode')}
-              title={t('chat.modal.switchMode')}
+              aria-haspopup="menu"
               aria-expanded={menuOpen}
               className={cn(HEADER_BTN, menuOpen && 'bg-ink-3 text-ink-fg')}
             >
               <SlidersHorizontal size={15} strokeWidth={2} />
             </button>
-            {menuOpen && (
-              <ModeMenu
-                mode={mode}
-                onPick={onPickMode}
-                onFullscreen={onFullscreen}
-                onClose={() => setMenuOpen(false)}
-              />
-            )}
-          </div>
+          </HoverTip>
+          <Popmenu
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            ariaLabel={t('chat.modal.switchMode')}
+            items={modeItems}
+            triggerRef={modeButtonRef}
+            portal
+            width={224}
+          />
           <button
             type="button"
             onClick={hideChatModal}
@@ -522,69 +577,18 @@ function AssistantChatModalInner(): React.JSX.Element {
           <AgentConversation
             chat={chat}
             activeItem={activeItem}
+            itemLookup={lookup}
             welcomeAlign="left"
             initialMentionEmailId={activeEmailId ?? undefined}
             initialMatterTarget={matterTarget ?? undefined}
             // 0813 #3 —— 浮窗 / 抽屉都是横向紧张的场地：工具行走紧凑档（context 环不写数值）。
             denseControls
+            onNewChat={onNewSession}
           />
         </ChatPanelBoundary>
         <SessionInspectorPane presentation="overlay" />
       </div>
     </div>
     </InspectorProvider>
-  )
-}
-
-/** switch-mode dropdown — floating / sidebar (cached dock modes) + fullscreen (navigate action). A
- *  transparent fixed overlay catches the outside click to close. Current mode shows a check. */
-function ModeMenu({
-  mode,
-  onPick,
-  onFullscreen,
-  onClose
-}: {
-  mode: AssistantMode
-  onPick: (next: AssistantMode) => void
-  onFullscreen: () => void
-  onClose: () => void
-}): React.JSX.Element {
-  const { t } = useTranslation()
-  const row = cn(
-    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-meta text-ink-fg-1',
-    'transition-colors duration-fast hover:bg-ink-3'
-  )
-  return (
-    <>
-      <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden />
-      <div
-        role="menu"
-        className="absolute right-0 top-8 z-50 w-40 rounded-lg border border-[var(--hairline)] bg-ink-2 p-1 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)]"
-      >
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={mode === 'floating'}
-          className={row}
-          onClick={() => onPick('floating')}
-        >
-          <span className="flex-1">{t('chat.modal.modeFloating')}</span>
-          {mode === 'floating' && <Check size={13} strokeWidth={2.5} className="text-coral" />}
-        </button>
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={mode === 'sidebar'}
-          className={row}
-          onClick={() => onPick('sidebar')}
-        >
-          <span className="flex-1">{t('chat.modal.modeSidebar')}</span>
-          {mode === 'sidebar' && <Check size={13} strokeWidth={2.5} className="text-coral" />}
-        </button>
-        <button type="button" role="menuitem" className={row} onClick={onFullscreen}>
-          <span className="flex-1">{t('chat.modal.modeFullscreen')}</span>
-        </button>
-      </div>
-    </>
   )
 }

@@ -55,7 +55,8 @@ const RUN_LEASE_REJECTED_STATUS = 409
 const RUN_LEASE_REJECTED_CODE = 'E_RUN_ACTIVE'
 
 /** 这一轮请求体里最后那条用户消息的纯文本；拿不到（resume 轮的末条不是用户消息、体不是 JSON）
- *  返回 null —— 没有「用户刚说的话」可救，就什么都不做。 */
+ *  返回 null —— 没有「用户刚说的话」可救，就什么都不做。重新生成也算：那句话早就发过，再排队
+ *  会发第二遍。 */
 function lastUserTextOf(body: BodyInit | null | undefined): string | null {
   if (typeof body !== 'string') return null
   let parsed: unknown
@@ -64,8 +65,8 @@ function lastUserTextOf(body: BodyInit | null | undefined): string | null {
   } catch {
     return null
   }
-  const messages = (parsed as { messages?: unknown }).messages
-  if (!Array.isArray(messages)) return null
+  const { messages, trigger } = parsed as { messages?: unknown; trigger?: unknown }
+  if (trigger === 'regenerate-message' || !Array.isArray(messages)) return null
   const last = messages.at(-1) as AiSdkMessageLike | undefined
   if (!last || last.role !== 'user' || !Array.isArray(last.parts)) return null
   const text = last.parts

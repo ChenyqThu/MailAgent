@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
 import { ThreadReadOnlyContext } from '@shared/assistant/components/threadReadOnlyContext'
+import { useScrollKeeper, type ScrollKeeper } from '@shared/assistant/scrollAnchor'
 
 const AgentStrandsBackdrop = lazy(() =>
   import('@shared/components/effects/AgentStrandsBackdrop').then((m) => ({
@@ -72,6 +73,8 @@ interface AgentThreadProps {
    *  前端合成的「⚡自动触发」气泡（真实首条 user 消息是 4-7KB 任务契约 prompt，已被摘掉，
    *  见 team/runTranscript.ts）。省略 = 字节级现状。 */
   headerSlot?: React.ReactNode
+  /** 重挂时保持阅读位置（见 scrollAnchor.ts）。省略 = 每次挂载都落到最底部。 */
+  scrollKeeper?: ScrollKeeper
   /** 消息列宽度 = `--thread-max-width` 的值；默认 44rem（全部 chat 视图现状）。团队页的
    *  执行详情面板在宽窗口下能到 ~1500px，44rem 的列两侧各空 ~400px，故那一处传更宽的值。
    *  🔴 变量定义在下面 Root 的 inline style 上 —— 从外层包一层 CSS 变量覆盖**无效**
@@ -88,15 +91,19 @@ export function AgentThread({
   runStatusSlot,
   welcomeOverride,
   headerSlot,
+  scrollKeeper,
   maxWidth = '44rem'
 }: AgentThreadProps): React.JSX.Element {
   const isEmpty = useAuiState(isNewChatView)
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const restoringScroll = useScrollKeeper(viewportRef, scrollKeeper)
   return (
     // 0804 dogfood 1d — ThreadReadOnlyContext carries `readOnly` down to the per-message
     // FollowupSuggestions mounted inside AgentAssistantMessage (AgentMessage.tsx); the
     // thread-level chip row + its own `!readOnly &&` gate that used to live here are gone.
     <ThreadReadOnlyContext.Provider value={readOnly}>
       <ThreadPrimitive.Root
+        data-chat-thread
         className="relative isolate flex min-h-0 flex-1 flex-col glass-3 text-ink-fg"
         style={{ ['--thread-max-width' as string]: maxWidth }}
       >
@@ -105,7 +112,9 @@ export function AgentThread({
           （旧 bottom-anchor 的 resize-follow 硬编码 scrollToBottom("instant") → "滚动生硬/跳变"）。这也实现了
           用户之前 deferred 的"首条消息上移 + 聚焦阅读"。scroll-smooth 给余下的 auto 滚动（ScrollToBottom 按钮）补平滑。 */}
         <ThreadPrimitive.Viewport
+          ref={viewportRef}
           turnAnchor="top"
+          scrollToBottomOnInitialize={!restoringScroll}
           className={cn(
             // overflow-x-hidden 显式钉死横轴：overflow-y-auto 会把未声明的 overflow-x 隐式当 auto，
             // 窄浮窗/抽屉里 composer 的 edge-light 外扩（inset:-glow）+ strands banner 任何溢出都会触发

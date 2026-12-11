@@ -23,7 +23,7 @@
 // longer just "follows the model" for thinking, it has the same explicit tier ladder as the mail
 // composer. @ runs an async email FTS search (custom sync-adapter + debounced fetch + isLoading
 // bridge) and inserts a chip; on insert the email is added to controls.mentions so the existing send-time
-// buildMentionContext resolves its body. / fires a slash command (sends a quick-action prompt). Reads
+// buildMentionContext resolves its body. / inserts a common prompt into the input, or starts a new chat. Reads
 // model / attachment state from useChatComposerControls(); when no provider is mounted only send / cancel
 // show (a read-only thread / bare render) — lexical input stays, the toolbar chrome drops.
 
@@ -45,6 +45,7 @@ import {
   FolderTree,
   ListTodo,
   Mail,
+  MessageSquarePlus,
   PenLine,
   Search,
   Square
@@ -62,8 +63,11 @@ import {
 } from '@assistant-ui/react'
 import { LexicalComposerInput } from '@assistant-ui/react-lexical'
 
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { BorderGlow } from '@shared/components/effects/BorderGlow'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { SearchHit, SearchResult } from '@shared/api/types'
+import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { ComposerFrame } from '@shared/assistant/components/composer'
@@ -282,7 +286,7 @@ function AgentMentionTrigger({
   )
 }
 
-// ── / slash commands (send a representative quick-action prompt) ─────────────────────────────────
+// ── / slash commands ─────────────────────────────────────────────────────────────────────────────
 const SLASH_DEFS: ReadonlyArray<{ id: string; labelKey: string; promptKey: string; icon: string }> =
   [
     {
@@ -315,7 +319,8 @@ const SLASH_ICONS: Record<string, Unstable_IconComponent> = {
   summarize: (props) => <FileText {...props} />,
   draft: (props) => <PenLine {...props} />,
   search: (props) => <Search {...props} />,
-  todo: (props) => <ListTodo {...props} />
+  todo: (props) => <ListTodo {...props} />,
+  new: (props) => <MessageSquarePlus {...props} />
 }
 
 // ── 工具条窄档（侧栏 / 浮窗拖窄时逐级降级） ──────────────────────────────────────────────────
@@ -356,20 +361,24 @@ function isQueueModeActive(controls: ChatComposerControls | null): boolean {
   return controls?.queuedInputEnabled === true && controls.queueModeActive === true
 }
 
-/** 入队并清空输入。Enter 与发送键共用的是**入队动作本身**；守卫按入口不同：Enter 那条多一道
- *  trigger popover 守卫（`@` / `/` 候选列表要用 Enter 选中），点击没有这重歧义。`sendDisabled`
+/** 入队并清空输入；没排上队就把文字放回来（等待期间又写了字时，放在它前面）。
+ *  Enter 与发送键共用的是**入队动作本身**；守卫按入口不同：Enter 那条多一道 trigger popover
+ *  守卫（`@` / `/` 候选列表要用 Enter 选中），点击没有这重歧义。`sendDisabled`
  *  两条路径都受约束 —— Enter 在守卫里判，键靠 `disabled` 属性。 */
-function enqueueComposerText(
+async function enqueueComposerText(
   aui: ReturnType<typeof useAui>,
   controls: ChatComposerControls | null
-): void {
+): Promise<void> {
   const text = aui.composer.getState().text.trim()
-  if (text === '') return
-  controls?.onEnqueueQueuedInput?.(text)
+  if (text === '' || controls?.onEnqueueQueuedInput === undefined) return
+  const queued = controls.onEnqueueQueuedInput(text)
   aui.composer.setText('')
+  if ((await queued) !== false) return
+  const written = aui.composer.getState().text
+  aui.composer.setText(written.trim() === '' ? text : `${text}\n\n${written}`)
 }
 
-/** Lexical 输入 + 排队模式下的 Enter 拦截。
+/** Lexical 输入 + 排队模式下的 Enter 拦截 + ⌘↩ 发送（库的 submitMode='enter' 只认不带 ⌘ 的 ↩）。
  *
  *  🔴 单独成组件只为一件事：trigger popover 的开合态（`unstable_useTriggerPopoverAriaProps` 的
  *  `aria-expanded`）只有在 `Unstable_TriggerPopoverRoot` **内部**才读得到，而那个 Root 是
@@ -390,14 +399,18 @@ function AgentComposerInput(): React.JSX.Element {
   // dogfood-3: placeholder 只在首次空对话(welcome 态)显示长引导文案；进入对话后底部 docked composer
   // 不再显示 placeholder（用户要求）。空线程 = thread.messages 为空（同 AgentThread 的 isNewChatView）。
   const isEmptyThread = useAuiState((s) => s.thread.messages.length === 0)
-  useKeymapPresence(['sendChat'])
+  useKeymapPresence(['sendChat', 'chatNewline', 'chatStop'])
   const onKeyDownCapture = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>): void => {
-      if (!queueModeActive || sendDisabled || triggerPopoverOpen) return
+      if (sendDisabled || triggerPopoverOpen) return
       if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+      if (!queueModeActive && !e.metaKey && !e.ctrlKey) return
       e.preventDefault()
       e.stopPropagation()
-      enqueueComposerText(aui, controls)
+      if (queueModeActive) void enqueueComposerText(aui, controls)
+      else if (!aui.thread.getState().isRunning && !aui.composer.getState().isEmpty) {
+        aui.composer.send()
+      }
     },
     [aui, controls, queueModeActive, sendDisabled, triggerPopoverOpen]
   )
@@ -432,9 +445,8 @@ export function AgentComposer({
   const toolbarRef = useRef<HTMLDivElement>(null)
   const narrowTier = useNarrowTier(toolbarRef)
   // codex r2 [D] — sendDisabled gates EVERY send path, not just the Send button: the Lexical
-  // input's Enter calls aui.composer.send() directly (submitMode 'none' turns it off), slash
-  // commands append through the thread (guarded in execute below), and the Root form gate covers
-  // any residual requestSubmit.
+  // input's Enter calls aui.composer.send() directly (submitMode 'none' turns it off), and the Root
+  // form gate covers any residual requestSubmit.
   const sendDisabled = controls?.sendDisabled === true
   const queueModeActive = isQueueModeActive(controls)
 
@@ -486,33 +498,78 @@ export function AgentComposer({
     }
   }, [composerText, controls])
 
-  // / slash commands — each sends a representative quick-action prompt through the active runtime.
-  // codex r2 [D] — execute is busy-gated: a slash command appends straight through the thread
-  // (bypassing the form), so it must honour the same sendDisabled fence as Enter/Send.
+  // / 提问类只填进输入框，由用户补充后自己发：发送因此总是经过 Enter / 发送键那几道闸（禁发、排队）。
+  const onNewChat = controls?.onNewChat
+  const [slashPending] = useState(() => new LiveBox<{ prompt: string | null } | null>(null))
   const slashCommands = useMemo<Unstable_SlashCommand[]>(
     () =>
-      SLASH_DEFS.map((d) => ({
-        id: d.id,
-        label: t(d.labelKey),
-        icon: d.icon,
+      [
+        ...SLASH_DEFS.map((d) => ({
+          id: d.id,
+          label: t(d.labelKey),
+          icon: d.icon,
+          prompt: t(d.promptKey)
+        })),
+        ...(onNewChat === undefined
+          ? []
+          : [{ id: 'new', label: t('agentView.newSession'), icon: 'new', prompt: null }])
+      ].map(({ prompt, ...command }) => ({
+        ...command,
         execute: () => {
-          if (sendDisabled) return
-          const thread = aui.thread
-          if (thread.getState().isRunning) return
-          thread.append({
-            content: [{ type: 'text', text: t(d.promptKey) }],
-            runConfig: aui.composer.getState().runConfig
-          })
+          slashPending.set({ prompt })
         }
       })),
-    [t, aui, sendDisabled]
+    [t, onNewChat, slashPending]
   )
+  // 执行命令时库刚写下「去掉 /xxx」的文本，store 还没刷新。等它落地再做：提问要接在剩下的文字后面；
+  // 新建对话会卸载当前输入框，早一步，存进草稿的就是还带着「/new」的旧文本。
+  useEffect(() => {
+    const pending = slashPending.get()
+    if (pending === null) return
+    slashPending.set(null)
+    if (pending.prompt === null) {
+      onNewChat?.()
+      return
+    }
+    // 先聚焦再写：写入时光标落到末尾，只在输入框有焦点时才看得见。
+    toolbarRef.current
+      ?.closest('form')
+      ?.querySelector<HTMLElement>('[contenteditable="true"]')
+      ?.focus()
+    const written = composerText.trimEnd()
+    aui.composer.setText(written === '' ? pending.prompt : `${written} ${pending.prompt}`)
+  }, [aui, composerText, onNewChat, slashPending])
   const slash = unstable_useSlashCommandAdapter({
     commands: slashCommands,
     iconMap: SLASH_ICONS,
     fallbackIcon: (props) => <FileText {...props} />,
     removeOnExecute: true
   })
+
+  const isRunning = useAuiState((s) => s.thread.isRunning)
+  const sessionTitle = controls?.sessionTitle ?? null
+  useRegisterPaletteCommands(
+    'chatRun',
+    [
+      {
+        id: 'chatStop',
+        label: t('chat.composer.stop'),
+        keywords: ['stop generating', '停止生成 中断'],
+        icon: Square,
+        shortcut: 'chatStop',
+        run: () => aui.composer.cancel()
+      }
+    ],
+    {
+      title:
+        sessionTitle === null
+          ? t('chat.modal.title')
+          : t('palette.context.chat', { title: sessionTitle }),
+      // 浮窗在任何页面都能开着：排在眼前那个对象的命令后面，⌘K 直接回车不会停掉回复。
+      level: 'page',
+      enabled: isRunning
+    }
+  )
 
   // issue #61 Lane 3 (A2) — paste→attachment wiring for the Lexical input. Unlike the email
   // composer's ComposerPrimitive.Input, @assistant-ui/react-lexical has NO built-in paste handler
@@ -632,13 +689,19 @@ export function AgentComposer({
                   </ThreadPrimitive.If>
                 )}
                 <ThreadPrimitive.If running>
-                  <ComposerPrimitive.Cancel
-                    aria-label={t('chat.composer.cancel')}
-                    title={t('chat.composer.cancel')}
-                    className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-4 text-ink-fg-1 transition-colors duration-fast hover:bg-[rgb(var(--c-accent))] hover:text-[rgb(var(--c-accent-fg))]"
+                  <HoverTip
+                    text={t('chat.composer.stop')}
+                    shortcut="chatStop"
+                    portal
+                    className="shrink-0"
                   >
-                    <Square size={14} strokeWidth={2.5} className="fill-current" />
-                  </ComposerPrimitive.Cancel>
+                    <ComposerPrimitive.Cancel
+                      aria-label={t('chat.composer.stop')}
+                      className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-4 text-ink-fg-1 transition-colors duration-fast hover:bg-[rgb(var(--c-accent))] hover:text-[rgb(var(--c-accent-fg))]"
+                    >
+                      <Square size={14} strokeWidth={2.5} className="fill-current" />
+                    </ComposerPrimitive.Cancel>
+                  </HoverTip>
                 </ThreadPrimitive.If>
                 {/* 排队模式的发送键（点击 = Enter 同一条入队）：恒显示、不分 isRunning，在停止键右边。
                     disabled 判据与 Enter 那条守卫同源 —— sendDisabled 在事项对话里是持续状态，
@@ -649,7 +712,7 @@ export function AgentComposer({
                     aria-label={t('chat.composer.send')}
                     title={t('chat.composer.send')}
                     disabled={sendDisabled}
-                    onClick={() => enqueueComposerText(aui, controls)}
+                    onClick={() => void enqueueComposerText(aui, controls)}
                     className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
                   >
                     <ArrowUp size={17} strokeWidth={2.5} />

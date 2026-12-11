@@ -222,6 +222,8 @@ describe('library mention adapter', () => {
     const { result } = renderHook(() => useLibraryMentionAdapter(controls({ onAddLibraryMention })))
     await search(result, 'sow')
     const item = result.current.adapter.categoryItems(LIBRARY_MENTION_CATEGORY_ID)[0]!
+    // 列表里给人看显示名，交出去的仍是真实路径。
+    expect(item.description).toBe('我的文档 / plans / vendor-sow.md')
     act(() => {
       result.current.onInserted(item)
     })

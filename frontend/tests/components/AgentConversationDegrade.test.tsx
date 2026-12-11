@@ -121,9 +121,8 @@ function fakeChat(over: Partial<UseGeneralChatReturn> = {}): UseGeneralChatRetur
     newSession: vi.fn(),
     selectSession: vi.fn(async () => {}),
     adoptSession: vi.fn(),
-    deleteSession: vi.fn(),
     refreshSessions: vi.fn(async () => {}),
-    reloadActiveSession: vi.fn(async () => {}),
+    reloadActiveSession: vi.fn(async () => true),
     ...over
   }
 }
@@ -165,8 +164,9 @@ describe('AgentConversation — D7 gateway unavailable (error face, no silent en
     // gatewayUnavailable. Before S3 this silently dropped to the legacy engine; now
     // the notice carries the state and nothing sendable mounts.
     mount(fakeChat(), null)
-    await waitFor(() => expect(document.querySelector('[data-gateway-error-notice]')).toBeTruthy())
-    expect(screen.getByText(i18n.t('chat.aiSdk.degraded'))).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(i18n.t('chat.aiSdk.notStarted'))).toBeTruthy())
+    expect(document.querySelectorAll('[data-gateway-error-notice]')).toHaveLength(1)
+    expect(screen.queryByText(i18n.t('chat.aiSdk.degraded'))).toBeNull()
     // No probe available (base URL null) → no retry button.
     expect(screen.queryByText(i18n.t('chat.aiSdk.retryProbe'))).toBeNull()
     // No composer / no legacy engine mount.
@@ -188,6 +188,9 @@ describe('AgentConversation — D7 gateway unavailable (error face, no silent en
       () => expect(document.querySelector('[data-gateway-error-notice]')).toBeTruthy(),
       { timeout: 5000 }
     )
+    // 没有历史可看 → 正文区说明情况，顶部不再重复一条。
+    expect(screen.getByText(i18n.t('chat.aiSdk.unavailableEmpty'))).toBeTruthy()
+    expect(document.querySelectorAll('[data-gateway-error-notice]')).toHaveLength(1)
     const retry = screen.getByText(i18n.t('chat.aiSdk.retryProbe'))
     const callsBefore = fetchMock.mock.calls.length
     fireEvent.click(retry)
@@ -218,6 +221,7 @@ describe('AgentConversation — D7 gateway unavailable (error face, no silent en
     )
     // …then the transcript is readable but not sendable.
     await waitFor(() => expect(screen.getByText('之前的回答内容')).toBeTruthy())
+    expect(screen.getByText(i18n.t('chat.aiSdk.degraded'))).toBeTruthy()
     expect(screen.queryByLabelText(i18n.t('chat.composer.send'))).toBeNull()
   })
 })

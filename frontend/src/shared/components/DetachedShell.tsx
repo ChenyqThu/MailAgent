@@ -10,7 +10,7 @@
 //     ① GlobalShortcuts 只挂在 RootLayout（router 内），所以它对 ⌘W 的「恒 preventDefault
 //     + 恒消费」在轻窗里不生效，⌘W 落回 macOS windowMenu 的 close role = 关掉这个窗口
 //     （正是轻窗该有的语义，同 popout）；② 跨域跳转（人物页 / 事项页 / 日历）在轻窗里
-//     没有落点 —— popout 里 AIChatPanel 的「去设置」也一样够不着，是这个范式的既有性质，
+//     没有落点 —— 独立对话窗口（PopoutShell）也是如此，是这个范式的既有性质，
 //     不是本批新增的缺口。
 //   · **不渲染标签条、不写任何标签 store** —— 标签集与主窗共用同一个 localStorage 键且
 //     有意不挂 storage 监听，轻窗写一次就把主窗的标签集覆盖掉。tab-workspace-bridge 的
@@ -101,7 +101,7 @@ export function DetachedShell(): React.ReactElement {
   return (
     // 主题 v2 —— 轻窗同走「一块玻璃」：不给不透明底，基底 tint 由 body::before 提供。
     <div className="h-screen w-screen flex flex-col">
-      {/* 40px 标题条 —— 抄 AIChatPanel 的 fullScreen 头（popout 用的同一条）：
+      {/* 40px 标题条 —— 与独立对话窗口（PopoutShell）同一条：
           `titleBarStyle: 'hiddenInset'` 下窗口内容铺满整窗，① 没有 app-region:drag 的
           区域这个窗就拖不动，② pl-[78px] 是给 OS 红绿灯让位，不让它压住下面的工具栏。
           标题用现成的域名词（nav.domain.*），轻窗不为此新造文案。 */}

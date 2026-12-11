@@ -14,8 +14,9 @@
 // harness 抄 own_run_remount.test.tsx：真 composer + 真 transport，mock 面只有 fetch 与 useMailApi。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useAui } from '@assistant-ui/react'
 
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ThreadComposer } from '@shared/assistant/components/composer'
@@ -183,6 +184,38 @@ describe('撞上租约 409 的那一句话转投队列', () => {
 
     send(TEXT)
 
+    await new Promise((r) => setTimeout(r, 80))
+    expect(enqueuePosts(fetchMock)).toHaveLength(0)
+  })
+
+  test('重新生成撞上 409 → 不转投：那句话已经发过，再排队会发第二遍', async () => {
+    const fetchMock = stubFetch(RUN_ACTIVE_409)
+    let aui: ReturnType<typeof useAui> | null = null
+    function Probe(): null {
+      aui = useAui()
+      return null
+    }
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AiSdkRuntimeProvider
+          gatewayBaseUrl="http://127.0.0.1:8300"
+          sessionId={SESSION_ID}
+          initialMessages={[
+            { id: 'u1', role: 'user', parts: [{ type: 'text', text: TEXT }] },
+            { id: 'a1', role: 'assistant', parts: [{ type: 'text', text: '写了一半' }] }
+          ]}
+        >
+          <Probe />
+        </AiSdkRuntimeProvider>
+      </QueryClientProvider>
+    )
+    act(() => {
+      void aui!.thread().startRun({ parentId: 'u1' })
+    })
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/ai/chat'))).toBe(true)
+    )
     await new Promise((r) => setTimeout(r, 80))
     expect(enqueuePosts(fetchMock)).toHaveLength(0)
   })

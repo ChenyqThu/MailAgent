@@ -141,11 +141,7 @@ afterEach(() => {
 mockSave.mockResolvedValue({})
 mockRemove.mockResolvedValue({ deleted: 'email_search_agent' })
 
-describe('i18n 改名 Custom AI → Custom Agent', () => {
-  test('chat.backend.customApi zh + en 均为 "Custom Agent"', () => {
-    expect(zhCommon.chat.backend.customApi).toBe('Custom Agent')
-    expect(enCommon.chat.backend.customApi).toBe('Custom Agent')
-  })
+describe('i18n — agents.search', () => {
   test('agents.search.* zh / en key 对齐', () => {
     const zhKeys = Object.keys(zhCommon.agents.search).sort()
     const enKeys = Object.keys(enCommon.agents.search).sort()

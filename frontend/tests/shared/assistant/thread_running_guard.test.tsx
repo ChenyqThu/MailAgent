@@ -140,7 +140,7 @@ describe('ThreadRunningBridge × real ai-sdk runtime — approval-paused vs mid-
     // the paused state neutralizes the over-reporting isRunning — the guard opens.
     await waitFor(() => expect(runningRef.current).toBe(false))
 
-    const reload = vi.fn().mockResolvedValue(undefined)
+    const reload = vi.fn().mockResolvedValue(true)
     const onReloaded = vi.fn()
     const handler = makeSessionSettledHandler({
       runningRef,
@@ -164,7 +164,7 @@ describe('ThreadRunningBridge × real ai-sdk runtime — approval-paused vs mid-
     )
     await waitFor(() => expect(runningRef.current).toBe(false))
 
-    const reload = vi.fn().mockResolvedValue(undefined)
+    const reload = vi.fn().mockResolvedValue(true)
     const onReloaded = vi.fn()
     makeSessionSettledHandler({
       runningRef,
@@ -187,7 +187,7 @@ describe('ThreadRunningBridge × real ai-sdk runtime — approval-paused vs mid-
     )
     await waitFor(() => expect(runningRef.current).toBe(false))
 
-    const reload = vi.fn().mockResolvedValue(undefined)
+    const reload = vi.fn().mockResolvedValue(true)
     const onReloaded = vi.fn()
     makeSessionSettledHandler({
       runningRef,
@@ -229,7 +229,7 @@ describe('ThreadRunningBridge × real ai-sdk runtime — approval-paused vs mid-
     )
     await waitFor(() => expect(runningRef.current).toBe(true))
 
-    const reload = vi.fn().mockResolvedValue(undefined)
+    const reload = vi.fn().mockResolvedValue(true)
     const onReloaded = vi.fn()
     const handler = makeSessionSettledHandler({
       runningRef,
@@ -244,7 +244,7 @@ describe('ThreadRunningBridge × real ai-sdk runtime — approval-paused vs mid-
 
   test('settle for another session → ignored regardless of guard state', async () => {
     const runningRef = { current: false }
-    const reload = vi.fn().mockResolvedValue(undefined)
+    const reload = vi.fn().mockResolvedValue(true)
     const onReloaded = vi.fn()
     const handler = makeSessionSettledHandler({
       runningRef,

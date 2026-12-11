@@ -16,6 +16,7 @@
 //   6. follow-up chips (ThreadPrimitive.Suggestion autoSend in AgentThread).
 // Each pinned busy→nothing / unblocked→sends on the real runtime + real components.
 
+import { useState } from 'react'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -35,6 +36,8 @@ import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { ThreadComposer } from '@shared/assistant/components/composer'
+import { ComposerDraftBridge } from '@shared/assistant/components/ComposerDraftBridge'
+import { useCommandContext } from '@shared/state/command-context'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { AgentThread } from '@shared/components/agents/AgentThread'
 import { SUGGEST_FOLLOWUPS_TOOL_NAME } from '@shared/assistant/followups'
@@ -170,7 +173,7 @@ describe('codex r2 [D] — sendDisabled gates the whole composer, not just the S
 describe('P5 queued input submit gate', () => {
   test('flag on + queue mode enqueues text, clears composer, and disables attachment dropzone', async () => {
     const fetchMock = stubChatFetch()
-    const onEnqueueQueuedInput = vi.fn()
+    const onEnqueueQueuedInput = vi.fn(async () => true)
     const { container } = render(
       <Harness
         sendDisabled={false}
@@ -189,7 +192,7 @@ describe('P5 queued input submit gate', () => {
   })
 
   test('empty text does not enqueue', () => {
-    const onEnqueueQueuedInput = vi.fn()
+    const onEnqueueQueuedInput = vi.fn(async () => true)
     const { container } = render(
       <Harness
         sendDisabled={false}
@@ -201,7 +204,7 @@ describe('P5 queued input submit gate', () => {
   })
 
   test('sendDisabled takes precedence and blocks enqueue', () => {
-    const onEnqueueQueuedInput = vi.fn()
+    const onEnqueueQueuedInput = vi.fn(async () => true)
     const { container } = render(
       <Harness
         sendDisabled={true}
@@ -214,7 +217,7 @@ describe('P5 queued input submit gate', () => {
 
   test('flag off keeps the legacy send path even when queueModeActive is true', async () => {
     const fetchMock = stubChatFetch()
-    const onEnqueueQueuedInput = vi.fn()
+    const onEnqueueQueuedInput = vi.fn(async () => true)
     const { container } = render(
       <Harness
         sendDisabled={false}
@@ -230,7 +233,7 @@ describe('P5 queued input submit gate', () => {
   test('/compact interception takes precedence over enqueue', async () => {
     const fetchMock = stubChatFetch()
     const onCompact = vi.fn()
-    const onEnqueueQueuedInput = vi.fn()
+    const onEnqueueQueuedInput = vi.fn(async () => true)
     const { container } = render(
       <Harness
         sendDisabled={false}
@@ -284,16 +287,18 @@ function AuiProbe(): null {
 
 function AgentHarness({
   sendDisabled,
+  controls = {},
   initialMessages = [],
   children
 }: {
   sendDisabled: boolean
+  controls?: Partial<ChatComposerControls>
   initialMessages?: ChatMessage[]
   children: React.ReactNode
 }): React.ReactElement {
   return (
     <QueryClientProvider client={qc}>
-      <ChatComposerControlsProvider value={stubControls({ sendDisabled })}>
+      <ChatComposerControlsProvider value={stubControls({ sendDisabled, ...controls })}>
         <AiSdkRuntimeProvider
           gatewayBaseUrl="http://127.0.0.1:1"
           sessionId={7}
@@ -352,31 +357,117 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
     await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
   })
 
-  test('slash execute — busy: picking a slash command appends nothing; unblocked: it sends', async () => {
+  test('⌘↩ — 与 ↩ 一样发送，禁发时同样不发', async () => {
     const fetchMock = stubChatFetch()
-    const label = i18n.t('agentView.quickActions.summarize.label')
-    const { rerender } = render(
+    const { rerender, container } = render(
       <AgentHarness sendDisabled={true}>
         <AgentComposer />
       </AgentHarness>
     )
-
-    // typing '/' (mirrored through the runtime) opens the trigger popover with the slash commands
-    act(() => capturedAui!.composer().setText('/'))
-    const item = await screen.findByText(label)
-    fireEvent.click(item)
+    const editable = container.querySelector('[contenteditable="true"]')!
+    act(() => capturedAui!.composer().setText('hello there'))
+    await new Promise((r) => setTimeout(r, 20))
+    fireEvent.keyDown(editable, { key: 'Enter', metaKey: true })
     await new Promise((r) => setTimeout(r, 80))
     expect(chatPosts(fetchMock)).toBe(0)
 
-    // control assertion: unblock → the SAME popover pick appends through the thread → sends
     rerender(
       <AgentHarness sendDisabled={false}>
         <AgentComposer />
       </AgentHarness>
     )
+    fireEvent.keyDown(editable, { key: 'Enter', metaKey: true })
+    await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
+  })
+
+  test('斜杠提问只填进输入框，已有的文字留着，一条都不发', async () => {
+    const fetchMock = stubChatFetch()
+    const label = i18n.t('agentView.quickActions.summarize.label')
+    const prompt = i18n.t('agentView.quickActions.summarize.options.unread')
+    render(
+      <AgentHarness sendDisabled={false}>
+        <AgentComposer />
+      </AgentHarness>
+    )
+
     act(() => capturedAui!.composer().setText('/'))
     fireEvent.click(await screen.findByText(label))
-    await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
+    await waitFor(() => expect(capturedAui!.composer().getState().text).toBe(prompt))
+
+    act(() => capturedAui!.composer().setText('只看今天的 /'))
+    fireEvent.click(await screen.findByText(label))
+    await waitFor(() =>
+      expect(capturedAui!.composer().getState().text).toBe(`只看今天的 ${prompt}`)
+    )
+    await new Promise((r) => setTimeout(r, 80))
+    expect(chatPosts(fetchMock)).toBe(0)
+  })
+
+  test('/new 只在宿主给了 onNewChat 时出现，选中即新建', async () => {
+    const label = i18n.t('agentView.newSession')
+    const onNewChat = vi.fn()
+    const { unmount } = render(
+      <AgentHarness sendDisabled={false}>
+        <AgentComposer />
+      </AgentHarness>
+    )
+    act(() => capturedAui!.composer().setText('/'))
+    await screen.findByText(i18n.t('agentView.quickActions.summarize.label'))
+    expect(screen.queryByText(label)).toBeNull()
+    unmount()
+
+    render(
+      <AgentHarness sendDisabled={false} controls={{ onNewChat }}>
+        <AgentComposer />
+      </AgentHarness>
+    )
+    act(() => capturedAui!.composer().setText('/'))
+    fireEvent.click(await screen.findByText(label))
+    await waitFor(() => expect(onNewChat).toHaveBeenCalledTimes(1))
+  })
+
+  test('/new 换掉当前输入框时，留给旧对话的草稿里没有「/new」', async () => {
+    let draft = ''
+    function Host(): React.ReactElement {
+      const [open, setOpen] = useState(true)
+      if (!open) return <div data-testid="next-chat" />
+      return (
+        <AgentHarness sendDisabled={false} controls={{ onNewChat: () => setOpen(false) }}>
+          <ComposerDraftBridge
+            restore={() => draft}
+            onChange={(text) => {
+              draft = text
+            }}
+          />
+          <AgentComposer />
+        </AgentHarness>
+      )
+    }
+    render(<Host />)
+    act(() => capturedAui!.composer().setText('还没写完 /new'))
+    expect(draft).toBe('还没写完 /new')
+    fireEvent.click(await screen.findByText(i18n.t('agentView.newSession')))
+    await screen.findByTestId('next-chat')
+    expect(draft.trim()).toBe('还没写完')
+  })
+
+  test('⌘K 的「停止回复」写清是哪段对话，并排在眼前对象的命令后面', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {}))
+    )
+    const view = render(
+      <AgentHarness sendDisabled={false} controls={{ sessionTitle: '周报' }}>
+        <AgentComposer />
+      </AgentHarness>
+    )
+    expect(useCommandContext.getState().registrations).toEqual([])
+    act(() => capturedAui!.thread().append('hi'))
+    await waitFor(() => expect(useCommandContext.getState().registrations).toHaveLength(1))
+    const [group] = useCommandContext.getState().registrations
+    expect(group!.level).toBe('page')
+    expect(group!.title).toBe(i18n.t('palette.context.chat', { title: '周报' }))
+    view.unmount()
   })
 
   test('follow-up chip — busy: chip disabled + click sends nothing; unblocked: click sends', async () => {

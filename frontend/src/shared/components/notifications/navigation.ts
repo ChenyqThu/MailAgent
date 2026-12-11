@@ -28,7 +28,9 @@ import type { useNavigate } from '@tanstack/react-router'
 
 import type { ChatSession } from '@shared/api/types'
 import { navigateToTeamRecord } from '@shared/components/agents/navigation'
+import { shortTime, ymd } from '@shared/components/calendar/lib/format'
 import { isMatterScopedAgentId } from '@shared/components/agents/team/teamTimeline'
+import i18n from '@shared/i18n'
 import { clampSettingsTab } from '@shared/lib/settingsTabs'
 import { openNewChatTab } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -311,6 +313,16 @@ export function parseNotificationActions(
   return out
 }
 
+/** 会议提醒里的事实，按当前语言和本地时区填进 `calendar.drawer.aiPrompt.*`。 */
+function meetingFacts(action: NotificationActionSpec): Record<string, string> {
+  const iso = action.occurrenceStartIso
+  return {
+    title: action.meetingSummary || i18n.t('calendar.shared.untitled'),
+    time: iso ? `${ymd(new Date(iso))} ${shortTime(iso)}` : '—',
+    organizer: ''
+  }
+}
+
 export function executeNotificationAction(
   action: NotificationActionSpec,
   deps: { navigate: NavigateFn; onSnooze1h?: () => void }
@@ -350,11 +362,7 @@ export function executeNotificationAction(
       }
       void navigate({ to: '/admin/calendar', search: { view: 'today' } })
       useAIChatPanel.getState().setMode('sidebar')
-      const meetingTitle = action.meetingSummary ? `「${action.meetingSummary}」` : '当前会议'
-      startChatWithPrompt(
-        `请结合日历事件${meetingTitle}（时间：${action.occurrenceStartIso ?? '即将开始'}）及相关历史邮件，梳理讨论要点与跟进清单。`,
-        null
-      )
+      startChatWithPrompt(i18n.t('calendar.drawer.aiPrompt.followUp', meetingFacts(action)), null)
       return
     }
     case 'meeting_prep': {
@@ -372,11 +380,7 @@ export function executeNotificationAction(
       }
       void navigate({ to: '/admin/calendar', search: { view: 'today' } })
       useAIChatPanel.getState().setMode('sidebar')
-      const meetingTitle = action.meetingSummary ? `「${action.meetingSummary}」` : '即将开始的会议'
-      startChatWithPrompt(
-        `请为${meetingTitle}（时间：${action.occurrenceStartIso ?? '即将开始'}）执行会前准备：搜索与会人及主题相关的近期邮件，按「会议背景 / 相关邮件要点 / 未决问题 / 建议准备事项」四节简洁输出。`,
-        null
-      )
+      startChatWithPrompt(i18n.t('calendar.drawer.aiPrompt.prep', meetingFacts(action)), null)
       return
     }
     case 'open_assistant':

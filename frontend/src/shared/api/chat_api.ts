@@ -50,14 +50,18 @@ export interface ChatRuntimeDeps {
   baseUrl: string
 }
 
-/** 会话不存在（或不在可见范围内）按空列表算；其余失败照抛，界面才能说「没加载出来」而不是「没有」。 */
-async function emptyWhenNotFound<T>(rows: Promise<T[]>): Promise<T[]> {
+/** 会话不存在（或不在可见范围内）按没有算；其余失败照抛，界面才能说「没加载出来」而不是「没有」。 */
+async function whenNotFound<T>(read: Promise<T>, fallback: T): Promise<T> {
   try {
-    return await rows
+    return await read
   } catch (err) {
-    if ((err as { code?: unknown } | null)?.code === 'E_NOT_FOUND') return []
+    if ((err as { code?: unknown } | null)?.code === 'E_NOT_FOUND') return fallback
     throw err
   }
+}
+
+function emptyWhenNotFound<T>(rows: Promise<T[]>): Promise<T[]> {
+  return whenNotFound(rows, [])
 }
 
 export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
@@ -116,10 +120,8 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     },
 
     async deleteSession(sessionId: number): Promise<void> {
-      // DELETE /chat/sessions/{id}（其消息 + 工具调用经 FK CASCADE 连带删）。Awaited (P2-4,
-      // was fire-and-forget) so useEmailChat.deleteSession can catch a failure to toast +
-      // re-fetch sessions and undo its optimistic row removal. Callers that don't need
-      // rollback attach their own `.catch` (see useGeneralChat.deleteSession).
+      // DELETE /chat/sessions/{id}（其消息 + 工具调用经 FK CASCADE 连带删）。Awaited so
+      // the caller can put the hidden row back and say why when it fails.
       if (!Number.isInteger(sessionId) || sessionId < 0) return
       await request(baseUrl, 'DELETE', `/chat/sessions/${sessionId}`, { keepalive: true })
     },
@@ -182,7 +184,7 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
       }
     },
 
-    openPopout(_emailId: number): void {
+    openPopout(_emailId: number, _sessionId?: number): void {
       // Electron BrowserWindow 能力（开独立 chat 窗口）—— shared runtime 无第二窗口（web 无此
       // 场景）→ no-op。electron 由 ElectronApi override 注入真实 window:openChatPopout IPC。
     },
@@ -209,22 +211,17 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     },
 
     async listSessions(emailId: number): Promise<ChatSession[]> {
-      try {
-        return await request<ChatSession[]>(baseUrl, 'GET', '/chat/sessions', {
-          query: { emailId }
-        })
-      } catch {
-        return []
-      }
+      return await emptyWhenNotFound(
+        request<ChatSession[]>(baseUrl, 'GET', '/chat/sessions', { query: { emailId } })
+      )
     },
 
     async getSession(sessionId: number): Promise<ChatSession | null> {
       if (!Number.isInteger(sessionId) || sessionId < 0) return null
-      try {
-        return await request<ChatSession | null>(baseUrl, 'GET', `/chat/sessions/${sessionId}`)
-      } catch {
-        return null
-      }
+      return await whenNotFound(
+        request<ChatSession | null>(baseUrl, 'GET', `/chat/sessions/${sessionId}`),
+        null
+      )
     },
 
     async listAllSessions(options: ListAllSessionsOptions = {}): Promise<ChatSessionListItem[]> {
@@ -245,12 +242,10 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     },
 
     async listGeneralSessions(): Promise<ChatSession[]> {
-      // P2d — general (context-free) sessions. Direct fetch, graceful [].
-      try {
-        return await request<ChatSession[]>(baseUrl, 'GET', '/chat/sessions/general')
-      } catch {
-        return []
-      }
+      // P2d — general (context-free) sessions.
+      return await emptyWhenNotFound(
+        request<ChatSession[]>(baseUrl, 'GET', '/chat/sessions/general')
+      )
     },
 
     async listToolCalls(messageId: number): Promise<ChatToolCall[]> {

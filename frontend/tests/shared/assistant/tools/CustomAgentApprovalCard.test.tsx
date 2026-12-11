@@ -178,10 +178,10 @@ describe('CustomAgentApprovalCard — update (server-fact before/after diff)', (
         })}
       />
     )
-    await waitFor(() => expect(screen.getByText('域名白名单')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('仅允许白名单域名')).toBeTruthy())
     // unchanged gated web → no escalation warning, no gated note (not an escalation)
     expect(screen.queryByText(/全开放联网/)).toBeNull()
-    expect(screen.queryByText(/域名白名单联网/)).toBeNull()
+    expect(screen.queryByText(/仅允许白名单域名：/)).toBeNull()
   })
 
   test('facts unreachable + permission patch → reject-only (fail-closed review floor)', async () => {

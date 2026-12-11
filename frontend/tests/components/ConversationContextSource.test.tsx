@@ -130,6 +130,9 @@ vi.mock('@shared/components/agents/AgentThread', () => ({
     </div>
   )
 }))
+vi.mock('@shared/assistant/components/ComposerDraftBridge', () => ({
+  ComposerDraftBridge: () => null
+}))
 vi.mock('@shared/assistant/components/ChatPromptDispatcher', () => ({
   ChatPromptDispatcher: () => null
 }))
@@ -196,9 +199,8 @@ function fakeChat(): ChatLike {
     newSession: vi.fn(),
     selectSession: vi.fn(async () => {}),
     adoptSession: vi.fn(),
-    deleteSession: vi.fn(),
     refreshSessions: vi.fn(async () => {}),
-    reloadActiveSession: vi.fn(async () => {})
+    reloadActiveSession: vi.fn(async () => true)
   } as unknown as ChatLike
 }
 

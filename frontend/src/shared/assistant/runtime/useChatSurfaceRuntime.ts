@@ -1,4 +1,4 @@
-// Shared runtime surface hooks for AiChatPanel and AgentConversation:
+// Runtime surface hooks for AgentConversation:
 // gateway /health probe + queued-input / pending-approval convergence.
 
 import { useCallback } from 'react'
@@ -7,10 +7,13 @@ import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-q
 
 import type { QueuedInput } from '@shared/api/types'
 import { fetchPendingApproval } from '@shared/assistant/approvalRecordClient'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
-import { type QueuedInputRowsState, useQueuedInputRows } from './useQueuedInputRows'
+import { toastFailure } from '@shared/lib/toastFailure'
+import {
+  copyQueuedTextAction,
+  type QueuedInputRowsState,
+  useQueuedInputRows
+} from './useQueuedInputRows'
 
 export interface GatewayHealthProbeState {
   healthQ: UseQueryResult<{ status?: string }>
@@ -46,7 +49,8 @@ export interface ChatQueuedInputSurfaceState {
   approvalPendingExists: boolean
   queuedRows: QueuedInputRowsState
   queueModeActive: boolean
-  onEnqueueQueuedInput: (content: string) => void
+  /** 排上队返回 true；没排上自己提示失败并返回 false，由调用方把文字放回输入框。 */
+  onEnqueueQueuedInput: (content: string) => Promise<boolean>
 }
 
 export function useChatQueuedInput(opts: {
@@ -82,29 +86,38 @@ export function useChatQueuedInput(opts: {
     (aiSdkRunning || backgroundActive || approvalPendingExists || queuedRows.dispatchInFlight)
 
   const onEnqueueQueuedInput = useCallback(
-    (content: string): void => {
-      if (gatewayBaseUrl == null || sessionId == null) return
-      void fetch(`${gatewayBaseUrl}/api/ai/queued-input`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, content })
-      })
-        .then(async (response) => {
-          const body = (await response.json()) as { error?: string; item?: QueuedInput }
-          if (!response.ok) throw new Error(body?.error ?? 'enqueue failed')
-          const queryKey = qk.chat.queuedInput(sessionId)
-          if (body.item) {
-            const item = body.item
-            queryClient.setQueryData<QueuedInput[]>(queryKey, (old = []) =>
-              old.some((row) => row.id === item.id) ? old : [...old, item]
-            )
-          }
-          await queryClient.invalidateQueries({ queryKey })
+    async (content: string): Promise<boolean> => {
+      if (gatewayBaseUrl == null || sessionId == null) return false
+      try {
+        const response = await fetch(`${gatewayBaseUrl}/api/ai/queued-input`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, content })
         })
-        .catch((error: unknown) =>
-          toastError(t('chat.queuedInput.enqueueFailed'), errorMessage(error))
-        )
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string
+          item?: QueuedInput
+        }
+        if (!response.ok) throw new Error(body.error ?? 'enqueue failed')
+        const queryKey = qk.chat.queuedInput(sessionId)
+        if (body.item) {
+          const item = body.item
+          queryClient.setQueryData<QueuedInput[]>(queryKey, (old = []) =>
+            old.some((row) => row.id === item.id) ? old : [...old, item]
+          )
+        }
+        void queryClient.invalidateQueries({ queryKey })
+        return true
+      } catch (error) {
+        toastFailure({
+          title: t('chat.queuedInput.enqueueFailed'),
+          error,
+          t,
+          action: copyQueuedTextAction(t, content)
+        })
+        return false
+      }
     },
     [gatewayBaseUrl, queryClient, sessionId, t]
   )

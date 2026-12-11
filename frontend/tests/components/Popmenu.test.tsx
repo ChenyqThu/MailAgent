@@ -13,7 +13,7 @@
 // 不能用 queryByTestId 判 —— 判据是**可及性树**（退场中的面板 aria-hidden + 无
 // role），这也正是用户/读屏器感知到的那条线。
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { describe, expect, test, beforeEach, vi } from 'vitest'
 import { render, cleanup, screen, fireEvent } from '@testing-library/react'
 
@@ -461,6 +461,34 @@ describe('Popmenu — portal 档（虚拟列表里的行菜单）', () => {
     expect(root.getAttribute('data-popmenu-portal')).toBe('true')
     expect(root.className).toContain('fixed')
     expect(root.className).not.toContain('absolute')
+  })
+
+  test('portal 档：带走触发器的滚动关菜单，别处的滚动不关', () => {
+    const onClose = vi.fn()
+    function Harness(): React.JSX.Element {
+      const triggerRef = useRef<HTMLButtonElement>(null)
+      return (
+        <>
+          <div data-testid="list">
+            <button ref={triggerRef}>trigger</button>
+          </div>
+          <div data-testid="elsewhere" />
+          <Popmenu
+            open
+            portal
+            onClose={onClose}
+            items={items()}
+            ariaLabel="Filter mail"
+            triggerRef={triggerRef}
+          />
+        </>
+      )
+    }
+    render(<Harness />)
+    fireEvent.scroll(screen.getByTestId('elsewhere'))
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.scroll(screen.getByTestId('list'))
+    expect(onClose).toHaveBeenCalled()
   })
 
   test('portal 档开菜单即把焦点送进第一项（absolute 档不夺焦）', async () => {

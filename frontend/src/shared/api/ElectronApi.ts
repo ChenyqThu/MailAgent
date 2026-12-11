@@ -371,9 +371,9 @@ function createElectronChatRuntime(): ChatApi {
   const runtime = createChatRuntime({ baseUrl })
   return {
     ...runtime,
-    openPopout(emailId: number): void {
+    openPopout(emailId: number, sessionId?: number): void {
       if (!Number.isInteger(emailId) || emailId < 0) return
-      sender()?.('window:openChatPopout', emailId)
+      sender()?.('window:openChatPopout', emailId, sessionId)
     },
     // Part B (island live-refresh) — Electron-only main→renderer broadcast（岛上批准 → gateway
     // 服务端 resume 落库后 lifecycle 广播），web (HttpApi) 无此通道（optional 方法缺省）。

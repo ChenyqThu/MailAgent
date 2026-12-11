@@ -25,7 +25,6 @@ import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk'
 
 import i18n from '@shared/i18n'
 import {
-  AssistantPanelBotAvatar,
   CELEBRATE_FADE_MS,
   CELEBRATE_HOLD_MS,
   TurnPresence,
@@ -677,12 +676,5 @@ describe('回合头像容器（圆角方形，与 AgentAvatar 同一口径）', 
     expect(img?.className).not.toContain('rounded-full')
     expect(img?.className).toContain('object-cover')
     expect(img?.parentElement?.className).toContain(avatarShellRadiusClass(28))
-  })
-
-  test('面板头 20px 同款外壳', () => {
-    const { container } = render(<AssistantPanelBotAvatar working={false} />)
-    const shell = container.querySelector('[data-testid="panel-bot-avatar"]') as HTMLElement
-    expect(shell.className).toContain(avatarShellRadiusClass(20))
-    expect(shell.className).toContain('overflow-hidden')
   })
 })

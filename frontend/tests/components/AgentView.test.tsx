@@ -279,6 +279,23 @@ describe('Agent view — unified history list (Phase 9)', () => {
     expect(screen.getByText('帮我总结今天的邮件')).toBeTruthy()
   })
 
+  test('revealArchived 展开已归档的分组，只请求一次', () => {
+    const onArchivedRevealed = vi.fn()
+    const items = [fakeListItem({ id: 3, archived: true, first_user_message: '旧的报销问题' })]
+    const { rerender } = render(<AgentThreadList items={items} {...handlers} />)
+    expect(screen.queryByText('旧的报销问题')).toBeNull()
+    rerender(
+      <AgentThreadList
+        items={items}
+        {...handlers}
+        revealArchived
+        onArchivedRevealed={onArchivedRevealed}
+      />
+    )
+    expect(screen.getByText('旧的报销问题')).toBeTruthy()
+    expect(onArchivedRevealed).toHaveBeenCalledTimes(1)
+  })
+
   test('empty unified list shows the empty-history hint', () => {
     render(<AgentThreadList items={[]} {...handlers} />)
     expect(screen.getByText(i18n.t('agentView.emptyHistory'))).toBeTruthy()

@@ -8,11 +8,12 @@
 // hover Copy/Reload action bar. Theme three-state + 6 accents reskin for free —
 // only CSS variables drive color.
 
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Archive, Check, Copy, Paperclip } from 'lucide-react'
+import { AlertCircle, Archive, Paperclip, RotateCcw } from 'lucide-react'
 import { useRouter } from '@tanstack/react-router'
 import {
+  ActionBarPrimitive,
   ComposerPrimitive,
   MessagePrimitive,
   useAuiState,
@@ -21,6 +22,9 @@ import {
 
 import { cn } from '@shared/lib/cn'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
+import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
 import type { ChatLibraryPartData } from '@shared/assistant/runtime/chatAttachmentAdapter'
 import { parseQueuedFollowups } from '@shared/assistant/queuedFollowups'
@@ -28,10 +32,16 @@ import { parseQueuedFollowups } from '@shared/assistant/queuedFollowups'
 import { getAssistantPartComponents } from '../tools/registerToolUIs'
 import { AssistantParts } from './AssistantParts'
 import { TurnPresence, TurnPresenceEmpty } from './TurnPresence'
-import { turnErrorText } from '@shared/assistant/turnErrorText'
+import {
+  classifyTurnError,
+  turnErrorText,
+  type TurnErrorKind
+} from '@shared/assistant/turnErrorText'
 import { AssistantActionBar, UserActionBar } from './action-bar'
 import { FollowupSuggestions } from './FollowupSuggestions'
 import { CompactCard, type CompactCardData } from './CompactCard'
+import { useChatComposerControls } from './composerControlsContext'
+import { useThreadReadOnly } from './threadReadOnlyContext'
 
 /** Displayable image bytes of a sent attachment, or null for a non-image one. The AI SDK converter
  *  turns a user `file` part with an image/* mediaType into `{type:'image', image:<data URL>}` inside
@@ -230,6 +240,14 @@ export function UserMessage(): React.JSX.Element {
   )
 }
 
+const TURN_ERROR_TITLE: Record<TurnErrorKind, string> = {
+  auth: 'chat.error.noKey',
+  quota: 'chat.error.quota',
+  network: 'chat.error.network',
+  busy: 'chat.error.busy',
+  unknown: 'chat.aiSdk.turnError'
+}
+
 /** issue #61 Lane 3 (A2/C) — stream-error footer. A failed turn (message status incomplete/error)
  *  previously rendered NOTHING here (no ErrorPrimitive anywhere), so an upstream reject — e.g. a
  *  non-vision model 400ing on an image file part — looked like the answer silently vanished. The
@@ -237,7 +255,11 @@ export function UserMessage(): React.JSX.Element {
  *  hint when the conversation carries image attachments (no provider capability table yet — batch 2). */
 export function AssistantMessageError(): React.JSX.Element | null {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const [open, setOpen] = useState(false)
+  const detailsId = useId()
+  const readOnly = useThreadReadOnly()
+  const sendDisabled = useChatComposerControls()?.sendDisabled === true
+  const isLast = useAuiState((s) => s.message.isLast)
   const error = useAuiState((s) =>
     s.message.status?.type === 'incomplete' && s.message.status.reason === 'error'
       ? s.message.status.error
@@ -252,30 +274,40 @@ export function AssistantMessageError(): React.JSX.Element | null {
   const detail = turnErrorText(error) ?? ''
   return (
     <div className="rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-aux text-fail">
-      <div className="flex items-center justify-between gap-2">
-        <div className="font-medium">{t('chat.aiSdk.turnError')}</div>
-        {/* task 09-02 — 复制的是**完整**明细（上游拒绝的判据常常在末尾，比如 DeepSeek 说清是哪
-            一份工具 schema 不合规的那句），而不是下面那段被截断的展示文本。 */}
+      <div className="font-medium">{t(TURN_ERROR_TITLE[classifyTurnError(detail)])}</div>
+      {threadHasImage && (
+        <div className="mt-1 text-micro text-ink-fg-2">{t('chat.aiSdk.visionHint')}</div>
+      )}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        {/* 从更早的一条重新生成会丢掉它后面的消息，所以只在最后一条上给。 */}
+        {!readOnly && isLast && (
+          <ActionBarPrimitive.Reload asChild disabled={sendDisabled}>
+            <Button variant="secondary" size="sm">
+              <RotateCcw strokeWidth={2} />
+              {t('chat.messageActions.regenerate')}
+            </Button>
+          </ActionBarPrimitive.Reload>
+        )}
         {detail.length > 0 && (
           <button
             type="button"
-            className="shrink-0 opacity-70 transition-opacity hover:opacity-100"
-            aria-label={t('chat.messageActions.copy')}
-            onClick={() => {
-              void navigator.clipboard.writeText(detail).then(() => setCopied(true))
-            }}
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen(!open)}
+            className="inline-flex items-center gap-1 rounded-md text-aux text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
           >
-            {copied ? <Check size={12} strokeWidth={2} /> : <Copy size={12} strokeWidth={2} />}
+            {t('chat.approvalShell.details')}
+            <CollapseChevron expanded={open} />
           </button>
         )}
       </div>
       {detail.length > 0 && (
-        <div className="mt-0.5 break-words font-mono text-micro opacity-80">
-          {detail.slice(0, 800)}
-        </div>
-      )}
-      {threadHasImage && (
-        <div className="mt-1 text-micro text-ink-fg-2">{t('chat.aiSdk.visionHint')}</div>
+        <CollapsibleRegion expanded={open} id={detailsId} unmountOnExit bodyClassName="pt-1">
+          <div className="scrollbar-thin max-h-40 overflow-y-auto break-words font-mono text-micro opacity-80">
+            {detail}
+          </div>
+          <CopyDetailsButton details={detail} />
+        </CollapsibleRegion>
       )}
     </div>
   )

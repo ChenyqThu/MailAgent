@@ -13,10 +13,12 @@ import { useTranslation } from 'react-i18next'
 import { BookmarkPlus, Check, Copy, Pencil, RotateCcw } from 'lucide-react'
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { useCompletionReveal } from './completionReveal'
+import { useChatComposerControls } from './composerControlsContext'
 
 // composer-parity C1-③ — module-level kosAvailable cache: ONE IPC per session shared by every
 // assistant message's KosSaveButton (parity with the legacy MessageList _kosAvailablePromise). Using
@@ -73,6 +75,7 @@ export function AssistantActionBar({
   // unconditionally to satisfy the hooks rule; the legacy path simply ignores it.
   const isLast = useAuiState((s) => s.message.isLast)
   const revealed = useCompletionReveal()
+  const sendDisabled = useChatComposerControls()?.sendDisabled === true
   // W5 —— 两条路径共用这一段：完成前不可见且 pointer-events-none，完成后一次 380ms 淡入；
   // 之后 hover 行为各自维持现状（agent 面非最新仍是 duration-fast 的 hover-reveal）。
   const revealClass = cn(
@@ -92,12 +95,15 @@ export function AssistantActionBar({
           <Copy size={13} strokeWidth={2} />
         </MessagePrimitive.If>
       </ActionBarPrimitive.Copy>
-      <ActionBarPrimitive.Reload
-        className={ACTION_BTN}
-        aria-label={t('chat.draftReply.regenerate', { defaultValue: 'Regenerate' })}
-      >
-        <RotateCcw size={13} strokeWidth={2} />
-      </ActionBarPrimitive.Reload>
+      <HoverTip text={t('chat.messageActions.regenerate')} side="bottom">
+        <ActionBarPrimitive.Reload
+          disabled={sendDisabled}
+          className={ACTION_BTN}
+          aria-label={t('chat.messageActions.regenerate')}
+        >
+          <RotateCcw size={13} strokeWidth={2} />
+        </ActionBarPrimitive.Reload>
+      </HoverTip>
       {/* KOS save — kept only on the legacy email panel (!inlineOnHover); the agent view drops it per the
           dogfood round-7 feedback ("保存到 kos 的按钮移除吧"). */}
       {!inlineOnHover && <KosSaveButton />}

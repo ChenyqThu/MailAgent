@@ -209,7 +209,7 @@ export interface IpcSendContract {
   'appearance:nativeTheme': [mode: 'system' | 'dark' | 'light']
   'appearance:accent': [accent: string]
   'appearance:surface': [surface: 'frosted' | 'solid']
-  'window:openChatPopout': [emailId: number]
+  'window:openChatPopout': [emailId: number, sessionId?: number]
   'window:openDetached': [kind: 'email' | 'report', id: string]
   [COMPUTER_USE_IPC.overlaySetInteractive]: [interactive: boolean]
 }

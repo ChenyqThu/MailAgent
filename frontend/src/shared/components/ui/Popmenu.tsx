@@ -186,7 +186,8 @@ export interface PopmenuProps {
    *  只给**虚拟列表 / overflow 容器**里的行菜单开（见文件头「定位有两档」）。开了它：
    *  ① 必须同时给 `triggerRef`（既是定位基准，也是 outside-click 的排除项）；
    *  ② `anchorClassName` 失效；
-   *  ③ 外部滚动**关菜单** —— fixed 坐标不跟随滚动，虚拟列表里那一行还会被回收，
+   *  ③ 触发器所在的容器滚动时**关菜单**（别处的滚动，例如对话正在输出，不算）——
+   *     fixed 坐标不跟随滚动，虚拟列表里那一行还会被回收，
    *     与其让菜单飘在错位的地方不如收掉（原型 cui.jsx 的菜单同样不跟随滚动）。 */
   portal?: boolean
   /** 面板宽度，px。 */
@@ -499,18 +500,20 @@ export function Popmenu({
     }
   }, [open, frames.length, portal, triggerRef, align, width])
 
-  // portal 档：外部滚动 = 关菜单（理由见 `portal` prop 注释 ③）。菜单**自己**那层
+  // portal 档：会带走触发器的滚动 = 关菜单（理由见 `portal` prop 注释 ③）。菜单**自己**那层
   // 列表的滚动不算 —— 长菜单在面板内部滚是正常操作，不能把自己滚没了。
   useEffect(() => {
     if (!open || !portal) return undefined
     const onScroll = (e: Event): void => {
       const target = e.target as Node | null
       if (target && stackRef.current?.contains(target)) return
+      const trigger = triggerRef?.current
+      if (target && trigger && !target.contains(trigger)) return
       closeMenu(false)
     }
     document.addEventListener('scroll', onScroll, true)
     return () => document.removeEventListener('scroll', onScroll, true)
-  }, [open, portal, closeMenu])
+  }, [open, portal, closeMenu, triggerRef])
 
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void {
     const item = topItems[safeActive]

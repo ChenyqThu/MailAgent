@@ -68,3 +68,37 @@ describe('设置页的列表读取失败', () => {
     await expect(read(api)).rejects.toMatchObject({ code: 'E_NETWORK' })
   })
 })
+
+describe('对话读取失败', () => {
+  const reads: Array<[string, (api: ReturnType<typeof createChatRuntime>) => Promise<unknown>, unknown]> = [
+    ['listGeneralSessions', (api) => api.listGeneralSessions(), []],
+    ['getSession', (api) => api.getSession(7), null]
+  ]
+
+  // 当成「没有」的话，标签页会说对话已经不在了。
+  test.each(reads)('%s 断网时抛错', async (_name, read) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      })
+    )
+    const api = createChatRuntime({ baseUrl: 'https://mail.example/api' })
+    await expect(read(api)).rejects.toMatchObject({ code: 'E_NETWORK' })
+  })
+
+  test.each(reads)('%s 遇到 404 按没有返回', async (_name, read, empty) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ status: 'error', error: { code: 'E_NOT_FOUND', message: 'gone' } }),
+            { status: 404, headers: { 'content-type': 'application/json' } }
+          )
+      )
+    )
+    const api = createChatRuntime({ baseUrl: 'https://mail.example/api' })
+    await expect(read(api)).resolves.toEqual(empty)
+  })
+})

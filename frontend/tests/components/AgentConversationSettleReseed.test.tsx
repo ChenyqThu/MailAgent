@@ -92,6 +92,9 @@ vi.mock('@shared/assistant/runtime/useBackgroundChatRun', () => ({
 vi.mock('@shared/components/agents/AgentRecordView', () => ({
   AgentRecordConversation: () => <div data-testid="agent-record" />
 }))
+vi.mock('@shared/assistant/components/ComposerDraftBridge', () => ({
+  ComposerDraftBridge: () => null
+}))
 vi.mock('@shared/assistant/components/ChatPromptDispatcher', () => ({
   ChatPromptDispatcher: () => null
 }))
@@ -204,6 +207,7 @@ describe('AgentConversation —— 派发轮 settle 之后回复自己补上', (
     const reloadActiveSession = vi.fn(async () => {
       rows = AFTER_PERSIST
       rerenderWithRows()
+      return true
     })
     const chatOf = (): UseGeneralChatReturn =>
       ({
@@ -217,7 +221,6 @@ describe('AgentConversation —— 派发轮 settle 之后回复自己补上', (
         newSession: vi.fn(),
         selectSession: vi.fn(async () => {}),
         adoptSession: vi.fn(),
-        deleteSession: vi.fn(),
         refreshSessions: vi.fn(async () => {}),
         reloadActiveSession
       }) as UseGeneralChatReturn

@@ -57,6 +57,8 @@ interface QueryErrorStateProps {
   retryLabel?: ReactNode
   /** 触发对应 query 的 refetch。 */
   onRetry: () => void
+  /** 重试正在进行：按钮禁用。 */
+  retrying?: boolean
   /** 查询的 error；传了才出「复制详情」。 */
   error?: unknown
   fill?: boolean
@@ -68,6 +70,7 @@ export function QueryErrorState({
   hint,
   retryLabel,
   onRetry,
+  retrying = false,
   error,
   fill,
   className
@@ -83,7 +86,7 @@ export function QueryErrorState({
       className={className}
       action={
         <div className="flex items-center gap-1.5">
-          <Button variant="secondary" size="sm" onClick={onRetry}>
+          <Button variant="secondary" size="sm" disabled={retrying} onClick={onRetry}>
             <RefreshCw strokeWidth={2} />
             {retryLabel ?? t('common.retry')}
           </Button>

@@ -255,11 +255,11 @@ export function rootLabelKey(path: string): string {
 }
 
 /** 虚拟路径的逐段显示名：第一段是内置根的 slug 时换成界面上的名字，挂载根去掉 `@`，
- *  其余是真实目录名，原样显示。 */
+ *  其余是真实目录名，原样显示；AI 给的路径可能不在任何内置根下，第一段也原样显示。 */
 export function pathLabels(path: string, t: TFunction): string[] {
   return path.split('/').map((segment, index) => {
     if (index > 0) return segment
-    return segment.startsWith('@') ? segment.slice(1) : t(rootLabelKey(segment))
+    return segment.startsWith('@') ? segment.slice(1) : t(rootLabelKey(segment), { defaultValue: segment })
   })
 }
 

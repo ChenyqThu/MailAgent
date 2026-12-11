@@ -284,7 +284,7 @@ function createWindow(opts: { onboarding?: boolean } = {}): BrowserWindow {
 // search string so renderer/main.tsx can boot the popout shell before
 // React.render. Sized smaller than the main window since the popout
 // only hosts a single AI chat panel (no inbox / detail / settings).
-function createPopoutWindow(emailId: number): void {
+function createPopoutWindow(emailId: number, sessionId: number | null): void {
   const popout = new BrowserWindow({
     width: 480,
     height: 760,
@@ -324,8 +324,8 @@ function createPopoutWindow(emailId: number): void {
   // V2.1 3c-3: popout 窗口同样需 apiPort (它也跑 ChatRuntime → loopback serve-api)。
   // Phase 06a cutover fix: popout 也必须带 aiGatewayPort (与主窗 createWindow:146 一致)，否则
   // popout 的 resolveAiGatewayBaseUrl()=null → aiSdkEnabled=false → backend 降 custom-api →
-  // useEmailChat 过滤不到 ai-sdk 会话 = 会话清空 + history 空 (dogfood ①②)。
-  const search = `popout=1&email=${emailId}&apiPort=${resolveApiPort()}&aiGatewayPort=${resolveAiGatewayPort()}`
+  // 会话清空 + history 空 (dogfood ①②)。
+  const search = `popout=1&email=${emailId}${sessionId === null ? '' : `&session=${sessionId}`}&apiPort=${resolveApiPort()}&aiGatewayPort=${resolveAiGatewayPort()}`
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     popout.loadURL(`${process.env['ELECTRON_RENDERER_URL']}?${search}`)
   } else {
@@ -606,9 +606,12 @@ app.whenReady().then(async () => {
   // (the new BrowserWindow shows itself via ready-to-show); no return
   // value or envelope. Bad emailId is silently dropped — the renderer
   // already validates Number.isInteger before sending.
-  typedIpcOn('window:openChatPopout', (_evt, emailId: number) => {
+  typedIpcOn('window:openChatPopout', (_evt, emailId: number, sessionId?: number) => {
     if (!Number.isInteger(emailId) || emailId < 0) return
-    createPopoutWindow(emailId)
+    createPopoutWindow(
+      emailId,
+      sessionId !== undefined && Number.isInteger(sessionId) && sessionId > 0 ? sessionId : null
+    )
   })
 
   // task 08-27 P5 — 轻窗 opener。同 popout: fire-and-forget, 无 envelope; 坏载荷静默丢弃

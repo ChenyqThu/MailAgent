@@ -67,7 +67,7 @@ import {
 } from '@shared/components/agents/agentAvatarIdentity'
 import { avatarShellClass } from '@shared/components/agents/avatarShell'
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
-import { turnErrorText } from '@shared/assistant/turnErrorText'
+import { classifyTurnError, turnErrorText } from '@shared/assistant/turnErrorText'
 import { useSpinnerVerb } from '@shared/assistant/runtime/spinnerVerbs'
 import { useThrottledReasoningHeading } from '@shared/assistant/runtime/reasoningSummary'
 import { narrateToolCall } from '@shared/assistant/tools/toolNarration'
@@ -390,6 +390,7 @@ export function TurnPresence({ config, className }: TurnPresenceProps): React.JS
 
   if (!isLast || readOnly) return null
 
+  const errorText = turnErrorText(errorValue) ?? ''
   let liveLabel: string | undefined
   if (turnStatusHint && (stage === 'connecting' || stage === 'thinking' || stage === 'calling-tool')) {
     liveLabel = turnStatusHint
@@ -410,7 +411,8 @@ export function TurnPresence({ config, className }: TurnPresenceProps): React.JS
       config={config ?? identity.config}
       imageSrc={config ? undefined : identity.imageSrc}
       assistantName={identity.name}
-      errorReason={turnErrorText(errorValue)}
+      // 认得出原因时，消息底部的说明框已经写清楚了。
+      errorReason={classifyTurnError(errorText) === 'unknown' ? errorText : undefined}
       liveLabel={liveLabel}
       className={className}
     />
@@ -489,31 +491,6 @@ function BackgroundStopwatch({
   return (
     <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3" title={title}>
       {formatRunElapsed(elapsed)}
-    </span>
-  )
-}
-
-/** 面板头的官方助手头像（AiChatPanel 标题栏，替换原 13px Sparkles）：无 run 时 idle 稀疏微动，
- *  有后台 run（useBackgroundChatRun().backgroundActive）时 working ——「AI 在后台干活」一眼可见。
- *  前台流式回合的状态由消息流内的 TurnPresence 叙述，这里不重复（backgroundActive 对 own-run
- *  已做掩蔽）。 */
-export function AssistantPanelBotAvatar({ working }: { working: boolean }): React.JSX.Element {
-  const state: BotState = working ? 'working' : 'idle'
-  const identity = useAssistantPresenceIdentity()
-  return (
-    <span className={avatarShellClass(20)} data-testid="panel-bot-avatar" data-bot-state={state}>
-      {identity.imageSrc ? (
-        <img
-          src={identity.imageSrc}
-          alt=""
-          width={20}
-          height={20}
-          draggable={false}
-          className="h-5 w-5 object-cover"
-        />
-      ) : (
-        <BotAvatar animated size={20} state={state} config={identity.config} />
-      )}
     </span>
   )
 }

@@ -50,6 +50,15 @@ describe('bootPopoutModeFromQuery', () => {
     expect(usePopoutMode.getState().emailId).toBe(53675)
   })
 
+  test('session 参数 → 接着那场对话；缺省或坏值 → 新开', () => {
+    setSearch('?popout=1&email=53675&session=7')
+    bootPopoutModeFromQuery()
+    expect(usePopoutMode.getState().sessionId).toBe(7)
+    setSearch('?popout=1&email=53675&session=abc')
+    bootPopoutModeFromQuery()
+    expect(usePopoutMode.getState().sessionId).toBeNull()
+  })
+
   test('popout=0 → not a popout, store untouched', () => {
     setSearch('?popout=0&email=53675')
     const result = bootPopoutModeFromQuery()

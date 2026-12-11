@@ -1,19 +1,18 @@
-// assistant-modal P4 — the modal header title's dropdown: an embedded unified-history session list.
+// 对话标题 + 历史下拉：浮窗 / 侧栏的 dock 和独立窗口共用。
 //
-// Mirrors AgentThreadList's grouping (today / yesterday / earlier) but WITHOUT the archived group — the
-// modal's quick-switcher only surfaces active chats (截图). A transparent fixed overlay catches the
-// outside click to close. Picking a row calls onSelect (chat.selectSession) — general AND email-anchored
-// sessions switch the same way (AgentConversation routes the runtime per the picked item's backend_kind).
-// titleOf is exported so the header reuses the exact same title precedence for the collapsed title text.
+// 分组与 AgentThreadList 一致（今天 / 昨天 / 更早），但不列已归档的 —— 这里只用来快速切换。邮件
+// 锚定的和通用的对话切换方式相同（AgentConversation 按选中那一项的 backend_kind 决定 runtime）。
 
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Mail, MessagesSquare } from 'lucide-react'
+import { ChevronDown, Mail, MessagesSquare } from 'lucide-react'
 
 import type { ChatSessionListItem } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { isSessionUnread } from '@shared/lib/chatUnread'
 import type { ListStatus } from '@shared/lib/listStatus'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 
 import { titleOf } from './sessionTitle'
 
@@ -27,121 +26,142 @@ function groupOf(updatedAtMs: number, todayStartMs: number): ActiveGroupKey {
 }
 
 export function ChatModalHistoryDropdown({
+  title,
   items,
   status,
   onRetry,
   activeSessionId,
   onSelect,
-  onClose
+  onViewArchived
 }: {
+  /** 当前对话的标题，就是触发按钮上的文字。 */
+  title: string
   items: ChatSessionListItem[]
   status: ListStatus
   onRetry: () => void
   activeSessionId: number | null
   onSelect: (id: number) => void
-  onClose: () => void
+  /** 打开「全部对话」并展开已归档的分组。独立窗口里没有那一页，不传。 */
+  onViewArchived?: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const todayStart = new Date()
-  todayStart.setHours(0, 0, 0, 0)
-  const todayStartMs = todayStart.getTime()
-  // 去 archived — the quick-switcher only lists active chats (the agent view's bottom 归档 group is the
-  // place to restore archived sessions).
-  const active = items.filter((s) => !s.archived)
-  const grouped: Record<ActiveGroupKey, ChatSessionListItem[]> = {
-    today: [],
-    yesterday: [],
-    earlier: []
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const note = (text: string): PopmenuItem => ({
+    kind: 'custom',
+    id: 'note',
+    content: <div className="px-2 py-4 text-center text-meta text-ink-fg-2">{text}</div>
+  })
+
+  const buildItems = (): PopmenuItem[] => {
+    if (status === 'pending') {
+      return [
+        {
+          kind: 'custom',
+          id: 'loading',
+          content: (
+            <div role="status" aria-label={t('common.loading')}>
+              {Array.from({ length: 3 }, (_, i) => (
+                <SkeletonRow key={`history-skeleton-${i}`} />
+              ))}
+            </div>
+          )
+        }
+      ]
+    }
+    if (status === 'error') {
+      return [
+        note(t('agentView.historyLoadFailed')),
+        {
+          kind: 'action',
+          id: 'reload',
+          label: t('common.reload'),
+          keepOpen: true,
+          onSelect: onRetry
+        }
+      ]
+    }
+    const active = items.filter((s) => !s.archived)
+    if (active.length === 0) {
+      if (items.length === 0) return [note(t('agentView.emptyHistory'))]
+      return [
+        note(t('agentView.emptyActiveHistory')),
+        ...(onViewArchived === undefined
+          ? []
+          : [
+              {
+                kind: 'action' as const,
+                id: 'archived',
+                label: t('agentView.viewArchived'),
+                onSelect: onViewArchived
+              }
+            ])
+      ]
+    }
+    const todayStart = new Date()
+    todayStart.setHours(0, 0, 0, 0)
+    const grouped: Record<ActiveGroupKey, ChatSessionListItem[]> = {
+      today: [],
+      yesterday: [],
+      earlier: []
+    }
+    for (const s of active) grouped[groupOf(s.updated_at, todayStart.getTime())].push(s)
+    return ACTIVE_GROUP_ORDER.flatMap((g): PopmenuItem[] =>
+      grouped[g].length === 0
+        ? []
+        : [
+            { kind: 'label', id: `group-${g}`, label: t(`agentView.group.${g}`) },
+            ...grouped[g].map((s): PopmenuItem => {
+              const Icon = s.anchor_type === 'email' ? Mail : MessagesSquare
+              const checked = s.id === activeSessionId
+              return {
+                kind: 'radio',
+                id: String(s.id),
+                label: titleOf(s, t),
+                icon: <Icon size={13} strokeWidth={1.75} className="text-ink-fg-3" />,
+                checked,
+                // 正看着的这场不标未读。
+                hint: !checked && isSessionUnread(s) ? t('chat.sidebar.unread') : undefined,
+                closeOnSelect: true,
+                onSelect: () => onSelect(s.id)
+              }
+            })
+          ]
+    )
   }
-  for (const s of active) grouped[groupOf(s.updated_at, todayStartMs)].push(s)
 
   return (
     <>
-      <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden />
-      <div
-        role="menu"
-        className={cn(
-          'scrollbar-thin absolute left-0 top-8 z-50 max-h-[60vh] w-72 overflow-y-auto',
-          'rounded-lg border border-[var(--hairline)] bg-ink-2 p-1',
-          'shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)]'
-        )}
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label={t('chat.modal.history')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex max-w-full items-center gap-1 rounded-md px-1.5 py-1 text-body font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3"
       >
-        {status === 'pending' ? (
-          <div role="status" aria-label={t('common.loading')}>
-            {Array.from({ length: 3 }, (_, i) => (
-              <SkeletonRow key={`history-skeleton-${i}`} />
-            ))}
-          </div>
-        ) : status === 'error' ? (
-          <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-meta text-ink-fg-2">
-            <span>{t('agentView.historyLoadFailed')}</span>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={onRetry}
-              className="rounded-md border border-ink-border bg-ink-2 px-2.5 py-1 text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-            >
-              {t('common.reload')}
-            </button>
-          </div>
-        ) : active.length === 0 ? (
-          <div className="px-2 py-6 text-center text-meta text-ink-fg-3">
-            {t('agentView.emptyHistory')}
-          </div>
-        ) : (
-          ACTIVE_GROUP_ORDER.map((g) =>
-            grouped[g].length === 0 ? null : (
-              <div key={g} className="mb-1">
-                <div className="px-2 pb-1 pt-2 text-micro font-medium uppercase tracking-wider text-ink-fg-3">
-                  {t(`agentView.group.${g}`)}
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  {grouped[g].map((s) => {
-                    const Icon = s.anchor_type === 'email' ? Mail : MessagesSquare
-                    const selected = s.id === activeSessionId
-                    const title = titleOf(s, t)
-                    // B4 (07-15) — unread dot: background persist landed after the last read; the
-                    // selected row never badges (the user is looking at it).
-                    const unread = !selected && isSessionUnread(s)
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={selected}
-                        onClick={() => onSelect(s.id)}
-                        className={cn(
-                          'flex items-center gap-2 rounded-md px-2 py-1.5 text-left',
-                          'transition-colors duration-fast',
-                          selected ? 'bg-ink-3' : 'hover:bg-ink-3/60'
-                        )}
-                      >
-                        <Icon size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-                        <span
-                          className={cn(
-                            'min-w-0 flex-1 truncate text-meta',
-                            unread ? 'font-semibold text-ink-fg' : 'text-ink-fg-1'
-                          )}
-                          title={title}
-                        >
-                          {title}
-                        </span>
-                        {unread && (
-                          <span
-                            data-session-unread-dot
-                            aria-label={t('chat.sidebar.unread')}
-                            className="size-1.5 shrink-0 rounded-full bg-coral/100"
-                          />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          )
-        )}
-      </div>
+        <span className="truncate">{title}</span>
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          className={cn(
+            'shrink-0 text-ink-fg-3 transition-transform duration-fast',
+            open && 'rotate-180'
+          )}
+        />
+      </button>
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={t('chat.modal.history')}
+        items={open ? buildItems() : []}
+        triggerRef={triggerRef}
+        align="start"
+        portal
+        width={288}
+        maxHeight={440}
+      />
     </>
   )
 }

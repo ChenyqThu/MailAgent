@@ -14,10 +14,27 @@
 
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 
 import type { QueuedInput } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
+import { toastError, toastSuccess, type ToastAction } from '@shared/state/toast'
+
+/** 排队的文字没地方放（入队失败、编辑时已经换了对话）时，让用户把它带走。 */
+export function copyQueuedTextAction(t: TFunction, text: string): ToastAction {
+  return {
+    label: t('chat.queuedInput.copyText'),
+    onClick: () => {
+      Promise.resolve()
+        .then(() => navigator.clipboard.writeText(text))
+        .then(
+          () => toastSuccess(t('common.copied')),
+          () => toastError(t('common.copyFailed'))
+        )
+    }
+  }
+}
 
 /** 进程内「这个会话的队列被带外改动了」信号。
  *

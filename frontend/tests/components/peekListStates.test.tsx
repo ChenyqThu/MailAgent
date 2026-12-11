@@ -163,7 +163,7 @@ describe('速览里不放空操作', () => {
   test('报告速览：行上没有删除按钮', async () => {
     renderInRouter(<ReportsPeekList onNavigate={noop} />)
     await waitFor(() => expect(screen.getByText('昨天 8 封需要回')).toBeTruthy())
-    expect(screen.queryByLabelText(i18n.t('chat.sidebar.delete'))).toBeNull()
+    expect(screen.queryByLabelText(/删除|delete/i)).toBeNull()
   })
 
   test('事项速览：「新建事项」去事项页打开新建弹窗，浮层随之关闭', async () => {

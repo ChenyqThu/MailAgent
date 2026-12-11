@@ -19,6 +19,7 @@ import { FileInput, FilePen, FilePlus, FolderInput, Trash2 } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
+import { displayPath } from '@shared/components/library/fileMeta'
 import { useLibraryFileQuery } from '@shared/components/library/hooks'
 import { TRASH_TTL_DAYS } from '@shared/libraryConstants'
 
@@ -39,12 +40,15 @@ function iconFor(shape: LibraryWriteShape): React.ReactNode {
   return <FilePlus size={13} strokeWidth={2} />
 }
 
-/** 一行「标签：值」，值用等宽（路径 / hash 这类要能逐字核对）。 */
-function PathLine({ label, value }: { label: string; value: string }): React.JSX.Element {
+/** 一行「标签：位置」。显示资料库里看到的名字，真实路径放在悬停里供逐字核对。 */
+function PathLine({ label, path }: { label: string; path: string }): React.JSX.Element {
+  const { t } = useTranslation()
   return (
     <div className="flex min-w-0 items-baseline gap-1.5">
       <span className="shrink-0 text-meta text-ink-fg-3">{label}</span>
-      <span className="min-w-0 break-all font-mono text-meta text-ink-fg">{value}</span>
+      <span title={path} className="min-w-0 break-all text-meta text-ink-fg">
+        {displayPath(path, t)}
+      </span>
     </div>
   )
 }
@@ -79,11 +83,11 @@ export function LibraryWriteCard(props: ToolCallMessagePartProps): React.JSX.Ele
         {resolvedPath !== null ? (
           <PathLine
             label={t(input.shape === 'move' ? 'chat.libraryWriteCard.fromLabel' : 'chat.libraryWriteCard.fileLabel')}
-            value={resolvedPath}
+            path={resolvedPath}
           />
         ) : null}
         {input.targetPath !== null ? (
-          <PathLine label={t('chat.libraryWriteCard.toLabel')} value={input.targetPath} />
+          <PathLine label={t('chat.libraryWriteCard.toLabel')} path={input.targetPath} />
         ) : null}
         {input.changeNote !== null ? (
           <div className="text-aux text-ink-fg-2">{input.changeNote}</div>

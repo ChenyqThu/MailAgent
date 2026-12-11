@@ -7,9 +7,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { QueuedInput } from '@shared/api/types'
 import i18n from '@shared/i18n'
 
-const setText = vi.fn()
+let composerText = ''
+const setText = vi.fn((text: string) => {
+  composerText = text
+})
 vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ composer: { setText } })
+  useAui: () => ({ composer: { setText, getState: () => ({ text: composerText }) } })
 }))
 
 let queuedHandler: ((payload: { sessionId: number }) => void) | undefined
@@ -36,7 +39,11 @@ const mailApi = {
 }
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => mailApi }))
 
+import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
+import type { ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { QueuedInputBar } from '@shared/assistant/components/QueuedInputBar'
+import { flushDeferredCommits } from '@shared/lib/deferredCommit'
+import { useToastStore } from '@shared/state/toast'
 
 beforeAll(async () => {
   await i18n.changeLanguage('en-US')
@@ -44,6 +51,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup()
+  composerText = ''
+  useToastStore.setState({ items: [] })
   setText.mockClear()
   disposeQueued.mockClear()
   disposeTurn.mockClear()
@@ -75,10 +84,14 @@ function renderBar(
     approvalPendingExists?: boolean
     queryClient?: QueryClient
     dispatchedRowIds?: ReadonlySet<number>
+    /** 写操作的回应；缺省 200。 */
+    write?: (path: string) => Response | Promise<Response>
+    onEnqueue?: (text: string) => Promise<boolean>
   } = {}
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
+    if (options.write && !url.includes('?')) return options.write(url.split('/').pop()!)
     if (url.includes('/api/ai/queued-input?')) {
       return new Response(JSON.stringify({ items }), {
         status: 200,
@@ -96,13 +109,17 @@ function renderBar(
     new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <QueuedInputBar
-        enabled
-        gatewayBaseUrl="http://gateway"
-        sessionId={7}
-        approvalPendingExists={options.approvalPendingExists === true}
-        dispatchedRowIds={options.dispatchedRowIds}
-      />
+      <ChatComposerControlsProvider
+        value={{ onEnqueueQueuedInput: options.onEnqueue } as unknown as ChatComposerControls}
+      >
+        <QueuedInputBar
+          enabled
+          gatewayBaseUrl="http://gateway"
+          sessionId={7}
+          approvalPendingExists={options.approvalPendingExists === true}
+          dispatchedRowIds={options.dispatchedRowIds}
+        />
+      </ChatComposerControlsProvider>
     </QueryClientProvider>
   )
   return { ...view, fetchMock, queryClient }
@@ -121,7 +138,7 @@ describe('QueuedInputBar', () => {
     first.unmount()
 
     renderBar([item()], { approvalPendingExists: true })
-    expect(await screen.findByText('Will deliver after approval is resolved')).toBeTruthy()
+    expect(await screen.findByText('Will send after you allow or deny')).toBeTruthy()
     cleanup()
 
     renderBar([item({ status: 'claimed' })])
@@ -131,36 +148,108 @@ describe('QueuedInputBar', () => {
 
   test('restored row exposes send action', async () => {
     renderBar([item({ status: 'restored' })])
-    expect(await screen.findByText('Task interrupted · confirmation required')).toBeTruthy()
+    expect(
+      await screen.findByText("The last run stopped. This message hasn't been sent.")
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Send queued message' })).toBeTruthy()
   })
 
-  test('edit cancels then restores text; delete cancels; restored send uses send endpoint', async () => {
-    const editView = renderBar([item()])
+  const toasts = () => useToastStore.getState().items
+  const ok = (): Response => new Response(JSON.stringify({ ok: true }), { status: 200 })
+  const conflict = (): Response =>
+    new Response(JSON.stringify({ error: 'E_QUEUED_INPUT_STATE' }), { status: 409 })
+
+  test('编辑：取消成功之后才把文字放进输入框，等待期间这一行的按钮都禁用', async () => {
+    let settle: (r: Response) => void = () => {}
+    composerText = '正在写的'
+    renderBar([item()], { write: () => new Promise<Response>((resolve) => (settle = resolve)) })
+    const edit = (await screen.findByRole('button', {
+      name: 'Edit queued message'
+    })) as HTMLButtonElement
+    fireEvent.click(edit)
+    await waitFor(() => expect(edit.disabled).toBe(true))
+    expect(
+      (screen.getByRole('button', { name: 'Delete queued message' }) as HTMLButtonElement).disabled
+    ).toBe(true)
+    expect(setText).not.toHaveBeenCalled()
+    settle(ok())
+    await waitFor(() => expect(setText).toHaveBeenCalledWith('正在写的\n\nqueued text'))
+    expect(setText).toHaveBeenCalledTimes(1)
+  })
+
+  test('编辑：这条已被取走发送（409）→ 不进输入框，说明原因', async () => {
+    renderBar([item()], { write: conflict })
     fireEvent.click(await screen.findByRole('button', { name: 'Edit queued message' }))
-    expect(setText).toHaveBeenCalledWith('queued text')
-    await waitFor(() =>
-      expect(editView.fetchMock).toHaveBeenCalledWith(
-        'http://gateway/api/ai/queued-input/cancel',
-        expect.objectContaining({ method: 'POST', credentials: 'include' })
-      )
-    )
-    editView.unmount()
+    await waitFor(() => expect(toasts()[0]?.title).toMatch(/already being sent/))
+    expect(setText).not.toHaveBeenCalled()
+  })
 
-    const deleteView = renderBar([item({ id: 2 })])
+  test('编辑：等待期间离开了这个对话 → 不写别处的输入框，内容留在提示里可复制', async () => {
+    let settle: (r: Response) => void = () => {}
+    const view = renderBar([item()], {
+      write: () => new Promise<Response>((resolve) => (settle = resolve))
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit queued message' }))
+    await waitFor(() => expect(view.fetchMock).toHaveBeenCalledTimes(2))
+    view.unmount()
+    settle(ok())
+    await waitFor(() => expect(toasts()[0]?.detail).toBe('queued text'))
+    expect(toasts()[0]?.action?.label).toBe('Copy text')
+    expect(setText).not.toHaveBeenCalled()
+  })
+
+  test('删除排队中的：立即取消，撤销 = 按原文重新排队，只排一次', async () => {
+    const onEnqueue = vi.fn(async () => true)
+    const view = renderBar([item({ id: 2 })], { onEnqueue, write: ok })
     fireEvent.click(await screen.findByRole('button', { name: 'Delete queued message' }))
-    await waitFor(() =>
-      expect(deleteView.fetchMock).toHaveBeenCalledWith(
-        'http://gateway/api/ai/queued-input/cancel',
-        expect.any(Object)
-      )
+    await waitFor(() => expect(toasts()[0]?.title).toBe('Queued message deleted'))
+    expect(view.fetchMock.mock.calls.map((c) => String(c[0]))).toContain(
+      'http://gateway/api/ai/queued-input/cancel'
     )
-    deleteView.unmount()
+    expect(onEnqueue).not.toHaveBeenCalled()
+    toasts()[0]!.action!.onClick()
+    await waitFor(() => expect(onEnqueue).toHaveBeenCalledWith('queued text'))
+    expect(onEnqueue).toHaveBeenCalledTimes(1)
+  })
 
-    const sendView = renderBar([item({ id: 3, status: 'restored' })])
+  test('删除失败：没有撤销，提示没能完成', async () => {
+    renderBar([item({ id: 2 })], {
+      onEnqueue: vi.fn(async () => true),
+      write: () => new Response('{}', { status: 500 })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete queued message' }))
+    await waitFor(() => expect(toasts()).toHaveLength(1))
+    expect(toasts()[0]!.variant).toBe('error')
+    expect(screen.getByText('queued text')).toBeTruthy()
+  })
+
+  test('删除待确认的：先藏起来，撤销后原样回来，一次请求都不发', async () => {
+    const onEnqueue = vi.fn(async () => true)
+    const view = renderBar([item({ id: 4, status: 'restored' })], { onEnqueue, write: ok })
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete queued message' }))
+    await waitFor(() => expect(screen.queryByText('queued text')).toBeNull())
+    toasts()[0]!.action!.onClick()
+    expect(await screen.findByText('queued text')).toBeTruthy()
+    expect(view.fetchMock.mock.calls.every((c) => String(c[0]).includes('?'))).toBe(true)
+    expect(onEnqueue).not.toHaveBeenCalled()
+  })
+
+  test('删除待确认的：关窗时才发出的取消也要发得出去（keepalive）', async () => {
+    const view = renderBar([item({ id: 4, status: 'restored' })], { write: ok })
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete queued message' }))
+    await waitFor(() => expect(screen.queryByText('queued text')).toBeNull())
+    flushDeferredCommits()
+    expect(view.fetchMock).toHaveBeenCalledWith(
+      'http://gateway/api/ai/queued-input/cancel',
+      expect.objectContaining({ body: JSON.stringify({ id: 4 }), keepalive: true })
+    )
+  })
+
+  test('待确认的可以直接发送', async () => {
+    const view = renderBar([item({ id: 3, status: 'restored' })])
     fireEvent.click(await screen.findByRole('button', { name: 'Send queued message' }))
     await waitFor(() =>
-      expect(sendView.fetchMock).toHaveBeenCalledWith(
+      expect(view.fetchMock).toHaveBeenCalledWith(
         'http://gateway/api/ai/queued-input/send',
         expect.any(Object)
       )
@@ -191,7 +280,8 @@ describe('QueuedInputBar', () => {
     renderBar([item()], { approvalPendingExists: true })
     const button = (await screen.findByRole('button', { name: 'Insert now' })) as HTMLButtonElement
     expect(button.disabled).toBe(true)
-    expect(button.title).toBe('Resolve the pending approval first')
+    fireEvent.mouseEnter(button.parentElement!)
+    expect(await screen.findByText('Resolve the pending approval first')).toBeTruthy()
   })
 
   test('rows already carried by a persisted envelope are hidden', async () => {

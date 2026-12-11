@@ -9,7 +9,7 @@
 // message) + anchor icon. Sessions group by updated_at into Today / Yesterday / Earlier; each row has
 // a hover arm-to-delete (rename deferred — no rename IPC).
 
-import { Fragment, useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -76,6 +76,9 @@ export interface AgentThreadListProps {
    *  0 宽 + visibility hidden **不卸载**（保滚动位置与分组展开态）。与列自己的 48px rail
    *  折叠（`collapsed`）正交：两者叠加时 navHidden 优先（整列都不在场，rail 宽窄无意义）。 */
   navHidden?: boolean
+  /** 一次性请求：展开已归档的分组，完成后回调。 */
+  revealArchived?: boolean
+  onArchivedRevealed?: () => void
 }
 
 // dogfood-3 — 'archived' is a synthetic group pinned to the BOTTOM (collapsed by default); active
@@ -109,13 +112,21 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
     collapsed,
     onToggleCollapse,
     fluid,
-    navHidden = false
+    navHidden = false,
+    revealArchived = false,
+    onArchivedRevealed
   } = props
   const { t } = useTranslation()
   const [renamingId, setRenamingId] = useState<number | null>(null)
   // dogfood-3 — per-group collapse (date headers + the archived group are all collapsible). Archived
   // starts collapsed so it stays out of the way until expanded.
   const [collapsedGroups, setCollapsedGroups] = useState<Set<GroupKey>>(() => new Set(['archived']))
+  useEffect(() => {
+    if (!revealArchived) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCollapsedGroups((prev) => new Set([...prev].filter((g) => g !== 'archived')))
+    onArchivedRevealed?.()
+  }, [revealArchived, onArchivedRevealed])
   const toggleGroup = (g: GroupKey): void =>
     setCollapsedGroups((prev) => {
       const next = new Set(prev)

@@ -26,8 +26,7 @@ const { stableMailApi, mockListGeneralSessions, mockListMessages, mockNewSession
       chat: {
         listGeneralSessions: mockListGeneralSessions,
         listMessages: mockListMessages,
-        newSession: mockNewSession,
-        deleteSession: vi.fn<(sessionId: number) => Promise<void>>(async () => {})
+        newSession: mockNewSession
       }
     }
     return { stableMailApi, mockListGeneralSessions, mockListMessages, mockNewSession }
@@ -150,6 +149,120 @@ describe('useGeneralChat — 读取失败', () => {
       await result.current.selectSession(10)
     })
     expect(result.current.error?.code).toBe('E_LOAD')
+  })
+})
+
+describe('useGeneralChat — 失败后重新加载', () => {
+  test('切换对话失败：再 select 同一个 id 不会重发，retryLoad 会重新读取并清掉错误', async () => {
+    mockListGeneralSessions.mockResolvedValue([fakeSession({ id: 10 })])
+    mockListMessages.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    expect(result.current.error).toMatchObject({ code: 'E_LOAD', op: 'select' })
+    expect(result.current.messagesSessionId).toBeNull()
+
+    mockListMessages.mockResolvedValueOnce([fakeMessage(1, 10)])
+    await act(async () => {
+      await result.current.retryLoad?.()
+    })
+    expect(result.current.messagesSessionId).toBe(10)
+    expect(result.current.messages.map((m) => m.id)).toEqual([1])
+    expect(result.current.error).toBeNull()
+    expect(result.current.retryingLoad).toBe(false)
+  })
+
+  test('重新加载又失败：保留错误并更新原因', async () => {
+    mockListGeneralSessions.mockResolvedValue([fakeSession({ id: 10 })])
+    mockListMessages.mockRejectedValueOnce(new Error('first'))
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    mockListMessages.mockRejectedValueOnce(new Error('second'))
+    await act(async () => {
+      await result.current.retryLoad?.()
+    })
+    expect(result.current.error?.message).toContain('second')
+    expect(result.current.retryingLoad).toBe(false)
+  })
+
+  test('对话列表读取失败：retryLoad 重新读列表，再失败也会继续报错', async () => {
+    mockListGeneralSessions.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.error?.op).toBe('list'))
+
+    mockListGeneralSessions.mockRejectedValueOnce(new Error('still offline'))
+    await act(async () => {
+      await result.current.retryLoad?.()
+    })
+    expect(result.current.error?.message).toContain('still offline')
+
+    mockListGeneralSessions.mockResolvedValueOnce([fakeSession({ id: 10 })])
+    await act(async () => {
+      await result.current.retryLoad?.()
+    })
+    expect(result.current.sessions.map((s) => s.id)).toEqual([10])
+    expect(result.current.error).toBeNull()
+  })
+
+  test('加载更早消息失败：retryLoad 重新加载那一页', async () => {
+    mockListGeneralSessions.mockResolvedValue([fakeSession({ id: 10 })])
+    mockListMessages
+      .mockResolvedValueOnce(
+        Array.from({ length: INITIAL_MESSAGE_WINDOW }, (_, idx) => fakeMessage(idx + 51, 10))
+      )
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([fakeMessage(50, 10)])
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    let loaded: boolean | undefined
+    await act(async () => {
+      loaded = await result.current.loadOlderMessages?.()
+    })
+    expect(loaded).toBe(false)
+    expect(result.current.error?.op).toBe('older')
+    await act(async () => {
+      await result.current.retryLoad?.()
+    })
+    expect(result.current.messages[0]?.id).toBe(50)
+    expect(result.current.error).toBeNull()
+  })
+
+  test('重新加载途中切到别的对话：结果不会落到新对话上，新对话也能自己重新加载', async () => {
+    mockListGeneralSessions.mockResolvedValue([fakeSession({ id: 10 }), fakeSession({ id: 20 })])
+    mockListMessages.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(2))
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    let resolveRetry!: (rows: ChatMessage[]) => void
+    mockListMessages.mockImplementationOnce(
+      () => new Promise<ChatMessage[]>((resolve) => (resolveRetry = resolve))
+    )
+    let retry!: Promise<unknown> | undefined
+    act(() => {
+      retry = result.current.retryLoad?.()
+    })
+    expect(result.current.retryingLoad).toBe(true)
+    mockListMessages.mockResolvedValueOnce([fakeMessage(1, 20)])
+    await act(async () => {
+      await result.current.selectSession(20)
+    })
+    expect(result.current.retryingLoad).toBe(false)
+    await act(async () => {
+      resolveRetry([fakeMessage(9, 10)])
+      await retry
+    })
+    expect(result.current.messagesSessionId).toBe(20)
+    expect(result.current.messages.map((m) => m.id)).toEqual([1])
   })
 })
 

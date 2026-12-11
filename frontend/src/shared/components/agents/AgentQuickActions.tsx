@@ -7,7 +7,15 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ThreadPrimitive } from '@assistant-ui/react'
-import { FileText, ListChecks, PenLine, Reply, Search, type LucideIcon } from 'lucide-react'
+import {
+  FileText,
+  Languages,
+  ListChecks,
+  PenLine,
+  Reply,
+  Search,
+  type LucideIcon
+} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { useChatComposerControls } from '@shared/assistant/components/composerControlsContext'
@@ -28,10 +36,23 @@ const CATEGORIES: readonly Category[] = [
   { key: 'write', icon: PenLine, options: ['meeting', 'report', 'intro'] }
 ]
 
+/** 围绕已带上的那封邮件。文案在 chat.quickActions.*，提问是同名的 `*Prompt`。 */
+const EMAIL_ACTIONS: ReadonlyArray<{ key: string; icon: LucideIcon }> = [
+  { key: 'summarize', icon: FileText },
+  { key: 'draft', icon: Reply },
+  { key: 'extract', icon: ListChecks },
+  { key: 'translate', icon: Languages }
+]
+
 const chipClass =
   'inline-flex h-auto items-center gap-1.5 whitespace-nowrap rounded-full border border-ink-border-soft px-3.5 py-1.5 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3'
 
-export function AgentQuickActions(): React.JSX.Element {
+export function AgentQuickActions({
+  variant
+}: {
+  /** 'email' = 对话带着一封邮件。省略 = 通用的五类。 */
+  variant?: 'email'
+}): React.JSX.Element {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState<string | null>(null)
   const active = CATEGORIES.find((c) => c.key === expanded) ?? null
@@ -39,6 +60,27 @@ export function AgentQuickActions(): React.JSX.Element {
   // honour the same sendDisabled fence (approval decide → server resume holds the session lease).
   const controls = useChatComposerControls()
   const sendDisabled = controls?.sendDisabled === true
+
+  if (variant === 'email') {
+    return (
+      <div className="scrollbar-none w-full overflow-x-auto">
+        <div className="mx-auto flex w-max items-center gap-2">
+          {EMAIL_ACTIONS.map(({ key, icon: Icon }) => (
+            <ThreadPrimitive.Suggestion
+              key={key}
+              prompt={t(`chat.quickActions.${key}Prompt`)}
+              autoSend
+              disabled={sendDisabled}
+              className={cn(chipClass, sendDisabled && 'cursor-not-allowed opacity-50')}
+            >
+              <Icon size={14} strokeWidth={1.75} className="text-coral" />
+              {t(`chat.quickActions.${key}`)}
+            </ThreadPrimitive.Suggestion>
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex w-full flex-col gap-2">

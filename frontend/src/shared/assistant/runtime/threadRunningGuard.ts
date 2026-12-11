@@ -93,7 +93,8 @@ export function threadMessagesAwaitApproval(messages: readonly ThreadMessage[]):
 export function makeSessionSettledHandler(opts: {
   runningRef: { current: boolean }
   activeSessionId: number | null
-  reload: () => Promise<void>
+  /** Resolves true only when the rows landed on the conversation still being shown. */
+  reload: () => Promise<boolean>
   onReloaded: () => void
 }): (payload: { sessionId: number }) => void {
   return (payload) => {
@@ -103,6 +104,8 @@ export function makeSessionSettledHandler(opts: {
     // in-flight POST → gateway onFinish isAborted → persistTurn skipped → the turn is LOST. The
     // renderer stream finishes + persists on its own; this refresh would be redundant anyway.
     if (opts.runningRef.current) return
-    void opts.reload().then(opts.onReloaded)
+    void opts.reload().then((landed) => {
+      if (landed) opts.onReloaded()
+    })
   }
 }

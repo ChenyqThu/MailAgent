@@ -84,6 +84,10 @@
   "agentView": {
     "welcome": "How can I help you?",
     "emptyHint": "Ask anything, or @-mention an email to bring it into context",
+    "emailWelcome": {
+      "title": "What should the AI do with this email?",
+      "hint": "This email is already attached. Just ask."
+    },
     "thinking": "Thinking",
     "connecting": "Connecting",
     "timing": {
@@ -95,7 +99,7 @@
     },
     "scrollToBottom": "Scroll to bottom",
     "composer": {
-      "placeholder": "Message MailAgent... (@ to mention an email, / for commands)"
+      "placeholder": "Message MailAgent (@ to mention an email, matter or agent; / for shortcuts)"
     },
     "mention": {
       "loading": "Searching…",
@@ -136,7 +140,9 @@
     "collapseSidebar": "Collapse chat list",
     "expandSidebar": "Expand chat list",
     "historyTitle": "Chats",
-    "emptyHistory": "No conversations yet",
+    "emptyHistory": "No chats yet",
+    "emptyActiveHistory": "No active chats",
+    "viewArchived": "View archived",
     "historyLoadFailed": "Couldn't load your chats",
     "messagesLoadFailed": "Couldn't load this chat",
     "fromFeishu": "From Feishu",

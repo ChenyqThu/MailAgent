@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 //
 // living-bot-avatar WP5 — 集成冒烟：两个真实 assistant 消息包装层（邮件面 message.tsx +
-// agent 面 AgentMessage.tsx）都把 TurnPresence 挂在内容上方（回合进行中头像在场），以及
-// AiChatPanel 面板头的 AssistantPanelBotAvatar working 两态。
+// agent 面 AgentMessage.tsx）都把 TurnPresence 挂在内容上方（回合进行中头像在场）。
 //
 // 重依赖（A2UI 工具卡注册表 / action bar / followups / MessageTiming / lightbox）全部 mock 成
 // 惰性空实现 —— 冒烟的对象是「包装层 → TurnPresence 的接线」，不是那些兄弟组件本身；
@@ -42,7 +41,6 @@ import {
   AgentAssistantMessage,
   AgentUserMessage
 } from '@shared/components/agents/AgentMessage'
-import { AssistantPanelBotAvatar } from '@shared/assistant/components/TurnPresence'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -166,14 +164,5 @@ describe('集成冒烟 — AgentMessage.tsx（agent 面全宽排版）', () => {
     )
     await waitFor(() => expect(screen.getByText('agent answer')).toBeTruthy())
     expect(screen.queryByTestId('turn-presence')).toBeNull()
-  })
-})
-
-describe('集成冒烟 — AssistantPanelBotAvatar（AiChatPanel 面板头）', () => {
-  test('无后台 run → idle 微动；有后台 run → working', () => {
-    const view = render(<AssistantPanelBotAvatar working={false} />)
-    expect(screen.getByTestId('panel-bot-avatar').dataset.botState).toBe('idle')
-    view.rerender(<AssistantPanelBotAvatar working={true} />)
-    expect(screen.getByTestId('panel-bot-avatar').dataset.botState).toBe('working')
   })
 })

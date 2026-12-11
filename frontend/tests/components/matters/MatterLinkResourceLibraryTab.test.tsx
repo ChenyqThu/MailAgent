@@ -144,8 +144,9 @@ describe('第四 tab「资料库」—— 检索面', () => {
     await waitFor(() => expect(librarySearch).toHaveBeenCalledTimes(1))
     expect(librarySearch.mock.calls[0][0]).toBe('定价')
     expect(await screen.findByText('定价.md')).toBeTruthy()
-    // 副行是「虚拟路径 · 大小」一整串，用子串判而不是全等。
-    expect(screen.getByText(/my-docs\/产品\/定价\.md/)).toBeTruthy()
+    // 副行是「给人看的路径 · 大小」一整串，用子串判而不是全等。
+    expect(screen.getByText(/我的文档 \/ 产品 \/ 定价\.md/)).toBeTruthy()
+    expect(screen.queryByText(/my-docs/)).toBeNull()
   })
 
   test('空 query 不发请求（服务端 q 必填，空串是 422 不是空结果），也不谎称库里没文件', async () => {

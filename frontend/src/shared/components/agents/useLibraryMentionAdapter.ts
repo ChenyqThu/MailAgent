@@ -22,6 +22,7 @@ import type { Unstable_TriggerItem } from '@assistant-ui/react'
 import { createLibraryApi } from '@shared/api/library'
 import type { LibrarySearchResponse } from '@shared/api/types/library'
 import type { ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
+import { displayPath } from '@shared/components/library/fileMeta'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import type { LibraryMentionRef } from '@shared/lib/mention-context'
 
@@ -84,7 +85,7 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
               id,
               type: 'library',
               label: hit.filename || hit.path,
-              description: hit.path,
+              description: displayPath(hit.path, t),
               metadata: { icon: 'library', fileId: hit.id }
             })
           }
@@ -100,7 +101,7 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
           if (seq === seqRef.current) setLoading(false)
         })
     },
-    [libraryApi]
+    [libraryApi, t]
   )
 
   const adapter = useMemo<TriggerAdapter>(

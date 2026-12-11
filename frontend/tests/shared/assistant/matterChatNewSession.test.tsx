@@ -30,9 +30,8 @@ const { chat, listSessionsForMatter, mailApi } = vi.hoisted(() => ({
     newSession: vi.fn(),
     selectSession: vi.fn(async () => {}),
     adoptSession: vi.fn(),
-    deleteSession: vi.fn(),
     refreshSessions: vi.fn(async () => {}),
-    reloadActiveSession: vi.fn(async () => {})
+    reloadActiveSession: vi.fn(async () => true)
   } as unknown as UseGeneralChatReturn,
   listSessionsForMatter: vi.fn(),
   mailApi: {
@@ -253,7 +252,9 @@ describe('标签 ↔ dock 会话绑定（FAB 递来的请求）', () => {
     // 不是按绑定发起的选择 → 不归回落管
     setChatState({ activeSessionId: 5 })
     rerender()
-    expect(mailApi.chat.getSession).not.toHaveBeenCalled()
+    await waitFor(() => expect(mailApi.chat.getSession).toHaveBeenCalledWith(5))
+    await act(async () => {})
+    expect(chat.newSession).not.toHaveBeenCalled()
 
     act(() => useAIChatPanel.getState().requestTabSession(5))
     await waitFor(() => expect(chat.selectSession).toHaveBeenCalledWith(5))

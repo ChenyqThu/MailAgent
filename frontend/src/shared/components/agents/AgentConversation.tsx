@@ -15,15 +15,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Mail, Settings } from 'lucide-react'
 
-import type {
-  ChatBackendKind,
-  ChatSession,
-  ReportAgentConfig,
-  SearchHit
-} from '@shared/api/types'
+import type { ChatBackendKind, ChatSession, ReportAgentConfig, SearchHit } from '@shared/api/types'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -64,6 +62,7 @@ import { type ChatComposerControls } from '@shared/assistant/components/composer
 import { useAgentContextSnapshot } from '@shared/assistant/context/useAgentContextSnapshot'
 import type { CapabilityContext, ContextScope } from '@shared/assistant/context/contextSnapshot'
 import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
+import { createScrollKeeper } from '@shared/assistant/scrollAnchor'
 import {
   ChatPromptDispatcher,
   type ChatPromptRequest
@@ -84,8 +83,14 @@ import { notifyTabChatActivity } from '@shared/state/tab-workspace-bridge'
 import { AgentThread } from './AgentThread'
 import { resolveConversationContextSource, seededEmailIdOf } from './conversationContextSource'
 import { createEnsureSession } from './ensureSession'
+import { titleOf } from './sessionTitle'
 import { AgentQuickActions } from './AgentQuickActions'
 import { AgentRecordConversation } from './AgentRecordView'
+import {
+  ConversationErrorNotice,
+  ConversationLoadFailed,
+  EngineUnavailable
+} from './ConversationNotices'
 import {
   SessionInspectorBridge,
   type SessionInspectorBridgeProps
@@ -129,6 +134,12 @@ function AgentSwitchPlaceholder(): React.JSX.Element {
   )
 }
 
+/** 按 id 直取会话行的那次查询。 */
+export type SessionLookup = Pick<
+  UseQueryResult<ChatSession | null>,
+  'data' | 'error' | 'isError' | 'isFetching' | 'refetch'
+>
+
 export interface AgentConversationProps {
   chat: UseGeneralChatReturn
   /** The active session's unified-history item (anchor_type / email_id / backend_kind), or null for a
@@ -165,6 +176,10 @@ export interface AgentConversationProps {
    *  事项对话 / 团队宿主不传 → 字节级现状）。桥必须挂在 runtime provider 里面，故由本组件
    *  代为挂载，形状见 ComposerDraftBridge。 */
   composerDraft?: ComposerDraftBridgeProps
+  /** 输入框里 `/new` 的落点：开一段新对话。不传 → 没有这条命令。 */
+  onNewChat?: () => void
+  /** activeItem 还没有时宿主在查的那一行：没查到或已删除时正文如实说明。不传 → 一直显示骨架屏。 */
+  itemLookup?: SessionLookup
 }
 
 /** P4b — 团队会话的身份描述（宿主 = team/TeamChatHost 组装；本组件只消费）。 */
@@ -185,7 +200,9 @@ export function AgentConversation({
   initialMatterTarget,
   denseControls,
   agentIdentity,
-  composerDraft
+  composerDraft,
+  onNewChat,
+  itemLookup
 }: AgentConversationProps): React.JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -553,7 +570,7 @@ export function AgentConversation({
   // ── matter binding (chip / 检索范围 / 缺口卡 / 写入回执 surface) ─────────────────────────────
   // 0812：事项对话没有第二套 UI —— 这里只是往同一个 thread 上挂事项那几件事。
   const chatIsEmptyForMatter = chat.activeSessionId === null && chat.messages.length === 0
-  // 0813 #6 —— 「事项对话 / 立即跟进」每点一次自增；传给 binding 作「新的用户动作」的标记
+  // 0813 #6 —— 「事项对话 / 在对话中跟进」每点一次自增；传给 binding 作「新的用户动作」的标记
   // （显式覆盖此前对这件事 chip 的手动移除，见 useMatterConversation 的 seedEpoch）。
   const matterSeedEpoch = useAIChatPanel((s) => s.matterConversationEpoch)
   const matter = useMatterConversation({
@@ -661,11 +678,23 @@ export function AgentConversation({
   // ── harness-chat lane A (07-15) — session-switch persistence awareness ──────
   // refreshNonce re-keys the runtime after an out-of-band settle (island resume / detached run) so
   // the reloaded rows actually re-seed the thread (starts at 0 → byte-identical key until the first
-  // settle; mirrors AiChatPanel's islandRefreshNonce).
+  // settle).
   const [refreshNonce, setRefreshNonce] = useState(0)
   const aiSdkRunningRef = useRef(false)
   const [aiSdkRunning, setAiSdkRunning] = useState(false)
   const chatReloadActiveSession = chat.reloadActiveSession
+  // 换对话就换一个：上一段对话记下的阅读位置不能用到新对话上。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const scrollKeeper = useMemo(() => createScrollKeeper(), [chat.navEpoch])
+  // 更早的消息已经读到、还没显示出来的那段对话（读取途中开始了新一轮，见 showReloaded）。
+  const [olderUnseenEpoch, setOlderUnseenEpoch] = useState<number | null>(null)
+  /** 重新灌入刚读到的消息。一轮正在进行时重挂会中断它，这一轮的回复就丢了，所以返回 false 不动。 */
+  const showReloaded = useCallback((): boolean => {
+    if (aiSdkRunningRef.current) return false
+    setOlderUnseenEpoch(null)
+    setRefreshNonce((n) => n + 1)
+    return true
+  }, [])
   const chatRefreshGeneralSessions = chat.refreshSessions
   // 0813 轮 4（自动触发的对话不生成标题）—— 自动标题的唯一入口，从 handleTurnComplete 抽出：
   // ① AgentThread 的 running→idle 边沿（附着流正常收尾）仍是主触发；②③ 下面两条 settle 路
@@ -707,7 +736,7 @@ export function AgentConversation({
   )
   // Island/server-resume settles ('chat:session-updated') — this MANUAL surface never subscribed
   // before (research gap): an island-approved HITL turn resumed server-side left the open modal
-  // stale. Same guard decision as AiChatPanel (skip other sessions / skip mid-stream).
+  // stale. Other sessions and mid-stream settles are skipped.
   useEffect(() => {
     if (!useAiSdkRuntime) return undefined
     const dispose = mailApi.chat.onSessionUpdated?.(
@@ -716,7 +745,7 @@ export function AgentConversation({
         activeSessionId: chatActiveSessionId,
         reload: chatReloadActiveSession,
         onReloaded: () => {
-          setRefreshNonce((n) => n + 1)
+          showReloaded()
           // 轮 4 —— 服务端 resume 收尾没有客户端 running→idle 边沿；在这里补进标题路径。
           // headless agent 记录（origin='agent'）按现状不动：它们建行即有标题，且不属于
           // 「用户可见的对话要有标题」这条边界（见任务裁决）。
@@ -730,6 +759,7 @@ export function AgentConversation({
     mailApi,
     chatActiveSessionId,
     chatReloadActiveSession,
+    showReloaded,
     isAgentRecord,
     maybeAutoTitle
   ])
@@ -741,7 +771,7 @@ export function AgentConversation({
     refreshNonce,
     localRunning: aiSdkRunning,
     onSettled: () => {
-      void chatReloadActiveSession().then(() => setRefreshNonce((n) => n + 1))
+      void chatReloadActiveSession().then((landed) => landed && showReloaded())
       // 轮 4 —— detached 收尾（后台跑完的 run）同样没有客户端边沿，补进标题路径（同上）。
       if (chatActiveSessionId != null && !isAgentRecord) maybeAutoTitle(chatActiveSessionId)
     },
@@ -751,8 +781,6 @@ export function AgentConversation({
   })
 
   // ── 排队输入（task 09-03 Lane A）─────────────────────────────────────────────
-  // 0902 那一批只把排队接在 AiChatPanel（弹出窗）上，而 dock / 浮窗 / 标签 / 事项对话走的都是
-  // 本组件 —— 于是 owner 日常那条链路上「运行中根本发不出消息」。判据与 AiChatPanel 同源：
   // 会话里有一轮在跑（前台或后台）、或有一件待决审批时，这一轮说的话进队列而不是直接发。
   const queuedInputEnabled = useChatQueuedInputEnabled()
   const { approvalPendingExists, queuedRows, queueModeActive, onEnqueueQueuedInput } =
@@ -764,6 +792,7 @@ export function AgentConversation({
       backgroundActive
     })
 
+  const sessionTitle = activeItem === null ? null : titleOf(activeItem, t)
   const composerControls = useMemo<ChatComposerControls>(
     () => ({
       effort: effort.control,
@@ -775,6 +804,8 @@ export function AgentConversation({
       queuedInputEnabled,
       queueModeActive,
       onEnqueueQueuedInput,
+      onNewChat,
+      sessionTitle,
       mentions,
       onAddMention,
       onRemoveMention,
@@ -806,6 +837,8 @@ export function AgentConversation({
       queuedInputEnabled,
       queueModeActive,
       onEnqueueQueuedInput,
+      onNewChat,
+      sessionTitle,
       mentions,
       onAddMention,
       onRemoveMention,
@@ -871,6 +904,27 @@ export function AgentConversation({
     attachmentScopeRef.current = runtimeKey
     setAttachments([])
   }, [runtimeKey])
+  // 本地跑完的一轮只在线程里，不在 chat.messages 里。重新灌入之前要先把它读回来，否则最新那几条
+  // 会从界面上消失。
+  const turnSinceSeedRef = useRef(false)
+  useEffect(() => {
+    turnSinceSeedRef.current = false
+  }, [runtimeKey])
+  useEffect(() => {
+    if (aiSdkRunning) turnSinceSeedRef.current = true
+  }, [aiSdkRunning])
+  // 重新灌入会重建输入框，没发出去的文字要接回来。宿主自己管草稿（composerDraft）时用宿主的。
+  const ownDraftRef = useRef({ navEpoch: chat.navEpoch, text: '' })
+  const ownDraft = useMemo<ComposerDraftBridgeProps>(
+    () => ({
+      restore: () =>
+        ownDraftRef.current.navEpoch === navEpochRef.current ? ownDraftRef.current.text : '',
+      onChange: (text) => {
+        ownDraftRef.current = { navEpoch: navEpochRef.current, text }
+      }
+    }),
+    []
+  )
 
   // B3 (07-15, 无灵动岛方案优先) — the actionable in-panel approval card for a reloaded MANUAL
   // session whose paused approval is still live in the gateway stash. Rides AgentThread's
@@ -886,7 +940,7 @@ export function AgentConversation({
         pausedMarkerJson={pausedMarkerJson}
         refreshKey={refreshNonce}
         onDecided={() => {
-          void chatReloadActiveSession().then(() => setRefreshNonce((n) => n + 1))
+          void chatReloadActiveSession().then((landed) => landed && showReloaded())
         }}
         onDecideBusyChange={onDecideBusyChange}
       />
@@ -909,28 +963,63 @@ export function AgentConversation({
   // task 09-03 —— 排队中的追问排在这一槽的最末：它们是用户接下来要说的话，按等待中的用户气泡
   // 呈现，所以排在「在跑那一轮」的卡与在场行之后。
   const loadOlderFn = chat.loadOlderMessages
+  const olderUnseen = olderUnseenEpoch === chat.navEpoch
+  /** 读到更早的消息（`read`）之后把它们显示出来，停在刚才读到的位置。 */
+  const showOlder = async (read: () => Promise<boolean>): Promise<void> => {
+    const epoch = chat.navEpoch
+    // 只读历史的视口在消息一落地时就重挂，所以要在读取之前记位置。
+    scrollKeeper.arm()
+    const landed =
+      (await read()) && (!turnSinceSeedRef.current || (await chatReloadActiveSession()))
+    if (landed && showReloaded()) return
+    scrollKeeper.disarm()
+    if (landed) setOlderUnseenEpoch(epoch)
+  }
+  const loadOlderButton = (
+    <button
+      type="button"
+      data-testid="chat-load-older"
+      disabled={chat.loadingOlderMessages === true || aiSdkRunning}
+      onClick={() => {
+        void showOlder(olderUnseen || loadOlderFn === undefined ? async () => true : loadOlderFn)
+      }}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-3 py-1',
+        'text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+        'disabled:cursor-not-allowed disabled:opacity-50'
+      )}
+    >
+      {chat.loadingOlderMessages === true
+        ? t('chat.pagination.loadingOlder')
+        : t('chat.pagination.loadOlder')}
+    </button>
+  )
   const loadOlderBar =
-    chat.hasOlderMessages === true && typeof loadOlderFn === 'function' ? (
+    (chat.hasOlderMessages === true && loadOlderFn !== undefined) || olderUnseen ? (
       <div className="mx-auto mb-3 flex w-full max-w-[var(--thread-max-width)] justify-center">
-        <button
-          type="button"
-          data-testid="chat-load-older"
-          disabled={chat.loadingOlderMessages === true || aiSdkRunning}
-          onClick={() => {
-            void loadOlderFn().then(() => setRefreshNonce((n) => n + 1))
-          }}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-3 py-1',
-            'text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
-            'disabled:cursor-not-allowed disabled:opacity-50'
-          )}
-        >
-          {chat.loadingOlderMessages === true
-            ? t('chat.pagination.loadingOlder')
-            : t('chat.pagination.loadOlder')}
-        </button>
+        {aiSdkRunning ? (
+          <HoverTip text={t('chat.pagination.loadOlderBusy')} side="bottom">
+            {loadOlderButton}
+          </HoverTip>
+        ) : (
+          loadOlderButton
+        )}
       </div>
     ) : undefined
+
+  // ── 读取失败与引擎没连上 ─────────────────────────────────────────────────────
+  const loadError = chat.error
+  const retryLoadFn = chat.retryLoad
+  const onRetryLoad = (): void => {
+    if (retryLoadFn === undefined) return
+    // select 失败时正文还没挂上，读到之后会自己显示。
+    if (loadError?.op === 'older' || loadError?.op === 'reload') void showOlder(retryLoadFn)
+    else void retryLoadFn()
+  }
+  const loadFailed = loadError?.code === 'E_LOAD' && !reloadMessagesReady
+  const gatewayDown = !isLegacySession && !gatewayLive
+  const gatewayDownEmpty =
+    gatewayDown && !metadataPending && reloadMessagesReady && chat.messages.length === 0
 
   const pendingSlotContent = (
     <>
@@ -1007,6 +1096,12 @@ export function AgentConversation({
       </>
     ) : null
 
+  // 带着一封邮件的空对话：欢迎语和快捷提问都围绕它。移除那枚 chip 就回到通用的一套。
+  const emailWelcome =
+    emailContext !== null && matterAnchor === null && agentIdentity === undefined
+      ? { title: t('agentView.emailWelcome.title'), hint: t('agentView.emailWelcome.hint') }
+      : undefined
+
   // 0812 —— 外部入口（邮件工具栏「创建事项」）递进来的指令。三道门：
   //   ① 空会话才发（否则指令会落进一场无关的对话里；下面的 effect 负责先 newSession）；
   //   ② 指令声明了要带哪封邮件时，等那枚 chip 就位（不然就是一条指着空气的指令）；
@@ -1035,7 +1130,7 @@ export function AgentConversation({
     setRemovedEmailContextId((cur) => (cur === pendingPromptEmailId ? null : cur))
     // nonce 入 deps：同一封邮件连点两次也各算一次新动作。
   }, [pendingPromptEmailId, pendingPromptNonce])
-  // 0813 dogfood 轮 3 #6 —— 事项种子在场（「立即跟进」带着指令唤出）时**等这件事的锚点就位**。
+  // 0813 dogfood 轮 3 #6 —— 事项种子在场（「在对话中跟进」带着指令唤出）时**等这件事的锚点就位**。
   //
   // 🔴 不是保险起见：懒建会话（onEnsureSession）读的就是 `matterAnchorRef`，而 chip 是**下一帧**
   // 才 seed 的（binding 的 effect 长在 AgentConversation 上，排在 ChatPromptDispatcher 这个子
@@ -1126,21 +1221,19 @@ export function AgentConversation({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {chat.error && (
-        <div className="mx-3 my-2 flex items-start gap-2 rounded-md border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-fail">
-          <span className="flex-1">{t('chat.error.upstream')}</span>
-          <button
-            type="button"
-            onClick={chat.clearError}
-            className="font-mono text-meta text-ink-fg-2 hover:text-ink-fg-1"
-            aria-label="dismiss"
-          >
-            ×
-          </button>
-        </div>
+      {loadError && !loadFailed && (
+        <ConversationErrorNotice
+          error={loadError}
+          retrying={chat.retryingLoad === true}
+          disabledReason={
+            aiSdkRunning && loadError.op !== 'list' ? t('chat.pagination.loadOlderBusy') : undefined
+          }
+          onRetry={onRetryLoad}
+          onDismiss={chat.clearError}
+        />
       )}
       {/* D7 — gateway unreachable: error notice + retry; the session below stays readable. */}
-      {!isLegacySession && !gatewayLive && (
+      {gatewayDown && !gatewayDownEmpty && (
         <div
           data-gateway-error-notice
           className="mx-3 my-2 flex items-start gap-2 rounded-md border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-fail"
@@ -1178,7 +1271,24 @@ export function AgentConversation({
       )}
 
       <ChatComposerControlsProvider value={composerControls}>
-        {metadataPending ? (
+        {loadFailed ? (
+          <ConversationLoadFailed
+            error={loadError}
+            retrying={chat.retryingLoad === true}
+            onRetry={onRetryLoad}
+          />
+        ) : metadataPending && itemLookup?.data === null ? (
+          <EmptyState fill title={t('chat.tabs.missing')} />
+        ) : metadataPending && itemLookup?.isError === true ? (
+          <QueryErrorState
+            fill
+            title={t('agentView.messagesLoadFailed')}
+            error={itemLookup.error}
+            retryLabel={t('common.reload')}
+            retrying={itemLookup.isFetching}
+            onRetry={() => void itemLookup.refetch()}
+          />
+        ) : metadataPending ? (
           // An existing session whose backend_kind isn't known yet (unified list still loading) — defer
           // the runtime mount so we never misroute it (would persist a turn to the wrong kind).
           <AgentSwitchPlaceholder />
@@ -1200,7 +1310,12 @@ export function AgentConversation({
                 persistedRows={chat.messages}
                 sessionId={chat.activeSessionId}
               />
-              <AgentThread readOnly welcomeAlign={welcomeAlign} headerSlot={loadOlderBar} />
+              <AgentThread
+                readOnly
+                welcomeAlign={welcomeAlign}
+                headerSlot={loadOlderBar}
+                scrollKeeper={scrollKeeper}
+              />
             </AiSdkRuntimeProvider>
           )
         ) : /* `!= null` not truthy: '' (same-origin web proxy) is a valid base. */
@@ -1215,7 +1330,7 @@ export function AgentConversation({
               // NOT bump on the first-send adoptSession, so a fresh chat getting its id mid-stream
               // never remounts. 07-15 — `:rN` suffix only after an out-of-band settle reload
               // (refreshNonce starts at 0 → byte-identical key until the first settle) so the
-              // provider remounts re-seeded with the reloaded messages (AiChatPanel 同款).
+              // provider remounts re-seeded with the reloaded messages.
               // (Expression extracted to runtimeKey above — the #61 panel-attachment reset must
               // track the SAME identity.)
               key={runtimeKey}
@@ -1245,21 +1360,22 @@ export function AgentConversation({
               {/* 0812 —— 外部指令派发（渲染 null；住在 provider 里才拿得到 thread）。 */}
               <ChatPromptDispatcher request={promptRequest} onDispatched={onPromptDispatched} />
               {/* 09-02 —— 标签草稿快照桥（渲染 null；同样要 thread 上下文）。 */}
-              {composerDraft !== undefined && <ComposerDraftBridge {...composerDraft} />}
+              <ComposerDraftBridge {...(composerDraft ?? ownDraft)} />
               {/* 0812 —— 事项写入回执 + 撤销的 surface。没有它，matter 写入卡会 fall through 成
                   通用 ToolTraceCard（回执与撤销当场消失）。非事项对话 surface=null → 现状不变。 */}
               <MatterChatSurfaceContext.Provider value={matter.surface}>
                 <AgentThread
-                  quickActions={<AgentQuickActions />}
+                  quickActions={<AgentQuickActions variant={emailWelcome ? 'email' : undefined} />}
                   onTurnComplete={handleTurnComplete}
                   welcomeAlign={welcomeAlign}
                   contextChip={contextChips}
                   pendingSlot={pendingSlotContent}
                   runStatusSlot={runStatusSlot}
                   headerSlot={loadOlderBar}
+                  scrollKeeper={scrollKeeper}
                   // P4b —— 团队会话的空态（Logo + 名字 + 排程一句话）；其余宿主（含事项对话）
                   // 走通用 welcome。
-                  welcomeOverride={agentIdentity?.welcome ?? undefined}
+                  welcomeOverride={agentIdentity?.welcome ?? emailWelcome}
                 />
               </MatterChatSurfaceContext.Provider>
             </AiSdkRuntimeProvider>
@@ -1278,13 +1394,21 @@ export function AgentConversation({
               persistedRows={chat.messages}
               sessionId={chat.activeSessionId}
             />
-            <AgentThread readOnly welcomeAlign={welcomeAlign} headerSlot={loadOlderBar} />
+            <AgentThread
+              readOnly
+              welcomeAlign={welcomeAlign}
+              headerSlot={loadOlderBar}
+              scrollKeeper={scrollKeeper}
+            />
           </AiSdkRuntimeProvider>
         ) : !reloadMessagesReady ? (
           <AgentSwitchPlaceholder />
         ) : (
-          // D7 — gateway down, nothing to show: the error notice above carries the state.
-          <div className="flex flex-1 items-center justify-center" />
+          // D7 — gateway down, nothing to show.
+          <EngineUnavailable
+            onRetry={gatewayDegraded ? () => void healthQ.refetch() : undefined}
+            retrying={healthQ.isFetching}
+          />
         )}
       </ChatComposerControlsProvider>
     </div>

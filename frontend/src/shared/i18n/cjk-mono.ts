@@ -7,7 +7,7 @@
 // `text-micro` / `text-meta` — the 11/12px mono floor is English-only by
 // design. The existing ESLint rule (`no-cjk-in-mono-size`) catches CJK
 // in JSX source literals but cannot inspect the runtime value of an
-// i18n key. So a Chinese `t('chat.context.aiFields')` rendering inside a
+// i18n key. So a Chinese `t('chat.title')` rendering inside a
 // `text-micro` chip slips past lint at build time.
 //
 // The fix is a runtime swap: when the active locale is CJK (`zh*` /

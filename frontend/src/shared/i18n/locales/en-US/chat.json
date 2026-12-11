@@ -4,11 +4,6 @@
     "tabAI": "AI",
     "tabThread": "Thread",
     "tabSync": "Sync",
-    "newChat": "New chat",
-    "newChatHint": "Reset the current thread · next send opens a fresh session",
-    "history": "History",
-    "historyHint": "Toggle session history · ⇧⌥H",
-    "closePanel": "Hide panel · ⌘L",
     "tabs": {
       "newChat": "New chat",
       "missing": "This conversation no longer exists"
@@ -26,6 +21,7 @@
       "modeFloating": "Floating",
       "modeSidebar": "Sidebar",
       "modeFullscreen": "Fullscreen",
+      "modePopout": "Open in a separate window",
       "collapse": "Collapse to button",
       "history": "Chat history",
       "removeContext": "Remove email context",
@@ -38,49 +34,15 @@
       "reset": "Reset panel"
     },
     "popout": {
-      "button": "Open in window · ⇧⌥W",
-      "close": "Close window"
+      "mainWindowOnly": "Open this from the main window"
     },
     "sidebar": {
-      "title": "History",
-      "recentTitle": "{agent} · Recent",
-      "notShared": "The two agents don't share history",
-      "empty": "No previous sessions · send the first message to start one",
-      "newSession": "New chat",
-      "close": "Close sidebar",
-      "itemAriaActive": "Current session",
-      "itemAriaSwitch": "Switch to this session",
       "messageCount": "{n, plural, =0 {0 messages} =1 {1 message} other {# messages}}",
-      "untitled": "Untitled session",
       "justNow": "just now",
       "minutesAgo": "{n}m ago",
       "hoursAgo": "{n}h ago",
       "daysAgo": "{n}d ago",
-      "delete": "Delete session",
-      "deleteConfirm": "Confirm delete · cannot be undone",
-      "deleteCancel": "Cancel",
       "unread": "Unread activity"
-    },
-    "backend": {
-      "notionAgent": "Notion Agent",
-      "retiredNotice": "Migrated to a tool · view only",
-      "customApi": "Custom Agent",
-      "selectorLabel": "Backend",
-      "agentSuffix": "· AI assistant",
-      "modelsLabel": "Models",
-      "openSettings": "Manage AI backends · Settings → AI"
-    },
-    "onboarding": {
-      "notConfigured": "{backend} not configured",
-      "hint": "Finish the {backend} setup to start a conversation here.",
-      "openSettings": "Go to Settings → AI"
-    },
-    "context": {
-      "title": "Context",
-      "emailBody": "Email body",
-      "aiFields": "AI fields × {n, number}",
-      "thread": "Thread × {n, number}",
-      "noContext": "None"
     },
     "quickActions": {
       "summarize": "Summarize",
@@ -270,6 +232,7 @@
     },
     "pagination": {
       "loadOlder": "Load earlier messages",
+      "loadOlderBusy": "Available after the reply finishes",
       "loadingOlder": "Loading…"
     },
     "agentCallCard": {
@@ -328,7 +291,7 @@
       "grantOff": "Off",
       "web": {
         "off": "Off",
-        "gated": "Domain whitelist",
+        "gated": "Allowlisted domains only",
         "open": "Open (any URL)"
       },
       "skills": "Mounted skills",
@@ -343,9 +306,9 @@
         "update": "read + create + modify"
       },
       "connectorsWarn": "New external-service access ({grants}): this agent's background runs can call the connected service without an approval card. Read access covers the WHOLE workspace; write/modify changes data on the service side.",
-      "execWarn": "Local execution on: this agent's background runs can register local exec tools (each execution still needs a whitelist rule or your approval).",
+      "execWarn": "Local execution on: this agent's background runs can register local exec tools (each execution still needs a matching auto-approve rule or your approval).",
       "webOpenWarn": "Open web access: this agent's background runs can fetch ANY URL without approval (including the risk of exfiltrating email content encoded into URLs); web_search is also approval-free.",
-      "webGatedNote": "Domain-whitelist web access: web_fetch skips approval only on domains you whitelisted; web_search runs approval-free.",
+      "webGatedNote": "Allowlisted domains only: web_fetch skips approval only on domains you allowlisted; web_search runs approval-free.",
       "factsLoading": "Reading this agent's current configuration from the server…",
       "factsError": "Cannot read this agent's current configuration ({err}) — the permission change cannot be verified, do not approve blindly.",
       "factsErrorSoft": "Cannot read this agent's current configuration ({err}); only the submitted changes are shown below.",
@@ -709,9 +672,6 @@
       "saved": "Saved to KOS",
       "saveFailed": "Save to KOS failed"
     },
-    "session": {
-      "deleteFailed": "Delete conversation failed"
-    },
     "mention": {
       "title": "Mention emails",
       "searchAria": "Search emails to mention",
@@ -733,6 +693,7 @@
       "send": "Send",
       "sending": "Sending",
       "cancel": "Cancel",
+      "stop": "Stop reply",
       "regenerate": "Regenerate",
       "plus": "Add",
       "back": "Back",
@@ -803,13 +764,19 @@
     },
     "queuedInput": {
       "queued": "Will send after the current task finishes",
-      "afterApproval": "Will deliver after approval is resolved",
+      "afterApproval": "Will send after you allow or deny",
       "claimed": "Sending…",
-      "restored": "Task interrupted · confirmation required",
+      "restored": "The last run stopped. This message hasn't been sent.",
       "edit": "Edit queued message",
+      "alreadySending": "This message is already being sent and can't be changed",
+      "takenOut": "Queued message taken out, but not placed in the input box",
       "delete": "Delete queued message",
+      "deleted": "Queued message deleted",
+      "deletedUndoHint": "Undo puts it at the end of the queue",
       "send": "Send queued message",
-      "enqueueFailed": "Could not queue message",
+      "actionFailed": "Couldn't update the queued message",
+      "enqueueFailed": "Couldn't queue the message",
+      "copyText": "Copy text",
       "dispatchedLabel": "Queued follow-ups",
       "interrupt": "Insert now",
       "interruptBlocked": "Resolve the pending approval first"
@@ -830,7 +797,7 @@
       },
       "unknownHint": "Can't read the current permission mode (backend unreachable; retries when the window is focused). Pick a mode to set it directly.",
       "bypassConfirmTitle": "Switch to bypass permissions?",
-      "bypassConfirmBody": "All actions — including real email sends, local command execution, skill installs and calendar changes — will run without a confirmation card, and this applies to all future sessions.",
+      "bypassConfirmBody": "All actions — including real email sends, local command execution, skill installs and calendar changes — will run without a confirmation card, and this applies to all future conversations.",
       "confirm": "Switch",
       "cancel": "Cancel",
       "switching": "Switching…",
@@ -858,7 +825,6 @@
       "sending": "Opening in Mail.app…",
       "edit": "Edit draft",
       "exitEdit": "Cancel edit · Esc",
-      "regenerate": "Regenerate",
       "openInWindow": "Open in window",
       "toast": {
         "sendOk": "Draft created",
@@ -1006,15 +972,15 @@
       "skillSaveFailed": "Failed to save the skill toggle"
     },
     "empty": {
-      "noEmail": "Select an email to start the conversation",
-      "noMessages": "Ask the AI to summarize, draft a reply, or extract action items",
       "noBackend": "AI backend unavailable — check Settings"
     },
     "error": {
-      "noKey": "LLM API Key not configured — set it in Settings",
-      "quota": "Upstream quota exhausted — retry later or switch backend",
-      "network": "Network error — check connection",
-      "upstream": "Upstream LLM error · retry",
+      "noKey": "The API key for your AI model is missing or invalid. Check it in Settings → Models & AI.",
+      "quota": "Your AI model hit its quota or rate limit. Wait a while, or switch models.",
+      "network": "Couldn't reach the AI model service. Check your network, then regenerate.",
+      "busy": "This chat still has a reply in progress. Wait for it to finish, then regenerate.",
+      "olderLoadFailed": "Couldn't load earlier messages",
+      "upstream": "The AI model didn't respond, so this reply didn't finish.",
       "abort": "Cancelled",
       "agentAuth": "Notion login expired — re-run notion-agent init",
       "agentRateLimit": "⚠️ Notion's anti-automation guard tripped (too many requests, not a system error). Wait ~5 min before sending again; retrying immediately only extends the wait.",
@@ -1025,11 +991,13 @@
       "quotaCooldown": "Cooldown · {seconds}s until next send"
     },
     "aiSdk": {
-      "degraded": "AI engine unavailable — the conversation is shown read-only",
+      "degraded": "Can't reach the AI engine. You can read this chat but can't send messages yet.",
+      "unavailableEmpty": "Can't reach the AI engine, so you can't start a new chat yet",
+      "notStarted": "The AI engine didn't start. Restart MailAgent, then try again",
       "retryProbe": "Retry connection",
-      "readOnlyLegacy": "This conversation ran on the retired legacy engine and is read-only. Start a new chat to continue with the AI.",
+      "readOnlyLegacy": "This chat ran on the old engine and is read-only. Start a new chat to keep talking with the AI.",
       "approvalBodyManual": "The assistant wants to run {tool} — your approval is required.",
-      "turnError": "This response was interrupted",
+      "turnError": "This reply didn't finish",
       "visionHint": "This conversation carries image attachments — if the current model does not support image input, switch to a vision-capable model and retry."
     },
     "toolCall": {
@@ -1075,12 +1043,12 @@
       "members": "Members",
       "judge": "Host",
       "opening": "Opening message",
-      "wake": "First round",
-      "wakeValue": "wakes at most {count}",
+      "wake": "Will reply",
+      "wakeValue": "{count} at most",
       "approve": "Create group",
       "created": "Created group “{title}” (#{id}).",
       "configWarning": "The group was created, but the host / response modes were NOT applied — check them in the group details.",
-      "woke": "Woke: {names}",
+      "woke": "Will reply: {names}",
       "wokeNone": "nobody"
     },
     "groupPostCard": {
@@ -1091,7 +1059,7 @@
       "userRequested": "flagged as owner-requested — not accepted server-side, still needs you",
       "approve": "Post",
       "posted": "Posted (message #{id}).",
-      "woke": "Woke: {names}",
+      "woke": "Will reply: {names}",
       "wokeNone": "nobody"
     },
     "libraryWriteCard": {

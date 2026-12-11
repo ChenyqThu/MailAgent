@@ -84,6 +84,10 @@
   "agentView": {
     "welcome": "我能帮你做什么？",
     "emptyHint": "问任何问题，或用 @ 带上一封邮件作为上下文",
+    "emailWelcome": {
+      "title": "想让 AI 帮这封邮件做什么？",
+      "hint": "已带上这封邮件，直接提问即可。"
+    },
     "thinking": "思考中",
     "connecting": "连接中",
     "timing": {
@@ -95,7 +99,7 @@
     },
     "scrollToBottom": "滚动到底部",
     "composer": {
-      "placeholder": "给 MailAgent 发消息…（@ 引用邮件，/ 命令）"
+      "placeholder": "给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）"
     },
     "mention": {
       "loading": "搜索中…",
@@ -113,10 +117,10 @@
     "slash": {
       "empty": "没有匹配的命令"
     },
-    "newSession": "新会话",
-    "share": "分享会话",
+    "newSession": "新对话",
+    "share": "分享对话",
     "shareCopied": "已复制 Markdown 对话内容",
-    "shareEmpty": "当前会话暂无消息可分享",
+    "shareEmpty": "这段对话还没有消息可分享",
     "shareFailed": "没能复制对话内容",
     "rename": "重命名",
     "delete": "删除对话",
@@ -135,8 +139,10 @@
     "more": "更多",
     "collapseSidebar": "收起对话列表",
     "expandSidebar": "展开对话列表",
-    "historyTitle": "会话",
-    "emptyHistory": "还没有会话",
+    "historyTitle": "对话",
+    "emptyHistory": "还没有对话",
+    "emptyActiveHistory": "没有进行中的对话",
+    "viewArchived": "查看已归档",
     "historyLoadFailed": "对话列表没有加载出来",
     "messagesLoadFailed": "对话内容没有加载出来",
     "fromFeishu": "来自飞书",
