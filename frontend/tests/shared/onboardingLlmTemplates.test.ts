@@ -45,4 +45,13 @@ describe('invalidCustomBaseUrlReason', () => {
   ])('rejects %s', (raw) => {
     expect(invalidCustomBaseUrlReason(raw)).not.toBeNull()
   })
+  it.each([
+    ['not a url', 'https://'],
+    ['ftp://relay.example/v1', 'http://'],
+    ['https://user:pass@relay.example/v1', '用户名和密码']
+  ])('%s：说明怎么改，不出现内部术语', (raw, expected) => {
+    const reason = invalidCustomBaseUrlReason(raw)!
+    expect(reason).toContain(expected)
+    expect(reason).not.toMatch(/userinfo|合法 URL/)
+  })
 })

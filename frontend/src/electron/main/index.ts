@@ -27,6 +27,8 @@ import { registerEmbeddedBrowser, type EmbeddedBrowserController } from './embed
 // chat-panel P4 Phase 02 — pure port resolver (config.ts only type-imports `ai`,
 // so this static import does NOT pull the heavy AI SDK chunk into the main bundle).
 import { resolveAiGatewayPort } from '../../ai-gateway/config'
+import { describeDbLocation } from './db'
+import { confirmEmptyDbStart, explainDbFallback } from './db_location_notice'
 import { detectUserState } from './onboarding/detect'
 import { registerOnboardingHandlers } from './handlers/onboarding'
 import { registerFeedbackHandlers } from './handlers/feedback'
@@ -644,6 +646,11 @@ app.whenReady().then(async () => {
     //     由 onboarding:complete 写完 .env 后再起后端 + reload 主界面。
     const state = detectUserState()
     if (state === 'configured') {
+      const defaultDbExists = describeDbLocation().defaultExists
+      if (!(await confirmEmptyDbStart())) {
+        app.quit()
+        return
+      }
       if (
         process.env.MAILAGENT_BACKEND === 'davmail' &&
         (process.env.DAVMAIL_MANAGED === 'true' || process.env.DAVMAIL_MANAGED === '1')
@@ -678,6 +685,7 @@ app.whenReady().then(async () => {
         }
       }
       createWindow()
+      if (defaultDbExists) void explainDbFallback()
     } else {
       console.log(`[startup] 用户状态=${state}, 进入 onboarding 配置向导。`)
       createWindow({ onboarding: true })

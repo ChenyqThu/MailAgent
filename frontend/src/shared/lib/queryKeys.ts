@@ -188,7 +188,8 @@ export const qk = {
     deadLetter: () => ['admin', 'deadLetter'] as const,
     systemAlerts: () => ['admin', 'systemAlerts'] as const,
     health: () => ['admin', 'health'] as const,
-    davmailHealth: () => ['admin', 'davmailHealth'] as const
+    davmailHealth: () => ['admin', 'davmailHealth'] as const,
+    dbLocation: () => ['admin', 'dbLocation'] as const
   },
 
   agentRuns: {

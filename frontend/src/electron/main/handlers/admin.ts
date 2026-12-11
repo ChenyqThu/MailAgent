@@ -1,12 +1,12 @@
 // Native-only admin IPC handlers: local SQLite path resolution and OS diagnostics zip export.
 // Health/stats/dead-letter/davmail-health/system-alerts route directly to loopback serve-api via HttpApi.admin.
 
-import { app, dialog } from 'electron'
-import { copyFileSync, rmSync } from 'fs'
+import { app, dialog, shell } from 'electron'
+import { copyFileSync, existsSync, rmSync } from 'fs'
 import { basename, dirname } from 'path'
 
 import { callCli } from '../cli_runner'
-import { resolveDbPath } from '../db'
+import { describeDbLocation, resolveDbPath } from '../db'
 import { typedIpcHandle } from '../ipc/typedHandle'
 
 const DIAGNOSTICS_TIMEOUT_MS = 180_000
@@ -79,6 +79,13 @@ export async function runExportDiagnostics(): Promise<ExportDiagnosticsResult> {
 
 export function registerAdminHandlers(): void {
   typedIpcHandle('admin:dbPath', (): string => resolveDbPath())
+  typedIpcHandle('admin:dbLocation', () => describeDbLocation())
+  typedIpcHandle('admin:revealDb', (): boolean => {
+    const path = resolveDbPath()
+    if (!existsSync(path)) return false
+    shell.showItemInFolder(path)
+    return true
+  })
   typedIpcHandle(
     'admin:exportDiagnostics',
     async (): Promise<ExportDiagnosticsResult> => runExportDiagnostics()

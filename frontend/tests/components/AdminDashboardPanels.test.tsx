@@ -10,10 +10,10 @@
 // 「最老那一档决定颜色」这条判据：3 条卡了半小时比 30 条刚进队列糟得多，只给条数
 // 看不出来。
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 
 import type { AdminStatsData, DeadLetterItem } from '../../src/shared/api/types'
 
@@ -22,6 +22,13 @@ const statsFn = vi.fn()
 const deadLetterListFn = vi.fn()
 const systemAlertsFn = vi.fn()
 const kosStatsFn = vi.fn()
+const davmailHealthFn = vi.fn()
+const navigateFn = vi.fn()
+
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigateFn
+}))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
@@ -31,7 +38,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       deadLetterList: deadLetterListFn,
       deadLetterRetry: vi.fn(),
       deadLetterDelete: vi.fn(),
-      davmailHealth: vi.fn().mockResolvedValue({ enabled: false }),
+      davmailHealth: davmailHealthFn,
       systemAlerts: systemAlertsFn
     },
     kos: { stats: kosStatsFn }
@@ -40,6 +47,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
+import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { AdminPage } from '../../src/shared/components/admin/AdminPage'
 
 await i18n.changeLanguage('zh-CN')
@@ -74,9 +82,9 @@ function deadLetterRow(id: number): DeadLetterItem {
   }
 }
 
-function renderPage(): QueryClient {
+function renderPage(props: ComponentProps<typeof AdminPage> = {}): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(createElement(QueryClientProvider, { client: qc }, createElement(AdminPage)))
+  render(createElement(QueryClientProvider, { client: qc }, createElement(AdminPage, props)))
   return qc
 }
 
@@ -104,6 +112,7 @@ function primeQueries(): void {
   })
   kosStatsFn.mockResolvedValue({ enabled: false, gate: 'flag_off' })
   deadLetterListFn.mockResolvedValue([])
+  davmailHealthFn.mockResolvedValue({ enabled: false })
 }
 
 describe('AdminPage — 派发队列 (outbox) 卡', () => {
@@ -282,5 +291,110 @@ describe('SystemHealthRow — 只放能回答「要不要动手」的量', () =>
 
     await waitFor(() => expect(screen.queryByTestId('health-kos-dead')).not.toBeNull())
     expect(screen.getByTestId('health-kos-dead').textContent).toContain('4')
+  })
+})
+
+describe('AdminPage — 健康行的格子能点到对应区块', () => {
+  const davmail = {
+    enabled: true,
+    level: 'critical',
+    last_probe_at: null,
+    imap_reachable: false,
+    smtp_reachable: true,
+    consecutive_imap_failures: 3,
+    consecutive_smtp_failures: 0,
+    token_age_days: 1,
+    token_mtime_iso: null,
+    auth_days_left: 20,
+    throttle_events_5min: 0,
+    last_oauth_error: null,
+    last_oauth_error_at: null,
+    uid_backfill_paused: false
+  }
+  const scrolled = vi.fn()
+
+  beforeEach(() => {
+    primeQueries()
+    statsFn.mockResolvedValue(stats())
+    deadLetterListFn.mockResolvedValue([deadLetterRow(1)])
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled(this.getAttribute('data-section'))
+    }
+    useDavMailReauthStore.setState({ open: false })
+  })
+
+  test('死信：先展开明细再滚动过去，焦点到标题', async () => {
+    renderPage()
+    const cell = await screen.findByRole('button', { name: '死信：1，点击处理' })
+    await screen.findByTestId('dead-letter-toggle')
+    // 没展开就滚，页面不够长，明细会落在屏幕外。
+    let expandedWhenScrolled = false
+    scrolled.mockImplementationOnce(() => {
+      expandedWhenScrolled = screen.queryByText('失败邮件 1') !== null
+    })
+    fireEvent.click(cell)
+    expect(scrolled).toHaveBeenCalledWith('deadLetter')
+    expect(expandedWhenScrolled).toBe(true)
+    expect(document.activeElement?.tagName).toBe('H2')
+    expect(document.activeElement?.textContent).toContain('死信队列')
+  })
+
+  test('没有问题的格子不是按钮', async () => {
+    statsFn.mockResolvedValue({
+      ...stats(),
+      sync_store: { ...stats().sync_store, by_status: { synced: 11, dead_letter: 0 } }
+    })
+    renderPage()
+    await waitFor(() => expect(screen.getByTestId('health-dead-letter').textContent).toContain('0'))
+    expect(screen.getByTestId('health-dead-letter').tagName).toBe('DIV')
+    expect(screen.getByTestId('health-backend').tagName).toBe('DIV')
+  })
+
+  test('DavMail：端口不通滚到卡片，登录问题直接开重新认证', async () => {
+    davmailHealthFn.mockResolvedValue(davmail)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^DavMail 邮件通道：严重/ }))
+    expect(scrolled).toHaveBeenCalledWith('davmail')
+    expect(useDavMailReauthStore.getState().open).toBe(false)
+    cleanup()
+
+    davmailHealthFn.mockResolvedValue({ ...davmail, auth_days_left: -1 })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^DavMail 邮件通道：严重/ }))
+    expect(useDavMailReauthStore.getState().open).toBe(true)
+  })
+
+  test('KOS 积压去用量看板', async () => {
+    kosStatsFn.mockResolvedValue({ enabled: true, gate: 'active', dead_count: 4 })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^KOS 需人工：4/ }))
+    expect(navigateFn).toHaveBeenCalledWith({ to: '/admin/llm' })
+  })
+
+  test('带 focus 进来：数据落定后展开并滚动一次', async () => {
+    renderPage({ focus: 'deadLetter' })
+    expect(await screen.findByText('失败邮件 1')).toBeTruthy()
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith('deadLetter'))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  })
+
+  test('说明用悬停提示显示，键盘聚焦也能看到', async () => {
+    renderPage()
+    fireEvent.focus(await screen.findByTestId('health-db-version'))
+    expect(screen.getByRole('tooltip').textContent).toBe('应为 v41')
+  })
+
+  test('状态分布显示能看懂的状态名，没见过的状态显示原值', async () => {
+    statsFn.mockResolvedValue({
+      ...stats(),
+      sync_store: {
+        ...stats().sync_store,
+        by_status: { synced: 11, fetch_failed: 2, brand_new: 1 }
+      }
+    })
+    renderPage()
+    expect(await screen.findByText('没能取到邮件内容')).toBeTruthy()
+    expect(screen.queryByText('fetch_failed')).toBeNull()
+    expect(screen.getByText('brand_new')).toBeTruthy()
   })
 })

@@ -1,22 +1,33 @@
 // Native-only admin IPC handlers contract: admin:dbPath, admin:exportDiagnostics,
 // and diagnostics zip helpers shared with handlers/feedback.ts.
 
+import { fileURLToPath } from 'url'
+
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const { mockCallCli, mockShowSaveDialog, mockIpcHandle, mockCopyFileSync, mockRmSync } = vi.hoisted(
-  () => ({
-    mockCallCli: vi.fn(),
-    mockShowSaveDialog: vi.fn(),
-    mockIpcHandle: vi.fn(),
-    mockCopyFileSync: vi.fn(),
-    mockRmSync: vi.fn()
-  })
-)
+const {
+  mockCallCli,
+  mockShowSaveDialog,
+  mockShowItemInFolder,
+  mockResolveDbPath,
+  mockIpcHandle,
+  mockCopyFileSync,
+  mockRmSync
+} = vi.hoisted(() => ({
+  mockCallCli: vi.fn(),
+  mockShowSaveDialog: vi.fn(),
+  mockShowItemInFolder: vi.fn(),
+  mockResolveDbPath: vi.fn(() => '/tmp/mailagent/sync_store.db'),
+  mockIpcHandle: vi.fn(),
+  mockCopyFileSync: vi.fn(),
+  mockRmSync: vi.fn()
+}))
 
 vi.mock('electron', () => ({
   app: { getVersion: () => '4.0.0' },
   dialog: { showSaveDialog: mockShowSaveDialog },
-  ipcMain: { handle: mockIpcHandle }
+  ipcMain: { handle: mockIpcHandle },
+  shell: { showItemInFolder: mockShowItemInFolder }
 }))
 
 vi.mock('fs', async () => {
@@ -36,7 +47,8 @@ vi.mock('../../src/electron/main/cli_runner', async () => {
 })
 
 vi.mock('../../src/electron/main/db', () => ({
-  resolveDbPath: () => '/tmp/mailagent/sync_store.db'
+  resolveDbPath: mockResolveDbPath,
+  describeDbLocation: vi.fn()
 }))
 
 import {
@@ -146,12 +158,32 @@ describe('runExportDiagnostics', () => {
 })
 
 describe('registerAdminHandlers', () => {
-  test('registers only admin:dbPath and admin:exportDiagnostics', async () => {
+  test('registers only the local admin channels', async () => {
     registerAdminHandlers()
     const channels = mockIpcHandle.mock.calls.map((c) => c[0] as string)
-    expect(channels).toEqual(['admin:dbPath', 'admin:exportDiagnostics'])
+    expect(channels).toEqual([
+      'admin:dbPath',
+      'admin:dbLocation',
+      'admin:revealDb',
+      'admin:exportDiagnostics'
+    ])
 
     const dbPathHandler = mockIpcHandle.mock.calls[0]?.[1] as () => string
     expect(dbPathHandler()).toBe('/tmp/mailagent/sync_store.db')
+  })
+  test('admin:revealDb shows the active database file, and reports a missing one', () => {
+    registerAdminHandlers()
+    const reveal = mockIpcHandle.mock.calls.find((c) => c[0] === 'admin:revealDb')?.[1] as (
+      event: unknown
+    ) => boolean
+    const existing = fileURLToPath(import.meta.url)
+    mockResolveDbPath.mockReturnValueOnce(existing)
+    expect(reveal({})).toBe(true)
+    expect(mockShowItemInFolder).toHaveBeenCalledWith(existing)
+
+    mockShowItemInFolder.mockClear()
+    mockResolveDbPath.mockReturnValueOnce('/nonexistent/sync_store.db')
+    expect(reveal({})).toBe(false)
+    expect(mockShowItemInFolder).not.toHaveBeenCalled()
   })
 })

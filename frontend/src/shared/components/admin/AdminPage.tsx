@@ -9,9 +9,11 @@
 // All data is read-only via `admin:*` IPC; no auth required for reads.
 // Dead-letter retry goes through write+auth and shows a toast on success.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import {
   Activity,
   AlertCircle,
@@ -26,15 +28,20 @@ import {
 
 import type { AdminStatsData, DeadLetterItem } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import type { KanbanFocus } from '@shared/router-instance'
 import { qk } from '@shared/lib/queryKeys'
 import { ownCount } from '@shared/lib/mailboxCounts'
 import { cn } from '@shared/lib/cn'
+import { formatRelative } from '@shared/lib/formatRelative'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
-import { SystemHealthRow } from '@shared/components/admin/SystemHealthRow'
+import { revealSection } from '@shared/components/admin/revealSection'
+import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
+import { hasAuthProblem } from '@shared/components/davmail/reauthUi'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Button } from '@shared/components/ui/button'
 import { Loader } from '@shared/components/ui/loader'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { Sparkline } from '@shared/components/ui/sparkline'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
@@ -46,6 +53,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 function formatBytes(bytes: number): string {
@@ -53,38 +61,6 @@ function formatBytes(bytes: number): string {
   const mb = bytes / 1024 / 1024
   if (mb < 1024) return `${mb.toFixed(1)} MB`
   return `${(mb / 1024).toFixed(2)} GB`
-}
-
-// Sprint 7 Day 1 (Sprint 6 review opus LOW carry-forward) — route through
-// i18n so zh-CN renders "X 秒前" instead of "Xs ago". ICU plurals would be
-// overkill for these unit suffixes (zh has no plural form; en's "1s" vs
-// "Xs" is acceptable as-is for a stats card), so we hand the count + unit
-// to `t()` and let the locale's `admin.timeAgo.{seconds,minutes,hours,days}`
-// template do the formatting.
-//
-// Accepts BOTH shapes flowing into this card:
-//   - dead-letter `updated_at` — a raw float epoch **seconds** (the DB column
-//     `email_metadata.updated_at = time.time()`, surfaced verbatim by both the
-//     CLI list + serve-api). `Date.parse(number)` coerces to a string and yields
-//     NaN → the old code printed the raw `1784081913.9` on screen (the bug).
-//   - `last_sync_time` — an ISO string (`datetime.now().isoformat()`).
-// So branch on the runtime type: number → ×1000 to ms; string → Date.parse.
-function formatRelative(
-  value: string | number | null,
-  t: (key: string, vars?: Record<string, unknown>) => string
-): string {
-  if (value == null) return '—'
-  const ts = typeof value === 'number' ? value * 1000 : Date.parse(value)
-  if (Number.isNaN(ts)) return String(value)
-  const delta = Date.now() - ts
-  const seconds = Math.floor(delta / 1000)
-  if (seconds < 60) return t('admin.timeAgo.seconds', { n: seconds })
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return t('admin.timeAgo.minutes', { n: minutes })
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return t('admin.timeAgo.hours', { n: hours })
-  const days = Math.floor(hours / 24)
-  return t('admin.timeAgo.days', { n: days })
 }
 
 /** Sprint 7 Day 1 (Sprint 6 review opus LOW carry-forward) — cap native
@@ -120,17 +96,31 @@ function HealthPill({ healthy }: { healthy: boolean }): React.ReactElement {
 function StatCard({
   label,
   value,
-  hint
+  hint,
+  techName
 }: {
   label: string
   value: React.ReactNode
   hint?: string
+  /** 后端字段名，悬停或键盘聚焦标签时显示。 */
+  techName?: string
 }): React.ReactElement {
   const { i18n } = useTranslation()
   const locale = i18n?.language || undefined
   return (
     <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
-      <div className="text-micro font-mono uppercase text-ink-fg-2 mb-1">{label}</div>
+      {techName ? (
+        <HoverTip text={techName} portal>
+          <span
+            tabIndex={0}
+            className="mb-1 rounded text-aux text-ink-fg-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          >
+            {label}
+          </span>
+        </HoverTip>
+      ) : (
+        <div className="text-micro font-mono uppercase text-ink-fg-2 mb-1">{label}</div>
+      )}
       <div className="text-lead text-ink-fg tabular-nums">
         {typeof value === 'number' ? (
           <NumberTicker value={value} format={(number) => number.toLocaleString(locale)} />
@@ -144,7 +134,7 @@ function StatCard({
 }
 
 function StatusHistogram({ counts }: { counts: Record<string, number> }): React.ReactElement {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const locale = i18n?.language || undefined
   const total = Object.values(counts).reduce((s, n) => s + n, 0)
   // Mockup-faithful colors: synced → ok, pending/fetch_failed/failed →
@@ -163,6 +153,9 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
     .filter((k) => ownCount(counts, k) > 0)
     .concat(Object.keys(counts).filter((k) => !order.includes(k) && ownCount(counts, k) > 0))
 
+  // 后端以后新增的状态没有对应文案，显示原值。
+  const statusLabel = (key: string): string => t(`admin.syncStatus.${key}`, { defaultValue: key })
+
   if (total === 0) {
     return <div className="text-meta text-ink-fg-3">—</div>
   }
@@ -172,20 +165,22 @@ function StatusHistogram({ counts }: { counts: Record<string, number> }): React.
         {sorted.map((k) => (
           <div
             key={k}
-            title={`${k}: ${ownCount(counts, k)}`}
+            title={`${statusLabel(k)}: ${ownCount(counts, k)}`}
             className={cn(STATUS_COLOR[k] ?? 'bg-ink-fg-3')}
             style={{ width: `${(ownCount(counts, k) / total) * 100}%` }}
           />
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-meta font-mono">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-aux">
         {sorted.map((k) => (
           <div key={k} className="flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <span className={cn('w-1.5 h-1.5 rounded-sm', STATUS_COLOR[k] ?? 'bg-ink-fg-3')} />
-              <span className="text-ink-fg-1">{k}</span>
+              <span className="text-ink-fg-1">{statusLabel(k)}</span>
             </span>
-            <span className="text-ink-fg tabular-nums">{ownCount(counts, k).toLocaleString(locale)}</span>
+            <span className="font-mono text-ink-fg tabular-nums">
+              {ownCount(counts, k).toLocaleString(locale)}
+            </span>
           </div>
         ))}
       </div>
@@ -502,7 +497,12 @@ function LoadErrorState({
   )
 }
 
-export function AdminPage(): React.ReactElement {
+interface AdminPageProps {
+  /** 从别的页面点过来时要直达的区块。 */
+  focus?: KanbanFocus
+}
+
+export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n?.language || undefined
   const mailApi = useMailApi()
@@ -512,7 +512,9 @@ export function AdminPage(): React.ReactElement {
   // Row awaiting the delete confirm dialog (null = dialog closed).
   const [deleteTarget, setDeleteTarget] = useState<DeadLetterItem | null>(null)
   // 死信明细默认收起（正常态 0 条，展开只为排查）。
-  const [deadLetterOpen, setDeadLetterOpen] = useState(false)
+  const [deadLetterOpen, setDeadLetterOpen] = useState(focus === 'deadLetter')
+  const pageRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
 
   const healthQ = useQuery({
     queryKey: qk.admin.health(),
@@ -532,6 +534,40 @@ export function AdminPage(): React.ReactElement {
     staleTime: 10_000,
     refetchInterval: 30_000
   })
+
+  // 与 DavMailHealthCard 同一份缓存：点击时判断该去重新登录还是看卡片。
+  const davmailQ = useQuery({
+    queryKey: qk.admin.davmailHealth(),
+    queryFn: () => mailApi.admin.davmailHealth(),
+    staleTime: 5_000
+  })
+
+  // 上方各块读完之前版面还会往下长，等它们落定再滚，只滚一次。
+  const settled = !healthQ.isLoading && !statsQ.isLoading && !dlQ.isLoading && !davmailQ.isLoading
+  const revealedRef = useRef<KanbanFocus | null>(null)
+  useEffect(() => {
+    if (!focus || !settled || revealedRef.current === focus) return
+    revealedRef.current = focus
+    revealSection(pageRef.current, focus)
+  }, [focus, settled])
+
+  function handleCellAction(target: HealthCellTarget): void {
+    if (target === 'dead-letter') {
+      // 先展开再滚：死信区在页面底部，没展开时页面不够长，滚不到位。
+      flushSync(() => setDeadLetterOpen(true))
+      revealSection(pageRef.current, 'deadLetter')
+    } else if (target === 'davmail') {
+      if (davmailQ.data && hasAuthProblem(davmailQ.data)) {
+        useDavMailReauthStore.getState().openDialog()
+      } else {
+        revealSection(pageRef.current, 'davmail')
+      }
+    } else if (target === 'agent-pending') {
+      void navigate({ to: '/today' })
+    } else {
+      void navigate({ to: '/admin/llm' })
+    }
+  }
 
   const retryMut = useMutation({
     mutationFn: (id: number) => mailApi.admin.deadLetterRetry(id),
@@ -586,7 +622,7 @@ export function AdminPage(): React.ReactElement {
   const dlUnknown = dlQ.isError && (dlQ.data?.length ?? 0) === 0
 
   return (
-    <div className="px-6 py-5 pb-16 space-y-6">
+    <div ref={pageRef} className="px-6 py-5 pb-16 space-y-6">
       {/* Header row — title + health pill */}
       <header className="flex items-center justify-between">
         <h1 className="text-subj text-ink-fg font-semibold flex items-center gap-2">
@@ -598,7 +634,7 @@ export function AdminPage(): React.ReactElement {
 
       {/* 「健康一眼看」状态行 —— 与 /admin/llm 同一个组件同一份数据源（复用本页
           已有的 health / stats / davmailHealth query key，不新开轮询）。 */}
-      <SystemHealthRow />
+      <SystemHealthRow onCellAction={handleCellAction} />
 
       {/* roadmap §4.5 — DavMail backend health (hidden when watchdog hasn't ticked) */}
       <DavMailHealthCard />
@@ -624,7 +660,7 @@ export function AdminPage(): React.ReactElement {
             // db_version is `integer | null` in admin-health.schema.json — an unreadable DB
             // reports null, which used to render the literal "vnull".
             value={healthQ.data.db_version == null ? '—' : `v${healthQ.data.db_version}`}
-            hint={`expected v${healthQ.data.db_version_expected}`}
+            hint={t('admin.dbVersionExpected', { version: healthQ.data.db_version_expected })}
           />
           <StatCard
             label={t('admin.tables')}
@@ -728,13 +764,32 @@ export function AdminPage(): React.ReactElement {
             {t('admin.v4Rollout')}
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <StatCard label="from_sqlite_hit" value={v4.from_sqlite_hit} />
-            <StatCard label="fallback_miss" value={v4.fallback_miss} />
-            <StatCard label="fallback_error" value={v4.fallback_error} />
             <StatCard
-              label="route_latency_p99_ms"
-              value={`${v4.route_latency_p99_ms.toFixed(1)}ms`}
-              hint={v4._staleness_seconds ? `staleness ${v4._staleness_seconds}s` : undefined}
+              label={t('admin.v4FromSqliteHit')}
+              techName="from_sqlite_hit"
+              value={v4.from_sqlite_hit}
+            />
+            <StatCard
+              label={t('admin.v4FallbackMiss')}
+              techName="fallback_miss"
+              value={v4.fallback_miss}
+            />
+            <StatCard
+              label={t('admin.v4FallbackError')}
+              techName="fallback_error"
+              value={v4.fallback_error}
+            />
+            <StatCard
+              label={t('admin.v4RouteP99')}
+              techName="route_latency_p99_ms"
+              value={v4.route_latency_p99_ms.toFixed(1)}
+              hint={
+                v4._staleness_seconds
+                  ? t('admin.v4RecordedAt', {
+                      time: formatRelative(statsQ.dataUpdatedAt / 1000 - v4._staleness_seconds, t)
+                    })
+                  : undefined
+              }
             />
           </div>
           {/* 最新一条快照只是一个瞬时值，看不出「在变好还是变坏」；序列本来就在
@@ -745,8 +800,11 @@ export function AdminPage(): React.ReactElement {
 
       {/* Dead-letter queue —— 50 行明细改「计数 + 展开」：正常态是 0 条，把一张
           可能 50 行的表铺在首屏挤掉上面所有指标，只为看一个多半是 0 的数。 */}
-      <section className="space-y-3">
-        <h2 className="text-lead text-ink-fg font-medium flex items-center gap-2">
+      <section className="space-y-3" data-section="deadLetter">
+        <h2
+          tabIndex={-1}
+          className="text-lead text-ink-fg font-medium flex items-center gap-2 outline-none"
+        >
           <AlertCircle
             size={16}
             strokeWidth={1.75}

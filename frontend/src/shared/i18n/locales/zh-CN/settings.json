@@ -1509,12 +1509,15 @@
           "statusRunning": "运行中 · 127.0.0.1 ({imapPort}/{smtpPort})",
           "statusStopped": "已部署（未运行）",
           "statusNotInstalled": "未部署",
+          "statusUnknown": "无法读取内置 DavMail 状态",
+          "statusLoading": "正在检测…",
+          "recheckAction": "重新检测状态",
           "externalDetected": "检测到端口 {imapPort}/{smtpPort} 上已有外部 DavMail 在运行；一键部署会自动分配不冲突的端口。",
           "javaReady": "Java 就绪：{version}（{source}）",
-          "javaSourceManaged": "内置便携 JRE",
-          "javaSourceSystem": "系统环境",
-          "javaMissing": "未检测到系统 Java 11+，部署时可自动下载便携版 Java 21 JRE。",
-          "downloadJreLabel": "缺少 Java 时自动下载便携版 Java 21 JRE",
+          "javaSourceManaged": "MailAgent 下载的版本",
+          "javaSourceSystem": "这台电脑上已有的版本",
+          "javaMissing": "这台电脑上没有 Java 11 或更高版本。部署时可以自动下载一份给 DavMail 单独使用。",
+          "downloadJreLabel": "没有 Java 时自动下载",
           "presetLabel": "O365 Graph 认证模式",
           "presetOfficialTitle": "官方 Microsoft 365 Graph（OIDC）",
           "presetOfficialDesc": "使用标准 Microsoft Entra ID（v2.0 OIDC + Graph API），适合企业正式应用注册或 DavMail 官方默认应用 ID。",
@@ -2647,17 +2650,25 @@
       },
       "dbPath": {
         "label": "本地数据位置",
-        "helper": "邮件、日程和同步记录所在的数据库文件",
-        "pickerTitle": "选择本地数据所在的文件夹"
-      },
-      "attachmentDir": {
-        "label": "附件保存位置",
-        "helper": "邮件附件保存在这个文件夹里",
-        "pickerTitle": "选择附件目录"
-      },
-      "path": {
-        "default": "默认路径",
-        "choose": "选择…"
+        "helper": "邮件、日程和同步记录所在的数据库文件。资料库和 Agent 设置也放在同一个文件夹里",
+        "loading": "正在检测…",
+        "loadError": "检测失败，没能读取本地数据位置",
+        "reveal": "在访达中显示",
+        "revealFailed": "找不到数据库文件，没能在访达中显示",
+        "reset": "恢复默认位置",
+        "resetDone": "已恢复默认位置",
+        "resetDoneDetail": "重新打开 MailAgent 后生效。原来的数据库文件会保留。",
+        "cleared": "已清除无效的自定义位置",
+        "clearedDetail": "以后都使用默认位置。",
+        "resetFailed": "没能恢复默认位置",
+        "pending": "重新打开 MailAgent 后改用：{path}",
+        "defaultEmpty": "默认位置还没有数据库。恢复默认后会从空的数据开始，再从邮箱重新同步；原来的数据库文件会保留。",
+        "fromEnv": "这个位置由启动时的环境配置指定，不能在这里修改。",
+        "gone": "现在找不到这个文件。如果它在外接硬盘上，接好硬盘后重新打开 MailAgent。",
+        "problem": {
+          "folder": "设置里记录的「{path}」是一个文件夹，不能当作数据库使用，所以现在用的是默认位置。",
+          "missing": "找不到设置里记录的「{path}」，所以现在用的是默认位置。如果它在外接硬盘上，接好硬盘后重新打开 MailAgent。"
+        }
       }
     },
     "restart": {

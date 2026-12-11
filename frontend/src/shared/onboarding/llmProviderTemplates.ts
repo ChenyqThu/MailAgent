@@ -97,13 +97,13 @@ export function invalidCustomBaseUrlReason(raw: string): string | null {
   try {
     url = new URL(raw)
   } catch {
-    return 'API 地址不是合法 URL'
+    return 'API 地址不完整或写错了，应该是 https:// 开头的网址'
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return 'API 地址仅支持 http/https'
+    return 'API 地址要以 https:// 或 http:// 开头'
   }
   if (url.username !== '' || url.password !== '') {
-    return 'API 地址不得携带用户名/密码（userinfo）'
+    return 'API 地址里不能带用户名和密码，请去掉 @ 和它前面的部分'
   }
   return null
 }

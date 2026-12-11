@@ -208,7 +208,7 @@ describe('DavMailManagedCard', () => {
 
     renderCard('alice@corp.com')
 
-    expect(await screen.findByText(/未检测到系统 Java 11\+/)).toBeTruthy()
+    expect(await screen.findByText(/这台电脑上没有 Java 11 或更高版本/)).toBeTruthy()
     const officialTab = screen.getByRole('tab', { name: /官方 Microsoft 365 Graph/ })
     const outlookTab = screen.getByRole('tab', { name: /Outlook 桌面模拟/ })
     expect(officialTab.getAttribute('aria-selected')).toBe('true')
@@ -421,7 +421,58 @@ describe('DavMailManagedCard', () => {
       }
     })
 
+    expect(screen.getByRole('alert').textContent).toBe('无法读取内置 DavMail 状态')
+  })
+
+  test('状态没回来之前不说「未部署」，也不能部署；回来后才下结论', async () => {
+    let resolveStatus!: (status: DavmailManagedStatus) => void
+    invokeMock.mockImplementation(() => new Promise((resolve) => (resolveStatus = resolve)))
+    renderCard()
+    expect(screen.getByRole('status', { name: '正在检测…' })).toBeTruthy()
+    expect(screen.queryByText('未部署')).toBeNull()
+    expect(screen.queryByText(/Java/)).toBeNull()
+    const deploy = screen.getByRole('button', { name: '一键部署并启动' }) as HTMLButtonElement
+    expect(deploy.disabled).toBe(true)
+
+    await act(async () => resolveStatus(baseStatus()))
     expect(screen.getByText('未部署')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '一键部署并启动' })).toBeTruthy()
+    expect(screen.getByText(/Java 就绪/)).toBeTruthy()
+    expect(deploy.disabled).toBe(false)
+  })
+
+  test('读取失败时说读不到，点「重新检测状态」再读一次', async () => {
+    invokeMock.mockRejectedValueOnce(new Error('ipc down')).mockResolvedValue(baseStatus())
+    renderCard()
+    expect((await screen.findByRole('alert')).textContent).toBe('无法读取内置 DavMail 状态')
+    expect(screen.queryByText('未部署')).toBeNull()
+    expect(screen.queryByText(/Java/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新检测状态' }))
+    expect(await screen.findByText('未部署')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('部署失败：正文是能看懂的原因，技术原因只在「复制详情」里', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    invokeMock.mockImplementation(async (channel) =>
+      channel === DAVMAIL_MANAGED_IPC.setup
+        ? {
+            ok: false,
+            error: {
+              code: 'E_SETUP_FAILED',
+              message: '没能下载或安装 DavMail。请检查网络和磁盘空间后重试。',
+              detail: 'DavMail SHA-256 校验失败'
+            }
+          }
+        : baseStatus()
+    )
+    renderCard()
+    await screen.findByText('未部署')
+    fireEvent.click(screen.getByRole('button', { name: '一键部署并启动' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('没能下载或安装 DavMail')
+    expect(alert.textContent).not.toContain('SHA-256')
+    fireEvent.click(within(alert).getByRole('button', { name: '复制详情' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('DavMail SHA-256 校验失败'))
   })
 })

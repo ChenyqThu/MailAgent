@@ -4,7 +4,7 @@
 // Lives at the bottom of RealtimeStorageTab and holds Tier 2 fields —
 // internal tuning knobs that 95% of users never touch (LOG_LEVEL / Outbox
 // 4 项 / STATS_REPORT_INTERVAL / readonly SSE host+port /
-// dbPath + attachmentDir folder pickers).
+// 本地数据位置).
 //
 // 默认 collapsed. 不走 :root --settings-block-gap 变量 (跟 Section 同款),
 // 而是在 Section 之内, so the outer `mb-7` already separates Advanced

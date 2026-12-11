@@ -249,7 +249,7 @@ describe('KosIngestSection — 窗口 vs 累计口径', () => {
 
     const badge = await waitFor(() => screen.getByTestId('kos-last-success'))
     expect(badge.textContent).toContain('最近成功')
-    expect(badge.textContent).toContain('10m 前')
+    expect(badge.textContent).toContain('10 分钟前')
   })
 })
 
@@ -346,7 +346,7 @@ describe('KosIngestSection — 健康（非实时快照）', () => {
 
     await waitFor(() => expect(screen.queryByText('上次检查')).not.toBeNull())
     expect(screen.queryByText('可达')).not.toBeNull()
-    expect(screen.queryByText('· 3d 前')).not.toBeNull()
+    expect(screen.queryByText('· 3 天前')).not.toBeNull()
     // 「健康状态」会让人以为是实时探测结果。
     expect(screen.queryByText('健康状态')).toBeNull()
   })
@@ -406,7 +406,7 @@ describe('KosIngestSection — 最近成功推送', () => {
     statsFn.mockResolvedValue(sampleStats({ last_success_ts: fortyDaysAgo }))
     renderUi()
 
-    await waitFor(() => expect(screen.queryByText('40d 前')).not.toBeNull())
+    await waitFor(() => expect(screen.queryByText('40 天前')).not.toBeNull())
     expect(screen.queryByText('暂无记录')).toBeNull()
   })
 })

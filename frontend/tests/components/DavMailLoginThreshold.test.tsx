@@ -27,7 +27,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ admin: { davmailHealth: davmailHealthFn } })
 }))
 
+import i18n from '@shared/i18n'
 import { DavMailHealthCard } from '../../src/shared/components/admin/DavMailHealthCard'
+
+await i18n.changeLanguage('zh-CN')
 
 function health(overrides: Partial<DavMailHealthData> = {}): DavMailHealthData {
   return {
@@ -66,7 +69,7 @@ describe('DavMailHealthCard — LOGIN failure count vs threshold', () => {
       health({ consecutive_login_failures: 2, login_fail_threshold: 3 })
     )
     renderCard()
-    await waitFor(() => expect(screen.getByText(/LOGIN 失败/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/登录被拒绝/)).toBeTruthy())
     expect(screen.getByText(/×2\/3/)).toBeTruthy()
   })
 
@@ -81,7 +84,7 @@ describe('DavMailHealthCard — LOGIN failure count vs threshold', () => {
   test('threshold absent (web半 / older backend) → bare count, no invented denominator', async () => {
     davmailHealthFn.mockResolvedValue(health({ consecutive_login_failures: 2 }))
     renderCard()
-    await waitFor(() => expect(screen.getByText(/LOGIN 失败/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/登录被拒绝/)).toBeTruthy())
     expect(screen.queryByText(/×2\/3/)).toBeNull()
     expect(screen.getByText(/×2/)).toBeTruthy()
   })
@@ -91,7 +94,7 @@ describe('DavMailHealthCard — LOGIN failure count vs threshold', () => {
       health({ consecutive_login_failures: 0, login_fail_threshold: 3 })
     )
     renderCard()
-    await waitFor(() => expect(screen.getByText(/LOGIN 失败/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/登录被拒绝/)).toBeTruthy())
     expect(screen.queryByText(/×0/)).toBeNull()
   })
 })

@@ -528,10 +528,17 @@ const adminLlmRoute = createRoute({
   )
 })
 
+// /admin/kanban?focus=deadLetter|davmail — 直达看板里的某个区块。
+export type KanbanFocus = 'deadLetter' | 'davmail'
+
 const adminKanbanRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'kanban',
-  component: lazyRouteComponent(() => import('./components/layout/AdminLayout'), 'AdminLayout')
+  component: lazyRouteComponent(() => import('./components/layout/AdminLayout'), 'AdminLayout'),
+  validateSearch: (search: Record<string, unknown>): { focus?: KanbanFocus } => {
+    const focus = search.focus
+    return focus === 'deadLetter' || focus === 'davmail' ? { focus } : {}
+  }
 })
 
 // Phase 3 §3.3 — /admin/calendar?view=today|week|month|agenda|recurring.

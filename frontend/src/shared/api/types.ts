@@ -88,6 +88,7 @@ export type {
   DeadLetterItem,
   DeadLetterListOpts,
   CleanupDeadLetterOpts,
+  DbLocation,
   DavMailHealthData,
   SystemAlertItem,
   SystemAlertsData,

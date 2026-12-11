@@ -83,6 +83,7 @@ export function StepConfig({
   const [davDetect, setDavDetect] = useState<DetectDavmailResult | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [davManagedState, setDavManagedState] = useState<DavmailManagedUiState>({
+    known: false,
     installed: false,
     running: false,
     configMatches: false,
@@ -90,6 +91,7 @@ export function StepConfig({
   })
   const handleDavManagedStateChange = useCallback((next: DavmailManagedUiState) => {
     setDavManagedState((prev) =>
+      prev.known === next.known &&
       prev.installed === next.installed &&
       prev.running === next.running &&
       prev.configMatches === next.configMatches &&
@@ -310,11 +312,13 @@ export function StepConfig({
   if (isDavmail) {
     if (form.DAVMAIL_MANAGED === true) {
       if (!davManagedState.running || !davManagedState.configMatches) {
-        errs.DAVMAIL_MANAGED_DEPLOY = !davManagedState.installed
-          ? '还差一步：点上方「一键部署并启动 DavMail」，启动后再按提示登录 Microsoft 365。'
-          : davManagedState.configMatches
-            ? '还差一步：点上方「启动内置 DavMail」。'
-            : '还差一步：接入设置有改动，点上方「重新配置并重启」后才会生效。'
+        errs.DAVMAIL_MANAGED_DEPLOY = !davManagedState.known
+          ? '还不知道 DavMail 的状态。请等检测结束；检测失败时点上方「重新检测」。'
+          : !davManagedState.installed
+            ? '还差一步：点上方「一键部署并启动 DavMail」，启动后再按提示登录 Microsoft 365。'
+            : davManagedState.configMatches
+              ? '还差一步：点上方「启动内置 DavMail」。'
+              : '还差一步：接入设置有改动，点上方「重新配置并重启」后才会生效。'
       }
       if (!davManagedState.authReady) {
         errs.DAVMAIL_MANAGED_AUTH =
@@ -518,7 +522,14 @@ export function StepConfig({
                   <span>
                     选填。不填时邮件只保存在本机。在 Notion 的「Settings → Connections」里创建一个
                     Integration，把它的密钥粘贴到这里。
-                    <span className="help-link">如何创建？</span>
+                    <a
+                      className="help-link"
+                      href="https://www.notion.so/my-integrations"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      打开 Notion 集成页面
+                    </a>
                   </span>
                 }
               >

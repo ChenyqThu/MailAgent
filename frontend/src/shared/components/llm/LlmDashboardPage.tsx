@@ -12,9 +12,10 @@
 // horizontal bar are <30 LoC each and stay aligned with DESIGN.md's mono
 // numeric tone. Karpathy simplicity wins.
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { qk } from '@shared/lib/queryKeys'
 import { Activity, Sparkles, Zap } from 'lucide-react'
 
@@ -25,7 +26,9 @@ import { cn } from '@shared/lib/cn'
 import { ownCount } from '@shared/lib/mailboxCounts'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
-import { SystemHealthRow } from '@shared/components/admin/SystemHealthRow'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { revealSection } from '@shared/components/admin/revealSection'
+import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
@@ -34,11 +37,7 @@ import { UsageDashboardSection } from '@shared/components/settings/providers/Usa
 import { KosIngestSection } from './KosIngestSection'
 import { StatCard } from './StatCard'
 
-const RANGES: Array<{ label: string; days: number }> = [
-  { label: '7d', days: 7 },
-  { label: '30d', days: 30 },
-  { label: '90d', days: 90 }
-]
+const RANGES = [7, 30, 90]
 
 function fmtNumber(n: number): string {
   return n.toLocaleString(i18n?.language || undefined)
@@ -58,6 +57,7 @@ function fmtMs(ms: number): string {
 // SVG donut for status distribution. Sized to fit a 240px card; passing
 // counts={} renders an empty disc to keep layout stable.
 function StatusDonut({ counts }: { counts: Record<string, number> }): React.ReactElement {
+  const { t } = useTranslation()
   const STATUS_COLOR: Record<string, string> = {
     success: 'rgb(var(--c-ok))',
     failed: 'rgb(var(--c-fail))',
@@ -120,9 +120,9 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
           y="86"
           textAnchor="middle"
           className="fill-ink-fg-2"
-          style={{ font: '500 10px ui-monospace, monospace', letterSpacing: '0.08em' }}
+          style={{ font: '500 12px ui-sans-serif, system-ui' }}
         >
-          TOTAL
+          {t('llm.total')}
         </text>
       </svg>
       <div className="flex-1 space-y-1 text-aux">
@@ -134,7 +134,7 @@ function StatusDonut({ counts }: { counts: Record<string, number> }): React.Reac
                 className="w-2 h-2 rounded-sm"
                 style={{ background: STATUS_COLOR[k] ?? 'rgb(var(--ink-fg-3))' }}
               />
-              <span className="text-ink-fg-1">{k}</span>
+              <span className="text-ink-fg-1">{t(`llm.status.${k}`, { defaultValue: k })}</span>
             </span>
             <span className="font-mono tabular-nums text-ink-fg">
               {fmtNumber(ownCount(counts, k))}
@@ -181,7 +181,11 @@ function ByModelTable({
               <td
                 className="py-1 text-right font-mono tabular-nums text-ink-fg-1"
                 // 悬停给出入/出的拆分：一个合计数看不出是被长上下文还是长回答吃掉的。
-                title={`in ${fmtNumber(r.input_tokens)} · out ${fmtNumber(r.output_tokens)} · cache_read ${fmtNumber(r.cache_read_input_tokens)}`}
+                title={t('llm.byModelTokensHint', {
+                  input: fmtNumber(r.input_tokens),
+                  output: fmtNumber(r.output_tokens),
+                  cached: fmtNumber(r.cache_read_input_tokens)
+                })}
               >
                 {fmtTokens(r.input_tokens + r.output_tokens)}
               </td>
@@ -207,13 +211,14 @@ function ByModelTable({
 // 20% is loose enough that a single retry-storm minute doesn't flip it,
 // and tight enough that a sustained miss rate still surfaces yellow.
 function CacheGauge({ pct }: { pct: number }): React.ReactElement {
+  const { t } = useTranslation()
   const clamped = Math.max(0, Math.min(100, pct))
   const color = clamped >= 70 ? 'bg-ok' : clamped >= 20 ? 'bg-info' : 'bg-warn'
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-aux">
         <span className="text-ink-fg-1">{`${clamped.toFixed(1)}%`}</span>
-        <span className="text-meta font-mono text-ink-fg-3">target ≥ 70%</span>
+        <span className="text-ink-fg-3">{t('llm.cacheTarget')}</span>
       </div>
       <div className="h-2 rounded bg-ink-fg/10 overflow-hidden">
         <div
@@ -232,6 +237,8 @@ export function LlmDashboardPage(): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const qc = useQueryClient()
+  const navigate = useNavigate()
+  const pageRef = useRef<HTMLDivElement>(null)
   const [days, setDays] = useState<number>(7)
   const [selftestPending, setSelftestPending] = useState(false)
   // issue #67 item 2 — the probe's diagnosis used to live only in a toast body that read an
@@ -273,11 +280,22 @@ export function LlmDashboardPage(): React.ReactElement {
     onSettled: () => setSelftestPending(false)
   })
 
+  function handleCellAction(target: HealthCellTarget): void {
+    if (target === 'kos-dead') revealSection(pageRef.current, 'kos')
+    else if (target === 'agent-pending') void navigate({ to: '/today' })
+    else {
+      void navigate({
+        to: '/admin/kanban',
+        search: { focus: target === 'dead-letter' ? 'deadLetter' : 'davmail' }
+      })
+    }
+  }
+
   const data: LlmStatsData | undefined = statsQ.data
   const cost = data?.cost
 
   return (
-    <div className="mx-auto w-full max-w-[1160px] px-6 py-5 pb-16 space-y-6">
+    <div ref={pageRef} className="mx-auto w-full max-w-[1160px] px-6 py-5 pb-16 space-y-6">
       <header className="flex items-start justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-subj text-ink-fg font-semibold flex items-center gap-2">
@@ -310,7 +328,7 @@ export function LlmDashboardPage(): React.ReactElement {
 
       {/* 「健康一眼看」状态行 —— 与 /admin/kanban 同一个组件同一份数据源。
           放在最上面：来看成本之前先知道「系统现在要不要动手」。 */}
-      <SystemHealthRow />
+      <SystemHealthRow onCellAction={handleCellAction} />
 
       {/* Self-test result — the probe answers "is the gateway configured", and `reasons`
           names the exact missing key. A toast alone loses it a few seconds later. */}
@@ -364,20 +382,20 @@ export function LlmDashboardPage(): React.ReactElement {
           </div>
           {/* Range chips — segmented control */}
           <div className="inline-flex rounded-md border border-ink-border-soft bg-ink-2 p-0.5">
-            {RANGES.map((r) => (
+            {RANGES.map((range) => (
               <button
-                key={r.days}
+                key={range}
                 type="button"
-                aria-pressed={r.days === days}
-                onClick={() => setDays(r.days)}
+                aria-pressed={range === days}
+                onClick={() => setDays(range)}
                 className={cn(
-                  'rounded px-2.5 py-0.5 font-mono text-meta transition-colors duration-fast',
-                  r.days === days
+                  'rounded px-2.5 py-0.5 text-aux transition-colors duration-fast',
+                  range === days
                     ? 'bg-ink-4 text-ink-fg font-medium'
                     : 'text-ink-fg-2 hover:text-ink-fg'
                 )}
               >
-                {r.label}
+                {t('llm.rangeDays', { n: range })}
               </button>
             ))}
           </div>
@@ -404,7 +422,7 @@ export function LlmDashboardPage(): React.ReactElement {
                 hint={fmtNumber(cost.output_tokens)}
               />
               <StatCard
-                label={t('llm.success', { defaultValue: 'Success' })}
+                label={t('llm.success')}
                 value={<NumberTicker value={cost.success_rows} format={fmtNumber} />}
                 hint={`${t('llm.avgLatency')}: ${fmtMs(cost.avg_latency_ms)}`}
               />
@@ -456,10 +474,14 @@ export function LlmDashboardPage(): React.ReactElement {
             <SkeletonCard />
           </div>
         )}
-        {statsQ.isError && (
+        {statsQ.isError && data && (
+          <StaleDataNotice updatedAt={statsQ.dataUpdatedAt} onRetry={() => void statsQ.refetch()} />
+        )}
+        {statsQ.isError && !data && (
           <EmptyState
             icon={<Activity size={20} strokeWidth={1.75} className="text-fail" />}
             title={t('llm.error')}
+            hint={t('llm.errorHint')}
             action={
               <button
                 type="button"
@@ -469,7 +491,7 @@ export function LlmDashboardPage(): React.ReactElement {
                   'text-coral border border-coral/30 hover:bg-coral/10 transition-colors duration-fast'
                 )}
               >
-                {t('admin.retry')}
+                {t('llm.retry')}
               </button>
             }
           />

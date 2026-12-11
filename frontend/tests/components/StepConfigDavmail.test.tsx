@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import {
   DAVMAIL_MANAGED_IPC,
@@ -274,5 +274,31 @@ describe('StepConfig 说明还差哪几项', () => {
     await waitFor(() => expect(next().getAttribute('aria-disabled')).not.toBe('true'))
     fireEvent.click(next())
     await waitFor(() => expect(onNextMock).toHaveBeenCalledWith(true))
+  })
+  test('状态没读到时写「正在检测」，失败写「检测失败」，都不说「尚未部署」；可以重新检测', async () => {
+    let reject!: (error: Error) => void
+    invokeMock.mockImplementationOnce(() => new Promise((_resolve, rej) => (reject = rej)))
+    invokeMock.mockResolvedValue(makeStatus())
+    render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com', DAVMAIL_MANAGED: true }} />)
+    expect(await screen.findByText('正在检测…')).toBeTruthy()
+    expect(screen.queryByText('尚未部署')).toBeNull()
+    expect(screen.queryByText(/没有 Java/)).toBeNull()
+
+    await act(async () => reject(new Error('ipc down')))
+    expect(screen.getByText(/检测失败/)).toBeTruthy()
+    expect(screen.queryByText('尚未部署')).toBeNull()
+    fireEvent.click(next())
+    expect(screen.getByText(/还不知道 DavMail 的状态/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    expect(await screen.findByText('尚未部署')).toBeTruthy()
+  })
+
+  test('Notion 密钥说明里的链接能打开集成页面', async () => {
+    invokeMock.mockResolvedValue(makeStatus())
+    render(<Harness />)
+    const link = await screen.findByRole('link', { name: '打开 Notion 集成页面' })
+    expect(link.getAttribute('href')).toBe('https://www.notion.so/my-integrations')
+    expect(link.getAttribute('target')).toBe('_blank')
   })
 })

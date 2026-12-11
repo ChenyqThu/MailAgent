@@ -9,6 +9,7 @@ import type {
   CalendarExpandOpts,
   CreateDraftOpts,
   CreateDraftResult,
+  DbLocation,
   EmailDetail,
   EmailMeta,
   EnrichedEmailMeta,
@@ -118,6 +119,8 @@ export interface IpcInvokeContract {
     result: void
   }
   'admin:dbPath': { args: []; result: string }
+  'admin:dbLocation': { args: []; result: DbLocation }
+  'admin:revealDb': { args: []; result: boolean }
   'admin:exportDiagnostics': { args: []; result: { saved: boolean; path?: string } }
   'email:list': { args: [opts?: ListOpts]; result: EmailMeta[] }
   'email:listEnriched': { args: [opts?: ListOpts]; result: EnrichedEmailMeta[] }

@@ -36,6 +36,7 @@ import { AlertTriangle, Database } from 'lucide-react'
 import type { KosIngestGate, KosStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
+import { formatRelative } from '@shared/lib/formatRelative'
 import { qk } from '@shared/lib/queryKeys'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { Sparkline } from '@shared/components/ui/sparkline'
@@ -72,24 +73,16 @@ function fmtTs(ts: number | null | undefined): string | null {
   return new Date(ts * 1000).toLocaleString()
 }
 
-/** 距今多久（DavMailHealthCard:70-75 同款口径）。用来钉死「这个时间戳有多旧」，
- *  防止一个 40 天前的值被当成刚推过 —— 见下方 lastSuccess 渲染处的注释。 */
-function fmtAgo(ts: number | null | undefined): string | null {
-  if (ts == null || !Number.isFinite(ts) || ts <= 0) return null
-  const sec = Math.max(0, Math.floor(Date.now() / 1000 - ts))
-  if (sec < 60) return `${sec}s`
-  if (sec < 3600) return `${Math.floor(sec / 60)}m`
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h`
-  return `${Math.floor(sec / 86400)}d`
-}
-
 /** 区标题。两个分支（正常 / 缺凭据）共用，保证「区块还在」这件事一眼可见。
  *  `trailing` 是标题右侧的补充信息（正常态放「最近成功」）。 */
 function SectionHeading({ trailing }: { trailing?: React.ReactNode }): React.ReactElement {
   const { t } = useTranslation()
   return (
     <div className="flex items-center justify-between gap-3 flex-wrap">
-      <h2 className="text-body text-ink-fg font-semibold flex items-center gap-2">
+      <h2
+        tabIndex={-1}
+        className="text-body text-ink-fg font-semibold flex items-center gap-2 outline-none"
+      >
         <Database size={16} strokeWidth={1.75} className="text-coral" />
         {t('kos.ingest.title')}
       </h2>
@@ -105,7 +98,7 @@ function SectionHeading({ trailing }: { trailing?: React.ReactNode }): React.Rea
 function GateMissingNotice({ missingKeys }: { missingKeys: string[] }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <section className="space-y-3" data-testid="kos-ingest-section">
+    <section className="space-y-3" data-testid="kos-ingest-section" data-section="kos">
       <SectionHeading />
       <div
         className="rounded-md border border-warn/30 bg-warn/5 p-3 space-y-2"
@@ -210,10 +203,8 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
   // 有意的运行时防御 —— 不赌上游守约。
   const healthOk = typeof data.health?.ok === 'boolean' ? data.health.ok : null
   const lastSuccess = fmtTs(data.last_success_ts)
-  const lastSuccessAgo = fmtAgo(data.last_success_ts)
-  // checked_at 同样可能是 null（上同）→ fmtTs/fmtAgo 各自返 null，相对时间那段不渲染。
+  // checked_at 同样可能是 null（上同）→ fmtTs 返 null，相对时间那段不渲染。
   const healthCheckedAt = fmtTs(data.health?.checked_at)
-  const healthAgo = fmtAgo(data.health?.checked_at)
   // detail 是后端的契约外附加字段（探活失败原因）。不可达时它才是有用信息，
   // 挂在 tooltip 上：绝对时间 + 失败原因，不占行内空间。可选链 —— 可能整个字段不在。
   const healthTitle =
@@ -224,7 +215,7 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
   const errorCodesUnavailable = data._source === 'schema_stale'
 
   return (
-    <section className="space-y-3" data-testid="kos-ingest-section">
+    <section className="space-y-3" data-testid="kos-ingest-section" data-section="kos">
       {/* 🔴「最近成功」提到标题行：它是唯一能证明「入库还在跑」的信号，压在右下角
           小字里等于没有。没有记录时给「暂无记录」而不是渲染一个假装新鲜的时间戳；
           有记录时给「多久以前」（绝对时间进 tooltip）—— 只给绝对时间容易被扫读成
@@ -236,8 +227,8 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
             {lastSuccess == null ? (
               <span className="text-ink-fg-3">{t('kos.ingest.lastSuccessNone')}</span>
             ) : (
-              <span className="font-mono tabular-nums text-ink-fg" title={lastSuccess}>
-                {t('kos.ingest.ago', { t: lastSuccessAgo })}
+              <span className="tabular-nums text-ink-fg" title={lastSuccess}>
+                {formatRelative(data.last_success_ts, t)}
               </span>
             )}
           </div>
@@ -330,9 +321,9 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
                   <span className={healthOk ? 'text-ok' : 'text-fail'}>
                     {healthOk ? t('kos.ingest.healthOk') : t('kos.ingest.healthDown')}
                   </span>
-                  {healthAgo != null && (
+                  {healthCheckedAt != null && (
                     <span className="text-ink-fg-3 tabular-nums">
-                      {` · ${t('kos.ingest.ago', { t: healthAgo })}`}
+                      {` · ${formatRelative(data.health?.checked_at, t)}`}
                     </span>
                   )}
                 </span>

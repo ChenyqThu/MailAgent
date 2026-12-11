@@ -3,7 +3,7 @@
 // SSE 连接状态从 useEventsStatusStore (Sprint 16) 读, 主进程 events_bridge
 // 持有 9200 SSE 长连接, 这里只展示 + 提供 reconnect CTA. Redis 事件源 + body
 // 双写 + SSE server 开关都走 .env. 此 Tab 不含 Tier 2 Advanced (LOG_LEVEL /
-// Outbox 4 项 / SSE host/port / dbPath / attachmentDir 等); PR F 在本 Tab
+// Outbox 4 项 / SSE host/port / 本地数据位置 等); PR F 在本 Tab
 // 底部追加 AdvancedDisclosure 折叠.
 
 import * as React from 'react'
@@ -20,7 +20,6 @@ import { toastSuccess } from '@shared/state/toast'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
-import type { PersistentSettings } from '@shared/api/types'
 
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { LibrarySection } from '../LibrarySection'
@@ -29,7 +28,7 @@ import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
-import { PathPicker } from '../parts/PathPicker'
+import { DbLocationRow } from '../parts/DbLocationRow'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
 function StatusChip({
@@ -238,23 +237,6 @@ function KeepAliveSection(): React.ReactElement {
 
 function AdvancedSubsection(): React.ReactElement {
   const { t } = useTranslation()
-  const api = useMailApi()
-  const [settings, setSettings] = React.useState<PersistentSettings | null>(null)
-
-  React.useEffect(() => {
-    let cancelled = false
-    void api.settings
-      .get()
-      .then((s) => {
-        if (!cancelled) setSettings(s)
-      })
-      .catch(() => {
-        /* HttpApi V2 stub — ignore on web build */
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [api])
 
   return (
     <Section title={t('settings.advanced.title')}>
@@ -320,24 +302,7 @@ function AdvancedSubsection(): React.ReactElement {
           label={t('settings.advanced.sse.port.label')}
           helper={t('settings.advanced.sse.port.helper')}
         />
-        <PathPicker
-          settingsKey="dbPath"
-          label={t('settings.advanced.dbPath.label')}
-          helper={t('settings.advanced.dbPath.helper')}
-          pickerTitle={t('settings.advanced.dbPath.pickerTitle')}
-          currentPath={settings?.dbPath ?? null}
-          onPersisted={(next) => setSettings((cur) => (cur ? { ...cur, dbPath: next } : cur))}
-        />
-        <PathPicker
-          settingsKey="attachmentDir"
-          label={t('settings.advanced.attachmentDir.label')}
-          helper={t('settings.advanced.attachmentDir.helper')}
-          pickerTitle={t('settings.advanced.attachmentDir.pickerTitle')}
-          currentPath={settings?.attachmentDir ?? null}
-          onPersisted={(next) =>
-            setSettings((cur) => (cur ? { ...cur, attachmentDir: next } : cur))
-          }
-        />
+        <DbLocationRow />
       </AdvancedDisclosure>
     </Section>
   )

@@ -6,8 +6,8 @@
 //     草稿写入、通知中心都靠它，所以关之前要确认。
 //   - CF_AUDIENCE / CF_TEAM_DOMAIN / MAILAGENT_API_ALLOWED_EMAIL：只影响经 Cloudflare 隧道进来的
 //     外网请求。Audience 留空时外网请求被拒绝，本机不受影响。
-//   - MAILAGENT_API_PORT：窗口打开时就定了连哪个端口，重启服务反而会让界面连不上，要重新打开
-//     App，所以不进重启横幅，改成在行内提示。
+//   - MAILAGENT_API_PORT：窗口打开时就定了连哪个端口，这次启动内重启服务也仍用旧端口，要重新打开
+//     App 才换，所以不进重启横幅，改成在行内提示。
 //
 // cloudflared 隧道由用户自己托管，不在 App 生命周期内。
 

@@ -105,7 +105,11 @@ export function registerDavmailManagedHandlers(): void {
     if (!ok) {
       return {
         ok: false,
-        error: { code: 'E_START_FAILED', message: '内置 DavMail 启动失败或端口未就绪' }
+        error: {
+          code: 'E_START_FAILED',
+          message: '没能启动 DavMail，请重试。',
+          detail: `IMAP/SMTP 端口未就绪，日志：${mgr.logFilePath()}`
+        }
       }
     }
     return { ok: true, status }
@@ -122,7 +126,11 @@ export function registerDavmailManagedHandlers(): void {
     if (!ok) {
       return {
         ok: false,
-        error: { code: 'E_RESTART_FAILED', message: '内置 DavMail 重启失败或端口未就绪' }
+        error: {
+          code: 'E_RESTART_FAILED',
+          message: '没能重启 DavMail，请重试。',
+          detail: `IMAP/SMTP 端口未就绪，日志：${mgr.logFilePath()}`
+        }
       }
     }
     return { ok: true, status }
@@ -136,7 +144,7 @@ export function registerDavmailManagedHandlers(): void {
         return {
           ok: false,
           code: 'E_USER_EMAIL_MISSING',
-          message: '请先填写邮箱地址 (USER_EMAIL)'
+          message: '请先填写邮箱地址'
         }
       }
       try {
@@ -194,7 +202,7 @@ export function registerDavmailManagedHandlers(): void {
             ok: false,
             stage: 'parse',
             code: 'E_USER_EMAIL_MISSING',
-            message: '请先填写邮箱地址 (USER_EMAIL)'
+            message: '请先填写邮箱地址'
           }
         }
         const sessionId = (input?.sessionId ?? '').trim()

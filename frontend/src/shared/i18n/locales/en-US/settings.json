@@ -1509,12 +1509,15 @@
           "statusRunning": "Running · 127.0.0.1 ({imapPort}/{smtpPort})",
           "statusStopped": "Installed (stopped)",
           "statusNotInstalled": "Not installed",
+          "statusUnknown": "Couldn't read the built-in DavMail status",
+          "statusLoading": "Checking…",
+          "recheckAction": "Check status again",
           "externalDetected": "An external DavMail bridge is already listening on {imapPort}/{smtpPort}; one-click setup will pick free local ports.",
           "javaReady": "Java ready: {version} ({source})",
-          "javaSourceManaged": "Portable JRE",
-          "javaSourceSystem": "System",
-          "javaMissing": "Java 11+ not found. A portable Java 21 JRE can be downloaded automatically during setup.",
-          "downloadJreLabel": "Download portable Java 21 JRE automatically if Java is missing",
+          "javaSourceManaged": "downloaded by MailAgent",
+          "javaSourceSystem": "already on this computer",
+          "javaMissing": "This computer doesn't have Java 11 or later. Setup can download a copy for DavMail to use on its own.",
+          "downloadJreLabel": "Download Java automatically if it's missing",
           "presetLabel": "O365 Graph auth mode",
           "presetOfficialTitle": "Official Microsoft 365 Graph (OIDC)",
           "presetOfficialDesc": "Uses standard Microsoft Entra ID (v2.0 OIDC + Graph API), supporting your own app registration or DavMail's default client ID.",
@@ -2647,17 +2650,25 @@
       },
       "dbPath": {
         "label": "Local data location",
-        "helper": "The database file that holds your mail, events and sync records",
-        "pickerTitle": "Choose the folder that holds local data"
-      },
-      "attachmentDir": {
-        "label": "Attachment location",
-        "helper": "Email attachments are saved in this folder",
-        "pickerTitle": "Choose attachment folder"
-      },
-      "path": {
-        "default": "Default path",
-        "choose": "Choose…"
+        "helper": "The database file that holds your mail, events and sync records. Your Library and agent settings are stored in the same folder",
+        "loading": "Checking…",
+        "loadError": "Check failed: couldn't read the local data location",
+        "reveal": "Reveal in Finder",
+        "revealFailed": "Couldn't find the database file to reveal",
+        "reset": "Reset to default location",
+        "resetDone": "Reset to the default location",
+        "resetDoneDetail": "Takes effect after you reopen MailAgent. The current database file is kept.",
+        "cleared": "Invalid custom location removed",
+        "clearedDetail": "The default location will be used from now on.",
+        "resetFailed": "Couldn't reset to the default location",
+        "pending": "After you reopen MailAgent, it will use: {path}",
+        "defaultEmpty": "There is no database at the default location yet. After a reset, MailAgent starts with empty data and syncs again from your mailbox; the current database file is kept.",
+        "fromEnv": "This location is set by the launch environment and can't be changed here.",
+        "gone": "This file can't be found right now. If it's on an external drive, connect the drive and reopen MailAgent.",
+        "problem": {
+          "folder": "The saved location “{path}” is a folder and can't be used as a database, so the default location is in use.",
+          "missing": "The saved location “{path}” can't be found, so the default location is in use. If it's on an external drive, connect the drive and reopen MailAgent."
+        }
       }
     },
     "restart": {

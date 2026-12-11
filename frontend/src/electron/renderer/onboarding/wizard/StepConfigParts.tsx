@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { DavMailReauthResult, DavMailReauthStart } from '@shared/api/types'
 import { DavMailAuthFlow } from '@shared/components/davmail/DavMailAuthFlow'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { fetchNotionOauthEnabled } from '@shared/components/settings/custom-ai/shared'
 import {
   DAVMAIL_MANAGED_IPC,
@@ -12,6 +13,7 @@ import {
   computeOAuthConfigFingerprint,
   normalizeAccountEmail,
   type DavmailAuthPreset,
+  type DavmailManagedError,
   type DavmailManagedProgressEvent,
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
@@ -72,6 +74,8 @@ function isManagedProgressEvent(v: unknown): v is DavmailManagedProgressEvent {
 
 /* ─── DavMail-specific config fields（内置一键部署 vs 连接外部 DavMail + 首次 OAuth） ─── */
 export interface DavmailManagedUiState {
+  /** false = 状态还没读到或读失败，下面几项都不可信。 */
+  known: boolean
   installed: boolean
   running: boolean
   configMatches: boolean
@@ -100,6 +104,8 @@ export function DavmailFields({
   const [advOpen, setAdvOpen] = useState(false)
   const [oidcOpen, setOidcOpen] = useState(false)
   const [managedStatus, setManagedStatus] = useState<DavmailManagedStatus | null>(null)
+  // managedStatus 为 null 时分不清「还没读到」和「读失败」，也不能当成「尚未部署」。
+  const [statusFailed, setStatusFailed] = useState(() => !canInvokeElectronIpc())
   const [authPreset, setAuthPreset] = useState<DavmailAuthPreset>('official_oidc')
   const [overridesByPreset, setOverridesByPreset] = useState<
     Record<DavmailAuthPreset, OidcOverrides>
@@ -110,7 +116,7 @@ export function DavmailFields({
   const [downloadJreIfMissing, setDownloadJreIfMissing] = useState(true)
   const [busyAction, setBusyAction] = useState<'setup' | 'start' | null>(null)
   const [progress, setProgress] = useState<DavmailManagedProgressEvent | null>(null)
-  const [deployError, setDeployError] = useState<string | null>(null)
+  const [deployError, setDeployError] = useState<Omit<DavmailManagedError, 'code'> | null>(null)
   const [reauthOpen, setReauthOpen] = useState(false)
 
   const hydratedRef = useRef(false)
@@ -162,18 +168,13 @@ export function DavmailFields({
 
   useEffect(() => {
     onManagedStateChange?.({
+      known: managedStatus !== null,
       installed: Boolean(managedStatus?.installed),
       running: Boolean(managedStatus?.running),
       configMatches,
       authReady
     })
-  }, [
-    authReady,
-    configMatches,
-    managedStatus?.installed,
-    managedStatus?.running,
-    onManagedStateChange
-  ])
+  }, [authReady, configMatches, managedStatus, onManagedStateChange])
 
   const syncManagedPorts = useCallback(
     (next: DavmailManagedStatus) => {
@@ -189,6 +190,7 @@ export function DavmailFields({
   const applyManagedStatus = useCallback(
     (next: DavmailManagedStatus, syncPorts = false) => {
       setManagedStatus(next)
+      setStatusFailed(false)
       if (!hydratedRef.current) {
         hydratedRef.current = true
         const cfg = next.config
@@ -219,24 +221,35 @@ export function DavmailFields({
     applyManagedStatusRef.current = applyManagedStatus
   }, [applyManagedStatus])
 
+  const aliveRef = useRef(true)
+  const loadManagedStatus = useCallback((): void => {
+    // 调用失败和返回值不合法一样，都按读不到处理。
+    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
+      .catch(() => null)
+      .then((res) => {
+        if (!aliveRef.current) return
+        if (isManagedStatus(res)) {
+          applyManagedStatusRef.current(res, managedModeRef.current && (res.installed || res.running))
+        } else {
+          setStatusFailed(true)
+        }
+      })
+  }, [])
+
   useEffect(() => {
     if (!canInvokeElectronIpc()) return
     let alive = true
-    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
-      .then((res) => {
-        if (alive && isManagedStatus(res)) {
-          applyManagedStatusRef.current(res, managedModeRef.current && (res.installed || res.running))
-        }
-      })
-      .catch(() => undefined)
+    aliveRef.current = true
+    loadManagedStatus()
     const unsub = onIpcEvent(DAVMAIL_MANAGED_IPC.progress, (ev) => {
       if (alive && isManagedProgressEvent(ev)) setProgress(ev)
     })
     return () => {
       alive = false
+      aliveRef.current = false
       unsub()
     }
-  }, [])
+  }, [loadManagedStatus])
 
   const handleSetup = async (): Promise<void> => {
     if (!canInvokeElectronIpc()) return
@@ -259,7 +272,7 @@ export function DavmailFields({
         commitToEnv: false
       })
       if (!res?.ok) {
-        setDeployError(res?.error?.message ?? '内置 DavMail 部署或启动失败')
+        setDeployError(res?.error ?? { message: '没能部署或启动 DavMail，请重试。' })
         return
       }
       if (isManagedStatus(res.status)) {
@@ -276,7 +289,7 @@ export function DavmailFields({
         }
       }
     } catch (err) {
-      setDeployError(errorMessage(err))
+      setDeployError({ message: '没能部署或启动 DavMail，请重试。', detail: errorMessage(err) })
     } finally {
       setBusyAction(null)
     }
@@ -289,14 +302,14 @@ export function DavmailFields({
     try {
       const res = await invokeIpc(DAVMAIL_MANAGED_IPC.start)
       if (!res?.ok) {
-        setDeployError(res?.error?.message ?? '内置 DavMail 启动失败')
+        setDeployError(res?.error ?? { message: '没能启动 DavMail，请重试。' })
         return
       }
       if (isManagedStatus(res.status)) {
         applyManagedStatus(res.status, managedMode)
       }
     } catch (err) {
-      setDeployError(errorMessage(err))
+      setDeployError({ message: '没能启动 DavMail，请重试。', detail: errorMessage(err) })
     } finally {
       setBusyAction(null)
     }
@@ -437,13 +450,35 @@ export function DavmailFields({
             <div className="text-[14px] font-semibold text-ink-fg">
               部署 DavMail 并登录
             </div>
-            <span className={`pill ${managedStatus?.running ? 'pill-ok' : 'pill-warn'}`}>
-              {managedStatus?.running
-                ? `运行中 · IMAP ${managedStatus.ports?.imapPort ?? 1143} / SMTP ${managedStatus.ports?.smtpPort ?? 1025}`
-                : managedStatus?.installed
-                  ? '已部署，未启动'
-                  : '尚未部署'}
-            </span>
+            {managedStatus === null ? (
+              <div role="status" className="flex items-center gap-2.5">
+                <span className="text-[13px] text-ink-fg-2">
+                  {statusFailed ? '检测失败，读不到 DavMail 的状态' : '正在检测…'}
+                </span>
+                {statusFailed ? (
+                  <button
+                    type="button"
+                    data-field="DAVMAIL_MANAGED_DEPLOY"
+                    className="btn-sec"
+                    onClick={() => {
+                      setStatusFailed(false)
+                      loadManagedStatus()
+                    }}
+                  >
+                    <Icon name="refresh" size={14} />
+                    重新检测
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <span className={`pill ${managedStatus.running ? 'pill-ok' : 'pill-warn'}`}>
+                {managedStatus.running
+                  ? `运行中 · IMAP ${managedStatus.ports?.imapPort ?? 1143} / SMTP ${managedStatus.ports?.smtpPort ?? 1025}`
+                  : managedStatus.installed
+                    ? '已部署，未启动'
+                    : '尚未部署'}
+              </span>
+            )}
           </div>
 
           {/* Graph 接入方式选择 */}
@@ -549,7 +584,7 @@ export function DavmailFields({
           ) : null}
 
           {/* Java 运行时 */}
-          {managedStatus?.java?.found ? (
+          {managedStatus === null ? null : managedStatus.java?.found ? (
             <Banner kind="info" icon="check">
               Java 运行环境已就绪：{managedStatus.java.version ?? String(managedStatus.java.major ?? '')}
               （{managedStatus.java.source === 'managed' ? 'MailAgent 下载的版本' : '这台电脑上已有的版本'}）
@@ -561,7 +596,7 @@ export function DavmailFields({
                   这台电脑上没有 Java 11 或更高版本。打开右侧开关，部署时会自动下载一份给 DavMail 单独使用。
                 </div>
                 <Toggle
-                  aria-label="自动下载便携版 Java"
+                  aria-label="自动下载 Java"
                   on={downloadJreIfMissing}
                   onChange={setDownloadJreIfMissing}
                 />
@@ -572,9 +607,11 @@ export function DavmailFields({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              data-field={onlyNeedsStart ? undefined : 'DAVMAIL_MANAGED_DEPLOY'}
+              data-field={
+                onlyNeedsStart || managedStatus === null ? undefined : 'DAVMAIL_MANAGED_DEPLOY'
+              }
               className="btn-primary"
-              disabled={busyAction !== null || !canInvokeElectronIpc()}
+              disabled={busyAction !== null || managedStatus === null}
               onClick={() => void handleSetup()}
             >
               <Icon
@@ -609,7 +646,14 @@ export function DavmailFields({
             </Banner>
           ) : null}
 
-          {deployError ? <Banner kind="fail">{deployError}</Banner> : null}
+          {deployError ? (
+            <Banner kind="fail">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span role="alert">{deployError.message}</span>
+                {deployError.detail ? <CopyDetailsButton details={deployError.detail} /> : null}
+              </div>
+            </Banner>
+          ) : null}
 
           {managedStatus?.running ? (
             <div data-field="DAVMAIL_MANAGED_AUTH" className="pt-1 space-y-2.5">

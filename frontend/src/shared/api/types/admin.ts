@@ -171,6 +171,20 @@ export interface SystemAlertsData {
   generated_at: string
 }
 
+/** 本地数据库文件的位置（仅桌面端）。 */
+export interface DbLocation {
+  /** 这次启动正在用的文件。 */
+  path: string
+  source: 'env' | 'settings' | 'default'
+  exists: boolean
+  /** 按现在的设置，下次打开 App 会用的文件；和 `path` 不同说明改动还没生效。 */
+  nextPath: string
+  defaultPath: string
+  defaultExists: boolean
+  /** settings.json 里的自定义位置。`problem` 非空时它没有被采用。 */
+  override: { path: string; problem: 'folder' | 'missing' | null } | null
+}
+
 export interface AdminApi {
   health(): Promise<AdminHealthData>
   stats(): Promise<AdminStatsData>
@@ -196,4 +210,8 @@ export interface AdminApi {
    *  health/db_check/manifest, 弹保存对话框让用户选路径)。**可选方法** —— 远程 HTTP
    *  实现不提供, Settings 按钮以此方法存在性判断是否渲染。saved=false 表示用户取消。 */
   exportDiagnostics?(): Promise<{ saved: boolean; path?: string }>
+  /** 仅桌面端：主进程直接给出，不依赖后台服务在运行。 */
+  dbLocation?(): Promise<DbLocation>
+  /** 仅桌面端：在访达中显示正在用的数据库文件。文件不存在时返回 false。 */
+  revealDb?(): Promise<boolean>
 }

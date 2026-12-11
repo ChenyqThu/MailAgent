@@ -20,6 +20,8 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 
+import { DEFAULT_API_PORT } from '@shared/lib/ports'
+
 import { typedIpcHandle } from '../ipc/typedHandle'
 
 import { mergeEnv, parseEnv, serializeEnv, toRecord } from '../lib/env-parser'
@@ -212,6 +214,17 @@ export function writePatch(patch: Record<string, string | null>): EnvSetResult {
   }
 }
 
+/** 窗口打开时就定了连哪个端口。设置页改端口只写文件、重新打开 App 才生效；否则中途因为别的
+ *  改动重启服务，服务换到新端口，窗口却还连旧端口。 */
+function writeFromSettings(patch: Record<string, string | null>): EnvSetResult {
+  const portInUse = process.env.MAILAGENT_API_PORT ?? String(DEFAULT_API_PORT)
+  const res = writePatch(patch)
+  if (res.ok && res.changedKeys.includes('MAILAGENT_API_PORT')) {
+    process.env.MAILAGENT_API_PORT = portInUse
+  }
+  return res
+}
+
 export function registerEnvHandlers(): void {
   typedIpcHandle('env:get', async (): Promise<EnvSnapshot> => readSnapshot())
 
@@ -225,10 +238,10 @@ export function registerEnvHandlers(): void {
           error: { code: 'E_INVALID_KEY', message: 'env:set patch must be an object' }
         }
       }
-      return writePatch(patch)
+      return writeFromSettings(patch)
     }
   )
 }
 
 // Exposed for vitest.
-export const __test__ = { readSnapshot, writePatch }
+export const __test__ = { readSnapshot, writePatch, writeFromSettings }

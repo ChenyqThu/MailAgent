@@ -45,7 +45,7 @@ export function UpdatesTab(): React.ReactElement {
   const [busy, setBusy] = React.useState<'check' | 'download' | 'install' | null>(null)
 
   // Auto-update §7 (gap A UI) — settings.json autoDownloadUpdates 的 toggle.
-  // 走 PathPicker 同款 precedent: 挂载时 api.settings.get() 读初值, onChange
+  // 挂载时 api.settings.get() 读初值, onChange
   // 经 api.settings.set() 写回 + 用返回值刷新本地 state。null = 尚未加载完
   // (toggle 暂禁用)。
   const [autoDownload, setAutoDownload] = React.useState<boolean | null>(null)

@@ -20,6 +20,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 import i18n from '@shared/i18n'
 import { DavMailHealthCard } from '../../src/shared/components/admin/DavMailHealthCard'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
+import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -118,5 +119,96 @@ describe('DavMailHealthCard — 登录到期格', () => {
     expect(buttons).toHaveLength(2)
     fireEvent.click(buttons[1])
     expect(useDavMailReauthStore.getState().open).toBe(true)
+  })
+})
+
+function setBackend(backend: string): void {
+  useEnvStore.setState({
+    state: {
+      status: 'ready',
+      snapshot: {
+        path: '/tmp/.env',
+        exists: true,
+        values: { MAILAGENT_BACKEND: backend },
+        managedKeys: [],
+        secretKeys: []
+      }
+    }
+  })
+}
+
+function renderPending(): void {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <DavMailHealthCard />
+    </QueryClientProvider>
+  )
+}
+
+describe('DavMailHealthCard — 还没读到数据', () => {
+  afterEach(() => useEnvStore.setState({ state: { status: 'idle' } }))
+
+  test('用 DavMail：读取中占位，失败说读不到并能重试', async () => {
+    setBackend('davmail')
+    let reject!: (error: Error) => void
+    davmailHealthMock.mockImplementationOnce(() => new Promise((_resolve, rej) => (reject = rej)))
+    davmailHealthMock.mockResolvedValue(health({}))
+    renderPending()
+    expect(screen.getByRole('status', { name: '加载中…' })).toBeTruthy()
+    expect(screen.queryByText('正常')).toBeNull()
+
+    reject(new Error('offline'))
+    expect((await screen.findByRole('alert')).textContent).toContain('无法读取 DavMail 运行状态')
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByTestId('davmail-auth-expiry')).toBeTruthy()
+  })
+
+  test('不用 DavMail：读取中和读失败都不显示', async () => {
+    setBackend('applescript')
+    davmailHealthMock.mockRejectedValue(new Error('offline'))
+    renderPending()
+    expect(screen.queryByText('DavMail 邮件通道')).toBeNull()
+    await vi.waitFor(() => expect(davmailHealthMock).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByText('DavMail 邮件通道')).toBeNull()
+  })
+})
+
+describe('DavMailHealthCard — 文案', () => {
+  const data = health({
+    level: 'critical',
+    imap_reachable: false,
+    consecutive_imap_failures: 1,
+    consecutive_smtp_failures: 2,
+    throttle_events_5min: 4,
+    uid_backfill_paused: true,
+    last_oauth_error: 'AADSTS70043',
+    token_mtime_iso: new Date(Date.now() - 7_200_000).toISOString()
+  })
+
+  test('中文：不出现硬编码英文，技术名只在聚焦后出现', async () => {
+    await renderCard(data)
+    const section = screen.getByRole('heading', { level: 2 }).closest('section')!
+    expect(section.textContent).not.toMatch(
+      /reachable|down|LOGIN|EWS|uid-mapper|token\.dat|Backend|:1143|:1025| ago/
+    )
+    expect(section.textContent).toContain('最近刷新：2 小时前')
+    fireEvent.focus(screen.getByText('历史邮件编号补全已暂停'))
+    expect(screen.getByRole('tooltip').textContent).toContain('uid-mapper')
+  })
+
+  test('英文：没有中文残留，次数用单复数', async () => {
+    await i18n.changeLanguage('en-US')
+    try {
+      await renderCard(data)
+      const section = screen.getByRole('heading', { level: 2 }).closest('section')!
+      expect(section.textContent).not.toMatch(/[\u4e00-\u9fff]/)
+      expect(section.textContent).toContain('1 failure in a row')
+      expect(section.textContent).toContain('2 failures in a row')
+      expect(section.textContent).toContain('4 times')
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
   })
 })

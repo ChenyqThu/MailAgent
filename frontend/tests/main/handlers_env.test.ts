@@ -182,3 +182,33 @@ describe('env:set', () => {
     expect(result).toMatchObject({ ok: true, changedKeys: ['MAILAGENT_BULK_CLIENT_ID'] })
   })
 })
+
+describe('设置页改本机 API 端口', () => {
+  const KEY = 'MAILAGENT_API_PORT'
+  let saved: string | undefined
+  beforeEach(() => {
+    saved = process.env[KEY]
+  })
+  afterEach(() => {
+    if (saved === undefined) delete process.env[KEY]
+    else process.env[KEY] = saved
+  })
+
+  test.each([
+    ['原来是默认端口', undefined, '8200'],
+    ['原来是自定义端口', '9300', '9300']
+  ])('%s：只写文件，这次启动内重启服务仍用窗口连着的端口', (_label, before, inUse) => {
+    if (before === undefined) delete process.env[KEY]
+    else process.env[KEY] = before
+    const res = envHandler.writeFromSettings({ [KEY]: '9400' })
+    expect(res.ok).toBe(true)
+    expect(envHandler.readSnapshot().values[KEY]).toBe('9400')
+    expect(process.env[KEY]).toBe(inUse)
+  })
+
+  test('引导写入时立即生效：那时后台还没启动', () => {
+    delete process.env[KEY]
+    expect(envHandler.writePatch({ [KEY]: '9400' }).ok).toBe(true)
+    expect(process.env[KEY]).toBe('9400')
+  })
+})

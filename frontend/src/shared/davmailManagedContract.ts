@@ -102,6 +102,13 @@ export interface DavmailManagedSetupInput {
   commitToEnv?: boolean
 }
 
+/** `message` 直接给用户看；技术原因放 `detail`，界面用「复制详情」带出。 */
+export interface DavmailManagedError {
+  code: string
+  message: string
+  detail?: string
+}
+
 export type DavmailManagedSetupResult =
   | {
       ok: true
@@ -109,11 +116,11 @@ export type DavmailManagedSetupResult =
       restartRequired?: boolean
       pendingAuth?: boolean
     }
-  | { ok: false; error: { code: string; message: string } }
+  | { ok: false; error: DavmailManagedError }
 
 export type DavmailManagedActionResult =
   | { ok: true; status: DavmailManagedStatus }
-  | { ok: false; error: { code: string; message: string } }
+  | { ok: false; error: DavmailManagedError }
 
 export interface DavmailManagedProgressEvent {
   stage:

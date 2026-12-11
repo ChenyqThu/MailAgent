@@ -14,7 +14,7 @@
 // requires read at boot); we keep that file's surface unchanged.
 
 import { app, dialog } from 'electron'
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 import { typedIpcHandle } from '../ipc/typedHandle'
@@ -46,7 +46,7 @@ import { registerSystemPermissionsHandlers } from './system_permissions'
 const SETTINGS_FILE = join(app.getPath('userData'), 'settings.json')
 
 export interface PersistentSettings {
-  /** Override of the default `~/Documents/MailAgent/data/sync_store.db` path. */
+  /** Override of the default `DATA_ROOT/data/sync_store.db` path. Must be a file. */
   dbPath: string | null
   /** Override of the default attachment root (`~/Documents/MailAgent/data/attachments`). */
   attachmentDir: string | null
@@ -164,6 +164,14 @@ export function readSettings(): PersistentSettings {
   }
 }
 
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
 // Sprint 7 Day 1 (Sprint 6 review opus MEDIUM #1) — `isSafeUserPath` moved
 // to `lib/path-guard.ts` in Sprint 8 so `db.ts:settingsDbPathOverride()`
 // shares the predicate with the IPC sanitizer (Sprint 7 ship-review
@@ -174,7 +182,11 @@ function sanitize(raw: Partial<PersistentSettings>): Partial<PersistentSettings>
   const out: Partial<PersistentSettings> = {}
   if (raw.dbPath === null) {
     out.dbPath = null
-  } else if (typeof raw.dbPath === 'string' && isSafeUserPath(raw.dbPath)) {
+  } else if (
+    typeof raw.dbPath === 'string' &&
+    isSafeUserPath(raw.dbPath) &&
+    !isDirectory(raw.dbPath)
+  ) {
     out.dbPath = raw.dbPath
   }
   if (raw.attachmentDir === null) {
@@ -268,7 +280,7 @@ export function onSettingsChanged(listener: (settings: PersistentSettings) => vo
 function writeSettings(s: PersistentSettings): void {
   // feat/auto-update re-review (codex, MEDIUM) — propagate write failures instead
   // of swallowing them. settings:set is the sole caller; rethrowing makes the IPC
-  // reject so renderer callers (PathPicker, the auto-download toggle) revert their
+  // reject so renderer callers (DbLocationRow, the auto-download toggle) revert their
   // optimistic value instead of showing a persisted state that never hit disk —
   // critical now that updater.ts reads autoDownloadUpdates LIVE from the file, so
   // a silent write loss would let auto-download fire against the user's just-made

@@ -23,6 +23,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useAgentPendingCount, useCustomAgentsEnabled } from '@shared/components/agents/hooks'
 
 type Tone = 'ok' | 'warn' | 'fail' | 'unknown'
@@ -41,26 +42,69 @@ const VALUE_TEXT: Record<Tone, string> = {
   unknown: 'text-ink-fg-3'
 }
 
+/** 出问题时有地方可去的格子。去哪由所在页面决定（`onCellAction`）。 */
+export type HealthCellTarget = 'dead-letter' | 'davmail' | 'agent-pending' | 'kos-dead'
+
 interface HealthItem {
   key: string
   label: string
   value: string
   tone: Tone
-  /** 鼠标悬停补充（口径 / 期望值 / 最老一条多久）。 */
-  title?: string
+  /** 悬停或键盘聚焦时的补充（口径 / 期望值 / 最老一条多久）。 */
+  hint?: string
+  target?: HealthCellTarget
 }
 
-function Cell({ item }: { item: HealthItem }): React.ReactElement {
-  return (
-    <div
-      className="inline-flex items-center gap-1.5 text-aux"
-      title={item.title}
-      data-testid={`health-${item.key}`}
-    >
+const FOCUS_RING =
+  'rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+
+function Cell({
+  item,
+  onAction
+}: {
+  item: HealthItem
+  onAction?: (target: HealthCellTarget) => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const { target, hint } = item
+  const content = (
+    <>
       <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', DOT[item.tone])} />
       <span className="text-ink-fg-2">{item.label}</span>
       <span className={cn('font-mono tabular-nums', VALUE_TEXT[item.tone])}>{item.value}</span>
-    </div>
+    </>
+  )
+  const needsAction = item.tone === 'fail' || item.tone === 'warn'
+  const cell =
+    onAction && target && needsAction ? (
+      <button
+        type="button"
+        onClick={() => onAction(target)}
+        aria-label={t('admin.healthRow.openAction', { label: item.label, value: item.value })}
+        data-testid={`health-${item.key}`}
+        className={cn(
+          'inline-flex items-center gap-1.5 text-aux underline-offset-2 hover:underline',
+          FOCUS_RING
+        )}
+      >
+        {content}
+      </button>
+    ) : (
+      <div
+        // 有补充说明的格子要能用键盘聚焦，否则说明只有鼠标用户看得到。
+        tabIndex={hint ? 0 : undefined}
+        data-testid={`health-${item.key}`}
+        className={cn('inline-flex items-center gap-1.5 text-aux', hint && FOCUS_RING)}
+      >
+        {content}
+      </div>
+    )
+  return hint ? (
+    <HoverTip text={hint} side="bottom" portal>
+      {cell}
+    </HoverTip>
+  ) : (
+    cell
   )
 }
 
@@ -77,7 +121,12 @@ function oldestPendingBucket(buckets: Record<string, number> | undefined): {
   return { key: null, tone: 'ok' }
 }
 
-export function SystemHealthRow(): React.ReactElement {
+export function SystemHealthRow({
+  onCellAction
+}: {
+  /** 不传则整行只读。 */
+  onCellAction?: (target: HealthCellTarget) => void
+}): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const customAgentsEnabled = useCustomAgentsEnabled()
@@ -143,7 +192,7 @@ export function SystemHealthRow(): React.ReactElement {
       label: t('admin.healthRow.dbVersion'),
       value: cur == null ? '—' : `v${cur}`,
       tone: cur == null ? 'unknown' : cur === expected ? 'ok' : 'warn',
-      title: `expected v${expected}`
+      hint: t('admin.dbVersionExpected', { version: expected })
     })
   }
 
@@ -153,7 +202,8 @@ export function SystemHealthRow(): React.ReactElement {
     const level = davmailQ.data.level
     items.push({
       key: 'davmail',
-      label: 'DavMail',
+      target: 'davmail',
+      label: t('admin.healthRow.davmailLabel'),
       value: t(`admin.healthRow.davmail.${level}`),
       tone:
         level === 'critical'
@@ -170,6 +220,7 @@ export function SystemHealthRow(): React.ReactElement {
   const deadLetters = statsQ.data?.sync_store?.by_status?.['dead_letter'] ?? null
   items.push({
     key: 'dead-letter',
+    target: 'dead-letter',
     label: t('admin.healthRow.deadLetter'),
     value: deadLetters == null ? '—' : String(deadLetters),
     tone: deadLetters == null ? 'unknown' : deadLetters > 0 ? 'fail' : 'ok'
@@ -190,7 +241,7 @@ export function SystemHealthRow(): React.ReactElement {
           ? `${pending} · ${t(`admin.outboxAge.${oldest.key}`)}`
           : String(pending),
     tone: pending == null ? 'unknown' : pending === 0 ? 'ok' : oldest.tone,
-    title: t('admin.healthRow.outboxHint')
+    hint: t('admin.healthRow.outboxHint')
   })
 
   // ⑥ KOS dead —— 自动重试已放弃、要人工 bulk 补推。未开入库的机器不出现这格。
@@ -199,10 +250,11 @@ export function SystemHealthRow(): React.ReactElement {
     const dead = kosQ.data?.dead_count ?? 0
     items.push({
       key: 'kos-dead',
+      target: 'kos-dead',
       label: t('admin.healthRow.kosDead'),
       value: String(dead),
       tone: dead > 0 ? 'warn' : 'ok',
-      title: t('admin.healthRow.kosDeadHint')
+      hint: t('admin.healthRow.kosDeadHint')
     })
   }
 
@@ -210,6 +262,7 @@ export function SystemHealthRow(): React.ReactElement {
   if (customAgentsEnabled) {
     items.push({
       key: 'agent-pending',
+      target: 'agent-pending',
       label: t('admin.healthRow.agentPending'),
       value: String(agentPending.total),
       tone: agentPending.total > 0 ? 'warn' : 'ok'
@@ -232,7 +285,7 @@ export function SystemHealthRow(): React.ReactElement {
       aria-label={t('admin.healthRow.title')}
     >
       {items.map((item) => (
-        <Cell key={item.key} item={item} />
+        <Cell key={item.key} item={item} onAction={onCellAction} />
       ))}
     </section>
   )

@@ -16,6 +16,8 @@ import { useTranslation } from 'react-i18next'
 import type { DavMailReauthResult, DavMailReauthStart, MailApi } from '@shared/api/types'
 import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { AdvancedDisclosure } from '@shared/components/settings/parts/AdvancedDisclosure'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -27,6 +29,7 @@ import {
   computeOAuthConfigFingerprint,
   normalizeAccountEmail,
   type DavmailAuthPreset,
+  type DavmailManagedError,
   type DavmailManagedProgressEvent,
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
@@ -37,6 +40,7 @@ import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { useEnvStore } from '@shared/state/env'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
@@ -110,6 +114,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
 
   const [status, setStatus] = React.useState<DavmailManagedStatus | null>(null)
+  // status 为 null 时分不清「还没读到」和「读失败」，也不能当成「未部署」。
+  const [statusState, setStatusState] = React.useState<'loading' | 'ready' | 'error'>('loading')
   const [authPreset, setAuthPreset] = React.useState<DavmailAuthPreset>('official_oidc')
   const [overridesByPreset, setOverridesByPreset] = React.useState<
     Record<DavmailAuthPreset, OidcOverrides>
@@ -122,7 +128,9 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     null
   )
   const [progress, setProgress] = React.useState<DavmailManagedProgressEvent | null>(null)
-  const [deployError, setDeployError] = React.useState<string | null>(null)
+  const [deployError, setDeployError] = React.useState<Omit<DavmailManagedError, 'code'> | null>(
+    null
+  )
   const [authOpen, setAuthOpen] = React.useState(false)
   const needsServiceRestart = useRestartStore((s) => s.changedKeys.includes('DAVMAIL_MANAGED'))
   const restarting = useRestartStore((s) => s.restarting)
@@ -171,6 +179,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
 
   const applyStatusSnapshot = React.useCallback((next: DavmailManagedStatus): void => {
     setStatus(next)
+    setStatusState('ready')
     if (!hydratedRef.current) {
       hydratedRef.current = true
       const cfg = next.config
@@ -193,21 +202,31 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     }
   }, [])
 
+  const aliveRef = React.useRef(true)
+  const loadStatus = React.useCallback((): void => {
+    // 调用失败和返回值不合法一样，都按读不到处理。
+    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
+      .catch(() => null)
+      .then((next) => {
+        if (!aliveRef.current) return
+        if (isManagedStatus(next)) applyStatusSnapshot(next)
+        else setStatusState('error')
+      })
+  }, [applyStatusSnapshot])
+
   React.useEffect(() => {
     let alive = true
-    void Promise.resolve(invokeIpc(DAVMAIL_MANAGED_IPC.status))
-      .then((res) => {
-        if (alive && isManagedStatus(res)) applyStatusSnapshot(res)
-      })
-      .catch(() => undefined)
+    aliveRef.current = true
+    loadStatus()
     const unsub = onIpcEvent(DAVMAIL_MANAGED_IPC.progress, (ev) => {
       if (alive && isManagedProgressEvent(ev)) setProgress(ev)
     })
     return () => {
       alive = false
+      aliveRef.current = false
       unsub()
     }
-  }, [applyStatusSnapshot])
+  }, [loadStatus])
 
   const handleSetup = async (): Promise<void> => {
     setBusyAction('setup')
@@ -229,9 +248,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         commitToEnv: true
       })
       if (!res?.ok) {
-        const msg = res?.error?.message ?? '部署失败'
-        setDeployError(msg)
-        toastError(t('settings.accounts.davmail.managed.deployFail'), msg)
+        setDeployError(res?.error ?? { message: t('settings.accounts.davmail.managed.deployFail') })
+        toastError(t('settings.accounts.davmail.managed.deployFail'), res?.error?.message)
         return
       }
       if (isManagedStatus(res.status)) {
@@ -247,9 +265,11 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         markRestartRequired(['DAVMAIL_MANAGED', 'DAVMAIL_IMAP_PORT', 'DAVMAIL_SMTP_PORT'])
       }
     } catch (err) {
-      const msg = errorMessage(err)
-      setDeployError(msg)
-      toastError(t('settings.accounts.davmail.managed.deployFail'), msg)
+      setDeployError({
+        message: t('settings.accounts.davmail.managed.deployFail'),
+        detail: errorMessage(err)
+      })
+      toastError(t('settings.accounts.davmail.managed.deployFail'))
     } finally {
       setBusyAction(null)
     }
@@ -266,10 +286,12 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             : DAVMAIL_MANAGED_IPC.restart
       const res = await invokeIpc(channel)
       if (!res?.ok) {
-        toastError(
-          t('settings.accounts.davmail.managed.actionFail'),
-          res?.error?.message ?? '操作失败'
-        )
+        toastFailure({
+          title: t('settings.accounts.davmail.managed.actionFail'),
+          error: new Error(res?.error?.detail ?? ''),
+          t,
+          detail: res?.error?.message ?? null
+        })
         return
       }
       if (isManagedStatus(res.status)) {
@@ -359,52 +381,83 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             {t('settings.accounts.davmail.managed.subtitle')}
           </p>
         </div>
-        <span
-          role="status"
-          className={cn(
-            'shrink-0 rounded-md border px-2 py-0.5 text-aux',
-            status?.running
-              ? 'border-ok/30 bg-ok/10 text-ok'
-              : status?.installed
-                ? 'border-ink-border bg-ink-2 text-ink-fg-2'
-                : 'border-warn/30 bg-warn/10 text-warn'
-          )}
-        >
-          {statusText}
-        </span>
+        {statusState === 'error' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span role="alert" className="text-aux text-fail">
+              {t('settings.accounts.davmail.managed.statusUnknown')}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setStatusState('loading')
+                loadStatus()
+              }}
+            >
+              <RefreshCw size={13} />
+              {t('settings.accounts.davmail.managed.recheckAction')}
+            </Button>
+          </div>
+        ) : statusState === 'loading' ? (
+          <div role="status" aria-label={t('settings.accounts.davmail.managed.statusLoading')}>
+            <Skeleton rows={1} className="w-24 py-1.5" />
+          </div>
+        ) : (
+          <span
+            role="status"
+            className={cn(
+              'shrink-0 rounded-md border px-2 py-0.5 text-aux',
+              status?.running
+                ? 'border-ok/30 bg-ok/10 text-ok'
+                : status?.installed
+                  ? 'border-ink-border bg-ink-2 text-ink-fg-2'
+                  : 'border-warn/30 bg-warn/10 text-warn'
+            )}
+          >
+            {statusText}
+          </span>
+        )}
       </div>
 
       {/* Java 运行环境状态 */}
-      <div className="rounded-lg border border-ink-border-soft bg-ink-2/50 px-3 py-2 space-y-2">
-        {status?.java?.found ? (
-          <div className="flex items-center gap-2 text-aux text-ok">
-            <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
-            <span>
-              {t('settings.accounts.davmail.managed.javaReady', {
-                version: status.java?.version ?? String(status.java?.major ?? ''),
-                source: javaSourceLabel
-              })}
-            </span>
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center gap-2 text-aux text-warn">
-              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-              <span>{t('settings.accounts.davmail.managed.javaMissing')}</span>
+      {statusState === 'loading' ? (
+        <Skeleton rows={1} className="rounded-lg border border-ink-border-soft px-3 py-3" />
+      ) : statusState === 'ready' ? (
+        <div className="rounded-lg border border-ink-border-soft bg-ink-2/50 px-3 py-2 space-y-2">
+          {status?.java?.found ? (
+            <div className="flex items-center gap-2 text-aux text-ok">
+              <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
+              <span>
+                {t('settings.accounts.davmail.managed.javaReady', {
+                  version: status.java?.version ?? String(status.java?.major ?? ''),
+                  source: javaSourceLabel
+                })}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="davmail-download-jre" className="text-aux text-ink-fg-1 cursor-pointer">
-                {t('settings.accounts.davmail.managed.downloadJreLabel')}
-              </label>
-              <Switch
-                id="davmail-download-jre"
-                checked={downloadJreIfMissing}
-                onCheckedChange={setDownloadJreIfMissing}
-              />
-            </div>
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 text-aux text-warn">
+                <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+                <span>{t('settings.accounts.davmail.managed.javaMissing')}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="davmail-download-jre"
+                  className="text-aux text-ink-fg-1 cursor-pointer"
+                >
+                  {t('settings.accounts.davmail.managed.downloadJreLabel')}
+                </label>
+                <Switch
+                  id="davmail-download-jre"
+                  checked={downloadJreIfMissing}
+                  onCheckedChange={setDownloadJreIfMissing}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
 
       {status?.externalBridgeUp ? (
         <div className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-aux text-ink-fg-1">
@@ -505,7 +558,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         <Button
           type="button"
           size="sm"
-          disabled={busyAction !== null}
+          disabled={busyAction !== null || statusState !== 'ready'}
           onClick={() => void handleSetup()}
         >
           {busyAction === 'setup' ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -567,7 +620,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
           className="flex items-start gap-2 rounded-lg border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-fail"
         >
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <span>{deployError}</span>
+          <span className="min-w-0 flex-1">{deployError.message}</span>
+          {deployError.detail ? <CopyDetailsButton details={deployError.detail} /> : null}
         </div>
       ) : null}
 

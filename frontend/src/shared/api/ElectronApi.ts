@@ -23,6 +23,7 @@ import type {
   ChatApi,
   ConnectorApi,
   DavMailApi,
+  DbLocation,
   McpServiceApi,
   NotionAgentApi,
   NotionAgentConfig,
@@ -592,7 +593,10 @@ export class ElectronApi implements MailApi {
       return { ...data, db_path: dbPath }
     },
     exportDiagnostics: async (): Promise<{ saved: boolean; path?: string }> =>
-      (await invoker()('admin:exportDiagnostics')) as { saved: boolean; path?: string }
+      (await invoker()('admin:exportDiagnostics')) as { saved: boolean; path?: string },
+    dbLocation: async (): Promise<DbLocation> =>
+      (await invoker()('admin:dbLocation')) as DbLocation,
+    revealDb: async (): Promise<boolean> => (await invoker()('admin:revealDb')) as boolean
   }
   calendar: CalendarApi = {
     ...this.loopbackHttp.calendar,

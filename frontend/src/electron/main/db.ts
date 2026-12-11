@@ -3,16 +3,19 @@
 // this. Path resolution per ARCHITECTURE.md §5:
 //   1. env SYNC_STORE_DB_PATH (matches the backend's pydantic Config)
 //   2. user override from settings.json (`dbPath`) — Sprint 8 wire-through
-//   3. ~/Documents/MailAgent/data/sync_store.db (project default)
+//   3. DATA_ROOT/data/sync_store.db (default)
+// 1 和 2 只认文件：指向文件夹或不存在的路径时当作没有设置。
 // We never open the file write-mode from the renderer — schema is mail-sync
 // territory (REVIEW-LOG C-05); frontend reads only, and writes go via the
 // `mailagent` CLI subprocess.
 
 import Database from 'better-sqlite3'
 import { app } from 'electron'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, statSync } from 'fs'
 import { homedir } from 'os'
-import { join } from 'path'
+import { join, resolve } from 'path'
+
+import type { DbLocation } from '@shared/api/types'
 
 import { isSafeUserPath } from './lib/path-guard'
 
@@ -82,24 +85,61 @@ function isPackaged(): boolean {
   }
 }
 
-export function resolveDbPath(): string {
-  const fromEnv = process.env['SYNC_STORE_DB_PATH']
-  if (fromEnv && existsSync(fromEnv)) return fromEnv
-  // Sprint 8 §2.2 — settings.json wire-through (Sprint 7 review MEDIUM #1).
-  // `settingsDbPathOverride()` returns null when `app` isn't ready (e.g.
-  // unit tests that import this module before `app.whenReady()`), keeping
-  // existing fixture-based tests working without modification.
+function isFile(path: string): boolean {
   try {
-    const fromSettings = settingsDbPathOverride()
-    if (fromSettings && existsSync(fromSettings)) return fromSettings
+    return statSync(path).isFile()
   } catch {
-    /* app.getPath() can throw before app.whenReady() — fall through to default. */
+    return false
   }
-  // Packaging P1-3 — 默认值改为 `DATA_ROOT/data/sync_store.db`。dev 模式
-  // resolveDataRoot() 返回 ~/Documents/MailAgent → 默认值与历史完全一致
-  // (零变更); packaged 模式返回 <userData>/data/sync_store.db。env +
-  // settings.json 两级覆盖仍优先于此, 优先级链不变。
+}
+
+/** 转成绝对路径：后台的工作目录和主进程不同，相对路径会指到另一个文件。 */
+function envDbPath(): string | null {
+  const fromEnv = process.env['SYNC_STORE_DB_PATH']
+  return fromEnv && isFile(fromEnv) ? resolve(fromEnv) : null
+}
+
+function defaultDbPath(): string {
   return join(resolveDataRoot(), 'data', 'sync_store.db')
+}
+
+/** 这次启动采用的自定义位置。getDb() 的连接一直开着，后台却可能中途重启并重新取路径；
+ *  只在启动时定一次，两边才始终是同一个文件。undefined = 还没定。 */
+let _activeOverride: string | null | undefined
+
+function activeDbOverride(): string | null {
+  if (_activeOverride !== undefined) return _activeOverride
+  try {
+    app.getPath('userData')
+  } catch {
+    return null // app 还没就绪，设置读不到，先不定。
+  }
+  const configured = settingsDbPathOverride()
+  _activeOverride = configured !== null && isFile(configured) ? configured : null
+  return _activeOverride
+}
+
+export function resolveDbPath(): string {
+  return envDbPath() ?? activeDbOverride() ?? defaultDbPath()
+}
+
+/** 设置页和启动提示用：现在用哪个文件、为什么、下次打开会用哪个。只读磁盘，不改任何文件。 */
+export function describeDbLocation(): DbLocation {
+  const path = resolveDbPath()
+  const fromEnv = envDbPath()
+  const defaultPath = defaultDbPath()
+  const configured = settingsDbPathOverride()
+  const problem =
+    configured === null || isFile(configured) ? null : existsSync(configured) ? 'folder' : 'missing'
+  return {
+    path,
+    source: fromEnv !== null ? 'env' : activeDbOverride() !== null ? 'settings' : 'default',
+    exists: isFile(path),
+    nextPath: fromEnv ?? (configured !== null && problem === null ? configured : defaultPath),
+    defaultPath,
+    defaultExists: isFile(defaultPath),
+    override: configured === null ? null : { path: configured, problem }
+  }
 }
 
 export function getDb(): Database.Database {

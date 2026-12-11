@@ -39,6 +39,7 @@ import {
   type DavmailAuthPreset,
   type DavmailJavaInfo,
   type DavmailManagedConfigSummary,
+  type DavmailManagedError,
   type DavmailManagedProgressEvent,
   type DavmailManagedSetupInput,
   type DavmailManagedSetupResult,
@@ -462,6 +463,14 @@ export interface DavMailManagerDeps {
   detectJavaOverride?: () => DavmailJavaInfo
   spawnFn?: typeof spawn
   createWriteStreamFn?: typeof createWriteStream
+}
+
+function envWriteError(cause: { code: string; message: string } | undefined): DavmailManagedError {
+  return {
+    code: cause?.code ?? 'E_ENV_WRITE',
+    message: '没能保存 DavMail 的设置，请重试。',
+    detail: cause?.message
+  }
 }
 
 export class DavMailManager {
@@ -937,7 +946,7 @@ export class DavMailManager {
     const os = process.platform === 'win32' ? 'windows' : 'mac'
     const arch = process.arch === 'arm64' ? 'aarch64' : 'x64'
     const apiUrl = `https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=${arch}&image_type=jre&os=${os}&vendor=eclipse`
-    onProgress?.({ stage: 'downloading_jre', message: '正在查询便携 Java 21 JRE 下载信息…', percent: 0 })
+    onProgress?.({ stage: 'downloading_jre', message: '正在准备下载 Java 运行环境…', percent: 0 })
 
     const metaResp = await this.fetchFn(apiUrl)
     if (!metaResp.ok) {
@@ -963,7 +972,7 @@ export class DavMailManager {
         archivePath,
         pkg.checksum,
         'downloading_jre',
-        '正在下载便携 Java 21 运行环境',
+        '正在下载 Java 运行环境',
         onProgress
       )
       onProgress?.({ stage: 'downloading_jre', message: '正在解压 Java 运行环境…', percent: 99 })
@@ -1027,7 +1036,7 @@ export class DavMailManager {
         }
       }
 
-      onProgress?.({ stage: 'downloading_davmail', message: '正在安装 DavMail 组件…', percent: 99 })
+      onProgress?.({ stage: 'downloading_davmail', message: '正在安装 DavMail…', percent: 99 })
       this.extractArchive(zipPath, extractDir)
       const stageRoot = findDavmailStageRoot(extractDir)
       if (!stageRoot) {
@@ -1402,7 +1411,7 @@ export class DavMailManager {
     configFingerprint?: string
   ):
     | { ok: true; committed: boolean; restartRequired: boolean }
-    | { ok: false; error: { code: string; message: string } } {
+    | { ok: false; error: DavmailManagedError } {
     const normEmail = normalizeAccountEmail(userEmail)
     const summary = this.readConfigSummary()
     const effectiveFp =
@@ -1425,7 +1434,7 @@ export class DavMailManager {
       if (!res.ok) {
         return {
           ok: false,
-          error: res.error ?? { code: 'E_ENV_WRITE', message: '写入 .env 配置失败' }
+          error: envWriteError(res.error)
         }
       }
       committed = true
@@ -1452,21 +1461,28 @@ export class DavMailManager {
       }
     }
     this.setupInFlight = true
+    // 抛出的错误带着状态码、校验值之类的技术原因，给用户看的是当前这一步没做成什么。
+    let stepFailure = '没能部署 DavMail，请重试。'
     try {
-      onProgress?.({ stage: 'checking_java', message: '正在检测本地 Java 运行环境…' })
+      onProgress?.({ stage: 'checking_java', message: '正在检查这台电脑上的 Java…' })
       let java = this.detectJava()
       if (!java.found) {
         if (input.downloadJreIfMissing === false) {
-          const msg = '未检测到 Java 11+ 运行环境，请开启自动下载便携 JRE 或手动安装 Java。'
+          const msg =
+            '这台电脑上没有 Java 11 或更高版本。请打开自动下载 Java 的开关后重试，或者自己安装 Java。'
           onProgress?.({ stage: 'error', message: msg })
           return { ok: false, error: { code: 'E_JAVA_MISSING', message: msg } }
         }
+        stepFailure =
+          '没能下载 DavMail 需要的 Java 运行环境。请检查网络和磁盘空间后重试，或者自己安装 Java 11 或更高版本。'
         java = await this.downloadPortableJre(onProgress)
       }
 
+      stepFailure = '没能下载或安装 DavMail。请检查网络和磁盘空间后重试。'
       await this.ensureDavmailBinary(onProgress)
 
-      onProgress?.({ stage: 'writing_config', message: '正在分配端口并生成 DavMail 配置…' })
+      stepFailure = '没能保存 DavMail 的设置，请重试。'
+      onProgress?.({ stage: 'writing_config', message: '正在准备 DavMail 的设置…' })
       const currentSummary = this.readConfigSummary()
       const ports = await this.pickFreePorts({
         imapPort: input.imapPort ?? currentSummary.imapPort,
@@ -1501,14 +1517,23 @@ export class DavMailManager {
       writeFileSync(this.propertiesPath(), propsText, { encoding: 'utf8', mode: 0o600 })
 
       await this.stop()
-      onProgress?.({ stage: 'starting', message: '正在启动内置 DavMail 服务…' })
+      stepFailure = '没能启动 DavMail，请重试。'
+      onProgress?.({ stage: 'starting', message: '正在启动 DavMail…' })
       const started = await this.startAndWaitReady(20_000)
       if (!started) {
-        const msg = '内置 DavMail 进程未能在 20 秒内开放 IMAP/SMTP 端口，请查看 davmail-process.log。'
+        const msg = 'DavMail 启动后 20 秒内没有响应。请重试；如果还是不行，重新打开 MailAgent 再试。'
         onProgress?.({ stage: 'error', message: msg })
-        return { ok: false, error: { code: 'E_START_TIMEOUT', message: msg } }
+        return {
+          ok: false,
+          error: {
+            code: 'E_START_TIMEOUT',
+            message: msg,
+            detail: `IMAP/SMTP 端口 ${ports.imapPort}/${ports.smtpPort} 未就绪，日志：${this.logFilePath()}`
+          }
+        }
       }
 
+      stepFailure = '没能保存 DavMail 的设置，请重试。'
       const prevState = this.readAuthState()
       const alreadyVerified = Boolean(
         targetEmail &&
@@ -1544,7 +1569,7 @@ export class DavMailManager {
           if (!res.ok) {
             return {
               ok: false,
-              error: res.error ?? { code: 'E_ENV_WRITE', message: '写入 .env 配置失败' }
+              error: envWriteError(res.error)
             }
           }
           restartRequired = res.restartRequired
@@ -1576,9 +1601,11 @@ export class DavMailManager {
       onProgress?.({ stage: 'ready', message: '内置 DavMail 已就绪' })
       return { ok: true, status, restartRequired, pendingAuth }
     } catch (err) {
-      const msg = (err as Error).message || '部署内置 DavMail 失败'
-      onProgress?.({ stage: 'error', message: msg })
-      return { ok: false, error: { code: 'E_SETUP_FAILED', message: msg } }
+      onProgress?.({ stage: 'error', message: stepFailure })
+      return {
+        ok: false,
+        error: { code: 'E_SETUP_FAILED', message: stepFailure, detail: (err as Error).message }
+      }
     } finally {
       this.setupInFlight = false
     }

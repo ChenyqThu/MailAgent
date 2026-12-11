@@ -117,7 +117,7 @@ describe('AdminPage — E4 health notes', () => {
 
     // Anchor on a value that only exists once the health strip has rendered — asserting a
     // queryByText(...)===null straight away would pass against the loading skeleton.
-    await waitFor(() => expect(screen.getByText('expected v41')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('应为 v41')).toBeTruthy())
     expect(screen.queryByText('vnull')).toBeNull()
     // 顶部健康行也会给出「—」（db_version / 死信 / outbox 都取不到值），故这里
     // 断言「至少有一个破折号」而不是「只有一个」——被测的事实是「没渲染成 vnull」。

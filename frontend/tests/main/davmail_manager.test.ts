@@ -390,6 +390,23 @@ describe('DavMailManager lifecycle & setup', () => {
     expect(statSync(managedRoot).isDirectory()).toBe(true)
   })
 
+  it('setup 失败时 message 说明哪一步没做成，技术原因只放 detail', async () => {
+    const progress: string[] = []
+    const managedRoot = join(rootDir, 'davmail-managed')
+    const mgr = new DavMailManager({
+      resolveRoot: () => managedRoot,
+      detectJavaOverride: () => ({ found: false }),
+      fetchFn: vi.fn(async () => ({ ok: false, status: 503 })) as unknown as typeof fetch
+    })
+    const res = await mgr.setup({ authPreset: 'official_oidc' }, (ev) => progress.push(ev.message))
+    expect(res.ok).toBe(false)
+    if (res.ok) return
+    expect(res.error.message).toContain('没能下载 DavMail 需要的 Java 运行环境')
+    expect(res.error.message).not.toMatch(/JRE|HTTP|SHA/)
+    expect(res.error.detail).toContain('HTTP 503')
+    expect(progress.join()).not.toMatch(/JRE|HTTP|SHA/)
+  })
+
   it('rejects early WriteStream errors cleanly without hanging (Sugg-3)', async () => {
     const managedRoot = join(rootDir, 'stream-err-root', 'davmail-managed')
     const encoder = new TextEncoder()
