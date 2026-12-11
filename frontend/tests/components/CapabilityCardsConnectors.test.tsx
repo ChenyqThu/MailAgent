@@ -89,7 +89,7 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
     ).toBe('true')
     expect(screen.getAllByText('未连接')).toHaveLength(2)
     // 仍可改：关掉 ghost_svc → map 只剩 notion（绝不静默丢 grant，删除是显式操作）
-    fireEvent.click(screen.getByRole('button', { name: 'ghost_svc: 关' }))
+    fireEvent.click(screen.getByRole('button', { name: 'ghost_svc: 关闭' }))
     expect(onChange).toHaveBeenCalledWith({ notion: 'read' })
   })
 
@@ -100,18 +100,18 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
       grantConnectors: { notion: 'read' },
       onGrantConnectorsChange: onChange
     })
-    const btn = screen.getByRole('button', { name: 'Notion: 关' }) as HTMLButtonElement
+    const btn = screen.getByRole('button', { name: 'Notion: 关闭' }) as HTMLButtonElement
     expect(btn.disabled).toBe(true)
     fireEvent.click(btn)
     expect(onChange).not.toHaveBeenCalled()
-    expect(screen.getByText(/外部服务连接未开启/)).toBeTruthy()
+    expect(screen.getByText(/外部服务连接目前在全局关着/)).toBeTruthy()
   })
 
   test('无已连接服务且无 grant → 空态文案（未连接的 registry 项不成行）', () => {
     renderCards({
       connectorOptions: [{ id: 'notion', label: 'Notion', status: 'disconnected' }]
     })
-    expect(screen.getByText(/尚未连接任何外部服务/)).toBeTruthy()
+    expect(screen.getByText(/还没有连接任何外部服务/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Notion:/ })).toBeNull()
   })
 

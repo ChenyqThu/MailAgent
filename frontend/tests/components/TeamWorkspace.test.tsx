@@ -10,7 +10,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createElement } from 'react'
+import { createElement, useContext } from 'react'
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
@@ -100,6 +100,7 @@ vi.mock('../../src/shared/components/agents/AgentConversation', () => ({
   }) => (
     <div
       data-live-conversation
+      data-auto-focus={String(useContext(ComposerAutoFocusContext))}
       data-conversation-agent={props.agentIdentity?.agentId ?? ''}
       data-conversation-session={props.activeItem?.id ?? 'new'}
       data-conversation-welcome-pre={props.agentIdentity?.welcome.titlePre ?? ''}
@@ -122,6 +123,10 @@ import { __resetDeferredCommits, commitDeferredFor } from '@shared/lib/deferredC
 import type { ChatSessionListItem, ReportAgentConfig, EnvSnapshot } from '@shared/api/types'
 import { TeamWorkspace } from '../../src/shared/components/agents/team/TeamWorkspace'
 import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
+import { useCommandContext } from '@shared/state/command-context'
+import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
+import { ComposerAutoFocusContext } from '../../src/shared/components/agents/composerAutoFocus'
 import { AGENT_HIDE_SCOPE } from '../../src/shared/components/agents/hideScope'
 
 await i18n.changeLanguage('zh-CN')
@@ -278,7 +283,211 @@ beforeEach(() => {
   mockChatConfigFlags(false)
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  __resetShortcutBus()
+  clearSettingsDraft('dms_helper')
+})
+
+describe('键盘', () => {
+  const press = (init: KeyboardEventInit, target: Element = document.activeElement!): void => {
+    fireEvent.keyDown(target, init)
+  }
+  const current = (container: HTMLElement, attr: string): string | null | undefined =>
+    container.querySelector(`[${attr}][aria-current]`)?.getAttribute(attr)
+
+  test('J / K 和上下键换成员，焦点跟着走，输入框不抢焦点', async () => {
+    const container = await renderWorkspace()
+    press({ key: 'j' }, document.body)
+    press({ key: 'ArrowDown' })
+    expect(current(container, 'data-team-member')).toBe('member:agent:daily_email_digest')
+    expect(document.activeElement?.getAttribute('data-team-member')).toBe(
+      'member:agent:daily_email_digest'
+    )
+    const chat = container.querySelector('[data-live-conversation]')!
+    expect(chat.getAttribute('data-auto-focus')).toBe('false')
+    // 回车就是点这一行：这时输入框可以拿焦点了。
+    fireEvent.click(document.activeElement!)
+    expect(chat.getAttribute('data-auto-focus')).toBe('true')
+    press({ key: 'k' })
+    press({ key: 'ArrowUp' })
+    press({ key: 'k' })
+    expect(current(container, 'data-team-member')).toBe('member:main')
+  })
+
+  test('焦点不在清单里时，上下键留给页面滚动，不换成员；J 照常', async () => {
+    const container = await renderWorkspace()
+    press({ key: 'ArrowDown' }, document.body)
+    press({ key: 'ArrowDown' }, container.querySelector('[data-go-chat]')!)
+    expect(current(container, 'data-team-member')).toBe('member:main')
+    press({ key: 'j' }, container.querySelector('[data-go-chat]')!)
+    expect(current(container, 'data-team-member')).not.toBe('member:main')
+  })
+
+  test('清单里只有选中的那一行能 Tab 到；折叠起来的分组跳过', async () => {
+    const container = await renderWorkspace()
+    const stops = container.querySelectorAll('[data-team-member][tabindex="0"]')
+    expect(Array.from(stops, (el) => el.getAttribute('data-team-member'))).toEqual(['member:main'])
+    fireEvent.click(screen.getByRole('button', { name: /内置/ }))
+    press({ key: 'j' }, document.body)
+    expect(current(container, 'data-team-member')).toBe('member:agent:dms_helper')
+    fireEvent.click(screen.getByRole('button', { name: /内置/ }))
+  })
+
+  test('正在打字、或有弹窗盖着时不换成员', async () => {
+    const container = await renderWorkspace()
+    const input = document.body.appendChild(document.createElement('input'))
+    press({ key: 'j' }, input)
+    input.remove()
+    const dialog = document.body.appendChild(document.createElement('div'))
+    dialog.setAttribute('aria-modal', 'true')
+    press({ key: 'j' }, document.body)
+    dialog.remove()
+    expect(current(container, 'data-team-member')).toBe('member:main')
+  })
+
+  test('焦点在下拉框上时让位：字母键在那里是选下拉项', async () => {
+    const container = await renderWorkspace()
+    const select = document.body.appendChild(document.createElement('button'))
+    select.setAttribute('role', 'combobox')
+    press({ key: 'j' }, select)
+    select.remove()
+    expect(current(container, 'data-team-member')).toBe('member:main')
+  })
+
+  test('用按键选中成员之后，用鼠标切回「对话」档，输入框照常拿焦点', async () => {
+    const container = await renderWorkspace()
+    fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    press({ key: 'k' }, document.body)
+    press({ key: 'j' }, document.body)
+    expect(current(container, 'data-team-member')).toBe('member:agent:dms_helper')
+    fireEvent.click(screen.getByRole('tab', { name: '设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '对话' }))
+    expect(
+      container.querySelector('[data-live-conversation]')?.getAttribute('data-auto-focus')
+    ).toBe('true')
+  })
+
+  test('⇧J / ⇧K 换记录；焦点在记录列里时上下键也换记录，不换成员', async () => {
+    setAgentSessions([
+      makeSession({ id: 1, title: '较新', updated_at: 1_700_000_002_000 }),
+      makeSession({ id: 2, title: '较旧', updated_at: 1_700_000_001_000 })
+    ])
+    const container = await renderWorkspace()
+    fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    await screen.findByText('较旧')
+    press({ key: 'J', shiftKey: true }, document.body)
+    expect(current(container, 'data-record-row')).toBe('session:1')
+    press({ key: 'ArrowDown' })
+    expect(current(container, 'data-record-row')).toBe('session:2')
+    // 到底了也不交给成员清单。
+    press({ key: 'ArrowDown' })
+    expect(current(container, 'data-team-member')).toBe('member:agent:dms_helper')
+    press({ key: 'K', shiftKey: true })
+    press({ key: 'K', shiftKey: true })
+    expect(current(container, 'data-record-row')).toBeUndefined()
+    expect(document.activeElement?.hasAttribute('data-record-new')).toBe(true)
+    expect(
+      container.querySelector('[data-live-conversation]')?.getAttribute('data-auto-focus')
+    ).toBe('false')
+  })
+
+  test('⌘S 保存：有修改才生效，在输入框里也能用', async () => {
+    mockSetConfig.mockResolvedValue({})
+    await renderWorkspace()
+    act(() => useAgentsNavigation.getState().openConfig('dms_helper'))
+    const name = await screen.findByDisplayValue('跟进员')
+    const save = { key: 's', metaKey: true, ctrlKey: false }
+    press(save, name)
+    expect(mockSetConfig).not.toHaveBeenCalled()
+    fireEvent.change(name, { target: { value: '跟进员二号' } })
+    press(save, name)
+    await waitFor(() =>
+      expect(mockSetConfig).toHaveBeenCalledWith(
+        'dms_helper',
+        expect.objectContaining({ title: '跟进员二号' })
+      )
+    )
+  })
+})
+
+describe('⌘K 命令', () => {
+  const commands = (): string[] =>
+    useCommandContext.getState().registrations.flatMap((r) => r.commands.map((c) => c.label))
+  const run = (label: string): void => {
+    const all = useCommandContext.getState().registrations.flatMap((r) => r.commands)
+    act(() => void all.find((c) => c.label === label)!.run())
+  }
+
+  test('跟着选中的成员走：切档、停用；「不定时」的没有「立即运行」', async () => {
+    mockSetConfig.mockResolvedValue({})
+    const container = await renderWorkspace()
+    expect(commands()).toEqual([])
+    fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    expect(commands()).toEqual(['停用', '切到「设置」'])
+    run('切到「设置」')
+    expect(container.querySelector('[data-team-settings]')).toBeTruthy()
+    expect(commands()).toContain('切到「对话」')
+    run('停用')
+    await waitFor(() =>
+      expect(mockSetConfig).toHaveBeenCalledWith('dms_helper', { enabled: false })
+    )
+  })
+
+  test('有没保存的修改时不运行，只说明先保存', async () => {
+    mockGetConfig.mockResolvedValue([
+      cfg('dms_helper', 'custom', {
+        title: '跟进员',
+        trigger: { v: 1, kind: 'email_filter', sender: 'a@b.c' } as never
+      })
+    ])
+    await renderWorkspace()
+    act(() => useAgentsNavigation.getState().openConfig('dms_helper'))
+    fireEvent.change(await screen.findByDisplayValue('跟进员'), { target: { value: '改名' } })
+    run('立即运行')
+    expect(useToastStore.getState().items.map((item) => item.title)).toEqual([
+      i18n.t('agents.custom.runNeedsSave')
+    ])
+    expect(mockRunNow).not.toHaveBeenCalled()
+  })
+
+  test('「新建 Agent」请求：打开新建表单，请求用过即清', async () => {
+    const container = await renderWorkspace()
+    act(() => useAgentsNavigation.getState().openCreate())
+    expect(container.querySelector('[data-team-create]')).toBeTruthy()
+    expect(useAgentsNavigation.getState().createRequested).toBe(false)
+  })
+})
+
+describe('每位成员上次选中的记录', () => {
+  test('换走再换回来仍在原处；记录没了就回到默认那条', async () => {
+    const rows = [
+      makeSession({ id: 1, title: '较新', updated_at: 1_700_000_002_000 }),
+      makeSession({ id: 2, title: '较旧', updated_at: 1_700_000_001_000 })
+    ]
+    setAgentSessions(rows)
+    const container = await renderWorkspace()
+    const open = (key: string): void =>
+      void fireEvent.click(container.querySelector(`[data-team-member="${key}"]`)!)
+    const selected = (): string | null | undefined =>
+      container.querySelector('[data-record-row][aria-current]')?.getAttribute('data-record-row')
+    open('member:agent:dms_helper')
+    fireEvent.click(await screen.findByText('较旧'))
+    open('member:main')
+    open('member:agent:dms_helper')
+    await waitFor(() => expect(selected()).toBe('session:2'))
+
+    open('member:main')
+    setAgentSessions([rows[0]])
+    // 列表 10 秒内算新的，过了才重读。
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11_000 })
+    open('member:agent:dms_helper')
+    await waitFor(() => expect(screen.queryByText('较旧')).toBeNull())
+    expect(selected()).toBeUndefined()
+    expect(container.querySelector('[data-live-conversation]')).toBeTruthy()
+  })
+})
 
 describe('清单与分组', () => {
   test('内置/自定义两组；主 Agent 在最前', async () => {

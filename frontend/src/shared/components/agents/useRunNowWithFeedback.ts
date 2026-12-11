@@ -11,18 +11,24 @@ import { toastInfo, useToastStore } from '@shared/state/toast'
 
 import { useRunNow } from './hooks'
 import { navigateToTeamRecordKey } from './navigation'
+import { hasUnsaved } from './settings/settingsDraft'
 
 const VIEW_TOAST_MS = 8_000
 
-export function useRunNowWithFeedback(
-  agent: Pick<ReportAgentConfig, 'id' | 'title' | 'type'> | null
-): { start: () => void; isRunning: boolean } {
+type RunTarget = Pick<ReportAgentConfig, 'id' | 'title' | 'type'>
+
+/** 按行启动。自定义 Agent 有没保存的修改时不运行：跑的会是保存过的旧设置。 */
+export function useRunAgent(): { start: (agent: RunTarget) => void; isRunning: boolean } {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { run, isRunning } = useRunNow()
 
-  const start = async (): Promise<void> => {
-    if (!agent || isRunning) return
+  const start = async (agent: RunTarget): Promise<void> => {
+    if (isRunning) return
+    if (agent.type === 'custom' && hasUnsaved(agent.id)) {
+      toastInfo(t('agents.custom.runNeedsSave'))
+      return
+    }
     const { id, title: name } = agent
     const push = useToastStore.getState().push
     if (agent.type === 'custom') {
@@ -69,11 +75,11 @@ export function useRunNowWithFeedback(
   }
 
   return {
-    start: () => {
-      start().catch((error: unknown) => {
+    start: (agent) => {
+      start(agent).catch((error: unknown) => {
         toastFailure({
           title:
-            agent?.type === 'custom'
+            agent.type === 'custom'
               ? t('agentSettings.header.runFailed', { name: agent.title })
               : t('agentSettings.header.reportFailed'),
           error,
@@ -83,4 +89,12 @@ export function useRunNowWithFeedback(
     },
     isRunning
   }
+}
+
+export function useRunNowWithFeedback(agent: RunTarget | null): {
+  start: () => void
+  isRunning: boolean
+} {
+  const { start, isRunning } = useRunAgent()
+  return { start: () => agent && start(agent), isRunning }
 }

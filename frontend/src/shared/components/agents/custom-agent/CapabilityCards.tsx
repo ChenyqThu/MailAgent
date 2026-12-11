@@ -173,7 +173,7 @@ function CapabilityCard({
                 title={subsetHint}
                 className="rounded-md border border-warn/25 bg-warn/8 px-1.5 py-0.5 text-micro font-medium text-warn"
               >
-                {subsetLabel ?? 'ADV'}
+                {subsetLabel}
               </span>
             )}
           </div>

@@ -27,7 +27,15 @@
 // model / attachment state from useChatComposerControls(); when no provider is mounted only send / cancel
 // show (a read-only thread / bare render) — lexical input stays, the toolbar chrome drops.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowUp,
@@ -79,6 +87,7 @@ import {
   parseComposerMentionIds
 } from './agentMention'
 import { AgentDirectiveChip, AgentTriggerPopover } from './AgentTriggerPopover'
+import { ComposerAutoFocusContext } from './composerAutoFocus'
 import { useAgentMentionAdapter } from './useAgentMentionAdapter'
 import { useLibraryMentionAdapter } from './useLibraryMentionAdapter'
 import { useMatterMentionAdapter } from './useMatterMentionAdapter'
@@ -392,6 +401,7 @@ function AgentComposerInput(): React.JSX.Element {
     },
     [aui, controls, queueModeActive, sendDisabled, triggerPopoverOpen]
   )
+  const autoFocus = useContext(ComposerAutoFocusContext)
   return (
     <LexicalComposerInput
       directiveChip={AgentDirectiveChip}
@@ -400,7 +410,7 @@ function AgentComposerInput(): React.JSX.Element {
       // submit to gate), so busy turns Enter-submit off entirely.
       submitMode={sendDisabled ? 'none' : 'enter'}
       onKeyDownCapture={onKeyDownCapture}
-      autoFocus
+      autoFocus={autoFocus}
       className="scrollbar-thin relative max-h-32 min-h-[2.5rem] w-full resize-none bg-transparent px-2.5 py-1 text-body leading-snug text-ink-fg outline-none [&_.aui-lexical-input]:min-h-lh [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:left-0 [&_.aui-lexical-placeholder]:right-0 [&_.aui-lexical-placeholder]:top-0 [&_.aui-lexical-placeholder]:truncate [&_.aui-lexical-placeholder]:px-2.5 [&_.aui-lexical-placeholder]:py-1 [&_.aui-lexical-placeholder]:text-ink-fg-3"
     />
   )

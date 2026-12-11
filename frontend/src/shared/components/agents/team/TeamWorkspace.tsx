@@ -5,6 +5,7 @@
 //   🔴 换成员恒回第一档（selectMember 里显式 reset —— 不是「保持上次视图」）。
 //   🔴 当前档不在新成员可选集里时纠正（clampMemberTab；主 Agent 只有设置档，
 //      从别人的「执行」档切过去不能白屏）。
+// 例外：每位成员上次选中的那条记录记着，再回到「执行」档时还在原处。
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -23,11 +24,13 @@ import { SegmentedControl } from '@shared/components/ui/segmented'
 import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, memberRefKey } from '../shared'
+import { ComposerAutoFocusContext } from '../composerAutoFocus'
 import { useCustomAgentsEnabled, useNarrow, useReportConfig } from '../hooks'
 import { EARLIEST_PENDING_RECORD, useAgentsNavigation } from '../navigation'
 // 接缝收口（lane agent-config 已落盘）：设置档挂正式的配置页骨架（八区注册），
 // 新建走它 re-export 的 CustomAgentCreateView（design §8.4：新建只有设置档）。
 import { AgentSettingsView, CustomAgentCreateView } from '../settings/AgentSettingsView'
+import { TeamMemberCommands } from './TeamMemberCommands'
 import { TeamMemberList } from './TeamMemberList'
 import { TeamRecordPane } from './TeamRecordPane'
 import {
@@ -52,6 +55,9 @@ function MemberDetail({
   recordCollapsed,
   onToggleRecordCollapsed,
   forcedRecordCollapsed,
+  initialPicked,
+  onPicked,
+  onPickSource,
   focusSessionId,
   focusRecordKey,
   onFocusConsumed,
@@ -64,6 +70,10 @@ function MemberDetail({
   recordCollapsed: boolean
   onToggleRecordCollapsed: () => void
   forcedRecordCollapsed: boolean
+  /** 这位成员上次选中的记录，以及选中时的回报（见 TeamRecordPane）。 */
+  initialPicked: string | null
+  onPicked: (key: string) => void
+  onPickSource: (byKeyboard: boolean) => void
   /** 记录直达要选中的那条记录（通知深链）；null = 无，记录列走它自己的默认落点。 */
   focusSessionId: number | null
   /** 同上，按记录 key 点名（见 navigation.ts 的 targetRecordKey）。 */
@@ -77,22 +87,27 @@ function MemberDetail({
   const identity = useAssistantIdentity()
   const goChat = (): void => navigateToNavEntry(navigate, navEntry('sessions'))
 
+  const recordLabel = member.canChat
+    ? t('team.tabs.chat')
+    : // 事项跟进：这一档里一条执行台账都没有（跟进 run 的归宿是那件事的页面），
+      // 列的全是事项会话 —— 标「执行」是撒谎，与记录列标题同一句文案。
+      member.recordSource === 'matter'
+      ? t('team.record.listTitleMatter')
+      : t('team.tabs.record')
   const tabOptions = member.tabs.map((tabId) => ({
     value: tabId,
-    label:
-      tabId === 'settings'
-        ? t('team.tabs.settings')
-        : member.canChat
-          ? t('team.tabs.chat')
-          : // 事项跟进：这一档里一条执行台账都没有（跟进 run 的归宿是那件事的页面），
-            // 列的全是事项会话 —— 标「执行」是撒谎，与记录列标题同一句文案。
-            member.recordSource === 'matter'
-            ? t('team.record.listTitleMatter')
-            : t('team.tabs.record')
+    label: tabId === 'settings' ? t('team.tabs.settings') : recordLabel
   }))
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-member-detail={member.key}>
+      <TeamMemberCommands
+        member={member}
+        title={title}
+        tab={tab}
+        recordLabel={recordLabel}
+        onTab={onTab}
+      />
       {/* 页头：头像 + 名 + 视图档；主 Agent 给「去对话」（它就是全局对话本身，无记录档）。 */}
       <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-ink-border px-4">
         {onBack != null && (
@@ -149,6 +164,9 @@ function MemberDetail({
           collapsed={recordCollapsed}
           onToggleCollapsed={onToggleRecordCollapsed}
           forcedCollapsed={forcedRecordCollapsed}
+          initialPicked={initialPicked}
+          onPicked={onPicked}
+          onPickSource={onPickSource}
           focusSessionId={focusSessionId}
           focusRecordKey={focusRecordKey}
           onFocusConsumed={onFocusConsumed}
@@ -209,19 +227,25 @@ export function TeamWorkspace(): React.ReactElement {
   // 新建自定义 Agent 态（design §8.4：新建走设置，只有设置档，保存后才有对话）。
   const [creating, setCreating] = useState(false)
 
+  const [pickedRecords, setPickedRecords] = useState<Readonly<Record<string, string>>>({})
+  // 用按键换成员或记录时，对话输入框不抢焦点。
+  const [byKeyboard, setByKeyboard] = useState(false)
+
   const member = members.find((m) => m.key === selectedKey) ?? members[0]
   // 纠正：当前档不在该成员可选集（深链/自定义行被删后回落）→ 落它的第一档。
   const effectiveTab = clampMemberTab(member, tab)
 
   // 🔴 换成员恒回第一档 —— 不是「保持上次视图」（design §8.1 容易漏的第 1 条）。
   // 例外：它有运行在等批准，直接落到那一条。
-  const selectMember = (m: TeamMember, toPending: boolean): void => {
+  const selectMember = (m: TeamMember, toPending: boolean, keyboard: boolean): void => {
     setSelectedKey(m.key)
+    setByKeyboard(keyboard)
     setTab(toPending ? 'record' : m.tabs[0])
     // 手动换成员 = 放弃深链的记录目标；留着它会在新成员的记录列里乱选一行。
     setFocusSessionId(null)
     setFocusRecordKey(toPending ? EARLIEST_PENDING_RECORD : null)
-    if (narrow) setMobileDetail(true)
+    // 窄窗里详情会盖掉清单：用按键走的时候先留在清单，回车再打开。
+    if (narrow && !keyboard) setMobileDetail(true)
   }
 
   // 跨页直达：store 点名 agent id → 选中该成员。两种目标 —— 通讯录「去配置」落设置档；
@@ -271,10 +295,30 @@ export function TeamWorkspace(): React.ReactElement {
     setCreating(true)
     if (narrow) setMobileDetail(true)
   }
-  const selectMemberAndStopCreating = (m: TeamMember, toPending: boolean): void => {
-    setCreating(false)
-    selectMember(m, toPending)
+  const createRequested = useAgentsNavigation((state) => state.createRequested)
+  const [handledCreate, setHandledCreate] = useState(false)
+  if (createRequested !== handledCreate) {
+    setHandledCreate(createRequested)
+    if (createRequested) startCreate()
   }
+  useEffect(() => {
+    if (createRequested) clearAgentsNavigation()
+  }, [createRequested, clearAgentsNavigation])
+  const selectMemberAndStopCreating = (
+    m: TeamMember,
+    toPending: boolean,
+    keyboard = false
+  ): void => {
+    setCreating(false)
+    selectMember(m, toPending, keyboard)
+  }
+  const onPicked = useCallback(
+    (recordKey: string) =>
+      setPickedRecords((current) =>
+        current[member.key] === recordKey ? current : { ...current, [member.key]: recordKey }
+      ),
+    [member.key]
+  )
   // 删掉当前这个自定义 Agent 后选中相邻的一个，一个不剩就回主助手。
   const customKeys = useMemo(
     () => members.filter((m) => m.group === 'custom').map((m) => m.key),
@@ -334,19 +378,27 @@ export function TeamWorkspace(): React.ReactElement {
       <CustomAgentCreateView onCreated={showAgentSettings} />
     </div>
   ) : (
-    <MemberDetail
-      member={member}
-      title={title}
-      tab={effectiveTab}
-      onTab={setTab}
-      recordCollapsed={recordCollapsed}
-      onToggleRecordCollapsed={() => setRecordCollapsed((v) => !v)}
-      forcedRecordCollapsed={forcedRecordCollapsed}
-      focusSessionId={focusSessionId}
-      focusRecordKey={focusRecordKey}
-      onFocusConsumed={clearFocus}
-      onBack={narrow ? () => setMobileDetail(false) : undefined}
-    />
+    <ComposerAutoFocusContext.Provider value={!byKeyboard}>
+      <MemberDetail
+        member={member}
+        title={title}
+        tab={effectiveTab}
+        onTab={(next) => {
+          setByKeyboard(false)
+          setTab(next)
+        }}
+        recordCollapsed={recordCollapsed}
+        onToggleRecordCollapsed={() => setRecordCollapsed((v) => !v)}
+        forcedRecordCollapsed={forcedRecordCollapsed}
+        initialPicked={pickedRecords[member.key] ?? null}
+        onPicked={onPicked}
+        onPickSource={setByKeyboard}
+        focusSessionId={focusSessionId}
+        focusRecordKey={focusRecordKey}
+        onFocusConsumed={clearFocus}
+        onBack={narrow ? () => setMobileDetail(false) : undefined}
+      />
+    </ComposerAutoFocusContext.Provider>
   )
 
   if (narrow) {

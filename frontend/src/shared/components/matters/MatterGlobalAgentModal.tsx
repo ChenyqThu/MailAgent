@@ -1,6 +1,8 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Shield, Sparkles, X } from 'lucide-react'
 
+import { clearSettingsDraft } from '@shared/components/agents/settings/settingsDraft'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -9,6 +11,8 @@ import { MatterPromptAssembly } from './MatterPromptAssembly'
 import { MatterTaskContractField } from './MatterTaskContractField'
 import { MatterToolFacePanel } from './MatterToolFacePanel'
 import { useMatterTaskContract } from './useMatterGlobalAgentDoc'
+
+const MODAL_DRAFT_KEY = '__matter_followup_modal__'
 
 /**
  * 全局 Matter Agent 配置（P6-B D3/D17；0812 dogfood Lane C 扩成三块）。
@@ -36,10 +40,12 @@ export function MatterGlobalAgentModal({ onClose }: { onClose(): void }): React.
     card: '[data-anim-card]',
     backdrop: true
   })
-  const contract = useMatterTaskContract(() => {
+  const contract = useMatterTaskContract(MODAL_DRAFT_KEY, () => {
     toastSuccess(t('matters.globalAgent.saved'))
     onClose()
   })
+  // 关掉弹窗 = 放弃没保存的修改。
+  useEffect(() => () => clearSettingsDraft(MODAL_DRAFT_KEY), [])
 
   return (
     <div

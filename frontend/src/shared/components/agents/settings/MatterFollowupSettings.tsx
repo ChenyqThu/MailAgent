@@ -16,11 +16,12 @@ import { useMatterTaskContract } from '@shared/components/matters/useMatterGloba
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { ReadonlyCard, SettingsScaffold } from './sections'
+import { MATTER_FOLLOWUP_DRAFT_KEY } from './settingsDraft'
 
 export function MatterFollowupSettings(): React.ReactElement {
   const { t } = useTranslation()
   const [saveDone, setSaveDone] = useState(false)
-  const contract = useMatterTaskContract(() => {
+  const contract = useMatterTaskContract(MATTER_FOLLOWUP_DRAFT_KEY, () => {
     setSaveDone(true)
     window.setTimeout(() => setSaveDone(false), 1600)
   })
@@ -42,6 +43,7 @@ export function MatterFollowupSettings(): React.ReactElement {
         </p>
       }
       save={{ state: saveState, onSave: contract.save, disabled: !contract.canSave }}
+      draft={contract.form}
       sections={{
         instructions: (
           <>

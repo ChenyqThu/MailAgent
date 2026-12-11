@@ -1,5 +1,5 @@
 // P4a agent-config lane — 搜索 Agent 配置页（编辑既有行）。保存 / 删除语义：prompt 默认态
-// 回传 / 头像未触碰不发 / 两步确认删。
+// 回传 / 头像未触碰不发 / 删除 8 秒内可撤销。
 // ⚠️ 本页没有「新建搜索 Agent」—— 旧卡片网格时期的创建态
 // （`setSearchDrawer({ mode: 'create' })`）在退役前的 AgentsTab 里就已经零调用点，
 // 用 `git show HEAD:frontend/src/shared/components/agents/AgentsTab.tsx` 可复核；
@@ -16,14 +16,16 @@ import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { ReportIcon } from '../primitives'
 import { AgentIdentityHeader } from '../AgentAvatar'
-import { useDeleteAgent, useSetConfig } from '../hooks'
+import { useSetConfig } from '../hooks'
+import { useAgentsNavigation } from '../navigation'
 import { pressHandlers } from '../shared'
+import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { SettingsScaffold } from './sections'
 import { ChoiceChip, ModelGroup } from './controls'
 import { INPUT_STYLE } from './inputStyle'
-import { clearSettingsDraft, useSettingsForm } from './settingsDraft'
+import { useSettingsForm } from './settingsDraft'
 import { useAgentEnabled } from './useAgentEnabled'
 
 const SEARCH_TOOLS = ['email_search_fulltext'] as const
@@ -31,7 +33,7 @@ const SEARCH_TOOLS = ['email_search_fulltext'] as const
 export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.ReactElement {
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
-  const { remove, isDeleting } = useDeleteAgent()
+  const deleteAgent = useDeferredDeleteAgent()
   const { models: enabledModels } = useEnabledModels()
 
   const form = useSettingsForm(cfg.id, {
@@ -47,10 +49,8 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
   const [errKey, setErrKey] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
-  const [confirming, setConfirming] = useState(false)
 
-  const busy = isSaving || isDeleting
-  const saveState: StatefulButtonState = busy
+  const saveState: StatefulButtonState = isSaving
     ? 'loading'
     : saveFailed
       ? 'error'
@@ -82,23 +82,13 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
       })
   }
 
-  const onDelete = (): void => {
-    setErrKey(null)
-    void remove(cfg.id)
-      .then(() => clearSettingsDraft(cfg.id))
-      .catch((e: unknown) => {
-        console.warn('search agent delete failed', e)
-        setErrKey('errGeneric')
-      })
-  }
-
   return (
     <SettingsScaffold
       title={values.title || cfg.title}
       subtitle={t('agentSettings.role.builtin')}
       error={errKey && t(`agents.search.${errKey}`)}
       enable={enable}
-      save={{ state: saveState, onSave, disabled: busy }}
+      save={{ state: saveState, onSave, disabled: isSaving }}
       draft={form}
       sections={{
         identity: (
@@ -171,63 +161,35 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         ),
         danger: (
           <>
-            {confirming ? (
-              <span className="flex items-center" style={{ gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={onDelete}
-                  disabled={busy}
-                  className="flex items-center"
-                  style={{
-                    gap: 6,
-                    fontFamily: 'inherit',
-                    fontSize: 13,
-                    padding: '7px 12px',
-                    borderRadius: 8,
-                    cursor: busy ? 'wait' : 'pointer',
-                    color: 'rgb(var(--c-fail))',
-                    background: 'rgb(var(--c-fail) / 0.12)',
-                    border: '1px solid rgb(var(--c-fail) / 0.3)',
-                    transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
-                  }}
-                  {...pressHandlers()}
-                >
-                  {t('agents.search.deleteConfirm')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  className="btn-ghost"
-                  style={{ fontFamily: 'inherit' }}
-                >
-                  {t('agents.search.deleteCancel')}
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirming(true)}
-                className="flex items-center"
-                // 静息态只留红字（同 CustomAgentSettings）：红框留给确认那一下。
-                style={{
-                  gap: 6,
-                  alignSelf: 'flex-start',
-                  fontFamily: 'inherit',
-                  fontSize: 13,
-                  padding: '8px 14px',
-                  borderRadius: 'var(--r-ctl)',
-                  cursor: 'pointer',
-                  color: 'rgb(var(--c-fail))',
-                  background: 'transparent',
-                  border: '1px solid rgb(var(--ink-border))',
-                  transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
-                }}
-                {...pressHandlers()}
-              >
-                <ReportIcon name="x" size={14} />
-                {t('agents.search.delete')}
-              </button>
-            )}
+            <p className="text-aux leading-relaxed text-ink-fg-2">
+              {t('agents.search.deleteConsequence')}
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                deleteAgent(cfg, {
+                  onUndo: () => useAgentsNavigation.getState().openConfig(cfg.id)
+                })
+              }
+              className="flex items-center"
+              style={{
+                gap: 6,
+                alignSelf: 'flex-start',
+                fontFamily: 'inherit',
+                fontSize: 13,
+                padding: '8px 14px',
+                borderRadius: 'var(--r-ctl)',
+                cursor: 'pointer',
+                color: 'rgb(var(--c-fail))',
+                background: 'transparent',
+                border: '1px solid rgb(var(--ink-border))',
+                transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
+              }}
+              {...pressHandlers()}
+            >
+              <ReportIcon name="x" size={14} />
+              {t('agents.search.delete')}
+            </button>
           </>
         )
       }}

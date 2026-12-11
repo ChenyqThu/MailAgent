@@ -20,7 +20,6 @@ vi.mock('../../src/shared/components/agents/hooks', async (importOriginal) => ({
   useSetConfig: (await importOriginal<typeof import('../../src/shared/components/agents/hooks')>())
     .useSetConfig,
   useCreateAgent: () => ({ create: createAgent, isCreating: false }),
-  useDeleteAgent: () => ({ remove: vi.fn(), isDeleting: false }),
   useRunNow: () => ({ run, isRunning: false }),
   useToolOptions: () => ({ options: TOOL_OPTIONS, isLoading: false }),
   useOpennessFlags: () => ({}),
@@ -342,14 +341,14 @@ describe('保存授权', () => {
 
   test('只改联网档位，其余授权原样带回', async () => {
     await open({ tool_policy: policy })
-    fireEvent.click(screen.getAllByRole('button', { name: /^Web: / })[1])
+    fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[1])
     expect((await save()).tool_policy).toEqual({ ...policy, grant_web: 'gated' })
   })
 
   test('刚收回的授权，配置还没重新读到时接着改别的授权，也不会被写回去', async () => {
     await open({ tool_policy: { ...policy, grant_web: 'open' } })
     vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
-    fireEvent.click(screen.getAllByRole('button', { name: /^Web: / })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[0])
     expect((await save()).tool_policy).toMatchObject({ grant_web: 'off' })
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
     fireEvent.change(screen.getByDisplayValue('corp.com'), { target: { value: 'mail.com' } })
@@ -499,18 +498,25 @@ describe('启用开关拨动即生效', () => {
       tool_policy: { v: 1, grant_sessions: 'own', grant_web: 'open', allowed_tools: ['email_get'] }
     })
     const web = (index: number): void => {
-      fireEvent.click(screen.getAllByRole('button', { name: /^Web: / })[index])
+      fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[index])
     }
     fireEvent.click(toggle())
     await waitFor(() => expect(toasts()).toContain('已停用「审批助手」'))
     web(0)
     await save()
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
-    api.report.setConfig.mockReturnValue(new Promise(() => {}))
+    let finish = (): void => {}
+    api.report.setConfig.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve(server)
+      })
+    )
     act(() => useToastStore.getState().runAction(useToastStore.getState().items[0].id))
     await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
     const cached = client.getQueryData<ReportAgentConfig[]>(qk.report.config())
     expect(cached?.[0].tool_policy?.grant_web).toBe('off')
+    // 同一个 Agent 的写入排队，不结束会挡住后面的测试。
+    await act(async () => finish())
   })
 
   test('拨动还在途时收回了一项授权，拨动失败只拨回开关，不把旧授权带回来', async () => {
@@ -526,7 +532,7 @@ describe('启用开关拨动即生效', () => {
     )
     fireEvent.click(toggle())
     await waitFor(() => expect(api.report.setConfig).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getAllByRole('button', { name: /^Web: / })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[0])
     await save()
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
     expect(toggle().getAttribute('aria-checked')).toBe('false')
@@ -534,6 +540,60 @@ describe('启用开关拨动即生效', () => {
     await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
     const cached = client.getQueryData<ReportAgentConfig[]>(qk.report.config())
     expect(cached?.[0].tool_policy?.grant_web).toBe('off')
+  })
+
+  test('点「撤销」还没写完就再拨一次：按点的顺序一个一个写，最后停在最后一次的选择', async () => {
+    await open()
+    fireEvent.click(toggle())
+    await waitFor(() => expect(toasts()).toContain('已停用「审批助手」'))
+    let finishUndo = (): void => {}
+    api.report.setConfig.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishUndo = () => {
+            server = { ...server, enabled: true }
+            resolve(server)
+          }
+        })
+    )
+    act(() => useToastStore.getState().runAction(useToastStore.getState().items[0].id))
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
+    fireEvent.click(toggle())
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'))
+    expect(api.report.setConfig).toHaveBeenCalledTimes(2)
+    await act(async () => finishUndo())
+    await waitFor(() => expect(api.report.setConfig).toHaveBeenCalledTimes(3))
+    expect(api.report.setConfig.mock.calls.map((call) => call[1].enabled)).toEqual([
+      false,
+      true,
+      false
+    ])
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'))
+    expect(server.enabled).toBe(false)
+  })
+
+  test('连着拨两次：前一次失败不改动界面；都失败时回到后台的状态', async () => {
+    await open()
+    vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
+    const fails: ((error: Error) => void)[] = []
+    api.report.setConfig.mockImplementation(
+      () => new Promise((_resolve, reject) => void fails.push(reject))
+    )
+    fireEvent.click(toggle())
+    await waitFor(() => expect(fails).toHaveLength(1))
+    fireEvent.click(toggle())
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
+    fireEvent.click(toggle())
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'))
+    await act(async () => fails[0](new Error('boom')))
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    await waitFor(() => expect(fails).toHaveLength(2))
+    await act(async () => fails[1](new Error('boom')))
+    await waitFor(() => expect(fails).toHaveLength(3))
+    expect(toasts()).toEqual([])
+    await act(async () => fails[2](new Error('boom')))
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('true'))
+    expect(toasts()).toEqual(['没能更新「审批助手」的启用状态'])
   })
 
   test('失败时拨回去并说明', async () => {

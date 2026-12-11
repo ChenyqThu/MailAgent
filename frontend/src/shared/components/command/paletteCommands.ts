@@ -4,18 +4,25 @@ import { useEffect, useId, useMemo, useRef } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
+  Bot,
   Briefcase,
   Languages,
   Moon,
   PanelLeft,
   PenSquare,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Sun,
   Undo2
 } from 'lucide-react'
 
+import { canRunNow } from '@shared/components/agents/agentRun'
+import { useCustomAgentsEnabled, useReportConfig } from '@shared/components/agents/hooks'
+import { useAgentsNavigation } from '@shared/components/agents/navigation'
+import { useRunAgent } from '@shared/components/agents/useRunNowWithFeedback'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { navigateToDomain } from '@shared/navigation/domain-location'
@@ -125,6 +132,53 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const restartPending = useRestartStore((s) => s.required && !s.restarting)
   const restartCount = useRestartStore((s) => s.changedKeys.length)
 
+  const { agents } = useReportConfig()
+  const customAgentsEnabled = useCustomAgentsEnabled()
+  const { start: runAgent } = useRunAgent()
+  const registrations = useCommandContext((s) => s.registrations)
+
+  const agentCommands = useMemo((): PaletteCommand[] => {
+    // 当前页面已经登记过的那位，不再按名字重复列一条。
+    const registered = new Set(registrations.flatMap((r) => r.commands.map((c) => c.id)))
+    return [
+      {
+        id: 'newAgent',
+        label: t('agents.custom.newTileTitle'),
+        keywords: ['new create agent', '新建 Agent 团队'],
+        icon: Bot,
+        enabled: customAgentsEnabled,
+        run: () => {
+          // 先请求再跳转：团队页挂载时读到请求就打开新建。
+          useAgentsNavigation.getState().openCreate()
+          void navigate({ to: '/agents' })
+        }
+      },
+      ...agents.flatMap((agent): PaletteCommand[] => {
+        const name = agent.title.trim() || agent.id
+        return [
+          {
+            id: `agentRun:${agent.id}`,
+            label: t('palette.commands.agentRunNamed', { name }),
+            keywords: ['run now agent', '运行'],
+            icon: Play,
+            enabled: canRunNow(agent) && !registered.has(`agentRun:${agent.id}`),
+            run: () => runAgent(agent)
+          },
+          {
+            id: `agentSettings:${agent.id}`,
+            label: t('palette.commands.agentOpenSettings', { name }),
+            keywords: ['open agent settings', '设置 配置'],
+            icon: SlidersHorizontal,
+            run: () => {
+              useAgentsNavigation.getState().openConfig(agent.id)
+              void navigate({ to: '/agents' })
+            }
+          }
+        ]
+      })
+    ]
+  }, [t, agents, customAgentsEnabled, navigate, registrations, runAgent])
+
   return useMemo(
     () => [
       {
@@ -222,10 +276,12 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
             toastError(t('palette.commands.checkUpdateFailed'), describeError(err, t).message)
           }
         }
-      }
+      },
+      ...agentCommands
     ],
     [
       t,
+      agentCommands,
       api,
       navigate,
       mattersEnabled,

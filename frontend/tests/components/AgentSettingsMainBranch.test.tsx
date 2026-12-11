@@ -21,7 +21,6 @@ vi.mock('../../src/shared/components/agents/hooks', () => ({
   useSetConfig: () => ({ save: mockSave, isSaving: false }),
   useReportConfig: () => ({ agents: [], isLoading: false }),
   useCreateAgent: () => ({ create: vi.fn(), isCreating: false }),
-  useDeleteAgent: () => ({ remove: vi.fn(), isDeleting: false }),
   useRunNow: () => ({ run: vi.fn(), isRunning: false }),
   useKosAvailable: () => false,
   useToolOptions: () => ({ options: STABLE_TOOL_OPTIONS, isLoading: false }),
@@ -44,7 +43,7 @@ vi.mock('@shared/assistant/assistantIdentity', () => ({
 
 // 身份文档编辑器是 设置 → AI 的同一个组件（自带数据依赖），这里打桩。
 vi.mock('@shared/components/settings/CustomAiSection', () => ({
-  StandingDocsSection: () => null
+  StandingDocsSection: () => <textarea aria-label="身份文档" />
 }))
 
 vi.mock('@shared/hooks/useLlmModels', () => ({
@@ -91,6 +90,31 @@ describe('AgentSettingsView 主 Agent 分支（变异 ④）', () => {
     // 未编辑名字 → 保持服务端原值（不把默认字面量写死）。
     expect(mockSetIdentity.mock.calls[0][0]).toMatchObject({ name: '小助' })
     expect(mockSave).not.toHaveBeenCalled()
+  })
+
+  test('保存失败：页头下写明原因，放弃修改后消失', async () => {
+    mockSetIdentity.mockRejectedValueOnce(new Error('boom'))
+    render(createElement(AgentSettingsView, { member: { kind: 'main' } }), {
+      wrapper: makeQcWrapper()
+    })
+    fireEvent.change(screen.getByDisplayValue('小助'), { target: { value: '新名字' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^没能保存名称和头像。./)
+    expect(screen.getByDisplayValue('新名字')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^保存/ }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  test('⌘S 保存名字；焦点在身份文档的编辑框里时让给它自己处理', async () => {
+    render(createElement(AgentSettingsView, { member: { kind: 'main' } }), {
+      wrapper: makeQcWrapper()
+    })
+    const name = screen.getByDisplayValue('小助')
+    fireEvent.change(name, { target: { value: '快捷键改名' } })
+    fireEvent.keyDown(screen.getByLabelText('身份文档'), { key: 's', metaKey: true })
+    expect(mockSetIdentity).not.toHaveBeenCalled()
+    fireEvent.keyDown(name, { key: 's', metaKey: true })
+    await waitFor(() => expect(mockSetIdentity).toHaveBeenCalledTimes(1))
   })
 
   test('member={kind:agent} 查无此行 → 如实提示，不渲染任何表单', () => {

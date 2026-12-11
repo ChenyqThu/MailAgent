@@ -479,6 +479,16 @@ export function CustomAgentSettings({
                 style={{ ...INPUT_STYLE, resize: 'vertical', lineHeight: 1.5, minHeight: 72 }}
               />
             </Field>
+            {cfg?.type === 'custom' && agentPluginsEnabled && (
+              <button
+                type="button"
+                onClick={onExport}
+                className="btn-ghost self-start"
+                style={{ fontFamily: 'inherit' }}
+              >
+                {t('agents.custom.export')}
+              </button>
+            )}
           </>
         ),
         instructions: (
@@ -612,18 +622,7 @@ export function CustomAgentSettings({
             <p className="mb-3 text-aux leading-relaxed text-ink-fg-2">
               {t('agents.custom.deleteConsequence')}
             </p>
-            <div className="flex items-center" style={{ gap: 10, flexWrap: 'wrap' }}>
-              {cfg.type === 'custom' && agentPluginsEnabled ? (
-                <button
-                  type="button"
-                  onClick={onExport}
-                  className="btn-ghost"
-                  style={{ fontFamily: 'inherit' }}
-                >
-                  {t('agents.custom.export')}
-                </button>
-              ) : null}
-              <span style={{ flex: 1 }} />
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={onDelete}

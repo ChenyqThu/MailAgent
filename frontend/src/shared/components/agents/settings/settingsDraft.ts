@@ -49,6 +49,8 @@ const mounted = new Map<string, number>()
 export const CREATE_DRAFT_KEY = '__create__'
 /** 主 Agent 不是 report_agent 的一行，用这个键。 */
 export const MAIN_DRAFT_KEY = '__main__'
+/** 「事项跟进」同样没有自己的一行。 */
+export const MATTER_FOLLOWUP_DRAFT_KEY = '__matter_followup__'
 
 function same(rules: Rules, field: string, a: unknown, b: unknown): boolean {
   if (a === b) return true
@@ -120,6 +122,12 @@ export function useHasUnsaved(key: string): boolean {
   })
 }
 
+/** 同 useHasUnsaved，在点击那一刻读。 */
+export function hasUnsaved(key: string): boolean {
+  const draft = draftOf(key)
+  return draft !== undefined && (draft.dirty || draft.held !== null)
+}
+
 /** 丢掉草稿：Agent 被删除、新建完成时调用。 */
 export function clearSettingsDraft(key: string): void {
   write(key, null)
@@ -185,6 +193,8 @@ export function useSettingsForm<V extends object>(
       commit({ ...now, values: { ...now.values, ...changes } })
     },
     markSaved(saved) {
+      // 保存途中草稿被清掉（关掉弹窗、删掉 Agent）：没有可登记的，否则旧内容会变成一份新草稿。
+      if (!draftOf(key)) return
       const now = current()
       commit({ ...now, base: { ...now.base, ...saved }, restored: false })
     },

@@ -4,7 +4,7 @@
 // SearchConfigDrawer 退役的保存 / 删除 / 模型语义：
 //   • 编辑既有行保存：patch 带 enabled / title / model / tools，prompt 默认态回传 null
 //   • 头像未触碰不发 avatar 键（发了会把「按 id 稳定派生」物化成显式身份）
-//   • 两步确认删除 → deleteAgent(cfg.id)，第一步不发请求
+//   • 删除可撤销：窗口结束才 deleteAgent(cfg.id)
 //   • 模型下拉 orphan 兜底：当前 model 不在启用列表 → 追加一项并标「（未启用）」
 //   • 能力区是真实的多选工具 chip（渲染 SEARCH_TOOLS），不是「工具写死」一句话
 //
@@ -39,10 +39,13 @@ const { mockSave, mockRemove } = vi.hoisted(() => ({ mockSave: vi.fn(), mockRemo
 
 vi.mock('../../src/shared/components/agents/hooks', () => ({
   useSetConfig: () => ({ save: mockSave, isSaving: false }),
-  useDeleteAgent: () => ({ remove: mockRemove, isDeleting: false }),
   useReportConfig: () => ({ agents: [], isLoading: false }),
   useKosAvailable: () => false,
   useRunNow: () => ({ run: vi.fn(), isRunning: false })
+}))
+
+vi.mock('@shared/hooks/useMailApi', () => ({
+  useMailApi: () => ({ report: { deleteAgent: mockRemove, setConfig: vi.fn() } })
 }))
 
 const mockEnabledModels = vi.fn(() => ({
@@ -58,6 +61,10 @@ vi.mock('@shared/hooks/useLlmModels', () => ({
 }))
 
 import i18n from '@shared/i18n'
+import { __resetDeferredCommits, isDeferredHidden } from '@shared/lib/deferredCommit'
+import { useToastStore } from '@shared/state/toast'
+import { AGENT_HIDE_SCOPE } from '../../src/shared/components/agents/hideScope'
+import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
 import { SearchAgentSettings } from '../../src/shared/components/agents/settings/SearchAgentSettings'
 import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { DEFAULT_SEARCH_AGENT_PROMPT } from '@shared/assistant/searchAgentClient'
@@ -118,6 +125,9 @@ function openModelSelect(): HTMLElement {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  useToastStore.getState().clear()
+  useAgentsNavigation.getState().clear()
   clearSettingsDraft('email_search_agent')
   vi.clearAllMocks()
   mockSave.mockResolvedValue({})
@@ -229,21 +239,25 @@ describe('能碰什么 — 真实的多选工具', () => {
   })
 })
 
-describe('删掉它 — 两步确认', () => {
-  test('点删除只露确认，再点才 deleteAgent(id)', async () => {
+describe('删除', () => {
+  test('写明后果；点一下就从列表藏起，8 秒内可撤销，到期才真正删除', async () => {
     renderSettings()
+    expect(screen.getByText(/8 秒内可以撤销，之后无法恢复/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    expect(isDeferredHidden(AGENT_HIDE_SCOPE, 'email_search_agent')).toBe(true)
     expect(mockRemove).not.toHaveBeenCalled()
-    fireEvent.click(await screen.findByRole('button', { name: '确认删除此搜索 Agent？' }))
+    const toast = useToastStore.getState().items[0]
+    expect(toast.title).toBe('已删除「邮件搜索助手」')
+    act(() => useToastStore.getState().dismiss(toast.id))
     await vi.waitFor(() => expect(mockRemove).toHaveBeenCalledWith('email_search_agent'))
   })
 
-  test('确认区可取消，取消后回到单个「删除」按钮', () => {
+  test('撤销：不发请求，重新打开它的设置', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    expect(screen.queryByRole('button', { name: '确认删除此搜索 Agent？' })).toBeNull()
-    expect(screen.getByRole('button', { name: '删除' })).toBeTruthy()
+    act(() => useToastStore.getState().runAction(useToastStore.getState().items[0].id))
+    expect(isDeferredHidden(AGENT_HIDE_SCOPE, 'email_search_agent')).toBe(false)
+    expect(useAgentsNavigation.getState().targetAgentId).toBe('email_search_agent')
     expect(mockRemove).not.toHaveBeenCalled()
   })
 })
@@ -277,6 +291,6 @@ describe('骨架 — 声明了才渲染', () => {
     const labels = Array.from(container.querySelectorAll('section')).map((el) =>
       el.getAttribute('aria-label')
     )
-    expect(labels).toEqual(['身份', '指令', '模型', '能碰什么', '删掉它'])
+    expect(labels).toEqual(['身份', '指令', '模型', '能碰什么', '删除'])
   })
 })

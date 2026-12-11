@@ -48,6 +48,8 @@ vi.mock('@shared/state/toast', () => ({
 }))
 
 const { MatterGlobalAgentModal } = await import('@shared/components/matters/MatterGlobalAgentModal')
+const { MatterFollowupSettings } =
+  await import('@shared/components/agents/settings/MatterFollowupSettings')
 
 await i18n.changeLanguage('zh-CN')
 
@@ -121,6 +123,72 @@ function renderModal(prime?: (client: QueryClient) => void): void {
     </QueryClientProvider>
   )
 }
+
+describe('没保存的任务契约', () => {
+  const field = async (): Promise<HTMLTextAreaElement> => {
+    const label = i18n.t('matters.globalAgent.promptLabel')
+    const box = (await screen.findByLabelText(label)) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).not.toBe(''))
+    return box
+  }
+
+  test('团队页：离开再回来还在，能放弃', async () => {
+    const page = (): void => {
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <MatterFollowupSettings />
+        </QueryClientProvider>
+      )
+    }
+    page()
+    fireEvent.change(await field(), { target: { value: '改了一半' } })
+    expect(screen.getByText('未保存')).toBeTruthy()
+    cleanup()
+    page()
+    expect((await field()).value).toBe('改了一半')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('agentSettings.discardDraft') }))
+    expect((await field()).value).toBe('【任务契约】默认全文')
+    expect(screen.queryByText('未保存')).toBeNull()
+  })
+
+  test('弹窗：关掉就放弃，再打开是保存过的内容', async () => {
+    renderModal()
+    fireEvent.change(await field(), { target: { value: '改了一半' } })
+    cleanup()
+    renderModal()
+    expect((await field()).value).toBe('【任务契约】默认全文')
+  })
+
+  test('弹窗：保存途中关掉，存好后再打开是新内容，不是旧内容的「未保存」草稿', async () => {
+    const respond = vi.mocked(fetch).getMockImplementation()!
+    let content = ''
+    let finishSave = (): void => {}
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (!String(input).includes('/agent/profile/docs/matter_agent')) return respond(input, init)
+      if (init?.method !== 'POST')
+        return Promise.resolve(envelope({ content, defaultContent: '【任务契约】默认全文' }))
+      return new Promise((resolve) => {
+        finishSave = () => {
+          content = JSON.parse(String(init.body)).content
+          resolve(envelope({}))
+        }
+      })
+    })
+    renderModal()
+    fireEvent.change(await field(), { target: { value: '新的契约' } })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }))
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true)
+    )
+    cleanup()
+    finishSave()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    renderModal()
+    expect((await field()).value).toBe('新的契约')
+  })
+})
 
 describe('MatterGlobalAgentModal —— 提示词分段 + 工具面清单 + 网页三档', () => {
   test('提示词五段与它们各自的来源都摆出来了（owner 才知道自己改的是哪一段）', async () => {

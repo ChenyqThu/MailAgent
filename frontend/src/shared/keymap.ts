@@ -630,17 +630,17 @@ const CATALOG = [
   binding({ id: 'reportsPin', scope: 'reports', spec: 'p', display: 'P', wired: false }),
   binding({ id: 'reportsRegenerate', scope: 'reports', spec: 'r', display: 'R', wired: false }),
   // ── Team ──────────────────────────────────────────────────────────────
-  binding({ id: 'agentsNavDown', scope: 'agents', spec: 'j down', display: 'J / ↓', wired: false }),
-  binding({ id: 'agentsNavUp', scope: 'agents', spec: 'k up', display: 'K / ↑', wired: false }),
+  binding({ id: 'agentsNavDown', scope: 'agents', spec: 'j down', display: 'J / ↓', wired: true }),
+  binding({ id: 'agentsNavUp', scope: 'agents', spec: 'k up', display: 'K / ↑', wired: true }),
   binding({
     id: 'agentsRecordDown',
     scope: 'agents',
     spec: 'shift+j',
     display: '⇧J',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'agentsRecordUp', scope: 'agents', spec: 'shift+k', display: '⇧K', wired: false }),
-  binding({ id: 'agentsSave', scope: 'agents', spec: 'cmd+s', display: '⌘S', wired: false }),
+  binding({ id: 'agentsRecordUp', scope: 'agents', spec: 'shift+k', display: '⇧K', wired: true }),
+  binding({ id: 'agentsSave', scope: 'agents', spec: 'cmd+s', display: '⌘S', wired: true }),
   // ── Settings ──────────────────────────────────────────────────────────
   binding({ id: 'settingsSearch', scope: 'settings', spec: 'cmd+f', display: '⌘F', wired: true }),
   binding({ id: 'settingsSave', scope: 'settings', spec: 'cmd+s', display: '⌘S', wired: false }),

@@ -37,7 +37,7 @@
       "capability": "技能开关与身份文档等能力面改动（均有历史与回滚补偿）。",
       "supply": "Skill 安装、卸载与 draft 的创建 / 写文件 / 读取 / 校验（供应链面；安装恒两段确认）。",
       "agents": "Custom Agent 的创建 / 修改 / 删除 / 立即运行，以及从对话调用 Agent。",
-      "exec": "本地文件读写与命令执行（命令免卡走自动化策略白名单）。",
+      "exec": "读写本机文件、运行命令。命令默认每次都请你批准，免审批的命令在「自动化策略」里管理。",
       "outbound": "发送邮件与外呼类工具（不可逆或数据出机，默认恒确认）。"
     },
     "builtinReadOnlyTools": {
@@ -437,8 +437,7 @@
         "email_search_fulltext": "邮件全文搜索"
       },
       "delete": "删除",
-      "deleteConfirm": "确认删除此搜索 Agent？",
-      "deleteCancel": "取消",
+      "deleteConsequence": "删除后 8 秒内可以撤销，之后无法恢复，也不能在这里重新创建。AI 搜索仍然能用，会改用默认的提示词和模型。",
       "errConflict": "该 id 已存在，请换一个名称。",
       "errGeneric": "操作失败，请重试。"
     },
@@ -583,7 +582,7 @@
     },
     "custom": {
       "import": "导入 Agent",
-      "export": "导出",
+      "export": "导出配置",
       "importMenu": "导入或用模板创建",
       "importHint": "选择之前导出的 .json 文件",
       "templates": "用模板创建",
@@ -604,10 +603,10 @@
       "newTitle": "新建 Agent",
       "configTitle": "自定义 Agent · {title}",
       "newTileTitle": "新建 Agent",
-      "enableHint": "启用后按下方触发条件自动运行（触发为「无」时不会自动跑）。",
+      "enableHint": "启用后按下方触发条件自动运行（选「不定时」就不会自动运行）。",
       "titlePlaceholder": "如 DMS 审批助手",
       "descriptionLabel": "说明",
-      "descriptionHint": "显示在 Agent Catalog 中，帮助主 Agent 选择合适的专家。",
+      "descriptionHint": "通用 Agent 会根据这段描述，决定什么时候把任务交给它。",
       "descriptionPlaceholder": "简要说明这个 Agent 适合处理什么任务",
       "promptLabel": "任务提示词",
       "promptHint": "触发时注入的任务指令（告诉 Agent 要做什么）",
@@ -617,7 +616,7 @@
       "errCron5": "cron 必须是标准 5 段（分 时 日 月 周）。",
       "errEmailPredicate": "邮件触发至少填一项：发件人 / 主题 / 文件夹 / 线程 ID。",
       "errCalendarLead": "会前时间需在 1 分钟到 30 天之间。",
-      "errMaxRunSeconds": "单次运行秒数需在 1–{max} 之间。",
+      "errMaxRunSeconds": "单次最长运行时间需在 1–{max} 秒之间。",
       "errMaxRunsPerDay": "每日运行上限至少为 1；想暂停它，请关掉页头的「启用此 Agent」。",
       "runNeedsEnable": "先打开页头的「启用此 Agent」，才能运行。",
       "runNeedsSave": "改动还没保存，保存后才能运行。",
@@ -625,7 +624,7 @@
         "label": "触发方式",
         "hint": "决定 Agent 何时自动运行",
         "kind": {
-          "none": "无（草稿）",
+          "none": "不定时",
           "cron": "定时",
           "schedule": "排程",
           "email_filter": "邮件事件",
@@ -689,15 +688,15 @@
       "capabilities": {
         "label": "额外能力",
         "hint": "工具白名单之外的能力授权（联网 / 命令执行）",
-        "webDisabled": "联网功能未开启（由环境变量 MAILAGENT_OPENNESS_WEB_TOOLS 控制），此处授权保存后暂不会生效。",
-        "execDisabled": "命令执行功能未开启（由环境变量 MAILAGENT_OPENNESS_EXEC_TOOLS 控制），此处授权保存后暂不会生效。"
+        "webDisabled": "联网目前在全局关着，这里暂时不能改，已有的授权也不会生效。到「设置 → 模型与 AI → 系统能力」打开「联网」，再退出并重新打开应用。",
+        "execDisabled": "运行命令目前在全局关着，这里暂时不能改，已有的授权也不会生效。（由 .env 里的 MAILAGENT_OPENNESS_EXEC_TOOLS 控制，改后需退出并重新打开应用）"
       },
       "capabilityCards": {
         "label": "能力与权限",
         "hint": "先选工作范围；需要精细控制时再展开高级工具",
         "advanced": "高级：逐工具微调",
         "advancedHint": "保留完整原子工具控制",
-        "writeRuleHint": "写操作默认逐次审批；保存后可在下方配置该 Agent 的免卡白名单。",
+        "writeRuleHint": "写操作默认每次都请你批准；保存后可在下方「自动化策略」里添加免审批规则。",
         "email": {
           "title": "邮件",
           "description": "读取邮件、整理收件箱，或生成和更新草稿。",
@@ -715,7 +714,7 @@
             "read": "读取",
             "write": "写入"
           },
-          "hitl": "日历写操作永久需要人工审批，不能配置免卡规则。"
+          "hitl": "日历写操作每次都要你批准，不能设置免审批规则。"
         },
         "knowledge": {
           "title": "知识",
@@ -732,7 +731,7 @@
             "own": "只读自己",
             "all": "读全部"
           },
-          "allHint": "读全部 = 可读取其他 Agent 与主 Agent 的会话正文（含其中引用的邮件内容）。"
+          "allHint": "读全部 = 可读取其他 Agent 与通用 Agent 的会话正文（含其中引用的邮件内容）。"
         },
         "reports": {
           "title": "报告",
@@ -744,11 +743,11 @@
           "produceHint": "产出只写本地报告产物，不向外发送。"
         },
         "web": {
-          "title": "Web",
+          "title": "联网",
           "description": "搜索网页并抓取公开页面；联网内容始终按不可信数据处理。",
           "tier": {
             "off": "关闭",
-            "gated": "域名门控",
+            "gated": "仅允许白名单域名",
             "open": "全开放"
           }
         },
@@ -759,19 +758,19 @@
             "off": "关闭",
             "on": "开启"
           },
-          "ruleHint": "授权只让执行工具进入运行面；免卡仍需白名单规则与首次运行确认。"
+          "ruleHint": "这里只决定它能不能用运行命令和读写本机文件的工具。命令要免审批，还需要下方有匹配的规则，并在第一次运行时由你批准。"
         },
         "connectors": {
           "title": "外部服务",
           "description": "按服务授权访问已连接的外部服务（MCP）；读取内容始终按不可信数据处理。",
           "tier": {
-            "off": "关",
+            "off": "关闭",
             "read": "只读",
             "write": "可写"
           },
-          "disabledHint": "外部服务连接未开启（由环境变量 MAILAGENT_MCP_CONNECTORS 控制），此处授权保存后暂不会生效。",
+          "disabledHint": "外部服务连接目前在全局关着，这里暂时不能改，已有的授权也不会生效。（由 .env 里的 MAILAGENT_MCP_CONNECTORS 控制，改后需退出并重新打开应用）",
           "warn": "可写 = 授予「读 + 新建 + 修改」权限上限：该 Agent 后台运行可在该服务里新建和修改数据（删除永不可用）。",
-          "empty": "尚未连接任何外部服务。先到 设置 → AI 完成连接，再回这里为该 Agent 授权。",
+          "empty": "还没有连接任何外部服务。先到「设置 → 工具与 MCP」完成连接，再回这里给它授权。",
           "notConnected": "未连接",
           "allowlistAll": "工具白名单：全部已授权工具",
           "allowlistCustom": "工具白名单：已选 {count} 个",
@@ -779,7 +778,7 @@
           "selectedToolsCount": "已选 {count}/{total} 个允许工具",
           "resetTools": "恢复全部",
           "toolsLoading": "正在读取工具列表…",
-          "toolsEmpty": "该服务暂未同步工具，请先到 外部连接 中同步工具列表。"
+          "toolsEmpty": "这个服务还没有同步工具。先到「设置 → 工具与 MCP」同步工具列表。"
         },
         "library": {
           "title": "资料库",
@@ -791,7 +790,7 @@
           },
           "writeHint": "可写 Agents 文档与「可写」挂载根，不含「我的文档」。",
           "readScope": "可读全部根（含邮件附件投影）。",
-          "headlessNote": "无人值守时只有 Agents 文档免卡；挂载根恒只读，移动 / 删除恒弹卡。"
+          "headlessNote": "自动运行时，只有写入 Agents 文档免审批；挂载的文件夹只能读，移动和删除每次都要你批准。"
         },
         "subsetBadge": "部分",
         "subsetHint": "当前启用的工具是「{tier}」档的一个子集——档位表示权限上限，不代表该档每个工具都开着。展开下方「高级」可看确切清单。",
@@ -814,7 +813,7 @@
         "label": "运行预算",
         "hint": "限制运行频率与单次最长耗时",
         "maxRunsPerDay": "每日运行上限",
-        "maxRunSeconds": "单次运行秒数（≤ {max}）"
+        "maxRunSeconds": "单次最长运行时间（秒，最多 {max}）"
       },
       "card": {
         "triggerCron": "定时：{cron}（{tz}）",
@@ -822,7 +821,7 @@
         "triggerEmail": "邮件事件触发",
         "triggerCalendarChange": "日历变化触发",
         "triggerCalendarBefore": "会前触发（{lead}）",
-        "triggerNone": "未配置触发（草稿）"
+        "triggerNone": "不定时 · 不会自动运行"
       },
       "runs": {
         "section": "运行历史",
@@ -838,10 +837,10 @@
         "steps": "{n} 步",
         "tokens": "{n} tokens",
         "autoWhitelisted": "自动放行 ×{n}",
-        "autoWhitelistedRule": "免卡：白名单规则 ×{n}",
-        "autoWhitelistedWebOpen": "免卡：全开放联网 ×{n}",
-        "autoWhitelistedWebSearch": "免卡：搜索授权 ×{n}",
-        "autoWhitelistedGrant": "免卡：授权放行 ×{n}",
+        "autoWhitelistedRule": "免审批：匹配规则 ×{n}",
+        "autoWhitelistedWebOpen": "免审批：全开放联网 ×{n}",
+        "autoWhitelistedWebSearch": "免审批：联网搜索 ×{n}",
+        "autoWhitelistedGrant": "免审批：已有授权 ×{n}",
         "viewRecord": "查看执行记录",
         "pendingDot": "有待审批",
         "recordBanner": "这是 agent 执行记录，仅审批可交互（不能续写对话）。",
@@ -877,10 +876,16 @@
       },
       "policy": {
         "section": "自动化策略",
-        "hint": "该 Agent 无人值守运行时的免审批白名单。无规则时所有写操作都会逐次弹审批（灵动岛）；命中规则的操作免审批直接执行。放宽某条规则请删除后重新创建。",
+        "hint": "它自动运行时，哪些操作可以不经你批准直接执行。没有匹配的规则时，写操作会先请你批准，可以在执行记录或灵动岛里批准；上方「外部服务」和「资料库」里授权的写入除外。规则不能修改：要放宽，先删除再新建。",
         "add": "新建规则",
         "loading": "加载中…",
-        "empty": "还没有规则。该 Agent 的所有写操作都需要你逐次批准。",
+        "loadError": "没能读取规则",
+        "empty": "还没有免审批规则。",
+        "toggleAria": "启用规则「{name}」",
+        "deleted": "已删除这条规则，匹配的操作会重新请你批准",
+        "deleteFailed": "没能删除这条规则，已放回列表",
+        "deleteFailedDisabled": "没能删除这条规则，它仍在列表里，但已停用",
+        "restoreFailed": "没能恢复这条规则，它仍在列表里，但已停用",
         "dormant": "休眠：触发类型已变更，此规则不再匹配任何运行。",
         "hits": "命中 {n} 次",
         "delete": "删除",
@@ -891,14 +896,14 @@
         },
         "modeDerived": "生效语境：{mode}（由触发类型自动派生，不可选）",
         "mode": {
-          "untrusted_trigger": "邮件事件触发运行",
+          "untrusted_trigger": "由邮件或日历触发的运行",
           "cron_headless": "定时触发运行",
           "none": "未配置触发（规则将处于休眠）"
         },
         "toolLabel": "工具",
         "toolNone": "该 Agent 的工具白名单里没有写工具（先在上方「可用工具」勾选写工具并保存）。",
         "skillLabel": "Skill",
-        "skillNone": "没有已安装的 Skill（先在 设置 → Custom AI 安装）。",
+        "skillNone": "还没有安装 Skill。先到「设置 → 模型与 AI → Skill 安装」安装。",
         "entryLabel": "入口脚本",
         "interpreterPlaceholder": "解释器绝对路径，如 /usr/bin/python3",
         "argsLabel": "尾参约束位",
@@ -924,30 +929,20 @@
         "errArgEmpty": "参数位的值不能为空。",
         "errOriginRequired": "请填写要放行的域名或完整 URL。",
         "originPlaceholder": "域名或完整 URL，如 api.vendor.com 或 https://api.vendor.com",
-        "originHint": "免审批的联网域名（gated 档白名单）。提交后由服务端归一为 scheme://host:port 入库并回显；不同大小写 / 端口 / 子域视作不同来源，子域不继承。",
+        "originHint": "选「仅允许白名单域名」时，它打开这个网站不用你批准。保存后统一显示成「协议://域名:端口」；端口或子域不同都算不同网站，子域不会自动包含在内。",
         "warnTitle": "高危：免审批自动执行",
         "warnBody": "创建后，「{agent}」将在无人确认时自动执行 {action}。规则只在{mode}中生效；删除规则即恢复逐次审批。",
         "confirmCreate": "我已了解，创建规则",
         "create": "创建",
         "cancel": "取消",
         "grant": {
-          "label": "允许运行本机 Skill 脚本（grant_exec）",
-          "hint": "为该 Agent 的无人值守运行开放执行面。仍需上方白名单规则命中 + 首次运行在灵动岛批准才会免审批执行；无规则命中时逐次弹审批。保存后生效。",
           "warn": "高危：开启后，「{agent}」的无人值守运行可以请求执行本机 Skill 脚本。确定开启？",
           "confirm": "确认开启"
         },
         "web": {
-          "label": "联网（grant_web）",
-          "hint": "该 Agent 的无人值守运行是否可联网，以及免审批范围。保存后生效。",
-          "grant": {
-            "off": "关闭",
-            "gated": "域名白名单",
-            "open": "全开放"
-          },
-          "searchWarn": "gated / open 均含 web_search 免审批外送：搜索关键词会直接发往 DuckDuckGo，不再逐次弹审批。",
-          "openWarn": "全开放：该 Agent 可免审批抓取任意 URL，被夹带的数据可编入 URL 外送，仅 SSRF 防护兜底。",
-          "untrustedOpenWarn": "邮件触发 × 全开放联网是最大暴露面组合：投毒邮件可诱导把邮件内容编入外网请求。请仅对可信 Agent 开启。",
-          "gatedHint": "gated 档：web_fetch 仅命中下方域名白名单才免审批，未命中的域名逐次弹审批（卡上可「总是允许该域名」）。"
+          "searchWarn": "「仅允许白名单域名」和「全开放」都允许直接联网搜索：搜索词会发给 DuckDuckGo（填了 Tavily API Key 时发给 Tavily），不再逐次请你批准。",
+          "openWarn": "全开放：它可以不经批准打开任意网址，邮件里的内容可能被拼进网址发出去，只靠内网地址拦截兜底。",
+          "untrustedOpenWarn": "它由邮件或日历触发，又能打开任意网址，风险最高：一封恶意邮件或邀请就可能诱导它把邮件内容发出去。只给信得过的 Agent 这样设置。"
         },
         "mounts": {
           "label": "Skill 挂载",
@@ -970,7 +965,7 @@
       "when": "什么时候动",
       "capabilities": "能碰什么",
       "specific": "它自己的设置",
-      "danger": "删掉它"
+      "danger": "删除"
     },
     "readonly": "只读",
     "builtinToolsNote": "它的工具是写死的，删不掉也加不了。",
@@ -1046,7 +1041,8 @@
       "hint": "先写清身份和指令再保存，要不要定时之后再说；保存后才有对话。"
     },
     "main": {
-      "role": "主 Agent · 全局对话本身"
+      "role": "通用 Agent · 全局对话本身",
+      "saveFailed": "没能保存名称和头像。{reason}"
     }
   },
   "team": {
@@ -1067,7 +1063,7 @@
     },
     "noChat": {
       "matterFollowup": "跟进是跟着某一件事走的：对话在那件事里开，执行记录也在那件事的页面里（每件事一条时间线）。这里列的是已有的事项对话。",
-      "preprocess": "它是跟着收信自动跑的流水线环节，逐封分类新邮件，不接对话——想问某封为什么这么判，在那封邮件里问主助手更直接。下面是最近被分类的邮件。",
+      "preprocess": "它是跟着收信自动跑的流水线环节，逐封分类新邮件，不接对话——想问某封为什么这么判，在那封邮件里问通用 Agent 更直接。下面是最近被分类的邮件。",
       "projectProgress": "确定性流程，不走 AI——没有可对话的推理面，记录只由触发条件产生。",
       "search": "它的调用面在 ⌘K 命令面板，无独立执行记录，也不在这里对话。"
     },
@@ -1135,7 +1131,7 @@
       "error": "错误",
       "model": "模型",
       "reviewStatus": "标注状态",
-      "noTranscript": "这类执行不建会话、没有过程 transcript，只有结果摘要。",
+      "noTranscript": "这类执行不会留下对话过程，只有结果摘要。",
       "tokensInOut": "输入 {input} · 输出 {output}",
       "report": {
         "trigger": "触发",

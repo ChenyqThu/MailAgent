@@ -204,24 +204,6 @@ export function useCreateAgent(): {
   return { create: (input) => mut.mutateAsync(input), isCreating: mut.isPending }
 }
 
-/** F4b — 删除一行 agent（search agent 用）。成功后 invalidate getConfig 查询。 */
-export function useDeleteAgent(): {
-  remove: (agentId: string) => Promise<{ deleted: string }>
-  isDeleting: boolean
-} {
-  const api = useMailApi()
-  const qc = useQueryClient()
-  const mut = useMutation({
-    // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
-    meta: { skipErrorFallback: true },
-    mutationFn: (agentId: string) => api.report.deleteAgent(agentId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: CONFIG_KEY })
-    }
-  })
-  return { remove: (id) => mut.mutateAsync(id), isDeleting: mut.isPending }
-}
-
 export function useSetConfig(): {
   save: (agentId: string, patch: ReportConfigPatch) => Promise<ReportAgentConfig>
   isSaving: boolean

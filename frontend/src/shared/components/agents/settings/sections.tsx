@@ -17,8 +17,10 @@ import {
 } from 'lucide-react'
 
 import { StatefulButton, type StatefulButtonState } from '@shared/components/ui/stateful-button'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { toastInfo } from '@shared/state/toast'
 import { Switch } from '../primitives'
 import { SettingsChromeContext } from './chrome'
@@ -59,6 +61,9 @@ const SECTION_ICON: Record<Exclude<SectionId, 'identity' | 'danger'>, LucideIcon
 // ReadonlyCard 都在这一层）。暗色下 ink-1 比 ink-2 深 = 控件内凹；亮色下 ink-1 比
 // ink-2 浅 = 输入框发白，两侧都读得出「卡上放着控件」。
 const CARD_CLASS = 'rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50'
+
+// 不含没有 data-state 的 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着。
+const OPEN_DIALOG = '[aria-modal="true"], [role="dialog"][data-state="open"]'
 
 export type SectionMap = Partial<Record<SectionId, React.ReactNode>>
 
@@ -101,6 +106,24 @@ export function SettingsScaffold({
   // 左边只留角色副标题（那是外层页头没有的信息），标题不再说第二遍。
   const { embedded } = useContext(SettingsChromeContext)
   const markClass = useCjkMonoSwap('text-micro')
+  const saveLabel = save.label ?? t('agents.config.save')
+  const saveDisabled = save.disabled || save.state === 'loading'
+  useKeymapShortcut(
+    'agentsSave',
+    (event) => {
+      // 弹窗盖在上面，或焦点在自己接 ⌘S 的区域（身份文档）里时让位。
+      if (event.defaultPrevented || document.querySelector(OPEN_DIALOG) !== null) return false
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"], [data-own-save]')
+      )
+        return false
+      event.preventDefault()
+      save.onSave()
+      return true
+    },
+    { enabled: draft?.isDirty === true && !saveDisabled }
+  )
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0 }}>
       <header
@@ -185,11 +208,12 @@ export function SettingsScaffold({
         <StatefulButton
           type="button"
           onClick={save.onSave}
-          disabled={save.disabled || save.state === 'loading'}
+          disabled={saveDisabled}
+          title={shortcutHint(saveLabel, 'agentsSave')}
           state={save.state}
           successText={t('agentSettings.saveDone')}
         >
-          {save.label ?? t('agents.config.save')}
+          {saveLabel}
         </StatefulButton>
       </header>
 

@@ -41,7 +41,6 @@ mockRun.mockResolvedValue({})
 vi.mock('../../src/shared/components/agents/hooks', () => ({
   useSetConfig: () => ({ save: mockSave, isSaving: false }),
   useCreateAgent: () => ({ create: vi.fn(), isCreating: false }),
-  useDeleteAgent: () => ({ remove: vi.fn(), isDeleting: false }),
   useRunNow: () => ({ run: mockRun, isRunning: false }),
   useToolOptions: () => ({ options: STABLE_TOOL_OPTIONS, isLoading: false }),
   useOpennessFlags: () => ({}),

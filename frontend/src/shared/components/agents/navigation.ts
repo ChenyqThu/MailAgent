@@ -27,25 +27,33 @@ interface AgentsNavigationState {
   /** 待选中的那条记录的 key（`run:{jobId}` 等，见 teamTimeline，或 EARLIEST_PENDING_RECORD）。
    *  刚入队的运行还没有会话，只能按 key 找。 */
   targetRecordKey: string | null
+  /** 打开「新建 Agent」。 */
+  createRequested: boolean
   openConfig(agentId: string): void
   openRecord(agentId: string, sessionId: number): void
   openRecordKey(agentId: string, recordKey: string): void
+  openCreate(): void
   clear(): void
 }
 
-export const useAgentsNavigation = create<AgentsNavigationState>((set) => ({
+const NO_TARGET = {
   targetAgentId: null,
   targetRecordSessionId: null,
   targetRecordKey: null,
-  // 显式清另外两种目标：几种 intent 共用同一个 targetAgentId，上一次的记录目标留着会让
+  createRequested: false
+}
+
+export const useAgentsNavigation = create<AgentsNavigationState>((set) => ({
+  ...NO_TARGET,
+  // 显式清另外几种目标：它们共用同一个 targetAgentId，上一次的记录目标留着会让
   // 「去配置」落到记录档。
-  openConfig: (targetAgentId) =>
-    set({ targetAgentId, targetRecordSessionId: null, targetRecordKey: null }),
+  openConfig: (targetAgentId) => set({ ...NO_TARGET, targetAgentId }),
   openRecord: (targetAgentId, targetRecordSessionId) =>
-    set({ targetAgentId, targetRecordSessionId, targetRecordKey: null }),
+    set({ ...NO_TARGET, targetAgentId, targetRecordSessionId }),
   openRecordKey: (targetAgentId, targetRecordKey) =>
-    set({ targetAgentId, targetRecordSessionId: null, targetRecordKey }),
-  clear: () => set({ targetAgentId: null, targetRecordSessionId: null, targetRecordKey: null })
+    set({ ...NO_TARGET, targetAgentId, targetRecordKey }),
+  openCreate: () => set({ ...NO_TARGET, createRequested: true }),
+  clear: () => set(NO_TARGET)
 }))
 
 /** 记录直达的三段动作（点名成员 + 点名记录 + 进 `/agents`）的单源；体例同

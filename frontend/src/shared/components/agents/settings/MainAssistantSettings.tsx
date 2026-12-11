@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { AssistantIdentity } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { primeAssistantIdentity, useAssistantIdentity } from '@shared/assistant/assistantIdentity'
+import { describeError } from '@shared/lib/describeError'
 import { StandingDocsSection } from '@shared/components/settings/CustomAiSection'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
@@ -35,6 +36,7 @@ export function MainAssistantSettings(): React.ReactElement {
   const form = useSettingsForm(MAIN_DRAFT_KEY, { name: effectiveName, avatar: identity.avatar })
   const { values, dirty } = form
   const [saveState, setSaveState] = useState<StatefulButtonState>('idle')
+  const [error, setError] = useState<string | null>(null)
 
   const onSave = (): void => {
     const trimmed = values.name.trim()
@@ -43,6 +45,7 @@ export function MainAssistantSettings(): React.ReactElement {
       avatar: values.avatar
     }
     setSaveState('loading')
+    setError(null)
     api.chat
       .setAssistantIdentity(next)
       .then((canonical) => {
@@ -54,6 +57,7 @@ export function MainAssistantSettings(): React.ReactElement {
       .catch((err: unknown) => {
         console.error('[main-assistant] save identity failed', err)
         setSaveState('error')
+        setError(t('agentSettings.main.saveFailed', { reason: describeError(err, t).message }))
       })
   }
 
@@ -61,8 +65,16 @@ export function MainAssistantSettings(): React.ReactElement {
     <SettingsScaffold
       title={effectiveName}
       subtitle={t('agentSettings.main.role')}
+      error={error}
       save={{ state: saveState, onSave }}
-      draft={form}
+      draft={{
+        ...form,
+        discard: () => {
+          form.discard()
+          setSaveState('idle')
+          setError(null)
+        }
+      }}
       sections={{
         identity: (
           <Field label={t('agents.avatar.identityLabel')} hint={t('agents.mainAgent.identityHint')}>
@@ -84,7 +96,9 @@ export function MainAssistantSettings(): React.ReactElement {
               {t('agentSettings.docs.sameSource')}
             </ReadonlyCard>
             {/* 单一可写面纪律：内联的就是 设置 → AI 里那个同一个组件（同 react-query key）。 */}
-            <StandingDocsSection />
+            <div className="contents" data-own-save>
+              <StandingDocsSection />
+            </div>
           </>
         )
       }}

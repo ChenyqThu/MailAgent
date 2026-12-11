@@ -37,7 +37,7 @@
       "capability": "Skill toggles and identity-document changes (all with history and rollback).",
       "supply": "Skill install, uninstall, and draft create / write-file / read / validate (supply chain; install always double-confirms).",
       "agents": "Create / update / delete / run-now for Custom Agents, plus calling an Agent from chat.",
-      "exec": "Local file read-write and command execution (command bypass rides the policy whitelist).",
+      "exec": "Reads and writes local files and runs commands. Commands ask for your approval each time by default; approval-free commands are managed under “Automation policy”.",
       "outbound": "Sending email and outbound-call tools (irreversible or data-egress; always confirm by default)."
     },
     "builtinReadOnlyTools": {
@@ -437,8 +437,7 @@
         "email_search_fulltext": "Email full-text search"
       },
       "delete": "Delete",
-      "deleteConfirm": "Delete this search agent?",
-      "deleteCancel": "Cancel",
+      "deleteConsequence": "You can undo for 8 seconds after deleting. After that it can't be restored or recreated here. AI search still works, using the default prompt and model.",
       "errConflict": "That id already exists — pick another name.",
       "errGeneric": "Operation failed, please retry."
     },
@@ -583,7 +582,7 @@
     },
     "custom": {
       "import": "Import Agent",
-      "export": "Export",
+      "export": "Export config",
       "importMenu": "Import or use a template",
       "importHint": "Choose a .json file you exported earlier",
       "templates": "Create from a template",
@@ -604,10 +603,10 @@
       "newTitle": "New agent",
       "configTitle": "Custom Agent · {title}",
       "newTileTitle": "New agent",
-      "enableHint": "When enabled, runs automatically on the trigger below (won't run when trigger is None).",
+      "enableHint": "When enabled, runs automatically on the trigger below (it won't run on its own when set to On demand).",
       "titlePlaceholder": "e.g. DMS approval helper",
       "descriptionLabel": "Description",
-      "descriptionHint": "Shown in the Agent Catalog so the main agent can choose the right specialist.",
+      "descriptionHint": "The General Agent uses this to decide when to hand work to it.",
       "descriptionPlaceholder": "Briefly describe when this agent should be used",
       "promptLabel": "Task prompt",
       "promptHint": "Instructions injected on each trigger (what the agent should do)",
@@ -617,7 +616,7 @@
       "errCron5": "Cron must be a standard 5-field expression (min hour dom mon dow).",
       "errEmailPredicate": "Email trigger needs at least one of: sender / subject / folders / thread IDs.",
       "errCalendarLead": "Lead time must be between 1 minute and 30 days.",
-      "errMaxRunSeconds": "Max run seconds must be between 1 and {max}.",
+      "errMaxRunSeconds": "The longest single run must be between 1 and {max} seconds.",
       "errMaxRunsPerDay": "Max runs per day must be at least 1. To pause this agent, turn off “Enable this Agent” at the top.",
       "runNeedsEnable": "Turn on “Enable this Agent” at the top before running it.",
       "runNeedsSave": "You have unsaved changes. Save before running.",
@@ -625,7 +624,7 @@
         "label": "Trigger",
         "hint": "Decides when the agent runs automatically",
         "kind": {
-          "none": "None (draft)",
+          "none": "On demand",
           "cron": "Schedule",
           "schedule": "Schedule",
           "email_filter": "Email event",
@@ -689,15 +688,15 @@
       "capabilities": {
         "label": "Extra capabilities",
         "hint": "Capability grants beyond the tool whitelist (web access / command execution)",
-        "webDisabled": "Web access is not enabled (controlled by the MAILAGENT_OPENNESS_WEB_TOOLS environment variable); this grant will have no effect until it is turned on.",
-        "execDisabled": "Command execution is not enabled (controlled by the MAILAGENT_OPENNESS_EXEC_TOOLS environment variable); this grant will have no effect until it is turned on."
+        "webDisabled": "Web access is off app-wide, so you can't change this here and existing grants have no effect. Turn on “Web access” in Settings → Models & AI → System capabilities, then quit and reopen the app.",
+        "execDisabled": "Running commands is off app-wide, so you can't change this here and existing grants have no effect. (Set MAILAGENT_OPENNESS_EXEC_TOOLS in .env, then quit and reopen the app.)"
       },
       "capabilityCards": {
         "label": "Capabilities & permissions",
         "hint": "Choose the work scope first; expand Advanced only for precise tool control",
         "advanced": "Advanced: individual tools",
         "advancedHint": "Keeps the full atomic-tool controls",
-        "writeRuleHint": "Writes require approval by default. After saving, you can add card-free rules for this agent below.",
+        "writeRuleHint": "Writes ask for your approval each time by default. After saving, you can add approval-free rules under “Automation policy” below.",
         "email": {
           "title": "Email",
           "description": "Read mail, organize the inbox, or create and update drafts.",
@@ -715,7 +714,7 @@
             "read": "Read",
             "write": "Write"
           },
-          "hitl": "Calendar writes always require human approval and cannot use card-free rules."
+          "hitl": "Calendar writes always need your approval and can't use approval-free rules."
         },
         "knowledge": {
           "title": "Knowledge",
@@ -732,7 +731,7 @@
             "own": "Own only",
             "all": "All agents"
           },
-          "allHint": "All agents = can read the transcripts of other agents and the main agent (including any email content quoted in them)."
+          "allHint": "All agents = can read the transcripts of other agents and the General Agent (including any email content quoted in them)."
         },
         "reports": {
           "title": "Reports",
@@ -748,8 +747,8 @@
           "description": "Search and fetch public pages; web content always remains untrusted data.",
           "tier": {
             "off": "Off",
-            "gated": "Domain-gated",
-            "open": "Open"
+            "gated": "Allowlisted domains only",
+            "open": "Fully open"
           }
         },
         "files": {
@@ -759,7 +758,7 @@
             "off": "Off",
             "on": "On"
           },
-          "ruleHint": "The grant only admits exec tools; card-free execution still needs a whitelist rule and first-run confirmation."
+          "ruleHint": "This only decides whether it can use the tools that run commands and read or write local files. To run a command without approval, it also needs a matching rule below and your approval on the first run."
         },
         "connectors": {
           "title": "External services",
@@ -769,9 +768,9 @@
             "read": "Read-only",
             "write": "Writable"
           },
-          "disabledHint": "Connector support is off (controlled by MAILAGENT_MCP_CONNECTORS); grants saved here will not take effect yet.",
+          "disabledHint": "External services are off app-wide, so you can't change this here and existing grants have no effect. (Set MAILAGENT_MCP_CONNECTORS in .env, then quit and reopen the app.)",
           "warn": "Writable grants the \"read + create + update\" ceiling: this agent's background runs may create and modify data in the service (delete is never available).",
-          "empty": "No external service is connected yet. Connect one in Settings → AI first, then grant it to this agent here.",
+          "empty": "No external service is connected yet. Connect one in Settings → Tools & MCP first, then grant it to this agent here.",
           "notConnected": "Not connected",
           "allowlistAll": "Tool allowlist: all granted tools",
           "allowlistCustom": "Tool allowlist: {count} selected",
@@ -779,7 +778,7 @@
           "selectedToolsCount": "{count}/{total} tools allowed",
           "resetTools": "Reset to all",
           "toolsLoading": "Loading tool list…",
-          "toolsEmpty": "No synced tools yet — sync the connector first in External Connections."
+          "toolsEmpty": "This service has no synced tools yet. Sync its tool list in Settings → Tools & MCP first."
         },
         "library": {
           "title": "Library",
@@ -814,7 +813,7 @@
         "label": "Run budget",
         "hint": "Caps run frequency and wall-clock duration",
         "maxRunsPerDay": "Max runs per day",
-        "maxRunSeconds": "Max run seconds (≤ {max})"
+        "maxRunSeconds": "Longest single run (seconds, up to {max})"
       },
       "card": {
         "triggerCron": "Schedule: {cron} ({tz})",
@@ -822,7 +821,7 @@
         "triggerEmail": "Email event trigger",
         "triggerCalendarChange": "Calendar change trigger",
         "triggerCalendarBefore": "Before start ({lead})",
-        "triggerNone": "No trigger configured (draft)"
+        "triggerNone": "On demand · doesn't run on its own"
       },
       "runs": {
         "section": "Run history",
@@ -838,10 +837,10 @@
         "steps": "{n} steps",
         "tokens": "{n} tokens",
         "autoWhitelisted": "Auto-allowed ×{n}",
-        "autoWhitelistedRule": "Card-free: whitelist rule ×{n}",
-        "autoWhitelistedWebOpen": "Card-free: open web access ×{n}",
-        "autoWhitelistedWebSearch": "Card-free: search grant ×{n}",
-        "autoWhitelistedGrant": "Card-free: grant ×{n}",
+        "autoWhitelistedRule": "Approval-free: matched a rule ×{n}",
+        "autoWhitelistedWebOpen": "Approval-free: fully open web ×{n}",
+        "autoWhitelistedWebSearch": "Approval-free: web search ×{n}",
+        "autoWhitelistedGrant": "Approval-free: already granted ×{n}",
         "viewRecord": "View record",
         "pendingDot": "Approval pending",
         "recordBanner": "This is an agent execution record — only approvals are interactive (you cannot continue the chat).",
@@ -877,10 +876,16 @@
       },
       "policy": {
         "section": "Automation policy",
-        "hint": "Approval-free whitelist for this agent's unattended runs. With no rules, every write pauses for your approval (Dynamic Island); actions matching a rule execute without a card. To loosen a rule, delete it and create a new one.",
+        "hint": "Which actions it may take without asking you while running on its own. Without a matching rule, writes ask for your approval first, in the run record or the Dynamic Island. Writes you granted under “External services” and “Library” above are the exception. Rules can't be edited: to loosen one, delete it and create a new one.",
         "add": "New rule",
         "loading": "Loading…",
-        "empty": "No rules yet. Every write by this agent requires your per-action approval.",
+        "loadError": "Couldn't load the rules",
+        "empty": "No approval-free rules yet.",
+        "toggleAria": "Enable rule “{name}”",
+        "deleted": "Rule deleted. Matching actions will ask for your approval again.",
+        "deleteFailed": "Couldn't delete this rule. It's back in the list.",
+        "deleteFailedDisabled": "Couldn't delete this rule. It's still in the list, but turned off.",
+        "restoreFailed": "Couldn't restore this rule. It's still in the list, but turned off.",
         "dormant": "Dormant: the trigger type changed, so this rule no longer matches any run.",
         "hits": "Matched {n} times",
         "delete": "Delete",
@@ -891,14 +896,14 @@
         },
         "modeDerived": "Applies to: {mode} (derived from the trigger type, not selectable)",
         "mode": {
-          "untrusted_trigger": "email-triggered runs",
+          "untrusted_trigger": "runs triggered by email or calendar",
           "cron_headless": "scheduled runs",
           "none": "no trigger configured (rule will be dormant)"
         },
         "toolLabel": "Tool",
         "toolNone": "This agent's tool whitelist has no write tools (check write tools under \"Allowed tools\" above and save first).",
         "skillLabel": "Skill",
-        "skillNone": "No installed skills (install one under Settings → Custom AI first).",
+        "skillNone": "No skills installed yet. Install one in Settings → Models & AI first.",
         "entryLabel": "Entry script",
         "interpreterPlaceholder": "Absolute interpreter path, e.g. /usr/bin/python3",
         "argsLabel": "Constrained trailing arguments",
@@ -924,30 +929,20 @@
         "errArgEmpty": "Argument values cannot be empty.",
         "errOriginRequired": "Enter the domain or full URL to allow.",
         "originPlaceholder": "Domain or full URL, e.g. api.vendor.com or https://api.vendor.com",
-        "originHint": "An approval-free web domain (the gated-tier whitelist). On submit the server normalizes it to scheme://host:port and echoes it back; different case / port / subdomain count as different origins, and subdomains do not inherit.",
+        "originHint": "With “Allowlisted domains only”, it can open this site without asking you. Saved as protocol://domain:port; a different port or subdomain counts as a different site, and subdomains aren't included automatically.",
         "warnTitle": "High risk: approval-free execution",
         "warnBody": "Once created, \"{agent}\" will execute {action} without asking you. The rule only applies to {mode}; delete it to restore per-action approval.",
         "confirmCreate": "I understand — create the rule",
         "create": "Create",
         "cancel": "Cancel",
         "grant": {
-          "label": "Allow running local skill scripts (grant_exec)",
-          "hint": "Opens the exec surface for this agent's unattended runs. Execution still requires a whitelist rule match plus a first-run approval on the Dynamic Island; without a match it pauses per action. Takes effect after saving.",
           "warn": "High risk: once enabled, unattended runs of \"{agent}\" may request executing local skill scripts. Enable?",
           "confirm": "Enable"
         },
         "web": {
-          "label": "Web access (grant_web)",
-          "hint": "Whether this agent's unattended runs may reach the web, and the approval-free scope. Takes effect after saving.",
-          "grant": {
-            "off": "Off",
-            "gated": "Domain whitelist",
-            "open": "Fully open"
-          },
-          "searchWarn": "Both gated and open allow web_search without approval: the search query goes straight to DuckDuckGo, no per-call prompt.",
-          "openWarn": "Fully open: this agent may fetch any URL without approval — smuggled data can be encoded into the URL and exfiltrated, with only SSRF protection as a backstop.",
-          "untrustedOpenWarn": "Email trigger × fully-open web is the largest exposure combination: a poisoned email can steer content into outbound requests. Enable only for agents you trust.",
-          "gatedHint": "Gated tier: web_fetch is approval-free only when the URL matches a domain in the whitelist below; other domains pause per call (with an \"always allow this domain\" affordance on the card)."
+          "searchWarn": "Both “Allowlisted domains only” and “Fully open” allow web searches without asking: search terms go to DuckDuckGo (or Tavily, if you've set a Tavily API key) with no per-search approval.",
+          "openWarn": "Fully open: it can open any URL without approval. Content from your mail could be sent out inside a URL; only the block on internal addresses stands in the way.",
+          "untrustedOpenWarn": "It's triggered by email or calendar and can open any URL, which is the riskiest combination: one malicious email or invite could trick it into sending your mail content out. Only do this for an agent you trust."
         },
         "mounts": {
           "label": "Mounted skills",
@@ -970,7 +965,7 @@
       "when": "When it runs",
       "capabilities": "What it can touch",
       "specific": "Its own settings",
-      "danger": "Delete it"
+      "danger": "Delete"
     },
     "readonly": "Read-only",
     "builtinToolsNote": "Its tools are hard-wired — nothing can be removed or added.",
@@ -1046,7 +1041,8 @@
       "hint": "Write its identity and instructions first, then save; scheduling can come later. Chat becomes available after saving."
     },
     "main": {
-      "role": "Main agent · the global conversation itself"
+      "role": "General Agent · the global conversation itself",
+      "saveFailed": "Couldn't save the name and avatar. {reason}"
     }
   },
   "team": {
@@ -1067,7 +1063,7 @@
     },
     "noChat": {
       "matterFollowup": "Follow-up always belongs to one matter: you chat with it inside that matter, and its run history lives on that matter's page (one timeline per matter). Listed here are the existing matter chats.",
-      "preprocess": "It is a pipeline stage that runs automatically on incoming mail, classifying each message — it does not chat. To ask why a message was judged that way, ask the main assistant on that email. Below are the recently classified messages.",
+      "preprocess": "It is a pipeline stage that runs automatically on incoming mail, classifying each message — it does not chat. To ask why a message was judged that way, ask the General Agent on that email. Below are the recently classified messages.",
       "projectProgress": "Deterministic flow, no AI involved — there is no reasoning surface to chat with; records only come from its trigger.",
       "search": "Its calling surface is the ⌘K command palette; it keeps no run history and does not chat here."
     },
@@ -1135,7 +1131,7 @@
       "error": "Error",
       "model": "Model",
       "reviewStatus": "Review status",
-      "noTranscript": "This kind of run creates no session and keeps no transcript — only the result summary.",
+      "noTranscript": "This kind of run doesn't keep a conversation, only a summary of the result.",
       "tokensInOut": "in {input} · out {output}",
       "report": {
         "trigger": "Trigger",

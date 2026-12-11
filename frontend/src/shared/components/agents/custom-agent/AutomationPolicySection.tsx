@@ -6,7 +6,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { ExecPolicyRule } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { deferCommit, setDeferredHidden, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { inOrder } from '@shared/lib/inOrder'
+import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Switch } from '../primitives'
 import {
@@ -58,6 +65,9 @@ function formatRuleMatcher(rule: ExecPolicyRule): string {
   return JSON.stringify(m)
 }
 
+/** 与设置页的执行策略列表共用：两处列的是同一批规则。 */
+const POLICY_RULE_HIDE_SCOPE = 'exec-policy-rule'
+
 export function AutomationPolicySection({
   agentId,
   agentTitle,
@@ -102,10 +112,11 @@ export function AutomationPolicySection({
     queryKey: qk.policy.rules(agentId),
     queryFn: () => api.chat.listPolicyRules({ agentId })
   })
-  const rules = rulesQ.data ?? []
-  const refetchRules = (): void => {
-    void qc.invalidateQueries({ queryKey: qk.policy.rules(agentId) })
-  }
+  const hidden = useDeferredHidden(POLICY_RULE_HIDE_SCOPE)
+  const rules = (rulesQ.data ?? []).filter((rule) => !hidden.has(String(rule.id)))
+  const ruleLists = [qk.policy.rules(agentId), qk.execPolicy.rules()]
+  const refetchRules = (): Promise<unknown> =>
+    Promise.all(ruleLists.map((queryKey) => qc.invalidateQueries({ queryKey })))
 
   const [formOpen, setFormOpen] = useState(false)
   // entrypoint 候选仅建 exec 规则需要；graceful []（flag off / 无安装面 → 空态提示）。
@@ -219,7 +230,7 @@ export function AutomationPolicySection({
       .then(() => {
         setFormOpen(false)
         resetForm()
-        refetchRules()
+        void refetchRules()
       })
       .catch((e: unknown) => {
         setConfirming(false)
@@ -228,17 +239,62 @@ export function AutomationPolicySection({
       .finally(() => setCreating(false))
   }
 
-  const onToggleRule = (id: number, next: boolean): void => {
-    api.chat
-      .setPolicyRuleEnabled(id, next)
-      .then(refetchRules)
-      .catch((e: unknown) => setFormErr(errText(e)))
-  }
-  const onDeleteRule = (id: number): void => {
-    api.chat
-      .deletePolicyRule(id)
-      .then(refetchRules)
-      .catch((e: unknown) => setFormErr(errText(e)))
+  const writeEnabled = (id: number, next: boolean): Promise<unknown> =>
+    inOrder(`exec-policy-rule:${id}`, () => api.chat.setPolicyRuleEnabled(id, next))
+  const withEnabled =
+    (id: number, next: boolean) =>
+    (current: ExecPolicyRule[]): ExecPolicyRule[] =>
+      current.map((rule) => (rule.id === id ? { ...rule, enabled: next } : rule))
+
+  const toggle = useOptimisticMutation({
+    mutationFn: ({ rule, next }: { rule: ExecPolicyRule; next: boolean; restoring?: boolean }) =>
+      writeEnabled(rule.id, next),
+    optimistic: ({ rule, next }) =>
+      ruleLists.map((queryKey) =>
+        patchCache<ExecPolicyRule[]>(queryKey, withEnabled(rule.id, next))
+      ),
+    errorTitle: ({ rule, restoring }) =>
+      restoring
+        ? t('agents.custom.policy.restoreFailed')
+        : t('settings.toggleFailed', { name: formatRuleMatcher(rule) }),
+    onSuccess: (_data, { restoring }) => {
+      if (restoring) toastSuccess(t('undo.done'))
+    }
+  })
+
+  // 规则等于免审批，所以点下删除就先停用，撤销窗口内不再放行；窗口结束才真正删掉。
+  const onDeleteRule = async (rule: ExecPolicyRule): Promise<void> => {
+    const hide = { scope: POLICY_RULE_HIDE_SCOPE, ids: [rule.id] }
+    setDeferredHidden(hide.scope, hide.ids, true)
+    try {
+      await writeEnabled(rule.id, false)
+    } catch (error) {
+      setDeferredHidden(hide.scope, hide.ids, false)
+      toastFailure({ title: t('agents.custom.policy.deleteFailed'), error, t })
+      void refetchRules()
+      return
+    }
+    for (const queryKey of ruleLists) {
+      qc.setQueryData<ExecPolicyRule[]>(
+        queryKey,
+        (current) => current && withEnabled(rule.id, false)(current)
+      )
+    }
+    deferCommit({
+      title: t('agents.custom.policy.deleted'),
+      hide,
+      commit: async () => {
+        await ignoreNotFound(api.chat.deletePolicyRule(rule.id))
+        await refetchRules()
+      },
+      undo: () => {
+        if (rule.enabled) toggle.mutate({ rule, next: true, restoring: true })
+        else toastSuccess(t('undo.done'))
+      },
+      undoneTitle: false,
+      onError: (error) =>
+        toastFailure({ title: t('agents.custom.policy.deleteFailedDisabled'), error, t })
+    })
   }
 
   const smallBtn: React.CSSProperties = {
@@ -300,7 +356,17 @@ export function AutomationPolicySection({
             border: '1px solid rgb(var(--ink-border-soft))'
           }}
         >
-          {rulesQ.isLoading ? t('agents.custom.policy.loading') : t('agents.custom.policy.empty')}
+          {rulesQ.isError ? (
+            <QueryErrorState
+              title={t('agents.custom.policy.loadError')}
+              error={rulesQ.error}
+              onRetry={() => void rulesQ.refetch()}
+            />
+          ) : rulesQ.isLoading ? (
+            t('agents.custom.policy.loading')
+          ) : (
+            t('agents.custom.policy.empty')
+          )}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -333,11 +399,17 @@ export function AutomationPolicySection({
                     })}
                   </span>
                   <span style={{ flex: 1 }} />
-                  <Switch on={rule.enabled} onChange={(v) => onToggleRule(rule.id, v)} />
+                  <Switch
+                    on={rule.enabled}
+                    ariaLabel={t('agents.custom.policy.toggleAria', {
+                      name: formatRuleMatcher(rule)
+                    })}
+                    onChange={(next) => toggle.mutate({ rule, next })}
+                  />
                   <button
                     type="button"
                     aria-label={t('agents.custom.policy.delete')}
-                    onClick={() => onDeleteRule(rule.id)}
+                    onClick={() => void onDeleteRule(rule)}
                     style={{
                       ...smallBtn,
                       color: 'rgb(var(--c-fail))',

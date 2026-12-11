@@ -164,7 +164,8 @@
       "email": "这封邮件 · {subject}",
       "matter": "这个事项 · {title}",
       "library": "资料库",
-      "libraryFile": "这个文件 · {name}"
+      "libraryFile": "这个文件 · {name}",
+      "agent": "这位成员 · {name}"
     },
     "commands": {
       "title": "命令",
@@ -198,7 +199,12 @@
       "changeMatterStatus": "更改事项状态",
       "reviewProposal": "审阅更新提案",
       "followUpRules": "配置跟进规则",
-      "runFollowUp": "运行一轮跟进"
+      "runFollowUp": "运行一轮跟进",
+      "agentEnable": "启用",
+      "agentDisable": "停用",
+      "agentTab": "切到「{tab}」",
+      "agentRunNamed": "立即运行「{name}」",
+      "agentOpenSettings": "打开「{name}」的设置"
     },
     "settings": {
       "title": "设置"

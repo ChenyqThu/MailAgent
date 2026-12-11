@@ -12,13 +12,15 @@ import { useComposeNewStore } from '@shared/state/compose-new'
 const OPEN_OVERLAY =
   '[aria-modal="true"], [role="dialog"][data-state="open"], [role="menu"], [role="listbox"]'
 
-/** 通讯录的单键现在要不要让位：有弹窗、抽屉、菜单或写新邮件浮窗盖在上面。 */
+/** 通讯录的单键现在要不要让位：有弹窗、抽屉、菜单或写新邮件浮窗盖在上面，或焦点在下拉框上
+ *  （下拉框收起时，字母键会直接改选项）。 */
 export function contactKeysYield(target: EventTarget | null): boolean {
   return (
     document.querySelector(OPEN_OVERLAY) !== null ||
     // 不用 isComposerActive()：邮件页写了一半的回复离开后仍算「打开」，这里的键会一直失效。
     useComposeNewStore.getState().open ||
-    isInsideOverlay(target)
+    isInsideOverlay(target) ||
+    (target instanceof Element && target.closest('[role="combobox"]') !== null)
   )
 }
 

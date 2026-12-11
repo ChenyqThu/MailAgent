@@ -6,10 +6,13 @@
 // 状态点两档起步（主 session 拍板）：配置启停色 + 「工作中」仅对有真实 run 读态的成员
 //（hasLiveRunState，经 useAgentRuns 第一行 9 值域）。
 
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
+import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
@@ -21,7 +24,12 @@ import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, envFlagOn } from '../shared'
 import { useAgentPendingCount, useAgentRuns, useCustomAgentsEnabled } from '../hooks'
-import { CREATE_DRAFT_KEY, MAIN_DRAFT_KEY, useHasUnsaved } from '../settings/settingsDraft'
+import {
+  CREATE_DRAFT_KEY,
+  MAIN_DRAFT_KEY,
+  MATTER_FOLLOWUP_DRAFT_KEY,
+  useHasUnsaved
+} from '../settings/settingsDraft'
 import { TeamAgentImportEntries } from './TeamAgentImportEntries'
 import { memberAvatarSeed, memberTitle, type TeamMember } from './teamMembers'
 
@@ -41,22 +49,34 @@ function MemberRow({
   member,
   title,
   selected,
+  tabStop,
   pending,
   onSelect
 }: {
   member: TeamMember
   title: string
   selected: boolean
+  /** Tab 只停在一行上，其余用方向键走。 */
+  tabStop: boolean
   /** 有几次运行在等用户批准。 */
   pending: number
   onSelect: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const identity = useAssistantIdentity()
+  const rowRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (selected) rowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
   // 「工作中」判据：仅 hasLiveRunState 成员查最近一次 run（9 值域第一行）；其余成员
   // 传 null = 不发请求（r8 §D：它们运行中不广播事件，硬标就是装饰）。
   const { runs } = useAgentRuns(member.hasLiveRunState ? memberAgentId(member) : null, 1)
-  const draftKey = member.ref.kind === 'main' ? MAIN_DRAFT_KEY : memberAgentId(member)
+  const draftKey =
+    member.ref.kind === 'agent'
+      ? member.ref.agentId
+      : member.ref.kind === 'main'
+        ? MAIN_DRAFT_KEY
+        : MATTER_FOLLOWUP_DRAFT_KEY
   const lastState = runs[0]?.state ?? null
   const working = lastState === 'running' || lastState === 'queued'
 
@@ -99,8 +119,11 @@ function MemberRow({
   return (
     <button
       type="button"
+      ref={rowRef}
       onClick={onSelect}
       data-team-member={member.key}
+      tabIndex={tabStop ? 0 : -1}
+      aria-current={selected || undefined}
       className={cn(
         'relative flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left',
         'transition-colors duration-fast',
@@ -131,7 +154,7 @@ function MemberRow({
         />
       )}
       <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-fg">{title}</span>
-      {draftKey !== null && <UnsavedMark draftKey={draftKey} />}
+      <UnsavedMark draftKey={draftKey} />
       <span
         className={cn(
           'flex shrink-0 items-center gap-1.5 text-micro',
@@ -177,8 +200,9 @@ export function TeamMemberList({
   members: readonly TeamMember[]
   /** 选中成员 key；null = 选中的是「新建」态。 */
   selectedKey: string | null
-  /** `toPending` = 它有运行在等批准，应当直接打开等得最久的那一条。 */
-  onSelect: (member: TeamMember, toPending: boolean) => void
+  /** `toPending` = 它有运行在等批准，应当直接打开等得最久的那一条。`byKeyboard` = 用 J / K 或
+   *  方向键走过来的，焦点要留在清单里。 */
+  onSelect: (member: TeamMember, toPending: boolean, byKeyboard?: boolean) => void
   isLoading: boolean
   /** 除了「主助手」和「事项跟进」，其他成员都没读到。 */
   isError?: boolean
@@ -207,6 +231,32 @@ export function TeamMemberList({
   const toggleGroup = useTeamGroupCollapse((s) => s.toggle)
   const isGroupCollapsed = (key: TeamGroupKey): boolean => collapsedMap[key] === true
 
+  const pendingOf = (m: TeamMember): number => pendingByAgent[memberAgentId(m) ?? ''] ?? 0
+  const visible = [
+    ...(isGroupCollapsed('builtin') ? [] : builtin),
+    ...(isGroupCollapsed('custom') ? [] : custom)
+  ]
+  const selectedIndex = visible.findIndex((m) => m.key === selectedKey)
+  const tabStopKey = visible[Math.max(selectedIndex, 0)]?.key
+  const listRef = useRef<HTMLDivElement>(null)
+  const move = (event: KeyboardEvent, offset: -1 | 1): boolean => {
+    if (contactKeysYield(event.target)) return false
+    // 焦点不在清单里时，上下键是在滚动设置页或记录，不能换成员。
+    if (event.key.startsWith('Arrow') && !listRef.current?.contains(event.target as Node))
+      return false
+    const next = selectedIndex < 0 ? visible[0] : visible[selectedIndex + offset]
+    if (next === undefined) return false
+    event.preventDefault()
+    onSelect(next, pendingOf(next) > 0, true)
+    // 焦点跟着走：按回车就是点这一行，也免得留在随旧成员一起消失的控件上。
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-team-member="${CSS.escape(next.key)}"]`)
+      ?.focus({ preventScroll: true })
+    return true
+  }
+  useKeymapShortcut('agentsNavDown', (event) => move(event, 1))
+  useKeymapShortcut('agentsNavUp', (event) => move(event, -1))
+
   const group = (
     key: TeamGroupKey,
     labelKey: string,
@@ -231,8 +281,7 @@ export function TeamMemberList({
         <CollapsibleRegion expanded={expanded} id={bodyId}>
           <div className="flex flex-col gap-0.5">
             {rows.map((m) => {
-              const agentId = memberAgentId(m)
-              const pending = agentId === null ? 0 : (pendingByAgent[agentId] ?? 0)
+              const pending = pendingOf(m)
               return (
                 <MemberRow
                   key={m.key}
@@ -244,6 +293,7 @@ export function TeamMemberList({
                     t('team.matterFollowup.title')
                   )}
                   selected={m.key === selectedKey}
+                  tabStop={m.key === tabStopKey}
                   pending={pending}
                   onSelect={() => onSelect(m, pending > 0)}
                 />
@@ -258,6 +308,7 @@ export function TeamMemberList({
 
   return (
     <div
+      ref={listRef}
       data-team-member-list
       className="flex h-full shrink-0 flex-col"
       style={{

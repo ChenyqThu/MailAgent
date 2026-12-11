@@ -233,10 +233,7 @@ describe('i18n — agents.custom key 对齐', () => {
     expect(Object.keys(zhP).sort()).toEqual(Object.keys(enP).sort())
     expect(Object.keys(zhP.capability).sort()).toEqual(Object.keys(enP.capability).sort())
     expect(Object.keys(zhP.web).sort()).toEqual(Object.keys(enP.web).sort())
-    expect(Object.keys(zhP.web.grant).sort()).toEqual(Object.keys(enP.web.grant).sort())
     expect(Object.keys(zhP.mounts).sort()).toEqual(Object.keys(enP.mounts).sort())
-    // web 三档字面量（radix SelectItem 空串坑无关，此处为 seg —— 仍钉死 off/gated/open）
-    expect(Object.keys(zhP.web.grant).sort()).toEqual(['gated', 'off', 'open'])
   })
 })
 
@@ -293,7 +290,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
       { enabled: true, kind: 'email_filter', subject_pattern: 'second' },
       { enabled: true, kind: 'email_filter', subject_pattern: 'third' }
     ])
-    fireEvent.click(screen.getByText('无（草稿）'))
+    fireEvent.click(screen.getByText('不定时'))
     fireEvent.click(screen.getByText('创建'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(2))
     expect(
@@ -332,7 +329,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
 
     test('选「无」后又选回来，正在编辑的条件重新启用，列表里的开关同步', async () => {
       await openTwo()
-      fireEvent.click(screen.getByText('无（草稿）'))
+      fireEvent.click(screen.getByText('不定时'))
       expect(screen.getByText(/保存后不会自动运行/)).toBeTruthy()
       expect(rowSwitch().getAttribute('aria-checked')).toBe('false')
       fireEvent.click(screen.getByRole('button', { name: '邮件事件' }))
@@ -346,7 +343,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
 
     test('选「无」后从列表打开、又在编辑器里关掉，两处开关一致，保存仍是停用', async () => {
       await openTwo()
-      fireEvent.click(screen.getByText('无（草稿）'))
+      fireEvent.click(screen.getByText('不定时'))
       fireEvent.click(rowSwitch())
       fireEvent.click(within(screen.getByText('启用自动触发')).getByRole('switch'))
       expect(rowSwitch().getAttribute('aria-checked')).toBe('false')
@@ -780,11 +777,11 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
     ).toBe('1000')
     expect(screen.getByPlaceholderText(/描述这个 Agent/)).toBeTruthy()
     // trigger seg 三态
-    expect(screen.getByText('无（草稿）')).toBeTruthy()
+    expect(screen.getByText('不定时')).toBeTruthy()
     expect(screen.getByText('定时')).toBeTruthy()
     expect(screen.getByText('邮件事件')).toBeTruthy()
     // time remains the only hard runtime budget; the public step limit is removed.
-    expect(screen.getByText(/单次运行秒数/)).toBeTruthy()
+    expect(screen.getByText(/单次最长运行时间/)).toBeTruthy()
     expect(screen.queryByText(/最大步数/)).toBeNull()
   })
 
@@ -1135,7 +1132,7 @@ describe('CustomAgentDrawer — P2 tool_policy 按需发送（NULL 行不被静�
     // 🔴 PR5 起这一行要等**两跳** query（/chat/config 的 flag → 才启用 GET /api/connector），
     // 在满负载并行跑（254 文件）里 1s 默认超时会真的到点 → 显式给足余量，别让一个 CPU 饥饿
     // 变成假红。
-    fireEvent.click(await screen.findByRole('button', { name: 'Notion: 关' }, { timeout: 5000 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Notion: 关闭' }, { timeout: 5000 }))
     fireEvent.click(screen.getByText('保存'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     const tp = mockSetConfig.mock.calls[0][1].tool_policy
@@ -1463,14 +1460,14 @@ describe('CustomAgentDrawer — web grant 三档（S6 W3-3）', () => {
       <CustomAgentDrawer cfg={makeCustomCfg({ tool_policy: null })} open onClose={() => {}} />
     )
     // 联网块 + 三档在场
-    expect(await screen.findByText('Web')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Web: 域名门控' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Web: 全开放' })).toBeTruthy()
+    expect(await screen.findByText('联网')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '联网: 仅允许白名单域名' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '联网: 全开放' })).toBeTruthy()
     // 默认 off → 无 web_search 外送警示
-    expect(screen.queryByText(/web_search 免审批外送/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Web: 域名门控' }))
+    expect(screen.queryByText(/都允许直接联网搜索/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '联网: 仅允许白名单域名' }))
     // gated → 连带 web_search 外送警示在场（§6 残余面① UI 明示义务）
-    expect(await screen.findByText(/web_search 免审批外送/)).toBeTruthy()
+    expect(await screen.findByText(/都允许直接联网搜索/)).toBeTruthy()
     fireEvent.click(screen.getByText('保存'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     // NULL 行只带 grant_web；allowed_tools / skills 缺省（默认集不物化）
@@ -1486,9 +1483,9 @@ describe('CustomAgentDrawer — web grant 三档（S6 W3-3）', () => {
     renderUi(
       <CustomAgentDrawer cfg={makeCustomCfg({ tool_policy: null })} open onClose={() => {}} />
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Web: 全开放' }))
-    expect(await screen.findByText(/可免审批抓取任意 URL/)).toBeTruthy()
-    expect(screen.getByText(/最大暴露面组合/)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: '联网: 全开放' }))
+    expect(await screen.findByText(/可以不经批准打开任意网址/)).toBeTruthy()
+    expect(screen.getByText(/风险最高/)).toBeTruthy()
   })
 
   test('cron 触发 agent 选 open → 无「最大暴露面」叠加警示（仅 untrusted_trigger 才叠加）', async () => {
@@ -1502,9 +1499,9 @@ describe('CustomAgentDrawer — web grant 三档（S6 W3-3）', () => {
         onClose={() => {}}
       />
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Web: 全开放' }))
-    expect(await screen.findByText(/可免审批抓取任意 URL/)).toBeTruthy()
-    expect(screen.queryByText(/最大暴露面组合/)).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: '联网: 全开放' }))
+    expect(await screen.findByText(/可以不经批准打开任意网址/)).toBeTruthy()
+    expect(screen.queryByText(/风险最高/)).toBeNull()
   })
 
   test('只翻 grant_web 不抹掉其它 tool_policy 键（W3-2 教训：整体重建自 state）', async () => {
@@ -1524,7 +1521,7 @@ describe('CustomAgentDrawer — web grant 三档（S6 W3-3）', () => {
       />
     )
     // 等 registry/工具就位后翻 web 档
-    fireEvent.click(await screen.findByRole('button', { name: 'Web: 域名门控' }))
+    fireEvent.click(await screen.findByRole('button', { name: '联网: 仅允许白名单域名' }))
     fireEvent.click(screen.getByText('保存'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     // 所有键保留：allowed_tools（显式）+ grant_exec + skills（显式）+ 新的 grant_web
@@ -1598,7 +1595,16 @@ describe('CustomAgentDrawer — 能力卡（W5）', () => {
     )
     // library epic P2-L2：第 8 张「资料库」卡入列；同批把 exec 那张卡改名「命令与本机文件」
     //（原名「文件与命令」与资料库卡语义相撞）。
-    for (const title of ['邮件', '日历', '知识', '会话', '报告', 'Web', '命令与本机文件', '资料库']) {
+    for (const title of [
+      '邮件',
+      '日历',
+      '知识',
+      '会话',
+      '报告',
+      '联网',
+      '命令与本机文件',
+      '资料库'
+    ]) {
       expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
     }
     expect(screen.getByRole('button', { name: '知识: 关闭', pressed: true })).toBeTruthy()
@@ -1635,7 +1641,7 @@ describe('CustomAgentDrawer — 能力卡（W5）', () => {
         'true'
       )
     )
-    expect(await screen.findByText(/日历写操作永久需要人工审批/)).toBeTruthy()
+    expect(await screen.findByText(/日历写操作每次都要你批准/)).toBeTruthy()
     fireEvent.click(screen.getByText('保存'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     const tools = mockSetConfig.mock.calls[0][1].tool_policy.allowed_tools as string[]
@@ -1662,13 +1668,15 @@ describe('CustomAgentDrawer — 额外能力区 + openness flag 接线（R3）',
     renderUi(
       <CustomAgentDrawer cfg={makeCustomCfg({ tool_policy: null })} open onClose={() => {}} />
     )
-    expect(await screen.findByText(/联网功能未开启/)).toBeTruthy()
-    expect(screen.getByText(/命令执行功能未开启/)).toBeTruthy()
+    expect(await screen.findByText(/联网目前在全局关着/)).toBeTruthy()
+    expect(screen.getByText(/运行命令目前在全局关着/)).toBeTruthy()
     // 三档按钮带 disabled；点击不生效（无 web_search 外送警示）
-    const gated = screen.getByRole('button', { name: 'Web: 域名门控' }) as HTMLButtonElement
+    const gated = screen.getByRole('button', {
+      name: '联网: 仅允许白名单域名'
+    }) as HTMLButtonElement
     expect(gated.disabled).toBe(true)
     fireEvent.click(gated)
-    expect(screen.queryByText(/web_search 免审批外送/)).toBeNull()
+    expect(screen.queryByText(/都允许直接联网搜索/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '命令与本机文件: 开启' }))
     expect(screen.queryByText(/确定开启/)).toBeNull()
     // clearAllMocks 只清调用记录不清 mockResolvedValue 实现 —— 显式恢复空 fetch，
@@ -1681,8 +1689,8 @@ describe('CustomAgentDrawer — 额外能力区 + openness flag 接线（R3）',
     renderUi(
       <CustomAgentDrawer cfg={makeCustomCfg({ tool_policy: null })} open onClose={() => {}} />
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Web: 域名门控' }))
-    expect(await screen.findByText(/web_search 免审批外送/)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: '联网: 仅允许白名单域名' }))
+    expect(await screen.findByText(/都允许直接联网搜索/)).toBeTruthy()
   })
 
   test('create 模式渲染额外能力区；授 gated → 二段 setConfig tool_policy 带 grant_web', async () => {
@@ -1693,7 +1701,7 @@ describe('CustomAgentDrawer — 额外能力区 + openness flag 接线（R3）',
     expect(await screen.findByText('能力与权限')).toBeTruthy()
     fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), { target: { value: 'x' } })
     fireEvent.click(screen.getByText('定时'))
-    fireEvent.click(screen.getByRole('button', { name: 'Web: 域名门控' }))
+    fireEvent.click(screen.getByRole('button', { name: '联网: 仅允许白名单域名' }))
     fireEvent.click(screen.getByText('创建'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     const patch = mockSetConfig.mock.calls[0][1]
@@ -1836,17 +1844,17 @@ describe('P9 Agent Plugins UI', () => {
   test('CustomAgentDrawer export is limited to edit custom mode with flag on', async () => {
     mockPluginFlags(true)
     const first = renderUi(<CustomAgentDrawer cfg={makeCustomCfg()} open onClose={() => {}} />)
-    expect(await screen.findByText('导出')).toBeTruthy()
+    expect(await screen.findByText('导出配置')).toBeTruthy()
     first.unmount()
 
     renderUi(<CustomAgentDrawer cfg={null} open create onClose={() => {}} />)
     await screen.findByText('创建')
-    expect(screen.queryByText('导出')).toBeNull()
+    expect(screen.queryByText('导出配置')).toBeNull()
     cleanup()
 
     mockPluginFlags(false)
     renderUi(<CustomAgentDrawer cfg={makeCustomCfg()} open onClose={() => {}} />)
     await screen.findByText('保存')
-    expect(screen.queryByText('导出')).toBeNull()
+    expect(screen.queryByText('导出配置')).toBeNull()
   })
 })

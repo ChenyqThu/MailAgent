@@ -8,7 +8,7 @@
 //     静默退化成日报）
 //   • 空时区写实成宿主机 IANA（留空会让 natural_day 边界退化成 UTC）
 //   • 非 daily 不带 trigger_mode / body_full_priorities / timezone
-// 骨架层再钉一条：SectionMap 没声明的区整段不渲染（报告不可删 → 无「删掉它」）。
+// 骨架层再钉一条：SectionMap 没声明的区整段不渲染（报告不可删 → 无「删除」）。
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -247,7 +247,7 @@ describe('指令区 — 行级身份文档勾选', () => {
 })
 
 describe('骨架 — 声明了才渲染', () => {
-  test('分区按固定顺序渲染；报告没有「删掉它」区', () => {
+  test('分区按固定顺序渲染；报告没有「删除」区', () => {
     const { container } = renderSettings()
     const labels = Array.from(container.querySelectorAll('section')).map((el) =>
       el.getAttribute('aria-label')

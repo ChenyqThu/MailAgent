@@ -7,7 +7,7 @@
 // 🔴 记录列是一条时间线：会话与执行按时间倒序穿插（mergeMemberTimeline），不按来源分块。
 // 组件用 `key={member.key}` 挂载（TeamWorkspace 侧）——换成员时选中态自然重置。
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
@@ -25,9 +25,11 @@ import {
 } from 'lucide-react'
 
 import type { AgentRunState, EnrichedEmailMeta } from '@shared/api/types'
+import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import type { AnimatedBadgeStatus } from '@shared/components/ui/animated-badge'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
@@ -229,22 +231,31 @@ function emailRow(email: EnrichedEmailMeta, t: TFunction): RecordRow {
 function RecordRowButton({
   row,
   selected,
+  tabStop,
   onSelect,
   t
 }: {
   row: RecordRow
   selected: boolean
+  tabStop: boolean
   onSelect: () => void
   t: TFunction
 }): React.ReactElement {
   const statusClass = useCjkMonoSwap('font-mono text-micro')
+  const rowRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (selected) rowRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
   const { status } = row
   const tone = status && STATUS_TONE[status.tone]
   return (
     <button
       type="button"
+      ref={rowRef}
       onClick={onSelect}
       data-record-row={row.key}
+      tabIndex={tabStop ? 0 : -1}
+      aria-current={selected || undefined}
       className={cn(
         'relative w-full rounded-md border px-2 py-1.5 text-left transition-colors duration-fast',
         selected
@@ -292,6 +303,9 @@ export function TeamRecordPane({
   collapsed,
   onToggleCollapsed,
   forcedCollapsed,
+  initialPicked,
+  onPicked,
+  onPickSource,
   focusSessionId,
   focusRecordKey,
   onFocusConsumed
@@ -302,6 +316,11 @@ export function TeamRecordPane({
   onToggleCollapsed: () => void
   /** 窄窗强制收起（判据与二级栏 forcedCollapsed 同构：留给详情的宽度不够时列让位）。 */
   forcedCollapsed: boolean
+  /** 上次在这位成员这里选中的记录；已经不在列表里时回到默认那条。 */
+  initialPicked?: string | null
+  onPicked?: (key: string) => void
+  /** 用户换了一条记录，`byKeyboard` = 用 ⇧J / ⇧K 或方向键走过来的。 */
+  onPickSource?: (byKeyboard: boolean) => void
   /** 通知深链点名的那条记录（会话 id）。找不到就不动，等下一次 entries 变化。 */
   focusSessionId?: number | null
   /** 按 key 点名的那条记录，或 EARLIEST_PENDING_RECORD。 */
@@ -383,9 +402,14 @@ export function TeamRecordPane({
   )
 
   // 选中态：picked 仍有效用它，否则回落默认（能对话 → 新会话；否则最新一条）。
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string | null>(initialPicked ?? null)
+  useEffect(() => {
+    if (picked !== null) onPicked?.(picked)
+  }, [picked, onPicked])
   const isLoadingRows = rows.length === 0 && activeQueries.some((query) => query.isLoading)
-  const defaultKey = member.canChat ? NEW_KEY : (rows[0]?.key ?? null)
+  // 上次那条还没读出来时先等着，不闪一下「新对话」。
+  const awaitingPicked = isLoadingRows && picked !== null && picked !== NEW_KEY
+  const defaultKey = member.canChat && !awaitingPicked ? NEW_KEY : (rows[0]?.key ?? null)
   const effectiveKey = useMemo(() => {
     if (picked === NEW_KEY && member.canChat) return NEW_KEY
     if (picked != null && rows.some((r) => r.key === picked)) return picked
@@ -439,12 +463,41 @@ export function TeamRecordPane({
   }, [focusTarget, focusHit, focusMissing, onFocusConsumed])
 
   /** 用户自己点了一条：放弃还没找到的定位目标，免得它之后把选中抢走。 */
-  const pick = (key: string): void => {
+  const pick = (key: string, byKeyboard = false): void => {
     setPicked(key)
+    onPickSource?.(byKeyboard)
     if (focusTarget !== null) onFocusConsumed?.()
   }
 
   const effectiveCollapsed = forcedCollapsed || collapsed
+
+  const recordKeys = [...(member.canChat ? [NEW_KEY] : []), ...rows.map((row) => row.key)]
+  const columnRef = useRef<HTMLDivElement>(null)
+  const move = (offset: -1 | 1): boolean => {
+    const next = recordKeys[recordKeys.indexOf(effectiveKey ?? '') + offset]
+    if (next === undefined) return false
+    pick(next, true)
+    columnRef.current
+      ?.querySelector<HTMLElement>(
+        next === NEW_KEY ? '[data-record-new]' : `[data-record-row="${CSS.escape(next)}"]`
+      )
+      ?.focus({ preventScroll: true })
+    return true
+  }
+  const onMoveKey = (event: KeyboardEvent, offset: -1 | 1): boolean => {
+    if (contactKeysYield(event.target) || !move(offset)) return false
+    event.preventDefault()
+    return true
+  }
+  useKeymapShortcut('agentsRecordDown', (event) => onMoveKey(event, 1))
+  useKeymapShortcut('agentsRecordUp', (event) => onMoveKey(event, -1))
+  /** 焦点在记录列里时，方向键走记录；到头也不交给成员清单。 */
+  const onColumnKeyDown = (event: React.KeyboardEvent): void => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    move(event.key === 'ArrowDown' ? 1 : -1)
+  }
 
   const detail = ((): React.ReactElement => {
     // P4b — 新会话默认落点 = 真 composer（与主 agent 同一套运行时）。按 key 重挂：
@@ -561,6 +614,8 @@ export function TeamRecordPane({
             className="flex h-full shrink-0 flex-col border-r border-ink-border-soft"
             style={{ width: RECORD_COL_WIDTH }}
             data-record-col
+            ref={columnRef}
+            onKeyDown={onColumnKeyDown}
           >
             <div className="flex shrink-0 items-center gap-1 px-2 pb-1 pt-2">
               {member.canChat ? (
@@ -568,6 +623,8 @@ export function TeamRecordPane({
                   type="button"
                   onClick={() => pick(NEW_KEY)}
                   data-record-new
+                  tabIndex={effectiveKey === NEW_KEY || effectiveKey === null ? 0 : -1}
+                  aria-current={effectiveKey === NEW_KEY || undefined}
                   className={cn(
                     'flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-meta font-medium transition-colors duration-fast',
                     effectiveKey === NEW_KEY
@@ -635,6 +692,7 @@ export function TeamRecordPane({
                       key={row.key}
                       row={row}
                       selected={row.key === effectiveKey}
+                      tabStop={row.key === effectiveKey}
                       onSelect={() => pick(row.key)}
                       t={t}
                     />

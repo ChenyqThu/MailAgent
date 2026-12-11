@@ -1,7 +1,10 @@
-import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import {
+  useSettingsForm,
+  type SettingsForm
+} from '@shared/components/agents/settings/settingsDraft'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 
 import { toastMatterFailure } from './matterWriteErrorText'
@@ -54,6 +57,7 @@ export function effectiveContract(doc: MatterGlobalAgentDoc | undefined): string
 
 /** 任务契约的编辑态（草稿 + 保存），全局配置模态与团队页设置档共用。 */
 export interface MatterTaskContract {
+  form: SettingsForm<{ contract: string | undefined }>
   doc: UseQueryResult<MatterGlobalAgentDoc>
   draft: string
   setDraft(value: string): void
@@ -67,25 +71,22 @@ export interface MatterTaskContract {
   save(): void
 }
 
-export function useMatterTaskContract(onSaved?: () => void): MatterTaskContract {
+/** `draftKey`：没保存的修改记在哪个键下（见 settingsDraft）。 */
+export function useMatterTaskContract(draftKey: string, onSaved?: () => void): MatterTaskContract {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const doc = useMatterGlobalAgentDoc()
-  const [draft, setDraft] = useState('')
-  const [loaded, setLoaded] = useState(false)
   const defaultContent = doc.data?.defaultContent ?? ''
-
-  if (doc.data !== undefined && !loaded) {
-    // 🔴 库里空 = 跟随代码默认。空框会被读成"没有预设"（0812 dogfood 实测），所以未自定义
-    // 时把**当前生效的默认全文**填进来：看得见、可直接改。存储语义不变，见下方 save。
-    setDraft(doc.data.content || doc.data.defaultContent)
-    setLoaded(true)
-  }
-
+  // 🔴 库里空 = 跟随代码默认。空框会被读成"没有预设"（0812 dogfood 实测），所以未自定义
+  // 时把**当前生效的默认全文**填进来：看得见、可直接改。存储语义不变，见下方 save。
+  const form = useSettingsForm(draftKey, {
+    contract: doc.data && effectiveContract(doc.data)
+  })
+  const draft = form.values.contract ?? ''
   const isDefault = draft.trim() === defaultContent.trim()
 
   const mutation = useMutation({
-    mutationFn: async (content: string): Promise<void> => {
+    mutationFn: async ({ content }: { content: string; contract: string }): Promise<void> => {
       const response = await fetch(`${resolveApiBaseUrl()}/agent/profile/docs/${DOC_NAME}`, {
         method: 'POST',
         credentials: 'include',
@@ -94,7 +95,8 @@ export function useMatterTaskContract(onSaved?: () => void): MatterTaskContract 
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
     },
-    onSuccess: () => {
+    onSuccess: (_void, { contract }) => {
+      form.markSaved({ contract })
       void queryClient.invalidateQueries({ queryKey: MATTER_GLOBAL_AGENT_DOC_KEY })
       onSaved?.()
     },
@@ -102,9 +104,10 @@ export function useMatterTaskContract(onSaved?: () => void): MatterTaskContract 
   })
 
   return {
+    form,
     doc,
     draft,
-    setDraft,
+    setDraft: (contract) => form.set({ contract }),
     defaultContent,
     isDefault,
     canSave: !doc.isLoading && !doc.isError,
@@ -112,6 +115,6 @@ export function useMatterTaskContract(onSaved?: () => void): MatterTaskContract 
     isSaveError: mutation.isError,
     // 与默认逐字相同 ⇒ 存空串回到"跟随默认"，而不是把这份快照冻进库里
     // （否则以后默认文案升级，这个用户永远停在今天这版）。
-    save: () => mutation.mutate(isDefault ? '' : draft)
+    save: () => mutation.mutate({ content: isDefault ? '' : draft, contract: draft })
   }
 }
