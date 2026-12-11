@@ -24,7 +24,7 @@ import { createElement } from 'react'
 
 // i18n — identity translation so assertions use the key string
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key })
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'zh-CN' } })
 }))
 
 // TanStack Router — capture navigate() calls (跳转 Agents 页 CTA)

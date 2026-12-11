@@ -6,7 +6,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key })
+  useTranslation: () => ({
+    t: (key: string, vars?: { path?: string; status?: string }) =>
+      vars?.path ? `${vars.path}: ${vars.status}` : key
+  })
 }))
 const pluginFlag = vi.hoisted(() => ({ enabled: false }))
 vi.mock('@shared/components/settings/custom-ai/shared', () => ({
@@ -175,10 +178,10 @@ describe('SkillDraftsSection', () => {
     fireEvent.change(input, { target: { files: [file] } })
 
     await waitFor(() => expect(importAgentPlugin).toHaveBeenCalledTimes(1))
-    expect(await screen.findByText('skills/good: ready')).toBeTruthy()
-    expect(screen.getByText(/skills\/bad: invalid/)).toBeTruthy()
+    expect(await screen.findByText('skills/good: settings.skillDrafts.status.valid')).toBeTruthy()
+    expect(screen.getByText(/skills\/bad: settings\.skillDrafts\.status\.invalid/)).toBeTruthy()
     expect(screen.getByText(/SKILL\.md is empty/)).toBeTruthy()
-    expect(screen.getByText(/skills\/中文: unsupported/)).toBeTruthy()
+    expect(screen.getByText(/skills\/中文: settings\.skillDrafts\.status\.invalid/)).toBeTruthy()
     expect(screen.getByText(/name is unsupported/)).toBeTruthy()
     expect(screen.getByText('settings.skillDrafts.mcpDetected')).toBeTruthy()
   })

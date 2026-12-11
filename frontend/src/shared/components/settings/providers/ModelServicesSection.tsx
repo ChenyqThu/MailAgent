@@ -94,7 +94,7 @@ function inOrderOf(
   )
 }
 
-/** 状态点和它旁边的说明。绿色只表示最近一次测试连接成功，存了 Key 不算。 */
+/** 状态点和它旁边的说明。绿色只表示现在这套设置最近一次测试连接成功，存了 Key 不算。 */
 function providerStatus(
   provider: LlmProviderSummary,
   t: TFunction,
@@ -112,6 +112,8 @@ function providerStatus(
         provider.hasKey ? 'settings.providers.status.untested' : 'settings.providers.status.untestedNoKey'
       )
     }
+  if (last.stale)
+    return { dot: 'border border-ink-fg-3', label: t('settings.providers.status.changed') }
   const time = new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',

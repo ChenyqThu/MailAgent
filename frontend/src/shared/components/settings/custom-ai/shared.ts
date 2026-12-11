@@ -120,6 +120,23 @@ export async function fetchSkillInstallEnabled(): Promise<boolean> {
   }
 }
 
+/** 「系统能力」里几条跳转行要看的开关。和上面几个不同：读不到就抛错，字段缺失回 undefined ——
+ *  那几行要分得清「没启用」和「不知道」。 */
+export async function fetchManagedFeatureFlags(): Promise<{
+  skillInstallEnabled: boolean | undefined
+  customAgentsEnabled: boolean | undefined
+}> {
+  const resp = await fetch(`${resolveApiBaseUrl()}/chat/config`, { credentials: 'include' })
+  if (!resp.ok) throw new Error(`GET /chat/config failed: HTTP ${resp.status}`)
+  const body = (await resp.json()) as { data?: Record<string, unknown> }
+  const pick = (key: string): boolean | undefined =>
+    typeof body.data?.[key] === 'boolean' ? (body.data[key] as boolean) : undefined
+  return {
+    skillInstallEnabled: pick('skillInstallEnabled'),
+    customAgentsEnabled: pick('customAgentsEnabled')
+  }
+}
+
 export async function fetchSkillCreatorEnabled(): Promise<boolean> {
   try {
     const resp = await fetch(`${resolveApiBaseUrl()}/chat/config`, { credentials: 'include' })

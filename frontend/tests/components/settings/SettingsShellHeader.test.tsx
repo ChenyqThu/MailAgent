@@ -59,7 +59,7 @@ describe('重启横幅', () => {
     render(<SettingsShell />)
     expect(screen.queryByRole('button', { name: '立即重启' })).toBeNull()
     act(() => useRestartStore.getState().markRestartRequired(['LOG_LEVEL', 'SYNC_DATE_MODE']))
-    expect(within(header()).getByText('LOG_LEVEL, SYNC_DATE_MODE')).toBeTruthy()
+    expect(within(header()).getByText('日志级别、同步范围')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '稍后提醒' }))
     expect(screen.queryByText('LOG_LEVEL, SYNC_DATE_MODE')).toBeNull()
@@ -67,7 +67,7 @@ describe('重启横幅', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '立即重启' }))
 
     fireEvent.click(screen.getByRole('button', { name: '2 项更改等待重启后生效' }))
-    expect(screen.getByText('LOG_LEVEL, SYNC_DATE_MODE')).toBeTruthy()
+    expect(screen.getByText('日志级别、同步范围')).toBeTruthy()
   })
 
   test('顶部固定区的高度写进变量，供锚点避让', () => {

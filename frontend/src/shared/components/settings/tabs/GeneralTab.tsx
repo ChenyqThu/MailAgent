@@ -56,6 +56,7 @@ import { useFeedbackStore } from '@shared/state/feedback'
 
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { PageHeader } from '../parts/PageHeader'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 interface AccentMeta {
   id: AccentId
@@ -587,11 +588,9 @@ export function GeneralTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow="GENERAL"
-        title={t('settings.appearance', { defaultValue: '外观' })}
-        description={t('settings.general.page.intro', {
-          defaultValue: '控制强调色、主题、语言、界面材质与标签工作区。所有偏好仅保存在本机。'
-        })}
+        eyebrow={t('settings.general.page.eyebrow')}
+        title={t(settingsTabLabelKey('general'))}
+        description={t('settings.general.page.intro')}
       />
 
       {/* ── 1. Accent color block ─────────────────────────────────── */}

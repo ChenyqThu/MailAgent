@@ -10,7 +10,7 @@ import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 
 import { Row } from '../../parts/Row'
@@ -67,7 +67,7 @@ export function ToolsSection(): React.ReactElement {
       {toolsQuery.isError ? (
         <Row
           label={t('settings.mcp.loadFailed')}
-          helper={<span className="text-fail">{errorMessage(toolsQuery.error)}</span>}
+          helper={<span className="text-fail">{describeError(toolsQuery.error, t).message}</span>}
         >
           <Button size="sm" variant="outline" onClick={() => void toolsQuery.refetch()}>
             {t('settings.mcp.retry')}
@@ -195,7 +195,7 @@ export function AuditSection(): React.ReactElement {
       {auditQuery.isError ? (
         <Row
           label={t('settings.mcp.loadFailed')}
-          helper={<span className="text-fail">{errorMessage(auditQuery.error)}</span>}
+          helper={<span className="text-fail">{describeError(auditQuery.error, t).message}</span>}
         >
           <span />
         </Row>

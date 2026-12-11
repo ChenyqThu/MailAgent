@@ -21,9 +21,9 @@ import { Input } from '@shared/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 import { useScopeText, type ScopesDialogTarget } from './mcpServiceUtils'
 
@@ -132,10 +132,13 @@ export function KeyScopesDialog({
         onCreated(await api.mcpService.createKey(label.trim(), base, selectedExtra))
       }
     } catch (err) {
-      toastError(
-        t(editing ? 'settings.mcp.keys.updateScopesFailed' : 'settings.mcp.keys.createFailed'),
-        errorMessage(err)
-      )
+      toastFailure({
+        title: t(
+          editing ? 'settings.mcp.keys.updateScopesFailed' : 'settings.mcp.keys.createFailed'
+        ),
+        error: err,
+        t
+      })
     } finally {
       setSubmitting(false)
     }
@@ -188,7 +191,7 @@ export function KeyScopesDialog({
 
         {optionsQuery.isError ? (
           <div className="flex items-center justify-between gap-2 text-aux">
-            <span className="text-fail">{errorMessage(optionsQuery.error)}</span>
+            <span className="text-fail">{describeError(optionsQuery.error, t).message}</span>
             <Button size="sm" variant="outline" onClick={() => void optionsQuery.refetch()}>
               {t('settings.mcp.retry')}
             </Button>

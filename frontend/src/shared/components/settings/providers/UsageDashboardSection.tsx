@@ -20,6 +20,7 @@ import {
   type LlmUsageBucket,
   type LlmUsageRange
 } from '@shared/hooks/useLlmUsage'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { lookupModelMeta } from '@shared/modelCatalog/lookup'
@@ -66,6 +67,7 @@ function UsageTrendChart({
   series: readonly LlmUsageBucket[]
   ariaLabel: string
 }): React.JSX.Element {
+  const { t } = useTranslation()
   const width = 640
   const height = 136
   const padX = 24
@@ -140,7 +142,12 @@ function UsageTrendChart({
         return (
           <g key={b.bucket}>
             <title>
-              {`${b.label}: ${formatCompactTokens(total)} tok (${b.tokenCacheHitRatePct.toFixed(1)}% hit, ${formatUsd(b.costUsd)})`}
+              {t('settings.usageDashboard.chartPoint', {
+                label: b.label,
+                tokens: formatCompactTokens(total),
+                rate: b.tokenCacheHitRatePct.toFixed(1),
+                cost: formatUsd(b.costUsd)
+              })}
             </title>
             {otherH > 0 && (
               <rect
@@ -200,6 +207,7 @@ export function UsageDashboardSection({
   variant = 'settings'
 }: UsageDashboardSectionProps = {}): React.JSX.Element {
   const { t } = useTranslation()
+  const kpiNoteClass = useCjkMonoSwap('font-mono text-meta')
   const qc = useQueryClient()
   const isWeb = isWebBuild()
   const [range, setRange] = React.useState<LlmUsageRange>('7d')
@@ -303,8 +311,11 @@ export function UsageDashboardSection({
               <div className="mt-1 font-mono text-title font-semibold tabular-nums text-ink-fg">
                 {formatCompactTokens(totalCombinedTokens)}
               </div>
-              <div className="mt-0.5 font-mono text-meta tabular-nums text-ink-fg-3">
-                {`${formatCompactTokens(summary.totalInputTokens)} in · ${formatCompactTokens(summary.outputTokens)} out`}
+              <div className={cn('mt-0.5 tabular-nums text-ink-fg-3', kpiNoteClass)}>
+                {t('settings.usageDashboard.kpi.inOut', {
+                  input: formatCompactTokens(summary.totalInputTokens),
+                  output: formatCompactTokens(summary.outputTokens)
+                })}
               </div>
             </div>
 
@@ -315,8 +326,10 @@ export function UsageDashboardSection({
               <div className="mt-1 font-mono text-title font-semibold tabular-nums text-ok">
                 {`${summary.tokenCacheHitRatePct.toFixed(1)}%`}
               </div>
-              <div className="mt-0.5 font-mono text-meta tabular-nums text-ink-fg-3">
-                {`${formatCompactTokens(summary.cacheReadTokens)} cached`}
+              <div className={cn('mt-0.5 tabular-nums text-ink-fg-3', kpiNoteClass)}>
+                {t('settings.usageDashboard.kpi.cached', {
+                  tokens: formatCompactTokens(summary.cacheReadTokens)
+                })}
               </div>
             </div>
 
@@ -327,8 +340,8 @@ export function UsageDashboardSection({
               <div className="mt-1 font-mono text-title font-semibold tabular-nums text-ink-fg">
                 {formatUsd(summary.estimatedCostUsd)}
               </div>
-              <div className="mt-0.5 font-mono text-meta tabular-nums text-ink-fg-3">
-                {`${summary.totalCalls} calls`}
+              <div className={cn('mt-0.5 tabular-nums text-ink-fg-3', kpiNoteClass)}>
+                {t('settings.usageDashboard.kpi.calls', { count: summary.totalCalls })}
               </div>
             </div>
 
@@ -339,8 +352,10 @@ export function UsageDashboardSection({
               <div className="mt-1 font-mono text-title font-semibold tabular-nums text-ok">
                 {formatUsd(summary.cacheSavedUsd)}
               </div>
-              <div className="mt-0.5 font-mono text-meta tabular-nums text-ink-fg-3">
-                {`${formatCompactTokens(summary.cacheWriteTokens)} write`}
+              <div className={cn('mt-0.5 tabular-nums text-ink-fg-3', kpiNoteClass)}>
+                {t('settings.usageDashboard.kpi.cacheWrite', {
+                  tokens: formatCompactTokens(summary.cacheWriteTokens)
+                })}
               </div>
             </div>
           </div>

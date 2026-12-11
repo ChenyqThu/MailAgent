@@ -169,7 +169,7 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     // 修改备用 Key 池并点击保存 → PATCH extraApiKeys
     const poolTextarea = within(dialog1).getByPlaceholderText(/每行一个备用 Key/)
     fireEvent.change(poolTextarea, { target: { value: 'sk-spare-1\nsk-spare-2' } })
-    fireEvent.click(within(dialog1).getByText('保存备用池'))
+    fireEvent.click(within(dialog1).getByText('保存备用 Key'))
     await waitFor(() => {
       const poolPatch = mockFetchCalls.find(
         (c) =>

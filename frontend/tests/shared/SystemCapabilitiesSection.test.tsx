@@ -11,7 +11,7 @@
 //   5. 锁定 switch 不可交互（disabled）—— 点击无副作用。
 //
 // Pure UI test — no better-sqlite3, no Electron IPC → plain vitest with happy-dom.
-// Openness flag hooks + env store are module-mocked; skillInstallEnabled goes through the real
+// Openness flag hooks + env store are module-mocked; skill install / custom agents go through the real
 // useQuery + a globally-stubbed fetch (mirrors the component's own path).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -36,13 +36,11 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 // Openness flag hooks — module-mocked so each test controls flag state directly
-const { mockUseOpennessFlags, mockUseCustomAgentsEnabled } = vi.hoisted(() => ({
-  mockUseOpennessFlags: vi.fn<() => ChatOpennessFlags>(),
-  mockUseCustomAgentsEnabled: vi.fn<() => boolean>()
+const { mockUseOpennessFlags } = vi.hoisted(() => ({
+  mockUseOpennessFlags: vi.fn<() => ChatOpennessFlags>()
 }))
 vi.mock('@shared/components/agents/hooks', () => ({
-  useOpennessFlags: () => mockUseOpennessFlags(),
-  useCustomAgentsEnabled: () => mockUseCustomAgentsEnabled()
+  useOpennessFlags: () => mockUseOpennessFlags()
 }))
 
 // env store — module-mocked so calendar / self-mount env-flag intent + WebCapabilityRow read a
@@ -69,7 +67,7 @@ vi.mock('@shared/components/settings/parts/EnvField', () => ({
 // SystemCapabilitiesSection; stub it so the module import doesn't fault.
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({ chat: {} }) }))
 
-// Stub global fetch — drives fetchSkillInstallEnabled (/chat/config.skillInstallEnabled)
+// Stub global fetch — drives fetchManagedFeatureFlags (/chat/config)
 const mockFetch = vi.fn<typeof fetch>()
 
 // ---------------------------------------------------------------------------
@@ -99,13 +97,17 @@ function setFlags(opts: {
   env?: Record<string, string>
 }): void {
   mockUseOpennessFlags.mockReturnValue(opts.flags ?? {})
-  mockUseCustomAgentsEnabled.mockReturnValue(opts.customAgents ?? false)
   // Force web OFF so the Tavily EnvField block stays out of these assertions.
   for (const k of Object.keys(envValues)) delete envValues[k]
   Object.assign(envValues, { MAILAGENT_OPENNESS_WEB_TOOLS: 'false' }, opts.env ?? {})
   mockFetch.mockResolvedValue({
     ok: true,
-    json: async () => ({ data: { skillInstallEnabled: opts.skillInstall ?? false } })
+    json: async () => ({
+      data: {
+        skillInstallEnabled: opts.skillInstall ?? false,
+        customAgentsEnabled: opts.customAgents ?? false
+      }
+    })
   } as unknown as Response)
 }
 
@@ -260,8 +262,10 @@ describe('SystemCapabilitiesSection — cross-reference rows always render', () 
 
     await waitFor(() =>
       expect(
-        screen.getByText('settings.systemCapabilities.crossRef.skillPacks.action')
-      ).toBeTruthy()
+        screen
+          .getByText('settings.systemCapabilities.crossRef.skillPacks.action')
+          .closest('button')
+      ).toHaveProperty('disabled', false)
     )
     for (const key of ['exec', 'skillPacks', 'customAgents']) {
       const btn = screen.getByText(
@@ -299,14 +303,29 @@ describe('SystemCapabilitiesSection — cross-reference rows always render', () 
     ).toBeTruthy()
   })
 
+  test('读不到后台配置 → 三行都是「状态未知」，不写成「未启用」', async () => {
+    setFlags({ flags: {}, customAgents: false })
+    mockFetch.mockRejectedValue(new Error('offline'))
+    renderUi()
+    for (const key of ['exec', 'skillPacks', 'customAgents']) {
+      const row = (): HTMLElement => rowFor(`settings.systemCapabilities.crossRef.${key}.title`)
+      await waitFor(() =>
+        expect(within(row()).getByText('settings.systemCapabilities.unknownBadge')).toBeTruthy()
+      )
+      expect(within(row()).queryByText('settings.systemCapabilities.disabledBadge')).toBeNull()
+    }
+  })
+
   test('custom-agents cross-ref (enabled) → navigate to /agents', async () => {
     setFlags({ flags: {}, customAgents: true, skillInstall: false })
     renderUi()
 
     await waitFor(() =>
       expect(
-        screen.getByText('settings.systemCapabilities.crossRef.customAgents.action')
-      ).toBeTruthy()
+        screen
+          .getByText('settings.systemCapabilities.crossRef.customAgents.action')
+          .closest('button')
+      ).toHaveProperty('disabled', false)
     )
     fireEvent.click(screen.getByText('settings.systemCapabilities.crossRef.customAgents.action'))
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/agents' })

@@ -561,8 +561,8 @@
       "tooltipConnecting": "Connecting to live sync…",
       "tooltipIdle": "Sync hasn't started yet",
       "tooltipFallback": "SSE offline; fallback poll every {seconds}s",
-      "tooltipFallbackOff": "SSE offline; fallback poll disabled (Settings → Realtime events)",
-      "tooltipDisabled": "Realtime events disabled"
+      "tooltipFallbackOff": "Live updates are disconnected and timed refresh is off (Settings → Storage & Remote)",
+      "tooltipDisabled": "Live updates are off"
     }
   },
   "titleBar": {

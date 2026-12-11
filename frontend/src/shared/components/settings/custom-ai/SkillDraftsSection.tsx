@@ -163,7 +163,12 @@ export function SkillDraftsSection(): React.ReactElement | null {
                   key={item.path}
                   className={item.status === 'ready' ? 'text-success' : 'text-fail'}
                 >
-                  {item.path}: {item.status}
+                  {t('settings.skillDrafts.pluginItem', {
+                    path: item.path,
+                    status: t(
+                      `settings.skillDrafts.status.${item.status === 'ready' ? 'valid' : 'invalid'}`
+                    )
+                  })}
                   {item.errors?.length ? ` — ${item.errors.join('; ')}` : ''}
                 </div>
               ))}
@@ -195,7 +200,9 @@ export function SkillDraftsSection(): React.ReactElement | null {
               >
                 {open === draft.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span className="font-medium">{draft.name}</span>
-                <span className="rounded-full bg-ink-3 px-2 py-0.5 text-micro">{draft.status}</span>
+                <span className="rounded-full bg-ink-3 px-2 py-0.5 text-aux">
+                  {t(`settings.skillDrafts.status.${draft.status}`, { defaultValue: draft.status })}
+                </span>
               </button>
               {open === draft.id ? (
                 <div className="mt-3 space-y-2 text-meta text-ink-fg-2">

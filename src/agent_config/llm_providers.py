@@ -493,6 +493,16 @@ class LlmProviderStore:
             )
             if cur.rowcount == 0:
                 return None
+            if any(
+                value is not _UNSET
+                for value in (protocol, base_url, api_key, extra_api_keys, headers, header_patch)
+            ):
+                # 连接方式变了，上次「测试连接」的结果不再说明问题；下次测试会整条覆盖。
+                conn.execute(
+                    "UPDATE llm_provider_meta SET value = json_set(value, '$.stale', json('true')) "
+                    "WHERE key = ?",
+                    (_LAST_TEST_KEY_PREFIX + provider_id,),
+                )
             self._bump_version_conn(conn)
             conn.commit()
         return self.get_provider(provider_id)

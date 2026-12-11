@@ -61,6 +61,7 @@ import { NotionConnection } from '../parts/NotionConnection'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 /** backend 值域/平台过滤单源 = @shared/lib/mailBackend (禁止此处再写字面量表)。 */
 type MailBackend = MailBackendKind
@@ -360,9 +361,7 @@ function MailSourceSection(): React.ReactElement {
                   ? t('settings.accounts.source.applescript', { defaultValue: 'Mail.app' })
                   : v === 'davmail'
                     ? t('settings.accounts.source.davmail', { defaultValue: 'DavMail' })
-                    : t('settings.accounts.source.outlookCom', {
-                        defaultValue: 'Outlook（本机）'
-                      })
+                    : t('settings.accounts.source.outlookCom')
             }))}
             className={isWeb ? 'pointer-events-none opacity-60' : undefined}
           />
@@ -404,19 +403,12 @@ function MailSourceSection(): React.ReactElement {
           <EnvField
             envKey="USER_EMAIL"
             control="text"
-            label={t('settings.accounts.outlookCom.userEmail.label', {
-              defaultValue: '邮箱地址'
-            })}
-            helper={t('settings.accounts.outlookCom.userEmail.helper', {
-              defaultValue: '你在本机 Outlook 中登录的邮箱账户（= USER_EMAIL）。'
-            })}
+            label={t('settings.accounts.outlookCom.userEmail.label')}
+            helper={t('settings.accounts.outlookCom.userEmail.helper')}
           />
           <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
             <p className="text-aux text-ink-fg-1 leading-relaxed">
-              {t('settings.accounts.outlookCom.notice', {
-                defaultValue:
-                  '直接读写本机经典版 Outlook（classic Outlook），无需额外配置连接。前提：已安装并登录经典版 Outlook（新版 Outlook 不支持）；首次运行时 Outlook 会弹出「程序正在尝试访问」授权对话框，请选择允许并设置最长时长。同步期间需保持 Outlook 运行。'
-              })}
+              {t('settings.accounts.outlookCom.notice')}
             </p>
           </div>
         </>
@@ -1015,11 +1007,9 @@ export function AccountsTab({ syncSlot }: AccountsTabProps = {}): React.ReactEle
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.accounts.page.eyebrow', { defaultValue: 'ACCOUNTS & SYNC' })}
-        title={t('settings.accounts.page.title', { defaultValue: '账户与同步' })}
-        description={t('settings.accounts.page.intro', {
-          defaultValue: '邮件账户连接、同步范围与频率、日历及外部集成。'
-        })}
+        eyebrow={t('settings.accounts.page.eyebrow')}
+        title={t(settingsTabLabelKey('accounts'))}
+        description={t('settings.accounts.page.intro')}
       />
       <MailSourceSection />
 

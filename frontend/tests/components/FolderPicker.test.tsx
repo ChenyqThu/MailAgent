@@ -580,7 +580,7 @@ describe('FolderPicker — 多文件夹选择器', () => {
   test('门控态: 非 davmail 后端 → veil + 不发 discover', async () => {
     setBackend('applescript')
     renderPicker()
-    expect(await screen.findByText('需要 davmail 后端')).toBeTruthy()
+    expect(await screen.findByText('需要使用 DavMail 连接邮箱')).toBeTruthy()
     // env 门控时不应发 discover 请求。
     expect(mockDiscover).not.toHaveBeenCalled()
   })
@@ -592,7 +592,7 @@ describe('FolderPicker — 多文件夹选择器', () => {
     mockDiscover.mockRejectedValue(err)
     renderPicker()
     await waitFor(() => expect(mockDiscover).toHaveBeenCalled())
-    expect(await screen.findByText('需要 davmail 后端')).toBeTruthy()
+    expect(await screen.findByText('需要使用 DavMail 连接邮箱')).toBeTruthy()
   })
 })
 

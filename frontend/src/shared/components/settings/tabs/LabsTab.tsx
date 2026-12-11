@@ -16,19 +16,21 @@ import { AlertTriangle } from 'lucide-react'
 
 import { Switch } from '@shared/components/ui/switch'
 import { setLabs, type LabsFlagValue } from '@shared/api/groupSettings'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 type LabFlag =
   | 'MAILAGENT_SKILL_CATALOG_PROMPT'
@@ -40,7 +42,7 @@ interface ExperimentalFlagRowProps {
   checked: boolean
   ready: boolean
   saving: boolean
-  label: React.ReactNode
+  label: string
   helper: React.ReactNode
   restartHint: React.ReactNode
   /** 已保存，要重新打开 App 才生效。 */
@@ -63,6 +65,7 @@ function ExperimentalFlagRow({
   onToggle
 }: ExperimentalFlagRowProps): React.ReactElement {
   const { t } = useTranslation()
+  const badgeClass = useCjkMonoSwap('text-micro font-mono')
   const isWeb =
     (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
     'web'
@@ -74,11 +77,17 @@ function ExperimentalFlagRow({
         <span className="flex flex-col gap-0.5">
           <span>{helper}</span>
           <span className="text-ink-fg-3">{restartHint}</span>
+          <span className="font-mono text-micro text-ink-fg-3">{envKey}</span>
         </span>
       }
       trailing={
         waitingForReopen ? (
-          <span className="inline-flex items-center rounded-full border border-warn/30 bg-warn/10 px-1.5 py-0.5 text-micro font-mono text-warn">
+          <span
+            className={cn(
+              badgeClass,
+              'inline-flex items-center rounded-full border border-warn/30 bg-warn/10 px-1.5 py-0.5 text-warn'
+            )}
+          >
             {t('settings.labs.waitingForReopen')}
           </span>
         ) : undefined
@@ -89,7 +98,7 @@ function ExperimentalFlagRow({
           checked={checked}
           disabled={!ready || isWeb || saving || dependencyUnmet}
           onCheckedChange={onToggle}
-          aria-label={typeof label === 'string' ? label : envKey}
+          aria-label={label}
         />
       </div>
     </Row>
@@ -136,7 +145,12 @@ export function LabsTab(): React.ReactElement {
       queryClient.setQueryData(qk.labsFlags(), flags)
       toastSuccess(t('settings.labs.saved'))
     },
-    onError: (err) => toastError(t('settings.labs.saveFailed'), errorMessage(err))
+    onError: (error) =>
+      toastFailure({
+        title: t('settings.toggleFailed', { name: t('settings.labs.groupAgents.label') }),
+        error,
+        t
+      })
   })
 
   const ready = envState.status === 'ready'
@@ -147,6 +161,7 @@ export function LabsTab(): React.ReactElement {
 
   async function saveFlag(
     flag: LabFlag,
+    name: string,
     patch: Record<string, string>,
     { reopen = false }: { reopen?: boolean } = {}
   ): Promise<void> {
@@ -158,7 +173,7 @@ export function LabsTab(): React.ReactElement {
       toastSuccess(t('settings.labs.saved'))
     } catch (error) {
       toastFailure({
-        title: t('settings.labs.saveFailed'),
+        title: t('settings.toggleFailed', { name }),
         error,
         t,
         detail: envErrorDetail(error, t)
@@ -172,7 +187,7 @@ export function LabsTab(): React.ReactElement {
     <>
       <PageHeader
         eyebrow={t('settings.labs.page.eyebrow')}
-        title={t('settings.labs.page.title')}
+        title={t(settingsTabLabelKey('labs'))}
         description={t('settings.labs.page.intro')}
       />
 
@@ -184,7 +199,7 @@ export function LabsTab(): React.ReactElement {
         <p className="text-aux leading-relaxed text-ink-fg-1">{t('settings.labs.warning')}</p>
       </div>
 
-      <Section title={t('settings.labs.groupAgents.label')}>
+      <Section title={t('settings.labs.section')}>
         <OwnerSettingRow
           label={t('settings.labs.groupAgents.label')}
           helper={t('settings.labs.groupAgents.helper')}
@@ -192,46 +207,38 @@ export function LabsTab(): React.ReactElement {
           busy={labs.loading || saveLabs.isPending}
           onToggle={(checked) => saveLabs.mutate(checked ? 'on' : 'off')}
         />
-      </Section>
-
-      <Section title={t('settings.labs.skillCatalogPrompt.label')}>
         <ExperimentalFlagRow
           envKey="MAILAGENT_SKILL_CATALOG_PROMPT"
           checked={skillCatalog}
           ready={ready}
           saving={savingKey === 'MAILAGENT_SKILL_CATALOG_PROMPT'}
           waitingForReopen={reopenKeys.includes('MAILAGENT_SKILL_CATALOG_PROMPT')}
-          label="MAILAGENT_SKILL_CATALOG_PROMPT"
+          label={t('settings.labs.skillCatalogPrompt.label')}
           helper={t('settings.labs.skillCatalogPrompt.helper')}
           restartHint={t('settings.labs.skillCatalogPrompt.restartHint')}
           onToggle={(checked) =>
             void saveFlag(
               'MAILAGENT_SKILL_CATALOG_PROMPT',
+              t('settings.labs.skillCatalogPrompt.label'),
               { MAILAGENT_SKILL_CATALOG_PROMPT: checked ? 'true' : 'false' },
               { reopen: true }
             )
           }
         />
-      </Section>
-
-      <Section title={t('settings.labs.memoryLayers.label')}>
         <ExperimentalFlagRow
           envKey="MAILAGENT_MEMORY_LAYERS"
           checked={memoryLayers}
           ready={ready}
           saving={savingKey === 'MAILAGENT_MEMORY_LAYERS'}
-          label="MAILAGENT_MEMORY_LAYERS"
+          label={t('settings.labs.memoryLayers.label')}
           helper={t('settings.labs.memoryLayers.helper')}
           restartHint={t('settings.labs.memoryLayers.restartHint')}
           onToggle={(checked) =>
-            void saveFlag('MAILAGENT_MEMORY_LAYERS', {
+            void saveFlag('MAILAGENT_MEMORY_LAYERS', t('settings.labs.memoryLayers.label'), {
               MAILAGENT_MEMORY_LAYERS: checked ? 'true' : 'false'
             })
           }
         />
-      </Section>
-
-      <Section title={t('settings.labs.agUiMirror.label')}>
         <AdvancedDisclosure
           label={t('settings.labs.advanced.label')}
           helper={t('settings.labs.advanced.helper')}
@@ -243,12 +250,13 @@ export function LabsTab(): React.ReactElement {
             ready={ready}
             saving={savingKey === 'MAILAGENT_AG_UI_MIRROR'}
             waitingForReopen={reopenKeys.includes('MAILAGENT_AG_UI_MIRROR')}
-            label="MAILAGENT_AG_UI_MIRROR"
+            label={t('settings.labs.agUiMirror.label')}
             helper={t('settings.labs.agUiMirror.helper')}
             restartHint={t('settings.labs.agUiMirror.restartHint')}
             onToggle={(checked) =>
               void saveFlag(
                 'MAILAGENT_AG_UI_MIRROR',
+                t('settings.labs.agUiMirror.label'),
                 { MAILAGENT_AG_UI_MIRROR: checked ? 'true' : 'false' },
                 { reopen: true }
               )

@@ -961,7 +961,7 @@ describe('同步状态点的说明文字', () => {
   test.each([
     ['connecting', '正在连接实时同步…'],
     ['idle', '同步服务还没启动'],
-    ['disabled', '实时事件已禁用']
+    ['disabled', '实时更新已关闭']
   ] as const)('%s → %s', async (state, tooltip) => {
     await i18n.changeLanguage('zh-CN')
     const previous = useEventsStatusStore.getState().status

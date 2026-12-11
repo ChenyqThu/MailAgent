@@ -177,7 +177,7 @@ describe('HistorySyncSection — 七种状态', () => {
     )
     renderSection()
     const el = await screen.findByTestId('history-sync-unsupported')
-    expect(el.textContent).toContain('AppleScript')
+    expect(el.textContent).toContain('Mail.app')
     expect(el.textContent).toContain('mailagent init')
     expect(screen.queryAllByRole('button')).toHaveLength(0)
     expect(screen.queryByLabelText('起始日期')).toBeNull()

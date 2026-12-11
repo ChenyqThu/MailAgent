@@ -43,7 +43,7 @@ import {
   Wrench
 } from 'lucide-react'
 
-import { useOpennessFlags, useCustomAgentsEnabled } from '@shared/components/agents/hooks'
+import { useOpennessFlags } from '@shared/components/agents/hooks'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -56,7 +56,7 @@ import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
-import { fetchSkillInstallEnabled, useEnvFlagIntent } from './shared'
+import { fetchManagedFeatureFlags, useEnvFlagIntent } from './shared'
 import { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
 // 同页交叉引用滚动锚点（CustomAiSection 里 SkillPacksSection / ExecPolicySection 各裹一个 id div）。
@@ -266,17 +266,16 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const flags = useOpennessFlags(true)
-  const customAgentsEnabled = useCustomAgentsEnabled()
 
   // /chat/config 未暴露的 main-env-only flag → 读 .env 意图值（三者默认 on）。
   const envReady = useEnvStore((s) => s.state.status === 'ready')
   const selfMountEnabled = useEnvFlagIntent('MAILAGENT_SKILL_SELF_MOUNT', true)
   const calendarEnabled = useEnvFlagIntent('MAILAGENT_CALENDAR_AGENT_TOOLS', true)
 
-  // 技能包管理面可见性（与 SkillPacksSection 共享同一 query cache，去重）。
-  const { data: skillInstallEnabled } = useQuery<boolean>({
-    queryKey: qk.chat.config('skillInstallEnabled'),
-    queryFn: fetchSkillInstallEnabled,
+  // 读不到时 data 是 undefined，下面的跳转行显示「状态未知」。
+  const { data: managed } = useQuery({
+    queryKey: qk.chat.config('managedFeatures'),
+    queryFn: fetchManagedFeatureFlags,
     staleTime: 30_000,
     retry: false
   })
@@ -342,14 +341,16 @@ export function SystemCapabilitiesSection(): React.ReactElement {
     }
   ]
 
-  // B. 已有管理面三族：交叉引用行（恒渲染，off 置灰跳转 + 未启用 pill）。
+  // B. 已有管理面三族：交叉引用行（恒渲染；没启用或状态未知时标出来，跳转置灰 —— 那时
+  //    目标区块本身也不渲染）。
   const crossRefs: Array<{
     key: string
     icon: React.ReactNode
     title: string
     desc: string
     action: string
-    enabled: boolean
+    /** undefined = 开关的值没取到。 */
+    enabled: boolean | undefined
     onGo: () => void
   }> = [
     {
@@ -358,7 +359,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       title: t('settings.systemCapabilities.crossRef.exec.title'),
       desc: t('settings.systemCapabilities.crossRef.exec.desc'),
       action: t('settings.systemCapabilities.crossRef.exec.action'),
-      enabled: flags.execToolsEnabled !== false,
+      enabled: flags.execToolsEnabled,
       onGo: () => scrollToSection(SYSTEM_CAP_SCROLL_TARGETS.exec)
     },
     {
@@ -367,7 +368,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       title: t('settings.systemCapabilities.crossRef.skillPacks.title'),
       desc: t('settings.systemCapabilities.crossRef.skillPacks.desc'),
       action: t('settings.systemCapabilities.crossRef.skillPacks.action'),
-      enabled: skillInstallEnabled !== false,
+      enabled: managed?.skillInstallEnabled,
       onGo: () => scrollToSection(SYSTEM_CAP_SCROLL_TARGETS.skillPacks)
     },
     {
@@ -376,7 +377,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       title: t('settings.systemCapabilities.crossRef.customAgents.title'),
       desc: t('settings.systemCapabilities.crossRef.customAgents.desc'),
       action: t('settings.systemCapabilities.crossRef.customAgents.action'),
-      enabled: customAgentsEnabled,
+      enabled: managed?.customAgentsEnabled,
       onGo: () => void navigate({ to: '/agents' })
     }
   ]
@@ -420,9 +421,13 @@ export function SystemCapabilitiesSection(): React.ReactElement {
             ref.enabled ? undefined : (
               <span
                 className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-3"
-                title={t('settings.systemCapabilities.disabledTip')}
+                title={t(
+                  `settings.systemCapabilities.${ref.enabled === false ? 'disabled' : 'unknown'}Tip`
+                )}
               >
-                {t('settings.systemCapabilities.disabledBadge')}
+                {t(
+                  `settings.systemCapabilities.${ref.enabled === false ? 'disabled' : 'unknown'}Badge`
+                )}
               </span>
             )
           }

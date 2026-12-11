@@ -536,7 +536,15 @@ export function PrivacyMaskSection(): React.ReactElement {
             helper={
               hits.byCategory.length === 0
                 ? t('settings.privacyMask.hits.empty')
-                : hits.byCategory.map((item) => `${item.category}: ${item.count}`).join(' · ')
+                : hits.byCategory
+                    .map((item) => {
+                      // 自定义规则的类别就是用户起的标签，没有对应的译文。
+                      const name = t(`settings.privacyMask.builtin.${item.category}.label`, {
+                        defaultValue: item.category
+                      })
+                      return t('settings.privacyMask.hits.item', { name, count: item.count })
+                    })
+                    .join(' · ')
             }
           >
             <Button

@@ -6,7 +6,7 @@
 //   1. flag off（/chat/config.providerRegistryEnabled=false，默认）→ 旧「LLM 网关」区在场
 //      （网关 base URL / LLM API Key / 启用模型列表），「模型服务」区不渲染 —— 字节级现状。
 //   2. flag on → 「模型服务」区渲染；LLM_API_BASE / LLM_API_KEY / 启用模型勾选区消失；
-//      全局默认模型 / Fallback 链下拉保留（选项源升级在 EnvField optionGroups 内部）。
+//      全局默认模型 / 备用模型下拉保留（选项源升级在 EnvField optionGroups 内部）。
 //
 // CustomAiSection 各自带独立取数与门控（非本 task 面）→ mock 成 null。（task 07-21：
 // NotionAgentSection 已从 AiTab 摘除并删除，配置归位到 设置 → Custom AI → Skills，故不再 mock。）
@@ -139,7 +139,7 @@ describe('AiTab — providerRegistryEnabled=true（模型服务取代旧网关�
     expect(screen.queryByText('启用模型列表')).toBeNull()
     // 功能位下拉保留（选项源在 EnvField optionGroups 内部升级）
     expect(screen.getByText('全局默认模型')).toBeTruthy()
-    expect(screen.getByText('Fallback 链')).toBeTruthy()
+    expect(screen.getByText('备用模型')).toBeTruthy()
     expect(screen.getByText('翻译模型')).toBeTruthy()
   })
 })
@@ -161,14 +161,14 @@ describe('AiTab — automatic Compact owner setting', () => {
     chatAutoCompactEnabled = false
     setReadyEnv()
     const first = renderUi()
-    await screen.findByText('会话自动标题')
+    await screen.findByText('对话自动标题')
     expect(screen.queryByText('自动压缩上下文')).toBeNull()
     first.unmount()
 
     chatCompactEnabled = false
     chatAutoCompactEnabled = true
     renderUi()
-    await screen.findByText('会话自动标题')
+    await screen.findByText('对话自动标题')
     expect(screen.queryByText('自动压缩上下文')).toBeNull()
     expect(getAutoCompact).not.toHaveBeenCalled()
   })

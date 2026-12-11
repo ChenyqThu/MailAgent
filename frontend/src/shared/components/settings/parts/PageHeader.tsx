@@ -1,8 +1,7 @@
 // Sprint 18 review — Settings tab page header.
 //
 // Mockup-settings.html §appearance / §accounts 等每 tab 顶部都是 3 段:
-//   1. text-micro mono uppercase eyebrow — 英文 GROUP 名 (国际化只译显
-//      示, eyebrow 自身保持英文风格 DESIGN.md §3.3 "section header EN-only")
+//   1. eyebrow — 英文界面是 text-micro 等宽大写的分组名；中文界面换成 text-aux
 //   2. h1 26px font-semibold tracking-tight — 中文 / 本地化标题
 //   3. text-aux ink-fg-1 introduction — 一句话说明该 tab 干嘛
 //
@@ -11,10 +10,11 @@
 
 import * as React from 'react'
 
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
 interface PageHeaderProps {
-  /** 顶部 mono uppercase eyebrow. 习惯写英文短词 (GENERAL / ACCOUNTS). */
+  /** 标题上方的小字。 */
   eyebrow: React.ReactNode
   /** 大字号本地化标题. */
   title: React.ReactNode
@@ -29,11 +29,10 @@ export function PageHeader({
   description,
   className
 }: PageHeaderProps): React.ReactElement {
+  const eyebrowClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
   return (
     <header className={cn('mb-[var(--settings-block-gap,1.75rem)]', className)}>
-      <div className="text-micro font-mono uppercase tracking-wider text-ink-fg-2 mb-1">
-        {eyebrow}
-      </div>
+      <div className={cn(eyebrowClass, 'text-ink-fg-2 mb-1')}>{eyebrow}</div>
       <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-ink-fg">
         {title}
       </h1>

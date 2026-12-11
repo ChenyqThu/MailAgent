@@ -1053,6 +1053,24 @@ def test_list_reports_last_connection_test(client: TestClient, monkeypatch):
     patched = client.patch("/api/llm/providers/relay", json={"displayName": "R"}).json()["data"]
     assert patched["lastTest"]["ok"] is False
 
+    # 改过密钥、地址、协议或请求头，旧结果就不再说明问题；改名、停用不影响；重新测试后恢复。
+    assert not patched["lastTest"].get("stale")
+    client.patch("/api/llm/providers/relay", json={"enabled": False})
+    assert not _last("relay").get("stale")
+    for change in (
+        {"apiKey": "sk-new"},
+        {"extraApiKeys": ["sk-2"]},
+        {"baseUrl": "https://gw2.example/v1"},
+        {"protocol": "openai"},
+        {"headers": {"X-A": "1"}},
+        {"headerPatch": {"X-A": None}},
+    ):
+        client.post("/api/llm/providers/relay/test")
+        assert not _last("relay").get("stale")
+        client.patch("/api/llm/providers/relay", json=change)
+        assert _last("relay")["stale"] is True, change
+    client.post("/api/llm/providers/relay/test")
+
     # 日志只留最近 200 条；后台反复报错不能把测试结果挤掉，不然会显示成「没测过」。
     for _ in range(205):
         get_llm_provider_store().append_probe_log(kind="runtime_error", ok=False)

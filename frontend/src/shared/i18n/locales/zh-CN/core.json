@@ -561,8 +561,8 @@
       "tooltipConnecting": "正在连接实时同步…",
       "tooltipIdle": "同步服务还没启动",
       "tooltipFallback": "SSE 断线;每 {seconds}s 兜底拉取",
-      "tooltipFallbackOff": "SSE 断线;兜底轮询已关 (设置 → 实时事件)",
-      "tooltipDisabled": "实时事件已禁用"
+      "tooltipFallbackOff": "实时更新已断开，定时刷新也没有开启（设置 → 存储与远程）",
+      "tooltipDisabled": "实时更新已关闭"
     }
   },
   "titleBar": {

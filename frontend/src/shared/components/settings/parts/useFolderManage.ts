@@ -17,6 +17,7 @@ import { errorMessage as toErrorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import type { useEmailFilter } from '@shared/state/email-filter'
 import { useRestartStore } from '@shared/state/restart'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import type { IconPickerAnchor } from './FolderPrefRows'
@@ -168,12 +169,12 @@ export function useFolderManage({
       void qc.invalidateQueries({ queryKey: qk.folder.all() })
     } catch (e) {
       setDeleteTarget(null)
-      toastError(
-        t('settings.folder.picker.manage.deleteFail', { defaultValue: '删除失败' }),
-        `${toErrorMessage(e)} · ${t('settings.folder.picker.manage.deleteRollback', {
-          defaultValue: 'Exchange 操作失败，本地文件夹树已回滚到服务器真实状态。'
-        })}`
-      )
+      toastFailure({
+        title: t('settings.folder.picker.manage.deleteFail'),
+        error: e,
+        t,
+        detail: t('settings.folder.picker.manage.deleteRollback')
+      })
       void qc.invalidateQueries({ queryKey: qk.folder.all() })
     } finally {
       setDeleting(false)

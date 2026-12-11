@@ -242,8 +242,13 @@
       "downloadModel": "Download semantic model ({size})",
       "downloadFailed": "Couldn't start the model download",
       "downloading": "Downloading model",
-      "cancelDownload": "Cancel",
-      "cancelFailed": "Couldn't cancel the download",
+      "cancelDownload": "Pause download",
+      "cancelFailed": "Couldn't pause the download",
+      "eta": {
+        "seconds": "{s}s left",
+        "minutes": "{m}m {s}s left",
+        "hours": "{h}h {m}m left"
+      },
       "resumeDownload": "Resume model download",
       "downloadCancelled": "Download paused. What's downloaded so far is kept, so you can resume anytime.",
       "modelReady": "Model ready · EmbeddingGemma-300M",

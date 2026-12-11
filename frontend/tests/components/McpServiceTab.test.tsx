@@ -8,7 +8,7 @@
 //      命令行建的 custom 密钥没有修改入口。
 //   3. 明文只在「密钥已生成」弹窗里出现；关闭后 DOM 里不再有，列表接口也不带明文 ⇒ 取不回。
 //   4. 三个复制按钮写进剪贴板的都是真实明文；Notion 配置用公网地址，HTTP 客户端配置用本机地址。
-//   5. 轮换复用同一个弹窗；撤销必须先过确认。
+//   5. 轮换复用同一个弹窗；吊销必须先过确认。
 //   6. 公网地址保存前校验（https / 非本机地址 / 以 /mcp 结尾），不合法不保存；
 //      没填公网地址时「复制 Notion 配置」不写剪贴板（不拿本机地址兜底）并展开引导；
 //      「复制给 Agent」的任务说明用本机地址里的真实端口。
@@ -48,7 +48,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigateMock
 }))
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess: vi.fn() }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastSuccess: vi.fn()
+}))
 const { applyEnvPatchMock } = vi.hoisted(() => ({ applyEnvPatchMock: vi.fn() }))
 vi.mock('@shared/state/env', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/state/env')>()),
@@ -56,7 +59,7 @@ vi.mock('@shared/state/env', async (importOriginal) => ({
 }))
 
 import i18n from '@shared/i18n'
-import { toastSuccess } from '@shared/state/toast'
+import { toastSuccess, useToastStore } from '@shared/state/toast'
 import { McpServiceTab } from '../../src/shared/components/settings/tabs/McpServiceTab'
 import { useEnvStore } from '@shared/state/env'
 
@@ -226,7 +229,7 @@ describe('对外工具', () => {
         base: 'readonly',
         extra: ['email:draft']
       }),
-      // 已撤销的不算
+      // 已吊销的不算
       makeKey({ id: 'c', scopes: ['email:read', 'email:draft'], active: false, revoked_at: 1 })
     ])
     renderTab()
@@ -415,11 +418,11 @@ describe('修改权限', () => {
     expect(screen.getByRole('button', { name: '轮换' })).toBeTruthy()
   })
 
-  test('已撤销的密钥没有修改入口', async () => {
+  test('已吊销的密钥没有修改入口', async () => {
     setEnv({})
     mcpApi.listKeys.mockResolvedValue([makeKey({ active: false, revoked_at: 1_700_000_100 })])
     renderTab()
-    await screen.findByText('已撤销')
+    await screen.findByText('已吊销')
     expect(screen.queryByRole('button', { name: '修改权限' })).toBeNull()
   })
 })
@@ -514,6 +517,52 @@ describe('密钥已生成弹窗', () => {
     expect(document.body.textContent).not.toContain(PLAINTEXT)
   })
 
+  test('没复制过密钥时按 Esc 关不掉，焦点回到「复制密钥」；复制之后可以关', async () => {
+    setEnv({})
+    const dialog = await openRevealedViaCreate()
+    const copyKey = within(dialog).getByRole('button', { name: '复制密钥' })
+    within(dialog).getByRole('button', { name: '完成' }).focus()
+
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' })
+    expect(within(dialog).getByText(PLAINTEXT)).toBeTruthy()
+    expect(within(dialog).getByRole('alert').textContent).toContain('密钥只显示这一次，请先复制')
+    expect(document.activeElement).toBe(copyKey)
+
+    fireEvent.click(copyKey)
+    await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull())
+    fireEvent.keyDown(copyKey, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('密钥已生成')).toBeNull())
+  })
+
+  test('没复制过密钥时点外面也关不掉，焦点落在「复制密钥」', async () => {
+    setEnv({})
+    const dialog = await openRevealedViaCreate()
+    // Radix 隔一个任务才开始监听外面的点击。
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fireEvent.pointerDown(document.body, { button: 0 })
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.click(document.body)
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain('密钥只显示这一次')
+    )
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: '复制密钥' })
+    )
+  })
+
+  test('剪贴板写不进去时不算复制过', async () => {
+    setEnv({})
+    const dialog = await openRevealedViaCreate()
+    clipboardWrite.mockRejectedValueOnce(new Error('NotAllowedError'))
+    const copyKey = within(dialog).getByRole('button', { name: '复制密钥' })
+    fireEvent.click(copyKey)
+    await waitFor(() => expect(clipboardWrite).toHaveBeenCalled())
+    fireEvent.keyDown(copyKey, { key: 'Escape' })
+    expect(within(dialog).getByRole('alert')).toBeTruthy()
+    expect(within(dialog).getByText(PLAINTEXT)).toBeTruthy()
+  })
+
   test('轮换先确认；取消不调接口', async () => {
     setEnv({})
     renderTab()
@@ -531,7 +580,7 @@ describe('密钥已生成弹窗', () => {
     renderTab()
     fireEvent.click(await screen.findByRole('button', { name: '轮换' }))
     const confirm = await screen.findByRole('dialog')
-    fireEvent.click(within(confirm).getByRole('button', { name: '轮换' }))
+    fireEvent.click(within(confirm).getByRole('button', { name: '轮换密钥' }))
     await waitFor(() => expect(mcpApi.rotateKey).toHaveBeenCalledWith('k1'))
     await waitFor(() => expect(screen.getByText('密钥已生成')).toBeTruthy())
     const dialog = await screen.findByRole('dialog')
@@ -540,22 +589,22 @@ describe('密钥已生成弹窗', () => {
   })
 })
 
-describe('撤销', () => {
-  test('先确认再撤销；取消不调接口', async () => {
+describe('吊销', () => {
+  test('先确认再吊销；取消不调接口', async () => {
     setEnv({})
     mcpApi.revokeKey.mockResolvedValue(makeKey({ active: false, revoked_at: 1_700_000_100 }))
     renderTab()
 
-    fireEvent.click(await screen.findByRole('button', { name: '撤销' }))
+    fireEvent.click(await screen.findByRole('button', { name: '吊销' }))
     let dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('撤销「Notion Agent」？')).toBeTruthy()
+    expect(within(dialog).getByText('吊销「Notion Agent」？')).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(mcpApi.revokeKey).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    fireEvent.click(screen.getByRole('button', { name: '吊销' }))
     dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: '撤销' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '吊销密钥「Notion Agent」' }))
     await waitFor(() => expect(mcpApi.revokeKey).toHaveBeenCalledWith('k1'))
   })
 })
@@ -588,6 +637,21 @@ describe('公网地址校验与引导', () => {
       expect(applyEnvPatchMock).toHaveBeenCalledWith({ MAILAGENT_MCP_PUBLIC_URL: PUBLIC_URL })
     )
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('没写成：说人话，原始错误码不进正文', async () => {
+    setEnv({})
+    applyEnvPatchMock.mockResolvedValue({
+      ok: false,
+      path: '/tmp/.env',
+      error: { code: 'E_WRITE', message: 'EACCES /tmp/.env' }
+    })
+    await typeAndSave(PUBLIC_URL)
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const [toast] = useToastStore.getState().items
+    expect(toast.title).toBe('保存公网地址失败')
+    expect(String(toast.detail)).not.toMatch(/E_WRITE|EACCES/)
+    useToastStore.setState({ items: [] })
   })
 
   test('「复制给 Agent」用本机地址里的真实端口，主机名未知时用占位符', async () => {

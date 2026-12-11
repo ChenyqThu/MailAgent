@@ -269,7 +269,7 @@ describe('AccountsTab — 授权状态机 UI', () => {
       calendarDbTitle: 'Calendar'
     })
 
-    expect(screen.getByText(/重启后端后开始同步到 Notion/)).toBeTruthy()
+    expect(screen.getByText(/重启后台服务后开始同步到 Notion/)).toBeTruthy()
     const restart = useRestartStore.getState()
     expect(restart.required).toBe(true)
     // 键集本身由 tests/main/notion_oauth_env_contract.test.ts 对着 main 的真实 patch

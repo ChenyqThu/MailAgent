@@ -216,9 +216,9 @@ describe('语义检索四态', () => {
     )
     renderSection()
     expect(
-      await screen.findByText(/207\.9 MB \/ 585\.6 MB · 10 MB\/s · 38s · hf-mirror\.com/)
+      await screen.findByText(/207\.9 MB \/ 585\.6 MB · 10 MB\/s · 38s left · hf-mirror\.com/)
     ).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause download' }))
     await waitFor(() => expect(api.embedCancel).toHaveBeenCalled())
     expect(await screen.findByRole('button', { name: 'Resume model download' })).toBeTruthy()
   })

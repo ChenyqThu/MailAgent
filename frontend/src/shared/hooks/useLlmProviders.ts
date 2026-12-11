@@ -54,8 +54,14 @@ export interface LlmProviderSummary {
   enabledModelCount?: number
   totalModelCount?: number
   isDefault: boolean
-  /** 最近一次「测试连接」的结果，没测过为 null。`testedAt` 是毫秒；测完之后改过密钥或地址也不会清掉。 */
-  lastTest?: { ok: boolean; error: string | null; testedAt: number } | null
+  /** 最近一次「测试连接」的结果，没测过为 null。`testedAt` 是毫秒。`stale` = 测完之后改过密钥、
+   *  地址、协议或请求头。 */
+  lastTest?: {
+    ok: boolean
+    error: string | null
+    testedAt: number
+    stale?: boolean | null
+  } | null
   createdAt: number
   updatedAt: number
 }

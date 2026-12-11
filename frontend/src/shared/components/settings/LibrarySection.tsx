@@ -9,6 +9,7 @@
 // 只按「有没有 job」渲染会让用户在建索引阶段以为下载卡住了。
 
 import { useState, type ReactElement } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, ExternalLink, RotateCcw } from 'lucide-react'
@@ -206,14 +207,14 @@ function ProgressBar({ done, total }: { done: number; total: number }): ReactEle
   )
 }
 
-function formatEta(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  if (m < 60) return s > 0 ? `${m}m ${s}s` : `${m}m`
-  const h = Math.floor(m / 60)
-  const rem = m % 60
-  return rem > 0 ? `${h}h ${rem}m` : `${h}h`
+function formatEta(seconds: number, t: TFunction): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  if (h > 0) return t('library.settings.eta.hours', { h, m })
+  const s = Math.floor(seconds % 60)
+  return m > 0
+    ? t('library.settings.eta.minutes', { m, s })
+    : t('library.settings.eta.seconds', { s })
 }
 
 function SemanticSection(): ReactElement {
@@ -312,7 +313,7 @@ function SemanticSection(): ReactElement {
   let downloadHelper = job !== null ? `${formatFileSize(job.done)} / ${formatFileSize(job.total)}` : ''
   if (job !== null && job.speed_bps != null && job.speed_bps > 0) {
     const parts = [downloadHelper, `${formatFileSize(job.speed_bps)}/s`]
-    if (job.eta_seconds != null && job.eta_seconds > 0) parts.push(formatEta(job.eta_seconds))
+    if (job.eta_seconds != null && job.eta_seconds > 0) parts.push(formatEta(job.eta_seconds, t))
     if (job.mirror) parts.push(job.mirror)
     downloadHelper = parts.join(' · ')
   }

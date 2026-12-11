@@ -17,7 +17,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useKosGate } from '@shared/hooks/useLlmModels'
 import { qk } from '@shared/lib/queryKeys'
 import { Button } from '@shared/components/ui/button'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useEnvStore } from '@shared/state/env'
 import { envFlagOn } from '@shared/components/agents/shared'
 import type { KosDoctorCheck } from '@shared/api/types'
@@ -27,10 +27,7 @@ import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { EnvSecretField } from '../parts/EnvSecretField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
-
-function errLabel(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 /** Lane 2 #2 — 「仅推已标注」×「AI 分类关」的静默死锁联动警告 (issue #49 / 审计 §4)。
  *
@@ -94,10 +91,7 @@ export function IntegrationsTab(): React.ReactElement {
       setKosChecks(checks)
     } catch (err) {
       setKosChecks(null)
-      toastError(
-        t('settings.integrations.kos.doctor.fail', { defaultValue: 'KOS 连接检查失败' }),
-        errLabel(err)
-      )
+      toastFailure({ title: t('settings.integrations.kos.doctor.fail'), error: err, t })
     } finally {
       setKosDoctorRunning(false)
       // gate 显因与 doctor 同源 /chat/config —— 检查完顺带刷新被动提示（共享 queryKey）。
@@ -108,11 +102,9 @@ export function IntegrationsTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.integrations.page.eyebrow', { defaultValue: 'INTEGRATIONS' })}
-        title={t('settings.integrations.page.title', { defaultValue: '集成' })}
-        description={t('settings.integrations.page.intro', {
-          defaultValue: '项目周报同步、Office 文档转换、看板上报与 CLI 鉴权。'
-        })}
+        eyebrow={t('settings.integrations.page.eyebrow')}
+        title={t(settingsTabLabelKey('integrations'))}
+        description={t('settings.integrations.page.intro')}
       />
       <Section
         title={t('settings.integrations.kos.title', { defaultValue: '知识大脑 (KOS)' })}

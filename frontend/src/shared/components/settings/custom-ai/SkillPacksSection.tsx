@@ -85,13 +85,13 @@ function parseAvailableSkillsHint(err: unknown): string[] | null {
   return list.length > 0 ? list : null
 }
 
-function sourceOriginLabel(skill: SkillSummary): string {
+function sourceOriginLabel(skill: SkillSummary, t: TFunction): string {
   const uri = skill.sourceUri ?? ''
   if (uri.startsWith('github:')) return 'GitHub'
   if (uri.startsWith('npm:')) return 'npm'
-  if (uri.startsWith('http://') || uri.startsWith('https://')) return 'URL'
-  if (skill.sourceType === 'local_folder') return 'Local'
-  return 'Pack'
+  if (uri.startsWith('http://') || uri.startsWith('https://')) return t('settings.skillPacks.source.url')
+  if (skill.sourceType === 'local_folder') return t('settings.skillPacks.source.local')
+  return t('settings.skillPacks.source.pack')
 }
 
 /** 安装/更新对话框：输入步（URL/GitHub/npm 或本地路径）→ 预览步（服务端事实渲染）→ 确认落盘。 */
@@ -713,8 +713,8 @@ function PackRow({
           <span className="text-aux font-medium text-ink-fg">{skill.title}</span>
           <span className="ml-2 font-mono text-micro text-ink-fg-3">{skill.name}</span>
         </div>
-        <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 font-mono text-micro text-ink-fg-2 shrink-0">
-          {sourceOriginLabel(skill)}
+        <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-aux leading-none text-ink-fg-2 shrink-0">
+          {sourceOriginLabel(skill, t)}
         </span>
         {skill.version ? (
           <span className="font-mono text-micro text-ink-fg-3 shrink-0">

@@ -12,7 +12,7 @@
     },
     "skills": {
       "title": "Skills",
-      "desc": "Capabilities the Custom AI can use. Disabling a skill removes its tools and its prompt guidance from the next conversation.",
+      "desc": "Skills the AI can use. When a skill is off, the AI stops using its tools and guidance from the next conversation.",
       "enabled": "Enabled",
       "unavailable": "Unavailable: {reason}",
       "toolCount": "{n, plural, one {# API tool} other {# API tools}}",
@@ -20,10 +20,10 @@
       "toggleAria": "Turn skill “{name}” on or off",
       "loadError": "Couldn't load skills. The background service may still be starting.",
       "loading": "Loading skills…",
-      "calendarChatNote": "This toggle only governs the outward Skill interface and capability declaration; the calendar tools in chat are controlled by the Calendar item under System capabilities.",
-      "notionAgentMasterOff": "Master switch MAILAGENT_NOTION_AGENT_TOOL is off: even when enabled here, the notion_agent tool won't be registered in chat.",
-      "skillCreatorChatNote": "This Skill provides workflow guidance; approval profiles for its 6 chat tools are under Connectors & Tools → Skill supply chain.",
-      "customAgentChatNote": "This Skill provides workflow guidance; approval profiles for its 7 chat tools are under Connectors & Tools → Custom Agent.",
+      "calendarChatNote": "This switch only affects the skill interface offered to other apps. The calendar tools in chat are controlled by “Calendar tools” under System capabilities.",
+      "notionAgentMasterOff": "The master switch MAILAGENT_NOTION_AGENT_TOOL is off, so turning this on has no effect in chat.",
+      "skillCreatorChatNote": "This skill only provides workflow guidance. Set approvals for the 6 chat tools it uses under Tools & MCP → Skill management.",
+      "customAgentChatNote": "This skill only provides workflow guidance. Set approvals for the 7 chat tools it uses under Tools & MCP → Agent config.",
       "sourceBuiltin": "Builtin · product trusted",
       "sourceUserCreated": "User-created",
       "sourceThirdParty": "Third-party",
@@ -56,12 +56,18 @@
       "secretNames": "Secret names",
       "trustVersion": "Trust this version",
       "revokeTrust": "Revoke trust",
-      "exportSkill": "Export Skill",
+      "exportSkill": "Export skill",
       "exportPlugin": "Export as Plugin"
     },
     "skillDrafts": {
       "title": "Skill drafts",
-      "desc": "Isolated drafts are never executable. Review validation and publish explicitly.",
+      "desc": "Drafts never run. Review the validation result, then publish to put a skill into use.",
+      "status": {
+        "draft": "Draft",
+        "valid": "Validated",
+        "invalid": "Failed validation",
+        "published": "Published"
+      },
       "empty": "No skill drafts.",
       "noSkillMd": "SKILL.md is missing or unreadable.",
       "publishAndEnable": "Publish and enable",
@@ -75,6 +81,7 @@
       "discardFailed": "Couldn't discard draft “{name}”. It's back in the list.",
       "pluginImport": "Import Agent Plugin",
       "pluginImportFailed": "Couldn't import the Agent Plugin",
+      "pluginItem": "{path}: {status}",
       "mcpDetected": "Detected MCP Servers: {names}. This version does not import them yet."
     },
     "anchorNav": {
@@ -401,7 +408,7 @@
       "loading": "Loading Feishu connection status…",
       "loadError": "Couldn't read the Feishu connection status.",
       "connection": "Connection",
-      "disabledHint": "Not enabled: set MAILAGENT_IM_FEISHU=true in .env, then restart the backend and the app.",
+      "disabledHint": "Not enabled: set MAILAGENT_IM_FEISHU=true in .env, then restart the background service and the app.",
       "connectedAt": "Connected at {time}",
       "lastEventAt": "Last message received {time}",
       "noCredential": "No app credentials for the chat bot yet — fill in the App ID and App Secret under \"App credentials\" below and save.",
@@ -431,10 +438,10 @@
         "failed": "Could not save credentials",
         "invalidValue": "The App ID or App Secret contains a space, line break or invisible character. Copy it again from the Feishu console, then save.",
         "appIdChangeWarning": "Switching to a different Feishu app releases the bound account. You'll need to generate a new pairing code.",
-        "restartHint": "Restart the backend (\"Restart now\" in the banner above) before the new credentials are used: if none were configured before, the worker has not started at all, and a live connection is never hot-swapped.",
+        "restartHint": "After saving, restart the background service (“Restart now” in the banner above) to connect with the new credentials.",
         "platformHint": "You still need to finish the app setup in the Feishu open platform: enable the bot capability, request the direct-message permission, and pick long-lived connection in BOTH the \"Event subscription\" and \"Callback subscription\" tabs. See docs/reference/llm-agent/im-feishu-chat.md.",
         "envSeedHint": "You can also put FEISHU_IM_APP_ID / FEISHU_IM_APP_SECRET in {path} to seed them at first start — but those keys are only a default for \"nothing stored yet\"; once credentials exist, changing them has no effect.",
-        "unbound": "A different Feishu app was detected, so the previously bound account was released (open_id is issued per app, so the old one is meaningless under the new app). Generate a new pairing code after restarting the backend.",
+        "unbound": "A different Feishu app was detected, so the previously bound account was released (a binding only works with the app it was made for). Restart the background service, then generate a new pairing code.",
         "webDisabled": "Credentials cannot be written from the remote web app (this swaps the identity of this machine's execution channel) — use the desktop app."
       },
       "bind": {
@@ -487,36 +494,36 @@
     },
     "systemCapabilities": {
       "title": "System capabilities",
-      "desc": "Every capability family the assistant can call in chat. Toggleable ones use a real switch (web access); the rest are env-controlled and read-only here: enabled shows a locked state, and disabled ones are still shown (disabled state).",
+      "desc": "Everything the AI can use in chat. You can turn web access on or off here; the rest is controlled by the settings file, and this list only shows whether each one is on.",
       "alwaysOnBadge": "Always on",
       "alwaysOnTip": "Core capability. Always on, nothing to set up.",
       "enabledBadge": "On",
-      "enabledTip": "Controlled by the {flag} environment variable. Edit .env and restart the backend to change it.",
+      "enabledTip": "Controlled by the {flag} environment variable. Edit .env and restart the background service to change it.",
       "unknownBadge": "Unknown",
       "unknownTip": "Couldn't read whether this capability is on. The background service may still be starting.",
       "disabledBadge": "Not enabled",
-      "disabledTip": "This capability is currently disabled via an environment variable; edit .env and restart the backend to enable it.",
+      "disabledTip": "This capability is turned off by an environment variable. To turn it on, edit .env and restart the background service.",
       "controlledBy": "Controlled by env var:",
       "coreEmail": {
         "title": "Core email actions",
-        "desc": "Lets the assistant draft replies, compose/forward drafts, edit drafts, flag, archive, pin, resync, and send email (write tools + send).",
+        "desc": "Lets the assistant draft replies, compose/forward drafts, edit drafts, flag, archive, pin, resync, and send email.",
         "control": "Core capability · always available; every write executes only after an approval card."
       },
       "kos": {
         "title": "KOS knowledge brain",
         "desc": "Lets the assistant search and read the Gbrain cross-domain knowledge graph: semantic retrieval, keyword full-text, read a whole page, find domain experts, list pages by type/tag, and see what links to a page.",
-        "control": "Core read · always registered; retrieval depends on whether Gbrain is configured."
+        "control": "Read-only · always available; retrieval depends on whether Gbrain is configured."
       },
       "selfMount": {
-        "title": "Self-config meta tools",
-        "desc": "Lets the assistant view/update its own identity docs and discover/mount skills (update_system_md / discover_skills / set_skill_enabled)."
+        "title": "Self-config tools",
+        "desc": "Lets the assistant view and update its own identity docs, and find and turn on skills."
       },
       "calendar": {
         "title": "Calendar tools (chat)",
-        "desc": "Lets the assistant read/write the calendar in chat (list / get / reschedule / RSVP / delete); unrelated to the calendar skill toggle in the Skills list (which only governs the outward Skill interface)."
+        "desc": "Lets the assistant read/write the calendar in chat (list / get / reschedule / RSVP / delete); unrelated to the calendar skill toggle in the Skills list (which only governs the skill interface offered to other apps)."
       },
       "session": {
-        "title": "Session retrieval",
+        "title": "Search past chats",
         "desc": "Lets the assistant search your past AI conversation history (list / search / read)."
       },
       "config": {
@@ -530,7 +537,7 @@
         "restartHint": "Quit and reopen the App for changes to take effect.",
         "tavily": {
           "label": "Tavily API Key",
-          "helper": "web_search defaults to DuckDuckGo, which is blocked on mainland-China networks; enter a Tavily API key to switch to Tavily (reachable in China). Separate multiple Tavily keys with commas to auto-rotate when one runs out of quota; leave empty to use DuckDuckGo (unreachable in China). Stored only in the local .env, never returned to the UI. Takes effect on save.",
+          "helper": "Leave empty to search with DuckDuckGo, which is blocked on mainland China networks. Enter a Tavily API key to use Tavily, which works there. Separate several keys with commas; when one runs out of quota the next is used. Stored only on this computer. Takes effect as soon as you save.",
           "placeholder": "tvly-xxx, comma-separate multiple keys"
         }
       },
@@ -541,9 +548,9 @@
           "action": "Go to automation policy"
         },
         "skillPacks": {
-          "title": "Skill packs",
+          "title": "Install skills",
           "desc": "Install, configure, and uninstall third-party skill packs.",
-          "action": "Go to Skill install"
+          "action": "Go to Install skills"
         },
         "customAgents": {
           "title": "Custom Agents",
@@ -554,8 +561,8 @@
     },
     "memory": {
       "title": "Memory",
-      "desc": "Durable facts the Custom AI remembers about you. Edits and deletions take effect on the next conversation.",
-      "empty": "No memory yet. The agent saves facts here as you confirm them.",
+      "desc": "Durable facts the AI remembers about you. Edits and deletions take effect on the next conversation.",
+      "empty": "No memory yet. The AI saves facts here as you confirm them.",
       "edit": "Edit",
       "save": "Save",
       "cancel": "Cancel",
@@ -572,7 +579,7 @@
     },
     "imageGenModel": {
       "title": "Image Generation Model",
-      "desc": "The model the generate_image tool uses to create or edit images in chat. Only OpenAI or OpenAI-compatible providers can be selected (the AI SDK implements the image endpoints for those two protocols only). Takes effect on save, no restart needed.",
+      "desc": "The model used to create or edit images in chat. Only OpenAI or OpenAI-compatible providers can be selected. Takes effect on save, no restart needed.",
       "label": "Image model",
       "helper": "Candidates = enabled models of the enabled OpenAI / OpenAI-compatible providers under Model Services. Leave empty and an image request in chat will point you back here.",
       "placeholder": "Not configured",
@@ -582,7 +589,7 @@
       "title": "Memory Extraction Model",
       "desc": "The model used when auto memory (memory.md) extracts durable facts from your conversations. Only takes effect when memory auto-capture is enabled.",
       "label": "Extraction model",
-      "helper": "This model runs once per captured conversation turn — pick a fast, cheap small model (e.g. claude-haiku-4-5). Leave empty to use the haiku default. Requires a backend restart to take effect."
+      "helper": "This model runs once per captured conversation turn — pick a fast, cheap small model (e.g. claude-haiku-4-5). Leave empty to use the default, Haiku. Takes effect after the background service restarts."
     },
     "userMdCompile": {
       "title": "Compile Preferences from Memory",
@@ -599,9 +606,9 @@
     },
     "standingDocs": {
       "title": "Identity & Memory Docs",
-      "desc": "View and manually edit the 4 Standing Context identity documents (SOUL / AGENT / RULES / USER) plus the auto-maintained memory (memory.md). Changes take effect on the next conversation.",
+      "desc": "View and manually edit the 4 identity documents (SOUL / AGENT / RULES / USER) plus the auto-maintained memory (memory.md). Changes take effect on the next conversation.",
       "highRiskBadge": "High risk",
-      "floorNote": "PRODUCT_SAFETY_FLOOR is always prepended at the code layer — document content cannot weaken it. Override phrasing in RULES is rejected server-side.",
+      "floorNote": "A built-in safety baseline always comes before these documents, and nothing written here can loosen it. Wording in RULES that tries to override it is rejected when you save.",
       "autoBadge": "Auto memory",
       "memoryNote": "memory.md is auto-extracted and rewritten by the AI from your conversations, and you can also edit it manually. It is injected into every conversation as BACKGROUND memory (not an identity doc) and cannot weaken the safety floor.",
       "budgetUsage": "Memory usage",
@@ -630,7 +637,12 @@
       "rolledBackToast": "Restored to this version",
       "rollbackError": "Couldn't restore “{name}” to this version",
       "emptyHistory": "No version history yet",
-      "updatedBy": "Changed by",
+      "updatedBy": "Changed by: {name}",
+      "changedBy": {
+        "user": "You",
+        "agent_proposed": "Suggested by AI",
+        "other": "System"
+      },
       "loading": "Loading…",
       "loadError": "Couldn't load the documents. The background service may still be starting.",
       "empty": "(empty)",
@@ -670,10 +682,10 @@
     },
     "providers": {
       "title": "Model services",
-      "helper": "Manage LLM upstream providers: official APIs, OpenAI/Anthropic-compatible relays, and local engines can coexist. The default provider carries over the legacy gateway config.",
+      "helper": "Manage the model services the AI uses. Official APIs, OpenAI- or Anthropic-compatible relays and local models can be added side by side. The “Default” service keeps the gateway settings you entered before, so models you already picked keep working.",
       "loading": "Loading…",
       "loadError": "Couldn't load model services. The background service may still be starting.",
-      "empty": "No providers yet. Click “Add” in the corner to create one from a template.",
+      "empty": "No services yet. Click “Add” in the top-right to create one from a template.",
       "addButton": "Add",
       "addTitle": "Add provider",
       "added": "Added “{name}”",
@@ -695,7 +707,7 @@
       "orphanUnavailable": "(service turned off or deleted)",
       "orphanHint": "The selected model is unavailable. Choose another one.",
       "reorderFailed": "Couldn't save the provider order. Restored the previous order.",
-      "defaultBadge": "default",
+      "defaultBadge": "Default",
       "configureButton": "Configure",
       "configureAria": "Configure {name}",
       "modalTabs": {
@@ -713,7 +725,8 @@
         "untested": "API key set, connection not tested yet",
         "untestedNoKey": "No API key needed, connection not tested yet",
         "lastOk": "Last connection test passed ({time})",
-        "lastFailed": "Last connection test failed ({time}): {reason}"
+        "lastFailed": "Last connection test failed ({time}): {reason}",
+        "changed": "Settings changed, not tested again"
       },
       "catalogStatus": "Model catalog updated {date}",
       "catalogTip": "The model catalog lists each model's context length, max output and price. Click to check for a newer version",
@@ -748,15 +761,15 @@
         "hideAria": "Hide API key"
       },
       "keyPool": {
-        "title": "Backup key pool (429 rotation)",
-        "helper": "Enter one spare API key per line. Automatically rotates past HTTP 429 cooldowns while staying sticky on the primary key when healthy.",
-        "countBadge": "{count} Keys",
-        "placeholder": "One spare key per line, e.g.\nsk-spare-1\nsk-spare-2",
-        "save": "Save pool",
+        "title": "Backup API keys",
+        "helper": "One backup API key per line. When the main key is rate-limited, requests switch to a backup key, then return to the main key once it recovers so prompt caching keeps saving cost.",
+        "countBadge": "{count, plural, one {# key} other {# keys}}",
+        "placeholder": "One backup key per line, e.g.\nsk-spare-1\nsk-spare-2",
+        "save": "Save backup keys",
         "clear": "Clear",
         "cleared": "{count, plural, one {Cleared # backup API key} other {Cleared # backup API keys}}",
         "clearFailed": "Couldn't clear the backup API keys. Restored them.",
-        "saved": "Backup key pool updated"
+        "saved": "Backup API keys updated"
       },
       "headers": {
         "label": "Custom headers",
@@ -803,7 +816,7 @@
         "refresh": "Fetch model list",
         "refreshing": "Fetching…",
         "loading": "Loading…",
-        "empty": "No models yet. Click “Fetch model list” to pull from upstream, or add one manually below (fallback for relays that don't expose /models).",
+        "empty": "No models yet. Click “Fetch model list” to get them. If the service doesn't offer a list, add models manually below.",
         "noMatch": "No models match the current filter.",
         "clearFilter": "Clear filter",
         "fetchFailed": "Couldn't fetch the model list",
@@ -811,7 +824,7 @@
         "maxOutputSaveFailed": "Couldn't save the max output for “{name}”",
         "contextWindowSaveFailed": "Couldn't save the context length for “{name}”",
         "manualBadge": "manual",
-        "manualPlaceholder": "Add a model id manually (wire id)",
+        "manualPlaceholder": "Add a model manually: enter the model name from the provider's docs",
         "manualAdd": "Add",
         "searchPlaceholder": "Search model ID or name…",
         "filter": {
@@ -835,10 +848,10 @@
         "colMaxOutput": "Max output",
         "colContextWindow": "Context",
         "groupOther": "Other models",
-        "maxOutputPlaceholder": "maxOutput",
+        "maxOutputPlaceholder": "Default",
         "maxOutputAria": "Max output tokens for {model}",
-        "contextWindowPlaceholder": "context",
-        "contextWindowAria": "Context window tokens for {model}",
+        "contextWindowPlaceholder": "Default",
+        "contextWindowAria": "Context window (tokens) for {model}",
         "deleteAria": "Delete model {model}",
         "deleted": "Deleted model “{name}”",
         "deleteFailed": "Couldn't delete model “{name}”. It's back in the list.",
@@ -858,9 +871,9 @@
       "add": {
         "desc": "Pick a cloud or local template, verify connectivity, and save to fetch models.",
         "template": "Template",
-        "id": "ID (slug)",
+        "id": "ID",
         "idPlaceholder": "Lowercase letter first; digits/-/_ allowed",
-        "idInvalid": "Invalid slug",
+        "idInvalid": "The ID must start with a lowercase letter and use only lowercase letters, digits, - or _ (up to 41 characters).",
         "protocol": "Protocol",
         "advancedToggle": "Advanced: custom ID & protocol",
         "keyOptionalHint": "Optional for local inference engines",
@@ -883,7 +896,7 @@
       "privacyMask": {
         "label": "Outbound privacy masking",
         "aria": "Enable outbound privacy masking for “{name}”",
-        "helper": "Replace secrets, IDs, phones, emails, and custom regexes with placeholders locally before sending and restore them on arrival (fails closed with HTTP 503 on error).",
+        "helper": "Before anything is sent to this service, API keys, ID numbers, phone numbers, emails and matches of your custom rules are swapped for placeholders on this device, then swapped back when the reply arrives. If masking fails, the request isn't sent.",
         "configureRules": "Configure rules"
       }
     },
@@ -948,6 +961,7 @@
       },
       "hits": {
         "title": "Local redaction hit counters",
+        "item": "{name}: {count}",
         "empty": "No hits recorded yet.",
         "clear": "Clear counters"
       }
@@ -955,7 +969,7 @@
     "usageDashboard": {
       "title": "AI Usage & Cache Monitor",
       "helper": "Unified token spend, token-weighted prompt cache hit rate, estimated USD cost, and latest 50 connectivity/runtime probe logs across chat, agents, groups, reports, and email processing.",
-      "shortcutHelper": "Token spend, prompt cache hit rate trends, surface/model billing, and latest 50 probe/error logs now live in Operations → LLM Dashboard.",
+      "shortcutHelper": "Token spend, prompt cache hit rate trends, cost by feature and model, and latest 50 probe/error logs now live in Operations → LLM Dashboard.",
       "shortcutCardHelper": "Inspect live token spend, cache savings, and probe logs in the Operations view",
       "openLlmDashboard": "Open LLM Dashboard",
       "rangeAria": "Usage time range",
@@ -967,13 +981,18 @@
       "chartTitle": "Token volume & cache hit rate",
       "legendCacheRead": "Cache read tokens",
       "legendHitRate": "Cache hit rate",
-      "bySurfaceTitle": "By surface",
+      "chartPoint": "{label}: {tokens} tokens ({rate}% cache hit, {cost})",
+      "bySurfaceTitle": "By feature",
       "byModelTitle": "By model",
       "kpi": {
         "totalTokens": "Total tokens",
         "cacheHitRate": "Token cache hit rate",
         "estimatedCost": "Estimated cost",
-        "cacheSaved": "Saved by cache"
+        "cacheSaved": "Saved by cache",
+        "inOut": "{input} in · {output} out",
+        "cached": "{tokens} cached",
+        "calls": "{count, plural, one {# call} other {# calls}}",
+        "cacheWrite": "{tokens} written"
       },
       "surfaces": {
         "chat": "Chat",
@@ -992,7 +1011,7 @@
         "user_md_compile": "Preference compile",
         "contact_profile": "Contact profile",
         "task_extract": "Task extraction",
-        "py_loopback": "Python loopback"
+        "py_loopback": "Background service calls"
       },
       "probelog": {
         "title": "Probe & error diagnostics (latest 50)",
@@ -1007,13 +1026,18 @@
       }
     },
     "skillPacks": {
-      "title": "Skill install",
-      "helper": "Install third-party skill packs from GitHub repos (owner/repo or URL), npm packages (npm:@scope/pkg), archive URLs, or local paths. Two-phase: fetch a preview, review contents and declarations, then confirm.",
+      "title": "Install skills",
+      "helper": "Install third-party skills from GitHub repos (owner/repo or URL), npm packages (npm:@scope/pkg), download links, or local paths. Review the preview and its declarations, then confirm. Installed skills appear in the skill list above.",
       "sourceType": {
-        "skill_pack": "skill pack",
-        "local_folder": "local folder"
+        "skill_pack": "Skill pack",
+        "local_folder": "Local folder"
       },
-      "installedNone": "No skill packs installed yet.",
+      "source": {
+        "url": "Download link",
+        "local": "Local folder",
+        "pack": "Installed package"
+      },
+      "installedNone": "No skills installed yet. Click “Install skill” to add one from a local folder or a remote repository.",
       "installedCount": "{count, plural, one {# skill pack installed.} other {# skill packs installed.}}",
       "installButton": "Install skill",
       "updates": {
@@ -1022,7 +1046,7 @@
         "availableCount": "{count, plural, one {# update} other {# updates}}",
         "badge": "Update",
         "updateButton": "Update",
-        "foundToast": "Found updates for {count} skill(s)",
+        "foundToast": "Found updates for {count, plural, one {# skill} other {# skills}}",
         "upToDateToast": "All installed skills are up to date",
         "checkFailed": "Failed to check skill updates"
       },
@@ -1033,15 +1057,15 @@
         "unsafe": "The skill pack contains unsafe file paths, so it wasn't installed."
       },
       "dialog": {
-        "title": "Install Skill",
-        "upgradeTitle": "Update Skill: {name}",
-        "desc": "Two-phase install: fetch a pack preview, manually review the file list, secret declarations and SKILL.md excerpt, then install once confirmed. Third-party content is unverified — review it carefully.",
+        "title": "Install skill",
+        "upgradeTitle": "Update skill: {name}",
+        "desc": "Fetch a preview, review the file list, secret declarations and SKILL.md excerpt, then confirm to install. Third-party content is unverified — review it carefully.",
         "staleError": "The pack contents changed after the preview, so the install was rejected. Fetch a new preview and review again.",
         "sourceRemote": "GitHub / npm / URL",
         "remotePlaceholder": "owner/repo, npm:@scope/pkg, or https://.../skill.zip",
         "remoteHelper": "Supports GitHub (ChenyqThu/omada-ui-kit), npm (npm:@chenyqthu/omada-ui-kit), or .zip / .tgz archive URLs.",
         "multipleSkillsPrompt": "Multiple skills found in this repository. Choose one to install:",
-        "upgradeSummary": "Ready to upgrade installed skill",
+        "upgradeSummary": "Ready to update the installed skill",
         "upgradeFilesDelta": "File changes: +{added} added, ~{modified} modified, -{removed} removed",
         "sourceLocal": "Local path",
         "localPlaceholder": "/path/to/skill.zip or skill directory",
@@ -1097,7 +1121,7 @@
       "pack": {
         "configAria": "Configure {name}",
         "uninstallAria": "Uninstall {name}",
-        "uninstallWarning": "This will delete the skill's on-disk directory, its registration row, and clear all of its stored secrets. This cannot be undone.",
+        "uninstallWarning": "This will delete the skill's files on this computer and clear all of its stored secrets. This cannot be undone.",
         "loadingSecrets": "Loading secret list…",
         "noSecrets": "(no stored secrets)",
         "willDeleteSecrets": "Will delete secrets:",
@@ -1109,27 +1133,24 @@
       }
     },
     "themeMode": "Theme",
-    "themeModeHint": "Light / Follow system / Dark",
     "theme": {
       "light": "Light",
       "system": "System",
       "dark": "Dark"
     },
     "accent": "Accent",
-    "accentHint": "6 swatches · drives the primary CTA + chip color",
     "general": {
       "page": {
-        "intro": "Accent, theme, language, glass material and the tab workspace. Preferences stay local.",
-        "eyebrow": "GENERAL",
-        "title": "General"
+        "intro": "Adjust the look, language and tab workspace, check for updates, or export a diagnostics bundle. Preferences here stay on this computer.",
+        "eyebrow": "GENERAL"
       },
       "stepper": {
         "decrease": "Decrease",
         "increase": "Increase"
       },
       "accent": {
-        "meta": "9 prebuilt",
-        "note": "Drives the toolbar, selected row, status chips, Island accent and batch-bar badge. Each change broadcasts to the ping-island bridge."
+        "meta": "9 presets",
+        "note": "Used for the Island notification border, the selected row in the inbox, the AI draft button, and the batch-bar badge."
       },
       "language": {
         "title": "Language",
@@ -1137,20 +1158,20 @@
         "zhMeta": "UI · toolbar · settings · AI quick actions. Email body is never auto-translated.",
         "en": "English",
         "enMeta": "UI · toolbar · settings · AI quick actions. Email body never auto-translated.",
-        "note": "List headers (MAILBOXES · AI FIELDS · ATTACHMENTS) stay in English mono, unaffected by body font size or density."
+        "note": "Takes effect right away. Only the app's own text changes; your mail isn't translated."
       },
       "theme": {
         "title": "Theme",
         "recommended": "recommended",
-        "systemMeta": "Follows macOS appearance toggle — works out of the box.",
-        "darkMeta": "Canvas #06080B → #0A0C10, glass surfaces on top.",
-        "lightMeta": "Canvas #F6F7FB → #ECEEF4, accent shifts warmer."
+        "systemMeta": "Switches together with the macOS appearance setting.",
+        "darkMeta": "Dark background, easier in low light.",
+        "lightMeta": "Light background with a warmer accent."
       },
       "surface": {
         "title": "Surface",
         "meta": "2 styles",
         "frostedMeta": "Frosted · one sheet of glass: OS-level blur + tint. Mood & tuning below.",
-        "solidMeta": "Solid · opaque, zero blur & glow. Best perf, matches prefers-reduced-transparency."
+        "solidMeta": "Solid · opaque with no blur or glow. Lightest on resources — same as the system “Reduce transparency” setting."
       },
       "tabWorkspace": {
         "title": "Tab workspace",
@@ -1314,25 +1335,25 @@
       },
       "warning": "Experimental features may be unstable. Once promoted, they move into their regular settings area.",
       "saved": "Experimental setting saved",
-      "saveFailed": "Failed to save experimental setting",
+      "section": "Experimental features",
       "waitingForReopen": "Takes effect after you reopen the app",
       "advanced": {
         "label": "Advanced experiments",
         "helper": "Low-level capabilities for protocol compatibility and developer debugging."
       },
       "groupAgents": {
-        "label": "Multi-agent group chat (experimental)",
-        "helper": "Lets the local AI service drive who speaks in a group: each member's response mode decides who wakes up, members can reply to each other, and every round is bounded by the chain cap and hourly budgets. Turn it off to go back to \"you send one message, each member replies once\". Takes effect immediately — no restart."
+        "label": "Multi-agent group chat",
+        "helper": "Lets the local AI service drive who speaks in a group: each member's response mode decides who wakes up, members can reply to each other, and limits on back-and-forth replies and hourly usage apply. Turn it off to go back to \"you send one message, each member replies once\". Takes effect immediately — no restart."
       },
       "skillCatalogPrompt": {
         "label": "Skill catalog prompt",
-        "helper": "Inject the skill catalog into the AI system prompt for discoverability, adding about 300 tokens per turn.",
+        "helper": "Tells the AI which skills are available on every turn so it uses them more readily. Adds about 300 tokens per turn.",
         "restartHint": "Quit and reopen the App."
       },
       "memoryLayers": {
         "label": "Five-layer memory organization",
         "helper": "Automatically classifies extracted memories into identity, preferences, context, dynamics, and experience with isolated budgets per layer.",
-        "restartHint": "Restart the backend."
+        "restartHint": "Restart the background service."
       },
       "agUiMirror": {
         "label": "AG-UI protocol mirror",
@@ -1358,7 +1379,7 @@
           "reauthorize": "Re-authorize",
           "cancel": "Cancel",
           "dismiss": "Got it",
-          "doneDetail": "Connected. Email database \"{emailDb}\", calendar database \"{calendarDb}\". Restart the backend to start syncing to Notion.",
+          "doneDetail": "Connected. Email database \"{emailDb}\", calendar database \"{calendarDb}\". Restart the background service to start syncing to Notion.",
           "phase": {
             "waitingCallback": "The Notion authorization page is open in your browser — finish it there (keep this window open).",
             "exchanging": "Exchanging the authorization code…",
@@ -1433,7 +1454,7 @@
         "title": "Mail.app",
         "userEmail": {
           "label": "User email",
-          "helper": "Sidebar avatar / reverse-sync actor match"
+          "helper": "Your email address. Used for your avatar and to tell which changes in Notion are yours"
         },
         "accountName": {
           "label": "Mail.app account name",
@@ -1441,21 +1462,29 @@
         },
         "inboxName": {
           "label": "Inbox name",
-          "helper": "AppleScript label, default 收件箱"
+          "helper": "Must match the name shown in Mail.app. Default: 收件箱"
         },
         "sentName": {
           "label": "Sent name",
-          "helper": "AppleScript label, default 已发送邮件"
+          "helper": "Must match the name shown in Mail.app. Default: 已发送邮件"
         }
       },
       "source": {
         "title": "Mail account & connection",
-        "helper": "Choose how MailAgent reads and writes your mail. Switching sources or bridges requires a backend restart.",
+        "helper": "Choose how MailAgent reads and writes your mail. Switching takes effect after the background service restarts.",
         "ariaLabel": "Mail source",
         "applescript": "Mail.app",
         "davmail": "DavMail",
+        "outlookCom": "Outlook (this computer)",
         "saveFail": "Failed to switch mail source",
         "pickLabel": "Mail source:"
+      },
+      "outlookCom": {
+        "userEmail": {
+          "label": "Email address",
+          "helper": "The account you're signed in to in Outlook on this computer."
+        },
+        "notice": "Reads and writes mail directly in classic Outlook on this computer, with no connection to set up. Install and sign in to classic Outlook first (the new Outlook isn't supported). On first run Outlook shows “A program is trying to access…”: allow it and choose the longest duration. Keep Outlook running while mail syncs."
       },
       "mailSync": {
         "title": "Mail sync & folders",
@@ -1464,15 +1493,15 @@
       "davmail": {
         "userEmail": {
           "label": "IMAP/SMTP login",
-          "helper": "DavMail uses this as the IMAP/SMTP login (= USER_EMAIL)"
+          "helper": "The username for signing in to DavMail, which is your email address"
         },
         "pocMode": {
-          "label": "Use PoC default key",
-          "helper": "On uses the built-in shared key (DAVMAIL_POC_MODE=true); off requires a cipher key."
+          "label": "Use the built-in default key",
+          "helper": "On uses the built-in shared key. When off, enter your own cipher key below."
         },
         "cipherKey": {
           "label": "Cipher key",
-          "helper": "DavMail OAuth cipher key, written to .env (not the system keychain)."
+          "helper": "The key DavMail uses to encrypt your sign-in. Stored only in this computer's settings file, not in the system keychain."
         },
         "managed": {
           "title": "Built-in DavMail ({version})",
@@ -1527,11 +1556,11 @@
         },
         "mailSyncMore": {
           "title": "More folder & sent-mail options",
-          "helper": "Configure core mailboxes, initial folder sync window, and custom Sent/Drafts folder names."
+          "helper": "Choose which mailboxes are checked, how many days to sync the first time, and which folders hold sent mail and drafts."
         },
         "host": {
           "label": "DavMail host",
-          "helper": "davmail bridge listen address, default 127.0.0.1."
+          "helper": "Address of the computer running DavMail. Default 127.0.0.1 (this computer)."
         },
         "imapPort": {
           "label": "IMAP port",
@@ -1573,7 +1602,7 @@
             "updatedManaged": "Written to the built-in DavMail config ({path} → davmail.folderSizeLimit={desired}). Restart Built-in DavMail above for it to take effect.",
             "unchanged": "The DavMail config file already has {value} ({path}); nothing to change.",
             "fileMissing": "DavMail config file not found, so this setting has no effect right now: {path}. Point DAVMAIL_ROOT in .env at your DavMail directory, or add davmail.folderSizeLimit={desired} to davmail.properties by hand.",
-            "error": "Failed to write the DavMail config file, so this setting may have no effect: {path} (see the backend log for the reason).",
+            "error": "Failed to write the DavMail config file, so this setting may have no effect: {path} (see the background service log for the reason).",
             "disabled": "Set to 0: MailAgent leaves this key alone and DavMail uses its own config value (currently {value}).",
             "disabledUnset": "Set to 0: MailAgent leaves this key alone, and the DavMail config file doesn't set it either (risky on large mailboxes)."
           }
@@ -1593,16 +1622,16 @@
             "helper": "When on, periodically pulls the Exchange calendar into the local list from DavMail CalDAV."
           },
           "poll": {
-            "label": "Poll interval (seconds)",
+            "label": "Check interval (seconds)",
             "helper": "How often to check for calendar changes, default 60."
           },
           "pastDays": {
             "label": "Days in the past",
-            "helper": "Lookback window for past events, default 30."
+            "helper": "How many past days of events to sync. Default 30."
           },
           "futureDays": {
             "label": "Days in the future",
-            "helper": "Lookahead window, default 180."
+            "helper": "How many days ahead to sync events. Default 180."
           }
         }
       },
@@ -1619,64 +1648,63 @@
       },
       "page": {
         "eyebrow": "ACCOUNTS & SYNC",
-        "title": "Accounts & Sync",
-        "intro": "Mail account connections, sync scope and cadence, calendar, and integrations."
+        "intro": "Connect your mailbox and Notion, choose which mail to sync and how often to check, and set up the calendar and signature."
       }
     },
     "sync": {
       "window": {
-        "title": "Sync window",
-        "helper": "Defines the incremental-sync starting point and date filter"
+        "title": "Sync range",
+        "helper": "Choose which mailboxes are checked and which dates of mail go to Notion"
       },
       "cadence": {
-        "title": "Cadence"
+        "title": "Check intervals"
       },
       "calendar": {
         "title": "Calendar sync",
         "syncMode": {
           "label": "Source",
-          "helper": "AppleScript reads Calendar.app; EventKit hits the native framework"
+          "helper": "AppleScript reads through the Calendar app; EventKit uses the system calendar interface directly"
         },
         "pastDays": {
           "label": "Past days",
-          "helper": "How far back to fetch"
+          "helper": "How many past days of events to sync"
         },
         "futureDays": {
           "label": "Future days",
-          "helper": "How far ahead to extend"
+          "helper": "How many days ahead to sync events"
         }
       },
       "dateMode": {
         "label": "Mode",
-        "helper": "Relative — the floor rolls daily with today − lookback days; Fixed — the floor stays on the start date. Mail older than the floor is stored locally only, never pushed to Notion",
+        "helper": "Relative: only the last N days of mail go to Notion, moving forward each day. Fixed: only mail after a set date. Older mail still stays on this computer.",
         "fixed": "Fixed date",
         "relative": "Relative days"
       },
       "startDate": {
         "label": "Start date",
-        "helper": "Mail before this date is stored locally only, never pushed to Notion"
+        "helper": "Mail before this date stays on this computer and isn't synced to Notion"
       },
       "lookbackDays": {
         "label": "Lookback days",
-        "helper": "This many days back from today, rolling forward daily; older mail is stored locally only, never pushed to Notion"
+        "helper": "How many recent days of mail to sync to Notion"
       },
       "mailboxes": {
         "label": "Mailboxes to watch",
-        "helper": "Comma-separated; SQLite radar will pick up new mail from these",
+        "helper": "Separate with commas. Enter 收件箱 for Inbox and 发件箱 for Sent. Only these mailboxes are checked for new mail.",
         "placeholder": "收件箱,发件箱"
       },
       "radarInterval": {
         "label": "New-mail check interval",
-        "helper": "Seconds — new-mail detection cadence"
+        "helper": "How often to check for new mail, in seconds"
       },
       "reverseInterval": {
-        "label": "Reverse sync interval",
-        "helper": "Seconds — poll to write Notion-side changes back to the mailbox"
+        "label": "Notion write-back interval",
+        "helper": "How often changes made in Notion are written back to the mailbox, in seconds"
       },
       "page": {
         "eyebrow": "SYNC",
         "title": "Sync",
-        "intro": "Incremental-sync time window and polling cadence."
+        "intro": "Choose which mail to sync and how often to check."
       },
       "history": {
         "title": "Past mail",
@@ -1723,14 +1751,14 @@
           "span": "The range can be at most {days} days"
         },
         "unsupported": {
-          "backend_applescript": "Not available with the AppleScript backend. Use \"mailagent init\" to import past mail.",
-          "generic": "The current mail backend does not support past-mail sync."
+          "backend_applescript": "Not available when mail comes from Mail.app. Use \"mailagent init\" to import past mail.",
+          "generic": "The way your mailbox is connected doesn't support syncing past mail."
         }
       }
     },
     "ai": {
-      "title": "Local LLM Agent",
-      "helper": "Replaces Notion Email Agent for email triage / priority; the gateway / key below are also the LLM source for the Agents-tab reports (daily / weekly / monthly)",
+      "title": "AI email preprocessing",
+      "helper": "This computer calls the AI to triage mail and set priorities, replacing the Email Agent in Notion. Daily, weekly and monthly reports use the same gateway and key below.",
       "enabled": {
         "label": "Enable local LLM",
         "helper": "Pause the Notion Email Agent first, or add a Status filter to its automation"
@@ -1741,11 +1769,11 @@
       },
       "apiKey": {
         "label": "LLM API key",
-        "helper": "Dual-written to keychain + .env; shared by translate / chat / email triage / report agent"
+        "helper": "Stored only on this computer. Translation, chat, email triage and reports share this key"
       },
       "enabledModels": {
         "label": "Enabled model list",
-        "helper": "Checked models appear in the chat picker, report agent, and primary/fallback dropdowns. When empty, falls back to the default four models.",
+        "helper": "Only checked models appear in the pickers for chat, reports, and the default and fallback models. If none are checked, the four default models are shown.",
         "refresh": "Refresh model list",
         "refreshing": "Refreshing…",
         "loading": "Loading…",
@@ -1762,29 +1790,29 @@
       },
       "translate": {
         "title": "Email translation",
-        "helper": "Electron-main translation pipeline; independent gateway/key/model + bilingual",
+        "helper": "Translates email bodies, with an optional side-by-side view. Uses the gateway and key above unless you set separate ones",
         "overrideToggle": "Use dedicated translation gateway override (advanced)"
       },
       "translateBaseUrl": {
         "label": "Translation gateway URL",
-        "helper": "Empty = follow the main LLM gateway; can point at a faster dedicated endpoint",
+        "helper": "Leave empty to use the main gateway, or enter a faster address just for translation",
         "placeholder": "Empty = follow main gateway"
       },
       "translateApiKey": {
         "label": "Translation API key",
-        "helper": "Empty = follow main LLM key; dual-writes to keychain + .env when set"
+        "helper": "Leave empty to use the main API key. Set one to bill or limit translation separately. Stored only on this computer"
       },
       "translateModel": {
         "label": "Translation model",
-        "helper": "Used only for email translation; defaults to Haiku (~3-5× faster than Sonnet, quality is enough)",
+        "helper": "Used only to translate email bodies. Defaults to Haiku, which is about 3–5× faster than Sonnet and good enough for translation",
         "notInList": "(not in list)",
         "refresh": "Refresh model list",
         "refreshing": "Refreshing…",
-        "refreshHelper": "Pull latest model list from the translation provider"
+        "refreshHelper": "Get the latest model list from the translation service"
       },
       "fallbacks": {
-        "label": "Fallback chain",
-        "helper": "Global fallback chain when the primary model fails; email preprocessing can override it on its config page under Team (defaults to follow global)",
+        "label": "Fallback models",
+        "helper": "Tried in order when the default model fails. Email preprocessing can have its own list on its config page under Team (same as here by default)",
         "none": "(no fallback)"
       },
       "autoTitle": {
@@ -1808,7 +1836,7 @@
         "autoReversibleLabel": "Skip confirmation for reversible actions",
         "autoReversibleHelper": "When on, reversible (preview-tier) actions without an explicit per-tool tier run directly without a confirmation card; a per-tool \"ask\" set below outranks this toggle.",
         "managedByMode": "The permission mode is currently \"{mode}\" (switchable at the composer's bottom-left) and overrides this toggle; it takes effect again under \"Manual\".",
-        "modeUnknown": "Can't read the current permission mode (backend unreachable; retries when the window is focused). This toggle applies once the mode is confirmed as \"Manual\"."
+        "modeUnknown": "Can't read the current permission mode (can't reach the background service; retries when you come back to this window). This toggle applies once the mode is confirmed as \"Manual\"."
       },
       "toolPrefs": {
         "title": "Per-tool approval tiers",
@@ -1828,7 +1856,7 @@
         "followDefault": "Following default",
         "clearOverride": "Back to default",
         "fixedAsk": "Always asks",
-        "fixedAskTip": "This tool's approval shape is fixed: sends use the recipient whitelist, local commands use the automation-policy whitelist, skill installs and agent changes always show a card.",
+        "fixedAskTip": "This tool's approval is fixed: sending mail follows the recipient whitelist, local commands follow the automation-policy whitelist, and installing skills or changing agents always asks.",
         "danger": "Danger",
         "dangerConfirmTitle": "Set \"{tool}\" to run directly?",
         "dangerConfirmBody": "This action is irreversible or hands data to an external service; once set to run directly the AI will no longer show a card for it. This confirmation appears only once.",
@@ -1842,7 +1870,7 @@
           "matters": "Matters",
           "contacts": "Contacts",
           "capability": "Identity & skills",
-          "supply": "Skill supply chain",
+          "supply": "Skill management",
           "agents": "Agent config",
           "exec": "Local files & commands",
           "outbound": "Outbound",
@@ -1868,7 +1896,7 @@
         "restored": "{count, plural, one {Restored the tier on # tool} other {Restored the tiers on # tools}}",
         "sendWhitelist": {
           "label": "Send whitelist",
-          "helper": "The only card-free shape for email_prepare_send: when every recipient matches the whitelist (full emails or @domain entries, comma/newline separated) the send skips the card; empty = sends always ask.",
+          "helper": "When every recipient is on the whitelist, the AI can send without asking. Enter full emails or @domain entries, separated by commas or new lines. Leave empty to always ask.",
           "placeholder": "a@corp.test, @corp.test",
           "save": "Save",
           "saved": "Send whitelist saved ({count} entries)",
@@ -1877,21 +1905,21 @@
       },
       "cache": {
         "title": "Prompt cache",
-        "helper": "Sonnet 4.6 auto-hits at ≥ 2048 tokens; OpenAI protocol has no cache",
+        "helper": "Reuses long prompts automatically to save cost (2,048 tokens or more on Sonnet 4.6). Not available for services using the OpenAI protocol",
         "enabled": {
           "label": "Enable prompt cache",
-          "helper": "Hit saves ~90% input cost; off = debugging"
+          "helper": "Cached input costs about 90% less. Keep this on unless you're troubleshooting"
         },
         "ttl": {
-          "label": "Cache TTL",
-          "helper": "1h needs extended-cache-ttl beta header (client adds it automatically)",
+          "label": "Keep cache for",
+          "helper": "The cache expires if it isn't used again within this time",
           "5m": "5 minutes",
           "1h": "1 hour"
         }
       },
       "testGateway": {
         "label": "Gateway health check",
-        "helper": "Burns no tokens — only pings /v1/messages",
+        "helper": "Checks that the gateway can be reached. Uses no tokens",
         "button": "Test connection",
         "running": "Testing…",
         "ok": "LLM gateway healthy",
@@ -1904,9 +1932,9 @@
         "account": "Account",
         "workspace": "Workspace {space}",
         "agent": "Bound Agent",
-        "agentHelper": "Main agent (personal persona) + workspace Custom Agents; switching writes account.json",
+        "agentHelper": "Choose your General Agent or a Custom Agent from the workspace. Your choice is saved automatically",
         "agentPlaceholder": "Select agent",
-        "primaryTag": "Main",
+        "primaryTag": "General Agent",
         "instructionPage": "Instruction Page",
         "instructionPageHelper": "Instruction-page ID of the bound agent (auto-updates on switch)",
         "model": "Default model",
@@ -1914,7 +1942,7 @@
         "modelPlaceholder": "Select model",
         "doctor": {
           "label": "Connection check",
-          "helper": "Run notion-agent doctor to verify account + token",
+          "helper": "Check that the account and sign-in work",
           "button": "Check",
           "running": "Checking",
           "fail": "The Notion Agent connection check didn't finish"
@@ -1928,8 +1956,7 @@
       },
       "page": {
         "eyebrow": "AI AGENT",
-        "title": "AI Agent",
-        "intro": "Local LLM gateway, model routing, prompt configuration and email translation."
+        "intro": "Choose which models the AI uses, how mail is translated, and which actions need your approval."
       }
     },
     "notifications": {
@@ -2012,10 +2039,10 @@
       "retry": "Reload settings",
       "feishu": {
         "title": "Feishu app bot",
-        "helper": "Important mail push + interactive reply buttons → Openclaw",
+        "helper": "Sends important mail to Feishu, where you can edit the suggested reply and create a draft",
         "enabled": {
           "label": "Enable Feishu notifications",
-          "helper": "Needs App ID + Secret + Chat ID"
+          "helper": "Fill in the App ID, App secret and Chat ID below first"
         },
         "appId": {
           "label": "App ID",
@@ -2023,19 +2050,19 @@
         },
         "appSecret": {
           "label": "App secret",
-          "helper": "Persisted to .env; Python reads it at boot"
+          "helper": "Stored only on this computer. Takes effect after the background service restarts."
         },
         "chatId": {
           "label": "Chat ID",
-          "helper": "Target group or DM chat_id"
+          "helper": "Chat ID of the group or person that receives the messages"
         }
       },
       "alert": {
         "title": "Feishu alert bot",
-        "helper": "Fires on service crashes / dead-letter pileups / radar outages",
+        "helper": "Alerts a Feishu group when the background service fails, sync tasks keep failing, or new-mail checks stop",
         "enabled": {
           "label": "Enable alerts",
-          "helper": "Custom group bot webhook, independent of the app bot"
+          "helper": "Uses a custom bot in a Feishu group, separate from the app bot above"
         },
         "webhookUrl": {
           "label": "Webhook URL",
@@ -2043,7 +2070,7 @@
         },
         "webhookSecret": {
           "label": "Signing secret",
-          "helper": "Optional — enables request-body signature verification"
+          "helper": "Optional. Fill this in if the group bot has signature verification turned on"
         },
         "levels": {
           "label": "Alert levels",
@@ -2063,8 +2090,7 @@
       },
       "page": {
         "eyebrow": "NOTIFICATIONS",
-        "title": "Notifications",
-        "intro": "Feishu bot for important email push · alert bot for service errors."
+        "intro": "Decide what alerts you and where: system banners, the notification center, or Feishu."
       }
     },
     "integrations": {
@@ -2078,34 +2104,33 @@
       },
       "stats": {
         "title": "Runtime stats upload",
-        "helper": "Periodically push sync / reverse / handler counters to the dashboard",
+        "helper": "Regularly sends sync, write-back and event counts to the remote dashboard",
         "url": {
           "label": "Dashboard URL",
-          "helper": "POST /api/stats/report endpoint"
+          "helper": "The address that receives the data, usually ending in /api/stats/report"
         },
         "token": {
           "label": "Upload token",
-          "helper": "Bearer auth; empty means anonymous (only when webhook-server allows it)"
+          "helper": "Lets the dashboard confirm the data comes from you. Leave empty only if the dashboard has authentication turned off"
         }
       },
       "dashboard": {
         "password": {
           "label": "Dashboard password",
-          "helper": "webhook-server /dashboard login; empty disables the page"
+          "helper": "The password for opening the remote dashboard page. Leave empty to turn the page off"
         }
       },
       "cli": {
-        "title": "CLI auth",
-        "helper": "API key for external agents calling write commands",
+        "title": "Command-line access key",
+        "helper": "External agents need this key to change data from the command line",
         "apiKey": {
-          "label": "MAILAGENT_CLI_API_KEY",
-          "helper": "Dual-written to keychain + .env; shared by main process and Python CLI"
+          "label": "Access key",
+          "helper": "Stored only on this computer and shared by the app and the command-line tool"
         }
       },
       "page": {
         "eyebrow": "INTEGRATIONS",
-        "title": "Integrations",
-        "intro": "Project progress sync, Office document conversion, dashboard reporting and CLI auth."
+        "intro": "Connect the knowledge brain (KOS) and manage text recognition in attachments, dashboard reporting, and the command-line access key."
       },
       "kos": {
         "title": "Knowledge Brain (KOS)",
@@ -2113,11 +2138,11 @@
         "helperSuffix": " and request OAuth credentials, then fill them in below. Without credentials the chat AI cannot reach the brain — calls come back as a not-configured error.",
         "enabled": {
           "label": "Enable KOS tools",
-          "helper": "When on, the chat AI can call kos_query / kos_search / kos_get_page / kos_find_experts and other read-only knowledge-brain tools (requires credentials below)."
+          "helper": "When on, the AI can search the knowledge brain, open pages and find experts in chat. It can't change anything there. Fill in the credentials below first."
         },
         "endpoint": {
           "label": "KOS service URL",
-          "helper": "The gbrain MCP endpoint, e.g. https://kos.example.com."
+          "helper": "The address of your gbrain service, e.g. https://kos.example.com."
         },
         "clientId": {
           "label": "OAuth Client ID",
@@ -2125,14 +2150,14 @@
         },
         "clientSecret": {
           "label": "OAuth Client Secret",
-          "helper": "Client secret issued by gbrain (gbrain_cs_ prefix). Stored only in local .env, never returned to the UI."
+          "helper": "Client secret issued by gbrain (gbrain_cs_ prefix). Stored only on this computer and not shown again after saving."
         },
         "advanced": {
           "label": "Advanced"
         },
         "ingest": {
           "label": "Push emails to KOS",
-          "helper": "After sync, asynchronously push emails into KOS (producer) for later retrieval. Off by default."
+          "helper": "After an email syncs, it's also saved to the knowledge brain so you can search it later. Off by default."
         },
         "priorityFloor": {
           "label": "Ingest priority floor",
@@ -2147,8 +2172,8 @@
         "requireLabeled": {
           "label": "Only push labeled emails",
           "helper": "Off (default): emails the AI has never classified — including all history from before you enabled AI classification — pass through as \"Normal\" and get ingested. On: only emails with an explicit AI priority are pushed; unlabeled ones are skipped (not lost — they re-enter once classification catches up). Prerequisite: this depends on AI email preprocessing running, otherwise nothing ever gets labeled.",
-          "deadlockWarning": "AI email preprocessing is currently OFF — no email will ever get a priority label, so this switch stops ingestion entirely (no error, pushes just silently stop). Enable AI email preprocessing on the Agents page first, or turn this switch off.",
-          "goToAgents": "Open the Agents page →"
+          "deadlockWarning": "AI email preprocessing is currently OFF — no email will ever get a priority label, so this switch stops ingestion entirely (no error, pushes just silently stop). Enable AI email preprocessing on the Team page first, or turn this switch off.",
+          "goToAgents": "Open the Team page →"
         },
         "bulkClientId": {
           "label": "Ingest Client ID",
@@ -2156,20 +2181,20 @@
         },
         "bulkClientSecret": {
           "label": "Ingest Client Secret",
-          "helper": "Client secret used for pushing emails in (gbrain_cs_ prefix). Stored only in this machine's .env and never sent back to the UI."
+          "helper": "Client secret used for pushing emails in (gbrain_cs_ prefix). Stored only on this computer and not shown again after saving."
         },
         "l1": {
-          "label": "Sender hot-memory prefetch",
-          "helper": "At chat start, prefetch a KOS digest by sender into the system prompt so the AI has more context. Off by default."
+          "label": "Preload sender background",
+          "helper": "When a chat starts, the AI first gets a summary of the sender from the knowledge brain. Off by default."
         },
         "timeDecay": {
-          "label": "Time-decay rerank",
-          "helper": "Rerank kos_query hits with a 14-day half-life time decay (favors recent). On by default."
+          "label": "Recent content first",
+          "helper": "Newer content ranks higher in knowledge brain searches; its weight halves every 14 days. On by default."
         },
         "gateWarning": "KOS is enabled but credentials are incomplete — the chat AI is not told a knowledge brain is available, and any call fails outright. Fill in the credentials above, then verify with Connection check.",
         "doctor": {
           "label": "Connection check",
-          "helper": "Step-by-step: credentials → service health → OAuth token → real call.",
+          "helper": "Checks in turn: credentials are filled in, the service can be reached, sign-in works, and a query succeeds.",
           "button": "Check",
           "running": "Checking",
           "fail": "KOS connection check failed"
@@ -2177,54 +2202,53 @@
       }
     },
     "realtime": {
-      "label": "Realtime events",
-      "hint": "SSE push connection status; the poll cadence below is the fallback when disconnected.",
+      "label": "Connection",
+      "hint": "While disconnected, the app refreshes on a timer, so new mail shows up later.",
       "connected": "Connected · live sync",
       "connecting": "Connecting…",
       "reconnecting": "Reconnecting…",
-      "disconnected": "Disconnected · falling back to polling",
+      "disconnected": "Disconnected · refreshing on a timer for now",
       "disabled": "Disabled",
       "idle": "Awaiting start",
       "reconnect": "Reconnect now",
       "reconnectRequested": "Reconnect requested",
       "reconnectFailed": "Reconnect failed",
       "sse": {
-        "title": "SSE live connection",
-        "helper": "Main-process events_bridge keeps a long-lived connection to 9200",
+        "title": "Live updates",
+        "helper": "Shows new mail and status changes in the app right away",
         "enabled": {
-          "label": "Enable SSE server",
-          "helper": "Off → the renderer can only poll (retro mode)"
+          "label": "Enable live updates",
+          "helper": "When off, the app refreshes on a timer, so new mail shows up later"
         }
       },
       "redis": {
-        "title": "Redis event source",
-        "helper": "Notion webhook → Redis queue → reverse sync",
+        "title": "Notion change alerts (Redis)",
+        "helper": "Tells this computer as soon as something changes in Notion, instead of waiting for the next check",
         "enabled": {
-          "label": "Enable Redis consumer",
-          "helper": "Requires REDIS_URL"
+          "label": "Receive Notion change alerts",
+          "helper": "Fill in the Redis address below first"
         },
         "url": {
-          "label": "Redis URL",
-          "helper": "redis://host:port[?db=N]"
+          "label": "Redis address",
+          "helper": "In the form redis://host:port"
         }
       },
       "body": {
-        "title": "Body dual-write",
-        "helper": "Sprint 14 v4 SSoT — new mail lands in both SQLite and Notion",
+        "title": "Where email bodies are saved",
+        "helper": "New mail bodies are saved both on this computer and in Notion",
         "dualWrite": {
-          "label": "Enable dual write",
-          "helper": "Off → Notion-only; LLM / resync go ~100× slower"
+          "label": "Keep a copy on this computer",
+          "helper": "When off, bodies live only in Notion, and AI processing and resync get much slower"
         }
       },
       "page": {
-        "eyebrow": "REALTIME & STORAGE",
-        "title": "Realtime & Storage",
-        "intro": "SSE event bus, Redis queue, and attachment / SQLite local storage paths."
+        "eyebrow": "STORAGE & REMOTE",
+        "intro": "Live updates, keep-awake, the library, and where local data is stored. Remote access is further down this page."
       }
     },
     "keepAlive": {
       "title": "Sleep prevention",
-      "helper": "Sync depends on this Mac staying awake; nothing syncs while the lid is closed or the Mac sleeps. Only meaningful when the mail source is Mail.app — in DavMail mode the backend automatically ignores this setting (no foreground session needed).",
+      "helper": "Sync depends on this Mac staying awake; nothing syncs while the lid is closed or the Mac sleeps. Only useful when mail comes from Mail.app. These settings have no effect when DavMail connects your mailbox.",
       "enabled": {
         "label": "Keep the Mac awake",
         "helper": "While the sync service runs, prevent the system from sleeping so email keeps syncing. Off by default (follows the system's energy settings)."
@@ -2248,7 +2272,6 @@
     },
     "remote": {
       "page": {
-        "eyebrow": "REMOTE ACCESS",
         "title": "Remote Access",
         "intro": "Securely reach the mail web UI from outside your network via Cloudflare Access. The local API service listens on 127.0.0.1 only; a Cloudflare tunnel forwards outside requests."
       },
@@ -2262,7 +2285,7 @@
       },
       "disable": {
         "title": "Turn off the local API service?",
-        "body": "AI chat, draft writing, the notification center and remote access depend on this service. After the next backend restart, none of them will work until you turn it back on.",
+        "body": "AI chat, draft writing, the notification center and remote access depend on this service. After the background service restarts, none of them will work until you turn it back on.",
         "confirm": "Turn off"
       },
       "cf": {
@@ -2276,11 +2299,11 @@
       },
       "teamDomain": {
         "label": "Team domain",
-        "helper": "xxx.cloudflareaccess.com — used to fetch the JWKS keys for verification"
+        "helper": "Looks like xxx.cloudflareaccess.com. Used to confirm that outside requests really signed in through Cloudflare"
       },
       "api": {
         "title": "Local API",
-        "helper": "Port and allowed email. Point your cloudflared tunnel at this loopback port."
+        "helper": "Port and allowed email. Point your cloudflared tunnel at this port."
       },
       "port": {
         "label": "Local API port",
@@ -2289,7 +2312,7 @@
       },
       "allowedEmail": {
         "label": "Allowed email",
-        "helper": "Only this email passing Cloudflare Access is permitted; empty falls back to USER_EMAIL."
+        "helper": "Only this email can get in through Cloudflare Access. Leave empty to use the user email from Accounts & Sync."
       },
       "statusSection": {
         "title": "Status & access",
@@ -2301,8 +2324,8 @@
         "tag": "needed for remote"
       },
       "status": {
-        "label": "Backend process",
-        "hint": "Shows whether the backend services are running overall.",
+        "label": "Local API service",
+        "hint": "Shows whether the local API service is running.",
         "refresh": "Refresh status",
         "idle": "Disabled",
         "loading": "Probing…",
@@ -2324,13 +2347,13 @@
         "teamHint": "Open the Zero Trust app list to confirm the Access policy",
         "emailLabel": "Current allowed email",
         "emailHint": "The email allowed through Cloudflare Access",
-        "emailFallback": "(defaults to USER_EMAIL)",
+        "emailFallback": "(using your user email)",
         "open": "Open in browser",
         "copy": "Copy"
       },
       "runbook": {
         "label": "Public access (tunnel)",
-        "hint": "The public URL looks like https://your-domain/app, served by your self-managed cloudflared tunnel pointing the hostname at the local port above. cloudflared must be supervised by you (pm2 / launchd); it is not part of this app's lifecycle.",
+        "hint": "The public URL looks like https://your-domain/app, forwarded to the port above by your own cloudflared tunnel. MailAgent doesn't start or manage cloudflared, so you need to keep it running yourself.",
         "tag": "self-managed"
       }
     },
@@ -2392,7 +2415,7 @@
       },
       "offline": {
         "label": "MCP server is not running",
-        "hint": "The MCP server is provided by the local API service. Turn it on under Remote Access and make sure the backend is running.",
+        "hint": "The MCP server is provided by the local API service. Turn it on under Remote Access and make sure the background service is running.",
         "cta": "Go to Remote Access"
       },
       "keys": {
@@ -2542,6 +2565,7 @@
         "title": "Key created",
         "desc": "Here is the key for “{label}”.",
         "warning": "You will not be able to see this key again after closing. Copy it now.",
+        "copyFirst": "This key is shown only once. Copy it first. If you don't need it, click Done to close.",
         "notionNeedsPublicUrl": "Notion needs a public address. Set one up first — see \"How to get a public address\" on the page. Copy the key before closing this window.",
         "publicUrlUnverified": "The last check of the public address did not pass. Notion may not be able to connect.",
         "copyKey": "Copy key",
@@ -2553,12 +2577,12 @@
       "revoke": {
         "title": "Revoke “{label}”?",
         "desc": "Agents using this key will lose access immediately. This cannot be undone.",
-        "confirm": "Revoke"
+        "confirm": "Revoke key “{label}”"
       },
       "rotate": {
         "title": "Rotate “{label}”?",
         "desc": "Rotating issues a new key and the old one stops working right away. Clients configured with the old key (such as Notion) need the new key to keep working.",
-        "confirm": "Rotate"
+        "confirm": "Rotate key"
       },
       "tools": {
         "title": "Exposed tools",
@@ -2586,53 +2610,49 @@
     "advanced": {
       "title": "Advanced",
       "toggle": "Expand advanced settings",
-      "helper": "Internal knobs + read-only paths; only touch if you know what you're doing",
+      "helper": "You usually don't need to change these. Note the current value before you do",
       "logLevel": {
         "label": "Log level",
-        "helper": "DEBUG / INFO / WARNING / ERROR"
+        "helper": "How much detail goes into the logs. DEBUG is the most detailed and helps when troubleshooting"
       },
       "outbox": {
-        "enabled": {
-          "label": "Outbox gradual rollout",
-          "helper": "Sprint 15 reverse sync via outbox + FanoutWorker"
-        },
         "poll": {
-          "label": "FanoutWorker poll (s)",
-          "helper": "Default 5"
+          "label": "Write-back check interval (s)",
+          "helper": "How often to look for changes to write back to the mailbox or Notion. Default 5"
         },
         "attempts": {
-          "label": "Outbox max attempts",
-          "helper": "After this many failures → dead-letter"
+          "label": "Write-back retry limit",
+          "helper": "After this many failures, a write-back task stops retrying and goes to the failed list"
         },
         "concurrency": {
-          "label": "Outbox concurrency",
-          "helper": "Max parallel fanout workers"
+          "label": "Write-back tasks at once",
+          "helper": "Max write-back tasks running at once"
         }
       },
       "stats": {
         "interval": {
-          "label": "Stats upload interval (s)",
-          "helper": "STATS_REPORT_INTERVAL"
+          "label": "Dashboard upload interval (s)",
+          "helper": "How often runtime stats are sent to the remote dashboard, in seconds"
         }
       },
       "sse": {
         "host": {
-          "label": "SSE host",
-          "helper": "Renderer hard-binds to 127.0.0.1; changing this breaks the connection"
+          "label": "Live updates address",
+          "helper": "Fixed to 127.0.0.1 — changing it stops live updates in the app"
         },
         "port": {
-          "label": "SSE port",
-          "helper": "Renderer hard-binds to 9200; changing this breaks the connection"
+          "label": "Live updates port",
+          "helper": "Fixed to 9200 — changing it stops live updates in the app"
         }
       },
       "dbPath": {
-        "label": "SQLite path",
-        "helper": "Default ~/Documents/MailAgent/data/sync_store.db",
-        "pickerTitle": "Choose SQLite folder"
+        "label": "Local data location",
+        "helper": "The database file that holds your mail, events and sync records",
+        "pickerTitle": "Choose the folder that holds local data"
       },
       "attachmentDir": {
-        "label": "Attachment directory",
-        "helper": "Default ~/Documents/MailAgent/data/attachments",
+        "label": "Attachment location",
+        "helper": "Email attachments are saved in this folder",
         "pickerTitle": "Choose attachment folder"
       },
       "path": {
@@ -2641,22 +2661,26 @@
       }
     },
     "restart": {
-      "required": "Backend service needs a restart",
+      "required": "These changes take effect after the background service restarts",
+      "separator": ", ",
       "moreKeys": " and {count} more",
+      "names": {
+        "preprocess": "AI email preprocessing",
+        "projectProgress": "Project progress sync",
+        "other": "Other settings"
+      },
       "cta": "Restart now",
-      "cancel": "Cancel",
       "dismiss": "Remind me later",
       "collapsed": "{count, plural, one {# change} other {# changes}} waiting for a restart",
       "apiFailed": "Couldn't restart the local API service",
-      "confirmTitle": "Restart backend service?",
-      "confirmBody": "The current sync batch will be interrupted (~5-10s downtime). Changed fields take effect after restart.",
       "restarting": "Restarting…",
-      "success": "Service restarted",
-      "failed": "Restart failed",
-      "statusProbeSlow": "Service status probe timed out; verify from the status bar shortly",
-      "notOnline": "Backend service state: {state}",
-      "pm2NotFound": "pm2 not found",
-      "pm2NotFoundHint": "Run in Terminal: pm2 restart mail-sync"
+      "success": "Background service restarted",
+      "failed": "Couldn't restart the background service",
+      "statusProbeSlow": "Restart sent, but the background service hasn't confirmed it's back",
+      "statusProbeSlowHint": "If mail stops updating, restart it again.",
+      "notOnline": "The background service didn't come back (state: {state}). Try again shortly; if it keeps failing, export a diagnostics bundle under General & Appearance → Diagnostics.",
+      "pm2NotFound": "Couldn't restart the background service automatically",
+      "pm2NotFoundHint": "Run this in Terminal, then come back: {command}"
     },
     "unsavedBar": {
       "message": "Unsaved changes · {count}",
@@ -2677,11 +2701,12 @@
       "readyToInstall": "Downloaded v{version} — restart to install",
       "restartCta": "Restart & install",
       "error": "Update check failed: {message}",
-      "devDisabled": "Auto-updater inactive (dev or unpackaged --dir build)",
-      "channel": "GitHub Releases · ad-hoc signed",
+      "devDisabled": "In-app updates aren't available in this build (development or unsigned test build)",
+      "statusLabel": "Update status",
+      "channel": "New versions come from GitHub Releases",
       "autoDownload": "Auto-download updates",
       "autoDownloadHint": "Download new versions in the background automatically, then prompt to restart and install.",
-      "unsignedNotice": "This is an ad-hoc signed build: update checks work, but new versions must be downloaded and installed manually from the releases page (in-app one-click update requires a signed build).",
+      "unsignedNotice": "This build can check for updates but can't install them in the app. When a new version is out, download it from the releases page and install it over this one.",
       "openDownloadCta": "Open download page"
     },
     "folder": {
@@ -2691,12 +2716,12 @@
       },
       "window": {
         "pastDays": {
-          "label": "Initial sync window (days)",
+          "label": "Days to sync the first time",
           "helper": "Only fetch the last N days; larger = slower first sync and more disk."
         },
         "maxMessages": {
           "label": "Per-folder cap (messages)",
-          "helper": "Guards against huge mailboxes; truncates oldest beyond the cap."
+          "helper": "Each folder syncs at most this many messages. The newest ones are kept."
         }
       },
       "picker": {
@@ -2733,26 +2758,26 @@
             "head": "Notify",
             "on": "Push new mail to Feishu",
             "off": "No Feishu push",
-            "headTip": "Notify: custom folders default to no push (FOLDER_NOTIFY_ENABLED is an allowlist)",
-            "globalOff": "The Feishu notification master switch is off — this column has no effect right now",
-            "notApplicable": "Built-in mailboxes ignore the per-folder switches: notification follows the global rules (priority + action type)"
+            "headTip": "Whether new mail is pushed to Feishu. Off by default for custom folders",
+            "globalOff": "Feishu notifications are turned off, so this column has no effect right now",
+            "notApplicable": "Built-in mailboxes can't be set separately. They follow the global notification rules (priority and action needed)"
           },
           "ai": {
             "head": "AI",
-            "on": "Run LLM triage",
-            "off": "Skip LLM (save cost, cut noise)",
-            "headTip": "AI triage: custom folders default to running it (FOLDER_LLM_DISABLED is a blocklist)",
-            "globalOff": "The AI triage master switch is off — this column has no effect right now",
-            "notApplicable": "Built-in mailboxes ignore the per-folder switches: AI triage is always on"
+            "on": "AI triage",
+            "off": "No AI triage (saves cost)",
+            "headTip": "Whether the AI triages new mail. On by default for custom folders",
+            "globalOff": "AI triage is turned off, so this column has no effect right now",
+            "notApplicable": "Built-in mailboxes can't be set separately. AI triage is always on"
           },
           "builtinTitle": "Built-in mailboxes",
           "builtinReadonly": "Read-only",
           "builtinHint": "Fixed order, cannot be removed, icons not customisable; listed here so you can see where custom folders follow them",
-          "builtinNote": "The switches show a dash rather than off: both backend gates check for standard mailboxes first and skip them outright, so built-in rows are not governed by the per-folder switches. Icons are read-only for the same reason and never reach folder_pref.",
+          "builtinNote": "Built-in mailboxes always follow the global notification and AI rules, so they show “—” instead of switches, and their icons can't be changed.",
           "builtinLockTip": "Built-in mailbox: fixed position, cannot be reordered or removed",
           "builtinIconTip": "Built-in mailbox icons are not customisable",
-          "archiveNote": "Archive belongs in this section when it is on the list: STANDARD_MAILBOXES deliberately excludes it, so both per-folder gates apply to it literally and it gets real switches rather than a dash.",
-          "defaultsHint": "Icon and both switches take effect immediately — no sync-service restart needed. A newly added folder starts at notify off · AI on, matching the backend gate defaults.",
+          "archiveNote": "Archive isn't a built-in mailbox, so you can set its notifications and AI triage separately.",
+          "defaultsHint": "Icons and both switches take effect right away, with no restart. New folders start with notifications off and AI triage on.",
           "saveFail": "Could not save folder settings"
         },
         "icon": {
@@ -2795,8 +2820,8 @@
         "errorTitle": "Failed to fetch folders",
         "emptyTitle": "No custom folders to sync",
         "emptyBody": "No folders beyond Inbox / Outbox were found in your mailbox. Create one in Outlook, then hit Refresh.",
-        "gatedTitle": "Requires the davmail backend",
-        "gatedBody": "Folder discovery, selection, and sync are only available on the davmail backend. Switch backends under Accounts to enable this section.",
+        "gatedTitle": "Requires connecting your mailbox with DavMail",
+        "gatedBody": "Choosing and syncing custom folders needs DavMail. Switch to DavMail under Accounts & Sync to use this section.",
         "manage": {
           "menuLabel": "Manage folder",
           "newChild": "New subfolder",
@@ -2813,7 +2838,7 @@
           "renameFail": "Rename failed",
           "deleteOk": "Deleted folder “{name}”",
           "deleteFail": "Delete failed",
-          "deleteRollback": "The Exchange operation failed; the local folder tree was rolled back to the server's real state.",
+          "deleteRollback": "The mail server didn't complete the deletion. The folder list is back to what's on the server.",
           "deleteTitle": "Delete folder “{name}”?",
           "deleteBodyWithCount": "This deletes the folder on Exchange and the {count} synced message copies stored locally. This cannot be undone.",
           "deleteBody": "This deletes the folder on Exchange and its synced message copies stored locally. This cannot be undone.",
@@ -2833,6 +2858,7 @@
     },
     "matters": {
       "title": "Matters",
+      "eyebrow": "MATTERS",
       "description": "Global settings for the Matters module. Per-matter follow-up rules and tags stay on the matter page.",
       "section": "Global configuration",
       "helper": "Both apply to every matter — there is exactly one of each.",
@@ -2844,7 +2870,7 @@
       },
       "agent": {
         "label": "Follow-up agent",
-        "helper": "Built in, one instance: task contract, tool face and web-search tier.",
+        "helper": "Built in, one for the whole app: how it follows up, which tools it can use, and whether it can search the web.",
         "open": "Open configuration"
       }
     }

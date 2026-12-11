@@ -502,8 +502,12 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                       >
                         <div className="flex flex-col gap-0.5 min-w-0">
                           <span className="text-meta text-ink-fg-2">{dateLabel}</span>
-                          <span className="text-micro text-ink-fg-3 font-mono truncate">
-                            {t('settings.standingDocs.updatedBy')}: {entry.changedBy}
+                          <span className="text-aux text-ink-fg-3 truncate">
+                            {t('settings.standingDocs.updatedBy', {
+                              name: t(`settings.standingDocs.changedBy.${entry.changedBy}`, {
+                                defaultValue: t('settings.standingDocs.changedBy.other')
+                              })
+                            })}
                           </span>
                         </div>
                         <button

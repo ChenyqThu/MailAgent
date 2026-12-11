@@ -20,6 +20,7 @@ import { Button } from '@shared/components/ui/button'
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 export function MattersTab(): React.ReactElement {
   const { t } = useTranslation()
@@ -40,8 +41,8 @@ export function MattersTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow="MATTERS"
-        title={t('settings.matters.title')}
+        eyebrow={t('settings.matters.eyebrow')}
+        title={t(settingsTabLabelKey('matters'))}
         description={t('settings.matters.description')}
       />
 

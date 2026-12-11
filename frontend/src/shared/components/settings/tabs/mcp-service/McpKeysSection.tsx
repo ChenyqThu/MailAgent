@@ -9,9 +9,10 @@ import type { McpApiKey, McpKeyWithPlaintext } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 
 import { Row } from '../../parts/Row'
 import { Section } from '../../parts/Section'
@@ -71,7 +72,7 @@ export function KeysSection({
       setConfirmTarget(null)
       onRevealed(result)
     } catch (err) {
-      toastError(t('settings.mcp.keys.rotateFailed'), errorMessage(err))
+      toastFailure({ title: t('settings.mcp.keys.rotateFailed'), error: err, t })
     } finally {
       setBusyId(null)
     }
@@ -85,7 +86,7 @@ export function KeysSection({
       setConfirmTarget(null)
       toastSuccess(t('settings.mcp.keys.revoked', { label: key.label }))
     } catch (err) {
-      toastError(t('settings.mcp.keys.revokeFailed'), errorMessage(err))
+      toastFailure({ title: t('settings.mcp.keys.revokeFailed'), error: err, t })
     } finally {
       setBusyId(null)
     }
@@ -106,7 +107,7 @@ export function KeysSection({
       {keysQuery.isError ? (
         <Row
           label={t('settings.mcp.loadFailed')}
-          helper={<span className="text-fail">{errorMessage(keysQuery.error)}</span>}
+          helper={<span className="text-fail">{describeError(keysQuery.error, t).message}</span>}
         >
           <Button size="sm" variant="outline" onClick={() => void keysQuery.refetch()}>
             {t('settings.mcp.retry')}

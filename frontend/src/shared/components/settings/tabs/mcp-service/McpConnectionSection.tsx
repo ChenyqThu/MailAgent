@@ -11,11 +11,13 @@ import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collap
 import { Input } from '@shared/components/ui/input'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch } from '@shared/state/env'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
+import { envErrorDetail, settleEnvWrite } from '../../parts/envWrite'
 import { Row } from '../../parts/Row'
 import { Section } from '../../parts/Section'
 import {
@@ -114,18 +116,19 @@ export function ConnectionSection({
     if (invalid) return
     setSaving(true)
     try {
-      const result = await applyEnvPatch({ [PUBLIC_URL_ENV_KEY]: trimmed === '' ? null : trimmed })
-      if (result.ok) {
-        toastSuccess(t('settings.mcp.publicUrl.saved'))
-        void queryClient.invalidateQueries({ queryKey: qk.mcpService.status() })
-      } else {
-        toastError(
-          t('settings.mcp.publicUrl.saveFailed'),
-          `${result.error.code}: ${result.error.message}`
-        )
-      }
-    } catch (err) {
-      toastError(t('settings.mcp.publicUrl.saveFailed'), errorMessage(err))
+      settleEnvWrite(
+        await applyEnvPatch({ [PUBLIC_URL_ENV_KEY]: trimmed === '' ? null : trimmed }),
+        { hotReload: true }
+      )
+      toastSuccess(t('settings.mcp.publicUrl.saved'))
+      void queryClient.invalidateQueries({ queryKey: qk.mcpService.status() })
+    } catch (error) {
+      toastFailure({
+        title: t('settings.mcp.publicUrl.saveFailed'),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     } finally {
       setSaving(false)
     }
@@ -137,7 +140,7 @@ export function ConnectionSection({
     try {
       onProbe({ url: trimmed, outcome: await api.mcpService.probe(trimmed) })
     } catch (err) {
-      onProbe({ url: trimmed, outcome: { error: errorMessage(err) } })
+      onProbe({ url: trimmed, outcome: { error: describeError(err, t).message } })
     } finally {
       setProbing(false)
     }

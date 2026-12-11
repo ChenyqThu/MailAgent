@@ -10,10 +10,13 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, RefreshCw } from 'lucide-react'
 
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { redactSecrets } from '@shared/lib/redactSecrets'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
@@ -27,6 +30,7 @@ import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { PathPicker } from '../parts/PathPicker'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 function StatusChip({
   status
@@ -70,10 +74,12 @@ function StatusChip({
     }
   }
   const entry = map[status.state]
+  const sizeClass = useCjkMonoSwap('text-meta font-mono')
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-meta font-mono',
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full',
+        sizeClass,
         entry.chipClass
       )}
     >
@@ -95,7 +101,7 @@ export function RealtimeStorageTab(): React.ReactElement {
       await api.events.reconnect()
       toastSuccess(t('settings.realtime.reconnectRequested'))
     } catch (err) {
-      toastError(t('settings.realtime.reconnectFailed'), errorMessage(err))
+      toastFailure({ title: t('settings.realtime.reconnectFailed'), error: err, t })
     } finally {
       // Small grace period so the spinner is visible even when the IPC is
       // near-instant — the renderer shouldn't blink the button state.
@@ -108,11 +114,9 @@ export function RealtimeStorageTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.realtime.page.eyebrow', { defaultValue: 'REALTIME & STORAGE' })}
-        title={t('settings.realtime.page.title', { defaultValue: '实时与存储' })}
-        description={t('settings.realtime.page.intro', {
-          defaultValue: 'SSE 事件总线、Redis 队列与附件 / SQLite 本地存储路径。'
-        })}
+        eyebrow={t('settings.realtime.page.eyebrow')}
+        title={t(settingsTabLabelKey('realtime'))}
+        description={t('settings.realtime.page.intro')}
       />
       <Section title={t('settings.realtime.sse.title')} helper={t('settings.realtime.sse.helper')}>
         <Row label={t('settings.realtime.label')} helper={t('settings.realtime.hint')}>
@@ -139,14 +143,7 @@ export function RealtimeStorageTab(): React.ReactElement {
               </button>
             )}
             {status.lastError ? (
-              <span
-                className="text-meta font-mono text-ink-fg-3 break-all"
-                title={status.lastError}
-              >
-                {status.lastError.length > 60
-                  ? status.lastError.slice(0, 60) + '…'
-                  : status.lastError}
-              </span>
+              <CopyDetailsButton details={redactSecrets(status.lastError)} />
             ) : null}
           </div>
         </Row>
@@ -197,7 +194,7 @@ export function RealtimeStorageTab(): React.ReactElement {
       </div>
 
       {/* 资料库（design §1.5 / §8.2 / §9.1）：库占用 · 重扫 · 挂载列表 · 语义检索。
-       *  落在「实时与存储」而不是自己一个 tab —— `SETTINGS_TABS` 是导航侧的枚举单源，
+       *  落在「存储与远程」而不是自己一个 tab —— `SETTINGS_TABS` 是导航侧的枚举单源，
        *  多一个 tab 要连带 `settings.tabs.library` 文案与导航面一起改，那是另一条 lane 的文件。 */}
       <LibrarySection />
 
@@ -220,31 +217,20 @@ function KeepAliveSection(): React.ReactElement {
     return raw === 'true' || raw === '1'
   })
   return (
-    <Section
-      title={t('settings.keepAlive.title', { defaultValue: '防休眠保活' })}
-      helper={t('settings.keepAlive.helper', {
-        defaultValue:
-          '同步依赖这台 Mac 保持运行；合盖或休眠期间不会同步新邮件。仅在邮件源为 Mail.app 时有意义——DavMail 模式下后端会自动忽略此设置（无需保持前台会话）。'
-      })}
-    >
+    <Section title={t('settings.keepAlive.title')} helper={t('settings.keepAlive.helper')}>
       <EnvField
         envKey="KEEP_ALIVE_ENABLED"
         control="toggle"
-        label={t('settings.keepAlive.enabled.label', { defaultValue: '阻止 Mac 自动休眠' })}
-        helper={t('settings.keepAlive.enabled.helper', {
-          defaultValue:
-            '开启后同步服务运行期间阻止系统休眠，保证邮件持续同步。默认关闭（遵循系统节能设置）。'
-        })}
+        label={t('settings.keepAlive.enabled.label')}
+        helper={t('settings.keepAlive.enabled.helper')}
       />
       <EnvField
         envKey="KEEP_ALIVE_DIM"
         control="toggle"
         defaultOn
         disabled={!keepAliveOn}
-        label={t('settings.keepAlive.dim.label', { defaultValue: '保活时调暗屏幕' })}
-        helper={t('settings.keepAlive.dim.helper', {
-          defaultValue: '阻止休眠的同时把屏幕亮度调低省电。默认开启；仅在上方保活开启时生效。'
-        })}
+        label={t('settings.keepAlive.dim.label')}
+        helper={t('settings.keepAlive.dim.helper')}
       />
     </Section>
   )
@@ -271,19 +257,17 @@ function AdvancedSubsection(): React.ReactElement {
   }, [api])
 
   return (
-    <Section title={t('settings.advanced.title', { defaultValue: '高级' })}>
+    <Section title={t('settings.advanced.title')}>
       <AdvancedDisclosure
-        label={t('settings.advanced.toggle', { defaultValue: '展开高级设置' })}
-        helper={t('settings.advanced.helper', {
-          defaultValue: '内部参数与只读路径; 改之前请确认你知道在做什么.'
-        })}
+        label={t('settings.advanced.toggle')}
+        helper={t('settings.advanced.helper')}
       >
         <div id={SETTINGS_ANCHORS.logLevel} className={AI_TAB_ANCHOR_SCROLL_MT}>
           <EnvField
             envKey="LOG_LEVEL"
             control="select"
-            label={t('settings.advanced.logLevel.label', { defaultValue: '日志级别' })}
-            helper={t('settings.advanced.logLevel.helper', { defaultValue: '应用与 CLI 日志' })}
+            label={t('settings.advanced.logLevel.label')}
+            helper={t('settings.advanced.logLevel.helper')}
             options={[
               { value: 'DEBUG', label: 'DEBUG' },
               { value: 'INFO', label: 'INFO' },
@@ -295,80 +279,60 @@ function AdvancedSubsection(): React.ReactElement {
         <EnvField
           envKey="MAILAGENT_OUTBOX_POLL_INTERVAL_SEC"
           control="number"
-          label={t('settings.advanced.outbox.poll.label', { defaultValue: 'FanoutWorker 轮询' })}
-          helper={t('settings.advanced.outbox.poll.helper', { defaultValue: '秒' })}
+          label={t('settings.advanced.outbox.poll.label')}
+          helper={t('settings.advanced.outbox.poll.helper')}
           min={1}
           max={60}
         />
         <EnvField
           envKey="MAILAGENT_OUTBOX_MAX_ATTEMPTS"
           control="number"
-          label={t('settings.advanced.outbox.attempts.label', { defaultValue: 'Outbox 重试上限' })}
-          helper={t('settings.advanced.outbox.attempts.helper', {
-            defaultValue: '失败后进死信前重试次数'
-          })}
+          label={t('settings.advanced.outbox.attempts.label')}
+          helper={t('settings.advanced.outbox.attempts.helper')}
           min={1}
           max={20}
         />
         <EnvField
           envKey="MAILAGENT_OUTBOX_CONCURRENCY"
           control="number"
-          label={t('settings.advanced.outbox.concurrency.label', {
-            defaultValue: 'Outbox 并发'
-          })}
-          helper={t('settings.advanced.outbox.concurrency.helper', {
-            defaultValue: 'fanout 同时最多多少'
-          })}
+          label={t('settings.advanced.outbox.concurrency.label')}
+          helper={t('settings.advanced.outbox.concurrency.helper')}
           min={1}
           max={10}
         />
         <EnvField
           envKey="STATS_REPORT_INTERVAL"
           control="number"
-          label={t('settings.advanced.stats.interval.label', { defaultValue: '看板上报间隔' })}
-          helper={t('settings.advanced.stats.interval.helper', { defaultValue: '秒' })}
+          label={t('settings.advanced.stats.interval.label')}
+          helper={t('settings.advanced.stats.interval.helper')}
           min={10}
           max={3600}
         />
         <EnvField
           envKey="SSE_LOCAL_HOST"
           control="readonly"
-          label={t('settings.advanced.sse.host.label', { defaultValue: 'SSE 本机 host' })}
-          helper={t('settings.advanced.sse.host.helper', {
-            defaultValue: '渲染层硬绑 127.0.0.1, 修改会导致前端连不上'
-          })}
+          label={t('settings.advanced.sse.host.label')}
+          helper={t('settings.advanced.sse.host.helper')}
         />
         <EnvField
           envKey="SSE_LOCAL_PORT"
           control="readonly"
-          label={t('settings.advanced.sse.port.label', { defaultValue: 'SSE 本机端口' })}
-          helper={t('settings.advanced.sse.port.helper', {
-            defaultValue: '渲染层硬绑 9200, 修改会导致前端连不上'
-          })}
+          label={t('settings.advanced.sse.port.label')}
+          helper={t('settings.advanced.sse.port.helper')}
         />
         <PathPicker
           settingsKey="dbPath"
-          label={t('settings.advanced.dbPath.label', { defaultValue: 'SQLite 路径' })}
-          helper={t('settings.advanced.dbPath.helper', {
-            defaultValue: '默认 ~/Documents/MailAgent/data/sync_store.db'
-          })}
-          pickerTitle={
-            t('settings.advanced.dbPath.pickerTitle', { defaultValue: '选择 SQLite 目录' }) ??
-            undefined
-          }
+          label={t('settings.advanced.dbPath.label')}
+          helper={t('settings.advanced.dbPath.helper')}
+          pickerTitle={t('settings.advanced.dbPath.pickerTitle')}
           currentPath={settings?.dbPath ?? null}
           onPersisted={(next) => setSettings((cur) => (cur ? { ...cur, dbPath: next } : cur))}
         />
         <PathPicker
           settingsKey="attachmentDir"
-          label={t('settings.advanced.attachmentDir.label', { defaultValue: '附件目录' })}
-          helper={t('settings.advanced.attachmentDir.helper', {
-            defaultValue: '默认 ~/Documents/MailAgent/data/attachments'
-          })}
-          pickerTitle={
-            t('settings.advanced.attachmentDir.pickerTitle', { defaultValue: '选择附件目录' }) ??
-            undefined
-          }
+          label={t('settings.advanced.attachmentDir.label')}
+          helper={t('settings.advanced.attachmentDir.helper')}
+          pickerTitle={t('settings.advanced.attachmentDir.pickerTitle')}
           currentPath={settings?.attachmentDir ?? null}
           onPersisted={(next) =>
             setSettings((cur) => (cur ? { ...cur, attachmentDir: next } : cur))

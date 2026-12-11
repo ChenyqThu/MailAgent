@@ -90,6 +90,34 @@ describe('本机 API 服务开关', () => {
 })
 
 describe('状态提示', () => {
+  // services.status() 说的是邮件同步服务（上面的桩一直回 online），这里要看 API 服务自己。
+  const statusRow = (): HTMLElement =>
+    screen.getByText('显示本机 API 服务是否在运行。').closest('.flex.items-center') as HTMLElement
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('状态看的是本机 API 服务自己：连不上是已停止，刷新后能连上就是运行中', async () => {
+    const probe = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', probe)
+    renderTab()
+    await waitFor(() => expect(statusRow().textContent).toContain('已停止'))
+    probe.mockResolvedValue(new Response('{}'))
+    fireEvent.click(screen.getByRole('button', { name: '刷新状态' }))
+    await waitFor(() => expect(statusRow().textContent).toContain('运行中'))
+    expect(String(probe.mock.calls[0][0])).toMatch(/\/api\/health$/)
+  })
+
+  test('服务有应答但报错时显示异常', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })))
+    renderTab()
+    await waitFor(() => expect(statusRow().textContent).toContain('异常'))
+  })
+
+  test('接在「存储与远程」下面，不再有第二个 h1', () => {
+    renderTab()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.getByRole('heading', { level: 2, name: '远程访问' })).toBeTruthy()
+  })
+
   test('没填 Audience 只是没配外网访问，不当成告警', () => {
     renderTab()
     const label = screen.getByText('未配置外网访问')
@@ -100,7 +128,7 @@ describe('状态提示', () => {
   test('改端口：不进重启横幅，提示重新打开 App', async () => {
     renderTab()
     expect(screen.queryByText('重新打开 App 后生效')).toBeNull()
-    const port = screen.getByLabelText('本地 API 端口')
+    const port = screen.getByLabelText('本机 API 端口')
     fireEvent.change(port, { target: { value: '8300' } })
     fireEvent.blur(port)
     expect(await screen.findByText('重新打开 App 后生效')).toBeTruthy()

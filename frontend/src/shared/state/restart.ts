@@ -9,16 +9,15 @@
 // 编号存进 localStorage：macOS 上关掉主窗口时后台服务还在跑，重新开窗口要接着提醒；退出 App 时
 // 后台服务一起停，下次启动就是新配置，编号对不上的丢掉。
 //
-// changedKeys 用 Set 去重 — 用户连续改 3 个字段, banner 显示 "需要重启
-// 才生效: MAIL_INBOX_NAME, RADAR_POLL_INTERVAL, FEISHU_NOTIFY_ENABLED" 而不
-// 是 "MAIL_INBOX_NAME, MAIL_INBOX_NAME, RADAR_POLL_INTERVAL".
+// changedKeys 存 env 键名并去重；横幅显示的设置名称由 envKeyLabels.ts 按键名取。
 
 import type { TFunction } from 'i18next'
 import { create } from 'zustand'
 
 import type { MailApi, ServiceRestartResult } from '@shared/api/types'
 import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
 
 const STATUS_PROBE_DELAY_MS = 1500
 const STATUS_PROBE_TIMEOUT_MS = 5000
@@ -168,7 +167,7 @@ function isUnmanaged(result: ServiceRestartResult): boolean {
 /**
  * 重启后台服务、确认恢复运行，并用提示报告结果。所有重启入口都走这里。
  * 默认 mail-sync 和 serve-api 都重启，成功后清空待生效的改动；只传 serve-api 时不动其余改动。
- * 返回是否成功；已经在重启时直接返回 false。
+ * 返回是否成功；已经在重启时直接返回 false。重启发出后等不到状态也返回 true，但改动仍算待生效。
  */
 export async function restartBackendServices(
   api: Pick<MailApi, 'services'>,
@@ -186,21 +185,22 @@ export async function restartBackendServices(
       if (result.ok || (service === 'serve-api' && services.length > 1 && isUnmanaged(result))) {
         continue
       }
-      const message = result.error?.message ?? result.stderr ?? 'unknown'
-      setRestartError(message)
+      setRestartError(result.error?.message ?? result.stderr ?? 'unknown')
       if (result.error?.code === 'E_PM2_NOT_FOUND') {
         toastError(
-          t('settings.restart.pm2NotFound', { defaultValue: 'pm2 未找到' }),
-          result.error.fallbackCommand ??
-            t('settings.restart.pm2NotFoundHint', {
-              defaultValue: '请在终端运行: pm2 restart mail-sync'
-            })
+          t('settings.restart.pm2NotFound'),
+          t('settings.restart.pm2NotFoundHint', {
+            command: result.error.fallbackCommand ?? `pm2 restart ${service}`
+          })
         )
       } else {
-        toastError(
-          t(service === 'serve-api' ? 'settings.restart.apiFailed' : 'settings.restart.failed'),
-          message.length > 200 ? message.slice(0, 200) + '…' : message
-        )
+        toastFailure({
+          title: t(
+            service === 'serve-api' ? 'settings.restart.apiFailed' : 'settings.restart.failed'
+          ),
+          error: { ...result.error, hint: result.stderr || undefined },
+          t
+        })
       }
       return false
     }
@@ -213,7 +213,7 @@ export async function restartBackendServices(
     })
     if (!services.includes('mail-sync')) {
       // services.status() 不报告 serve-api，没法再确认一次。
-      toastSuccess(t('settings.restart.success', { defaultValue: '服务已重启' }))
+      toastSuccess(t('settings.restart.success'))
       settleServeApiKeys()
       return true
     }
@@ -224,38 +224,26 @@ export async function restartBackendServices(
       })
     ])
     if (statusList === null) {
-      // status probe didn't return — surface a softer warning and still
-      // clear the restart-required flag (the restart itself succeeded
-      // exit=0, the probe just couldn't confirm).
-      toastSuccess(
-        t('settings.restart.success', { defaultValue: '重启已触发' }),
-        t('settings.restart.statusProbeSlow', {
-          defaultValue: '服务状态确认超时, 请稍后在状态栏复核'
-        })
-      )
-      settleAll()
+      // 重启命令本身成功了，只是没确认恢复：改动留着，需要时可以再点一次。
+      toastInfo(t('settings.restart.statusProbeSlow'), t('settings.restart.statusProbeSlowHint'))
       return true
     }
     const mailSync = statusList.find((s) => s.name === 'mail-sync')
     if (mailSync?.state === 'online') {
-      toastSuccess(t('settings.restart.success', { defaultValue: '服务已重启' }))
+      toastSuccess(t('settings.restart.success'))
       settleAll()
       return true
     }
-    const stateLabel = mailSync?.state ?? 'unknown'
+    const state = mailSync?.state ?? 'unknown'
     toastError(
-      t('settings.restart.failed', { defaultValue: '重启验证失败' }),
-      t('settings.restart.notOnline', {
-        defaultValue: `mail-sync 当前状态: ${stateLabel}`,
-        state: stateLabel
-      })
+      t('settings.restart.failed'),
+      t('settings.restart.notOnline', { state: t(`settings.remote.status.${state}`) })
     )
-    setRestartError(`state=${stateLabel}`)
+    setRestartError(`state=${state}`)
     return false
   } catch (err) {
-    const message = errorMessage(err)
-    toastError(t('settings.restart.failed', { defaultValue: '重启失败' }), message)
-    setRestartError(message)
+    toastFailure({ title: t('settings.restart.failed'), error: err, t })
+    setRestartError(errorMessage(err))
     return false
   } finally {
     setRestarting(false)

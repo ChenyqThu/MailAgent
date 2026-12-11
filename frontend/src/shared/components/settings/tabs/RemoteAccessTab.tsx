@@ -19,12 +19,11 @@ import { useEnvStore } from '@shared/state/env'
 import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { cn } from '@shared/lib/cn'
-import type { ServiceStatus } from '@shared/api/types'
 
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
@@ -50,6 +49,22 @@ function isToggleOn(value: string): boolean {
 }
 
 type ProbeState = 'idle' | 'loading' | 'online' | 'stopped' | 'errored' | 'unknown'
+
+const PROBE_TIMEOUT_MS = 3_000
+const PROBE_RETRY_MS = 1_500
+const RESTART_GRACE_MS = 20_000
+
+/** 直接问本机 API 服务自己；services.status() 只报告邮件同步服务。 */
+async function probeLocalApi(): Promise<ProbeState> {
+  try {
+    const res = await fetch(`${resolveApiBaseUrl()}/health`, {
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)
+    })
+    return res.ok ? 'online' : 'errored'
+  } catch (err) {
+    return err instanceof DOMException && err.name === 'TimeoutError' ? 'unknown' : 'stopped'
+  }
+}
 
 function StatusChip({ state }: { state: ProbeState }): React.ReactElement {
   const { t } = useTranslation()
@@ -86,10 +101,12 @@ function StatusChip({ state }: { state: ProbeState }): React.ReactElement {
     }
   }
   const entry = map[state]
+  const sizeClass = useCjkMonoSwap('text-meta font-mono')
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-meta font-mono',
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full',
+        sizeClass,
         entry.chipClass
       )}
     >
@@ -101,6 +118,7 @@ function StatusChip({ state }: { state: ProbeState }): React.ReactElement {
 
 export function RemoteAccessTab(): React.ReactElement {
   const { t } = useTranslation()
+  const tagClass = useCjkMonoSwap('text-meta font-mono')
   const api = useMailApi()
 
   const enabledRaw = useEnvValue('MAILAGENT_REMOTE_ACCESS_ENABLED')
@@ -114,51 +132,47 @@ export function RemoteAccessTab(): React.ReactElement {
   // CF/port/email 仅在远程访问开启时可编辑。
   const subFieldsDisabled = !remoteEnabled
 
-  // serve-api 专属 status/health probe IPC 暂未由 lifecycle agent 提供;
-  // TODO(lifecycle): 替换成 'backend:serviceState'('serve-api') + probeApiHealth。
-  // 在此之前用 services.status() 的 mail-sync 状态作近似 (后端进程整体是否在线)。
-  const [probe, setProbe] = React.useState<ProbeState>('idle')
   const restarting = useRestartStore((s) => s.restarting)
+  const lastRestartAt = useRestartStore((s) => s.lastRestartAt)
   const [confirmOff, setConfirmOff] = React.useState<(() => void) | null>(null)
 
-  // User-triggered refresh (refresh button + post-restart): flip to loading
-  // immediately (event-handler setState is allowed) then write the probe result.
-  // `api` is a cheap stable singleton (makeMailApi()) so depping on it is safe.
-  const refreshStatus = React.useCallback(async (): Promise<void> => {
-    setProbe('loading')
-    try {
-      const list = await api.services.status()
-      const mailSync = list.find((s: ServiceStatus) => s.name === 'mail-sync')
-      setProbe(mailSync?.state ?? 'unknown')
-    } catch {
-      // HttpApi V2 stub on web build, or pm2 absent — fall back to unknown
-      // rather than surfacing a scary error; the runbook hint covers it.
-      setProbe('unknown')
-    }
-  }, [api])
+  // 结果记着它是哪次重启之后测的；又重启过，旧结果就不算数。
+  const [probed, setProbed] = React.useState<{
+    state: ProbeState
+    restartedAt: number | null
+  } | null>(null)
+  const probe: ProbeState =
+    restarting || probed === null || probed.restartedAt !== lastRestartAt ? 'loading' : probed.state
 
-  // Mount probe — inline promise chain (mirrors RealtimeStorageTab's settings
-  // fetch): the setProbe write lands in a `.then`/`.catch` callback, not in the
-  // effect body, and the `cancelled` flag drops a stale write after unmount.
+  async function refreshStatus(): Promise<void> {
+    setProbed(null)
+    setProbed({ state: await probeLocalApi(), restartedAt: lastRestartAt })
+  }
+
   React.useEffect(() => {
+    if (restarting) return
     let cancelled = false
-    void api.services
-      .status()
-      .then((list) => {
-        if (cancelled) return
-        const mailSync = list.find((s: ServiceStatus) => s.name === 'mail-sync')
-        setProbe(mailSync?.state ?? 'unknown')
-      })
-      .catch(() => {
-        if (!cancelled) setProbe('unknown')
-      })
+    let timer: number | undefined
+    // 重启命令返回后，服务还要几秒才开始应答。
+    const retryUntil = (lastRestartAt ?? 0) + RESTART_GRACE_MS
+    const run = async (): Promise<void> => {
+      const state = await probeLocalApi()
+      if (cancelled) return
+      if (state !== 'online' && Date.now() < retryUntil) {
+        timer = window.setTimeout(() => void run(), PROBE_RETRY_MS)
+        return
+      }
+      setProbed({ state, restartedAt: lastRestartAt })
+    }
+    void run()
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
-  }, [api])
+  }, [restarting, lastRestartAt])
 
   async function handleRestart(): Promise<void> {
-    if (await restartBackendServices(api, t, ['serve-api'])) await refreshStatus()
+    await restartBackendServices(api, t, ['serve-api'])
   }
 
   // 访问 URL 展示: public 隧道 hostname 是用户自管的 cloudflared tunnel, 非 app
@@ -188,16 +202,15 @@ export function RemoteAccessTab(): React.ReactElement {
 
   return (
     <>
-      <PageHeader
-        eyebrow={t('settings.remote.page.eyebrow', { defaultValue: 'REMOTE ACCESS' })}
-        title={t('settings.remote.page.title', { defaultValue: '远程访问' })}
-        description={t('settings.remote.page.intro')}
-      />
+      {/* 接在「存储与远程」页下面，那一页已经有 h1。 */}
+      <header className="mb-[var(--settings-block-gap,1.75rem)]">
+        <h2 className="text-subj font-semibold tracking-tight text-ink-fg">
+          {t('settings.remote.page.title')}
+        </h2>
+        <p className="text-aux text-ink-fg-1 mt-1.5">{t('settings.remote.page.intro')}</p>
+      </header>
 
-      <Section
-        title={t('settings.remote.gate.title', { defaultValue: '远程访问' })}
-        helper={t('settings.remote.gate.helper')}
-      >
+      <Section title={t('settings.remote.gate.title')} helper={t('settings.remote.gate.helper')}>
         <EnvField
           envKey="MAILAGENT_REMOTE_ACCESS_ENABLED"
           control="toggle"
@@ -211,48 +224,33 @@ export function RemoteAccessTab(): React.ReactElement {
         />
       </Section>
 
-      <Section
-        title={t('settings.remote.cf.title', { defaultValue: 'Cloudflare Access' })}
-        helper={t('settings.remote.cf.helper')}
-      >
+      <Section title={t('settings.remote.cf.title')} helper={t('settings.remote.cf.helper')}>
         <EnvField
           envKey="CF_AUDIENCE"
           control="text"
           disabled={subFieldsDisabled}
-          label={t('settings.remote.audience.label', {
-            defaultValue: 'Application Audience Tag'
-          })}
-          helper={t('settings.remote.audience.helper', {
-            defaultValue:
-              'Cloudflare Zero Trust → Access → 你的应用 → Overview 的 Audience (AUD) 标签'
-          })}
+          label={t('settings.remote.audience.label')}
+          helper={t('settings.remote.audience.helper')}
           placeholder={t('settings.remote.audience.placeholder')}
         />
         <EnvField
           envKey="CF_TEAM_DOMAIN"
           control="text"
           disabled={subFieldsDisabled}
-          label={t('settings.remote.teamDomain.label', { defaultValue: '团队域名' })}
-          helper={t('settings.remote.teamDomain.helper', {
-            defaultValue: 'xxx.cloudflareaccess.com — 用于拉取 JWKS 公钥验签'
-          })}
+          label={t('settings.remote.teamDomain.label')}
+          helper={t('settings.remote.teamDomain.helper')}
           placeholder="your-team.cloudflareaccess.com"
         />
       </Section>
 
-      <Section
-        title={t('settings.remote.api.title', { defaultValue: '本地 API' })}
-        helper={t('settings.remote.api.helper', {
-          defaultValue: '端口与放行邮箱。cloudflared 隧道应指向此回环端口。'
-        })}
-      >
+      <Section title={t('settings.remote.api.title')} helper={t('settings.remote.api.helper')}>
         <EnvField
           envKey="MAILAGENT_API_PORT"
           control="number"
           disabled={subFieldsDisabled}
           format="port"
           hotReload
-          label={t('settings.remote.port.label', { defaultValue: '本地 API 端口' })}
+          label={t('settings.remote.port.label')}
           helper={
             <>
               {t('settings.remote.port.helper')}
@@ -267,16 +265,14 @@ export function RemoteAccessTab(): React.ReactElement {
           envKey="MAILAGENT_API_ALLOWED_EMAIL"
           control="text"
           disabled={subFieldsDisabled}
-          label={t('settings.remote.allowedEmail.label', { defaultValue: '允许访问的邮箱' })}
-          helper={t('settings.remote.allowedEmail.helper', {
-            defaultValue: '只有该邮箱通过 Cloudflare Access 才放行；留空则回退为 USER_EMAIL。'
-          })}
+          label={t('settings.remote.allowedEmail.label')}
+          helper={t('settings.remote.allowedEmail.helper')}
           placeholder={userEmail.trim() || 'you@example.com'}
         />
       </Section>
 
       <Section
-        title={t('settings.remote.statusSection.title', { defaultValue: '状态与访问' })}
+        title={t('settings.remote.statusSection.title')}
         helper={t('settings.remote.statusSection.helper')}
       >
         {remoteEnabled && !cfAudience.trim() ? (
@@ -291,12 +287,13 @@ export function RemoteAccessTab(): React.ReactElement {
         {/* 进程状态 + 重启 */}
         <Row label={t('settings.remote.status.label')} helper={t('settings.remote.status.hint')}>
           <div className="flex items-center gap-2 flex-wrap">
-            <StatusChip state={remoteEnabled ? probe : 'idle'} />
+            {/* 关掉开关、还没重启时，服务仍在运行。 */}
+            <StatusChip state={remoteEnabled || probe === 'online' ? probe : 'idle'} />
             <button
               type="button"
               onClick={() => void refreshStatus()}
               disabled={probe === 'loading'}
-              aria-label={t('settings.remote.status.refresh', { defaultValue: '刷新状态' })}
+              aria-label={t('settings.remote.status.refresh')}
               className={cn(
                 'inline-flex h-7 w-7 items-center justify-center rounded-md',
                 'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
@@ -310,10 +307,7 @@ export function RemoteAccessTab(): React.ReactElement {
         </Row>
 
         {/* 重启 serve-api */}
-        <Row
-          label={t('settings.remote.restart.label', { defaultValue: '应用配置' })}
-          helper={t('settings.remote.restart.hint')}
-        >
+        <Row label={t('settings.remote.restart.label')} helper={t('settings.remote.restart.hint')}>
           <button
             type="button"
             onClick={() => void handleRestart()}
@@ -330,18 +324,14 @@ export function RemoteAccessTab(): React.ReactElement {
             ) : (
               <RefreshCw className="size-3.5" />
             )}
-            {restarting
-              ? t('settings.remote.restart.busy', { defaultValue: '重启中…' })
-              : t('settings.remote.restart.cta')}
+            {restarting ? t('settings.remote.restart.busy') : t('settings.remote.restart.cta')}
           </button>
         </Row>
 
         {/* 本地访问地址 */}
         <Row
-          label={t('settings.remote.url.localLabel', { defaultValue: '本地地址' })}
-          helper={t('settings.remote.url.localHint', {
-            defaultValue: '在本机浏览器直接打开（不经 Cloudflare）'
-          })}
+          label={t('settings.remote.url.localLabel')}
+          helper={t('settings.remote.url.localHint')}
         >
           <UrlPill
             url={localUrl}
@@ -354,10 +344,8 @@ export function RemoteAccessTab(): React.ReactElement {
         {/* Cloudflare 团队域名 dashboard */}
         {teamDomainUrl ? (
           <Row
-            label={t('settings.remote.url.teamLabel', { defaultValue: 'Cloudflare 团队域名' })}
-            helper={t('settings.remote.url.teamHint', {
-              defaultValue: '打开 Zero Trust 应用列表确认 Access 策略'
-            })}
+            label={t('settings.remote.url.teamLabel')}
+            helper={t('settings.remote.url.teamHint')}
           >
             <UrlPill
               url={teamDomainUrl}
@@ -370,16 +358,14 @@ export function RemoteAccessTab(): React.ReactElement {
 
         {/* 放行邮箱回显 */}
         <Row
-          label={t('settings.remote.url.emailLabel', { defaultValue: '当前放行邮箱' })}
-          helper={t('settings.remote.url.emailHint', {
-            defaultValue: '通过 Cloudflare Access 鉴权的允许邮箱'
-          })}
+          label={t('settings.remote.url.emailLabel')}
+          helper={t('settings.remote.url.emailHint')}
         >
           <span className="text-aux font-mono text-ink-fg-1 break-all">
             {effectiveEmail || <span className="text-ink-fg-3">—</span>}
             {!allowedEmail.trim() && userEmail.trim() ? (
               <span className="ml-1 text-meta text-ink-fg-3">
-                {t('settings.remote.url.emailFallback', { defaultValue: '(默认 USER_EMAIL)' })}
+                {t('settings.remote.url.emailFallback')}
               </span>
             ) : null}
           </span>
@@ -390,17 +376,12 @@ export function RemoteAccessTab(): React.ReactElement {
           label={
             <span className="inline-flex items-center gap-1.5">
               <Globe className="size-3.5 text-ink-fg-2" />
-              {t('settings.remote.runbook.label', { defaultValue: '公网访问 (隧道)' })}
+              {t('settings.remote.runbook.label')}
             </span>
           }
-          helper={t('settings.remote.runbook.hint', {
-            defaultValue:
-              '公网 URL 形如 https://你的域名/app，由你自管的 cloudflared 隧道把 hostname 指向上面的本地端口。cloudflared 需你自行用 pm2 / launchd 托管，不在本应用生命周期内。'
-          })}
+          helper={t('settings.remote.runbook.hint')}
         >
-          <span className="text-meta font-mono text-ink-fg-3">
-            {t('settings.remote.runbook.tag', { defaultValue: '自管' })}
-          </span>
+          <span className={cn(tagClass, 'text-ink-fg-3')}>{t('settings.remote.runbook.tag')}</span>
         </Row>
       </Section>
       <ConfirmDialog
@@ -448,7 +429,7 @@ function UrlPill({
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={t('settings.remote.url.open', { defaultValue: '在浏览器打开' })}
+        aria-label={t('settings.remote.url.open')}
         className={cn(
           'shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md',
           'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
@@ -460,7 +441,7 @@ function UrlPill({
       <button
         type="button"
         onClick={onCopy}
-        aria-label={t('settings.remote.url.copy', { defaultValue: '复制' })}
+        aria-label={t('settings.remote.url.copy')}
         className={cn(
           'shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md',
           'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',

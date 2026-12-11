@@ -12,7 +12,7 @@
     },
     "skills": {
       "title": "技能",
-      "desc": "Custom AI 可使用的能力。关闭某个技能后，它的工具与提示词指引都不会注入下一次对话。",
+      "desc": "AI 可以使用的技能。关闭后，从下一次对话起 AI 不再使用它的工具和指引。",
       "enabled": "已启用",
       "unavailable": "不可用：{reason}",
       "toolCount": "{n} 个 API 工具",
@@ -20,10 +20,10 @@
       "toggleAria": "启用或停用技能「{name}」",
       "loadError": "技能列表没加载出来，可能是后台服务还在启动。",
       "loading": "正在加载技能…",
-      "calendarChatNote": "此开关只管对外 Skill 接口与能力声明；聊天中的日历工具由「系统能力」区的日历项控制。",
-      "notionAgentMasterOff": "主开关 MAILAGENT_NOTION_AGENT_TOOL 已关闭：即使在此启用，聊天中也不会注册 notion_agent 工具。",
-      "skillCreatorChatNote": "此 Skill 提供工作流指引；其驱动的 6 个 chat 工具审批档在「连接与工具 → Skill 供应链」。",
-      "customAgentChatNote": "此 Skill 提供工作流指引；其驱动的 7 个 chat 工具审批档在「连接与工具 → Custom Agent」。",
+      "calendarChatNote": "这个开关只影响对外提供的技能接口；聊天里的日历工具由「系统能力」里的「日历工具」控制。",
+      "notionAgentMasterOff": "总开关 MAILAGENT_NOTION_AGENT_TOOL 已关闭，在这里启用也不会在聊天里生效。",
+      "skillCreatorChatNote": "这个技能只提供工作流程指引。它用到的 6 个聊天工具，审批方式在「工具与 MCP → 技能管理」里设置。",
+      "customAgentChatNote": "这个技能只提供工作流程指引。它用到的 7 个聊天工具，审批方式在「工具与 MCP → Agent 配置」里设置。",
       "sourceBuiltin": "内置 · 产品可信",
       "sourceUserCreated": "用户创建",
       "sourceThirdParty": "第三方",
@@ -53,15 +53,21 @@
       "trustLoadError": "授权记录没加载出来",
       "exported": "已导出「{name}」",
       "exportFailed": "未能导出「{name}」",
-      "secretNames": "Secret 名称",
+      "secretNames": "密钥名称",
       "trustVersion": "信任此版本",
       "revokeTrust": "取消信任",
-      "exportSkill": "导出 Skill",
+      "exportSkill": "导出技能",
       "exportPlugin": "导出为 Plugin"
     },
     "skillDrafts": {
       "title": "技能草稿",
-      "desc": "隔离草稿永不执行；请检查校验结果后显式发布。",
+      "desc": "草稿不会被执行。检查校验结果后，点「发布」才会生效。",
+      "status": {
+        "draft": "草稿",
+        "valid": "校验通过",
+        "invalid": "校验未通过",
+        "published": "已发布"
+      },
       "empty": "暂无技能草稿。",
       "noSkillMd": "SKILL.md 缺失或无法读取。",
       "publishAndEnable": "发布并启用",
@@ -75,6 +81,7 @@
       "discardFailed": "未能丢弃草稿「{name}」，已放回列表",
       "pluginImport": "导入 Agent Plugin",
       "pluginImportFailed": "未能导入 Agent Plugin",
+      "pluginItem": "{path}：{status}",
       "mcpDetected": "检测到 MCP Server：{names}，当前版本暂未导入"
     },
     "anchorNav": {
@@ -401,7 +408,7 @@
       "loading": "正在读取飞书连接状态…",
       "loadError": "飞书连接状态没读出来。",
       "connection": "连接状态",
-      "disabledHint": "未启用：在 .env 里设 MAILAGENT_IM_FEISHU=true，重启后端与 App 后生效。",
+      "disabledHint": "未启用：在 .env 里设 MAILAGENT_IM_FEISHU=true，重启后台服务和 App 后生效。",
       "connectedAt": "建立连接：{time}",
       "lastEventAt": "最近一次收到消息：{time}",
       "noCredential": "尚未配置对话 bot 的应用凭证 —— 在下面的「应用凭证」里填 App ID 与 App Secret 保存即可。",
@@ -431,10 +438,10 @@
         "failed": "保存凭证失败",
         "invalidValue": "App ID 或 App Secret 里带了空格、换行或看不见的字符，请从飞书后台重新复制后再保存。",
         "appIdChangeWarning": "换成另一个飞书应用后，当前绑定的账号会被解除，需要重新生成绑定码。",
-        "restartHint": "保存后需重启后端（用上方横幅的「立即重启」）才会用新凭证连接：之前没配过凭证时 worker 根本还没启动，已经在跑的连接也不会热切换。",
+        "restartHint": "保存后需重启后台服务（点上方横幅的「立即重启」），才会用新凭证连接。",
         "platformHint": "还需在飞书开放平台完成应用配置：开启机器人能力、申请收私聊消息权限、并在「事件订阅」与「回调订阅」两个 tab 各自选长连接。详见文档 docs/reference/llm-agent/im-feishu-chat.md。",
         "envSeedHint": "也可以在 {path} 里写 FEISHU_IM_APP_ID / FEISHU_IM_APP_SECRET，由首次启动写入 —— 但那两个键只是「还没配过时」的默认值，配过之后改它们不再有任何效果。",
-        "unbound": "检测到换了另一个飞书应用，原来绑定的账号已解绑（open_id 是按应用签发的，旧的在新应用下无效）—— 重启后端后请重新生成绑定码。",
+        "unbound": "检测到换了另一个飞书应用，原来绑定的账号已解绑（换了应用，旧的绑定不再有效）。重启后台服务后，请重新生成绑定码。",
         "webDisabled": "远程网页版不能写入凭证（这会换掉本机执行通道的身份），请在桌面 App 内操作。"
       },
       "bind": {
@@ -462,66 +469,66 @@
       "tools": {
         "title": "飞书里 AI 能用的工具",
         "desc": "飞书是权限收紧的一档场合（飞书账号被盗 ≠ 你的电脑被盗）。下面是固定规则，不是可改的设置。",
-        "read": "读类（邮件 / 日历 / 搜索 / 报告 / 会话检索）：免审批直接执行。",
+        "read": "读类（邮件 / 日历 / 搜索 / 报告 / 搜索对话）：免审批直接执行。",
         "write": "写类（发信 / 存草稿 / 标记 / 改日程等）：每次都要在飞书卡片上点批准，不进任何免批白名单。",
         "connector": "外部服务（MCP）工具：全部开放；读类免批，写类同样每次都要批（破坏性工具的卡片上带红色警告）。",
         "web": "联网（网页搜索 / 网页读取）：由下面的开关控制，默认关；开了也每次都要批。",
         "denied": "本地命令执行 / 文件读写 / 配置与技能变更 / 外呼第三方 AI：在飞书里根本不注册，模型看不见。要用请到桌面 App 或远程网页版。"
       },
       "web": {
-        "title": "允许飞书会话联网",
+        "title": "允许飞书对话联网",
         "desc": "开启后 AI 在飞书里可以搜网页 / 读网页。默认关：网页内容不可信，且飞书账号被盗不等于你的电脑被盗。开启后每次调用仍要在卡片上批准。",
         "restartHint": "改动后需重启 App 才生效（AI 引擎启动时读取一次）。",
         "webDisabled": "远程网页版不能改这个开关，请在桌面 App 内操作。"
       },
       "approvals": {
-        "title": "飞书会话里的审批记录",
-        "desc": "最近 10 条真人做出的批准 / 拒绝决定。判据是「这条对话来自飞书」—— 若同一条飞书会话是在桌面 App 上批的，也会记在这里（记录里分不出点击发生在哪一侧）。免批执行的调用不计入。",
+        "title": "飞书对话里的审批记录",
+        "desc": "飞书对话里最近 10 条由人批准或拒绝的操作，在桌面 App 上批准的也算在内。不用审批就执行的操作不在这里。",
         "loading": "正在读取审批记录…",
         "loadError": "审批记录没读出来。",
         "unavailable": "读不到审批记录（对话数据库暂时不可访问）—— 这不代表没有批过任何操作。",
-        "empty": "还没有在飞书会话里批准或拒绝过任何操作。",
+        "empty": "还没有在飞书对话里批准或拒绝过任何操作。",
         "approved": "已批准",
         "rejected": "已拒绝"
       }
     },
     "systemCapabilities": {
       "title": "系统能力",
-      "desc": "聊天中助手可调用的全部能力族。能开关的用真开关（联网），其余由环境变量控制、此处只读展示：已启用显示锁定态，未启用也在此显示（禁用态）。",
+      "desc": "聊天里 AI 能用的全部能力。「联网」可以在这里开关；其余由配置文件控制，这里只显示是否开启。",
       "alwaysOnBadge": "始终开启",
       "alwaysOnTip": "核心能力，始终开启，不需要设置",
       "enabledBadge": "已开启",
-      "enabledTip": "由环境变量 {flag} 控制，修改 .env 并重启后端后生效",
+      "enabledTip": "由环境变量 {flag} 控制，修改 .env 并重启后台服务后生效",
       "unknownBadge": "状态未知",
       "unknownTip": "没能读取这项能力的开关状态，可能是后台服务还在启动",
       "disabledBadge": "未启用",
-      "disabledTip": "该能力当前由环境变量关闭；如需启用请改 .env 并重启后端。",
+      "disabledTip": "这项能力被环境变量关闭了。要启用，请修改 .env 并重启后台服务。",
       "controlledBy": "由环境变量控制：",
       "coreEmail": {
         "title": "核心邮件操作",
-        "desc": "让助手起草回复、新建/转发草稿、编辑草稿、标记、归档、置顶、重新同步、发送邮件（写工具 + 发信）。",
-        "control": "核心能力 · 恒可用；所有写操作经审批卡确认后执行。"
+        "desc": "让助手起草回复、新建/转发草稿、编辑草稿、标记、归档、置顶、重新同步、发送邮件。",
+        "control": "核心能力 · 始终可用；所有写操作经审批卡确认后执行。"
       },
       "kos": {
         "title": "KOS 知识大脑",
         "desc": "让助手检索并深读 Gbrain 跨域知识图谱：语义检索、关键词全文、读整页、找该领域最懂的人、按类型/标签列页、查谁引用了这一页。",
-        "control": "核心只读 · 恒注册；检索效果取决于是否已配置 Gbrain。"
+        "control": "只读能力 · 始终可用；检索效果取决于是否已配置 Gbrain。"
       },
       "selfMount": {
-        "title": "自我配置元工具",
-        "desc": "让助手查看/更新自身身份文档、发现并挂载技能（update_system_md / discover_skills / set_skill_enabled）。"
+        "title": "自我配置工具",
+        "desc": "让助手查看和更新自己的身份文档，并发现、启用技能。"
       },
       "calendar": {
         "title": "日历工具（聊天）",
-        "desc": "让助手在聊天中读写日历（列出 / 查看 / 改期 / 回复邀请 / 删除）；与「技能」列表里的日历技能开关无关（那个只管对外 Skill 接口）。"
+        "desc": "让助手在聊天中读写日历（列出 / 查看 / 改期 / 回复邀请 / 删除）；与「技能」列表里的日历技能开关无关（那个只管对外提供的技能接口）。"
       },
       "session": {
-        "title": "会话检索",
-        "desc": "让助手检索你过往的 AI 会话历史（列出 / 搜索 / 读取）。"
+        "title": "搜索过往对话",
+        "desc": "让助手查找你以前和 AI 的对话（列出 / 搜索 / 读取）。"
       },
       "config": {
         "title": "Agent 自配置",
-        "desc": "让助手查看并调整自身的身份文档与记忆（读取 / 历史 / 回滚 / 更新记忆）。"
+        "desc": "让助手查看并调整自身的身份文档与记忆（读取 / 历史 / 恢复 / 更新记忆）。"
       },
       "web": {
         "title": "联网",
@@ -530,7 +537,7 @@
         "restartHint": "修改后需退出重开 App 才生效。",
         "tavily": {
           "label": "Tavily API Key",
-          "helper": "web_search 默认走 DuckDuckGo，国内网络被阻断不可用；填入 Tavily API key 即改走 Tavily（国内可达）。多个 Tavily key 用逗号隔开，额度用完自动切换下一个；留空则用 DuckDuckGo（国内不可达）。仅本机 .env 存储，不回传界面。保存即生效。",
+          "helper": "留空时用 DuckDuckGo 搜索，在国内网络下无法使用；填入 Tavily API Key 后改用 Tavily，国内可以访问。多个 Key 用逗号隔开，额度用完自动换下一个。只保存在这台电脑上，保存后立即生效。",
           "placeholder": "tvly-xxx，多个 key 用逗号隔开"
         }
       },
@@ -541,21 +548,21 @@
           "action": "前往自动化策略"
         },
         "skillPacks": {
-          "title": "技能包管理",
-          "desc": "安装、配置、卸载第三方 skill 包。",
-          "action": "前往 Skill 安装"
+          "title": "安装技能",
+          "desc": "安装、配置、卸载第三方技能包。",
+          "action": "去安装技能"
         },
         "customAgents": {
           "title": "自定义 Agent",
-          "desc": "创建按计划或邮件触发的自动化 agent。",
+          "desc": "创建按计划或邮件触发的自动化 Agent。",
           "action": "前往 Agents"
         }
       }
     },
     "memory": {
       "title": "记忆",
-      "desc": "Custom AI 长期记住的关于你的事实。编辑或删除会在下一次对话生效。",
-      "empty": "暂无记忆。当你确认后，agent 会把事实存在这里。",
+      "desc": "AI 长期记住的关于你的事实。编辑或删除会在下一次对话生效。",
+      "empty": "暂无记忆。你确认后，AI 会把事实存在这里。",
       "edit": "编辑",
       "save": "保存",
       "cancel": "取消",
@@ -572,7 +579,7 @@
     },
     "imageGenModel": {
       "title": "图像生成模型",
-      "desc": "对话里 generate_image 工具生成或编辑图片时所用的模型。只能选 OpenAI 或 OpenAI 兼容协议的服务商（AI SDK 只有这两类实现了图像接口）。保存即生效，不需重启。",
+      "desc": "对话里生成或编辑图片时所用的模型。只能选 OpenAI 或 OpenAI 兼容协议的服务商。保存即生效，不需重启。",
       "label": "图像模型",
       "helper": "候选集 = 「模型服务」里已启用的 OpenAI / OpenAI 兼容服务商的已启用模型。留空时，对话里请求画图会提示先来这里配置。",
       "placeholder": "未配置",
@@ -582,7 +589,7 @@
       "title": "记忆抽取模型",
       "desc": "自动记忆（memory.md）从对话中抽取持久事实时所用的模型。仅在开启自动记忆捕获时生效。",
       "label": "抽取模型",
-      "helper": "每一轮被捕获的对话会调用一次该模型，建议用快速便宜的小模型（如 claude-haiku-4-5）。留空即用默认 haiku。修改后需重启后端生效。"
+      "helper": "每记住一轮对话会调用一次这个模型，建议用快速便宜的小模型（如 claude-haiku-4-5）。留空时用默认的 Haiku。修改后需重启后台服务生效。"
     },
     "userMdCompile": {
       "title": "从记忆编译偏好",
@@ -599,9 +606,9 @@
     },
     "standingDocs": {
       "title": "身份与记忆文档",
-      "desc": "查看并手动编辑 Standing Context 的 4 个身份文档（SOUL / AGENT / RULES / USER）与自动维护的记忆（memory）。修改立即生效于下一次对话。",
+      "desc": "查看并手动编辑 4 份身份文档（SOUL / AGENT / RULES / USER）与自动维护的记忆（memory）。修改立即生效于下一次对话。",
       "highRiskBadge": "高危",
-      "floorNote": "PRODUCT_SAFETY_FLOOR 始终在代码层前置，文档内容无法弱化它。RULES 越权措辞会被服务端拒绝。",
+      "floorNote": "内置的安全底线始终排在这些文档之前，文档里写什么都无法放宽它；RULES 中试图越过底线的写法，保存时会被拒绝。",
       "autoBadge": "自动记忆",
       "memoryNote": "memory.md 由 AI 从对话中自动抽取并改写持久事实，你也可手动编辑。它作为「背景记忆」注入每轮对话（非身份文档），无法弱化安全底线。",
       "budgetUsage": "记忆用量",
@@ -625,12 +632,17 @@
       "historyError": "历史版本加载失败。",
       "noEditable": "当前没有可编辑的文档。",
       "history": "版本历史",
-      "rollback": "回滚到此版本",
-      "rollingBack": "回滚中…",
-      "rolledBackToast": "已回滚至此版本",
-      "rollbackError": "未能把「{name}」回滚到这个版本",
+      "rollback": "恢复到此版本",
+      "rollingBack": "恢复中…",
+      "rolledBackToast": "已恢复到此版本",
+      "rollbackError": "未能把「{name}」恢复到这个版本",
       "emptyHistory": "暂无版本历史记录",
-      "updatedBy": "修改者",
+      "updatedBy": "修改者：{name}",
+      "changedBy": {
+        "user": "你",
+        "agent_proposed": "AI 提议",
+        "other": "系统"
+      },
       "loading": "加载中…",
       "loadError": "文档没加载出来，可能是后台服务还在启动。",
       "empty": "（空）",
@@ -670,10 +682,10 @@
     },
     "providers": {
       "title": "模型服务",
-      "helper": "管理 LLM 上游 provider：官方模型 / OpenAI 兼容中转 / Anthropic 兼容中转与本地引擎可并存。default provider 承接旧网关配置（legacy 模型引用零迁移）。",
+      "helper": "管理 AI 用到的模型服务：官方 API、OpenAI 或 Anthropic 兼容的中转服务、本机模型可以同时添加。「默认」服务沿用你之前在网关里填的配置，已选的模型不受影响。",
       "loading": "加载中…",
       "loadError": "模型服务列表没加载出来，可能是后台服务还在启动。",
-      "empty": "还没有 provider。点右上「添加」从模板创建。",
+      "empty": "还没有服务商。点右上角「添加」，从模板创建。",
       "addButton": "添加",
       "addTitle": "添加服务商",
       "added": "已添加「{name}」",
@@ -713,7 +725,8 @@
         "untested": "已配置 API Key，还没测试过连接",
         "untestedNoKey": "不需要 API Key，还没测试过连接",
         "lastOk": "上次测试连接成功（{time}）",
-        "lastFailed": "上次测试连接失败（{time}）：{reason}"
+        "lastFailed": "上次测试连接失败（{time}）：{reason}",
+        "changed": "设置已改，未重新测试"
       },
       "catalogStatus": "模型目录更新于 {date}",
       "catalogTip": "模型目录记录各模型的上下文长度、最大输出和价格。点击检查有没有新版本",
@@ -748,15 +761,15 @@
         "hideAria": "隐藏密钥"
       },
       "keyPool": {
-        "title": "备用 Key 轮换池（429 冷却）",
-        "helper": "每行输入一个备用 API Key。遇到限流（429）时自动轮换冷却，健康时优先粘滞主 Key 以保 Prompt 缓存。",
-        "countBadge": "{count} Keys",
+        "title": "备用 API Key",
+        "helper": "每行一个备用 API Key。主 Key 被限流时自动换用备用 Key，恢复后切回主 Key，以便继续命中提示词缓存、节省费用。",
+        "countBadge": "{count} 个 Key",
         "placeholder": "每行一个备用 Key，例如：\nsk-spare-1\nsk-spare-2",
-        "save": "保存备用池",
+        "save": "保存备用 Key",
         "clear": "清空",
         "cleared": "已清空 {count} 个备用 API Key",
         "clearFailed": "未能清空备用 API Key，已恢复",
-        "saved": "备用 Key 池已更新"
+        "saved": "已更新备用 API Key"
       },
       "headers": {
         "label": "自定义 Header",
@@ -803,7 +816,7 @@
         "refresh": "拉取模型列表",
         "refreshing": "拉取中…",
         "loading": "加载中…",
-        "empty": "还没有模型。点「拉取模型列表」从上游获取，或在下方手动添加（中转不透传 /models 时的兜底）。",
+        "empty": "还没有模型。点「拉取模型列表」获取。如果服务不提供模型列表，可以在下方手动添加。",
         "noMatch": "没有符合筛选条件的模型。",
         "clearFilter": "清除筛选",
         "fetchFailed": "拉取模型列表失败",
@@ -811,7 +824,7 @@
         "maxOutputSaveFailed": "未能保存「{name}」的最大输出",
         "contextWindowSaveFailed": "未能保存「{name}」的上下文长度",
         "manualBadge": "手动",
-        "manualPlaceholder": "手动添加模型 id（wire id）",
+        "manualPlaceholder": "手动添加模型：填写服务商文档里的模型名",
         "manualAdd": "添加",
         "searchPlaceholder": "搜索模型 ID 或名称…",
         "filter": {
@@ -835,10 +848,10 @@
         "colMaxOutput": "最大输出",
         "colContextWindow": "上下文",
         "groupOther": "其它模型",
-        "maxOutputPlaceholder": "maxOutput",
-        "maxOutputAria": "{model} 的 max output tokens",
-        "contextWindowPlaceholder": "context",
-        "contextWindowAria": "{model} 的上下文窗口 tokens",
+        "maxOutputPlaceholder": "默认",
+        "maxOutputAria": "{model} 的最大输出 token",
+        "contextWindowPlaceholder": "默认",
+        "contextWindowAria": "{model} 的上下文窗口（token）",
         "deleteAria": "删除模型 {model}",
         "deleted": "已删除模型「{name}」",
         "deleteFailed": "未能删除模型「{name}」，已放回列表",
@@ -858,9 +871,9 @@
       "add": {
         "desc": "选择官方、中转或本地推理模板，可先测试连通性再保存并拉取模型。",
         "template": "模板",
-        "id": "ID（slug）",
+        "id": "ID",
         "idPlaceholder": "小写字母开头，可含数字/-/_",
-        "idInvalid": "非法 slug",
+        "idInvalid": "ID 需以小写字母开头，只能包含小写字母、数字、- 和 _，最多 41 个字符",
         "protocol": "协议",
         "advancedToggle": "高级：自定义 ID 与协议",
         "keyOptionalHint": "本地推理服务通常无需 API Key，可留空",
@@ -883,7 +896,7 @@
       "privacyMask": {
         "label": "出站隐私脱敏",
         "aria": "为「{name}」开启出站隐私脱敏",
-        "helper": "发送前在本地将 API Key、证件号、手机号、邮箱与自定义正则替换为占位符，并在响应中自动还原；失败即 503 阻断出站。",
+        "helper": "发给这个服务前，先在本机把 API Key、证件号、手机号、邮箱和自定义规则匹配到的内容换成占位符，回复到达后再自动换回。脱敏出错时，这次请求不会发出。",
         "configureRules": "配置脱敏规则"
       }
     },
@@ -948,14 +961,15 @@
       },
       "hits": {
         "title": "本地拦截命中统计",
+        "item": "{name}：{count} 次",
         "empty": "暂无命中记录。",
         "clear": "清零计数"
       }
     },
     "usageDashboard": {
       "title": "AI 用量与缓存监控",
-      "helper": "统一汇总对话、群聊、自动化与邮件处理的 Token 消耗、Prompt 缓存命中率、估算美元账单，以及最近 50 条连通性探测与调用失败日志。",
-      "shortcutHelper": "Token 消耗、Prompt 缓存命中率趋势、按表面/模型账单与最近 50 条探测异常日志已整合至「运维 → LLM 看板」。",
+      "helper": "统一汇总对话、群聊、自动化与邮件处理的 Token 消耗、提示词缓存命中率、估算美元账单，以及最近 50 条连通性探测与调用失败日志。",
+      "shortcutHelper": "Token 消耗、提示词缓存命中率趋势、按功能 / 模型账单与最近 50 条探测异常日志已整合至「运维 → LLM 看板」。",
       "shortcutCardHelper": "前往运维看板查看实时用量、缓存收益与异常诊断日志",
       "openLlmDashboard": "前往 LLM 看板",
       "rangeAria": "统计时间窗口",
@@ -967,13 +981,18 @@
       "chartTitle": "Token 消耗与缓存命中率趋势",
       "legendCacheRead": "缓存读取 Token",
       "legendHitRate": "缓存命中率",
-      "bySurfaceTitle": "按调用表面统计",
+      "chartPoint": "{label}：{tokens} token（缓存命中 {rate}%，{cost}）",
+      "bySurfaceTitle": "按功能统计",
       "byModelTitle": "按模型统计",
       "kpi": {
         "totalTokens": "总 Token 消耗",
         "cacheHitRate": "Token 缓存命中率",
         "estimatedCost": "估算总花费",
-        "cacheSaved": "缓存节省估算"
+        "cacheSaved": "缓存节省估算",
+        "inOut": "输入 {input} · 输出 {output}",
+        "cached": "读取缓存 {tokens}",
+        "calls": "{count} 次调用",
+        "cacheWrite": "写入缓存 {tokens}"
       },
       "surfaces": {
         "chat": "对话问答",
@@ -982,7 +1001,7 @@
         "email_classify": "邮件 AI 分类",
         "report": "日报 / 周报",
         "matter_run": "事项跟进",
-        "auto_title": "会话自动标题",
+        "auto_title": "对话自动标题",
         "compact": "上下文压缩",
         "search_agent": "AI 智能搜索",
         "paused_turn": "暂停审批片段",
@@ -1007,23 +1026,28 @@
       }
     },
     "skillPacks": {
-      "title": "Skill 安装",
-      "helper": "支持从 GitHub 仓库（owner/repo 或链接）、npm 包（npm:@scope/pkg）、archive URL 或本地路径安装第三方 skill。两段式：先获取预览、人工审阅包内容与声明，再确认安装。已安装的 skill 会在上方技能列表中显示。",
+      "title": "安装技能",
+      "helper": "从 GitHub 仓库（owner/repo 或链接）、npm 包（npm:@scope/pkg）、下载地址或本地路径安装第三方技能。先看预览、检查内容和声明，再确认安装。装好的技能会出现在上方的技能列表里。",
       "sourceType": {
-        "skill_pack": "skill 包",
-        "local_folder": "本地目录"
+        "skill_pack": "技能包",
+        "local_folder": "本地文件夹"
       },
-      "installedNone": "还没有安装的 skill 包。",
-      "installedCount": "已安装 {count} 个 skill 包。",
-      "installButton": "安装 skill",
+      "source": {
+        "url": "下载地址",
+        "local": "本地文件夹",
+        "pack": "安装包"
+      },
+      "installedNone": "还没有安装技能。点「安装技能」从本地文件夹或远程仓库添加。",
+      "installedCount": "已安装 {count} 个技能包。",
+      "installButton": "安装技能",
       "updates": {
         "checkButton": "检查更新",
         "checking": "检查中…",
         "availableCount": "{count} 个可更新",
         "badge": "有更新",
         "updateButton": "更新",
-        "foundToast": "检测到 {count} 个 skill 有可用更新",
-        "upToDateToast": "所有已安装 skill 均为最新版本",
+        "foundToast": "{count} 个技能有可用更新",
+        "upToDateToast": "已安装的技能都是最新版本",
         "checkFailed": "检查技能包更新失败"
       },
       "errors": {
@@ -1033,18 +1057,18 @@
         "unsafe": "技能包里有不安全的文件路径，已拒绝安装。"
       },
       "dialog": {
-        "title": "安装 Skill",
-        "upgradeTitle": "更新 Skill：{name}",
-        "desc": "两段式安装：先获取包预览，人工审阅文件清单、密钥声明与 SKILL.md 节选，确认无误后再安装。第三方内容未经验签，请谨慎审阅。",
+        "title": "安装技能",
+        "upgradeTitle": "更新技能：{name}",
+        "desc": "先获取预览，检查文件清单、密钥声明与 SKILL.md 节选，确认无误后再安装。第三方内容没有经过签名验证，请谨慎检查。",
         "staleError": "包内容在预览后被改动，已拒绝安装。请重新获取预览并再次审阅。",
         "sourceRemote": "GitHub / npm / URL",
         "remotePlaceholder": "owner/repo、npm:@scope/pkg 或 https://.../skill.zip",
         "remoteHelper": "支持 GitHub（ChenyqThu/omada-ui-kit）、npm（npm:@chenyqthu/omada-ui-kit）、.zip 或 .tgz 下载地址。",
-        "multipleSkillsPrompt": "该包内包含多个 skill，请选择要安装的一个：",
-        "upgradeSummary": "准备升级已安装的 skill",
+        "multipleSkillsPrompt": "这个技能包里有多个技能，请选择要安装的一个：",
+        "upgradeSummary": "准备更新已安装的技能",
         "upgradeFilesDelta": "文件变化：新增 {added}，修改 {modified}，移除 {removed}",
         "sourceLocal": "本地路径",
-        "localPlaceholder": "/path/to/skill.zip 或 skill 目录",
+        "localPlaceholder": "/path/to/skill.zip 或技能目录",
         "fetching": "获取中…",
         "fetch": "获取预览",
         "fetchFailed": "获取技能包预览失败",
@@ -1062,7 +1086,7 @@
         "confirm": "确认安装",
         "confirmUpgrade": "确认更新",
         "installed": "已安装 {name}",
-        "installedSecretsHint": "该 skill 声明了 {count} 个密钥（{names}），请在其「配置」里设置。",
+        "installedSecretsHint": "这个技能声明了 {count} 个密钥（{names}），请在它的「配置」里设置。",
         "installFailed": "安装技能包失败"
       },
       "config": {
@@ -1097,7 +1121,7 @@
       "pack": {
         "configAria": "配置 {name}",
         "uninstallAria": "卸载 {name}",
-        "uninstallWarning": "将删除该 skill 的落盘目录、注册行，并清除其全部已存密钥。此操作不可撤销。",
+        "uninstallWarning": "将删除这个技能在本机的文件，并清除它的全部已存密钥。此操作不可撤销。",
         "loadingSecrets": "正在载入密钥清单…",
         "noSecrets": "（无已存密钥）",
         "willDeleteSecrets": "将删除密钥：",
@@ -1109,27 +1133,24 @@
       }
     },
     "themeMode": "主题模式",
-    "themeModeHint": "Light / 跟随系统 / Dark",
     "theme": {
       "light": "浅色",
       "system": "跟随系统",
       "dark": "深色"
     },
     "accent": "强调色",
-    "accentHint": "6 种 swatch · 影响主 CTA 与 chip 染色",
     "general": {
       "page": {
-        "intro": "控制强调色、主题、语言、界面材质与标签工作区。所有偏好仅保存在本机。",
-        "eyebrow": "GENERAL",
-        "title": "通用"
+        "intro": "调整外观、语言和标签工作区，检查更新，也可以导出诊断包。这里的偏好只保存在这台电脑上。",
+        "eyebrow": "设置"
       },
       "stepper": {
         "decrease": "减少",
         "increase": "增加"
       },
       "accent": {
-        "meta": "9 prebuilt",
-        "note": "同步至灵动岛通知边框、收件列表选中条、AI 起草按钮、批量栏徽章。每次切换都会广播到 ping-island 桥接。"
+        "meta": "9 种",
+        "note": "用于灵动岛通知边框、收件列表选中条、AI 起草按钮和批量栏徽章。"
       },
       "language": {
         "title": "语言",
@@ -1137,20 +1158,20 @@
         "zhMeta": "界面文案 · 工具栏 · 设置 · AI 快捷动作。邮件正文不参与翻译。",
         "en": "English",
         "enMeta": "UI · toolbar · settings · AI quick actions. Email body never auto-translated.",
-        "note": "列表头 (MAILBOXES · AI FIELDS · ATTACHMENTS) 保持英文等宽体,与正文字号/密度无关。"
+        "note": "切换后立即生效，只影响界面文字，不翻译邮件内容。"
       },
       "theme": {
         "title": "主题",
-        "recommended": "recommended",
-        "systemMeta": "macOS 切换时一并切换,开机即用",
-        "darkMeta": "画布主色 #06080B → #0A0C10,玻璃在其之上",
-        "lightMeta": "画布主色 #F6F7FB → #ECEEF4,强调色再走暖色调"
+        "recommended": "推荐",
+        "systemMeta": "macOS 切换浅色或深色时一起切换",
+        "darkMeta": "深色背景，适合光线较暗的环境",
+        "lightMeta": "浅色背景，强调色偏暖"
       },
       "surface": {
         "title": "窗口材质",
-        "meta": "2 styles",
+        "meta": "2 种",
         "frostedMeta": "磨砂 ·「一块玻璃」：系统级模糊 + 玻璃染色，气质与细调见下方",
-        "solidMeta": "实色 · 不透明、零模糊零辉光，性能最好，等价 reduced-transparency"
+        "solidMeta": "实色 · 不透明、无模糊无辉光，最省资源，效果等同系统「降低透明度」"
       },
       "tabWorkspace": {
         "title": "标签工作区",
@@ -1308,31 +1329,31 @@
     },
     "labs": {
       "page": {
-        "eyebrow": "LABS",
+        "eyebrow": "设置",
         "title": "实验室",
         "intro": "集中管理仍在验证中的实验能力。"
       },
       "warning": "实验性功能可能不稳定；功能转正后会移入对应的正式设置。",
       "saved": "实验设置已保存",
-      "saveFailed": "实验设置保存失败",
+      "section": "实验功能",
       "waitingForReopen": "重新打开 App 后生效",
       "advanced": {
         "label": "高级实验",
         "helper": "面向协议兼容与开发调试的低层能力。"
       },
       "groupAgents": {
-        "label": "群聊多 agent（实验）",
-        "helper": "由本机的 AI 服务接管群里的发言：按每位成员的响应模式决定谁开口、成员之间可以互相接话，并受链上限与每小时预算约束。关掉就退回原来的「你发一条、成员各回一轮」。开关立即生效，不需要重启。"
+        "label": "群聊多 Agent",
+        "helper": "由本机的 AI 服务接管群里的发言：按每位成员的响应模式决定谁开口、成员之间可以互相接话，并受连续接话次数和每小时用量的上限约束。关掉就退回原来的「你发一条、成员各回一轮」。开关立即生效，不需要重启。"
       },
       "skillCatalogPrompt": {
         "label": "技能目录提示",
-        "helper": "把技能名单注入 AI 的系统提示，提高技能可发现性；每轮约增加 300 token。",
+        "helper": "每轮对话都告诉 AI 有哪些技能可用，让它更容易想起来用；每轮约多用 300 token。",
         "restartHint": "需退出重开 App。"
       },
       "memoryLayers": {
         "label": "五层记忆整理",
         "helper": "自动按身份、偏好、上下文、动态、经验五层分类抽取记忆，并隔离各层预算。",
-        "restartHint": "需重启后端。"
+        "restartHint": "需重启后台服务。"
       },
       "agUiMirror": {
         "label": "AG-UI 协议镜像",
@@ -1358,7 +1379,7 @@
           "reauthorize": "重新授权",
           "cancel": "取消",
           "dismiss": "知道了",
-          "doneDetail": "已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后端后开始同步到 Notion。",
+          "doneDetail": "已连接。邮件库「{emailDb}」，日历库「{calendarDb}」。重启后台服务后开始同步到 Notion。",
           "phase": {
             "waitingCallback": "已在浏览器打开 Notion 授权页，请在那里完成授权（本页保持打开）。",
             "exchanging": "正在换取访问令牌…",
@@ -1433,7 +1454,7 @@
         "title": "Mail.app",
         "userEmail": {
           "label": "用户邮箱",
-          "helper": "Sidebar 显示头像 / 反向同步 actor 匹配"
+          "helper": "你的邮箱地址，用于显示头像，以及识别 Notion 里哪些改动是你做的"
         },
         "accountName": {
           "label": "Mail.app 账户名",
@@ -1441,21 +1462,29 @@
         },
         "inboxName": {
           "label": "收件箱名",
-          "helper": "AppleScript 用,默认 收件箱"
+          "helper": "要和 Mail.app 里显示的名称一致，默认「收件箱」"
         },
         "sentName": {
           "label": "发件箱名",
-          "helper": "AppleScript 用,默认 已发送邮件"
+          "helper": "要和 Mail.app 里显示的名称一致，默认「已发送邮件」"
         }
       },
       "source": {
         "title": "邮件账户与连接",
-        "helper": "选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。",
+        "helper": "选择 MailAgent 如何读写你的邮件。切换后需重启后台服务才生效。",
         "ariaLabel": "邮件源",
         "applescript": "Mail.app",
         "davmail": "DavMail",
+        "outlookCom": "Outlook（本机）",
         "saveFail": "切换邮件源失败",
-        "pickLabel": "邮件源选择:"
+        "pickLabel": "邮件源："
+      },
+      "outlookCom": {
+        "userEmail": {
+          "label": "邮箱地址",
+          "helper": "你在这台电脑的 Outlook 里登录的邮箱账户。"
+        },
+        "notice": "直接读写这台电脑上经典版 Outlook（classic Outlook）的邮件，不用配置连接。需要先安装并登录经典版 Outlook（不支持新版 Outlook）。第一次运行时，Outlook 会弹出「程序正在尝试访问」，请选择允许，并把时长设为最长。同步时需要保持 Outlook 运行。"
       },
       "mailSync": {
         "title": "邮件同步与文件夹",
@@ -1464,15 +1493,15 @@
       "davmail": {
         "userEmail": {
           "label": "IMAP/SMTP 登录名",
-          "helper": "DavMail 用它作 IMAP/SMTP 登录名（= USER_EMAIL）"
+          "helper": "登录 DavMail 时用的用户名，也就是你的邮箱地址"
         },
         "pocMode": {
-          "label": "使用 PoC 默认密钥",
-          "helper": "开启则用内置共享密钥（DAVMAIL_POC_MODE=true）；关闭需手填 cipher key。"
+          "label": "使用内置默认密钥",
+          "helper": "开启后用内置的共享密钥；关闭后需要在下面填写自己的 Cipher Key。"
         },
         "cipherKey": {
           "label": "Cipher Key",
-          "helper": "DavMail OAuth cipher 密钥，写入 .env（不进系统钥匙串）。"
+          "helper": "DavMail 用来加密授权信息的密钥。只保存在这台电脑的配置文件里，不进系统钥匙串。"
         },
         "managed": {
           "title": "内置 DavMail（{version}）",
@@ -1527,11 +1556,11 @@
         },
         "mailSyncMore": {
           "title": "更多文件夹与发件设置",
-          "helper": "调整核心监听邮箱、首次同步窗口与发件/草稿文件夹名称映射。"
+          "helper": "设置检查哪些邮箱、首次同步多少天，以及发件箱和草稿箱用哪个文件夹。"
         },
         "host": {
           "label": "DavMail Host",
-          "helper": "davmail 桥监听地址，默认 127.0.0.1。"
+          "helper": "DavMail 所在电脑的地址，默认 127.0.0.1（本机）。"
         },
         "imapPort": {
           "label": "IMAP 端口",
@@ -1573,7 +1602,7 @@
             "updatedManaged": "已写入内置 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。重启上方「内置 DavMail」后生效。",
             "unchanged": "DavMail 配置文件里已是 {value} 封（{path}），无需改动。",
             "fileMissing": "未找到 DavMail 配置文件，此设置当前不生效：{path}。请在 .env 配 DAVMAIL_ROOT 指向 DavMail 部署目录，或手动在 davmail.properties 里加一行 davmail.folderSizeLimit={desired}。",
-            "error": "写入 DavMail 配置文件失败，此设置当前可能不生效：{path}（失败原因见后端日志）。",
+            "error": "写入 DavMail 配置文件失败，此设置当前可能不生效：{path}（失败原因见后台服务日志）。",
             "disabled": "已设为 0：MailAgent 不管理这一项，DavMail 用配置文件里自己的值（当前 {value}）。",
             "disabledUnset": "已设为 0：MailAgent 不管理这一项，DavMail 配置文件里也没有设置它（大邮箱有停摆风险）。"
           }
@@ -1593,16 +1622,16 @@
             "helper": "开启后从 DavMail CalDAV 周期性拉取 Exchange 日历进本地。"
           },
           "poll": {
-            "label": "轮询间隔（秒）",
+            "label": "检查间隔（秒）",
             "helper": "每隔多少秒检查一次日历变化，默认 60。"
           },
           "pastDays": {
             "label": "过去多少天",
-            "helper": "回溯历史事件窗口，默认 30。"
+            "helper": "同步最近多少天已经过去的日程，默认 30。"
           },
           "futureDays": {
             "label": "未来多少天",
-            "helper": "向前扩展窗口，默认 180。"
+            "helper": "同步未来多少天内的日程，默认 180。"
           }
         }
       },
@@ -1618,65 +1647,64 @@
         "saveHint": "点到别处或按 {keys} 保存，按 Esc 还原"
       },
       "page": {
-        "eyebrow": "ACCOUNTS & SYNC",
-        "title": "账户与同步",
-        "intro": "邮件账户连接、同步范围与频率、日历及外部集成。"
+        "eyebrow": "设置",
+        "intro": "连接邮箱和 Notion，决定同步哪些邮件、多久检查一次，以及日历和签名。"
       }
     },
     "sync": {
       "window": {
-        "title": "同步窗口",
-        "helper": "决定增量同步的起始位置与时间过滤"
+        "title": "同步范围",
+        "helper": "决定检查哪些邮箱，以及哪些日期的邮件会同步到 Notion"
       },
       "cadence": {
-        "title": "节拍"
+        "title": "检查间隔"
       },
       "calendar": {
         "title": "日历同步",
         "syncMode": {
           "label": "采集来源",
-          "helper": "AppleScript 走 Calendar.app,EventKit 走原生 framework"
+          "helper": "AppleScript 通过「日历」App 读取，EventKit 直接使用系统日历接口"
         },
         "pastDays": {
           "label": "过去多少天",
-          "helper": "回溯历史事件用"
+          "helper": "同步最近多少天已经过去的日程"
         },
         "futureDays": {
           "label": "未来多少天",
-          "helper": "向前扩展窗口"
+          "helper": "同步未来多少天内的日程"
         }
       },
       "dateMode": {
         "label": "起始模式",
-        "helper": "相对 — 地板按「今天 − 回溯天数」逐日滚动；固定 — 地板钉在起始日期。早于地板的邮件只存本地，不推 Notion",
+        "helper": "相对：只把最近 N 天的邮件同步到 Notion，每天自动往后推；固定：只同步某一天之后的邮件。更早的邮件仍保存在这台电脑上。",
         "fixed": "固定日期",
         "relative": "相对天数"
       },
       "startDate": {
         "label": "起始日期",
-        "helper": "早于这天的邮件只存本地，不推 Notion"
+        "helper": "这天之前的邮件只保存在这台电脑上，不同步到 Notion"
       },
       "lookbackDays": {
         "label": "回溯天数",
-        "helper": "从今天往前数这么多天，每天滚动前移；更早的邮件只存本地，不推 Notion"
+        "helper": "同步最近多少天的邮件到 Notion"
       },
       "mailboxes": {
         "label": "监听邮箱",
-        "helper": "逗号分隔; SQLite radar 同步这些邮箱的新邮件",
+        "helper": "用逗号分隔，例如：收件箱,发件箱。只检测这些邮箱里的新邮件。",
         "placeholder": "收件箱,发件箱"
       },
       "radarInterval": {
         "label": "新邮件检测间隔",
-        "helper": "秒 — 检测新邮件频率"
+        "helper": "每隔多少秒检查一次新邮件"
       },
       "reverseInterval": {
-        "label": "反向同步间隔",
-        "helper": "秒 — 把 Notion 端改动回写邮箱的轮询间隔"
+        "label": "Notion 回写间隔",
+        "helper": "每隔多少秒把 Notion 里的改动写回邮箱"
       },
       "page": {
-        "eyebrow": "SYNC",
+        "eyebrow": "设置",
         "title": "同步",
-        "intro": "增量同步的时间窗口与轮询节拍。"
+        "intro": "决定同步哪些邮件，以及多久检查一次。"
       },
       "history": {
         "title": "历史邮件",
@@ -1723,14 +1751,14 @@
           "span": "范围最长 {days} 天"
         },
         "unsupported": {
-          "backend_applescript": "当前使用 AppleScript 后端，这里不能同步历史邮件。请用「mailagent init」导入。",
-          "generic": "当前邮件后端不支持同步历史邮件。"
+          "backend_applescript": "当前通过 Mail.app 收信，这里不能同步历史邮件。请用「mailagent init」导入。",
+          "generic": "当前的收信方式不支持同步历史邮件。"
         }
       }
     },
     "ai": {
-      "title": "本地 LLM Agent",
-      "helper": "邮件 AI 分类 / 优先级由本地 LLM 接管(取代 Notion Email Agent); 下方网关 / 密钥同时是 Agents 页报告(日 / 周 / 月报)的 LLM 来源",
+      "title": "AI 邮件预处理",
+      "helper": "由本机调用 AI 完成邮件分类和优先级判断，取代 Notion 里的 Email Agent。日报、周报和月报也使用下面的网关和密钥。",
       "enabled": {
         "label": "启用本地 LLM",
         "helper": "需先在 Notion 端暂停 Email Agent 或加 Status 过滤"
@@ -1741,11 +1769,11 @@
       },
       "apiKey": {
         "label": "LLM API Key",
-        "helper": "双写 keychain + .env,翻译 / chat / 邮件分类 / 报告 Agent 共用"
+        "helper": "只保存在这台电脑上。翻译、对话、邮件分类和报告共用这个密钥"
       },
       "enabledModels": {
         "label": "启用模型列表",
-        "helper": "勾选后三处模型选项（chat picker / 报告 agent / 主备模型下拉）同步显示已启用集合；未配置时自动 fallback 到默认四模型。",
+        "helper": "对话、报告、默认模型和备用模型的选项里只显示勾选的模型。一个都不勾选时，显示默认的四个模型。",
         "refresh": "刷新模型列表",
         "refreshing": "刷新中…",
         "loading": "加载中…",
@@ -1758,38 +1786,38 @@
       },
       "model": {
         "label": "全局默认模型",
-        "helper": "Chat 对话与未单独设模型的后台 AI 任务默认使用（需重启）；邮件预处理模型在团队页的预处理配置页单独配置"
+        "helper": "对话和没有单独设置模型的后台 AI 任务默认使用（需重启）；邮件预处理的模型在团队页的预处理配置里单独设置"
       },
       "translate": {
         "title": "邮件翻译",
-        "helper": "Electron 主进程翻译流水线;独立 gateway/key/model + 双语对照",
+        "helper": "翻译邮件正文，可以双语对照。默认使用上面的网关和密钥，也可以单独设置",
         "overrideToggle": "使用独立翻译网关覆盖（高级）"
       },
       "translateBaseUrl": {
         "label": "翻译网关 URL",
-        "helper": "留空 = 跟随主 LLM 网关; 可独立指向更快的翻译专用端点",
+        "helper": "留空时使用主网关，也可以填一个更快的翻译专用地址",
         "placeholder": "留空跟随主网关"
       },
       "translateApiKey": {
         "label": "翻译 API Key",
-        "helper": "留空 = 跟随主 LLM API Key; 双写 keychain + .env 独立计费/限额时设置"
+        "helper": "留空时使用主 API Key。想让翻译单独计费或限额时再填，只保存在这台电脑上"
       },
       "translateModel": {
         "label": "翻译模型",
-        "helper": "邮件正文翻译专用; 默认 Haiku (~3-5× 比 Sonnet 快, 翻译质量足够)",
+        "helper": "只用于翻译邮件正文。默认用 Haiku，速度约为 Sonnet 的 3–5 倍，翻译质量足够",
         "notInList": "（不在列表）",
         "refresh": "刷新模型列表",
         "refreshing": "刷新中…",
-        "refreshHelper": "从翻译 provider 拉取最新模型列表"
+        "refreshHelper": "从翻译服务获取最新的模型列表"
       },
       "fallbacks": {
-        "label": "Fallback 链",
-        "helper": "主模型失败时的全局兜底链；邮件预处理可在团队页的预处理配置页单独设置（默认跟随全局）",
+        "label": "备用模型",
+        "helper": "默认模型出错时依次改用这些模型；邮件预处理可以在团队页的预处理配置里单独设置（默认与这里相同）",
         "none": "（不设备模型）"
       },
       "autoTitle": {
-        "title": "会话自动标题",
-        "helper": "为通用 Agent 会话自动生成标题；关闭时用首条消息摘要作标题。",
+        "title": "对话自动标题",
+        "helper": "为通用 Agent 的对话自动生成标题；关闭时用首条消息摘要作标题。",
         "enabledLabel": "AI 自动标题",
         "enabledHelper": "开启后首轮对话结束，用所选模型生成标题并写入；手动改名始终优先保留。",
         "modelLabel": "标题模型",
@@ -1798,7 +1826,7 @@
       "autoCompact": {
         "title": "自动压缩上下文",
         "loadFailed": "没能读取「自动压缩上下文」的开关状态",
-        "helper": "控制互动对话的自动 Compact；手动 /compact 始终保留。",
+        "helper": "决定对话是否自动压缩上下文。关闭后仍可手动输入 /compact。",
         "enabledLabel": "接近上限时自动压缩",
         "enabledHelper": "80% 提醒，90% 在当前回复结束后自动压缩；模型窗口未知时绝不自动触发。"
       },
@@ -1808,7 +1836,7 @@
         "autoReversibleLabel": "可逆操作免确认",
         "autoReversibleHelper": "开启后，未单独设档的可逆操作（preview 档）直接执行，无需确认卡片；下方按工具设的「必须确认」优先于本开关。",
         "managedByMode": "当前授权模式为「{mode}」（对话框左下角可切换），已接管审批放行；切回「手动授权」后此开关生效。",
-        "modeUnknown": "无法读取当前授权模式（后端暂不可达，聚焦窗口时自动重试）；确认为「手动授权」后此开关生效。"
+        "modeUnknown": "无法读取当前授权模式（暂时连不上后台服务，回到这个窗口时会自动重试）；确认为「手动授权」后此开关生效。"
       },
       "toolPrefs": {
         "title": "工具审批档",
@@ -1828,7 +1856,7 @@
         "followDefault": "跟随默认",
         "clearOverride": "回默认",
         "fixedAsk": "恒需确认",
-        "fixedAskTip": "该工具的审批形状固定：发送走收件人白名单、本地命令走自动化策略白名单、Skill 安装与 Agent 改动恒弹卡。",
+        "fixedAskTip": "这个工具的审批方式是固定的：发送邮件看收件人白名单，本地命令看自动化策略白名单，安装技能和修改 Agent 每次都要确认。",
         "danger": "危险",
         "dangerConfirmTitle": "把「{tool}」设为直接执行？",
         "dangerConfirmBody": "该操作不可逆或会把数据交给外部服务，设为直接执行后 AI 调用时不再弹卡。此确认只出现这一次。",
@@ -1842,7 +1870,7 @@
           "matters": "事项",
           "contacts": "通讯录",
           "capability": "身份与技能",
-          "supply": "Skill 供应链",
+          "supply": "技能管理",
           "agents": "Agent 配置",
           "exec": "本地文件与命令",
           "outbound": "外发与外呼",
@@ -1868,7 +1896,7 @@
         "restored": "已恢复 {count} 个工具的档位",
         "sendWhitelist": {
           "label": "发送白名单",
-          "helper": "email_prepare_send 唯一的免卡形状：收件人全部命中白名单（完整邮箱或 @域名，逗号/换行分隔）时不弹卡；留空 = 发送恒需确认。",
+          "helper": "收件人全部在白名单里时，AI 发送邮件不用确认。可以填完整邮箱或 @域名，用逗号或换行分隔；留空时每次发送都要确认。",
           "placeholder": "a@corp.test, @corp.test",
           "save": "保存",
           "saved": "发送白名单已保存（{count} 条）",
@@ -1876,22 +1904,22 @@
         }
       },
       "cache": {
-        "title": "Prompt 缓存",
-        "helper": "Sonnet 4.6 ≥ 2048 token 时自动命中; OpenAI 协议无缓存",
+        "title": "提示词缓存",
+        "helper": "内容较长时（Sonnet 4.6 为 2048 token 以上）自动复用，节省费用。OpenAI 协议的服务不支持",
         "enabled": {
-          "label": "启用 prompt cache",
-          "helper": "命中节省 ~90% input cost; 关闭 = 调试用"
+          "label": "启用提示词缓存",
+          "helper": "命中缓存的输入约省 90% 费用。除非排查问题，建议保持开启"
         },
         "ttl": {
-          "label": "缓存 TTL",
-          "helper": "1h 需 extended-cache-ttl beta header,客户端已自动带",
+          "label": "缓存保留时间",
+          "helper": "超过这段时间没有再用到，缓存就会失效",
           "5m": "5 分钟",
           "1h": "1 小时"
         }
       },
       "testGateway": {
         "label": "网关健康检查",
-        "helper": "不烧 token,只 ping /v1/messages",
+        "helper": "检查网关能否连上，不消耗 token",
         "button": "测试连接",
         "running": "测试中…",
         "ok": "LLM 网关健康",
@@ -1904,17 +1932,17 @@
         "account": "账号",
         "workspace": "工作区 {space}",
         "agent": "绑定 Agent",
-        "agentHelper": "主 Agent（个人 persona）+ 工作区 Custom Agent，切换即写入 account.json",
+        "agentHelper": "可以选你的通用 Agent，或工作区里的自定义 Agent，选好后自动保存",
         "agentPlaceholder": "选择 Agent",
-        "primaryTag": "主 Agent",
-        "instructionPage": "Instruction Page",
-        "instructionPageHelper": "当前绑定 agent 的指令页 ID（切换后自动更新）",
+        "primaryTag": "通用 Agent",
+        "instructionPage": "指令页",
+        "instructionPageHelper": "当前绑定 Agent 的指令页 ID（切换后自动更新）",
         "model": "默认模型",
-        "modelHelper": "chat 未指定模型时使用",
+        "modelHelper": "对话里没有指定模型时使用",
         "modelPlaceholder": "选择模型",
         "doctor": {
           "label": "连接检查",
-          "helper": "运行 notion-agent doctor 验证账号与 token",
+          "helper": "检查账号和登录凭据是否可用",
           "button": "检查",
           "running": "检查中",
           "fail": "Notion Agent 连接检查没有完成"
@@ -1927,9 +1955,8 @@
         }
       },
       "page": {
-        "eyebrow": "AI AGENT",
-        "title": "AI Agent",
-        "intro": "本地 LLM 网关、模型路由、prompt 配置与邮件翻译。"
+        "eyebrow": "设置",
+        "intro": "选择 AI 用哪些模型、怎样翻译邮件，以及哪些操作需要你确认。"
       }
     },
     "notifications": {
@@ -2012,10 +2039,10 @@
       "retry": "重新读取设置",
       "feishu": {
         "title": "飞书应用机器人",
-        "helper": "重要邮件推送 + 交互回复按钮 → Openclaw",
+        "helper": "把重要邮件推送到飞书，可以在消息里修改建议回复并创建草稿",
         "enabled": {
           "label": "启用飞书通知",
-          "helper": "需配置 App ID + Secret + Chat ID"
+          "helper": "需要先填好下面的 App ID、App Secret 和 Chat ID"
         },
         "appId": {
           "label": "App ID",
@@ -2023,19 +2050,19 @@
         },
         "appSecret": {
           "label": "App Secret",
-          "helper": "保存到 .env,Python 启动时读"
+          "helper": "只存在这台电脑上，重启后台服务后生效"
         },
         "chatId": {
           "label": "Chat ID",
-          "helper": "目标群聊或个人 chat_id"
+          "helper": "接收消息的群聊或个人的 Chat ID"
         }
       },
       "alert": {
         "title": "飞书告警机器人",
-        "helper": "服务异常 / dead_letter 累积 / 雷达不可用时告警",
+        "helper": "后台服务出错、同步任务反复失败或新邮件检测中断时，向飞书群发告警",
         "enabled": {
           "label": "启用告警",
-          "helper": "走自定义机器人 webhook,跟应用机器人独立"
+          "helper": "使用飞书群里的自定义机器人，和上面的应用机器人互不影响"
         },
         "webhookUrl": {
           "label": "Webhook URL",
@@ -2043,7 +2070,7 @@
         },
         "webhookSecret": {
           "label": "签名密钥",
-          "helper": "可选 — 配置后请求体签名校验"
+          "helper": "可选。群机器人开启了「签名校验」时填写"
         },
         "levels": {
           "label": "告警级别",
@@ -2062,9 +2089,8 @@
         "failed": "事项通知设置保存失败"
       },
       "page": {
-        "eyebrow": "NOTIFICATIONS",
-        "title": "通知",
-        "intro": "飞书应用机器人推送重要邮件 · 告警机器人推送服务异常。"
+        "eyebrow": "设置",
+        "intro": "决定哪些事提醒你、在哪里提醒：系统横幅、通知中心或飞书。"
       }
     },
     "integrations": {
@@ -2078,34 +2104,33 @@
       },
       "stats": {
         "title": "运行统计上报",
-        "helper": "定期把 sync / reverse / handlers 计数上报到看板",
+        "helper": "定期把同步、回写和事件处理的次数发送到远程看板",
         "url": {
           "label": "看板 URL",
-          "helper": "POST /api/stats/report 端点"
+          "helper": "看板接收数据的地址，通常以 /api/stats/report 结尾"
         },
         "token": {
           "label": "上报 token",
-          "helper": "Bearer 认证;为空 → 仅在 webhook-server 端禁认证时可用"
+          "helper": "看板用它确认数据来自你。只有看板没有开启认证时才可以留空"
         }
       },
       "dashboard": {
         "password": {
           "label": "看板登录密码",
-          "helper": "webhook-server /dashboard 登录页;为空则禁用看板"
+          "helper": "打开远程看板网页时输入的密码。留空时看板网页不可用"
         }
       },
       "cli": {
-        "title": "CLI 鉴权",
-        "helper": "外部 agent 调写命令的 API key",
+        "title": "命令行访问密钥",
+        "helper": "外部 Agent 通过命令行修改数据时，要用这个密钥",
         "apiKey": {
-          "label": "MAILAGENT_CLI_API_KEY",
-          "helper": "双写 keychain + .env,main 进程和 Python CLI 共用"
+          "label": "访问密钥",
+          "helper": "只保存在这台电脑上，App 和命令行工具共用"
         }
       },
       "page": {
-        "eyebrow": "INTEGRATIONS",
-        "title": "集成",
-        "intro": "项目周报同步、Office 文档转换、看板上报与 CLI 鉴权。"
+        "eyebrow": "设置",
+        "intro": "连接知识大脑（KOS），并管理附件文字识别、看板上报和命令行访问密钥。"
       },
       "kos": {
         "title": "知识大脑 (KOS)",
@@ -2113,11 +2138,11 @@
         "helperSuffix": " 部署服务并申请 OAuth 凭据，填入下方。未对接（凭据缺失）时对话 AI 查不到知识大脑，调用会返回未配置错误。",
         "enabled": {
           "label": "启用 KOS 工具",
-          "helper": "开启后，对话 AI 可调用 kos_query / kos_search / kos_get_page / kos_find_experts 等知识大脑读工具（需下方凭据齐全）。"
+          "helper": "开启后，AI 可以在对话里搜索知识大脑、打开页面和查找专家，不会修改里面的内容。需要先填好下方的凭据。"
         },
         "endpoint": {
           "label": "KOS 服务地址",
-          "helper": "gbrain 服务的 MCP endpoint，例如 https://kos.example.com。"
+          "helper": "gbrain 服务的访问地址，例如 https://kos.example.com。"
         },
         "clientId": {
           "label": "OAuth Client ID",
@@ -2125,30 +2150,30 @@
         },
         "clientSecret": {
           "label": "OAuth Client Secret",
-          "helper": "gbrain 颁发的客户端密钥（gbrain_cs_ 前缀），仅本机 .env 存储，不回传界面。"
+          "helper": "gbrain 颁发的客户端密钥（gbrain_cs_ 前缀）。只保存在这台电脑上，保存后不再显示。"
         },
         "advanced": {
           "label": "高级"
         },
         "ingest": {
           "label": "推送邮件入库",
-          "helper": "邮件同步完成后异步推送进 KOS（producer），供日后检索。默认关。"
+          "helper": "邮件同步完成后自动存进知识大脑，方便日后搜索。默认关闭。"
         },
         "priorityFloor": {
           "label": "入库重要度门槛",
-          "helper": "只把 AI 判定重要度不低于这一档的邮件推进知识库，挡住广告、系统通知等低价值邮件。注意：AI 从未分类过的邮件会被当作「普通」看待——要把它们也挡掉，请开启下方「仅推送已标注的邮件」。",
-          "critical": "Critical（仅最高优先级）",
-          "urgent": "Urgent 及以上",
-          "important": "Important 及以上",
-          "normal": "Normal 及以上（默认）",
-          "low": "Low 及以上（全部推送）",
-          "placeholder": "Normal 及以上（默认）"
+          "helper": "只把 AI 判定重要度不低于这一档的邮件推进知识库，挡住广告、系统通知等低价值邮件。注意：AI 从未分类过的邮件会被当作「一般」看待——要把它们也挡掉，请开启下方「仅推送已标注的邮件」。",
+          "critical": "仅紧急（最高一档）",
+          "urgent": "较急及以上",
+          "important": "重要及以上",
+          "normal": "一般及以上（默认）",
+          "low": "低及以上（全部推送）",
+          "placeholder": "一般及以上（默认）"
         },
         "requireLabeled": {
           "label": "仅推送已标注的邮件",
-          "helper": "关闭（默认）时，AI 从未分类过的邮件——包括你启用 AI 分类之前的全部历史邮件——都会被当作「普通」放行入库。开启后只推 AI 明确判定过优先级的邮件；未标注的会被跳过（不是丢弃，日后补跑分类会重新入库）。前置条件：依赖「AI 邮件预处理」在跑，否则不会有任何邮件被标注。",
-          "deadlockWarning": "「AI 邮件预处理」当前是关闭的——没有任何邮件会被标注优先级，这个开关会让入库完全停止（不会报错，只是静默推不进去）。请先到 Agents 页开启 AI 邮件预处理，或关闭本开关。",
-          "goToAgents": "前往 Agents 页开启 →"
+          "helper": "关闭（默认）时，AI 从未分类过的邮件——包括你启用 AI 分类之前的全部历史邮件——都会被当作「一般」放行入库。开启后只推 AI 明确判定过优先级的邮件；未标注的会被跳过（不是丢弃，日后补跑分类会重新入库）。前置条件：依赖「AI 邮件预处理」在跑，否则不会有任何邮件被标注。",
+          "deadlockWarning": "「AI 邮件预处理」当前是关闭的——没有任何邮件会被标注优先级，这个开关会让入库完全停止（不会报错，只是静默推不进去）。请先到团队页开启 AI 邮件预处理，或关闭本开关。",
+          "goToAgents": "前往团队页开启 →"
         },
         "bulkClientId": {
           "label": "入库 Client ID",
@@ -2156,20 +2181,20 @@
         },
         "bulkClientSecret": {
           "label": "入库 Client Secret",
-          "helper": "推送入库用的客户端密钥（gbrain_cs_ 前缀），仅本机 .env 存储，不回传界面。"
+          "helper": "推送入库用的客户端密钥（gbrain_cs_ 前缀）。只保存在这台电脑上，保存后不再显示。"
         },
         "l1": {
-          "label": "发件人热记忆预取",
-          "helper": "对话开始时按发件人预取 KOS 摘要注入系统提示，让 AI 更懂上下文。默认关。"
+          "label": "预读发件人背景",
+          "helper": "对话开始时先从知识大脑取这位发件人的摘要给 AI 参考。默认关闭。"
         },
         "timeDecay": {
-          "label": "时间衰减重排",
-          "helper": "kos_query 命中结果按 14 天半衰期做时间衰减重排（更偏好近期）。默认开。"
+          "label": "近期内容优先",
+          "helper": "搜索知识大脑时，越新的内容排得越靠前，每过 14 天权重减半。默认开启。"
         },
         "gateWarning": "KOS 已启用但凭据未配齐 —— 对话 AI 不会被告知有知识大脑可查，调用也会直接失败。补全上方凭据后可用「连接检查」验证。",
         "doctor": {
           "label": "连接检查",
-          "helper": "分步验证：凭据配置 → 服务可达 → OAuth token → 真实调用。",
+          "helper": "依次检查：凭据是否填好、服务能否连上、能否登录、能否正常查询。",
           "button": "检查",
           "running": "检查中",
           "fail": "KOS 连接检查失败"
@@ -2177,54 +2202,53 @@
       }
     },
     "realtime": {
-      "label": "实时事件",
-      "hint": "SSE 推送连接状态; 断线后下方轮询周期作为兜底。",
+      "label": "连接状态",
+      "hint": "断开期间界面会定时刷新，新邮件会晚一些出现。",
       "connected": "已连接 · 实时同步",
       "connecting": "连接中…",
       "reconnecting": "重连中…",
-      "disconnected": "已断开 · 走 fallback 轮询",
+      "disconnected": "已断开 · 暂时改为定时刷新",
       "disabled": "已禁用",
       "idle": "等待启动",
       "reconnect": "立即重连",
       "reconnectRequested": "已请求重连",
       "reconnectFailed": "重连失败",
       "sse": {
-        "title": "SSE 实时连接",
-        "helper": "主进程 events_bridge 持有本机 9200 长连接",
+        "title": "实时更新",
+        "helper": "让新邮件和状态变化立即出现在界面上",
         "enabled": {
-          "label": "启用 SSE server",
-          "helper": "关掉 → 渲染层只能轮询(retro 模式)"
+          "label": "启用实时更新",
+          "helper": "关闭后界面改为定时刷新，新邮件会晚一些出现"
         }
       },
       "redis": {
-        "title": "Redis 事件源",
-        "helper": "Notion webhook → Redis 队列 → 反向同步",
+        "title": "Notion 改动提醒（Redis）",
+        "helper": "Notion 里一有改动就通知这台电脑，不用等下一次检查",
         "enabled": {
-          "label": "启用 Redis 消费",
-          "helper": "需配置 REDIS_URL"
+          "label": "接收 Notion 改动提醒",
+          "helper": "需要先填好下面的 Redis 地址"
         },
         "url": {
-          "label": "Redis URL",
-          "helper": "redis://host:port[?db=N]"
+          "label": "Redis 地址",
+          "helper": "格式为 redis://主机:端口"
         }
       },
       "body": {
-        "title": "正文双写",
-        "helper": "Sprint 14 v4 SSoT — 新邮件同时落 SQLite + Notion",
+        "title": "邮件正文保存位置",
+        "helper": "新邮件正文同时保存在这台电脑和 Notion 里",
         "dualWrite": {
-          "label": "启用双写",
-          "helper": "关掉 → 仅 Notion 单源,LLM / 重传性能下降 100x"
+          "label": "在这台电脑上也保存一份",
+          "helper": "关闭后正文只存在 Notion，AI 处理和重新同步会明显变慢"
         }
       },
       "page": {
-        "eyebrow": "REALTIME & STORAGE",
-        "title": "实时与存储",
-        "intro": "SSE 事件总线、Redis 队列与附件 / SQLite 本地存储路径。"
+        "eyebrow": "设置",
+        "intro": "实时更新、防休眠、资料库与本地数据的存放位置；远程访问在本页下方。"
       }
     },
     "keepAlive": {
       "title": "防休眠保活",
-      "helper": "同步依赖这台 Mac 保持运行；合盖或休眠期间不会同步新邮件。仅在邮件源为 Mail.app 时有意义——DavMail 模式下后端会自动忽略此设置（无需保持前台会话）。",
+      "helper": "同步依赖这台 Mac 保持运行；合盖或休眠期间不会同步新邮件。只在通过 Mail.app 收信时有用；用 DavMail 连接邮箱时，这里的设置不生效。",
       "enabled": {
         "label": "阻止 Mac 自动休眠",
         "helper": "开启后同步服务运行期间阻止系统休眠，保证邮件持续同步。默认关闭（遵循系统节能设置）。"
@@ -2248,7 +2272,6 @@
     },
     "remote": {
       "page": {
-        "eyebrow": "REMOTE ACCESS",
         "title": "远程访问",
         "intro": "通过 Cloudflare Access 在外网安全访问邮件网页版。本机 API 服务只监听 127.0.0.1，外网请求由 Cloudflare 隧道转发。"
       },
@@ -2276,20 +2299,20 @@
       },
       "teamDomain": {
         "label": "团队域名",
-        "helper": "xxx.cloudflareaccess.com — 用于拉取 JWKS 公钥验签"
+        "helper": "形如 xxx.cloudflareaccess.com，用来确认外网请求确实通过了 Cloudflare 登录"
       },
       "api": {
-        "title": "本地 API",
-        "helper": "端口与放行邮箱。cloudflared 隧道应指向此回环端口。"
+        "title": "本机 API",
+        "helper": "端口和允许访问的邮箱。cloudflared 隧道要指向这里的端口。"
       },
       "port": {
-        "label": "本地 API 端口",
+        "label": "本机 API 端口",
         "helper": "默认 8200，只监听本机。修改后需退出并重新打开 App 才会生效；改成已被占用的端口会导致服务无法启动。",
         "pending": "重新打开 App 后生效"
       },
       "allowedEmail": {
         "label": "允许访问的邮箱",
-        "helper": "只有该邮箱通过 Cloudflare Access 才放行；留空则回退为 USER_EMAIL。"
+        "helper": "只有用这个邮箱通过 Cloudflare Access 登录才能访问；留空时使用「账户与同步」里的用户邮箱。"
       },
       "statusSection": {
         "title": "状态与访问",
@@ -2301,8 +2324,8 @@
         "tag": "外网访问需要"
       },
       "status": {
-        "label": "后端进程",
-        "hint": "显示后台服务整体是否在运行。",
+        "label": "本机 API 服务",
+        "hint": "显示本机 API 服务是否在运行。",
         "refresh": "刷新状态",
         "idle": "未启用",
         "loading": "检测中…",
@@ -2324,19 +2347,19 @@
         "teamHint": "打开 Zero Trust 应用列表确认 Access 策略",
         "emailLabel": "当前放行邮箱",
         "emailHint": "通过 Cloudflare Access 鉴权的允许邮箱",
-        "emailFallback": "(默认 USER_EMAIL)",
+        "emailFallback": "（默认使用用户邮箱）",
         "open": "在浏览器打开",
         "copy": "复制"
       },
       "runbook": {
         "label": "公网访问 (隧道)",
-        "hint": "公网 URL 形如 https://你的域名/app，由你自管的 cloudflared 隧道把 hostname 指向上面的本地端口。cloudflared 需你自行用 pm2 / launchd 托管，不在本应用生命周期内。",
+        "hint": "公网地址形如 https://你的域名/app，由你自己的 cloudflared 隧道转发到上面的端口。MailAgent 不会启动或管理 cloudflared，需要你自己让它保持运行。",
         "tag": "自管"
       }
     },
     "mcp": {
       "page": {
-        "eyebrow": "MCP SERVER",
+        "eyebrow": "设置",
         "title": "MCP 服务",
         "intro": "让外部 Agent（如 Notion Custom Agent、Claude Code）通过 MCP 协议读取邮件、日历、报告等内容。每个外部 Agent 用一个单独的访问密钥，权限按密钥分配。"
       },
@@ -2392,12 +2415,12 @@
       },
       "offline": {
         "label": "MCP 服务未运行",
-        "hint": "MCP 服务由本机 API 服务提供。请在「远程访问」里开启它，并确认后端在运行。",
+        "hint": "MCP 服务由本机 API 服务提供。请在「远程访问」里开启它，并确认后台服务在运行。",
         "cta": "去远程访问"
       },
       "keys": {
         "title": "访问密钥",
-        "helper": "外部 Agent 用密钥访问 MailAgent。建议每个 Agent 单独建一个，不用时撤销。",
+        "helper": "外部 Agent 用密钥访问 MailAgent。建议每个 Agent 单独建一个，不用时吊销。",
         "create": "新建密钥",
         "empty": "还没有密钥",
         "emptyHint": "新建一个密钥后，就能把它填进外部 Agent 的配置里。",
@@ -2408,17 +2431,17 @@
         "writeRpmBadge": "写限流 {limit}/分",
         "disabledToolsBadge": "已禁用 {count} 个工具",
         "rotate": "轮换",
-        "revoke": "撤销",
-        "revoked": "已撤销「{label}」",
+        "revoke": "吊销",
+        "revoked": "已吊销「{label}」",
         "rotateFailed": "轮换密钥失败",
-        "revokeFailed": "撤销密钥失败",
+        "revokeFailed": "吊销密钥失败",
         "createFailed": "新建密钥失败",
         "editScopes": "修改权限",
         "scopesUpdated": "已更新「{label}」的权限",
         "updateScopesFailed": "修改权限失败",
         "customScopes": "权限：{scopes}。这个密钥由命令行创建，权限组合无法在这里修改。",
         "state": {
-          "revoked": "已撤销",
+          "revoked": "已吊销",
           "expired": "已过期"
         }
       },
@@ -2542,6 +2565,7 @@
         "title": "密钥已生成",
         "desc": "「{label}」的密钥如下。",
         "warning": "关闭后无法再次查看这个密钥，请现在复制保存。",
+        "copyFirst": "密钥只显示这一次，请先复制。不需要的话，点「完成」关闭。",
         "notionNeedsPublicUrl": "Notion 需要公网地址，先配置公网地址。配置方法见页面上的「如何获得公网地址」；关闭这个窗口前请先复制密钥。",
         "publicUrlUnverified": "公网地址最近一次检测未通过，Notion 可能连不上。",
         "copyKey": "复制密钥",
@@ -2551,14 +2575,14 @@
         "done": "完成"
       },
       "revoke": {
-        "title": "撤销「{label}」？",
-        "desc": "撤销后，使用这个密钥的 Agent 会立即无法访问。撤销不能恢复。",
-        "confirm": "撤销"
+        "title": "吊销「{label}」？",
+        "desc": "吊销后，使用这个密钥的 Agent 会立即无法访问，而且不能恢复。",
+        "confirm": "吊销密钥「{label}」"
       },
       "rotate": {
         "title": "轮换「{label}」？",
         "desc": "轮换会生成新密钥，旧密钥立即失效。已经配置了旧密钥的客户端（例如 Notion）需要换成新密钥才能继续使用。",
-        "confirm": "轮换"
+        "confirm": "轮换密钥"
       },
       "tools": {
         "title": "对外工具",
@@ -2586,53 +2610,49 @@
     "advanced": {
       "title": "高级",
       "toggle": "展开高级设置",
-      "helper": "内部参数与只读路径; 改之前请确认你知道在做什么",
+      "helper": "一般不用改。改动前请先记下原来的值",
       "logLevel": {
         "label": "日志级别",
-        "helper": "DEBUG / INFO / WARNING / ERROR"
+        "helper": "决定日志记录多少内容。DEBUG 最详细，排查问题时使用"
       },
       "outbox": {
-        "enabled": {
-          "label": "Outbox 灰度",
-          "helper": "Sprint 15 反向同步走 outbox + FanoutWorker"
-        },
         "poll": {
-          "label": "FanoutWorker 轮询(秒)",
-          "helper": "默认 5"
+          "label": "回写任务检查间隔（秒）",
+          "helper": "每隔多少秒检查一次有没有要写回邮箱或 Notion 的改动，默认 5"
         },
         "attempts": {
-          "label": "Outbox 重试上限",
-          "helper": "失败累积超过此值 → 进死信"
+          "label": "回写失败重试上限",
+          "helper": "回写任务连续失败达到这个次数后不再重试，并记入失败列表"
         },
         "concurrency": {
-          "label": "Outbox 并发",
-          "helper": "fanout 最大并行 worker 数"
+          "label": "同时执行的回写任务数",
+          "helper": "同时执行的回写任务上限"
         }
       },
       "stats": {
         "interval": {
-          "label": "看板上报间隔(秒)",
-          "helper": "STATS_REPORT_INTERVAL"
+          "label": "看板上报间隔（秒）",
+          "helper": "每隔多少秒向远程看板发送一次运行统计"
         }
       },
       "sse": {
         "host": {
-          "label": "SSE 本机 host",
-          "helper": "渲染层硬绑 127.0.0.1,修改会导致前端连不上"
+          "label": "实时更新的本机地址",
+          "helper": "固定为 127.0.0.1，改动后界面将收不到实时更新"
         },
         "port": {
-          "label": "SSE 本机端口",
-          "helper": "渲染层硬绑 9200,修改会导致前端连不上"
+          "label": "实时更新的本机端口",
+          "helper": "固定为 9200，改动后界面将收不到实时更新"
         }
       },
       "dbPath": {
-        "label": "SQLite 路径",
-        "helper": "默认 ~/Documents/MailAgent/data/sync_store.db",
-        "pickerTitle": "选择 SQLite 目录"
+        "label": "本地数据位置",
+        "helper": "邮件、日程和同步记录所在的数据库文件",
+        "pickerTitle": "选择本地数据所在的文件夹"
       },
       "attachmentDir": {
-        "label": "附件目录",
-        "helper": "默认 ~/Documents/MailAgent/data/attachments",
+        "label": "附件保存位置",
+        "helper": "邮件附件保存在这个文件夹里",
         "pickerTitle": "选择附件目录"
       },
       "path": {
@@ -2641,22 +2661,26 @@
       }
     },
     "restart": {
-      "required": "需要重启后端服务",
-      "moreKeys": " 等 {count} 项",
+      "required": "以下更改需重启后台服务才生效",
+      "separator": "、",
+      "moreKeys": "，另有 {count} 项",
+      "names": {
+        "preprocess": "AI 邮件预处理",
+        "projectProgress": "项目周报同步",
+        "other": "其他设置"
+      },
       "cta": "立即重启",
-      "cancel": "取消",
       "dismiss": "稍后提醒",
       "collapsed": "{count} 项更改等待重启后生效",
       "apiFailed": "本机 API 服务没有重启成功",
-      "confirmTitle": "确认重启后端服务?",
-      "confirmBody": "重启会中断正在同步的批次,通常 5-10 秒恢复。已更改的字段重启后才生效。",
       "restarting": "重启中…",
-      "success": "服务已重启",
-      "failed": "重启失败",
-      "statusProbeSlow": "服务状态确认超时,请稍后在状态栏复核",
-      "notOnline": "后端服务当前状态: {state}",
-      "pm2NotFound": "pm2 未找到",
-      "pm2NotFoundHint": "请在终端运行: pm2 restart mail-sync"
+      "success": "后台服务已重启",
+      "failed": "没能重启后台服务",
+      "statusProbeSlow": "已发出重启，但还没确认后台服务恢复",
+      "statusProbeSlowHint": "若邮件不再更新，请再重启一次。",
+      "notOnline": "后台服务没有恢复运行（状态：{state}）。请稍后重试；仍失败时可在「通用与外观 → 诊断」导出诊断包。",
+      "pm2NotFound": "无法自动重启后台服务",
+      "pm2NotFoundHint": "请在「终端」中运行下面这行命令，然后回到这里：{command}"
     },
     "unsavedBar": {
       "message": "有未保存的更改 · {count} 项",
@@ -2677,11 +2701,12 @@
       "readyToInstall": "已下载 v{version},重启即可安装",
       "restartCta": "重启并安装",
       "error": "更新检查失败:{message}",
-      "devDisabled": "auto-updater 未启用（开发或未签名 --dir 打包）",
-      "channel": "GitHub Releases · ad-hoc 签名",
+      "devDisabled": "这个版本不支持应用内更新（开发版或未签名的测试包）",
+      "statusLabel": "更新状态",
+      "channel": "从 GitHub Releases 获取新版本",
       "autoDownload": "自动下载更新",
       "autoDownloadHint": "检测到新版本后自动在后台下载,就绪后提示重启安装。",
-      "unsignedNotice": "当前为 ad-hoc 签名版本:支持检查更新;有新版本时请前往下载页手动下载、覆盖安装(应用内一键更新需正式签名版本)。",
+      "unsignedNotice": "这个版本可以检查更新，但不能在应用内安装。有新版本时，请到下载页手动下载并覆盖安装。",
       "openDownloadCta": "前往下载页"
     },
     "folder": {
@@ -2691,12 +2716,12 @@
       },
       "window": {
         "pastDays": {
-          "label": "首次同步窗口（天）",
-          "helper": "只拉最近 N 天；越大首次越慢、占空间越多。"
+          "label": "首次同步天数",
+          "helper": "第一次只同步最近这么多天的邮件。天数越多，首次同步越慢、占用空间越大。"
         },
         "maxMessages": {
           "label": "单文件夹上限（封）",
-          "helper": "防极端大邮箱；超出按时间降序截断。"
+          "helper": "每个文件夹最多同步这么多封，超出时保留较新的邮件。"
         }
       },
       "picker": {
@@ -2733,26 +2758,26 @@
             "head": "通知",
             "on": "新邮件推飞书",
             "off": "不推飞书",
-            "headTip": "通知：自定义文件夹缺省就是「不推」（FOLDER_NOTIFY_ENABLED 是白名单）",
-            "globalOff": "飞书通知总闸关着 —— 这一列当前不生效",
-            "notApplicable": "内建邮箱不受 per-folder 开关约束：通知走全局规则（重要度 + 动作类型）"
+            "headTip": "新邮件是否推送到飞书。自定义文件夹默认不推送",
+            "globalOff": "飞书通知的总开关已关闭，这一列暂不生效",
+            "notApplicable": "内建邮箱不能单独设置，按全局规则通知（看重要度和需要的动作）"
           },
           "ai": {
             "head": "AI",
-            "on": "跑 LLM 分类",
-            "off": "跳过 LLM（省成本去噪）",
-            "headTip": "AI 分类：自定义文件夹缺省就是「跑」（FOLDER_LLM_DISABLED 是黑名单）",
-            "globalOff": "AI 分类总闸关着 —— 这一列当前不生效",
-            "notApplicable": "内建邮箱不受 per-folder 开关约束：AI 分类恒开"
+            "on": "用 AI 分类",
+            "off": "不用 AI 分类（节省费用）",
+            "headTip": "新邮件是否由 AI 分类。自定义文件夹默认开启",
+            "globalOff": "AI 分类的总开关已关闭，这一列暂不生效",
+            "notApplicable": "内建邮箱不能单独设置，始终用 AI 分类"
           },
           "builtinTitle": "内建邮箱",
           "builtinReadonly": "只读",
           "builtinHint": "顺序固定、不能移除、图标不可换；列在这里是为了看清自定义文件夹接在它们后面",
-          "builtinNote": "两个开关这里画的是「—」而不是「关」：后端两个 gate 都先判标准邮箱并直接跳过，内建行不受 per-folder 开关约束，画成可关会骗人。图标同理只读，不进 folder_pref。",
+          "builtinNote": "内建邮箱始终按全局规则通知和分类，所以这里显示「—」，没有开关；图标也不能更换。",
           "builtinLockTip": "内建邮箱：位置固定，不能重排也不能移除",
           "builtinIconTip": "内建邮箱图标不开放自定义",
-          "archiveNote": "「存档」若在名单里也归这一段：STANDARD_MAILBOXES 有意不含它，两个 per-folder 开关对它逐字生效，所以它拿的是真开关而不是「—」。",
-          "defaultsHint": "图标与两个开关改完立即生效，不需要重启同步服务；新加入的文件夹缺省是「通知 关 · AI 开」，与后端两个 gate 的缺省行为一致。",
+          "archiveNote": "「存档」不算内建邮箱，可以单独设置通知和 AI 分类。",
+          "defaultsHint": "图标和两个开关改完立即生效，不用重启。新加入的文件夹默认不通知、开启 AI 分类。",
           "saveFail": "保存文件夹配置失败"
         },
         "icon": {
@@ -2795,8 +2820,8 @@
         "errorTitle": "拉取文件夹失败",
         "emptyTitle": "没有可同步的自定义文件夹",
         "emptyBody": "你的邮箱里暂未发现收件箱 / 发件箱以外的文件夹。在 Outlook 里新建文件夹后点「刷新」重新拉取。",
-        "gatedTitle": "需要 davmail 后端",
-        "gatedBody": "多文件夹发现、勾选与同步仅在 davmail 后端可用。请在「账户」切换后端后再启用本区。",
+        "gatedTitle": "需要使用 DavMail 连接邮箱",
+        "gatedBody": "选择和同步自定义文件夹需要 DavMail。在「账户与同步」里切换到 DavMail 后即可使用。",
         "manage": {
           "menuLabel": "管理文件夹",
           "newChild": "新建子文件夹",
@@ -2813,7 +2838,7 @@
           "renameFail": "重命名失败",
           "deleteOk": "已删除文件夹「{name}」",
           "deleteFail": "删除失败",
-          "deleteRollback": "Exchange 操作失败，本地文件夹树已回滚到服务器真实状态。",
+          "deleteRollback": "邮箱服务器没有完成删除，文件夹列表已恢复成服务器上的样子。",
           "deleteTitle": "删除文件夹「{name}」？",
           "deleteBodyWithCount": "将删除 Exchange 上的该文件夹，以及本地已同步的 {count} 封邮件副本。此操作不可撤销。",
           "deleteBody": "将删除 Exchange 上的该文件夹，以及本地已同步的邮件副本。此操作不可撤销。",
@@ -2833,6 +2858,7 @@
     },
     "matters": {
       "title": "事项",
+      "eyebrow": "设置",
       "description": "事项模块的全局设置。每件事自己的跟进规则、标签仍在事项详情页里改。",
       "section": "全局配置",
       "helper": "这两项对所有事项生效，全局各只有一份。",
@@ -2844,7 +2870,7 @@
       },
       "agent": {
         "label": "跟进 Agent",
-        "helper": "系统内置、全局一份：任务契约、工具面与网页检索档。",
+        "helper": "系统内置，全局一份：设置它怎么跟进、能用哪些工具、能不能搜索网页。",
         "open": "打开配置"
       }
     }

@@ -31,11 +31,9 @@ export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactEle
     <>
       {!embedded ? (
         <PageHeader
-          eyebrow={t('settings.sync.page.eyebrow', { defaultValue: 'SYNC' })}
-          title={t('settings.sync.page.title', { defaultValue: '同步' })}
-          description={t('settings.sync.page.intro', {
-            defaultValue: '增量同步的时间窗口与轮询节拍。'
-          })}
+          eyebrow={t('settings.sync.page.eyebrow')}
+          title={t('settings.sync.page.title')}
+          description={t('settings.sync.page.intro')}
         />
       ) : null}
       <Section title={t('settings.sync.window.title')} helper={t('settings.sync.window.helper')}>

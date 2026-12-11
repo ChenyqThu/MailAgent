@@ -469,7 +469,7 @@ export function ProviderDetailPane({
                   </span>
                 )}
                 {totalKeyCount > 1 && (
-                  <span className="rounded bg-coral/15 px-1.5 py-0.5 font-mono text-meta text-coral">
+                  <span className="rounded bg-coral/15 px-1.5 py-0.5 text-aux leading-none text-coral">
                     {t('settings.providers.keyPool.countBadge', { count: totalKeyCount })}
                   </span>
                 )}

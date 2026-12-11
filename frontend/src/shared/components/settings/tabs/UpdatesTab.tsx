@@ -4,10 +4,11 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, RefreshCw, Download, RotateCcw } from 'lucide-react'
 
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { cn } from '@shared/lib/cn'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { updaterStateLabelKey, useUpdaterStore } from '@shared/state/updater'
-import { toastError } from '@shared/state/toast'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
@@ -40,6 +41,7 @@ export function UpdatesTab(): React.ReactElement {
     }
   }, [api, setStatus])
 
+  const stateClass = useCjkMonoSwap('text-meta font-mono')
   const [busy, setBusy] = React.useState<'check' | 'download' | 'install' | null>(null)
 
   // Auto-update §7 (gap A UI) — settings.json autoDownloadUpdates 的 toggle.
@@ -73,10 +75,11 @@ export function UpdatesTab(): React.ReactElement {
       setAutoDownload(updated.autoDownloadUpdates)
     } catch (err) {
       setAutoDownload(!next)
-      toastError(
-        t('settings.update.autoDownload', { defaultValue: '自动下载更新' }),
-        errorMessage(err)
-      )
+      toastFailure({
+        title: t('settings.toggleFailed', { name: t('settings.update.autoDownload') }),
+        error: err,
+        t
+      })
     } finally {
       setAutoDownloadBusy(false)
     }
@@ -123,9 +126,9 @@ export function UpdatesTab(): React.ReactElement {
       <Row label={t('settings.update.currentVersion')}>
         <span className="text-aux font-mono text-ink-fg">v{status.currentVersion}</span>
       </Row>
-      <Row label={t('settings.update.channel')}>
+      <Row label={t('settings.update.statusLabel')} helper={t('settings.update.channel')}>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-meta font-mono text-ink-fg-2">{stateLabel}</span>
+          <span className={cn(stateClass, 'text-ink-fg-2')}>{stateLabel}</span>
           {status.state === 'idle' ||
           status.state === 'not-available' ||
           status.state === 'error' ? (
@@ -149,7 +152,7 @@ export function UpdatesTab(): React.ReactElement {
             <Button asChild variant="outline" size="sm">
               <a href={RELEASE_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
                 <Download className="size-3" />
-                {t('settings.update.openDownloadCta', { defaultValue: '前往下载页' })}
+                {t('settings.update.openDownloadCta')}
               </a>
             </Button>
           ) : null}
@@ -199,10 +202,8 @@ export function UpdatesTab(): React.ReactElement {
           a write is in flight. */}
       <div id={SETTINGS_ANCHORS.autoDownload} className={AI_TAB_ANCHOR_SCROLL_MT}>
         <Row
-          label={t('settings.update.autoDownload', { defaultValue: '自动下载更新' })}
-          helper={t('settings.update.autoDownloadHint', {
-            defaultValue: '检测到新版本后自动在后台下载,就绪后提示重启安装。'
-          })}
+          label={t('settings.update.autoDownload')}
+          helper={t('settings.update.autoDownloadHint')}
         >
           <Switch
             checked={autoDownload ?? false}
@@ -212,7 +213,7 @@ export function UpdatesTab(): React.ReactElement {
             // reads as inert, consistent with the unsignedNotice rendered below.
             disabled={autoDownload === null || autoDownloadBusy || !status.enabled}
             onCheckedChange={(checked) => void handleAutoDownloadChange(checked)}
-            aria-label={t('settings.update.autoDownload', { defaultValue: '自动下载更新' })}
+            aria-label={t('settings.update.autoDownload')}
           />
         </Row>
       </div>
@@ -221,10 +222,7 @@ export function UpdatesTab(): React.ReactElement {
           status.enabled === false covers dev-disabled, flag-off, and unbound. */}
       {!status.enabled ? (
         <div className="px-4 py-3 text-meta text-ink-fg-2 leading-relaxed">
-          {t('settings.update.unsignedNotice', {
-            defaultValue:
-              '当前为 ad-hoc 签名版本:支持检查更新;有新版本时请前往下载页手动下载、覆盖安装(应用内一键更新需正式签名版本)。'
-          })}
+          {t('settings.update.unsignedNotice')}
         </div>
       ) : null}
     </Section>

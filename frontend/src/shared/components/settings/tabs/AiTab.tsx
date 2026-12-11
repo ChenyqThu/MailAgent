@@ -67,6 +67,7 @@ import { CustomAiSection } from '../CustomAiSection'
 import { ImageModelSection } from '../custom-ai/ImageModelSection'
 import { AI_TAB_ANCHOR_IDS, AI_TAB_ANCHOR_SCROLL_MT, useAiTabAnchorItems } from '../aiTabAnchors'
 import { useSettingsHeaderSlot, useSettingsScrollRef } from '../settingsScrollContext'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 
 const NO_PROVIDERS: LlmProviderSummary[] = []
 
@@ -352,11 +353,9 @@ export function AiTab(): React.ReactElement {
         : null}
 
       <PageHeader
-        eyebrow={t('settings.ai.page.eyebrow', { defaultValue: 'AI AGENT' })}
-        title={t('settings.ai.page.title', { defaultValue: 'AI Agent' })}
-        description={t('settings.ai.page.intro', {
-          defaultValue: '本地 LLM 网关、模型路由、prompt 配置与邮件翻译。'
-        })}
+        eyebrow={t('settings.ai.page.eyebrow')}
+        title={t(settingsTabLabelKey('ai'))}
+        description={t('settings.ai.page.intro')}
       />
 
       <div
@@ -771,7 +770,7 @@ export function AiTab(): React.ReactElement {
 
       <div id={AI_TAB_ANCHOR_IDS.autoTitle} className={AI_TAB_ANCHOR_SCROLL_MT}>
         <Section
-          title={t('settings.ai.autoTitle.title', { defaultValue: '会话自动标题' })}
+          title={t('settings.ai.autoTitle.title', { defaultValue: '对话自动标题' })}
           helper={t('settings.ai.autoTitle.helper', {
             defaultValue: '为通用 Agent 会话自动生成标题；关闭时用首条消息摘要作标题。'
           })}

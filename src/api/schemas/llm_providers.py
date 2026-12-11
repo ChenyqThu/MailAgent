@@ -11,6 +11,7 @@ class LlmProviderLastTestDto(BaseModel):
     ok: bool
     error: Optional[str] = None
     testedAt: int
+    stale: Optional[bool] = None
 
 
 class LlmProviderDto(BaseModel):

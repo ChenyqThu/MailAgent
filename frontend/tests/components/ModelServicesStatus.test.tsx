@@ -127,12 +127,14 @@ describe('连接状态', () => {
     providers = [
       provider('default'),
       provider('good', { lastTest: { ok: true, error: null, testedAt } }),
+      provider('changed', { lastTest: { ok: true, error: null, testedAt, stale: true } }),
       provider('bad', { lastTest: { ok: false, error: AUTH_FAILED, testedAt } }),
       provider('nokey', { hasKey: false, keyLast4: null })
     ]
     mount(<ModelServicesSection />)
     expect(await screen.findByText('已配置 API Key，还没测试过连接')).toBeTruthy()
-    expect(screen.getByText(/^上次测试连接成功（/)).toBeTruthy()
+    expect(screen.getByText(/^上次测试连接成功（/)).toBeTruthy() // 只有 good 一个
+    expect(screen.getByText('设置已改，未重新测试')).toBeTruthy()
     expect(screen.getByText(/^上次测试连接失败（.*）：API Key 无效或已过期/)).toBeTruthy()
     expect(screen.queryByText(/authentication failed/)).toBeNull()
   })

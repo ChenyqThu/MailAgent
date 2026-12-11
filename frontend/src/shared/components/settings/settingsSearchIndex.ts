@@ -388,8 +388,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
   {
     id: 'notifications-feishu-alerts',
     tab: 'notifications',
-    titleKey: 'settings.notifications.page.title',
-    title: '通知、飞书推送与告警',
+    titleKey: 'settings.tabs.notifications',
+    title: '通知与常驻',
     keywords: [
       'ALERT_LEVELS',
       'notifications',
@@ -433,8 +433,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
   {
     id: 'realtime-sse-storage',
     tab: 'realtime',
-    titleKey: 'settings.realtime.page.title',
-    title: '实时事件、Redis 与高级存储',
+    titleKey: 'settings.tabs.realtime',
+    title: '存储与远程',
     keywords: [
       'realtime',
       'sse',

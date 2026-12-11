@@ -20,7 +20,7 @@ import { Loader2 } from 'lucide-react'
 import type { McpKeyWithPlaintext } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToSettingsTab } from '@shared/navigation/registry'
 
@@ -81,7 +81,9 @@ export function McpServiceTab(): React.ReactElement {
         <Section title={t('settings.mcp.connection.title')}>
           <Row
             label={t('settings.mcp.loadFailed')}
-            helper={<span className="text-fail">{errorMessage(statusQuery.error)}</span>}
+            helper={
+              <span className="text-fail">{describeError(statusQuery.error, t).message}</span>
+            }
           >
             <Button size="sm" variant="outline" onClick={() => void statusQuery.refetch()}>
               {t('settings.mcp.retry')}

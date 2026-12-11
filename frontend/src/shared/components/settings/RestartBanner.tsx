@@ -15,6 +15,8 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 
+import { restartLabels } from './envKeyLabels'
+
 export function RestartBanner(): React.ReactElement | null {
   const { t } = useTranslation()
   const required = useRestartStore((s) => s.required)
@@ -33,10 +35,10 @@ export function RestartBanner(): React.ReactElement | null {
 
   if (!required) return null
 
-  // First three keys go into the banner text; "+ N more" carries the
-  // tail count to keep the banner one-line on a normal-width window.
-  const previewKeys = changedKeys.slice(0, 3)
-  const remaining = changedKeys.length - previewKeys.length
+  // 只列前三项，其余给出数量，正常宽度的窗口里保持一行。
+  const labels = restartLabels(changedKeys, t)
+  const preview = labels.slice(0, 3)
+  const remaining = labels.length - preview.length
 
   return (
     <div
@@ -57,27 +59,16 @@ export function RestartBanner(): React.ReactElement | null {
           onClick={() => toggle(false)}
           className="min-w-0 flex-1 truncate rounded text-left text-aux text-ink-fg-1 hover:text-ink-fg"
         >
-          {t('settings.restart.collapsed', { count: changedKeys.length })}
+          {t('settings.restart.collapsed', { count: labels.length })}
         </button>
       ) : (
         <div className="flex-1 min-w-0 text-aux text-ink-fg-1">
-          <span className="font-medium text-ink-fg">
-            {t('settings.restart.required', { defaultValue: '需要重启 mail-sync' })}
+          <span className="font-medium text-ink-fg">{t('settings.restart.required')}</span>
+          <span className="mx-2 text-ink-fg-3">·</span>
+          <span className="text-ink-fg-2">
+            {preview.join(t('settings.restart.separator'))}
+            {remaining > 0 ? t('settings.restart.moreKeys', { count: remaining }) : null}
           </span>
-          {previewKeys.length > 0 ? (
-            <>
-              <span className="mx-2 text-ink-fg-3">·</span>
-              <span className="font-mono text-meta text-ink-fg-2">
-                {previewKeys.join(', ')}
-                {remaining > 0
-                  ? t('settings.restart.moreKeys', {
-                      defaultValue: ` 等 ${remaining} 项`,
-                      count: remaining
-                    })
-                  : null}
-              </span>
-            </>
-          ) : null}
         </div>
       )}
       <Button
@@ -93,10 +84,10 @@ export function RestartBanner(): React.ReactElement | null {
         {restarting ? (
           <>
             <Loader2 className="size-3 animate-spin" />
-            {t('settings.restart.restarting', { defaultValue: '重启中…' })}
+            {t('settings.restart.restarting')}
           </>
         ) : (
-          t('settings.restart.cta', { defaultValue: '立即重启' })
+          t('settings.restart.cta')
         )}
       </Button>
       {collapsed ? null : (

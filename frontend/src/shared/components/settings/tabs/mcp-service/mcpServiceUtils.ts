@@ -77,12 +77,17 @@ export function buildSseClientConfigText(url: string, plaintext: string): string
   )
 }
 
-export function useCopy(): { copied: string | null; copy: (value: string, which: string) => void } {
+export function useCopy(): {
+  copied: string | null
+  /** `onCopied` 只在真的写进剪贴板之后调用。 */
+  copy: (value: string, which: string, onCopied?: () => void) => void
+} {
   const [copied, setCopied] = React.useState<string | null>(null)
-  const copy = React.useCallback((value: string, which: string): void => {
+  const copy = React.useCallback((value: string, which: string, onCopied?: () => void): void => {
     void navigator.clipboard.writeText(value).then(
       () => {
         setCopied(which)
+        onCopied?.()
         setTimeout(() => setCopied((c) => (c === which ? null : c)), 1500)
       },
       () => {

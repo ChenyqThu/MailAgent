@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
+import { settingsTabLabelKey } from '../settingsTabMeta'
 import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
@@ -243,11 +244,9 @@ export function NotificationsTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.notifications.page.eyebrow', { defaultValue: 'NOTIFICATIONS' })}
-        title={t('settings.notifications.page.title', { defaultValue: '通知' })}
-        description={t('settings.notifications.page.intro', {
-          defaultValue: '系统通知权限、分场景提醒渠道、会前准备预设与飞书推送。'
-        })}
+        eyebrow={t('settings.notifications.page.eyebrow')}
+        title={t(settingsTabLabelKey('notifications'))}
+        description={t('settings.notifications.page.intro')}
       />
 
       {/* 1. macOS 系统通知权限与常驻 */}

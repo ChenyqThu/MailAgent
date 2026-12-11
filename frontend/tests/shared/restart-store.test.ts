@@ -13,8 +13,8 @@ const restart = vi.fn()
 const status = vi.fn()
 const api = { services: { restart, status } }
 const pending = (): string[] => useRestartStore.getState().changedKeys
-const titles = (): string[] =>
-  useToastStore.getState().items.map((item) => item.title as string)
+const titles = (): string[] => useToastStore.getState().items.map((item) => item.title as string)
+const details = (): string[] => useToastStore.getState().items.map((item) => item.detail as string)
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -87,7 +87,7 @@ describe('restartBackendServices', () => {
     expect(restart.mock.calls).toEqual([['mail-sync'], ['serve-api']])
     expect(pending()).toEqual([])
     expect(useRestartStore.getState().reopenKeys).toEqual([])
-    expect(titles()).toEqual(['服务已重启'])
+    expect(titles()).toEqual(['后台服务已重启'])
   })
 
   test('mail-sync 没起来：报错，改动仍待生效', async () => {
@@ -95,6 +95,32 @@ describe('restartBackendServices', () => {
     useRestartStore.getState().markRestartRequired(['A'])
     expect(await run()).toBe(false)
     expect(pending()).toEqual(['A'])
+    expect(details()[0]).toContain('状态：已停止')
+  })
+
+  test('重启发出后一直没等到状态：不说成功，改动仍待生效', async () => {
+    status.mockReturnValue(new Promise(() => {}))
+    useRestartStore.getState().markRestartRequired(['A'])
+    const done = restartBackendServices(api, t)
+    await vi.advanceTimersByTimeAsync(7000)
+    await done
+    expect(titles()).toEqual(['已发出重启，但还没确认后台服务恢复'])
+    expect(pending()).toEqual(['A'])
+  })
+
+  test('找不到 pm2：给出可以直接粘贴的命令，不提内部名词', async () => {
+    restart.mockResolvedValue({
+      ok: false,
+      stderr: '',
+      error: {
+        code: 'E_PM2_NOT_FOUND',
+        message: 'pm2 binary not found.',
+        fallbackCommand: 'cd /repo && pm2 restart mail-sync'
+      }
+    })
+    expect(await run()).toBe(false)
+    expect(titles()).toEqual(['无法自动重启后台服务'])
+    expect(details()[0]).toMatch(/「终端」.*cd \/repo && pm2 restart mail-sync$/)
   })
 
   test('serve-api 重启失败：报错，改动仍待生效', async () => {
@@ -107,6 +133,7 @@ describe('restartBackendServices', () => {
     expect(await run()).toBe(false)
     expect(pending()).toEqual(['A'])
     expect(titles()).toEqual(['本机 API 服务没有重启成功'])
+    expect(details()[0]).not.toContain('boom') // 原始报错只在「复制详情」里
   })
 
   test('开发环境没有托管 serve-api：不算失败', async () => {

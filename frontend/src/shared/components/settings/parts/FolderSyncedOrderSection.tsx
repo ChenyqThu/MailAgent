@@ -58,48 +58,39 @@ export function FolderSyncedOrderSection({
 
   const reorderMessages = React.useMemo<ReorderMessages>(
     () => ({
-      listLabel: t('settings.folder.picker.order.listLabel', {
-        defaultValue: '已同步文件夹顺序，可重排'
-      }),
+      listLabel: t('settings.folder.picker.order.listLabel'),
       grip: (label, pos, count, grabbed) =>
         grabbed
           ? t('settings.folder.picker.order.gripGrabbed', {
-              defaultValue: '调整「{label}」的顺序，第 {pos} 位，共 {count} 项，已抓起',
               label,
               pos,
               count
             })
           : t('settings.folder.picker.order.grip', {
-              defaultValue: '调整「{label}」的顺序，第 {pos} 位，共 {count} 项',
               label,
               pos,
               count
             }),
       grabbed: (label, pos, count) =>
         t('settings.folder.picker.order.grabbed', {
-          defaultValue:
-            '已抓起「{label}」，第 {pos} 位，共 {count} 项。方向键移动，空格放下，Esc 取消。',
           label,
           pos,
           count
         }),
       dropped: (label, pos, count) =>
         t('settings.folder.picker.order.dropped', {
-          defaultValue: '「{label}」已放至第 {pos} 位，共 {count} 项。',
           label,
           pos,
           count
         }),
       moved: (label, pos, count) =>
         t('settings.folder.picker.order.moved', {
-          defaultValue: '「{label}」已移至第 {pos} 位，共 {count} 项。',
           label,
           pos,
           count
         }),
       cancelled: (label) =>
         t('settings.folder.picker.order.cancelled', {
-          defaultValue: '已取消调序，「{label}」回到原位。',
           label
         })
     }),
@@ -116,24 +107,19 @@ export function FolderSyncedOrderSection({
         <div className="px-3 py-2.5 border-t border-ink-border-soft">
           <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-aux font-medium text-ink-fg">
-              {t('settings.folder.picker.pref.builtinTitle', { defaultValue: '内建邮箱' })}
+              {t('settings.folder.picker.pref.builtinTitle')}
             </span>
             <span className="rounded-[3px] border border-ink-border px-1 py-px text-micro text-ink-fg-2">
-              {t('settings.folder.picker.pref.builtinReadonly', { defaultValue: '只读' })}
+              {t('settings.folder.picker.pref.builtinReadonly')}
             </span>
             <span className="text-meta text-ink-fg-2">
-              {t('settings.folder.picker.pref.builtinHint', {
-                defaultValue: '顺序固定、不能移除、图标不可换'
-              })}
+              {t('settings.folder.picker.pref.builtinHint')}
             </span>
           </div>
           <PrefColumnHeader globalNotify={globalNotify} globalAi={globalAi} />
           <BuiltinPrefRows />
           <p className="mt-1.5 text-meta leading-relaxed text-ink-fg-3">
-            {t('settings.folder.picker.pref.builtinNote', {
-              defaultValue:
-                '两个开关这里画的是「—」而不是「关」：后端两个 gate 都先判标准邮箱并直接跳过，内建行不受 per-folder 开关约束。'
-            })}
+            {t('settings.folder.picker.pref.builtinNote')}
           </p>
         </div>
       ) : null}
@@ -142,21 +128,14 @@ export function FolderSyncedOrderSection({
         <div className="px-3 py-2.5 border-t border-ink-border-soft">
           <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-aux font-medium text-ink-fg">
-              {t('settings.folder.picker.order.title', {
-                defaultValue: '已同步文件夹'
-              })}
+              {t('settings.folder.picker.order.title')}
             </span>
             <span className="text-meta text-ink-fg-2">
-              {t('settings.folder.picker.order.hint', {
-                defaultValue: '拖拽调顺序，点图标换图标，两个开关逐个文件夹配'
-              })}
+              {t('settings.folder.picker.order.hint')}
             </span>
           </div>
           <p className="mb-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-2 text-meta leading-relaxed text-ink-fg-2">
-            {t('settings.folder.picker.pref.archiveNote', {
-              defaultValue:
-                '「存档」若在名单里也归这一段：后端 STANDARD_MAILBOXES 有意不含它，两个 per-folder 开关对它逐字生效，所以它拿的是真开关而不是「—」。'
-            })}
+            {t('settings.folder.picker.pref.archiveNote')}
           </p>
           <PrefColumnHeader globalNotify={globalNotify} globalAi={globalAi} />
           <DragReorderList
@@ -198,10 +177,7 @@ export function FolderSyncedOrderSection({
             }}
           />
           <p className="mt-1.5 text-meta leading-relaxed text-ink-fg-3">
-            {t('settings.folder.picker.pref.defaultsHint', {
-              defaultValue:
-                '图标与两个开关改完立即生效，不需要重启同步服务；新加入的文件夹缺省是「通知 关 · AI 开」。'
-            })}
+            {t('settings.folder.picker.pref.defaultsHint')}
           </p>
         </div>
       ) : null}
@@ -268,29 +244,20 @@ export function FolderDeleteConfirmDialog({
           </div>
           <h3 className="text-aux font-semibold text-ink-fg">
             {t('settings.folder.picker.manage.deleteTitle', {
-              defaultValue: '删除文件夹「{name}」？',
               name: renderDeleteTarget.display_name
             })}
           </h3>
           <p className="text-meta text-ink-fg-1 mt-2 leading-relaxed">
             {typeof renderDeleteTarget.message_count === 'number'
               ? t('settings.folder.picker.manage.deleteBodyWithCount', {
-                  defaultValue:
-                    '将删除 Exchange 上的该文件夹，以及本地已同步的 {count} 封邮件副本。此操作不可撤销。',
                   count: renderDeleteTarget.message_count
                 })
-              : t('settings.folder.picker.manage.deleteBody', {
-                  defaultValue:
-                    '将删除 Exchange 上的该文件夹，以及本地已同步的邮件副本。此操作不可撤销。'
-                })}
+              : t('settings.folder.picker.manage.deleteBody')}
           </p>
           <div className="mt-3 flex items-start gap-2 rounded-md bg-warn/10 px-3 py-2 text-[12px] text-ink-fg-1 leading-relaxed">
             <AlertTriangle size={14} strokeWidth={2} className="shrink-0 mt-0.5 text-warn" />
             <span>
-              {t('settings.folder.picker.manage.deleteWarn', {
-                defaultValue:
-                  '该文件夹在 Outlook 规则中可能仍被引用；删除后相关规则会失效。Notion 已归档页面不受影响。'
-              })}
+              {t('settings.folder.picker.manage.deleteWarn')}
             </span>
           </div>
         </div>
@@ -301,7 +268,7 @@ export function FolderDeleteConfirmDialog({
             disabled={deleting}
             className="inline-flex items-center px-3 py-1 rounded-md text-aux text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast disabled:opacity-50"
           >
-            {t('settings.folder.picker.manage.cancel', { defaultValue: '取消' })}
+            {t('settings.folder.picker.manage.cancel')}
           </button>
           <button
             type="button"
@@ -315,10 +282,8 @@ export function FolderDeleteConfirmDialog({
               <Trash2 size={13} strokeWidth={2} />
             )}
             {deleting
-              ? t('settings.folder.picker.manage.deleting', { defaultValue: '删除中…' })
-              : t('settings.folder.picker.manage.deleteConfirm', {
-                  defaultValue: '删除文件夹'
-                })}
+              ? t('settings.folder.picker.manage.deleting')
+              : t('settings.folder.picker.manage.deleteConfirm')}
           </button>
         </div>
       </div>

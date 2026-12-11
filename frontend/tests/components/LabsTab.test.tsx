@@ -88,7 +88,8 @@ describe('LabsTab', () => {
     renderTab()
 
     expect(screen.getByText(/实验性功能可能不稳定/)).toBeTruthy()
-    expect(screen.getAllByText('群聊多 agent（实验）').length).toBeGreaterThan(0)
+    expect(screen.getByText('实验功能')).toBeTruthy()
+    expect(screen.getByText('群聊多 Agent')).toBeTruthy()
     expect(screen.queryByText('外部服务连接器')).toBeNull()
     expect(screen.getByText('技能目录提示')).toBeTruthy()
     expect(screen.getByText('五层记忆整理')).toBeTruthy()
@@ -106,7 +107,7 @@ describe('LabsTab', () => {
 
   test('群聊多 agent 是 owner_settings 型：切换调 setLabs，且这一行不谈重启', async () => {
     renderTab()
-    const row = screen.getByRole('switch', { name: '群聊多 agent（实验）' })
+    const row = screen.getByRole('switch', { name: '群聊多 Agent' })
     // 读回来之前开关是禁用的（不知道当前值就不让点）；读到 off 之后才可点。
     await waitFor(() => expect((row as HTMLButtonElement).disabled).toBe(false))
     expect(row.getAttribute('aria-checked')).toBe('false')
@@ -121,7 +122,7 @@ describe('LabsTab', () => {
   test('记忆分层要重启后端：改完进顶部的重启横幅，页内没有单独的重启按钮', async () => {
     renderTab()
     expect(screen.queryByRole('button', { name: /重启/ })).toBeNull()
-    fireEvent.click(screen.getByRole('switch', { name: 'MAILAGENT_MEMORY_LAYERS' }))
+    fireEvent.click(screen.getByRole('switch', { name: '五层记忆整理' }))
     await waitFor(() =>
       expect(useRestartStore.getState().changedKeys).toEqual(['MAILAGENT_MEMORY_LAYERS'])
     )
@@ -129,7 +130,7 @@ describe('LabsTab', () => {
 
   test('技能目录要重开 App：只在这一行标注，切回原值就撤掉', async () => {
     renderTab()
-    const toggle = screen.getByRole('switch', { name: 'MAILAGENT_SKILL_CATALOG_PROMPT' })
+    const toggle = screen.getByRole('switch', { name: '技能目录提示' })
     fireEvent.click(toggle)
     expect(await screen.findByText('重新打开 App 后生效')).toBeTruthy()
     expect(useRestartStore.getState().required).toBe(false)
@@ -145,10 +146,10 @@ describe('LabsTab', () => {
       error: { code: 'E_WRITE', message: 'EACCES /tmp/.env' }
     })
     renderTab()
-    fireEvent.click(screen.getByRole('switch', { name: 'MAILAGENT_SKILL_CATALOG_PROMPT' }))
+    fireEvent.click(screen.getByRole('switch', { name: '技能目录提示' }))
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     const [toast] = useToastStore.getState().items
-    expect(toast.title).toBe('实验设置保存失败')
+    expect(toast.title).toBe('未能切换「技能目录提示」，已恢复原状态')
     expect(String(toast.detail)).toContain('没能写入配置文件')
     expect(useRestartStore.getState().reopenKeys).toEqual([])
   })

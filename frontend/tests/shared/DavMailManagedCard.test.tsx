@@ -18,6 +18,7 @@ import {
   type DavmailManagedStatus
 } from '@shared/davmailManagedContract'
 import { useRestartStore } from '@shared/state/restart'
+import { useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -41,7 +42,8 @@ vi.mock('@shared/state/env', () => ({
 
 const toastErrorMock = vi.fn()
 const toastSuccessMock = vi.fn()
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
   toastError: (...args: unknown[]) => toastErrorMock(...args),
   toastSuccess: (...args: unknown[]) => toastSuccessMock(...args)
 }))
@@ -396,9 +398,8 @@ describe('DavMailManagedCard', () => {
     fireEvent.click(restartBtn)
 
     await waitFor(() => {
-      expect(toastErrorMock).toHaveBeenCalledWith(
-        '本机 API 服务没有重启成功',
-        expect.stringContaining('serve-api down')
+      expect(useToastStore.getState().items.map((item) => item.title)).toContain(
+        '本机 API 服务没有重启成功'
       )
     })
     expect(useRestartStore.getState().required).toBe(true)

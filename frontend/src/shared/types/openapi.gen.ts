@@ -4605,6 +4605,7 @@ export interface LlmProviderLastTestDto {
   ok: boolean
   error?: string | null
   testedAt: number
+  stale?: boolean | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmProviderModelsBatchData {

@@ -23,8 +23,8 @@ import {
 import { Input } from '@shared/components/ui/input'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 
 import {
   buildHttpClientConfigText,
@@ -65,6 +65,21 @@ export function KeyRevealedDialog({
   const [needPublicFor, setNeedPublicFor] = React.useState<string | null>(null)
 
   const plaintext = revealed?.plaintext ?? ''
+  // 已经复制过的那一把明文；没复制之前，误按 Esc、误点外面都不能关掉窗口。
+  const [savedKey, setSavedKey] = React.useState<string | null>(null)
+  const [remindFor, setRemindFor] = React.useState<string | null>(null)
+  const copyKeyRef = React.useRef<HTMLButtonElement>(null)
+  const copyWithKey = (value: string, which: string): void =>
+    copy(value, which, () => setSavedKey(plaintext))
+
+  function handleDismiss(): void {
+    if (savedKey === plaintext) {
+      onClose()
+      return
+    }
+    setRemindFor(plaintext)
+    copyKeyRef.current?.focus()
+  }
 
   function handleCopyNotion(): void {
     // Notion 只能连公网 HTTPS：没有公网地址时不拿本机地址兜底（复制了也用不了）。
@@ -73,14 +88,14 @@ export function KeyRevealedDialog({
       onNeedPublicUrl()
       return
     }
-    copy(buildNotionConfigText(publicUrl, plaintext), 'notion')
+    copyWithKey(buildNotionConfigText(publicUrl, plaintext), 'notion')
   }
 
   return (
     <Dialog
       open={revealed != null}
       onOpenChange={(next) => {
-        if (!next) onClose()
+        if (!next) handleDismiss()
       }}
     >
       <DialogContent className="max-w-lg">
@@ -97,6 +112,11 @@ export function KeyRevealedDialog({
               {plaintext}
             </div>
             <div className="text-aux text-warn">{t('settings.mcp.revealed.warning')}</div>
+            {remindFor === plaintext && savedKey !== plaintext ? (
+              <div role="alert" className="text-aux text-fail">
+                {t('settings.mcp.revealed.copyFirst')}
+              </div>
+            ) : null}
             {!publicUrl && needPublicFor === plaintext ? (
               <div role="alert" className="text-aux text-fail">
                 {t('settings.mcp.revealed.notionNeedsPublicUrl')}
@@ -111,7 +131,12 @@ export function KeyRevealedDialog({
         ) : null}
 
         <DialogFooter className="flex-wrap">
-          <Button variant="outline" size="sm" onClick={() => copy(plaintext, 'key')}>
+          <Button
+            ref={copyKeyRef}
+            variant="outline"
+            size="sm"
+            onClick={() => copyWithKey(plaintext, 'key')}
+          >
             {copied === 'key' ? <CheckCircle2 className="text-ok" /> : <Copy />}
             {t('settings.mcp.revealed.copyKey')}
           </Button>
@@ -122,7 +147,7 @@ export function KeyRevealedDialog({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => copy(buildHttpClientConfigText(localUrl, plaintext), 'http')}
+            onClick={() => copyWithKey(buildHttpClientConfigText(localUrl, plaintext), 'http')}
           >
             {copied === 'http' ? <CheckCircle2 className="text-ok" /> : <Copy />}
             {t('settings.mcp.revealed.copyHttp')}
@@ -130,7 +155,7 @@ export function KeyRevealedDialog({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => copy(buildSseClientConfigText(sseUrl, plaintext), 'sse')}
+            onClick={() => copyWithKey(buildSseClientConfigText(sseUrl, plaintext), 'sse')}
           >
             {copied === 'sse' ? <CheckCircle2 className="text-ok" /> : <Copy />}
             {t('settings.mcp.revealed.copySse')}
@@ -190,7 +215,7 @@ export function ClientConfigDialog({
         toastSuccess(t('settings.mcp.clientConfig.wroteSuccess', { path: res.path }))
       }
     } catch (err) {
-      toastError(t('settings.mcp.clientConfig.failed'), errorMessage(err))
+      toastFailure({ title: t('settings.mcp.clientConfig.failed'), error: err, t })
     } finally {
       setBusy(false)
     }
@@ -316,7 +341,7 @@ export function ClientConfigDialog({
   )
 }
 
-// 轮换和撤销都会让已配置的客户端立即失效，所以两者都先确认。
+// 轮换和吊销都会让已配置的客户端立即失效，所以两者都先确认。
 export function ConfirmKeyActionDialog({
   target,
   busy,
@@ -355,7 +380,7 @@ export function ConfirmKeyActionDialog({
               if (target) onConfirm(target)
             }}
           >
-            {t(`settings.mcp.${action}.confirm`)}
+            {t(`settings.mcp.${action}.confirm`, { label: target?.key.label ?? '' })}
           </Button>
         </DialogFooter>
       </DialogContent>
