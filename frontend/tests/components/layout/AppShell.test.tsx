@@ -41,6 +41,9 @@ vi.mock('@shared/components/layout/TitleBar', () => ({
 
 import { AppShell } from '@shared/components/layout/AppShell'
 import { PageFrame } from '@shared/components/layout/PageFrame'
+import i18n from '@shared/i18n'
+
+await i18n.changeLanguage('zh-CN')
 
 beforeEach(() => sidebarMounts.mockClear())
 afterEach(() => cleanup())
@@ -116,13 +119,13 @@ describe('AppShell + Outlet — 路由切换外壳不 remount', () => {
 describe('PageFrame — 退化为纯内容容器 (§② 之后不再渲染壳)', () => {
   test('只渲染 <main> + rightDock, 不再有 TitleBar/Sidebar', () => {
     const { container } = render(
-      <PageFrame ariaLabel="probe" rightDock={<div data-testid="dock" />}>
+      <PageFrame labelKey="nav.today" rightDock={<div data-testid="dock" />}>
         <div data-testid="content" />
       </PageFrame>
     )
     expect(screen.queryByTestId('stub-titlebar')).toBeNull()
     expect(screen.queryByTestId('stub-sidebar')).toBeNull()
-    const main = container.querySelector('main[aria-label="probe"]')!
+    const main = container.querySelector('main[aria-label="今日"]')!
     expect(main).toBeTruthy()
     expect(main.contains(screen.getByTestId('content'))).toBe(true)
     // rightDock 是 <main> 的兄弟 (dock sidebar 模式吃 flex 位的前提), 不是子节点。

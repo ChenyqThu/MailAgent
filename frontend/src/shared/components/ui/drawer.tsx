@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { cn } from '@shared/lib/cn'
 import { EASE_OUT, SPRING_PANEL } from '@shared/lib/motion-tokens'
+import { useToastInset } from '@shared/state/toast-inset'
 
 export interface DrawerProps {
   open: boolean
@@ -38,6 +39,7 @@ export function Drawer({
   const { t } = useTranslation()
   const reduceMotion = useReducedMotion()
   const asideRef = useRef<HTMLDivElement>(null)
+  useToastInset(open && side === 'right' ? width : null)
   const { handleTab } = useFocusTrap({
     open,
     containerRef: asideRef,

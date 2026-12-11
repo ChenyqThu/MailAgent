@@ -560,7 +560,7 @@ export function SearchTabPage(): React.ReactElement {
   ]
 
   return (
-    <PageFrame ariaLabel="search" mainClassName="flex-1 flex overflow-hidden min-w-0">
+    <PageFrame labelKey="tabs.searchTitle" mainClassName="flex-1 flex overflow-hidden min-w-0">
       <SearchRecallColumn
         onRunQuery={(q) => {
           setQuery(q)

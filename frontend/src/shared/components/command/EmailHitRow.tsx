@@ -113,7 +113,7 @@ export function EmailHitRow({
             )}
           </span>
           {hit.lang === 'en' && (
-            <span className="lang-pip shrink-0" aria-label="English">
+            <span className="lang-pip shrink-0" aria-label={t('common.langEnglish')}>
               EN
             </span>
           )}

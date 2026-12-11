@@ -269,7 +269,7 @@ export function MatterFocus({
                 return (
                   <div
                     key={signal.id ?? `${signal.kind}-${index}`}
-                    className="group flex items-center gap-3 px-3 py-3"
+                    className="flex items-center gap-3 px-3 py-3"
                   >
                     <span
                       className={cn(
@@ -304,7 +304,7 @@ export function MatterFocus({
                         </span>
                       </span>
                     </span>
-                    <span className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                    <span>
                       <AttentionActions
                         matterId={matter.public_id}
                         signal={signal}

@@ -139,7 +139,7 @@ export function MatterRelationsSection({
             return (
               <article
                 key={relation.id}
-                className="group flex items-start gap-2.5 rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-3"
+                className="flex items-start gap-2.5 rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-3"
               >
                 <span
                   className={cn(
@@ -175,7 +175,7 @@ export function MatterRelationsSection({
                   onClick={() => remove.mutate(relation)}
                   title={t('matters.relations.remove')}
                   aria-label={t('matters.relations.remove')}
-                  className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 opacity-0 transition-opacity duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 group-hover:opacity-100"
+                  className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
                 >
                   <X size={13} />
                 </button>

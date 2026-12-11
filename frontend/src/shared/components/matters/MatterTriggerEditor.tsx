@@ -171,7 +171,7 @@ export function MatterTriggerEditor({
             const expanded = expandedId === entry.id
             return (
               <div key={entry.id} className="border-t border-ink-border-soft">
-                <div className="group flex items-center gap-2 px-2.5 py-2">
+                <div className="flex items-center gap-2 px-2.5 py-2">
                   <Icon
                     size={12}
                     className={cn('shrink-0', off ? 'text-ink-fg-3' : 'text-coral')}
@@ -204,7 +204,7 @@ export function MatterTriggerEditor({
                       if (expanded) setExpandedId(null)
                       onChange(entries.filter((_, i) => i !== index))
                     }}
-                    className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 opacity-0 transition-opacity duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:opacity-100 group-hover:opacity-100"
+                    className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail"
                   >
                     <Trash2 size={12} />
                   </button>

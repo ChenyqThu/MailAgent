@@ -20,7 +20,7 @@
 //      CalDAV harness 的域 (UI 新建的 UID 由后端生成, 这里凭唯一 SUMMARY 定位)。
 //      默认 CI/本地全 skip, 保护真日历不被误建。
 //
-// selector 纪律: 优先 role/aria/结构型 class (main[aria-label="calendar"] /
+// selector 纪律: 优先 role/aria/结构型 class (main[aria-label="日历"] /
 // [data-ui-drawer] / role=tab / role=dialog), 视图根用稳定结构 class
 // (.cal-week/.cal-month/.cal-agenda), 不依赖易碎的视觉 class。
 // 文本 selector 前统一 setLocale('zh-CN') 锁定语言。每个用例独立可重跑
@@ -45,17 +45,17 @@ test.afterEach(async () => {
 
 /** 冷启后导航到日历面。setLocale('zh-CN') 锁定文本 selector 语言 (顺带 reload
  *  回到 inbox), 再点侧栏「日历」NavRow (aside[aria-label="primary"] 内唯一),
- *  等 main[aria-label="calendar"] 就位。默认 week 视图。 */
+ *  等 main[aria-label="日历"] 就位。默认 week 视图。 */
 async function gotoCalendar(page: Page): Promise<void> {
   await setLocale(page, 'zh-CN')
   await page.locator('[aria-label="email-list"]').waitFor({ state: 'visible', timeout: 20_000 })
   await page.locator('aside[aria-label="primary"]').getByRole('button', { name: '日历' }).click()
-  await page.locator('main[aria-label="calendar"]').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('main[aria-label="日历"]').waitFor({ state: 'visible', timeout: 15_000 })
 }
 
 /** 日历工具栏视图切换 tab 列 (顺序固定 today/week/month/agenda/recurring)。 */
 function viewTabs(page: Page): Locator {
-  return page.locator('main[aria-label="calendar"] [role="tablist"] [role="tab"]')
+  return page.locator('main[aria-label="日历"] [role="tablist"] [role="tab"]')
 }
 
 /** 切到指定视图 (点 tab) 并断言 tab 选中。 */
@@ -96,7 +96,7 @@ test('日历面可达 — 侧栏进入, 工具栏渲染', async () => {
   await gotoCalendar(win)
   // 工具栏标题 h1「日历」+ 视图 tablist 就位 = 面挂载成功 (非 NotFound 白屏)。
   await expect(
-    win.locator('main[aria-label="calendar"]').getByRole('heading', { level: 1 })
+    win.locator('main[aria-label="日历"]').getByRole('heading', { level: 1 })
   ).toBeVisible()
   await expect(viewTabs(win)).toHaveCount(5)
   await expect(win.locator('text=Not Found')).toHaveCount(0)
@@ -113,7 +113,7 @@ test('5 视图切换均渲染各自根结构', async () => {
   // recurring (定期邀请表) — 根含固定 range chip「90d」按钮 (恒渲染, 与数据无关)。
   await switchView(win, VIEW.recurring)
   await expect(
-    win.locator('main[aria-label="calendar"]').getByRole('button', { name: '90d' })
+    win.locator('main[aria-label="日历"]').getByRole('button', { name: '90d' })
   ).toBeVisible({ timeout: 10_000 })
 })
 
@@ -127,7 +127,7 @@ test('键盘: G 前缀切视图 + T 今天 + ←→ 步进不崩', async () => {
   // 月视图 range label = "{y} 年 {m} 月"; → 步进换月 → 标签变。label 是 h1 的
   // 相邻 sibling span (工具栏标题区)。
   const rangeLabel = win
-    .locator('main[aria-label="calendar"] h1')
+    .locator('main[aria-label="日历"] h1')
     .locator('xpath=following-sibling::span[1]')
   const before = (await rangeLabel.textContent())?.trim() ?? ''
   await win.keyboard.press('ArrowRight')
@@ -267,7 +267,7 @@ test('邮件详情 MeetingInviteCard「在日历中查看」跳日历面 (数据
 
   // 点「在日历中查看」→ 应用内导航 (F13 教训: 禁 <a href> 真导航) → 落日历面。
   await invite.getByRole('button', { name: '在日历中查看' }).click()
-  await expect(win.locator('main[aria-label="calendar"]')).toBeVisible({ timeout: 10_000 })
+  await expect(win.locator('main[aria-label="日历"]')).toBeVisible({ timeout: 10_000 })
   await expect(win.locator('text=Not Found')).toHaveCount(0)
 })
 

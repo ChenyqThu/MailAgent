@@ -639,6 +639,10 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     act(() => useRestartStore.getState().markRestartRequired(['LOG_LEVEL', 'SYNC_DATE_MODE']))
     expect(cell.querySelector('.railbadge')?.getAttribute('data-shape')).toBe('dot')
     expect(cell.getAttribute('aria-label')).toBe('设置 · 2 项更改等待重启后生效')
+    // 按设置项名称数，和重启横幅一致：没有登记名称的几个键合成一项「其他设置」。
+    act(() => useRestartStore.getState().clearRestart())
+    act(() => useRestartStore.getState().markRestartRequired(['UNKNOWN_A', 'UNKNOWN_B']))
+    expect(cell.getAttribute('aria-label')).toBe('设置 · 1 项更改等待重启后生效')
     act(() => useRestartStore.getState().clearRestart())
     expect(cell.querySelector('.railbadge')).toBeNull()
   })

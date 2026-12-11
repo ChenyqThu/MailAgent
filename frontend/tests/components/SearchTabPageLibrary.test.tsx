@@ -172,7 +172,9 @@ describe('SearchTabPage — 资料库组', () => {
         expect(mockLibrarySearch).toHaveBeenCalledWith('redis', 8, 'fts', expect.any(AbortSignal)),
       { timeout: 2000 }
     )
-    const row = (await screen.findByText('my-docs/notes/runbook.md')).closest('li') as HTMLElement
+    const row = (await screen.findByText('我的文档 / notes / runbook.md')).closest(
+      'li'
+    ) as HTMLElement
     expect(Array.from(row.querySelectorAll('mark')).map((m) => m.textContent)).toEqual(['redis'])
   })
 
@@ -180,14 +182,14 @@ describe('SearchTabPage — 资料库组', () => {
     renderPage()
     const input = screen.getByPlaceholderText(PLACEHOLDER)
     fireEvent.change(input, { target: { value: 'redis' } })
-    await screen.findByText('my-docs/notes/runbook.md')
+    await screen.findByText('我的文档 / notes / runbook.md')
     await screen.findByText('timeout debug session', { exact: false })
 
     // ① 渲染顺序（SearchResultGroups）。组头由「标题 / · / 计数」三个 span 拼成，
     // textContent 里没有空格，所以按前缀找。
     const heads = Array.from(document.body.querySelectorAll('h2')).map((h) => h.textContent ?? '')
-    const libraryAt = heads.findIndex((text) => text.startsWith('Library'))
-    const emailAt = heads.findIndex((text) => text.startsWith('Email'))
+    const libraryAt = heads.findIndex((text) => text.startsWith('资料库'))
+    const emailAt = heads.findIndex((text) => text.startsWith('邮件'))
     expect(libraryAt).toBeGreaterThanOrEqual(0)
     expect(emailAt).toBeGreaterThanOrEqual(0)
     expect(libraryAt).toBeLessThan(emailAt)
@@ -201,7 +203,7 @@ describe('SearchTabPage — 资料库组', () => {
   test('点击命中行 = 深链 /library?file={id}', async () => {
     renderPage()
     fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: 'redis' } })
-    const path = await screen.findByText('my-docs/notes/runbook.md')
+    const path = await screen.findByText('我的文档 / notes / runbook.md')
     fireEvent.click(path.closest('li') as HTMLElement)
     expect(mockPush).toHaveBeenCalledWith('/library?file=31')
   })
@@ -216,6 +218,6 @@ describe('SearchTabPage — 资料库组', () => {
     renderPage()
     fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: '合' } })
     await screen.findByText('至少输入 2 个字')
-    expect(screen.queryByText('my-docs/notes/runbook.md')).toBeNull()
+    expect(screen.queryByText('我的文档 / notes / runbook.md')).toBeNull()
   })
 })

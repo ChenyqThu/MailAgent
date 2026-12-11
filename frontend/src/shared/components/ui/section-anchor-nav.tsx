@@ -7,7 +7,7 @@
 // 🔴 三条与宿主页面的约定 —— 集成方必须满足, 否则组件行为无从谈起:
 //
 //   1. **滚动容器不是 viewport**。由 `scrollContainerRef` 传入 (Settings 的
-//      唯一滚动容器是 SettingsShell 的 `<section aria-label="settings content">`,
+//      唯一滚动容器是 SettingsShell 的 `<section>`,
 //      不是 window)。active 追踪与触底判定全部挂这个容器, 组件不读 window.scroll*。
 //
 //   2. **落点偏移由目标元素自己负责**。容器内可能有 sticky 竞争者 (Settings 顶部的

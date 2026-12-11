@@ -18,7 +18,9 @@ vi.mock('@shared/api/contacts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/api/contacts')>()),
   createContactsApi: () => api
 }))
-vi.mock('@shared/components/contacts/ContactProfileCard', () => ({ ContactProfileCard: () => null }))
+vi.mock('@shared/components/contacts/ContactProfileCard', () => ({
+  ContactProfileCard: () => null
+}))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 
 import i18n from '@shared/i18n'
@@ -144,9 +146,7 @@ describe('手记', () => {
 
     await screen.findByText('未保存')
     expect(box.value).toBe('很长的新手记')
-    expect(useToastStore.getState().items[0]!.title).toBe(
-      '没保存上 · 你写的内容还在，可以再试一次'
-    )
+    expect(useToastStore.getState().items[0]!.title).toBe('没保存上 · 你写的内容还在，可以再试一次')
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(screen.queryByText('未保存')).toBeNull())
@@ -299,6 +299,27 @@ describe('字段与姓名', () => {
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(screen.queryByText('未保存')).toBeNull())
     await waitFor(() => expect(screen.getAllByText('张大伟').length).toBeGreaterThan(1))
+  })
+
+  test('复制地址：真的写进剪贴板才说已复制，失败就说没成功', async () => {
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    mount()
+    const copy = async (): Promise<void> => {
+      const card = (await screen.findByText('12 封')).parentElement!
+      fireEvent.click(within(card).getByRole('button', { name: '更多操作' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: '复制地址' }))
+    }
+    await copy()
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(useToastStore.getState().items[0].variant).toBe('error')
+    await copy()
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(2))
+    expect(useToastStore.getState().items[1].variant).toBe('success')
+    vi.unstubAllGlobals()
   })
 
   test('主邮箱的菜单里只有「复制地址」，封数带单位', async () => {

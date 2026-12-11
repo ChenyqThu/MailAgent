@@ -89,7 +89,7 @@ function EmptyShell({ children }: { children: React.ReactNode }): React.ReactEle
   const setActive = useActiveEmail((s) => s.setActive)
   return (
     <main
-      aria-label="inbox-main"
+      aria-label={t('nav.domain.mail')}
       className="relative flex-1 min-w-0 bg-ink-3 flex items-center justify-center"
     >
       {belowLg && activeId !== null && (
@@ -503,7 +503,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   const allAttachments = email.attachments ?? []
 
   return (
-    <main aria-label="inbox-main" className="relative flex-1 min-w-0 glass-3 flex flex-col min-h-0">
+    <main
+      aria-label={t('nav.domain.mail')}
+      className="relative flex-1 min-w-0 glass-3 flex flex-col min-h-0"
+    >
       {composeShouldRender && (
         <div ref={composeScopeRef} className="absolute inset-0 z-20 flex flex-col bg-ink-3">
           <ComposePanel

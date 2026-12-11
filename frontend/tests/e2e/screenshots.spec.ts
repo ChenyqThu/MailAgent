@@ -57,7 +57,9 @@ async function openSettings(win: Page): Promise<void> {
   // (PageFrame <main> + 设置域二级栏) which are tab/locale-agnostic; the previous
   // "灵动岛集成" heading only exists inside the non-default island tab, so it
   // never appears here and timed out. 节导航住在域二级栏（设置页自己不出 tab 条）。
-  await win.locator('main[aria-label="settings"]').waitFor({ state: 'visible', timeout: 10_000 })
+  await win
+    .locator('main:is([aria-label="设置"], [aria-label="Settings"])')
+    .waitFor({ state: 'visible', timeout: 10_000 })
   await win.locator('[data-nav-panel]').waitFor({ state: 'visible', timeout: 10_000 })
 }
 

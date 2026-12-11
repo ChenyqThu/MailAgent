@@ -4,17 +4,17 @@
 // task 08-20-perf-shell-prefetch-sidebar §② — TitleBar/Sidebar/StatusBar 已提升为
 // RootLayout 的 AppShell 单例, 本组件退化为内容容器: <main> (自管滚动, dashboards
 // 纵向增长不 flex 兄弟) + 可选 rightDock, 两者都是 AppShell 中间 flex 行的直接
-// flex item。保留组件本身 (9 个路由 Layout 消费 ariaLabel / mainClassName /
+// flex item。保留组件本身 (各路由 Layout 消费 labelKey / mainClassName /
 // rightDock 语义), 只是不再渲染壳。
+
+import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
 
 interface PageFrameProps {
   children: React.ReactNode
-  /** Optional accessible label for the <main> element. Falls back to the
-   *  current route path; supplying it ensures VoiceOver reads the section
-   *  name rather than a path. */
-  ariaLabel?: string
+  /** <main> 的读屏名称（文案键）。 */
+  labelKey: string
   /** Sprint 18 review — override the default `flex-1 overflow-y-auto`
    *  on <main>. Settings needs the inner SettingsShell (rail + content)
    *  to own its own column-scoped scroll; piping `mainClassName="flex
@@ -31,15 +31,16 @@ const DEFAULT_MAIN = 'flex-1 h-full min-h-0 min-w-0 overflow-y-auto scrollbar-th
 
 export function PageFrame({
   children,
-  ariaLabel,
+  labelKey,
   mainClassName,
   rightDock
 }: PageFrameProps): React.ReactElement {
+  const { t } = useTranslation()
   return (
     // <main> 与 rightDock 是 AppShell 中间 flex 行的直接 flex item —— dock 的
     // sidebar 模式靠这个兄弟位吃宽度 / 挤压正文 (见 AssistantChatDock 头注释)。
     <>
-      <main aria-label={ariaLabel} className={cn(mainClassName ?? DEFAULT_MAIN)}>
+      <main aria-label={t(labelKey)} className={cn(mainClassName ?? DEFAULT_MAIN)}>
         {children}
       </main>
       {rightDock}

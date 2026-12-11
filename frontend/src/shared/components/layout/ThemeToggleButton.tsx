@@ -15,17 +15,10 @@ import { useAppearance } from '@shared/state/appearance'
 
 export function ThemeToggleButton(): React.ReactElement {
   const { t } = useTranslation()
-  const themeMode = useAppearance((s) => s.themeMode)
   const resolved = useAppearance((s) => s.resolvedTheme)
   const setThemeMode = useAppearance((s) => s.setThemeMode)
 
-  // hover 文案报的是**当前选择**：跟随系统时把实际解析出的亮暗一并写出来，
-  // 否则「跟随系统」四个字看不出现在到底是亮还是暗。
-  const label =
-    themeMode === 'system'
-      ? `${t('settings.theme.system')} → ${t(`settings.theme.${resolved}`)}`
-      : t(`settings.theme.${themeMode}`)
-  const title = `${t('titleBar.themeCycle')} · ${label}`
+  const title = t(resolved === 'dark' ? 'titleBar.themeToLight' : 'titleBar.themeToDark')
 
   return (
     <button

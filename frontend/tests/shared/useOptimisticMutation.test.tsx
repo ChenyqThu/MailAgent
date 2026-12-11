@@ -96,7 +96,7 @@ describe('useOptimisticMutation', () => {
       '没能标记完成',
       'errors.generic'
     ])
-    expect(toast.action).toBeUndefined()
+    expect(toast.action?.label).toBe('common.copyDetails')
   })
 
   test('retryable：失败提示带「重试」，点了会用同样的参数再试一次', async () => {
@@ -109,6 +109,7 @@ describe('useOptimisticMutation', () => {
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     const [toast] = useToastStore.getState().items
     expect(toast.action?.label).toBe('common.retry')
+    expect(toast.secondaryAction?.label).toBe('common.copyDetails')
     act(() => useToastStore.getState().runAction(toast.id))
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
     expect(mutationFn).toHaveBeenNthCalledWith(2, 1, expect.anything())

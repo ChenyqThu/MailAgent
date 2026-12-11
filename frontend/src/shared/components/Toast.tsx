@@ -12,6 +12,7 @@ import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { cn } from '@shared/lib/cn'
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@shared/lib/motion-tokens'
 import { undoLatestToast, useToastStore, type Toast as ToastModel } from '@shared/state/toast'
+import { toastRight, useToastInsetStore } from '@shared/state/toast-inset'
 
 const FOCUS_RING =
   'rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
@@ -184,6 +185,7 @@ export function ToastContainer(): React.ReactElement | null {
   const setPaused = useToastStore((state) => state.setPaused)
   // 指针悬停或键盘焦点在提示上时暂停计时，同时把叠放的提示展开。
   const expanded = useToastStore((state) => state.paused)
+  const insets = useToastInsetStore((state) => state.insets)
   const reduceMotion = useReducedMotion()
   const listRef = useRef<HTMLOListElement>(null)
   const hoveredIdRef = useRef<number | null>(null)
@@ -230,7 +232,8 @@ export function ToastContainer(): React.ReactElement | null {
       onBlur={(event) => syncPaused(event.relatedTarget)}
       // 层级要高于抽屉（z-60）、弹窗和浮层（最高 z-100），否则撤销窗口内再打开一个抽屉，
       // 「撤销」就被盖住了。
-      className="pointer-events-none fixed right-4 top-titlebar z-[120] flex flex-col pt-2"
+      className="pointer-events-none fixed top-titlebar z-[120] flex flex-col pt-2"
+      style={{ right: toastRight(insets) }}
     >
       <AnimatePresence initial={false} mode="popLayout">
         {ordered.map((toast, index) => {

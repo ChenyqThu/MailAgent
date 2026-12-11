@@ -145,7 +145,7 @@ export function SettingsShell(): React.ReactElement {
           sticky 容器里，不会互相盖住。 */}
       <section
         ref={contentRef}
-        aria-label="settings content"
+        aria-label={t('nav.settings')}
         className={`glass-3 flex-1 min-w-0 min-h-0 ${
           isConnectorsTab ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-thin'
         }`}

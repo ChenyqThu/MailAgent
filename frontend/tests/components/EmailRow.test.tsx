@@ -171,16 +171,13 @@ describe('EmailRow — semantic behaviour', () => {
     expect(useTabWorkspace.getState().tabs).toHaveLength(1)
     expect(useTabWorkspace.getState().tabs[0].pinned).toBe(true)
   })
-  test('ai-strip surfaces the Chinese action label (mockup-inbox.html row pattern)', () => {
-    // Sprint 12 — row's `ai-strip` is a mono single-line signal row that
-    // shows the Chinese action label verbatim ("需要回复"), NOT an ASCII
-    // shortcode. The original Sprint 2 `mapActionLabel` (REPLY/READ/…)
-    // chip was retired with the visual rework.
-    const email = makeEmail({ ai_action: '需要回复' })
-    const { container } = renderRow({ email, selected: false })
-    expect(container.textContent).toContain('需要回复')
-    const aiBit = container.querySelector('[title="需要回复"]')
-    expect(aiBit).not.toBeNull()
+  test('ai-strip shows the action label in the interface language', () => {
+    const { container } = renderRow({
+      email: makeEmail({ ai_action: '需要回复' }),
+      selected: false
+    })
+    expect(container.querySelector('[title="Reply needed"]')?.textContent).toBe('Reply needed')
+    expect(container.textContent).not.toContain('需要回复')
   })
 
   test('lang=zh suppresses the EN pip; lang=en shows it', () => {

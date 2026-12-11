@@ -368,7 +368,7 @@ export function LibraryWorkspace(): ReactElement {
 
   return (
     <PageFrame
-      ariaLabel="library"
+      labelKey="nav.domain.library"
       mainClassName="flex-1 min-w-0 overflow-hidden"
       rightDock={<AssistantChatDock />}
     >

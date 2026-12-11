@@ -134,6 +134,7 @@ export async function runSubmitFeedback(req: FeedbackSubmitRequest): Promise<{
       submissionBlockId: id,
       viaAgent: req.viaAgent
     })
+    if (req.diagnosticsPath) cleanupDiagnosticsTmp(req.diagnosticsPath)
     return { submissionBlockId: id }
   } catch (e) {
     const detail =
@@ -150,10 +151,9 @@ export async function runSubmitFeedback(req: FeedbackSubmitRequest): Promise<{
       error: detail,
       viaAgent: req.viaAgent
     })
+    // 弹窗失败后会拿同一个诊断包重试，不能删；agent 每次都重新组装。
+    if (req.viaAgent && req.diagnosticsPath) cleanupDiagnosticsTmp(req.diagnosticsPath)
     throw e
-  } finally {
-    // 诊断包是 tmp 产物，提交完（无论成败）就清掉它所在的临时目录。
-    if (req.diagnosticsPath) cleanupDiagnosticsTmp(req.diagnosticsPath)
   }
 }
 

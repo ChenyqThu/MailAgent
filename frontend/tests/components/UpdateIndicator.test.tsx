@@ -89,6 +89,7 @@ describe('UpdateIndicator', () => {
     render(<UpdateIndicator />)
 
     const btn = screen.getByRole('button')
+    expect(btn.getAttribute('aria-label')).toContain('重启并更新')
     expect(btn.getAttribute('aria-label')).toContain('1.3.0')
 
     fireEvent.click(btn)
@@ -112,6 +113,7 @@ describe('UpdateIndicator', () => {
     seed({ state: 'available', latestVersion: '1.3.0', enabled: false })
     render(<UpdateIndicator />)
 
+    expect(screen.getByRole('button').getAttribute('aria-label')).toContain('前往下载页')
     fireEvent.click(screen.getByRole('button'))
     expect(openSpy).toHaveBeenCalledWith(RELEASE_DOWNLOAD_URL, '_blank', 'noopener,noreferrer')
     expect(mockDownload).not.toHaveBeenCalled()

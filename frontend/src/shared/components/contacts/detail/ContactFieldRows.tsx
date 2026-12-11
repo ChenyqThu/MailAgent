@@ -11,7 +11,7 @@ import type {
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { cn } from '@shared/lib/cn'
-import { toastSuccess } from '@shared/state/toast'
+import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { useContactDraft } from '../contactDrafts'
 import { FIELD_LABEL_KEY, fmtContactMonth } from '../contactFields'
@@ -242,8 +242,12 @@ export function EmailAnchorRow({
       id: 'copy',
       label: t('contacts.email.copy'),
       onSelect: () => {
-        void navigator.clipboard?.writeText(email.address)
-        toastSuccess(t('contacts.email.copied', { email: email.address }))
+        Promise.resolve()
+          .then(() => navigator.clipboard.writeText(email.address))
+          .then(
+            () => toastSuccess(t('contacts.email.copied', { email: email.address })),
+            () => toastError(t('common.copyFailed'))
+          )
       }
     }
   ]

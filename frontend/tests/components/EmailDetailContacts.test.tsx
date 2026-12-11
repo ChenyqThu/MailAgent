@@ -127,7 +127,7 @@ describe('EmailDetail — 通讯录 WP4 互链入口', () => {
   test('flag off：resolve 一次不发，To 行维持原始字符串渲染', async () => {
     contactsFlag.enabled = false
     const c = renderDetail(101)
-    await waitFor(() => expect(c.querySelector('[aria-label="inbox-main"]')).not.toBeNull())
+    await waitFor(() => expect(c.querySelector('main')).not.toBeNull())
     // 原始 ExpandableValue 路径：to_addr 整串直出。
     await waitFor(() => expect(screen.getByText('Bob <bob@y.com>, carol@z.com')).toBeTruthy())
     expect(resolveSpy).not.toHaveBeenCalled()

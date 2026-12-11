@@ -14,7 +14,11 @@ import { redactSecrets } from './redactSecrets'
 
 export type ErrorKind =
   | 'network'
+  /** 邮件账户登录失败：去账户设置处理。 */
   | 'auth'
+  /** 本机后台服务没认出这次请求（令牌失效、写入没带身份）：重新打开应用，与邮件账户无关。 */
+  | 'session'
+  /** 后台按规则拒绝这个操作（功能关闭、只读、越界）：重新打开应用也没用。 */
   | 'forbidden'
   | 'conflict'
   | 'notFound'
@@ -35,8 +39,8 @@ export interface DescribedError {
 
 const KIND_BY_CODE: Readonly<Record<string, ErrorKind>> = {
   E_NETWORK: 'network',
-  E_AUTH: 'auth',
-  E_AUTH_FAILED: 'auth',
+  E_AUTH: 'session',
+  E_AUTH_FAILED: 'session',
   // 服务端：功能开关关着时端点拒绝（403）。
   E_DISABLED: 'forbidden',
   E_VERSION_CONFLICT: 'conflict',
@@ -47,6 +51,14 @@ const KIND_BY_CODE: Readonly<Record<string, ErrorKind>> = {
   E_TIMEOUT: 'timeout',
   E_INTERNAL: 'server'
 }
+
+/** 登录邮件账户失败没有自己的错误码，和其他上游失败一起报 E_UPSTREAM，只能认后端自己写的这两句
+ *  前缀（src/mail/backend/imap_client.py）。 */
+const MAIL_LOGIN_FAILED = /SMTP AUTH failed|IMAP LOGIN (?:failed|error)/
+
+/** 后端「没认出身份」和「这个操作不允许」都报 E_AUTH_FAILED 403，只能按原文区分。身份类的原文见
+ *  src/api/auth.py 和 src/cli/auth.py。 */
+const IDENTITY_REJECTED = /\bJWT\b|local token|API[ _]key|email (?:allowlist|not allowed)/i
 
 interface ErrorFields {
   code?: string
@@ -79,7 +91,7 @@ function readFields(err: unknown): ErrorFields {
 
 function kindOfStatus(status: number | undefined): ErrorKind {
   if (status === undefined) return 'generic'
-  if (status === 401) return 'auth'
+  if (status === 401) return 'session'
   if (status === 403) return 'forbidden'
   if (status === 404) return 'notFound'
   if (status === 409) return 'conflict'
@@ -90,8 +102,12 @@ function kindOfStatus(status: number | undefined): ErrorKind {
 
 /** 只要归类、不要文案时用（例如判断是不是连不上后台）。 */
 export function errorKindOf(err: unknown): ErrorKind {
-  const { code, httpStatus } = readFields(err)
-  return (code !== undefined ? KIND_BY_CODE[code] : undefined) ?? kindOfStatus(httpStatus)
+  const { code, httpStatus, message } = readFields(err)
+  if (MAIL_LOGIN_FAILED.test(message)) return 'auth'
+  const kind = (code !== undefined ? KIND_BY_CODE[code] : undefined) ?? kindOfStatus(httpStatus)
+  return kind === 'session' && httpStatus === 403 && !IDENTITY_REJECTED.test(message)
+    ? 'forbidden'
+    : kind
 }
 
 export function describeError(err: unknown, t: TFunction): DescribedError {

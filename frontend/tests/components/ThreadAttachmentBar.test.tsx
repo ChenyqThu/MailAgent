@@ -34,6 +34,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
+const macLibrary = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@shared/navigation/useNavGates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/navigation/useNavGates')>()),
+  desktopMacEnabled: macLibrary
+}))
+
 const {
   mockListByThread,
   mockAttList,
@@ -244,6 +250,7 @@ function downloadAllButton(): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  macLibrary.mockReturnValue(true)
   vi.clearAllMocks()
   useActiveEmail.setState({ activeInternalId: 1, navTargetId: null })
   mockReadDataUrl.mockResolvedValue(DATA_URL)
@@ -688,7 +695,9 @@ describe('ThreadAttachmentBar — 打开、下载、更多', () => {
     mockOpen.mockResolvedValueOnce({ ok: false, code: 'E_BLOCKED_TYPE', message: 'x' })
     fireEvent.click(button)
     await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining("can't be opened directly"))
+      expect(mockToastError).toHaveBeenCalledWith(
+        expect.stringContaining("can't be opened directly")
+      )
     )
     mockOpen.mockResolvedValueOnce({ ok: false, code: 'E_NOT_FOUND', message: 'x' })
     fireEvent.click(button)
@@ -697,7 +706,7 @@ describe('ThreadAttachmentBar — 打开、下载、更多', () => {
     )
     mockOpen.mockResolvedValueOnce({ ok: false, code: 'E_INTERNAL', message: 'raw boom' })
     fireEvent.click(button)
-    await waitFor(() => expect(toasts()).toEqual(['Couldn\'t open “plan.docx”']))
+    await waitFor(() => expect(toasts()).toEqual(["Couldn't open “plan.docx”"]))
     expect(useToastStore.getState().items[0].detail).not.toContain('raw boom')
   })
 
@@ -740,6 +749,20 @@ describe('ThreadAttachmentBar — 打开、下载、更多', () => {
     await waitFor(() => expect(mockDownload).toHaveBeenCalledWith(11))
     await pick(i18n.t('library.actions.keepToLibrary'))
     expect(mockKeep).toHaveBeenCalledWith({ attachmentId: 10, filename: 'plan.docx' })
+  })
+
+  test('没有资料库的平台，「更多」里不出现「存到资料库」', async () => {
+    macLibrary.mockReturnValue(false)
+    renderBar({
+      ...baseProps,
+      threadId: null,
+      activeAttachments: [att({ id: 10, filename: 'plan.docx' })]
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for plan.docx' }))
+    expect(screen.getByRole('menuitem', { name: 'Show in folder' })).toBeTruthy()
+    expect(
+      screen.queryByRole('menuitem', { name: i18n.t('library.actions.keepToLibrary') })
+    ).toBeNull()
   })
 
   test('悬停显示全名和看得懂的类型，不显示 MIME', async () => {

@@ -13,6 +13,29 @@
 // stays visually stable when the LLM prompt evolves and produces a new enum
 // value we haven't mapped yet. NOTES.md tracks the mapping coverage.
 
+import type { TFunction } from 'i18next'
+
+/** 枚举值（Notion select 的中文原文）→ email.json `actionType.*` 的键。 */
+const ACTION_TYPE_KEY: Record<string, string> = {
+  需要回复: 'reply',
+  需要决策: 'decide',
+  '需要 Review': 'review',
+  需要Review: 'review',
+  需要会议: 'meeting',
+  需要跟进: 'followUp',
+  等待响应: 'waiting',
+  仅供参考: 'fyi',
+  已完结: 'done'
+}
+
+/** 「处理方式」的界面文字，跟随界面语言；没登记的值原样显示。只用于显示，存储和筛选仍用原值。 */
+export function actionTypeLabel(value: string | null | undefined, t: TFunction): string | null {
+  const raw = actionLabelChinese(value)
+  if (raw === null) return null
+  const key = Object.hasOwn(ACTION_TYPE_KEY, raw) ? ACTION_TYPE_KEY[raw] : undefined
+  return key === undefined ? raw : t(`actionType.${key}`)
+}
+
 const ACTION_LABEL_MAP: Record<string, string> = {
   需要回复: 'REPLY',
   需要决策: 'DECIDE',

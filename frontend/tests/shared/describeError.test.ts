@@ -34,11 +34,47 @@ describe('describeError', () => {
   })
 
   test('没收录的码按 HTTP 状态归类', () => {
-    expect(describeError(apiError('x', 'E_SOMETHING', 401), t).kind).toBe('auth')
+    expect(describeError(apiError('x', 'E_SOMETHING', 401), t).kind).toBe('session')
     expect(describeError(apiError('x', 'E_SOMETHING', 403), t).kind).toBe('forbidden')
     expect(describeError(apiError('x', 'E_SOMETHING', 429), t).kind).toBe('rateLimited')
     expect(describeError(apiError('x', 'E_SOMETHING', 503), t).kind).toBe('server')
     expect(describeError(apiError('x', 'E_SOMETHING', 503), t).details).toContain('503')
+  })
+
+  test('本机后台服务没认出这次请求：让用户重新打开应用，不指向账户设置', () => {
+    for (const err of [
+      apiError('local token required', 'E_AUTH_FAILED', 403),
+      apiError('no access JWT', 'E_AUTH_FAILED', 401),
+      apiError('Invalid or missing API key', 'E_AUTH')
+    ]) {
+      const described = describeError(err, t)
+      expect(described.kind).toBe('session')
+      expect(described.message).toContain('重新打开')
+      expect(described.message).not.toContain('账户')
+    }
+  })
+
+  test('后台按规则拒绝的操作不说成身份校验失败', () => {
+    for (const message of ['mount is read-only', 'permanent deletion requires confirmation']) {
+      expect(describeError(apiError(message, 'E_AUTH_FAILED', 403), t).kind).toBe('forbidden')
+    }
+    expect(describeError(apiError('email not allowed', 'E_AUTH_FAILED', 403), t).kind).toBe(
+      'session'
+    )
+  })
+
+  test('邮件账户登录失败：指向账户设置', () => {
+    for (const message of [
+      "SMTP AUTH failed: (535, b'Authentication failed') (token expired? cipher key mismatch?)",
+      'send failed: IMAP LOGIN error: LOGIN failed (token expired?)'
+    ]) {
+      const described = describeError(apiError(message, 'E_UPSTREAM', 502), t)
+      expect(described.kind).toBe('auth')
+      expect(described.message).toContain('设置 → 账户与同步')
+    }
+    expect(
+      describeError(apiError('connect SMTP 127.0.0.1:1025 failed', 'E_UPSTREAM'), t).kind
+    ).toBe('upstream')
   })
 
   test('收录的码优先于 HTTP 状态', () => {

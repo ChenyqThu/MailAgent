@@ -1301,7 +1301,7 @@
         },
         "skillOff": {
           "badge": "Turned off",
-          "hint": "This skill is currently off, so a follow-up run gets none of these tools. Turn it back on under Settings → Custom AI → Skills and it comes back automatically."
+          "hint": "This skill is currently off, so a follow-up run gets none of these tools. Turn it back on under Settings → Models & AI → Skills and it comes back automatically."
         },
         "webOff": {
           "badge": "Unavailable",
@@ -1376,7 +1376,7 @@
       "builtin": "Built-in",
       "builtinOption": "Built-in (default model)",
       "useCustomAgent": "Use Custom Agent",
-      "empty": "Create an agent in Custom AI to change the model or add a persona",
+      "empty": "Create a Custom Agent to change the model or add a persona",
       "dangling": "The bound agent no longer exists",
       "plan": "Plan",
       "next": "Next",

@@ -1301,7 +1301,7 @@
         },
         "skillOff": {
           "badge": "已关闭",
-          "hint": "这一族技能当前是关闭的，跟进 run 一件都挂不上。到 设置 → Custom AI → Skills 重新开启后自动恢复。"
+          "hint": "这组技能当前是关闭的，跟进时用不到其中任何工具。到「设置 → 模型与 AI → 技能」重新开启后自动恢复。"
         },
         "webOff": {
           "badge": "不可用",
@@ -1375,8 +1375,8 @@
       "title": "跟进 Agent",
       "builtin": "内置",
       "builtinOption": "内置（默认模型）",
-      "useCustomAgent": "改用 Custom Agent",
-      "empty": "可在 Custom AI 创建 Agent，以更换模型或添加人设",
+      "useCustomAgent": "改用自定义 Agent",
+      "empty": "可以新建一个自定义 Agent，以更换模型或添加人设",
       "dangling": "绑定的 Agent 已不存在",
       "plan": "计划",
       "next": "下次",

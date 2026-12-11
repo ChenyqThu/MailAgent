@@ -265,7 +265,7 @@ export function bindAutoUpdater(updater: AutoUpdaterLike): void {
       title: `新版本 v${info.version} 已就绪`,
       body:
         (info.releaseName && info.releaseName !== info.version ? `${info.releaseName} — ` : '') +
-        '更新已下载完成，重启应用即可安装。',
+        '更新已下载完成。在通知中心点这条通知，会重启应用并更新。',
       dedupeKey: `app_update:${info.version}`,
       payload: { link: { type: 'updater_restart' } }
     })

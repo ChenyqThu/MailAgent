@@ -155,6 +155,27 @@ describe('ComposePanel 离开守卫 — 有改动就存成草稿再关', () => {
     expect(toast?.secondaryAction?.label).toBe('丢弃')
   })
 
+  test('收件人框里没写完的文字存不进草稿：关闭时说明；没有别的改动时也说明', async () => {
+    mockDraft.mockResolvedValue({ success: true, mirror_internal_id: 501 })
+    await openReply()
+    fireEvent.change(screen.getByLabelText('收件人'), { target: { value: 'zhang' } })
+    editSubject('改了')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await waitFor(() => expect(panel()).toBeNull())
+    const saved = useToastStore.getState().items.find((i) => i.title === '已存为草稿')
+    expect(saved?.detail).toBe('收件人框里没写完的「zhang」没有保存')
+
+    cleanup()
+    __resetToastStore()
+    mockDraft.mockClear()
+    await openReply()
+    fireEvent.change(screen.getByLabelText('收件人'), { target: { value: 'li' } })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await waitFor(() => expect(panel()).toBeNull())
+    expect(mockDraft).not.toHaveBeenCalled()
+    expect(toastTitles()).toEqual(['收件人框里没写完的「li」没有保存'])
+  })
+
   test('存草稿失败 → 留在撰写里，内容还在，提示失败', async () => {
     mockDraft.mockRejectedValue(Object.assign(new Error('boom'), { code: 'E_AUTH' }))
     await openReply()

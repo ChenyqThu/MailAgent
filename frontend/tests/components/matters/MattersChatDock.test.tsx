@@ -85,7 +85,7 @@ describe('MattersLayout — AI chat dock host', () => {
     await waitFor(() => expect(useAIChatPanel.getState().visible).toBe(true))
     expect(useAIChatPanel.getState().matterTarget?.publicId).toBe('MAT-0042')
 
-    const main = screen.getByRole('main', { name: 'matters' })
+    const main = screen.getByRole('main')
     // dock 必须与 <main> 同父（master-detail 行内），不能被塞进 <main> 里。
     expect(main.contains(dock)).toBe(false)
     expect(main.parentElement?.contains(dock)).toBe(true)

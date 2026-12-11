@@ -14,7 +14,10 @@ const AgentViewLayout = lazy(() =>
 
 export function SessionsLayout(): React.ReactElement {
   return (
-    <PageFrame ariaLabel="mail-agent" mainClassName="flex-1 flex flex-col overflow-hidden min-w-0">
+    <PageFrame
+      labelKey="nav.domain.chats"
+      mainClassName="flex-1 flex flex-col overflow-hidden min-w-0"
+    >
       <Suspense fallback={<RouteLoadingSkeleton />}>
         <AgentViewLayout />
       </Suspense>

@@ -26,7 +26,7 @@ import { ChevronDown, Paperclip } from 'lucide-react'
 
 import { isCjkLocale } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { actionLabelChinese } from '@shared/lib/ai_labels'
+import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
 import { formatRelativeTime } from '@shared/format'
 import {
@@ -218,7 +218,7 @@ function EmailRowInner({
   const senderName = email.sender_name || parsed.name || parsed.email.split('@')[0] || ''
   const senderEmail = parsed.email
   const snippet = cleanSnippet(email.snippet)
-  const actionLabel = actionLabelChinese(email.ai_action)
+  const actionLabel = actionTypeLabel(email.ai_action, t)
 
   // 「❗ 重要」语义现在来自邮件原生 Importance / X-Priority 头部
   // （reader._parse_importance → email_metadata.is_important）。
@@ -375,7 +375,7 @@ function EmailRowInner({
             {email.lang === 'en' && (
               <>
                 {' '}
-                <span className="lang-pip" aria-label="English">
+                <span className="lang-pip" aria-label={t('common.langEnglish')}>
                   EN
                 </span>
               </>
@@ -434,7 +434,7 @@ function EmailRowInner({
             {actionLabel && (
               <>
                 {email.ai_priority && <span className="sep">·</span>}
-                <span className="ai-reply ai-bit" title={email.ai_action ?? undefined}>
+                <span className="ai-reply ai-bit" title={actionLabel}>
                   {actionLabel}
                 </span>
               </>

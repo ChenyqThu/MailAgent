@@ -12,10 +12,10 @@ import type { EmailView } from '@shared/state/email-filter'
 
 import type { AnimatedIconProps } from './AnimatedIcon'
 import { FeatherIcon } from './animated/feather'
+import { FlagIcon } from './animated/flag'
 import { FolderInputIcon } from './animated/folder-input'
 import { FoldersIcon } from './animated/folders'
 import { SendIcon } from './animated/send'
-import { ZapIcon } from './animated/zap'
 
 export type MailboxIconComponent = (props: AnimatedIconProps) => React.ReactElement
 
@@ -23,6 +23,6 @@ export const MAILBOX_ICON_COMPONENT: Record<EmailView, MailboxIconComponent> = {
   inbox: FolderInputIcon,
   outbox: SendIcon,
   drafts: FeatherIcon,
-  flagged: ZapIcon,
+  flagged: FlagIcon,
   all: FoldersIcon
 }

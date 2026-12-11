@@ -3,6 +3,16 @@
     "inbox": "收件箱",
     "sent": "已发送"
   },
+  "actionType": {
+    "reply": "需要回复",
+    "decide": "需要决策",
+    "review": "需要 Review",
+    "meeting": "需要会议",
+    "followUp": "需要跟进",
+    "waiting": "等待响应",
+    "fyi": "仅供参考",
+    "done": "已完结"
+  },
   "emailList": {
     "loading": "加载中…",
     "loadingMore": "— 正在加载更多…",
@@ -346,7 +356,6 @@
       "uploadFailed": "有 {n} 个附件上传失败，请重试或移除"
     },
     "error": {
-      "auth": "身份校验失败。请重启 MailAgent 后重试。",
       "upstream": "连不上邮件服务器，请稍后重试。",
       "invalid": "请检查收件人和附件后重试。"
     },
@@ -472,6 +481,7 @@
       "discarded": "已丢弃未保存的更改",
       "closeWhileUploading": "附件还在上传，传完再关闭",
       "failedAttachmentsNotSaved": "{n} 个附件没有上传成功，没存进草稿",
+      "recipientNotSaved": "收件人框里没写完的「{text}」没有保存",
       "switchWhileUploading": "附件还在上传，传完再切换",
       "failedAttachmentsDropped": "{n} 个附件没有上传成功，没有带过来",
       "toRequired": "请至少填写一个收件人",
@@ -610,7 +620,7 @@
   },
   "llm": {
     "title": "LLM 看板",
-    "subtitle": "统一监控 AI 网关实时用量、Prompt 缓存命中率、探测诊断与邮件 AI 流水线状态。",
+    "subtitle": "统一监控 AI 网关实时用量、提示词缓存命中率、探测诊断与邮件 AI 流水线状态。",
     "emailPipelineTitle": "邮件 AI 预处理流水线",
     "emailPipelineSubtitle": "后台自动分类、抽取与摘要任务的成功率、延迟与按模型分布。",
     "loading": "加载中…",

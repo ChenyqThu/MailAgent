@@ -4,14 +4,14 @@
 //   1. 查询缓存里出现一次「连不上」（describeError 归为 network）的失败 → 探测一次；
 //   2. 探测直接打 serve-api 的无鉴权 /api/health，探测也失败才出横幅。
 //      E_NETWORK 也可能来自别的本机服务（MCP 服务没开时就是这个码），不能单凭它下结论。
-// 横幅在场时定时再探；探到恢复就收起，并把因为连不上而失败的查询重新拉一遍。
+// 横幅在场时（被关掉也一样）定时再探；探到恢复就收起，并把因为连不上而失败的查询重新拉一遍。
 // 主进程开窗不等 serve-api（软门控），冷启动时查询先连不上是正常的。所以在收到就绪广播、探测
 // 成功过一次或过了开窗宽限期之前，不出横幅；这一段的恢复由 useApiReadyRefresh 负责。
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CloudOff, RefreshCw } from 'lucide-react'
+import { CloudOff, RefreshCw, X } from 'lucide-react'
 
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { Button } from '@shared/components/ui/button'
@@ -43,6 +43,8 @@ export function BackendStatusBanner(): React.ReactElement | null {
   const queryClient = useQueryClient()
   const [unreachable, setUnreachable] = useState(false)
   const [startupSettled, setStartupSettled] = useState(false)
+  // 横幅可能挡住底部的输入框，允许关掉；后台恢复之后再断开时重新出现。
+  const [dismissed, setDismissed] = useState(false)
   const unreachableRef = useRef(false)
   const probingRef = useRef(false)
   const lastProbeAtRef = useRef(0)
@@ -58,7 +60,10 @@ export function BackendStatusBanner(): React.ReactElement | null {
       const wasUnreachable = unreachableRef.current
       unreachableRef.current = !ok
       setUnreachable(!ok)
-      if (ok) setStartupSettled(true)
+      if (ok) {
+        setStartupSettled(true)
+        setDismissed(false)
+      }
       // 只在「刚从不可达恢复」时重拉：后台本来就在，失败的查询打的是别的服务，重拉只会再失败。
       if (ok && wasUnreachable) {
         void queryClient.invalidateQueries({
@@ -99,7 +104,7 @@ export function BackendStatusBanner(): React.ReactElement | null {
     return () => window.clearInterval(id)
   }, [unreachable, check])
 
-  if (!unreachable || !startupSettled) return null
+  if (!unreachable || !startupSettled || dismissed) return null
   return (
     <div
       role="status"
@@ -123,6 +128,15 @@ export function BackendStatusBanner(): React.ReactElement | null {
         <RefreshCw strokeWidth={2} />
         {t('common.retry')}
       </Button>
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        title={t('common.close')}
+        aria-label={t('common.close')}
+        className="-ml-1 shrink-0 rounded p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+      >
+        <X className="size-3.5" aria-hidden />
+      </button>
     </div>
   )
 }

@@ -386,6 +386,26 @@ describe('requestCloseTab（dogfood 波3 关闭守卫入口）', () => {
     expect(useTabWorkspace.getState().tabs).toHaveLength(0)
   })
 
+  test('关闭其他 / 关闭右侧：跳过保留的和有未保存内容的，先切到留下的这个，不弹确认', () => {
+    for (let i = 1; i <= 5; i++) bridge.openObjectTab('email', i, `邮件${i}`)
+    unpinEmails()
+    useTabWorkspace.getState().updateTab('email:1', { pinned: true })
+    bridge.saveObjectTabDraft('email', 4, { kind: 'compose', dirty: true })
+
+    expect(bridge.closableTabs('email:3', 'right')).toEqual(['email:5'])
+    expect(bridge.closableTabs('email:3', 'others')).toEqual(['email:2', 'email:5'])
+
+    bridge.closeTabs('email:3', 'right')
+    expect(useTabWorkspace.getState().active).toBe('email:3')
+    bridge.closeTabs('email:3', 'others')
+    expect(useTabWorkspace.getState().tabs.map((t) => t.id)).toEqual([
+      'email:1',
+      'email:3',
+      'email:4'
+    ])
+    expect(bridge.useTabCloseGuard.getState().pending).toBeNull()
+  })
+
   test('请求作废清理：目标标签消失 / 激活槽离开目标 → pending 清空', () => {
     bridge.openObjectTab('email', 1, '草稿')
     bridge.openObjectTab('email', 2, '别的')

@@ -58,7 +58,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { actionLabelChinese } from '@shared/lib/ai_labels'
+import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
@@ -444,7 +444,7 @@ export function AIFieldsBlock({
   // AI 模型/来源: 优先 fields.ai_model (llm_processing.model 列, 新路径), fallback
   // labels_json.model (老数据兼容; agent 现只写列不写 labels_json → 之前头部空了)。
   const model = fields.ai_model ?? pickString(raw, 'model')
-  const actionLabel = actionLabelChinese(fields.ai_action)
+  const actionLabel = actionTypeLabel(fields.ai_action, t)
 
   // Secondary classifiers — keep the grid mockup-faithful but trimmed
   // to the high-signal cells the user actually reads.

@@ -183,7 +183,7 @@ export default function TrayPopoverApp(): React.ReactElement {
       : !snapshot.health.enabled
         ? t('tray.health.local', { defaultValue: '本地 Mail.app 模式' })
         : snapshot.health.level === 'ok'
-          ? t('tray.health.ok', { defaultValue: 'DavMail 连接正常' })
+          ? t('tray.health.ok', { defaultValue: '邮件服务连接正常' })
           : snapshot.health.level === 'warning'
             ? t('tray.health.warning', { defaultValue: '连接波动' })
             : snapshot.health.level === 'critical'

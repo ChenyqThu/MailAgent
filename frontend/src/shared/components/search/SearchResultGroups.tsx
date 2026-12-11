@@ -24,13 +24,14 @@ import {
 } from '@shared/components/command/PaletteSearchFailed'
 import { PaletteThinkingPhrases } from '@shared/components/command/PaletteThinkingPhrases'
 import type { PaletteProvider } from '@shared/components/command/commandPaletteTypes'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { cn } from '@shared/lib/cn'
 import { useSearchTabPage } from '@shared/state/search-tab'
 
 /** 页内结果行的 flatIdx 基值（DOM id 错开 ⌘K 面板的 0 基）。 */
 export const FLAT_BASE = 1000
 
-/** 组头 —— 复刻 palette GroupHeader 的 mono ASCII 形态（DESIGN §14：mono 不放 CJK，
- *  标题字面保持英文；右侧 busy 段可本地化）。 */
+/** 组头 —— 与 ⌘K 的 GroupHeader 同款：标题走 i18n，中文界面经 useCjkMonoSwap 换成正文字体。 */
 function GroupHead({
   title,
   count,
@@ -42,8 +43,9 @@ function GroupHead({
   busy?: boolean
   busyLabel?: string
 }): React.ReactElement {
+  const textClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-[0.08em]', 'text-aux')
   return (
-    <h2 className="text-micro font-mono uppercase tracking-[0.08em] text-ink-fg-2 px-2 pt-5 pb-1.5 flex items-center gap-2">
+    <h2 className={cn(textClass, 'text-ink-fg-2 px-2 pt-5 pb-1.5 flex items-center gap-2')}>
       <span>{title}</span>
       {count !== undefined && (
         <>
@@ -149,14 +151,14 @@ export function SearchResultGroups({
     <ul role="listbox" aria-label={t('tabs.searchTitle')} className="flex flex-col">
       {failed.matter && (
         <>
-          <GroupHead title="Matters" />
+          <GroupHead title={t('palette.matters.title')} />
           <ProviderFailedRow {...failedProps('matter', matterStart)} />
         </>
       )}
       {matterHits.length > 0 && (
         <>
           <GroupHead
-            title="Matters"
+            title={t('palette.matters.title')}
             count={matterHits.length}
             busy={mattersBusy}
             busyLabel={t('palette.searching')}
@@ -182,14 +184,14 @@ export function SearchResultGroups({
 
       {failed.contact && (
         <>
-          <GroupHead title="People" />
+          <GroupHead title={t('palette.contacts.title')} />
           <ProviderFailedRow {...failedProps('contact', contactStart)} />
         </>
       )}
       {contactHits.length > 0 && (
         <>
           <GroupHead
-            title="People"
+            title={t('palette.contacts.title')}
             count={contactHits.length}
             busy={contactsBusy}
             busyLabel={t('palette.searching')}
@@ -220,7 +222,7 @@ export function SearchResultGroups({
 
       {failed.library && (
         <>
-          <GroupHead title="Library" />
+          <GroupHead title={t('library.search.groupTitle')} />
           <ProviderFailedRow {...failedProps('library', libraryStart)} />
         </>
       )}
@@ -229,7 +231,7 @@ export function SearchResultGroups({
       {(libraryHits.length > 0 || libraryWarnings.length > 0) && (
         <>
           <GroupHead
-            title="Library"
+            title={t('library.search.groupTitle')}
             count={libraryHits.length}
             busy={libraryBusy}
             busyLabel={t('palette.searching')}
@@ -258,7 +260,10 @@ export function SearchResultGroups({
 
       {showAiGroup && (
         <>
-          <GroupHead title="AI Search" count={aiHits.length > 0 ? aiHits.length : undefined} />
+          <GroupHead
+            title={t('palette.groups.aiSearch')}
+            count={aiHits.length > 0 ? aiHits.length : undefined}
+          />
           {aiSearching && (
             <div className="flex items-center gap-2 px-2 py-1.5 text-aux text-ink-fg-2">
               <Sparkles size={14} strokeWidth={1.75} className="shrink-0 text-coral" aria-hidden />
@@ -311,7 +316,7 @@ export function SearchResultGroups({
       {showEmailGroup && (
         <>
           <GroupHead
-            title="Email"
+            title={t('palette.groups.email')}
             count={failed.email ? undefined : dedupedHits.length}
             busy={emailBusy}
             busyLabel={t('palette.searching')}

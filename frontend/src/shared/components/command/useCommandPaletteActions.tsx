@@ -545,12 +545,6 @@ export function useCommandPaletteActions({
             <span className="text-ink-fg-2">{trailing}</span>
           </span>
         ),
-        aside:
-          mb.unread > 0 ? (
-            <span className="text-meta font-mono text-ink-fg-2 tabular-nums">
-              {mb.unread} unread
-            </span>
-          ) : null,
         run: () => {
           dropQuery()
           closeCommandPalette()
@@ -747,7 +741,8 @@ export function useCommandPaletteActions({
         out.push({ id: j.id, group: 'jump', isAiEntry: j.isAiEntry, run: j.run })
       }
       for (const c of commandItems) {
-        out.push({ id: `command:${c.id}`, group: 'command', run: c.run })
+        // 按标题找到的对话、群聊、报告常和邮件主题重名，默认高亮让给真正的搜索结果。
+        out.push({ id: `command:${c.id}`, group: 'command', lowPriority: !!c.title, run: c.run })
       }
       for (const { id, run, remove } of recallItems) {
         out.push({ id, group: 'recall', run, remove })

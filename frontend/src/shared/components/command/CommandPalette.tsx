@@ -265,8 +265,8 @@ export function CommandPalette(): React.ReactElement | null {
                 setQuery('')
                 actions.switchToPlainSearch()
               }}
-              title="Clear"
-              aria-label="Clear search"
+              title={t('palette.clearQuery')}
+              aria-label={t('palette.clearQuery')}
               className="text-ink-fg-2 hover:text-ink-fg p-1 rounded hover:bg-ink-fg/[0.08] transition shrink-0"
             >
               <X size={14} strokeWidth={2} />

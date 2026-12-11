@@ -4,7 +4,20 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { mapActionLabel, actionLabelChinese } from '../../src/shared/lib/ai_labels'
+import { actionLabelChinese, actionTypeLabel, mapActionLabel } from '../../src/shared/lib/ai_labels'
+import i18n from '../../src/shared/i18n'
+
+describe('actionTypeLabel', () => {
+  test('按界面语言显示，没收录的原样显示，空值不显示', () => {
+    const en = i18n.getFixedT('en-US')
+    expect(actionTypeLabel('需要回复', en)).not.toMatch(/[\u4e00-\u9fff]/)
+    expect(actionTypeLabel('需要Review', en)).toBe(actionTypeLabel('需要 Review', en))
+    expect(actionTypeLabel('需要回复', i18n.getFixedT('zh-CN'))).toBe('需要回复')
+    expect(actionTypeLabel('未来的新枚举值', en)).toBe('未来的新枚举值')
+    expect(actionTypeLabel('constructor', en)).toBe('constructor')
+    expect(actionTypeLabel(' ', en)).toBeNull()
+  })
+})
 
 describe('mapActionLabel', () => {
   test('production-observed Chinese labels map to ASCII short codes', () => {

@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from '@shared/components/ui/dialog
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
 import { __resetDeferredCommits, deferCommit } from '@shared/lib/deferredCommit'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
+import { toastRight, useToastInset, useToastInsetStore } from '@shared/state/toast-inset'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -45,6 +46,39 @@ afterEach(() => {
   cleanup()
   __resetShortcutBus()
   __resetToastStore()
+})
+
+describe('ToastContainer — 避开右侧浮层', () => {
+  function Overlay({ width }: { width: number }): null {
+    useToastInset(width)
+    return null
+  }
+
+  test('浮层开着时让到它左边，窗口窄时贴左缘；关掉后回原位', () => {
+    expect(toastRight({})).toBe('min(16px, max(16px, calc(100vw - 336px)))')
+    expect(toastRight({ a: 392, b: 440 })).toBe('min(456px, max(16px, calc(100vw - 336px)))')
+
+    const view = render(<Overlay width={392} />)
+    expect(Object.values(useToastInsetStore.getState().insets)).toEqual([392])
+    view.unmount()
+    expect(useToastInsetStore.getState().insets).toEqual({})
+  })
+
+  test('换位置后「撤销」按钮和 ⌘Z 照常可用', () => {
+    const undo = vi.fn()
+    render(
+      <>
+        <Overlay width={392} />
+        <ToastContainer />
+      </>
+    )
+    act(() => void pushUndo('已归档', undo))
+    fireEvent.click(screen.getByRole('button', { name: /撤销/ }))
+    expect(undo).toHaveBeenCalledTimes(1)
+    act(() => void pushUndo('又归档', undo))
+    act(() => void pressCmdZ())
+    expect(undo).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('ToastContainer — 暂停计时', () => {

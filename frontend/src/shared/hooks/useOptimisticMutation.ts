@@ -10,8 +10,7 @@ import {
 } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { describeError } from '@shared/lib/describeError'
-import { useToastStore } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 export interface CachePatch {
   queryKey: QueryKey
@@ -170,7 +169,7 @@ export interface OptimisticMutationOptions<TData, TVariables> {
   errorTitle: string | ((variables: TVariables) => string)
   /** 本领域特有的失败原因；返回 undefined 就用 describeError 的通用说法。 */
   errorDetail?: (error: Error) => string | undefined
-  /** 失败提示上带「重试」，点了用同样的参数再试一次。 */
+  /** 失败提示上带「重试」，点了用同样的参数再试一次。「复制详情」一直都有。 */
   retryable?: boolean
   onSuccess?: (data: TData, variables: TVariables, context: OptimisticContext) => void
   /** 在回滚和失败提示之后调用，只用来做额外的善后，不要再提示一遍。 */
@@ -240,14 +239,14 @@ export function useOptimisticMutation<TData, TVariables = void>(
     },
     onError: (error, variables, context) => {
       context?.revert()
-      useToastStore.getState().push({
-        variant: 'error',
+      toastFailure({
         title:
           typeof options.errorTitle === 'function'
             ? options.errorTitle(variables)
             : options.errorTitle,
-        detail: options.errorDetail?.(error) ?? describeError(error, t).message,
-        ttlMs: 5000,
+        error,
+        t,
+        detail: options.errorDetail?.(error),
         action: options.retryable
           ? { label: t('common.retry'), onClick: () => retryRef.current(variables) }
           : undefined

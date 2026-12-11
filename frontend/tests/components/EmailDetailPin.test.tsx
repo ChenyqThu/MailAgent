@@ -103,7 +103,7 @@ const pinBtn = (c: HTMLElement): HTMLButtonElement => {
 }
 
 async function waitForToolbar(c: HTMLElement): Promise<void> {
-  await waitFor(() => expect(c.querySelector('[aria-label="inbox-main"]')).not.toBeNull())
+  await waitFor(() => expect(c.querySelector('main')).not.toBeNull())
   await waitFor(() => expect(pinBtn(c)).toBeTruthy())
 }
 

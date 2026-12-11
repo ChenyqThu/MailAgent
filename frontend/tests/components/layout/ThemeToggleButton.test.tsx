@@ -9,7 +9,7 @@
 // （点击不动 / 两个 icon 都不亮），所以下面每条都从 system 态入手。
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 
 import i18n from '../../../src/shared/i18n'
 import { useAppearance } from '@shared/state/appearance'
@@ -41,6 +41,16 @@ function iconActive(container: HTMLElement): { sun: boolean; moon: boolean } {
 }
 
 describe('ThemeToggleButton', () => {
+  test('提示写的是点下去会怎样', () => {
+    const { container } = render(<ThemeToggleButton />)
+    expect(container.querySelector('button')!.title).toContain('切换为浅色')
+    act(() => useAppearance.setState({ themeMode: 'light', resolvedTheme: 'light' }))
+    const btn = container.querySelector('button')!
+    expect(btn.title).toContain('切换为深色')
+    // aria 与 title 同串（icon-only 钮，读屏拿不到别的）。
+    expect(btn.getAttribute('aria-label')).toBe(btn.title)
+  })
+
   test('system 态点击 = 离开 system，落到与当前实际亮暗相反的显式值', () => {
     const { container } = render(<ThemeToggleButton />)
     fireEvent.click(container.querySelector('button')!)
@@ -67,20 +77,5 @@ describe('ThemeToggleButton', () => {
     useAppearance.setState({ themeMode: 'system', resolvedTheme: 'light' })
     rerender(<ThemeToggleButton />)
     expect(iconActive(container)).toEqual({ sun: true, moon: false })
-  })
-
-  test('hover 文案报当前选择：system 态把实际解析出的亮暗一并写出来', () => {
-    const { container, rerender } = render(<ThemeToggleButton />)
-    const btn = container.querySelector('button')!
-    expect(btn.getAttribute('title')).toContain(i18n.t('settings.theme.system'))
-    expect(btn.getAttribute('title')).toContain(i18n.t('settings.theme.dark'))
-    // aria 与 title 同串（icon-only 钮，读屏拿不到别的）。
-    expect(btn.getAttribute('aria-label')).toBe(btn.getAttribute('title'))
-
-    useAppearance.setState({ themeMode: 'light', resolvedTheme: 'light' })
-    rerender(<ThemeToggleButton />)
-    const title = container.querySelector('button')!.getAttribute('title')
-    expect(title).toContain(i18n.t('settings.theme.light'))
-    expect(title).not.toContain(i18n.t('settings.theme.system'))
   })
 })

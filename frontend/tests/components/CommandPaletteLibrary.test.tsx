@@ -166,7 +166,7 @@ describe('CommandPalette — 资料库第五 lane', () => {
       )
     )
     // 文件名会被命中高亮拆开，行定位用**不参与高亮**的虚拟路径。
-    await screen.findByText('my-docs/notes/合同评审.md')
+    await screen.findByText('我的文档 / notes / 合同评审.md')
   })
 
   test('Stage 1 返回 semantic.available=true 时追发 hybrid 并融合语义命中', async () => {
@@ -202,7 +202,7 @@ describe('CommandPalette — 资料库第五 lane', () => {
     useCommandPalette.getState().setOpen(true)
     renderPalette()
     await typeQuery('合同评审')
-    await screen.findByText('my-docs/notes/法务语义扩展.md')
+    await screen.findByText('我的文档 / notes / 法务语义扩展.md')
     expect(mockLibrarySearch).toHaveBeenCalledWith(
       '合同评审',
       8,
@@ -231,7 +231,7 @@ describe('CommandPalette — 资料库第五 lane', () => {
     await typeQuery('合')
     await screen.findByText('至少输入 2 个字')
     expect(screen.queryByText('没有匹配的文件')).toBeNull()
-    expect(screen.queryByText('my-docs/notes/合同评审.md')).toBeNull()
+    expect(screen.queryByText('我的文档 / notes / 合同评审.md')).toBeNull()
   })
 
   test('warnings 是复数数组 —— 多条全部渲染，不 join 也不只取第一条', async () => {
@@ -261,7 +261,7 @@ describe('CommandPalette — 资料库第五 lane', () => {
     useCommandPalette.getState().setOpen(true)
     renderPalette()
     await typeQuery('合同')
-    await screen.findByText('my-docs/notes/合同评审.md')
+    await screen.findByText('我的文档 / notes / 合同评审.md')
     expect(screen.getByText('本次合同评审的结论如下')).toBeTruthy()
   })
 
@@ -286,7 +286,7 @@ describe('CommandPalette — 资料库第五 lane', () => {
     renderPalette()
     await typeQuery('合同评审')
     // 🔴 面板是 createPortal 到 body 的，render() 的 container 里什么都没有。
-    const row = (await screen.findByText('my-docs/notes/季度总结.md')).closest('li') as HTMLElement
+    const row = (await screen.findByText('我的文档 / notes / 季度总结.md')).closest('li') as HTMLElement
     const marks = Array.from(row.querySelectorAll('mark')).map((m) => m.textContent)
     expect(marks).toEqual(['合同评审'])
     // 方括号是标记本身，不该漏进正文。
@@ -297,7 +297,7 @@ describe('CommandPalette — 资料库第五 lane', () => {
     useCommandPalette.getState().setOpen(true)
     renderPalette()
     await typeQuery('合同评审')
-    const path = await screen.findByText('my-docs/notes/合同评审.md')
+    const path = await screen.findByText('我的文档 / notes / 合同评审.md')
     fireEvent.click(path.closest('li') as HTMLElement)
     expect(mockPush).toHaveBeenCalledWith('/library?file=31')
     expect(useCommandPalette.getState().open).toBe(false)
@@ -307,11 +307,11 @@ describe('CommandPalette — 资料库第五 lane', () => {
     useCommandPalette.getState().setOpen(true)
     renderPalette()
     await typeQuery('合同评审')
-    await screen.findByText('my-docs/notes/合同评审.md')
-    expect(screen.getByText('Email')).toBeTruthy()
+    await screen.findByText('我的文档 / notes / 合同评审.md')
+    expect(screen.getByText('邮件', { selector: 'h2 > span' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: LIBRARY_SCOPE_CHIP }))
-    await waitFor(() => expect(screen.queryByText('Email')).toBeNull())
-    expect(screen.getByText('my-docs/notes/合同评审.md')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('邮件', { selector: 'h2 > span' })).toBeNull())
+    expect(screen.getByText('我的文档 / notes / 合同评审.md')).toBeTruthy()
   })
 })
 

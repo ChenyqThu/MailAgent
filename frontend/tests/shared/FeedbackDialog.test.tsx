@@ -65,7 +65,11 @@ function reset(): void {
   hoisted.openForm.mockReset()
   hoisted.context.mockReset().mockResolvedValue('2.27.0 · darwin · /settings')
   hoisted.settingsGet.mockReset().mockResolvedValue({ userEmail: 'owner@omadanetworks.com' })
-  useFeedbackStore.setState({ open: true, attachDiagnosticsDefault: false })
+  useFeedbackStore.setState({
+    open: true,
+    resetOnNextOpen: false,
+    attachDiagnosticsDefault: false
+  })
 }
 
 afterEach(() => {
@@ -291,13 +295,71 @@ describe('FeedbackDialog — 🔴 失败可见', () => {
     await screen.findByText(/blk-9/)
 
     // 🔴 走真入口（closeDialog / openDialog），不是 setState({open}) —— 「重开是全新一份」
-    // 靠的是 openDialog 递增的 openSeq；直接改 open 测不到，那才是恒绿装饰。
+    // 靠的是回执看过之后 openDialog 换掉的 openSeq；直接改 open 测不到，那才是恒绿装饰。
     useFeedbackStore.getState().closeDialog()
     useFeedbackStore.getState().openDialog()
 
     // 回执页只有「关闭」按钮，停在那里等于第二条反馈发不出去。
     await waitFor(() => expect(screen.queryByText(/blk-9/)).toBeNull())
     expect((screen.getByLabelText('标题') as HTMLInputElement).value).toBe('')
+  })
+})
+
+describe('FeedbackDialog — 误关不丢草稿', () => {
+  test('按 Esc 关掉再打开：标题、截图和组装好的诊断包都还在', async () => {
+    reset()
+    useFeedbackStore.setState({ attachDiagnosticsDefault: true })
+    renderDialog()
+    expect(screen.getByText('关闭不会丢失已填写的内容')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('图片'), { target: { files: [pngFile('a.png')] } })
+    await screen.findByAltText('a.png')
+    await fillAndAdvance('写到一半')
+    await screen.findByText('撤掉')
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(useFeedbackStore.getState().open).toBe(false))
+    useFeedbackStore.getState().openDialog()
+
+    fireEvent.click(await screen.findByText('发送'))
+    await waitFor(() => expect(hoisted.submit).toHaveBeenCalled())
+    expect(hoisted.submit.mock.calls[0][0]).toMatchObject({
+      title: '写到一半',
+      diagnosticsPath: '/tmp/x/diag.zip'
+    })
+    expect(hoisted.submit.mock.calls[0][0].images).toHaveLength(1)
+    expect(hoisted.diagnostics).toHaveBeenCalledTimes(1)
+  })
+
+  test('发送途中关掉：下次打开能看到回执，再下一次才是新表单', async () => {
+    reset()
+    let finish: (v: { submissionBlockId: string }) => void = () => {}
+    hoisted.submit.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderDialog()
+    await fillAndAdvance('第一条')
+    fireEvent.click(screen.getByText('发送'))
+    useFeedbackStore.getState().closeDialog()
+    finish({ submissionBlockId: 'blk-7' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    useFeedbackStore.getState().openDialog()
+    await screen.findByText(/blk-7/)
+    useFeedbackStore.getState().closeDialog()
+    useFeedbackStore.getState().openDialog()
+    expect(((await screen.findByLabelText('标题')) as HTMLInputElement).value).toBe('')
+  })
+
+  test('组装好之后返回取消勾选 → payload 里没有诊断包', async () => {
+    reset()
+    useFeedbackStore.setState({ attachDiagnosticsDefault: true })
+    renderDialog()
+    await fillAndAdvance()
+    await screen.findByText('撤掉')
+    fireEvent.click(screen.getByText('返回修改'))
+    fireEvent.click(screen.getByText('附上诊断包'))
+    fireEvent.click(screen.getByText('下一步'))
+    fireEvent.click(await screen.findByText('发送'))
+    await waitFor(() => expect(hoisted.submit).toHaveBeenCalled())
+    expect(hoisted.submit.mock.calls[0][0].diagnosticsPath).toBeUndefined()
   })
 })
 

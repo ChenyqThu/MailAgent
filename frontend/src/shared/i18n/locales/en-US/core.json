@@ -153,8 +153,17 @@
   },
   "palette": {
     "coverage": {
-      "candidates": "{count} emails matching metadata filters have missing or unsearchable bodies. These are not search hits."
+      "candidates": "{count, plural, one {# more matching email has no searchable text yet, so the results leave it out} other {# more matching emails have no searchable text yet, so the results leave them out}}"
     },
+    "groups": {
+      "jump": "Jump",
+      "recent": "Recent",
+      "saved": "Saved",
+      "aiSearch": "AI Search",
+      "email": "Email",
+      "actions": "Bulk actions"
+    },
+    "clearQuery": "Clear search",
     "placeholder": "Search mail, matters, contacts, or type a command…",
     "providerFailed": "Couldn't load",
     "context": {
@@ -251,7 +260,7 @@
       "reportsMeta": "Daily · weekly · custom output",
       "llmMeta": "Classification & usage",
       "settingsMeta": "Preferences & accounts",
-      "libraryMeta": "A locally managed, multi-root folder tree"
+      "libraryMeta": "Files in your local folders"
     },
     "email": {
       "countLabel": "{n} / {total}",
@@ -272,11 +281,10 @@
     },
     "actions": {
       "subtitle": "on {n, plural, one {# result} other {# results}}",
-      "aside": "Notion Agent · AI assistant",
       "markAllRead": "Mark all as read",
-      "markAllReadMeta": "{n, plural, one {# email} other {# emails}} · instant local · syncs to Mail.app + Notion",
-      "reRunAi": "Re-run AI classify",
-      "reRunAiMeta": "{n, plural, one {# email} other {# emails}} · overwrite 11 fields · old versions archived to ai_history",
+      "markAllReadMeta": "{n, plural, one {# email} other {# emails}} · takes effect now and syncs to your mailbox",
+      "reRunAi": "Re-analyze",
+      "reRunAiMeta": "{n, plural, one {# email} other {# emails}} · regenerates priority, category, summary and other AI analysis; previous results are kept",
       "markedReadToast": "Marked {n, plural, one {# email} other {# emails}} as read",
       "reRunProgress": "Re-analyzing {n, plural, one {# email} other {# emails}}…",
       "reRunDoneToast": "Re-analyzed {n, plural, one {# email} other {# emails}}",
@@ -317,7 +325,7 @@
       "title": "Matters",
       "add": "Add to matter",
       "emptyTitle": "No matching matters",
-      "emptyHint": "Matter search covers titles, purpose, current state, items, and stakeholders. Linked resource content stays in email or document search.",
+      "emptyHint": "Try words from the matter title, a stakeholder's name, or its current status",
       "moreMatches": "{n} more matches",
       "scope": {
         "all": "All",
@@ -426,15 +434,17 @@
     "calendar": "Calendar",
     "settings": "Settings",
     "shortcuts": "Shortcuts",
-    "collapse": "Collapse sidebar panel",
-    "expand": "Expand sidebar panel",
-    "resize": "Drag to resize the panel, double-click to reset",
+    "collapse": "Collapse navigation panel",
+    "expand": "Expand navigation panel",
+    "resize": "Drag to resize the navigation panel, double-click to reset",
+    "primaryAria": "Main navigation",
+    "versionTooltip": "Open “About & updates” in Settings",
     "drawer": "Open navigation",
     "peekTitle": "{domain} · peek",
     "peekError": "Couldn't load this list",
     "online": "online",
     "account": {
-      "tooltip": "{email} — switch account"
+      "tooltip": "{email} · Open account settings"
     },
     "folderTree": {
       "disabledTip": "Available once folder info finishes loading"
@@ -551,30 +561,25 @@
   },
   "statusbar": {
     "sync": {
-      "label": "Sync",
-      "live": "live",
-      "connecting": "connecting",
-      "reconnecting": "reconnecting",
-      "fallbackTpl": "offline · poll {seconds}s",
-      "fallbackOff": "offline · poll off",
-      "idle": "idle",
-      "disabled": "disabled",
-      "tooltipConnected": "SSE push, live sync",
+      "tooltipConnected": "Connected. New mail and changes appear instantly",
       "tooltipConnecting": "Connecting to live sync…",
       "tooltipIdle": "Sync hasn't started yet",
-      "tooltipFallback": "SSE offline; fallback poll every {seconds}s",
+      "tooltipFallback": "Live updates are disconnected. Checking every {seconds, plural, one {# second} other {# seconds}}",
       "tooltipFallbackOff": "Live updates are disconnected and timed refresh is off (Settings → Storage & Remote)",
       "tooltipDisabled": "Live updates are off"
     }
   },
   "titleBar": {
     "synced": "Synced",
-    "themeCycle": "Theme · click to switch",
+    "themeToLight": "Switch to light theme",
+    "themeToDark": "Switch to dark theme",
     "update": {
       "available": "New version v{version} available · click to download",
       "downloading": "Downloading update · {percent}%",
-      "downloaded": "Version v{version} ready · click to install",
-      "error": "Update download failed · click to retry"
+      "downloaded": "Version v{version} is ready · click to restart and update",
+      "openDownload": "Version v{version} is out · click to open the download page",
+      "error": "Update download failed · click to retry",
+      "errorOpenDownload": "Update check failed · click to open the download page"
     }
   },
   "surface": {
@@ -593,7 +598,8 @@
     "copyDetails": "Copy details",
     "copied": "Copied",
     "copyFailed": "Couldn't copy",
-    "undo": "Undo"
+    "undo": "Undo",
+    "langEnglish": "In English"
   },
   "toast": {
     "dismiss": "Dismiss"
@@ -605,7 +611,8 @@
   },
   "errors": {
     "network": "Can't reach the MailAgent background service. Make sure it's running, then retry.",
-    "auth": "Authentication failed. Check your account in Settings → Accounts & Sync, then retry.",
+    "auth": "Couldn't sign in to your mail account. Check it in Settings → Accounts & Sync, then retry.",
+    "session": "MailAgent couldn't verify itself on this computer. Quit and reopen the app, then retry.",
     "forbidden": "You don't have permission to do this, or the feature is turned off.",
     "conflict": "This was changed somewhere else. Reload it, then make your change again.",
     "notFound": "This item no longer exists. It may have been deleted or moved.",
@@ -799,10 +806,10 @@
   },
   "tabs": {
     "pin": "Keep tab",
-    "unpin": "Unpin tab",
+    "unpin": "Stop keeping tab",
     "openInNewTab": "Open in new tab",
     "openEveryEmail": "Open each email in a new tab",
-    "browseHint": "By default, reuse a browsing tab. Pinned tabs and editors are protected.",
+    "browseHint": "By default, reuse a browsing tab. Kept tabs and editors are protected.",
     "untitled": "Untitled",
     "searchTitle": "New Tab",
     "browserTitle": "Built-in Browser",
@@ -811,8 +818,13 @@
     "close": "Close tab",
     "locked": "Unfinished work here — won't be auto-closed",
     "dirty": "Unsaved changes here",
+    "menu": {
+      "closeOthers": "Close other tabs",
+      "closeRight": "Close tabs to the right",
+      "reopenClosed": "Reopen closed tab"
+    },
     "toast": {
-      "full": "Tabs are full. Close a tab or unpin one to continue browsing.",
+      "full": "Tabs are full. Close a tab or stop keeping one to continue browsing.",
       "targetGone": "That email or draft no longer exists — its tab was closed"
     }
   },
@@ -833,6 +845,7 @@
     },
     "dialog": {
       "title": "Send feedback",
+      "draftKept": "Closing keeps what you've written",
       "step1Hint": "Concrete detail helps far more than “it does not work”.",
       "step2Hint": "This is everything that will be sent. Drop anything you would rather keep.",
       "doneHint": "Received.",
@@ -876,7 +889,7 @@
   "tray": {
     "health": {
       "local": "Local Mail.app mode",
-      "ok": "DavMail connected",
+      "ok": "Mail service connected",
       "warning": "Connection degraded",
       "critical": "Re-auth or check required",
       "unknown": "Status unknown"

@@ -13,7 +13,7 @@
 // FakeResizeObserver + defineProperty 喂几何（对照 tests/shared/SectionAnchorNav.test.tsx
 // 的先例）。store 的持久化走 try/catch 静默降级，UI 测试不断言持久化，无需 stub。
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 // ─── ResizeObserver 替身 ─────────────────────────────────────────────────────
@@ -265,13 +265,11 @@ describe('TabStrip — 改动点与关闭守卫（dogfood 波3）', () => {
       useTabWorkspace.getState().openTab('email', 1, '写一半的草稿')
       useTabWorkspace.getState().openTab('email', 2, '聊过的邮件')
       // dirty 快照在场（真实链路里 live 写快照 + recompute 会顺带 locked=true）
-      useTabWorkspace
-        .getState()
-        .updateTab('email:1', {
-          draft: { kind: 'compose', dirty: true },
-          locked: true,
-          pinned: false
-        })
+      useTabWorkspace.getState().updateTab('email:1', {
+        draft: { kind: 'compose', dirty: true },
+        locked: true,
+        pinned: false
+      })
       useTabWorkspace.getState().updateTab('email:2', { locked: true })
     })
     // email:1 dirty+locked → 只画 dirty 点；email:2 只 locked → 琥珀点
@@ -293,6 +291,133 @@ describe('TabStrip — 改动点与关闭守卫（dogfood 波3）', () => {
     expect(state.tabs.some((t) => t.id === 'email:1')).toBe(true)
     expect(state.active).toBe('email:1')
     expect(useTabCloseGuard.getState().pending?.tabId).toBe('email:1')
+  })
+})
+
+describe('TabStrip — 键盘、中键和右键菜单', () => {
+  function openThree(): HTMLElement[] {
+    render(<TabStrip />)
+    act(() => {
+      for (let i = 1; i <= 3; i++) useTabWorkspace.getState().openTab('email', i, `邮件 ${i}`)
+      for (let i = 1; i <= 3; i++)
+        useTabWorkspace.getState().updateTab(`email:${i}`, { pinned: false })
+      useTabWorkspace.getState().activateTab('email:2')
+    })
+    return screen.getAllByRole('tab')
+  }
+  /** 键盘把焦点移进来。 */
+  function tabInto(el: HTMLElement): void {
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    act(() => el.focus())
+  }
+  const ids = (): string[] => useTabWorkspace.getState().tabs.map((t) => t.id)
+
+  test('整条只有一个 Tab 停靠点，落在当前标签上', () => {
+    const tabs = openThree()
+    const strip = screen.getByRole('tablist')
+    expect([...strip.querySelectorAll('[tabindex="0"]')]).toEqual([tabs[2]])
+  })
+
+  test('方向键和 Home / End 移动焦点但不切换标签，Enter 才切换', () => {
+    const tabs = openThree()
+    tabInto(tabs[2])
+    fireEvent.keyDown(tabs[2], { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(tabs[3])
+    expect(useTabWorkspace.getState().active).toBe('email:2')
+    fireEvent.keyDown(tabs[3], { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '新标签页' }))
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    expect(document.activeElement).toBe(tabs[0])
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+    fireEvent.keyDown(tabs[1], { key: 'Enter' })
+    expect(useTabWorkspace.getState().active).toBe('email:1')
+  })
+
+  test('Delete 关掉焦点所在的标签，焦点移到补上来的那个，按键不外传', () => {
+    const outer = vi.fn()
+    document.addEventListener('keydown', outer)
+    const tabs = openThree()
+    tabInto(tabs[2])
+    outer.mockClear()
+    fireEvent.keyDown(tabs[2], { key: 'Delete' })
+    document.removeEventListener('keydown', outer)
+    expect(ids()).toEqual(['email:1', 'email:3'])
+    expect((document.activeElement as HTMLElement).dataset.stripKey).toBe('email:3')
+    expect(outer).not.toHaveBeenCalled()
+  })
+
+  test('用鼠标点出来的焦点不接管方向键和删除键', () => {
+    const tabs = openThree()
+    fireEvent.pointerDown(tabs[2])
+    act(() => tabs[2].focus())
+    fireEvent.keyDown(tabs[2], { key: 'Delete' })
+    fireEvent.keyDown(tabs[2], { key: 'ArrowRight' })
+    expect(ids()).toHaveLength(3)
+    expect(document.activeElement).toBe(tabs[2])
+  })
+
+  test('鼠标点出来的焦点，切到别的窗口再回来也不接管删除键', () => {
+    const tabs = openThree()
+    fireEvent.pointerDown(tabs[2])
+    act(() => tabs[2].focus())
+    fireEvent.keyDown(tabs[2], { key: 'Meta', metaKey: true })
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    fireEvent.blur(tabs[2])
+    hasFocus.mockRestore()
+    fireEvent.focus(tabs[2])
+    fireEvent.keyDown(tabs[2], { key: 'Delete' })
+    expect(ids()).toHaveLength(3)
+  })
+
+  test('菜单开着时标签被关掉：重新打开这个标签，菜单不会自己弹出来', async () => {
+    const tabs = openThree()
+    fireEvent.contextMenu(tabs[2])
+    act(() => useTabWorkspace.getState().closeTab('email:2'))
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
+    act(() => useTabWorkspace.getState().openTab('email', 2, '邮件 2'))
+    expect(screen.queryByRole('menuitem')).toBeNull()
+  })
+
+  test('中键关标签；有未保存内容的仍走关闭确认', () => {
+    const tabs = openThree()
+    act(() =>
+      useTabWorkspace.getState().updateTab('email:3', { draft: { kind: 'compose', dirty: true } })
+    )
+    fireEvent(tabs[1], new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+    expect(ids()).toEqual(['email:2', 'email:3'])
+    fireEvent(tabs[3], new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+    expect(ids()).toEqual(['email:2', 'email:3'])
+    expect(useTabCloseGuard.getState().pending?.tabId).toBe('email:3')
+  })
+
+  test('右键菜单：保留、关闭其他、重新打开关闭的标签', () => {
+    const tabs = openThree()
+    act(() => useTabWorkspace.setState({ closedStack: [] }))
+    fireEvent.contextMenu(tabs[2])
+    expect(
+      screen.getByRole('menuitem', { name: /重新打开关闭的标签/ }).hasAttribute('disabled') ||
+        screen
+          .getByRole('menuitem', { name: /重新打开关闭的标签/ })
+          .getAttribute('aria-disabled') === 'true'
+    ).toBe(true)
+    fireEvent.click(screen.getByRole('menuitem', { name: '保留标签' }))
+    expect(useTabWorkspace.getState().tabs[1].pinned).toBe(true)
+
+    fireEvent.contextMenu(tabs[1])
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭其他标签' }))
+    expect(ids()).toEqual(['email:1', 'email:2'])
+    expect(useTabWorkspace.getState().active).toBe('email:2')
+
+    fireEvent.contextMenu(screen.getAllByRole('tab')[1])
+    fireEvent.click(screen.getByRole('menuitem', { name: /重新打开关闭的标签/ }))
+    expect(ids()).toContain('email:3')
+  })
+
+  test('Shift+F10 也能打开菜单', () => {
+    const tabs = openThree()
+    tabInto(tabs[2])
+    fireEvent.keyDown(tabs[2], { key: 'F10', shiftKey: true })
+    expect(screen.getByRole('menuitem', { name: /^关闭标签/ })).not.toBeNull()
   })
 })
 

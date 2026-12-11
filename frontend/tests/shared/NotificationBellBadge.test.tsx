@@ -17,6 +17,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import i18n from '../../src/shared/i18n'
 import type { NotificationUnreadCount } from '../../src/shared/api/types/notifications'
 import { Popmenu } from '../../src/shared/components/ui/Popmenu'
+import { useToastInsetStore } from '../../src/shared/state/toast-inset'
 
 const hoisted = vi.hoisted(() => ({
   unreadData: undefined as NotificationUnreadCount | undefined,
@@ -345,6 +346,16 @@ describe('NotificationBellBadge — 键盘', () => {
     fireEvent.mouseDown(screen.getByRole('button', { name: '撤销' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(button.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('面板开着时提示让到面板左边，关掉后回原位', () => {
+    const button = renderWith(counts(1, 0))
+    expect(Object.values(useToastInsetStore.getState().insets)).toEqual([])
+    fireEvent.click(button)
+    const [inset] = Object.values(useToastInsetStore.getState().insets)
+    expect(inset).toBeGreaterThanOrEqual(380)
+    fireEvent.click(button)
+    expect(Object.values(useToastInsetStore.getState().insets)).toEqual([])
   })
 
   test('⇧⌘N 打开，焦点进浮层；关掉后回到原来的位置', () => {

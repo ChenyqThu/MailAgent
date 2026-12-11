@@ -35,8 +35,12 @@ interface GroupHeaderProps {
 }
 
 function GroupHeader({ title, countLabel, subtitle, aside }: GroupHeaderProps): React.ReactElement {
+  const textClass = useCjkMonoSwap(
+    'text-micro font-mono uppercase tracking-[0.08em]',
+    'text-aux'
+  )
   return (
-    <h2 className="text-micro font-mono uppercase tracking-[0.08em] text-ink-fg-2 px-5 py-1.5 flex items-center gap-2">
+    <h2 className={cn(textClass, 'text-ink-fg-2 px-5 py-1.5 flex items-center gap-2')}>
       <span>{title}</span>
       {countLabel !== undefined && (
         <>
@@ -243,7 +247,7 @@ export function CommandPaletteList({
 
             {jumpItems.length > 0 && (
               <>
-                <GroupHeader title="Jump" countLabel={String(jumpItems.length)} />
+                <GroupHeader title={t('palette.groups.jump')} countLabel={String(jumpItems.length)} />
                 <div className="px-3 space-y-px">
                   {jumpItems.map((j, i) => (
                     <li
@@ -255,7 +259,6 @@ export function CommandPaletteList({
                         {j.icon}
                       </span>
                       {j.label}
-                      {j.aside && <span className="shrink-0 mr-2">{j.aside}</span>}
                       <RowHint
                         label={j.isAiEntry ? t('palette.kbd.aiSearch') : t('palette.kbd.open')}
                       />
@@ -286,7 +289,7 @@ export function CommandPaletteList({
               return (
                 <React.Fragment key={kind}>
                   <GroupHeader
-                    title={isHistory ? 'Recent' : 'Saved'}
+                    title={t(isHistory ? 'palette.groups.recent' : 'palette.groups.saved')}
                     countLabel={String(rows.length)}
                     aside={
                       isHistory ? (
@@ -626,7 +629,7 @@ export function CommandPaletteList({
         {scopeVisibility.showEmail && (aiSearching || aiHits.length > 0 || showAiEmpty) && (
           <>
             <GroupHeader
-              title="AI Search"
+              title={t('palette.groups.aiSearch')}
               countLabel={aiHits.length > 0 ? String(aiHits.length) : undefined}
             />
             {aiSearching && (
@@ -699,7 +702,7 @@ export function CommandPaletteList({
         {showEmailGroup && (
           <>
             <GroupHeader
-              title="Email"
+              title={t('palette.groups.email')}
               countLabel={failed.email ? undefined : countLabel}
               aside={
                 isSearching ? (
@@ -799,9 +802,8 @@ export function CommandPaletteList({
         {scopeVisibility.showNonProviderGroups && actionItems.length > 0 && (
           <>
             <GroupHeader
-              title="AI Actions"
+              title={t('palette.groups.actions')}
               subtitle={t('palette.actions.subtitle', { n: dedupedHits.length })}
-              aside={<span>{t('palette.actions.aside')}</span>}
             />
             <div className="px-3 space-y-px pb-1">
               {actionItems.map((a, i) => (

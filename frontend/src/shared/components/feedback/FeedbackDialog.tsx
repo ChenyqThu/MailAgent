@@ -85,11 +85,8 @@ export function FeedbackDialog(): React.ReactElement | null {
   if (!api.feedback) return null
   return (
     <Dialog open={open} onOpenChange={(v) => !v && closeDialog()}>
-      {/* 🔴 `key={openSeq}` 是「下次打开是全新一份」的**唯一**依据：radix 关闭时只卸载
-          portal 子树，返回 DialogContent 的这个组件一直挂着，state 会原样留下来（发完
-          一条再点「发送反馈」会停在上一条的回执页，那一页只有「关闭」按钮）。
-          用换 key 而不是「每次 open 都 reset 十个 setState」的 effect —— 那是级联渲染；
-          也不用 `{open ? … : null}` —— 那会把关闭动画一起吃掉。 */}
+      {/* 草稿靠这个组件一直挂着留住；`key={openSeq}` 只在上一份发出之后才变（见 store）。
+          不用 `{open ? … : null}` —— 那会丢草稿，也会把关闭动画一起吃掉。 */}
       <FeedbackDialogBody key={openSeq} onClose={closeDialog} />
     </Dialog>
   )
@@ -99,6 +96,8 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
   const { t } = useTranslation()
   const api = useMailApi()
   const attachDefault = useFeedbackStore((s) => s.attachDiagnosticsDefault)
+  const open = useFeedbackStore((s) => s.open)
+  const markSent = useFeedbackStore((s) => s.markSent)
   const route = useRouterState({ select: (s) => s.location.pathname })
 
   // 当前账户邮箱 —— settings.get() 每次读都会从 .env 的 USER_EMAIL 带上（Sidebar 的账户头
@@ -119,7 +118,9 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
   const [emailEdit, setEmailEdit] = React.useState<string | null>(null)
   const email = emailEdit ?? settings?.userEmail ?? ''
   const [images, setImages] = React.useState<FeedbackImage[]>([])
-  const [wantDiagnostics, setWantDiagnostics] = React.useState(attachDefault)
+  // null = 没动过勾选框 → 跟随「设置 › 通用 › 诊断」里的默认值。
+  const [diagnosticsEdit, setDiagnosticsEdit] = React.useState<boolean | null>(null)
+  const wantDiagnostics = diagnosticsEdit ?? attachDefault
   const [dragOver, setDragOver] = React.useState(false)
 
   const [contextLine, setContextLine] = React.useState('')
@@ -148,7 +149,12 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
     }
   }, [feedback, route])
 
-  // 组件只在 <Dialog open> 时挂载，父组件已确认 feedback 面存在；这里是类型收窄。
+  // 关着的时候发完的那一份先不换：用户下次打开要能看到回执。
+  React.useEffect(() => {
+    if (open && step === 'done') markSent()
+  }, [open, step, markSent])
+
+  // 父组件已确认 feedback 面存在；这里是类型收窄。
   if (!feedback) return <></>
 
   const isProblem = kind === '问题'
@@ -172,7 +178,7 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
       } catch (e) {
         // 诊断包组装失败不阻断提交：撤掉这一项照样能发（并明说为什么没带上）。
         setError(t('feedback.dialog.diagFailed', { error: errorMessage(e) }))
-        setWantDiagnostics(false)
+        setDiagnosticsEdit(false)
       } finally {
         setDiagBusy(false)
       }
@@ -349,7 +355,10 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
                   <Checkbox
                     className="mt-0.5"
                     checked={wantDiagnostics}
-                    onCheckedChange={setWantDiagnostics}
+                    onCheckedChange={(v) => {
+                      setDiagnosticsEdit(v)
+                      if (!v) setDiagnostics(null)
+                    }}
                   />
                   <span>
                     {t('feedback.dialog.attachDiagnostics')}
@@ -439,6 +448,11 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
         )}
 
         <DialogFooter>
+          {step !== 'done' ? (
+            <span className="mr-auto self-center text-aux text-ink-fg-3">
+              {t('feedback.dialog.draftKept')}
+            </span>
+          ) : null}
           {step === 'form' ? (
             <>
               <Button variant="secondary" size="sm" onClick={onClose}>

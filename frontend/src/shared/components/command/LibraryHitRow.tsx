@@ -19,6 +19,7 @@ import { AlertTriangle, FileText } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { cn } from '@shared/lib/cn'
+import { displayPath } from '@shared/components/library/fileMeta'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { highlightTerms } from '@shared/lib/highlight_terms'
 
@@ -97,8 +98,8 @@ export function LibraryHitRow({
           className="block min-w-0 truncate text-body font-medium text-ink-fg [&_mark]:rounded [&_mark]:bg-coral/25 [&_mark]:px-0.5 [&_mark]:text-ink-fg"
           dangerouslySetInnerHTML={{ __html: filenameHtml || hit.filename }}
         />
-        {/* 虚拟路径（`<根 slug>/<相对路径>`）—— 同名文件在库里很常见，没有它没法分辨。 */}
-        <div className="mt-0.5 truncate font-mono text-[10px] text-ink-fg-3">{hit.path}</div>
+        {/* 同名文件在库里很常见，没有路径没法分辨。 */}
+        <div className="mt-0.5 truncate text-aux text-ink-fg-3">{displayPath(hit.path, t)}</div>
         {segments.length > 0 && (
           <div className="mt-1 line-clamp-2 text-meta text-ink-fg-2">
             {segments.map((segment, index) =>

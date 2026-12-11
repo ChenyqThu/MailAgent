@@ -263,7 +263,7 @@ describe('MatterGlobalAgentModal —— 提示词分段 + 工具面清单 + 网�
     // 只有 email 那一组该标 —— search / report 仍 advertised，core 组永不受影响。
     expect(badges).toHaveLength(1)
     expect(
-      screen.getByText(/设置 → Custom AI → Skills/),
+      screen.getByText(/设置 → 模型与 AI → 技能/),
       '标了「已关闭」却不说去哪儿开 = 只把问题从"不知道"换成"不知道怎么办"'
     ).toBeTruthy()
   })

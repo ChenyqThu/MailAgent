@@ -6,7 +6,10 @@ import { ConnectorsConsolePage } from '../connectors/ConnectorsConsolePage'
 
 export function ConnectorsLayout(): React.ReactElement {
   return (
-    <PageFrame ariaLabel="connectors" mainClassName="flex-1 flex flex-col overflow-hidden min-w-0">
+    <PageFrame
+      labelKey="settings.tabs.connectors"
+      mainClassName="flex-1 flex flex-col overflow-hidden min-w-0"
+    >
       <ConnectorsConsolePage />
     </PageFrame>
   )

@@ -6,7 +6,10 @@ import { TeamWorkspace } from '../agents/team/TeamWorkspace'
 
 export function AgentsLayout(): React.ReactElement {
   return (
-    <PageFrame ariaLabel="agents" mainClassName="flex-1 flex flex-col overflow-hidden min-w-0">
+    <PageFrame
+      labelKey="nav.domain.team"
+      mainClassName="flex-1 flex flex-col overflow-hidden min-w-0"
+    >
       <TeamWorkspace />
     </PageFrame>
   )

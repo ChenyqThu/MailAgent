@@ -11,7 +11,7 @@ export function MattersLayout(): React.ReactElement {
     // 放在 <main> 的兄弟位: dock 的 sidebar 模式靠这个 flex 位置挤压正文。
     <>
       <PageFrame
-        ariaLabel="matters"
+        labelKey="matters.nav"
         mainClassName="flex-1 min-w-0 overflow-hidden"
         rightDock={<AssistantChatDock />}
       >

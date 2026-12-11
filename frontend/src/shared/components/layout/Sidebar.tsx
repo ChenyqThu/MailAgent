@@ -71,59 +71,35 @@ export { MatterAttentionBadge } from './DomainPanel'
 export const PEEK_OPEN_MS = 150
 export const PEEK_CLOSE_MS = 300
 
-/** 同步状态点（08-27 批：StatusBar 退役，sync 段迁 rail 底部）。语义沿用原
- *  StatusBar buildSyncView：SSE 连接状态 + fallback polling 周期 → 点色 + 完整
- *  tooltip（label · 状态 · 详情）。 */
+/** 同步状态点（08-27 批：StatusBar 退役，sync 段迁 rail 底部）：SSE 连接状态 + fallback
+ *  polling 周期 → 点色 + 一句完整的状态说明。 */
 function buildSyncDot(
   t: (k: string, opts?: Record<string, unknown>) => string,
   sseState: EventsConnectionState,
   fallbackMs: number | false
 ): { dotClass: string; title: string } {
-  const fallbackSec =
-    typeof fallbackMs === 'number' && fallbackMs > 0 ? Math.round(fallbackMs / 1000) : null
-  const tooltipFallback =
-    fallbackSec !== null
-      ? t('statusbar.sync.tooltipFallback', { seconds: fallbackSec })
+  const disconnectedTitle =
+    typeof fallbackMs === 'number' && fallbackMs > 0
+      ? t('statusbar.sync.tooltipFallback', { seconds: Math.round(fallbackMs / 1000) })
       : t('statusbar.sync.tooltipFallbackOff')
-  let dotClass: string
-  let label: string
-  let tooltip: string
   switch (sseState) {
     case 'connected':
-      dotClass = 'bg-ok'
-      label = t('statusbar.sync.live')
-      tooltip = t('statusbar.sync.tooltipConnected')
-      break
+      return { dotClass: 'bg-ok', title: t('statusbar.sync.tooltipConnected') }
     case 'connecting':
     case 'reconnecting':
-      dotClass = 'bg-coral/100 animate-pulse motion-reduce:animate-none'
-      label = t(
-        sseState === 'connecting' ? 'statusbar.sync.connecting' : 'statusbar.sync.reconnecting'
-      )
-      tooltip =
-        sseState === 'connecting' ? t('statusbar.sync.tooltipConnecting') : tooltipFallback
-      break
+      return {
+        dotClass: 'bg-coral/100 animate-pulse motion-reduce:animate-none',
+        title:
+          sseState === 'connecting' ? t('statusbar.sync.tooltipConnecting') : disconnectedTitle
+      }
     case 'disconnected':
-      dotClass = 'bg-fail'
-      label =
-        fallbackSec !== null
-          ? t('statusbar.sync.fallbackTpl', { seconds: fallbackSec })
-          : t('statusbar.sync.fallbackOff')
-      tooltip = tooltipFallback
-      break
+      return { dotClass: 'bg-fail', title: disconnectedTitle }
     case 'disabled':
-      dotClass = 'bg-ink-fg-3'
-      label = t('statusbar.sync.disabled')
-      tooltip = t('statusbar.sync.tooltipDisabled')
-      break
+      return { dotClass: 'bg-ink-fg-3', title: t('statusbar.sync.tooltipDisabled') }
     case 'idle':
     default:
-      dotClass = 'bg-ink-fg-3'
-      label = t('statusbar.sync.idle')
-      tooltip = t('statusbar.sync.tooltipIdle')
-      break
+      return { dotClass: 'bg-ink-fg-3', title: t('statusbar.sync.tooltipIdle') }
   }
-  return { dotClass, title: `${t('statusbar.sync.label')} · ${label} · ${tooltip}` }
 }
 
 export function Sidebar(): React.ReactElement {
@@ -335,7 +311,7 @@ export function Sidebar(): React.ReactElement {
     <>
       <aside
         data-app-nav
-        aria-label="primary"
+        aria-label={t('nav.primaryAria')}
         className="app-nav"
         data-collapsed={effectiveCollapsed ? 'true' : 'false'}
         data-nav-mode={mode}

@@ -7,7 +7,7 @@ import { ReportsPage } from '../agents/ReportsPage'
 
 export function ReportsLayout(): React.ReactElement {
   return (
-    <PageFrame ariaLabel="reports" mainClassName="flex-1 min-w-0 overflow-hidden">
+    <PageFrame labelKey="nav.domain.reports" mainClassName="flex-1 min-w-0 overflow-hidden">
       <ReportsPage />
     </PageFrame>
   )

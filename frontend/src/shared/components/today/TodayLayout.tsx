@@ -16,7 +16,7 @@ export function TodayLayout(): React.ReactElement {
   useMainBreadcrumb('today', t(`today.nav.${section}`))
 
   return (
-    <PageFrame ariaLabel="today">
+    <PageFrame labelKey="nav.today">
       <TodaySurface />
     </PageFrame>
   )

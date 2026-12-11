@@ -33,6 +33,7 @@ import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
+import { useToastInset } from '@shared/state/toast-inset'
 
 import {
   DOC_PROVIDER_ICONS,
@@ -78,6 +79,8 @@ function resourceExcerpt(metadata: Record<string, unknown> | null | undefined): 
   }
   return null
 }
+
+const WIDTH = 440
 
 export function ResourceDrawer({
   open,
@@ -160,6 +163,7 @@ export function ResourceDrawer({
   const [expandedVersions, setExpandedVersions] = useState<readonly number[]>([])
 
   const { handleTab } = useFocusTrap({ open, containerRef: scopeRef, ignoreOutsideTargets: true })
+  useToastInset(open ? WIDTH : null)
 
   if (!shouldRender || !shown) return null
 
@@ -290,7 +294,8 @@ export function ResourceDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="matter-resource-drawer-title"
-        className="absolute inset-y-0 right-0 flex w-[440px] max-w-[92vw] flex-col border-l border-ink-border bg-ink-1 shadow-md"
+        className="absolute inset-y-0 right-0 flex max-w-[92vw] flex-col border-l border-ink-border bg-ink-1 shadow-md"
+        style={{ width: WIDTH }}
       >
         {/* 头部照设计 §5.2：来源方块 + 标题/副行 + 右上跳转 + 关闭。
             标题此前是整块跳转按钮（0811 dogfood），那次改动的内核是「不要恒 disabled 又

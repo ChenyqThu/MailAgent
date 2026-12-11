@@ -52,7 +52,10 @@ export function GroupsLayout(): React.ReactElement {
   )
 
   return (
-    <PageFrame ariaLabel="group-chat" mainClassName="flex-1 flex flex-col overflow-hidden min-w-0">
+    <PageFrame
+      labelKey="nav.domain.groups"
+      mainClassName="flex-1 flex flex-col overflow-hidden min-w-0"
+    >
       <Suspense fallback={<RouteLoadingSkeleton />}>
         <GroupChatWorkspace
           items={groupsQ.data ?? []}

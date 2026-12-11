@@ -36,8 +36,9 @@ import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
-import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
+import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError } from '@shared/state/toast'
 
 import { Bar } from './ContactSkeleton'
@@ -293,7 +294,7 @@ export function MergeContactsDialog({
       onOpenChange(false)
       onMerged(winnerId)
     },
-    onError: (error) => toastError(t('contacts.toast.mergeFailed'), errorMessage(error))
+    onError: (error) => toastFailure({ title: t('contacts.toast.mergeFailed'), error, t })
   })
 
   const sourceName = a?.display_name ?? ''

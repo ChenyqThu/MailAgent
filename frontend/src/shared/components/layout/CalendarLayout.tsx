@@ -533,7 +533,7 @@ export function CalendarLayout(): React.ReactElement {
   return (
     <>
       <PageFrame
-        ariaLabel="calendar"
+        labelKey="nav.calendar"
         mainClassName="flex-1 min-w-0 flex flex-col overflow-hidden"
         rightDock={<AssistantChatDock />}
       >

@@ -181,6 +181,26 @@ export function requestCloseTab(id: TabId): boolean {
   return true
 }
 
+/** 「关闭其他」「关闭右侧」会关掉哪些：跳过用户保留的和有未保存内容的。 */
+export function closableTabs(id: TabId, scope: 'others' | 'right'): TabId[] {
+  const { tabs } = useTabWorkspace.getState()
+  const at = tabs.findIndex((t) => t.id === id)
+  if (at < 0) return []
+  return tabs
+    .filter((_, i) => (scope === 'right' ? i > at : i !== at))
+    .filter((t) => t.pinned !== true && !t.locked && !draftSnapshotDirty(t.draft))
+    .map((t) => t.id)
+}
+
+export function closeTabs(id: TabId, scope: 'others' | 'right'): void {
+  if (inert()) return
+  const ws = useTabWorkspace.getState()
+  const victims = closableTabs(id, scope)
+  // 当前标签也在要关的里面时先切到留下的这个，免得关一个就换一次当前标签。
+  if (victims.includes(ws.active)) ws.activateTab(id)
+  for (const victim of victims) requestCloseTab(victim)
+}
+
 // 待关闭请求的作废清理，别让 ⌘W 永久哑掉：① 目标标签消失（404 核销 / 别的路径关掉）；
 // ② 激活槽离开目标（弹窗出来前用户又切走了，或弹窗下用 ⌘1-9 / ⌃⇥ 切走 —— 承接弹窗
 // 的面板会随详情卸载，stash 的 proceed 一起没了）。requestCloseTab 先激活再挂请求、

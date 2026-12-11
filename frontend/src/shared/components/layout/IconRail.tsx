@@ -38,6 +38,7 @@ import { shortcutHint } from '@shared/lib/formatShortcut'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { useRestartStore } from '@shared/state/restart'
 
+import { restartLabels } from '../settings/envKeyLabels'
 import { useHasFolderDraft } from '../settings/parts/folderDraft'
 
 /** 底部沉的两个域（方案 B 板：运维 + 设置贴底）。 */
@@ -209,7 +210,8 @@ export function IconRail({
 }: IconRailProps): React.ReactElement {
   const { t } = useTranslation()
   const hasFolderDraft = useHasFolderDraft()
-  const restartCount = useRestartStore((s) => s.changedKeys.length)
+  const changedKeys = useRestartStore((s) => s.changedKeys)
+  const restartCount = restartLabels(changedKeys, t).length
   const cells = navRailEntries(entries)
   const top = cells.filter((e) => !BOTTOM_DOMAINS.includes(e.domain))
   // 对象域（邮件 / 事项 / AI Chat）与页面域之间隔一条分隔线（原型 railsep）—— 前者点开

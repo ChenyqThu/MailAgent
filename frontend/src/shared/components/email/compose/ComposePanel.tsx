@@ -797,6 +797,21 @@ function ComposePanelBody({
   const failedUploads = attachments.attachList.filter((a) => a.status === 'error').length
   const uploading = attachments.attachList.filter((a) => a.status === 'uploading').length
 
+  /** 各收件人框里还没变成收件人的文字。 */
+  const typingRef = useRef<Record<RecipientKey, string>>({ to: '', cc: '', bcc: '' })
+  /** 上面这些文字不会进草稿，保存和关闭时说一声；没有就是 undefined。 */
+  const typingNotSaved = (): string | undefined => {
+    const text = RECIPIENT_KEYS.map((field) => typingRef.current[field])
+      .filter(Boolean)
+      .join(' / ')
+    return text === '' ? undefined : t('compose.toast.recipientNotSaved', { text })
+  }
+  const closeClean = (): void => {
+    endSession()
+    const note = typingNotSaved()
+    if (note !== undefined) toastInfo(note)
+  }
+
   const saveBeforeClose = async (): Promise<(() => void) | null> => {
     if (sendPending) return null
     if (awaiting !== null) {
@@ -813,7 +828,8 @@ function ComposePanelBody({
       to.length + cc.length + bcc.length + attachments.readyAttachments.length === 0 &&
       subject.trim() === '' &&
       editor?.isEmpty === true
-    if (blank) return endSession
+    if (blank) return closeClean
+    const typingNote = typingNotSaved()
     const focused = document.activeElement
     closeSavingRef.current = readComposeFocus(panelRef.current, editor)
     if (!settled) {
@@ -847,9 +863,14 @@ function ComposePanelBody({
           {
             title: t('compose.toast.savedAsDraft'),
             detail:
-              failedUploads > 0
-                ? t('compose.toast.failedAttachmentsNotSaved', { n: failedUploads })
-                : undefined,
+              [
+                failedUploads > 0
+                  ? t('compose.toast.failedAttachmentsNotSaved', { n: failedUploads })
+                  : undefined,
+                typingNote
+              ]
+                .filter(Boolean)
+                .join(' · ') || undefined,
             rowId: saved.rowId,
             subject: savedSubject,
             discardable: !isDraftEdit
@@ -883,7 +904,7 @@ function ComposePanelBody({
     saveAndClose,
     handle: guardHandle,
     closing
-  } = useComposeGuard({ isDirty: hasUnsaved, saveBeforeClose, onCleanClose: endSession })
+  } = useComposeGuard({ isDirty: hasUnsaved, saveBeforeClose, onCleanClose: closeClean })
 
   const busy = savePending || sendPending || closing || awaiting !== null
   useEffect(() => {
@@ -946,8 +967,6 @@ function ComposePanelBody({
     if (!busy || awaiting !== null) toastInfo(reason)
   }
 
-  /** 各收件人框里还没变成收件人的文字。 */
-  const typingRef = useRef<Record<RecipientKey, string>>({ to: '', cc: '', bcc: '' })
   /** text = 没写完的那段；null = 一个收件人都没填。 */
   const [recipientError, setRecipientError] = useState<{
     field: RecipientKey
@@ -995,12 +1014,13 @@ function ComposePanelBody({
       return
     }
     const finishWrite = beginWrite()
+    const typingNote = typingNotSaved()
     saveDraftAsync()
       .then(
         (saved) => {
           // 存的同时又按了关闭：换标签和提示都由关闭那边接着做。
           if (closeSavingRef.current !== null) return
-          toastSuccess(t('compose.toast.draftOk'))
+          toastSuccess(t('compose.toast.draftOk'), typingNote)
           saved.retarget(true)
           void refreshDraftLists(context)
         },
@@ -1046,7 +1066,10 @@ function ComposePanelBody({
   const handleDiscard = (): void => {
     if (isDraftEdit) handleDeleteDraft()
     else if (hasUnsaved()) discardChanges(onClose)
-    else attemptClose(onClose)
+    else {
+      endSession()
+      onClose()
+    }
   }
 
   /** 换一种回复方式：写好的内容带过去，自动填的收件人和主题换成新方式的。 */

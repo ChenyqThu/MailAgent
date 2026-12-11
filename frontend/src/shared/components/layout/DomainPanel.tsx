@@ -289,6 +289,7 @@ export function DomainPanel({
                   navigateToSettingsTab(navigate, 'general')
                   scrollToAnchorWhenReady(SETTINGS_ANCHORS.updates)
                 }}
+                title={t('nav.versionTooltip')}
                 className="hover:text-coral transition-colors duration-fast"
               >
                 v{appVersion}

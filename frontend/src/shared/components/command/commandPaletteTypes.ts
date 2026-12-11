@@ -56,7 +56,6 @@ export interface JumpRow {
   id: string
   icon: React.ReactNode
   label: React.ReactNode
-  aside?: React.ReactNode
   isAiEntry?: boolean
   run(): void
 }

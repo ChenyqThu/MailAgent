@@ -22,10 +22,11 @@ import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
-import { asWriteError, errorMessage } from '@shared/lib/ipcErrors'
+import { asWriteError } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { openNewCompose } from '@shared/state/compose-new'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { ContactOrgSection } from './ContactOrgSection'
 import { ContactProfileCard } from './ContactProfileCard'
@@ -194,7 +195,7 @@ function ContactDetailView({
         toastSuccess(t('contacts.toast.unlocked'))
       }
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
   })
   const setPrimary = useMutation({
     mutationFn: (email: string) => api.setPrimaryEmail(contactId, email),
@@ -202,7 +203,7 @@ function ContactDetailView({
       await invalidate(contactId)
       toastSuccess(t('contacts.toast.primary', { email }))
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
   })
   const setFormer = useMutation({
     mutationFn: (input: { email: string; former: boolean }) =>
@@ -211,7 +212,7 @@ function ContactDetailView({
       await invalidate(contactId)
       toastSuccess(t(input.former ? 'contacts.toast.former' : 'contacts.toast.unformer'))
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: (error) => toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
   })
 
   if (!detail) {

@@ -134,6 +134,49 @@ describe('BackendStatusBanner', () => {
     await waitFor(() => expect(screen.getByTestId('target').textContent).toBe('loaded'))
   })
 
+  test('关掉横幅后不再弹；恢复后又连不上时重新出现', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL): Promise<Response> => {
+      throw new TypeError('Failed to fetch')
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    let fail = true
+    const qc = new QueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <Failing
+          fn={async () => {
+            if (fail) throw networkError()
+            return 'loaded'
+          }}
+        />
+        <BackendStatusBanner />
+      </QueryClientProvider>
+    )
+    await waitFor(() => expect(screen.getByTestId('target').textContent).toBe('error'))
+    act(() => emitApiReady())
+    await waitFor(() => expect(screen.getByTestId('backend-status-banner')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.close') }))
+    expect(screen.queryByTestId('backend-status-banner')).toBeNull()
+
+    // 还断着：再探一次也不重新弹。
+    const probes = fetchMock.mock.calls.length
+    await act(async () => emitApiReady())
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(probes)
+    expect(screen.queryByTestId('backend-status-banner')).toBeNull()
+
+    fail = false
+    fetchMock.mockImplementation(async () => ({ ok: true }) as Response)
+    act(() => emitApiReady())
+    await waitFor(() => expect(screen.getByTestId('target').textContent).toBe('loaded'))
+
+    fail = true
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    await act(async () => emitApiReady())
+    await waitFor(() => expect(screen.getByTestId('backend-status-banner')).toBeTruthy())
+  })
+
   test('E_NETWORK 来自别的本机服务、后台本身健康 → 不出横幅', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => ({ ok: true }) as Response)
     vi.stubGlobal('fetch', fetchMock)

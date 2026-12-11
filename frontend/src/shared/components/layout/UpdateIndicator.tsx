@@ -46,11 +46,13 @@ export function UpdateIndicator(): React.ReactElement | null {
 
   const label = isDownloading
     ? t('titleBar.update.downloading', { percent: downloadPercent ?? 0 })
-    : isDownloaded
-      ? t('titleBar.update.downloaded', { version })
-      : state === 'error'
-        ? t('titleBar.update.error')
-        : t('titleBar.update.available', { version })
+    : state === 'error'
+      ? t(notifyMode ? 'titleBar.update.errorOpenDownload' : 'titleBar.update.error')
+      : notifyMode
+        ? t('titleBar.update.openDownload', { version })
+        : isDownloaded
+          ? t('titleBar.update.downloaded', { version })
+          : t('titleBar.update.available', { version })
 
   const Icon = isDownloading ? Loader2 : isDownloaded ? RotateCcw : Download
 

@@ -32,6 +32,7 @@ import { useAnchoredPopover } from '@shared/hooks/useAnchoredPopover'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useToastInset } from '@shared/state/toast-inset'
 
 import { NotificationPanel } from './NotificationPanel'
 import { useNotificationUnreadCount } from './hooks'
@@ -55,6 +56,8 @@ function bellLabel(
   return t('notifications.tooltipEmpty')
 }
 
+const PANEL_WIDTH = 380
+
 export function NotificationBellBadge(): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -68,6 +71,7 @@ export function NotificationBellBadge(): React.ReactElement {
     enterDuration: DUR.base
   })
   const placement = useAnchoredPopover(triggerRef, scopeRef, shouldRender)
+  useToastInset(open ? (placement?.right ?? 0) + PANEL_WIDTH : null)
   // 行菜单（Popmenu portal 档）不在浮层 DOM 里，它的 Tab 归自己管。
   const { handleTab } = useFocusTrap({
     open,
@@ -225,7 +229,7 @@ export function NotificationBellBadge(): React.ReactElement {
               className="theme-popover glass-pop flex flex-col focus:outline-none"
               style={
                 {
-                  width: 380,
+                  width: PANEL_WIDTH,
                   // 短窗口下面板不撞视口底：根收口后，面板里唯一的滚动区（列表）自己降档
                   // （它是 overflow-y-auto 的 flex 子项，min-height 解析为 0 会跟着缩）。
                   ...(placement ? { right: placement.right, maxHeight: placement.maxHeight } : {}),

@@ -3,6 +3,16 @@
     "inbox": "Inbox",
     "sent": "Sent"
   },
+  "actionType": {
+    "reply": "Reply needed",
+    "decide": "Decision needed",
+    "review": "Review needed",
+    "meeting": "Meeting needed",
+    "followUp": "Follow-up needed",
+    "waiting": "Waiting for response",
+    "fyi": "FYI",
+    "done": "Completed"
+  },
   "emailList": {
     "loading": "Loading…",
     "loadingMore": "— Loading more…",
@@ -346,7 +356,6 @@
       "uploadFailed": "{n, plural, one {# attachment failed to upload. Retry or remove it.} other {# attachments failed to upload. Retry or remove them.}}"
     },
     "error": {
-      "auth": "Authentication failed. Restart MailAgent, then retry.",
       "upstream": "Couldn't reach the mail server. Retry in a moment.",
       "invalid": "Check the recipients and attachments, then retry."
     },
@@ -472,6 +481,7 @@
       "discarded": "Unsaved changes discarded",
       "closeWhileUploading": "Attachments are still uploading. Close once they finish.",
       "failedAttachmentsNotSaved": "{n, plural, one {# attachment didn't upload and isn't in the draft} other {# attachments didn't upload and aren't in the draft}}",
+      "recipientNotSaved": "“{text}” was left unfinished in the recipient field and wasn't saved",
       "switchWhileUploading": "Attachments are still uploading. Switch once they finish.",
       "failedAttachmentsDropped": "{n, plural, one {# attachment didn't upload and wasn't carried over} other {# attachments didn't upload and weren't carried over}}",
       "toRequired": "Add at least one recipient",

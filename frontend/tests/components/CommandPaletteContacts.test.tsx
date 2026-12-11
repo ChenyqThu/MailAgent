@@ -220,10 +220,10 @@ describe('CommandPalette — 通讯录 WP4「人」组', () => {
     await typeQuery('ali')
     await screen.findByText('ACME · p3@x.com')
     // Email 组头此时在（空态 tile 也有组头）。
-    expect(screen.getByText('Email')).toBeTruthy()
+    expect(screen.getByText('邮件', { selector: 'h2 > span' })).toBeTruthy()
     const chip = screen.getByRole('button', { name: /联系人/ })
     fireEvent.click(chip)
-    await waitFor(() => expect(screen.queryByText('Email')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('邮件', { selector: 'h2 > span' })).toBeNull())
     expect(screen.getByText('ACME · p3@x.com')).toBeTruthy()
   })
 
@@ -233,7 +233,7 @@ describe('CommandPalette — 通讯录 WP4「人」组', () => {
     renderPalette()
     await typeQuery('ali')
     // Email 组照常出现（等 debounce + search settle）。
-    await waitFor(() => expect(screen.getByText('Email')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('邮件', { selector: 'h2 > span' })).toBeTruthy())
     expect(mockContactsList).not.toHaveBeenCalled()
     expect(screen.queryByText('打开通讯录')).toBeNull()
     expect(screen.queryByText('ACME · p3@x.com')).toBeNull()

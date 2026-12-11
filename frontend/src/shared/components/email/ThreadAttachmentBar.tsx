@@ -52,6 +52,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { formatFileSize, formatRelativeTime } from '@shared/format'
 import { parseSender } from '@shared/lib/mail_parse'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { desktopMacEnabled } from '@shared/navigation/useNavGates'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
@@ -490,13 +491,18 @@ export function ThreadAttachmentBar({
       icon: <FileDown size={13} />,
       onSelect: () => void download(d)
     })),
-    {
-      kind: 'action',
-      id: 'keep',
-      label: t('library.actions.keepToLibrary'),
-      icon: <LibraryBig size={13} />,
-      onSelect: () => libraryActions.keepAttachment({ attachmentId: a.id, filename: a.filename })
-    }
+    ...(desktopMacEnabled()
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'keep',
+            label: t('library.actions.keepToLibrary'),
+            icon: <LibraryBig size={13} />,
+            onSelect: () =>
+              libraryActions.keepAttachment({ attachmentId: a.id, filename: a.filename })
+          }
+        ]
+      : [])
   ]
 
   if (cards.length === 0) return null

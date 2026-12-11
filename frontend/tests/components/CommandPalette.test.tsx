@@ -31,6 +31,7 @@ const {
   mockLlmRun,
   mockNlToDsl,
   mockRunSearchAgent,
+  mockListChats,
   mockSetActive,
   mockSetMailbox,
   mockNavigate
@@ -41,6 +42,7 @@ const {
   mockLlmRun: vi.fn(),
   mockNlToDsl: vi.fn(),
   mockRunSearchAgent: vi.fn(),
+  mockListChats: vi.fn(),
   mockSetActive: vi.fn(),
   mockSetMailbox: vi.fn(),
   mockNavigate: vi.fn()
@@ -67,7 +69,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
     llm: { run: mockLlmRun, stats: vi.fn(), selftest: vi.fn() },
     attachment: { list: vi.fn(), localPath: vi.fn(), readDataUrl: vi.fn() },
     ai: { translate: vi.fn(), abortTranslate: vi.fn() },
-    chat: {}
+    chat: { listAllSessions: mockListChats }
   })
 }))
 
@@ -209,6 +211,7 @@ beforeEach(() => {
   ])
   // Default — empty results so blank-state tests see no hits / no actions.
   mockSearch.mockResolvedValue({ items: [], total_indexed: 1247 })
+  mockListChats.mockResolvedValue([])
   // F3 — agentic search default success (tests override per-case).
   mockRunSearchAgent.mockResolvedValue({ ok: true, hits: [], summary: null })
 })
@@ -230,7 +233,7 @@ describe('CommandPalette — rendering', () => {
     await waitFor(() => screen.getByRole('dialog'))
     expect(screen.getByRole('combobox')).toBeTruthy()
     // Jump group header (ASCII per DESIGN.md §14 — mono CJK ban).
-    await waitFor(() => screen.getByText('Jump'))
+    await waitFor(() => screen.getByText('跳转'))
     // Mailbox row appears (mailboxes resolved by mocked listMailboxes).
     await waitFor(() => screen.getByText('收件箱'))
   })
@@ -238,9 +241,9 @@ describe('CommandPalette — rendering', () => {
   test('blank query renders Jump only (no Email / AI Actions groups)', async () => {
     openPalette()
     renderPalette()
-    await waitFor(() => screen.getByText('Jump'))
-    expect(screen.queryByText('Email')).toBeNull()
-    expect(screen.queryByText('AI Actions')).toBeNull()
+    await waitFor(() => screen.getByText('跳转'))
+    expect(screen.queryByText('邮件', { selector: 'h2 > span' })).toBeNull()
+    expect(screen.queryByText('批量操作')).toBeNull()
   })
 
   test('空输入的 jump 只列内建邮箱与常用入口', async () => {
@@ -322,7 +325,7 @@ describe('CommandPalette — email hits + AI Actions', () => {
     await waitFor(() => screen.getByRole('combobox'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
     await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('Email'))
+    await waitFor(() => screen.getByText('邮件', { selector: 'h2 > span' }))
     // Subject "redis timeout debug session" is wrapped by highlightTerms
     // into `<mark>redis</mark> timeout debug session` — text nodes split
     // by <mark>. Match the suffix that lands in a single text node.
@@ -358,7 +361,7 @@ describe('CommandPalette — email hits + AI Actions', () => {
     await waitFor(() => screen.getByRole('combobox'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'contract' } })
     await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('Email'))
+    await waitFor(() => screen.getByText('邮件', { selector: 'h2 > span' }))
     // 附件徽标显示文件名 — source='attachment' 时才渲染。
     expect(screen.getByText('evidence.txt')).toBeTruthy()
     // 徽标容器本身渲染 (aria-label = i18n palette.email.fromAttachment, zh-CN):
@@ -404,7 +407,7 @@ describe('CommandPalette — email hits + AI Actions', () => {
     await waitFor(() => screen.getByRole('combobox'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bulk' } })
     await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('Email'))
+    await waitFor(() => screen.getByText('邮件', { selector: 'h2 > span' }))
     // subject 经 highlightTerms 把 query 词 `bulk` 包成 <mark>, 文本节点被拆分;
     // 匹配后缀 `match row N` (落在单个文本节点) 而非整串。第 1 与第 30 条都在
     // DOM → 没有被旧的 8 条上限截断。
@@ -431,7 +434,7 @@ describe('CommandPalette — email hits + AI Actions', () => {
     })
     await vi.advanceTimersByTimeAsync(300)
     await waitFor(() => screen.getByText('未找到匹配的邮件'))
-    expect(screen.queryByText('AI Actions')).toBeNull()
+    expect(screen.queryByText('批量操作')).toBeNull()
   })
 
   test('AI Actions render only when hits.length > 0', async () => {
@@ -442,9 +445,9 @@ describe('CommandPalette — email hits + AI Actions', () => {
     await waitFor(() => screen.getByRole('combobox'))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'redis' } })
     await vi.advanceTimersByTimeAsync(300)
-    await waitFor(() => screen.getByText('AI Actions'))
+    await waitFor(() => screen.getByText('批量操作'))
     expect(screen.getByText('全部标为已读')).toBeTruthy()
-    expect(screen.getByText('重跑 AI 分类')).toBeTruthy()
+    expect(screen.getByText('重新分析')).toBeTruthy()
   })
 })
 
@@ -557,16 +560,16 @@ describe('CommandPalette — interactions', () => {
     const qc = clientWithRows()
     await clickAction('全部标为已读', qc)
     await waitFor(() =>
-      expect(
-        useToastStore.getState().items.some((i) => i.title === '操作没成功，已恢复原状')
-      ).toBe(true)
+      expect(useToastStore.getState().items.some((i) => i.title === '操作没成功，已恢复原状')).toBe(
+        true
+      )
     )
     expect(qc.getQueryData(ROWS_KEY)).toEqual(cachedRows)
   })
 
-  test('重跑 AI 分类：逐封 force=true，全部成功后报封数', async () => {
+  test('重新分析：逐封 force=true，全部成功后报封数', async () => {
     mockLlmRun.mockResolvedValue({})
-    await clickAction('重跑 AI 分类', clientWithRows())
+    await clickAction('重新分析', clientWithRows())
     expect(useCommandPalette.getState().open).toBe(false)
     expect(mockLlmRun.mock.calls).toEqual([
       [101, { force: true }],
@@ -575,10 +578,10 @@ describe('CommandPalette — interactions', () => {
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('已重新分析 2 封'))
   })
 
-  test('重跑 AI 分类部分失败：只说几封没成功，不显示原始错误', async () => {
+  test('重新分析部分失败：只说几封没成功，不显示原始错误', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockLlmRun.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('E_UPSTREAM 502'))
-    await clickAction('重跑 AI 分类', clientWithRows())
+    await clickAction('重新分析', clientWithRows())
     await waitFor(() =>
       expect(mockToastError).toHaveBeenCalledWith(
         '有 1 封没处理成功',
@@ -656,6 +659,24 @@ describe('CommandPalette — 默认高亮与回车', () => {
     })
     await waitFor(() => screen.getByText(/timeout debug session/))
     expect(selectedText()).toContain('timeout debug session')
+  })
+
+  test('标题里也有这个词的对话不抢默认高亮：回车打开邮件，没有邮件时才打开对话', async () => {
+    mockListChats.mockImplementation(async ({ origin }: { origin: string }) =>
+      origin === 'interactive' ? [{ id: 7, title: 'redis 排查' }] : []
+    )
+    mockSearch.mockResolvedValue({ items: SAMPLE_HITS, total_indexed: 1247 })
+    openPalette()
+    renderPalette()
+    const input = await waitFor(() => screen.getByRole('combobox'))
+    fireEvent.change(input, { target: { value: 'redis' } })
+    await waitFor(() => screen.getByText(/timeout debug session/))
+    await waitFor(() => screen.getByText(/redis 排查/))
+    expect(selectedText()).toContain('timeout debug session')
+
+    mockSearch.mockResolvedValue({ items: [], total_indexed: 1247 })
+    fireEvent.change(input, { target: { value: 'redis 排查' } })
+    await waitFor(() => expect(selectedText()).toContain('redis 排查'))
   })
 
   test('用方向键选过以后，后到的结果不抢走高亮', async () => {
@@ -922,7 +943,7 @@ describe('CommandPalette — agentic search (F3)', () => {
     const row = await waitFor(() => screen.getByText(/AI 理解/))
     fireEvent.click(row)
     // AI Search group header + a non-empty phrase (PaletteThinkingPhrases) appear.
-    await waitFor(() => screen.getByText('AI Search'))
+    await waitFor(() => screen.getByText('AI 搜索', { selector: 'h2 > span' }))
     // First cycle phrase from palette.ai.searchingPhrases (zh) renders.
     await waitFor(() => screen.getByText('正在理解你的问题…'))
     resolveRun({ ok: true, hits: AI_HITS, summary: '找到 1 封' })
@@ -1058,10 +1079,10 @@ describe('CommandPalette — agentic search (F3)', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '新人培训' } })
     const row = await waitFor(() => screen.getByText(/AI 理解/))
     fireEvent.click(row)
-    await waitFor(() => screen.getByText('AI Search'))
+    await waitFor(() => screen.getByText('AI 搜索', { selector: 'h2 > span' }))
     // User edits the box → AI Search group is torn down (plain FTS takes over).
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '新人培训 x' } })
-    await waitFor(() => expect(screen.queryByText('AI Search')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('AI 搜索', { selector: 'h2 > span' })).toBeNull())
   })
 
   // ── G-A7 ② — AI empty state (ok:true, 0 hits) ────────────────────────
@@ -1074,7 +1095,7 @@ describe('CommandPalette — agentic search (F3)', () => {
     const row = await waitFor(() => screen.getByText(/AI 理解/))
     fireEvent.click(row)
     // AI Search group stays mounted + shows the honest "found nothing" tile.
-    await waitFor(() => screen.getByText('AI Search'))
+    await waitFor(() => screen.getByText('AI 搜索', { selector: 'h2 > span' }))
     await waitFor(() => screen.getByText('AI 没找到相关邮件'))
     // No error banner — agent honestly returned ok with 0 hits.
     expect(screen.queryByText(/AI 检索失败/)).toBeNull()
@@ -1220,7 +1241,7 @@ describe('CommandPalette — agentic search (F3)', () => {
     await vi.advanceTimersByTimeAsync(300)
     const row = await waitFor(() => screen.getByText(/AI 理解/))
     fireEvent.click(row)
-    await waitFor(() => screen.getByText('AI Search'))
+    await waitFor(() => screen.getByText('AI 搜索', { selector: 'h2 > span' }))
     // The unique FTS-only row stays.
     await waitFor(() => screen.getByText(/unique fts only row/))
     // The overlapping 301 subject (fts copy) appears exactly once (AI group only),
@@ -1240,12 +1261,12 @@ describe('CommandPalette — agentic search (F3)', () => {
     await vi.advanceTimersByTimeAsync(300)
     const row = await waitFor(() => screen.getByText(/AI 理解/))
     fireEvent.click(row)
-    await waitFor(() => screen.getByText('AI Search'))
+    await waitFor(() => screen.getByText('AI 搜索', { selector: 'h2 > span' }))
     // Click the "view in plain search" exit.
     const exit = await waitFor(() => screen.getByText('在普通搜索中查看'))
     fireEvent.click(exit)
     // AI group gone; query stays in the box (FTS continues with it).
-    await waitFor(() => expect(screen.queryByText('AI Search')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('AI 搜索', { selector: 'h2 > span' })).toBeNull())
     const input = screen.getByRole('combobox') as HTMLInputElement
     expect(input.value).toBe('新人培训')
   })
