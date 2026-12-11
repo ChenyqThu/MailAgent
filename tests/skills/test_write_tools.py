@@ -293,6 +293,10 @@ async def test_email_send_over_mcp_calls_send(spy_mail):
 class _FakeCalendar:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
+        self.all_day = False
+
+    def get_event(self, **kw):
+        return {"event": {"ical_uid": kw["ical_uid"], "is_all_day": self.all_day}}
 
     def send_rsvp(self, **kw):
         self.calls.append(("send_rsvp", kw))
@@ -360,6 +364,39 @@ async def test_reschedule_occurrence_branch(cal):
     assert name == "update_occurrence"
     assert kw["recurrence_id_utc"] == datetime(2026, 10, 23, 8, 30, tzinfo=timezone.utc)
     assert set(kw) == {"ical_uid", "recurrence_id_utc", "dtstart_utc", "dtend_utc"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new_start,new_end,end_day", [
+    ("2026-12-15T00:00:00+08:00", "2026-12-16T00:00:00+08:00", 16),
+    ("2026-12-15T00:00:00+08:00", "2026-12-15T23:59:00+08:00", 16),
+    ("2026-12-15", "2026-12-16", 17),
+])
+async def test_reschedule_all_day_keeps_written_dates(cal, new_start, new_end, end_day):
+    """全天日程按写下的日期改期：上海 00:00 不能换算成 UTC 前一天。"""
+    fake, ctx = cal
+    fake.all_day = True
+    data = await invoke_skill(_CAL, "calendar", "calendar_event_reschedule",
+                              {"event_id": "uid-1", "new_start": new_start, "new_end": new_end},
+                              confirm=True, ctx=ctx)
+    assert fake.calls == [("update_event", {
+        "ical_uid": "uid-1",
+        "dtstart_utc": datetime(2026, 12, 15, tzinfo=timezone.utc),
+        "dtend_utc": datetime(2026, 12, end_day, tzinfo=timezone.utc),
+    })]
+    assert data["new_start_iso"] == "2026-12-15T00:00:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_reschedule_all_day_rejects_end_before_start(cal):
+    fake, ctx = cal
+    fake.all_day = True
+    with pytest.raises(SkillError) as ei:
+        await invoke_skill(_CAL, "calendar", "calendar_event_reschedule",
+                           {"event_id": "uid-1", "new_start": "2026-12-15", "new_end": "2026-12-14"},
+                           confirm=True, ctx=ctx)
+    assert ei.value.code == "E_INVALID_ARG"
+    assert fake.calls == []
 
 
 @pytest.mark.asyncio

@@ -426,6 +426,60 @@ describe('calendar write tools — edit tier, 恒 HITL', () => {
     expect(collector[0]?.approvalStatus).toBe('approved')
   })
 
+  test.each([
+    ['wall midnight east of UTC', '2026-12-15T00:00', '2026-12-16T00:00', '2026-12-16T00:00:00.000Z'],
+    ['offset-bearing ISO', '2026-12-15T00:00:00+08:00', '2026-12-15T23:59:00+08:00', '2026-12-16T00:00:00.000Z'],
+    ['dates, last day inclusive', '2026-12-15', '2026-12-16', '2026-12-17T00:00:00.000Z']
+  ])('reschedule all-day event (%s): PATCH keeps the written dates as UTC midnights', async (_label, newStart, newEnd, endIso) => {
+    let patched: Record<string, unknown> | null = null
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        detail: { ...DETAIL, is_all_day: true, dtstart_iso: '2026-12-10T00:00:00+00:00', dtend_iso: '2026-12-11T00:00:00+00:00' },
+        onCall: (_m, url, body) => {
+          if (url.includes('/calendar/events/by-uid') && body) patched = JSON.parse(body) as Record<string, unknown>
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    const out = (await approveAndRun(guard, tools.calendar_event_reschedule, {
+      event_id: 'uid-standup@cal.test',
+      new_start: newStart,
+      new_end: newEnd,
+      scope: 'series',
+      timezone: 'Asia/Shanghai'
+    })) as Record<string, unknown>
+    expect(patched).toEqual({ startIso: '2026-12-15T00:00:00.000Z', endIso })
+    expect(out.new_start_local).toBe('2026-12-15')
+  })
+
+  test('reschedule all-day event: an end before the start is rejected before any write', async () => {
+    let wrote = false
+    const guard = new ApprovalGuard()
+    const tools = createCalendarWriteTools(
+      calDomain({
+        detail: { ...DETAIL, is_all_day: true },
+        onCall: (_m, url, body) => {
+          if (url.includes('/calendar/events/by-uid') && body) wrote = true
+        }
+      }),
+      [],
+      guard,
+      { contextMode: 'manual_chat' }
+    )
+    await expect(
+      approveAndRun(guard, tools.calendar_event_reschedule, {
+        event_id: 'uid-standup@cal.test',
+        new_start: '2026-12-15',
+        new_end: '2026-12-14',
+        scope: 'series'
+      })
+    ).rejects.toThrow(/new_end/)
+    expect(wrote).toBe(false)
+  })
+
   test("reschedule 'future': PATCH carries recurrenceId + splitFuture (the split-series branch)", async () => {
     let body: Record<string, unknown> | null = null
     const guard = new ApprovalGuard()

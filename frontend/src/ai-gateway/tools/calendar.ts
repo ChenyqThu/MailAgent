@@ -154,6 +154,35 @@ const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const NAIVE_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/
 const HAS_OFFSET_RE = /(Z|[+-]\d{2}:?\d{2})$/
 
+const DAY_MS = 86_400_000
+const WRITTEN_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/
+
+/** New dates for an all-day event, taken as written. All-day events are stored as UTC midnights
+ *  and the server keeps the UTC date of what it gets, so converting a wall midnight east of UTC
+ *  (Shanghai 00:00 = 16:00Z the day before) would move the event a day early. Start = the written
+ *  date; end = the written date when it is exactly midnight (exclusive), otherwise the day after;
+ *  a date-only end is the last day (inclusive), as calendar_events_list reports it. */
+function allDaySpan(newStart: string, newEnd: string): { startIso: string; endIso: string } {
+  const read = (value: string, field: string): { day: number; endsDay: boolean } => {
+    const m = WRITTEN_DATE_RE.exec(value.trim())
+    if (!m) {
+      throw invalidArg(`${field}=${JSON.stringify(value)} is not a date — pass 'YYYY-MM-DD'`)
+    }
+    const midnight = m[4] != null && Number(m[4]) === 0 && Number(m[5]) === 0 && Number(m[6] ?? 0) === 0
+    return {
+      day: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])),
+      endsDay: m[4] == null || !midnight
+    }
+  }
+  const start = read(newStart, 'new_start').day
+  const end = read(newEnd, 'new_end')
+  if (end.day < start) {
+    throw invalidArg(`new_end=${JSON.stringify(newEnd)} is before new_start=${JSON.stringify(newStart)}`)
+  }
+  const endDay = Math.max(end.endsDay ? end.day + DAY_MS : end.day, start + DAY_MS)
+  return { startIso: new Date(start).toISOString(), endIso: new Date(endDay).toISOString() }
+}
+
 /** Reject an invalid argument the same way the other tool factories do (write.ts 先例) — the
  *  audited wrapper normalizes a DomainError into the typed tool error the model reads. */
 function invalidArg(message: string): DomainError {
@@ -519,7 +548,9 @@ export function createCalendarWriteTools(
         "recurring event (requires recurrence_id from calendar_events_list); 'future' moves this " +
         'and all following instances (requires recurrence_id). new_start/new_end accept ' +
         "'YYYY-MM-DDTHH:mm' interpreted in `timezone` (IANA; defaults to the user's local " +
-        'timezone) or full ISO with offset. Changes sync to the real calendar via CalDAV and ' +
+        'timezone) or full ISO with offset. For an all-day event (is_all_day) pass dates ' +
+        "'YYYY-MM-DD' with new_end = the last day (inclusive); it stays all-day on those dates. " +
+        'Changes sync to the real calendar via CalDAV and ' +
         'notify attendees per calendar semantics. Edit tier — always asks.',
       inputSchema: calendarEventRescheduleSchema,
       risk: 'edit',
@@ -538,28 +569,35 @@ export function createCalendarWriteTools(
               "or 'future' (this and following)"
           )
         }
-        const startIso = resolveIso(input.new_start, timeZone, {
-          field: 'new_start',
-          allowDateOnly: false
-        })
-        const endIso = resolveIso(input.new_end, timeZone, {
-          field: 'new_end',
-          allowDateOnly: false
-        })
+        const event = await domain.calendarEventGet(input.event_id, {}, signal)
+        const allDay = event != null && (event.is_all_day === true || event.is_all_day === 1)
+        const { startIso, endIso } = allDay
+          ? allDaySpan(input.new_start, input.new_end)
+          : {
+              startIso: resolveIso(input.new_start, timeZone, {
+                field: 'new_start',
+                allowDateOnly: false
+              }),
+              endIso: resolveIso(input.new_end, timeZone, {
+                field: 'new_end',
+                allowDateOnly: false
+              })
+            }
         const body: Record<string, unknown> = { startIso, endIso }
         if (input.scope !== 'series') {
           body.recurrenceId = input.recurrence_id
           if (input.scope === 'future') body.splitFuture = true
         }
         const data = await domain.calendarEventUpdate(input.event_id, body, signal)
+        const days = allDay ? localSpan(startIso, endIso, true, timeZone) : null
         return {
           rescheduled: true,
           event_id: sanitizeProse(input.event_id),
           scope: input.scope,
           new_start_iso: startIso,
           new_end_iso: endIso,
-          new_start_local: localClock(startIso, timeZone),
-          new_end_local: localClock(endIso, timeZone),
+          new_start_local: days ? days.start_local : localClock(startIso, timeZone),
+          new_end_local: days ? days.end_local : localClock(endIso, timeZone),
           timezone: timeZone,
           server: projectServerData(data)
         }

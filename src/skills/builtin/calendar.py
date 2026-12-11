@@ -137,6 +137,38 @@ def _parse_strict(router: Any, value: str, field: str) -> datetime:
         raise domain_error(exc) from exc
 
 
+def _is_all_day(svc: Any, event_id: str) -> bool:
+    try:
+        return bool(svc.get_event(ical_uid=event_id, source="caldav")["event"].get("is_all_day"))
+    except ValueError:
+        return False  # 查不到就按定时日程处理，由写入那一步报「不存在」
+
+
+def _all_day_span(new_start: str, new_end: str) -> tuple[datetime, datetime]:
+    """全天日程的新起止按写下的日期取，不做时区换算。
+
+    全天日程存成 UTC 零点，写入时取 UTC 日期；把上海 00:00 先换成 UTC 就成了前一天 16:00，
+    日程会早一天。开始 = 写下的那天；结束正好是零点时不含当天，否则含当天；只写日期的结束
+    是最后一天（含），与读接口给出的一致。
+    """
+
+    def read(value: str, field: str) -> tuple[datetime, bool]:
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            raise SkillError("E_INVALID_ARG", f"{field}={value!r} is not a date (YYYY-MM-DD)")
+        day = datetime(parsed.year, parsed.month, parsed.day, tzinfo=timezone.utc)
+        date_only = "T" not in value and " " not in value
+        return day, date_only or parsed.time() != datetime.min.time()
+
+    start, _ = read(new_start, "new_start")
+    end_day, ends_day = read(new_end, "new_end")
+    if end_day < start:
+        raise SkillError("E_INVALID_ARG", f"new_end={new_end!r} is before new_start={new_start!r}")
+    end = end_day + timedelta(days=1) if ends_day else end_day
+    return start, max(end, start + timedelta(days=1))
+
+
 def _audit(ctx: Any, router: Any, action: str, **fields: object) -> None:
     """与写端点的 ``_audit_write`` 同格式；actor 记 ``mcp:<密钥名>``。"""
     detail = " ".join(f"{k}={v!r}" for k, v in fields.items() if v is not None)
@@ -198,10 +230,13 @@ def _calendar_event_reschedule(ctx: Any, params: dict[str, Any]) -> dict[str, An
     new_end = _str_param(params, "new_end", _ISO_MAX_CHARS, required=True)
     recurrence_id = _str_param(params, "recurrence_id", _ISO_MAX_CHARS, required=False)
     router = api_router("calendar")
-    dtstart_utc = _parse_strict(router, new_start, "new_start")
-    dtend_utc = _parse_strict(router, new_end, "new_end")
-    rid_utc = _parse_strict(router, recurrence_id, "recurrence_id") if recurrence_id else None
     svc = ctx.calendar_service()
+    if _is_all_day(svc, event_id):
+        dtstart_utc, dtend_utc = _all_day_span(new_start, new_end)
+    else:
+        dtstart_utc = _parse_strict(router, new_start, "new_start")
+        dtend_utc = _parse_strict(router, new_end, "new_end")
+    rid_utc = _parse_strict(router, recurrence_id, "recurrence_id") if recurrence_id else None
     try:
         if rid_utc is not None:
             data = svc.update_occurrence(
@@ -382,7 +417,9 @@ def build_skill() -> BoundSkill:
                     "attendees, location and description are left as they are. With "
                     "recurrence_id only that one occurrence moves, without it the whole event / "
                     "series moves. new_start / new_end must be ISO 8601 with a timezone offset "
-                    "(e.g. 2026-05-30T14:00:00+08:00). The change syncs to the real calendar "
+                    "(e.g. 2026-05-30T14:00:00+08:00). For an all-day event (is_all_day) pass "
+                    "dates (YYYY-MM-DD) with new_end = the last day, inclusive; it stays all-day "
+                    "on those dates. The change syncs to the real calendar "
                     "and attendees are notified, so the client should ask the user to confirm "
                     "first. Requires calendar:write + confirm=true; rate limited to 20 calls "
                     "per hour per key."
