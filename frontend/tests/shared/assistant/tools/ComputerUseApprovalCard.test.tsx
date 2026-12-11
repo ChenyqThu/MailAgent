@@ -88,10 +88,10 @@ describe('ComputerUseApprovalCard — pending 审批态', () => {
     expect(screen.getByText('oa.internal.test')).toBeTruthy()
     expect(screen.getByText(/已开启 · 遇到提交/)).toBeTruthy()
     expect(screen.getByText('15 步')).toBeTruthy()
-    expect(screen.getByText('画面像素不经文本脱敏')).toBeTruthy()
-    expect(screen.getByText(/privacyMaskMiddleware 仅脱敏文本类入参和出参/)).toBeTruthy()
+    expect(screen.getByText('截图不会脱敏')).toBeTruthy()
+    expect(screen.getByText(/截图里的画面无法遮挡/)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '允许并执行' }))
+    fireEvent.click(screen.getByRole('button', { name: '批准并执行' }))
     expect(respondToApproval).toHaveBeenCalledWith({ approved: true })
   })
 
@@ -113,8 +113,8 @@ describe('ComputerUseApprovalCard — pending 审批态', () => {
 
     expect(screen.getByText('打开 Teams 发送提醒')).toBeTruthy()
     expect(screen.getByText('桌面应用')).toBeTruthy()
-    expect(screen.getByText('未限定应用/域名白名单')).toBeTruthy()
-    expect(screen.getByText(/已关闭 · 允许执行终态提交动作/)).toBeTruthy()
+    expect(screen.getByText('没有限定应用或网站')).toBeTruthy()
+    expect(screen.getByText(/已关闭 · 可能直接提交/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '拒绝' }))
     const textbox = screen.getByRole('textbox')
@@ -150,12 +150,12 @@ describe('ComputerUseApprovalCard — 终态与错误态', () => {
       />
     )
 
-    expect(screen.getByText('已停靠 · 等待你的最终确认')).toBeTruthy()
+    expect(screen.getByText('已暂停 · 等你确认最后一步')).toBeTruthy()
     expect(screen.getByText('https://oa.internal.test/expense/42')).toBeTruthy()
     expect(screen.getByText('点击【提交审批】按钮')).toBeTruthy()
     expect(screen.getByText('出差城市: 上海, 金额: 1280')).toBeTruthy()
     // 终态不出现像素警示或操作按钮
-    expect(screen.queryByRole('button', { name: '允许并执行' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '批准并执行' })).toBeNull()
   })
 
   test('done 态 scope_violation 与 error / rejected 态准确渲染', () => {
@@ -169,7 +169,7 @@ describe('ComputerUseApprovalCard — 终态与错误态', () => {
         })}
       />
     )
-    expect(screen.getByText('已熔断 · 检测到越界应用或域名')).toBeTruthy()
+    expect(screen.getByText('已中止 · 超出了允许的应用或网站')).toBeTruthy()
 
     rerender(
       <ComputerUseApprovalCard
@@ -192,7 +192,7 @@ describe('ComputerUseApprovalCard — 终态与错误态', () => {
         })}
       />
     )
-    expect(screen.getByText('已拒绝，未执行该操作。')).toBeTruthy()
+    expect(screen.getByText('已拒绝，操作没有执行。')).toBeTruthy()
   })
 
   test('clean completed and authorized states render as a collapsed-by-default compact row with expandable details', () => {
@@ -220,7 +220,7 @@ describe('ComputerUseApprovalCard — 终态与错误态', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(region?.hasAttribute('inert')).toBe(true)
     expect(screen.getAllByText('在内部系统查询本周订单').length).toBeGreaterThanOrEqual(1)
-    expect(screen.queryByRole('button', { name: '允许并执行' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '批准并执行' })).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')

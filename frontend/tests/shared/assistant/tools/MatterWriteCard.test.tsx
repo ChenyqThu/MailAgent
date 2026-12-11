@@ -162,7 +162,7 @@ describe('MatterWriteCard — approval-paused', () => {
       </MatterChatSurfaceContext.Provider>
     )
     expect(screen.queryByTestId('matter-write-receipt')).toBeNull()
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(respondToApproval).toHaveBeenCalledWith({ approved: true })
   })
 })

@@ -11,7 +11,7 @@
 //   5. manual pending (agentId null) → web PIN affordance absent even for web_fetch.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { PendingApprovalInfo } from '@shared/assistant/approvalRecordClient'
@@ -32,20 +32,30 @@ vi.mock('@shared/assistant/approvalRecordClient', () => ({
 // on「记住」. Stub the api singleton so the fixtures decide what the catalog says.
 const mockGetToolPrefs = vi.fn()
 const mockSetToolPref = vi.fn()
+const mockGetEmail = vi.fn()
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ chat: { getToolPrefs: mockGetToolPrefs, setToolPref: mockSetToolPref } })
+  useMailApi: () => ({
+    chat: { getToolPrefs: mockGetToolPrefs, setToolPref: mockSetToolPref },
+    email: { get: mockGetEmail }
+  })
 }))
 
 import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
+import { useToastStore } from '@shared/state/toast'
 import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
+import { ApprovalGuard } from '../../../src/ai-gateway/security/approval'
 
 await i18n.changeLanguage('zh-CN')
 
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  useToastStore.getState().clear()
 })
+
+const toastTitles = (): (string | undefined)[] =>
+  useToastStore.getState().items.map((item) => item.title)
 
 beforeEach(() => {
   // Default catalog: nothing configurable → no「记住」affordance unless a test says otherwise.
@@ -88,9 +98,9 @@ describe('PendingApprovalPanel — manual session (agentName null)', () => {
   test('hit → actionable card with manual copy; island never mentioned', async () => {
     mockFetchPending.mockResolvedValue(MANUAL_HIT)
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
-    expect(await screen.findByText(MANUAL_HIT.inputPreview)).toBeTruthy()
+    expect(await screen.findByText('boss@example.com')).toBeTruthy()
     // manual body copy (chat.aiSdk.approvalBodyManual), tool interpolated
-    expect(screen.getByText(/AI 请求执行 email_prepare_send/)).toBeTruthy()
+    expect(screen.getByText('AI 想执行「准备发送邮件」，你批准后才会进行。')).toBeTruthy()
     // 07-15 owner拍板 — the card must NOT point the user at the island
     const card = document.querySelector('[data-in-record-approval-card]')
     expect(card?.textContent ?? '').not.toContain('灵动岛')
@@ -203,10 +213,11 @@ describe('PendingApprovalPanel — manual session (agentName null)', () => {
       ...MANUAL_HIT,
       approvalId: 'ap_w',
       toolName: 'web_fetch',
-      inputPreview: 'web_fetch: https://example.com'
+      inputPreview: 'web_fetch: https://example.com',
+      input: { url: 'https://example.com' }
     })
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
-    await screen.findByText('web_fetch: https://example.com')
+    await screen.findByText('https://example.com')
     expect(screen.queryByText(/总是允许/)).toBeNull()
   })
 })
@@ -251,7 +262,7 @@ describe('PendingApprovalPanel — paused marker (R7)', () => {
     withQuery(
       <PendingApprovalPanel sessionId={9} pausedMarkerJson={PAUSED_MARKER} onDecided={vi.fn()} />
     )
-    expect(await screen.findByText(MANUAL_HIT.inputPreview)).toBeTruthy()
+    expect(await screen.findByText('boss@example.com')).toBeTruthy()
     expect(await screen.findByRole('button', { name: '批准' })).toBeTruthy()
     expect(document.querySelector('[data-in-record-approval-expired]')).toBeNull()
   })
@@ -322,14 +333,14 @@ describe('PendingApprovalPanel — edit parameters', () => {
     mockFetchPending.mockResolvedValue(EDITABLE_HIT)
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
-    expect(screen.getByLabelText('body_markdown')).toBeTruthy()
-    expect(screen.getByLabelText('to')).toBeTruthy()
-    expect(screen.queryByLabelText('cc')).toBeNull()
-    expect(screen.queryByLabelText('bcc')).toBeNull()
-    expect(screen.queryByLabelText('internal_id')).toBeNull()
+    expect(screen.getByLabelText('正文')).toBeTruthy()
+    expect(screen.getByLabelText('收件人')).toBeTruthy()
+    expect(screen.queryByLabelText('抄送')).toBeNull()
+    expect(screen.queryByLabelText('密送')).toBeNull()
+    expect(screen.queryByLabelText('邮件')).toBeNull()
   })
 
-  test('approve after an edit → /resolve FIRST (changed fields only), then /decide', async () => {
+  test('approve after an edit → /resolve FIRST, then /decide', async () => {
     mockFetchPending.mockResolvedValue(EDITABLE_HIT)
     mockPostResolveEdit.mockResolvedValue(undefined)
     mockPostDecide.mockResolvedValue({ ok: true, status: 'completed' })
@@ -343,10 +354,10 @@ describe('PendingApprovalPanel — edit parameters', () => {
     })
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
-    fireEvent.change(screen.getByLabelText('body_markdown'), {
+    fireEvent.change(screen.getByLabelText('正文'), {
       target: { value: '收到，明天给你结论。' }
     })
-    fireEvent.change(screen.getByLabelText('to'), {
+    fireEvent.change(screen.getByLabelText('收件人'), {
       target: { value: 'zhang@corp.test, li@corp.test' }
     })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
@@ -360,6 +371,96 @@ describe('PendingApprovalPanel — edit parameters', () => {
     expect(order).toEqual(['resolve', 'decide'])
   })
 
+  test('🔴 改过、批准没成功、再改回原文 → 原文也要重新提交，卡上显示的就是要执行的', async () => {
+    mockFetchPending.mockResolvedValue(EDITABLE_HIT)
+    mockPostDecide.mockResolvedValueOnce({ ok: false, status: 'error', error: 'E_RUN_ACTIVE' })
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改过的正文' } })
+    fireEvent.click(screen.getByRole('button', { name: '批准' }))
+    expect(await screen.findByText(/E_RUN_ACTIVE/)).toBeTruthy()
+    expect(mockPostResolveEdit).toHaveBeenLastCalledWith('ap_edit', {
+      body_markdown: '改过的正文',
+      to: ['zhang@corp.test']
+    })
+
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '收到，我来跟进。' } })
+    mockPostDecide.mockResolvedValueOnce({ ok: true, status: 'completed' })
+    fireEvent.click(await screen.findByRole('button', { name: /重试|批准/ }))
+    await waitFor(() => expect(mockPostDecide).toHaveBeenCalledTimes(2))
+    expect(mockPostResolveEdit).toHaveBeenCalledTimes(2)
+    expect(mockPostResolveEdit).toHaveBeenLastCalledWith('ap_edit', {
+      body_markdown: '收到，我来跟进。',
+      to: ['zhang@corp.test']
+    })
+  })
+
+  /** 用真的审批守卫接住 /resolve，返回「现在批准会执行什么」。 */
+  const withRealGuard = (): (() => unknown) => {
+    const guard = new ApprovalGuard()
+    const { toolName, input, editableFields } = EDITABLE_HIT
+    guard.register('tc', toolName, 'edit', input, editableFields)
+    mockPostResolveEdit.mockImplementation(
+      async (_id: string, edits: Record<string, unknown>) => void guard.applyEdit('tc', edits)
+    )
+    return () => guard.verify('tc', input).effectiveInput
+  }
+
+  test.each([
+    ['重试前没有重新读取', false],
+    ['重试前重新读取过', true]
+  ])('🔴 先改收件人、批准没成功、再改正文 → 两处改动都执行（%s）', async (_name, reread) => {
+    const wouldRun = withRealGuard()
+    mockFetchPending.mockImplementation(async () => ({ ...EDITABLE_HIT, input: wouldRun() }))
+    mockPostDecide.mockResolvedValueOnce({ ok: false, status: 'error', error: 'E_RUN_ACTIVE' })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />
+      </QueryClientProvider>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+    fireEvent.change(screen.getByLabelText('收件人'), { target: { value: 'li@corp.test' } })
+    fireEvent.click(screen.getByRole('button', { name: '批准' }))
+    await screen.findByText(/E_RUN_ACTIVE/)
+    if (reread) await act(() => qc.refetchQueries({ queryKey: qk.agentApprovalPending(9) }))
+
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '换一段正文' } })
+    expect(document.querySelector('[data-in-record-approval-card] dl')?.textContent).toContain(
+      'li@corp.test'
+    )
+    mockPostDecide.mockResolvedValueOnce({ ok: true, status: 'completed' })
+    fireEvent.click(screen.getByRole('button', { name: /重试|批准/ }))
+    await waitFor(() => expect(mockPostDecide).toHaveBeenCalledTimes(2))
+    expect(wouldRun()).toEqual({
+      internal_id: 5,
+      body_markdown: '换一段正文',
+      to: ['li@corp.test']
+    })
+  })
+
+  test('🔴 改动存上了但没收到回音、再改回原文 → 执行的还是卡上显示的原文', async () => {
+    const wouldRun = withRealGuard()
+    const save = mockPostResolveEdit.getMockImplementation()!
+    mockPostResolveEdit.mockImplementationOnce(async (...args: unknown[]) => {
+      await save(...args)
+      throw new Error('Failed to fetch')
+    })
+    mockFetchPending.mockResolvedValue(EDITABLE_HIT)
+    mockPostDecide.mockResolvedValue({ ok: true, status: 'completed' })
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改过的正文' } })
+    fireEvent.click(screen.getByRole('button', { name: '批准' }))
+    await screen.findByText(/Failed to fetch/)
+    expect(mockPostDecide).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '收到，我来跟进。' } })
+    fireEvent.click(screen.getByRole('button', { name: /重试|批准/ }))
+    await waitFor(() => expect(mockPostDecide).toHaveBeenCalled())
+    expect(wouldRun()).toEqual(EDITABLE_HIT.input)
+  })
+
   test('opened but unchanged → no /resolve at all (the approve stays byte-identical)', async () => {
     mockFetchPending.mockResolvedValue(EDITABLE_HIT)
     mockPostDecide.mockResolvedValue({ ok: true, status: 'completed' })
@@ -367,8 +468,8 @@ describe('PendingApprovalPanel — edit parameters', () => {
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
     // TOUCHED but identical (typed and reverted, or a stray focus/blur) — the overlay is keyed on the
     // VALUE, not on "did this field ever receive an event", so this must still post nothing.
-    fireEvent.change(screen.getByLabelText('body_markdown'), { target: { value: '改了一下' } })
-    fireEvent.change(screen.getByLabelText('body_markdown'), {
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改了一下' } })
+    fireEvent.change(screen.getByLabelText('正文'), {
       target: { value: '收到，我来跟进。' }
     })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
@@ -382,7 +483,7 @@ describe('PendingApprovalPanel — edit parameters', () => {
     const onDecided = vi.fn()
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={onDecided} />)
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
-    fireEvent.change(screen.getByLabelText('body_markdown'), { target: { value: '改一下' } })
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改一下' } })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
     expect(await screen.findByText(/E_APPROVAL_NOT_EDITABLE/)).toBeTruthy()
     // approving the MODEL's version behind the owner's back is the failure mode this pins away
@@ -405,7 +506,7 @@ describe('PendingApprovalPanel — edit parameters', () => {
     )
     const { rerender } = render(ui(0))
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
-    fireEvent.change(screen.getByLabelText('body_markdown'), { target: { value: 'A 的改动' } })
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: 'A 的改动' } })
     fireEvent.click(screen.getByRole('button', { name: '拒绝' }))
     fireEvent.change(screen.getByLabelText('拒绝理由（可选）'), { target: { value: 'A 的理由' } })
 
@@ -428,7 +529,7 @@ describe('PendingApprovalPanel — edit parameters', () => {
   test('no editable fields → no editor entry point', async () => {
     mockFetchPending.mockResolvedValue(MANUAL_HIT)
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
-    await screen.findByText(MANUAL_HIT.inputPreview)
+    await screen.findByText('boss@example.com')
     expect(screen.queryByRole('button', { name: '编辑参数' })).toBeNull()
   })
 })
@@ -561,7 +662,7 @@ describe('PendingApprovalPanel — remember this kind of action', () => {
     mockFetchPending.mockResolvedValue(MANUAL_HIT) // email_prepare_send, configurable:false
     mockGetToolPrefs.mockResolvedValue(PREFS)
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
-    await screen.findByText(MANUAL_HIT.inputPreview)
+    await screen.findByText('boss@example.com')
     await waitFor(() => expect(mockGetToolPrefs).toHaveBeenCalled())
     expect(screen.queryByText('记住：以后不再询问这类操作')).toBeNull()
   })
@@ -590,5 +691,223 @@ describe('PendingApprovalPanel — remember this kind of action', () => {
     await screen.findByText(CALENDAR_HIT.inputPreview)
     await waitFor(() => expect(mockGetToolPrefs).toHaveBeenCalled())
     expect(screen.queryByText('记住：以后不再询问这类操作')).toBeNull()
+  })
+})
+
+// ── 要批准的是什么：看得懂，而且就是要执行的那份参数 ───────────────────────────────────
+describe('PendingApprovalPanel — what is being approved', () => {
+  const show = (pending: PendingApprovalInfo): void => {
+    mockFetchPending.mockResolvedValue(pending)
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+  }
+  /** 卡上看得见的文字；收起的折叠区是 inert，不算。 */
+  const visibleText = (): string => {
+    const card = document.querySelector('[data-in-record-approval-card]')!.cloneNode(true)
+    ;(card as Element).querySelectorAll('[inert]').forEach((node) => node.remove())
+    return card.textContent ?? ''
+  }
+
+  test('参数用看得懂的名字列全，工具名和原始参数只在「查看原始参数」里', async () => {
+    show({
+      ...MANUAL_HIT,
+      input: { ...(MANUAL_HIT.input as object), some_new_field: 7, idempotency_key: 'k-1' }
+    })
+    await screen.findByText('boss@example.com')
+    expect(screen.getByText('本周进展如下。')).toBeTruthy()
+    // 不认识的参数也不能漏掉
+    expect(screen.getByText('some new field')).toBeTruthy()
+    const raw = screen.getByRole('button', { name: '查看原始参数' })
+    expect(raw.getAttribute('aria-expanded')).toBe('false')
+    for (const hidden of ['email_prepare_send', 'body_markdown', 'k-1']) {
+      expect(visibleText()).not.toContain(hidden)
+    }
+    fireEvent.click(raw)
+    for (const shown of ['email_prepare_send', 'body_markdown', 'k-1']) {
+      expect(visibleText()).toContain(shown)
+    }
+  })
+
+  test('邮件标记：写明改动、主题和发件人；读不到标题就照实说', async () => {
+    const flag = {
+      ...MANUAL_HIT,
+      toolName: 'email_flag',
+      inputPreview: 'email_flag: {"internal_id":12,"is_flagged":true}',
+      input: { internal_id: 12, is_flagged: true }
+    }
+    mockGetEmail.mockResolvedValue({ internal_id: 12, subject: '季度预算', sender: 'li@x.test' })
+    show(flag)
+    expect(await screen.findByText('「季度预算」· li@x.test')).toBeTruthy()
+    expect(screen.getByText('标旗')).toBeTruthy()
+    cleanup()
+
+    mockGetEmail.mockRejectedValue(new Error('offline'))
+    show({ ...flag, approvalId: 'ap_m2' })
+    expect(await screen.findByText('没能读到这封邮件的标题（编号 12）')).toBeTruthy()
+  })
+
+  test('删除周期日程：写明范围；读不到日程就照实说', async () => {
+    show({
+      ...MANUAL_HIT,
+      toolName: 'calendar_event_delete',
+      inputPreview: 'calendar_event_delete: {"event_id":"evt-1"}',
+      input: { event_id: 'evt-1' }
+    })
+    expect(await screen.findByText('整个系列')).toBeTruthy()
+    expect(screen.getByText(/周期日程的所有场次都会一起删除/)).toBeTruthy()
+    expect(await screen.findByText(/没能读取这个日程的当前信息/)).toBeTruthy()
+  })
+
+  test('值为 null 的参数也要列出来：它的意思是清掉这一项', async () => {
+    show({
+      ...MANUAL_HIT,
+      toolName: 'contact_set_manager',
+      inputPreview: 'contact_set_manager: {}',
+      input: { contact_id: 8, manager_contact_id: null }
+    })
+    const label = await screen.findByText('上级的联系人编号')
+    expect(label.nextElementSibling?.textContent).toBe('（空）')
+  })
+
+  test('时间参数写成日期，包括嵌在改动里的', async () => {
+    const due = new Date(2026, 11, 24, 9, 30).getTime()
+    show({
+      ...MANUAL_HIT,
+      toolName: 'matter_item_mutate',
+      inputPreview: 'matter_item_mutate: {}',
+      input: {
+        public_id: 'MAT-1',
+        operation: 'update',
+        item_id: 3,
+        due_at: due,
+        patch: { due_at: due }
+      }
+    })
+    await screen.findByText('MAT-1')
+    expect(visibleText()).not.toContain(String(due))
+    expect(visibleText().match(/2026\/12\/24/g)).toHaveLength(2)
+  })
+
+  test('外部工具用秒记时间 → 原样显示，不写成 1970 年', async () => {
+    show({
+      ...MANUAL_HIT,
+      toolName: 'mcp__crm__schedule',
+      inputPreview: 'mcp__crm__schedule: {}',
+      input: { start_at: 1798104600, nested: { end_at: 1798108200 } }
+    })
+    expect(await screen.findByText('1798104600')).toBeTruthy()
+    expect(visibleText()).toContain('1798108200')
+    expect(visibleText()).not.toContain('1970')
+  })
+
+  test('草稿的收件人留空 → 说明沿用原来的，不写成「空」；密送留空就是没有', async () => {
+    show({
+      ...MANUAL_HIT,
+      toolName: 'email_draft_update',
+      inputPreview: 'email_draft_update: {}',
+      input: { draft_internal_id: 5, subject: '新主题', to: [], bcc: [] }
+    })
+    const to = await screen.findByText('收件人')
+    expect(to.nextElementSibling?.textContent).toBe('（没有指定，沿用原邮件或草稿里的）')
+    expect(screen.getByText('密送').nextElementSibling?.textContent).toBe('（空）')
+  })
+
+  test('命令里带空格的参数看得出是一个参数', async () => {
+    show({
+      ...MANUAL_HIT,
+      toolName: 'run_command',
+      inputPreview: 'run_command: {}',
+      input: { argv: ['rm', '-rf', 'my files'] }
+    })
+    expect(await screen.findByText('rm -rf "my files"')).toBeTruthy()
+  })
+
+  test('参数读不到时直说，不留空白', async () => {
+    show({ ...MANUAL_HIT, inputPreview: 'email_prepare_send', input: null })
+    expect(await screen.findByText('没能读到要执行的内容。不确定的话请先拒绝。')).toBeTruthy()
+  })
+
+  test('外部工具标了破坏性操作 → 卡上有红字', async () => {
+    show({ ...MANUAL_HIT, toolName: 'mcp__crm__drop', destructive: true, input: { id: 1 } })
+    expect(await screen.findByText(/破坏性操作/)).toBeTruthy()
+  })
+
+  test('在面板里改过参数后，上面显示的是改后的内容，按原参数查的事实不再显示', async () => {
+    show(EDITABLE_HIT)
+    expect(await screen.findByText(EDITABLE_HIT.inputPreview)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '编辑参数' }))
+    fireEvent.change(screen.getByLabelText('收件人'), { target: { value: 'li@corp.test' } })
+    const details = document.querySelector('[data-in-record-approval-card] dl')
+    expect(details?.textContent).toContain('li@corp.test')
+    expect(details?.textContent).not.toContain('zhang@corp.test')
+    expect(screen.queryByText(EDITABLE_HIT.inputPreview)).toBeNull()
+  })
+
+  test('只改正文不影响收件人：服务端查到的收件人还在', async () => {
+    show(EDITABLE_HIT)
+    fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+    fireEvent.change(screen.getByLabelText('正文'), { target: { value: '换一段正文' } })
+    expect(screen.getByText(EDITABLE_HIT.inputPreview)).toBeTruthy()
+  })
+})
+
+describe('PendingApprovalPanel — 没能记住时要说明', () => {
+  const tickAndApprove = async (): Promise<void> => {
+    fireEvent.click(await screen.findByText('记住：以后不再询问这类操作'))
+    fireEvent.click(screen.getByRole('button', { name: '批准' }))
+  }
+  beforeEach(() => {
+    mockFetchPending.mockResolvedValue(CALENDAR_HIT)
+    mockGetToolPrefs.mockResolvedValue(PREFS)
+    mockSetToolPref.mockRejectedValue(new Error('serve-api down'))
+  })
+
+  test('已批准但没记住 → 提示到哪里手动设置', async () => {
+    mockPostDecide.mockResolvedValue({ ok: true, status: 'completed' })
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    await tickAndApprove()
+    await waitFor(() =>
+      expect(toastTitles()).toEqual([
+        '已批准，但没能记住这项偏好。可在「设置 → 工具与 MCP」里手动设置。'
+      ])
+    )
+  })
+
+  test('批准本身没成功时，不说「已批准」', async () => {
+    mockPostDecide.mockResolvedValue({ ok: false, status: 'error', error: 'resume blew up' })
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    await tickAndApprove()
+    expect(await screen.findByText(/resume blew up/)).toBeTruthy()
+    expect(toastTitles()).toEqual([])
+  })
+
+  test('域名没记住也要说', async () => {
+    mockFetchPending.mockResolvedValue({
+      ...MANUAL_HIT,
+      toolName: 'web_fetch',
+      agentId: 'dms',
+      contextMode: 'cron_headless',
+      input: { url: 'https://example.com' }
+    })
+    mockPostRememberWeb.mockResolvedValue(false)
+    mockPostDecide.mockResolvedValue({ ok: true, status: 'completed' })
+    withQuery(<PendingApprovalPanel sessionId={9} agentName="日报" onDecided={vi.fn()} />)
+    fireEvent.click(await screen.findByText(/总是允许该 Agent 访问此域名/))
+    fireEvent.click(screen.getByRole('button', { name: '批准' }))
+    await waitFor(() => expect(toastTitles()[0]).toContain('没能记住这个域名'))
+  })
+})
+
+describe('PendingApprovalPanel — 键盘', () => {
+  test('出现时焦点到卡片，不到「批准」；回车不会批准，⌘⌫ 只打开拒绝理由', async () => {
+    Object.assign(window, { electron: { process: { platform: 'darwin' } } })
+    mockFetchPending.mockResolvedValue(MANUAL_HIT)
+    withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
+    const card = await screen.findByRole('group', { name: '待批准' })
+    expect(document.activeElement).toBe(card)
+    fireEvent.keyDown(card, { key: 'Enter' })
+    fireEvent.keyDown(card, { key: 'Backspace', metaKey: true })
+    expect(screen.getByLabelText('拒绝理由（可选）')).toBeTruthy()
+    expect(mockPostDecide).not.toHaveBeenCalled()
+    Reflect.deleteProperty(window, 'electron')
   })
 })

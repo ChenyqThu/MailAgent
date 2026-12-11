@@ -288,10 +288,10 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     fireEvent.change(filterInput, { target: { value: '' } })
 
     // Icon-only connector mute toggle flips aria-label cleanly
-    const muteBtn = screen.getByRole('button', { name: 'Mute in session' })
+    const muteBtn = screen.getByRole('button', { name: 'Turn off in this chat' })
     expect(muteBtn.textContent).toBe('')
     fireEvent.click(muteBtn)
-    expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Turn back on' })).toBeTruthy()
 
     // Click HTML Artifact -> widens to 540px and renders sandboxed iframe with Source toggle
     fireEvent.click(screen.getByText('diagram.html'))

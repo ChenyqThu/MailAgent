@@ -33,7 +33,7 @@
 //    exec / web 两组有各自更细的 policy_rules「总是允许」，不叠加第二个勾选。
 //    🔴 remember 恒是用户动作（没有任何模型工具能写这张表），且 best-effort：写失败不挡决策。
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -41,10 +41,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { approvalFieldLabel, factHoldsAfter } from '@shared/assistant/approvalFields'
+import { PendingApprovalDetails } from '@shared/assistant/PendingApprovalDetails'
 import { ApprovalActions } from '@shared/assistant/tools/_cardShell'
+import { useApprovalCard } from '@shared/assistant/tools/approvalKeyboard'
+import { formatToolDisplayTitle } from '@shared/assistant/tools/toolNarration'
 import {
   fetchPendingApproval,
   postApprovalDecide,
@@ -57,9 +62,10 @@ import type { ToolApprovalPrefsPayload } from '@shared/api/types'
 
 /** The card's body copy: agent runs name the agent; manual sessions use the assistant phrasing. */
 function approvalBody(t: TFunction, agentName: string | null, toolName: string): string {
+  const tool = formatToolDisplayTitle(toolName, t)
   return agentName != null
-    ? t('agents.custom.runs.approvalBody', { agent: agentName, tool: toolName })
-    : t('chat.aiSdk.approvalBodyManual', { tool: toolName })
+    ? t('agents.custom.runs.approvalBody', { agent: agentName, tool })
+    : t('chat.aiSdk.approvalBodyManual', { tool })
 }
 
 /** One editable parameter row: a registered editable field that is PRESENT in the effective input
@@ -82,8 +88,8 @@ interface EditableRow {
  *
  *  A field whose value is neither a string nor a string[] (e.g. skill_draft_publish's boolean
  *  `enabled`) is skipped for the same reason — no widget here can round-trip it faithfully. Nothing
- *  is hidden by that: the full proposal is still summarized in the card's inputPreview line, and
- *  every field the editor does NOT show simply keeps the model's value. */
+ *  is hidden by that: PendingApprovalDetails lists the whole proposal, and every field the editor
+ *  does NOT show simply keeps the model's value. */
 function editableRows(input: unknown, names: readonly string[]): EditableRow[] {
   if (input == null || typeof input !== 'object' || Array.isArray(input)) return []
   const obj = input as Record<string, unknown>
@@ -108,8 +114,7 @@ function parseRow(row: EditableRow, text: string): unknown {
     .filter((s) => s.length > 0)
 }
 
-/** The overlay to POST to /resolve: only rows the owner actually CHANGED (an untouched card sends
- *  nothing at all, keeping the approve byte-identical to the pre-L4 one). */
+/** The rows the owner actually CHANGED. Empty = an untouched card, which posts no /resolve at all. */
 function editedOverlay(
   rows: EditableRow[],
   values: Record<string, string>
@@ -121,6 +126,18 @@ function editedOverlay(
     overlay[row.name] = parseRow(row, text)
   }
   return overlay
+}
+
+/** What to POST to /resolve: every editable field as the card shows it, not just `changed`. Each
+ *  /resolve REPLACES the previous one (the gateway overlays it on the model's original input), so a
+ *  field left out here falls back to the model's value even if the card shows an earlier edit. */
+function editablesAsShown(
+  pending: PendingApprovalInfo,
+  changed: Record<string, unknown>
+): Record<string, unknown> {
+  const input = pending.input as Record<string, unknown>
+  const kept = pending.editableFields.filter((name) => name in input)
+  return { ...Object.fromEntries(kept.map((name) => [name, input[name]])), ...changed }
 }
 
 /** Whether the「记住：以后不再询问」affordance is a LIVE config for this approval.
@@ -186,6 +203,11 @@ export function PendingApprovalPanel({
     refetchOnWindowFocus: true
   })
   const pending = q.data ?? null
+  const titleId = useId()
+  const { cardProps, statusRef } = useApprovalCard(
+    pending?.approvalId ?? null,
+    t('chat.approvalShell.announce')
+  )
   // S6 W3-3 — the "总是允许该域名" web PIN affordance. ONLY for an agent-run web_fetch approval
   // (agentId present): a manual web_fetch never stashes / never runs policyEvaluate, so a per-agent
   // web rule built from a manual card would be a dead, misleading config. Gate the affordance on both.
@@ -212,6 +234,9 @@ export function PendingApprovalPanel({
   const rows = pending ? editableRows(pending.input, pending.editableFields) : []
   const [editOpen, setEditOpen] = useState(false)
   const [editValues, setEditValues] = useState<Record<string, string>>({})
+  // A /resolve was attempted, so the gateway may be holding an edit (even if the reply was lost):
+  // from then on every approve posts again, or text typed back to the original would not be saved.
+  const [resolveTried, setResolveTried] = useState(false)
 
   // 🔴 Reset the per-approval scratch state when the card switches to a DIFFERENT approval. This
   // component does NOT remount between approvals: a re-pause (the model asks for a second write in
@@ -224,6 +249,7 @@ export function PendingApprovalPanel({
     setScratchFor(pending.approvalId)
     setEditOpen(false)
     setEditValues({})
+    setResolveTried(false)
     setRememberTool(false)
     setRememberDomain(false)
   }
@@ -235,6 +261,9 @@ export function PendingApprovalPanel({
     // must clear the busy entry of the session that STARTED the decide, not the one now displayed.
     const decideSessionId = sessionId
     onDecideBusyChange?.(true, decideSessionId)
+    // Reported only once the approval itself went through: until then "approved, but not
+    // remembered" would claim an approval that may still fail.
+    const notRemembered: Array<{ title: string; error: unknown }> = []
     try {
       if (decision === 'approve') {
         // 🔴 EDIT FIRST, and it is the one step allowed to abort the approve: /decide claims the
@@ -242,15 +271,33 @@ export function PendingApprovalPanel({
         // would run the MODEL's proposal while the owner believes theirs ran. A typed failure
         // (not-found / expired / not-editable) propagates to ApprovalActions' inline error and the
         // card stays live.
-        const overlay = editedOverlay(rows, editValues)
-        if (Object.keys(overlay).length > 0) {
+        const changed = editedOverlay(rows, editValues)
+        if (rows.length > 0 && (resolveTried || Object.keys(changed).length > 0)) {
+          const overlay = editablesAsShown(pending, changed)
+          setResolveTried(true)
           await postApprovalResolveEdit(pending.approvalId, overlay)
+          // The gateway keeps this edit even when /decide fails below, so the cached proposal has to
+          // say so too: a remount starts over from it.
+          qc.setQueryData<PendingApprovalInfo | null>(pendingKey, (old) =>
+            old?.approvalId === pending.approvalId
+              ? {
+                  ...old,
+                  input: { ...(old.input as Record<string, unknown>), ...overlay },
+                  inputPreview: factHoldsAfter(changed) ? old.inputPreview : old.toolName
+                }
+              : old
+          )
         }
         // Best-effort PIN BEFORE /decide (peek is read-only; /decide claims + consumes the stash — so the
         // rule must derive from the still-live entry first). A rule-creation failure must not block the
         // approve the owner already made.
         if (rememberDomain && isAgentWebFetch) {
-          await postRememberWebPolicy(pending.approvalId)
+          if (!(await postRememberWebPolicy(pending.approvalId))) {
+            notRemembered.push({
+              title: t('agents.custom.runs.rememberDomainFailed'),
+              error: new Error('POST /api/ai/policy/remember failed')
+            })
+          }
         }
         // Same best-effort discipline for the per-tool tier (a user action, never a model one):
         // a failed write must not swallow the approval the owner already made.
@@ -259,7 +306,7 @@ export function PendingApprovalPanel({
             await api.chat.setToolPref(pending.toolName, 'auto')
             await qc.invalidateQueries({ queryKey: qk.toolApprovalPrefs() })
           } catch (err) {
-            console.warn('[approval] remember tool tier failed (approval proceeds)', err)
+            notRemembered.push({ title: t('agents.custom.runs.rememberToolFailed'), error: err })
           }
         }
       }
@@ -276,6 +323,10 @@ export function PendingApprovalPanel({
       if (!res.ok && res.status !== 'not_found') {
         throw new Error(res.error ?? t('agents.custom.runs.decideFailed'))
       }
+      if (res.ok) {
+        for (const { title, error } of notRemembered)
+          toastFailure({ title, error, t, detail: null })
+      }
       // ok / not_found：card 失活（re-query → miss），并让父层 reload 消息 + 刷新计数/历史。
       await qc.invalidateQueries({ queryKey: qk.agentApprovalPending(sessionId) })
       onDecided()
@@ -288,22 +339,23 @@ export function PendingApprovalPanel({
     const ago = ageLabel(t, pending.ageMs)
     return (
       <div
+        {...cardProps}
         data-in-record-approval-card
+        aria-labelledby={titleId}
         className="mx-auto w-full max-w-[var(--thread-max-width)] rounded-xl border border-ai/30 bg-ink-2 px-3.5 py-3"
       >
+        <span ref={statusRef} role="status" className="sr-only" />
         <div className="flex items-center gap-2">
           <ReportIcon name="bell" size={13} />
-          <span className="text-aux font-medium text-ink-fg">
+          <span id={titleId} className="text-aux font-medium text-ink-fg">
             {t('agents.custom.runs.approvalTitle')}
           </span>
           <span className="text-meta text-ink-fg-3 ml-auto">{ago}</span>
         </div>
-        <div className="mt-1.5 text-meta text-ink-fg-2 leading-snug">
+        <div className="mt-1.5 text-aux text-ink-fg-2 leading-snug">
           {approvalBody(t, agentName, pending.toolName)}
         </div>
-        <div className="mt-1.5 rounded-md border border-ink-border-soft bg-ink-1/60 px-2.5 py-1.5 font-mono text-micro text-ink-fg-2 break-words">
-          {pending.inputPreview}
-        </div>
+        <PendingApprovalDetails pending={pending} edits={editedOverlay(rows, editValues)} />
         {rows.length > 0 && (
           <div className="mt-2">
             <button
@@ -327,8 +379,8 @@ export function PendingApprovalPanel({
               </div>
               {rows.map((row) => (
                 <label key={row.name} className="block">
-                  <span className="mb-0.5 block font-mono text-micro text-ink-fg-3">
-                    {row.name}
+                  <span className="mb-0.5 block text-aux text-ink-fg-3">
+                    {approvalFieldLabel(row.name, t)}
                   </span>
                   <textarea
                     rows={row.kind === 'list' ? 2 : 3}
@@ -350,7 +402,9 @@ export function PendingApprovalPanel({
             <span className="text-aux text-ink-fg-2">
               {t('agents.custom.runs.rememberTool')}
               <span className="mt-0.5 block text-ink-fg-3">
-                {t('agents.custom.runs.rememberToolHint', { tool: pending.toolName })}
+                {t('agents.custom.runs.rememberToolHint', {
+                  tool: formatToolDisplayTitle(pending.toolName, t)
+                })}
               </span>
             </span>
           </label>

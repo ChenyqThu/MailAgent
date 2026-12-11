@@ -8,6 +8,7 @@ import { AlertTriangle, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { formatDate, formatRelativeTime } from '@shared/format'
 import type { ExecPolicyRule } from '@shared/api/types'
 import { toastSuccess } from '@shared/state/toast'
 import { deferCommit, setDeferredHidden, useDeferredHidden } from '@shared/lib/deferredCommit'
@@ -65,7 +66,7 @@ const POLICY_RULE_HIDE_SCOPE = 'exec-policy-rule'
 /** The 自动化策略 management page: list / enable-disable / delete the exec whitelist rules the owner
  *  created via the approval card's "总是允许". Self-gates on execPolicyEnabled (default OFF → null). */
 export function ExecPolicySection(): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
 
@@ -188,9 +189,13 @@ export function ExecPolicySection(): React.ReactElement | null {
                 <div className="mt-1 break-all font-mono text-meta text-ink-fg">{summary}</div>
                 <div className="mt-0.5 text-aux text-ink-fg-3">
                   {t('settings.execPolicy.hitCount', { count: rule.useCount })}
-                  {rule.lastUsedAt
-                    ? t('settings.execPolicy.lastUsed', { time: rule.lastUsedAt })
-                    : ''}
+                  {rule.lastUsedAt && (
+                    <span title={formatDate(rule.lastUsedAt, i18n.language)}>
+                      {t('settings.execPolicy.lastUsed', {
+                        time: formatRelativeTime(rule.lastUsedAt, i18n.language)
+                      })}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">

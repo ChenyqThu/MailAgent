@@ -360,17 +360,19 @@ export async function handleApprovalPending(
     return
   }
   const info = extractApprovalStashInput(entry.responseMessage)
+  // L4 批次2 — the guard record is the authority on the effective input and the editable fields: it
+  // holds any editedInput a previous /resolve overlaid (so a re-opened card edits from where the
+  // last edit left off) and the editableFields the tool factory registered. No guard wired → the
+  // stashed proposal + no editor.
+  const record = cfg.peekApprovalRecord?.(entry.toolCallId) ?? null
   // L4 批次1 #6 — same preview source as the island announce leg (server-derived facts first,
   // the model's args second). Async now: this handler awaits serve-api, which is why it is
   // dispatched through the crash belt. Unreadable stash input (no approval part) keeps the bare
   // toolName — there is no input to describe, and inventing one is worse than saying less.
+  // Previews the EFFECTIVE input: after an edit, the proposal's recipients are not who gets it.
   const inputPreview = info
-    ? await resolveApprovalPreview(cfg, entry.toolName, info.input)
+    ? await resolveApprovalPreview(cfg, entry.toolName, record ? record.input : info.input)
     : entry.toolName
-  // L4 批次2 — the guard record is the authority on BOTH new fields: it holds any editedInput a
-  // previous /resolve overlaid (so a re-opened card edits from where the last edit left off) and the
-  // editableFields the tool factory registered. No guard wired → the stashed proposal + no editor.
-  const record = cfg.peekApprovalRecord?.(entry.toolCallId) ?? null
   writeJson(res, 200, {
     pending: true,
     approvalId: entry.approvalId,

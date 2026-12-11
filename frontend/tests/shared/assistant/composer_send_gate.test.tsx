@@ -521,3 +521,38 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
     await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
   })
 })
+
+describe('审批处理期间不能编辑后重发', () => {
+  const user = fakeMessage({ id: 1, role: 'user', content: '原来的问题' })
+
+  test('处理期间编辑按钮不可点；已打开的编辑框回车、提交都不发，结束后能发', async () => {
+    const fetchMock = stubChatFetch()
+    const ui = (sendDisabled: boolean): React.ReactElement => (
+      <AgentHarness sendDisabled={sendDisabled} initialMessages={[user]}>
+        <AgentThread />
+      </AgentHarness>
+    )
+    const { rerender } = render(ui(true))
+    await screen.findByText('原来的问题')
+    const edit = (): HTMLButtonElement =>
+      screen.getByRole('button', { name: i18n.t('chat.message.edit') }) as HTMLButtonElement
+    fireEvent.mouseEnter(screen.getByText('原来的问题'))
+    await waitFor(() => expect(edit().disabled).toBe(true))
+
+    rerender(ui(false))
+    fireEvent.click(edit())
+    const input = await screen.findByDisplayValue('原来的问题')
+    fireEvent.change(input, { target: { value: '改过的问题' } })
+
+    rerender(ui(true))
+    const form = input.closest('form')!
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.submit(form)
+    await new Promise((r) => setTimeout(r, 80))
+    expect(chatPosts(fetchMock)).toBe(0)
+
+    rerender(ui(false))
+    fireEvent.submit(form)
+    await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
+  })
+})

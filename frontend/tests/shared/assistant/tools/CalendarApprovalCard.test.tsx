@@ -173,7 +173,7 @@ describe('reschedule — the before→after diff is the whole point of the card'
     // 已拒绝 shows twice on purpose: the phase pill AND the terminal banner.
     expect(screen.getAllByText(/已拒绝/).length).toBeGreaterThanOrEqual(1)
     // The action row is gone once the decision landed.
-    expect(screen.queryByText('允许')).toBeNull()
+    expect(screen.queryByText('批准')).toBeNull()
   })
 })
 
@@ -189,7 +189,7 @@ describe('irreversibility warnings are never behind a disclosure', () => {
     const map = Object.fromEntries(reviewRows(container))
     expect(map['组织者']).toBe('boss@corp.test')
     expect(map['回复']).toBe('接受')
-    expect(screen.getByText(/不可撤回/)).toBeTruthy()
+    expect(screen.getByText(/发出后无法撤回/)).toBeTruthy()
   })
 
   test('delete: the unrecoverable-deletion warning renders alongside the event time', async () => {
@@ -200,7 +200,78 @@ describe('irreversibility warnings are never behind a disclosure', () => {
     await waitFor(() => expect(screen.getByText('时间')).toBeTruthy())
     const map = Object.fromEntries(reviewRows(container))
     expect(map['时间']).toContain('2026')
-    expect(screen.getByText(/删除不可恢复/)).toBeTruthy()
+    expect(screen.getByText(/删除后无法恢复/)).toBeTruthy()
+  })
+})
+
+// 周期日程的删除和回复可以只管一次、也可以管整个系列：批准的人必须看到是哪一种。
+describe('删除和回复写明影响范围', () => {
+  const show = (toolName: string, args: Record<string, unknown>): HTMLElement => {
+    stubFacts(SERVER_FACTS)
+    return render(<CalendarApprovalCard {...mockProps(toolName, { event_id: 'evt-1', ...args })} />)
+      .container
+  }
+  const scopeOf = (container: HTMLElement): string | undefined =>
+    Object.fromEntries(reviewRows(container))['范围']
+
+  test('删除没给范围 → 按实际执行的「整个系列」写，并说明所有场次都会删除', async () => {
+    const container = show('calendar_event_delete', {})
+    await screen.findByText('季度评审')
+    expect(scopeOf(container)).toBe('整个系列')
+    expect(screen.getByText(/所有场次都会一起删除/)).toBeTruthy()
+  })
+
+  test('只发生一次的日程不写「整个系列」；查到有重复规则就照写', async () => {
+    stubFacts({ ...SERVER_FACTS, rrule: '', rdates: [] })
+    const single = render(
+      <CalendarApprovalCard {...mockProps('calendar_event_delete', { event_id: 'evt-1' })} />
+    ).container
+    await screen.findByText('季度评审')
+    expect(scopeOf(single)).toBeUndefined()
+    cleanup()
+
+    stubFacts({ ...SERVER_FACTS, rrule: 'FREQ=WEEKLY', rdates: [] })
+    const series = render(
+      <CalendarApprovalCard {...mockProps('calendar_event_delete', { event_id: 'evt-1' })} />
+    ).container
+    await screen.findByText('季度评审')
+    expect(scopeOf(series)).toBe('整个系列')
+  })
+
+  test('只删一次 → 写「仅这一次」和那一场的时间，不说会删掉所有场次', async () => {
+    const container = show('calendar_event_delete', {
+      scope: 'this',
+      recurrence_id: '2026-08-19T12:00:00Z'
+    })
+    await screen.findByText('季度评审')
+    expect(scopeOf(container)).toBe('仅这一次')
+    expect(Object.fromEntries(reviewRows(container))['时间']).toMatch(/08-19|08\/19/)
+    expect(screen.queryByText(/所有场次/)).toBeNull()
+    expect(screen.getByText(/删除后无法恢复/)).toBeTruthy()
+  })
+
+  test('全天日程只有日期：原样写出，不换算成前一天', async () => {
+    const container = show('calendar_event_delete', { scope: 'this', recurrence_id: '2026-08-19' })
+    await screen.findByText('季度评审')
+    expect(Object.fromEntries(reviewRows(container))['时间']).toBe('2026-08-19')
+  })
+
+  test('删这次及以后', () => {
+    const container = show('calendar_event_delete', {
+      scope: 'future',
+      recurrence_id: '2026-08-19T12:00:00Z'
+    })
+    expect(scopeOf(container)).toBe('这次及以后')
+  })
+
+  test('回复：只给了某一场的编号 → 仅这一次；什么都没给 → 整个系列', () => {
+    const one = show('calendar_event_rsvp', {
+      response: 'decline',
+      recurrence_id: '2026-08-19T12:00:00Z'
+    })
+    expect(scopeOf(one)).toBe('仅这一次')
+    cleanup()
+    expect(scopeOf(show('calendar_event_rsvp', { response: 'decline' }))).toBe('整个系列')
   })
 })
 
@@ -208,17 +279,17 @@ describe('degraded server facts still let the user decide', () => {
   test('event not found → the missing-facts banner + the raw proposal + live buttons', async () => {
     stubFacts('missing')
     render(<CalendarApprovalCard {...mockProps('calendar_event_reschedule', RESCHEDULE_ARGS)} />)
-    await waitFor(() => expect(screen.getByText(/找不到该日程/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/没有找到这个日程/)).toBeTruthy())
     // Falls back to the uid as the event label — never a blank review surface.
     expect(screen.getByText('evt-1')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
   })
 
   test('fetch error → the error banner, and approve is still offered', async () => {
     stubFacts('error')
     render(<CalendarApprovalCard {...mockProps('calendar_event_reschedule', RESCHEDULE_ARGS)} />)
-    await waitFor(() => expect(screen.getByText(/无法读取该日程/)).toBeTruthy())
-    expect(screen.getByText('允许')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(/没能读取这个日程/)).toBeTruthy())
+    expect(screen.getByText('批准')).toBeTruthy()
   })
 })
 
@@ -236,8 +307,8 @@ describe('the buttons decide', () => {
         } as Partial<ToolCallMessagePartProps>)}
       />
     )
-    await waitFor(() => expect(screen.getByText('允许')).toBeTruthy())
-    fireEvent.click(screen.getByText('允许'))
+    await waitFor(() => expect(screen.getByText('批准')).toBeTruthy())
+    fireEvent.click(screen.getByText('批准'))
     expect(respond).toHaveBeenCalledWith({ approved: true })
   })
 

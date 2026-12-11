@@ -334,6 +334,15 @@ class FlagOutboxEntry(BaseModel):
     notion_outbox_id: int
 
 
+class FlagPrevious(BaseModel):
+    """撤销要写回的值: 只含这次写入真的改变了的字段。"""
+
+    internal_id: int = Field(..., ge=0)
+    is_read: Optional[bool] = None
+    is_flagged: Optional[bool] = None
+    processing_status: Optional[str] = None  # null = 改动前没有处理状态
+
+
 class FlagResult(BaseModel):
     """Executed flag write (email-flag.schema.json flag_result).
 
@@ -348,6 +357,7 @@ class FlagResult(BaseModel):
     payload: FlagPayload
     outbox_entries: list[FlagOutboxEntry]
     not_found: Optional[list[int]] = None
+    previous: Optional[list[FlagPrevious]] = None
 
 
 class FlagPlan(BaseModel):

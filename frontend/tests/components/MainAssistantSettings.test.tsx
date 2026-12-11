@@ -49,7 +49,7 @@ function renderSettings() {
   })
 }
 function nameInput(): HTMLInputElement {
-  return screen.getByPlaceholderText('AI 助手（比如 Jarvis）') as HTMLInputElement
+  return screen.getByPlaceholderText('通用 Agent（可以起个名字，比如 Jarvis）') as HTMLInputElement
 }
 function save(): void {
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
@@ -68,7 +68,7 @@ afterEach(() => {
 describe('回显 — 当前生效名', () => {
   test('未配置：输入框回显默认名（不是空串）', () => {
     renderSettings()
-    expect(nameInput().value).toBe('AI 助手')
+    expect(nameInput().value).toBe('通用 Agent')
   })
 
   test('已配置：页头标题与输入框都是它', () => {
@@ -87,7 +87,7 @@ describe('回显 — 当前生效名', () => {
 describe('保存 — 名字 dirty-tracking', () => {
   test('🔴 未改名直接保存 → name 仍是 identity.name（null），回显的默认名不落库', async () => {
     renderSettings()
-    expect(nameInput().value).toBe('AI 助手')
+    expect(nameInput().value).toBe('通用 Agent')
     save()
     await waitFor(() => expect(mockSetIdentity).toHaveBeenCalledTimes(1))
     expect(mockSetIdentity.mock.calls[0][0]).toEqual({ name: null, avatar: null })

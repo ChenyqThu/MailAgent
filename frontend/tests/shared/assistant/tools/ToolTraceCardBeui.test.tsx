@@ -468,21 +468,21 @@ describe('R5 — cancelled 从 denied 里分出来', () => {
 
   test('resolution=cancelled → 已过期，而不是已拒绝/已失败', () => {
     renderPart({ approval: { id: 'ap1', resolution: 'cancelled' } })
-    expect(screen.getByLabelText('已过期')).toBeTruthy()
+    expect(screen.getByLabelText('批准已过期')).toBeTruthy()
     expect(screen.queryByLabelText('已拒绝')).toBeNull()
     expect(screen.queryByLabelText('已失败')).toBeNull()
   })
 
   test('resolution=expired 同样落这一态（闸没人决定，不是有人拒绝）', () => {
     renderPart({ approval: { id: 'ap1', resolution: 'expired' } })
-    expect(screen.getByLabelText('已过期')).toBeTruthy()
+    expect(screen.getByLabelText('批准已过期')).toBeTruthy()
     expect(screen.queryByLabelText('已拒绝')).toBeNull()
   })
 
   test('approved=false 仍是已拒绝 —— 主动拒绝没有被新态吃掉', () => {
     renderPart({ approval: { id: 'ap1', approved: false, reason: '用户拒绝' } })
     expect(screen.getByLabelText('已拒绝')).toBeTruthy()
-    expect(screen.queryByLabelText('已过期')).toBeNull()
+    expect(screen.queryByLabelText('批准已过期')).toBeNull()
   })
 
   test('🔴 跨面同词：同一个 wire 条件在 trace 卡与审批卡上必须读作同一个词', () => {

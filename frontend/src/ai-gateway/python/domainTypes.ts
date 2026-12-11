@@ -152,6 +152,13 @@ export interface DomainFlagResult {
    *  (`src/api/routers/email.py::_run_flag_service`, mirroring `MailWriteService` FlagResult),
    *  so absent ≠ "all applied" only because updated_ids is authoritative — read both. */
   not_found?: number[]
+  /** Values before this write, only for the fields it actually changed. Omitted when none did. */
+  previous?: {
+    internal_id: number
+    is_read?: boolean
+    is_flagged?: boolean
+    processing_status?: string | null
+  }[]
 }
 
 /** POST /email/{id}/archive | /move data block (Archive/MoveResult). */

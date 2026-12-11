@@ -1540,7 +1540,7 @@ describe('CustomAgentDrawer — 工具分组（R3）', () => {
 })
 
 describe('CustomAgentDrawer — 能力卡（W5）', () => {
-  test('默认视图显示能力卡（含会话 / 资料库）、知识与资料库默认关闭、会话默认只读自己，并保留高级原子工具入口', async () => {
+  test('默认视图显示能力卡（含对话 / 资料库）、知识与资料库默认关闭、对话默认只读自己，并保留高级原子工具入口', async () => {
     renderUi(
       <CustomAgentDrawer cfg={makeCustomCfg({ tool_policy: null })} open onClose={() => {}} />
     )
@@ -1550,7 +1550,7 @@ describe('CustomAgentDrawer — 能力卡（W5）', () => {
       '邮件',
       '日历',
       '知识',
-      '会话',
+      '对话',
       '报告',
       '联网',
       '命令与本机文件',
@@ -1561,9 +1561,9 @@ describe('CustomAgentDrawer — 能力卡（W5）', () => {
     expect(screen.getByRole('button', { name: '知识: 关闭', pressed: true })).toBeTruthy()
     // 资料库不进默认安全集 ⇒ NULL tool_policy 行渲染成「关闭」。
     expect(screen.getByRole('button', { name: '资料库: 关闭', pressed: true })).toBeTruthy()
-    // task 09-02 — 会话卡是 grant 维度：默认 own，且不受 toolOptions 就位与否影响（无 disabled）。
-    expect(screen.getByRole('button', { name: '会话: 只读自己', pressed: true })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '会话: 读全部', pressed: false })).toBeTruthy()
+    // task 09-02 — 对话卡是 grant 维度：默认 own，且不受 toolOptions 就位与否影响（无 disabled）。
+    expect(screen.getByRole('button', { name: '对话: 只读自己', pressed: true })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '对话: 读全部', pressed: false })).toBeTruthy()
     expect(screen.getByText('高级：逐工具微调')).toBeTruthy()
   })
 

@@ -238,9 +238,19 @@ export function createWriteTools(
           user_edited: userEdited
         }
       }
+      const before = data.previous?.find((p) => p.internal_id === input.internal_id)
       return {
         internal_id: input.internal_id,
         applied: { is_read: isRead, is_flagged: isFlagged, processing_status: processingStatus },
+        // `applied` is the requested patch, so inverting it would "undo" fields that never changed.
+        // The receipt's undo writes back exactly these values.
+        ...(before && {
+          previous: {
+            is_read: before.is_read,
+            is_flagged: before.is_flagged,
+            processing_status: before.processing_status
+          }
+        }),
         updated_ids: updatedIds,
         outbox_entries: data.outbox_entries ?? [],
         user_edited: userEdited

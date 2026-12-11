@@ -84,17 +84,19 @@ export function AssistantActionBar({
   )
   const buttons = (
     <>
-      <ActionBarPrimitive.Copy
-        className={ACTION_BTN}
-        aria-label={t('chat.messageActions.copy', { defaultValue: 'Copy' })}
-      >
-        <MessagePrimitive.If copied>
-          <Check size={13} strokeWidth={2} className="text-ok" />
-        </MessagePrimitive.If>
-        <MessagePrimitive.If copied={false}>
-          <Copy size={13} strokeWidth={2} />
-        </MessagePrimitive.If>
-      </ActionBarPrimitive.Copy>
+      <HoverTip text={t('chat.messageActions.copy')} side="bottom">
+        <ActionBarPrimitive.Copy
+          className={ACTION_BTN}
+          aria-label={t('chat.messageActions.copy', { defaultValue: 'Copy' })}
+        >
+          <MessagePrimitive.If copied>
+            <Check size={13} strokeWidth={2} className="text-ok" />
+          </MessagePrimitive.If>
+          <MessagePrimitive.If copied={false}>
+            <Copy size={13} strokeWidth={2} />
+          </MessagePrimitive.If>
+        </ActionBarPrimitive.Copy>
+      </HoverTip>
       <HoverTip text={t('chat.messageActions.regenerate')} side="bottom">
         <ActionBarPrimitive.Reload
           disabled={sendDisabled}
@@ -181,6 +183,7 @@ function KosSaveButton(): React.JSX.Element | null {
 
 export function UserActionBar(): React.JSX.Element {
   const { t } = useTranslation()
+  const sendDisabled = useChatComposerControls()?.sendDisabled === true
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
@@ -188,6 +191,7 @@ export function UserActionBar(): React.JSX.Element {
       className="mt-1 flex items-center justify-end"
     >
       <ActionBarPrimitive.Edit
+        disabled={sendDisabled}
         className={ACTION_BTN}
         aria-label={t('chat.message.edit', { defaultValue: 'Edit' })}
       >

@@ -1,10 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { MessagePrimitive } from '@assistant-ui/react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+
+import { deckStep } from '../approvalKeyboard'
 
 const DECK_TRANSITION_MS = 220
 const DECK_TRANSITION_EASING = 'cubic-bezier(0.215, 0.61, 0.355, 1)'
@@ -25,6 +29,7 @@ export function ApprovalDeck({
 }: ApprovalDeckProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const reduce = useReducedMotion()
+  const deckRef = useRef<HTMLDivElement | null>(null)
   const activeCardRef = useRef<HTMLDivElement | null>(null)
   const prevPartIndexRef = useRef<number | null>(null)
 
@@ -36,6 +41,17 @@ export function ApprovalDeck({
   }
 
   const activePartIndex = indices[safeIndex] ?? indices[0] ?? 0
+  useKeymapPresence(['approvalPrev', 'approvalNext'], indices.length > 1)
+
+  // 翻到头时刚点的那个按钮会变成禁用，焦点停在上面就再也收不到 ← / →。
+  useEffect(() => {
+    const active = document.activeElement
+    if (!(active instanceof HTMLButtonElement) || !active.disabled) return
+    if (!deckRef.current?.contains(active)) return
+    activeCardRef.current
+      ?.querySelector<HTMLElement>('[data-approval-card]')
+      ?.focus({ preventScroll: true })
+  }, [activePartIndex])
 
   useLayoutEffect(() => {
     const prev = prevPartIndexRef.current
@@ -68,7 +84,19 @@ export function ApprovalDeck({
   }
 
   return (
-    <div data-testid="approval-deck" className="my-1.5 min-w-0">
+    <div
+      ref={deckRef}
+      data-testid="approval-deck"
+      className="my-1.5 min-w-0"
+      onKeyDown={(event) => {
+        const step = deckStep(event)
+        if (step === null) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (step === -1) goPrev()
+        else goNext()
+      }}
+    >
       <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
         <span className="inline-flex items-center rounded-full bg-coral/15 px-2 py-0.5 text-aux font-medium tabular-nums text-coral">
           {t('chat.approvalDeck.counter', {
@@ -77,24 +105,28 @@ export function ApprovalDeck({
           })}
         </span>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={goPrev}
-            disabled={!canPrev}
-            aria-label={t('chat.approvalDeck.prev')}
-            className="grid size-6 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronLeft size={14} strokeWidth={2} />
-          </button>
-          <button
-            type="button"
-            onClick={goNext}
-            disabled={!canNext}
-            aria-label={t('chat.approvalDeck.next')}
-            className="grid size-6 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronRight size={14} strokeWidth={2} />
-          </button>
+          <HoverTip portal text={t('chat.approvalDeck.prev')} shortcut="approvalPrev">
+            <button
+              type="button"
+              onClick={goPrev}
+              disabled={!canPrev}
+              aria-label={t('chat.approvalDeck.prev')}
+              className="grid size-6 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={14} strokeWidth={2} />
+            </button>
+          </HoverTip>
+          <HoverTip portal text={t('chat.approvalDeck.next')} shortcut="approvalNext">
+            <button
+              type="button"
+              onClick={goNext}
+              disabled={!canNext}
+              aria-label={t('chat.approvalDeck.next')}
+              className="grid size-6 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={14} strokeWidth={2} />
+            </button>
+          </HoverTip>
         </div>
       </div>
 

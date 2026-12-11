@@ -175,7 +175,7 @@ describe('DraftComposeCard — update (before → after)', () => {
         : new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
     )
     render(<DraftComposeCard {...updateProps()} />)
-    await waitFor(() => expect(screen.getByText(/找不到这封草稿/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/没有找到这封草稿/)).toBeTruthy())
     expect(screen.getByText('保存修改')).toBeTruthy()
   })
 

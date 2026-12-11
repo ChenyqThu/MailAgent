@@ -997,7 +997,7 @@
       "title": "事项对话",
       "agentName": "事项 Agent",
       "removeContext": "移除上下文",
-      "newSession": "新会话",
+      "newSession": "新对话",
       "injectedContext": "已注入的上下文",
       "contextUnresolved": "这场对话锚在某个事项上，但暂时读不到它的编号，上下文未就绪。为避免在错误的范围里操作，已暂停发送 —— 请稍后重试或从事项页重新打开。",
       "chips": {
@@ -1061,7 +1061,7 @@
       "startFailed": "没能开始跟进",
       "startConflict": "这个事项刚在别处被改过，已载入最新内容。请再试一次。",
       "cancelFailed": "没能取消这次跟进",
-      "runNowChatHint": "在 AI 对话里跟进这件事，过程留在会话记录里",
+      "runNowChatHint": "在 AI 对话里跟进这件事，过程留在对话记录里",
       "runNowPrompt": "帮我跟进这件事（{publicId} · {title}）。先读它当前的状态、开放项、干系人与已关联的邮件/文档，再检索最近有没有新证据；然后告诉我：有什么新进展、卡在哪、下一步该做什么。需要改事项本身（状态、行动项、摘要等）时，先说清楚要改什么再动手，我会在审批卡上确认。",
       "status": {
         "queued": "排队中",
@@ -1270,8 +1270,8 @@
             "desc": "查日程与单个事件详情"
           },
           "session": {
-            "label": "会话历史",
-            "desc": "查它自己过往的跟进会话"
+            "label": "对话历史",
+            "desc": "查它自己过往的跟进对话"
           },
           "kos": {
             "label": "知识库",

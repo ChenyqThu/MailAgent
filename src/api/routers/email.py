@@ -930,6 +930,8 @@ async def _run_flag_service(
     }
     if result.not_found:
         data["not_found"] = result.not_found
+    if result.previous:
+        data["previous"] = result.previous
     return success_payload(
         data,
         request=request,

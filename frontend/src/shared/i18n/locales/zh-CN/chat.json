@@ -1,6 +1,6 @@
 {
   "chat": {
-    "title": "AI 助手",
+    "title": "通用 Agent",
     "tabAI": "AI",
     "tabThread": "线程",
     "tabSync": "同步",
@@ -30,7 +30,7 @@
     "resizePanel": "拖动调整面板宽度",
     "panelError": {
       "title": "AI 对话面板出错了",
-      "hint": "重置面板即可恢复，会话记录不会丢失。",
+      "hint": "重置面板即可恢复，对话记录不会丢失。",
       "reset": "重置面板"
     },
     "popout": {
@@ -76,7 +76,7 @@
       "using": "使用了 {n} 个工具",
       "running": "正在使用工具…",
       "errored": "{n} 个工具 · 有失败",
-      "awaiting": "等待授权"
+      "awaiting": "待批准"
     },
     "toolStep": {
       "request": "请求参数",
@@ -87,19 +87,19 @@
       "statusOk": "已完成",
       "statusError": "已失败",
       "statusDenied": "已拒绝",
-      "statusExpired": "已过期"
+      "statusExpired": "批准已过期"
     },
     "toolTitle": {
       "email_list_filter": "筛选邮件",
       "email_get": "读取邮件",
       "email_body": "读取邮件正文",
-      "email_list_thread": "读取邮件会话",
+      "email_list_thread": "读取往来邮件",
       "email_search_fulltext": "全文搜索邮件",
       "email_search": "搜索邮件",
       "email_search_attachments": "搜索附件",
-      "email_thread_attachments": "列出会话附件",
+      "email_thread_attachments": "列出往来邮件的附件",
       "email_attachment_text": "读取附件内容",
-      "email_flag": "标记旗标",
+      "email_flag": "更新邮件标记",
       "email_archive": "归档邮件",
       "email_pin": "置顶邮件",
       "email_resync": "重新同步邮件",
@@ -135,18 +135,18 @@
       "skill_draft_publish": "发布技能草稿",
       "skill_draft_discard": "丢弃技能草稿",
       "skill_list_installed": "列出已装技能",
-      "chat_session_list": "列出历史会话",
+      "chat_session_list": "列出历史对话",
       "agent_catalog_list": "列出 Agent 目录",
       "agent_catalog_get": "读取 Agent 目录项",
-      "chat_session_search": "搜索历史会话",
-      "chat_session_get": "读取历史会话",
-      "custom_agent_list": "列出 Custom Agent",
-      "custom_agent_get": "读取 Custom Agent",
-      "custom_agent_create": "创建 Custom Agent",
-      "custom_agent_update": "修改 Custom Agent",
-      "custom_agent_delete": "删除 Custom Agent",
-      "custom_agent_run_now": "立即运行 Custom Agent",
-      "custom_agent_call": "调用 Custom Agent",
+      "chat_session_search": "搜索历史对话",
+      "chat_session_get": "读取历史对话",
+      "custom_agent_list": "列出自定义 Agent",
+      "custom_agent_get": "读取自定义 Agent",
+      "custom_agent_create": "创建自定义 Agent",
+      "custom_agent_update": "修改自定义 Agent",
+      "custom_agent_delete": "删除自定义 Agent",
+      "custom_agent_run_now": "立即运行自定义 Agent",
+      "custom_agent_call": "调用自定义 Agent",
       "group_history": "查看群聊记录",
       "group_members": "查看群成员",
       "group_post": "在群里发言",
@@ -236,27 +236,27 @@
       "loadingOlder": "正在加载…"
     },
     "agentCallCard": {
-      "title": "调用 Custom Agent",
-      "approvalTitle": "确认调用 Custom Agent",
+      "title": "调用自定义 Agent",
+      "approvalTitle": "批准调用自定义 Agent",
       "approve": "批准调用",
-      "unknownAgent": "未知 Custom Agent",
+      "unknownAgent": "未知的自定义 Agent",
       "noInstruction": "未提供任务指令。",
       "contextCount": "上下文引用：{count}",
-      "invalid": "无法显示这条 Custom Agent 调用结果。",
+      "invalid": "无法显示这条自定义 Agent 的调用结果。",
       "queuedHint": "正在等待执行槽位。",
-      "runningHint": "Custom Agent 正在处理任务。",
-      "waitingHint": "子会话正在等待确认。请打开子会话，并只在那里审阅和决定。",
+      "runningHint": "自定义 Agent 正在处理任务。",
+      "waitingHint": "它的对话里有操作等你批准。请打开那个对话，在那里查看并决定。",
       "emptyAnswer": "运行已完成，但没有最终答复。",
       "truncated": "当前展示的答复已截断。",
       "duration": "耗时：{seconds} 秒",
       "unknownError": "子运行未提供错误详情。",
-      "openSession": "打开子会话",
+      "openSession": "打开它的对话",
       "cancel": "取消排队",
       "stop": "停止子运行",
       "status": {
         "queued": "排队中",
         "running": "运行中",
-        "waiting_approval": "等待确认",
+        "waiting_approval": "待批准",
         "completed": "已完成",
         "failed": "失败",
         "stopped": "已停止"
@@ -272,17 +272,17 @@
       }
     },
     "customAgentCard": {
-      "titleCreate": "创建 Custom Agent",
-      "titleUpdate": "修改 Custom Agent",
-      "leadCreate": "助手提议创建以下 agent（批准后才会创建）：",
-      "leadUpdate": "助手提议修改 agent {id}（当前值读自服务端，批准后才会生效）：",
+      "titleCreate": "创建自定义 Agent",
+      "titleUpdate": "修改自定义 Agent",
+      "leadCreate": "AI 提议创建下面这个 Agent，你批准后才会创建：",
+      "leadUpdate": "AI 提议修改 Agent {id}，你批准后才会生效（当前值是刚读到的）：",
       "name": "名字",
       "purpose": "用途（引导词）",
       "model": "模型",
       "enabled": "启用",
       "trigger": "触发",
       "triggerCleared": "清除触发（停用）",
-      "capabilities": "能力档",
+      "capabilities": "能力范围",
       "allowedTools": "可用工具",
       "permissions": "所需权限",
       "grantExec": "本机执行",
@@ -305,41 +305,91 @@
         "write": "读 + 新建",
         "update": "读 + 新建 + 修改"
       },
-      "connectorsWarn": "新增外部服务授权（{grants}）：该 agent 后台运行可免审批调用该服务。只读授权覆盖**整个**工作区；新建/修改会真的改动服务端数据。",
-      "execWarn": "开启本机执行：该 agent 后台运行可注册本机执行工具（每次执行仍需命中免审批规则，或由你批准）。",
-      "webOpenWarn": "全开放联网：该 agent 后台可免审批访问任意 URL（含把邮件内容编码进 URL 外发的风险），web_search 也将免审批。",
-      "webGatedNote": "仅允许白名单域名：web_fetch 只有命中你建立的域名规则才免审批；web_search 将免审批放行。",
-      "factsLoading": "正在从服务端读取该 agent 当前配置…",
-      "factsError": "无法读取该 agent 的当前配置（{err}）——权限变更无法核对，不应盲批。",
-      "factsErrorSoft": "无法读取该 agent 的当前配置（{err}），以下仅显示提交的改动。",
+      "connectorsWarn": "新增外部服务授权（{grants}）：这个 Agent 在后台运行时，不用你批准就能调用这些服务。只读授权覆盖整个工作区；新建和修改会真的改动那边的数据。",
+      "execWarn": "开启本机执行：这个 Agent 在后台运行时可以使用本机执行工具。每次执行仍要命中免审批规则，或由你批准。",
+      "webOpenWarn": "全开放联网：这个 Agent 在后台运行时，不用你批准就能访问任意网址、联网搜索。邮件内容有可能被写进网址发到外部。",
+      "webGatedNote": "仅允许白名单域名：打开网页只有命中你添加的域名规则才免审批；联网搜索免审批。",
+      "factsLoading": "正在读取这个 Agent 的当前配置…",
+      "factsError": "没能读取这个 Agent 的当前配置（{err}），无法核对权限改了什么。建议先不要批准。",
+      "factsErrorSoft": "没能读取这个 Agent 的当前配置（{err}），下面只显示提交的改动。",
       "approveCreate": "批准创建",
       "approveUpdate": "批准修改",
       "reject": "拒绝",
       "createdDone": "已创建 {id}。",
       "updatedDone": "已修改 {id}。",
-      "failed": "操作失败，请重试或让助手重新发起。",
+      "failed": "操作失败，请重试或让 AI 重新发起。",
       "grantComputerUse": "桌面与浏览器操控",
       "computerUseOff": "关闭",
-      "computerUseStopBeforeSubmit": "允许并在提交前停靠",
-      "computerUseAllowSubmit": "允许自动执行最终提交",
-      "computerUseWarn": "已为该后台 Agent 开启电脑/浏览器自动化权限：限定域名或应用内将自动执行界面操作；若开启允许自动提交，请在信任的内部系统范围下使用。"
+      "computerUseStopBeforeSubmit": "允许，提交前暂停",
+      "computerUseAllowSubmit": "允许，包括最后的提交",
+      "computerUseWarn": "这个 Agent 在后台运行时，会在限定的网站或应用里自动操作界面。只有在信任的内部系统里才开启自动提交。"
+    },
+    "emailAiPrompt": {
+      "withSubject": "请帮我阅读并总结邮件「{subject}」的重点和需要我决定的事，需要回复的话再起草一封得体的回复建议。",
+      "noSubject": "请帮我阅读并总结这封邮件的重点和需要我决定的事，需要回复的话再起草一封得体的回复建议。"
+    },
+    "approvalField": {
+      "to": "收件人",
+      "cc": "抄送",
+      "bcc": "密送",
+      "subject": "主题",
+      "body": "正文",
+      "content": "内容",
+      "title": "标题",
+      "name": "名称",
+      "skill": "技能",
+      "email": "邮件",
+      "draft": "草稿",
+      "prompt": "要求",
+      "goal": "目标",
+      "query": "搜索词",
+      "url": "网址",
+      "command": "命令",
+      "cwd": "运行位置",
+      "path": "路径",
+      "sourceUrl": "来源网址",
+      "document": "文档",
+      "version": "版本",
+      "agent": "Agent 编号",
+      "enabled": "启用",
+      "reason": "原因",
+      "status": "状态",
+      "priority": "优先级",
+      "dueAt": "截止时间",
+      "allowedApps": "允许的应用",
+      "allowedSites": "允许的网站",
+      "stopBeforeSubmit": "提交前暂停",
+      "detail": "详细说明",
+      "background": "背景",
+      "mode": "方式",
+      "operation": "操作",
+      "matter": "事项编号",
+      "contact": "联系人编号",
+      "manager": "上级的联系人编号",
+      "yes": "是",
+      "no": "否",
+      "empty": "（空）",
+      "inherited": "（没有指定，沿用原邮件或草稿里的）"
     },
     "approvalShell": {
       "phase": {
-        "pending": "待确认",
-        "approving": "审批中",
+        "pending": "待批准",
+        "approving": "处理中",
         "authorized": "执行中",
         "done": "已完成",
         "rejected": "已拒绝",
-        "expired": "已过期",
+        "expired": "批准已过期",
         "error": "失败"
       },
-      "approve": "允许",
+      "announce": "有一项操作等你批准",
+      "approve": "批准",
+      "approveTip": "选中「批准」按钮后按",
       "cancel": "拒绝",
+      "rejectTip": "选中这张卡片后按",
       "details": "查看详情",
       "actionFailed": "操作失败：{error}",
-      "rejectedBanner": "已拒绝，未执行该操作。",
-      "expiredBanner": "审批已过期，请让助手重新发起。",
+      "rejectedBanner": "已拒绝，操作没有执行。",
+      "expiredBanner": "批准已过期，操作没有执行。需要的话让 AI 重新发起。",
       "rejectReasonLabel": "拒绝理由（可选）",
       "rejectReasonPlaceholder": "说明为什么不批准，以及希望改成什么做法",
       "rejectConfirm": "确认拒绝",
@@ -356,17 +406,17 @@
       "toPlaceholder": "多个收件人用逗号分隔",
       "optionalPlaceholder": "可留空",
       "noRecipients": "请至少填写一个收件人",
-      "approve": "允许发送",
+      "approve": "批准并发送",
       "sent": "邮件已发送。",
       "sentArchived": "邮件已发送（已归入已发送）。",
       "sentTo": "收件人：{to}",
-      "error": "发送失败，邮件未发出。请重试或让助手重新发起。",
+      "error": "发送失败，邮件没有发出。请重试或让 AI 重新发起。",
       "summary": "发送给 {to}：{subject}",
       "noSubject": "（无主题）",
-      "externalWarn": "外部 / 个人邮箱收件人：{recipients} —— 请确认。",
+      "externalWarn": "收件人里有外部或个人邮箱：{recipients}。请核对。",
       "sensitiveWarn": "正文含敏感词：{terms} —— 发送前请再核对。",
-      "expired": "审批已过期，请让助手重新发起",
-      "countdown": "审批有效期 {time}"
+      "expired": "批准已过期，邮件没有发出。需要的话让 AI 重新发起。",
+      "countdown": "{time} 后过期"
     },
     "computerUseCard": {
       "title": "操作桌面与浏览器",
@@ -378,36 +428,36 @@
         "browser": "浏览器",
         "desktop": "桌面应用"
       },
-      "allowedApps": "允许应用",
-      "allowedDomains": "允许域名",
-      "unboundedScope": "未限定应用/域名白名单",
-      "stopBeforeSubmit": "提交前停靠",
-      "stopBeforeSubmitOn": "已开启 · 遇到提交 / 发送 / 审批 / 付款按钮前暂停",
-      "stopBeforeSubmitOff": "已关闭 · 允许执行终态提交动作",
+      "allowedApps": "允许的应用",
+      "allowedDomains": "允许的网站",
+      "unboundedScope": "没有限定应用或网站",
+      "stopBeforeSubmit": "提交前暂停",
+      "stopBeforeSubmitOn": "已开启 · 遇到提交、发送、审批、付款按钮前暂停",
+      "stopBeforeSubmitOff": "已关闭 · 可能直接提交、发送或付款",
       "maxSteps": "步数上限",
       "maxStepsValue": "{count} 步",
-      "pixelPrivacyTitle": "画面像素不经文本脱敏",
-      "pixelPrivacyBody": "privacyMaskMiddleware 仅脱敏文本类入参和出参，无法自动遮罩网页或桌面截图中的原始像素；屏幕画面将直接发送给视觉大模型。",
-      "approve": "允许并执行",
+      "pixelPrivacyTitle": "截图不会脱敏",
+      "pixelPrivacyBody": "文字内容会先脱敏，但截图里的画面无法遮挡，会原样发给 AI 模型。",
+      "approve": "批准并执行",
       "error": "操作执行失败",
       "statusLabel": "执行结果",
       "resultStatus": {
-        "awaiting_confirmation": "已停靠 · 等待你的最终确认",
-        "scope_violation": "已熔断 · 检测到越界应用或域名",
+        "awaiting_confirmation": "已暂停 · 等你确认最后一步",
+        "scope_violation": "已中止 · 超出了允许的应用或网站",
         "completed": "已完成"
       },
-      "currentTarget": "停靠位置",
-      "pendingAction": "待确认动作",
+      "currentTarget": "停在哪里",
+      "pendingAction": "等你确认的动作",
       "filledFields": "已填写字段",
-      "alwaysAllowLabel": "记住此域名 / 应用范围，下次免确认自动执行（提交前仍停靠）",
-      "alwaysAllowHint": "仅在当前允许应用/域名且 stop_before_submit 开启时生效，不会放行未审批的终态提交动作。"
+      "alwaysAllowLabel": "记住这些应用和网站，下次直接执行，不再询问（提交前仍会暂停）",
+      "alwaysAllowHint": "只在这些应用或网站、并且开启了「提交前暂停」时生效；最后一步的提交或发送仍会停下来等你批准。"
     },
     "execApprovalCard": {
       "title": {
         "runCommand": "运行本机命令",
         "fileRead": "读取本机文件",
         "fileWrite": "写入本机文件",
-        "fallback": "本机操作确认"
+        "fallback": "执行本机操作"
       },
       "prompt": {
         "runCommand": "将在本机运行以下命令（批准后无沙箱，以你的权限执行）：",
@@ -416,20 +466,20 @@
         "fallback": "将执行本机操作："
       },
       "allowHint": {
-        "runCommand": "总是允许运行这条完全一致的命令（免审批）",
-        "fileRead": "总是允许读取该文件所在目录下的文件（免审批）",
-        "fileWrite": "总是允许写入该文件所在目录下的文件（免审批）",
-        "fallback": "总是允许该操作（免审批）"
+        "runCommand": "以后直接运行这条完全一样的命令（免审批）",
+        "fileRead": "以后直接读取这个文件所在文件夹里的文件（免审批）",
+        "fileWrite": "以后直接写入这个文件所在文件夹里的文件（免审批）",
+        "fallback": "以后直接执行这个操作（免审批）"
       },
       "allowWarn": "仅对你信任的操作勾选：本机执行没有沙箱。",
-      "approve": "允许并运行",
+      "approve": "批准并运行",
       "emptyArgv": "(空)",
       "writeMode": "写入模式：{mode}",
       "exitCode": "退出码 {code}",
       "bytesWritten": "已写入 {bytes} 字节",
       "secretsInjected": "本次运行向命令的环境注入了 {count} 个已存密钥（仅显示名称，密钥值不出本机）：",
       "firstRunRecorded": "已记录首次运行放行：{names}",
-      "error": "操作失败，请重试或让助手重新发起。"
+      "error": "操作失败，请重试或让 AI 重新发起。"
     },
     "systemDocApprovalCard": {
       "doc": {
@@ -438,13 +488,13 @@
         "rules": "RULES（硬约束）",
         "user": "USER（用户偏好）"
       },
-      "title": "改写 Standing Context 文档",
-      "titleHighRisk": "⚠️ 改写身份 / 规则文档",
-      "lead": "Agent 提议改写 {label} 文档",
-      "highRiskWarn": "高危：这会改写你的身份 / 硬约束。安全底线（PRODUCT_SAFETY_FLOOR）结构上不可被弱化，越权措辞会被服务端拒绝。请逐字确认下方内容后再批准。",
-      "lengthNote": "{count} 字符（批准后按此写入；如需改动让 agent 重新提议或到 Settings 编辑）",
+      "title": "改写 AI 的身份文档",
+      "titleHighRisk": "高风险：改写身份或规则文档",
+      "lead": "AI 提议改写 {label} 文档",
+      "highRiskWarn": "高风险：这会改写 AI 的身份设定和硬性约束。内置的安全底线不会被削弱，越权的措辞会被拒绝。请逐字核对下方内容再批准。",
+      "lengthNote": "{count} 字符。批准后按原样写入；想改的话让 AI 重新提议，或到设置里编辑。",
       "done": "已更新 {label} 文档",
-      "error": "更新被拒绝或失败（rules 内容可能触发安全校验，或文档过大）。",
+      "error": "没有更新：内容可能没通过安全检查，或者文档太大。",
       "summary": "改写 {label} 文档"
     },
     "skillInstallCard": {
@@ -455,7 +505,7 @@
       "quarantineNote1": "本步只把包下载到隔离区做校验（hash / 清单 / 声明的密钥），",
       "quarantineNoteEmphasis": "不会安装",
       "quarantineNote2": "。校验结果会在下一步的确认卡上展示，由你再次确认后才真正安装。",
-      "approve": "允许下载",
+      "approve": "批准下载",
       "quarantinedWithFiles": "已入隔离区 {id}（{count} 个文件），等待第二步确认安装。",
       "quarantined": "已入隔离区 {id}，等待第二步确认安装。",
       "verified": "已完成下载校验，等待第二步确认安装。",
@@ -472,11 +522,11 @@
       "packageHash": "sha256 {hash}… · {count} 个文件",
       "moreFiles": "  … 等 {count} 个",
       "secretsDeclared": "声明需要的密钥（安装后在设置里填写，值不会给模型）：",
-      "postInstallNote": "安装后其脚本仍需逐次经你批准才能执行（首次执行必弹确认）。",
-      "approve": "确认安装",
+      "postInstallNote": "安装后，它的脚本每次执行仍要你批准。",
+      "approve": "批准安装",
       "installed": "已安装 {name}。",
       "installExecuted": "安装已执行（{name}）。",
-      "error": "安装失败——常见原因是隔离区内容在预览后发生变化（hash 不符即拒装）。可让助手重新下载后再试。"
+      "error": "安装失败。常见原因是文件在预览之后变过，为安全起见不再安装。可以让 AI 重新下载后再试。"
     },
     "skillPublishCard": {
       "title": "发布技能草稿",
@@ -496,7 +546,7 @@
       "secretsLoading": "（正在取密钥清单…）",
       "secretsNone": "（该技能未存储密钥）",
       "secretsList": "（{names}）",
-      "approve": "确认卸载",
+      "approve": "批准卸载",
       "removedWithSecrets": "已卸载 {name}（含 {count} 个密钥）。",
       "removed": "已卸载 {name}。",
       "notExist": "{name} 本就不存在（无需卸载）。",
@@ -539,16 +589,16 @@
         "label": "将用以下关键词联网搜索（需你批准）："
       },
       "customAgentDelete": {
-        "title": "删除 Custom Agent",
-        "label": "将删除以下 Custom Agent（删除后不可恢复，需你批准）："
+        "title": "删除自定义 Agent",
+        "label": "将删除以下自定义 Agent（删除后不可恢复，需你批准）："
       },
       "customAgentRunNow": {
-        "title": "立即运行 Custom Agent",
-        "label": "将立即运行以下 Custom Agent（需你批准）："
+        "title": "立即运行自定义 Agent",
+        "label": "将立即运行以下自定义 Agent（需你批准）："
       },
       "notionAgentChat": {
         "title": "咨询 Notion Agent",
-        "label": "将向 notion-agent 发送以下请求 —— 它可能修改你的 Notion 工作区，批准后所做改动不可撤销（需你批准）："
+        "label": "将向 Notion Agent 发送以下请求。它可能修改你的 Notion 工作区，批准后改动无法撤销（需你批准）："
       },
       "agentProfileRestore": {
         "title": "回滚身份文档",
@@ -558,12 +608,12 @@
         "title": "更新长期记忆",
         "label": "将用以下全文覆盖 memory.md —— 未包含的旧记忆会丢失（需你批准）："
       },
-      "fallbackTitle": "操作确认",
+      "fallbackTitle": "确认操作",
       "fallbackLabel": "将执行以下操作，需你批准：",
       "noArgs": "(无参数)",
-      "continuation": "续接会话 {id}",
+      "continuation": "接着对话 {id}",
       "restoreTarget": "回滚到版本 {id}",
-      "error": "操作失败，请重试或让助手重新发起。"
+      "error": "操作失败，请重试或让 AI 重新发起。"
     },
     "mcpApprovalCard": {
       "title": "调用外部服务工具",
@@ -572,7 +622,7 @@
       "label": "将调用外部 MCP 服务的以下工具 —— 改动落在外部服务侧，批准后可能无法从这里撤销（需你批准）：",
       "destructiveWarning": "破坏性操作：服务方标记此工具可能覆盖既有数据。",
       "noArgs": "(无参数)",
-      "error": "调用失败，请重试或让助手重新发起。",
+      "error": "调用失败，请重试或让 AI 重新发起。",
       "viaComposio": "经 Composio 云执行（工具参数与返回结果会经过其服务器）"
     },
     "calendarApprovalCard": {
@@ -602,11 +652,12 @@
         "tentative": "暂定",
         "decline": "拒绝"
       },
-      "rsvpWarning": "批准后将向组织者发送一封不可撤回的 iTIP REPLY 回执邮件。",
-      "deleteWarning": "删除不可恢复；周期日程将连同全部重复实例一并删除。",
-      "factsMissing": "在本地日历中找不到该日程（可能已删除或 UID 有误）——以下为助手提交的原始参数。",
-      "factsError": "无法读取该日程的当前信息——以下为助手提交的原始参数，批准后服务端仍会校验。",
-      "error": "操作失败，请重试或让助手重新发起。"
+      "rsvpWarning": "批准后会立即给组织者发出答复邮件，发出后无法撤回。",
+      "deleteWarning": "删除后无法恢复。周期日程的所有场次都会一起删除。",
+      "deleteWarningScoped": "删除后无法恢复，只影响上面写明的范围。",
+      "factsMissing": "本机日历里没有找到这个日程，可能已经删除，也可能是编号有误。下面是 AI 提交的原始参数。",
+      "factsError": "没能读取这个日程的当前信息。下面是 AI 提交的原始参数，批准后执行前仍会再核对。",
+      "error": "操作失败，请重试或让 AI 重新发起。"
     },
     "draftComposeCard": {
       "new": {
@@ -643,21 +694,48 @@
       "folder": "文件夹：{folder}",
       "savedToDrafts": "已存入草稿箱",
       "oldDraftKept": "新草稿已保存，但原草稿删除失败——草稿箱里现在有两份，请手动删掉旧的那份。",
-      "factsMissing": "找不到这封草稿（可能已被删除或发送）——以下为助手提交的原始内容。",
-      "factsError": "无法读取这封草稿的当前内容——以下为助手提交的原始内容，批准后服务端仍会校验。",
-      "error": "草稿操作失败，请重试或让助手重新发起。"
+      "factsMissing": "没有找到这封草稿，可能已经删除或发送。下面是 AI 提交的原始内容。",
+      "factsError": "没能读取这封草稿的当前内容。下面是 AI 提交的原始内容，批准后执行前仍会再核对。",
+      "error": "草稿操作失败，请重试或让 AI 重新发起。"
     },
     "approvalActionCard": {
       "title": {
         "emailFlag": "更新邮件标记",
         "emailArchive": "归档邮件",
-        "emailPin": "置顶/取消置顶",
-        "fallback": "写操作确认"
+        "emailPin": "置顶或取消置顶",
+        "fallback": "确认操作"
       },
-      "summaryFallback": "执行写操作",
-      "emailRef": "邮件 #{id}",
-      "doneWithRef": "{summary}（邮件 #{id}）",
-      "error": "操作失败，请重试或让助手重新发起。"
+      "summary": {
+        "markRead": "标为已读",
+        "markUnread": "标为未读",
+        "flag": "标旗",
+        "unflag": "取消标旗",
+        "setStatus": "把处理状态设为「{status}」",
+        "archive": "归档到「存档」文件夹",
+        "pin": "置顶",
+        "unpin": "取消置顶",
+        "update": "更新邮件标记",
+        "separator": "，"
+      },
+      "status": {
+        "untouched": "未处理",
+        "synced": "已同步",
+        "done": "已完成",
+        "drafted": "草稿已创建",
+        "aiReviewed": "AI 已分析",
+        "replyDrafted": "回复草稿已创建"
+      },
+      "emailRef": "「{subject}」· {sender}",
+      "emailRefNoSender": "「{subject}」",
+      "emailRefFallback": "没能读到这封邮件的标题（编号 {id}）",
+      "emailUnspecified": "没有说明是哪封邮件",
+      "emailLoading": "正在读取邮件标题…",
+      "noSubject": "（无主题）",
+      "openEmail": "打开这封邮件",
+      "undone": "已撤销：{summary}",
+      "undoStale": "这封邮件后来又改过，已保持现状。",
+      "notFound": "没有找到这封邮件，什么都没有改动。",
+      "error": "操作失败，请重试或让 AI 重新发起。"
     },
     "attachment": {
       "add": "添加附件",
@@ -785,9 +863,9 @@
       "label": "授权模式",
       "manual": {
         "title": "手动授权",
-        "desc": "按每个工具的审批档决定弹不弹卡（默认；档位在 Connectors 配置台调整）"
+        "desc": "按每个工具的审批设置决定是否先问你（默认；可在「设置 → 工具与 MCP」里调整）"
       },
-      "settingsLink": "按工具调整审批档…",
+      "settingsLink": "按工具调整审批设置…",
       "bypass": {
         "title": "完全授权",
         "desc": "所有操作直接执行，不再询问"
@@ -795,9 +873,9 @@
       "unknown": {
         "title": "状态未知"
       },
-      "unknownHint": "无法读取当前授权模式（后端暂不可达，聚焦窗口时自动重试）；选择一项可直接设置。",
+      "unknownHint": "没能读取当前的授权模式，回到窗口时会自动重试；也可以直接选一项来设置。",
       "bypassConfirmTitle": "切换到完全授权？",
-      "bypassConfirmBody": "包括真实发信、本地命令执行、技能包安装与日历改动在内的所有操作都将不再弹卡确认，且对之后的所有对话生效。",
+      "bypassConfirmBody": "所有操作都不再先问你，包括真的发出邮件、运行本机命令、安装技能和改动日历，并且对之后的所有对话生效。",
       "confirm": "确认切换",
       "cancel": "取消",
       "switching": "切换中…",
@@ -811,11 +889,12 @@
       "toolCount": "工具 {enabled}/{total}",
       "saved": "已更新「{name}」",
       "savedDetail": "约 30 秒内对 AI 生效",
-      "approvalHint": "只读工具直接调用；写入类工具每次都会弹卡请你确认。",
+      "toggleFailed": "没能切换「{name}」，已保持原来的状态",
+      "approvalHint": "只读工具直接调用；写入类工具每次都会先请你批准。",
       "activeHint": "已启用外部连接",
-      "sessionPause": "本会话暂停",
-      "sessionPaused": "本会话已暂停",
-      "sessionMutedBadge": "本会话暂停 {count} 项",
+      "sessionPause": "在这个对话里暂停",
+      "sessionPaused": "这个对话里已暂停",
+      "sessionMutedBadge": "这个对话里暂停了 {count} 项",
       "sessionReset": "恢复全部"
     },
     "draftReply": {
@@ -881,10 +960,10 @@
     },
     "inspector": {
       "toggle": "工作区",
-      "title": "会话工作区",
+      "title": "对话工作区",
       "close": "收起工作区",
       "filterPlaceholder": "筛选产物、来源或链接…",
-      "empty": "本会话暂无产物、参考资料或链接",
+      "empty": "这个对话还没有产物、参考资料或链接",
       "noMatches": "没有匹配的工作区条目",
       "sections": {
         "artifacts": "产物",
@@ -905,8 +984,8 @@
       },
       "writeCount": "更新 {count} 次",
       "sourcesExplicit": "显式提供 / @引用",
-      "sourcesConsulted": "会话读取 / 检索",
-      "muteForSession": "本会话禁用",
+      "sourcesConsulted": "在这个对话里读取或检索过",
+      "muteForSession": "在这个对话里停用",
       "unmuteForSession": "恢复启用",
       "mutedBadge": "已静音",
       "previewRendered": "预览",
@@ -996,7 +1075,7 @@
       "notStarted": "AI 引擎没有启动，请重启 MailAgent 后再试",
       "retryProbe": "重试连接",
       "readOnlyLegacy": "这段对话来自旧版引擎，只能查看。新建一个对话可以继续和 AI 聊。",
-      "approvalBodyManual": "AI 请求执行 {tool}，需要你批准。",
+      "approvalBodyManual": "AI 想执行「{tool}」，你批准后才会进行。",
       "turnError": "这条回复没有完成",
       "visionHint": "本次对话包含图片附件——如果当前模型不支持图片输入，请换用支持视觉的模型后重试。"
     },

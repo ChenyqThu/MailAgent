@@ -343,8 +343,26 @@ def test_flag_result_envelope_shape(client, svc_spy):
     assert body["data"]["updated_ids"] == [EMAIL_ID]
     # 空 not_found 不出现在 data (历史形状)。
     assert "not_found" not in body["data"]
+    assert "previous" not in body["data"]
     assert body["meta"]["count"] == 1
     assert body["meta"]["not_found_count"] == 0
+
+
+def test_flag_previous_values_reach_the_client(client, svc_spy, monkeypatch):
+    previous = [{"internal_id": EMAIL_ID, "is_read": False, "processing_status": None}]
+    monkeypatch.setattr(
+        _SvcSpy,
+        "set_flags",
+        lambda self, ids, **kw: FlagResult(
+            updated_ids=list(ids), payload={}, outbox_entries=[], not_found=[],
+            previous=previous,
+        ),
+    )
+    r = client.post(
+        f"/api/email/{EMAIL_ID}/flag", json={"isRead": True, "processingStatus": "已完成"}
+    )
+    # 没变的 is_flagged 不能补成 null —— 客户端会当成「有改动前的值」。
+    assert r.json()["data"]["previous"] == previous
 
 
 # ===========================================================================

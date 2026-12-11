@@ -455,8 +455,8 @@ export function ThreadComposer(): React.JSX.Element {
             )}
             <ThreadPrimitive.If running>
               <ComposerPrimitive.Cancel
-                aria-label={t('chat.composer.cancel', { defaultValue: 'Stop' })}
-                title={t('chat.composer.cancel', { defaultValue: 'Stop' })}
+                aria-label={t('chat.composer.stop')}
+                title={t('chat.composer.stop')}
                 className={cn(
                   'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
                   'bg-ink-4 text-ink-fg-1',

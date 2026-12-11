@@ -344,9 +344,10 @@ export function executeNotificationAction(
       }
       void navigate({ to: '/' })
       useAIChatPanel.getState().setMode('sidebar')
-      const subjectHint = action.emailSubject ? `「${action.emailSubject}」` : '这封邮件'
       startChatWithPrompt(
-        `请帮我阅读并总结邮件${subjectHint}的重点与需决策事项，并按需起草一封得体的回复建议。`,
+        action.emailSubject
+          ? i18n.t('chat.emailAiPrompt.withSubject', { subject: action.emailSubject })
+          : i18n.t('chat.emailAiPrompt.noSubject'),
         emailId
       )
       return

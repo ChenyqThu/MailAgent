@@ -997,7 +997,7 @@
       "title": "Matter chat",
       "agentName": "Matter Agent",
       "removeContext": "Remove context",
-      "newSession": "New conversation",
+      "newSession": "New chat",
       "injectedContext": "Injected context",
       "contextUnresolved": "This conversation is anchored to a matter, but its identifier can't be read right now, so the context isn't ready. Sending is paused so nothing runs against the wrong scope — retry shortly or reopen it from the matter page.",
       "chips": {
@@ -1061,7 +1061,7 @@
       "startFailed": "Couldn't start the follow-up",
       "startConflict": "This matter was just changed somewhere else, and its latest content has been loaded. Try again.",
       "cancelFailed": "Couldn't cancel this follow-up",
-      "runNowChatHint": "Follow this Matter up in an AI conversation — the whole exchange stays in the session history",
+      "runNowChatHint": "Follow this Matter up in an AI chat — the whole exchange stays in the chat history",
       "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, open items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
       "status": {
         "queued": "Queued",
@@ -1271,7 +1271,7 @@
           },
           "session": {
             "label": "Chat history",
-            "desc": "read its own past follow-up sessions"
+            "desc": "read its own past follow-up chats"
           },
           "kos": {
             "label": "Knowledge base",

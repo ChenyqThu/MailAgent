@@ -48,7 +48,7 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
     expect(screen.getByText('联网抓取网页')).toBeTruthy()
     expect(screen.getByText('https://example.test/report')).toBeTruthy()
     // real approve + reject buttons (the whole point — the buttonless fallback has neither).
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
   })
 
@@ -68,9 +68,9 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
         {...mockProps({ toolName: 'custom_agent_delete', args: { agent_id: 'dms-approver' } })}
       />
     )
-    expect(screen.getByText('删除 Custom Agent')).toBeTruthy()
+    expect(screen.getByText('删除自定义 Agent')).toBeTruthy()
     expect(screen.getByText('dms-approver')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
   })
 
   test('custom_agent_run_now: shows the agent id + run title', () => {
@@ -79,14 +79,14 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
         {...mockProps({ toolName: 'custom_agent_run_now', args: { agent_id: 'weekly-report' } })}
       />
     )
-    expect(screen.getByText('立即运行 Custom Agent')).toBeTruthy()
+    expect(screen.getByText('立即运行自定义 Agent')).toBeTruthy()
     expect(screen.getByText('weekly-report')).toBeTruthy()
   })
 
   test('missing expected field → graceful JSON degrade (review surface never blank)', () => {
     render(<SimpleApprovalCard {...mockProps({ toolName: 'web_fetch', args: { note: 'oops' } })} />)
     expect(screen.getByText('{"note":"oops"}')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
   })
 
   test('notion_agent_chat: shows the prompt + approve buttons (fresh — no thread_id line)', () => {
@@ -97,12 +97,12 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
     )
     expect(screen.getByText('咨询 Notion Agent')).toBeTruthy()
     expect(screen.getByText('更新本周日程')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
     // no thread_id in args → no continuation line rendered (codex MEDIUM-1).
-    expect(screen.queryByText(/续接会话/)).toBeNull()
+    expect(screen.queryByText(/接着对话/)).toBeNull()
   })
 
-  test('notion_agent_chat (follow-up): renders the 续接会话 <thread_id> line (codex MEDIUM-1)', () => {
+  test('notion_agent_chat (follow-up): renders the 接着对话 <thread_id> line (codex MEDIUM-1)', () => {
     render(
       <SimpleApprovalCard
         {...mockProps({
@@ -113,8 +113,8 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
     )
     expect(screen.getByText('继续')).toBeTruthy()
     // the continuation id is surfaced so the user reviews that this call resumes a prior conversation.
-    expect(screen.getByText('续接会话 thr-abc')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('接着对话 thr-abc')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
   })
 
   // 阶段 0.5-① G9 — the same 1.5.0 deadlock, two tools that were missed at the time: both are
@@ -133,7 +133,7 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
     expect(screen.getByText('rules')).toBeTruthy()
     // BOTH halves of the pinned identity are reviewable — approving must not be a blind rollback.
     expect(screen.getByText('回滚到版本 ab12cd34')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
   })
 
@@ -150,7 +150,7 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
     )
     expect(screen.getByText('更新长期记忆')).toBeTruthy()
     expect(screen.getByText('用户在洛杉矶（PT）。')).toBeTruthy()
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(respond).toHaveBeenCalledWith({ approved: true })
   })
 })
@@ -167,7 +167,7 @@ describe('SimpleApprovalCard — approve / reject wire respondToApproval (通道
         })}
       />
     )
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(respond).toHaveBeenCalledWith({ approved: true })
   })
 
@@ -201,8 +201,8 @@ describe('SimpleApprovalCard — terminal phases', () => {
         })}
       />
     )
-    expect(screen.getByText('已拒绝，未执行该操作。')).toBeTruthy()
-    expect(screen.queryByText('允许')).toBeNull()
+    expect(screen.getByText('已拒绝，操作没有执行。')).toBeTruthy()
+    expect(screen.queryByText('批准')).toBeNull()
   })
 
   test('done (approved, result available) → echoes the pinned value, no buttons', () => {
@@ -218,7 +218,7 @@ describe('SimpleApprovalCard — terminal phases', () => {
       />
     )
     expect(screen.getByText('weekly-report')).toBeTruthy()
-    expect(screen.queryByText('允许')).toBeNull()
+    expect(screen.queryByText('批准')).toBeNull()
     expect(screen.queryByText('拒绝')).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ExecPolicyRule } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { formatDate, formatRelativeTime } from '@shared/format'
 import { deferCommit, setDeferredHidden, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
 import { ignoreNotFound } from '@shared/lib/ipcErrors'
@@ -89,7 +90,7 @@ export function AutomationPolicySection({
   /** 覆写挂载集（父层置 skillsDirty + skillsMode='explicit'）。 */
   onSkillsChange: (next: string[]) => void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
   const derivedMode = deriveHeadlessMode(triggerKind)
@@ -360,6 +361,7 @@ export function AutomationPolicySection({
             <QueryErrorState
               title={t('agents.custom.policy.loadError')}
               error={rulesQ.error}
+              retryLabel={t('common.reload')}
               onRetry={() => void rulesQ.refetch()}
             />
           ) : rulesQ.isLoading ? (
@@ -432,7 +434,14 @@ export function AutomationPolicySection({
                 </div>
                 <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', marginTop: 3 }}>
                   {t('agents.custom.policy.hits', { n: rule.useCount })}
-                  {rule.lastUsedAt ? ` · ${rule.lastUsedAt}` : ''}
+                  {rule.lastUsedAt && (
+                    <span title={formatDate(rule.lastUsedAt, i18n.language)}>
+                      {' · '}
+                      {t('agents.custom.policy.lastUsed', {
+                        time: formatRelativeTime(rule.lastUsedAt, i18n.language)
+                      })}
+                    </span>
+                  )}
                 </div>
                 {dormant && (
                   <div

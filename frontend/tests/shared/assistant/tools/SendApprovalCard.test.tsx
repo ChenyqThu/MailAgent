@@ -68,9 +68,9 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
     )
     expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('报价确认结论')
     expect((screen.getByLabelText('正文') as HTMLTextAreaElement).value).toContain('单价 1280')
-    expect(screen.getByText('允许发送')).toBeTruthy()
+    expect(screen.getByText('批准并发送')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
-    expect(screen.getByText(/审批有效期/)).toBeTruthy()
+    expect(screen.getByText(/后过期/)).toBeTruthy()
   })
 
   test('external / personal recipient → warning shown', () => {
@@ -79,7 +79,7 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
         {...mockProps({ args: { to: ['someone@gmail.com'], subject: 's', body_markdown: 'b' } })}
       />
     )
-    expect(screen.getByText(/外部 \/ 个人邮箱收件人/)).toBeTruthy()
+    expect(screen.getByText(/收件人里有外部或个人邮箱/)).toBeTruthy()
   })
 
   test('sensitive term in the body → warning shown', () => {
@@ -96,7 +96,7 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
   test('approve WITHOUT editing → respondToApproval(true), NO resolve POST', async () => {
     const respondToApproval = vi.fn()
     render(<SendApprovalCard {...mockProps({ respondToApproval })} />)
-    fireEvent.click(screen.getByText('允许发送'))
+    fireEvent.click(screen.getByText('批准并发送'))
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -108,7 +108,7 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
       target: { value: 'manager@example-corp.test' }
     })
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: '最终正文' } })
-    fireEvent.click(screen.getByText('允许发送'))
+    fireEvent.click(screen.getByText('批准并发送'))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -133,7 +133,7 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
     )
     render(<SendApprovalCard {...mockProps({ respondToApproval })} />)
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: 'changed' } })
-    fireEvent.click(screen.getByText('允许发送'))
+    fireEvent.click(screen.getByText('批准并发送'))
     await waitFor(() => expect(screen.getByText(/E_APPROVAL_EXPIRED/)).toBeTruthy())
     expect(respondToApproval).not.toHaveBeenCalled()
   })

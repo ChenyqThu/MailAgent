@@ -113,7 +113,7 @@ describe('ToolGroupCard — RED LINE ①: single tool renders bare', () => {
     )
     await waitFor(() => expect(screen.getByTestId('tool')).toBeTruthy())
     // no group header text, no group button.
-    expect(screen.queryByText(/正在使用工具|使用了|等待授权|有失败/)).toBeNull()
+    expect(screen.queryByText(/正在使用工具|使用了|待批准|有失败/)).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
 })
@@ -166,7 +166,7 @@ describe('ToolGroupCard — RED LINE ②: force-expand, cannot collapse', () => 
         ]}
       />
     )
-    await waitFor(() => expect(screen.getByText('等待授权')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('待批准')).toBeTruthy())
     const button = screen.getByRole('button')
     expect(button.getAttribute('aria-expanded')).toBe('true')
     // clicking must NOT collapse a force-expanded group (the approval card would vanish).

@@ -107,7 +107,7 @@ describe('CustomAgentApprovalCard — create (pending)', () => {
         })}
       />
     )
-    expect(screen.getByText('创建 Custom Agent')).toBeTruthy()
+    expect(screen.getByText('创建自定义 Agent')).toBeTruthy()
     expect(screen.getByText('Webby')).toBeTruthy()
     expect(screen.getByText(/每天抓取网页并总结/)).toBeTruthy()
     expect(screen.getByText('所需权限')).toBeTruthy()
@@ -194,7 +194,7 @@ describe('CustomAgentApprovalCard — update (server-fact before/after diff)', (
         })}
       />
     )
-    await waitFor(() => expect(screen.getByText(/不应盲批/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/建议先不要批准/)).toBeTruthy())
     expect(screen.queryByText('批准修改')).toBeNull()
     expect(screen.getByText('拒绝')).toBeTruthy()
   })
@@ -209,7 +209,7 @@ describe('CustomAgentApprovalCard — update (server-fact before/after diff)', (
         })}
       />
     )
-    await waitFor(() => expect(screen.getByText(/不应盲批/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/建议先不要批准/)).toBeTruthy())
     expect(screen.queryByText('批准修改')).toBeNull()
   })
 
@@ -223,7 +223,7 @@ describe('CustomAgentApprovalCard — update (server-fact before/after diff)', (
         })}
       />
     )
-    await waitFor(() => expect(screen.getByText(/仅显示提交的改动/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/下面只显示提交的改动/)).toBeTruthy())
     expect(screen.getByText('批准修改')).toBeTruthy()
   })
 })
@@ -327,7 +327,7 @@ describe('CustomAgentApprovalCard — grant_connectors axis (PR3)', () => {
         })}
       />
     )
-    await waitFor(() => expect(screen.getByText(/不应盲批/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/建议先不要批准/)).toBeTruthy())
     expect(screen.queryByText('批准修改')).toBeNull()
   })
 })
@@ -350,8 +350,8 @@ describe('CustomAgentApprovalCard — grant_computer_use axis (Wave 6)', () => {
       />
     )
     expect(screen.getByText('桌面与浏览器操控')).toBeTruthy()
-    expect(screen.getByText('允许并在提交前停靠 (dms.company.com)')).toBeTruthy()
-    expect(screen.getByText(/已为该后台 Agent 开启电脑\/浏览器自动化权限/)).toBeTruthy()
+    expect(screen.getByText('允许，提交前暂停 (dms.company.com)')).toBeTruthy()
+    expect(screen.getByText(/在限定的网站或应用里自动操作界面/)).toBeTruthy()
   })
 })
 

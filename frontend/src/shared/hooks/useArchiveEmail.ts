@@ -16,7 +16,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 /** 邮箱名对应的 IMAP 文件夹名。只认得收件箱和同步列表里的自定义文件夹，其余返回 null。 */
-async function imapNameOf(
+export async function imapNameOf(
   mailbox: string | undefined,
   queryClient: QueryClient,
   mailApi: MailApi

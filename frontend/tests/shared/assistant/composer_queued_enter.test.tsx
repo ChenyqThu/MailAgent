@@ -196,7 +196,7 @@ describe('ThreadComposer —— 运行中 Enter / 发送键入队（弹出窗场
       </Harness>
     )
     await typeIntoComposer('点按钮也要能发')
-    expect(screen.getByRole('button', { name: i18n.t('chat.composer.cancel') })).toBeTruthy()
+    expect(screen.getByRole('button', { name: i18n.t('chat.composer.stop') })).toBeTruthy()
     const send = sendButtons()
     expect(send).toHaveLength(1)
 
@@ -216,7 +216,7 @@ describe('ThreadComposer —— 运行中 Enter / 发送键入队（弹出窗场
       </Harness>
     )
     await typeIntoComposer('这条不该进队列')
-    expect(screen.getByRole('button', { name: i18n.t('chat.composer.cancel') })).toBeTruthy()
+    expect(screen.getByRole('button', { name: i18n.t('chat.composer.stop') })).toBeTruthy()
     expect(sendButtons()).toHaveLength(0)
 
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
@@ -259,7 +259,7 @@ describe('ThreadComposer —— 运行中 Enter / 发送键入队（弹出窗场
       </Harness>
     )
     await typeIntoComposer('点键也只进队列')
-    expect(screen.queryByRole('button', { name: i18n.t('chat.composer.cancel') })).toBeNull()
+    expect(screen.queryByRole('button', { name: i18n.t('chat.composer.stop') })).toBeNull()
     const send = sendButtons()
     expect(send).toHaveLength(1)
 

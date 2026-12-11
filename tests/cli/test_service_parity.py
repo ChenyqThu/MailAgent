@@ -229,6 +229,45 @@ def test_set_flags_reflag_normal_status_untouched(cli_env, seeded_db):
     assert _notion_outbox_payloads(seeded_db, 12345) == [{"is_flagged": True}]
 
 
+def test_set_flags_reports_only_changed_fields_before_the_write(cli_env, seeded_db):
+    """撤销靠 ``previous``: 只列真的变了的字段, 本来就是目标值的不能写回成相反值。"""
+    from src.services.mail_write import MailWriteService
+
+    svc = MailWriteService(_service_ctx(seeded_db))
+
+    def write(**fields):
+        return svc.set_flags(
+            [12345], actor=_cli_actor(), allow_concurrent=True, **fields
+        ).previous
+
+    write(is_read=True, is_flagged=False, processing_status="已同步")
+
+    assert write(is_read=True) == []
+    assert write(is_read=True, is_flagged=True) == [
+        {"internal_id": 12345, "is_flagged": False}
+    ]
+    assert write(processing_status="已完成", is_flagged=False) == [
+        {"internal_id": 12345, "is_flagged": True, "processing_status": "已同步"}
+    ]
+    # 置旗复活把已完成改回已同步, 撤销要连它一起还原。
+    assert write(is_flagged=True) == [
+        {"internal_id": 12345, "is_flagged": False, "processing_status": "已完成"}
+    ]
+
+
+def test_set_flags_previous_status_null_is_reported_as_none(cli_env, seeded_db):
+    from src.services.mail_write import MailWriteService
+
+    _set_processing_status(seeded_db, 12345, None)
+    result = MailWriteService(_service_ctx(seeded_db)).set_flags(
+        [12345, 999999],
+        processing_status="已完成",
+        actor=_cli_actor(),
+        allow_concurrent=True,
+    )
+    assert result.previous == [{"internal_id": 12345, "processing_status": None}]
+
+
 def test_set_flags_emits_flag_changed_sse(cli_env, seeded_db, monkeypatch):
     """#4 乐观回显: set_flags 写 SQLite 后立即发 email.flag_changed SSE → useEventBridge
     invalidate ['emails']/['mailboxes']/['email',id] → 所有视图(含智能信箱 [已旗标])从

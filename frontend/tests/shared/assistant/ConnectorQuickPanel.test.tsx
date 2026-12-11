@@ -41,6 +41,8 @@ const { toastSuccess, toastError } = vi.hoisted(() => ({
   toastError: vi.fn()
 }))
 vi.mock('@shared/state/toast', () => ({ toastError, toastSuccess }))
+const { toastFailure } = vi.hoisted(() => ({ toastFailure: vi.fn() }))
+vi.mock('@shared/lib/toastFailure', () => ({ toastFailure }))
 
 // 两处路由 API：ConnectorQuickContent 用 useNavigate（只在二级挂载时调），滑块菜单本体用
 // useRouter({warn:false})（触发器一挂载就在树上，见 ComposerToolsMenu 文件头）。
@@ -314,6 +316,18 @@ describe('ConnectorQuickPanel — 开关写穿', () => {
       )
     )
     expect(tMock).toHaveBeenCalledWith('chat.connectors.saved', { name: 'Notion' })
+  })
+
+  test('切换失败：说明哪一个没切换成，不直接贴后端原文', async () => {
+    connectorApi.setEnabled.mockRejectedValueOnce(new Error('[E_FOO] raw stack'))
+    renderUi()
+    await openPanel()
+
+    fireEvent.click(screen.getByRole('switch', { name: ENABLE_SWITCH }))
+    await waitFor(() => expect(toastFailure).toHaveBeenCalledTimes(1))
+    expect(toastFailure.mock.calls[0][0].title).toBe('chat.connectors.toggleFailed')
+    expect(tMock).toHaveBeenCalledWith('chat.connectors.toggleFailed', { name: 'Notion' })
+    expect(toastError).not.toHaveBeenCalled()
   })
 
   test('已连接行展示工具数（已启用/总数，orphan 不算进已启用）', async () => {

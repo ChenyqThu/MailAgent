@@ -102,9 +102,9 @@ describe('AssistantActionBar — W5 回答完成收束', () => {
   test('回合完成：bar 挂上后翻成可见（不会卡在 opacity-0 / pointer-events-none）', async () => {
     render(<Harness status="ready" messages={[USER, ASSISTANT]} />)
     const copy = await waitFor(() => screen.getByLabelText('复制'))
-    const row = copy.parentElement as HTMLElement
+    const row = copy.closest('[class*="duration-slow"]') as HTMLElement
     // 一次性淡入用的是 slow 档（380ms token），不是裸时长。
-    expect(row.className).toContain('duration-slow')
+    expect(row).toBeTruthy()
     await waitFor(() => expect(row.className).toContain('opacity-100'))
     expect(row.className).not.toContain('pointer-events-none')
   })

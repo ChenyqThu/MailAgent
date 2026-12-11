@@ -366,16 +366,16 @@ const CATALOG = [
   }),
   // ── Approval card ─────────────────────────────────────────────────────
   // Own scope because ↩ means "approve" on a focused card and "send" in the composer.
-  binding({ id: 'approvalApprove', scope: 'approval', spec: 'enter', display: '↩', wired: false }),
+  binding({ id: 'approvalApprove', scope: 'approval', spec: 'enter', display: '↩', wired: true }),
   binding({
     id: 'approvalReject',
     scope: 'approval',
     spec: 'cmd+backspace',
     display: '⌘⌫',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'approvalPrev', scope: 'approval', spec: 'left', display: '←', wired: false }),
-  binding({ id: 'approvalNext', scope: 'approval', spec: 'right', display: '→', wired: false }),
+  binding({ id: 'approvalPrev', scope: 'approval', spec: 'left', display: '←', wired: true }),
+  binding({ id: 'approvalNext', scope: 'approval', spec: 'right', display: '→', wired: true }),
   // ── AI conversation list / group chat list ────────────────────────────
   binding({
     id: 'sessionsNavDown',

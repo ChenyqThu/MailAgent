@@ -74,6 +74,23 @@ describe('email_flag — soft not-found is never reported as success', () => {
     })
   })
 
+  test('values before the write are passed through for the receipt undo, this email only', async () => {
+    const out = (await approveAndRun(
+      flagToolReturning({
+        updated_ids: [9],
+        outbox_entries: [],
+        previous: [
+          { internal_id: 8, is_read: true },
+          { internal_id: 9, is_flagged: false, processing_status: null }
+        ]
+      }),
+      { internal_id: 9, is_read: true, is_flagged: true, processing_status: '已完成' }
+    )) as Record<string, unknown>
+
+    // is_read was already true, so it has no previous value to restore.
+    expect(out.previous).toEqual({ is_flagged: false, processing_status: null })
+  })
+
   test('Python omits not_found when empty → absent key must stay on the success path', async () => {
     // Mirrors src/services/mail_write.py: "not_found 恒为 list; CLI 适配器仅在非空时把它
     //放进 emit 的 data". An explicit empty array must behave exactly like an absent key.

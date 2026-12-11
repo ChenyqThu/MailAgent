@@ -195,6 +195,9 @@ describe('GET /api/ai/approval/pending — L4 批次2 edit/remember facts', () =
     seedStash(stash, 32, { input: { body_markdown: 'model proposal' } })
     const body = (await (await pending(h.port, '?sessionId=32')).json()) as Record<string, unknown>
     expect(body.input).toEqual({ body_markdown: 'EDITED body' })
+    // The preview describes what will run, not what the model first proposed.
+    expect(body.inputPreview).toContain('EDITED body')
+    expect(body.inputPreview).not.toContain('model proposal')
   })
 
   test('no guard hook → the stashed proposal + NO editable fields (honest degradation)', async () => {

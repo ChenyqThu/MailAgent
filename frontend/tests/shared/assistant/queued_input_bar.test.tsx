@@ -138,7 +138,7 @@ describe('QueuedInputBar', () => {
     first.unmount()
 
     renderBar([item()], { approvalPendingExists: true })
-    expect(await screen.findByText('Will send after you allow or deny')).toBeTruthy()
+    expect(await screen.findByText('Will send after you approve or reject')).toBeTruthy()
     cleanup()
 
     renderBar([item({ status: 'claimed' })])

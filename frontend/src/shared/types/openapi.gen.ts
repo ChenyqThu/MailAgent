@@ -6835,6 +6835,7 @@ export interface FlagResult {
   payload: FlagPayload
   outbox_entries: FlagOutboxEntry[]
   not_found?: number[] | null
+  previous?: FlagPrevious[] | null
   [k: string]: unknown
 }
 /**
@@ -6844,6 +6845,16 @@ export interface FlagOutboxEntry {
   internal_id: number
   mailapp_outbox_id?: number | null
   notion_outbox_id: number
+  [k: string]: unknown
+}
+/**
+ * 撤销要写回的值: 只含这次写入真的改变了的字段。
+ */
+export interface FlagPrevious {
+  internal_id: number
+  is_read?: boolean | null
+  is_flagged?: boolean | null
+  processing_status?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeUnionLibraryFileItemDtoLibraryFilePurgeOrTrashData {

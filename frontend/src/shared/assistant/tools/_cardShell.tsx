@@ -29,6 +29,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
@@ -39,6 +40,7 @@ import {
   normalizeApprovalReason,
   type CardPhase
 } from './_cardShell.lib'
+import { useApprovalCard, useApproveGuard } from './approvalKeyboard'
 
 /** The pill phase = the derived CardPhase, plus `approving` — a UI-only state that exists while a
  *  decision is in flight (the approve/reject handler's promise has not settled: an edit-tier
@@ -99,15 +101,27 @@ export function CardFrame({
   const [deciding, setDeciding] = useState(false)
   const pill = PHASE_PILL[phase === 'pending' && deciding ? 'approving' : phase]
   const ctx = useMemo<CardShellCtx>(() => ({ phase, setDeciding }), [phase])
+  const titleId = useId()
+  const { cardProps, statusRef } = useApprovalCard(
+    phase === 'pending' ? 'card' : null,
+    t('chat.approvalShell.announce')
+  )
   // 主题 v3 C8/批 4: 卡片档圆角 rounded-xl(12) → token 化 --r-card
   return (
     <CardShellContext.Provider value={ctx}>
-      <div className="my-1.5 min-w-0 overflow-hidden rounded-[var(--r-card)] border border-ink-border-soft bg-ink-1">
+      <div
+        {...cardProps}
+        aria-labelledby={phase === 'pending' ? titleId : undefined}
+        className="my-1.5 min-w-0 overflow-hidden rounded-[var(--r-card)] border border-ink-border-soft bg-ink-1"
+      >
+        <span ref={statusRef} role="status" className="sr-only" />
         <div className="flex items-center gap-2 border-b border-ink-border-soft px-3 py-2">
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-ink-3 text-coral">
             {icon}
           </span>
-          <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">{title}</span>
+          <span id={titleId} className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
+            {title}
+          </span>
           <span
             className={cn('shrink-0 rounded-full px-2 py-0.5 text-meta font-medium', pill.klass)}
           >
@@ -297,6 +311,7 @@ export function ApprovalActions({
     }
   }
   const visible = (shell?.phase ?? 'pending') === 'pending'
+  const { guardProps, isDeliberateClick } = useApproveGuard(visible)
   return (
     <AnimatePresence initial={false}>
       {visible ? (
@@ -357,54 +372,62 @@ export function ApprovalActions({
                 「取消 / Cancelled」is upstream's word for the OTHER terminal state
                 (`resolution ∈ {cancelled, expired}` = nobody ever decided), so spending it here
                 left the same event named two different things on two surfaces. */}
-            <motion.button
-              type="button"
-              onClick={() => {
-                // rejectReason hosts: the FIRST click only opens the box — the decision is the
-                // confirm click below it, so a mis-click can't deny without a second, deliberate one.
-                if (rejectReason && !reasonOpen) {
-                  setReasonOpen(true)
-                  return
-                }
-                void runAction(() =>
-                  onReject(rejectReason ? normalizeApprovalReason(reasonText) : undefined)
-                )
-              }}
-              disabled={busy || disabled}
-              whileTap={anim.whileTap}
-              transition={SPRING_PRESS}
-              className={cn(
-                // leading-none: text-aux 的 20px 行高在 28px 按钮里因 CJK half-leading 视觉偏高，
-                // 去掉行高让 flex 居中的是字形本身（两个按钮一致）。
-                'inline-flex h-7 items-center justify-center gap-1 rounded-md px-2.5 text-aux leading-none',
-                'border border-ink-border-soft bg-ink-2 text-ink-fg',
-                'transition-colors duration-fast hover:bg-ink-3 disabled:opacity-40'
-              )}
-            >
-              <X size={12} strokeWidth={2.5} />
-              {rejectReason && reasonOpen
-                ? t('chat.approvalShell.rejectConfirm')
-                : t('chat.approvalShell.cancel')}
-            </motion.button>
-            <motion.button
-              type="button"
-              onClick={() => void runAction(onApprove)}
-              disabled={busy || disabled}
-              whileTap={anim.whileTap}
-              transition={SPRING_PRESS}
-              className={cn(
-                'inline-flex h-7 items-center justify-center gap-1 rounded-md px-3 text-aux font-medium leading-none',
-                'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
-                'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
-              )}
-            >
-              {busy ? (
-                <Loader2 size={12} strokeWidth={2.5} className="animate-spin" />
-              ) : (
-                <Check size={12} strokeWidth={2.5} />
-              )}
-              {approveLabel ?? t('chat.approvalShell.approve')}
-            </motion.button>
+            <HoverTip portal text={t('chat.approvalShell.rejectTip')} shortcut="approvalReject">
+              <motion.button
+                type="button"
+                onClick={() => {
+                  // rejectReason hosts: the FIRST click only opens the box — the decision is the
+                  // confirm click below it, so a mis-click can't deny without a second, deliberate one.
+                  if (rejectReason && !reasonOpen) {
+                    setReasonOpen(true)
+                    return
+                  }
+                  void runAction(() =>
+                    onReject(rejectReason ? normalizeApprovalReason(reasonText) : undefined)
+                  )
+                }}
+                disabled={busy || disabled}
+                data-approval-reject
+                whileTap={anim.whileTap}
+                transition={SPRING_PRESS}
+                className={cn(
+                  // leading-none: text-aux 的 20px 行高在 28px 按钮里因 CJK half-leading 视觉偏高，
+                  // 去掉行高让 flex 居中的是字形本身（两个按钮一致）。
+                  'inline-flex h-7 items-center justify-center gap-1 rounded-md px-2.5 text-aux leading-none',
+                  'border border-ink-border-soft bg-ink-2 text-ink-fg',
+                  'transition-colors duration-fast hover:bg-ink-3 disabled:opacity-40'
+                )}
+              >
+                <X size={12} strokeWidth={2.5} />
+                {rejectReason && reasonOpen
+                  ? t('chat.approvalShell.rejectConfirm')
+                  : t('chat.approvalShell.cancel')}
+              </motion.button>
+            </HoverTip>
+            <HoverTip portal text={t('chat.approvalShell.approveTip')} shortcut="approvalApprove">
+              <motion.button
+                type="button"
+                {...guardProps}
+                onClick={(event) => {
+                  if (isDeliberateClick(event)) void runAction(onApprove)
+                }}
+                disabled={busy || disabled}
+                whileTap={anim.whileTap}
+                transition={SPRING_PRESS}
+                className={cn(
+                  'inline-flex h-7 items-center justify-center gap-1 rounded-md px-3 text-aux font-medium leading-none',
+                  'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
+                  'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
+                )}
+              >
+                {busy ? (
+                  <Loader2 size={12} strokeWidth={2.5} className="animate-spin" />
+                ) : (
+                  <Check size={12} strokeWidth={2.5} />
+                )}
+                {approveLabel ?? t('chat.approvalShell.approve')}
+              </motion.button>
+            </HoverTip>
           </div>
         </motion.div>
       ) : null}

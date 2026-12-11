@@ -168,6 +168,12 @@ describe('开关和读取', () => {
     expect(ruleSwitch().getAttribute('aria-checked')).toBe('true')
   })
 
+  test('最近一次使用写成读得懂的时间', async () => {
+    server = [{ ...server[0], lastUsedAt: new Date(Date.now() - 2 * 3600_000).toISOString() }]
+    await open()
+    expect(screen.getByText(/最近一次 2小时前/)).toBeTruthy()
+  })
+
   test('规则读取失败不说成「还没有免审批规则」', async () => {
     chat.listPolicyRules.mockRejectedValue(new Error('boom'))
     render(
@@ -185,10 +191,12 @@ describe('开关和读取', () => {
         />
       </QueryClientProvider>
     )
-    expect(await screen.findByText('没能读取规则')).toBeTruthy()
+    expect(
+      await screen.findByText('没能读取免审批规则，暂时无法确认有没有规则在生效。')
+    ).toBeTruthy()
     expect(screen.queryByText('还没有免审批规则。')).toBeNull()
     chat.listPolicyRules.mockImplementation(async () => server)
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText('email_flag')).toBeTruthy()
   })
 })

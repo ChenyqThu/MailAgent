@@ -61,7 +61,7 @@ describe('doc labels ↔ updateSystemMdSchema', () => {
   // map entry (raw 'soul' renders) and a missing translation (the i18n key path renders).
   test.each([...ENUM_DOCS])('%s renders a localized label, never the raw doc name', (doc) => {
     render(<SystemDocApprovalCard {...mockProps({ args: { doc_name: doc, content: 'body' } })} />)
-    expect(screen.getByText(`Agent 提议改写 ${zhDocs[doc]} 文档`)).toBeTruthy()
+    expect(screen.getByText(`AI 提议改写 ${zhDocs[doc]} 文档`)).toBeTruthy()
     expect(screen.queryByText(new RegExp(`改写 ${doc} 文档`))).toBeNull()
   })
 
@@ -81,7 +81,7 @@ describe('doc labels ↔ updateSystemMdSchema', () => {
 describe('SystemDocApprovalCard — pending (approval-requested)', () => {
   test('offers real approve + reject buttons (not the buttonless trace-card spinner)', () => {
     render(<SystemDocApprovalCard {...mockProps({})} />)
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
   })
 
@@ -89,15 +89,15 @@ describe('SystemDocApprovalCard — pending (approval-requested)', () => {
     render(
       <SystemDocApprovalCard {...mockProps({ args: { doc_name: 'rules', content: 'body' } })} />
     )
-    expect(screen.getByText('⚠️ 改写身份 / 规则文档')).toBeTruthy()
-    expect(screen.getByText(/PRODUCT_SAFETY_FLOOR/)).toBeTruthy()
+    expect(screen.getByText('高风险：改写身份或规则文档')).toBeTruthy()
+    expect(screen.getByText(/内置的安全底线/)).toBeTruthy()
     cleanup()
 
     render(
       <SystemDocApprovalCard {...mockProps({ args: { doc_name: 'user', content: 'body' } })} />
     )
-    expect(screen.getByText('改写 Standing Context 文档')).toBeTruthy()
-    expect(screen.queryByText(/PRODUCT_SAFETY_FLOOR/)).toBeNull()
+    expect(screen.getByText('改写 AI 的身份文档')).toBeTruthy()
+    expect(screen.queryByText(/内置的安全底线/)).toBeNull()
   })
 
   test('shows the FULL proposed content (M4b HIGH-2: the review surface is never truncated)', () => {
@@ -110,7 +110,7 @@ describe('SystemDocApprovalCard — pending (approval-requested)', () => {
     expect(container.textContent).toContain('LAST-LINE')
     expect(
       screen.getByText(
-        `${[...content].length} 字符（批准后按此写入；如需改动让 agent 重新提议或到 Settings 编辑）`
+        `${[...content].length} 字符。批准后按原样写入；想改的话让 AI 重新提议，或到设置里编辑。`
       )
     ).toBeTruthy()
   })
@@ -121,7 +121,7 @@ describe('SystemDocApprovalCard — pending (approval-requested)', () => {
     )
     // Unreachable in production (zod rejects it upstream); asserted so the fallback stays a
     // plain echo rather than leaking an i18n key path like chat.systemDocApprovalCard.doc.memory.
-    expect(screen.getByText('Agent 提议改写 memory 文档')).toBeTruthy()
+    expect(screen.getByText('AI 提议改写 memory 文档')).toBeTruthy()
   })
 })
 
@@ -129,7 +129,7 @@ describe('SystemDocApprovalCard — approve / reject wire respondToApproval', ()
   test('approve → respondToApproval({ approved: true })', () => {
     const respond = vi.fn()
     render(<SystemDocApprovalCard {...mockProps({ respondToApproval: respond })} />)
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(respond).toHaveBeenCalledWith({ approved: true })
   })
 
@@ -156,6 +156,6 @@ describe('SystemDocApprovalCard — terminal phases', () => {
       />
     )
     expect(screen.getByText('已更新 AGENT（操作笔记） 文档')).toBeTruthy()
-    expect(screen.queryByText('允许')).toBeNull()
+    expect(screen.queryByText('批准')).toBeNull()
   })
 })

@@ -63,7 +63,7 @@ describe('CustomAgentCallCard — six states', () => {
   test.each([
     ['queued', '排队中'],
     ['running', '运行中'],
-    ['waiting_approval', '等待确认'],
+    ['waiting_approval', '待批准'],
     ['completed', '已完成'],
     ['failed', '失败'],
     ['stopped', '已停止']
@@ -87,7 +87,7 @@ describe('CustomAgentCallCard — six states', () => {
 
   test('waiting approval only routes to the child session and has no approval actions', () => {
     render(<CustomAgentCallCard {...props(result('waiting_approval'))} />)
-    expect(screen.getByText('打开子会话')).toBeTruthy()
+    expect(screen.getByText('打开它的对话')).toBeTruthy()
     expect(screen.queryByText('批准调用')).toBeNull()
     expect(screen.queryByText('取消')).toBeNull()
   })

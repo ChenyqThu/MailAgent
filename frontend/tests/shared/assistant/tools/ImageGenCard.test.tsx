@@ -195,7 +195,7 @@ describe('ImageGenCard — pending (owner tier = ask)', () => {
     )
     expect(screen.getByText('将把以下描述发给图像模型生成图片（需你批准）：')).toBeTruthy()
     expect(screen.getByText('一只在海边的柴犬')).toBeTruthy()
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(respondToApproval).toHaveBeenCalledWith({ approved: true })
   })
 })

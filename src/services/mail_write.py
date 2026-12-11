@@ -80,6 +80,10 @@ class FlagResult:
     docs/cli-schema/email-flag.schema.json (additionalProperties:false) 钉死, 且
     「请求的 id ↔ 完整 mutation」的对应关系不该被级联稀释。前端不读它 (级联结果经
     SSE 批量事件回来), 它是服务层/测试侧的可观测出口。
+
+    ``previous`` 是撤销要写回的值: 每封只列**这次真的变了**的字段及其改动前的值
+    (含「置旗复活已完成」联动改掉的 processing_status), 一个字段都没变的邮件不出现。
+    CLI 不输出它 (schema 同上), HTTP 仅在非空时放进 data。
     """
 
     updated_ids: list[int]
@@ -87,6 +91,7 @@ class FlagResult:
     outbox_entries: list[dict[str, Any]]
     not_found: list[int]
     cascade_ids: list[int] = field(default_factory=list)
+    previous: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -796,14 +801,15 @@ class MailWriteService:
         # 否则留下 is_flagged=1 ∧ '已完成' 的设计外组合 (badge / 旗标列表按
         # is_flagged 裸查会多计, 行渲染又被 isDone 压制 → 数字对不上)。调用方
         # 显式传 processing_status 时尊重其值, 不做联动。
+        statuses = sync_store.get_processing_statuses(list(internal_ids))
         revive_ids: set[int] = set()
         if is_flagged and processing_status is None:
-            statuses = sync_store.get_processing_statuses(list(internal_ids))
             revive_ids = {i for i, s in statuses.items() if s == "已完成"}
 
         updated: list[int] = []
         outbox_entries: list[dict[str, Any]] = []
         not_found: list[int] = []
+        previous: list[dict[str, Any]] = []
         # 级联展开的锚点: 只收 primary 里真存在的行的 thread_id (None/空不展开)。
         cascade_thread_ids: list[str] = []
         for iid in internal_ids:
@@ -840,6 +846,15 @@ class MailWriteService:
             oid_mailapp = enq.mailapp_outbox_id
             oid_notion = enq.notion_outbox_id
             updated.append(iid)
+            before: dict[str, Any] = {}
+            if bool(meta.is_read) != new_read:
+                before["is_read"] = bool(meta.is_read)
+            if bool(meta.is_flagged) != new_flagged:
+                before["is_flagged"] = bool(meta.is_flagged)
+            if local_status is not None and statuses.get(iid) != local_status:
+                before["processing_status"] = statuses.get(iid)
+            if before:
+                previous.append({"internal_id": iid, **before})
             # #4 乐观回显: 立即发 SSE → useEventBridge invalidate ['emails']/['mailboxes']/
             # ['email',id] → 所有视图(含智能信箱 [已旗标])从已同步写入的 SQLite 秒刷新,
             # 不必等 outbox.done(fanout 派发 davmail/Notion 完成, 可能几秒~几十秒)。
@@ -913,6 +928,7 @@ class MailWriteService:
             outbox_entries=outbox_entries,
             not_found=not_found,
             cascade_ids=cascade_ids,
+            previous=previous,
         )
 
     # ------------------------------------------------------------

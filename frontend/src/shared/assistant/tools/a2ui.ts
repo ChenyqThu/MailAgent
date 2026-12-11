@@ -441,9 +441,10 @@ export interface CustomAgentApprovalCardProps {
 export interface CalendarApprovalCardProps {
   kind: 'reschedule' | 'rsvp' | 'delete'
   eventId: string
-  /** reschedule only. */
-  scope?: 'series' | 'occurrence' | 'future'
+  /** What a recurring event's write covers, resolved with the same defaults the tool's run uses. */
+  scope: 'series' | 'occurrence' | 'future'
   recurrenceId?: string | null
+  /** reschedule only. */
   newStart?: string | null
   newEnd?: string | null
   timezone?: string | null
@@ -544,6 +545,42 @@ function summarizeAction(toolName: string, args: Record<string, unknown>): strin
     default:
       return '执行写操作'
   }
+}
+
+export interface EmailActionPart {
+  kind:
+    | 'markRead'
+    | 'markUnread'
+    | 'flag'
+    | 'unflag'
+    | 'setStatus'
+    | 'archive'
+    | 'pin'
+    | 'unpin'
+    | 'update'
+  /** setStatus only: the raw processing-status value. */
+  status?: string
+}
+
+/** What an email flag / archive / pin call will do, for surfaces to word in the UI language.
+ *  `summarizeAction` above stays Chinese because its text also goes to the audit log. */
+export function describeEmailAction(
+  toolName: string,
+  args: Record<string, unknown>
+): EmailActionPart[] {
+  if (toolName === 'email_archive') return [{ kind: 'archive' }]
+  if (toolName === 'email_pin') return [{ kind: args.pinned === false ? 'unpin' : 'pin' }]
+  const parts: EmailActionPart[] = []
+  if (typeof args.is_read === 'boolean') {
+    parts.push({ kind: args.is_read ? 'markRead' : 'markUnread' })
+  }
+  if (typeof args.is_flagged === 'boolean') {
+    parts.push({ kind: args.is_flagged ? 'flag' : 'unflag' })
+  }
+  if (typeof args.processing_status === 'string' && args.processing_status) {
+    parts.push({ kind: 'setStatus', status: args.processing_status })
+  }
+  return parts.length > 0 ? parts : [{ kind: 'update' }]
 }
 
 /**
@@ -910,14 +947,21 @@ export function buildToolA2UIPayload(
         : toolName === 'calendar_event_delete'
           ? ('delete' as const)
           : ('reschedule' as const)
+    const recurrenceId = asStr(args.recurrence_id) ?? null
+    // rsvp without a scope answers the one occurrence it names; the other two default to the series.
+    const scope = asStr(args.scope) ?? (kind === 'rsvp' && recurrenceId ? 'this' : 'series')
     const props: CalendarApprovalCardProps = {
       kind,
-      eventId: asStr(args.event_id) ?? ''
+      eventId: asStr(args.event_id) ?? '',
+      scope:
+        scope === 'this' || scope === 'occurrence'
+          ? 'occurrence'
+          : scope === 'future'
+            ? 'future'
+            : 'series',
+      recurrenceId
     }
     if (kind === 'reschedule') {
-      const scope = asStr(args.scope)
-      props.scope = scope === 'occurrence' || scope === 'future' ? scope : ('series' as const)
-      props.recurrenceId = asStr(args.recurrence_id) ?? null
       props.newStart = asStr(args.new_start) ?? null
       props.newEnd = asStr(args.new_end) ?? null
       props.timezone = asStr(args.timezone) ?? null

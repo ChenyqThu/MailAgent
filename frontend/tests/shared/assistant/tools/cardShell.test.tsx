@@ -180,11 +180,11 @@ describe('A3 — status pill', () => {
   // The 6 phases deriveCardPhase can produce. `approving` is the 7th and has its own test below
   // (it is a UI-only state — no tool-part signal carries it).
   const CASES: Array<[CardPhase, string]> = [
-    ['pending', '待确认'],
+    ['pending', '待批准'],
     ['authorized', '执行中'],
     ['done', '已完成'],
     ['rejected', '已拒绝'],
-    ['expired', '已过期'],
+    ['expired', '批准已过期'],
     ['error', '失败']
   ]
   test.each(CASES)('phase %s → pill "%s"', (phase, label) => {
@@ -209,10 +209,10 @@ describe('A3 — status pill', () => {
         <ApprovalActions onApprove={onApprove} onReject={vi.fn()} />
       </CardFrame>
     )
-    expect(screen.getByText('待确认')).toBeTruthy()
-    fireEvent.click(screen.getByText('允许'))
-    await waitFor(() => expect(screen.getByText('审批中')).toBeTruthy())
-    expect(screen.queryByText('待确认')).toBeNull()
+    expect(screen.getByText('待批准')).toBeTruthy()
+    fireEvent.click(screen.getByText('批准'))
+    await waitFor(() => expect(screen.getByText('处理中')).toBeTruthy())
+    expect(screen.queryByText('待批准')).toBeNull()
     await act(async () => {
       release?.()
     })
@@ -225,10 +225,10 @@ describe('A3 — status pill', () => {
         <ApprovalActions onApprove={onApprove} onReject={vi.fn()} />
       </CardFrame>
     )
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     await waitFor(() => expect(screen.getByText(/操作失败/)).toBeTruthy())
-    expect(screen.getByText('待确认')).toBeTruthy()
-    expect(screen.queryByText('审批中')).toBeNull()
+    expect(screen.getByText('待批准')).toBeTruthy()
+    expect(screen.queryByText('处理中')).toBeNull()
   })
 
   test('the in-flight flag can never leak into a terminal phase', () => {
@@ -247,10 +247,10 @@ describe('A3 — status pill', () => {
       )
     }
     render(<Harness />)
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     fireEvent.click(screen.getByText('advance'))
     expect(screen.getByText('已完成')).toBeTruthy()
-    expect(screen.queryByText('审批中')).toBeNull()
+    expect(screen.queryByText('处理中')).toBeNull()
   })
 })
 
@@ -342,9 +342,9 @@ describe('A5 — action row exit + press feedback', () => {
   test('the row leaves when the frame phase leaves pending (hosted outside the branches)', async () => {
     stubToolsFetch()
     const { rerender } = render(<McpApprovalCard {...mcpProps({})} />)
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
     rerender(<McpApprovalCard {...mcpRejected()} />)
-    await waitFor(() => expect(screen.queryByText('允许')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('批准')).toBeNull())
     expect(screen.queryByText('拒绝')).toBeNull()
   })
 
@@ -352,7 +352,7 @@ describe('A5 — action row exit + press feedback', () => {
     stubToolsFetch()
     const respond = vi.fn()
     render(<McpApprovalCard {...mcpProps({ respondToApproval: respond })} />)
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(respond).toHaveBeenCalledWith({ approved: true })
     cleanup()
     // McpApprovalCard opts into rejectReason (L4 批次2): the first click only opens the box, the
@@ -439,7 +439,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
     )
     fireEvent.click(screen.getByText('拒绝'))
     fireEvent.change(screen.getByLabelText('拒绝理由（可选）'), { target: { value: 'x' } })
-    fireEvent.click(screen.getByText('允许'))
+    fireEvent.click(screen.getByText('批准'))
     expect(onApprove).toHaveBeenCalled()
     expect(onReject).not.toHaveBeenCalled()
   })

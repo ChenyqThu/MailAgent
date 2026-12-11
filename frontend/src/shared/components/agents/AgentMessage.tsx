@@ -28,6 +28,7 @@ import { getAssistantPartComponents } from '@shared/assistant/tools/registerTool
 import { AssistantParts } from '@shared/assistant/components/AssistantParts'
 import { AssistantActionBar, UserActionBar } from '@shared/assistant/components/action-bar'
 import { FollowupSuggestions } from '@shared/assistant/components/FollowupSuggestions'
+import { useChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 
 // SystemMessage reuses the shared renderer; EditComposer is demo-fidelity in-place (defined below).
 export { SystemMessage } from '@shared/assistant/components/message'
@@ -124,10 +125,17 @@ export function AgentAssistantMessage(): React.JSX.Element {
  *  适配器（与 shared EditComposer 同一条链路），仅布局换成原位 demo 形态。 */
 export function EditComposer(): React.JSX.Element {
   const { t } = useTranslation()
+  const sendDisabled = useChatComposerControls()?.sendDisabled === true
   return (
     <MessagePrimitive.Root className="mx-auto flex w-full max-w-[var(--thread-max-width)] flex-col px-2">
-      <ComposerPrimitive.Root className="ml-auto flex w-full max-w-[85%] flex-col rounded-2xl border border-[var(--hairline)] bg-ink-2 shadow-[0_4px_16px_-8px_rgba(0,0,0,0.18),0_1px_2px_rgba(0,0,0,0.06)]">
+      <ComposerPrimitive.Root
+        onSubmit={(e) => {
+          if (sendDisabled) e.preventDefault()
+        }}
+        className="ml-auto flex w-full max-w-[85%] flex-col rounded-2xl border border-[var(--hairline)] bg-ink-2 shadow-[0_4px_16px_-8px_rgba(0,0,0,0.18),0_1px_2px_rgba(0,0,0,0.06)]"
+      >
         <ComposerPrimitive.Input
+          submitMode={sendDisabled ? 'none' : 'enter'}
           autoFocus
           className="scrollbar-thin max-h-40 min-h-14 w-full resize-none bg-transparent px-4 pb-1 pt-3 text-body leading-relaxed text-ink-fg outline-none"
         />
@@ -135,7 +143,10 @@ export function EditComposer(): React.JSX.Element {
           <ComposerPrimitive.Cancel className="h-8 rounded-full px-3.5 text-meta font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3">
             {t('chat.composer.cancel', { defaultValue: 'Cancel' })}
           </ComposerPrimitive.Cancel>
-          <ComposerPrimitive.Send className="h-8 rounded-full bg-[rgb(var(--c-accent))] px-3.5 text-meta font-medium text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40">
+          <ComposerPrimitive.Send
+            disabled={sendDisabled}
+            className="h-8 rounded-full bg-[rgb(var(--c-accent))] px-3.5 text-meta font-medium text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
+          >
             {t('chat.message.update', { defaultValue: 'Update' })}
           </ComposerPrimitive.Send>
         </div>

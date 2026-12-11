@@ -512,7 +512,7 @@ describe('GroupChatWorkspace — 建群对话框（一次填齐）', () => {
     fireEvent.click(await screen.findByText('新建群聊'))
     // 名字来自 assistant identity（既不是保留 id `main`，也不是 chat.title 那个缺省）。
     await waitFor(() => expect(screen.getByText('小欧')).toBeTruthy())
-    expect(screen.queryByText('AI 助手')).toBeNull()
+    expect(screen.queryByText('通用 Agent')).toBeNull()
     // 头像探针钉住「这一行确实是保留 id 那条」——名字对但 id 错会让建群 payload 静默写错。
     expect(container.ownerDocument.querySelector('[data-avatar="main"][title="小欧"]')).toBeTruthy()
 

@@ -1,6 +1,6 @@
 {
   "chat": {
-    "title": "AI Assistant",
+    "title": "General Agent",
     "tabAI": "AI",
     "tabThread": "Thread",
     "tabSync": "Sync",
@@ -86,8 +86,8 @@
       "statusRunning": "Running",
       "statusOk": "Done",
       "statusError": "Failed",
-      "statusDenied": "Denied",
-      "statusExpired": "Expired"
+      "statusDenied": "Rejected",
+      "statusExpired": "Approval expired"
     },
     "toolTitle": {
       "email_list_filter": "Filter mailbox",
@@ -99,7 +99,7 @@
       "email_search_attachments": "Search attachments",
       "email_thread_attachments": "List thread attachments",
       "email_attachment_text": "Read attachment text",
-      "email_flag": "Flag email",
+      "email_flag": "Update email flag",
       "email_archive": "Archive email",
       "email_pin": "Pin email",
       "email_resync": "Resync email",
@@ -140,13 +140,13 @@
       "agent_catalog_get": "Get agent catalog entry",
       "chat_session_search": "Search past chats",
       "chat_session_get": "Read past chat",
-      "custom_agent_list": "List custom agents",
-      "custom_agent_get": "Read custom agent",
-      "custom_agent_create": "Create custom agent",
-      "custom_agent_update": "Update custom agent",
-      "custom_agent_delete": "Delete custom agent",
-      "custom_agent_run_now": "Run custom agent now",
-      "custom_agent_call": "Call custom agent",
+      "custom_agent_list": "List Custom Agents",
+      "custom_agent_get": "Read Custom Agent",
+      "custom_agent_create": "Create Custom Agent",
+      "custom_agent_update": "Update Custom Agent",
+      "custom_agent_delete": "Delete Custom Agent",
+      "custom_agent_run_now": "Run Custom Agent now",
+      "custom_agent_call": "Call Custom Agent",
       "group_history": "Read group chat",
       "group_members": "List group members",
       "group_post": "Post to group",
@@ -236,27 +236,27 @@
       "loadingOlder": "Loading…"
     },
     "agentCallCard": {
-      "title": "Custom agent call",
-      "approvalTitle": "Approve custom agent call",
+      "title": "Custom Agent call",
+      "approvalTitle": "Approve Custom Agent call",
       "approve": "Approve call",
-      "unknownAgent": "Unknown custom agent",
+      "unknownAgent": "Unknown Custom Agent",
       "noInstruction": "No instruction provided.",
       "contextCount": "Context references: {count}",
-      "invalid": "This custom agent result could not be displayed.",
+      "invalid": "This Custom Agent result couldn't be displayed.",
       "queuedHint": "Waiting for an execution slot.",
-      "runningHint": "The custom agent is working.",
-      "waitingHint": "The child session is waiting for confirmation. Open it to review and decide there.",
+      "runningHint": "The Custom Agent is working.",
+      "waitingHint": "An action in its chat is waiting for your approval. Open that chat to review and decide there.",
       "emptyAnswer": "The run completed without a final answer.",
       "truncated": "The displayed answer was truncated.",
       "duration": "Duration: {seconds}s",
       "unknownError": "The child run did not provide an error message.",
-      "openSession": "Open child session",
+      "openSession": "Open its chat",
       "cancel": "Cancel queued run",
       "stop": "Stop child run",
       "status": {
         "queued": "Queued",
         "running": "Running",
-        "waiting_approval": "Waiting for confirmation",
+        "waiting_approval": "Awaiting approval",
         "completed": "Completed",
         "failed": "Failed",
         "stopped": "Stopped"
@@ -272,17 +272,17 @@
       }
     },
     "customAgentCard": {
-      "titleCreate": "Create custom agent",
-      "titleUpdate": "Update custom agent",
-      "leadCreate": "The assistant proposes creating this agent (nothing is created until you approve):",
-      "leadUpdate": "The assistant proposes changes to agent {id} (current values are read from the server; applied only after approval):",
+      "titleCreate": "Create Custom Agent",
+      "titleUpdate": "Update Custom Agent",
+      "leadCreate": "The AI proposes creating this Agent. Nothing is created until you approve:",
+      "leadUpdate": "The AI proposes changes to Agent {id}. They apply only after you approve (current values were just read):",
       "name": "Name",
       "purpose": "Purpose (steering prompt)",
       "model": "Model",
       "enabled": "Enabled",
       "trigger": "Trigger",
       "triggerCleared": "Clear trigger (disable)",
-      "capabilities": "Capability tiers",
+      "capabilities": "What it can do",
       "allowedTools": "Allowed tools",
       "permissions": "Requested permissions",
       "grantExec": "Local execution",
@@ -305,44 +305,94 @@
         "write": "read + create",
         "update": "read + create + modify"
       },
-      "connectorsWarn": "New external-service access ({grants}): this agent's background runs can call the connected service without an approval card. Read access covers the WHOLE workspace; write/modify changes data on the service side.",
-      "execWarn": "Local execution on: this agent's background runs can register local exec tools (each execution still needs a matching auto-approve rule or your approval).",
-      "webOpenWarn": "Open web access: this agent's background runs can fetch ANY URL without approval (including the risk of exfiltrating email content encoded into URLs); web_search is also approval-free.",
-      "webGatedNote": "Allowlisted domains only: web_fetch skips approval only on domains you allowlisted; web_search runs approval-free.",
-      "factsLoading": "Reading this agent's current configuration from the server…",
-      "factsError": "Cannot read this agent's current configuration ({err}) — the permission change cannot be verified, do not approve blindly.",
-      "factsErrorSoft": "Cannot read this agent's current configuration ({err}); only the submitted changes are shown below.",
+      "connectorsWarn": "New external-service access ({grants}): when this Agent runs in the background, it can call these services without your approval. Read access covers the whole workspace; create and edit change real data there.",
+      "execWarn": "Local execution on: when this Agent runs in the background, it can use tools that run on this computer. Each run still needs a matching approval-free rule or your approval.",
+      "webOpenWarn": "Open web access: when this Agent runs in the background, it can open any URL and search the web without your approval. Email content could end up in a URL sent outside.",
+      "webGatedNote": "Allowlisted domains only: opening a page skips approval only when it matches a domain rule you added. Web search skips approval.",
+      "factsLoading": "Reading this Agent's current configuration…",
+      "factsError": "Couldn't read this Agent's current configuration ({err}), so there's no way to check which permissions change. It's safer not to approve yet.",
+      "factsErrorSoft": "Couldn't read this Agent's current configuration ({err}). Only the submitted changes are shown below.",
       "approveCreate": "Approve creation",
       "approveUpdate": "Approve changes",
       "reject": "Reject",
       "createdDone": "Created {id}.",
       "updatedDone": "Updated {id}.",
-      "failed": "The operation failed — retry or ask the assistant to start over.",
+      "failed": "The action failed. Retry, or ask the AI to start over.",
       "grantComputerUse": "Computer & browser automation",
       "computerUseOff": "Off",
-      "computerUseStopBeforeSubmit": "Allowed (stop before submit)",
-      "computerUseAllowSubmit": "Allowed (allow submit)",
-      "computerUseWarn": "Computer/browser automation granted for background runs within the listed domains/apps. Enable allow-submit only for trusted internal workflows."
+      "computerUseStopBeforeSubmit": "Allowed, pauses before submit",
+      "computerUseAllowSubmit": "Allowed, including the final submit",
+      "computerUseWarn": "When this Agent runs in the background, it operates the listed sites and apps on its own. Turn on automatic submit only for internal systems you trust."
+    },
+    "emailAiPrompt": {
+      "withSubject": "Read the email \"{subject}\" and summarize its key points and what I need to decide. If it needs a reply, draft one.",
+      "noSubject": "Read this email and summarize its key points and what I need to decide. If it needs a reply, draft one."
+    },
+    "approvalField": {
+      "to": "To",
+      "cc": "Cc",
+      "bcc": "Bcc",
+      "subject": "Subject",
+      "body": "Body",
+      "content": "Content",
+      "title": "Title",
+      "name": "Name",
+      "skill": "Skill",
+      "email": "Email",
+      "draft": "Draft",
+      "prompt": "Request",
+      "goal": "Goal",
+      "query": "Search terms",
+      "url": "URL",
+      "command": "Command",
+      "cwd": "Runs in",
+      "path": "Path",
+      "sourceUrl": "Source URL",
+      "document": "Document",
+      "version": "Version",
+      "agent": "Agent ID",
+      "enabled": "Enabled",
+      "reason": "Reason",
+      "status": "Status",
+      "priority": "Priority",
+      "dueAt": "Due",
+      "allowedApps": "Allowed apps",
+      "allowedSites": "Allowed sites",
+      "stopBeforeSubmit": "Pause before submit",
+      "detail": "Details",
+      "background": "Background",
+      "mode": "Mode",
+      "operation": "Operation",
+      "matter": "Matter ID",
+      "contact": "Contact ID",
+      "manager": "Manager's contact ID",
+      "yes": "Yes",
+      "no": "No",
+      "empty": "(empty)",
+      "inherited": "(not specified; kept from the original email or draft)"
     },
     "approvalShell": {
       "phase": {
-        "pending": "Pending",
-        "approving": "Approving",
+        "pending": "Awaiting approval",
+        "approving": "Processing",
         "authorized": "Running",
         "done": "Done",
-        "rejected": "Denied",
-        "expired": "Expired",
+        "rejected": "Rejected",
+        "expired": "Approval expired",
         "error": "Failed"
       },
-      "approve": "Allow",
-      "cancel": "Deny",
+      "announce": "An action is waiting for your approval",
+      "approve": "Approve",
+      "approveTip": "Select the Approve button, then press",
+      "cancel": "Reject",
+      "rejectTip": "Select this card, then press",
       "details": "View details",
       "actionFailed": "Action failed: {error}",
-      "rejectedBanner": "Denied — the operation was not performed.",
-      "expiredBanner": "The approval expired — ask the assistant to start over.",
-      "rejectReasonLabel": "Reason for denial (optional)",
+      "rejectedBanner": "Rejected. Nothing was run.",
+      "expiredBanner": "The approval expired and nothing was run. Ask the AI to start over if you still need it.",
+      "rejectReasonLabel": "Reason for rejecting (optional)",
       "rejectReasonPlaceholder": "Say why, and what you want done instead",
-      "rejectConfirm": "Confirm denial",
+      "rejectConfirm": "Confirm rejection",
       "rejectBack": "Back"
     },
     "sendApprovalCard": {
@@ -356,17 +406,17 @@
       "toPlaceholder": "Separate multiple recipients with commas",
       "optionalPlaceholder": "Optional",
       "noRecipients": "Enter at least one recipient",
-      "approve": "Allow send",
+      "approve": "Approve & send",
       "sent": "Email sent.",
       "sentArchived": "Email sent (saved to Sent).",
       "sentTo": "To: {to}",
-      "error": "Send failed — the email was not sent. Retry or ask the assistant to start over.",
+      "error": "Send failed. The email was not sent. Retry, or ask the AI to start over.",
       "summary": "Send to {to}: {subject}",
       "noSubject": "(no subject)",
-      "externalWarn": "External / personal-email recipients: {recipients} — please confirm.",
+      "externalWarn": "Some recipients are external or personal addresses: {recipients}. Please check.",
       "sensitiveWarn": "Body contains sensitive terms: {terms} — double-check before sending.",
-      "expired": "Approval expired — ask the assistant to start over",
-      "countdown": "Approval valid for {time}"
+      "expired": "The approval expired and the email was not sent. Ask the AI to start over if you still need it.",
+      "countdown": "Expires in {time}"
     },
     "computerUseCard": {
       "title": "Operate desktop & browser",
@@ -379,35 +429,35 @@
         "desktop": "Desktop apps"
       },
       "allowedApps": "Allowed apps",
-      "allowedDomains": "Allowed domains",
-      "unboundedScope": "No explicit allowlist specified",
-      "stopBeforeSubmit": "Stop before submit",
-      "stopBeforeSubmitOn": "Enabled · Pauses before submit, send, approve, or payment",
-      "stopBeforeSubmitOff": "Disabled · May trigger terminal submit actions",
+      "allowedDomains": "Allowed sites",
+      "unboundedScope": "Not limited to any app or site",
+      "stopBeforeSubmit": "Pause before submit",
+      "stopBeforeSubmitOn": "On · Pauses before submit, send, approve, or pay buttons",
+      "stopBeforeSubmitOff": "Off · May submit, send, or pay on its own",
       "maxSteps": "Step limit",
       "maxStepsValue": "{count} steps",
-      "pixelPrivacyTitle": "Screenshots bypass text privacy masking",
-      "pixelPrivacyBody": "privacyMaskMiddleware only redacts text parameters and outputs — it cannot blur or mask pixels in browser or desktop screenshots sent directly to your vision LLM.",
+      "pixelPrivacyTitle": "Screenshots aren't redacted",
+      "pixelPrivacyBody": "Text is redacted first, but screenshots can't be masked and are sent to the AI model as-is.",
       "approve": "Approve & run",
       "error": "Computer-use execution failed",
       "statusLabel": "Run outcome",
       "resultStatus": {
-        "awaiting_confirmation": "Paused · Awaiting your confirmation",
-        "scope_violation": "Halted · Out-of-scope app or domain detected",
+        "awaiting_confirmation": "Paused · Waiting for you to confirm the last step",
+        "scope_violation": "Stopped · Went outside the allowed apps or sites",
         "completed": "Completed"
       },
-      "currentTarget": "Current target",
-      "pendingAction": "Pending action",
+      "currentTarget": "Stopped at",
+      "pendingAction": "Action to confirm",
       "filledFields": "Filled fields",
-      "alwaysAllowLabel": "Remember this app/domain scope for future runs (stops before submit)",
-      "alwaysAllowHint": "Applies only to exact matching apps/domains with stop_before_submit enabled; final submit/send actions still pause."
+      "alwaysAllowLabel": "Remember these apps and sites and run without asking next time (still pauses before submit)",
+      "alwaysAllowHint": "Applies only to these apps or sites, and only while “Pause before submit” is on. The final submit or send still waits for your approval."
     },
     "execApprovalCard": {
       "title": {
         "runCommand": "Run local command",
         "fileRead": "Read local file",
         "fileWrite": "Write local file",
-        "fallback": "Confirm local operation"
+        "fallback": "Run a local action"
       },
       "prompt": {
         "runCommand": "The following command will run on this machine (no sandbox once approved; runs with your privileges):",
@@ -416,20 +466,20 @@
         "fallback": "A local operation will be performed:"
       },
       "allowHint": {
-        "runCommand": "Always allow running this exact command (skip approval)",
-        "fileRead": "Always allow reading files in this file's directory (skip approval)",
-        "fileWrite": "Always allow writing files in this file's directory (skip approval)",
-        "fallback": "Always allow this operation (skip approval)"
+        "runCommand": "Run this exact command without asking from now on (approval-free)",
+        "fileRead": "Read files in this file's folder without asking from now on (approval-free)",
+        "fileWrite": "Write files in this file's folder without asking from now on (approval-free)",
+        "fallback": "Run this action without asking from now on (approval-free)"
       },
       "allowWarn": "Only tick this for operations you trust: local execution has no sandbox.",
-      "approve": "Allow and run",
+      "approve": "Approve & run",
       "emptyArgv": "(empty)",
       "writeMode": "Write mode: {mode}",
       "exitCode": "Exit code {code}",
       "bytesWritten": "Wrote {bytes, plural, one {# byte} other {# bytes}}",
       "secretsInjected": "This run injected {count, plural, one {# stored secret} other {# stored secrets}} into the command's environment (names only — values never leave this machine):",
       "firstRunRecorded": "Recorded first-run approval for: {names}",
-      "error": "The operation failed — retry or ask the assistant to start over."
+      "error": "The action failed. Retry, or ask the AI to start over."
     },
     "systemDocApprovalCard": {
       "doc": {
@@ -438,13 +488,13 @@
         "rules": "RULES (hard constraints)",
         "user": "USER (user preferences)"
       },
-      "title": "Edit Standing Context document",
-      "titleHighRisk": "⚠️ Rewrite identity / rules document",
-      "lead": "The agent proposes editing the {label} document",
-      "highRiskWarn": "High risk: this rewrites your identity / hard constraints. The safety floor (PRODUCT_SAFETY_FLOOR) cannot be structurally weakened, and privilege-escalating wording is rejected server-side. Review the content below word for word before approving.",
-      "lengthNote": "{count} characters (written as shown once approved; to change it, ask the agent to re-propose or edit it in Settings)",
+      "title": "Edit the AI's profile document",
+      "titleHighRisk": "High risk: rewrite the identity or rules document",
+      "lead": "The AI proposes editing the {label} document",
+      "highRiskWarn": "High risk: this rewrites the AI's identity and hard rules. The built-in safety floor can't be weakened, and wording that grants extra powers is rejected. Read the text below carefully before approving.",
+      "lengthNote": "{count} characters. Written exactly as shown once you approve. To change it, ask the AI to propose again or edit it in Settings.",
       "done": "Updated the {label} document",
-      "error": "The update was rejected or failed (the rules content may have triggered the safety check, or the document is too large).",
+      "error": "Not updated: the text may have failed the safety check, or the document is too large.",
       "summary": "Edit the {label} document"
     },
     "skillInstallCard": {
@@ -455,7 +505,7 @@
       "quarantineNote1": "This step only downloads the package to quarantine for verification (hash / manifest / declared secrets); it is",
       "quarantineNoteEmphasis": " NOT installed",
       "quarantineNote2": ". The verification results are shown on the next confirmation card, and it is installed only after you confirm again.",
-      "approve": "Allow download",
+      "approve": "Approve download",
       "quarantinedWithFiles": "Moved to quarantine {id} ({count, plural, one {# file} other {# files}}), awaiting step-two install confirmation.",
       "quarantined": "Moved to quarantine {id}, awaiting step-two install confirmation.",
       "verified": "Download verified, awaiting step-two install confirmation.",
@@ -472,11 +522,11 @@
       "packageHash": "sha256 {hash}… · {count, plural, one {# file} other {# files}}",
       "moreFiles": "  … and {count} total",
       "secretsDeclared": "Declared required secrets (fill them in Settings after install; values are never given to the model):",
-      "postInstallNote": "After install, its scripts still need your approval each time they run (the first run always prompts for confirmation).",
-      "approve": "Confirm install",
+      "postInstallNote": "After install, its scripts still need your approval every time they run.",
+      "approve": "Approve install",
       "installed": "Installed {name}.",
       "installExecuted": "Install executed ({name}).",
-      "error": "Install failed — commonly because the quarantine contents changed after preview (a hash mismatch refuses the install). Ask the assistant to re-download and try again."
+      "error": "Install failed, usually because the files changed after the preview; for safety they aren't installed. Ask the AI to download it again and retry."
     },
     "skillPublishCard": {
       "title": "Publish skill draft",
@@ -496,7 +546,7 @@
       "secretsLoading": "(fetching secret list…)",
       "secretsNone": "(this skill has no stored secrets)",
       "secretsList": "({names})",
-      "approve": "Confirm uninstall",
+      "approve": "Approve uninstall",
       "removedWithSecrets": "Uninstalled {name} ({count, plural, one {# secret} other {# secrets}}).",
       "removed": "Uninstalled {name}.",
       "notExist": "{name} did not exist (nothing to uninstall).",
@@ -539,16 +589,16 @@
         "label": "The following query will be searched on the web (needs your approval):"
       },
       "customAgentDelete": {
-        "title": "Delete custom agent",
-        "label": "The following custom agent will be deleted (irreversible; needs your approval):"
+        "title": "Delete Custom Agent",
+        "label": "The following Custom Agent will be deleted (irreversible; needs your approval):"
       },
       "customAgentRunNow": {
-        "title": "Run custom agent now",
-        "label": "The following custom agent will be run now (needs your approval):"
+        "title": "Run Custom Agent now",
+        "label": "The following Custom Agent will be run now (needs your approval):"
       },
       "notionAgentChat": {
         "title": "Ask the Notion agent",
-        "label": "The following request will be sent to the notion-agent — it may edit your Notion workspace, and once approved the change can't be undone (needs your approval):"
+        "label": "The following request will be sent to the Notion agent. It may edit your Notion workspace, and the change can't be undone once approved (needs your approval):"
       },
       "agentProfileRestore": {
         "title": "Restore profile document",
@@ -558,12 +608,12 @@
         "title": "Update long-term memory",
         "label": "The following full text will REPLACE memory.md — anything not included is lost (needs your approval):"
       },
-      "fallbackTitle": "Confirm operation",
+      "fallbackTitle": "Confirm action",
       "fallbackLabel": "The following operation will run — needs your approval:",
       "noArgs": "(no arguments)",
-      "continuation": "Continuing conversation {id}",
+      "continuation": "Continues chat {id}",
       "restoreTarget": "Restoring to version {id}",
-      "error": "The operation failed — retry or ask the assistant to start over."
+      "error": "The action failed. Retry, or ask the AI to start over."
     },
     "mcpApprovalCard": {
       "title": "Call external service tool",
@@ -572,7 +622,7 @@
       "label": "The following external MCP service tool will be called — changes land on the external service and may not be undoable from here (needs your approval):",
       "destructiveWarning": "Destructive operation: the server marks this tool as possibly overwriting existing data.",
       "noArgs": "(no arguments)",
-      "error": "The call failed — retry or ask the assistant to start over.",
+      "error": "The call failed. Retry, or ask the AI to start over.",
       "viaComposio": "Executes in the Composio cloud (arguments and results pass through their servers)"
     },
     "calendarApprovalCard": {
@@ -602,11 +652,12 @@
         "tentative": "Tentative",
         "decline": "Decline"
       },
-      "rsvpWarning": "Approving sends an IRREVOCABLE iTIP REPLY email to the organizer.",
-      "deleteWarning": "Deletion cannot be undone; a recurring event is removed with ALL its occurrences.",
-      "factsMissing": "This event was not found in the local calendar (deleted or wrong UID) — showing the assistant's raw proposal below.",
-      "factsError": "Could not load the event's current details — showing the assistant's raw proposal; the server still validates on approval.",
-      "error": "The operation failed — retry or ask the assistant to start over."
+      "rsvpWarning": "Approving immediately emails your response to the organizer. This can't be undone.",
+      "deleteWarning": "Deletion can't be undone. A recurring event is removed with all its occurrences.",
+      "deleteWarningScoped": "Deletion can't be undone. Only the scope shown above is affected.",
+      "factsMissing": "This event wasn't found in the local calendar. It may have been deleted, or the ID is wrong. Below are the raw parameters the AI submitted.",
+      "factsError": "Couldn't read this event's current details. Below are the raw parameters the AI submitted; they're checked again before running.",
+      "error": "The action failed. Retry, or ask the AI to start over."
     },
     "draftComposeCard": {
       "new": {
@@ -643,21 +694,48 @@
       "folder": "Folder: {folder}",
       "savedToDrafts": "Saved to Drafts",
       "oldDraftKept": "The updated draft was saved, but deleting the old one failed — BOTH are now in Drafts; delete the stale one manually.",
-      "factsMissing": "That draft was not found (already deleted or sent) — showing the assistant's raw proposal below.",
-      "factsError": "Could not load the draft's current content — showing the assistant's raw proposal; the server still validates on approval.",
-      "error": "The draft operation failed — retry or ask the assistant to start over."
+      "factsMissing": "This draft wasn't found. It may have been deleted or sent. Below is the raw content the AI submitted.",
+      "factsError": "Couldn't read this draft's current content. Below is the raw content the AI submitted; it's checked again before running.",
+      "error": "The draft action failed. Retry, or ask the AI to start over."
     },
     "approvalActionCard": {
       "title": {
         "emailFlag": "Update email flag",
         "emailArchive": "Archive email",
-        "emailPin": "Pin / unpin",
-        "fallback": "Confirm write operation"
+        "emailPin": "Pin or unpin",
+        "fallback": "Confirm action"
       },
-      "summaryFallback": "Perform write operation",
-      "emailRef": "Email #{id}",
-      "doneWithRef": "{summary} (email #{id})",
-      "error": "The operation failed — retry or ask the assistant to start over."
+      "summary": {
+        "markRead": "Mark as read",
+        "markUnread": "Mark as unread",
+        "flag": "Flag",
+        "unflag": "Unflag",
+        "setStatus": "Set status to “{status}”",
+        "archive": "Move to the Archive folder",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "update": "Update email flags",
+        "separator": ", "
+      },
+      "status": {
+        "untouched": "Not handled",
+        "synced": "Synced",
+        "done": "Done",
+        "drafted": "Draft created",
+        "aiReviewed": "AI reviewed",
+        "replyDrafted": "Reply draft created"
+      },
+      "emailRef": "“{subject}” · {sender}",
+      "emailRefNoSender": "“{subject}”",
+      "emailRefFallback": "Couldn't read this email's subject (ID {id})",
+      "emailUnspecified": "No email was specified",
+      "emailLoading": "Loading the email subject…",
+      "noSubject": "(No subject)",
+      "openEmail": "Open this email",
+      "undone": "Undone: {summary}",
+      "undoStale": "This email was changed again afterwards, so it was left as it is.",
+      "notFound": "This email wasn't found. Nothing was changed.",
+      "error": "The action failed. Retry, or ask the AI to start over."
     },
     "attachment": {
       "add": "Attach a file",
@@ -764,7 +842,7 @@
     },
     "queuedInput": {
       "queued": "Will send after the current task finishes",
-      "afterApproval": "Will send after you allow or deny",
+      "afterApproval": "Will send after you approve or reject",
       "claimed": "Sending…",
       "restored": "The last run stopped. This message hasn't been sent.",
       "edit": "Edit queued message",
@@ -785,9 +863,9 @@
       "label": "Permission mode",
       "manual": {
         "title": "Manual",
-        "desc": "Per-tool approval tiers decide what asks (default; adjust in the Connectors console)"
+        "desc": "Each tool's approval setting decides what asks you first (default; change it in Settings → Tools & MCP)"
       },
-      "settingsLink": "Adjust per-tool approval tiers…",
+      "settingsLink": "Adjust approval settings per tool…",
       "bypass": {
         "title": "Bypass permissions",
         "desc": "Everything runs without asking"
@@ -795,9 +873,9 @@
       "unknown": {
         "title": "Mode unknown"
       },
-      "unknownHint": "Can't read the current permission mode (backend unreachable; retries when the window is focused). Pick a mode to set it directly.",
+      "unknownHint": "Couldn't read the current permission mode. It retries when you return to the window, or pick a mode to set it directly.",
       "bypassConfirmTitle": "Switch to bypass permissions?",
-      "bypassConfirmBody": "All actions — including real email sends, local command execution, skill installs and calendar changes — will run without a confirmation card, and this applies to all future conversations.",
+      "bypassConfirmBody": "Nothing asks you first anymore, including really sending email, running local commands, installing skills, and changing your calendar. This applies to all future chats.",
       "confirm": "Switch",
       "cancel": "Cancel",
       "switching": "Switching…",
@@ -811,11 +889,12 @@
       "toolCount": "{enabled}/{total} tools",
       "saved": "Updated \"{name}\"",
       "savedDetail": "Takes effect for the AI within ~30s",
+      "toggleFailed": "Couldn't switch {name}. It stays as it was.",
       "approvalHint": "Read tools run directly; write tools ask for your approval every time.",
       "activeHint": "Connectors active",
-      "sessionPause": "Pause for session",
-      "sessionPaused": "Paused for session",
-      "sessionMutedBadge": "{count} paused in session",
+      "sessionPause": "Pause in this chat",
+      "sessionPaused": "Paused in this chat",
+      "sessionMutedBadge": "{count} paused in this chat",
       "sessionReset": "Restore all"
     },
     "draftReply": {
@@ -881,10 +960,10 @@
     },
     "inspector": {
       "toggle": "Workspace",
-      "title": "Session Workspace",
+      "title": "Chat workspace",
       "close": "Close workspace",
       "filterPlaceholder": "Filter artifacts, sources, links…",
-      "empty": "No artifacts, sources, or links in this session yet",
+      "empty": "No artifacts, sources, or links in this chat yet",
       "noMatches": "No matching workspace items",
       "sections": {
         "artifacts": "Artifacts",
@@ -905,9 +984,9 @@
       },
       "writeCount": "Updated {count}×",
       "sourcesExplicit": "Attached / @mentioned",
-      "sourcesConsulted": "Consulted in session",
-      "muteForSession": "Mute in session",
-      "unmuteForSession": "Unmute",
+      "sourcesConsulted": "Read or searched in this chat",
+      "muteForSession": "Turn off in this chat",
+      "unmuteForSession": "Turn back on",
       "mutedBadge": "Muted",
       "previewRendered": "Preview",
       "previewSource": "Source",
@@ -996,7 +1075,7 @@
       "notStarted": "The AI engine didn't start. Restart MailAgent, then try again",
       "retryProbe": "Retry connection",
       "readOnlyLegacy": "This chat ran on the old engine and is read-only. Start a new chat to keep talking with the AI.",
-      "approvalBodyManual": "The assistant wants to run {tool} — your approval is required.",
+      "approvalBodyManual": "The AI wants to “{tool}”. It runs only after you approve.",
       "turnError": "This reply didn't finish",
       "visionHint": "This conversation carries image attachments — if the current model does not support image input, switch to a vision-capable model and retry."
     },

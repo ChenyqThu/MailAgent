@@ -56,6 +56,8 @@ interface EventFacts {
   organizer: string | null
   is_all_day: boolean
   calendar_name: string | null
+  /** Known to happen only once, so there is no series for the scope to talk about. */
+  isSingle: boolean
 }
 
 async function fetchEventFacts(eventId: string): Promise<EventFacts | null> {
@@ -75,7 +77,8 @@ async function fetchEventFacts(eventId: string): Promise<EventFacts | null> {
     dtend_iso: s(d.dtend_iso),
     organizer: s(d.organizer),
     is_all_day: d.is_all_day === true || d.is_all_day === 1,
-    calendar_name: s(d.calendar_name)
+    calendar_name: s(d.calendar_name),
+    isSingle: d.rrule === '' && !(Array.isArray(d.rdates) && d.rdates.length > 0)
   }
 }
 
@@ -83,6 +86,8 @@ async function fetchEventFacts(eventId: string): Promise<EventFacts | null> {
  *  may propose 'YYYY-MM-DDTHH:mm' + timezone, which is already the user-facing wall time). */
 function fmtTime(value: string | null | undefined, timezone?: string | null): string | null {
   if (value == null || value.length === 0) return null
+  // 全天日程只有日期，按时区换算会变成前一天。
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
   try {
@@ -102,7 +107,11 @@ function fmtTime(value: string | null | undefined, timezone?: string | null): st
 
 function propsOf(toolName: string, args: unknown, result: unknown): CalendarApprovalCardProps {
   const payload = buildToolA2UIPayload(toolName, { args, result })
-  return (payload?.props ?? { kind: 'delete', eventId: '' }) as unknown as CalendarApprovalCardProps
+  return (payload?.props ?? {
+    kind: 'delete',
+    eventId: '',
+    scope: 'series'
+  }) as unknown as CalendarApprovalCardProps
 }
 
 function iconFor(kind: CalendarApprovalCardProps['kind']): React.ReactNode {
@@ -111,16 +120,21 @@ function iconFor(kind: CalendarApprovalCardProps['kind']): React.ReactNode {
   return <CalendarClock size={13} strokeWidth={2} />
 }
 
-export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
-  const { toolName, args, result, respondToApproval } = props
+/** What the write will do to which event: the server's current facts next to the model's proposal.
+ *  `pending` = still awaiting a decision; only then are the facts fetched and the warnings shown. */
+export function CalendarProposal({
+  data,
+  pending
+}: {
+  data: CalendarApprovalCardProps
+  pending: boolean
+}): React.JSX.Element {
   const { t } = useTranslation()
-  const phase = deriveCardPhase(props)
-  const data = propsOf(toolName, args, result)
   const [facts, setFacts] = useState<EventFacts | null>(null)
   const [factsState, setFactsState] = useState<'loading' | 'ok' | 'missing' | 'error'>('loading')
 
   useEffect(() => {
-    if (phase !== 'pending' || !data.eventId) return
+    if (!pending || !data.eventId) return
     let cancelled = false
     fetchEventFacts(data.eventId)
       .then((row) => {
@@ -134,22 +148,20 @@ export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX
     return () => {
       cancelled = true
     }
-  }, [phase, data.eventId])
+  }, [pending, data.eventId])
 
-  const title = t(`chat.calendarApprovalCard.${data.kind}.title`)
   const eventLabel = facts?.summary ?? data.eventId
+  // The fetched times are the series' first event; a scoped write starts at the named occurrence.
+  const scopedStart = data.scope === 'series' ? null : fmtTime(data.recurrenceId, data.timezone)
   const beforeTime =
-    facts?.dtstart_iso != null
+    scopedStart ??
+    (facts?.dtstart_iso != null
       ? `${fmtTime(facts.dtstart_iso, data.timezone) ?? ''}${facts.dtend_iso ? ` → ${fmtTime(facts.dtend_iso, data.timezone)}` : ''}`
-      : null
+      : null)
   const afterTime =
     data.newStart != null
       ? `${fmtTime(data.newStart, data.timezone) ?? ''}${data.newEnd ? ` → ${fmtTime(data.newEnd, data.timezone)}` : ''}`
       : null
-
-  const onApprove = (): Promise<void> => respondToApproval({ approved: true })
-  const onReject = (reason?: string): Promise<void> =>
-    respondToApproval({ approved: false, reason })
 
   // A2 — the before/after review rows as the shared label/value table (was a local `Row`).
   // 🔴 Order is load-bearing for reschedule: 原时间 immediately above 新时间, so the two-column
@@ -171,11 +183,8 @@ export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX
         value: afterTime,
         accent: true
       })
-    params.push({
-      id: 'scope',
-      label: t('chat.calendarApprovalCard.scope'),
-      value: t(`chat.calendarApprovalCard.scopes.${data.scope ?? 'series'}`)
-    })
+  } else if (beforeTime) {
+    params.push({ id: 'time', label: t('chat.calendarApprovalCard.time'), value: beforeTime })
   }
   if (data.kind === 'rsvp') {
     if (facts?.organizer)
@@ -187,55 +196,76 @@ export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX
     params.push({
       id: 'response',
       label: t('chat.calendarApprovalCard.response'),
-      value: t(`chat.calendarApprovalCard.responses.${data.response ?? 'accept'}`),
+      value: data.response ? t(`chat.calendarApprovalCard.responses.${data.response}`) : '?',
       accent: true
     })
   }
-  if (data.kind === 'delete' && beforeTime) {
-    params.push({ id: 'time', label: t('chat.calendarApprovalCard.time'), value: beforeTime })
+  if (data.scope !== 'series' || facts?.isSingle !== true) {
+    params.push({
+      id: 'scope',
+      label: t('chat.calendarApprovalCard.scope'),
+      value: t(`chat.calendarApprovalCard.scopes.${data.scope}`)
+    })
   }
-  const body = <CardParams items={params} />
 
   const warningKey =
     data.kind === 'rsvp'
-      ? 'chat.calendarApprovalCard.rsvpWarning'
-      : data.kind === 'delete'
-        ? 'chat.calendarApprovalCard.deleteWarning'
-        : null
+      ? 'rsvpWarning'
+      : data.kind !== 'delete'
+        ? null
+        : data.scope === 'series'
+          ? 'deleteWarning'
+          : 'deleteWarningScoped'
 
   return (
-    <CardFrame icon={iconFor(data.kind)} title={title} phase={phase}>
-      {phase === 'pending' ? (
-        <>
-          {body}
-          {(factsState === 'missing' || factsState === 'error') && (
-            <div className="mt-2 rounded-md border border-warn/30 bg-warn/10 px-2.5 py-1.5 text-meta text-warn">
-              {t(
-                factsState === 'missing'
-                  ? 'chat.calendarApprovalCard.factsMissing'
-                  : 'chat.calendarApprovalCard.factsError'
-              )}
-            </div>
+    <>
+      <CardParams items={params} />
+      {pending && (factsState === 'missing' || factsState === 'error') && (
+        <div className="mt-2 rounded-md border border-warn/30 bg-warn/10 px-2.5 py-1.5 text-aux text-warn">
+          {t(
+            factsState === 'missing'
+              ? 'chat.calendarApprovalCard.factsMissing'
+              : 'chat.calendarApprovalCard.factsError'
           )}
-          {warningKey && (
-            <div className="mt-2 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-meta text-fail">
-              {t(warningKey)}
-            </div>
-          )}
-          <ApprovalActions onApprove={onApprove} onReject={onReject} rejectReason />
-        </>
-      ) : phase === 'rejected' || phase === 'expired' ? (
-        <>
-          {body}
-          <TerminalBanner phase={phase} />
-        </>
-      ) : phase === 'error' ? (
+        </div>
+      )}
+      {pending && warningKey && (
+        <div className="mt-2 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-aux text-fail">
+          {t(`chat.calendarApprovalCard.${warningKey}`)}
+        </div>
+      )}
+    </>
+  )
+}
+
+export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
+  const { toolName, args, result, respondToApproval } = props
+  const { t } = useTranslation()
+  const phase = deriveCardPhase(props)
+  const data = propsOf(toolName, args, result)
+
+  const onApprove = (): Promise<void> => respondToApproval({ approved: true })
+  const onReject = (reason?: string): Promise<void> =>
+    respondToApproval({ approved: false, reason })
+
+  return (
+    <CardFrame
+      icon={iconFor(data.kind)}
+      title={t(`chat.calendarApprovalCard.${data.kind}.title`)}
+      phase={phase}
+    >
+      {phase === 'error' ? (
         <div className="text-aux text-fail">{t('chat.calendarApprovalCard.error')}</div>
       ) : (
-        // authorized (executing) / done — echo the reviewed proposal; the applied flag lands in
-        // the result and the phase pill already reads done.
-        body
+        // One position for every other phase, so the facts read while pending stay on screen; the
+        // applied flag lands in the result and the phase pill already reads done.
+        <CalendarProposal data={data} pending={phase === 'pending'} />
       )}
+      {phase === 'pending' ? (
+        <ApprovalActions onApprove={onApprove} onReject={onReject} rejectReason />
+      ) : phase === 'rejected' || phase === 'expired' ? (
+        <TerminalBanner phase={phase} />
+      ) : null}
     </CardFrame>
   )
 }

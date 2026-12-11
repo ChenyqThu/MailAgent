@@ -424,3 +424,22 @@ describe('executeNotificationAction — 会议提醒递给 AI 的话', () => {
     )
   })
 })
+
+describe('executeNotificationAction — 邮件提醒递给 AI 的话', () => {
+  const promptFor = (emailSubject?: string): string => {
+    executeNotificationAction(
+      { id: 'open_email_ai', label: 'x', emailId: 9, emailSubject },
+      { navigate: vi.fn() as never }
+    )
+    return useAIChatPanel.getState().pendingPrompt?.text ?? ''
+  }
+
+  it('用当前界面语言；没有标题时不留空引号', async () => {
+    await i18n.changeLanguage('en-US')
+    expect(promptFor('Q4 budget')).toMatch(/^Read the email "Q4 budget"/)
+    expect(promptFor()).toMatch(/^Read this email/)
+    await i18n.changeLanguage('zh-CN')
+    expect(promptFor('季度预算')).toContain('邮件「季度预算」')
+    expect(promptFor()).not.toContain('「」')
+  })
+})

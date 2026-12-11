@@ -29,10 +29,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
+import { toastConnectorFailure } from '@shared/components/connectors/consoleShared'
 import { Switch } from '@shared/components/ui/switch'
 import { useSessionDisabledConnectors } from '../sessionConnectors'
 import type {
@@ -101,7 +101,11 @@ function ConnectorQuickRow({
         t('chat.connectors.savedDetail')
       )
     } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
+      toastConnectorFailure(
+        t('chat.connectors.toggleFailed', { name: connector.display_name }),
+        err,
+        t
+      )
     } finally {
       setSaving(false)
     }

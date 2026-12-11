@@ -71,7 +71,7 @@ describe('McpApprovalCard — pending', () => {
     // no manifest facts (empty stub) → the parsed slug is shown
     expect(screen.getByText('notion_update_page')).toBeTruthy()
     expect(screen.getByText(/"page_id": "p1"/)).toBeTruthy()
-    const approve = screen.getByText('允许').closest('button')!
+    const approve = screen.getByText('批准').closest('button')!
     fireEvent.click(approve)
     expect(respond).toHaveBeenCalledWith({ approved: true })
   })
@@ -142,7 +142,7 @@ describe('McpApprovalCard — pending', () => {
     )
     const respond = vi.fn()
     render(<McpApprovalCard {...mockProps({ respondToApproval: respond })} />)
-    fireEvent.click(screen.getByText('允许').closest('button')!)
+    fireEvent.click(screen.getByText('批准').closest('button')!)
     expect(respond).toHaveBeenCalledWith({ approved: true })
   })
 })
@@ -152,7 +152,7 @@ describe('McpToolFallback — routing', () => {
     stubToolsFetch([])
     render(<McpToolFallback {...mockProps({})} />)
     expect(screen.getByText('调用外部服务工具')).toBeTruthy()
-    expect(screen.getByText('允许')).toBeTruthy()
+    expect(screen.getByText('批准')).toBeTruthy()
   })
 
   test('non-connector tool → generic ToolTraceCard (no MCP approval card)', () => {
@@ -173,6 +173,6 @@ describe('McpToolFallback — routing', () => {
       />
     )
     expect(screen.queryByText('调用外部服务工具')).toBeNull()
-    expect(screen.queryByText('允许')).toBeNull()
+    expect(screen.queryByText('批准')).toBeNull()
   })
 })

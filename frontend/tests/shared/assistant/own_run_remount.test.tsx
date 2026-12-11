@@ -295,8 +295,8 @@ describe('keyed remount while the chat stream is still open', () => {
     fireEvent.submit(container.querySelector('form')!)
     await waitFor(() => expect(chatSendCount(fetchMock)).toBe(1))
 
-    // 测试环境未加载 i18n 资源，停止键的 aria-label 是 chat.composer.cancel 的英文值。
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    // 测试环境未加载 i18n 资源，停止键的 aria-label 是 chat.composer.stop 的英文值。
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop reply' }))
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.filter((c) => String(c[0]).includes('/api/ai/run/stop'))

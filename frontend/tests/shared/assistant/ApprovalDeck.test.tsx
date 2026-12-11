@@ -142,6 +142,46 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
     expect(deck.textContent).toContain('待批准 (1 / 2)')
   })
 
+  test('← / → switch cards, focus lands on the new card and never on its Approve button', async () => {
+    render(
+      <Harness
+        Assistant={AgentAssistantMessage}
+        messages={[
+          USER,
+          {
+            id: 'a1',
+            role: 'assistant',
+            parts: [
+              pendingFetchPart('t1', 'https://example.test/one'),
+              pendingFetchPart('t2', 'https://example.test/two')
+            ]
+          }
+        ]}
+      />
+    )
+    await waitFor(() => screen.getByTestId('approval-deck'))
+    const first = screen.getByRole('group')
+    expect(document.activeElement).toBe(first)
+
+    // Switching away from a control inside the card must not act on either card.
+    screen.getByRole('button', { name: '批准' }).focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    expect(screen.getByText('https://example.test/two')).toBeTruthy()
+    const second = screen.getByRole('group')
+    expect(second).not.toBe(first)
+    expect(document.activeElement).toBe(second)
+
+    fireEvent.keyDown(second, { key: 'ArrowLeft', altKey: true })
+    expect(screen.getByText('https://example.test/two')).toBeTruthy()
+    fireEvent.keyDown(second, { key: 'ArrowLeft' })
+    expect(screen.getByText('https://example.test/one')).toBeTruthy()
+
+    // Typing a rejection reason keeps the arrows for the caret.
+    fireEvent.click(screen.getByRole('button', { name: '拒绝' }))
+    fireEvent.keyDown(screen.getByLabelText('拒绝理由（可选）'), { key: 'ArrowRight' })
+    expect(screen.getByText('https://example.test/one')).toBeTruthy()
+  })
+
   test('auto-clamps active index when 3 approvals shrink to 2, then unwraps cleanly when 1 remains', async () => {
     const threePending = [
       USER,
