@@ -3,10 +3,8 @@
 // 三件被测的事: ① 跨天条目按 overlap 展开到每一天并标出首/中/末 (时间列分段
 // 靠它); ② 组内「全天 / 跨天排最前」; ③ 连续空日折叠成一行。
 //
-// 🔴 ② 的 fixture 有意让全天条目的 startIso **不是本地 00:00**, 且在数组里排
-// 在单日条目后面 —— 全天事件从 CalDAV 过来常带非本地零点的时刻 (UTC 零点在
-// 西八区就是前一天 17:00)。若 fixture 用本地 00:00, 按开始时间排也恰好在最前,
-// 这条断言就成了恒绿装饰。
+// 🔴 ② 里全天按当天 00:00 排, 本来就在最前; 真正靠「全天 / 跨天排最前」这条规则的是
+// 跨天条目 —— 它 10:00 开始, 仍要排在 09:00 的单日条目前面。
 
 import { describe, expect, test } from 'vitest'
 
@@ -20,6 +18,11 @@ const WIN_START = new Date(2026, 7, 31)
 
 function at(dayOffset: number, hour: number, minute = 0): string {
   return new Date(2026, 7, 31 + dayOffset, hour, minute).toISOString()
+}
+
+/** 全天日程的起止写法 (UTC 零点)。 */
+function utcDay(dayOffset: number): string {
+  return new Date(Date.UTC(2026, 7, 31 + dayOffset)).toISOString()
 }
 
 let seq = 0
@@ -61,7 +64,9 @@ describe('buildAgendaSections — 跨天展开', () => {
 
   test('起于窗口之前的条目从窗口首日开始出行, 且首日不当成 isFirstDay', () => {
     const sections = buildAgendaSections(
-      [mk({ title: '年假', allDay: true, startIso: at(-3, 0), endIso: at(1, 0), multiDay: true })],
+      [
+        mk({ title: '年假', allDay: true, startIso: utcDay(-3), endIso: utcDay(1), multiDay: true })
+      ],
       WIN_START,
       5
     )
@@ -80,12 +85,12 @@ describe('buildAgendaSections — 组内排序', () => {
       [
         mk({ title: '单日 09:00', startIso: at(0, 9), endIso: at(0, 10) }),
         mk({ title: '跨天 10:00', startIso: at(0, 10), endIso: at(1, 16), multiDay: true }),
-        mk({ title: '全天 12:00', allDay: true, startIso: at(0, 12), endIso: at(0, 23) })
+        mk({ title: '全天', allDay: true, startIso: utcDay(0), endIso: utcDay(1) })
       ],
       WIN_START,
       3
     )
-    expect(dayTitles(sections[0])).toEqual(['跨天 10:00', '全天 12:00', '单日 09:00'])
+    expect(dayTitles(sections[0])).toEqual(['全天', '跨天 10:00', '单日 09:00'])
   })
 })
 

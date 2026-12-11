@@ -33,7 +33,7 @@ gateway 的 ``approvalInputPreview``（``frontend/src/ai-gateway/chatRun.ts``）
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from loguru import logger
@@ -144,6 +144,21 @@ def _fmt_instant(iso: Optional[str]) -> str:
     return dt.strftime("%m-%d %H:%M")
 
 
+def _fmt_all_day(start_iso: str, end_iso: Optional[str]) -> str:
+    """全天日程的起止（UTC 零点，结束不含当天）→ ``MM-DD`` 或 ``MM-DD→MM-DD``（含末日）。"""
+    from src.calendar_sync.agenda import event_days
+
+    first, last = event_days(
+        datetime.fromisoformat(start_iso),
+        datetime.fromisoformat(end_iso) if end_iso else None,
+        timezone.utc,
+        all_day=True,
+    )
+    if first == last:
+        return first.strftime("%m-%d")
+    return f"{first:%m-%d}→{last:%m-%d}"
+
+
 # 模型提案的 scope → 中文（词表来自 ``calendarEventRescheduleSchema.scope``）。
 _RESCHEDULE_SCOPE_LABEL = {
     "series": "整个系列",
@@ -176,9 +191,12 @@ def _preview_calendar_event_reschedule(
     )["event"]
 
     summary = (event.get("summary") or "").strip() or "(无标题)"
-    cur_start = _fmt_instant(event.get("dtstart_iso"))
-    cur_end = _fmt_instant(event.get("dtend_iso"))
-    current = f"{cur_start}→{cur_end}" if cur_start and cur_end else (cur_start or "现时间未知")
+    if event.get("is_all_day"):
+        current = _fmt_all_day(event["dtstart_iso"], event["dtend_iso"])
+    else:
+        cur_start = _fmt_instant(event.get("dtstart_iso"))
+        cur_end = _fmt_instant(event.get("dtend_iso"))
+        current = f"{cur_start}→{cur_end}" if cur_start and cur_end else (cur_start or "现时间未知")
 
     new_start = str(tool_input.get("new_start") or "").strip()
     new_end = str(tool_input.get("new_end") or "").strip()

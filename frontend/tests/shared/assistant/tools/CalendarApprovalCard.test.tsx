@@ -177,6 +177,54 @@ describe('reschedule — the before→after diff is the whole point of the card'
   })
 })
 
+describe('all-day events show the stored date, not a local clock time', () => {
+  const facts = (end: string): Record<string, unknown> => ({
+    ...SERVER_FACTS,
+    is_all_day: true,
+    dtstart_iso: '2026-08-05T00:00:00+00:00',
+    dtend_iso: end
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  test.each(['America/Los_Angeles', 'Asia/Shanghai', 'UTC'])('%s', async (zone) => {
+    vi.stubEnv('TZ', zone)
+    const timeOf = async (
+      data: Record<string, unknown>,
+      args: Record<string, unknown> = {}
+    ): Promise<string | undefined> => {
+      stubFacts(data)
+      const { container } = render(
+        <CalendarApprovalCard
+          {...mockProps('calendar_event_delete', { event_id: 'evt-1', timezone: zone, ...args })}
+        />
+      )
+      await waitFor(() => expect(screen.getByText('季度评审')).toBeTruthy())
+      const value = Object.fromEntries(reviewRows(container))['时间']
+      cleanup()
+      return value
+    }
+
+    expect(await timeOf(facts('2026-08-06T00:00:00+00:00'))).toBe('2026-08-05')
+    expect(await timeOf(facts('2026-08-07T00:00:00+00:00'))).toBe('2026-08-05 → 2026-08-06')
+    // 只删周期会议里的一场：显示那一场的日期。
+    expect(
+      await timeOf(facts('2026-08-06T00:00:00+00:00'), {
+        scope: 'occurrence',
+        recurrence_id: '2026-08-12T00:00:00+00:00'
+      })
+    ).toBe('2026-08-12')
+    // 模型给的场次认不出日期：原样显示，不显示 NaN。
+    expect(
+      await timeOf(facts('2026-08-06T00:00:00+00:00'), {
+        scope: 'occurrence',
+        recurrence_id: 'next week'
+      })
+    ).toBe('next week')
+  })
+})
+
 describe('irreversibility warnings are never behind a disclosure', () => {
   test('rsvp: the IRREVOCABLE iTIP REPLY warning renders alongside organizer + response', async () => {
     stubFacts(SERVER_FACTS)

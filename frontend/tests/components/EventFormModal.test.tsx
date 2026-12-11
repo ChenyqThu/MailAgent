@@ -9,7 +9,7 @@
 // 用非周期 edit 事件 (detail.rrule='') → isRecurring=false → 提交不弹 scope dialog,
 // 直接走"改整系列"分支, 聚焦测 attendees 三态.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -309,6 +309,91 @@ describe('EventFormModal — 新建的默认时间', () => {
     expect(screen.getByRole('checkbox')).toHaveProperty('checked', true)
     expect(screen.getByLabelText('开始时间')).toHaveProperty('value', '2026-06-18')
     expect(screen.getByLabelText('结束时间')).toHaveProperty('value', '2026-06-18')
+  })
+})
+
+// 全天日程存 UTC 零点、结束不含当天；表单里看到的是日期，保存回去的写法不能变。
+describe.each(['America/Los_Angeles', 'Asia/Shanghai', 'UTC'])('EventFormModal — 全天（%s）', (tz) => {
+  beforeEach(() => vi.stubEnv('TZ', tz))
+  afterEach(() => vi.unstubAllEnvs())
+
+  const times = (): string[] =>
+    ['开始时间', '结束时间'].map((l) => (screen.getByLabelText(l) as HTMLInputElement).value)
+  const setTimes = (start: string, end: string): void => {
+    fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: start } })
+    fireEvent.change(screen.getByLabelText('结束时间'), { target: { value: end } })
+  }
+  const save = async (): Promise<Record<string, unknown>> => {
+    fireEvent.click(screen.getByText('保存'))
+    await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
+    return eventUpdate.mock.calls[0][0] as Record<string, unknown>
+  }
+  // 2026-03-08 是美国夏令时开始的那一天。
+  const twoDays = makeOccurrence({
+    is_all_day: true,
+    occurrence_start_iso: '2026-03-07T00:00:00+00:00',
+    occurrence_end_iso: '2026-03-09T00:00:00+00:00'
+  })
+
+  test('打开编辑显示自己的日期，不改直接保存也不会挪日子', async () => {
+    renderModal(twoDays)
+    expect(times()).toEqual(['2026-03-07', '2026-03-08'])
+    expect(await save()).toMatchObject({
+      startIso: '2026-03-07T00:00:00Z',
+      endIso: '2026-03-09T00:00:00Z',
+      isAllDay: true
+    })
+  })
+
+  test('改日期：仍按 UTC 零点、结束不含当天写回，日历立即显示新日期', async () => {
+    renderModal(twoDays)
+    setTimes('2026-03-08', '2026-03-08')
+    expect(await save()).toMatchObject({
+      startIso: '2026-03-08T00:00:00Z',
+      endIso: '2026-03-09T00:00:00Z',
+      isAllDay: true
+    })
+    await waitFor(() =>
+      expect(Object.values(useCalendarTimeOverrides.getState().overrides)[0]).toMatchObject({
+        startIso: '2026-03-08T00:00:00.000Z',
+        endIso: '2026-03-09T00:00:00.000Z',
+        isAllDay: true
+      })
+    )
+  })
+
+  test('新建：选的日期就是存的日期', async () => {
+    renderModal(null, () => {}, { defaultStart: new Date(2026, 10, 1, 20), defaultAllDay: true })
+    expect(times()).toEqual(['2026-11-01', '2026-11-01'])
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '假期' } })
+    fireEvent.click(screen.getByText('创建'))
+    await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
+    expect(eventCreate.mock.calls[0][0]).toMatchObject({
+      startIso: '2026-11-01T00:00:00Z',
+      endIso: '2026-11-02T00:00:00Z',
+      isAllDay: true
+    })
+  })
+
+  test('定时日程改成全天：留在它显示的那一天', async () => {
+    renderModal(
+      makeOccurrence({
+        occurrence_start_iso: new Date(2026, 2, 7, 22).toISOString(),
+        occurrence_end_iso: new Date(2026, 2, 8, 0).toISOString()
+      })
+    )
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(times()).toEqual(['2026-03-07', '2026-03-07'])
+    expect(await save()).toMatchObject({
+      startIso: '2026-03-07T00:00:00Z',
+      endIso: '2026-03-08T00:00:00Z'
+    })
+  })
+
+  test('全天日程改成定时：还是那几天，时刻先填 9 点到 10 点', () => {
+    renderModal(twoDays)
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(times()).toEqual(['2026-03-07T09:00', '2026-03-08T10:00'])
   })
 })
 

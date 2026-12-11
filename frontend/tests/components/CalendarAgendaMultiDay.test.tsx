@@ -96,6 +96,12 @@ function localIso(dayOffset: number, hours: number, minutes = 0): string {
   return d.toISOString()
 }
 
+/** 今天 + 偏移 (天) 的全天日程起止写法 (UTC 零点). */
+function utcDay(dayOffset: number): string {
+  const d = new Date()
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + dayOffset)).toISOString()
+}
+
 let seq = 0
 function mkEntry(over: Partial<AgendaEntry> = {}): AgendaEntry {
   seq += 1
@@ -162,9 +168,9 @@ describe('AgendaView 跨天条目 overlap 展开', () => {
       mkEntry({
         title: '年假',
         allDay: true,
-        startIso: localIso(0, 0),
+        startIso: utcDay(0),
         // all-day 惯例 end = 最后一天次日 00:00 — 不应展开出第 3 行
-        endIso: localIso(2, 0),
+        endIso: utcDay(2),
         multiDay: true
       })
     ]

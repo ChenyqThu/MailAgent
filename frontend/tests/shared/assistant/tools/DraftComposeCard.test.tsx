@@ -141,6 +141,7 @@ describe('DraftComposeCard — update (before → after)', () => {
   const updateProps = (over: Partial<ToolCallMessagePartProps> = {}): ToolCallMessagePartProps =>
     mockProps({
       toolName: 'email_draft_update',
+      toolCallId: 'tc-update',
       args: { draft_internal_id: 9, subject: 'new subject' },
       ...over
     })

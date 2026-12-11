@@ -40,6 +40,11 @@ function iso(day: number, hour = 0, minute = 0): string {
   return new Date(2026, 5, 1 + day, hour, minute).toISOString()
 }
 
+/** 第 n 天的全天日程起止写法 (UTC 零点)。 */
+function utcDay(day: number): string {
+  return new Date(Date.UTC(2026, 5, 1 + day)).toISOString()
+}
+
 let seq = 0
 function mk(over: Partial<AgendaEntry>): AgendaEntry {
   seq += 1
@@ -146,7 +151,7 @@ describe('filterAgendaByMembers — 三组各按自己的成员 id 排除', () =
 
 describe('splitTimelineEntries — 条目三分', () => {
   test('全天/跨天 → bands; mail 定时 → timed; 时间点 → moments', () => {
-    const allday = mk({ allDay: true, startIso: iso(0), endIso: iso(1) })
+    const allday = mk({ allDay: true, startIso: utcDay(0), endIso: utcDay(1) })
     const span = mk({ multiDay: true, startIso: iso(0, 22), endIso: iso(1, 8) })
     const timedMail = mk({ startIso: iso(0, 9), endIso: iso(0, 10) })
     const matterDue = mk({ source: 'matter', startIso: iso(0, 15), endIso: null })
@@ -171,7 +176,7 @@ describe('layoutTimelineBands — 置顶条区', () => {
   })
 
   test('单日全天条目 = span 1 色带 (DTEND 次日 00:00 不占用结束日)', () => {
-    const allday = mk({ allDay: true, startIso: iso(3), endIso: iso(4) })
+    const allday = mk({ allDay: true, startIso: utcDay(3), endIso: utcDay(4) })
     const { bands } = layoutTimelineBands([allday], GRID_START, 7)
     expect(bands[0]).toMatchObject({ startCol: 3, span: 1 })
   })

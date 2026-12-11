@@ -32,8 +32,8 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from datetime import datetime, timedelta, timezone, tzinfo
-from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence, Set
+from datetime import date, datetime, timedelta, timezone, tzinfo
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from zoneinfo import ZoneInfo
 
 if TYPE_CHECKING:
@@ -98,7 +98,7 @@ def parse_sources(raw: Optional[str]) -> List[str]:
 
 
 def resolve_zone(tz: Optional[str]) -> tzinfo:
-    """Olson 名 → tzinfo；空 → UTC。``multiDay`` 的日界判定用。
+    """Olson 名 → tzinfo；空 → UTC。定时日程的 ``multiDay`` 与全天日程的窗口日界用。
 
     Raises:
         ValueError: 非法时区名。
@@ -115,16 +115,22 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat()
 
 
-def _is_multi_day(start: datetime, end: Optional[datetime], zone: tzinfo) -> bool:
-    """按 ``zone`` 的日界判定跨天。
+def event_days(
+    start: datetime, end: Optional[datetime], zone: tzinfo, *, all_day: bool = False
+) -> Tuple[date, date]:
+    """日程覆盖的首日和末日（都含）。定时日程按 ``zone`` 取日期；全天日程存的是 UTC 零点，
+    恒按 UTC 取。
 
     结束时刻按 **排他** 解释（iCalendar 语义）：全天事件的 ``DTEND`` 是次日 00:00，
-    22:00→次日 00:00 的普通事件同理 —— 两者都不该算跨天，所以比日期前先退 1 微秒。
+    22:00→次日 00:00 的普通事件同理 —— 两者都不该占次日，所以取日期前先退 1 微秒。
+    没有结束、零长或倒挂都只占首日。
     """
-    if end is None or end <= start:
-        return False
-    effective_end = end - timedelta(microseconds=1)
-    return start.astimezone(zone).date() != effective_end.astimezone(zone).date()
+    if all_day:
+        zone = timezone.utc
+    last = start
+    if end is not None and end > start:
+        last = end - timedelta(microseconds=1)
+    return start.astimezone(zone).date(), last.astimezone(zone).date()
 
 
 # ===========================================================================
@@ -188,11 +194,20 @@ def _mail_entries(
     }
     hot_ids = _hot_email_ids(db_path, related)
 
+    # 全天日程存的是 UTC 零点，按时刻和窗口比会带进相邻那天的（洛杉矶带进后一天，
+    # 上海带进前一天）：改按日期比。
+    first_day = window_start.astimezone(zone).date()
+    last_day = (window_end - timedelta(microseconds=1)).astimezone(zone).date()
+
     out: List[Dict[str, Any]] = []
     for ev in events:
         start = datetime.fromisoformat(ev["occurrence_start_iso"])
         end_raw = ev.get("occurrence_end_iso")
         end = datetime.fromisoformat(end_raw) if end_raw else None
+        all_day = bool(ev.get("is_all_day"))
+        event_first, event_last = event_days(start, end, zone, all_day=all_day)
+        if all_day and (event_first > last_day or event_last < first_day):
+            continue
         rid = ev.get("recurrence_id")
         email_id = ev.get("related_email_internal_id")
         out.append(
@@ -205,8 +220,8 @@ def _mail_entries(
                 "title": ev.get("summary") or "",
                 "startIso": _iso(start),
                 "endIso": _iso(end) if end else None,
-                "allDay": bool(ev.get("is_all_day")),
-                "multiDay": _is_multi_day(start, end, zone),
+                "allDay": all_day,
+                "multiDay": event_first != event_last,
                 "eventId": ev.get("id"),
                 "icalUid": ev.get("ical_uid"),
                 "recurrenceId": rid,
@@ -570,7 +585,8 @@ def build_agenda(
     Args:
         window_start / window_end: tz-aware，半开区间 ``[start, end)``。
         sources: ``AGENDA_SOURCES`` 的子集。
-        zone: ``multiDay`` 的日界判定时区（``resolve_zone`` 的产物）。
+        zone: 定时日程 ``multiDay`` 的日界，以及全天日程按日期落不落在窗口里的
+            判定时区（``resolve_zone`` 的产物）。
 
     Raises:
         ValueError: ``window_end <= window_start`` 或 sources 非法。

@@ -870,7 +870,7 @@ async def _update_event_impl(
 
     - recurrenceId + splitFuture → **改未来** split_series (老 series 截断 + 新 series);
     - recurrenceId (无 splitFuture) → **改这一次** update_occurrence (detached
-      override; 忽略 rrule/isAllDay/attendees/noSequenceBump, 同 CLI);
+      override; 忽略 rrule/attendees/noSequenceBump, 同 CLI);
     - 都不传 → **改整系列** update_event。
 
     body (EventUpdateOpts, camelCase, 全可选=保留原值): {summary?, startIso?,
@@ -948,12 +948,14 @@ async def _update_event_impl(
     try:
         if rid_utc is not None and split_future:
             data = await asyncio.to_thread(
-                svc.split_series, split_recurrence_id_utc=rid_utc, **common,
+                svc.split_series, split_recurrence_id_utc=rid_utc,
+                is_all_day=is_all_day, **common,
             )
             action = "update-split-future"
         elif rid_utc is not None:
             data = await asyncio.to_thread(
-                svc.update_occurrence, recurrence_id_utc=rid_utc, **common,
+                svc.update_occurrence, recurrence_id_utc=rid_utc,
+                is_all_day=is_all_day, **common,
             )
             action = "update-occurrence"
         else:

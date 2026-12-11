@@ -534,12 +534,12 @@ class CalDAVReader:
                 except Exception:
                     tzid = None
             dtstart = _coerce_aware(dtstart_raw)
-            # dtend 缺失常见 (RFC 5545 允许), 用 dtstart + 1h 兜底
+            # dtend 缺失常见 (RFC 5545 允许): 全天按规范就是一整天, 定时用 dtstart + 1h 兜底
             dtend = _coerce_aware(dtend_raw) if dtend_raw is not None else None
             if dtstart is None:
                 return None
             if dtend is None:
-                dtend = dtstart + timedelta(hours=1)
+                dtend = dtstart + (timedelta(days=1) if is_all_day else timedelta(hours=1))
 
             location = _safe_value(vevent, "location", "")
             organizer_raw = _safe_value(vevent, "organizer", "")

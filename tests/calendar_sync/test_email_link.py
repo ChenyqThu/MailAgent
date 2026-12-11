@@ -7,6 +7,7 @@ service.get_email_calendar_link (方向 A) / get_event_source_email (方向 B)�
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timezone
 
 import pytest
 
@@ -90,6 +91,26 @@ def test_email_calendar_link_uid_without_calendar_row(fresh_db):
     data = svc.get_email_calendar_link(internal_id=202)
     assert data["in_calendar"] is False
     assert data["event"] is None
+
+
+def test_email_calendar_link_all_day_recurrence_id_matches_calendar(
+    fresh_db, repo, make_event,
+):
+    """全天邀请的 RECURRENCE-ID 在邮件侧按 +08:00 零点存, 日历侧是 UTC 零点:
+    原样返回前端就对不上那一场。"""
+    store = SyncStore(fresh_db)
+    _seed_email(fresh_db, 203, message_id="<c@x>")
+    store.upsert_email_meeting(
+        203, ical_uid="uid-day", method="REQUEST",
+        recurrence_id="2026-03-09T00:00:00+08:00",
+    )
+    event = make_event("uid-day", start=datetime(2026, 3, 2, tzinfo=timezone.utc))
+    event.is_all_day = True
+    repo.upsert_from_caldav_event(event, source="caldav")
+
+    svc = CalendarService(db_path=fresh_db)
+    data = svc.get_email_calendar_link(internal_id=203)
+    assert data["recurrence_id"] == "2026-03-09T00:00:00+00:00"
 
 
 def test_email_calendar_link_not_found_raises(fresh_db):

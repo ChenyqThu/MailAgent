@@ -20,6 +20,7 @@ import {
   todayStartLocal
 } from '../hooks/useCalendarEvents'
 
+import { eventStartMs } from './eventDays'
 import { ymd } from './format'
 import { occurrenceKey } from './occurrence-key'
 
@@ -30,6 +31,9 @@ export { occurrenceKey }
 
 /** AgendaView rangeDays 默认值 (Layout 未传参, 与之对齐). */
 const AGENDA_RANGE_DAYS = 14
+
+const startMsOf = (occ: CalendarEventOccurrence): number =>
+  eventStartMs(occ.occurrence_start_iso, occ.is_all_day)
 
 export interface KeyNavWindow {
   fromIso: string
@@ -95,8 +99,8 @@ export function buildKeyNavSequence(
     return seq
   }
   return [...occs].sort((a, b) => {
-    const aS = Date.parse(a.occurrence_start_iso)
-    const bS = Date.parse(b.occurrence_start_iso)
+    const aS = startMsOf(a)
+    const bS = startMsOf(b)
     if (aS !== bS) return aS - bS
     return Date.parse(a.occurrence_end_iso) - Date.parse(b.occurrence_end_iso)
   })
@@ -117,7 +121,7 @@ export function matchFocusTarget(
     (target.recurrenceId
       ? candidates.find((o) => o.recurrence_id === target.recurrenceId)
       : undefined) ??
-    candidates.find((o) => Date.parse(o.occurrence_start_iso) >= nowMs) ??
+    candidates.find((o) => startMsOf(o) >= nowMs) ??
     candidates[0]
   )
 }
@@ -135,10 +139,10 @@ export function stepAnchor(
   const idx = currentKey ? seq.findIndex((o) => occurrenceKey(o) === currentKey) : -1
   if (idx === -1) {
     if (dir === 1) {
-      return seq.find((o) => Date.parse(o.occurrence_start_iso) >= nowMs) ?? seq[0]
+      return seq.find((o) => startMsOf(o) >= nowMs) ?? seq[0]
     }
     for (let i = seq.length - 1; i >= 0; i--) {
-      if (Date.parse(seq[i].occurrence_start_iso) <= nowMs) return seq[i]
+      if (startMsOf(seq[i]) <= nowMs) return seq[i]
     }
     return seq[0]
   }

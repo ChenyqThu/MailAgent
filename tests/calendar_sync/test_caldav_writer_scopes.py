@@ -338,3 +338,118 @@ def test_update_event_shifts_override_recurrence_ids_with_master_start():
     # 例外场次自己的时间不动
     assert overrides[RID_MOVED + shift].dtstart.value == RID_MOVED + timedelta(hours=1)
     assert overrides[RID_RENAMED + shift].dtstart.value == RID_RENAMED
+
+
+# ---------- 编辑: 全天系列保持 VALUE=DATE ----------
+
+ALL_DAY_FIRST = datetime(2026, 3, 2, tzinfo=timezone.utc)
+ALL_DAY_RID = datetime(2026, 3, 9, tzinfo=timezone.utc)  # 美国夏令时 03-08 切换之后
+
+
+def _all_day_writer(**kwargs):
+    writer, evt = _writer_for(_series(
+        ALL_DAY_FIRST, "FREQ=WEEKLY;BYDAY=MO", hours=24, is_all_day=True, **kwargs,
+    ))
+    return writer, evt, writer._find_event_by_uid.return_value[0]
+
+
+def test_update_all_day_series_keeps_exdate_and_rdate_as_date():
+    writer, evt, _ = _all_day_writer(
+        exdates=[ALL_DAY_RID], rdates=[datetime(2026, 3, 11, tzinfo=timezone.utc)],
+    )
+    writer.update_event(ical_uid=UID, summary="改标题")
+
+    assert "DTSTART;VALUE=DATE:20260302" in evt.data
+    assert "DTEND;VALUE=DATE:20260303" in evt.data
+    assert "EXDATE;VALUE=DATE:20260309" in evt.data
+    assert "RDATE;VALUE=DATE:20260311" in evt.data
+
+
+def test_timed_series_to_all_day_keeps_excluded_day_across_dst():
+    """洛杉矶 09:00 的系列: 起点在冬令时 (17:00Z), 删掉的那场在夏令时 (16:00Z)。"""
+    start = datetime(2026, 3, 2, 17, 0, tzinfo=timezone.utc)
+    writer, evt = _writer_for(_series(
+        start, "FREQ=WEEKLY;BYDAY=MO",
+        exdates=[datetime(2026, 3, 16, 16, 0, tzinfo=timezone.utc)],
+    ))
+    writer.update_event(
+        ical_uid=UID,
+        dtstart_utc=ALL_DAY_FIRST,
+        dtend_utc=ALL_DAY_FIRST + timedelta(days=1),
+        is_all_day=True,
+    )
+
+    assert "EXDATE;VALUE=DATE:20260316" in evt.data
+
+
+def test_update_all_day_detached_occurrence_keeps_recurrence_id_as_date():
+    """资源里只有被单独邀请的那一场 (没有 master)。"""
+    writer, evt = _writer_for(vobject.readOne(build_vevent(
+        ical_uid=UID,
+        summary="Offsite",
+        dtstart_utc=ALL_DAY_RID,
+        dtend_utc=ALL_DAY_RID + timedelta(days=1),
+        organizer_email="me@example.com",
+        is_all_day=True,
+        recurrence_id=ALL_DAY_RID.date(),
+    )))
+    writer.update_event(ical_uid=UID, summary="改标题")
+
+    assert "RECURRENCE-ID;VALUE=DATE:20260309" in evt.data
+
+
+@pytest.mark.parametrize("is_all_day", [None, True])
+def test_update_one_all_day_occurrence_stays_all_day(is_all_day):
+    writer, evt, _ = _all_day_writer()
+    writer.update_occurrence(
+        ical_uid=UID,
+        recurrence_id_utc=ALL_DAY_RID,
+        dtstart_utc=ALL_DAY_RID + timedelta(days=1),
+        dtend_utc=ALL_DAY_RID + timedelta(days=3),
+        is_all_day=is_all_day,
+    )
+
+    assert "RECURRENCE-ID;VALUE=DATE:20260309" in evt.data
+    assert "DTSTART;VALUE=DATE:20260310" in evt.data
+    assert "DTEND;VALUE=DATE:20260312" in evt.data
+    assert "TZID=" not in evt.data
+
+
+def test_update_one_all_day_occurrence_to_a_timed_one(monkeypatch):
+    monkeypatch.setattr(
+        caldav_writer, "local_olson_tzid", lambda: "America/Los_Angeles")
+    writer, evt, _ = _all_day_writer()
+    writer.update_occurrence(
+        ical_uid=UID,
+        recurrence_id_utc=ALL_DAY_RID,
+        dtstart_utc=ALL_DAY_RID + timedelta(hours=16),
+        dtend_utc=ALL_DAY_RID + timedelta(hours=17),
+        is_all_day=False,
+    )
+
+    assert "RECURRENCE-ID;VALUE=DATE:20260309" in evt.data
+    assert "DTSTART;TZID=America/Los_Angeles:20260309T090000" in evt.data
+
+
+@pytest.mark.parametrize("is_all_day", [None, True])
+def test_split_all_day_series_creates_all_day_series(is_all_day):
+    writer, evt, cal = _all_day_writer()
+    writer.split_series(
+        ical_uid=UID, split_recurrence_id_utc=ALL_DAY_RID, summary="新系列",
+        is_all_day=is_all_day,
+    )
+
+    new_body = cal.save_event.call_args[0][0]
+    assert "DTSTART;VALUE=DATE:20260309" in new_body
+    assert "DTEND;VALUE=DATE:20260310" in new_body
+    assert "UNTIL=20260302T235959Z" in evt.data
+
+
+def test_timed_series_at_utc_midnight_stays_timed():
+    """UTC 零点开始的定时会议 (上海 08:00) 不能被认成全天。"""
+    start = datetime(2026, 3, 2, tzinfo=timezone.utc)
+    writer, evt = _writer_for(_series(start, "FREQ=WEEKLY;BYDAY=MO", hours=24))
+    writer.update_occurrence(ical_uid=UID, recurrence_id_utc=ALL_DAY_RID)
+
+    assert "VALUE=DATE" not in evt.data
+    assert "RECURRENCE-ID:20260309T000000Z" in evt.data

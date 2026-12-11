@@ -83,7 +83,8 @@ import { narrowCalendarSource } from '@shared/lib/calendarSource'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { Drawer } from '@shared/components/ui/drawer'
 import { qk } from '@shared/lib/queryKeys'
-import { pad, shortTime } from './lib/format'
+import { eventDay, eventStartMs } from './lib/eventDays'
+import { pad, shortTime, ymd } from './lib/format'
 import { AgendaProjectionDetail } from './detail/AgendaProjectionDetail'
 import { MetaRow } from './detail/MetaRow'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
@@ -121,14 +122,13 @@ interface Props {
 function formatRange(t: TFunction, startIso: string, endIso: string, isAllDay: boolean): string {
   const s = new Date(startIso)
   const e = new Date(endIso)
+  const dateStr = ymd(eventDay(s.getTime(), isAllDay))
   if (isAllDay) {
     const allDayLabel = t('calendar.shared.allDay', '全天')
     const days = Math.round((e.getTime() - s.getTime()) / 86400_000)
     const span = days > 1 ? ` ${t('calendar.drawer.spanDays', '· 跨 {n} 天', { n: days })}` : ''
-    // 全天日程存的是日期（UTC 零点），换算成本地时间会差一天。
-    return `${startIso.slice(0, 10)} ${allDayLabel}${span}`
+    return `${dateStr} ${allDayLabel}${span}`
   }
-  const dateStr = `${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`
   const t1 = `${pad(s.getHours())}:${pad(s.getMinutes())}`
   const t2 = `${pad(e.getHours())}:${pad(e.getMinutes())}`
   return `${dateStr}  ${t1} → ${t2}`
@@ -349,11 +349,7 @@ export function EventDetailDrawer({
   const nowMs = useNowTick()
   const joinNow = meetingLink && occurrence && isJoinTime(occurrence, nowMs) ? meetingLink : null
   const started =
-    !!occurrence &&
-    nowMs >=
-      (occurrence.is_all_day
-        ? new Date(`${occurrence.occurrence_start_iso.slice(0, 10)}T00:00`).getTime()
-        : Date.parse(occurrence.occurrence_start_iso))
+    !!occurrence && nowMs >= eventStartMs(occurrence.occurrence_start_iso, occurrence.is_all_day)
 
   const askAi = (kind: 'followUp' | 'prep'): void => {
     if (!occurrence) return

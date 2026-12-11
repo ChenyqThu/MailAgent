@@ -29,6 +29,8 @@ import {
   TerminalBanner
 } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
+import { eventDays } from '../../../components/calendar/lib/eventDays'
+import { ymd } from '../../../components/calendar/lib/format'
 
 // Resolve serve-api base URL for direct fetch calls (mirrors CustomAgentApprovalCard —
 // intentionally duplicated to avoid coupling a shared tool card to the settings module).
@@ -105,6 +107,14 @@ function fmtTime(value: string | null | undefined, timezone?: string | null): st
   }
 }
 
+/** 全天日程只显示日期；多天的写到最后一天（含）。 */
+function fmtAllDay(startIso: string, endIso: string | null): string {
+  if (Number.isNaN(Date.parse(startIso))) return startIso
+  const { firstDay, lastDay } = eventDays(startIso, endIso, true)
+  const [first, last] = [ymd(firstDay), ymd(lastDay)]
+  return first === last ? first : `${first} → ${last}`
+}
+
 function propsOf(toolName: string, args: unknown, result: unknown): CalendarApprovalCardProps {
   const payload = buildToolA2UIPayload(toolName, { args, result })
   return (payload?.props ?? {
@@ -152,12 +162,19 @@ export function CalendarProposal({
 
   const eventLabel = facts?.summary ?? data.eventId
   // The fetched times are the series' first event; a scoped write starts at the named occurrence.
-  const scopedStart = data.scope === 'series' ? null : fmtTime(data.recurrenceId, data.timezone)
+  const scopedStart =
+    data.scope === 'series' || !data.recurrenceId
+      ? null
+      : facts?.is_all_day
+        ? fmtAllDay(data.recurrenceId, null)
+        : fmtTime(data.recurrenceId, data.timezone)
   const beforeTime =
     scopedStart ??
-    (facts?.dtstart_iso != null
-      ? `${fmtTime(facts.dtstart_iso, data.timezone) ?? ''}${facts.dtend_iso ? ` → ${fmtTime(facts.dtend_iso, data.timezone)}` : ''}`
-      : null)
+    (facts?.dtstart_iso == null
+      ? null
+      : facts.is_all_day
+        ? fmtAllDay(facts.dtstart_iso, facts.dtend_iso)
+        : `${fmtTime(facts.dtstart_iso, data.timezone) ?? ''}${facts.dtend_iso ? ` → ${fmtTime(facts.dtend_iso, data.timezone)}` : ''}`)
   const afterTime =
     data.newStart != null
       ? `${fmtTime(data.newStart, data.timezone) ?? ''}${data.newEnd ? ` → ${fmtTime(data.newEnd, data.timezone)}` : ''}`

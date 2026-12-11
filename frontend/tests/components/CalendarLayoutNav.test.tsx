@@ -111,6 +111,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', async () => {
 })
 
 import { CalendarLayout } from '../../src/shared/components/layout/CalendarLayout'
+import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
 import { useCommandContext } from '../../src/shared/state/command-context'
 import {
   DEFAULT_SOURCE_TOGGLES,
@@ -186,6 +187,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   navigate.mockReset()
   trigger.mockReset()
 })
@@ -231,6 +233,33 @@ describe('J / K', () => {
     press('j')
     press('Enter')
     expect(drawer()).toBe('')
+  })
+})
+
+describe('「在日历中查看」', () => {
+  test.each([
+    ['America/Los_Angeles', 10],
+    ['Asia/Shanghai', 8]
+  ])('每天一场的全天日程：%s 定位到当天那一场，不是相邻那天', (tz, neighbour) => {
+    vi.stubEnv('TZ', tz)
+    vi.setSystemTime(new Date(2026, 11, 9, 7))
+    state.view = 'today'
+    // 日视图按本地零点取数，会带上相邻一天的场次。
+    state.events = [neighbour, 9].map((day) => ({
+      ...occ(day, day, 0),
+      ical_uid: 'uid-daily',
+      is_all_day: true,
+      occurrence_start_iso: new Date(Date.UTC(2026, 11, day)).toISOString(),
+      occurrence_end_iso: new Date(Date.UTC(2026, 11, day + 1)).toISOString()
+    }))
+    useCalendarFocus.getState().request({
+      dateIso: new Date(2026, 11, 9).toISOString(),
+      icalUid: 'uid-daily',
+      recurrenceId: null,
+      openDrawer: true
+    })
+    renderLayout()
+    expect(drawer()).toBe('会 9')
   })
 })
 

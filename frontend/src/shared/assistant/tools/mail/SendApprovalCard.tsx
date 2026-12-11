@@ -16,7 +16,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { buildToolA2UIPayload, type SendApprovalCardProps } from '../a2ui'
 import { detectExternalRecipients, detectSensitiveTerms } from '../security/hashOutboundPayload'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { approvalEditSent, deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 /** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
  *  authoritative gate; this client-side countdown (from when the card mounted ≈ when the
@@ -116,7 +116,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
       body !== data.bodyMarkdown
     // Edit → re-approve domain-side: post the edited fields so the executed send is the edit
     // (ai@6 history input unchanged → signature valid). Only the editable fields are sent.
-    if (changed) {
+    if (changed || approvalEditSent(toolCallId)) {
       await postApprovalEdit(toolCallId, {
         to: curTo,
         cc: curCc,

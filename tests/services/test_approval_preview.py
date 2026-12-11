@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
@@ -202,13 +203,19 @@ def test_reply_preview_is_capped(env):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _seed_event(db_path: str, uid: str = "evt-1") -> None:
-    start = datetime(2026, 8, 25, 9, 0, tzinfo=timezone.utc)
+def _seed_event(
+    db_path: str,
+    uid: str = "evt-1",
+    *,
+    start: datetime = datetime(2026, 8, 25, 9, 0, tzinfo=timezone.utc),
+    length: timedelta = timedelta(hours=1),
+    is_all_day: bool = False,
+) -> None:
     CalendarEventRepository(db_path).upsert_from_caldav_event(
         CalendarEvent(
             summary="周会",
             start=start,
-            end=start + timedelta(hours=1),
+            end=start + length,
             organizer="boss@x.com",
             attendees=[],
             location="",
@@ -223,6 +230,7 @@ def _seed_event(db_path: str, uid: str = "evt-1") -> None:
             status="CONFIRMED",
             response_status="",
             calendar_name="日历",
+            is_all_day=is_all_day,
         ),
         source="caldav",
     )
@@ -249,6 +257,32 @@ def test_reschedule_preview_carries_current_event_facts(env):
     assert "08-25" in preview or "08-26 0" in preview  # 现起始（本机时区渲染）
     assert "2026-08-26T14:00:00" in preview  # 模型的提案原样透出
     assert "这一次" in preview
+
+
+@pytest.mark.parametrize("days,expected", [(1, "08-25 改为"), (3, "08-25→08-27 改为")])
+def test_reschedule_preview_shows_dates_for_all_day_event(env, monkeypatch, days, expected):
+    """全天日程存的是 UTC 零点：换成本机墙钟会在美国显示成前一天下午。"""
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    time.tzset()
+    ctx, settings = env
+    _seed_event(
+        settings.sync_store_db_path,
+        start=datetime(2026, 8, 25, tzinfo=timezone.utc),
+        length=timedelta(days=days),
+        is_all_day=True,
+    )
+    try:
+        preview = build_approval_preview(
+            "calendar_event_reschedule",
+            {"event_id": "evt-1", "new_start": "2026-08-26", "new_end": "2026-08-27"},
+            ctx=ctx,
+            settings=settings,
+        )
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+    assert preview is not None and expected in preview
 
 
 def test_reschedule_preview_unknown_event_degrades_to_none(env):

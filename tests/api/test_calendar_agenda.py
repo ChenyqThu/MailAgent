@@ -14,14 +14,16 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api.app import app
+from src.calendar_sync.agenda import event_days
 
 # 窗口：2026-06-01（周一）00:00 UTC 起 7 天，右开。
 WINDOW_FROM = "2026-06-01T00:00:00+00:00"
@@ -339,6 +341,75 @@ def test_agenda_multi_day_follows_tz_param(agenda_client):
     assert mail[AG_TZNIGHT_UID]["multiDay"] is False
     # 全天跨两天在任何时区都跨天。
     assert mail[AG_SPAN_UID]["multiDay"] is True
+
+
+# 全天日程存的是 UTC 零点；窗口由前端按本地日界取，所以各时区的窗口起止时刻不同。
+_ZONES = ("America/Los_Angeles", "Asia/Shanghai", "UTC")
+
+
+def _local_midnight(day: str, tz: str) -> str:
+    return datetime.fromisoformat(day).replace(tzinfo=ZoneInfo(tz)).isoformat()
+
+
+@pytest.mark.parametrize("tz", _ZONES)
+def test_agenda_all_day_span_is_the_same_in_every_zone(agenda_client, tz):
+    mail = {
+        e["icalUid"]: e
+        for e in _by_source(_get(agenda_client, tz=tz)["data"], "mail")
+    }
+    assert mail[AG_ALLDAY_UID]["multiDay"] is False
+    assert mail[AG_SPAN_UID]["multiDay"] is True
+    # 夏令时切换前后的单日日程：03-08 与 11-01 当天本地只有 23 / 25 小时。
+    for day, next_day in (("2026-03-08", "2026-03-09"), ("2026-11-01", "2026-11-02")):
+        first, last = event_days(
+            datetime.fromisoformat(f"{day}T00:00:00+00:00"),
+            datetime.fromisoformat(f"{next_day}T00:00:00+00:00"),
+            ZoneInfo(tz),
+            all_day=True,
+        )
+        assert (first.isoformat(), last.isoformat()) == (day, day)
+
+
+@pytest.mark.parametrize("tz", _ZONES)
+@pytest.mark.parametrize("day,expected", [
+    ("2026-06-02", set()),
+    ("2026-06-03", {AG_SPAN_UID}),
+    ("2026-06-04", {AG_SPAN_UID, AG_ALLDAY_UID}),
+    ("2026-06-05", set()),
+])
+def test_agenda_single_day_window_takes_all_day_events_by_date(
+    agenda_client, tz, day, expected,
+):
+    next_day = (datetime.fromisoformat(day) + timedelta(days=1)).date().isoformat()
+    entries = _get(
+        agenda_client, tz=tz,
+        fromIso=_local_midnight(day, tz), toIso=_local_midnight(next_day, tz),
+    )["data"]
+    assert {e["icalUid"] for e in entries if e.get("allDay")} == expected
+
+
+@pytest.mark.parametrize("tz,local_now,expected", [
+    # 洛杉矶 06-02 傍晚：06-03 的全天日程已经过了 UTC 零点，但它是明天的。
+    ("America/Los_Angeles", "2026-06-02T18:00:00", None),
+    ("America/Los_Angeles", "2026-06-04T09:00:00", {AG_SPAN_UID, AG_ALLDAY_UID}),
+    # 上海 06-05 早上：06-04 的全天日程在 UTC 还没结束，但它是昨天的。
+    ("Asia/Shanghai", "2026-06-05T07:00:00", None),
+    ("Asia/Shanghai", "2026-06-04T07:00:00", {AG_SPAN_UID, AG_ALLDAY_UID}),
+])
+def test_next_hard_point_ignores_other_days_all_day_events(
+    agenda_db, tz, local_now, expected,
+):
+    from src.today.aggregate import build_next_hard_point
+
+    zone = ZoneInfo(tz)
+    point = build_next_hard_point(
+        str(agenda_db), cfg=None, zone=zone,
+        now=datetime.fromisoformat(local_now).replace(tzinfo=zone),
+    )
+    if expected is None:
+        assert point is None or not point.get("allDay")
+    else:
+        assert point is not None and point["icalUid"] in expected
 
 
 # ===========================================================================

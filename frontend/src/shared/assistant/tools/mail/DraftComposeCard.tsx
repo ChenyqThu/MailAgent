@@ -26,7 +26,12 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, postApprovalEdit, toolErrorDetail } from '../_cardShell.lib'
+import {
+  approvalEditSent,
+  deriveCardPhase,
+  postApprovalEdit,
+  toolErrorDetail
+} from '../_cardShell.lib'
 
 // Resolve serve-api base URL for the "before" fetch (mirrors CalendarApprovalCard — intentionally
 // duplicated rather than coupling a shared tool card to the settings module).
@@ -188,7 +193,9 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
     if (toText !== baseTo) editedInput.to = parseRecipients(toText)
     if (ccText !== baseCc) editedInput.cc = parseRecipients(ccText)
     if (bccText !== baseBcc) editedInput.bcc = parseRecipients(bccText)
-    if (Object.keys(editedInput).length > 0) {
+    // Each post replaces the previous one and fills the fields left out from the model's input, so
+    // an empty one takes back an edit the user has since undone.
+    if (Object.keys(editedInput).length > 0 || approvalEditSent(toolCallId)) {
       await postApprovalEdit(toolCallId, editedInput)
     }
     await respondToApproval({ approved: true })

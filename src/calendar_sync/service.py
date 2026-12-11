@@ -437,11 +437,19 @@ class CalendarService:
             )
 
         master = self.repo.get_master_by_uid(row["ical_uid"])
+        recurrence_id = row["recurrence_id"]
+        if (
+            master is not None and master.is_all_day
+            and recurrence_id and recurrence_id[10:16] == "T00:00"
+        ):
+            # 邮件侧把全天的 RECURRENCE-ID 存成 +08:00 零点, 日历侧是 UTC 零点;
+            # 取日期还原, 否则按时刻对不上那一场。
+            recurrence_id = f"{recurrence_id[:10]}T00:00:00+00:00"
         return {
             "internal_id": int(row["internal_id"]),
             "ical_uid": row["ical_uid"],
             "method": row["method"],
-            "recurrence_id": row["recurrence_id"],
+            "recurrence_id": recurrence_id,
             "sequence": int(row["sequence"] or 0),
             "is_recurring": bool(row["is_recurring"]),
             "in_calendar": master is not None,
@@ -873,11 +881,12 @@ class CalendarService:
         description: Optional[str] = None,
         status: Optional[str] = None,
         calendar_name: Optional[str] = None,
+        is_all_day: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Phase 4·#3c — 改周期事件单次 occurrence (detached occurrence / 改这一次).
 
         RFC 5545 RECURRENCE-ID override: 保留 master RRULE, 加/替换 override
-        VEVENT. 不传字段从 master 继承.
+        VEVENT. 不传字段从 master 继承; is_all_day None = 未传 (writer 沿用 master).
 
         Raises:
             ValueError: status 非法 / dtend ≤ dtstart / writer raise (not found)
@@ -907,6 +916,7 @@ class CalendarService:
             description=description,
             status=status,
             calendar_name=calendar_name,
+            **({} if is_all_day is None else {"is_all_day": is_all_day}),
         )
 
     def split_series(
@@ -921,10 +931,12 @@ class CalendarService:
         description: Optional[str] = None,
         status: Optional[str] = None,
         calendar_name: Optional[str] = None,
+        is_all_day: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Phase 4·#3d — 改未来 (this and following / split series).
 
         老 series 截断 + 新建 series 从 split 起. 详见 caldav_writer.split_series.
+        is_all_day None = 未传 (writer 沿用 master).
 
         Raises:
             ValueError: status 非法 / dtend ≤ dtstart / writer raise (not found / 非周期)
@@ -954,6 +966,7 @@ class CalendarService:
             description=description,
             status=status,
             calendar_name=calendar_name,
+            **({} if is_all_day is None else {"is_all_day": is_all_day}),
         )
 
     def delete_event(

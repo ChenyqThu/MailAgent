@@ -239,6 +239,23 @@ def test_update_split_future_branch(cal_folder_client, monkeypatch):
     assert kw["summary"] == "moved"
 
 
+@pytest.mark.parametrize("split", [False, True])
+def test_update_single_scope_forwards_is_all_day(cal_folder_client, monkeypatch, split):
+    calls: dict = {}
+    _patch_all_update_methods(monkeypatch, calls)
+
+    r = cal_folder_client.patch("/api/calendar/events/uid-1", json={
+        "recurrenceId": "2026-06-08T00:00:00Z",
+        "splitFuture": split,
+        "startIso": "2026-06-09T00:00:00Z",
+        "endIso": "2026-06-10T00:00:00Z",
+        "isAllDay": True,
+    })
+    assert r.status_code == 200
+    kw = calls["split_series" if split else "update_occurrence"][0]
+    assert kw["is_all_day"] is True
+
+
 def test_update_attendees_three_state(cal_folder_client, monkeypatch):
     calls: dict = {}
     _patch_all_update_methods(monkeypatch, calls)

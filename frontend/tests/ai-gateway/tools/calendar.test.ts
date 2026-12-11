@@ -290,6 +290,53 @@ describe('calendar_events_list — P2-4 tz-local window (silent read)', () => {
   })
 })
 
+describe('all-day events report dates, not a UTC-midnight clock time', () => {
+  const span = (start: string, end: string): Record<string, unknown> => ({
+    ...OCCURRENCE,
+    is_all_day: true,
+    occurrence_start_iso: start,
+    occurrence_end_iso: end
+  })
+
+  test.each(['America/Los_Angeles', 'Asia/Shanghai', 'UTC'])('%s', async (timezone) => {
+    const tools = createCalendarReadTools(
+      calDomain({
+        events: [
+          span('2026-03-08T00:00:00+00:00', '2026-03-09T00:00:00+00:00'),
+          span('2026-03-08T00:00:00+00:00', '2026-03-10T00:00:00+00:00')
+        ]
+      })
+    )
+    const out = (await runTool(
+      tools.calendar_events_list,
+      calendarEventsListSchema.parse({ from_date: '2026-03-08', timezone })
+    )) as { events: Array<Record<string, unknown>> }
+    expect(out.events.map((e) => [e.start_local, e.end_local])).toEqual([
+      ['2026-03-08', '2026-03-08'],
+      ['2026-03-08', '2026-03-09']
+    ])
+    expect(out.events[0]!.start_iso).toBe('2026-03-08T00:00:00+00:00')
+  })
+
+  test('calendar_event_get', async () => {
+    const tools = createCalendarReadTools(
+      calDomain({
+        detail: {
+          ...DETAIL,
+          is_all_day: true,
+          dtstart_iso: '2026-03-08T00:00:00+00:00',
+          dtend_iso: '2026-03-09T00:00:00+00:00'
+        }
+      })
+    )
+    const out = (await runTool(tools.calendar_event_get, {
+      event_id: 'uid-standup@cal.test',
+      source: 'caldav'
+    })) as Record<string, unknown>
+    expect([out.start_local, out.end_local]).toEqual(['2026-03-08', '2026-03-08'])
+  })
+})
+
 describe('calendar_event_get (silent read)', () => {
   test('detail projection: fenced description/attendees, prose rrule, NO ics_raw', async () => {
     const tools = createCalendarReadTools(calDomain())

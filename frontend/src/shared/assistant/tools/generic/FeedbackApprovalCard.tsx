@@ -19,7 +19,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { FEEDBACK_FREQUENCIES, FEEDBACK_KINDS } from '@shared/feedback/contract'
 import { ApprovalActions, CardFrame, CardParams, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { approvalEditSent, deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 interface FeedbackArgs {
   kind: string
@@ -103,14 +103,14 @@ export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX
     (isProblem && freq !== proposed.freq)
 
   const onApprove = async (): Promise<void> => {
-    if (changed) {
+    if (changed || approvalEditSent(toolCallId)) {
       await postApprovalEdit(toolCallId, {
         kind,
         title,
         detail,
         // 🔴 换成建议 / 咨询时把 freq 显式清空 —— 不清的话侧信道会把旧值原样写回去，
-        //    payload 里就出现了一个「建议」类的复现频率。
-        freq: isProblem ? freq : undefined
+        //    payload 里就出现了一个「建议」类的复现频率。空串才清得掉：undefined 进不了 JSON。
+        freq: isProblem ? freq : ''
       })
     }
     await respondToApproval({ approved: true })

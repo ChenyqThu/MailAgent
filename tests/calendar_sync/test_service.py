@@ -498,6 +498,25 @@ def test_update_occurrence_forwards_to_writer(mock_writer_cls, fresh_db: str):
     assert kwargs["summary"] == "改这次"
 
 
+@patch("src.calendar_sync.caldav_writer.CalDAVWriter")
+@pytest.mark.parametrize("method,rid_arg", [
+    ("update_occurrence", "recurrence_id_utc"),
+    ("split_series", "split_recurrence_id_utc"),
+])
+def test_single_scope_edits_forward_is_all_day_only_when_passed(
+    mock_writer_cls, method, rid_arg, fresh_db: str,
+):
+    svc = CalendarService(db_path=fresh_db, cfg=MagicMock())
+    writer_method = getattr(mock_writer_cls.return_value, method)
+    rid = datetime(2026, 1, 12, tzinfo=timezone.utc)
+
+    getattr(svc, method)(ical_uid="u", **{rid_arg: rid})
+    assert "is_all_day" not in writer_method.call_args.kwargs
+
+    getattr(svc, method)(ical_uid="u", is_all_day=False, **{rid_arg: rid})
+    assert writer_method.call_args.kwargs["is_all_day"] is False
+
+
 def test_split_series_validates_status(fresh_db: str):
     svc = CalendarService(db_path=fresh_db, cfg=MagicMock())
     with pytest.raises(ValueError, match="status="):

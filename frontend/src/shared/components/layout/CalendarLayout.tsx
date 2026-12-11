@@ -35,6 +35,7 @@ import {
 import { resolveMailOccurrence } from '../calendar/lib/agendaLayout'
 import { calendarSyncErrorText } from '../calendar/lib/calendarErrorText'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
+import { eventDay, eventDays } from '../calendar/lib/eventDays'
 import { shortTime, ymd } from '../calendar/lib/format'
 import { nextJoinableMeeting, openMeetingLink } from '../calendar/lib/meeting-link'
 import { newEventDefaults, type NewEventDefaults } from '../calendar/lib/newEventDefaults'
@@ -98,10 +99,14 @@ function isoDateOnly(daysFromToday: number): string {
 function shownDay(occ: CalendarEventOccurrence): Date {
   const override = useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]
   const startIso = override?.startIso ?? occ.occurrence_start_iso
-  if (!(override?.isAllDay ?? occ.is_all_day)) return new Date(startIso)
-  // 全天日程存的是 UTC 零点，直接转本地时间会落到前一天。
-  const [y, m, d] = startIso.slice(0, 10).split('-').map(Number)
-  return new Date(y, m - 1, d)
+  return eventDay(Date.parse(startIso), override?.isAllDay ?? occ.is_all_day)
+}
+
+/** 窗口按本地日期切，查询会带上相邻一天的全天日程；画不出来的不能当成要定位的那一场。 */
+function shownInWindow(occ: CalendarEventOccurrence, fromIso: string, toIso: string): boolean {
+  if (!occ.is_all_day) return true
+  const { firstDay, lastDay } = eventDays(occ.occurrence_start_iso, occ.occurrence_end_iso, true)
+  return lastDay.getTime() >= Date.parse(fromIso) && firstDay.getTime() < Date.parse(toIso)
 }
 
 export function CalendarLayout(): React.ReactElement {
@@ -368,7 +373,10 @@ export function CalendarLayout(): React.ReactElement {
     const targetMs = Date.parse(focusTarget.dateIso)
     if (targetMs >= Date.parse(navWindow.fromIso) && targetMs < Date.parse(navWindow.toIso)) {
       const match = matchFocusTarget(
-        buildKeyNavSequence(view, navEvents),
+        buildKeyNavSequence(
+          view,
+          navEvents.filter((o) => shownInWindow(o, navWindow.fromIso, navWindow.toIso))
+        ),
         focusTarget,
         focusTarget.requestedAt
       )

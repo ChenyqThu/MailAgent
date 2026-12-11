@@ -8,7 +8,7 @@ import type { CalendarReply } from '@shared/state/calendar-replies'
 import type { CalendarTimeOverride } from '@shared/state/calendar-time-override'
 
 import { agendaOrigin, type OverlaidEntry } from './agenda-origin'
-import { localDay } from './monthGrid'
+import { eventDays } from './eventDays'
 import { occurrenceOriginIso } from './occurrence-key'
 
 // ── 删除 ────────────────────────────────────────────────────────────────
@@ -101,13 +101,12 @@ export function overlayEntries(entries: AgendaEntry[], overrides: Overrides): Ag
     if (!ov) return e
     const next: OverlaidEntry = { ...e, title: ov.summary ?? e.title }
     if (ov.startIso && ov.endIso) {
-      const startMs = Date.parse(ov.startIso)
-      const lastMs = Math.max(Date.parse(ov.endIso) - 1, startMs)
       next.origin = { startIso: e.startIso, endIso: e.endIso }
       next.startIso = ov.startIso
       next.endIso = ov.endIso
       next.allDay = ov.isAllDay ?? e.allDay
-      next.multiDay = localDay(startMs).getTime() !== localDay(lastMs).getTime()
+      const { firstDay, lastDay } = eventDays(ov.startIso, ov.endIso, next.allDay)
+      next.multiDay = firstDay.getTime() !== lastDay.getTime()
     }
     return next
   })

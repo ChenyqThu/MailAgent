@@ -10,7 +10,8 @@
 import { create } from 'zustand'
 
 export interface CalendarFocusTarget {
-  /** 目标 occurrence 起始时间 ISO — Layout 用它定位 currentDate. */
+  /** 目标 occurrence 起始时间 ISO — Layout 用它定位 currentDate. 全天日程给本地当天 00:00
+   *  (eventStartMs), 不给存储的 UTC 零点, 否则会翻到前一天. */
   dateIso: string
   icalUid: string
   recurrenceId: string | null

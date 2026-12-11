@@ -97,6 +97,17 @@ def _rrule_strip_until_count(rrule: str) -> str:
     return ";".join(parts)
 
 
+def _is_date_only(value: Any) -> bool:
+    """vobject 的值是纯 date (VALUE=DATE), 不是 datetime。"""
+    return isinstance(value, date) and not isinstance(value, datetime)
+
+
+def _date_or_utc_line(prop: str, value: date) -> str:
+    if _is_date_only(value):
+        return f"{prop};VALUE=DATE:{value.strftime('%Y%m%d')}"
+    return f"{prop}:{_fmt_utc(value)}"
+
+
 def build_vevent(
     *,
     ical_uid: str,
@@ -116,7 +127,7 @@ def build_vevent(
     rrule: Optional[str] = None,
     exdates: Optional[List[datetime]] = None,
     rdates: Optional[List[datetime]] = None,
-    recurrence_id: Optional[datetime] = None,
+    recurrence_id: Optional[date] = None,
     tzid: Optional[str] = None,
 ) -> str:
     """拼 VCALENDAR with single VEVENT for CalDAV PUT.
@@ -132,7 +143,9 @@ def build_vevent(
         sequence: SEQUENCE (RFC 5545 §3.8.7.4); update 时 +1
         status: ``CONFIRMED`` / ``TENTATIVE`` / ``CANCELLED``
         is_all_day: True → DTSTART/DTEND 用 VALUE=DATE (RFC 5545 §3.6.1, Phase
-            4·#2); dtend_utc 是 exclusive end date (调用方负责 inclusive → exclusive)
+            4·#2), EXDATE / RDATE 同; dtend_utc 是 exclusive end date (调用方负责
+            inclusive → exclusive)
+        recurrence_id: datetime → UTC Z; 纯 date (全天系列的场次) → VALUE=DATE
         now_utc: 测试 fixture (固定 DTSTAMP)
         tzid: Olson 时区名 (F1, #10 tzid 半步)。非空且非全天 → DTSTART/DTEND 以
             ``TZID=<tzid>`` 本地墙钟输出并附 VTIMEZONE (绕开 DavMail 对裸 Z 的
@@ -234,12 +247,15 @@ def build_vevent(
     # 全删).
     if rrule and rrule.strip():
         lines.append(f"RRULE:{rrule.strip()}")
-    for exd in exdates or []:
-        lines.append(f"EXDATE:{_fmt_utc(exd)}")
-    for rd in rdates or []:
-        lines.append(f"RDATE:{_fmt_utc(rd)}")
+    # 值类型要跟系列的 DTSTART 一致 (RFC 5545 §3.8.4.4 / §3.8.5), 全天用 DATE。
+    for prop, values in (("EXDATE", exdates), ("RDATE", rdates)):
+        for value in values or []:
+            # 定时改全天时按固定时间差平移, 跨夏令时会差 1 小时: 取最近的零点那天。
+            lines.append(_date_or_utc_line(
+                prop, (value + timedelta(hours=12)).date() if is_all_day else value,
+            ))
     if recurrence_id is not None:
-        lines.append(f"RECURRENCE-ID:{_fmt_utc(recurrence_id)}")
+        lines.append(_date_or_utc_line("RECURRENCE-ID", recurrence_id))
 
     lines.extend(["END:VEVENT", "END:VCALENDAR"])
     return "\r\n".join(lines) + "\r\n"
@@ -478,6 +494,18 @@ def _until_before(
     return until, last_kept
 
 
+def _resolve_all_day(
+    is_all_day: Optional[bool], *, master_all_day: bool, start: datetime, end: datetime
+) -> bool:
+    """改单场 / 拆分系列后是否全天。
+
+    调用方没指定时沿用主事件; 但新起止不都在 UTC 零点, 说明给的是具体时刻, 按定时写。
+    """
+    if is_all_day is not None:
+        return is_all_day
+    return master_all_day and all(dt == _utc_day(dt)[0] for dt in (start, end))
+
+
 def _bump_sequence(vevent: Any) -> None:
     if hasattr(vevent, "sequence") and vevent.sequence:
         try:
@@ -693,7 +721,9 @@ class CalDAVWriter:
             if hasattr(v, "recurrence_id") and v.recurrence_id else None
         )
         orig_recurrence_id = (
-            _to_utc(orig_recurrence_id_raw) if orig_recurrence_id_raw is not None else None
+            orig_recurrence_id_raw
+            if orig_recurrence_id_raw is None or _is_date_only(orig_recurrence_id_raw)
+            else _to_utc(orig_recurrence_id_raw)
         )
         # F3 (#9 真日历验证实锤): build_vevent 白名单重建不含 VALARM, 整资源 PUT
         # 把用户提醒静默删掉 (Exchange round-trip 本身保留 VALARM). 原样搬运原
@@ -719,9 +749,7 @@ class CalDAVWriter:
         # Phase 4·#2 — all-day: orig_dtstart 是 date (非 datetime) → 原全天事件.
         # is_all_day=None 保持原状态 (防 update 把全天破坏成定时事件, 类似 F3
         # RRULE 降级); 显式 bool 才改全天状态.
-        orig_is_all_day = (
-            isinstance(orig_dtstart, date) and not isinstance(orig_dtstart, datetime)
-        )
+        orig_is_all_day = _is_date_only(orig_dtstart)
         new_is_all_day = orig_is_all_day if is_all_day is None else is_all_day
         # master 起点变了, 按原始起点指认场次的 EXDATE / RDATE / 例外场次
         # RECURRENCE-ID 要平移同样的时间差, 否则对不上新系列的场次 (删掉的场次会
@@ -795,6 +823,7 @@ class CalDAVWriter:
         description: Optional[str] = None,
         status: Optional[str] = None,
         calendar_name: Optional[str] = None,
+        is_all_day: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Phase 4·#3c — 改周期事件的单次 occurrence (detached occurrence).
 
@@ -807,6 +836,8 @@ class CalDAVWriter:
 
         注: occurrence 级 attendees override 不在本切片 scope (override 不带
         ATTENDEE, Exchange 端继承 master 与会者). 聚焦改时间/标题/地点这一次.
+
+        ``is_all_day=None`` = 未指定, 见 ``_resolve_all_day``.
 
         Raises:
             ValueError: UID not found / resource 无 master VEVENT
@@ -869,11 +900,18 @@ class CalDAVWriter:
         # dtend 未传 = start + master duration.
         new_dtstart = dtstart_utc if dtstart_utc is not None else recurrence_id_utc
         new_dtend = dtend_utc if dtend_utc is not None else (new_dtstart + m_duration)
+        master_all_day = _is_date_only(master.dtstart.value)
+        new_is_all_day = _resolve_all_day(
+            is_all_day, master_all_day=master_all_day, start=new_dtstart, end=new_dtend,
+        )
 
         # F1 (#9 实锤): override DTSTART/DTEND 必须带 TZID 本地时间 — 裸 Z 会被
         # DavMail→EWS 当邮箱本地墙钟解释 (+7h 级错位)。tzid 取 master DTSTART
         # 参数 (与 calendar_event.tzid 落库值同源), 裸 Z master fallback 本机时区。
-        override_tzid = _event_tzid_or_local(master, op="update_occurrence")
+        override_tzid = (
+            None if new_is_all_day
+            else _event_tzid_or_local(master, op="update_occurrence")
+        )
 
         override_text = build_vevent(
             ical_uid=ical_uid,
@@ -884,8 +922,11 @@ class CalDAVWriter:
             location=location if location is not None else m_location,
             description=description if description is not None else m_description,
             status=status if status is not None else m_status,
-            recurrence_id=recurrence_id_utc,
+            recurrence_id=(
+                recurrence_id_utc.date() if master_all_day else recurrence_id_utc
+            ),
             tzid=override_tzid,
+            is_all_day=new_is_all_day,
         )
         override_vevent = vobject.readOne(override_text).vevent
         vcal.add(override_vevent)
@@ -924,6 +965,7 @@ class CalDAVWriter:
         description: Optional[str] = None,
         status: Optional[str] = None,
         calendar_name: Optional[str] = None,
+        is_all_day: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Phase 4·#3d — 改未来 (this and following): split recurring series.
 
@@ -940,6 +982,7 @@ class CalDAVWriter:
           series UNTIL 截断后不展开), 罕见.
         - 两步 PUT 非原子 (P1-2): 第 2 步失败时 best-effort 回滚老 master 后仍
           向上抛; 回滚也失败则异常信息带原 RRULE 供人工修复.
+        - ``is_all_day=None`` = 未指定, 见 ``_resolve_all_day``.
 
         Raises:
             ValueError: UID not found / 非周期 series (master 无 RRULE)
@@ -1025,6 +1068,12 @@ class CalDAVWriter:
             sequence=0,
             status=status if status is not None else m_status,
             rrule=new_rrule,
+            is_all_day=_resolve_all_day(
+                is_all_day,
+                master_all_day=_is_date_only(master.dtstart.value),
+                start=new_dtstart,
+                end=new_dtend,
+            ),
         )
         try:
             cal.save_event(new_body)

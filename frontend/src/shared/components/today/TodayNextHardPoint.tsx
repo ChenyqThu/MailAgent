@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
 import type { AgendaEntry } from '@shared/api/types'
+import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
 
 import { remainingLabel } from './todaySections'
 
@@ -29,7 +30,7 @@ export function TodayNextHardPoint({
 }): React.ReactElement | null {
   const { t } = useTranslation()
   if (entry === null) return null
-  const startMs = Date.parse(entry.startIso)
+  const startMs = eventStartMs(entry.startIso, entry.allDay)
   if (!Number.isFinite(startMs)) return null
 
   const time = entry.allDay

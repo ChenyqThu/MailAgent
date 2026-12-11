@@ -23,6 +23,7 @@
 import type { AgendaEntry, ReportListItem } from '@shared/api/types'
 import type { MatterAttentionKind } from '@shared/api/types/matter'
 import type { TodayReplyItem } from '@shared/api/types/today'
+import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
 import {
@@ -129,7 +130,9 @@ export type TodaySectionLink =
 export function calendarLinkOf(entry: AgendaEntry): TodaySectionCalendarLink {
   return {
     kind: 'calendar',
-    dateIso: entry.startIso,
+    dateIso: entry.allDay
+      ? new Date(eventStartMs(entry.startIso, true)).toISOString()
+      : entry.startIso,
     ...(entry.icalUid !== undefined ? { icalUid: entry.icalUid } : {}),
     recurrenceId: entry.recurrenceId ?? null
   }
@@ -170,7 +173,7 @@ export function buildMeetItems(
   const items: TodaySectionItem[] = []
   for (const entry of entries) {
     if (entry.source !== 'mail') continue
-    const startMs = Date.parse(entry.startIso)
+    const startMs = eventStartMs(entry.startIso, entry.allDay)
     // 时刻解析不了 = 排不了序也说不出「几点」——「为什么是今天」就只剩空话，不渲染。
     if (!Number.isFinite(startMs)) continue
     const time = entry.allDay ? ctx.t('today.meet.allDay') : ctx.formatTime(startMs)

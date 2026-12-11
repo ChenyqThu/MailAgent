@@ -29,6 +29,7 @@ import { qk } from '@shared/lib/queryKeys'
 // type-only: router-instance ↔ calendar 组件间已有类型环 (CalendarToolbar 同款), 编译期擦除.
 import type { CalendarView } from '@shared/router-instance'
 import { filterOccurrencesByCalendars } from '../lib/calendar-filter'
+import { eventDays, eventStartMs } from '../lib/eventDays'
 import {
   calendarErrorText,
   calendarSyncErrorText,
@@ -335,13 +336,12 @@ export function expandOccurrencesByLocalDayOverlap(
 ): Map<string, AgendaDayEntry[]> {
   const m = new Map<string, AgendaDayEntry[]>()
   for (const occ of occs) {
-    const startMs = Date.parse(occ.occurrence_start_iso)
-    const endMs = Date.parse(occ.occurrence_end_iso)
-    const start = new Date(startMs)
-    const firstDay = new Date(start.getFullYear(), start.getMonth(), start.getDate())
-    // endMs-1: 结束恰为 00:00 时归前一日; 零长/倒挂事件退化为单日.
-    const lastRef = new Date(Math.max(endMs - 1, startMs))
-    const lastDay = new Date(lastRef.getFullYear(), lastRef.getMonth(), lastRef.getDate())
+    const startMs = eventStartMs(occ.occurrence_start_iso, occ.is_all_day)
+    const { firstDay, lastDay } = eventDays(
+      occ.occurrence_start_iso,
+      occ.occurrence_end_iso,
+      occ.is_all_day
+    )
     // 日历天差用 round 而非 floor — 跨 DST 的 23/25h 日差仍取整数天.
     const totalDays = Math.round((lastDay.getTime() - firstDay.getTime()) / 86_400_000) + 1
     const expandDays = Math.min(totalDays, MAX_EXPAND_DAYS)

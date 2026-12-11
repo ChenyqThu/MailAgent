@@ -6,6 +6,7 @@ Europe/London 三种; 归一经 _common.normalize_tzid (Asia/Beijing→Asia/Shan
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import vobject
@@ -58,3 +59,11 @@ def test_tzid_all_day_is_none():
     assert ev is not None
     assert ev.is_all_day is True
     assert ev.tzid is None
+
+
+def test_all_day_without_dtend_covers_the_whole_day():
+    """省略 DTEND 的全天日程就是一整天；只存 1 小时的话，美国时区按本地日界取数会漏掉它。"""
+    ev = _parse(_ics("DTSTART;VALUE=DATE:20260904\r\n"))
+    assert ev is not None
+    assert ev.start == datetime(2026, 9, 4, tzinfo=timezone.utc)
+    assert ev.end == datetime(2026, 9, 5, tzinfo=timezone.utc)

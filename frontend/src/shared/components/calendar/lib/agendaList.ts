@@ -12,6 +12,7 @@
 
 import type { AgendaEntry } from '@shared/api/types'
 
+import { eventStartMs } from './eventDays'
 import { ymd } from './format'
 import { addLocalDays, diffLocalDays, entryDayRange } from './monthGrid'
 
@@ -68,7 +69,7 @@ export function buildAgendaSections(
         isFirstDay,
         isLastDay: day.getTime() === lastDay.getTime(),
         spansDays,
-        segStartMs: isFirstDay ? Date.parse(entry.startIso) : day.getTime()
+        segStartMs: isFirstDay ? eventStartMs(entry.startIso, entry.allDay) : day.getTime()
       })
       byDay.set(ymd(day), rows)
     }

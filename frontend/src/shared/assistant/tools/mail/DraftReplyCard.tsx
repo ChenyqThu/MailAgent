@@ -16,7 +16,12 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftReplyCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, postApprovalEdit, toolErrorDetail } from '../_cardShell.lib'
+import {
+  approvalEditSent,
+  deriveCardPhase,
+  postApprovalEdit,
+  toolErrorDetail
+} from '../_cardShell.lib'
 
 function propsOf(args: unknown, result: unknown): DraftReplyCardProps {
   const payload = buildToolA2UIPayload('email_draft_reply', { args, result })
@@ -78,7 +83,7 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
       !sameList(curTo, data.to) ||
       !sameList(curCc, data.cc) ||
       !sameList(curBcc, data.bcc)
-    if (changed) {
+    if (changed || approvalEditSent(toolCallId)) {
       await postApprovalEdit(toolCallId, {
         body_markdown: body,
         to: curTo,

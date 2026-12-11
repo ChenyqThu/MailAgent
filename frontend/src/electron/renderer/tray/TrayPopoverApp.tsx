@@ -25,6 +25,7 @@ import { ElectronApi } from '@shared/api/ElectronApi'
 import { createNotificationsApi } from '@shared/api/notifications'
 import type { DavMailHealthData, TodayData } from '@shared/api/types'
 import type { NotificationItem, NotificationSeverity } from '@shared/api/types/notifications'
+import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
 import { parseNotificationActions } from '@shared/components/notifications/navigation'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { cn } from '@shared/lib/cn'
@@ -191,7 +192,9 @@ export default function TrayPopoverApp(): React.ReactElement {
               : t('tray.health.unknown', { defaultValue: '状态未知' })
 
   const nextMeeting = snapshot.today?.nextHardPoint ?? null
-  const nextMeetingStartMs = nextMeeting ? Date.parse(nextMeeting.startIso) : Number.NaN
+  const nextMeetingStartMs = nextMeeting
+    ? eventStartMs(nextMeeting.startIso, nextMeeting.allDay)
+    : Number.NaN
   const nextMeetingTimeLabel =
     nextMeeting && Number.isFinite(nextMeetingStartMs)
       ? nextMeeting.allDay

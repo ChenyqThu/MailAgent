@@ -38,7 +38,8 @@ import {
   conflictsFor,
   type ConflictCandidate
 } from './lib/conflict'
-import { pad, shortTime } from './lib/format'
+import { eventDay, eventDays, eventStartMs } from './lib/eventDays'
+import { pad, shortTime, ymd } from './lib/format'
 import { canRsvpFor, normalizeEmail } from './lib/rsvp'
 import { occurrenceOriginIso } from './lib/occurrence-key'
 import { RsvpButtons } from './RsvpButtons'
@@ -46,7 +47,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { qk } from '@shared/lib/queryKeys'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
-import type { EmailCalendarLink } from '@shared/api/types'
+import type { CalendarEventOccurrence, EmailCalendarLink } from '@shared/api/types'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
 
 interface Props {
@@ -100,13 +101,12 @@ function formatInviteRange(
 ): string {
   const s = new Date(startIso)
   const e = new Date(endIso)
-  const d1 = `${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`
+  const d1 = ymd(eventDay(s.getTime(), isAllDay))
   if (isAllDay) {
     const allDayLabel = t('calendar.shared.allDay', '全天')
     const days = Math.round((e.getTime() - s.getTime()) / 86400_000)
     const span = days > 1 ? ` ${t('calendar.drawer.spanDays', '· 跨 {n} 天', { n: days })}` : ''
-    // 全天日程存的是日期（UTC 零点），换算成本地时间会差一天。
-    return `${startIso.slice(0, 10)} ${allDayLabel}${span}`
+    return `${d1} ${allDayLabel}${span}`
   }
   const t1 = `${pad(s.getHours())}:${pad(s.getMinutes())}`
   const t2 = `${pad(e.getHours())}:${pad(e.getMinutes())}`
@@ -181,11 +181,20 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
   })
   const nextOcc = useMemo(() => {
     if (!seriesInvite || !link || !nextOccQ.data) return null
+    const startMs = (o: CalendarEventOccurrence): number =>
+      eventStartMs(o.occurrence_start_iso, o.is_all_day)
+    const today = eventDay(Date.parse(seriesLookahead.fromIso), false).getTime()
     const hits = nextOccQ.data
       .filter((o) => o.ical_uid === link.ical_uid && (o.status || '').toUpperCase() !== 'CANCELLED')
-      .sort((a, b) => Date.parse(a.occurrence_start_iso) - Date.parse(b.occurrence_start_iso))
+      // 东半球的早上，昨天的全天日程按 UTC 还没结束，查询会带上它。
+      .filter(
+        (o) =>
+          !o.is_all_day ||
+          eventDays(o.occurrence_start_iso, o.occurrence_end_iso, true).lastDay.getTime() >= today
+      )
+      .sort((a, b) => startMs(a) - startMs(b))
     return hits[0] ?? null
-  }, [seriesInvite, link, nextOccQ.data])
+  }, [seriesInvite, link, nextOccQ.data, seriesLookahead])
   // 查询已完成但 60 天窗口内无命中 = 系列已结束/近期无场次 (区别于「查询还
   // 没跑完」, 避免加载中就先闪一下「系列已结束」提示).
   const seriesEnded = seriesInvite && nextOccQ.isSuccess && !nextOcc
@@ -264,7 +273,7 @@ export function MeetingInviteCard({ internalId }: Props): React.ReactElement | n
   const handleViewInCalendar = (): void => {
     if (occWindow) {
       useCalendarFocus.getState().request({
-        dateIso: occWindow.startIso,
+        dateIso: new Date(eventStartMs(occWindow.startIso, occWindow.isAllDay)).toISOString(),
         icalUid: link.ical_uid,
         recurrenceId: link.recurrence_id
       })

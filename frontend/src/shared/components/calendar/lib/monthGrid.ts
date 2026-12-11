@@ -5,12 +5,13 @@
 // 事件区 padding-top = 色带条数 × 20px, 每格容量 = 4 − 该周色带条数。
 //
 // 纯函数 + 零 hooks import 链 (对齐 calendar-filter.ts 惯例), node 环境直接单测。
-// 时间语义: 一律本地时区的"日历日" (与 expandOccurrencesByLocalDayOverlap 同款
-// endMs-1 技巧 —— 结束恰在 00:00 的不占用结束日)。
+// 时间语义: 一律"日历日", 条目落在哪几天由 eventDays 决定 (全天取存储的日期,
+// 其余取本地日期; 结束恰在 00:00 的不占用结束日)。
 
 import type { AgendaEntry, AgendaSource } from '@shared/api/types'
 
 import { agendaOrigin } from './agenda-origin'
+import { eventDay, eventDays, eventStartMs } from './eventDays'
 import { ymd } from './format'
 
 /** 每格基础容量 (无色带时)。 */
@@ -45,18 +46,11 @@ export function diffLocalDays(later: Date, earlier: Date): number {
   return Math.round((later.getTime() - earlier.getTime()) / 86_400_000)
 }
 
-/** entry 覆盖的本地日区间 [firstDay, lastDay] (含端点)。
- *  endIso 恰为 00:00 时归前一日 (all-day 事件 end 惯例为次日 00:00); 零长/
- *  倒挂/无 end 退化为单日。 */
+/** entry 覆盖的日区间 [firstDay, lastDay] (含端点), 超长的截到 MAX_SPAN_DAYS。 */
 export function entryDayRange(entry: AgendaEntry): { firstDay: Date; lastDay: Date } {
-  const startMs = Date.parse(entry.startIso)
-  const endMs = entry.endIso ? Date.parse(entry.endIso) : startMs
-  const firstDay = localDay(startMs)
-  let lastDay = localDay(Math.max(endMs - 1, startMs))
-  if (diffLocalDays(lastDay, firstDay) > MAX_SPAN_DAYS) {
-    lastDay = addLocalDays(firstDay, MAX_SPAN_DAYS)
-  }
-  return { firstDay, lastDay }
+  const { firstDay, lastDay } = eventDays(entry.startIso, entry.endIso, entry.allDay)
+  const overlong = diffLocalDays(lastDay, firstDay) > MAX_SPAN_DAYS
+  return { firstDay, lastDay: overlong ? addLocalDays(firstDay, MAX_SPAN_DAYS) : lastDay }
 }
 
 /** 色带贪心 lane 分配 (月视图周行与日/周视图置顶条区共用)。
@@ -76,7 +70,10 @@ export function assignBandLanes(placements: BandPlacement[]): {
   const sorted = [...placements].sort((a, b) => {
     if (a.startCol !== b.startCol) return a.startCol - b.startCol
     if (a.span !== b.span) return b.span - a.span
-    return Date.parse(a.entry.startIso) - Date.parse(b.entry.startIso)
+    return (
+      eventStartMs(a.entry.startIso, a.entry.allDay) -
+      eventStartMs(b.entry.startIso, b.entry.allDay)
+    )
   })
   const laneEnds: number[] = [] // 每 lane 当前占到的 endCol
   const bands = sorted.map((b) => {
@@ -148,7 +145,7 @@ export function layoutMonthWeeks(
       const { firstDay, lastDay } = entryDayRange(entry)
       multiDay.push({ entry, firstDay, lastDay })
     } else {
-      const key = ymd(localDay(Date.parse(entry.startIso)))
+      const key = ymd(eventDay(Date.parse(entry.startIso), entry.allDay))
       const arr = singlesByDay.get(key) ?? []
       arr.push(entry)
       singlesByDay.set(key, arr)

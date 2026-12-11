@@ -24,6 +24,7 @@ import { useBlockCalendarKeys } from './hooks/useCalendarShortcuts'
 import { RESCHEDULE_PENDING_SCOPE } from './hooks/useEventReschedule'
 import { syncQuietly } from './hooks/syncQuietly'
 import { calendarErrorText, toastCalendarFailure } from './lib/calendarErrorText'
+import { eventDay, eventDays } from './lib/eventDays'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import { seriesOverrideKey, type RecurrenceScope } from './lib/pendingWrites'
 import { buildRRule, parseRRule, defaultRRuleState, type RRuleState } from './lib/rrule'
@@ -72,7 +73,7 @@ interface Props {
 
 // datetime-local 接受 'YYYY-MM-DDTHH:MM' (本地时区). 转换 helpers:
 // F32 — pad 抽到 ./lib/format
-import { pad } from './lib/format'
+import { pad, ymd } from './lib/format'
 
 /** Date → 'YYYY-MM-DDTHH:MM' (本地时区, datetime-local 友好). */
 function toDatetimeLocal(d: Date): string {
@@ -98,11 +99,29 @@ function isoToDatetimeLocal(iso: string): string {
   return toDatetimeLocal(new Date(iso))
 }
 
-// Phase 4·#2 — 全天事件用 floating date (UTC midnight Z). occurrence_*_iso 是
-// UTC ISO; 全天事件存 date 00:00 UTC + dtend exclusive (caldav_reader 确认).
-/** ISO (UTC) → UTC date 部分 'YYYY-MM-DD'. */
-function isoToUtcDate(iso: string): string {
-  return iso.slice(0, 10)
+/** 编辑时预填的起止。两组输入框都落在日程自己的日期上，切换「全天」不会换日子；全天日程没有
+ *  时刻，切成定时先填 9 点到 10 点。 */
+function prefillTimes(occ: CalendarEventOccurrence): {
+  startLocal: string
+  endLocal: string
+  startDate: string
+  endDate: string
+} {
+  const { firstDay, lastDay } = eventDays(
+    occ.occurrence_start_iso,
+    occ.occurrence_end_iso,
+    occ.is_all_day
+  )
+  const startDate = ymd(firstDay)
+  const endDate = ymd(lastDay)
+  return {
+    startDate,
+    endDate,
+    startLocal: occ.is_all_day
+      ? `${startDate}T09:00`
+      : isoToDatetimeLocal(occ.occurrence_start_iso),
+    endLocal: occ.is_all_day ? `${endDate}T10:00` : isoToDatetimeLocal(occ.occurrence_end_iso)
+  }
 }
 /** date str ± n 天 (UTC 运算, 避免本地时区偏移导致跨日). */
 function addDaysToDateStr(ds: string, n: number): string {
@@ -123,16 +142,12 @@ function seriesTimesOnMasterDate(
     endDate: string
   }
 ): { startIso: string; endIso: string } {
-  const masterStart = master.dtstart_iso ?? ''
+  const day = ymd(eventDay(Date.parse(master.dtstart_iso ?? ''), master.is_all_day))
   if (form.isAllDay) {
-    const day = isoToUtcDate(masterStart)
     const spanDays =
       Math.round((Date.parse(form.endDate) - Date.parse(form.startDate)) / 86_400_000) + 1
     return { startIso: `${day}T00:00:00Z`, endIso: `${addDaysToDateStr(day, spanDays)}T00:00:00Z` }
   }
-  const day = master.is_all_day
-    ? isoToUtcDate(masterStart)
-    : isoToDatetimeLocal(masterStart).slice(0, 10)
   const startLocal = `${day}T${form.startLocal.slice(11)}`
   const durationMs = new Date(form.endLocal).getTime() - new Date(form.startLocal).getTime()
   const endLocal = toDatetimeLocal(new Date(new Date(startLocal).getTime() + durationMs))
@@ -232,17 +247,12 @@ export function EventFormModal({
     if (base) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 模态打开按 occurrence 预填表单（各字段转换 / 下方 else 走 create defaults）。React Compiler 迁移债：真重构需 key 重置 remount，预填等价性风险高于收益。effect 合理保留。
       setSummary(base.summary || '')
-      setStartLocal(isoToDatetimeLocal(base.occurrence_start_iso))
-      setEndLocal(isoToDatetimeLocal(base.occurrence_end_iso))
-      // Phase 4·#2 — 全天预填: startDate=start UTC date; endDate=end UTC date -1
-      // (occurrence_end 是 exclusive, 转 inclusive 显示).
+      const prefill = prefillTimes(base)
+      setStartLocal(prefill.startLocal)
+      setEndLocal(prefill.endLocal)
       setIsAllDay(!!base.is_all_day)
-      setStartDate(isoToUtcDate(base.occurrence_start_iso))
-      setEndDate(
-        base.is_all_day
-          ? addDaysToDateStr(isoToUtcDate(base.occurrence_end_iso), -1)
-          : isoToUtcDate(base.occurrence_end_iso)
-      )
+      setStartDate(prefill.startDate)
+      setEndDate(prefill.endDate)
       setLocation(base.location || '')
       setCalendarName(base.calendar_name || '')
       // description 不在 occurrence 上, 由下方 detail effect 异步回填 (F15)
@@ -302,22 +312,15 @@ export function EventFormModal({
   }, [open, occurrence, detail, descriptionDirty])
 
   // 和打开时预填的起止相比：改没改时间、改没改开始日期（按当前生效的那组输入框比较）。
+  const prefilled = base && prefillTimes(base)
   const timeChanged =
-    base !== null &&
-    (isAllDay !== !!base.is_all_day ||
+    prefilled !== null &&
+    (isAllDay !== !!base?.is_all_day ||
       (isAllDay
-        ? startDate !== isoToUtcDate(base.occurrence_start_iso) ||
-          endDate !==
-            (base.is_all_day
-              ? addDaysToDateStr(isoToUtcDate(base.occurrence_end_iso), -1)
-              : isoToUtcDate(base.occurrence_end_iso))
-        : startLocal !== isoToDatetimeLocal(base.occurrence_start_iso) ||
-          endLocal !== isoToDatetimeLocal(base.occurrence_end_iso)))
+        ? startDate !== prefilled.startDate || endDate !== prefilled.endDate
+        : startLocal !== prefilled.startLocal || endLocal !== prefilled.endLocal))
   const dateChanged =
-    base !== null &&
-    (isAllDay
-      ? startDate !== isoToUtcDate(base.occurrence_start_iso)
-      : startLocal.slice(0, 10) !== isoToDatetimeLocal(base.occurrence_start_iso).slice(0, 10))
+    prefilled !== null && (isAllDay ? startDate : startLocal.slice(0, 10)) !== prefilled.startDate
   // 「整个系列」不挪日期；改了时间又还没读到主事件时，也没法换算。
   const allSeriesBlocked = dateChanged || (timeChanged && !seriesMaster)
 

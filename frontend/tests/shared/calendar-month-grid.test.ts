@@ -22,6 +22,11 @@ function iso(day: number, hour = 0): string {
   return new Date(2026, 5, 1 + day, hour).toISOString()
 }
 
+/** 第 n 天的全天日程起止写法 (UTC 零点)。 */
+function utcDay(day: number): string {
+  return new Date(Date.UTC(2026, 5, 1 + day)).toISOString()
+}
+
 let seq = 0
 function mk(over: Partial<AgendaEntry>): AgendaEntry {
   seq += 1
@@ -64,7 +69,7 @@ describe('layoutMonthWeeks — 周行分组', () => {
   test('日内排序: 全天在前, 其余按开始时间升序', () => {
     const late = mk({ startIso: iso(0, 15), endIso: iso(0, 16) })
     const early = mk({ startIso: iso(0, 8), endIso: iso(0, 9) })
-    const allday = mk({ startIso: iso(0), endIso: iso(1), allDay: true })
+    const allday = mk({ startIso: utcDay(0), endIso: utcDay(1), allDay: true })
     const weeks = layoutMonthWeeks([late, early, allday], GRID_START)
     expect(weeks[0].days[0].items.map((e) => e.id)).toEqual([allday.id, early.id, late.id])
   })
@@ -112,7 +117,7 @@ describe('layoutMonthWeeks — 跨天色带', () => {
 
   test('all-day 次日 00:00 结束不占用结束日', () => {
     // 全天两日事件: 第 10 天 00:00 → 第 12 天 00:00 (end exclusive) = 覆盖第 10-11 天
-    const band = mk({ startIso: iso(10), endIso: iso(12), allDay: true, multiDay: true })
+    const band = mk({ startIso: utcDay(10), endIso: utcDay(12), allDay: true, multiDay: true })
     const { firstDay, lastDay } = entryDayRange(band)
     expect(firstDay.getDate()).toBe(11) // 6 月 11 日 = 第 10 天
     expect(lastDay.getDate()).toBe(12)

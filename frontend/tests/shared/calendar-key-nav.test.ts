@@ -118,7 +118,7 @@ describe('buildKeyNavSequence', () => {
     vi.setSystemTime(new Date(2026, 6, 15, 8, 0))
     // 均为 LA 本地时刻 (UTC-7): 15 日 09:00 = 16:00Z.
     const day15 = occ(1, '2026-07-15T16:00:00Z', '2026-07-15T17:00:00Z')
-    const allDay15 = occ(2, '2026-07-15T07:00:00Z', '2026-07-16T07:00:00Z', {
+    const allDay15 = occ(2, '2026-07-15T00:00:00Z', '2026-07-16T00:00:00Z', {
       is_all_day: true
     })
     // 跨 15-17 日的多天事件: 展开出 3 天, 序列只保留首日一条.

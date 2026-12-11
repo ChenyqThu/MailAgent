@@ -56,6 +56,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 import { MeetingInviteCard } from '../../src/shared/components/calendar/MeetingInviteCard'
 import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
+import { ymd } from '../../src/shared/components/calendar/lib/format'
+import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
 import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
@@ -157,6 +159,8 @@ afterEach(() => {
   eventRsvp.mockReset().mockResolvedValue({})
   settingsGet.mockReset().mockResolvedValue({ userEmail: 'me@example.test' })
   navigateSpy.mockReset()
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 
 describe('MeetingInviteCard (阶段 2.2)', () => {
@@ -380,6 +384,43 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     eventsList.mockResolvedValue([])
     renderCard()
     expect(await screen.findByText('2026-12-25 全天')).toBeTruthy()
+  })
+
+  const focusedDay = async (): Promise<string> => {
+    fireEvent.click(await screen.findByRole('button', { name: /在日历中查看/ }))
+    return ymd(new Date(useCalendarFocus.getState().consume()!.dateIso))
+  }
+
+  test.each(['America/Los_Angeles', 'Asia/Shanghai'])(
+    '全天邀请「在日历中查看」：翻到它自己那一天（%s）',
+    async (tz) => {
+      vi.stubEnv('TZ', tz)
+      const allDay = {
+        is_all_day: true,
+        dtstart_iso: '2026-12-25T00:00:00+00:00',
+        dtend_iso: '2026-12-26T00:00:00+00:00'
+      }
+      emailCalendarLink.mockResolvedValue(makeLink({ event: makeEvent(allDay) }))
+      renderCard()
+      expect(await focusedDay()).toBe('2026-12-25')
+    }
+  )
+
+  test('东半球早上：下一场不会选到昨天的全天日程', async () => {
+    vi.stubEnv('TZ', 'Asia/Shanghai')
+    vi.useFakeTimers({ now: new Date(2026, 11, 25, 7), toFake: ['Date'] })
+    emailCalendarLink.mockResolvedValue(series())
+    const day = (d: number): CalendarEventOccurrence =>
+      makeOccurrence({
+        ical_uid: 'uid-invite-1',
+        is_all_day: true,
+        occurrence_start_iso: `2026-12-${d}T00:00:00+00:00`,
+        occurrence_end_iso: `2026-12-${d + 1}T00:00:00+00:00`
+      })
+    eventsList.mockResolvedValue([day(24), day(25)])
+    renderCard()
+    expect(await screen.findByText('2026-12-25 全天')).toBeTruthy()
+    expect(await focusedDay()).toBe('2026-12-25')
   })
 
   // task 07-15 问题2 — RSVP 门控 (canRsvpFor 单源): 空 organizer / organizer=
