@@ -479,7 +479,7 @@
         "sent": "Sent"
       },
       "promptEmpty": "File missing or empty — leave blank to classify with only the built-in hard constraints; saved content creates the file automatically",
-      "promptLoadError": "Failed to load classification prompt (serve-api not ready?)",
+      "promptLoadError": "Failed to load classification prompt (local API service not ready?)",
       "promptSaveError": "Failed to save classification prompt",
       "promptSaved": "Classification prompt saved — effective immediately (no restart needed)",
       "envSaveError": "Failed to save enable state",
@@ -584,15 +584,26 @@
     "custom": {
       "import": "Import Agent",
       "export": "Export",
-      "meetingPrepTemplate": "Create from template: Meeting prep",
-      "mailDigestTemplate": "Create from template: Mail digest",
-      "followupTrackerTemplate": "Create from template: Follow-up tracker",
-      "meetingScribeTemplate": "Create from template: Meeting scribe",
+      "importMenu": "Import or use a template",
+      "importHint": "Choose a .json file you exported earlier",
+      "templates": "Create from a template",
+      "meetingPrepTemplate": "Meeting prep",
+      "meetingPrepTemplateHint": "Gathers background, related email and to-dos before a meeting",
+      "mailDigestTemplate": "Mail digest",
+      "mailDigestTemplateHint": "Boils long threads down to three lines and the key decisions",
+      "followupTrackerTemplate": "Follow-up tracker",
+      "followupTrackerTemplateHint": "Finds what you promised and what you're still waiting on",
+      "meetingScribeTemplate": "Meeting scribe",
+      "meetingScribeTemplateHint": "Turns a discussion into decisions and action items",
       "calendarRequired": "Calendar sync must be enabled",
+      "creating": "Creating…",
+      "createdDisabled": "Created “{name}”. It's off for now — review its settings, then turn on “Enable this Agent”.",
+      "importFailed": "Couldn't create the agent",
+      "importInvalidFile": "This isn't a valid agent configuration. Choose a .json file exported from MailAgent.",
       "unmetDependencies": "Unmet dependencies: {items}",
-      "newTitle": "New Custom Agent",
+      "newTitle": "New agent",
       "configTitle": "Custom Agent · {title}",
-      "newTileTitle": "New Custom Agent",
+      "newTileTitle": "New agent",
       "enableHint": "When enabled, runs automatically on the trigger below (won't run when trigger is None).",
       "titlePlaceholder": "e.g. DMS approval helper",
       "descriptionLabel": "Description",
@@ -945,7 +956,9 @@
           "empty": "Explicit zero mount: this agent has no skill tools."
         }
       },
-      "deleteConfirm": "Delete this agent?",
+      "deleteConsequence": "You can undo for 8 seconds after deleting. After that it can't be restored, and its approval-free rules are deleted too. To just stop it, turn off “Enable this Agent”.",
+      "deleted": "Deleted “{name}”",
+      "deleteFailed": "Couldn't delete “{name}”",
       "errComputerUseScope": "Computer Use requires at least one concrete domain or app name (wildcards like * or all are not allowed)."
     }
   },
@@ -975,7 +988,14 @@
     "enabledUnsavedDetail": "You have unsaved changes. Until you save, it runs with the last saved settings.",
     "enableFailed": "Couldn't turn “{name}” on or off",
     "header": {
-      "tryRun": "Run once now"
+      "tryRun": "Run now",
+      "starting": "Starting…",
+      "runStarted": "Started “{name}”",
+      "runFailed": "“{name}” couldn't start",
+      "reportReady": "Your new report is ready",
+      "reportEmpty": "Nothing to summarize for this period, so no report was generated",
+      "reportFailed": "Couldn't generate the report",
+      "viewReport": "View report"
     },
     "role": {
       "builtin": "Built-in member",
@@ -1041,6 +1061,8 @@
       "builtin": "Built-in",
       "custom": "Custom",
       "working": "Working",
+      "pending": "{n} awaiting approval",
+      "loadFailed": "Couldn't load the other members.",
       "newAgent": "New agent"
     },
     "noChat": {
@@ -1082,7 +1104,9 @@
         "calendarBefore": "Triggered before a meeting",
         "unknown": "Trigger not recorded"
       },
-      "emptyRuns": "No runs yet — it only runs when its trigger fires; manual test runs land here too.",
+      "loadFailed": "Couldn't load runs.",
+      "transcriptLoadFailed": "Couldn't load what happened in this run",
+      "emptyRuns": "No runs yet. Runs show up here when a trigger fires or you click Run now.",
       "emptyReports": "No reports yet — scheduled or manual generations will show up here.",
       "emptyProgress": "No sync records yet — it runs when a weekly-report email matching the trigger words arrives.",
       "emptyPreprocess": "No recently classified mail — with AI preprocessing enabled, new mail shows up here message by message.",

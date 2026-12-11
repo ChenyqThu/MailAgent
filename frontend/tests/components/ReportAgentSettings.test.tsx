@@ -23,11 +23,10 @@ beforeAll(() => {
   }
 })
 
-const { mockSave, mockRun, mockApplyEnvPatch, mockToastError } = vi.hoisted(() => ({
+const { mockSave, mockRun, mockApplyEnvPatch } = vi.hoisted(() => ({
   mockSave: vi.fn(),
   mockRun: vi.fn(),
-  mockApplyEnvPatch: vi.fn(),
-  mockToastError: vi.fn()
+  mockApplyEnvPatch: vi.fn()
 }))
 mockSave.mockResolvedValue({})
 mockRun.mockResolvedValue({})
@@ -47,18 +46,19 @@ vi.mock('@shared/hooks/useLlmModels', () => ({
   useUpstreamModels: () => ({ models: [], isLoading: false, error: undefined, refresh: vi.fn() })
 }))
 
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+
 vi.mock('@shared/state/env', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/state/env')>()),
   applyEnvPatch: mockApplyEnvPatch
 }))
-
-vi.mock('@shared/state/toast', () => ({ toastError: mockToastError, toastSuccess: vi.fn() }))
 
 import i18n from '@shared/i18n'
 import { ReportAgentSettings } from '../../src/shared/components/agents/settings/ReportAgentSettings'
 import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
+import { useToastStore } from '@shared/state/toast'
 import type { ReportAgentConfig } from '@shared/api/types'
 
 await i18n.changeLanguage('zh-CN')
@@ -122,6 +122,7 @@ beforeEach(() => {
     restartRequired: true
   })
   setEnv({ MAILAGENT_REPORT_AGENT_ENABLED: 'false' })
+  useToastStore.getState().clear()
 })
 
 afterEach(() => {
@@ -254,15 +255,15 @@ describe('骨架 — 声明了才渲染', () => {
     expect(labels).toEqual(['身份', '指令', '模型', '什么时候动', '能碰什么', '它自己的设置'])
   })
 
-  test('页头「试运行一次」打到这一行的 id', () => {
+  test('页头「立即运行」打到这一行的 id', () => {
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: '试运行一次' }))
+    fireEvent.click(screen.getByRole('button', { name: '立即运行' }))
     expect(mockRun).toHaveBeenCalledWith('daily_email_digest')
   })
 })
 
 // 承接旧 AgentsTab.ReportMasterRow 的三条断言（随 P4a 团队页重组一起丢了 UI，owner 拍板
-// 恢复进本页「它自己的设置」区）：渲染 label/hint、切换即时写 env、失败原样 toast 不吞错。
+// 恢复进本页「它自己的设置」区）：渲染 label/hint、切换即时写 env、失败有提示。
 describe('报告生成服务总闸 — env MAILAGENT_REPORT_AGENT_ENABLED', () => {
   test('渲染 label 与 hint 两个 i18n key', () => {
     renderSettings()
@@ -280,15 +281,18 @@ describe('报告生成服务总闸 — env MAILAGENT_REPORT_AGENT_ENABLED', () =
     expect(mockSave).not.toHaveBeenCalled()
   })
 
-  test('写 env 失败 → 原样 toast，不吞错，也不挂重启横幅', async () => {
+  test('写 env 失败 → 提示没保存成功，不露错误码，也不挂重启横幅', async () => {
     mockApplyEnvPatch.mockResolvedValue({
       ok: false,
-      error: { code: 'E_IO', message: '写入失败' }
+      error: { code: 'E_WRITE', message: 'EACCES: /tmp/.env' }
     })
     renderSettings()
     fireEvent.click(screen.getByRole('switch', { name: '报告生成服务常驻' }))
-    await waitFor(() => expect(mockToastError).toHaveBeenCalledTimes(1))
-    expect(mockToastError).toHaveBeenCalledWith('保存报告服务开关失败', 'E_IO: 写入失败')
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(useToastStore.getState().items[0]).toMatchObject({
+      title: '保存报告服务开关失败',
+      detail: i18n.t('settings.envField.errors.E_WRITE')
+    })
     expect(useRestartStore.getState().required).toBe(false)
   })
 })

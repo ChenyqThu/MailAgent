@@ -18,8 +18,8 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { INBOX_LABEL } from '@shared/lib/mailboxSemantics'
-import { useRestartStore } from '@shared/state/restart'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { ReportIcon } from '../primitives'
@@ -45,7 +45,6 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
   const api = useMailApi()
-  const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
 
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -165,16 +164,16 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
       if (Object.keys(envPatch).length > 0) {
         setEnvSaving(true)
         try {
-          const r = await applyEnvPatch(envPatch)
-          if (!r.ok) {
-            toastError(
-              t('agents.projectProgress.envSaveError'),
-              `${r.error.code}: ${r.error.message}`
-            )
-            setSaveFailed(true)
-            return
-          }
-          if (r.changedKeys.length > 0) markRestartRequired(r.changedKeys)
+          settleEnvWrite(await applyEnvPatch(envPatch))
+        } catch (error) {
+          toastFailure({
+            title: t('agents.projectProgress.envSaveError'),
+            error,
+            t,
+            detail: envErrorDetail(error, t)
+          })
+          setSaveFailed(true)
+          return
         } finally {
           setEnvSaving(false)
         }

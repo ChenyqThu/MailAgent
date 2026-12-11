@@ -668,6 +668,10 @@ export interface ReportRunResult {
   cadence?: string
   report_date?: string
   error?: string | null
+  /** 只有 type='custom' 才有：这次入队的执行记录 id（记录 key 是 `run:{jobId}`）。 */
+  jobId?: number
+  /** 只有 type='custom' 才有：今天的运行次数已到上限，这次没有执行。 */
+  skipped?: boolean
 }
 
 /** v1.3.0 dogfood R5 — 项目周报同步的一次执行记录（GET /api/project-progress/runs）。
@@ -734,7 +738,7 @@ export interface ReportPagedResult<T> {
 }
 
 export interface ReportApi {
-  /** 报告列表（不含 blocks，按 report_date 倒序）。失败返 { items: [], total: 0 }。
+  /** 报告列表（不含 blocks，按 report_date 倒序）。404 返 { items: [], total: 0 }，其余失败抛出。
    *  offset 分页（task 07-21）：不传 = 首页。 */
   list(opts?: {
     cadence?: ReportCadence
@@ -748,13 +752,13 @@ export interface ReportApi {
    *  `chat.openPopout` / `email.openDetached`：shared/web 载体是 no-op，
    *  Electron 由 ElectronApi 注入真实的 `window:openDetached` IPC。 */
   openDetached(reportId: string): void
-  /** agent 配置列表（v1 一个 daily agent）。失败返 []。 */
+  /** agent 配置列表。404 返 []，其余失败抛出。 */
   getConfig(): Promise<ReportAgentConfig[]>
   /** 部分更新 agent 配置（写, needs auth）。返回更新后的解析配置。 */
   setConfig(agentId: string, patch: ReportConfigPatch): Promise<ReportAgentConfig>
   /** 立即生成一份报告（runNow, 写, needs auth, 跑 LLM）。
-   *  S5：type='custom' 时改为 enqueue 一次 headless run（async job，返回 jobId 映射进
-   *  report_id；report/search 仍走同步生成路径）。 */
+   *  S5：type='custom' 时改为 enqueue 一次 headless run（async job，结果看 jobId / skipped）；
+   *  report/search 仍走同步生成路径，结果看 status。 */
   runNow(
     agentId: string,
     opts?: { cadence?: ReportCadence; type?: string }
@@ -765,8 +769,8 @@ export interface ReportApi {
   createAgent(input: ReportAgentCreateInput): Promise<ReportAgentConfig>
   /** 删除一行 agent 配置（写, needs auth）。 */
   deleteAgent(agentId: string): Promise<{ deleted: string }>
-  /** S5 — custom agent run 历史（读）。GET /api/agent-runs；flag off / 失败返
-   *  { items: [], total: 0 }（守读优雅降级）。state 由后端 derive_agent_run_state 单源投影，
+  /** S5 — custom agent run 历史（读）。GET /api/agent-runs；flag off（404）返
+   *  { items: [], total: 0 }，其余失败抛出。state 由后端 derive_agent_run_state 单源投影，
    *  前端不自行推导。S6 W1：可选 state 过滤（9 值域，后端服务端派生后过滤）。offset 分页
    *  （task 07-21）：不传 = 首页；total 不叠加 state 过滤（详见后端 count_agent_runs 口径）。 */
   listRuns(opts?: {
@@ -776,7 +780,7 @@ export interface ReportApi {
     state?: AgentRunState
   }): Promise<ReportPagedResult<AgentRunListItem>>
   /** 08-31 — 一次 run_log 执行的过程节点（读）。GET /api/agent-runs/run-log/{id}/steps；
-   *  端点未就绪 / 失败返 []（守读优雅降级 —— 步骤取不到时详情退回「没有输出」而不是崩）。 */
+   *  404 返 []，其余失败抛出。 */
   runLogSteps(runLogId: number): Promise<AgentRunStep[]>
   /** S6 W1 — 待审批（paused_pending）计数（读）。GET /api/agent-runs/pending-count；
    *  flag off / 失败返 { total: 0, byAgent: {} }（守读优雅降级）。 */
@@ -785,6 +789,6 @@ export interface ReportApi {
    *  flag off / 失败返 { tools: [], defaults: [] }（守读优雅降级，不硬编码工具名）。 */
   toolOptions(): Promise<AgentRunToolOptions>
   /** R5 (task 07-05) — 项目周报同步近期执行记录（读）。GET /api/project-progress/runs；
-   *  失败返 []（守读优雅降级）。custom agent run 历史（listRuns）之外的独立读面。 */
+   *  404 返 []，其余失败抛出。custom agent run 历史（listRuns）之外的独立读面。 */
   projectProgressRuns(limit?: number): Promise<ProjectProgressRunItem[]>
 }

@@ -37,17 +37,7 @@ export function CustomAgentDrawerFooter({
   create: boolean
   onClose: () => void
 }): React.ReactElement {
-  const {
-    t,
-    agentPluginsEnabled,
-    confirming,
-    setConfirming,
-    busy,
-    saveFailed,
-    onDelete,
-    onExport,
-    onSave
-  } = form
+  const { t, agentPluginsEnabled, busy, saveFailed, onDelete, onExport, onSave } = form
 
   return (
     <footer
@@ -59,58 +49,30 @@ export function CustomAgentDrawerFooter({
         flexShrink: 0
       }}
     >
-      {/* 删除：仅编辑既有时；两步确认。 */}
-      {!create &&
-        cfg &&
-        (confirming ? (
-          <span className="flex items-center" style={{ gap: 6 }}>
-            <button
-              type="button"
-              onClick={onDelete}
-              disabled={busy}
-              style={{
-                fontFamily: 'inherit',
-                fontSize: 13,
-                padding: '7px 12px',
-                borderRadius: 8,
-                cursor: busy ? 'wait' : 'pointer',
-                color: 'rgb(var(--c-fail))',
-                background: 'rgb(var(--c-fail) / 0.12)',
-                border: '1px solid rgb(var(--c-fail) / 0.3)'
-              }}
-            >
-              {t('agents.custom.deleteConfirm')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="btn-ghost"
-              style={{ fontFamily: 'inherit' }}
-            >
-              {t('agents.search.deleteCancel')}
-            </button>
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirming(true)}
-            className="flex items-center"
-            style={{
-              gap: 6,
-              fontFamily: 'inherit',
-              fontSize: 13,
-              padding: '8px 14px',
-              borderRadius: 8,
-              cursor: 'pointer',
-              color: 'rgb(var(--c-fail))',
-              background: 'transparent',
-              border: '1px solid rgb(var(--c-fail) / 0.3)'
-            }}
-          >
-            <ReportIcon name="x" size={14} />
-            {t('agents.search.delete')}
-          </button>
-        ))}
+      {/* 删除：仅编辑既有时。 */}
+      {!create && cfg && (
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={busy}
+          title={t('agents.custom.deleteConsequence')}
+          className="flex items-center"
+          style={{
+            gap: 6,
+            fontFamily: 'inherit',
+            fontSize: 13,
+            padding: '8px 14px',
+            borderRadius: 8,
+            cursor: 'pointer',
+            color: 'rgb(var(--c-fail))',
+            background: 'transparent',
+            border: '1px solid rgb(var(--c-fail) / 0.3)'
+          }}
+        >
+          <ReportIcon name="x" size={14} />
+          {t('agents.search.delete')}
+        </button>
+      )}
       {!create && cfg?.type === 'custom' && agentPluginsEnabled ? (
         <button
           type="button"

@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronLeft, MessageSquare } from 'lucide-react'
 
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
+import { useListContinuity } from '@shared/hooks/useListContinuity'
 import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useEnvStore } from '@shared/state/env'
@@ -23,7 +24,7 @@ import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, memberRefKey } from '../shared'
 import { useCustomAgentsEnabled, useNarrow, useReportConfig } from '../hooks'
-import { useAgentsNavigation } from '../navigation'
+import { EARLIEST_PENDING_RECORD, useAgentsNavigation } from '../navigation'
 // 接缝收口（lane agent-config 已落盘）：设置档挂正式的配置页骨架（八区注册），
 // 新建走它 re-export 的 CustomAgentCreateView（design §8.4：新建只有设置档）。
 import { AgentSettingsView, CustomAgentCreateView } from '../settings/AgentSettingsView'
@@ -52,6 +53,7 @@ function MemberDetail({
   onToggleRecordCollapsed,
   forcedRecordCollapsed,
   focusSessionId,
+  focusRecordKey,
   onFocusConsumed,
   onBack
 }: {
@@ -64,6 +66,8 @@ function MemberDetail({
   forcedRecordCollapsed: boolean
   /** 记录直达要选中的那条记录（通知深链）；null = 无，记录列走它自己的默认落点。 */
   focusSessionId: number | null
+  /** 同上，按记录 key 点名（见 navigation.ts 的 targetRecordKey）。 */
+  focusRecordKey: string | null
   onFocusConsumed: () => void
   /** 窄窗单栏时的返回入口；宽窗不传。 */
   onBack?: () => void
@@ -146,6 +150,7 @@ function MemberDetail({
           onToggleCollapsed={onToggleRecordCollapsed}
           forcedCollapsed={forcedRecordCollapsed}
           focusSessionId={focusSessionId}
+          focusRecordKey={focusRecordKey}
           onFocusConsumed={onFocusConsumed}
         />
       ) : (
@@ -171,7 +176,7 @@ function MemberDetail({
 
 export function TeamWorkspace(): React.ReactElement {
   const { t } = useTranslation()
-  const { agents, isLoading } = useReportConfig()
+  const { agents, isLoading, isError, refetch } = useReportConfig()
   const members = useMemo(() => deriveTeamMembers(agents), [agents])
   const identity = useAssistantIdentity()
   const mainName = identity.name ?? t('chat.title')
@@ -194,9 +199,13 @@ export function TeamWorkspace(): React.ReactElement {
   const [tab, setTab] = useState<TeamViewTab>(members[0].tabs[0])
   const [recordCollapsed, setRecordCollapsed] = useState(false)
   const [mobileDetail, setMobileDetail] = useState(false)
-  // 记录直达的目标会话（通知深链）：由下面的 intent effect 写入，记录列找到那一行即回钩清空。
+  // 记录直达的目标（会话 id 或记录 key）：记录列找到那一行即回钩清空。
   const [focusSessionId, setFocusSessionId] = useState<number | null>(null)
-  const clearFocusSession = useCallback(() => setFocusSessionId(null), [])
+  const [focusRecordKey, setFocusRecordKey] = useState<string | null>(null)
+  const clearFocus = useCallback(() => {
+    setFocusSessionId(null)
+    setFocusRecordKey(null)
+  }, [])
   // 新建自定义 Agent 态（design §8.4：新建走设置，只有设置档，保存后才有对话）。
   const [creating, setCreating] = useState(false)
 
@@ -205,26 +214,30 @@ export function TeamWorkspace(): React.ReactElement {
   const effectiveTab = clampMemberTab(member, tab)
 
   // 🔴 换成员恒回第一档 —— 不是「保持上次视图」（design §8.1 容易漏的第 1 条）。
-  const selectMember = (m: TeamMember): void => {
+  // 例外：它有运行在等批准，直接落到那一条。
+  const selectMember = (m: TeamMember, toPending: boolean): void => {
     setSelectedKey(m.key)
-    setTab(m.tabs[0])
+    setTab(toPending ? 'record' : m.tabs[0])
     // 手动换成员 = 放弃深链的记录目标；留着它会在新成员的记录列里乱选一行。
     setFocusSessionId(null)
+    setFocusRecordKey(toPending ? EARLIEST_PENDING_RECORD : null)
     if (narrow) setMobileDetail(true)
   }
 
   // 跨页直达：store 点名 agent id → 选中该成员。两种目标 —— 通讯录「去配置」落设置档；
   // agent 执行终态通知（09-02）另点名一个 session id，落记录档并把它交给记录列去选中。
-  // 🔴 等 isLoading 落定再消费（查询在途时消费 = 深链被吃掉）；
+  // 🔴 等配置读到手再消费（查询在途或失败时消费 = 深链被吃掉）；
   // 目标不在（老库没播种）时只清 intent。
   const navigationTargetAgentId = useAgentsNavigation((state) => state.targetAgentId)
   const navigationTargetRecordSessionId = useAgentsNavigation(
     (state) => state.targetRecordSessionId
   )
+  const navigationTargetRecordKey = useAgentsNavigation((state) => state.targetRecordKey)
   const clearAgentsNavigation = useAgentsNavigation((state) => state.clear)
+  const configReady = !isLoading && !isError
   const navKey =
-    navigationTargetAgentId !== null && !isLoading
-      ? `${navigationTargetAgentId}:${navigationTargetRecordSessionId ?? ''}`
+    navigationTargetAgentId !== null && configReady
+      ? `${navigationTargetAgentId}:${navigationTargetRecordSessionId ?? navigationTargetRecordKey ?? ''}`
       : null
   const [handledNavKey, setHandledNavKey] = useState<string | null>(null)
   if (navKey !== null && navKey !== handledNavKey) {
@@ -233,18 +246,23 @@ export function TeamWorkspace(): React.ReactElement {
     if (target) {
       setCreating(false)
       setSelectedKey(target.key)
-      setTab(navigationTargetRecordSessionId != null ? 'record' : 'settings')
+      setTab(
+        navigationTargetRecordSessionId != null || navigationTargetRecordKey != null
+          ? 'record'
+          : 'settings'
+      )
       // 记录列自己按 entries 找那一行（数据可能还在途）—— 这里只把目标递过去。
       setFocusSessionId(navigationTargetRecordSessionId)
+      setFocusRecordKey(navigationTargetRecordKey)
       if (narrow) setMobileDetail(true)
     }
   } else if (navKey === null && handledNavKey !== null) {
     setHandledNavKey(null)
   }
   useEffect(() => {
-    if (navigationTargetAgentId === null || isLoading) return
+    if (navigationTargetAgentId === null || !configReady) return
     clearAgentsNavigation()
-  }, [navigationTargetAgentId, isLoading, clearAgentsNavigation])
+  }, [navigationTargetAgentId, configReady, clearAgentsNavigation])
 
   // 新建入口的门控与流转。表单本体 = agent-config lane 的 CustomAgentCreateView；
   // 创建成功 → 选中新成员落设置档。
@@ -253,10 +271,27 @@ export function TeamWorkspace(): React.ReactElement {
     setCreating(true)
     if (narrow) setMobileDetail(true)
   }
-  const selectMemberAndStopCreating = (m: TeamMember): void => {
+  const selectMemberAndStopCreating = (m: TeamMember, toPending: boolean): void => {
     setCreating(false)
-    selectMember(m)
+    selectMember(m, toPending)
   }
+  // 删掉当前这个自定义 Agent 后选中相邻的一个，一个不剩就回主助手。
+  const customKeys = useMemo(
+    () => members.filter((m) => m.group === 'custom').map((m) => m.key),
+    [members]
+  )
+  const selectAfterDelete = (key: string | null): void => {
+    const next = members.find((m) => m.key === key) ?? members[0]
+    setSelectedKey(next.key)
+    setTab(next.tabs[0])
+    clearFocus()
+  }
+  useListContinuity({
+    ids: customKeys,
+    selectedId: selectedKey,
+    onSelect: selectAfterDelete,
+    enabled: configReady
+  })
   // 新建 / 导入 / 套模板落地后的统一流转：退出新建态 → 选中该行 → 落设置档。
   // （行本身要等 report.config 刷新才在 members 里；期间 member 回落主 Agent，
   //   设置档在它那儿也成立，刷新到达后自然对上。）
@@ -265,7 +300,7 @@ export function TeamWorkspace(): React.ReactElement {
     setSelectedKey(memberRefKey({ kind: 'agent', agentId }))
     setTab('settings')
     // 同 selectMember：换了成员就放弃深链的记录目标。
-    setFocusSessionId(null)
+    clearFocus()
   }
 
   const title = memberTitle(
@@ -283,6 +318,8 @@ export function TeamWorkspace(): React.ReactElement {
       selectedKey={creating ? null : member.key}
       onSelect={selectMemberAndStopCreating}
       isLoading={isLoading}
+      isError={isError}
+      onRetry={refetch}
       fluid={narrow}
       showCreate={customAgentsEnabled}
       createSelected={creating}
@@ -306,7 +343,8 @@ export function TeamWorkspace(): React.ReactElement {
       onToggleRecordCollapsed={() => setRecordCollapsed((v) => !v)}
       forcedRecordCollapsed={forcedRecordCollapsed}
       focusSessionId={focusSessionId}
-      onFocusConsumed={clearFocusSession}
+      focusRecordKey={focusRecordKey}
+      onFocusConsumed={clearFocus}
       onBack={narrow ? () => setMobileDetail(false) : undefined}
     />
   )

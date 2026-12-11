@@ -1010,7 +1010,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
     fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), { target: { value: 'x' } })
     fireEvent.click(screen.getByText('定时'))
     fireEvent.click(screen.getByText('创建'))
-    expect(await screen.findByText(/E_INVALID_ARG: invalid cron expression/)).toBeTruthy()
+    expect(await screen.findByText('invalid cron expression')).toBeTruthy()
     expect(onClose).not.toHaveBeenCalled()
   })
 
@@ -1025,7 +1025,7 @@ describe('CustomAgentDrawer — 新建（两段式）', () => {
     fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), { target: { value: '巡检' } })
     fireEvent.click(screen.getByText('定时'))
     fireEvent.click(screen.getByText('创建'))
-    expect(await screen.findByText(/E_INVALID_ARG/)).toBeTruthy()
+    expect(await screen.findByText('invalid cron expression')).toBeTruthy()
     // 重试间隙用户改 title → 重试 patch 应带上（覆盖草稿行）
     fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), {
       target: { value: '巡检v2' }
@@ -1799,7 +1799,7 @@ describe('CustomAgentDrawer — web 域名规则构造器（S6 W3-3）', () => {
     })
     fireEvent.click(screen.getByText('创建'))
     fireEvent.click(await screen.findByText('我已了解，创建规则'))
-    expect(await screen.findByText(/E_INVALID_ARG: origin must be/)).toBeTruthy()
+    expect(await screen.findByText(/^origin must be/)).toBeTruthy()
   })
 
   test('规则列表渲染 web 规则（归一 origin 直接展示）', async () => {

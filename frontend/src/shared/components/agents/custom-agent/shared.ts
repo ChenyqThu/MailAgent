@@ -48,13 +48,11 @@ export function formatCalendarLead(
   return t(key, { count: amount })
 }
 
-// 结构化 ApiError / Electron err → 用户可读一行（code + message）。保存失败时把后端
+// 结构化 ApiError / Electron err → 后端给的原因一行。保存失败时把
 // validate_agent_config_patch 的 detail（TriggerValidationError message）渲染出来。
 export function errText(err: unknown): string {
-  const e = err as { code?: unknown; message?: unknown }
-  const code = typeof e?.code === 'string' ? e.code : null
-  const msg = typeof e?.message === 'string' ? e.message : String(err)
-  return code ? `${code}: ${msg}` : msg
+  const message = (err as { message?: unknown } | null)?.message
+  return typeof message === 'string' ? message : String(err)
 }
 
 /** trigger.kind → headless context_mode（与后端 _derive_rule_context_mode / gateway

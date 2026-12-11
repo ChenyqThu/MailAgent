@@ -10,9 +10,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { ChevronLeft, ChevronRight, MessageSquarePlus, Zap } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Clock3,
+  LoaderCircle,
+  MessageSquarePlus,
+  X,
+  Zap,
+  type LucideIcon
+} from 'lucide-react'
 
 import type { AgentRunState, EnrichedEmailMeta } from '@shared/api/types'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import type { AnimatedBadgeStatus } from '@shared/components/ui/animated-badge'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
@@ -20,12 +35,20 @@ import {
   useAgentOriginSessions,
   useAgentReports,
   useAgentRuns,
+  useEarliestPendingRun,
   useMatterAnchoredSessions,
   useProjectProgressRuns,
   useRecentPreprocessedEmails
 } from '../hooks'
+import { RUN_STATE_VISUAL } from '../custom-agent/runStateVisual'
+import { EARLIEST_PENDING_RECORD } from '../navigation'
 import type { TeamMember } from './teamMembers'
-import { matterSessionTimeline, mergeMemberTimeline, type TeamRecordEntry } from './teamTimeline'
+import {
+  matterSessionTimeline,
+  mergeMemberTimeline,
+  PROGRESS_STATUS_KEYS,
+  type TeamRecordEntry
+} from './teamTimeline'
 import { TeamChatHost } from './TeamChatHost'
 import {
   TeamPreprocessDetail,
@@ -62,14 +85,35 @@ function relTime(epochMsValue: number, t: TFunction): string {
   return t('chat.sidebar.daysAgo', { n: Math.floor(diff / 86_400_000) })
 }
 
+interface RecordStatus {
+  label: string
+  tone: AnimatedBadgeStatus
+  /** 顺利完成的不另写文字，免得每行都是「已完成」。 */
+  quiet?: boolean
+}
+
 interface RecordRow {
   key: string
   title: string
   at: number
   auto: boolean
   dot: string
-  /** 触发了但没执行（每日运行上限）：只靠灰点看不出来，行里写明。 */
-  skipped?: boolean
+  /** 会话行没有状态。 */
+  status?: RecordStatus
+}
+
+const STATUS_TONE: Record<AnimatedBadgeStatus, { icon: LucideIcon; className: string }> = {
+  neutral: { icon: Circle, className: 'text-ink-fg-3' },
+  info: { icon: Clock3, className: 'text-info' },
+  success: { icon: Check, className: 'text-ok' },
+  warning: { icon: AlertTriangle, className: 'text-warn' },
+  danger: { icon: X, className: 'text-fail' },
+  loading: { icon: LoaderCircle, className: 'text-info' }
+}
+
+function runStatus(state: AgentRunState, t: TFunction): RecordStatus {
+  const { labelKey, status } = RUN_STATE_VISUAL[state]
+  return { label: t(labelKey), tone: status, quiet: state === 'completed' }
 }
 
 function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
@@ -81,7 +125,7 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         at: entry.at,
         auto: entry.auto,
         dot: RUN_DOT[entry.run.state],
-        skipped: entry.run.state === 'skipped'
+        status: runStatus(entry.run.state, t)
       }
     case 'runLog':
       // state 已是 9 值域（建表 CHECK 钉死）→ 与 run 行共用同一张点色表，零映射。
@@ -91,7 +135,7 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         at: entry.at,
         auto: entry.auto,
         dot: RUN_DOT[entry.runLog.state],
-        skipped: entry.runLog.state === 'skipped'
+        status: runStatus(entry.runLog.state, t)
       }
     case 'session':
       return {
@@ -105,22 +149,31 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         auto: entry.auto,
         dot: 'bg-coral/100'
       }
-    case 'report':
+    case 'report': {
+      const { status } = entry.report
       return {
         key: entry.key,
         title: entry.report.headline?.trim() || entry.report.report_date,
         at: entry.at,
         auto: entry.auto,
         dot:
-          entry.report.status === 'ready'
+          status === 'ready'
             ? 'bg-ok'
-            : entry.report.status === 'failed'
+            : status === 'failed'
               ? 'bg-fail'
-              : entry.report.status === 'generating'
+              : status === 'generating'
                 ? 'bg-info animate-pulse'
-                : 'bg-ink-fg/30'
+                : 'bg-ink-fg/30',
+        status: {
+          label: t(`agents.status.${status}`),
+          tone: status === 'failed' ? 'danger' : status === 'generating' ? 'loading' : 'neutral',
+          quiet: status === 'ready'
+        }
       }
-    case 'progress':
+    }
+    case 'progress': {
+      const { status } = entry.progress
+      const labelKey = PROGRESS_STATUS_KEYS[status]
       return {
         key: entry.key,
         title:
@@ -131,14 +184,20 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         at: entry.at,
         auto: entry.auto,
         dot:
-          entry.progress.status === 'completed'
+          status === 'completed'
             ? 'bg-ok'
-            : entry.progress.status === 'failed'
+            : status === 'failed'
               ? 'bg-fail'
-              : entry.progress.status === 'processing'
+              : status === 'processing'
                 ? 'bg-info animate-pulse'
-                : 'bg-ink-fg/30'
+                : 'bg-ink-fg/30',
+        status: {
+          label: labelKey ? t(labelKey) : status,
+          tone: status === 'failed' ? 'danger' : status === 'processing' ? 'loading' : 'neutral',
+          quiet: status === 'completed'
+        }
       }
+    }
   }
 }
 
@@ -150,14 +209,20 @@ const PREPROCESS_DOT: Record<string, string> = {
   pending: 'bg-info animate-pulse'
 }
 
-function emailRow(email: EnrichedEmailMeta): RecordRow {
+function emailRow(email: EnrichedEmailMeta, t: TFunction): RecordRow {
   const at = email.date_received != null ? new Date(email.date_received).getTime() : NaN
   return {
     key: `email:${email.internal_id}`,
     title: email.subject || String(email.internal_id),
     at: Number.isNaN(at) ? 0 : at,
     auto: true,
-    dot: (email.llm_status != null && PREPROCESS_DOT[email.llm_status]) || 'bg-ok'
+    dot: (email.llm_status != null && PREPROCESS_DOT[email.llm_status]) || 'bg-ok',
+    status:
+      email.llm_status === 'failed'
+        ? { label: t('team.preprocess.failed'), tone: 'danger' }
+        : email.llm_status === 'pending'
+          ? runStatus('running', t)
+          : { label: t('team.preprocess.classified'), tone: 'success', quiet: true }
   }
 }
 
@@ -172,7 +237,9 @@ function RecordRowButton({
   onSelect: () => void
   t: TFunction
 }): React.ReactElement {
-  const skippedClass = useCjkMonoSwap('font-mono text-micro')
+  const statusClass = useCjkMonoSwap('font-mono text-micro')
+  const { status } = row
+  const tone = status && STATUS_TONE[status.tone]
   return (
     <button
       type="button"
@@ -186,22 +253,34 @@ function RecordRowButton({
       )}
     >
       <div className="flex items-center gap-1.5">
-        <span className={cn('size-1.5 shrink-0 rounded-full', row.dot)} />
+        <span
+          className={cn('size-1.5 shrink-0 rounded-full', row.dot)}
+          {...(status ? { role: 'img', 'aria-label': status.label } : { 'aria-hidden': true })}
+        />
         <span className="min-w-0 flex-1 truncate text-meta text-ink-fg" title={row.title}>
           {row.title}
         </span>
       </div>
       <div className="mt-0.5 flex items-center gap-1.5 pl-3 font-mono text-micro text-ink-fg-3">
         {row.auto && (
-          <span className="inline-flex items-center gap-0.5 text-ai" data-auto-badge>
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-ai" data-auto-badge>
             <Zap size={9} strokeWidth={2} />
             {t('team.record.auto')}
           </span>
         )}
-        {row.skipped && (
-          <span className={skippedClass}>{t('agents.custom.runs.state.skipped')}</span>
+        {status && tone && status.quiet !== true && (
+          // 圆点已经带了同样的读屏标签，这里不重复念。
+          <span
+            aria-hidden
+            className={cn(statusClass, 'inline-flex min-w-0 items-center gap-0.5', tone.className)}
+            title={status.label}
+            data-record-status
+          >
+            <tone.icon size={9} strokeWidth={2} className="shrink-0" />
+            <span className="truncate">{status.label}</span>
+          </span>
         )}
-        <span>{relTime(row.at, t)}</span>
+        <span className="shrink-0">{relTime(row.at, t)}</span>
       </div>
     </button>
   )
@@ -214,6 +293,7 @@ export function TeamRecordPane({
   onToggleCollapsed,
   forcedCollapsed,
   focusSessionId,
+  focusRecordKey,
   onFocusConsumed
 }: {
   member: TeamMember
@@ -224,6 +304,8 @@ export function TeamRecordPane({
   forcedCollapsed: boolean
   /** 通知深链点名的那条记录（会话 id）。找不到就不动，等下一次 entries 变化。 */
   focusSessionId?: number | null
+  /** 按 key 点名的那条记录，或 EARLIEST_PENDING_RECORD。 */
+  focusRecordKey?: string | null
   onFocusConsumed?: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -233,15 +315,36 @@ export function TeamRecordPane({
   // 数据源按 recordSource 门控（enabled=false 的 hook 不发请求）。
   const wantsTimeline = source === 'runs' || source === 'runs-no-transcript' || source === 'report'
   const wantsRuns = source === 'runs' || source === 'runs-no-transcript'
-  const { sessions } = useAgentOriginSessions(wantsTimeline)
+  const sessionsQ = useAgentOriginSessions(wantsTimeline)
   // 08-31 — 同一个聚合端点也返 agent_run_log 行，所以报告 / 项目周报两位也要查：它们的
   // 过程台账在那里（各自的 report / project_progress_sync 行只有结果，没有过程）。
-  const { runs, runLogs } = useAgentRuns(source === 'preprocess' ? null : agentId)
-  const { reports } = useAgentReports(source === 'report' ? agentId : null)
-  const { runs: progressRuns } = useProjectProgressRuns(source === 'progress')
-  const { emails } = useRecentPreprocessedEmails(source === 'preprocess')
+  const wantsRunHistory = source !== 'preprocess' && agentId != null
+  const runsQ = useAgentRuns(wantsRunHistory ? agentId : null)
+  const reportsQ = useAgentReports(source === 'report' ? agentId : null)
+  const progressQ = useProjectProgressRuns(source === 'progress')
+  const emailsQ = useRecentPreprocessedEmails(source === 'preprocess')
   // 事项跟进：会话按 anchor 归属（agent_id 恒 NULL），走自己的源与自己的合并函数。
-  const { sessions: matterSessions } = useMatterAnchoredSessions(source === 'matter')
+  const matterQ = useMatterAnchoredSessions(source === 'matter')
+  const { sessions } = sessionsQ
+  const { runs, runLogs } = runsQ
+  const { reports } = reportsQ
+  const { runs: progressRuns } = progressQ
+  const { emails } = emailsQ
+  const { sessions: matterSessions } = matterQ
+
+  // 🔴 只看这个成员用得着的源：停用的 hook 也会带出同一份缓存里别处留下的错误。
+  const activeQueries = [
+    wantsTimeline && sessionsQ,
+    wantsRunHistory && runsQ,
+    source === 'report' && reportsQ,
+    source === 'progress' && progressQ,
+    source === 'preprocess' && emailsQ,
+    source === 'matter' && matterQ
+  ].filter((query) => query !== false)
+  const failedQueries = activeQueries.filter((query) => query.isError)
+  const retryFailed = (): void => {
+    for (const query of failedQueries) query.refetch()
+  }
 
   const entries = useMemo(
     () =>
@@ -273,43 +376,73 @@ export function TeamRecordPane({
 
   const rows = useMemo(
     () =>
-      source === 'preprocess' ? emails.map(emailRow) : entries.map((entry) => entryRow(entry, t)),
+      source === 'preprocess'
+        ? emails.map((email) => emailRow(email, t))
+        : entries.map((entry) => entryRow(entry, t)),
     [source, emails, entries, t]
   )
 
   // 选中态：picked 仍有效用它，否则回落默认（能对话 → 新会话；否则最新一条）。
   const [picked, setPicked] = useState<string | null>(null)
+  const isLoadingRows = rows.length === 0 && activeQueries.some((query) => query.isLoading)
   const defaultKey = member.canChat ? NEW_KEY : (rows[0]?.key ?? null)
   const effectiveKey = useMemo(() => {
     if (picked === NEW_KEY && member.canChat) return NEW_KEY
     if (picked != null && rows.some((r) => r.key === picked)) return picked
-    return defaultKey
-  }, [picked, rows, member.canChat, defaultKey])
+    // 加载更多之后，选中的会话行可能并进了它所属的那次运行。
+    const mergedInto = entries.find(
+      (entry) => entry.kind === 'run' && `session:${entry.run.sessionId}` === picked
+    )
+    return mergedInto?.key ?? defaultKey
+  }, [picked, rows, entries, member.canChat, defaultKey])
 
   // 通知深链点名的那条记录：run 行（run.sessionId）与会话行（session.id）都可能是它 ——
   // 同一个 headless run 在时间线里只留其中一种形态（有 run 台账时会话行被去重掉）。
   // entries 在途时找不到就等下一次变化，不回落到默认选中项（那会让深链看起来「跳错了」）。
-  const focusHit =
-    focusSessionId == null
-      ? undefined
-      : entries.find(
-          (entry) =>
-            (entry.kind === 'run' && entry.run.sessionId === focusSessionId) ||
-            (entry.kind === 'session' && entry.session.id === focusSessionId)
-        )
+  const wantsPending = focusRecordKey === EARLIEST_PENDING_RECORD
+  const { jobId: pendingJobId } = useEarliestPendingRun(wantsPending ? agentId : null)
+  const targetKey = !wantsPending
+    ? (focusRecordKey ?? null)
+    : pendingJobId == null
+      ? null
+      : `run:${pendingJobId}`
+  const focusHit = entries.find((entry) =>
+    focusSessionId != null
+      ? (entry.kind === 'run' && entry.run.sessionId === focusSessionId) ||
+        (entry.kind === 'session' && entry.session.id === focusSessionId)
+      : entry.key === targetKey
+  )
   const [consumedFocusKey, setConsumedFocusKey] = useState<string | null>(null)
-  const focusReqKey =
-    focusSessionId != null && focusHit ? `${focusSessionId}:${focusHit.key}` : null
+  const focusTarget = focusSessionId ?? focusRecordKey ?? null
+  const focusReqKey = focusTarget !== null && focusHit ? `${focusTarget}:${focusHit.key}` : null
   if (focusReqKey !== null && focusReqKey !== consumedFocusKey) {
     setConsumedFocusKey(focusReqKey)
     setPicked(focusHit!.key)
-  } else if (focusSessionId == null && consumedFocusKey !== null) {
+  } else if (focusTarget === null && consumedFocusKey !== null) {
     setConsumedFocusKey(null)
   }
+  // 按 key 点名的记录不在已加载的页里就接着往后翻；翻完还没有，或者已经没有待批准的运行，
+  // 就放弃定位。读取失败时留着目标，重试成功后再定位。
+  const { hasMore, isFetching, isError: runsFailed, loadMore } = runsQ
+  const searchMore =
+    targetKey !== null && !focusHit && hasMore === true && !isFetching && !runsFailed
+  const focusMissing =
+    (wantsPending && pendingJobId === null) ||
+    (targetKey !== null && !focusHit && !hasMore && !isFetching && !runsFailed)
   useEffect(() => {
-    if (focusSessionId == null || !focusHit) return
-    onFocusConsumed?.()
-  }, [focusSessionId, focusHit, onFocusConsumed])
+    if (searchMore) loadMore()
+    // loadMore 每次渲染都是新函数，靠 searchMore 的翻转触发。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchMore])
+  useEffect(() => {
+    if (focusTarget !== null && (focusHit || focusMissing)) onFocusConsumed?.()
+  }, [focusTarget, focusHit, focusMissing, onFocusConsumed])
+
+  /** 用户自己点了一条：放弃还没找到的定位目标，免得它之后把选中抢走。 */
+  const pick = (key: string): void => {
+    setPicked(key)
+    if (focusTarget !== null) onFocusConsumed?.()
+  }
 
   const effectiveCollapsed = forcedCollapsed || collapsed
 
@@ -363,6 +496,14 @@ export function TeamRecordPane({
         }
       }
     }
+    if (isLoadingRows)
+      return (
+        <div className="flex-1 px-5 py-5">
+          <Skeleton rows={4} className="mx-auto max-w-[36rem]" />
+        </div>
+      )
+    if (failedQueries.length > 0)
+      return <QueryErrorState fill title={t('team.record.loadFailed')} onRetry={retryFailed} />
     // 一条记录都没有：说清原因（prd「记录为空时说清原因，不能只写暂无」）。
     return (
       <div className="flex flex-1 items-center justify-center px-8 text-center">
@@ -425,7 +566,7 @@ export function TeamRecordPane({
               {member.canChat ? (
                 <button
                   type="button"
-                  onClick={() => setPicked(NEW_KEY)}
+                  onClick={() => pick(NEW_KEY)}
                   data-record-new
                   className={cn(
                     'flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-meta font-medium transition-colors duration-fast',
@@ -454,10 +595,39 @@ export function TeamRecordPane({
               </button>
             </div>
             <div className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2">
-              {rows.length === 0 ? (
-                <p className="px-2 py-4 text-micro leading-relaxed text-ink-fg-3">
-                  {emptyReason()}
-                </p>
+              {failedQueries.length > 0 && (
+                <div
+                  role="alert"
+                  className="mb-1 flex flex-wrap items-center gap-x-2 px-2 py-1.5 text-aux text-ink-fg-2"
+                  data-record-load-failed
+                >
+                  {t('team.record.loadFailed')}
+                  <button
+                    type="button"
+                    onClick={retryFailed}
+                    className="font-medium text-ink-fg underline-offset-2 hover:underline"
+                  >
+                    {t('common.retry')}
+                  </button>
+                </div>
+              )}
+              {isLoadingRows ? (
+                <div
+                  role="status"
+                  aria-label={t('agents.reports.loading')}
+                  className="flex flex-col gap-0.5"
+                  data-record-skeleton
+                >
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} rows={2} className="px-2 py-1.5" />
+                  ))}
+                </div>
+              ) : rows.length === 0 ? (
+                failedQueries.length > 0 ? null : (
+                  <p className="px-2 py-4 text-micro leading-relaxed text-ink-fg-3">
+                    {emptyReason()}
+                  </p>
+                )
               ) : (
                 <div className="flex flex-col gap-0.5">
                   {rows.map((row) => (
@@ -465,10 +635,25 @@ export function TeamRecordPane({
                       key={row.key}
                       row={row}
                       selected={row.key === effectiveKey}
-                      onSelect={() => setPicked(row.key)}
+                      onSelect={() => pick(row.key)}
                       t={t}
                     />
                   ))}
+                  {wantsRunHistory && hasMore && (
+                    <button
+                      type="button"
+                      onClick={loadMore}
+                      disabled={runsQ.isLoadingMore}
+                      data-record-load-more
+                      className="rounded-md px-2 py-1.5 text-micro text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.03] hover:text-ink-fg disabled:pointer-events-none disabled:text-ink-fg-3"
+                    >
+                      {t(
+                        runsQ.isLoadingMore
+                          ? 'agents.custom.runs.loadMoreLoading'
+                          : 'agents.custom.runs.loadMore'
+                      )}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -56,13 +56,15 @@ export interface TodayData {
   groups: TodayGroup[]
   /** 四条源里还有没落地的（首屏骨架判据）。 */
   isPending: boolean
-  /** run 那条读失败已由 HttpApi 降级成空列表；这里报的是事项三条的失败。 */
+  /** 事项三条里有读失败的。 */
   isError: boolean
+  /** 运行记录那条读失败。 */
+  runsError: boolean
   /** 全屏统一的「此刻」基准（相对时间 + 24h 窗共用一份）。 */
   nowMs: number
   /** 决策 / triage 之后把 run 那条拉回来（事项两条各自的 mutation 已带失效）。 */
   refreshRuns(): void
-  /** 只重拉事项三条里读失败的那几条。 */
+  /** 只重拉四条里读失败的那几条。 */
   retryFailed(): void
 }
 
@@ -122,12 +124,13 @@ export function useTodayData(): TodayData {
       runs.isPending ||
       (mattersEnabled && (proposals.isPending || signals.isPending || dispatches.isPending)),
     isError: mattersEnabled && (proposals.isError || signals.isError || dispatches.isError),
+    runsError: runs.isError,
     nowMs,
     refreshRuns: () => {
       void queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
     },
     retryFailed: () => {
-      for (const query of [proposals, signals, dispatches]) {
+      for (const query of [runs, proposals, signals, dispatches]) {
         if (query.isError) void query.refetch()
       }
     }

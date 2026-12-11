@@ -24,13 +24,14 @@ import type {
   MatterRunStartResult,
   MatterUpdate
 } from '@shared/api/types/matter'
+import { AGENT_HIDE_SCOPE } from '@shared/components/agents/hideScope'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { useAppConfig } from '@shared/hooks/useAppConfig'
 import type { AppConfigFlags } from '@shared/hooks/useAppConfig'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import type { OptimisticContext } from '@shared/hooks/useOptimisticMutation'
-import { offerUndo } from '@shared/lib/deferredCommit'
+import { offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
@@ -389,10 +390,15 @@ export function useStartMatterRun(
 
 export function useMatterAgentProfiles(enabled = true): UseQueryResult<ReportAgentConfig[]> {
   const mailApi = useMailApi()
+  const hidden = useDeferredHidden(AGENT_HIDE_SCOPE)
   return useQuery({
     queryKey: [...qk.matters.config(), 'agent-profiles'],
     queryFn: async () =>
       (await mailApi.report.getConfig()).filter((profile) => profile.type === 'custom'),
+    select: useCallback(
+      (profiles: ReportAgentConfig[]) => profiles.filter((profile) => !hidden.has(profile.id)),
+      [hidden]
+    ),
     enabled
   })
 }

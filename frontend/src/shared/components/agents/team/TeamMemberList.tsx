@@ -12,6 +12,7 @@ import { Plus } from 'lucide-react'
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useEnvStore } from '@shared/state/env'
 import { useTeamGroupCollapse, type TeamGroupKey } from '@shared/state/team-group-collapse'
@@ -19,7 +20,7 @@ import { useTeamGroupCollapse, type TeamGroupKey } from '@shared/state/team-grou
 import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, envFlagOn } from '../shared'
-import { useAgentRuns } from '../hooks'
+import { useAgentPendingCount, useAgentRuns, useCustomAgentsEnabled } from '../hooks'
 import { CREATE_DRAFT_KEY, MAIN_DRAFT_KEY, useHasUnsaved } from '../settings/settingsDraft'
 import { TeamAgentImportEntries } from './TeamAgentImportEntries'
 import { memberAvatarSeed, memberTitle, type TeamMember } from './teamMembers'
@@ -40,11 +41,14 @@ function MemberRow({
   member,
   title,
   selected,
+  pending,
   onSelect
 }: {
   member: TeamMember
   title: string
   selected: boolean
+  /** 有几次运行在等用户批准。 */
+  pending: number
   onSelect: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -84,11 +88,13 @@ function MemberRow({
       ? t('agents.mainAgent.badge')
       : member.ref.kind === 'matterFollowup'
         ? t('team.matterFollowup.badge')
-        : working
-          ? t('team.list.working')
-          : enabled
-            ? t('agents.card.enabled')
-            : t('agents.card.disabled')
+        : pending > 0
+          ? t('team.list.pending', { n: pending })
+          : working
+            ? t('team.list.working')
+            : enabled
+              ? t('agents.card.enabled')
+              : t('agents.card.disabled')
 
   return (
     <button
@@ -126,12 +132,23 @@ function MemberRow({
       )}
       <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-fg">{title}</span>
       {draftKey !== null && <UnsavedMark draftKey={draftKey} />}
-      <span className="flex shrink-0 items-center gap-1.5 text-micro text-ink-fg-3">
+      <span
+        className={cn(
+          'flex shrink-0 items-center gap-1.5 text-micro',
+          pending > 0 ? 'text-warn' : 'text-ink-fg-3'
+        )}
+      >
         <span
-          data-status-dot={working ? 'working' : enabled ? 'on' : 'off'}
+          data-status-dot={pending > 0 ? 'pending' : working ? 'working' : enabled ? 'on' : 'off'}
           className={cn(
             'size-1.5 rounded-full',
-            working ? 'animate-pulse bg-info' : enabled ? 'bg-ok' : 'bg-ink-fg/30'
+            pending > 0
+              ? 'bg-warn'
+              : working
+                ? 'animate-pulse bg-info'
+                : enabled
+                  ? 'bg-ok'
+                  : 'bg-ink-fg/30'
           )}
         />
         {statusText}
@@ -149,6 +166,8 @@ export function TeamMemberList({
   selectedKey,
   onSelect,
   isLoading,
+  isError,
+  onRetry,
   fluid,
   showCreate,
   createSelected,
@@ -158,11 +177,15 @@ export function TeamMemberList({
   members: readonly TeamMember[]
   /** 选中成员 key；null = 选中的是「新建」态。 */
   selectedKey: string | null
-  onSelect: (member: TeamMember) => void
+  /** `toPending` = 它有运行在等批准，应当直接打开等得最久的那一条。 */
+  onSelect: (member: TeamMember, toPending: boolean) => void
   isLoading: boolean
+  /** 除了「主助手」和「事项跟进」，其他成员都没读到。 */
+  isError?: boolean
+  onRetry?: () => void
   /** 窄窗单栏：占满宽、去右分割线（ReportsPage 同款）。 */
   fluid?: boolean
-  /** 「新建智能体」行（MAILAGENT_CUSTOM_AGENTS_ENABLED 门控，design §8.4）。 */
+  /** 「新建 Agent」入口（MAILAGENT_CUSTOM_AGENTS_ENABLED 门控，design §8.4）。 */
   showCreate?: boolean
   createSelected?: boolean
   onCreate?: () => void
@@ -172,6 +195,8 @@ export function TeamMemberList({
   const { t } = useTranslation()
   const identity = useAssistantIdentity()
   const mainName = identity.name ?? t('chat.title')
+  const pendingByAgent = useAgentPendingCount(useCustomAgentsEnabled()).byAgent
+  const incomplete = isLoading || isError === true
   const builtin = members.filter((m) => m.group === 'builtin')
   const custom = members.filter((m) => m.group === 'custom')
 
@@ -201,24 +226,29 @@ export function TeamMemberList({
         >
           <CollapseChevron expanded={expanded} size={10} />
           <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
-          <span className="font-mono tabular-nums opacity-60">{rows.length}</span>
+          {!incomplete && <span className="font-mono tabular-nums opacity-60">{rows.length}</span>}
         </button>
         <CollapsibleRegion expanded={expanded} id={bodyId}>
           <div className="flex flex-col gap-0.5">
-            {rows.map((m) => (
-              <MemberRow
-                key={m.key}
-                member={m}
-                title={memberTitle(
-                  m,
-                  mainName,
-                  t('agents.custom.runs.unknownAgent'),
-                  t('team.matterFollowup.title')
-                )}
-                selected={m.key === selectedKey}
-                onSelect={() => onSelect(m)}
-              />
-            ))}
+            {rows.map((m) => {
+              const agentId = memberAgentId(m)
+              const pending = agentId === null ? 0 : (pendingByAgent[agentId] ?? 0)
+              return (
+                <MemberRow
+                  key={m.key}
+                  member={m}
+                  title={memberTitle(
+                    m,
+                    mainName,
+                    t('agents.custom.runs.unknownAgent'),
+                    t('team.matterFollowup.title')
+                  )}
+                  selected={m.key === selectedKey}
+                  pending={pending}
+                  onSelect={() => onSelect(m, pending > 0)}
+                />
+              )
+            })}
             {footer}
           </div>
         </CollapsibleRegion>
@@ -238,50 +268,89 @@ export function TeamMemberList({
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-ink-border-soft px-3.5 pb-2.5 pt-3.5">
         <h2 className="text-body font-semibold text-ink-fg">{t('nav.domain.team')}</h2>
-        <span className="font-mono text-meta text-ink-fg-3">{members.length}</span>
+        {!incomplete && <span className="font-mono text-meta text-ink-fg-3">{members.length}</span>}
+        {showCreate === true && (
+          <button
+            type="button"
+            onClick={onCreate}
+            aria-label={t('team.list.newAgent')}
+            title={t('team.list.newAgent')}
+            data-team-create-header
+            className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+          >
+            <Plus size={15} strokeWidth={2} />
+          </button>
+        )}
       </div>
       <div className="scrollbar-thin flex-1 overflow-y-auto p-2">
-        {isLoading && members.length <= 1 ? (
-          <div className="px-2 py-6 text-meta text-ink-fg-3">{t('agents.reports.loading')}</div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {group('builtin', 'team.list.builtin', builtin)}
-            {(custom.length > 0 || showCreate === true) &&
-              group(
-                'custom',
-                'team.list.custom',
-                custom,
-                <>
-                  {showCreate === true && (
-                    <button
-                      type="button"
-                      onClick={onCreate}
-                      data-team-create-row
-                      className={cn(
-                        'relative flex w-full items-center gap-2.5 rounded-lg border border-dashed px-2.5 py-2 text-left',
-                        'transition-colors duration-fast',
-                        createSelected === true
-                          ? 'border-[var(--hairline-strong)] bg-ink-fg/[0.07] text-ink-fg'
-                          : 'border-ink-border text-ink-fg-2 hover:bg-ink-fg/[0.03] hover:text-ink-fg'
-                      )}
-                    >
-                      <span className="grid size-[30px] shrink-0 place-items-center rounded-full border border-dashed border-ink-border text-ink-fg-3">
-                        <Plus size={14} strokeWidth={2} />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-body font-medium">
-                        {t('team.list.newAgent')}
-                      </span>
-                      <UnsavedMark draftKey={CREATE_DRAFT_KEY} />
-                    </button>
-                  )}
-                  {/* 从零建之外的两条路：导入既有 Agent / 套模板（MAILAGENT_AGENT_PLUGINS 门控）。 */}
-                  {showCreate === true && onImported != null && (
-                    <TeamAgentImportEntries onImported={onImported} />
-                  )}
-                </>
-              )}
-          </div>
-        )}
+        <div className="flex flex-col gap-2.5">
+          {group('builtin', 'team.list.builtin', builtin)}
+          {isLoading && (
+            <div
+              role="status"
+              aria-label={t('agents.reports.loading')}
+              className="flex flex-col gap-0.5"
+              data-member-skeleton
+            >
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-2.5 px-2.5 py-2">
+                  <span className="size-[30px] shrink-0 animate-pulse rounded-full bg-ink-3 motion-reduce:animate-none" />
+                  <Skeleton rows={1} width="1/2" className="flex-1" />
+                </div>
+              ))}
+            </div>
+          )}
+          {isError === true && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-x-2 px-2.5 py-2 text-meta text-ink-fg-2"
+              data-member-load-failed
+            >
+              {t('team.list.loadFailed')}
+              <button
+                type="button"
+                onClick={onRetry}
+                className="font-medium text-ink-fg underline-offset-2 hover:underline"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          )}
+          {(custom.length > 0 || showCreate === true) &&
+            group(
+              'custom',
+              'team.list.custom',
+              custom,
+              <>
+                {showCreate === true && (
+                  <button
+                    type="button"
+                    onClick={onCreate}
+                    data-team-create-row
+                    className={cn(
+                      'relative flex w-full items-center gap-2.5 rounded-lg border border-dashed px-2.5 py-2 text-left',
+                      'transition-colors duration-fast',
+                      createSelected === true
+                        ? 'border-[var(--hairline-strong)] bg-ink-fg/[0.07] text-ink-fg'
+                        : 'border-ink-border text-ink-fg-2 hover:bg-ink-fg/[0.03] hover:text-ink-fg'
+                    )}
+                  >
+                    <span className="grid size-[30px] shrink-0 place-items-center rounded-full border border-dashed border-ink-border text-ink-fg-3">
+                      <Plus size={14} strokeWidth={2} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-body font-medium">
+                      {t('team.list.newAgent')}
+                    </span>
+                    <UnsavedMark draftKey={CREATE_DRAFT_KEY} />
+                  </button>
+                )}
+                {/* 从零建之外的两条路：导入既有 Agent / 套模板（MAILAGENT_AGENT_PLUGINS 门控）。 */}
+                {showCreate === true && onImported != null && (
+                  <TeamAgentImportEntries onImported={onImported} />
+                )}
+              </>
+            )}
+        </div>
       </div>
     </div>
   )

@@ -162,6 +162,7 @@ describe('useApiReadyRefresh — serve-api 就绪广播的落点', () => {
       qk.calendar.events(),
       qk.calendar.agenda(),
       qk.report.list(),
+      qk.report.config(),
       qk.agentRuns.all()
     ])
 

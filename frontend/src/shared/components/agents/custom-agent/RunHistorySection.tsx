@@ -5,13 +5,15 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 
+import { runErrorText } from '@shared/lib/runErrorText'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
-import { AnimatedBadge, type AnimatedBadgeStatus } from '@shared/components/ui/animated-badge'
+import { AnimatedBadge } from '@shared/components/ui/animated-badge'
 import { PendingDot } from '../AgentPendingBadge'
 import type { AgentRunHistoryItem, AgentRunState } from '@shared/api/types'
 import { ReportIcon } from '../primitives'
 import { useAgentRuns, useReportConfig, useRunNow } from '../hooks'
 import { errText } from './shared'
+import { RUN_STATE_VISUAL } from './runStateVisual'
 import { AgentAvatar } from '../AgentAvatar'
 
 // epoch（秒或毫秒都容错）→ 本地时间串。
@@ -80,74 +82,9 @@ function autoWhitelistBadges(
   return out
 }
 
-interface RunVisual {
-  labelKey: string
-  status: AnimatedBadgeStatus
-  pulse?: boolean
-}
-
-// 9 状态穷举视觉映射。**无 default**：switch 覆盖全部 AgentRunState 后由 assertNever
-// 兜底——新增状态时 `state` 不再收窄为 never → tsc 编译红（防漏兜 + 防 paused_* 误渲成功）。
-function runStateVisual(state: AgentRunState): RunVisual {
-  switch (state) {
-    case 'queued':
-      return {
-        labelKey: 'agents.custom.runs.state.queued',
-        status: 'neutral'
-      }
-    case 'running':
-      return {
-        labelKey: 'agents.custom.runs.state.running',
-        status: 'loading',
-        pulse: true
-      }
-    case 'completed':
-      return {
-        labelKey: 'agents.custom.runs.state.completed',
-        status: 'success'
-      }
-    case 'skipped':
-      return {
-        labelKey: 'agents.custom.runs.state.skipped',
-        status: 'neutral'
-      }
-    case 'paused_pending':
-      return {
-        labelKey: 'agents.custom.runs.state.pausedPending',
-        status: 'warning'
-      }
-    case 'paused_expired':
-      return {
-        labelKey: 'agents.custom.runs.state.pausedExpired',
-        status: 'neutral'
-      }
-    case 'paused_approved':
-      return {
-        labelKey: 'agents.custom.runs.state.pausedApproved',
-        status: 'success'
-      }
-    case 'paused_rejected':
-      return {
-        labelKey: 'agents.custom.runs.state.pausedRejected',
-        status: 'danger'
-      }
-    case 'failed':
-      return {
-        labelKey: 'agents.custom.runs.state.failed',
-        status: 'danger'
-      }
-  }
-  // 穷举兜底：AgentRunState 若新增成员，此处 state 非 never → tsc 报错，逼同步补 case。
-  return assertNever(state)
-}
-
-function assertNever(x: never): never {
-  throw new Error(`unhandled AgentRunState: ${String(x)}`)
-}
-
 export function RunStateBadge({ state }: { state: AgentRunState }): React.ReactElement {
   const { t } = useTranslation()
-  const v = runStateVisual(state)
+  const v = RUN_STATE_VISUAL[state]
   return (
     <AnimatedBadge status={v.status} pulse={v.pulse} contentKey={state}>
       {t(v.labelKey)}
@@ -159,7 +96,8 @@ export function RunStateBadge({ state }: { state: AgentRunState }): React.ReactE
 export function RunHistorySection({ agentId }: { agentId: string }): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { runs, isLoading, hasMore, isLoadingMore, loadMore } = useAgentRuns(agentId)
+  const { runs, isLoading, isError, refetch, hasMore, isLoadingMore, loadMore } =
+    useAgentRuns(agentId)
   const { agents } = useReportConfig()
   const agent = agents.find((item) => item.id === agentId)
   const { run, isRunning } = useRunNow()
@@ -224,19 +162,29 @@ export function RunHistorySection({ agentId }: { agentId: string }): React.React
           {runErr}
         </div>
       )}
-      {runs.length === 0 ? (
-        <div
-          style={{
-            fontSize: 12.5,
-            color: 'rgb(var(--ink-fg-3))',
-            padding: '11px 13px',
-            borderRadius: 9,
-            background: 'rgb(var(--ink-1) / 0.5)',
-            border: '1px solid rgb(var(--ink-border-soft))'
-          }}
-        >
-          {isLoading ? t('agents.custom.runs.loading') : t('agents.custom.runs.empty')}
+      {isError && (
+        <div className="mb-2 flex items-center gap-2 text-aux text-ink-fg-2">
+          {t('team.record.loadFailed')}
+          <button type="button" className="btn-ghost" onClick={refetch}>
+            {t('common.retry')}
+          </button>
         </div>
+      )}
+      {runs.length === 0 ? (
+        isError ? null : (
+          <div
+            style={{
+              fontSize: 12.5,
+              color: 'rgb(var(--ink-fg-3))',
+              padding: '11px 13px',
+              borderRadius: 9,
+              background: 'rgb(var(--ink-1) / 0.5)',
+              border: '1px solid rgb(var(--ink-border-soft))'
+            }}
+          >
+            {isLoading ? t('agents.custom.runs.loading') : t('agents.custom.runs.empty')}
+          </div>
+        )
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {runs.map((r) => (
@@ -358,27 +306,13 @@ export function RunHistorySection({ agentId }: { agentId: string }): React.React
                 <div
                   style={{
                     fontSize: 11.5,
-                    fontFamily: 'var(--font-mono, monospace)',
                     color: 'rgb(var(--c-fail))',
                     marginTop: 6,
-                    wordBreak: 'break-all'
-                  }}
-                >
-                  {r.error}
-                </div>
-              )}
-              {/* last_error 是 gateway 原始错误码（`E_SPEC_AGENT_INVALID` 等），对用户不可读 ——
-                  给最常撞见的那个补一句人话（码本身保留，报障时仍可读）。 */}
-              {r.error?.includes('E_SPEC_AGENT_INVALID') && (
-                <div
-                  style={{
-                    fontSize: 11.5,
-                    color: 'rgb(var(--ink-fg-3))',
-                    marginTop: 4,
                     lineHeight: 1.5
                   }}
+                  title={r.error}
                 >
-                  {t('agents.custom.runs.specInvalidHint')}
+                  {runErrorText(r.error, t)}
                 </div>
               )}
             </div>

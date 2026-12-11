@@ -8,7 +8,7 @@
 //   ② 记录列穿插排序用例必须构造「会话时间落在执行之间」的数据（sessions 恰好在前时
 //      去掉排序也看不出差别）——组件级再钉一次渲染顺序（纯函数级在 teamTimeline.test）。
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -47,11 +47,15 @@ const mockConnectorList = vi.fn()
 const mockListAllSessions = vi.fn()
 const mockListGeneralSessions = vi.fn()
 const mockListMessages = vi.fn()
+const mockPendingCount = vi.fn()
+const mockDeleteAgent = vi.fn()
 const mockListSkills = vi.fn()
 const mockListEnriched = vi.fn()
 const mockAiFields = vi.fn()
-vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({
+vi.mock('@shared/hooks/useMailApi', () => {
+  // 同真实实现：每次返回同一个对象。每次都新建会让依赖它的 effect 不停重跑。
+  let api: Record<string, unknown> | undefined
+  const create = (): Record<string, unknown> => ({
     report: {
       getConfig: mockGetConfig,
       listRuns: mockListRuns,
@@ -61,7 +65,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       toolOptions: mockToolOptions,
       createAgent: mockCreateAgent,
       setConfig: mockSetConfig,
-      runNow: mockRunNow
+      runNow: mockRunNow,
+      pendingCount: mockPendingCount,
+      deleteAgent: mockDeleteAgent
     },
     connector: {
       list: mockConnectorList
@@ -77,7 +83,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       aiFields: mockAiFields
     }
   })
-}))
+  return { useMailApi: () => (api ??= create()) }
+})
 
 // P4b — 团队对话的运行时叶（AgentConversation 拖满整棵 assistant-ui 树 + gateway 探活）
 // 打桩；真接线链（TeamRecordPane → TeamChatHost → agentIdentity）保持真组件。桩渲染
@@ -111,9 +118,11 @@ vi.mock('@shared/api/factory', () => ({
 import i18n from '@shared/i18n'
 import { useToastStore } from '@shared/state/toast'
 import { useEnvStore } from '@shared/state/env'
+import { __resetDeferredCommits, commitDeferredFor } from '@shared/lib/deferredCommit'
 import type { ChatSessionListItem, ReportAgentConfig, EnvSnapshot } from '@shared/api/types'
 import { TeamWorkspace } from '../../src/shared/components/agents/team/TeamWorkspace'
 import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
+import { AGENT_HIDE_SCOPE } from '../../src/shared/components/agents/hideScope'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -256,13 +265,16 @@ beforeEach(() => {
   setAgentSessions([])
   mockListGeneralSessions.mockResolvedValue([])
   mockListMessages.mockResolvedValue([])
+  mockPendingCount.mockResolvedValue({ total: 0, byAgent: {} })
+  mockDeleteAgent.mockResolvedValue({ deleted: 'x' })
   mockListSkills.mockResolvedValue([])
   mockListEnriched.mockResolvedValue([])
   mockAiFields.mockResolvedValue(null)
   importReply = { ok: true, body: { data: {} } }
   onImportRequest = null
   useToastStore.getState().clear()
-  // 默认关掉「新建智能体」门控（多数用例不关心它）；create 流的用例单独开。
+  __resetDeferredCommits()
+  // 默认关掉「新建 Agent」门控（多数用例不关心它）；create 流的用例单独开。
   mockChatConfigFlags(false)
 })
 
@@ -657,10 +669,11 @@ describe('记录面壳', () => {
     })
     // 状态点用 fail 色（成功行是 bg-ok），失败一眼看得出来。
     expect(row.querySelector('.bg-fail')).toBeTruthy()
+    expect(row.querySelector('[data-record-status]')?.textContent).toBe('这一封没跑通')
     // 详情给出错误原文 + 耗时 + 重试次数，并写清为什么这么处置。
     await waitFor(() => expect(screen.getByText('upstream 529 overloaded')).toBeTruthy())
     expect(screen.getByText('4.2s')).toBeTruthy()
-    expect(screen.getByText('这一封没跑通')).toBeTruthy()
+    expect(screen.getAllByText('这一封没跑通').length).toBeGreaterThan(0)
   })
 
   // 08-31 — 报告 / 画像 / 项目周报的过程台账（agent_run_log）与 async_jobs run、会话
@@ -711,7 +724,7 @@ describe('记录面壳', () => {
   })
 })
 
-describe('新建智能体（design §8.4：新建走设置，只有设置档）', () => {
+describe('新建 Agent（design §8.4：新建走设置，只有设置档）', () => {
   test('flag 开 → 自定义组尾的「新建」行 → CustomAgentCreateView；点成员即退出新建态', async () => {
     mockChatConfigFlags(true)
     const container = await renderWorkspace()
@@ -751,16 +764,33 @@ describe('导入 Agent / 用模板创建', () => {
     }
   }
 
-  test('flag 开 → 清单列新建行下有两个入口；MAILAGENT_AGENT_PLUGINS 关 → 都不在', async () => {
+  const importCalls = (): unknown[][] =>
+    (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) =>
+      String(c[0]).includes('/report-agents/import')
+    )
+
+  async function openMenu(container: HTMLElement): Promise<HTMLElement[]> {
+    const trigger = await waitFor(() => {
+      const el = container.querySelector('[data-team-import-menu]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    fireEvent.click(trigger)
+    return screen.getAllByRole('menuitem')
+  }
+
+  test('flag 开 → 一个菜单收着「导入」和四个模板，每项带一句说明；flag 关 → 不在', async () => {
     mockChatConfigFlags(true)
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-import]')).toBeTruthy())
-    expect(container.querySelector('[data-team-import-file]')?.textContent).toBe('导入 Agent')
-    expect(container.querySelector('[data-team-import-template]')?.textContent).toBe(
-      '用模板创建：会前准备'
-    )
-    // 日历触发在场（桩里 calendarTriggerEnabled=true）→ 不挂那句警示。
-    expect(container.querySelector('[data-team-import-calendar-warn]')).toBeNull()
+    const items = await openMenu(container)
+    expect(items.map((item) => item.querySelector('[data-popmenu-label]')?.textContent)).toEqual([
+      '导入 Agent',
+      '会前准备',
+      '邮件摘要',
+      '跟进追踪',
+      '会议速记'
+    ])
+    expect(items[1].textContent).toContain('会议前汇总背景、相关邮件和待办')
 
     cleanup()
     mockChatConfigFlags(true, { agentPluginsEnabled: false })
@@ -769,22 +799,23 @@ describe('导入 Agent / 用模板创建', () => {
     expect(off.querySelector('[data-team-import]')).toBeNull()
   })
 
-  test('日历触发未启用 → 模板入口旁给出前置说明', async () => {
+  test('日历同步没开 → 只有靠日历触发的「会前准备」不可用，并写明原因', async () => {
     mockChatConfigFlags(true, { calendarTriggerEnabled: false })
     const container = await renderWorkspace()
-    await waitFor(() =>
-      expect(container.querySelector('[data-team-import-calendar-warn]')?.textContent).toBe(
-        '需启用日历同步'
-      )
-    )
+    const items = await openMenu(container)
+    await waitFor(() => expect(items[1].textContent).toContain('需启用日历同步'))
+    const disabled = (el: HTMLElement): boolean =>
+      el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled
+    expect(items.map(disabled)).toEqual([false, true, false, false, false])
+    fireEvent.click(items[1])
+    expect(importCalls()).toHaveLength(0)
   })
 
-  test('用模板创建 → POST {template:meeting_prep} → 选中新成员并落设置档', async () => {
+  test('用模板创建 → POST {template:meeting_prep} → 选中新成员并落设置档，提示说明还没启用', async () => {
     mockChatConfigFlags(true)
     serveImportedAgentAfterCall()
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-import-template]')).toBeTruthy())
-    fireEvent.click(container.querySelector('[data-team-import-template]')!)
+    fireEvent.click((await openMenu(container))[1])
 
     await waitFor(() => {
       expect(
@@ -792,43 +823,48 @@ describe('导入 Agent / 用模板创建', () => {
       ).toBeTruthy()
     })
     expect(container.querySelector('[data-team-settings]')).toBeTruthy()
-    const call = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c) =>
-      String(c[0]).includes('/report-agents/import')
-    )!
+    const [call] = importCalls()
     expect(String(call[0])).toBe('http://127.0.0.1:8200/api/report-agents/import')
     expect((call[1] as { method?: string }).method).toBe('POST')
     expect(importBodyOf(call)).toEqual({ template: 'meeting_prep' })
+    expect(useToastStore.getState().items.map((item) => item.title)).toContain(
+      '已创建「会前准备」，目前未启用。检查设置后打开「启用此 Agent」。'
+    )
   })
 
-  // 0901 出厂预设成员：新装机器一个 custom agent 都没有 → 群聊候选池为空拉不起群。
-  // 这排按钮是「一键有队友」的入口，key 必须与后端 AGENT_TEMPLATES 逐个对上（后端不认的
-  // key 会 404），所以这里同时钉住顺序、key 和点非首个按钮发出去的 template。
-  test('四个模板入口：key 与后端 AGENT_TEMPLATES 对齐，点非首个也发对应 template', async () => {
+  // 后端不认的 key 会 404，所以把每一项发出去的 template 都钉住。
+  test('四个模板发出的 key 与后端 AGENT_TEMPLATES 对齐', async () => {
     mockChatConfigFlags(true)
     serveImportedAgentAfterCall()
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-import]')).toBeTruthy())
-    const buttons = [...container.querySelectorAll('[data-team-import-template]')]
-    expect(buttons.map((button) => button.getAttribute('data-team-import-template'))).toEqual([
-      'meeting_prep',
-      'mail_digest',
-      'followup_tracker',
-      'meeting_scribe'
-    ])
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      '用模板创建：会前准备',
-      '用模板创建：邮件摘要',
-      '用模板创建：跟进追踪',
-      '用模板创建：会议速记'
-    ])
-
-    fireEvent.click(container.querySelector('[data-team-import-template="followup_tracker"]')!)
-    await waitFor(() => {
-      const call = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c) =>
-        String(c[0]).includes('/report-agents/import')
+    for (let i = 1; i <= 4; i++) {
+      fireEvent.click((await openMenu(container))[i])
+      await waitFor(() => expect(importCalls()).toHaveLength(i))
+      await waitFor(() =>
+        expect(container.querySelector('[data-team-import-menu][aria-disabled]')).toBeNull()
       )
-      expect(call && importBodyOf(call)).toEqual({ template: 'followup_tracker' })
-    })
+    }
+    expect(importCalls().map(importBodyOf)).toEqual([
+      { template: 'meeting_prep' },
+      { template: 'mail_digest' },
+      { template: 'followup_tracker' },
+      { template: 'meeting_scribe' }
+    ])
+  })
+
+  test('🔴 创建途中连点不会建出两个：按钮显示「正在创建…」，菜单打不开', async () => {
+    mockChatConfigFlags(true)
+    serveImportedAgentAfterCall()
+    const container = await renderWorkspace()
+    const item = (await openMenu(container))[2]
+    fireEvent.click(item)
+    fireEvent.click(item)
+    const trigger = container.querySelector('[data-team-import-menu]')!
+    expect(trigger.textContent).toBe('正在创建…')
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    await waitFor(() => expect(trigger.textContent).toBe('导入或用模板创建'))
+    expect(importCalls()).toHaveLength(1)
   })
 
   test('选文件导入 → POST {payload}；未满足依赖逐条列出（提示活过跳转，挂在清单列）', async () => {
@@ -859,34 +895,61 @@ describe('导入 Agent / 用模板创建', () => {
         container.querySelector('[data-team-member-detail="member:agent:meeting_prep_agent"]')
       ).toBeTruthy()
     })
-    const call = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c) =>
-      String(c[0]).includes('/report-agents/import')
-    )!
-    expect(importBodyOf(call)).toEqual({ payload: { agent: { title: '会前准备' } } })
+    expect(importBodyOf(importCalls()[0])).toEqual({ payload: { agent: { title: '会前准备' } } })
     // 提示留在清单列（跳去新成员的设置档后仍在），且把依赖插值出来 —— 不是字面 {items}。
     expect(container.querySelector('[data-team-import-notice]')?.textContent).toBe(
       '未满足依赖：skill: meeting_notes, connector: notion'
     )
   })
 
-  test('导入失败不吞错：走 toast 报出后端原因，且不跳转', async () => {
+  test('导入的内容不对：说清要选什么文件，且不跳转', async () => {
     mockChatConfigFlags(true)
     importReply = {
       ok: false,
       statusText: 'Bad Request',
-      body: { error: { message: '包格式不对' } }
+      body: { error: { code: 'E_INVALID_ARG', message: 'bad manifest' } }
     }
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-import-template]')).toBeTruthy())
-    fireEvent.click(container.querySelector('[data-team-import-template]')!)
+    await waitFor(() => expect(container.querySelector('[data-team-import]')).toBeTruthy())
+    const input = container.querySelector('[data-team-import] input[type="file"]')!
+    const pickFile = (text: string): void => {
+      fireEvent.change(input, { target: { files: [new File([text], 'agent-x.json')] } })
+    }
+    pickFile('{}')
 
     await waitFor(() => {
-      const toast = useToastStore.getState().items.find((i) => i.title === '导入 Agent')
-      expect(toast?.detail).toBe('包格式不对')
+      const toast = useToastStore.getState().items.find((i) => i.title === '没能创建 Agent')
+      expect(toast?.detail).toBe(
+        '这份内容不是有效的 Agent 配置。请选择从 MailAgent 导出的 .json 文件。'
+      )
       expect(toast?.variant).toBe('error')
     })
+    // 不是 JSON 的文件同样说清，不发请求。
+    useToastStore.getState().clear()
+    pickFile('not json')
+    await waitFor(() =>
+      expect(useToastStore.getState().items[0]?.detail).toContain('不是有效的 Agent 配置')
+    )
+    expect(importCalls()).toHaveLength(1)
     expect(container.querySelector('[data-team-import-notice]')).toBeNull()
     expect(container.querySelector('[data-team-member-detail="member:main"]')).toBeTruthy()
+  })
+
+  test('用模板创建时服务端回的不是 JSON → 不怪到文件内容上', async () => {
+    mockChatConfigFlags(true)
+    importReply = {
+      ok: false,
+      statusText: 'Bad Gateway',
+      get body(): unknown {
+        throw new SyntaxError('Unexpected token <')
+      }
+    }
+    const container = await renderWorkspace()
+    fireEvent.click((await openMenu(container))[2])
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const [toast] = useToastStore.getState().items
+    expect(toast.title).toBe('没能创建 Agent')
+    expect(toast.detail).not.toContain('不是有效的 Agent 配置')
   })
 })
 
@@ -1007,5 +1070,189 @@ describe('设置档外壳收敛', () => {
     expect(isScroller(host)).toBe(false)
     // 里面恰好一层在滚 —— 骨架那层，不多不少。
     expect([...host.querySelectorAll<HTMLElement>('*')].filter(isScroller)).toHaveLength(1)
+  })
+})
+
+describe('读取失败与加载中', () => {
+  const run = (jobId: number, over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    jobId,
+    agentId: 'dms_helper',
+    state: 'completed',
+    createdAt: 1_700_000_000_000 + jobId,
+    summary: `执行 ${jobId}`,
+    triggerKind: 'schedule',
+    ...over
+  })
+  const openHelper = (container: HTMLElement): void => {
+    fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+  }
+
+  test('成员配置读取失败 → 说明没能读取，重试后补上；深链等读到手才消费', async () => {
+    mockGetConfig.mockRejectedValueOnce(new Error('down'))
+    useAgentsNavigation.getState().openConfig('dms_helper')
+    const { container } = render(<TeamWorkspace />, { wrapper: makeQcWrapper() })
+    expect(container.querySelector('[data-member-skeleton]')).toBeTruthy()
+    const alert = await waitFor(() => {
+      const el = container.querySelector('[data-member-load-failed]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(container.querySelector('[data-team-member="member:main"]')).toBeTruthy()
+    expect(useAgentsNavigation.getState().targetAgentId).toBe('dms_helper')
+    fireEvent.click(alert.querySelector('button')!)
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-team-member-detail="member:agent:dms_helper"]')
+      ).toBeTruthy()
+    )
+    expect(container.querySelector('[data-member-load-failed]')).toBeNull()
+  })
+
+  test('🔴 记录读取失败 → 不说「还没有执行记录」，重试只重拉失败的那一路', async () => {
+    let down = true
+    mockListRuns.mockImplementation(async () => {
+      if (down) throw new Error('down')
+      return { items: [run(1)], total: 1 }
+    })
+    const container = await renderWorkspace()
+    openHelper(container)
+    const alert = await waitFor(() => {
+      const el = container.querySelector('[data-record-load-failed]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(alert.textContent).toContain('执行记录没能读取。')
+    expect(screen.queryByText(/还没有执行记录/)).toBeNull()
+    const sessionReads = mockListAllSessions.mock.calls.length
+    down = false
+    fireEvent.click(alert.querySelector('button')!)
+    await waitFor(() => expect(container.querySelector('[data-record-row="run:1"]')).toBeTruthy())
+    expect(container.querySelector('[data-record-load-failed]')).toBeNull()
+    expect(mockListAllSessions.mock.calls.length).toBe(sessionReads)
+  })
+
+  test('首次加载显示骨架，不先说「还没有」', async () => {
+    mockListRuns.mockReturnValue(new Promise(() => {}))
+    const container = await renderWorkspace()
+    openHelper(container)
+    await waitFor(() => expect(container.querySelector('[data-record-skeleton]')).toBeTruthy())
+    expect(screen.queryByText(/还没有执行记录/)).toBeNull()
+  })
+
+  test('超过一页 → 「加载更多」取下一页；失败和等待批准在行里写明', async () => {
+    const all = Array.from({ length: 25 }, (_, i) => run(25 - i))
+    all[0].state = 'paused_pending'
+    all[1].state = 'failed'
+    mockListRuns.mockImplementation(async (opts: { limit: number; offset?: number }) => ({
+      items: all.slice(opts.offset ?? 0, (opts.offset ?? 0) + opts.limit),
+      total: all.length
+    }))
+    const container = await renderWorkspace()
+    openHelper(container)
+    await waitFor(() => expect(container.querySelector('[data-record-row="run:25"]')).toBeTruthy())
+    const status = (id: number): string | undefined =>
+      container
+        .querySelector(`[data-record-row="run:${id}"] [data-record-status]`)
+        ?.textContent?.trim()
+    expect(status(25)).toBe(i18n.t('agents.custom.runs.state.pausedPending'))
+    expect(status(24)).toBe(i18n.t('agents.custom.runs.state.failed'))
+    expect(status(23)).toBeUndefined()
+    expect(
+      container.querySelector('[data-record-row="run:23"] [role="img"]')?.getAttribute('aria-label')
+    ).toBe(i18n.t('agents.custom.runs.state.completed'))
+    expect(container.querySelector('[data-record-row="run:1"]')).toBeNull()
+    fireEvent.click(container.querySelector('[data-record-load-more]')!)
+    await waitFor(() => expect(container.querySelector('[data-record-row="run:1"]')).toBeTruthy())
+    expect(container.querySelector('[data-record-load-more]')).toBeNull()
+  })
+
+  test('执行过程读取失败 → 可以重试，不说「没有产生任何输出」', async () => {
+    mockListRuns.mockResolvedValue({ items: [run(1, { sessionId: 77 })], total: 1 })
+    mockListMessages.mockRejectedValue(new Error('down'))
+    const container = await renderWorkspace()
+    openHelper(container)
+    const row = await waitFor(() => {
+      const el = container.querySelector('[data-record-row="run:1"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    fireEvent.click(row)
+    await waitFor(() => expect(screen.getByText('这次执行的过程没能读取')).toBeTruthy())
+    expect(screen.queryByText('这次运行没有产生任何输出。')).toBeNull()
+  })
+
+  test('按 key 直达：记录不在第一页 → 自动往后翻到它并选中', async () => {
+    const all = Array.from({ length: 25 }, (_, i) => run(25 - i))
+    mockListRuns.mockImplementation(async (opts: { limit: number; offset?: number }) => ({
+      items: all.slice(opts.offset ?? 0, (opts.offset ?? 0) + opts.limit),
+      total: all.length
+    }))
+    useAgentsNavigation.getState().openRecordKey('dms_helper', 'run:2')
+    const container = await renderWorkspace()
+    await waitFor(() => expect(container.querySelector('[data-team-run-stats="2"]')).toBeTruthy())
+    expect(useAgentsNavigation.getState().targetRecordKey).toBeNull()
+  })
+
+  test('有运行在等批准 → 清单写明次数，点击直接打开等得最久的那条', async () => {
+    mockChatConfigFlags(true)
+    mockPendingCount.mockResolvedValue({ total: 2, byAgent: { dms_helper: 2 } })
+    const items = [
+      run(9, { state: 'paused_pending' }),
+      run(8),
+      run(7, { state: 'paused_pending' }),
+      run(6)
+    ]
+    mockListRuns.mockImplementation(async (opts: { state?: string }) => {
+      const hits = opts.state ? items.filter((item) => item.state === opts.state) : items
+      return { items: hits, total: hits.length }
+    })
+    const container = await renderWorkspace()
+    const row = container.querySelector('[data-team-member="member:agent:dms_helper"]')!
+    await waitFor(() => expect(row.textContent).toContain('待你批准 2'))
+    expect(row.querySelector('[data-status-dot="pending"]')).toBeTruthy()
+    fireEvent.click(row)
+    await waitFor(() => expect(container.querySelector('[data-team-run-stats="7"]')).toBeTruthy())
+  })
+})
+
+describe('删除自定义 Agent', () => {
+  const TWO = [...AGENTS, cfg('second', 'custom', { title: '第二个' })]
+  const row = (container: HTMLElement, id: string): Element | null =>
+    container.querySelector(`[data-team-member="member:agent:${id}"]`)
+
+  async function deleteHelper(): Promise<HTMLElement> {
+    mockGetConfig.mockResolvedValue(TWO)
+    useAgentsNavigation.getState().openConfig('dms_helper')
+    const container = await renderWorkspace()
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: i18n.t('agents.search.delete') })).toBeTruthy()
+    )
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('agents.search.delete') }))
+    await waitFor(() => expect(row(container, 'dms_helper')).toBeNull())
+    return container
+  }
+
+  test('点删除立刻消失并选中相邻的一个；8 秒内可撤销，撤销后回到它', async () => {
+    const container = await deleteHelper()
+    expect(container.querySelector('[data-team-member-detail="member:agent:second"]')).toBeTruthy()
+    expect(mockDeleteAgent).not.toHaveBeenCalled()
+    const toast = useToastStore.getState().items.find((item) => item.title === '已删除「跟进员」')
+    act(() => toast!.action!.onClick())
+    await waitFor(() => expect(row(container, 'dms_helper')).toBeTruthy())
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-team-member-detail="member:agent:dms_helper"]')
+      ).toBeTruthy()
+    )
+    expect(mockDeleteAgent).not.toHaveBeenCalled()
+  })
+
+  test('到期提交失败 → 放回清单并提示', async () => {
+    const container = await deleteHelper()
+    mockDeleteAgent.mockRejectedValue(new Error('down'))
+    await act(() => commitDeferredFor(AGENT_HIDE_SCOPE, 'dms_helper').catch(() => {}))
+    expect(mockDeleteAgent).toHaveBeenCalledWith('dms_helper')
+    await waitFor(() => expect(row(container, 'dms_helper')).toBeTruthy())
+    expect(useToastStore.getState().items.map((item) => item.title)).toContain('没能删除「跟进员」')
   })
 })

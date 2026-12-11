@@ -160,6 +160,13 @@ function isNotFound(e: unknown): boolean {
   )
 }
 
+/** 列表读失败：404（功能没开 / 端点还没有）当作空结果，其余照样抛出，界面才分得清
+ *  「没有」和「没能读取」。 */
+function emptyIfNotFound<T>(e: unknown, empty: T): T {
+  if (isNotFound(e)) return empty
+  throw e
+}
+
 const LOOPBACK_RETRY_DELAY_MS = 250
 
 function isNetworkError(e: unknown): boolean {
@@ -1084,8 +1091,8 @@ export class HttpApi implements MailApi {
           }
         })
         return { items: data, total: typeof meta.total === 'number' ? meta.total : data.length }
-      } catch {
-        return { items: [], total: 0 }
+      } catch (e) {
+        return emptyIfNotFound(e, { items: [], total: 0 })
       }
     },
     get: async (reportId: string): Promise<ReportDetail | null> => {
@@ -1101,8 +1108,8 @@ export class HttpApi implements MailApi {
     getConfig: async (): Promise<ReportAgentConfig[]> => {
       try {
         return await this.req<ReportAgentConfig[]>('GET', '/report-agents')
-      } catch {
-        return []
+      } catch (e) {
+        return emptyIfNotFound(e, [])
       }
     },
     setConfig: (agentId: string, patch: ReportConfigPatch): Promise<ReportAgentConfig> =>
@@ -1115,14 +1122,20 @@ export class HttpApi implements MailApi {
     ): Promise<ReportRunResult> => {
       if (opts?.type === 'custom') {
         // custom agent：enqueue 一次 headless run → { jobId }；映射进 ReportRunResult
-        // （report_id=jobId）走统一 run-now 出口。调用方只需成功信号 + refetch 历史，
-        // 真实读态经 listRuns（derive_agent_run_state），此处 status 仅占位。
-        const res = await this.req<{ jobId?: number }>(
+        // （report_id=jobId）走统一 run-now 出口。真实读态经 listRuns
+        // （derive_agent_run_state），此处 status 仅占位。
+        const res = await this.req<{ jobId?: number; skipped?: boolean }>(
           'POST',
           `/report-agents/${encodeURIComponent(agentId)}/run`,
           { body: {} }
         )
-        return { report_id: String(res.jobId ?? ''), status: 'generating', headline: '' }
+        return {
+          report_id: String(res.jobId ?? ''),
+          status: 'generating',
+          headline: '',
+          jobId: res.jobId,
+          skipped: res.skipped === true
+        }
       }
       return this.req<ReportRunResult>(
         'POST',
@@ -1148,7 +1161,10 @@ export class HttpApi implements MailApi {
         }
       }),
     deleteAgent: (agentId: string): Promise<{ deleted: string }> =>
-      this.req<{ deleted: string }>('DELETE', `/report-agents/${encodeURIComponent(agentId)}`),
+      // 撤销窗口还没过就关窗时，删除在 pagehide 里发出，所以带 keepalive。
+      this.req<{ deleted: string }>('DELETE', `/report-agents/${encodeURIComponent(agentId)}`, {
+        keepalive: true
+      }),
     listRuns: async (opts?: {
       agentId?: string
       limit?: number
@@ -1165,9 +1181,8 @@ export class HttpApi implements MailApi {
           }
         })
         return { items: data, total: typeof meta.total === 'number' ? meta.total : data.length }
-      } catch {
-        // flag off → 404 / serve-api 不可达 → 空态（守 ReportApi「读失败返 []」契约）。
-        return { items: [], total: 0 }
+      } catch (e) {
+        return emptyIfNotFound(e, { items: [], total: 0 })
       }
     },
     pendingCount: async (): Promise<AgentRunPendingCount> => {
@@ -1191,9 +1206,8 @@ export class HttpApi implements MailApi {
         return await this.req<ProjectProgressRunItem[]>('GET', '/project-progress/runs', {
           query: { limit }
         })
-      } catch {
-        // serve-api 不可达 / 表不存在 → 空态（守 ReportApi「读失败返 []」契约）。
-        return []
+      } catch (e) {
+        return emptyIfNotFound(e, [])
       }
     },
     runLogSteps: async (runLogId: number): Promise<AgentRunStep[]> => {
@@ -1203,9 +1217,8 @@ export class HttpApi implements MailApi {
           `/agent-runs/run-log/${runLogId}/steps`
         )
         return res.steps ?? []
-      } catch {
-        // 端点未就绪 / serve-api 不可达 → 空态（详情退回「没有输出」，不崩）。
-        return []
+      } catch (e) {
+        return emptyIfNotFound(e, [])
       }
     }
   }

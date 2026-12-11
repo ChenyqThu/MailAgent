@@ -60,12 +60,14 @@ vi.mock('@shared/state/env', async (importOriginal) => ({
   applyEnvPatch: mockApplyEnvPatch
 }))
 
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
   toastError: mockToastError,
   toastSuccess: vi.fn()
 }))
 
 import i18n from '@shared/i18n'
+import { useToastStore } from '@shared/state/toast'
 import { PreprocessSettings } from '../../src/shared/components/agents/settings/PreprocessSettings'
 import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { useEnvStore } from '@shared/state/env'
@@ -128,6 +130,7 @@ function save(): void {
 }
 
 beforeEach(() => {
+  useToastStore.getState().clear()
   mockSave.mockResolvedValue({})
   mockApplyEnvPatch.mockResolvedValue({
     ok: true,
@@ -175,8 +178,12 @@ describe('双源写 — env 总闸 + 行 PATCH', () => {
     await renderSettings()
     fireEvent.click(screen.getByRole('switch', { name: '启用此 Agent' }))
     save()
-    await waitFor(() => expect(mockToastError).toHaveBeenCalledTimes(1))
-    expect(mockToastError.mock.calls[0][1]).toContain('disk full')
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    // 原始报错只在「复制详情」里，正文说清原因和下一步。
+    expect(useToastStore.getState().items[0]).toMatchObject({
+      title: i18n.t('agents.preprocess.envSaveError'),
+      detail: i18n.t('settings.envField.errors.E_WRITE')
+    })
     expect(mockSave).not.toHaveBeenCalled()
   })
 

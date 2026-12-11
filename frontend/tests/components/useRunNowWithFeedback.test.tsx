@@ -1,0 +1,92 @@
+// @vitest-environment happy-dom
+//
+// 「立即运行」的回执：开始、今天次数用完、没能开始，以及报告类同步生成的几种结果。
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const { api, navigate } = vi.hoisted(() => ({
+  api: { report: { runNow: vi.fn() } },
+  navigate: vi.fn()
+}))
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigate
+}))
+
+import i18n from '@shared/i18n'
+import { useToastStore } from '@shared/state/toast'
+import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
+import { useRunNowWithFeedback } from '../../src/shared/components/agents/useRunNowWithFeedback'
+
+await i18n.changeLanguage('zh-CN')
+
+const CUSTOM = { id: 'helper', title: '审批助手', type: 'custom' } as const
+const REPORT = { id: 'daily', title: '邮件日报', type: 'report' } as const
+
+function start(agent: typeof CUSTOM | typeof REPORT): void {
+  const client = new QueryClient()
+  const { result } = renderHook(() => useRunNowWithFeedback(agent), {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+  })
+  act(() => result.current.start())
+}
+
+async function toast(): Promise<ReturnType<typeof useToastStore.getState>['items'][number]> {
+  await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+  return useToastStore.getState().items[0]
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  useToastStore.getState().clear()
+  useAgentsNavigation.getState().clear()
+})
+afterEach(() => cleanup())
+
+describe('自定义 Agent', () => {
+  test('已开始 → 「查看执行记录」直达这一次运行', async () => {
+    api.report.runNow.mockResolvedValue({ jobId: 12, skipped: false })
+    start(CUSTOM)
+    const item = await toast()
+    expect(item).toMatchObject({ variant: 'success', title: '已开始运行「审批助手」' })
+    item.action!.onClick()
+    expect(useAgentsNavigation.getState()).toMatchObject({
+      targetAgentId: 'helper',
+      targetRecordKey: 'run:12'
+    })
+    expect(navigate).toHaveBeenCalledWith({ to: '/agents' })
+  })
+
+  test('今天次数用完 → 说明没有执行，不说「已开始」', async () => {
+    api.report.runNow.mockResolvedValue({ skipped: true })
+    start(CUSTOM)
+    expect((await toast()).title).toBe(i18n.t('agents.custom.runs.skippedHint'))
+  })
+
+  test('没能开始 → 失败提示说出是哪个 Agent', async () => {
+    api.report.runNow.mockRejectedValue(new Error('down'))
+    start(CUSTOM)
+    expect(await toast()).toMatchObject({
+      variant: 'error',
+      title: '「审批助手」没能开始运行'
+    })
+  })
+})
+
+describe('报告', () => {
+  test.each([
+    ['ready', 'success', '新一期报告已生成'],
+    ['empty', 'info', '这段时间没有可汇总的内容，没有生成报告'],
+    ['failed', 'error', '报告没生成成功']
+  ] as const)('%s → 直接说结果', async (status, variant, title) => {
+    api.report.runNow.mockResolvedValue({ report_id: 'r1', status, headline: '', error: null })
+    start(REPORT)
+    const item = await toast()
+    expect(item).toMatchObject({ variant, title })
+    expect(item.action?.label).toBe(status === 'ready' ? '查看报告' : undefined)
+  })
+})

@@ -187,7 +187,7 @@
   },
   "agents": {
     "nav": {
-      "allAgents": "全部智能体"
+      "allAgents": "全部 Agent"
     },
     "unread": "未读 Agent 运行",
     "reportsMaster": {
@@ -479,7 +479,7 @@
         "sent": "发件箱"
       },
       "promptEmpty": "文件不存在或为空 —— 留空则分类时只用内置硬约束；输入内容保存后自动创建文件",
-      "promptLoadError": "分类 Prompt 加载失败（serve-api 未就绪？）",
+      "promptLoadError": "分类 Prompt 加载失败（本机 API 服务未就绪？）",
       "promptSaveError": "保存分类 Prompt 失败",
       "promptSaved": "分类 Prompt 已保存，立即生效（无需重启）",
       "envSaveError": "保存启用状态失败",
@@ -584,15 +584,26 @@
     "custom": {
       "import": "导入 Agent",
       "export": "导出",
-      "meetingPrepTemplate": "用模板创建：会前准备",
-      "mailDigestTemplate": "用模板创建：邮件摘要",
-      "followupTrackerTemplate": "用模板创建：跟进追踪",
-      "meetingScribeTemplate": "用模板创建：会议速记",
+      "importMenu": "导入或用模板创建",
+      "importHint": "选择之前导出的 .json 文件",
+      "templates": "用模板创建",
+      "meetingPrepTemplate": "会前准备",
+      "meetingPrepTemplateHint": "会议前汇总背景、相关邮件和待办",
+      "mailDigestTemplate": "邮件摘要",
+      "mailDigestTemplateHint": "把冗长的往来压成三行结论和关键决策",
+      "followupTrackerTemplate": "跟进追踪",
+      "followupTrackerTemplateHint": "找出你答应过的事，以及还在等对方回复的事",
+      "meetingScribeTemplate": "会议速记",
+      "meetingScribeTemplateHint": "把一段讨论整理成决议和行动项",
       "calendarRequired": "需启用日历同步",
+      "creating": "正在创建…",
+      "createdDisabled": "已创建「{name}」，目前未启用。检查设置后打开「启用此 Agent」。",
+      "importFailed": "没能创建 Agent",
+      "importInvalidFile": "这份内容不是有效的 Agent 配置。请选择从 MailAgent 导出的 .json 文件。",
       "unmetDependencies": "未满足依赖：{items}",
-      "newTitle": "新建自定义 Agent",
+      "newTitle": "新建 Agent",
       "configTitle": "自定义 Agent · {title}",
-      "newTileTitle": "新建自定义 Agent",
+      "newTileTitle": "新建 Agent",
       "enableHint": "启用后按下方触发条件自动运行（触发为「无」时不会自动跑）。",
       "titlePlaceholder": "如 DMS 审批助手",
       "descriptionLabel": "说明",
@@ -945,7 +956,9 @@
           "empty": "显式零挂载：该 Agent 无任何 Skill 工具。"
         }
       },
-      "deleteConfirm": "确认删除此 Agent？",
+      "deleteConsequence": "删除后 8 秒内可以撤销，之后无法恢复，它的免审批规则会一起删除。只想让它停下，关掉「启用此 Agent」即可。",
+      "deleted": "已删除「{name}」",
+      "deleteFailed": "没能删除「{name}」",
       "errComputerUseScope": "开启电脑/浏览器自动化时，请填写至少一个具体域名或桌面应用名称（禁止使用 * / all 通配符）。"
     }
   },
@@ -975,7 +988,14 @@
     "enabledUnsavedDetail": "还有改动没保存，它会先按上次保存的设置运行。",
     "enableFailed": "没能更新「{name}」的启用状态",
     "header": {
-      "tryRun": "试运行一次"
+      "tryRun": "立即运行",
+      "starting": "启动中…",
+      "runStarted": "已开始运行「{name}」",
+      "runFailed": "「{name}」没能开始运行",
+      "reportReady": "新一期报告已生成",
+      "reportEmpty": "这段时间没有可汇总的内容，没有生成报告",
+      "reportFailed": "报告没生成成功",
+      "viewReport": "查看报告"
     },
     "role": {
       "builtin": "内置成员",
@@ -1041,7 +1061,9 @@
       "builtin": "内置",
       "custom": "自定义",
       "working": "工作中",
-      "newAgent": "新建智能体"
+      "pending": "待你批准 {n}",
+      "loadFailed": "其他成员没能读取。",
+      "newAgent": "新建 Agent"
     },
     "noChat": {
       "matterFollowup": "跟进是跟着某一件事走的：对话在那件事里开，执行记录也在那件事的页面里（每件事一条时间线）。这里列的是已有的事项对话。",
@@ -1082,7 +1104,9 @@
         "calendarBefore": "会前触发",
         "unknown": "触发方式未记录"
       },
-      "emptyRuns": "还没有执行记录——它由触发条件叫起来才会跑，手动试运行也会记在这里。",
+      "loadFailed": "执行记录没能读取。",
+      "transcriptLoadFailed": "这次执行的过程没能读取",
+      "emptyRuns": "还没有执行记录。触发条件命中或你点「立即运行」后，记录会出现在这里。",
       "emptyReports": "还没有报告记录——到点生成或手动生成后会出现在这里。",
       "emptyProgress": "还没有同步记录——收到命中触发词的周报邮件时才会跑。",
       "emptyPreprocess": "最近没有被分类的邮件——开启 AI 邮件预处理后，新收的邮件会逐封出现在这里。",

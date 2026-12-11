@@ -24,13 +24,14 @@ import {
   useCalendarTriggerEnabled,
   useConnectorOptions,
   useCreateAgent,
-  useDeleteAgent,
   useOpennessFlags,
-  useRunNow,
   useSetConfig,
   useToolOptions,
   useTriggerV2Enabled
 } from '../hooks'
+import { useAgentsNavigation } from '../navigation'
+import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
+import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { Field } from '../drawers/Field'
 import {
@@ -160,8 +161,8 @@ export function CustomAgentSettings({
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
   const { create: createAgent, isCreating } = useCreateAgent()
-  const { remove, isDeleting } = useDeleteAgent()
-  const { run, isRunning } = useRunNow()
+  const deleteAgent = useDeferredDeleteAgent()
+  const { start, isRunning } = useRunNowWithFeedback(cfg)
   const { models: enabledModels } = useEnabledModels()
   const triggerV2Enabled = useTriggerV2Enabled()
   const calendarTriggerEnabled = useCalendarTriggerEnabled()
@@ -184,7 +185,6 @@ export function CustomAgentSettings({
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
-  const [confirming, setConfirming] = useState(false)
   // 能力卡自己留着域名 / 应用的输入原文，放弃修改时要连它一起重置。
   const [discards, setDiscards] = useState(0)
 
@@ -195,7 +195,7 @@ export function CustomAgentSettings({
   const agentOn = cfg ? cfg.enabled : values.enabled
   const manual = whenMode(values.trigger) === 'manual'
 
-  const busy = isSaving || isCreating || isDeleting
+  const busy = isSaving || isCreating
   const saveState: StatefulButtonState = busy
     ? 'loading'
     : saveFailed
@@ -348,9 +348,7 @@ export function CustomAgentSettings({
   const onDelete = (): void => {
     if (!cfg) return
     setErr(null)
-    void remove(cfg.id)
-      .then(() => clearSettingsDraft(cfg.id))
-      .catch((e: unknown) => setErr(errText(e)))
+    deleteAgent(cfg, { onUndo: () => useAgentsNavigation.getState().openConfig(cfg.id) })
   }
 
   const onExport = (): void => {
@@ -407,12 +405,13 @@ export function CustomAgentSettings({
           ? agentEnabled
           : { on: values.enabled, onChange: (enabled) => edit({ enabled }), onSave: true }
       }
-      // 「不定时」档没有可试的定时行为 → 页头不出现「试运行一次」；新建时 agent 尚不存在。
+      // 「不定时」档没有可试的定时行为 → 页头不出现「立即运行」；新建时 agent 尚不存在。
       tryRun={
         cfg && !manual
           ? {
-              onRun: () => void run(cfg.id),
+              onRun: start,
               running: isRunning,
+              runningLabel: t('agentSettings.header.starting'),
               blockedReason: !cfg.enabled
                 ? t('agents.custom.runNeedsEnable')
                 : form.isDirty
@@ -609,53 +608,27 @@ export function CustomAgentSettings({
           </Field>
         ),
         danger: cfg ? (
-          <div className="flex items-center" style={{ gap: 10, flexWrap: 'wrap' }}>
-            {cfg.type === 'custom' && agentPluginsEnabled ? (
-              <button
-                type="button"
-                onClick={onExport}
-                className="btn-ghost"
-                style={{ fontFamily: 'inherit' }}
-              >
-                {t('agents.custom.export')}
-              </button>
-            ) : null}
-            <span style={{ flex: 1 }} />
-            {confirming ? (
-              <span className="flex items-center" style={{ gap: 6 }}>
+          <>
+            <p className="mb-3 text-aux leading-relaxed text-ink-fg-2">
+              {t('agents.custom.deleteConsequence')}
+            </p>
+            <div className="flex items-center" style={{ gap: 10, flexWrap: 'wrap' }}>
+              {cfg.type === 'custom' && agentPluginsEnabled ? (
                 <button
                   type="button"
-                  onClick={onDelete}
-                  disabled={busy}
-                  style={{
-                    fontFamily: 'inherit',
-                    fontSize: 13,
-                    padding: '7px 12px',
-                    borderRadius: 8,
-                    cursor: busy ? 'wait' : 'pointer',
-                    color: 'rgb(var(--c-fail))',
-                    background: 'rgb(var(--c-fail) / 0.12)',
-                    border: '1px solid rgb(var(--c-fail) / 0.3)'
-                  }}
-                >
-                  {t('agents.custom.deleteConfirm')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
+                  onClick={onExport}
                   className="btn-ghost"
                   style={{ fontFamily: 'inherit' }}
                 >
-                  {t('agents.search.deleteCancel')}
+                  {t('agents.custom.export')}
                 </button>
-              </span>
-            ) : (
+              ) : null}
+              <span style={{ flex: 1 }} />
               <button
                 type="button"
-                onClick={() => setConfirming(true)}
+                onClick={onDelete}
+                disabled={busy}
                 className="flex items-center"
-                // 静息态只留红字：删除入口不该在页面底部拉一道红框喊人。红色留给
-                // 下一步的确认按钮 —— 那一下才是不可逆的。
                 style={{
                   gap: 6,
                   fontFamily: 'inherit',
@@ -673,8 +646,8 @@ export function CustomAgentSettings({
                 <ReportIcon name="x" size={14} />
                 {t('agents.search.delete')}
               </button>
-            )}
-          </div>
+            </div>
+          </>
         ) : undefined
       }}
     />

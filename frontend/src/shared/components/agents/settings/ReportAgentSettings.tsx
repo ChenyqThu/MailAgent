@@ -11,13 +11,14 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/compo
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { useRestartStore } from '@shared/state/restart'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { CadencePill } from '../primitives'
 import { AgentIdentityHeader } from '../AgentAvatar'
-import { useKosAvailable, useRunNow, useSetConfig } from '../hooks'
+import { useKosAvailable, useSetConfig } from '../hooks'
+import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { IS_WEB, PREPROCESS_DOCS, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
@@ -45,10 +46,9 @@ const PRIORITY_LABEL_KEYS: Record<string, string> = {
 // 🔴 与「总闸未开=不可用」不同，这里是 OR 语义（service.py:737）：worker 在「flag 开
 // OR 任一报告行 enabled」时启动，flag 关不等于报告不可用，只差「首次启用是否要重启一
 // 次」——hint 文案已把这层说清，不再加会说谎的「未开禁用」徽标。
-// 切换即时写 env（不进本页 onSave 的 patch，与页面主保存态解耦），失败原样 toast。
+// 切换即时写 env（不进本页 onSave 的 patch，与页面主保存态解耦）。
 function ReportMasterRow(): React.ReactElement {
   const { t } = useTranslation()
-  const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
   const envReady = useEnvStore((s) => s.state.status === 'ready')
   const masterOn = useEnvStore((s) =>
     s.state.status === 'ready'
@@ -56,12 +56,16 @@ function ReportMasterRow(): React.ReactElement {
       : false
   )
   const handleToggle = async (v: boolean): Promise<void> => {
-    const r = await applyEnvPatch({ MAILAGENT_REPORT_AGENT_ENABLED: v ? 'true' : 'false' })
-    if (!r.ok) {
-      toastError(t('agents.reportsMaster.saveError'), `${r.error.code}: ${r.error.message}`)
-      return
+    try {
+      settleEnvWrite(await applyEnvPatch({ MAILAGENT_REPORT_AGENT_ENABLED: v ? 'true' : 'false' }))
+    } catch (error) {
+      toastFailure({
+        title: t('agents.reportsMaster.saveError'),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     }
-    if (r.changedKeys.length > 0) markRestartRequired(r.changedKeys)
   }
   return (
     <SwitchCard
@@ -77,7 +81,7 @@ function ReportMasterRow(): React.ReactElement {
 export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.ReactElement {
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
-  const { run, isRunning } = useRunNow()
+  const { start, isRunning } = useRunNowWithFeedback(cfg)
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -151,7 +155,11 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
       subtitle={t('agentSettings.role.builtin')}
       error={err}
       enable={enable}
-      tryRun={{ onRun: () => void run(cfg.id), running: isRunning }}
+      tryRun={{
+        onRun: start,
+        running: isRunning,
+        runningLabel: t('agents.reports.generating')
+      }}
       save={{ state: saveState, onSave }}
       draft={form}
       sections={{

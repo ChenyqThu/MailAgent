@@ -28,7 +28,7 @@ export function useApiReadyRefresh(): void {
       // whitelist 才是挂载最早、最容易撞上 serve-api 未起的那个 —— 且它一失败整段树就
       // 不渲染，AppShell 单例化后 Sidebar 不再随路由 remount 自愈（就是本症状本身）。
       // 今日及之后几族同理：冷启停在今日页（托盘「打开今日」）时，待回邮件、今天的会、
-      // 报告这几路落空后不会自己重来；报告读失败还会被 HttpApi 当成空列表缓存住。
+      // 报告这几路落空后不会自己重来；停在团队页时，成员清单会一直显示「没能读取」。
       void queryClient.invalidateQueries({ queryKey: APP_CONFIG_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: qk.matters.all() })
       void queryClient.invalidateQueries({ queryKey: qk.contacts.all() })
@@ -38,6 +38,7 @@ export function useApiReadyRefresh(): void {
       void queryClient.invalidateQueries({ queryKey: qk.calendar.events() })
       void queryClient.invalidateQueries({ queryKey: qk.calendar.agenda() })
       void queryClient.invalidateQueries({ queryKey: qk.report.list() })
+      void queryClient.invalidateQueries({ queryKey: qk.report.config() })
       void queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
     })
   }, [queryClient])

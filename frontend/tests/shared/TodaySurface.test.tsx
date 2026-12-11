@@ -62,7 +62,9 @@ const { state, attentionMutate, dispatchMutate, refetchSignals, refetchAgenda } 
       reports: [] as ReportListItem[],
       /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
       pending: null as { approvalId: string; toolName: string; inputPreview: string } | null,
-      /** 读失败开关：事项信号 / 日历 agenda / `GET /api/today`。 */
+      /** 读失败开关：运行记录 / 报告 / 事项信号 / 日历 agenda / `GET /api/today`。 */
+      runsError: false,
+      reportsError: false,
       signalsError: false,
       agendaError: false,
       todayError: false
@@ -78,8 +80,14 @@ const { state, attentionMutate, dispatchMutate, refetchSignals, refetchAgenda } 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
     report: {
-      listRuns: vi.fn(async () => ({ items: state.runs, total: state.runs.length })),
-      list: vi.fn(async () => ({ items: state.reports, total: state.reports.length })),
+      listRuns: vi.fn(async () => {
+        if (state.runsError) throw new Error('down')
+        return { items: state.runs, total: state.runs.length }
+      }),
+      list: vi.fn(async () => {
+        if (state.reportsError) throw new Error('down')
+        return { items: state.reports, total: state.reports.length }
+      }),
       getConfig: vi.fn(async () => [
         { id: 'weekly-digest', type: 'custom', enabled: true, title: '周报 Agent' }
       ])
@@ -255,6 +263,8 @@ beforeEach(async () => {
   state.today = { reply: [], nextHardPoint: null }
   state.reports = []
   state.pending = null
+  state.runsError = false
+  state.reportsError = false
   state.signalsError = false
   state.agendaError = false
   state.todayError = false
@@ -1175,6 +1185,31 @@ describe('读失败', () => {
     )
     // 横幅不再一律怪到事项头上。
     expect(screen.queryByText(/事项数据加载失败/)).toBeNull()
+  })
+
+  test('🔴 运行记录失败 → 点名「拍板」和「产出」两节，重试成功后补上', async () => {
+    state.runsError = true
+    state.agenda = [agendaEntry()]
+    await renderSurface()
+    const sections = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format([
+      i18n.t('today.nav.decide'),
+      i18n.t('today.nav.out')
+    ])
+    await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
+    state.runsError = false
+    fireEvent.click(screen.getByText(i18n.t('common.retry')))
+    await waitFor(() => expect(screen.queryByText(i18n.t('today.error', { sections }))).toBeNull())
+  })
+
+  test('报告失败 → 只点名「产出」那一节', async () => {
+    state.reportsError = true
+    state.agenda = [agendaEntry()]
+    await renderSurface()
+    await waitFor(() =>
+      expect(
+        screen.getByText(i18n.t('today.error', { sections: i18n.t('today.nav.out') }))
+      ).toBeTruthy()
+    )
   })
 
   test('日历失败 → 横幅点名「今天的会」', async () => {

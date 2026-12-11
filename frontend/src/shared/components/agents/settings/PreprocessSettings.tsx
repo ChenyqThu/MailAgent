@@ -23,8 +23,9 @@ import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { errorMessage } from '@shared/lib/ipcErrors'
-import { useRestartStore } from '@shared/state/restart'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
+import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { AgentIdentityHeader } from '../AgentAvatar'
@@ -63,7 +64,6 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
   const api = useMailApi()
-  const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
   const navigate = useNavigate()
 
   const [envSaving, setEnvSaving] = useState(false)
@@ -152,13 +152,16 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
       if (Object.keys(envPatch).length > 0) {
         setEnvSaving(true)
         try {
-          const r = await applyEnvPatch(envPatch)
-          if (!r.ok) {
-            toastError(t('agents.preprocess.envSaveError'), `${r.error.code}: ${r.error.message}`)
-            setSaveFailed(true)
-            return
-          }
-          if (r.changedKeys.length > 0) markRestartRequired(r.changedKeys)
+          settleEnvWrite(await applyEnvPatch(envPatch))
+        } catch (error) {
+          toastFailure({
+            title: t('agents.preprocess.envSaveError'),
+            error,
+            t,
+            detail: envErrorDetail(error, t)
+          })
+          setSaveFailed(true)
+          return
         } finally {
           setEnvSaving(false)
         }
@@ -170,9 +173,11 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
     for (const slot of ['inbox', 'sent'] as const) {
       const content = values[slot]
       if (!dirty[slot] || content === undefined) continue
-      const r = await api.prompts.write(slot, content)
-      if (!r.ok) {
-        toastError(t('agents.preprocess.promptSaveError'), `${r.code}: ${r.message}`)
+      try {
+        const r = await api.prompts.write(slot, content)
+        if (!r.ok) throw Object.assign(new Error(r.message), { code: r.code })
+      } catch (error) {
+        toastFailure({ title: t('agents.preprocess.promptSaveError'), error, t })
         setSaveFailed(true)
         return
       }

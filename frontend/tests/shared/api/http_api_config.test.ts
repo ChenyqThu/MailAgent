@@ -501,3 +501,50 @@ describe('HttpApi — calendar C7 裸数组解包（远程日历空 bug 回归�
     expect(out).toEqual(src)
   })
 })
+
+describe('HttpApi — 报告 / 运行记录的读失败', () => {
+  const api = new HttpApi('/api')
+  const reads: Array<[string, () => Promise<unknown>, unknown]> = [
+    ['list', () => api.report.list(), { items: [], total: 0 }],
+    ['getConfig', () => api.report.getConfig(), []],
+    ['listRuns', () => api.report.listRuns(), { items: [], total: 0 }],
+    ['projectProgressRuns', () => api.report.projectProgressRuns(), []],
+    ['runLogSteps', () => api.report.runLogSteps(1), []]
+  ]
+  const errorResponse = (status: number, code: string): Response =>
+    new Response(JSON.stringify({ status: 'error', data: null, error: { code, message: code } }), {
+      status,
+      headers: { 'content-type': 'application/json' }
+    })
+
+  test.each(reads)('%s：出错时抛出，不当成空列表', async (_name, read) => {
+    fetchMock.mockImplementation(async () => errorResponse(500, 'E_INTERNAL'))
+    await expect(read()).rejects.toMatchObject({ code: 'E_INTERNAL' })
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    await expect(read()).rejects.toBeTruthy()
+  })
+
+  test.each(reads)('%s：404（功能没开）仍是空结果', async (_name, read, empty) => {
+    fetchMock.mockImplementation(async () => errorResponse(404, 'E_NOT_FOUND'))
+    await expect(read()).resolves.toEqual(empty)
+  })
+
+  test('runNow：自定义 Agent 带回运行 id；今天次数用完时 skipped', async () => {
+    fetchMock.mockResolvedValueOnce(envelopeResponse({ jobId: 12 }))
+    expect(await api.report.runNow('a', { type: 'custom' })).toMatchObject({
+      jobId: 12,
+      skipped: false
+    })
+    fetchMock.mockResolvedValueOnce(envelopeResponse({ skipped: true, jobId: null }))
+    expect(await api.report.runNow('a', { type: 'custom' })).toMatchObject({ skipped: true })
+  })
+
+  test('deleteAgent 带 keepalive：关窗时才发出的删除也能到达', async () => {
+    fetchMock.mockResolvedValue(envelopeResponse({ deleted: 'a' }))
+    await api.report.deleteAgent('a')
+    expect(calledMethod()).toBe('DELETE')
+    expect((fetchMock.mock.calls[0][1] as RequestInit).keepalive).toBe(true)
+  })
+})

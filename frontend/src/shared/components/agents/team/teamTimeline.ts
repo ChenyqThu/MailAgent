@@ -22,6 +22,14 @@ export type TeamRecordEntry =
   | { kind: 'report'; key: string; at: number; auto: boolean; report: ReportListItem }
   | { kind: 'progress'; key: string; at: number; auto: boolean; progress: ProjectProgressRunItem }
 
+/** 项目周报自己的状态词表（processing / completed / failed / skipped）→ 文案。 */
+export const PROGRESS_STATUS_KEYS: Record<string, string> = {
+  completed: 'agents.projectProgress.runs.statusCompleted',
+  failed: 'agents.projectProgress.runs.statusFailed',
+  skipped: 'agents.projectProgress.runs.statusSkipped',
+  processing: 'agents.projectProgress.runs.statusProcessing'
+}
+
 /** epoch 秒/毫秒容错 → 毫秒（AgentRecordView.agoMs 同款判据）。 */
 export function epochMs(ts: number | null | undefined): number {
   if (ts == null) return 0

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 自定义 Agent 设置页（多条触发条件模式）：触发条件的停用 / 编辑、授权不被抹掉、草稿、
-// 启用开关、校验和试运行。
+// 启用开关、校验和立即运行。
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -545,10 +545,10 @@ describe('启用开关拨动即生效', () => {
   })
 })
 
-describe('试运行一次', () => {
+describe('立即运行', () => {
   test('没启用或有没保存的改动时只说明原因', async () => {
     await open({ enabled: false })
-    fireEvent.click(button('试运行一次'))
+    fireEvent.click(button('立即运行'))
     expect(run).not.toHaveBeenCalled()
     expect(toasts()).toContain('先打开页头的「启用此 Agent」，才能运行。')
   })
@@ -556,13 +556,13 @@ describe('试运行一次', () => {
   test('改动没保存时不拿旧配置去跑；保存过就能跑', async () => {
     await open()
     fireEvent.change(screen.getByDisplayValue('watch'), { target: { value: 'new' } })
-    fireEvent.click(button('试运行一次'))
+    fireEvent.click(button('立即运行'))
     expect(run).not.toHaveBeenCalled()
     expect(toasts()).toContain('改动还没保存，保存后才能运行。')
     await save()
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
-    fireEvent.click(button('试运行一次'))
-    expect(run).toHaveBeenCalledWith('helper')
+    fireEvent.click(button('立即运行'))
+    expect(run).toHaveBeenCalledWith('helper', { type: 'custom' })
   })
 })
 

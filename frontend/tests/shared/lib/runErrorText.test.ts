@@ -34,4 +34,12 @@ describe('runErrorText', () => {
       expect(text).not.toContain(i18n.t('common.copyDetails'))
     }
   })
+
+  test('「错误码: 说明」形式的原文按错误码翻译；配置不可用时说清怎么办', () => {
+    const t = i18n.t.bind(i18n)
+    expect(runErrorText('E_RUN_TIMEOUT: exceeded 600s', t)).toBe(runErrorText('E_RUN_TIMEOUT', t))
+    expect(runErrorText('E_SPEC_AGENT_INVALID', t)).toBe(
+      i18n.t('agents.custom.runs.specInvalidHint')
+    )
+  })
 })

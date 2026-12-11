@@ -93,6 +93,8 @@ interface RowCommon {
   hint?: string
   /** 行尾的快捷键标注。 */
   shortcut?: string
+  /** 标签下面的一行小字说明，可以换行。submenu 不要用：会打破几何契约。 */
+  description?: string
   disabled?: boolean
 }
 
@@ -969,12 +971,26 @@ function Row({
           className={cn('-ml-1 size-1.5 flex-none rounded-full', item.dotClassName)}
         />
       )}
-      <span
-        data-popmenu-label
-        className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
-      >
-        {item.label}
-      </span>
+      {item.description === undefined ? (
+        <span
+          data-popmenu-label
+          className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
+        >
+          {item.label}
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 py-1.5">
+          <span
+            data-popmenu-label
+            className="block overflow-hidden text-ellipsis whitespace-nowrap"
+          >
+            {item.label}
+          </span>
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+            {item.description}
+          </span>
+        </span>
+      )}
       {item.hint !== undefined && (
         <span className="flex-none text-xs tabular-nums text-muted-foreground">{item.hint}</span>
       )}

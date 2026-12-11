@@ -1,4 +1,4 @@
-// P4a agent-config lane — 配置页骨架：八区词表 + 统一页头（启用 · 试运行一次 · 保存
+// P4a agent-config lane — 配置页骨架：八区词表 + 统一页头（启用 · 立即运行 · 保存
 // 恒在同一行，r7 §三 判据 3）+ 只读弱化卡（判据 2）。
 //
 // 「八区」中的「最近跑了什么」有意不在词表里：运行记录归团队页记录列（r7 §三 判据 6），
@@ -88,9 +88,9 @@ export function SettingsScaffold({
     /** 拨动后要点保存才生效（新建、预处理）。缺省 = 拨动即生效。 */
     onSave?: boolean
   }
-  /** 缺省 = 不渲染「试运行一次」（无定时行为 / 无 run-now 通道的成员）。`blockedReason` 有值
+  /** 缺省 = 不渲染「立即运行」（无定时行为 / 无 run-now 通道的成员）。`blockedReason` 有值
    *  时按钮照样能点，点了只说明为什么现在不能运行。 */
-  tryRun?: { onRun: () => void; running: boolean; blockedReason?: string }
+  tryRun?: { onRun: () => void; running: boolean; runningLabel: string; blockedReason?: string }
   save: { state: StatefulButtonState; onSave: () => void; disabled?: boolean; label?: string }
   /** 表单的草稿状态：「未保存」标记和恢复提示。 */
   draft?: Pick<SettingsForm<object>, 'isDirty' | 'notice' | 'restoreHeld' | 'discard'>
@@ -174,7 +174,7 @@ export function SettingsScaffold({
               tryRun.blockedReason ? toastInfo(tryRun.blockedReason) : tryRun.onRun()
             }
           >
-            {t('agentSettings.header.tryRun')}
+            {tryRun.running ? tryRun.runningLabel : t('agentSettings.header.tryRun')}
           </button>
         )}
         {draft?.isDirty && (

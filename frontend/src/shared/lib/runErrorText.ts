@@ -2,10 +2,13 @@ import type { TFunction } from 'i18next'
 
 import { describeError } from './describeError'
 
-/** 后台运行的错误码（async_jobs.last_error / matter run error.code）→ 给人看的说明。
+/** 后台运行的错误（async_jobs.last_error / matter run error.code）→ 给人看的说明。错误码后面
+ *  可能带说明（`E_WORKER_CRASH: 异常类名`），按开头的码匹配。
  *  runErrors 只收录运行特有的码；其余交给 describeError 的通用说法，错误码本身不进正文
  *  （调用方把原始码放在 title 里）。 */
-export function runErrorText(code: string, t: TFunction): string {
+export function runErrorText(raw: string, t: TFunction): string {
+  const code = /^E_[A-Z0-9_]+/.exec(raw)?.[0] ?? raw
+  if (code === 'E_SPEC_AGENT_INVALID') return t('agents.custom.runs.specInvalidHint')
   const key = code.startsWith('E_GATEWAY_HTTP_') ? 'E_GATEWAY_HTTP' : code
   const text = t(`runErrors.${key}`, { defaultValue: '' })
   if (text !== '') return text

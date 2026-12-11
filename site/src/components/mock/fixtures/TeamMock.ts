@@ -67,7 +67,7 @@ export const teamMock: Record<'zh-CN' | 'en', TeamMockData> = {
       primaryTag: '主 Agent',
       builtin: '内置',
       custom: '自定义',
-      newAgent: '新建智能体',
+      newAgent: '新建 Agent',
       tabs: { chat: '对话', record: '执行', settings: '设置' },
       triggerBadge: '会前触发',
       triggerLabel: '触发',

@@ -6,8 +6,7 @@
 // M3 批 C5 收编进统一通知中心：待办条目落通知面板的 Action Required tab，TitleBar 只留通知
 // 铃铛一个入口（铃铛的「待办点」承接它的 level 型指示）。per-agent 计数徽标
 // `AgentPendingCountBadge` 随 L4 退役批一起下线（唯一消费点 CustomAgentCard 已删）。
-// `useAgentPendingCount` 仍在用（SystemHealthRow）；`usePendingRuns` 是预存零消费的死代码，
-// 本批不删。
+// `useAgentPendingCount` 仍在用（SystemHealthRow、团队成员列表）。
 
 /** 脉冲红点（animate-ping 淡入淡出）。装饰性，title 供无障碍提示。 */
 export function PendingDot({ title }: { title?: string }): React.ReactElement {

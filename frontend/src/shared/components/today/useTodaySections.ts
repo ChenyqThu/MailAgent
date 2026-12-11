@@ -73,7 +73,7 @@ export interface TodaySectionsData {
   isPending: boolean
   /** 有节没读出来（= `failed` 非空）。 */
   isError: boolean
-  /** 读失败的节，按节序。报告 / run 读失败已由 HttpApi 降级成空列表，不进这里。 */
+  /** 读失败的节，按节序。 */
   failed: TodaySectionId[]
   nowMs: number
   refreshRuns(): void
@@ -154,18 +154,23 @@ export function useTodaySections(): TodaySectionsData {
     [byId]
   )
 
-  // 数据源 → 节：事项三条供 decide 和 due（due 整节是事项的关注信号）；今日端点供 reply
-  // （连带页首的硬时间点）；agenda 供 meet。
+  // 数据源 → 节：事项三条供 decide 和 due（due 整节是事项的关注信号）；运行记录供 decide
+  // 和 out；报告供 out；今日端点供 reply（连带页首的硬时间点）；agenda 供 meet。
   const failed = useMemo(() => {
     const ids = new Set<TodaySectionId>()
     if (base.isError) {
       ids.add('decide')
       ids.add('due')
     }
+    if (base.runsError) {
+      ids.add('decide')
+      ids.add('out')
+    }
+    if (reports.isError) ids.add('out')
     if (today.isError) ids.add('reply')
     if (agenda.isError) ids.add('meet')
     return TODAY_SECTIONS.filter((id) => ids.has(id))
-  }, [base.isError, today.isError, agenda.isError])
+  }, [base.isError, base.runsError, reports.isError, today.isError, agenda.isError])
 
   return {
     sections,
@@ -183,6 +188,7 @@ export function useTodaySections(): TodaySectionsData {
       base.retryFailed()
       if (today.isError) void today.refetch()
       if (agenda.isError) void agenda.refetch()
+      if (reports.isError) void reports.refetch()
     }
   }
 }

@@ -31,6 +31,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
+import { runErrorText } from '@shared/lib/runErrorText'
 import { navigateToReport } from '@shared/navigation/registry'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
@@ -38,6 +39,8 @@ import { ReadOnlyTranscript } from '@shared/assistant/ReadOnlyTranscript'
 import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
 
 import { ErrorBoundary } from '@shared/components/ErrorBoundary'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
 import { AgentThread } from '../AgentThread'
 import { InRecordApprovalPanel } from '../AgentRecordView'
@@ -49,7 +52,7 @@ import { EmailSourcePanel } from '../EmailSourcePanel'
 import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from '../lib'
 import { useReport, useRunLogSteps } from '../hooks'
 import { runStepsToUIMessages, splitRunTranscript } from './runTranscript'
-import { epochMs, isoMs } from './teamTimeline'
+import { epochMs, isoMs, PROGRESS_STATUS_KEYS } from './teamTimeline'
 
 // 08-31 dogfood — 执行详情面板在宽窗口下能到 ~1500px，44rem 的默认消息列两侧各空 ~400px
 // （owner 观感「太靠右」，实为对称居中的窄列）。这一处放宽，其余 chat 视图不动。
@@ -87,9 +90,29 @@ function DetailHeader({
   )
 }
 
+/** 对话还在读取：一条提问加一段回复的骨架。 */
+function TranscriptSkeleton(): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <div
+      role="status"
+      aria-label={t('agents.reports.loading')}
+      className="min-h-0 flex-1 overflow-hidden px-4 py-5"
+      data-transcript-skeleton
+    >
+      <div className="mx-auto w-full" style={{ maxWidth: TEAM_THREAD_MAX_WIDTH }}>
+        <Skeleton rows={2} width="1/2" className="mb-6 ml-auto flex flex-col items-end" />
+        <Skeleton rows={4} />
+      </div>
+    </div>
+  )
+}
+
 function useSessionMessages(sessionId: number | null): {
   messages: ChatMessage[]
   isLoading: boolean
+  isError: boolean
+  refetch: () => void
 } {
   const api = useMailApi()
   const q = useQuery({
@@ -98,7 +121,12 @@ function useSessionMessages(sessionId: number | null): {
     enabled: sessionId != null,
     staleTime: 10_000
   })
-  return { messages: q.data ?? [], isLoading: q.isLoading }
+  return {
+    messages: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isLoadingError,
+    refetch: () => void q.refetch()
+  }
 }
 
 // ─── run → transcript ───────────────────────────────────────────────────────
@@ -145,8 +173,10 @@ export function TeamRunTranscript({
         reportId: null
       }
   // 🔴 两个数据源都恒调 hook，靠 enabled（null id）门控发不发请求——不条件调 hook。
-  const { messages, isLoading: loadingMessages } = useSessionMessages(view.sessionId)
-  const { steps, isLoading: loadingSteps } = useRunLogSteps(view.runLogId)
+  const messagesQ = useSessionMessages(view.sessionId)
+  const stepsQ = useRunLogSteps(view.runLogId)
+  const { messages } = messagesQ
+  const { steps } = stepsQ
   const split = useMemo(() => splitRunTranscript(messages), [messages])
   const isLog = view.runLogId != null
   const initialMessages = useMemo(
@@ -155,7 +185,7 @@ export function TeamRunTranscript({
   )
   const gatewayBaseUrl = useMemo(() => resolveAiGatewayBaseUrl() ?? '', [])
   const duration = fmtDuration(view.durationSeconds)
-  const isLoading = isLog ? loadingSteps : loadingMessages
+  const transcriptQ = isLog ? stepsQ : messagesQ
   // 产物入口：这次执行的 report 行已被记录列去重掉（teamTimeline），报告只能从这里进。
   // 跳转载荷复用 TeamReportDetail 那一处的 navigateToReport，不新造路由逻辑。
   const navigate = useNavigate()
@@ -216,10 +246,14 @@ export function TeamRunTranscript({
           </>
         }
       />
-      {isLoading ? (
-        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
-          {t('agents.reports.loading')}
-        </div>
+      {transcriptQ.isLoading ? (
+        <TranscriptSkeleton />
+      ) : transcriptQ.isError ? (
+        <QueryErrorState
+          fill
+          title={t('team.record.transcriptLoadFailed')}
+          onRetry={transcriptQ.refetch}
+        />
       ) : initialMessages.length === 0 ? (
         // run 未产生任何回复（失败/取消）——不挂 AgentThread（其空态是「新对话」欢迎屏）。
         // 🔴 --thread-max-width 只定义在 AgentThread 的 Root 上，这一支不经过它 → 必须自己
@@ -229,9 +263,12 @@ export function TeamRunTranscript({
           style={{ ['--thread-max-width' as string]: TEAM_THREAD_MAX_WIDTH }}
         >
           {triggerBubble}
-          <div className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-meta text-ink-fg-3">
+          <div
+            className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-meta text-ink-fg-3"
+            title={run.error ?? undefined}
+          >
             {run.error
-              ? t('team.record.noOutputError', { error: run.error })
+              ? t('team.record.noOutputError', { error: runErrorText(run.error, t) })
               : t('team.record.noOutput')}
           </div>
           {reportBlock}
@@ -380,7 +417,9 @@ export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React
           {run.error && (
             <>
               <dt className="text-ink-fg-3">{t('team.detail.error')}</dt>
-              <dd className="text-fail [overflow-wrap:anywhere]">{run.error}</dd>
+              <dd className="text-fail [overflow-wrap:anywhere]" title={run.error}>
+                {runErrorText(run.error, t)}
+              </dd>
             </>
           )}
         </dl>
@@ -404,7 +443,7 @@ export function TeamSessionDetail({
   session: ChatSessionListItem
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const { messages, isLoading } = useSessionMessages(session.id)
+  const { messages, isLoading, isError, refetch } = useSessionMessages(session.id)
   const title =
     session.title?.trim() ||
     session.email_subject?.trim() ||
@@ -426,9 +465,9 @@ export function TeamSessionDetail({
         }
       />
       {isLoading ? (
-        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
-          {t('agents.reports.loading')}
-        </div>
+        <TranscriptSkeleton />
+      ) : isError ? (
+        <QueryErrorState fill title={t('team.record.transcriptLoadFailed')} onRetry={refetch} />
       ) : messages.length === 0 ? (
         <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
           {t('agents.chats.emptyTranscript')}
@@ -514,15 +553,6 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
 }
 
 // ─── progress → 项目周报（不走 AI：触发 → 结果计数，天然无思考块） ──────────
-// 自有 status 词表（processing/completed/failed/skipped，r8 §A.1）——复用抽屉执行历史
-// 区的既有 label 键，未知值回退原文。
-const PROGRESS_STATUS_KEYS: Record<string, string> = {
-  completed: 'agents.projectProgress.runs.statusCompleted',
-  failed: 'agents.projectProgress.runs.statusFailed',
-  skipped: 'agents.projectProgress.runs.statusSkipped',
-  processing: 'agents.projectProgress.runs.statusProcessing'
-}
-
 export function TeamProgressDetail({
   progress
 }: {

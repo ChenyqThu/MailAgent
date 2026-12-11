@@ -19,12 +19,12 @@ import {
   useCalendarTriggerEnabled,
   useConnectorOptions,
   useCreateAgent,
-  useDeleteAgent,
   useOpennessFlags,
   useSetConfig,
   useToolOptions,
   useTriggerV2Enabled
 } from '../hooks'
+import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
 import {
   DEFAULT_RULE,
   newScheduleValue,
@@ -144,7 +144,6 @@ interface CustomAgentFormFields {
   maxRunSeconds: number
   err: string | null
   saveFailed: boolean
-  confirming: boolean
   createdId: string | null
 }
 
@@ -223,7 +222,6 @@ function createDefaultFormState(): CustomAgentFormState {
     maxRunSeconds: DEFAULT_MAX_RUN_SECONDS,
     err: null,
     saveFailed: false,
-    confirming: false,
     createdId: null,
     _sync: {
       open: false,
@@ -306,7 +304,6 @@ function buildPrefilledFields(
       maxRunSeconds: DEFAULT_MAX_RUN_SECONDS,
       err: null,
       saveFailed: false,
-      confirming: false,
       createdId: null
     }
   }
@@ -408,7 +405,6 @@ function buildPrefilledFields(
     maxRunSeconds: cfg.budget?.max_run_seconds ?? DEFAULT_MAX_RUN_SECONDS,
     err: null,
     saveFailed: false,
-    confirming: false,
     createdId: null
   }
 }
@@ -509,7 +505,6 @@ function createFieldSetters(dispatch: Dispatch<FormAction>): {
     setMaxRunSeconds: bind('maxRunSeconds'),
     setErr: bind('err'),
     setSaveFailed: bind('saveFailed'),
-    setConfirming: bind('confirming'),
     setCreatedId: bind('createdId')
   }
 }
@@ -525,7 +520,7 @@ export function useCustomAgentForm({
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
   const { create: createAgent, isCreating } = useCreateAgent()
-  const { remove, isDeleting } = useDeleteAgent()
+  const deleteAgent = useDeferredDeleteAgent()
   const { models: enabledModels } = useEnabledModels()
   const triggerV2Enabled = useTriggerV2Enabled()
   const calendarTriggerEnabled = useCalendarTriggerEnabled()
@@ -615,7 +610,6 @@ export function useCustomAgentForm({
     maxRunSeconds,
     err,
     saveFailed,
-    confirming,
     createdId
   } = state
 
@@ -666,11 +660,10 @@ export function useCustomAgentForm({
     setMaxRunSeconds,
     setErr,
     setSaveFailed,
-    setConfirming,
     setCreatedId
   } = setters
 
-  const busy = isSaving || isCreating || isDeleting
+  const busy = isSaving || isCreating
 
   /** 换编辑目标之前把正在编辑的那条写回列表；没填对就报错，停在原地。 */
   const commitEditing = (): CustomAgentTriggerV2Entry[] | null => {
@@ -994,9 +987,8 @@ export function useCustomAgentForm({
   const onDelete = (): void => {
     if (!cfg) return
     setErr(null)
-    void remove(cfg.id)
-      .then(onClose)
-      .catch((e: unknown) => setErr(errText(e)))
+    deleteAgent(cfg)
+    onClose()
   }
 
   const onExport = (): void => {
@@ -1118,8 +1110,6 @@ export function useCustomAgentForm({
     setMaxRunSeconds,
     err,
     saveFailed,
-    confirming,
-    setConfirming,
     busy,
     tzOptions,
     editTrigger,

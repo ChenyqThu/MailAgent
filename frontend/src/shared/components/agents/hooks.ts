@@ -6,8 +6,10 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 import { qk } from '@shared/lib/queryKeys'
 import { isSessionUnread } from '@shared/lib/chatUnread'
+import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { isJobRunItem, isRunLogItem } from '@shared/lib/agentRunItems'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
+import { AGENT_HIDE_SCOPE } from './hideScope'
 import type {
   AgentRunHistoryItem,
   AgentRunLogItem,
@@ -106,10 +108,29 @@ export function useReport(reportId: string | null): {
   return { report: q.data ?? null, isLoading: q.isLoading }
 }
 
-export function useReportConfig(): { agents: ReportAgentConfig[]; isLoading: boolean } {
+/** 稳定空清单：查询未就绪时恒返同一引用，消费方的 useMemo / useEffect 才不会每次渲染都重跑。 */
+const EMPTY_AGENTS: ReportAgentConfig[] = []
+
+export function useReportConfig(): {
+  agents: ReportAgentConfig[]
+  isLoading: boolean
+  /** 读取失败且手上没有旧数据。有旧数据时照常显示旧的，不算失败。 */
+  isError: boolean
+  refetch: () => void
+} {
   const api = useMailApi()
   const q = useQuery({ queryKey: CONFIG_KEY, queryFn: () => api.report.getConfig() })
-  return { agents: q.data ?? [], isLoading: q.isLoading }
+  const hidden = useDeferredHidden(AGENT_HIDE_SCOPE)
+  const agents = useMemo(() => {
+    const rows = q.data ?? EMPTY_AGENTS
+    return hidden.size === 0 ? rows : rows.filter((agent) => !hidden.has(agent.id))
+  }, [q.data, hidden])
+  return {
+    agents,
+    isLoading: q.isLoading,
+    isError: q.isLoadingError,
+    refetch: () => void q.refetch()
+  }
 }
 
 export function useRunNow(): {
@@ -171,7 +192,11 @@ export function useCreateAgent(): {
   const mut = useMutation({
     // 失败由调用方在表单里就地显示，不需要全局兜底再弹一条提示。
     meta: { skipErrorFallback: true },
-    mutationFn: (input: ReportAgentCreateInput) => api.report.createAgent(input),
+    mutationFn: async (input: ReportAgentCreateInput) => {
+      // id 由名称得出：删掉之后马上重建同名的，到期的删除会把新建的这个也删掉。
+      await commitDeferredFor(AGENT_HIDE_SCOPE, input.id)
+      return api.report.createAgent(input)
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: CONFIG_KEY })
     }
@@ -357,22 +382,27 @@ export function useTriggerV2Enabled(): boolean {
   return q.data === true
 }
 
-export function useCalendarTriggerEnabled(): boolean {
+/** 日历触发开没开；undefined = 还在查或没能读取，不能当成「没开」。 */
+export function useCalendarTriggerState(): boolean | undefined {
   const q = useQuery({
     queryKey: qk.chat.config('calendarTriggerEnabled'),
     queryFn: async () => {
       try {
         const resp = await fetch(`${resolveApiBaseUrl()}/chat/config`, { credentials: 'include' })
-        if (!resp.ok) return false
+        if (!resp.ok) return null
         const body = (await resp.json()) as { data?: { calendarTriggerEnabled?: unknown } }
         return body?.data?.calendarTriggerEnabled === true
       } catch {
-        return false
+        return null
       }
     },
     staleTime: 15_000
   })
-  return q.data === true
+  return q.data ?? undefined
+}
+
+export function useCalendarTriggerEnabled(): boolean {
+  return useCalendarTriggerState() === true
 }
 
 export function useAgentPluginsEnabled(): boolean {
@@ -439,27 +469,37 @@ export function useAgentUnreadCount(enabled: boolean): {
   return q.data ?? EMPTY_UNREAD_COUNT
 }
 
-/** S6 W2（P5 红点链 ④）— 全局待审批（paused_pending）run 列表，供 TitleBar 徽标 popover 直达记录。
- *  仅 enabled（popover 打开 + flag on）时发请求；读失败 / flag off → []（守读优雅降级）。
- *  红点弹层只看最近 50 条待审批，不需要分页 —— 只取 items，不消费 total。 */
-export function usePendingRuns(enabled: boolean): {
-  runs: AgentRunHistoryItem[]
-  isLoading: boolean
+/** 某个 Agent 等待批准时间最长的那次运行（记录直达用）。agentId=null → 不发请求。
+ *  不用旧缓存：旧的那条可能已经批过或者过期了。 */
+export function useEarliestPendingRun(agentId: string | null): {
+  /** undefined = 还没查到结果；null = 没有待批准的运行，或者没能读取。 */
+  jobId: number | null | undefined
 } {
   const api = useMailApi()
   const q = useQuery({
-    queryKey: qk.agentRuns.pausedPending(),
-    queryFn: () => api.report.listRuns({ state: 'paused_pending', limit: 50 }),
-    enabled,
-    staleTime: 4_000
+    queryKey: [...qk.agentRuns.pausedPending(), agentId],
+    // 后端在最近 limit 条里按状态筛，所以取上限 100。
+    queryFn: async () => {
+      const { items } = await api.report.listRuns({
+        agentId: agentId ?? undefined,
+        state: 'paused_pending',
+        limit: 100
+      })
+      return items
+        .filter(isJobRunItem)
+        .reduce<AgentRunHistoryItem | null>(
+          (earliest, run) => (earliest && earliest.createdAt <= run.createdAt ? earliest : run),
+          null
+        )
+    },
+    enabled: agentId != null,
+    staleTime: 0,
+    gcTime: 0
   })
-  // 审批只发生在 gateway headless run 上；run_log 台账没有审批面（过滤是类型收窄，
-  // 不是行为改变 —— 后端不会给 run_log 行发 paused_pending）。
-  const runs = useMemo(() => (q.data?.items ?? []).filter(isJobRunItem), [q.data])
-  return { runs, isLoading: q.isLoading }
+  return { jobId: q.isError ? null : q.data === undefined ? undefined : (q.data?.jobId ?? null) }
 }
 
-/** S5 — 某 custom agent 的 run 历史（listRuns，读失败返 []）。state 由后端 derive_agent_run_state
+/** S5 — 某 custom agent 的 run 历史（listRuns）。state 由后端 derive_agent_run_state
  *  单源投影，前端只穷举渲染不推导。agentId=null → 不发请求。
  *  task 07-21 — `limit` 现作分页大小（每页条数），支持 loadMore（RunHistorySection 的
  *  「加载更多」按钮）；AgentRecordView 只用 runs（首页/首屏够用），不受影响。 */
@@ -471,6 +511,9 @@ export function useAgentRuns(
   /** 08-31 — 同一聚合里的 agent_run_log 行（报告 / 画像 / 项目周报的过程台账）。 */
   runLogs: AgentRunLogItem[]
   isLoading: boolean
+  isFetching: boolean
+  /** 最近一次读取（含「加载更多」）失败。已经取到的行仍在 runs / runLogs 里。 */
+  isError: boolean
   refetch: () => void
   total: number
   hasMore: boolean
@@ -499,6 +542,8 @@ export function useAgentRuns(
     runs,
     runLogs,
     isLoading: q.isLoading,
+    isFetching: q.isFetching,
+    isError: q.isError,
     refetch: () => void q.refetch(),
     total,
     hasMore: q.hasNextPage ?? false,
@@ -511,6 +556,8 @@ export function useAgentRuns(
 export function useRunLogSteps(runLogId: number | null): {
   steps: AgentRunStep[]
   isLoading: boolean
+  isError: boolean
+  refetch: () => void
 } {
   const api = useMailApi()
   const q = useQuery({
@@ -519,7 +566,12 @@ export function useRunLogSteps(runLogId: number | null): {
     enabled: runLogId != null,
     staleTime: 10_000
   })
-  return { steps: q.data ?? [], isLoading: q.isLoading }
+  return {
+    steps: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isLoadingError,
+    refetch: () => void q.refetch()
+  }
 }
 
 /** P4a 团队页 — 记录列时间线的会话源：origin='agent'（headless run 会话）+ origin='team'
@@ -529,6 +581,8 @@ export function useRunLogSteps(runLogId: number | null): {
 export function useAgentOriginSessions(enabled: boolean): {
   sessions: ChatSessionListItem[]
   isLoading: boolean
+  isError: boolean
+  refetch: () => void
 } {
   const api = useMailApi()
   const agentQ = useQuery({
@@ -547,7 +601,14 @@ export function useAgentOriginSessions(enabled: boolean): {
     () => [...(agentQ.data ?? []), ...(teamQ.data ?? [])],
     [agentQ.data, teamQ.data]
   )
-  return { sessions, isLoading: agentQ.isLoading || teamQ.isLoading }
+  return {
+    sessions,
+    isLoading: agentQ.isLoading || teamQ.isLoading,
+    isError: agentQ.isError || teamQ.isError,
+    refetch: () => {
+      for (const q of [agentQ, teamQ]) if (q.isError) void q.refetch()
+    }
+  }
 }
 
 /** 09-02 misc05 团队页 —「事项跟进」成员的记录列会话源：`anchor_type='matter'` 的**交互**会话。
@@ -561,6 +622,8 @@ export function useAgentOriginSessions(enabled: boolean): {
 export function useMatterAnchoredSessions(enabled: boolean): {
   sessions: ChatSessionListItem[]
   isLoading: boolean
+  isError: boolean
+  refetch: () => void
 } {
   const api = useMailApi()
   const q = useQuery({
@@ -569,7 +632,12 @@ export function useMatterAnchoredSessions(enabled: boolean): {
     enabled,
     staleTime: 10_000
   })
-  return { sessions: q.data ?? [], isLoading: q.isLoading }
+  return {
+    sessions: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isError,
+    refetch: () => void q.refetch()
+  }
 }
 
 /** P4a 团队页 — 某报告 agent 的最近 N 份报告（记录列时间线的 report 源）。
@@ -579,7 +647,7 @@ export function useMatterAnchoredSessions(enabled: boolean): {
 export function useAgentReports(
   agentId: string | null,
   limit = 30
-): { reports: ReportListItem[]; isLoading: boolean } {
+): { reports: ReportListItem[]; isLoading: boolean; isError: boolean; refetch: () => void } {
   const api = useMailApi()
   const q = useQuery({
     queryKey: qk.report.listByAgent(agentId ?? '', limit),
@@ -590,7 +658,12 @@ export function useAgentReports(
     enabled: agentId != null,
     staleTime: 10_000
   })
-  return { reports: q.data ?? [], isLoading: q.isLoading }
+  return {
+    reports: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isError,
+    refetch: () => void q.refetch()
+  }
 }
 
 /** P4a 团队页 — AI 邮件预处理的执行面：最近被分类过的邮件（listEnriched 投影，客户端
@@ -600,7 +673,7 @@ export function useAgentReports(
 export function useRecentPreprocessedEmails(
   enabled: boolean,
   limit = 30
-): { emails: EnrichedEmailMeta[]; isLoading: boolean } {
+): { emails: EnrichedEmailMeta[]; isLoading: boolean; isError: boolean; refetch: () => void } {
   const api = useMailApi()
   const q = useQuery({
     queryKey: qk.team.preprocessRecent(limit),
@@ -624,16 +697,26 @@ export function useRecentPreprocessedEmails(
     enabled,
     staleTime: 30_000
   })
-  return { emails: q.data ?? [], isLoading: q.isLoading }
+  return {
+    emails: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isError,
+    refetch: () => void q.refetch()
+  }
 }
 
-/** R5 (task 07-05) — 项目周报同步执行历史（projectProgressRuns，读失败返 []）。
+/** R5 (task 07-05) — 项目周报同步执行历史（projectProgressRuns）。
  *  自有 status 词表（processing/completed/failed/skipped，非 custom agent 的 9 值域）。
  *  enabled=false（抽屉未开）→ 不发请求。抽屉每次打开时 refetchOnMount 取最新。 */
 export function useProjectProgressRuns(
   enabled: boolean,
   limit = 20
-): { runs: ProjectProgressRunItem[]; isLoading: boolean } {
+): {
+  runs: ProjectProgressRunItem[]
+  isLoading: boolean
+  isError: boolean
+  refetch: () => void
+} {
   const api = useMailApi()
   const q = useQuery({
     queryKey: qk.projectProgressRuns(limit),
@@ -641,7 +724,12 @@ export function useProjectProgressRuns(
     enabled,
     staleTime: 4_000
   })
-  return { runs: q.data ?? [], isLoading: q.isLoading }
+  return {
+    runs: q.data ?? [],
+    isLoading: q.isLoading,
+    isError: q.isError,
+    refetch: () => void q.refetch()
+  }
 }
 
 // 稳定空清单单例：q.data 未就绪时恒返同一引用，避免消费方 useEffect 依赖 options.defaults
