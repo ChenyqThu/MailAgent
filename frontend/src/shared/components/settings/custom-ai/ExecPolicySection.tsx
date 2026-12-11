@@ -15,6 +15,7 @@ import { inOrder } from '@shared/lib/inOrder'
 import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
 
@@ -75,7 +76,7 @@ export function ExecPolicySection(): React.ReactElement | null {
     retry: false
   })
 
-  const { data: rules, isError } = useQuery<ExecPolicyRule[]>({
+  const { data: rules, error, refetch } = useQuery<ExecPolicyRule[]>({
     queryKey: qk.execPolicy.rules(),
     queryFn: () => api.chat.listPolicyRules(),
     enabled: enabled === true,
@@ -140,11 +141,14 @@ export function ExecPolicySection(): React.ReactElement | null {
   }
 
   const content: React.ReactNode = (() => {
-    if (isError) {
+    if (error && !rules) {
       return (
-        <div className="px-4 py-3.5 text-aux text-ink-fg-3">
-          {t('settings.execPolicy.loadError')}
-        </div>
+        <QueryErrorState
+          title={t('settings.execPolicy.loadError')}
+          error={error}
+          retryLabel={t('common.reload')}
+          onRetry={() => void refetch()}
+        />
       )
     }
     if (!rules) {
@@ -163,49 +167,50 @@ export function ExecPolicySection(): React.ReactElement | null {
     }
     return (
       <div className="divide-y divide-ink-border-soft">
-        {visible.map((rule) => (
-          <div key={rule.id} className="flex items-start gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="rounded bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
-                  {rule.capability in CAPABILITY_LABEL_KEYS
-                    ? t(CAPABILITY_LABEL_KEYS[rule.capability])
-                    : rule.capability}
-                </span>
-                {rule.dangerous && (
-                  <span className="inline-flex items-center gap-1 rounded bg-fail/15 px-1.5 py-0.5 text-aux font-medium text-fail">
-                    <AlertTriangle size={12} strokeWidth={2.5} />
-                    {t('settings.execPolicy.dangerous')}
+        {visible.map((rule) => {
+          const summary = formatMatcher(rule.capability, rule.matcher, t)
+          return (
+            <div key={rule.id} className="flex items-start gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
+                    {rule.capability in CAPABILITY_LABEL_KEYS
+                      ? t(CAPABILITY_LABEL_KEYS[rule.capability])
+                      : rule.capability}
                   </span>
-                )}
+                  {rule.dangerous && (
+                    <span className="inline-flex items-center gap-1 rounded bg-fail/15 px-1.5 py-0.5 text-aux font-medium text-fail">
+                      <AlertTriangle size={12} strokeWidth={2.5} />
+                      {t('settings.execPolicy.dangerous')}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 break-all font-mono text-meta text-ink-fg">{summary}</div>
+                <div className="mt-0.5 text-aux text-ink-fg-3">
+                  {t('settings.execPolicy.hitCount', { count: rule.useCount })}
+                  {rule.lastUsedAt
+                    ? t('settings.execPolicy.lastUsed', { time: rule.lastUsedAt })
+                    : ''}
+                </div>
               </div>
-              <div className="mt-1 break-all font-mono text-meta text-ink-fg">
-                {formatMatcher(rule.capability, rule.matcher, t)}
-              </div>
-              <div className="mt-0.5 text-aux text-ink-fg-3">
-                {t('settings.execPolicy.hitCount', { count: rule.useCount })}
-                {rule.lastUsedAt
-                  ? t('settings.execPolicy.lastUsed', { time: rule.lastUsedAt })
-                  : ''}
+              <div className="flex shrink-0 items-center gap-2">
+                <Switch
+                  checked={rule.enabled}
+                  onCheckedChange={(v: boolean) => toggle.mutate({ rule, next: v })}
+                  aria-label={t('settings.execPolicy.toggleAria', { rule: summary })}
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void onDelete(rule)}
+                  aria-label={t('settings.execPolicy.deleteAria', { rule: summary })}
+                >
+                  <X size={13} strokeWidth={2.5} />
+                </Button>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Switch
-                checked={rule.enabled}
-                onCheckedChange={(v: boolean) => toggle.mutate({ rule, next: v })}
-                aria-label={t('settings.execPolicy.toggleAria')}
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void onDelete(rule)}
-                aria-label={t('settings.execPolicy.deleteAria')}
-              >
-                <X size={13} strokeWidth={2.5} />
-              </Button>
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     )
   })()

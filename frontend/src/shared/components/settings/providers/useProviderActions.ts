@@ -42,6 +42,8 @@ type ProviderSwitch = 'enabled' | 'privacyMaskEnabled'
 
 export interface ProviderActions {
   toggle: (provider: LlmProviderSummary, field: ProviderSwitch, on: boolean) => void
+  /** 从别处替服务商打开脱敏：开关不在眼前，所以成功后提示并给撤销。 */
+  enablePrivacyMask: (provider: LlmProviderSummary) => void
   remove: (provider: LlmProviderSummary) => void
   clearSecret: (provider: LlmProviderSummary, field: LlmSecretField) => void
 }
@@ -75,6 +77,7 @@ export function useProviderActions(): ProviderActions {
       provider: LlmProviderSummary
       field: ProviderSwitch
       on: boolean
+      announce?: boolean
     }) => writeSwitch(provider.id, field, on),
     optimistic: ({ provider, field, on }) => [
       patchCache<{ providers: LlmProviderSummary[] }>(
@@ -90,7 +93,15 @@ export function useProviderActions(): ProviderActions {
     ],
     errorTitle: ({ provider }) =>
       t('settings.toggleFailed', { name: provider.displayName || provider.id }),
-    onSuccess: (_data, { provider, field, on }, { undo }) => {
+    onSuccess: (_data, { provider, field, on, announce }, { undo }) => {
+      if (announce) {
+        offerUndo({
+          title: t('settings.privacyMask.enabledFor', {
+            name: provider.displayName || provider.id
+          }),
+          undo: () => undo(() => writeSwitch(provider.id, field, !on))
+        })
+      }
       if (field !== 'enabled') return
       void refreshModels()
       const features = on ? null : usageOf(provider.id)
@@ -179,6 +190,8 @@ export function useProviderActions(): ProviderActions {
 
   return {
     toggle: (provider, field, on) => toggle.mutate({ provider, field, on }),
+    enablePrivacyMask: (provider) =>
+      toggle.mutate({ provider, field: 'privacyMaskEnabled', on: true, announce: true }),
     remove,
     clearSecret
   }

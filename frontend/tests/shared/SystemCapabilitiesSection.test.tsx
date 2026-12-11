@@ -151,6 +151,9 @@ describe('SystemCapabilitiesSection — always-rendered core families', () => {
       const sw = within(rowFor(title)).getByRole('switch') as HTMLButtonElement
       expect(sw.disabled).toBe(true)
       expect(sw.getAttribute('data-state')).toBe('checked')
+      expect(
+        within(rowFor(title)).getByText('settings.systemCapabilities.alwaysOnBadge')
+      ).toBeTruthy()
     }
   })
 })
@@ -182,6 +185,13 @@ describe('SystemCapabilitiesSection — env-flag families on/off', () => {
     expect(state('settings.systemCapabilities.calendar.title')).toBe('unchecked')
     expect(state('settings.systemCapabilities.selfMount.title')).toBe('checked')
 
+    // 由环境变量打开的能力可以关掉，不能写成「始终开启」。
+    expect(
+      within(rowFor('settings.systemCapabilities.session.title')).getByText(
+        'settings.systemCapabilities.enabledBadge'
+      )
+    ).toBeTruthy()
+
     // The two OFF rows carry the 未启用 (disabledBadge) pill; the disabled tip is present.
     expect(
       within(rowFor('settings.systemCapabilities.config.title')).getByText(
@@ -195,7 +205,7 @@ describe('SystemCapabilitiesSection — env-flag families on/off', () => {
     ).toBeTruthy()
   })
 
-  test('undefined openness flag (unreachable/old backend) → treated as ON (locked)', async () => {
+  test('undefined openness flag (unreachable/old backend) → 状态未知，不当成开着', async () => {
     setFlags({ flags: {} }) // session/config undefined
     renderUi()
 
@@ -205,7 +215,12 @@ describe('SystemCapabilitiesSection — env-flag families on/off', () => {
     const sw = within(rowFor('settings.systemCapabilities.session.title')).getByRole(
       'switch'
     ) as HTMLButtonElement
-    expect(sw.getAttribute('data-state')).toBe('checked') // !== false → on
+    expect(sw.getAttribute('data-state')).toBe('unchecked')
+    expect(
+      within(rowFor('settings.systemCapabilities.session.title')).getByText(
+        'settings.systemCapabilities.unknownBadge'
+      )
+    ).toBeTruthy()
   })
 
   test('clicking a locked switch does not navigate or throw (not interactive)', async () => {

@@ -35,13 +35,15 @@ import {
   useDeferredHidden
 } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
-import { errorMessage, ignoreNotFound } from '@shared/lib/ipcErrors'
+import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Input } from '@shared/components/ui/input'
+
+import { ProviderErrorNote } from './ProviderError'
 
 type ModelFilter = 'all' | 'enabled' | 'reasoning' | 'vision'
 
@@ -113,7 +115,7 @@ export function ProviderModelsPanel({
   useModelCatalogRevision()
   const [refreshing, setRefreshing] = React.useState(false)
   const [batchBusy, setBatchBusy] = React.useState(false)
-  const [fetchError, setFetchError] = React.useState<string | null>(null)
+  const [fetchError, setFetchError] = React.useState<unknown>(null)
   const [manualId, setManualId] = React.useState('')
   const [adding, setAdding] = React.useState(false)
   const [search, setSearch] = React.useState('')
@@ -138,7 +140,7 @@ export function ProviderModelsPanel({
       setFetchError(data.error)
       await invalidate()
     } catch (err) {
-      setFetchError(errorMessage(err))
+      setFetchError(err)
     } finally {
       setRefreshing(false)
     }
@@ -182,8 +184,12 @@ export function ProviderModelsPanel({
     try {
       await upsertLlmProviderModel(providerId, { id: model.id, maxOutput: next })
       await invalidate()
-    } catch (err) {
-      toastError(t('settings.providers.models.title'), errorMessage(err))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.providers.models.maxOutputSaveFailed', { name: model.id }),
+        error,
+        t
+      })
       setMaxOutputDraft((d) => ({ ...d, [model.id]: model.maxOutput?.toString() ?? '' }))
     }
   }
@@ -202,8 +208,12 @@ export function ProviderModelsPanel({
     try {
       await upsertLlmProviderModel(providerId, { id: model.id, contextWindow: next })
       await invalidate()
-    } catch (err) {
-      toastError(t('settings.providers.models.title'), errorMessage(err))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.providers.models.contextWindowSaveFailed', { name: model.id }),
+        error,
+        t
+      })
       setContextWindowDraft((draft) => ({
         ...draft,
         [model.id]: model.contextWindow?.toString() ?? ''
@@ -221,8 +231,8 @@ export function ProviderModelsPanel({
       await upsertLlmProviderModel(providerId, { id, enabled: true })
       setManualId('')
       await invalidate()
-    } catch (err) {
-      toastError(t('settings.providers.models.title'), errorMessage(err))
+    } catch (error) {
+      toastFailure({ title: t('settings.providers.models.addFailed', { name: id }), error, t })
     } finally {
       setAdding(false)
     }
@@ -285,8 +295,8 @@ export function ProviderModelsPanel({
       })
       toastSuccess(t('settings.providers.models.batch.updated', { count: res.affected }))
       await invalidate()
-    } catch (err) {
-      toastError(t('settings.providers.models.title'), errorMessage(err))
+    } catch (error) {
+      toastFailure({ title: t('settings.providers.models.batch.enableFailed'), error, t })
     } finally {
       setBatchBusy(false)
     }
@@ -526,10 +536,12 @@ export function ProviderModelsPanel({
         </div>
       )}
 
-      {fetchError && (
-        <div className="mb-2 rounded-md bg-fail/10 px-2.5 py-1.5 text-aux text-fail">
-          {fetchError}
-        </div>
+      {fetchError != null && (
+        <ProviderErrorNote
+          title={t('settings.providers.models.fetchFailed')}
+          error={fetchError}
+          className="mb-2"
+        />
       )}
 
       {isLoading ? (
@@ -540,7 +552,20 @@ export function ProviderModelsPanel({
       ) : models.length === 0 ? (
         <div className="py-3 text-aux text-ink-fg-3">{t('settings.providers.models.empty')}</div>
       ) : filtered.length === 0 ? (
-        <div className="py-3 text-aux text-ink-fg-3">{t('settings.providers.models.noMatch')}</div>
+        <div className="flex flex-wrap items-center gap-2 py-3 text-aux text-ink-fg-3">
+          {t('settings.providers.models.noMatch')}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSearch('')
+              setFilter('all')
+            }}
+          >
+            {t('settings.providers.models.clearFilter')}
+          </Button>
+        </div>
       ) : (
         <div className="rounded-lg border border-ink-border-soft bg-ink-2/25 p-1.5">
           <div className="grid grid-cols-[20px_minmax(0,1fr)_88px_88px_28px] items-center gap-2.5 border-b border-ink-border-soft px-2.5 pb-1.5 pt-1 text-aux text-ink-fg-3">

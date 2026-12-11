@@ -3,7 +3,7 @@
 // 自动化策略、技能开关、技能密钥：删除可撤销、开关立刻生效。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ExecPolicyRule, SkillSummary } from '@shared/api/types'
 
@@ -26,6 +26,7 @@ const chat = vi.hoisted(() => ({
   putSkillSecret: vi.fn(),
   deleteSkillSecret: vi.fn(),
   getSkillConfig: vi.fn(),
+  fetchSkillPack: vi.fn()
 }))
 const api = vi.hoisted(() => ({ chat }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -88,11 +89,11 @@ describe('自动化策略', () => {
   })
 
   const clickDelete = async (): Promise<void> => {
-    fireEvent.click(await screen.findByLabelText('删除该策略'))
+    fireEvent.click(await screen.findByLabelText(/^删除策略：/))
     await waitFor(() => expect(toasts()).toHaveLength(1))
   }
   const toggleState = async (): Promise<string | null> =>
-    (await screen.findByLabelText('启用/停用该策略')).getAttribute('aria-checked')
+    (await screen.findByLabelText(/^启用或停用策略：/)).getAttribute('aria-checked')
 
   test('删除立刻停用规则，窗口结束才真正删掉', async () => {
     mount(<ExecPolicySection />)
@@ -101,6 +102,14 @@ describe('自动化策略', () => {
     expect(log).toEqual(['set 7 false'])
     closeLast()
     await waitFor(() => expect(log).toEqual(['set 7 false', 'delete 7']))
+  })
+
+  test('读取失败 → 说没加载出来，不说还没有策略；能重新加载', async () => {
+    chat.listPolicyRules.mockRejectedValueOnce(new Error('offline'))
+    mount(<ExecPolicySection />)
+    await screen.findByText(/自动化策略没加载出来/)
+    fireEvent.click(screen.getByText('重新加载'))
+    expect(await toggleState()).toBe('true')
   })
 
   test('撤销后规则重新启用', async () => {
@@ -233,5 +242,27 @@ describe('技能密钥', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => expect(log).toEqual(['delete DEMO_KEY', 'put DEMO_KEY']))
     expect(await screen.findByText('DEMO_KEY')).toBeTruthy()
+  })
+})
+
+describe('安装技能包', () => {
+  test('地址框按回车就获取；包里没有清单时说清楚', async () => {
+    chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+    chat.fetchSkillPack.mockRejectedValue(
+      Object.assign(new Error('no SKILL.md found'), { code: 'E_PACK_NO_MANIFEST' })
+    )
+    mount(<SkillPacksSection />)
+    fireEvent.click(await screen.findByRole('button', { name: /安装/ }))
+    const dialog = await screen.findByRole('dialog')
+    const input = within(dialog).getByRole('textbox')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(chat.fetchSkillPack).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: 'owner/repo' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(chat.fetchSkillPack).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(lastToast()?.title).toBe('获取技能包预览失败'))
+    expect(chat.fetchSkillPack).toHaveBeenCalledWith({ sourceUrl: 'owner/repo' })
+    expect(lastToast().detail).toMatch(/没有 SKILL\.md/)
   })
 })

@@ -4,7 +4,7 @@
 //   - 展开时显示当前全文 + 编辑按钮 + 版本历史/rollback 触发入口
 //   - 编辑态：textarea + 保存 + 取消
 //   - SOUL/AGENT/RULES 高危红样式 + floor 提示
-//   - 保存失败（如 RULES 越权）→ toastError + 保持 textarea 内容（用户可修正）
+//   - 保存失败（如 RULES 越权）→ toastFailure + 保持 textarea 内容（用户可修正）
 //   - flag MAILAGENT_STANDING_DOCS_EDITOR 默认 ON；flag-off → return null（DOM 无此区块）
 
 import * as React from 'react'
@@ -23,10 +23,19 @@ import {
 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { toastSuccess } from '@shared/state/toast'
+import { describeError } from '@shared/lib/describeError'
+import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import type { AgentProfileDoc, AgentProfileHistoryEntry } from '@shared/api/types'
+import {
+  clearSettingsDraft,
+  useHasUnsaved,
+  useSettingsForm
+} from '@shared/components/agents/settings/settingsDraft'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 
 import { Section } from '../parts/Section'
@@ -54,12 +63,28 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
 
-  const [expanded, setExpanded] = React.useState(false)
-  const [editing, setEditing] = React.useState(false)
-  const [draft, setDraft] = React.useState(doc.content)
+  const draftKey = `standing-doc:${doc.docName}`
+  const form = useSettingsForm(draftKey, { content: doc.content })
+  const draft = form.values.content
+  // 有上次没保存的修改时直接回到编辑状态，不然看不出还有东西没存。
+  const unsaved = useHasUnsaved(draftKey)
+  const [expanded, setExpanded] = React.useState(unsaved)
+  const [editing, setEditing] = React.useState(unsaved)
+  const [confirmingDiscard, setConfirmingDiscard] = React.useState(false)
+  const editorRef = React.useRef<HTMLTextAreaElement>(null)
+  const editButtonRef = React.useRef<HTMLButtonElement>(null)
+  const wasEditing = React.useRef(editing)
+  React.useEffect(() => {
+    // 恢复草稿时一打开就是编辑状态，那次不抢焦点。
+    if (wasEditing.current === editing) return
+    wasEditing.current = editing
+    if (editing) editorRef.current?.focus()
+    else if (document.activeElement === document.body) editButtonRef.current?.focus()
+  }, [editing])
   const [saving, setSaving] = React.useState(false)
   const [showHistory, setShowHistory] = React.useState(false)
   const [history, setHistory] = React.useState<AgentProfileHistoryEntry[]>([])
+  const [historyError, setHistoryError] = React.useState<unknown>(null)
   const [loadingHistory, setLoadingHistory] = React.useState(false)
   const [rollingBack, setRollingBack] = React.useState<string | null>(null)
 
@@ -79,32 +104,36 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
   const overBudget = isMemory && memoryLen > budget
   const budgetPct = budget > 0 ? Math.min(100, Math.round((memoryLen / budget) * 100)) : 0
 
-  // Sync draft from incoming doc.content (after parent refetch on save/rollback)
-  // only if the user isn't actively editing — preserves unsaved edits otherwise.
-  const prevContent = React.useRef(doc.content)
-  React.useEffect(() => {
-    if (doc.content !== prevContent.current) {
-      prevContent.current = doc.content
-      if (!editing) {
-        // 合法的「按传入 prop 同步草稿」预填（仅非编辑态）；同本文件其他预填 effect 一致豁免。
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setDraft(doc.content)
-      }
-    }
-  }, [doc.content, editing])
-
-  function handleEdit(): void {
-    setDraft(doc.content)
-    setEditing(true)
+  function closeEditor(): void {
+    clearSettingsDraft(draftKey)
+    setConfirmingDiscard(false)
+    setEditing(false)
   }
 
   function handleCancelEdit(): void {
-    setEditing(false)
-    setDraft(doc.content)
+    if (saving) return
+    if (form.isDirty || form.notice === 'conflict') setConfirmingDiscard(true)
+    else closeEditor()
+  }
+
+  function keepEditing(): void {
+    setConfirmingDiscard(false)
+    editorRef.current?.focus()
+  }
+
+  const isEmpty = draft.trim() === ''
+  const canSave = !saving && !overBudget && !isEmpty
+
+  /** RULES 保存和回滚都要过后端的安全检查，被拒时说清是内容的问题。 */
+  function rulesRejection(error: unknown): string | undefined {
+    return docKey === 'rules' && asWriteError(error).code === 'E_INVALID_ARG'
+      ? t('settings.standingDocs.rulesRejected')
+      : undefined
   }
 
   async function handleSave(): Promise<void> {
     setSaving(true)
+    setConfirmingDiscard(false)
     try {
       await api.chat.setProfileDoc({
         name: doc.docName,
@@ -113,32 +142,63 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
         // Settings 手动编辑 = 'user'（与 rollbackProfileDoc 一致），落库 changedBy 才如实。
         updatedBy: 'user'
       })
+      form.markSaved({ content: draft })
       setEditing(false)
-      await onRefetch()
       toastSuccess(t('settings.standingDocs.savedToast'))
-    } catch (err: unknown) {
+      await onRefetch()
+    } catch (error) {
       // Keep editing=true so user can fix content (e.g. RULES validator rejection).
-      const msg = errorMessage(err)
-      toastError(t('settings.standingDocs.saveError'), msg)
+      toastFailure({
+        title: t('settings.standingDocs.saveError', { name: label }),
+        error,
+        t,
+        detail: rulesRejection(error)
+      })
     } finally {
       setSaving(false)
     }
   }
 
-  async function handleToggleHistory(): Promise<void> {
+  // 每次渲染都换新的 handler：保存要用到最新的草稿。焦点不在这份文档的编辑框里就让给别人。
+  useKeymapShortcut(
+    'settingsSave',
+    (event) => {
+      if (event.isComposing || event.target !== editorRef.current) return false
+      event.preventDefault()
+      if (canSave) void handleSave()
+      return true
+    },
+    { enabled: editing }
+  )
+
+  function handleEditorKeyDown(event: React.KeyboardEvent): void {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (confirmingDiscard) keepEditing()
+      else handleCancelEdit()
+    } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      if (canSave) void handleSave()
+    }
+  }
+
+  async function loadHistory(): Promise<void> {
+    setLoadingHistory(true)
+    setHistoryError(null)
+    try {
+      setHistory(await api.chat.listProfileHistory(doc.docName))
+    } catch (error) {
+      setHistoryError(error)
+    } finally {
+      setLoadingHistory(false)
+    }
+  }
+
+  function handleToggleHistory(): void {
     const next = !showHistory
     setShowHistory(next)
-    if (next && history.length === 0) {
-      setLoadingHistory(true)
-      try {
-        const h = await api.chat.listProfileHistory(doc.docName)
-        setHistory(h)
-      } catch {
-        setHistory([])
-      } finally {
-        setLoadingHistory(false)
-      }
-    }
+    if (next && history.length === 0) void loadHistory()
   }
 
   async function handleRollback(toHash: string): Promise<void> {
@@ -150,9 +210,13 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
       setEditing(false)
       await onRefetch()
       toastSuccess(t('settings.standingDocs.rolledBackToast'))
-    } catch (err: unknown) {
-      const msg = errorMessage(err)
-      toastError(t('settings.standingDocs.rollbackError'), msg)
+    } catch (error) {
+      toastFailure({
+        title: t('settings.standingDocs.rollbackError', { name: label }),
+        error,
+        t,
+        detail: rulesRejection(error)
+      })
     } finally {
       setRollingBack(null)
     }
@@ -290,9 +354,32 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
 
           {editing ? (
             <>
+              {form.notice && (
+                <div role="status" className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-2">
+                  <span>
+                    {t(
+                      form.notice === 'restored'
+                        ? 'settings.standingDocs.draftRestored'
+                        : 'settings.standingDocs.draftConflict'
+                    )}
+                  </span>
+                  {form.notice === 'conflict' && (
+                    <Button size="sm" variant="ghost" onClick={form.restoreHeld}>
+                      {t('settings.standingDocs.restoreDraft')}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={form.discard}>
+                    {t('settings.standingDocs.discardDraft')}
+                  </Button>
+                </div>
+              )}
               <textarea
+                ref={editorRef}
+                aria-label={label}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                readOnly={saving}
+                onChange={(e) => form.set({ content: e.target.value })}
+                onKeyDown={handleEditorKeyDown}
                 rows={8}
                 className={[
                   'w-full resize-y rounded-md border bg-ink-2 px-3 py-2',
@@ -307,11 +394,14 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   size="sm"
                   variant="outline"
                   onClick={() => void handleSave()}
-                  disabled={saving || overBudget}
+                  disabled={!canSave}
                 >
                   {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
                   {saving ? t('settings.standingDocs.saving') : t('settings.standingDocs.save')}
                 </Button>
+                {isEmpty && form.isDirty && (
+                  <span className="text-aux text-fail">{t('settings.standingDocs.emptyHint')}</span>
+                )}
                 {overBudget && (
                   <span className="text-micro text-fail">
                     {t('settings.standingDocs.overBudgetHint', { budget })}
@@ -325,6 +415,25 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   <X className="size-3.5" />
                 </button>
               </div>
+              {confirmingDiscard && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center gap-2 text-aux text-ink-fg"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return
+                    event.preventDefault()
+                    keepEditing()
+                  }}
+                >
+                  <span>{t('settings.standingDocs.confirmDiscard')}</span>
+                  <Button size="sm" variant="outline" onClick={keepEditing}>
+                    {t('settings.standingDocs.keepEditing')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={closeEditor}>
+                    {t('settings.standingDocs.discardDraft')}
+                  </Button>
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -338,14 +447,15 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
               {doc.editable && (
                 <div className="flex items-center gap-1">
                   <button
-                    onClick={handleEdit}
+                    ref={editButtonRef}
+                    onClick={() => setEditing(true)}
                     className="flex items-center gap-1.5 px-2 py-1 rounded text-aux text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
                   >
                     <Pencil className="size-3.5" />
                     {t('settings.standingDocs.edit')}
                   </button>
                   <button
-                    onClick={() => void handleToggleHistory()}
+                    onClick={handleToggleHistory}
                     className="flex items-center gap-1.5 px-2 py-1 rounded text-aux text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
                   >
                     <History className="size-3.5" />
@@ -363,6 +473,16 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                 <div className="flex items-center gap-2 px-3 py-2 text-meta text-ink-fg-2">
                   <Loader2 className="size-3 animate-spin" />
                   {t('settings.standingDocs.loading')}
+                </div>
+              ) : historyError !== null ? (
+                <div className="flex items-center justify-between gap-3 px-3 py-2 text-aux text-fail">
+                  <span>
+                    {t('settings.standingDocs.historyError')}{' '}
+                    {describeError(historyError, t).message}
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => void loadHistory()}>
+                    {t('common.reload')}
+                  </Button>
                 </div>
               ) : history.length === 0 ? (
                 <div className="px-3 py-2 text-meta text-ink-fg-3 italic">
@@ -429,7 +549,7 @@ export function StandingDocsSection(): React.ReactElement | null {
     retry: false
   })
 
-  const { data: docs, isError } = useQuery<AgentProfileDoc[]>({
+  const { data: docs, error, refetch } = useQuery<AgentProfileDoc[]>({
     queryKey: qk.standingDocs.list(),
     queryFn: () => api.chat.listProfileDocs(),
     enabled: enabled === true,
@@ -440,11 +560,14 @@ export function StandingDocsSection(): React.ReactElement | null {
   if (!enabled) return null
 
   const content: React.ReactNode = (() => {
-    if (isError) {
+    if (error && !docs) {
       return (
-        <div className="px-4 py-3.5 text-aux text-ink-fg-3">
-          {t('settings.standingDocs.loadError')}
-        </div>
+        <QueryErrorState
+          title={t('settings.standingDocs.loadError')}
+          error={error}
+          retryLabel={t('common.reload')}
+          onRetry={() => void refetch()}
+        />
       )
     }
     if (!docs) {
@@ -462,7 +585,7 @@ export function StandingDocsSection(): React.ReactElement | null {
     if (editable.length === 0) {
       return (
         <div className="px-4 py-3.5 text-aux text-ink-fg-3">
-          {t('settings.standingDocs.loadError')}
+          {t('settings.standingDocs.noEditable')}
         </div>
       )
     }

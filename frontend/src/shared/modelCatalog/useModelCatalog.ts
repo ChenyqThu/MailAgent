@@ -7,6 +7,11 @@ import {
 } from './lookup'
 import { startModelCatalogUpdates } from './remote'
 
+/** 一次手动刷新的结果。`unchanged` 包括「云端的目录比手上这份还旧」。 */
+export type CatalogRefreshResult =
+  | { status: 'updated' | 'unchanged' }
+  | { status: 'failed'; error: string }
+
 interface CatalogSyncState {
   refreshing: boolean
   lastError: string | null
@@ -78,6 +83,17 @@ export function useModelCatalogUpdates(): void {
   }, [])
 }
 
+/** 用刷新前后的版本号判断有没有变化：目录没有更新时 updater 也算成功，版本号不会变。 */
+async function settleRefresh(run: () => Promise<boolean>): Promise<CatalogRefreshResult> {
+  const before = getModelCatalogRevision()
+  const ok = await run()
+  if (getModelCatalogRevision() !== before) return { status: 'updated' }
+  const error = syncState.lastError ?? ''
+  return ok || error.includes('Catalog is older than current data')
+    ? { status: 'unchanged' }
+    : { status: 'failed', error }
+}
+
 export function useModelCatalogStatus(): {
   source: string
   generatedAt: string
@@ -85,16 +101,16 @@ export function useModelCatalogStatus(): {
   isRemote: boolean
   refreshing: boolean
   lastError: string | null
-  forceRefresh: () => Promise<boolean>
+  forceRefresh: () => Promise<CatalogRefreshResult>
 } {
   useModelCatalogRevision()
   const sync = useSyncExternalStore(subscribeSyncState, getSyncSnapshot, getSyncSnapshot)
   const info = getModelCatalogInfo()
   const forceRefreshFn = sync.forceRefreshFn
 
-  const forceRefresh = useCallback(async (): Promise<boolean> => {
+  const forceRefresh = useCallback(async (): Promise<CatalogRefreshResult> => {
     if (forceRefreshFn) {
-      return forceRefreshFn()
+      return settleRefresh(forceRefreshFn)
     }
     // 组件测试或尚未挂载全局 updater 时的兜底：发起一次独立刷新后释放 timer。
     emitSyncState({ refreshing: true, lastError: null })
@@ -112,9 +128,11 @@ export function useModelCatalogStatus(): {
       }
     })
     try {
-      const ok = await temp.forceRefresh()
-      emitSyncState({ refreshing: false, lastError: ok ? null : transientError })
-      return ok
+      return await settleRefresh(async () => {
+        const ok = await temp.forceRefresh()
+        emitSyncState({ refreshing: false, lastError: ok ? null : transientError })
+        return ok
+      })
     } finally {
       temp.stop()
     }

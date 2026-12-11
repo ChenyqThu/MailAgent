@@ -1020,6 +1020,53 @@ def test_test_endpoint_shapes(client: TestClient, monkeypatch):
     assert client.post("/api/llm/providers/nope/test").status_code == 404
 
 
+def test_list_reports_last_connection_test(client: TestClient, monkeypatch):
+    """lastTest = 最近一次「测试连接」的结果；没测过为 null，草稿探测不算，同名重建不继承。"""
+
+    def _last(provider_id: str) -> Any:
+        rows = client.get("/api/llm/providers").json()["data"]["providers"]
+        return next(p for p in rows if p["id"] == provider_id)["lastTest"]
+
+    outcome: Dict[str, Optional[str]] = {"error": None}
+
+    async def _probe(*_a, **_k) -> Optional[str]:
+        return outcome["error"]
+
+    monkeypatch.setattr(lp_router, "_probe_provider", _probe)
+    body = {"id": "relay", "protocol": "openai-compatible", "baseUrl": "https://gw.example/v1"}
+    client.post("/api/llm/providers", json=body)
+    assert _last("relay") is None
+
+    client.post("/api/llm/providers/relay/test")
+    assert _last("relay")["ok"] is True and _last("relay")["error"] is None
+    assert _last("relay")["testedAt"] > 1_000_000_000_000
+
+    outcome["error"] = "connection failed: ConnectError"
+    client.post("/api/llm/providers/relay/test")
+    assert _last("relay")["ok"] is False
+    assert _last("relay")["error"] == "connection failed: ConnectError"
+
+    get_llm_provider_store().append_probe_log(kind="probe", ok=True, provider_id="relay")
+    assert _last("relay")["ok"] is False
+    # 没测过的服务商不受影响；PATCH 响应带同一个结果。
+    assert _last(DEFAULT_PROVIDER_ID) is None
+    patched = client.patch("/api/llm/providers/relay", json={"displayName": "R"}).json()["data"]
+    assert patched["lastTest"]["ok"] is False
+
+    # 日志只留最近 200 条；后台反复报错不能把测试结果挤掉，不然会显示成「没测过」。
+    for _ in range(205):
+        get_llm_provider_store().append_probe_log(kind="runtime_error", ok=False)
+    assert _last("relay")["ok"] is False
+    get_llm_provider_store().clear_probe_logs()
+    assert _last("relay")["ok"] is False
+
+    client.delete("/api/llm/providers/relay")
+    # 删除时还没跑完的测试，晚到的结果也不能留给同名重建的服务商。
+    get_llm_provider_store().append_probe_log(kind="test", ok=True, provider_id="relay")
+    client.post("/api/llm/providers", json=body)
+    assert _last("relay") is None
+
+
 # ── 7. /chat/config enabledModels 投影（flag off 现状不变 / flag on 聚合）──────────────
 
 

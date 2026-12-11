@@ -54,6 +54,8 @@ export interface LlmProviderSummary {
   enabledModelCount?: number
   totalModelCount?: number
   isDefault: boolean
+  /** 最近一次「测试连接」的结果，没测过为 null。`testedAt` 是毫秒；测完之后改过密钥或地址也不会清掉。 */
+  lastTest?: { ok: boolean; error: string | null; testedAt: number } | null
   createdAt: number
   updatedAt: number
 }
@@ -316,6 +318,8 @@ export function useLlmProviders(enabled: boolean): {
   providers: LlmProviderSummary[]
   isLoading: boolean
   isError: boolean
+  error: unknown
+  refetch: () => void
 } {
   const q = useQuery({
     queryKey: qk.llm.providers(),
@@ -327,7 +331,9 @@ export function useLlmProviders(enabled: boolean): {
   return {
     providers: q.data?.providers ?? [],
     isLoading: q.isLoading,
-    isError: q.isError
+    isError: q.isError,
+    error: q.error,
+    refetch: () => void q.refetch()
   }
 }
 

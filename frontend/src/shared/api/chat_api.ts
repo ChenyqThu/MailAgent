@@ -477,19 +477,15 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
 
     async listPolicyRules(params?: { agentId?: string }): Promise<ExecPolicyRule[]> {
       // S2 W1 — the Settings 「自动化策略」 page reads the exec whitelist rules (GET
-      // /agent/policy/rules). Graceful [] when unreachable (the section shows an empty state).
+      // /agent/policy/rules).
       // S5 W5b — optional agentId narrows to one custom agent's per-agent rules.
       const qs = params?.agentId ? `?agentId=${encodeURIComponent(params.agentId)}` : ''
-      try {
-        const data = await request<{ rules: ExecPolicyRule[] }>(
-          baseUrl,
-          'GET',
-          `/agent/policy/rules${qs}`
-        )
-        return data.rules ?? []
-      } catch {
-        return []
-      }
+      const data = await request<{ rules: ExecPolicyRule[] }>(
+        baseUrl,
+        'GET',
+        `/agent/policy/rules${qs}`
+      )
+      return data.rules ?? []
     },
 
     async createPolicyRule(input: CreatePolicyRuleInput): Promise<ExecPolicyRule> {
@@ -542,17 +538,8 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     async listProfileDocs(): Promise<AgentProfileDoc[]> {
       // Settings 身份文档编辑器 — list all profile docs.
       // GET /api/agent/profile/docs → {docs: AgentProfileDoc[]}.
-      // Degrades to [] when unreachable (flag-gated section only calls when enabled).
-      try {
-        const data = await request<{ docs: AgentProfileDoc[] }>(
-          baseUrl,
-          'GET',
-          '/agent/profile/docs'
-        )
-        return data.docs
-      } catch {
-        return []
-      }
+      const data = await request<{ docs: AgentProfileDoc[] }>(baseUrl, 'GET', '/agent/profile/docs')
+      return data.docs
     },
 
     async readProfileDoc(name: string): Promise<AgentProfileDoc> {
@@ -587,18 +574,13 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     async listProfileHistory(docName?: string): Promise<AgentProfileHistoryEntry[]> {
       // Settings 身份文档编辑器 — version history for one doc, newest-first.
       // GET /api/agent/profile/history[?docName=] → {history: AgentProfileHistoryEntry[]}.
-      // Degrades to [] when unreachable.
-      try {
-        const data = await request<{ history: AgentProfileHistoryEntry[] }>(
-          baseUrl,
-          'GET',
-          '/agent/profile/history',
-          docName ? { query: { docName } } : undefined
-        )
-        return data.history
-      } catch {
-        return []
-      }
+      const data = await request<{ history: AgentProfileHistoryEntry[] }>(
+        baseUrl,
+        'GET',
+        '/agent/profile/history',
+        docName ? { query: { docName } } : undefined
+      )
+      return data.history
     },
 
     async fetchSkillPack(input): Promise<SkillPackPreview> {

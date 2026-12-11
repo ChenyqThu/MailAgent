@@ -4596,8 +4596,15 @@ export interface LlmProviderDto {
   enabledModelCount: number
   totalModelCount: number
   isDefault: boolean
+  lastTest?: LlmProviderLastTestDto | null
   createdAt: number
   updatedAt: number
+  [k: string]: unknown
+}
+export interface LlmProviderLastTestDto {
+  ok: boolean
+  error?: string | null
+  testedAt: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLlmProviderModelsBatchData {

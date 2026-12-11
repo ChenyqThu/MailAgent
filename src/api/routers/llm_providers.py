@@ -98,11 +98,14 @@ def _masked_provider_dict(
     store: LlmProviderStore,
     row: LlmProviderRow,
     counts: Optional[Tuple[int, int]] = None,
+    last_tests: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     key = store.get_provider_api_key(row.id) if row.has_key else None
     extra_keys = store.get_provider_extra_api_keys(row.id) if row.has_extra_keys else []
     if counts is None:
         counts = store.model_counts_by_provider().get(row.id, (0, 0))
+    if last_tests is None:
+        last_tests = store.latest_tests_by_provider()
     total_count, enabled_count = counts
     return {
         "id": row.id,
@@ -124,6 +127,8 @@ def _masked_provider_dict(
         "enabledModelCount": enabled_count,
         "totalModelCount": total_count,
         "isDefault": row.id == DEFAULT_PROVIDER_ID,
+        # 最近一次「测试连接」的结果；没测过为 None。
+        "lastTest": last_tests.get(row.id),
         "createdAt": row.created_at,
         "updatedAt": row.updated_at,
     }
@@ -556,8 +561,9 @@ async def list_providers(request: Request, _: None = Depends(verify_cf_access)):
     """provider 列表（含 disabled 行；key 掩码 hasKey + keyLast4，永不回明文）。"""
     store = ensure_seeded_store()
     counts_map = store.model_counts_by_provider()
+    last_tests = store.latest_tests_by_provider()
     providers = [
-        _masked_provider_dict(store, p, counts_map.get(p.id, (0, 0)))
+        _masked_provider_dict(store, p, counts_map.get(p.id, (0, 0)), last_tests)
         for p in store.list_providers()
     ]
     return success_payload(
@@ -814,10 +820,12 @@ async def reorder_providers(
     store = ensure_seeded_store()
     rows = store.reorder_providers([x.strip() for x in ids])
     counts_map = store.model_counts_by_provider()
+    last_tests = store.latest_tests_by_provider()
     return success_payload(
         {
             "providers": [
-                _masked_provider_dict(store, p, counts_map.get(p.id, (0, 0))) for p in rows
+                _masked_provider_dict(store, p, counts_map.get(p.id, (0, 0)), last_tests)
+                for p in rows
             ],
             "version": store.get_snapshot_version(),
         },

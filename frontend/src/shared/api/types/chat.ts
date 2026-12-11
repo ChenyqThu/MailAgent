@@ -1074,7 +1074,7 @@ export interface ChatApi {
   /**
    * S2 W1 — list the exec automation-policy rules for the Settings 「自动化策略」 page
    * (GET /agent/policy/rules). Structured whitelist rules the owner created via the exec
-   * approval card's "always allow" affordance. Read-only; degrades to [] when unreachable.
+   * approval card's "always allow" affordance. Read-only.
    * S5 W5b: optional `agentId` narrows to one custom agent's per-agent headless rules
    * (the CustomAgentDrawer 自动化策略 section); omitted = all rows (S2 call sites unchanged).
    */
@@ -1119,7 +1119,6 @@ export interface ChatApi {
   /**
    * Settings 身份文档编辑器 — list all profile docs (SOUL/AGENT/RULES/USER +
    * MEMORY/SKILLS projections). GET /api/agent/profile/docs → AgentProfileDoc[].
-   * Degrades to [] when unreachable (never throws).
    */
   listProfileDocs(): Promise<AgentProfileDoc[]>
   /**
@@ -1144,7 +1143,7 @@ export interface ChatApi {
   }): Promise<AgentProfileDoc>
   /**
    * Settings 身份文档编辑器 — version history for one profile doc, newest-first.
-   * GET /api/agent/profile/history?docName=. Degrades to [] when unreachable.
+   * GET /api/agent/profile/history?docName=.
    */
   listProfileHistory(docName?: string): Promise<AgentProfileHistoryEntry[]>
   /**

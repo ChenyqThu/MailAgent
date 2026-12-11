@@ -29,7 +29,8 @@ const { notionMaster } = vi.hoisted(() => ({ notionMaster: { value: true } }))
 vi.mock('@shared/components/settings/custom-ai/shared', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/components/settings/custom-ai/shared')>()),
   useEnvFlagIntent: () => notionMaster.value,
-  fetchSkillCreatorEnabled: async () => true
+  fetchSkillCreatorEnabled: async () => true,
+  fetchAgentPluginsEnabled: async () => true
 }))
 
 // notion_agent's expandable config panel always mounts inside CollapsibleRegion — stub it so the
@@ -43,7 +44,6 @@ vi.mock('@shared/lib/skill_overrides', () => ({
   readSkillOverrides: () => ({}),
   writeSkillOverrides: vi.fn()
 }))
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn() }))
 
 const { listSkills, listSkillEntrypoints, listSkillTrust, grantSkillTrust, revokeSkillTrust } = vi.hoisted(() => ({
   listSkills: vi.fn<() => Promise<SkillSummary[]>>(),
@@ -66,6 +66,10 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import { SkillsSection } from '../../src/shared/components/settings/custom-ai/SkillsSection'
+import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore, useToastStore, type Toast } from '../../src/shared/state/toast'
+
+const lastToast = (): Toast => useToastStore.getState().items.at(-1)!
 
 function skill(partial: Partial<SkillSummary> & { name: string }): SkillSummary {
   return {
@@ -111,6 +115,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
   vi.clearAllMocks()
 })
 
@@ -173,7 +179,7 @@ describe('SkillsSection — clarification notes', () => {
     })
     renderUi()
     await waitFor(() => expect(screen.getByText('User Skill')).toBeTruthy())
-    expect(screen.getByText('stale')).toBeTruthy()
+    expect(screen.getByText('settings.skills.trustState.stale')).toBeTruthy()
     expect(screen.getByText('tampered:main.py')).toBeTruthy()
     fireEvent.click(screen.getByText('User Skill'))
     await waitFor(() => expect(screen.getByText('settings.skills.trustVersion')).toBeTruthy())
@@ -229,8 +235,164 @@ describe('SkillsSection — clarification notes', () => {
     fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
     await waitFor(() => expect(revokeSkillTrust).toHaveBeenCalledWith('user-skill', 'trust-1'))
     await waitFor(() => {
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['skill-trust', 'user-skill'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['skillTrust', 'user-skill'] })
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['skills'] })
     })
+  })
+})
+
+describe('SkillsSection — 信任与导出的反馈', () => {
+  const policy = {
+    argvPattern: ['{any}'],
+    cwdScope: ['/skills/user-skill'],
+    readScopes: [],
+    writeScopes: [],
+    networkMode: 'gated',
+    secretNames: []
+  }
+  const trustWith = (currentPackageHash: string, packageHash = 'hash-1'): object => ({
+    currentPackageHash,
+    trusts: [
+      {
+        id: 'trust-1',
+        skillName: 'user-skill',
+        packageHash,
+        entrypoint: '/skills/user-skill/main.py',
+        policy,
+        trustedAt: 1,
+        revokedAt: null,
+        state: packageHash === currentPackageHash ? 'trusted' : 'stale'
+      }
+    ]
+  })
+
+  async function openPanel(): Promise<void> {
+    renderUi()
+    fireEvent.click(await screen.findByText('User Skill'))
+    await screen.findByText('settings.skills.revokeTrust')
+  }
+  const undo = (): void => act(() => useToastStore.getState().runAction(lastToast().id))
+
+  beforeEach(() => {
+    listSkills.mockResolvedValue([
+      skill({
+        name: 'user-skill',
+        title: 'User Skill',
+        sourceType: 'user_created',
+        installDir: '/skills/user-skill'
+      })
+    ])
+    listSkillEntrypoints.mockResolvedValue([
+      { name: 'user-skill', dir: '/skills/user-skill', files: ['main.py'] }
+    ])
+    listSkillTrust.mockResolvedValue(trustWith('hash-1'))
+  })
+
+  test('授权成功和失败都有提示；失败后按钮能再点', async () => {
+    await openPanel()
+    const button = screen.getByRole('button', { name: 'settings.skills.trustVersion' })
+    grantSkillTrust.mockRejectedValueOnce(
+      Object.assign(new Error('package hash mismatch'), { code: 'E_INTERNAL' })
+    )
+    fireEvent.click(button)
+    expect(button.hasAttribute('disabled')).toBe(true)
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.trustFailed'))
+    expect(lastToast().detail).toBe('errors.server')
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(button)
+    await waitFor(() => expect(lastToast().title).toBe('settings.skills.trustGranted'))
+  })
+
+  test('取消信任立即生效；撤销按原来的授权范围重新信任', async () => {
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.trustRevoked'))
+    expect(revokeSkillTrust).toHaveBeenCalledWith('user-skill', 'trust-1')
+    expect(grantSkillTrust).not.toHaveBeenCalled()
+    listSkillTrust.mockResolvedValue({ currentPackageHash: 'hash-1', trusts: [] })
+    grantSkillTrust.mockResolvedValue({ id: 'trust-2', packageHash: 'hash-1' })
+    undo()
+    await waitFor(() =>
+      expect(grantSkillTrust).toHaveBeenCalledWith(
+        'user-skill',
+        '/skills/user-skill/main.py',
+        policy
+      )
+    )
+  })
+
+  test('撤销前技能包变了 → 不恢复旧信任', async () => {
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.trustRevoked'))
+    listSkillTrust.mockResolvedValue(trustWith('hash-2'))
+    undo()
+    await waitFor(() => expect(lastToast().title).toBe('settings.skills.trustRestoreFailed'))
+    expect(lastToast().detail).toBe('settings.skills.trustRestoreStale')
+    expect(grantSkillTrust).not.toHaveBeenCalled()
+  })
+
+  test('恢复的瞬间技能包变了 → 新版本不能沿用旧信任，立刻收回', async () => {
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.trustRevoked'))
+    listSkillTrust.mockResolvedValue({ currentPackageHash: 'hash-1', trusts: [] })
+    grantSkillTrust.mockResolvedValue({ id: 'trust-2', packageHash: 'hash-2' })
+    undo()
+    await waitFor(() => expect(revokeSkillTrust).toHaveBeenCalledWith('user-skill', 'trust-2'))
+    await waitFor(() => expect(lastToast().title).toBe('settings.skills.trustRestoreFailed'))
+    expect(lastToast().detail).toBe('settings.skills.trustRestoreStale')
+  })
+
+  test('取消后又重新授权过 → 撤销不会用旧的授权范围盖掉新的', async () => {
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.trustRevoked'))
+    listSkillTrust.mockClear()
+    listSkillTrust.mockResolvedValue(trustWith('hash-1'))
+    undo()
+    await waitFor(() => expect(listSkillTrust).toHaveBeenCalled())
+    await waitFor(() => expect(lastToast().title).not.toBe('settings.skills.trustRevoked'))
+    expect(grantSkillTrust).not.toHaveBeenCalled()
+  })
+
+  test('已经失效的信任，取消后不提供撤销', async () => {
+    listSkillTrust.mockResolvedValue(trustWith('hash-2', 'hash-1'))
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.trustRevoked'))
+    expect(lastToast().action).toBeUndefined()
+  })
+
+  test('取消信任失败 → 有提示', async () => {
+    revokeSkillTrust.mockRejectedValue(new Error('boom'))
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.revokeTrust'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.revokeFailed'))
+  })
+
+  test('导出失败 → 有提示', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ status: 'error', error: { code: 'E_NOT_FOUND', message: 'gone' } }),
+          { status: 404 }
+        )
+      )
+    )
+    await openPanel()
+    fireEvent.click(screen.getByText('settings.skills.exportSkill'))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.skills.exportFailed'))
+    expect(lastToast().detail).toBe('errors.notFound')
+    vi.unstubAllGlobals()
+  })
+
+  test('技能列表为空 → 说没加载出来，能重新加载', async () => {
+    listSkills.mockResolvedValueOnce([])
+    renderUi()
+    await screen.findByText('settings.skills.loadError')
+    fireEvent.click(screen.getByText('common.reload'))
+    await screen.findByText('User Skill')
   })
 })

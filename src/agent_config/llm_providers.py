@@ -73,6 +73,8 @@ _REDOS_NESTED_RE = re.compile(r"\([^)]*[+*][^)]*\)[+*?{]")
 _PROVIDER_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,40}$")
 
 _SNAPSHOT_VERSION_KEY = "snapshot_version"
+# 每个 provider 最近一次「测试连接」的结果；诊断日志只留 200 条、还能清空，不能当来源。
+_LAST_TEST_KEY_PREFIX = "last_test:"
 
 # update_provider 的「未传」哨兵（None 是合法值：api_key=None 表示清除）。
 _UNSET: Any = object()
@@ -534,6 +536,10 @@ class LlmProviderStore:
             removed = cur.rowcount > 0
             if removed:
                 conn.execute("DELETE FROM llm_model WHERE provider_id = ?", (provider_id,))
+                conn.execute(
+                    "DELETE FROM llm_provider_meta WHERE key = ?",
+                    (_LAST_TEST_KEY_PREFIX + provider_id,),
+                )
                 self._bump_version_conn(conn)
             conn.commit()
         return removed
@@ -1210,6 +1216,15 @@ class LlmProviderStore:
                 "DELETE FROM llm_probe_log WHERE id NOT IN "
                 "(SELECT id FROM llm_probe_log ORDER BY id DESC LIMIT 200)"
             )
+            if kind == "test" and provider_id:
+                outcome = {"ok": ok, "error": None if ok else trimmed_msg, "testedAt": ts}
+                # 测试途中 provider 可能已被删掉，那就不留，免得同名重建时继承。
+                conn.execute(
+                    "INSERT INTO llm_provider_meta (key, value) "
+                    "SELECT ?, ? WHERE EXISTS (SELECT 1 FROM llm_provider WHERE id = ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (_LAST_TEST_KEY_PREFIX + provider_id, json.dumps(outcome), provider_id),
+                )
             conn.commit()
             return int(cur.lastrowid or 0)
 
@@ -1243,6 +1258,17 @@ class LlmProviderStore:
             }
             for r in rows
         ]
+
+    def latest_tests_by_provider(self) -> dict[str, dict[str, Any]]:
+        """每个 provider 最近一次「测试连接」的结果（``kind='test'``，不含草稿探测和运行时错误）。"""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT key, value FROM llm_provider_meta WHERE substr(key, 1, ?) = ?",
+                (len(_LAST_TEST_KEY_PREFIX), _LAST_TEST_KEY_PREFIX),
+            ).fetchall()
+        return {
+            str(r["key"])[len(_LAST_TEST_KEY_PREFIX) :]: json.loads(r["value"]) for r in rows
+        }
 
     def clear_probe_logs(self) -> int:
         """Delete all entries from llm_probe_log; returns deleted row count."""

@@ -15,8 +15,22 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { readSkillOverrides, writeSkillOverrides } from '@shared/lib/skill_overrides'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { inOrder } from '@shared/lib/inOrder'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import type { MailApi, SkillSummary } from '@shared/api/types'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
+import type { MailApi, SkillSummary, SkillTrustRule } from '@shared/api/types'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@shared/components/ui/select'
 import { Switch } from '@shared/components/ui/switch'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 
@@ -53,6 +67,12 @@ async function migrateLocalSkillOverrides(
   }
   writeSkillOverrides({})
   await invalidateSkills()
+}
+
+const TRUST_STATE_KEYS: Record<SkillTrustRule['state'], string> = {
+  trusted: 'settings.skills.trustState.trusted',
+  stale: 'settings.skills.trustState.stale',
+  revoked: 'settings.skills.trustState.revoked'
 }
 
 /** The label + helper cell content of a skill row — shared by the plain Row and the expandable
@@ -92,7 +112,15 @@ function SkillMeta({
             <span className="rounded-full border border-ink-border px-1.5 py-0.5 text-micro">
               {skill.sourceType === 'builtin' ? t('settings.skills.sourceBuiltin') : skill.sourceType === 'user_created' ? t('settings.skills.sourceUserCreated') : t('settings.skills.sourceThirdParty')}
             </span>
-            {skill.sourceType !== 'builtin' ? <span className="text-micro">{skill.trustState ?? 'none'}</span> : null}
+            {skill.sourceType !== 'builtin' ? (
+              <span className="text-aux">
+                {t(
+                  skill.trustState
+                    ? TRUST_STATE_KEYS[skill.trustState]
+                    : 'settings.skills.trustState.none'
+                )}
+              </span>
+            ) : null}
           </span>
           {skill.lastError ? <span className="text-meta text-fail">{skill.lastError}</span> : null}
         </span>
@@ -101,18 +129,62 @@ function SkillMeta({
   )
 }
 
+function parseList(value: string): string[] {
+  return value
+    .split(/[\n,]/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+async function exportSkillPackage(name: string, format: 'skill' | 'plugin'): Promise<void> {
+  const response = await fetch(
+    `${resolveApiBaseUrl()}/agent/skills/${encodeURIComponent(name)}/export?format=${format}`,
+    { credentials: 'include' }
+  )
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: { code?: string; message?: string }
+    } | null
+    throw Object.assign(new Error(body?.error?.message ?? `export failed (${response.status})`), {
+      code: body?.error?.code,
+      httpStatus: response.status
+    })
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `${name}-${format}.zip`
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+const PACKAGE_CHANGED = 'E_PACKAGE_CHANGED'
+const TRUST_FIELD_CLASS = 'mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1'
+
 function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
-  const { data: enabled } = useQuery({ queryKey: ['chat-config', 'skillCreatorEnabled'], queryFn: fetchSkillCreatorEnabled })
-  const { data: pluginsEnabled } = useQuery({ queryKey: ['chat-config', 'agentPluginsEnabled'], queryFn: fetchAgentPluginsEnabled })
-  const { data: entrypoints = [] } = useQuery({ queryKey: ['skill-entrypoints'], queryFn: () => api.chat.listSkillEntrypoints(), enabled: enabled === true })
-  const { data: trust } = useQuery({
-    queryKey: ['skill-trust', skill.name],
+  const networkLabelId = React.useId()
+  const { data: enabled } = useQuery({
+    queryKey: qk.chat.config('skillCreatorEnabled'),
+    queryFn: fetchSkillCreatorEnabled
+  })
+  const { data: pluginsEnabled } = useQuery({
+    queryKey: qk.chat.config('agentPluginsEnabled'),
+    queryFn: fetchAgentPluginsEnabled
+  })
+  const { data: entrypoints = [] } = useQuery({
+    queryKey: qk.policy.skillEntrypoints(),
+    queryFn: () => api.chat.listSkillEntrypoints(),
+    enabled: enabled === true
+  })
+  const trustQuery = useQuery({
+    queryKey: qk.skillTrust(skill.name),
     queryFn: () => api.chat.listSkillTrust(skill.name),
     enabled: enabled === true && skill.sourceType !== 'builtin'
   })
+  const trust = trustQuery.data
   const candidates = entrypoints.find((item) => item.name === skill.name)
   const [selected, setSelected] = React.useState('')
   const [argvPattern, setArgvPattern] = React.useState('')
@@ -121,67 +193,255 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
   const [writeScopes, setWriteScopes] = React.useState('')
   const [networkMode, setNetworkMode] = React.useState<'off' | 'gated'>('off')
   const [secretNames, setSecretNames] = React.useState('')
+  /** 正在进行的动作；同一时间只做一件，其余按钮先停用。 */
+  const [busy, setBusy] = React.useState<string | null>(null)
   if (enabled !== true || skill.sourceType === 'builtin') return null
-  const entrypoint = selected || (candidates?.files[0] ? `${candidates.dir}/${candidates.files[0]}` : '')
-  const parseList = (value: string): string[] => value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean)
-  async function grant(): Promise<void> {
-    if (!entrypoint) return
-    await api.chat.grantSkillTrust(skill.name, entrypoint, {
-      argvPattern: parseList(argvPattern),
-      cwdScope: parseList(cwdScope || candidates?.dir || ''),
-      readScopes: parseList(readScopes),
-      writeScopes: parseList(writeScopes),
-      networkMode,
-      secretNames: parseList(secretNames)
+  const entrypoint =
+    selected || (candidates?.files[0] ? `${candidates.dir}/${candidates.files[0]}` : '')
+
+  async function refreshTrust(): Promise<void> {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: qk.skillTrust(skill.name) }),
+      qc.invalidateQueries({ queryKey: qk.skills() })
+    ])
+  }
+
+  async function run(action: string, failedTitle: string, work: () => Promise<void>): Promise<void> {
+    setBusy(action)
+    try {
+      await work()
+    } catch (error) {
+      toastFailure({ title: failedTitle, error, t })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  function grant(): void {
+    void run('grant', t('settings.skills.trustFailed', { name: skill.title }), async () => {
+      await api.chat.grantSkillTrust(skill.name, entrypoint, {
+        argvPattern: parseList(argvPattern),
+        cwdScope: parseList(cwdScope || candidates?.dir || ''),
+        readScopes: parseList(readScopes),
+        writeScopes: parseList(writeScopes),
+        networkMode,
+        secretNames: parseList(secretNames)
+      })
+      toastSuccess(t('settings.skills.trustGranted', { name: skill.title }))
+      await refreshTrust()
     })
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['skill-trust', skill.name] }),
-      qc.invalidateQueries({ queryKey: qk.skills() })
-    ])
   }
-  async function revoke(trustId: string): Promise<void> {
-    await api.chat.revokeSkillTrust(skill.name, trustId)
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['skill-trust', skill.name] }),
-      qc.invalidateQueries({ queryKey: qk.skills() })
-    ])
+
+  // 重新授权会绑定当时的技能包内容，所以只在内容没变时才能撤销：授权前核对一次，授权后再核对
+  // 绑定到的是不是原来那一版，不是就立刻收回。
+  async function restoreTrust(item: SkillTrustRule): Promise<void> {
+    const packageChanged = (): Error =>
+      Object.assign(new Error('skill package changed'), { code: PACKAGE_CHANGED })
+    const latest = await api.chat.listSkillTrust(skill.name)
+    if (latest.currentPackageHash !== item.packageHash) throw packageChanged()
+    // 取消之后又授权过的话，以新的授权范围为准。
+    const regranted = latest.trusts.some(
+      (other) => other.state === 'trusted' && other.entrypoint === item.entrypoint
+    )
+    if (regranted) return
+    const restored = await api.chat.grantSkillTrust(skill.name, item.entrypoint, item.policy)
+    if (restored.packageHash !== item.packageHash) {
+      await api.chat.revokeSkillTrust(skill.name, restored.id)
+      throw packageChanged()
+    }
   }
-  async function download(format: 'skill' | 'plugin'): Promise<void> {
-    const response = await fetch(`${resolveApiBaseUrl()}/agent/skills/${encodeURIComponent(skill.name)}/export?format=${format}`, { credentials: 'include' })
-    if (!response.ok) throw new Error(await response.text())
-    const url = URL.createObjectURL(await response.blob())
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `${skill.name}-${format}.zip`
-    anchor.click()
-    URL.revokeObjectURL(url)
+
+  function revoke(item: SkillTrustRule): void {
+    void run(item.id, t('settings.skills.revokeFailed', { name: skill.title }), async () => {
+      await api.chat.revokeSkillTrust(skill.name, item.id)
+      const title = t('settings.skills.trustRevoked', { name: skill.title })
+      if (item.state === 'trusted' && item.packageHash === trust?.currentPackageHash) {
+        offerUndo({
+          title,
+          undo: () => restoreTrust(item),
+          onUndone: () => void refreshTrust(),
+          onUndoError: (error) => {
+            toastFailure({
+              title: t('settings.skills.trustRestoreFailed', { name: skill.title }),
+              error,
+              t,
+              detail:
+                asWriteError(error).code === PACKAGE_CHANGED
+                  ? t('settings.skills.trustRestoreStale')
+                  : undefined
+            })
+            void refreshTrust()
+          }
+        })
+      } else {
+        toastSuccess(title)
+      }
+      await refreshTrust()
+    })
   }
-  return <div className="space-y-2 border-t border-ink-border-soft px-4 py-3 text-meta">
-    {pluginsEnabled === true && skill.installDir ? <div className="flex gap-2">
-      <button type="button" className="rounded-md border border-ink-border px-2 py-1" onClick={() => void download('skill')}>{t('settings.skills.exportSkill')}</button>
-      <button type="button" className="rounded-md border border-ink-border px-2 py-1" onClick={() => void download('plugin')}>{t('settings.skills.exportPlugin')}</button>
-    </div> : null}
-    <div>{t('settings.skills.currentHash')}: <code>{trust?.currentPackageHash?.slice(0, 12) ?? '—'}</code></div>
-    <select value={entrypoint} onChange={(event) => setSelected(event.target.value)} className="w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1">
-      {(candidates?.files ?? []).map((file) => {
-        const value = `${candidates?.dir}/${file}`
-        return <option key={value} value={value}>{file}</option>
-      })}
-    </select>
-    <div className="grid gap-2 sm:grid-cols-2">
-      <label>{t('settings.skills.argvPattern')}<textarea value={argvPattern} onChange={(event) => setArgvPattern(event.target.value)} className="mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1" /></label>
-      <label>{t('settings.skills.cwdScope')}<input value={cwdScope || candidates?.dir || ''} onChange={(event) => setCwdScope(event.target.value)} className="mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1" /></label>
-      <label>{t('settings.skills.readScopes')}<input value={readScopes} onChange={(event) => setReadScopes(event.target.value)} className="mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1" /></label>
-      <label>{t('settings.skills.writeScopes')}<input value={writeScopes} onChange={(event) => setWriteScopes(event.target.value)} className="mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1" /></label>
-      <label>{t('settings.skills.networkMode')}<select value={networkMode} onChange={(event) => setNetworkMode(event.target.value as 'off' | 'gated')} className="mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1"><option value="off">off</option><option value="gated">gated</option></select></label>
-      <label>{t('settings.skills.secretNames')}<input value={secretNames} onChange={(event) => setSecretNames(event.target.value)} className="mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1" /></label>
+
+  function download(format: 'skill' | 'plugin'): void {
+    void run(format, t('settings.skills.exportFailed', { name: skill.title }), async () => {
+      await exportSkillPackage(skill.name, format)
+      toastSuccess(t('settings.skills.exported', { name: skill.title }))
+    })
+  }
+
+  const spinner = (action: string): React.ReactNode =>
+    busy === action ? <Loader2 className="size-3.5 animate-spin" /> : null
+
+  return (
+    <div className="space-y-2 border-t border-ink-border-soft px-4 py-3 text-aux">
+      {pluginsEnabled === true && skill.installDir ? (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy !== null}
+            onClick={() => download('skill')}
+          >
+            {spinner('skill')}
+            {t('settings.skills.exportSkill')}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy !== null}
+            onClick={() => download('plugin')}
+          >
+            {spinner('plugin')}
+            {t('settings.skills.exportPlugin')}
+          </Button>
+        </div>
+      ) : null}
+      <div>
+        {t('settings.skills.currentHash')}:{' '}
+        <PackageHash hash={trust?.currentPackageHash ?? null} />
+      </div>
+      <Select value={entrypoint} onValueChange={setSelected} disabled={!candidates?.files.length}>
+        <SelectTrigger aria-label={t('settings.skills.entrypoint')}>
+          <SelectValue placeholder={t('settings.skills.noEntrypoint')} />
+        </SelectTrigger>
+        <SelectContent>
+          {(candidates?.files ?? []).map((file) => {
+            const value = `${candidates?.dir}/${file}`
+            return (
+              <SelectItem key={value} value={value}>
+                {file}
+              </SelectItem>
+            )
+          })}
+        </SelectContent>
+      </Select>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label>
+          {t('settings.skills.argvPattern')}
+          <textarea
+            value={argvPattern}
+            onChange={(event) => setArgvPattern(event.target.value)}
+            className={TRUST_FIELD_CLASS}
+          />
+        </label>
+        <label>
+          {t('settings.skills.cwdScope')}
+          <input
+            value={cwdScope || candidates?.dir || ''}
+            onChange={(event) => setCwdScope(event.target.value)}
+            className={TRUST_FIELD_CLASS}
+          />
+        </label>
+        <label>
+          {t('settings.skills.readScopes')}
+          <input
+            value={readScopes}
+            onChange={(event) => setReadScopes(event.target.value)}
+            className={TRUST_FIELD_CLASS}
+          />
+        </label>
+        <label>
+          {t('settings.skills.writeScopes')}
+          <input
+            value={writeScopes}
+            onChange={(event) => setWriteScopes(event.target.value)}
+            className={TRUST_FIELD_CLASS}
+          />
+        </label>
+        <div>
+          <span id={networkLabelId}>{t('settings.skills.networkMode')}</span>
+          <Select
+            value={networkMode}
+            onValueChange={(value) => setNetworkMode(value as 'off' | 'gated')}
+          >
+            <SelectTrigger aria-labelledby={networkLabelId} className="mt-1">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="off">{t('settings.skills.networkModeOff')}</SelectItem>
+              <SelectItem value="gated">{t('settings.skills.networkModeGated')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <label>
+          {t('settings.skills.secretNames')}
+          <input
+            value={secretNames}
+            onChange={(event) => setSecretNames(event.target.value)}
+            className={TRUST_FIELD_CLASS}
+          />
+        </label>
+      </div>
+      <p className="text-ink-fg-3">{t('settings.skills.trustScopeNote')}</p>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!entrypoint || busy !== null}
+        onClick={grant}
+      >
+        {spinner('grant')}
+        {t('settings.skills.trustVersion')}
+      </Button>
+      {trustQuery.isError ? (
+        <div className="flex items-center justify-between gap-2 text-fail">
+          <span>{t('settings.skills.trustLoadError')}</span>
+          <Button size="sm" variant="outline" onClick={() => void trustQuery.refetch()}>
+            {t('common.reload')}
+          </Button>
+        </div>
+      ) : null}
+      {(trust?.trusts ?? []).map((item) => (
+        <div
+          key={item.id}
+          className="flex items-center justify-between gap-2 rounded-md bg-ink-2 p-2"
+        >
+          <span className="min-w-0 break-all">
+            {t(TRUST_STATE_KEYS[item.state])} · <PackageHash hash={item.packageHash} /> ·{' '}
+            <span className="font-mono">{item.entrypoint}</span>
+          </span>
+          {item.revokedAt == null ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy !== null}
+              onClick={() => revoke(item)}
+            >
+              {spinner(item.id)}
+              {t('settings.skills.revokeTrust')}
+            </Button>
+          ) : null}
+        </div>
+      ))}
     </div>
-    <button type="button" disabled={!entrypoint} onClick={() => void grant()} className="rounded-md border border-ink-border px-3 py-1 disabled:opacity-50">{t('settings.skills.trustVersion')}</button>
-    {(trust?.trusts ?? []).map((item) => <div key={item.id} className="flex items-center justify-between gap-2 rounded-md bg-ink-2 p-2">
-      <span>{item.state} · {item.packageHash.slice(0, 12)} · {item.entrypoint}</span>
-      {item.revokedAt == null ? <button type="button" onClick={() => void revoke(item.id)}>{t('settings.skills.revokeTrust')}</button> : null}
-    </div>)}
-  </div>
+  )
+}
+
+/** 包哈希只露前 12 位，完整值在提示里。 */
+function PackageHash({ hash }: { hash: string | null }): React.ReactElement {
+  if (!hash) return <code>—</code>
+  return (
+    <HoverTip text={hash} portal className="inline-flex">
+      <code>{hash.slice(0, 12)}</code>
+    </HoverTip>
+  )
 }
 
 /** task 07-22 — per-skill clarification note (null for skills without one):
@@ -230,7 +490,7 @@ export function SkillsSection(): React.ReactElement {
   const qc = useQueryClient()
   const extraNoteFor = useSkillExtraNote()
 
-  const { data: skills, isLoading } = useQuery<SkillSummary[]>({
+  const { data: skills, isLoading, refetch } = useQuery<SkillSummary[]>({
     queryKey: qk.skills(),
     queryFn: () => api.chat.listSkills()
     // graceful: listSkills() degrades to [] when the backend is unreachable
@@ -277,8 +537,15 @@ export function SkillsSection(): React.ReactElement {
         </div>
       )
     }
+    // 内置技能总会在列表里，拿到空列表只可能是没加载出来。
     if (!skills || skills.length === 0) {
-      return <div className="px-4 py-3.5 text-aux text-ink-fg-3">{t('settings.skills.empty')}</div>
+      return (
+        <QueryErrorState
+          title={t('settings.skills.loadError')}
+          retryLabel={t('common.reload')}
+          onRetry={() => void refetch()}
+        />
+      )
     }
     return skills.map((skill) => {
       const ConfigPanel = CONFIG_PANELS[skill.name]
@@ -291,7 +558,7 @@ export function SkillsSection(): React.ReactElement {
             <Switch
               checked={skill.enabled}
               onCheckedChange={(next) => toggle.mutate({ skill, next })}
-              aria-label={t('settings.skills.enabled')}
+              aria-label={t('settings.skills.toggleAria', { name: skill.title })}
             />
           </Row>
         )
@@ -320,7 +587,7 @@ export function SkillsSection(): React.ReactElement {
               <Switch
                 checked={skill.enabled}
                 onCheckedChange={(next) => toggle.mutate({ skill, next })}
-                aria-label={t('settings.skills.enabled')}
+                aria-label={t('settings.skills.toggleAria', { name: skill.title })}
               />
             </div>
           </div>

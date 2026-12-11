@@ -11,6 +11,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   DndContext,
   KeyboardSensor,
@@ -30,6 +31,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronRight, GripVertical, Loader2, Plus, RefreshCw } from 'lucide-react'
 
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { Button } from '@shared/components/ui/button'
 import {
@@ -38,6 +40,7 @@ import {
   DialogDescription,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import {
   LLM_PROVIDER_HIDE_SCOPE,
@@ -54,7 +57,8 @@ import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
 import { useModelCatalogStatus } from '@shared/modelCatalog/useModelCatalog'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 
 import {
   AI_TAB_ANCHOR_IDS,
@@ -63,8 +67,9 @@ import {
   scrollToAnchorWhenReady
 } from '../aiTabAnchors'
 import { Section } from '../parts/Section'
-import { AddProviderDialog } from './AddProviderDialog'
+import { AddProviderDialog, type CreatedProviderOutcome } from './AddProviderDialog'
 import { ProviderDetailPane } from './ProviderDetailPane'
+import { providerErrorText } from './providerErrorText'
 import { useProviderActions, useProviderUsage } from './useProviderActions'
 
 function isWebBuild(): boolean {
@@ -89,6 +94,41 @@ function inOrderOf(
   )
 }
 
+/** 状态点和它旁边的说明。绿色只表示最近一次测试连接成功，存了 Key 不算。 */
+function providerStatus(
+  provider: LlmProviderSummary,
+  t: TFunction,
+  locale: string
+): { dot: string; label: string } {
+  if (!provider.enabled)
+    return { dot: 'bg-ink-fg-3/50', label: t('settings.providers.disabledBadge') }
+  if (!provider.hasKey && !isLocalNoKeyProvider(provider.id))
+    return { dot: 'bg-warn', label: t('settings.providers.keyMissingBadge') }
+  const last = provider.lastTest
+  if (!last)
+    return {
+      dot: 'border border-ink-fg-3',
+      label: t(
+        provider.hasKey ? 'settings.providers.status.untested' : 'settings.providers.status.untestedNoKey'
+      )
+    }
+  const time = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(last.testedAt)
+  return last.ok
+    ? { dot: 'bg-ok', label: t('settings.providers.status.lastOk', { time }) }
+    : {
+        dot: 'bg-fail',
+        label: t('settings.providers.status.lastFailed', {
+          time,
+          reason: providerErrorText(last.error, t).message
+        })
+      }
+}
+
 function SortableProviderRow({
   provider,
   usedBy,
@@ -103,7 +143,7 @@ function SortableProviderRow({
   onOpen: () => void
   onToggleEnabled: (enabled: boolean) => void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: provider.id,
     disabled: readOnly
@@ -113,18 +153,10 @@ function SortableProviderRow({
     transition
   }
 
-  const isLocalNoKey = isLocalNoKeyProvider(provider.id)
-  const keyHealthy = provider.hasKey || isLocalNoKey
   const enabledCount = provider.enabledModelCount ?? 0
   const totalCount = provider.totalModelCount ?? 0
 
-  const statusLabel = !provider.enabled
-    ? t('settings.providers.disabledBadge')
-    : isLocalNoKey && !provider.hasKey
-      ? t('settings.providers.localNoKeyBadge')
-      : provider.hasKey
-        ? t('settings.providers.keyConfiguredBadge')
-        : t('settings.providers.keyMissingBadge')
+  const status = providerStatus(provider, t, i18n.language)
 
   return (
     <div
@@ -179,16 +211,18 @@ function SortableProviderRow({
                 {t('settings.providers.defaultBadge')}
               </span>
             )}
+            {provider.privacyMaskEnabled && (
+              <span className="shrink-0 whitespace-nowrap rounded bg-ok/12 px-1.5 py-0.5 text-aux leading-none text-ok">
+                {t('settings.providers.privacyMaskBadge')}
+              </span>
+            )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
             <span
               aria-hidden="true"
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                !provider.enabled ? 'bg-ink-fg-3/50' : keyHealthy ? 'bg-ok' : 'bg-warn'
-              )}
+              className={cn('size-1.5 shrink-0 rounded-full', status.dot)}
             />
-            <span className="text-aux text-ink-fg-3">{statusLabel}</span>
+            <span className="text-aux text-ink-fg-3">{status.label}</span>
             {totalCount > 0 && (
               <span className="font-mono text-meta tabular-nums text-ink-fg-3">
                 {`${enabledCount}/${totalCount}`}
@@ -230,12 +264,16 @@ function SortableProviderRow({
 }
 
 export function ModelServicesSection(): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const isWeb = isWebBuild()
-  const { providers: loaded, isLoading, isError } = useLlmProviders(true)
+  const { providers: loaded, isLoading, isError, error, refetch } = useLlmProviders(true)
   const catalog = useModelCatalogStatus()
 
   const [editingProviderId, setEditingProviderId] = React.useState<string | null>(null)
+  const [created, setCreated] = React.useState<{
+    id: string
+    outcome: CreatedProviderOutcome
+  } | null>(null)
   const [addOpen, setAddOpen] = React.useState(false)
   // 松手那一刻的顺序。缓存要晚一拍才通知到这里，不先按它排，行会弹回原位再跳过去；`loaded`
   // 一变（乐观值到了，或保存失败退回来了）就不再用它。
@@ -326,22 +364,45 @@ export function ModelServicesSection(): React.ReactElement {
   }
 
   async function handleCatalogRefresh(): Promise<void> {
-    const ok = await catalog.forceRefresh()
-    if (ok) {
-      toastSuccess(t('settings.providers.catalogUpdated'))
-    } else if (catalog.lastError) {
-      toastError(t('settings.providers.catalogSyncFailed'), catalog.lastError)
+    const result = await catalog.forceRefresh()
+    if (result.status === 'failed') {
+      toastFailure({
+        title: t('settings.providers.catalogSyncFailed'),
+        error: result.error,
+        t,
+        detail: t('settings.providers.catalogSyncFailedDetail')
+      })
     } else {
-      toastSuccess(t('settings.providers.catalogUpToDate'))
+      toastSuccess(
+        t(
+          result.status === 'updated'
+            ? 'settings.providers.catalogUpdated'
+            : 'settings.providers.catalogUpToDate'
+        )
+      )
     }
+  }
+
+  // 目录的生成日期是不带时区的「年-月-日」，按 UTC 显示才不会差一天。
+  const catalogDate = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeZone: 'UTC'
+  }).format(new Date(catalog.generatedAt))
+
+  function openProvider(id: string | null): void {
+    setCreated(null)
+    setEditingProviderId(id)
   }
 
   let content: React.ReactNode
   if (isError) {
     content = (
-      <div className="px-4 py-3.5 text-aux text-ink-fg-3">
-        {t('settings.providers.loadError')}
-      </div>
+      <QueryErrorState
+        title={t('settings.providers.loadError')}
+        error={error}
+        retryLabel={t('common.reload')}
+        onRetry={refetch}
+      />
     )
   } else if (isLoading) {
     content = (
@@ -372,7 +433,7 @@ export function ModelServicesSection(): React.ReactElement {
                 provider={p}
                 usedBy={usageOf(p.id)}
                 readOnly={isWeb}
-                onOpen={() => setEditingProviderId(p.id)}
+                onOpen={() => openProvider(p.id)}
                 onToggleEnabled={(v) => actions.toggle(p, 'enabled', v)}
               />
             ))}
@@ -388,20 +449,24 @@ export function ModelServicesSection(): React.ReactElement {
       helper={t('settings.providers.helper')}
       meta={
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={catalog.refreshing}
-            onClick={() => void handleCatalogRefresh()}
-            title={t('settings.providers.catalogRefresh')}
-            className="inline-flex items-center gap-1 text-aux text-ink-fg-3 transition-colors hover:text-ink-fg disabled:opacity-50"
-          >
-            {catalog.refreshing ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3.5" />
-            )}
-            <span className="font-mono text-meta">{catalog.generatedAt}</span>
-          </button>
+          <HoverTip text={t('settings.providers.catalogTip')} side="bottom" portal>
+            <button
+              type="button"
+              disabled={catalog.refreshing}
+              onClick={() => void handleCatalogRefresh()}
+              aria-label={`${t('settings.providers.catalogRefresh')} · ${t('settings.providers.catalogStatus', { date: catalogDate })}`}
+              className="inline-flex items-center gap-1 font-sans text-aux text-ink-fg-3 transition-colors hover:text-ink-fg disabled:opacity-50"
+            >
+              {catalog.refreshing ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="size-3.5" />
+              )}
+              {catalog.refreshing
+                ? t('settings.providers.catalogRefreshing')
+                : t('settings.providers.catalogStatus', { date: catalogDate })}
+            </button>
+          </HoverTip>
           {!isWeb && (
             <button
               type="button"
@@ -420,7 +485,7 @@ export function ModelServicesSection(): React.ReactElement {
       <Dialog
         open={editingProvider !== null}
         onOpenChange={(open) => {
-          if (!open) setEditingProviderId(null)
+          if (!open) openProvider(null)
         }}
       >
         <DialogContent
@@ -440,10 +505,11 @@ export function ModelServicesSection(): React.ReactElement {
               readOnly={isWeb}
               actions={actions}
               usedBy={usageOf(editingProvider.id)}
-              onClose={() => setEditingProviderId(null)}
+              created={created?.id === editingProvider.id ? created.outcome : null}
+              onClose={() => openProvider(null)}
               onOpenPrivacyRules={() => {
                 openPrivacyRulesRef.current = true
-                setEditingProviderId(null)
+                openProvider(null)
               }}
             />
           )}
@@ -455,7 +521,10 @@ export function ModelServicesSection(): React.ReactElement {
           open={addOpen}
           onOpenChange={setAddOpen}
           existingIds={providers.map((p) => p.id)}
-          onCreated={(createdId) => setEditingProviderId(createdId)}
+          onCreated={(id, outcome) => {
+            setCreated({ id, outcome })
+            setEditingProviderId(id)
+          }}
         />
       )}
     </Section>

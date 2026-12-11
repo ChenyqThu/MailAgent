@@ -102,7 +102,7 @@ export function useLlmUsage(
   data: LlmUsageData | null
   isLoading: boolean
   isFetching: boolean
-  isError: boolean
+  error: unknown
   refetch: () => Promise<unknown>
 } {
   const q = useQuery({
@@ -116,7 +116,7 @@ export function useLlmUsage(
     data: q.data && typeof q.data.summary === 'object' ? q.data : null,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
-    isError: q.isError,
+    error: q.error,
     refetch: (): Promise<unknown> => q.refetch()
   }
 }

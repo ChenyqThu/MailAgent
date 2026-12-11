@@ -7,6 +7,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import type { SkillDraftSummary } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useToastStore } from '@shared/state/toast'
 import { AI_TAB_ANCHOR_IDS, scrollToAnchorWhenReady } from '../aiTabAnchors'
@@ -29,11 +30,11 @@ export function SkillDraftsSection(): React.ReactElement | null {
   > | null>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
   const { data: flag } = useQuery({
-    queryKey: ['chat-config', 'skillCreatorEnabled'],
+    queryKey: qk.chat.config('skillCreatorEnabled'),
     queryFn: fetchSkillCreatorEnabled
   })
   const { data: pluginsEnabled } = useQuery({
-    queryKey: ['chat-config', 'agentPluginsEnabled'],
+    queryKey: qk.chat.config('agentPluginsEnabled'),
     queryFn: fetchAgentPluginsEnabled
   })
   const hidden = useDeferredHidden(SKILL_DRAFT_HIDE_SCOPE)

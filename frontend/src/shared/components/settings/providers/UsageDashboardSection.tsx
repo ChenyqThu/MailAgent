@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Activity, RefreshCw, Trash2 } from 'lucide-react'
 
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import {
   clearLlmProbeLogs,
@@ -20,9 +21,9 @@ import {
   type LlmUsageRange
 } from '@shared/hooks/useLlmUsage'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { lookupModelMeta } from '@shared/modelCatalog/lookup'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { Section } from '../parts/Section'
 
@@ -205,7 +206,7 @@ export function UsageDashboardSection({
   const [probeFilter, setProbeFilter] = React.useState<'all' | 'errors'>('all')
   const [clearing, setClearing] = React.useState(false)
 
-  const { data, isLoading, isFetching, isError, refetch } = useLlmUsage(range, true)
+  const { data, isLoading, isFetching, error, refetch } = useLlmUsage(range, true)
 
   const summary = data?.summary
   const series = React.useMemo(() => data?.series ?? [], [data?.series])
@@ -223,8 +224,8 @@ export function UsageDashboardSection({
       await clearLlmProbeLogs()
       await qc.invalidateQueries({ queryKey: ['llm', 'providers', 'usage'] })
       toastSuccess(t('settings.usageDashboard.probelog.cleared'))
-    } catch (err) {
-      toastError(t('settings.usageDashboard.probelog.clearFail'), errorMessage(err))
+    } catch (error) {
+      toastFailure({ title: t('settings.usageDashboard.probelog.clearFail'), error, t })
     } finally {
       setClearing(false)
     }
@@ -282,10 +283,13 @@ export function UsageDashboardSection({
         </div>
       )}
 
-      {isError && !summary && (
-        <div className="py-4 text-aux text-fail">
-          {t('settings.usageDashboard.loadError')}
-        </div>
+      {error != null && !summary && (
+        <QueryErrorState
+          title={t('settings.usageDashboard.loadError')}
+          error={error}
+          retryLabel={t('common.reload')}
+          onRetry={() => void refetch()}
+        />
       )}
 
       {summary && (

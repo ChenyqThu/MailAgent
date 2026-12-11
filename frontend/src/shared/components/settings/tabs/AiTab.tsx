@@ -28,7 +28,6 @@ import {
 import { useChatCompactFlags } from '@shared/hooks/useChatCompactEnabled'
 import { ModelSelect } from '@shared/components/providers/ModelSelect'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
@@ -43,7 +42,7 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import {
   readAutoTitleSettings,
   writeAutoTitleMode,
@@ -106,10 +105,10 @@ export function AiTab(): React.ReactElement {
       .then((mode) => {
         if (!cancelled) setAutoCompactMode(mode)
       })
-      .catch((err) => {
+      .catch((error) => {
         if (!cancelled) {
           setAutoCompactMode(null)
-          toastError(t('settings.ai.autoCompact.title'), errorMessage(err))
+          toastFailure({ title: t('settings.ai.autoCompact.loadFailed'), error, t })
         }
       })
     return () => {
@@ -123,9 +122,13 @@ export function AiTab(): React.ReactElement {
     try {
       const mode = await api.chat.setAutoCompact(enabled ? 'on' : 'off')
       setAutoCompactMode(mode)
-    } catch (err) {
+    } catch (error) {
       setAutoCompactMode(previous)
-      toastError(t('settings.ai.autoCompact.title'), errorMessage(err))
+      toastFailure({
+        title: t('settings.toggleFailed', { name: t('settings.ai.autoCompact.title') }),
+        error,
+        t
+      })
     } finally {
       setAutoCompactSaving(false)
     }
@@ -301,10 +304,15 @@ export function AiTab(): React.ReactElement {
       if (r.ok) {
         toastSuccess(t('settings.ai.testGateway.ok'), r.detail)
       } else {
-        toastError(t('settings.ai.testGateway.fail'), `${r.code ?? ''} ${r.detail ?? ''}`.trim())
+        toastFailure({
+          title: t('settings.ai.testGateway.fail'),
+          error: { code: r.code, message: r.detail },
+          t,
+          detail: t('settings.ai.testGateway.failHint')
+        })
       }
-    } catch (err) {
-      toastError(t('settings.ai.testGateway.fail'), errorMessage(err))
+    } catch (error) {
+      toastFailure({ title: t('settings.ai.testGateway.fail'), error, t })
     } finally {
       setTesting(false)
     }
@@ -383,7 +391,8 @@ export function AiTab(): React.ReactElement {
           </div>
 
           <div id={AI_TAB_ANCHOR_IDS.privacyMask} className={AI_TAB_ANCHOR_SCROLL_MT}>
-            <PrivacyMaskSection />
+            {/* 脱敏按服务商开启；走旧网关配置时发送不经过它，不显示以免误以为在保护。 */}
+            {providerRegistryEnabled && <PrivacyMaskSection />}
           </div>
 
           <div id={AI_TAB_ANCHOR_IDS.usage} className={AI_TAB_ANCHOR_SCROLL_MT}>

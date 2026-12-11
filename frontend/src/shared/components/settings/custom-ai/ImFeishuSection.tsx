@@ -37,16 +37,21 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, MessageCircle } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { request } from '@shared/api/http_client'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
 
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
+import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { resolveApiBaseUrl } from './shared'
 
 // query key：本区是叶子消费方（没有第二处需要 invalidate 它），故不进 `qk` 工厂 ——
@@ -117,17 +122,8 @@ interface ImApprovals {
   items: ImApproval[]
 }
 
-async function apiGet<T>(path: string): Promise<T> {
-  const resp = await fetch(`${resolveApiBaseUrl()}${path}`, { credentials: 'include' })
-  const body = (await resp.json().catch(() => null)) as {
-    data?: T
-    error?: { message?: string; code?: string }
-  } | null
-  if (!resp.ok) {
-    throw new Error(body?.error?.message || `HTTP ${resp.status}`)
-  }
-  if (!body || body.data == null) throw new Error('empty response')
-  return body.data
+function apiGet<T>(path: string): Promise<T> {
+  return request<T>(resolveApiBaseUrl(), 'GET', path)
 }
 
 /** `POST /api/im/credential` 的响应。🔴 **没有** secret 字段，也不该有 —— 设置页需要知道
@@ -146,34 +142,14 @@ interface ImCredentialResult {
   restart_required: boolean
 }
 
-async function postCredential(appId: string, appSecret: string): Promise<ImCredentialResult> {
-  const resp = await fetch(`${resolveApiBaseUrl()}/im/credential`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ app_id: appId, app_secret: appSecret })
+function postCredential(appId: string, appSecret: string): Promise<ImCredentialResult> {
+  return request(resolveApiBaseUrl(), 'POST', '/im/credential', {
+    body: { app_id: appId, app_secret: appSecret }
   })
-  const body = (await resp.json().catch(() => null)) as {
-    data?: ImCredentialResult
-    error?: { message?: string }
-  } | null
-  if (!resp.ok || !body?.data) throw new Error(body?.error?.message || `HTTP ${resp.status}`)
-  return body.data
 }
 
-async function postPair(rebind: boolean): Promise<{ code: string; expires_at: number }> {
-  const resp = await fetch(`${resolveApiBaseUrl()}/im/pair`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rebind })
-  })
-  const body = (await resp.json().catch(() => null)) as {
-    data?: { code: string; expires_at: number }
-    error?: { message?: string }
-  } | null
-  if (!resp.ok || !body?.data) throw new Error(body?.error?.message || `HTTP ${resp.status}`)
-  return body.data
+function postPair(rebind: boolean): Promise<{ code: string; expires_at: number }> {
+  return request(resolveApiBaseUrl(), 'POST', '/im/pair', { body: { rebind } })
 }
 
 // ── 连接状态徽标 ─────────────────────────────────────────────────────────────
@@ -233,6 +209,32 @@ function formatIso(iso: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleString()
 }
 
+function ReadFailure({
+  title,
+  error,
+  onRetry
+}: {
+  title: string
+  error: unknown
+  onRetry: () => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const { message, details } = describeError(error, t)
+  return (
+    <div className="flex flex-col items-start gap-1 text-aux text-ink-fg-2">
+      <span>
+        {title} {message}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          {t('common.reload')}
+        </Button>
+        <CopyDetailsButton details={details} />
+      </div>
+    </div>
+  )
+}
+
 // ── 绑定码卡（含到期倒计时）──────────────────────────────────────────────────
 
 function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): React.ReactElement {
@@ -284,6 +286,7 @@ export function ImFeishuSection(): React.ReactElement {
     expiresAt: number
     /** 换绑码要换掉的账号；首次绑定时为空。 */
     replaces: string
+    replacesBoundAt: string
   } | null>(null)
   const [webSubmitting, setWebSubmitting] = React.useState(false)
   const [appIdDraft, setAppIdDraft] = React.useState('')
@@ -297,8 +300,11 @@ export function ImFeishuSection(): React.ReactElement {
     queryKey: QK_IM_STATUS,
     queryFn: () => apiGet<ImStatus>('/im/status'),
     staleTime: 10_000,
-    // 兑换发生在飞书那头，这边收不到通知：有码在等时轮询，不然换绑成功了还显示旧账号。
-    refetchInterval: (query) => (query.state.data?.pair_code_pending ? 5_000 : false),
+    // 兑换发生在飞书那头，这边收不到通知：有码在等时轮询，用掉或过期就停。
+    refetchInterval: (query) =>
+      query.state.data?.pair_code_pending || (issued && issued.expiresAt * 1000 > Date.now())
+        ? 5_000
+        : false,
     retry: false
   })
 
@@ -319,17 +325,18 @@ export function ImFeishuSection(): React.ReactElement {
   async function handleToggleWeb(next: boolean): Promise<void> {
     setWebSubmitting(true)
     try {
-      const result = await applyEnvPatch({ MAILAGENT_IM_WEB_ENABLED: next ? 'true' : 'false' })
-      if (result.ok) {
-        // restart-required：gateway 启动时 envBool 读一次（main-env-only，无 vite define）。
-        if (result.changedKeys.length > 0) markRestartRequired(result.changedKeys)
-        toastSuccess(t('settings.imFeishu.web.title'))
-      } else {
-        toastError(
-          t('settings.imFeishu.web.title'),
-          `${result.error.code}: ${result.error.message}`
-        )
-      }
+      // restart-required：gateway 启动时 envBool 读一次（main-env-only，无 vite define）。
+      settleEnvWrite(
+        await applyEnvPatch({ MAILAGENT_IM_WEB_ENABLED: next ? 'true' : 'false' })
+      )
+      toastSuccess(t('settings.imFeishu.web.title'))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.toggleFailed', { name: t('settings.imFeishu.web.title') }),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     } finally {
       setWebSubmitting(false)
     }
@@ -355,8 +362,17 @@ export function ImFeishuSection(): React.ReactElement {
           ? t('settings.imFeishu.credential.unbound')
           : t('settings.imFeishu.credential.restartHint')
       )
-    } catch (err) {
-      toastError(t('settings.imFeishu.credential.failed'), errorMessage(err))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.imFeishu.credential.failed'),
+        error,
+        t,
+        // 两个框都非空才能提交，被拒只会是粘贴时带进了别的字符。
+        detail:
+          asWriteError(error).code === 'E_INVALID_ARG'
+            ? t('settings.imFeishu.credential.invalidValue')
+            : undefined
+      })
     } finally {
       setSavingCredential(false)
     }
@@ -366,10 +382,15 @@ export function ImFeishuSection(): React.ReactElement {
     setPairing(true)
     try {
       const data = await postPair(boundOpenId !== '')
-      setIssued({ code: data.code, expiresAt: data.expires_at, replaces: boundOpenId })
+      setIssued({
+        code: data.code,
+        expiresAt: data.expires_at,
+        replaces: boundOpenId,
+        replacesBoundAt: s?.bound_at ?? ''
+      })
       await qc.invalidateQueries({ queryKey: QK_IM_STATUS })
-    } catch (err) {
-      toastError(t('settings.imFeishu.pair.failed'), errorMessage(err))
+    } catch (error) {
+      toastFailure({ title: t('settings.imFeishu.bind.failed'), error, t })
     } finally {
       setPairing(false)
     }
@@ -389,7 +410,7 @@ export function ImFeishuSection(): React.ReactElement {
   // 还会踩到「打错一个字符 = 被当成换了另一个应用 → 连坐解绑」。
   // 用 React 官方的「渲染期调整 state」写法而不是 effect（effect 版多一次提交，且被
   // react-hooks/set-state-in-effect 判为反模式）。判据是**已落库的 app_id 变没变**，所以
-  // 每 10s 一次的状态轮询不会把用户正在输入的内容冲掉；真变了（比如刚保存成功）才同步。
+  // 等绑定码时的状态轮询不会把用户正在输入的内容冲掉；真变了（比如刚保存成功）才同步。
   const storedAppId = s?.bot_app_id ?? ''
   if (storedAppId !== appIdSyncedFrom) {
     setAppIdSyncedFrom(storedAppId)
@@ -397,7 +418,20 @@ export function ImFeishuSection(): React.ReactElement {
   }
 
   // 绑定一变，手上这个码就不作数了（多半是已经兑换掉）。
-  const waitingCode = issued && s?.bound_open_id === issued.replaces ? issued : null
+  // 同一个账号重新绑定时 open_id 不变，只有 bound_at 会变。
+  const codeUsed =
+    issued !== null &&
+    s !== undefined &&
+    (s.bound_open_id !== issued.replaces || s.bound_at !== issued.replacesBoundAt)
+  const waitingCode = codeUsed ? null : issued
+  const isBound = Boolean(s?.bound_open_id)
+  React.useEffect(() => {
+    if (!codeUsed) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 兑换发生在飞书那头，只能从轮询结果得知
+    setIssued(null)
+    // 变成空 = 换了应用被解绑，不是绑定成功。
+    if (isBound) toastSuccess(t('settings.imFeishu.bind.bound'))
+  }, [codeUsed, isBound, t])
 
   const nextAppId = appIdDraft.trim()
   const changesApp =
@@ -409,9 +443,11 @@ export function ImFeishuSection(): React.ReactElement {
   const connectionBody: React.ReactNode = (() => {
     if (status.isError) {
       return (
-        <div className="text-meta text-ink-fg-3">
-          {t('settings.imFeishu.loadError', { message: errorMessage(status.error) })}
-        </div>
+        <ReadFailure
+          title={t('settings.imFeishu.loadError')}
+          error={status.error}
+          onRetry={() => void status.refetch()}
+        />
       )
     }
     if (!s) {
@@ -497,9 +533,11 @@ export function ImFeishuSection(): React.ReactElement {
   const approvalsBody: React.ReactNode = (() => {
     if (approvals.isError) {
       return (
-        <div className="text-meta text-ink-fg-3">
-          {t('settings.imFeishu.approvals.loadError', { message: errorMessage(approvals.error) })}
-        </div>
+        <ReadFailure
+          title={t('settings.imFeishu.approvals.loadError')}
+          error={approvals.error}
+          onRetry={() => void approvals.refetch()}
+        />
       )
     }
     if (!approvals.data) {
@@ -513,8 +551,11 @@ export function ImFeishuSection(): React.ReactElement {
     if (!approvals.data.available) {
       // 🔴 「读不到」≠「零条」。分开说，别把不可达渲染成「没批过任何操作」。
       return (
-        <div className="text-meta text-ink-fg-3">
-          {t('settings.imFeishu.approvals.unavailable')}
+        <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-3">
+          <span>{t('settings.imFeishu.approvals.unavailable')}</span>
+          <Button size="sm" variant="outline" onClick={() => void approvals.refetch()}>
+            {t('common.reload')}
+          </Button>
         </div>
       )
     }

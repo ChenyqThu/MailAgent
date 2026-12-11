@@ -45,13 +45,17 @@ import {
 
 import { useOpennessFlags, useCustomAgentsEnabled } from '@shared/components/agents/hooks'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { cn } from '@shared/lib/cn'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
 
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
+import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { fetchSkillInstallEnabled, useEnvFlagIntent } from './shared'
 import { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
@@ -71,48 +75,48 @@ function scrollToSection(id: string): void {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-/** 锁定态卡右侧控件：不可关的 pill + 视觉 on / disabled 的 Switch（无任何 onCheckedChange —
- *  它是「有意锁定」而非「坏掉的开关」，disabled 阻断交互、pill + tooltip 说明由环境变量控制）。 */
-function LockedCapabilityControl(): React.ReactElement {
+type CapabilitySource =
+  | { kind: 'flag'; flagName: string }
+  | { kind: 'always'; note: React.ReactNode }
+
+/** 右侧状态：徽标加一个不可操作的开关。这里没有可切换的能力，徽标的提示说明它归谁管。
+ *  `enabled` 为 undefined = 开关的值没取到，不当成开着。 */
+function CapabilityStateControl({
+  title,
+  source,
+  enabled
+}: {
+  title: string
+  source: CapabilitySource
+  enabled: boolean | undefined
+}): React.ReactElement {
   const { t } = useTranslation()
+  const always = source.kind === 'always'
+  const on = always || enabled === true
+  const state = always ? 'alwaysOn' : on ? 'enabled' : enabled === false ? 'disabled' : 'unknown'
+  const label = t(`settings.systemCapabilities.${state}Badge`)
   return (
     <div className="flex items-center gap-2">
-      <span
-        className="inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2"
-        title={t('settings.systemCapabilities.lockedTip')}
+      <HoverTip
+        text={t(`settings.systemCapabilities.${state}Tip`, {
+          flag: always ? '' : source.flagName
+        })}
+        side="left"
+        portal
       >
-        <Lock className="size-2.5" />
-        {t('settings.systemCapabilities.lockedBadge')}
-      </span>
-      <Switch checked disabled aria-label={t('settings.systemCapabilities.lockedBadge')} />
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro',
+            on ? 'text-ink-fg-2' : 'text-ink-fg-3'
+          )}
+        >
+          {on ? <Lock className="size-2.5" /> : null}
+          {label}
+        </span>
+      </HoverTip>
+      <Switch checked={on} disabled aria-label={`${title} · ${label}`} />
     </div>
   )
-}
-
-/** 禁用态卡右侧控件（task 07-22）：灰 pill「未启用」+ 视觉 off / disabled 的 Switch。用于 env-flag
- *  关闭的能力族 —— 显示禁用态而非隐身。同样无 onCheckedChange（此处不可切换，需改 .env + 重启）。 */
-function DisabledCapabilityControl(): React.ReactElement {
-  const { t } = useTranslation()
-  return (
-    <div className="flex items-center gap-2">
-      <span
-        className="inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-3"
-        title={t('settings.systemCapabilities.disabledTip')}
-      >
-        {t('settings.systemCapabilities.disabledBadge')}
-      </span>
-      <Switch
-        checked={false}
-        disabled
-        aria-label={t('settings.systemCapabilities.disabledBadge')}
-      />
-    </div>
-  )
-}
-
-/** 锁定/禁用态二选一（enabled → 锁定 on；否则 → 禁用 off）。 */
-function CapabilityStateControl({ enabled }: { enabled: boolean }): React.ReactElement {
-  return enabled ? <LockedCapabilityControl /> : <DisabledCapabilityControl />
 }
 
 /** 单行 helper：一句说明 + 控制来源行（env flag code 样式 / 恒可用说明）+ 工具数 pill。 */
@@ -123,7 +127,7 @@ function CapabilityHelper({
 }: {
   desc: React.ReactNode
   /** 控制来源：flag → 「由环境变量控制 <code>FLAG</code>」；always → 恒可用说明文案。 */
-  source: { kind: 'flag'; flagName: string } | { kind: 'always'; note: React.ReactNode }
+  source: CapabilitySource
   toolCount: number
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -178,15 +182,19 @@ export function WebCapabilityRow(): React.ReactElement {
   async function onToggle(next: boolean): Promise<void> {
     setSubmitting(true)
     try {
-      const result = await applyEnvPatch({ MAILAGENT_OPENNESS_WEB_TOOLS: next ? 'true' : 'false' })
-      if (result.ok) {
-        toastSuccess(t('settings.systemCapabilities.web.title'))
-      } else {
-        toastError(
-          t('settings.systemCapabilities.web.title'),
-          `${result.error.code}: ${result.error.message}`
-        )
-      }
+      // hotReload：重启后台对它没用（见上），不登记重启提示。
+      settleEnvWrite(
+        await applyEnvPatch({ MAILAGENT_OPENNESS_WEB_TOOLS: next ? 'true' : 'false' }),
+        { hotReload: true }
+      )
+      toastSuccess(t('settings.systemCapabilities.web.title'))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.toggleFailed', { name: t('settings.systemCapabilities.web.title') }),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
     } finally {
       setSubmitting(false)
     }
@@ -248,10 +256,10 @@ interface CapabilityRow {
   icon: React.ReactNode
   title: string
   desc: string
-  source: { kind: 'flag'; flagName: string } | { kind: 'always'; note: React.ReactNode }
+  source: CapabilitySource
   toolCount: number
-  /** 锁定/禁用态；always 源恒 true。 */
-  enabled: boolean
+  /** undefined = 开关的值没取到；always 源恒 true。 */
+  enabled: boolean | undefined
 }
 
 export function SystemCapabilitiesSection(): React.ReactElement {
@@ -261,6 +269,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   const customAgentsEnabled = useCustomAgentsEnabled()
 
   // /chat/config 未暴露的 main-env-only flag → 读 .env 意图值（三者默认 on）。
+  const envReady = useEnvStore((s) => s.state.status === 'ready')
   const selfMountEnabled = useEnvFlagIntent('MAILAGENT_SKILL_SELF_MOUNT', true)
   const calendarEnabled = useEnvFlagIntent('MAILAGENT_CALENDAR_AGENT_TOOLS', true)
 
@@ -273,8 +282,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   })
 
   // 恒渲染的能力族行（锁定/禁用态）。恒可用核心（写/发信、KOS）→ always 源锁定；env-flag 族 →
-  // enabled 来自 flag 值。/chat/config 的 flag 用 `!== false`：true / undefined（旧后端或不可达）
-  // → 视为 on（env 默认 on，WebCapabilityRow 乐观先例），仅显式 false → 禁用态。
+  // enabled 来自 flag 值，取不到时是 undefined，显示「状态未知」。
   const capabilityRows: CapabilityRow[] = [
     {
       key: 'coreEmail',
@@ -303,7 +311,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       desc: t('settings.systemCapabilities.session.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_OPENNESS_SESSION_TOOLS' },
       toolCount: SESSION_TOOL_COUNT,
-      enabled: flags.sessionToolsEnabled !== false
+      enabled: flags.sessionToolsEnabled
     },
     {
       key: 'config',
@@ -312,7 +320,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       desc: t('settings.systemCapabilities.config.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_OPENNESS_CONFIG_TOOLS' },
       toolCount: CONFIG_TOOL_COUNT,
-      enabled: flags.configToolsEnabled !== false
+      enabled: flags.configToolsEnabled
     },
     {
       key: 'selfMount',
@@ -321,7 +329,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       desc: t('settings.systemCapabilities.selfMount.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_SKILL_SELF_MOUNT' },
       toolCount: SELF_MOUNT_TOOL_COUNT,
-      enabled: selfMountEnabled
+      enabled: envReady ? selfMountEnabled : undefined
     },
     {
       key: 'calendar',
@@ -330,7 +338,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       desc: t('settings.systemCapabilities.calendar.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_CALENDAR_AGENT_TOOLS' },
       toolCount: CALENDAR_TOOL_COUNT,
-      enabled: calendarEnabled
+      enabled: envReady ? calendarEnabled : undefined
     }
   ]
 
@@ -391,7 +399,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
             <CapabilityHelper desc={cap.desc} source={cap.source} toolCount={cap.toolCount} />
           }
         >
-          <CapabilityStateControl enabled={cap.enabled} />
+          <CapabilityStateControl title={cap.title} source={cap.source} enabled={cap.enabled} />
         </Row>
       ))}
 

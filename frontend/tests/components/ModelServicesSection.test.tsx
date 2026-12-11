@@ -229,7 +229,7 @@ describe('ModelServicesSection — 连通性测试', () => {
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/test'))).toBe(true)
   })
 
-  test('错误 key → 展示后端可读报错', async () => {
+  test('错误 key → 说清是 Key 的问题，英文原文只在「复制详情」里', async () => {
     testResult = {
       ok: false,
       latencyMs: 45,
@@ -239,7 +239,9 @@ describe('ModelServicesSection — 连通性测试', () => {
     fireEvent.click(await screen.findByLabelText('配置 CRS'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: /测试连接/ }))
-    expect(await within(dialog).findByText(/authentication failed \(HTTP 401\)/)).toBeTruthy()
+    expect(await within(dialog).findByText(/API Key 无效或已过期/)).toBeTruthy()
+    expect(within(dialog).queryByText(/authentication failed/)).toBeNull()
+    expect(within(dialog).getByText('复制详情')).toBeTruthy()
   })
 })
 

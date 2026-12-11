@@ -50,3 +50,21 @@ describe('createChatRuntime.deleteSession', () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE', keepalive: true })
   })
 })
+
+describe('设置页的列表读取失败', () => {
+  // 吞成空数组的话，设置页会把「没读到」显示成「还没有」。
+  test.each([
+    ['listPolicyRules', (api: ReturnType<typeof createChatRuntime>) => api.listPolicyRules()],
+    ['listProfileDocs', (api: ReturnType<typeof createChatRuntime>) => api.listProfileDocs()],
+    ['listProfileHistory', (api: ReturnType<typeof createChatRuntime>) => api.listProfileHistory()]
+  ])('%s 抛错，不返回空数组', async (_name, read) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      })
+    )
+    const api = createChatRuntime({ baseUrl: 'https://mail.example/api' })
+    await expect(read(api)).rejects.toMatchObject({ code: 'E_NETWORK' })
+  })
+})

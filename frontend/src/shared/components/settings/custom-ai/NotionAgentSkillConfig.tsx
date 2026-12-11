@@ -29,15 +29,11 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 import type { NotionAgentDoctorCheck } from '@shared/api/types'
 
 import { Row } from '../parts/Row'
-
-function errLabel(err: unknown): string {
-  const e = err as { code?: string; message?: string }
-  return e.code ? `${e.code} · ${e.message ?? ''}`.trim() : (e.message ?? String(err))
-}
 
 const PRIMARY_AGENT_KEY = 'mailagent.notionAgent.primary'
 
@@ -166,12 +162,9 @@ export function NotionAgentSkillConfig(): React.ReactElement {
     try {
       const checks = await api.notionAgent.doctor()
       setDoctorChecks(checks)
-    } catch (err) {
+    } catch (error) {
       setDoctorChecks(null)
-      toastError(
-        t('settings.ai.notionAgent.doctor.fail', { defaultValue: 'doctor 检查失败' }),
-        errLabel(err)
-      )
+      toastFailure({ title: t('settings.ai.notionAgent.doctor.fail'), error, t })
     } finally {
       setDoctorRunning(false)
     }
@@ -188,11 +181,8 @@ export function NotionAgentSkillConfig(): React.ReactElement {
         t('settings.ai.notionAgent.toast.agentSet', { defaultValue: '已切换绑定 Agent' }),
         item.name
       )
-    } catch (err) {
-      toastError(
-        t('settings.ai.notionAgent.toast.fail', { defaultValue: '操作失败' }),
-        errLabel(err)
-      )
+    } catch (error) {
+      toastFailure({ title: t('settings.ai.notionAgent.toast.agentFailed'), error, t })
     } finally {
       setSavingAgent(false)
     }
@@ -207,11 +197,8 @@ export function NotionAgentSkillConfig(): React.ReactElement {
         t('settings.ai.notionAgent.toast.modelSet', { defaultValue: '已设默认模型' }),
         alias
       )
-    } catch (err) {
-      toastError(
-        t('settings.ai.notionAgent.toast.fail', { defaultValue: '操作失败' }),
-        errLabel(err)
-      )
+    } catch (error) {
+      toastFailure({ title: t('settings.ai.notionAgent.toast.modelFailed'), error, t })
     } finally {
       setSavingModel(false)
     }

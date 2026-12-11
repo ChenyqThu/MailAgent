@@ -9,13 +9,14 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpCircle, Download, KeyRound, Loader2, Package, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { errorMessage, ignoreNotFound } from '@shared/lib/ipcErrors'
+import { asWriteError, errorMessage, ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import type {
@@ -43,13 +44,22 @@ import { fetchSkillInstallEnabled } from './shared'
  *  local dir import → 'local_folder'); builtin / document / mcp rows are NOT packs. */
 const PACK_SOURCE_TYPES = new Set(['skill_pack', 'local_folder'])
 
-/** Structured ApiError → user-facing one-liner（code + message + hint）。 */
-function apiErrText(err: unknown): string {
-  const e = err as { code?: unknown; message?: unknown; hint?: unknown }
-  const code = typeof e?.code === 'string' ? e.code : null
-  const msg = typeof e?.message === 'string' ? e.message : String(err)
-  const base = code ? `${code}: ${msg}` : msg
-  return typeof e?.hint === 'string' && e.hint ? `${base}（${e.hint}）` : base
+/** 技能包本身的问题，和通用错误说法对不上的那几类（src/skills 的 PackError）。 */
+const PACK_ERROR_KEYS: Record<string, string> = {
+  E_PACK_NO_MANIFEST: 'noManifest',
+  E_PACK_BAD_MANIFEST: 'unreadable',
+  E_PACK_BAD_ZIP: 'unreadable',
+  E_PACK_BAD_ARCHIVE: 'unreadable',
+  E_PACK_BOMB: 'tooLarge',
+  E_PACK_TOO_LARGE: 'tooLarge',
+  E_PACK_TOO_MANY_ENTRIES: 'tooLarge',
+  E_PACK_SYMLINK: 'unsafe',
+  E_PACK_UNSAFE_PATH: 'unsafe'
+}
+
+function packErrorDetail(error: unknown, t: TFunction): string | undefined {
+  const key = PACK_ERROR_KEYS[asWriteError(error).code ?? '']
+  return key ? t(`settings.skillPacks.errors.${key}`) : undefined
 }
 
 /** confirm 的 TOCTOU 拒绝（quarantine 内容在预览后被改动）→ 专用明示文案而非裸 toast。 */
@@ -143,7 +153,12 @@ function SkillInstallDialog({
       if (choices) {
         setMultipleSkills(choices)
       } else {
-        toastError(t('settings.skillPacks.dialog.fetchFailed'), apiErrText(err))
+        toastFailure({
+          title: t('settings.skillPacks.dialog.fetchFailed'),
+          error: err,
+          t,
+          detail: packErrorDetail(err, t)
+        })
       }
     } finally {
       setFetching(false)
@@ -178,7 +193,12 @@ function SkillInstallDialog({
         setStaleError(true)
         setPreview(null)
       } else {
-        toastError(t('settings.skillPacks.dialog.installFailed'), apiErrText(err))
+        toastFailure({
+          title: t('settings.skillPacks.dialog.installFailed'),
+          error: err,
+          t,
+          detail: packErrorDetail(err, t)
+        })
       }
     } finally {
       setConfirming(false)
@@ -239,6 +259,16 @@ function SkillInstallDialog({
                 setInputValue(e.target.value)
                 if (multipleSkills) setMultipleSkills(null)
               }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing || fetching) return
+                e.preventDefault()
+                void handleFetch()
+              }}
+              aria-label={t(
+                source === 'url'
+                  ? 'settings.skillPacks.dialog.sourceRemote'
+                  : 'settings.skillPacks.dialog.sourceLocal'
+              )}
               placeholder={
                 source === 'url'
                   ? t('settings.skillPacks.dialog.remotePlaceholder')
@@ -464,7 +494,7 @@ function SkillConfigEditor({
       toastSuccess(t('settings.skillPacks.config.saved'))
       onSaved()
     } catch (err) {
-      toastError(t('settings.skillPacks.config.saveFailed'), apiErrText(err))
+      toastFailure({ title: t('settings.skillPacks.config.saveFailed', { name }), error: err, t })
     } finally {
       setSaving(false)
     }
@@ -526,7 +556,11 @@ function SkillSecretRow({
       toastSuccess(t('settings.skillPacks.secret.updated', { name: secret.name }))
       onChanged()
     } catch (err) {
-      toastError(t('settings.skillPacks.secret.updateFailed'), apiErrText(err))
+      toastFailure({
+        title: t('settings.skillPacks.secret.updateFailed', { name: secret.name }),
+        error: err,
+        t
+      })
     } finally {
       setBusy(false)
     }
@@ -541,7 +575,11 @@ function SkillSecretRow({
         await qc.invalidateQueries({ queryKey: qk.skillSecrets(skillName) })
       },
       onError: (error) =>
-        toastFailure({ title: t('settings.skillPacks.secret.deleteFailed'), error, t })
+        toastFailure({
+          title: t('settings.skillPacks.secret.deleteFailed', { name: secret.name }),
+          error,
+          t
+        })
     })
   }
 
@@ -643,7 +681,7 @@ function PackRow({
       toastSuccess(t('settings.skillPacks.secret.added', { name }))
       refetchSecrets()
     } catch (err) {
-      toastError(t('settings.skillPacks.secret.addFailed'), apiErrText(err))
+      toastFailure({ title: t('settings.skillPacks.secret.addFailed', { name }), error: err, t })
     } finally {
       setAddingSecret(false)
     }
@@ -657,7 +695,11 @@ function PackRow({
       toastSuccess(t('settings.skillPacks.pack.uninstalled', { name: skill.name }))
       onChanged()
     } catch (err) {
-      toastError(t('settings.skillPacks.pack.uninstallFailed'), apiErrText(err))
+      toastFailure({
+        title: t('settings.skillPacks.pack.uninstallFailed', { name: skill.title }),
+        error: err,
+        t
+      })
     } finally {
       setUninstalling(false)
     }
@@ -917,7 +959,7 @@ export function SkillPacksSection(): React.ReactElement | null {
         toastSuccess(t('settings.skillPacks.updates.upToDateToast'))
       }
     } catch (err) {
-      toastError(t('settings.skillPacks.updates.checkFailed'), apiErrText(err))
+      toastFailure({ title: t('settings.skillPacks.updates.checkFailed'), error: err, t })
     } finally {
       setCheckingUpdates(false)
     }
@@ -932,7 +974,12 @@ export function SkillPacksSection(): React.ReactElement | null {
       setDialogSeed((n) => n + 1)
       setInstallOpen(true)
     } catch (err) {
-      toastError(t('settings.skillPacks.dialog.fetchFailed'), apiErrText(err))
+      toastFailure({
+        title: t('settings.skillPacks.dialog.fetchFailed'),
+        error: err,
+        t,
+        detail: packErrorDetail(err, t)
+      })
     } finally {
       setPreparingName(null)
     }

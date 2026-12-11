@@ -145,6 +145,7 @@ export const qk = {
   skillUpdates: () => ['skills', 'updates'] as const,
   skillSecrets: (skillName: string) => ['skillSecrets', skillName] as const,
   skillConfig: (skillName: string) => ['skillConfig', skillName] as const,
+  skillTrust: (skillName: string) => ['skillTrust', skillName] as const,
 
   notionAgent: {
     config: () => ['notionAgent', 'config'] as const,

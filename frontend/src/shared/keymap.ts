@@ -643,7 +643,7 @@ const CATALOG = [
   binding({ id: 'agentsSave', scope: 'agents', spec: 'cmd+s', display: '⌘S', wired: true }),
   // ── Settings ──────────────────────────────────────────────────────────
   binding({ id: 'settingsSearch', scope: 'settings', spec: 'cmd+f', display: '⌘F', wired: true }),
-  binding({ id: 'settingsSave', scope: 'settings', spec: 'cmd+s', display: '⌘S', wired: false }),
+  binding({ id: 'settingsSave', scope: 'settings', spec: 'cmd+s', display: '⌘S', wired: true }),
   // ── Notification popover ──────────────────────────────────────────────
   binding({
     id: 'notificationsDown',

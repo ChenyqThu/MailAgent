@@ -72,6 +72,19 @@ describe('Phase 2 — Global settings search index & bar', () => {
     ])
   })
 
+  test.each([
+    ['审批', 'ai-approval'],
+    ['飞书机器人', 'ai-im-feishu'],
+    ['安装技能', 'ai-skill-packs'],
+    ['rules', 'ai-standing-docs'],
+    ['白名单', 'ai-exec-policy']
+  ])('搜「%s」落到自己的区块', (query, id) => {
+    const hits = searchSettingsItems(query, false)
+    const anchors = hits.map((entry) => entry.anchorId)
+    expect(hits.map((entry) => entry.id)).toContain(id)
+    expect(new Set(anchors).size).toBe(anchors.length)
+  })
+
   test('searchSettingsItems matches Ollama, Cloudflare, DavMail, MCP and respects includeMatters', () => {
     expect(searchSettingsItems('Ollama', false).some((e) => e.tab === 'ai')).toBe(true)
     expect(

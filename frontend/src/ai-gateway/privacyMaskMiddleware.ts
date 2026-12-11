@@ -268,6 +268,11 @@ class MaskVault {
   }
 }
 
+/** 设置页的本地预览：和发送时同一套规则、同一个占位符写法。 */
+export function previewPrivacyMask(text: string, config: PrivacyMaskConfig): string {
+  return new MaskVault(compilePrivacyRules(config)).maskString(text)
+}
+
 export function trailingPlaceholderPrefixLength(buf: string): number {
   const searchFrom = Math.max(0, buf.length - MAX_PARTIAL_SUFFIX_LEN)
   for (let idx = buf.length - 1; idx >= searchFrom; idx -= 1) {

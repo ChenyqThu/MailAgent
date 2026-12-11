@@ -10,6 +10,7 @@
 import type { TFunction } from 'i18next'
 
 import { asWriteError } from './ipcErrors'
+import { redactSecrets } from './redactSecrets'
 
 export type ErrorKind =
   | 'network'
@@ -28,7 +29,7 @@ export interface DescribedError {
   kind: ErrorKind
   /** errors.<kind>：直接给用户看的原因和下一步。 */
   message: string
-  /** 「复制详情」的内容：错误码、HTTP 状态、原始报错、hint，一行一项。 */
+  /** 「复制详情」的内容：错误码、HTTP 状态、原始报错、hint，一行一项；密钥和请求头的值已去掉。 */
   details: string
 }
 
@@ -104,5 +105,5 @@ export function describeError(err: unknown, t: TFunction): DescribedError {
   ]
     .filter((line): line is string => line !== null)
     .join('\n')
-  return { kind, message: t(`errors.${kind}`), details }
+  return { kind, message: t(`errors.${kind}`), details: redactSecrets(details) }
 }

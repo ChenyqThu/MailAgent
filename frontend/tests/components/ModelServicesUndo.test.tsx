@@ -104,6 +104,7 @@ function apply({ method, path, body }: Write): unknown {
     models = models.map((m) => (m.id === body.id ? { ...m, ...body } : m))
     return {}
   }
+  if (sub === 'test') return { ok: true, latencyMs: 12, error: null }
   if (method === 'DELETE') {
     providers = providers.filter((p) => p.id !== id)
     return {}
@@ -499,7 +500,9 @@ describe('隐私脱敏', () => {
     fireEvent.change(name, { target: { value: '合同号' } })
     fireEvent.change(screen.getByPlaceholderText('EMP-\\d{6}'), { target: { value: 'CT-\\d+' } })
     fireEvent.click(screen.getByText('添加规则'))
-    await waitFor(() => expect(toasts()).toHaveLength(1))
+    // 提交时停用输入框会让焦点掉到页面上。
+    expect([name.disabled, name.readOnly]).toEqual([false, true])
+    await screen.findByText('未添加，输入内容已保留，可以修改后重试')
     expect(name.value).toBe('合同号')
   })
 })

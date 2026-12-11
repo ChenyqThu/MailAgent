@@ -28,7 +28,6 @@ const { tMock } = vi.hoisted(() => ({
   tMock: vi.fn((key: string, _opts?: Record<string, unknown>) => key)
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }))
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess: vi.fn() }))
 
 const { envState, applyEnvPatch } = vi.hoisted(() => ({
   envState: { current: { status: 'ready', snapshot: { values: {} as Record<string, string> } } },
@@ -38,15 +37,15 @@ vi.mock('@shared/state/env', () => ({
   applyEnvPatch,
   useEnvStore: (sel: (s: { state: unknown }) => unknown) => sel({ state: envState.current })
 }))
-vi.mock('@shared/state/restart', () => ({
-  useRestartStore: (sel: (s: { markRestartRequired: () => void }) => unknown) =>
-    sel({ markRestartRequired: vi.fn() })
-}))
 
 import {
   ImFeishuSection,
   type ImStatus
 } from '@shared/components/settings/custom-ai/ImFeishuSection'
+import { useRestartStore } from '@shared/state/restart'
+import { __resetToastStore, useToastStore, type Toast } from '@shared/state/toast'
+
+const lastToast = (): Toast => useToastStore.getState().items.at(-1)!
 
 // ─── fixtures ───────────────────────────────────────────────────────────────
 
@@ -104,9 +103,26 @@ function wireFetch(opts: {
     return Promise.resolve({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ data: body, error: null })
+      text: () => Promise.resolve(JSON.stringify({ status: 'success', data: body, error: null }))
     })
   })
+}
+
+/** 让一条路径返回失败 envelope，其余照常。 */
+function failOn(path: string, code: string, message: string): void {
+  const inner = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation((url: string, init?: unknown) =>
+    String(url).includes(path)
+      ? Promise.resolve({
+          ok: false,
+          status: 400,
+          text: () =>
+            Promise.resolve(
+              JSON.stringify({ status: 'error', data: null, error: { code, message } })
+            )
+        })
+      : inner(url, init)
+  )
 }
 
 /** 凭证表单的三个控件（aria-label 走 i18n key，tMock 恒回 key）。 */
@@ -138,6 +154,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetToastStore()
   fetchMock.mockReset()
   applyEnvPatch.mockReset()
   vi.unstubAllGlobals()
@@ -230,11 +247,33 @@ describe('换绑', () => {
       await act(() => vi.advanceTimersByTimeAsync(6_000))
       expect(screen.queryByText('246813')).toBeNull()
       expect(screen.queryByText('settings.imFeishu.bind.rebindPendingHint')).toBeNull()
+      expect(lastToast()).toMatchObject({
+        variant: 'success',
+        title: 'settings.imFeishu.bind.bound'
+      })
 
       // 没有码在等了就不再轮询。
       const calls = fetchMock.mock.calls.length
       await act(() => vi.advanceTimersByTimeAsync(20_000))
       expect(fetchMock.mock.calls.length).toBe(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('同一个账号重新绑定成功后，码也收起来', async () => {
+    wireFetch({ status: status({ ...bound, pair_code_pending: true }) })
+    renderUi()
+    const button = await screen.findByRole('button', { name: 'settings.imFeishu.bind.rebind' })
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(button)
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('123456')).toBeTruthy()
+      wireFetch({ status: status({ ...bound, bound_at: '2026-08-05T09:00:00' }) })
+      await act(() => vi.advanceTimersByTimeAsync(6_000))
+      expect(screen.queryByText('123456')).toBeNull()
+      expect(lastToast().title).toBe('settings.imFeishu.bind.bound')
     } finally {
       vi.useRealTimers()
     }
@@ -270,6 +309,16 @@ describe('审批历史', () => {
     renderUi()
     await screen.findByText('settings.imFeishu.approvals.unavailable')
     expect(screen.queryByText('settings.imFeishu.approvals.empty')).toBeNull()
+  })
+
+  test('读取失败 → 说清原因，重试后恢复', async () => {
+    failOn('/im/approvals', 'E_INTERNAL', 'Traceback: sqlite locked')
+    renderUi()
+    await screen.findByText(/settings\.imFeishu\.approvals\.loadError/)
+    expect(screen.queryByText(/Traceback/)).toBeNull()
+    wireFetch({})
+    fireEvent.click(screen.getByRole('button', { name: 'common.reload' }))
+    await screen.findByText('settings.imFeishu.approvals.empty')
   })
 
   test('available:true + 空 → 说「还没批过」', async () => {
@@ -346,6 +395,18 @@ describe('上网开关', () => {
     await waitFor(() =>
       expect(applyEnvPatch).toHaveBeenCalledWith({ MAILAGENT_IM_WEB_ENABLED: 'true' })
     )
+    await waitFor(() =>
+      expect(useRestartStore.getState().changedKeys).toContain('MAILAGENT_IM_WEB_ENABLED')
+    )
+  })
+
+  test('写入失败 → 提示里说人话，不出现错误码', async () => {
+    applyEnvPatch.mockResolvedValue({ ok: false, error: { code: 'E_WRITE', message: 'EACCES' } })
+    renderUi()
+    fireEvent.click(await screen.findByRole('switch', { name: 'settings.imFeishu.web.title' }))
+    await waitFor(() => expect(lastToast()?.variant).toBe('error'))
+    expect(lastToast().title).toBe('settings.toggleFailed')
+    expect(lastToast().detail).toBe('settings.envField.errors.E_WRITE')
   })
 
   test('env store 未 ready → 禁用（防把加载态误写成关）', async () => {
@@ -408,6 +469,21 @@ describe('应用凭证', () => {
     await waitFor(() => expect(secret.value).toBe(''))
     // 页面上任何地方都不该留着它（后端也不回显）
     expect(screen.queryByText(SECRET_SENTINEL)).toBeNull()
+  })
+
+  test('保存被拒 → 说清是粘贴带进了别的字符，提示里没有密钥', async () => {
+    wireFetch({ status: status({ credential_present: false, bot_app_id: '' }) })
+    failOn('/im/credential', 'E_INVALID_ARG', `bad value ${SECRET_SENTINEL}`)
+    renderUi()
+    await screen.findByText('settings.imFeishu.credential.absent')
+    const { appId, secret, save } = credentialForm()
+    fireEvent.change(appId, { target: { value: 'cli_typed' } })
+    fireEvent.change(secret, { target: { value: SECRET_SENTINEL } })
+    fireEvent.click(save)
+    await waitFor(() => expect(lastToast()?.variant).toBe('error'))
+    expect(lastToast().title).toBe('settings.imFeishu.credential.failed')
+    expect(lastToast().detail).toBe('settings.imFeishu.credential.invalidValue')
+    expect(JSON.stringify(lastToast())).not.toContain(SECRET_SENTINEL)
   })
 
   test('已配置 → 预填 app_id、只报更新时间，不回显 secret', async () => {

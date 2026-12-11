@@ -6,9 +6,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { toastSuccess } from '@shared/state/toast'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import type { CompileUserMdResult } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 
@@ -40,9 +40,8 @@ export function UserMdCompileSection(): React.ReactElement | null {
     try {
       const r = await api.chat.compileUserMd()
       setResult(r)
-    } catch (err: unknown) {
-      const msg = errorMessage(err)
-      toastError(t('settings.userMdCompile.compileError'), msg)
+    } catch (error) {
+      toastFailure({ title: t('settings.userMdCompile.compileError'), error, t })
     } finally {
       setCompiling(false)
     }
@@ -55,9 +54,8 @@ export function UserMdCompileSection(): React.ReactElement | null {
       await api.chat.rollbackProfileDoc({ name: 'user', toHash: result.beforeHash })
       setResult(null)
       toastSuccess(t('settings.userMdCompile.rolledBackToast'))
-    } catch (err: unknown) {
-      const msg = errorMessage(err)
-      toastError(t('settings.userMdCompile.rollbackError'), msg)
+    } catch (error) {
+      toastFailure({ title: t('settings.userMdCompile.rollbackError'), error, t })
     } finally {
       setRollingBack(false)
     }

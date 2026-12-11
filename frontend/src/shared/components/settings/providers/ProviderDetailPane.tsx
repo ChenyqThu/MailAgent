@@ -31,20 +31,23 @@ import {
   LLM_SECRET_CLEAR_SCOPE,
   isLocalNoKeyProvider,
   llmSecretClearId,
+  refreshLlmProviderModels,
   testLlmProvider,
   updateLlmProvider,
   useLlmProviderModels,
   type LlmProviderSummary,
-  type LlmProviderTestResult,
   type LlmSecretField
 } from '@shared/hooks/useLlmProviders'
 import { cn } from '@shared/lib/cn'
-import { commitDeferredFor } from '@shared/lib/deferredCommit'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { isOpencodeBaseUrl } from '@shared/lib/opencodeSession'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 
+import type { CreatedProviderOutcome } from './AddProviderDialog'
+import { ProviderErrorNote } from './ProviderError'
+import { providerErrorText, type ProviderTestOutcome } from './providerErrorText'
 import { ProviderModelsPanel } from './ProviderModelsPanel'
 import type { ProviderActions } from './useProviderActions'
 
@@ -182,11 +185,14 @@ function IncrementalHeadersEditor({
   )
 }
 
+type PaneTab = 'models' | 'connection'
+
 export function ProviderDetailPane({
   provider,
   readOnly,
   actions,
   usedBy,
+  created,
   onClose,
   onOpenPrivacyRules
 }: {
@@ -195,6 +201,8 @@ export function ProviderDetailPane({
   actions: ProviderActions
   /** 正在用它的功能，没有则为 null。 */
   usedBy: string | null
+  /** 刚刚创建的服务商：自动拉取模型和测试连接的结果。 */
+  created: CreatedProviderOutcome | null
   onClose: () => void
   onOpenPrivacyRules: () => void
 }): React.ReactElement {
@@ -204,7 +212,11 @@ export function ProviderDetailPane({
 
   const [busy, setBusy] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
-  const [testResult, setTestResult] = React.useState<LlmProviderTestResult | null>(null)
+  const [testResult, setTestResult] = React.useState<ProviderTestOutcome | null>(
+    created?.test ?? null
+  )
+  const [createFetchError, setCreateFetchError] = React.useState<unknown>(created?.fetchError)
+  const [refetching, setRefetching] = React.useState(false)
   const [selectedTestModel, setSelectedTestModel] = React.useState<string>('__auto__')
 
   const [nameDraft, setNameDraft] = React.useState(provider.displayName)
@@ -219,9 +231,12 @@ export function ProviderDetailPane({
   const [extraKeysText, setExtraKeysText] = React.useState('')
   const [headersOpen, setHeadersOpen] = React.useState(provider.headerNames.length > 0)
   const keyReadyOnMount = provider.hasKey || isLocalNoKeyProvider(provider.id)
-  const [activeTab, setActiveTab] = React.useState<'models' | 'connection'>(() =>
+  const [activeTab, setActiveTab] = React.useState<PaneTab>(() =>
     keyReadyOnMount && (provider.totalModelCount ?? 0) > 0 ? 'models' : 'connection'
   )
+  const tabsId = React.useId()
+  const clearing = useDeferredHidden(LLM_SECRET_CLEAR_SCOPE)
+  const isClearing = [...clearing].some((id) => id.startsWith(`${provider.id}/`))
 
   const invalidate = async (): Promise<void> => {
     await qc.invalidateQueries({ queryKey: qk.llm.providers() })
@@ -242,13 +257,24 @@ export function ProviderDetailPane({
       }
       await updateLlmProvider(provider.id, patchBody)
       await invalidate()
+      if (secrets.length > 0 || patchBody.baseUrl !== undefined) setTestResult(null)
       return true
-    } catch (err) {
-      toastError(provider.displayName || provider.id, errorMessage(err))
+    } catch (error) {
+      toastFailure({
+        title: t('settings.providers.saveFailed', { name: provider.displayName || provider.id }),
+        error,
+        t
+      })
       return false
     } finally {
       setBusy(false)
     }
+  }
+
+  function clearSecret(field: LlmSecretField): void {
+    // 屏幕上的结果是用清除前的配置测出来的。
+    setTestResult(null)
+    actions.clearSecret(provider, field)
   }
 
   async function submitPrimaryKey(): Promise<void> {
@@ -278,12 +304,38 @@ export function ProviderDetailPane({
     setTestResult(null)
     try {
       const modelId = selectedTestModel === '__auto__' ? undefined : selectedTestModel
-      setTestResult(await testLlmProvider(provider.id, modelId))
-    } catch (err) {
-      setTestResult({ ok: false, latencyMs: 0, error: errorMessage(err) })
+      const { ok, latencyMs, error } = await testLlmProvider(provider.id, modelId)
+      setTestResult(ok ? { ok, latencyMs } : { ok, error })
+      await qc.invalidateQueries({ queryKey: qk.llm.providers() })
+    } catch (error) {
+      setTestResult({ ok: false, error })
     } finally {
       setTesting(false)
     }
+  }
+
+  async function retryFirstFetch(): Promise<void> {
+    setRefetching(true)
+    try {
+      const { error } = await refreshLlmProviderModels(provider.id)
+      setCreateFetchError(error)
+      if (error) return
+      await qc.invalidateQueries({ queryKey: qk.llm.providerModels(provider.id) })
+      await invalidate()
+      setActiveTab('models')
+    } catch (error) {
+      setCreateFetchError(error)
+    } finally {
+      setRefetching(false)
+    }
+  }
+
+  function handleTabKey(e: React.KeyboardEvent): void {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const next = activeTab === 'models' ? 'connection' : 'models'
+    setActiveTab(next)
+    document.getElementById(`${tabsId}-${next}`)?.focus()
   }
 
   const keyPlaceholder = provider.hasKey
@@ -295,6 +347,15 @@ export function ProviderDetailPane({
     ? (provider.enabledModelCount ?? 0)
     : models.filter((m) => m.enabled).length
   const modelTotalCount = modelsLoading ? (provider.totalModelCount ?? 0) : models.length
+
+  const showFetchError = Boolean(createFetchError) && modelTotalCount === 0
+  // 刚创建时拉取模型和测试连接常常败在同一件事上，同一个原因只说一遍。
+  const sameReason = ((): boolean => {
+    if (!showFetchError || testResult?.ok !== false) return false
+    const fetched = providerErrorText(createFetchError, t)
+    const tested = providerErrorText(testResult.error, t)
+    return fetched.message === tested.message && !fetched.unknown && !tested.unknown
+  })()
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -427,7 +488,7 @@ export function ProviderDetailPane({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={testing || readOnly}
+              disabled={testing || readOnly || isClearing}
               onClick={() => void handleTest()}
             >
               {testing ? (
@@ -472,23 +533,41 @@ export function ProviderDetailPane({
           </div>
         </div>
 
-        {testResult && (
-          <div className="mt-2.5 flex items-center">
-            {testResult.ok ? (
-              <span className="rounded bg-ok/15 px-2.5 py-0.5 text-aux text-ok">
-                {typeof testResult.latencyMs === 'number'
-                  ? t('settings.providers.test.ok', { ms: testResult.latencyMs })
-                  : t('settings.providers.test.okNoLatency')}
-              </span>
-            ) : (
-              <span
-                className="max-w-full truncate rounded bg-fail/10 px-2.5 py-0.5 text-aux text-fail"
-                title={testResult.error ?? ''}
+        {isClearing && !readOnly && (
+          <p className="mt-2.5 text-aux text-ink-fg-2">{t('settings.providers.test.clearing')}</p>
+        )}
+        {showFetchError && (
+          <ProviderErrorNote
+            title={t('settings.providers.add.modelsFetchFailed')}
+            error={createFetchError}
+            className="mt-2.5"
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={refetching}
+                onClick={() => void retryFirstFetch()}
               >
-                {testResult.error ?? t('settings.providers.test.fail')}
-              </span>
-            )}
+                {refetching && <Loader2 className="size-3.5 animate-spin" />}
+                {t('settings.providers.models.refresh')}
+              </Button>
+            }
+          />
+        )}
+        {testResult?.ok && (
+          <div className="mt-2.5 flex items-center">
+            <span className="rounded bg-ok/15 px-2.5 py-0.5 text-aux text-ok">
+              {t('settings.providers.test.ok', { ms: testResult.latencyMs })}
+            </span>
           </div>
+        )}
+        {testResult && !testResult.ok && !sameReason && (
+          <ProviderErrorNote
+            title={t('settings.providers.test.failedTitle')}
+            error={testResult.error}
+            className="mt-2.5"
+          />
         )}
       </div>
 
@@ -496,12 +575,16 @@ export function ProviderDetailPane({
       <div
         role="tablist"
         aria-label={provider.displayName || provider.id}
+        onKeyDown={handleTabKey}
         className="flex shrink-0 items-center gap-1.5 border-b border-ink-border-soft bg-ink-2/35 px-6 py-2"
       >
         <button
           type="button"
           role="tab"
+          id={`${tabsId}-models`}
+          aria-controls={`${tabsId}-panel`}
           aria-selected={activeTab === 'models'}
+          tabIndex={activeTab === 'models' ? 0 : -1}
           onClick={() => setActiveTab('models')}
           className={cn(
             'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-aux transition-colors',
@@ -520,7 +603,10 @@ export function ProviderDetailPane({
         <button
           type="button"
           role="tab"
+          id={`${tabsId}-connection`}
+          aria-controls={`${tabsId}-panel`}
           aria-selected={activeTab === 'connection'}
+          tabIndex={activeTab === 'connection' ? 0 : -1}
           onClick={() => setActiveTab('connection')}
           className={cn(
             'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-aux transition-colors',
@@ -534,7 +620,12 @@ export function ProviderDetailPane({
       </div>
 
       {/* 弹窗滚动内容区 */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 scrollbar-thin">
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-${activeTab}`}
+        className="min-h-0 flex-1 overflow-y-auto px-6 py-4 scrollbar-thin"
+      >
         {activeTab === 'models' ? (
           <ProviderModelsPanel
             providerId={provider.id}
@@ -640,7 +731,7 @@ export function ProviderDetailPane({
                     onMouseDown={keepInputFocus}
                     onClick={() => {
                       setKeyDraft('')
-                      actions.clearSecret(provider, 'apiKey')
+                      clearSecret('apiKey')
                     }}
                     aria-label={t('settings.providers.apiKey.clearAria')}
                   >
@@ -705,7 +796,7 @@ export function ProviderDetailPane({
                           variant="ghost"
                           size="sm"
                           disabled={busy}
-                          onClick={() => actions.clearSecret(provider, 'extraApiKeys')}
+                          onClick={() => clearSecret('extraApiKeys')}
                         >
                           {t('settings.providers.keyPool.clear')}
                         </Button>
@@ -744,7 +835,7 @@ export function ProviderDetailPane({
                     headerNames={provider.headerNames}
                     readOnly={readOnly || busy}
                     onPatch={(hp) => patch({ headerPatch: hp })}
-                    onRemove={(name) => actions.clearSecret(provider, `header:${name}`)}
+                    onRemove={(name) => clearSecret(`header:${name}`)}
                   />
                 </div>
               )}

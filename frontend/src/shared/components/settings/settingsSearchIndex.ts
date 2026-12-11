@@ -188,7 +188,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.privacyMask,
     titleKey: 'settings.privacyMask.title',
-    title: '出站隐私占位符脱敏',
+    title: '出站隐私脱敏',
     keywords: [
       'API Key',
       '身份证',
@@ -274,29 +274,60 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     ]
   },
   {
-    id: 'ai-agent-capabilities',
+    id: 'ai-approval',
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.approval,
-    titleKey: 'settings.search.items.aiAgentCapabilities',
-    title: 'Agent 审批、记忆、技能与飞书机器人',
-    keywords: [
-      'Standing Docs',
-      'Exec Policy',
-      'Feishu IM',
-      'agent',
-      'approval',
-      'skills',
-      'memory',
-      'user.md',
-      'standing',
-      'exec',
-      'feishu',
-      '审批',
-      '记忆',
-      '技能',
-      '飞书',
-      '执行策略'
-    ]
+    titleKey: 'settings.ai.approval.title',
+    title: '审批方式',
+    keywords: ['agent', 'approval', '审批', '自动执行']
+  },
+  {
+    id: 'ai-memory',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.memory,
+    titleKey: 'settings.memory.title',
+    title: '记忆',
+    keywords: ['memory', '记忆']
+  },
+  {
+    id: 'ai-skills',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.skills,
+    titleKey: 'settings.skills.title',
+    title: '技能',
+    keywords: ['skills', 'skill trust', '技能', '信任']
+  },
+  {
+    id: 'ai-im-feishu',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.imFeishu,
+    titleKey: 'settings.imFeishu.title',
+    title: '飞书对话',
+    keywords: ['Feishu IM', 'feishu', 'lark', '飞书', '飞书机器人', '绑定码', 'App Secret']
+  },
+  {
+    id: 'ai-skill-packs',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.skillPacks,
+    titleKey: 'settings.skillPacks.title',
+    title: '技能包安装',
+    keywords: ['skill pack', 'install skill', 'github', 'npm', '技能包', '安装技能']
+  },
+  {
+    id: 'ai-standing-docs',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.standingDocs,
+    titleKey: 'settings.standingDocs.title',
+    title: '身份与记忆文档',
+    keywords: ['Standing Docs', 'standing', 'user.md', 'soul', 'rules', 'memory.md', '身份', '文档']
+  },
+  {
+    id: 'ai-exec-policy',
+    tab: 'ai',
+    anchorId: AI_TAB_ANCHOR_IDS.execPolicy,
+    titleKey: 'settings.execPolicy.title',
+    title: '自动化策略',
+    keywords: ['Exec Policy', 'exec', 'allowlist', '执行策略', '白名单', '总是允许']
   },
 
   // ── 工具与 MCP ──

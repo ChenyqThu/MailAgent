@@ -7,6 +7,12 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict
 
 
+class LlmProviderLastTestDto(BaseModel):
+    ok: bool
+    error: Optional[str] = None
+    testedAt: int
+
+
 class LlmProviderDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -26,6 +32,7 @@ class LlmProviderDto(BaseModel):
     enabledModelCount: int
     totalModelCount: int
     isDefault: bool
+    lastTest: Optional[LlmProviderLastTestDto] = None
     createdAt: int
     updatedAt: int
 
