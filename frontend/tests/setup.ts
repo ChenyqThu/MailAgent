@@ -47,3 +47,20 @@ if (typeof window !== 'undefined') {
     dispatchEvent: () => false
   })) as unknown as typeof window.matchMedia
 }
+
+// 测试不能碰到本机正在运行的后台（API 8200、AI 网关 8300）：组件挂载时漏打桩的请求会
+// 读写真实数据，例如把通知标成已读。没打桩的 fetch 按断网处理；用例自己的
+// vi.stubGlobal / vi.spyOn 照常覆盖，unstub 之后回到这里。
+// node 环境里有用例会在本机起临时服务，只放行这两个端口以外的本机地址。
+const realFetch = globalThis.fetch
+const nodeEnv = typeof window === 'undefined' // 有用例会临时假造 window，不能等到请求时再判断
+const APP_PORTS = new Set(['8200', '8300'])
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const raw = input instanceof Request ? input.url : String(input)
+  if (nodeEnv && URL.canParse(raw)) {
+    const { hostname, port } = new URL(raw)
+    if (LOOPBACK.has(hostname) && !APP_PORTS.has(port)) return realFetch(input, init)
+  }
+  throw new TypeError(`Failed to fetch (tests run offline, stub this request): ${raw}`)
+}) as typeof fetch
