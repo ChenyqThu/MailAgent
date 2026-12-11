@@ -138,6 +138,7 @@ function setup(c: CardCase): {
   approve: () => void
   respond: ReturnType<typeof vi.fn>
   executed: () => unknown
+  holdEdit: (fields: Record<string, unknown>) => void
 } {
   const toolCallId = `tc-resend-${callId}`
   guard.register(toolCallId, c.toolName, c.risk, c.args, c.editableFields)
@@ -162,7 +163,8 @@ function setup(c: CardCase): {
     type: (value) => fireEvent.change(screen.getByLabelText(c.field.label), { target: { value } }),
     approve: () => fireEvent.click(screen.getByText(c.approveLabel)),
     respond,
-    executed: () => guard.verify(toolCallId, c.args).effectiveInput
+    executed: () => guard.verify(toolCallId, c.args).effectiveInput,
+    holdEdit: (fields) => guard.applyEdit(toolCallId, fields)
   }
 }
 
@@ -241,13 +243,22 @@ describe.each(CASES)('$name', (c) => {
     expect(h.executed()).toEqual({ ...c.asProposed, [c.field.key]: '第二版' })
   })
 
-  test('没改过 → 不提交，执行模型原来的参数', async () => {
+  test('没改过 → 提交卡上显示的原文，执行模型原来的参数', async () => {
     const h = setup(c)
     h.mount()
     h.approve()
     await waitFor(() => expect(h.respond).toHaveBeenCalledWith({ approved: true }))
-    expect(posted).toEqual([])
-    expect(h.executed()).toEqual(c.args)
+    expect(posted).toHaveLength(1)
+    expect(h.executed()).toEqual(c.asProposed)
+  })
+
+  test('网关还留着已关掉的窗口发过的改动 → 新窗口里直接批准，执行的是卡上显示的原文', async () => {
+    const h = setup(c)
+    h.holdEdit({ [c.field.key]: '旧窗口改过的' })
+    h.mount()
+    h.approve()
+    await waitFor(() => expect(h.respond).toHaveBeenCalledWith({ approved: true }))
+    expect(h.executed()).toEqual(c.asProposed)
   })
 })
 

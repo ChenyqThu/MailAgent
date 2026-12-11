@@ -86,12 +86,12 @@ describe('DraftComposeCard — compose (pending)', () => {
     expect(screen.getByText('创建草稿')).toBeTruthy()
   })
 
-  test('approve WITHOUT editing → respondToApproval(true), NO resolve POST', async () => {
+  test('approve WITHOUT editing → an empty edit POST (takes back any held edit), then respondToApproval(true)', async () => {
     const respondToApproval = vi.fn()
     render(<DraftComposeCard {...mockProps({ respondToApproval })} />)
     fireEvent.click(screen.getByText('创建草稿'))
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
-    expect(editPosts()).toHaveLength(0)
+    expect(editPosts().map((p) => p.body.editedInput)).toEqual([{}])
   })
 
   test('editing the subject POSTs ONLY that field, then approves', async () => {
@@ -158,7 +158,7 @@ describe('DraftComposeCard — update (before → after)', () => {
     expect(screen.getByText(/current subject →/)).toBeTruthy()
   })
 
-  test('approving an unedited update POSTs nothing (the backfill stays server-side)', async () => {
+  test('approving an unedited update POSTs no fields (the backfill stays server-side)', async () => {
     const respondToApproval = vi.fn()
     render(<DraftComposeCard {...updateProps({ respondToApproval })} />)
     await waitFor(() =>
@@ -166,7 +166,7 @@ describe('DraftComposeCard — update (before → after)', () => {
     )
     fireEvent.click(screen.getByText('保存修改'))
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
-    expect(editPosts()).toHaveLength(0)
+    expect(editPosts().map((p) => p.body.editedInput)).toEqual([{}])
   })
 
   test('a draft that no longer exists degrades to a warning, approve still possible', async () => {

@@ -93,12 +93,17 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
     expect(screen.getByText(/正文含敏感词/)).toBeTruthy()
   })
 
-  test('approve WITHOUT editing → respondToApproval(true), NO resolve POST', async () => {
+  test('approve WITHOUT editing → POST resolve with the fields as shown, then respondToApproval(true)', async () => {
     const respondToApproval = vi.fn()
     render(<SendApprovalCard {...mockProps({ respondToApproval })} />)
     fireEvent.click(screen.getByText('批准并发送'))
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const posted = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string) as {
+      editedInput: Record<string, unknown>
+    }
+    const shown = mockProps({}).args as Record<string, unknown>
+    expect(posted.editedInput.body_markdown).toBe(shown.body_markdown)
   })
 
   test('edit a field then approve → POST resolve with edited send fields, THEN respondToApproval(true)', async () => {

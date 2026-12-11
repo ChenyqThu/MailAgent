@@ -27,7 +27,6 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
 import {
-  approvalEditSent,
   deriveCardPhase,
   postApprovalEdit,
   toolErrorDetail
@@ -194,10 +193,8 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
     if (ccText !== baseCc) editedInput.cc = parseRecipients(ccText)
     if (bccText !== baseBcc) editedInput.bcc = parseRecipients(bccText)
     // Each post replaces the previous one and fills the fields left out from the model's input, so
-    // an empty one takes back an edit the user has since undone.
-    if (Object.keys(editedInput).length > 0 || approvalEditSent(toolCallId)) {
-      await postApprovalEdit(toolCallId, editedInput)
-    }
+    // an empty one takes back an edit still held from a window that has since closed.
+    await postApprovalEdit(toolCallId, editedInput)
     await respondToApproval({ approved: true })
   }
   const onReject = (reason?: string): Promise<void> =>

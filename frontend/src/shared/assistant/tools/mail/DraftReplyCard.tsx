@@ -3,7 +3,7 @@
 // The rich card for the reply-draft write tool. While the approval is pending it shows the
 // Agent's proposed reply body in an EDITABLE textarea — plus To/CC/BCC override fields
 // (empty = server-derived reply-all); the user may rewrite any of them before approving.
-// On approve, if anything changed, the card first POSTs the edit to the gateway resolve
+// On approve, the card first POSTs the fields it shows to the gateway resolve
 // side-channel (postApprovalEdit) so the second streamText call executes the edited
 // fields — WITHOUT changing the ai@6 history input, so the signed approval stays valid
 // (architecture §13.10.2(1) "edit → re-approve"). Then it sends the native approval. Once the
@@ -17,7 +17,6 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { buildToolA2UIPayload, type DraftReplyCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
 import {
-  approvalEditSent,
   deriveCardPhase,
   postApprovalEdit,
   toolErrorDetail
@@ -40,10 +39,6 @@ function parseRecipients(text: string): string[] {
     .split(/[,;\n]/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
-}
-
-function sameList(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
 export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Element {
@@ -76,21 +71,15 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
   const curBcc = parseRecipients(bccText)
 
   const onApprove = async (): Promise<void> => {
-    // Edit-tier: when the user rewrote body/recipients, re-approve domain-side first so the
-    // executed input is the edit (ai@6 history input unchanged → signature stays valid).
-    const changed =
-      body !== data.bodyMarkdown ||
-      !sameList(curTo, data.to) ||
-      !sameList(curCc, data.cc) ||
-      !sameList(curBcc, data.bcc)
-    if (changed || approvalEditSent(toolCallId)) {
-      await postApprovalEdit(toolCallId, {
-        body_markdown: body,
-        to: curTo,
-        cc: curCc,
-        bcc: curBcc
-      })
-    }
+    // Edit-tier: always post what the card shows first, so the executed input is exactly that —
+    // even when an edit sent from a window that has since closed is still held by the gateway
+    // (ai@6 history input unchanged → signature stays valid).
+    await postApprovalEdit(toolCallId, {
+      body_markdown: body,
+      to: curTo,
+      cc: curCc,
+      bcc: curBcc
+    })
     await respondToApproval({ approved: true })
   }
   const onReject = (reason?: string): Promise<void> =>

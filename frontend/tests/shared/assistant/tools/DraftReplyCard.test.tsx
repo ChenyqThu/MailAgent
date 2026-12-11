@@ -65,12 +65,17 @@ describe('DraftReplyCard — pending (approval-requested)', () => {
     expect(screen.getByText('拒绝')).toBeTruthy()
   })
 
-  test('approve WITHOUT editing → respondToApproval(true), NO resolve POST', async () => {
+  test('approve WITHOUT editing → POST resolve with the fields as shown, then respondToApproval(true)', async () => {
     const respondToApproval = vi.fn()
     render(<DraftReplyCard {...mockProps({ respondToApproval })} />)
     fireEvent.click(screen.getByText('创建草稿'))
     await waitFor(() => expect(respondToApproval).toHaveBeenCalledWith({ approved: true }))
-    expect(fetchMock).not.toHaveBeenCalled() // no edit → no side-channel re-approve
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const posted = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string) as {
+      editedInput: Record<string, unknown>
+    }
+    const shown = mockProps({}).args as Record<string, unknown>
+    expect(posted.editedInput.body_markdown).toBe(shown.body_markdown)
   })
 
   test('edit the body then approve → POST resolve with the edited body, THEN respondToApproval(true)', async () => {

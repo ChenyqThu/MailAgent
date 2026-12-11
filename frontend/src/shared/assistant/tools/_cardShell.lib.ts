@@ -127,17 +127,6 @@ function clampDetail(s: string): string {
   return one.length > ERROR_DETAIL_MAX ? `${one.slice(0, ERROR_DETAIL_MAX)}…` : one
 }
 
-/** Tool calls whose edit was sent at least once, whether or not the reply arrived: the gateway may
- *  be holding it and would run it on approve. Module-level, because a remounted card starts over
- *  from the model's text while the gateway still has the edit. */
-const editSentFor = new Set<string>()
-
-/** True once any edit was sent for this call. From then on every approve has to post what the card
- *  shows, even when that is the model's original text again. */
-export function approvalEditSent(toolCallId: string): boolean {
-  return editSentFor.has(toolCallId)
-}
-
 /** POST the user's edited fields to the gateway resolve side-channel (edit-tier only). The
  *  gateway overlays them onto the pending approval's original input (identity pinned) so the
  *  next streamText call's execute runs the edit — WITHOUT changing the ai@6 history input, so
@@ -150,7 +139,6 @@ export async function postApprovalEdit(
   const base = resolveAiGatewayBaseUrl()
   // `''` (same-origin web proxy) is a VALID base but falsy — null-check explicitly, never `!base`.
   if (base == null) throw new Error('E_NO_GATEWAY')
-  editSentFor.add(toolCallId)
   const res = await fetch(`${base}/api/ai/approval/resolve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

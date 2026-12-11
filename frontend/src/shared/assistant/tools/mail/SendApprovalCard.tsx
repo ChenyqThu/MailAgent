@@ -16,7 +16,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { buildToolA2UIPayload, type SendApprovalCardProps } from '../a2ui'
 import { detectExternalRecipients, detectSensitiveTerms } from '../security/hashOutboundPayload'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { approvalEditSent, deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 /** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
  *  authoritative gate; this client-side countdown (from when the card mounted ≈ when the
@@ -40,10 +40,6 @@ function parseRecipients(text: string): string[] {
     .split(/[,;\n]/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
-}
-
-function sameList(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
 export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
@@ -108,23 +104,16 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const noRecipients = curTo.length === 0
 
   const onApprove = async (): Promise<void> => {
-    const changed =
-      !sameList(curTo, data.to) ||
-      !sameList(curCc, data.cc) ||
-      !sameList(curBcc, data.bcc) ||
-      subject !== data.subject ||
-      body !== data.bodyMarkdown
-    // Edit → re-approve domain-side: post the edited fields so the executed send is the edit
+    // Always post what the card shows: the gateway may still hold an edit sent from a window
+    // that has since closed, and approving must never run that instead of these fields
     // (ai@6 history input unchanged → signature valid). Only the editable fields are sent.
-    if (changed || approvalEditSent(toolCallId)) {
-      await postApprovalEdit(toolCallId, {
-        to: curTo,
-        cc: curCc,
-        bcc: curBcc,
-        subject,
-        body_markdown: body
-      })
-    }
+    await postApprovalEdit(toolCallId, {
+      to: curTo,
+      cc: curCc,
+      bcc: curBcc,
+      subject,
+      body_markdown: body
+    })
     await respondToApproval({ approved: true })
   }
   const onReject = (reason?: string): Promise<void> =>
