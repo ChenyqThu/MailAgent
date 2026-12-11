@@ -7,7 +7,7 @@ const MAX_ESTIMATE_NODES = 10_000
 const WORKER_TIMEOUT_MS = 5_000
 
 const WORKER_SOURCE = `
-const { parentPort } = require('node:worker_threads');
+const { parentPort } = process.getBuiltinModule('node:worker_threads');
 parentPort.on('message', (msg) => {
   try {
     const json = JSON.stringify(msg.value);

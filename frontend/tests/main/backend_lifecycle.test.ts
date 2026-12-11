@@ -220,6 +220,7 @@ const {
   rotateLogChain,
   registerBackendQuitDrain,
   registerBackendQuitHook,
+  registerBackendStopHook,
   _resetBackendLifecycleForTests
 } = await import('../../src/electron/main/backend_lifecycle')
 
@@ -361,6 +362,24 @@ describe('BackendLifecycleManager.stop — SIGTERM', () => {
     await stopP
     expect(child.kill).not.toHaveBeenCalledWith('SIGKILL')
     expect(mgr.getState()).toBe('stopped')
+  })
+
+  test('packaged: 额外停止钩子（DavMail）等后台进程退出后才跑，进行中的日历写入还要用它', async () => {
+    appMock.isPackaged = true
+    _resetBackendLifecycleForTests()
+    const hook = vi.fn(() => Promise.resolve())
+    registerBackendStopHook(hook)
+    const mgr = new BackendLifecycleManager({ stopGraceMs: 1000 })
+    mgr.start()
+    const child = lastChild!
+    const stopP = mgr.stop()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(child.kill).toHaveBeenCalledWith('SIGTERM')
+    expect(hook).not.toHaveBeenCalled()
+    child.emit('exit', 0, null)
+    await stopP
+    expect(hook).toHaveBeenCalledTimes(1)
+    _resetBackendLifecycleForTests()
   })
 
   test('packaged: 优雅退出超时 → 升级 SIGKILL', async () => {

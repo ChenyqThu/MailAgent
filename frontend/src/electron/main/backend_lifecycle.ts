@@ -1154,14 +1154,16 @@ export class BackendLifecycleManager {
    * 升级 SIGKILL。dev 模式 no-op。逐 service 复用旧的 SIGTERM→grace→SIGKILL→等 exit 语义。
    */
   async stop(): Promise<void> {
-    await Promise.all([
-      ...this.services.map((svc) => this.stopService(svc)),
-      ..._extraStopHooks.map((fn) =>
+    await Promise.all(this.services.map((svc) => this.stopService(svc)))
+    // 额外钩子（DavMail）放在后台退出之后：后台收到 SIGTERM 会先把进行中的请求做完，
+    // 关窗时补提交的日历删除、回复邀请还要经 DavMail 落地，同时停会被拦腰切断。
+    await Promise.all(
+      _extraStopHooks.map((fn) =>
         fn().catch((err) => {
           console.error('[backend_lifecycle] extra stop hook failed', err)
         })
       )
-    ])
+    )
   }
 
   /** 停单个 service (SIGTERM → grace → SIGKILL → 等真正 exit)。逐 service 复用 codex #3/#4 教训。 */
