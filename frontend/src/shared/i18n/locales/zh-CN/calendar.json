@@ -311,7 +311,7 @@
         "placeholder": "搜姓名或邮箱，回车添加",
         "hint": "Enter 添加 · ⌫ 删除上一个 · 点 × 移除",
         "removeChip": "移除 {email}",
-        "addRaw": "添加 “{email}”",
+        "addRaw": "添加「{email}」",
         "addRawHint": "不在通讯录，直接用这个邮箱",
         "suggestAria": "与会者候选"
       },

@@ -21,7 +21,7 @@
       "loadError": "技能列表没加载出来，可能是后台服务还在启动。",
       "loading": "正在加载技能…",
       "calendarChatNote": "这个开关只影响对外提供的技能接口；聊天里的日历工具由「系统能力」里的「日历工具」控制。",
-      "notionAgentMasterOff": "总开关 MAILAGENT_NOTION_AGENT_TOOL 已关闭，在这里启用也不会在聊天里生效。",
+      "notionAgentMasterOff": "Notion 工具已在配置文件里整体关闭（.env 的 MAILAGENT_NOTION_AGENT_TOOL），在这里启用也不会在对话里生效。",
       "skillCreatorChatNote": "这个技能只提供工作流程指引。它用到的 6 个聊天工具，审批方式在「工具与 MCP → 技能管理」里设置。",
       "customAgentChatNote": "这个技能只提供工作流程指引。它用到的 7 个聊天工具，审批方式在「工具与 MCP → Agent 配置」里设置。",
       "sourceBuiltin": "内置 · 产品可信",
@@ -88,7 +88,7 @@
       "ariaLabel": "本页区块导航"
     },
     "connectors": {
-      "title": "外部连接（MCP）",
+      "title": "连接器（MCP）",
       "desc": "把 Notion、Jira 等外部服务经 MCP 协议接进来。连接后可以逐个工具决定是否允许 AI 调用。",
       "loading": "正在加载连接…",
       "loadError": "没能加载连接列表",
@@ -141,7 +141,7 @@
         "unsupported": "当前版本的桌面端不支持这个操作，请更新 MailAgent。",
         "platform": "当前系统或处理器不支持这个功能。",
         "notInstalled": "本机运行时还没有安装，请先安装再试。",
-        "disabled": "外部连接功能已关闭，请先打开再试。",
+        "disabled": "连接器功能已关闭，请先打开再试。",
         "reauth": "没有可用的授权，请重新连接并完成授权。",
         "busy": "这个连接正忙（可能还在等浏览器授权），请稍后再试。",
         "timeout": "等待服务响应超时，请稍后重试。",
@@ -407,7 +407,7 @@
       "loading": "正在读取飞书连接状态…",
       "loadError": "飞书连接状态没读出来。",
       "connection": "连接状态",
-      "disabledHint": "未启用：在 .env 里设 MAILAGENT_IM_FEISHU=true，重启后台服务和 App 后生效。",
+      "disabledHint": "未启用。飞书入口由配置文件控制：在 .env 里设 MAILAGENT_IM_FEISHU=true，再重启后台服务和应用。",
       "connectedAt": "建立连接：{time}",
       "lastEventAt": "最近一次收到消息：{time}",
       "noCredential": "尚未配置对话 bot 的应用凭证 —— 在下面的「应用凭证」里填 App ID 与 App Secret 保存即可。",
@@ -1322,7 +1322,7 @@
       }
     },
     "connectorsTab": {
-      "connectors": "工具与外部连接器",
+      "connectors": "连接器",
       "mcp": "对外 MCP 服务",
       "expandWorkspace": "收起设置导航以加宽",
       "toggleMasterAria": "展开/收起左侧工具栏"
@@ -1443,7 +1443,7 @@
         "disabledNotice": "Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。后补配置只同步新邮件，历史邮件不回填（可用 mailagent email resync 逐封补推）。",
         "token": {
           "label": "Notion Token",
-          "helper": "Integration token,以 ntn_ 或 secret_ 开头",
+          "helper": "Integration token，以 ntn_ 或 secret_ 开头",
           "placeholder": "ntn_xxx 或 secret_xxx"
         },
         "databaseId": {
@@ -2561,7 +2561,7 @@
         },
         "calendar_write": {
           "label": "日历写",
-          "desc": "回复邀请、改期、删除事件，会通知参会人。"
+          "desc": "回复邀请、改期、删除日程，会通知参会人。"
         },
         "email_write": {
           "label": "发信",

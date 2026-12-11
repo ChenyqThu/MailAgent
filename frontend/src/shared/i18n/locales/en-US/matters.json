@@ -799,6 +799,7 @@
       "groupRecent": "Recent mail and threads",
       "mailEmptyTitle": "No mail to link",
       "mailEmptyHint": "Try another keyword, or switch to the Links tab and paste a document URL.",
+      "mailLoadFailed": "Couldn't load mail",
       "subscribeThread": "Subscribe to the selected threads: new replies are pulled into the matter automatically",
       "linkPlaceholder": "Paste links, one per line. Notion / Confluence / Jira / Feishu / Google Docs / Figma / GitHub are recognised automatically",
       "linkEmptyTitle": "No links pasted yet",
@@ -820,7 +821,9 @@
       "groupAttachments": "Attachments in this matter's mail",
       "groupAttachmentsHint": "Referenced directly — no re-upload",
       "fileEmptyTitle": "No attachments in this matter's mail",
-      "fileEmptyHint": "Link some mail with attachments first and they will show up here."
+      "fileEmptyHint": "Link some mail with attachments first and they will show up here.",
+      "fileLoadFailed": "Couldn't load attachments",
+      "libraryLoadFailed": "Couldn't search the library"
     },
     "relations": {
       "title": "Related matters",
@@ -1305,7 +1308,7 @@
         },
         "webOff": {
           "badge": "Unavailable",
-          "hint": "Web tools are not enabled (controlled by the MAILAGENT_OPENNESS_WEB_TOOLS environment variable), so a follow-up run gets no web tool at all — none of the three tiers below is in effect."
+          "hint": "Web access is off app-wide, so follow-ups get no web tools and none of the three tiers below takes effect. Turn on “Web access” in Settings → Models & AI → System capabilities, then quit and reopen the app."
         }
       },
       "webFace": {
@@ -1368,6 +1371,7 @@
       "save": "Save rules",
       "overrideCount": "{count} override(s)",
       "draftKept": "Follow-up rules closed. Your unsaved changes are kept.",
+      "draftKeptReopen": "Reopen",
       "unsavedBanner": "You have unsaved changes",
       "discardDraft": "Discard changes"
     },

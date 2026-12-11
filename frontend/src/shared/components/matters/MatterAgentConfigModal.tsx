@@ -285,7 +285,7 @@ export function MatterAgentConfigModal({
         variant: 'info',
         title: t('matters.agentConfig.draftKept'),
         ttlMs: UNDO_WINDOW_MS,
-        action: { kind: 'undo', label: t('common.undo'), onClick: onReopen }
+        action: { label: t('matters.agentConfig.draftKeptReopen'), onClick: onReopen }
       })
     }
     onClose()

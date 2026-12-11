@@ -236,7 +236,7 @@
       "thresholdCta": "Generate now",
       "insufficient": "Not enough substance for a profile",
       "insufficientHint": "We read {n} messages, but they’re mostly forwards and one-line confirmations, so the model declined to write a profile this round. It will retry.",
-      "retry": "Try again",
+      "retry": "Retry",
       "failed": "Last refresh failed",
       "notPerson": "Marked as {kind}; no profile is generated. Reclassify as a person if that’s wrong."
     },

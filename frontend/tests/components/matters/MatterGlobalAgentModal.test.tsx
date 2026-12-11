@@ -285,7 +285,7 @@ describe('MatterGlobalAgentModal —— 提示词分段 + 工具面清单 + 网�
     for (const option of options) {
       expect((option as HTMLButtonElement).disabled, '存了也没有消费者的开关不该可点').toBe(true)
     }
-    expect(screen.getByText(/MAILAGENT_OPENNESS_WEB_TOOLS/)).toBeTruthy()
+    expect(screen.getByText(/设置 → 模型与 AI → 系统能力/)).toBeTruthy()
   })
 
   test('🔴 connector 还在读的时候不许先断言「未连接」', async () => {

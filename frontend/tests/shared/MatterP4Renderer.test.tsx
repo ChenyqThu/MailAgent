@@ -265,6 +265,30 @@ describe('P4 renderer surfaces', () => {
     )
   })
 
+  test('关闭有未保存改动的跟进规则 → 提示带「重新打开」，不是撤销，⌘Z 不会把弹窗弹回来', async () => {
+    const { useToastStore } = await import('@shared/state/toast')
+    useToastStore.setState({ items: [] })
+    const onReopen = vi.fn()
+    renderModal(
+      <MatterAgentConfigModal
+        matter={matter}
+        runs={[]}
+        profiles={[profile]}
+        onPatch={vi.fn()}
+        onClose={vi.fn()}
+        onReopen={onReopen}
+      />
+    )
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(screen.getByText('取消'))
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.title).toBe('已关闭跟进规则，未保存的修改已保留')
+    expect(toast?.action?.label).toBe('重新打开')
+    expect(toast?.action?.kind).not.toBe('undo')
+    toast?.action?.onClick()
+    expect(onReopen).toHaveBeenCalledTimes(1)
+  })
+
   test('agent config modal renders the bound toggle and three status rows', () => {
     const patch = vi.fn().mockResolvedValue(undefined)
     renderModal(

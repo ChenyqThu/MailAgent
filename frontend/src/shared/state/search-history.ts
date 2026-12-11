@@ -8,7 +8,10 @@
 //     normalised query strings the user actually ran.
 //   - saved: user-pinned { id, name, query } searches (add / remove).
 
+import i18next from 'i18next'
 import { create } from 'zustand'
+
+import { offerUndo } from '@shared/lib/deferredCommit'
 
 const KEY_HISTORY = 'mailagent.palette.history'
 const KEY_SAVED = 'mailagent.palette.saved'
@@ -127,9 +130,24 @@ export const useSearchHistory = create<SearchHistoryStore>((set, get) => ({
     set({ saved: next })
   },
   removeSaved(id) {
-    const next = get().saved.filter((s) => s.id !== id)
+    const prev = get().saved
+    const index = prev.findIndex((s) => s.id === id)
+    if (index < 0) return
+    const removed = prev[index]
+    const next = prev.filter((s) => s.id !== id)
     writeSaved(next)
     set({ saved: next })
+    // 只存在本机，放回去不会失败：直接删、给撤销，不弹确认。
+    offerUndo({
+      title: i18next.t('palette.saved.removed', { name: removed.name }),
+      undo: () => {
+        const current = get().saved
+        if (current.some((s) => s.id === removed.id || s.query === removed.query)) return
+        const restored = [...current.slice(0, index), removed, ...current.slice(index)]
+        writeSaved(restored)
+        set({ saved: restored })
+      }
+    })
   }
 }))
 

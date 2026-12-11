@@ -29,6 +29,7 @@ import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
 import { parseNotificationActions } from '@shared/components/notifications/navigation'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { bootAppearance } from '@shared/state/appearance'
 
 type TrayAction =
@@ -49,8 +50,21 @@ type TrayAction =
 
 interface TraySnapshot {
   health: DavMailHealthData | null
+  healthFailed: boolean
   notifications: NotificationItem[]
+  /** 最近一次读取失败的原因；读到了就清掉。 */
+  notificationsError: { error: unknown } | null
   today: TodayData | null
+  todayError: { error: unknown } | null
+}
+
+const EMPTY_SNAPSHOT: TraySnapshot = {
+  health: null,
+  healthFailed: false,
+  notifications: [],
+  notificationsError: null,
+  today: null,
+  todayError: null
 }
 
 function sendTrayAction(action: TrayAction): void {
@@ -113,11 +127,11 @@ export default function TrayPopoverApp(): React.ReactElement {
   const [feed, setFeed] = React.useState<'replies' | 'notifications'>('replies')
   const userPickedFeedRef = React.useRef(false)
   const [nowMs, setNowMs] = React.useState(() => Date.now())
-  const [snapshot, setSnapshot] = React.useState<TraySnapshot>({
-    health: null,
-    notifications: [],
-    today: null
-  })
+  const [snapshot, setSnapshot] = React.useState<TraySnapshot>(EMPTY_SNAPSHOT)
+  const snapshotRef = React.useRef<TraySnapshot>(EMPTY_SNAPSHOT)
+  const [snoozeError, setSnoozeError] = React.useState<{ id: number; message: string } | null>(
+    null
+  )
 
   const mailApi = React.useMemo(() => new ElectronApi(), [])
   const notificationsApi = React.useMemo(() => createNotificationsApi(resolveApiBaseUrl()), [])
@@ -133,17 +147,23 @@ export default function TrayPopoverApp(): React.ReactElement {
         notificationsApi.list({ state: 'open', unreadOnly: true, limit: 8 }),
         mailApi.today.get({ replyLimit: 8 })
       ])
-      const nextNotifs = notifRes.status === 'fulfilled' ? notifRes.value.items : []
-      const nextToday = todayRes.status === 'fulfilled' ? todayRes.value : null
-      setSnapshot({
-        health: healthRes.status === 'fulfilled' ? healthRes.value : null,
-        notifications: nextNotifs,
-        today: nextToday
-      })
+      // 读失败的一路保留上次读到的内容，只记下失败；界面据此区分「没有」和「没读到」。
+      const prev = snapshotRef.current
+      const next: TraySnapshot = {
+        health: healthRes.status === 'fulfilled' ? healthRes.value : prev.health,
+        healthFailed: healthRes.status === 'rejected',
+        notifications: notifRes.status === 'fulfilled' ? notifRes.value.items : prev.notifications,
+        notificationsError: notifRes.status === 'rejected' ? { error: notifRes.reason } : null,
+        today: todayRes.status === 'fulfilled' ? todayRes.value : prev.today,
+        todayError: todayRes.status === 'rejected' ? { error: todayRes.reason } : null
+      }
+      snapshotRef.current = next
+      setSnapshot(next)
+      setSnoozeError(null)
       setNowMs(Date.now())
       if (!userPickedFeedRef.current) {
-        const replyLen = nextToday?.reply.length ?? 0
-        setFeed(replyLen === 0 && nextNotifs.length > 0 ? 'notifications' : 'replies')
+        const replyLen = next.today?.reply.length ?? 0
+        setFeed(replyLen === 0 && next.notifications.length > 0 ? 'notifications' : 'replies')
       }
     } finally {
       setLoading(false)
@@ -180,7 +200,9 @@ export default function TrayPopoverApp(): React.ReactElement {
 
   const healthLabel =
     snapshot.health == null
-      ? t('tray.health.unknown', { defaultValue: '状态读取中' })
+      ? snapshot.healthFailed
+        ? t('tray.health.failed', { defaultValue: '读不到邮件服务状态' })
+        : t('tray.health.unknown', { defaultValue: '状态读取中' })
       : !snapshot.health.enabled
         ? t('tray.health.local', { defaultValue: '本地 Mail.app 模式' })
         : snapshot.health.level === 'ok'
@@ -210,6 +232,22 @@ export default function TrayPopoverApp(): React.ReactElement {
 
   const replies = snapshot.today?.reply ?? []
   const notifications = snapshot.notifications
+  const repliesFailed = snapshot.todayError != null && replies.length === 0
+  const notificationsFailed = snapshot.notificationsError != null && notifications.length === 0
+
+  const failedState = (title: string, error: unknown): React.ReactElement => (
+    <div className="flex h-full min-h-[150px] flex-col items-center justify-center gap-1.5 px-4 text-center">
+      <span className="text-aux font-medium text-ink-fg-1">{title}</span>
+      <span className="text-aux text-ink-fg-3">{describeError(error, t).message}</span>
+      <button
+        type="button"
+        onClick={loadSnapshot}
+        className="mt-1 inline-flex items-center rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-0.5 text-aux font-medium text-ink-fg-1 transition-colors hover:bg-ink-3"
+      >
+        {t('common.reload', { defaultValue: '重新加载' })}
+      </button>
+    </div>
+  )
 
   const handleQuickPromptSubmit = (e: React.FormEvent<HTMLFormElement>): void => {
     e.preventDefault()
@@ -338,11 +376,16 @@ export default function TrayPopoverApp(): React.ReactElement {
       {/* 去边框悬浮高亮列表 */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 scrollbar-thin">
         {feed === 'replies' ? (
-          replies.length === 0 ? (
+          repliesFailed ? (
+            failedState(
+              t('tray.repliesFailed', { defaultValue: '没能读取待回复邮件' }),
+              snapshot.todayError?.error
+            )
+          ) : replies.length === 0 ? (
             <div className="flex h-full min-h-[150px] flex-col items-center justify-center gap-1.5 px-4 text-center text-ink-fg-3">
               <Inbox className="size-5 opacity-60" aria-hidden="true" />
               <span className="text-aux">
-                {notifications.length === 0
+                {notifications.length === 0 && snapshot.notificationsError == null
                   ? t('tray.emptyAll', { defaultValue: '今日收件与提醒已清空' })
                   : t('tray.emptyReplies', { defaultValue: '今日收件已清空' })}
               </span>
@@ -384,6 +427,11 @@ export default function TrayPopoverApp(): React.ReactElement {
                 )
               })}
             </div>
+          )
+        ) : notificationsFailed ? (
+          failedState(
+            t('tray.notificationsFailed', { defaultValue: '没能读取通知' }),
+            snapshot.notificationsError?.error
           )
         ) : notifications.length === 0 ? (
           <div className="flex h-full min-h-[150px] flex-col items-center justify-center gap-1.5 px-4 text-center text-ink-fg-3">
@@ -434,10 +482,19 @@ export default function TrayPopoverApp(): React.ReactElement {
                           type="button"
                           onClick={(): void => {
                             if (act.id === 'snooze_1h') {
+                              setSnoozeError(null)
                               void notificationsApi
                                 .snooze(item.id, Date.now() + 3_600_000)
                                 .then(() => void loadSnapshot())
-                                .catch(() => {})
+                                .catch((err: unknown) =>
+                                  setSnoozeError({
+                                    id: item.id,
+                                    message: t('tray.snoozeFailed', {
+                                      defaultValue: '稍后提醒没设上。{reason}',
+                                      reason: describeError(err, t).message
+                                    })
+                                  })
+                                )
                               return
                             }
                             sendTrayAction({
@@ -458,6 +515,11 @@ export default function TrayPopoverApp(): React.ReactElement {
                         </button>
                       ))}
                     </div>
+                  )}
+                  {snoozeError?.id === item.id && (
+                    <p role="alert" className="mt-1 pl-3.5 text-aux text-fail">
+                      {snoozeError.message}
+                    </p>
                   )}
                 </div>
               )

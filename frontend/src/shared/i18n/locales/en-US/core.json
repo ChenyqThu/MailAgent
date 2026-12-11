@@ -361,7 +361,8 @@
       "save": "Save search",
       "saved": "Saved",
       "savedToast": "Search saved",
-      "remove": "Remove saved search"
+      "remove": "Remove saved search",
+      "removed": "Removed saved search “{name}”"
     },
     "kbd": {
       "navigate": "navigate",
@@ -893,7 +894,7 @@
       "emailNone": "(no email left)",
       "attachments": "Attachments",
       "imagesLabel": "Images",
-      "imagesHint": "Drop a screenshot here, paste it with ⌘V, or click to pick files",
+      "imagesHint": "Drop or paste a screenshot here, or click to pick files",
       "imagesTitle": "Images ({count})",
       "imagesSkipped": "No images attached.",
       "attachDiagnostics": "Attach the diagnostics bundle",
@@ -925,7 +926,8 @@
       "ok": "Mail service connected",
       "warning": "Connection degraded",
       "critical": "Re-auth or check required",
-      "unknown": "Status unknown"
+      "unknown": "Status unknown",
+      "failed": "Couldn't read mail service status"
     },
     "refresh": "Refresh",
     "settings": "Notification & tray settings",
@@ -950,6 +952,9 @@
     },
     "emptyNotifications": "No unread notifications",
     "emptyReplies": "Inbox replies caught up",
+    "repliesFailed": "Couldn't load replies",
+    "notificationsFailed": "Couldn't load notifications",
+    "snoozeFailed": "Couldn't snooze. {reason}",
     "footer": {
       "ai24h": "24h AI usage"
     }

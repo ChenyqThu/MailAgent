@@ -3,7 +3,7 @@
     "title": "Tools & MCP",
     "subtitle": "Approval settings for built-in tools, and connections to external services",
     "sectionBuiltin": "Built-in tools",
-    "sectionExternal": "External connections",
+    "sectionExternal": "Connectors",
     "addCustomMcp": "Add custom MCP",
     "composioAccount": "Composio account",
     "directTrackNote": "Connects directly to the official MCP endpoint (the OAuth page is the vendor's own) — no third-party relay, no API key required.",
@@ -1089,7 +1089,7 @@
       "matterFollowup": "Follow-up always belongs to one matter: you chat with it inside that matter, and its run history lives on that matter's page (one timeline per matter). Listed here are the existing matter chats.",
       "preprocess": "It is a pipeline stage that runs automatically on incoming mail, classifying each message — it does not chat. To ask why a message was judged that way, ask the General Agent on that email. Below are the recently classified messages.",
       "projectProgress": "Deterministic flow, no AI involved — there is no reasoning surface to chat with; records only come from its trigger.",
-      "search": "Its calling surface is the ⌘K command palette; it keeps no run history and does not chat here."
+      "search": "You use it from the command palette; it keeps no run history and does not chat here."
     },
     "matterFollowup": {
       "title": "Matter follow-up",

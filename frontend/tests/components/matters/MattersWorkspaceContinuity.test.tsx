@@ -336,7 +336,7 @@ describe('新建', () => {
   })
 })
 
-test('从链接打开被筛选挡住的事项：说明调整了筛选，撤销换回来', async () => {
+test('从链接打开被筛选挡住的事项：说明调整了筛选，点「恢复原来的筛选」换回来，⌘Z 不碰它', async () => {
   const { useMatterNavigation } = await import('@shared/components/matters/navigation')
   await open('MAT-0001')
   act(() => store().setQuery({ ...store().query, priorities: ['p0'], sort: 'due' }))
@@ -347,5 +347,9 @@ test('从链接打开被筛选挡住的事项：说明调整了筛选，撤销�
     '已调整筛选以显示「事项3」'
   ])
   act(() => void undoLatestToast())
+  expect(store().query.priorities).toEqual([])
+  const toast = useToastStore.getState().items[0]
+  expect(toast.action?.label).toBe('恢复原来的筛选')
+  act(() => toast.action?.onClick())
   expect(store().query.priorities).toEqual(['p0'])
 })

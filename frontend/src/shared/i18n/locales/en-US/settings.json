@@ -88,7 +88,7 @@
       "ariaLabel": "Sections on this page"
     },
     "connectors": {
-      "title": "External connections (MCP)",
+      "title": "Connectors (MCP)",
       "desc": "Connect external services such as Notion or Jira over the MCP protocol. Once connected you decide tool by tool what the AI may call.",
       "loading": "Loading connections…",
       "loadError": "Couldn't load the connection list",
@@ -141,7 +141,7 @@
         "unsupported": "This version of the desktop app doesn't support this action. Update MailAgent.",
         "platform": "This feature isn't supported on this system or processor.",
         "notInstalled": "The local runtime isn't installed yet. Install it and try again.",
-        "disabled": "External connections are turned off. Turn them on and try again.",
+        "disabled": "Connectors are turned off. Turn them on and try again.",
         "reauth": "There is no valid authorization. Reconnect and finish authorizing.",
         "busy": "This connection is busy (it may still be waiting for browser authorization). Try again shortly.",
         "timeout": "The service took too long to respond. Try again later.",
@@ -1322,7 +1322,7 @@
       }
     },
     "connectorsTab": {
-      "connectors": "Tools & Connectors",
+      "connectors": "Connectors",
       "mcp": "Outbound MCP Server",
       "expandWorkspace": "Collapse settings nav",
       "toggleMasterAria": "Toggle connectors sidebar"

@@ -37,6 +37,7 @@ import {
 } from '@shared/components/command/paletteLibrary'
 import { displayPath } from '@shared/components/library/fileMeta'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { fetchConnectorToolsEnabled, resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import {
@@ -545,6 +546,13 @@ export function MatterLinkResourceModal({
               activeQuery={normalisedSearch}
               onSearch={setSearch}
               loading={candidates.isPending || mailSearch.isFetching}
+              loadError={
+                mailSearch.isError
+                  ? { error: mailSearch.error, onRetry: () => void mailSearch.refetch() }
+                  : candidates.isError
+                    ? { error: candidates.error, onRetry: () => void candidates.refetch() }
+                    : null
+              }
               picked={mailPicked}
               failed={failed}
               onToggle={(id) =>
@@ -581,6 +589,11 @@ export function MatterLinkResourceModal({
             <FileTab
               rows={attachmentRows}
               loading={attachments.isPending}
+              loadError={
+                attachments.isError
+                  ? { error: attachments.error, onRetry: () => void attachments.refetch() }
+                  : null
+              }
               picked={attachmentPicked}
               failed={failed}
               onToggle={(key) =>
@@ -600,6 +613,11 @@ export function MatterLinkResourceModal({
               activeQuery={normalisedLibraryQuery}
               onSearch={setLibrarySearch}
               loading={library.isFetching}
+              loadError={
+                library.isError
+                  ? { error: library.error, onRetry: () => void library.refetch() }
+                  : null
+              }
               warnings={library.data?.warnings ?? []}
               picked={libraryPicked}
               failed={failed}
@@ -653,6 +671,12 @@ function matchesQuery(row: MailRow, query: string): boolean {
 
 // ── tab ① 邮件与会话 ────────────────────────────────────────────────────────
 
+/** 某个页签的读取失败：界面要说「没读到」并给重试，不能落成「没有」。 */
+interface LoadError {
+  error: unknown
+  onRetry: () => void
+}
+
 function MailTab({
   candidateRows,
   searchRows,
@@ -660,6 +684,7 @@ function MailTab({
   activeQuery,
   onSearch,
   loading,
+  loadError,
   picked,
   failed,
   onToggle,
@@ -674,6 +699,7 @@ function MailTab({
   activeQuery: string
   onSearch(value: string): void
   loading: boolean
+  loadError: LoadError | null
   picked: number[]
   failed: ReadonlySet<string>
   onToggle(internalId: number): void
@@ -732,7 +758,15 @@ function MailTab({
         </PickerGroup>
       ) : null}
 
-      {empty && !loading ? (
+      {/* 读不到时说没读到，不说「没有可关联的邮件」—— 那会让人去换关键词。 */}
+      {empty && !loading && loadError ? (
+        <QueryErrorState
+          title={t('matters.linkResource.mailLoadFailed')}
+          error={loadError.error}
+          onRetry={loadError.onRetry}
+        />
+      ) : null}
+      {empty && !loading && !loadError ? (
         <EmptyState
           icon={<Mail size={22} />}
           title={t('matters.linkResource.mailEmptyTitle')}
@@ -889,12 +923,14 @@ function LinkTab({
 function FileTab({
   rows,
   loading,
+  loadError,
   picked,
   failed,
   onToggle
 }: {
   rows: MatterResourceAttachment[]
   loading: boolean
+  loadError: LoadError | null
   picked: string[]
   failed: ReadonlySet<string>
   onToggle(key: string): void
@@ -906,6 +942,15 @@ function FileTab({
         <Loader2 size={14} className="animate-spin" />
         {t('matters.linkResource.fileLoading')}
       </div>
+    )
+  }
+  if (rows.length === 0 && loadError) {
+    return (
+      <QueryErrorState
+        title={t('matters.linkResource.fileLoadFailed')}
+        error={loadError.error}
+        onRetry={loadError.onRetry}
+      />
     )
   }
   if (rows.length === 0) {
@@ -957,6 +1002,7 @@ function LibraryTab({
   activeQuery,
   onSearch,
   loading,
+  loadError,
   warnings,
   picked,
   failed,
@@ -968,6 +1014,7 @@ function LibraryTab({
   activeQuery: string
   onSearch(value: string): void
   loading: boolean
+  loadError: LoadError | null
   /** 🔴 服务端 `warnings` 是**数组**，逐条渲染，不要只取 `[0]`。 */
   warnings: readonly string[]
   picked: LibraryPickRow[]
@@ -1037,7 +1084,14 @@ function LibraryTab({
       {/* 🔴 有 warning 时不叠「没有匹配的文件」：那句话的意思是「查过了，库里没有」，而
           服务端回 warning 恰恰表示这一串**没被拿去查**（中文 1 字整串既进不了 trigram 也不
           该退化成全表 LIKE）。两句一起出会让人以为库里真没有。 */}
-      {rows.length === 0 && !loading && warnings.length === 0 ? (
+      {rows.length === 0 && !loading && loadError ? (
+        <QueryErrorState
+          title={t('matters.linkResource.libraryLoadFailed')}
+          error={loadError.error}
+          onRetry={loadError.onRetry}
+        />
+      ) : null}
+      {rows.length === 0 && !loading && !loadError && warnings.length === 0 ? (
         <EmptyState
           icon={<FolderTree size={22} />}
           // 还没输入时给的是「怎么用」（这条腿一个请求都不发），输入了没结果才是「没找到」。

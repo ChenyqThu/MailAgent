@@ -409,7 +409,7 @@ describe('ContactProfileCard · 四种「没有画像」文案语义不混', () 
     expect(screen.getByText('AI 画像未开启')).toBeTruthy()
     expect(screen.getByText('到 Agents 页开启画像 Agent')).toBeTruthy()
     expect(screen.queryByText('立即生成')).toBeNull()
-    expect(screen.queryByText('再试一次')).toBeNull()
+    expect(screen.queryByText('重试')).toBeNull()
   })
 
   test('未开启：点「到 Agents 页开启」先点名画像 Agent 的配置，再跳 Agents 页', () => {
@@ -466,7 +466,7 @@ describe('ContactProfileCard · 四种「没有画像」文案语义不混', () 
     expect(screen.getByText('往来内容尚不足以生成画像')).toBeTruthy()
     // 读过的是 20 封（本轮取证数），不是 121 封（往来总数）。
     expect(screen.getByText(/已读过 20 封往来/)).toBeTruthy()
-    expect(screen.getByText('再试一次')).toBeTruthy()
+    expect(screen.getByText('重试')).toBeTruthy()
   })
 })
 

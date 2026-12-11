@@ -130,6 +130,32 @@ describe('addSaved / removeSaved', () => {
     expect(remaining[0].query).toBe('qb')
   })
 
+  test('removeSaved 给出 8 秒撤销，撤销后放回原来的位置', async () => {
+    const { useToastStore } = await import('@shared/state/toast')
+    const { default: i18n } = await import('@shared/i18n')
+    await i18n.changeLanguage('zh-CN')
+    useToastStore.setState({ items: [] })
+    const { addSaved } = useSearchHistory.getState()
+    addSaved('a', 'qa')
+    addSaved('b', 'qb')
+    addSaved('c', 'qc')
+    const middle = useSearchHistory.getState().saved[1]
+    useSearchHistory.getState().removeSaved(middle.id)
+    expect(useSearchHistory.getState().saved.map((s) => s.query)).toEqual(['qa', 'qc'])
+
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.title).toBe('已删除已保存的搜索「b」')
+    expect(toast?.action?.kind).toBe('undo')
+    toast?.action?.onClick()
+    await Promise.resolve()
+    expect(useSearchHistory.getState().saved.map((s) => s.query)).toEqual(['qa', 'qb', 'qc'])
+    expect(JSON.parse(memory[KEY_SAVED]).map((s: { query: string }) => s.query)).toEqual([
+      'qa',
+      'qb',
+      'qc'
+    ])
+  })
+
   test('persists saved list to localStorage', () => {
     useSearchHistory.getState().addSaved('a', 'qa')
     const stored = JSON.parse(memory[KEY_SAVED])

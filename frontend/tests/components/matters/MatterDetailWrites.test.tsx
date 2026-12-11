@@ -592,7 +592,7 @@ function matter(overrides: Partial<Matter> = {}): Matter {
   }
 }
 
-describe('关闭跟进规则之后撤销', () => {
+describe('关闭跟进规则之后点「重新打开」', () => {
   const draft = '只看报价'
   const instructions = (): Promise<HTMLTextAreaElement> =>
     screen.findByPlaceholderText<HTMLTextAreaElement>(/^例：只盯 Acme/)
@@ -621,9 +621,15 @@ describe('关闭跟进规则之后撤销', () => {
     resetMatterWorkspace()
   })
 
+  const reopen = (): void => {
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.action?.label).toBe('重新打开')
+    act(() => toast?.action?.onClick())
+  }
+
   test('还在这条事项上：重新打开，草稿还在', async () => {
     await closeWithDraft()
-    act(() => void undoLatestToast())
+    reopen()
     expect(await screen.findByText('有未保存的修改')).toBeTruthy()
   })
 
@@ -631,7 +637,7 @@ describe('关闭跟进规则之后撤销', () => {
     const view = await closeWithDraft()
     view.unmount()
     useMatterWorkspace.setState({ tab: 'board' })
-    act(() => void undoLatestToast())
+    reopen()
     expect(useMatterWorkspace.getState()).toMatchObject({ tab: 'list', selectedId: 'MAT-0042' })
     const reopened = renderDetail()
     expect(await screen.findByText('有未保存的修改')).toBeTruthy()

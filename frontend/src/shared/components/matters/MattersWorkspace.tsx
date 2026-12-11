@@ -224,11 +224,8 @@ export function MattersWorkspace(): React.ReactElement | null {
         variant: 'info',
         title: t('matters.list.filtersRelaxed', { title: matter.title }),
         ttlMs: UNDO_WINDOW_MS,
-        action: {
-          kind: 'undo',
-          label: t('common.undo'),
-          onClick: () => restoreView(before)
-        }
+        // 普通动作，不进 ⌘Z：换回筛选不是撤销刚才那一步写入。
+        action: { label: t('matters.list.restoreFilters'), onClick: () => restoreView(before) }
       })
     },
     [restoreView, revealMatter, t]

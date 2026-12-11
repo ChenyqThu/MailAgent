@@ -15,7 +15,7 @@
       "all": "全部",
       "completed": "已完成",
       "archived": "已归档",
-      "trash": "回收站"
+      "trash": "废纸篓"
     },
     "moduleTabs": {
       "list": "事项",
@@ -27,7 +27,7 @@
       "open": "进行中",
       "done": "已完成",
       "archived": "已归档",
-      "trash": "回收站"
+      "trash": "废纸篓"
     },
     "quick": {
       "attn": "需关注",
@@ -124,7 +124,7 @@
       "healthHint": "健康度：{label}",
       "countHint": "「{scope}」共 {total} 个，当前显示 {shown} 个",
       "archived": "已归档",
-      "trashDays": "回收站 · {count} 天后清除",
+      "trashDays": "废纸篓 · {count} 天后清除",
       "dueRelative": "{value}到期"
     },
     "nextAction": {
@@ -139,7 +139,7 @@
       "default": "{view}中没有事项",
       "filtered": "当前筛选下没有事项",
       "archived": "归档区为空",
-      "trash": "回收站为空",
+      "trash": "废纸篓为空",
       "search": "没有匹配「{query}」的事项",
       "hintDefault": "从收件箱里把一封邮件变成事项，或直接新建。",
       "hintFiltered": "筛选是可叠加的临时状态，清除后回到完整列表。",
@@ -288,7 +288,7 @@
       "statusModalTitle": "更改业务状态",
       "statusModalSub": "状态变更会写入时间线，并成为 Agent 的上下文",
       "health": "事项健康度",
-      "trashedBanner": "已移到回收站 · {count} 天后永久清除；关联的邮件与外部文档不受影响",
+      "trashedBanner": "已移到废纸篓 · {count} 天后永久清除；关联的邮件与外部文档不受影响",
       "archivedBanner": "已归档于{time} · 归档不改变业务状态，也不停掉历史记录",
       "waitingBoth": "等待 {names} · {context}",
       "waitingNames": "等待 {names}",
@@ -367,7 +367,7 @@
     "actions": {
       "archive": "归档",
       "restoreArchive": "取消归档",
-      "trash": "移到回收站",
+      "trash": "移到废纸篓",
       "restore": "恢复",
       "permanentDelete": "永久删除",
       "edit": "编辑",
@@ -564,8 +564,8 @@
       "matter_created": "创建了事项",
       "matter_archived": "归档了事项",
       "matter_reopened": "重新打开了事项",
-      "matter_trashed": "把事项移入回收站",
-      "matter_restored": "从回收站恢复了事项",
+      "matter_trashed": "把事项移入废纸篓",
+      "matter_restored": "从废纸篓恢复了事项",
       "matter_updated_plain": "更新了事项",
       "agent_binding_changed": "调整了跟进 Agent 的配置",
       "item_created": "新增{kind}{title}",
@@ -799,6 +799,7 @@
       "groupRecent": "最近的邮件与会话",
       "mailEmptyTitle": "没有可关联的邮件",
       "mailEmptyHint": "换个关键词试试，也可以切到「链接」页粘贴文档地址。",
+      "mailLoadFailed": "没能读取邮件",
       "subscribeThread": "订阅所选会话：线程有新邮件时自动带入事项，不用再手动关联",
       "linkPlaceholder": "粘贴链接，一行一个。自动识别 Notion / Confluence / Jira / 飞书 / Google Docs / Figma / GitHub",
       "linkEmptyTitle": "还没有粘贴链接",
@@ -820,7 +821,9 @@
       "groupAttachments": "本事项邮件里的附件",
       "groupAttachmentsHint": "直接引用，不重复上传",
       "fileEmptyTitle": "本事项的邮件里没有附件",
-      "fileEmptyHint": "先在「邮件与会话」页关联带附件的邮件，它们的附件就会出现在这里。"
+      "fileEmptyHint": "先在「邮件与会话」页关联带附件的邮件，它们的附件就会出现在这里。",
+      "fileLoadFailed": "没能读取附件",
+      "libraryLoadFailed": "没能搜索资料库"
     },
     "relations": {
       "title": "关联事项",
@@ -1267,7 +1270,7 @@
           },
           "calendar": {
             "label": "日历",
-            "desc": "查日程与单个事件详情"
+            "desc": "查日程与单个日程的详情"
           },
           "session": {
             "label": "对话历史",
@@ -1305,7 +1308,7 @@
         },
         "webOff": {
           "badge": "不可用",
-          "hint": "联网工具未启用（由环境变量 MAILAGENT_OPENNESS_WEB_TOOLS 控制），跟进 run 拿不到任何网页工具，下面这三档当前都不生效。"
+          "hint": "联网目前在全局关着，跟进时用不了任何网页工具，下面三档都不生效。到「设置 → 模型与 AI → 系统能力」打开「联网」，再退出并重新打开应用。"
         }
       },
       "webFace": {
@@ -1368,6 +1371,7 @@
       "save": "保存规则",
       "overrideCount": "{count} 项覆盖",
       "draftKept": "已关闭跟进规则，未保存的修改已保留",
+      "draftKeptReopen": "重新打开",
       "unsavedBanner": "有未保存的修改",
       "discardDraft": "放弃修改"
     },
@@ -1392,8 +1396,8 @@
       "matter_updated": "更新事项",
       "matter_archived": "归档事项",
       "matter_reopened": "重新打开",
-      "matter_trashed": "移入回收站",
-      "matter_restored": "从回收站恢复",
+      "matter_trashed": "移入废纸篓",
+      "matter_restored": "从废纸篓恢复",
       "item_created": "新增条目",
       "item_updated": "更新条目",
       "item_deleted": "删除条目",
@@ -1481,8 +1485,8 @@
       "transition": {
         "archive": "已归档 · 业务状态不变，可在「已归档」范围里找回",
         "reopen": "已取消归档 · 业务状态不变",
-        "trash": "已移到回收站 · 关联的邮件与外部文档不受影响",
-        "restore": "已从回收站恢复 · 业务状态不变"
+        "trash": "已移到废纸篓 · 关联的邮件与外部文档不受影响",
+        "restore": "已从废纸篓恢复 · 业务状态不变"
       }
     },
     "shell": {

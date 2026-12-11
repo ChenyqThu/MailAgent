@@ -244,7 +244,7 @@
     "mailbox": {
       "go": "切换到邮箱 · {name}",
       "hint": "{unread} 未读 · 共 {total} 封",
-      "matchedSuffix": "含 \"{query}\" 的 {n, plural, one {# 封} other {# 封}}"
+      "matchedSuffix": "含「{query}」的 {n, plural, one {# 封} other {# 封}}"
     },
     "jump": {
       "generalAgent": "通用 Agent",
@@ -361,7 +361,8 @@
       "save": "保存此搜索",
       "saved": "已保存",
       "savedToast": "已保存搜索",
-      "remove": "删除这条已保存的搜索"
+      "remove": "删除这条已保存的搜索",
+      "removed": "已删除已保存的搜索「{name}」"
     },
     "kbd": {
       "navigate": "上下移动",
@@ -893,7 +894,7 @@
       "emailNone": "（没留邮箱）",
       "attachments": "附件",
       "imagesLabel": "图片",
-      "imagesHint": "把截图拖进来，或按 ⌘V 粘贴；也可以点这里选文件",
+      "imagesHint": "把截图拖进来或直接粘贴；也可以点这里选文件",
       "imagesTitle": "图片（{count}）",
       "imagesSkipped": "没有附图。",
       "attachDiagnostics": "附上诊断包",
@@ -925,7 +926,8 @@
       "ok": "邮件服务连接正常",
       "warning": "连接波动",
       "critical": "需重新授权或检查",
-      "unknown": "状态未知"
+      "unknown": "状态未知",
+      "failed": "读不到邮件服务状态"
     },
     "refresh": "刷新",
     "settings": "通知与常驻设置",
@@ -950,6 +952,9 @@
     },
     "emptyNotifications": "暂无未读提醒",
     "emptyReplies": "今日收件已清空",
+    "repliesFailed": "没能读取待回复邮件",
+    "notificationsFailed": "没能读取通知",
+    "snoozeFailed": "稍后提醒没设上。{reason}",
     "footer": {
       "ai24h": "24h AI 统计"
     }
