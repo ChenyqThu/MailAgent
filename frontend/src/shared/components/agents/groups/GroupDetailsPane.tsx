@@ -16,7 +16,7 @@
 // 成员加 / 踢的**权威校验只在 serve-api**（六条，全 400 E_INVALID_ARG + hint）：这里只做「已在群
 // 的不出现在候选、满员禁用」这类省一次往返的提示，失败一律显示服务端的 hint。
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Plus, RotateCcw, X } from 'lucide-react'
@@ -30,6 +30,7 @@ import {
   patchGroupMembers,
   setGroupConfig,
   type GroupConfigPatch,
+  type GroupConfigPayload,
   type GroupMembersPatch,
   type GroupTurnWire
 } from '@shared/api/groupSettings'
@@ -37,9 +38,11 @@ import { request } from '@shared/api/http_client'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { qk } from '@shared/lib/queryKeys'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { describeError } from '@shared/lib/describeError'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { stripProviderPrefix } from '@shared/hooks/useLlmProviders'
 import { Button } from '@shared/components/ui/button'
@@ -54,16 +57,13 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@shared/components/ui/dialog'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
+import { LeavingRow } from '../LeavingRow'
+import { useExitingRows } from '../useExitingRows'
 import type { GroupCandidate, GroupMemberMeta } from './members'
 
 import {
@@ -114,9 +114,39 @@ function numericPatch(key: NumericKey, value: number | null): GroupConfigPatch {
 }
 
 /** 服务端 4xx 的 `hint` 是给人看的那句（`message` 是英文机器描述）。 */
-function hintOf(err: unknown): string {
+function hintOf(err: unknown): string | undefined {
   const hint = (err as { hint?: unknown })?.hint
-  return typeof hint === 'string' && hint.length > 0 ? hint : errorMessage(err)
+  return typeof hint === 'string' && hint.length > 0 ? hint : undefined
+}
+
+/** 群设置的改动在缓存里的样子：null 是删键，modes 按成员合并。 */
+function withConfigPatch(
+  current: GroupConfigPayload,
+  { modes, ...config }: GroupConfigPatch
+): GroupConfigPayload {
+  return {
+    ...current,
+    modes: { ...current.modes, ...modes },
+    config: Object.fromEntries(
+      Object.entries({ ...current.config, ...config }).filter(([, value]) => value !== null)
+    ) as unknown as GroupConfig,
+    // 写主持人位（含写回同一个值）就是按当前名单重新确认。
+    judgeScopeStale: 'judgeAgentId' in config ? false : current.judgeScopeStale
+  }
+}
+
+function withMembersPatch(
+  current: GroupConfigPayload,
+  { add = [], remove = [] }: GroupMembersPatch
+): GroupConfigPayload {
+  const { judgeAgentId, ...config } = current.config
+  return {
+    ...current,
+    // 移出主持人时服务端会一并清掉主持人位。
+    config: judgeAgentId != null && remove.includes(judgeAgentId) ? config : current.config,
+    members: [...current.members.filter((id) => !remove.includes(id) && !add.includes(id)), ...add],
+    modes: Object.fromEntries(Object.entries(current.modes).filter(([id]) => !remove.includes(id)))
+  }
 }
 
 /** 清空历史 = 从第一条起删（复用行内编辑重跑那条既有端点；成员 / 设置 / 唤醒台账都不动）。
@@ -129,10 +159,16 @@ async function deleteMessagesFrom(sessionId: number, fromMessageId: number): Pro
   )
 }
 
-type ConfirmKind =
-  | { kind: 'delete' }
-  | { kind: 'clear' }
-  | { kind: 'removeMember'; agentId: string }
+type ConfirmKind = 'delete' | 'clear'
+
+interface RemovedMember {
+  id: string
+  /** 移出前的响应模式；没设过（缺行）是 undefined。 */
+  mode: GroupResponseMode | undefined
+  wasJudge: boolean
+}
+
+const selfKey = (id: string): string => id
 
 export function GroupDetailsPane({
   sessionId,
@@ -142,7 +178,7 @@ export function GroupDetailsPane({
   candidates,
   labsOn,
   onClose,
-  onRenamed,
+  onRename,
   onDeleted,
   onMembersChanged
 }: {
@@ -155,7 +191,8 @@ export function GroupDetailsPane({
   candidates: GroupCandidate[]
   labsOn: boolean
   onClose: () => void
-  onRenamed: () => void
+  /** 改名由工作区写：列表、标签和这里显示的是同一份名字，失败时一起回退。 */
+  onRename: (title: string) => void
   onDeleted: () => void
   onMembersChanged: () => void
 }): React.ReactElement {
@@ -198,18 +235,57 @@ export function GroupDetailsPane({
   const modelOf = (id: string): string | null =>
     candidates.find((c) => c.id === id)?.model?.trim() || null
 
-  const setConfigM = useMutation({
+  const rows = useExitingRows(ids, selfKey)
+
+  const setConfigM = useOptimisticMutation({
     mutationFn: (patch: GroupConfigPatch) => setGroupConfig(sessionId, patch),
-    onSuccess: (payload) => qc.setQueryData(qk.chat.groupConfig(sessionId), payload),
-    onError: (err) => toastError(t('groupChat.details.saveFailed', { error: hintOf(err) }))
+    optimistic: (patch) => [
+      patchCache<GroupConfigPayload>(
+        qk.chat.groupConfig(sessionId),
+        (current) => withConfigPatch(current, patch),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('groupChat.details.saveFailed'),
+    errorDetail: hintOf
   })
-  const membersM = useMutation({
+  const membersM = useOptimisticMutation({
     mutationFn: (patch: GroupMembersPatch) => patchGroupMembers(sessionId, patch),
-    onSuccess: (payload) => {
-      qc.setQueryData(qk.chat.groupConfig(sessionId), payload)
+    optimistic: (patch) => [
+      patchCache<GroupConfigPayload>(
+        qk.chat.groupConfig(sessionId),
+        (current) => withMembersPatch(current, patch),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('groupChat.details.memberUpdateFailed'),
+    errorDetail: hintOf,
+    onSuccess: onMembersChanged
+  })
+  const removeMember = useOptimisticMutation({
+    mutationFn: ({ id }: RemovedMember) => patchGroupMembers(sessionId, { remove: [id] }),
+    optimistic: ({ id }) => [
+      patchCache<GroupConfigPayload>(
+        qk.chat.groupConfig(sessionId),
+        (current) => withMembersPatch(current, { remove: [id] }),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('groupChat.details.memberUpdateFailed'),
+    errorDetail: hintOf,
+    onSuccess: (_payload, { id, mode, wasJudge }, { undo }) => {
       onMembersChanged()
-    },
-    onError: (err) => toastError(t('groupChat.details.saveFailed', { error: hintOf(err) }))
+      offerUndo({
+        title: t('groupChat.details.memberRemoved', { name: titleOf(id) }),
+        detail: wasJudge ? t('groupChat.details.judgeCleared') : undefined,
+        undo: () =>
+          undo(async () => {
+            await patchGroupMembers(sessionId, { add: [id] })
+            // 移出时响应模式那一行被删了，加回来是默认的「仅被 @ 时」。
+            if (mode !== undefined) await setGroupConfig(sessionId, { modes: { [id]: mode } })
+          }).finally(onMembersChanged)
+      })
+    }
   })
   const clearM = useMutation({
     mutationFn: (firstId: number) => deleteMessagesFrom(sessionId, firstId),
@@ -217,12 +293,15 @@ export function GroupDetailsPane({
       toastSuccess(t('groupChat.clearHistoryDone'))
       void qc.invalidateQueries({ queryKey: qk.chat.messages(sessionId) })
     },
-    onError: (err) => toastError(t('groupChat.details.saveFailed', { error: hintOf(err) }))
+    onError: (err) =>
+      toastError(t('groupChat.clearHistoryFailed'), hintOf(err) ?? describeError(err, t).message),
+    onSettled: () => setConfirm(null)
   })
   const deleteM = useMutation({
     mutationFn: () => mailApi.chat.deleteSession(sessionId),
     onSuccess: onDeleted,
-    onError: (err) => toastError(t('groupChat.deleteFailed', { error: errorMessage(err) }))
+    onError: (err) => toastError(t('groupChat.deleteFailed'), describeError(err, t).message),
+    onSettled: () => setConfirm(null)
   })
 
   const groupTitle = session.title ?? t('groupChat.defaultTitle')
@@ -238,17 +317,19 @@ export function GroupDetailsPane({
         <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
           {t('groupChat.details.title')}
         </span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('groupChat.details.close')}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-        >
-          <X size={15} strokeWidth={2} />
-        </button>
+        <HoverTip text={t('groupChat.details.close')} side="bottom" portal>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('groupChat.details.close')}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+          >
+            <X size={15} strokeWidth={2} />
+          </button>
+        </HoverTip>
       </div>
 
-      {configQ.isError ? (
+      {configQ.isLoadingError ? (
         <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-meta text-ink-fg-3">
           <span>{t('groupChat.details.loadFailed')}</span>
           <Button variant="ghost" onClick={() => void configQ.refetch()}>
@@ -260,18 +341,7 @@ export function GroupDetailsPane({
           {/* ── 基本 ───────────────────────────────────────────────────────── */}
           <section className="flex flex-col gap-2">
             <SectionTitle>{t('groupChat.details.basic')}</SectionTitle>
-            <NameField
-              title={groupTitle}
-              label={t('groupChat.details.name')}
-              onCommit={(next) => {
-                void mailApi.chat
-                  .updateSessionTitle(sessionId, next)
-                  .then(onRenamed)
-                  .catch((err: unknown) =>
-                    toastError(t('groupChat.renameFailed', { error: errorMessage(err) }))
-                  )
-              }}
-            />
+            <NameField title={groupTitle} label={t('groupChat.details.name')} onCommit={onRename} />
             <TopicField
               topic={config.topic ?? ''}
               label={t('groupChat.details.topic')}
@@ -286,47 +356,61 @@ export function GroupDetailsPane({
           {/* ── 成员 ───────────────────────────────────────────────────────── */}
           <section className="flex flex-col gap-2">
             <SectionTitle>{t('groupChat.details.members')}</SectionTitle>
-            {ids.map((id) => (
-              <div key={id} className="group/member flex items-center gap-2" data-member-row={id}>
-                <AgentAvatar
-                  agentId={id}
-                  config={memberMeta.get(id)?.avatar}
-                  size={24}
-                  title={titleOf(id)}
-                />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-body text-ink-fg">{titleOf(id)}</span>
-                  <span className="truncate font-mono text-micro text-ink-fg-3">
-                    {config.modelOverride != null && config.modelOverride.length > 0
-                      ? `${stripProviderPrefix(config.modelOverride)} · ${t('groupChat.details.modelOverridden')}`
-                      : (modelOf(id) ?? '—')}
-                  </span>
-                </span>
-                {labsOn && (
-                  // 🔴 fluid 只给每段 flex-1，不撑容器：窄标签下必须在调用处补 w-full。
-                  <SegmentedControl<GroupResponseMode>
-                    value={modes[id] ?? 'mention'}
-                    onChange={(next) => setConfigM.mutate({ modes: { [id]: next } })}
-                    options={[
-                      { value: 'realtime', label: t('groupChat.details.modeRealtime') },
-                      { value: 'mention', label: t('groupChat.details.modeMention') }
-                    ]}
-                    ariaLabel={t('groupChat.details.modeAria', { name: titleOf(id) })}
-                    fluid
-                    className="flex w-[7.5rem] shrink-0"
+            {rows.map(({ key, item: id, leaving }) => {
+              const row = (
+                <div className="group/member flex items-center gap-2" data-member-row={id}>
+                  <AgentAvatar
+                    agentId={id}
+                    config={memberMeta.get(id)?.avatar}
+                    size={24}
+                    title={titleOf(id)}
                   />
-                )}
-                <button
-                  type="button"
-                  data-remove-member={id}
-                  onClick={() => setConfirm({ kind: 'removeMember', agentId: id })}
-                  aria-label={t('groupChat.details.removeMember')}
-                  className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-fail group-hover/member:opacity-100 focus-visible:opacity-100"
-                >
-                  <X size={13} strokeWidth={2} />
-                </button>
-              </div>
-            ))}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-body text-ink-fg">{titleOf(id)}</span>
+                    <span className="truncate font-mono text-micro text-ink-fg-3">
+                      {config.modelOverride != null && config.modelOverride.length > 0
+                        ? `${stripProviderPrefix(config.modelOverride)} · ${t('groupChat.details.modelOverridden')}`
+                        : (modelOf(id) ?? '—')}
+                    </span>
+                  </span>
+                  {labsOn && (
+                    // 🔴 fluid 只给每段 flex-1，不撑容器：窄标签下必须在调用处补 w-full。
+                    <SegmentedControl<GroupResponseMode>
+                      value={modes[id] ?? 'mention'}
+                      onChange={(next) => setConfigM.mutate({ modes: { [id]: next } })}
+                      options={[
+                        { value: 'realtime', label: t('groupChat.details.modeRealtime') },
+                        { value: 'mention', label: t('groupChat.details.modeMention') }
+                      ]}
+                      ariaLabel={t('groupChat.details.modeAria', { name: titleOf(id) })}
+                      fluid
+                      className="flex w-[7.5rem] shrink-0"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    data-remove-member={id}
+                    onClick={() =>
+                      removeMember.mutate({
+                        id,
+                        mode: modes[id],
+                        wasJudge: config.judgeAgentId === id
+                      })
+                    }
+                    aria-label={t('groupChat.details.removeMember')}
+                    title={t('groupChat.details.removeMember')}
+                    className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 opacity-0 transition-opacity duration-fast hover:bg-ink-4 hover:text-fail group-hover/member:opacity-100 focus-visible:opacity-100"
+                  >
+                    <X size={13} strokeWidth={2} />
+                  </button>
+                </div>
+              )
+              return leaving ? (
+                <LeavingRow key={`leaving-${key}`}>{row}</LeavingRow>
+              ) : (
+                <Fragment key={key}>{row}</Fragment>
+              )
+            })}
             <AddMemberButton
               addable={addable}
               full={full}
@@ -462,7 +546,7 @@ export function GroupDetailsPane({
               <button
                 type="button"
                 disabled={firstMessageId == null || clearM.isPending}
-                onClick={() => setConfirm({ kind: 'clear' })}
+                onClick={() => setConfirm('clear')}
                 className={cn(
                   'h-8 flex-1 rounded-lg border border-fail/30 text-aux text-fail',
                   'transition-colors duration-fast hover:bg-fail/10 disabled:cursor-not-allowed disabled:opacity-40'
@@ -473,7 +557,7 @@ export function GroupDetailsPane({
               <button
                 type="button"
                 disabled={deleteM.isPending}
-                onClick={() => setConfirm({ kind: 'delete' })}
+                onClick={() => setConfirm('delete')}
                 className={cn(
                   'h-8 flex-1 rounded-lg border border-fail/30 text-aux text-fail',
                   'transition-colors duration-fast hover:bg-fail/10 disabled:cursor-not-allowed disabled:opacity-40'
@@ -486,52 +570,27 @@ export function GroupDetailsPane({
         </div>
       )}
 
-      {/* 三处破坏性动作共用一个二次确认（移出成员 / 清空历史 / 删除群）。 */}
-      <Dialog open={confirm != null} onOpenChange={(open) => !open && setConfirm(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>
-              {confirm?.kind === 'delete'
-                ? t('groupChat.deleteConfirmTitle')
-                : confirm?.kind === 'clear'
-                  ? t('groupChat.clearHistoryTitle')
-                  : t('groupChat.details.removeMember')}
-            </DialogTitle>
-          </DialogHeader>
-          <p className="text-meta leading-relaxed text-ink-fg-1">
-            {confirm?.kind === 'delete'
-              ? t('groupChat.deleteConfirmBody', { title: groupTitle })
-              : confirm?.kind === 'clear'
-                ? t('groupChat.clearHistoryBody')
-                : confirm != null
-                  ? t('groupChat.details.removeConfirm', { name: titleOf(confirm.agentId) })
-                  : ''}
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirm(null)}>
-              {t('groupChat.details.cancel')}
-            </Button>
-            <Button
-              data-confirm-action={confirm?.kind}
-              onClick={() => {
-                const pending = confirm
-                setConfirm(null)
-                if (pending == null) return
-                if (pending.kind === 'delete') deleteM.mutate()
-                else if (pending.kind === 'clear') {
-                  if (firstMessageId != null) clearM.mutate(firstMessageId)
-                } else membersM.mutate({ remove: [pending.agentId] })
-              }}
-            >
-              {confirm?.kind === 'clear'
-                ? t('groupChat.clearHistoryConfirm')
-                : confirm?.kind === 'removeMember'
-                  ? t('groupChat.details.removeMember')
-                  : t('groupChat.deleteConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* 两处不可逆的动作（清空历史 / 删除群聊）才确认；移出成员能撤销，直接执行。 */}
+      <ConfirmDialog
+        open={confirm === 'clear'}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={t('groupChat.clearHistoryTitle')}
+        description={t('groupChat.clearHistoryBody')}
+        confirmLabel={t('groupChat.clearHistoryConfirm')}
+        busy={clearM.isPending}
+        onConfirm={() => {
+          if (firstMessageId != null) clearM.mutate(firstMessageId)
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === 'delete'}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={t('groupChat.deleteConfirmTitle')}
+        description={t('groupChat.deleteConfirmBody', { title: groupTitle })}
+        confirmLabel={t('groupChat.deleteConfirm')}
+        busy={deleteM.isPending}
+        onConfirm={() => deleteM.mutate()}
+      />
     </div>
   )
 }
@@ -627,7 +686,9 @@ function NumericField({
   resetLabel: string
   onCommit: (next: number | null) => void
 }): React.ReactElement {
+  const { t } = useTranslation()
   const stored = typeof value === 'number' ? String(value) : ''
+  const [restored, setRestored] = useState(false)
   const [draft, setDraft] = useState(stored)
   const [seen, setSeen] = useState(stored)
   if (stored !== seen) {
@@ -635,38 +696,56 @@ function NumericField({
     setDraft(stored)
   }
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="min-w-0 flex-1 text-body text-ink-fg">{label}</span>
-      {typeof value === 'number' && (
-        <button
-          type="button"
-          data-reset={fieldKey}
-          aria-label={resetLabel}
-          title={resetLabel}
-          onClick={() => onCommit(null)}
-          className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5">
+        <span className="min-w-0 flex-1 text-body text-ink-fg">{label}</span>
+        {typeof value === 'number' && (
+          <button
+            type="button"
+            data-reset={fieldKey}
+            aria-label={resetLabel}
+            title={resetLabel}
+            onClick={() => onCommit(null)}
+            className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+          >
+            <RotateCcw size={13} strokeWidth={2} />
+          </button>
+        )}
+        <Input
+          type="number"
+          inputMode="decimal"
+          step={step}
+          value={draft}
+          aria-label={label}
+          placeholder={fallback == null ? '' : String(fallback)}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setRestored(false)
+          }}
+          onBlur={() => {
+            const text = draft.trim()
+            // 清空不写（要清回默认走「恢复默认」，那才是显式删键）：框里放回已存的值，不让占位的
+            // 出厂默认值看着像已经生效。
+            if (text.length === 0) {
+              setDraft(stored)
+              setRestored(stored.length > 0)
+              return
+            }
+            const next = Number(text)
+            if (!Number.isFinite(next) || next === value) return
+            onCommit(next)
+          }}
+          className="w-24 shrink-0"
+        />
+      </div>
+      {restored && typeof value === 'number' && (
+        <span
+          role="status"
+          className="text-aux text-ink-fg-3 animate-in fade-in duration-150 motion-reduce:animate-none"
         >
-          <RotateCcw size={13} strokeWidth={2} />
-        </button>
+          {t('groupChat.details.emptyRestored')}
+        </span>
       )}
-      <Input
-        type="number"
-        inputMode="decimal"
-        step={step}
-        value={draft}
-        aria-label={label}
-        placeholder={fallback == null ? '' : String(fallback)}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          const text = draft.trim()
-          // 留空 = 未配置：清空不写（要清回默认走「恢复默认」，那才是显式删键）。
-          if (text.length === 0) return
-          const next = Number(text)
-          if (!Number.isFinite(next) || next === value) return
-          onCommit(next)
-        }}
-        className="w-24 shrink-0"
-      />
     </div>
   )
 }

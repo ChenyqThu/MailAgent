@@ -5,7 +5,7 @@
 // 钉住四件（design §9.3 (b)）：
 //   L1 输入 `@词` → 弹层里除成员外多出资料组，行上是文件名 + 虚拟路径；
 //   L2 🔴 投影行（mail-attachments，`id: null`）被滤掉 —— 给出去成员也 library_read 不开；
-//   L3 选中 → 正文里落 `@名称 `，发送时 onSend 第三参带上 `{fileId, path, name}`；
+//   L3 选中 → 正文里落 `@名称 `，发送时 onSend 的 libraryRefs 带上 `{fileId, path, name}`；
 //   L4 🔴 选完又把那段字删掉 → 引用不跟着走（正文是唯一权威）。
 //
 // mock 面只有两处：`createLibraryApi`（不打真 HTTP）与 `AgentAvatar`（头像不是本测的事）。
@@ -23,9 +23,7 @@ vi.mock('@shared/components/agents/AgentAvatar', () => ({
   AgentAvatar: ({ title }: { title?: string }) => createElement('span', null, title ?? '')
 }))
 
-import type { GroupLibraryRef } from '../../../src/ai-gateway/groupLibraryRefs'
-import type { GroupAttachment } from '@shared/chat_model'
-import { GroupComposer } from '@shared/components/agents/groups/GroupComposer'
+import { GroupComposer, type GroupDraft } from '@shared/components/agents/groups/GroupComposer'
 
 const MEMBERS = [{ agentId: 'a1', title: '策划' }]
 
@@ -36,15 +34,7 @@ function hit(id: number | null, path: string, filename: string) {
 
 /** onSend 的形参用组件 prop 的**真实类型**标全，`mock.calls[0]` 才带类型 —— 否则它是空元组，
  *  断言只能靠 `as [...]` 硬转，而 TS2352 会拦住「空元组转三元组」。 */
-function renderComposer(
-  onSend = vi.fn(
-    async (
-      _text: string,
-      _attachments: readonly GroupAttachment[],
-      _refs: readonly GroupLibraryRef[]
-    ): Promise<void> => undefined
-  )
-) {
+function renderComposer(onSend = vi.fn(async (_draft: GroupDraft): Promise<void> => undefined)) {
   render(
     createElement(GroupComposer, {
       onSend,
@@ -121,7 +111,7 @@ describe('GroupComposer — @ 资料组', () => {
     fireEvent.change(input, { target: { value: `${input.value}看看这个` } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(onSend).toHaveBeenCalled())
-    const [text, attachments, refs] = onSend.mock.calls[0]
+    const [{ text, attachments, libraryRefs: refs }] = onSend.mock.calls[0]
     expect(text).toContain('@报价单.pdf')
     expect(attachments).toEqual([])
     expect(refs).toEqual([{ fileId: 42, path: 'my-docs/报价单.pdf', name: '报价单.pdf' }])
@@ -144,7 +134,7 @@ describe('GroupComposer — @ 资料组', () => {
     fireEvent.change(input, { target: { value: '算了，换个说法' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(onSend).toHaveBeenCalled())
-    const [, , refs] = onSend.mock.calls[0]
+    const [{ libraryRefs: refs }] = onSend.mock.calls[0]
     expect(refs).toEqual([])
   })
 })

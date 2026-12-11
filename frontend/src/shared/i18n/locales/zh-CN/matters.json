@@ -464,6 +464,7 @@
       "history": "执行历史 {count} 次",
       "attempt": "第 {count} 轮",
       "openSession": "看这一轮",
+      "sessionsLoadFailed": "各轮的对话没有加载出来，暂时打不开",
       "empty": "还没派发过。派出去之后它的执行态会显示在这里。",
       "state": {
         "queued": "排队中",

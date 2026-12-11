@@ -827,6 +827,7 @@ export interface ListMessagesOptions {
 }
 
 export interface ChatApi {
+  /** Rejects when the read fails; a missing or out-of-scope session resolves to []. */
   listMessages(sessionId: number, opts?: ListMessagesOptions): Promise<ChatMessage[]>
   listSessions(emailId: number): Promise<ChatSession[]>
   /** Fetch a single row directly, including an agent record excluded from interactive history. */
@@ -835,7 +836,8 @@ export interface ChatApi {
    * Global cross-email session history for the "AI 会话历史" page. Returns
    * newest-first rows enriched with a first-user-message preview, message
    * count, and the owning email's subject/sender (best-effort — null when
-   * sync_store.db is unavailable). Read-only; never throws (degrades to []).
+   * sync_store.db is unavailable). Read-only. Rejects when the read fails, so
+   * callers must show "couldn't load" instead of an empty list.
    */
   listAllSessions(options?: ListAllSessionsOptions): Promise<ChatSessionListItem[]>
   /** P2c/P2d — general (context-free, anchor_type='general') sessions, newest

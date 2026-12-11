@@ -15,6 +15,7 @@ import { X } from 'lucide-react'
 import type { ChatSession } from '@shared/api/types'
 import { listGroupThreads } from '@shared/api/groupSettings'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { qk } from '@shared/lib/queryKeys'
 
 import { GroupChatView } from './GroupChatView'
@@ -107,17 +108,18 @@ export function GroupThreadPane({
             <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
               {t('groupChat.thread.paneTitle')}
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('groupChat.thread.close')}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <X size={15} strokeWidth={2} />
-            </button>
+            <HoverTip text={t('groupChat.thread.close')} side="bottom" portal>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t('groupChat.thread.close')}
+                className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            </HoverTip>
           </div>
-          {/* 清单到了却没有这条（已删 / 旧链接）或清单读失败：说读失败 + 重试，不猜它去哪了。 */}
-          {(threadsQ.isError || threadsQ.data != null) && (
+          {threadsQ.isError ? (
             <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-meta text-ink-fg-3">
               <span>{t('groupChat.transcript.loadFailed')}</span>
               <button
@@ -128,6 +130,21 @@ export function GroupThreadPane({
                 {t('groupChat.transcript.retryLoad')}
               </button>
             </div>
+          ) : (
+            // 刚开的话题可能还不在旧清单里：重拉期间不下结论。
+            threadsQ.data != null &&
+            !threadsQ.isFetching && (
+              <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-meta text-ink-fg-3">
+                <span>{t('groupChat.thread.notFound')}</span>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-aux text-ink-fg-1 underline-offset-2 hover:underline"
+                >
+                  {t('groupChat.thread.close')}
+                </button>
+              </div>
+            )
           )}
         </>
       )}

@@ -8,7 +8,7 @@
 //   S3 用量：两指标已知 / 未知 + 24h 行 + 小时地板进度条宽度 = used/cap；
 //   S4 数值项 blur → PUT 数字；「恢复默认」→ PUT **null**（删键 ≠ 不传）；
 //   S5 加人 Popover 排除已在群的；满员禁用；点选 → patchGroupMembers({add});
-//   S6 移出 → **先二次确认**再 patchGroupMembers({remove});
+//   S6 移出直接执行并给撤销，撤销把成员和响应模式都加回来；失败回到原样；
 //   S7 全群模型 → PUT modelOverride / null；S8 通知 Switch → PUT {notify:false};
 //   S9 危险区：删除群 → deleteSession；清空历史 → DELETE messages/from/{firstId};
 //   S10 labs off 只渲染 基本 / 成员 / 危险区（无模式、无主持人、无上限、无用量）+ labsOffNote；
@@ -19,7 +19,7 @@
 // useMailApi（改名 / 删会话 / 列消息）+ useEnabledModels + AgentAvatar 探针桩。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -75,6 +75,7 @@ vi.mock('../../src/shared/components/agents/AgentAvatar', () => ({
 
 import i18n from '@shared/i18n'
 import type { ChatSession } from '@shared/api/types'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { GroupDetailsPane } from '../../src/shared/components/agents/groups/GroupDetailsPane'
 import type {
   GroupCandidate,
@@ -123,7 +124,7 @@ const CANDIDATES: GroupCandidate[] = [
 
 const onMembersChanged = vi.fn()
 const onDeleted = vi.fn()
-const onRenamed = vi.fn()
+const onRename = vi.fn()
 
 function renderPane(labsOn = true, memberIds = MEMBER_IDS): HTMLElement {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -139,7 +140,7 @@ function renderPane(labsOn = true, memberIds = MEMBER_IDS): HTMLElement {
         candidates={CANDIDATES}
         labsOn={labsOn}
         onClose={vi.fn()}
-        onRenamed={onRenamed}
+        onRename={onRename}
         onDeleted={onDeleted}
         onMembersChanged={onMembersChanged}
       />
@@ -157,6 +158,7 @@ const PAYLOAD = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetToastStore()
   mockGetGroupConfig.mockResolvedValue(PAYLOAD)
   mockSetGroupConfig.mockResolvedValue(PAYLOAD)
   mockPatchGroupMembers.mockResolvedValue(PAYLOAD)
@@ -248,7 +250,7 @@ describe('GroupDetailsPane', () => {
     expect(screen.getByText(/7 次 · 12000 token · —/)).toBeTruthy()
     // 24h 行照常有数字。
     expect(screen.getByText(/20 次 · 40000 token · \$0.40/)).toBeTruthy()
-    expect(screen.getByText(/上次停止：这条对话链已达唤醒上限/)).toBeTruthy()
+    expect(screen.getByText(/上次停止：本轮回复次数已达上限/)).toBeTruthy()
     // 进度条：7 / 配置的 10 = 70%；cost 未知 → 那条不画（不是画一条 0%）。
     const turnsBar = container.querySelector('[data-usage-bar="turns"]') as HTMLElement
     expect(turnsBar.style.width).toBe('70%')
@@ -257,11 +259,14 @@ describe('GroupDetailsPane', () => {
 
   test('S4 数值项 blur → PUT 数字；「恢复默认」→ PUT null（删键）', async () => {
     mockGetGroupConfig.mockResolvedValue({ ...PAYLOAD, config: { v: 1, chainCap: 30 } })
-    // 应答是服务端读回的新事实（组件拿它刷缓存）—— 写完 20 之后这一项仍是「有显式值」，
-    // 「恢复默认」还在。
-    mockSetGroupConfig.mockResolvedValue({ ...PAYLOAD, config: { v: 1, chainCap: 20 } })
+    // 写完 20 之后重拉，这一项仍是「有显式值」，「恢复默认」还在。
+    mockSetGroupConfig.mockImplementation(async () => {
+      const next = { ...PAYLOAD, config: { v: 1, chainCap: 20 } }
+      mockGetGroupConfig.mockResolvedValue(next)
+      return next
+    })
     const container = renderPane()
-    const input = (await screen.findByLabelText('一条链最多唤醒')) as HTMLInputElement
+    const input = (await screen.findByLabelText('每轮最多回复')) as HTMLInputElement
     fireEvent.change(input, { target: { value: '20' } })
     fireEvent.blur(input)
     await waitFor(() => expect(mockSetGroupConfig).toHaveBeenCalledWith(300, { chainCap: 20 }))
@@ -295,15 +300,46 @@ describe('GroupDetailsPane', () => {
     expect(screen.getByText(/已达成员上限/)).toBeTruthy()
   })
 
-  test('S6 移出：先二次确认，确认后才 patchGroupMembers({remove})', async () => {
+  test('S6 移出直接执行；撤销把成员和原来的响应模式都加回来', async () => {
+    mockGetGroupConfig.mockResolvedValue({ ...PAYLOAD, modes: { a2: 'realtime' } })
+    mockPatchGroupMembers.mockImplementation(async () => {
+      mockGetGroupConfig.mockResolvedValue({ ...PAYLOAD, members: ['a1'] })
+      return { ...PAYLOAD, members: ['a1'] }
+    })
+    const container = renderPane()
+    await waitFor(() => expect(mockGetGroupMetrics).toHaveBeenCalled())
+    await screen.findByLabelText('跟进官 的响应模式')
+    await act(async () => undefined)
+    fireEvent.click(container.querySelector('[data-remove-member="a2"]') as HTMLElement)
+    await waitFor(() => expect(mockPatchGroupMembers).toHaveBeenCalledWith(300, { remove: ['a2'] }))
+    await waitFor(() => expect(container.querySelector('[data-member-row="a2"]')).toBeNull())
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]!
+    expect(toast.title).toContain('跟进官')
+    expect(onMembersChanged).toHaveBeenCalledTimes(1)
+
+    act(() => toast.action!.onClick())
+    await waitFor(() =>
+      expect(mockSetGroupConfig).toHaveBeenCalledWith(300, { modes: { a2: 'realtime' } })
+    )
+    expect(mockPatchGroupMembers).toHaveBeenLastCalledWith(300, { add: ['a2'] })
+    await waitFor(() => expect(onMembersChanged).toHaveBeenCalledTimes(2))
+  })
+
+  test('S6b 移出被服务端拒绝：成员回到名单，说明写的是增删成员没成功', async () => {
+    mockPatchGroupMembers.mockRejectedValue(
+      Object.assign(new Error('members must not be empty'), { hint: '群里至少要留一位成员' })
+    )
     const container = renderPane()
     await waitFor(() => expect(container.querySelector('[data-remove-member="a2"]')).toBeTruthy())
     fireEvent.click(container.querySelector('[data-remove-member="a2"]') as HTMLElement)
-    // 🔴 点一下不会直接踢人：先出确认框。
-    expect(mockPatchGroupMembers).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.getByText(/把 跟进官 移出群？/)).toBeTruthy())
-    fireEvent.click(document.querySelector('[data-confirm-action]') as HTMLElement)
-    await waitFor(() => expect(mockPatchGroupMembers).toHaveBeenCalledWith(300, { remove: ['a2'] }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]!
+    expect(toast.variant).toBe('error')
+    expect(toast.title).toBe(i18n.t('groupChat.details.memberUpdateFailed'))
+    expect(toast.detail).toBe('群里至少要留一位成员')
+    expect(container.querySelector('[data-remove-member="a2"]')).toBeTruthy()
+    expect(onMembersChanged).not.toHaveBeenCalled()
   })
 
   test('S7 全群模型：选模型 → PUT modelOverride；「各用各的」→ PUT null', async () => {
@@ -330,23 +366,81 @@ describe('GroupDetailsPane', () => {
     await waitFor(() => expect(mockSetGroupConfig).toHaveBeenCalledWith(300, { notify: false }))
   })
 
+  test('S8b 开关点了立即变，保存失败回到原来的位置', async () => {
+    let reject!: (err: Error) => void
+    mockSetGroupConfig.mockImplementation(() => new Promise((_, rej) => (reject = rej)))
+    renderPane()
+    const toggle = await screen.findByLabelText('本群通知')
+    await waitFor(() => expect(mockGetGroupConfig).toHaveBeenCalled())
+    await act(async () => undefined)
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
+    await act(async () => reject(new Error('boom')))
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+    expect(useToastStore.getState().items[0]!.title).toBe(i18n.t('groupChat.details.saveFailed'))
+  })
+
+  test('S4b 数值项清空后失焦：放回已存的值并说明，不发请求', async () => {
+    mockGetGroupConfig.mockResolvedValue({ ...PAYLOAD, config: { v: 1, chainCap: 30 } })
+    const container = renderPane()
+    await waitFor(() => expect(container.querySelector('[data-reset="chainCap"]')).toBeTruthy())
+    const input = screen.getByLabelText('每轮最多回复') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe('30')
+    expect(screen.getByText(i18n.t('groupChat.details.emptyRestored'))).toBeTruthy()
+    expect(mockSetGroupConfig).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '3' } })
+    expect(screen.queryByText(i18n.t('groupChat.details.emptyRestored'))).toBeNull()
+  })
+
+  test('S8c 已经读到设置后，后台重拉失败不把整个面板换成读取失败', async () => {
+    mockGetGroupConfig.mockResolvedValue({ ...PAYLOAD, config: { v: 1, chainCap: 30 } })
+    mockSetGroupConfig.mockImplementation(async () => {
+      mockGetGroupConfig.mockRejectedValue(new Error('offline'))
+      return PAYLOAD
+    })
+    const container = renderPane()
+    await waitFor(() => expect(container.querySelector('[data-reset="chainCap"]')).toBeTruthy())
+    const before = mockGetGroupConfig.mock.calls.length
+    fireEvent.click(screen.getByLabelText('本群通知'))
+    await waitFor(() => expect(mockGetGroupConfig.mock.calls.length).toBeGreaterThan(before))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByText(i18n.t('groupChat.details.loadFailed'))).toBeNull()
+    expect(screen.getByLabelText('本群通知')).toBeTruthy()
+  })
+
   test('S9 危险区：删除群 → deleteSession；清空历史 → DELETE messages/from/{firstId}', async () => {
     renderPane()
-    fireEvent.click(await screen.findByText('删除群'))
-    await waitFor(() => expect(screen.getByText(/项目对齐群/)).toBeTruthy())
-    fireEvent.click(document.querySelector('[data-confirm-action="delete"]') as HTMLElement)
+    fireEvent.click(await screen.findByText('删除群聊'))
+    const deleteDialog = await screen.findByRole('alertdialog', { name: '删除这个群聊？' })
+    expect(deleteDialog.textContent).toContain('项目对齐群')
+    fireEvent.click(within(deleteDialog).getByRole('button', { name: '删除群聊' }))
     await waitFor(() => expect(mockDeleteSession).toHaveBeenCalledWith(300))
     expect(onDeleted).toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('清空历史'))
-    await waitFor(() => expect(screen.getByText(/删除本群全部消息/)).toBeTruthy())
-    fireEvent.click(document.querySelector('[data-confirm-action="clear"]') as HTMLElement)
+    const clearDialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(clearDialog).getByRole('button', { name: '清空历史' }))
     await waitFor(() =>
       expect(mockRequest).toHaveBeenCalledWith(
         expect.any(String),
         'DELETE',
         '/chat/sessions/300/messages/from/11'
       )
+    )
+  })
+
+  test('S9b 清空历史失败：说的是清空没成功，不是「群设置保存失败」', async () => {
+    mockRequest.mockRejectedValue(new Error('boom'))
+    renderPane()
+    const trigger = (await screen.findByText('清空历史')).closest('button') as HTMLButtonElement
+    await waitFor(() => expect(trigger.disabled).toBe(false))
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: '清空历史' }))
+    await waitFor(() =>
+      expect(useToastStore.getState().items[0]?.title).toBe(i18n.t('groupChat.clearHistoryFailed'))
     )
   })
 
@@ -377,7 +471,7 @@ describe('GroupDetailsPane', () => {
 
   test('S12 近期唤醒表：每行一个 outcome 色点；无记录 → 空态', async () => {
     renderPane()
-    await waitFor(() => expect(screen.getByText('还没有唤醒记录')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('还没有发言记录')).toBeTruthy())
 
     cleanup()
     mockGetGroupTurns.mockResolvedValue({

@@ -53,13 +53,14 @@
   "sessions": {
     "title": "AI 会话历史",
     "count": "{n} 个会话",
-    "searchPlaceholder": "搜索会话…",
+    "searchPlaceholder": "搜索对话…",
     "filterLabel": "按后端筛选",
     "filterAll": "全部",
     "untitled": "未命名会话",
     "emptyTitle": "暂无 AI 会话",
     "emptyHint": "在邮件详情里打开 AI 助手，开始你的第一段对话",
-    "noMatchTitle": "没有匹配的会话",
+    "noMatchTitle": "没有匹配的对话",
+    "clearSearch": "清除搜索",
     "noMatchHint": "换个关键词，或切换后端筛选",
     "deleted": "已删除会话"
   },
@@ -71,11 +72,11 @@
     "dismiss": "忽略",
     "confirmFailed": "确认失败",
     "empty": {
-      "title": "向 Custom AI 提问任何事",
+      "title": "向通用 Agent 提问任何事",
       "hint": "搜索邮件、跑报告、查日历、问 Notion，或记下一条偏好——这个对话不绑定任何单封邮件。"
     },
     "onboarding": {
-      "title": "Custom AI 尚未配置",
+      "title": "通用 Agent 尚未配置",
       "hint": "在「设置 → AI」里填入 LLM API Key 即可使用通用 Agent。",
       "openSettings": "打开设置"
     }
@@ -116,6 +117,7 @@
     "share": "分享会话",
     "shareCopied": "已复制 Markdown 对话内容",
     "shareEmpty": "当前会话暂无消息可分享",
+    "shareFailed": "没能复制对话内容",
     "rename": "重命名",
     "delete": "删除对话",
     "deleted": "已删除对话「{title}」",
@@ -128,11 +130,15 @@
     "unstar": "取消星标",
     "starred": "已加星",
     "notStarred": "未加星",
-    "actionFail": "操作失败：{error}",
+    "archived": "已归档「{title}」",
+    "actionFail": "没保存上，已恢复原状",
     "more": "更多",
-    "collapseSidebar": "折叠 / 展开会话历史",
+    "collapseSidebar": "收起对话列表",
+    "expandSidebar": "展开对话列表",
     "historyTitle": "会话",
     "emptyHistory": "还没有会话",
+    "historyLoadFailed": "对话列表没有加载出来",
+    "messagesLoadFailed": "对话内容没有加载出来",
     "fromFeishu": "来自飞书",
     "fromMatter": "事项",
     "group": {
@@ -302,8 +308,12 @@
     "reports": {
       "history": "历史报告",
       "loading": "加载中…",
-      "none": "暂无报告",
-      "selectHint": "选择左侧一份报告查看",
+      "none": "还没有报告",
+      "noneHint": "报告会按设定的周期自动生成，也可以现在生成一份。",
+      "noneInFilter": "「{cadence}」下还没有报告",
+      "showAll": "查看全部报告",
+      "generateNow": "立即生成报告",
+      "openTeamSettings": "去团队页设置报告",
       "generating": "正在生成报告…",
       "generatingHint": "正在整理这段时间的内容，通常需要 20–40 秒，完成后自动显示。",
       "alreadyGenerating": "「{name}」正在生成报告，不用重复运行",
@@ -347,7 +357,7 @@
         "urgent": "{count} 紧急",
         "replied": "{count} 已回复"
       },
-      "assistantAuthor": "通用助手"
+      "assistantAuthor": "通用 Agent"
     },
     "block": {
       "source": "溯源",

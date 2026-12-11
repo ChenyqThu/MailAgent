@@ -35,13 +35,16 @@ import type { GroupAttachment, GroupThreadSummary } from '@shared/chat_model'
 import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
+import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
+import { useLiveBox } from '@shared/hooks/liveBox'
 import { toastError } from '@shared/state/toast'
 import {
   appendGroupUserMessage,
   probeGroupRun,
   retryGroupTurn,
-  runGroupSpeaker
+  runGroupSpeaker,
+  stopGroupRun
 } from '@shared/assistant/groupChatClient'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
 import {
@@ -52,14 +55,19 @@ import {
 } from '@shared/api/groupSettings'
 
 import { parseAttachmentsMetadata } from '../../../../ai-gateway/groupAttachments'
-import type { GroupLibraryRef } from '../../../../ai-gateway/groupLibraryRefs'
 import { AgentAvatar } from '../AgentAvatar'
 import { GroupBubble } from './GroupBubble'
-import { GroupComposer } from './GroupComposer'
+import { GroupComposer, type GroupComposerHandle, type GroupDraft } from './GroupComposer'
 import { GroupHeader } from './GroupHeader'
+import type { GroupLocalActions } from './GroupMessageGroup'
 import type { RetryUiState } from './GroupMetaRow'
 import { GroupTranscript, type GroupTranscriptEmpty } from './GroupTranscript'
-import { absoluteTimeLabel, colorOfMember, previewPrefix } from './groupPresentation'
+import {
+  absoluteTimeLabel,
+  colorOfMember,
+  gatewayErrorText,
+  previewPrefix
+} from './groupPresentation'
 import { groupThreadsKey } from './groupThreads'
 import { buildGroupTimeline, groupStopMeta, type GroupTimelineItem } from './groupTimeline'
 import { parseGroupMentions } from './mentions'
@@ -90,25 +98,18 @@ export interface GroupChatThreadMode {
   onViewInGroup: () => void
 }
 
-/** 停止本群这一轮（registry 中止当前 turn；调度器按 family 清队列并各写一条系统行）。 */
-async function stopGroupRun(sessionId: number): Promise<void> {
-  const baseUrl = resolveAiGatewayBaseUrl()
-  if (!baseUrl) return
-  const res = await fetch(`${baseUrl}/api/ai/run/stop`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId })
-  })
-  if (!res.ok) throw new Error(`run/stop HTTP ${res.status}`)
-}
-
 interface LiveBubble {
   key: string
   kind: 'user' | 'speaker'
   agentId?: string
   text: string
   status: 'streaming' | 'done' | 'failed'
+  /** 失败原因；没有原因时由气泡显示 unknownError。 */
   error?: string
+  /** 落库行的 id。消息流里已经有这一行时，本地气泡让位。 */
+  messageId?: number | null
+  /** 用户消息的原文、附件和资料引用：发送失败后重发或放回输入框要用。 */
+  draft?: GroupDraft
 }
 
 type GroupMetaFailed = Extract<GroupTimelineItem, { kind: 'meta' }>
@@ -290,10 +291,10 @@ export function GroupChatView({
         await qc.invalidateQueries({ queryKey: groupThreadsKey(sessionId) })
         onOpenThreadRef.current?.(created.sessionId)
       } catch (err) {
-        toastError(errorMessage(err))
+        toastError(t('groupChat.thread.openFailed'), describeError(err, t).message)
       }
     },
-    [sessionId, qc]
+    [sessionId, qc, t]
   )
 
   // 台账：since = 最早一条落库消息（无消息 → 不请求；清空历史后旧 meta 行随之退出对话）。
@@ -361,7 +362,7 @@ export function GroupChatView({
     try {
       await stopGroupRun(sessionId)
     } catch (err) {
-      toastError(t('groupChat.stopFailed', { error: errorMessage(err) }))
+      toastError(t('groupChat.stopFailed'), gatewayErrorText(err, t))
     } finally {
       setStopping(false)
       void qc.invalidateQueries({ queryKey: qk.chat.groupRunActive(sessionId) })
@@ -380,7 +381,10 @@ export function GroupChatView({
       const code = (err as { code?: unknown }).code
       if (code === 'E_RUN_STOPPED') setRetryState(item.key, { kind: 'stopped' })
       else if (code === 'E_LABS_ORCHESTRATED') setRetryState(item.key, { kind: 'labsOff' })
-      else setRetryState(item.key, { kind: 'error', message: errorMessage(err) })
+      else {
+        const message = gatewayErrorText(err, t) ?? t('groupChat.unknownError')
+        setRetryState(item.key, { kind: 'error', message })
+      }
     }
   }
   const retryUiStates = useMemo(() => {
@@ -396,93 +400,140 @@ export function GroupChatView({
     return out
   }, [retryStates, liveEvents.lastEventAt])
 
-  /** labs on 的发送：只落一条用户消息，之后由服务端调度器接管（renderer 无发言循环）。 */
-  const sendOrchestrated = async (
-    text: string,
-    attachments: readonly GroupAttachment[],
-    libraryRefs: readonly GroupLibraryRef[]
-  ): Promise<void> => {
-    const userKey = `user-${Date.now()}`
-    setLive([{ key: userKey, kind: 'user', text, status: 'done' }])
-    setLastSentAt(Date.now())
+  /** 先显示气泡再落库。没发出去时气泡标失败并留下原文，返回 false。 */
+  const appendUser = async (draft: GroupDraft): Promise<boolean> => {
+    const key = `user-${Date.now()}`
+    setLive((prev) => [...prev, { key, kind: 'user', text: draft.text, status: 'done', draft }])
     try {
-      await appendGroupUserMessage(sessionId, text, attachments, libraryRefs)
+      const messageId = await appendGroupUserMessage(
+        sessionId,
+        draft.text,
+        draft.attachments,
+        draft.libraryRefs
+      )
+      patchLive(key, { messageId })
+      return true
     } catch (err) {
-      patchLive(userKey, { status: 'failed', error: errorMessage(err) })
+      patchLive(key, { status: 'failed', error: gatewayErrorText(err, t) })
       setSending(false)
-      return
+      return false
     }
-    await messagesQ.refetch()
-    setLive((prev) => prev.filter((b) => b.status === 'failed'))
+  }
+
+  /** 一轮结束：落库的消息流接管成功的气泡。消息流没刷出来时气泡先留着，刚发出去的话不会消失。 */
+  const settleRound = async (): Promise<void> => {
+    const { isError } = await messagesQ.refetch()
+    if (!isError) setLive((prev) => prev.filter((b) => b.status === 'failed'))
     onActivity()
     void qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
-    void qc.invalidateQueries({ queryKey: qk.chat.groupRunActive(sessionId) })
     setSending(false)
+  }
+
+  /** labs on 的发送：只落一条用户消息，之后由服务端调度器接管（renderer 无发言循环）。 */
+  const sendOrchestrated = async (draft: GroupDraft): Promise<void> => {
+    setLastSentAt(Date.now())
+    if (!(await appendUser(draft))) return
+    await settleRound()
+    void qc.invalidateQueries({ queryKey: qk.chat.groupRunActive(sessionId) })
+  }
+
+  /** v1 的一次成员发言：流式增量喂进这条本地气泡。 */
+  const speak = async (key: string, agentId: string, signal: AbortSignal): Promise<void> => {
+    try {
+      const { messageId } = await runGroupSpeaker({
+        sessionId,
+        speakAsAgentId: agentId,
+        signal,
+        onDelta: (delta) =>
+          setLive((prev) => prev.map((b) => (b.key === key ? { ...b, text: b.text + delta } : b)))
+      })
+      patchLive(key, { status: 'done', messageId })
+    } catch (err) {
+      // 服务端不落这条，气泡仅本地留证；调用方继续下一个成员。
+      patchLive(key, {
+        status: 'failed',
+        error: signal.aborted ? t('groupChat.stopped.owner_stop') : gatewayErrorText(err, t)
+      })
+    }
+  }
+
+  /** v1：单独重跑一位没回复成功的成员，不重发用户消息，也不惊动别人。 */
+  const retrySpeaker = async (bubble: LiveBubble): Promise<void> => {
+    if (sending || bubble.agentId == null) return
+    setSending(true)
+    const controller = new AbortController()
+    abortRef.current = controller
+    patchLive(bubble.key, { text: '', status: 'streaming', error: undefined })
+    await speak(bubble.key, bubble.agentId, controller.signal)
+    await settleRound()
   }
 
   /** 两条路径共用的发送入口：正文由 GroupComposer trim 好，附件已由它读出（图片 text=null），
    *  资料引用由它的 @ 弹层选出（只有标识没有正文，P2-L13）；两者都随 append 的 body 落进该行
    *  metadata（T2 落法 β / library_refs）。 */
-  const send = async (
-    text: string,
-    attachments: readonly GroupAttachment[],
-    libraryRefs: readonly GroupLibraryRef[]
-  ): Promise<void> => {
-    if (text.length === 0 || sending || memberEntries.length === 0) return
+  const send = async (draft: GroupDraft): Promise<void> => {
+    if (draft.text.length === 0 || sending || memberEntries.length === 0) return
     setSending(true)
-    // 上一轮的失败气泡随新一轮开始清掉（不落库，仅本地）。
-    setLive([])
+    // 上一轮成员的失败气泡随新一轮清掉（不落库，仅本地）。没发出去的用户消息要留着，里面是用户
+    // 写的字；已发出但消息流还没刷出来的也留着。
+    setLive((prev) => prev.filter((b) => b.status === 'done' || b.kind === 'user'))
     if (await labs.ready()) {
-      await sendOrchestrated(text, attachments, libraryRefs)
+      await sendOrchestrated(draft)
       return
     }
     const controller = new AbortController()
     abortRef.current = controller
-    const mentioned = parseGroupMentions(text, memberEntries)
+    const mentioned = parseGroupMentions(draft.text, memberEntries)
     const targets = mentioned.length > 0 ? mentioned : memberIds
-    const userKey = `user-${Date.now()}`
-    setLive([{ key: userKey, kind: 'user', text, status: 'done' }])
-    try {
-      await appendGroupUserMessage(sessionId, text, attachments, libraryRefs)
-    } catch (err) {
-      patchLive(userKey, { status: 'failed', error: errorMessage(err) })
-      setSending(false)
-      return
-    }
+    if (!(await appendUser(draft))) return
     for (const target of targets) {
       const key = `spk-${Date.now()}-${target}`
       setLive((prev) => [
         ...prev,
         { key, kind: 'speaker', agentId: target, text: '', status: 'streaming' }
       ])
-      try {
-        await runGroupSpeaker({
-          sessionId,
-          speakAsAgentId: target,
-          signal: controller.signal,
-          onDelta: (delta) =>
-            setLive((prev) => prev.map((b) => (b.key === key ? { ...b, text: b.text + delta } : b)))
-        })
-        patchLive(key, { status: 'done' })
-      } catch (err) {
-        if (controller.signal.aborted) {
-          patchLive(key, { status: 'failed', error: errorMessage(err) })
-          break
-        }
-        // 某成员失败 → 标失败，继续下一个成员（服务端不落这条，气泡仅本地留证）。
-        patchLive(key, { status: 'failed', error: errorMessage(err) })
-      }
+      await speak(key, target, controller.signal)
+      if (controller.signal.aborted) break
     }
-    // 落库 transcript 接管成功气泡；失败气泡保留（DB 里没有对应行）。
-    await messagesQ.refetch()
-    setLive((prev) => prev.filter((b) => b.status === 'failed'))
-    onActivity()
-    void qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
-    setSending(false)
+    await settleRound()
   }
 
+  const composerRef = useRef<GroupComposerHandle | null>(null)
+  const dropBubble = (key: string): void => setLive((prev) => prev.filter((b) => b.key !== key))
+  const runLocalAction = useLiveBox((kind: keyof GroupLocalActions, key: string): void => {
+    const bubble = live.find((b) => b.key === key)
+    if (bubble == null) return
+    if (kind === 'retrySpeaker') {
+      void retrySpeaker(bubble)
+      return
+    }
+    if (bubble.draft == null) return
+    if (kind === 'restore') {
+      composerRef.current?.restore(bubble.draft)
+      dropBubble(key)
+    } else if (!sending && memberEntries.length > 0) {
+      dropBubble(key)
+      void send(bubble.draft)
+    }
+  })
+  // 引用稳定：落到每个 memo 的 GroupMessageGroup 上，流式期间不能每帧换新。labs on 的成员重试
+  // 由服务端调度（GroupMetaRow），本地不给。
+  const localActions = useMemo<GroupLocalActions>(
+    () => ({
+      resend: (key) => runLocalAction.get()('resend', key),
+      restore: (key) => runLocalAction.get()('restore', key),
+      retrySpeaker: labsOn ? undefined : (key) => runLocalAction.get()('retrySpeaker', key)
+    }),
+    [runLocalAction, labsOn]
+  )
+
   // 本地气泡恒在落库行之后：ts 取当前分钟节拍 + 序号（只影响日期分隔与「刚刚」）。
-  const localBubbles = useMemo(() => live.map((b, i) => ({ ...b, ts: nowMs + i })), [live, nowMs])
+  const localBubbles = useMemo(() => {
+    const persisted = new Set((messagesQ.data ?? []).map((m) => m.id))
+    return live
+      .filter((b) => b.messageId == null || !persisted.has(b.messageId))
+      .map((b, i) => ({ ...b, ts: nowMs + i }))
+  }, [live, nowMs, messagesQ.data])
   const timeline = useMemo(
     () =>
       buildGroupTimeline({
@@ -649,9 +700,12 @@ export function GroupChatView({
         onOpenThread={onOpenThread}
         onCreateThread={canThread ? createThread : undefined}
         threadRootIds={threadRootIds}
+        localActions={localActions}
+        localBusy={sending}
       />
 
       <GroupComposer
+        handleRef={composerRef}
         onSend={send}
         sending={sending}
         disabled={gatewayState !== 'ok' || memberEntries.length === 0}

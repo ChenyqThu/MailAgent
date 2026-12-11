@@ -35,6 +35,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { BlockRenderer } from './BlockRenderer'
 import { EmailSourcePanel } from './EmailSourcePanel'
 import { ReportExportButton } from './ReportExportButton'
+import { ReportsEmpty } from './ReportsEmpty'
 import { CadencePill, ReportIcon, StatusBadge } from './primitives'
 import { AgentAvatar } from './AgentAvatar'
 import { TechnicalDetails } from './TechnicalDetails'
@@ -393,9 +394,7 @@ export function ReportList({
             {t('agents.reports.loading')}
           </div>
         ) : items.length === 0 ? (
-          <div style={{ padding: '24px 14px', fontSize: 13, color: 'rgb(var(--ink-fg-3))' }}>
-            {t('agents.reports.none')}
-          </div>
+          <ReportsEmpty filter={filter} onFilter={onFilter} readOnly={onDelete === undefined} />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {scheduled.map((it) => (
@@ -987,7 +986,8 @@ export function ReportsPage(): React.ReactElement {
           )
         : isLoading
           ? t('agents.reports.loading')
-          : t('agents.reports.selectHint')}
+          : // 一份都没有时，清单列已经说明了下一步；它收起时由这里说。
+            listCollapsed && <ReportsEmpty filter={filter} onFilter={setFilter} />}
     </div>
   )
 

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { PanelRight, Square, X } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
 import type { GroupMemberMeta } from './members'
@@ -47,6 +48,7 @@ export function GroupHeader({
     chainProgress != null &&
     chainProgress.cap > 0 &&
     chainProgress.counted / chainProgress.cap >= 0.8
+  const detailsLabel = t(detailsOpen ? 'groupChat.details.close' : 'groupChat.details.open')
   return (
     <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-ink-border px-4">
       <span className="min-w-0 shrink truncate text-body font-semibold text-ink-fg">{title}</span>
@@ -81,53 +83,60 @@ export function GroupHeader({
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {showChain && chainProgress != null && (
-          <span
-            className={cn(
-              'rounded-full bg-ink-3 px-2 py-px font-mono text-meta tabular-nums',
-              nearCap ? 'text-warn' : 'text-ink-fg-2'
-            )}
-          >
-            {t('groupChat.chainProgress', {
-              counted: chainProgress.counted,
-              cap: chainProgress.cap
-            })}
-          </span>
+          <HoverTip text={t('groupChat.chainProgressHint')} side="bottom" portal>
+            <span
+              className={cn(
+                'whitespace-nowrap rounded-full bg-ink-3 px-2 py-px text-meta tabular-nums',
+                nearCap ? 'text-warn' : 'text-ink-fg-2'
+              )}
+            >
+              {t('groupChat.chainProgress', {
+                counted: chainProgress.counted,
+                cap: chainProgress.cap
+              })}
+            </span>
+          </HoverTip>
         )}
         {runAlive && (
-          <button
-            type="button"
-            onClick={onStop}
-            disabled={stopping}
-            aria-label={t('groupChat.stop')}
-            title={t('groupChat.runAlive')}
-            className="grid size-7 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40"
-          >
-            <Square size={12} strokeWidth={2} fill="currentColor" />
-          </button>
+          <HoverTip text={t('groupChat.stopHint')} side="bottom" portal>
+            <button
+              type="button"
+              onClick={onStop}
+              disabled={stopping}
+              aria-label={t('groupChat.stop')}
+              className="grid size-7 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40"
+            >
+              <Square size={12} strokeWidth={2} fill="currentColor" />
+            </button>
+          </HoverTip>
         )}
         {onToggleDetails && (
-          <button
-            type="button"
-            onClick={onToggleDetails}
-            aria-pressed={detailsOpen === true}
-            aria-label={t(detailsOpen ? 'groupChat.details.close' : 'groupChat.details.open')}
-            className={cn(
-              'grid size-7 place-items-center rounded-md transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
-              detailsOpen ? 'bg-ink-3 text-ink-fg' : 'text-ink-fg-1'
-            )}
-          >
-            <PanelRight size={15} strokeWidth={2} />
-          </button>
+          <HoverTip text={detailsLabel} side="bottom" portal>
+            <button
+              type="button"
+              onClick={onToggleDetails}
+              aria-pressed={detailsOpen === true}
+              aria-label={detailsLabel}
+              className={cn(
+                'grid size-7 place-items-center rounded-md transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+                detailsOpen ? 'bg-ink-3 text-ink-fg' : 'text-ink-fg-1'
+              )}
+            >
+              <PanelRight size={15} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
         {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('groupChat.thread.close')}
-            className="grid size-7 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <X size={15} strokeWidth={2} />
-          </button>
+          <HoverTip text={t('groupChat.thread.close')} side="bottom" portal>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('groupChat.thread.close')}
+              className="grid size-7 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+            >
+              <X size={15} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
       </span>
     </div>

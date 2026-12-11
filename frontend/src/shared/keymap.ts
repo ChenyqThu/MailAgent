@@ -387,6 +387,7 @@ const CATALOG = [
   }),
   binding({ id: 'sessionsArchive', scope: 'sessions', spec: 'e', display: 'E', wired: false }),
   binding({ id: 'sessionsPin', scope: 'sessions', spec: 'p', display: 'P', wired: false }),
+  binding({ id: 'sessionsSearch', scope: 'sessions', spec: '/', display: '/', wired: true }),
   binding({ id: 'groupsNavDown', scope: 'groups', spec: 'j down', display: 'J / ↓', wired: false }),
   binding({ id: 'groupsNavUp', scope: 'groups', spec: 'k up', display: 'K / ↑', wired: false }),
   binding({ id: 'groupsRename', scope: 'groups', spec: 'f2', display: 'F2', wired: false }),
@@ -399,6 +400,7 @@ const CATALOG = [
   }),
   binding({ id: 'groupsArchive', scope: 'groups', spec: 'e', display: 'E', wired: false }),
   binding({ id: 'groupsPin', scope: 'groups', spec: 'p', display: 'P', wired: false }),
+  binding({ id: 'groupsSearch', scope: 'groups', spec: '/', display: '/', wired: true }),
   // ── Sprint 11 V1.4 — locale toggle ─────────────────────────────────
   // （同批的 `toggleNav`(⌥B) 已在 08-27 二级栏定宽时退役；09-01 侧栏批折叠回来后
   //   换了绑定，见上面的 navToggle `[` / navExpandFocus `]`，⌥B 不再复活。）

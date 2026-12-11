@@ -11,6 +11,7 @@
 
 import { Fragment, memo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { RotateCcw } from 'lucide-react'
 
 import type { AgentAvatarConfig } from '@shared/api/types'
 import type { GroupAttachment } from '@shared/chat_model'
@@ -20,6 +21,17 @@ import { AgentAvatar } from '../AgentAvatar'
 import { GroupBubble } from './GroupBubble'
 import { absoluteTimeLabel, relativeTimeLabel } from './groupPresentation'
 import type { GroupTimelineItem } from './groupTimeline'
+
+/** 本地失败气泡上的动作，参数是气泡的 key。 */
+export interface GroupLocalActions {
+  resend: (key: string) => void
+  restore: (key: string) => void
+  /** labs on 时没有：成员重试走 GroupMetaRow 的服务端重排队。 */
+  retrySpeaker?: (key: string) => void
+}
+
+const LOCAL_ACTION_CLASS =
+  'flex items-center gap-1 text-aux text-ink-fg-1 transition-colors duration-fast hover:text-ink-fg disabled:opacity-60'
 
 export type GroupTimelineGroup = Extract<GroupTimelineItem, { kind: 'group' }>
 
@@ -33,7 +45,9 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
   now,
   attachmentsById,
   onCreateThread,
-  threadRootIds
+  threadRootIds,
+  localActions,
+  localBusy = false
 }: {
   item: GroupTimelineGroup
   /** 成员组的名字（user 组不用）。 */
@@ -49,6 +63,8 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
    *  不再画：它下面已经挂着卡，入口是卡。本地 / 未落库气泡 id 为 null，同样不画。 */
   onCreateThread?: (messageId: number) => void
   threadRootIds?: ReadonlySet<number>
+  localActions?: GroupLocalActions
+  localBusy?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
   const rel = relativeTimeLabel(item.startedAt, now, t)
@@ -76,8 +92,30 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
               onOpenThread={openThreadOf(m.id)}
             />
             {m.failed && (
-              <div className="text-micro text-fail">
-                {t('groupChat.sendFailed', { error: m.error ?? 'unknown' })}
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                <span role="alert" className="text-micro text-fail">
+                  {t('groupChat.sendFailed', { error: m.error ?? t('groupChat.unknownError') })}
+                </span>
+                {localActions != null && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={localBusy}
+                      onClick={() => localActions.resend(m.key)}
+                      className={LOCAL_ACTION_CLASS}
+                    >
+                      <RotateCcw size={13} strokeWidth={2} />
+                      {t('groupChat.resend')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => localActions.restore(m.key)}
+                      className={LOCAL_ACTION_CLASS}
+                    >
+                      {t('groupChat.restoreToComposer')}
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </Fragment>
@@ -115,8 +153,21 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
               onOpenThread={openThreadOf(m.id)}
             />
             {m.failed && (
-              <div className="mt-1 text-micro text-fail">
-                {t('groupChat.speakerFailed', { error: m.error ?? 'unknown' })}
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-micro text-fail">
+                  {t('groupChat.speakerFailed', { error: m.error ?? t('groupChat.unknownError') })}
+                </span>
+                {m.id == null && localActions?.retrySpeaker != null && (
+                  <button
+                    type="button"
+                    disabled={localBusy}
+                    onClick={() => localActions.retrySpeaker?.(m.key)}
+                    className={LOCAL_ACTION_CLASS}
+                  >
+                    <RotateCcw size={13} strokeWidth={2} />
+                    {t('groupChat.retry')}
+                  </button>
+                )}
               </div>
             )}
           </Fragment>

@@ -250,6 +250,8 @@ function fakeListItem(over: Partial<ChatSessionListItem>): ChatSessionListItem {
 
 describe('Agent view — unified history list (Phase 9)', () => {
   const handlers = {
+    status: 'ready' as const,
+    onRetry: vi.fn(),
     activeSessionId: null,
     onSelect: vi.fn(),
     onNew: vi.fn(),
@@ -282,6 +284,61 @@ describe('Agent view — unified history list (Phase 9)', () => {
     expect(screen.getByText(i18n.t('agentView.emptyHistory'))).toBeTruthy()
   })
 
+  test('还在读取和读取失败都不显示成「还没有对话」；失败时可以重新加载', () => {
+    const { rerender } = render(<AgentThreadList items={[]} {...handlers} status="pending" />)
+    expect(screen.queryByText(i18n.t('agentView.emptyHistory'))).toBeNull()
+    const onRetry = vi.fn()
+    rerender(
+      <AgentThreadList
+        items={[]}
+        {...handlers}
+        status="error"
+        error={new Error('offline')}
+        onRetry={onRetry}
+      />
+    )
+    expect(screen.queryByText(i18n.t('agentView.emptyHistory'))).toBeNull()
+    expect(screen.getByText(i18n.t('agentView.historyLoadFailed'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  test('搜索按标题和首条消息筛选，Esc 清空', () => {
+    render(
+      <AgentThreadList
+        items={[
+          fakeListItem({ id: 1, anchor_type: 'email', email_id: 99, email_subject: '续约确认' }),
+          fakeListItem({ id: 2, anchor_type: 'general', first_user_message: '帮我总结今天的邮件' })
+        ]}
+        {...handlers}
+      />
+    )
+    const box = screen.getByPlaceholderText(i18n.t('sessions.searchPlaceholder'))
+    fireEvent.change(box, { target: { value: '总结' } })
+    expect(screen.queryByText('续约确认')).toBeNull()
+    expect(screen.getByText('帮我总结今天的邮件')).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.getByText('续约确认')).toBeTruthy()
+  })
+
+  test('点清除按钮后焦点回到搜索框，可以接着输入', () => {
+    render(
+      <AgentThreadList
+        items={[fakeListItem({ id: 1, first_user_message: '帮我总结今天的邮件' })]}
+        {...handlers}
+      />
+    )
+    const box = screen.getByPlaceholderText(
+      i18n.t('sessions.searchPlaceholder')
+    ) as HTMLInputElement
+    fireEvent.change(box, { target: { value: '总结' } })
+    const clear = screen.getByRole('button', { name: i18n.t('sessions.clearSearch') })
+    clear.focus()
+    fireEvent.click(clear)
+    expect(box.value).toBe('')
+    expect(document.activeElement).toBe(box)
+  })
+
   // 08-27 标签工作区批：对话域的页面自管列充当二级栏；09-01 侧栏批起展开态宽读
   // `--app-second-w`（对话域自己的记忆，默认 336，nav-shell store 写）—— 不再手抄像素。
   // 改这里 = 改左列宽度契约，要与 tests/shared/nav-shell.test.ts 的变量闸一起动。
@@ -309,6 +366,8 @@ describe('Agent view — unified history list (Phase 9)', () => {
 //   3. 星标动作搬进已有的「…」菜单，且与**置顶**是分开的两项（pin 排序、star 标识，两件事）。
 describe('Agent view — 会话行星标（08-06 ④）', () => {
   const handlers = {
+    status: 'ready' as const,
+    onRetry: vi.fn(),
     activeSessionId: null,
     onSelect: vi.fn(),
     onNew: vi.fn(),

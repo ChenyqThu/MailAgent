@@ -8,6 +8,7 @@ import { ChevronRight, Info, RotateCcw } from 'lucide-react'
 
 import type { AgentAvatarConfig } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
 import type { GroupMetaVariant, GroupTimelineItem } from './groupTimeline'
@@ -60,19 +61,21 @@ export function GroupMetaRow({
         <div className="flex items-center gap-1 text-meta text-ink-fg-2">
           <span>{t('groupChat.stoppedPrefix', { reason: human })}</span>
           {item.reason !== 'owner_stop' && (
-            <button
-              type="button"
-              aria-expanded={expanded}
-              aria-label={t('groupChat.stoppedDetail', { reason: item.reason })}
-              onClick={() => setExpanded((v) => !v)}
-              className="grid size-5 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1"
-            >
-              <ChevronRight
-                size={12}
-                strokeWidth={2}
-                className={cn('transition-transform duration-fast', expanded && 'rotate-90')}
-              />
-            </button>
+            <HoverTip text={t('groupChat.stoppedDetailToggle')}>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-label={t('groupChat.stoppedDetailToggle')}
+                onClick={() => setExpanded((v) => !v)}
+                className="grid size-5 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1"
+              >
+                <ChevronRight
+                  size={12}
+                  strokeWidth={2}
+                  className={cn('transition-transform duration-fast', expanded && 'rotate-90')}
+                />
+              </button>
+            </HoverTip>
           )}
         </div>
         {expanded && (
@@ -123,7 +126,10 @@ export function GroupMetaRow({
         <AgentAvatar agentId={item.agentId} config={avatar} size={16} title={label} />
       </span>
       <span className="min-w-0 truncate">
-        {t(META_KEYS[item.variant], { name: label, error: item.error ?? 'unknown' })}
+        {t(META_KEYS[item.variant], {
+          name: label,
+          error: item.error ?? t('groupChat.unknownError')
+        })}
       </span>
       {failed && onRetry && (
         <span className="ml-auto flex shrink-0 items-center gap-1.5">

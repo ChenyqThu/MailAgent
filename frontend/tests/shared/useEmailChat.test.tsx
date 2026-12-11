@@ -149,6 +149,20 @@ describe('useEmailChat — navigation actions', () => {
     expect(result.current.messages.map((m) => m.id)).toEqual([120])
   })
 
+  test('新建对话后，前一个对话的读取失败不会报到空白对话上', async () => {
+    mockListSessions.mockResolvedValue([fakeSession({ id: 11 })])
+    let rejectLoad!: (err: Error) => void
+    mockListMessages.mockImplementation(
+      () => new Promise<ChatMessage[]>((_, reject) => (rejectLoad = reject))
+    )
+    const { result } = renderHook(() => useEmailChat(100, 'ai-sdk'))
+    await waitFor(() => expect(result.current.activeSessionId).toBe(11))
+    act(() => result.current.newSession())
+    await act(async () => rejectLoad(new Error('offline')))
+    expect(result.current.activeSessionId).toBeNull()
+    expect(result.current.error).toBeNull()
+  })
+
   test('newSession clears the renderer state (blank thread; ai-sdk creates the row on first send)', async () => {
     mockListSessions.mockResolvedValue([fakeSession({ id: 11 })])
     mockListMessages.mockResolvedValue([fakeMessage({ id: 5 })])

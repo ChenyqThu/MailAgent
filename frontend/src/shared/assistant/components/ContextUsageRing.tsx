@@ -194,7 +194,7 @@ function useContextTokens(sessionId: number | null): {
         setUsage({ sessionId, tokens: latestContextTokens(rows), rows })
       })
       .catch(() => {
-        /* listMessages 自身已 graceful（失败返 []）；这一层只是兜住实现换了之后的抛出 */
+        /* 没读到就留着上一次的用量，不打断对话 */
       })
   }, [enabled, mailApi, sessionId])
 

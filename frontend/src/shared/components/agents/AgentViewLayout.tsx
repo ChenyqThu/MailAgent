@@ -19,11 +19,12 @@ import { Plus } from 'lucide-react'
 import type { ChatSession, ChatSessionListItem } from '@shared/api/types'
 import type { ComposerDraftBridgeProps } from '@shared/assistant/components/ComposerDraftBridge'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useGeneralChat, type UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
 import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
-import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { deferCommit, offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
 import {
   CHAT_SESSION_HIDE_SCOPE,
@@ -38,7 +39,12 @@ import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useManagedBrowserUi } from '@shared/state/managed-browser-ui'
 import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
-import { closeObjectTab, openBrowserTab, setObjectTabTitle } from '@shared/state/tab-workspace-bridge'
+import {
+  closeObjectTab,
+  getObjectTab,
+  openBrowserTab,
+  setObjectTabTitle
+} from '@shared/state/tab-workspace-bridge'
 import { ManagedBrowserPane } from '@shared/components/browser/ManagedBrowserPane'
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
@@ -53,6 +59,22 @@ import { useNarrow } from './hooks'
 import { titleOf } from './sessionTitle'
 
 const ALL_SESSIONS_KEY = [...qk.chat.allSessions(), 'interactive'] as const
+/** 不在列表里的会话（Agent 运行记录等）按 id 单独读的那一份。 */
+const sessionKey = (id: number | null): readonly unknown[] => ['chat', 'session', id]
+
+/** 提示里的标题最多留 30 个字。 */
+const shortTitle = (title: string): string =>
+  title.length > 30 ? `${title.slice(0, 30)}…` : title
+
+/** 会话行上的一次改动：先改缓存，再写服务端。 */
+interface SessionWrite {
+  id: number
+  patch: Partial<Pick<ChatSession, 'title' | 'archived' | 'pinned_at' | 'starred'>>
+  write: () => Promise<unknown>
+  /** 有它就在成功后给「撤销」。 */
+  undo?: { title: string; write: () => Promise<unknown> }
+  onRollback?: () => void
+}
 
 export function AgentViewLayout(): React.ReactElement {
   const mountKey = useActiveChat((s) => s.mountKey)
@@ -184,7 +206,7 @@ function AgentViewLayoutInner(): React.ReactElement {
   const listedHeaderSession =
     activeSessionId != null ? (items.find((s) => s.id === activeSessionId) ?? null) : null
   const directHeaderSessionQ = useQuery({
-    queryKey: ['chat', 'session', activeSessionId],
+    queryKey: sessionKey(activeSessionId),
     queryFn: () => mailApi.chat.getSession(activeSessionId as number),
     enabled: activeSessionId != null && listedHeaderSession == null,
     staleTime: 10_000
@@ -192,12 +214,28 @@ function AgentViewLayoutInner(): React.ReactElement {
   const activeHeaderSession = listedHeaderSession ?? directHeaderSessionQ.data ?? null
   const activeHeaderTitle = activeHeaderSession !== null ? titleOf(activeHeaderSession, t) : null
 
-  const actionFail = useCallback(
-    (err: unknown): void => {
-      toastError(t('agentView.actionFail', { error: errorMessage(err) }))
+  const { mutate: writeSession } = useOptimisticMutation<unknown, SessionWrite>({
+    mutationFn: ({ write }) => write(),
+    optimistic: ({ id, patch }) => [
+      patchCache<ChatSessionListItem[]>(
+        ALL_SESSIONS_KEY,
+        (rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+        { exact: true }
+      ),
+      patchCache<ChatSession | null>(
+        sessionKey(id),
+        (row) => (row === null ? null : { ...row, ...patch }),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('agentView.actionFail'),
+    onSuccess: (_data, { undo: reverse }, { undo }) => {
+      if (reverse !== undefined) {
+        offerUndo({ title: reverse.title, undo: () => undo(reverse.write) })
+      }
     },
-    [t]
-  )
+    onError: (_err, { onRollback }) => onRollback?.()
+  })
 
   const handleNewSession = useCallback((): void => {
     openNewChatTab()
@@ -217,7 +255,7 @@ function AgentViewLayoutInner(): React.ReactElement {
       // 服务端删除会连带清空消息、没有反向接口 → 延迟提交：撤销窗口结束才真正发请求。
       deferCommit({
         title: t('agentView.deleted', {
-          title: title.length > 30 ? `${title.slice(0, 30)}…` : title
+          title: shortTitle(title)
         }),
         hide: { scope: CHAT_SESSION_HIDE_SCOPE, ids: [id] },
         commit: async () => {
@@ -236,35 +274,74 @@ function AgentViewLayoutInner(): React.ReactElement {
 
   const handleRenameSession = useCallback(
     (id: number, title: string): void => {
-      // Persist the rename (serve-api → ai_chat.db) then refresh the list so the new title shows;
-      // the tab title follows at once (the list refresh would catch it too, a beat later).
+      // 标签标题跟着立刻变；没保存上时，只在标签还停在这次的名字上才改回去。
+      const before = getObjectTab('chat', id)?.title
       setObjectTabTitle('chat', id, title)
-      void mailApi.chat.updateSessionTitle(id, title).then(invalidateSessions).catch(actionFail)
+      writeSession({
+        id,
+        patch: { title },
+        write: () => mailApi.chat.updateSessionTitle(id, title),
+        onRollback: () => {
+          if (before != null && getObjectTab('chat', id)?.title === title) {
+            setObjectTabTitle('chat', id, before)
+          }
+        }
+      })
     },
-    [actionFail, invalidateSessions, mailApi.chat]
+    [mailApi.chat, writeSession]
   )
 
   const handleArchiveSession = useCallback(
     (id: number): void => {
-      // dogfood-2: 归档 = 软删(从日期分组移到底部「归档」组；行/消息保留)。serve-api → ai_chat.db，刷新。
-      void mailApi.chat.updateSessionArchived(id, true).then(invalidateSessions).catch(actionFail)
+      const item = items.find((s) => s.id === id)
+      const title =
+        item !== undefined
+          ? titleOf(item, t)
+          : ((id === activeSessionId ? activeHeaderTitle : null) ?? t('sessions.untitled'))
+      writeSession({
+        id,
+        patch: { archived: true },
+        write: () => mailApi.chat.updateSessionArchived(id, true),
+        undo: {
+          title: t('agentView.archived', { title: shortTitle(title) }),
+          write: () => mailApi.chat.updateSessionArchived(id, false)
+        }
+      })
     },
-    [actionFail, invalidateSessions, mailApi.chat]
+    [activeHeaderTitle, activeSessionId, items, mailApi.chat, t, writeSession]
   )
 
   const handleRestoreSession = useCallback(
     (id: number): void => {
-      // dogfood-3: 恢复 = 取消归档(archived=false)，从「归档」组移回日期分组。
-      void mailApi.chat.updateSessionArchived(id, false).then(invalidateSessions).catch(actionFail)
+      writeSession({
+        id,
+        patch: { archived: false },
+        write: () => mailApi.chat.updateSessionArchived(id, false)
+      })
     },
-    [actionFail, invalidateSessions, mailApi.chat]
+    [mailApi.chat, writeSession]
   )
 
   const handlePinSession = useCallback(
     (id: number, pinned: boolean): void => {
-      void mailApi.chat.updateSessionPinned(id, pinned).then(invalidateSessions).catch(actionFail)
+      writeSession({
+        id,
+        patch: { pinned_at: pinned ? Date.now() : null },
+        write: () => mailApi.chat.updateSessionPinned(id, pinned)
+      })
     },
-    [actionFail, invalidateSessions, mailApi.chat]
+    [mailApi.chat, writeSession]
+  )
+
+  const handleStarSession = useCallback(
+    (id: number, starred: boolean): void => {
+      writeSession({
+        id,
+        patch: { starred },
+        write: () => mailApi.chat.updateSessionStarred(id, starred)
+      })
+    },
+    [mailApi.chat, writeSession]
   )
 
   const handleShareActive = useCallback((): void => {
@@ -281,12 +358,17 @@ function AgentViewLayoutInner(): React.ReactElement {
           toastSuccess(t('agentView.shareCopied'))
         })
       })
-      .catch(actionFail)
-  }, [actionFail, activeHeaderTitle, activeSessionId, mailApi.chat, t])
+      .catch((err: unknown) =>
+        toastError(t('agentView.shareFailed'), describeError(err, t).message)
+      )
+  }, [activeHeaderTitle, activeSessionId, mailApi.chat, t])
 
   const list = (
     <AgentThreadList
       items={items}
+      status={listStatusOf(sessionsQ)}
+      error={sessionsQ.error}
+      onRetry={() => void sessionsQ.refetch()}
       // 临时负 id 还不是列表里的行，高亮只认真 id。
       activeSessionId={activeSessionId}
       onSelect={(id) => {
@@ -300,12 +382,7 @@ function AgentViewLayoutInner(): React.ReactElement {
       onArchive={handleArchiveSession}
       onRestore={handleRestoreSession}
       onPin={handlePinSession}
-      onStar={(id, starred) => {
-        void mailApi.chat
-          .updateSessionStarred(id, starred)
-          .then(invalidateSessions)
-          .catch(actionFail)
-      }}
+      onStar={handleStarSession}
       collapsed={collapsed || forceAutoCollapse}
       onToggleCollapse={() => setCollapsed((c) => !c)}
       fluid={narrow}
@@ -500,7 +577,7 @@ function ChatTabHost({
   const sid = chat.activeSessionId
   const listedActiveItem = items.find((s) => s.id === sid) ?? null
   const directSessionQ = useQuery({
-    queryKey: ['chat', 'session', sid],
+    queryKey: sessionKey(sid),
     queryFn: () => mailApi.chat.getSession(sid as number),
     enabled: sid != null && listedActiveItem == null,
     staleTime: 10_000

@@ -9,9 +9,10 @@
 // 闸 tests/config/test_group_constants_parity.py。
 //
 // 🔴 主 Agent 用保留 id `MAIN_AGENT_MEMBER_ID` 入名单，名字与头像来自 assistant identity
-// （它没有 report_agent 行）。事项跟进同理用 `MATTER_FOLLOWUP_MEMBER_ID`，名字是固定的
-// `MATTER_FOLLOWUP_MEMBER_TITLE`。serve-api 的成员校验对这两个 id 短路放行，gateway 侧由
-// resolveGroupSession 合成成员事实 —— renderer 这一侧只负责让它们出现在候选与 memberMeta 里。
+// （它没有 report_agent 行）。事项跟进同理用 `MATTER_FOLLOWUP_MEMBER_ID`，名字取界面文案
+// （groupFloors 的中文常量是 gateway 给模型看的成员身份）。serve-api 的成员校验对这两个 id 短路
+// 放行，gateway 侧由 resolveGroupSession 合成成员事实 —— renderer 这一侧只负责让它们出现在候选与
+// memberMeta 里。
 //
 // 本组件持有四件跨栏状态：
 //   ① 详情面开合 —— 落 `useGroupsView.detailsOpenBySession`，**按群记忆**（右栏是常驻面，
@@ -33,9 +34,12 @@ import { ChevronLeft, Users } from 'lucide-react'
 
 import type { ChatSession, ChatSessionListItem, ReportAgentConfig } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
 import { toastError } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
+import type { ListStatus } from '@shared/lib/listStatus'
+import { qk } from '@shared/lib/queryKeys'
 import { isGroupRowUnread } from '@shared/lib/groupUnread'
 import { useGroupsView } from '@shared/state/groups-view'
 import { Drawer } from '@shared/components/ui/drawer'
@@ -56,11 +60,7 @@ import { useGroupLiveMap } from './useGroupTurnEvents'
 import { parseMembersJson, type GroupCandidate, type GroupMemberMeta } from './members'
 import type { GroupRowItem } from './GroupRow'
 
-import {
-  MAIN_AGENT_MEMBER_ID,
-  MATTER_FOLLOWUP_MEMBER_ID,
-  MATTER_FOLLOWUP_MEMBER_TITLE
-} from '../../../../ai-gateway/groupFloors'
+import { MAIN_AGENT_MEMBER_ID, MATTER_FOLLOWUP_MEMBER_ID } from '../../../../ai-gateway/groupFloors'
 
 /** 详情面 / 话题面宽度（右栏；窄屏改 Drawer）。 */
 const DETAILS_WIDTH = 300
@@ -87,11 +87,18 @@ function chatCapableMembers(agents: readonly ReportAgentConfig[]): GroupCandidat
 
 export function GroupChatWorkspace({
   items,
+  status,
+  error,
+  onRetry,
   invalidate,
   narrow,
   navHidden = false
 }: {
   items: ChatSessionListItem[]
+  /** 群清单的读取状态（`listStatusOf`）。 */
+  status: ListStatus
+  error?: unknown
+  onRetry: () => void
   invalidate: () => void
   narrow: boolean
   /** 09-01 侧栏批：群聊二级栏折叠时整列隐藏（与 AgentThreadList.navHidden 同语义，
@@ -103,6 +110,7 @@ export function GroupChatWorkspace({
   const { agents } = useReportConfig()
   const identity = useAssistantIdentity()
   const mainTitle = identity.name?.trim() || t('chat.title')
+  const followupTitle = t('team.matterFollowup.title')
   // 未配置头像 → 官方形象（与团队页 / 设置页主 Agent 卡同一条回落，不走 id 派生）。
   const mainAvatar = identity.avatar ?? OFFICIAL_ASSISTANT_AVATAR
   const activeId = useGroupsView((s) => s.activeGroupSessionId)
@@ -135,9 +143,9 @@ export function GroupChatWorkspace({
     // 展示面也以主 Agent 身份为准，不让它被顶替。
     map.set(MAIN_AGENT_MEMBER_ID, { title: mainTitle, avatar: mainAvatar })
     // 头像留空 = 按 id 派生，与团队页事项跟进成员同一张脸（种子同是这个 id）。
-    map.set(MATTER_FOLLOWUP_MEMBER_ID, { title: MATTER_FOLLOWUP_MEMBER_TITLE, avatar: null })
+    map.set(MATTER_FOLLOWUP_MEMBER_ID, { title: followupTitle, avatar: null })
     return map
-  }, [agents, mainTitle, mainAvatar])
+  }, [agents, mainTitle, mainAvatar, followupTitle])
 
   // 可入群成员：建群对话框与详情面「加人」共用一份（每处各算一次会给两个组件各发一个新数组）。
   // 主 Agent → 事项跟进 → 其余，与团队页清单同序（那里也是「主 Agent → 内置 → 自定义」）。
@@ -146,13 +154,13 @@ export function GroupChatWorkspace({
       { id: MAIN_AGENT_MEMBER_ID, title: mainTitle, avatar: mainAvatar, model: null },
       {
         id: MATTER_FOLLOWUP_MEMBER_ID,
-        title: MATTER_FOLLOWUP_MEMBER_TITLE,
+        title: followupTitle,
         avatar: null,
         model: null
       },
       ...chatCapableMembers(agents)
     ],
-    [agents, mainTitle, mainAvatar]
+    [agents, mainTitle, mainAvatar, followupTitle]
   )
 
   const rows: GroupRowItem[] = useMemo(
@@ -184,16 +192,26 @@ export function GroupChatWorkspace({
     if (narrow) setMobileDetail(true)
   }
 
-  const rename = (id: number, title: string): void => {
-    void mailApi.chat
-      .updateSessionTitle(id, title)
-      .then(() => {
-        setDraftSession((prev) => (prev != null && prev.id === id ? { ...prev, title } : prev))
-        invalidate()
-      })
-      .catch((err: unknown) =>
-        toastError(t('groupChat.renameFailed', { error: errorMessage(err) }))
+  const setDraftTitle = (id: number, title: string | null): void =>
+    setDraftSession((prev) => (prev != null && prev.id === id ? { ...prev, title } : prev))
+  const { mutate: writeTitle } = useOptimisticMutation({
+    mutationFn: ({ id, title }: { id: number; title: string; before: string | null }) =>
+      mailApi.chat.updateSessionTitle(id, title),
+    optimistic: ({ id, title }) => [
+      patchCache<ChatSessionListItem[]>(
+        qk.chat.groupOriginSessions(),
+        (list) => list.map((row) => (row.id === id ? { ...row, title } : row)),
+        { exact: true }
       )
+    ],
+    errorTitle: t('groupChat.renameFailed'),
+    onSuccess: invalidate,
+    onError: (_err, { id, before }) => setDraftTitle(id, before)
+  })
+  const rename = (id: number, title: string): void => {
+    const before = rows.find((row) => row.id === id)?.title ?? null
+    setDraftTitle(id, title)
+    writeTitle({ id, title, before })
   }
 
   const remove = (id: number): void => {
@@ -205,13 +223,17 @@ export function GroupChatWorkspace({
         invalidate()
       })
       .catch((err: unknown) =>
-        toastError(t('groupChat.deleteFailed', { error: errorMessage(err) }))
+        toastError(t('groupChat.deleteFailed'), describeError(err, t).message)
       )
   }
 
   const list = (
     <GroupList
       items={rows}
+      // 列表没读到，但刚建好的群在手里：照常显示它。
+      status={rows.length > 0 ? 'ready' : status}
+      error={error}
+      onRetry={onRetry}
       memberMeta={memberMeta}
       activeId={activeId}
       liveBySession={liveBySession}
@@ -260,7 +282,7 @@ export function GroupChatWorkspace({
         candidates={candidates}
         labsOn={labsOn}
         onClose={() => setDetailsOpen(activeSession.id, false)}
-        onRenamed={invalidate}
+        onRename={(title) => rename(activeSession.id, title)}
         onDeleted={() => {
           setDetailsOpen(activeSession.id, false)
           setDraftSession((prev) => (prev?.id === activeSession.id ? null : prev))

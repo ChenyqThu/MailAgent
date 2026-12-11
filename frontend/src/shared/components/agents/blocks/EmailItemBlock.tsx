@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReportEmailItemBlock } from '@shared/api/types'
 import { type RenderCtx, fmtClock, priorityTone, toneColor } from '../lib'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Badge, Pip, ReportIcon } from '../primitives'
 
 // ─── email_item ──────────────────────────────────────────────────────────────
@@ -312,7 +313,7 @@ function SourceLink({
   label?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
-  return (
+  const button = (
     <button
       type="button"
       onClick={onClick}
@@ -340,5 +341,12 @@ function SourceLink({
       <ReportIcon name="external" size={11} />
       {label && <span>{t('agents.block.source')}</span>}
     </button>
+  )
+  return label ? (
+    button
+  ) : (
+    <HoverTip text={t('agents.source.title')} side="left" portal>
+      {button}
+    </HoverTip>
   )
 }

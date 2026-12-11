@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { AgentRunState, ChatSession } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import type { UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
 import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
@@ -171,7 +172,17 @@ export function AgentRecordConversation({
     <div className="flex min-h-0 flex-1 flex-col">
       <AgentRunRecordBanner agentName={agentName} runState={runState} triggeredAt={triggeredAt} />
       {initialMessages === undefined ? (
-        <div className="flex flex-1 items-center justify-center" />
+        chat.error?.code === 'E_LOAD' ? (
+          <QueryErrorState
+            fill
+            title={t('agentView.messagesLoadFailed')}
+            error={chat.error}
+            onRetry={() => void chat.reloadActiveSession()}
+            retryLabel={t('common.reload')}
+          />
+        ) : (
+          <div className="flex flex-1 items-center justify-center" />
+        )
       ) : initialMessages.length === 0 ? (
         // run 在产生任何回复前就结束（失败/取消）——AgentThread 空态是「新对话」欢迎屏，
         // 放在这里会撒谎；改渲染触发气泡 + 无输出说明 + 原始 prompt 折叠块。

@@ -9,7 +9,7 @@
 // message) + anchor icon. Sessions group by updated_at into Today / Yesterday / Earlier; each row has
 // a hover arm-to-delete (rename deferred — no rename IPC).
 
-import { useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -31,14 +31,28 @@ import {
 import type { ChatSessionListItem } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { isSessionUnread } from '@shared/lib/chatUnread'
+import type { ListStatus } from '@shared/lib/listStatus'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
+import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
+import { LeavingRow } from './LeavingRow'
+import { SessionSearchBox, SessionSearchEmpty } from './SessionSearchBox'
 // 行标题与主标签面包屑共用同一条口径（见 sessionTitle.ts 的头注）。
 import { titleOf } from './sessionTitle'
+import { useExitingRows } from './useExitingRows'
+import { useSessionFilter } from './useSessionFilter'
 
 export interface AgentThreadListProps {
   /** Unified history — all sessions (email + general), newest-first. */
   items: ChatSessionListItem[]
+  /** 列表查询的状态（`listStatusOf`）。读失败时显示原因和重新加载，不显示成空列表。 */
+  status: ListStatus
+  error?: unknown
+  onRetry: () => void
   activeSessionId: number | null
   onSelect: (id: number) => void
   onNew: () => void
@@ -68,6 +82,8 @@ export interface AgentThreadListProps {
 type GroupKey = 'pinned' | 'today' | 'yesterday' | 'earlier' | 'archived'
 const GROUP_ORDER: readonly GroupKey[] = ['pinned', 'today', 'yesterday', 'earlier', 'archived']
 
+const sessionIdOf = (s: ChatSessionListItem): number => s.id
+
 function groupOf(updatedAtMs: number, todayStartMs: number): GroupKey {
   if (updatedAtMs >= todayStartMs) return 'today'
   if (updatedAtMs >= todayStartMs - 86_400_000) return 'yesterday'
@@ -77,6 +93,9 @@ function groupOf(updatedAtMs: number, todayStartMs: number): GroupKey {
 export function AgentThreadList(props: AgentThreadListProps): React.ReactElement {
   const {
     items,
+    status,
+    error,
+    onRetry,
     activeSessionId,
     onSelect,
     onNew,
@@ -110,6 +129,22 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
   // collapse animates smoothly instead of hard-cutting between two layouts.
   const isRail = collapsed && !fluid
 
+  const [query, setQuery] = useState('')
+  const searching = query.trim() !== ''
+  const visible = useSessionFilter(items, query)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const clearSearch = (): void => {
+    setQuery('')
+    searchRef.current?.focus()
+  }
+  const focusSearch = useCallback((evt: KeyboardEvent): boolean => {
+    if (contactKeysYield(evt.target)) return false
+    evt.preventDefault()
+    searchRef.current?.focus()
+    return true
+  }, [])
+  useKeymapShortcut('sessionsSearch', focusSearch, { enabled: !isRail && !navHidden })
+
   // Sessions arrive newest-first from the hook; group them by their updated_at day.
   const todayStart = new Date()
   todayStart.setHours(0, 0, 0, 0)
@@ -123,12 +158,14 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
   }
   // Archived takes precedence over pinned. Active pinned rows get their own top group; the rest use
   // conversation recency. A fresh pin sorts above an older pin without touching updated_at.
-  for (const s of items) {
+  for (const s of visible) {
     if (s.archived) grouped.archived.push(s)
     else if (s.pinned_at != null) grouped.pinned.push(s)
     else grouped[groupOf(s.updated_at, todayStartMs)].push(s)
   }
   grouped.pinned.sort((a, b) => (b.pinned_at ?? 0) - (a.pinned_at ?? 0))
+
+  const toggleLabel = t(isRail ? 'agentView.expandSidebar' : 'agentView.collapseSidebar')
 
   return (
     <aside
@@ -159,14 +196,16 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
         )}
       >
         {!fluid && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label={t('agentView.collapseSidebar')}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <PanelLeft size={15} strokeWidth={1.75} />
-          </button>
+          <HoverTip text={toggleLabel} side="right" portal>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={toggleLabel}
+              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+            >
+              <PanelLeft size={15} strokeWidth={1.75} />
+            </button>
+          </HoverTip>
         )}
         {!isRail && (
           <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
@@ -193,6 +232,18 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
         </button>
       </div>
 
+      {!isRail && status === 'ready' && items.length > 0 && (
+        <div className="px-3 pb-2">
+          <SessionSearchBox
+            value={query}
+            onChange={setQuery}
+            placeholder={t('sessions.searchPlaceholder')}
+            shortcut="sessionsSearch"
+            inputRef={searchRef}
+          />
+        </div>
+      )}
+
       {/* Session list — fades out on the rail (kept mounted, no DOM swap). */}
       <div
         aria-hidden={isRail}
@@ -201,72 +252,117 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
           isRail && 'pointer-events-none opacity-0'
         )}
       >
-        {items.length === 0 ? (
+        {status === 'pending' ? (
+          <div role="status" aria-label={t('common.loading')}>
+            {Array.from({ length: 5 }, (_, i) => (
+              <SkeletonRow key={`session-skeleton-${i}`} />
+            ))}
+          </div>
+        ) : status === 'error' ? (
+          <QueryErrorState
+            title={t('agentView.historyLoadFailed')}
+            error={error}
+            onRetry={onRetry}
+            retryLabel={t('common.reload')}
+          />
+        ) : items.length === 0 ? (
           <div className="px-2 py-6 text-center text-meta text-ink-fg-3">
             {t('agentView.emptyHistory')}
           </div>
+        ) : visible.length === 0 ? (
+          <SessionSearchEmpty title={t('sessions.noMatchTitle')} onClear={clearSearch} />
         ) : (
-          GROUP_ORDER.map((g) => {
-            if (grouped[g].length === 0) return null
-            const isGroupCollapsed = collapsedGroups.has(g)
-            return (
-              <div key={g} className="mb-1">
-                {/* Collapsible group header — the chevron rotates on expand; a count sits to the right. */}
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(g)}
-                  aria-expanded={!isGroupCollapsed}
-                  className="flex w-full items-center gap-1 rounded px-2 pb-1 pt-2.5 text-micro font-medium uppercase tracking-wider text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1"
-                >
-                  <ChevronRight
-                    size={11}
-                    strokeWidth={2.5}
-                    className={cn(
-                      'shrink-0 transition-transform duration-fast',
-                      !isGroupCollapsed && 'rotate-90'
-                    )}
-                  />
-                  <span className="flex-1 text-left">{t(`agentView.group.${g}`)}</span>
-                  <span className="shrink-0 tabular-nums opacity-60">{grouped[g].length}</span>
-                </button>
-                {!isGroupCollapsed && (
-                  <div className="flex flex-col gap-0.5">
-                    {grouped[g].map((s) => (
-                      <SessionRow
-                        key={s.id}
-                        title={titleOf(s, t)}
-                        isEmail={s.anchor_type === 'email'}
-                        fromIm={s.origin === 'im'}
-                        fromMatter={s.anchor_type === 'matter'}
-                        isArchived={g === 'archived'}
-                        pinned={s.pinned_at != null}
-                        starred={Boolean(s.starred)}
-                        unread={s.id !== activeSessionId && isSessionUnread(s)}
-                        selected={s.id === activeSessionId}
-                        onSelect={() => onSelect(s.id)}
-                        renaming={renamingId === s.id}
-                        onStartRename={() => setRenamingId(s.id)}
-                        onSubmitRename={(next) => {
-                          setRenamingId(null)
-                          onRename(s.id, next)
-                        }}
-                        onCancelRename={() => setRenamingId(null)}
-                        onArchive={() => onArchive(s.id)}
-                        onRestore={() => onRestore(s.id)}
-                        onPin={(pinned) => onPin(s.id, pinned)}
-                        onStar={(starred) => onStar(s.id, starred)}
-                        onDelete={() => onDelete(s.id)}
-                        t={t}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })
+          GROUP_ORDER.map((g) => (
+            <SessionGroup
+              key={g}
+              label={t(`agentView.group.${g}`)}
+              rows={grouped[g]}
+              // 搜索时全部展开，命中的归档对话才看得到。
+              collapsed={!searching && collapsedGroups.has(g)}
+              animateExit={!searching}
+              onToggle={() => toggleGroup(g)}
+              renderRow={(s) => (
+                <SessionRow
+                  title={titleOf(s, t)}
+                  isEmail={s.anchor_type === 'email'}
+                  fromIm={s.origin === 'im'}
+                  fromMatter={s.anchor_type === 'matter'}
+                  isArchived={g === 'archived'}
+                  pinned={s.pinned_at != null}
+                  starred={Boolean(s.starred)}
+                  unread={s.id !== activeSessionId && isSessionUnread(s)}
+                  selected={s.id === activeSessionId}
+                  onSelect={() => onSelect(s.id)}
+                  renaming={renamingId === s.id}
+                  onStartRename={() => setRenamingId(s.id)}
+                  onSubmitRename={(next) => {
+                    setRenamingId(null)
+                    onRename(s.id, next)
+                  }}
+                  onCancelRename={() => setRenamingId(null)}
+                  onArchive={() => onArchive(s.id)}
+                  onRestore={() => onRestore(s.id)}
+                  onPin={(pinned) => onPin(s.id, pinned)}
+                  onStar={(starred) => onStar(s.id, starred)}
+                  onDelete={() => onDelete(s.id)}
+                  t={t}
+                />
+              )}
+            />
+          ))
         )}
       </div>
     </aside>
+  )
+}
+
+/** 一个可折叠的分组。最后一行离开时，等它收起完再撤掉组头。 */
+function SessionGroup({
+  label,
+  rows,
+  collapsed,
+  animateExit,
+  onToggle,
+  renderRow
+}: {
+  label: string
+  rows: ChatSessionListItem[]
+  collapsed: boolean
+  animateExit: boolean
+  onToggle: () => void
+  renderRow: (item: ChatSessionListItem) => React.ReactNode
+}): React.ReactElement | null {
+  const shown = useExitingRows(rows, sessionIdOf, animateExit && !collapsed)
+  if (shown.length === 0) return null
+  return (
+    <div className="mb-1">
+      {/* Collapsible group header — the chevron rotates on expand; a count sits to the right. */}
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={!collapsed}
+        className="flex w-full items-center gap-1 rounded px-2 pb-1 pt-2.5 text-micro font-medium uppercase tracking-wider text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1"
+      >
+        <ChevronRight
+          size={11}
+          strokeWidth={2.5}
+          className={cn('shrink-0 transition-transform duration-fast', !collapsed && 'rotate-90')}
+        />
+        <span className="flex-1 text-left">{label}</span>
+        <span className="shrink-0 tabular-nums opacity-60">{rows.length}</span>
+      </button>
+      {!collapsed && (
+        <div className="flex flex-col gap-0.5">
+          {shown.map(({ key, item, leaving }) =>
+            leaving ? (
+              <LeavingRow key={`leaving-${key}`}>{renderRow(item)}</LeavingRow>
+            ) : (
+              <Fragment key={key}>{renderRow(item)}</Fragment>
+            )
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

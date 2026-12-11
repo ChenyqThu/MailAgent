@@ -308,11 +308,48 @@ describe('状态', () => {
     expect(await screen.findByText('读到了')).toBeTruthy()
   })
 
-  test('列表没读出来不说「暂无报告」', async () => {
+  test('列表没读出来不说「还没有报告」', async () => {
     api.report.list.mockRejectedValue(new Error('down'))
     open()
     expect(await screen.findByText('报告列表没加载出来')).toBeTruthy()
-    expect(screen.queryByText('暂无报告')).toBeNull()
+    expect(screen.queryByText('还没有报告')).toBeNull()
+  })
+
+  test('一份都没有：说明报告怎么来，可以当场生成；右侧不再叫人去选左边', async () => {
+    api.report.getConfig.mockResolvedValue([
+      { id: 'daily', title: '每日简报', type: 'report', enabled: true, cadence: 'daily' }
+    ])
+    api.report.runNow.mockReturnValue(new Promise(() => undefined))
+    open()
+    expect(await screen.findByText('还没有报告')).toBeTruthy()
+    expect(screen.queryByText(/选择左侧/)).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: '立即生成报告' }))
+    await waitFor(() => expect(api.report.runNow).toHaveBeenCalledTimes(1))
+    expect(api.report.runNow.mock.calls[0]![0]).toBe('daily')
+  })
+
+  test('能写报告的 Agent 有好几个：先选一个再生成；停用的不出现', async () => {
+    api.report.getConfig.mockResolvedValue([
+      { id: 'daily', title: '每日简报', type: 'report', enabled: true, cadence: 'daily' },
+      { id: 'weekly', title: '每周简报', type: 'report', enabled: true, cadence: 'weekly' },
+      { id: 'monthly', title: '每月简报', type: 'report', enabled: false, cadence: 'monthly' }
+    ])
+    api.report.runNow.mockReturnValue(new Promise(() => undefined))
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: '立即生成报告' }))
+    expect(api.report.runNow).not.toHaveBeenCalled()
+    expect(screen.queryByRole('menuitem', { name: '每月简报' })).toBeNull()
+    fireEvent.click(await screen.findByRole('menuitem', { name: '每周简报' }))
+    await waitFor(() => expect(api.report.runNow.mock.calls[0]?.[0]).toBe('weekly'))
+  })
+
+  test('按周期筛选后为空：说的是这一类没有，能回到全部', async () => {
+    rows = [report({ text: '读到了' })]
+    open()
+    fireEvent.click(await screen.findByRole('tab', { name: '周报' }))
+    expect(await screen.findByText('「周报」下还没有报告')).toBeTruthy()
+    fireEvent.click(button('查看全部报告'))
+    expect(await screen.findByText('读到了')).toBeTruthy()
   })
 
   test('周报为空说的是没有日报可汇总，不是没有新邮件', async () => {

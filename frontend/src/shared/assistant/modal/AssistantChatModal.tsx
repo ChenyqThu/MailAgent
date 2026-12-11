@@ -24,6 +24,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
 import {
   Check,
@@ -224,7 +225,7 @@ function AssistantChatModalInner(): React.JSX.Element {
   const retargetOwner = useCallback((): void => {
     ownerTabRef.current = selectDockAnchorTab(useTabWorkspace.getState())?.id ?? null
   }, [])
-  // 按绑定选会话时记下尝试的 id —— 它已被删除时 selectSession 落 E_LOAD，由下方回落成新会话。
+  // 按绑定选会话时记下尝试的 id —— 它已被删除时由下方回落成新会话。
   const attemptedSelectRef = useRef<number | null>(null)
   // 绑了 → 回到那场会话；没绑 → 开新（已经是一场空的新对话则原地不动，理由见 chatIsFresh 门）。
   const applyBinding = useCallback(
@@ -276,19 +277,23 @@ function AssistantChatModalInner(): React.JSX.Element {
     openDockForTab(tab)
   }, [visible, anchorTabId, inFlight])
 
-  // 09-02 —— 标签绑定的会话已被删除：selectSession 落 E_LOAD → 回落成新会话（newSession 顺带清
-  // 错误；activeSessionId 变 null 让下方写回清掉死绑定，首发拿到新 id 再写回同一标签）。只认自己
-  // 按绑定发起的那次选择（attemptedSelectRef），别的 E_LOAD 不归这里管；加载成功即注销记录。
+  // 09-02 —— 标签绑定的会话已被删除 → 回落成新会话（activeSessionId 变 null 让下方写回清掉死绑定，
+  // 首发拿到新 id 再写回同一标签）。删掉的会话读消息得到空列表而不是报错，所以读到空时再按 id 查一次
+  // 它还在不在。读取失败（E_LOAD）不代表会话没了，绑定要留着。只管自己按绑定发起的那次选择。
+  const activeSessionRef = useRef(chat.activeSessionId)
+  useLayoutEffect(() => {
+    activeSessionRef.current = chat.activeSessionId
+  }, [chat.activeSessionId])
   useEffect(() => {
     const attempted = attemptedSelectRef.current
     if (attempted === null || chat.activeSessionId !== attempted) return
-    if (chat.error?.code === 'E_LOAD') {
-      attemptedSelectRef.current = null
-      chatNewSession()
-      return
-    }
-    if (chat.messagesSessionId === attempted) attemptedSelectRef.current = null
-  }, [chat.activeSessionId, chat.error, chat.messagesSessionId, chatNewSession])
+    if (chat.messagesSessionId !== attempted) return
+    attemptedSelectRef.current = null
+    if (chat.messages.length > 0) return
+    void mailApi.chat.getSession(attempted).then((row) => {
+      if (row === null && activeSessionRef.current === attempted) chatNewSession()
+    })
+  }, [chat.activeSessionId, chat.messages, chat.messagesSessionId, chatNewSession, mailApi.chat])
 
   // 会话**变化** → 写回这场对话所属的对象标签（换会话 / header 新建 / 首发拿到真 id）。挂载那一帧的
   // 值不是用户动作，不写：dock 宿主随 layout 重挂时 useGeneralChat 从 null 起步，写下去会把标签
@@ -444,6 +449,8 @@ function AssistantChatModalInner(): React.JSX.Element {
           {historyOpen && (
             <ChatModalHistoryDropdown
               items={items.filter((s) => !pendingDelete.has(String(s.id)))}
+              status={listStatusOf(sessionsQ)}
+              onRetry={() => void sessionsQ.refetch()}
               activeSessionId={chat.activeSessionId}
               onSelect={(id) => {
                 // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，

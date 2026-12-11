@@ -6,26 +6,29 @@
 // 🔴 群聊是桌面-only（发言链路走本地 gateway）。建群本身走 serve-api，在 web 上会「建得出来但一句
 // 话都发不了」——拿不到 gateway 时直接禁用入口并说明原因，不留这个洞。
 
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@shared/components/ui/dialog'
-import { Button } from '@shared/components/ui/button'
+import type { ListStatus } from '@shared/lib/listStatus'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
+import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 
+import { SessionSearchBox, SessionSearchEmpty } from '../SessionSearchBox'
+import { useSessionFilter } from '../useSessionFilter'
 import type { GroupMemberMeta } from './members'
 import { GroupRow, type GroupRowItem } from './GroupRow'
 import type { GroupLiveTriple } from './useGroupTurnEvents'
 
 export function GroupList({
   items,
+  status,
+  error,
+  onRetry,
   memberMeta,
   activeId,
   liveBySession,
@@ -41,6 +44,10 @@ export function GroupList({
 }: {
   /** 清单行（serve-api 的 origin='group' 列表；零消息群也在里面）。 */
   items: GroupRowItem[]
+  /** 读取状态：失败时显示原因和重新加载，不显示成「还没有群聊」。 */
+  status: ListStatus
+  error?: unknown
+  onRetry: () => void
   memberMeta: Map<string, GroupMemberMeta>
   activeId: number | null
   /** 服务端事件推出来的在场态（每群一份三元组）；labs off 恒空 Map。 */
@@ -65,6 +72,21 @@ export function GroupList({
   // 子群 chip 的父群名：只从本列表自己的行里查（父群被删 / 不在这一屏 → chip 退回 `#id`，
   // 不为一个标注多打一次会话读）。
   const parentTitleById = new Map(items.map((i) => [i.id, i.title]))
+
+  const [query, setQuery] = useState('')
+  const visible = useSessionFilter(items, query)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const clearSearch = (): void => {
+    setQuery('')
+    searchRef.current?.focus()
+  }
+  const focusSearch = useCallback((evt: KeyboardEvent): boolean => {
+    if (contactKeysYield(evt.target)) return false
+    evt.preventDefault()
+    searchRef.current?.focus()
+    return true
+  }, [])
+  useKeymapShortcut('groupsSearch', focusSearch, { enabled: narrow || !navHidden })
 
   return (
     <aside
@@ -104,14 +126,40 @@ export function GroupList({
           </p>
         )}
       </div>
+      {status === 'ready' && items.length > 0 && (
+        <div className="px-3 pb-2">
+          <SessionSearchBox
+            value={query}
+            onChange={setQuery}
+            placeholder={t('groupChat.searchPlaceholder')}
+            shortcut="groupsSearch"
+            inputRef={searchRef}
+          />
+        </div>
+      )}
       <div className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2">
-        {items.length === 0 ? (
+        {status === 'pending' ? (
+          <div role="status" aria-label={t('common.loading')}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <SkeletonRow key={`group-skeleton-${i}`} />
+            ))}
+          </div>
+        ) : status === 'error' ? (
+          <QueryErrorState
+            title={t('groupChat.listLoadFailed')}
+            error={error}
+            onRetry={onRetry}
+            retryLabel={t('common.reload')}
+          />
+        ) : items.length === 0 ? (
           <div className="px-2 py-6 text-center text-meta text-ink-fg-3">
             {t('groupChat.emptyList')}
           </div>
+        ) : visible.length === 0 ? (
+          <SessionSearchEmpty title={t('groupChat.noMatch')} onClear={clearSearch} />
         ) : (
           <div className="flex flex-col gap-0.5">
-            {items.map((item) => {
+            {visible.map((item) => {
               const live = liveBySession.get(item.id) ?? null
               return (
                 <GroupRow
@@ -145,33 +193,20 @@ export function GroupList({
       </div>
 
       {/* 删除是不可逆的（一条 DELETE，消息随之消失）→ 二次确认，文案只写事实。 */}
-      <Dialog open={pendingDelete != null} onOpenChange={(open) => !open && setPendingDelete(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('groupChat.deleteConfirmTitle')}</DialogTitle>
-          </DialogHeader>
-          <p className="text-meta leading-relaxed text-ink-fg-1">
-            {t('groupChat.deleteConfirmBody', {
-              title: pendingDelete?.title ?? t('groupChat.defaultTitle')
-            })}
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setPendingDelete(null)}>
-              {t('groupChat.cancel')}
-            </Button>
-            <Button
-              data-confirm-action="delete"
-              onClick={() => {
-                const target = pendingDelete
-                setPendingDelete(null)
-                if (target != null) onDelete(target.id)
-              }}
-            >
-              {t('groupChat.deleteConfirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={pendingDelete != null}
+        onOpenChange={(open) => !open && setPendingDelete(null)}
+        title={t('groupChat.deleteConfirmTitle')}
+        description={t('groupChat.deleteConfirmBody', {
+          title: pendingDelete?.title ?? t('groupChat.defaultTitle')
+        })}
+        confirmLabel={t('groupChat.deleteConfirm')}
+        onConfirm={() => {
+          const target = pendingDelete
+          setPendingDelete(null)
+          if (target != null) onDelete(target.id)
+        }}
+      />
     </aside>
   )
 }

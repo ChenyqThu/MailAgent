@@ -34,7 +34,7 @@ export interface GroupBubbleProps {
   typingName?: string
   members: readonly GroupMentionMember[]
   memberIds: readonly string[]
-  /** assistant 气泡的 hover meta（model / tokens / cost）；null = 不画 chip。 */
+  /** assistant 气泡的 hover meta（模型 / 费用；token 用量在详情面的「用量」里）；null = 不画 chip。 */
   usage: GroupTurnUsage | null
   /** 绝对时间（hover）。 */
   title?: string
@@ -59,10 +59,7 @@ function shortModel(model: string): string {
 function metaChipText(usage: GroupTurnUsage): string | null {
   const parts: string[] = []
   if (usage.model != null && usage.model.length > 0) parts.push(shortModel(usage.model))
-  if (usage.tokensInput != null || usage.tokensOutput != null) {
-    parts.push(`${usage.tokensInput ?? 0}/${usage.tokensOutput ?? 0} tok`)
-    parts.push(usage.costUsd != null ? `$${usage.costUsd.toFixed(4)}` : '—')
-  }
+  if (usage.costUsd != null) parts.push(`$${usage.costUsd.toFixed(4)}`)
   return parts.length > 0 ? parts.join(' · ') : null
 }
 

@@ -40,6 +40,8 @@ function renderList(items: GroupRowItem[]): void {
   render(
     <GroupList
       items={items}
+      status="ready"
+      onRetry={vi.fn()}
       memberMeta={MEMBER_META}
       activeId={null}
       liveBySession={new Map()}

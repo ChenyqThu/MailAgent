@@ -16,7 +16,17 @@
 // 读取结果经 bridge 落在本组件的 map 里，发送时映射成 `GroupAttachment[]`（图片 `text=null` 只留档）随
 // body 走；条数上限 `GROUP_ATTACHMENTS_MAX` 在 add 前拦，超出 toast。
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, FileText, Users } from 'lucide-react'
 import {
@@ -74,14 +84,24 @@ export interface GroupComposerMember {
   avatar?: AgentAvatarConfig | null
 }
 
+/** 一次发送的全部内容：正文 + 已读出的附件 + @ 出来的资料引用。附件正文由 renderer 读好，服务端
+ *  只校验形状与上限；资料引用**只有标识没有正文**（P2-L13，正文由成员自己 library_read 取）。 */
+export interface GroupDraft {
+  text: string
+  attachments: readonly GroupAttachment[]
+  libraryRefs: readonly GroupLibraryRef[]
+  /** 附件的原文件，放回输入框时重新添加用。 */
+  files: readonly File[]
+}
+
+export interface GroupComposerHandle {
+  /** 把没发出去的内容放回输入框：接在已经写着的字后面，不覆盖。 */
+  restore: (draft: GroupDraft) => void
+}
+
 export interface GroupComposerProps {
-  /** 发送：正文 + 已读出的附件 + @ 出来的资料引用。附件正文由 renderer 读好，服务端只校验形状
-   *  与上限；资料引用**只有标识没有正文**（P2-L13，正文由成员自己 library_read 取）。 */
-  onSend: (
-    text: string,
-    attachments: readonly GroupAttachment[],
-    libraryRefs: readonly GroupLibraryRef[]
-  ) => Promise<void>
+  handleRef?: Ref<GroupComposerHandle>
+  onSend: (draft: GroupDraft) => Promise<void>
   sending: boolean
   disabled: boolean
   members: readonly GroupComposerMember[]
@@ -193,7 +213,8 @@ export function GroupComposer(props: GroupComposerProps): React.ReactElement {
         // 🔴 只发正文里还留着 `@名称` 的那几条：用户选完又把那段字删了，引用就不该跟着走。
         const refs = pickedRefs.current.filter((r) => text.includes(`@${r.name}`))
         pickedRefs.current = []
-        await onSendBox.get()(text, attachments, refs)
+        const files = attached.map((a) => a.file).filter((f): f is File => f != null)
+        await onSendBox.get()({ text, attachments, libraryRefs: refs, files })
       }
     }),
     [disabled, sending, adapter, readBox, onSendBox]
@@ -210,6 +231,7 @@ export function GroupComposer(props: GroupComposerProps): React.ReactElement {
 }
 
 function GroupComposerBody({
+  handleRef,
   sending,
   disabled,
   members,
@@ -228,6 +250,22 @@ function GroupComposerBody({
   const hasImage = useAuiState((s) => s.composer.attachments.some((a) => a.type === 'image'))
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const listId = useId()
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      restore: ({ text: restored, libraryRefs, files }) => {
+        const current = aui.composer.getState().text
+        aui.composer.setText(current.trim().length > 0 ? `${current}\n${restored}` : restored)
+        for (const ref of libraryRefs) {
+          if (!pickedRefs.current.some((r) => r.fileId === ref.fileId)) pickedRefs.current.push(ref)
+        }
+        // 加不上的附件由 adapter 自己提示。
+        for (const file of files) aui.composer.addAttachment(file).catch(() => undefined)
+        inputRef.current?.focus()
+      }
+    }),
+    [aui, pickedRefs]
+  )
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   // P2-L13 「资料」组：走既有的 GET /library/search（⌘K / 事项关联 / agent 的 library_search

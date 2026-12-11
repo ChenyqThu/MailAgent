@@ -4,7 +4,7 @@
 //
 // 既有 W1–W6 留在 GroupChat.test.tsx（lane C 独占那份文件），本文件只加本批新增的面：
 //   W7  行第二行 =「{前缀}：{预览}」+ 相对时间 + 未读点；W7b 发言中脉冲（事件 Map / 本地发送态）；
-//   W7c 主助理投递的 user 行前缀是「主助理」不是「你」；
+//   W7c 通用 Agent投递的 user 行前缀是「通用 Agent」不是「你」；
 //   W8  没有 last_message → 回落「N 名成员」（与 W1 同一条文案）；
 //   W9  行 hover 菜单：重命名内联 → updateSessionTitle；删除 → **先确认**再 deleteSession；
 //   W10 零消息群直接出现在列表（serve-api 放宽 EXISTS 后不再靠 draftSession）；
@@ -20,8 +20,8 @@
 // GroupChatView（lane C 的消息流，这里只需要它的 props 接线）/ AgentAvatar 探针桩。
 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { createElement } from 'react'
 
 const mockGetConfig = vi.fn()
@@ -114,7 +114,9 @@ vi.mock('../../src/shared/components/agents/AgentAvatar', () => ({
 import i18n from '@shared/i18n'
 import type { ChatSession, ChatSessionListItem, ReportAgentConfig } from '@shared/api/types'
 import { __resetAssistantIdentity } from '@shared/assistant/assistantIdentity'
+import { qk } from '@shared/lib/queryKeys'
 import { useGroupsView } from '@shared/state/groups-view'
+import { useToastStore } from '@shared/state/toast'
 import { GroupChatWorkspace } from '../../src/shared/components/agents/groups/GroupChatWorkspace'
 
 const GATEWAY_PORT_KEY = 'mailagent:aiGatewayPort'
@@ -173,9 +175,18 @@ function makeQcWrapper() {
 }
 
 function renderWorkspace(items: ChatSessionListItem[] = [groupRow()], invalidate = vi.fn()) {
-  const view = render(<GroupChatWorkspace items={items} invalidate={invalidate} narrow={false} />, {
-    wrapper: makeQcWrapper()
-  })
+  const view = render(
+    <GroupChatWorkspace
+      items={items}
+      status="ready"
+      onRetry={vi.fn()}
+      invalidate={invalidate}
+      narrow={false}
+    />,
+    {
+      wrapper: makeQcWrapper()
+    }
+  )
   return { container: view.container, invalidate }
 }
 
@@ -257,7 +268,7 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
     ).toBeNull()
   })
 
-  test('W7c 主助理投递的 user 行 → 前缀「主助理」（不是「你」）', async () => {
+  test('W7c 通用 Agent投递的 user 行 → 前缀「通用 Agent」（不是「你」）', async () => {
     renderWorkspace([
       groupRow({
         last_message: {
@@ -269,7 +280,7 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
         }
       })
     ])
-    await waitFor(() => expect(screen.getByText('主助理：帮我问一下进度')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('通用 Agent：帮我问一下进度')).toBeTruthy())
     expect(screen.queryByText('你：帮我问一下进度')).toBeNull()
   })
 
@@ -279,7 +290,7 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
   })
 
   test('W9 行菜单：重命名内联 → updateSessionTitle；删除 → 确认后 deleteSession', async () => {
-    const { container, invalidate } = renderWorkspace()
+    const { invalidate } = renderWorkspace()
     await waitFor(() => expect(screen.getByText('项目对齐群')).toBeTruthy())
     fireEvent.click(screen.getByLabelText('更多'))
     fireEvent.click(await screen.findByText('重命名'))
@@ -289,13 +300,84 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
     await waitFor(() => expect(mockUpdateTitle).toHaveBeenCalledWith(300, '攻坚群'))
 
     fireEvent.click(screen.getByLabelText('更多'))
-    fireEvent.click(await screen.findByText('删除群'))
-    // 🔴 点「删除群」只开确认框；没确认之前一条 DELETE 都不发。
+    fireEvent.click(await screen.findByText('删除群聊'))
+    // 🔴 点「删除群聊」只开确认框；没确认之前一条 DELETE 都不发。
     expect(mockDeleteSession).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.getByText('删除这个群？')).toBeTruthy())
-    fireEvent.click(container.ownerDocument.querySelector('[data-confirm-action]') as HTMLElement)
+    await waitFor(() => expect(screen.getByText('删除这个群聊？')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: '删除群聊' }))
     await waitFor(() => expect(mockDeleteSession).toHaveBeenCalledWith(300))
     expect(invalidate).toHaveBeenCalled()
+  })
+
+  test('W9b 改名失败：已打开的群名字回到原名，并说明没改成', async () => {
+    let reject!: (err: Error) => void
+    mockUpdateTitle.mockImplementation(() => new Promise((_, rej) => (reject = rej)))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(qk.chat.groupOriginSessions(), [groupRow()])
+    function Host(): React.ReactElement {
+      const { data = [] } = useQuery<ChatSessionListItem[]>({
+        queryKey: qk.chat.groupOriginSessions(),
+        queryFn: () => Promise.resolve([groupRow()]),
+        staleTime: Infinity
+      })
+      return (
+        <GroupChatWorkspace
+          items={data}
+          status="ready"
+          onRetry={vi.fn()}
+          invalidate={vi.fn()}
+          narrow={false}
+        />
+      )
+    }
+    render(<Host />, {
+      wrapper: ({ children }) => createElement(QueryClientProvider, { client: qc }, children)
+    })
+    fireEvent.click(await screen.findByLabelText('更多'))
+    fireEvent.click(await screen.findByText('重命名'))
+    const input = (await screen.findByLabelText('重命名')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '攻坚群' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(screen.getByText('攻坚群')).toBeTruthy())
+    await act(async () => reject(new Error('boom')))
+    await waitFor(() => expect(screen.getByText('项目对齐群')).toBeTruthy())
+    expect(screen.queryByText('攻坚群')).toBeNull()
+    expect(useToastStore.getState().items.at(-1)?.title).toBe(i18n.t('groupChat.renameFailed'))
+  })
+
+  test('W9c 清单读取失败：说明原因和重新加载，不显示成「还没有群聊」', async () => {
+    const onRetry = vi.fn()
+    render(
+      <GroupChatWorkspace
+        items={[]}
+        status="error"
+        error={new Error('offline')}
+        onRetry={onRetry}
+        invalidate={vi.fn()}
+        narrow={false}
+      />,
+      { wrapper: makeQcWrapper() }
+    )
+    expect(screen.getByText(i18n.t('groupChat.listLoadFailed'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('groupChat.emptyList'))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  test('W9d 按 / 聚焦搜索框，按群名筛选；没有结果时可以清除', async () => {
+    renderWorkspace([groupRow(), groupRow({ id: 301, title: '四人群' })])
+    const box = screen.getByPlaceholderText(
+      i18n.t('groupChat.searchPlaceholder')
+    ) as HTMLInputElement
+    fireEvent.keyDown(document.body, { key: '/' })
+    expect(document.activeElement).toBe(box)
+    fireEvent.change(box, { target: { value: '四人' } })
+    await waitFor(() => expect(screen.queryByText('项目对齐群')).toBeNull())
+    expect(screen.getByText('四人群')).toBeTruthy()
+    fireEvent.change(box, { target: { value: '没有这个' } })
+    expect(await screen.findByText(i18n.t('groupChat.noMatch'))).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('sessions.clearSearch') })[1]!)
+    expect(screen.getByText('项目对齐群')).toBeTruthy()
   })
 
   test('W10 零消息群直接出现在列表（不依赖 draftSession）', async () => {

@@ -8,6 +8,7 @@
 //     标失败后**继续下一个成员**（成本护栏：服务端无级联，串行循环在前端）。
 //   • retryGroupTurn — labs on 的失败 turn 重试（gateway `retry` 分支 → 调度器 requeue）。
 //   • probeGroupRun — `/api/ai/run/active` 三态探针（active / idle / unreachable）。
+//   • stopGroupRun — `/api/ai/run/stop` 停止本群这一轮。
 //
 // 🔴 这两个新动作为什么不放 groupSettings.ts：那边的 request() 强制 serve-api 信封，gateway 的
 //    裸 JSON（2xx 无 status 键 / 409 / 403）会被折成 E_SCHEMA_MISMATCH / E_PM2_RUNNING /
@@ -45,8 +46,9 @@ async function throwHttpError(res: Response): Promise<never> {
   } catch {
     // non-JSON error body → keep the status-derived shape.
   }
-  const err = new Error(hint) as Error & { code: string }
+  const err = new Error(hint) as Error & { code: string; httpStatus: number }
   err.code = code
+  err.httpStatus = res.status
   throw err
 }
 
@@ -134,18 +136,16 @@ export async function runGroupSpeaker(opts: {
           content: typeof evt.content === 'string' ? evt.content : ''
         }
       } else if (evt.type === 'error') {
-        const err = new Error(
-          typeof evt.errorText === 'string' && evt.errorText.length > 0
-            ? evt.errorText
-            : 'group speaker run failed'
-        ) as Error & { code: string }
-        err.code = 'E_AGENT'
+        const reason =
+          typeof evt.errorText === 'string' && evt.errorText.length > 0 ? evt.errorText : null
+        const err = new Error(reason ?? 'group speaker run failed') as Error & { code: string }
+        err.code = reason === null ? 'E_NO_RESULT' : 'E_AGENT'
         throw err
       }
     }
   }
   const err = new Error('group-chat stream ended without a result') as Error & { code: string }
-  err.code = 'E_AGENT'
+  err.code = 'E_NO_RESULT'
   throw err
 }
 
@@ -166,6 +166,18 @@ export async function retryGroupTurn(
   if (!res.ok) await throwHttpError(res)
   const body = (await res.json()) as { queued?: unknown }
   return { queued: body.queued === true }
+}
+
+/** 停止本群这一轮（registry 中止当前 turn；调度器按 family 清队列并各写一条系统行）。已经停了
+ *  也算成功：gateway 对它应答 200 `{stopped:false}`。 */
+export async function stopGroupRun(sessionId: number): Promise<void> {
+  const baseUrl = gatewayBaseUrlOrThrow()
+  const res = await fetch(`${baseUrl}/api/ai/run/stop`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId })
+  })
+  if (!res.ok) await throwHttpError(res)
 }
 
 export type GroupRunProbeState = 'active' | 'idle' | 'unreachable'

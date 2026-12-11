@@ -108,6 +108,39 @@ describe('ElectronApi.chat — listAllSessions 的 query 拼装（L4 批次3）'
   })
 })
 
+describe('ElectronApi.chat — 列表与消息读失败', () => {
+  function failWith(status: number, code: string): void {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({ status: 'error', schema_version: 1, error: { code, message: code } }),
+          { status, headers: { 'content-type': 'application/json' } }
+        )
+    )
+  }
+
+  test('后台连不上：两个读接口都抛错，不伪装成空', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    const api = new ElectronApi()
+    await expect(api.chat.listAllSessions({ origin: 'group' })).rejects.toThrow()
+    await expect(api.chat.listMessages(5)).rejects.toThrow()
+  })
+
+  test('服务端出错：保留错误码抛出', async () => {
+    failWith(500, 'E_DB_LOCKED')
+    const api = new ElectronApi()
+    await expect(api.chat.listAllSessions()).rejects.toMatchObject({ code: 'E_DB_LOCKED' })
+    await expect(api.chat.listMessages(5)).rejects.toMatchObject({ code: 'E_DB_LOCKED' })
+  })
+
+  test('会话不存在（404）按空算', async () => {
+    failWith(404, 'E_NOT_FOUND')
+    const api = new ElectronApi()
+    expect(await api.chat.listAllSessions()).toEqual([])
+    expect(await api.chat.listMessages(5)).toEqual([])
+  })
+})
+
 describe('ElectronApi.chat — 3c-3 openPopout override', () => {
   test('openPopout(id) → window:openChatPopout IPC（shared runtime no-op 被 override）', () => {
     const api = new ElectronApi()

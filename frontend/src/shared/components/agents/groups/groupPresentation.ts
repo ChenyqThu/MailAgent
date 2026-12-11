@@ -11,6 +11,7 @@ import {
 // 🔴 type-only（擦除）— 阶段词表与 stall 档位与 AI Chat 同一份，别在群侧另立一套；
 // useTurnStage.ts 顶层拉 react + @assistant-ui/react，本文件只取类型故运行时零拉取。
 import type { StallLevel, TurnStage } from '@shared/assistant/runtime/useTurnStage'
+import { errorMessage } from '@shared/lib/ipcErrors'
 
 /** 成员名字色（按 members_json 序取模）。全 token，不引新色值。 */
 export const NAME_COLORS = [
@@ -240,4 +241,18 @@ export function previewPrefix(
   if (lastMessage.via === 'main_agent') return t('groupChat.previewMainAgent')
   if (lastMessage.role === 'user') return t('groupChat.previewYou')
   return lastMessage.speaker_agent_id != null ? titleOf(lastMessage.speaker_agent_id) : 'AI'
+}
+
+/** 调本机 AI 服务失败的原因。没有可说的原因时返回 undefined。 */
+export function gatewayErrorText(err: unknown, t: PresentationT): string | undefined {
+  const { code, httpStatus } = err as { code?: unknown; httpStatus?: unknown }
+  // fetch 连不上时抛的是 TypeError（「Failed to fetch」）。
+  if (err instanceof TypeError || code === 'E_UNSUPPORTED') return t('groupChat.gatewayOffline')
+  if (code === 'E_NO_RESULT') return undefined
+  if (code === 'E_NOT_GROUP_MEMBER') return t('groupChat.notMember')
+  if (code === 'E_NO_LLM_KEY') return t('groupChat.noModelKey')
+  if (code === 'E_INVALID_ARG') return t('errors.invalid')
+  // 其余 HTTP 失败带的是给开发者看的英文说明或状态码，不进界面。
+  if (typeof httpStatus === 'number') return t('groupChat.gatewayError')
+  return errorMessage(err) || undefined
 }

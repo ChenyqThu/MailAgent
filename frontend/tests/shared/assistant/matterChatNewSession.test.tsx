@@ -36,7 +36,10 @@ const { chat, listSessionsForMatter, mailApi } = vi.hoisted(() => ({
   } as unknown as UseGeneralChatReturn,
   listSessionsForMatter: vi.fn(),
   mailApi: {
-    chat: { listAllSessions: vi.fn(async () => []) }
+    chat: {
+      listAllSessions: vi.fn(async () => []),
+      getSession: vi.fn(async (): Promise<unknown> => null)
+    }
   }
 }))
 
@@ -242,23 +245,22 @@ describe('标签 ↔ dock 会话绑定（FAB 递来的请求）', () => {
     expect(chat.newSession).not.toHaveBeenCalled()
   })
 
-  test('🔴 绑定的会话已被删除（E_LOAD）→ 回落新会话、清掉死绑定，首发拿到新 id 再写回同一标签', async () => {
+  test('🔴 绑定的会话已被删除（读到空、按 id 也查不到）→ 回落新会话、清掉死绑定，首发拿到新 id 再写回同一标签', async () => {
     useTabWorkspace.getState().openTab('email', 1, 'A')
     useTabWorkspace.getState().updateTab('email:1', { chatSessionId: 5 })
     useAIChatPanel.getState().setVisible(true)
     const { rerender } = mount()
-    // 不是按绑定发起的选择所产生的 E_LOAD → 不归回落管
-    setChatState({ activeSessionId: 5, error: { code: 'E_LOAD', message: 'x' } })
-    rerender()
-    expect(chat.newSession).not.toHaveBeenCalled()
+    // 不是按绑定发起的选择 → 不归回落管
     setChatState({ activeSessionId: 5 })
     rerender()
+    expect(mailApi.chat.getSession).not.toHaveBeenCalled()
 
     act(() => useAIChatPanel.getState().requestTabSession(5))
     await waitFor(() => expect(chat.selectSession).toHaveBeenCalledWith(5))
-    setChatState({ activeSessionId: 5, error: { code: 'E_LOAD', message: 'session not found' } })
+    setChatState({ activeSessionId: 5 })
     rerender()
     await waitFor(() => expect(chat.newSession).toHaveBeenCalledTimes(1))
+    expect(mailApi.chat.getSession).toHaveBeenCalledWith(5)
     // 真 hook 里 newSession 把 activeSessionId 置 null → 死绑定被清掉
     setChatState({ activeSessionId: null })
     rerender()
@@ -267,5 +269,27 @@ describe('标签 ↔ dock 会话绑定（FAB 递来的请求）', () => {
     setChatState({ activeSessionId: 11 })
     rerender()
     await waitFor(() => expect(chatSessionOf('email:1')).toBe(11))
+  })
+
+  test('绑定的会话没读出来（E_LOAD）→ 不换新会话，绑定留着；重新读到后也不误判成已删除', async () => {
+    useTabWorkspace.getState().openTab('email', 1, 'A')
+    useTabWorkspace.getState().updateTab('email:1', { chatSessionId: 5 })
+    useAIChatPanel.getState().setVisible(true)
+    const { rerender } = mount()
+    setChatState({ activeSessionId: 5, error: { code: 'E_LOAD', message: 'Failed to fetch' } })
+    act(() => useAIChatPanel.getState().requestTabSession(5))
+    await waitFor(() => expect(chat.selectSession).toHaveBeenCalledWith(5))
+    rerender()
+    expect(chat.newSession).not.toHaveBeenCalled()
+    expect(chatSessionOf('email:1')).toBe(5)
+
+    // 一条消息都没有、但会话还在
+    mailApi.chat.getSession.mockResolvedValueOnce({ id: 5 })
+    setChatState({ activeSessionId: 5 })
+    rerender()
+    await waitFor(() => expect(mailApi.chat.getSession).toHaveBeenCalledWith(5))
+    await act(async () => {})
+    expect(chat.newSession).not.toHaveBeenCalled()
+    expect(chatSessionOf('email:1')).toBe(5)
   })
 })

@@ -362,6 +362,20 @@ describe('执行历史 → 会话跳转', () => {
     expect(screen.queryAllByTestId('item-dispatch-session')).toHaveLength(0)
   })
 
+  test('各轮的对话没读出来：说明原因，可以重新加载', async () => {
+    dispatchState.items = [
+      dispatchRow({ id: 33, item_id: 7, state: 'done', question: null, async_job_id: 901 })
+    ]
+    mailApi.chat.listAllSessions.mockRejectedValue(new Error('offline'))
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 1 })))
+    expect(await screen.findByText(i18n.t('matters.dispatch.sessionsLoadFailed'))).toBeTruthy()
+    const calls = mailApi.chat.listAllSessions.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    await waitFor(() => expect(mailApi.chat.listAllSessions.mock.calls.length).toBe(calls + 1))
+  })
+
   test('没展开历史就不查会话（一屏十几条行动项，挂载即查 = 十几个请求）', async () => {
     dispatchState.items = [dispatchRow({ id: 33, item_id: 7, state: 'done', question: null })]
     renderDetail({ items: [item({ id: 7 })] })

@@ -14,6 +14,8 @@ const { mailApi, openChatTab, openNewChatTab, closeObjectTab } = vi.hoisted(() =
     chat: {
       listAllSessions: vi.fn(),
       deleteSession: vi.fn(),
+      updateSessionArchived: vi.fn(),
+      updateSessionTitle: vi.fn(),
       getSession: vi.fn()
     }
   },
@@ -36,17 +38,27 @@ vi.mock('@shared/state/tab-workspace-bridge', async (importOriginal) => ({
 vi.mock('@shared/components/agents/AgentThreadList', () => ({
   AgentThreadList: ({
     items,
-    onDelete
+    onDelete,
+    onArchive,
+    onRename
   }: {
     items: ChatSessionListItem[]
     onDelete(id: number): void
+    onArchive(id: number): void
+    onRename(id: number, title: string): void
   }) => (
     <ul aria-label="对话列表">
       {items.map((item) => (
-        <li key={item.id}>
+        <li key={item.id} data-archived={item.archived}>
           {item.title}
           <button type="button" onClick={() => onDelete(item.id)}>
             删除 {item.title}
+          </button>
+          <button type="button" onClick={() => onArchive(item.id)}>
+            归档 {item.title}
+          </button>
+          <button type="button" onClick={() => onRename(item.id, '新名字')}>
+            改名 {item.title}
           </button>
         </li>
       ))}
@@ -123,6 +135,8 @@ beforeEach(() => {
   mailApi.chat.deleteSession.mockReset().mockImplementation(async (id: number) => {
     serverRows = serverRows.filter((row) => row.id !== id)
   })
+  mailApi.chat.updateSessionArchived.mockReset().mockResolvedValue(undefined)
+  mailApi.chat.updateSessionTitle.mockReset().mockResolvedValue(undefined)
   mailApi.chat.getSession.mockReset().mockResolvedValue(null)
   openChatTab.mockReset()
   openNewChatTab.mockReset()
@@ -205,5 +219,47 @@ describe('AI 对话删除 —— 延迟提交 + 撤销', () => {
     const [toast] = toasts()
     expect([toast.variant, toast.title]).toEqual(['error', '对话没删掉，已放回列表'])
     expect(toast.detail).toContain('连不上 MailAgent 后台服务')
+  })
+})
+
+describe('AI 对话归档和改名 —— 立即生效，失败恢复', () => {
+  const archived = (title: string): string | null | undefined =>
+    screen.getByText(title, { selector: 'li' }).getAttribute('data-archived')
+
+  test('归档：行立即变为已归档，提示可撤销；撤销调用反向接口', async () => {
+    renderLayout()
+    let done!: () => void
+    mailApi.chat.updateSessionArchived.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          done = () => {
+            serverRows = serverRows.map((row) => (row.id === 7 ? { ...row, archived: true } : row))
+            resolve()
+          }
+        })
+    )
+    fireEvent.click(await screen.findByRole('button', { name: '归档 周报整理' }))
+    await waitFor(() => expect(archived('周报整理')).toBe('true'))
+    expect(toasts()).toHaveLength(0)
+    await act(async () => done())
+    await waitFor(() => expect(toasts()[0]?.title).toContain('周报整理'))
+    expect(toasts()[0]?.action?.kind).toBe('undo')
+
+    mailApi.chat.updateSessionArchived.mockImplementationOnce(async () => {
+      serverRows = serverRows.map((row) => ({ ...row, archived: false }))
+    })
+    act(() => void undoLatestToast())
+    await waitFor(() =>
+      expect(mailApi.chat.updateSessionArchived).toHaveBeenLastCalledWith(7, false)
+    )
+    await waitFor(() => expect(archived('周报整理')).toBe('false'))
+  })
+
+  test('改名失败：名字回到原来的，并说明没保存上', async () => {
+    mailApi.chat.updateSessionTitle.mockRejectedValue(new Error('boom'))
+    renderLayout()
+    fireEvent.click(await screen.findByRole('button', { name: '改名 周报整理' }))
+    await waitFor(() => expect(toasts()[0]?.title).toBe(i18n.t('agentView.actionFail')))
+    expect(rowTitles()).toEqual(['周报整理', '合同条款'])
   })
 })

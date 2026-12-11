@@ -260,6 +260,19 @@ export function MatterItemDispatchBlock({
                   </li>
                 )
               })}
+              {sessionsQuery.isLoadingError && (
+                <li role="alert" className="flex items-center gap-1.5 text-aux text-fail">
+                  {t('matters.dispatch.sessionsLoadFailed')}
+                  <button
+                    type="button"
+                    disabled={sessionsQuery.isFetching}
+                    onClick={() => void sessionsQuery.refetch()}
+                    className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
+                  >
+                    {t('common.reload')}
+                  </button>
+                </li>
+              )}
             </ul>
           )}
         </div>

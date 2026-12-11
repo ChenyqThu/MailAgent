@@ -13,10 +13,11 @@ import { ChevronDown, Users } from 'lucide-react'
 
 import type { GroupAttachment } from '@shared/chat_model'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { STALL_1_MS, STALL_2_MS } from '@shared/assistant/runtime/useTurnStage'
 
 import type { GroupMentionMember } from '../../../../ai-gateway/groupChat'
-import { GroupMessageGroup } from './GroupMessageGroup'
+import { GroupMessageGroup, type GroupLocalActions } from './GroupMessageGroup'
 import { GroupMetaRow, type RetryUiState } from './GroupMetaRow'
 import { GroupPresenceRow, type GroupPresenceWriter } from './GroupPresenceRow'
 import { GroupThreadCard } from './GroupThreadCard'
@@ -86,7 +87,9 @@ export function GroupTranscript({
   live,
   onOpenThread,
   onCreateThread,
-  threadRootIds
+  threadRootIds,
+  localActions,
+  localBusy
 }: {
   items: readonly GroupTimelineItem[]
   tail: GroupTimelineTail
@@ -111,6 +114,10 @@ export function GroupTranscript({
   /** T3 — hover「开话题」；缺省 = 不画（子群 / 话题面）。透传 GroupMessageGroup。 */
   onCreateThread?: (messageId: number) => void
   threadRootIds?: ReadonlySet<number>
+  /** 没发出去 / 没回复成功的本地气泡上的动作。引用稳定，透传 GroupMessageGroup。 */
+  localActions?: GroupLocalActions
+  /** 本地正在发送：上面的动作先禁用。 */
+  localBusy?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
   const titleOf = (id: string): string => memberMeta.get(id)?.title?.trim() || id
@@ -264,6 +271,8 @@ export function GroupTranscript({
                   attachmentsById={attachmentsById}
                   onCreateThread={onCreateThread}
                   threadRootIds={threadRootIds}
+                  localActions={localActions}
+                  localBusy={localBusy}
                 />
               )
             }
@@ -308,17 +317,23 @@ export function GroupTranscript({
       >
         {content}
       </div>
-      <button
-        type="button"
-        onClick={jumpToLatest}
-        aria-label={t('groupChat.scrollToLatest')}
+      <HoverTip
+        text={t('groupChat.scrollToLatest')}
+        side="left"
         className={cn(
-          'glass-pop absolute bottom-3 right-4 grid size-9 place-items-center rounded-full text-ink-fg-1 transition-opacity duration-fast hover:text-ink-fg',
-          showJump ? 'opacity-100' : 'pointer-events-none opacity-0'
+          'absolute bottom-3 right-4 transition-[opacity,visibility] duration-fast',
+          showJump ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
         )}
       >
-        <ChevronDown size={16} strokeWidth={2} />
-      </button>
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          aria-label={t('groupChat.scrollToLatest')}
+          className="glass-pop grid size-9 place-items-center rounded-full text-ink-fg-1 transition-colors duration-fast hover:text-ink-fg"
+        >
+          <ChevronDown size={16} strokeWidth={2} />
+        </button>
+      </HoverTip>
     </div>
   )
 }

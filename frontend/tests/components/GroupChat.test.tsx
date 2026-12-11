@@ -240,7 +240,13 @@ afterEach(() => {
 
 function renderWorkspace(items: ChatSessionListItem[] = [groupRow()]): HTMLElement {
   const { container } = render(
-    <GroupChatWorkspace items={items} invalidate={vi.fn()} narrow={false} />,
+    <GroupChatWorkspace
+      items={items}
+      status="ready"
+      onRetry={vi.fn()}
+      invalidate={vi.fn()}
+      narrow={false}
+    />,
     { wrapper: makeQcWrapper() }
   )
   return container
@@ -456,6 +462,70 @@ describe('GroupChatView', () => {
     // 第二个成员照常发言。
     expect(mockRunSpeaker.mock.calls[1]?.[0]).toMatchObject({ speakAsAgentId: 'a2' })
   })
+
+  test('V4b 成员回复失败后点「重试」：只让这一位重新回复，不重发用户消息', async () => {
+    mockRunSpeaker
+      .mockImplementationOnce(() => Promise.reject(new Error('boom')))
+      .mockImplementation(() => Promise.resolve({ messageId: 12, content: '好了' }))
+    const container = renderView()
+    await sendText(container, '@调研员 你说说')
+    await waitFor(() => expect(screen.getByText(/本条回复失败.*boom/)).toBeTruthy())
+    const retry = screen.getByRole('button', { name: i18n.t('groupChat.retry') })
+    await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(retry)
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(2))
+    expect(mockRunSpeaker.mock.calls[1]?.[0]).toMatchObject({ speakAsAgentId: 'a1' })
+    expect(mockAppendUser).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByText(/本条回复失败/)).toBeNull())
+  })
+
+  test('V4c 消息没发出去：「重新发送消息」用同一份内容再发，成功后失败标记消失', async () => {
+    mockAppendUser.mockRejectedValueOnce(new Error('boom'))
+    const container = renderView()
+    await sendText(container, '@调研员 大家汇报下')
+    const resend = await screen.findByRole('button', { name: i18n.t('groupChat.resend') })
+    expect(mockRunSpeaker).not.toHaveBeenCalled()
+    await waitFor(() => expect((resend as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(resend)
+    await waitFor(() => expect(mockAppendUser).toHaveBeenCalledTimes(2))
+    expect(mockAppendUser.mock.calls[1]).toEqual(mockAppendUser.mock.calls[0])
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: i18n.t('groupChat.resend') })).toBeNull()
+    )
+  })
+
+  test('V4d 消息没发出去：「放回输入框」接在已经输入的内容后面，失败气泡收走', async () => {
+    mockAppendUser.mockRejectedValueOnce(new Error('boom'))
+    const container = renderView()
+    await sendText(container, '大家汇报下')
+    const restore = await screen.findByRole('button', {
+      name: i18n.t('groupChat.restoreToComposer')
+    })
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: '另一句' } })
+    await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(restore)
+    await waitFor(() => expect(textarea.value).toContain('大家汇报下'))
+    expect(textarea.value).toContain('另一句')
+    expect(screen.queryByRole('button', { name: i18n.t('groupChat.resend') })).toBeNull()
+  })
+
+  test('V4e 发送成功但重拉失败：刚发的和刚收到的都还在', async () => {
+    mockListMessages.mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+    mockRunSpeaker.mockImplementation(async (opts: { onDelta(delta: string): void }) => {
+      opts.onDelta('调研员说完了')
+      return { messageId: 2, content: '调研员说完了' }
+    })
+    const container = renderView()
+    await waitFor(() => expect(mockListMessages).toHaveBeenCalledTimes(1))
+    await sendText(container, '@调研员 你说说')
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockListMessages.mock.calls.length).toBeGreaterThan(1))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getByText('调研员说完了')).toBeTruthy()
+    expect(container.querySelector('.self-end')?.textContent).toContain('你说说')
+  })
 })
 
 describe('GroupChatView（labs on：服务端编排）', () => {
@@ -542,14 +612,20 @@ describe('GroupChatView（labs on：服务端编排）', () => {
       }
     ])
     renderView()
-    await waitFor(() => expect(screen.getByText(/已停止：这条对话链已达唤醒上限/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/已停止：本轮回复次数已达上限/)).toBeTruthy())
   })
 })
 
 describe('GroupChatWorkspace — 二级栏契约（09-01 侧栏批）', () => {
   test('W6 清单列读 --app-second-w 且 navHidden 时整列隐藏（与 AgentThreadList 同契约）', () => {
     const { container } = render(
-      <GroupChatWorkspace items={[groupRow()]} invalidate={vi.fn()} narrow={false} />,
+      <GroupChatWorkspace
+        items={[groupRow()]}
+        status="ready"
+        onRetry={vi.fn()}
+        invalidate={vi.fn()}
+        narrow={false}
+      />,
       { wrapper: makeQcWrapper() }
     )
     const aside = container.querySelector('aside[data-nav-second]') as HTMLElement | null
@@ -559,7 +635,14 @@ describe('GroupChatWorkspace — 二级栏契约（09-01 侧栏批）', () => {
     expect(aside!.style.visibility).not.toBe('hidden')
 
     const { container: hidden } = render(
-      <GroupChatWorkspace items={[groupRow()]} invalidate={vi.fn()} narrow={false} navHidden />,
+      <GroupChatWorkspace
+        items={[groupRow()]}
+        status="ready"
+        onRetry={vi.fn()}
+        invalidate={vi.fn()}
+        narrow={false}
+        navHidden
+      />,
       { wrapper: makeQcWrapper() }
     )
     const asideHidden = hidden.querySelector('aside[data-nav-second]') as HTMLElement
@@ -576,7 +659,7 @@ describe('GroupChatWorkspace — 二级栏契约（09-01 侧栏批）', () => {
 //       409 E_RUN_STOPPED → 禁用 + retryStopped；E_LABS_ORCHESTRATED → retryOrchestratedOnly；
 //   V13 探针 group.preparing 且无租约 → 停止钮；V14 no_candidates 事件行 + 台账推导行；
 //   V15 markdown 渲染 <strong>；V16 owner 消息 @ chip 带成员色；V17 刷新还原四条 meta 文案；
-//   V18 @ 弹层键盘；V19 「将唤醒 N 位」；V20 探针不可达 / web 说明条 + composer 禁用；
+//   V18 @ 弹层键盘；V19 「最多 N 位成员会回复」；V20 探针不可达 / web 说明条 + composer 禁用；
 //   V21 选中即 markSessionRead；V22 labs off 不订阅事件；V23 无消息不请求台账。
 
 import { act } from '@testing-library/react'
@@ -772,9 +855,9 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
       json: async () => ({ error: 'E_RUN_STOPPED', hint: 'chain stopped' })
     }))
     fireEvent.click(screen.getByText('重试'))
-    await waitFor(() => expect(screen.getByText('本链已停止，发一条新消息继续')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('本轮已停止，发一条新消息继续')).toBeTruthy())
     expect(
-      (screen.getByText('本链已停止，发一条新消息继续').closest('button') as HTMLButtonElement)
+      (screen.getByText('本轮已停止，发一条新消息继续').closest('button') as HTMLButtonElement)
         .disabled
     ).toBe(true)
   })
@@ -792,6 +875,25 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
     await waitFor(() => expect(screen.getByText('重试')).toBeTruthy())
     fireEvent.click(screen.getByText('重试'))
     await waitFor(() => expect(screen.getByText(/重试需要开启/)).toBeTruthy())
+  })
+
+  test('V12d 重试被网关拒绝：界面说人话，不露英文说明和状态码', async () => {
+    mockListMessages.mockResolvedValue([msg(1, 'user', '大家汇报下')])
+    routeFetch(() => ({
+      ok: false,
+      status: 403,
+      json: async () => ({
+        error: 'E_NOT_GROUP_MEMBER',
+        hint: 'agent a1 is not a member of this group'
+      })
+    }))
+    const container = renderView()
+    await waitForOn()
+    emit({ phase: 'failed', error: 'boom' })
+    await waitFor(() => expect(screen.getByText('重试')).toBeTruthy())
+    fireEvent.click(screen.getByText('重试'))
+    await waitFor(() => expect(container.textContent).toContain(i18n.t('groupChat.notMember')))
+    expect(container.textContent).not.toContain('not a member')
   })
 
   test('V12c failed → 在场行进 error（留痕经 live 传到 GroupTranscript；身份取自那条留痕）', async () => {
@@ -838,7 +940,7 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
       chainId: 5,
       reason: 'no_realtime_members'
     })
-    await waitFor(() => expect(screen.getByText(/这条消息没有唤醒任何成员/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/这条消息不会有成员回复/)).toBeTruthy())
     cleanup()
     // 另一例：无事件，两条 user 消息、台账为空 → 第一条下方有该行、第二条（最后一条）没有。
     mockListMessages.mockResolvedValue([msg(1, 'user', '一'), msg(2, 'user', '二')])
@@ -846,8 +948,8 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
     await waitForOn()
     await waitFor(() => expect(screen.getByText('二')).toBeTruthy())
     await waitFor(() => expect(mockGetGroupTurns).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getAllByText(/这条消息没有唤醒任何成员/)).toHaveLength(1))
-    const row = screen.getByText(/这条消息没有唤醒任何成员/).closest('div') as HTMLElement
+    await waitFor(() => expect(screen.getAllByText(/这条消息不会有成员回复/)).toHaveLength(1))
+    const row = screen.getByText(/这条消息不会有成员回复/).closest('div') as HTMLElement
     // 该行紧跟第一条消息组之后、第二条之前。
     const first = screen.getByText('一').closest('.self-end') as HTMLElement
     expect(first.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -938,14 +1040,14 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
     expect(mockAppendUser).not.toHaveBeenCalled()
   })
 
-  test('V19 「将唤醒 N 位」：@所有人 → N=成员数；无 @ 零 realtime → wakeNone', async () => {
+  test('V19 「最多 N 位成员会回复」：@所有人 → N=成员数；无 @ 零 realtime → wakeNone', async () => {
     const container = renderView()
     await waitForOn()
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement
     fireEvent.change(textarea, { target: { value: '@所有人 开会', selectionStart: 7 } })
-    await waitFor(() => expect(screen.getByText('将唤醒 2 位')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('最多 2 位成员会回复')).toBeTruthy())
     fireEvent.change(textarea, { target: { value: '大家好', selectionStart: 3 } })
-    await waitFor(() => expect(screen.getByText(/不会唤醒任何人/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/不会有成员回复（@/)).toBeTruthy())
   })
 
   test('V20 探针 fetch 抛错 → gatewayUnreachable 说明条 + composer 禁用，历史仍渲染；无 baseUrl → gatewayWebOnly', async () => {

@@ -283,13 +283,31 @@ describe('GroupThreadPane', () => {
     document.dispatchEvent(ev)
     expect(onClose).toHaveBeenCalledTimes(3)
   })
+
+  test('P2b 话题已经不在了 → 说明它可能被删除，给「关闭话题」，不给重试', async () => {
+    mockListGroupThreads.mockResolvedValue([])
+    const onClose = renderPane()
+    await waitFor(() => expect(screen.getByText(i18n.t('groupChat.thread.notFound'))).toBeTruthy())
+    expect(screen.queryByText(i18n.t('common.reload'))).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('groupChat.thread.close') })[0]!)
+    expect(onClose).toHaveBeenCalled()
+  })
 })
 
 describe('GroupChatWorkspace — 话题面与详情面互斥', () => {
   function renderWorkspace(): void {
-    render(<GroupChatWorkspace items={[GROUP_ROW]} invalidate={vi.fn()} narrow={false} />, {
-      wrapper: makeQcWrapper()
-    })
+    render(
+      <GroupChatWorkspace
+        items={[GROUP_ROW]}
+        status="ready"
+        onRetry={vi.fn()}
+        invalidate={vi.fn()}
+        narrow={false}
+      />,
+      {
+        wrapper: makeQcWrapper()
+      }
+    )
   }
 
   test('P5 两键同时为真 → 话题面顶掉详情面；点详情钮收话题开详情；再点名话题收详情开话题', async () => {

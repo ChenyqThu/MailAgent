@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'vitest'
 
 import {
+  gatewayErrorText,
   isPlainText,
   mentionSegments,
   plainPreview,
@@ -21,6 +22,30 @@ const MEMBERS = [
   { agentId: 'a1', title: 'agent1' },
   { agentId: 'a2', title: '跟进官' }
 ]
+
+describe('gatewayErrorText', () => {
+  const fail = (code: string, message: string, httpStatus?: number): Error =>
+    Object.assign(new Error(message), { code, httpStatus })
+
+  test('HTTP 失败不把服务端的英文说明或状态码交给界面', () => {
+    expect(gatewayErrorText(fail('E_NOT_GROUP_MEMBER', 'agent a1 is not a member', 403), t)).toBe(
+      'groupChat.notMember'
+    )
+    expect(gatewayErrorText(fail('E_NO_LLM_KEY', '设置 LLM_API_KEY 后重试', 503), t)).toBe(
+      'groupChat.noModelKey'
+    )
+    expect(gatewayErrorText(fail('E_OTHER', 'group-chat HTTP 418', 418), t)).toBe(
+      'groupChat.gatewayError'
+    )
+  })
+
+  test('模型服务给的原因保留；没有给原因时不拿内部说明顶替', () => {
+    expect(gatewayErrorText(fail('E_AGENT', '额度已用完'), t)).toBe('额度已用完')
+    expect(
+      gatewayErrorText(fail('E_NO_RESULT', 'group-chat stream ended without a result'), t)
+    ).toBeUndefined()
+  })
+})
 
 describe('groupPresentation', () => {
   test('P1 relativeTimeLabel 五档', () => {

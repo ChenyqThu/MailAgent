@@ -203,7 +203,14 @@ export function useEmailChat(
     async (sessionId: number, opts?: { limit?: number }): Promise<void> => {
       const gen = navGenerationRef.current
       const limit = opts?.limit ?? INITIAL_MESSAGE_WINDOW
-      const fresh = await mailApi.chat.listMessages(sessionId, { limit })
+      let fresh: ChatMessage[]
+      try {
+        fresh = await mailApi.chat.listMessages(sessionId, { limit })
+      } catch (err) {
+        // 已经切走或卸载：这次失败不属于现在显示的对话，不能把错误横幅挂上去。
+        if (!mountedRef.current || gen !== navGenerationRef.current) return
+        throw err
+      }
       // Bail before ANY setState if we unmounted or navigated away mid-flight.
       if (!mountedRef.current || gen !== navGenerationRef.current) return
       const hasMore = fresh.length >= limit

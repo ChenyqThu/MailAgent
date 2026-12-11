@@ -23,7 +23,10 @@ vi.mock('@shared/assistant/approvalRecordClient', () => ({
 }))
 
 import i18n from '@shared/i18n'
+import type { ChatSession } from '@shared/api/types'
+import type { UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
 import {
+  AgentRecordConversation,
   AgentRunRecordBanner,
   InRecordApprovalPanel
 } from '@shared/components/agents/AgentRecordView'
@@ -248,5 +251,28 @@ describe('InRecordApprovalPanel — pending miss', () => {
     // enabled:false → 不发请求
     await new Promise((r) => setTimeout(r, 0))
     expect(mockFetchPending).not.toHaveBeenCalled()
+  })
+})
+
+describe('AgentRecordConversation — 读取失败', () => {
+  test('记录没读出来时说明并给出重新加载，不留一片空白', () => {
+    const reloadActiveSession = vi.fn().mockResolvedValue(undefined)
+    const chat = {
+      activeSessionId: 5,
+      messages: [],
+      error: { code: 'E_LOAD', message: 'offline' },
+      reloadActiveSession
+    } as unknown as UseGeneralChatReturn
+    withQuery(
+      <AgentRecordConversation
+        chat={chat}
+        activeItem={{ id: 5, agent_id: null, agent_job_id: null } as unknown as ChatSession}
+        gatewayBaseUrl={null}
+        reloadMessagesReady={false}
+      />
+    )
+    expect(screen.getByText(i18n.t('agentView.messagesLoadFailed'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    expect(reloadActiveSession).toHaveBeenCalledTimes(1)
   })
 })

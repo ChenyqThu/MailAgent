@@ -464,6 +464,7 @@
       "history": "{count, plural, one {# run} other {# runs}}",
       "attempt": "Round {count}",
       "openSession": "Open this run",
+      "sessionsLoadFailed": "Couldn't load the chats for these runs, so they can't be opened yet",
       "empty": "Never dispatched. Once you do, its execution state shows up here.",
       "state": {
         "queued": "Queued",

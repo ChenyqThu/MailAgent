@@ -50,6 +50,16 @@ export interface ChatRuntimeDeps {
   baseUrl: string
 }
 
+/** 会话不存在（或不在可见范围内）按空列表算；其余失败照抛，界面才能说「没加载出来」而不是「没有」。 */
+async function emptyWhenNotFound<T>(rows: Promise<T[]>): Promise<T[]> {
+  try {
+    return await rows
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'E_NOT_FOUND') return []
+    throw err
+  }
+}
+
 export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
   const { baseUrl } = deps
 
@@ -177,11 +187,12 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
       // 场景）→ no-op。electron 由 ElectronApi override 注入真实 window:openChatPopout IPC。
     },
 
-    // ── 读（直接 fetch baseUrl/chat/*，graceful 返 []/false）──────────
+    // ── 读（直接 fetch baseUrl/chat/*）。listMessages / listAllSessions 读失败会抛错，
+    //    其余 graceful 返 []/null/false ──────────
     async listMessages(sessionId: number, opts?: ListMessagesOptions): Promise<ChatMessage[]> {
-      try {
-        const hasQuery = opts?.limit != null || opts?.beforeId != null
-        return await request<ChatMessage[]>(
+      const hasQuery = opts?.limit != null || opts?.beforeId != null
+      return await emptyWhenNotFound(
+        request<ChatMessage[]>(
           baseUrl,
           'GET',
           `/chat/sessions/${sessionId}/messages`,
@@ -194,9 +205,7 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
               }
             : undefined
         )
-      } catch {
-        return []
-      }
+      )
     },
 
     async listSessions(emailId: number): Promise<ChatSession[]> {
@@ -219,12 +228,12 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     },
 
     async listAllSessions(options: ListAllSessionsOptions = {}): Promise<ChatSessionListItem[]> {
-      try {
-        const includeArchived = options.includeArchived ?? false
-        // 🔴 `origin` 只在调用方**显式**传了才上 wire：缺省的单源在服务端，且它按查询对象分流
-        // （带 itemId → 'all'，其余 → 'interactive'）。在这里再补一个前端默认值，就会把行动项
-        // 的执行历史压回 interactive —— headless 执行 run 全被过滤掉，列表恒空却仍是 200。
-        return await request<ChatSessionListItem[]>(baseUrl, 'GET', '/chat/sessions/all', {
+      const includeArchived = options.includeArchived ?? false
+      // 🔴 `origin` 只在调用方**显式**传了才上 wire：缺省的单源在服务端，且它按查询对象分流
+      // （带 itemId → 'all'，其余 → 'interactive'）。在这里再补一个前端默认值，就会把行动项
+      // 的执行历史压回 interactive —— headless 执行 run 全被过滤掉，列表恒空却仍是 200。
+      return await emptyWhenNotFound(
+        request<ChatSessionListItem[]>(baseUrl, 'GET', '/chat/sessions/all', {
           query: {
             ...(includeArchived ? { include_archived: 'true' } : {}),
             ...(options.origin !== undefined ? { origin: options.origin } : {}),
@@ -232,9 +241,7 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
             ...(options.anchorType !== undefined ? { anchorType: options.anchorType } : {})
           }
         })
-      } catch {
-        return []
-      }
+      )
     },
 
     async listGeneralSessions(): Promise<ChatSession[]> {

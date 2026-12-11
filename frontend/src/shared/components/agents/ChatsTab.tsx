@@ -26,9 +26,11 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useActiveEmail } from '@shared/state/active-email'
 import { openAIChatSession } from '@shared/state/ai-chat-panel'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ReadOnlyTranscript } from '@shared/assistant/ReadOnlyTranscript'
 import { useNarrow, useReportConfig } from './hooks'
 import { AgentAvatar } from './AgentAvatar'
+import { useSessionFilter } from './useSessionFilter'
 
 // redesign Phase 5 — notion-agent retired as a NEW-session backend; its history surfacing (the filter
 // tab + label) is removed here. Old notion-agent session ROWS stay readable via the per-email panel.
@@ -127,7 +129,7 @@ function SessionListPane({
   fluid,
   t
 }: {
-  items: ChatSessionListItem[]
+  items: readonly ChatSessionListItem[]
   selectedId: number | null
   onSelect: (id: number) => void
   query: string
@@ -319,6 +321,14 @@ function TranscriptPane({
         <div className="flex-1 grid place-items-center text-meta text-ink-fg-3">
           {t('agents.reports.loading')}
         </div>
+      ) : msgsQ.isError && msgsQ.data === undefined ? (
+        <QueryErrorState
+          fill
+          title={t('agentView.messagesLoadFailed')}
+          error={msgsQ.error}
+          onRetry={() => void msgsQ.refetch()}
+          retryLabel={t('common.reload')}
+        />
       ) : messages.length === 0 ? (
         <div className="flex-1 grid place-items-center text-meta text-ink-fg-3">
           {t('agents.chats.emptyTranscript')}
@@ -369,24 +379,15 @@ export function ChatsTab(): React.ReactElement {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [all, agentNameOf]
   )
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return all.filter((s) => {
-      if (filter !== 'all' && s.agent_id !== filter) return false
-      if (q === '') return true
-      return [
-        s.title,
-        s.email_subject,
-        s.email_sender,
-        s.first_user_message,
-        agentNameOf(s.agent_id)
-      ]
-        .filter((v): v is string => typeof v === 'string')
-        .join(' ')
-        .toLowerCase()
-        .includes(q)
-    })
-  }, [all, query, filter, agentNameOf])
+  const byAgent = useMemo(
+    () => (filter === 'all' ? all : all.filter((s) => s.agent_id === filter)),
+    [all, filter]
+  )
+  const agentNameOfSession = useCallback(
+    (s: ChatSessionListItem): string => agentNameOf(s.agent_id),
+    [agentNameOf]
+  )
+  const filtered = useSessionFilter(byAgent, query, agentNameOfSession)
 
   // 派生选中：picked 仍在过滤结果里 → 用它，否则回落第一条（避免 set-state-in-effect）。
   const selected = useMemo(() => {
@@ -423,6 +424,18 @@ export function ChatsTab(): React.ReactElement {
       t={t}
     />
   )
+
+  if (sessionsQ.isError && sessionsQ.data === undefined) {
+    return (
+      <QueryErrorState
+        fill
+        title={t('agentView.historyLoadFailed')}
+        error={sessionsQ.error}
+        onRetry={() => void sessionsQ.refetch()}
+        retryLabel={t('common.reload')}
+      />
+    )
+  }
 
   if (all.length === 0 && !sessionsQ.isLoading) {
     return (

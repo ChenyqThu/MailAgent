@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
 import { useGroupsView } from '@shared/state/groups-view'
@@ -55,6 +56,9 @@ export function GroupsLayout(): React.ReactElement {
       <Suspense fallback={<RouteLoadingSkeleton />}>
         <GroupChatWorkspace
           items={groupsQ.data ?? []}
+          status={listStatusOf(groupsQ)}
+          error={groupsQ.error}
+          onRetry={() => void groupsQ.refetch()}
           invalidate={invalidate}
           narrow={narrow}
           navHidden={navHidden}

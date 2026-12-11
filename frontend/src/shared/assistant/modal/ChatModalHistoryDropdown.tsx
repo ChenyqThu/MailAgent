@@ -12,6 +12,8 @@ import { Mail, MessagesSquare } from 'lucide-react'
 import type { ChatSessionListItem } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { isSessionUnread } from '@shared/lib/chatUnread'
+import type { ListStatus } from '@shared/lib/listStatus'
+import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 
 import { titleOf } from './sessionTitle'
 
@@ -26,11 +28,15 @@ function groupOf(updatedAtMs: number, todayStartMs: number): ActiveGroupKey {
 
 export function ChatModalHistoryDropdown({
   items,
+  status,
+  onRetry,
   activeSessionId,
   onSelect,
   onClose
 }: {
   items: ChatSessionListItem[]
+  status: ListStatus
+  onRetry: () => void
   activeSessionId: number | null
   onSelect: (id: number) => void
   onClose: () => void
@@ -60,7 +66,25 @@ export function ChatModalHistoryDropdown({
           'shadow-[0_8px_24px_-8px_rgba(0,0,0,0.35)]'
         )}
       >
-        {active.length === 0 ? (
+        {status === 'pending' ? (
+          <div role="status" aria-label={t('common.loading')}>
+            {Array.from({ length: 3 }, (_, i) => (
+              <SkeletonRow key={`history-skeleton-${i}`} />
+            ))}
+          </div>
+        ) : status === 'error' ? (
+          <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-meta text-ink-fg-2">
+            <span>{t('agentView.historyLoadFailed')}</span>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onRetry}
+              className="rounded-md border border-ink-border bg-ink-2 px-2.5 py-1 text-ink-fg transition-colors duration-fast hover:bg-ink-3"
+            >
+              {t('common.reload')}
+            </button>
+          </div>
+        ) : active.length === 0 ? (
           <div className="px-2 py-6 text-center text-meta text-ink-fg-3">
             {t('agentView.emptyHistory')}
           </div>

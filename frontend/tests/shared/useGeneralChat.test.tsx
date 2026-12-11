@@ -114,6 +114,45 @@ describe('useGeneralChat — adoptSession (ai-sdk eager general session)', () =>
   })
 })
 
+describe('useGeneralChat — 读取失败', () => {
+  test('已经切到别的对话后，前一个对话的读取失败不会报到当前对话上', async () => {
+    mockListGeneralSessions.mockResolvedValue([fakeSession({ id: 10 }), fakeSession({ id: 20 })])
+    let rejectFirst!: (err: Error) => void
+    mockListMessages.mockImplementation((id) =>
+      id === 10
+        ? new Promise<ChatMessage[]>((_, reject) => (rejectFirst = reject))
+        : Promise.resolve([fakeMessage(1, 20)])
+    )
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(2))
+
+    let first!: Promise<void>
+    act(() => {
+      first = result.current.selectSession(10)
+    })
+    await act(async () => {
+      await result.current.selectSession(20)
+    })
+    await act(async () => {
+      rejectFirst(new Error('offline'))
+      await first
+    })
+    expect(result.current.activeSessionId).toBe(20)
+    expect(result.current.error).toBeNull()
+  })
+
+  test('当前对话读取失败仍然报 E_LOAD', async () => {
+    mockListGeneralSessions.mockResolvedValue([fakeSession({ id: 10 })])
+    mockListMessages.mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => useGeneralChat())
+    await waitFor(() => expect(result.current.sessions).toHaveLength(1))
+    await act(async () => {
+      await result.current.selectSession(10)
+    })
+    expect(result.current.error?.code).toBe('E_LOAD')
+  })
+})
+
 describe('useGeneralChat — tail-window pagination', () => {
   test('selectSession requests INITIAL_MESSAGE_WINDOW and sets hasOlderMessages from page size', async () => {
     const sFull = fakeSession({ id: 10 })
