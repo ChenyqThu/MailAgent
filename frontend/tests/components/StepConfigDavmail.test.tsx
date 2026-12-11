@@ -11,7 +11,10 @@ import {
 } from '@shared/davmailManagedContract'
 
 const detectDavmailMock = vi.fn()
-const commitConfigMock = vi.fn(async (_cfg: unknown) => ({ ok: true }))
+const onNextMock = vi.fn()
+const commitConfigMock = vi.fn(
+  async (_cfg: unknown): Promise<{ ok: boolean; notionEnabled?: boolean }> => ({ ok: true })
+)
 
 vi.mock('../../src/electron/renderer/onboarding/ipc', () => ({
   listMailAccounts: vi.fn(async () => ({ accounts: [], mailboxes: ['收件箱'] })),
@@ -77,17 +80,21 @@ function Harness({ initialForm = {} }: { initialForm?: ConfigForm }) {
       form={form}
       setForm={setForm}
       backend="davmail"
-      onNext={vi.fn()}
+      notionOauth={null}
+      setNotionOauth={vi.fn()}
+      onNext={onNextMock}
       onBack={vi.fn()}
       submitError={null}
       setCommitError={vi.fn()}
       onBusyChange={vi.fn()}
+      eyebrow="第 4 步 · 邮件同步配置"
     />
   )
 }
 
 beforeEach(() => {
   detectDavmailMock.mockReset()
+  onNextMock.mockReset()
   commitConfigMock.mockReset().mockResolvedValue({ ok: true })
   invokeMock.mockReset()
   installBridge()
@@ -134,21 +141,22 @@ describe('StepConfig DavMail hardening (P1-3, P1-4, P2-3, P2-6)', () => {
     ).length
     expect(statusCallsAfterMount).toBe(1)
 
-    const nextBtn = screen.getByRole('button', { name: /开始同步/ }) as HTMLButtonElement
-    await waitFor(() => expect(nextBtn.disabled).toBe(false))
+    const nextBtn = screen.getByRole('button', { name: /开始同步/ })
+    const blocked = (): boolean => nextBtn.getAttribute('aria-disabled') === 'true'
+    await waitFor(() => expect(blocked()).toBe(false))
 
     // 修改邮箱后必须立即失活「开始同步」，且不会反复触发 status IPC (P1-3, P1-4)
     const emailInput = screen.getByPlaceholderText('you@company.com')
     fireEvent.change(emailInput, { target: { value: 'bob@corp.com' } })
-    await waitFor(() => expect(nextBtn.disabled).toBe(true))
+    await waitFor(() => expect(blocked()).toBe(true))
 
     fireEvent.change(emailInput, { target: { value: 'alice@corp.com' } })
-    await waitFor(() => expect(nextBtn.disabled).toBe(false))
+    await waitFor(() => expect(blocked()).toBe(false))
 
     // 切换成 outlook_sim 后，必须重新配置才允许下一步；且切回 official_oidc 保持干净
-    fireEvent.click(screen.getByRole('button', { name: /Outlook 桌面模拟/ }))
-    await waitFor(() => expect(nextBtn.disabled).toBe(true))
-    expect(screen.getByText(/O365 配置已修改/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /Outlook 桌面模拟/ }))
+    await waitFor(() => expect(blocked()).toBe(true))
+    expect(screen.getByText(/接入设置已修改/)).toBeTruthy()
     expect(
       invokeMock.mock.calls.filter(([ch]) => ch === DAVMAIL_MANAGED_IPC.status).length
     ).toBe(1)
@@ -168,15 +176,103 @@ describe('StepConfig DavMail hardening (P1-3, P1-4, P2-3, P2-6)', () => {
 
     render(<Harness initialForm={{ USER_EMAIL: 'ext@corp.com' }} />)
 
-    await screen.findByText(/已检测到外部 davmail 桥/)
+    await screen.findByText(/已检测到外部 DavMail/)
     fireEvent.click(screen.getByRole('button', { name: /高级连接设置/ }))
 
     const caldavInput = screen.getByPlaceholderText('1080') as HTMLInputElement
     expect(caldavInput.value).toBe('')
 
     // 切换到内置一键部署再切回外部，不得把 1081 残留给外部 DavMail（advOpen 状态保持展开）
-    fireEvent.click(screen.getByRole('button', { name: /内置一键部署/ }))
-    fireEvent.click(screen.getByRole('button', { name: /连接已有外部 DavMail/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /内置一键部署/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /连接已有外部 DavMail/ }))
     expect((screen.getByPlaceholderText('1080') as HTMLInputElement).value).toBe('')
+  })
+})
+
+describe('StepConfig 说明还差哪几项', () => {
+  beforeEach(() => {
+    detectDavmailMock.mockResolvedValue({
+      bridgeUp: false,
+      imapReachable: false,
+      smtpReachable: false,
+      host: '127.0.0.1',
+      imapPort: 1143,
+      smtpPort: 1025,
+      detected: {}
+    })
+  })
+
+  const next = (): HTMLElement => screen.getByRole('button', { name: /开始同步/ })
+
+  test('按钮旁列出缺的项；点击后焦点依次到第一个没完成的地方，且不提交', async () => {
+    invokeMock.mockResolvedValue(makeStatus())
+    render(<Harness />)
+    const deploy = await screen.findByRole('button', { name: /一键部署并启动 DavMail/ })
+
+    expect(
+      screen.getByText('还差 3 项：用户邮箱、部署并启动内置 DavMail、登录 Microsoft 365')
+    ).toBeTruthy()
+    fireEvent.click(next())
+    const email = screen.getByPlaceholderText('you@company.com')
+    expect(document.activeElement).toBe(email)
+    expect(screen.getByText('请填写用户邮箱')).toBeTruthy()
+
+    fireEvent.change(email, { target: { value: 'a@corp.com' } })
+    fireEvent.click(next())
+    expect(document.activeElement).toBe(deploy)
+    expect(screen.getByText(/还差一步：点上方「一键部署并启动 DavMail」/)).toBeTruthy()
+    expect(commitConfigMock).not.toHaveBeenCalled()
+  })
+
+  test('已部署没启动 → 焦点到「启动内置 DavMail」，不是重新部署', async () => {
+    invokeMock.mockResolvedValue(makeStatus({ installed: true }))
+    render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com' }} />)
+    const start = await screen.findByRole('button', { name: '启动内置 DavMail' })
+    fireEvent.click(next())
+    expect(screen.getByText('还差一步：点上方「启动内置 DavMail」。')).toBeTruthy()
+    expect(document.activeElement).toBe(start)
+  })
+
+  test('已部署没登录 → 只提示登录', async () => {
+    invokeMock.mockResolvedValue(makeStatus({ installed: true, running: true }))
+    render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com' }} />)
+    await screen.findByText('还差 1 项：登录 Microsoft 365')
+    fireEvent.click(next())
+    expect(document.activeElement?.closest('[data-field]')?.getAttribute('data-field')).toBe(
+      'DAVMAIL_MANAGED_AUTH'
+    )
+    expect(screen.getByText(/还差一步：在上方打开登录页/)).toBeTruthy()
+  })
+
+  test('接入方式是单选组，方向键切换选中和焦点', async () => {
+    invokeMock.mockResolvedValue(makeStatus())
+    render(<Harness />)
+    await screen.findByRole('button', { name: /一键部署并启动 DavMail/ })
+    const official = screen.getByRole('radio', { name: /官方 Microsoft 365 接入/ })
+    expect(official.getAttribute('aria-checked')).toBe('true')
+    official.focus()
+    fireEvent.keyDown(official, { key: 'ArrowRight' })
+    const sim = screen.getByRole('radio', { name: /Outlook 桌面模拟/ })
+    expect(sim.getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(sim)
+  })
+
+  test('提交成功后把是否连接了 Notion 交给后面的步骤', async () => {
+    commitConfigMock.mockResolvedValue({ ok: true, notionEnabled: true })
+    const fp = computeOAuthConfigFingerprint({ authPreset: 'official_oidc' })
+    invokeMock.mockResolvedValue(
+      makeStatus({
+        installed: true,
+        running: true,
+        verifiedAccount: 'a@corp.com',
+        verifiedConfigFingerprint: fp,
+        config: { ...makeStatus().config!, hasToken: true }
+      })
+    )
+    render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com' }} />)
+    await screen.findByText(/已完成 Microsoft 365 授权/)
+    await waitFor(() => expect(next().getAttribute('aria-disabled')).not.toBe('true'))
+    fireEvent.click(next())
+    await waitFor(() => expect(onNextMock).toHaveBeenCalledWith(true))
   })
 })

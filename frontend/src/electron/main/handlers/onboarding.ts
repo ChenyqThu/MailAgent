@@ -5,7 +5,7 @@
 // 抛异常, 失败一律返回 error 对象或契约约定的 zero/empty 形状。
 //
 // 频道一览:
-//   onboarding:status        → 当前用户状态 (new | config-incomplete | configured)
+//   onboarding:status        → 当前用户状态 (new | config-incomplete | configured) + 缺的必填键
 //   onboarding:checkEnv      → 环境体检 (os / pythonRuntime / dataWritable / fda / automation)
 //   onboarding:openPrivacyPane → 打开系统设置隐私面板 (AllFiles / Automation)
 //   onboarding:listMailAccounts → 列 Mail.app 账户 + mailbox (走 CLI debug mail-structure)
@@ -19,7 +19,7 @@
 //   onboarding:legacyMigrate → 起后端让其自动迁移 schema 到 v17
 //   onboarding:legacyVerify  → 校验迁移后 db_version / 表 / 行数
 //   onboarding:legacyRollback→ 停后端 + 删 COPY + 清 .env (回到 'new'); 老原件不动
-//   onboarding:bootBackend   → 仅起后端 + 等就绪 (不写 .env)
+//   onboarding:bootBackend   → 仅起后端 + 等就绪 (不写 .env); {stay:true} = 不切到主界面
 //
 // 完整向导 PRD 见 docs/reference/packaging/03-onboarding-prd.md。
 
@@ -46,7 +46,6 @@ import Database from 'better-sqlite3'
 
 import {
   EXPECTED_DB_VERSION,
-  REQUIRED_TABLES,
   getBackendLifecycle,
   probeDbReady,
   registerBackendQuitHook,
@@ -68,7 +67,7 @@ import { MANAGED_ENV_KEY_SET } from '../lib/env-keys'
 import { mainDirname } from '../lib/esm-paths'
 import { resolveEnvPath } from '../lib/env-path'
 import { LAUNCH_ID, MAIN_WINDOW } from '../lib/window-config'
-import { detectUserState, ONBOARDING_REQUIRED_KEYS } from '../onboarding/detect'
+import { detectUserStatus, ONBOARDING_REQUIRED_KEYS } from '../onboarding/detect'
 import {
   findOnboardingLlmTemplate,
   invalidCustomBaseUrlReason
@@ -109,6 +108,8 @@ export interface SyncProgressResult {
 export interface OnboardingResult {
   ok: boolean
   ready?: boolean
+  /** 仅 commitConfig：写完后的 .env 里 Notion 两键都有值。 */
+  notionEnabled?: boolean
   error?: { code: string; message: string }
 }
 
@@ -313,6 +314,24 @@ export function buildCompletePatch(
   return { patch, missing }
 }
 
+/** 缺必填项时给用户看的说明。 */
+function missingMessage(missing: string[]): string {
+  const names = missing.map((k) =>
+    k === 'USER_EMAIL' ? '用户邮箱' : k === 'DAVMAIL_AUTH' ? 'DavMail 加密密钥' : k
+  )
+  return `还没有填写：${names.join('、')}`
+}
+
+/** 后端只在两键都有值时才同步到 Notion (config.py notion_enabled)。 */
+function notionConfigured(): boolean {
+  try {
+    const present = parseActiveEnvKeys(readFileSync(resolveEnvPath(), 'utf8'))
+    return present.has('NOTION_TOKEN') && present.has('EMAIL_DATABASE_ID')
+  } catch {
+    return false
+  }
+}
+
 /**
  * 把向导 cfg 编译成"仅核心键"的 patch —— 不含 plugin flag (插件由 finalize 阶段
  * 单独写)。给 commitConfig (NEW flow 提交时机前移: StepConfig 起后端就只落核心
@@ -434,14 +453,13 @@ function legacyMutationBlock(): { code: string; message: string } | null {
   if (!packaged) {
     return {
       code: 'E_NOT_PACKAGED',
-      message:
-        '老数据迁移仅在打包应用中可用。开发模式下数据根与老数据路径重合, 已禁用破坏性操作以保护原始数据。'
+      message: '只有正式安装的 MailAgent 才能导入旧数据。旧数据没有改动。'
     }
   }
   if (pathsCollide(destDataDir(), join(legacyOldDataPath(), 'data'))) {
     return {
       code: 'E_SAME_PATH',
-      message: '复制目标与老数据原件路径重合, 拒绝任何破坏性操作 (保护原始数据不被覆盖/删除)。'
+      message: '新旧数据在同一个文件夹里，不能导入。旧数据没有改动。'
     }
   }
   return null
@@ -832,7 +850,7 @@ async function handleComplete(
 
     const { patch, missing } = buildCompletePatch(cfg)
     if (missing.length > 0) {
-      return { ok: false, error: { code: 'E_MISSING', message: `缺必填项: ${missing.join(', ')}` } }
+      return { ok: false, error: { code: 'E_MISSING', message: missingMessage(missing) } }
     }
 
     // 确保 DATA_ROOT + data/ 存在 (writePatch 不建父目录; 大库附件也落 data/)。
@@ -844,7 +862,7 @@ async function handleComplete(
         ok: false,
         error: {
           code: 'E_MKDIR',
-          message: `无法创建数据目录 ${dataRoot}: ${(err as Error).message}`
+          message: `没能创建数据文件夹 ${dataRoot}：${(err as Error).message}`
         }
       }
     }
@@ -864,7 +882,7 @@ async function handleComplete(
     // 写 .env (writePatch: 缺文件→创建 + mode 0600 + MANAGED_ENV_KEYS 校验)。
     const res = writePatch(patch)
     if (!res.ok) {
-      return { ok: false, error: res.error ?? { code: 'E_WRITE', message: '.env 写入失败' } }
+      return { ok: false, error: res.error ?? { code: 'E_WRITE', message: '没能保存设置' } }
     }
 
     // 补 CLI 写鉴权 key (向导不收集它; 缺失则所有 CLI 写命令 E_AUTH_FAILED)。
@@ -914,7 +932,7 @@ async function commitConfig(raw: unknown): Promise<OnboardingResult> {
 
     const { patch, missing } = buildCoreConfigPatch(cfg)
     if (missing.length > 0) {
-      return { ok: false, error: { code: 'E_MISSING', message: `缺必填项: ${missing.join(', ')}` } }
+      return { ok: false, error: { code: 'E_MISSING', message: missingMessage(missing) } }
     }
 
     // 确保 DATA_ROOT + data/ 存在 (writePatch 不建父目录; 大库附件也落 data/)。
@@ -926,7 +944,7 @@ async function commitConfig(raw: unknown): Promise<OnboardingResult> {
         ok: false,
         error: {
           code: 'E_MKDIR',
-          message: `无法创建数据目录 ${dataRoot}: ${(err as Error).message}`
+          message: `没能创建数据文件夹 ${dataRoot}：${(err as Error).message}`
         }
       }
     }
@@ -946,7 +964,7 @@ async function commitConfig(raw: unknown): Promise<OnboardingResult> {
     // 写核心 .env (writePatch: 缺文件→创建 + mode 0600 + MANAGED_ENV_KEYS 校验)。
     const res = writePatch(patch)
     if (!res.ok) {
-      return { ok: false, error: res.error ?? { code: 'E_WRITE', message: '.env 写入失败' } }
+      return { ok: false, error: res.error ?? { code: 'E_WRITE', message: '没能保存设置' } }
     }
 
     // 补 CLI 写鉴权 key (向导不收集它; 缺失则 report 开关等 CLI 写命令 E_AUTH_FAILED)。
@@ -971,13 +989,13 @@ async function commitConfig(raw: unknown): Promise<OnboardingResult> {
         error: {
           code: 'E_BACKEND_FAILED',
           message:
-            '后端启动失败。davmail 模式请确认 davmail-poc 桥在运行 (IMAP/SMTP 端口可达) + 认证 (PoC 密钥或 cipher) 正确; 检查配置后重试。'
+            '后台服务没有启动成功。使用 DavMail 时，请确认它正在运行、端口能连上、密钥正确，再重试。'
         }
       }
     }
 
     // 不 reload —— 向导继续走 Sync/Plugins/Done。
-    return { ok: true, ready }
+    return { ok: true, ready, notionEnabled: notionConfigured() }
   } catch (err) {
     return { ok: false, error: { code: 'E_GENERIC', message: (err as Error).message } }
   }
@@ -1005,7 +1023,7 @@ async function finalize(evt: Electron.IpcMainInvokeEvent, raw: unknown): Promise
     if (Object.keys(pluginPatch).length > 0) {
       const wr = writePatch(pluginPatch)
       if (!wr.ok) {
-        return { ok: false, error: wr.error ?? { code: 'E_WRITE', message: '插件配置写入失败' } }
+        return { ok: false, error: wr.error ?? { code: 'E_WRITE', message: '没能保存功能开关' } }
       }
     }
 
@@ -1114,7 +1132,7 @@ async function legacyInherit(raw: unknown): Promise<LegacyInheritResult> {
     const oldDataPath = legacyOldDataPath()
     const oldDbPath = legacyOldDbPath()
     if (!existsSync(oldDbPath)) {
-      return { ok: false, error: { code: 'E_NO_LEGACY', message: '未找到老数据 sync_store.db' } }
+      return { ok: false, error: { code: 'E_NO_LEGACY', message: '没有找到旧版数据' } }
     }
 
     // HARD GUARD: 老 WAL 在最近 120s 内有写动作 → 老后端可能仍在跑, 拒绝。
@@ -1130,8 +1148,7 @@ async function legacyInherit(raw: unknown): Promise<LegacyInheritResult> {
         ok: false,
         error: {
           code: 'E_DOUBLE_WRITER',
-          message:
-            '检测到老 mail-sync 可能仍在运行 (sync_store.db-wal 刚被写入)。请先退出老版 mail-sync 再继承数据。'
+          message: '旧数据刚刚还在被写入。请先退出旧版 MailAgent，再重试。'
         }
       }
     }
@@ -1148,7 +1165,7 @@ async function legacyInherit(raw: unknown): Promise<LegacyInheritResult> {
         ok: false,
         error: {
           code: 'E_MISSING_CONFIG',
-          message: '未在旧目录找到完整配置 (用户邮箱)。请先用新用户向导填写配置, 再迁移。'
+          message: '旧版设置里没有用户邮箱。请先返回，按新用户填写设置，再来导入。'
         }
       }
     }
@@ -1172,7 +1189,7 @@ async function legacyInherit(raw: unknown): Promise<LegacyInheritResult> {
     } catch (err) {
       return {
         ok: false,
-        error: { code: 'E_COPY', message: `复制老数据目录失败: ${(err as Error).message}` }
+        error: { code: 'E_COPY', message: `没能复制旧数据：${(err as Error).message}` }
       }
     }
     // COPY 已落地, 标记新世代 (rollback 据此判断 DATA_ROOT/data 是否已易主)。
@@ -1188,7 +1205,7 @@ async function legacyInherit(raw: unknown): Promise<LegacyInheritResult> {
     if (Object.keys(cfgPatch).length > 0) {
       const wr = writePatch(cfgPatch)
       if (!wr.ok) {
-        return { ok: false, error: wr.error ?? { code: 'E_WRITE', message: '.env 写入失败' } }
+        return { ok: false, error: wr.error ?? { code: 'E_WRITE', message: '没能保存设置' } }
       }
     }
 
@@ -1288,11 +1305,11 @@ async function legacyMigrate(): Promise<LegacyMigrateResult> {
           ? {
               code: 'E_BACKEND_FAILED',
               message:
-                '迁移后端启动失败 (davmail 桥未运行 / 配置错误？)。原始旧数据未受影响, 请检查后重试迁移。'
+                '后台服务没有启动成功。使用 DavMail 时，请确认它正在运行、密钥正确，再重试迁移。原来的旧数据不受影响。'
             }
           : {
               code: 'E_NOT_READY',
-              message: '数据库升级耗时较长, 后端尚未就绪 (大库可能需数分钟)。可继续等待后重新检查。'
+              message: '旧数据还在升级，数据较多时需要几分钟。可以等一会儿再点「重新检查」。'
             },
         dbVersionBefore,
         dbVersionAfter,
@@ -1333,22 +1350,22 @@ function legacyVerify(): LegacyVerifyResult {
       key: 'db_version',
       // `>=` 与 backend_lifecycle 就绪门控一致 (迁到 >= 期望下限即通过); 用 `===` 会在
       // 后端 bump schema 后误报 legacy 库不达标。见 backend_lifecycle.EXPECTED_DB_VERSION 注释。
-      label: `db_version >= ${EXPECTED_DB_VERSION}`,
+      label: '数据格式已升级到新版',
       pass: probe.dbVersion != null && probe.dbVersion >= EXPECTED_DB_VERSION
     })
     checks.push({
       key: 'required_tables',
-      label: `关键表齐全 (${REQUIRED_TABLES.join(', ')})`,
+      label: '数据库结构完整',
       pass: probe.dbAccessible && probe.missingTables.length === 0
     })
     checks.push({
       key: 'email_rows',
-      label: 'email_metadata 行数 >= 1',
+      label: '能读到历史邮件',
       pass: emailCount >= 1
     })
     checks.push({
       key: 'getdb_open',
-      label: 'getDb() readonly 可打开',
+      label: '数据库可以正常打开',
       pass: getDbOk
     })
 
@@ -1356,7 +1373,7 @@ function legacyVerify(): LegacyVerifyResult {
     return { verified, checks, emailCount }
   } catch (err) {
     // 任意未预期错误: 返回未验证 + 错误 check, 不抛。
-    checks.push({ key: 'error', label: `校验异常: ${(err as Error).message}`, pass: false })
+    checks.push({ key: 'error', label: `检查出错：${(err as Error).message}`, pass: false })
     return { verified: false, checks, emailCount }
   }
 }
@@ -1393,7 +1410,7 @@ async function legacyRollback(): Promise<LegacyRollbackResult> {
     } catch (err) {
       return {
         ok: false,
-        error: { code: 'E_RM', message: `删除 COPY 失败: ${(err as Error).message}` }
+        error: { code: 'E_RM', message: `没能删除复制出来的数据：${(err as Error).message}` }
       }
     }
     // COPY 已删, 标记新世代。
@@ -1406,7 +1423,7 @@ async function legacyRollback(): Promise<LegacyRollbackResult> {
       const nulls = buildClearPatch()
       const wr = writePatch(nulls)
       if (!wr.ok) {
-        return { ok: false, error: wr.error ?? { code: 'E_WRITE', message: '清 .env 失败' } }
+        return { ok: false, error: wr.error ?? { code: 'E_WRITE', message: '没能清理设置' } }
       }
     }
 
@@ -1449,12 +1466,28 @@ export function buildClearPatch(): Record<string, null> {
 // onboarding:bootBackend (HALF: 不写 .env, 只起后端 + 等就绪)
 // ---------------------------------------------------------------------------
 
-async function bootBackend(evt: Electron.IpcMainInvokeEvent): Promise<OnboardingResult> {
+async function bootBackend(
+  evt: Electron.IpcMainInvokeEvent,
+  raw?: unknown
+): Promise<OnboardingResult> {
   try {
     registerBackendQuitHook()
     const mgr = getBackendLifecycle()
     mgr.start()
     const ready = app.isPackaged ? await mgr.waitReady() : true
+    // 引导里的「重试启动」: 用户还没走完向导, 不能切走, 失败要说清楚。
+    if ((raw as { stay?: unknown } | null | undefined)?.stay === true) {
+      if (!ready && mgr.getState() === 'failed') {
+        return {
+          ok: false,
+          error: {
+            code: 'E_BACKEND_FAILED',
+            message: '后台服务没有启动成功，请检查前面填的设置，或稍后再试。'
+          }
+        }
+      }
+      return { ok: true, ready }
+    }
     // bootBackend = "启动并进入 app" 的触发 (LegacyFlow.finish / HalfFlow 用它收尾)。
     // 成功后 reload 窗口进主界面, 与 complete 一致 —— 否则迁移成功也进不去主界面
     // (renderer 的 onComplete 是 no-op, 真正导航由主进程 reload 驱动)。
@@ -1534,18 +1567,18 @@ async function llmProviderSave(raw: unknown): Promise<LlmProviderSaveResult> {
     }
     const tpl = findOnboardingLlmTemplate(arg.templateKey)
     if (!tpl) {
-      return { ok: false, error: { code: 'E_INVALID', message: '未知的 provider 模板' } }
+      return { ok: false, error: { code: 'E_INVALID', message: '没有这个模型服务' } }
     }
     const rawBaseUrl = typeof arg.baseUrl === 'string' ? arg.baseUrl.trim() : ''
     if (!tpl.allowCustomBaseUrl && rawBaseUrl !== '') {
       return {
         ok: false,
-        error: { code: 'E_INVALID', message: '该模板不接受自定义 API 地址' }
+        error: { code: 'E_INVALID', message: '这个服务不能自定义 API 地址' }
       }
     }
     if (tpl.allowCustomBaseUrl) {
       if (rawBaseUrl === '' && tpl.baseUrlRequired) {
-        return { ok: false, error: { code: 'E_INVALID', message: '该模板必须填写 API 地址' } }
+        return { ok: false, error: { code: 'E_INVALID', message: '请填写 API 地址' } }
       }
       if (rawBaseUrl !== '') {
         const reason = invalidCustomBaseUrlReason(rawBaseUrl)
@@ -1586,7 +1619,7 @@ async function llmProviderSave(raw: unknown): Promise<LlmProviderSaveResult> {
     const e = err as Error & { code?: string }
     return {
       ok: false,
-      error: { code: e.code ?? 'E_GENERIC', message: e.message ?? 'provider 保存失败' }
+      error: { code: e.code ?? 'E_GENERIC', message: e.message ?? '没能保存模型配置' }
     }
   }
 }
@@ -1603,10 +1636,10 @@ async function llmProviderTest(raw: unknown): Promise<LlmProviderTestResult> {
   try {
     const id = (raw as { id?: unknown } | null)?.id
     if (typeof id !== 'string' || id === '') {
-      return { ok: false, error: '缺少 provider id' }
+      return { ok: false, error: '没有选择要测试的模型服务' }
     }
     if (!sessionSavedLlmProviderIds.has(id)) {
-      return { ok: false, error: '该 provider 不是本次引导中保存的，无法在此测试' }
+      return { ok: false, error: '只能测试这次引导里保存的模型服务' }
     }
     const data = await daemonRequest<{
       ok?: boolean
@@ -1624,7 +1657,7 @@ async function llmProviderTest(raw: unknown): Promise<LlmProviderTestResult> {
 // ---------------------------------------------------------------------------
 
 export function registerOnboardingHandlers(): void {
-  ipcMain.handle('onboarding:status', () => ({ state: detectUserState() }))
+  ipcMain.handle('onboarding:status', () => detectUserStatus())
   ipcMain.handle('onboarding:checkEnv', () => checkEnv())
   ipcMain.handle('onboarding:openPrivacyPane', (_evt, arg: unknown) => openPrivacyPane(arg))
   ipcMain.handle('onboarding:listMailAccounts', () => listMailAccounts())
@@ -1648,13 +1681,15 @@ export function registerOnboardingHandlers(): void {
   ipcMain.handle('onboarding:legacyVerify', () => legacyVerify())
   ipcMain.handle('onboarding:legacyRollback', () => legacyRollback())
   // bootBackend 成功后 reloadToMain(evt) 进 app (LegacyFlow/HalfFlow 收尾触发)。
-  ipcMain.handle('onboarding:bootBackend', (evt) => bootBackend(evt))
+  ipcMain.handle('onboarding:bootBackend', (evt, arg: unknown) => bootBackend(evt, arg))
   ipcMain.handle('onboarding:enterApp', (evt) => enterApp(evt))
 }
 
 // 暴露给 vitest 的纯逻辑 (不含 IPC 副作用)。
 export const __test__ = {
   checkEnv,
+  commitConfig,
+  bootBackend,
   syncProgress,
   detectLegacy,
   legacyVerify,

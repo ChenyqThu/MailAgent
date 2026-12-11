@@ -49,6 +49,8 @@ export type UserState = 'new' | 'config-incomplete' | 'configured'
 
 export interface StatusResult {
   state: UserState
+  /** 已有配置里还缺的必填项（环境变量名）；不是 'config-incomplete' 时为空。 */
+  missing: string[]
 }
 
 export interface CheckEnvResult {
@@ -139,6 +141,8 @@ export interface CompleteConfig {
 export interface CompleteResult {
   ok: boolean
   ready?: boolean
+  /** 仅 commitConfig：写完后的配置里 Notion 密钥和邮件数据库 ID 都有值（授权写入、手填或原来就有）。 */
+  notionEnabled?: boolean
   error?: IpcError
 }
 
@@ -269,8 +273,9 @@ export function legacyRollback(): Promise<LegacyRollbackResult> {
   return getInvoke()('onboarding:legacyRollback') as Promise<LegacyRollbackResult>
 }
 
-export function bootBackend(): Promise<BootBackendResult> {
-  return getInvoke()('onboarding:bootBackend') as Promise<BootBackendResult>
+/** 默认启动后重新加载进主界面；stay = 留在向导里，并如实返回有没有启动成功。 */
+export function bootBackend(arg?: { stay?: boolean }): Promise<BootBackendResult> {
+  return getInvoke()('onboarding:bootBackend', arg) as Promise<BootBackendResult>
 }
 
 /** 纯切界面: 主进程 reload 窗口去掉 ?onboarding=1, 不碰后端/数据。所有"进入主界面"

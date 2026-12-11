@@ -11,17 +11,25 @@ export interface StepWelcomeProps {
   onNext: () => void
   onLegacy: () => void
   legacyFound: boolean
+  /** 已有配置里还缺的必填项（环境变量名）。 */
+  missing?: string[]
+  eyebrow: string
 }
+
+/** 必填项在「邮件同步配置」里的名称。 */
+const REQUIRED_FIELD_LABEL: Record<string, string> = { USER_EMAIL: '用户邮箱' }
 
 export function StepWelcome({
   onNext,
   onLegacy,
-  legacyFound
+  legacyFound,
+  missing = [],
+  eyebrow
 }: StepWelcomeProps): React.JSX.Element {
   const features: { ic: IconName; t: string; d: string }[] = [
-    { ic: 'mail', t: '实时同步', d: '邮件镜像进 Notion 数据库' },
-    { ic: 'spark', t: 'AI 分类', d: '优先级 · 动作项 · 起草回复' },
-    { ic: 'lock', t: '本地优先', d: '数据存本机，不上传第三方' }
+    { ic: 'mail', t: '实时同步', d: '邮件可以同步到 Notion 数据库' },
+    { ic: 'spark', t: 'AI 分类', d: '优先级 · 待办 · 起草回复' },
+    { ic: 'lock', t: '本地优先', d: '邮件保存在这台电脑上' }
   ]
   return (
     <>
@@ -37,11 +45,11 @@ export function StepWelcome({
           >
             <Icon name="spark" size={30} fill />
           </span>
-          <div className="eyebrow">Welcome</div>
+          <div className="eyebrow">{eyebrow}</div>
           <h1 className="wiz-h1">欢迎使用 MailAgent</h1>
           <p className="wiz-lede" style={{ textAlign: 'center' }}>
-            把你的邮件实时同步到 Notion，并用 AI 帮你分类、起草回复。接下来约 5 分钟完成设置 ——
-            全程无需终端命令。
+            把邮件收到这台电脑上，可以同步到 Notion，并用 AI 帮你分类、起草回复。接下来约 5
+            分钟完成设置。
           </p>
         </div>
 
@@ -59,13 +67,17 @@ export function StepWelcome({
 
         <div className="mt-5">
           <Banner kind="info" icon="folder">
-            你的所有数据保存在本机{' '}
-            <span className="font-mono text-[12px] text-ink-fg">
-              ~/Library/Application Support/MailAgent
-            </span>
-            ，不上传到第三方服务器（除你自己配置的 Notion）。
+            数据保存在这台电脑上。只有你连接 Notion 或 AI 模型服务之后，相关邮件内容才会发给它们。
           </Banner>
         </div>
+        {missing.length > 0 && (
+          <div className="mt-3">
+            <Banner kind="info">
+              已有的设置里还缺：{missing.map((k) => REQUIRED_FIELD_LABEL[k] ?? k).join('、')}
+              。请在「邮件同步配置」里补上。邮件后端、同步邮箱和插件也会按这次的选择重新保存。
+            </Banner>
+          </div>
+        )}
       </div>
       <WizFooter
         onNext={onNext}
@@ -95,56 +107,80 @@ interface FdaCheckDef {
 }
 
 const FDA_CHECKS: FdaCheckDef[] = [
-  { key: 'os', label: 'macOS 版本', detail: '需要 macOS 12 (Monterey) 或更高', kind: 'system' },
+  { key: 'os', label: 'macOS 版本', detail: '需要 macOS 12 或更高版本', kind: 'system' },
   {
     key: 'pythonRuntime',
-    label: '嵌入式 Python 运行时',
-    detail: 'MAILAGENT_BIN 可执行',
+    label: '运行组件',
+    detail: 'MailAgent 自带的运行组件已安装',
     kind: 'system'
   },
-  { key: 'dataWritable', label: 'DATA_ROOT 可写', detail: '数据目录可创建 / 写入', kind: 'system' },
-  { key: 'fda', label: '完全磁盘访问 (FDA)', detail: '读取 Mail.app 邮件数据', kind: 'perm' },
+  {
+    key: 'dataWritable',
+    label: '数据文件夹可写入',
+    detail: '用来保存邮件和设置',
+    kind: 'system'
+  },
+  { key: 'fda', label: '完全磁盘访问', detail: '用来读取 Mail.app 里的邮件', kind: 'perm' },
   {
     key: 'automation',
     label: '自动化 · 控制 Mail.app',
-    detail: '草稿 / 回复需 Apple Events 权限',
+    detail: '第一次需要操作 Mail.app 时，系统会弹窗询问，选择「好」即可',
     kind: 'perm'
   }
 ]
 
-type CheckState = Status | 'pending'
+/** 'unchecked' = 这次检测没完成（超时或调用失败），不代表这一项有问题。 */
+type CheckState = Status | 'pending' | 'unchecked'
+
+const allChecks = (state: CheckState): Record<string, CheckState> =>
+  Object.fromEntries(FDA_CHECKS.map((c) => [c.key, state]))
 
 export interface StepFdaProps {
   onNext: () => void
   onBack: () => void
-  onSkip: () => void
+  /** 离开这一步时记下：是不是没有「完全磁盘访问」权限就继续了。 */
+  setFdaSkipped: (skipped: boolean) => void
+  eyebrow: string
 }
 
-export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Element {
+export function StepFDA({
+  onNext,
+  onBack,
+  setFdaSkipped,
+  eyebrow
+}: StepFdaProps): React.JSX.Element {
   const [results, setResults] = useState<Record<string, CheckState>>({})
   const [scanning, setScanning] = useState(true)
+  const [scanIssue, setScanIssue] = useState<'timeout' | 'error' | null>(null)
   const alive = useRef(true)
   const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 每次检测一个编号：重新检测之后，上一次的迟到结果不再覆盖新的。
+  const scanId = useRef(0)
 
   const runScan = (): void => {
+    const id = ++scanId.current
+    const current = (): boolean => alive.current && id === scanId.current
     setScanning(true)
-    setResults(Object.fromEntries(FDA_CHECKS.map((c) => [c.key, 'pending'])))
-    // Degrade to a non-blocking warn state (skippable). Used by both the
-    // catch (reject) path AND the timeout (hang) path so a checkEnv handler
-    // that never resolves can't pin the user on an eternal "检测中" spinner.
-    const degradeToWarn = (): void => {
-      if (!alive.current) return
-      setResults(Object.fromEntries(FDA_CHECKS.map((c) => [c.key, 'warn'])))
+    setScanIssue(null)
+    setResults(allChecks('pending'))
+    const giveUp = (issue: 'timeout' | 'error'): void => {
+      if (!current()) return
+      setResults(allChecks('unchecked'))
+      setScanIssue(issue)
       setScanning(false)
     }
     if (scanTimer.current) clearTimeout(scanTimer.current)
-    // ~8s timeout bound: if checkEnv hangs (no resolve/reject), fall to warn so
-    // the escape hatch ("稍后设置") becomes reachable.
-    scanTimer.current = setTimeout(degradeToWarn, 8000)
+    // checkEnv 可能一直不返回：8 秒后放行，不把人钉在「检测中」。
+    scanTimer.current = setTimeout(() => giveUp('timeout'), 8000)
+    const clearScanTimer = (): void => {
+      if (!current() || !scanTimer.current) return
+      clearTimeout(scanTimer.current)
+      scanTimer.current = null
+    }
     void ipc
       .checkEnv()
       .then((r) => {
-        if (!alive.current) return
+        if (!current()) return
         // Map real result; any missing key degrades to 'warn' (non-blocking).
         const next: Record<string, CheckState> = {}
         for (const c of FDA_CHECKS) {
@@ -152,18 +188,11 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
           next[c.key] = v === 'pass' || v === 'fail' || v === 'warn' ? v : 'warn'
         }
         setResults(next)
+        setScanIssue(null)
         setScanning(false)
       })
-      .catch(() => {
-        // checkEnv unavailable → don't block: system checks warn, FDA warn (skippable).
-        degradeToWarn()
-      })
-      .finally(() => {
-        if (scanTimer.current) {
-          clearTimeout(scanTimer.current)
-          scanTimer.current = null
-        }
-      })
+      .catch(() => giveUp('error'))
+      .finally(clearScanTimer)
   }
 
   useEffect(() => {
@@ -190,8 +219,12 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
   const allDone = FDA_CHECKS.every((c) => r[c.key] && r[c.key] !== 'pending') && !scanning
   // systemBlocked only when os/pythonRuntime/dataWritable == fail (automation 'warn' is never blocking).
   const systemBlocked = FDA_CHECKS.some((c) => c.kind === 'system' && r[c.key] === 'fail')
-  const fdaOk = r.fda === 'pass'
+  const fdaMissing = r.fda === 'fail' || r.fda === 'warn'
   const canProceed = allDone && !systemBlocked
+  const proceed = (): void => {
+    setFdaSkipped(fdaMissing)
+    onNext()
+  }
 
   const iconFor = (st: CheckState): React.JSX.Element =>
     st === 'pass' ? (
@@ -200,6 +233,8 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
       <Icon name="x" size={13} sw={3} style={{ color: 'rgb(var(--c-fail))' }} />
     ) : st === 'warn' ? (
       <Icon name="alert" size={13} style={{ color: 'rgb(var(--c-warn))' }} />
+    ) : st === 'unchecked' ? (
+      <Icon name="clock" size={13} style={{ color: 'rgb(var(--ink-fg-2))' }} />
     ) : (
       <Icon name="refresh" size={13} cls="spin" style={{ color: 'rgb(var(--ink-fg-2))' }} />
     )
@@ -215,10 +250,10 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
   return (
     <>
       <div className="wiz-body scrollbar-thin step-enter">
-        <div className="eyebrow">Step 1 — 环境与权限</div>
+        <div className="eyebrow">{eyebrow}</div>
         <h1 className="wiz-h1">检查运行环境</h1>
         <p className="wiz-lede">
-          MailAgent 正在检测系统环境与所需权限。完全磁盘访问是读取 Mail.app 邮件的前提。
+          检查系统环境和需要的权限。要读取 Mail.app 里的邮件，必须有「完全磁盘访问」权限。
         </p>
 
         <div className="flex flex-col gap-2 mt-6">
@@ -231,10 +266,11 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
                   <div className="text-[14px] text-ink-fg flex items-center gap-2">
                     {c.label}
                     {c.kind === 'perm' && <span className="pill pill-muted">需授权</span>}
+                    {st === 'unchecked' && <span className="pill pill-muted">未完成检测</span>}
                   </div>
                   <div className="text-[12px] text-ink-fg-2 mt-0.5">{c.detail}</div>
                 </div>
-                {st === 'fail' && c.key === 'fda' && (
+                {fdaMissing && c.key === 'fda' && (
                   <button
                     type="button"
                     className="btn-sec"
@@ -252,29 +288,38 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
         {systemBlocked && allDone && (
           <div className="mt-5">
             <Banner kind="fail" icon="alert">
-              <div className="font-semibold text-[13px] mb-1">系统环境检查未通过</div>
+              <div className="font-semibold text-[13px] mb-1">系统环境检查没有通过</div>
               <span>
-                嵌入式 Python 运行时 / 数据目录 / 系统版本存在问题，后续同步可能无法启动。
-                你可以「重新检测」，或先「跳过并继续」到后续步骤，回头在设置里修复后再启动后端。
+                上面标红的项目有问题，同步可能无法启动。处理后点「重新检测」；也可以先点「跳过并继续」，但同步可能启动不了。
               </span>
             </Banner>
           </div>
         )}
-        {!systemBlocked && !fdaOk && allDone && (
+        {scanIssue !== null && (
+          <div className="mt-5">
+            <Banner kind="warn" icon="clock">
+              {scanIssue === 'timeout'
+                ? '检测超时：8 秒内没有完成环境检测。可以重新检测，也可以先继续。'
+                : '没能完成环境检测。可以重新检测，也可以先继续。'}
+            </Banner>
+          </div>
+        )}
+        {!systemBlocked && fdaMissing && allDone && (
           <div className="mt-5">
             <Banner kind="warn">
-              <div className="font-semibold text-[13px] mb-1">完全磁盘访问未授权</div>
+              <div className="font-semibold text-[13px] mb-1">还没有「完全磁盘访问」权限</div>
               <span>
-                请点击「打开系统设置」→ 隐私与安全 → 完全磁盘访问 → 勾选
-                MailAgent，然后回来点「重新检测」。你也可以「稍后设置」，但邮件读取功能会受限。
+                点「打开系统设置」，在「隐私与安全性 → 完全磁盘访问」里打开
+                MailAgent，再回来点「重新检测」。也可以先跳过，但在授权之前读不到 Mail.app
+                里的邮件。
               </span>
             </Banner>
           </div>
         )}
-        {!systemBlocked && fdaOk && allDone && (
+        {canProceed && r.fda === 'pass' && (
           <div className="mt-5">
             <Banner kind="info" icon="check">
-              环境检查全部通过，可以继续。
+              环境检查通过，可以继续。
             </Banner>
           </div>
         )}
@@ -282,21 +327,10 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
       <WizFooter
         onBack={onBack}
         secondary={
-          // Escape hatch is decoupled from systemBlocked: it shows whenever the
-          // scan finished but is not fully clean (FDA not granted OR a system
-          // check failed). systemBlocked alone used to leave the user with the
-          // primary button永久 disabled and NO secondary (the old `!fdaOk` gate
-          // hid it when fda happened to pass) — that was the headline dead-end.
-          allDone && (!fdaOk || systemBlocked) ? (
-            <button
-              type="button"
-              className="btn-link"
-              onClick={() => {
-                onSkip()
-                onNext()
-              }}
-            >
-              {systemBlocked ? '跳过并继续' : '稍后设置'}
+          // 系统检查没通过时主按钮不可用，这是唯一的出口。
+          allDone && systemBlocked ? (
+            <button type="button" className="btn-link" onClick={proceed}>
+              跳过并继续
             </button>
           ) : null
         }
@@ -307,10 +341,10 @@ export function StepFDA({ onNext, onBack, onSkip }: StepFdaProps): React.JSX.Ele
             </button>
           ) : null
         }
-        onNext={onNext}
+        onNext={proceed}
         nextDisabled={!canProceed}
         busy={scanning}
-        nextLabel={fdaOk ? '下一步' : '仍要继续'}
+        nextLabel={canProceed && fdaMissing ? '先跳过，稍后授权' : '下一步'}
       />
     </>
   )

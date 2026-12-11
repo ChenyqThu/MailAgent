@@ -2,67 +2,82 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { errorMessage } from '@shared/lib/ipcErrors'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 
-import { Banner, Icon, ProgressBar, Toggle, WizFooter, type IconName } from '../components'
+import { Banner, Icon, ProgressBar, Toggle, WizFooter } from '../components'
 import * as ipc from '../ipc'
 import type { BackendKind } from '../ipc'
+import { PLUGINS, type PluginDef } from './plugins'
 
 /* ─── Step 4 · First init sync (real progress polling) ─────────────────────── */
-const SYNC_STAGES = [
-  { key: 'db', label: '建表 · 初始化数据库', sub: 'sync_store.db → v17' },
-  { key: 'fetch', label: '拉取邮件缓存', sub: '读取 Mail.app / IMAP' },
-  { key: 'notion', label: '写入 Notion', sub: '镜像到邮件数据库' }
-]
+const SYNC_STAGES = ['准备本地数据库', '下载邮件']
+const NOTION_STAGE = '同步到 Notion'
 
-export interface SyncState {
-  done: boolean
-  background: boolean
-}
+/** 这么久没有任何变化，就说明后台服务可能没起来。 */
+const STALL_MS = 60_000
 
 export interface StepSyncProps {
   onNext: () => void
   onBack: () => void
   /** lifted so StepDone can show the background banner */
   setBackground: (v: boolean) => void
+  notionConnected: boolean
+  eyebrow: string
 }
 
-export function StepSync({ onNext, onBack, setBackground }: StepSyncProps): React.JSX.Element {
+export function StepSync({
+  onNext,
+  onBack,
+  setBackground,
+  notionConnected,
+  eyebrow
+}: StepSyncProps): React.JSX.Element {
   const [total, setTotal] = useState(0)
   const [synced, setSynced] = useState(0)
-  const [dbVersion, setDbVersion] = useState<number | null>(null)
-  const [stage, setStage] = useState(0) // 0 db, 1 fetch, 2 notion
-  const [done, setDone] = useState(false)
-  const [bg, setBg] = useState(false)
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [stage, setStage] = useState(0) // SYNC_STAGES 的下标，2 = NOTION_STAGE
+  // 数据库就绪后就能往下走；邮件仍在后台下载，所以继续轮询真实进度。
+  const [ready, setReady] = useState(false)
+  const [stalled, setStalled] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [retryError, setRetryError] = useState<string | null>(null)
   const alive = useRef(true)
   // In-flight guard: skip a tick if the previous syncProgress() hasn't settled,
   // so a slow/wedged handler can't accumulate pending IPC every 1.5s.
   const inFlight = useRef(false)
+  const lastChange = useRef({ signature: '', at: 0 })
 
   useEffect(() => {
     alive.current = true
+    lastChange.current = { signature: '', at: Date.now() }
     const poll = (): void => {
+      // 按时间判断：主进程出错时返回的是空进度而不是报错，也可能一直不返回。
+      if (Date.now() - lastChange.current.at >= STALL_MS) {
+        setStalled(true)
+        setRetrying(false)
+      }
       if (inFlight.current) return
       inFlight.current = true
       void ipc
         .syncProgress()
         .then((r) => {
-          if (!alive.current) return
-          if (!r) return
-          setTotal(r.total ?? 0)
-          setSynced(r.synced ?? 0)
-          setDbVersion(r.dbVersion ?? null)
-          // Derive a 3-stage indicator from real signals:
-          //   db not ready yet → stage 0; db exists but still syncing → 1;
-          //   ready → 2 (done).
-          if (r.ready) {
-            setStage(2)
-            setDone(true)
-          } else if (r.exists && r.dbVersion != null) {
-            setStage((r.synced ?? 0) > 0 ? 2 : 1)
-          } else {
-            setStage(0)
+          if (!alive.current || !r) return
+          const signature = [r.exists, r.dbVersion, r.synced, r.total].join()
+          if (signature !== lastChange.current.signature) {
+            // 第一次轮询只是记下起点，空进度不算有进展。
+            if (lastChange.current.signature !== '') {
+              setStalled(false)
+              setRetryError(null)
+            }
+            lastChange.current = { signature, at: Date.now() }
+          }
+          // 写库繁忙时某次查询会读不到数字，已经显示的进度不往回退。
+          setTotal((prev) => Math.max(prev, r.total ?? 0))
+          setSynced((prev) => Math.max(prev, r.synced ?? 0))
+          if (r.ready) setReady(true)
+          if (r.ready || (r.exists && r.dbVersion != null)) {
+            const next = notionConnected && (r.synced ?? 0) > 0 ? 2 : 1
+            setStage((prev) => Math.max(prev, next))
           }
         })
         .catch(() => undefined) // never throw — keep polling, keep wizard alive
@@ -71,59 +86,77 @@ export function StepSync({ onNext, onBack, setBackground }: StepSyncProps): Reac
         })
     }
     poll()
-    timer.current = setInterval(poll, 1500)
+    const timer = setInterval(poll, 1500)
     return () => {
       alive.current = false
-      if (timer.current) clearInterval(timer.current)
+      clearInterval(timer)
     }
-  }, [])
+  }, [notionConnected])
 
-  // Stop polling once done.
+  const retryBoot = (): void => {
+    if (retrying) return
+    setRetrying(true)
+    setRetryError(null)
+    lastChange.current = { ...lastChange.current, at: Date.now() }
+    inFlight.current = false
+    const settle = (error: string | null): void => {
+      if (!alive.current) return
+      setRetrying(false)
+      setRetryError(error)
+      if (error === null) {
+        setStalled(false)
+        lastChange.current = { ...lastChange.current, at: Date.now() }
+      }
+    }
+    void ipc.bootBackend({ stay: true }).then(
+      (res) =>
+        settle(res?.ok ? null : (res?.error?.message ?? '后台服务没有启动成功，请稍后再试。')),
+      (err: unknown) => settle(errorMessage(err))
+    )
+  }
+
+  // 提示消失时「重试启动」跟着卸载，焦点会掉到 body；交给标题。
+  const stallShown = !ready && (stalled || retryError !== null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const wasStallShown = useRef(false)
   useEffect(() => {
-    if (done && timer.current) {
-      clearInterval(timer.current)
-      timer.current = null
+    if (wasStallShown.current && !stallShown && document.activeElement === document.body) {
+      titleRef.current?.focus()
     }
-  }, [done])
+    wasStallShown.current = stallShown
+  }, [stallShown])
 
-  const stageObj = SYNC_STAGES[Math.min(stage, SYNC_STAGES.length - 1)]
-  const pctRaw = total > 0 ? Math.round((synced / total) * 100) : done ? 100 : stage === 0 ? 5 : 35
-  const pct = done ? 100 : Math.min(99, pctRaw)
-  const indeterminate = !done && total === 0
+  const stages = notionConnected ? [...SYNC_STAGES, NOTION_STAGE] : SYNC_STAGES
+  const pct = total > 0 ? Math.min(100, Math.round((synced / total) * 100)) : 0
+  const indeterminate = total === 0
 
   const goBackground = (): void => {
-    setBg(true)
     setBackground(true)
-    if (timer.current) clearInterval(timer.current)
     onNext()
   }
 
   return (
     <>
       <div className="wiz-body scrollbar-thin step-enter">
-        <div className="eyebrow">Step 4 — 首次同步</div>
-        <h1 className="wiz-h1">{done ? '首次同步完成' : '正在初始化并同步邮件'}</h1>
+        <div className="eyebrow">{eyebrow}</div>
+        <h1 ref={titleRef} tabIndex={-1} className="wiz-h1">
+          {ready ? '本地数据库已就绪' : '正在准备并下载邮件'}
+        </h1>
         <p className="wiz-lede">
-          {done
-            ? '数据库已就绪，邮件已开始镜像到 Notion。'
-            : '后端正在建表并拉取你的邮件。向导直读 sync_state 表轮询就绪状态。'}
+          {!ready
+            ? '正在准备本地数据库并下载你的邮件。邮件较多时可能要几分钟，可以点「转入后台并继续」先往下走。'
+            : notionConnected
+              ? '邮件正在下载，并会陆续同步到 Notion。这会在后台继续，可以先往下走。'
+              : '邮件正在下载，只保存在这台电脑上。这会在后台继续，可以先往下走。'}
         </p>
 
         <div className="ds-card ds-card-pad mt-6">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2.5">
-              {done ? (
-                <span style={{ color: 'rgb(var(--c-ok))' }}>
-                  <Icon name="check" size={18} sw={3} />
-                </span>
-              ) : (
-                <span style={{ color: 'rgb(var(--c-accent))' }}>
-                  <Icon name="refresh" size={18} cls="spin" />
-                </span>
-              )}
-              <span className="text-[15px] font-semibold text-ink-fg">
-                {done ? '同步就绪' : stageObj.label}
+              <span style={{ color: 'rgb(var(--c-accent))' }}>
+                <Icon name="refresh" size={18} cls="spin" />
               </span>
+              <span className="text-[15px] font-semibold text-ink-fg">{stages[stage]}</span>
             </div>
             <span className="font-mono text-[12px] text-ink-fg-2 tabular-nums">
               已同步 {synced.toLocaleString()}
@@ -131,23 +164,20 @@ export function StepSync({ onNext, onBack, setBackground }: StepSyncProps): Reac
             </span>
           </div>
           <ProgressBar value={pct} indeterminate={indeterminate} />
-          <div className="flex items-center justify-between mt-3">
-            <span className="font-mono text-[11px] text-ink-fg-2">
-              {done ? `sync_state.db_version = ${dbVersion ?? 17} ✓` : stageObj.sub}
-            </span>
+          <div className="flex justify-end mt-3">
             <span className="font-mono text-[11px] text-ink-fg-2">
               {indeterminate ? '…' : `${pct}%`}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 mt-4">
-            {SYNC_STAGES.map((st, i) => (
+          <div className="flex items-center gap-3 mt-4">
+            {stages.map((label, i) => (
               <div
-                key={st.key}
-                className="flex items-center gap-1.5 text-[11px] font-mono"
+                key={label}
+                className="flex items-center gap-1.5 text-[12px]"
                 style={{
                   color:
-                    i < stage || done
+                    i < stage
                       ? 'rgb(var(--c-ok))'
                       : i === stage
                         ? 'rgb(var(--c-accent))'
@@ -163,101 +193,79 @@ export function StepSync({ onNext, onBack, setBackground }: StepSyncProps): Reac
                     display: 'inline-block'
                   }}
                 />
-                {st.key}
+                {label}
               </div>
             ))}
           </div>
         </div>
 
-        {!done && (
-          <div className="mt-4">
-            <Banner kind="info" icon="clock">
-              邮箱较大（约 6
-              万封）时，首次同步可能需要数分钟到数小时。你可以让它在后台继续，先去配置插件。
+        {stallShown && (
+          <div className="mt-4" role="alert">
+            <Banner kind="warn">
+              <div>还没收到同步进度，后台服务可能没有启动成功。可以重试启动，或先进入主窗口。</div>
+              {retryError !== null && <div className="mt-1">{retryError}</div>}
+              <div className="flex flex-wrap gap-2 mt-2.5">
+                <button type="button" className="btn-sec" onClick={retryBoot}>
+                  {retrying ? '正在启动…' : '重试启动'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sec"
+                  onClick={() => void ipc.enterApp().catch(() => undefined)}
+                >
+                  先进入主窗口
+                </button>
+              </div>
             </Banner>
           </div>
         )}
-        {done && (
+        {!ready && (
           <div className="mt-4">
-            <Banner kind="info" icon="check">
-              数据库版本校验通过，前端只读连接已打开。
+            <Banner kind="info" icon="clock">
+              邮箱里有几万封邮件时，首次同步可能需要几分钟到几小时。可以让它在后台继续，先往下设置。
             </Banner>
           </div>
         )}
       </div>
       <WizFooter
-        onBack={done ? null : onBack}
+        onBack={ready ? null : onBack}
         secondary={
-          !done ? (
+          !ready ? (
             <button type="button" className="btn-link" onClick={goBackground}>
               转入后台并继续
             </button>
           ) : null
         }
         onNext={onNext}
-        nextDisabled={!done && !bg}
-        nextLabel={done ? '下一步' : '请稍候…'}
-        busy={!done && !bg}
+        nextLabel={ready ? '下一步' : '请稍候…'}
+        busy={!ready}
       />
     </>
   )
 }
 
 /* ─── Step 5 · Plugins (feature bundles) ───────────────────────────────────── */
-interface PluginDef {
-  key: string
-  icon: IconName
-  name: string
-  desc: string
-  core?: boolean
-  needs?: string
-  needsBackend?: BackendKind
-  needCred?: boolean
-  extDep?: string
-  restart: string
-}
-
-const PLUGINS: PluginDef[] = [
-  {
-    key: 'notion',
-    icon: 'database',
-    name: 'Notion 同步',
-    desc: '邮件镜像到 Notion 数据库（核心）',
-    core: true,
-    restart: 'mail-sync'
-  },
-  {
-    key: 'llm',
-    icon: 'spark',
-    name: 'LLM AI 智能',
-    desc: '本地大模型分类 · 起草回复',
-    needCred: true,
-    restart: 'mail-sync'
-  },
-  {
-    key: 'calendar',
-    icon: 'calendar',
-    name: '日历同步',
-    desc: '会议事件双向同步（仅 DavMail）',
-    needsBackend: 'davmail',
-    restart: 'mail-sync'
-  }
-]
-
 export interface StepPluginsProps {
   plugins: Record<string, boolean>
   setPlugins: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   backend: BackendKind
+  notionConnected: boolean
+  /** 「AI 模型」步已经保存过模型服务。 */
+  aiConfigured: boolean
   onNext: () => void
   onBack: () => void
+  eyebrow: string
 }
 
 export function StepPlugins({
   plugins,
   setPlugins,
   backend,
+  notionConnected,
+  aiConfigured,
   onNext,
-  onBack
+  onBack,
+  eyebrow
 }: StepPluginsProps): React.JSX.Element {
   const toggle = (k: string): void => setPlugins((p) => ({ ...p, [k]: !p[k] }))
   // win 恒隐藏日历插件卡 (日历整体出范围, owner 2026-08-13 拍板; 不是置灰是不渲染)。
@@ -278,25 +286,24 @@ export function StepPlugins({
     )
   const grayReason = (pl: PluginDef): string =>
     pl.needsBackend && backend !== pl.needsBackend
-      ? `需 ${pl.needsBackend} 后端`
+      ? '只有使用 DavMail 时才能开启'
       : pl.needs
         ? `需先开启「${PLUGINS.find((x) => x.key === pl.needs)?.name ?? pl.needs}」`
         : ''
   return (
     <>
       <div className="wiz-body scrollbar-thin step-enter">
-        <div className="eyebrow">Step 5 — 插件</div>
+        <div className="eyebrow">{eyebrow}</div>
         <h1 className="wiz-h1">按需开启功能</h1>
         <p className="wiz-lede">
-          以下是可选功能，现在开启或稍后在设置里随时调整。缺凭证不会阻断 ——
-          标橙色「未配置」引导补全（凭证稍后在设置里填）。
+          这些功能都可以不开，之后也能在设置里调整。标着「未配置」的还缺密钥，不影响继续。
         </p>
 
         <div className="flex flex-col gap-2.5 mt-6">
           {visiblePlugins.map((pl) => {
-            const on = pl.core || plugins[pl.key]
+            const on = pl.core ? notionConnected : plugins[pl.key]
             const grayed = isGrayed(pl)
-            const unconfigured = Boolean(on && !pl.core && pl.needCred)
+            const unconfigured = Boolean(on && !pl.core && pl.needCred && !aiConfigured)
             return (
               <div
                 key={pl.key}
@@ -315,7 +322,7 @@ export function StepPlugins({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[14px] font-semibold text-ink-fg">{pl.name}</span>
-                      {pl.core && <span className="pill pill-ok">核心</span>}
+                      {pl.core && on && <span className="pill pill-ok">已连接</span>}
                       {unconfigured && (
                         <span className="pill pill-warn">
                           <Icon name="alert" size={10} /> 未配置
@@ -324,13 +331,21 @@ export function StepPlugins({
                       {pl.extDep && on && !pl.core && (
                         <span className="pill pill-info">安装引导</span>
                       )}
-                      <span className="pill pill-muted">
-                        {pl.restart === '免重启' ? '免重启' : `重启 ${pl.restart}`}
-                      </span>
                     </div>
                     <div className="text-[12px] text-ink-fg-2 mt-1 leading-snug">
-                      {grayed ? <span className="text-warn">{grayReason(pl)}</span> : pl.desc}
+                      {grayed ? (
+                        <span className="text-warn">{grayReason(pl)}</span>
+                      ) : pl.core && !on ? (
+                        '还没有连接 Notion，邮件只保存在这台电脑上。之后可以在「设置 → 账户与同步」里连接。'
+                      ) : (
+                        pl.desc
+                      )}
                     </div>
+                    {on && pl.needCred && (
+                      <div className="text-[12px] text-ink-fg-2 mt-1 leading-snug">
+                        还要在「设置 → 模型与 AI」里确认默认模型和它的密钥，才会开始处理邮件。
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
                     <Toggle
@@ -346,10 +361,7 @@ export function StepPlugins({
           })}
         </div>
         <div className="mt-4">
-          <Banner kind="info">
-            两类重启已标注：改后端开关重启 mail-sync 进程；Notion Agent 需重启
-            Electron；灵动岛免重启。
-          </Banner>
+          <Banner kind="info">这里的开关在退出并重新打开 MailAgent 之后生效。</Banner>
         </div>
       </div>
       <WizFooter onBack={onBack} onNext={onNext} nextLabel="完成设置" nextIcon="arrowRight" />

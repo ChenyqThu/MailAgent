@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import './onboarding.css'
 
+import type { NotionOauthDoneInfo } from '@shared/hooks/useNotionOauthFlow'
 import { availableBackendsForPlatform, detectUiPlatform } from '@shared/lib/mailBackend'
 
 import { LegacyFlow, HalfFlow, DBCorruptScreen, RollbackScreen } from './branches'
@@ -89,6 +90,10 @@ export default function OnboardingRoot(): React.JSX.Element {
   const [davAck, setDavAck] = useState(false)
   const [comAck, setComAck] = useState(false)
   const [plugins, setPlugins] = useState<Record<string, boolean>>({})
+  const [missing, setMissing] = useState<string[]>([])
+  const [notionOauth, setNotionOauth] = useState<NotionOauthDoneInfo | null>(null)
+  const [notionConnected, setNotionConnected] = useState(false)
+  const [aiConfigured, setAiConfigured] = useState(false)
   const [fdaSkipped, setFdaSkipped] = useState(false)
   const [background, setBackground] = useState(false)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
@@ -125,6 +130,7 @@ export default function OnboardingRoot(): React.JSX.Element {
         // 'configured' shouldn't normally land here; allow re-config either way.
         // 'new' / 'config-incomplete' → mode 'new' (default already).
         if (res?.state === 'configured') setMode('new')
+        if (res?.state === 'config-incomplete') setMissing(res.missing ?? [])
       })
       .catch(() => undefined)
 
@@ -229,6 +235,8 @@ export default function OnboardingRoot(): React.JSX.Element {
     return buildCompleteConfig(form, backend, plugins)
   }
 
+  const eyebrow = `第 ${step + 1} 步 · ${STEPS[step].label}`
+
   function renderNewStep(): React.JSX.Element | null {
     switch (STEPS[step].key) {
       case 'welcome':
@@ -237,10 +245,14 @@ export default function OnboardingRoot(): React.JSX.Element {
             onNext={next}
             onLegacy={() => setMode('legacy')}
             legacyFound={legacyDetect !== null}
+            missing={missing}
+            eyebrow={eyebrow}
           />
         )
       case 'fda':
-        return <StepFDA onNext={next} onBack={back} onSkip={() => setFdaSkipped(true)} />
+        return (
+          <StepFDA onNext={next} onBack={back} setFdaSkipped={setFdaSkipped} eyebrow={eyebrow} />
+        )
       case 'backend':
         return (
           <StepBackend
@@ -252,6 +264,7 @@ export default function OnboardingRoot(): React.JSX.Element {
             setComAck={setComAck}
             onNext={next}
             onBack={back}
+            eyebrow={eyebrow}
           />
         )
       case 'config':
@@ -263,41 +276,71 @@ export default function OnboardingRoot(): React.JSX.Element {
             submitError={submitError}
             setCommitError={setSubmitError}
             onBusyChange={setCommitting}
-            onNext={() => {
+            notionOauth={notionOauth}
+            setNotionOauth={setNotionOauth}
+            onNext={(connected) => {
+              setNotionConnected(connected)
               setCommitted(true)
               next()
             }}
             onBack={back}
+            eyebrow={eyebrow}
           />
         )
       case 'folders':
         // 多文件夹同步 (P4, davmail-only)。whitelist 由 StepFolders 直接经 IPC 写
         // (folder:setWhitelist), 不进 form / StepDone 提交。跳过 = 不写白名单 (空 =
         // 仅同步收件箱/发件箱)。
-        return <StepFolders onNext={next} onBack={back} onSkip={() => undefined} />
+        return <StepFolders onNext={next} onBack={back} eyebrow={eyebrow} />
       case 'sync':
-        return <StepSync onNext={next} onBack={back} setBackground={setBackground} />
+        return (
+          <StepSync
+            onNext={next}
+            onBack={back}
+            setBackground={setBackground}
+            notionConnected={notionConnected}
+            eyebrow={eyebrow}
+          />
+        )
       case 'ai':
         // AI 模型 (可选, 07-12 P3b): provider registry flag on 时才在 STEPS 里。
         // 跳过 = 零写入; 保存经 IPC → daemon → serve-api /api/llm/providers。
-        return <StepAiModel onNext={next} onBack={back} />
+        return (
+          <StepAiModel
+            saved={aiConfigured}
+            onSaved={() => {
+              setAiConfigured(true)
+              setPlugins((p) => ({ ...p, llm: true }))
+            }}
+            onNext={next}
+            onBack={back}
+            eyebrow={eyebrow}
+          />
+        )
       case 'plugins':
         return (
           <StepPlugins
             plugins={plugins}
             setPlugins={setPlugins}
             backend={backend}
+            notionConnected={notionConnected}
+            aiConfigured={aiConfigured}
             onNext={next}
             onBack={back}
+            eyebrow={eyebrow}
           />
         )
       case 'done':
         return (
           <StepDone
             plugins={plugins}
+            backend={backend}
+            notionConnected={notionConnected}
+            aiConfigured={aiConfigured}
             fdaSkipped={fdaSkipped}
             background={background}
             onLaunched={reloadToApp}
+            eyebrow={eyebrow}
           />
         )
       default:
@@ -325,6 +368,7 @@ export default function OnboardingRoot(): React.JSX.Element {
           cfg={assembledCfg()}
           onComplete={reloadToApp}
           onRollback={() => setMode('rollback')}
+          onBack={() => setMode('new')}
         />
       )}
       {mode === 'half' && <HalfFlow onComplete={reloadToApp} />}

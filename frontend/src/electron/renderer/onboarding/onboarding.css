@@ -205,12 +205,14 @@
   border-top: 1px solid rgb(var(--ink-border-soft));
   background: rgb(var(--ink-1) / 0.5);
 }
+/* 左边的说明较长时让它换行，按钮文字不折行。 */
+.ob .wiz-footer button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 
 .ob .eyebrow {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.11em;
+  font-size: 13px;
   color: rgb(var(--c-accent));
 }
 .ob .wiz-h1 {
@@ -616,7 +618,8 @@
 .ob .btn-primary:active {
   transform: scale(0.98);
 }
-.ob .btn-primary:disabled {
+.ob .btn-primary:disabled,
+.ob .btn-primary[aria-disabled='true'] {
   background: rgb(var(--c-accent-dim));
   color: rgb(var(--c-accent-fg) / 0.7);
   cursor: not-allowed;

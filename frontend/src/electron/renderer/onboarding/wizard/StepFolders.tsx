@@ -1,6 +1,6 @@
 // Onboarding step 3.5 (davmail-only): Custom folder selection.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { FolderInfo, FolderTreeNode } from '@shared/api/types'
 
@@ -153,11 +153,10 @@ export interface StepFoldersProps {
   /** 仅 davmail 渲染本步 (OnboardingRoot 在 applescript 时跳过)。 */
   onNext: () => void
   onBack: () => void
-  /** 强调可跳过: 跳过 = 仅同步收件箱/发件箱, 不写白名单。 */
-  onSkip: () => void
+  eyebrow: string
 }
 
-export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React.JSX.Element {
+export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): React.JSX.Element {
   // null = 加载中; [] 视情况为空态; 'gated'/'error' 走可跳过降级。
   const [tree, setTree] = useState<FolderTreeNode[] | null>(null)
   const [folders, setFolders] = useState<FolderInfo[]>([])
@@ -165,20 +164,27 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const alive = useRef(true)
   // ~8s hang 兜底 (twin of StepFDA/StepConfig): discover 走 IMAP LIST 可能 hang →
   // 降级到 error 态 (仍可跳过), 不把用户钉死在 spinner。
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    alive.current = true
+  // 每次获取一个编号：重新获取之后，上一次的迟到结果不再覆盖新列表和已勾选的项。
+  const loadId = useRef(0)
+
+  const load = useCallback((): void => {
+    const id = ++loadId.current
+    const current = (): boolean => alive.current && id === loadId.current
+    setPhase('loading')
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      if (!alive.current) return
+      if (!current()) return
       setPhase((p) => (p === 'loading' ? 'error' : p))
     }, 8000)
     const clearTimer = (): void => {
-      if (timer.current) {
+      if (current() && timer.current) {
         clearTimeout(timer.current)
         timer.current = null
       }
@@ -188,7 +194,7 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
     void ipc
       .discoverFolders(false)
       .then((res) => {
-        if (!alive.current) return
+        if (!current()) return
         setFolders(res.folders)
         setTree(res.tree)
         // 系统文件夹默认选中并锁定; 自定义默认全不选 (whitelist 在 onboarding 不预选)。
@@ -196,17 +202,24 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
         setPhase('ready')
       })
       .catch((e: unknown) => {
-        if (!alive.current) return
+        if (!current()) return
         const code = (e as { code?: string } | null)?.code
         // 非 davmail 后端 (E_INVALID_ARG) → 门控态 (理论上 applescript 不渲染本步, 兜底)。
         setPhase(code === 'E_INVALID_ARG' ? 'gated' : 'error')
       })
       .finally(clearTimer)
+  }, [])
+
+  useEffect(() => {
+    alive.current = true
+    // 初始就是 'loading'，这里的同步 setState 只在重新获取时才有变化。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load()
     return () => {
       alive.current = false
-      clearTimer()
+      if (timer.current) clearTimeout(timer.current)
     }
-  }, [])
+  }, [load])
 
   const toggle = (imapName: string): void =>
     setSelected((prev) => {
@@ -227,17 +240,24 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
   // 「继续」: 把已选的自定义文件夹 (排除系统) 存白名单, 然后进 StepSync。
   // 系统文件夹由后端 SYNC_MAILBOXES 处理, 不进 SYNC_FOLDERS 白名单。
   const proceed = (): void => {
+    if (saving) return
+    // 列表没拿到就没有可保存的选择，不写名单。
+    if (phase !== 'ready') return onNext()
     const systemSet = collectSystemImapNames(folders)
     const custom = Array.from(selected).filter((n) => !systemSet.has(n))
     // 没有自定义勾选 = 等价跳过, 但仍显式写空白名单以收敛状态。
     setSaving(true)
     void ipc
       .setFolderWhitelist(custom)
-      .catch(() => undefined) // 写失败不阻塞 onboarding (用户稍后可在设置里改)
-      .finally(() => {
+      .then(
+        () => true,
+        () => false
+      )
+      .then((saved) => {
         if (!alive.current) return
         setSaving(false)
-        onNext()
+        if (saved) onNext()
+        else setSaveFailed(true)
       })
   }
 
@@ -248,23 +268,25 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
   return (
     <>
       <div className="wiz-body scrollbar-thin step-enter">
-        <div className="eyebrow">Step · 文件夹</div>
-        <h1 className="wiz-h1">选择要同步的文件夹</h1>
+        <div className="eyebrow">{eyebrow}</div>
+        <h1 ref={titleRef} tabIndex={-1} className="wiz-h1">
+          选择要同步的文件夹
+        </h1>
         <p className="wiz-lede">
-          勾选要同步进 MailAgent 的文件夹，邮件将享受 AI 分类、Notion 同步等完整能力。
-          可稍后在「设置 → 同步」修改。
+          除了收件箱和发件箱，还可以勾选其他要同步的文件夹。新勾选的文件夹在退出并重新打开 MailAgent
+          之后开始同步。之后可以在「设置 → 账户与同步」里修改。
         </p>
 
         {phase === 'loading' && (
           <div className="ds-card ds-card-pad mt-6 flex items-center justify-center gap-2 text-ink-fg-2">
-            <Icon name="refresh" size={15} cls="spin" /> 正在拉取文件夹…
+            <Icon name="refresh" size={15} cls="spin" /> 正在获取文件夹列表…
           </div>
         )}
 
         {phase === 'gated' && (
           <div className="mt-6">
             <Banner kind="info" icon="folder">
-              多文件夹同步仅在 DavMail 后端可用。当前后端无需选择文件夹，点「继续」即可。
+              只有使用 DavMail 时才能选择文件夹。当前的邮件后端不需要选，点「继续」即可。
             </Banner>
           </div>
         )}
@@ -272,8 +294,22 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
         {phase === 'error' && (
           <div className="mt-6">
             <Banner kind="warn" icon="alert">
-              暂时无法拉取文件夹列表（可能是 DavMail 桥尚未就绪）。可先「跳过」，稍后在「设置 →
-              同步」里随时勾选要同步的文件夹。
+              <div>
+                暂时拿不到文件夹列表，DavMail
+                可能还在启动。可以点「重新获取列表」，也可以先跳过，之后在「设置 →
+                账户与同步」里选择。
+              </div>
+              <button
+                type="button"
+                className="btn-sec mt-2.5"
+                onClick={() => {
+                  // 按钮会随列表状态卸载，先把焦点交给标题。
+                  titleRef.current?.focus()
+                  load()
+                }}
+              >
+                <Icon name="refresh" size={13} /> 重新获取列表
+              </button>
             </Banner>
           </div>
         )}
@@ -281,7 +317,7 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
         {phase === 'ready' && tree && tree.length === 0 && (
           <div className="mt-6">
             <Banner kind="info" icon="folder">
-              你的邮箱里暂未发现收件箱 / 发件箱以外的文件夹。可直接「继续」，稍后在设置里随时调整。
+              你的邮箱里没有收件箱和发件箱以外的文件夹，点「继续」即可。
             </Banner>
           </div>
         )}
@@ -308,21 +344,33 @@ export function StepFolders({ onNext, onBack, onSkip }: StepFoldersProps): React
             </p>
           </>
         )}
+
+        {saveFailed && (
+          <div className="mt-5" role="alert">
+            <Banner kind="fail">
+              <div>
+                没能保存你选的文件夹。可以重试，或先跳过，之后在「设置 → 账户与同步」里重新选择。
+              </div>
+              <div className="flex flex-wrap gap-2 mt-2.5">
+                <button type="button" className="btn-sec" onClick={proceed}>
+                  {saving ? '正在重试…' : '重试保存'}
+                </button>
+                <button type="button" className="btn-sec" onClick={onNext} disabled={saving}>
+                  先跳过，稍后再选
+                </button>
+              </div>
+            </Banner>
+          </div>
+        )}
       </div>
       <WizFooter
         onBack={saving ? null : onBack}
         secondary={
-          <button
-            type="button"
-            className="btn-link"
-            onClick={() => {
-              onSkip()
-              onNext()
-            }}
-            disabled={saving}
-          >
-            跳过（仅同步收件箱 / 发件箱）
-          </button>
+          saveFailed ? null : (
+            <button type="button" className="btn-link" onClick={onNext} disabled={saving}>
+              跳过（仅同步收件箱 / 发件箱）
+            </button>
+          )
         }
         onNext={proceed}
         nextLabel={saving ? '保存中…' : '继续'}

@@ -3,7 +3,7 @@
 //
 //   - LegacyFlow:  detect → backup/copy (legacyInherit) → migrate (legacyMigrate)
 //                  → verify (legacyVerify) → backfill (informational) → complete.
-//                  0.1.0 only supports the SAFE COPY path (the demo's in-place
+//                  Only supports the SAFE COPY path (the demo's in-place
 //                  "就地继承（指向旧路径）" button is removed). Verify failure →
 //                  RollbackScreen (legacyRollback).
 //   - HalfFlow:    bootBackend() then reload to app.
@@ -29,47 +29,32 @@ export interface LegacyFlowProps {
   /** main reloads the window into the app on success */
   onComplete: () => void
   onRollback: () => void
+  /** 回到新用户向导；旧版设置不全时要先在那里填写。 */
+  onBack: () => void
 }
 
-const BACKFILL_CARDS = [
-  {
-    key: 'body',
-    name: '邮件正文 + 附件',
-    sub: '~1.5–2h · AppleScript',
-    warn: '与主同步争用 AppleScript'
-  },
-  {
-    key: 'metadata',
-    name: 'To / CC / 发件人',
-    sub: '~15–25 min · Notion',
-    warn: null as string | null
-  },
-  {
-    key: 'labels',
-    name: 'AI 优先级 / 动作项',
-    sub: '~15–25 min · 从 Notion 反拉',
-    warn: null as string | null
-  }
+const BACKFILL_TASKS = [
+  { name: '邮件正文和附件', sub: '约 1.5 到 2 小时，从 Mail.app 读取，运行时会拖慢收信' },
+  { name: '收件人、抄送和发件人', sub: '约 15 到 25 分钟，从 Notion 读取' },
+  { name: 'AI 优先级和待办', sub: '约 15 到 25 分钟，从 Notion 读取' }
 ]
 
 export function LegacyFlow({
   detect,
   cfg,
   onComplete,
-  onRollback
+  onRollback,
+  onBack
 }: LegacyFlowProps): React.JSX.Element {
   const [phase, setPhase] = useState<LegacyPhase>('detect')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [doubleWriter, setDoubleWriter] = useState(false)
-  const [verBefore, setVerBefore] = useState<number | null>(null)
-  const [verAfter, setVerAfter] = useState<number | null>(null)
   const [checks, setChecks] = useState<VerifyCheck[]>([])
   // Authoritative verify result straight from the backend's `verified` flag —
   // NOT re-derived from `checks`. The推进 button keys off this so a backend that
   // returns verified:true with an empty/odd checks array can never trap the user.
   const [verifiedOk, setVerifiedOk] = useState(false)
-  const [backfill, setBackfill] = useState<Record<string, boolean>>({})
   // Idle-timeout escape: when an async phase (copy/migrate/verify) runs longer
   // than expected (or its IPC promise hangs and never resolves), surface a
   // 返回/重试 control so the user is never钉死 on a disabled spinner button.
@@ -134,10 +119,10 @@ export function LegacyFlow({
 
   const titleFor: Record<LegacyPhase, string> = {
     detect: '检测到旧版本数据',
-    copy: '正在安全复制数据',
-    migrate: '升级数据库 Schema',
+    copy: '正在复制旧数据',
+    migrate: '正在升级旧数据',
     verify: '校验迁移结果',
-    backfill: '推荐补全任务'
+    backfill: '建议补全的历史数据'
   }
 
   const startCopy = (): void => {
@@ -199,9 +184,7 @@ export function LegacyFlow({
           //    显示错误 + 「重试迁移」(用户修配置后重跑 startMigrate, 不重新复制)。
           const code = res?.error?.code
           if (code === 'E_NOT_READY' || code === 'E_BACKEND_FAILED') {
-            setVerBefore(res.dbVersionBefore ?? null)
-            setVerAfter(res.dbVersionAfter ?? null)
-            setError(res.error?.message ?? '后端尚未就绪。')
+            setError(res.error?.message ?? '后台服务还没有准备好。')
             setMigrating(true)
             setMigrateFailed(code === 'E_BACKEND_FAILED')
             setBusy(false)
@@ -213,8 +196,6 @@ export function LegacyFlow({
           onRollback()
           return
         }
-        setVerBefore(res.dbVersionBefore ?? null)
-        setVerAfter(res.dbVersionAfter ?? null)
         startVerify()
       })
       .catch((err: unknown) => {
@@ -280,7 +261,7 @@ export function LegacyFlow({
       .catch((err: unknown) => {
         if (gen !== genRef.current) return
         clearStuck()
-        setError(`校验出错：${errorMessage(err)}`)
+        setError(`检查出错：${errorMessage(err)}`)
         setBusy(false)
         onRollback()
       })
@@ -327,28 +308,19 @@ export function LegacyFlow({
   return (
     <div className="wiz-content">
       <div className="wiz-body scrollbar-thin step-enter">
-        <div className="eyebrow">老用户迁移 · LEGACY</div>
+        <div className="eyebrow">从旧版导入</div>
         <h1 className="wiz-h1">{titleFor[phase]}</h1>
 
         {phase === 'detect' && (
           <>
             <p className="wiz-lede">
-              在旧目录发现历史数据。0.1.0 采用安全复制迁移 ——
-              原始旧数据全程不被修改，复制到新位置后再升级 Schema。
+              在旧文件夹里找到了历史数据。导入时会先复制一份，再升级成新版格式，原来的数据不会被修改。
             </p>
             <div className="ds-card ds-card-pad mt-6">
               <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-[13px]">
-                <div className="text-ink-fg-2">数据目录</div>
+                <div className="text-ink-fg-2">旧数据位置</div>
                 <div className="font-mono text-[12px] text-ink-fg text-right">
                   {detect?.oldDataPath ?? '~/Documents/MailAgent'}
-                </div>
-                <div className="text-ink-fg-2">当前版本</div>
-                <div className="text-right">
-                  <span className="pill pill-warn">db_version v{detect?.dbVersion ?? '?'}</span>
-                </div>
-                <div className="text-ink-fg-2">目标版本</div>
-                <div className="text-right">
-                  <span className="pill pill-ok">v17</span>
                 </div>
                 <div className="text-ink-fg-2">历史邮件</div>
                 <div className="font-mono text-[12px] text-ink-fg text-right">
@@ -359,16 +331,14 @@ export function LegacyFlow({
             {doubleWriter ? (
               <div className="mt-4">
                 <Banner kind="fail" icon="alert">
-                  <div className="font-semibold text-[13px] mb-1">检测到旧后端可能仍在运行</div>
-                  {error ??
-                    '旧目录的数据库正被写入（单一 writer 约束）。请先停止旧版 mail-sync / PM2，再重试迁移。'}
+                  <div className="font-semibold text-[13px] mb-1">旧版 MailAgent 可能还在运行</div>
+                  {error ?? '旧数据刚刚还在被写入。请先退出旧版 MailAgent，再重试。'}
                 </Banner>
               </div>
             ) : (
               <div className="mt-4">
                 <Banner kind="warn">
-                  升级后旧版后端 / PM2 将无法再使用复制出来的新数据库。请确认旧后端已停止（单一
-                  writer），避免并发写冲突。
+                  请先确认旧版 MailAgent 已经退出，再开始导入。升级后的数据不能再用旧版打开。
                 </Banner>
               </div>
             )}
@@ -384,8 +354,8 @@ export function LegacyFlow({
           <>
             <p className="wiz-lede">
               {phase === 'copy'
-                ? '复制旧数据目录到新位置，并生成 sync_store.db.bak 备份。原始数据保持只读，不被修改。'
-                : '从旧版本一路升级到 v17，后端自动执行幂等迁移。大库 CREATE INDEX 会锁表数秒，请勿关闭。'}
+                ? '正在把旧数据复制到新位置。原来的数据不会被修改。'
+                : '正在把旧数据升级到新版格式。数据较多时可能需要几分钟，期间请不要关闭 MailAgent。'}
             </p>
             <div className="ds-card ds-card-pad mt-6">
               <div className="flex items-center justify-between mb-2.5">
@@ -395,7 +365,7 @@ export function LegacyFlow({
                     size={16}
                     style={{ color: 'rgb(var(--c-accent))' }}
                   />
-                  {phase === 'copy' ? '安全复制中' : '升级 Schema 中'}
+                  {phase === 'copy' ? '正在复制' : '正在升级'}
                 </span>
                 <span className="font-mono text-[12px] text-ink-fg-2">请稍候…</span>
               </div>
@@ -404,17 +374,15 @@ export function LegacyFlow({
             {phase === 'migrate' && (
               <div className="mt-4">
                 <Banner kind="warn" icon="lock">
-                  升级中，请勿关闭应用。
+                  升级期间请不要关闭 MailAgent。
                 </Banner>
               </div>
             )}
             {stuck && !migrating && (
               <div className="mt-4">
                 <Banner kind="warn" icon="clock">
-                  {phase === 'copy' ? '复制' : '迁移'}
-                  耗时偏长，可能仍在进行（大库 CREATE INDEX
-                  会锁表数秒）。可继续等待，或点下方「返回」回到上一步重试 ——
-                  原始旧数据全程只读，不会被修改。
+                  {phase === 'copy' ? '复制' : '升级'}
+                  花的时间比较长，可能还在进行。可以继续等，或点下方「返回」回到上一步重试。原来的数据不会被修改。
                 </Banner>
               </div>
             )}
@@ -422,7 +390,7 @@ export function LegacyFlow({
               <div className="mt-4">
                 <Banner kind="warn" icon="clock">
                   {error ??
-                    '数据库升级耗时较长，后端尚未就绪（大库可能需数分钟）。升级仍在后台进行，原始旧数据未受影响。可继续等待后点「重新检查」。'}
+                    '旧数据还在升级，数据较多时需要几分钟。可以等一会儿再点「重新检查」。原来的数据不受影响。'}
                 </Banner>
               </div>
             )}
@@ -431,20 +399,11 @@ export function LegacyFlow({
 
         {phase === 'verify' && (
           <>
-            <p className="wiz-lede">迁移完成，正在自动校验数据完整性。</p>
-            {verBefore != null && verAfter != null && (
-              <div className="ds-card ds-card-pad mt-5">
-                <div className="flex items-center justify-center gap-3 text-[13px]">
-                  <span className="pill pill-warn">v{verBefore}</span>
-                  <Icon name="arrowRight" size={14} style={{ color: 'rgb(var(--ink-fg-2))' }} />
-                  <span className="pill pill-ok">v{verAfter}</span>
-                </div>
-              </div>
-            )}
+            <p className="wiz-lede">升级完成，正在检查数据是否完整。</p>
             <div className="flex flex-col gap-2 mt-6">
               {(checks.length > 0
                 ? checks
-                : [{ key: 'pending', label: '正在运行校验…', pass: false }]
+                : [{ key: 'pending', label: '正在检查…', pass: false }]
               ).map((c) => (
                 <div key={c.key} className="chk-row">
                   <span className={`chk-icon ${c.pass ? 'chk-pass' : 'chk-pending'}`}>
@@ -466,14 +425,14 @@ export function LegacyFlow({
             {(verifiedOk || allChecksPass) && (
               <div className="mt-4">
                 <Banner kind="info" icon="check">
-                  校验全部通过，0 数据丢失。
+                  检查都通过了，旧数据可以在新版里使用。
                 </Banner>
               </div>
             )}
             {stuck && busy && (
               <div className="mt-4">
                 <Banner kind="warn" icon="clock">
-                  校验耗时偏长。可继续等待，或点下方「返回」重新开始迁移（原始旧数据未受影响）。
+                  检查花的时间比较长。可以继续等，或点下方「返回」重新开始。原来的数据不受影响。
                 </Banner>
               </div>
             )}
@@ -488,41 +447,27 @@ export function LegacyFlow({
         {phase === 'backfill' && (
           <>
             <p className="wiz-lede">
-              这些是后台补全任务，不影响现在使用。新邮件正常同步，历史邮件缺失字段会逐步补齐。
+              不补全也能正常使用，新邮件会照常同步。旧版导入的历史邮件可能缺少下面这些内容。
             </p>
-            <div className="flex flex-col gap-2.5 mt-6">
-              {BACKFILL_CARDS.map((b) => (
-                <button
-                  key={b.key}
-                  type="button"
-                  className="ds-card flex w-full items-center gap-3 cursor-pointer text-left"
-                  style={{ padding: '12px 14px' }}
-                  onClick={() => setBackfill((s) => ({ ...s, [b.key]: !s[b.key] }))}
-                  aria-pressed={backfill[b.key] ?? false}
-                >
-                  <span className={`cb ${backfill[b.key] ? 'cb-on' : ''}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[14px] text-ink-fg">{b.name}</div>
-                    <div className="text-[12px] text-ink-fg-2 mt-0.5 font-mono">
-                      {b.sub}
-                      {b.warn && <span className="text-warn"> · {b.warn}</span>}
-                    </div>
-                  </div>
-                </button>
+            <ul className="flex flex-col gap-2.5 mt-6">
+              {BACKFILL_TASKS.map((b) => (
+                <li key={b.name} className="ds-card" style={{ padding: '12px 14px' }}>
+                  <div className="text-[14px] text-ink-fg">{b.name}</div>
+                  <div className="text-[12px] text-ink-fg-2 mt-0.5">{b.sub}</div>
+                </li>
               ))}
-            </div>
+            </ul>
             <div className="mt-4">
               <Banner kind="info">
-                0.1.0 暂不自动运行补全任务 ——
-                上方勾选仅作记录，迁移后请在设置里手动启用。顺序约束：先 body / metadata 填满
-                SSoT，再启用 NOTION_READ_FROM_SQLITE，否则会用空值覆写 Notion。
+                这些补全任务不会自动运行，目前也没有界面入口，需要用 MailAgent
+                的命令行工具运行。请先补全正文和收件人信息，再让 Notion 使用本机数据，否则 Notion
+                里已有的内容可能被空值覆盖。
               </Banner>
             </div>
             {bootHung && (
               <div className="mt-4">
                 <Banner kind="warn" icon="clock">
-                  后端启动耗时偏长，可能仍在后台进行。可直接点「完成」进入主窗口 ——
-                  若后端尚未就绪，可在主窗口手动启动同步。
+                  后台服务启动得比较慢，可能还在进行。可以点「直接完成」先进入主窗口。
                 </Banner>
               </div>
             )}
@@ -533,13 +478,16 @@ export function LegacyFlow({
       <div className="wiz-footer">
         {phase === 'detect' && (
           <>
+            <button className="btn-link" onClick={onBack}>
+              <Icon name="arrowLeft" size={13} /> 返回
+            </button>
             <button
               className="btn-sec"
               disabled
-              title="0.1.0 仅支持安全复制迁移"
+              title="目前只支持复制后再迁移"
               style={{ opacity: 0.45, cursor: 'not-allowed' }}
             >
-              就地继承（指向旧路径）
+              直接使用旧文件夹
             </button>
             <div className="ml-auto">
               <button className="btn-primary" onClick={startCopy} disabled={busy}>
@@ -635,7 +583,7 @@ export function LegacyFlow({
                   </>
                 ) : (
                   <>
-                    {bootHung ? '直接完成' : '完成（后台运行）'}
+                    {bootHung ? '直接完成' : '完成'}
                     <Icon name="check" size={14} sw={3} />
                   </>
                 )}
@@ -686,7 +634,7 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
     bootTimer.current = setTimeout(() => {
       if (!alive.current) return
       bootTimer.current = null
-      setError('后端启动超时，可重试，或返回主窗口手动启动同步。')
+      setError('后台服务启动超时。可以重试，或先进入主窗口。')
       setState('error')
     }, 14000)
     void ipc
@@ -695,7 +643,7 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
         if (!alive.current) return
         clearBootTimer()
         if (!res?.ok) {
-          setError(res?.error?.message ?? '后端启动失败，请重试。')
+          setError(res?.error?.message ?? '后台服务没有启动成功，请重试。')
           setState('error')
           return
         }
@@ -732,18 +680,18 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
             sw={state === 'done' ? 3 : 2}
           />
         </span>
-        <div className="eyebrow">半装捷径 · HALF</div>
-        <h1 className="wiz-h1">{state === 'done' ? '后端已就绪' : '检测到未完成的安装'}</h1>
+        <div className="eyebrow">继续安装</div>
+        <h1 className="wiz-h1">{state === 'done' ? '后台服务已启动' : '检测到未完成的安装'}</h1>
         <p className="wiz-lede" style={{ textAlign: 'center' }}>
           {state === 'done'
-            ? '数据库已出现，后端已就绪。正在进入主窗口。'
-            : '你已配置好账户，但后端还没成功运行过。点击下方按钮启动同步，向导会轮询数据库就绪。'}
+            ? '可以进入主窗口了。'
+            : '账户已经设置好，但后台服务还没有成功运行过。点下方按钮启动同步。'}
         </p>
         {state === 'booting' && (
           <div className="w-full mt-7" style={{ maxWidth: 360 }}>
             <div className="flex items-center justify-between mb-2 text-[12px] font-mono text-ink-fg-2">
               <span className="flex items-center gap-2">
-                <Icon name="refresh" size={13} cls="spin" /> 启动后端 · 等待就绪…
+                <Icon name="refresh" size={13} cls="spin" /> 正在启动后台服务…
               </span>
             </div>
             <ProgressBar indeterminate />
@@ -795,9 +743,9 @@ export interface DBCorruptScreenProps {
 
 export function DBCorruptScreen({ onRetry }: DBCorruptScreenProps): React.JSX.Element {
   const options: { ic: IconName; t: string; d: string; primary?: boolean }[] = [
-    { ic: 'archive', t: '从最近备份恢复', d: 'sync_store.db.bak.<时间戳>', primary: true },
-    { ic: 'refresh', t: '重新初始化（清空重建）', d: '会丢历史 SSoT，需重新 init 同步' },
-    { ic: 'download', t: '导出损坏文件供排查', d: '复制到桌面，附日志' }
+    { ic: 'archive', t: '从最近备份恢复', d: '使用最近一次自动备份的数据', primary: true },
+    { ic: 'refresh', t: '重新初始化（清空重建）', d: '本机的历史数据会丢失，需要重新同步' },
+    { ic: 'download', t: '导出损坏文件供排查', d: '复制到桌面，并附上日志' }
   ]
   return (
     <div className="wiz-content">
@@ -813,12 +761,10 @@ export function DBCorruptScreen({ onRetry }: DBCorruptScreenProps): React.JSX.El
           <Icon name="fileWarn" size={26} />
         </span>
         <div className="eyebrow" style={{ color: 'rgb(var(--c-fail))' }}>
-          异常 · DB 损坏
+          数据异常
         </div>
         <h1 className="wiz-h1">数据库文件损坏</h1>
-        <p className="wiz-lede">
-          getDb() 抛 SQLITE_CORRUPT，无法打开 sync_store.db。请选择恢复方式 —— 优先从最近备份恢复。
-        </p>
+        <p className="wiz-lede">本机的邮件数据库打不开了。请选择恢复方式，优先从最近的备份恢复。</p>
         {/* These recovery actions are not wired to IPC in 0.1.0 (no
             restore-from-backup / reinit / export-corrupt handlers exist yet)
             AND this screen is currently unreachable (OnboardingRoot never sets
@@ -832,7 +778,7 @@ export function DBCorruptScreen({ onRetry }: DBCorruptScreenProps): React.JSX.El
               key={o.t}
               type="button"
               disabled
-              title="0.1.0 暂未支持自动恢复，请手动从备份目录恢复或联系支持"
+              title="目前还不支持自动恢复，请手动从备份恢复，或联系支持"
               className="ds-card flex items-center gap-3 text-left"
               style={{
                 padding: '13px 15px',
@@ -847,7 +793,7 @@ export function DBCorruptScreen({ onRetry }: DBCorruptScreenProps): React.JSX.El
               <div className="min-w-0 flex-1">
                 <div className="text-[14px] text-ink-fg flex items-center gap-2">
                   {o.t}
-                  <span className="pill pill-muted">0.1.0 暂未支持</span>
+                  <span className="pill pill-muted">暂不支持</span>
                 </div>
                 <div className="text-[12px] text-ink-fg-2 mt-0.5">{o.d}</div>
               </div>
@@ -907,12 +853,12 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
       .legacyRollback()
       .then((res) => {
         if (!alive.current) return
-        if (!res?.ok) setError(res?.error?.message ?? '回滚遇到问题，但原始旧数据未受影响。')
+        if (!res?.ok) setError(res?.error?.message ?? '清理时遇到问题，原来的旧数据不受影响。')
         else setRolledBack(true)
       })
       .catch((err: unknown) => {
         if (!alive.current) return
-        setError(`回滚出错：${errorMessage(err)}`)
+        setError(`清理出错：${errorMessage(err)}`)
       })
       .finally(() => {
         clearIdle()
@@ -941,13 +887,15 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
           <Icon name="alert" size={26} />
         </span>
         <div className="eyebrow" style={{ color: 'rgb(var(--c-fail))' }}>
-          异常 · 迁移回滚
+          迁移没有完成
         </div>
-        <h1 className="wiz-h1">迁移校验未通过</h1>
+        <h1 className="wiz-h1">旧数据没有导入成功</h1>
         <p className="wiz-lede">
           {rolling
-            ? '正在停止后端并清理复制出来的数据…'
-            : '已停止后端并清理了复制出来的新数据。原始旧数据从未被修改，0 丢失 —— 你可以重试迁移。'}
+            ? '正在清理复制出来的数据…'
+            : rolledBack
+              ? '复制出来的数据已经清理。原来的旧数据没有改动，可以重试迁移。'
+              : '没能确认复制出来的数据是否清理干净。原来的旧数据没有改动，可以重试迁移。'}
         </p>
         <div className="ds-card ds-card-pad mt-6">
           <div className="flex items-center gap-2.5 text-[13px]">
@@ -956,7 +904,7 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
               size={16}
               style={{ color: rolledBack ? 'rgb(var(--c-ok))' : 'rgb(var(--ink-fg-2))' }}
             />
-            <span className="text-ink-fg">{rolling ? '回滚进行中' : '原始旧数据完好'}</span>
+            <span className="text-ink-fg">{rolling ? '正在清理' : '原来的旧数据没有改动'}</span>
             {rolledBack && <span className="pill pill-ok ml-auto">已清理副本</span>}
           </div>
         </div>
@@ -968,14 +916,12 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
         {stuck && (
           <div className="mt-4">
             <Banner kind="warn" icon="clock">
-              回滚状态未知（耗时偏长，可能仍在后台进行）。原始旧数据未受影响，可安全「返回」重新配置。
+              清理花的时间比较长，可能还在进行。原来的旧数据不受影响，可以点「返回」重新设置。
             </Banner>
           </div>
         )}
         <div className="mt-4">
-          <Banner kind="fail">
-            单向不可降级：复制出的新库已清理，原始旧数据保持迁移前状态，可用旧版本应用继续打开。
-          </Banner>
+          <Banner kind="info">旧数据保持迁移前的状态，可以继续用旧版 MailAgent 打开。</Banner>
         </div>
       </div>
       <div className="wiz-footer">

@@ -125,6 +125,7 @@ describe('StepBackend 单选卡片', () => {
           setComAck={() => {}}
           onNext={() => {}}
           onBack={() => {}}
+          eyebrow="第 3 步 · 后端选择"
         />
       )
     }

@@ -22,8 +22,7 @@ export {
   StepPlugins,
   StepSync,
   type StepPluginsProps,
-  type StepSyncProps,
-  type SyncState
+  type StepSyncProps
 } from './wizard/StepSyncAndPlugins'
 export {
   StepAiModel,

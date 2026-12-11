@@ -16,7 +16,9 @@ import {
   cloneElement,
   isValidElement,
   useId,
+  type ButtonHTMLAttributes,
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode
 } from 'react'
 
@@ -203,8 +205,8 @@ export function StepRail({
         })}
       </div>
       <div className="px-2.5 pt-3 mt-auto">
-        <div className="text-[11px] font-mono text-ink-fg-3 leading-relaxed">
-          ~/Library/Application&nbsp;Support/MailAgent
+        <div className="text-[12px] text-ink-fg-3 leading-relaxed">
+          数据保存在这台电脑上
         </div>
       </div>
     </div>
@@ -328,6 +330,34 @@ export function Toggle({
   )
 }
 
+/* ─── Radio cards ─────────────────────────────────────────────────────────── */
+/** 单选卡片的语义；Tab 只停在选中的那张上，方向键换选（见 moveRadio）。 */
+export function radioProps(
+  checked: boolean
+): Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'role' | 'aria-checked' | 'tabIndex'> {
+  return {
+    type: 'button',
+    role: 'radio',
+    'aria-checked': checked,
+    tabIndex: checked ? 0 : -1
+  }
+}
+
+/** radiogroup 的 onKeyDown：方向键选中相邻的一张，并把焦点移过去。 */
+export function moveRadio<T>(
+  e: KeyboardEvent<HTMLElement>,
+  options: readonly T[],
+  current: T,
+  select: (next: T) => void
+): void {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+  if (step === undefined) return
+  e.preventDefault()
+  const index = (options.indexOf(current) + step + options.length) % options.length
+  select(options[index])
+  e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
+}
+
 /* ─── Progress bar ────────────────────────────────────────────────────────── */
 export interface ProgressBarProps {
   value?: number
@@ -383,6 +413,9 @@ export interface WizFooterProps {
   nextLabel?: string
   backLabel?: string
   nextDisabled?: boolean
+  /** 还不能继续的原因，显示在主按钮左边。传了它时按钮仍能聚焦和点击，
+   *  由 onNext 自己判断能不能继续，并指出差在哪里。 */
+  blockedReason?: string
   nextIcon?: IconName | null
   busy?: boolean
   left?: ReactNode
@@ -397,11 +430,13 @@ export function WizFooter({
   nextLabel = '下一步',
   backLabel = '上一步',
   nextDisabled,
+  blockedReason,
   nextIcon = 'arrowRight',
   busy,
   left,
   secondary
 }: WizFooterProps): React.JSX.Element {
+  const reasonId = useId()
   return (
     <div className="wiz-footer">
       {onBack ? (
@@ -414,12 +449,21 @@ export function WizFooter({
       {left}
       <div className="ml-auto flex items-center gap-2.5">
         {secondary}
+        <div id={reasonId} aria-live="polite">
+          {blockedReason && (
+            <div className="fld-err" style={{ marginTop: 0 }}>
+              <Icon name="alert" size={13} style={{ flexShrink: 0 }} /> {blockedReason}
+            </div>
+          )}
+        </div>
         {onNext && (
           <button
             type="submit"
             className="btn-primary"
             onClick={onNext}
             disabled={nextDisabled || busy}
+            aria-disabled={blockedReason ? true : undefined}
+            aria-describedby={blockedReason ? reasonId : undefined}
           >
             {busy ? <Icon name="refresh" size={14} cls="spin" /> : null}
             {nextLabel}

@@ -124,7 +124,7 @@ describe('llmProviderTest — session 白名单', () => {
   it('refuses ids that were not saved in this onboarding session (no daemon call)', async () => {
     const res = await llmProviderTest({ id: 'default' })
     expect(res.ok).toBe(false)
-    expect(res.error).toContain('本次引导')
+    expect(res.error).toContain('这次引导')
     expect(mockDaemonRequest).not.toHaveBeenCalled()
   })
 

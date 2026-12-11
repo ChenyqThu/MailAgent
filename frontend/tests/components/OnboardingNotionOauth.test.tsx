@@ -9,9 +9,11 @@
 //   2. flag-off / 无 IPC 桥 → 向导原样（一个新控件都不加）。
 // 🔴 新断言均做过变异验证（临时改坏被测逻辑确认变红再还原，见任务执行记录）。
 
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
+import type { NotionOauthDoneInfo } from '@shared/hooks/useNotionOauthFlow'
 import type { NotionOauthStatusEvent } from '@shared/lib/notionOauthContract'
 
 vi.mock('../../src/electron/renderer/onboarding/ipc', () => ({
@@ -53,23 +55,30 @@ function pushStatus(event: NotionOauthStatusEvent): void {
   })
 }
 
-function renderStep(): void {
+function Harness({ shown = true }: { shown?: boolean }): React.JSX.Element | null {
+  const [notionOauth, setNotionOauth] = useState<NotionOauthDoneInfo | null>(null)
   const form: ConfigForm = { USER_EMAIL: 'me@company.com', MAIL_ACCOUNT_NAME: 'Exchange' }
-  render(
+  if (!shown) return null
+  return (
     <div className="ob">
       <StepConfig
         form={form}
         setForm={vi.fn()}
         backend="applescript"
+        notionOauth={notionOauth}
+        setNotionOauth={setNotionOauth}
         onNext={vi.fn()}
         onBack={vi.fn()}
         submitError={null}
         setCommitError={vi.fn()}
         onBusyChange={vi.fn()}
+        eyebrow="第 4 步 · 邮件同步配置"
       />
     </div>
   )
 }
+
+const renderStep = (): ReturnType<typeof render> => render(<Harness />)
 
 beforeEach(() => {
   flagMock.mockResolvedValue(true)
@@ -89,7 +98,7 @@ describe('Onboarding StepConfig — Notion 授权入口', () => {
     renderStep()
 
     expect(await screen.findByRole('button', { name: /连接 Notion/ })).toBeTruthy()
-    expect(screen.getByText('Notion Token')).toBeTruthy()
+    expect(screen.getByText('Notion 密钥')).toBeTruthy()
     expect(screen.getByText('邮件数据库 ID')).toBeTruthy()
   })
 
@@ -99,11 +108,11 @@ describe('Onboarding StepConfig — Notion 授权入口', () => {
 
     await waitFor(() => expect(flagMock).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: /连接 Notion/ })).toBeNull()
-    expect(screen.getByText('Notion Token')).toBeTruthy()
+    expect(screen.getByText('Notion 密钥')).toBeTruthy()
   })
 
   test('授权成功 → 收起手填三键 + 显示已连接横幅（不回填 token）', async () => {
-    renderStep()
+    const view = renderStep()
 
     const connectBtn = await screen.findByRole('button', { name: /连接 Notion/ })
     await act(async () => {
@@ -122,14 +131,19 @@ describe('Onboarding StepConfig — Notion 授权入口', () => {
     expect(screen.getByText(/已连接 Notion · Acme 空间/)).toBeTruthy()
     expect(screen.getByText(/已自动写入配置/)).toBeTruthy()
     // 手填三键收起 —— 且没有任何输入框被塞进 token/掩码
-    expect(screen.queryByText('Notion Token')).toBeNull()
+    expect(screen.queryByText('Notion 密钥')).toBeNull()
     expect(screen.queryByPlaceholderText('secret_xxxxxxxx…')).toBeNull()
+
+    // 离开这一步再回来，仍显示已连接
+    view.rerender(<Harness shown={false} />)
+    view.rerender(<Harness />)
+    expect(await screen.findByText(/已连接 Notion · Acme 空间/)).toBeTruthy()
 
     // 逃生口：仍可改回手填
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '改为手动填写 Token 与数据库 ID' }))
+      fireEvent.click(screen.getByRole('button', { name: '改为手动填写密钥与数据库 ID' }))
     })
-    expect(screen.getByText('Notion Token')).toBeTruthy()
+    expect(screen.getByText('Notion 密钥')).toBeTruthy()
     expect(screen.getByPlaceholderText('secret_xxxxxxxx…').getAttribute('value')).toBe('')
   })
 
@@ -142,7 +156,7 @@ describe('Onboarding StepConfig — Notion 授权入口', () => {
     })
     pushStatus({ attemptId: 'att-ob', phase: 'error', errorCode: 'port_unavailable' })
 
-    expect(screen.getByText(/9280 \/ 9281 端口都被占用/)).toBeTruthy()
-    expect(screen.getByText('Notion Token')).toBeTruthy()
+    expect(screen.getByText(/9280 和 9281 端口都被占用/)).toBeTruthy()
+    expect(screen.getByText('Notion 密钥')).toBeTruthy()
   })
 })

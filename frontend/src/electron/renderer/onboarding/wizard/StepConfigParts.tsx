@@ -25,7 +25,7 @@ import type {
 } from '@shared/lib/notionOauthContract'
 import { notionOauthAvailable } from '@shared/lib/notionOauthIpc'
 
-import { Banner, Field, Icon, Toggle } from '../components'
+import { Banner, Field, Icon, moveRadio, radioProps, Toggle } from '../components'
 import type { DetectDavmailResult } from '../ipc'
 import {
   DAVMAIL_DEFAULT_CALDAV_PORT,
@@ -35,6 +35,8 @@ import {
   DAVMAIL_EXTERNAL_DEFAULT_CALDAV_PORT,
   type ConfigForm
 } from './types'
+
+const AUTH_PRESETS: DavmailAuthPreset[] = ['official_oidc', 'outlook_sim']
 
 interface OidcOverrides {
   clientId: string
@@ -70,6 +72,7 @@ function isManagedProgressEvent(v: unknown): v is DavmailManagedProgressEvent {
 
 /* ─── DavMail-specific config fields（内置一键部署 vs 连接外部 DavMail + 首次 OAuth） ─── */
 export interface DavmailManagedUiState {
+  installed: boolean
   running: boolean
   configMatches: boolean
   authReady: boolean
@@ -159,11 +162,18 @@ export function DavmailFields({
 
   useEffect(() => {
     onManagedStateChange?.({
+      installed: Boolean(managedStatus?.installed),
       running: Boolean(managedStatus?.running),
       configMatches,
       authReady
     })
-  }, [authReady, configMatches, managedStatus?.running, onManagedStateChange])
+  }, [
+    authReady,
+    configMatches,
+    managedStatus?.installed,
+    managedStatus?.running,
+    onManagedStateChange
+  ])
 
   const syncManagedPorts = useCallback(
     (next: DavmailManagedStatus) => {
@@ -349,6 +359,9 @@ export function DavmailFields({
     }
   }
 
+  const managedErr = showErr('DAVMAIL_MANAGED_DEPLOY') ?? showErr('DAVMAIL_MANAGED_AUTH')
+  // 已部署、设置没改、只是没启动：该点的是「启动」，不是重新部署。
+  const onlyNeedsStart = Boolean(managedStatus?.installed && !managedStatus.running && configMatches)
   const host = davDetect?.host ?? DAVMAIL_DEFAULT_HOST
   const imapPort = davDetect?.imapPort ?? Number(DAVMAIL_DEFAULT_IMAP_PORT)
   const smtpPort = davDetect?.smtpPort ?? Number(DAVMAIL_DEFAULT_SMTP_PORT)
@@ -356,11 +369,16 @@ export function DavmailFields({
   return (
     <>
       <Field label="部署方式" icon="server">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div
+          role="radiogroup"
+          aria-label="部署方式"
+          onKeyDown={(e) => moveRadio(e, [true, false], managedMode, handleSwitchMode)}
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        >
           <button
-            type="button"
-            className={`opt-card ${managedMode ? 'on' : ''}`}
+            {...radioProps(managedMode)}
             onClick={() => handleSwitchMode(true)}
+            className={`opt-card ${managedMode ? 'on' : ''}`}
           >
             <div className="flex items-start gap-2.5">
               <span className="opt-radio mt-0.5" />
@@ -370,16 +388,16 @@ export function DavmailFields({
                   <span className="pill pill-ok">推荐</span>
                 </div>
                 <div className="text-[13px] text-ink-fg-2 mt-1 leading-snug">
-                  由 MailAgent 托管官方 DavMail 7.1.0，自动配置 O365Graph 并引导完成授权。
+                  由 MailAgent 安装和管理 DavMail 7.1.0，装好后按提示登录账号。
                 </div>
               </div>
             </div>
           </button>
 
           <button
-            type="button"
-            className={`opt-card ${!managedMode ? 'on' : ''}`}
+            {...radioProps(!managedMode)}
             onClick={() => handleSwitchMode(false)}
+            className={`opt-card ${!managedMode ? 'on' : ''}`}
           >
             <div className="flex items-start gap-2.5">
               <span className="opt-radio mt-0.5" />
@@ -388,7 +406,7 @@ export function DavmailFields({
                   <span className="text-[14px] font-semibold text-ink-fg">连接已有外部 DavMail</span>
                 </div>
                 <div className="text-[13px] text-ink-fg-2 mt-1 leading-snug">
-                  你已在本机或 PM2 单独启动 DavMail，手动配置端口与密钥。
+                  你已经自己运行了 DavMail，需要手动填写端口和密钥。
                 </div>
               </div>
             </div>
@@ -397,13 +415,14 @@ export function DavmailFields({
       </Field>
 
       <Field
-        label="邮箱账户 (EWS/Graph IMAP 登录名)"
+        label="用户邮箱"
         icon="mail"
         required
         error={showErr('USER_EMAIL')}
-        hint="DavMail 用它作为 IMAP/SMTP 登录名与 Microsoft 365 授权账号 (= USER_EMAIL)"
+        hint="登录 DavMail 和 Microsoft 365 都用这个地址"
       >
         <input
+          data-field="USER_EMAIL"
           className={`fld ${showErr('USER_EMAIL') ? 'err' : ''}`}
           placeholder="you@company.com"
           value={form.USER_EMAIL ?? ''}
@@ -416,7 +435,7 @@ export function DavmailFields({
         <div className="ds-card p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-[14px] font-semibold text-ink-fg">
-              内置 DavMail 7.1.0（O365Graph）一键部署与授权
+              部署 DavMail 并登录
             </div>
             <span className={`pill ${managedStatus?.running ? 'pill-ok' : 'pill-warn'}`}>
               {managedStatus?.running
@@ -429,30 +448,35 @@ export function DavmailFields({
 
           {/* Graph 接入方式选择 */}
           <div className="space-y-2">
-            <div className="text-[13px] font-medium text-ink-fg-1">Microsoft 365 Graph 接入模式</div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="text-[13px] font-medium text-ink-fg-1">Microsoft 365 接入方式</div>
+            <div
+              role="radiogroup"
+              aria-label="Microsoft 365 接入方式"
+              onKeyDown={(e) => moveRadio(e, AUTH_PRESETS, authPreset, setAuthPreset)}
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            >
               <button
-                type="button"
-                className={`opt-card ${authPreset === 'official_oidc' ? 'on' : ''}`}
+                {...radioProps(authPreset === 'official_oidc')}
                 onClick={() => setAuthPreset('official_oidc')}
+                className={`opt-card ${authPreset === 'official_oidc' ? 'on' : ''}`}
               >
                 <div className="flex items-start gap-2">
                   <span className="opt-radio mt-0.5" />
                   <div className="min-w-0">
                     <div className="text-[13.5px] font-medium text-ink-fg">
-                      官方 Microsoft 365 Graph（OIDC）
+                      官方 Microsoft 365 接入
                     </div>
                     <div className="text-[13px] text-ink-fg-2 mt-0.5 leading-snug">
-                      支持填公司自建 Entra ID 应用或使用 DavMail 官方默认 Graph OIDC 客户端。
+                      使用微软正式开放的接口。公司可能要求 IT 管理员先批准。
                     </div>
                   </div>
                 </div>
               </button>
 
               <button
-                type="button"
-                className={`opt-card ${authPreset === 'outlook_sim' ? 'on' : ''}`}
+                {...radioProps(authPreset === 'outlook_sim')}
                 onClick={() => setAuthPreset('outlook_sim')}
+                className={`opt-card ${authPreset === 'outlook_sim' ? 'on' : ''}`}
               >
                 <div className="flex items-start gap-2">
                   <span className="opt-radio mt-0.5" />
@@ -461,7 +485,7 @@ export function DavmailFields({
                       Outlook 桌面模拟（免 IT 审批）
                     </div>
                     <div className="text-[13px] text-ink-fg-2 mt-0.5 leading-snug">
-                      模拟桌面 Outlook 接入 Microsoft Graph，无需管理员审批，适合个人评估。
+                      不需要管理员批准，但可能不符合公司的 IT 规定，只适合个人试用。
                     </div>
                   </div>
                 </div>
@@ -528,13 +552,13 @@ export function DavmailFields({
           {managedStatus?.java?.found ? (
             <Banner kind="info" icon="check">
               Java 运行环境已就绪：{managedStatus.java.version ?? String(managedStatus.java.major ?? '')}
-              （{managedStatus.java.source === 'managed' ? '内置便携 JRE' : '本机系统 Java'}）
+              （{managedStatus.java.source === 'managed' ? 'MailAgent 下载的版本' : '这台电脑上已有的版本'}）
             </Banner>
           ) : (
             <Banner kind="warn" icon="alert">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-[13px] text-ink-fg-1 leading-snug">
-                  未检测到系统 Java 11+；开启右侧开关可在部署时自动下载便携版 Temurin JRE 21。
+                  这台电脑上没有 Java 11 或更高版本。打开右侧开关，部署时会自动下载一份给 DavMail 单独使用。
                 </div>
                 <Toggle
                   aria-label="自动下载便携版 Java"
@@ -548,6 +572,7 @@ export function DavmailFields({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
+              data-field={onlyNeedsStart ? undefined : 'DAVMAIL_MANAGED_DEPLOY'}
               className="btn-primary"
               disabled={busyAction !== null || !canInvokeElectronIpc()}
               onClick={() => void handleSetup()}
@@ -567,6 +592,7 @@ export function DavmailFields({
             {managedStatus?.installed && !managedStatus.running ? (
               <button
                 type="button"
+                data-field={onlyNeedsStart ? 'DAVMAIL_MANAGED_DEPLOY' : undefined}
                 className="btn-sec"
                 disabled={busyAction !== null}
                 onClick={() => void handleStartManaged()}
@@ -586,15 +612,15 @@ export function DavmailFields({
           {deployError ? <Banner kind="fail">{deployError}</Banner> : null}
 
           {managedStatus?.running ? (
-            <div className="pt-1 space-y-2.5">
+            <div data-field="DAVMAIL_MANAGED_AUTH" className="pt-1 space-y-2.5">
               {!configMatches ? (
                 <Banner kind="warn" icon="alert">
-                  O365 配置已修改，请先点击上方「重新配置并重启」应用后再完成授权。
+                  接入设置已修改。请先点上方「重新配置并重启」，再登录授权。
                 </Banner>
               ) : authReady && !reauthOpen ? (
                 <Banner kind="info" icon="check">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                    <span>已完成 Microsoft 365 授权，可点击下方「开始同步」继续。</span>
+                    <span>已完成 Microsoft 365 授权，可以点下方「开始同步」继续。</span>
                     <button
                       type="button"
                       className="help-link"
@@ -624,31 +650,37 @@ export function DavmailFields({
             </div>
           ) : (
             <div className="text-[13px] text-ink-fg-2">
-              点击上方「一键部署并启动 DavMail」后，将在此处引导完成首次 Microsoft 365 OAuth 授权。
+              DavMail 启动后，会在这里提示你登录 Microsoft 365。
+            </div>
+          )}
+          {managedErr && (
+            <div className="fld-err" role="alert">
+              <Icon name="alert" size={13} style={{ flexShrink: 0 }} /> {managedErr}
             </div>
           )}
         </div>
       ) : (
         <>
-          {/* davmail 外部桥探测状态 */}
+          {/* 外部 DavMail 探测状态 */}
           {davDetect === null ? (
             <div className="fld flex items-center gap-2 text-ink-fg-2">
-              <Icon name="refresh" size={14} cls="spin" /> 正在检测外部 davmail 桥…
+              <Icon name="refresh" size={14} cls="spin" /> 正在检测外部 DavMail…
             </div>
           ) : davDetect.imapReachable && davDetect.smtpReachable ? (
             <Banner kind="info" icon="check">
-              已检测到外部 davmail 桥 (IMAP {host}:{imapPort} · SMTP :{smtpPort})。
+              已检测到外部 DavMail（地址 {host}，收信端口 {imapPort}，发信端口 {smtpPort}）。
             </Banner>
           ) : (
             <Banner kind="warn" icon="alert">
               <div className="font-semibold text-[13px] mb-0.5">
                 {davDetect.imapReachable || davDetect.smtpReachable
-                  ? '外部 davmail 桥端口未全部就绪'
-                  : '未检测到外部 davmail 桥'}
+                  ? '外部 DavMail 只有部分端口能连上'
+                  : '没有检测到外部 DavMail'}
               </div>
               <div className="text-[13px] text-ink-fg-1">
-                IMAP {host}:{imapPort} {davDetect.imapReachable ? '✓ 可达' : '✗ 不通'} · SMTP :
-                {smtpPort} {davDetect.smtpReachable ? '✓ 可达' : '✗ 不通'}。如需免手动配置，可切换上方「内置一键部署」。
+                地址 {host}：收信端口 {imapPort} {davDetect.imapReachable ? '能连上' : '连不上'}
+                ，发信端口 {smtpPort} {davDetect.smtpReachable ? '能连上' : '连不上'}
+                。请确认 DavMail 已经启动；不想手动配置，可以在上方改选「内置一键部署」。
               </div>
             </Banner>
           )}
@@ -656,13 +688,13 @@ export function DavmailFields({
           <Field label="认证方式" icon="key">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[14px] text-ink-fg">使用 PoC 默认密钥</div>
+                <div className="text-[14px] text-ink-fg">使用内置共享密钥</div>
                 <div className="text-[13px] text-ink-fg-2 mt-0.5">
-                  开启则用内置共享密钥 (DAVMAIL_POC_MODE=true)；关闭需手填 cipher key。
+                  外部 DavMail 用的是 MailAgent 内置的共享密钥时保持开启；如果你给它配置了自己的加密密钥，请关闭，并在下方填入同一个密钥。
                 </div>
               </div>
               <Toggle
-                aria-label="使用 PoC 默认密钥"
+                aria-label="使用内置共享密钥"
                 on={pocMode}
                 onChange={(v) => set('DAVMAIL_POC_MODE', v)}
               />
@@ -671,15 +703,16 @@ export function DavmailFields({
 
           {!pocMode && (
             <Field
-              label="Cipher Key (DAVMAIL_POC_CIPHER_KEY)"
+              label="加密密钥"
               icon="lock"
               required
               error={showErr('DAVMAIL_POC_CIPHER_KEY')}
-              hint="DavMail OAuth cipher 密钥 (写入 .env，镜像到钥匙串)"
+              hint="和外部 DavMail 里配置的加密密钥保持一致，只保存在这台电脑上"
             >
               <input
+                data-field="DAVMAIL_POC_CIPHER_KEY"
                 className={`fld mono ${showErr('DAVMAIL_POC_CIPHER_KEY') ? 'err' : ''}`}
-                placeholder="cipher key…"
+                placeholder="填入加密密钥"
                 value={form.DAVMAIL_POC_CIPHER_KEY ?? ''}
                 onChange={(e) => set('DAVMAIL_POC_CIPHER_KEY', e.target.value)}
                 onBlur={() => blur('DAVMAIL_POC_CIPHER_KEY')}
@@ -697,11 +730,11 @@ export function DavmailFields({
               onClick={() => setAdvOpen(!advOpen)}
             >
               <Icon name={advOpen ? 'x' : 'settings'} size={13} />{' '}
-              {advOpen ? '收起高级连接设置' : '高级连接设置 (host / port)'}
+              {advOpen ? '收起高级连接设置' : '高级连接设置（地址和端口）'}
             </button>
             {advOpen && (
               <div className="flex flex-col gap-3 mt-3 step-enter">
-                <Field label="DavMail Host" icon="server">
+                <Field label="DavMail 地址" icon="server">
                   <input
                     className="fld mono"
                     placeholder={DAVMAIL_DEFAULT_HOST}
@@ -710,7 +743,7 @@ export function DavmailFields({
                   />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="IMAP Port" icon="server">
+                  <Field label="收信端口（IMAP）" icon="server">
                     <input
                       className="fld mono"
                       placeholder={DAVMAIL_DEFAULT_IMAP_PORT}
@@ -718,7 +751,7 @@ export function DavmailFields({
                       onChange={(e) => set('DAVMAIL_IMAP_PORT', e.target.value)}
                     />
                   </Field>
-                  <Field label="SMTP Port" icon="server">
+                  <Field label="发信端口（SMTP）" icon="server">
                     <input
                       className="fld mono"
                       placeholder={DAVMAIL_DEFAULT_SMTP_PORT}
@@ -727,7 +760,7 @@ export function DavmailFields({
                     />
                   </Field>
                 </div>
-                <Field label="CalDAV Port" icon="calendar">
+                <Field label="日历端口（CalDAV）" icon="calendar">
                   <input
                     className="fld mono"
                     placeholder={DAVMAIL_EXTERNAL_DEFAULT_CALDAV_PORT}
@@ -755,7 +788,7 @@ export function DavmailFields({
 
 const NOTION_OAUTH_PHASE_TEXT: Record<NotionOauthPhase, string> = {
   waiting_callback: '已在浏览器打开 Notion 授权页，请在那里完成授权。',
-  exchanging: '正在换取访问令牌…',
+  exchanging: '正在完成授权…',
   discovering: '正在识别邮件库与日历库…',
   need_selection: '请在下面各选一个数据库。',
   writing: '正在写入配置…',
@@ -772,7 +805,7 @@ function notionOauthErrorText(code: NotionOauthErrorCode | null): string {
     case 'timeout':
       return '5 分钟内没有完成授权，本次已取消。'
     case 'port_unavailable':
-      return '本机 9280 / 9281 端口都被占用，收不到 Notion 的回调。关掉占用这两个端口的程序后重试。'
+      return '这台电脑的 9280 和 9281 端口都被占用，收不到 Notion 的授权结果。关掉占用这两个端口的程序后重试。'
     case 'discovery_failed':
     case 'no_databases_found':
       return '没能在已授权的内容里找到数据库。重新授权时请选择复制模板，或勾选包含邮件库、日历库的页面。'
@@ -783,7 +816,7 @@ function notionOauthErrorText(code: NotionOauthErrorCode | null): string {
     case 'env_write_failed':
       return '配置写入失败，原有配置未改动。'
     default:
-      return '授权失败，原有配置未改动 —— 可以重试，或在下面手动填写。'
+      return '授权失败，原有配置未改动。可以重试，或在下面手动填写。'
   }
 }
 
@@ -845,7 +878,7 @@ export function NotionAuthBlock({
         </div>
         <div className="text-[12.5px] text-ink-fg-1">
           邮件库「{connected.emailDbTitle || '未命名'}」、日历库「
-          {connected.calendarDbTitle || '未命名'}」已自动写入配置，无需手填。
+          {connected.calendarDbTitle || '未命名'}」已自动写入配置，不用再手动填写。
         </div>
       </Banner>
     )
@@ -855,7 +888,7 @@ export function NotionAuthBlock({
     <Field
       label="连接 Notion（推荐）"
       icon="plug"
-      hint="点一下在浏览器完成授权，可顺带复制官方模板；Token 与两个数据库 ID 会自动写入，不用手填。也可以跳过，用下面的字段手动填写。"
+      hint="在浏览器里完成授权，可以顺便复制官方模板。密钥和两个数据库 ID 会自动填好。也可以跳过，在下面手动填写。"
     >
       <div className="flex flex-col gap-2.5">
         <div>

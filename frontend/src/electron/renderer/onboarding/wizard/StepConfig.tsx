@@ -9,7 +9,7 @@ import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { Banner, ChipSelect, Field, Icon, WizFooter } from '../components'
 import * as ipc from '../ipc'
 import type { BackendKind, DetectDavmailResult } from '../ipc'
-import { DavmailFields, NotionAuthBlock } from './StepConfigParts'
+import { DavmailFields, NotionAuthBlock, type DavmailManagedUiState } from './StepConfigParts'
 import {
   buildCompleteConfig,
   DAVMAIL_DEFAULT_CALDAV_PORT,
@@ -23,6 +23,14 @@ import {
 /* ─── Step 3 · Mail sync config (real account detect + client validation) ──── */
 const HEX32 = /^[0-9a-f]{32}$/i
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** 主按钮旁边说明还差哪几项时用的短名。 */
+const MISSING_LABEL: Record<string, string> = {
+  USER_EMAIL: '用户邮箱',
+  MAIL_ACCOUNT_NAME: 'Mail.app 账户名',
+  DAVMAIL_MANAGED_DEPLOY: '部署并启动内置 DavMail',
+  DAVMAIL_MANAGED_AUTH: '登录 Microsoft 365',
+  DAVMAIL_POC_CIPHER_KEY: '加密密钥'
+}
 const DEFAULT_MAILBOXES = ['收件箱', '发件箱', '已发送', '归档', '重要']
 
 export interface StepConfigProps {
@@ -30,25 +38,33 @@ export interface StepConfigProps {
   setForm: React.Dispatch<React.SetStateAction<ConfigForm>>
   /** backend selection — needed to build the cfg commitConfig writes here. */
   backend: BackendKind
-  /** advance to StepSync after a successful commitConfig (backend now started). */
-  onNext: () => void
+  /** Notion 授权结果，放在向导根上：离开这一步再回来不用重新授权。 */
+  notionOauth: NotionOauthDoneInfo | null
+  setNotionOauth: (info: NotionOauthDoneInfo) => void
+  /** advance to StepSync after a successful commitConfig (backend now started).
+   *  notionConnected 以写完后的配置为准，手填、授权和原来就有的都算。 */
+  onNext: (notionConnected: boolean) => void
   onBack: () => void
   submitError: SubmitError | null
   /** lifted so OnboardingRoot/StepSync知道后端已起 (commitConfig 成功)。 */
   setCommitError: (e: SubmitError | null) => void
   /** 配置提交的开始和结束，提交期间步骤条不能点。 */
   onBusyChange: (busy: boolean) => void
+  eyebrow: string
 }
 
 export function StepConfig({
   form,
   setForm,
   backend,
+  notionOauth,
+  setNotionOauth,
   onNext,
   onBack,
   submitError,
   setCommitError,
-  onBusyChange
+  onBusyChange,
+  eyebrow
 }: StepConfigProps): React.JSX.Element {
   const isDavmail = backend === 'davmail'
   const isOutlookCom = backend === 'outlook_com'
@@ -60,29 +76,28 @@ export function StepConfig({
   const [busy, setBusy] = useState(false)
   useEffect(() => onBusyChange(busy), [busy, onBusyChange])
   // task 08-20 Notion OAuth: 授权成功后 main 已把 token / 两库 ID 写进 .env,
-  // 这里只留展示信息 (token 不过 renderer)。非 null → 收起手填三件套。
-  const [notionOauth, setNotionOauth] = useState<NotionOauthDoneInfo | null>(null)
-  // 已授权后仍想手填 (改指其它库) 的逃生口。
+  // notionOauth 只是展示信息 (token 不过 renderer)。非 null → 收起手填三件套;
+  // 这里是已授权后仍想手填 (改指其它库) 的逃生口。
   const [notionManualOpen, setNotionManualOpen] = useState(false)
   // davmail 桥探测状态: null = 检测中 (含 hang 兜底降级), 否则结果对象。
   const [davDetect, setDavDetect] = useState<DetectDavmailResult | null>(null)
-  const [davManagedState, setDavManagedState] = useState({
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [davManagedState, setDavManagedState] = useState<DavmailManagedUiState>({
+    installed: false,
     running: false,
     configMatches: false,
     authReady: false
   })
-  const handleDavManagedStateChange = useCallback(
-    (next: { running: boolean; configMatches: boolean; authReady: boolean }) => {
-      setDavManagedState((prev) =>
-        prev.running === next.running &&
-        prev.configMatches === next.configMatches &&
-        prev.authReady === next.authReady
-          ? prev
-          : next
-      )
-    },
-    []
-  )
+  const handleDavManagedStateChange = useCallback((next: DavmailManagedUiState) => {
+    setDavManagedState((prev) =>
+      prev.installed === next.installed &&
+      prev.running === next.running &&
+      prev.configMatches === next.configMatches &&
+      prev.authReady === next.authReady
+        ? prev
+        : next
+    )
+  }, [])
   // commitConfig 提交超时逃生 (BLOCKER 2 模式): arm 在调用前 + attemptId 标记本次
   // 提交, 迟到结果按 attemptId 丢弃, 超时 setBusy(false) + 错误提示恢复按钮可点。
   const [slow, setSlow] = useState(false)
@@ -261,14 +276,14 @@ export function StepConfig({
         if (!res?.ok) {
           setCommitError({
             title: '启动失败',
-            message: res?.error?.message ?? '配置写入或后端启动失败，请重试。'
+            message: res?.error?.message ?? '没能保存设置或启动后台服务，请重试。'
           })
           setBusy(false)
           return
         }
         // 后端已起 (ready 可能 false = 大库慢启动, StepSync 会继续轮询)。进 Sync。
         setBusy(false)
-        onNext()
+        onNext(res.notionEnabled === true)
       })
       .catch((err: unknown) => {
         if (!alive.current || id !== attemptId.current) return
@@ -277,7 +292,7 @@ export function StepConfig({
           submitTimer.current = null
         }
         setCommitError({
-          title: '提交出错',
+          title: '没能开始同步',
           message: errorMessage(err)
         })
         setBusy(false)
@@ -287,7 +302,7 @@ export function StepConfig({
   // davmail PoC 模式默认开 (form 字段 undefined 视为 true)。
   const pocMode = form.DAVMAIL_POC_MODE !== false
   const errs: Record<string, string> = {}
-  if (!form.USER_EMAIL) errs.USER_EMAIL = '必填项'
+  if (!form.USER_EMAIL) errs.USER_EMAIL = '请填写用户邮箱'
   else if (!EMAIL_RE.test(form.USER_EMAIL)) errs.USER_EMAIL = '邮箱格式不正确'
   // 07-12 P3b: NOTION_TOKEN / EMAIL_DATABASE_ID 改可选 —— 空 = 仅本地模式
   // (Notion 镜像/周报/日历同步停用), 不再阻断「开始同步」。commitConfig 的
@@ -295,13 +310,19 @@ export function StepConfig({
   if (isDavmail) {
     if (form.DAVMAIL_MANAGED === true) {
       if (!davManagedState.running || !davManagedState.configMatches) {
-        errs.DAVMAIL_MANAGED_DEPLOY = '请先一键部署并启动内置 DavMail'
-      } else if (!davManagedState.authReady) {
-        errs.DAVMAIL_MANAGED_AUTH = '请先完成当前邮箱与配置对应的 Microsoft 365 授权'
+        errs.DAVMAIL_MANAGED_DEPLOY = !davManagedState.installed
+          ? '还差一步：点上方「一键部署并启动 DavMail」，启动后再按提示登录 Microsoft 365。'
+          : davManagedState.configMatches
+            ? '还差一步：点上方「启动内置 DavMail」。'
+            : '还差一步：接入设置有改动，点上方「重新配置并重启」后才会生效。'
+      }
+      if (!davManagedState.authReady) {
+        errs.DAVMAIL_MANAGED_AUTH =
+          '还差一步：在上方打开登录页，登录 Microsoft 365，再把回调地址贴回来。'
       }
     } else if (!pocMode && !(form.DAVMAIL_POC_CIPHER_KEY ?? '').trim()) {
       // 外部 davmail：PoC 默认密钥 或 非空 cipher。
-      errs.DAVMAIL_POC_CIPHER_KEY = '请填写密钥或改用 PoC 默认密钥'
+      errs.DAVMAIL_POC_CIPHER_KEY = '请填写加密密钥，或打开「使用内置共享密钥」'
     }
   } else if (isOutlookCom) {
     // outlook_com 只要 USER_EMAIL —— 账户/认证都在本机 Outlook 里, 无账户名/密钥概念。
@@ -311,30 +332,40 @@ export function StepConfig({
 
   const warns: Record<string, string> = {}
   if (form.NOTION_TOKEN && !/^(secret_|ntn_)/.test(form.NOTION_TOKEN))
-    warns.NOTION_TOKEN = 'Token 通常以 secret_ 或 ntn_ 开头，请确认'
+    warns.NOTION_TOKEN = 'Notion 密钥通常以 secret_ 或 ntn_ 开头，请确认'
   if (form.EMAIL_DATABASE_ID && !HEX32.test(form.EMAIL_DATABASE_ID.replace(/-/g, '')))
-    warns.EMAIL_DATABASE_ID = '数据库 ID 通常为 32 位十六进制'
+    warns.EMAIL_DATABASE_ID = '数据库 ID 通常是 32 位字母和数字'
   if (form.CALENDAR_DATABASE_ID && !HEX32.test(form.CALENDAR_DATABASE_ID.replace(/-/g, '')))
-    warns.CALENDAR_DATABASE_ID = '日历 DB ID 通常为 32 位十六进制'
+    warns.CALENDAR_DATABASE_ID = '日历数据库 ID 通常是 32 位字母和数字'
   // Notion 两键成对才生效 (后端 notion_enabled = 双非空); 只填一个 → 非阻断提醒。
   if (form.NOTION_TOKEN && !form.EMAIL_DATABASE_ID && !warns.EMAIL_DATABASE_ID)
-    warns.EMAIL_DATABASE_ID = '已填 Token 未填库 ID —— 两者都填才会启用 Notion 同步'
+    warns.EMAIL_DATABASE_ID = '填了密钥，还没填数据库 ID。两项都填才会同步到 Notion'
   if (!form.NOTION_TOKEN && form.EMAIL_DATABASE_ID && !warns.NOTION_TOKEN)
-    warns.NOTION_TOKEN = '已填库 ID 未填 Token —— 两者都填才会启用 Notion 同步'
+    warns.NOTION_TOKEN = '填了数据库 ID，还没填密钥。两项都填才会同步到 Notion'
 
   const valid = Object.keys(errs).length === 0
   const showErr = (k: string): string | undefined => (touched[k] ? errs[k] : undefined)
+  const missing = Object.keys(errs).map((k) => MISSING_LABEL[k])
+  const blockedReason = valid ? undefined : `还差 ${missing.length} 项：${missing.join('、')}`
+  /** 焦点移到最靠上的那个还没完成的地方。 */
+  const focusFirstMissing = (): void => {
+    const control = 'button:not(:disabled), input, select, textarea'
+    for (const el of bodyRef.current?.querySelectorAll<HTMLElement>('[data-field]') ?? []) {
+      if (!errs[el.dataset.field ?? '']) continue
+      const target = el.matches(control) ? el : el.querySelector<HTMLElement>(control)
+      if (target) return target.focus()
+    }
+  }
   const accountsEmpty = accounts !== null && accounts.length === 0
 
   return (
     <>
-      <div className="wiz-body scrollbar-thin step-enter">
-        <div className="eyebrow">Step 3 — 邮件同步配置</div>
+      <div ref={bodyRef} className="wiz-body scrollbar-thin step-enter">
+        <div className="eyebrow">{eyebrow}</div>
         <h1 className="wiz-h1">连接 Notion 与邮箱</h1>
         <p className="wiz-lede">
-          填写后写入 DATA_ROOT/.env（行级原子写，不破坏注释）。Token 会镜像到系统钥匙串。 Notion
-          为可选 —— 留空则以仅本地模式运行（Notion 镜像 / 项目周报 / 日历同步停用，
-          稍后可在设置里补）。
+          这些设置只保存在这台电脑上。Notion 可以不填：不填时邮件只保存在本机，邮件和会议不会同步到
+          Notion，也没有项目周报，之后可以在「设置 → 账户与同步」里补上。
         </p>
 
         {submitError && (
@@ -350,7 +381,7 @@ export function StepConfig({
             <Banner kind="warn" icon="clock">
               <div className="font-semibold text-[13px] mb-0.5">启动较慢</div>
               <div className="text-[12.5px] text-ink-fg-1">
-                配置可能已写入，后端正在后台启动（大库会更久）。可点「开始同步」重试，或稍候再试。
+                设置可能已经保存，后台服务还在启动，邮件多时会更久。可以等一会儿再点「重试」。
               </div>
             </Banner>
           </div>
@@ -370,13 +401,14 @@ export function StepConfig({
           ) : isOutlookCom ? (
             /* outlook_com: 账户在本机 Outlook 里, 只收 USER_EMAIL。 */
             <Field
-              label="用户邮箱 (USER_EMAIL)"
+              label="用户邮箱"
               icon="mail"
               required
               error={showErr('USER_EMAIL')}
               hint="本机 Outlook 中已登录的邮箱地址"
             >
               <input
+                data-field="USER_EMAIL"
                 className={`fld ${showErr('USER_EMAIL') ? 'err' : ''}`}
                 placeholder="you@company.com"
                 value={form.USER_EMAIL ?? ''}
@@ -396,7 +428,7 @@ export function StepConfig({
                     ? '正在检测 Mail.app 账户…'
                     : accountsEmpty
                       ? '未检测到账户，请手动填写 Mail.app 里的账户名'
-                      : '来自 mailagent debug mail-structure'
+                      : '从 Mail.app 里读到的账户'
                 }
               >
                 {accounts === null ? (
@@ -405,6 +437,7 @@ export function StepConfig({
                   </div>
                 ) : accountsEmpty ? (
                   <input
+                    data-field="MAIL_ACCOUNT_NAME"
                     className={`fld ${showErr('MAIL_ACCOUNT_NAME') ? 'err' : ''}`}
                     placeholder="例如 Exchange / iCloud"
                     value={form.MAIL_ACCOUNT_NAME ?? ''}
@@ -415,6 +448,7 @@ export function StepConfig({
                   <div className="selwrap">
                     <select
                       aria-label="Mail.app 账户名"
+                      data-field="MAIL_ACCOUNT_NAME"
                       className={`fld ${showErr('MAIL_ACCOUNT_NAME') ? 'err' : ''}`}
                       value={form.MAIL_ACCOUNT_NAME ?? ''}
                       onChange={(e) => {
@@ -436,13 +470,9 @@ export function StepConfig({
                 )}
               </Field>
 
-              <Field
-                label="用户邮箱 (USER_EMAIL)"
-                icon="mail"
-                required
-                error={showErr('USER_EMAIL')}
-              >
+              <Field label="用户邮箱" icon="mail" required error={showErr('USER_EMAIL')}>
                 <input
+                  data-field="USER_EMAIL"
                   className={`fld ${showErr('USER_EMAIL') ? 'err' : ''}`}
                   placeholder="you@company.com"
                   value={form.USER_EMAIL ?? ''}
@@ -475,19 +505,19 @@ export function StepConfig({
               className="help-link self-start"
               onClick={() => setNotionManualOpen(true)}
             >
-              改为手动填写 Token 与数据库 ID
+              改为手动填写密钥与数据库 ID
             </button>
           ) : (
             <>
               <Field
-                label="Notion Token"
+                label="Notion 密钥"
                 icon="key"
                 error={showErr('NOTION_TOKEN')}
                 warn={warns.NOTION_TOKEN}
                 hint={
                   <span>
-                    选填 · 跳过则仅本地模式。在 Notion → Settings → Connections 创建
-                    Integration，粘贴 secret。
+                    选填。不填时邮件只保存在本机。在 Notion 的「Settings → Connections」里创建一个
+                    Integration，把它的密钥粘贴到这里。
                     <span className="help-link">如何创建？</span>
                   </span>
                 }
@@ -508,7 +538,7 @@ export function StepConfig({
                 icon="database"
                 error={showErr('EMAIL_DATABASE_ID')}
                 warn={warns.EMAIL_DATABASE_ID}
-                hint="选填 · 打开你的邮件数据库 → 复制 URL 里的 32 位 ID"
+                hint="选填。打开你的邮件数据库，复制网址里的 32 位 ID"
               >
                 <input
                   className={`fld mono ${showErr('EMAIL_DATABASE_ID') ? 'err' : ''}`}
@@ -524,7 +554,7 @@ export function StepConfig({
                   label="日历数据库 ID"
                   icon="calendar"
                   warn={warns.CALENDAR_DATABASE_ID}
-                  hint="选填 · 如需同步会议到日历再填，可稍后在设置补"
+                  hint="选填。要把会议同步到 Notion 时再填，之后也能在设置里补上"
                 >
                   <input
                     className="fld mono"
@@ -553,9 +583,11 @@ export function StepConfig({
           // "开始同步" 现在提交核心配置 + 起后端 (commitConfig), 成功才进 StepSync。
           // 这样 StepSync 才能轮询到真实后端进度 (旧实现把提交放最后 StepDone,
           // Sync 时后端没起 → 进度永远 exists=false → 首次同步永不完成)。
-          if (valid && !busy) commit()
+          if (busy) return
+          if (valid) commit()
+          else focusFirstMissing()
         }}
-        nextDisabled={!valid}
+        blockedReason={busy ? undefined : blockedReason}
         nextLabel={busy ? '正在启动…' : slow || submitError ? '重试' : '开始同步'}
         nextIcon="arrowRight"
         busy={busy}

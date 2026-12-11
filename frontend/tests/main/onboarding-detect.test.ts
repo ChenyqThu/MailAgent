@@ -4,7 +4,7 @@ import { join } from 'path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { detectUserState } from '../../src/electron/main/onboarding/detect'
+import { detectUserState, detectUserStatus } from '../../src/electron/main/onboarding/detect'
 
 describe('detectUserState', () => {
   let dir: string
@@ -50,5 +50,16 @@ describe('detectUserState', () => {
   it('ignores comments and blank lines, treats quoted-empty as empty', () => {
     writeFileSync(envPath, 'USER_EMAIL=""\nNOTION_TOKEN=ntn_x\n')
     expect(detectUserState({ envPath })).toBe('config-incomplete')
+  })
+
+  it('detectUserStatus lists the missing keys only for an existing but incomplete .env', () => {
+    expect(detectUserStatus({ envPath })).toEqual({ state: 'new', missing: [] })
+    writeFileSync(envPath, 'NOTION_TOKEN=ntn_x\n')
+    expect(detectUserStatus({ envPath })).toEqual({
+      state: 'config-incomplete',
+      missing: ['USER_EMAIL']
+    })
+    writeFileSync(envPath, 'USER_EMAIL=a@b.com\n')
+    expect(detectUserStatus({ envPath })).toEqual({ state: 'configured', missing: [] })
   })
 })

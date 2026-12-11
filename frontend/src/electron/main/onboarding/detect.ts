@@ -40,16 +40,24 @@ function activeEnvKeys(text: string): Set<string> {
  * 检测用户状态。opts.envPath 可注入便于单测。
  */
 export function detectUserState(opts: { envPath?: string } = {}): UserState {
+  return detectUserStatus(opts).state
+}
+
+/** 同上，另外给出已有 .env 里还缺哪些必填键（只有 'config-incomplete' 时非空）。 */
+export function detectUserStatus(opts: { envPath?: string } = {}): {
+  state: UserState
+  missing: string[]
+} {
   const envPath = opts.envPath ?? resolveEnvPath()
-  if (!existsSync(envPath)) return 'new'
+  if (!existsSync(envPath)) return { state: 'new', missing: [] }
   let text = ''
   try {
     text = readFileSync(envPath, 'utf8')
   } catch {
     // .env 存在但读不了 (权限) → 当全新处理, 让向导重写。
-    return 'new'
+    return { state: 'new', missing: [] }
   }
   const present = activeEnvKeys(text)
   const missing = ONBOARDING_REQUIRED_KEYS.filter((k) => !present.has(k))
-  return missing.length > 0 ? 'config-incomplete' : 'configured'
+  return { state: missing.length > 0 ? 'config-incomplete' : 'configured', missing }
 }
