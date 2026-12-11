@@ -5,6 +5,8 @@
 // 指向 /connectors 的深链后，这些语义（web 判定 / 外链姿势 / 徽标配色 / 三档词表 / 一次性
 // 提示的 localStorage 标记）全部由配置台接手，单源在此。
 
+import type { TFunction } from 'i18next'
+
 import type {
   ConnectorApi,
   ConnectorCatalogEntry,
@@ -16,9 +18,16 @@ import type {
   OpenSystemPermissionResult,
   RequestSystemPermissionResult,
   SystemPermissionKind,
-  SystemPermissionsStatus
+  SystemPermissionsStatus,
+  ToolApprovalPrefRow,
+  ToolApprovalPrefsPayload,
+  ToolApprovalTierValue
 } from '@shared/api/types'
 import { canInvokeElectronIpc, invokeIpc, openExternalUrl } from '@shared/ipc/client'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { redactSecrets } from '@shared/lib/redactSecrets'
+import { toastFailure } from '@shared/lib/toastFailure'
+import type { ToastAction } from '@shared/state/toast'
 import { SYSTEM_PERMISSIONS_IPC } from '@shared/systemPermissionsIpcContract'
 
 /** 授权回调轮询节拍。服务端 `callback_timeout_seconds`（默认 300s）是上限，到点即放弃。 */
@@ -48,6 +57,74 @@ export function isWebBuild(): boolean {
  *  web 退 window.open。 */
 export function openExternal(url: string): void {
   openExternalUrl(url)
+}
+
+// ── 失败说明 ────────────────────────────────────────────────────────────────
+
+/** 当前桌面端（或网页版）没有这个能力。`what` 只进「复制详情」。 */
+export function unsupportedRuntime(what: string): Error {
+  return Object.assign(new Error(`${what} unavailable`), { code: 'E_UNSUPPORTED_RUNTIME' })
+}
+
+const ERROR_KEYS: Readonly<Record<string, string>> = {
+  E_UNSUPPORTED_RUNTIME: 'unsupported',
+  E_PLATFORM_UNSUPPORTED: 'platform',
+  E_RUNTIME_NOT_INSTALLED: 'notInstalled',
+  E_CONNECTOR_DISABLED: 'disabled',
+  E_CONNECTOR_NOT_CONNECTED: 'reauth',
+  E_CONNECTOR_OAUTH: 'reauth',
+  E_CONNECTOR_BUSY: 'busy',
+  E_CONNECTOR_TIMEOUT: 'timeout',
+  E_CONNECTOR_NETWORK: 'unreachable',
+  E_COMPOSIO_NETWORK: 'unreachable',
+  E_CONNECTOR_PROTOCOL: 'badResponse',
+  E_COMPOSIO_PROTOCOL: 'badResponse',
+  E_COMPOSIO_HTTP: 'badResponse',
+  E_COMPOSIO_NO_KEY: 'composioNoKey',
+  E_COMPOSIO_AUTH: 'composioKeyRejected',
+  E_CHROME_NOT_FOUND: 'chromeNotFound',
+  E_CHROME_COOKIES_NOT_FOUND: 'chromeNoCookies',
+  E_CHROME_PERMISSION_DENIED: 'chromePermission',
+  E_KEYCHAIN_DENIED: 'keychainDenied',
+  E_CONFLICT: 'idTaken'
+}
+
+/** 连接器自己的失败原因；不认识的返回 undefined，用 describeError 的通用说法。 */
+export function connectorErrorText(err: unknown, t: TFunction): string | undefined {
+  const key = ERROR_KEYS[asWriteError(err).code ?? '']
+  return key === undefined ? undefined : t(`settings.connectors.errors.${key}`)
+}
+
+/** 后端存下的 `last_error` 说的是什么。原文是「异常类名: 英文报错」，只放进「复制详情」。 */
+export function lastErrorText(raw: string, t: TFunction): string {
+  const key = /^Connector authorization expired/.test(raw)
+    ? 'reauth'
+    : /timed? ?out|timeout/i.test(raw)
+      ? 'timeout'
+      : /ConnectError|NetworkError|connection (?:refused|reset|failed)|getaddrinfo/i.test(raw)
+        ? 'unreachable'
+        : 'unknown'
+  return t(`settings.connectors.errors.${key}`)
+}
+
+/** 连接器操作失败的提示。`title` 写哪个动作失败。 */
+export function toastConnectorFailure(
+  title: string,
+  err: unknown,
+  t: TFunction,
+  action?: ToastAction
+): void {
+  toastFailure({ title, error: err, t, detail: connectorErrorText(err, t), action })
+}
+
+/** 去掉报错原文里这次提交的密钥。自定义请求头、环境变量的值没有固定形状，要按原文去。 */
+export function withoutSecrets(err: unknown, known: readonly string[]): unknown {
+  if (!(err instanceof Error)) return redactSecrets(String(err), known)
+  const { hint } = err as Error & { hint?: unknown }
+  return Object.assign(new Error(redactSecrets(err.message, known)), {
+    ...err,
+    ...(typeof hint === 'string' ? { hint: redactSecrets(hint, known) } : {})
+  })
 }
 
 /** sync 统计的收窄读取。`ConnectorSyncResult` 的统计键**有意**是 `unknown`（服务端可以加
@@ -133,7 +210,7 @@ export async function fetchSystemPermissions(
     const res = await connectorApi.systemPermissions()
     return { ...res, source: res.source ?? 'backend' }
   }
-  throw new Error('System permissions probe unavailable')
+  throw unsupportedRuntime('system permissions probe')
 }
 
 /** 优先走 Electron 主进程打开 macOS 系统设置隐私面板；无 IPC 时回退后端 API。 */
@@ -157,7 +234,7 @@ export async function openSystemPermissionPane(
   if (connectorApi.openSystemPermission) {
     return connectorApi.openSystemPermission(kind)
   }
-  throw new Error('System settings opener unavailable')
+  throw unsupportedRuntime('system settings opener')
 }
 
 /** 优先调 Electron 主进程直接触发 macOS 原生系统授权弹窗（Accessibility / Screen Recording），无 IPC 时退回系统设置跳转。 */
@@ -202,7 +279,7 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
 // ── 一次性提示的 localStorage 标记（读写都 try/catch：storage 被禁时提示每次都出，
 //    方向是多提醒不是漏提醒）─────────────────────────────────────────────────────
 
-/** 08-05 WP-10 — 「工具面变宽」一次性概览提示的确认标记（per-connector）。 */
+/** 08-05 WP-10 — 一次性工具概览提示的确认标记（per-connector）。 */
 export const TOOLFACE_NOTICE_KEY_PREFIX = 'mailagent.connectors.toolfaceNotice.v1.'
 
 export function readToolfaceNoticeAck(connectorId: string): boolean {
@@ -240,6 +317,11 @@ export function writeComposioNoticeAck(): void {
     /* storage 不可用 → 下次还会问一次，方向是多提醒不是漏提醒 */
   }
 }
+
+/** 还在撤销窗口里的「清除 Composio API Key」。保存新 Key、发起 Composio 授权之前先
+ *  `commitDeferredFor` 它，不然到期的清除会把新 Key 一起清掉。 */
+export const COMPOSIO_KEY_CLEAR_SCOPE = 'composio-api-key'
+export const COMPOSIO_KEY_CLEAR_ID = 'apiKey'
 
 // ── 徽标 / 词表 ─────────────────────────────────────────────────────────────
 
@@ -292,6 +374,22 @@ export const EFFECTIVE_MODE_LABEL_KEYS: Record<ConnectorToolMode, string> = {
   auto: 'settings.connectors.tools.effective.auto',
   ask: 'settings.connectors.tools.effective.ask',
   off: 'settings.connectors.tools.effective.off'
+}
+
+/** 把一批内置工具改成同一档。null = 回默认；不可配置的行不动，与服务端一致。 */
+export function withTier(
+  payload: ToolApprovalPrefsPayload,
+  matches: (row: ToolApprovalPrefRow) => boolean,
+  tier: ToolApprovalTierValue | null
+): ToolApprovalPrefsPayload {
+  return {
+    ...payload,
+    tools: payload.tools.map((row) =>
+      row.configurable && matches(row)
+        ? { ...row, tier, effectiveTier: tier ?? row.defaultTier }
+        : row
+    )
+  }
 }
 
 // ── 选中项（左栏 master → 右栏 detail 的路由词）────────────────────────────────

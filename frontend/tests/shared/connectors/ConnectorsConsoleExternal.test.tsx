@@ -48,7 +48,11 @@ vi.mock('react-i18next', () => ({
 }))
 
 const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError: vi.fn(),
+  toastSuccess
+}))
 
 const routerState = vi.hoisted(() => ({ search: {} as { item?: string } }))
 vi.mock('@tanstack/react-router', () => ({
@@ -238,9 +242,9 @@ function renderUi() {
 async function externalRow(name: string): Promise<HTMLElement> {
   let found: HTMLElement | undefined
   await waitFor(() => {
-    const nav = screen.getByRole('navigation', { name: 'connectorsConsole.sectionExternal' })
+    const nav = screen.getByRole('listbox', { name: 'connectorsConsole.sectionExternal' })
     found = within(nav)
-      .getAllByRole('button')
+      .getAllByRole('option')
       .find((b) => b.textContent?.includes(name))
     expect(found).toBeTruthy()
   })
@@ -532,7 +536,7 @@ describe('ConnectorsConsole — 工具三档（默认折叠 + 危险确认）', 
     expect(bulkTriggers).toHaveLength(3) // read / write / update 各一
     fireEvent.click(bulkTriggers[1])
     fireEvent.click(
-      await screen.findByRole('button', { name: 'settings.connectors.tools.bulk.auto' })
+      await screen.findByRole('menuitem', { name: 'settings.connectors.tools.bulk.auto' })
     )
     expect(connectorApi.bulkSetToolMode).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('dialog')
@@ -548,7 +552,7 @@ describe('ConnectorsConsole — 工具三档（默认折叠 + 危险确认）', 
     connectorApi.bulkSetToolMode.mockClear()
     fireEvent.click(bulkTriggers[1])
     fireEvent.click(
-      await screen.findByRole('button', { name: 'settings.connectors.tools.bulk.ask' })
+      await screen.findByRole('menuitem', { name: 'settings.connectors.tools.bulk.ask' })
     )
     await waitFor(() =>
       expect(connectorApi.bulkSetToolMode).toHaveBeenCalledWith('notion', 'ask', 'write')
@@ -1098,9 +1102,9 @@ describe('ConnectorsConsole — 已配置目录条目不给第二个入口（补
     })
     renderUi()
     await externalRow('Gmail')
-    const nav = screen.getByRole('navigation', { name: 'connectorsConsole.sectionExternal' })
+    const nav = screen.getByRole('listbox', { name: 'connectorsConsole.sectionExternal' })
     const notionRows = within(nav)
-      .getAllByRole('button')
+      .getAllByRole('option')
       .filter((b) => b.textContent?.includes('Notion'))
     expect(notionRows).toHaveLength(1)
     // 留下的那一行是**已连行**（右侧是轨道标识），不是目录的「连接」卡。
@@ -1341,8 +1345,8 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
           logo_text: 'A',
           logo_color: '#0F766E',
           transport: 'streamable_http',
-          default_server_url: 'https://canvas.chenge.ink/mcp',
-          url_placeholder: 'https://canvas.chenge.ink/mcp',
+          default_server_url: 'https://artifacts.example.com/mcp',
+          url_placeholder: 'https://artifacts.example.com/mcp',
           auth_header: 'Authorization',
           auth_prefix: 'Bearer ',
           configured: false
@@ -1353,7 +1357,7 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
       connector({
         connector_id: 'artifact_server',
         display_name: 'Artifact Server',
-        server_url: 'https://canvas.chenge.ink/mcp',
+        server_url: 'https://artifacts.example.com/mcp',
         status: 'disconnected',
         is_custom: true
       })
@@ -1375,7 +1379,7 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
         connector_id: 'artifact_server',
         display_name: 'Artifact Server',
         transport: 'streamable_http',
-        server_url: 'https://canvas.chenge.ink/mcp',
+        server_url: 'https://artifacts.example.com/mcp',
         headers: { Authorization: 'Bearer tok_canvas_123' }
       })
     )

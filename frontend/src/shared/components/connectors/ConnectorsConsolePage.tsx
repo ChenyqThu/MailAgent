@@ -23,7 +23,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearch } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
@@ -37,24 +37,31 @@ import {
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { useDomainCollapsed, useNavShell } from '@shared/state/nav-shell'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { fetchConnectorToolsEnabled } from '@shared/components/settings/custom-ai/shared'
 import type {
   ConnectorCatalogView,
   ConnectorSummary,
   ConnectorUpdateItem,
   ConnectorUpdatesResult,
-  ToolApprovalPrefsPayload
+  ToolApprovalPrefsPayload,
+  ToolApprovalTierValue
 } from '@shared/api/types'
 
 import {
+  COMPOSIO_KEY_CLEAR_ID,
+  COMPOSIO_KEY_CLEAR_SCOPE,
   isWebBuild,
   parseItemParam,
   resolveCatalogTrack,
+  selectionToItemParam,
+  toastConnectorFailure,
+  withTier,
   type ConsoleItemParam,
   type ConsoleSelection
 } from './consoleShared'
@@ -62,17 +69,23 @@ import { BuiltinDetailPane } from './BuiltinDetailPane'
 import { ConnectorDetailPane } from './ConnectorDetailPane'
 import { CatalogDetailPane, CatalogLogo, ComposioAccountPane } from './CatalogDetailPane'
 import { CustomMcpDialog } from './CustomMcpDialog'
+import { LoadFailure } from './parts'
 import { SelfHostedPresetPane } from './SelfHostedPresetPane'
+import type { TierStore } from './tierWrites'
+import { useTierWrites } from './useTierWrites'
 
 /** 左栏行 —— 复用 Sidebar NavRow 的选中签名（`.row-selected acc-select` = --sel-wash 药丸 +
  *  3px 左条，DESIGN §18.1 C5：配置台左栏是导航面）。 */
 function MasterRow({
   selected,
+  tabStop,
   onClick,
   children,
   right
 }: {
   selected: boolean
+  /** 整个左栏只有一行能用 Tab 停留，其余用方向键到达。 */
+  tabStop: boolean
   onClick(): void
   children: React.ReactNode
   right?: React.ReactNode
@@ -80,7 +93,9 @@ function MasterRow({
   return (
     <button
       type="button"
-      aria-current={selected ? 'true' : undefined}
+      role="option"
+      aria-selected={selected}
+      tabIndex={tabStop ? 0 : -1}
       onClick={onClick}
       className={cn(
         'row relative flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5',
@@ -107,6 +122,21 @@ function SectionHeader({ children }: { children: React.ReactNode }): React.React
   )
 }
 
+/** ↑ / ↓ / Home / End 在左栏的行之间移动并选中，跨「内置工具」和「外部连接」两段。 */
+function moveSelection(event: React.KeyboardEvent<HTMLElement>): void {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
+  const at = rows.findIndex((row) => row === event.target)
+  if (at < 0) return
+  const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: rows.length - 1 }[event.key]
+  if (to === undefined) return
+  event.preventDefault()
+  const next = rows[to]
+  if (next === undefined || to === at) return
+  next.focus()
+  next.click()
+}
+
 /** 已连行的状态点：connected 绿勾 / error·needs_reauth 红点 / 其余灰点。 */
 function StatusDot({ status }: { status: ConnectorSummary['status'] }): React.ReactElement {
   if (status === 'connected') {
@@ -121,11 +151,12 @@ function StatusDot({ status }: { status: ConnectorSummary['status'] }): React.Re
 export function ConnectorsConsolePage(): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
+  const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { item?: string }
 
   // ── 内置工具（tool prefs）：左栏计数与右栏 detail 共用一份。读走 react-query（旧
-  //    ToolApprovalSection 是 effect+setState，会踩 set-state-in-effect），写端点回全量
-  //    负载 → setQueryData 原地覆盖（不 invalidate，避免一次多余的 GET）。
+  //    ToolApprovalSection 是 effect+setState，会踩 set-state-in-effect）；写入先改缓存，
+  //    全部结束后重拉。写端点返回的全量负载不直接写回缓存：连着改两项时，先发的可能后到。
   const qc = useQueryClient()
   const prefsQuery = useQuery<ToolApprovalPrefsPayload>({
     queryKey: qk.toolApprovalPrefs(),
@@ -134,33 +165,36 @@ export function ConnectorsConsolePage(): React.ReactElement {
     retry: false
   })
   const prefs = prefsQuery.data ?? null
-  const prefsError = prefsQuery.isError ? errorMessage(prefsQuery.error) : null
-  const [busy, setBusy] = React.useState(false)
+  const prefsError = prefsQuery.isError ? prefsQuery.error : null
 
-  const setPrefsData = React.useCallback(
-    (updater: (prev: ToolApprovalPrefsPayload | null) => ToolApprovalPrefsPayload | null): void => {
-      qc.setQueryData<ToolApprovalPrefsPayload>(qk.toolApprovalPrefs(), (prev) => {
-        const next = updater(prev ?? null)
-        return next ?? prev
-      })
-    },
-    [qc]
+  const prefsStore = React.useMemo<TierStore<ToolApprovalTierValue>>(
+    () => ({
+      key: 'tool-approval-prefs',
+      read: async () =>
+        new Map(
+          (await api.chat.getToolPrefs()).tools.map((row) => [
+            row.toolName,
+            { override: row.tier, effective: row.effectiveTier }
+          ])
+        ),
+      write: (name, override) => api.chat.setToolPref(name, override)
+    }),
+    [api]
   )
+  const tiers = useTierWrites<ToolApprovalTierValue, ToolApprovalPrefsPayload>({
+    store: prefsStore,
+    queryKey: qk.toolApprovalPrefs(),
+    patch: (cache, name, next) => withTier(cache, (row) => row.toolName === name, next)
+  })
 
-  const mutatePrefs = React.useCallback(
-    async (run: () => Promise<ToolApprovalPrefsPayload>): Promise<void> => {
-      setBusy(true)
-      try {
-        const result = await run()
-        setPrefsData(() => result)
-      } catch (err) {
-        toastError(t('settings.ai.toolPrefs.saveFailed'), errorMessage(err))
-      } finally {
-        setBusy(false)
-      }
-    },
-    [t, setPrefsData]
-  )
+  function handleResetBuiltin(): void {
+    tiers.replaceAll({
+      run: async () => (await api.chat.resetToolPrefs()).removed ?? 0,
+      preview: (cache) => withTier(cache, () => true, null),
+      doneTitle: (count) => t('settings.ai.toolPrefs.resetDone', { count }),
+      errorTitle: t('settings.ai.toolPrefs.resetFailed')
+    })
+  }
 
   // ── 外部连接：flag off（false / 加载中 / 不可达）→ 整段不渲染、零 /api/connector 请求。
   const { data: flagEnabled } = useQuery<boolean>({
@@ -216,13 +250,14 @@ export function ConnectorsConsolePage(): React.ReactElement {
         toastSuccess(t('connectorsConsole.updates.upToDateToast'))
       }
     } catch (err) {
-      toastError(t('connectorsConsole.updates.checkFailed'), errorMessage(err))
+      toastConnectorFailure(t('connectorsConsole.updates.checkFailed'), err, t)
     } finally {
       setCheckingUpdates(false)
     }
   }
 
-  // ── 选中项：URL `?item=` 深链种子 + 页内点击。跟随数据归一（见文件头）。
+  // ── 选中项：URL `?item=` 深链种子 + 页内点击（点击写回 URL，刷新或返回时还在原处）。
+  // 跟随数据归一（见文件头）。
   // 深链变化用「render 期比较-写入」承接（React docs 的 adjust-state-on-prop-change 形状，
   // 不是 effect 里 setState）：页面已挂载时再收到 navigate 深链（如设置页跳过来前就开着），
   // 用新 item 覆盖当前选中。
@@ -262,7 +297,8 @@ export function ConnectorsConsolePage(): React.ReactElement {
     () => selfHostedPresets.filter((p) => !p.configured),
     [selfHostedPresets]
   )
-  const keyConfigured = catalog.data?.composio.configured === true
+  const keyClearing = useDeferredHidden(COMPOSIO_KEY_CLEAR_SCOPE).has(COMPOSIO_KEY_CLEAR_ID)
+  const keyConfigured = catalog.data?.composio.configured === true && !keyClearing
 
   // 归一：模糊落点（external）与失效落点（已被配置的 catalog 项 / 已删除的行）收敛到可渲染项。
   const selection: ConsoleSelection | null = React.useMemo(() => {
@@ -332,23 +368,58 @@ export function ConnectorsConsolePage(): React.ReactElement {
     externalEnabled
   ])
 
-  const select = React.useCallback((next: ConsoleSelection): void => {
-    setRawSelection(next)
-  }, [])
+  const select = React.useCallback(
+    (next: ConsoleSelection): void => {
+      setRawSelection(next)
+      void navigate({
+        to: '/settings',
+        search: (prev) => ({
+          ...prev,
+          tab: 'connectors' as const,
+          item: selectionToItemParam(next)
+        }),
+        replace: true
+      })
+    },
+    [navigate]
+  )
+
+  // 选中项不在左栏里时（例如目录刚标成「已配置」、行还没拉到），Tab 停在第一行。
+  const rowKeys = [
+    ...builtinGroups.map(({ group }) => selectionToItemParam({ kind: 'builtin', group })),
+    ...(externalEnabled
+      ? [
+          ...connectors.map((c) => `connector:${c.connector_id}`),
+          ...unconfiguredEntries.map((e) => `catalog:${e.connector_id}`),
+          ...unconfiguredPresets.map((p) => `preset:${p.connector_id}`),
+          'composio'
+        ]
+      : [])
+  ]
+  const selectedKey = selection === null ? null : selectionToItemParam(selection)
+  const tabStopKey =
+    selectedKey !== null && rowKeys.includes(selectedKey) ? selectedKey : rowKeys[0]
+  const rowProps = (
+    item: ConsoleSelection
+  ): Pick<React.ComponentProps<typeof MasterRow>, 'selected' | 'tabStop' | 'onClick'> => {
+    const key = selectionToItemParam(item)
+    return {
+      selected: key === selectedKey,
+      tabStop: key === tabStopKey,
+      onClick: () => select(item)
+    }
+  }
 
   // ── 右栏 detail ───────────────────────────────────────────────────────────
   const detail: React.ReactNode = (() => {
     if (selection == null) {
       if (prefsError != null) {
         return (
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-aux text-ink-fg-3">
-              {t('settings.ai.toolPrefs.loadError', { message: prefsError })}
-            </div>
-            <Button size="sm" variant="ghost" onClick={() => void prefsQuery.refetch()}>
-              {t('settings.ai.toolPrefs.retry')}
-            </Button>
-          </div>
+          <LoadFailure
+            title={t('settings.ai.toolPrefs.loadError')}
+            error={prefsError}
+            onReload={() => void prefsQuery.refetch()}
+          />
         )
       }
       return (
@@ -366,10 +437,12 @@ export function ConnectorsConsolePage(): React.ReactElement {
             key={selection.group}
             group={selection.group}
             data={prefs}
-            busy={busy}
-            onMutate={mutatePrefs}
+            tiers={tiers}
             onWhitelistSaved={(next) =>
-              setPrefsData((prev) => (prev ? { ...prev, sendWhitelist: next } : prev))
+              qc.setQueryData<ToolApprovalPrefsPayload>(
+                qk.toolApprovalPrefs(),
+                (prev) => prev && { ...prev, sendWhitelist: next }
+              )
             }
           />
         ) : null
@@ -410,7 +483,12 @@ export function ConnectorsConsolePage(): React.ReactElement {
         )
       }
       case 'composio':
-        return <ComposioAccountPane status={catalog.data?.composio ?? null} />
+        return (
+          <ComposioAccountPane
+            status={keyClearing ? null : (catalog.data?.composio ?? null)}
+            connectionCount={connectors.filter((c) => c.source === 'composio').length}
+          />
+        )
     }
   })()
 
@@ -418,17 +496,33 @@ export function ConnectorsConsolePage(): React.ReactElement {
   const externalSection: React.ReactNode = !externalEnabled ? null : (
     <>
       <SectionHeader>{t('connectorsConsole.sectionExternal')}</SectionHeader>
-      <nav className="space-y-px px-2" aria-label={t('connectorsConsole.sectionExternal')}>
-        {list.isError ? (
-          <div className="px-2 py-1 text-micro text-ink-fg-3">
-            {t('settings.connectors.loadError', { message: errorMessage(list.error) })}
-          </div>
-        ) : null}
+      {list.isError ? (
+        <div className="px-4 py-1">
+          <LoadFailure
+            title={t('settings.connectors.loadError')}
+            error={list.error}
+            onReload={() => void list.refetch()}
+          />
+        </div>
+      ) : null}
+      {catalog.isError && catalog.data === undefined && !list.isError ? (
+        <div className="px-4 py-1">
+          <LoadFailure
+            title={t('settings.connectors.catalogLoadError')}
+            error={catalog.error}
+            onReload={() => void catalog.refetch()}
+          />
+        </div>
+      ) : null}
+      <div
+        role="listbox"
+        className="space-y-px px-2"
+        aria-label={t('connectorsConsole.sectionExternal')}
+      >
         {connectors.map((c) => (
           <MasterRow
             key={c.connector_id}
-            selected={selection?.kind === 'connector' && selection.id === c.connector_id}
-            onClick={() => select({ kind: 'connector', id: c.connector_id })}
+            {...rowProps({ kind: 'connector', id: c.connector_id })}
             right={
               <span className="text-aux text-ink-fg-3">
                 {c.is_custom === true
@@ -459,8 +553,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
         {unconfiguredEntries.map((entry) => (
           <MasterRow
             key={entry.connector_id}
-            selected={selection?.kind === 'catalog' && selection.id === entry.connector_id}
-            onClick={() => select({ kind: 'catalog', id: entry.connector_id })}
+            {...rowProps({ kind: 'catalog', id: entry.connector_id })}
             right={
               <span className="text-aux text-coral">{t('settings.connectors.connect')}</span>
             }
@@ -479,8 +572,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
         {unconfiguredPresets.map((preset) => (
           <MasterRow
             key={preset.connector_id}
-            selected={selection?.kind === 'preset' && selection.id === preset.connector_id}
-            onClick={() => select({ kind: 'preset', id: preset.connector_id })}
+            {...rowProps({ kind: 'preset', id: preset.connector_id })}
             right={
               <span className="text-aux text-coral">{t('settings.connectors.connect')}</span>
             }
@@ -489,15 +581,8 @@ export function ConnectorsConsolePage(): React.ReactElement {
             <span className="min-w-0 flex-1 truncate">{preset.display_name}</span>
           </MasterRow>
         ))}
-        {catalog.isFetching && !catalog.data ? (
-          <div className="flex items-center gap-2 px-2 py-1 text-aux text-ink-fg-3">
-            <Loader2 className="size-3 shrink-0 animate-spin" />
-            {t('settings.connectors.loading')}
-          </div>
-        ) : null}
         <MasterRow
-          selected={selection?.kind === 'composio'}
-          onClick={() => select({ kind: 'composio' })}
+          {...rowProps({ kind: 'composio' })}
           right={
             keyConfigured ? <Check className="size-3.5 text-ok" aria-hidden="true" /> : undefined
           }
@@ -505,7 +590,15 @@ export function ConnectorsConsolePage(): React.ReactElement {
           <span aria-hidden="true" className="mx-1 size-1.5 shrink-0 rounded-full bg-ink-fg-3" />
           <span className="min-w-0 flex-1 truncate">{t('connectorsConsole.composioAccount')}</span>
         </MasterRow>
-        {!isWeb && (
+      </div>
+      {catalog.isFetching && !catalog.data ? (
+        <div className="flex items-center gap-2 px-4 py-1 text-aux text-ink-fg-3">
+          <Loader2 className="size-3 shrink-0 animate-spin" />
+          {t('settings.connectors.loading')}
+        </div>
+      ) : null}
+      {!isWeb && (
+        <div className="px-2">
           <button
             type="button"
             onClick={() => setCustomDialogOpen(true)}
@@ -514,8 +607,8 @@ export function ConnectorsConsolePage(): React.ReactElement {
             <Plus className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('connectorsConsole.addCustomMcp')}</span>
           </button>
-        )}
-      </nav>
+        </div>
+      )}
     </>
   )
 
@@ -592,37 +685,58 @@ export function ConnectorsConsolePage(): React.ReactElement {
         {!collapsedMaster && (
           <aside
             aria-label={t('connectorsConsole.title')}
+            onKeyDown={moveSelection}
             className="w-48 xl:w-56 shrink-0 overflow-y-auto border-r border-ink-border/60 py-2 scrollbar-thin"
           >
-            <SectionHeader>{t('connectorsConsole.sectionBuiltin')}</SectionHeader>
-            <nav className="space-y-px px-2" aria-label={t('connectorsConsole.sectionBuiltin')}>
-              {prefsError != null ? (
-                <div className="px-2 py-1 text-aux text-ink-fg-3">
-                  {t('settings.ai.toolPrefs.loadError', { message: prefsError })}
-                </div>
-              ) : prefs == null ? (
-                <div className="flex items-center gap-2 px-2 py-1 text-aux text-ink-fg-3">
-                  <Loader2 className="size-3 shrink-0 animate-spin" />
-                </div>
-              ) : (
-                builtinGroups.map(({ group, count }) => (
-                  <MasterRow
-                    key={group}
-                    selected={selection?.kind === 'builtin' && selection.group === group}
-                    onClick={() => select({ kind: 'builtin', group })}
-                    right={
-                      <span className="font-mono text-micro tabular-nums text-ink-fg-3">
-                        {count}
-                      </span>
+            <div className="flex items-end justify-between gap-1 pr-2">
+              <SectionHeader>{t('connectorsConsole.sectionBuiltin')}</SectionHeader>
+              {prefs != null ? (
+                <OverflowMenu
+                  label={t('settings.ai.toolPrefs.listActions')}
+                  items={[
+                    {
+                      kind: 'action',
+                      id: 'reset-builtin',
+                      label: t('settings.ai.toolPrefs.reset'),
+                      disabled: tiers.replacing,
+                      onSelect: handleResetBuiltin
                     }
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      {t(`settings.ai.toolPrefs.group.${group}`)}
-                    </span>
-                  </MasterRow>
-                ))
-              )}
-            </nav>
+                  ]}
+                />
+              ) : null}
+            </div>
+            {prefs == null || prefsError != null ? (
+              <div className="px-4 py-1">
+                {prefsError != null ? (
+                  <LoadFailure
+                    title={t('settings.ai.toolPrefs.loadError')}
+                    error={prefsError}
+                    onReload={() => void prefsQuery.refetch()}
+                  />
+                ) : (
+                  <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
+                )}
+              </div>
+            ) : null}
+            <div
+              role="listbox"
+              className="space-y-px px-2"
+              aria-label={t('connectorsConsole.sectionBuiltin')}
+            >
+              {builtinGroups.map(({ group, count }) => (
+                <MasterRow
+                  key={group}
+                  {...rowProps({ kind: 'builtin', group })}
+                  right={
+                    <span className="font-mono text-micro tabular-nums text-ink-fg-3">{count}</span>
+                  }
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    {t(`settings.ai.toolPrefs.group.${group}`)}
+                  </span>
+                </MasterRow>
+              ))}
+            </div>
             {externalSection}
           </aside>
         )}

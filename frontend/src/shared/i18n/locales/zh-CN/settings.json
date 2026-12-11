@@ -3,6 +3,13 @@
     "title": "设置",
     "appearance": "外观",
     "toggleFailed": "未能切换「{name}」，已恢复原状态",
+    "toolTiers": {
+      "setFailed": "没能修改 {name} 的档位",
+      "restoreFailed": "没能恢复之前的档位",
+      "restorePartial": "有 {count} 个工具没能恢复：{names}",
+      "restoreSkipped": "{count} 个工具已在别处改过，保持现在的档位",
+      "restoreSkippedAll": "这些工具的档位已在别处改过，没有再改动"
+    },
     "skills": {
       "title": "技能",
       "desc": "Custom AI 可使用的能力。关闭某个技能后，它的工具与提示词指引都不会注入下一次对话。",
@@ -77,7 +84,8 @@
       "title": "外部连接（MCP）",
       "desc": "把 Notion、Jira 等外部服务经 MCP 协议接进来。连接后可以逐个工具决定是否允许 AI 调用。",
       "loading": "正在加载连接…",
-      "loadError": "连接列表加载失败：{message}",
+      "loadError": "没能加载连接列表",
+      "catalogLoadError": "没能加载预置目录",
       "empty": "暂无可连接的服务。",
       "status": {
         "connected": "已连接",
@@ -111,6 +119,37 @@
       "neverSynced": "尚未同步过工具清单",
       "lastError": "最近一次错误：{message}",
       "saveFailed": "保存失败",
+      "toast": {
+        "syncFailed": "同步工具清单失败",
+        "disconnectFailed": "断开连接失败",
+        "deleteFailed": "删除连接失败",
+        "uninstallFailed": "卸载失败",
+        "authTimeout": "授权超时",
+        "purgeFailed": "清理已失效工具失败",
+        "modeFailed": "切换浏览器模式失败",
+        "openPermissionFailed": "打开系统设置失败",
+        "requestPermissionFailed": "请求系统授权失败",
+        "permissionReadFailed": "没能读取系统权限状态"
+      },
+      "errors": {
+        "unsupported": "当前版本的桌面端不支持这个操作，请更新 MailAgent。",
+        "platform": "当前系统或处理器不支持这个功能。",
+        "notInstalled": "本机运行时还没有安装，请先安装再试。",
+        "disabled": "外部连接功能已关闭，请先打开再试。",
+        "reauth": "没有可用的授权，请重新连接并完成授权。",
+        "busy": "这个连接正忙（可能还在等浏览器授权），请稍后再试。",
+        "timeout": "等待服务响应超时，请稍后重试。",
+        "unreachable": "连不上这个服务，请检查网络和地址后重试。",
+        "badResponse": "服务返回的内容无法识别，请稍后重试。",
+        "composioNoKey": "还没有填写 Composio API Key，请先到「Composio 账户」填写。",
+        "composioKeyRejected": "Composio 没有接受这个 API Key，请检查后重新填写。",
+        "chromeNotFound": "没有在本机找到 Google Chrome。",
+        "chromeNoCookies": "这个 Chrome 配置文件里没有可以导入的登录态。",
+        "chromePermission": "系统不允许读取 Chrome 数据。请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里勾选 MailAgent，重启后再试；也可以打开专属窗口手动登录一次。",
+        "keychainDenied": "没有拿到钥匙串的授权。请重试，并在系统弹窗里点「允许」。",
+        "idTaken": "这个连接器 ID 已被占用，请换一个。",
+        "unknown": "上次操作没有完成，请重试。"
+      },
       "custom": {
         "createTitle": "添加自定义 MCP 连接",
         "editTitle": "编辑 {name}",
@@ -142,10 +181,12 @@
         "created": "已添加 {name}",
         "updated": "已更新 {name}",
         "deleted": "已删除 {name}",
-        "syncWarning": "连接已保存，但同步工具清单失败",
+        "syncWarning": "已保存「{name}」，但没能同步工具清单",
+        "retrySync": "重试同步",
         "nameRequired": "请填写显示名称",
         "idInvalid": "ID 须为 2–48 位小写字母、数字、下划线或短横线，且以字母或数字开头",
         "urlRequired": "请填写 MCP 端点 URL",
+        "urlInvalid": "地址要以 https:// 开头；只有本机调试（localhost / 127.0.0.1）可以用 http://。",
         "commandRequired": "请填写启动命令",
         "editButton": "编辑",
         "deleteButton": "删除",
@@ -166,7 +207,7 @@
       },
       "tools": {
         "loading": "正在加载工具清单…",
-        "loadError": "工具清单加载失败：{message}",
+        "loadError": "没能加载工具清单",
         "empty": "尚未同步到工具；点上方「同步工具」拉取清单。",
         "defaultHint": "默认档：只读自动执行，写入 / 更新 / 破坏性操作每次需审批。",
         "destructive": "破坏性",
@@ -175,9 +216,11 @@
         "purgeOrphans": "清理 {count} 个已失效工具",
         "purgeDone": "已清理 {count} 个已失效工具",
         "followDefault": "默认",
-        "reset": "重置全部档位",
+        "reset": "重置此连接的全部档位",
         "resetDone": "已重置 {count} 个工具的档位",
+        "resetFailed": "没能重置档位",
         "bulkDone": "已更新 {count} 个工具的档位",
+        "bulkFailed": "没能批量修改档位",
         "effective": {
           "auto": "当前：自动执行（不弹审批）",
           "ask": "当前：每次调用需审批",
@@ -202,8 +245,8 @@
         }
       },
       "toolfaceNotice": {
-        "title": "工具面已按新默认放宽",
-        "body": "此连接提供 {reads} 个读取、{writes} 个写入/更新工具（其中 {destructive} 个标记为破坏性）。默认档位为「自动」（免审批执行）——可展开下方清单逐个调档。",
+        "title": "此连接提供的工具",
+        "body": "共 {reads} 个读取工具，默认自动执行；{writes} 个写入 / 更新工具，默认每次调用前先问你。被标记为破坏性的 {destructive} 个工具同样默认先问你。可展开下方清单逐个调整。",
         "loading": "正在统计工具清单…",
         "review": "查看并调档",
         "dismiss": "知道了"
@@ -295,7 +338,7 @@
       "selfHosted": {
         "badge": "自建 MCP 预设",
         "serverUrlLabel": "服务地址（MCP Endpoint）",
-        "serverUrlHint": "指向已部署服务暴露的 Streamable HTTP `/mcp` 端点（如 https://canvas.chenge.ink/mcp）。",
+        "serverUrlHint": "指向已部署服务暴露的 Streamable HTTP `/mcp` 端点（如 https://artifacts.example.com/mcp）。",
         "tokenLabel": "Agent 访问令牌（Bearer Token）",
         "tokenPlaceholder": "粘贴服务端 AGENT_API_TOKEN",
         "tokenHint": "仅加密保存在本机系统钥匙串中；本机开发调试若未启用鉴权可留空。",
@@ -304,7 +347,8 @@
       },
       "catalog": {
         "title": "预置目录",
-        "outboundNotice": "预置连接经 Composio 云执行：工具的输入与返回结果会经过它的服务器，授权令牌也托管在它那边。只想本机直连的服务请用「自定义 MCP」（后续版本提供）。",
+        "outboundNotice": "预置连接经 Composio 云执行：工具的输入与返回结果会经过它的服务器，授权令牌也托管在它那边。只想本机直连的服务，请用左侧的「添加自定义 MCP」。",
+        "outboundNoticeWeb": "预置连接经 Composio 云执行：工具的输入与返回结果会经过它的服务器，授权令牌也托管在它那边。只想本机直连的服务，可以在桌面端添加自定义 MCP。",
         "toolCount": "{count} 个工具",
         "alreadyAdded": "已添加",
         "supersedes": "同名的旧直连配置还在上面，先断开并清除配置才能装这一版。",
@@ -312,7 +356,11 @@
         "keyPlaceholder": "粘贴你的 Composio API Key",
         "keySave": "保存",
         "keySaved": "已保存 Composio API Key",
-        "keyClear": "清除",
+        "keyClear": "清除 Key",
+        "keyCleared": "已清除 Composio API Key",
+        "keyClearedDetail": "{count, plural, =0 {要重新使用，需要再次粘贴 Key。} other {# 个经 Composio 的连接将无法使用；要恢复，需要再次粘贴 Key。}}",
+        "keyClearFailed": "没能清除 Composio API Key，它仍在使用中",
+        "keySaveFailed": "没能保存 Composio API Key",
         "keyConfigured": "已配置（{time}）",
         "gateTitle": "先填 Composio API Key 才能使用预置目录",
         "gateBody": "1. 去 app.composio.dev 注册一个账号（免费档每月 20K 次调用，个人用量足够）\n2. 在 Settings → API Keys 生成一个 key\n3. 粘贴到上面的输入框并保存\n填好之后目录里的服务就可以直接点「连接」。",
@@ -1765,8 +1813,7 @@
       "toolPrefs": {
         "title": "工具审批档",
         "helper": "按工具决定 AI 调用时直接执行、先弹卡确认、还是完全禁用。默认档来自出厂推荐（高频可逆操作默认直接执行）；只作用于你亲自在场的对话，定时 Agent 与飞书对话不受影响。",
-        "loadError": "无法读取工具审批档：{message}",
-        "retry": "重试",
+        "loadError": "没能读取工具审批档",
         "tier": {
           "label": "审批档",
           "auto": "直接执行",
@@ -1809,19 +1856,23 @@
           "clear": "全部回默认"
         },
         "bulkDone": "已更新 {count} 个工具",
+        "bulkFailed": "没能批量修改审批档",
         "preset": "编辑放行预设",
         "presetTip": "一键把可逆编辑 / 草稿 / 联网 / 文件读写等 15 个工具设为直接执行（原「编辑放行」模式的降级归宿）。",
         "presetDone": "已套用编辑放行预设（{count} 个工具）",
-        "reset": "全部重置",
+        "presetFailed": "没能套用编辑放行预设",
+        "listActions": "内置工具操作",
+        "reset": "重置所有内置工具",
         "resetDone": "已清除 {count} 个覆盖，全部工具回出厂默认",
-        "saveFailed": "工具审批档保存失败",
+        "resetFailed": "没能重置内置工具",
+        "restored": "已恢复 {count} 个工具的档位",
         "sendWhitelist": {
           "label": "发送白名单",
           "helper": "email_prepare_send 唯一的免卡形状：收件人全部命中白名单（完整邮箱或 @域名，逗号/换行分隔）时不弹卡；留空 = 发送恒需确认。",
           "placeholder": "a@corp.test, @corp.test",
           "save": "保存",
           "saved": "发送白名单已保存（{count} 条）",
-          "saveFailed": "发送白名单保存失败：{message}"
+          "saveFailed": "没能保存发送白名单"
         }
       },
       "cache": {

@@ -6,7 +6,6 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle,
   AppWindow,
   Check,
   Copy,
@@ -26,9 +25,8 @@ import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import type {
   ChromeProfileSummary,
   ManagedBrowserMode,
@@ -46,8 +44,10 @@ import {
   formatEpoch,
   isManagedBrowserMode,
   openSystemPermissionPane,
-  requestSystemPermission
+  requestSystemPermission,
+  toastConnectorFailure
 } from './consoleShared'
+import { LoadFailure } from './parts'
 
 /** 诚实像素隐私告知：明确说明 privacyMaskMiddleware 仅脱敏出站文本，不对截图或屏幕画面打码。 */
 export function ManagedPixelPrivacyNotice({
@@ -160,7 +160,7 @@ export function ManagedBrowserModeSection({
         })
       )
     } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.modeFailed'), err, t)
     } finally {
       setSavingMode(null)
     }
@@ -183,7 +183,11 @@ export function ManagedBrowserModeSection({
           : t('settings.connectors.managed.headlessDisabledToast')
       )
     } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
+      toastConnectorFailure(
+        t('settings.toggleFailed', { name: t('settings.connectors.managed.headlessTitle') }),
+        err,
+        t
+      )
     } finally {
       setSavingHeadless(false)
     }
@@ -210,7 +214,7 @@ export function ManagedBrowserModeSection({
         })
       )
     } catch (err) {
-      toastError(t('settings.connectors.managed.importChromeFailed'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.managed.importChromeFailed'), err, t)
     } finally {
       setImportingCookies(false)
     }
@@ -223,7 +227,7 @@ export function ManagedBrowserModeSection({
       await api.connector.launchBrowserWindow()
       toastSuccess(t('settings.connectors.managed.launchWindowDone'))
     } catch (err) {
-      toastError(t('settings.connectors.managed.launchWindowFailed'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.managed.launchWindowFailed'), err, t)
     } finally {
       setLaunchingWindow(false)
     }
@@ -525,7 +529,7 @@ export function ManagedSystemPermissionsSection({
     try {
       await openSystemPermissionPane(api.connector, kind)
     } catch (err) {
-      toastError(t('settings.connectors.title'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.openPermissionFailed'), err, t)
     } finally {
       setOpeningKind(null)
     }
@@ -538,7 +542,7 @@ export function ManagedSystemPermissionsSection({
       await requestSystemPermission(api.connector, kind)
       await permsQuery.refetch()
     } catch (err) {
-      toastError(t('settings.connectors.title'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.requestPermissionFailed'), err, t)
     } finally {
       setRequestingKind(null)
     }
@@ -599,9 +603,12 @@ export function ManagedSystemPermissionsSection({
           {t('settings.connectors.managed.tccWebDisabled')}
         </p>
       ) : permsQuery.isError ? (
-        <div className="mt-2 flex items-center gap-2 text-aux text-fail">
-          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-          <span>{errorMessage(permsQuery.error)}</span>
+        <div className="mt-2">
+          <LoadFailure
+            title={t('settings.connectors.toast.permissionReadFailed')}
+            error={permsQuery.error}
+            onReload={() => void permsQuery.refetch()}
+          />
         </div>
       ) : (
         <div className="mt-2.5 divide-y divide-ink-border-soft rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1">

@@ -67,7 +67,8 @@ def test_self_hosted_presets_invariants():
     assert "artifact_server" in SELF_HOSTED_PRESETS
     preset = get_self_hosted_preset("artifact_server")
     assert preset is not None
-    assert preset.default_server_url == "https://canvas.chenge.ink/mcp"
+    assert preset.default_server_url == ""
+    assert preset.url_placeholder == "https://artifacts.example.com/mcp"
     assert preset.transport == "streamable_http"
     assert preset.auth_header == "Authorization"
     assert preset.auth_prefix == "Bearer "
@@ -91,7 +92,7 @@ def test_catalog_exposes_self_hosted_preset_and_tracks_configured_state(
     presets = res.json()["data"]["self_hosted_presets"]
     artifact = next(p for p in presets if p["connector_id"] == "artifact_server")
     assert artifact["configured"] is False
-    assert artifact["default_server_url"] == "https://canvas.chenge.ink/mcp"
+    assert artifact["default_server_url"] == ""
 
     created = client.post(
         "/api/connector/custom",
@@ -99,7 +100,7 @@ def test_catalog_exposes_self_hosted_preset_and_tracks_configured_state(
             "connector_id": "artifact_server",
             "display_name": "Artifact Server",
             "transport": "streamable_http",
-            "server_url": "https://canvas.chenge.ink/mcp",
+            "server_url": "https://artifacts.example.com/mcp",
             "headers": {"Authorization": "Bearer secret-agent-token"},
         },
     )

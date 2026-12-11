@@ -6,9 +6,8 @@ import { Loader2, Plus, Trash2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import type {
   ConnectorSummary,
   ConnectorTransport,
@@ -24,12 +23,24 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { FieldError } from '@shared/components/settings/parts/FieldError'
+
+import { endpointError, secretsOf, useSyncAfterSave } from './connectionForm'
+import { withoutSecrets } from './consoleShared'
+import { SubmitError } from './parts'
 
 interface KvRow {
   id: number
   key: string
   value: string
 }
+
+/** 要校验的字段，按表单里的先后顺序。 */
+const FIELDS = ['name', 'id', 'url', 'command'] as const
+type Field = (typeof FIELDS)[number]
+
+const inputId = (field: Field): string => `custom-mcp-${field}`
+const errorId = (field: Field): string => `custom-mcp-${field}-error`
 
 function slugifyConnectorId(name: string): string {
   return name
@@ -103,7 +114,11 @@ export function CustomMcpDialog({
   const [replaceEnv, setReplaceEnv] = React.useState(false)
   const [autoSync, setAutoSync] = React.useState(true)
   const [saving, setSaving] = React.useState(false)
-  const [err, setErr] = React.useState<string | null>(null)
+  const [failure, setFailure] = React.useState<unknown>(null)
+  const [errors, setErrors] = React.useState<Partial<Record<Field, string>>>({})
+  // 改过的字段才在失焦时校验，刚打开就路过的空字段不报「必填」。
+  const [edited, setEdited] = React.useState<ReadonlySet<Field>>(new Set())
+  const syncAfterSave = useSyncAfterSave()
 
   const [prevOpenSync, setPrevOpenSync] = React.useState<{
     open: boolean
@@ -112,7 +127,9 @@ export function CustomMcpDialog({
   if (prevOpenSync.open !== open || prevOpenSync.initialConnector !== initialConnector) {
     setPrevOpenSync({ open, initialConnector })
     if (open) {
-      setErr(null)
+      setFailure(null)
+      setErrors({})
+      setEdited(new Set())
       if (initialConnector) {
         setConnectorId(initialConnector.connector_id)
         setIdTouched(true)
@@ -160,28 +177,68 @@ export function CustomMcpDialog({
     return out
   }
 
+  const isRemoteHttp = transport !== 'stdio'
+
+  function validate(field: Field): string | null {
+    switch (field) {
+      case 'name':
+        return displayName.trim() ? null : t('settings.connectors.custom.nameRequired')
+      case 'id':
+        return editing || /^[a-z0-9][a-z0-9_-]{1,47}$/.test(connectorId.trim())
+          ? null
+          : t('settings.connectors.custom.idInvalid')
+      case 'url':
+        return isRemoteHttp ? endpointError(serverUrl, t) : null
+      case 'command':
+        return isRemoteHttp || command.trim()
+          ? null
+          : t('settings.connectors.custom.commandRequired')
+    }
+  }
+
+  function markEdited(...fields: Field[]): void {
+    setEdited((prev) => new Set([...prev, ...fields]))
+    setErrors((prev) => {
+      const next = { ...prev }
+      for (const field of fields) delete next[field]
+      return next
+    })
+  }
+
+  const fieldProps = (
+    field: Field,
+    hintId?: string
+  ): Pick<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    'id' | 'onBlur' | 'aria-invalid' | 'aria-describedby'
+  > => ({
+    id: inputId(field),
+    onBlur: () => {
+      if (!edited.has(field)) return
+      const message = validate(field)
+      if (message !== null) setErrors((prev) => ({ ...prev, [field]: message }))
+    },
+    'aria-invalid': errors[field] !== undefined,
+    'aria-describedby': errors[field] !== undefined ? errorId(field) : hintId
+  })
+
   async function handleSubmit(e: React.FormEvent): Promise<void> {
     e.preventDefault()
-    setErr(null)
+    setFailure(null)
+    const found: Partial<Record<Field, string>> = {}
+    for (const field of FIELDS) {
+      const message = validate(field)
+      if (message !== null) found[field] = message
+    }
+    setErrors(found)
+    const firstInvalid = FIELDS.find((field) => found[field] !== undefined)
+    if (firstInvalid !== undefined) {
+      document.getElementById(inputId(firstInvalid))?.focus()
+      return
+    }
     const cid = connectorId.trim()
     const name = displayName.trim()
-    if (!name) {
-      setErr(t('settings.connectors.custom.nameRequired'))
-      return
-    }
-    if (!editing && !/^[a-z0-9][a-z0-9_-]{1,47}$/.test(cid)) {
-      setErr(t('settings.connectors.custom.idInvalid'))
-      return
-    }
-    const isRemoteHttp = transport === 'streamable_http' || transport === 'sse'
-    if (isRemoteHttp && !serverUrl.trim()) {
-      setErr(t('settings.connectors.custom.urlRequired'))
-      return
-    }
-    if (transport === 'stdio' && !command.trim()) {
-      setErr(t('settings.connectors.custom.commandRequired'))
-      return
-    }
+    const secrets = secretsOf([...headerRows, ...envRows].map((row) => row.value))
     if (!api.connector.createCustom || !api.connector.updateCustom) return
 
     setSaving(true)
@@ -227,24 +284,15 @@ export function CustomMcpDialog({
       }
 
       await qc.invalidateQueries({ queryKey: qk.connectors() })
-      if (autoSync) {
-        try {
-          await api.connector.sync(savedId)
-          await qc.invalidateQueries({ queryKey: qk.connectors() })
-          await qc.invalidateQueries({ queryKey: qk.connectorTools(savedId) })
-        } catch (syncErr) {
-          toastError(t('settings.connectors.custom.syncWarning'), errorMessage(syncErr))
-        }
-      }
-      toastSuccess(
-        editing
-          ? t('settings.connectors.custom.updated', { name })
-          : t('settings.connectors.custom.created', { name })
-      )
+      const savedTitle = editing
+        ? t('settings.connectors.custom.updated', { name })
+        : t('settings.connectors.custom.created', { name })
+      if (autoSync) await syncAfterSave({ id: savedId, name, savedTitle, secrets })
+      else toastSuccess(savedTitle)
       onOpenChange(false)
       onSaved?.(savedId)
     } catch (submitErr) {
-      setErr(errorMessage(submitErr))
+      setFailure(withoutSecrets(submitErr, secrets))
     } finally {
       setSaving(false)
     }
@@ -262,53 +310,74 @@ export function CustomMcpDialog({
           <DialogDescription>{t('settings.connectors.custom.desc')}</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+        <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
           <div>
-            <label className="mb-1 block text-aux font-medium text-ink-fg-1">
+            <label
+              htmlFor={inputId('name')}
+              className="mb-1 block text-aux font-medium text-ink-fg-1"
+            >
               {t('settings.connectors.custom.displayName')}
             </label>
             <input
               type="text"
+              {...fieldProps('name')}
               value={displayName}
               onChange={(e) => {
                 const v = e.target.value
                 setDisplayName(v)
+                markEdited('name')
                 if (!editing && !idTouched) {
                   setConnectorId(slugifyConnectorId(v))
+                  setErrors(({ id: _id, ...rest }) => rest)
                 }
               }}
               placeholder={t('settings.connectors.custom.displayNamePlaceholder')}
               className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 text-body text-ink-fg outline-none focus:border-coral"
             />
+            <FieldError id={errorId('name')} message={errors.name ?? null} />
           </div>
 
           {!editing && (
             <div>
-              <label className="mb-1 block text-aux font-medium text-ink-fg-1">
+              <label
+                htmlFor={inputId('id')}
+                className="mb-1 block text-aux font-medium text-ink-fg-1"
+              >
                 {t('settings.connectors.custom.connectorId')}
               </label>
               <input
                 type="text"
+                {...fieldProps('id')}
                 value={connectorId}
                 onChange={(e) => {
                   setIdTouched(true)
+                  markEdited('id')
                   setConnectorId(e.target.value)
                 }}
                 placeholder="my-mcp-server"
                 className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
               />
+              <FieldError id={errorId('id')} message={errors.id ?? null} />
             </div>
           )}
 
           <div>
-            <div className="mb-1 text-aux font-medium text-ink-fg-1">
+            <div
+              id="custom-mcp-transport"
+              className="mb-1 text-aux font-medium text-ink-fg-1"
+            >
               {t('settings.connectors.custom.transportLabel')}
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-[var(--r-ctl)] bg-ink-1/70 p-1">
+            <div
+              role="group"
+              aria-labelledby="custom-mcp-transport"
+              className="grid grid-cols-3 gap-1 rounded-[var(--r-ctl)] bg-ink-1/70 p-1"
+            >
               {(['streamable_http', 'sse', 'stdio'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
+                  aria-pressed={transport === mode}
                   onClick={() => setTransport(mode)}
                   className={cn(
                     'rounded-md border px-2.5 py-1.5 text-aux font-medium transition-colors duration-fast',
@@ -330,13 +399,20 @@ export function CustomMcpDialog({
           {transport !== 'stdio' ? (
             <>
               <div>
-                <label className="mb-1 block text-aux font-medium text-ink-fg-1">
+                <label
+                  htmlFor={inputId('url')}
+                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                >
                   {t('settings.connectors.custom.serverUrl')}
                 </label>
                 <input
                   type="url"
+                  {...fieldProps('url', 'custom-mcp-url-hint')}
                   value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
+                  onChange={(e) => {
+                    setServerUrl(e.target.value)
+                    markEdited('url')
+                  }}
                   placeholder={
                     transport === 'sse'
                       ? 'https://mcp.example.com/sse'
@@ -344,7 +420,8 @@ export function CustomMcpDialog({
                   }
                   className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
                 />
-                <p className="mt-1 text-aux text-ink-fg-3">
+                <FieldError id={errorId('url')} message={errors.url ?? null} />
+                <p id="custom-mcp-url-hint" className="mt-1 text-aux text-ink-fg-3">
                   {t('settings.connectors.custom.urlHint')}
                 </p>
               </div>
@@ -430,23 +507,35 @@ export function CustomMcpDialog({
           ) : (
             <>
               <div>
-                <label className="mb-1 block text-aux font-medium text-ink-fg-1">
+                <label
+                  htmlFor={inputId('command')}
+                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                >
                   {t('settings.connectors.custom.command')}
                 </label>
                 <input
                   type="text"
+                  {...fieldProps('command')}
                   value={command}
-                  onChange={(e) => setCommand(e.target.value)}
+                  onChange={(e) => {
+                    setCommand(e.target.value)
+                    markEdited('command')
+                  }}
                   placeholder="npx"
                   className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
                 />
+                <FieldError id={errorId('command')} message={errors.command ?? null} />
               </div>
 
               <div>
-                <label className="mb-1 block text-aux font-medium text-ink-fg-1">
+                <label
+                  htmlFor="custom-mcp-args"
+                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                >
                   {t('settings.connectors.custom.args')}
                 </label>
                 <input
+                  id="custom-mcp-args"
                   type="text"
                   value={argsText}
                   onChange={(e) => setArgsText(e.target.value)}
@@ -456,10 +545,14 @@ export function CustomMcpDialog({
               </div>
 
               <div>
-                <label className="mb-1 block text-aux font-medium text-ink-fg-1">
+                <label
+                  htmlFor="custom-mcp-cwd"
+                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                >
                   {t('settings.connectors.custom.cwd')}
                 </label>
                 <input
+                  id="custom-mcp-cwd"
                   type="text"
                   value={cwd}
                   onChange={(e) => setCwd(e.target.value)}
@@ -555,13 +648,10 @@ export function CustomMcpDialog({
             <span>{t('settings.connectors.custom.autoSync')}</span>
           </label>
 
-          {err && (
-            <div className="rounded-md border border-fail/40 bg-fail/10 px-3 py-2 text-aux text-fail">
-              {err}
-            </div>
-          )}
+          {failure !== null ? <SubmitError error={failure} /> : null}
 
-          <DialogFooter>
+          {/* 按下按钮时不触发失焦校验：说明一出现按钮会下移，这次点击就落空了。 */}
+          <DialogFooter onMouseDown={(e) => e.preventDefault()}>
             <Button
               type="button"
               size="sm"

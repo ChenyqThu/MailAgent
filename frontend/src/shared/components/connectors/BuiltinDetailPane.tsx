@@ -2,7 +2,7 @@
 //
 // 数据面与旧 settings/custom-ai/ToolApprovalSection 完全同源：行来自 GET /api/agent/tool-prefs
 // （canonical 注册表在 Python tool_prefs.py，**前端不手抄工具名** —— 分组、默认档、
-// configurable、dangerAuto 全是 wire 字段）；写端点回全量负载 → 由页面原地 setData。
+// configurable、dangerAuto 全是 wire 字段）；写入先改界面，结束后由页面重拉。
 // 迁移时**必须保住**的语义（复核抓过的真 bug 逐条在此落位）：
 //   · dangerAuto 行设 auto → 一次性红色确认；**组级批量设 auto 且组里有 dangerAuto 可配行
 //     同样先过红确认**（否则「calendar 组批量 auto」恰好只改 delete 一行、静默绕过单行确认）。
@@ -17,17 +17,18 @@ import { AlertTriangle, Ban, Check, Hand, Loader2, Lock } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { Button } from '@shared/components/ui/button'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import type {
   ToolApprovalPrefRow,
   ToolApprovalPrefsPayload,
   ToolApprovalTierValue
 } from '@shared/api/types'
 
-import { PILL_BASE } from './consoleShared'
+import { PILL_BASE, withTier } from './consoleShared'
 import { BulkMenu, SegIconSelect, ToolCategoryGroup, type SegOption } from './parts'
+import type { useTierWrites } from './useTierWrites'
 
 const TIER_ICONS: Record<
   ToolApprovalTierValue,
@@ -138,9 +139,7 @@ function SendWhitelistEditor({
       setDirty(false)
       toastSuccess(t('settings.ai.toolPrefs.sendWhitelist.saved', { count: normalized.length }))
     } catch (err) {
-      toastError(
-        t('settings.ai.toolPrefs.sendWhitelist.saveFailed', { message: errorMessage(err) })
-      )
+      toastFailure({ title: t('settings.ai.toolPrefs.sendWhitelist.saveFailed'), error: err, t })
     } finally {
       setSaving(false)
     }
@@ -183,15 +182,13 @@ function SendWhitelistEditor({
 export function BuiltinDetailPane({
   group,
   data,
-  busy,
-  onMutate,
+  tiers,
   onWhitelistSaved
 }: {
   group: string
   data: ToolApprovalPrefsPayload
-  busy: boolean
-  /** 页面级写通道：run 返回全量负载（写端点契约），页面 setData 原地刷新左右两栏。 */
-  onMutate(run: () => Promise<ToolApprovalPrefsPayload>): Promise<void>
+  /** 页面级写通道，左栏的「重置所有内置工具」与这里共用。 */
+  tiers: ReturnType<typeof useTierWrites<ToolApprovalTierValue, ToolApprovalPrefsPayload>>
   onWhitelistSaved(next: string[]): void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -213,14 +210,19 @@ export function BuiltinDetailPane({
       setConfirmDanger({ kind: 'row', row })
       return
     }
-    void onMutate(() => api.chat.setToolPref(row.toolName, next))
+    setTier(row, next)
   }
 
-  async function runBulk(tier: ToolApprovalTierValue | null): Promise<void> {
-    await onMutate(async () => {
-      const result = await api.chat.bulkSetToolPrefs({ tier, group })
-      toastSuccess(t('settings.ai.toolPrefs.bulkDone', { count: result.updated ?? 0 }))
-      return result
+  function setTier(row: ToolApprovalPrefRow, next: ToolApprovalTierValue | null): void {
+    tiers.setTier({ name: row.toolName, next })
+  }
+
+  function runBulk(tier: ToolApprovalTierValue | null): void {
+    tiers.replaceAll({
+      run: async () => (await api.chat.bulkSetToolPrefs({ tier, group })).updated ?? 0,
+      preview: (cache) => withTier(cache, (row) => row.group === group, tier),
+      doneTitle: (count) => t('settings.ai.toolPrefs.bulkDone', { count }),
+      errorTitle: t('settings.ai.toolPrefs.bulkFailed')
     })
   }
 
@@ -232,7 +234,7 @@ export function BuiltinDetailPane({
         return
       }
     }
-    void runBulk(tier)
+    runBulk(tier)
   }
 
   const bulkItems = [
@@ -270,31 +272,19 @@ export function BuiltinDetailPane({
           <Button
             size="sm"
             variant="ghost"
-            disabled={busy}
+            disabled={tiers.replacing}
             title={t('settings.ai.toolPrefs.presetTip')}
             onClick={() =>
-              void onMutate(async () => {
-                const result = await api.chat.applyToolPrefsPreset()
-                toastSuccess(t('settings.ai.toolPrefs.presetDone', { count: result.updated ?? 0 }))
-                return result
+              tiers.replaceAll({
+                run: async () => (await api.chat.applyToolPrefsPreset()).updated ?? 0,
+                preview: (cache) =>
+                  withTier(cache, (row) => cache.acceptEditsPreset.includes(row.toolName), 'auto'),
+                doneTitle: (count) => t('settings.ai.toolPrefs.presetDone', { count }),
+                errorTitle: t('settings.ai.toolPrefs.presetFailed')
               })
             }
           >
             {t('settings.ai.toolPrefs.preset')}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={busy}
-            onClick={() =>
-              void onMutate(async () => {
-                const result = await api.chat.resetToolPrefs()
-                toastSuccess(t('settings.ai.toolPrefs.resetDone', { count: result.removed ?? 0 }))
-                return result
-              })
-            }
-          >
-            {t('settings.ai.toolPrefs.reset')}
           </Button>
         </div>
       </div>
@@ -320,15 +310,14 @@ export function BuiltinDetailPane({
             <Button
               size="sm"
               variant="destructive"
-              disabled={busy}
               onClick={() => {
                 const pending = confirmDanger
                 setConfirmDanger(null)
                 if (pending == null) return
                 if (pending.kind === 'row') {
-                  void onMutate(() => api.chat.setToolPref(pending.row.toolName, 'auto'))
+                  setTier(pending.row, 'auto')
                 } else {
-                  void runBulk('auto')
+                  runBulk('auto')
                 }
               }}
             >
@@ -363,7 +352,7 @@ export function BuiltinDetailPane({
                 key={row.toolName}
                 row={row}
                 onChange={handleTier}
-                onClear={(r) => void onMutate(() => api.chat.setToolPref(r.toolName, null))}
+                onClear={(r) => setTier(r, null)}
               />
             ))}
           </div>

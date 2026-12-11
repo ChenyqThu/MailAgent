@@ -8,7 +8,7 @@
 //   1. 左栏按 wire 负载的 group 分组渲染（计数来自负载，不手抄工具名）。
 //   2. 🔴 owner 拍板：右栏类别**默认折叠**，点组头单独展开（aria-expanded + grid-rows +
 //      inert 三重断言 —— happy-dom 不做布局计算，折叠几何由这三个属性钉住）。
-//   3. 三档切换落库（setToolPref）并用**返回的负载**重渲染。
+//   3. 三档切换落库（setToolPref），界面先变，结束后重拉。
 //   4. dangerAuto → auto 单行红确认；🔴 组级批量 auto 且组里有 dangerAuto 可配行同样先过
 //      红确认（复核抓过的真 bug：批量绕过单行确认）。
 //   5. configurable=false 行禁用 + fixedAsk 药丸 + 行下说明（不能只是灰掉）。
@@ -46,7 +46,11 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: tMock })
 }))
 
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess: vi.fn() }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn()
+}))
 
 // 路由：页面只消费 useSearch（深链）。navigate 不在页面里用。
 const routerState = vi.hoisted(() => ({ search: {} as { item?: string } }))
@@ -134,9 +138,9 @@ function renderUi() {
 
 /** 左栏内置工具行（accessible name = 组 label key）。 */
 function masterRow(group: string): HTMLElement {
-  const nav = screen.getByRole('navigation', { name: 'connectorsConsole.sectionBuiltin' })
+  const nav = screen.getByRole('listbox', { name: 'connectorsConsole.sectionBuiltin' })
   const btn = within(nav)
-    .getAllByRole('button')
+    .getAllByRole('option')
     .find((b) => b.textContent?.includes(`settings.ai.toolPrefs.group.${group}`))
   expect(btn).toBeTruthy()
   return btn as HTMLElement
@@ -183,7 +187,7 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
     expect(screen.getAllByText('settings.ai.toolPrefs.group.outbound').length).toBeGreaterThan(0)
     // 默认选中第一组（draft）→ 右栏出它的 detail 标题（h2）。
     expect(screen.getByRole('heading', { name: 'settings.ai.toolPrefs.group.draft' })).toBeTruthy()
-    expect(masterRow('draft').getAttribute('aria-current')).toBe('true')
+    expect(masterRow('draft').getAttribute('aria-selected')).toBe('true')
   })
 
   test('flag off → 外部连接段不渲染，且零 /api/connector 请求（内置照常）', async () => {
@@ -205,7 +209,7 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
         screen.getByRole('heading', { name: 'settings.ai.toolPrefs.group.outbound' })
       ).toBeTruthy()
     )
-    expect(masterRow('outbound').getAttribute('aria-current')).toBe('true')
+    expect(masterRow('outbound').getAttribute('aria-selected')).toBe('true')
   })
 })
 
@@ -263,10 +267,13 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     fireEvent.click(groupToggle(container, group))
   }
 
-  test('三档切换落 setToolPref，并用返回负载重渲染（clearOverride 出现）', async () => {
+  test('三档切换落 setToolPref，结束后按重拉的结果渲染（clearOverride 出现）', async () => {
     const updated = payload()
     updated.tools[0] = { ...updated.tools[0], tier: 'ask', effectiveTier: 'ask' }
-    chatApi.setToolPref.mockResolvedValue(updated)
+    chatApi.setToolPref.mockImplementation(async () => {
+      chatApi.getToolPrefs.mockResolvedValue(updated)
+      return updated
+    })
     const { container } = renderUi()
     await waitFor(() =>
       expect(
@@ -396,7 +403,8 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     await waitFor(() => expect(screen.getByText('settings.ai.toolPrefs.preset')).toBeTruthy())
     fireEvent.click(screen.getByText('settings.ai.toolPrefs.preset'))
     await waitFor(() => expect(chatApi.applyToolPrefsPreset).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByText('settings.ai.toolPrefs.reset'))
+    fireEvent.click(screen.getByRole('button', { name: 'settings.ai.toolPrefs.listActions' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'settings.ai.toolPrefs.reset' }))
     await waitFor(() => expect(chatApi.resetToolPrefs).toHaveBeenCalledTimes(1))
   })
 })

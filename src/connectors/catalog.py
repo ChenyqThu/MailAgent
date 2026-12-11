@@ -164,8 +164,9 @@ SELF_HOSTED_PRESETS: dict[str, SelfHostedPresetEntry] = {
         logo_text="A",
         logo_color="#0F766E",
         transport="streamable_http",
-        default_server_url="https://canvas.chenge.ink/mcp",
-        url_placeholder="https://canvas.chenge.ink/mcp",
+        # 自建服务没有通用地址；预填某一台真实服务器，令牌就可能发给别人。
+        default_server_url="",
+        url_placeholder="https://artifacts.example.com/mcp",
         auth_header="Authorization",
         auth_prefix="Bearer ",
     ),

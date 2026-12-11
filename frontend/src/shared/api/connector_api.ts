@@ -80,7 +80,10 @@ export function createConnectorApi(baseUrl: string): ConnectorApi {
     },
 
     clearComposioKey(): Promise<ComposioKeyStatus> {
-      return request<ComposioKeyStatus>(baseUrl, 'DELETE', '/connector/composio/key')
+      // 撤销窗口结束时可能正在关窗，keepalive 让请求发得出去。
+      return request<ComposioKeyStatus>(baseUrl, 'DELETE', '/connector/composio/key', {
+        keepalive: true
+      })
     },
 
     status(connectorId: string): Promise<ConnectorStatusView> {
@@ -122,7 +125,7 @@ export function createConnectorApi(baseUrl: string): ConnectorApi {
       toolName: string,
       mode: ConnectorToolMode | null
     ): Promise<ConnectorSetToolModeResult> {
-      // 🔴 `mode: null` 是**清除覆盖回默认档（auto）**，不是「off」——键必须在场（服务端
+      // 🔴 `mode: null` 是**清除覆盖回默认档**（只读自动，写入类先问），不是「off」——键必须在场（服务端
       // 缺键 400，不把「没说」当 null 猜），故这里恒显式带上它。
       return request<ConnectorSetToolModeResult>(
         baseUrl,

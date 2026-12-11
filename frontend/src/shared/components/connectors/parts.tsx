@@ -15,8 +15,14 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
-import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Popmenu } from '@shared/components/ui/Popmenu'
+
+import { connectorErrorText } from './consoleShared'
 
 export interface SegOption<T extends string> {
   value: T
@@ -42,23 +48,23 @@ export function SegIconSelect<T extends string>({
       {options.map((opt) => {
         const Icon = opt.icon
         return (
-          <button
-            key={opt.value}
-            type="button"
-            disabled={disabled}
-            aria-pressed={value === opt.value}
-            aria-label={opt.label}
-            title={opt.label}
-            onClick={() => {
-              if (opt.value !== value) onChange(opt.value)
-            }}
-            className={cn(
-              value === opt.value && 'on',
-              disabled && 'cursor-not-allowed opacity-50 hover:text-ink-fg-2'
-            )}
-          >
-            <Icon className="size-3.5" aria-hidden="true" />
-          </button>
+          <HoverTip key={opt.value} text={opt.label} portal>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={value === opt.value}
+              aria-label={opt.label}
+              onClick={() => {
+                if (opt.value !== value) onChange(opt.value)
+              }}
+              className={cn(
+                value === opt.value && 'on',
+                disabled && 'cursor-not-allowed opacity-50 hover:text-ink-fg-2'
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden="true" />
+            </button>
+          </HoverTip>
         )
       })}
     </div>
@@ -82,35 +88,83 @@ export function BulkMenu({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-          aria-label={ariaLabel}
-        >
-          {t('settings.connectors.tools.bulk.label')}
-          <ChevronDown className="size-3" aria-hidden="true" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-44 p-1" align="end">
-        {items.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            className="flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5 text-left text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-4"
-            onClick={() => {
-              setOpen(false)
-              onApply(key)
-            }}
-          >
-            {Icon ? <Icon className="size-3.5 text-ink-fg-2" aria-hidden="true" /> : null}
-            {label}
-          </button>
-        ))}
-      </PopoverContent>
-    </Popover>
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+      >
+        {t('settings.connectors.tools.bulk.label')}
+        <ChevronDown className="size-3" aria-hidden="true" />
+      </button>
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={ariaLabel}
+        items={items.map(({ key, label, icon: Icon }) => ({
+          kind: 'action' as const,
+          id: key,
+          label,
+          icon: Icon ? <Icon className="size-3.5 text-ink-fg-2" aria-hidden="true" /> : undefined,
+          onSelect: () => onApply(key)
+        }))}
+        triggerRef={triggerRef}
+        align="end"
+        width={200}
+        portal
+      />
+    </>
+  )
+}
+
+/** 某一块没读出来：原因、重新加载、复制详情。 */
+export function LoadFailure({
+  title,
+  error,
+  onReload
+}: {
+  title: string
+  error: unknown
+  onReload(): void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const { message, details } = describeError(error, t)
+  return (
+    <div role="alert" className="text-aux text-ink-fg-2">
+      <p>{title}</p>
+      <p className="mt-0.5 text-ink-fg-3">{connectorErrorText(error, t) ?? message}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <Button size="sm" variant="secondary" onClick={onReload}>
+          {t('common.reload')}
+        </Button>
+        {details !== '' ? <CopyDetailsButton details={details} /> : null}
+      </div>
+    </div>
+  )
+}
+
+/** 表单没提交成功：原因和「复制详情」。 */
+export function SubmitError({ error }: { error: unknown }): React.ReactElement {
+  const { t } = useTranslation()
+  const { message, details } = describeError(error, t)
+  return (
+    <div
+      role="alert"
+      className="rounded-md border border-fail/40 bg-fail/10 px-3 py-2 text-aux text-fail"
+    >
+      <p>{connectorErrorText(error, t) ?? message}</p>
+      {details !== '' ? (
+        <div className="mt-1">
+          <CopyDetailsButton details={details} />
+        </div>
+      ) : null}
+    </div>
   )
 }
 

@@ -60,6 +60,7 @@ export function SettingsShell(): React.ReactElement {
     tab?: string
     section?: 'connectors' | 'mcp'
     anchor?: string
+    item?: string
   }
   const navigate = useNavigate()
   const refresh = useEnvStore((s) => s.refresh)
@@ -216,7 +217,8 @@ export function SettingsShell(): React.ReactElement {
                     onSectionChange={(section) =>
                       void navigate({
                         to: '/settings',
-                        search: { tab: 'connectors', section },
+                        // 带上连接器页的选中项，从 MCP 服务切回来还在原处。
+                        search: { tab: 'connectors', section, item: search.item },
                         replace: true
                       })
                     }

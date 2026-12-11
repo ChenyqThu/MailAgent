@@ -27,7 +27,11 @@ if (typeof window !== 'undefined' && window.localStorage == null) {
 }
 
 const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn(), toastSuccess }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError: vi.fn(),
+  toastSuccess
+}))
 
 const routerState = vi.hoisted(() => ({ search: {} as { item?: string } }))
 vi.mock('@tanstack/react-router', () => ({
@@ -165,7 +169,7 @@ describe('ManagedLocal — 真实 zh-CN 文案与无 IPC 兜底', () => {
     })
 
     renderConsole()
-    const rowBtn = await screen.findByRole('button', { name: /Browser Use/ })
+    const rowBtn = await screen.findByRole('option', { name: /Browser Use/ })
     fireEvent.click(rowBtn)
 
     expect((await screen.findAllByText('本机托管')).length).toBeGreaterThanOrEqual(1)
@@ -201,7 +205,7 @@ describe('ManagedLocal — 真实 zh-CN 文案与无 IPC 兜底', () => {
     })
 
     renderConsole()
-    const rowBtn = await screen.findByRole('button', { name: /Desktop Use/ })
+    const rowBtn = await screen.findByRole('option', { name: /Desktop Use/ })
     fireEvent.click(rowBtn)
 
     await screen.findByText('本机托管运行时在本地电脑安装并操控本机程序，请在桌面端 App 中操作。')
@@ -232,7 +236,7 @@ describe('ManagedLocal — 真实 zh-CN 文案与无 IPC 兜底', () => {
     connectorApi.list.mockResolvedValue([desktopRow])
 
     renderConsole()
-    const rowBtn = await screen.findByRole('button', { name: /Desktop Use/ })
+    const rowBtn = await screen.findByRole('option', { name: /Desktop Use/ })
     fireEvent.click(rowBtn)
 
     await screen.findByText('macOS 系统权限诊断')

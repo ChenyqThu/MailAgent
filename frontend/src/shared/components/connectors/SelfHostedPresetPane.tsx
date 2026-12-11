@@ -5,15 +5,16 @@ import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
 import type { SelfHostedPresetEntry } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
+import { FieldError } from '@shared/components/settings/parts/FieldError'
 
 import { CatalogLogo } from './CatalogDetailPane'
-import { PILL_BASE, isWebBuild } from './consoleShared'
+import { endpointError, secretsOf, useSyncAfterSave } from './connectionForm'
+import { PILL_BASE, isWebBuild, withoutSecrets } from './consoleShared'
+import { SubmitError } from './parts'
 
 export function SelfHostedPresetPane({
   preset,
@@ -30,14 +31,18 @@ export function SelfHostedPresetPane({
   const [serverUrl, setServerUrl] = React.useState(preset.default_server_url)
   const [token, setToken] = React.useState('')
   const [saving, setSaving] = React.useState(false)
-  const [err, setErr] = React.useState<string | null>(null)
+  const [urlError, setUrlError] = React.useState<string | null>(null)
+  const [failure, setFailure] = React.useState<unknown>(null)
+  const syncAfterSave = useSyncAfterSave()
 
   async function handleConnect(e: React.FormEvent): Promise<void> {
     e.preventDefault()
-    setErr(null)
+    setFailure(null)
     const cleanedUrl = serverUrl.trim()
-    if (!cleanedUrl) {
-      setErr(t('settings.connectors.custom.urlRequired'))
+    const invalid = endpointError(cleanedUrl, t)
+    setUrlError(invalid)
+    if (invalid !== null) {
+      document.getElementById('preset-server-url')?.focus()
       return
     }
     if (!api.connector.createCustom) return
@@ -46,6 +51,8 @@ export function SelfHostedPresetPane({
     const headers: Record<string, string> = trimmedToken
       ? { [preset.auth_header]: `${preset.auth_prefix}${trimmedToken}` }
       : {}
+
+    const secrets = secretsOf([trimmedToken])
 
     setSaving(true)
     try {
@@ -59,17 +66,15 @@ export function SelfHostedPresetPane({
       setToken('')
       await qc.invalidateQueries({ queryKey: qk.connectors() })
       await qc.invalidateQueries({ queryKey: qk.connectorCatalog() })
-      try {
-        await api.connector.sync(preset.connector_id)
-        await qc.invalidateQueries({ queryKey: qk.connectors() })
-        await qc.invalidateQueries({ queryKey: qk.connectorTools(preset.connector_id) })
-      } catch (syncErr) {
-        toastError(t('settings.connectors.custom.syncWarning'), errorMessage(syncErr))
-      }
-      toastSuccess(t('settings.connectors.custom.created', { name: preset.display_name }))
+      await syncAfterSave({
+        id: preset.connector_id,
+        name: preset.display_name,
+        savedTitle: t('settings.connectors.custom.created', { name: preset.display_name }),
+        secrets
+      })
       onConnected(preset.connector_id)
     } catch (submitErr) {
-      setErr(errorMessage(submitErr))
+      setFailure(withoutSecrets(submitErr, secrets))
     } finally {
       setSaving(false)
     }
@@ -93,6 +98,7 @@ export function SelfHostedPresetPane({
       </div>
 
       <form
+        noValidate
         onSubmit={(e) => void handleConnect(e)}
         className="mt-4 space-y-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4"
       >
@@ -107,12 +113,23 @@ export function SelfHostedPresetPane({
             id="preset-server-url"
             type="url"
             value={serverUrl}
-            onChange={(e) => setServerUrl(e.target.value)}
+            onChange={(e) => {
+              setServerUrl(e.target.value)
+              setUrlError(null)
+            }}
+            onBlur={() => {
+              if (serverUrl.trim() !== '') setUrlError(endpointError(serverUrl, t))
+            }}
+            aria-invalid={urlError !== null}
+            aria-describedby={
+              urlError !== null ? 'preset-server-url-error' : 'preset-server-url-hint'
+            }
             placeholder={preset.url_placeholder}
             disabled={isWeb || saving}
             className="font-mono text-aux"
           />
-          <p className="mt-1 text-aux text-ink-fg-3">
+          <FieldError id="preset-server-url-error" message={urlError} />
+          <p id="preset-server-url-hint" className="mt-1 text-aux text-ink-fg-3">
             {t('settings.connectors.selfHosted.serverUrlHint')}
           </p>
         </div>
@@ -146,10 +163,16 @@ export function SelfHostedPresetPane({
           </p>
         ) : null}
 
-        {err ? <p className="text-aux text-fail">{err}</p> : null}
+        {failure !== null ? <SubmitError error={failure} /> : null}
 
         <div className="flex items-center gap-2 pt-1">
-          <Button type="submit" size="sm" disabled={isWeb || saving || !api.connector.createCustom}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={isWeb || saving || !api.connector.createCustom}
+            // 不让按下按钮触发输入框失焦校验：说明一出现按钮会下移，这次点击就落空了。
+            onMouseDown={(e) => e.preventDefault()}
+          >
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {t('settings.connectors.selfHosted.connectAndSync')}
           </Button>

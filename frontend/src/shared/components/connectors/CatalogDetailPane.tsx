@@ -15,9 +15,9 @@ import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { commitDeferredFor, deferCommit } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import type { ComposioKeyStatus, ConnectorCatalogEntry } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
@@ -31,15 +31,27 @@ import {
 } from '@shared/components/ui/dialog'
 
 import {
+  COMPOSIO_KEY_CLEAR_ID,
+  COMPOSIO_KEY_CLEAR_SCOPE,
   PILL_BASE,
   formatEpoch,
   isWebBuild,
   openExternal,
   readComposioNoticeAck,
   resolveCatalogTrack,
+  toastConnectorFailure,
+  unsupportedRuntime,
+  withoutSecrets,
   writeComposioNoticeAck
 } from './consoleShared'
 import { ManagedPixelPrivacyNotice } from './ManagedLocalSections'
+
+/** 出站告知。添加自定义 MCP 的入口只在桌面端有，网页版换一种说法。 */
+function outboundNoticeKey(): string {
+  return isWebBuild()
+    ? 'settings.connectors.catalog.outboundNoticeWeb'
+    : 'settings.connectors.catalog.outboundNotice'
+}
 
 /** 品牌字母牌（代码内数据，零网络）——见 `catalog.py` 的 logo 取舍注释。 */
 export function CatalogLogo({
@@ -90,7 +102,7 @@ export function CatalogDetailPane({
     try {
       if (isManagedLocal) {
         if (!api.connector.install) {
-          throw new Error('Managed local installer unavailable')
+          throw unsupportedRuntime('managed local installer')
         }
         await api.connector.install(entry.connector_id)
         await qc.invalidateQueries({ queryKey: qk.connectors() })
@@ -99,6 +111,9 @@ export function CatalogDetailPane({
         toastSuccess(t('settings.connectors.managed.installSuccess', { name: entry.display_name }))
         return
       }
+      if (track === 'composio') {
+        await commitDeferredFor(COMPOSIO_KEY_CLEAR_SCOPE, COMPOSIO_KEY_CLEAR_ID)
+      }
       const started = await api.connector.oauthStart(entry.connector_id)
       // 🔴 没有 URL = 这家在 Composio 侧之前就授权过：不开浏览器，行已建出来。
       if (started.authorize_url) openExternal(started.authorize_url)
@@ -106,11 +121,12 @@ export function CatalogDetailPane({
       await qc.invalidateQueries({ queryKey: qk.connectors() })
       await qc.invalidateQueries({ queryKey: qk.connectorCatalog() })
     } catch (err) {
-      toastError(
+      toastConnectorFailure(
         isManagedLocal
           ? t('settings.connectors.managed.installFailed')
           : t('settings.connectors.authFailed'),
-        errorMessage(err)
+        err,
+        t
       )
     } finally {
       setConnecting(false)
@@ -173,9 +189,7 @@ export function CatalogDetailPane({
             ) : null}
             {/* 出站告知①：composio 轨的常驻声明；managed_local 明示本机运行。 */}
             {track === 'composio' ? (
-              <p className="mt-1 text-meta text-ink-fg-3">
-                {t('settings.connectors.catalog.outboundNotice')}
-              </p>
+              <p className="mt-1 text-meta text-ink-fg-3">{t(outboundNoticeKey())}</p>
             ) : isManagedLocal ? (
               <p className="mt-1 text-aux text-ink-fg-2">
                 {t('connectorsConsole.managedLocalTrackNote')}
@@ -291,9 +305,12 @@ export function CatalogDetailPane({
 
 /** 「Composio 账户」面 —— BYOK key 只写不回显；已配置时只显示「什么时候配的」。 */
 export function ComposioAccountPane({
-  status
+  status,
+  connectionCount
 }: {
   status: ComposioKeyStatus | null
+  /** 经 Composio 的连接数，清除 Key 时告诉用户影响多大。 */
+  connectionCount: number
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
@@ -307,25 +324,37 @@ export function ComposioAccountPane({
     if (!value) return
     setSavingKey(true)
     try {
+      await commitDeferredFor(COMPOSIO_KEY_CLEAR_SCOPE, COMPOSIO_KEY_CLEAR_ID)
       await api.connector.setComposioKey(value)
       // 🔴 明文只在这一刻存在于内存里，保存后立刻清空输入框（不做任何回显）。
       setKeyDraft('')
       await qc.invalidateQueries({ queryKey: qk.connectors() })
       toastSuccess(t('settings.connectors.catalog.keySaved'))
     } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
+      toastConnectorFailure(
+        t('settings.connectors.catalog.keySaveFailed'),
+        withoutSecrets(err, [value]),
+        t
+      )
     } finally {
       setSavingKey(false)
     }
   }
 
-  async function clearKey(): Promise<void> {
-    try {
-      await api.connector.clearComposioKey()
-      await qc.invalidateQueries({ queryKey: qk.connectors() })
-    } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
-    }
+  function clearKey(): void {
+    deferCommit({
+      title: t('settings.connectors.catalog.keyCleared'),
+      detail: t('settings.connectors.catalog.keyClearedDetail', { count: connectionCount }),
+      hide: { scope: COMPOSIO_KEY_CLEAR_SCOPE, ids: [COMPOSIO_KEY_CLEAR_ID] },
+      commit: async () => {
+        await api.connector.clearComposioKey()
+        await qc.invalidateQueries({ queryKey: qk.connectors() })
+      },
+      onError: (err) => {
+        void qc.invalidateQueries({ queryKey: qk.connectors() })
+        toastConnectorFailure(t('settings.connectors.catalog.keyClearFailed'), err, t)
+      }
+    })
   }
 
   return (
@@ -333,9 +362,7 @@ export function ComposioAccountPane({
       <h2 className="text-lead font-medium text-ink-fg">
         {t('connectorsConsole.composioAccount')}
       </h2>
-      <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">
-        {t('settings.connectors.catalog.outboundNotice')}
-      </p>
+      <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">{t(outboundNoticeKey())}</p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Input
@@ -363,7 +390,7 @@ export function ComposioAccountPane({
                 time: formatEpoch(status?.updated_at) ?? '—'
               })}
             </span>
-            <Button size="sm" variant="ghost" onClick={() => void clearKey()}>
+            <Button size="sm" variant="ghost" onClick={clearKey}>
               {t('settings.connectors.catalog.keyClear')}
             </Button>
           </>

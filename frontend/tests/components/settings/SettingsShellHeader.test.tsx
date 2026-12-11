@@ -4,18 +4,23 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const { search, restart } = vi.hoisted(() => ({
+const { search, navigate, restart } = vi.hoisted(() => ({
   search: { tab: 'general' } as Record<string, string>,
+  navigate: vi.fn(),
   restart: vi.fn()
 }))
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useSearch: () => search }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useSearch: () => search }))
 const fakeApi = vi.hoisted(() => ({ services: { restart, status: vi.fn() } }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => fakeApi }))
 vi.mock('@shared/components/matters/hooks', () => ({ useMattersEnabled: () => true }))
 
 vi.mock('@shared/components/settings/tabs/GeneralTab', () => ({ GeneralTab: () => null }))
 vi.mock('@shared/components/settings/tabs/AccountsTab', () => ({ AccountsTab: () => null }))
-vi.mock('@shared/components/settings/tabs/ConnectorsTab', () => ({ ConnectorsTab: () => null }))
+vi.mock('@shared/components/settings/tabs/ConnectorsTab', () => ({
+  ConnectorsTab: ({ onSectionChange }: { onSectionChange(section: 'mcp'): void }) => (
+    <button onClick={() => onSectionChange('mcp')}>SWITCH_TO_MCP</button>
+  )
+}))
 vi.mock('@shared/components/settings/tabs/MattersTab', () => ({ MattersTab: () => null }))
 vi.mock('@shared/components/settings/tabs/NotificationsTab', () => ({
   NotificationsTab: () => null
@@ -71,6 +76,21 @@ describe('重启横幅', () => {
     const content = header().parentElement as HTMLElement
     expect(content.style.getPropertyValue('--settings-header-h')).toBe('87px')
     height.mockRestore()
+  })
+})
+
+describe('连接器与 MCP 服务', () => {
+  test('切换分区时保留连接器页的选中项', () => {
+    search.tab = 'connectors'
+    search.item = 'connector:notion'
+    render(<SettingsShell />)
+    fireEvent.click(screen.getByText('SWITCH_TO_MCP'))
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: '/settings',
+      search: { tab: 'connectors', section: 'mcp', item: 'connector:notion' },
+      replace: true
+    })
+    delete search.item
   })
 })
 

@@ -3,6 +3,13 @@
     "title": "Settings",
     "appearance": "Appearance",
     "toggleFailed": "Couldn't switch “{name}”. Restored the previous state.",
+    "toolTiers": {
+      "setFailed": "Couldn't change the tier for {name}",
+      "restoreFailed": "Couldn't restore the previous tiers",
+      "restorePartial": "{count, plural, one {# tool wasn't} other {# tools weren't}} restored: {names}",
+      "restoreSkipped": "{count, plural, one {# tool was changed elsewhere and keeps its current tier} other {# tools were changed elsewhere and keep their current tiers}}",
+      "restoreSkippedAll": "These tiers were changed elsewhere, so nothing was restored"
+    },
     "skills": {
       "title": "Skills",
       "desc": "Capabilities the Custom AI can use. Disabling a skill removes its tools and its prompt guidance from the next conversation.",
@@ -77,7 +84,8 @@
       "title": "External connections (MCP)",
       "desc": "Connect external services such as Notion or Jira over the MCP protocol. Once connected you decide tool by tool what the AI may call.",
       "loading": "Loading connections…",
-      "loadError": "Could not load the connection list: {message}",
+      "loadError": "Couldn't load the connection list",
+      "catalogLoadError": "Couldn't load the preset catalog",
       "empty": "No connectable services.",
       "status": {
         "connected": "Connected",
@@ -111,6 +119,37 @@
       "neverSynced": "Tool list never synced",
       "lastError": "Last error: {message}",
       "saveFailed": "Save failed",
+      "toast": {
+        "syncFailed": "Couldn't sync the tool list",
+        "disconnectFailed": "Couldn't disconnect",
+        "deleteFailed": "Couldn't delete the connection",
+        "uninstallFailed": "Couldn't uninstall",
+        "authTimeout": "Authorization timed out",
+        "purgeFailed": "Couldn't clear the gone tools",
+        "modeFailed": "Couldn't switch the browser mode",
+        "openPermissionFailed": "Couldn't open System Settings",
+        "requestPermissionFailed": "Couldn't request the permission",
+        "permissionReadFailed": "Couldn't read the system permission status"
+      },
+      "errors": {
+        "unsupported": "This version of the desktop app doesn't support this action. Update MailAgent.",
+        "platform": "This feature isn't supported on this system or processor.",
+        "notInstalled": "The local runtime isn't installed yet. Install it and try again.",
+        "disabled": "External connections are turned off. Turn them on and try again.",
+        "reauth": "There is no valid authorization. Reconnect and finish authorizing.",
+        "busy": "This connection is busy (it may still be waiting for browser authorization). Try again shortly.",
+        "timeout": "The service took too long to respond. Try again later.",
+        "unreachable": "Couldn't reach the service. Check your network and the address, then try again.",
+        "badResponse": "The service returned something MailAgent can't read. Try again later.",
+        "composioNoKey": "No Composio API key is set. Add one under “Composio account” first.",
+        "composioKeyRejected": "Composio didn't accept this API key. Check it and enter it again.",
+        "chromeNotFound": "Google Chrome wasn't found on this computer.",
+        "chromeNoCookies": "This Chrome profile has no sign-ins to import.",
+        "chromePermission": "The system blocked access to Chrome data. Allow MailAgent under System Settings → Privacy & Security → Full Disk Access, restart and try again, or sign in once in the managed window.",
+        "keychainDenied": "Keychain access wasn't granted. Try again and click Allow in the system prompt.",
+        "idTaken": "This connector ID is already in use. Choose another one.",
+        "unknown": "The last action didn't finish. Try again."
+      },
       "custom": {
         "createTitle": "Add custom MCP connection",
         "editTitle": "Edit {name}",
@@ -142,10 +181,12 @@
         "created": "Added {name}",
         "updated": "Updated {name}",
         "deleted": "Deleted {name}",
-        "syncWarning": "Saved connection, but tool sync failed",
+        "syncWarning": "Saved “{name}”, but couldn't sync its tool list",
+        "retrySync": "Retry sync",
         "nameRequired": "Display name is required",
         "idInvalid": "ID must be 2–48 lowercase letters, digits, underscores, or hyphens starting with alphanumeric",
         "urlRequired": "MCP endpoint URL is required",
+        "urlInvalid": "Use an https:// address. http:// is allowed only for localhost / 127.0.0.1.",
         "commandRequired": "Command is required for stdio connectors",
         "editButton": "Edit",
         "deleteButton": "Delete",
@@ -166,7 +207,7 @@
       },
       "tools": {
         "loading": "Loading tool list…",
-        "loadError": "Could not load the tool list: {message}",
+        "loadError": "Couldn't load the tool list",
         "empty": "No tools synced yet — use “Sync tools” above to fetch the list.",
         "defaultHint": "Default tier: read runs Auto; write, update, and destructive tools require Approval.",
         "destructive": "Destructive",
@@ -175,9 +216,11 @@
         "purgeOrphans": "Clear {count} gone tools",
         "purgeDone": "Cleared {count} gone tools",
         "followDefault": "Default",
-        "reset": "Reset permissions",
+        "reset": "Reset all tiers for this connection",
         "resetDone": "Reset the tier on {count} tools",
+        "resetFailed": "Couldn't reset the tiers",
         "bulkDone": "Updated the tier on {count} tools",
+        "bulkFailed": "Couldn't change the tiers",
         "effective": {
           "auto": "Currently: runs automatically (no approval card)",
           "ask": "Currently: asks for approval on every call",
@@ -202,8 +245,8 @@
         }
       },
       "toolfaceNotice": {
-        "title": "Tool surface widened under the new default",
-        "body": "This connection offers {reads} read and {writes} write/update tools ({destructive} marked destructive). The default tier is “Auto” (runs without an approval card) — expand the list below to adjust tools one by one.",
+        "title": "Tools from this connection",
+        "body": "{reads} read tools run automatically by default; {writes} write/update tools ask you before every call by default, as do the {destructive} tools marked destructive. Expand the list below to adjust them one by one.",
         "loading": "Counting the tool list…",
         "review": "Review & adjust",
         "dismiss": "Got it"
@@ -295,7 +338,7 @@
       "selfHosted": {
         "badge": "Self-hosted MCP preset",
         "serverUrlLabel": "Server URL (MCP Endpoint)",
-        "serverUrlHint": "Point to the deployed Streamable HTTP `/mcp` endpoint (e.g. https://canvas.chenge.ink/mcp).",
+        "serverUrlHint": "Point to the deployed Streamable HTTP `/mcp` endpoint (e.g. https://artifacts.example.com/mcp).",
         "tokenLabel": "Agent Access Token (Bearer)",
         "tokenPlaceholder": "Paste your server AGENT_API_TOKEN",
         "tokenHint": "Encrypted in your local keychain; leave blank only for unauthenticated local dev servers.",
@@ -304,7 +347,8 @@
       },
       "catalog": {
         "title": "Preset catalog",
-        "outboundNotice": "Preset connections execute through the Composio cloud: tool inputs and results pass through their servers and the OAuth tokens are held on their side. For services you want to reach directly, use “custom MCP” (a later release).",
+        "outboundNotice": "Preset connections execute through the Composio cloud: tool inputs and results pass through their servers and the OAuth tokens are held on their side. For services you want to reach directly, use “Add custom MCP” on the left.",
+        "outboundNoticeWeb": "Preset connections execute through the Composio cloud: tool inputs and results pass through their servers and the OAuth tokens are held on their side. For services you want to reach directly, add a custom MCP in the desktop app.",
         "toolCount": "{count} tools",
         "alreadyAdded": "Added",
         "supersedes": "The old direct configuration of the same service is still listed above — disconnect and clear it first.",
@@ -312,7 +356,11 @@
         "keyPlaceholder": "Paste your Composio API key",
         "keySave": "Save",
         "keySaved": "Composio API key saved",
-        "keyClear": "Clear",
+        "keyClear": "Clear key",
+        "keyCleared": "Composio API key cleared",
+        "keyClearedDetail": "{count, plural, =0 {Paste the key again to use it later.} one {# Composio connection will stop working. Paste the key again to restore it.} other {# Composio connections will stop working. Paste the key again to restore them.}}",
+        "keyClearFailed": "Couldn't clear the Composio API key. It is still in use.",
+        "keySaveFailed": "Couldn't save the Composio API key",
         "keyConfigured": "Configured ({time})",
         "gateTitle": "Add a Composio API key to use the preset catalog",
         "gateBody": "1. Create an account at app.composio.dev (the free tier includes 20K tool calls/month — plenty for personal use)\n2. Generate a key under Settings → API Keys\n3. Paste it into the field above and save\nOnce saved, every service in the catalog is one click away.",
@@ -1765,8 +1813,7 @@
       "toolPrefs": {
         "title": "Per-tool approval tiers",
         "helper": "Decide per tool whether an AI call runs directly, asks first, or is disabled. Factory defaults follow the recommended profile (high-frequency reversible actions run directly); tiers apply only to conversations with you present — scheduled agents and Feishu chats are unaffected.",
-        "loadError": "Can't read the per-tool approval tiers: {message}",
-        "retry": "Retry",
+        "loadError": "Couldn't read the per-tool approval tiers",
         "tier": {
           "label": "Approval tier",
           "auto": "Run directly",
@@ -1809,19 +1856,23 @@
           "clear": "All back to default"
         },
         "bulkDone": "Updated {count} tools",
+        "bulkFailed": "Couldn't change the approval tiers",
         "preset": "Accept-edits preset",
         "presetTip": "One click sets the 15 reversible edit / draft / web / file tools to run directly (the retired \"Accept edits\" mode's new home).",
         "presetDone": "Accept-edits preset applied ({count} tools)",
-        "reset": "Reset all",
+        "presetFailed": "Couldn't apply the accept-edits preset",
+        "listActions": "Built-in tool actions",
+        "reset": "Reset all built-in tools",
         "resetDone": "Cleared {count} overrides; every tool is back to its factory default",
-        "saveFailed": "Failed to save the per-tool approval tier",
+        "resetFailed": "Couldn't reset the built-in tools",
+        "restored": "{count, plural, one {Restored the tier on # tool} other {Restored the tiers on # tools}}",
         "sendWhitelist": {
           "label": "Send whitelist",
           "helper": "The only card-free shape for email_prepare_send: when every recipient matches the whitelist (full emails or @domain entries, comma/newline separated) the send skips the card; empty = sends always ask.",
           "placeholder": "a@corp.test, @corp.test",
           "save": "Save",
           "saved": "Send whitelist saved ({count} entries)",
-          "saveFailed": "Failed to save the send whitelist: {message}"
+          "saveFailed": "Couldn't save the send whitelist"
         }
       },
       "cache": {

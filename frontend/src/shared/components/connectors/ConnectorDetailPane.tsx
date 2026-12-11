@@ -7,7 +7,7 @@
 //   · 主体：按 crud 分组的工具列表，**每组默认折叠**（owner 拍板），组头 = 计数 + 组级
 //     批量下拉；sync 发现 orphan 自动展开**含 orphan 的组**（说了「有 N 个失效」就得让
 //     证据当场可见）。
-//   · destructive 设 auto 的一次性红色确认（单个 / 组级批量两形态）、「工具面变宽」一次性
+//   · destructive 设 auto 的一次性红色确认（单个 / 组级批量两形态）、一次性工具
 //     概览、断开确认 + 「同时清除工具配置」勾选 —— 全部原样保留。
 //
 // 与旧 Row 的两点**有意**偏差：
@@ -20,12 +20,16 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowUpCircle, Ban, Check, Hand, Loader2 } from 'lucide-react'
+import { AlertTriangle, ArrowUpCircle, Ban, Check, Hand, Info, Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { commitDeferredFor } from '@shared/lib/deferredCommit'
+import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
+import { redactSecrets } from '@shared/lib/redactSecrets'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import type {
   ConnectorCatalogEntry,
@@ -36,6 +40,7 @@ import type {
   ConnectorToolSummary,
   ConnectorUpdateItem
 } from '@shared/api/types'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
 import {
@@ -52,22 +57,29 @@ import {
   CRUD_LABEL_KEYS,
   CRUD_ORDER,
   CRUD_PILL_CLASS,
+  COMPOSIO_KEY_CLEAR_ID,
+  COMPOSIO_KEY_CLEAR_SCOPE,
   DEFAULT_AUTH_TIMEOUT_SECONDS,
   EFFECTIVE_MODE_LABEL_KEYS,
   PILL_BASE,
   STATUS_LABEL_KEYS,
   STATUS_PILL_CLASS,
   TOOL_MODE_LABEL_KEYS,
+  connectorErrorText,
   countOf,
   formatEpoch,
   isWebBuild,
+  lastErrorText,
   openExternal,
   readToolfaceNoticeAck,
   resolveManagedBrowserHeadless,
   resolveManagedBrowserMode,
+  toastConnectorFailure,
   writeToolfaceNoticeAck
 } from './consoleShared'
-import { BulkMenu, SegIconSelect, ToolCategoryGroup, type SegOption } from './parts'
+import { BulkMenu, LoadFailure, SegIconSelect, ToolCategoryGroup, type SegOption } from './parts'
+import { failClosed, type TierStore } from './tierWrites'
+import { useTierWrites } from './useTierWrites'
 import { CustomMcpDialog } from './CustomMcpDialog'
 import {
   ManagedBrowserModeSection,
@@ -82,6 +94,17 @@ const TOOL_MODE_ICONS: Record<
   auto: Check,
   ask: Hand,
   off: Ban
+}
+
+/** 把一批工具改成同一档。已失效的行不动，与服务端一致。 */
+function withMode(
+  tools: ConnectorToolSummary[],
+  matches: (tool: ConnectorToolSummary) => boolean,
+  mode: ConnectorToolMode
+): ConnectorToolSummary[] {
+  return tools.map((tool) =>
+    !tool.orphan && matches(tool) ? { ...tool, mode_override: mode, effective_mode: mode } : tool
+  )
 }
 
 function ToolRow({
@@ -239,7 +262,7 @@ export function ConnectorDetailPane({
           setAwaiting(null)
           void invalidateList()
           toastError(
-            t('settings.connectors.title'),
+            t('settings.connectors.toast.authTimeout'),
             t('settings.connectors.authTimeout', { seconds: awaiting.timeoutSeconds })
           )
           return
@@ -261,7 +284,13 @@ export function ConnectorDetailPane({
           } else if (s.status === 'error') {
             setAwaiting(null)
             void invalidateList()
-            toastError(t('settings.connectors.authFailed'), s.last_error ?? '')
+            const lastError = s.last_error ?? ''
+            toastFailure({
+              title: t('settings.connectors.authFailed'),
+              error: new Error(lastError),
+              t,
+              detail: lastErrorText(lastError, t)
+            })
           }
         } catch {
           /* 瞬时失败：保持等待，下一拍再看 */
@@ -277,6 +306,9 @@ export function ConnectorDetailPane({
   async function handleConnect(): Promise<void> {
     setStarting(true)
     try {
+      if (connector.source === 'composio') {
+        await commitDeferredFor(COMPOSIO_KEY_CLEAR_SCOPE, COMPOSIO_KEY_CLEAR_ID)
+      }
       const started = await api.connector.oauthStart(id)
       // 🔴 可能没有 URL（composio 轨：全部 toolkit 之前就授权过）——那就不开浏览器，只接手
       // 轮询等它落 connected。open(null) 在 web 构建下会弹一个 about:blank 空标签页。
@@ -288,29 +320,44 @@ export function ConnectorDetailPane({
       })
       await invalidateList()
     } catch (err) {
-      toastError(t('settings.connectors.authFailed'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.authFailed'), err, t)
     } finally {
       setStarting(false)
     }
   }
 
-  async function handleToggleEnabled(next: boolean): Promise<void> {
-    try {
-      await api.connector.setEnabled(id, next)
-      await invalidateList()
-    } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
-    }
-  }
-
-  async function handleTogglePreprocess(next: boolean): Promise<void> {
-    try {
-      await api.connector.setPreprocessEnabled(id, next)
-      await invalidateList()
-    } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
-    }
-  }
+  const setFlag = useOptimisticMutation({
+    mutationFn: ({ field, next }: { field: 'enabled' | 'preprocess_enabled'; next: boolean }) => {
+      const write = (value: boolean): Promise<unknown> =>
+        field === 'enabled'
+          ? api.connector.setEnabled(id, value)
+          : api.connector.setPreprocessEnabled(id, value)
+      return inOrder(`connector:${id}`, () =>
+        failClosed(
+          () => write(next),
+          async () => {
+            if (!next) return
+            const row = (await api.connector.list()).find((c) => c.connector_id === id)
+            if (row?.[field]) await write(false)
+          }
+        )
+      )
+    },
+    optimistic: ({ field, next }) => [
+      patchCache<ConnectorSummary[]>(
+        qk.connectors(),
+        (rows) => rows.map((c) => (c.connector_id === id ? { ...c, [field]: next } : c)),
+        { exact: true }
+      )
+    ],
+    errorTitle: ({ field }) =>
+      t('settings.toggleFailed', {
+        name: t(
+          field === 'enabled' ? 'settings.connectors.enabled' : 'settings.connectors.preprocess'
+        )
+      }),
+    errorDetail: (err) => connectorErrorText(err, t)
+  })
 
   async function handleSync(): Promise<void> {
     setSyncing(true)
@@ -341,7 +388,9 @@ export function ConnectorDetailPane({
         })
       }
     } catch (err) {
-      toastError(t('settings.connectors.title'), errorMessage(err))
+      // 授权失效时服务端会改连接状态，重拉之后才有「重新连接」可点。
+      void invalidateList()
+      toastConnectorFailure(t('settings.connectors.toast.syncFailed'), err, t)
     } finally {
       setSyncing(false)
     }
@@ -354,7 +403,7 @@ export function ConnectorDetailPane({
       await qc.invalidateQueries({ queryKey: qk.connectorTools(id) })
       toastSuccess(t('settings.connectors.tools.purgeDone', { count: result.purged }))
     } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.purgeFailed'), err, t)
     } finally {
       setPurging(false)
     }
@@ -370,7 +419,7 @@ export function ConnectorDetailPane({
       setConfirmOpen(false)
       setPurgeOnDisconnect(false)
     } catch (err) {
-      toastError(t('settings.connectors.title'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.disconnectFailed'), err, t)
     } finally {
       setDisconnecting(false)
     }
@@ -386,7 +435,7 @@ export function ConnectorDetailPane({
       setDeleteCustomOpen(false)
       toastSuccess(t('settings.connectors.custom.deleted', { name: connector.display_name }))
     } catch (err) {
-      toastError(t('settings.connectors.title'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.deleteFailed'), err, t)
     } finally {
       setDeletingCustom(false)
     }
@@ -404,7 +453,7 @@ export function ConnectorDetailPane({
       await qc.invalidateQueries({ queryKey: qk.connectorUpdates() })
       toastSuccess(t('settings.connectors.managed.installSuccess', { name: connector.display_name }))
     } catch (err) {
-      toastError(t('settings.connectors.managed.installFailed'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.managed.installFailed'), err, t)
     } finally {
       setInstallingManaged(false)
     }
@@ -423,7 +472,7 @@ export function ConnectorDetailPane({
       await qc.invalidateQueries({ queryKey: qk.connectorUpdates() })
       toastSuccess(t('connectorsConsole.updates.updatedToast', { name: connector.display_name }))
     } catch (err) {
-      toastError(t('connectorsConsole.updates.updateFailed'), errorMessage(err))
+      toastConnectorFailure(t('connectorsConsole.updates.updateFailed'), err, t)
     } finally {
       setUpdatingConnector(false)
     }
@@ -444,19 +493,38 @@ export function ConnectorDetailPane({
         t('settings.connectors.managed.uninstallSuccess', { name: connector.display_name })
       )
     } catch (err) {
-      toastError(t('settings.connectors.title'), errorMessage(err))
+      toastConnectorFailure(t('settings.connectors.toast.uninstallFailed'), err, t)
     } finally {
       setUninstallingManaged(false)
     }
   }
 
-  async function applyToolMode(toolName: string, next: ConnectorToolMode): Promise<void> {
-    try {
-      await api.connector.setToolMode(id, toolName, next)
-      await qc.invalidateQueries({ queryKey: qk.connectorTools(id) })
-    } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
-    }
+  const toolStore = React.useMemo<TierStore<ConnectorToolMode>>(
+    () => ({
+      key: `connector-tools:${id}`,
+      // 已失效的工具不在可写的范围里，撤销时也跳过。
+      read: async () =>
+        new Map(
+          (await api.connector.tools(id))
+            .filter((tool) => !tool.orphan)
+            .map((tool) => [
+              tool.name,
+              { override: tool.mode_override, effective: tool.effective_mode }
+            ])
+        ),
+      write: (name, override) => api.connector.setToolMode(id, name, override)
+    }),
+    [api, id]
+  )
+  const tiers = useTierWrites<ConnectorToolMode, ConnectorToolSummary[]>({
+    store: toolStore,
+    queryKey: qk.connectorTools(id),
+    patch: (tools, name, next) =>
+      next === null ? tools : withMode(tools, (tool) => tool.name === name, next)
+  })
+
+  function applyToolMode(tool: ConnectorToolSummary, next: ConnectorToolMode): void {
+    tiers.setTier({ name: tool.name, next })
   }
 
   function handleToolMode(tool: ConnectorToolSummary, next: ConnectorToolMode): void {
@@ -465,17 +533,16 @@ export function ConnectorDetailPane({
       setConfirmAuto({ kind: 'single', tool })
       return
     }
-    void applyToolMode(tool.name, next)
+    applyToolMode(tool, next)
   }
 
-  async function applyBulkMode(crud: ConnectorCrudType, mode: ConnectorToolMode): Promise<void> {
-    try {
-      const result = await api.connector.bulkSetToolMode(id, mode, crud)
-      await qc.invalidateQueries({ queryKey: qk.connectorTools(id) })
-      toastSuccess(t('settings.connectors.tools.bulkDone', { count: result.updated }))
-    } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
-    }
+  function applyBulkMode(crud: ConnectorCrudType, mode: ConnectorToolMode): void {
+    tiers.replaceAll({
+      run: async () => (await api.connector.bulkSetToolMode(id, mode, crud)).updated,
+      preview: (tools) => withMode(tools, (tool) => tool.crud_type === crud, mode),
+      doneTitle: (count) => t('settings.connectors.tools.bulkDone', { count }),
+      errorTitle: t('settings.connectors.tools.bulkFailed')
+    })
   }
 
   function handleBulkMode(crud: ConnectorCrudType, mode: ConnectorToolMode): void {
@@ -488,26 +555,25 @@ export function ConnectorDetailPane({
       setConfirmAuto({ kind: 'bulk', crud, destructiveCount })
       return
     }
-    void applyBulkMode(crud, mode)
+    applyBulkMode(crud, mode)
   }
 
-  async function handleConfirmAuto(): Promise<void> {
+  function handleConfirmAuto(): void {
     const pending = confirmAuto
     setConfirmAuto(null)
     if (pending == null) return
-    if (pending.kind === 'single') await applyToolMode(pending.tool.name, 'auto')
-    else await applyBulkMode(pending.crud, 'auto')
+    if (pending.kind === 'single') applyToolMode(pending.tool, 'auto')
+    else applyBulkMode(pending.crud, 'auto')
   }
 
-  async function handleResetPermissions(): Promise<void> {
-    try {
-      // mode=null 全量清 per-tool 覆盖（Reset permissions）——回到默认档 auto。
-      const result = await api.connector.bulkSetToolMode(id, null)
-      await qc.invalidateQueries({ queryKey: qk.connectorTools(id) })
-      toastSuccess(t('settings.connectors.tools.resetDone', { count: result.updated }))
-    } catch (err) {
-      toastError(t('settings.connectors.saveFailed'), errorMessage(err))
-    }
+  function handleResetPermissions(): void {
+    tiers.replaceAll({
+      // mode=null 清掉这个连接的全部逐工具设置，各自回到默认档（只读自动，写入类先问）。
+      // 有效档由服务端折算，界面等它返回再变。
+      run: async () => (await api.connector.bulkSetToolMode(id, null)).updated,
+      doneTitle: (count) => t('settings.connectors.tools.resetDone', { count }),
+      errorTitle: t('settings.connectors.tools.resetFailed')
+    })
   }
 
   // 本地在途流优先于服务端快照（oauthStart 刚返回、列表还没刷新时也要显示"授权中"）。
@@ -523,7 +589,12 @@ export function ConnectorDetailPane({
       if (connected && runtimeReady) {
         return (
           <>
-            <Button size="sm" variant="ghost" onClick={() => void handleResetPermissions()}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={tiers.replacing}
+              onClick={handleResetPermissions}
+            >
               {t('settings.connectors.tools.reset')}
             </Button>
             <Button
@@ -599,7 +670,12 @@ export function ConnectorDetailPane({
               {t('settings.connectors.custom.editButton')}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => void handleResetPermissions()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={tiers.replacing}
+            onClick={handleResetPermissions}
+          >
             {t('settings.connectors.tools.reset')}
           </Button>
           <Button
@@ -665,8 +741,12 @@ export function ConnectorDetailPane({
   const toolsBody: React.ReactNode = (() => {
     if (toolsQuery.isError) {
       return (
-        <div className="py-1.5 text-aux text-ink-fg-3">
-          {t('settings.connectors.tools.loadError', { message: errorMessage(toolsQuery.error) })}
+        <div className="py-1.5">
+          <LoadFailure
+            title={t('settings.connectors.tools.loadError')}
+            error={toolsQuery.error}
+            onReload={() => void toolsQuery.refetch()}
+          />
         </div>
       )
     }
@@ -884,8 +964,11 @@ export function ConnectorDetailPane({
               </span>
             ) : null}
             {connector.last_error ? (
-              <span className="text-fail">
-                {t('settings.connectors.lastError', { message: connector.last_error })}
+              <span className="flex flex-wrap items-center gap-1.5 text-aux text-fail">
+                {t('settings.connectors.lastError', {
+                  message: lastErrorText(connector.last_error, t)
+                })}
+                <CopyDetailsButton details={redactSecrets(connector.last_error)} />
               </span>
             ) : null}
             {isManagedLocal && isWeb ? (
@@ -964,10 +1047,10 @@ export function ConnectorDetailPane({
         </div>
       ) : null}
 
-      {/* 「工具面变宽」一次性概览：N 读 M 写 K 破坏性、默认全自动、可在下方调档。 */}
+      {/* 一次性概览：N 读 M 写 K 破坏性、各自的默认档、可在下方调档。 */}
       {noticePending ? (
-        <div className="mt-3 flex items-start gap-3 rounded-[var(--r-card)] border border-warn/30 bg-warn/[0.06] px-3 py-3">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden="true" />
+        <div className="mt-3 flex items-start gap-3 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2 px-3 py-3">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-ink-fg-2" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <div className="text-aux font-medium text-ink-fg">
               {t('settings.connectors.toolfaceNotice.title')}
@@ -1026,7 +1109,7 @@ export function ConnectorDetailPane({
             </div>
             <Switch
               checked={connector.enabled}
-              onCheckedChange={(next) => void handleToggleEnabled(next)}
+              onCheckedChange={(next) => setFlag.mutate({ field: 'enabled', next })}
               aria-label={t('settings.connectors.enabled')}
             />
           </div>
@@ -1041,7 +1124,7 @@ export function ConnectorDetailPane({
             </div>
             <Switch
               checked={connector.preprocess_enabled}
-              onCheckedChange={(next) => void handleTogglePreprocess(next)}
+              onCheckedChange={(next) => setFlag.mutate({ field: 'preprocess_enabled', next })}
               aria-label={t('settings.connectors.preprocess')}
             />
           </div>
@@ -1092,7 +1175,7 @@ export function ConnectorDetailPane({
             <Button size="sm" variant="ghost" onClick={() => setConfirmAuto(null)}>
               {t('settings.connectors.destructiveAutoDialog.cancel')}
             </Button>
-            <Button size="sm" variant="destructive" onClick={() => void handleConfirmAuto()}>
+            <Button size="sm" variant="destructive" onClick={handleConfirmAuto}>
               {t('settings.connectors.destructiveAutoDialog.confirm')}
             </Button>
           </DialogFooter>

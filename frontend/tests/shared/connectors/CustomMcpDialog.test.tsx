@@ -22,9 +22,14 @@ const { connectorApi, toastSuccess, toastError } = vi.hoisted(() => ({
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ connector: connectorApi })
 }))
-vi.mock('@shared/state/toast', () => ({ toastSuccess, toastError }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastSuccess,
+  toastError
+}))
 
 import i18n from '@shared/i18n'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import enCommon from '../../../src/shared/i18n/locales/en-US'
 import zhCommon from '../../../src/shared/i18n/locales/zh-CN'
 import { CustomMcpDialog } from '../../../src/shared/components/connectors/CustomMcpDialog'
@@ -74,6 +79,7 @@ function makeCustomSse(over: Partial<ConnectorSummary> = {}): ConnectorSummary {
 }
 
 beforeEach(() => {
+  __resetToastStore()
   connectorApi.createCustom.mockResolvedValue(makeCustomSse())
   connectorApi.updateCustom.mockResolvedValue(makeCustomSse())
   connectorApi.sync.mockResolvedValue({
@@ -174,5 +180,110 @@ describe('CustomMcpDialog — SSE 传输支持', () => {
     expect(zhKeys).toEqual(enKeys)
     expect(zhKeys).toContain('transportSse')
     expect(zhKeys).toContain('badgeSse')
+  })
+})
+
+describe('CustomMcpDialog — 字段校验', () => {
+  test('提交时一次标出所有问题，并把焦点放到第一个出错的字段', async () => {
+    renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: '创建连接' }))
+    const name = screen.getByLabelText('显示名称')
+    const url = screen.getByLabelText('MCP 端点 URL')
+    expect(document.activeElement).toBe(name)
+    for (const [input, message] of [
+      [name, '请填写显示名称'],
+      [screen.getByLabelText('连接器 ID'), /ID 须为/],
+      [url, '请填写 MCP 端点 URL']
+    ] as const) {
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      const error = screen.getByText(message)
+      expect(input.getAttribute('aria-describedby')).toBe(error.id)
+    }
+    expect(connectorApi.createCustom).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['http://mcp.example.test/mcp', false],
+    ['ftp://localhost/mcp', false],
+    ['https:mcp.example.test', false],
+    ['http://localhost.example.test/mcp', false],
+    ['https://mcp.example.test/mcp', true],
+    ['http://localhost:3000/mcp', true],
+    ['http://127.0.0.1:3000/mcp', true],
+    ['http://[::1]:3000/mcp', true]
+  ])('离开地址框时校验 %s → %s', (value, valid) => {
+    renderDialog()
+    const url = screen.getByLabelText('MCP 端点 URL')
+    fireEvent.blur(url)
+    expect(url.getAttribute('aria-invalid')).toBe('false')
+    fireEvent.change(url, { target: { value } })
+    fireEvent.blur(url)
+    expect(url.getAttribute('aria-invalid')).toBe(String(!valid))
+    // 再次输入时先收起说明，等离开再判断。
+    fireEvent.change(url, { target: { value: `${value}x` } })
+    expect(url.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  test('传输方式按钮报出当前选中的是哪一个', () => {
+    renderDialog()
+    const sse = screen.getByRole('button', { name: 'HTTP + SSE' })
+    expect(sse.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(sse)
+    expect(sse.getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('CustomMcpDialog — 保存后的结果', () => {
+  function fillAndSubmit(): void {
+    fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: 'Demo' } })
+    fireEvent.change(screen.getByLabelText('MCP 端点 URL'), {
+      target: { value: 'https://mcp.example.test/mcp' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    fireEvent.change(screen.getByPlaceholderText('Authorization'), {
+      target: { value: 'X-Internal' }
+    })
+    fireEvent.change(screen.getByPlaceholderText('Bearer ...'), {
+      target: { value: 'plain-fake-secret' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '创建连接' }))
+  }
+
+  test('存下了但没同步成：只有一条提示，附「重试同步」，复制的详情里没有请求头的值', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    connectorApi.sync.mockRejectedValueOnce(
+      Object.assign(new Error('rejected plain-fake-secret'), { code: 'E_CONNECTOR_TIMEOUT' })
+    )
+    const { onSaved } = renderDialog()
+    fillAndSubmit()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('legacy-sse'))
+
+    const toasts = useToastStore.getState().items
+    expect(toasts).toHaveLength(1)
+    expect(toasts[0].title).toBe('已保存「Demo」，但没能同步工具清单')
+    expect(toasts[0].detail).toBe('等待服务响应超时，请稍后重试。')
+    expect(toastSuccess).not.toHaveBeenCalled()
+
+    toasts[0].secondaryAction?.onClick()
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(writeText.mock.calls[0][0]).toContain('E_CONNECTOR_TIMEOUT')
+    expect(writeText.mock.calls[0][0]).not.toContain('plain-fake-secret')
+
+    expect(toasts[0].action?.label).toBe('重试同步')
+    toasts[0].action?.onClick()
+    await waitFor(() => expect(connectorApi.sync).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('同步完成：新增 1·更新 0·失效 0'))
+  })
+
+  test('ID 已被占用：说清楚原因，表单留着', async () => {
+    connectorApi.createCustom.mockRejectedValueOnce(
+      Object.assign(new Error('connector exists'), { code: 'E_CONFLICT' })
+    )
+    const { onOpenChange } = renderDialog()
+    fillAndSubmit()
+    await screen.findByText('这个连接器 ID 已被占用，请换一个。')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(screen.queryByText('connector exists')).toBeNull()
   })
 })
