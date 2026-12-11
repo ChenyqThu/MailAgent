@@ -506,6 +506,7 @@ describe('HttpApi — 报告 / 运行记录的读失败', () => {
   const api = new HttpApi('/api')
   const reads: Array<[string, () => Promise<unknown>, unknown]> = [
     ['list', () => api.report.list(), { items: [], total: 0 }],
+    ['get', () => api.report.get('r1'), null],
     ['getConfig', () => api.report.getConfig(), []],
     ['listRuns', () => api.report.listRuns(), { items: [], total: 0 }],
     ['projectProgressRuns', () => api.report.projectProgressRuns(), []],
@@ -541,9 +542,12 @@ describe('HttpApi — 报告 / 运行记录的读失败', () => {
     expect(await api.report.runNow('a', { type: 'custom' })).toMatchObject({ skipped: true })
   })
 
-  test('deleteAgent 带 keepalive：关窗时才发出的删除也能到达', async () => {
+  test.each([
+    ['deleteAgent', () => api.report.deleteAgent('a')],
+    ['delete', () => api.report.delete('r1')]
+  ] as const)('%s 带 keepalive：关窗时才发出的删除也能到达', async (_name, remove) => {
     fetchMock.mockResolvedValue(envelopeResponse({ deleted: 'a' }))
-    await api.report.deleteAgent('a')
+    await remove()
     expect(calledMethod()).toBe('DELETE')
     expect((fetchMock.mock.calls[0][1] as RequestInit).keepalive).toBe(true)
   })

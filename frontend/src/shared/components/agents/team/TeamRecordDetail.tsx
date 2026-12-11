@@ -48,6 +48,7 @@ import { RunStateBadge } from '../CustomAgentDrawer'
 import { StatusBadge } from '../primitives'
 import { AgentRunTriggerBubble } from '../runRecordBlocks'
 import { BlockRenderer } from '../BlockRenderer'
+import { TechnicalDetails } from '../TechnicalDetails'
 import { EmailSourcePanel } from '../EmailSourcePanel'
 import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from '../lib'
 import { useReport, useRunLogSteps } from '../hooks'
@@ -318,7 +319,7 @@ function RunReportFullBlock({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const { report, isLoading } = useReport(open ? reportId : null)
+  const { report, isLoading, isError, refetch } = useReport(open ? reportId : null)
   const ctx: RenderCtx = useMemo(
     () => ({ ...FIXED_RENDER, onOpenEmail, onJump: (id: number) => scrollToEmail(id) }),
     [onOpenEmail]
@@ -347,6 +348,13 @@ function RunReportFullBlock({
           <div className="border-t border-[var(--hairline)] px-3 py-3">
             {isLoading ? (
               <div className="text-aux text-ink-fg-3">{t('agents.reports.loading')}</div>
+            ) : isError ? (
+              <div className="flex items-center gap-2 text-aux text-ink-fg-2">
+                {t('agents.reports.contentLoadFailed')}
+                <button type="button" className="btn-ghost" onClick={refetch}>
+                  {t('common.retry')}
+                </button>
+              </div>
             ) : report?.doc ? (
               // 块是 LLM 生成的：一个畸形块不该把整个执行详情打白（报告页同款兜底）。
               <ErrorBoundary
@@ -524,7 +532,17 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
             </div>
             <p className="mt-2 text-body leading-relaxed text-ink-fg">{report.headline}</p>
             {report.error && (
-              <p className="mt-2 text-meta text-fail [overflow-wrap:anywhere]">{report.error}</p>
+              // 已生成但带错误：AI 摘要没写出来，退回了基础统计。
+              <div className="mt-2 text-meta">
+                <p className={report.status === 'failed' ? 'text-fail' : 'text-ink-fg-2'}>
+                  {t(
+                    report.status === 'failed'
+                      ? 'agents.reports.failedHint'
+                      : 'agents.reports.degraded'
+                  )}
+                </p>
+                <TechnicalDetails raw={report.error} className="mt-1.5" />
+              </div>
             )}
             <div className="mt-2.5 flex items-center gap-3 font-mono text-micro text-ink-fg-3">
               {report.model && <span>{report.model}</span>}
@@ -598,11 +616,9 @@ export function TeamProgressDetail({
           )}
           {failed && (
             <div className="mt-2.5 rounded-md border border-fail/25 bg-fail/10 px-3 py-2 text-meta leading-relaxed text-ink-fg-1">
-              {progress.error && (
-                <p className="font-mono text-fail [overflow-wrap:anywhere]">{progress.error}</p>
-              )}
               {/* prd：失败案例写出为什么这么处置，不是只写「失败」。 */}
-              <p className="mt-1 text-ink-fg-2">{t('team.detail.progress.failNote')}</p>
+              <p className="text-ink-fg-2">{t('team.detail.progress.failNote')}</p>
+              {progress.error && <TechnicalDetails raw={progress.error} className="mt-1.5" />}
             </div>
           )}
         </div>
@@ -857,11 +873,9 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
           </dl>
           {failed && (
             <div className="mt-2.5 rounded-md border border-fail/25 bg-fail/10 px-3 py-2 text-meta leading-relaxed text-ink-fg-1">
-              {ai?.last_error && (
-                <p className="font-mono text-fail [overflow-wrap:anywhere]">{ai.last_error}</p>
-              )}
               {/* prd：失败案例写出为什么这么处置，不是只写「失败」。 */}
-              <p className="mt-1 text-ink-fg-2">{t('team.preprocess.failNote')}</p>
+              <p className="text-ink-fg-2">{t('team.preprocess.failNote')}</p>
+              {ai?.last_error && <TechnicalDetails raw={ai.last_error} className="mt-1.5" />}
             </div>
           )}
         </div>

@@ -4,11 +4,12 @@
 //   • 在收件箱打开 → setActive(id, navTarget) + 导航到 /（豁免 active-reset）
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { openExternalUrl } from '@shared/ipc/client'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { priorityTone, fmtClock } from './lib'
 import type { ReportEmailItemForPanel } from './lib'
 import { Pip, ReportIcon } from './primitives'
@@ -41,6 +42,8 @@ export function EmailSourcePanel({
     from: { autoAlpha: 0, xPercent: 100 },
     syncBackdrop: true
   })
+  const { handleTab } = useFocusTrap({ open, containerRef: scopeRef })
+  const titleId = useId()
   const [shown, setShown] = useState<ReportEmailItemForPanel | null>(email)
   if (email && email !== shown) setShown(email)
 
@@ -64,11 +67,26 @@ export function EmailSourcePanel({
     <div
       ref={scopeRef}
       onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+          return
+        }
+        handleTab(e)
+      }}
       style={{ position: 'absolute', inset: 0, zIndex: 60, background: 'rgb(0 0 0 / 0.4)' }}
     >
       <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        // 点面板里的文字时焦点留在面板上；掉到页面上的话 Esc 和 Tab 都到不了这里。
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
+          outline: 'none',
           position: 'absolute',
           top: 0,
           right: 0,
@@ -95,7 +113,10 @@ export function EmailSourcePanel({
           <span style={{ color: 'rgb(var(--c-accent))', display: 'flex' }}>
             <ReportIcon name="mail" size={16} />
           </span>
-          <h2 style={{ fontSize: 15, fontWeight: 600, color: 'rgb(var(--ink-fg))', flex: 1 }}>
+          <h2
+            id={titleId}
+            style={{ fontSize: 15, fontWeight: 600, color: 'rgb(var(--ink-fg))', flex: 1 }}
+          >
             {t('agents.source.title')}
           </h2>
           <button
@@ -245,16 +266,7 @@ export function EmailSourcePanel({
             flexShrink: 0
           }}
         >
-          <span
-            style={{
-              fontFamily: 'ui-monospace, monospace',
-              fontSize: 11,
-              color: 'rgb(var(--ink-fg-3))',
-              flex: 1
-            }}
-          >
-            #{shown.internal_id}
-          </span>
+          <span style={{ flex: 1 }} />
           {notionUrl && (
             <button
               type="button"

@@ -6,7 +6,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api, navigate } = vi.hoisted(() => ({
-  api: { report: { runNow: vi.fn() } },
+  api: { report: { runNow: vi.fn(), list: vi.fn() } },
   navigate: vi.fn()
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -25,8 +25,7 @@ await i18n.changeLanguage('zh-CN')
 const CUSTOM = { id: 'helper', title: '审批助手', type: 'custom' } as const
 const REPORT = { id: 'daily', title: '邮件日报', type: 'report' } as const
 
-function start(agent: typeof CUSTOM | typeof REPORT): void {
-  const client = new QueryClient()
+function start(agent: typeof CUSTOM | typeof REPORT, client = new QueryClient()): void {
   const { result } = renderHook(() => useRunNowWithFeedback(agent), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -42,6 +41,7 @@ async function toast(): Promise<ReturnType<typeof useToastStore.getState>['items
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.report.list.mockResolvedValue({ items: [], total: 0 })
   useToastStore.getState().clear()
   useAgentsNavigation.getState().clear()
 })
@@ -88,5 +88,42 @@ describe('报告', () => {
     const item = await toast()
     expect(item).toMatchObject({ variant, title })
     expect(item.action?.label).toBe(status === 'ready' ? '查看报告' : undefined)
+  })
+})
+
+describe('同一份报告不重复生成', () => {
+  const latest = (created_at: number): void =>
+    void api.report.list.mockResolvedValue({
+      items: [
+        { id: 'daily:daily:2026-12-10', agent_id: 'daily', status: 'generating', created_at }
+      ],
+      total: 1
+    })
+
+  test('后端已经在生成（定时任务或别的窗口）→ 只说明，不再发请求', async () => {
+    latest(Date.now() / 1000 - 10)
+    start(REPORT)
+    expect(await toast()).toMatchObject({
+      variant: 'info',
+      title: '「邮件日报」正在生成报告，不用重复运行'
+    })
+    expect(api.report.runNow).not.toHaveBeenCalled()
+  })
+
+  test('停在「生成中」超过 15 分钟是中断了，可以重新生成', async () => {
+    latest(Date.now() / 1000 - 16 * 60)
+    api.report.runNow.mockResolvedValue({ report_id: 'r1', status: 'ready', headline: '' })
+    start(REPORT)
+    expect((await toast()).title).toBe('新一期报告已生成')
+  })
+
+  test('另一处入口发出的还没回来 → 不再发第二次', async () => {
+    api.report.runNow.mockReturnValue(new Promise(() => {}))
+    const client = new QueryClient()
+    start(REPORT, client)
+    await waitFor(() => expect(api.report.runNow).toHaveBeenCalledTimes(1))
+    start(REPORT, client)
+    expect((await toast()).title).toBe('「邮件日报」正在生成报告，不用重复运行')
+    expect(api.report.runNow).toHaveBeenCalledTimes(1)
   })
 })

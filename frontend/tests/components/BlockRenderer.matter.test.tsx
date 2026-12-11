@@ -112,4 +112,12 @@ describe('matter_item 渲染', () => {
     expect(useMatterNavigation.getState().targetPublicId).toBe('MAT-0012')
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/matters' })
   })
+
+  test.each(['Enter', ' '])('键盘 %j 也能打开，并拦下默认的滚动', (key) => {
+    mockNavigate.mockClear()
+    render(<BlockRenderer blocks={[makeMatter()]} ctx={makeCtx()} />)
+    const row = document.getElementById('matter-MAT-0012') as HTMLElement
+    expect(fireEvent.keyDown(row, { key })).toBe(false)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/matters' })
+  })
 })

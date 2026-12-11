@@ -9,7 +9,13 @@ import { isSessionUnread } from '@shared/lib/chatUnread'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { isJobRunItem, isRunLogItem } from '@shared/lib/agentRunItems'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
-import { AGENT_HIDE_SCOPE } from './hideScope'
+import { AGENT_HIDE_SCOPE, REPORT_HIDE_SCOPE } from './hideScope'
+import {
+  GENERATING_POLL_MS,
+  isReportGenerating,
+  RUN_NOW_KEY,
+  useLatestReportQuery
+} from './reportRuns'
 import type {
   AgentRunHistoryItem,
   AgentRunLogItem,
@@ -36,17 +42,26 @@ const EMPTY_UNREAD_COUNT = { total: 0, byAgent: {} as Record<string, number> }
 const LIST_KEY = qk.report.list()
 const CONFIG_KEY = qk.report.config()
 // codex MEDIUM-2 — prefix of every per-agent latest-report query (['report','latest',agentId]);
-// the paginated LIST_KEY (['report','list']) does NOT cover it, so run-now / delete bust it too.
+// the paginated LIST_KEY (['report','list']) does NOT cover it, so run-now busts it too.
 const LATEST_KEY = ['report', 'latest'] as const
+/** 每份报告全文的前缀（['report','get',id,…]）。 */
+const REPORT_KEY = ['report', 'get'] as const
 
 // task 07-21 — 报告中心列表分页大小（滚动预取，见 ReportsPage）。
 const REPORT_PAGE_SIZE = 50
 
 export function useReportList(cadence?: ReportCadence): {
+  /** 已去掉撤销窗口内被删的。 */
   items: ReportListItem[]
   /** 同 cadence filter 下的总数（后端 meta.total），列表头展示 + hasMore 判断用。 */
   total: number
   isLoading: boolean
+  /** 读取失败且手上没有旧数据。 */
+  isError: boolean
+  error: unknown
+  /** 刷新失败、显示的还是旧数据时，是那份数据的取得时刻；否则 null。 */
+  staleSince: number | null
+  refetch: () => void
   /** 还有更多页可拉（items.length < total）。 */
   hasMore: boolean
   /** 正在拉下一页（滚动预取节流用，避免同一 tick 重复触发）。 */
@@ -64,14 +79,28 @@ export function useReportList(cadence?: ReportCadence): {
       const loaded = allPages.reduce((n, p) => n + p.items.length, 0)
       return loaded < lastPage.total ? loaded : undefined
     },
-    refetchOnWindowFocus: true
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((p) => p.items.some((item) => isReportGenerating(item)))
+        ? GENERATING_POLL_MS
+        : false
   })
-  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
-  const total = q.data?.pages[q.data.pages.length - 1]?.total ?? 0
+  const hidden = useDeferredHidden(REPORT_HIDE_SCOPE)
+  const loaded = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
+  const items = useMemo(
+    () => (hidden.size === 0 ? loaded : loaded.filter((item) => !hidden.has(item.id))),
+    [loaded, hidden]
+  )
+  const total =
+    (q.data?.pages[q.data.pages.length - 1]?.total ?? 0) - (loaded.length - items.length)
   return {
     items,
     total,
     isLoading: q.isLoading,
+    isError: q.isLoadingError,
+    error: q.error,
+    staleSince: q.isRefetchError ? q.dataUpdatedAt : null,
+    refetch: () => void q.refetch(),
     hasMore: q.hasNextPage ?? false,
     isFetchingMore: q.isFetchingNextPage,
     fetchMore: () => void q.fetchNextPage()
@@ -82,34 +111,45 @@ export function useReportList(cadence?: ReportCadence): {
  *  filter + limit:1 (report_date DESC). Reliable regardless of the paginated全部-list first page:
  *  a low-frequency report agent whose latest report fell past the first 50 rows used to render
  *  "no report" on its card. Cheap (report agents number in the single digits) + React Query cached;
- *  invalidated on run-now / delete via the LATEST_KEY prefix (see useRunNow / useDeleteReport). */
+ *  invalidated on run-now / delete via the LATEST_KEY prefix (see useRunNow). */
 export function useLatestReport(agentId: string): ReportListItem | null {
-  const api = useMailApi()
-  const q = useQuery({
-    queryKey: qk.report.latest(agentId),
-    queryFn: async () => {
-      const { items } = await api.report.list({ agentId, limit: 1 })
-      return items[0] ?? null
-    }
-  })
-  return q.data ?? null
+  return useLatestReportQuery(agentId).data ?? null
 }
 
-export function useReport(reportId: string | null): {
+/** 一份报告的全文。手里有列表行时传 `version`（行的生成时刻）：报告重做之后正文跟着重取。生成中
+ *  传 `enabled: false`，那时取到的正文是空的。 */
+export function useReport(
+  reportId: string | null,
+  opts: { version?: string | number; enabled?: boolean } = {}
+): {
   report: ReportDetail | null
   isLoading: boolean
+  /** 读取失败且手上没有旧数据。报告不存在不算失败，`report` 为 null。 */
+  isError: boolean
+  error: unknown
+  refetch: () => void
 } {
   const api = useMailApi()
+  const { version, enabled = true } = opts
+  const key = qk.report.get(reportId)
   const q = useQuery({
-    queryKey: qk.report.get(reportId),
+    queryKey: version === undefined ? key : [...key, version],
     queryFn: () => (reportId ? api.report.get(reportId) : Promise.resolve(null)),
-    enabled: !!reportId
+    enabled: enabled && !!reportId,
+    refetchInterval: (query) => (isReportGenerating(query.state.data) ? GENERATING_POLL_MS : false)
   })
-  return { report: q.data ?? null, isLoading: q.isLoading }
+  return {
+    report: q.data ?? null,
+    isLoading: q.isLoading,
+    isError: q.isLoadingError,
+    error: q.error,
+    refetch: () => void q.refetch()
+  }
 }
 
 /** 稳定空清单：查询未就绪时恒返同一引用，消费方的 useMemo / useEffect 才不会每次渲染都重跑。 */
 const EMPTY_AGENTS: ReportAgentConfig[] = []
+const EMPTY_REPORTS: ReportListItem[] = []
 
 export function useReportConfig(): {
   agents: ReportAgentConfig[]
@@ -143,6 +183,7 @@ export function useRunNow(): {
   const api = useMailApi()
   const qc = useQueryClient()
   const mut = useMutation({
+    mutationKey: RUN_NOW_KEY,
     mutationFn: ({
       agentId,
       cadence,
@@ -152,33 +193,20 @@ export function useRunNow(): {
       cadence?: ReportCadence
       type?: string
     }) => api.report.runNow(agentId, { cadence, type }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: LIST_KEY })
-      void qc.invalidateQueries({ queryKey: LATEST_KEY })
+    // 失败也要刷：请求断了，后端可能还在接着生成。
+    // 等报告重拉完才算结束：否则「正在生成」先消失，旧正文会闪一下。
+    onSettled: async () => {
       // S5：custom agent run-now enqueue 后刷新 run 历史（前缀匹配 ['agent-runs', ...]）。
       void qc.invalidateQueries({ queryKey: qk.agentRuns.all() })
+      await Promise.all(
+        [LIST_KEY, LATEST_KEY, REPORT_KEY].map((queryKey) => qc.invalidateQueries({ queryKey }))
+      )
     }
   })
   return {
     run: (agentId, opts) => mut.mutateAsync({ agentId, cadence: opts?.cadence, type: opts?.type }),
     isRunning: mut.isPending
   }
-}
-
-export function useDeleteReport(): {
-  remove: (reportId: string) => Promise<void>
-  isDeleting: boolean
-} {
-  const api = useMailApi()
-  const qc = useQueryClient()
-  const mut = useMutation({
-    mutationFn: (reportId: string) => api.report.delete(reportId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: LIST_KEY })
-      void qc.invalidateQueries({ queryKey: LATEST_KEY })
-    }
-  })
-  return { remove: (id) => mut.mutateAsync(id), isDeleting: mut.isPending }
 }
 
 /** F4b — 新建一行 agent（search agent 用，type='search'）。成功后 invalidate
@@ -638,10 +666,17 @@ export function useAgentReports(
       return items
     },
     enabled: agentId != null,
-    staleTime: 10_000
+    staleTime: 10_000,
+    refetchInterval: (query) =>
+      query.state.data?.some((item) => isReportGenerating(item)) ? GENERATING_POLL_MS : false
   })
+  const hidden = useDeferredHidden(REPORT_HIDE_SCOPE)
+  const reports = useMemo(
+    () => (q.data ?? EMPTY_REPORTS).filter((item) => !hidden.has(item.id)),
+    [q.data, hidden]
+  )
   return {
-    reports: q.data ?? [],
+    reports,
     isLoading: q.isLoading,
     isError: q.isError,
     refetch: () => void q.refetch()

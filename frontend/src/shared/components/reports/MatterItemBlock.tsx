@@ -105,7 +105,9 @@ export function MatterItemBlock({
       aria-label={t('agents.block.matter.open', { id: block.public_id })}
       onClick={open}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') open()
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        open()
       }}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}

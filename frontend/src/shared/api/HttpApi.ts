@@ -1098,8 +1098,8 @@ export class HttpApi implements MailApi {
     get: async (reportId: string): Promise<ReportDetail | null> => {
       try {
         return await this.req<ReportDetail>('GET', `/reports/${encodeURIComponent(reportId)}`)
-      } catch {
-        return null
+      } catch (e) {
+        return emptyIfNotFound(e, null)
       }
     },
     openDetached: (_reportId: string): void => {
@@ -1144,7 +1144,8 @@ export class HttpApi implements MailApi {
       )
     },
     delete: async (reportId: string): Promise<void> => {
-      await this.req('DELETE', `/reports/${encodeURIComponent(reportId)}`)
+      // 同 deleteAgent：撤销窗口还没过就关窗时，删除在 pagehide 里发出。
+      await this.req('DELETE', `/reports/${encodeURIComponent(reportId)}`, { keepalive: true })
     },
     createAgent: (input: ReportAgentCreateInput): Promise<ReportAgentConfig> =>
       this.req<ReportAgentConfig>('POST', '/report-agents', {

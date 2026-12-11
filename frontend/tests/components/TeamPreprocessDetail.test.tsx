@@ -34,8 +34,11 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import type { AIFields, EnrichedEmailMeta } from '@shared/api/types'
-import { TeamPreprocessDetail } from '../../src/shared/components/agents/team/TeamRecordDetail'
+import type { AIFields, EnrichedEmailMeta, ReportListItem } from '@shared/api/types'
+import {
+  TeamPreprocessDetail,
+  TeamReportDetail
+} from '../../src/shared/components/agents/team/TeamRecordDetail'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -179,5 +182,27 @@ describe('TeamPreprocessDetail — labels_json 详细过程', () => {
     await waitFor(() => expect(screen.getByText('这一封没跑通')).toBeTruthy())
     expect(container.querySelector('[data-preprocess-labels]')).toBeNull()
     expect(container.textContent).not.toContain('undefined')
+  })
+})
+
+describe('失败原文收进「技术详情」，正文写人话', () => {
+  const report = (over: Partial<ReportListItem>): ReportListItem =>
+    ({
+      id: 'r1',
+      agent_id: 'daily',
+      cadence: 'daily',
+      report_date: '2026-12-10',
+      headline: '标题',
+      error: 'summarize_failed: 529 overloaded',
+      ...over
+    }) as ReportListItem
+
+  test.each([
+    ['failed', 'agents.reports.failedHint'],
+    ['ready', 'agents.reports.degraded']
+  ] as const)('报告 %s', (status, hintKey) => {
+    render(<TeamReportDetail report={report({ status })} />)
+    expect(screen.getByText(i18n.t(hintKey))).toBeTruthy()
+    expect(screen.getByText(/529 overloaded/).closest('[inert]')).toBeTruthy()
   })
 })

@@ -20,7 +20,8 @@ export default function ReportsPeekList({ onNavigate }: PeekListProps): React.Re
   const navigate = useNavigate()
   const [filter, setFilter] = useState<string>('all')
   const cadence = filter === 'all' ? undefined : (filter as ReportCadence)
-  const { items, total, isLoading, hasMore, isFetchingMore, fetchMore } = useReportList(cadence)
+  const { items, total, isLoading, isError, error, refetch, hasMore, isFetchingMore, fetchMore } =
+    useReportList(cadence)
   const { agents } = useReportConfig()
   // 与 ReportsPage 同一份映射（manual chat 哨兵作者 + 真 agent 配置）。
   const agentNames = useMemo(
@@ -48,6 +49,9 @@ export default function ReportsPeekList({ onNavigate }: PeekListProps): React.Re
         filter={filter}
         onFilter={setFilter}
         loading={isLoading}
+        isError={isError}
+        error={error}
+        onReload={refetch}
         hasMore={hasMore}
         isFetchingMore={isFetchingMore}
         onFetchMore={fetchMore}

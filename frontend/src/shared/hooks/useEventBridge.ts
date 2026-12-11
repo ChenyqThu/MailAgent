@@ -20,7 +20,7 @@
 // store, 让 SettingsPage / usePollingFallback 等读到。
 
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from './useMailApi'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
@@ -57,6 +57,12 @@ const DEBOUNCE_MS = 200
 const MAIN_LIST_DEBOUNCE_KEY = 'emails:main-list'
 const SUPPLEMENTS_DEBOUNCE_KEY = 'emails:supplements'
 const THREAD_MEMBERS_DEBOUNCE_KEY = 'email:thread-members'
+
+function refreshReports(queryClient: QueryClient): void {
+  for (const queryKey of [qk.report.list(), ['report', 'latest'], ['report', 'get']]) {
+    void queryClient.invalidateQueries({ queryKey })
+  }
+}
 
 /**
  * 单挂载 hook。组件 mount 时启动 SSE event 订阅 + status 同步,
@@ -259,6 +265,8 @@ export function useEventBridge(): void {
         debounceInvalidate('chat:agent-unread', () =>
           queryClient.invalidateQueries({ queryKey: qk.chat.agentUnread() })
         )
+        // 自定义 Agent 也会写报告，而它的完成通知可以在设置里关掉。
+        debounceInvalidate('report:finished', () => refreshReports(queryClient))
         return
       }
       // R1-3 — contact.changed（扫描 tick / 画像完成 / 建议采纳）: 列表前缀 +（带
@@ -318,6 +326,8 @@ export function useEventBridge(): void {
       // 数据），前端一律 refetch 通知前缀。断线兜底另有 60s 轮询，事件只是加速。
       if (ev.event_type === 'notification.changed') {
         debounceInvalidate('notifications:changed', () => refreshNotifications(queryClient))
+        // 报告写完（成功、失败、没有内容）都会落一条通知，报告域没有自己的事件。
+        debounceInvalidate('report:finished', () => refreshReports(queryClient))
         return
       }
       // 今日页「待回邮件」（P4c，`GET /api/today`）。events.ts 里**没有**「某封邮件的

@@ -27,7 +27,9 @@ import { ErrorBoundary } from '@shared/components/ErrorBoundary'
 import { EmailDetail } from '@shared/components/email/EmailDetail'
 import { EmailSourcePanel } from '@shared/components/agents/EmailSourcePanel'
 import { ReportDetailView } from '@shared/components/agents/ReportsPage'
-import { useReport, useRunNow } from '@shared/components/agents/hooks'
+import { useReport } from '@shared/components/agents/hooks'
+import { useReportRun } from '@shared/components/agents/useReportRun'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import {
   FIXED_RENDER,
   scrollToEmail,
@@ -48,12 +50,13 @@ function DetachedEmail({ internalId }: { internalId: number }): React.ReactEleme
 
 /** 报告轻窗 —— 复用 /reports 的详情组件本体（ReportDetailView）。
  *  它要的 `item` 是 ReportListItem，而 `report.get()` 返回的 ReportDetail 正是它的超集，
- *  所以轻窗不必先拉一遍分页列表去找那一行；ReportDetailView 内部再 useReport(item.id)
- *  命中的是同一个 query key（react-query 缓存，不产生第二次请求）。 */
+ *  所以轻窗不必先拉一遍分页列表去找那一行。 */
 function DetachedReport({ reportId }: { reportId: string }): React.ReactElement {
   const { t } = useTranslation()
-  const { report, isLoading } = useReport(reportId)
-  const { run, isRunning } = useRunNow()
+  // 生成了新的一期时就地换过去：轻窗没有列表可跳。
+  const [shownId, setShownId] = useState(reportId)
+  const { report, isLoading, isError, error, refetch } = useReport(shownId)
+  const run = useReportRun(report, setShownId)
   const [sourceEmail, setSourceEmail] = useState<ReportEmailItemForPanel | null>(null)
   const ctx: RenderCtx = useMemo(
     () => ({
@@ -63,6 +66,16 @@ function DetachedReport({ reportId }: { reportId: string }): React.ReactElement 
     }),
     []
   )
+  if (isError) {
+    return (
+      <QueryErrorState
+        fill
+        title={t('agents.reports.contentLoadFailed')}
+        error={error}
+        onRetry={refetch}
+      />
+    )
+  }
   if (report === null) {
     return (
       <div
@@ -75,14 +88,7 @@ function DetachedReport({ reportId }: { reportId: string }): React.ReactElement 
   }
   return (
     <div style={{ position: 'relative', display: 'flex', flex: 1, minHeight: 0 }}>
-      <ReportDetailView
-        item={report}
-        ctx={ctx}
-        onRetry={() => {
-          if (!isRunning) void run(report.agent_id, { cadence: report.cadence })
-        }}
-        retrying={isRunning}
-      />
+      <ReportDetailView item={report} ctx={ctx} run={run} />
       {/* 溯源面板 scope 到本窗的相对容器（同 ReportsPage 的放法）。 */}
       <EmailSourcePanel email={sourceEmail} onClose={() => setSourceEmail(null)} />
     </div>

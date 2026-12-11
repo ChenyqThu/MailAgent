@@ -9,7 +9,7 @@
 //     localStorage 键且 tab-workspace 有意不挂 storage 监听，写一次就覆盖主窗的标签集。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 
 const memoryStore: Record<string, string> = {}
 const localStorageStub = {
@@ -43,8 +43,14 @@ vi.mock('@shared/components/agents/hooks', () => ({
   useReport: (reportId: string | null) => ({
     report: reportId === 'missing' ? null : { id: reportId, agent_id: 'daily', cadence: 'daily' },
     isLoading: false
-  }),
-  useRunNow: () => ({ run: vi.fn(), isRunning: false })
+  })
+}))
+const openReport = vi.hoisted(() => ({ current: (_id: string): void => {} }))
+vi.mock('@shared/components/agents/useReportRun', () => ({
+  useReportRun: (_item: unknown, open: (id: string) => void) => {
+    openReport.current = open
+    return null
+  }
 }))
 
 const { DetachedShell } = await import('../../src/shared/components/DetachedShell')
@@ -81,6 +87,16 @@ describe('DetachedShell 内容分派', () => {
     render(<DetachedShell />)
     expect(screen.getByTestId('report-detail').textContent).toBe('daily-2026-08-30')
     expect(screen.queryByTestId('email-detail')).toBeNull()
+  })
+
+  test('生成了新的一期 → 就地换成新的那份（轻窗没有列表可跳）', () => {
+    useDetachedMode.setState({
+      isDetached: true,
+      target: { kind: 'report', reportId: 'daily-2026-08-30' }
+    })
+    render(<DetachedShell />)
+    act(() => openReport.current('daily-2026-08-31'))
+    expect(screen.getByTestId('report-detail').textContent).toBe('daily-2026-08-31')
   })
 
   test('报告不存在 → 空态而不是崩', () => {

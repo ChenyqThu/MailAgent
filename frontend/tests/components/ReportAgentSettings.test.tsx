@@ -255,10 +255,12 @@ describe('骨架 — 声明了才渲染', () => {
     expect(labels).toEqual(['身份', '指令', '模型', '什么时候动', '能碰什么', '它自己的设置'])
   })
 
-  test('页头「立即运行」打到这一行的 id', () => {
+  test('页头「立即运行」打到这一行的 id', async () => {
     renderSettings()
     fireEvent.click(screen.getByRole('button', { name: '立即运行' }))
-    expect(mockRun).toHaveBeenCalledWith('daily_email_digest')
+    await waitFor(() =>
+      expect(mockRun).toHaveBeenCalledWith('daily_email_digest', { cadence: undefined })
+    )
   })
 })
 

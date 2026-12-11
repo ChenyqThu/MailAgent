@@ -16,8 +16,9 @@ export function EmailItemBlock({
   ctx: RenderCtx
 }): React.ReactElement {
   const [hover, setHover] = useState(false)
+  const [focused, setFocused] = useState(false)
   const tone = priorityTone(block.priority)
-  const showSummary = ctx.aiSummary === 'inline' || hover
+  const showSummary = ctx.aiSummary === 'inline' || hover || focused
   const badges = block.badges || []
   const pad = ctx.dense ? '9px 12px' : '13px 14px'
   const avatarInitials =
@@ -28,15 +29,26 @@ export function EmailItemBlock({
     block.sender_name?.slice(0, 1) ||
     '?'
 
+  const keyboardProps = {
+    onKeyDown: (e: React.KeyboardEvent): void => {
+      // 行内「溯源」按钮自己会把回车和空格变成点击。
+      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+      e.preventDefault()
+      ctx.onOpenEmail(block)
+    },
+    onFocus: () => setFocused(true),
+    onBlur: (e: React.FocusEvent): void => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+    }
+  }
+
   if (ctx.rowStyle === 'list') {
     return (
       <div
         role="button"
         tabIndex={0}
         onClick={() => ctx.onOpenEmail(block)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') ctx.onOpenEmail(block)
-        }}
+        {...keyboardProps}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         id={`email-${block.internal_id}`}
@@ -149,9 +161,7 @@ export function EmailItemBlock({
       role="button"
       tabIndex={0}
       onClick={() => ctx.onOpenEmail(block)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') ctx.onOpenEmail(block)
-      }}
+      {...keyboardProps}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       id={`email-${block.internal_id}`}
@@ -306,6 +316,7 @@ function SourceLink({
     <button
       type="button"
       onClick={onClick}
+      aria-label={t('agents.block.source')}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

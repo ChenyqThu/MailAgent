@@ -8,7 +8,8 @@
 //   · 点清单行 → `navigateToReport`（`/reports/$reportId`），不是组件内 state。
 //   · URL 上的 `$reportId` 决定选中哪一份（面包屑第二段是选中项的派生值）。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render as baseRender, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { ReportListItem } from '@shared/api/types'
 
@@ -53,6 +54,9 @@ vi.mock('../../src/shared/components/agents/hooks', () => ({
     items: ITEMS,
     total: 52,
     isLoading: false,
+    isError: false,
+    staleSince: null,
+    refetch: vi.fn(),
     hasMore: true,
     isFetchingMore: false,
     fetchMore: vi.fn()
@@ -60,8 +64,7 @@ vi.mock('../../src/shared/components/agents/hooks', () => ({
   useReportConfig: () => ({ agents: [], isLoading: false }),
   useReport: () => ({ report: null, isLoading: false }),
   useNarrow: () => hoisted.narrow,
-  useRunNow: () => ({ run: vi.fn(), isRunning: false }),
-  useDeleteReport: () => ({ remove: vi.fn() })
+  useRunNow: () => ({ run: vi.fn(), isRunning: false })
 }))
 
 import i18n from '@shared/i18n'
@@ -69,6 +72,10 @@ import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { ReportsPage } from '../../src/shared/components/agents/ReportsPage'
 
 await i18n.changeLanguage('zh-CN')
+
+function render(node: React.ReactElement): void {
+  baseRender(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>)
+}
 
 beforeEach(() => {
   vi.clearAllMocks()

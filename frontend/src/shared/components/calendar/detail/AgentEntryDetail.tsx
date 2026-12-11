@@ -21,6 +21,7 @@ import { useAgentRuns, useLatestReport, useReportConfig } from '@shared/componen
 import { RunStateBadge } from '@shared/components/agents/custom-agent/RunHistorySection'
 import { formatCalendarLead } from '@shared/components/agents/custom-agent/shared'
 import { coerceRule, isScheduleValue } from '@shared/components/agents/schedule'
+import { runErrorText } from '@shared/lib/runErrorText'
 import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 
@@ -135,7 +136,9 @@ function LastCustomRun({ agentId }: { agentId: string }): React.ReactElement | n
           </span>
         </div>
         {(run.summary || run.error) && (
-          <div className="mt-1 text-[12.5px] text-ink-fg-1">{run.summary || run.error}</div>
+          <div className="mt-1 text-[12.5px] text-ink-fg-1">
+            {run.summary || (run.error && runErrorText(run.error, t))}
+          </div>
         )}
       </div>
     </MetaRow>
@@ -156,7 +159,9 @@ function LastReport({ agentId }: { agentId: string }): React.ReactElement | null
           {report.generated_at ? ` · ${fmtTime(report.generated_at)}` : ''}
         </div>
         {(report.headline || report.error) && (
-          <div className="mt-1 text-[12.5px] text-ink-fg-1">{report.headline || report.error}</div>
+          <div className="mt-1 text-[12.5px] text-ink-fg-1">
+            {report.headline || t('agents.reports.failedHint')}
+          </div>
         )}
       </div>
     </MetaRow>

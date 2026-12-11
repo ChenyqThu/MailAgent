@@ -30,7 +30,9 @@ import {
 } from '@shared/components/calendar/hooks/useCalendarAgenda'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { ageLabel } from '@shared/lib/ageLabel'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { REPORT_HIDE_SCOPE } from '@shared/components/agents/hideScope'
 import type { AgendaEntry, TodayData as TodayApiData } from '@shared/api/types'
 import { TODAY_SECTIONS, type TodaySectionId } from '@shared/state/today-section'
 
@@ -113,6 +115,13 @@ export function useTodaySections(): TodaySectionsData {
     staleTime: 60_000
   })
 
+  // 刚删、还在撤销窗口里的报告也不在这里列出。
+  const deletedReports = useDeferredHidden(REPORT_HIDE_SCOPE)
+  const visibleReports = useMemo(
+    () => (reports.data?.items ?? []).filter((report) => !deletedReports.has(report.id)),
+    [reports.data, deletedReports]
+  )
+
   const ctx: TodaySectionBuildContext = useMemo(
     () => ({
       t,
@@ -132,12 +141,12 @@ export function useTodaySections(): TodaySectionsData {
           groups: base.groups,
           meet: buildMeetItems(agenda.data ?? [], nowMs, ctx),
           reply: buildReplyItems(data.reply),
-          reports: buildReportItems(reports.data?.items ?? [], window, ctx)
+          reports: buildReportItems(visibleReports, window, ctx)
         },
         nowMs,
         ctx
       ),
-    [base.groups, agenda.data, data.reply, reports.data, window, nowMs, ctx]
+    [base.groups, agenda.data, data.reply, visibleReports, window, nowMs, ctx]
   )
 
   const byId = useMemo(
