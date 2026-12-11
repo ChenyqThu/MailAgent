@@ -19,6 +19,7 @@ import { cn } from '@shared/lib/cn'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
 import { AgentAvatar } from '../AgentAvatar'
+import type { ListRowNav } from '../useListRowNav'
 import { parseMembersJson, type GroupMemberMeta } from './members'
 import { plainPreview, previewPrefix, relativeTimeLabel } from './groupPresentation'
 
@@ -37,6 +38,7 @@ export interface GroupRowItem {
 }
 
 export function GroupRow({
+  rowProps,
   item,
   parentTitle,
   memberMeta,
@@ -52,6 +54,7 @@ export function GroupRow({
   onCancelRename,
   onDelete
 }: {
+  rowProps: ReturnType<ListRowNav<number>['rowProps']>
   item: GroupRowItem
   /** 父群标题（子群才有；父群不在清单里时由 GroupList 传 null，chip 退回 `#id`）。 */
   parentTitle?: string | null
@@ -67,8 +70,8 @@ export function GroupRow({
   now: number
   onSelect: () => void
   onStartRename: () => void
-  onSubmitRename: (title: string) => void
-  onCancelRename: () => void
+  onSubmitRename: (title: string, keyed: boolean) => void
+  onCancelRename: (keyed: boolean) => void
   onDelete: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -82,6 +85,8 @@ export function GroupRow({
   const [draft, setDraft] = useState(title)
   const [wasRenaming, setWasRenaming] = useState(renaming)
   const escapeRef = useRef(false)
+  /** 这次改名是按键结束的。点别处结束时焦点归被点的地方，不能拉回这一行。 */
+  const keyedRef = useRef(false)
   if (renaming !== wasRenaming) {
     setWasRenaming(renaming)
     if (renaming) setDraft(title)
@@ -97,22 +102,26 @@ export function GroupRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
+              keyedRef.current = true
               e.currentTarget.blur()
             } else if (e.key === 'Escape') {
               e.preventDefault()
               escapeRef.current = true
+              keyedRef.current = true
               e.currentTarget.blur()
             }
           }}
           onBlur={() => {
+            const keyed = keyedRef.current
+            keyedRef.current = false
             if (escapeRef.current) {
               escapeRef.current = false
-              onCancelRename()
+              onCancelRename(keyed)
               return
             }
             const next = draft.trim()
-            if (next.length > 0 && next !== title) onSubmitRename(next)
-            else onCancelRename()
+            if (next.length > 0 && next !== title) onSubmitRename(next, keyed)
+            else onCancelRename(keyed)
           }}
           aria-label={t('groupChat.rename')}
           className="h-[52px] min-w-0 flex-1 bg-transparent pr-2.5 text-body text-ink-fg outline-none"
@@ -137,6 +146,7 @@ export function GroupRow({
       )}
       <button
         type="button"
+        {...rowProps}
         onClick={onSelect}
         className="grid h-[52px] min-w-0 flex-1 grid-cols-[auto_1fr_auto] items-center gap-2.5 rounded-[var(--r-ctl)] pl-2.5 pr-2 text-left"
       >
@@ -155,7 +165,7 @@ export function GroupRow({
           {speaking && (
             <span
               aria-label={t('groupChat.speakingNow')}
-              className="absolute -bottom-0.5 -right-0.5 size-2 animate-pulse rounded-full bg-ai"
+              className="absolute -bottom-0.5 -right-0.5 size-2 animate-pulse rounded-full bg-ai motion-reduce:animate-none"
             />
           )}
         </span>
@@ -204,16 +214,18 @@ export function GroupRow({
           />
         )}
       </button>
-      <GroupRowMenu onRename={onStartRename} onDelete={onDelete} />
+      <GroupRowMenu tabIndex={rowProps.tabIndex} onRename={onStartRename} onDelete={onDelete} />
     </div>
   )
 }
 
 /** hover「…」菜单：只有重命名 / 删除（群没有置顶 / 星标 / 归档语义）。 */
 function GroupRowMenu({
+  tabIndex,
   onRename,
   onDelete
 }: {
+  tabIndex: 0 | -1
   onRename: () => void
   onDelete: () => void
 }): React.ReactElement {
@@ -226,6 +238,7 @@ function GroupRowMenu({
       <PopoverTrigger asChild>
         <button
           type="button"
+          tabIndex={tabIndex}
           aria-label={t('agentView.more')}
           className={cn(
             'absolute right-1 grid size-6 place-items-center rounded text-ink-fg-3 transition-opacity duration-fast',

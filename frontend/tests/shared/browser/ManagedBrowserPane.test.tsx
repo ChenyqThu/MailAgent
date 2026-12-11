@@ -7,7 +7,13 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k })
 }))
 
+const toasts: Array<{ title: string; action?: { onClick: () => void } }> = []
 vi.mock('@shared/state/toast', () => ({
+  useToastStore: {
+    getState: () => ({
+      push: (toast: { title: string; action?: { onClick: () => void } }) => toasts.push(toast)
+    })
+  },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn()
@@ -303,5 +309,67 @@ describe('ManagedBrowserPane native Electron WebContentsView mode', () => {
     unmount()
     expect(nativeApi.detach).toHaveBeenCalledTimes(1)
     rectSpy.mockRestore()
+  })
+
+  test('关闭所有标签页可以撤销：网页按原顺序重开，回到原来那一页，占位的空白页收掉', async () => {
+    toasts.length = 0
+    let nextId = 10
+    let tabs = [
+      { id: 'a', url: 'https://a.test/' },
+      { id: 'blank', url: 'about:blank' },
+      { id: 'b', url: 'https://b.test/' }
+    ].map((tab) => ({ ...tab, title: '', loading: false, canGoBack: false, canGoForward: false }))
+    let activeTabId: string | null = 'a'
+    const state = (): Record<string, unknown> => ({
+      tabs,
+      activeTabId,
+      url: tabs.find((tab) => tab.id === activeTabId)?.url ?? 'about:blank',
+      title: '',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false
+    })
+    const open = (url: string): void => {
+      const id = `t${nextId++}`
+      tabs = [...tabs, { id, url, title: '', loading: false, canGoBack: false, canGoForward: false }]
+      activeTabId = id
+    }
+    const api = {
+      getState: vi.fn(async () => state()),
+      attach: vi.fn(async () => state()),
+      setBounds: vi.fn(async () => {}),
+      detach: vi.fn(async () => {}),
+      newTab: vi.fn(async (url: string) => {
+        open(url)
+        return state()
+      }),
+      switchTab: vi.fn(async (id: string) => {
+        activeTabId = id
+        return state()
+      }),
+      closeTab: vi.fn(async (id: string) => {
+        tabs = tabs.filter((tab) => tab.id !== id)
+        return state()
+      }),
+      resetSession: vi.fn(async () => {
+        tabs = []
+        open('about:blank')
+        return state()
+      }),
+      onStateChanged: vi.fn(() => () => {})
+    }
+    ;(window as unknown as { api?: unknown }).api = { embeddedBrowser: api }
+    render(<ManagedBrowserPane mode="sidebar" />)
+    await screen.findByText('https://a.test/')
+
+    fireEvent.click(screen.getByLabelText('browserPane.moreMenu'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'browserPane.resetSession' }))
+    await waitFor(() => expect(toasts.map((toast) => toast.title)).toEqual(['browserPane.resetDone']))
+    expect(tabs.map((tab) => tab.url)).toEqual(['about:blank'])
+
+    toasts[0].action!.onClick()
+    await waitFor(() => expect(api.closeTab).toHaveBeenCalled())
+    expect(tabs.map((tab) => tab.url)).toEqual(['https://a.test/', 'https://b.test/'])
+    expect(tabs.find((tab) => tab.id === activeTabId)?.url).toBe('https://a.test/')
   })
 })

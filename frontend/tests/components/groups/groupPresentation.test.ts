@@ -59,6 +59,13 @@ describe('groupPresentation', () => {
     expect(relativeTimeLabel(new Date(2026, 7, 20, 8, 0).getTime(), now, t)).toBe('8/20 08:00')
   })
 
+  test('P1b 时间戳比此刻晚：5 分钟以内算「刚刚」，再多写绝对时间', () => {
+    const now = new Date(2026, 8, 1, 14, 30).getTime()
+    expect(relativeTimeLabel(now + 4 * 60_000, now, t)).toBe('groupChat.timeJustNow')
+    expect(relativeTimeLabel(now + 10 * 60_000, now, t)).toBe('14:40')
+    expect(relativeTimeLabel(new Date(2026, 8, 3, 9, 0).getTime(), now, t)).toBe('9/3 09:00')
+  })
+
   test('P2 mentionSegments 与 parseGroupMentions 同边界：@agent1x 不切，@agent1 切', () => {
     expect(mentionSegments('@agent1x 你好', MEMBERS)).toEqual([
       { kind: 'text', text: '@agent1x 你好' }

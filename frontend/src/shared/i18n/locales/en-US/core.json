@@ -84,8 +84,6 @@
       "groupsNavUp": "Previous group",
       "groupsRename": "Rename group",
       "groupsDelete": "Delete group",
-      "groupsArchive": "Archive group",
-      "groupsPin": "Pin / unpin group",
       "groupsSearch": "Search groups",
       "newChat": "New AI conversation",
       "toggleLocale": "Toggle language",
@@ -140,10 +138,7 @@
       "libraryBack": "Go back",
       "reportsNavDown": "Next report",
       "reportsNavUp": "Previous report",
-      "reportsRename": "Rename report",
       "reportsDelete": "Delete report",
-      "reportsArchive": "Archive report",
-      "reportsPin": "Pin / unpin report",
       "reportsRegenerate": "Regenerate report",
       "agentsNavDown": "Next Agent",
       "agentsNavUp": "Previous Agent",
@@ -167,7 +162,11 @@
       "matter": "This matter · {title}",
       "library": "Library",
       "libraryFile": "This file · {name}",
-      "agent": "This member · {name}"
+      "agent": "This member · {name}",
+      "chat": "This chat · {title}",
+      "group": "This group · {title}",
+      "thread": "This thread · {title}",
+      "report": "This report · {title}"
     },
     "commands": {
       "title": "Commands",
@@ -206,7 +205,10 @@
       "agentDisable": "Disable",
       "agentTab": "Switch to {tab}",
       "agentRunNamed": "Run “{name}” now",
-      "agentOpenSettings": "Open settings for “{name}”"
+      "agentOpenSettings": "Open settings for “{name}”",
+      "openChat": "Open chat “{name}”",
+      "openGroup": "Open group “{name}”",
+      "openReport": "Open report “{name}”"
     },
     "settings": {
       "title": "Settings"

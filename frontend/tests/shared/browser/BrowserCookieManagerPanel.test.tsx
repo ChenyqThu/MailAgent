@@ -11,6 +11,11 @@ const toastSuccessMock = vi.fn()
 const toastErrorMock = vi.fn()
 
 vi.mock('@shared/state/toast', () => ({
+  useToastStore: {
+    getState: () => ({
+      push: (toast: { title: string; detail?: string }) => toastErrorMock(toast.title, toast.detail)
+    })
+  },
   toastSuccess: toastSuccessMock,
   toastError: toastErrorMock,
   toastInfo: vi.fn()
@@ -89,18 +94,38 @@ describe('BrowserCookieManagerPanel', () => {
 
     const clearNotionBtn = screen.getByLabelText('清除此站点登录态 notion.so')
     fireEvent.click(clearNotionBtn)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog.textContent).toContain('notion.so')
+    expect(dialog.textContent).toContain('无法撤销')
+    expect(mockClearManagedCookies).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '退出这个网站的登录' }))
 
     await waitFor(() => {
       expect(mockClearManagedCookies).toHaveBeenCalledWith({ domain: 'notion.so' })
     })
 
-    // Two-step clear all
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: '清除全部登录态' }))
-    const confirmBtn = screen.getByRole('button', { name: /确认清空全部/ })
-    fireEvent.click(confirmBtn)
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('所有网站都需要重新登录')
+    fireEvent.click(screen.getByRole('button', { name: '退出所有网站的登录' }))
     await waitFor(() => {
       expect(mockClearManagedCookies).toHaveBeenCalledWith({})
     })
+  })
+
+  test('取消不清除；清除失败说清是哪件事，列表不变', async () => {
+    render(<BrowserCookieManagerPanel initialTab="stored" />)
+    fireEvent.click(await screen.findByLabelText('清除此站点登录态 notion.so'))
+    fireEvent.click(await screen.findByRole('button', { name: '取消' }))
+    expect(mockClearManagedCookies).not.toHaveBeenCalled()
+
+    mockClearManagedCookies.mockRejectedValueOnce(new Error('ECONNREFUSED 127.0.0.1'))
+    fireEvent.click(screen.getByLabelText('清除此站点登录态 notion.so'))
+    fireEvent.click(await screen.findByRole('button', { name: '退出这个网站的登录' }))
+    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledTimes(1))
+    expect(toastErrorMock.mock.calls[0][0]).toBe('浏览器操作没成功')
+    expect(toastErrorMock.mock.calls[0][1]).not.toContain('ECONNREFUSED')
+    expect(screen.getByText('notion.so')).toBeTruthy()
   })
 
   test('pre-selects non-sensitive Chrome domains, supports selection toggles, and imports domain subset', async () => {

@@ -28,7 +28,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Info } from 'lucide-react'
+import { Info, Square } from 'lucide-react'
 
 import type { ChatMessage, ChatSession } from '@shared/api/types'
 import type { GroupAttachment, GroupThreadSummary } from '@shared/chat_model'
@@ -38,6 +38,16 @@ import { useLabsFlags } from '@shared/hooks/useLabsFlags'
 import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { useLiveBox } from '@shared/hooks/liveBox'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import {
+  beginGroupRound,
+  dropGroupBubble,
+  stopGroupRound,
+  useGroupBubbles,
+  useGroupSending,
+  type GroupLocalBubble,
+  type GroupLocalRound
+} from '@shared/state/group-local-runs'
 import { toastError } from '@shared/state/toast'
 import {
   appendGroupUserMessage,
@@ -98,20 +108,6 @@ export interface GroupChatThreadMode {
   onViewInGroup: () => void
 }
 
-interface LiveBubble {
-  key: string
-  kind: 'user' | 'speaker'
-  agentId?: string
-  text: string
-  status: 'streaming' | 'done' | 'failed'
-  /** 失败原因；没有原因时由气泡显示 unknownError。 */
-  error?: string
-  /** 落库行的 id。消息流里已经有这一行时，本地气泡让位。 */
-  messageId?: number | null
-  /** 用户消息的原文、附件和资料引用：发送失败后重发或放回输入框要用。 */
-  draft?: GroupDraft
-}
-
 type GroupMetaFailed = Extract<GroupTimelineItem, { kind: 'meta' }>
 
 /** 重试 UI 态的存储形：「重试中」多记一个点击时刻，派生成 RetryUiState 时与最近事件时刻比较。 */
@@ -120,25 +116,20 @@ type RetryStore = Exclude<RetryUiState, { kind: 'retrying' }> | { kind: 'retryin
 export function GroupChatView({
   session,
   memberMeta,
-  onActivity,
   detailsOpen,
   onToggleDetails,
   initialLive,
-  onSendingChange,
   activeThreadId,
   onOpenThread,
   thread
 }: {
   session: ChatSession
   memberMeta: Map<string, GroupMemberMeta>
-  onActivity: () => void
   /** 群详情面开合（Workspace 持有；缺省 = 不渲染详情钮）。 */
   detailsOpen?: boolean
   onToggleDetails?: () => void
   /** Workspace 的 useGroupLiveMap 给的在场三元组初值（事件未到前的兜底）。 */
   initialLive?: GroupLiveTriple | null
-  /** labs off 的 v1 发送期间上抛，供列表「发言中」脉冲。 */
-  onSendingChange?: (sending: boolean) => void
   /** T3 — 当前打开的话题（Workspace 持有），只用于前台上报的二元组；缺省 = 没开。 */
   activeThreadId?: number | null
   /** T3 — 打开某个话题面（hover「开话题」建好之后 / 点话题卡）。缺省 = 没有话题入口。 */
@@ -192,15 +183,12 @@ export function GroupChatView({
     [rows]
   )
 
-  const [live, setLive] = useState<LiveBubble[]>([])
-  const [sending, setSending] = useState(false)
+  // 发言循环由本组件发起，但气泡和「正在跑」在 group-local-runs 里：离开群以后循环照样写得进去，
+  // 回来接着显示，停止仍然有效。
+  const live = useGroupBubbles(sessionId)
+  const sending = useGroupSending(sessionId)
   const [stopping, setStopping] = useState(false)
   const [lastSentAt, setLastSentAt] = useState<number | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
-  useEffect(() => () => abortRef.current?.abort(), [])
-  useEffect(() => {
-    onSendingChange?.(sending)
-  }, [sending, onSendingChange])
 
   // ── labs on 的服务端编排模态 ─────────────────────────────────────────────────────
   const labs = useLabsFlags()
@@ -354,8 +342,11 @@ export function GroupChatView({
     }
   }, [mailApi, sessionId, isThread, activeThreadId])
 
-  const patchLive = (key: string, patch: Partial<LiveBubble>): void =>
-    setLive((prev) => prev.map((b) => (b.key === key ? { ...b, ...patch } : b)))
+  const patchBubble = (
+    round: GroupLocalRound,
+    key: string,
+    patch: Partial<GroupLocalBubble>
+  ): void => round.update((bubbles) => bubbles.map((b) => (b.key === key ? { ...b, ...patch } : b)))
 
   const stop = async (): Promise<void> => {
     setStopping(true)
@@ -401,9 +392,12 @@ export function GroupChatView({
   }, [retryStates, liveEvents.lastEventAt])
 
   /** 先显示气泡再落库。没发出去时气泡标失败并留下原文，返回 false。 */
-  const appendUser = async (draft: GroupDraft): Promise<boolean> => {
+  const appendUser = async (round: GroupLocalRound, draft: GroupDraft): Promise<boolean> => {
     const key = `user-${Date.now()}`
-    setLive((prev) => [...prev, { key, kind: 'user', text: draft.text, status: 'done', draft }])
+    round.update((bubbles) => [
+      ...bubbles,
+      { key, kind: 'user', text: draft.text, status: 'done', draft }
+    ])
     try {
       const messageId = await appendGroupUserMessage(
         sessionId,
@@ -411,95 +405,100 @@ export function GroupChatView({
         draft.attachments,
         draft.libraryRefs
       )
-      patchLive(key, { messageId })
+      patchBubble(round, key, { messageId })
       return true
     } catch (err) {
-      patchLive(key, { status: 'failed', error: gatewayErrorText(err, t) })
-      setSending(false)
+      patchBubble(round, key, { status: 'failed', error: gatewayErrorText(err, t) })
+      round.end()
       return false
     }
   }
 
   /** 一轮结束：落库的消息流接管成功的气泡。消息流没刷出来时气泡先留着，刚发出去的话不会消失。 */
-  const settleRound = async (): Promise<void> => {
-    const { isError } = await messagesQ.refetch()
-    if (!isError) setLive((prev) => prev.filter((b) => b.status === 'failed'))
-    onActivity()
+  const settleRound = async (round: GroupLocalRound): Promise<void> => {
+    const queryKey = qk.chat.messages(sessionId)
+    await qc.refetchQueries({ queryKey, exact: true })
+    if (qc.getQueryState(queryKey)?.status !== 'error') {
+      round.update((bubbles) => bubbles.filter((b) => b.status === 'failed'))
+    }
     void qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
-    setSending(false)
+    // 话题里落了一条：父群的话题卡（回复数 / 最新 / 未读）跟着刷。
+    if (threadGroupId != null) {
+      void qc.invalidateQueries({ queryKey: groupThreadsKey(threadGroupId) })
+    }
+    round.end()
   }
 
   /** labs on 的发送：只落一条用户消息，之后由服务端调度器接管（renderer 无发言循环）。 */
-  const sendOrchestrated = async (draft: GroupDraft): Promise<void> => {
+  const sendOrchestrated = async (round: GroupLocalRound, draft: GroupDraft): Promise<void> => {
     setLastSentAt(Date.now())
-    if (!(await appendUser(draft))) return
-    await settleRound()
+    if (!(await appendUser(round, draft))) return
+    await settleRound(round)
     void qc.invalidateQueries({ queryKey: qk.chat.groupRunActive(sessionId) })
   }
 
   /** v1 的一次成员发言：流式增量喂进这条本地气泡。 */
-  const speak = async (key: string, agentId: string, signal: AbortSignal): Promise<void> => {
+  const speak = async (round: GroupLocalRound, key: string, agentId: string): Promise<void> => {
     try {
       const { messageId } = await runGroupSpeaker({
         sessionId,
         speakAsAgentId: agentId,
-        signal,
+        signal: round.signal,
         onDelta: (delta) =>
-          setLive((prev) => prev.map((b) => (b.key === key ? { ...b, text: b.text + delta } : b)))
+          round.update((bubbles) =>
+            bubbles.map((b) => (b.key === key ? { ...b, text: b.text + delta } : b))
+          )
       })
-      patchLive(key, { status: 'done', messageId })
+      patchBubble(round, key, { status: 'done', messageId })
     } catch (err) {
       // 服务端不落这条，气泡仅本地留证；调用方继续下一个成员。
-      patchLive(key, {
+      patchBubble(round, key, {
         status: 'failed',
-        error: signal.aborted ? t('groupChat.stopped.owner_stop') : gatewayErrorText(err, t)
+        error: round.signal.aborted ? t('groupChat.stopped.owner_stop') : gatewayErrorText(err, t)
       })
     }
   }
 
   /** v1：单独重跑一位没回复成功的成员，不重发用户消息，也不惊动别人。 */
-  const retrySpeaker = async (bubble: LiveBubble): Promise<void> => {
-    if (sending || bubble.agentId == null) return
-    setSending(true)
-    const controller = new AbortController()
-    abortRef.current = controller
-    patchLive(bubble.key, { text: '', status: 'streaming', error: undefined })
-    await speak(bubble.key, bubble.agentId, controller.signal)
-    await settleRound()
+  const retrySpeaker = async (bubble: GroupLocalBubble): Promise<void> => {
+    if (bubble.agentId == null) return
+    const round = beginGroupRound(sessionId, threadGroupId ?? sessionId)
+    if (round == null) return
+    patchBubble(round, bubble.key, { text: '', status: 'streaming', error: undefined })
+    await speak(round, bubble.key, bubble.agentId)
+    await settleRound(round)
   }
 
   /** 两条路径共用的发送入口：正文由 GroupComposer trim 好，附件已由它读出（图片 text=null），
    *  资料引用由它的 @ 弹层选出（只有标识没有正文，P2-L13）；两者都随 append 的 body 落进该行
    *  metadata（T2 落法 β / library_refs）。 */
   const send = async (draft: GroupDraft): Promise<void> => {
-    if (draft.text.length === 0 || sending || memberEntries.length === 0) return
-    setSending(true)
+    if (draft.text.length === 0 || memberEntries.length === 0) return
+    const round = beginGroupRound(sessionId, threadGroupId ?? sessionId)
+    if (round == null) return
     // 上一轮成员的失败气泡随新一轮清掉（不落库，仅本地）。没发出去的用户消息要留着，里面是用户
     // 写的字；已发出但消息流还没刷出来的也留着。
-    setLive((prev) => prev.filter((b) => b.status === 'done' || b.kind === 'user'))
+    round.update((bubbles) => bubbles.filter((b) => b.status === 'done' || b.kind === 'user'))
     if (await labs.ready()) {
-      await sendOrchestrated(draft)
+      await sendOrchestrated(round, draft)
       return
     }
-    const controller = new AbortController()
-    abortRef.current = controller
     const mentioned = parseGroupMentions(draft.text, memberEntries)
     const targets = mentioned.length > 0 ? mentioned : memberIds
-    if (!(await appendUser(draft))) return
+    if (!(await appendUser(round, draft))) return
     for (const target of targets) {
+      if (round.signal.aborted) break
       const key = `spk-${Date.now()}-${target}`
-      setLive((prev) => [
-        ...prev,
+      round.update((bubbles) => [
+        ...bubbles,
         { key, kind: 'speaker', agentId: target, text: '', status: 'streaming' }
       ])
-      await speak(key, target, controller.signal)
-      if (controller.signal.aborted) break
+      await speak(round, key, target)
     }
-    await settleRound()
+    await settleRound(round)
   }
 
   const composerRef = useRef<GroupComposerHandle | null>(null)
-  const dropBubble = (key: string): void => setLive((prev) => prev.filter((b) => b.key !== key))
   const runLocalAction = useLiveBox((kind: keyof GroupLocalActions, key: string): void => {
     const bubble = live.find((b) => b.key === key)
     if (bubble == null) return
@@ -510,9 +509,9 @@ export function GroupChatView({
     if (bubble.draft == null) return
     if (kind === 'restore') {
       composerRef.current?.restore(bubble.draft)
-      dropBubble(key)
+      dropGroupBubble(sessionId, key)
     } else if (!sending && memberEntries.length > 0) {
-      dropBubble(key)
+      dropGroupBubble(sessionId, key)
       void send(bubble.draft)
     }
   })
@@ -569,12 +568,33 @@ export function GroupChatView({
   const showChain =
     runAlive ||
     (liveEvents.lastEventAt != null && nowMs - liveEvents.lastEventAt < RECENT_ACTIVITY_MS)
+  // 本地这一轮还在跑时实验室开关被打开：停止键不能跟着消失。
+  const speakingLocally = live.some((b) => b.kind === 'speaker' && b.status === 'streaming')
   const onStop = (): void => {
+    stopGroupRound(sessionId)
     if (labsOn) void stop()
-    else abortRef.current?.abort()
   }
 
   const groupTitle = session.title ?? t('groupChat.defaultTitle')
+  const canStop = labsOn ? runAlive || speakingLocally : sending
+  useRegisterPaletteCommands(
+    'groupRound',
+    [
+      {
+        id: 'groupStop',
+        label: t('groupChat.stop'),
+        keywords: ['stop round group replies', '停止 本轮 回复'],
+        icon: Square,
+        enabled: canStop && !stopping,
+        run: onStop
+      }
+    ],
+    {
+      title: t(isThread ? 'palette.context.thread' : 'palette.context.group', {
+        title: isThread ? thread.summary.title || t('groupChat.thread.paneTitle') : groupTitle
+      })
+    }
+  )
   const titleOf = (id: string): string => memberMeta.get(id)?.title?.trim() || id
   const root = thread?.rootMessage ?? null
 
@@ -595,7 +615,7 @@ export function GroupChatView({
         queued={labsOn ? liveView.queued : []}
         chainProgress={labsOn ? liveEvents.chainProgress : null}
         showChain={labsOn && showChain}
-        runAlive={labsOn ? runAlive : sending}
+        runAlive={canStop}
         stopping={stopping}
         onStop={onStop}
         detailsOpen={isThread ? undefined : detailsOpen}

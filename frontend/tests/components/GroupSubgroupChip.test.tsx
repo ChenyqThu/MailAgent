@@ -45,7 +45,7 @@ function renderList(items: GroupRowItem[]): void {
       memberMeta={MEMBER_META}
       activeId={null}
       liveBySession={new Map()}
-      sendingSessionId={null}
+      sendingGroupIds={[]}
       canCreate
       unreadOf={() => false}
       narrow={false}

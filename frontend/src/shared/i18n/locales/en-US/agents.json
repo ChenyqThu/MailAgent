@@ -35,7 +35,7 @@
       "web": "Web search and page fetching (URLs and query strings leave the machine).",
       "calendar": "Reschedule / RSVP / delete calendar events (delete is destructive).",
       "capability": "Skill toggles and identity-document changes (all with history and rollback).",
-      "supply": "Skill install, uninstall, and draft create / write-file / read / validate (supply chain; install always double-confirms).",
+      "supply": "Installs and uninstalls skills, and creates, edits, reads and validates skill drafts. Every install asks you to confirm twice.",
       "agents": "Create / update / delete / run-now for Custom Agents, plus calling an Agent from chat.",
       "exec": "Reads and writes local files and runs commands. Commands ask for your approval each time by default; approval-free commands are managed under “Automation policy”.",
       "outbound": "Sending email and outbound-call tools (irreversible or data-egress; always confirm by default)."
@@ -77,7 +77,7 @@
     },
     "onboarding": {
       "title": "The General Agent isn't configured yet",
-      "hint": "Add an LLM API key in Settings → AI to use the General Agent.",
+      "hint": "Add an LLM API key in Settings → Models & AI to use the General Agent.",
       "openSettings": "Open Settings"
     }
   },
@@ -713,8 +713,6 @@
         "groupClearAll": "Clear"
       },
       "capabilities": {
-        "label": "Extra capabilities",
-        "hint": "Capability grants beyond the tool whitelist (web access / command execution)",
         "webDisabled": "Web access is off app-wide, so you can't change this here and existing grants have no effect. Turn on “Web access” in Settings → Models & AI → System capabilities, then quit and reopen the app.",
         "execDisabled": "Running commands is off app-wide, so you can't change this here and existing grants have no effect. (Set MAILAGENT_OPENNESS_EXEC_TOOLS in .env, then quit and reopen the app.)"
       },
@@ -758,7 +756,7 @@
             "own": "Own only",
             "all": "All agents"
           },
-          "allHint": "All agents = can read the transcripts of other agents and the General Agent (including any email content quoted in them)."
+          "allHint": "All agents: can read the chats of other agents and the General Agent, including any email content quoted in them."
         },
         "reports": {
           "title": "Reports",
@@ -851,43 +849,29 @@
         "triggerNone": "On demand · doesn't run on its own"
       },
       "runs": {
-        "section": "Run history",
-        "runNow": "Run now",
-        "loading": "Loading…",
-        "empty": "No runs yet.",
         "loadMore": "Load more",
         "loadMoreLoading": "Loading…",
-        "pausedPendingHint": "Run paused, waiting for approval. Open the execution record to approve, or approve it in the Dynamic Island; it will expire if left unhandled.",
-        "pausedExpiredHint": "Approval expired; this run was not executed.",
         "skippedHint": "The daily run limit was reached, so this trigger was not executed.",
         "specInvalidHint": "The agent's configuration could not start this run: it may have been disabled or deleted, or its trigger configuration is invalid. Fix the configuration and try again.",
-        "steps": "{n} steps",
-        "tokens": "{n} tokens",
-        "autoWhitelisted": "Auto-allowed ×{n}",
-        "autoWhitelistedRule": "Approval-free: matched a rule ×{n}",
-        "autoWhitelistedWebOpen": "Approval-free: fully open web ×{n}",
-        "autoWhitelistedWebSearch": "Approval-free: web search ×{n}",
-        "autoWhitelistedGrant": "Approval-free: already granted ×{n}",
         "viewRecord": "View record",
-        "pendingDot": "Approval pending",
-        "recordBanner": "This is an agent execution record — only approvals are interactive (you cannot continue the chat).",
+        "recordBanner": "This is an agent run record. You can approve or reject here, but you can't continue the chat.",
         "triggeredAgo": "Triggered {ago}",
         "unknownAgent": "Unknown agent",
         "ageJustNow": "just now",
         "ageMinutes": "{n} min ago",
         "ageHours": "{n} hr ago",
         "ageDays": "{n} d ago",
-        "approvalTitle": "Approval pending",
+        "approvalTitle": "Awaiting approval",
         "approvalBody": "{agent} wants to run {tool} — your approval is required.",
         "approveLabel": "Approve",
         "rememberDomain": "Always allow this agent to reach this domain (no approval)",
-        "rememberDomainHint": "Creates a domain whitelist entry for this agent's unattended runs, so future access to this domain skips approval. Tick only for sources you trust.",
+        "rememberDomainHint": "From now on, it can open this domain while running on its own without asking you. Tick only for sources you trust.",
         "editParams": "Edit parameters",
         "editParamsClose": "Hide parameters",
         "editParamsHint": "Only the fields below can be changed; the rest are pinned server-side. Approve to run the edited version.",
         "rememberTool": "Remember: stop asking about this kind of action",
-        "rememberToolHint": "Sets {tool} to run automatically in chat from now on. Unattended agent runs are unaffected. Reversible in Settings → AI → tool approval tiers.",
-        "approvalExpired": "Approval expired (timeout or app restart); this run was not executed.",
+        "rememberToolHint": "From now on, {tool} runs in chat without asking you. Agents running on their own aren't affected. You can change this back in Settings → Tools & MCP.",
+        "approvalExpired": "This request wasn't approved in time, or the app restarted, so it expired and didn't run.",
         "decideFailed": "Decision failed",
         "state": {
           "queued": "Queued",
@@ -928,9 +912,9 @@
           "none": "no trigger configured (rule will be dormant)"
         },
         "toolLabel": "Tool",
-        "toolNone": "This agent's tool whitelist has no write tools (check write tools under \"Allowed tools\" above and save first).",
+        "toolNone": "None of the tools it can use are write tools. Check some under “Allowed tools” above and save first.",
         "skillLabel": "Skill",
-        "skillNone": "No skills installed yet. Install one in Settings → Models & AI first.",
+        "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Install skills first.",
         "entryLabel": "Entry script",
         "interpreterPlaceholder": "Absolute interpreter path, e.g. /usr/bin/python3",
         "argsLabel": "Constrained trailing arguments",
@@ -963,7 +947,7 @@
         "create": "Create",
         "cancel": "Cancel",
         "grant": {
-          "warn": "High risk: once enabled, unattended runs of \"{agent}\" may request executing local skill scripts. Enable?",
+          "warn": "High risk: once enabled, “{agent}” can ask to run local skill scripts while running on its own. Enable?",
           "confirm": "Enable"
         },
         "web": {
@@ -973,7 +957,7 @@
         },
         "mounts": {
           "label": "Mounted skills",
-          "hint": "The skills visible to this agent's unattended runs (a narrowing surface). Tools of unmounted skills are unavailable to this agent; mounting cannot revive a globally disabled skill.",
+          "hint": "Which skills it can use while running on its own. It can't use tools from skills that aren't mounted, and mounting a skill that's turned off in Settings has no effect.",
           "defaultTag": "default mount set (email / search / report)",
           "empty": "Explicit zero mount: this agent has no skill tools."
         }
@@ -1062,7 +1046,7 @@
     },
     "docs": {
       "injected": "Injected identity documents",
-      "sameSource": "The same documents as Settings → AI → Identity documents — editing either place edits the same data."
+      "sameSource": "The same documents as Settings → Models & AI → Identity & memory documents — editing either place edits the same data."
     },
     "create": {
       "hint": "Write its identity and instructions first, then save; scheduling can come later. Chat becomes available after saving."
@@ -1230,17 +1214,19 @@
     "disconnected": "Disconnected from built-in browser",
     "reconnect": "Reconnect",
     "notInstalledTitle": "Built-in browser not installed",
-    "notInstalledHint": "Open Settings → Connectors to install and enable Browser Use.",
+    "notInstalledHint": "Install and enable Browser Use in Settings → Tools & MCP first.",
     "modeUnsupportedTitle": "Live preview unavailable in current mode",
     "modeUnsupportedHint": "Switch Browser Use to the built-in managed browser mode to view and interact inline.",
-    "openConnectors": "Open Connector Settings",
+    "openConnectors": "Open Tools & MCP settings",
     "agentControlling": "AI is operating this browser",
-    "stopTakeover": "Stop / Take over",
+    "stopTakeover": "Stop AI control",
+    "actionFailed": "Browser action failed",
     "untitledTab": "New tab",
     "moreMenu": "More actions",
     "manageCookies": "Login state & cookies",
     "openDevTools": "Open DevTools",
-    "resetSession": "Reset browser session",
+    "resetSession": "Close all tabs and start over",
+    "resetDone": "{n, plural, one {Closed # tab} other {Closed # tabs}}",
     "cookieManager": {
       "title": "Browser login state",
       "storedTab": "Saved logins",
@@ -1250,11 +1236,15 @@
       "emptyStored": "No saved site cookies yet",
       "goImport": "Import from Chrome",
       "cookieCount": "{count} cookies",
-      "clearDomain": "Clear site cookies",
+      "clearDomain": "Sign out of this site",
       "clearedDomain": "Cleared {domain} ({count} cookies)",
       "clearAll": "Clear all logins",
-      "confirmClearAll": "Confirm clear all ({count} sites)",
-      "cancel": "Cancel",
+      "confirmDomainTitle": "Sign out of “{domain}”?",
+      "confirmDomainBody": "You'll have to sign in again next time you open this site, possibly with two-step verification. This can't be undone.",
+      "confirmDomain": "Sign out of this site",
+      "confirmAllTitle": "Sign out of all sites?",
+      "confirmAllBody": "You'll have to sign in again on every site in the built-in browser. This can't be undone.",
+      "confirmAll": "Sign out of all sites",
       "clearedAll": "Cleared all built-in browser cookies ({count})",
       "selectNonSensitive": "Non-sensitive",
       "selectAll": "Select all",

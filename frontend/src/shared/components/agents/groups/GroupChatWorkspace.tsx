@@ -14,7 +14,7 @@
 // 放行，gateway 侧由 resolveGroupSession 合成成员事实 —— renderer 这一侧只负责让它们出现在候选与
 // memberMeta 里。
 //
-// 本组件持有四件跨栏状态：
+// 本组件持有三件跨栏状态：
 //   ① 详情面开合 —— 落 `useGroupsView.detailsOpenBySession`，**按群记忆**（右栏是常驻面，
 //      切回某个群应该还是离开时那副样子）。
 //   ② 话题面（T3）—— 落 `useGroupsView.activeThreadBySession`，同样按群记忆。🔴 与详情面**互斥**
@@ -23,24 +23,27 @@
 //      （`navigateToGroupThread`）只点名话题不碰详情键，派生规则保证它照样顶掉详情面。
 //   ③ `useGroupLiveMap(labsOn)` —— 列表级在场态的**唯一订阅点**：一次订阅下发给清单列的脉冲，
 //      同时作为群聊视图的初值（每行各订阅一次 = 行数倍的 IPC 监听）。
-//   ④ `sendingSessionId` —— labs off 的 v1 发送期间由群聊视图上抛（那条路径没有服务端事件，
-//      列表的「发言中」只能靠它）。
 //
 // 🔴 群聊是桌面-only（发言链路走本地 gateway；groupChatClient 在 web 上恒 E_UNSUPPORTED）。
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, Users } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 
 import type { ChatSession, ChatSessionListItem, ReportAgentConfig } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { toastError } from '@shared/state/toast'
 import { describeError } from '@shared/lib/describeError'
 import type { ListStatus } from '@shared/lib/listStatus'
+import { EASE_OUT } from '@shared/lib/motion-tokens'
 import { qk } from '@shared/lib/queryKeys'
 import { isGroupRowUnread } from '@shared/lib/groupUnread'
+import { discardGroupRounds, useSendingGroupIds } from '@shared/state/group-local-runs'
 import { useGroupsView } from '@shared/state/groups-view'
 import { Drawer } from '@shared/components/ui/drawer'
 
@@ -64,6 +67,8 @@ import { MAIN_AGENT_MEMBER_ID, MATTER_FOLLOWUP_MEMBER_ID } from '../../../../ai-
 
 /** 详情面 / 话题面宽度（右栏；窄屏改 Drawer）。 */
 const DETAILS_WIDTH = 300
+const PANE_TOGGLE_S = 0.2
+const PANE_SWAP_S = 0.15
 
 /** 团队清单 → 可入群的 agent 行（canChat 且是真 agent 行；主 Agent 另行拼在最前）。 */
 function chatCapableMembers(agents: readonly ReportAgentConfig[]): GroupCandidate[] {
@@ -123,7 +128,7 @@ export function GroupChatWorkspace({
   // 刚建好、列表还没 refetch 到的群，本地持有一拍。
   const [draftSession, setDraftSession] = useState<ChatSession | null>(null)
   const [mobileDetail, setMobileDetail] = useState(false)
-  const [sendingSessionId, setSendingSessionId] = useState<number | null>(null)
+  const sendingGroupIds = useSendingGroupIds()
   const { groupAgents: labsOn } = useLabsFlags()
   // 列表级在场态：整个工作区订阅一次（labs off → 空 Map 且不订阅）。
   const liveBySession = useGroupLiveMap(labsOn)
@@ -218,6 +223,7 @@ export function GroupChatWorkspace({
     void mailApi.chat
       .deleteSession(id)
       .then(() => {
+        discardGroupRounds(id)
         setDraftSession((prev) => (prev != null && prev.id === id ? null : prev))
         if (activeId === id) setActiveId(null)
         invalidate()
@@ -237,7 +243,7 @@ export function GroupChatWorkspace({
       memberMeta={memberMeta}
       activeId={activeId}
       liveBySession={liveBySession}
-      sendingSessionId={sendingSessionId}
+      sendingGroupIds={sendingGroupIds}
       canCreate={canCreate}
       unreadOf={(item) => isGroupRowUnread(item)}
       narrow={narrow}
@@ -254,11 +260,9 @@ export function GroupChatWorkspace({
       key={activeSession.id}
       session={activeSession}
       memberMeta={memberMeta}
-      onActivity={invalidate}
       detailsOpen={detailsOpen}
       onToggleDetails={() => toggleDetails(activeSession.id)}
       initialLive={liveBySession.get(activeSession.id) ?? null}
-      onSendingChange={(sending) => setSendingSessionId(sending ? activeSession.id : null)}
       activeThreadId={activeThreadId}
       onOpenThread={(threadId) => openThread(activeSession.id, threadId)}
     />
@@ -284,6 +288,7 @@ export function GroupChatWorkspace({
         onClose={() => setDetailsOpen(activeSession.id, false)}
         onRename={(title) => rename(activeSession.id, title)}
         onDeleted={() => {
+          discardGroupRounds(activeSession.id)
           setDetailsOpen(activeSession.id, false)
           setDraftSession((prev) => (prev?.id === activeSession.id ? null : prev))
           setActiveId(null)
@@ -307,6 +312,18 @@ export function GroupChatWorkspace({
       />
     ) : null
   const sidePane = threadPane ?? (detailsOpen ? details : null)
+  // 右栏开合带着宽度一起走，消息流不会一下子跳 300 px。
+  const { shouldRender: paneMounted, scopeRef: paneRef } = useExitAnimation<HTMLElement>(
+    sidePane != null,
+    {
+      backdrop: false,
+      from: { autoAlpha: 0, width: 0 },
+      to: { width: DETAILS_WIDTH },
+      enterDuration: PANE_TOGGLE_S,
+      exitDuration: PANE_TOGGLE_S
+    }
+  )
+  const reduceMotion = useReducedMotion()
 
   const dialog = (
     <NewGroupDialog
@@ -370,12 +387,26 @@ export function GroupChatWorkspace({
     <div className="flex h-full min-h-0">
       {list}
       <div className="flex min-w-0 flex-1 flex-col">{detail}</div>
-      {sidePane != null && (
+      {paneMounted && (
         <aside
-          className="glass-panel flex h-full shrink-0 flex-col overflow-hidden border-l border-ink-border"
-          style={{ width: DETAILS_WIDTH }}
+          ref={paneRef}
+          className="glass-panel relative h-full w-[300px] shrink-0 overflow-hidden border-l border-ink-border"
         >
-          {sidePane}
+          {/* 话题面与详情面互换时两层叠着淡入淡出；收起时内容也由它留到淡出播完。 */}
+          <AnimatePresence initial={false}>
+            {sidePane != null && (
+              <motion.div
+                key={threadPane != null ? 'thread' : 'details'}
+                className="absolute inset-y-0 left-0 flex w-[299px] flex-col"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, pointerEvents: 'none' }}
+                transition={{ duration: reduceMotion ? 0 : PANE_SWAP_S, ease: EASE_OUT }}
+              >
+                {sidePane}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </aside>
       )}
       {dialog}

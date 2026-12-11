@@ -53,11 +53,11 @@ export const todayMock: Record<'zh-CN' | 'en', TodayMockData> = {
         meet: { title: '今天的会', count: '2 条' },
         reply: { title: '待回邮件', count: '2 条' },
         due: { title: '临期事项', count: '2 条' },
-        out: { title: '智能体产出', count: '2 条' },
+        out: { title: 'Agent 产出', count: '2 条' },
       },
       replyMeta: '近 7 天 · 2 个线程',
       next: { label: '下一场 10:30', left: '还有 42 分钟', pending: '在那之前有 1 件要拍板' },
-      approval: { title: '待审批', approve: '批准', editParams: '编辑参数', reject: '拒绝' },
+      approval: { title: '待批准', approve: '批准', editParams: '编辑参数', reject: '拒绝' },
       actions: { openMail: '去回复', openCalendar: '看日历', openReport: '看报告' },
     },
     decide: {

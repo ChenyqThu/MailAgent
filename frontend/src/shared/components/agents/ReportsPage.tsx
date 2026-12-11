@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 
 import type { AgentAvatarConfig, ReportCadence, ReportListItem } from '@shared/api/types'
 import { MANUAL_CHAT_REPORT_AGENT_ID, REPORT_CADENCES } from '@shared/api/reportBlocks'
@@ -23,8 +23,12 @@ import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigati
 import { resolveStaticNavGate } from '@shared/navigation/useNavGates'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { pickNeighbor } from '@shared/hooks/useListContinuity'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { ErrorBoundary } from '@shared/components/ErrorBoundary'
@@ -47,8 +51,11 @@ import {
   type ReportEmailItemForPanel
 } from './lib'
 import { useNarrow, useReport, useReportConfig, useReportList } from './hooks'
+import { REPORT_HIDE_SCOPE } from './hideScope'
 import { isReportGenerating } from './reportRuns'
+import { useListRowNav, type ListRowNav } from './useListRowNav'
 import { useDeferredDeleteReport } from './useDeferredDeleteReport'
+import { reportNameOf } from './reportName'
 import { useReportRun, type ReportRun } from './useReportRun'
 
 // 内联按钮缺 :active 伪类 → 用 pointer 事件落地 press scale（DESIGN §9.3 / make-interfaces #12）。
@@ -91,6 +98,7 @@ const CADENCE_FILTERS: Array<[string, string]> = [
 
 // ─── master 列表行 ───────────────────────────────────────────────────────────
 function ReportListRow({
+  rowProps,
   item,
   selected,
   onClick,
@@ -98,6 +106,7 @@ function ReportListRow({
   agentTitle,
   agentAvatar
 }: {
+  rowProps: ReturnType<ListRowNav<string>['rowProps']>
   item: ReportListItem
   selected: boolean
   onClick: () => void
@@ -115,6 +124,7 @@ function ReportListRow({
     <div className="relative group">
       <button
         type="button"
+        {...rowProps}
         onClick={onClick}
         style={{
           position: 'relative',
@@ -239,6 +249,7 @@ function ReportListRow({
         >
           <button
             type="button"
+            tabIndex={rowProps.tabIndex}
             aria-label={t('agents.reports.delete')}
             onClick={onDelete}
             className={cn(
@@ -277,6 +288,40 @@ function groupReports(items: ReportListItem[]): {
   }
 }
 
+/** 报告页上这张列表的单键。只在报告页挂，导航速览里不挂。 */
+function ReportListKeys({
+  nav,
+  openId,
+  run,
+  onDelete
+}: {
+  nav: ListRowNav<string>
+  /** 正打开着的那一份：重新生成的是它。 */
+  openId: string | null
+  run: ReportRun | null
+  onDelete: (id: string) => void
+}): null {
+  const remove = (id: string): void => {
+    nav.keepFocus(id)
+    onDelete(id)
+  }
+  const regenerate = (evt: KeyboardEvent): boolean => {
+    if (evt.repeat || contactKeysYield(evt.target)) return false
+    // 焦点停在另一份报告上时，按 R 想重做的多半是那一份，不替用户猜。
+    const held = document.activeElement?.getAttribute('data-list-row') ?? null
+    if (held !== null && held !== openId) return false
+    if (run === null || run.kind !== 'regenerate' || run.busy) return false
+    evt.preventDefault()
+    run.start()
+    return true
+  }
+  useKeymapShortcut('reportsNavDown', nav.moveDown)
+  useKeymapShortcut('reportsNavUp', nav.moveUp)
+  useKeymapShortcut('reportsDelete', (evt) => nav.actOnRow(evt, remove))
+  useKeymapShortcut('reportsRegenerate', regenerate)
+  return null
+}
+
 /** 报告域二级栏（页面自管列）。宽读 `--app-second-w`（报告域自己的记忆，nav-shell store）；
  *  导出给侧栏 peek 复用同一组件（layout/peek/ReportsPeekList，`fluid` 档）。 */
 export function ReportList({
@@ -297,7 +342,8 @@ export function ReportList({
   isFetchingMore,
   onFetchMore,
   agentNames,
-  agentAvatars
+  agentAvatars,
+  keys
 }: {
   items: ReportListItem[]
   /** 同 cadence filter 下的总数（task 07-21，后端 meta.total）；未知先显 items.length。 */
@@ -321,6 +367,8 @@ export function ReportList({
   onFetchMore: () => void
   agentNames: Record<string, string>
   agentAvatars: Record<string, AgentAvatarConfig | null | undefined>
+  /** 传了才响应单键快捷键。 */
+  keys?: { openId: string | null; run: ReportRun | null; enabled: boolean }
 }): React.ReactElement {
   const { t } = useTranslation()
   const onScroll = (e: React.UIEvent<HTMLDivElement>): void => {
@@ -331,6 +379,15 @@ export function ReportList({
     }
   }
   const { scheduled, customGroups } = useMemo(() => groupReports(items), [items])
+  const listRef = useRef<HTMLDivElement>(null)
+  const nav = useListRowNav({
+    listRef,
+    ids: [...scheduled, ...customGroups.flatMap(([, group]) => group)].map((it) => it.id),
+    currentId: selectedId
+  })
+  // 没有方向键的地方（导航速览）每一行都要能用 Tab 走到。
+  const rowProps = (id: string): ReturnType<typeof nav.rowProps> =>
+    keys ? nav.rowProps(id) : { ...nav.rowProps(id), tabIndex: 0 }
   return (
     <div
       style={{
@@ -376,10 +433,16 @@ export function ReportList({
         />
       </div>
       <div
+        ref={listRef}
+        onFocus={nav.onFocus}
+        onKeyDown={nav.onKeyDown}
         className="scrollbar-thin"
         style={{ flex: 1, overflowY: 'auto', padding: '8px 8px' }}
         onScroll={onScroll}
       >
+        {keys?.enabled && onDelete && (
+          <ReportListKeys nav={nav} openId={keys.openId} run={keys.run} onDelete={onDelete} />
+        )}
         {staleSince !== null && (
           <StaleDataNotice updatedAt={staleSince} onRetry={onReload} className="mb-2" />
         )}
@@ -400,6 +463,7 @@ export function ReportList({
             {scheduled.map((it) => (
               <ReportListRow
                 key={it.id}
+                rowProps={rowProps(it.id)}
                 item={it}
                 selected={it.id === selectedId}
                 onClick={() => onSelect(it.id)}
@@ -425,6 +489,7 @@ export function ReportList({
                 {group.map((it) => (
                   <ReportListRow
                     key={it.id}
+                    rowProps={rowProps(it.id)}
                     item={it}
                     agentTitle={agentNames[agentId]}
                     agentAvatar={agentAvatars[agentId]}
@@ -901,20 +966,33 @@ export function ReportsPage(): React.ReactElement {
   const listCollapsed = useDomainCollapsed('reports')
   const deleteReport = useDeferredDeleteReport()
 
-  const selected = useMemo(() => {
-    if (pickedId) {
-      const hit = items.find((it) => it.id === pickedId)
-      if (hit) return hit
-    }
-    return items[0] ?? null
-  }, [items, pickedId])
+  const picked = pickedId === undefined ? undefined : items.find((it) => it.id === pickedId)
+  // 从 ⌘K、通知、提示里点名的那份不在当前筛选里：放开筛选把它显示出来。只在点名换了的时候判，
+  // 之后用户自己再换筛选不动它。
+  const [lastPicked, setLastPicked] = useState<string | undefined>(undefined)
+  if (pickedId !== lastPicked) {
+    setLastPicked(pickedId)
+    if (pickedId !== undefined && picked === undefined) setFilter('all')
+  }
+  // 「全部」里也没有：多半是还没翻到那一页，按 id 单独读。正在撤销窗口里的不算。
+  const pendingDelete = useDeferredHidden(REPORT_HIDE_SCOPE)
+  const unlistedId =
+    pickedId !== undefined &&
+    picked === undefined &&
+    filter === 'all' &&
+    !isLoading &&
+    !pendingDelete.has(pickedId)
+      ? pickedId
+      : null
+  const unlisted = useReport(unlistedId)
+  const selected =
+    picked ??
+    (unlistedId !== null && (unlisted.report !== null || unlisted.isLoading || unlisted.isError)
+      ? unlisted.report
+      : (items[0] ?? null))
   const selectedId = selected?.id ?? null
 
-  /** 列表行的抬头同款：自定义报告写 Agent 名，按周期生成的写「日报 08/27」。 */
-  const reportName = (item: ReportListItem): string =>
-    item.cadence === 'custom'
-      ? (agentNames[item.agent_id] ?? item.agent_id)
-      : `${t(`agents.cadence.${item.cadence}`)} ${item.report_date.slice(5).replace('-', '/')}`
+  const reportName = (item: ReportListItem): string => reportNameOf(item, agentNames, t)
 
   // 主标签第二段（design §三「报告类型，进具体一份时换成标题」）：报告行没有 title 字段，
   // 「这一份的标题」= 列表行的抬头同款（自定义报告写 agent 名，排程报告写「日报 08/27」）。
@@ -935,6 +1013,14 @@ export function ReportsPage(): React.ReactElement {
 
   const onSelect = (id: string): void => {
     navigateToReport(navigate, id)
+  }
+
+  // 换到看不见它的筛选后，地址栏不再点名这一份：否则再从 ⌘K 或提示里点它，地址没变，页面不会动。
+  const onFilter = (next: string): void => {
+    setFilter(next)
+    if (pickedId !== undefined && next !== 'all' && picked?.cadence !== next) {
+      navigateToNavEntry(navigate, navEntry('reports'))
+    }
   }
 
   const mounted = useRef(true)
@@ -963,13 +1049,52 @@ export function ReportsPage(): React.ReactElement {
         if (wasPicked && mounted.current) onSelect(id)
       }
     })
-    if (wasPicked && next !== null) onSelect(next)
+    if (!wasPicked) return
+    if (next !== null) onSelect(next)
+    else navigateToNavEntry(navigate, navEntry('reports'))
   }
 
   const run = useReportRun(selected, onSelect)
+  useRegisterPaletteCommands(
+    'report',
+    [
+      {
+        id: 'reportRun',
+        label: run ? runLabels(run, t).label : '',
+        keywords: ['regenerate generate report run again', '重新生成 报告'],
+        icon: RefreshCw,
+        shortcut: run?.kind === 'regenerate' ? 'reportsRegenerate' : undefined,
+        enabled: run !== null && !run.busy,
+        run: () => run?.start()
+      },
+      {
+        id: 'reportDelete',
+        label: t('agents.reports.delete'),
+        keywords: ['delete report', '删除报告'],
+        icon: Trash2,
+        shortcut: 'reportsDelete',
+        enabled: items.some((it) => it.id === selectedId),
+        run: () => {
+          if (selectedId !== null) onDelete(selectedId)
+        }
+      }
+    ],
+    {
+      title: t('palette.context.report', { title: selected === null ? '' : reportName(selected) }),
+      enabled: selected !== null
+    }
+  )
 
   const detail = selected ? (
     <ReportDetailView item={selected} ctx={ctx} run={run} />
+  ) : unlisted.isError ? (
+    <div className="flex flex-1 items-center justify-center">
+      <QueryErrorState
+        title={t('agents.reports.contentLoadFailed')}
+        error={unlisted.error}
+        onRetry={unlisted.refetch}
+      />
+    </div>
   ) : (
     <div
       className="flex items-center"
@@ -984,7 +1109,7 @@ export function ReportsPage(): React.ReactElement {
               onRetry={list.refetch}
             />
           )
-        : isLoading
+        : isLoading || unlisted.isLoading
           ? t('agents.reports.loading')
           : // 一份都没有时，清单列已经说明了下一步；它收起时由这里说。
             listCollapsed && <ReportsEmpty filter={filter} onFilter={setFilter} />}
@@ -1029,7 +1154,7 @@ export function ReportsPage(): React.ReactElement {
             onSelect={onSelect}
             onDelete={onDelete}
             filter={filter}
-            onFilter={setFilter}
+            onFilter={onFilter}
             loading={isLoading}
             isError={list.isError}
             error={list.error}
@@ -1040,6 +1165,7 @@ export function ReportsPage(): React.ReactElement {
             onFetchMore={list.fetchMore}
             agentNames={agentNames}
             agentAvatars={agentAvatars}
+            keys={{ openId: selectedId, run, enabled: true }}
             fluid
           />
         )}
@@ -1063,7 +1189,7 @@ export function ReportsPage(): React.ReactElement {
           onSelect={onSelect}
           onDelete={onDelete}
           filter={filter}
-          onFilter={setFilter}
+          onFilter={onFilter}
           loading={isLoading}
           isError={list.isError}
           error={list.error}
@@ -1074,6 +1200,7 @@ export function ReportsPage(): React.ReactElement {
           onFetchMore={list.fetchMore}
           agentNames={agentNames}
           agentAvatars={agentAvatars}
+          keys={{ openId: selectedId, run, enabled: !listCollapsed }}
         />
       </div>
       {detail}

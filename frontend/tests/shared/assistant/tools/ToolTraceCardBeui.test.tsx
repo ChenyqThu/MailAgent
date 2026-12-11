@@ -155,6 +155,28 @@ describe('R1 — 完成即自动折叠 / 重新 running 自动展开', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
   })
 
+  test('失败时不收起；收起来也看得到原因', async () => {
+    const { rerender } = render(
+      <Harness status="streaming" messages={turn('email_get', RUNNING)} />
+    )
+    fireEvent.click(await screen.findByRole('button'))
+    rerender(
+      <Harness
+        status="ready"
+        messages={turn('email_get', {
+          state: 'output-error',
+          input: { q: 'okr' },
+          errorText: '[E_NOT_FOUND] 邮件不存在'
+        })}
+      />
+    )
+    const reason = await screen.findByTitle('已失败 · [E_NOT_FOUND] 邮件不存在')
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(toggle())
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(reason.closest('[inert]')).toBeNull()
+  })
+
   test('settled → running: 又跑起来时自动展开（不需要用户再点一次）', async () => {
     const { rerender } = render(<Harness status="ready" messages={turn('kos_query', SETTLED)} />)
     await waitFor(() => expect(screen.getByLabelText('已完成')).toBeTruthy())

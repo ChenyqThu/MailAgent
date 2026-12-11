@@ -67,7 +67,8 @@ export function GroupHeader({
               data-presence={speaking ? 'speaking' : waiting ? 'queued' : undefined}
               className={cn(
                 'rounded-[var(--r-ctl)]',
-                speaking && 'animate-pulse ring-2 ring-[rgb(var(--c-ai))]',
+                speaking &&
+                  'animate-pulse ring-2 ring-[rgb(var(--c-ai))] motion-reduce:animate-none',
                 waiting && 'opacity-60'
               )}
             >

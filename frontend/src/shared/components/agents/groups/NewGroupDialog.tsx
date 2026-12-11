@@ -17,7 +17,6 @@ import type { ChatSession } from '@shared/api/types'
 import type { GroupConfigPatch } from '@shared/api/groupSettings'
 import { setGroupConfig } from '@shared/api/groupSettings'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastError } from '@shared/state/toast'
 import {
@@ -40,6 +39,7 @@ import {
 } from '@shared/components/ui/select'
 
 import { AgentAvatar } from '../AgentAvatar'
+import { gatewayErrorText } from './groupPresentation'
 import type { GroupCandidate } from './members'
 
 import { MAX_GROUP_MEMBERS, type GroupResponseMode } from '../../../../ai-gateway/groupFloors'
@@ -117,7 +117,7 @@ export function NewGroupDialog({
         title: title.trim() || namesHint
       })
     } catch (err) {
-      toastError(t('groupChat.createFailed', { error: errorMessage(err) }))
+      toastError(t('groupChat.createFailed'), gatewayErrorText(err, t))
       setCreating(false)
       return
     }
@@ -136,7 +136,7 @@ export function NewGroupDialog({
       } catch (err) {
         // 🔴 半建群不留：删掉第一步建出来的会话再报错（AC1）。
         await mailApi.chat.deleteSession(session.id).catch(() => undefined)
-        toastError(t('groupChat.createFailed', { error: errorMessage(err) }))
+        toastError(t('groupChat.createFailed'), gatewayErrorText(err, t))
         setCreating(false)
         return
       }

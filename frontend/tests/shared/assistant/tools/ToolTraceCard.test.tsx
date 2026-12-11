@@ -323,9 +323,10 @@ describe('ToolTraceCard — ④ 终态: ok / error / denied are distinguishable 
       />
     )
     await waitFor(() => expect(screen.getByLabelText('已失败')).toBeTruthy())
+    expect(screen.getByText('已失败 · boom')).toBeTruthy()
     fireEvent.click(screen.getByRole('button'))
     expect(screen.getByText('返回结果')).toBeTruthy()
-    expect(screen.getByText(/boom/)).toBeTruthy()
+    expect(screen.getByText(/"boom"/)).toBeTruthy()
   })
 
   test('output-denied → 已拒绝, NOT 已失败 (refused ≠ broke)', async () => {

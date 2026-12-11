@@ -1174,7 +1174,7 @@
     "create": "Create",
     "cancel": "Cancel",
     "creating": "Creating…",
-    "createFailed": "Failed to create group: {error}",
+    "createFailed": "Couldn't create the group",
     "composerPlaceholder": "Message the group, @ to mention a member…",
     "composer": {
       "attachTooMany": "At most {max} attachments per message",

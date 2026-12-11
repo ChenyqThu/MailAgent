@@ -44,6 +44,7 @@ import { SessionSearchBox, SessionSearchEmpty } from './SessionSearchBox'
 // 行标题与主标签面包屑共用同一条口径（见 sessionTitle.ts 的头注）。
 import { titleOf } from './sessionTitle'
 import { useExitingRows } from './useExitingRows'
+import { useListRowNav, type ListRowNav } from './useListRowNav'
 import { useSessionFilter } from './useSessionFilter'
 
 export interface AgentThreadListProps {
@@ -165,6 +166,43 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
   }
   grouped.pinned.sort((a, b) => (b.pinned_at ?? 0) - (a.pinned_at ?? 0))
 
+  // 搜索时全部展开，命中的归档对话才看得到。
+  const isCollapsed = (g: GroupKey): boolean => !searching && collapsedGroups.has(g)
+  const listRef = useRef<HTMLDivElement>(null)
+  const nav = useListRowNav({
+    listRef,
+    ids: GROUP_ORDER.flatMap((g) => (isCollapsed(g) ? [] : grouped[g].map(sessionIdOf))),
+    currentId: activeSessionId
+  })
+  const removeRow = (id: number): void => {
+    nav.keepFocus(id)
+    onDelete(id)
+  }
+  const toggleArchived = (id: number): void => {
+    nav.keepFocus(id)
+    if (items.find((s) => s.id === id)?.archived) onRestore(id)
+    else onArchive(id)
+  }
+  const togglePinned = (id: number): void => {
+    const item = items.find((s) => s.id === id)
+    // 归档里的对话没有置顶，和「…」菜单一致。
+    if (item === undefined || item.archived) return
+    nav.keepFocus(id)
+    onPin(id, item.pinned_at == null)
+  }
+  const endRename = (id: number, keyed: boolean): void => {
+    if (keyed) nav.keepFocus(id)
+    setRenamingId(null)
+  }
+
+  const keys = { enabled: !isRail && !navHidden }
+  useKeymapShortcut('sessionsNavDown', nav.moveDown, keys)
+  useKeymapShortcut('sessionsNavUp', nav.moveUp, keys)
+  useKeymapShortcut('sessionsRename', (evt) => nav.actOnRow(evt, setRenamingId), keys)
+  useKeymapShortcut('sessionsDelete', (evt) => nav.actOnRow(evt, removeRow), keys)
+  useKeymapShortcut('sessionsArchive', (evt) => nav.actOnRow(evt, toggleArchived), keys)
+  useKeymapShortcut('sessionsPin', (evt) => nav.actOnRow(evt, togglePinned), keys)
+
   const toggleLabel = t(isRail ? 'agentView.expandSidebar' : 'agentView.collapseSidebar')
 
   return (
@@ -246,7 +284,10 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
 
       {/* Session list — fades out on the rail (kept mounted, no DOM swap). */}
       <div
+        ref={listRef}
         aria-hidden={isRail}
+        onFocus={nav.onFocus}
+        onKeyDown={nav.onKeyDown}
         className={cn(
           'scrollbar-thin flex-1 overflow-y-auto px-2 pb-2 transition-opacity duration-200',
           isRail && 'pointer-events-none opacity-0'
@@ -277,12 +318,12 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
               key={g}
               label={t(`agentView.group.${g}`)}
               rows={grouped[g]}
-              // 搜索时全部展开，命中的归档对话才看得到。
-              collapsed={!searching && collapsedGroups.has(g)}
+              collapsed={isCollapsed(g)}
               animateExit={!searching}
               onToggle={() => toggleGroup(g)}
               renderRow={(s) => (
                 <SessionRow
+                  rowProps={nav.rowProps(s.id)}
                   title={titleOf(s, t)}
                   isEmail={s.anchor_type === 'email'}
                   fromIm={s.origin === 'im'}
@@ -295,11 +336,11 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
                   onSelect={() => onSelect(s.id)}
                   renaming={renamingId === s.id}
                   onStartRename={() => setRenamingId(s.id)}
-                  onSubmitRename={(next) => {
-                    setRenamingId(null)
+                  onSubmitRename={(next, keyed) => {
+                    endRename(s.id, keyed)
                     onRename(s.id, next)
                   }}
-                  onCancelRename={() => setRenamingId(null)}
+                  onCancelRename={(keyed) => endRename(s.id, keyed)}
                   onArchive={() => onArchive(s.id)}
                   onRestore={() => onRestore(s.id)}
                   onPin={(pinned) => onPin(s.id, pinned)}
@@ -367,6 +408,7 @@ function SessionGroup({
 }
 
 function SessionRow({
+  rowProps,
   title,
   isEmail,
   fromIm,
@@ -388,6 +430,7 @@ function SessionRow({
   onDelete,
   t
 }: {
+  rowProps: ReturnType<ListRowNav<number>['rowProps']>
   title: string
   isEmail: boolean
   /** Stage 2 PR-1 (Q18=A 信任可见) — origin='im' session (飞书会话): rows carry a「来自飞书」badge
@@ -404,8 +447,8 @@ function SessionRow({
   renaming: boolean
   onSelect: () => void
   onStartRename: () => void
-  onSubmitRename: (title: string) => void
-  onCancelRename: () => void
+  onSubmitRename: (title: string, keyed: boolean) => void
+  onCancelRename: (keyed: boolean) => void
   onArchive: () => void
   onRestore: () => void
   onPin: (pinned: boolean) => void
@@ -438,14 +481,16 @@ function SessionRow({
   const [draft, setDraft] = useState(title)
   const [wasRenaming, setWasRenaming] = useState(renaming)
   const escapeRef = useRef(false)
+  /** 这次改名是按键结束的。点别处结束时焦点归被点的地方，不能拉回这一行。 */
+  const keyedRef = useRef(false)
   if (renaming !== wasRenaming) {
     setWasRenaming(renaming)
     if (renaming) setDraft(title)
   }
-  const commit = (): void => {
+  const commit = (keyed: boolean): void => {
     const next = draft.trim()
-    if (next.length > 0 && next !== title) onSubmitRename(next)
-    else onCancelRename()
+    if (next.length > 0 && next !== title) onSubmitRename(next, keyed)
+    else onCancelRename(keyed)
   }
 
   if (renaming) {
@@ -467,19 +512,23 @@ function SessionRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
+              keyedRef.current = true
               e.currentTarget.blur()
             } else if (e.key === 'Escape') {
               e.preventDefault()
               escapeRef.current = true
+              keyedRef.current = true
               e.currentTarget.blur()
             }
           }}
           onBlur={() => {
+            const keyed = keyedRef.current
+            keyedRef.current = false
             if (escapeRef.current) {
               escapeRef.current = false
-              onCancelRename()
+              onCancelRename(keyed)
             } else {
-              commit()
+              commit(keyed)
             }
           }}
           aria-label={t('agentView.rename')}
@@ -510,6 +559,7 @@ function SessionRow({
           （给那颗按钮让位的值）回到 pl-2.5，与重命名态同一条边。 */}
       <button
         type="button"
+        {...rowProps}
         onClick={onSelect}
         // 主题 v3 C8/批 4: 会话行点击面圆角 rounded-lg(8) → token 化 --r-ctl
         className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--r-ctl)] pl-2.5 pr-10 text-left"
@@ -553,6 +603,7 @@ function SessionRow({
         )}
       </button>
       <SessionRowMenu
+        tabIndex={rowProps.tabIndex}
         onRename={onStartRename}
         isArchived={isArchived}
         pinned={pinned}
@@ -573,6 +624,7 @@ function SessionRow({
  *  08-06 ④：星标从行上的常驻按钮搬进这里；与置顶**分开两项**（置顶 = 排到最上面的分组，
  *  星标 = 行首图标的标识，两件事）。归档行也能加星（与搬迁前逐字一致）。 */
 function SessionRowMenu({
+  tabIndex,
   onRename,
   isArchived,
   pinned,
@@ -584,6 +636,7 @@ function SessionRowMenu({
   onDelete,
   t
 }: {
+  tabIndex: 0 | -1
   onRename: () => void
   isArchived: boolean
   pinned: boolean
@@ -603,6 +656,7 @@ function SessionRowMenu({
       <PopoverTrigger asChild>
         <button
           type="button"
+          tabIndex={tabIndex}
           aria-label={t('agentView.more')}
           className={cn(
             'absolute right-1 grid size-6 place-items-center rounded text-ink-fg-3 transition-opacity duration-fast',

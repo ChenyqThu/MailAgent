@@ -112,14 +112,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderModal(prime?: (client: QueryClient) => void): void {
+function renderModal(prime?: (client: QueryClient) => void, onClose = (): void => {}): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   // `prime` 用来在渲染前把某个 query 置成「在途」——connector 的加载态判据是 react-query 的
   // 在途计数（组件不改 useConnectorQuickRows 的签名），只能这样才驱动得到那条分支。
   prime?.(client)
   render(
     <QueryClientProvider client={client}>
-      <MatterGlobalAgentModal onClose={() => {}} />
+      <MatterGlobalAgentModal onClose={onClose} />
     </QueryClientProvider>
   )
 }
@@ -159,6 +159,24 @@ describe('没保存的任务契约', () => {
     cleanup()
     renderModal()
     expect((await field()).value).toBe('【任务契约】默认全文')
+  })
+
+  test('弹窗：焦点在框内，Esc 关闭且不外传，改了一半的下次打开还在', async () => {
+    const onClose = vi.fn()
+    const outer = vi.fn()
+    document.body.addEventListener('keydown', outer)
+    renderModal(undefined, onClose)
+    const dialog = screen.getByRole('dialog', { name: i18n.t('matters.globalAgent.title') })
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    fireEvent.change(await field(), { target: { value: '改了一半' } })
+    fireEvent.keyDown(await field(), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(outer).not.toHaveBeenCalled()
+    document.body.removeEventListener('keydown', outer)
+    cleanup()
+    renderModal()
+    expect((await field()).value).toBe('改了一半')
+    expect(screen.getByText('未保存')).toBeTruthy()
   })
 
   test('弹窗：保存途中关掉，存好后再打开是新内容，不是旧内容的「未保存」草稿', async () => {

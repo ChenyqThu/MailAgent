@@ -41,8 +41,9 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { canInvokeElectronIpc, invokeIpc, openExternalUrl } from '@shared/ipc/client'
 import { resolveBrowserLiveWsUrl } from '@shared/lib/apiBaseUrl'
 import { cn } from '@shared/lib/cn'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { useManagedBrowserUi } from '@shared/state/managed-browser-ui'
-import { toastError } from '@shared/state/toast'
 
 import { BrowserCookieManagerPanel } from './BrowserCookieManagerPanel'
 
@@ -230,6 +231,17 @@ export function ManagedBrowserPane({
     [cookiePanelOpen, menuOpen, hasCoveringOverlay]
   )
 
+  const reportFailure = useCallback(
+    (error: unknown): void => {
+      toastFailure({ title: t('browserPane.actionFailed'), error, t })
+    },
+    [t]
+  )
+  const reportFailureRef = useRef(reportFailure)
+  useEffect(() => {
+    reportFailureRef.current = reportFailure
+  }, [reportFailure])
+
   const measureNativeBoundsRef = useRef(measureNativeBounds)
   useEffect(() => {
     measureNativeBoundsRef.current = measureNativeBounds
@@ -307,9 +319,7 @@ export function ManagedBrowserPane({
         }
       })
       .catch((err) => {
-        if (!disposed) {
-          toastError(err instanceof Error ? err.message : String(err))
-        }
+        if (!disposed) reportFailureRef.current(err)
       })
 
     const box = viewportBoxRef.current
@@ -344,9 +354,7 @@ export function ManagedBrowserPane({
       const cur = currentUrlRef.current
       const op =
         !cur || cur === 'about:blank' ? nativeBrowser.navigate(url) : nativeBrowser.newTab(url)
-      void op.then(applyNativeState).catch((err: unknown) => {
-        toastError(err instanceof Error ? err.message : String(err))
-      })
+      void op.then(applyNativeState).catch((err: unknown) => reportFailureRef.current(err))
       return
     }
     if (connStatus !== 'connected') return
@@ -621,11 +629,32 @@ export function ManagedBrowserPane({
     }
   }
 
+  const runNative = (action: Promise<EmbeddedBrowserState>): void => {
+    void action.then(applyNativeState).catch(reportFailure)
+  }
+
+  /** 重新打开刚关掉的标签页（空白页不用），回到原来正看的那一页，收掉占位的空白页。 */
+  const reopenTabs = async (
+    browser: EmbeddedBrowserPreloadApi,
+    urls: readonly string[],
+    activeIndex: number,
+    afterReset: EmbeddedBrowserState
+  ): Promise<void> => {
+    let wasActive: string | null = null
+    for (const [index, url] of urls.entries()) {
+      if (url === '' || url === 'about:blank') continue
+      const { activeTabId } = await browser.newTab(url)
+      if (index === activeIndex) wasActive = activeTabId
+    }
+    let state = wasActive === null ? await browser.getState() : await browser.switchTab(wasActive)
+    const placeholder = state.tabs.find((tab) => tab.id === afterReset.activeTabId)
+    if (placeholder?.url === 'about:blank') state = await browser.closeTab(placeholder.id)
+    applyNativeState(state)
+  }
+
   const navigateUrl = (rawUrl: string): void => {
     if (nativeBrowser) {
-      void nativeBrowser.navigate(rawUrl).then(applyNativeState).catch((err: unknown) => {
-        toastError(err instanceof Error ? err.message : String(err))
-      })
+      runNative(nativeBrowser.navigate(rawUrl))
       return
     }
     sendCmd({ type: 'navigate', url: rawUrl })
@@ -633,7 +662,7 @@ export function ManagedBrowserPane({
 
   const switchToTab = (tabId: string): void => {
     if (nativeBrowser) {
-      void nativeBrowser.switchTab(tabId).then(applyNativeState)
+      runNative(nativeBrowser.switchTab(tabId))
       return
     }
     sendCmd({ type: 'switch_tab', targetId: tabId })
@@ -641,9 +670,7 @@ export function ManagedBrowserPane({
 
   const openNewTab = (rawUrl = 'about:blank'): void => {
     if (nativeBrowser) {
-      void nativeBrowser.newTab(rawUrl).then(applyNativeState).catch((err: unknown) => {
-        toastError(err instanceof Error ? err.message : String(err))
-      })
+      runNative(nativeBrowser.newTab(rawUrl))
       return
     }
     sendCmd({ type: 'new_tab', url: rawUrl })
@@ -651,7 +678,7 @@ export function ManagedBrowserPane({
 
   const closeTargetTab = (tabId: string): void => {
     if (nativeBrowser) {
-      void nativeBrowser.closeTab(tabId).then(applyNativeState)
+      runNative(nativeBrowser.closeTab(tabId))
       return
     }
     sendCmd({ type: 'close_tab', targetId: tabId })
@@ -659,7 +686,7 @@ export function ManagedBrowserPane({
 
   const goBack = (): void => {
     if (nativeBrowser) {
-      void nativeBrowser.back().then(applyNativeState)
+      runNative(nativeBrowser.back())
       return
     }
     sendCmd({ type: 'back' })
@@ -667,7 +694,7 @@ export function ManagedBrowserPane({
 
   const goForward = (): void => {
     if (nativeBrowser) {
-      void nativeBrowser.forward().then(applyNativeState)
+      runNative(nativeBrowser.forward())
       return
     }
     sendCmd({ type: 'forward' })
@@ -675,7 +702,7 @@ export function ManagedBrowserPane({
 
   const reloadPage = (): void => {
     if (nativeBrowser) {
-      void nativeBrowser.reload().then(applyNativeState)
+      runNative(nativeBrowser.reload())
       return
     }
     sendCmd({ type: 'reload' })
@@ -688,9 +715,17 @@ export function ManagedBrowserPane({
 
   const handleResetSession = (): void => {
     if (!nativeBrowser) return
-    void nativeBrowser.resetSession().then(applyNativeState).catch((err: unknown) => {
-      toastError(err instanceof Error ? err.message : String(err))
-    })
+    const urls = tabs.map((tab) => tab.url)
+    const activeIndex = tabs.findIndex((tab) => tab.id === activeTargetId)
+    void nativeBrowser.resetSession().then((state) => {
+      applyNativeState(state)
+      if (urls.every((url) => url === '' || url === 'about:blank')) return
+      offerUndo({
+        title: t('browserPane.resetDone', { n: urls.length }),
+        undo: () => reopenTabs(nativeBrowser, urls, activeIndex, state),
+        onUndoError: reportFailure
+      })
+    }, reportFailure)
   }
 
   const handleOpenInSystemBrowser = (): void => {
@@ -720,9 +755,7 @@ export function ManagedBrowserPane({
     const fn = mailApi.connector.launchBrowserWindow
     if (!fn) return
     void fn(currentUrl && currentUrl !== 'about:blank' ? { url: currentUrl } : undefined).catch(
-      (err: unknown) => {
-        toastError(err instanceof Error ? err.message : String(err))
-      }
+      reportFailure
     )
   }
 
@@ -734,17 +767,15 @@ export function ManagedBrowserPane({
         setConnStatus('disconnected')
         setHasFrame(false)
       })
-      .catch((err: unknown) => {
-        toastError(err instanceof Error ? err.message : String(err))
-      })
+      .catch(reportFailure)
   }
 
   const handleStopAgent = (): void => {
     if (!canInvokeElectronIpc() || stoppingAgent) return
     setStoppingAgent(true)
-    void invokeIpc(COMPUTER_USE_IPC.stopActive).finally(() => {
-      setStoppingAgent(false)
-    })
+    void invokeIpc(COMPUTER_USE_IPC.stopActive)
+      .catch(reportFailure)
+      .finally(() => setStoppingAgent(false))
   }
 
   const agentActiveOnBrowser = activity.active && activity.surface === 'browser'
@@ -904,9 +935,9 @@ export function ManagedBrowserPane({
                         setMenuOpen(false)
                         handleResetSession()
                       }}
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux text-fail transition-colors hover:bg-ink-3"
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux text-ink-fg transition-colors hover:bg-ink-3"
                     >
-                      <RotateCcw size={14} strokeWidth={1.75} className="shrink-0" />
+                      <RotateCcw size={14} strokeWidth={1.75} className="shrink-0 text-ink-fg-2" />
                       <span>{t('browserPane.resetSession')}</span>
                     </button>
                   </>
@@ -963,7 +994,7 @@ export function ManagedBrowserPane({
           className="flex items-center justify-between gap-2 border-b border-coral/30 bg-coral/10 px-3 py-1.5"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-coral/100" />
+            <span className="h-2 w-2 shrink-0 animate-pulse motion-reduce:animate-none rounded-full bg-coral/100" />
             <span className="truncate text-aux font-medium text-ink-fg">
               {t('browserPane.agentControlling')}
             </span>

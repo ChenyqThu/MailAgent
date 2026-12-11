@@ -69,20 +69,20 @@ describe('AgentRunRecordBanner', () => {
       />
     )
     expect(screen.getByText('每日摘要')).toBeTruthy()
-    // RunStateBadge 复用：paused_pending → 「等待审批」
-    expect(screen.getByText('等待审批')).toBeTruthy()
+    // RunStateBadge 复用：paused_pending → 「待批准」
+    expect(screen.getByText('待批准')).toBeTruthy()
     // 触发时间（i18n key 存在 → 非原始 key）
     expect(screen.getByText(/触发于/)).toBeTruthy()
     // P4 read-mostly 说明
-    expect(screen.getByText(/仅审批可交互/)).toBeTruthy()
+    expect(screen.getByText(/不能接着对话/)).toBeTruthy()
   })
 
   test('no run state / no trigger time → renders name + banner text without a badge', () => {
     render(<AgentRunRecordBanner agentName="Agent A" runState={null} triggeredAt={null} />)
     expect(screen.getByText('Agent A')).toBeTruthy()
-    expect(screen.getByText(/仅审批可交互/)).toBeTruthy()
+    expect(screen.getByText(/不能接着对话/)).toBeTruthy()
     // 无 state → 不渲染任何 9 值域状态标签
-    expect(screen.queryByText('等待审批')).toBeNull()
+    expect(screen.queryByText('待批准')).toBeNull()
   })
 })
 
@@ -101,7 +101,7 @@ describe('InRecordApprovalPanel — pending hit (decide card)', () => {
     )
     // card 出现（含工具输入预览）
     expect(await screen.findByText('email_draft_reply · 给张三回复')).toBeTruthy()
-    expect(screen.getByText('待审批')).toBeTruthy()
+    expect(screen.getByText('待批准')).toBeTruthy()
 
     // 批准 → postApprovalDecide 收到 {approvalId, decision:'approve'}（无 resumeToken/toolCallId）
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
@@ -217,7 +217,7 @@ describe('InRecordApprovalPanel — pending miss', () => {
         onDecided={vi.fn()}
       />
     )
-    expect(await screen.findByText(/审批已失效/)).toBeTruthy()
+    expect(await screen.findByText(/这次请求已失效/)).toBeTruthy()
     // 不是可决策卡
     expect(screen.queryByRole('button', { name: '批准' })).toBeNull()
   })
@@ -234,7 +234,7 @@ describe('InRecordApprovalPanel — pending miss', () => {
     )
     // 等 query settle 后仍无失效提示 / 无卡
     await waitFor(() => expect(mockFetchPending).toHaveBeenCalled())
-    expect(screen.queryByText(/审批已失效/)).toBeNull()
+    expect(screen.queryByText(/这次请求已失效/)).toBeNull()
     expect(container.querySelector('[data-in-record-approval-card]')).toBeNull()
     expect(container.querySelector('[data-in-record-approval-expired]')).toBeNull()
   })

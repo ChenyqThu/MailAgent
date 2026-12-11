@@ -1174,7 +1174,7 @@
     "create": "创建",
     "cancel": "取消",
     "creating": "创建中…",
-    "createFailed": "建群失败：{error}",
+    "createFailed": "群聊没有建成",
     "composerPlaceholder": "发消息，@ 可点名成员…",
     "composer": {
       "attachTooMany": "一次最多带 {max} 个附件",

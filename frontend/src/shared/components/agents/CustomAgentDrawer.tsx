@@ -11,7 +11,7 @@
 //    paused_* 永不渲染为成功（ADR-003 D4 / ADR-004 P6）。
 //  • 新建两段式：createAgent({type:'custom'}) 建草稿 → setConfig 补 trigger/tool_policy/budget。
 //
-// Lane C2（07-07 review 拆分）：run 历史 / 自动化策略 / 额外能力三个 section 已机械搬迁到
+// Lane C2（07-07 review 拆分）：自动化策略 / 额外能力两个 section 已机械搬迁到
 // ./custom-agent/ 子目录（逻辑逐字节不变）；RunStateBadge 在此 re-export，供
 // AgentRecordView 沿用 './CustomAgentDrawer' 导入路径不变。
 import type React from 'react'
@@ -39,7 +39,7 @@ import {
 import { ModelSelectItems } from './drawers/ModelSelectItems'
 import { ReportIcon, Switch } from './primitives'
 
-export { RunStateBadge } from './custom-agent/RunHistorySection'
+export { RunStateBadge } from './custom-agent/RunStateBadge'
 
 export function CustomAgentDrawer({
   cfg,
@@ -337,8 +337,7 @@ export function CustomAgentDrawer({
             />
           )}
 
-          {/* P4a：run 历史从配置面移走（r7 §三 判据 6）—— 归团队页记录列，组件本体
-              RunHistorySection 保留（RunStateBadge 仍从本文件 re-export）。 */}
+          {/* 运行历史不放在这里，归团队页的记录列。 */}
 
           <CustomAgentErrorBanner err={form.err} />
         </div>

@@ -18,6 +18,7 @@ import {
 import { cn } from '@shared/lib/cn'
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { useSessionInspector } from '@shared/assistant/inspector/inspectorContext'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
@@ -110,6 +111,51 @@ export function AgentChatHeaderBar({
     onRename(trimmed)
   }
 
+  const startRename = (): void => {
+    setDraftTitle(displayTitle)
+    setEditing(true)
+  }
+
+  useRegisterPaletteCommands(
+    'chat',
+    [
+      {
+        id: 'chatRename',
+        label: t('agentView.rename'),
+        keywords: ['rename chat', '改名 重命名对话'],
+        icon: Pencil,
+        shortcut: 'sessionsRename',
+        run: startRename
+      },
+      {
+        id: 'chatPin',
+        label: t(isPinned ? 'agentView.unpin' : 'agentView.pin'),
+        keywords: ['pin unpin chat', '置顶对话'],
+        icon: isPinned ? PinOff : Pin,
+        shortcut: 'sessionsPin',
+        enabled: !isArchived,
+        run: onTogglePin
+      },
+      {
+        id: 'chatArchive',
+        label: t(isArchived ? 'agentView.restore' : 'agentView.archive'),
+        keywords: ['archive restore chat', '归档 恢复对话'],
+        icon: isArchived ? ArchiveRestore : Archive,
+        shortcut: 'sessionsArchive',
+        run: isArchived ? onRestore : onArchive
+      },
+      {
+        id: 'chatDelete',
+        label: t('agentView.delete'),
+        keywords: ['delete chat', '删除对话'],
+        icon: Trash2,
+        shortcut: 'sessionsDelete',
+        run: onDelete
+      }
+    ],
+    { title: t('palette.context.chat', { title: displayTitle }), enabled: hasPersistedSession }
+  )
+
   const showInspectorButton =
     inspector !== null && (inspector.snapshot.totalItems > 0 || inspector.open)
   const artifactCount = inspector?.snapshot.artifacts.length ?? 0
@@ -163,10 +209,7 @@ export function AgentChatHeaderBar({
         ) : hasPersistedSession ? (
           <button
             type="button"
-            onClick={() => {
-              setDraftTitle(displayTitle)
-              setEditing(true)
-            }}
+            onClick={startRename}
             title={t('agentView.rename')}
             className="min-w-0 max-w-[360px] truncate rounded px-1.5 py-0.5 text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
           >
@@ -286,8 +329,7 @@ export function AgentChatHeaderBar({
               type="button"
               onClick={() => {
                 setMoreOpen(false)
-                setDraftTitle(displayTitle)
-                setEditing(true)
+                startRename()
               }}
               className={cn(MENU_ITEM, 'text-ink-fg-1 hover:bg-ink-3')}
             >

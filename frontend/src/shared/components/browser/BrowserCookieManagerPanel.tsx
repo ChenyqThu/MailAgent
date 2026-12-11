@@ -20,9 +20,11 @@ import type {
   ManagedCookieDomainSummary
 } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 
 export interface BrowserCookieManagerPanelProps {
   readonly initialTab?: 'stored' | 'import'
@@ -47,8 +49,14 @@ export function BrowserCookieManagerPanel({
   )
   const [storedError, setStoredError] = useState<string | null>(null)
   const [storedSearch, setStoredSearch] = useState('')
-  const [clearingDomain, setClearingDomain] = useState<string | null>(null)
-  const [confirmClearAll, setConfirmClearAll] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  /** 确认框要清除的站点，null = 全部。关掉后留着，退场时文案不会变。 */
+  const [confirmDomain, setConfirmDomain] = useState<string | null>(null)
+  const askClear = (domain: string | null): void => {
+    setConfirmDomain(domain)
+    setConfirmOpen(true)
+  }
 
   const [profiles, setProfiles] = useState<ChromeProfileSummary[]>([])
   const [selectedProfileId, setSelectedProfileId] = useState('Default')
@@ -236,48 +244,33 @@ export function BrowserCookieManagerPanel({
       onImported?.()
       setActiveTab('stored')
       await loadStoredDomains()
-    } catch (err) {
-      toastError(t('settings.connectors.managed.importChromeFailed'), errorMessage(err))
+    } catch (error) {
+      toastFailure({ title: t('settings.connectors.managed.importChromeFailed'), error, t })
     } finally {
       if (mountedRef.current) setImporting(false)
     }
   }
 
-  const handleClearDomain = async (domain: string): Promise<void> => {
+  const handleClear = async (domain: string | null): Promise<void> => {
     const fn = mailApi.connector.clearManagedCookies
-    if (!fn || clearingDomain !== null) return
-    setClearingDomain(domain)
+    if (!fn || clearing) return
+    setClearing(true)
     try {
-      const res = await fn({ domain })
+      const { cleared } = await fn(domain === null ? {} : { domain })
       toastSuccess(
-        t('browserPane.cookieManager.clearedDomain', {
-          domain,
-          count: res.cleared
-        })
+        domain === null
+          ? t('browserPane.cookieManager.clearedAll', { count: cleared })
+          : t('browserPane.cookieManager.clearedDomain', { domain, count: cleared })
       )
       onImported?.()
-      await loadStoredDomains()
-    } catch (err) {
-      toastError(t('browserPane.cookieManager.title'), errorMessage(err))
+      if (mountedRef.current) await loadStoredDomains()
+    } catch (error) {
+      toastFailure({ title: t('browserPane.actionFailed'), error, t })
     } finally {
-      if (mountedRef.current) setClearingDomain(null)
-    }
-  }
-
-  const handleClearAll = async (): Promise<void> => {
-    const fn = mailApi.connector.clearManagedCookies
-    if (!fn || clearingDomain !== null) return
-    setClearingDomain('__all__')
-    try {
-      const res = await fn({})
-      setConfirmClearAll(false)
-      toastSuccess(t('browserPane.cookieManager.clearedAll', { count: res.cleared }))
-      onImported?.()
-      await loadStoredDomains()
-    } catch (err) {
-      toastError(t('browserPane.cookieManager.title'), errorMessage(err))
-    } finally {
-      if (mountedRef.current) setClearingDomain(null)
+      if (mountedRef.current) {
+        setClearing(false)
+        setConfirmOpen(false)
+      }
     }
   }
 
@@ -425,15 +418,11 @@ export function BrowserCookieManagerPanel({
                         type="button"
                         aria-label={`${t('browserPane.cookieManager.clearDomain')} ${item.domain}`}
                         title={t('browserPane.cookieManager.clearDomain')}
-                        disabled={clearingDomain !== null}
-                        onClick={() => void handleClearDomain(item.domain)}
+                        disabled={clearing}
+                        onClick={() => askClear(item.domain)}
                         className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-fail disabled:opacity-50"
                       >
-                        {clearingDomain === item.domain ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={14} />
-                        )}
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </div>
@@ -457,38 +446,17 @@ export function BrowserCookieManagerPanel({
             </button>
 
             {storedDomains.length > 0 &&
-              typeof mailApi.connector.clearManagedCookies === 'function' &&
-              (confirmClearAll ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={clearingDomain !== null}
-                    onClick={() => void handleClearAll()}
-                    className="rounded-md bg-fail px-2.5 py-1.5 text-aux font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
-                  >
-                    {t('browserPane.cookieManager.confirmClearAll', {
-                      count: storedDomains.length
-                    })}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearAll(false)}
-                    className="rounded-md border border-ink-border bg-ink-1 px-2.5 py-1.5 text-aux text-ink-fg-2 hover:bg-ink-3"
-                  >
-                    {t('browserPane.cookieManager.cancel')}
-                  </button>
-                </div>
-              ) : (
+              typeof mailApi.connector.clearManagedCookies === 'function' && (
                 <button
                   type="button"
-                  disabled={clearingDomain !== null}
-                  onClick={() => setConfirmClearAll(true)}
+                  disabled={clearing}
+                  onClick={() => askClear(null)}
                   className="inline-flex items-center gap-1.5 rounded-md border border-ink-border-soft bg-ink-1 px-2.5 py-1.5 text-aux text-fail transition-colors hover:bg-fail/10 disabled:opacity-50"
                 >
                   <Trash2 size={14} />
                   <span>{t('browserPane.cookieManager.clearAll')}</span>
                 </button>
-              ))}
+              )}
           </div>
         </div>
       ) : (
@@ -657,6 +625,28 @@ export function BrowserCookieManagerPanel({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={
+          confirmDomain !== null
+            ? t('browserPane.cookieManager.confirmDomainTitle', { domain: confirmDomain })
+            : t('browserPane.cookieManager.confirmAllTitle')
+        }
+        description={
+          confirmDomain !== null
+            ? t('browserPane.cookieManager.confirmDomainBody')
+            : t('browserPane.cookieManager.confirmAllBody')
+        }
+        confirmLabel={
+          confirmDomain !== null
+            ? t('browserPane.cookieManager.confirmDomain')
+            : t('browserPane.cookieManager.confirmAll')
+        }
+        busy={clearing}
+        onConfirm={() => void handleClear(confirmDomain)}
+      />
     </div>
   )
 }

@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { AgendaEntry, ReportAgentConfig, ReportStatus } from '@shared/api/types'
 import { useAgentRuns, useLatestReport, useReportConfig } from '@shared/components/agents/hooks'
-import { RunStateBadge } from '@shared/components/agents/custom-agent/RunHistorySection'
+import { RunStateBadge } from '@shared/components/agents/custom-agent/RunStateBadge'
 import { formatCalendarLead } from '@shared/components/agents/custom-agent/shared'
 import { coerceRule, isScheduleValue } from '@shared/components/agents/schedule'
 import { runErrorText } from '@shared/lib/runErrorText'

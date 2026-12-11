@@ -89,16 +89,12 @@ vi.mock('../../src/shared/components/agents/groups/GroupChatView', () => ({
     session: { id: number }
     detailsOpen: boolean
     onToggleDetails: () => void
-    onSendingChange: (sending: boolean) => void
   }) => {
     mockViewProps(props)
     return (
       <div data-group-chat={props.session.id}>
         <button type="button" data-toggle-details onClick={props.onToggleDetails}>
           details
-        </button>
-        <button type="button" data-start-sending onClick={() => props.onSendingChange(true)}>
-          send
         </button>
       </div>
     )
@@ -115,6 +111,7 @@ import i18n from '@shared/i18n'
 import type { ChatSession, ChatSessionListItem, ReportAgentConfig } from '@shared/api/types'
 import { __resetAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { qk } from '@shared/lib/queryKeys'
+import { beginGroupRound, useGroupLocalRuns } from '@shared/state/group-local-runs'
 import { useGroupsView } from '@shared/state/groups-view'
 import { useToastStore } from '@shared/state/toast'
 import { GroupChatWorkspace } from '../../src/shared/components/agents/groups/GroupChatWorkspace'
@@ -195,6 +192,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   // 模块级缓存（TTL 60s）跨用例存活 —— 不清就只有第一条用例真的走一次取。
   __resetAssistantIdentity()
+  useGroupLocalRuns.setState({ runs: {} })
   useGroupsView.setState({
     activeGroupSessionId: null,
     detailsOpenBySession: {}
@@ -248,12 +246,12 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
     await waitFor(() => expect(row300.textContent).toContain('调研员 正在输入…'))
     expect(row301.querySelector('[aria-label="发言中"]')).toBeNull()
 
-    // labs off 没有服务端事件：v1 发送期间由群视图 onSendingChange 上抛，列表照样点亮。
+    // labs off 没有服务端事件：v1 发送期间由 group-local-runs 记着，离开群以后列表照样点亮。
     cleanup()
     mockLiveMap.mockReturnValue(new Map())
     const second = renderWorkspace([groupRow(), groupRow({ id: 301, title: '四人群' })])
-    fireEvent.click(await screen.findByText('项目对齐群'))
-    fireEvent.click(second.container.querySelector('[data-start-sending]') as HTMLElement)
+    await screen.findByText('项目对齐群')
+    act(() => void beginGroupRound(300, 300))
     await waitFor(() =>
       expect(
         (second.container.querySelector('[data-group-row="300"]') as HTMLElement).querySelector(
@@ -384,6 +382,31 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
     const { container } = renderWorkspace([groupRow({ message_count: 0, last_message: null })])
     await waitFor(() => expect(container.querySelector('[data-group-row="300"]')).toBeTruthy())
     expect(screen.getByText('项目对齐群')).toBeTruthy()
+  })
+
+  test('W10b 行上的相对时间跟着时钟走', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { container } = renderWorkspace([groupRow({ updated_at: Date.now() })])
+      const row = container.querySelector('[data-group-row="300"]') as HTMLElement
+      expect(row.textContent).toContain(i18n.t('groupChat.timeJustNow'))
+      act(() => void vi.advanceTimersByTime(3 * 60_000))
+      expect(row.textContent).toContain(i18n.t('groupChat.timeMinutesAgo', { count: 3 }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('W11b 收起详情面：播完收起动画后真正卸载', async () => {
+    const { container } = renderWorkspace()
+    fireEvent.click(await screen.findByText('项目对齐群'))
+    const toggle = await waitFor(
+      () => container.querySelector('[data-toggle-details]') as HTMLElement
+    )
+    fireEvent.click(toggle)
+    await waitFor(() => expect(container.querySelector('[data-group-details="300"]')).toBeTruthy())
+    fireEvent.click(toggle)
+    await waitFor(() => expect(container.querySelectorAll('aside')).toHaveLength(1))
   })
 
   test('W11 详情面开合按群记忆（切群不串台）', async () => {

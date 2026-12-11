@@ -8,17 +8,20 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import type { ListStatus } from '@shared/lib/listStatus'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useNowTick } from '@shared/hooks/useNowTick'
 import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 
 import { SessionSearchBox, SessionSearchEmpty } from '../SessionSearchBox'
+import { useListRowNav } from '../useListRowNav'
 import { useSessionFilter } from '../useSessionFilter'
 import type { GroupMemberMeta } from './members'
 import { GroupRow, type GroupRowItem } from './GroupRow'
@@ -32,7 +35,7 @@ export function GroupList({
   memberMeta,
   activeId,
   liveBySession,
-  sendingSessionId,
+  sendingGroupIds,
   canCreate,
   unreadOf,
   narrow,
@@ -52,8 +55,8 @@ export function GroupList({
   activeId: number | null
   /** 服务端事件推出来的在场态（每群一份三元组）；labs off 恒空 Map。 */
   liveBySession: Map<number, GroupLiveTriple>
-  /** labs off 的 v1 发送期间由群视图上抛的「这个群正在跑」。 */
-  sendingSessionId: number | null
+  /** 由界面发起、还没结束的那几轮所在的群（labs off 没有服务端事件，列表只能靠它）。 */
+  sendingGroupIds: readonly number[]
   canCreate: boolean
   unreadOf: (item: GroupRowItem) => boolean
   narrow: boolean
@@ -66,9 +69,8 @@ export function GroupList({
   const { t } = useTranslation()
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [pendingDelete, setPendingDelete] = useState<GroupRowItem | null>(null)
-  // 相对时间的「现在」：整列一份、挂载时冻结（render 期间调 Date.now() 会被 react-hooks/purity
-  // 拒绝；与 MatterList / MatterDetail 同一模式）。行不各自读时钟，同一批行口径一致。
-  const [now] = useState(() => Date.now())
+  // 相对时间的「现在」：整列一份、每分钟走一次。行不各自读时钟，同一批行口径一致。
+  const now = useNowTick(60_000)
   // 子群 chip 的父群名：只从本列表自己的行里查（父群被删 / 不在这一屏 → chip 退回 `#id`，
   // 不为一个标注多打一次会话读）。
   const parentTitleById = new Map(items.map((i) => [i.id, i.title]))
@@ -86,7 +88,50 @@ export function GroupList({
     searchRef.current?.focus()
     return true
   }, [])
-  useKeymapShortcut('groupsSearch', focusSearch, { enabled: narrow || !navHidden })
+  const keys = { enabled: narrow || !navHidden }
+  useKeymapShortcut('groupsSearch', focusSearch, keys)
+
+  const listRef = useRef<HTMLDivElement>(null)
+  const ids = visible.map((i) => i.id)
+  const nav = useListRowNav({ listRef, ids, currentId: activeId })
+  const askDelete = (id: number): void => setPendingDelete(items.find((i) => i.id === id) ?? null)
+  const endRename = (id: number, keyed: boolean): void => {
+    if (keyed) nav.keepFocus(id)
+    setRenamingId(null)
+  }
+  useKeymapShortcut('groupsNavDown', nav.moveDown, keys)
+  useKeymapShortcut('groupsNavUp', nav.moveUp, keys)
+  useKeymapShortcut('groupsRename', (evt) => nav.actOnRow(evt, setRenamingId), keys)
+  useKeymapShortcut('groupsDelete', (evt) => nav.actOnRow(evt, askDelete), keys)
+
+  const active = items.find((i) => i.id === activeId)
+  useRegisterPaletteCommands(
+    'group',
+    [
+      {
+        id: 'groupRename',
+        label: t('groupChat.rename'),
+        keywords: ['rename group', '改名 重命名'],
+        icon: Pencil,
+        shortcut: 'groupsRename',
+        // 改名就在列表行里进行，行看不见时没有地方改。
+        enabled: active !== undefined && keys.enabled && ids.includes(active.id),
+        run: () => setRenamingId(activeId)
+      },
+      {
+        id: 'groupDelete',
+        label: t('groupChat.delete'),
+        keywords: ['delete group', '删除群聊'],
+        icon: Trash2,
+        shortcut: 'groupsDelete',
+        enabled: active !== undefined,
+        run: () => setPendingDelete(active ?? null)
+      }
+    ],
+    {
+      title: t('palette.context.group', { title: active?.title ?? t('groupChat.defaultTitle') })
+    }
+  )
 
   return (
     <aside
@@ -137,7 +182,12 @@ export function GroupList({
           />
         </div>
       )}
-      <div className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2">
+      <div
+        ref={listRef}
+        onFocus={nav.onFocus}
+        onKeyDown={nav.onKeyDown}
+        className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2"
+      >
         {status === 'pending' ? (
           <div role="status" aria-label={t('common.loading')}>
             {Array.from({ length: 3 }, (_, i) => (
@@ -164,6 +214,7 @@ export function GroupList({
               return (
                 <GroupRow
                   key={item.id}
+                  rowProps={nav.rowProps(item.id)}
                   item={item}
                   parentTitle={
                     item.parent_session_id != null
@@ -173,17 +224,17 @@ export function GroupList({
                   memberMeta={memberMeta}
                   selected={item.id === activeId}
                   unread={item.id !== activeId && unreadOf(item)}
-                  speaking={live != null || sendingSessionId === item.id}
+                  speaking={live != null || sendingGroupIds.includes(item.id)}
                   speakerId={live?.inFlight ?? null}
                   renaming={renamingId === item.id}
                   now={now}
                   onSelect={() => onSelect(item.id)}
                   onStartRename={() => setRenamingId(item.id)}
-                  onSubmitRename={(next) => {
-                    setRenamingId(null)
+                  onSubmitRename={(next, keyed) => {
+                    endRename(item.id, keyed)
                     onRename(item.id, next)
                   }}
-                  onCancelRename={() => setRenamingId(null)}
+                  onCancelRename={(keyed) => endRename(item.id, keyed)}
                   onDelete={() => setPendingDelete(item)}
                 />
               )
@@ -204,7 +255,9 @@ export function GroupList({
         onConfirm={() => {
           const target = pendingDelete
           setPendingDelete(null)
-          if (target != null) onDelete(target.id)
+          if (target == null) return
+          nav.keepFocus(target.id)
+          onDelete(target.id)
         }}
       />
     </aside>

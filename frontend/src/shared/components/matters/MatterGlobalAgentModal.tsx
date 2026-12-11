@@ -1,11 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Shield, Sparkles, X } from 'lucide-react'
 
 import { clearSettingsDraft } from '@shared/components/agents/settings/settingsDraft'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
+import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { toastSuccess } from '@shared/state/toast'
 
+import { isDialogEscape } from './matterKeys'
 import { MatterModelDefaultsPanel } from './MatterModelDefaultsPanel'
 import { MatterPromptAssembly } from './MatterPromptAssembly'
 import { MatterTaskContractField } from './MatterTaskContractField'
@@ -44,21 +46,49 @@ export function MatterGlobalAgentModal({ onClose }: { onClose(): void }): React.
     toastSuccess(t('matters.globalAgent.saved'))
     onClose()
   })
-  // 关掉弹窗 = 放弃没保存的修改。
-  useEffect(() => () => clearSettingsDraft(MODAL_DRAFT_KEY), [])
+  // 关掉弹窗 = 放弃没保存的修改。Esc 容易误按，改了一半的留到下次打开。
+  const keepDraft = useRef(false)
+  useEffect(
+    () => () => {
+      if (!keepDraft.current) clearSettingsDraft(MODAL_DRAFT_KEY)
+    },
+    []
+  )
+
+  const titleId = useId()
+  const { dialogRef, handleTab } = useFocusTrap({
+    open: true,
+    fallbackRef: animScopeRef,
+    // 模型下拉 portal 到 body，里面的 Tab 归它自己。
+    ignoreOutsideTargets: true
+  })
 
   return (
     <div
       ref={animScopeRef}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (isDialogEscape(event)) {
+          event.stopPropagation()
+          keepDraft.current = true
+          onClose()
+          return
+        }
+        handleTab(event)
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-0/60 p-6"
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         data-anim-card
         className="flex max-h-full w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-raised"
       >
         <header className="flex items-start justify-between gap-3 border-b border-ink-border px-5 py-4">
           <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-lead font-semibold">
+            <h2 id={titleId} className="flex items-center gap-2 text-lead font-semibold">
               <Sparkles size={15} className="text-ai" />
               {t('matters.globalAgent.title')}
             </h2>
@@ -99,6 +129,9 @@ export function MatterGlobalAgentModal({ onClose }: { onClose(): void }): React.
           <span className="min-w-0 flex-1 text-meta leading-5 text-ink-fg-3">
             {t('matters.globalAgent.footerNote')}
           </span>
+          {contract.form.isDirty && (
+            <span className="shrink-0 text-aux text-warn">{t('agentSettings.unsaved')}</span>
+          )}
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"

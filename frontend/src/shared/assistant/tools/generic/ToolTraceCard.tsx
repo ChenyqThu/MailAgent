@@ -55,6 +55,7 @@ import {
   formatToolDisplayTitle,
   summarizeToolResult
 } from '@shared/assistant/tools/toolNarration'
+import { toolErrorDetail } from '@shared/assistant/tools/_cardShell.lib'
 import {
   deriveToolPhase,
   isToolCancelled,
@@ -220,7 +221,8 @@ export function ToolTraceCard({
   const [prevSettled, setPrevSettled] = useState(settled)
   if (prevSettled !== settled) {
     setPrevSettled(settled)
-    setOpen(!settled)
+    // 失败时不收：正在看的人要找的就是原因。
+    if (phase !== 'error') setOpen(!settled)
   }
 
   const tone: RowTone = !settled
@@ -239,6 +241,10 @@ export function ToolTraceCard({
   const argsObject = asPlainObject(args)
   const hasArgs = argsObject !== null && Object.keys(argsObject).length > 0
   const hasResult = result !== undefined && result !== null
+  const failure =
+    tone === 'error'
+      ? [t('chat.toolStep.statusError'), toolErrorDetail(result)].filter(Boolean).join(' · ')
+      : null
   const resultSummary = hasResult ? summarizeToolResult(result) : null
   // 静息 = kind 图标；hover 或已展开 = chevron（展开再转 90°）。原右端独立 chevron 的显隐条件
   // （hover 才现 / 展开恒显）逐条搬到这里，可展开性本身不变（无参数照样能开）。
@@ -374,6 +380,11 @@ export function ToolTraceCard({
           <RollSwap value={tone}>{statusIconEl(tone)}</RollSwap>
         </span>
       </button>
+      {failure !== null && (
+        <p className="truncate pl-[30px] text-meta text-fail" title={failure}>
+          {failure}
+        </p>
+      )}
 
       {/* ①/④ Progressive disclosure — request args + result JSON. Open WHILE running too, so the
           arguments can be watched as they stream in.

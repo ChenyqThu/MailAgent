@@ -84,8 +84,6 @@
       "groupsNavUp": "上一个群聊",
       "groupsRename": "重命名群聊",
       "groupsDelete": "删除群聊",
-      "groupsArchive": "归档群聊",
-      "groupsPin": "置顶 / 取消置顶群聊",
       "groupsSearch": "搜索群聊",
       "newChat": "新建 AI 对话",
       "toggleLocale": "切换语言",
@@ -140,10 +138,7 @@
       "libraryBack": "返回上一级",
       "reportsNavDown": "下一份报告",
       "reportsNavUp": "上一份报告",
-      "reportsRename": "重命名报告",
       "reportsDelete": "删除报告",
-      "reportsArchive": "归档报告",
-      "reportsPin": "置顶 / 取消置顶报告",
       "reportsRegenerate": "重新生成报告",
       "agentsNavDown": "下一个 Agent",
       "agentsNavUp": "上一个 Agent",
@@ -167,7 +162,11 @@
       "matter": "这个事项 · {title}",
       "library": "资料库",
       "libraryFile": "这个文件 · {name}",
-      "agent": "这位成员 · {name}"
+      "agent": "这位成员 · {name}",
+      "chat": "这个对话 · {title}",
+      "group": "这个群聊 · {title}",
+      "thread": "这个话题 · {title}",
+      "report": "这份报告 · {title}"
     },
     "commands": {
       "title": "命令",
@@ -206,7 +205,10 @@
       "agentDisable": "停用",
       "agentTab": "切到「{tab}」",
       "agentRunNamed": "立即运行「{name}」",
-      "agentOpenSettings": "打开「{name}」的设置"
+      "agentOpenSettings": "打开「{name}」的设置",
+      "openChat": "打开对话「{name}」",
+      "openGroup": "打开群聊「{name}」",
+      "openReport": "打开报告「{name}」"
     },
     "settings": {
       "title": "设置"
@@ -508,7 +510,7 @@
       "outboxHint": "email_outbox 里 pending 的条数与最老一条的年龄档",
       "kosDead": "KOS 需人工",
       "kosDeadHint": "全量口径,不随时间范围变",
-      "agentPending": "待审批",
+      "agentPending": "待批准",
       "alerts": "严重告警"
     },
     "outbox": {

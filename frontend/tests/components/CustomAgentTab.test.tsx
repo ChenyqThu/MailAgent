@@ -94,8 +94,6 @@ import {
   CustomAgentDrawer,
   RunStateBadge
 } from '../../src/shared/components/agents/CustomAgentDrawer'
-// P4a：run 历史从配置抽屉移走（归记录列），徽标/run-now 语义闸改为直接钉组件本体。
-import { RunHistorySection } from '../../src/shared/components/agents/custom-agent/RunHistorySection'
 import type { AgentRunState, ReportAgentConfig } from '@shared/api/types'
 import zhCommon from '../../src/shared/i18n/locales/zh-CN'
 import enCommon from '../../src/shared/i18n/locales/en-US'
@@ -1226,32 +1224,11 @@ describe('CustomAgentDrawer — P2 tool_policy 按需发送（NULL 行不被静�
   })
 })
 
-describe('RunHistorySection — run 历史（P4a 起不再进配置抽屉，组件归记录列消费）', () => {
+describe('CustomAgentDrawer — 不放运行历史', () => {
   test('🔴 配置抽屉不再渲染 run 历史（判据 6：运行记录归记录列）', () => {
     mockListRuns.mockResolvedValue({ items: [], total: 0 })
     renderUi(<CustomAgentDrawer cfg={makeCustomCfg()} open onClose={() => {}} />)
     expect(screen.queryByText('立即运行')).toBeNull()
-  })
-
-  test('run-now 按钮走 type:custom；paused_pending 显「等待审批」不显「已完成」', async () => {
-    mockListRuns.mockResolvedValue({
-      items: [
-        { jobId: 5, agentId: 'dms_helper', state: 'paused_pending', createdAt: 1_700_000_000 }
-      ],
-      total: 1
-    })
-    mockRunNow.mockResolvedValue({ report_id: '9', status: 'generating', headline: '' })
-    renderUi(<RunHistorySection agentId="dms_helper" />)
-    // 徽标：等待审批（永不渲染为成功）
-    expect(await screen.findByText('等待审批')).toBeTruthy()
-    expect(screen.queryByText('已完成')).toBeNull()
-    // pending 提示文案（S6 W2：可打开执行记录批准，或岛批准）—— 唯一子串定位，避免撞徽标文字
-    expect(screen.getByText(/打开执行记录即可批准/)).toBeTruthy()
-    // run-now
-    fireEvent.click(screen.getByText('立即运行'))
-    await vi.waitFor(() => expect(mockRunNow).toHaveBeenCalledTimes(1))
-    expect(mockRunNow.mock.calls[0][0]).toBe('dms_helper')
-    expect(mockRunNow.mock.calls[0][1]).toEqual({ type: 'custom' })
   })
 })
 
@@ -1420,32 +1397,6 @@ describe('CustomAgentDrawer — 自动化策略（S5 W5b）', () => {
     fireEvent.click(screen.getByText('保存'))
     await vi.waitFor(() => expect(mockSetConfig).toHaveBeenCalledTimes(1))
     expect('tool_policy' in mockSetConfig.mock.calls[0][1]).toBe(false)
-  })
-
-  test('run 行免卡 badge：autoWhitelistedWrites>0 渲染 ×N；null（账本不可达）不渲染', async () => {
-    mockListRuns.mockResolvedValue({
-      items: [
-        {
-          jobId: 1,
-          agentId: 'dms_helper',
-          state: 'completed',
-          createdAt: 1_700_000_000,
-          autoWhitelistedWrites: 2
-        },
-        {
-          jobId: 2,
-          agentId: 'dms_helper',
-          state: 'completed',
-          createdAt: 1_700_000_100,
-          autoWhitelistedWrites: null
-        }
-      ],
-      total: 2
-    })
-    renderUi(<RunHistorySection agentId="dms_helper" />)
-    expect(await screen.findByText('自动放行 ×2')).toBeTruthy()
-    // null 行不渲染 badge（不渲染 ≠ 0 次）—— 全列表恰一个 badge
-    expect(screen.getAllByText(/自动放行/)).toHaveLength(1)
   })
 })
 
@@ -1828,10 +1779,10 @@ describe('RunStateBadge — 9 状态穷举渲染', () => {
     ['queued', '排队中'],
     ['running', '运行中'],
     ['completed', '已完成'],
-    ['paused_pending', '等待审批'],
-    ['paused_expired', '审批过期（未执行）'],
-    ['paused_approved', '审批通过（已执行）'],
-    ['paused_rejected', '审批拒绝（未执行）'],
+    ['paused_pending', '待批准'],
+    ['paused_expired', '批准已过期（未执行）'],
+    ['paused_approved', '已批准（已执行）'],
+    ['paused_rejected', '已拒绝（未执行）'],
     ['failed', '失败']
   ]
   test.each(cases)('state=%s → 徽标 "%s"', (state, label) => {

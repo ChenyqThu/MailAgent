@@ -50,7 +50,10 @@ const REPORT_KEY = ['report', 'get'] as const
 // task 07-21 — 报告中心列表分页大小（滚动预取，见 ReportsPage）。
 const REPORT_PAGE_SIZE = 50
 
-export function useReportList(cadence?: ReportCadence): {
+export function useReportList(
+  cadence?: ReportCadence,
+  { enabled = true }: { enabled?: boolean } = {}
+): {
   /** 已去掉撤销窗口内被删的。 */
   items: ReportListItem[]
   /** 同 cadence filter 下的总数（后端 meta.total），列表头展示 + hasMore 判断用。 */
@@ -72,6 +75,7 @@ export function useReportList(cadence?: ReportCadence): {
   const api = useMailApi()
   const q = useInfiniteQuery({
     queryKey: qk.report.listCadence(cadence ?? 'all'),
+    enabled,
     queryFn: ({ pageParam }) =>
       api.report.list({ cadence, limit: REPORT_PAGE_SIZE, offset: pageParam }),
     initialPageParam: 0,
@@ -511,7 +515,7 @@ export function useEarliestPendingRun(agentId: string | null): {
 
 /** S5 — 某 custom agent 的 run 历史（listRuns）。state 由后端 derive_agent_run_state
  *  单源投影，前端只穷举渲染不推导。agentId=null → 不发请求。
- *  task 07-21 — `limit` 现作分页大小（每页条数），支持 loadMore（RunHistorySection 的
+ *  task 07-21 — `limit` 现作分页大小（每页条数），支持 loadMore（团队页记录列的
  *  「加载更多」按钮）；AgentRecordView 只用 runs（首页/首屏够用），不受影响。 */
 export function useAgentRuns(
   agentId: string | null,

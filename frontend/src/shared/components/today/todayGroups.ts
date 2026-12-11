@@ -101,7 +101,7 @@ export const TODAY_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
 export const TODAY_RECENT_LIMIT = 20
 
 /** epoch → 毫秒。async_jobs 投影是秒 float，但同一个字段在别处（matter / notification）
- *  是毫秒整数 —— 用量级判别而不是「相信调用方传对了」（同 RunHistorySection::fmtTime）。 */
+ *  是毫秒整数 —— 用量级判别而不是「相信调用方传对了」。 */
 export function epochToMs(ts: number | null | undefined): number {
   if (ts == null || !Number.isFinite(ts)) return 0
   return ts < 1e12 ? Math.round(ts * 1000) : Math.round(ts)

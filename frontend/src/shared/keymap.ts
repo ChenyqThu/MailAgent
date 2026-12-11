@@ -374,32 +374,30 @@ const CATALOG = [
     scope: 'sessions',
     spec: 'j down',
     display: 'J / ↓',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'sessionsNavUp', scope: 'sessions', spec: 'k up', display: 'K / ↑', wired: false }),
-  binding({ id: 'sessionsRename', scope: 'sessions', spec: 'f2', display: 'F2', wired: false }),
+  binding({ id: 'sessionsNavUp', scope: 'sessions', spec: 'k up', display: 'K / ↑', wired: true }),
+  binding({ id: 'sessionsRename', scope: 'sessions', spec: 'f2', display: 'F2', wired: true }),
   binding({
     id: 'sessionsDelete',
     scope: 'sessions',
     spec: 'backspace delete',
     display: '⌫',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'sessionsArchive', scope: 'sessions', spec: 'e', display: 'E', wired: false }),
-  binding({ id: 'sessionsPin', scope: 'sessions', spec: 'p', display: 'P', wired: false }),
+  binding({ id: 'sessionsArchive', scope: 'sessions', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'sessionsPin', scope: 'sessions', spec: 'p', display: 'P', wired: true }),
   binding({ id: 'sessionsSearch', scope: 'sessions', spec: '/', display: '/', wired: true }),
-  binding({ id: 'groupsNavDown', scope: 'groups', spec: 'j down', display: 'J / ↓', wired: false }),
-  binding({ id: 'groupsNavUp', scope: 'groups', spec: 'k up', display: 'K / ↑', wired: false }),
-  binding({ id: 'groupsRename', scope: 'groups', spec: 'f2', display: 'F2', wired: false }),
+  binding({ id: 'groupsNavDown', scope: 'groups', spec: 'j down', display: 'J / ↓', wired: true }),
+  binding({ id: 'groupsNavUp', scope: 'groups', spec: 'k up', display: 'K / ↑', wired: true }),
+  binding({ id: 'groupsRename', scope: 'groups', spec: 'f2', display: 'F2', wired: true }),
   binding({
     id: 'groupsDelete',
     scope: 'groups',
     spec: 'backspace delete',
     display: '⌫',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'groupsArchive', scope: 'groups', spec: 'e', display: 'E', wired: false }),
-  binding({ id: 'groupsPin', scope: 'groups', spec: 'p', display: 'P', wired: false }),
   binding({ id: 'groupsSearch', scope: 'groups', spec: '/', display: '/', wired: true }),
   // ── Sprint 11 V1.4 — locale toggle ─────────────────────────────────
   // （同批的 `toggleNav`(⌥B) 已在 08-27 二级栏定宽时退役；09-01 侧栏批折叠回来后
@@ -617,20 +615,17 @@ const CATALOG = [
     scope: 'reports',
     spec: 'j down',
     display: 'J / ↓',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'reportsNavUp', scope: 'reports', spec: 'k up', display: 'K / ↑', wired: false }),
-  binding({ id: 'reportsRename', scope: 'reports', spec: 'f2', display: 'F2', wired: false }),
+  binding({ id: 'reportsNavUp', scope: 'reports', spec: 'k up', display: 'K / ↑', wired: true }),
   binding({
     id: 'reportsDelete',
     scope: 'reports',
     spec: 'backspace delete',
     display: '⌫',
-    wired: false
+    wired: true
   }),
-  binding({ id: 'reportsArchive', scope: 'reports', spec: 'e', display: 'E', wired: false }),
-  binding({ id: 'reportsPin', scope: 'reports', spec: 'p', display: 'P', wired: false }),
-  binding({ id: 'reportsRegenerate', scope: 'reports', spec: 'r', display: 'R', wired: false }),
+  binding({ id: 'reportsRegenerate', scope: 'reports', spec: 'r', display: 'R', wired: true }),
   // ── Team ──────────────────────────────────────────────────────────────
   binding({ id: 'agentsNavDown', scope: 'agents', spec: 'j down', display: 'J / ↓', wired: true }),
   binding({ id: 'agentsNavUp', scope: 'agents', spec: 'k up', display: 'K / ↑', wired: true }),

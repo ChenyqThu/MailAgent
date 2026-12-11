@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 
 import type { ChatSession } from '@shared/api/types'
@@ -41,7 +41,6 @@ export function GroupThreadPane({
 }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
-  const qc = useQueryClient()
 
   const threadsQ = useQuery({
     queryKey: groupThreadsKey(groupId),
@@ -86,19 +85,12 @@ export function GroupThreadPane({
           },
     [groupId, summary, rootMessage, onClose]
   )
-  // 话题里落了一条（本人发送 / v1 循环的成员回复）→ 刷父群的话题卡与群列表的未读派生列。
-  const onActivity = (): void => {
-    void qc.invalidateQueries({ queryKey: groupThreadsKey(groupId) })
-    void qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
-  }
-
   return (
     <div className="flex h-full min-h-0 w-full flex-col" data-group-thread-pane={threadId}>
       {thread != null ? (
         <GroupChatView
           session={threadSession}
           memberMeta={memberMeta}
-          onActivity={onActivity}
           initialLive={initialLive}
           thread={thread}
         />

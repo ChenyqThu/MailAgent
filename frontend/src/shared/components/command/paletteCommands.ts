@@ -44,6 +44,7 @@ import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
 import { setUpdaterStatus, updaterStateLabelKey } from '@shared/state/updater'
 
 import { IS_WEB } from './commandPaletteTypes'
+import { useOpenObjectCommands } from './useOpenObjectCommands'
 
 export interface RegisterPaletteCommandsOptions {
   /** 组标题，已翻译。对象级写清是哪个对象，如「这封邮件 · 主题」。 */
@@ -115,7 +116,19 @@ export function matchesPaletteQuery(texts: readonly string[], query: string): bo
     )
 }
 
+/** 同一类对象按标题最多列几条，多了会把邮件结果挤到下面去。 */
+const MAX_TITLE_HITS = 5
+
 export function commandMatches(command: PaletteCommand, query: string): boolean {
+  const { title } = command
+  if (title !== undefined) {
+    if (!matchesPaletteQuery([title.titles[title.index]], query)) return false
+    let ahead = 0
+    for (let i = 0; i < title.index; i++) {
+      if (matchesPaletteQuery([title.titles[i]], query) && ++ahead === MAX_TITLE_HITS) return false
+    }
+    return true
+  }
   return matchesPaletteQuery([command.label, ...(command.keywords ?? [])], query)
 }
 
@@ -135,6 +148,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
   const { agents } = useReportConfig()
   const customAgentsEnabled = useCustomAgentsEnabled()
   const { start: runAgent } = useRunAgent()
+  const openCommands = useOpenObjectCommands()
   const registrations = useCommandContext((s) => s.registrations)
 
   const agentCommands = useMemo((): PaletteCommand[] => {
@@ -277,11 +291,13 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
           }
         }
       },
-      ...agentCommands
+      ...agentCommands,
+      ...openCommands
     ],
     [
       t,
       agentCommands,
+      openCommands,
       api,
       navigate,
       mattersEnabled,

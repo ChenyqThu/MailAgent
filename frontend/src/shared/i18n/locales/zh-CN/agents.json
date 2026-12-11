@@ -35,7 +35,7 @@
       "web": "联网检索与网页抓取（URL 与查询词是数据出境面）。",
       "calendar": "日程改期 / 回复邀请 / 删除事件（删除为破坏性操作）。",
       "capability": "技能开关与身份文档等能力面改动（均有历史与回滚补偿）。",
-      "supply": "Skill 安装、卸载与 draft 的创建 / 写文件 / 读取 / 校验（供应链面；安装恒两段确认）。",
+      "supply": "安装和卸载技能，创建、修改、读取和校验技能草稿。安装每次都要你确认两次。",
       "agents": "Custom Agent 的创建 / 修改 / 删除 / 立即运行，以及从对话调用 Agent。",
       "exec": "读写本机文件、运行命令。命令默认每次都请你批准，免审批的命令在「自动化策略」里管理。",
       "outbound": "发送邮件与外呼类工具（不可逆或数据出机，默认恒确认）。"
@@ -77,7 +77,7 @@
     },
     "onboarding": {
       "title": "通用 Agent 尚未配置",
-      "hint": "在「设置 → AI」里填入 LLM API Key 即可使用通用 Agent。",
+      "hint": "在「设置 → 模型与 AI」里填入 LLM API Key 即可使用通用 Agent。",
       "openSettings": "打开设置"
     }
   },
@@ -713,8 +713,6 @@
         "groupClearAll": "清空"
       },
       "capabilities": {
-        "label": "额外能力",
-        "hint": "工具白名单之外的能力授权（联网 / 命令执行）",
         "webDisabled": "联网目前在全局关着，这里暂时不能改，已有的授权也不会生效。到「设置 → 模型与 AI → 系统能力」打开「联网」，再退出并重新打开应用。",
         "execDisabled": "运行命令目前在全局关着，这里暂时不能改，已有的授权也不会生效。（由 .env 里的 MAILAGENT_OPENNESS_EXEC_TOOLS 控制，改后需退出并重新打开应用）"
       },
@@ -758,7 +756,7 @@
             "own": "只读自己",
             "all": "读全部"
           },
-          "allHint": "读全部 = 可读取其他 Agent 与通用 Agent 的会话正文（含其中引用的邮件内容）。"
+          "allHint": "读全部：可以读取其他 Agent 和通用 Agent 的对话正文，包括其中引用的邮件内容。"
         },
         "reports": {
           "title": "报告",
@@ -851,53 +849,39 @@
         "triggerNone": "不定时 · 不会自动运行"
       },
       "runs": {
-        "section": "运行历史",
-        "runNow": "立即运行",
-        "loading": "加载中…",
-        "empty": "暂无运行记录。",
         "loadMore": "加载更多",
         "loadMoreLoading": "加载中…",
-        "pausedPendingHint": "运行已暂停、等待审批。打开执行记录即可批准，或在灵动岛批准；超时未处理将过期作废。",
-        "pausedExpiredHint": "审批已过期，此次运行未执行。",
         "skippedHint": "已达到每日运行上限，本次触发未执行。",
         "specInvalidHint": "Agent 配置无法启动本次运行：可能已被停用或删除，或触发条件配置非法。修正配置后再试。",
-        "steps": "{n} 步",
-        "tokens": "{n} tokens",
-        "autoWhitelisted": "自动放行 ×{n}",
-        "autoWhitelistedRule": "免审批：匹配规则 ×{n}",
-        "autoWhitelistedWebOpen": "免审批：全开放联网 ×{n}",
-        "autoWhitelistedWebSearch": "免审批：联网搜索 ×{n}",
-        "autoWhitelistedGrant": "免审批：已有授权 ×{n}",
         "viewRecord": "查看执行记录",
-        "pendingDot": "有待审批",
-        "recordBanner": "这是 agent 执行记录，仅审批可交互（不能续写对话）。",
+        "recordBanner": "这是 Agent 的执行记录：只能在这里批准或拒绝，不能接着对话。",
         "triggeredAgo": "触发于 {ago}",
         "unknownAgent": "未知 Agent",
         "ageJustNow": "刚刚",
         "ageMinutes": "{n} 分钟前",
         "ageHours": "{n} 小时前",
         "ageDays": "{n} 天前",
-        "approvalTitle": "待审批",
+        "approvalTitle": "待批准",
         "approvalBody": "{agent} 请求执行 {tool}，需要你批准。",
         "approveLabel": "批准",
         "rememberDomain": "总是允许该 Agent 访问此域名（免审批）",
-        "rememberDomainHint": "为该 Agent 的无人值守运行创建一条域名白名单，此后访问该域名免审批。仅对你信任的来源勾选。",
+        "rememberDomainHint": "以后它自动运行时打开这个域名，不再请你批准。只对你信任的来源勾选。",
         "editParams": "编辑参数",
         "editParamsClose": "收起参数",
         "editParamsHint": "只有下列字段可改，其余参数由服务端锁定。改完点「批准」，执行的是改后的版本。",
         "rememberTool": "记住：以后不再询问这类操作",
-        "rememberToolHint": "把 {tool} 设为自动执行：此后在与助手的对话里调用它不再弹审批；后台自动运行的 agent 不受影响。可在设置 → AI → 工具审批档改回。",
-        "approvalExpired": "审批已失效（超时或应用重启），此次运行未执行。",
+        "rememberToolHint": "以后在对话里用 {tool} 会直接执行，不再请你批准；Agent 自动运行时不受影响。可以在「设置 → 工具与 MCP」里改回来。",
+        "approvalExpired": "没有及时批准，或应用重启过，这次请求已失效，没有执行。",
         "decideFailed": "决策失败",
         "state": {
           "queued": "排队中",
           "running": "运行中",
           "completed": "已完成",
           "skipped": "已跳过",
-          "pausedPending": "等待审批",
-          "pausedExpired": "审批过期（未执行）",
-          "pausedApproved": "审批通过（已执行）",
-          "pausedRejected": "审批拒绝（未执行）",
+          "pausedPending": "待批准",
+          "pausedExpired": "批准已过期（未执行）",
+          "pausedApproved": "已批准（已执行）",
+          "pausedRejected": "已拒绝（未执行）",
           "failed": "失败"
         }
       },
@@ -928,9 +912,9 @@
           "none": "未配置触发（规则将处于休眠）"
         },
         "toolLabel": "工具",
-        "toolNone": "该 Agent 的工具白名单里没有写工具（先在上方「可用工具」勾选写工具并保存）。",
+        "toolNone": "它能用的工具里没有写操作工具。先在上方「可用工具」里勾选并保存。",
         "skillLabel": "Skill",
-        "skillNone": "还没有安装 Skill。先到「设置 → 模型与 AI → Skill 安装」安装。",
+        "skillNone": "还没有安装技能。先到「设置 → 模型与 AI → 安装技能」安装。",
         "entryLabel": "入口脚本",
         "interpreterPlaceholder": "解释器绝对路径，如 /usr/bin/python3",
         "argsLabel": "尾参约束位",
@@ -963,7 +947,7 @@
         "create": "创建",
         "cancel": "取消",
         "grant": {
-          "warn": "高危：开启后，「{agent}」的无人值守运行可以请求执行本机 Skill 脚本。确定开启？",
+          "warn": "高危：开启后，「{agent}」自动运行时可以请求执行本机的技能脚本。确定开启？",
           "confirm": "确认开启"
         },
         "web": {
@@ -973,7 +957,7 @@
         },
         "mounts": {
           "label": "Skill 挂载",
-          "hint": "该 Agent 无人值守运行时可见的 Skill（收窄面）。未挂载的 Skill 其工具对该 Agent 不可用；挂载不能复活全局已关闭的 Skill。",
+          "hint": "它自动运行时能用哪些技能。没挂载的技能，它用不到其中的工具；在设置里停用的技能，挂载了也不能用。",
           "defaultTag": "默认挂载集（email / search / report）",
           "empty": "显式零挂载：该 Agent 无任何 Skill 工具。"
         }
@@ -1062,7 +1046,7 @@
     },
     "docs": {
       "injected": "注入的身份文档",
-      "sameSource": "与「设置 → AI → 身份文档」是同一份，改哪边都一样。"
+      "sameSource": "与「设置 → 模型与 AI → 身份与记忆文档」是同一份，改哪边都一样。"
     },
     "create": {
       "hint": "先写清身份和指令再保存，要不要定时之后再说；保存后才有对话。"
@@ -1230,17 +1214,19 @@
     "disconnected": "与内置浏览器的实时连接已断开",
     "reconnect": "重新连接",
     "notInstalledTitle": "内置浏览器尚未启用",
-    "notInstalledHint": "请先在 设置 → 连接器 中一键安装并启用 Browser Use。",
+    "notInstalledHint": "先到「设置 → 工具与 MCP」安装并启用 Browser Use。",
     "modeUnsupportedTitle": "当前模式不支持内置实时画面",
     "modeUnsupportedHint": "请切回「内置受管浏览器」模式后，即可在应用内直接查看与操作。",
-    "openConnectors": "前往连接器设置",
+    "openConnectors": "打开「工具与 MCP」设置",
     "agentControlling": "AI 正在操作此浏览器",
-    "stopTakeover": "停止 / 接管",
+    "stopTakeover": "停止 AI 操作",
+    "actionFailed": "浏览器操作没成功",
     "untitledTab": "新标签页",
     "moreMenu": "更多操作",
     "manageCookies": "管理登录态 / 导入 Cookie",
     "openDevTools": "打开开发者工具",
-    "resetSession": "重置浏览器会话",
+    "resetSession": "关闭所有标签页并重新开始",
+    "resetDone": "已关闭 {n} 个标签页",
     "cookieManager": {
       "title": "浏览器登录态管理",
       "storedTab": "已保存登录态",
@@ -1253,8 +1239,12 @@
       "clearDomain": "清除此站点登录态",
       "clearedDomain": "已清除 {domain} 的登录态（{count} 条 Cookie）",
       "clearAll": "清除全部登录态",
-      "confirmClearAll": "确认清空全部（{count} 个站点）",
-      "cancel": "取消",
+      "confirmDomainTitle": "清除「{domain}」的登录态？",
+      "confirmDomainBody": "下次打开这个网站要重新登录，可能还要再做一次两步验证，无法撤销。",
+      "confirmDomain": "退出这个网站的登录",
+      "confirmAllTitle": "清除全部登录态？",
+      "confirmAllBody": "内置浏览器里的所有网站都需要重新登录，无法撤销。",
+      "confirmAll": "退出所有网站的登录",
       "clearedAll": "已清空内置浏览器全部登录态（{count} 条 Cookie）",
       "selectNonSensitive": "全选非敏感",
       "selectAll": "全选",

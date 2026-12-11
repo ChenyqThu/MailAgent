@@ -13,6 +13,9 @@ export interface PaletteCommand {
   label: string
   /** 只参与匹配、不显示：同义词，以及另一种界面语言的说法。 */
   keywords?: readonly string[]
+  /** 按标题打开某个对象的命令：只比对 `titles[index]`，label 里的「打开对话」不参与。`titles` 是
+   *  同类对象的全部标题，用来限制一次最多列几条。 */
+  title?: { titles: readonly string[]; index: number }
   icon?: ComponentType<{ size?: number; strokeWidth?: number }>
   shortcut?: ShortcutId
   /** false = 现在做不了，面板里不出现。 */

@@ -48,12 +48,16 @@ export function dayStart(ms: number): number {
   return d.getTime()
 }
 
+const FUTURE_TOLERANCE_MS = 5 * 60_000
+
 /** 组头相对时间五档：< 1 min「刚刚」；< 60 min「n 分钟前」；今天「HH:MM」；昨天「昨天 HH:MM」；
- *  更早「M/D HH:MM」。 */
+ *  更早「M/D HH:MM」。时间戳比此刻晚（时钟不准，或节拍还没走到）：5 分钟以内算「刚刚」，再多就写
+ *  绝对时间。 */
 export function relativeTimeLabel(ms: number, now: number, t: PresentationT): string {
   const diff = now - ms
-  if (diff < 60_000) return t('groupChat.timeJustNow')
-  if (diff < 3_600_000) return t('groupChat.timeMinutesAgo', { count: Math.floor(diff / 60_000) })
+  if (diff >= -FUTURE_TOLERANCE_MS && diff < 60_000) return t('groupChat.timeJustNow')
+  if (diff >= 60_000 && diff < 3_600_000)
+    return t('groupChat.timeMinutesAgo', { count: Math.floor(diff / 60_000) })
   const d = new Date(ms)
   const n = new Date(now)
   const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`

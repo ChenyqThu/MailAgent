@@ -98,6 +98,7 @@ vi.mock('../../src/shared/components/agents/AgentAvatar', () => ({
 import i18n from '@shared/i18n'
 import type { ChatSession, ChatSessionListItem, ReportAgentConfig } from '@shared/api/types'
 import { __resetAssistantIdentity } from '@shared/assistant/assistantIdentity'
+import { discardGroupRounds, useGroupLocalRuns } from '@shared/state/group-local-runs'
 import { useGroupsView } from '@shared/state/groups-view'
 import { GroupChatWorkspace } from '../../src/shared/components/agents/groups/GroupChatWorkspace'
 import { GroupChatView } from '../../src/shared/components/agents/groups/GroupChatView'
@@ -222,6 +223,7 @@ beforeEach(() => {
   // 模块级缓存（TTL 60s）跨用例存活 —— 不清就只有第一条用例真的走一次取。
   __resetAssistantIdentity()
   useGroupsView.setState({ activeGroupSessionId: null })
+  useGroupLocalRuns.setState({ runs: {} })
   mockGetAssistantIdentity.mockResolvedValue({ name: '小欧', avatar: null })
   mockGetConfig.mockResolvedValue(AGENTS)
   mockListMessages.mockResolvedValue([])
@@ -367,10 +369,9 @@ describe('GroupChatWorkspace', () => {
 })
 
 function renderView(): HTMLElement {
-  const { container } = render(
-    <GroupChatView session={VIEW_SESSION} memberMeta={MEMBER_META} onActivity={vi.fn()} />,
-    { wrapper: makeQcWrapper() }
-  )
+  const { container } = render(<GroupChatView session={VIEW_SESSION} memberMeta={MEMBER_META} />, {
+    wrapper: makeQcWrapper()
+  })
   return container
 }
 
@@ -509,6 +510,69 @@ describe('GroupChatView', () => {
     await waitFor(() => expect(textarea.value).toContain('大家汇报下'))
     expect(textarea.value).toContain('另一句')
     expect(screen.queryByRole('button', { name: i18n.t('groupChat.resend') })).toBeNull()
+  })
+
+  test('V4f 回复途中离开群：剩下的成员继续回复，不中断也不重复', async () => {
+    let resolveFirst!: () => void
+    mockRunSpeaker
+      .mockImplementationOnce(
+        () =>
+          new Promise((res) => {
+            resolveFirst = () => res({ messageId: 11, content: 'A 说完了' })
+          })
+      )
+      .mockImplementation(() => Promise.resolve({ messageId: 12, content: 'B 说完了' }))
+    await sendText(renderView(), '大家汇报下')
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    const { signal } = mockRunSpeaker.mock.calls[0]?.[0] as { signal: AbortSignal }
+    cleanup()
+    expect(signal.aborted).toBe(false)
+    resolveFirst()
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(2))
+    expect(mockRunSpeaker.mock.calls[1]?.[0]).toMatchObject({ speakAsAgentId: 'a2' })
+    await waitFor(() => expect(useGroupLocalRuns.getState().runs).toEqual({}))
+    expect(mockRunSpeaker).toHaveBeenCalledTimes(2)
+    expect(mockAppendUser).toHaveBeenCalledTimes(1)
+  })
+
+  test('V4g 回来后接着显示在写的那条，「停止本轮」真的停住，后面的成员不再发言', async () => {
+    let emit!: (delta: string) => void
+    mockRunSpeaker.mockImplementation(
+      (opts: { signal: AbortSignal; onDelta(delta: string): void }) =>
+        new Promise((_res, rej) => {
+          emit = opts.onDelta
+          opts.signal.addEventListener('abort', () => rej(new Error('aborted')))
+        })
+    )
+    await sendText(renderView(), '大家汇报下')
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    cleanup()
+    emit('离开期间写的')
+    const container = renderView()
+    expect(await screen.findByText('离开期间写的')).toBeTruthy()
+    // 还在回复：发送键不可用，不会起第二轮。
+    await sendText(container, '再说一遍')
+    expect(mockAppendUser).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByLabelText(i18n.t('groupChat.stop')))
+    await waitFor(() => expect(screen.queryByLabelText(i18n.t('groupChat.stop'))).toBeNull())
+    expect(mockRunSpeaker).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/本条回复失败|本轮已由你停止|已停止/)).toBeTruthy()
+  })
+
+  test('V4h 群（或它的话题）删掉后，后台那一轮跟着停，不留气泡', async () => {
+    mockRunSpeaker.mockImplementation(
+      (opts: { signal: AbortSignal }) =>
+        new Promise((_res, rej) => {
+          opts.signal.addEventListener('abort', () => rej(new Error('aborted')))
+        })
+    )
+    await sendText(renderView(), '大家汇报下')
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    cleanup()
+    act(() => discardGroupRounds(300))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(useGroupLocalRuns.getState().runs).toEqual({})
+    expect(mockRunSpeaker).toHaveBeenCalledTimes(1)
   })
 
   test('V4e 发送成功但重拉失败：刚发的和刚收到的都还在', async () => {
@@ -1305,7 +1369,6 @@ describe('GroupChatView（T3 话题：主时间线侧）', () => {
       <GroupChatView
         session={VIEW_SESSION}
         memberMeta={MEMBER_META}
-        onActivity={vi.fn()}
         onOpenThread={onOpenThread}
         {...over}
       />,
@@ -1377,21 +1440,13 @@ describe('GroupChatView（T3 话题：主时间线侧）', () => {
   })
 
   test('H5 前台上报二元组 {groupId, threadId}', async () => {
-    const { rerender } = render(
-      <GroupChatView session={VIEW_SESSION} memberMeta={MEMBER_META} onActivity={vi.fn()} />,
-      { wrapper: makeQcWrapper() }
-    )
+    const { rerender } = render(<GroupChatView session={VIEW_SESSION} memberMeta={MEMBER_META} />, {
+      wrapper: makeQcWrapper()
+    })
     await waitFor(() =>
       expect(mockSetForeground).toHaveBeenCalledWith({ groupId: 300, threadId: null })
     )
-    rerender(
-      <GroupChatView
-        session={VIEW_SESSION}
-        memberMeta={MEMBER_META}
-        onActivity={vi.fn()}
-        activeThreadId={900}
-      />
-    )
+    rerender(<GroupChatView session={VIEW_SESSION} memberMeta={MEMBER_META} activeThreadId={900} />)
     await waitFor(() =>
       expect(mockSetForeground).toHaveBeenLastCalledWith({ groupId: 300, threadId: 900 })
     )
