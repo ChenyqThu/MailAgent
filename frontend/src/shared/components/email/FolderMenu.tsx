@@ -30,6 +30,7 @@ import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { flattenFolderTree, type FolderNode } from '@shared/lib/folderTree'
 import { DUR } from '@shared/lib/gsap'
 import { folderUnreadCount, mailboxViewCount } from '@shared/lib/mailboxCounts'
@@ -137,6 +138,7 @@ export function FolderMenu({
   onPinRejected
 }: FolderMenuProps): React.ReactElement | null {
   const { t } = useTranslation()
+  const sechdrClass = useCjkMonoSwap('nav-panel-sechdr text-micro font-mono uppercase', 'nav-panel-sechdr text-aux')
   const view = useEmailFilter((s) => s.view)
   const customMailbox = useEmailFilter((s) => s.customMailbox)
   const togglePin = usePinnedFolders((s) => s.toggle)
@@ -214,7 +216,7 @@ export function FolderMenu({
         'max-h-[420px] overflow-y-auto scrollbar-thin'
       )}
     >
-      <h2 className="nav-panel-sechdr text-micro font-mono uppercase">
+      <h2 className={sechdrClass}>
         {t('nav.section.mailboxes')}
       </h2>
       {mailboxEntries.map((entry) => {
@@ -240,7 +242,7 @@ export function FolderMenu({
       })}
       {folderRows.length > 0 ? (
         <>
-          <h2 className="nav-panel-sechdr text-micro font-mono uppercase">
+          <h2 className={sechdrClass}>
             {t('nav.section.folders')}
           </h2>
           {folderRows.map(({ node, depth }) => (

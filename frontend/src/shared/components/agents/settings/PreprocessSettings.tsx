@@ -22,9 +22,8 @@ import {
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
@@ -215,7 +214,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
       setSaveDone(true)
       window.setTimeout(() => setSaveDone(false), 1600)
     } catch (e: unknown) {
-      toastError(t('agents.preprocess.rowSaveError'), errorMessage(e))
+      toastFailure({ title: t('agents.preprocess.rowSaveError'), error: e, t })
       setSaveFailed(true)
     }
   }

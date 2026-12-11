@@ -357,7 +357,7 @@
       "conflictCount": "与 {n} 场日程重叠",
       "conflictMore": "… 还有 {n} 场",
       "notInCalendar": "尚未同步到日历",
-      "seriesEnded": "系列近期无场次, 显示首次时间",
+      "seriesEnded": "这个系列近期没有场次，显示的是第一场的时间",
       "viewInCalendar": "在日历中查看"
     },
     "syncTriggered": "日历已同步",
@@ -438,7 +438,8 @@
       "agentHint": "Agent 排程",
       "emptyMail": "还没有同步到任何邮箱日历",
       "emptyMatter": "本月没有事项排期",
-      "emptyAgent": "本月没有 Agent 排程"
+      "emptyAgent": "本月没有 Agent 排程",
+      "loadFailed": "没能读取，可以在右边点「重试」"
     }
   }
 }

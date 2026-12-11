@@ -168,6 +168,7 @@ export function pickSyncHead(
 export function useCalendarNames(): {
   data: string[] | undefined
   isLoading: boolean
+  isError: boolean
 } {
   const mailApi = useMailApi()
   const q = useQuery({
@@ -175,7 +176,7 @@ export function useCalendarNames(): {
     queryFn: () => mailApi.calendar.calendarNames(),
     staleTime: 5 * 60_000
   })
-  return { data: q.data, isLoading: q.isLoading }
+  return { data: q.data, isLoading: q.isLoading, isError: q.isError }
 }
 
 export function useCalendarSyncTrigger(): {

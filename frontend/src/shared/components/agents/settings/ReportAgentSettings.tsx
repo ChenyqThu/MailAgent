@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
@@ -144,7 +144,7 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         window.setTimeout(() => setSaveDone(false), 1600)
       })
       .catch((e: unknown) => {
-        setErr(errorMessage(e))
+        setErr(t('agentSettings.saveFailed', { reason: describeError(e, t).message }))
         setSaveFailed(true)
       })
   }

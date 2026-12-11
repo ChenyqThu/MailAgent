@@ -260,14 +260,15 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     expect(savePrompt).not.toHaveBeenCalled()
   })
 
-  test('行保存失败 → 错误如实显示，提示词那次不发（串行不吞）', async () => {
+  test('行保存失败 → 如实说没保存上（不显示原始报错），提示词那次不发（串行不吞）', async () => {
     mockSave.mockRejectedValue(new Error('E_INVALID_ARG: bad row'))
     renderSettings()
     fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
     fireEvent.change(appendBox(), { target: { value: '追加一段' } })
     save()
 
-    await waitFor(() => expect(screen.getByText(/E_INVALID_ARG: bad row/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('没保存上'))
+    expect(screen.queryByText(/E_INVALID_ARG/)).toBeNull()
     expect(savePrompt).not.toHaveBeenCalled()
   })
 
@@ -277,7 +278,8 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     fireEvent.change(appendBox(), { target: { value: '追加一段' } })
     save()
 
-    await waitFor(() => expect(screen.getByText(/E_IO: doc write failed/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('没保存上'))
+    expect(screen.queryByText(/E_IO/)).toBeNull()
     expect(savePrompt).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[data-settings-unsaved]')).toBeTruthy()
   })

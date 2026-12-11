@@ -155,7 +155,9 @@ describe('保存语义 — prompt 默认态与头像 dirty', () => {
     renderSettings()
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '新提示词' } })
     save()
-    expect((await screen.findByRole('alert')).textContent).toContain('disk full')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('没保存上')
+    expect(alert.textContent).not.toContain('disk full')
     expect(document.querySelector('[data-settings-unsaved]')).toBeTruthy()
   })
 

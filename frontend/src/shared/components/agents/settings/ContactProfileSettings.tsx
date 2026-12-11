@@ -17,7 +17,7 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { AgentIdentityHeader } from '../AgentAvatar'
@@ -142,7 +142,7 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
       setSaveDone(true)
       window.setTimeout(() => setSaveDone(false), 1600)
     } catch (e: unknown) {
-      setErr(errorMessage(e))
+      setErr(t('agentSettings.saveFailed', { reason: describeError(e, t).message }))
       setSaveFailed(true)
     }
   }

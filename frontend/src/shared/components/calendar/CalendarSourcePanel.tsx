@@ -111,11 +111,19 @@ export function CalendarSourcePanel(): React.ReactElement {
   // 成员聚合窗口 = 当前月网格（与 MonthView 同一算法 ⇒ 同 queryKey ⇒ 同缓存）。
   const gridStart = startOfWeek(startOfMonth(currentDate))
   const gridEnd = addDays(gridStart, MONTH_WEEK_COUNT * 7)
-  const { data: entries } = useCalendarAgenda({
+  const agenda = useCalendarAgenda({
     fromIso: gridStart.toISOString(),
     toIso: gridEnd.toISOString()
   })
-  const { data: calendarNames } = useCalendarNames()
+  const names = useCalendarNames()
+  const entries = agenda.data
+  const calendarNames = names.data
+  // 读失败时成员列表是空的，但不能说成「没有」。
+  const failed: Record<AgendaSource, boolean> = {
+    mail: names.isError && calendarNames === undefined,
+    matter: agenda.isError && entries === undefined,
+    agent: agenda.isError && entries === undefined
+  }
 
   const all = entries ?? []
   const membersOf: Record<AgendaSource, CalendarSourceMember[]> = {
@@ -154,7 +162,9 @@ export function CalendarSourcePanel(): React.ReactElement {
           source={s}
           label={LABELS[s]}
           hint={HINTS[s]}
-          emptyText={EMPTY[s]}
+          emptyText={
+            failed[s] ? t('calendar.sources.loadFailed', '没能读取，可以在右边点「重试」') : EMPTY[s]
+          }
           members={membersOf[s]}
         />
       ))}

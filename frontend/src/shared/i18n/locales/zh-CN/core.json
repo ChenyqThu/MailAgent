@@ -407,9 +407,9 @@
   },
   "nav": {
     "section": {
-      "mailboxes": "Mailboxes",
-      "aiAgents": "AI Agents",
-      "folders": "Folders"
+      "mailboxes": "邮箱",
+      "aiAgents": "Agent",
+      "folders": "文件夹"
     },
     "domain": {
       "mail": "邮件",
@@ -552,7 +552,7 @@
       "outbox": "待派发",
       "outboxHint": "还没派发出去的操作有多少条，以及等得最久的一条等了多久",
       "kosDead": "KOS 需人工",
-      "kosDeadHint": "全量口径,不随时间范围变",
+      "kosDeadHint": "全部累计，不随时间范围变化",
       "agentPending": "待批准",
       "alerts": "严重告警"
     },

@@ -33,6 +33,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { ownCount } from '@shared/lib/mailboxCounts'
 import { cn } from '@shared/lib/cn'
 import { formatRelative } from '@shared/lib/formatRelative'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { DavMailHealthCard } from '@shared/components/admin/DavMailHealthCard'
 import { revealSection } from '@shared/components/admin/revealSection'
 import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
@@ -54,7 +55,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -579,9 +580,8 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
       void qc.invalidateQueries({ queryKey: qk.admin.deadLetter() })
       void qc.invalidateQueries({ queryKey: qk.admin.stats() })
     },
-    onError: (err: unknown, id) => {
-      const e = err as Error & { code?: string }
-      toastError(t('admin.retryFail', { id }), e.message)
+    onError: (error: unknown, id) => {
+      toastFailure({ title: t('admin.retryFail', { id }), error, t })
     },
     onSettled: (_data, _err, id) => {
       setRetryPending((prev) => {
@@ -602,9 +602,8 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
       void qc.invalidateQueries({ queryKey: qk.admin.deadLetter() })
       void qc.invalidateQueries({ queryKey: qk.admin.stats() })
     },
-    onError: (err: unknown, id) => {
-      const e = err as Error & { code?: string }
-      toastError(t('admin.deleteFail', { id }), e.message)
+    onError: (error: unknown, id) => {
+      toastFailure({ title: t('admin.deleteFail', { id }), error, t })
     },
     onSettled: (_data, _err, id) => {
       setDeletePending((prev) => {

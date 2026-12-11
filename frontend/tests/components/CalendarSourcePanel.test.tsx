@@ -16,8 +16,8 @@ import type { AgendaEntry } from '../../src/shared/api/types'
 
 const { agendaSpy, agendaState, namesState } = vi.hoisted(() => ({
   agendaSpy: vi.fn(),
-  agendaState: { data: [] as AgendaEntry[] },
-  namesState: { data: [] as string[] }
+  agendaState: { data: [] as AgendaEntry[] | undefined, isError: false },
+  namesState: { data: [] as string[] | undefined, isError: false }
 }))
 
 vi.mock('react-i18next', () => ({
@@ -37,7 +37,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
       data: agendaState.data,
       isLoading: false,
       isFetching: false,
-      isError: false,
+      isError: agendaState.isError,
       refetch: vi.fn()
     }
   },
@@ -49,7 +49,12 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', async (importOrig
     await importOriginal<
       typeof import('../../src/shared/components/calendar/hooks/useCalendarEvents')
     >()
-  return { ...actual, useCalendarNames: () => ({ data: namesState.data, isLoading: false }) }
+  return { ...actual, useCalendarNames: () => ({
+      data: namesState.data,
+      isLoading: false,
+      isError: namesState.isError
+    })
+  }
 })
 
 import { CalendarSourcePanel } from '../../src/shared/components/calendar/CalendarSourcePanel'
@@ -84,7 +89,9 @@ afterEach(() => {
   cleanup()
   agendaSpy.mockReset()
   agendaState.data = []
+  agendaState.isError = false
   namesState.data = []
+  namesState.isError = false
   window.localStorage.clear()
   useCalendarView.setState({
     currentDate: new Date(),
@@ -103,6 +110,17 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     expect(screen.getByText('本月没有事项排期')).toBeTruthy()
     expect(screen.getByText('本月没有 Agent 排程')).toBeTruthy()
     expect(screen.getByText('还没有同步到任何邮箱日历')).toBeTruthy()
+  })
+
+  test('读失败时说没能读取，不说成「没有」', () => {
+    agendaState.data = undefined
+    agendaState.isError = true
+    namesState.data = undefined
+    namesState.isError = true
+    render(<CalendarSourcePanel />)
+    expect(screen.getAllByText('没能读取，可以在右边点「重试」')).toHaveLength(3)
+    expect(screen.queryByText('本月没有事项排期')).toBeNull()
+    expect(screen.queryByText('还没有同步到任何邮箱日历')).toBeNull()
   })
 
   test('成员: 邮箱来自 calendar 名, 事项/Agent 从 agenda 聚合 (去重 + 行动项归父事项)', () => {

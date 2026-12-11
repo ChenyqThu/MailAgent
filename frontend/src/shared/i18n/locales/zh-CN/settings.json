@@ -1229,7 +1229,7 @@
           "alpha": "不透明度",
           "blur": "基底模糊",
           "sat": "饱和增益",
-          "mix": "Accent 染色",
+          "mix": "强调色染色",
           "ambient": "氛围光",
           "blurNote": "当前由系统提供模糊，此项仅在不支持原生玻璃的平台生效",
           "note": "切换气质会重置高级调节；「恢复默认」只重置滑杆、不改气质。所有调节实时生效并保存在本机。"
@@ -1771,7 +1771,7 @@
       },
       "apiBase": {
         "label": "网关 base URL",
-        "helper": "Anthropic Messages 兼容端点,默认 https://crs.chenge.ink/api"
+        "helper": "Anthropic Messages 兼容端点，默认 https://crs.chenge.ink/api"
       },
       "apiKey": {
         "label": "LLM API Key",
@@ -2081,7 +2081,7 @@
         },
         "levels": {
           "label": "告警级别",
-          "helper": "逗号分隔: critical, error, warning, info",
+          "helper": "用逗号分隔：critical, error, warning, info",
           "invalid": "只能填 critical、error、warning、info，用逗号分隔"
         }
       },
@@ -2720,7 +2720,7 @@
       "statusLabel": "更新状态",
       "channel": "从 GitHub Releases 获取新版本",
       "autoDownload": "自动下载更新",
-      "autoDownloadHint": "检测到新版本后自动在后台下载,就绪后提示重启安装。",
+      "autoDownloadHint": "检测到新版本后自动在后台下载，就绪后提示重启安装。",
       "unsignedNotice": "这个版本可以检查更新，但不能在应用内安装。有新版本时，请到下载页手动下载并覆盖安装。",
       "openDownloadCta": "前往下载页"
     },

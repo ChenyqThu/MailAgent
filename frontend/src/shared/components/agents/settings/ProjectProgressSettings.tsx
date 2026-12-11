@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { CustomAgentTrigger, ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { INBOX_LABEL } from '@shared/lib/mailboxSemantics'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
@@ -187,7 +187,7 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
       setSaveDone(true)
       window.setTimeout(() => setSaveDone(false), 1600)
     } catch (e: unknown) {
-      setErr(errorMessage(e))
+      setErr(t('agentSettings.saveFailed', { reason: describeError(e, t).message }))
       setSaveFailed(true)
     }
   }

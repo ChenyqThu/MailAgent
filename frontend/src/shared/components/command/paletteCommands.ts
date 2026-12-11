@@ -209,7 +209,7 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
       {
         id: 'compose',
         label: t('palette.commands.compose'),
-        keywords: ['compose new mail email write', '写新邮件'],
+        keywords: ['compose new mail email write', '写新邮件 新建邮件'],
         icon: PenSquare,
         shortcut: 'composeNew',
         run: () => openNewCompose()

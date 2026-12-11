@@ -995,6 +995,7 @@
     "notFound": "No configuration found for this member.",
     "loading": "Loading configuration…",
     "saveDone": "Saved",
+    "saveFailed": "Not saved — your changes are still here. {reason}",
     "unsaved": "Unsaved",
     "takesEffectOnSave": "Takes effect after you save",
     "draftRestored": "Restored your unsaved changes.",

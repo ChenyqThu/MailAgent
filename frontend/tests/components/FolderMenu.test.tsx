@@ -199,7 +199,7 @@ describe('文件夹选择器 — 下拉两段', () => {
     renderHeader()
     await waitFor(() => expect(mockGetWhitelist).toHaveBeenCalled())
     const menu = await openFolderMenu()
-    expect(within(menu).queryByText('Folders')).toBeNull()
+    expect(within(menu).queryByText('文件夹')).toBeNull()
   })
 
   test('whitelist 非空 → FOLDERS 段渲染文件夹名 + 计数', async () => {
@@ -212,6 +212,7 @@ describe('文件夹选择器 — 下拉两段', () => {
     await waitFor(() => expect(mockDiscover).toHaveBeenCalled())
     const menu = await openFolderMenu()
     expect(await within(menu).findByText('Jira')).toBeTruthy()
+    expect(within(menu).getByText('文件夹')).toBeTruthy()
     await waitFor(() => expect(countOf(menu, 'Jira')).toBe('3,458'))
   })
 

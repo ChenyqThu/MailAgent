@@ -995,6 +995,7 @@
     "notFound": "没有找到这位成员的配置。",
     "loading": "配置加载中…",
     "saveDone": "已保存",
+    "saveFailed": "没保存上，你的修改还在。{reason}",
     "unsaved": "未保存",
     "takesEffectOnSave": "保存后生效",
     "draftRestored": "已恢复上次没保存的修改。",

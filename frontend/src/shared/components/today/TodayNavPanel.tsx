@@ -14,6 +14,7 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import {
@@ -26,6 +27,7 @@ import { useTodaySections } from './useTodaySections'
 
 export function TodayNavPanel(): React.ReactElement {
   const { t } = useTranslation()
+  const sechdrClass = useCjkMonoSwap('nav-panel-sechdr text-micro font-mono uppercase', 'nav-panel-sechdr text-aux')
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const section = useTodaySection((s) => s.section)
@@ -84,7 +86,7 @@ export function TodayNavPanel(): React.ReactElement {
     >
       {TODAY_SECTION_GROUPS.map((group) => (
         <div key={group.labelKey}>
-          <h2 className="nav-panel-sechdr text-micro font-mono uppercase">{t(group.labelKey)}</h2>
+          <h2 className={sechdrClass}>{t(group.labelKey)}</h2>
           {group.sections.map(renderRow)}
         </div>
       ))}

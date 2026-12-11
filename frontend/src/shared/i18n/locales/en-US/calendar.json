@@ -438,7 +438,8 @@
       "agentHint": "Agent schedules",
       "emptyMail": "No mailbox calendars synced yet",
       "emptyMatter": "No matter dates this month",
-      "emptyAgent": "No agent schedules this month"
+      "emptyAgent": "No agent schedules this month",
+      "loadFailed": "Couldn't load. Use Retry on the right."
     }
   }
 }

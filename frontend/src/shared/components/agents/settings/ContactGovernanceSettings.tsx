@@ -25,7 +25,7 @@ import {
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { cn } from '@shared/lib/cn'
 import { CONTACT_TOOL_FACE_GROUPS, type ContactToolGroup } from '@shared/lib/contactToolFace'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { AgentIdentityHeader } from '../AgentAvatar'
@@ -178,7 +178,7 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
       setSaveDone(true)
       window.setTimeout(() => setSaveDone(false), 1600)
     } catch (e: unknown) {
-      setErr(errorMessage(e))
+      setErr(t('agentSettings.saveFailed', { reason: describeError(e, t).message }))
       setSaveFailed(true)
     }
   }
