@@ -32,6 +32,7 @@ import type {
   RecurringInviteItem,
   RecurringReplayOpts,
   SecretSlot,
+  SecretClearResult,
   SecretsStatus,
   ServiceRestartResult,
   ServiceStatus,
@@ -156,7 +157,7 @@ export interface IpcInvokeContract {
     args: [req: { secret: SecretSlot; value: string }]
     result: SecretsStatus
   }
-  'settings:secrets:clear': { args: [slot: SecretSlot]; result: SecretsStatus }
+  'settings:secrets:clear': { args: [slot: SecretSlot]; result: SecretClearResult }
   'settings:get': { args: []; result: PersistentSettings }
   'settings:set': { args: [partial: Partial<PersistentSettings>]; result: PersistentSettings }
   'settings:pickFolder': { args: [title?: string]; result: string | null }

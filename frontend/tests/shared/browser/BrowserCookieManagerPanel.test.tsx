@@ -160,4 +160,18 @@ describe('BrowserCookieManagerPanel', () => {
     // Switches back to stored tab after import
     await screen.findByText('notion.so')
   })
+
+  test.each([
+    ['stored', mockManagedCookieDomains, '已保存的登录态没加载出来', 'notion.so'],
+    ['import', mockChromeCookieDomains, '没能读取 Chrome 里的登录态', 'github.com']
+  ] as const)('%s 列表读取失败：说明原因，可以重试，原始报错不进正文', async (tab, load, title, row) => {
+    load.mockRejectedValueOnce(new Error('sqlite3.OperationalError: locked'))
+    render(<BrowserCookieManagerPanel initialTab={tab} />)
+    expect(await screen.findByText(title)).toBeTruthy()
+    expect(document.body.textContent).not.toContain('sqlite3')
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText(row)).toBeTruthy()
+    expect(screen.queryByText(title)).toBeNull()
+  })
 })

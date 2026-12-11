@@ -657,8 +657,10 @@
     },
     "selftest": "Check configuration",
     "selftestPending": "Checking…",
-    "selftestOk": "Gateway healthy",
-    "selftestFail": "Gateway unreachable",
+    "selftestOk": "Configuration complete",
+    "selftestFail": "Configuration incomplete",
+    "selftestRequestFailed": "Couldn't check the configuration",
+    "selftestMissing": "Not filled in: {name}",
     "selftestModel": "Primary model",
     "selftestApiBase": "API Base",
     "selftestFallback": "Fallback"

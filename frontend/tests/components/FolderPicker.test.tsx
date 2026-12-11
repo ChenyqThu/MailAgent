@@ -64,11 +64,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 // ── toast mock (避免真 toast store 副作用) ──────────────────────────────────
 const toastSuccess = vi.fn()
-const toastError = vi.fn()
 vi.mock('@shared/state/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/state/toast')>()),
-  toastSuccess: (...a: unknown[]) => toastSuccess(...a),
-  toastError: (...a: unknown[]) => toastError(...a)
+  toastSuccess: (...a: unknown[]) => toastSuccess(...a)
 }))
 
 import { useEnvStore } from '@shared/state/env'
@@ -182,7 +180,6 @@ beforeEach(() => {
   mockGetPrefs.mockResolvedValue({ prefs: [] })
   mockSetPref.mockReset()
   toastSuccess.mockReset()
-  toastError.mockReset()
   useRestartStore.setState({ required: false, changedKeys: [] })
   useFolderDraftStore.setState({ draft: null })
   __resetToastStore()
@@ -933,6 +930,23 @@ describe('FolderPicker — per-folder 配置 (v62)', () => {
     renderPicker()
     await screen.findByText('已同步文件夹')
     fireEvent.click(screen.getByRole('switch', { name: 'DMS固件发布 通知' }))
-    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const [toast] = useToastStore.getState().items
+    expect(toast.title).toBe('保存文件夹配置失败')
+    expect(toast.detail).not.toContain('boom')
+    expect(toast.action?.label).toBe('复制详情')
+  })
+
+  test('文件夹拉取失败：说明原因，原始报错不进正文，可以重新加载', async () => {
+    mockDiscover.mockRejectedValueOnce(
+      Object.assign(new Error('folder discover failed: EOF'), { code: 'E_UPSTREAM' })
+    )
+    renderPicker()
+    expect(await screen.findByText('拉取文件夹失败')).toBeTruthy()
+    expect(screen.getByText(i18n.t('errors.upstream'))).toBeTruthy()
+    expect(screen.queryByText(/EOF/)).toBeNull()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText('已同步文件夹')).toBeTruthy()
   })
 })

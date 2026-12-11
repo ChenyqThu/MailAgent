@@ -7,9 +7,11 @@ import { Loader2, RefreshCw, Download, RotateCcw } from 'lucide-react'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { updaterStateLabelKey, useUpdaterStore } from '@shared/state/updater'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Switch } from '@shared/components/ui/switch'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
@@ -111,15 +113,16 @@ export function UpdatesTab(): React.ReactElement {
       await api.updater.quitAndInstall()
     })
 
-  // 这些状态串含 ICU 占位符: error={message} / available+readyToInstall={version}
-  // / downloading={percent}。必须把对应值传进 t(), 否则 ICU 原样渲染 "{message}" 字面量
-  // (此前 bug: 检查失败时显示 "更新检查失败:{message}" 而非真实错误)。多传无害。
+  // 这些状态串含 ICU 占位符: available+readyToInstall={version} / downloading={percent}。
+  // 必须把对应值传进 t(), 否则 ICU 原样渲染占位符字面量。多传无害。
   const stateLabel = t(updaterStateLabelKey(status.state), {
     defaultValue: status.state,
-    message: status.message ?? '',
     version: status.latestVersion ?? '',
     percent: status.downloadPercent ?? 0
   })
+
+  const failure =
+    status.state === 'error' ? describeError({ message: status.message ?? '' }, t) : null
 
   return (
     <Section title={t('settings.update.heading')}>
@@ -187,6 +190,15 @@ export function UpdatesTab(): React.ReactElement {
           ) : null}
         </div>
       </Row>
+      {failure ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 px-4 py-3 text-meta text-fail"
+        >
+          <span>{failure.message}</span>
+          {failure.details ? <CopyDetailsButton details={failure.details} /> : null}
+        </div>
+      ) : null}
       {status.state === 'downloading' && status.downloadPercent !== null ? (
         <Row label={t('settings.update.downloading', { percent: status.downloadPercent })}>
           <div className="w-[260px] h-2 rounded-full bg-ink-3 overflow-hidden">

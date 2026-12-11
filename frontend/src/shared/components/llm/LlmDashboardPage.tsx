@@ -5,7 +5,7 @@
 //   2. Status distribution (success / failed / gave_up / pending) — same
 //      mini-histogram pattern as AdminPage so the visual language is
 //      consistent
-//   3. Selftest button (no-token health probe via `mailagent llm selftest`)
+//   3. Selftest button (checks the config is filled in, sends nothing to the gateway, via `mailagent llm selftest`)
 //   4. issue #59 —「知识库入库」区 (KosIngestSection; producer 面未启用整区不渲染)
 //
 // We deliberately do NOT pull recharts / d3 — a hand-rolled SVG donut +
@@ -13,6 +13,7 @@
 // numeric tone. Karpathy simplicity wins.
 
 import { useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -30,8 +31,10 @@ import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { revealSection } from '@shared/components/admin/revealSection'
 import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
+import { ENV_KEY_LABELS } from '@shared/components/settings/envKeyLabels'
 import { UsageDashboardSection } from '@shared/components/settings/providers/UsageDashboardSection'
 
 import { KosIngestSection } from './KosIngestSection'
@@ -52,6 +55,12 @@ function fmtTokens(n: number): string {
 function fmtMs(ms: number): string {
   if (ms < 1000) return `${ms.toFixed(0)}ms`
   return `${(ms / 1000).toFixed(2)}s`
+}
+
+/** 后端给的是「LLM_API_KEY is empty」这类句子；认得的键换成设置项名称，认不得的原样保留。 */
+function missingConfigText(reason: string, t: TFunction): string {
+  const label = ENV_KEY_LABELS[/^(\w+) is empty$/.exec(reason)?.[1] ?? '']
+  return label ? t('llm.selftestMissing', { name: t(label) }) : reason
 }
 
 // SVG donut for status distribution. Sized to fit a 240px card; passing
@@ -242,7 +251,7 @@ export function LlmDashboardPage(): React.ReactElement {
   const [days, setDays] = useState<number>(7)
   const [selftestPending, setSelftestPending] = useState(false)
   // issue #67 item 2 — the probe's diagnosis used to live only in a toast body that read an
-  // undefined field, so a failing gateway showed a bare "unreachable". Keep the last result
+  // undefined field, so an incomplete config showed no reason. Keep the last result
   // on screen: `reasons` is the only thing that tells the user WHICH config is missing.
   const [selftest, setSelftest] = useState<LlmSelfTestData | null>(null)
 
@@ -268,14 +277,16 @@ export function LlmDashboardPage(): React.ReactElement {
       if (data.healthy) {
         toastSuccess(t('llm.selftestOk'), data.primary_model || data.api_base || undefined)
       } else {
-        toastError(t('llm.selftestFail'), reasons.join(' · ') || undefined)
+        toastError(
+          t('llm.selftestFail'),
+          reasons.map((reason) => missingConfigText(reason, t)).join(' · ') || undefined
+        )
       }
       void qc.invalidateQueries({ queryKey: qk.llm.stats() })
     },
-    onError: (err: unknown) => {
-      const e = err as Error & { code?: string }
+    onError: (error: unknown) => {
       setSelftest(null)
-      toastError(t('llm.selftestFail'), e.message)
+      toastFailure({ title: t('llm.selftestRequestFailed'), error, t })
     },
     onSettled: () => setSelftestPending(false)
   })
@@ -345,9 +356,7 @@ export function LlmDashboardPage(): React.ReactElement {
           {!selftest.healthy && (selftest.reasons?.length ?? 0) > 0 && (
             <ul className="text-meta text-ink-fg-1 space-y-0.5">
               {selftest.reasons.map((r) => (
-                <li key={r} className="font-mono">
-                  {r}
-                </li>
+                <li key={r}>{missingConfigText(r, t)}</li>
               ))}
             </ul>
           )}

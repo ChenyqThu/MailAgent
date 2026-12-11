@@ -55,6 +55,7 @@ import type {
 import { CONTACT_SUGGESTION_BULK_SKIP_MERGE } from '@shared/api/types/contact'
 import { Drawer } from '@shared/components/ui/drawer'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
@@ -62,10 +63,10 @@ import { useContactNavigation } from '@shared/components/contacts/navigation'
 // contacts 侧另抄一份 —— 抄一份就等于两处 id 可以各自漂。
 import { CONTACT_GOVERNANCE_AGENT_ID } from '@shared/components/agents/shared'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
-import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastInfo, toastSuccess } from '@shared/state/toast'
 
 import { ContactSuggestionCard } from './ContactSuggestionCard'
 import { ContactPip, SecHead } from './parts'
@@ -251,9 +252,12 @@ function ProfileBatchSection({
         title={t('contacts.agent.runs.profileTitle')}
       />
       {summary.isError ? (
-        <p className="text-aux leading-[1.6] text-warn">
-          {t('contacts.agent.runs.profileLoadFailed')}
-        </p>
+        <QueryErrorState
+          title={t('contacts.agent.runs.profileLoadFailed')}
+          error={summary.error}
+          retrying={summary.isFetching}
+          onRetry={() => void summary.refetch()}
+        />
       ) : data === undefined ? (
         <p className="text-aux leading-[1.6] text-ink-fg-3">{t('contacts.agent.runs.loading')}</p>
       ) : (
@@ -368,9 +372,12 @@ function RunsTab({
           count={history.isSuccess ? runs.length : undefined}
         />
         {history.isError ? (
-          <p className="text-aux leading-[1.6] text-warn">
-            {t('contacts.agent.runs.historyLoadFailed')}
-          </p>
+          <QueryErrorState
+            title={t('contacts.agent.runs.historyLoadFailed')}
+            error={history.error}
+            retrying={history.isFetching}
+            onRetry={() => void history.refetch()}
+          />
         ) : history.isPending ? (
           <p className="text-aux leading-[1.6] text-ink-fg-3">
             {t('contacts.agent.runs.loading')}
@@ -549,6 +556,10 @@ export function ContactAgentDrawer({
 
   const personById = new Map((directory.data?.items ?? []).map((row) => [row.id, row]))
 
+  const saveFailed = (error: unknown): void => {
+    toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+  }
+
   const adopt = useMutation({
     mutationFn: (suggestion: ContactGovernanceSuggestion) => api.adoptSuggestion(suggestion.id),
     onSuccess: async (result, suggestion) => {
@@ -565,7 +576,7 @@ export function ContactAgentDrawer({
     // blocked 那条查询里读回来，在「被拦下的建议」小节显示原因。不当异常吞掉。
     onError: async (error) => {
       await invalidate()
-      toastError(t('contacts.toast.suggestionBlocked'), errorMessage(error))
+      toastFailure({ title: t('contacts.toast.suggestionBlocked'), error, t, detail: null })
     }
   })
 
@@ -575,7 +586,7 @@ export function ContactAgentDrawer({
       await invalidate()
       toastSuccess(t('contacts.toast.suggestionIgnored'))
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: saveFailed
   })
 
   // 整批口：范围是服务端全量 pending（不传 id），逐条口保留。汇总里的 blocked / skipped
@@ -604,7 +615,7 @@ export function ContactAgentDrawer({
         notes.length > 0 ? notes.join(' · ') : undefined
       )
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: saveFailed
   })
 
   const run = useMutation({
@@ -615,11 +626,12 @@ export function ContactAgentDrawer({
       if (result.coalesced) toastInfo(t('contacts.toast.scanCoalesced'))
       else toastSuccess(t('contacts.toast.scanQueued'))
     },
-    onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+    onError: saveFailed
   })
 
   const pendingItems = pending.data?.items ?? []
   const blockedItems = blocked.data?.items ?? []
+  const loadError = pending.error ?? blocked.error
   const queueEmpty =
     !pending.isPending &&
     !blocked.isPending &&
@@ -693,10 +705,16 @@ export function ContactAgentDrawer({
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-3">
         {tab === 'queue' ? (
           <>
-            {pending.isError || blocked.isError ? (
-              <p className="mb-2 text-aux leading-[1.6] text-warn">
-                {t('contacts.agent.loadFailed')}
-              </p>
+            {loadError ? (
+              <QueryErrorState
+                title={t('contacts.agent.loadFailed')}
+                error={loadError}
+                retrying={pending.isFetching || blocked.isFetching}
+                onRetry={() => {
+                  if (pending.isError) void pending.refetch()
+                  if (blocked.isError) void blocked.refetch()
+                }}
+              />
             ) : null}
             {/* 扫描本身失败 ≠ 队列读取失败：前者是「这一轮压根没跑出来」，空队列是假象。
                 同一件事在「运行」tab 有整行的详版，这里只留一句短警示，口径一致。 */}
@@ -707,7 +725,7 @@ export function ContactAgentDrawer({
                 })}
               </p>
             ) : null}
-            {queueEmpty ? (
+            {queueEmpty && !loadError ? (
               <EmptyState
                 icon={<CircleCheckBig size={20} strokeWidth={1.5} />}
                 title={t('contacts.agent.empty.title')}

@@ -20,10 +20,6 @@ import { join } from 'path'
 import { typedIpcHandle } from '../ipc/typedHandle'
 
 import {
-  clearCliApiKey,
-  clearCustomApiKey,
-  clearLlmApiKey,
-  clearLlmTranslateApiKey,
   getCustomApiKey,
   getSecretsStatus,
   setCliApiKey,
@@ -41,6 +37,7 @@ import { isSafeUserPath } from '../lib/path-guard'
 import { resolveEnvPath } from '../lib/env-path'
 import type { LlmSelfTestData, PersistentSettings as SharedPersistentSettings } from '@shared/api/types'
 import { daemonRead } from '../daemon_api'
+import { handleSecretClear } from '../secret_clear'
 import { registerSystemPermissionsHandlers } from './system_permissions'
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'settings.json')
@@ -393,28 +390,7 @@ export function registerSettingsHandlers(): void {
     }
   )
 
-  typedIpcHandle(
-    'settings:secrets:clear',
-    async (_evt, slot: SecretWriteRequest['secret']): Promise<SecretsStatus> => {
-      switch (slot) {
-        case 'cliApiKey':
-          await clearCliApiKey()
-          break
-        case 'llmApiKey':
-          await clearLlmApiKey()
-          break
-        case 'llmTranslateApiKey':
-          await clearLlmTranslateApiKey()
-          break
-        case 'customApiKey':
-          await clearCustomApiKey()
-          break
-        default:
-          throw new Error(`settings:secrets:clear: unknown slot "${String(slot)}"`)
-      }
-      return getSecretsStatus()
-    }
-  )
+  typedIpcHandle('settings:secrets:clear', (evt, slot) => handleSecretClear(evt.sender, slot))
 
   // ---- persistent settings -----------------------------------------------
   typedIpcHandle('settings:get', async (): Promise<PersistentSettings> => readSettings())

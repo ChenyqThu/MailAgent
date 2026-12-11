@@ -131,13 +131,23 @@ describe('mergeEnv — write semantics', () => {
 
   test('value === null comments out the active line (key still discoverable)', () => {
     const parsed = parseEnv(FIXTURES.mixed)
-    const next = mergeEnv(parsed, { NOTION_TOKEN: null })
+    const next = mergeEnv(parsed, { EMAIL_DATABASE_ID: null })
     const out = serializeEnv(next)
-    expect(out).toContain('# NOTION_TOKEN=ntn_abc')
-    expect(out).not.toMatch(/^NOTION_TOKEN=/m)
-    // index no longer holds NOTION_TOKEN; commentedIndex does.
-    expect(next.index.has('NOTION_TOKEN')).toBe(false)
-    expect(next.commentedIndex.has('NOTION_TOKEN')).toBe(true)
+    expect(out).toContain('# EMAIL_DATABASE_ID=db_xyz')
+    expect(out).not.toMatch(/^EMAIL_DATABASE_ID=/m)
+    // index no longer holds the key; commentedIndex does.
+    expect(next.index.has('EMAIL_DATABASE_ID')).toBe(false)
+    expect(next.commentedIndex.has('EMAIL_DATABASE_ID')).toBe(true)
+  })
+
+  test('value === null erases a secret on every line; setting it again reuses the line', () => {
+    const text = 'NOTION_TOKEN=ntn_old\nLOG_LEVEL=INFO\n  NOTION_TOKEN="ntn_new" # ntn_hint\n'
+    const next = mergeEnv(parseEnv(text), { NOTION_TOKEN: null })
+    const out = serializeEnv(next)
+    expect(out).toBe('# NOTION_TOKEN=\nLOG_LEVEL=INFO\n# NOTION_TOKEN=\n')
+    expect(serializeEnv(mergeEnv(next, { NOTION_TOKEN: 'ntn_again' }))).toBe(
+      '# NOTION_TOKEN=\nLOG_LEVEL=INFO\nNOTION_TOKEN=ntn_again\n'
+    )
   })
 
   test('un-comment + set: brings a commented kv back active', () => {

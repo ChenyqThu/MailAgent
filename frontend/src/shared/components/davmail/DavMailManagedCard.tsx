@@ -36,7 +36,7 @@ import {
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { canInvokeElectronIpc, invokeIpc, onIpcEvent } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { useEnvStore } from '@shared/state/env'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
@@ -45,7 +45,7 @@ import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { DavMailAuthFlow } from './DavMailAuthFlow'
-import { authExpiryLabel } from './reauthUi'
+import { authExpiryLabel, ManagedAuthError } from './reauthUi'
 
 interface OidcOverrides {
   clientId: string
@@ -267,7 +267,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     } catch (err) {
       setDeployError({
         message: t('settings.accounts.davmail.managed.deployFail'),
-        detail: errorMessage(err)
+        detail: describeError(err, t).details
       })
       toastError(t('settings.accounts.davmail.managed.deployFail'))
     } finally {
@@ -299,7 +299,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       }
       void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
     } catch (err) {
-      toastError(t('settings.accounts.davmail.managed.actionFail'), errorMessage(err))
+      toastFailure({ title: t('settings.accounts.davmail.managed.actionFail'), error: err, t })
     } finally {
       setBusyAction(null)
     }
@@ -316,9 +316,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
     const res = await invokeIpc(DAVMAIL_MANAGED_IPC.authStart, {
       userEmail: userEmail.trim() || undefined
     })
-    if (!res.ok) {
-      throw Object.assign(new Error(res.message), { code: res.code })
-    }
+    if (!res.ok) throw new ManagedAuthError(res)
     return res.data
   }
 

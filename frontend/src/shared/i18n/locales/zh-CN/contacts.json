@@ -358,7 +358,7 @@
         "confirmIgnoreCta": "忽略 {count} 条"
       },
       "queueTruncated": "已显示 {shown} / 共 {total} 条 · 整批处置对全部待审生效",
-      "loadFailed": "待审建议读取失败 · 这里显示的可能不是全部",
+      "loadFailed": "待审建议没有全部加载出来",
       "scanFailed": "上次治理扫描失败。队列里没有新建议，不代表没发现问题。原因：{error}",
       "runNow": "现在跑一次治理扫描",
       "running": "扫描中…",

@@ -358,7 +358,7 @@
         "confirmIgnoreCta": "Dismiss {count}"
       },
       "queueTruncated": "Showing {shown} of {total} · bulk actions apply to every pending suggestion",
-      "loadFailed": "Could not load the review queue · what you see may be incomplete",
+      "loadFailed": "Couldn't load all suggestions to review",
       "scanFailed": "The last governance scan failed. An empty queue does not mean nothing was found. Reason: {error}",
       "runNow": "Run a governance scan now",
       "running": "Scanning…",

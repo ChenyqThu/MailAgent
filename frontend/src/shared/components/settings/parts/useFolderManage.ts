@@ -13,12 +13,11 @@ import {
   type FolderPrefValue
 } from '@shared/hooks/useFolderPrefs'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { errorMessage as toErrorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import type { useEmailFilter } from '@shared/state/email-filter'
 import { useRestartStore } from '@shared/state/restart'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import type { IconPickerAnchor } from './FolderPrefRows'
 import type { EditState, ManageHandlers } from './FolderTreeRows'
@@ -131,12 +130,15 @@ export function useFolderManage({
       // sidebar 同步)。re-seed effect 据新 whitelist 重置选中/展开态。
       void qc.invalidateQueries({ queryKey: qk.folder.all() })
     } catch (e) {
-      toastError(
-        edit.mode === 'create'
-          ? t('settings.folder.picker.manage.createFail', { defaultValue: '新建文件夹失败' })
-          : t('settings.folder.picker.manage.renameFail', { defaultValue: '重命名失败' }),
-        toErrorMessage(e)
-      )
+      toastFailure({
+        title: t(
+          edit.mode === 'create'
+            ? 'settings.folder.picker.manage.createFail'
+            : 'settings.folder.picker.manage.renameFail'
+        ),
+        error: e,
+        t
+      })
     } finally {
       setEditBusy(false)
     }
@@ -234,10 +236,7 @@ export function useFolderManage({
       try {
         await mailApi.folder.setPref(imapName, patch)
       } catch (e) {
-        toastError(
-          t('settings.folder.picker.pref.saveFail', { defaultValue: '保存文件夹配置失败' }),
-          toErrorMessage(e)
-        )
+        toastFailure({ title: t('settings.folder.picker.pref.saveFail'), error: e, t })
       } finally {
         setPrefBusy(null)
         void qc.invalidateQueries({ queryKey: qk.folder.prefs() })

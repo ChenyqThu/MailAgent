@@ -20,6 +20,8 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 
+import type { WebContents } from 'electron'
+
 import { DEFAULT_API_PORT } from '@shared/lib/ports'
 
 import { typedIpcHandle } from '../ipc/typedHandle'
@@ -225,12 +227,18 @@ function writeFromSettings(patch: Record<string, string | null>): EnvSetResult {
   return res
 }
 
-export function registerEnvHandlers(): void {
+export function registerEnvHandlers(
+  onWritten: (
+    sender: WebContents,
+    patch: Record<string, string | null>,
+    result: EnvSetResult
+  ) => void
+): void {
   typedIpcHandle('env:get', async (): Promise<EnvSnapshot> => readSnapshot())
 
   typedIpcHandle(
     'env:set',
-    async (_event, patch: Record<string, string | null>): Promise<EnvSetResult> => {
+    async (event, patch: Record<string, string | null>): Promise<EnvSetResult> => {
       if (patch === null || typeof patch !== 'object') {
         return {
           ok: false,
@@ -238,7 +246,9 @@ export function registerEnvHandlers(): void {
           error: { code: 'E_INVALID_KEY', message: 'env:set patch must be an object' }
         }
       }
-      return writeFromSettings(patch)
+      const result = writeFromSettings(patch)
+      onWritten(event.sender, patch, result)
+      return result
     }
   )
 }

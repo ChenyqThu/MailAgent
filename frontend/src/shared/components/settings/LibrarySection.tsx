@@ -17,6 +17,7 @@ import { Download, ExternalLink, RotateCcw } from 'lucide-react'
 import type { LibraryEmbedProbeResponse, LibraryEmbedStatus } from '@shared/api/library'
 import { EMBED_MODEL_APPROX_BYTES } from '@shared/libraryConstants'
 import type { LibraryMount } from '@shared/api/types/library'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useLibraryApi } from '@shared/components/library/hooks'
@@ -29,6 +30,7 @@ import {
 import { Pill } from '@shared/components/library/parts'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
+import { describeError } from '@shared/lib/describeError'
 import { toastSuccess } from '@shared/state/toast'
 
 import { Row } from './parts/Row'
@@ -299,6 +301,7 @@ function SemanticSection(): ReactElement {
 
   const data = status.data
   const job = data?.job ?? null
+  const jobError = job?.error ? describeError({ message: job.error }, t) : null
   const running = job?.running === true
   const resumedDownload = !running && job?.cancelled === true && job.done > 0
   const providerKind = data?.provider?.kind ?? 'builtin_onnx'
@@ -476,9 +479,12 @@ function SemanticSection(): ReactElement {
         </>
       ) : null}
 
-      {job !== null && job.error !== null ? (
-        <Row label={t('library.settings.semanticTitle')}>
-          <span className="max-w-[280px] break-all text-meta text-fail">{job.error}</span>
+      {jobError !== null ? (
+        <Row
+          label={t('library.settings.semanticTitle')}
+          helper={<span className="text-fail">{jobError.message}</span>}
+        >
+          <CopyDetailsButton details={jobError.details} />
         </Row>
       ) : null}
     </Section>

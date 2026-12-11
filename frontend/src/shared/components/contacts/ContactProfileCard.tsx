@@ -45,11 +45,10 @@ import {
 } from '@shared/components/ui/tooltip'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useActiveEmail } from '@shared/state/active-email'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { ContactPip, OutOfFrameBadge, SecHead } from './parts'
 import { parseEvidenceRefs, stripEvidenceRefs } from './evidenceRefs'
@@ -379,6 +378,10 @@ export function ContactProfileCard({
     void navigate({ to: '/' })
   }
 
+  const saveFailed = (error: unknown): void => {
+    toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+  }
+
   // 🔴 剥在写路径的入口，不是在调用点：老数据的建议值带 `[id: 54216]` 尾巴，写进身份字段
   // 就把脏标记落库了（后端同批也在修采纳侧，两边幂等不冲突）。toast 同样报剥后值，
   // 免得界面显示干净、回执却是脏的。
@@ -391,7 +394,7 @@ export function ContactProfileCard({
           toastSuccess(
             t('contacts.toast.adopted', { field: t(SUGGESTION_LABEL_KEY[field]), value })
           ),
-        onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+        onError: saveFailed
       }
     )
   }
@@ -400,7 +403,7 @@ export function ContactProfileCard({
     ignore.mutate(field, {
       onSuccess: () =>
         toastSuccess(t('contacts.toast.ignored', { field: t(SUGGESTION_LABEL_KEY[field]) })),
-      onError: (error) => toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+      onError: saveFailed
     })
   }
 
@@ -420,7 +423,7 @@ export function ContactProfileCard({
       }
       toastSuccess(t('contacts.toast.adoptedAll', { n: done }))
     } catch (error) {
-      toastError(t('contacts.toast.saveFailed'), errorMessage(error))
+      saveFailed(error)
     } finally {
       setAdoptingAll(false)
     }

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const daemonRead = vi.hoisted(() => vi.fn())
 vi.mock('../../src/electron/main/daemon_api', () => ({ daemonRead }))
+const finishSecretClears = vi.hoisted(() => vi.fn<() => Promise<void>>())
+vi.mock('../../src/electron/main/secret_clear', () => ({ finishSecretClears }))
 
 const windows: Array<{ isDestroyed(): boolean; close: ReturnType<typeof vi.fn> }> = []
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => windows } }))
@@ -27,6 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   windows.length = 0
   daemonRead.mockReset()
+  finishSecretClears.mockReset().mockResolvedValue()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => vi.useRealTimers())
@@ -80,6 +83,17 @@ describe('finishPendingWorkBeforeQuit', () => {
     expect(daemonRead).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(300)
     expect(daemonRead).toHaveBeenCalledTimes(1)
+    expect(done()).toBe(true)
+  })
+  test('关窗之后等密钥清除做完，才往下走；没有窗口时也等', async () => {
+    let release = (): void => {}
+    finishSecretClears.mockReturnValue(new Promise((resolve) => (release = resolve)))
+    daemonRead.mockResolvedValue({ items: [] })
+    const done = track(finishPendingWorkBeforeQuit())
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(daemonRead).not.toHaveBeenCalled()
+    release()
+    await vi.advanceTimersByTimeAsync(0)
     expect(done()).toBe(true)
   })
 })

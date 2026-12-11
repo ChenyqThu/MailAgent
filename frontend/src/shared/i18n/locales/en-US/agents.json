@@ -1245,6 +1245,8 @@
       "importTab": "Import from Chrome",
       "searchStoredPlaceholder": "Filter saved domains…",
       "searchImportPlaceholder": "Filter Chrome domains…",
+      "storedLoadFailed": "Couldn't load saved logins",
+      "chromeLoadFailed": "Couldn't read logins from Chrome",
       "emptyStored": "No saved site cookies yet",
       "goImport": "Import from Chrome",
       "cookieCount": "{count} cookies",

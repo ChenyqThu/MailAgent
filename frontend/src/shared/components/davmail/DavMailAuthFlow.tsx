@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { DavMailReauthResult, DavMailReauthStart } from '@shared/api/types'
 import { openExternal } from '@shared/components/connectors/consoleShared'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import {
   DialogContent,
@@ -19,9 +20,14 @@ import {
 } from '@shared/components/ui/dialog'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { cn } from '@shared/lib/cn'
-import { readableIpcError } from '@shared/lib/ipcErrors'
+import { redactSecrets } from '@shared/lib/redactSecrets'
 
-import { formatRemaining, looksLikeCallback } from './reauthUi'
+import {
+  describeAuthError,
+  formatRemaining,
+  looksLikeCallback,
+  type AuthFailure
+} from './reauthUi'
 
 /** 授权码过期 —— 换个码也得重新走一遍登录，等同于要重新获取链接。 */
 const CODE_EXPIRED = 'AADSTS70008'
@@ -55,11 +61,11 @@ export function DavMailAuthFlow({
 
   const [session, setSession] = React.useState<ReauthSession | null>(null)
   const [starting, setStarting] = React.useState(false)
-  const [startError, setStartError] = React.useState<string | null>(null)
+  const [startError, setStartError] = React.useState<AuthFailure | null>(null)
   const [callback, setCallback] = React.useState('')
   const [submitting, setSubmitting] = React.useState(false)
   const [result, setResult] = React.useState<DavMailReauthResult | null>(null)
-  const [requestError, setRequestError] = React.useState<string | null>(null)
+  const [requestError, setRequestError] = React.useState<AuthFailure | null>(null)
   const [copied, setCopied] = React.useState(false)
   const [now, setNow] = React.useState(0)
 
@@ -101,7 +107,7 @@ export function DavMailAuthFlow({
       setNow(Date.now())
       openExternal(s.authorize_url)
     } catch (e) {
-      setStartError(readableIpcError(e))
+      setStartError(describeAuthError(e, t))
     } finally {
       setStarting(false)
     }
@@ -118,7 +124,7 @@ export function DavMailAuthFlow({
         onSuccess?.(r)
       }
     } catch (e) {
-      setRequestError(readableIpcError(e))
+      setRequestError(describeAuthError(e, t))
     } finally {
       setSubmitting(false)
     }
@@ -194,7 +200,10 @@ export function DavMailAuthFlow({
       )}
 
       {startError ? (
-        <ErrorBanner text={t('davmailReauth.dialog.startFailed', { error: startError })} />
+        <ErrorBanner
+          text={t('davmailReauth.dialog.startFailed', { error: startError.text })}
+          details={startError.details}
+        />
       ) : null}
 
       <div className="rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2 p-3">
@@ -238,9 +247,17 @@ export function DavMailAuthFlow({
         ) : null}
       </div>
 
-      {result && !result.ok ? <ErrorBanner text={result.message} /> : null}
+      {result && !result.ok ? (
+        <ErrorBanner
+          text={result.message}
+          details={result.detail && redactSecrets(`${result.code}\n${result.detail}`)}
+        />
+      ) : null}
       {requestError ? (
-        <ErrorBanner text={t('davmailReauth.dialog.requestFailed', { error: requestError })} />
+        <ErrorBanner
+          text={t('davmailReauth.dialog.requestFailed', { error: requestError.text })}
+          details={requestError.details}
+        />
       ) : null}
     </div>
   )
@@ -313,14 +330,15 @@ export function DavMailAuthFlow({
   )
 }
 
-function ErrorBanner({ text }: { text: string }): React.ReactElement {
+function ErrorBanner({ text, details }: { text: string; details?: string }): React.ReactElement {
   return (
     <div
       role="alert"
       className="flex items-start gap-1.5 rounded-[var(--r-card)] border border-fail/30 bg-fail/10 p-3 text-aux text-fail"
     >
       <AlertTriangle size={14} strokeWidth={2} className="mt-0.5 shrink-0" />
-      <span className="min-w-0 break-words">{text}</span>
+      <span className="min-w-0 flex-1 break-words">{text}</span>
+      {details ? <CopyDetailsButton details={details} /> : null}
     </div>
   )
 }

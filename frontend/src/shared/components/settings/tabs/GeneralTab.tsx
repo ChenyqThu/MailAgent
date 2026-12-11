@@ -27,8 +27,8 @@ import { useTranslation } from 'react-i18next'
 import { Download, Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { errorMessage } from '@shared/lib/ipcErrors'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess } from '@shared/state/toast'
 import {
   useAppearance,
   type AccentId,
@@ -576,10 +576,7 @@ export function GeneralTab(): React.ReactElement {
       }
       // saved=false 为用户取消保存对话框 — 静默, 不当错误。
     } catch (err) {
-      toastError(
-        t('settings.general.diagnostics.failed', { defaultValue: '导出诊断包失败' }),
-        errorMessage(err)
-      )
+      toastFailure({ title: t('settings.general.diagnostics.failed'), error: err, t })
     } finally {
       setExportingDiagnostics(false)
     }

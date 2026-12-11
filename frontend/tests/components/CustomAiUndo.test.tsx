@@ -107,7 +107,7 @@ describe('自动化策略', () => {
   test('读取失败 → 说没加载出来，不说还没有策略；能重新加载', async () => {
     chat.listPolicyRules.mockRejectedValueOnce(new Error('offline'))
     mount(<ExecPolicySection />)
-    await screen.findByText(/自动化策略没加载出来/)
+    await screen.findByText(/暂时无法确认有没有规则在生效/)
     fireEvent.click(screen.getByText('重新加载'))
     expect(await toggleState()).toBe('true')
   })

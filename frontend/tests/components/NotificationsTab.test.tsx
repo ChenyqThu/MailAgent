@@ -162,6 +162,21 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     await waitFor(() => expect(hoisted.openSysMock).toHaveBeenCalledOnce())
   })
 
+  test('测试横幅失败：原始报错只在「复制详情」里', async () => {
+    hoisted.reqPermMock.mockResolvedValueOnce({
+      ok: false,
+      authState: 'prompted',
+      detail: 'UNErrorDomain error 1'
+    } as never)
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: '申请权限并测试横幅' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const [toast] = useToastStore.getState().items
+    expect(toast.title).toBe('测试通知发送失败')
+    expect(toast.detail).not.toContain('UNErrorDomain')
+    expect(toast.action?.label).toBe('复制详情')
+  })
+
   test('changes per-scenario delivery to system_only and auto-requests unknown macOS permission', async () => {
     renderTab()
     const mailSelect = await screen.findByLabelText('邮件通知')

@@ -4,11 +4,11 @@
     "appearance": "Appearance",
     "toggleFailed": "Couldn't switch “{name}”. Restored the previous state.",
     "toolTiers": {
-      "setFailed": "Couldn't change the tier for {name}",
-      "restoreFailed": "Couldn't restore the previous tiers",
+      "setFailed": "Couldn't change the approval setting for {name}",
+      "restoreFailed": "Couldn't restore the previous approval settings",
       "restorePartial": "{count, plural, one {# tool wasn't} other {# tools weren't}} restored: {names}",
-      "restoreSkipped": "{count, plural, one {# tool was changed elsewhere and keeps its current tier} other {# tools were changed elsewhere and keep their current tiers}}",
-      "restoreSkippedAll": "These tiers were changed elsewhere, so nothing was restored"
+      "restoreSkipped": "{count, plural, one {# tool was changed elsewhere and keeps its current approval setting} other {# tools were changed elsewhere and keep their current approval settings}}",
+      "restoreSkippedAll": "These approval settings were changed elsewhere, so nothing was restored"
     },
     "skills": {
       "title": "Skills",
@@ -116,7 +116,7 @@
       "enabled": "Enable this connection",
       "enabledHelper": "When off, none of this service's tools are given to the AI; credentials and per-tool settings are kept.",
       "preprocess": "Allow email pre-processing to call it",
-      "preprocessHelper": "Lets the email pre-processing classifier call this service. That venue runs unattended: only tools whose tier is “Auto” are available (“Needs approval” behaves as unavailable there); write tools set to “Auto” are exposed to it too.",
+      "preprocessHelper": "Lets the email pre-processing classifier call this service. Pre-processing runs unattended: only tools whose approval setting is “Auto” are available (“Needs approval” behaves as unavailable there); write tools set to “Auto” are exposed to it too.",
       "scopes": "Scopes",
       "tokenExpires": "Token valid until {time}",
       "tokenExpired": "Token expired at {time} — please reconnect.",
@@ -125,7 +125,6 @@
       "lastSynced": "Tool list last synced: {time}",
       "neverSynced": "Tool list never synced",
       "lastError": "Last error: {message}",
-      "saveFailed": "Save failed",
       "toast": {
         "syncFailed": "Couldn't sync the tool list",
         "disconnectFailed": "Couldn't disconnect",
@@ -210,26 +209,26 @@
         "confirm": "Disconnect",
         "confirming": "Disconnecting…",
         "purge": "Also clear tool configuration",
-        "purgeHelper": "Removes the connection row and its tool list as well (as if it had never been added). Unticked, only the credentials are deleted and the per-tool tiers survive a reconnect."
+        "purgeHelper": "Removes the connection row and its tool list as well (as if it had never been added). Unticked, only the credentials are deleted and the per-tool approval settings survive a reconnect."
       },
       "tools": {
         "loading": "Loading tool list…",
         "loadError": "Couldn't load the tool list",
         "empty": "No tools synced yet — use “Sync tools” above to fetch the list.",
-        "defaultHint": "Default tier: read runs Auto; write, update, and destructive tools require Approval.",
+        "defaultHint": "Default approval: read runs Auto; write, update, and destructive tools require Approval.",
         "destructive": "Destructive",
         "orphan": "Gone",
         "orphanTip": "The remote server no longer offers this tool; the setting is kept but the tool is not given to the AI.",
         "purgeOrphans": "Clear {count} gone tools",
         "purgeDone": "Cleared {count} gone tools",
         "followDefault": "Default",
-        "reset": "Reset all tiers for this connection",
-        "resetDone": "Reset the tier on {count} tools",
-        "resetFailed": "Couldn't reset the tiers",
-        "bulkDone": "Updated the tier on {count} tools",
-        "bulkFailed": "Couldn't change the tiers",
+        "reset": "Reset all approval settings for this connection",
+        "resetDone": "Reset the approval setting on {count} tools",
+        "resetFailed": "Couldn't reset the approval settings",
+        "bulkDone": "Updated the approval setting on {count} tools",
+        "bulkFailed": "Couldn't change the approval settings",
         "effective": {
-          "auto": "Currently: runs automatically (no approval card)",
+          "auto": "Currently: runs automatically (doesn't ask you first)",
           "ask": "Currently: asks for approval on every call",
           "off": "Currently: disabled (invisible to the AI)"
         },
@@ -239,7 +238,7 @@
           "update": "Update"
         },
         "mode": {
-          "label": "Call tier",
+          "label": "Approval",
           "auto": "Auto",
           "ask": "Needs approval",
           "off": "Disabled"
@@ -657,7 +656,7 @@
     "execPolicy": {
       "title": "Automation policy",
       "helper": "The assistant needs your approval every time it runs a command or reads/writes files. This is the allowlist you built via “Always allow” for exact operations: matching operations run without approval, everything else still prompts. To loosen a rule, delete and recreate it (in-place editing is not supported, to avoid silently widening scope).",
-      "loadError": "Couldn't load the automation policies. The background service may still be starting.",
+      "loadError": "Couldn't load the automation policies, so we can't tell whether any rules are active. The background service may still be starting.",
       "loading": "Loading…",
       "empty": "No automation policies yet. When the assistant asks to run a command or read/write files, tick “Always allow” to create an allowlist entry for that exact operation — matching operations then run without approval.",
       "dangerous": "High risk · not sandboxed",
@@ -704,6 +703,7 @@
       "disabled": "Turned off “{name}”",
       "disabledInUse": "Still used by {features}, which will stop working until it's back on.",
       "clearKeyInUse": "“{name}” is still used by {features}, which will stop working without an API key.",
+      "clearKeyStopsPreprocess": "AI email preprocessing also stops once background services restart.",
       "orphanUnavailable": "(service turned off or deleted)",
       "orphanHint": "The selected model is unavailable. Choose another one.",
       "reorderFailed": "Couldn't save the provider order. Restored the previous order.",
@@ -755,6 +755,8 @@
         "clearAria": "Clear API key",
         "cleared": "Cleared the API key for “{name}”",
         "clearFailed": "Couldn't clear the API key for “{name}”. Restored it.",
+        "localClearFailed": "A copy of the API key is still on this computer",
+        "localSaveFailed": "Saved the API key, but AI email preprocessing can't use it yet",
         "save": "Save key",
         "saved": "API key updated",
         "showAria": "Show API key",
@@ -1279,7 +1281,10 @@
       "errors": {
         "E_WRITE": "Couldn't write the settings file, so nothing changed. Check disk space or file permissions, then try again.",
         "E_INVALID_KEY": "This setting can't be changed here.",
-        "E_NOT_FOUND": "Couldn't find the settings file, so nothing changed. Restart the app and try again."
+        "E_NOT_FOUND": "Couldn't find the settings file, so nothing changed. Restart the app and try again.",
+        "E_SECRET_LEFT_IN_ENV": "It's gone from the system keychain but still in the settings file, so it still works. Check disk space or file permissions, then clear it again.",
+        "E_SECRET_LEFT_IN_KEYCHAIN": "It's gone from the settings file but still in the system keychain, so it still works. Clear it again, and choose “Allow” if the system asks for keychain access.",
+        "E_SECRET_LEFT_IN_BOTH": "It's still in both the settings file and the system keychain, so it still works. Check file permissions and keychain access, then clear it again."
       },
       "invalid": {
         "port": "Enter a port from 1 to 65535",
@@ -1598,16 +1603,16 @@
           "helper": "When you mark an email as read in Outlook or Outlook on the web, your local inbox unread count updates to match (inbox only, one-way \"unread → read\"; doesn't affect read → unread or flags). Checked every 5 minutes; off by default."
         },
         "folderSizeLimit": {
-          "label": "IMAP folder view limit (messages)",
-          "helper": "Exposes only the most recent N messages of each folder over IMAP. On a large mailbox (over 10,000 messages) an unlimited view makes DavMail enumerate the whole folder over EWS on every sync — slow enough to time out and stall the entire sync chain. The cost: older messages outside the window are invisible at the IMAP layer (history already synced locally is unaffected; this only limits what incremental sync and write operations such as flag / archive can reach). Default 500; set 0 to leave this key entirely to DavMail.",
+          "label": "Messages read per folder",
+          "helper": "DavMail reads only this many of the newest messages in each folder. With no limit, a mailbox holding tens of thousands of messages is read in full on every sync, which can time out and stop new mail from arriving. The cost is that older messages are out of reach: they won't be synced in, and flagging or archiving them here won't reach your mailbox. Mail already stored on this computer isn't affected. Default 500; enter 0 to have MailAgent leave this setting alone.",
           "status": {
-            "updated": "Written to the DavMail config file ({path} → davmail.folderSizeLimit={desired}). DavMail only reads its config at startup, so restart the DavMail bridge (pm2 restart davmail-poc) for it to take effect.",
-            "updatedManaged": "Written to the built-in DavMail config ({path} → davmail.folderSizeLimit={desired}). Restart Built-in DavMail above for it to take effect.",
+            "updated": "Changed to {desired} messages. Restart DavMail to apply it. Config file: {path}",
+            "updatedManaged": "Changed to {desired} messages. Restart Built-in DavMail above to apply it. Config file: {path}",
             "unchanged": "The DavMail config file already has {value} ({path}); nothing to change.",
             "fileMissing": "DavMail config file not found, so this setting has no effect right now: {path}. Point DAVMAIL_ROOT in .env at your DavMail directory, or add davmail.folderSizeLimit={desired} to davmail.properties by hand.",
             "error": "Failed to write the DavMail config file, so this setting may have no effect: {path} (see the background service log for the reason).",
             "disabled": "Set to 0: MailAgent leaves this key alone and DavMail uses its own config value (currently {value}).",
-            "disabledUnset": "Set to 0: MailAgent leaves this key alone, and the DavMail config file doesn't set it either (risky on large mailboxes)."
+            "disabledUnset": "Set to 0: MailAgent leaves this key alone, and the DavMail config file doesn't set it either. With a lot of mail, sync may time out and new mail may stop arriving."
           }
         }
       },
@@ -1742,11 +1747,9 @@
           "failed": "Failed"
         },
         "incompleteHint": "The mailbox view only reaches back to {date}; older mail was not scanned.",
-        "error": "Reason: {message}",
         "startError": "Could not start sync",
         "cancelError": "Could not cancel sync",
         "loadError": "Could not load past-mail sync status",
-        "retry": "Reload sync status",
         "validation": {
           "required": "Pick both a start and an end date",
           "order": "The start date must not be after the end date",
@@ -1837,24 +1840,24 @@
         "title": "Agent action approval",
         "helper": "Whether the agent needs per-action confirmation before write operations. Sending mail always asks (unless every recipient is on the whitelist).",
         "autoReversibleLabel": "Skip confirmation for reversible actions",
-        "autoReversibleHelper": "When on, reversible (preview-tier) actions without an explicit per-tool tier run directly without a confirmation card; a per-tool \"ask\" set below outranks this toggle.",
+        "autoReversibleHelper": "When on, actions you can undo run directly without waiting for your approval. Tools set to \"Ask first\" below still ask.",
         "managedByMode": "The permission mode is currently \"{mode}\" (switchable at the composer's bottom-left) and overrides this toggle; it takes effect again under \"Manual\".",
         "modeUnknown": "Can't read the current permission mode (can't reach the background service; retries when you come back to this window). This toggle applies once the mode is confirmed as \"Manual\"."
       },
       "toolPrefs": {
-        "title": "Per-tool approval tiers",
-        "helper": "Decide per tool whether an AI call runs directly, asks first, or is disabled. Factory defaults follow the recommended profile (high-frequency reversible actions run directly); tiers apply only to conversations with you present — scheduled agents and Feishu chats are unaffected.",
-        "loadError": "Couldn't read the per-tool approval tiers",
+        "title": "Tool approval",
+        "helper": "For each tool, choose whether the AI runs it directly, waits for your approval, or can't use it. The defaults are the recommended settings (common actions you can undo run directly). This applies only to chats where you're present; scheduled agents and Feishu chats are unaffected.",
+        "loadError": "Couldn't read the tool approval settings",
         "tier": {
-          "label": "Approval tier",
+          "label": "Approval",
           "auto": "Run directly",
           "ask": "Ask first",
           "deny": "Disabled"
         },
         "effective": {
           "auto": "Runs directly",
-          "ask": "Asks before every call",
-          "deny": "Disabled (invisible to the model)"
+          "ask": "Waits for your approval each time",
+          "deny": "Disabled; the AI can't use it"
         },
         "followDefault": "Following default",
         "clearOverride": "Back to default",
@@ -1862,7 +1865,7 @@
         "fixedAskTip": "This tool's approval is fixed: sending mail follows the recipient whitelist, local commands follow the automation-policy whitelist, and installing skills or changing agents always asks.",
         "danger": "Danger",
         "dangerConfirmTitle": "Set \"{tool}\" to run directly?",
-        "dangerConfirmBody": "This action is irreversible or hands data to an external service; once set to run directly the AI will no longer show a card for it. This confirmation appears only once.",
+        "dangerConfirmBody": "This action is irreversible or hands data to an external service; once set to run directly, the AI no longer waits for your approval. This confirmation appears only once.",
         "confirm": "Confirm",
         "cancel": "Cancel",
         "group": {
@@ -1887,7 +1890,7 @@
           "clear": "All back to default"
         },
         "bulkDone": "Updated {count} tools",
-        "bulkFailed": "Couldn't change the approval tiers",
+        "bulkFailed": "Couldn't change the approval settings",
         "preset": "Accept-edits preset",
         "presetTip": "One click sets the 15 reversible edit / draft / web / file tools to run directly (the retired \"Accept edits\" mode's new home).",
         "presetDone": "Accept-edits preset applied ({count} tools)",
@@ -1896,7 +1899,7 @@
         "reset": "Reset all built-in tools",
         "resetDone": "Cleared {count} overrides; every tool is back to its factory default",
         "resetFailed": "Couldn't reset the built-in tools",
-        "restored": "{count, plural, one {Restored the tier on # tool} other {Restored the tiers on # tools}}",
+        "restored": "{count, plural, one {Restored approval for # tool} other {Restored approval for # tools}}",
         "sendWhitelist": {
           "label": "Send whitelist",
           "helper": "When every recipient is on the whitelist, the AI can send without asking. Enter full emails or @domain entries, separated by commas or new lines. Leave empty to always ask.",
@@ -1921,13 +1924,14 @@
         }
       },
       "testGateway": {
-        "label": "Gateway health check",
-        "helper": "Checks that the gateway can be reached. Uses no tokens",
-        "button": "Test connection",
-        "running": "Testing…",
-        "ok": "LLM gateway healthy",
-        "fail": "LLM gateway unreachable",
-        "failHint": "Check the gateway address, API key and your network, then try again."
+        "label": "Check configuration",
+        "helper": "Only checks that the gateway address, API key and model are filled in. Doesn't connect to the gateway or use tokens",
+        "button": "Check configuration",
+        "running": "Checking…",
+        "ok": "Configuration complete",
+        "fail": "Configuration incomplete",
+        "failHint": "Fill in the gateway address, API key and default model.",
+        "requestFailed": "Couldn't check the configuration"
       },
       "notionAgent": {
         "cliMissing": "notion-agent CLI not found",
@@ -2711,7 +2715,7 @@
       "downloading": "Downloading… {percent}%",
       "readyToInstall": "Downloaded v{version} — restart to install",
       "restartCta": "Restart & install",
-      "error": "Update check failed: {message}",
+      "error": "Couldn't check for or download updates",
       "devDisabled": "In-app updates aren't available in this build (development or unsigned test build)",
       "statusLabel": "Update status",
       "channel": "New versions come from GitHub Releases",

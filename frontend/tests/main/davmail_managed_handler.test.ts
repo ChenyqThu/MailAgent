@@ -304,4 +304,62 @@ describe('davmailManaged IPC handlers', () => {
     expect(complete2.restartRequired).toBe(false)
     expect(complete2.servicesRestarted).toBe(false)
   })
+
+  it('失败时 message 是给人看的话，技术原因只放 detail', async () => {
+    const cliError = Object.assign(new Error('mailagent exit=1 code=E_CONFIG hint=stage=config'), {
+      errorCode: 'E_CONFIG'
+    })
+    callCliMock.mockRejectedValueOnce(cliError)
+    expect(await invoke(DAVMAIL_MANAGED_IPC.authStart, { userEmail: 'bob@corp.com' })).toEqual({
+      ok: false,
+      code: 'E_AUTH_START',
+      message: '出了点问题，请重试。',
+      detail: `E_CONFIG: ${cliError.message}`
+    })
+
+    await mgr.setup({ userEmail: 'bob@corp.com', authPreset: 'official_oidc', commitToEnv: true })
+    const complete = async (sessionId: string): Promise<Record<string, unknown>> => {
+      callCliMock.mockResolvedValueOnce({
+        session_id: sessionId,
+        authorize_url: 'https://login.microsoftonline.com/common/oauth2/authorize',
+        expires_at: Math.floor(Date.now() / 1000) + 600
+      })
+      await invoke(DAVMAIL_MANAGED_IPC.authStart, { userEmail: 'bob@corp.com' })
+      return invoke(DAVMAIL_MANAGED_IPC.authComplete, {
+        sessionId,
+        callback: 'https://example.invalid/?code=1',
+        userEmail: 'bob@corp.com'
+      })
+    }
+
+    callCliMock.mockReset()
+    const failing = complete('sess-a')
+    callCliMock.mockRejectedValueOnce(cliError)
+    expect(await failing).toMatchObject({
+      ok: false,
+      stage: 'verify',
+      message: '没能完成认证，请再试一次。仍然不行时，请重新获取链接。',
+      detail: `E_CONFIG: ${cliError.message}`
+    })
+
+    vi.spyOn(mgr, 'recordAuthVerifiedAndCommit').mockReturnValueOnce({
+      ok: false,
+      error: { code: 'E_WRITE', message: '没能保存 DavMail 的设置，请重试。', detail: 'EACCES: .env' }
+    })
+    const unsaved = complete('sess-b')
+    callCliMock.mockResolvedValueOnce({ ok: true, stage: 'done', code: 'OK', message: 'ok' })
+    expect(await unsaved).toEqual({
+      ok: false,
+      stage: 'write',
+      code: 'E_WRITE',
+      message: '没能保存 DavMail 的设置，请重试。',
+      detail: 'EACCES: .env'
+    })
+
+    await mgr.stop()
+    vi.spyOn(mgr, 'startAndWaitReady').mockResolvedValueOnce(false)
+    const stopped = await complete('sess-c')
+    expect(stopped.message).toBe('DavMail 没能启动，暂时无法完成认证。请先启动 DavMail，再重试。')
+    expect(stopped.detail).toContain('IMAP/SMTP 端口未就绪')
+  })
 })

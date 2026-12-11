@@ -12,11 +12,12 @@
 // NotionAgentSection 已从 AiTab 摘除并删除，配置归位到 设置 → Custom AI → Skills，故不再 mock。）
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
-const { getAutoCompact, setAutoCompact } = vi.hoisted(() => ({
+const { getAutoCompact, setAutoCompact, testLlm } = vi.hoisted(() => ({
+  testLlm: vi.fn(),
   getAutoCompact: vi.fn().mockResolvedValue('on'),
   setAutoCompact: vi.fn().mockImplementation(async (mode: 'on' | 'off') => mode)
 }))
@@ -28,7 +29,7 @@ vi.mock('../../src/shared/components/settings/CustomAiSection', () => ({
 vi.mock('@shared/hooks/useMailApi', () => {
   const api = {
     prompts: { list: vi.fn().mockResolvedValue({ inbox: null, sent: null }) },
-    settings: { testLlm: vi.fn().mockResolvedValue({ ok: true }) },
+    settings: { testLlm },
     llm: {
       listUpstreamModels: vi.fn().mockResolvedValue({ models: [], cached: false, cached_at: null })
     },
@@ -40,6 +41,7 @@ vi.mock('@shared/hooks/useMailApi', () => {
 import i18n from '@shared/i18n'
 import { AiTab } from '../../src/shared/components/settings/tabs/AiTab'
 import { useEnvStore } from '@shared/state/env'
+import { useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -122,6 +124,22 @@ describe('AiTab — providerRegistryEnabled=false（默认，字节级现状）'
     expect(screen.queryByText('模型服务')).toBeNull()
     // 旧网关的请求不经过脱敏，显示规则会让人误以为在保护。
     expect(screen.queryByText('出站隐私脱敏')).toBeNull()
+  })
+
+  test.each([
+    ['配置缺项', { ok: false, detail: 'LLM_API_KEY is empty' }, '配置不完整'],
+    ['请求没成功', { ok: false, code: 'E_UNREACHABLE', detail: 'ECONNREFUSED' }, '没能检查配置']
+  ])('检查配置：%s 时分别提示，原始报错不进正文', async (_case, result, title) => {
+    registryEnabled = false
+    useToastStore.setState({ items: [] })
+    testLlm.mockResolvedValue(result)
+    setReadyEnv()
+    renderUi()
+    fireEvent.click(await screen.findByRole('button', { name: '检查配置' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]
+    expect(toast.title).toBe(title)
+    expect(toast.detail ?? '').not.toContain(result.detail)
   })
 })
 

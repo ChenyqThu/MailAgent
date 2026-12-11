@@ -247,8 +247,25 @@ describe('DavMailReauthDialog — 提交', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
+  test('提交时连不上后台 → 说明原因，原始报错只在「复制详情」里', async () => {
+    hoisted.completeReauth.mockRejectedValue(
+      Object.assign(new Error('Failed to fetch'), { code: 'E_NETWORK' })
+    )
+    renderDialog()
+    await startSession()
+    paste(CALLBACK)
+    fireEvent.click(submitButton())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(i18n.t('errors.network'))
+    expect(alert.textContent).not.toContain('Failed to fetch')
+    expect(alert.textContent).toContain('复制详情')
+  })
+
   test('并发第二个请求被拒（409 抛错）→ 显示提交失败', async () => {
-    hoisted.completeReauth.mockRejectedValue(new Error('已有认证请求在处理中'))
+    hoisted.completeReauth.mockRejectedValue(
+      Object.assign(new Error('已有认证请求在处理中'), { code: 'E_INVALID_STATE' })
+    )
     renderDialog()
     await startSession()
     paste(CALLBACK)

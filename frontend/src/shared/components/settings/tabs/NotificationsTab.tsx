@@ -32,7 +32,6 @@ import type {
   ScenarioDeliveryMode
 } from '@shared/api/types/notifications'
 import { toastError, toastSuccess } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastFailure } from '@shared/lib/toastFailure'
 
 const ALERT_LEVELS: ReadonlySet<string> = new Set(['critical', 'error', 'warning', 'info'])
@@ -180,10 +179,14 @@ export function NotificationsTab(): React.ReactElement {
             toastSuccess(t('settings.notifications.desktop.testPrompted'))
           }
         } else {
-          toastError(t('settings.notifications.desktop.testFailed'), res.detail ?? '')
+          toastFailure({
+            title: t('settings.notifications.desktop.testFailed'),
+            error: new Error(res.detail),
+            t
+          })
         }
       } catch (err) {
-        toastError(t('settings.notifications.desktop.testFailed'), errorMessage(err))
+        toastFailure({ title: t('settings.notifications.desktop.testFailed'), error: err, t })
       } finally {
         setTestingNotify(false)
       }
@@ -198,7 +201,11 @@ export function NotificationsTab(): React.ReactElement {
         toastError(t('settings.notifications.desktop.openSettingsFailed'))
       }
     } catch (err) {
-      toastError(t('settings.notifications.desktop.openSettingsFailed'), errorMessage(err))
+      toastFailure({
+        title: t('settings.notifications.desktop.openSettingsFailed'),
+        error: err,
+        t
+      })
     }
   }
 
@@ -431,7 +438,11 @@ export function NotificationsTab(): React.ReactElement {
                   setNotifyLevel.mutate(event.target.value as MatterNotifyLevel, {
                     onSuccess: () => toastSuccess(t('settings.notifications.matters.saved')),
                     onError: (error) =>
-                      toastError(t('settings.notifications.matters.failed'), errorMessage(error))
+                      toastFailure({
+                        title: t('settings.notifications.matters.failed'),
+                        error,
+                        t
+                      })
                   })
                 }
                 className="max-w-sm rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body"

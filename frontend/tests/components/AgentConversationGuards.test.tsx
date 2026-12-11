@@ -60,6 +60,7 @@ const { stableMailApi, capture } = vi.hoisted(() => ({
 
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => stableMailApi }))
 vi.mock('@shared/hooks/useLlmModels', () => ({
+  resolveApiBaseUrl: () => '/api',
   fetchChatConfigModelsProbe: async () => ({ enabledModels: [], providerRegistryEnabled: false }),
   useEnabledModels: () => ({ models: ['claude-sonnet-4-6'] })
 }))
@@ -459,5 +460,50 @@ describe('🔴 #S4 @ 事项的注入形状与失效', () => {
     const injected = await capture.buildInjectedContext!()
     expect(injected).not.toContain('<mentioned_matters>')
     expect(injected).not.toContain('MAT-0012')
+  })
+})
+
+describe('还没有可用的 API Key', () => {
+  const setup = /填入 AI 模型的 API Key/
+
+  function mountWith(providers: unknown[] | 'unreachable'): void {
+    stableMailApi.settings.secretsStatus.mockResolvedValueOnce({ llmApiKey: false })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (!String(input).endsWith('/llm/providers')) {
+          return { ok: true, json: async () => ({ status: 'ok' }) }
+        }
+        if (providers === 'unreachable') throw new TypeError('offline')
+        const text = JSON.stringify({ status: 'success', data: { providers, version: 1 } })
+        return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } })
+      })
+    )
+    mount(fakeChat(), null)
+  }
+
+  test.each([
+    ['另一家服务商有 Key', [{ id: 'relay', enabled: true, hasKey: true, keyCount: 1 }]],
+    ['只有备用 Key', [{ id: 'relay', enabled: true, hasKey: false, keyCount: 2 }]],
+    ['本地模型不需要 Key', [{ id: 'ollama', enabled: true, hasKey: false, keyCount: 0 }]]
+  ])('%s：照常对话', async (_name, providers) => {
+    mountWith(providers)
+    await waitFor(() => expect(screen.getByTestId('thread')).toBeTruthy())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByText(setup)).toBeNull()
+  })
+
+  test.each([
+    ['一把都没有', [{ id: 'default', enabled: true, hasKey: false, keyCount: 0 }]],
+    ['有 Key 的那家停用了', [{ id: 'relay', enabled: false, hasKey: true, keyCount: 1 }]]
+  ])('%s：引导去填写', async (_name, providers) => {
+    mountWith(providers)
+    expect(await screen.findByText(setup)).toBeTruthy()
+  })
+
+  test('读不到服务商列表：不说成没有填 Key', async () => {
+    mountWith('unreachable')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByText(setup)).toBeNull()
   })
 })

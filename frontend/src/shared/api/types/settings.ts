@@ -77,7 +77,8 @@ export interface SettingsApi {
   secretsStatus(): Promise<SecretsStatus>
   /** Empty string clears the slot; otherwise stores in keytar. */
   setSecret(slot: SecretSlot, value: string): Promise<SecretsStatus>
-  clearSecret(slot: SecretSlot): Promise<SecretsStatus>
+  /** Clears every local copy in one request: `.env` first, then keytar. */
+  clearSecret(slot: SecretSlot): Promise<SecretClearResult>
   get(): Promise<PersistentSettings>
   set(partial: Partial<PersistentSettings>): Promise<PersistentSettings>
   /** Native folder picker. Returns absolute path or null on cancel. */
@@ -150,11 +151,17 @@ export type EnvSetResult =
       error: { code: 'E_INVALID_KEY' | 'E_NOT_FOUND' | 'E_WRITE'; message: string }
     }
 
+/** 一次清除的结果：`.env` 和系统钥匙串各自有没有清掉。 */
+export interface SecretClearResult {
+  env: EnvSetResult
+  keychain: { ok: true } | { ok: false; message: string }
+}
+
 export interface EnvApi {
   /** Read the resolved `.env` snapshot. Secret values redacted. */
   get(): Promise<EnvSnapshot>
   /** Merge-write keys into the resolved `.env`. `null` value comments out
-   *  the line (preserves the key for future re-enable). Returns a result
+   *  the line (preserves the key for future re-enable; a secret's value is erased). Returns a result
    *  envelope (not an exception) so the renderer can branch on error codes
    *  without losing the `code` property through the IPC structured-clone. */
   set(patch: Record<string, string | null>): Promise<EnvSetResult>

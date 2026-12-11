@@ -1,9 +1,10 @@
-// 退出时停后台之前的收尾：关窗、等窗口发出的最后一批写请求，再等排队中的邮件按时发出。
+// 退出时停后台之前的收尾：关窗、等窗口发出的最后一批写请求和密钥清除，再等排队中的邮件按时发出。
 // 后台一停，这些信要等到下次启动才会发。
 
 import { BrowserWindow } from 'electron'
 
 import { daemonRead } from './daemon_api'
+import { finishSecretClears } from './secret_clear'
 
 /** 窗口关闭时发出的写请求（补提交的删除、最后一次保存）到达本机后台所需的时间。 */
 const WINDOW_REQUESTS_MS = 500
@@ -46,6 +47,8 @@ export async function finishPendingWorkBeforeQuit(): Promise<void> {
     while (openWindows().length > 0 && Date.now() < closeDeadline) await delay(50)
     await delay(WINDOW_REQUESTS_MS)
   }
+
+  await finishSecretClears()
 
   let items = await readUnfinishedSends()
   const deadline = Math.max(...items.map((item) => Date.parse(item.send_at))) + SEND_GRACE_MS

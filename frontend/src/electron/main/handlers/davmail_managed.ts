@@ -25,6 +25,12 @@ import { getDavMailManager } from '../davmail_manager'
 import { typedIpcHandle } from '../ipc/typedHandle'
 import { getCliApiKey } from '../keychain'
 
+/** 失败的技术原因：错误码加原始报错。 */
+function failureDetail(err: unknown): string {
+  const { errorCode, message } = err as Error & { errorCode?: string }
+  return errorCode ? `${errorCode}: ${message}` : (message ?? String(err))
+}
+
 interface ManagedAuthSession {
   userEmail: string
   configFingerprint: string
@@ -170,11 +176,11 @@ export function registerDavmailManagedHandlers(): void {
         })
         return { ok: true, data }
       } catch (err) {
-        const e = err as Error & { errorCode?: string; hint?: string }
         return {
           ok: false,
-          code: e.errorCode ?? 'E_AUTH_START',
-          message: e.hint ? `${e.message} (${e.hint})` : e.message
+          code: 'E_AUTH_START',
+          message: '出了点问题，请重试。',
+          detail: failureDetail(err)
         }
       }
     }
@@ -233,7 +239,7 @@ export function registerDavmailManagedHandlers(): void {
             ok: false,
             stage: 'session',
             code: 'E_CONFIG_CHANGED',
-            message: 'DavMail OAuth 配置已变更，请重新获取登录链接。'
+            message: 'DavMail 的登录设置已经改过，请重新获取链接。'
           }
         }
 
@@ -244,7 +250,8 @@ export function registerDavmailManagedHandlers(): void {
               ok: false,
               stage: 'verify',
               code: 'E_START_FAILED',
-              message: '内置 DavMail 未启动或端口未就绪，请先点击一键部署/启动后再授权。'
+              message: 'DavMail 没能启动，暂时无法完成认证。请先启动 DavMail，再重试。',
+              detail: `IMAP/SMTP 端口未就绪，日志：${mgr.logFilePath()}`
             }
           }
         }
@@ -293,8 +300,7 @@ export function registerDavmailManagedHandlers(): void {
           return {
             ok: false,
             stage: 'write',
-            code: commitRes.error.code,
-            message: commitRes.error.message
+            ...commitRes.error
           }
         }
 
@@ -327,12 +333,12 @@ export function registerDavmailManagedHandlers(): void {
           status: await mgr.getStatus()
         }
       } catch (err) {
-        const e = err as Error & { errorCode?: string }
         return {
           ok: false,
           stage: 'verify',
-          code: e.errorCode ?? 'E_AUTH_COMPLETE',
-          message: e.message || '认证执行失败'
+          code: 'E_AUTH_COMPLETE',
+          message: '没能完成认证，请再试一次。仍然不行时，请重新获取链接。',
+          detail: failureDetail(err)
         }
       } finally {
         _authCompleteInFlight = false

@@ -21,6 +21,8 @@ export interface DavMailReauthResult {
   code: string
   /** 可直接展示的中文说明。 */
   message: string
+  /** 技术原因，只在「复制详情」里给出。 */
+  detail?: string
 }
 
 export interface DavMailApi {

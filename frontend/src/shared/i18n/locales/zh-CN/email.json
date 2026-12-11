@@ -657,8 +657,10 @@
     },
     "selftest": "检查配置",
     "selftestPending": "正在检查…",
-    "selftestOk": "网关健康",
-    "selftestFail": "网关不可达",
+    "selftestOk": "配置完整",
+    "selftestFail": "配置不完整",
+    "selftestRequestFailed": "没能检查配置",
+    "selftestMissing": "没有填写：{name}",
     "selftestModel": "主模型",
     "selftestApiBase": "API Base",
     "selftestFallback": "备用模型"

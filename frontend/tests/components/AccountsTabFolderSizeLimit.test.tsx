@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 //
-// 设置 → 账户 → DavMail：IMAP 文件夹视图上限（davmail.folderSizeLimit）。
+// 设置 → 账户 → DavMail：每个文件夹最多读取多少封（davmail.folderSizeLimit）。
 //
 // 2026-07-24 事故的可配置化：10617 封收件箱 + 未配 folderSizeLimit → 每次
 // SELECT/STATUS 经 EWS 全量枚举 → 整条同步链停摆。这里钉住两件事：
 //   1. 字段只在 davmail 源下出现（applescript 用户不该看到一个对他无意义的开关）。
 //   2. **状态行必须诚实** —— 配置文件找不到时明说「当前不生效」，写进去了明说
-//      「重启 DavMail 桥后才生效」。假装保存成功正是这次改动要根除的东西。
+//      「重启 DavMail 后生效」。假装保存成功正是这次改动要根除的东西。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -28,7 +28,7 @@ import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
 
-const LABEL = 'IMAP 文件夹视图上限（封）'
+const LABEL = '每个文件夹最多读取（封）'
 
 function setEnv(backend: string, limit = '500'): void {
   useEnvStore.setState({
@@ -93,11 +93,12 @@ describe('AccountsTab — DAVMAIL_FOLDER_SIZE_LIMIT 字段', () => {
     renderTab()
 
     expect(await screen.findByText(LABEL)).toBeTruthy()
-    const helper = screen.getByText(/只让 DavMail 在 IMAP 里暴露每个文件夹最近 N 封邮件/)
-    // 用途（不配会停摆）+ 代价（老邮件在 IMAP 层不可见，但本地历史不受影响）都要说到
-    expect(helper.textContent).toContain('EWS')
-    expect(helper.textContent).toContain('停摆')
-    expect(helper.textContent).toContain('已同步到本地的历史邮件不受影响')
+    const helper = screen.getByText(/只读取每个文件夹里最近的这么多封邮件/)
+    // 不限制的后果（收不到新邮件）+ 代价（更早的邮件读不到，本机已有的不受影响）都要说到
+    expect(helper.textContent).toContain('新邮件会收不进来')
+    expect(helper.textContent).toContain('更早的邮件读不到')
+    expect(helper.textContent).toContain('已经保存在这台电脑上的邮件不受影响')
+    expect(helper.textContent).not.toMatch(/IMAP|EWS/)
   })
 
   test('applescript 源下不渲染（该项只对 DavMail 有意义）', () => {
@@ -128,7 +129,7 @@ describe('AccountsTab — folderSizeLimit 落地状态行（诚实性）', () =>
     expect(status.textContent).toContain('DAVMAIL_ROOT')
   })
 
-  test('已写入 → 明说需重启 DavMail 桥才生效', async () => {
+  test('已写入 → 明说需重启 DavMail 才生效', async () => {
     davmailHealthMock.mockResolvedValue(
       health({
         folder_size_limit_status: 'updated',
@@ -141,8 +142,9 @@ describe('AccountsTab — folderSizeLimit 落地状态行（诚实性）', () =>
     renderTab()
 
     const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('已写入 DavMail 配置文件')
-    expect(status.textContent).toContain('重启 DavMail 桥')
+    expect(status.textContent).toContain('已改为 500 封')
+    expect(status.textContent).toContain('重启 DavMail 后生效')
+    expect(status.textContent).not.toContain('pm2')
   })
 
   test('文件里已是该值 → 只报告现状，不假装刚做了什么', async () => {
@@ -159,7 +161,7 @@ describe('AccountsTab — folderSizeLimit 落地状态行（诚实性）', () =>
 
     const status = await screen.findByRole('status')
     expect(status.textContent).toContain('已是 500 封')
-    expect(status.textContent).not.toContain('重启 DavMail 桥')
+    expect(status.textContent).not.toContain('重启 DavMail')
   })
 
   test('后端没跑过同步（状态缺失）→ 不渲染状态行，不瞎猜', async () => {

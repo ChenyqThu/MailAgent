@@ -1245,6 +1245,8 @@
       "importTab": "从 Chrome 导入",
       "searchStoredPlaceholder": "搜索已保存域名…",
       "searchImportPlaceholder": "搜索 Chrome 域名…",
+      "storedLoadFailed": "已保存的登录态没加载出来",
+      "chromeLoadFailed": "没能读取 Chrome 里的登录态",
       "emptyStored": "内置浏览器暂未保存任何站点 Cookie",
       "goImport": "从 Chrome 导入登录态",
       "cookieCount": "{count} 条 Cookie",

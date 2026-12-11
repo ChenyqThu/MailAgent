@@ -12,9 +12,10 @@ import { Loader2 } from 'lucide-react'
 
 import type { HistorySyncCounts, HistorySyncJob, HistorySyncState } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 
@@ -167,23 +168,19 @@ export function HistorySyncSection(): React.ReactElement {
   if (!data) {
     return (
       <Section title={title}>
-        <div className="px-4 py-3.5 text-aux text-ink-fg-2">
-          {query.isError ? (
-            <div className="flex items-center justify-between gap-3">
-              <span>{t('settings.sync.history.loadError')}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void query.refetch()}
-              >
-                {t('settings.sync.history.retry')}
-              </Button>
-            </div>
-          ) : (
+        {query.isError ? (
+          <QueryErrorState
+            title={t('settings.sync.history.loadError')}
+            error={query.error}
+            retryLabel={t('common.reload')}
+            retrying={query.isFetching}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <div className="px-4 py-3.5 text-aux text-ink-fg-2">
             <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
-          )}
-        </div>
+          </div>
+        )}
       </Section>
     )
   }
@@ -226,7 +223,7 @@ export function HistorySyncSection(): React.ReactElement {
       await api.historySync.start({ since, until })
       await qc.invalidateQueries({ queryKey: qk.historySync() })
     } catch (e) {
-      toastError(t('settings.sync.history.startError'), errorMessage(e))
+      toastFailure({ title: t('settings.sync.history.startError'), error: e, t })
     } finally {
       setStarting(false)
     }
@@ -238,11 +235,13 @@ export function HistorySyncSection(): React.ReactElement {
       await api.historySync.cancel()
       await qc.invalidateQueries({ queryKey: qk.historySync() })
     } catch (e) {
-      toastError(t('settings.sync.history.cancelError'), errorMessage(e))
+      toastFailure({ title: t('settings.sync.history.cancelError'), error: e, t })
     } finally {
       setCancelling(false)
     }
   }
+
+  const jobError = job?.last_error ? describeError({ message: job.last_error }, t) : null
 
   let headline: string
   let headlineClass = ''
@@ -388,10 +387,11 @@ export function HistorySyncSection(): React.ReactElement {
               {t('settings.sync.history.incompleteHint', { date: job.covered_from ?? '' })}
             </p>
           ) : null}
-          {job.last_error ? (
-            <p className="text-meta text-fail">
-              {t('settings.sync.history.error', { message: job.last_error })}
-            </p>
+          {jobError ? (
+            <div className="flex items-center justify-between gap-3 text-meta text-fail">
+              <p>{jobError.message}</p>
+              <CopyDetailsButton details={jobError.details} />
+            </div>
           ) : null}
         </div>
       ) : null}

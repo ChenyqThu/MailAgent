@@ -3,7 +3,38 @@
 import type { TFunction } from 'i18next'
 
 import type { DavMailHealthData } from '@shared/api/types'
+import type { DavmailManagedError } from '@shared/davmailManagedContract'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
+import { describeError } from '@shared/lib/describeError'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { redactSecrets } from '@shared/lib/redactSecrets'
+
+/** 内置 DavMail 的主进程返回的失败：message 直接给用户看，技术原因在 detail。 */
+export class ManagedAuthError extends Error {
+  readonly detail: string
+  constructor({ code, message, detail }: DavmailManagedError) {
+    super(message)
+    this.detail = [code, detail].filter(Boolean).join('\n')
+  }
+}
+
+export interface AuthFailure {
+  text: string
+  details: string
+}
+
+/** 认证请求本身失败时的说法。后台拒绝认证（E_INVALID_STATE）时，原文就是写给用户看的。 */
+export function describeAuthError(err: unknown, t: TFunction): AuthFailure {
+  if (err instanceof ManagedAuthError) {
+    return { text: err.message, details: redactSecrets(err.detail) }
+  }
+  const { code, message } = asWriteError(err)
+  const described = describeError(err, t)
+  return {
+    text: code === 'E_INVALID_STATE' ? message : described.message,
+    details: described.details
+  }
+}
 
 /**
  * 「完成认证」按钮可不可点的粗判。🔴 回调地址的解析规则只在后端有一份

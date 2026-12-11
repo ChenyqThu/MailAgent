@@ -85,6 +85,7 @@ import type {
   SearchOpts,
   SearchResult,
   SecretSlot,
+  SecretClearResult,
   SecretsStatus,
   SettingsApi,
   TodayApi,
@@ -304,8 +305,8 @@ class ElectronSettingsApi implements SettingsApi {
   async setSecret(slot: SecretSlot, value: string): Promise<SecretsStatus> {
     return (await invoker()('settings:secrets:set', { secret: slot, value })) as SecretsStatus
   }
-  async clearSecret(slot: SecretSlot): Promise<SecretsStatus> {
-    return (await invoker()('settings:secrets:clear', slot)) as SecretsStatus
+  async clearSecret(slot: SecretSlot): Promise<SecretClearResult> {
+    return (await invoker()('settings:secrets:clear', slot)) as SecretClearResult
   }
   async get(): Promise<PersistentSettings> {
     return (await invoker()('settings:get')) as PersistentSettings

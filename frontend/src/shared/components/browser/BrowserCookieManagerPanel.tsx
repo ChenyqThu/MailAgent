@@ -20,9 +20,9 @@ import type {
   ManagedCookieDomainSummary
 } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -47,7 +47,7 @@ export function BrowserCookieManagerPanel({
   const [storedLoading, setStoredLoading] = useState(
     () => initialTab === 'stored' && typeof mailApi.connector.managedCookieDomains === 'function'
   )
-  const [storedError, setStoredError] = useState<string | null>(null)
+  const [storedError, setStoredError] = useState<unknown>(null)
   const [storedSearch, setStoredSearch] = useState('')
   const [clearing, setClearing] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -64,7 +64,7 @@ export function BrowserCookieManagerPanel({
   const [chromeLoading, setChromeLoading] = useState(
     () => initialTab === 'import' && typeof mailApi.connector.chromeCookieDomains === 'function'
   )
-  const [chromeError, setChromeError] = useState<string | null>(null)
+  const [chromeError, setChromeError] = useState<unknown>(null)
   const [importSearch, setImportSearch] = useState('')
   const [selectedDomains, setSelectedDomains] = useState<Set<string>>(() => new Set())
   const [importing, setImporting] = useState(false)
@@ -89,7 +89,7 @@ export function BrowserCookieManagerPanel({
       setStoredDomains(res.domains ?? [])
     } catch (err) {
       if (!mountedRef.current) return
-      setStoredError(errorMessage(err))
+      setStoredError(err)
     } finally {
       if (mountedRef.current) setStoredLoading(false)
     }
@@ -113,7 +113,7 @@ export function BrowserCookieManagerPanel({
         }
       } catch (err) {
         if (!mountedRef.current) return
-        setChromeError(errorMessage(err))
+        setChromeError(err)
         setChromeDomains([])
       } finally {
         if (mountedRef.current) setChromeLoading(false)
@@ -129,10 +129,12 @@ export function BrowserCookieManagerPanel({
       if (!fn) return undefined
       void fn()
         .then((res) => {
-          if (active && mountedRef.current) setStoredDomains(res.domains ?? [])
+          if (!active || !mountedRef.current) return
+          setStoredDomains(res.domains ?? [])
+          setStoredError(null)
         })
         .catch((err) => {
-          if (active && mountedRef.current) setStoredError(errorMessage(err))
+          if (active && mountedRef.current) setStoredError(err)
         })
         .finally(() => {
           if (active && mountedRef.current) setStoredLoading(false)
@@ -163,6 +165,7 @@ export function BrowserCookieManagerPanel({
           if (!active || !mountedRef.current) return
           const nextDomains = res.domains ?? []
           setChromeDomains(nextDomains)
+          setChromeError(null)
           if (touchedProfileRef.current !== selectedProfileId) {
             setSelectedDomains(
               new Set(nextDomains.filter((d) => !d.sensitive).map((d) => d.domain))
@@ -171,7 +174,7 @@ export function BrowserCookieManagerPanel({
         })
         .catch((err) => {
           if (!active || !mountedRef.current) return
-          setChromeError(errorMessage(err))
+          setChromeError(err)
           setChromeDomains([])
         })
         .finally(() => {
@@ -379,8 +382,13 @@ export function BrowserCookieManagerPanel({
                 <Loader2 size={15} className="animate-spin text-coral" />
                 <span>{t('browserPane.cookieManager.refresh')}</span>
               </div>
-            ) : storedError ? (
-              <div className="py-6 text-center text-aux text-fail">{storedError}</div>
+            ) : storedError !== null ? (
+              <QueryErrorState
+                title={t('browserPane.cookieManager.storedLoadFailed')}
+                error={storedError}
+                retrying={storedLoading}
+                onRetry={() => void loadStoredDomains()}
+              />
             ) : filteredStored.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
                 <Globe size={24} strokeWidth={1.5} className="text-ink-fg-3" />
@@ -556,8 +564,13 @@ export function BrowserCookieManagerPanel({
                 <Loader2 size={15} className="animate-spin text-coral" />
                 <span>{t('browserPane.cookieManager.refresh')}</span>
               </div>
-            ) : chromeError ? (
-              <div className="py-6 text-center text-aux text-fail">{chromeError}</div>
+            ) : chromeError !== null ? (
+              <QueryErrorState
+                title={t('browserPane.cookieManager.chromeLoadFailed')}
+                error={chromeError}
+                retrying={chromeLoading}
+                onRetry={() => void loadChromeDomains(selectedProfileId)}
+              />
             ) : filteredChrome.length === 0 ? (
               <div className="py-8 text-center text-aux text-ink-fg-2">
                 {t('browserPane.cookieManager.emptyChromeDomains')}

@@ -475,4 +475,44 @@ describe('DavMailManagedCard', () => {
     fireEvent.click(within(alert).getByRole('button', { name: '复制详情' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('DavMail SHA-256 校验失败'))
   })
+
+  test('启动时调用出错：标题说明哪个动作失败，原始报错只在「复制详情」里', async () => {
+    useToastStore.setState({ items: [] })
+    invokeMock.mockImplementation(async (channel) => {
+      if (channel === DAVMAIL_MANAGED_IPC.start) throw new Error('spawn java ENOENT')
+      return baseStatus({ installed: true })
+    })
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: '启动' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const [toast] = useToastStore.getState().items
+    expect(`${toast.title}${toast.detail}`).not.toContain('ENOENT')
+    expect(toast.action?.label).toBe('复制详情')
+  })
+
+  test('获取登录链接失败：技术原因只在「复制详情」里', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    invokeMock.mockImplementation(async (channel) =>
+      channel === DAVMAIL_MANAGED_IPC.authStart
+        ? {
+            ok: false,
+            code: 'E_AUTH_START',
+            message: '出了点问题，请重试。',
+            detail: 'E_CONFIG: mailagent exit=1 password=hunter2'
+          }
+        : baseStatus({ installed: true, running: true })
+    )
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: '在浏览器中打开登录页' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('无法生成登录链接：出了点问题，请重试。')
+    expect(alert.textContent).not.toContain('mailagent exit')
+    fireEvent.click(within(alert).getByRole('button', { name: '复制详情' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        'E_AUTH_START\nE_CONFIG: mailagent exit=1 password=***'
+      )
+    )
+  })
 })

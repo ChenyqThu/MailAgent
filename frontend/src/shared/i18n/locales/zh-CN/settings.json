@@ -4,11 +4,11 @@
     "appearance": "外观",
     "toggleFailed": "未能切换「{name}」，已恢复原状态",
     "toolTiers": {
-      "setFailed": "没能修改 {name} 的档位",
-      "restoreFailed": "没能恢复之前的档位",
+      "setFailed": "没能修改 {name} 的审批方式",
+      "restoreFailed": "没能恢复之前的审批方式",
       "restorePartial": "有 {count} 个工具没能恢复：{names}",
-      "restoreSkipped": "{count} 个工具已在别处改过，保持现在的档位",
-      "restoreSkippedAll": "这些工具的档位已在别处改过，没有再改动"
+      "restoreSkipped": "{count} 个工具已在别处改过，保持现在的审批方式",
+      "restoreSkippedAll": "这些工具的审批方式已在别处改过，没有再改动"
     },
     "skills": {
       "title": "技能",
@@ -116,7 +116,7 @@
       "enabled": "启用此连接",
       "enabledHelper": "关闭后该服务的全部工具都不再注入 AI；授权凭证与逐工具设置保留。",
       "preprocess": "允许邮件预处理调用",
-      "preprocessHelper": "允许邮件预处理分类调用。该场地无人值守：只有档位为「自动」的工具可用（「需审批」在此等同禁用）；写入类工具设为「自动」后同样会开放给它。",
+      "preprocessHelper": "允许邮件预处理分类调用。预处理时无人值守：只有审批方式为「自动」的工具可用（「需审批」在此等同禁用）；写入类工具设为「自动」后同样会开放给它。",
       "scopes": "授权范围",
       "tokenExpires": "令牌有效期至 {time}",
       "tokenExpired": "令牌已于 {time} 过期，请重新连接。",
@@ -125,7 +125,6 @@
       "lastSynced": "上次同步工具清单：{time}",
       "neverSynced": "尚未同步过工具清单",
       "lastError": "最近一次错误：{message}",
-      "saveFailed": "保存失败",
       "toast": {
         "syncFailed": "同步工具清单失败",
         "disconnectFailed": "断开连接失败",
@@ -210,26 +209,26 @@
         "confirm": "断开连接",
         "confirming": "断开中…",
         "purge": "同时清除工具配置",
-        "purgeHelper": "连同这条连接的整行与工具清单一起删除（等于从没添加过）。不勾选则只删凭证，重连后逐工具档位还在。"
+        "purgeHelper": "连同这条连接的整行与工具清单一起删除（等于从没添加过）。不勾选则只删凭证，重连后每个工具的审批方式还在。"
       },
       "tools": {
         "loading": "正在加载工具清单…",
         "loadError": "没能加载工具清单",
         "empty": "尚未同步到工具；点上方「同步工具」拉取清单。",
-        "defaultHint": "默认档：只读自动执行，写入 / 更新 / 破坏性操作每次需审批。",
+        "defaultHint": "默认审批方式：只读自动执行，写入 / 更新 / 破坏性操作每次需审批。",
         "destructive": "破坏性",
         "orphan": "已失效",
         "orphanTip": "远端已不再提供这个工具；配置保留，但不会注入 AI。",
         "purgeOrphans": "清理 {count} 个已失效工具",
         "purgeDone": "已清理 {count} 个已失效工具",
         "followDefault": "默认",
-        "reset": "重置此连接的全部档位",
-        "resetDone": "已重置 {count} 个工具的档位",
-        "resetFailed": "没能重置档位",
-        "bulkDone": "已更新 {count} 个工具的档位",
-        "bulkFailed": "没能批量修改档位",
+        "reset": "重置此连接的全部审批方式",
+        "resetDone": "已重置 {count} 个工具的审批方式",
+        "resetFailed": "没能重置审批方式",
+        "bulkDone": "已更新 {count} 个工具的审批方式",
+        "bulkFailed": "没能批量修改审批方式",
         "effective": {
-          "auto": "当前：自动执行（不弹审批）",
+          "auto": "当前：自动执行（不先问你）",
           "ask": "当前：每次调用需审批",
           "off": "当前：已禁用（AI 不可见）"
         },
@@ -239,7 +238,7 @@
           "update": "更新"
         },
         "mode": {
-          "label": "调用档位",
+          "label": "审批方式",
           "auto": "自动",
           "ask": "需审批",
           "off": "禁用"
@@ -255,7 +254,7 @@
         "title": "此连接提供的工具",
         "body": "共 {reads} 个读取工具，默认自动执行；{writes} 个写入 / 更新工具，默认每次调用前先问你。被标记为破坏性的 {destructive} 个工具同样默认先问你。可展开下方清单逐个调整。",
         "loading": "正在统计工具清单…",
-        "review": "查看并调档",
+        "review": "查看并调整",
         "dismiss": "知道了"
       },
       "destructiveAutoDialog": {
@@ -657,7 +656,7 @@
     "execPolicy": {
       "title": "自动化策略",
       "helper": "助手运行命令 / 读写文件默认每次都需你审批。这里是你经「总是允许」为精确操作建立的白名单：命中的操作免审批直接执行，其余仍每次询问。放宽某条规则请删除后重新创建（不支持原地编辑，避免悄悄变宽）。",
-      "loadError": "自动化策略没加载出来，可能是后台服务还在启动。",
+      "loadError": "自动化策略没加载出来，暂时无法确认有没有规则在生效。可能是后台服务还在启动。",
       "loading": "加载中…",
       "empty": "还没有自动化策略。在助手请求运行命令 / 读写文件时，勾选「总是允许」即可为该精确操作创建一条白名单，命中后免审批直接执行。",
       "dangerous": "高危 · 非沙箱",
@@ -704,6 +703,7 @@
       "disabled": "已停用「{name}」",
       "disabledInUse": "{features}正在使用它，这些功能会暂时无法使用。",
       "clearKeyInUse": "{features}正在使用「{name}」，清除 API Key 后这些功能会无法使用。",
+      "clearKeyStopsPreprocess": "重启后台服务后，「AI 邮件预处理」也会停用。",
       "orphanUnavailable": "（服务商已停用或已删除）",
       "orphanHint": "当前选择的模型不可用，请重新选择。",
       "reorderFailed": "未能保存服务商顺序，已恢复原来的顺序",
@@ -755,6 +755,8 @@
         "clearAria": "清除 API Key",
         "cleared": "已清除「{name}」的 API Key",
         "clearFailed": "未能清除「{name}」的 API Key，已恢复",
+        "localClearFailed": "这台电脑上还留着一份 API Key",
+        "localSaveFailed": "API Key 已保存，但「AI 邮件预处理」还用不了它",
         "save": "保存密钥",
         "saved": "API Key 已更新",
         "showAria": "显示密钥",
@@ -1279,7 +1281,10 @@
       "errors": {
         "E_WRITE": "没能写入配置文件，原有设置未改动。请检查磁盘空间或文件权限后重试。",
         "E_INVALID_KEY": "这一项不能在这里修改",
-        "E_NOT_FOUND": "找不到配置文件，原有设置未改动。请重启 App 后再试。"
+        "E_NOT_FOUND": "找不到配置文件，原有设置未改动。请重启 App 后再试。",
+        "E_SECRET_LEFT_IN_ENV": "系统钥匙串里的已经清掉，配置文件里的没清掉，密钥仍然有效。请检查磁盘空间或文件权限，再清除一次。",
+        "E_SECRET_LEFT_IN_KEYCHAIN": "配置文件里的已经清掉，系统钥匙串里的没清掉，密钥仍然有效。请再清除一次，系统询问是否允许访问钥匙串时选「允许」。",
+        "E_SECRET_LEFT_IN_BOTH": "配置文件和系统钥匙串里的都没清掉，密钥仍然有效。请检查文件权限和钥匙串授权，再清除一次。"
       },
       "invalid": {
         "port": "请输入 1–65535 之间的端口号",
@@ -1598,16 +1603,16 @@
           "helper": "在 Outlook 或网页版 Outlook 里把邮件标为已读后，本地收件箱的未读数会跟着更新（仅收件箱，仅「未读→已读」单向，不影响已读→未读或旗标）。每 5 分钟检查一次，默认关闭。"
         },
         "folderSizeLimit": {
-          "label": "IMAP 文件夹视图上限（封）",
-          "helper": "只让 DavMail 在 IMAP 里暴露每个文件夹最近 N 封邮件。大邮箱（超过 1 万封）不限制时，每次同步都要让 DavMail 经 EWS 把整个文件夹枚举一遍——慢到超时，整条同步链停摆。代价：窗口外更早的邮件在 IMAP 层不可见（已同步到本地的历史邮件不受影响，只影响增量同步和标记/归档等写操作能触达的范围）。默认 500；填 0 表示不由 MailAgent 管理这一项。",
+          "label": "每个文件夹最多读取（封）",
+          "helper": "DavMail 每次只读取每个文件夹里最近的这么多封邮件。邮箱里有上万封邮件又不限制时，每次同步都要把整个文件夹读一遍，容易超时，新邮件会收不进来。代价是更早的邮件读不到：不会再同步进来，在这里标记或归档它们也不会同步到邮箱。已经保存在这台电脑上的邮件不受影响。默认 500；填 0 表示 MailAgent 不管这一项。",
           "status": {
-            "updated": "已写入 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。DavMail 只在启动时读配置，重启 DavMail 桥（pm2 restart davmail-poc）后才生效。",
-            "updatedManaged": "已写入内置 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。重启上方「内置 DavMail」后生效。",
+            "updated": "已改为 {desired} 封，重启 DavMail 后生效。配置文件：{path}",
+            "updatedManaged": "已改为 {desired} 封，重启上方「内置 DavMail」后生效。配置文件：{path}",
             "unchanged": "DavMail 配置文件里已是 {value} 封（{path}），无需改动。",
             "fileMissing": "未找到 DavMail 配置文件，此设置当前不生效：{path}。请在 .env 配 DAVMAIL_ROOT 指向 DavMail 部署目录，或手动在 davmail.properties 里加一行 davmail.folderSizeLimit={desired}。",
             "error": "写入 DavMail 配置文件失败，此设置当前可能不生效：{path}（失败原因见后台服务日志）。",
             "disabled": "已设为 0：MailAgent 不管理这一项，DavMail 用配置文件里自己的值（当前 {value}）。",
-            "disabledUnset": "已设为 0：MailAgent 不管理这一项，DavMail 配置文件里也没有设置它（大邮箱有停摆风险）。"
+            "disabledUnset": "已设为 0：MailAgent 不管理这一项，DavMail 配置文件里也没有设置它。邮件很多时，同步可能超时，收不到新邮件。"
           }
         }
       },
@@ -1742,11 +1747,9 @@
           "failed": "失败"
         },
         "incompleteHint": "邮箱视图只保留到 {date}，更早的邮件没有扫描到。",
-        "error": "原因：{message}",
         "startError": "无法开始同步",
         "cancelError": "无法取消同步",
         "loadError": "读取历史邮件同步状态失败",
-        "retry": "重新读取同步状态",
         "validation": {
           "required": "请选择起始日期和结束日期",
           "order": "起始日期不能晚于结束日期",
@@ -1837,24 +1840,24 @@
         "title": "Agent 操作审批",
         "helper": "Agent 执行写操作前是否需要逐个确认。发送邮件始终需要确认（除非收件人全部在白名单内）。",
         "autoReversibleLabel": "可逆操作免确认",
-        "autoReversibleHelper": "开启后，未单独设档的可逆操作（preview 档）直接执行，无需确认卡片；下方按工具设的「必须确认」优先于本开关。",
+        "autoReversibleHelper": "开启后，能撤回的操作直接执行，不等你批准；下方单独设为「先确认」的工具仍会先问你。",
         "managedByMode": "当前授权模式为「{mode}」（对话框左下角可切换），已接管审批放行；切回「手动授权」后此开关生效。",
         "modeUnknown": "无法读取当前授权模式（暂时连不上后台服务，回到这个窗口时会自动重试）；确认为「手动授权」后此开关生效。"
       },
       "toolPrefs": {
-        "title": "工具审批档",
-        "helper": "按工具决定 AI 调用时直接执行、先弹卡确认、还是完全禁用。默认档来自出厂推荐（高频可逆操作默认直接执行）；只作用于你亲自在场的对话，定时 Agent 与飞书对话不受影响。",
-        "loadError": "没能读取工具审批档",
+        "title": "工具审批方式",
+        "helper": "为每个工具选择：AI 直接执行、先等你批准，还是不能使用。默认值是推荐设置（常用且能撤回的操作直接执行）；只影响你在场的对话，定时 Agent 与飞书对话不受影响。",
+        "loadError": "没能读取工具审批方式",
         "tier": {
-          "label": "审批档",
+          "label": "审批方式",
           "auto": "直接执行",
           "ask": "先确认",
           "deny": "禁用"
         },
         "effective": {
           "auto": "直接执行",
-          "ask": "调用前弹卡确认",
-          "deny": "已禁用（模型不可见）"
+          "ask": "每次执行前等你批准",
+          "deny": "已禁用，AI 不能使用"
         },
         "followDefault": "跟随默认",
         "clearOverride": "回默认",
@@ -1862,7 +1865,7 @@
         "fixedAskTip": "这个工具的审批方式是固定的：发送邮件看收件人白名单，本地命令看自动化策略白名单，安装技能和修改 Agent 每次都要确认。",
         "danger": "危险",
         "dangerConfirmTitle": "把「{tool}」设为直接执行？",
-        "dangerConfirmBody": "该操作不可逆或会把数据交给外部服务，设为直接执行后 AI 调用时不再弹卡。此确认只出现这一次。",
+        "dangerConfirmBody": "该操作不可逆或会把数据交给外部服务，设为直接执行后，AI 不再等你批准。此确认只出现这一次。",
         "confirm": "确认",
         "cancel": "取消",
         "group": {
@@ -1887,7 +1890,7 @@
           "clear": "全部回默认"
         },
         "bulkDone": "已更新 {count} 个工具",
-        "bulkFailed": "没能批量修改审批档",
+        "bulkFailed": "没能批量修改审批方式",
         "preset": "编辑放行预设",
         "presetTip": "一键把可逆编辑 / 草稿 / 联网 / 文件读写等 15 个工具设为直接执行（原「编辑放行」模式的降级归宿）。",
         "presetDone": "已套用编辑放行预设（{count} 个工具）",
@@ -1896,7 +1899,7 @@
         "reset": "重置所有内置工具",
         "resetDone": "已清除 {count} 个覆盖，全部工具回出厂默认",
         "resetFailed": "没能重置内置工具",
-        "restored": "已恢复 {count} 个工具的档位",
+        "restored": "已恢复 {count} 个工具的审批方式",
         "sendWhitelist": {
           "label": "发送白名单",
           "helper": "收件人全部在白名单里时，AI 发送邮件不用确认。可以填完整邮箱或 @域名，用逗号或换行分隔；留空时每次发送都要确认。",
@@ -1921,13 +1924,14 @@
         }
       },
       "testGateway": {
-        "label": "网关健康检查",
-        "helper": "检查网关能否连上，不消耗 token",
-        "button": "测试连接",
-        "running": "测试中…",
-        "ok": "LLM 网关健康",
-        "fail": "LLM 网关不可达",
-        "failHint": "请检查网关地址、API Key 和网络，然后重试。"
+        "label": "检查配置",
+        "helper": "只检查网关地址、API Key 和模型有没有填，不会连接网关，也不消耗 token",
+        "button": "检查配置",
+        "running": "正在检查…",
+        "ok": "配置完整",
+        "fail": "配置不完整",
+        "failHint": "请填好网关地址、API Key 和默认模型。",
+        "requestFailed": "没能检查配置"
       },
       "notionAgent": {
         "cliMissing": "未找到 notion-agent 命令行工具",
@@ -2711,7 +2715,7 @@
       "downloading": "下载中… {percent}%",
       "readyToInstall": "已下载 v{version},重启即可安装",
       "restartCta": "重启并安装",
-      "error": "更新检查失败:{message}",
+      "error": "没能检查或下载更新",
       "devDisabled": "这个版本不支持应用内更新（开发版或未签名的测试包）",
       "statusLabel": "更新状态",
       "channel": "从 GitHub Releases 获取新版本",

@@ -20,29 +20,27 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
 import type { HistorySyncJob, HistorySyncState, SseEvent } from '@shared/api/types'
+import { useToastStore } from '@shared/state/toast'
 
-const { fakeApi, getMock, startMock, cancelMock, unsubMock, sse, toastErrorMock } = vi.hoisted(
-  () => {
-    const sse: { handler: ((ev: SseEvent) => void) | null } = { handler: null }
-    const getMock = vi.fn()
-    const startMock = vi.fn()
-    const cancelMock = vi.fn()
-    const unsubMock = vi.fn()
-    const fakeApi = {
-      historySync: { get: getMock, start: startMock, cancel: cancelMock },
-      events: {
-        onEvent: (h: (ev: SseEvent) => void) => {
-          sse.handler = h
-          return unsubMock
-        }
+const { fakeApi, getMock, startMock, cancelMock, unsubMock, sse } = vi.hoisted(() => {
+  const sse: { handler: ((ev: SseEvent) => void) | null } = { handler: null }
+  const getMock = vi.fn()
+  const startMock = vi.fn()
+  const cancelMock = vi.fn()
+  const unsubMock = vi.fn()
+  const fakeApi = {
+    historySync: { get: getMock, start: startMock, cancel: cancelMock },
+    events: {
+      onEvent: (h: (ev: SseEvent) => void) => {
+        sse.handler = h
+        return unsubMock
       }
     }
-    return { fakeApi, getMock, startMock, cancelMock, unsubMock, sse, toastErrorMock: vi.fn() }
   }
-)
+  return { fakeApi, getMock, startMock, cancelMock, unsubMock, sse }
+})
 
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => fakeApi }))
-vi.mock('@shared/state/toast', () => ({ toastError: toastErrorMock }))
 
 import { HistorySyncSection } from '../../src/shared/components/settings/parts/HistorySyncSection'
 
@@ -124,7 +122,7 @@ beforeEach(() => {
   startMock.mockReset()
   cancelMock.mockReset()
   unsubMock.mockReset()
-  toastErrorMock.mockReset()
+  useToastStore.setState({ items: [] })
   sse.handler = null
 })
 
@@ -252,14 +250,20 @@ describe('HistorySyncSection — 七种状态', () => {
     expect(screen.getByText('邮箱视图只保留到 2026-07-10，更早的邮件没有扫描到。')).toBeTruthy()
   })
 
-  test('部分失败 / 失败：显示原因', async () => {
+  test('失败：说明怎么办，原始报错只在「复制详情」里', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     getMock.mockResolvedValue(
       makeState({ job: finished({ status: 'failed', last_error: '邮箱不可用' }) })
     )
     renderSection()
     const el = await status()
     expect(el.className).toContain('text-fail')
-    expect(screen.getByText('原因：邮箱不可用')).toBeTruthy()
+    const summary = screen.getByTestId('history-sync-summary')
+    expect(summary.textContent).toContain(i18n.t('errors.generic'))
+    expect(summary.textContent).not.toContain('邮箱不可用')
+    fireEvent.click(button('复制详情'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('message: 邮箱不可用'))
   })
 })
 
@@ -352,7 +356,12 @@ describe('HistorySyncSection — 开始与校验', () => {
     renderSection()
     await status()
     fireEvent.click(button('开始同步'))
-    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith('无法开始同步', 'backend busy'))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(useToastStore.getState().items[0]).toMatchObject({
+      title: '无法开始同步',
+      detail: i18n.t('errors.invalid'),
+      action: { label: '复制详情' }
+    })
   })
 })
 
@@ -360,7 +369,7 @@ describe('HistorySyncSection — 读取失败', () => {
   test('说明失败并能重新读取', async () => {
     getMock.mockRejectedValueOnce(new Error('offline'))
     renderSection()
-    const retry = await screen.findByRole('button', { name: '重新读取同步状态' })
+    const retry = await screen.findByRole('button', { name: '重新加载' })
     expect(screen.getByText('读取历史邮件同步状态失败')).toBeTruthy()
     getMock.mockResolvedValue(makeState())
     fireEvent.click(retry)

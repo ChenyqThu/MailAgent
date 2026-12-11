@@ -186,12 +186,13 @@ describe('语义检索四态', () => {
     await waitFor(() => expect(api.embedRebuild).toHaveBeenCalled())
   })
 
-  test('作业失败：原样显示服务端的错误串', async () => {
+  test('作业失败：说明原因，原始报错只在「复制详情」里', async () => {
     api.embedStatus.mockResolvedValue(
       embed({ job: { ...job('download', 0, 614_000_000), running: false, error: 'connection reset' } })
     )
     renderSection()
-    expect(await screen.findByText('connection reset')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Copy details' })).toBeTruthy()
+    expect(screen.queryByText(/connection reset/)).toBeNull()
   })
 
   test('下载中带速率/ETA/镜像并支持点击取消', async () => {

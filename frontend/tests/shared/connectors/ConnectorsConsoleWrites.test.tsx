@@ -247,7 +247,7 @@ function pressed(group: HTMLElement): string | null {
 
 describe('内置工具档位', () => {
   const seg = (): Promise<HTMLElement> =>
-    screen.findByRole('group', { name: '审批档 · email_draft_reply' })
+    screen.findByRole('group', { name: '审批方式 · email_draft_reply' })
 
   test('点下去立刻变，不等接口；失败退回原来的档，提示写明是哪个工具', async () => {
     renderPage('builtin:draft')
@@ -260,7 +260,7 @@ describe('内置工具档位', () => {
 
     pending.fail(failure('E_INTERNAL'))
     await waitFor(() => expect(pressed(group)).toBe('直接执行'))
-    expect(lastToast()?.title).toBe('没能修改 email_draft_reply 的档位')
+    expect(lastToast()?.title).toBe('没能修改 email_draft_reply 的审批方式')
     expect(lastToast()?.detail).not.toContain('raw backend text')
   })
 
@@ -269,11 +269,11 @@ describe('内置工具档位', () => {
     const group = await seg()
     chat.getToolPrefs.mockRejectedValue(failure('E_NETWORK'))
     fireEvent.click(within(group).getByRole('button', { name: '禁用' }))
-    await screen.findByText('没能读取工具审批档')
+    await screen.findByText('没能读取工具审批方式')
 
     chat.getToolPrefs.mockImplementation(async () => prefs())
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    await waitFor(() => expect(screen.queryByText('没能读取工具审批档')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('没能读取工具审批方式')).toBeNull())
     expect(pressed(group)).toBe('禁用')
   })
 
@@ -286,7 +286,7 @@ describe('内置工具档位', () => {
     expect(tiers.get('calendar_event_update') ?? null).toBeNull()
 
     await runToastAction(title)
-    await waitFor(() => expect(lastToast()?.title).toBe('已恢复 1 个工具的档位'))
+    await waitFor(() => expect(lastToast()?.title).toBe('已恢复 1 个工具的审批方式'))
     expect(tiers.get('calendar_event_update')).toBe('deny')
   })
 
@@ -298,7 +298,7 @@ describe('内置工具档位', () => {
     expect(tiers.get('email_draft_reply')).toBe('auto')
 
     await runToastAction(title)
-    await waitFor(() => expect(lastToast()?.title).toBe('已恢复 2 个工具的档位'))
+    await waitFor(() => expect(lastToast()?.title).toBe('已恢复 2 个工具的审批方式'))
     expect(tiers.get('email_draft_reply')).toBeNull()
     expect(tiers.get('calendar_event_update')).toBe('deny')
   })
@@ -325,17 +325,17 @@ describe('外部连接', () => {
     expect(lastToast()?.title).toBe('未能切换「启用此连接」，已恢复原状态')
   })
 
-  test('重置此连接的全部档位可以撤销；这期间在别处改过的不动', async () => {
+  test('重置此连接的全部审批方式可以撤销；这期间在别处改过的不动', async () => {
     modes.set('notion_create_page', 'auto')
     renderPage('connector:notion')
-    fireEvent.click(await screen.findByRole('button', { name: '重置此连接的全部档位' }))
-    const title = '已重置 2 个工具的档位'
+    fireEvent.click(await screen.findByRole('button', { name: '重置此连接的全部审批方式' }))
+    const title = '已重置 2 个工具的审批方式'
     await waitFor(() => expect(lastToast()?.title).toBe(title))
 
     modes.set('notion_create_page', 'ask')
     await runToastAction(title)
-    await waitFor(() => expect(lastToast()?.title).toBe('已恢复 1 个工具的档位'))
-    expect(lastToast()?.detail).toBe('1 个工具已在别处改过，保持现在的档位')
+    await waitFor(() => expect(lastToast()?.title).toBe('已恢复 1 个工具的审批方式'))
+    expect(lastToast()?.detail).toBe('1 个工具已在别处改过，保持现在的审批方式')
     expect(modes.get('notion_search')).toBe('off')
     expect(modes.get('notion_create_page')).toBe('ask')
   })

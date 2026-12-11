@@ -10,29 +10,28 @@
 // belong to the regular <EnvField control="password" /> path — single-write
 // to .env.
 //
-// 两处写入的先后。主进程读密钥是 .env 优先、没有才读钥匙串，所以以 .env 为准：
-//   · 保存先写 .env：没写成就什么都没变；写成而钥匙串没写成，各处用的也已经是新值。
-//   · 清除先清钥匙串：没清成就什么都没变；反过来的话，.env 清掉后会读到钥匙串里剩下的
-//     那把，界面却显示「未设置」。
+// 主进程读密钥是 .env 优先、没有才读钥匙串，所以 .env 里没有时还要看钥匙串：那里可能留着
+// 以前只存在钥匙串里的、或上次没清掉的一份。
 
 import * as React from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 
 import { isWebBuild } from '@shared/components/connectors/consoleShared'
-import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { applyEnvPatch, useEnvStore } from '@shared/state/env'
+import { qk } from '@shared/lib/queryKeys'
+import { useEnvStore } from '@shared/state/env'
 import type { SecretSlot } from '@shared/api/types'
 
-import { settleEnvWrite } from './envWrite'
+import { clearStoredSecret, saveStoredSecret, type StoredSecret } from './envWrite'
 import { Row } from './Row'
 import { SavedIndicator } from './SavedIndicator'
 import { useSaveStatus } from './saveStatus'
 import { SecretInput } from './SecretInput'
 
 interface EnvSecretFieldProps {
-  envKey: 'LLM_API_KEY' | 'LLM_TRANSLATE_API_KEY' | 'MAILAGENT_CLI_API_KEY'
+  envKey: StoredSecret['envKey']
   keytarSlot: SecretSlot
   label: string
   helper?: React.ReactNode
@@ -55,28 +54,20 @@ export function EnvSecretField({
   const storeState = useEnvStore((s) => s.state)
   const [status, setStatus] = useSaveStatus()
   const api = useMailApi()
+  const qc = useQueryClient()
 
   // 远程网页版没有写入接口，同 EnvField。
   const isWeb = isWebBuild()
 
-  async function save(value: string): Promise<void> {
-    settleEnvWrite(await applyEnvPatch({ [envKey]: value }))
-    try {
-      await api.settings.setSecret(keytarSlot, value)
-    } catch (error) {
-      toastFailure({
-        title: t('settings.envField.keychainFailed', { label }),
-        error,
-        t,
-        detail: t('settings.envField.keychainFailedHint')
-      })
-    }
-  }
-
-  async function clear(): Promise<void> {
-    await api.settings.clearSecret(keytarSlot)
-    settleEnvWrite(await applyEnvPatch({ [envKey]: null }))
-  }
+  const secret: StoredSecret = { envKey, slot: keytarSlot }
+  const inEnv = storeState.status === 'ready' && (storeState.snapshot.values[envKey] ?? '') !== ''
+  const inKeychain =
+    useQuery({
+      queryKey: qk.settings.secretsStatus(),
+      queryFn: () => api.settings.secretsStatus(),
+      enabled: !isWeb && storeState.status === 'ready' && !inEnv,
+      staleTime: 30_000
+    }).data?.[keytarSlot] === true
 
   if (storeState.status === 'idle' || storeState.status === 'loading') {
     return (
@@ -109,11 +100,11 @@ export function EnvSecretField({
         id={id}
         secretKey={envKey}
         name={label}
-        hasStored={!loadFailed && (storeState.snapshot.values[envKey] ?? '') !== ''}
+        hasStored={inEnv || (inKeychain && !isWeb && !loadFailed)}
         placeholder={placeholder}
         disabled={disabled || isWeb || loadFailed}
-        save={save}
-        clear={clear}
+        save={(value) => saveStoredSecret(api, qc, secret, value, label, t)}
+        clear={() => clearStoredSecret(api, qc, secret)}
         onStatus={setStatus}
       />
     </Row>

@@ -20,7 +20,9 @@
 //
 // Writing rules (mergeEnv):
 //   - `null` value comments out an active kv line (we prepend `# ` keeping
-//     the same key=value tail, so a future write can un-comment it).
+//     the same key=value tail, so a future write can un-comment it). A secret's
+//     value is erased instead, on every line that mentions the key: a commented-
+//     out key is still readable plaintext.
 //   - String value: if active kv exists, replace the value portion only,
 //     preserving leading whitespace + trailing inline comment. If only a
 //     commented kv exists, un-comment + set. If neither exists, append a
@@ -29,7 +31,7 @@
 //     gets double-quoted; embedded `"` is escaped as `\"`. Otherwise the
 //     value is emitted bare. Single-quote input is preserved on round-trip.
 
-import { MANAGED_ENV_KEY_SET } from './env-keys'
+import { MANAGED_ENV_KEY_SET, SECRET_ENV_KEYS } from './env-keys'
 
 export type EnvLine =
   | { kind: 'comment'; raw: string }
@@ -202,6 +204,20 @@ export function mergeEnv(parsed: EnvParsed, patch: Record<string, string | null>
   for (const [key, value] of Object.entries(patch)) {
     const activeIdx = index.get(key)
     const commentedIdx = commentedIndex.get(key)
+
+    if (value === null && SECRET_ENV_KEYS.has(key)) {
+      // Match on the raw text: spellings this parser skips (`export KEY=…`, `'KEY'=…`, lowercase)
+      // are still read by the Python side, and `## KEY=…` is still readable plaintext.
+      const mention = new RegExp(`^[\\s#]*(?:export\\s+)?'?${key}'?\\s*=`, 'i')
+      lines.forEach((line, i) => {
+        if (mention.test(line.raw)) {
+          lines[i] = { kind: 'kv_commented', key, value: '', raw: `# ${key}=` }
+        }
+      })
+      index.delete(key)
+      if (activeIdx !== undefined) commentedIndex.set(key, activeIdx)
+      continue
+    }
 
     if (value === null) {
       // Comment out the active line. Preserves the key so a future write can

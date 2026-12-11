@@ -21,6 +21,7 @@ import {
 } from './backend_lifecycle'
 import { getDavMailManager } from './davmail_manager'
 import { finishPendingWorkBeforeQuit } from './quit_drain'
+import { watchEnvClear } from './secret_clear'
 import { registerDavmailManagedHandlers } from './handlers/davmail_managed'
 import { getLocalApiToken } from './local_token'
 import { registerEmbeddedBrowser, type EmbeddedBrowserController } from './embedded_browser'
@@ -569,7 +570,7 @@ app.whenReady().then(async () => {
   // Sprint 18 §PR B — env:* read/write + services:* pm2 control. Must be
   // wired before createWindow so SettingsPage's first env:get on mount has
   // a handler to hit. Both registrations are side-effect-only (no state).
-  registerEnvHandlers()
+  registerEnvHandlers(watchEnvClear)
   registerServicesHandlers()
   registerDavmailManagedHandlers()
   registerBackendStopHook(() => getDavMailManager().stop())

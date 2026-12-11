@@ -56,12 +56,15 @@ vi.mock('@shared/api/contacts', async (importOriginal) => {
   }
 })
 
-const { toastError, toastSuccess, toastInfo } = vi.hoisted(() => ({
-  toastError: vi.fn(),
+const { toastSuccess, toastInfo } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastInfo: vi.fn()
 }))
-vi.mock('@shared/state/toast', () => ({ toastError, toastSuccess, toastInfo }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastSuccess,
+  toastInfo
+}))
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
@@ -70,6 +73,7 @@ import i18n from '@shared/i18n'
 import { ContactAgentDrawer } from '@shared/components/contacts/ContactAgentDrawer'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
+import { useToastStore } from '@shared/state/toast'
 import type { ContactGovernanceSuggestion } from '@shared/api/types/contact'
 
 await i18n.changeLanguage('zh-CN')
@@ -249,13 +253,25 @@ describe('ContactAgentDrawer · 队列 tab', () => {
 
     fireEvent.click(screen.getByText('采纳'))
     await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith(
-        '建议未采纳 · 已留在队列里，没有写入任何字段',
-        'identity field is locked: department'
-      )
+      expect(useToastStore.getState().items.at(-1)).toMatchObject({
+        title: '建议未采纳 · 已留在队列里，没有写入任何字段',
+        detail: undefined,
+        action: { label: '复制详情' }
+      })
     )
     // 失效两条队列 → blocked 那条会把它读回来（此处以「又拉了一轮」为判据）。
     await waitFor(() => expect(listSuggestions.mock.calls.length).toBeGreaterThan(before))
+  })
+
+  test('队列读取失败：不说成「没有待审建议」，可以重试', async () => {
+    listSuggestions.mockRejectedValue(new Error('HTTP 500'))
+    renderDrawer()
+    expect(await screen.findByText('待审建议没有全部加载出来')).toBeTruthy()
+    expect(screen.queryByText(i18n.t('contacts.agent.empty.title'))).toBeNull()
+    expect(document.body.textContent).not.toContain('HTTP 500')
+    listSuggestions.mockResolvedValue({ items: [], next_cursor: null })
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText(i18n.t('contacts.agent.empty.title'))).toBeTruthy()
   })
 
   test('忽略：调 ignore 端点 + 成功文案', async () => {
@@ -290,7 +306,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     )
     expect(screen.queryByText(/E_DISABLED/)).toBeNull()
     // 与「队列读取失败」是两回事，别混成一句。
-    expect(screen.queryByText('待审建议读取失败 · 这里显示的可能不是全部')).toBeNull()
+    expect(screen.queryByText('待审建议没有全部加载出来')).toBeNull()
   })
 
   // 🔴 两个键是 optional：后端没上线时 undefined → 一行都不许多渲染（可选链兜底）。

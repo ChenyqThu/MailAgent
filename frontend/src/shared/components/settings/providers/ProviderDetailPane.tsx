@@ -284,6 +284,7 @@ export function ProviderDetailPane({
     if (ok) {
       setKeyDraft('')
       toastSuccess(t('settings.providers.apiKey.saved'))
+      await actions.restoreLocalKey(provider, trimmed)
     }
   }
 

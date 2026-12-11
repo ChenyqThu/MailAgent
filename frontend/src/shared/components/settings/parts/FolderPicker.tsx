@@ -12,15 +12,15 @@ import { Folder, Loader2, RefreshCw, Server } from 'lucide-react'
 import type { FolderCleanupResult, FolderDiscoverResult } from '@shared/api/types'
 import type { ReorderItem } from '@shared/components/ui/DragReorderList'
 import { envFlagOn } from '@shared/components/agents/shared'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { errorMessage as toErrorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { cn } from '@shared/lib/cn'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { toastSuccess } from '@shared/state/toast'
 
 import { UnsavedBar } from '../UnsavedBar'
 import { rebaseFolderDraft, useFolderDraftStore, useFolderSyncGated } from './folderDraft'
@@ -86,7 +86,6 @@ export function FolderPicker(): React.ReactElement {
   const isLoading = discoverQuery.isPending && discoverQuery.fetchStatus === 'fetching'
   const isFetching = discoverQuery.isFetching
   const isError = discoverQuery.isError && !gated
-  const errorMessage = isError ? toErrorMessage(discoverQuery.error) : ''
   const isReady = discoverData !== undefined
 
   const tree = React.useMemo(() => discoverData?.tree ?? [], [discoverData])
@@ -214,10 +213,7 @@ export function FolderPicker(): React.ReactElement {
         )
         void qc.invalidateQueries({ queryKey: qk.folder.all() })
       } catch (e) {
-        toastError(
-          t('settings.folder.picker.manage.cleanupFail', { defaultValue: '清理本地副本失败' }),
-          toErrorMessage(e)
-        )
+        toastFailure({ title: t('settings.folder.picker.manage.cleanupFail'), error: e, t })
       } finally {
         setCleanupBusy(null)
       }
@@ -389,20 +385,13 @@ export function FolderPicker(): React.ReactElement {
           ) : null}
         </>
       ) : isError ? (
-        <div className="px-4 py-6 flex flex-col items-center gap-2 text-center">
-          <div className="text-aux text-fail">
-            {t('settings.folder.picker.errorTitle', { defaultValue: '拉取文件夹失败' })}
-          </div>
-          <div className="text-meta text-ink-fg-2">{errorMessage}</div>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="mt-1 inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-meta text-ink-fg-1 hover:bg-ink-3 transition-colors duration-fast"
-          >
-            <RefreshCw size={13} strokeWidth={2} />
-            {t('settings.folder.picker.retry', { defaultValue: '重试' })}
-          </button>
-        </div>
+        <QueryErrorState
+          title={t('settings.folder.picker.errorTitle')}
+          error={discoverQuery.error}
+          retryLabel={t('common.reload')}
+          retrying={isFetching}
+          onRetry={() => void refresh()}
+        />
       ) : (
         <div className="px-4 py-8 flex items-center justify-center gap-2 text-meta text-ink-fg-2">
           <Loader2 size={14} className="animate-spin" />

@@ -141,7 +141,7 @@ export interface DavmailManagedAuthStartInput {
 
 export type DavmailManagedAuthStartResult =
   | { ok: true; data: DavMailReauthStart }
-  | { ok: false; code: string; message: string }
+  | ({ ok: false } & DavmailManagedError)
 
 export interface DavmailManagedAuthCompleteInput {
   sessionId: string

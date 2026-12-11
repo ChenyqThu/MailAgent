@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { DavMailReauthResult, DavMailReauthStart } from '@shared/api/types'
 import { DavMailAuthFlow } from '@shared/components/davmail/DavMailAuthFlow'
+import { ManagedAuthError } from '@shared/components/davmail/reauthUi'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { fetchNotionOauthEnabled } from '@shared/components/settings/custom-ai/shared'
 import {
@@ -319,9 +320,7 @@ export function DavmailFields({
     const res = await invokeIpc(DAVMAIL_MANAGED_IPC.authStart, {
       userEmail: (form.USER_EMAIL ?? '').trim() || undefined
     })
-    if (!res.ok) {
-      throw Object.assign(new Error(res.message), { code: res.code })
-    }
+    if (!res.ok) throw new ManagedAuthError(res)
     return res.data
   }
 

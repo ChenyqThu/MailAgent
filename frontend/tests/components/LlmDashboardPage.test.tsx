@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const navigateFn = vi.hoisted(() => vi.fn())
@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
 
 import i18n from '@shared/i18n'
+import { useToastStore } from '@shared/state/toast'
 import { LlmDashboardPage } from '@shared/components/llm/LlmDashboardPage'
 
 const LLM_STATS = {
@@ -117,5 +118,33 @@ describe('LlmDashboardPage', () => {
       to: '/admin/kanban',
       search: { focus: 'davmail' }
     })
+  })
+
+  test('检查配置：缺项时说「配置不完整」和缺哪一项，不说网关连不上', async () => {
+    api.llm.selftest.mockResolvedValue({
+      healthy: false,
+      api_base: 'https://gw.test',
+      primary_model: 'm1',
+      fallback_chain: [],
+      llm_agent_enabled: false,
+      reasons: ['LLM_API_KEY is empty']
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: '检查配置' }))
+    expect(await screen.findByText('没有填写：LLM API Key')).toBeTruthy()
+    expect(screen.getByText('配置不完整')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('is empty')
+  })
+
+  test('检查请求本身失败：单独提示，不下「配置不完整」的结论', async () => {
+    useToastStore.setState({ items: [] })
+    api.llm.selftest.mockRejectedValue(new Error('ECONNREFUSED 127.0.0.1'))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: '检查配置' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]
+    expect(toast.title).toBe('没能检查配置')
+    expect(toast.detail ?? '').not.toContain('ECONNREFUSED')
+    expect(screen.queryByText('配置不完整')).toBeNull()
   })
 })

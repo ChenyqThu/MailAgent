@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import {
+  DEFAULT_PROVIDER_ID,
   LLM_PROVIDER_HIDE_SCOPE,
   LLM_SECRET_CLEAR_SCOPE,
   deleteLlmProvider,
@@ -13,13 +15,36 @@ import {
   type LlmProviderSummary,
   type LlmSecretField
 } from '@shared/hooks/useLlmProviders'
+import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
 import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { useEnvStore } from '@shared/state/env'
+import { applyEnvPatch, useEnvStore } from '@shared/state/env'
+import { useToastStore } from '@shared/state/toast'
+
+import {
+  clearStoredSecret,
+  envErrorDetail,
+  saveStoredSecret,
+  settleEnvWrite,
+  type StoredSecret
+} from '../parts/envWrite'
+
+/** 默认服务商的 API Key 在本机还有一份：它最早从这里读来，主进程启动时发现服务商没有 Key，又会
+ *  从这里填回去；后台的邮件预处理也要看到 .env 里有它才会启用。 */
+const DEFAULT_PROVIDER_LOCAL_KEY: StoredSecret = { envKey: 'LLM_API_KEY', slot: 'llmApiKey' }
+
+/** 「本机那一份没清掉」的提示。又填了新 Key 之后要收掉，不然点它的「重试」会清掉新的。 */
+let localClearToast: number | null = null
+function rememberClearToast(id: number): void {
+  localClearToast = id
+}
+
+const preprocessOn = (): boolean =>
+  /^(1|true)$/i.test(useEnvStore.getState().getValue('LLM_AGENT_ENABLED') ?? '')
 
 /** 正在用某个服务商的功能，拼成一句里能用的列表；没有功能在用时返回 null。 */
 export function useProviderUsage(): (providerId: string) => string | null {
@@ -46,12 +71,15 @@ export interface ProviderActions {
   enablePrivacyMask: (provider: LlmProviderSummary) => void
   remove: (provider: LlmProviderSummary) => void
   clearSecret: (provider: LlmProviderSummary, field: LlmSecretField) => void
+  /** 保存服务商的 API Key 之后调用：本机那一份被清掉过、而邮件预处理还要用，就补回来。 */
+  restoreLocalKey: (provider: LlmProviderSummary, apiKey: string) => Promise<void>
 }
 
 /** 列表行和配置弹窗共用的服务商操作：开关立刻生效，删除和清除密钥在撤销窗口结束后才提交。 */
 export function useProviderActions(): ProviderActions {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const api = useMailApi()
   const usageOf = useProviderUsage()
 
   const refreshModels = (): Promise<void> =>
@@ -176,16 +204,68 @@ export function useProviderActions(): ProviderActions {
               body: { headerPatch: { [field.slice('header:'.length)]: null } }
             }
 
+    const hasLocalKey = field === 'apiKey' && provider.id === DEFAULT_PROVIDER_ID && !isWebBuild()
+    const stopsPreprocess =
+      hasLocalKey &&
+      useEnvStore.getState().hasValue(DEFAULT_PROVIDER_LOCAL_KEY.envKey) &&
+      preprocessOn()
+    const detail = [
+      features && t('settings.providers.clearKeyInUse', { features, name }),
+      stopsPreprocess && t('settings.providers.clearKeyStopsPreprocess')
+    ]
+      .filter(Boolean)
+      .join(' ')
+
     deferCommit({
       title,
-      detail: features ? t('settings.providers.clearKeyInUse', { features, name }) : undefined,
+      detail: detail || undefined,
       hide: { scope: LLM_SECRET_CLEAR_SCOPE, ids: [hideId] },
       commit: async () => {
-        await ignoreNotFound(updateLlmProvider(provider.id, body))
+        // 两个请求都要当场发出：关窗时等不到第一个的结果。
+        const local = hasLocalKey ? clearLocalKey() : undefined
+        await ignoreNotFound(updateLlmProvider(provider.id, body)).finally(() => local)
         await refresh()
       },
       onError: (error) => toastFailure({ title: failedTitle, error, t })
     })
+  }
+
+  async function clearLocalKey(): Promise<void> {
+    try {
+      await clearStoredSecret(api, qc, DEFAULT_PROVIDER_LOCAL_KEY)
+    } catch (error) {
+      const id = toastFailure({
+        title: t('settings.providers.apiKey.localClearFailed'),
+        error,
+        t,
+        detail: envErrorDetail(error, t),
+        action: { label: t('common.retry'), onClick: () => void clearLocalKey() }
+      })
+      rememberClearToast(id)
+    }
+  }
+
+  async function restoreLocalKey(provider: LlmProviderSummary, apiKey: string): Promise<void> {
+    const needed =
+      provider.id === DEFAULT_PROVIDER_ID &&
+      !isWebBuild() &&
+      preprocessOn() &&
+      !useEnvStore.getState().hasValue(DEFAULT_PROVIDER_LOCAL_KEY.envKey)
+    if (!needed) return
+    if (localClearToast !== null) useToastStore.getState().dismiss(localClearToast)
+    try {
+      // 地址和 Key 一起写，免得新 Key 被发到以前的网关。
+      settleEnvWrite(await applyEnvPatch({ LLM_API_BASE: provider.baseUrl }))
+      const label = t('settings.ai.apiKey.label')
+      await saveStoredSecret(api, qc, DEFAULT_PROVIDER_LOCAL_KEY, apiKey, label, t)
+    } catch (error) {
+      toastFailure({
+        title: t('settings.providers.apiKey.localSaveFailed'),
+        error,
+        t,
+        detail: envErrorDetail(error, t)
+      })
+    }
   }
 
   return {
@@ -193,6 +273,7 @@ export function useProviderActions(): ProviderActions {
     enablePrivacyMask: (provider) =>
       toggle.mutate({ provider, field: 'privacyMaskEnabled', on: true, announce: true }),
     remove,
-    clearSecret
+    clearSecret,
+    restoreLocalKey
   }
 }

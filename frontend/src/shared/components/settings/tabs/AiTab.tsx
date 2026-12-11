@@ -304,16 +304,23 @@ export function AiTab(): React.ReactElement {
       const r = await api.settings.testLlm()
       if (r.ok) {
         toastSuccess(t('settings.ai.testGateway.ok'), r.detail)
+      } else if (r.code) {
+        // 带码 = 检查请求本身没成功，这时还不知道配置全不全。
+        toastFailure({
+          title: t('settings.ai.testGateway.requestFailed'),
+          error: { code: r.code, message: r.detail },
+          t
+        })
       } else {
         toastFailure({
           title: t('settings.ai.testGateway.fail'),
-          error: { code: r.code, message: r.detail },
+          error: { message: r.detail },
           t,
           detail: t('settings.ai.testGateway.failHint')
         })
       }
     } catch (error) {
-      toastFailure({ title: t('settings.ai.testGateway.fail'), error, t })
+      toastFailure({ title: t('settings.ai.testGateway.requestFailed'), error, t })
     } finally {
       setTesting(false)
     }
@@ -912,7 +919,7 @@ export function AiTab(): React.ReactElement {
             send 收件人白名单）已整体迁到独立的 Connectors 配置台（owner 拍板：与外部连接
             合并成一个页）。这里只留深链 —— 同一份数据不在两处都能改。 */}
         <Section
-          title={t('settings.ai.toolPrefs.title', { defaultValue: '工具审批档' })}
+          title={t('settings.ai.toolPrefs.title')}
           helper={t('settings.ai.toolPrefs.helper')}
         >
           <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">

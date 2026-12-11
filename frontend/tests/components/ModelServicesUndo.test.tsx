@@ -9,12 +9,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@shared/i18n'
 import { ModelServicesSection } from '@shared/components/settings/providers/ModelServicesSection'
 import { PrivacyMaskSection } from '@shared/components/settings/providers/PrivacyMaskSection'
+import type { EnvSetResult, SecretClearResult } from '@shared/api/types'
 import type {
   LlmProviderModel,
   LlmProviderSummary,
   PrivacyMaskConfigWire
 } from '@shared/hooks/useLlmProviders'
-import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { useEnvStore } from '@shared/state/env'
 import { useToastStore, type Toast } from '@shared/state/toast'
 
@@ -22,6 +23,18 @@ const scrollToAnchorWhenReady = vi.hoisted(() => vi.fn())
 vi.mock('@shared/components/settings/aiTabAnchors', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/components/settings/aiTabAnchors')>()),
   scrollToAnchorWhenReady
+}))
+
+const local = vi.hoisted(() => ({
+  clearSecret: vi.fn<(slot: string) => Promise<SecretClearResult>>(),
+  setSecret: vi.fn(async () => ({})),
+  envSet: vi.fn<(patch: Record<string, string | null>) => Promise<EnvSetResult>>()
+}))
+vi.mock('@shared/api/factory', () => ({
+  makeMailApi: () => ({
+    env: { set: local.envSet },
+    settings: { clearSecret: local.clearSecret, setSecret: local.setSecret }
+  })
 }))
 
 await i18n.changeLanguage('zh-CN')
@@ -156,6 +169,13 @@ const lastToast = (): Toast => toasts().at(-1)!
 const undoLast = (): void => act(() => useToastStore.getState().runAction(lastToast().id))
 const closeLast = (): void => act(() => useToastStore.getState().dismiss(lastToast().id))
 
+const envOk = (changedKeys: string[]): EnvSetResult => ({
+  ok: true,
+  path: '/tmp/fake.env',
+  changedKeys,
+  restartRequired: true
+})
+
 function setEnv(values: Record<string, string>): void {
   useEnvStore.setState({
     state: { status: 'ready', snapshot: { values, secretKeys: [], path: '/tmp/fake.env' } }
@@ -187,6 +207,11 @@ beforeEach(() => {
     ]
   }
   setEnv({})
+  local.envSet.mockImplementation(async (patch) => envOk(Object.keys(patch)))
+  local.clearSecret.mockImplementation(async () => ({
+    env: envOk(['LLM_API_KEY']),
+    keychain: { ok: true }
+  }))
   vi.stubGlobal('fetch', fakeFetch)
 })
 
@@ -291,6 +316,73 @@ describe('清除密钥', () => {
     closeLast()
     await waitFor(() => expect(lastToast()?.title).toBe('未能清除「RELAY」的 API Key，已恢复'))
     expect(within(dialog).getByPlaceholderText(/····1234/)).toBeTruthy()
+  })
+})
+
+describe('默认服务商的 Key 在本机还有一份', () => {
+  const clearDefault = async (): Promise<HTMLElement> => {
+    mount(<ModelServicesSection />)
+    const dialog = await openDialog('DEFAULT', '连接与安全')
+    fireEvent.click(within(dialog).getByLabelText('清除 API Key'))
+    return dialog
+  }
+
+  test('两处一起清，两个请求当场发出；否则下次启动又会填回来', async () => {
+    await clearDefault()
+    expect(local.clearSecret).not.toHaveBeenCalled()
+    flushDeferredCommits()
+    expect(local.clearSecret.mock.calls).toEqual([['llmApiKey']])
+    await waitFor(() => expect(writes.map((w) => w.body)).toEqual([{ apiKey: null }]))
+  })
+
+  test('撤销后两处都没动；清除别的服务商不碰本机那一份', async () => {
+    const dialog = await clearDefault()
+    undoLast()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    const relay = await openDialog('RELAY', '连接与安全')
+    fireEvent.click(within(relay).getByLabelText('清除 API Key'))
+    closeLast()
+    await waitFor(() => expect(writes.map((w) => w.path)).toEqual(['/llm/providers/relay']))
+    expect(local.clearSecret).not.toHaveBeenCalled()
+  })
+
+  test('本机那一份没清掉：说明留在哪里，可以重试', async () => {
+    local.clearSecret.mockResolvedValueOnce({
+      env: envOk(['LLM_API_KEY']),
+      keychain: { ok: false, message: 'denied' }
+    })
+    await clearDefault()
+    closeLast()
+    await waitFor(() => expect(lastToast()?.title).toBe('这台电脑上还留着一份 API Key'))
+    expect(lastToast().detail).toContain('系统钥匙串里的没清掉')
+    expect(lastToast().action?.label).toBe('重试')
+    act(() => useToastStore.getState().runAction(lastToast().id))
+    await waitFor(() => expect(local.clearSecret).toHaveBeenCalledTimes(2))
+  })
+
+  test('邮件预处理在用：清除时说明会停用，重新填写后补回来', async () => {
+    setEnv({ LLM_API_KEY: '***', LLM_AGENT_ENABLED: 'true', LLM_MODEL: 'relay:m-a' })
+    const dialog = await clearDefault()
+    expect(lastToast().detail).toContain('「AI 邮件预处理」也会停用')
+    const input = await within(dialog).findByPlaceholderText('未设置')
+    fireEvent.change(input, { target: { value: 'fake-new-key' } })
+    fireEvent.click(within(dialog).getByText('保存密钥'))
+    await waitFor(() => expect(local.setSecret).toHaveBeenCalledWith('llmApiKey', 'fake-new-key'))
+    expect(local.clearSecret).toHaveBeenCalledTimes(1)
+    expect(local.envSet.mock.calls.map(([patch]) => patch)).toEqual([
+      { LLM_API_BASE: 'https://relay.example.com/v1' },
+      { LLM_API_KEY: 'fake-new-key' }
+    ])
+  })
+
+  test('没开邮件预处理：重新填写只存到服务商', async () => {
+    mount(<ModelServicesSection />)
+    const dialog = await openDialog('DEFAULT', '连接与安全')
+    const input = await within(dialog).findByPlaceholderText(/····1234/)
+    fireEvent.change(input, { target: { value: 'fake-new-key' } })
+    fireEvent.click(within(dialog).getByText('保存密钥'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(local.envSet).not.toHaveBeenCalled()
   })
 })
 
@@ -421,7 +513,9 @@ describe('配置脱敏规则', () => {
     mount(<ModelServicesSection />)
     const dialog = await openDialog('RELAY', '连接与安全')
     fireEvent.click(within(dialog).getByText('配置脱敏规则'))
-    await waitFor(() => expect(scrollToAnchorWhenReady).toHaveBeenCalledWith('settings-ai-privacy-mask'))
+    await waitFor(() =>
+      expect(scrollToAnchorWhenReady).toHaveBeenCalledWith('settings-ai-privacy-mask')
+    )
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

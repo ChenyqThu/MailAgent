@@ -124,6 +124,7 @@ export type {
 } from './types/calendar'
 export type {
   SecretSlot,
+  SecretClearResult,
   SecretsStatus,
   MacNotificationAuthState,
   NotificationChannelMode,

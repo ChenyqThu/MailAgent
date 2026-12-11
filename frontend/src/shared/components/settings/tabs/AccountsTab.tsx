@@ -145,23 +145,16 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
     text = managed
       ? t('settings.accounts.davmail.folderSizeLimit.status.updatedManaged', {
           path,
-          desired,
-          defaultValue:
-            '已写入内置 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。重启上方「内置 DavMail」后生效。'
+          desired
         })
       : t('settings.accounts.davmail.folderSizeLimit.status.updated', {
           path,
-          desired,
-          defaultValue:
-            '已写入 DavMail 配置文件（{path} → davmail.folderSizeLimit={desired}）。DavMail 只在启动时读配置，重启 DavMail 桥（pm2 restart davmail-poc）后才生效。'
+          desired
         })
   } else if (status === 'disabled') {
     text =
       fileValue === null || fileValue === undefined
-        ? t('settings.accounts.davmail.folderSizeLimit.status.disabledUnset', {
-            defaultValue:
-              '已设为 0：MailAgent 不管理这一项，DavMail 配置文件里也没有设置它（大邮箱有停摆风险）。'
-          })
+        ? t('settings.accounts.davmail.folderSizeLimit.status.disabledUnset')
         : t('settings.accounts.davmail.folderSizeLimit.status.disabled', {
             value: fileValue,
             defaultValue:
@@ -582,13 +575,8 @@ function MailSyncSection(): React.ReactElement | null {
           <EnvField
             envKey="DAVMAIL_FOLDER_SIZE_LIMIT"
             control="number"
-            label={t('settings.accounts.davmail.folderSizeLimit.label', {
-              defaultValue: 'IMAP 文件夹视图上限（封）'
-            })}
-            helper={t('settings.accounts.davmail.folderSizeLimit.helper', {
-              defaultValue:
-                '只让 DavMail 在 IMAP 里暴露每个文件夹最近 N 封邮件。大邮箱（超过 1 万封）不限制时，每次同步都要让 DavMail 经 EWS 把整个文件夹枚举一遍——慢到超时，整条同步链停摆。代价：窗口外更早的邮件在 IMAP 层不可见（已同步到本地的历史邮件不受影响，只影响增量同步和标记/归档等写操作能触达的范围）。默认 500；填 0 表示不由 MailAgent 管理这一项。'
-            })}
+            label={t('settings.accounts.davmail.folderSizeLimit.label')}
+            helper={t('settings.accounts.davmail.folderSizeLimit.helper')}
             min={0}
             max={100000}
           />

@@ -28,6 +28,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import type { UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
 import { useChatQueuedInputEnabled } from '@shared/hooks/useChatQueuedInputEnabled'
 import { useComposerEffort } from '@shared/hooks/useComposerEffort'
+import { isLocalNoKeyProvider, listLlmProviders } from '@shared/hooks/useLlmProviders'
 import { useComposerModels } from '@shared/hooks/useComposerModels'
 import { useSessionModelPreference } from '@shared/hooks/useSessionModelPreference'
 import { buildAttachmentBlock, type ChatAttachment } from '@shared/lib/chat-attachments'
@@ -1067,13 +1068,26 @@ export function AgentConversation({
     maybeAutoTitle(sid)
   }, [chat.activeSessionId, queryClient, maybeAutoTitle])
 
-  // Readiness = keychain llmApiKey present (the gateway reads the same slot in main).
+  // 本机没有那把 Key 时，模型服务里别的服务商也可能有。列表还没读到或读不到时不下结论。
   const secretsQ = useQuery({
     queryKey: qk.settings.secretsStatus(),
     queryFn: () => mailApi.settings.secretsStatus(),
     staleTime: 30_000
   })
-  const backendConfigured = secretsQ.data?.llmApiKey === true
+  const noLocalKey = secretsQ.data?.llmApiKey === false
+  const { data: providersData } = useQuery({
+    queryKey: qk.llm.providers(),
+    queryFn: listLlmProviders,
+    enabled: noLocalKey,
+    staleTime: 10_000,
+    retry: false
+  })
+  const needsApiKey =
+    noLocalKey &&
+    providersData !== undefined &&
+    !providersData.providers.some(
+      (p) => p.enabled && (p.hasKey || (p.keyCount ?? 0) > 0 || isLocalNoKeyProvider(p.id))
+    )
 
   // assistant-modal P5 — removable email-context chip (modal only; null otherwise → AgentThread renders
   // nothing in the contextChip slot). 0812：事项 chip 与它并排（同一条 chip 带）。
@@ -1181,7 +1195,7 @@ export function AgentConversation({
     [consumeChatPrompt]
   )
 
-  if (secretsQ.isSuccess && !backendConfigured) {
+  if (needsApiKey) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         <div className="grid h-10 w-10 place-items-center rounded-lg border border-coral/30 bg-coral/15">

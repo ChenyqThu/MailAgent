@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 
-import type { EnvSetResult } from '@shared/api/types'
+import type { EnvSetResult, SecretClearResult } from '@shared/api/types'
 
 const envSet = vi.hoisted(() =>
   vi.fn<(patch: Record<string, string | null>) => Promise<EnvSetResult>>()
 )
 const secrets = vi.hoisted(() => ({
   setSecret: vi.fn<(slot: string, value: string) => Promise<unknown>>(),
-  clearSecret: vi.fn<(slot: string) => Promise<unknown>>()
+  clearSecret: vi.fn<(slot: string) => Promise<SecretClearResult>>(),
+  secretsStatus: vi.fn<() => Promise<Record<string, boolean>>>()
 }))
 vi.mock('@shared/api/factory', () => ({
   makeMailApi: () => ({ env: { set: envSet, get: vi.fn() }, settings: secrets })
@@ -19,7 +21,9 @@ vi.mock('@shared/api/factory', () => ({
 import i18n from '@shared/i18n'
 import { EnvField } from '@shared/components/settings/parts/EnvField'
 import { EnvSecretField } from '@shared/components/settings/parts/EnvSecretField'
+import { useFlushOnUnload } from '@shared/hooks/useFlushOnUnload'
 import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
+import { qk } from '@shared/lib/queryKeys'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
@@ -47,6 +51,8 @@ const failed = (code: 'E_WRITE' | 'E_INVALID_KEY' | 'E_NOT_FOUND'): EnvSetResult
   error: { code, message: 'env:set write failed: EACCES' }
 })
 
+const keychain = new Set<string>()
+
 const toasts = (): ReturnType<typeof useToastStore.getState>['items'] =>
   useToastStore.getState().items
 const advance = (ms: number): Promise<void> =>
@@ -56,7 +62,14 @@ beforeEach(() => {
   vi.useFakeTimers()
   envSet.mockReset().mockImplementation(async (patch) => ok(patch))
   secrets.setSecret.mockReset().mockResolvedValue({})
-  secrets.clearSecret.mockReset().mockResolvedValue({})
+  keychain.clear()
+  secrets.clearSecret.mockReset().mockImplementation(async (slot) => {
+    keychain.delete(slot)
+    return { env: ok({ LLM_API_KEY: null }), keychain: { ok: true } }
+  })
+  secrets.secretsStatus
+    .mockReset()
+    .mockImplementation(async () => ({ llmApiKey: keychain.has('llmApiKey') }))
   useRestartStore.setState({ required: false, changedKeys: [], lastError: null })
 })
 
@@ -314,32 +327,98 @@ describe('清除密钥', () => {
 })
 
 describe('EnvSecretField（钥匙串和 .env 双写）', () => {
-  function renderDual(stored = true): void {
+  function renderDual(stored = true): QueryClient {
     setEnv(stored ? { LLM_API_KEY: '***' } : {}, ['LLM_API_KEY'])
-    render(<EnvSecretField envKey="LLM_API_KEY" keytarSlot="llmApiKey" label="API Key" />)
+    if (stored) keychain.add('llmApiKey')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <EnvSecretField envKey="LLM_API_KEY" keytarSlot="llmApiKey" label="API Key" />
+      </QueryClientProvider>
+    )
+    return client
   }
   const placeholder = (): string | null =>
     screen.getByLabelText('API Key').getAttribute('placeholder')
 
-  test('清除：到期后钥匙串和 .env 一起清', async () => {
+  const clickClear = (): void =>
+    void fireEvent.click(screen.getByRole('button', { name: '清除「API Key」' }))
+
+  test('清除：到期后只发一个请求，两处一起清', async () => {
     renderDual()
-    fireEvent.click(screen.getByRole('button', { name: '清除「API Key」' }))
+    clickClear()
+    await advance(7_900)
     expect(secrets.clearSecret).not.toHaveBeenCalled()
-    await act(async () => flushDeferredCommits())
-    await advance(0)
+    await advance(200)
     expect(secrets.clearSecret.mock.calls).toEqual([['llmApiKey']])
-    expect(envSet.mock.calls).toEqual([[{ LLM_API_KEY: null }]])
+    expect(envSet).not.toHaveBeenCalled()
+    expect(placeholder()).toBe('未设置')
+    expect(useRestartStore.getState().changedKeys).toEqual(['LLM_API_KEY'])
+  })
+
+  test('撤销：一个请求都没发，两处原样还在', async () => {
+    renderDual()
+    clickClear()
+    await advance(7_900)
+    act(() => void undoLatestToast())
+    await advance(20_000)
+    expect(secrets.clearSecret).not.toHaveBeenCalled()
+    expect(secrets.setSecret).not.toHaveBeenCalled()
+    expect(envSet).not.toHaveBeenCalled()
+    expect(placeholder()).toBe('已设置(留空保持不变)')
+  })
+
+  test.each(['beforeunload', 'pagehide'])(
+    '撤销窗口内关窗（%s）：请求当场发出，不等异步准备',
+    async (type) => {
+      renderHook(() => useFlushOnUnload(flushDeferredCommits))
+      renderDual()
+      clickClear()
+      window.dispatchEvent(new Event(type))
+      // 中间没有 await：页面卸载不会再给机会。
+      expect(secrets.clearSecret.mock.calls).toEqual([['llmApiKey']])
+      await advance(0)
+    }
+  )
+
+  test('钥匙串没清掉：说明留在哪里，字段仍可再清一次', async () => {
+    secrets.clearSecret.mockResolvedValueOnce({
+      env: ok({ LLM_API_KEY: null }),
+      keychain: { ok: false, message: 'denied' }
+    })
+    renderDual()
+    clickClear()
+    await advance(8_100)
+    expect(toasts().at(-1)?.title).toBe('没能清除「API Key」')
+    expect(toasts().at(-1)?.detail).toContain('系统钥匙串里的没清掉')
+    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(useRestartStore.getState().changedKeys).toEqual(['LLM_API_KEY'])
+
+    clickClear()
+    await advance(8_100)
+    expect(keychain.size).toBe(0)
     expect(placeholder()).toBe('未设置')
   })
 
-  test('钥匙串清不掉时 .env 也不动，字段仍是「已设置」', async () => {
-    secrets.clearSecret.mockRejectedValue(new Error('denied'))
+  test.each([
+    [{ ok: true } as const, '配置文件里的没清掉'],
+    [{ ok: false, message: 'denied' } as const, '配置文件和系统钥匙串里的都没清掉']
+  ])('.env 没清掉：字段仍是「已设置」，并说明留在哪里', async (keychainResult, expected) => {
+    secrets.clearSecret.mockResolvedValue({ env: failed('E_WRITE'), keychain: keychainResult })
     renderDual()
-    fireEvent.click(screen.getByRole('button', { name: '清除「API Key」' }))
+    clickClear()
     await advance(8_100)
-    expect(envSet).not.toHaveBeenCalled()
+    expect(toasts().at(-1)?.detail).toContain(expected)
     expect(placeholder()).toBe('已设置(留空保持不变)')
-    expect(toasts().at(-1)?.title).toBe('没能清除「API Key」')
+    expect(useRestartStore.getState().changedKeys).toEqual([])
+  })
+
+  test('只剩钥匙串里有时也显示「已设置」，可以清除', async () => {
+    keychain.add('llmApiKey')
+    renderDual(false)
+    await advance(50)
+    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(screen.getByRole('button', { name: '清除「API Key」' })).toBeTruthy()
   })
 
   test('保存：.env 写不进去时不碰钥匙串，两处保持一致', async () => {
@@ -364,5 +443,23 @@ describe('EnvSecretField（钥匙串和 .env 双写）', () => {
     expect(secrets.setSecret.mock.calls).toEqual([['llmApiKey', 'fake-key']])
     expect(screen.getByText('已保存')).toBeTruthy()
     expect(toasts()).toEqual([])
+  })
+
+  test('保存后别处立刻读到「已有密钥」，不用等缓存过期', async () => {
+    secrets.setSecret.mockImplementation(async (slot) => void keychain.add(slot))
+    const client = renderDual(false)
+    await advance(0)
+    const readStatus = (): Promise<Record<string, boolean>> =>
+      client.fetchQuery({
+        queryKey: qk.settings.secretsStatus(),
+        queryFn: () => secrets.secretsStatus(),
+        staleTime: 30_000
+      })
+    expect((await readStatus()).llmApiKey).toBe(false)
+    const input = screen.getByLabelText('API Key')
+    fireEvent.change(input, { target: { value: 'fake-key' } })
+    fireEvent.blur(input)
+    await advance(0)
+    expect((await readStatus()).llmApiKey).toBe(true)
   })
 })
