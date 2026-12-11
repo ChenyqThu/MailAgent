@@ -31,6 +31,7 @@ from src.im.state import (
     ImFeishuState,
     STATE_BOUND_OPEN_ID,
     STATE_CONNECTION_STATUS,
+    STATE_PAIR_CODE_REBIND_FROM,
     STATUS_CONNECTED,
 )
 
@@ -167,15 +168,16 @@ def test_pair_refuses_when_already_bound_without_rebind(tmp_path, teardown_overr
     assert state.get_bound_open_id() == "ou_owner"  # 没被悄悄解绑
 
 
-def test_pair_rebind_unbinds_then_issues(tmp_path, teardown_overrides):
+def test_pair_rebind_keeps_the_binding_until_redeemed(tmp_path, teardown_overrides):
     client, state, _db = _client(
         tmp_path, state_initial={STATE_BOUND_OPEN_ID: "ou_owner"}
     )
     with client:
         resp = client.post("/api/im/pair", json={"rebind": True})
     assert resp.status_code == 200
-    assert resp.json()["data"]["unbound_from"] == "ou_owner"
-    assert state.get_bound_open_id() == ""
+    assert resp.json()["data"]["unbound_from"] == ""
+    assert state.get_bound_open_id() == "ou_owner"
+    assert state.get(STATE_PAIR_CODE_REBIND_FROM) == "ou_owner"
 
 
 # ── POST /credential ────────────────────────────────────────────────────────

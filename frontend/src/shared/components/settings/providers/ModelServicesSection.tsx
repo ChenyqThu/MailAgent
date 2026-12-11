@@ -11,7 +11,6 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
 import {
   DndContext,
   KeyboardSensor,
@@ -41,21 +40,32 @@ import {
 } from '@shared/components/ui/dialog'
 import { Switch } from '@shared/components/ui/switch'
 import {
+  LLM_PROVIDER_HIDE_SCOPE,
+  LLM_SECRET_CLEAR_SCOPE,
+  isLocalNoKeyProvider,
   reorderLlmProviders,
-  updateLlmProvider,
   useLlmProviders,
+  withPendingClears,
   type LlmProviderSummary
 } from '@shared/hooks/useLlmProviders'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
+import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
 import { useModelCatalogStatus } from '@shared/modelCatalog/useModelCatalog'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
-import { AI_TAB_ANCHOR_SCROLL_MT, llmProviderAnchorId } from '../aiTabAnchors'
+import {
+  AI_TAB_ANCHOR_IDS,
+  AI_TAB_ANCHOR_SCROLL_MT,
+  llmProviderAnchorId,
+  scrollToAnchorWhenReady
+} from '../aiTabAnchors'
 import { Section } from '../parts/Section'
 import { AddProviderDialog } from './AddProviderDialog'
 import { ProviderDetailPane } from './ProviderDetailPane'
+import { useProviderActions, useProviderUsage } from './useProviderActions'
 
 function isWebBuild(): boolean {
   return (
@@ -69,16 +79,27 @@ function providerIdFromAnchor(anchorId: string): string | null {
   return anchorId.startsWith(prefix) ? anchorId.slice(prefix.length) : null
 }
 
+function inOrderOf(
+  providers: readonly LlmProviderSummary[],
+  ids: readonly string[]
+): LlmProviderSummary[] {
+  const rank = new Map(ids.map((id, index) => [id, index]))
+  return [...providers].sort(
+    (a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length)
+  )
+}
+
 function SortableProviderRow({
   provider,
+  usedBy,
   readOnly,
-  toggling,
   onOpen,
   onToggleEnabled
 }: {
   provider: LlmProviderSummary
+  /** 正在用它的功能，没有则为 null。 */
+  usedBy: string | null
   readOnly: boolean
-  toggling: boolean
   onOpen: () => void
   onToggleEnabled: (enabled: boolean) => void
 }): React.ReactElement {
@@ -92,7 +113,7 @@ function SortableProviderRow({
     transition
   }
 
-  const isLocalNoKey = provider.id === 'ollama' || provider.id === 'lmstudio'
+  const isLocalNoKey = isLocalNoKeyProvider(provider.id)
   const keyHealthy = provider.hasKey || isLocalNoKey
   const enabledCount = provider.enabledModelCount ?? 0
   const totalCount = provider.totalModelCount ?? 0
@@ -174,13 +195,18 @@ function SortableProviderRow({
               </span>
             )}
           </div>
+          {usedBy && (
+            <div className="mt-0.5 text-aux text-ink-fg-3">
+              {t('settings.providers.inUseBy', { features: usedBy })}
+            </div>
+          )}
         </div>
       </button>
 
       <div className="flex shrink-0 items-center gap-2.5">
         <Switch
           checked={provider.enabled}
-          disabled={readOnly || toggling}
+          disabled={readOnly}
           onCheckedChange={onToggleEnabled}
           aria-label={t('settings.providers.enabledAria', {
             name: provider.displayName || provider.id
@@ -205,14 +231,44 @@ function SortableProviderRow({
 
 export function ModelServicesSection(): React.ReactElement {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   const isWeb = isWebBuild()
-  const { providers, isLoading, isError } = useLlmProviders(true)
+  const { providers: loaded, isLoading, isError } = useLlmProviders(true)
   const catalog = useModelCatalogStatus()
 
   const [editingProviderId, setEditingProviderId] = React.useState<string | null>(null)
-  const [togglingId, setTogglingId] = React.useState<string | null>(null)
   const [addOpen, setAddOpen] = React.useState(false)
+  // 松手那一刻的顺序。缓存要晚一拍才通知到这里，不先按它排，行会弹回原位再跳过去；`loaded`
+  // 一变（乐观值到了，或保存失败退回来了）就不再用它。
+  const [dropped, setDropped] = React.useState<{
+    ids: string[]
+    over: LlmProviderSummary[]
+  } | null>(null)
+  const actions = useProviderActions()
+  const usageOf = useProviderUsage()
+
+  // 排序按完整列表算：正在删除的那几个可能被撤销，要留在原来的位置。
+  const ordered = React.useMemo(
+    () => (dropped?.over === loaded ? inOrderOf(loaded, dropped.ids) : loaded),
+    [loaded, dropped]
+  )
+  const deleting = useDeferredHidden(LLM_PROVIDER_HIDE_SCOPE)
+  const clearing = useDeferredHidden(LLM_SECRET_CLEAR_SCOPE)
+  const providers = React.useMemo(
+    () => ordered.filter((p) => !deleting.has(p.id)).map((p) => withPendingClears(p, clearing)),
+    [ordered, deleting, clearing]
+  )
+
+  const reorder = useOptimisticMutation({
+    mutationFn: (ids: string[]) => inOrder('llm-provider-order', () => reorderLlmProviders(ids)),
+    optimistic: (ids) => [
+      patchCache<{ providers: LlmProviderSummary[] }>(
+        qk.llm.providers(),
+        (current) => ({ ...current, providers: inOrderOf(current.providers, ids) }),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('settings.providers.reorderFailed')
+  })
 
   // 监听来自 ModelPicker 齿轮跳锚点的选择事件（深链直达某家配置弹窗）。
   React.useEffect(() => {
@@ -248,33 +304,25 @@ export function ModelServicesSection(): React.ReactElement {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  async function handleDragEnd(event: DragEndEvent): Promise<void> {
+  function handleDragEnd(event: DragEndEvent): void {
     if (isWeb) return
     const { active, over } = event
     if (!over || active.id === over.id) return
-    const oldIndex = providers.findIndex((p) => p.id === active.id)
-    const newIndex = providers.findIndex((p) => p.id === over.id)
+    const oldIndex = ordered.findIndex((p) => p.id === active.id)
+    const newIndex = ordered.findIndex((p) => p.id === over.id)
     if (oldIndex < 0 || newIndex < 0) return
-    const nextOrder = arrayMove(providers, oldIndex, newIndex).map((p) => p.id)
-    try {
-      await reorderLlmProviders(nextOrder)
-      await qc.invalidateQueries({ queryKey: qk.llm.providers() })
-    } catch (err) {
-      toastError(t('settings.providers.title'), errorMessage(err))
-    }
+    const ids = arrayMove(ordered, oldIndex, newIndex).map((p) => p.id)
+    setDropped({ ids, over: loaded })
+    reorder.mutate(ids)
   }
 
-  async function handleToggleEnabled(provider: LlmProviderSummary, next: boolean): Promise<void> {
-    setTogglingId(provider.id)
-    try {
-      await updateLlmProvider(provider.id, { enabled: next })
-      await qc.invalidateQueries({ queryKey: qk.llm.providers() })
-      await qc.invalidateQueries({ queryKey: qk.chat.config('enabledModels') })
-    } catch (err) {
-      toastError(provider.displayName || provider.id, errorMessage(err))
-    } finally {
-      setTogglingId(null)
-    }
+  // 等弹窗关完再滚：提前滚的话，弹窗关闭时会把焦点还给列表里的按钮，页面又跳回来。
+  const openPrivacyRulesRef = React.useRef(false)
+  function handleDialogClosed(event: Event): void {
+    if (!openPrivacyRulesRef.current) return
+    openPrivacyRulesRef.current = false
+    event.preventDefault()
+    scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.privacyMask)
   }
 
   async function handleCatalogRefresh(): Promise<void> {
@@ -311,7 +359,7 @@ export function ModelServicesSection(): React.ReactElement {
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        onDragEnd={(evt) => void handleDragEnd(evt)}
+        onDragEnd={handleDragEnd}
       >
         <SortableContext
           items={providers.map((p) => p.id)}
@@ -322,10 +370,10 @@ export function ModelServicesSection(): React.ReactElement {
               <SortableProviderRow
                 key={p.id}
                 provider={p}
+                usedBy={usageOf(p.id)}
                 readOnly={isWeb}
-                toggling={togglingId === p.id}
                 onOpen={() => setEditingProviderId(p.id)}
-                onToggleEnabled={(v) => void handleToggleEnabled(p, v)}
+                onToggleEnabled={(v) => actions.toggle(p, 'enabled', v)}
               />
             ))}
           </div>
@@ -375,7 +423,10 @@ export function ModelServicesSection(): React.ReactElement {
           if (!open) setEditingProviderId(null)
         }}
       >
-        <DialogContent className="flex max-h-[85vh] w-[92vw] max-w-[820px] flex-col gap-0 overflow-hidden p-0">
+        <DialogContent
+          onCloseAutoFocus={handleDialogClosed}
+          className="flex max-h-[85vh] w-[92vw] max-w-[820px] flex-col gap-0 overflow-hidden p-0"
+        >
           <DialogTitle className="sr-only">
             {editingProvider ? editingProvider.displayName || editingProvider.id : ''}
           </DialogTitle>
@@ -387,7 +438,13 @@ export function ModelServicesSection(): React.ReactElement {
               key={editingProvider.id}
               provider={editingProvider}
               readOnly={isWeb}
-              onDeleted={() => setEditingProviderId(null)}
+              actions={actions}
+              usedBy={usageOf(editingProvider.id)}
+              onClose={() => setEditingProviderId(null)}
+              onOpenPrivacyRules={() => {
+                openPrivacyRulesRef.current = true
+                setEditingProviderId(null)
+              }}
             />
           )}
         </DialogContent>

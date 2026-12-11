@@ -20,7 +20,7 @@
 // 纯 UI 测试：fetch / env store / toast / i18n 全 mock，不碰 IPC 与 better-sqlite3。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -191,6 +191,74 @@ describe('绑定码', () => {
     fireEvent.click(btn)
     await screen.findByText('246813')
     expect(screen.getByText('settings.imFeishu.pair.howto')).toBeTruthy()
+  })
+})
+
+describe('换绑', () => {
+  const bound = { bound_open_id: 'ou_owner', bot_app_id: 'cli_abc' }
+
+  test('换绑后当前账号仍显示为已绑定，并说明怎么完成', async () => {
+    wireFetch({
+      status: status(bound),
+      pair: { code: '246813', expires_at: Math.floor(Date.now() / 1000) + 600 }
+    })
+    renderUi()
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.imFeishu.bind.rebind' }))
+    await screen.findByText('246813')
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).includes('/im/pair'))
+    expect(JSON.parse(call![1].body)).toEqual({ rebind: true })
+    expect(screen.getByText('settings.imFeishu.bind.boundTo')).toBeTruthy()
+    expect(screen.getByText('settings.imFeishu.bind.rebindPendingHint')).toBeTruthy()
+  })
+
+  test('新账号兑换成功后，界面自己换成新账号，用掉的码和说明收起来', async () => {
+    const wire = (over: Partial<ImStatus>): void =>
+      wireFetch({
+        status: status({ ...bound, ...over }),
+        pair: { code: '246813', expires_at: Math.floor(Date.now() / 1000) + 600 }
+      })
+    wire({ pair_code_pending: true })
+    renderUi()
+    const button = await screen.findByRole('button', { name: 'settings.imFeishu.bind.rebind' })
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(button)
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('246813')).toBeTruthy()
+
+      wire({ bound_open_id: 'ou_new' })
+      await act(() => vi.advanceTimersByTimeAsync(6_000))
+      expect(screen.queryByText('246813')).toBeNull()
+      expect(screen.queryByText('settings.imFeishu.bind.rebindPendingHint')).toBeNull()
+
+      // 没有码在等了就不再轮询。
+      const calls = fetchMock.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(20_000))
+      expect(fetchMock.mock.calls.length).toBe(calls)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('首次绑定不显示换绑说明', async () => {
+    wireFetch({ status: status({ bound_open_id: '' }) })
+    renderUi()
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.imFeishu.bind.issue' }))
+    await screen.findByText('123456')
+    expect(screen.queryByText('settings.imFeishu.bind.rebindPendingHint')).toBeNull()
+  })
+
+  test('App ID 改成另一个应用时，保存之前就提示会解绑', async () => {
+    const warning = 'settings.imFeishu.credential.appIdChangeWarning'
+    wireFetch({ status: status(bound) })
+    renderUi()
+    await screen.findByText('settings.imFeishu.bind.boundTo')
+    const { appId } = credentialForm()
+    expect(screen.queryByText(warning)).toBeNull()
+    fireEvent.change(appId, { target: { value: 'cli_other' } })
+    expect(screen.getByText(warning)).toBeTruthy()
+    fireEvent.change(appId, { target: { value: ' cli_abc ' } })
+    expect(screen.queryByText(warning)).toBeNull()
   })
 })
 

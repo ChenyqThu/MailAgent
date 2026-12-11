@@ -17,6 +17,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
 import i18n from '@shared/i18n'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { ModelServicesSection } from '../../src/shared/components/settings/providers/ModelServicesSection'
 
 await i18n.changeLanguage('zh-CN')
@@ -142,6 +143,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -290,13 +292,15 @@ describe('ModelServicesSection — 增量 headers write-only（headerPatch）', 
     expect(document.body.textContent).not.toContain('gw-secret-2')
   })
 
-  test('单键删除 header → PATCH {headerPatch:{[name]:null}}', async () => {
+  test('单键删除 header，撤销窗口结束 → PATCH {headerPatch:{[name]:null}}', async () => {
     renderUi()
     fireEvent.click(await screen.findByLabelText('配置 CRS'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('tab', { name: '连接与安全' }))
     await within(dialog).findByLabelText('X-Gw-Sign')
     fireEvent.click(within(dialog).getByLabelText('删除 header X-Gw-Sign'))
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+    flushDeferredCommits()
     await waitFor(() => {
       const patch = calls.find((c) => c.method === 'PATCH')
       expect(patch).toBeTruthy()

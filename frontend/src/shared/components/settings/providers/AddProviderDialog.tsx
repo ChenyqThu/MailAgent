@@ -22,13 +22,17 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import {
+  LLM_PROVIDER_HIDE_SCOPE,
+  LLM_SECRET_CLEAR_SCOPE,
   createLlmProvider,
+  llmModelHideScope,
   probeLlmProviderDraft,
   refreshLlmProviderModels,
   type LlmProviderProtocol,
   type LlmProviderTestResult
 } from '@shared/hooks/useLlmProviders'
 import { cn } from '@shared/lib/cn'
+import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess } from '@shared/state/toast'
@@ -85,6 +89,8 @@ export function AddProviderDialog({
   const [probing, setProbing] = React.useState(false)
   const [probeResult, setProbeResult] = React.useState<LlmProviderTestResult | null>(null)
   const [submitting, setSubmitting] = React.useState(false)
+  const clearing = useDeferredHidden(LLM_SECRET_CLEAR_SCOPE)
+  const deletingModels = useDeferredHidden(llmModelHideScope(id))
 
   const visibleTemplates = React.useMemo(
     () =>
@@ -138,6 +144,13 @@ export function AddProviderDialog({
     if (!canSubmit) return
     setSubmitting(true)
     try {
+      // 刚删掉的同名服务商还在撤销窗口里：先真正删掉，再建新的。它名下还没提交的清除和模型
+      // 删除也要先提交，不然到期时会落到新建的这个上面。
+      for (const clearId of clearing) {
+        if (clearId.startsWith(`${id}/`)) await commitDeferredFor(LLM_SECRET_CLEAR_SCOPE, clearId)
+      }
+      for (const modelId of deletingModels) await commitDeferredFor(llmModelHideScope(id), modelId)
+      await commitDeferredFor(LLM_PROVIDER_HIDE_SCOPE, id)
       await createLlmProvider({
         id,
         protocol,

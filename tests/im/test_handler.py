@@ -107,6 +107,62 @@ class TestBinding:
         assert state.get_bound_open_id() == "ou_owner"
         assert sender.sent_texts == [STRANGER_REPLY]
 
+    def test_rebind_code_keeps_old_owner_until_redeemed(self):
+        """换绑：新码兑换成功之前旧绑定照常可用，兑换后只认新账号。"""
+        store, sender = FakeStateStore({STATE_BOUND_OPEN_ID: "ou_owner"}), FakeSender()
+        seen: list = []
+        router, state = _router(store, sender, owner_handler=lambda t, c: seen.append(c.open_id))
+        code, _ = issue_pair_code(state, rebind_from="ou_owner")
+        router.on_message(FakeMessageEvent(event_id="e1", open_id="ou_owner", text="你好"))
+        assert seen == ["ou_owner"]
+        router.on_message(FakeMessageEvent(event_id="e2", open_id="ou_new", text=code))
+        assert state.get_bound_open_id() == "ou_new"
+        router.on_message(FakeMessageEvent(event_id="e3", open_id="ou_owner", text="你好"))
+        assert seen == ["ou_owner"]
+        assert sender.sent_texts == [BIND_OK_REPLY, STRANGER_REPLY]
+
+    def test_rebind_code_is_single_use(self):
+        store, sender = FakeStateStore({STATE_BOUND_OPEN_ID: "ou_owner"}), FakeSender()
+        router, state = _router(store, sender)
+        code, _ = issue_pair_code(state, rebind_from="ou_owner")
+        router.on_message(FakeMessageEvent(event_id="e1", open_id="ou_new", text=code))
+        router.on_message(FakeMessageEvent(event_id="e2", open_id="ou_stranger", text=code))
+        assert state.get_bound_open_id() == "ou_new"
+        assert sender.sent_texts == [BIND_OK_REPLY, STRANGER_REPLY]
+
+    def test_wrong_or_expired_rebind_code_keeps_old_binding(self):
+        import time as _t
+
+        store, sender = FakeStateStore({STATE_BOUND_OPEN_ID: "ou_owner"}), FakeSender()
+        router, state = _router(store, sender)
+        code, _ = issue_pair_code(state, rebind_from="ou_owner")
+        wrong = "000000" if code != "000000" else "111111"
+        router.on_message(FakeMessageEvent(event_id="e1", open_id="ou_new", text=wrong))
+        code, _ = issue_pair_code(state, rebind_from="ou_owner", now=_t.time() - 10_000)
+        router.on_message(FakeMessageEvent(event_id="e2", open_id="ou_new", text=code))
+        assert state.get_bound_open_id() == "ou_owner"
+        assert sender.sent_texts == [STRANGER_REPLY, STRANGER_REPLY]
+
+    def test_rebind_code_only_replaces_the_binding_it_was_issued_for(self):
+        """绑定在出码之后换成了别人：这个码不能再顶掉现在的 owner。"""
+        store, sender = FakeStateStore({STATE_BOUND_OPEN_ID: "ou_owner"}), FakeSender()
+        router, state = _router(store, sender)
+        code, _ = issue_pair_code(state, rebind_from="ou_owner")
+        state.set_bound_open_id("ou_second")
+        router.on_message(FakeMessageEvent(open_id="ou_new", text=code))
+        assert state.get_bound_open_id() == "ou_second"
+        assert sender.sent_texts == [STRANGER_REPLY]
+
+    def test_owner_redeeming_the_rebind_code_keeps_the_binding(self):
+        store, sender = FakeStateStore({STATE_BOUND_OPEN_ID: "ou_owner"}), FakeSender()
+        called: list = []
+        router, state = _router(store, sender, owner_handler=lambda t, c: called.append(t))
+        code, _ = issue_pair_code(state, rebind_from="ou_owner")
+        router.on_message(FakeMessageEvent(open_id="ou_owner", text=code))
+        assert state.get_bound_open_id() == "ou_owner"
+        assert called == []
+        assert sender.sent_texts == [BIND_OK_REPLY]
+
     def test_stranger_text_is_rejected(self):
         store, sender = FakeStateStore({STATE_BOUND_OPEN_ID: "ou_owner"}), FakeSender()
         called = []

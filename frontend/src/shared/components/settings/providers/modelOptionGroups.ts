@@ -13,6 +13,7 @@ import {
 } from '@shared/components/providers/modelSelect.lib'
 import {
   groupModelRefs,
+  isProviderUnavailable,
   stripProviderPrefix,
   type LlmProviderSummary
 } from '@shared/hooks/useLlmProviders'
@@ -21,6 +22,40 @@ import { lookupModelMeta } from '@shared/modelCatalog/lookup'
 export interface ModelOptionGroup {
   label: React.ReactNode
   options: Array<{ value: string; label: React.ReactNode }>
+}
+
+/** 模型下拉的说明：选中的模型所属服务商已停用或删除时，下面补一行提示。 */
+export function modelHelper(
+  helper: string,
+  ref: string,
+  providers: readonly LlmProviderSummary[],
+  t: TFunction
+): React.ReactNode {
+  if (!isProviderUnavailable(ref, providers)) return helper
+  return React.createElement(
+    React.Fragment,
+    null,
+    helper,
+    React.createElement(
+      'span',
+      { className: 'mt-1 block text-warn' },
+      t('settings.providers.orphanHint')
+    )
+  )
+}
+
+/** 已保存、但不在选项里的模型怎么标：服务商不可用时说明原因，否则用调用方自己的后缀。 */
+export function orphanLabel(
+  ref: string,
+  display: string,
+  providers: readonly LlmProviderSummary[],
+  t: TFunction,
+  otherwise = ''
+): string {
+  const suffix = isProviderUnavailable(ref, providers)
+    ? t('settings.providers.orphanUnavailable')
+    : otherwise
+  return suffix ? `${display} ${suffix}` : display
 }
 
 export function buildModelOptionGroups(

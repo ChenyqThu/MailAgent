@@ -10,8 +10,10 @@ import i18n from '@shared/i18n'
 import { ModelSelect } from '@shared/components/providers/ModelSelect'
 import { ModelServicesSection } from '@shared/components/settings/providers/ModelServicesSection'
 import type { LlmProviderSummary } from '@shared/hooks/useLlmProviders'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 
-vi.mock('@shared/state/toast', () => ({
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
   toastError: vi.fn(),
   toastSuccess: vi.fn()
 }))
@@ -125,6 +127,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
   vi.unstubAllGlobals()
   mockFetchCalls.length = 0
   stubFetch.mockClear()
@@ -152,8 +155,10 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     expect(within(dialog1).getByText('X-Secret-A')).toBeTruthy()
     expect(within(dialog1).getByText('X-Secret-B')).toBeTruthy()
 
-    // 单击删除 X-Secret-A → PATCH headerPatch { 'X-Secret-A': null }（无需重填 X-Secret-B）
+    // 单击删除 X-Secret-A，撤销窗口结束 → PATCH headerPatch { 'X-Secret-A': null }（无需重填 X-Secret-B）
     fireEvent.click(within(dialog1).getByLabelText('删除 header X-Secret-A'))
+    expect(mockFetchCalls.some((c) => c.method === 'PATCH')).toBe(false)
+    flushDeferredCommits()
     await waitFor(() => {
       const patchCall = mockFetchCalls.find(
         (c) => c.method === 'PATCH' && c.url.includes('/llm/providers/default')

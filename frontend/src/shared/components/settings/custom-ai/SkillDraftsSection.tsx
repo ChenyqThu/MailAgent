@@ -5,9 +5,16 @@ import { useTranslation } from 'react-i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import type { SkillDraftSummary } from '@shared/api/types'
-import { toastError } from '@shared/state/toast'
+import { Button } from '@shared/components/ui/button'
+import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { useToastStore } from '@shared/state/toast'
+import { AI_TAB_ANCHOR_IDS, scrollToAnchorWhenReady } from '../aiTabAnchors'
 import { Section } from '../parts/Section'
 import { fetchAgentPluginsEnabled, fetchSkillCreatorEnabled } from './shared'
+
+const SKILL_DRAFT_HIDE_SCOPE = 'skill-draft'
+const PUBLISHED_TOAST_MS = 8_000
 
 export function SkillDraftsSection(): React.ReactElement | null {
   const { t } = useTranslation()
@@ -16,7 +23,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
   const [open, setOpen] = React.useState<string | null>(null)
   const [docs, setDocs] = React.useState<Record<string, string>>({})
   const [details, setDetails] = React.useState<Record<string, SkillDraftSummary>>({})
-  const [enabled, setEnabled] = React.useState<Record<string, boolean>>({})
+  const [publishing, setPublishing] = React.useState<ReadonlySet<string>>(() => new Set())
   const [pluginResult, setPluginResult] = React.useState<Awaited<
     ReturnType<typeof api.chat.importAgentPlugin>
   > | null>(null)
@@ -29,12 +36,15 @@ export function SkillDraftsSection(): React.ReactElement | null {
     queryKey: ['chat-config', 'agentPluginsEnabled'],
     queryFn: fetchAgentPluginsEnabled
   })
-  const { data: drafts = [] } = useQuery<SkillDraftSummary[]>({
+  const hidden = useDeferredHidden(SKILL_DRAFT_HIDE_SCOPE)
+  const { data: allDrafts = [] } = useQuery<SkillDraftSummary[]>({
     queryKey: ['skill-drafts'],
     queryFn: () => api.chat.listSkillDrafts(),
     enabled: flag === true
   })
   if (flag !== true) return null
+  // 丢弃后的草稿后端仍会列出来，但文件已经删了，没有可看的也没有可做的。
+  const drafts = allDrafts.filter((d) => d.status !== 'discarded' && !hidden.has(d.id))
 
   async function importPlugin(file: File): Promise<void> {
     try {
@@ -45,7 +55,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
       setPluginResult(result)
       await qc.invalidateQueries({ queryKey: ['skill-drafts'] })
     } catch (error) {
-      toastError(t('settings.skillDrafts.pluginImport'), String(error))
+      toastFailure({ title: t('settings.skillDrafts.pluginImportFailed'), error, t })
     } finally {
       if (fileRef.current) fileRef.current.value = ''
     }
@@ -63,7 +73,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
     } catch {
       // the row remains usable for discard even when detail refresh fails
     }
-    if (!docs[draft.id] && draft.status !== 'discarded') {
+    if (!docs[draft.id]) {
       try {
         const content = await api.chat.readSkillDraftFile(draft.id, 'SKILL.md')
         setDocs((current) => ({ ...current, [draft.id]: content }))
@@ -73,36 +83,54 @@ export function SkillDraftsSection(): React.ReactElement | null {
     }
   }
 
-  async function publish(draft: SkillDraftSummary): Promise<void> {
-    const isEnabled = enabled[draft.id] !== false
-    if (
-      !window.confirm(
-        t('settings.skillDrafts.publishConfirm', {
-          name: draft.name,
-          enabled: isEnabled ? 'yes' : 'no'
-        })
-      )
-    )
-      return
+  async function publish(draft: SkillDraftSummary, enabled: boolean): Promise<void> {
+    setPublishing((current) => new Set(current).add(draft.id))
     try {
-      await api.chat.publishSkillDraft(draft.id, isEnabled)
+      await api.chat.publishSkillDraft(draft.id, enabled)
+      useToastStore.getState().push({
+        variant: 'success',
+        title: t('settings.skillDrafts.published', { name: draft.name }),
+        detail: enabled ? undefined : t('settings.skillDrafts.publishedDisabled'),
+        ttlMs: PUBLISHED_TOAST_MS,
+        action: {
+          label: t('settings.skillDrafts.viewSkill'),
+          onClick: () => scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.skills)
+        }
+      })
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['skill-drafts'] }),
         qc.invalidateQueries({ queryKey: ['skills'] })
       ])
     } catch (error) {
-      toastError(t('settings.skillDrafts.title'), String(error))
+      toastFailure({
+        title: t('settings.skillDrafts.publishFailed', { name: draft.name }),
+        error,
+        t
+      })
+    } finally {
+      setPublishing((current) => {
+        const next = new Set(current)
+        next.delete(draft.id)
+        return next
+      })
     }
   }
 
-  async function discard(draft: SkillDraftSummary): Promise<void> {
-    if (!window.confirm(t('settings.skillDrafts.discardConfirm', { name: draft.name }))) return
-    try {
-      await api.chat.discardSkillDraft(draft.id)
-      await qc.invalidateQueries({ queryKey: ['skill-drafts'] })
-    } catch (error) {
-      toastError(t('settings.skillDrafts.title'), String(error))
-    }
+  function discard(draft: SkillDraftSummary): void {
+    deferCommit({
+      title: t('settings.skillDrafts.discarded', { name: draft.name }),
+      hide: { scope: SKILL_DRAFT_HIDE_SCOPE, ids: [draft.id] },
+      commit: async () => {
+        await api.chat.discardSkillDraft(draft.id)
+        await qc.invalidateQueries({ queryKey: ['skill-drafts'] })
+      },
+      onError: (error) =>
+        toastFailure({
+          title: t('settings.skillDrafts.discardFailed', { name: draft.name }),
+          error,
+          t
+        })
+    })
   }
 
   return (
@@ -177,39 +205,35 @@ export function SkillDraftsSection(): React.ReactElement | null {
                     {JSON.stringify(detail.validation, null, 2)}
                   </pre>
                   <div>{detail.files?.map((file) => file.path).join(' · ')}</div>
-                  {draft.status === 'valid' ? (
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={enabled[draft.id] !== false}
-                        onChange={(event) =>
-                          setEnabled((current) => ({
-                            ...current,
-                            [draft.id]: event.target.checked
-                          }))
-                        }
-                      />
-                      {t('settings.skillDrafts.enableAfterPublish')}
-                    </label>
-                  ) : null}
                   <div className="flex gap-2">
                     {draft.status === 'valid' ? (
-                      <button
-                        type="button"
-                        onClick={() => void publish(draft)}
-                        className="rounded-md bg-coral/100 px-3 py-1 text-white"
-                      >
-                        {t('settings.skillDrafts.publish')}
-                      </button>
+                      <>
+                        <Button
+                          size="sm"
+                          disabled={publishing.has(draft.id)}
+                          onClick={() => void publish(draft, true)}
+                        >
+                          {t('settings.skillDrafts.publishAndEnable')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={publishing.has(draft.id)}
+                          onClick={() => void publish(draft, false)}
+                        >
+                          {t('settings.skillDrafts.publishOnly')}
+                        </Button>
+                      </>
                     ) : null}
-                    {!['published', 'discarded'].includes(draft.status) ? (
-                      <button
-                        type="button"
-                        onClick={() => void discard(draft)}
-                        className="rounded-md border border-ink-border px-3 py-1"
+                    {draft.status !== 'published' ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={publishing.has(draft.id)}
+                        onClick={() => discard(draft)}
                       >
                         {t('settings.skillDrafts.discard')}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                 </div>

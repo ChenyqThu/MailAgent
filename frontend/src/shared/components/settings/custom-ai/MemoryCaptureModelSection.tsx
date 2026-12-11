@@ -16,7 +16,7 @@ import { useEnvStore } from '@shared/state/env'
 
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
-import { buildModelOptionGroups } from '../providers/modelOptionGroups'
+import { buildModelOptionGroups, modelHelper, orphanLabel } from '../providers/modelOptionGroups'
 import { fetchStandingDocsEditorEnabled } from './shared'
 
 const MEMORY_CAPTURE_DEFAULT_MODEL = 'claude-haiku-4-5'
@@ -56,7 +56,13 @@ export function MemoryCaptureModelSection(): React.ReactElement | null {
     if (registryEnabled) {
       return {
         options: undefined,
-        optionGroups: buildModelOptionGroups(withOrphan, t, undefined, providers)
+        optionGroups: buildModelOptionGroups(
+          withOrphan,
+          t,
+          (id, display) =>
+            withDefault.includes(id) ? display : orphanLabel(id, display, providers, t),
+          providers
+        )
       }
     }
     return { options: withOrphan.map((id) => ({ value: id, label: id })), optionGroups: undefined }
@@ -73,7 +79,12 @@ export function MemoryCaptureModelSection(): React.ReactElement | null {
         envKey="MEMORY_CAPTURE_MODEL"
         control="select"
         label={t('settings.memoryCaptureModel.label')}
-        helper={t('settings.memoryCaptureModel.helper')}
+        helper={modelHelper(
+          t('settings.memoryCaptureModel.helper'),
+          currentModel,
+          providers,
+          t
+        )}
         options={options}
         optionGroups={optionGroups}
         placeholder={MEMORY_CAPTURE_DEFAULT_MODEL}

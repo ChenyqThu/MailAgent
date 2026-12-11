@@ -2,6 +2,7 @@
   "settings": {
     "title": "Settings",
     "appearance": "Appearance",
+    "toggleFailed": "Couldn't switch “{name}”. Restored the previous state.",
     "skills": {
       "title": "Skills",
       "desc": "Capabilities the Custom AI can use. Disabling a skill removes its tools and its prompt guidance from the next conversation.",
@@ -35,12 +36,17 @@
       "desc": "Isolated drafts are never executable. Review validation and publish explicitly.",
       "empty": "No skill drafts.",
       "noSkillMd": "SKILL.md is missing or unreadable.",
-      "enableAfterPublish": "Enable after publishing",
-      "publish": "Publish",
+      "publishAndEnable": "Publish and enable",
+      "publishOnly": "Publish without enabling",
+      "published": "Published “{name}”",
+      "publishedDisabled": "This skill isn't enabled yet. Turn it on in the skill list.",
+      "publishFailed": "Couldn't publish “{name}”",
+      "viewSkill": "View skill",
       "discard": "Discard",
-      "publishConfirm": "Publish {name}? Enabled after publish: {enabled}",
-      "discardConfirm": "Discard {name}?",
+      "discarded": "Discarded draft “{name}”",
+      "discardFailed": "Couldn't discard draft “{name}”. It's back in the list.",
       "pluginImport": "Import Agent Plugin",
+      "pluginImportFailed": "Couldn't import the Agent Plugin",
       "mcpDetected": "Detected MCP Servers: {names}. This version does not import them yet."
     },
     "anchorNav": {
@@ -354,6 +360,7 @@
         "save": "Save credentials",
         "saved": "Credentials saved",
         "failed": "Could not save credentials",
+        "appIdChangeWarning": "Switching to a different Feishu app releases the bound account. You'll need to generate a new pairing code.",
         "restartHint": "Restart the backend (\"Restart now\" in the banner above) before the new credentials are used: if none were configured before, the worker has not started at all, and a live connection is never hot-swapped.",
         "platformHint": "You still need to finish the app setup in the Feishu open platform: enable the bot capability, request the direct-message permission, and pick long-lived connection in BOTH the \"Event subscription\" and \"Callback subscription\" tabs. See docs/reference/llm-agent/im-feishu-chat.md.",
         "envSeedHint": "You can also put FEISHU_IM_APP_ID / FEISHU_IM_APP_SECRET in {path} to seed them at first start — but those keys are only a default for \"nothing stored yet\"; once credentials exist, changing them has no effect.",
@@ -370,7 +377,8 @@
         "unbound": "Not bound yet. Only the bound Feishu account reaches the command channel; everyone else is refused.",
         "codePending": "A pairing code is already waiting (valid until {time}). Generate a new one if you lost it.",
         "issue": "Generate pairing code",
-        "rebind": "Re-bind",
+        "rebind": "Switch Feishu account",
+        "rebindPendingHint": "Send this code from the Feishu account you want to bind. If it isn't sent within 10 minutes, the current account stays bound.",
         "webDisabled": "Pairing cannot be started from the remote web app — it wires a Feishu account into this machine's execution channel. Do it in the desktop app.",
         "flagOffDisabled": "Feishu chat is not enabled, so no bot could receive a code right now.",
         "failed": "Could not generate a pairing code"
@@ -558,7 +566,10 @@
       "dangerous": "High risk · not sandboxed",
       "hitCount": "{count, plural, one {# hit} other {# hits}}",
       "lastUsed": " · last {time}",
-      "deleted": "Policy deleted",
+      "deleted": "Policy deleted. Matching actions will ask for approval again.",
+      "deleteFailed": "Couldn't delete this policy. It's back in the list.",
+      "deleteFailedDisabled": "Couldn't delete this policy. It's still in the list, but turned off.",
+      "restoreFailed": "Couldn't restore this policy. It's still in the list, but turned off.",
       "toggleAria": "Enable/disable this policy",
       "deleteAria": "Delete this policy",
       "capability": {
@@ -581,7 +592,21 @@
       "addButton": "Add",
       "addTitle": "Add provider",
       "added": "Added {name}",
-      "deleted": "Deleted {name}",
+      "deleted": "Deleted “{name}” with its API key and model list",
+      "deletedWith": "This removes {keys, plural, one {# API key} other {# API keys}} and {models, plural, one {# model} other {# models}}.",
+      "deleteFailed": "Couldn't delete “{name}”. It's back in the list.",
+      "deleteTooltip": "Delete this service",
+      "deleteInUse": "Still used by {features}, which will stop working until you choose another model.",
+      "inUseBy": "In use by: {features}",
+      "usage": {
+        "fallback": "Fallback models"
+      },
+      "disabled": "Turned off “{name}”",
+      "disabledInUse": "Still used by {features}, which will stop working until it's back on.",
+      "clearKeyInUse": "“{name}” is still used by {features}, which will stop working without an API key.",
+      "orphanUnavailable": "(service turned off or deleted)",
+      "orphanHint": "The selected model is unavailable. Choose another one.",
+      "reorderFailed": "Couldn't save the provider order. Restored the previous order.",
       "defaultBadge": "default",
       "configureButton": "Configure",
       "configureAria": "Configure {name}",
@@ -620,6 +645,8 @@
         "unset": "Not set",
         "clear": "Clear",
         "clearAria": "Clear API key",
+        "cleared": "Cleared the API key for “{name}”",
+        "clearFailed": "Couldn't clear the API key for “{name}”. Restored it.",
         "save": "Save key",
         "saved": "API key updated",
         "showAria": "Show API key",
@@ -632,6 +659,8 @@
         "placeholder": "One spare key per line, e.g.\nsk-spare-1\nsk-spare-2",
         "save": "Save pool",
         "clear": "Clear",
+        "cleared": "{count, plural, one {Cleared # backup API key} other {Cleared # backup API keys}}",
+        "clearFailed": "Couldn't clear the backup API keys. Restored them.",
         "saved": "Backup key pool updated"
       },
       "headers": {
@@ -645,6 +674,8 @@
         "update": "Update",
         "updated": "Custom headers updated",
         "deleteAria": "Delete header {name}",
+        "deleted": "Deleted header “{name}”",
+        "deleteFailed": "Couldn't delete header “{name}”. Restored it.",
         "save": "Save",
         "cancel": "Cancel",
         "reenterHint": "Header values are write-only — re-enter every kept value before saving"
@@ -687,7 +718,11 @@
           "enableFiltered": "Enable shown",
           "disableAll": "Disable all",
           "clearUnenabled": "Clear disabled fetched",
-          "updated": "Updated {count} models"
+          "updated": "Updated {count} models",
+          "disabledAll": "{count, plural, one {Disabled # model} other {Disabled # models}}",
+          "disableFailed": "Couldn't disable the models",
+          "cleared": "{count, plural, one {Removed # unused model} other {Removed # unused models}}",
+          "clearFailed": "Couldn't remove the unused models. They're back in the list."
         },
         "colModel": "Model",
         "colMaxOutput": "Max output",
@@ -698,6 +733,8 @@
         "contextWindowPlaceholder": "context",
         "contextWindowAria": "Context window tokens for {model}",
         "deleteAria": "Delete model {model}",
+        "deleted": "Deleted model “{name}”",
+        "deleteFailed": "Couldn't delete model “{name}”. It's back in the list.",
         "cap": {
           "tools": "tools",
           "vision": "vision",
@@ -749,7 +786,6 @@
       "loading": "Loading privacy masking config…",
       "loadFailed": "Failed to load privacy masking config",
       "retry": "Retry",
-      "saved": "Privacy masking rules saved",
       "saveFailed": "Failed to save privacy masking rules",
       "hitsCleared": "Hit counters cleared",
       "hitsClearFailed": "Failed to clear hit counters",
@@ -780,7 +816,9 @@
         "helper": "Add custom regex patterns (e.g. EMP-\\d{6}); syntax and catastrophic ReDoS patterns are checked before saving.",
         "namePlaceholder": "Rule name",
         "add": "Add rule",
-        "deleteAria": "Delete rule {name}"
+        "deleteAria": "Delete rule {name}",
+        "deleted": "Deleted rule “{name}”",
+        "deleteFailed": "Couldn't delete rule “{name}”. It still applies."
       },
       "preview": {
         "title": "Local test preview (stays offline)"
@@ -915,7 +953,7 @@
         "deleteAria": "Delete secret {name}",
         "updated": "Secret {name} updated",
         "updateFailed": "Failed to update secret",
-        "deleted": "Secret {name} deleted",
+        "deleted": "Deleted secret “{name}”",
         "deleteFailed": "Failed to delete secret",
         "added": "Secret {name} set",
         "addFailed": "Failed to set secret",

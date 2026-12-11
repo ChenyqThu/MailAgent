@@ -16,6 +16,7 @@ import {
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { PROVIDER_ICON_PRESETS } from '@shared/components/providers/modelSelect.lib'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import {
@@ -27,21 +28,28 @@ import {
 } from '@shared/components/ui/select'
 import { Switch } from '@shared/components/ui/switch'
 import {
-  deleteLlmProvider,
+  LLM_SECRET_CLEAR_SCOPE,
+  isLocalNoKeyProvider,
+  llmSecretClearId,
   testLlmProvider,
   updateLlmProvider,
   useLlmProviderModels,
   type LlmProviderSummary,
-  type LlmProviderTestResult
+  type LlmProviderTestResult,
+  type LlmSecretField
 } from '@shared/hooks/useLlmProviders'
 import { cn } from '@shared/lib/cn'
+import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { isOpencodeBaseUrl } from '@shared/lib/opencodeSession'
 import { qk } from '@shared/lib/queryKeys'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { ProviderModelsPanel } from './ProviderModelsPanel'
-import { AI_TAB_ANCHOR_IDS } from '../aiTabAnchors'
+import type { ProviderActions } from './useProviderActions'
+
+// 点「清除」时焦点留在输入框，不然会先触发失焦保存，把只填了一半的密钥存进去。
+const keepInputFocus = (e: React.MouseEvent): void => e.preventDefault()
 
 function FieldRow({
   label,
@@ -62,11 +70,13 @@ function FieldRow({
 function IncrementalHeadersEditor({
   headerNames,
   readOnly,
-  onPatch
+  onPatch,
+  onRemove
 }: {
   headerNames: readonly string[]
   readOnly: boolean
-  onPatch: (patch: Record<string, string | null>) => Promise<boolean>
+  onPatch: (patch: Record<string, string>) => Promise<boolean>
+  onRemove: (name: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const [draftValues, setDraftValues] = React.useState<Record<string, string>>({})
@@ -85,11 +95,6 @@ function IncrementalHeadersEditor({
       })
       toastSuccess(t('settings.providers.headers.updated'))
     }
-  }
-
-  async function removeHeader(name: string): Promise<void> {
-    const ok = await onPatch({ [name]: null })
-    if (ok) toastSuccess(t('settings.providers.headers.updated'))
   }
 
   async function addNewHeader(): Promise<void> {
@@ -135,7 +140,7 @@ function IncrementalHeadersEditor({
                 </Button>
                 <button
                   type="button"
-                  onClick={() => void removeHeader(name)}
+                  onClick={() => onRemove(name)}
                   aria-label={t('settings.providers.headers.deleteAria', { name })}
                   className="rounded p-1 text-ink-fg-3 transition-colors hover:bg-ink-3 hover:text-fail"
                 >
@@ -180,15 +185,22 @@ function IncrementalHeadersEditor({
 export function ProviderDetailPane({
   provider,
   readOnly,
-  onDeleted
+  actions,
+  usedBy,
+  onClose,
+  onOpenPrivacyRules
 }: {
   provider: LlmProviderSummary
   readOnly: boolean
-  onDeleted?: (deletedId: string) => void
+  actions: ProviderActions
+  /** 正在用它的功能，没有则为 null。 */
+  usedBy: string | null
+  onClose: () => void
+  onOpenPrivacyRules: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const { models } = useLlmProviderModels(provider.id, true)
+  const { models, isLoading: modelsLoading } = useLlmProviderModels(provider.id, true)
 
   const [busy, setBusy] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
@@ -206,8 +218,7 @@ export function ProviderDetailPane({
   const [poolOpen, setPoolOpen] = React.useState((provider.extraKeyLast4s?.length ?? 0) > 0)
   const [extraKeysText, setExtraKeysText] = React.useState('')
   const [headersOpen, setHeadersOpen] = React.useState(provider.headerNames.length > 0)
-  const isLocalNoKey = provider.id === 'ollama' || provider.id === 'lmstudio'
-  const keyReadyOnMount = provider.hasKey || isLocalNoKey
+  const keyReadyOnMount = provider.hasKey || isLocalNoKeyProvider(provider.id)
   const [activeTab, setActiveTab] = React.useState<'models' | 'connection'>(() =>
     keyReadyOnMount && (provider.totalModelCount ?? 0) > 0 ? 'models' : 'connection'
   )
@@ -220,6 +231,15 @@ export function ProviderDetailPane({
   async function patch(patchBody: Parameters<typeof updateLlmProvider>[1]): Promise<boolean> {
     setBusy(true)
     try {
+      // 同一个密钥还有清除没提交的话先提交，不然它到期时会把这次写入的值一起清掉。
+      const secrets: LlmSecretField[] = [
+        ...(patchBody.apiKey !== undefined ? (['apiKey'] as const) : []),
+        ...(patchBody.extraApiKeys !== undefined ? (['extraApiKeys'] as const) : []),
+        ...Object.keys(patchBody.headerPatch ?? {}).map((name) => `header:${name}` as const)
+      ]
+      for (const field of secrets) {
+        await commitDeferredFor(LLM_SECRET_CLEAR_SCOPE, llmSecretClearId(provider.id, field))
+      }
       await updateLlmProvider(provider.id, patchBody)
       await invalidate()
       return true
@@ -253,20 +273,6 @@ export function ProviderDetailPane({
     }
   }
 
-  async function handleDelete(): Promise<void> {
-    setBusy(true)
-    try {
-      await deleteLlmProvider(provider.id)
-      toastSuccess(t('settings.providers.deleted', { name: provider.displayName || provider.id }))
-      await invalidate()
-      onDeleted?.(provider.id)
-    } catch (err) {
-      toastError(provider.displayName || provider.id, errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function handleTest(): Promise<void> {
     setTesting(true)
     setTestResult(null)
@@ -285,9 +291,10 @@ export function ProviderDetailPane({
     : t('settings.providers.apiKey.unset')
 
   const totalKeyCount = provider.keyCount ?? (provider.hasKey ? 1 : 0)
-  const modelEnabledCount =
-    models.length > 0 ? models.filter((m) => m.enabled).length : (provider.enabledModelCount ?? 0)
-  const modelTotalCount = models.length > 0 ? models.length : (provider.totalModelCount ?? 0)
+  const modelEnabledCount = modelsLoading
+    ? (provider.enabledModelCount ?? 0)
+    : models.filter((m) => m.enabled).length
+  const modelTotalCount = modelsLoading ? (provider.totalModelCount ?? 0) : models.length
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -407,6 +414,11 @@ export function ProviderDetailPane({
                 )}
               </div>
               <div className="truncate font-mono text-micro text-ink-fg-3">{provider.id}</div>
+              {usedBy && (
+                <div className="mt-0.5 text-aux text-ink-fg-3">
+                  {t('settings.providers.inUseBy', { features: usedBy })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -432,25 +444,30 @@ export function ProviderDetailPane({
             </Button>
             <Switch
               checked={provider.enabled}
-              disabled={readOnly || busy}
-              onCheckedChange={(v: boolean) => void patch({ enabled: v })}
+              disabled={readOnly}
+              onCheckedChange={(v: boolean) => actions.toggle(provider, 'enabled', v)}
               aria-label={t('settings.providers.enabledAria', {
                 name: provider.displayName || provider.id
               })}
             />
             {!provider.isDefault && !readOnly && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleDelete()}
-                aria-label={t('settings.providers.deleteAria', {
-                  name: provider.displayName || provider.id
-                })}
-              >
-                <Trash2 className="size-3.5 text-ink-fg-2 hover:text-fail" />
-              </Button>
+              <HoverTip text={t('settings.providers.deleteTooltip')} side="bottom">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    actions.remove(provider)
+                    onClose()
+                  }}
+                  aria-label={t('settings.providers.deleteAria', {
+                    name: provider.displayName || provider.id
+                  })}
+                >
+                  <Trash2 className="size-3.5 text-ink-fg-2 hover:text-fail" />
+                </Button>
+              </HoverTip>
             )}
           </div>
         </div>
@@ -620,7 +637,11 @@ export function ProviderDetailPane({
                     variant="ghost"
                     size="sm"
                     disabled={busy}
-                    onClick={() => void patch({ apiKey: null })}
+                    onMouseDown={keepInputFocus}
+                    onClick={() => {
+                      setKeyDraft('')
+                      actions.clearSecret(provider, 'apiKey')
+                    }}
                     aria-label={t('settings.providers.apiKey.clearAria')}
                   >
                     {t('settings.providers.apiKey.clear')}
@@ -684,7 +705,7 @@ export function ProviderDetailPane({
                           variant="ghost"
                           size="sm"
                           disabled={busy}
-                          onClick={() => void patch({ extraApiKeys: [] })}
+                          onClick={() => actions.clearSecret(provider, 'extraApiKeys')}
                         >
                           {t('settings.providers.keyPool.clear')}
                         </Button>
@@ -723,6 +744,7 @@ export function ProviderDetailPane({
                     headerNames={provider.headerNames}
                     readOnly={readOnly || busy}
                     onPatch={(hp) => patch({ headerPatch: hp })}
+                    onRemove={(name) => actions.clearSecret(provider, `header:${name}`)}
                   />
                 </div>
               )}
@@ -734,18 +756,21 @@ export function ProviderDetailPane({
                 <div className="flex items-center gap-3">
                   <Switch
                     checked={provider.privacyMaskEnabled === true}
-                    disabled={readOnly || busy}
-                    onCheckedChange={(v: boolean) => void patch({ privacyMaskEnabled: v })}
+                    disabled={readOnly}
+                    onCheckedChange={(v: boolean) =>
+                      actions.toggle(provider, 'privacyMaskEnabled', v)
+                    }
                     aria-label={t('settings.providers.privacyMask.aria', {
                       name: provider.displayName || provider.id
                     })}
                   />
-                  <a
-                    href={`#${AI_TAB_ANCHOR_IDS.privacyMask}`}
+                  <button
+                    type="button"
+                    onClick={onOpenPrivacyRules}
                     className="text-aux text-coral hover:underline"
                   >
                     {t('settings.providers.privacyMask.configureRules')}
-                  </a>
+                  </button>
                 </div>
                 <p className="text-aux text-ink-fg-3">{t('settings.providers.privacyMask.helper')}</p>
               </div>

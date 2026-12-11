@@ -57,3 +57,12 @@ export function readableIpcError(err: unknown): string {
     .replace(/^Error invoking remote method '[^']*':\s*/, '')
     .replace(/^\w*Error:\s*/, '')
 }
+
+/** 要删的东西已经不在了，按删除成功处理（例如先清 Key、又删掉了整个服务商）。 */
+export async function ignoreNotFound(write: Promise<unknown>): Promise<void> {
+  try {
+    await write
+  } catch (err) {
+    if (asWriteError(err).code !== 'E_NOT_FOUND') throw err
+  }
+}

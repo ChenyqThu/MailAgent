@@ -8,14 +8,18 @@ import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
 import {
   clearPrivacyMaskHits,
-  savePrivacyMaskConfig,
+  updatePrivacyMaskConfig,
   usePrivacyMaskConfig,
   type PrivacyBuiltinCategory,
   type PrivacyMaskConfigWire,
-  type PrivacyMaskCustomRuleWire
+  type PrivacyMaskCustomRuleWire,
+  type PrivacyMaskStateWire
 } from '@shared/hooks/useLlmProviders'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { Row } from '../parts/Row'
@@ -33,6 +37,18 @@ const SAMPLE_DEFAULTS: Record<string, string> = {
   secret: 'sk-ant-api03-1234567890abcdefghijklmnop',
   phone: '13800138000',
   email: 'alice.chen@example.com'
+}
+
+/** 还在撤销窗口里的规则删除，条目是规则 id。窗口内规则照常生效，只是不在列表里显示。 */
+const PRIVACY_RULE_HIDE_SCOPE = 'privacy-mask-rule'
+
+type ConfigUpdate = (config: PrivacyMaskConfigWire) => PrivacyMaskConfigWire
+
+function setRuleEnabled(id: string, enabled: boolean): ConfigUpdate {
+  return (config) => ({
+    ...config,
+    customRules: config.customRules.map((r) => (r.id === id ? { ...r, enabled } : r))
+  })
 }
 
 function previewMaskLocal(input: string, config: PrivacyMaskConfigWire): string {
@@ -85,7 +101,10 @@ export function PrivacyMaskSection(): React.ReactElement {
   )
   const hits = query.data?.hits ?? { total: 0, byCategory: [] }
 
-  const [saving, setSaving] = React.useState(false)
+  const hiddenRules = useDeferredHidden(PRIVACY_RULE_HIDE_SCOPE)
+  const visibleRules = config.customRules.filter((r) => !hiddenRules.has(r.id))
+
+  const [adding, setAdding] = React.useState(false)
   const [clearingHits, setClearingHits] = React.useState(false)
   const [ruleName, setRuleName] = React.useState('')
   const [ruleTag, setRuleTag] = React.useState('')
@@ -94,46 +113,46 @@ export function PrivacyMaskSection(): React.ReactElement {
     `${SAMPLE_DEFAULTS.email} / ${SAMPLE_DEFAULTS.phone} / ${SAMPLE_DEFAULTS.secret}`
   )
 
-  async function persistConfig(next: PrivacyMaskConfigWire): Promise<void> {
-    setSaving(true)
-    try {
-      const updated = await savePrivacyMaskConfig(next)
-      qc.setQueryData(qk.llm.privacyConfig(), updated)
-      toastSuccess(t('settings.privacyMask.saved'))
-    } catch (err) {
-      toastError(t('settings.privacyMask.saveFailed'), errorMessage(err))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const toggle = useOptimisticMutation({
+    mutationFn: ({ update }: { name: string; update: ConfigUpdate }) =>
+      updatePrivacyMaskConfig(update),
+    optimistic: ({ update }) => [
+      patchCache<PrivacyMaskStateWire>(qk.llm.privacyConfig(), (current) => ({
+        ...current,
+        config: update(current.config)
+      }))
+    ],
+    errorTitle: ({ name }) => t('settings.toggleFailed', { name })
+  })
 
   function handleToggleBuiltin(cat: PrivacyBuiltinCategory, checked: boolean): void {
-    void persistConfig({
-      ...config,
-      builtIn: {
-        ...config.builtIn,
-        [cat]: checked
-      }
+    toggle.mutate({
+      name: t(`settings.privacyMask.builtin.${cat}.label`),
+      update: (current) => ({ ...current, builtIn: { ...current.builtIn, [cat]: checked } })
     })
   }
 
-  function handleToggleCustom(ruleId: string, checked: boolean): void {
-    void persistConfig({
-      ...config,
-      customRules: config.customRules.map((r) =>
-        r.id === ruleId ? { ...r, enabled: checked } : r
-      )
+  function handleDeleteCustom(rule: PrivacyMaskCustomRuleWire): void {
+    deferCommit({
+      title: t('settings.privacyMask.customRules.deleted', { name: rule.name }),
+      hide: { scope: PRIVACY_RULE_HIDE_SCOPE, ids: [rule.id] },
+      commit: async () => {
+        await updatePrivacyMaskConfig((current) => ({
+          ...current,
+          customRules: current.customRules.filter((r) => r.id !== rule.id)
+        }))
+        await qc.invalidateQueries({ queryKey: qk.llm.privacyConfig() })
+      },
+      onError: (error) =>
+        toastFailure({
+          title: t('settings.privacyMask.customRules.deleteFailed', { name: rule.name }),
+          error,
+          t
+        })
     })
   }
 
-  function handleDeleteCustom(ruleId: string): void {
-    void persistConfig({
-      ...config,
-      customRules: config.customRules.filter((r) => r.id !== ruleId)
-    })
-  }
-
-  function handleAddCustom(e: React.FormEvent): void {
+  async function handleAddCustom(e: React.FormEvent): Promise<void> {
     e.preventDefault()
     const name = ruleName.trim()
     const pattern = rulePattern.trim()
@@ -146,14 +165,21 @@ export function PrivacyMaskSection(): React.ReactElement {
       tag: rawTag,
       enabled: true
     }
-    void persistConfig({
-      ...config,
-      customRules: [...config.customRules, nextRule]
-    }).then(() => {
+    setAdding(true)
+    try {
+      await updatePrivacyMaskConfig((current) => ({
+        ...current,
+        customRules: [...current.customRules, nextRule]
+      }))
+      await qc.invalidateQueries({ queryKey: qk.llm.privacyConfig() })
       setRuleName('')
       setRuleTag('')
       setRulePattern('')
-    })
+    } catch (err) {
+      toastError(t('settings.privacyMask.saveFailed'), errorMessage(err))
+    } finally {
+      setAdding(false)
+    }
   }
 
   async function handleClearHits(): Promise<void> {
@@ -208,7 +234,7 @@ export function PrivacyMaskSection(): React.ReactElement {
             >
               <Switch
                 checked={config.builtIn[cat] !== false}
-                disabled={isWeb || saving}
+                disabled={isWeb}
                 onCheckedChange={(checked) => handleToggleBuiltin(cat, checked)}
                 aria-label={t(`settings.privacyMask.builtin.${cat}.label`)}
               />
@@ -220,14 +246,14 @@ export function PrivacyMaskSection(): React.ReactElement {
             helper={t('settings.privacyMask.customRules.helper')}
           >
             <span className="font-mono text-meta text-ink-fg-2">
-              {config.customRules.length}
+              {visibleRules.length}
             </span>
           </Row>
 
           <div className="flex flex-col gap-2.5 px-[var(--settings-tile-px,1rem)] py-3">
-            {config.customRules.length > 0 && (
+            {visibleRules.length > 0 && (
               <div className="divide-y divide-ink-border-soft rounded-md border border-ink-border-soft">
-                {config.customRules.map((rule) => (
+                {visibleRules.map((rule) => (
                   <div
                     key={rule.id}
                     className="flex items-center justify-between gap-3 px-3 py-2"
@@ -246,8 +272,13 @@ export function PrivacyMaskSection(): React.ReactElement {
                     <div className="flex items-center gap-2">
                       <Switch
                         checked={rule.enabled}
-                        disabled={isWeb || saving}
-                        onCheckedChange={(checked) => handleToggleCustom(rule.id, checked)}
+                        disabled={isWeb}
+                        onCheckedChange={(checked) =>
+                          toggle.mutate({
+                            name: rule.name,
+                            update: setRuleEnabled(rule.id, checked)
+                          })
+                        }
                         aria-label={rule.name}
                       />
                       {!isWeb && (
@@ -255,8 +286,7 @@ export function PrivacyMaskSection(): React.ReactElement {
                           type="button"
                           size="sm"
                           variant="ghost"
-                          disabled={saving}
-                          onClick={() => handleDeleteCustom(rule.id)}
+                          onClick={() => handleDeleteCustom(rule)}
                           aria-label={t('settings.privacyMask.customRules.deleteAria', {
                             name: rule.name
                           })}
@@ -271,7 +301,10 @@ export function PrivacyMaskSection(): React.ReactElement {
             )}
 
             {!isWeb && (
-              <form onSubmit={handleAddCustom} className="flex flex-wrap items-center gap-2">
+              <form
+                onSubmit={(e) => void handleAddCustom(e)}
+                className="flex flex-wrap items-center gap-2"
+              >
                 <Input
                   value={ruleName}
                   onChange={(e) => setRuleName(e.target.value)}
@@ -294,7 +327,7 @@ export function PrivacyMaskSection(): React.ReactElement {
                   type="submit"
                   size="sm"
                   variant="secondary"
-                  disabled={saving || !ruleName.trim() || !rulePattern.trim()}
+                  disabled={adding || !ruleName.trim() || !rulePattern.trim()}
                 >
                   <Plus className="size-3.5" />
                   {t('settings.privacyMask.customRules.add')}

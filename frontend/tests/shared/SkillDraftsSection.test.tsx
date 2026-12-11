@@ -13,7 +13,11 @@ vi.mock('@shared/components/settings/custom-ai/shared', () => ({
   fetchSkillCreatorEnabled: async () => true,
   fetchAgentPluginsEnabled: async () => pluginFlag.enabled
 }))
-vi.mock('@shared/state/toast', () => ({ toastError: vi.fn() }))
+const scrollToAnchorWhenReady = vi.hoisted(() => vi.fn())
+vi.mock('@shared/components/settings/aiTabAnchors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/components/settings/aiTabAnchors')>()),
+  scrollToAnchorWhenReady
+}))
 
 const { listSkillDrafts, getSkillDraft, readSkillDraftFile, publishSkillDraft, discardSkillDraft, importAgentPlugin } = vi.hoisted(() => ({
   listSkillDrafts: vi.fn(),
@@ -36,6 +40,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
+import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
+import { useToastStore } from '@shared/state/toast'
 import { SkillDraftsSection } from '../../src/shared/components/settings/custom-ai/SkillDraftsSection'
 
 function renderUi() {
@@ -45,57 +51,96 @@ function renderUi() {
   )
 }
 
+const DRAFT_ID = 'weekly-helper-012345abcdef'
+const draft = {
+  id: DRAFT_ID,
+  name: 'weekly-helper',
+  status: 'valid',
+  manifest: {},
+  validation: { valid: true, package_hash: 'abc' },
+  sourceSessionId: null,
+  createdAt: 1,
+  updatedAt: 2,
+  files: [{ path: 'SKILL.md', bytes: 20 }]
+}
+
 beforeEach(() => {
   pluginFlag.enabled = false
-  const draft = {
-    id: 'weekly-helper-012345abcdef',
-    name: 'weekly-helper',
-    status: 'valid',
-    manifest: {},
-    validation: { valid: true, package_hash: 'abc' },
-    sourceSessionId: null,
-    createdAt: 1,
-    updatedAt: 2,
-    files: [{ path: 'SKILL.md', bytes: 20 }]
-  }
   listSkillDrafts.mockResolvedValue([draft])
   getSkillDraft.mockResolvedValue(draft)
   readSkillDraftFile.mockResolvedValue('# Weekly helper')
   publishSkillDraft.mockResolvedValue({})
   discardSkillDraft.mockResolvedValue(draft)
   importAgentPlugin.mockResolvedValue({ plugin: { name: 'demo', source: 'upload' }, skills: [], mcpServers: [] })
-  vi.stubGlobal('confirm', vi.fn(() => true))
 })
 
 afterEach(() => {
   cleanup()
-  vi.unstubAllGlobals()
+  __resetDeferredCommits()
+  useToastStore.setState({ items: [] })
   vi.restoreAllMocks()
   vi.clearAllMocks()
 })
 
 describe('SkillDraftsSection', () => {
-  test('expands server facts and publishes enabled by default', async () => {
+  async function openDraft(): Promise<void> {
     renderUi()
-    await waitFor(() => expect(screen.getByText('weekly-helper')).toBeTruthy())
-    fireEvent.click(screen.getByText('weekly-helper'))
-    await waitFor(() => expect(screen.getByText('# Weekly helper')).toBeTruthy())
+    fireEvent.click(await screen.findByText('weekly-helper'))
+    await screen.findByText('# Weekly helper')
+  }
+
+  test('publish and enable → 提示里可以跳到技能列表', async () => {
+    await openDraft()
     expect(screen.getByText('SKILL.md')).toBeTruthy()
-    fireEvent.click(screen.getByText('settings.skillDrafts.publish'))
-    await waitFor(() =>
-      expect(publishSkillDraft).toHaveBeenCalledWith('weekly-helper-012345abcdef', true)
-    )
+    fireEvent.click(screen.getByText('settings.skillDrafts.publishAndEnable'))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(publishSkillDraft).toHaveBeenCalledWith(DRAFT_ID, true)
+
+    const toast = useToastStore.getState().items[0]
+    expect(toast.title).toBe('settings.skillDrafts.published')
+    expect(toast.detail).toBeUndefined()
+    expect(toast.action?.kind).toBeUndefined()
+    useToastStore.getState().runAction(toast.id)
+    expect(scrollToAnchorWhenReady).toHaveBeenCalledWith('settings-ai-skills')
   })
 
-  test('discard requires confirmation and calls the owner API', async () => {
-    renderUi()
-    await waitFor(() => expect(screen.getByText('weekly-helper')).toBeTruthy())
-    fireEvent.click(screen.getByText('weekly-helper'))
-    await waitFor(() => expect(screen.getByText('settings.skillDrafts.discard')).toBeTruthy())
-    fireEvent.click(screen.getByText('settings.skillDrafts.discard'))
+  test('只发布不启用 → 提示说明还没启用', async () => {
+    await openDraft()
+    fireEvent.click(screen.getByText('settings.skillDrafts.publishOnly'))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(publishSkillDraft).toHaveBeenCalledWith(DRAFT_ID, false)
+    expect(useToastStore.getState().items[0].detail).toBe('settings.skillDrafts.publishedDisabled')
+  })
+
+  test('发布失败 → 说明失败，按钮恢复可点', async () => {
+    publishSkillDraft.mockRejectedValue(new Error('boom'))
+    await openDraft()
+    const button = screen.getByText('settings.skillDrafts.publishAndEnable') as HTMLButtonElement
+    fireEvent.click(button)
     await waitFor(() =>
-      expect(discardSkillDraft).toHaveBeenCalledWith('weekly-helper-012345abcdef')
+      expect(useToastStore.getState().items[0]?.title).toBe('settings.skillDrafts.publishFailed')
     )
+    await waitFor(() => expect(button.disabled).toBe(false))
+  })
+
+  test('丢弃可以撤销：撤销后草稿回到列表，后端没有被调用', async () => {
+    await openDraft()
+    fireEvent.click(screen.getByText('settings.skillDrafts.discard'))
+    await waitFor(() => expect(screen.queryByText('weekly-helper')).toBeNull())
+    useToastStore.getState().runAction(useToastStore.getState().items[0].id)
+    expect(await screen.findByText('weekly-helper')).toBeTruthy()
+    expect(discardSkillDraft).not.toHaveBeenCalled()
+  })
+
+  test('丢弃提交后，后端返回的已丢弃记录不再出现在列表里', async () => {
+    await openDraft()
+    listSkillDrafts.mockResolvedValue([{ ...draft, status: 'discarded' }])
+    fireEvent.click(screen.getByText('settings.skillDrafts.discard'))
+    useToastStore.getState().dismiss(useToastStore.getState().items[0].id)
+    await waitFor(() => expect(discardSkillDraft).toHaveBeenCalledWith(DRAFT_ID))
+    await waitFor(() => expect(listSkillDrafts).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('weekly-helper')).toBeNull()
   })
 
   test('plugin import entry follows the agent plugins flag', async () => {

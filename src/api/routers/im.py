@@ -208,7 +208,8 @@ async def im_pair(
     """生成一次性绑定码（6 位数字，TTL 10 分钟）—— Settings 版的 ``mailagent im pair``。
 
     语义逐字对齐 CLI（``src/cli/commands/im.py::pair``）：已绑定且未显式 ``rebind``
-    → 拒（否则陌生人/误操作能顶掉 owner）；``rebind=true`` → 先解绑再出码。
+    → 拒（否则陌生人/误操作能顶掉 owner）；``rebind=true`` → 出换绑码，原绑定保留到
+    新码兑换成功，所以 ``unbound_from`` 恒为空。
     """
     _require_enabled(settings)
 
@@ -220,26 +221,19 @@ async def im_pair(
             raise APIError(
                 "E_INVALID_ARG",
                 f"already bound to open_id={bound}",
-                hint="确实要换人 / 换设备就传 rebind=true（会先解绑，再出新码）。",
+                hint="确实要换人 / 换设备就传 rebind=true（新码兑换成功前，原绑定保持有效）。",
             )
-        unbound_from = ""
-        if bound and body.rebind:
-            unbound_from = bound
-            state.set_bound_open_id("")
 
-        code, expires_at = issue_pair_code(state)
+        code, expires_at = issue_pair_code(state, rebind_from=bound)
         return {
             "code": code,
             "expires_at": expires_at,
             "expires_in_sec": PAIR_CODE_TTL_SEC,
-            "unbound_from": unbound_from,
+            "unbound_from": "",
         }
 
     data = await run_in_threadpool(_issue)
-    logger.info(
-        "[im] 绑定码已生成（Settings 面）"
-        f"{'，已解绑原 open_id' if data['unbound_from'] else ''}"
-    )
+    logger.info("[im] 绑定码已生成（Settings 面）")
     return success_payload(data, request=request)
 
 

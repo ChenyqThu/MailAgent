@@ -325,7 +325,8 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
 
     async discardSkillDraft(id: string): Promise<void> {
       await request(baseUrl, 'POST', `/agent/skills/drafts/${encodeURIComponent(id)}/discard`, {
-        body: {}
+        body: {},
+        keepalive: true
       })
     },
 
@@ -519,7 +520,7 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
 
     async deletePolicyRule(id: number): Promise<void> {
       // S2 W1 — delete a rule (DELETE /agent/policy/rules/{id}). Idempotent. Throws Error&{code}.
-      await request(baseUrl, 'DELETE', `/agent/policy/rules/${id}`)
+      await request(baseUrl, 'DELETE', `/agent/policy/rules/${id}`, { keepalive: true })
     },
 
     async compileUserMd() {
@@ -695,7 +696,8 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
       await request(
         baseUrl,
         'DELETE',
-        `/agent/skills/${encodeURIComponent(name)}/secrets/${encodeURIComponent(secretName)}`
+        `/agent/skills/${encodeURIComponent(name)}/secrets/${encodeURIComponent(secretName)}`,
+        { keepalive: true }
       )
     }
   }

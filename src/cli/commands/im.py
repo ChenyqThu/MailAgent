@@ -42,7 +42,7 @@ def pair(
     rebind: bool = typer.Option(
         False,
         "--rebind",
-        help="已绑定时先解绑再出码（换手机 / 换飞书账号用）。不加则拒绝出码。",
+        help="已绑定时出换绑码（换手机 / 换飞书账号用），兑换成功前原绑定保持有效。不加则拒绝出码。",
     ),
     output: Optional[str] = typer.Option(None, "-o", "--output"),
 ) -> None:
@@ -61,26 +61,21 @@ def pair(
             cli,
             CliInvalidArgError(
                 f"已绑定 open_id={bound}，绑定码对已绑定的 bot 无效。",
-                hint="确实要换人/换设备就加 --rebind（会先解绑，再出新码）。",
+                hint="确实要换人/换设备就加 --rebind（新码兑换成功前，原绑定保持有效）。",
             ),
         )
 
-    unbound_from = ""
-    if bound and rebind:
-        unbound_from = bound
-        state.set_bound_open_id("")
-
-    code, expires_at = issue_pair_code(state)
+    code, expires_at = issue_pair_code(state, rebind_from=bound)
     data = {
         "code": code,
         "expires_at": expires_at,
         "expires_in_sec": PAIR_CODE_TTL_SEC,
-        "unbound_from": unbound_from,
+        "unbound_from": "",
     }
 
     if cli.output.lower() == "text":
-        if unbound_from:
-            print(f"已解绑原 open_id={unbound_from}")
+        if bound:
+            print(f"换绑完成前，原绑定 open_id={bound} 仍然有效")
         print(f"绑定码: {code}")
         print(f"有效期: {PAIR_CODE_TTL_SEC // 60} 分钟（到 {_fmt(expires_at)}）")
         print("在飞书里**私聊**这个 bot，把上面 6 位数字单独发给它即可完成绑定。")

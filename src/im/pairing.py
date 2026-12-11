@@ -12,11 +12,11 @@
     CLI 崩掉后还能 ``sqlite3`` 查回来。能读你 sync_store.db 的人已经拿到全部邮件了。
   - **比对仍用 ``hmac.compare_digest``**：成本为零，顺手消灭时序侧信道这个话题。
   - **码是一次性的**：绑成功即清；过期或绑定后残留的码也会被清（``verify`` 内自愈）。
-  - **已绑定后码不再有意义**：绑定判定的**唯一**入口是 ``handler.ImEventRouter._dispatch``，
-    它在已绑定时**先拒后判** —— 非 owner 一律 ``STRANGER_REPLY``，根本走不到
-    ``_handle_unbound`` 的验码分支，避免「陌生人拿到码就能顶掉 owner」
+  - **已绑定后普通码不再有意义**：绑定判定的**唯一**入口是 ``handler.ImEventRouter._dispatch``，
+    已绑定时非 owner 一律 ``STRANGER_REPLY``，避免「陌生人拿到码就能顶掉 owner」
     （闸：``tests/im/test_handler.py::test_stranger_rejected_after_binding_even_with_valid_code``）。
-    重新绑定要 ``mailagent im pair --rebind`` 显式解绑（否则换手机/换账号会永久锁死）。
+  - **换绑码是例外**：设置页「换绑」或 ``mailagent im pair --rebind`` 出的码记着它要替换的
+    open_id，只有当前绑定还是那个 open_id 时才认。兑换成功才换人，过期没兑换则原绑定不变。
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from src.im.state import (
     ImFeishuState,
     STATE_PAIR_CODE,
     STATE_PAIR_CODE_EXPIRES_AT,
+    STATE_PAIR_CODE_REBIND_FROM,
 )
 
 # 绑定码形状 —— 6 位数字（飞书里手输，别用 base32 这类易混字符集）。
@@ -44,15 +45,17 @@ def generate_pair_code() -> str:
 
 
 def issue_pair_code(
-    state: ImFeishuState, *, now: Optional[float] = None
+    state: ImFeishuState, *, rebind_from: str = "", now: Optional[float] = None
 ) -> Tuple[str, int]:
     """生成并落库一个新绑定码，返回 ``(code, expires_at_epoch)``。
 
     覆盖旧码（同时只有一个有效码 —— 多码并存只会让「我发的哪个」变成新的困惑源）。
+    ``rebind_from`` 非空 = 换绑码，兑换时替换掉这个 open_id 的绑定。
     """
     now = time.time() if now is None else now
     code = generate_pair_code()
     expires_at = int(now + PAIR_CODE_TTL_SEC)
+    state.set(STATE_PAIR_CODE_REBIND_FROM, rebind_from)
     state.set(STATE_PAIR_CODE, code)
     state.set(STATE_PAIR_CODE_EXPIRES_AT, str(expires_at))
     return code, expires_at
@@ -61,6 +64,7 @@ def issue_pair_code(
 def clear_pair_code(state: ImFeishuState) -> None:
     state.set(STATE_PAIR_CODE, "")
     state.set(STATE_PAIR_CODE_EXPIRES_AT, "")
+    state.set(STATE_PAIR_CODE_REBIND_FROM, "")
 
 
 def peek_pair_code_expiry(

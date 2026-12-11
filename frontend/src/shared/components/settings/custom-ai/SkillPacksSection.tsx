@@ -14,8 +14,10 @@ import { ArrowUpCircle, Download, KeyRound, Loader2, Package, RefreshCw, Setting
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastError, toastSuccess } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { errorMessage, ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import type {
   SkillPackPreview,
   SkillSecretMeta,
@@ -492,6 +494,13 @@ function SkillConfigEditor({
   )
 }
 
+/** 还在撤销窗口里的技能密钥删除。 */
+const SKILL_SECRET_HIDE_SCOPE = 'skill-secret'
+
+function skillSecretHideId(skillName: string, secretName: string): string {
+  return `${skillName}/${secretName}`
+}
+
 /** 单条已存密钥行：名 + 更新时间 + write-only 替换输入（PUT 后清空，永不回显值）+ 删除。 */
 function SkillSecretRow({
   skillName,
@@ -504,6 +513,7 @@ function SkillSecretRow({
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
+  const qc = useQueryClient()
   const [value, setValue] = React.useState('')
   const [busy, setBusy] = React.useState(false)
 
@@ -522,17 +532,17 @@ function SkillSecretRow({
     }
   }
 
-  async function handleDelete(): Promise<void> {
-    setBusy(true)
-    try {
-      await api.chat.deleteSkillSecret(skillName, secret.name)
-      toastSuccess(t('settings.skillPacks.secret.deleted', { name: secret.name }))
-      onChanged()
-    } catch (err) {
-      toastError(t('settings.skillPacks.secret.deleteFailed'), apiErrText(err))
-    } finally {
-      setBusy(false)
-    }
+  function handleDelete(): void {
+    deferCommit({
+      title: t('settings.skillPacks.secret.deleted', { name: secret.name }),
+      hide: { scope: SKILL_SECRET_HIDE_SCOPE, ids: [skillSecretHideId(skillName, secret.name)] },
+      commit: async () => {
+        await ignoreNotFound(api.chat.deleteSkillSecret(skillName, secret.name))
+        await qc.invalidateQueries({ queryKey: qk.skillSecrets(skillName) })
+      },
+      onError: (error) =>
+        toastFailure({ title: t('settings.skillPacks.secret.deleteFailed'), error, t })
+    })
   }
 
   return (
@@ -563,7 +573,7 @@ function SkillSecretRow({
       <Button
         size="sm"
         variant="ghost"
-        onClick={() => void handleDelete()}
+        onClick={handleDelete}
         disabled={busy}
         aria-label={t('settings.skillPacks.secret.deleteAria', { name: secret.name })}
       >
@@ -598,11 +608,15 @@ function PackRow({
   const [uninstalling, setUninstalling] = React.useState(false)
 
   // 配置抽屉与卸载确认共用：已存密钥 meta（只名 + 时间，永无值）。
-  const { data: secrets } = useQuery<SkillSecretMeta[]>({
+  const { data: storedSecrets } = useQuery<SkillSecretMeta[]>({
     queryKey: qk.skillSecrets(skill.name),
     queryFn: () => api.chat.listSkillSecretMeta(skill.name),
     enabled: panel !== 'none'
   })
+  const deletingSecrets = useDeferredHidden(SKILL_SECRET_HIDE_SCOPE)
+  const secrets = storedSecrets?.filter(
+    (s) => !deletingSecrets.has(skillSecretHideId(skill.name, s.name))
+  )
 
   const { data: config, isLoading: configLoading } = useQuery<Record<string, unknown>>({
     queryKey: qk.skillConfig(skill.name),
@@ -620,6 +634,8 @@ function PackRow({
     if (name === '' || newValue === '') return
     setAddingSecret(true)
     try {
+      // 刚删掉的同名密钥还在撤销窗口里：先真正删掉，不然到期时会把新存的一起删掉。
+      await commitDeferredFor(SKILL_SECRET_HIDE_SCOPE, skillSecretHideId(skill.name, name))
       // secret 名合法性（env-regex + reserved deny）由后端校验；非法名 → E_INVALID_ARG toast。
       await api.chat.putSkillSecret(skill.name, name, newValue)
       setNewName('')

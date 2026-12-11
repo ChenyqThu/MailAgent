@@ -279,7 +279,12 @@ export function ImFeishuSection(): React.ReactElement {
   const envState = useEnvStore((s) => s.state)
 
   const [pairing, setPairing] = React.useState(false)
-  const [issued, setIssued] = React.useState<{ code: string; expiresAt: number } | null>(null)
+  const [issued, setIssued] = React.useState<{
+    code: string
+    expiresAt: number
+    /** 换绑码要换掉的账号；首次绑定时为空。 */
+    replaces: string
+  } | null>(null)
   const [webSubmitting, setWebSubmitting] = React.useState(false)
   const [appIdDraft, setAppIdDraft] = React.useState('')
   // 已把哪个「已落库 app_id」同步进上面的草稿（见下方渲染期同步块）。
@@ -292,6 +297,8 @@ export function ImFeishuSection(): React.ReactElement {
     queryKey: QK_IM_STATUS,
     queryFn: () => apiGet<ImStatus>('/im/status'),
     staleTime: 10_000,
+    // 兑换发生在飞书那头，这边收不到通知：有码在等时轮询，不然换绑成功了还显示旧账号。
+    refetchInterval: (query) => (query.state.data?.pair_code_pending ? 5_000 : false),
     retry: false
   })
 
@@ -355,11 +362,11 @@ export function ImFeishuSection(): React.ReactElement {
     }
   }
 
-  async function handlePair(rebind: boolean): Promise<void> {
+  async function handlePair(boundOpenId: string): Promise<void> {
     setPairing(true)
     try {
-      const data = await postPair(rebind)
-      setIssued({ code: data.code, expiresAt: data.expires_at })
+      const data = await postPair(boundOpenId !== '')
+      setIssued({ code: data.code, expiresAt: data.expires_at, replaces: boundOpenId })
       await qc.invalidateQueries({ queryKey: QK_IM_STATUS })
     } catch (err) {
       toastError(t('settings.imFeishu.pair.failed'), errorMessage(err))
@@ -388,6 +395,16 @@ export function ImFeishuSection(): React.ReactElement {
     setAppIdSyncedFrom(storedAppId)
     setAppIdDraft(storedAppId)
   }
+
+  // 绑定一变，手上这个码就不作数了（多半是已经兑换掉）。
+  const waitingCode = issued && s?.bound_open_id === issued.replaces ? issued : null
+
+  const nextAppId = appIdDraft.trim()
+  const changesApp =
+    Boolean(s?.bound_open_id) &&
+    storedAppId !== '' &&
+    nextAppId !== '' &&
+    nextAppId !== storedAppId
 
   const connectionBody: React.ReactNode = (() => {
     if (status.isError) {
@@ -441,6 +458,14 @@ export function ImFeishuSection(): React.ReactElement {
   const bindingBody: React.ReactNode = (() => {
     if (!s) return null
     const boundAt = formatIso(s.bound_at)
+    const codePending =
+      s.pair_code_pending && !waitingCode ? (
+        <span>
+          {t('settings.imFeishu.bind.codePending', {
+            time: formatEpoch(s.pair_code_expires_at) ?? '—'
+          })}
+        </span>
+      ) : null
     if (s.bound_open_id) {
       return (
         <span className="flex flex-col gap-0.5 text-meta text-ink-fg-2">
@@ -457,19 +482,14 @@ export function ImFeishuSection(): React.ReactElement {
           {/* 🔴 C6 实证的同名陷阱：owner 环境里对话 app 与通知 app 都叫「MailAgent」，
               光看名字分不出在跟哪个 bot 说话。所以这一行永远把 app_id 摆出来。 */}
           <span className="text-ink-fg-3">{t('settings.imFeishu.bind.sameNameTrap')}</span>
+          {codePending}
         </span>
       )
     }
     return (
       <span className="flex flex-col gap-0.5 text-meta text-ink-fg-2">
         <span>{t('settings.imFeishu.bind.unbound')}</span>
-        {s.pair_code_pending && !issued ? (
-          <span>
-            {t('settings.imFeishu.bind.codePending', {
-              time: formatEpoch(s.pair_code_expires_at) ?? '—'
-            })}
-          </span>
-        ) : null}
+        {codePending}
       </span>
     )
   })()
@@ -594,6 +614,11 @@ export function ImFeishuSection(): React.ReactElement {
           </Button>
         </div>
         <div className="mt-1.5 flex flex-col gap-0.5 text-meta text-ink-fg-3">
+          {changesApp ? (
+            <span className="text-warn">
+              {t('settings.imFeishu.credential.appIdChangeWarning')}
+            </span>
+          ) : null}
           <span>{t('settings.imFeishu.credential.restartHint')}</span>
           <span>{t('settings.imFeishu.credential.platformHint')}</span>
           {/* 🔴 路径取自 env 快照（`EnvSnapshot.path`），不写死 —— 打包态与源码运行态读的
@@ -621,7 +646,7 @@ export function ImFeishuSection(): React.ReactElement {
                   ? t('settings.imFeishu.bind.flagOffDisabled')
                   : undefined
             }
-            onClick={() => void handlePair(Boolean(s.bound_open_id))}
+            onClick={() => void handlePair(s.bound_open_id)}
           >
             {pairing ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {s.bound_open_id
@@ -630,9 +655,14 @@ export function ImFeishuSection(): React.ReactElement {
           </Button>
         ) : null}
       </Row>
-      {issued ? (
+      {waitingCode ? (
         <div className="px-[var(--settings-tile-px,1rem)] py-3">
-          <PairCodeBox code={issued.code} expiresAt={issued.expiresAt} />
+          {waitingCode.replaces !== '' ? (
+            <div className="text-aux text-ink-fg-2">
+              {t('settings.imFeishu.bind.rebindPendingHint')}
+            </div>
+          ) : null}
+          <PairCodeBox code={waitingCode.code} expiresAt={waitingCode.expiresAt} />
         </div>
       ) : null}
 

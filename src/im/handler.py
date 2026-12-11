@@ -33,7 +33,7 @@ from src.im.delivery import FeishuDelivery
 from src.im.lark_api import parse_text_message
 from src.im.logfmt import clip, describe_error
 from src.im.pairing import looks_like_pair_code, verify_pair_code
-from src.im.state import ImFeishuState
+from src.im.state import ImFeishuState, STATE_PAIR_CODE_REBIND_FROM
 
 # 飞书判超时的硬阈值（毫秒）——超过即重推。
 ACK_BUDGET_MS = 3000
@@ -178,6 +178,9 @@ class ImEventRouter:
                 self._handle_unbound(open_id, parsed["text"])
                 return
 
+            if self._redeem_rebind_code(open_id, parsed["text"], bound):
+                return
+
             if open_id != bound:
                 logger.warning(
                     "[im-feishu] 拒收：非绑定用户的私聊 "
@@ -219,6 +222,19 @@ class ImEventRouter:
             return
         logger.warning(f"[im-feishu] 拒收：尚未绑定 owner（来自 open_id={open_id}）")
         self._delivery.send_text(open_id, UNBOUND_REPLY)
+
+    def _redeem_rebind_code(self, open_id: str, text: str, bound: str) -> bool:
+        """已绑定时只认针对当前绑定出的换绑码；兑换成功才把绑定换成发送者。"""
+        if not looks_like_pair_code(text):
+            return False
+        if (self._state.get(STATE_PAIR_CODE_REBIND_FROM) or "") != bound:
+            return False
+        if not verify_pair_code(self._state, text):
+            return False
+        self._state.set_bound_open_id(open_id)
+        logger.info(f"[im-feishu] 换绑成功：owner open_id={bound} → {open_id}")
+        self._delivery.send_text(open_id, BIND_OK_REPLY)
+        return True
 
     def _notify_busy(self, open_id: str) -> None:
         """队满弃单的尽力告知（PR-3）。一次性 daemon 线程 —— 不占 executor（它满了），

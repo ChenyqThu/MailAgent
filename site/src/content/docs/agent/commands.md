@@ -369,7 +369,7 @@ im pair [--rebind]      ✏️
 im status
 ```
 
-`pair` 生成一次性绑定码（6 位数字，TTL 10 分钟），在飞书私聊里把这串数字发给 bot 完成绑定；已绑定时默认拒绝再出码，换设备用 `--rebind`。`status` 读 `sync_state` 的 `im.feishu.*` 连接/绑定状态。本组写命令刻意不做 PM2 冲突检测——飞书 bot 只在长驻服务跑着时才收得到消息。
+`pair` 生成一次性绑定码（6 位数字，TTL 10 分钟），在飞书私聊里把这串数字发给 bot 完成绑定；已绑定时默认拒绝再出码，换账号用 `--rebind`，新码兑换成功前原绑定保持有效。`status` 读 `sync_state` 的 `im.feishu.*` 连接/绑定状态。本组写命令刻意不做 PM2 冲突检测——飞书 bot 只在长驻服务跑着时才收得到消息。
 
 ```bash
 mailagent -o json im status | jq '.data'

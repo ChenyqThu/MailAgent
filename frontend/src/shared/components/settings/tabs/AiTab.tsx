@@ -20,7 +20,11 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useUpstreamModels, useEnabledModels, FALLBACK_MODELS } from '@shared/hooks/useLlmModels'
-import { useLlmProviders, useProviderRegistryEnabled } from '@shared/hooks/useLlmProviders'
+import {
+  useLlmProviders,
+  useProviderRegistryEnabled,
+  type LlmProviderSummary
+} from '@shared/hooks/useLlmProviders'
 import { useChatCompactFlags } from '@shared/hooks/useChatCompactEnabled'
 import { ModelSelect } from '@shared/components/providers/ModelSelect'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
@@ -59,11 +63,13 @@ import { EnvSecretField } from '../parts/EnvSecretField'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { ModelServicesSection } from '../providers/ModelServicesSection'
 import { PrivacyMaskSection } from '../providers/PrivacyMaskSection'
-import { buildModelOptionGroups } from '../providers/modelOptionGroups'
+import { buildModelOptionGroups, modelHelper, orphanLabel } from '../providers/modelOptionGroups'
 import { CustomAiSection } from '../CustomAiSection'
 import { ImageModelSection } from '../custom-ai/ImageModelSection'
 import { AI_TAB_ANCHOR_IDS, AI_TAB_ANCHOR_SCROLL_MT, useAiTabAnchorItems } from '../aiTabAnchors'
 import { useSettingsHeaderSlot, useSettingsScrollRef } from '../settingsScrollContext'
+
+const NO_PROVIDERS: LlmProviderSummary[] = []
 
 export function AiTab(): React.ReactElement {
   const { t } = useTranslation()
@@ -191,7 +197,9 @@ export function AiTab(): React.ReactElement {
       withOrphan,
       t,
       (id, display) =>
-        id === currentLlmModel && !base.includes(id) ? `${display} ${notEnabledSuffix}` : display,
+        id === currentLlmModel && !base.includes(id)
+          ? orphanLabel(id, display, providers, t, notEnabledSuffix)
+          : display,
       providers
     )
   }, [providerRegistryEnabled, enabledModels, currentLlmModel, providers, t, notEnabledSuffix])
@@ -206,10 +214,15 @@ export function AiTab(): React.ReactElement {
       withOrphan,
       t,
       (id, display) =>
-        id === currentLlmFallback && !base.includes(id) ? `${display} ${notEnabledSuffix}` : display,
+        id === currentLlmFallback && !base.includes(id)
+          ? orphanLabel(id, display, providers, t, notEnabledSuffix)
+          : display,
       providers
     )
   }, [providerRegistryEnabled, enabledModels, currentLlmFallback, providers, t, notEnabledSuffix])
+  // 翻译单独配了网关或 Key 时不经过服务商，服务商停用与它无关。
+  const translateProviders =
+    currentTranslateBaseUrl || currentTranslateApiKey ? NO_PROVIDERS : providers
   // 翻译模型：flag on 选项源从 translate 上游列表升级为聚合 enabledModels（跨 provider）。
   const translateModelGroups = React.useMemo(() => {
     if (!providerRegistryEnabled) return undefined
@@ -223,10 +236,19 @@ export function AiTab(): React.ReactElement {
       withOrphan,
       t,
       (id, display) =>
-        id === currentTranslateModel && !base.includes(id) ? `${display} ${notInList}` : display,
+        id === currentTranslateModel && !base.includes(id)
+          ? orphanLabel(id, display, translateProviders, t, notInList)
+          : display,
       providers
     )
-  }, [providerRegistryEnabled, enabledModels, currentTranslateModel, providers, t])
+  }, [
+    providerRegistryEnabled,
+    enabledModels,
+    currentTranslateModel,
+    providers,
+    translateProviders,
+    t
+  ])
 
   async function handleRefreshUpstream(): Promise<void> {
     setRefreshing(true)
@@ -516,7 +538,7 @@ export function AiTab(): React.ReactElement {
             envKey="LLM_MODEL"
             control="select"
             label={t('settings.ai.model.label')}
-            helper={t('settings.ai.model.helper')}
+            helper={modelHelper(t('settings.ai.model.helper'), currentLlmModel, providers, t)}
             options={
               providerRegistryEnabled
                 ? undefined
@@ -546,7 +568,12 @@ export function AiTab(): React.ReactElement {
             envKey="LLM_FALLBACK_MODELS"
             control="select"
             label={t('settings.ai.fallbacks.label')}
-            helper={t('settings.ai.fallbacks.helper')}
+            helper={modelHelper(
+              t('settings.ai.fallbacks.helper'),
+              currentLlmFallback,
+              providers,
+              t
+            )}
             options={
               providerRegistryEnabled
                 ? [
@@ -615,7 +642,12 @@ export function AiTab(): React.ReactElement {
             envKey="LLM_TRANSLATE_MODEL"
             control="select"
             label={t('settings.ai.translateModel.label')}
-            helper={t('settings.ai.translateModel.helper')}
+            helper={modelHelper(
+              t('settings.ai.translateModel.helper'),
+              currentTranslateModel,
+              translateProviders,
+              t
+            )}
             options={
               providerRegistryEnabled
                 ? undefined

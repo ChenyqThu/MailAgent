@@ -13,9 +13,9 @@ import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { readSkillOverrides, writeSkillOverrides } from '@shared/lib/skill_overrides'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
-import { toastError } from '@shared/state/toast'
 import type { MailApi, SkillSummary } from '@shared/api/types'
 import { Switch } from '@shared/components/ui/switch'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
@@ -244,16 +244,20 @@ export function SkillsSection(): React.ReactElement {
     void migrateLocalSkillOverrides(api, () => qc.invalidateQueries({ queryKey: qk.skills() }))
   }, [api, qc])
 
-  async function handleToggle(skill: SkillSummary, next: boolean): Promise<void> {
-    try {
-      await api.chat.setSkillEnabled(skill.name, next)
-      // S3 — the gateway re-reads /chat/config on a 15s TTL, so the toggle reaches the
-      // tool catalog without any client-side engine invalidation; just refetch the list.
-      await qc.invalidateQueries({ queryKey: qk.skills() })
-    } catch (err) {
-      toastError(t('settings.skills.title'), errorMessage(err))
-    }
-  }
+  // S3 — the gateway re-reads /chat/config on a 15s TTL, so the toggle reaches the
+  // tool catalog without any client-side engine invalidation.
+  const toggle = useOptimisticMutation({
+    mutationFn: ({ skill, next }: { skill: SkillSummary; next: boolean }) =>
+      inOrder(`skill-enabled:${skill.name}`, () => api.chat.setSkillEnabled(skill.name, next)),
+    optimistic: ({ skill, next }) => [
+      patchCache<SkillSummary[]>(
+        qk.skills(),
+        (current) => current.map((s) => (s.name === skill.name ? { ...s, enabled: next } : s)),
+        { exact: true }
+      )
+    ],
+    errorTitle: ({ skill }) => t('settings.toggleFailed', { name: skill.title })
+  })
 
   function toggleExpanded(name: string): void {
     setExpanded((prev) => {
@@ -286,7 +290,7 @@ export function SkillsSection(): React.ReactElement {
           <Row key={skill.name} label={<SkillMeta skill={skill} extraNote={extraNote} />}>
             <Switch
               checked={skill.enabled}
-              onCheckedChange={(next) => void handleToggle(skill, next)}
+              onCheckedChange={(next) => toggle.mutate({ skill, next })}
               aria-label={t('settings.skills.enabled')}
             />
           </Row>
@@ -315,7 +319,7 @@ export function SkillsSection(): React.ReactElement {
             <div className="shrink-0">
               <Switch
                 checked={skill.enabled}
-                onCheckedChange={(next) => void handleToggle(skill, next)}
+                onCheckedChange={(next) => toggle.mutate({ skill, next })}
                 aria-label={t('settings.skills.enabled')}
               />
             </div>

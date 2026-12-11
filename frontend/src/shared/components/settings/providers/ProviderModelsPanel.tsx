@@ -17,16 +17,27 @@ import { useModelCatalogRevision } from '@shared/modelCatalog/useModelCatalog'
 import {
   batchUpdateLlmProviderModels,
   deleteLlmProviderModel,
+  llmModelHideScope,
   refreshLlmProviderModels,
   upsertLlmProviderModel,
   useLlmProviderModels,
   type LlmModelCapabilities,
   type LlmProviderModel,
-  type LlmProviderProtocol
+  type LlmProviderProtocol,
+  type LlmProviderSummary
 } from '@shared/hooks/useLlmProviders'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import {
+  commitDeferredFor,
+  deferCommit,
+  offerUndo,
+  useDeferredHidden
+} from '@shared/lib/deferredCommit'
+import { inOrder } from '@shared/lib/inOrder'
+import { errorMessage, ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
@@ -98,6 +109,7 @@ export function ProviderModelsPanel({
   const { t } = useTranslation()
   const qc = useQueryClient()
   const { models, isLoading } = useLlmProviderModels(providerId, true)
+  const deletingIds = useDeferredHidden(llmModelHideScope(providerId))
   useModelCatalogRevision()
   const [refreshing, setRefreshing] = React.useState(false)
   const [batchBusy, setBatchBusy] = React.useState(false)
@@ -120,6 +132,8 @@ export function ProviderModelsPanel({
     setRefreshing(true)
     setFetchError(null)
     try {
+      // 还没提交的删除先提交，不然到期时会把这次重新拉回来的也删掉。
+      for (const id of deletingIds) await commitDeferredFor(llmModelHideScope(providerId), id)
       const data = await refreshLlmProviderModels(providerId)
       setFetchError(data.error)
       await invalidate()
@@ -130,14 +144,32 @@ export function ProviderModelsPanel({
     }
   }
 
-  async function handleToggle(modelId: string, enabled: boolean): Promise<void> {
-    try {
-      await upsertLlmProviderModel(providerId, { id: modelId, enabled })
-      await invalidate()
-    } catch (err) {
-      toastError(t('settings.providers.models.title'), errorMessage(err))
-    }
-  }
+  const toggle = useOptimisticMutation({
+    mutationFn: ({ modelId, enabled }: { modelId: string; enabled: boolean }) =>
+      inOrder(`llm-model:${providerId}:${modelId}`, () =>
+        upsertLlmProviderModel(providerId, { id: modelId, enabled })
+      ),
+    optimistic: ({ modelId, enabled }) => [
+      patchCache<{ models: LlmProviderModel[] }>(qk.llm.providerModels(providerId), (current) => ({
+        ...current,
+        models: current.models.map((m) => (m.id === modelId ? { ...m, enabled } : m))
+      })),
+      patchCache<{ providers: LlmProviderSummary[] }>(
+        qk.llm.providers(),
+        (current) => ({
+          ...current,
+          providers: current.providers.map((p) =>
+            p.id === providerId
+              ? { ...p, enabledModelCount: (p.enabledModelCount ?? 0) + (enabled ? 1 : -1) }
+              : p
+          )
+        }),
+        { exact: true }
+      )
+    ],
+    errorTitle: ({ modelId }) => t('settings.toggleFailed', { name: modelId }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.chat.config('enabledModels') })
+  })
 
   async function handleMaxOutputBlur(model: LlmProviderModel, raw: string): Promise<void> {
     const trimmed = raw.trim()
@@ -184,6 +216,8 @@ export function ProviderModelsPanel({
     if (!id) return
     setAdding(true)
     try {
+      // 刚删掉的同名模型还在撤销窗口里：先真正删掉，再加新的。
+      await commitDeferredFor(llmModelHideScope(providerId), id)
       await upsertLlmProviderModel(providerId, { id, enabled: true })
       setManualId('')
       await invalidate()
@@ -194,13 +228,21 @@ export function ProviderModelsPanel({
     }
   }
 
-  async function handleDelete(modelId: string): Promise<void> {
-    try {
-      await deleteLlmProviderModel(providerId, modelId)
-      await invalidate()
-    } catch (err) {
-      toastError(t('settings.providers.models.title'), errorMessage(err))
-    }
+  function handleDelete(modelId: string): void {
+    deferCommit({
+      title: t('settings.providers.models.deleted', { name: modelId }),
+      hide: { scope: llmModelHideScope(providerId), ids: [modelId] },
+      commit: async () => {
+        await ignoreNotFound(deleteLlmProviderModel(providerId, modelId))
+        await invalidate()
+      },
+      onError: (error) =>
+        toastFailure({
+          title: t('settings.providers.models.deleteFailed', { name: modelId }),
+          error,
+          t
+        })
+    })
   }
 
   const enriched = React.useMemo(
@@ -225,18 +267,22 @@ export function ProviderModelsPanel({
     })
   }, [enriched, filter, search])
 
-  const hasUnenabledFetched = React.useMemo(
-    () => models.some((m) => !m.enabled && m.source === 'fetched'),
+  const unenabledFetchedIds = React.useMemo(
+    () => models.filter((m) => !m.enabled && m.source === 'fetched').map((m) => m.id),
+    [models]
+  )
+  const enabledIds = React.useMemo(
+    () => models.filter((m) => m.enabled).map((m) => m.id),
     [models]
   )
 
-  async function runBatch(
-    action: 'enable' | 'disable' | 'clear_unenabled_fetched',
-    modelIds?: string[]
-  ): Promise<void> {
+  async function enableShown(): Promise<void> {
     setBatchBusy(true)
     try {
-      const res = await batchUpdateLlmProviderModels(providerId, { action, modelIds })
+      const res = await batchUpdateLlmProviderModels(providerId, {
+        action: 'enable',
+        modelIds: filtered.map((item) => item.model.id)
+      })
       toastSuccess(t('settings.providers.models.batch.updated', { count: res.affected }))
       await invalidate()
     } catch (err) {
@@ -244,6 +290,43 @@ export function ProviderModelsPanel({
     } finally {
       setBatchBusy(false)
     }
+  }
+
+  async function disableAll(): Promise<void> {
+    const ids = enabledIds
+    setBatchBusy(true)
+    try {
+      await batchUpdateLlmProviderModels(providerId, { action: 'disable', modelIds: ids })
+      offerUndo({
+        title: t('settings.providers.models.batch.disabledAll', { count: ids.length }),
+        undo: () => batchUpdateLlmProviderModels(providerId, { action: 'enable', modelIds: ids }),
+        onUndone: () => void invalidate()
+      })
+      await invalidate()
+    } catch (error) {
+      toastFailure({ title: t('settings.providers.models.batch.disableFailed'), error, t })
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  function clearUnenabled(): void {
+    const ids = unenabledFetchedIds
+    deferCommit({
+      title: t('settings.providers.models.batch.cleared', { count: ids.length }),
+      hide: { scope: llmModelHideScope(providerId), ids },
+      commit: async () => {
+        await ignoreNotFound(
+          batchUpdateLlmProviderModels(providerId, {
+            action: 'clear_unenabled_fetched',
+            modelIds: ids
+          })
+        )
+        await invalidate()
+      },
+      onError: (error) =>
+        toastFailure({ title: t('settings.providers.models.batch.clearFailed'), error, t })
+    })
   }
 
   const useGroups = filtered.length > 12 && !search.trim() && filter === 'all'
@@ -275,7 +358,9 @@ export function ProviderModelsPanel({
         <Checkbox
           disabled={readOnly}
           checked={m.enabled}
-          onCheckedChange={(checked) => void handleToggle(m.id, checked === true)}
+          onCheckedChange={(checked) =>
+            toggle.mutate({ modelId: m.id, enabled: checked === true })
+          }
           aria-label={m.id}
         />
         <div className="min-w-0">
@@ -329,7 +414,7 @@ export function ProviderModelsPanel({
         {!readOnly ? (
           <button
             type="button"
-            onClick={() => void handleDelete(m.id)}
+            onClick={() => handleDelete(m.id)}
             aria-label={t('settings.providers.models.deleteAria', { model: m.id })}
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-ink-fg-3 transition-colors hover:bg-fail/10 hover:text-fail"
           >
@@ -412,29 +497,24 @@ export function ProviderModelsPanel({
               <button
                 type="button"
                 disabled={batchBusy}
-                onClick={() =>
-                  void runBatch(
-                    'enable',
-                    filtered.map((item) => item.model.id)
-                  )
-                }
+                onClick={() => void enableShown()}
                 className="rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1 text-aux text-ink-fg-2 transition-colors hover:bg-ink-2 hover:text-ink-fg disabled:opacity-40"
               >
                 {t('settings.providers.models.batch.enableFiltered')}
               </button>
               <button
                 type="button"
-                disabled={batchBusy}
-                onClick={() => void runBatch('disable')}
+                disabled={batchBusy || enabledIds.length === 0}
+                onClick={() => void disableAll()}
                 className="rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1 text-aux text-ink-fg-2 transition-colors hover:bg-ink-2 hover:text-ink-fg disabled:opacity-40"
               >
                 {t('settings.providers.models.batch.disableAll')}
               </button>
-              {hasUnenabledFetched && (
+              {unenabledFetchedIds.length > 0 && (
                 <button
                   type="button"
                   disabled={batchBusy}
-                  onClick={() => void runBatch('clear_unenabled_fetched')}
+                  onClick={clearUnenabled}
                   className="inline-flex items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1 text-aux text-ink-fg-2 transition-colors hover:border-fail/40 hover:bg-fail/10 hover:text-fail disabled:opacity-40"
                 >
                   <Trash2 className="size-3.5" />

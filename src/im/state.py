@@ -37,6 +37,8 @@ STATE_CONFLICT_REASON = "im.feishu.conflict_reason"
 STATE_LAST_ERROR = "im.feishu.last_error"
 STATE_PAIR_CODE = "im.feishu.pair_code"
 STATE_PAIR_CODE_EXPIRES_AT = "im.feishu.pair_code_expires_at"
+# 换绑码要替换掉的 open_id；空 = 普通绑定码，只在未绑定时有效。
+STATE_PAIR_CODE_REBIND_FROM = "im.feishu.pair_code_rebind_from"
 # PR-3：每个飞书私聊（chat_id）的「当前活跃 chat session id」（CHAT_DB 的
 # ai_chat_sessions.id）。动态键 = 前缀 + chat_id（经 ``active_session_key``），
 # 跨重启存活 → 多轮对话连续；``/new`` 清掉它 = 下一条消息开新会话。

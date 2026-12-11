@@ -16,7 +16,7 @@ import { useEnvStore } from '@shared/state/env'
 
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
-import { buildModelOptionGroups } from '../providers/modelOptionGroups'
+import { buildModelOptionGroups, modelHelper, orphanLabel } from '../providers/modelOptionGroups'
 import { imageModelCandidates } from './imageModelCandidates'
 
 export function ImageModelSection(): React.ReactElement | null {
@@ -37,7 +37,13 @@ export function ImageModelSection(): React.ReactElement | null {
         ? [...candidates, currentModel]
         : candidates
     return {
-      optionGroups: buildModelOptionGroups(withOrphan, t, undefined, providers),
+      optionGroups: buildModelOptionGroups(
+        withOrphan,
+        t,
+        (id, display) =>
+          candidates.includes(id) ? display : orphanLabel(id, display, providers, t),
+        providers
+      ),
       empty: candidates.length === 0
     }
   }, [rawEnabled, providers, currentModel, t])
@@ -50,9 +56,12 @@ export function ImageModelSection(): React.ReactElement | null {
         envKey="IMAGE_GEN_MODEL"
         control="select"
         label={t('settings.imageGenModel.label')}
-        helper={
-          empty ? t('settings.imageGenModel.noCandidates') : t('settings.imageGenModel.helper')
-        }
+        helper={modelHelper(
+          empty ? t('settings.imageGenModel.noCandidates') : t('settings.imageGenModel.helper'),
+          currentModel,
+          providers,
+          t
+        )}
         optionGroups={optionGroups}
         placeholder={t('settings.imageGenModel.placeholder')}
         placeholderOnEmpty

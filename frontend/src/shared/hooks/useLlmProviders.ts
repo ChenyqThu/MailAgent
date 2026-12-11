@@ -9,9 +9,12 @@
 // providerRef 词汇（prd §4.3b，双端一致）：'providerId:modelId'，按第一个 ':' 切分；
 // 无 ':' → default provider（legacy 裸 model id 兼容）。
 
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { request } from '@shared/api/http_client'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
+import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
 
 import { fetchChatConfigModelsProbe, resolveApiBaseUrl } from './useLlmModels'
@@ -97,6 +100,50 @@ export interface LlmProviderTestResult {
   error: string | null
 }
 
+/** 本地推理服务不需要 API Key。 */
+export function isLocalNoKeyProvider(providerId: string): boolean {
+  return providerId === 'ollama' || providerId === 'lmstudio'
+}
+
+// ── 还没提交的删除和清除 ─────────────────────────────────────────────────────────────
+
+/** 还在撤销窗口里的服务商删除，条目是 provider id。用同一个 id 新建之前先 `commitDeferredFor`。 */
+export const LLM_PROVIDER_HIDE_SCOPE = 'llm-provider'
+
+/** 还在撤销窗口里的模型删除，条目是 model id。`useLlmProviderModels` 已经滤掉它们。 */
+export function llmModelHideScope(providerId: string): string {
+  return `llm-model:${providerId}`
+}
+
+/** 还在撤销窗口里的密钥清除，条目由 `llmSecretClearId` 给出。写同一个密钥之前先
+ *  `commitDeferredFor`，不然到期的清除会把新写的一起清掉。 */
+export const LLM_SECRET_CLEAR_SCOPE = 'llm-provider-secret'
+
+export type LlmSecretField = 'apiKey' | 'extraApiKeys' | `header:${string}`
+
+export function llmSecretClearId(providerId: string, field: LlmSecretField): string {
+  return `${providerId}/${field}`
+}
+
+/** 正在清除的密钥按已清除显示。 */
+export function withPendingClears(
+  provider: LlmProviderSummary,
+  clearing: ReadonlySet<string>
+): LlmProviderSummary {
+  const isClearing = (field: LlmSecretField): boolean =>
+    clearing.has(llmSecretClearId(provider.id, field))
+  const hasKey = provider.hasKey && !isClearing('apiKey')
+  const extraKeyLast4s = isClearing('extraApiKeys') ? [] : (provider.extraKeyLast4s ?? [])
+  return {
+    ...provider,
+    hasKey,
+    keyLast4: hasKey ? provider.keyLast4 : null,
+    keyCount: (hasKey ? 1 : 0) + extraKeyLast4s.length,
+    extraKeyLast4s,
+    headerNames: provider.headerNames.filter((name) => !isClearing(`header:${name}`))
+  }
+}
+
 // ── CRUD 客户端（request() 统一 envelope unwrap；错误 throw Error&{code}）────────────
 
 export async function listLlmProviders(): Promise<{
@@ -143,7 +190,8 @@ export async function updateLlmProvider(
   }
 ): Promise<LlmProviderSummary> {
   return request(resolveApiBaseUrl(), 'PATCH', `/llm/providers/${encodeURIComponent(providerId)}`, {
-    body: patch
+    body: patch,
+    keepalive: true
   })
 }
 
@@ -166,7 +214,9 @@ export async function reorderLlmProviders(ids: string[]): Promise<{
 }
 
 export async function deleteLlmProvider(providerId: string): Promise<void> {
-  await request(resolveApiBaseUrl(), 'DELETE', `/llm/providers/${encodeURIComponent(providerId)}`)
+  await request(resolveApiBaseUrl(), 'DELETE', `/llm/providers/${encodeURIComponent(providerId)}`, {
+    keepalive: true
+  })
 }
 
 /** 纯读现存 model 行（批 2 review HIGH-2 后 GET 不再带 refresh —— 读端点不出网不写库）。 */
@@ -211,7 +261,7 @@ export async function batchUpdateLlmProviderModels(
     resolveApiBaseUrl(),
     'POST',
     `/llm/providers/${encodeURIComponent(providerId)}/models/batch`,
-    { body: input }
+    { body: input, keepalive: true }
   )
 }
 
@@ -242,7 +292,7 @@ export async function deleteLlmProviderModel(providerId: string, modelId: string
     resolveApiBaseUrl(),
     'DELETE',
     `/llm/providers/${encodeURIComponent(providerId)}/models`,
-    { query: { modelId } }
+    { query: { modelId }, keepalive: true }
   )
 }
 
@@ -310,14 +360,43 @@ export interface PrivacyMaskStateWire {
   hits: PrivacyMaskHitsWire
 }
 
+/** 服务端最近一次返回的脱敏配置。保存接口每次收整份配置，所以只在它上面改：缓存里混着还没存
+ *  成的乐观值，拿缓存当底会把一次失败的「关闭」带进下一次保存。 */
+let savedPrivacyConfig: PrivacyMaskConfigWire | null = null
+/** 保存开始和结束时各加一。读请求跨过了一次保存，读到的可能是旧值，不采用。 */
+let privacyConfigEpoch = 0
+
 export async function getPrivacyMaskConfig(): Promise<PrivacyMaskStateWire> {
-  return request(resolveApiBaseUrl(), 'GET', '/llm/providers/privacy-config')
+  const epoch = privacyConfigEpoch
+  const state = await request<PrivacyMaskStateWire>(
+    resolveApiBaseUrl(),
+    'GET',
+    '/llm/providers/privacy-config'
+  )
+  if (epoch === privacyConfigEpoch) savedPrivacyConfig = state.config
+  return state
 }
 
-export async function savePrivacyMaskConfig(
-  config: PrivacyMaskConfigWire
+/** 按顺序逐个保存，每次都从服务端已经存下的配置改起。 */
+export function updatePrivacyMaskConfig(
+  update: (config: PrivacyMaskConfigWire) => PrivacyMaskConfigWire
 ): Promise<PrivacyMaskStateWire> {
-  return request(resolveApiBaseUrl(), 'PUT', '/llm/providers/privacy-config', { body: config })
+  return inOrder('llm-privacy-config', async () => {
+    if (!savedPrivacyConfig) throw new Error('privacy mask config is not loaded')
+    privacyConfigEpoch += 1
+    try {
+      const state = await request<PrivacyMaskStateWire>(
+        resolveApiBaseUrl(),
+        'PUT',
+        '/llm/providers/privacy-config',
+        { body: update(savedPrivacyConfig), keepalive: true }
+      )
+      savedPrivacyConfig = state.config
+      return state
+    } finally {
+      privacyConfigEpoch += 1
+    }
+  })
 }
 
 export async function clearPrivacyMaskHits(): Promise<{ cleared: number }> {
@@ -348,7 +427,12 @@ export function useLlmProviderModels(
     staleTime: 10_000,
     retry: false
   })
-  return { models: q.data?.models ?? [], isLoading: q.isLoading }
+  const hidden = useDeferredHidden(llmModelHideScope(providerId))
+  const models = useMemo(
+    () => (q.data?.models ?? []).filter((m) => !hidden.has(m.id)),
+    [q.data?.models, hidden]
+  )
+  return { models, isLoading: q.isLoading }
 }
 
 // ── providerRef 分组（功能位选择器「按 provider 分组」展示）────────────────────────────
@@ -393,4 +477,65 @@ export function groupModelRefs(refs: string[]): ModelRefGroup[] {
   // 稳定排序：仅把 default 提到最前，其余保持首现顺序。
   order.sort((a, b) => (a === DEFAULT_PROVIDER_ID ? -1 : b === DEFAULT_PROVIDER_ID ? 1 : 0))
   return order.map((pid) => ({ providerId: pid, refs: byProvider.get(pid) ?? [] }))
+}
+
+// ── 哪些功能在用哪个服务商 ───────────────────────────────────────────────────────────
+
+/** 功能位的 .env 键和它的显示名（i18n 键）。`builtinDefault`：没设过时用内置的默认模型，走 default
+ *  服务商。 */
+const MODEL_FEATURES: ReadonlyArray<{
+  envKey: string
+  labelKey: string
+  builtinDefault?: boolean
+}> = [
+  { envKey: 'LLM_MODEL', labelKey: 'settings.ai.model.label', builtinDefault: true },
+  { envKey: 'LLM_FALLBACK_MODELS', labelKey: 'settings.providers.usage.fallback' },
+  {
+    envKey: 'LLM_TRANSLATE_MODEL',
+    labelKey: 'settings.ai.translateModel.label',
+    builtinDefault: true
+  },
+  { envKey: 'IMAGE_GEN_MODEL', labelKey: 'settings.imageGenModel.title' },
+  {
+    envKey: 'MEMORY_CAPTURE_MODEL',
+    labelKey: 'settings.memoryCaptureModel.title',
+    builtinDefault: true
+  }
+]
+
+/** 模型引用列表：多数键只有一个值，LLM_FALLBACK_MODELS 用逗号分隔。 */
+export function splitModelRefs(value: string): string[] {
+  return value
+    .split(',')
+    .map((ref) => ref.trim())
+    .filter((ref) => ref !== '')
+}
+
+/** 每个服务商正被哪些功能位选用，值是功能名的 i18n 键。 */
+export function providerUsage(envValues: Readonly<Record<string, string>>): Map<string, string[]> {
+  const usage = new Map<string, string[]>()
+  // 翻译单独配了网关地址或 Key 时走那一套，不经过服务商。
+  const ownTranslateGateway = Boolean(
+    envValues['LLM_TRANSLATE_BASE_URL'] || envValues['LLM_TRANSLATE_API_KEY']
+  )
+  for (const { envKey, labelKey, builtinDefault } of MODEL_FEATURES) {
+    if (envKey === 'LLM_TRANSLATE_MODEL' && ownTranslateGateway) continue
+    const providerIds = splitModelRefs(envValues[envKey] ?? '').map(refProviderId)
+    if (providerIds.length === 0 && builtinDefault) providerIds.push(DEFAULT_PROVIDER_ID)
+    for (const providerId of new Set(providerIds)) {
+      usage.set(providerId, [...(usage.get(providerId) ?? []), labelKey])
+    }
+  }
+  return usage
+}
+
+/** 引用的服务商已经停用或删除。服务商列表还没读到时不下结论。 */
+export function isProviderUnavailable(
+  ref: string,
+  providers: readonly LlmProviderSummary[]
+): boolean {
+  if (ref === '' || providers.length === 0) return false
+  return splitModelRefs(ref).some(
+    (one) => !providers.some((p) => p.enabled && p.id === refProviderId(one))
+  )
 }

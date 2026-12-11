@@ -7,9 +7,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import type { ExecPolicyRule } from '@shared/api/types'
+import { toastSuccess } from '@shared/state/toast'
+import { deferCommit, setDeferredHidden, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { inOrder } from '@shared/lib/inOrder'
+import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
 
@@ -54,6 +59,8 @@ const CAPABILITY_LABEL_KEYS: Record<string, string> = {
   web: 'settings.execPolicy.capability.web'
 }
 
+const POLICY_RULE_HIDE_SCOPE = 'exec-policy-rule'
+
 /** The 自动化策略 management page: list / enable-disable / delete the exec whitelist rules the owner
  *  created via the approval card's "总是允许". Self-gates on execPolicyEnabled (default OFF → null). */
 export function ExecPolicySection(): React.ReactElement | null {
@@ -68,36 +75,68 @@ export function ExecPolicySection(): React.ReactElement | null {
     retry: false
   })
 
-  const { data: rules, isError } = useQuery<import('@shared/api/types').ExecPolicyRule[]>({
+  const { data: rules, isError } = useQuery<ExecPolicyRule[]>({
     queryKey: qk.execPolicy.rules(),
     queryFn: () => api.chat.listPolicyRules(),
     enabled: enabled === true,
     staleTime: 10_000
   })
 
+  const hidden = useDeferredHidden(POLICY_RULE_HIDE_SCOPE)
+
+  const writeEnabled = (id: number, next: boolean): Promise<unknown> =>
+    inOrder(`exec-policy-rule:${id}`, () => api.chat.setPolicyRuleEnabled(id, next))
+
+  const toggle = useOptimisticMutation({
+    mutationFn: ({ rule, next }: { rule: ExecPolicyRule; next: boolean; restoring?: boolean }) =>
+      writeEnabled(rule.id, next),
+    optimistic: ({ rule, next }) => [
+      patchCache<ExecPolicyRule[]>(qk.execPolicy.rules(), (current) =>
+        current.map((r) => (r.id === rule.id ? { ...r, enabled: next } : r))
+      )
+    ],
+    errorTitle: ({ rule, restoring }) =>
+      restoring
+        ? t('settings.execPolicy.restoreFailed')
+        : t('settings.toggleFailed', { name: formatMatcher(rule.capability, rule.matcher, t) }),
+    onSuccess: (_data, { restoring }) => {
+      if (restoring) toastSuccess(t('undo.done'))
+    }
+  })
+
   // flag-off (false / undefined) → byte-level no-render (DOM has no section).
   if (!enabled) return null
 
-  const refetch = (): void => {
-    void qc.invalidateQueries({ queryKey: qk.execPolicy.rules() })
-  }
-
-  const onToggle = async (id: number, next: boolean): Promise<void> => {
+  // 规则等于免审批，所以点下删除就先停用，撤销窗口内不再放行；窗口结束才真正删掉。
+  const onDelete = async (rule: ExecPolicyRule): Promise<void> => {
+    const hide = { scope: POLICY_RULE_HIDE_SCOPE, ids: [rule.id] }
+    setDeferredHidden(hide.scope, hide.ids, true)
     try {
-      await api.chat.setPolicyRuleEnabled(id, next)
-      refetch()
-    } catch (err) {
-      toastError(t('settings.execPolicy.title'), errorMessage(err))
+      await writeEnabled(rule.id, false)
+    } catch (error) {
+      setDeferredHidden(hide.scope, hide.ids, false)
+      toastFailure({ title: t('settings.execPolicy.deleteFailed'), error, t })
+      void qc.invalidateQueries({ queryKey: qk.execPolicy.rules() })
+      return
     }
-  }
-  const onDelete = async (id: number): Promise<void> => {
-    try {
-      await api.chat.deletePolicyRule(id)
-      toastSuccess(t('settings.execPolicy.deleted'))
-      refetch()
-    } catch (err) {
-      toastError(t('settings.execPolicy.title'), errorMessage(err))
-    }
+    qc.setQueryData<ExecPolicyRule[]>(qk.execPolicy.rules(), (current) =>
+      current?.map((r) => (r.id === rule.id ? { ...r, enabled: false } : r))
+    )
+    deferCommit({
+      title: t('settings.execPolicy.deleted'),
+      hide,
+      commit: async () => {
+        await ignoreNotFound(api.chat.deletePolicyRule(rule.id))
+        await qc.invalidateQueries({ queryKey: qk.execPolicy.rules() })
+      },
+      undo: () => {
+        if (rule.enabled) toggle.mutate({ rule, next: true, restoring: true })
+        else toastSuccess(t('undo.done'))
+      },
+      undoneTitle: false,
+      onError: (error) =>
+        toastFailure({ title: t('settings.execPolicy.deleteFailedDisabled'), error, t })
+    })
   }
 
   const content: React.ReactNode = (() => {
@@ -116,14 +155,15 @@ export function ExecPolicySection(): React.ReactElement | null {
         </div>
       )
     }
-    if (rules.length === 0) {
+    const visible = rules.filter((rule) => !hidden.has(String(rule.id)))
+    if (visible.length === 0) {
       return (
         <div className="px-4 py-3.5 text-aux text-ink-fg-3">{t('settings.execPolicy.empty')}</div>
       )
     }
     return (
       <div className="divide-y divide-ink-border-soft">
-        {rules.map((rule) => (
+        {visible.map((rule) => (
           <div key={rule.id} className="flex items-start gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
@@ -152,13 +192,13 @@ export function ExecPolicySection(): React.ReactElement | null {
             <div className="flex shrink-0 items-center gap-2">
               <Switch
                 checked={rule.enabled}
-                onCheckedChange={(v: boolean) => void onToggle(rule.id, v)}
+                onCheckedChange={(v: boolean) => toggle.mutate({ rule, next: v })}
                 aria-label={t('settings.execPolicy.toggleAria')}
               />
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => void onDelete(rule.id)}
+                onClick={() => void onDelete(rule)}
                 aria-label={t('settings.execPolicy.deleteAria')}
               >
                 <X size={13} strokeWidth={2.5} />

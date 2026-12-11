@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from src.im.pairing import PAIR_CODE_DIGITS
-from src.im.state import STATE_BOUND_OPEN_ID, STATE_PAIR_CODE
+from src.im.state import STATE_BOUND_OPEN_ID, STATE_PAIR_CODE, STATE_PAIR_CODE_REBIND_FROM
 
 
 @pytest.fixture
@@ -107,13 +107,14 @@ class TestPair:
         assert _json(result)["error"]["code"] == "E_INVALID_ARG"
         assert _state(db, STATE_PAIR_CODE) == ""  # 没出码
 
-    def test_rebind_unbinds_then_issues(self, cli_runner, db):
+    def test_rebind_issues_a_code_and_keeps_the_binding(self, cli_runner, db):
         _set_state(db, STATE_BOUND_OPEN_ID, "ou_old")
         result = _run(cli_runner, db, "im", "pair", "--rebind", "-o", "json")
         assert result.exit_code == 0
-        assert _json(result)["data"]["unbound_from"] == "ou_old"
-        assert _state(db, STATE_BOUND_OPEN_ID) == ""
+        assert _json(result)["data"]["unbound_from"] == ""
+        assert _state(db, STATE_BOUND_OPEN_ID) == "ou_old"
         assert _state(db, STATE_PAIR_CODE)
+        assert _state(db, STATE_PAIR_CODE_REBIND_FROM) == "ou_old"
 
     def test_wrong_api_key_is_refused(self, cli_runner, db, monkeypatch):
         """pair 是写命令 —— token 配了就必须对得上（exit 4）。"""

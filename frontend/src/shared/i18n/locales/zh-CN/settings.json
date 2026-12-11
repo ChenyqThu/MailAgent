@@ -2,6 +2,7 @@
   "settings": {
     "title": "设置",
     "appearance": "外观",
+    "toggleFailed": "未能切换「{name}」，已恢复原状态",
     "skills": {
       "title": "技能",
       "desc": "Custom AI 可使用的能力。关闭某个技能后，它的工具与提示词指引都不会注入下一次对话。",
@@ -35,12 +36,17 @@
       "desc": "隔离草稿永不执行；请检查校验结果后显式发布。",
       "empty": "暂无技能草稿。",
       "noSkillMd": "SKILL.md 缺失或无法读取。",
-      "enableAfterPublish": "发布后启用",
-      "publish": "发布",
+      "publishAndEnable": "发布并启用",
+      "publishOnly": "仅发布，暂不启用",
+      "published": "已发布「{name}」",
+      "publishedDisabled": "这个技能还没启用，可以在技能列表里打开。",
+      "publishFailed": "未能发布「{name}」",
+      "viewSkill": "查看技能",
       "discard": "丢弃",
-      "publishConfirm": "发布 {name}？发布后启用：{enabled}",
-      "discardConfirm": "丢弃 {name}？",
+      "discarded": "已丢弃草稿「{name}」",
+      "discardFailed": "未能丢弃草稿「{name}」，已放回列表",
       "pluginImport": "导入 Agent Plugin",
+      "pluginImportFailed": "未能导入 Agent Plugin",
       "mcpDetected": "检测到 MCP Server：{names}，当前版本暂未导入"
     },
     "anchorNav": {
@@ -354,6 +360,7 @@
         "save": "保存凭证",
         "saved": "凭证已保存",
         "failed": "保存凭证失败",
+        "appIdChangeWarning": "换成另一个飞书应用后，当前绑定的账号会被解除，需要重新生成绑定码。",
         "restartHint": "保存后需重启后端（用上方横幅的「立即重启」）才会用新凭证连接：之前没配过凭证时 worker 根本还没启动，已经在跑的连接也不会热切换。",
         "platformHint": "还需在飞书开放平台完成应用配置：开启机器人能力、申请收私聊消息权限、并在「事件订阅」与「回调订阅」两个 tab 各自选长连接。详见文档 docs/reference/llm-agent/im-feishu-chat.md。",
         "envSeedHint": "也可以在 {path} 里写 FEISHU_IM_APP_ID / FEISHU_IM_APP_SECRET，由首次启动写入 —— 但那两个键只是「还没配过时」的默认值，配过之后改它们不再有任何效果。",
@@ -370,7 +377,8 @@
         "unbound": "尚未绑定。只有绑定的那个飞书账号能进入指令通道，其他人一律拒绝。",
         "codePending": "已有一个绑定码在等待（有效期至 {time}）。忘了码就重新生成一个。",
         "issue": "生成绑定码",
-        "rebind": "重新绑定",
+        "rebind": "换绑飞书账号",
+        "rebindPendingHint": "在要绑定的飞书账号里发送这个码即可完成换绑；10 分钟内没发送，当前账号保持绑定。",
         "webDisabled": "远程网页版不能发起绑定（这是把飞书账号接进本机执行通道的动作），请在桌面 App 内操作。",
         "flagOffDisabled": "飞书对话未启用，现在出的码没有 bot 能接收。",
         "failed": "生成绑定码失败"
@@ -558,7 +566,10 @@
       "dangerous": "高危 · 非沙箱",
       "hitCount": "命中 {count} 次",
       "lastUsed": " · 最近 {time}",
-      "deleted": "已删除该策略",
+      "deleted": "已删除这条策略，匹配的操作会重新弹出审批",
+      "deleteFailed": "未能删除这条策略，已放回列表",
+      "deleteFailedDisabled": "未能删除这条策略，它仍在列表里，但已停用",
+      "restoreFailed": "未能恢复这条策略，它仍在列表里，但已停用",
       "toggleAria": "启用/停用该策略",
       "deleteAria": "删除该策略",
       "capability": {
@@ -581,7 +592,21 @@
       "addButton": "添加",
       "addTitle": "添加服务商",
       "added": "已添加 {name}",
-      "deleted": "已删除 {name}",
+      "deleted": "已删除「{name}」及其 API Key 与模型列表",
+      "deletedWith": "一起删除 {keys} 个 API Key 和 {models} 个模型。",
+      "deleteFailed": "未能删除「{name}」，已放回列表",
+      "deleteTooltip": "删除此服务商",
+      "deleteInUse": "{features}正在使用它，删除后这些功能会无法使用，需要重新选择模型。",
+      "inUseBy": "正在用于：{features}",
+      "usage": {
+        "fallback": "备用模型"
+      },
+      "disabled": "已停用「{name}」",
+      "disabledInUse": "{features}正在使用它，这些功能会暂时无法使用。",
+      "clearKeyInUse": "{features}正在使用「{name}」，清除 API Key 后这些功能会无法使用。",
+      "orphanUnavailable": "（服务商已停用或已删除）",
+      "orphanHint": "当前选择的模型不可用，请重新选择。",
+      "reorderFailed": "未能保存服务商顺序，已恢复原来的顺序",
       "defaultBadge": "默认",
       "configureButton": "配置",
       "configureAria": "配置 {name}",
@@ -620,6 +645,8 @@
         "unset": "未设置",
         "clear": "清除",
         "clearAria": "清除 API Key",
+        "cleared": "已清除「{name}」的 API Key",
+        "clearFailed": "未能清除「{name}」的 API Key，已恢复",
         "save": "保存密钥",
         "saved": "API Key 已更新",
         "showAria": "显示密钥",
@@ -632,6 +659,8 @@
         "placeholder": "每行一个备用 Key，例如：\nsk-spare-1\nsk-spare-2",
         "save": "保存备用池",
         "clear": "清空",
+        "cleared": "已清空 {count} 个备用 API Key",
+        "clearFailed": "未能清空备用 API Key，已恢复",
         "saved": "备用 Key 池已更新"
       },
       "headers": {
@@ -645,6 +674,8 @@
         "update": "更新",
         "updated": "已更新自定义 Header",
         "deleteAria": "删除 header {name}",
+        "deleted": "已删除 Header「{name}」",
+        "deleteFailed": "未能删除 Header「{name}」，已恢复",
         "save": "保存",
         "cancel": "取消",
         "reenterHint": "安全起见服务端不回显 header 值——保存前需为所有保留项重新输入值"
@@ -687,7 +718,11 @@
           "enableFiltered": "启用当前筛选",
           "disableAll": "全部停用",
           "clearUnenabled": "清理未启用拉取项",
-          "updated": "已更新 {count} 个模型"
+          "updated": "已更新 {count} 个模型",
+          "disabledAll": "已停用 {count} 个模型",
+          "disableFailed": "未能停用模型",
+          "cleared": "已清理 {count} 个未启用的模型",
+          "clearFailed": "未能清理未启用的模型，已放回列表"
         },
         "colModel": "模型",
         "colMaxOutput": "最大输出",
@@ -698,6 +733,8 @@
         "contextWindowPlaceholder": "context",
         "contextWindowAria": "{model} 的上下文窗口 tokens",
         "deleteAria": "删除模型 {model}",
+        "deleted": "已删除模型「{name}」",
+        "deleteFailed": "未能删除模型「{name}」，已放回列表",
         "cap": {
           "tools": "工具",
           "vision": "视觉",
@@ -749,7 +786,6 @@
       "loading": "正在加载隐私脱敏配置…",
       "loadFailed": "加载隐私脱敏配置失败",
       "retry": "重试",
-      "saved": "已保存隐私脱敏配置",
       "saveFailed": "保存隐私脱敏配置失败",
       "hitsCleared": "已清零本地脱敏统计",
       "hitsClearFailed": "清零统计失败",
@@ -780,7 +816,9 @@
         "helper": "支持自定义正则（如工号 EMP-\\d{6}）；保存前校验语法与零宽/ReDoS 风险。",
         "namePlaceholder": "规则名称",
         "add": "添加规则",
-        "deleteAria": "删除规则 {name}"
+        "deleteAria": "删除规则 {name}",
+        "deleted": "已删除规则「{name}」",
+        "deleteFailed": "未能删除规则「{name}」，它仍在生效"
       },
       "preview": {
         "title": "本地预览（不发出网络请求）"
@@ -915,7 +953,7 @@
         "deleteAria": "删除密钥 {name}",
         "updated": "已更新密钥 {name}",
         "updateFailed": "更新密钥失败",
-        "deleted": "已删除密钥 {name}",
+        "deleted": "已删除密钥「{name}」",
         "deleteFailed": "删除密钥失败",
         "added": "已设置密钥 {name}",
         "addFailed": "设置密钥失败",
