@@ -94,6 +94,16 @@
       "title": "What should the AI do with this email?",
       "hint": "This email is already attached. Just ask."
     },
+    "matterWelcome": {
+      "title": "What can I help with on \"{title}\"?",
+      "hint": "Ask about this matter's progress, or use @ to bring in related emails and files"
+    },
+    "matterQuickActions": {
+      "progress": { "label": "Summarize progress", "prompt": "Summarize where this matter stands." },
+      "todos": { "label": "List to-dos", "prompt": "List the open to-dos for this matter." },
+      "followup": { "label": "Draft a follow-up", "prompt": "Draft a follow-up email for this matter." },
+      "emails": { "label": "Find related emails", "prompt": "Find emails related to this matter." }
+    },
     "thinking": "Thinking",
     "connecting": "Connecting",
     "timing": {
@@ -110,6 +120,9 @@
     "mention": {
       "loading": "Searching…",
       "empty": "No matching emails",
+      "failed": "Couldn't search {group}",
+      "groupSeparator": ", ",
+      "emailHint": "The open email and recent ones. To search all mail, type a keyword right after @",
       "emails": "Emails",
       "agents": "Agents",
       "agentsEmpty": "No enabled custom agents",
@@ -904,6 +917,7 @@
         "noParams": "This action has no parameters.",
         "paramsUnreadable": "Couldn't read what would run. If you're not sure, reject it.",
         "approvalExpired": "This request wasn't approved in time, or the app restarted, so it expired and didn't run.",
+        "approvalCheckFailed": "Couldn't check this approval's status",
         "decideFailed": "Decision failed",
         "state": {
           "queued": "Queued",

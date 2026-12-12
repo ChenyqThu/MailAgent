@@ -21,7 +21,13 @@ import { Brain, Globe, History, NotebookPen, Play, Search, Trash2 } from 'lucide
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
-import { ApprovalActions, CardDetails, CardFrame, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardDetails,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 /** Per-tool copy: the i18n key suffix (title + label live under chat.simpleApprovalCard.<key>) and
@@ -114,7 +120,7 @@ function continuationValue(
 }
 
 export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
-  const { toolName, args, argsText, respondToApproval } = props
+  const { toolName, args, argsText, result, respondToApproval } = props
   const { t } = useTranslation()
   const spec = SPECS[toolName]
   const phase = deriveCardPhase(props)
@@ -138,7 +144,7 @@ export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.E
         </div>
       ) : null}
       {phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.simpleApprovalCard.error')}</div>
+        <ToolRunFailure title={t('chat.simpleApprovalCard.error')} action={title} result={result} />
       ) : (
         // A4 — the pinned value + continuation live OUTSIDE the phase branches so the disclosure
         // survives the decision and folds itself away once the card settles (open while pending —

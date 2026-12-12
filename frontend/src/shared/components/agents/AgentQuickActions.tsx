@@ -44,14 +44,22 @@ const EMAIL_ACTIONS: ReadonlyArray<{ key: string; icon: LucideIcon }> = [
   { key: 'translate', icon: Languages }
 ]
 
+/** 围绕这件事项。文案在 agentView.matterQuickActions.*；选中只填进输入框，由用户补充后再发。 */
+const MATTER_ACTIONS: ReadonlyArray<{ key: string; icon: LucideIcon }> = [
+  { key: 'progress', icon: FileText },
+  { key: 'todos', icon: ListChecks },
+  { key: 'followup', icon: Reply },
+  { key: 'emails', icon: Search }
+]
+
 const chipClass =
   'inline-flex h-auto items-center gap-1.5 whitespace-nowrap rounded-full border border-ink-border-soft px-3.5 py-1.5 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3'
 
 export function AgentQuickActions({
   variant
 }: {
-  /** 'email' = 对话带着一封邮件。省略 = 通用的五类。 */
-  variant?: 'email'
+  /** 'email' = 对话带着一封邮件；'matter' = 从事项打开的对话。省略 = 通用的五类。 */
+  variant?: 'email' | 'matter'
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -60,6 +68,25 @@ export function AgentQuickActions({
   // honour the same sendDisabled fence (approval decide → server resume holds the session lease).
   const controls = useChatComposerControls()
   const sendDisabled = controls?.sendDisabled === true
+
+  if (variant === 'matter') {
+    return (
+      <div className="scrollbar-none w-full overflow-x-auto">
+        <div className="mx-auto flex w-max items-center gap-2">
+          {MATTER_ACTIONS.map(({ key, icon: Icon }) => (
+            <ThreadPrimitive.Suggestion
+              key={key}
+              prompt={t(`agentView.matterQuickActions.${key}.prompt`)}
+              className={chipClass}
+            >
+              <Icon size={14} strokeWidth={1.75} className="text-coral" />
+              {t(`agentView.matterQuickActions.${key}.label`)}
+            </ThreadPrimitive.Suggestion>
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   if (variant === 'email') {
     return (

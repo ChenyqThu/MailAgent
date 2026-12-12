@@ -187,6 +187,31 @@ function renderHarness(
 }
 
 describe('SessionInspectorPane & InspectorTogglePill', () => {
+  test('浮层：标明是对话框，打开时焦点进去，Esc 只关浮层不往外传，关上后焦点回到开关', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const outerKeyDown = vi.fn()
+    render(
+      <QueryClientProvider client={qc}>
+        <div onKeyDown={outerKeyDown}>
+          <InspectorProvider sessionKey="test:10" shortcutEnabled={true}>
+            <SeedInspector snapshot={POPULATED_SNAPSHOT} sessionId={10} />
+            <InspectorTogglePill />
+            <SessionInspectorPane presentation="overlay" />
+          </InspectorProvider>
+        </div>
+      </QueryClientProvider>
+    )
+    const pill = await screen.findByTestId('inspector-toggle-pill')
+    fireEvent.click(pill)
+    const dialog = await screen.findByRole('dialog', { name: i18n.t('chat.inspector.title') })
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(outerKeyDown).not.toHaveBeenCalled()
+    await waitFor(() => expect(document.activeElement).toBe(pill))
+    expect(pill.getAttribute('aria-expanded')).toBe('false')
+  })
+
   test('hides toggle pill on empty session and does not auto-open on bare anchor-only snapshot', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { rerender } = render(

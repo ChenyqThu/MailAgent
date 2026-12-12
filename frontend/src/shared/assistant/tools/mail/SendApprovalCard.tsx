@@ -27,7 +27,7 @@ import { useComposeContext } from '@shared/components/email/compose/useComposeCo
 
 import { buildToolA2UIPayload, type SendApprovalCardProps } from '../a2ui'
 import { detectExternalRecipients, detectSensitiveTerms } from '../security/hashOutboundPayload'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 /** Mirrors the domain ApprovalGuard DEFAULT_APPROVAL_TTL_MS (5 min). The domain expiry is the
@@ -211,7 +211,11 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           </div>
         </div>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.sendApprovalCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.sendApprovalCard.error')}
+          action={t('chat.sendApprovalCard.title')}
+          result={result}
+        />
       ) : (
         <>
           <div className="text-aux text-ink-fg">

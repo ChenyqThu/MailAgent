@@ -21,7 +21,7 @@
 //      真实观感仍需 dogfood（已入 07-29 acceptance-checklist W8 节）。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
@@ -667,5 +667,62 @@ describe('ModelPicker — disabled 态', () => {
     render(<ModelPicker controls={controls} variant="icon" />)
     fireEvent.click(screen.getByLabelText(i18n.t('chat.composer.model')))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('ModelPicker — 键盘与筛选', () => {
+  test('打开后焦点进筛选框；输入即过滤，回车选第一个', async () => {
+    const onModelChange = vi.fn()
+    render(
+      <ModelPicker
+        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6', onModelChange)}
+        variant="chip"
+      />
+    )
+    openMenu('chip')
+    const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
+    await waitFor(() => expect(document.activeElement).toBe(filter))
+    fireEvent.change(filter, { target: { value: 'gpt' } })
+    expect(screen.queryByRole('menuitemradio', { name: /Claude/ })).toBeNull()
+    fireEvent.keyDown(filter, { key: 'Enter' })
+    expect(onModelChange).toHaveBeenCalledWith('openai:gpt-5.5')
+  })
+
+  test('回车选的是列表里排在最前的那一个（默认服务商的组排在前面）', async () => {
+    const onModelChange = vi.fn()
+    const models = [
+      option({ ref: 'openai:gpt-5.5', providerLabel: 'OpenAI', displayName: 'GPT-5.5' }),
+      option({ ref: 'gpt-4o', displayName: 'GPT-4o' })
+    ]
+    render(<ModelPicker controls={controlsFor(models, null, onModelChange)} variant="chip" />)
+    openMenu('chip')
+    const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
+    await waitFor(() => expect(document.activeElement).toBe(filter))
+    fireEvent.change(filter, { target: { value: 'gpt' } })
+    expect(screen.getAllByRole('menuitemradio')[0]?.textContent).toContain('GPT-4o')
+    fireEvent.keyDown(filter, { key: 'Enter' })
+    expect(onModelChange).toHaveBeenCalledWith('gpt-4o')
+  })
+
+  test('↓ 从筛选框进列表、在行间移动；Esc 关闭后焦点回到触发按钮', async () => {
+    render(
+      <ModelPicker
+        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
+        variant="icon"
+      />
+    )
+    const trigger = screen.getByLabelText(i18n.t('chat.composer.model'))
+    fireEvent.click(trigger)
+    const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
+    await waitFor(() => expect(document.activeElement).toBe(filter))
+    const rows = screen.getAllByRole('menuitemradio')
+    fireEvent.keyDown(filter, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(rows[0])
+    fireEvent.keyDown(rows[0]!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(rows[1])
+    fireEvent.keyDown(rows[1]!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(rows[0])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
 })

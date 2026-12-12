@@ -20,6 +20,7 @@
       "problem": {
         "mcpNotConfigured": "Not available yet: the MCP connector it needs isn't set up. Connect it under Connectors to use this skill.",
         "unavailableUnknown": "Not available right now. Copy the details to see why.",
+        "unavailableNoReason": "Not available right now",
         "tampered": "The file “{path}” changed after install, so this skill was stopped for safety. Reinstall it, or trust it again once you've confirmed the change.",
         "lastErrorUnknown": "The last run failed. Copy the details to see why."
       },

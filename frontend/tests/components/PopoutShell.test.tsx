@@ -96,6 +96,17 @@ describe('PopoutShell', () => {
     expect(chat.newSession).toHaveBeenCalled()
   })
 
+  test('⌥⌘N 新建对话，焦点在输入框里也算', async () => {
+    usePopoutMode.setState({ isPopout: true, emailId: 88, sessionId: null })
+    mount()
+    const input = document.createElement('textarea')
+    document.body.appendChild(input)
+    input.focus()
+    fireEvent.keyDown(input, { key: 'n', code: 'KeyN', metaKey: true, altKey: true })
+    expect(chat.newSession).toHaveBeenCalledTimes(1)
+    input.remove()
+  })
+
   test('正文里跳到别的页面 → 说明要到主窗口，而不是抛错', async () => {
     usePopoutMode.setState({ isPopout: true, emailId: 88, sessionId: null })
     mount()

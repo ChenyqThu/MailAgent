@@ -86,6 +86,7 @@
       "chatNewline": "New line",
       "chatStop": "Stop reply",
       "inspectorToggle": "Open / close chat workspace",
+      "chatNew": "New chat (chat dock and separate window)",
       "chatPopout": "Open chat in its own window",
       "approvalApprove": "Approve (with the Approve button focused)",
       "approvalReject": "Reject (with the approval card focused)",

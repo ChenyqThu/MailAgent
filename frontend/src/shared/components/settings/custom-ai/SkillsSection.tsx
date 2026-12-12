@@ -17,6 +17,7 @@ import { useSkillToggle } from '@shared/hooks/useSkillToggle'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
+import { skillProblemText } from '@shared/lib/skillProblemText'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 import type { MailApi, SkillSummary, SkillTrustRule } from '@shared/api/types'
@@ -72,23 +73,6 @@ const TRUST_STATE_KEYS: Record<SkillTrustRule['state'], string> = {
   trusted: 'settings.skills.trustState.trusted',
   stale: 'settings.skills.trustState.stale',
   revoked: 'settings.skills.trustState.revoked'
-}
-
-/** 后端给的不可用原因 / 最近错误是英文原文或代号，这里换成给人看的说法；原文只进「复制详情」。 */
-function skillProblemText(
-  kind: 'unavailable' | 'lastError',
-  raw: string,
-  t: ReturnType<typeof useTranslation>['t']
-): string {
-  if (kind === 'unavailable') {
-    return raw.startsWith('MCP connector not configured')
-      ? t('settings.skills.problem.mcpNotConfigured')
-      : t('settings.skills.problem.unavailableUnknown')
-  }
-  const tampered = /^tampered:(.+)$/.exec(raw)
-  return tampered
-    ? t('settings.skills.problem.tampered', { path: tampered[1] })
-    : t('settings.skills.problem.lastErrorUnknown')
 }
 
 /** The label + helper cell content of a skill row — shared by the plain Row and the expandable

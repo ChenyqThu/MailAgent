@@ -28,6 +28,7 @@ import { type ChatComposerControls } from '@shared/assistant/components/composer
 import { AgentThread } from '@shared/components/agents/AgentThread'
 import { AgentQuickActions } from '@shared/components/agents/AgentQuickActions'
 import { AgentThreadList } from '@shared/components/agents/AgentThreadList'
+import { useCommandContext } from '@shared/state/command-context'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -152,6 +153,20 @@ describe('Agent view — demo-fidelity thread', () => {
     expect(screen.getByText(i18n.t('agentView.quickActions.summarize.label'))).toBeTruthy()
   })
 
+  test('事项对话的快捷提问围绕事项，点了只填进输入框不发出', async () => {
+    mountThread([], <AgentThread quickActions={<AgentQuickActions variant="matter" />} />)
+    const chip = await screen.findByText(i18n.t('agentView.matterQuickActions.progress.label'))
+    expect(screen.queryByText(i18n.t('agentView.quickActions.summarize.label'))).toBeNull()
+    fireEvent.click(chip)
+    await waitFor(() =>
+      expect(document.querySelector('[contenteditable="true"]')?.textContent).toBe(
+        i18n.t('agentView.matterQuickActions.progress.prompt')
+      )
+    )
+    // 没发出：线程里没有出现用户消息，欢迎语还在。
+    expect(screen.getByText(i18n.t('agentView.welcome'))).toBeTruthy()
+  })
+
   // 09-01 dogfood：头像嵌进句中——「和 [头像] 名字 开始新对话」，整句一个横排 h1。
   // 事项对话的 override（无 icon）不受影响，走原竖排 —— 见下一条用例。
   test('welcome override with icon (团队对话) — 头像嵌在句中（和 [头像] 名字…）', async () => {
@@ -223,6 +238,37 @@ describe('Agent view — demo-fidelity thread', () => {
     // attachment + connectors live behind it) + model picker remain.
     await waitFor(() => expect(screen.getByText('claude-sonnet-4-6')).toBeTruthy())
     expect(screen.getByLabelText(i18n.t('chat.composer.plus'))).toBeTruthy()
+  })
+
+  test('⌘K 里登记对话命令：新建对话、切换模型、切换授权模式；没有回复时不出现「重新生成」', async () => {
+    const onNewChat = vi.fn()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ChatComposerControlsProvider value={stubControls({ onNewChat })}>
+          <AiSdkRuntimeProvider gatewayBaseUrl="" sessionId={null}>
+            <AgentThread />
+          </AiSdkRuntimeProvider>
+        </ChatComposerControlsProvider>
+      </QueryClientProvider>
+    )
+    const commands = (): Map<string, { run: () => void | Promise<void> }> =>
+      new Map(
+        useCommandContext
+          .getState()
+          .registrations.flatMap((r) => r.commands)
+          .map((c) => [c.id, c])
+      )
+    await waitFor(() => expect(commands().has('switchModel')).toBe(true))
+    expect([...commands().keys()]).toEqual(
+      expect.arrayContaining(['newChat', 'switchModel', 'switchApprovalMode'])
+    )
+    expect(commands().has('regenerate')).toBe(false)
+    expect(commands().has('chatStop')).toBe(false)
+    void commands().get('newChat')!.run()
+    expect(onNewChat).toHaveBeenCalledTimes(1)
+    void commands().get('switchModel')!.run()
+    await waitFor(() => expect(screen.getByRole('menu', { name: i18n.t('chat.composer.model') })).toBeTruthy())
   })
 })
 

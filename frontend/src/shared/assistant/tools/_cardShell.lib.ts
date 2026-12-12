@@ -3,7 +3,9 @@
 // 零 JSX —— 组件仍在 _cardShell.tsx，两边合起来等于原来那一个文件。
 
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
+import type { TFunction } from 'i18next'
 
+import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { EASE_OUT } from '@shared/lib/motion-tokens'
 import { resolveAiGatewayBaseUrl } from '../runtime/flags'
 // 🔴 「没人决定」的 resolution 值域是**上游**定义的（`@assistant-ui/core` 的
@@ -120,6 +122,43 @@ export function toolErrorDetail(result: unknown): string | null {
     }
   }
   return clampDetail(text)
+}
+
+/** 外部服务（MCP / 连接器）和工具本身的错误码 → chat.toolError.* 的人话。其余码交给 describeError。 */
+const TOOL_ERROR_KEY_BY_CODE: Readonly<Record<string, string>> = {
+  E_KOS_NETWORK: 'connectorUnreachable',
+  E_KOS_TOKEN_NETWORK: 'connectorUnreachable',
+  E_KOS_HEALTH: 'connectorUnreachable',
+  E_KOS_UNAUTHORIZED: 'connectorAuth',
+  E_KOS_TOKEN_INVALID: 'connectorAuth',
+  E_KOS_TOKEN_HTTP: 'connectorAuth',
+  E_KOS_NOT_CONFIGURED: 'toolUnavailable',
+  E_CONNECTOR_UNAVAILABLE: 'toolUnavailable',
+  E_TOOL_UNAVAILABLE: 'toolUnavailable',
+  E_SCOPE_VIOLATION: 'outOfScope',
+  E_CONTEXT_MODE_DENIED: 'outOfScope',
+  E_TOOL_DENIED: 'outOfScope',
+  E_APPROVAL_EXPIRED: 'approvalExpired'
+}
+
+const CODED_ERROR = /^\[(E_[A-Z0-9_]+)\]\s*([\s\S]*)$/
+
+/** 工具失败结果 → 给人看的原因（message）和「复制详情」的原文（details）。认出开头的 `[E_XXX]`
+ *  码：外部服务的码有自己的说法，其余按 describeError。没有码、describeError 也认不出的原文
+ *  （参数校验、工具自己写的话）照旧用 toolErrorDetail 的摘要。不是失败结果时返回 null。 */
+export function describeToolError(result: unknown, t: TFunction): DescribedError | null {
+  const summary = toolErrorDetail(result)
+  if (summary === null) return null
+  const raw = (typeof result === 'string' ? result : (result as { error: string }).error).trim()
+  const coded = CODED_ERROR.exec(raw)
+  const code = coded?.[1]
+  const base = describeError({ code, message: coded?.[2] ?? raw }, t)
+  if (code === undefined) return base.kind === 'generic' ? { ...base, message: summary } : base
+  if (code === 'E_KOS_RATE_LIMIT') {
+    return { ...base, kind: 'rateLimited', message: t('errors.rateLimited') }
+  }
+  const key = TOOL_ERROR_KEY_BY_CODE[code]
+  return key !== undefined ? { ...base, message: t(`chat.toolError.${key}`) } : base
 }
 
 function clampDetail(s: string): string {

@@ -94,6 +94,16 @@
       "title": "想让 AI 帮这封邮件做什么？",
       "hint": "已带上这封邮件，直接提问即可。"
     },
+    "matterWelcome": {
+      "title": "关于「{title}」，我能帮你做什么？",
+      "hint": "问这个事项的进展，或用 @ 带上相关邮件、资料"
+    },
+    "matterQuickActions": {
+      "progress": { "label": "总结事项进展", "prompt": "总结这个事项目前的进展。" },
+      "todos": { "label": "列出待办", "prompt": "列出这个事项还没完成的待办。" },
+      "followup": { "label": "起草跟进邮件", "prompt": "为这个事项起草一封跟进邮件。" },
+      "emails": { "label": "找相关邮件", "prompt": "找出和这个事项相关的邮件。" }
+    },
     "thinking": "思考中",
     "connecting": "连接中",
     "timing": {
@@ -110,6 +120,9 @@
     "mention": {
       "loading": "搜索中…",
       "empty": "没有匹配的邮件",
+      "failed": "没能搜索{group}",
+      "groupSeparator": "、",
+      "emailHint": "当前打开的和最近的邮件。要搜全部邮件，在 @ 后直接输入关键词",
       "emails": "邮件",
       "agents": "Agent",
       "agentsEmpty": "没有已启用的自定义 Agent",
@@ -904,6 +917,7 @@
         "noParams": "这个操作没有参数。",
         "paramsUnreadable": "没能读到要执行的内容。不确定的话请先拒绝。",
         "approvalExpired": "没有及时批准，或应用重启过，这次请求已失效，没有执行。",
+        "approvalCheckFailed": "没能确认这次审批的状态",
         "decideFailed": "决策失败",
         "state": {
           "queued": "排队中",

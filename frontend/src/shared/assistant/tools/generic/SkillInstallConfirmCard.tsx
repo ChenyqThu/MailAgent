@@ -16,6 +16,9 @@ import { PackageCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
+
 import { buildToolA2UIPayload, type SkillInstallConfirmCardProps } from '../a2ui'
 import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
@@ -78,6 +81,7 @@ const FILE_LIST_CAP = 8
 export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, result, respondToApproval } = props
   const { t } = useTranslation()
+  const hashCopy = useClipboardCopy()
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
   const [facts, setFacts] = useState<QuarantineFacts | null>(null)
@@ -155,12 +159,27 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
               {facts.manifest.description ? (
                 <div className="text-aux text-ink-fg-3">{facts.manifest.description}</div>
               ) : null}
-              <div className="break-all font-mono text-meta text-ink-fg-3">
-                {t('chat.skillInstallConfirmCard.packageHash', {
-                  hash: facts.packageHash.slice(0, 16),
-                  count: fileNames.length
-                })}
-              </div>
+              {/* 完整校验码只放在悬停提示里，点一下复制，方便和来源公布的值核对。 */}
+              <HoverTip
+                text={
+                  hashCopy.copied === 'hash'
+                    ? t('common.copied')
+                    : hashCopy.failed === 'hash'
+                      ? t('common.copyFailed')
+                      : facts.packageHash
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => hashCopy.copy(facts.packageHash, 'hash')}
+                  className="break-all text-left text-meta text-ink-fg-3 hover:text-ink-fg-2"
+                >
+                  {t('chat.skillInstallConfirmCard.packageHash', {
+                    hash: facts.packageHash.slice(0, 8),
+                    count: fileNames.length
+                  })}
+                </button>
+              </HoverTip>
             </div>
             <div className="mt-1.5 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5">
               <div className="font-mono text-meta text-ink-fg-2">

@@ -1,0 +1,33 @@
+// 工具失败结果的人话：认出 [E_XXX] 码；外部服务的码有专门说法；没有码的原文照旧给摘要。
+
+import { describe, expect, test } from 'vitest'
+
+import i18n from '@shared/i18n'
+import { describeToolError } from '@shared/assistant/tools/_cardShell.lib'
+
+await i18n.changeLanguage('zh-CN')
+const t = i18n.t.bind(i18n)
+
+describe('describeToolError', () => {
+  test('外部服务连不上：说人话，原文只进详情', () => {
+    const d = describeToolError({ error: '[E_KOS_NETWORK] MCP request failed: ECONNRESET' }, t)
+    expect(d?.message).toBe(t('chat.toolError.connectorUnreachable'))
+    expect(d?.message).not.toContain('E_KOS_NETWORK')
+    expect(d?.details).toContain('code: E_KOS_NETWORK')
+    expect(d?.details).toContain('MCP request failed')
+  })
+
+  test('通用码走 describeError', () => {
+    const d = describeToolError({ error: '[E_NOT_FOUND] 邮件不存在' }, t)
+    expect(d?.message).toBe(t('errors.notFound'))
+  })
+
+  test('没有码、也认不出的原文：照旧显示摘要', () => {
+    expect(describeToolError({ error: 'boom' }, t)?.message).toBe('boom')
+  })
+
+  test('不是失败结果时返回 null', () => {
+    expect(describeToolError({ ok: true }, t)).toBeNull()
+    expect(describeToolError(undefined, t)).toBeNull()
+  })
+})

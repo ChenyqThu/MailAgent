@@ -8,11 +8,21 @@
 // Covers one web tool (web_fetch) and one custom-agent tool (custom_agent_delete) per the PRD.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
+
+const mockComposer = vi.hoisted(() => ({
+  getState: () => ({ text: '' }),
+  setText: vi.fn()
+}))
+vi.mock('@assistant-ui/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAui: () => ({ thread: { composer: () => mockComposer } })
+}))
 
 import i18n from '@shared/i18n'
 import { SimpleApprovalCard } from '@shared/assistant/tools/generic/SimpleApprovalCard'
+import { useCommandContext } from '@shared/state/command-context'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -189,6 +199,54 @@ describe('SimpleApprovalCard — approve / reject wire respondToApproval (通道
   })
 })
 
+describe('SimpleApprovalCard — ⌘K 命令', () => {
+  const commandsOf = () =>
+    new Map(
+      useCommandContext
+        .getState()
+        .registrations.flatMap((r) => r.commands)
+        .map((c) => [c.id, c])
+    )
+
+  test('待批准时登记「去批准」「拒绝」；去批准只把焦点放到「批准」上，不直接批准', async () => {
+    const respond = vi.fn()
+    render(
+      <SimpleApprovalCard
+        {...mockProps({
+          toolName: 'web_fetch',
+          args: { url: 'https://example.test' },
+          respondToApproval: respond
+        })}
+      />
+    )
+    const commands = commandsOf()
+    expect(commands.get('approve')?.label).toBe('去批准：联网抓取网页')
+    void commands.get('approve')!.run()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByText('批准').closest('button'))
+    )
+    expect(respond).not.toHaveBeenCalled()
+    // 与点「拒绝」一样：这类卡先打开理由框，确认后才拒绝。
+    void commands.get('reject')!.run()
+    expect(respond).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByText('确认拒绝'))
+    expect(respond).toHaveBeenCalledWith({ approved: false, reason: undefined })
+  })
+
+  test('批准后命令撤掉', () => {
+    render(
+      <SimpleApprovalCard
+        {...mockProps({
+          toolName: 'web_fetch',
+          args: { url: 'https://example.test' },
+          approval: { id: 'apr-1', approved: true }
+        } as Partial<ToolCallMessagePartProps>)}
+      />
+    )
+    expect(commandsOf().has('approve')).toBe(false)
+  })
+})
+
 describe('SimpleApprovalCard — terminal phases', () => {
   test('rejected → shows the "已拒绝" banner, no approve button', () => {
     render(
@@ -220,5 +278,29 @@ describe('SimpleApprovalCard — terminal phases', () => {
     expect(screen.getByText('weekly-report')).toBeTruthy()
     expect(screen.queryByText('批准')).toBeNull()
     expect(screen.queryByText('拒绝')).toBeNull()
+  })
+})
+
+describe('SimpleApprovalCard — 执行失败', () => {
+  test('显示原因、复制详情和「让 AI 重试」；重试只把一句话填进输入框', () => {
+    render(
+      <SimpleApprovalCard
+        {...mockProps({
+          toolName: 'web_fetch',
+          args: { url: 'https://example.test/report' },
+          isError: true,
+          status: { type: 'incomplete', reason: 'error' },
+          approval: { id: 'apr-1', approved: true },
+          result: { error: '[E_KOS_NETWORK] MCP request failed: ECONNRESET' }
+        } as Partial<ToolCallMessagePartProps>)}
+      />
+    )
+    expect(screen.getByText(i18n.t('chat.toolError.connectorUnreachable'))).toBeTruthy()
+    expect(screen.queryByText(/E_KOS_NETWORK/)).toBeNull()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '让 AI 重试' }))
+    expect(mockComposer.setText).toHaveBeenCalledWith(
+      `刚才「联网抓取网页」失败了（${i18n.t('chat.toolError.connectorUnreachable')}），请重试。`
+    )
   })
 })

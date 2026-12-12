@@ -44,6 +44,8 @@ export interface ChatComposerControls {
   onEnqueueQueuedInput?: (text: string) => Promise<boolean>
   /** 开始一段新对话（输入框的 `/new`）。不供给 → 没有这条命令。 */
   onNewChat?: () => void
+  /** 对话带着的对象：/ 命令的提问跟着它走。省略 = 通用对话。 */
+  conversationContext?: 'email' | 'matter'
   /** 这段对话的标题，⌘K 里的命令用它写清是哪一段。新对话为 null。 */
   sessionTitle?: string | null
   // C2-① @mention — referenced-email chips. The panel resolves each chip's body excerpt at SEND time

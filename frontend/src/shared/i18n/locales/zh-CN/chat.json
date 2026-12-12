@@ -402,6 +402,23 @@
       "rejectConfirm": "确认拒绝",
       "rejectBack": "返回"
     },
+    "toolError": {
+      "connectorUnreachable": "没连上外部服务。检查网络，或到「设置 → 工具与 MCP」重新连接。",
+      "connectorAuth": "外部服务的授权失效了。到「设置 → 工具与 MCP」重新连接。",
+      "toolUnavailable": "这项工具现在用不了，可能已关闭或还没连接。到「设置 → 工具与 MCP」查看。",
+      "outOfScope": "这个操作超出了当前对话允许的范围，没有执行。",
+      "approvalExpired": "批准已过期，操作没有执行。",
+      "askRetry": "让 AI 重试",
+      "retryPrompt": "刚才「{action}」失败了（{reason}），请重试。",
+      "retryPromptNoReason": "刚才「{action}」失败了，请重试。"
+    },
+    "palette": {
+      "switchModel": "切换模型…",
+      "switchApprovalMode": "切换授权模式…",
+      "approvalGroup": "待批准 · {action}",
+      "goApprove": "去批准：{action}",
+      "reject": "拒绝：{action}"
+    },
     "sendApprovalCard": {
       "title": "发送邮件",
       "to": "收件人",
@@ -417,7 +434,7 @@
       "sent": "邮件已发送。",
       "sentArchived": "邮件已发送（已归入已发送）。",
       "sentTo": "收件人：{to}",
-      "error": "发送失败，邮件没有发出。请重试或让 AI 重新发起。",
+      "error": "发送失败，邮件没有发出",
       "summary": "发送给 {to}：{subject}",
       "noSubject": "（无主题）",
       "externalWarn": "收件人里有外部或个人邮箱：{recipients}。请核对。",
@@ -493,7 +510,7 @@
       "bytesWritten": "已写入 {bytes} 字节",
       "secretsInjected": "本次运行向命令的环境注入了 {count} 个已存密钥（仅显示名称，密钥值不出本机）：",
       "firstRunRecorded": "已记录首次运行放行：{names}",
-      "error": "操作失败，请重试或让 AI 重新发起。"
+      "error": "操作失败"
     },
     "systemDocApprovalCard": {
       "doc": {
@@ -516,12 +533,12 @@
       "unspecifiedSource": "(未指定来源)",
       "fromUrl": "将从以下地址下载技能包：",
       "fromLocal": "将导入以下本地技能包：",
-      "quarantineNote1": "本步只把包下载到隔离区做校验（hash / 清单 / 声明的密钥），",
+      "quarantineNote1": "本步只把包先下载到一个单独的位置检查：文件是否完整、包含哪些文件、需要哪些密钥，",
       "quarantineNoteEmphasis": "不会安装",
       "quarantineNote2": "。校验结果会在下一步的确认卡上展示，由你再次确认后才真正安装。",
       "approve": "批准下载",
-      "quarantinedWithFiles": "已入隔离区 {id}（{count} 个文件），等待第二步确认安装。",
-      "quarantined": "已入隔离区 {id}，等待第二步确认安装。",
+      "quarantinedWithFiles": "已下载到单独的位置检查（{count} 个文件），等待第二步确认安装。",
+      "quarantined": "已下载到单独的位置检查，等待第二步确认安装。",
       "verified": "已完成下载校验，等待第二步确认安装。",
       "error": "下载/校验失败（来源不可达、包非法或超限），未产生任何安装。"
     },
@@ -533,7 +550,7 @@
       "verifying": "正在核对下载好的技能包…",
       "lead": "将安装下面这个技能（内容刚从下载好的包里重新核对过）：",
       "unnamed": "(未命名)",
-      "packageHash": "sha256 {hash}… · {count} 个文件",
+      "packageHash": "校验码 {hash} · {count} 个文件",
       "moreFiles": "  … 等 {count} 个",
       "secretsDeclared": "声明需要的密钥（安装后在设置里填写，值不会给模型）：",
       "postInstallNote": "安装后，它的脚本每次执行仍要你批准。",
@@ -628,7 +645,7 @@
       "noArgs": "(无参数)",
       "continuation": "接着对话 {id}",
       "restoreTarget": "回滚到版本 {id}",
-      "error": "操作失败，请重试或让 AI 重新发起。"
+      "error": "操作失败"
     },
     "mcpApprovalCard": {
       "title": "调用外部服务工具",
@@ -637,7 +654,7 @@
       "label": "将调用外部 MCP 服务的以下工具 —— 改动落在外部服务侧，批准后可能无法从这里撤销（需你批准）：",
       "destructiveWarning": "破坏性操作：服务方标记此工具可能覆盖既有数据。",
       "noArgs": "(无参数)",
-      "error": "调用失败，请重试或让 AI 重新发起。",
+      "error": "调用失败",
       "viaComposio": "经 Composio 云执行（工具参数与返回结果会经过其服务器）"
     },
     "calendarApprovalCard": {
@@ -672,7 +689,7 @@
       "deleteWarningScoped": "删除后无法恢复，只影响上面写明的范围。",
       "factsMissing": "本机日历里没有找到这个日程，可能已经删除，也可能是编号有误。下面是 AI 提交的原始参数。",
       "factsError": "没能读取这个日程的当前信息。下面是 AI 提交的原始参数，批准后执行前仍会再核对。",
-      "error": "操作失败，请重试或让 AI 重新发起。"
+      "error": "操作失败"
     },
     "draftComposeCard": {
       "new": {
@@ -798,7 +815,9 @@
       "mentionBlocked": "@提及 · 选中一封邮件后再使用",
       "model": "切换模型",
       "modelHint": "这一轮回复结束后才能切换模型",
-      "modelContext": "上下文 {tokens} tokens",
+      "modelFilter": "筛选模型",
+      "modelFilterEmpty": "没有匹配的模型",
+      "modelContext": "上下文长度：{tokens} 字词单位（token）",
       "modelProviderSettings": "配置 {name}",
       "modelCard": {
         "limits": "长度限制",
@@ -834,7 +853,7 @@
       "totalUsed": "已用",
       "remaining": "剩余",
       "totalAvailable": "上限",
-      "estimateNote": "各段按字符数估算（≈）；「工具定义与其他」由实报总量减去其余段推得，含工具 schema、技能与连接器目录等。",
+      "estimateNote": "各段按字符数估算（≈）；「工具定义与其他」由实报总量减去其余段推得，含工具说明、技能与连接器目录等。",
       "estimateExceeds": "估算之和已超过实报总量，分段仅供参考。",
       "segmentsLoading": "正在计算分段…",
       "segmentsUnavailable": "分段明细暂不可用（读不到系统提示配置）",

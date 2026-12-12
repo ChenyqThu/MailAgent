@@ -27,6 +27,7 @@ import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useGeneralChat } from '@shared/hooks/useGeneralChat'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
 import { listStatusOf } from '@shared/lib/listStatus'
@@ -60,6 +61,8 @@ export function PopoutShell(): React.ReactElement {
   useEffect(() => {
     if (emailId !== null) setActive(emailId)
   }, [emailId, setActive])
+
+  useKeymapShortcut('chatNew', chat.newSession, { allowInEditable: true })
 
   const selectSession = chat.selectSession
   useEffect(() => {
@@ -104,7 +107,7 @@ export function PopoutShell(): React.ReactElement {
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             >
               <InspectorTogglePill compact />
-              <HoverTip text={t('chat.modal.newSession')} side="bottom" portal>
+              <HoverTip text={t('chat.modal.newSession')} shortcut="chatNew" side="bottom" portal>
                 <button
                   type="button"
                   onClick={chat.newSession}

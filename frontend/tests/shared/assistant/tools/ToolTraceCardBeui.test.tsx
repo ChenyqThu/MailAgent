@@ -134,7 +134,8 @@ const RUNNING = { state: 'input-available', input: { q: 'okr' } }
 const SETTLED = { state: 'output-available', input: { q: 'okr' }, output: { hits: 1 } }
 
 function toggle(): HTMLElement {
-  return screen.getByRole('button')
+  // 失败行旁还有「复制详情」，行本身的开关是第一个按钮。
+  return screen.getAllByRole('button')[0]
 }
 function logRegion(): HTMLElement {
   return screen.getByRole('log')
@@ -170,7 +171,7 @@ describe('R1 — 完成即自动折叠 / 重新 running 自动展开', () => {
         })}
       />
     )
-    const reason = await screen.findByTitle('已失败 · [E_NOT_FOUND] 邮件不存在')
+    const reason = await screen.findByTitle(`已失败 · ${i18n.t('errors.notFound')}`)
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(toggle())
     expect(toggle().getAttribute('aria-expanded')).toBe('false')

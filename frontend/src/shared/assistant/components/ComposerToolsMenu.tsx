@@ -41,13 +41,16 @@ import { Blocks, ChevronLeft, ChevronRight, Puzzle, SlidersHorizontal } from 'lu
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { qk } from '@shared/lib/queryKeys'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { skillProblemText } from '@shared/lib/skillProblemText'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useMenuKeyboard } from '@shared/hooks/useMenuKeyboard'
 import { useConnectorQuickRows } from '@shared/hooks/useConnectorQuickRows'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useSkillToggle } from '@shared/hooks/useSkillToggle'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { toastSuccess } from '@shared/state/toast'
 import {
   AI_TAB_ANCHOR_IDS,
@@ -83,6 +86,7 @@ type ToolsView = 'root' | 'connectors' | 'skills'
  *  （同一个 `qk.skills()` 缓存），两处即时同步，不存在「这里开了、设置页还显示关」的分裂。 */
 function SkillsQuickContent(): React.JSX.Element {
   const { t } = useTranslation()
+  const detailSize = useCjkMonoSwap('text-micro')
   const api = useMailApi()
 
   // 🔴 这份 query 的 `enabled` 由**父组件的 open** 决定（见 useSkillRows）：菜单没开就不该
@@ -135,11 +139,20 @@ function SkillsQuickContent(): React.JSX.Element {
             <span className="block truncate text-meta font-medium text-ink-fg-1">
               {skill.title}
             </span>
-            <span className="block truncate text-micro text-ink-fg-3">
-              {skill.available
-                ? t('settings.skills.toolCount', { n: skill.toolCount })
-                : t('settings.skills.unavailable', { reason: skill.unavailableReason ?? '' })}
-            </span>
+            {skill.available ? (
+              <span className={`block truncate ${detailSize} text-ink-fg-3`}>
+                {t('settings.skills.toolCount', { n: skill.toolCount })}
+              </span>
+            ) : skill.unavailableReason ? (
+              <span className={`flex flex-wrap items-center gap-x-1.5 ${detailSize} text-ink-fg-3`}>
+                {skillProblemText('unavailable', skill.unavailableReason, t)}
+                <CopyDetailsButton details={skill.unavailableReason} />
+              </span>
+            ) : (
+              <span className={`block truncate ${detailSize} text-ink-fg-3`}>
+                {t('settings.skills.problem.unavailableNoReason')}
+              </span>
+            )}
           </span>
           <Switch
             checked={skill.enabled}
@@ -208,6 +221,15 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
       enterDuration: DUR.fast
     }
   )
+
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  // 替换式形态下换一级面板要把焦点送进新面板；并排形态下一级不换内容，焦点留在原行。
+  const onMenuKeyDown = useMenuKeyboard({
+    open,
+    menuRef: popRef,
+    triggerRef,
+    focusKey: flyout ? 'root' : view
+  })
 
   // 🔴 view 复位放在**开**的那一侧（不在 close()）：接了退场动画之后，关闭时把 view 拨回
   // 'root' 会让二级面板在淡出的 120ms 里当场变回一级菜单（ComposerPlusMenu 的同款教训，
@@ -294,6 +316,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
 
   const trigger = (
     <button
+      ref={triggerRef}
       type="button"
       onClick={toggle}
       aria-label={label}
@@ -368,6 +391,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
           ref={popRef}
           role={flyout || view === 'root' ? 'menu' : 'dialog'}
           aria-label={flyout || view === 'root' ? label : subLabel}
+          onKeyDown={onMenuKeyDown}
           className={cn(
             POPOVER_SHELL,
             'left-0',
@@ -397,6 +421,8 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
               <div className="mb-1 flex items-center gap-1 border-b border-ink-border-soft px-1.5 pb-1">
                 <button
                   type="button"
+                  data-menu-back
+                  data-autofocus
                   onClick={() => setView('root')}
                   aria-label={t('chat.composer.back')}
                   className="grid size-5 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
@@ -415,6 +441,13 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
           ref={flyRef}
           role="dialog"
           aria-label={subLabel}
+          onKeyDown={(e) => {
+            // ← 回到一级里展开它的那一行。
+            if (e.key !== 'ArrowLeft') return
+            e.preventDefault()
+            popRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus()
+            setView('root')
+          }}
           // 并排：贴着一级的右缘长出来（同一个 relative 容器里的绝对定位兄弟，见文件头
           // 「不 portal」的理由）。
           className={cn(POPOVER_SHELL, FLYOUT_POS_CLASS)}

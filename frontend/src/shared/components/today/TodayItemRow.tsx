@@ -33,6 +33,7 @@ import {
 import { ATTENTION_ACTION_LABEL_KEY } from '@shared/components/matters/attentionMeta'
 import { MatterDispatchStateBadge } from '@shared/components/matters/MatterDispatchStateBadge'
 import { DISPATCH_CANCEL_SCOPE } from '@shared/components/matters/useCancelDispatch'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -136,6 +137,8 @@ export function TodayItemRow({
   const pending = probe.data ?? null
   const canApprove = isPausedPending && pending != null
   const stashMiss = isPausedPending && probe.isSuccess && pending == null
+  // 探测失败 ≠ 失效：审批可能还在，只是这次没查到。说「没能确认」并给重试，行主动作退回看记录。
+  const probeFailed = isPausedPending && probe.isError && pending == null
 
   const age = nowMs - item.at
   const time =
@@ -163,7 +166,7 @@ export function TodayItemRow({
     primary = () => handlers.onOpenMatter(publicId)
   } else if (canApprove) {
     primary = () => handlers.onToggleExpand(expanded ? null : item.id)
-  } else if (isPausedPending && !probe.isSuccess) {
+  } else if (isPausedPending && !probe.isSuccess && !probeFailed) {
     primary = null
   } else if (sessionId != null) {
     primary = () => handlers.onOpenRecord(sessionId)
@@ -329,6 +332,25 @@ export function TodayItemRow({
             className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/70 px-2.5 py-1.5 text-meta text-ink-fg-2"
           >
             {t('today.run.stashMiss')}
+          </div>
+        </div>
+      )}
+
+      {probeFailed && (
+        <div className="px-3 pb-2.5">
+          <div
+            data-testid="today-stash-check-failed"
+            className="flex items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-3/70 px-2.5 py-1.5 text-meta text-ink-fg-2"
+          >
+            <span className="min-w-0 flex-1">{t('agents.custom.runs.approvalCheckFailed')}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={probe.isFetching}
+              onClick={() => void probe.refetch()}
+            >
+              {t('common.retry')}
+            </Button>
           </div>
         </div>
       )}

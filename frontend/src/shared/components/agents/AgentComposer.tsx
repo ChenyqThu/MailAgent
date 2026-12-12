@@ -43,11 +43,16 @@ import {
   ClipboardList,
   FileText,
   FolderTree,
+  Languages,
   ListTodo,
   Mail,
+  Cpu,
   MessageSquarePlus,
+  PanelRight,
   PenLine,
+  RotateCcw,
   Search,
+  ShieldCheck,
   Square
 } from 'lucide-react'
 import {
@@ -70,12 +75,14 @@ import type { SearchHit, SearchResult } from '@shared/api/types'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useActiveEmail } from '@shared/state/active-email'
 import { ComposerFrame } from '@shared/assistant/components/composer'
 import {
   useChatComposerControls,
   type ChatComposerControls
 } from '@shared/assistant/components/composerControlsContext'
 import { ApprovalModePicker } from '@shared/assistant/components/ApprovalModePicker'
+import { regenerateLastReply, useBranchStore } from '@shared/assistant/components/branchUndo'
 import { ComposerPlusMenu } from '@shared/assistant/components/ComposerPlusMenu'
 import { ComposerToolsMenu } from '@shared/assistant/components/ComposerToolsMenu'
 import { ContextUsageRing } from '@shared/assistant/components/ContextUsageRing'
@@ -83,6 +90,7 @@ import { EffortPicker } from '@shared/assistant/components/EffortPicker'
 import { ModelPicker } from '@shared/assistant/components/ModelPicker'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
 import { useDraftPrewarm } from '@shared/assistant/runtime/useDraftPrewarm'
+import { useSessionInspector } from '@shared/assistant/inspector/inspectorContext'
 
 import {
   AGENT_MENTION_CATEGORY_ID,
@@ -112,22 +120,79 @@ type TriggerAdapter = {
   search: (query: string) => readonly Unstable_TriggerItem[]
 }
 
+/** 刚点进「邮件」分类、还没输入时列出的最近几封。 */
+const RECENT_EMAIL_LIMIT = 5
+
+function emailMentionItem(
+  hit: Pick<SearchHit, 'internal_id' | 'subject' | 'sender'>
+): Unstable_TriggerItem {
+  return {
+    id: `email-${hit.internal_id}`,
+    type: 'email',
+    label: hit.subject || `#${hit.internal_id}`,
+    description: hit.sender ?? undefined,
+    metadata: { icon: 'email', internalId: hit.internal_id }
+  }
+}
+
 function useEmailMentionAdapter(controls: ChatComposerControls | null): {
   adapter: TriggerAdapter
   isLoading: boolean
   onInserted: (item: Unstable_TriggerItem) => void
+  /** 当前这次搜索（或最近邮件）没拿到结果是因为出错，不是没有匹配。 */
+  isFailed: (inCategory: boolean) => boolean
+  retry: () => void
 } {
   const mailApi = useMailApi()
   const [items, setItems] = useState<readonly Unstable_TriggerItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [recentLoading, setRecentLoading] = useState(false)
   // Latest query + its resolved items (ref so search() can read/clear synchronously without setState).
-  const stateRef = useRef<{ query: string; items: readonly Unstable_TriggerItem[] }>({
+  // failed = the fetch for exactly this query threw (a new query starts clean).
+  const stateRef = useRef<{
+    query: string
+    items: readonly Unstable_TriggerItem[]
+    failed: boolean
+  }>({
     query: MENTION_SENTINEL,
-    items: []
+    items: [],
+    failed: false
   })
+  const recentRef = useRef<{
+    status: 'idle' | 'loading' | 'ok' | 'error'
+    items: readonly Unstable_TriggerItem[]
+  }>({ status: 'idle', items: [] })
   const hitsRef = useRef<Map<string, SearchHit>>(new Map())
   const seqRef = useRef(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const activeId = useActiveEmail((s) => s.activeInternalId)
+  const recentSeqRef = useRef(0)
+  const recentEpochRef = useRef(0)
+  // 换了当前打开的邮件：作废手上的这份（在途的那次回来也不认），下次进「邮件」分类重新取。
+  useEffect(() => {
+    recentEpochRef.current += 1
+    recentRef.current = { status: 'idle', items: [] }
+  }, [activeId])
+
+  const rememberRow = useCallback(
+    (
+      row: Pick<SearchHit, 'internal_id' | 'subject' | 'sender' | 'mailbox'> & {
+        date_received?: string | null
+      }
+    ): Unstable_TriggerItem => {
+      const item = emailMentionItem(row)
+      hitsRef.current.set(item.id, {
+        internal_id: row.internal_id,
+        subject: row.subject,
+        sender: row.sender,
+        date_received: row.date_received ?? null,
+        mailbox: row.mailbox,
+        rank: 0
+      })
+      return item
+    },
+    []
+  )
 
   const fetchNow = useCallback(
     (q: string) => {
@@ -138,22 +203,16 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
         .then((res: SearchResult) => {
           if (seq !== seqRef.current) return
           const mapped = res.items.map((h) => {
-            const id = `email-${h.internal_id}`
-            hitsRef.current.set(id, h)
-            return {
-              id,
-              type: 'email',
-              label: h.subject || `#${h.internal_id}`,
-              description: h.sender ?? undefined,
-              metadata: { icon: 'email', internalId: h.internal_id }
-            } satisfies Unstable_TriggerItem
+            const item = emailMentionItem(h)
+            hitsRef.current.set(item.id, h)
+            return item
           })
-          stateRef.current = { query: q, items: mapped }
+          stateRef.current = { query: q, items: mapped, failed: false }
           setItems(mapped)
         })
         .catch(() => {
           if (seq !== seqRef.current) return
-          stateRef.current = { query: q, items: [] }
+          stateRef.current = { query: q, items: [], failed: true }
           setItems([])
         })
         .finally(() => {
@@ -163,18 +222,56 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
     [mailApi]
   )
 
+  const loadRecent = useCallback(() => {
+    const seq = ++recentSeqRef.current
+    const epoch = recentEpochRef.current
+    const stale = (): boolean => seq !== recentSeqRef.current || epoch !== recentEpochRef.current
+    recentRef.current = { status: 'loading', items: [] }
+    setRecentLoading(true)
+    void Promise.all([
+      mailApi.email.list({ limit: RECENT_EMAIL_LIMIT }),
+      // 当前打开的那封排最前；它读不到时只给最近几封。
+      activeId === null ? null : mailApi.email.get(activeId).catch(() => null)
+    ])
+      .then(([rows, current]) => {
+        if (stale()) return
+        const ordered = current
+          ? [current, ...rows.filter((row) => row.internal_id !== current.internal_id)]
+          : rows
+        const mapped = ordered.map(rememberRow)
+        recentRef.current = { status: 'ok', items: mapped }
+        setItems(mapped)
+      })
+      .catch(() => {
+        if (stale()) return
+        recentRef.current = { status: 'error', items: [] }
+        setItems([])
+      })
+      .finally(() => {
+        if (seq === recentSeqRef.current) setRecentLoading(false)
+      })
+  }, [mailApi, rememberRow, activeId])
+
   // Recreated whenever results change so the popover re-reads fresh items after a fetch settles.
   const adapter = useMemo<TriggerAdapter>(
     () => ({
       categories: () => [],
-      categoryItems: () => stateRef.current.items,
+      categoryItems: () => {
+        // 分类里没法按关键词搜（弹层只在已有条目里按标题过滤），所以先给当前打开的和最近几封可选。
+        // 首次进入时才取：放进 timer，不在渲染里 setState。
+        if (recentRef.current.status === 'idle') {
+          recentRef.current = { status: 'loading', items: [] }
+          setTimeout(loadRecent, 0)
+        }
+        return recentRef.current.items
+      },
       search: (query: string) => {
         if (query === MENTION_SENTINEL) return []
         if (query !== stateRef.current.query) {
           // New query — clear stale items + invalidate any in-flight fetch (seq bump) so a late
           // response for the OLD query can't repopulate stale results, even when the query is cleared
           // and no new fetch starts. Then (re)schedule the debounced fetch.
-          stateRef.current = { query, items: [] }
+          stateRef.current = { query, items: [], failed: false }
           seqRef.current += 1
           if (timerRef.current) clearTimeout(timerRef.current)
           if (query.trim().length > 0) {
@@ -187,7 +284,7 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
     // `items` participates so a settled fetch re-creates the adapter → the popover re-reads fresh
     // items (search() itself reads stateRef, so eslint flags items as unused — the re-creation is the point).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fetchNow, items]
+    [fetchNow, loadRecent, items]
   )
 
   useEffect(
@@ -205,7 +302,18 @@ function useEmailMentionAdapter(controls: ChatComposerControls | null): {
     [controls]
   )
 
-  return { adapter, isLoading: loading, onInserted }
+  const isFailed = useCallback(
+    (inCategory: boolean) =>
+      inCategory ? recentRef.current.status === 'error' : stateRef.current.failed,
+    []
+  )
+  const retry = useCallback(() => {
+    if (recentRef.current.status === 'error') loadRecent()
+    const { query, failed } = stateRef.current
+    if (failed) fetchNow(query)
+  }, [fetchNow, loadRecent])
+
+  return { adapter, isLoading: loading || recentLoading, onInserted, isFailed, retry }
 }
 
 function AgentMentionTrigger({
@@ -282,6 +390,58 @@ function AgentMentionTrigger({
       }
       emptyCategoriesLabel={t('agentView.mention.empty')}
       renderItemIcon={(item) => (item.type === 'agent' ? agentMention.renderItemIcon(item) : null)}
+      renderNotice={({ activeCategoryId }) => {
+        // 出错要说出错，不能落成「没有匹配」：那句话会被读成「真的没有这封信」。别的组有结果时
+        // 也要说，否则缺了的那一组看起来就是没有匹配。
+        const groups = [
+          {
+            id: EMAIL_MENTION_CATEGORY_ID,
+            label: t('agentView.mention.emails'),
+            failed: emailMention.isFailed(activeCategoryId === EMAIL_MENTION_CATEGORY_ID),
+            retry: emailMention.retry
+          },
+          {
+            id: MATTER_MENTION_CATEGORY_ID,
+            label: t('agentView.mention.matters'),
+            failed: matterMention.isFailed(),
+            retry: matterMention.retry
+          },
+          {
+            id: LIBRARY_MENTION_CATEGORY_ID,
+            label: t('library.mention.group'),
+            failed: libraryMention.isFailed(),
+            retry: libraryMention.retry
+          }
+        ].filter((g) => g.failed && (activeCategoryId === null || activeCategoryId === g.id))
+        if (groups.length > 0) {
+          return (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 text-aux text-ink-fg-3">
+              <span>
+                {t('agentView.mention.failed', {
+                  group: groups.map((g) => g.label).join(t('agentView.mention.groupSeparator'))
+                })}
+              </span>
+              <button
+                type="button"
+                // 不抢走输入框的焦点：失焦会关掉弹层。
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => groups.forEach((g) => g.retry())}
+                className="shrink-0 rounded px-1.5 text-aux text-ink-fg-1 underline-offset-2 hover:underline"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          )
+        }
+        if (activeCategoryId === EMAIL_MENTION_CATEGORY_ID) {
+          return (
+            <div className="px-3 py-1.5 text-aux text-ink-fg-3">
+              {t('agentView.mention.emailHint')}
+            </div>
+          )
+        }
+        return null
+      }}
     />
   )
 }
@@ -315,13 +475,58 @@ const SLASH_DEFS: ReadonlyArray<{ id: string; labelKey: string; promptKey: strin
     }
   ]
 
+/** 带着一封邮件的对话：提问都围绕这封邮件（与欢迎页的快捷提问同一套文案）。 */
+const EMAIL_SLASH_DEFS: typeof SLASH_DEFS = [
+  {
+    id: 'summarize',
+    labelKey: 'chat.quickActions.summarize',
+    promptKey: 'chat.quickActions.summarizePrompt',
+    icon: 'summarize'
+  },
+  {
+    id: 'draft',
+    labelKey: 'chat.quickActions.draft',
+    promptKey: 'chat.quickActions.draftPrompt',
+    icon: 'draft'
+  },
+  {
+    id: 'extract',
+    labelKey: 'chat.quickActions.extract',
+    promptKey: 'chat.quickActions.extractPrompt',
+    icon: 'todo'
+  },
+  {
+    id: 'translate',
+    labelKey: 'chat.quickActions.translate',
+    promptKey: 'chat.quickActions.translatePrompt',
+    icon: 'translate'
+  }
+]
+
+/** 从事项打开的对话：提问都围绕这件事项。 */
+const MATTER_SLASH_DEFS: typeof SLASH_DEFS = [
+  { key: 'progress', icon: 'summarize' },
+  { key: 'todos', icon: 'todo' },
+  { key: 'followup', icon: 'draft' },
+  { key: 'emails', icon: 'search' }
+].map(({ key, icon }) => ({
+  id: key,
+  labelKey: `agentView.matterQuickActions.${key}.label`,
+  promptKey: `agentView.matterQuickActions.${key}.prompt`,
+  icon
+}))
+
 const SLASH_ICONS: Record<string, Unstable_IconComponent> = {
   summarize: (props) => <FileText {...props} />,
   draft: (props) => <PenLine {...props} />,
   search: (props) => <Search {...props} />,
   todo: (props) => <ListTodo {...props} />,
-  new: (props) => <MessageSquarePlus {...props} />
+  translate: (props) => <Languages {...props} />,
+  new: (props) => <MessageSquarePlus {...props} />,
+  model: (props) => <Cpu {...props} />
 }
+
+type SlashAction = { kind: 'prompt'; prompt: string } | { kind: 'new' } | { kind: 'model' }
 
 // ── 工具条窄档（侧栏 / 浮窗拖窄时逐级降级） ──────────────────────────────────────────────────
 // 量的是 composer 根 <form> 的宽度 = 侧栏宽度减 33（Viewport 的 px-4 共 32 + 侧栏那圈
@@ -499,36 +704,74 @@ export function AgentComposer({
   }, [composerText, controls])
 
   // / 提问类只填进输入框，由用户补充后自己发：发送因此总是经过 Enter / 发送键那几道闸（禁发、排队）。
+  // 选择器自己管开关状态，⌘K 和 / 命令直接点它的触发按钮；菜单打开后焦点由菜单自己接住。
+  const openPicker = useCallback((name: 'model' | 'approval'): void => {
+    toolbarRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-composer-picker="${name}"]`)
+      ?.click()
+  }, [])
+  // 提问跟着对话带的邮件或事项走；动作（新建对话、切换模型）不填文字，直接做。
   const onNewChat = controls?.onNewChat
-  const [slashPending] = useState(() => new LiveBox<{ prompt: string | null } | null>(null))
-  const slashCommands = useMemo<Unstable_SlashCommand[]>(
-    () =>
-      [
-        ...SLASH_DEFS.map((d) => ({
-          id: d.id,
-          label: t(d.labelKey),
-          icon: d.icon,
-          prompt: t(d.promptKey)
-        })),
-        ...(onNewChat === undefined
-          ? []
-          : [{ id: 'new', label: t('agentView.newSession'), icon: 'new', prompt: null }])
-      ].map(({ prompt, ...command }) => ({
-        ...command,
-        execute: () => {
-          slashPending.set({ prompt })
-        }
+  const conversationContext = controls?.conversationContext
+  const canSwitchModel =
+    controls !== null &&
+    controls.availableModels.length > 0 &&
+    controls.modelPickerDisabled !== true
+  const [slashPending] = useState(() => new LiveBox<SlashAction | null>(null))
+  const slashCommands = useMemo<Unstable_SlashCommand[]>(() => {
+    const promptDefs =
+      conversationContext === 'email'
+        ? EMAIL_SLASH_DEFS
+        : conversationContext === 'matter'
+          ? MATTER_SLASH_DEFS
+          : SLASH_DEFS
+    const entries: Array<{ id: string; label: string; icon: string; action: SlashAction }> = [
+      ...promptDefs.map((d) => ({
+        id: d.id,
+        label: t(d.labelKey),
+        icon: d.icon,
+        action: { kind: 'prompt' as const, prompt: t(d.promptKey) }
       })),
-    [t, onNewChat, slashPending]
-  )
+      ...(onNewChat === undefined
+        ? []
+        : [
+            {
+              id: 'new',
+              label: t('agentView.newSession'),
+              icon: 'new',
+              action: { kind: 'new' as const }
+            }
+          ]),
+      ...(canSwitchModel
+        ? [
+            {
+              id: 'model',
+              label: t('chat.palette.switchModel'),
+              icon: 'model',
+              action: { kind: 'model' as const }
+            }
+          ]
+        : [])
+    ]
+    return entries.map(({ action, ...command }) => ({
+      ...command,
+      execute: () => {
+        slashPending.set(action)
+      }
+    }))
+  }, [t, onNewChat, conversationContext, canSwitchModel, slashPending])
   // 执行命令时库刚写下「去掉 /xxx」的文本，store 还没刷新。等它落地再做：提问要接在剩下的文字后面；
   // 新建对话会卸载当前输入框，早一步，存进草稿的就是还带着「/new」的旧文本。
   useEffect(() => {
     const pending = slashPending.get()
     if (pending === null) return
     slashPending.set(null)
-    if (pending.prompt === null) {
+    if (pending.kind === 'new') {
       onNewChat?.()
+      return
+    }
+    if (pending.kind === 'model') {
+      openPicker('model')
       return
     }
     // 先聚焦再写：写入时光标落到末尾，只在输入框有焦点时才看得见。
@@ -538,7 +781,7 @@ export function AgentComposer({
       ?.focus()
     const written = composerText.trimEnd()
     aui.composer.setText(written === '' ? pending.prompt : `${written} ${pending.prompt}`)
-  }, [aui, composerText, onNewChat, slashPending])
+  }, [aui, composerText, onNewChat, openPicker, slashPending])
   const slash = unstable_useSlashCommandAdapter({
     commands: slashCommands,
     iconMap: SLASH_ICONS,
@@ -547,6 +790,9 @@ export function AgentComposer({
   })
 
   const isRunning = useAuiState((s) => s.thread.isRunning)
+  const lastIsReply = useAuiState((s) => s.thread.messages.at(-1)?.role === 'assistant')
+  const inspector = useSessionInspector()
+  const branchStore = useBranchStore()
   const sessionTitle = controls?.sessionTitle ?? null
   useRegisterPaletteCommands(
     'chatRun',
@@ -557,7 +803,50 @@ export function AgentComposer({
         keywords: ['stop generating', '停止生成 中断'],
         icon: Square,
         shortcut: 'chatStop',
+        enabled: isRunning,
         run: () => aui.composer.cancel()
+      },
+      {
+        id: 'switchModel',
+        label: t('chat.palette.switchModel'),
+        keywords: ['switch model', '切换模型 换模型'],
+        icon: Cpu,
+        enabled: canSwitchModel,
+        run: () => openPicker('model')
+      },
+      {
+        id: 'switchApprovalMode',
+        label: t('chat.palette.switchApprovalMode'),
+        keywords: ['approval mode', '授权模式 免审批 需批准'],
+        icon: ShieldCheck,
+        enabled: controls !== null,
+        run: () => openPicker('approval')
+      },
+      {
+        id: 'inspectorToggle',
+        label: t('shortcutHelp.binding.inspectorToggle'),
+        keywords: ['workspace inspector', '工作区 产物 来源'],
+        icon: PanelRight,
+        shortcut: 'inspectorToggle',
+        enabled: inspector !== null,
+        run: () => inspector?.toggle()
+      },
+      // 会换掉眼前对话的两条排最后：⌘K 一打开就回车，不该直接新建对话或重新生成。
+      {
+        id: 'newChat',
+        label: t('agentView.newSession'),
+        keywords: ['new chat conversation', '新建对话 新对话'],
+        icon: MessageSquarePlus,
+        enabled: onNewChat !== undefined,
+        run: () => onNewChat?.()
+      },
+      {
+        id: 'regenerate',
+        label: t('chat.messageActions.regenerate'),
+        keywords: ['regenerate retry', '重新生成 重试 再来一次'],
+        icon: RotateCcw,
+        enabled: lastIsReply && !isRunning && !sendDisabled,
+        run: () => regenerateLastReply(aui, t, branchStore)
       }
     ],
     {
@@ -566,8 +855,7 @@ export function AgentComposer({
           ? t('chat.modal.title')
           : t('palette.context.chat', { title: sessionTitle }),
       // 浮窗在任何页面都能开着：排在眼前那个对象的命令后面，⌘K 直接回车不会停掉回复。
-      level: 'page',
-      enabled: isRunning
+      level: 'page'
     }
   )
 
@@ -677,15 +965,21 @@ export function AgentComposer({
                     或起一条竞争 run。换成下面那颗恒显示的入队键。 */}
                 {!queueModeActive && (
                   <ThreadPrimitive.If running={false}>
-                    <ComposerPrimitive.Send
-                      aria-label={t('chat.composer.send')}
-                      title={t('chat.composer.send')}
-                      // P1-2 — an approval decide holds the session's run lease; sending would 409.
-                      disabled={sendDisabled}
-                      className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
+                    <HoverTip
+                      text={t('chat.composer.send')}
+                      shortcut="sendChat"
+                      portal
+                      className="shrink-0"
                     >
-                      <ArrowUp size={17} strokeWidth={2.5} />
-                    </ComposerPrimitive.Send>
+                      <ComposerPrimitive.Send
+                        aria-label={t('chat.composer.send')}
+                        // P1-2 — an approval decide holds the session's run lease; sending would 409.
+                        disabled={sendDisabled}
+                        className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
+                      >
+                        <ArrowUp size={17} strokeWidth={2.5} />
+                      </ComposerPrimitive.Send>
+                    </HoverTip>
                   </ThreadPrimitive.If>
                 )}
                 <ThreadPrimitive.If running>

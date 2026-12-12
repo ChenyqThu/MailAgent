@@ -19,6 +19,7 @@ import {
   CardFrame,
   CardParams,
   TerminalBanner,
+  ToolRunFailure,
   type CardParam
 } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
@@ -295,7 +296,11 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
       phase={phase}
     >
       {phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.computerUseCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.computerUseCard.error')}
+          action={t('chat.computerUseCard.title')}
+          result={result}
+        />
       ) : (
         <>
           {outcomeItems.length > 0 ? <CardParams items={outcomeItems} className="mb-1.5" /> : null}

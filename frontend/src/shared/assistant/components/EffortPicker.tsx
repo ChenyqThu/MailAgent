@@ -26,6 +26,7 @@ import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useMenuKeyboard } from '@shared/hooks/useMenuKeyboard'
 import type { ComposerEffortControl } from '@shared/hooks/useComposerEffort'
 import { effortTierIndex, type EffortTier } from '@shared/modelCatalog/effortTiers'
 
@@ -104,6 +105,8 @@ export function EffortPicker({
     from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom right' },
     enterDuration: DUR.fast
   })
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const onMenuKeyDown = useMenuKeyboard({ open, menuRef, triggerRef })
 
   useEffect(() => {
     if (!open) return undefined
@@ -128,6 +131,7 @@ export function EffortPicker({
 
   const trigger = (
     <button
+      ref={triggerRef}
       type="button"
       disabled={disabled}
       onClick={() => !disabled && setOpen((v) => !v)}
@@ -166,6 +170,7 @@ export function EffortPicker({
           ref={menuRef}
           role="menu"
           aria-label={label}
+          onKeyDown={onMenuKeyDown}
           // 右组控件 → right-0（见文件头）。宽度 200：档位名 + 「默认」标注 + 选中点，够用且
           // 在 320px 窄面里从右缘往左量也不越界。阴影走 `.glass-pop` 自带的 --pop-shadow。
           className={cn(

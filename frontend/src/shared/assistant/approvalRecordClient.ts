@@ -55,41 +55,48 @@ export interface ApprovalDecideResult {
   error?: string
 }
 
-/** Live-query the pending TRUTH for a session. Hit → PendingApprovalInfo; miss (404) / gateway
- *  unavailable / malformed body / any error → null (the record view then shows the honest
- *  "审批已失效（超时或应用重启）" state). Never throws. */
+/** Live-query the pending TRUTH for a session. Hit → PendingApprovalInfo; miss (404) → null (the
+ *  record view then shows the honest "审批已失效（超时或应用重启）" state). Gateway unavailable /
+ *  network error / malformed body → THROWS: the approval may well still be live, so the caller's
+ *  query must land in its error state (retry), never in the "expired" one. */
 export async function fetchPendingApproval(sessionId: number): Promise<PendingApprovalInfo | null> {
   const baseUrl = resolveAiGatewayBaseUrl()
-  if (baseUrl == null) return null
-  try {
-    const res = await fetch(`${baseUrl}/api/ai/approval/pending?sessionId=${sessionId}`)
-    if (!res.ok) return null // 404 miss = fail-closed truth (stash 纯内存, 重启即 miss)
-    const body = (await res.json()) as Record<string, unknown>
-    if (
-      body.pending !== true ||
-      typeof body.approvalId !== 'string' ||
-      typeof body.toolName !== 'string'
-    ) {
-      return null
+  if (baseUrl == null) throw new Error('E_NO_GATEWAY')
+  const res = await fetch(`${baseUrl}/api/ai/approval/pending?sessionId=${sessionId}`)
+  if (res.status === 404) return null // miss = fail-closed truth (stash 纯内存, 重启即 miss)
+  if (!res.ok) {
+    let code = `E_HTTP_${res.status}`
+    try {
+      const body = (await res.json()) as { error?: string }
+      if (body.error) code = body.error
+    } catch {
+      /* non-JSON error body — keep the status code */
     }
-    return {
-      approvalId: body.approvalId,
-      toolName: body.toolName,
-      inputPreview: typeof body.inputPreview === 'string' ? body.inputPreview : body.toolName,
-      agentId: typeof body.agentId === 'string' ? body.agentId : null,
-      jobId: typeof body.jobId === 'number' ? body.jobId : null,
-      ageMs: typeof body.ageMs === 'number' ? body.ageMs : 0,
-      destructive: body.destructive === true,
-      input: body.input ?? null,
-      // Absent / malformed (a gateway older than this build) → no editor, no remember affordance:
-      // both degrade to the pre-L4 approve/reject card rather than guess.
-      editableFields: Array.isArray(body.editableFields)
-        ? body.editableFields.filter((f): f is string => typeof f === 'string')
-        : [],
-      contextMode: typeof body.contextMode === 'string' ? body.contextMode : null
-    }
-  } catch {
-    return null
+    throw new Error(code)
+  }
+  const body = (await res.json()) as Record<string, unknown>
+  if (
+    body.pending !== true ||
+    typeof body.approvalId !== 'string' ||
+    typeof body.toolName !== 'string'
+  ) {
+    throw new Error('E_MALFORMED_PENDING_APPROVAL')
+  }
+  return {
+    approvalId: body.approvalId,
+    toolName: body.toolName,
+    inputPreview: typeof body.inputPreview === 'string' ? body.inputPreview : body.toolName,
+    agentId: typeof body.agentId === 'string' ? body.agentId : null,
+    jobId: typeof body.jobId === 'number' ? body.jobId : null,
+    ageMs: typeof body.ageMs === 'number' ? body.ageMs : 0,
+    destructive: body.destructive === true,
+    input: body.input ?? null,
+    // Absent / malformed (a gateway older than this build) → no editor, no remember affordance:
+    // both degrade to the pre-L4 approve/reject card rather than guess.
+    editableFields: Array.isArray(body.editableFields)
+      ? body.editableFields.filter((f): f is string => typeof f === 'string')
+      : [],
+    contextMode: typeof body.contextMode === 'string' ? body.contextMode : null
   }
 }
 

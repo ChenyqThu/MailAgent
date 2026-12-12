@@ -20,6 +20,7 @@
       "problem": {
         "mcpNotConfigured": "暂时不能用：需要的 MCP 连接器还没配置，到「连接器」里连好后就能用。",
         "unavailableUnknown": "暂时不能用。复制详情可以看到原因。",
+        "unavailableNoReason": "暂时不能用",
         "tampered": "文件「{path}」在安装后被改动过，为了安全已停止运行这个技能。请重新安装，或确认改动无误后重新信任。",
         "lastErrorUnknown": "最近一次运行出错。复制详情可以看到原因。"
       },

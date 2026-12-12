@@ -22,22 +22,27 @@ import {
   useId,
   useMemo,
   useRef,
-  useState
+  useState,
+  type ReactNode
 } from 'react'
-import { Check, ChevronDown, Loader2, ShieldQuestion, X } from 'lucide-react'
+import { useAui } from '@assistant-ui/react'
+import { Check, ChevronDown, Loader2, RotateCcw, ShieldQuestion, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { describeError } from '@shared/lib/describeError'
+import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
 // 纯逻辑面拆去 _cardShell.lib.ts（08-02 review F9），组件侧按需引回。
 import {
   APPROVAL_REASON_MAX_CHARS,
   approvalActionsMotion,
+  describeToolError,
   normalizeApprovalReason,
   type CardPhase
 } from './_cardShell.lib'
@@ -106,6 +111,46 @@ export function CardFrame({
   const { cardProps, statusRef } = useApprovalCard(
     phase === 'pending' ? 'card' : null,
     t('chat.approvalShell.announce')
+  )
+  // ⌘K 里的「批准」只把焦点送到「批准」按钮上，仍要用户在按钮上再按一次 ↩：⌘K 之后顺手的回车
+  // 不能直接批准（与卡片自己的误触保护同一个原则）。面板关闭时会把焦点还回去，所以多试几帧。
+  const focusApprove = (): void => {
+    let frames = 0
+    const step = (): void => {
+      const button = cardProps.ref.current?.querySelector<HTMLButtonElement>(
+        '[data-approval-approve]'
+      )
+      if (!button || button.disabled) return
+      if (document.activeElement !== button) button.focus()
+      if (++frames < 10) window.requestAnimationFrame(step)
+    }
+    step()
+  }
+  useRegisterPaletteCommands(
+    'approvalCard',
+    [
+      {
+        id: 'approve',
+        label: t('chat.palette.goApprove', { action: title }),
+        keywords: ['approve allow', '批准 同意 允许'],
+        icon: Check,
+        run: focusApprove
+      },
+      {
+        id: 'reject',
+        label: t('chat.palette.reject', { action: title }),
+        keywords: ['reject deny', '拒绝 不批准'],
+        icon: X,
+        run: () =>
+          cardProps.ref.current
+            ?.querySelector<HTMLButtonElement>('[data-approval-reject]:not(:disabled)')
+            ?.click()
+      }
+    ],
+    {
+      title: t('chat.palette.approvalGroup', { action: title }),
+      enabled: phase === 'pending' && !deciding
+    }
   )
   // 主题 v3 C8/批 4: 卡片档圆角 rounded-xl(12) → token 化 --r-card
   return (
@@ -410,6 +455,7 @@ export function ApprovalActions({
             <HoverTip portal text={t('chat.approvalShell.approveTip')} shortcut="approvalApprove">
               <motion.button
                 type="button"
+                data-approval-approve
                 {...guardProps}
                 onClick={(event) => {
                   if (isDeliberateClick(event)) void runAction(onApprove)
@@ -438,18 +484,23 @@ export function ApprovalActions({
   )
 }
 
-/** 卡片里就地显示的失败：哪一步没成，加上原因和下一步。原始报错只在「复制详情」里。 */
+/** 卡片里就地显示的失败：哪一步没成，加上原因和下一步。原始报错只在「复制详情」里。
+ *  `described` 给了就不再用 describeError 归类（工具失败结果走 describeToolError）。 */
 export function CardFailure({
   title,
   error,
+  described,
+  action,
   className
 }: {
   title: string
-  error: unknown
+  error?: unknown
+  described?: DescribedError
+  action?: ReactNode
   className?: string
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { message, details } = describeError(error, t)
+  const { message, details } = described ?? describeError(error, t)
   return (
     <div className={cn('flex items-start gap-2 text-meta text-fail', className)}>
       <div className="min-w-0 flex-1">
@@ -457,7 +508,51 @@ export function CardFailure({
         <p>{message}</p>
       </div>
       {details !== '' && <CopyDetailsButton details={details} />}
+      {action}
     </div>
+  )
+}
+
+/** 审批卡执行失败：原因、「复制详情」，加一个「让 AI 重试」。重试只把一句话填进输入框，
+ *  由用户看过再发 —— 失败的写操作不该被一键原样重放。 */
+export function ToolRunFailure({
+  title,
+  action,
+  result
+}: {
+  title: string
+  /** 失败的是哪一步（卡片标题），写进填给 AI 的那句话。 */
+  action: string
+  result: unknown
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const aui = useAui()
+  const described = describeToolError(result, t)
+  const onRetry = (event: React.MouseEvent<HTMLButtonElement>): void => {
+    const prompt =
+      described !== null
+        ? t('chat.toolError.retryPrompt', { action, reason: described.message })
+        : t('chat.toolError.retryPromptNoReason', { action })
+    const composer = aui.thread.composer()
+    const current = composer.getState().text
+    composer.setText(current.trim() === '' ? prompt : `${current.trimEnd()}\n\n${prompt}`)
+    event.currentTarget
+      .closest('[data-chat-thread]')
+      ?.querySelector<HTMLElement>('[contenteditable="true"], textarea')
+      ?.focus()
+  }
+  return (
+    <CardFailure
+      title={title}
+      described={described ?? { kind: 'generic', message: t('errors.generic'), details: '' }}
+      className="text-aux"
+      action={
+        <Button variant="ghost" size="sm" onClick={onRetry}>
+          <RotateCcw strokeWidth={2} />
+          {t('chat.toolError.askRetry')}
+        </Button>
+      }
+    />
   )
 }
 

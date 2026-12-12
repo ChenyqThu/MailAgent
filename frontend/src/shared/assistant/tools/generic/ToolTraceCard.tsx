@@ -49,13 +49,14 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { cn } from '@shared/lib/cn'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { classifyTool, prettyJson, type ToolKind } from '@shared/components/chat/tool_steps'
 import {
   extractRepresentativeArg,
   formatToolDisplayTitle,
   summarizeToolResult
 } from '@shared/assistant/tools/toolNarration'
-import { toolErrorDetail } from '@shared/assistant/tools/_cardShell.lib'
+import { describeToolError } from '@shared/assistant/tools/_cardShell.lib'
 import {
   deriveToolPhase,
   isToolCancelled,
@@ -241,9 +242,11 @@ export function ToolTraceCard({
   const argsObject = asPlainObject(args)
   const hasArgs = argsObject !== null && Object.keys(argsObject).length > 0
   const hasResult = result !== undefined && result !== null
+  // 原因写人话（错误码按 describeToolError 翻译），原文留给「复制详情」和展开后的返回结果。
+  const failureReason = tone === 'error' ? describeToolError(result, t) : null
   const failure =
     tone === 'error'
-      ? [t('chat.toolStep.statusError'), toolErrorDetail(result)].filter(Boolean).join(' · ')
+      ? [t('chat.toolStep.statusError'), failureReason?.message].filter(Boolean).join(' · ')
       : null
   const resultSummary = hasResult ? summarizeToolResult(result) : null
   // 静息 = kind 图标；hover 或已展开 = chevron（展开再转 90°）。原右端独立 chevron 的显隐条件
@@ -381,9 +384,14 @@ export function ToolTraceCard({
         </span>
       </button>
       {failure !== null && (
-        <p className="truncate pl-[30px] text-meta text-fail" title={failure}>
-          {failure}
-        </p>
+        <div className="flex items-center gap-1 pl-[30px]">
+          <p className="min-w-0 flex-1 truncate text-meta text-fail" title={failure}>
+            {failure}
+          </p>
+          {failureReason !== null && failureReason.details !== '' && (
+            <CopyDetailsButton details={failureReason.details} />
+          )}
+        </div>
       )}
 
       {/* ①/④ Progressive disclosure — request args + result JSON. Open WHILE running too, so the

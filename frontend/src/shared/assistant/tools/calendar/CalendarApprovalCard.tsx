@@ -26,7 +26,8 @@ import {
   CardFrame,
   CardParams,
   type CardParam,
-  TerminalBanner
+  TerminalBanner,
+  ToolRunFailure
 } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 import { eventDays } from '../../../components/calendar/lib/eventDays'
@@ -272,7 +273,11 @@ export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX
       phase={phase}
     >
       {phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.calendarApprovalCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.calendarApprovalCard.error')}
+          action={t(`chat.calendarApprovalCard.${data.kind}.title`)}
+          result={result}
+        />
       ) : (
         // One position for every other phase, so the facts read while pending stay on screen; the
         // applied flag lands in the result and the phase pill already reads done.

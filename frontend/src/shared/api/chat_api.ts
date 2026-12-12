@@ -184,6 +184,17 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
       }
     },
 
+    async setMessagesSuperseded(
+      sessionId: number,
+      messageIds: readonly string[],
+      superseded: boolean
+    ): Promise<void> {
+      if (!Number.isInteger(sessionId) || sessionId < 0 || messageIds.length === 0) return
+      await request(baseUrl, 'PATCH', `/chat/sessions/${sessionId}/messages/superseded`, {
+        body: { ids: messageIds, superseded }
+      })
+    },
+
     openPopout(_emailId: number, _sessionId?: number): void {
       // Electron BrowserWindow 能力（开独立 chat 窗口）—— shared runtime 无第二窗口（web 无此
       // 场景）→ no-op。electron 由 ElectronApi override 注入真实 window:openChatPopout IPC。

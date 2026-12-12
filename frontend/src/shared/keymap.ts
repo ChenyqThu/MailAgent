@@ -433,6 +433,17 @@ const CATALOG = [
   binding({ id: 'chatNewline', scope: 'chat', spec: 'shift+enter', display: '⇧↩', wired: true }),
   binding({ id: 'chatStop', scope: 'chat', spec: 'esc', display: 'Esc', wired: true }),
   binding({ id: 'inspectorToggle', scope: 'chat', spec: 'cmd+.', display: '⌘.', wired: true }),
+  // Dock and popout chat only; ⌘N (new email) and ⌘T (new tab) are taken globally, and the dock
+  // floats over the inbox, whose ⇧⌘O is the unread filter.
+  binding({
+    id: 'chatNew',
+    scope: 'chat',
+    spec: 'alt+cmd+n',
+    display: '⌥⌘N',
+    // Web: ⌥N is already new email there; keep clear of browser ⌘ chords.
+    web: { spec: 'alt+shift+n', display: '⇧⌥N' },
+    wired: true
+  }),
   // Email conversations only, and only where a second window exists (desktop app).
   binding({
     id: 'chatPopout',

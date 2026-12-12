@@ -253,7 +253,11 @@ import { resolveDataRoot } from '../db'
 //   • ai_llm_usage_log: 辅助 LLM 消耗台账（auto_title/compact/search_agent/translate/nl_search 等）。
 // Plain additive ALTER + CREATE TABLE IF NOT EXISTS, hasColumn 幂等守卫 (NOT EXPECTED_DB_VERSION)。
 // 🔴 bump 同步刷 src/chat/db.py 头注释 + ChatMessage (shared/chat_model.ts & api/types/chat.ts)。
-const CHAT_DB_VERSION = 33
+// v34 (重新生成 / 编辑提问的替换): ai_chat_messages.superseded_at —— 被新回复替换掉的那一支
+// （或撤销后被丢弃的新回复）记下替换时刻，NULL = 在当前对话里。只软标记不删除：撤销能翻回来，
+// 读面（listMessages / serve-api list_messages）滤掉非 NULL 行。Plain additive ALTER，hasColumn 幂等。
+// 读面只用来过滤，ChatMessage 类型不加这一列（滤完恒为 NULL）。
+const CHAT_DB_VERSION = 34
 
 export function resolveChatDbPath(): string {
   const fromEnv = process.env['AI_CHAT_DB_PATH']
@@ -1607,6 +1611,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_queued_input_delivery
       )
       db.prepare(
         "INSERT OR REPLACE INTO chat_db_meta (key, value) VALUES ('schema_version', '33')"
+      ).run()
+      db.exec('COMMIT')
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
+  }
+
+  // v33 → v34 — 重新生成 / 编辑提问替换掉的消息软标记（见 CHAT_DB_VERSION 头注）。
+  if (current < 34) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!hasColumn(db, 'ai_chat_messages', 'superseded_at')) {
+        db.exec('ALTER TABLE ai_chat_messages ADD COLUMN superseded_at INTEGER')
+      }
+      db.prepare(
+        "INSERT OR REPLACE INTO chat_db_meta (key, value) VALUES ('schema_version', '34')"
       ).run()
       db.exec('COMMIT')
     } catch (err) {

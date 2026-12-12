@@ -209,6 +209,43 @@ describe('matter mention adapter', () => {
     expect(items[0]).toMatchObject({ type: 'matter', label: 'Vendor launch' })
   })
 
+  test('搜索出错 → 记为失败（不是没有匹配），重试后恢复', async () => {
+    hookState.listMatters = vi.fn(async () => {
+      throw new Error('E_NETWORK')
+    })
+    const { result } = renderHook(() =>
+      useMatterMentionAdapter(controls({ onAddMatterMention: vi.fn() }))
+    )
+    await search(result, 'vendor')
+    expect(result.current.isFailed()).toBe(true)
+    expect(result.current.adapter.search('vendor')).toEqual([])
+    hookState.listMatters.mockImplementation(async () => ({ items: [matterRow()], next_cursor: null }))
+    await act(async () => {
+      result.current.retry()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(hookState.listMatters).toHaveBeenCalledWith({ q: 'vendor', limit: 8 })
+    expect(result.current.isFailed()).toBe(false)
+    expect(result.current.adapter.categoryItems('matter').map((item) => item.id)).toEqual([
+      'matter-MAT-0012'
+    ])
+  })
+
+  test('换了关键词就不再算失败', async () => {
+    hookState.listMatters = vi.fn(async () => {
+      throw new Error('E_NETWORK')
+    })
+    const { result } = renderHook(() =>
+      useMatterMentionAdapter(controls({ onAddMatterMention: vi.fn() }))
+    )
+    await search(result, 'vendor')
+    expect(result.current.isFailed()).toBe(true)
+    act(() => {
+      result.current.adapter.search('other')
+    })
+    expect(result.current.isFailed()).toBe(false)
+  })
+
   test('空 query 不打请求（与邮件组同门）', async () => {
     const { result } = renderHook(() =>
       useMatterMentionAdapter(controls({ onAddMatterMention: vi.fn() }))

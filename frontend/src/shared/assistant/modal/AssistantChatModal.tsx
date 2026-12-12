@@ -28,6 +28,7 @@ import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
 import {
   ChevronsRight,
+  ExternalLink,
   Minus,
   PenSquare,
   SlidersHorizontal
@@ -56,6 +57,7 @@ import { bindTabChatSession } from '@shared/state/tab-workspace-bridge'
 import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
@@ -355,11 +357,26 @@ function AssistantChatModalInner(): React.JSX.Element {
     // dock 里焦点多半就在输入框。
     allowInEditable: true
   })
+  useRegisterPaletteCommands(
+    'chatDock',
+    [
+      {
+        id: 'chatPopout',
+        label: t('chat.modal.modePopout'),
+        keywords: ['popout window', '独立窗口 弹出'],
+        icon: ExternalLink,
+        shortcut: 'chatPopout',
+        run: onPopout
+      }
+    ],
+    { title: t('chat.modal.title'), level: 'page', enabled: visible && popoutEmailId !== null }
+  )
 
   const onNewSession = useCallback((): void => {
     retargetOwner()
     chatNewSession()
   }, [retargetOwner, chatNewSession])
+  useKeymapShortcut('chatNew', onNewSession, { enabled: visible, allowInEditable: true })
   const modeRow = (id: AssistantMode, label: string): PopmenuItem => ({
     kind: 'radio',
     id,
@@ -522,15 +539,16 @@ function AssistantChatModalInner(): React.JSX.Element {
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <InspectorTogglePill compact />
-          <button
-            type="button"
-            onClick={onNewSession}
-            aria-label={t('chat.modal.newSession')}
-            title={t('chat.modal.newSession')}
-            className={HEADER_BTN}
-          >
-            <PenSquare size={15} strokeWidth={2} />
-          </button>
+          <HoverTip text={t('chat.modal.newSession')} shortcut="chatNew" side="bottom" portal>
+            <button
+              type="button"
+              onClick={onNewSession}
+              aria-label={t('chat.modal.newSession')}
+              className={HEADER_BTN}
+            >
+              <PenSquare size={15} strokeWidth={2} />
+            </button>
+          </HoverTip>
           <HoverTip text={t('chat.modal.switchMode')} side="bottom" portal>
             <button
               ref={modeButtonRef}

@@ -98,3 +98,25 @@ test('优先级按界面语言显示，不露原始的「🔴 紧急」', async 
     await i18n.changeLanguage('zh-CN')
   }
 })
+
+test('类别按界面语言显示，不露存储原值「🤝 会议通知」', async () => {
+  await i18n.changeLanguage('en-US')
+  try {
+    render(
+      <>
+        <EmailItemBlock
+          block={{ ...BLOCK, category: '🤝 会议通知' }}
+          ctx={{ ...FIXED_RENDER, onOpenEmail: () => {}, onJump: () => {} }}
+        />
+        <EmailSourcePanel
+          email={{ ...BLOCK, category: '🤝 会议通知' } as ReportEmailItemForPanel}
+          onClose={() => {}}
+        />
+      </>
+    )
+    expect(screen.queryByText(/会议通知/)).toBeNull()
+    expect(screen.getAllByText(i18n.t('list.category.meeting')).length).toBeGreaterThanOrEqual(2)
+  } finally {
+    await i18n.changeLanguage('zh-CN')
+  }
+})

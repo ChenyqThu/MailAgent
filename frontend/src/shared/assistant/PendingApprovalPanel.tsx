@@ -45,6 +45,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { approvalFieldLabel, factHoldsAfter } from '@shared/assistant/approvalFields'
 import { PendingApprovalDetails } from '@shared/assistant/PendingApprovalDetails'
 import { ApprovalActions } from '@shared/assistant/tools/_cardShell'
@@ -444,7 +445,24 @@ export function PendingApprovalPanel({
 
   // miss：能证明"曾在审批处暂停"（record view 的 paused_* 读态 / manual 会话的持久 marker）→
   // 诚实失效态（非卡片，静态提示）；两个证据都没有 → 不渲染。
+  // 探测本身失败（网关没连上、返回异常）时这次审批可能还有效：不能说成「已失效」，给重试。
   if (showExpiredState || (pausedMarkerJson ?? '').length > 0) {
+    if (q.isLoading) return null
+    if (q.isError) {
+      return (
+        <div
+          data-in-record-approval-check-failed
+          className="mx-auto w-full max-w-[var(--thread-max-width)] rounded-lg border border-ink-border bg-ink-3/70"
+        >
+          <QueryErrorState
+            title={t('agents.custom.runs.approvalCheckFailed')}
+            error={q.error}
+            onRetry={() => void q.refetch()}
+            retrying={q.isFetching}
+          />
+        </div>
+      )
+    }
     return (
       <div
         data-in-record-approval-expired

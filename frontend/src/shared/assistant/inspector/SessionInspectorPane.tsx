@@ -188,6 +188,39 @@ function SessionInspectorOpenPane({
     dragCleanupRef.current = onUp
   }, [])
 
+  // 浮层盖住整个对话：打开时焦点进来，Esc 只关浮层（不传到输入框去停止回复），关上后焦点回到开关。
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const overlayOpen = presentation === 'overlay' && phase !== 'closing'
+  useEffect(() => {
+    const root = overlayRef.current
+    if (!overlayOpen || root === null) return
+    // 减少动效时浮层直接卸载，清理时 root 已脱离文档，要先记下它的上级。
+    const host = root.parentElement
+    let tries = 0
+    let raf = 0
+    const tryFocus = (): void => {
+      const target =
+        root.querySelector<HTMLElement>('[data-inspector-autofocus]') ??
+        root.querySelector<HTMLElement>('aside button, aside input')
+      target?.focus()
+      if (!root.contains(document.activeElement) && ++tries < 20) {
+        raf = window.requestAnimationFrame(tryFocus)
+      }
+    }
+    tryFocus()
+    return () => {
+      window.cancelAnimationFrame(raf)
+      const active = document.activeElement
+      if (active !== null && active !== document.body && !root.contains(active)) return
+      const pillSelector = '[data-testid="inspector-toggle-pill"]'
+      let scope = host
+      while (scope !== null && scope.querySelector(pillSelector) === null) {
+        scope = scope.parentElement
+      }
+      scope?.querySelector<HTMLElement>(pillSelector)?.focus()
+    }
+  }, [overlayOpen])
+
   const handleToggleExpand = useCallback((): void => {
     setCustomWidth(null)
     setExpanded((prev) => !prev)
@@ -328,6 +361,7 @@ function SessionInspectorOpenPane({
             <button
               type="button"
               onClick={() => inspector.setOpen(false)}
+              data-inspector-autofocus={showFilter ? undefined : ''}
               aria-label={t('chat.inspector.close')}
               className="grid size-6 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
             >
@@ -341,6 +375,7 @@ function SessionInspectorOpenPane({
                 <Search size={13} className="shrink-0 text-ink-fg-3" aria-hidden />
                 <input
                   type="text"
+                  data-inspector-autofocus
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
                   placeholder={t('chat.inspector.filterPlaceholder')}
@@ -656,6 +691,16 @@ function SessionInspectorOpenPane({
   if (presentation === 'overlay') {
     return (
       <div
+        ref={overlayRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('chat.inspector.title')}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          e.stopPropagation()
+          inspector.setOpen(false)
+        }}
         className={cn(
           'absolute inset-0 z-30 flex justify-end',
           isClosing && 'pointer-events-none'

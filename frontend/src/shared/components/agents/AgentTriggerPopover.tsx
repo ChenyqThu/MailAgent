@@ -40,6 +40,8 @@ type BaseProps = Omit<
   emptyItemsLabel?: string | ((activeCategoryId: string | null) => string)
   loadingLabel?: string
   renderItemIcon?: (item: Unstable_TriggerItem) => ReactNode
+  /** 列表上方的一行提示（出错、怎么搜）。列表为空时代替空态文案；返回 null 不显示。 */
+  renderNotice?: (ctx: { activeCategoryId: string | null; empty: boolean }) => ReactNode
 }
 
 type AgentTriggerPopoverProps = BaseProps &
@@ -96,7 +98,16 @@ const Items: FC<{
   emptyLabel: string | ((activeCategoryId: string | null) => string)
   loadingLabel: string
   renderItemIcon?: (item: Unstable_TriggerItem) => ReactNode
-}> = ({ iconMap, fallbackIcon, backLabel, emptyLabel, loadingLabel, renderItemIcon }) => {
+  renderNotice?: (ctx: { activeCategoryId: string | null; empty: boolean }) => ReactNode
+}> = ({
+  iconMap,
+  fallbackIcon,
+  backLabel,
+  emptyLabel,
+  loadingLabel,
+  renderItemIcon,
+  renderNotice
+}) => {
   const { activeCategoryId, isLoading } = unstable_useTriggerPopoverScopeContext()
   const resolvedEmptyLabel =
     typeof emptyLabel === 'function' ? emptyLabel(activeCategoryId) : emptyLabel
@@ -109,6 +120,7 @@ const Items: FC<{
             {backLabel}
           </ComposerPrimitive.Unstable_TriggerPopoverBack>
           <div className="scrollbar-thin max-h-[260px] overflow-y-auto py-1">
+            {items.length > 0 && renderNotice?.({ activeCategoryId, empty: false })}
             {items.map((item, index) => {
               const iconKey =
                 typeof item.metadata?.icon === 'string' ? item.metadata.icon : undefined
@@ -132,11 +144,14 @@ const Items: FC<{
                 </ComposerPrimitive.Unstable_TriggerPopoverItem>
               )
             })}
-            {items.length === 0 && (
-              <div className="px-3 py-2 text-aux text-ink-fg-3">
-                {isLoading ? loadingLabel : resolvedEmptyLabel}
-              </div>
-            )}
+            {items.length === 0 &&
+              (isLoading ? (
+                <div className="px-3 py-2 text-aux text-ink-fg-3">{loadingLabel}</div>
+              ) : (
+                (renderNotice?.({ activeCategoryId, empty: true }) ?? (
+                  <div className="px-3 py-2 text-aux text-ink-fg-3">{resolvedEmptyLabel}</div>
+                ))
+              ))}
           </div>
         </div>
       )}
@@ -152,6 +167,7 @@ const AgentTriggerPopoverImpl: FC<AgentTriggerPopoverProps> = ({
   emptyItemsLabel = 'No matching items',
   loadingLabel = 'Loading…',
   renderItemIcon,
+  renderNotice,
   className,
   directive,
   action,
@@ -188,6 +204,7 @@ const AgentTriggerPopoverImpl: FC<AgentTriggerPopoverProps> = ({
         emptyLabel={emptyItemsLabel}
         loadingLabel={loadingLabel}
         renderItemIcon={renderItemIcon}
+        renderNotice={renderNotice}
       />
     </ComposerPrimitive.Unstable_TriggerPopover>
   )

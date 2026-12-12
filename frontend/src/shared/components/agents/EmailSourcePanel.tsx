@@ -8,7 +8,7 @@ import { useId, useState } from 'react'
 
 import { openExternalUrl } from '@shared/ipc/client'
 import { useActiveEmail } from '@shared/state/active-email'
-import { reportPriorityLabel } from '@shared/lib/ai_labels'
+import { categoryLabel, reportPriorityLabel } from '@shared/lib/ai_labels'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { priorityTone, fmtClock } from './lib'
@@ -248,7 +248,7 @@ export function EmailSourcePanel({
                   {shown.priority && (
                     <Pip tone={tone}>{reportPriorityLabel(shown.priority, t)}</Pip>
                   )}
-                  {shown.category && <Pip tone="neutral">{shown.category}</Pip>}
+                  {shown.category && <Pip tone="neutral">{categoryLabel(shown.category, t)}</Pip>}
                   {shown.ai_action && (
                     <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-2))' }}>
                       · {shown.ai_action}

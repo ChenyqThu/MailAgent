@@ -72,6 +72,8 @@ const {
     reports: [] as ReportListItem[],
     /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
     pending: null as { approvalId: string; toolName: string; inputPreview: string } | null,
+    /** `fetchPendingApproval` 抛错（网关没连上）。 */
+    pendingError: false,
     /** 读失败开关：运行记录 / 报告 / 事项信号 / 日历 agenda / `GET /api/today`。 */
     runsError: false,
     reportsError: false,
@@ -162,7 +164,10 @@ vi.mock('@shared/components/matters/hooks', () => ({
 }))
 
 vi.mock('@shared/assistant/approvalRecordClient', () => ({
-  fetchPendingApproval: vi.fn(async () => state.pending),
+  fetchPendingApproval: vi.fn(async () => {
+    if (state.pendingError) throw new Error('E_UPSTREAM')
+    return state.pending
+  }),
   postApprovalDecide: vi.fn(),
   postRememberWebPolicy: vi.fn()
 }))
@@ -284,6 +289,7 @@ beforeEach(async () => {
   state.today = { reply: [], nextHardPoint: null }
   state.reports = []
   state.pending = null
+  state.pendingError = false
   state.runsError = false
   state.reportsError = false
   state.signalsError = false
@@ -389,6 +395,25 @@ describe('五节主区渲染', () => {
     await renderSurface()
     await waitFor(() => {
       expect(screen.getByText('发送给 alice@example.test · 主题「本周进展」')).toBeTruthy()
+    })
+    expect(screen.queryByTestId('today-stash-miss')).toBeNull()
+  })
+
+  test('探测失败 → 说「没能确认」并给重试，不说已失效', async () => {
+    state.runs = [
+      run({ jobId: 5, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 })
+    ]
+    state.pendingError = true
+    await renderSurface()
+    await waitFor(() => {
+      expect(screen.getByTestId('today-stash-check-failed')).toBeTruthy()
+    })
+    expect(screen.queryByTestId('today-stash-miss')).toBeNull()
+    state.pendingError = false
+    state.pending = { approvalId: 'appr_1', toolName: 'send_email', inputPreview: 'x' }
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    await waitFor(() => {
+      expect(screen.queryByTestId('today-stash-check-failed')).toBeNull()
     })
     expect(screen.queryByTestId('today-stash-miss')).toBeNull()
   })

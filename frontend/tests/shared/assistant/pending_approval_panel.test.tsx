@@ -263,6 +263,18 @@ describe('PendingApprovalPanel — paused marker (R7)', () => {
     expect(document.querySelector('[data-in-record-approval-card]')).toBeNull()
   })
 
+  test('探测失败 + marker → 不说「已失效」，给「没能确认」和重试；重试命中后出卡', async () => {
+    mockFetchPending.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    withQuery(
+      <PendingApprovalPanel sessionId={9} pausedMarkerJson={PAUSED_MARKER} onDecided={vi.fn()} />
+    )
+    expect(await screen.findByText('没能确认这次审批的状态')).toBeTruthy()
+    expect(document.querySelector('[data-in-record-approval-expired]')).toBeNull()
+    mockFetchPending.mockResolvedValue(MANUAL_HIT)
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByRole('button', { name: '批准' })).toBeTruthy()
+  })
+
   test('hit + marker → the actionable card wins; no expired notice alongside it', async () => {
     mockFetchPending.mockResolvedValue(MANUAL_HIT)
     withQuery(

@@ -74,7 +74,11 @@ export function appendMessage(input: AppendMessageInput): ChatMessage {
 /** Find the row id of a message by role + the UIMessage id stored in its canonical
  *  `ui_message_json` (`$.id`). Session-scoped; newest row wins. JSON1 `json_extract` on a
  *  per-session scan — session message counts are small, no index needed. Survives app restarts
- *  (no in-memory state), unlike a Set-based dedup. */
+ *  (no in-memory state), unlike a Set-based dedup.
+ *
+ *  A reloaded session hands the runtime row ids as message ids (chatMessageToUIMessage uses
+ *  `String(row.id)`), so the row id itself also counts as a match — otherwise regenerating after a
+ *  reload re-appends the same user message. */
 function findMessageRowIdByUiId(
   sessionId: number,
   uiMessageId: string,
@@ -84,11 +88,13 @@ function findMessageRowIdByUiId(
     .prepare(
       `SELECT id FROM ai_chat_messages
          WHERE session_id = ? AND role = ?
-           AND ui_message_json IS NOT NULL
-           AND json_extract(ui_message_json, '$.id') = ?
+           AND (
+             (ui_message_json IS NOT NULL AND json_extract(ui_message_json, '$.id') = ?)
+             OR CAST(id AS TEXT) = ?
+           )
          ORDER BY id DESC LIMIT 1`
     )
-    .get(sessionId, role, uiMessageId) as { id: number } | undefined
+    .get(sessionId, role, uiMessageId, uiMessageId) as { id: number } | undefined
   return row?.id ?? null
 }
 
@@ -181,9 +187,14 @@ export function updateMessage(messageId: number, patch: UpdateMessagePatch): voi
   db.prepare(`UPDATE ai_chat_messages SET ${fields.join(', ')} WHERE id = ?`).run(...params)
 }
 
+/** 当前对话里的消息：重新生成 / 编辑提问替换掉的那一支（superseded_at 非空，v34）不在内。 */
 export function listMessages(sessionId: number): ChatMessage[] {
   return getChatDb()
-    .prepare('SELECT * FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at ASC, id ASC')
+    .prepare(
+      `SELECT * FROM ai_chat_messages
+         WHERE session_id = ? AND superseded_at IS NULL
+         ORDER BY created_at ASC, id ASC`
+    )
     .all(sessionId) as ChatMessage[]
 }
 
@@ -243,7 +254,9 @@ export function listLastNMessages(sessionId: number, limit: number): ChatMessage
   if (limit <= 0) return listMessages(sessionId)
   const rows = getChatDb()
     .prepare(
-      'SELECT * FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT ?'
+      `SELECT * FROM ai_chat_messages
+         WHERE session_id = ? AND superseded_at IS NULL
+         ORDER BY created_at DESC, id DESC LIMIT ?`
     )
     .all(sessionId, limit) as ChatMessage[]
   // Reverse in-place so LLM sees chronological order (oldest → newest).

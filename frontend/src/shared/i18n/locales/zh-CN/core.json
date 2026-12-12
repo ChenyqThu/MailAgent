@@ -86,6 +86,7 @@
       "chatNewline": "换行",
       "chatStop": "停止回复",
       "inspectorToggle": "打开 / 关闭对话工作区",
+      "chatNew": "新建对话（对话窗和独立窗口）",
       "chatPopout": "在独立窗口打开对话",
       "approvalApprove": "批准（焦点在「批准」按钮上时）",
       "approvalReject": "拒绝（焦点在审批卡上时）",

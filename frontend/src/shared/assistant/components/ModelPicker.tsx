@@ -48,6 +48,7 @@ import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useMenuKeyboard } from '@shared/hooks/useMenuKeyboard'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import {
   AI_TAB_ANCHOR_IDS,
@@ -188,6 +189,13 @@ export function ModelPicker({
     from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom right' },
     enterDuration: DUR.fast
   })
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const onMenuKeyDown = useMenuKeyboard({ open, menuRef, triggerRef })
+  const [filter, setFilter] = useState('')
+  const openMenu = (): void => {
+    setFilter('')
+    setOpen(true)
+  }
   // hover 能力卡：{ ref, anchor } —— anchor 在 mouseenter 那一刻从弹层 rect 量一次。
   const [hovered, setHovered] = useState<{ ref: string; anchor: ModelDetailAnchor } | null>(null)
 
@@ -234,7 +242,18 @@ export function ModelPicker({
     () => withCurrentModel(controls.availableModels, current),
     [controls.availableModels, current]
   )
-  const groups = useMemo(() => groupComposerModels(options), [options])
+  const needle = filter.trim().toLowerCase()
+  const visibleOptions = useMemo(
+    () =>
+      needle === ''
+        ? options
+        : options.filter(
+            (o) =>
+              o.displayName.toLowerCase().includes(needle) || o.ref.toLowerCase().includes(needle)
+          ),
+    [options, needle]
+  )
+  const groups = useMemo(() => groupComposerModels(visibleOptions), [visibleOptions])
   const activeOption = options.find((o) => o.ref === current) ?? null
   const hoveredOption = hovered ? (options.find((o) => o.ref === hovered.ref) ?? null) : null
 
@@ -271,9 +290,11 @@ export function ModelPicker({
   const trigger =
     variant === 'icon' ? (
       <button
+        ref={triggerRef}
         type="button"
+        data-composer-picker="model"
         disabled={disabled}
-        onClick={() => !disabled && (open ? closeMenu() : setOpen(true))}
+        onClick={() => !disabled && (open ? closeMenu() : openMenu())}
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -296,9 +317,11 @@ export function ModelPicker({
       </button>
     ) : (
       <button
+        ref={triggerRef}
         type="button"
+        data-composer-picker="model"
         disabled={disabled}
-        onClick={() => !disabled && (open ? closeMenu() : setOpen(true))}
+        onClick={() => !disabled && (open ? closeMenu() : openMenu())}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -353,8 +376,34 @@ export function ModelPicker({
             'glass-pop'
           )}
           onMouseLeave={() => setHovered(null)}
+          onKeyDown={onMenuKeyDown}
         >
+          <div className="px-2 pb-1 pt-0.5">
+            <input
+              type="text"
+              data-autofocus
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                // 回车选列表里显示在最前的那个（分组会把默认服务商提到前面，不是筛选结果的原序）。
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                const first = groups[0]?.options[0]
+                if (!first) return
+                e.preventDefault()
+                controls.onModelChange(first.ref)
+                closeMenu()
+              }}
+              placeholder={t('chat.composer.modelFilter')}
+              aria-label={t('chat.composer.modelFilter')}
+              className="h-7 w-full rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-ink-border"
+            />
+          </div>
           <div className="scrollbar-thin max-h-[320px] overflow-y-auto">
+            {visibleOptions.length === 0 && (
+              <p className="px-3 py-2 text-aux text-ink-fg-3">
+                {t('chat.composer.modelFilterEmpty')}
+              </p>
+            )}
             {groups.map((group) => (
               <div key={group.providerId} role="group">
                 {/* 只有一个 provider 时不摆组标题（flag-off 的裸 id 场景、单家用户都属此列）。 */}

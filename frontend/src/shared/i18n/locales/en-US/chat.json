@@ -402,6 +402,23 @@
       "rejectConfirm": "Confirm rejection",
       "rejectBack": "Back"
     },
+    "toolError": {
+      "connectorUnreachable": "Couldn't reach the external service. Check your network, or reconnect it in Settings → Tools & MCP.",
+      "connectorAuth": "The external service's sign-in has expired. Reconnect it in Settings → Tools & MCP.",
+      "toolUnavailable": "This tool isn't available right now. It may be turned off or not connected yet. Check Settings → Tools & MCP.",
+      "outOfScope": "This action is outside what this conversation is allowed to do, so it didn't run.",
+      "approvalExpired": "The approval expired, so the action didn't run.",
+      "askRetry": "Ask AI to retry",
+      "retryPrompt": "\"{action}\" just failed ({reason}). Please try again.",
+      "retryPromptNoReason": "\"{action}\" just failed. Please try again."
+    },
+    "palette": {
+      "switchModel": "Switch model…",
+      "switchApprovalMode": "Switch approval mode…",
+      "approvalGroup": "Awaiting approval · {action}",
+      "goApprove": "Go to approve: {action}",
+      "reject": "Reject: {action}"
+    },
     "sendApprovalCard": {
       "title": "Send email",
       "to": "To",
@@ -417,7 +434,7 @@
       "sent": "Email sent.",
       "sentArchived": "Email sent (saved to Sent).",
       "sentTo": "To: {to}",
-      "error": "Send failed. The email was not sent. Retry, or ask the AI to start over.",
+      "error": "Send failed. The email was not sent.",
       "summary": "Send to {to}: {subject}",
       "noSubject": "(no subject)",
       "externalWarn": "Some recipients are external or personal addresses: {recipients}. Please check.",
@@ -493,7 +510,7 @@
       "bytesWritten": "Wrote {bytes, plural, one {# byte} other {# bytes}}",
       "secretsInjected": "This run injected {count, plural, one {# stored secret} other {# stored secrets}} into the command's environment (names only — values never leave this machine):",
       "firstRunRecorded": "Recorded first-run approval for: {names}",
-      "error": "The action failed. Retry, or ask the AI to start over."
+      "error": "The action failed"
     },
     "systemDocApprovalCard": {
       "doc": {
@@ -516,12 +533,12 @@
       "unspecifiedSource": "(source unspecified)",
       "fromUrl": "The skill package will be downloaded from:",
       "fromLocal": "The following local skill package will be imported:",
-      "quarantineNote1": "This step only downloads the package to quarantine for verification (hash / manifest / declared secrets); it is",
+      "quarantineNote1": "This step only downloads the package to a separate location to check it: whether the files are intact, which files it contains, and which secrets it needs. It is",
       "quarantineNoteEmphasis": " NOT installed",
       "quarantineNote2": ". The verification results are shown on the next confirmation card, and it is installed only after you confirm again.",
       "approve": "Approve download",
-      "quarantinedWithFiles": "Moved to quarantine {id} ({count, plural, one {# file} other {# files}}), awaiting step-two install confirmation.",
-      "quarantined": "Moved to quarantine {id}, awaiting step-two install confirmation.",
+      "quarantinedWithFiles": "Downloaded to a separate location for checking ({count, plural, one {# file} other {# files}}), awaiting step-two install confirmation.",
+      "quarantined": "Downloaded to a separate location for checking, awaiting step-two install confirmation.",
       "verified": "Download verified, awaiting step-two install confirmation.",
       "error": "Download/verification failed (source unreachable, package invalid, or over the limit); nothing was installed."
     },
@@ -533,7 +550,7 @@
       "verifying": "Checking the downloaded skill package…",
       "lead": "This skill will be installed (just re-checked against the downloaded package):",
       "unnamed": "(unnamed)",
-      "packageHash": "sha256 {hash}… · {count, plural, one {# file} other {# files}}",
+      "packageHash": "Checksum {hash} · {count, plural, one {# file} other {# files}}",
       "moreFiles": "  … and {count} total",
       "secretsDeclared": "Declared required secrets (fill them in Settings after install; values are never given to the model):",
       "postInstallNote": "After install, its scripts still need your approval every time they run.",
@@ -628,7 +645,7 @@
       "noArgs": "(no arguments)",
       "continuation": "Continues chat {id}",
       "restoreTarget": "Restoring to version {id}",
-      "error": "The action failed. Retry, or ask the AI to start over."
+      "error": "The action failed"
     },
     "mcpApprovalCard": {
       "title": "Call external service tool",
@@ -637,7 +654,7 @@
       "label": "The following external MCP service tool will be called — changes land on the external service and may not be undoable from here (needs your approval):",
       "destructiveWarning": "Destructive operation: the server marks this tool as possibly overwriting existing data.",
       "noArgs": "(no arguments)",
-      "error": "The call failed. Retry, or ask the AI to start over.",
+      "error": "The call failed",
       "viaComposio": "Executes in the Composio cloud (arguments and results pass through their servers)"
     },
     "calendarApprovalCard": {
@@ -672,7 +689,7 @@
       "deleteWarningScoped": "Deletion can't be undone. Only the scope shown above is affected.",
       "factsMissing": "This event wasn't found in the local calendar. It may have been deleted, or the ID is wrong. Below are the raw parameters the AI submitted.",
       "factsError": "Couldn't read this event's current details. Below are the raw parameters the AI submitted; they're checked again before running.",
-      "error": "The action failed. Retry, or ask the AI to start over."
+      "error": "The action failed"
     },
     "draftComposeCard": {
       "new": {
@@ -798,7 +815,9 @@
       "mentionBlocked": "@-mention · pick an active email first",
       "model": "Switch model",
       "modelHint": "You can switch models once this reply finishes",
-      "modelContext": "Context {tokens} tokens",
+      "modelFilter": "Filter models",
+      "modelFilterEmpty": "No matching models",
+      "modelContext": "Context length: {tokens} tokens",
       "modelProviderSettings": "Configure {name}",
       "modelCard": {
         "limits": "Limits",
@@ -834,7 +853,7 @@
       "totalUsed": "Total used",
       "remaining": "Remaining",
       "totalAvailable": "Total available",
-      "estimateNote": "Segments are estimated from character counts (≈); \"Tools & other\" is the reported total minus the rest — tool schemas, skill and connector catalogs, etc.",
+      "estimateNote": "Segments are estimated from character counts (≈); \"Tools & other\" is the reported total minus the rest — tool descriptions, skill and connector catalogs, etc.",
       "estimateExceeds": "The estimates already exceed the reported total, so the split is indicative only.",
       "segmentsLoading": "Computing segments…",
       "segmentsUnavailable": "Segment details unavailable (can't read the system prompt config)",

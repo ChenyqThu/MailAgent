@@ -394,6 +394,36 @@ async def update_session_starred(
     return success_payload({"updated": True}, request=request, source="sqlite")
 
 
+@router.patch(
+    "/sessions/{session_id:int}/messages/superseded",
+    dependencies=[Depends(verify_cf_access)],
+    response_model=SuccessEnvelope[ChatUpdatedData],
+    response_model_exclude_unset=True,
+)
+async def set_messages_superseded(
+    request: Request, session_id: int, body: Optional[Dict[str, Any]] = None
+):
+    """重新生成 / 编辑提问：把替换掉的那一支标成已替换（撤销时翻回来，并标掉新回复）。
+    body = {ids: [界面消息 id], superseded: bool}。重新加载对话时不再显示被替换的消息。"""
+    _chat_facade()._require_session_in_scope(request, session_id)
+    opts = body or {}
+    ids = opts.get("ids")
+    superseded = opts.get("superseded")
+    if (
+        not isinstance(ids, list)
+        or not all(isinstance(i, str) for i in ids)
+        or len(ids) > 500
+        or not isinstance(superseded, bool)
+    ):
+        raise APIError(
+            "E_INVALID_ARG",
+            "superseded requires ids:string[] (<=500) and superseded:bool",
+            source="sqlite",
+        )
+    count = _chat_facade().get_chat_db().set_messages_superseded(session_id, ids, superseded)
+    return success_payload({"updated": count > 0}, request=request, source="sqlite")
+
+
 @router.delete(
     "/sessions/{session_id:int}/messages/from/{from_message_id:int}",
     dependencies=[Depends(verify_cf_access)],

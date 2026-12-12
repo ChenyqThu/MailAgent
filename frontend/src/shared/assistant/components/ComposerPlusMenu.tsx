@@ -34,6 +34,7 @@ import { DUR } from '@shared/lib/gsap'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { MentionPopover } from '@shared/components/chat/MentionPopover'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useMenuKeyboard } from '@shared/hooks/useMenuKeyboard'
 
 import { useChatComposerControls } from './composerControlsContext'
 
@@ -73,6 +74,8 @@ export function ComposerPlusMenu({
     from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom left' },
     enterDuration: DUR.fast
   })
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const onMenuKeyDown = useMenuKeyboard({ open, menuRef: popRef, triggerRef })
 
   const close = React.useCallback((): void => {
     setOpen(false)
@@ -132,6 +135,7 @@ export function ComposerPlusMenu({
   const trigger =
     variant === 'icon' ? (
       <button
+        ref={triggerRef}
         type="button"
         onClick={toggle}
         aria-label={label}
@@ -149,6 +153,7 @@ export function ComposerPlusMenu({
       </button>
     ) : (
       <button
+        ref={triggerRef}
         type="button"
         onClick={toggle}
         aria-label={label}
@@ -174,6 +179,7 @@ export function ComposerPlusMenu({
           ref={popRef}
           role="menu"
           aria-label={label}
+          onKeyDown={onMenuKeyDown}
           className={cn(POPOVER_SHELL, 'left-0 w-[196px]')}
         >
           <button

@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type ExecApprovalCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 import { resolveAiGatewayBaseUrl } from '../../runtime/flags'
 
@@ -182,7 +182,7 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           ) : null}
         </>
       ) : phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.execApprovalCard.error')}</div>
+        <ToolRunFailure title={t('chat.execApprovalCard.error')} action={title} result={result} />
       ) : (
         <>
           <div className="break-all font-mono text-meta text-ink-fg">{monoLine()}</div>

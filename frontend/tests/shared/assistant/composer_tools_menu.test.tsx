@@ -32,7 +32,9 @@ import { __resetToastStore, useToastStore } from '@shared/state/toast'
 const { tMock } = vi.hoisted(() => ({
   tMock: vi.fn((key: string, _opts?: Record<string, unknown>) => key)
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: tMock, i18n: { language: 'zh-CN' } })
+}))
 
 const { toastSuccess, toastError } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
@@ -270,6 +272,10 @@ describe('ComposerToolsMenu — 技能二级', () => {
       name: 'settings.skills.enabled · KOS'
     })) as HTMLButtonElement
     expect(sw.disabled).toBe(true)
+    // 原因说人话，后端原文只在「复制详情」里。
+    expect(screen.getByText('settings.skills.problem.unavailableUnknown')).toBeTruthy()
+    expect(screen.queryByText(/no creds/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'common.copyDetails' })).toBeTruthy()
   })
 
   test('点了立即变；保存失败回到原来的位置，提示说哪个没切换成，不谎报成功', async () => {
@@ -337,6 +343,20 @@ describe('ComposerToolsMenu — 响应式二级形态（方案 C）', () => {
     expect(screen.getByRole('button', { name: 'chat.composer.back' })).toBeTruthy()
     // 返回回一级（仍在同一颗触发器上，不是关掉重开）。
     fireEvent.click(screen.getByRole('button', { name: 'chat.composer.back' }))
+    expect(screen.getByRole('menu', { name: TOOLS_LABEL })).toBeTruthy()
+  })
+
+  test('键盘：焦点进菜单，→ 进二级（焦点到返回钮），← 回一级', async () => {
+    stubWidth(320)
+    renderMenu()
+    await openMenu()
+    const skills = await screen.findByRole('menuitem', { name: SKILLS_ITEM })
+    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitem'))
+    skills.focus()
+    fireEvent.keyDown(skills, { key: 'ArrowRight' })
+    const back = await screen.findByRole('button', { name: 'chat.composer.back' })
+    await waitFor(() => expect(document.activeElement).toBe(back))
+    fireEvent.keyDown(back, { key: 'ArrowLeft' })
     expect(screen.getByRole('menu', { name: TOOLS_LABEL })).toBeTruthy()
   })
 

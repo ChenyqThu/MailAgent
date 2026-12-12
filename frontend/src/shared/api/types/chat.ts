@@ -901,6 +901,16 @@ export interface ChatApi {
    */
   markSessionRead(sessionId: number): Promise<void>
   /**
+   * 重新生成 / 编辑提问：把替换掉的那一支标成已替换（撤销时翻回来，并标掉新回复），重新加载对话
+   * 不再显示被替换的消息（ai_chat.db v34 superseded_at，只软标记不删除）。`messageIds` 是界面里的
+   * 消息 id。失败会抛错，调用方决定是否提示。
+   */
+  setMessagesSuperseded(
+    sessionId: number,
+    messageIds: readonly string[],
+    superseded: boolean
+  ): Promise<void>
+  /**
    * Sprint 19 / S3 — INSERT a fresh ai_chat_sessions row, bypassing the
    * (email_id, backend_kind, backend_agent_page_id) reuse lookup. The ai-sdk
    * runtime's onEnsureSession creates the session row through this BEFORE the

@@ -1,6 +1,10 @@
 """ai_chat.db 读 + 写访问 —— serve-api 远程 chat 端点（V2.1 阶段 2 读 + 阶段 3 3b-3 写）。
 
-ai_chat.db = 前端 owned schema（``frontend/src/electron/main/chat_db.ts``，CHAT_DB_VERSION 33）。
+ai_chat.db = 前端 owned schema（``frontend/src/electron/main/chat_db.ts``，CHAT_DB_VERSION 34）。
+v34（重新生成 / 编辑提问的替换）= ``ai_chat_messages.superseded_at``（NULL 默认）：被新回复替换掉
+的那一支、或撤销后丢弃的新回复记下替换时刻。只软标记不删除（撤销能翻回来）；``list_messages``
+滤掉非 NULL 行，写面是 ``set_messages_superseded``（渲染端在重新生成 / 编辑与撤销时调用）。
+读写都经 ``_has_column`` 兼容尚未迁移的旧库。
 v33（Phase 4 — Usage 与 Prompt Cache 命中率监控）= ``ai_chat_messages`` 与
 ``ai_chat_group_turn`` 新增 ``cache_read_tokens`` / ``cache_write_tokens``（NULL 默认），
 另建 ``ai_llm_usage_log`` 记录辅助 LLM 消耗（auto_title / compact / search_agent /
@@ -609,13 +613,17 @@ class ChatDb:
         limit: Optional[int] = None,
         before_id: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
-        """某 session 的消息（按 created_at/id 升序；可选尾部窗口分页）。镜像 listMessages → ChatMessage[]。"""
+        """某 session 的消息（按 created_at/id 升序；可选尾部窗口分页）。镜像 listMessages → ChatMessage[]。
+
+        被重新生成 / 编辑提问替换掉的消息（v34 ``superseded_at`` 非空）不在内。"""
+        where = "session_id = ?"
+        if self._has_column("ai_chat_messages", "superseded_at"):
+            where += " AND superseded_at IS NULL"
         if limit is None and before_id is None:
             return self._read_all(
-                "SELECT * FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at ASC, id ASC",
+                f"SELECT * FROM ai_chat_messages WHERE {where} ORDER BY created_at ASC, id ASC",
                 (session_id,),
             )
-        where = "session_id = ?"
         params: list[Any] = [session_id]
         if before_id is not None:
             where += " AND id < ?"
@@ -1190,6 +1198,28 @@ class ChatDb:
         return self._read_one(
             "SELECT * FROM ai_chat_messages WHERE id = ?", (message_id,)
         )
+
+    def set_messages_superseded(
+        self, session_id: int, message_ids: List[str], superseded: bool
+    ) -> int:
+        """把一组消息标成「已被替换」或翻回来（v34 ``superseded_at``），返回改动行数。
+
+        ``message_ids`` 是对话界面里的消息 id：本次运行里生成的消息是 ``ui_message_json`` 的
+        ``$.id``，重新加载出来的消息是行 id 的字符串（见前端 ``chatMessageToUIMessage``），两种都认。
+        只改这个 session 的行。旧库缺列 → no-op 返回 0。"""
+        ids = [str(i) for i in message_ids if str(i)]
+        if not ids or not self._has_column("ai_chat_messages", "superseded_at"):
+            return 0
+        marks = ",".join("?" for _ in ids)
+        with self._write_connection() as conn:
+            cur = conn.execute(
+                f"UPDATE ai_chat_messages SET superseded_at = ? "
+                f"WHERE session_id = ? AND (CAST(id AS TEXT) IN ({marks}) "
+                f"OR (ui_message_json IS NOT NULL "
+                f"AND json_extract(ui_message_json, '$.id') IN ({marks})))",
+                (_now_ms() if superseded else None, session_id, *ids, *ids),
+            )
+            return cur.rowcount
 
     def delete_messages_from_id(self, session_id: int, from_message_id: int) -> int:
         """删 from_message_id 及之后所有消息（含自身，行内编辑/群重跑）。"""

@@ -794,6 +794,15 @@ export function AgentConversation({
     })
 
   const sessionTitle = activeItem === null ? null : titleOf(activeItem, t)
+  // 团队对话有自己的身份和任务，/ 命令不跟着邮件或事项换。
+  const conversationContext =
+    agentIdentity !== undefined
+      ? undefined
+      : matterAnchor !== null
+        ? ('matter' as const)
+        : emailContext !== null
+          ? ('email' as const)
+          : undefined
   const composerControls = useMemo<ChatComposerControls>(
     () => ({
       effort: effort.control,
@@ -806,6 +815,7 @@ export function AgentConversation({
       queueModeActive,
       onEnqueueQueuedInput,
       onNewChat,
+      conversationContext,
       sessionTitle,
       mentions,
       onAddMention,
@@ -839,6 +849,7 @@ export function AgentConversation({
       queueModeActive,
       onEnqueueQueuedInput,
       onNewChat,
+      conversationContext,
       sessionTitle,
       mentions,
       onAddMention,
@@ -1115,6 +1126,14 @@ export function AgentConversation({
     emailContext !== null && matterAnchor === null && agentIdentity === undefined
       ? { title: t('agentView.emailWelcome.title'), hint: t('agentView.emailWelcome.hint') }
       : undefined
+  // 从事项打开的空对话：欢迎语和快捷提问都围绕这件事项，不给「总结收件箱未读」这类全局提问。
+  const matterWelcome =
+    matterAnchor !== null && agentIdentity === undefined
+      ? {
+          title: t('agentView.matterWelcome.title', { title: matterAnchor.title }),
+          hint: t('agentView.matterWelcome.hint')
+        }
+      : undefined
 
   // 0812 —— 外部入口（邮件工具栏「创建事项」）递进来的指令。三道门：
   //   ① 空会话才发（否则指令会落进一场无关的对话里；下面的 effect 负责先 newSession）；
@@ -1382,7 +1401,11 @@ export function AgentConversation({
                   通用 ToolTraceCard（回执与撤销当场消失）。非事项对话 surface=null → 现状不变。 */}
               <MatterChatSurfaceContext.Provider value={matter.surface}>
                 <AgentThread
-                  quickActions={<AgentQuickActions variant={emailWelcome ? 'email' : undefined} />}
+                  quickActions={
+                    <AgentQuickActions
+                      variant={emailWelcome ? 'email' : matterWelcome ? 'matter' : undefined}
+                    />
+                  }
                   onTurnComplete={handleTurnComplete}
                   welcomeAlign={welcomeAlign}
                   contextChip={contextChips}
@@ -1390,9 +1413,9 @@ export function AgentConversation({
                   runStatusSlot={runStatusSlot}
                   headerSlot={loadOlderBar}
                   scrollKeeper={scrollKeeper}
-                  // P4b —— 团队会话的空态（Logo + 名字 + 排程一句话）；其余宿主（含事项对话）
-                  // 走通用 welcome。
-                  welcomeOverride={agentIdentity?.welcome ?? emailWelcome}
+                  // P4b —— 团队会话的空态（Logo + 名字 + 排程一句话）；带邮件 / 事项的对话各有
+                  // 自己的一套；其余宿主走通用 welcome。
+                  welcomeOverride={agentIdentity?.welcome ?? emailWelcome ?? matterWelcome}
                 />
               </MatterChatSurfaceContext.Provider>
             </AiSdkRuntimeProvider>

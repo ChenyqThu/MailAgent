@@ -21,7 +21,14 @@ import { useTranslation } from 'react-i18next'
 import { Plug } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
-import { ApprovalActions, CardDetails, CardFrame, CardParams, TerminalBanner } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardDetails,
+  CardFrame,
+  CardParams,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 import { ToolTraceCard } from './ToolTraceCard'
 import { isMcpToolName, mcpGatewayToolName, parseMcpToolName } from '../mcpToolName'
@@ -110,7 +117,7 @@ function argsPreview(args: unknown, argsText: string | undefined): string {
 }
 
 export function McpApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
-  const { toolName, args, argsText, respondToApproval } = props
+  const { toolName, args, argsText, result, respondToApproval } = props
   const { t } = useTranslation()
   const phase = deriveCardPhase(props)
   const parsed = parseMcpToolName(toolName)
@@ -176,7 +183,11 @@ export function McpApprovalCard(props: ToolCallMessagePartProps): React.JSX.Elem
         <div className="mt-1.5 text-aux text-ink-fg-2">{t('chat.mcpApprovalCard.label')}</div>
       ) : null}
       {phase === 'error' ? (
-        <div className="text-aux text-fail">{t('chat.mcpApprovalCard.error')}</div>
+        <ToolRunFailure
+          title={t('chat.mcpApprovalCard.error')}
+          action={t('chat.mcpApprovalCard.title')}
+          result={result}
+        />
       ) : (
         // A4 — rendered outside the phase branches so it survives the decision and can fold the
         // args payload away once the card is settled. Open while pending (review surface).

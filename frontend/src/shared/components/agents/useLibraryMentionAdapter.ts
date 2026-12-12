@@ -45,6 +45,9 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
   adapter: TriggerAdapter
   isLoading: boolean
   onInserted: (item: Unstable_TriggerItem) => void
+  /** 当前这次搜索没拿到结果是因为出错，不是没有匹配。 */
+  isFailed: () => boolean
+  retry: () => void
 } {
   const { t } = useTranslation()
   const libraryApi = useMemo(() => createLibraryApi(resolveApiBaseUrl()), [])
@@ -54,9 +57,14 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
 
   const [items, setItems] = useState<readonly Unstable_TriggerItem[]>([])
   const [loading, setLoading] = useState(false)
-  const stateRef = useRef<{ query: string; items: readonly Unstable_TriggerItem[] }>({
+  const stateRef = useRef<{
+    query: string
+    items: readonly Unstable_TriggerItem[]
+    failed: boolean
+  }>({
     query: MENTION_SENTINEL,
-    items: []
+    items: [],
+    failed: false
   })
   const refsRef = useRef<Map<string, LibraryMentionRef>>(new Map())
   const seqRef = useRef(0)
@@ -89,12 +97,12 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
               metadata: { icon: 'library', fileId: hit.id }
             })
           }
-          stateRef.current = { query: q, items: mapped }
+          stateRef.current = { query: q, items: mapped, failed: false }
           setItems(mapped)
         })
         .catch(() => {
           if (seq !== seqRef.current) return
-          stateRef.current = { query: q, items: [] }
+          stateRef.current = { query: q, items: [], failed: true }
           setItems([])
         })
         .finally(() => {
@@ -116,7 +124,7 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
         if (query !== stateRef.current.query) {
           // New query — clear stale items + invalidate any in-flight fetch (seq bump) so a late
           // response for the OLD query can't repopulate stale results. Then (re)schedule.
-          stateRef.current = { query, items: [] }
+          stateRef.current = { query, items: [], failed: false }
           seqRef.current += 1
           if (timerRef.current) clearTimeout(timerRef.current)
           if (query.trim().length > 0) {
@@ -147,5 +155,11 @@ export function useLibraryMentionAdapter(controls: ChatComposerControls | null):
     [controls]
   )
 
-  return { adapter, isLoading: loading, onInserted }
+  const isFailed = useCallback(() => visible && stateRef.current.failed, [visible])
+  const retry = useCallback(() => {
+    const { query, failed } = stateRef.current
+    if (failed) fetchNow(query)
+  }, [fetchNow])
+
+  return { adapter, isLoading: loading, onInserted, isFailed, retry }
 }

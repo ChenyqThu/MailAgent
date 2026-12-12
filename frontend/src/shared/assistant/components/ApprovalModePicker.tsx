@@ -37,6 +37,7 @@ import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
+import { useMenuKeyboard } from '@shared/hooks/useMenuKeyboard'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { useGlobalApprovalMode, type GlobalApprovalMode } from '@shared/lib/globalApprovalMode'
 
@@ -82,6 +83,13 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
       transformOrigin: variant === 'icon' ? 'bottom left' : 'bottom center'
     },
     enterDuration: DUR.fast
+  })
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const onMenuKeyDown = useMenuKeyboard({
+    open,
+    menuRef,
+    triggerRef,
+    focusKey: confirmingBypass ? 'confirm' : 'modes'
   })
 
   // 🔴 confirm 步骤的复位放在**开**的那一侧（`toggleMenu`），不在关的那一侧 —— 与
@@ -150,7 +158,9 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
   const trigger =
     variant === 'icon' ? (
       <button
+        ref={triggerRef}
         type="button"
+        data-composer-picker="approval"
         onClick={toggleMenu}
         aria-label={label}
         aria-expanded={open}
@@ -172,7 +182,9 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
       </button>
     ) : (
       <button
+        ref={triggerRef}
         type="button"
+        data-composer-picker="approval"
         onClick={toggleMenu}
         aria-label={label}
         aria-expanded={open}
@@ -213,6 +225,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
           ref={menuRef}
           role="menu"
           aria-label={label}
+          onKeyDown={onMenuKeyDown}
           // 🔴 锚定按 variant 分两套，因为**两面的触发器位置与可用宽度都不一样**（这不是
           // 「按 variant 分叉行为」，是同一条几何约束在两组坐标下的解）：
           //
@@ -247,6 +260,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
               <div className="mt-2 flex justify-end gap-1.5">
                 <button
                   type="button"
+                  data-autofocus
                   disabled={saving}
                   onClick={closeMenu}
                   className="rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-50"

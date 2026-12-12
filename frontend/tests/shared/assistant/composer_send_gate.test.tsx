@@ -426,6 +426,62 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
     await waitFor(() => expect(onNewChat).toHaveBeenCalledTimes(1))
   })
 
+  test.each([
+    ['email', 'chat.quickActions.summarize', 'chat.quickActions.summarizePrompt'],
+    [
+      'matter',
+      'agentView.matterQuickActions.progress.label',
+      'agentView.matterQuickActions.progress.prompt'
+    ]
+  ] as const)(
+    '%s 对话里 / 提问跟着这个对象走，不出现收件箱那套',
+    async (context, labelKey, promptKey) => {
+      render(
+        <AgentHarness sendDisabled={false} controls={{ conversationContext: context }}>
+          <AgentComposer />
+        </AgentHarness>
+      )
+      act(() => capturedAui!.composer().setText('/'))
+      fireEvent.click(await screen.findByText(i18n.t(labelKey)))
+      await waitFor(() => expect(capturedAui!.composer().getState().text).toBe(i18n.t(promptKey)))
+      act(() => capturedAui!.composer().setText('/'))
+      await screen.findByText(i18n.t(labelKey))
+      expect(screen.queryByText(i18n.t('agentView.quickActions.summarize.label'))).toBeNull()
+    }
+  )
+
+  test('/ 切换模型：不填文字，直接打开模型菜单', async () => {
+    render(
+      <AgentHarness
+        sendDisabled={false}
+        controls={{
+          availableModels: [
+            {
+              ref: 'claude-sonnet-4-6',
+              providerId: 'default',
+              providerLabel: null,
+              protocol: null,
+              modelId: 'claude-sonnet-4-6',
+              displayName: 'claude-sonnet-4-6',
+              capabilities: null,
+              maxOutput: null,
+              contextWindow: null,
+              catalogMeta: null
+            }
+          ]
+        }}
+      >
+        <AgentComposer />
+      </AgentHarness>
+    )
+    act(() => capturedAui!.composer().setText('/'))
+    fireEvent.click(await screen.findByText(i18n.t('chat.palette.switchModel')))
+    await waitFor(() =>
+      expect(screen.getByRole('menu', { name: i18n.t('chat.composer.model') })).toBeTruthy()
+    )
+    expect(capturedAui!.composer().getState().text).toBe('')
+  })
+
   test('/new 换掉当前输入框时，留给旧对话的草稿里没有「/new」', async () => {
     let draft = ''
     function Host(): React.ReactElement {
@@ -461,12 +517,33 @@ describe('codex r3 P2 — sendDisabled gates the agent composer paths (Lexical E
         <AgentComposer />
       </AgentHarness>
     )
-    expect(useCommandContext.getState().registrations).toEqual([])
+    const commandIds = (): string[] =>
+      useCommandContext.getState().registrations.flatMap((r) => r.commands.map((c) => c.id))
+    expect(commandIds()).not.toContain('chatStop')
     act(() => capturedAui!.thread().append('hi'))
-    await waitFor(() => expect(useCommandContext.getState().registrations).toHaveLength(1))
+    await waitFor(() => expect(commandIds()).toContain('chatStop'))
+    expect(useCommandContext.getState().registrations).toHaveLength(1)
     const [group] = useCommandContext.getState().registrations
     expect(group!.level).toBe('page')
     expect(group!.title).toBe(i18n.t('palette.context.chat', { title: '周报' }))
+    view.unmount()
+  })
+
+  test('⌘K 一打开就回车不会重新生成或新建对话：这两条排在最后', async () => {
+    const seeded = [
+      fakeMessage({ id: 1, role: 'user', content: '总结一下' }),
+      fakeMessage({ id: 2, role: 'assistant', content: '好的。' })
+    ]
+    const view = render(
+      <AgentHarness sendDisabled={false} controls={{ onNewChat: vi.fn() }} initialMessages={seeded}>
+        <AgentComposer />
+      </AgentHarness>
+    )
+    const ids = (): string[] =>
+      useCommandContext.getState().registrations.flatMap((r) => r.commands.map((c) => c.id))
+    await waitFor(() => expect(ids()).toContain('regenerate'))
+    expect(ids().slice(-2)).toEqual(['newChat', 'regenerate'])
+    expect(ids()[0]).not.toBe('regenerate')
     view.unmount()
   })
 
