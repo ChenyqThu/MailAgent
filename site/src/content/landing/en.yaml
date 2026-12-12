@@ -59,7 +59,7 @@ today:
     shape of the day is clear.
   points:
     - title: More than yes or no
-      body: Run it as proposed, edit the parameters first, or answer in a sentence — a refusal goes back to the agent with your reason attached.
+      body: Approve it as proposed, edit the parameters before approving, or answer in a sentence — a refusal goes back to the agent with your reason attached.
     - title: Replies, grouped by thread
       body: One row per thread, collapsed by default. Mark a thread as needing no reply and it stays quiet — until someone writes again.
     - title: One bell for everything
@@ -186,7 +186,7 @@ trust:
     limits into the structure, not into a prompt.
   points:
     - title: A setting for every tool
-      body: Run directly, ask first, or disabled — set per tool. Frequent, reversible actions like drafting, flagging and archiving run directly by default; the rest ask first.
+      body: No approval needed, needs approval, or disabled — set per tool. Frequent, reversible actions like drafting, flagging and archiving need no approval by default; the rest need approval.
     - title: Sending mail always asks
       body: Sending email, running commands, installing skills and changing agents always ask, and that can't be lowered. The only exception for sending is a recipient allowlist you set yourself.
     - title: The card shows what will happen
@@ -243,8 +243,8 @@ faq:
       a: >-
         No. Every tool has an approval setting. Sending mail, running commands, installing skills and
         changing agents always ask, and sending is only exempt for a recipient allowlist you set
-        yourself. Reversible actions like drafting, flagging and archiving run directly by default;
-        you can switch any of them to ask first.
+        yourself. Reversible actions like drafting, flagging and archiving need no approval by default;
+        you can switch any of them to “Needs approval”.
     - q: Which models does it support?
       a: >-
         It ships model metadata for 18 providers, including Anthropic, OpenAI, Google, DeepSeek,

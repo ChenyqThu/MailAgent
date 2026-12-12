@@ -413,21 +413,21 @@ describe('ContactProfileCard · 证据 hover tooltip', () => {
 })
 
 describe('ContactProfileCard · 四种「没有画像」文案语义不混', () => {
-  test('未开启：只给「到 Agents 页开启」，不给「立即生成」', () => {
+  test('未开启：只给「到团队页开启」，不给「立即生成」', () => {
     renderCard(profileOf({ document: null, status: 'unconfigured', eligible: false }))
 
     expect(screen.getByText('AI 画像未开启')).toBeTruthy()
-    expect(screen.getByText('到 Agents 页开启画像 Agent')).toBeTruthy()
+    expect(screen.getByText('到「团队」页开启画像 Agent')).toBeTruthy()
     expect(screen.queryByText('立即生成')).toBeNull()
     expect(screen.queryByText('重试')).toBeNull()
   })
 
-  test('未开启：点「到 Agents 页开启」先点名画像 Agent 的配置，再跳 Agents 页', () => {
+  test('未开启：点「到团队页开启」先点名画像 Agent 的配置，再跳团队页', () => {
     useAgentsNavigation.getState().clear()
     mockNavigate.mockClear()
     renderCard(profileOf({ document: null, status: 'unconfigured', eligible: false }))
 
-    fireEvent.click(screen.getByText('到 Agents 页开启画像 Agent'))
+    fireEvent.click(screen.getByText('到「团队」页开启画像 Agent'))
 
     expect(useAgentsNavigation.getState().targetAgentId).toBe(CONTACT_PROFILE_AGENT_ID)
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/agents' })

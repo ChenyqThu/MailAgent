@@ -8,10 +8,9 @@
 //
 // 三条与别的设置区不同的取舍（都是有意的）：
 //
-//   1. **flag off 时不隐身，如实显示「未启用」**。ConnectorsSection 在 flag off 时整区
-//      `return null`；这里不。理由：`MAILAGENT_IM_FEISHU` 是**没有 UI 开关**的 env 灰度闸
-//      （双载体、翻它要同时重启 serve 与 app），整区隐身 = 用户既不知道有这个功能、也不
-//      知道它为什么不工作。摆出来 + 写清键名，才是「能决定」而不是「找不到」。
+//   1. **flag off 时不隐身，如实显示「未启用」并给出总开关**。ConnectorsSection 在 flag off
+//      时整区 `return null`；这里不。理由：`MAILAGENT_IM_FEISHU` 双载体（serve 与 gateway 都在
+//      启动时读），整区隐身 = 用户既不知道有这个功能、也不知道它为什么不工作。
 //
 //   2. **IM 工具集是陈述，不是配置**。那五行不是开关 —— 它们由 `im_chat` 的 policy 矩阵
 //      钉死（读免批 / 写恒 HITL / 本地命令·配置修改·外呼根本不注册），把它们画成可点的
@@ -53,6 +52,7 @@ import { toolTitleKey } from '@shared/components/chat/tool_steps'
 
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
+import { EnvField } from '../parts/EnvField'
 import { settleEnvWrite } from '../parts/envWrite'
 import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { resolveApiBaseUrl } from './shared'
@@ -612,6 +612,17 @@ export function ImFeishuSection(): React.ReactElement {
           {statusLabelKey ? t(statusLabelKey) : effectiveStatus}
         </span>
       </Row>
+      {/* 后台服务和 AI 网关都只在启动时读这个开关，改完要退出重开 App，不进重启横幅。 */}
+      {s && !s.enabled ? (
+        <EnvField
+          envKey="MAILAGENT_IM_FEISHU"
+          control="toggle"
+          defaultOn
+          hotReload
+          label={t('settings.imFeishu.enableToggle')}
+          helper={t('settings.imFeishu.enableHelper')}
+        />
+      ) : null}
 
       {/* ② 应用凭证 —— 写 `external_credential` 行（不是 env！见文件头最后一条）。 */}
       <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">

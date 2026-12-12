@@ -232,7 +232,7 @@
       "suggestHint": "Adopting writes the value into the identity field and locks it; ignoring only dismisses it this round. AI never edits identity fields directly.",
       "off": "AI profiles are off",
       "offHint": "Once on, the profile agent batch-reads your exchanges to write a profile and propose values from signatures. It only reads mail; it never edits identity fields.",
-      "offCta": "Enable the profile agent in Agents",
+      "offCta": "Enable the profile agent in Team",
       "threshold": "Not enough exchange yet",
       "thresholdHint": "Generated automatically after {min} messages ({n} so far, {need} to go). You can also generate one now.",
       "queued": "Threshold met · waiting for the next batch",
@@ -343,7 +343,7 @@
         "queue": "To review {count}",
         "runs": "Runs"
       },
-      "gotoConfig": "Model, schedule, prompt and tool list all live on the “Contacts governance” card in Agents",
+      "gotoConfig": "Model, schedule, prompt and tool list all live on the “Contacts governance” card in Team",
       "gotoConfigCta": "Configure",
       "empty": {
         "title": "Nothing to review",

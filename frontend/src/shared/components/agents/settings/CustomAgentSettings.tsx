@@ -157,7 +157,7 @@ function isComputerUseScoped(grant: CustomAgentComputerUseGrant | null): boolean
   )
 }
 
-// title → 稳定 slug（新建 agent id），镜像 CustomAgentDrawer.slugifyTitle。
+// title → 稳定 slug（新建 agent id）。
 function slugifyTitle(title: string): string {
   const slug = title
     .trim()

@@ -741,6 +741,7 @@ export function GroupChatView({
         now={nowMs}
         loading={messagesQ.isLoading}
         error={messagesQ.isError ? messagesQ.error : null}
+        retryingLoad={messagesQ.isFetching}
         onRetryLoad={() => void messagesQ.refetch()}
         empty={emptyVariant}
         retryStates={retryUiStates}

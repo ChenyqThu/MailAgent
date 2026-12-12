@@ -533,9 +533,10 @@ export function listAllSessions(options: ListAllSessionsOptions = {}): ChatSessi
          s.origin, s.agent_id, s.agent_job_id, s.trigger_id, s.trigger_kind, s.trigger_fired_at,
          s.last_read_at, s.pinned_at, s.starred, s.members_json,
          (SELECT substr(m.content, 1, 500) FROM ai_chat_messages m
-            WHERE m.session_id = s.id AND m.role = 'user'
+            WHERE m.session_id = s.id AND m.role = 'user' AND m.superseded_at IS NULL
             ORDER BY m.created_at ASC LIMIT 1) AS first_user_message,
-         (SELECT COUNT(*) FROM ai_chat_messages m WHERE m.session_id = s.id) AS message_count${threadUnreadCol}
+         (SELECT COUNT(*) FROM ai_chat_messages m
+            WHERE m.session_id = s.id AND m.superseded_at IS NULL) AS message_count${threadUnreadCol}
        FROM ai_chat_sessions s
        WHERE ${includeArchived ? '1 = 1' : 's.archived = 0'}
          AND ${originClause}${anchorClause}

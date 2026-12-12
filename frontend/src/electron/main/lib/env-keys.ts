@@ -185,9 +185,12 @@ export const MANAGED_ENV_KEYS = [
   // (ai_gateway_lifecycle.ts `imWebEnabled` = envBool('MAILAGENT_IM_WEB_ENABLED', false)) →
   // 设置-AI「飞书对话」区 ImFeishuSection 的真开关，故必须在册。默认 OFF (网页内容不可信,
   // 且飞书账号被盗 ≠ 电脑被盗) → EnvField/Switch 未设时如实显示为关。restart-required
-  // (gateway 启动读一次)。非 secret。🔴 总闸 MAILAGENT_IM_FEISHU **有意不在册** ——
-  // 灰度期由 env 手动管理 (双载体, 翻它要同时重启 serve 与 app), UI 只显示状态不给开关。
+  // (gateway 启动读一次)。非 secret。
   'MAILAGENT_IM_WEB_ENABLED',
+
+  // — 飞书对话总开关（「飞书对话」区在它关着时给出的开关）。双载体：Node gateway 与 serve-api
+  // 都在启动时读，默认 ON，显式 false 关闭。翻它要退出重开 App，EnvField hotReload 不进横幅。
+  'MAILAGENT_IM_FEISHU',
 
   // — 连接器总开关（「工具与 MCP」页在它关着时给出的开关）。双载体：Node gateway
   // (ai_gateway_lifecycle envBool) 与 serve-api (pydantic mcp_connectors_enabled) 都在启动时读，

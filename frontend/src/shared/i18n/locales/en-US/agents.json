@@ -452,7 +452,6 @@
       "aggregation": "Data source",
       "aggWeekly": "Weekly auto-aggregates the past 7 days' daily reports; missing days are noted.",
       "aggMonthly": "Monthly auto-aggregates the prior natural month's daily reports; missing days are noted.",
-      "cancel": "Cancel",
       "save": "Save"
     },
     "source": {
@@ -657,9 +656,7 @@
       "importInvalidFile": "This isn't a valid agent configuration. Choose a .json file exported from MailAgent.",
       "unmetDependencies": "Unmet dependencies: {items}",
       "newTitle": "New agent",
-      "configTitle": "Custom Agent · {title}",
       "newTileTitle": "New agent",
-      "enableHint": "When enabled, runs automatically on the trigger below (it won't run on its own when set to On demand).",
       "titlePlaceholder": "e.g. DMS approval helper",
       "descriptionLabel": "Description",
       "descriptionHint": "The General Agent uses this to decide when to hand work to it.",
@@ -672,7 +669,6 @@
       "errCron5": "Cron must be a standard 5-field expression (min hour dom mon dow).",
       "errEmailPredicate": "Email trigger needs at least one of: sender / subject / folders / thread IDs.",
       "errCalendarLead": "Lead time must be between 1 minute and 30 days.",
-      "errMaxRunSeconds": "The longest single run must be between 1 and {max} seconds.",
       "errMaxRunMinutes": "The longest single run must be between 1 and {max} minutes.",
       "errMaxRunsPerDay": "Max runs per day must be at least 1. To pause this agent, turn off “Enable this Agent” at the top.",
       "runNeedsEnable": "Turn on “Enable this Agent” at the top before running it.",
@@ -874,7 +870,6 @@
         "label": "Run budget",
         "hint": "Caps run frequency and wall-clock duration",
         "maxRunsPerDay": "Max runs per day",
-        "maxRunSeconds": "Longest single run (seconds, up to {max})",
         "maxRunMinutes": "Longest single run (minutes, up to {max})"
       },
       "card": {

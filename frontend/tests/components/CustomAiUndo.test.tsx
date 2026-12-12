@@ -309,6 +309,35 @@ describe('技能包读取失败', () => {
     expect(await screen.findByText(/还没有配置项/)).toBeTruthy()
     expect(screen.queryByText('技能包配置读取失败')).toBeNull()
   })
+
+  test('配置已读到、后台刷新失败 → 编辑器和密钥留着，上方提示数据旧了并可重试', async () => {
+    chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+    chat.listSkillSecretMeta.mockResolvedValue([{ name: 'DEMO_KEY', updatedAt: null }])
+    chat.getSkillConfig.mockResolvedValue({ region: 'eu' })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <SkillPacksSection />
+      </QueryClientProvider>
+    )
+    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    const editor = (): HTMLTextAreaElement | null => document.querySelector('textarea')
+    await waitFor(() => expect(editor()?.value).toContain('"region": "eu"'))
+    chat.getSkillConfig.mockRejectedValue(new Error('offline'))
+    chat.listSkillSecretMeta.mockRejectedValue(new Error('offline'))
+    await act(async () => {
+      await client.refetchQueries()
+    })
+    await waitFor(() => expect(screen.getAllByText(/刷新失败，显示的是/)).toHaveLength(2))
+    expect(editor()?.value).toContain('"region": "eu"')
+    expect(screen.getByText('DEMO_KEY')).toBeTruthy()
+    expect(screen.queryByText('技能包配置读取失败')).toBeNull()
+    expect(screen.queryByText('没能读取这个技能已存的密钥')).toBeNull()
+    chat.getSkillConfig.mockResolvedValue({ region: 'eu' })
+    chat.listSkillSecretMeta.mockResolvedValue([{ name: 'DEMO_KEY', updatedAt: null }])
+    for (const btn of screen.getAllByRole('button', { name: '重试' })) fireEvent.click(btn)
+    await waitFor(() => expect(screen.queryByText(/刷新失败，显示的是/)).toBeNull())
+  })
 })
 
 test('卸载技能包成功的提示用标题，与失败提示同一个叫法', async () => {

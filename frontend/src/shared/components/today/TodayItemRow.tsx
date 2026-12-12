@@ -24,7 +24,7 @@ import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 
 import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
 import { fetchPendingApproval } from '@shared/assistant/approvalRecordClient'
-import { RunStateBadge } from '@shared/components/agents/CustomAgentDrawer'
+import { RunStateBadge } from '@shared/components/agents/custom-agent/RunStateBadge'
 import {
   clearMatterEditDraft,
   readMatterEditDraft,

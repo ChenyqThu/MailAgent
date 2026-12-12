@@ -79,6 +79,7 @@ export function GroupTranscript({
   now,
   loading,
   error,
+  retryingLoad,
   onRetryLoad,
   empty,
   retryStates,
@@ -101,6 +102,8 @@ export function GroupTranscript({
   loading: boolean
   /** 读取消息的错误；null = 没出错。 */
   error: unknown
+  /** 「重新加载」发出后到结果回来之前为 true。 */
+  retryingLoad: boolean
   onRetryLoad: () => void
   empty: GroupTranscriptEmpty
   retryStates: ReadonlyMap<string, RetryUiState>
@@ -205,6 +208,7 @@ export function GroupTranscript({
         title={t('groupChat.transcript.loadFailed')}
         error={error}
         retryLabel={t('common.reload')}
+        retrying={retryingLoad}
         onRetry={onRetryLoad}
       />
     )

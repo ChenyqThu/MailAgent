@@ -393,7 +393,7 @@ function createTrayInstance(): void {
         }
       },
       {
-        label: 'LLM 用量与缓存看板',
+        label: 'AI 用量',
         click: (): void => {
           void dispatchTrayAction(
             { kind: 'openLlmDashboard' },

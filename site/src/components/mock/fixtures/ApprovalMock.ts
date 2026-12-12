@@ -48,11 +48,11 @@ export interface ApprovalMockData {
 export const approvalMock: Record<'zh-CN' | 'en', ApprovalMockData> = {
   'zh-CN': {
     card: {
-      title: '待审批',
+      title: '待批准',
       ago: '刚刚',
       tool: '起草回复',
       toolId: 'email_draft_reply',
-      tierLabel: '先确认',
+      tierLabel: '需批准',
       lead: 'AI 请求执行 起草回复，需要你批准。',
       facts: [
         { label: '收件人', value: 'maya.lin@northwind.example' },
@@ -69,8 +69,8 @@ export const approvalMock: Record<'zh-CN' | 'en', ApprovalMockData> = {
     },
     tiers: {
       title: '工具审批档',
-      labels: { auto: '直接执行', ask: '先确认', deny: '禁用' },
-      fixed: '恒需确认',
+      labels: { auto: '免审批', ask: '需批准', deny: '禁用' },
+      fixed: '始终需批准',
       fixedTip: '该工具的审批形状固定：发送走收件人白名单、本地命令走自动化策略白名单、Skill 安装与 Agent 改动恒弹卡。',
       rows: [
         { tool: '起草新邮件', id: 'email_draft_compose', tier: 'auto' },
@@ -86,7 +86,7 @@ export const approvalMock: Record<'zh-CN' | 'en', ApprovalMockData> = {
       ago: 'just now',
       tool: 'Draft reply',
       toolId: 'email_draft_reply',
-      tierLabel: 'Ask first',
+      tierLabel: 'Needs approval',
       lead: 'The assistant wants to run Draft reply — your approval is required.',
       facts: [
         { label: 'To', value: 'maya.lin@northwind.example' },
@@ -103,8 +103,8 @@ export const approvalMock: Record<'zh-CN' | 'en', ApprovalMockData> = {
     },
     tiers: {
       title: 'Per-tool approval tiers',
-      labels: { auto: 'Run directly', ask: 'Ask first', deny: 'Disabled' },
-      fixed: 'Always asks',
+      labels: { auto: 'No approval needed', ask: 'Needs approval', deny: 'Disabled' },
+      fixed: 'Always needs approval',
       fixedTip:
         "This tool's approval shape is fixed: sends use the recipient whitelist, local commands use the automation-policy whitelist, skill installs and agent changes always show a card.",
       rows: [

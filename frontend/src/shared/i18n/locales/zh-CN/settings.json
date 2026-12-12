@@ -436,7 +436,9 @@
       "loading": "正在读取飞书连接状态…",
       "loadError": "飞书连接状态没读出来。",
       "connection": "连接状态",
-      "disabledHint": "未启用。飞书入口由配置文件控制：在 .env 里设 MAILAGENT_IM_FEISHU=true，再重启后台服务和应用。",
+      "disabledHint": "未启用：在飞书里发给对话机器人的消息不会被处理，也不会有回复。",
+      "enableToggle": "启用飞书对话",
+      "enableHelper": "改完退出并重新打开 MailAgent 才生效。",
       "connectedAt": "建立连接：{time}",
       "lastEventAt": "最近一次收到消息：{time}",
       "noCredential": "尚未配置对话 bot 的应用凭证 —— 在下面的「应用凭证」里填 App ID 与 App Secret 保存即可。",
@@ -589,7 +591,7 @@
         "customAgents": {
           "title": "自定义 Agent",
           "desc": "创建按计划或邮件触发的自动化 Agent。",
-          "action": "前往 Agents"
+          "action": "前往「团队」"
         }
       }
     },
@@ -2640,7 +2642,7 @@
         },
         "email_write": {
           "label": "发信",
-          "desc": "真实发出邮件，无法撤回。外部 Agent 读到的邮件可能夹带指令，建议在客户端保持「先确认」。"
+          "desc": "真实发出邮件，无法撤回。外部 Agent 读到的邮件可能夹带指令，建议在客户端保持「需批准」。"
         }
       },
       "revealed": {
@@ -2669,12 +2671,12 @@
       },
       "tools": {
         "title": "对外工具",
-        "helper": "外部 Agent 能看到的工具，按所需权限分组。每个密钥只能看到自己权限内的那部分；写入类工具建议在客户端设为「先确认」。",
+        "helper": "外部 Agent 能看到的工具，按所需权限分组。每个密钥只能看到自己权限内的那部分；写入类工具建议在客户端设为「需批准」。",
         "groupTitle": "{name} · {count}",
         "groupKeys": "{count, plural, =0 {没有有效密钥拥有此权限} other {# 个有效密钥拥有此权限}}",
         "noScope": "无需权限",
-        "suggestAuto": "建议：直接执行",
-        "suggestAsk": "建议：先确认"
+        "suggestAuto": "建议：免审批",
+        "suggestAsk": "建议：需批准"
       },
       "audit": {
         "title": "最近调用",

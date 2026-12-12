@@ -26,7 +26,7 @@ import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
 import { ageLabel } from '@shared/lib/ageLabel'
 
 import { AgentThread } from './AgentThread'
-import { RunStateBadge } from './CustomAgentDrawer'
+import { RunStateBadge } from './custom-agent/RunStateBadge'
 import { ReportIcon } from './primitives'
 import { useAgentRuns, useReportConfig } from './hooks'
 import { AgentRunTriggerBubble, RunRawPromptBlock } from './runRecordBlocks'

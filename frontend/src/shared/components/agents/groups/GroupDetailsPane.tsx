@@ -803,6 +803,7 @@ interface UsageQuery<T> {
   data: T | undefined
   isPending: boolean
   isError: boolean
+  isFetching: boolean
   error: unknown
   refetch: () => unknown
 }
@@ -811,10 +812,12 @@ interface UsageQuery<T> {
 function UsageLoadFailed({
   title,
   error,
+  retrying,
   onRetry
 }: {
   title: string
   error: unknown
+  retrying: boolean
   onRetry: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -825,7 +828,8 @@ function UsageLoadFailed({
       <button
         type="button"
         onClick={onRetry}
-        className="flex items-center gap-1 self-start text-ink-fg-1 underline-offset-2 hover:underline"
+        disabled={retrying}
+        className="flex items-center gap-1 self-start text-ink-fg-1 underline-offset-2 hover:underline disabled:opacity-50 disabled:hover:no-underline"
       >
         <RotateCcw size={12} strokeWidth={2} />
         {t('common.reload')}
@@ -877,6 +881,7 @@ function UsageSection({
           <UsageLoadFailed
             title={t('groupChat.details.usageLoadFailed')}
             error={metricsQ.error}
+            retrying={metricsQ.isFetching}
             onRetry={() => void metricsQ.refetch()}
           />
         </div>
@@ -928,6 +933,7 @@ function UsageSection({
         <UsageLoadFailed
           title={t('groupChat.details.turnsLoadFailed')}
           error={turnsQ.error}
+          retrying={turnsQ.isFetching}
           onRetry={() => void turnsQ.refetch()}
         />
       ) : turnsQ.isPending ? (

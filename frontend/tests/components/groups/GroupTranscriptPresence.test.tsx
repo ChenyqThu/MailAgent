@@ -53,6 +53,7 @@ function renderTranscript(over: {
       now={over.now}
       loading={false}
       error={null}
+      retryingLoad={false}
       onRetryLoad={() => undefined}
       empty="orchestrated"
       retryStates={new Map()}
@@ -95,5 +96,36 @@ describe('GroupTranscript 在场态接线', () => {
       vi.advanceTimersByTime(16_000)
     })
     expect(screen.queryByTestId('turn-presence')).toBeNull()
+  })
+})
+
+// 消息读到过（空列表）、后来刷新失败：query 停在 error 态，点「重新加载」后只能靠按钮看出在读。
+describe('GroupTranscript 读取失败', () => {
+  test('重新加载进行中按钮不可再点', () => {
+    const view = (retryingLoad: boolean): React.ReactElement => (
+      <GroupTranscript
+        items={[]}
+        tail={{ inFlight: null, preparing: null, queued: [] }}
+        memberIds={['a1']}
+        memberMeta={MEMBER_META}
+        members={[{ agentId: 'a1', title: '调研员' }]}
+        now={Date.now()}
+        loading={false}
+        error={new TypeError('Failed to fetch')}
+        retryingLoad={retryingLoad}
+        onRetryLoad={() => undefined}
+        empty="orchestrated"
+        retryStates={new Map()}
+        onRetry={() => undefined}
+        attachmentsById={new Map()}
+        live={{ overlay: new Map(), lastEventAt: null }}
+      />
+    )
+    const { rerender } = render(view(false))
+    const reload = (): HTMLButtonElement =>
+      screen.getByRole('button', { name: i18n.t('common.reload') }) as HTMLButtonElement
+    expect(reload().disabled).toBe(false)
+    rerender(view(true))
+    expect(reload().disabled).toBe(true)
   })
 })

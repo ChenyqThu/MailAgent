@@ -301,7 +301,6 @@ export function AgentIdentityHeader({
   name,
   onNameChange,
   namePlaceholder,
-  inputStyle,
   meta
 }: {
   agentId: string
@@ -312,9 +311,6 @@ export function AgentIdentityHeader({
   /** 省略 = 该抽屉没有可编辑名称 → 右侧只读展示 name。 */
   onNameChange?: (value: string) => void
   namePlaceholder?: string
-  /** 给了就用调用方那份输入框样式（CustomAgentDrawer 沿用抽屉的普通输入框外观）；
-   *  省略 = 走内建的标题式输入框（配置页 hero 头）。 */
-  inputStyle?: React.CSSProperties
   /** 名称下的一行元信息（模型 / 排程摘要等）。只放现成的事实，缺省就不占位。 */
   meta?: React.ReactNode
 }): React.ReactElement {
@@ -334,12 +330,7 @@ export function AgentIdentityHeader({
               value={name}
               placeholder={namePlaceholder}
               onChange={(e) => onNameChange(e.target.value)}
-              className={
-                inputStyle
-                  ? undefined
-                  : 'w-full rounded-[var(--r-ctl)] border border-transparent bg-transparent px-2 py-1 text-[16px] font-semibold text-ink-fg transition-colors duration-fast hover:border-ink-border-soft hover:bg-ink-1/40 motion-reduce:transition-none'
-              }
-              style={inputStyle}
+              className="w-full rounded-[var(--r-ctl)] border border-transparent bg-transparent px-2 py-1 text-[16px] font-semibold text-ink-fg transition-colors duration-fast hover:border-ink-border-soft hover:bg-ink-1/40 motion-reduce:transition-none"
             />
           ) : (
             // px-2 与可编辑态输入框的内边距对齐：两态下名字的左边缘落在同一条竖线上。

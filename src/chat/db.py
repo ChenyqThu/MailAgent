@@ -551,13 +551,19 @@ class ChatDb:
         status_filter = " AND m.status = 'complete'" if self._has_column(
             "ai_chat_messages", "status"
         ) else ""
+        # 重新生成 / 编辑提问替换掉的消息（v34）不进预览、不计数。
+        live_filter = (
+            " AND m.superseded_at IS NULL"
+            if self._has_column("ai_chat_messages", "superseded_at")
+            else ""
+        )
         # 每列一个相关子查询而不是一次 join：SQLite 对 `WHERE session_id=? ORDER BY created_at
         # DESC LIMIT 1` 走同一条索引，写法与上面两列一致。role 只取 user/assistant ——
         # system 行是 group_stop 之类的编排痕迹，不是「谁说了什么」。
         last_message_cols = ",\n                 ".join(
             f"(SELECT {expr} FROM ai_chat_messages m"
             " WHERE m.session_id = s.id AND m.role IN ('user', 'assistant')"
-            f"{status_filter}"
+            f"{status_filter}{live_filter}"
             f" ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS {alias}"
             for expr, alias in (
                 ("substr(m.content, 1, 200)", "last_message_content"),
@@ -587,9 +593,10 @@ class ChatDb:
             f"""SELECT
                  s.*,
                  (SELECT substr(m.content, 1, 500) FROM ai_chat_messages m
-                    WHERE m.session_id = s.id AND m.role = 'user'
+                    WHERE m.session_id = s.id AND m.role = 'user'{live_filter}
                     ORDER BY m.created_at ASC LIMIT 1) AS first_user_message,
-                 (SELECT COUNT(*) FROM ai_chat_messages m WHERE m.session_id = s.id) AS message_count,
+                 (SELECT COUNT(*) FROM ai_chat_messages m
+                    WHERE m.session_id = s.id{live_filter}) AS message_count,
                  {last_message_cols}{thread_unread_col}
                FROM ai_chat_sessions s
                WHERE {where_clause}
@@ -647,11 +654,16 @@ class ChatDb:
         飞书 IM 桥（``src/im/bridge.py``，08-01 阶段 2 PR-3）在审批 decide 终态后
         取「本回合的完整最终回复」用 —— ``/decide`` 响应里的 ``summary`` 是 gateway
         180 字符截断的一行摘要，完整文本只在这儿。调用侧自带 created_at 时间闸 +
-        有界重试，本函数不做等待。
+        有界重试，本函数不做等待。被重新生成替换掉的回复（v34 ``superseded_at``）不算。
         """
+        live = (
+            " AND superseded_at IS NULL"
+            if self._has_column("ai_chat_messages", "superseded_at")
+            else ""
+        )
         return self._read_one(
-            "SELECT * FROM ai_chat_messages WHERE session_id = ? AND role = 'assistant' "
-            "ORDER BY created_at DESC, id DESC LIMIT 1",
+            "SELECT * FROM ai_chat_messages WHERE session_id = ? AND role = 'assistant'"
+            f"{live} ORDER BY created_at DESC, id DESC LIMIT 1",
             (session_id,),
         )
 
@@ -693,6 +705,12 @@ class ChatDb:
         snippets_per_session = max(1, min(int(snippets_per_session), 5))
         # 命中行按 hit-cap 预取：足够填满 session_limit×snippets 的聚合，又不无界扫全库。
         hit_cap = 200
+        # 重新生成 / 编辑提问替换掉的消息（v34）不参与检索。
+        live = (
+            " AND m.superseded_at IS NULL"
+            if self._has_column("ai_chat_messages", "superseded_at")
+            else ""
+        )
         try:
             with self._connection() as conn:
                 hits: Optional[List[sqlite3.Row]] = None
@@ -701,11 +719,11 @@ class ChatDb:
                     match_expr = '"' + query.replace('"', '""') + '"'
                     try:
                         hits = conn.execute(
-                            """SELECT m.session_id, m.id AS message_id, m.role,
+                            f"""SELECT m.session_id, m.id AS message_id, m.role,
                                       substr(m.content, 1, 4000) AS content, m.created_at
                                  FROM ai_chat_messages_fts f
                                  JOIN ai_chat_messages m ON m.id = f.rowid
-                                WHERE ai_chat_messages_fts MATCH ?
+                                WHERE ai_chat_messages_fts MATCH ?{live}
                                 ORDER BY rank
                                 LIMIT ?""",
                             (match_expr, hit_cap),
@@ -722,7 +740,9 @@ class ChatDb:
                         r"""SELECT m.session_id, m.id AS message_id, m.role,
                                   substr(m.content, 1, 4000) AS content, m.created_at
                              FROM ai_chat_messages m
-                            WHERE m.content LIKE ? ESCAPE '\'
+                            WHERE m.content LIKE ? ESCAPE '\'"""
+                        + live
+                        + """
                             ORDER BY m.created_at DESC, m.id DESC
                             LIMIT ?""",
                         (like_expr, hit_cap),

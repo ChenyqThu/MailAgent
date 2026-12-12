@@ -12,6 +12,7 @@ import {
   createNewSession,
   findUserMessageRowIdByUiId,
   getChatDb,
+  listAllSessions,
   listLastNMessages,
   listMessages
 } from '../../src/electron/main/chat_db'
@@ -109,6 +110,33 @@ describe('CHAT_DB v34 — superseded_at', () => {
     mark(oldId, null)
     mark(newId, Date.now())
     expect(listMessages(sessionId).map((m) => m.id)).toEqual([userId, oldId])
+  })
+
+  test('会话列表的计数和首个提问不算被替换的消息', () => {
+    const { sessionId, userId, oldId } = seedTurn()
+    const mark = (id: number): void => {
+      getChatDb()
+        .prepare('UPDATE ai_chat_messages SET superseded_at = ? WHERE id = ?')
+        .run(Date.now(), id)
+    }
+    mark(oldId)
+    const row = (): { message_count: number; first_user_message: string | null } =>
+      listAllSessions({ origin: 'all' }).find((s) => s.id === sessionId) as unknown as {
+        message_count: number
+        first_user_message: string | null
+      }
+    expect(row().message_count).toBe(2)
+    // 编辑第一个提问：原来的提问被标掉，新提问成为列表里显示的那一句。
+    mark(userId)
+    appendMessage({
+      sessionId,
+      role: 'user',
+      content: 'u-2',
+      status: 'complete',
+      uiMessageJson: JSON.stringify({ id: 'u-2', role: 'user', parts: [] })
+    })
+    expect(row().first_user_message).toBe('u-2')
+    expect(row().message_count).toBe(2)
   })
 
   test('重新加载过的对话里消息 id 是行 id：按行 id 也能认出已落库的提问，重新生成不再重复写一条', () => {

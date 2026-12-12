@@ -452,7 +452,6 @@
       "aggregation": "数据来源",
       "aggWeekly": "周报自动综合过去 7 天已生成的日报；缺失的天会标注。",
       "aggMonthly": "月报自动综合上一个自然月已生成的日报；缺失的天会标注。",
-      "cancel": "取消",
       "save": "保存"
     },
     "source": {
@@ -657,9 +656,7 @@
       "importInvalidFile": "这份内容不是有效的 Agent 配置。请选择从 MailAgent 导出的 .json 文件。",
       "unmetDependencies": "未满足依赖：{items}",
       "newTitle": "新建 Agent",
-      "configTitle": "自定义 Agent · {title}",
       "newTileTitle": "新建 Agent",
-      "enableHint": "启用后按下方触发条件自动运行（选「不定时」就不会自动运行）。",
       "titlePlaceholder": "如 DMS 审批助手",
       "descriptionLabel": "说明",
       "descriptionHint": "通用 Agent 会根据这段描述，决定什么时候把任务交给它。",
@@ -672,7 +669,6 @@
       "errCron5": "cron 必须是标准 5 段（分 时 日 月 周）。",
       "errEmailPredicate": "邮件触发至少填一项：发件人 / 主题 / 文件夹 / 线程 ID。",
       "errCalendarLead": "会前时间需在 1 分钟到 30 天之间。",
-      "errMaxRunSeconds": "单次最长运行时间需在 1–{max} 秒之间。",
       "errMaxRunMinutes": "单次最长运行时间需在 1–{max} 分钟之间。",
       "errMaxRunsPerDay": "每日运行上限至少为 1；想暂停它，请关掉页头的「启用此 Agent」。",
       "runNeedsEnable": "先打开页头的「启用此 Agent」，才能运行。",
@@ -874,7 +870,6 @@
         "label": "运行预算",
         "hint": "限制运行频率与单次最长耗时",
         "maxRunsPerDay": "每日运行上限",
-        "maxRunSeconds": "单次最长运行时间（秒，最多 {max}）",
         "maxRunMinutes": "单次最长运行时间（分钟，最多 {max}）"
       },
       "card": {

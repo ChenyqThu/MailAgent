@@ -247,7 +247,7 @@ describe('对外工具', () => {
     ])
     fireEvent.click(writeHeader)
     expect(writeHeader.getAttribute('aria-expanded')).toBe('true')
-    expect(within(groups[1]).getByText('建议：先确认')).toBeTruthy()
+    expect(within(groups[1]).getByText('建议：需批准')).toBeTruthy()
   })
 
   test('没有任何有效密钥拥有的权限，组头如实写「没有」', async () => {
@@ -350,7 +350,7 @@ describe('新建密钥', () => {
       expect(row.getAttribute('data-risk')).toBe('low')
       expect(within(row).getByText(name).className).not.toContain('text-warn')
     }
-    expect(within(riskOf('发信')).getByText(/邮件可能夹带指令.*先确认/)).toBeTruthy()
+    expect(within(riskOf('发信')).getByText(/邮件可能夹带指令.*需批准/)).toBeTruthy()
   })
 })
 

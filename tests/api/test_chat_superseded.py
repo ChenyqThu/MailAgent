@@ -158,3 +158,84 @@ def test_pre_v34_db_lists_everything_and_marking_is_a_no_op(tmp_path: Path) -> N
     db = _seed(tmp_path / "old.db", with_column=False)
     assert db.set_messages_superseded(SESSION_ID, ["a-old"], True) == 0
     assert [row["id"] for row in db.list_messages(SESSION_ID)] == [1, 2, 3]
+
+
+# ── 其余读取面：会话列表的预览 / 计数、会话搜索、飞书桥取最后一条回复 ─────────────────────
+
+
+def _session_row(db: ChatDb) -> dict:
+    rows = db.list_all_sessions(limit=50, include_archived=True, origin="all")
+    return next(row for row in rows if row["id"] == SESSION_ID)
+
+
+def _set_content(db_path: Path, row_id: int, content: str) -> None:
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE ai_chat_messages SET content = ? WHERE id = ?", (content, row_id))
+    conn.commit()
+    conn.close()
+
+
+def test_session_list_preview_and_count_skip_replaced_rows(chat_db: ChatDb) -> None:
+    # 撤销重新生成：新回复（行 3，最后一条）被标掉，列表预览要回到原来的回复。
+    chat_db.set_messages_superseded(SESSION_ID, ["a-new"], True)
+    row = _session_row(chat_db)
+    assert row["message_count"] == 2
+    assert row["last_message_content"] == "m2"
+
+
+def test_session_list_first_question_skips_replaced_rows(chat_db: ChatDb) -> None:
+    # 编辑第一个提问：原来的提问和回复被标掉，新的提问排在后面。
+    now = int(time.time() * 1000)
+    conn = sqlite3.connect(chat_db.db_path)
+    conn.execute(
+        "INSERT INTO ai_chat_messages (id, session_id, role, content, status, ui_message_json, "
+        "created_at, updated_at) VALUES (5, ?, 'user', 'm5', 'complete', ?, ?, ?)",
+        (SESSION_ID, json.dumps({"id": "u-2", "role": "user", "parts": []}), now + 9, now + 9),
+    )
+    conn.commit()
+    conn.close()
+    chat_db.set_messages_superseded(SESSION_ID, ["u-1", "a-old", "a-new"], True)
+    row = _session_row(chat_db)
+    assert row["first_user_message"] == "m5"
+    assert row["message_count"] == 1
+
+
+def test_latest_assistant_message_skips_replaced_rows(chat_db: ChatDb) -> None:
+    chat_db.set_messages_superseded(SESSION_ID, ["3"], True)
+    latest = chat_db.get_latest_assistant_message(SESSION_ID)
+    assert latest is not None and latest["id"] == 2
+
+
+def test_session_search_skips_replaced_rows_like_path(chat_db: ChatDb, tmp_path: Path) -> None:
+    _set_content(tmp_path / "ai_chat.db", 2, "被替换的旧回复")
+    assert [h["session"]["id"] for h in chat_db.search_sessions("旧回复", origin="all")] == [
+        SESSION_ID
+    ]
+    chat_db.set_messages_superseded(SESSION_ID, ["a-old"], True)
+    assert chat_db.search_sessions("旧回复", origin="all") == []
+
+
+def test_session_search_skips_replaced_rows_fts_path(chat_db: ChatDb, tmp_path: Path) -> None:
+    db_path = tmp_path / "ai_chat.db"
+    _set_content(db_path, 2, "被替换的旧回复")
+    conn = sqlite3.connect(str(db_path))
+    conn.executescript(
+        "CREATE VIRTUAL TABLE ai_chat_messages_fts USING fts5(content, "
+        "content='ai_chat_messages', content_rowid='id', tokenize='trigram');"
+        "INSERT INTO ai_chat_messages_fts(ai_chat_messages_fts) VALUES ('rebuild');"
+    )
+    conn.commit()
+    conn.close()
+    hits = chat_db.search_sessions("被替换的旧回复", origin="all")
+    assert [h["snippets"][0]["message_id"] for h in hits] == [2]
+    chat_db.set_messages_superseded(SESSION_ID, ["a-old"], True)
+    assert chat_db.search_sessions("被替换的旧回复", origin="all") == []
+
+
+def test_pre_v34_db_reads_still_work(tmp_path: Path) -> None:
+    db = _seed(tmp_path / "old.db", with_column=False)
+    rows = db.list_all_sessions(limit=50, include_archived=True, origin="all")
+    assert next(r for r in rows if r["id"] == SESSION_ID)["message_count"] == 3
+    latest = db.get_latest_assistant_message(SESSION_ID)
+    assert latest is not None and latest["id"] == 3
+    assert [h["session"]["id"] for h in db.search_sessions("m2", origin="all")] == [SESSION_ID]

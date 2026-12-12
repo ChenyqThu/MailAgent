@@ -283,6 +283,58 @@ describe('GroupDetailsPane', () => {
     await waitFor(() => expect(screen.getByText('还没有发言记录')).toBeTruthy())
   })
 
+  // 读到过一次、后来刷新失败：这时 query 仍是 error 态（不会回到骨架），只能靠按钮看出在读。
+  test('S3b 用量刷新失败后点「重新加载」，读取中按钮不可再点', async () => {
+    mockGetGroupMetrics.mockResolvedValue({
+      silentRunRate: 0.5,
+      turnsPerHumanMessage: 1,
+      last1h: { turns: 0, tokens: 0, costUsd: null },
+      last24h: { turns: 0, tokens: 0, costUsd: null },
+      lastStopReason: null
+    })
+    mockGetGroupTurns.mockResolvedValue({ turns: [], hasMore: false })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    render(
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        <GroupDetailsPane
+          sessionId={300}
+          session={SESSION}
+          memberIds={MEMBER_IDS}
+          memberMeta={MEMBER_META}
+          candidates={CANDIDATES}
+          labsOn
+          onClose={vi.fn()}
+          onRename={onRename}
+          onDelete={onDelete}
+          onMembersChanged={onMembersChanged}
+        />
+      )
+    )
+    await waitFor(() => expect(screen.getByText('50.0%')).toBeTruthy())
+    mockGetGroupMetrics.mockRejectedValue(new TypeError('Failed to fetch'))
+    mockGetGroupTurns.mockRejectedValue(new TypeError('Failed to fetch'))
+    await act(async () => {
+      await qc.refetchQueries()
+    })
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: i18n.t('common.reload') })).toHaveLength(2)
+    )
+    mockGetGroupMetrics.mockImplementation(() => new Promise(() => {}))
+    mockGetGroupTurns.mockImplementation(() => new Promise(() => {}))
+    for (const b of screen.getAllByRole('button', { name: i18n.t('common.reload') })) {
+      fireEvent.click(b)
+    }
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('button', { name: i18n.t('common.reload') })
+          .map((b) => (b as HTMLButtonElement).disabled)
+      ).toEqual([true, true])
+    )
+  })
+
   test('S3c 用量还在读：用骨架占位，不显示「—」', async () => {
     mockGetGroupMetrics.mockReturnValue(new Promise(() => {}))
     mockGetGroupTurns.mockReturnValue(new Promise(() => {}))

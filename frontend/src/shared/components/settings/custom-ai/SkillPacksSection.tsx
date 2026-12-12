@@ -28,6 +28,7 @@ import type {
 } from '@shared/api/types'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import {
@@ -835,7 +836,13 @@ function PackRow({
             <div className="text-aux text-ink-fg-3">
               {t('settings.skillPacks.secret.sectionDesc')}
             </div>
-            {secretsQ.isError ? (
+            {secretsQ.isError && storedSecrets !== undefined && (
+              <StaleDataNotice
+                updatedAt={secretsQ.dataUpdatedAt}
+                onRetry={() => void secretsQ.refetch()}
+              />
+            )}
+            {secretsQ.isError && storedSecrets === undefined ? (
               <QueryErrorState
                 title={t('chat.skillUninstallCard.secretsLoadError')}
                 error={secretsQ.error}
@@ -895,7 +902,7 @@ function PackRow({
 
           <div className="space-y-1.5">
             <div className="text-aux text-ink-fg">{t('settings.skillPacks.config.title')}</div>
-            {configQ.isError ? (
+            {configQ.isError && configQ.data === undefined ? (
               <QueryErrorState
                 title={t('settings.skillPacks.config.loadError')}
                 error={configQ.error}
@@ -911,6 +918,12 @@ function PackRow({
               </div>
             ) : (
               <>
+                {configQ.isError && (
+                  <StaleDataNotice
+                    updatedAt={configQ.dataUpdatedAt}
+                    onRetry={() => void configQ.refetch()}
+                  />
+                )}
                 {Object.keys(configQ.data).length === 0 && (
                   <p className="text-aux text-ink-fg-3">{t('settings.skillPacks.config.empty')}</p>
                 )}

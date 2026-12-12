@@ -163,8 +163,11 @@ _MANAGED_ENV_KEYS: List[str] = [
     "MAILAGENT_OPENNESS_WEB_TOOLS",
     # — 飞书会话上网开关（08-01 阶段 2 PR4, grill Q19=A）。Node 单载体 main-env-only flag
     # （gateway envBool 读一次）→ 设置-AI「飞书对话」区的真开关。默认 OFF；restart-required。
-    # 🔴 总闸 MAILAGENT_IM_FEISHU 有意不受管（灰度期 env 手动管理）。镜像 env-keys.ts。
+    # 镜像 env-keys.ts。
     "MAILAGENT_IM_WEB_ENABLED",
+    # — 飞书对话总开关（「飞书对话」区在它关着时给出开关）。Node gateway 与 serve-api 双载体，
+    # 都在启动时读；默认 ON，显式 false 关闭；改完要退出重开 App。非 secret。镜像 env-keys.ts。
+    "MAILAGENT_IM_FEISHU",
     # — 连接器总开关（「工具与 MCP」页在它关着时给出开关）。Node gateway 与 serve-api 双载体，
     # 都在启动时读；默认 ON，显式 false 回退；改完要退出重开 App。非 secret。镜像 env-keys.ts。
     "MAILAGENT_MCP_CONNECTORS",

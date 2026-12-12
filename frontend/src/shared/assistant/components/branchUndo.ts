@@ -33,10 +33,73 @@ function branchIdsFrom(aui: Aui, index: number): string[] {
     .map((m) => m.id)
 }
 
+/** 标记之后还会补标多久。覆盖一条回复从生成完到落库的时间。 */
+export const BRANCH_MARK_RETRY_MS = 10 * 60_000
+
+interface PendingMarks {
+  /** 界面消息 id → 最后一次要求的标记。 */
+  marks: Map<string, boolean>
+  dispose: () => void
+  timer?: ReturnType<typeof setTimeout>
+}
+
+// 标记时回复的行可能还没落库（主进程还在写），那次更新会落空。按会话记下最后一次的意图，
+// 这个会话每落库一次就整组再发一遍；标记是幂等的，重发无害。
+const pendingMarks = new Map<number, PendingMarks>()
+
+function dropPendingMarks(sessionId: number): void {
+  const entry = pendingMarks.get(sessionId)
+  if (!entry) return
+  clearTimeout(entry.timer)
+  entry.dispose()
+  pendingMarks.delete(sessionId)
+}
+
+function sendMarks(
+  store: BranchStore,
+  sessionId: number,
+  ids: string[],
+  superseded: boolean
+): Promise<void> {
+  return store.api.chat.setMessagesSuperseded(sessionId, ids, superseded).catch(() => {})
+}
+
+function rememberMarks(
+  store: BranchStore,
+  sessionId: number,
+  ids: string[],
+  superseded: boolean
+): void {
+  let entry = pendingMarks.get(sessionId)
+  if (!entry) {
+    // 远程 web 版没有落库广播，只能做一次。
+    const dispose = store.api.chat.onTurnPersisted?.((payload) => {
+      const current = pendingMarks.get(sessionId)
+      if (payload.sessionId !== sessionId || !current) return
+      for (const value of [true, false]) {
+        const group = [...current.marks].filter(([, v]) => v === value).map(([id]) => id)
+        if (group.length > 0) void sendMarks(store, sessionId, group, value)
+      }
+    })
+    if (!dispose) return
+    entry = { marks: new Map(), dispose }
+    pendingMarks.set(sessionId, entry)
+  }
+  for (const id of ids) entry.marks.set(id, superseded)
+  clearTimeout(entry.timer)
+  entry.timer = setTimeout(() => dropPendingMarks(sessionId), BRANCH_MARK_RETRY_MS)
+}
+
+/** 测试用：清掉所有待补标的记录。 */
+export function __resetBranchMarks(): void {
+  for (const sessionId of [...pendingMarks.keys()]) dropPendingMarks(sessionId)
+}
+
 /** 只影响重新加载后显示哪一支：界面上的替换和撤销已经完成，写库失败不把它们报成失败。 */
 function markSuperseded(store: BranchStore, ids: string[], superseded: boolean): Promise<void> {
   if (store.sessionId == null || ids.length === 0) return Promise.resolve()
-  return store.api.chat.setMessagesSuperseded(store.sessionId, ids, superseded).catch(() => {})
+  rememberMarks(store, store.sessionId, ids, superseded)
+  return sendMarks(store, store.sessionId, ids, superseded)
 }
 
 async function restoreBranch(

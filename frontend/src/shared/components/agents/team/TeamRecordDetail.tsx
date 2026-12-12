@@ -31,7 +31,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
-import { categoryLabel } from '@shared/lib/ai_labels'
+import { actionTypeLabel, categoryLabel } from '@shared/lib/ai_labels'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { navigateToReport } from '@shared/navigation/registry'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
@@ -45,7 +45,7 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
 import { AgentThread } from '../AgentThread'
 import { InRecordApprovalPanel } from '../AgentRecordView'
-import { RunStateBadge } from '../CustomAgentDrawer'
+import { RunStateBadge } from '../custom-agent/RunStateBadge'
 import { StatusBadge } from '../primitives'
 import { AgentRunTriggerBubble } from '../runRecordBlocks'
 import { BlockRenderer } from '../BlockRenderer'
@@ -730,8 +730,8 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
   const status = ai?.llm_status ?? email.llm_status ?? null
   const failed = status === 'failed'
   const chips = [
-    email.ai_priority,
-    email.ai_action,
+    email.ai_priority ? t(`list.priority.${email.ai_priority}`) : null,
+    actionTypeLabel(email.ai_action, t),
     email.ai_category ? categoryLabel(email.ai_category, t) : null
   ].filter((v): v is string => v != null && v !== '')
   const latency = ai?.latency_ms != null ? `${(ai.latency_ms / 1000).toFixed(1)}s` : null

@@ -436,7 +436,9 @@
       "loading": "Loading Feishu connection status…",
       "loadError": "Couldn't read the Feishu connection status.",
       "connection": "Connection",
-      "disabledHint": "Not enabled: set MAILAGENT_IM_FEISHU=true in .env, then restart the background service and the app.",
+      "disabledHint": "Off: messages sent to the chat bot in Feishu aren't handled and get no reply.",
+      "enableToggle": "Turn on Feishu chat",
+      "enableHelper": "Quit and reopen MailAgent for the change to take effect.",
       "connectedAt": "Connected at {time}",
       "lastEventAt": "Last message received {time}",
       "noCredential": "No app credentials for the chat bot yet — fill in the App ID and App Secret under \"App credentials\" below and save.",
@@ -589,7 +591,7 @@
         "customAgents": {
           "title": "Custom Agents",
           "desc": "Create automated agents triggered on a schedule or by email.",
-          "action": "Go to Agents"
+          "action": "Go to Team"
         }
       }
     },
@@ -2640,7 +2642,7 @@
         },
         "email_write": {
           "label": "Send mail",
-          "desc": "Sends real email and cannot be undone. Mail an external agent reads may carry injected instructions, so keep \"ask first\" on in the client."
+          "desc": "Sends real email and cannot be undone. Mail an external agent reads may carry injected instructions, so keep it on \"needs approval\" in the client."
         }
       },
       "revealed": {
@@ -2669,12 +2671,12 @@
       },
       "tools": {
         "title": "Exposed tools",
-        "helper": "Tools external agents can see, grouped by the permission they need. Each key only sees the tools within its permissions; set write tools to \"ask first\" in the client.",
+        "helper": "Tools external agents can see, grouped by the permission they need. Each key only sees the tools within its permissions; set write tools to \"needs approval\" in the client.",
         "groupTitle": "{name} · {count}",
         "groupKeys": "{count, plural, =0 {No active key has this permission} one {# active key has this permission} other {# active keys have this permission}}",
         "noScope": "No permission required",
-        "suggestAuto": "Suggested: run directly",
-        "suggestAsk": "Suggested: ask first"
+        "suggestAuto": "Suggested: no approval needed",
+        "suggestAsk": "Suggested: needs approval"
       },
       "audit": {
         "title": "Recent calls",

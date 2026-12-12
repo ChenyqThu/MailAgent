@@ -30,7 +30,12 @@ const { tMock } = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }))
 
 const { envState, applyEnvPatch } = vi.hoisted(() => ({
-  envState: { current: { status: 'ready', snapshot: { values: {} as Record<string, string> } } },
+  envState: {
+    current: {
+      status: 'ready',
+      snapshot: { values: {} as Record<string, string>, secretKeys: [] as string[] }
+    }
+  },
   applyEnvPatch: vi.fn()
 }))
 vi.mock('@shared/state/env', () => ({
@@ -146,7 +151,7 @@ function renderUi() {
 }
 
 beforeEach(() => {
-  envState.current = { status: 'ready', snapshot: { values: {} } }
+  envState.current = { status: 'ready', snapshot: { values: {}, secretKeys: [] } }
   applyEnvPatch.mockResolvedValue({ ok: true, changedKeys: ['MAILAGENT_IM_WEB_ENABLED'] })
   vi.stubGlobal('fetch', fetchMock)
   wireFetch({})
@@ -182,6 +187,27 @@ describe('flag off', () => {
     renderUi()
     await screen.findByText('settings.imFeishu.status.unknown')
     expect(screen.queryByText('settings.imFeishu.status.disabled')).toBeNull()
+  })
+
+  test('flag off → 给出应用内的开关，打开写 MAILAGENT_IM_FEISHU=true', async () => {
+    envState.current = {
+      status: 'ready',
+      snapshot: { values: { MAILAGENT_IM_FEISHU: 'false' }, secretKeys: [] }
+    }
+    wireFetch({ status: status({ enabled: false }) })
+    renderUi()
+    const sw = await screen.findByRole('switch', { name: 'settings.imFeishu.enableToggle' })
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(sw)
+    await waitFor(() =>
+      expect(applyEnvPatch).toHaveBeenCalledWith({ MAILAGENT_IM_FEISHU: 'true' })
+    )
+  })
+
+  test('flag on → 不显示总开关', async () => {
+    renderUi()
+    await screen.findByText('settings.imFeishu.status.connected')
+    expect(screen.queryByRole('switch', { name: 'settings.imFeishu.enableToggle' })).toBeNull()
   })
 
   test('flag off 时不能出绑定码（出了也没有 bot 能收）', async () => {
@@ -444,7 +470,7 @@ describe('上网开关', () => {
     expect(sw.hasAttribute('disabled')).toBe(false)
     envState.current = {
       status: 'ready',
-      snapshot: { values: { MAILAGENT_IM_WEB_ENABLED: 'true' } }
+      snapshot: { values: { MAILAGENT_IM_WEB_ENABLED: 'true' }, secretKeys: [] }
     }
     await act(async () => finish({ ok: true, changedKeys: ['MAILAGENT_IM_WEB_ENABLED'] }))
     await waitFor(() => expect(lastToast()?.title).toBe('settings.toggledOn'))

@@ -199,6 +199,25 @@ describe('TeamPreprocessDetail — labels_json 详细过程', () => {
       await i18n.changeLanguage('zh-CN')
     }
   })
+
+  test('优先级和处理方式显示界面文字，不直出存储值', async () => {
+    mockAiFields.mockResolvedValue(aiFields(null))
+    const { unmount } = render(<TeamPreprocessDetail email={EMAIL} />, {
+      wrapper: makeQcWrapper()
+    })
+    expect(screen.getByText('紧急')).toBeTruthy()
+    expect(screen.queryByText('critical')).toBeNull()
+    unmount()
+    await i18n.changeLanguage('en-US')
+    try {
+      render(<TeamPreprocessDetail email={EMAIL} />, { wrapper: makeQcWrapper() })
+      expect(screen.getByText('Critical')).toBeTruthy()
+      expect(screen.getByText('Reply needed')).toBeTruthy()
+      expect(screen.queryByText('需要回复')).toBeNull()
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
+  })
 })
 
 describe('失败原文收进「技术详情」，正文写人话', () => {
