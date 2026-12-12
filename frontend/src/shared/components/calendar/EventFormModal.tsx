@@ -40,7 +40,7 @@ import { Checkbox } from '@shared/components/ui/checkbox'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { qk } from '@shared/lib/queryKeys'
 import { dropOverrideAtStart, useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
-import { toastSuccess } from '@shared/state/toast'
+import { toastInfo, toastSuccess } from '@shared/state/toast'
 import type {
   CalendarEventOccurrence,
   EventAttendeeInput,
@@ -323,6 +323,23 @@ export function EventFormModal({
     prefilled !== null && (isAllDay ? startDate : startLocal.slice(0, 10)) !== prefilled.startDate
   // 「整个系列」不挪日期；改了时间又还没读到主事件时，也没法换算。
   const allSeriesBlocked = dateChanged || (timeChanged && !seriesMaster)
+  // 与会者和重复规则只能整个系列一起改：「这一场」「这一场及以后」的请求里不带它们。
+  const seriesOnlyKey =
+    attendeesDirty && rruleDirty
+      ? 'both'
+      : attendeesDirty
+        ? 'attendees'
+        : rruleDirty
+          ? 'rrule'
+          : null
+  const seriesOnlyWhat =
+    seriesOnlyKey === null
+      ? null
+      : t(`calendar.form.recurrenceScope.seriesOnly.${seriesOnlyKey}`, {
+          defaultValue: { both: '与会者和重复规则', attendees: '与会者', rrule: '重复规则' }[
+            seriesOnlyKey
+          ]
+        })
 
   /** 编辑已经保存：同步回来之前，日历和抽屉先按新值显示。 */
   const showSaved = (
@@ -437,9 +454,17 @@ export function EventFormModal({
         return (await mailApi.calendar.eventCreate(opts)) as SavedEvent | undefined
       }
     },
-    onSuccess: (saved) => {
+    onSuccess: (saved, scope) => {
       const title = summary.trim().slice(0, 30)
-      if (isEdit) toastSuccess(t('calendar.form.toastUpdated', '已保存「{title}」', { title }))
+      if (isEdit && seriesOnlyWhat !== null && (scope === 'this' || scope === 'future')) {
+        toastInfo(
+          t('calendar.form.toastUpdatedPartial', '已保存「{title}」，{what}的修改没有保存', {
+            title,
+            what: seriesOnlyWhat
+          })
+        )
+      } else if (isEdit)
+        toastSuccess(t('calendar.form.toastUpdated', '已保存「{title}」', { title }))
       else {
         toastSuccess(
           t('calendar.form.toastCreated', '已创建「{title}」', { title }),
@@ -875,7 +900,19 @@ export function EventFormModal({
 
       <RecurrenceScopeDialog
         open={scopeDialogOpen}
+        verb="save"
+        title={base?.summary ?? ''}
+        date={base ? eventDay(Date.parse(base.occurrence_start_iso), base.is_all_day) : new Date()}
         body={t('calendar.form.recurrenceScope.body', '此修改应用到：')}
+        partialHint={
+          seriesOnlyWhat === null
+            ? undefined
+            : t(
+                'calendar.form.recurrenceScope.seriesOnlyHint',
+                '只改这一场或这一场及以后时，{what}的修改不会保存：它们只能用于整个系列。',
+                { what: seriesOnlyWhat }
+              )
+        }
         seriesDisabled={allSeriesBlocked}
         seriesHint={
           dateChanged

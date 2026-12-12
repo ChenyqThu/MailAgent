@@ -61,7 +61,7 @@ import { EventFormModal } from '../../src/shared/components/calendar/EventFormMo
 import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
 import { seriesOverrideKey } from '../../src/shared/components/calendar/lib/pendingWrites'
 import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
-import { __resetToastStore } from '../../src/shared/state/toast'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 function renderModal(
   occurrence: CalendarEventOccurrence,
@@ -164,7 +164,7 @@ describe('周期会议编辑「整个系列」', () => {
     const all = await screen.findByRole('button', { name: /整个系列/ })
     expect(all).toHaveProperty('disabled', true)
     expect(screen.getByText(/改了日期/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '仅这一场' }))
+    fireEvent.click(screen.getByRole('button', { name: '只改 {date} 这一场' }))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(instance().occurrence_start_iso)
   })
@@ -177,7 +177,7 @@ describe('单独改过的那一场（例外行）', () => {
     fireEvent.click(screen.getByText('保存'))
     expect(await screen.findByText('此修改应用到：')).toBeTruthy()
     expect(eventUpdate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '仅这一场' }))
+    fireEvent.click(screen.getByRole('button', { name: '只改 {date} 这一场' }))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(exceptionRow().recurrence_id)
   })
@@ -206,7 +206,7 @@ describe('保存之后、同步回来之前', () => {
     setTimes('2026-06-15T10:30', '2026-06-15T11:45')
     fireEvent.click(screen.getByText('保存'))
     expect(overrides()).toEqual({})
-    fireEvent.click(await screen.findByRole('button', { name: '仅这一场' }))
+    fireEvent.click(await screen.findByRole('button', { name: '只改 {date} 这一场' }))
     await waitFor(() =>
       expect(overrides()[occurrenceKey(instance())]).toMatchObject({
         summary: '周会（改）',
@@ -236,7 +236,7 @@ describe('保存之后、同步回来之前', () => {
     renderModal(instance(), { onReplaced })
     setTimes('2026-06-15T10:30', '2026-06-15T11:45')
     fireEvent.click(screen.getByText('保存'))
-    fireEvent.click(await screen.findByRole('button', { name: '这一场及以后' }))
+    fireEvent.click(await screen.findByRole('button', { name: '改这一场及以后' }))
     await waitFor(() => expect(onReplaced).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].splitFuture).toBe(true)
     expect(onReplaced.mock.calls[0][0]).toMatchObject({
@@ -254,8 +254,53 @@ describe('保存之后、同步回来之前', () => {
     renderModal(instance(), { shown })
     expect(screen.getByLabelText('开始时间')).toHaveProperty('value', '2026-06-15T10:30')
     fireEvent.click(screen.getByText('保存'))
-    fireEvent.click(await screen.findByRole('button', { name: '仅这一场' }))
+    fireEvent.click(await screen.findByRole('button', { name: '只改 {date} 这一场' }))
     await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
     expect(eventUpdate.mock.calls[0][0].recurrenceId).toBe(instance().occurrence_start_iso)
+  })
+})
+
+describe('改了与会者', () => {
+  function addAttendee(): void {
+    const input = screen.getByLabelText('与会者')
+    fireEvent.change(input, { target: { value: 'bob@x.com' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+  }
+
+  test('范围选择写明单场保存不了与会者，默认焦点在「改整个系列」', async () => {
+    renderModal(instance())
+    addAttendee()
+    fireEvent.click(screen.getByText('保存'))
+    expect(
+      await screen.findByText(
+        '只改这一场或这一场及以后时，{what}的修改不会保存：它们只能用于整个系列。'
+      )
+    ).toBeTruthy()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '改整个系列' }))
+    )
+  })
+
+  test('仍选「只改这一场」：请求不带与会者，提示照实说没保存', async () => {
+    renderModal(instance())
+    addAttendee()
+    fireEvent.click(screen.getByText('保存'))
+    fireEvent.click(await screen.findByRole('button', { name: '只改 {date} 这一场' }))
+    await waitFor(() => expect(eventUpdate).toHaveBeenCalledTimes(1))
+    expect(eventUpdate.mock.calls[0][0]).not.toHaveProperty('attendees')
+    await waitFor(() =>
+      expect(useToastStore.getState().items[0]?.title).toBe(
+        '已保存「{title}」，{what}的修改没有保存'
+      )
+    )
+  })
+
+  test('没改与会者和重复规则：没有这句说明，默认焦点在「只改这一场」', async () => {
+    renderModal(instance())
+    setTitle('周会（改）')
+    fireEvent.click(screen.getByText('保存'))
+    const only = await screen.findByRole('button', { name: '只改 {date} 这一场' })
+    await waitFor(() => expect(document.activeElement).toBe(only))
+    expect(screen.queryByText(/只能用于整个系列/)).toBeNull()
   })
 })

@@ -140,9 +140,9 @@ describe('EventDetailDrawer — 删除日程', () => {
   })
 
   test.each([
-    ['仅这一场', '已删除「{title}」中的这一场', 'this', ORIGIN],
-    ['这一场及以后', '已删除「{title}」这一场及以后的场次', 'future', ORIGIN],
-    ['整个系列', '已删除整个系列「{title}」', 'series', undefined]
+    ['删除 {date} 这一场', '已删除「{title}」中的这一场', 'this', ORIGIN],
+    ['删除这一场及以后', '已删除「{title}」这一场及以后的场次', 'future', ORIGIN],
+    ['删除整个系列', '已删除整个系列「{title}」', 'series', undefined]
   ])('周期会议选「%s」：提示和请求都按这个范围', async (label, toastTitle, scope, recurrenceId) => {
     const onClose = vi.fn()
     // 单独改过时间的一场：请求里要带原始起点，不是现在的时间
@@ -166,7 +166,7 @@ describe('EventDetailDrawer — 删除日程', () => {
   test('RRULE 展开的一场：原始起点就是它自己的开始时间', async () => {
     renderDrawer(() => {}, makeOccurrence({ ...OWN, is_recurrence_instance: true }))
     fireEvent.click(await enabledButton('删除…'))
-    fireEvent.click(await screen.findByRole('button', { name: '仅这一场' }))
+    fireEvent.click(await screen.findByRole('button', { name: '删除 {date} 这一场' }))
     useToastStore.getState().dismiss(undoToast()!.id)
     await waitFor(() =>
       expect(eventDelete).toHaveBeenCalledWith({
@@ -181,8 +181,8 @@ describe('EventDetailDrawer — 删除日程', () => {
     const onClose = vi.fn()
     renderDrawer(onClose, makeOccurrence({ ...OWN, is_recurrence_instance: true }))
     fireEvent.click(await enabledButton('删除…'))
-    fireEvent.keyDown(await screen.findByRole('button', { name: '仅这一场' }), { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('button', { name: '仅这一场' })).toBeNull())
+    fireEvent.keyDown(await screen.findByRole('button', { name: '删除 {date} 这一场' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('button', { name: '删除 {date} 这一场' })).toBeNull())
     expect(onClose).not.toHaveBeenCalled()
     expect(undoToast()).toBeUndefined()
   })

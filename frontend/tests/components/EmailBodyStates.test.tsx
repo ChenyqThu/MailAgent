@@ -3,7 +3,7 @@
 // 正文加载失败和没有正文时说明原因；图片预览开着时按 R 只旋转图片，不会同时打开回复。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { body } = vi.hoisted(() => ({ body: vi.fn() }))
@@ -13,6 +13,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 import i18n from '@shared/i18n'
 import { EmailBodyFrame, ImageLightbox } from '@shared/components/email/EmailBodyFrame'
+import { useEmailKeyboardNav } from '@shared/hooks/useEmailKeyboardNav'
+import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+import { useActiveEmail } from '@shared/state/active-email'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -97,4 +100,75 @@ test('图片预览开着时在输入框（如 ⌘K 面板）里打字：按键�
   fireEvent.keyDown(input, { key: 'Escape' })
   expect(onClose).toHaveBeenCalledTimes(1)
   document.removeEventListener('keydown', pageShortcut)
+})
+
+describe('焦点在正文 iframe 里时快捷键照常可用', () => {
+  async function loadedIframe(container: HTMLElement): Promise<HTMLIFrameElement> {
+    const iframe = await vi.waitFor(() => {
+      const el = container.querySelector('iframe')
+      if (!el?.contentDocument?.body) throw new Error('not ready')
+      return el
+    })
+    iframe.dispatchEvent(new Event('load'))
+    return iframe
+  }
+
+  function pressInFrame(
+    iframe: HTMLIFrameElement,
+    init: KeyboardEventInit,
+    target?: Element
+  ): KeyboardEvent {
+    const evt = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+    ;(target ?? iframe.contentDocument!.body).dispatchEvent(evt)
+    return evt
+  }
+
+  test('在正文里按 J：换到下一封，按键不再留给 iframe', async () => {
+    __resetShortcutBus()
+    useActiveEmail.setState({ activeInternalId: 2, orderedIds: [1, 2, 3], visibleIds: [1, 2, 3] })
+    body.mockResolvedValue(bodyData('<p>hi</p>'))
+    const container = renderFrame()
+    renderHook(() => useEmailKeyboardNav([1, 2, 3]))
+    const iframe = await loadedIframe(container)
+    const evt = pressInFrame(iframe, { key: 'j', code: 'KeyJ' })
+    expect(useActiveEmail.getState().activeInternalId).toBe(3)
+    expect(evt.defaultPrevented).toBe(true)
+  })
+
+  test('没有快捷键接的键（如 ⌘C 复制）照常交给正文', async () => {
+    __resetShortcutBus()
+    body.mockResolvedValue(bodyData('<p>hi</p>'))
+    const container = renderFrame()
+    const iframe = await loadedIframe(container)
+    const evt = pressInFrame(iframe, { key: 'c', code: 'KeyC', metaKey: true })
+    expect(evt.defaultPrevented).toBe(false)
+  })
+
+  test('焦点在正文里的输入框时不转发单键', async () => {
+    __resetShortcutBus()
+    useActiveEmail.setState({ activeInternalId: 2, orderedIds: [1, 2, 3], visibleIds: [1, 2, 3] })
+    body.mockResolvedValue(bodyData('<p>hi</p>'))
+    const container = renderFrame()
+    renderHook(() => useEmailKeyboardNav([1, 2, 3]))
+    const iframe = await loadedIframe(container)
+    const input = iframe.contentDocument!.createElement('textarea')
+    iframe.contentDocument!.body.appendChild(input)
+    pressInFrame(iframe, { key: 'j', code: 'KeyJ' }, input)
+    expect(useActiveEmail.getState().activeInternalId).toBe(2)
+  })
+})
+
+test('图片预览打开时焦点移进预览，按 Esc 能关；关掉后焦点回到原处', () => {
+  const opener = document.createElement('button')
+  document.body.appendChild(opener)
+  opener.focus()
+  const onClose = vi.fn()
+  const view = render(<ImageLightbox src="data:image/png;base64,AA==" onClose={onClose} />)
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.contains(document.activeElement)).toBe(true)
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+  view.unmount()
+  expect(document.activeElement).toBe(opener)
+  opener.remove()
 })

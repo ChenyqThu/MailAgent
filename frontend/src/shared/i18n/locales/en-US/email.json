@@ -222,6 +222,7 @@
       "project": "Project",
       "urgencyReason": "Urgency reason",
       "empty": "Not analyzed yet",
+      "loadError": "Couldn't load the AI analysis",
       "status": {
         "failed": "AI couldn't analyze this message",
         "retrying": "Analysis failed. It will retry automatically.",
@@ -268,6 +269,7 @@
     "importantHint": "The sender marked this message as important (display only)",
     "archive": "Archive",
     "archiveBlocked": "Archiving isn't available with the Mail.app mail source. Use “Mark as done” instead.",
+    "flagUnknown": "Can't tell yet whether this email is done, so the flag can't be changed right now",
     "resync": "Resync Notion",
     "resyncPending": "Resyncing…",
     "llmRun": "Re-analyze",

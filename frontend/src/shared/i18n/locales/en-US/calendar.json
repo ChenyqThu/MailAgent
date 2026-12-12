@@ -318,7 +318,13 @@
         "body": "Apply this change to:",
         "allSeriesHint": "Every occurrence gets the details and time entered here.",
         "allSeriesDateChanged": "You changed the date, which can't apply to the whole series: the repeat rule decides which day it meets.",
-        "allSeriesNoMaster": "The series' repeat settings haven't loaded yet, so its time can't be changed for the whole series."
+        "allSeriesNoMaster": "The series' repeat settings haven't loaded yet, so its time can't be changed for the whole series.",
+        "seriesOnlyHint": "If you change only this occurrence, or this and later ones, your changes to {what} won't be saved. They can only apply to the entire series.",
+        "seriesOnly": {
+          "attendees": "attendees",
+          "rrule": "the repeat rule",
+          "both": "attendees and the repeat rule"
+        }
       },
       "attendees": {
         "label": "Attendees",
@@ -338,16 +344,23 @@
       },
       "toastCreated": "Created \"{title}\"",
       "toastUpdated": "Saved \"{title}\"",
+      "toastUpdatedPartial": "Saved \"{title}\". Changes to {what} weren't saved.",
       "toastErrCreate": "Couldn't create \"{title}\": {cause}",
       "toastErrUpdate": "Couldn't save \"{title}\": {cause}",
       "createCheckFirst": "Before you click Create again, check whether the event is already on your calendar so you don't end up with two.",
       "splitCheckFirst": "Before you click Save again, check whether this and later occurrences have already changed so you don't end up with two series."
     },
     "recurrenceScope": {
-      "title": "Recurring meeting",
       "this": "This occurrence only",
-      "future": "This and later occurrences",
       "series": "Entire series",
+      "titleDelete": "Delete \"{title}\"",
+      "titleSave": "Save changes to \"{title}\"",
+      "deleteThis": "Delete only the {date} occurrence",
+      "deleteFuture": "Delete this and later occurrences",
+      "deleteSeries": "Delete the entire series",
+      "saveThis": "Change only the {date} occurrence",
+      "saveFuture": "Change this and later occurrences",
+      "saveSeries": "Change the entire series",
       "deleteBody": "Which occurrences do you want to delete?"
     },
     "writeErrors": {

@@ -124,7 +124,7 @@ describe('组织者', () => {
     renderDrawer(makeOccurrence({ is_recurrence_instance: true }))
     await ready('删除…')
     press('Backspace')
-    expect(await screen.findByRole('button', { name: '仅这一场' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: '删除 {date} 这一场' })).toBeTruthy()
     expect(titles()).toEqual([])
   })
 

@@ -14,6 +14,12 @@ import type { RecurrenceScope } from './lib/pendingWrites'
 
 interface Props {
   open: boolean
+  /** 要做的事，标题和按钮按它写：删除，还是保存修改。 */
+  verb: 'delete' | 'save'
+  /** 会议名。 */
+  title: string
+  /** 这一场在哪天（本地当天）。 */
+  date: Date
   /** 一句话说明在选什么，例如「删除哪些场次？」。 */
   body: string
   onSelect: (scope: RecurrenceScope) => void
@@ -21,19 +27,28 @@ interface Props {
   /** 「整个系列」暂时不能选。原因写在 seriesHint。 */
   seriesDisabled?: boolean
   seriesHint?: string
+  /** 有些修改只能用于整个系列：写在「这一场」「这一场及以后」下面，默认焦点改放「整个系列」。 */
+  partialHint?: string
 }
 
 export function RecurrenceScopeDialog({
   open,
+  verb,
+  title,
+  date,
   body,
   onSelect,
   onCancel,
   seriesDisabled = false,
-  seriesHint
+  seriesHint,
+  partialHint
 }: Props): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const titleId = useId()
   const hintId = useId()
+  const partialId = useId()
+  const preferSeries = partialHint !== undefined && !seriesDisabled
+  const name = title.trim() || t('calendar.shared.untitled', '未命名日程')
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
     card: '[data-anim-card]'
   })
@@ -53,6 +68,7 @@ export function RecurrenceScopeDialog({
   }, [open, onCancel])
 
   if (!shouldRender) return null
+  const day = date.toLocaleDateString(i18n?.language, { month: 'short', day: 'numeric' })
 
   return (
     <div
@@ -70,29 +86,49 @@ export function RecurrenceScopeDialog({
     >
       <div data-anim-card className="glass-pop p-5 rounded-[var(--r-pop)] max-w-[340px] mx-4">
         <div id={titleId} className="text-lead text-ink-fg font-medium mb-1">
-          {t('calendar.recurrenceScope.title', '周期会议')}
+          {verb === 'delete'
+            ? t('calendar.recurrenceScope.titleDelete', '删除「{title}」', { title: name })
+            : t('calendar.recurrenceScope.titleSave', '保存对「{title}」的修改', { title: name })}
         </div>
         <div className="text-aux text-ink-fg-2 mb-4">{body}</div>
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            className="btn-primary"
-            data-autofocus
+            className={preferSeries ? 'btn-ghost' : 'btn-primary'}
+            data-autofocus={preferSeries ? undefined : true}
+            aria-describedby={partialHint ? partialId : undefined}
             onClick={() => onSelect('this')}
           >
-            {t('calendar.recurrenceScope.this', '仅这一场')}
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => onSelect('future')}>
-            {t('calendar.recurrenceScope.future', '这一场及以后')}
+            {verb === 'delete'
+              ? t('calendar.recurrenceScope.deleteThis', '删除 {date} 这一场', { date: day })
+              : t('calendar.recurrenceScope.saveThis', '只改 {date} 这一场', { date: day })}
           </button>
           <button
             type="button"
             className="btn-ghost"
+            aria-describedby={partialHint ? partialId : undefined}
+            onClick={() => onSelect('future')}
+          >
+            {verb === 'delete'
+              ? t('calendar.recurrenceScope.deleteFuture', '删除这一场及以后')
+              : t('calendar.recurrenceScope.saveFuture', '改这一场及以后')}
+          </button>
+          {partialHint && (
+            <div id={partialId} className="text-meta text-ink-fg-2 text-center">
+              {partialHint}
+            </div>
+          )}
+          <button
+            type="button"
+            className={preferSeries ? 'btn-primary' : 'btn-ghost'}
+            data-autofocus={preferSeries ? true : undefined}
             disabled={seriesDisabled}
             aria-describedby={seriesHint ? hintId : undefined}
             onClick={() => onSelect('series')}
           >
-            {t('calendar.recurrenceScope.series', '整个系列')}
+            {verb === 'delete'
+              ? t('calendar.recurrenceScope.deleteSeries', '删除整个系列')
+              : t('calendar.recurrenceScope.saveSeries', '改整个系列')}
           </button>
           {seriesHint && (
             <div id={hintId} className="text-meta text-ink-fg-3 text-center">

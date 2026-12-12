@@ -181,7 +181,9 @@ export function MatterDetail({
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [drawerItem, setDrawerItem] = useState<MatterResourceListItem | null>(null)
+  // 抽屉只记打开的是哪份资料，显示的是资料缓存里最新的那一行，写入后跟着变；缓存里找不到
+  // 时才用打开时的那份。
+  const [drawerSnapshot, setDrawerSnapshot] = useState<MatterResourceListItem | null>(null)
   const [reviewId, setReviewId] = useState<number | null>(null)
   const [reviewError, setReviewError] = useState<string | null>(null)
   const now = useNowTick()
@@ -268,6 +270,10 @@ export function MatterDetail({
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000
   })
+  const drawerItem =
+    drawerSnapshot &&
+    (resources.data?.find((row) => row.resource.id === drawerSnapshot.resource.id) ??
+      drawerSnapshot)
   const stakeholders = useQuery({
     queryKey: qk.matters.stakeholders(matterId),
     queryFn: () => api.listStakeholders(matterId),
@@ -449,7 +455,7 @@ export function MatterDetail({
     setStatusOpen(false)
     setDeleteOpen(false)
     setDeleteConfirmation('')
-    setDrawerItem(null)
+    setDrawerSnapshot(null)
     setReviewId(null)
     setOverlayRunId(null)
   }
@@ -708,7 +714,7 @@ export function MatterDetail({
       void navigate({ to: '/' })
       return
     }
-    setDrawerItem(target.item)
+    setDrawerSnapshot(target.item)
   }
   const schedule = parseMatterSchedule(matter.schedule_json)
   const scheduleLabel = schedule ? sentenceText(t, i18n.language || 'zh-CN', schedule.rule) : null
@@ -1171,7 +1177,7 @@ export function MatterDetail({
                   }}
                   onRename={(item, title) => renameItem.mutateAsync({ item, title })}
                   onDelete={(item) => removeItem.mutate(item)}
-                  onOpenResource={setDrawerItem}
+                  onOpenResource={setDrawerSnapshot}
                 />
               </div>
             ) : tab === 'context' ? (
@@ -1180,7 +1186,7 @@ export function MatterDetail({
                 items={items}
                 resources={resourceItems}
                 stakeholders={stakeholderItems}
-                onOpenResource={setDrawerItem}
+                onOpenResource={setDrawerSnapshot}
                 onTogglePin={(item) => toggleResourcePin.mutate(item)}
                 onChanged={() => void refresh()}
               />
@@ -1301,7 +1307,7 @@ export function MatterDetail({
         matterId={matterId}
         matterVersion={matter.version}
         item={drawerItem}
-        onClose={() => setDrawerItem(null)}
+        onClose={() => setDrawerSnapshot(null)}
         onChanged={() => void refresh()}
       />
       {overlayRun ? (

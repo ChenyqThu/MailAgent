@@ -4,10 +4,11 @@
 //   - scroll container (scrollbar-thin) with sticky subject, meta grid,
 //     matter/meeting cards, AI fields, thread attachments, body iframe, attachments.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import {
+  AlertCircle,
   Archive,
   ArrowLeft,
   CircleCheck,
@@ -19,6 +20,7 @@ import {
   MailOpen,
   Pin,
   PinOff,
+  RefreshCw,
   Reply,
   ReplyAll,
   Sparkles
@@ -28,7 +30,11 @@ import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { FLAG_NEXT_LABEL_KEY, flagStateOf } from '@shared/hooks/useEmailFlagMutation'
+import {
+  FLAG_NEXT_LABEL_KEY,
+  flagStateOf,
+  readEmailFlags
+} from '@shared/hooks/useEmailFlagMutation'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
@@ -250,11 +256,19 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       ? detailQ.data
       : null
   const isRead = commandEmail?.is_read === true
-  // 处理状态只在 AI 字段里；切换邮件期间那份还是上一封的。
-  const flagState = flagStateOf({
-    is_flagged: detailQ.data?.is_flagged === true,
-    processing_status: ai?.internal_id === detailQ.data?.internal_id ? ai?.processing_status : null
+  // 按钮显示的和点下去执行的读同一处：列表缓存，加上 AI 字段里的处理状态（详情不带它）。
+  // 哪里都读不到是否已完成时为 null，旗标按钮不可用。
+  const queryClient = useQueryClient()
+  const subscribeQueryCache = useCallback(
+    (onChange: () => void) => queryClient.getQueryCache().subscribe(onChange),
+    [queryClient]
+  )
+  const knownFlagState = useSyncExternalStore(subscribeQueryCache, () => {
+    if (internalId === null) return null
+    const flags = readEmailFlags(queryClient, [internalId]).get(internalId)
+    return flags && flags.processing_status !== undefined ? flagStateOf(flags) : null
   })
+  const flagState = knownFlagState ?? 'none'
   const canArchive = useMailBackendKind() !== 'applescript'
   // 写信面板盖住详情时，归档会切走这封邮件；关联事项的浮层则被面板挡住。
   const notComposing = !tabSync.composeOpenHere
@@ -362,6 +376,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         keywords: ['flag star mark done', '标旗 标记完成 取消完成'],
         icon: Flag,
         shortcut: 'toggleFlag',
+        enabled: knownFlagState !== null,
         run: actions.handleToggleFlag
       },
       {
@@ -571,7 +586,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
           llmRunState={{ pending: actions.pending.llmRun }}
           onToggleRead={actions.handleToggleRead}
           isRead={email.is_read}
-          onToggleFlag={actions.handleToggleFlag}
+          onToggleFlag={knownFlagState === null ? undefined : actions.handleToggleFlag}
           flagState={flagState}
           onTogglePin={() => {
             if (internalId !== null) void togglePin(internalId)
@@ -656,6 +671,23 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
                   rerunPending={actions.pending.llmRun}
                   onReply={tabSync.handleOpenCompose}
                 />
+              </div>
+            )}
+            {ai?.internal_id !== email.internal_id && aiQ.isError && (
+              <div className="mt-6 flex items-center justify-between gap-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
+                <p className="flex items-center gap-2 text-aux text-ink-fg-2">
+                  <AlertCircle size={14} strokeWidth={1.75} className="shrink-0 text-coral" />
+                  {t('ai.fields.loadError')}
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={aiQ.isFetching}
+                  onClick={() => void aiQ.refetch()}
+                >
+                  <RefreshCw strokeWidth={2} />
+                  {t('common.retry')}
+                </Button>
               </div>
             )}
 

@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import type { Matter, MatterItem, MatterUpdateSummary } from '@shared/api/types/matter'
 import { clearMatterEditDraft } from '@shared/components/matters/detail/matterEditDrafts'
@@ -26,8 +26,10 @@ const { mattersApi, applyUndo, pending } = vi.hoisted(() => ({
     deleteItem: vi.fn(),
     listUpdates: vi.fn(async () => ({ items: [] })),
     getUpdate: vi.fn(),
-    listResources: vi.fn(async () => []),
-    listStakeholders: vi.fn(async () => [])
+    listResources: vi.fn(async (): Promise<unknown[]> => []),
+    listStakeholders: vi.fn(async () => []),
+    patchResource: vi.fn(),
+    listResourceVersions: vi.fn()
   },
   applyUndo: vi.fn(),
   pending: { updates: [] as unknown[] }
@@ -490,6 +492,136 @@ describe('保留没写进去的输入', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect((await openDelete()).value).toBe('')
+  })
+})
+
+describe('资料抽屉里的写入', () => {
+  let resources: Array<{ resource: Record<string, unknown>; link: Record<string, unknown> }>
+  beforeEach(() => {
+    resources = [
+      {
+        resource: {
+          id: 9,
+          kind: 'doc',
+          provider: 'notion',
+          external_key: 'page:abc',
+          canonical_url: null,
+          title: '交付方案 v3',
+          metadata: {},
+          sum: null,
+          revision: null,
+          access_policy: 'allowed',
+          last_checked_at: null,
+          available: true
+        },
+        link: {
+          id: 9,
+          matter_id: 42,
+          resource_id: 9,
+          relation_type: null,
+          pinned: false,
+          added_by_kind: 'user',
+          added_by_id: null,
+          confidence: null,
+          provenance: {},
+          confirmed_at: 1,
+          sub_state: 'none',
+          deleted_at: null,
+          created_at: 0,
+          updated_at: 0
+        }
+      }
+    ]
+    mattersApi.listResources.mockImplementation(async () => resources)
+    mattersApi.listResourceVersions.mockResolvedValue({ tracks_versions: false, items: [] })
+    mattersApi.patchResource.mockImplementation(
+      (
+        _matterId: string,
+        _resourceId: number,
+        input: { pinned?: boolean; access_policy?: string },
+        { expectedVersion }: { expectedVersion: number }
+      ) =>
+        hold(expectedVersion, () => {
+          resources = resources.map((row) => ({
+            resource: {
+              ...row.resource,
+              ...(input.access_policy && { access_policy: input.access_policy })
+            },
+            link: { ...row.link, ...(input.pinned !== undefined && { pinned: input.pinned }) }
+          }))
+        })
+    )
+  })
+
+  async function openDrawer(): Promise<HTMLElement> {
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(i18n.t('matters.tabs.context')) }))
+    fireEvent.click(await screen.findByText('交付方案 v3'))
+    return screen.findByRole('dialog')
+  }
+
+  test('置顶：按钮马上变「取消置顶」，写入期间不能再点；成功后再点就是取消置顶', async () => {
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: '置顶' }))
+    const unpin = await within(drawer).findByRole('button', { name: '取消置顶' })
+    expect(unpin.hasAttribute('disabled')).toBe(true)
+    await act(async () => held[0].land())
+    await waitFor(() =>
+      expect(
+        within(drawer).getByRole('button', { name: '取消置顶' }).hasAttribute('disabled')
+      ).toBe(false)
+    )
+    fireEvent.click(within(drawer).getByRole('button', { name: '取消置顶' }))
+    await waitFor(() => expect(mattersApi.patchResource).toHaveBeenCalledTimes(2))
+    expect(mattersApi.patchResource.mock.calls[1][2]).toEqual({ pinned: false })
+  })
+
+  test('置顶失败：按钮回到「置顶」并提示', async () => {
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: '置顶' }))
+    await within(drawer).findByRole('button', { name: '取消置顶' })
+    await act(async () => held[0].fail(codeError('E_INTERNAL')))
+    expect(await within(drawer).findByRole('button', { name: '置顶' })).toBeTruthy()
+    expect(toasts().length).toBeGreaterThan(0)
+  })
+
+  test('改可见性：控件停在新档位，可以撤销回原来的档位', async () => {
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('tab', { name: '仅元数据' }))
+    await waitFor(() =>
+      expect(
+        within(drawer).getByRole('tab', { name: '仅元数据' }).getAttribute('aria-selected')
+      ).toBe('true')
+    )
+    await act(async () => held[0].land())
+    await waitFor(() => expect(toasts()[0]?.action?.kind).toBe('undo'))
+    expect(
+      within(drawer).getByRole('tab', { name: '仅元数据' }).getAttribute('aria-selected')
+    ).toBe('true')
+    await act(async () => undoLatestToast())
+    await waitFor(() => expect(mattersApi.patchResource).toHaveBeenCalledTimes(2))
+    expect(mattersApi.patchResource.mock.calls[1][2]).toEqual({
+      access_policy: 'allowed',
+      scope: 'resource'
+    })
+    expect(
+      within(drawer).getByRole('tab', { name: '允许读取' }).getAttribute('aria-selected')
+    ).toBe('true')
+  })
+
+  test('撤销可见性时撞上版本冲突：重新拉事项，下一次操作才有新版本可用', async () => {
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('tab', { name: '仅元数据' }))
+    await waitFor(() => expect(held).toHaveLength(1))
+    await act(async () => held[0].land())
+    await waitFor(() => expect(toasts()[0]?.action?.kind).toBe('undo'))
+    await waitFor(() => expect(mattersApi.get.mock.calls.length).toBeGreaterThan(1))
+    const reads = mattersApi.get.mock.calls.length
+    await act(async () => undoLatestToast())
+    await waitFor(() => expect(held).toHaveLength(2))
+    await act(async () => held[1].fail(codeError('E_VERSION_CONFLICT')))
+    await waitFor(() => expect(mattersApi.get.mock.calls.length).toBeGreaterThan(reads))
   })
 })
 

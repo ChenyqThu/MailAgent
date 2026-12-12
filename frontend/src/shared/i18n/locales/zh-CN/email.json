@@ -222,6 +222,7 @@
       "project": "相关项目",
       "urgencyReason": "紧急原因",
       "empty": "还没有 AI 分析",
+      "loadError": "AI 分析没能读取",
       "status": {
         "failed": "AI 没能分析这封邮件",
         "retrying": "分析失败，稍后会自动重试",
@@ -268,6 +269,7 @@
     "importantHint": "发件人把这封邮件标为「重要」（仅显示，不能修改）",
     "archive": "归档",
     "archiveBlocked": "邮件源为 Mail.app 时不能归档，可改用「标记完成」",
+    "flagUnknown": "还不知道这封邮件是否已完成，暂时不能改旗标",
     "resync": "重传 Notion",
     "resyncPending": "重传中…",
     "llmRun": "重新分析",

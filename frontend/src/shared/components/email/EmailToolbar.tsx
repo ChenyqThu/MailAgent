@@ -958,9 +958,15 @@ export function EmailToolbar({
           )
         }
         label={flagLabel}
-        ariaLabel={flagState === 'none' ? flagLabel : `${flagLabel} · ${flagNext}`}
+        ariaLabel={
+          !onToggleFlag
+            ? `${flagLabel} · ${t('toolbar.flagUnknown')}`
+            : flagState === 'none'
+              ? flagLabel
+              : `${flagLabel} · ${flagNext}`
+        }
         showLabel={wantsLabels}
-        hoverHint={shortcutHint(flagNext, 'toggleFlag')}
+        hoverHint={onToggleFlag ? shortcutHint(flagNext, 'toggleFlag') : t('toolbar.flagUnknown')}
         alwaysHint={flagState !== 'none'}
         active={flagState !== 'none'}
         onClick={onToggleFlag}

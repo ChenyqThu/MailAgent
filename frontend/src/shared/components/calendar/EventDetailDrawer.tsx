@@ -901,6 +901,13 @@ export function EventDetailDrawer({
 
       <RecurrenceScopeDialog
         open={deleteScopeOpen}
+        verb="delete"
+        title={occurrence?.summary ?? ''}
+        date={
+          occurrence
+            ? eventDay(Date.parse(occurrence.occurrence_start_iso), occurrence.is_all_day)
+            : new Date()
+        }
         body={t('calendar.recurrenceScope.deleteBody', '删除哪些场次？')}
         onSelect={handleDelete}
         onCancel={closeDeleteScope}

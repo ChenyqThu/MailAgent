@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -21,6 +21,7 @@ import {
 import { MATTER_ACCESS_POLICIES } from '@shared/api/types/matter'
 import type {
   MatterAccessPolicy,
+  MatterMutationResult,
   MatterResourceListItem,
   MatterResourceSubscriptionState,
   MatterResourceVersion
@@ -30,6 +31,8 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import { offerUndo } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
@@ -46,9 +49,9 @@ import {
 } from './matterResource'
 import { useMattersApi } from './hooks'
 import { isDialogEscape } from './matterKeys'
-import { useMatterMutation } from './matterMutation'
+import { queueMatterWrite, useMatterMutation } from './matterMutation'
 import { useMatterUndoToast } from './useMatterUndoToast'
-import { toastMatterFailure } from './matterWriteErrorText'
+import { matterWriteErrorText, toastMatterFailure } from './matterWriteErrorText'
 
 interface ResourceDrawerProps {
   open: boolean
@@ -82,6 +85,24 @@ function resourceExcerpt(metadata: Record<string, unknown> | null | undefined): 
 
 const WIDTH = 440
 
+/** 抽屉里能直接改的三项。 */
+type ResourceField = 'pinned' | 'sub_state' | 'access_policy'
+
+interface ResourceWrite {
+  field: ResourceField
+  resourceId: number
+  /** 用户操作时看到的事项版本。 */
+  seenVersion: number
+  change: {
+    access_policy?: MatterAccessPolicy
+    pinned?: boolean
+    sub_state?: MatterResourceSubscriptionState
+    scope?: 'resource'
+  }
+  /** 改可见性时原来的档位，撤销时写回它。 */
+  previousPolicy?: MatterAccessPolicy
+}
+
 export function ResourceDrawer({
   open,
   matterId,
@@ -96,26 +117,88 @@ export function ResourceDrawer({
   const router = useRouter()
   const setActiveEmail = useActiveEmail((state) => state.setActive)
   const pushUndoToast = useMatterUndoToast()
+  const queryClient = useQueryClient()
+  // 撤销发生在几秒之后，要用那时的事项版本。
+  const matterVersionRef = useRef(matterVersion)
+  useEffect(() => {
+    matterVersionRef.current = matterVersion
+  }, [matterVersion])
 
-  const patch = useMatterMutation({
-    matterId,
-    mutationFn: (input: {
-      access_policy?: MatterAccessPolicy
-      pinned?: boolean
-      sub_state?: MatterResourceSubscriptionState
-      scope?: 'resource'
-    }) => {
-      if (!item) return Promise.reject(new Error('Resource is not loaded'))
-      return api.patchResource(matterId, item.resource.id, input, {
-        expectedVersion: matterVersion
+  const writeResource = ({
+    resourceId,
+    seenVersion,
+    change
+  }: ResourceWrite): Promise<MatterMutationResult> =>
+    queueMatterWrite(queryClient, matterId, seenVersion, (expectedVersion) =>
+      api.patchResource(matterId, resourceId, change, { expectedVersion })
+    )
+  // 写入期间这一项的控件不可用：连点会把刚改的值又切回去。
+  const [busyFields, setBusyFields] = useState<readonly ResourceField[]>([])
+  const settle = (field: ResourceField): void =>
+    setBusyFields((current) => current.filter((busy) => busy !== field))
+  // 抽屉显示的是资料缓存里的那一行：先改缓存，界面立刻变；失败回滚并提示。
+  const patch = useOptimisticMutation({
+    mutationFn: writeResource,
+    optimistic: ({ resourceId, change }) => [
+      patchCache<MatterResourceListItem[]>(
+        qk.matters.resources(matterId),
+        (rows) =>
+          rows.map((row) =>
+            row.resource.id !== resourceId
+              ? row
+              : {
+                  ...row,
+                  resource: change.access_policy
+                    ? { ...row.resource, access_policy: change.access_policy }
+                    : row.resource,
+                  link: {
+                    ...row.link,
+                    ...(change.pinned !== undefined && { pinned: change.pinned }),
+                    ...(change.sub_state !== undefined && { sub_state: change.sub_state })
+                  }
+                }
+          ),
+        { exact: true }
+      )
+    ],
+    errorTitle: t('matters.toast.saveFailed'),
+    errorDetail: (error) => matterWriteErrorText(error, t),
+    onSuccess: (_result, write, { undo }) => {
+      settle(write.field)
+      onChanged()
+      const previous = write.previousPolicy
+      if (!previous) return
+      // 可见性影响所有事项，改错了要能改回去：撤销 = 用原来的档位再写一次。这次写入同样带
+      // 版本，成功失败都要重拉事项，否则撞过冲突后手里的版本一直是旧的。
+      offerUndo({
+        title: t('matters.resource.visibilityChanged'),
+        undo: () =>
+          undo(() =>
+            writeResource({
+              ...write,
+              previousPolicy: undefined,
+              seenVersion: matterVersionRef.current,
+              change: { access_policy: previous, scope: 'resource' }
+            }).finally(onChanged)
+          )
       })
     },
-    onSuccess: (_result, input) => {
+    onError: (_error, write) => {
+      settle(write.field)
       onChanged()
-      if (input.access_policy) toastSuccess(t('matters.resource.visibilityChanged'))
-    },
-    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+    }
   })
+  const writeField = (field: ResourceField, change: ResourceWrite['change']): void => {
+    if (!item) return
+    setBusyFields((current) => [...current, field])
+    patch.mutate({
+      field,
+      resourceId: item.resource.id,
+      seenVersion: matterVersion,
+      change,
+      previousPolicy: change.access_policy ? item.resource.access_policy : undefined
+    })
+  }
 
   const unlink = useMatterMutation({
     matterId,
@@ -419,17 +502,23 @@ export function ResourceDrawer({
               {/* V3-21 —— 可见性从独立 section 收进属性行。三档不是两档：`access_policy` 是
                   后端三值契约，砍成两档会让「排除」态既进不去也退不出。 */}
               <Meta icon={<Eye size={12} />} label={t('matters.resource.visibility')}>
-                <SegmentedControl<MatterAccessPolicy>
-                  value={resource.access_policy}
-                  onChange={(accessPolicy) =>
-                    patch.mutate({ access_policy: accessPolicy, scope: 'resource' })
-                  }
-                  options={MATTER_ACCESS_POLICIES.map((value) => ({
-                    value,
-                    label: t(`matters.resource.access.${value}`)
-                  }))}
-                  ariaLabel={t('matters.resource.visibility')}
-                />
+                <fieldset disabled={busyFields.includes('access_policy')} className="contents">
+                  <SegmentedControl<MatterAccessPolicy>
+                    value={resource.access_policy}
+                    onChange={(accessPolicy) => {
+                      if (accessPolicy === resource.access_policy) return
+                      writeField('access_policy', {
+                        access_policy: accessPolicy,
+                        scope: 'resource'
+                      })
+                    }}
+                    options={MATTER_ACCESS_POLICIES.map((value) => ({
+                      value,
+                      label: t(`matters.resource.access.${value}`)
+                    }))}
+                    ariaLabel={t('matters.resource.visibility')}
+                  />
+                </fieldset>
               </Meta>
             </dl>
             <div className="mt-3 space-y-1.5 border-t border-ink-border-soft pt-3 text-micro leading-[1.65] text-ink-fg-3">
@@ -569,8 +658,9 @@ export function ResourceDrawer({
         <footer className="flex flex-wrap items-center gap-2 border-t border-ink-border-soft bg-ink-2 px-5 py-4">
           <button
             type="button"
-            onClick={() => patch.mutate({ pinned: !link.pinned })}
-            className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-aux hover:bg-ink-3"
+            onClick={() => writeField('pinned', { pinned: !link.pinned })}
+            disabled={busyFields.includes('pinned')}
+            className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-aux hover:bg-ink-3 disabled:cursor-wait disabled:opacity-60"
           >
             <Pin size={13} />
             {t(link.pinned ? 'matters.context.unpin' : 'matters.context.pin')}
@@ -580,9 +670,12 @@ export function ResourceDrawer({
             <button
               type="button"
               onClick={() =>
-                patch.mutate({ sub_state: link.sub_state === 'active' ? 'paused' : 'active' })
+                writeField('sub_state', {
+                  sub_state: link.sub_state === 'active' ? 'paused' : 'active'
+                })
               }
-              className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-aux hover:bg-ink-3"
+              disabled={busyFields.includes('sub_state')}
+              className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-aux hover:bg-ink-3 disabled:cursor-wait disabled:opacity-60"
             >
               <RefreshCcw size={13} />
               {t(

@@ -4,7 +4,16 @@
 // 三态；自动标已读只在打开时判断一次。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { api, envGet } = vi.hoisted(() => ({
@@ -53,8 +62,9 @@ const env = (backend?: string): unknown => ({
   secretKeys: []
 })
 
-async function open(): Promise<void> {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+async function open(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+): Promise<void> {
   render(
     <QueryClientProvider client={client}>
       <EmailDetail internalId={2} />
@@ -216,6 +226,39 @@ describe('旗标与已读', () => {
       { isFlagged: false, processingStatus: '已同步' }
     ])
     expect(toasts()).toEqual([])
+  })
+
+  test('AI 字段读取失败：原位说明并能重试；旗标按列表里的真实状态显示，点了取消完成', async () => {
+    server.processing_status = '已完成'
+    api.email.aiFields.mockRejectedValueOnce(new Error('boom'))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(qk.emails.list('inbox', null, '收件箱', 100, 'date', 'desc'), [
+      { internal_id: 2, is_read: true, is_flagged: false, processing_status: '已完成' }
+    ])
+    await open(client)
+    await screen.findByText('AI 分析没能读取')
+    await click('已完成 · 取消完成')
+    expect(api.email.flag).toHaveBeenCalledWith(2, {
+      isFlagged: false,
+      processingStatus: '已同步'
+    })
+    const strip = screen.getByText('AI 分析没能读取').parentElement!
+    await act(async () => {
+      fireEvent.click(within(strip).getByRole('button', { name: '重试' }))
+    })
+    await waitFor(() => expect(screen.queryByText('AI 分析没能读取')).toBeNull())
+  })
+
+  test('哪里都读不到是否已完成：旗标按钮不可用并说明原因', async () => {
+    api.email.aiFields.mockRejectedValue(new Error('boom'))
+    await open()
+    await screen.findByText('AI 分析没能读取')
+    const flag = screen.getByRole('button', { name: /标旗 · / })
+    expect(flag.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => {
+      fireEvent.click(flag)
+    })
+    expect(api.email.flag).not.toHaveBeenCalled()
   })
 
   test('「标记完成」换到下一封，提示「已标记完成」', async () => {

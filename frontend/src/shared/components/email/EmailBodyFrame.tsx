@@ -759,6 +759,13 @@ function hasAuthorBorder(table: HTMLTableElement): boolean {
 
 const ACTIVITY_EVENTS = ['wheel', 'pointerdown', 'keydown'] as const
 
+/** iframe 里的元素属于另一个 window，instanceof HTMLElement 恒为假，按标签名判断。 */
+function isEditableInFrame(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el || typeof el.tagName !== 'string') return false
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable === true
+}
+
 function BodyIframe({
   srcDoc,
   translations,
@@ -814,6 +821,24 @@ function BodyIframe({
     let ro: ResizeObserver | null = null
     let clickDoc: Document | null = null
     const onActivity = (): void => onUserActivityRef.current?.()
+    // iframe 里的 keydown 不会冒泡到外层 document，快捷键总线收不到：焦点一进正文，
+    // J/K、E、⌘K、⌘Z 就全部失灵。把按键在 iframe 元素上重新派发一次（它会冒泡到外层，
+    // target 是 iframe，不算输入框）；被快捷键接走才拦下原事件，⌘C 这类照常归正文。
+    const onDocKeyDown = (e: KeyboardEvent): void => {
+      if (e.isComposing || isEditableInFrame(e.target)) return
+      const forwarded = new KeyboardEvent('keydown', {
+        key: e.key,
+        code: e.code,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        repeat: e.repeat,
+        bubbles: true,
+        cancelable: true
+      })
+      if (!iframe!.dispatchEvent(forwarded)) e.preventDefault()
+    }
     // 正文链接点击 → 系统默认浏览器。必须在渲染层拦截 (而非依赖主进程
     // will-frame-navigate): iframe 的 <a> 被 DOMPurify 剥掉 target, 点击会在
     // iframe 内原地导航, 而页面 CSP (frame-src 'self') 把外部导航拦成空白页 —
@@ -842,6 +867,7 @@ function BodyIframe({
       // (setupObservers 可能被 load + readyState 两路各调一次)。
       doc.removeEventListener('click', onDocClick, true)
       doc.addEventListener('click', onDocClick, true)
+      doc.addEventListener('keydown', onDocKeyDown)
       // 重复 add 同一个监听器不会叠加。
       for (const type of ACTIVITY_EVENTS) {
         doc.addEventListener(type, onActivity, { capture: true, passive: true })
@@ -912,6 +938,7 @@ function BodyIframe({
       iframe.removeEventListener('load', onLoad)
       ro?.disconnect()
       clickDoc?.removeEventListener('click', onDocClick, true)
+      clickDoc?.removeEventListener('keydown', onDocKeyDown)
       for (const type of ACTIVITY_EVENTS) clickDoc?.removeEventListener(type, onActivity, true)
       // 不复位 docGeneration —— 计数只增不减正是它能穿透 React 批处理的原因（见其声明处）。
     }
@@ -1025,6 +1052,16 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
     null
   )
+  // 点正文图片打开时焦点还在正文 iframe 里，预览的按键收不到；打开即把焦点移进来，
+  // 关掉后还给原处。
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    dialogRef.current?.focus({ preventScroll: true })
+    return (): void => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
 
   const reset = useCallback(() => {
     setScale(1)
@@ -1087,10 +1124,12 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
 
   const node = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('emailDetail.lightbox.ariaLabel')}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-0/85 backdrop-blur-sm"
+      tabIndex={-1}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-ink-0/85 outline-none backdrop-blur-sm"
       onClick={onBackdropClick}
       onWheel={onWheel}
     >
