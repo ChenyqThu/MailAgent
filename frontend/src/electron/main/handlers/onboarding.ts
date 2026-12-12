@@ -6,7 +6,7 @@
 //
 // 频道一览:
 //   onboarding:status        → 当前用户状态 (new | config-incomplete | configured) + 缺的必填键
-//   onboarding:checkEnv      → 环境体检 (os / pythonRuntime / dataWritable / fda / automation)
+//   onboarding:checkEnv      → 环境体检 (os / pythonRuntime / dataWritable + 按平台和邮件源的附加项)
 //   onboarding:openPrivacyPane → 打开系统设置隐私面板 (AllFiles / Automation)
 //   onboarding:listMailAccounts → 列 Mail.app 账户 + mailbox (走 CLI debug mail-structure)
 //   onboarding:detectDavmail → TCP 探 davmail 桥 (IMAP/SMTP) + best-effort 从老 .env 预填
@@ -24,6 +24,7 @@
 // 完整向导 PRD 见 docs/reference/packaging/03-onboarding-prd.md。
 
 import { BrowserWindow, app, ipcMain, shell } from 'electron'
+import { execFile } from 'child_process'
 import {
   accessSync,
   constants as fsConstants,
@@ -86,9 +87,14 @@ export interface CheckEnvResult {
   os: Status
   pythonRuntime: Status
   dataWritable: Status
-  fda: Status
-  automation: Status
+  /** 以下三项只在适用时出现，见 extraEnvChecks。 */
+  fda?: Status
+  automation?: Status
+  /** 本机是否装有经典版 Outlook（新版 Outlook 没有 COM 接口）。 */
+  outlook?: Status
 }
+
+type ExtraEnvCheck = 'fda' | 'automation' | 'outlook'
 
 export interface ListMailAccountsResult {
   accounts: string[]
@@ -557,23 +563,47 @@ function dirSizeBytes(dir: string): number {
 // onboarding:checkEnv
 // ---------------------------------------------------------------------------
 
-/** Darwin major 版本号 → number | null (uname release, e.g. '21.6.0' → 21)。
- *  Darwin 21 = macOS 12 (Monterey)。 */
-function darwinMajor(): number | null {
-  try {
-    if (process.platform !== 'darwin') return null
-    const major = Number.parseInt(osRelease().split('.')[0] ?? '', 10)
-    return Number.isFinite(major) ? major : null
-  } catch {
-    return null
-  }
+/** 系统版本是否够用。release 是 os.release()：macOS 上是 Darwin 内核版本（21 = macOS 12），
+ *  Windows 上是 NT 版本（Windows 10 和 11 都是 10.x）。 */
+function osStatus(platform: NodeJS.Platform, release: string): Status {
+  const major = Number.parseInt(release.split('.')[0] ?? '', 10)
+  if (!Number.isFinite(major)) return 'fail'
+  if (platform === 'darwin') return major >= 21 ? 'pass' : 'fail'
+  if (platform === 'win32') return major >= 10 ? 'pass' : 'fail'
+  return 'fail'
 }
 
-function checkEnv(): CheckEnvResult {
-  // os: darwin && Darwin major >= 21 (macOS 12) → pass。
-  let os: Status = 'fail'
-  const major = darwinMajor()
-  if (process.platform === 'darwin' && major != null && major >= 21) os = 'pass'
+/** 除系统、运行组件、数据文件夹之外，还要按平台和邮件源查哪些项。 */
+function extraEnvChecks(platform: NodeJS.Platform, backend: unknown): ExtraEnvCheck[] {
+  if (platform === 'darwin' && backend === 'applescript') return ['fda', 'automation']
+  if (platform === 'win32' && backend === 'outlook_com') return ['outlook']
+  return []
+}
+
+/** 经典版 Outlook 会注册 Outlook.Application 这个 COM 对象，新版 Outlook 不会。
+ *  reg 退出码 1 = 没有这一项；查询本身出错（超时、找不到 reg）→ warn，不下结论。 */
+function probeClassicOutlook(): Promise<Status> {
+  return new Promise((resolve) => {
+    execFile(
+      'reg',
+      ['query', 'HKCR\\Outlook.Application\\CurVer'],
+      { timeout: 5_000, windowsHide: true },
+      (err) => {
+        if (!err) resolve('pass')
+        else resolve(typeof err.code === 'number' && err.code === 1 ? 'fail' : 'warn')
+      }
+    )
+  })
+}
+
+async function checkEnv(raw?: unknown): Promise<CheckEnvResult> {
+  let release = ''
+  try {
+    release = osRelease()
+  } catch {
+    release = ''
+  }
+  const os = osStatus(process.platform, release)
 
   // pythonRuntime: getMailagentBin() 解析成功 + 文件存在 → pass。
   let pythonRuntime: Status = 'fail'
@@ -598,21 +628,26 @@ function checkEnv(): CheckEnvResult {
     dataWritable = 'fail'
   }
 
-  // fda: 能 R_OK ~/Library/Mail → pass; EACCES/EPERM → fail; ENOENT → warn。
-  let fda: Status = 'fail'
-  try {
-    accessSync(join(homedir(), 'Library', 'Mail'), fsConstants.R_OK)
-    fda = 'pass'
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code
-    if (code === 'ENOENT') fda = 'warn'
-    else fda = 'fail' // EACCES / EPERM / 其它
+  const result: CheckEnvResult = { os, pythonRuntime, dataWritable }
+  const backend = (raw as { backend?: unknown } | null | undefined)?.backend
+  for (const check of extraEnvChecks(process.platform, backend)) {
+    if (check === 'fda') {
+      // 能 R_OK ~/Library/Mail → pass; EACCES/EPERM → fail; ENOENT → warn。
+      try {
+        accessSync(join(homedir(), 'Library', 'Mail'), fsConstants.R_OK)
+        result.fda = 'pass'
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code
+        result.fda = code === 'ENOENT' ? 'warn' : 'fail' // EACCES / EPERM / 其它 → fail
+      }
+    } else if (check === 'automation') {
+      // AppleScript 自动化授权无可靠探测手段 → 恒 warn。
+      result.automation = 'warn'
+    } else {
+      result.outlook = await probeClassicOutlook()
+    }
   }
-
-  // automation: AppleScript 自动化授权无可靠探测手段 → 恒 warn。
-  const automation: Status = 'warn'
-
-  return { os, pythonRuntime, dataWritable, fda, automation }
+  return result
 }
 
 // ---------------------------------------------------------------------------
@@ -1658,7 +1693,7 @@ async function llmProviderTest(raw: unknown): Promise<LlmProviderTestResult> {
 
 export function registerOnboardingHandlers(): void {
   ipcMain.handle('onboarding:status', () => detectUserStatus())
-  ipcMain.handle('onboarding:checkEnv', () => checkEnv())
+  ipcMain.handle('onboarding:checkEnv', (_evt, arg: unknown) => checkEnv(arg))
   ipcMain.handle('onboarding:openPrivacyPane', (_evt, arg: unknown) => openPrivacyPane(arg))
   ipcMain.handle('onboarding:listMailAccounts', () => listMailAccounts())
   ipcMain.handle('onboarding:detectDavmail', (_evt, arg: unknown) => detectDavmail(arg))
@@ -1688,6 +1723,8 @@ export function registerOnboardingHandlers(): void {
 // 暴露给 vitest 的纯逻辑 (不含 IPC 副作用)。
 export const __test__ = {
   checkEnv,
+  osStatus,
+  extraEnvChecks,
   commitConfig,
   bootBackend,
   syncProgress,

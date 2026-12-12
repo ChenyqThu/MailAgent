@@ -4,13 +4,19 @@
     "subtitle": "内置工具的审批设置，和外部服务的连接",
     "sectionBuiltin": "内置工具",
     "sectionExternal": "连接器",
+    "externalOff": {
+      "body": "连接器功能目前关着，AI 用不了 Notion、GitHub 等外部服务。",
+      "toggle": "启用连接器",
+      "helper": "改完退出并重新打开 MailAgent 才生效。",
+      "loadError": "没能读取连接器的开关状态"
+    },
     "addCustomMcp": "添加自定义 MCP",
     "composioAccount": "Composio 账户",
     "directTrackNote": "直连官方 MCP 端点（OAuth 授权页由服务方提供），不经任何第三方中转，也不需要 API Key。",
     "managedLocalTrackNote": "在本机安装并作为独立本地 stdio 运行时工作，不经 Composio 云端中转，也无需第三方托管凭证。",
     "toolCountUnknown": "工具清单连接后获取",
-    "switchTrack": "切换轨道（断开并清除配置）",
-    "supersededByDirect": "这条连接走的是 Composio 托管，而该服务已改为直连官方端点（不需要第三方授权）。用「切换轨道」断开并清除配置，再从目录直连重连。",
+    "switchTrack": "改用另一种连接方式（会断开并清除当前配置）",
+    "supersededByDirect": "这条连接走的是 Composio 托管，而该服务已改为直连官方端点（不需要第三方授权）。用「改用另一种连接方式」断开并清除当前配置，再从目录直连重连。",
     "updates": {
       "checkButton": "检查更新",
       "checking": "检查中…",
@@ -809,7 +815,7 @@
             "read": "只读",
             "write": "可写"
           },
-          "disabledHint": "外部服务连接目前在全局关着，这里暂时不能改，已有的授权也不会生效。（由 .env 里的 MAILAGENT_MCP_CONNECTORS 控制，改后需退出并重新打开应用）",
+          "disabledHint": "外部服务连接目前在全局关着，这里暂时不能改，已有的授权也不会生效。可以在「设置 → 工具与 MCP」里启用连接器，然后退出并重新打开 MailAgent。",
           "warn": "可写 = 授予「读 + 新建 + 修改」权限上限：该 Agent 后台运行可在该服务里新建和修改数据（删除永不可用）。",
           "empty": "还没有连接任何外部服务。先到「设置 → 工具与 MCP」完成连接，再回这里给它授权。",
           "notConnected": "未连接",

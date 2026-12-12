@@ -18,7 +18,7 @@
 // 没有任何 /chat/config 探针参与。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -29,8 +29,14 @@ const statsFn = vi.fn()
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ kos: { stats: statsFn } })
 }))
+const navigateFn = vi.hoisted(() => vi.fn())
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigateFn
+}))
 
 import i18n from '@shared/i18n'
+import { qk } from '@shared/lib/queryKeys'
 import { KosIngestSection } from '../../src/shared/components/llm/KosIngestSection'
 
 await i18n.changeLanguage('zh-CN')
@@ -156,9 +162,11 @@ describe('KosIngestSection — gate 显因（issue #64）', () => {
     const block = screen.getByTestId('kos-gate-missing')
     expect(block.textContent).toContain('MAILAGENT_BULK_CLIENT_ID')
     expect(block.textContent).toContain('MAILAGENT_BULK_CLIENT_SECRET')
-    // 光说「缺了」不够, 得指到能补的地方。
-    expect(block.textContent).toContain('设置')
-    expect(block.textContent).toContain('知识大脑')
+    // 光说「缺了」不够, 得指到能补的地方：现行的设置路径，加一个直达按钮。
+    expect(block.textContent).toContain('设置 → 知识库与集成 → 知识大脑 (KOS) → 高级')
+    expect(block.textContent).not.toMatch(/Producer|后端|设置 → 集成/)
+    fireEvent.click(screen.getByRole('button', { name: '去设置' }))
+    expect(navigateFn).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'integrations' } })
   })
 
   test('缺不同键 → 缺失列表跟着变（前端不自己拼判据, 照后端下发的渲染）', async () => {
@@ -389,7 +397,7 @@ describe('KosIngestSection — table_missing', () => {
 
     await waitFor(() => expect(screen.queryByText('7,471')).not.toBeNull())
     expect(screen.queryByText('窗口内无失败')).toBeNull()
-    expect(screen.queryByText('错误码待后端重启迁移后可见')).not.toBeNull()
+    expect(screen.queryByText('重启 MailAgent 后可以看到错误原因')).not.toBeNull()
   })
 })
 
@@ -435,6 +443,25 @@ describe('KosIngestSection — 取数门控与换 range 不塌版', () => {
 
     expect(statsFn).toHaveBeenCalledTimes(1)
     expect(container.textContent).toBe('')
+  })
+
+  test('以前开过入库、这次取数失败：说没读到并给「重新加载」，不一直显示骨架', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(qk.kos.statsDays(7), sampleStats())
+    statsFn.mockRejectedValueOnce(new Error('E_CLI_FAILED'))
+    render(
+      createElement(QueryClientProvider, { client: qc }, createElement(KosIngestSection, { days: 30 }))
+    )
+
+    const reload = await screen.findByRole('button', { name: '重新加载' })
+    expect(screen.queryByTestId('kos-ingest-skeleton')).toBeNull()
+    expect(screen.getByText('没能读取知识库入库的统计')).toBeTruthy()
+    // 运维页「KOS 需人工」要能定位到这里。
+    expect(document.querySelector('[data-section="kos"]')).not.toBeNull()
+
+    statsFn.mockResolvedValue(sampleStats())
+    fireEvent.click(reload)
+    await waitFor(() => expect(screen.queryByText('120')).not.toBeNull())
   })
 
   test('gate=active：换 range 期间旧数据留屏，不塌回空', async () => {

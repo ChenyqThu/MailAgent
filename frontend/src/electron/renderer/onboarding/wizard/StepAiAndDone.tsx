@@ -376,7 +376,7 @@ export function StepDone({
 
   const features = enabledPluginNames(plugins)
   const summary: [string, string][] = [
-    ['邮件后端', BACKEND_NAME[backend]],
+    ['邮件源', BACKEND_NAME[backend]],
     ['Notion', notionConnected ? '已连接' : '未连接，邮件只保存在本机'],
     ['AI 模型', aiConfigured ? '已保存' : '这次没有设置'],
     ['已开启的功能', features.length > 0 ? features.join('、') : '无']

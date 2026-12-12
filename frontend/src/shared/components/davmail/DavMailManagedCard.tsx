@@ -19,6 +19,7 @@ import { AdvancedDisclosure } from '@shared/components/settings/parts/AdvancedDi
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { Switch } from '@shared/components/ui/switch'
@@ -98,6 +99,44 @@ function isManagedProgressEvent(v: unknown): v is DavmailManagedProgressEvent {
 
 export interface DavMailManagedCardProps {
   userEmail: string
+}
+
+/** 状态标签。运行中时地址和端口放在悬停说明里，标签本身只说状态。 */
+function StatusBadge({
+  running,
+  installed,
+  label,
+  tip
+}: {
+  running: boolean
+  installed: boolean
+  label: string
+  tip: string | null
+}): React.ReactElement {
+  const badge = (
+    <span
+      role="status"
+      tabIndex={tip ? 0 : undefined}
+      className={cn(
+        'shrink-0 rounded-md border px-2 py-0.5 text-aux',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+        running
+          ? 'border-ok/30 bg-ok/10 text-ok'
+          : installed
+            ? 'border-ink-border bg-ink-2 text-ink-fg-2'
+            : 'border-warn/30 bg-warn/10 text-warn'
+      )}
+    >
+      {label}
+    </span>
+  )
+  return tip ? (
+    <HoverTip portal text={tip} className="shrink-0">
+      {badge}
+    </HoverTip>
+  ) : (
+    badge
+  )
 }
 
 export function DavMailManagedCard({
@@ -287,7 +326,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       const res = await invokeIpc(channel)
       if (!res?.ok) {
         toastFailure({
-          title: t('settings.accounts.davmail.managed.actionFail'),
+          title: t(`settings.accounts.davmail.managed.${action}Fail`),
           error: new Error(res?.error?.detail ?? ''),
           t,
           detail: res?.error?.message ?? null
@@ -297,9 +336,11 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       if (isManagedStatus(res.status)) {
         applyStatusSnapshot(res.status)
       }
+      // 启动、重启之后状态标签会变成「运行中」；停止之后只是标签变灰，单独说一声。
+      if (action === 'stop') toastSuccess(t('settings.accounts.davmail.managed.stopOk'))
       void queryClient.invalidateQueries({ queryKey: qk.admin.davmailHealth() })
     } catch (err) {
-      toastFailure({ title: t('settings.accounts.davmail.managed.actionFail'), error: err, t })
+      toastFailure({ title: t(`settings.accounts.davmail.managed.${action}Fail`), error: err, t })
     } finally {
       setBusyAction(null)
     }
@@ -350,10 +391,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
   }
 
   const statusText = status?.running
-    ? t('settings.accounts.davmail.managed.statusRunning', {
-        imapPort: status.ports?.imapPort ?? 1143,
-        smtpPort: status.ports?.smtpPort ?? 1025
-      })
+    ? t('settings.accounts.davmail.managed.statusRunning')
     : status?.installed
       ? t('settings.accounts.davmail.managed.statusStopped')
       : t('settings.accounts.davmail.managed.statusNotInstalled')
@@ -402,19 +440,19 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             <Skeleton rows={1} className="w-24 py-1.5" />
           </div>
         ) : (
-          <span
-            role="status"
-            className={cn(
-              'shrink-0 rounded-md border px-2 py-0.5 text-aux',
+          <StatusBadge
+            running={Boolean(status?.running)}
+            installed={Boolean(status?.installed)}
+            label={statusText}
+            tip={
               status?.running
-                ? 'border-ok/30 bg-ok/10 text-ok'
-                : status?.installed
-                  ? 'border-ink-border bg-ink-2 text-ink-fg-2'
-                  : 'border-warn/30 bg-warn/10 text-warn'
-            )}
-          >
-            {statusText}
-          </span>
+                ? t('settings.accounts.davmail.managed.statusRunningTip', {
+                    imapPort: status.ports?.imapPort ?? 1143,
+                    smtpPort: status.ports?.smtpPort ?? 1025
+                  })
+                : null
+            }
+          />
         )}
       </div>
 
@@ -494,7 +532,22 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         <p className="text-aux text-ink-fg-2 leading-relaxed">
           {authPreset === 'official_oidc'
             ? t('settings.accounts.davmail.managed.presetOfficialDesc')
-            : t('settings.accounts.davmail.managed.presetOutlookDesc')}
+            : t('settings.accounts.davmail.managed.presetOutlookDesc')}{' '}
+          <HoverTip
+            portal
+            text={
+              authPreset === 'official_oidc'
+                ? t('settings.accounts.davmail.managed.presetOfficialTech')
+                : t('settings.accounts.davmail.managed.presetOutlookTech')
+            }
+          >
+            <span
+              tabIndex={0}
+              className="rounded text-ink-fg-3 underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+            >
+              {t('settings.accounts.davmail.managed.techDetails')}
+            </span>
+          </HoverTip>
         </p>
       </div>
 

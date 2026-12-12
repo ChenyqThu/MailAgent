@@ -740,7 +740,7 @@
       "deadNone": "No manual attention needed",
       "errorDist": "Error codes",
       "errorNone": "No failures in this window",
-      "errorUnavailable": "Error codes available after the backend restarts and migrates",
+      "errorUnavailable": "Restart MailAgent to see the error reasons",
       "trend": "Daily pushes",
       "lastSuccess": "Last success",
       "lastSuccessNone": "no record yet",
@@ -750,7 +750,9 @@
       "healthUnknown": "not probed",
       "cumulative": "{n} all-time",
       "gateMissing": "Ingest is on, but the settings below are missing — emails aren't being pushed to the knowledge base, so there's nothing to show here:",
-      "gateMissingHow": "Fill in the producer credentials under Settings → Integrations → Knowledge Brain (KOS) → Advanced, then restart the backend."
+      "gateMissingHow": "Fill in the ingest Client ID and Client Secret under Settings → Knowledge & Integrations → Knowledge Brain (KOS) → Advanced, then restart MailAgent.",
+      "gateMissingAction": "Open settings",
+      "loadError": "Couldn't read the knowledge-base ingest stats"
     }
   },
   "searchTab": {

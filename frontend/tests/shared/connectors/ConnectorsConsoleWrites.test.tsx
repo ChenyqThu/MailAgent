@@ -259,7 +259,7 @@ describe('内置工具档位', () => {
     await waitFor(() => expect(pressed(group)).toBe('禁用'))
 
     pending.fail(failure('E_INTERNAL'))
-    await waitFor(() => expect(pressed(group)).toBe('直接执行'))
+    await waitFor(() => expect(pressed(group)).toBe('免审批'))
     expect(lastToast()?.title).toBe('没能修改 email_draft_reply 的审批方式')
     expect(lastToast()?.detail).not.toContain('raw backend text')
   })
@@ -281,7 +281,7 @@ describe('内置工具档位', () => {
     renderPage('builtin:draft')
     fireEvent.click(await screen.findByRole('button', { name: '内置工具操作' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: '重置所有内置工具' }))
-    const title = '已清除 1 个覆盖，全部工具回出厂默认'
+    const title = '已把 1 个工具恢复为默认审批方式'
     await waitFor(() => expect(lastToast()?.title).toBe(title))
     expect(tiers.get('calendar_event_update') ?? null).toBeNull()
 

@@ -522,17 +522,22 @@ const adminIndexRoute = createRoute({
   }
 })
 
+// /admin/llm?focus=kos — 直达用量看板里的知识库入库区。
+export type LlmDashboardFocus = 'kos'
+
 const adminLlmRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'llm',
   component: lazyRouteComponent(
     () => import('./components/layout/LlmDashboardLayout'),
     'LlmDashboardLayout'
-  )
+  ),
+  validateSearch: (search: Record<string, unknown>): { focus?: LlmDashboardFocus } =>
+    search.focus === 'kos' ? { focus: 'kos' } : {}
 })
 
-// /admin/kanban?focus=deadLetter|davmail — 直达看板里的某个区块。
-export type KanbanFocus = 'deadLetter' | 'davmail'
+// /admin/kanban?focus=deadLetter|davmail|outbox — 直达看板里的某个区块。
+export type KanbanFocus = 'deadLetter' | 'davmail' | 'outbox'
 
 const adminKanbanRoute = createRoute({
   getParentRoute: () => adminRoute,
@@ -540,7 +545,7 @@ const adminKanbanRoute = createRoute({
   component: lazyRouteComponent(() => import('./components/layout/AdminLayout'), 'AdminLayout'),
   validateSearch: (search: Record<string, unknown>): { focus?: KanbanFocus } => {
     const focus = search.focus
-    return focus === 'deadLetter' || focus === 'davmail' ? { focus } : {}
+    return focus === 'deadLetter' || focus === 'davmail' || focus === 'outbox' ? { focus } : {}
   }
 })
 

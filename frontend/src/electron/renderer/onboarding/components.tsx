@@ -165,7 +165,7 @@ export function StepRail({
         </span>
         <div>
           <div className="text-[14px] font-semibold leading-none text-ink-fg">{brand}</div>
-          <div className="text-[11px] font-mono text-ink-fg-2 mt-1">设置向导</div>
+          <div className="text-aux font-medium text-ink-fg-2 mt-1">设置向导</div>
         </div>
       </div>
       <div className="flex-1">

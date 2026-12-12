@@ -6,6 +6,8 @@
 
 import { cn } from '@shared/lib/cn'
 
+import { useStatLabelClass } from './statLabel'
+
 export type StatCardTone = 'accent' | 'warn'
 
 export function StatCard({
@@ -21,6 +23,7 @@ export function StatCard({
   accent?: boolean
   tone?: StatCardTone
 }): React.ReactElement {
+  const labelClass = useStatLabelClass()
   return (
     <div
       className={cn(
@@ -30,7 +33,7 @@ export function StatCard({
         tone === 'warn' ? 'border-warn/30 bg-warn/10' : 'border-coral/30 bg-coral/5'
       )}
     >
-      <div className="text-micro font-mono uppercase text-ink-fg-2 mb-1">{label}</div>
+      <div className={cn(labelClass, 'text-ink-fg-2 mb-1')}>{label}</div>
       <div
         className={cn(
           'text-lead tabular-nums',

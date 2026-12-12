@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
+import { useEnvStore } from '@shared/state/env'
 import type { ToolApprovalPrefsPayload } from '../../../src/shared/api/types'
 
 // happy-dom（本仓版本）不带 window.localStorage —— 组件侧已 try/catch，测试补内存实现。
@@ -43,7 +44,7 @@ const { tMock } = vi.hoisted(() => ({
   )
 }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: tMock })
+  useTranslation: () => ({ t: tMock, i18n: { language: 'en-US' } })
 }))
 
 vi.mock('@shared/state/toast', async (importOriginal) => ({
@@ -174,6 +175,7 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   window.localStorage.clear()
+  useEnvStore.setState({ state: { status: 'idle' } })
 })
 
 describe('ConnectorsConsole — 内置工具左栏', () => {
@@ -196,9 +198,49 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
     await waitFor(() =>
       expect(screen.getAllByText('settings.ai.toolPrefs.group.draft').length).toBeGreaterThan(0)
     )
-    expect(screen.queryByText('connectorsConsole.sectionExternal')).toBeNull()
     expect(connectorApi.list).not.toHaveBeenCalled()
     expect(connectorApi.catalog).not.toHaveBeenCalled()
+  })
+
+  test('flag off → 内置工具下面说明外部连接已关闭，并给出打开它的开关', async () => {
+    useEnvStore.setState({
+      state: {
+        status: 'ready',
+        snapshot: {
+          path: '',
+          exists: true,
+          values: { MAILAGENT_MCP_CONNECTORS: 'false' },
+          managedKeys: [],
+          secretKeys: []
+        }
+      }
+    })
+    renderUi()
+    expect(await screen.findByText('connectorsConsole.externalOff.body')).toBeTruthy()
+    expect(screen.getByText('connectorsConsole.sectionExternal')).toBeTruthy()
+    const toggle = screen.getByRole('switch', { name: 'connectorsConsole.externalOff.toggle' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(connectorApi.list).not.toHaveBeenCalled()
+  })
+
+  test('读不到外部连接的开关状态 → 说读取失败并能重新加载，不是悄悄消失', async () => {
+    flagFetch.mockRejectedValueOnce(new Error('E_NETWORK'))
+    renderUi()
+    expect(await screen.findByText('connectorsConsole.externalOff.loadError')).toBeTruthy()
+    flagFetch.mockResolvedValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'common.reload' }))
+    await waitFor(() => expect(connectorApi.list).toHaveBeenCalled())
+    expect(screen.queryByText('connectorsConsole.externalOff.loadError')).toBeNull()
+  })
+
+  test('开关状态还在读 → 外部连接位置先占一个加载中', async () => {
+    flagFetch.mockReturnValue(new Promise(() => {}))
+    renderUi()
+    await waitFor(() =>
+      expect(screen.getAllByText('settings.ai.toolPrefs.group.draft').length).toBeGreaterThan(0)
+    )
+    expect(screen.getByTestId('external-flag-loading')).toBeTruthy()
+    expect(screen.queryByText('connectorsConsole.externalOff.body')).toBeNull()
   })
 
   test('`?item=builtin:outbound` 深链落到 outbound 功能域', async () => {

@@ -39,6 +39,7 @@ import { revealSection } from '@shared/components/admin/revealSection'
 import { SystemHealthRow, type HealthCellTarget } from '@shared/components/admin/SystemHealthRow'
 import { hasAuthProblem } from '@shared/components/davmail/reauthUi'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { useStatLabelClass } from '@shared/components/llm/statLabel'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Button } from '@shared/components/ui/button'
 import { Loader } from '@shared/components/ui/loader'
@@ -108,6 +109,7 @@ function StatCard({
 }): React.ReactElement {
   const { i18n } = useTranslation()
   const locale = i18n?.language || undefined
+  const labelClass = useStatLabelClass()
   return (
     <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
       {techName ? (
@@ -120,7 +122,7 @@ function StatCard({
           </span>
         </HoverTip>
       ) : (
-        <div className="text-micro font-mono uppercase text-ink-fg-2 mb-1">{label}</div>
+        <div className={cn(labelClass, 'text-ink-fg-2 mb-1')}>{label}</div>
       )}
       <div className="text-lead text-ink-fg tabular-nums">
         {typeof value === 'number' ? (
@@ -199,6 +201,7 @@ function OutboxCard({
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n?.language || undefined
+  const labelClass = useStatLabelClass()
   const byStatus = outbox.by_status ?? {}
   const byTarget = Object.entries(outbox.by_target ?? {})
   const ages = outbox.age_buckets ?? {}
@@ -208,8 +211,11 @@ function OutboxCard({
   const dead = ownCount(byStatus, 'dead_letter')
 
   return (
-    <section className="space-y-3" data-testid="admin-outbox">
-      <h2 className="text-lead text-ink-fg font-medium flex items-center gap-2">
+    <section className="space-y-3" data-testid="admin-outbox" data-section="outbox">
+      <h2
+        tabIndex={-1}
+        className="text-lead text-ink-fg font-medium flex items-center gap-2 outline-none"
+      >
         <Send size={16} strokeWidth={1.75} className="text-coral" />
         {t('admin.outbox.title')}
       </h2>
@@ -233,7 +239,7 @@ function OutboxCard({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
-              <div className="text-micro font-mono uppercase text-ink-fg-2 mb-3">
+              <div className={cn(labelClass, 'text-ink-fg-2 mb-3')}>
                 {t('admin.outbox.ageDist')}
               </div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-meta font-mono">
@@ -255,7 +261,7 @@ function OutboxCard({
               <div className="text-meta text-ink-fg-3 mt-2">{t('admin.outbox.ageHint')}</div>
             </div>
             <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
-              <div className="text-micro font-mono uppercase text-ink-fg-2 mb-3">
+              <div className={cn(labelClass, 'text-ink-fg-2 mb-3')}>
                 {t('admin.outbox.byTarget')}
               </div>
               <div className="space-y-1.5">
@@ -290,6 +296,7 @@ function V4Trend({
   hours: number
 }): React.ReactElement {
   const { t } = useTranslation()
+  const labelClass = useStatLabelClass()
   const points = trend ?? []
   // 一个点画不出趋势（一条竖线 / 一个孤点），如实说「快照还不够」。
   if (points.length < 2) {
@@ -305,9 +312,7 @@ function V4Trend({
       className="rounded-md border border-coral/30 bg-coral/5 p-3 space-y-3"
       data-testid="v4-trend"
     >
-      <div className="text-micro font-mono uppercase text-ink-fg-2">
-        {t('admin.v4Trend', { n: hours })}
-      </div>
+      <div className={cn(labelClass, 'text-ink-fg-2')}>{t('admin.v4Trend', { n: hours })}</div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="space-y-1">
           <div className="flex items-center justify-between text-aux">
@@ -506,6 +511,7 @@ interface AdminPageProps {
 export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
   const { t, i18n } = useTranslation()
   const locale = i18n?.language || undefined
+  const labelClass = useStatLabelClass()
   const mailApi = useMailApi()
   const qc = useQueryClient()
   const [retryPending, setRetryPending] = useState<Set<number>>(new Set())
@@ -563,10 +569,12 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
       } else {
         revealSection(pageRef.current, 'davmail')
       }
+    } else if (target === 'outbox') {
+      revealSection(pageRef.current, 'outbox')
     } else if (target === 'agent-pending') {
       void navigate({ to: '/today' })
     } else {
-      void navigate({ to: '/admin/llm' })
+      void navigate({ to: '/admin/llm', search: { focus: 'kos' } })
     }
   }
 
@@ -727,15 +735,11 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
-              <div className="text-micro font-mono uppercase text-ink-fg-2 mb-3">
-                {t('admin.statusDist')}
-              </div>
+              <div className={cn(labelClass, 'text-ink-fg-2 mb-3')}>{t('admin.statusDist')}</div>
               <StatusHistogram counts={stats.by_status} />
             </div>
             <div className="rounded-md border border-coral/30 bg-coral/5 p-3">
-              <div className="text-micro font-mono uppercase text-ink-fg-2 mb-3">
-                {t('admin.byMailbox')}
-              </div>
+              <div className={cn(labelClass, 'text-ink-fg-2 mb-3')}>{t('admin.byMailbox')}</div>
               <div className="space-y-1.5">
                 {Object.entries(stats.by_mailbox).map(([mb, n]) => (
                   <div key={mb} className="flex items-center justify-between text-aux">
@@ -874,7 +878,7 @@ export function AdminPage({ focus }: AdminPageProps): React.ReactElement {
           ) : (
             <table className="w-full text-aux">
               <thead className="bg-ink-fg/[0.06]">
-                <tr className="text-micro font-mono uppercase text-ink-fg-2 text-left">
+                <tr className={cn(labelClass, 'text-ink-fg-2 text-left')}>
                   <th className="px-3 py-2">ID</th>
                   <th className="px-3 py-2">{t('admin.col.subject')}</th>
                   <th className="px-3 py-2">{t('admin.col.sender')}</th>

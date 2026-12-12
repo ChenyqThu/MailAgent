@@ -1,10 +1,12 @@
-// Onboarding steps 0 & 1: Welcome and Full Disk Access permission checks.
+// Onboarding steps: Welcome, and the environment check that runs after the mail source is chosen.
 
 import { useEffect, useRef, useState } from 'react'
 
+import { detectUiPlatform, type UiPlatform } from '@shared/lib/mailBackend'
+
 import { Banner, Icon, WizFooter, type IconName } from '../components'
 import * as ipc from '../ipc'
-import type { CheckEnvResult, Status } from '../ipc'
+import type { BackendKind, CheckEnvResult, Status } from '../ipc'
 
 /* ─── Step 0 · Welcome ─────────────────────────────────────────────────────── */
 export interface StepWelcomeProps {
@@ -74,7 +76,7 @@ export function StepWelcome({
           <div className="mt-3">
             <Banner kind="info">
               已有的设置里还缺：{missing.map((k) => REQUIRED_FIELD_LABEL[k] ?? k).join('、')}
-              。请在「邮件同步配置」里补上。邮件后端、同步邮箱和插件也会按这次的选择重新保存。
+              。请在「邮件同步配置」里补上。邮件源、同步邮箱和功能也会按这次的选择重新保存。
             </Banner>
           </div>
         )}
@@ -98,44 +100,64 @@ export function StepWelcome({
   )
 }
 
-/* ─── Step 1 · Environment & permissions (FDA) ─────────────────────────────── */
+/* ─── Environment check (after the mail source is chosen) ──────────────────── */
 interface FdaCheckDef {
   key: keyof CheckEnvResult
   label: string
   detail: string
-  kind: 'system' | 'perm'
+  /** system 没通过会挡住「下一步」；perm 是需要用户去授权的项；app 是收信要用的应用。 */
+  kind: 'system' | 'perm' | 'app'
 }
 
-const FDA_CHECKS: FdaCheckDef[] = [
-  { key: 'os', label: 'macOS 版本', detail: '需要 macOS 12 或更高版本', kind: 'system' },
-  {
-    key: 'pythonRuntime',
-    label: '运行组件',
-    detail: 'MailAgent 自带的运行组件已安装',
-    kind: 'system'
-  },
-  {
-    key: 'dataWritable',
-    label: '数据文件夹可写入',
-    detail: '用来保存邮件和设置',
-    kind: 'system'
-  },
-  { key: 'fda', label: '完全磁盘访问', detail: '用来读取 Mail.app 里的邮件', kind: 'perm' },
-  {
-    key: 'automation',
-    label: '自动化 · 控制 Mail.app',
-    detail: '第一次需要操作 Mail.app 时，系统会弹窗询问，选择「好」即可',
-    kind: 'perm'
+/** 这台电脑、这个邮件源要检查哪些项。与主进程 extraEnvChecks 的规则一致：完全磁盘访问和
+ *  自动化只在用 Mail.app 收信时需要，经典版 Outlook 只在 Windows 上用 Outlook 收信时需要。 */
+function envChecks(platform: UiPlatform, backend: BackendKind): FdaCheckDef[] {
+  const isWin = platform === 'win32'
+  const checks: FdaCheckDef[] = [
+    isWin
+      ? { key: 'os', label: 'Windows 版本', detail: '需要 Windows 10 或更高版本', kind: 'system' }
+      : { key: 'os', label: 'macOS 版本', detail: '需要 macOS 12 或更高版本', kind: 'system' },
+    {
+      key: 'pythonRuntime',
+      label: '运行组件',
+      detail: 'MailAgent 自带的运行组件已安装',
+      kind: 'system'
+    },
+    {
+      key: 'dataWritable',
+      label: '数据文件夹可写入',
+      detail: '用来保存邮件和设置',
+      kind: 'system'
+    }
+  ]
+  if (!isWin && backend === 'applescript') {
+    checks.push(
+      { key: 'fda', label: '完全磁盘访问', detail: '用来读取 Mail.app 里的邮件', kind: 'perm' },
+      {
+        key: 'automation',
+        label: '自动化 · 控制 Mail.app',
+        detail: '第一次需要操作 Mail.app 时，系统会弹窗询问，选择「好」即可',
+        kind: 'perm'
+      }
+    )
   }
-]
+  if (isWin && backend === 'outlook_com') {
+    checks.push({
+      key: 'outlook',
+      label: '经典版 Outlook',
+      detail: '用 Outlook 收信需要经典版 Outlook，新版 Outlook 不支持',
+      kind: 'app'
+    })
+  }
+  return checks
+}
 
 /** 'unchecked' = 这次检测没完成（超时或调用失败），不代表这一项有问题。 */
 type CheckState = Status | 'pending' | 'unchecked'
 
-const allChecks = (state: CheckState): Record<string, CheckState> =>
-  Object.fromEntries(FDA_CHECKS.map((c) => [c.key, state]))
-
 export interface StepFdaProps {
+  /** 上一步选的邮件源，决定要检查哪些项。 */
+  backend: BackendKind
   onNext: () => void
   onBack: () => void
   /** 离开这一步时记下：是不是没有「完全磁盘访问」权限就继续了。 */
@@ -144,11 +166,15 @@ export interface StepFdaProps {
 }
 
 export function StepFDA({
+  backend,
   onNext,
   onBack,
   setFdaSkipped,
   eyebrow
 }: StepFdaProps): React.JSX.Element {
+  const [checks] = useState(() => envChecks(detectUiPlatform(), backend))
+  const allChecks = (state: CheckState): Record<string, CheckState> =>
+    Object.fromEntries(checks.map((c) => [c.key, state]))
   const [results, setResults] = useState<Record<string, CheckState>>({})
   const [scanning, setScanning] = useState(true)
   const [scanIssue, setScanIssue] = useState<'timeout' | 'error' | null>(null)
@@ -178,12 +204,12 @@ export function StepFDA({
       scanTimer.current = null
     }
     void ipc
-      .checkEnv()
+      .checkEnv(backend)
       .then((r) => {
         if (!current()) return
         // Map real result; any missing key degrades to 'warn' (non-blocking).
         const next: Record<string, CheckState> = {}
-        for (const c of FDA_CHECKS) {
+        for (const c of checks) {
           const v = r?.[c.key]
           next[c.key] = v === 'pass' || v === 'fail' || v === 'warn' ? v : 'warn'
         }
@@ -209,6 +235,8 @@ export function StepFDA({
         scanTimer.current = null
       }
     }
+    // 只在进入这一步时检测一次。邮件源要回上一步才能改，回来时这一步重新挂载。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const openSettings = (): void => {
@@ -216,11 +244,16 @@ export function StepFDA({
   }
 
   const r = results
-  const allDone = FDA_CHECKS.every((c) => r[c.key] && r[c.key] !== 'pending') && !scanning
+  const allDone = checks.every((c) => r[c.key] && r[c.key] !== 'pending') && !scanning
   // systemBlocked only when os/pythonRuntime/dataWritable == fail (automation 'warn' is never blocking).
-  const systemBlocked = FDA_CHECKS.some((c) => c.kind === 'system' && r[c.key] === 'fail')
-  const fdaMissing = r.fda === 'fail' || r.fda === 'warn'
+  const systemBlocked = checks.some((c) => c.kind === 'system' && r[c.key] === 'fail')
+  const hasPerms = checks.some((c) => c.kind === 'perm')
+  const fdaMissing = hasPerms && (r.fda === 'fail' || r.fda === 'warn')
+  const checksOutlook = checks.some((c) => c.key === 'outlook')
+  const outlookCheck = checksOutlook ? r.outlook : undefined
   const canProceed = allDone && !systemBlocked
+  // 自动化恒为 warn（没法提前探测），不算没通过。
+  const allPassed = checks.every((c) => c.key === 'automation' || r[c.key] === 'pass')
   const proceed = (): void => {
     setFdaSkipped(fdaMissing)
     onNext()
@@ -253,11 +286,15 @@ export function StepFDA({
         <div className="eyebrow">{eyebrow}</div>
         <h1 className="wiz-h1">检查运行环境</h1>
         <p className="wiz-lede">
-          检查系统环境和需要的权限。要读取 Mail.app 里的邮件，必须有「完全磁盘访问」权限。
+          {hasPerms
+            ? '检查系统环境和需要的权限。用 Mail.app 收信需要「完全磁盘访问」权限。'
+            : checksOutlook
+              ? '检查系统环境，并确认这台电脑装有经典版 Outlook。'
+              : '检查系统环境。'}
         </p>
 
         <div className="flex flex-col gap-2 mt-6">
-          {FDA_CHECKS.map((c) => {
+          {checks.map((c) => {
             const st = r[c.key] ?? 'pending'
             return (
               <div key={c.key} className="chk-row">
@@ -316,7 +353,26 @@ export function StepFDA({
             </Banner>
           </div>
         )}
-        {canProceed && r.fda === 'pass' && (
+        {allDone && outlookCheck === 'fail' && (
+          <div className="mt-5">
+            <Banner kind="warn">
+              <div className="font-semibold text-[13px] mb-1">没有找到经典版 Outlook</div>
+              <span>
+                用 Outlook 收信需要经典版 Outlook，新版 Outlook
+                不支持。装好经典版后点「重新检测」；也可以返回上一步改用 DavMail。
+              </span>
+            </Banner>
+          </div>
+        )}
+        {allDone && outlookCheck === 'warn' && (
+          <div className="mt-5">
+            <Banner kind="warn">
+              没能确认这台电脑是否装有经典版
+              Outlook。可以先继续；如果之后同步启动不了，请确认装的是经典版 Outlook。
+            </Banner>
+          </div>
+        )}
+        {canProceed && allPassed && (
           <div className="mt-5">
             <Banner kind="info" icon="check">
               环境检查通过，可以继续。

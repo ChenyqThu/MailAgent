@@ -24,11 +24,15 @@ import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
+import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
 import { toastSuccess } from '@shared/state/toast'
 import type {
   ChromeProfileSummary,
+  ConnectorInstallStatus,
+  ConnectorSummary,
   ManagedBrowserMode,
   SystemPermissionKind,
   SystemPermissionState,
@@ -39,6 +43,7 @@ import {
   CHROME_REMOTE_DEBUGGING_URL,
   MANAGED_BROWSER_MODES,
   PILL_BASE,
+  connectorErrorText,
   copyTextToClipboard,
   fetchSystemPermissions,
   formatEpoch,
@@ -48,6 +53,12 @@ import {
   toastConnectorFailure
 } from './consoleShared'
 import { LoadFailure } from './parts'
+
+type RuntimePatch = {
+  mode: ManagedBrowserMode
+  browser_mode: ManagedBrowserMode
+  headless?: boolean
+}
 
 /** 诚实像素隐私告知：明确说明 privacyMaskMiddleware 仅脱敏出站文本，不对截图或屏幕画面打码。 */
 export function ManagedPixelPrivacyNotice({
@@ -97,8 +108,6 @@ export function ManagedBrowserModeSection({
   const { t } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
-  const [savingMode, setSavingMode] = React.useState<ManagedBrowserMode | null>(null)
-  const [savingHeadless, setSavingHeadless] = React.useState(false)
   const [copiedCdp, setCopiedCdp] = React.useState(false)
   const [selectedProfile, setSelectedProfile] = React.useState('Default')
   const [domainFilterText, setDomainFilterText] = React.useState('')
@@ -143,54 +152,57 @@ export function ManagedBrowserModeSection({
     typeof runtimeConfig?.last_imported_at === 'number' ? runtimeConfig.last_imported_at : null
   )
 
-  async function handleSelectMode(nextMode: ManagedBrowserMode): Promise<void> {
-    if (isWeb || savingMode !== null || nextMode === currentMode) return
-    if (!api.connector.setRuntimeOptions) return
-    setSavingMode(nextMode)
-    try {
-      await api.connector.setRuntimeOptions(connectorId, {
-        mode: nextMode,
-        browser_mode: nextMode
-      })
-      await qc.invalidateQueries({ queryKey: qk.connectors() })
-      await qc.invalidateQueries({ queryKey: qk.connectorInstallStatus(connectorId) })
-      toastSuccess(
-        t('settings.connectors.managed.modeUpdated', {
-          mode: t(`settings.connectors.managed.modes.${nextMode}.title`)
-        })
+  // 模式和「无界面运行」都改写列表与安装状态里的运行配置：点下去立刻变，失败退回并报错。
+  // 写入按连接器排队，连点几次时服务器上留下的是最后一次。
+  const writeRuntime = useOptimisticMutation({
+    mutationFn: (patch: RuntimePatch) =>
+      inOrder(`connector-runtime:${connectorId}`, () =>
+        api.connector.setRuntimeOptions!(connectorId, patch)
+      ),
+    optimistic: (patch) => [
+      patchCache<ConnectorSummary[]>(
+        qk.connectors(),
+        (rows) =>
+          rows.map((c) =>
+            c.connector_id === connectorId
+              ? {
+                  ...c,
+                  runtime_mode: patch.mode,
+                  runtime_config: { ...c.runtime_config, ...patch }
+                }
+              : c
+          ),
+        { exact: true }
+      ),
+      patchCache<ConnectorInstallStatus>(
+        qk.connectorInstallStatus(connectorId),
+        (status) => ({
+          ...status,
+          mode: patch.mode,
+          runtime_config: { ...status.runtime_config, ...patch }
+        }),
+        { exact: true }
       )
-    } catch (err) {
-      toastConnectorFailure(t('settings.connectors.toast.modeFailed'), err, t)
-    } finally {
-      setSavingMode(null)
-    }
+    ],
+    errorTitle: (patch) =>
+      patch.headless === undefined
+        ? t('settings.connectors.toast.modeFailed')
+        : t('settings.toggleFailed', { name: t('settings.connectors.managed.headlessTitle') }),
+    errorDetail: (err) => connectorErrorText(err, t)
+  })
+
+  function handleSelectMode(nextMode: ManagedBrowserMode): void {
+    if (isWeb || nextMode === currentMode || !api.connector.setRuntimeOptions) return
+    writeRuntime.mutate({ mode: nextMode, browser_mode: nextMode })
   }
 
-  async function handleToggleHeadless(next: boolean): Promise<void> {
-    if (isWeb || savingHeadless || !api.connector.setRuntimeOptions) return
-    setSavingHeadless(true)
-    try {
-      await api.connector.setRuntimeOptions(connectorId, {
-        mode: 'isolated_profile',
-        browser_mode: 'isolated_profile',
-        headless: next
-      })
-      await qc.invalidateQueries({ queryKey: qk.connectors() })
-      await qc.invalidateQueries({ queryKey: qk.connectorInstallStatus(connectorId) })
-      toastSuccess(
-        next
-          ? t('settings.connectors.managed.headlessEnabledToast')
-          : t('settings.connectors.managed.headlessDisabledToast')
-      )
-    } catch (err) {
-      toastConnectorFailure(
-        t('settings.toggleFailed', { name: t('settings.connectors.managed.headlessTitle') }),
-        err,
-        t
-      )
-    } finally {
-      setSavingHeadless(false)
-    }
+  function handleToggleHeadless(next: boolean): void {
+    if (isWeb || !api.connector.setRuntimeOptions) return
+    writeRuntime.mutate({
+      mode: 'isolated_profile',
+      browser_mode: 'isolated_profile',
+      headless: next
+    })
   }
 
   async function handleImportChromeCookies(): Promise<void> {
@@ -266,21 +278,20 @@ export function ManagedBrowserModeSection({
       <div className="mt-2.5 grid gap-2" role="radiogroup" aria-label={t('settings.connectors.managed.browserModeTitle')}>
         {modes.map((mode) => {
           const active = currentMode === mode
-          const busy = savingMode === mode
           return (
             <button
               key={mode}
               type="button"
               role="radio"
               aria-checked={active}
-              disabled={isWeb || savingMode !== null}
-              onClick={() => void handleSelectMode(mode)}
+              disabled={isWeb}
+              onClick={() => handleSelectMode(mode)}
               className={cn(
                 'flex w-full items-start gap-3 rounded-[var(--r-ctl)] border px-3 py-2.5 text-left transition-colors duration-fast',
                 active
                   ? 'border-coral/60 bg-coral/[0.06] text-ink-fg'
                   : 'border-ink-border-soft bg-ink-1 hover:bg-ink-3 text-ink-fg-1',
-                (isWeb || savingMode !== null) && !active && 'opacity-60'
+                isWeb && !active && 'opacity-60'
               )}
             >
               <span
@@ -290,11 +301,7 @@ export function ManagedBrowserModeSection({
                   active ? 'border-coral bg-coral/15 text-coral' : 'border-ink-border bg-transparent'
                 )}
               >
-                {busy ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : active ? (
-                  <Check className="size-3" />
-                ) : null}
+                {active ? <Check className="size-3" /> : null}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2">
@@ -329,9 +336,9 @@ export function ManagedBrowserModeSection({
             </div>
             <Switch
               checked={headless}
-              disabled={isWeb || savingHeadless || !api.connector.setRuntimeOptions}
+              disabled={isWeb || !api.connector.setRuntimeOptions}
               aria-label={t('settings.connectors.managed.headlessTitle')}
-              onCheckedChange={(next) => void handleToggleHeadless(next)}
+              onCheckedChange={handleToggleHeadless}
             />
           </div>
 

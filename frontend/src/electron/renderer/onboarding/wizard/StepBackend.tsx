@@ -1,4 +1,4 @@
-// Onboarding step 2: Mail backend selection (DavMail vs AppleScript).
+// Onboarding step 2: Mail source selection (DavMail vs AppleScript / Outlook).
 
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -88,7 +88,7 @@ export function StepBackend({
     <>
       <div className="wiz-body scrollbar-thin step-enter">
         <div className="eyebrow">{eyebrow}</div>
-        <h1 className="wiz-h1">选择邮件后端</h1>
+        <h1 className="wiz-h1">选择邮件源</h1>
         <p className="wiz-lede">
           {isWin
             ? '决定 MailAgent 如何读写你的邮件。推荐使用本机 Outlook，不用另外安装软件。'
@@ -97,7 +97,7 @@ export function StepBackend({
 
         <div
           role="radiogroup"
-          aria-label="邮件后端"
+          aria-label="邮件源"
           onKeyDown={(e) => moveRadio(e, options, backend, select)}
           className="flex flex-col gap-3 mt-6"
         >
@@ -151,7 +151,7 @@ export function StepBackend({
                     <span className="pill pill-ok">推荐</span>
                   </div>
                   <div className="text-[13px] text-ink-fg-1 mt-1 leading-snug">
-                    使用你在 Mail.app 里已登录的账户读写邮件。需要上一步的「完全磁盘访问」权限。
+                    使用你在 Mail.app 里已登录的账户读写邮件。需要「完全磁盘访问」权限，下一步会检查。
                   </div>
                 </div>
               </div>

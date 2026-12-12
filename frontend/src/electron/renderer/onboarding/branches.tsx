@@ -467,7 +467,7 @@ export function LegacyFlow({
             {bootHung && (
               <div className="mt-4">
                 <Banner kind="warn" icon="clock">
-                  后台服务启动得比较慢，可能还在进行。可以点「直接完成」先进入主窗口。
+                  后台服务启动得比较慢，可能还在进行。可以点「进入主窗口」直接进入，不用再等。
                 </Banner>
               </div>
             )}
@@ -480,14 +480,6 @@ export function LegacyFlow({
           <>
             <button className="btn-link" onClick={onBack}>
               <Icon name="arrowLeft" size={13} /> 返回
-            </button>
-            <button
-              className="btn-sec"
-              disabled
-              title="目前只支持复制后再迁移"
-              style={{ opacity: 0.45, cursor: 'not-allowed' }}
-            >
-              直接使用旧文件夹
             </button>
             <div className="ml-auto">
               <button className="btn-primary" onClick={startCopy} disabled={busy}>
@@ -565,12 +557,9 @@ export function LegacyFlow({
         )}
         {phase === 'backfill' && (
           <>
-            {/* After a hung boot (bootHung), 完成 routes straight to onComplete
+            {/* After a hung boot (bootHung), the button routes straight to onComplete
                 instead of re-arming bootBackend — boot is best-effort here, so a
                 wedged spawn can never re-trap the user in another busy cycle. */}
-            <button className="btn-sec" onClick={bootHung ? goEnterApp : finish} disabled={busy}>
-              跳过
-            </button>
             <div className="ml-auto">
               <button
                 className="btn-primary"
@@ -583,8 +572,7 @@ export function LegacyFlow({
                   </>
                 ) : (
                   <>
-                    {bootHung ? '直接完成' : '完成'}
-                    <Icon name="check" size={14} sw={3} />
+                    进入主窗口 <Icon name="arrowRight" size={14} />
                   </>
                 )}
               </button>

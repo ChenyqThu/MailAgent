@@ -85,3 +85,17 @@ test('缺项、Notion 状态和 AI 配置都传到后面的步骤', async () => 
     notionConnected: true
   })
 })
+
+test('先选邮件源再检查环境，检查步拿到选好的邮件源', async () => {
+  render(<OnboardingRoot />)
+  await act(async () => {})
+  const rail = (): string[] =>
+    Array.from(document.querySelectorAll('.step-rail .lbl')).map((el) => el.textContent ?? '')
+  expect(rail().slice(0, 4)).toEqual(['欢迎', '选择邮件源', '环境与权限', '邮件同步配置'])
+  expect(rail()).toContain('功能')
+  await click('next')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('backend')
+  await click('next')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('fda')
+  expect(seen.props.fda).toMatchObject({ backend: 'applescript', eyebrow: '第 3 步 · 环境与权限' })
+})

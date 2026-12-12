@@ -62,9 +62,9 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
   return { promise, resolve }
 }
 
-/** welcome → fda → backend → config → sync（applescript 默认无 folders 步）。 */
+/** welcome → backend → fda → config → sync（applescript 默认无 folders 步）。 */
 async function walkToSync(): Promise<void> {
-  for (const key of ['welcome', 'fda', 'backend', 'config']) {
+  for (const key of ['welcome', 'backend', 'fda', 'config']) {
     fireEvent.click(screen.getByTestId(`step-${key}`))
     await act(async () => {})
   }

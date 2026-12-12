@@ -174,7 +174,7 @@ describe('ManagedLocal — 真实 zh-CN 文案与无 IPC 兜底', () => {
 
     expect((await screen.findAllByText('本机托管')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('截图与画面不走文本脱敏')).toBeTruthy()
-    expect(screen.getByText(/privacyMaskMiddleware 仅对文本型工具入参和出参/)).toBeTruthy()
+    expect(screen.getByText(/文字内容会先脱敏，但截图里的画面无法遮挡/)).toBeTruthy()
 
     const installBtn = screen.getByRole('button', { name: '一键安装并启用' })
     fireEvent.click(installBtn)

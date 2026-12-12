@@ -31,18 +31,23 @@
 
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, Database } from 'lucide-react'
 
 import type { KosIngestGate, KosStatsData } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import i18n from '@shared/i18n'
+import { cn } from '@shared/lib/cn'
 import { formatRelative } from '@shared/lib/formatRelative'
 import { qk } from '@shared/lib/queryKeys'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { Sparkline } from '@shared/components/ui/sparkline'
 import { SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 
 import { StatCard } from './StatCard'
+import { useStatLabelClass } from './statLabel'
 
 /** 三态门控的唯一解析处。后端不守约（`gate` 字段缺席）时退回 `enabled` 的老语义 ——
  *  宁可少说也不误报（同下方 healthOk 的 typeof guard 纪律）。 */
@@ -97,6 +102,7 @@ function SectionHeading({ trailing }: { trailing?: React.ReactNode }): React.Rea
  *  一份，在 `src/kos/stats.py`。🔴 只渲染键名；键值从来没到过 renderer。 */
 function GateMissingNotice({ missingKeys }: { missingKeys: string[] }): React.ReactElement {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   return (
     <section className="space-y-3" data-testid="kos-ingest-section" data-section="kos">
       <SectionHeading />
@@ -121,6 +127,13 @@ function GateMissingNotice({ missingKeys }: { missingKeys: string[] }): React.Re
               </div>
             )}
             <div className="text-meta text-ink-fg-2">{t('kos.ingest.gateMissingHow')}</div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void navigate({ to: '/settings', search: { tab: 'integrations' } })}
+            >
+              {t('kos.ingest.gateMissingAction')}
+            </Button>
           </div>
         </div>
       </div>
@@ -162,12 +175,28 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
     placeholderData: keepPreviousData
   })
 
+  const labelClass = useStatLabelClass()
+
   // ① 还没有数据（真·冷启 / 取数失败）→ 判据是「这台机器到底有没有这块区」：
-  //    - 上一轮已知 active（换 range、5 分钟内重进）→ 占位骨架，保住高度不塌版；
+  //    - 上一轮已知 active（换 range、5 分钟内重进）→ 在取就给占位骨架保住高度，
+  //      取失败就说没读到并给「重新加载」，不能一直停在骨架上；
   //    - 一无所知（首次进入）→ 仍整区不渲染。入库默认关 = 绝大多数机器，给它们
   //      先闪一块骨架再抹掉，比什么都不显示更糟。
   if (!statsQ.data) {
-    return cachedGate(qc) === 'active' ? <IngestSkeleton /> : null
+    if (cachedGate(qc) !== 'active') return null
+    if (!statsQ.isError) return <IngestSkeleton />
+    return (
+      <section className="space-y-3" data-testid="kos-ingest-error" data-section="kos">
+        <SectionHeading />
+        <QueryErrorState
+          title={t('kos.ingest.loadError')}
+          error={statsQ.error}
+          retryLabel={t('common.reload')}
+          retrying={statsQ.isFetching}
+          onRetry={() => void statsQ.refetch()}
+        />
+      </section>
+    )
   }
   const data = statsQ.data
   // ② 门控三态（解析见 resolveGate）。
@@ -280,9 +309,7 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="rounded-md border border-coral/30 bg-coral/5 p-3 space-y-2">
-          <div className="text-micro font-mono uppercase text-ink-fg-2">
-            {t('kos.ingest.errorDist')}
-          </div>
+          <div className={cn(labelClass, 'text-ink-fg-2')}>{t('kos.ingest.errorDist')}</div>
           {errorCodes.length === 0 ? (
             <div className="text-aux text-ink-fg-3">
               {errorCodesUnavailable ? t('kos.ingest.errorUnavailable') : t('kos.ingest.errorNone')}
@@ -301,9 +328,7 @@ export function KosIngestSection({ days }: { days: number }): React.ReactElement
 
         <div className="rounded-md border border-coral/30 bg-coral/5 p-3 space-y-3">
           <div>
-            <div className="text-micro font-mono uppercase text-ink-fg-2 mb-1">
-              {t('kos.ingest.trend')}
-            </div>
+            <div className={cn(labelClass, 'text-ink-fg-2 mb-1')}>{t('kos.ingest.trend')}</div>
             <Sparkline points={daily.map((d) => d.pushed)} className="text-coral" />
           </div>
           <div className="border-t border-ink-border-soft pt-2 space-y-1 text-aux">

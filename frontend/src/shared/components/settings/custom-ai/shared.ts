@@ -93,18 +93,15 @@ export async function fetchExecPolicyEnabled(): Promise<boolean> {
   }
 }
 
-/** Fetch connectorToolsEnabled from serve-api /chat/config (MCP connector 灰度 flag，08-01 PR4).
- *  Returns false (hide) when not configured or unreachable — flag off 时 `/api/connector/*` 全部
- *  409，渲染一个只会报错的区块比不渲染更糟，故与 execPolicy 同姿态：不确定就当没开。 */
+/** Fetch connectorToolsEnabled from serve-api /chat/config (MCP connector flag，08-01 PR4).
+ *  读到了但没开 → false；读不到（网络错、非 2xx）→ 抛错，好让「工具与 MCP」页说清楚是读取失败、
+ *  给出重新加载。其他调用方只认 `=== true`，抛错与 false 对它们一样：一个 `/api/connector/*`
+ *  都不发（flag off 时那些端点全部 409）。 */
 export async function fetchConnectorToolsEnabled(): Promise<boolean> {
-  try {
-    const resp = await fetch(`${resolveApiBaseUrl()}/chat/config`, { credentials: 'include' })
-    if (!resp.ok) return false
-    const body = (await resp.json()) as { data?: { connectorToolsEnabled?: unknown } }
-    return body?.data?.connectorToolsEnabled === true
-  } catch {
-    return false
-  }
+  const resp = await fetch(`${resolveApiBaseUrl()}/chat/config`, { credentials: 'include' })
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+  const body = (await resp.json()) as { data?: { connectorToolsEnabled?: unknown } }
+  return body?.data?.connectorToolsEnabled === true
 }
 
 /** Fetch skillInstallEnabled from serve-api /chat/config. Returns false (hide) when not

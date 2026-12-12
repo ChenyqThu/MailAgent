@@ -91,20 +91,20 @@ describe('OnboardingRoot', () => {
     render(<OnboardingRoot />)
     await act(async () => {})
     expect(railButtons()).toBe(0)
+    const submitBackend = (): Promise<void> =>
+      act(async () => void fireEvent.click(document.querySelector('[type="submit"]') as Element))
     await click('welcome-next')
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: '选择邮件源' }))
+    await submitBackend()
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'fda' }))
-    await click('fda-next')
-    expect(document.activeElement?.tagName).toBe('H1')
     expect(railButtons()).toBe(2)
 
     await act(async () => void fireEvent.click(document.querySelectorAll('button.step-item')[0]))
     expect(screen.getByRole('heading', { name: 'welcome' })).toBe(document.activeElement)
 
     await click('welcome-next')
+    await submitBackend()
     await click('fda-next')
-    await act(
-      async () => void fireEvent.click(document.querySelector('[type="submit"]') as Element)
-    )
     expect(railButtons()).toBe(3)
     await click('config-next')
     expect(railButtons()).toBe(0)
@@ -125,13 +125,13 @@ describe('StepBackend 单选卡片', () => {
           setComAck={() => {}}
           onNext={() => {}}
           onBack={() => {}}
-          eyebrow="第 3 步 · 后端选择"
+          eyebrow="第 2 步 · 选择邮件源"
         />
       )
     }
     render(<Harness />)
     const radios = (): HTMLElement[] => screen.getAllByRole('radio')
-    expect(screen.getByRole('radiogroup').getAttribute('aria-label')).toBe('邮件后端')
+    expect(screen.getByRole('radiogroup').getAttribute('aria-label')).toBe('邮件源')
     const checked = (): (string | null)[] => radios().map((r) => r.getAttribute('aria-checked'))
     expect(checked()).toEqual(['true', 'false'])
     fireEvent.keyDown(radios()[0], { key: 'ArrowDown' })

@@ -4,13 +4,19 @@
     "subtitle": "Approval settings for built-in tools, and connections to external services",
     "sectionBuiltin": "Built-in tools",
     "sectionExternal": "Connectors",
+    "externalOff": {
+      "body": "Connectors are turned off, so the AI can't use outside services such as Notion or GitHub.",
+      "toggle": "Turn on connectors",
+      "helper": "Quit and reopen MailAgent for the change to take effect.",
+      "loadError": "Couldn't read whether connectors are on"
+    },
     "addCustomMcp": "Add custom MCP",
     "composioAccount": "Composio account",
     "directTrackNote": "Connects directly to the official MCP endpoint (the OAuth page is the vendor's own) — no third-party relay, no API key required.",
     "managedLocalTrackNote": "Installs and runs locally on this machine via stdio — no Composio cloud relay, zero credentials stored off-device.",
     "toolCountUnknown": "Tool list arrives after connecting",
-    "switchTrack": "Switch track (disconnect and clear config)",
-    "supersededByDirect": "This connection runs through Composio, but the service now ships as a direct connection to the official endpoint (no third-party approval needed). Use “Switch track” to disconnect and clear its config, then reconnect directly from the catalog.",
+    "switchTrack": "Use the other connection method (disconnects and clears the current config)",
+    "supersededByDirect": "This connection runs through Composio, but the service now ships as a direct connection to the official endpoint (no third-party approval needed). Use “Use the other connection method” to disconnect and clear its config, then reconnect directly from the catalog.",
     "updates": {
       "checkButton": "Check updates",
       "checking": "Checking…",
@@ -809,7 +815,7 @@
             "read": "Read-only",
             "write": "Writable"
           },
-          "disabledHint": "External services are off app-wide, so you can't change this here and existing grants have no effect. (Set MAILAGENT_MCP_CONNECTORS in .env, then quit and reopen the app.)",
+          "disabledHint": "External services are off app-wide, so you can't change this here and existing grants have no effect. Turn on connectors under Settings → Tools & MCP, then quit and reopen MailAgent.",
           "warn": "Writable grants the \"read + create + update\" ceiling: this agent's background runs may create and modify data in the service (delete is never available).",
           "empty": "No external service is connected yet. Connect one in Settings → Tools & MCP first, then grant it to this agent here.",
           "notConnected": "Not connected",

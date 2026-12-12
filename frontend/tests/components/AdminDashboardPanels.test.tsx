@@ -368,7 +368,34 @@ describe('AdminPage — 健康行的格子能点到对应区块', () => {
     kosStatsFn.mockResolvedValue({ enabled: true, gate: 'active', dead_count: 4 })
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /^KOS 需人工：4/ }))
-    expect(navigateFn).toHaveBeenCalledWith({ to: '/admin/llm' })
+    expect(navigateFn).toHaveBeenCalledWith({ to: '/admin/llm', search: { focus: 'kos' } })
+  })
+
+  test('派发队列卡住时格子能点，滚到派发队列卡', async () => {
+    primeQueries()
+    statsFn.mockResolvedValue(
+      stats({
+        _source: 'live_query',
+        by_status: { pending: 2 },
+        age_buckets: { lt_1m: 0, lt_5m: 0, lt_30m: 0, gt_30m: 2 }
+      })
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^待派发/ }))
+    expect(scrolled).toHaveBeenCalledWith('outbox')
+  })
+
+  test('严重告警大于 0 时能点，去 DavMail 卡（告警都来自 DavMail 状态）', async () => {
+    davmailHealthFn.mockResolvedValue({ ...davmail, level: 'ok', imap_reachable: true })
+    systemAlertsFn.mockResolvedValue({
+      alerts: [],
+      critical_count: 2,
+      warning_count: 0,
+      generated_at: ''
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^严重告警：2/ }))
+    expect(scrolled).toHaveBeenCalledWith('davmail')
   })
 
   test('带 focus 进来：数据落定后展开并滚动一次', async () => {

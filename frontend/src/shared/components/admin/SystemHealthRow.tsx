@@ -43,7 +43,7 @@ const VALUE_TEXT: Record<Tone, string> = {
 }
 
 /** 出问题时有地方可去的格子。去哪由所在页面决定（`onCellAction`）。 */
-export type HealthCellTarget = 'dead-letter' | 'davmail' | 'agent-pending' | 'kos-dead'
+export type HealthCellTarget = 'dead-letter' | 'davmail' | 'agent-pending' | 'kos-dead' | 'outbox'
 
 interface HealthItem {
   key: string
@@ -233,6 +233,7 @@ export function SystemHealthRow({
   const oldest = oldestPendingBucket(outbox?.age_buckets)
   items.push({
     key: 'outbox',
+    target: 'outbox',
     label: t('admin.healthRow.outbox'),
     value:
       pending == null
@@ -269,10 +270,12 @@ export function SystemHealthRow({
     })
   }
 
-  // ⑧ 告警 critical —— 与 TitleBar 红点同一份 current-state 快照。
+  // ⑧ 告警 critical —— 与 TitleBar 红点同一份 current-state 快照。系统告警目前全部由
+  //    DavMail 的健康快照合成（admin.py system-alerts），所以去处就是 DavMail。
   const critical = alertsQ.data?.critical_count ?? null
   items.push({
     key: 'alerts',
+    target: 'davmail',
     label: t('admin.healthRow.alerts'),
     value: critical == null ? '—' : String(critical),
     tone: critical == null ? 'unknown' : critical > 0 ? 'fail' : 'ok'

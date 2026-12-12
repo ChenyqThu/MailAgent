@@ -12,7 +12,7 @@
 // horizontal bar are <30 LoC each and stay aligned with DESIGN.md's mono
 // numeric tone. Karpathy simplicity wins.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -39,6 +39,7 @@ import { UsageDashboardSection } from '@shared/components/settings/providers/Usa
 
 import { KosIngestSection } from './KosIngestSection'
 import { StatCard } from './StatCard'
+import { useStatLabelClass } from './statLabel'
 
 const RANGES = [7, 30, 90]
 
@@ -166,12 +167,13 @@ function ByModelTable({
   rows: NonNullable<LlmStatsData['by_model']>
 }): React.ReactElement {
   const { t } = useTranslation()
+  const labelClass = useStatLabelClass()
   return (
     <div className="rounded-lg border border-ink-border-soft bg-ink-2/50 p-3.5 space-y-2">
       <div className="text-aux font-medium text-ink-fg">{t('llm.byModel')}</div>
       <table className="w-full text-aux" data-testid="llm-by-model">
         <thead>
-          <tr className="text-micro font-mono uppercase text-ink-fg-3 text-left">
+          <tr className={cn(labelClass, 'text-ink-fg-3 text-left')}>
             <th className="font-normal py-1">{t('llm.byModelCol.model')}</th>
             <th className="font-normal py-1 text-right">{t('llm.byModelCol.rows')}</th>
             <th className="font-normal py-1 text-right">{t('llm.byModelCol.tokens')}</th>
@@ -242,7 +244,7 @@ function CacheGauge({ pct }: { pct: number }): React.ReactElement {
   )
 }
 
-export function LlmDashboardPage(): React.ReactElement {
+export function LlmDashboardPage({ focus }: { focus?: 'kos' } = {}): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const qc = useQueryClient()
@@ -265,6 +267,26 @@ export function LlmDashboardPage(): React.ReactElement {
     // 数字原地更新, 版面不跳。
     placeholderData: keepPreviousData
   })
+
+  // 从运维页「KOS 需人工」进来：上方用量区落定后，等知识库入库区出现（它自己另取数据）
+  // 再滚过去，只滚一次。入库没开的机器这一区不出现，等到期限就放弃。
+  const statsSettled = !statsQ.isLoading
+  const revealedRef = useRef(false)
+  useEffect(() => {
+    if (focus !== 'kos' || !statsSettled || revealedRef.current) return
+    let frame = 0
+    const deadline = Date.now() + 5_000
+    const tick = (): void => {
+      if (pageRef.current?.querySelector('[data-section="kos"]')) {
+        revealedRef.current = true
+        revealSection(pageRef.current, 'kos')
+      } else if (Date.now() < deadline) {
+        frame = requestAnimationFrame(tick)
+      }
+    }
+    tick()
+    return () => cancelAnimationFrame(frame)
+  }, [focus, statsSettled])
 
   const selftestMut = useMutation({
     mutationFn: () => mailApi.llm.selftest(),
@@ -297,7 +319,10 @@ export function LlmDashboardPage(): React.ReactElement {
     else {
       void navigate({
         to: '/admin/kanban',
-        search: { focus: target === 'dead-letter' ? 'deadLetter' : 'davmail' }
+        search: {
+          focus:
+            target === 'dead-letter' ? 'deadLetter' : target === 'outbox' ? 'outbox' : 'davmail'
+        }
       })
     }
   }

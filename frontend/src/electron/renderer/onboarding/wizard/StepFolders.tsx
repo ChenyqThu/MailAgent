@@ -286,7 +286,7 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
         {phase === 'gated' && (
           <div className="mt-6">
             <Banner kind="info" icon="folder">
-              只有使用 DavMail 时才能选择文件夹。当前的邮件后端不需要选，点「继续」即可。
+              只有使用 DavMail 时才能选择文件夹。当前的邮件源不需要选，点「继续」即可。
             </Banner>
           </div>
         )}
@@ -339,7 +339,7 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
                 ))}
               </div>
             </div>
-            <p className="text-[12px] text-ink-fg-2 mt-3 font-mono">
+            <p className="text-aux text-ink-fg-2 mt-3 tabular-nums">
               已选 {customCount} 个自定义文件夹（收件箱 / 发件箱始终同步）。
             </p>
           </>

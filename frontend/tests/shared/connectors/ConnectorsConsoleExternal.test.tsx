@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type {
   ConnectorCatalogEntry,
   ConnectorSummary,
@@ -44,7 +45,7 @@ const { tMock } = vi.hoisted(() => ({
   tMock: vi.fn((key: string, _opts?: Record<string, unknown>) => key)
 }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: tMock })
+  useTranslation: () => ({ t: tMock, i18n: { language: 'en-US' } })
 }))
 
 const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
@@ -377,6 +378,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetToastStore()
   vi.unstubAllEnvs()
   vi.clearAllMocks()
   window.localStorage.clear()
@@ -1220,6 +1222,52 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
       })
     )
     await waitFor(() => expect(connectorApi.uninstall).toHaveBeenCalledWith('browser_use'))
+  })
+
+  test('模式卡和「无界面运行」开关点了立刻变；写失败时退回原样并报错，成功不另弹提示', async () => {
+    const browserConnector = connector({
+      connector_id: 'browser_use',
+      display_name: 'Browser Use',
+      source: 'managed_local',
+      transport: 'stdio',
+      server_url: '',
+      status: 'connected',
+      is_custom: false,
+      runtime_installed: true,
+      runtime_mode: 'isolated_profile',
+      supported_modes: ['isolated_profile', 'cdp_chrome', 'extension'],
+      runtime_config: { mode: 'isolated_profile', browser_mode: 'isolated_profile', headless: true }
+    })
+    connectorApi.list.mockResolvedValue([browserConnector])
+    connectorApi.tools.mockResolvedValue([])
+    renderUi()
+    await selectConnector('Browser Use')
+
+    const headless = await screen.findByRole('switch', {
+      name: 'settings.connectors.managed.headlessTitle'
+    })
+    expect(headless.getAttribute('aria-checked')).toBe('true')
+    let failHeadless!: (err: Error) => void
+    connectorApi.setRuntimeOptions.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (failHeadless = reject))
+    )
+    fireEvent.click(headless)
+    await waitFor(() => expect(headless.getAttribute('aria-checked')).toBe('false'))
+    failHeadless(new Error('boom'))
+    await waitFor(() => expect(headless.getAttribute('aria-checked')).toBe('true'))
+    expect(useToastStore.getState().items.at(-1)?.variant).toBe('error')
+
+    const radio = (name: string): HTMLElement =>
+      screen.getByRole('radio', {
+        name: new RegExp(`settings\\.connectors\\.managed\\.modes\\.${name}\\.title`)
+      })
+    connectorApi.setRuntimeOptions.mockImplementationOnce(() => new Promise(() => {}))
+    fireEvent.click(radio('extension'))
+    // 服务器还没返回，选中项已经换过去，别的卡也还能点。
+    await waitFor(() => expect(radio('extension').getAttribute('aria-checked')).toBe('true'))
+    expect(radio('isolated_profile').getAttribute('aria-checked')).toBe('false')
+    expect((radio('cdp_chrome') as HTMLButtonElement).disabled).toBe(false)
+    expect(toastSuccess).not.toHaveBeenCalled()
   })
 
   test('Desktop Use：Electron TCC IPC 优先 + 回退 Python + 前往系统设置 + web 面禁用全部本机动作', async () => {

@@ -8,8 +8,9 @@
 //     内置工具  —— 按 tool_prefs.py 的功能域分组（邮件操作 / 草稿 / 联网 / 日历 / …），
 //                  行 = 域名 + 工具数；分组顺序跟 wire 负载走（Python TOOL_PREF_GROUPS）。
 //     外部连接  —— 已连行（状态点 + 轨道标识）+ 未连目录项（「连接」链接）+ Composio 账户。
-//                  🔴 flag（connectorToolsEnabled）off 时整段不渲染且零 /api/connector 请求
-//                  （旧 ConnectorsSection 的门控语义原样保留）。
+//                  🔴 flag（connectorToolsEnabled）不是 true 时零 /api/connector 请求（旧
+//                  ConnectorsSection 的门控语义原样保留），这一段只说明现状：关着给开关，
+//                  读不到给重新加载，加载中占位。
 //
 //   右栏（detail）= 选中项的配置面，见 BuiltinDetailPane / ConnectorDetailPane /
 //   CatalogDetailPane / ComposioAccountPane。
@@ -36,14 +37,17 @@ import {
 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { useEnvStore } from '@shared/state/env'
 import { useDomainCollapsed, useNavShell } from '@shared/state/nav-shell'
 import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { fetchConnectorToolsEnabled } from '@shared/components/settings/custom-ai/shared'
+import { EnvField } from '@shared/components/settings/parts/EnvField'
 import type {
   ConnectorCatalogView,
   ConnectorSummary,
@@ -111,15 +115,36 @@ function MasterRow({
   )
 }
 
-function SectionHeader({ children }: { children: React.ReactNode }): React.ReactElement {
+/** 连接器在全局关着：说清楚少了什么，并给出开关。这个开关 AI 网关和后台服务都在启动时读，
+ *  所以改完要退出重开 App；后台服务的重启横幅对它不够用，不进横幅。 */
+function ConnectorsOffNotice(): React.ReactElement {
+  const { t } = useTranslation()
+  React.useEffect(() => {
+    if (useEnvStore.getState().state.status === 'idle') void useEnvStore.getState().refresh()
+  }, [])
   return (
-    <h2
-      className="px-2 pb-1 pt-3 font-mono text-micro uppercase text-ink-fg-2"
-      style={{ letterSpacing: '0.08em' }}
-    >
-      {children}
-    </h2>
+    <div className="space-y-1">
+      <p className="px-4 py-1 text-aux text-ink-fg-2">{t('connectorsConsole.externalOff.body')}</p>
+      <EnvField
+        envKey="MAILAGENT_MCP_CONNECTORS"
+        control="toggle"
+        defaultOn
+        hotReload
+        label={t('connectorsConsole.externalOff.toggle')}
+        helper={t('connectorsConsole.externalOff.helper')}
+        className="px-4 py-2"
+      />
+    </div>
   )
+}
+
+function SectionHeader({ children }: { children: React.ReactNode }): React.ReactElement {
+  // 英文保持等宽小号大写；中文换成正文字体（11px 等宽字放中文发虚）。
+  const labelClass = useCjkMonoSwap(
+    'font-mono text-micro uppercase tracking-[0.08em]',
+    'text-aux font-medium'
+  )
+  return <h2 className={cn('px-2 pb-1 pt-3 text-ink-fg-2', labelClass)}>{children}</h2>
 }
 
 /** ↑ / ↓ / Home / End 在左栏的行之间移动并选中，跨「内置工具」和「外部连接」两段。 */
@@ -196,14 +221,15 @@ export function ConnectorsConsolePage(): React.ReactElement {
     })
   }
 
-  // ── 外部连接：flag off（false / 加载中 / 不可达）→ 整段不渲染、零 /api/connector 请求。
-  const { data: flagEnabled } = useQuery<boolean>({
+  // ── 外部连接：flag 不是 true（关着 / 加载中 / 读不到）→ 零 /api/connector 请求，
+  //    左栏只说明现状：关着给开关，读不到给重新加载，加载中占位。
+  const flagQuery = useQuery<boolean>({
     queryKey: qk.chat.config('connectorToolsEnabled'),
     queryFn: fetchConnectorToolsEnabled,
     staleTime: 30_000,
     retry: false
   })
-  const externalEnabled = flagEnabled === true
+  const externalEnabled = flagQuery.data === true
 
   const list = useQuery<ConnectorSummary[]>({
     queryKey: qk.connectors(),
@@ -231,7 +257,10 @@ export function ConnectorsConsolePage(): React.ReactElement {
   const [checkingUpdates, setCheckingUpdates] = React.useState(false)
 
   const updateById = React.useMemo(
-    () => new Map<string, ConnectorUpdateItem>((updatesQuery.data?.connectors ?? []).map((u) => [u.connector_id, u])),
+    () =>
+      new Map<string, ConnectorUpdateItem>(
+        (updatesQuery.data?.connectors ?? []).map((u) => [u.connector_id, u])
+      ),
     [updatesQuery.data]
   )
   const updatesCount = updatesQuery.data?.updatesAvailableCount ?? 0
@@ -493,7 +522,26 @@ export function ConnectorsConsolePage(): React.ReactElement {
   })()
 
   // ── 左栏外部连接段 ────────────────────────────────────────────────────────
-  const externalSection: React.ReactNode = !externalEnabled ? null : (
+  const externalSection: React.ReactNode = !externalEnabled ? (
+    <>
+      <SectionHeader>{t('connectorsConsole.sectionExternal')}</SectionHeader>
+      {flagQuery.isError ? (
+        <div className="px-4 py-1">
+          <LoadFailure
+            title={t('connectorsConsole.externalOff.loadError')}
+            error={flagQuery.error}
+            onReload={() => void flagQuery.refetch()}
+          />
+        </div>
+      ) : flagQuery.data === false ? (
+        <ConnectorsOffNotice />
+      ) : (
+        <div className="px-4 py-1" data-testid="external-flag-loading">
+          <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
+        </div>
+      )}
+    </>
+  ) : (
     <>
       <SectionHeader>{t('connectorsConsole.sectionExternal')}</SectionHeader>
       {list.isError ? (
@@ -554,9 +602,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
           <MasterRow
             key={entry.connector_id}
             {...rowProps({ kind: 'catalog', id: entry.connector_id })}
-            right={
-              <span className="text-aux text-coral">{t('settings.connectors.connect')}</span>
-            }
+            right={<span className="text-aux text-coral">{t('settings.connectors.connect')}</span>}
           >
             <CatalogLogo entry={entry} size="sm" />
             <span className="min-w-0 flex-1 truncate">{entry.display_name}</span>
@@ -573,9 +619,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
           <MasterRow
             key={preset.connector_id}
             {...rowProps({ kind: 'preset', id: preset.connector_id })}
-            right={
-              <span className="text-aux text-coral">{t('settings.connectors.connect')}</span>
-            }
+            right={<span className="text-aux text-coral">{t('settings.connectors.connect')}</span>}
           >
             <CatalogLogo entry={preset} size="sm" />
             <span className="min-w-0 flex-1 truncate">{preset.display_name}</span>

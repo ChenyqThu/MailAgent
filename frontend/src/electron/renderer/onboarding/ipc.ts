@@ -57,8 +57,11 @@ export interface CheckEnvResult {
   os: Status
   pythonRuntime: Status
   dataWritable: Status
-  fda: Status
-  automation: Status
+  /** 只在 macOS 上用 Mail.app 收信时出现。 */
+  fda?: Status
+  automation?: Status
+  /** 只在 Windows 上用 Outlook 收信时出现：本机是否装有经典版 Outlook。 */
+  outlook?: Status
 }
 
 export type PrivacyPane = 'AllFiles' | 'Automation'
@@ -211,8 +214,8 @@ export function status(): Promise<StatusResult> {
   return getInvoke()('onboarding:status') as Promise<StatusResult>
 }
 
-export function checkEnv(): Promise<CheckEnvResult> {
-  return getInvoke()('onboarding:checkEnv') as Promise<CheckEnvResult>
+export function checkEnv(backend: BackendKind): Promise<CheckEnvResult> {
+  return getInvoke()('onboarding:checkEnv', { backend }) as Promise<CheckEnvResult>
 }
 
 export function openPrivacyPane(pane: PrivacyPane): Promise<OpenPrivacyPaneResult> {

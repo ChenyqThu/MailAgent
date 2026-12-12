@@ -49,12 +49,12 @@ const LLM_STATS = {
   ]
 }
 
-function renderPage(): void {
+function renderPage(focus?: 'kos'): void {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <LlmDashboardPage />
+      <LlmDashboardPage focus={focus} />
     </QueryClientProvider>
   )
 }
@@ -89,6 +89,15 @@ describe('LlmDashboardPage', () => {
     expect(screen.getByTitle('输入 10 · 输出 5 · 缓存命中 3')).toBeTruthy()
   })
 
+  test('中文标签不用小号等宽大写字体', async () => {
+    renderPage()
+    expect(await screen.findByText('合计')).toBeTruthy()
+    const monoCjk = Array.from(document.querySelectorAll('.font-mono.uppercase')).filter((el) =>
+      /[一-鿿]/.test(el.textContent ?? '')
+    )
+    expect(monoCjk.map((el) => el.textContent)).toEqual([])
+  })
+
   test('英文界面没有中文残留', async () => {
     await i18n.changeLanguage('en-US')
     renderPage()
@@ -118,6 +127,44 @@ describe('LlmDashboardPage', () => {
       to: '/admin/kanban',
       search: { focus: 'davmail' }
     })
+  })
+
+  test('派发队列卡住时格子能点，去系统看板的派发队列卡', async () => {
+    api.admin.stats.mockResolvedValue({
+      outbox: { by_status: { pending: 4 }, age_buckets: { gt_30m: 4 } }
+    })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^待派发/ }))
+    expect(navigateFn).toHaveBeenLastCalledWith({
+      to: '/admin/kanban',
+      search: { focus: 'outbox' }
+    })
+  })
+
+  test('严重告警大于 0 时能点，去系统看板的 DavMail 卡', async () => {
+    api.admin.systemAlerts.mockResolvedValue({ critical_count: 3 })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^严重告警：3/ }))
+    expect(navigateFn).toHaveBeenLastCalledWith({
+      to: '/admin/kanban',
+      search: { focus: 'davmail' }
+    })
+  })
+
+  test('带 focus=kos 进来：知识库入库区出现后滚过去，焦点到它的标题', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled(this.getAttribute('data-section'))
+    }
+    api.kos.stats.mockResolvedValue({
+      enabled: true,
+      gate: 'missing_credentials',
+      missing_keys: ['KOS_MCP_BASE']
+    })
+    renderPage('kos')
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith('kos'))
+    expect(document.activeElement?.textContent).toContain('知识库入库')
+    expect(scrolled).toHaveBeenCalledTimes(1)
   })
 
   test('检查配置：缺项时说「配置不完整」和缺哪一项，不说网关连不上', async () => {

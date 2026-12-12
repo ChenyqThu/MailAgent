@@ -209,7 +209,7 @@ describe('DavMailManagedCard', () => {
     renderCard('alice@corp.com')
 
     expect(await screen.findByText(/这台电脑上没有 Java 11 或更高版本/)).toBeTruthy()
-    const officialTab = screen.getByRole('tab', { name: /官方 Microsoft 365 Graph/ })
+    const officialTab = screen.getByRole('tab', { name: /官方 Microsoft 365 接入/ })
     const outlookTab = screen.getByRole('tab', { name: /Outlook 桌面模拟/ })
     expect(officialTab.getAttribute('aria-selected')).toBe('true')
 
@@ -221,7 +221,7 @@ describe('DavMailManagedCard', () => {
     // 来回切换 Outlook 模拟再切回 Official OIDC，不丢失自定义值，也不会把 Outlook ID 传给 Outlook 模式
     fireEvent.click(outlookTab)
     expect(outlookTab.getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByText(/无需 IT 额外审批/)).toBeTruthy()
+    expect(screen.getByText(/不需要管理员批准/)).toBeTruthy()
     fireEvent.click(officialTab)
     expect((screen.getByPlaceholderText(/留空默认/) as HTMLInputElement).value).toBe(
       '11111111-2222-3333-4444-555555555555'
@@ -326,7 +326,7 @@ describe('DavMailManagedCard', () => {
     expect(screen.getByText(/尚未完成首次 Microsoft 365 授权/)).toBeTruthy()
 
     // 从 outlook_sim 切到 official_oidc：不应把 Outlook clientId/OOB redirect 泄漏到 Entra ID 输入框 (P2-3)
-    fireEvent.click(screen.getByRole('tab', { name: /官方 Microsoft 365 Graph/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /官方 Microsoft 365 接入/ }))
     expect(await screen.findByText(/O365 配置或登录邮箱已修改/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Entra ID 参数/ }))
     expect((screen.getByPlaceholderText(/留空默认/) as HTMLInputElement).value).toBe('')
@@ -486,8 +486,50 @@ describe('DavMailManagedCard', () => {
     fireEvent.click(await screen.findByRole('button', { name: '启动' }))
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     const [toast] = useToastStore.getState().items
+    expect(toast.title).toBe('没能启动 DavMail')
     expect(`${toast.title}${toast.detail}`).not.toContain('ENOENT')
     expect(toast.action?.label).toBe('复制详情')
+  })
+
+  test('停止和重启失败各说各的；停止成功给一条提示', async () => {
+    useToastStore.setState({ items: [] })
+    let stopOk = false
+    invokeMock.mockImplementation(async (channel) => {
+      if (channel === DAVMAIL_MANAGED_IPC.restart) {
+        return { ok: false, error: { message: '端口被占用' } }
+      }
+      if (channel === DAVMAIL_MANAGED_IPC.stop) {
+        return stopOk
+          ? { ok: true, status: baseStatus({ installed: true, running: false }) }
+          : { ok: false, error: { message: '进程没有响应' } }
+      }
+      return baseStatus({ installed: true, running: true })
+    })
+    renderCard()
+    fireEvent.click(await screen.findByRole('button', { name: '重启' }))
+    await waitFor(() => expect(useToastStore.getState().items.at(-1)?.title).toBe('没能重启 DavMail'))
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    await waitFor(() => expect(useToastStore.getState().items.at(-1)?.title).toBe('没能停止 DavMail'))
+
+    stopOk = true
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    await waitFor(() => expect(toastSuccessMock).toHaveBeenCalledWith('DavMail 已停止'))
+    expect(await screen.findByText('已部署（未运行）')).toBeTruthy()
+  })
+
+  test('运行中只说「运行中」，地址和端口放在悬停说明里；接入方式用大白话', async () => {
+    invokeMock.mockResolvedValue(baseStatus({ installed: true, running: true }))
+    renderCard()
+    const badge = await screen.findByText('运行中')
+    expect(badge.textContent).not.toContain('127.0.0.1')
+    fireEvent.mouseEnter(badge)
+    expect((await screen.findByRole('tooltip')).textContent).toContain('1143')
+    fireEvent.mouseLeave(badge)
+
+    const desc = screen.getByText(/使用微软正式开放的接口/)
+    expect(desc.textContent).not.toMatch(/OIDC|Graph|Entra ID/)
+    fireEvent.focus(within(desc).getByText('技术细节'))
+    expect((await screen.findByRole('tooltip')).textContent).toContain('Graph API')
   })
 
   test('获取登录链接失败：技术原因只在「复制详情」里', async () => {

@@ -37,7 +37,10 @@ import {
 
 type Mode = 'new' | 'legacy' | 'half' | 'dbcorrupt' | 'rollback'
 
-/** 多文件夹同步 (P4): 「选择文件夹」步仅 davmail 后端插入 (邮箱配置后、首次同步前)。
+/** 先选邮件源再检查环境：要查哪些权限取决于邮件源（完全磁盘访问只在用 Mail.app 收信时需要）。
+ *  没有权限项时这一步只叫「环境检查」。
+ *
+ *  多文件夹同步 (P4): 「选择文件夹」步仅 davmail 后端插入 (邮箱配置后、首次同步前)。
  *  applescript 后端无多文件夹概念 → 不展示, 保持原 7 步。STEPS 随 backend 动态生成,
  *  rail + step 索引 + renderNewStep switch 都据此自适应。
  *
@@ -48,14 +51,14 @@ type Mode = 'new' | 'legacy' | 'half' | 'dbcorrupt' | 'rollback'
 function buildSteps(backend: BackendKind, aiStep: boolean): StepDef[] {
   const steps: StepDef[] = [
     { key: 'welcome', label: '欢迎' },
-    { key: 'fda', label: '环境与权限' },
-    { key: 'backend', label: '后端选择' },
+    { key: 'backend', label: '选择邮件源' },
+    { key: 'fda', label: backend === 'applescript' ? '环境与权限' : '环境检查' },
     { key: 'config', label: '邮件同步配置' }
   ]
   if (backend === 'davmail') steps.push({ key: 'folders', label: '选择文件夹' })
   steps.push({ key: 'sync', label: '首次同步' })
   if (aiStep) steps.push({ key: 'ai', label: 'AI 模型' })
-  steps.push({ key: 'plugins', label: '插件' }, { key: 'done', label: '完成' })
+  steps.push({ key: 'plugins', label: '功能' }, { key: 'done', label: '完成' })
   return steps
 }
 
@@ -105,7 +108,7 @@ export default function OnboardingRoot(): React.JSX.Element {
   const [aiStepEnabled, setAiStepEnabled] = useState(false)
 
   // STEPS 随 backend 动态生成 (davmail 多一步「选择文件夹」)。backend 在 'backend' 步
-  // (索引 2) 选定, 早于 config/folders, 所以 STEPS 增长时用户尚未走过 → 索引不漂移。
+  // (索引 1) 选定, 早于 config/folders, 所以 STEPS 增长时用户尚未走过 → 索引不漂移。
   // aiStepEnabled 翻 true 时: 用户在插入位之前/之上 → 插入点在当前步之后, 索引不漂移;
   // 用户正停在 plugins (超时放行后迟到 true, 发版终审 M1) → 当前索引原地变成 'ai'
   // (plugins 顺移一位) = 有意的「跳转到 AI 步」, plugins 仍是下一步。done 步不采纳。
@@ -251,7 +254,13 @@ export default function OnboardingRoot(): React.JSX.Element {
         )
       case 'fda':
         return (
-          <StepFDA onNext={next} onBack={back} setFdaSkipped={setFdaSkipped} eyebrow={eyebrow} />
+          <StepFDA
+            backend={backend}
+            onNext={next}
+            onBack={back}
+            setFdaSkipped={setFdaSkipped}
+            eyebrow={eyebrow}
+          />
         )
       case 'backend':
         return (

@@ -22,6 +22,11 @@ const ipcMock = vi.hoisted(() => ({
   legacyVerify: vi.fn()
 }))
 vi.mock('../../src/electron/renderer/onboarding/ipc', () => ipcMock)
+const platform = vi.hoisted(() => ({ value: 'darwin' }))
+vi.mock('@shared/ipc/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/ipc/client')>()),
+  getElectronPlatform: () => platform.value
+}))
 
 import { LegacyFlow } from '../../src/electron/renderer/onboarding/branches'
 import {
@@ -59,6 +64,7 @@ const READY = { exists: true, dbVersion: 90, ready: true }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  platform.value = 'darwin'
   ipcMock.enterApp.mockResolvedValue({ ok: true })
   ipcMock.openPrivacyPane.mockResolvedValue({ ok: true })
 })
@@ -81,7 +87,7 @@ describe('StepBackend 的确认', () => {
           setComAck={noop}
           onNext={onNext}
           onBack={noop}
-          eyebrow="第 3 步 · 后端选择"
+          eyebrow="第 2 步 · 选择邮件源"
         />
       )
     }
@@ -121,11 +127,78 @@ describe('StepFDA', () => {
     automation: 'warn',
     ...over
   })
-  const renderFda = (): { onNext: () => void; setFdaSkipped: () => void } => {
+  const renderFda = (
+    backend: 'applescript' | 'davmail' | 'outlook_com' = 'applescript'
+  ): { onNext: () => void; setFdaSkipped: () => void } => {
     const props = { onNext: vi.fn(), setFdaSkipped: vi.fn() }
-    render(<StepFDA {...props} onBack={noop} eyebrow="第 2 步 · 环境与权限" />)
+    render(
+      <StepFDA {...props} backend={backend} onBack={noop} eyebrow="第 3 步 · 环境与权限" />
+    )
     return props
   }
+  const rowLabels = (): string[] =>
+    Array.from(document.querySelectorAll('.chk-row')).map(
+      (row) => row.querySelector('.text-\\[14px\\]')?.firstChild?.textContent ?? ''
+    )
+
+  test('按所选邮件源检查：用 Mail.app 收信才查完全磁盘访问和自动化', async () => {
+    ipcMock.checkEnv.mockResolvedValue(env())
+    renderFda('applescript')
+    await flush()
+    expect(ipcMock.checkEnv).toHaveBeenCalledWith('applescript')
+    expect(rowLabels()).toEqual([
+      'macOS 版本',
+      '运行组件',
+      '数据文件夹可写入',
+      '完全磁盘访问',
+      '自动化 · 控制 Mail.app'
+    ])
+  })
+
+  test('Mac 上用 DavMail 收信：不要求完全磁盘访问，主按钮是「下一步」', async () => {
+    ipcMock.checkEnv.mockResolvedValue({ os: 'pass', pythonRuntime: 'pass', dataWritable: 'pass' })
+    const p = renderFda('davmail')
+    await flush()
+    expect(rowLabels()).toEqual(['macOS 版本', '运行组件', '数据文件夹可写入'])
+    expect(document.body.textContent).not.toMatch(/完全磁盘访问|Mail\.app/)
+    expect(submit().textContent).toContain('下一步')
+    expect(submit().disabled).toBe(false)
+    expect(screen.getByText('环境检查通过，可以继续。')).toBeTruthy()
+    await act(async () => void fireEvent.click(submit()))
+    expect(p.setFdaSkipped).toHaveBeenLastCalledWith(false)
+  })
+
+  test('Windows：查 Windows 版本，不列 Mail.app 的权限；用 Outlook 收信时查经典版 Outlook', async () => {
+    platform.value = 'win32'
+    ipcMock.checkEnv.mockResolvedValue({
+      os: 'pass',
+      pythonRuntime: 'pass',
+      dataWritable: 'pass',
+      outlook: 'pass'
+    })
+    renderFda('outlook_com')
+    await flush()
+    expect(rowLabels()).toEqual(['Windows 版本', '运行组件', '数据文件夹可写入', '经典版 Outlook'])
+    expect(document.body.textContent).not.toMatch(/macOS|完全磁盘访问|Mail\.app|系统环境检查没有通过/)
+    expect(submit().disabled).toBe(false)
+    expect(submit().textContent).toContain('下一步')
+  })
+
+  test('Windows 上没找到经典版 Outlook：说明怎么办，但不挡住继续', async () => {
+    platform.value = 'win32'
+    ipcMock.checkEnv.mockResolvedValue({
+      os: 'pass',
+      pythonRuntime: 'pass',
+      dataWritable: 'pass',
+      outlook: 'fail'
+    })
+    const p = renderFda('outlook_com')
+    await flush()
+    expect(screen.getByText('没有找到经典版 Outlook')).toBeTruthy()
+    expect(submit().disabled).toBe(false)
+    await act(async () => void fireEvent.click(submit()))
+    expect(p.onNext).toHaveBeenCalledTimes(1)
+  })
 
   test('8 秒没有结果时写明是超时，不把各项标成有问题；迟到的结果照常采用', async () => {
     vi.useFakeTimers()
@@ -425,7 +498,7 @@ describe('StepDone', () => {
     renderDone()
     const rows = Array.from(document.querySelectorAll('dl > div')).map((r) => r.textContent)
     expect(rows).toEqual([
-      '邮件后端DavMail',
+      '邮件源DavMail',
       'Notion未连接，邮件只保存在本机',
       'AI 模型已保存',
       '已开启的功能日历同步'
@@ -487,6 +560,7 @@ describe('LegacyFlow', () => {
     )
     const jargon = /Schema|db_version|v17|0\.1\.0|PM2|writer|SSoT|NOTION_READ|CREATE INDEX|幂等/
     expect(document.body.textContent).not.toMatch(jargon)
+    expect(screen.queryByRole('button', { name: '直接使用旧文件夹' })).toBeNull()
     await click(/安全复制并迁移/)
     expect(document.body.textContent).not.toMatch(jargon)
     await click(/查看补全建议/)
@@ -494,5 +568,10 @@ describe('LegacyFlow', () => {
     expect(document.querySelector('[aria-pressed]')).toBeNull()
     expect(document.body.textContent).not.toMatch(jargon)
     expect(screen.getByText(/不会自动运行/)).toBeTruthy()
+    // 清单只是说明，没有可跳过的操作：只留一个进入主窗口的按钮。
+    expect(screen.queryByRole('button', { name: '跳过' })).toBeNull()
+    expect(
+      Array.from(document.querySelectorAll('.wiz-footer button')).map((b) => b.textContent?.trim())
+    ).toEqual(['进入主窗口'])
   })
 })

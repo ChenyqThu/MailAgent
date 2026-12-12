@@ -16,10 +16,10 @@ from src.agent_config.store import connector_tool_effective_mode
 
 _LOCALES = Path(__file__).resolve().parents[2] / "frontend/src/shared/i18n/locales"
 
-#: 每种语言里「自动执行」「先问」的说法，以及读取 / 写入 / 破坏性三段各自的占位符。
+#: 每种语言里「免审批」「先等你批准」的说法，以及读取 / 写入 / 破坏性三段各自的占位符。
 _WORDING = {
-    "zh-CN": {"auto": "自动执行", "ask": "先问你", "split": "；"},
-    "en-US": {"auto": "run automatically", "ask": "ask you before every call", "split": ";"},
+    "zh-CN": {"auto": "免审批", "ask": "先等你批准", "split": "；"},
+    "en-US": {"auto": "need no approval", "ask": "wait for your approval", "split": ";"},
 }
 
 

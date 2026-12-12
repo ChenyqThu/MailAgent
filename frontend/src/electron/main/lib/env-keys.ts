@@ -189,6 +189,12 @@ export const MANAGED_ENV_KEYS = [
   // 灰度期由 env 手动管理 (双载体, 翻它要同时重启 serve 与 app), UI 只显示状态不给开关。
   'MAILAGENT_IM_WEB_ENABLED',
 
+  // — 连接器总开关（「工具与 MCP」页在它关着时给出的开关）。双载体：Node gateway
+  // (ai_gateway_lifecycle envBool) 与 serve-api (pydantic mcp_connectors_enabled) 都在启动时读，
+  // 默认 ON（2026-11-20 cutover），显式 false 应急回退。翻它要退出重开 App（退出时后台服务一起停），
+  // 后台服务的重启横幅不够用 → EnvField hotReload 不进横幅。非 secret。
+  'MAILAGENT_MCP_CONNECTORS',
+
   // — Labs 默认 OFF 灰度 flag。cutover 默认 ON 后须从 Labs 撤条目。
   // 技能目录注入系统提示：Electron gateway 单载体，默认 OFF；需退出重开 App。
   'MAILAGENT_SKILL_CATALOG_PROMPT',
