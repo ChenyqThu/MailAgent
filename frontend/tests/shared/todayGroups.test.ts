@@ -364,6 +364,21 @@ describe('buildTodayItems — 行装配', () => {
     }
   })
 
+  test('提案带上所属事项的标题（事项列表里查不到时留空）', () => {
+    const items = buildTodayItems(
+      {
+        runs: [],
+        proposals: [proposalEntry('m-1', { id: 1 }), proposalEntry('m-2', { id: 2 })],
+        signals: []
+      },
+      { ...ctx, matterTitles: new Map([['m-1', '供应商比价']]) }
+    )
+    expect(items.map((item) => (item.source === 'proposal' ? item.matterTitle : null))).toEqual([
+      '供应商比价',
+      ''
+    ])
+  })
+
   test('提案 triage = 变更数 + 置信度（置信度缺席则省略那一段）', () => {
     const [withConfidence] = buildTodayItems(
       { runs: [], proposals: [proposalEntry('m-1')], signals: [] },

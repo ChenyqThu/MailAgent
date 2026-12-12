@@ -41,6 +41,7 @@ import { TodayItemRow, type TodayRowHandlers } from './TodayItemRow'
 import { TodayNextHardPoint } from './TodayNextHardPoint'
 import { TodaySectionRow } from './TodaySectionRow'
 import { TodayReplyThreadRow } from './TodayReplyThreadRow'
+import { replyThreadIds, useReplyDismiss } from './useReplyDismiss'
 import { TodayListSkeleton } from './TodaySkeleton'
 import { TodayTimeline } from './TodayTimeline'
 import { TODAY_GROUP_ICONS, TODAY_GROUP_TONE, TODAY_TONE_CLASS } from './todayVocab'
@@ -151,6 +152,21 @@ export function TodaySurface(): React.ReactElement {
     weekday: 'short'
   }).format(nowMs)
 
+  const replyDismiss = useReplyDismiss()
+  const dismissReplyThread = (item: TodaySectionItem): void => {
+    handOffRowFocus(rootRef.current, item.id)
+    replyDismiss.mutate(replyThreadIds(item))
+  }
+  const repliesById = useMemo(
+    () =>
+      new Map(
+        sections.flatMap((view) =>
+          view.rows.filter((item) => item.reply !== undefined).map((item) => [item.id, item] as const)
+        )
+      ),
+    [sections]
+  )
+
   const signalsById = useMemo(() => {
     const map = new Map<string, TodaySignalTarget>()
     for (const view of sections) {
@@ -173,7 +189,12 @@ export function TodaySurface(): React.ReactElement {
     enabled: menuOpenId === null,
     signalOf: (rowId) => signalsById.get(rowId) ?? null,
     onSignalAction: (target, action) =>
-      handlers.onSignalAction(target.matterPublicId, target.signalId, action)
+      handlers.onSignalAction(target.matterPublicId, target.signalId, action),
+    isReplyRow: (rowId) => repliesById.has(rowId),
+    onReplyDismiss: (rowId) => {
+      const item = repliesById.get(rowId)
+      if (item !== undefined) dismissReplyThread(item)
+    }
   })
 
   /** 会议落点：能定位到具体一场（有 icalUid）就翻到那一天并打开详情，否则只进日历。 */
@@ -305,6 +326,7 @@ export function TodaySurface(): React.ReactElement {
                             item={item}
                             onOpen={openSectionItem}
                             onReply={replyToItem}
+                            onDismissThread={dismissReplyThread}
                           />
                         ) : (
                           <TodaySectionRow

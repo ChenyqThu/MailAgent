@@ -4,12 +4,12 @@
 // 名字变体）→ 关联邮件（角色过滤 + 加载更多）→ 关联事项。
 // 危险操作全收进「更多操作」菜单（🔒 不放行内悬浮危险钮）；「合并」不渲染（WP3）。
 
-import { memo, useRef, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { memo, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, EyeOff, MoreHorizontal, UsersRound } from 'lucide-react'
 
 import type {
+  ContactDetailDto,
   ContactLockableField,
   ContactMailDirection,
   ContactPatchBody
@@ -18,13 +18,22 @@ import { CONTACT_FUNCTION_VALUES, CONTACT_SENIORITY_VALUES } from '@shared/api/t
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import {
+  patchCache,
+  useOptimisticMutation,
+  type CachePatch
+} from '@shared/hooks/useOptimisticMutation'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { asWriteError } from '@shared/lib/ipcErrors'
+import { offerUndo } from '@shared/lib/deferredCommit'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
-import { toastFailure } from '@shared/lib/toastFailure'
+import { qk } from '@shared/lib/queryKeys'
 import { openNewCompose } from '@shared/state/compose-new'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -34,7 +43,7 @@ import type { ContactGovernanceTarget, ContactRowActions } from './ContactRow'
 import { ContactDetailSkeleton } from './ContactSkeleton'
 import { useContactDraft } from './contactDrafts'
 import { FIELD_LABEL_KEY, fmtContactMonth } from './contactFields'
-import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS } from './dossierHead'
+import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS, DOSSIER_STATS_CLASS } from './dossierHead'
 import {
   useContactDetail,
   useContactMails,
@@ -57,6 +66,7 @@ import {
   TwoWayBar,
   UnsavedMark
 } from './parts'
+import { contactKeysYield } from './useContactKeyboardNav'
 import { ContactActionKeys } from './detail/ContactActionKeys'
 import { ContactMailList, ContactMatterList } from './detail/ContactActivityLists'
 import { EmailAnchorRow, EnumRow, FieldRow, GenderRow } from './detail/ContactFieldRows'
@@ -94,6 +104,45 @@ function BackButton({
     >
       <ChevronLeft size={16} />
     </button>
+  )
+}
+
+/** 从上级 / 下级 / 同事卡跳过来时，回到来处的入口（⌘[ 或 ⌥←）。不是这样过来的不显示。 */
+function BackToPerson({ contactId }: { contactId: number }): React.ReactElement | null {
+  const { t } = useTranslation()
+  const last = useContactNavigation((state) => state.trail.at(-1))
+  const back = useContactNavigation((state) => state.back)
+  const fromId = last?.to === contactId ? last.from : null
+  // 刚看过的人，档案还在缓存里。
+  const from = useContactDetail(fromId, fromId !== null).data
+  const onKey = useCallback(
+    (evt: KeyboardEvent): boolean => {
+      if (contactKeysYield(evt.target) || isEditableTarget(evt.target)) return false
+      evt.preventDefault()
+      back()
+      return true
+    },
+    [back]
+  )
+  useKeymapShortcut('contactsBack', onKey, { enabled: fromId !== null })
+  if (fromId === null) return null
+  const name =
+    from?.display_name ??
+    from?.emails.find((email) => email.is_primary)?.address ??
+    from?.emails[0]?.address ??
+    '…'
+  const label = t('contacts.detail.backToPerson', { name })
+  return (
+    <HoverTip text={label} shortcut="contactsBack">
+      <button
+        type="button"
+        onClick={back}
+        className="inline-flex min-w-0 max-w-[160px] items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg"
+      >
+        <ChevronLeft size={13} aria-hidden className="shrink-0" />
+        <span className="truncate">{label}</span>
+      </button>
+    </HoverTip>
   )
 }
 
@@ -184,35 +233,98 @@ function ContactDetailView({
   )
   if (nameEditing && nameField.draft === null) setNameEditing(false)
 
-  const setLock = useMutation({
-    mutationFn: (input: { field: ContactLockableField; locked: boolean }) =>
-      api.setLock(contactId, input.field, input.locked),
-    onSuccess: async (_result, input) => {
-      await invalidate(contactId)
+  // 锁定、设主邮箱、标曾用都先改详情缓存，失败自动退回；详情由乐观写入收尾时重拉，这里只
+  // 失效列表。要改的人写在参数里，不从闭包取（同 useContactPatch：在途时换了人，闭包里的
+  // contactId 就成了后一个人）。
+  const patchDetail = (
+    id: number,
+    update: (current: ContactDetailDto) => ContactDetailDto
+  ): CachePatch => patchCache<ContactDetailDto>(qk.contacts.detail(id), update, { exact: true })
+  const setLock = useOptimisticMutation({
+    mutationFn: (input: { contactId: number; field: ContactLockableField; locked: boolean }) =>
+      api.setLock(input.contactId, input.field, input.locked),
+    optimistic: ({ contactId: id, field, locked }) => [
+      patchDetail(id, (current) => {
+        const locks = { ...current.identity_locks }
+        if (locked) locks[field] = Date.now()
+        else delete locks[field]
+        return { ...current, identity_locks: locks }
+      })
+    ],
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: (_result, input) => {
+      void invalidate()
       if (input.locked) {
         toastSuccess(t('contacts.toast.locked', { field: t(FIELD_LABEL_KEY[input.field]) }))
       } else {
         toastSuccess(t('contacts.toast.unlocked'))
       }
-    },
-    onError: (error) => toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+    }
   })
-  const setPrimary = useMutation({
-    mutationFn: (email: string) => api.setPrimaryEmail(contactId, email),
-    onSuccess: async (_result, email) => {
-      await invalidate(contactId)
-      toastSuccess(t('contacts.toast.primary', { email }))
-    },
-    onError: (error) => toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+  const lock = (field: ContactLockableField, locked: boolean): void =>
+    setLock.mutate({ contactId, field, locked })
+  const setPrimary = useOptimisticMutation({
+    mutationFn: (input: {
+      contactId: number
+      email: string
+      /** 改之前的主邮箱；没有就不给撤销。 */
+      previous: string | null
+      /** 新主邮箱原来是不是曾用（设为主邮箱会顺带恢复在用，撤销时一并标回去）。 */
+      wasFormer: boolean
+    }) => api.setPrimaryEmail(input.contactId, input.email),
+    optimistic: ({ contactId: id, email }) => [
+      patchDetail(id, (current) => ({
+        ...current,
+        emails: current.emails.map((item) =>
+          item.address === email
+            ? { ...item, is_primary: true, former_at: null }
+            : { ...item, is_primary: false }
+        )
+      }))
+    ],
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: (_result, { contactId: id, email, previous, wasFormer }, { undo }) => {
+      void invalidate()
+      const title = t('contacts.toast.primary', { email })
+      if (previous === null) {
+        toastSuccess(title)
+        return
+      }
+      offerUndo({
+        title,
+        detail: t('contacts.toast.primaryWas', { email: previous }),
+        undo: () =>
+          undo(async () => {
+            await api.setPrimaryEmail(id, previous)
+            if (wasFormer) await api.setEmailFormer(id, email, true)
+            void invalidate()
+          })
+      })
+    }
   })
-  const setFormer = useMutation({
-    mutationFn: (input: { email: string; former: boolean }) =>
-      api.setEmailFormer(contactId, input.email, input.former),
-    onSuccess: async (_result, input) => {
-      await invalidate(contactId)
-      toastSuccess(t(input.former ? 'contacts.toast.former' : 'contacts.toast.unformer'))
-    },
-    onError: (error) => toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
+  const setFormer = useOptimisticMutation({
+    mutationFn: (input: { contactId: number; email: string; former: boolean }) =>
+      api.setEmailFormer(input.contactId, input.email, input.former),
+    optimistic: ({ contactId: id, email, former }) => [
+      patchDetail(id, (current) => ({
+        ...current,
+        emails: current.emails.map((item) =>
+          item.address === email ? { ...item, former_at: former ? Date.now() : null } : item
+        )
+      }))
+    ],
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: (_result, { contactId: id, email, former }, { undo }) => {
+      void invalidate()
+      offerUndo({
+        title: t(former ? 'contacts.toast.former' : 'contacts.toast.unformer'),
+        undo: () =>
+          undo(async () => {
+            await api.setEmailFormer(id, email, !former)
+            void invalidate()
+          })
+      })
+    }
   })
 
   if (!detail) {
@@ -447,7 +559,7 @@ function ContactDetailView({
               {locks.display_name != null ? (
                 <LockPill
                   locked
-                  onToggle={() => setLock.mutate({ field: 'display_name', locked: false })}
+                  onToggle={() => lock('display_name', false)}
                 />
               ) : null}
               {detail.is_self ? <SelfPip /> : null}
@@ -485,7 +597,7 @@ function ContactDetailView({
               </div>
             )}
             {/* 统计与双向条并排一行（原型：数字 + 条 + 起止时间同一行）。 */}
-            <div className="mt-2 flex flex-wrap items-center gap-3">
+            <div className={DOSSIER_STATS_CLASS}>
               <span className="flex items-center gap-1.5">
                 <span className={cn('whitespace-nowrap tabular-nums text-ink-fg-1', exchangeMetaCls)}>
                   {t('contacts.stat.exchange', {
@@ -506,6 +618,7 @@ function ContactDetailView({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <BackToPerson contactId={contactId} />
             <button
               type="button"
               onClick={compose}
@@ -591,8 +704,18 @@ function ContactDetailView({
                   key={email.address}
                   email={email}
                   locale={locale}
-                  onSetPrimary={(address) => setPrimary.mutate(address)}
-                  onSetFormer={(address, former) => setFormer.mutate({ email: address, former })}
+                  onSetPrimary={(address) =>
+                    setPrimary.mutate({
+                      contactId,
+                      email: address,
+                      previous:
+                        detail.emails.find((item) => item.is_primary)?.address ?? null,
+                      wasFormer: email.former_at != null
+                    })
+                  }
+                  onSetFormer={(address, former) =>
+                    setFormer.mutate({ contactId, email: address, former })
+                  }
                 />
               ))}
             </div>
@@ -615,7 +738,7 @@ function ContactDetailView({
                 locked={locks.display_name != null}
                 onSave={(next) => saveText(contactId, { display_name: next })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'display_name', locked: locks.display_name == null })
+                  lock('display_name', locks.display_name == null)
                 }
               />
               <FieldRow
@@ -625,7 +748,7 @@ function ContactDetailView({
                 locked={locks.formal_name != null}
                 onSave={(next) => saveText(contactId, { formal_name: next })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'formal_name', locked: locks.formal_name == null })
+                  lock('formal_name', locks.formal_name == null)
                 }
               />
               <FieldRow
@@ -635,7 +758,7 @@ function ContactDetailView({
                 locked={locks.organization != null}
                 onSave={(next) => saveText(contactId, { organization: next })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'organization', locked: locks.organization == null })
+                  lock('organization', locks.organization == null)
                 }
               />
               <FieldRow
@@ -645,7 +768,7 @@ function ContactDetailView({
                 locked={locks.department != null}
                 onSave={(next) => saveText(contactId, { department: next })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'department', locked: locks.department == null })
+                  lock('department', locks.department == null)
                 }
               />
               <FieldRow
@@ -655,7 +778,7 @@ function ContactDetailView({
                 locked={locks.role_title != null}
                 onSave={(next) => saveText(contactId, { role_title: next })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'role_title', locked: locks.role_title == null })
+                  lock('role_title', locks.role_title == null)
                 }
               />
               <FieldRow
@@ -664,7 +787,7 @@ function ContactDetailView({
                 value={detail.phone}
                 locked={locks.phone != null}
                 onSave={(next) => saveText(contactId, { phone: next })}
-                onToggleLock={() => setLock.mutate({ field: 'phone', locked: locks.phone == null })}
+                onToggleLock={() => lock('phone', locks.phone == null)}
               />
               <EnumRow
                 field="function"
@@ -674,7 +797,7 @@ function ContactDetailView({
                 labelOf={(value) => t(`contacts.fn.${value}`)}
                 onSave={(next) => choose({ function: next as never })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'function', locked: locks.function == null })
+                  lock('function', locks.function == null)
                 }
               />
               <EnumRow
@@ -685,7 +808,7 @@ function ContactDetailView({
                 labelOf={(value) => t(`contacts.level.${value}`)}
                 onSave={(next) => choose({ seniority: next as never })}
                 onToggleLock={() =>
-                  setLock.mutate({ field: 'seniority', locked: locks.seniority == null })
+                  lock('seniority', locks.seniority == null)
                 }
               />
               {/* 未设置 = 传 null（后端 NULL 即未知）——「清空」和「没选过」是同一件事。 */}

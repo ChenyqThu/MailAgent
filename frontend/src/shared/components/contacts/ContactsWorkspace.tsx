@@ -5,7 +5,7 @@
 // WORKSPACE_STACKED_QUERY —— 镜像不猜数）；单列态折叠用 `hidden`（display:none 保滚动位）。
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { UsersRound } from 'lucide-react'
 
@@ -27,7 +27,6 @@ import {
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
-import { toastFailure } from '@shared/lib/toastFailure'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useDomainCollapsed, useDomainWidth } from '@shared/state/nav-shell'
 
@@ -69,10 +68,11 @@ const WORKSPACE_GRID_CLASS =
 
 const ALL_KINDS: readonly ContactKindBucket[] = ['person', 'robot', 'list', 'hidden']
 
-/** 隐藏 / 改判要同时改的缓存：两个视图的主列表（各种排序、搜索词都算）和这个人的详情。 */
+/** 隐藏 / 改判 / 标记「我」要同时改的缓存：两个视图的主列表（各种排序、搜索词都算）和
+ *  这个人的详情。 */
 function governancePatches(
   contactId: number,
-  fields: Partial<Pick<ContactRowDto, 'hidden_at' | 'kind'>>
+  fields: Partial<Pick<ContactRowDto, 'hidden_at' | 'kind' | 'is_self'>>
 ): CachePatch[] {
   return [
     ...(['known', 'all'] as const).map((view) =>
@@ -214,10 +214,14 @@ export function ContactsWorkspace(): React.ReactElement | null {
   const selectContact = useCallback(
     (id: number | null): void => {
       setSelectedId(id)
+      // 在列表里自己换人后，「返回上一个人」的路径就不再成立。
+      useContactNavigation.getState().resetTrail()
       if (id !== null) writeLastContactVisit({ id, view })
     },
     [view]
   )
+  // 路径只在通讯录页内有效。
+  useEffect(() => () => useContactNavigation.getState().resetTrail(), [])
   useContactKeyboardNav(orderedIds, selectedId, selectContact)
 
   // WP4 人物页直达通道（PersonChip / ⌘K「人」组 → useContactNavigation.open(id) →
@@ -307,13 +311,16 @@ export function ContactsWorkspace(): React.ReactElement | null {
       })
     }
   })
-  const { mutate: setContactSelf } = useMutation({
+  const { mutate: setContactSelf } = useOptimisticMutation({
     mutationFn: (input: { id: number; isSelf: boolean; name: string }) =>
       api.setSelf(input.id, input.isSelf),
-    onSuccess: ({ previous_self_id: before }, { id, isSelf, name }) => {
+    // 被顶掉的那位要等服务端说出是谁，成功后再刷新。
+    optimistic: ({ id, isSelf }) => governancePatches(id, { is_self: isSelf }),
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: ({ previous_self_id: before }, { id, isSelf, name }, { undo }) => {
       const replaced = before !== null && before !== id ? before : null
       const refresh = (): void => {
-        void invalidate(id)
+        refreshPickers()
         if (replaced !== null) void invalidate(replaced)
       }
       refresh()
@@ -326,12 +333,12 @@ export function ContactsWorkspace(): React.ReactElement | null {
                 ? 'contacts.toast.markSelfReplacedDetail'
                 : 'contacts.toast.markSelfDetail'
             ),
-        undo: () => (before === null ? api.setSelf(id, false) : api.setSelf(before, true)),
-        onUndone: refresh
+        undo: () =>
+          undo(async () => {
+            await (before === null ? api.setSelf(id, false) : api.setSelf(before, true))
+            refresh()
+          })
       })
-    },
-    onError: (error) => {
-      toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
     }
   })
 

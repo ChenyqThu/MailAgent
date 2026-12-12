@@ -7,6 +7,8 @@ import { describe, expect, test } from 'vitest'
 
 import zhCN from '../../src/shared/i18n/locales/zh-CN'
 import enUS from '../../src/shared/i18n/locales/en-US'
+import zhContacts from '../../src/shared/i18n/locales/zh-CN/contacts.json'
+import enContacts from '../../src/shared/i18n/locales/en-US/contacts.json'
 
 function flattenKeys(node: unknown, prefix = ''): string[] {
   if (node === null || typeof node !== 'object') return [prefix]
@@ -55,4 +57,21 @@ describe('agents.contactProfile / agents.contactGovernance locale parity', () =>
       expect(missingInZh, 'zh-CN 缺 key（该语言会渲染裸 key）').toEqual([])
     }
   )
+})
+
+// 界面文案只说用户看得见的东西，不露实现用语（守卫、落锁、弹卡、工具名前缀、配置行）。
+describe('contacts 文案不露实现用语', () => {
+  function flattenValues(node: unknown): string[] {
+    if (typeof node === 'string') return [node]
+    if (node === null || typeof node !== 'object') return []
+    return Object.values(node as Record<string, unknown>).flatMap(flattenValues)
+  }
+
+  test.each([
+    ['zh-CN', zhContacts, /守卫|落锁|恒弹卡|propose_|实现侧|Agent 行/],
+    ['en-US', enContacts, /\bguard\b|propose_|always asks|agent row|implementation for exact/i]
+  ] as const)('%s', (_locale, bundle, banned) => {
+    const values = flattenValues(bundle).filter((text) => banned.test(text))
+    expect(values).toEqual([])
+  })
 })

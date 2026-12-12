@@ -71,3 +71,34 @@ describe('useContactNavigation — queueNonce', () => {
     useContactNavigation.getState().clearQueue()
   })
 })
+
+// 从上级 / 下级 / 同事卡跳到另一个人后，能回到刚才那个人。
+describe('useContactNavigation — 关系跳转的回退路径', () => {
+  test('openRelated 记下来处并打开目标；back 回到来处，一层层退', () => {
+    const nav = useContactNavigation.getState()
+    nav.resetTrail()
+    nav.openRelated(1, 2)
+    expect(useContactNavigation.getState().targetContactId).toBe(2)
+    useContactNavigation.getState().clear()
+    useContactNavigation.getState().openRelated(2, 3)
+    useContactNavigation.getState().clear()
+
+    useContactNavigation.getState().back()
+    expect(useContactNavigation.getState().targetContactId).toBe(2)
+    useContactNavigation.getState().clear()
+    useContactNavigation.getState().back()
+    expect(useContactNavigation.getState().targetContactId).toBe(1)
+    expect(useContactNavigation.getState().trail).toEqual([])
+    useContactNavigation.getState().clear()
+  })
+
+  test('back 在没有路径时什么都不做；resetTrail 清空', () => {
+    useContactNavigation.getState().resetTrail()
+    useContactNavigation.getState().back()
+    expect(useContactNavigation.getState().targetContactId).toBeNull()
+    useContactNavigation.getState().openRelated(5, 6)
+    useContactNavigation.getState().clear()
+    useContactNavigation.getState().resetTrail()
+    expect(useContactNavigation.getState().trail).toEqual([])
+  })
+})

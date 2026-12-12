@@ -159,6 +159,14 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useGlobalAttention: () => ({ data: { items: [] } }),
   // P4c — TodayNavPanel 经 useTodaySections → useTodayData 拉这两条（例外面的四源之二）。
   usePendingMatterUpdates: () => ({ data: { items: [] }, isPending: false, isError: false }),
+  // 提案行按事项列表缓存取所属事项的标题。
+  useMattersApi: () => ({}),
+  matterLiveListOptions: () => ({
+    queryKey: ['matters', 'list'],
+    queryFn: async () => ({ items: [], next_cursor: null }),
+    initialPageParam: undefined,
+    getNextPageParam: () => undefined
+  }),
   // 09-01 侧栏批：事项格「进行中」dot 读它（关注计数为 0 时才画）。
   useLiveItemDispatches: () => ({
     data: { items: Array.from({ length: signals.dispatches }, (_, i) => ({ id: i })) },

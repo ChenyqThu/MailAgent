@@ -197,9 +197,7 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     expect(listSuggestions).toHaveBeenCalledWith({ status: 'pending' })
     expect(listSuggestions).toHaveBeenCalledWith({ status: 'blocked' })
     expect(screen.getByText('合并同人')).toBeTruthy()
-    expect(
-      screen.getByText('原因 · E_FIELD_LOCKED: identity field is locked: department')
-    ).toBeTruthy()
+    expect(screen.getByText('原因 · 这个字段已锁定，自动整理不会覆盖你填的值')).toBeTruthy()
     // tab 上的计数 = **待审**条数（与胶囊徽标同口径），blocked 不混进这个数。
     expect(screen.getByText('待审建议 1')).toBeTruthy()
   })
@@ -538,7 +536,7 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     await openRunsTab()
 
     await waitFor(() =>
-      expect(screen.getByText('治理 Agent 行当前是停用状态 —— 到 Agents 页打开后再跑')).toBeTruthy()
+      expect(screen.getByText('通讯录治理 Agent 已停用 · 到「团队」页启用后再运行')).toBeTruthy()
     )
   })
 

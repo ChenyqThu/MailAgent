@@ -21,7 +21,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@shared/lib/cn'
 
 import { contactRowHeight, type ContactDensity } from './contactListModel'
-import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS } from './dossierHead'
+import { DOSSIER_AVATAR_SIZE, DOSSIER_HEAD_CLASS, DOSSIER_STATS_CLASS } from './dossierHead'
 
 /** 量不到可视高度时的回落行数（原型固定值）。 */
 const FALLBACK_ROW_COUNT = 8
@@ -162,7 +162,7 @@ export function ContactDetailSkeleton({
             <TextLine className="mt-[5px] text-body">
               <Bar w={232} h={11} className="opacity-70" />
             </TextLine>
-            <TextLine className="mt-2 text-meta">
+            <TextLine className={DOSSIER_STATS_CLASS}>
               <Bar w={140} h={10} className="opacity-70" />
               <Bar w={96} h={10} className="opacity-70" />
             </TextLine>

@@ -78,11 +78,21 @@ function EvidenceBadge({
   internalId: number
   onEvidence(internalId: number): void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
+  // 读屏照旧能区分是第几条证据；看得见的提示只说引的是哪封邮件，内部 id 只用于跳转。
   const label = t('contacts.profile.evidence', { ref: internalId })
   const meta = useEvidenceEmailMeta(internalId, open)
   const subject = meta.data?.subject?.trim()
+  const received = meta.data?.date_received ? new Date(meta.data.date_received) : null
+  const date =
+    received && !Number.isNaN(received.getTime())
+      ? received.toLocaleDateString(i18n.language, {
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric'
+        })
+      : null
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
@@ -98,16 +108,19 @@ function EvidenceBadge({
       {/* `pointer-events-none` 跟随 HoverTip 的既定做法：这块是纯信息，不该在浮着的时候
           把底下那行正文的点击 / hover 挡住（Radix 的 TooltipContent 默认是能接指针的）。 */}
       <TooltipContent side="top" className="pointer-events-none max-w-[280px]">
-        <div className="font-mono text-micro text-ink-fg-3">{label}</div>
-        {/* 三态：查到主题 / 查不到（删了）/ 还在路上。最后一种什么都不加 —— 让 tooltip 先
-            以 id 单行出现，比先塞一行「加载中」再抖一下安静。 */}
+        {/* 三态：查到主题 / 查不到（删了）/ 还在路上。还在路上只写「来源邮件」，不先塞一行
+            「加载中」再抖一下。 */}
         {subject ? (
-          <div className="mt-0.5 truncate text-meta text-ink-fg">{subject}</div>
-        ) : meta.isSuccess || meta.isError ? (
-          <div className="mt-0.5 text-meta text-ink-fg-3">
-            {t('contacts.profile.evidenceMissing')}
+          <div className="truncate text-aux text-ink-fg">
+            {date
+              ? t('contacts.profile.evidenceSource', { subject, date })
+              : t('contacts.profile.evidenceSourceNoDate', { subject })}
           </div>
-        ) : null}
+        ) : meta.isSuccess || meta.isError ? (
+          <div className="text-aux text-ink-fg-3">{t('contacts.profile.evidenceMissing')}</div>
+        ) : (
+          <div className="text-aux text-ink-fg-3">{t('contacts.profile.evidencePending')}</div>
+        )}
       </TooltipContent>
     </Tooltip>
   )

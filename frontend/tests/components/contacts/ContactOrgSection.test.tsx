@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 
 const { mockSetManager, mockInvalidate } = vi.hoisted(() => ({
   mockSetManager: vi.fn(),
@@ -223,6 +223,39 @@ describe('ContactOrgSection', () => {
     const toast = useToastStore.getState().items[0]!
     expect(toast.variant).toBe('error')
     expect(toast.action?.kind).toBeUndefined()
+  })
+
+  test('解除上级、添加下级：请求还没返回，档案里就已经改好；失败退回', async () => {
+    let fail!: (err: Error) => void
+    mockSetManager.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(
+      ['contacts', 'detail', 1],
+      detailOf({ manager: relPerson(9, 'Boss', 'boss@x.com'), manager_src: 'manual' })
+    )
+    function Live(): React.ReactElement | null {
+      const { data } = useQuery<ContactDetailDto>({
+        queryKey: ['contacts', 'detail', 1],
+        queryFn: () => new Promise(() => {}),
+        staleTime: Infinity
+      })
+      return data ? <ContactOrgSection detail={data} /> : null
+    }
+    render(
+      <QueryClientProvider client={qc}>
+        <Live />
+      </QueryClientProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: '解除关系' }))
+    await waitFor(() => expect(screen.queryByText('Boss')).toBeNull())
+    fail(new Error('boom'))
+    await waitFor(() => expect(screen.getByText('Boss')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: '添加下级' }))
+    fireEvent.click(await screen.findByText('Nina'))
+    await waitFor(() => expect(mockSetManager).toHaveBeenLastCalledWith(20, 1))
+    await waitFor(() => expect(screen.getByText('Nina')).toBeTruthy())
+    expect(screen.queryByText('还没有人把 TA 设为上级')).toBeNull()
   })
 
   test('点击上级卡 → 人物页直达通道（useContactNavigation）', () => {

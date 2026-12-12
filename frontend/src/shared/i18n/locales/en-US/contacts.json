@@ -109,6 +109,7 @@
       "gone": "This contact no longer exists",
       "goneHint": "It may have been merged into another record.",
       "backToList": "Back to list",
+      "backToPerson": "Back to {name}",
       "merged": "This contact was merged into another one",
       "openMerged": "Open the kept contact",
       "hiddenNotice": "Hidden: not shown under “People you email”; you can find it under All."
@@ -214,6 +215,9 @@
       "projects": "Shared projects",
       "evolution": "Trajectory",
       "evidence": "Evidence {ref}",
+      "evidenceSource": "Source: {subject} · {date}",
+      "evidenceSourceNoDate": "Source: {subject}",
+      "evidencePending": "Source email",
       "evidenceMissing": "That email is gone or was deleted",
       "contradiction": "Unresolved · {text}",
       "provenance": "From {n} messages · {ago}",
@@ -298,6 +302,7 @@
       "managerReplaced": "{name}’s manager changed from {prev} to {next}",
       "managerRemoved": "Removed {manager} as {name}’s manager",
       "primary": "Primary address is now {email}",
+      "primaryWas": "It was {email}",
       "former": "Marked former · history kept; no longer a default recipient",
       "unformer": "Back in use",
       "locked": "{field} saved and locked · auto-extraction won’t overwrite",
@@ -320,7 +325,7 @@
       "bulkAdopted": "Adopted {count} suggestions",
       "bulkIgnored": "Dismissed {count} suggestions",
       "bulkMergeSkipped": "{count} merge suggestions need one-by-one confirmation",
-      "bulkBlocked": "{count} stopped by a guard · see “Blocked suggestions”",
+      "bulkBlocked": "{count} didn’t pass the checks · see “Blocked suggestions”",
       "bulkRemaining": "{count} still awaiting review · press again to keep going",
       "scanQueued": "Governance scan queued · new suggestions land here when it finishes",
       "scanCoalesced": "A governance scan is already running · reusing that one, nothing queued twice",
@@ -373,7 +378,7 @@
         },
         "detailOk": "Produced {count} suggestions to review",
         "detailRunning": "Reading new mail and the directory…",
-        "detailDisabled": "The governance agent row is disabled — turn it on in Agents, then run it again",
+        "detailDisabled": "The contact governance agent is off · turn it on in Team, then run it again",
         "detailFailed": "This run did not finish; see the reason above",
         "today": "Today {time}",
         "yesterday": "Yesterday {time}",
@@ -395,7 +400,7 @@
         "skippedNote": "“Not enough evidence” is not a failure: when the traffic is below threshold, or the model judges the material too thin to conclude, it declines to write and the dossier keeps showing the not-generated state."
       },
       "tools": {
-        "footnote": "See the implementation for exact signatures; the three propose_ tools only write to the review queue, never to the record itself.",
+        "footnote": "The three tools marked “Propose” only add suggestions to the review queue; they never change the record itself.",
         "governanceOff": "The light-write tools are available in the main chat only — the daily governance scan gets no write tool at all."
       },
       "perm": {
@@ -413,8 +418,8 @@
         "contact_set_kind": "Reclassify person / robot / list — direct write, reversible",
         "contact_mark_former_email": "Mark one address as former; no data deleted",
         "contact_refresh_profile": "Trigger one profile generation",
-        "contact_update_fields": "Edit identity fields directly (name / org / title / phone / notes…); saving also locks the field, always asks",
-        "contact_set_manager": "Set or clear the manager directly; the server guards against cycles, always asks"
+        "contact_update_fields": "Edit identity fields directly (name / org / title / phone / notes…); saving locks the field; needs approval every time",
+        "contact_set_manager": "Set or clear the manager directly; never creates a reporting loop; needs approval every time"
       },
       "prompt": {
         "usingDefault": "Following the default",
@@ -444,8 +449,17 @@
       "ignore": "Dismiss",
       "blocked": "Blocked",
       "blockReason": "Reason · {reason}",
+      "blockCode": {
+        "fieldLocked": "This field is locked; automatic cleanup won't overwrite what you entered",
+        "managerCycle": "Setting this manager would make the reporting line loop back on itself",
+        "managerSelf": "A person can't be their own manager",
+        "primaryFormer": "This is the primary address and can't be marked as former",
+        "contactGone": "A contact involved no longer exists or was merged",
+        "emailGone": "This address no longer belongs to this contact",
+        "other": "Something went wrong while applying it; no fields were changed"
+      },
       "openPerson": "Open {name}",
-      "evidenceTitle": "Email evidence · {messageId}"
+      "evidenceTitle": "Quoted from the source email"
     }
   }
 }

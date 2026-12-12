@@ -25,6 +25,10 @@ interface Options {
   /** 行 id → 它对应的关注信号；不是信号行返回 null。 */
   signalOf(rowId: string): TodaySignalTarget | null
   onSignalAction(target: TodaySignalTarget, action: AttentionAction): void
+  /** 行 id 是不是待回邮件行。 */
+  isReplyRow(rowId: string): boolean
+  /** 待回邮件行（整条线程）标为无需回复。 */
+  onReplyDismiss(rowId: string): void
 }
 
 function rowsIn(root: HTMLElement): HTMLElement[] {
@@ -104,18 +108,27 @@ export function useTodayShortcuts(options: Options): void {
   const onDown = useCallback((evt: KeyboardEvent) => move(evt, 1), [move])
   const onUp = useCallback((evt: KeyboardEvent) => move(evt, -1), [move])
 
-  /** 拿着焦点的是信号行才处理；否则按键留给别人。 */
+  /** 拿着焦点的是信号行或待回邮件行才处理；否则按键留给别人。 */
   const act = useCallback((evt: KeyboardEvent, action: AttentionAction): boolean => {
-    const { rootRef, signalOf, onSignalAction } = latest.current
+    const { rootRef, signalOf, onSignalAction, isReplyRow, onReplyDismiss } = latest.current
     const root = rootRef.current
     // 按住不放会连发：处理完焦点就到了下一行，E 会一路处理下去。
     if (root === null || evt.repeat || isInsideOverlay(evt.target)) return false
     const rowId = focusedRow(root)?.getAttribute(TODAY_ROW_ATTR)
-    const target = rowId ? signalOf(rowId) : null
-    if (target === null) return false
-    evt.preventDefault()
-    onSignalAction(target, action)
-    return true
+    if (!rowId) return false
+    const target = signalOf(rowId)
+    if (target !== null) {
+      evt.preventDefault()
+      onSignalAction(target, action)
+      return true
+    }
+    // 待回邮件行只有「处理完」一个动作：E =「无需回复」（全应用动作表），Z / D 不作用于它。
+    if (action === 'resolved' && isReplyRow(rowId)) {
+      evt.preventDefault()
+      onReplyDismiss(rowId)
+      return true
+    }
+    return false
   }, [])
   const onResolve = useCallback((evt: KeyboardEvent) => act(evt, 'resolved'), [act])
   const onSnooze = useCallback((evt: KeyboardEvent) => act(evt, 'snoozed'), [act])

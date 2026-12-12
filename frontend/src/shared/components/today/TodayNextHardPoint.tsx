@@ -28,14 +28,14 @@ export function TodayNextHardPoint({
   pendingDecisions: number
   onOpen(): void
 }): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   if (entry === null) return null
   const startMs = eventStartMs(entry.startIso, entry.allDay)
   if (!Number.isFinite(startMs)) return null
 
   const time = entry.allDay
     ? t('today.meet.allDay')
-    : new Date(startMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : new Date(startMs).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })
   const remaining = remainingLabel(t, startMs - nowMs)
 
   return (

@@ -84,7 +84,7 @@ export interface TodaySectionsData {
 }
 
 export function useTodaySections(): TodaySectionsData {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   const base = useTodayData()
   const nowMs = base.nowMs
@@ -126,10 +126,10 @@ export function useTodaySections(): TodaySectionsData {
     () => ({
       t,
       formatTime: (ms: number) =>
-        new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        new Date(ms).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
       formatAge: (ms: number) => ageLabel(t, ms)
     }),
-    [t]
+    [t, i18n.language]
   )
 
   const data = today.data ?? EMPTY_TODAY

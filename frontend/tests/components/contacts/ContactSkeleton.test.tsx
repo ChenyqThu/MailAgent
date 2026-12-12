@@ -17,6 +17,7 @@ import {
   ContactDetailSkeleton,
   ContactListSkeleton
 } from '@shared/components/contacts/ContactSkeleton'
+import { DOSSIER_STATS_CLASS } from '@shared/components/contacts/dossierHead'
 
 afterEach(cleanup)
 
@@ -88,4 +89,15 @@ describe('ContactDetailSkeleton', () => {
     expect(shimmering.length).toBeGreaterThan(0)
     expect(shimmering.every((node) => node.classList.contains('contact-skel'))).toBe(true)
   })
+})
+
+// 档案头统计行：骨架和真实档案用同一套行高（text-aux 20px），加载完不往下跳。
+test('详情骨架的统计行用档案头共用的统计行样式', () => {
+  const { container } = render(<ContactDetailSkeleton />)
+  const tokens = DOSSIER_STATS_CLASS.split(' ')
+  const line = Array.from(container.querySelectorAll<HTMLElement>('div')).find((el) =>
+    tokens.every((token) => el.classList.contains(token))
+  )
+  expect(line).toBeTruthy()
+  expect(line!.classList.contains('text-meta')).toBe(false)
 })

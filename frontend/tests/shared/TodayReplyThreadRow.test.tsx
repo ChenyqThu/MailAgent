@@ -63,7 +63,7 @@ test('默认折叠；展开打开具体邮件；整组只提交当前 IDs，toas
     expect.objectContaining({ link: { kind: 'mail', internalId: 1 } })
   )
   fireEvent.click(screen.getByRole('button', { name: '待回邮件操作' }))
-  fireEvent.click(await screen.findByRole('menuitem', { name: '这 2 封无需回复' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^这 2 封无需回复/ }))
   await waitFor(() => expect(dismiss).toHaveBeenCalledWith([1, 2]))
   await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
   useToastStore.getState().items[0].action?.onClick()

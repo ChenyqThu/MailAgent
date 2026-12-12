@@ -228,9 +228,9 @@ describe('ContactSuggestionCard · blocked 态', () => {
       })
     )
     expect(screen.getByText('已拦下')).toBeTruthy()
-    expect(
-      screen.getByText('原因 · E_FIELD_LOCKED: identity field is locked: department')
-    ).toBeTruthy()
+    // 原因说人话，不露后端错误码。
+    expect(screen.getByText('原因 · 这个字段已锁定，自动整理不会覆盖你填的值')).toBeTruthy()
+    expect(screen.queryByText(/E_FIELD_LOCKED/)).toBeNull()
     // 后端只允许 pending 被 adopt/ignore —— 画出按钮就是一个必然 400 的假入口。
     expect(screen.queryByText('采纳')).toBeNull()
     expect(screen.queryByText('忽略')).toBeNull()
@@ -244,6 +244,25 @@ describe('ContactSuggestionCard · blocked 态', () => {
     expect(screen.getByText('忽略')).toBeTruthy()
     expect(screen.queryByText('已拦下')).toBeNull()
   })
+})
+
+test('blocked：认不出的错误码也不原样露出', () => {
+  renderCard(
+    suggestion('identity', {
+      contact_ids: [3],
+      payload: { field: 'department', value: 'Legal' },
+      status: 'blocked',
+      block_reason: 'E_SOMETHING_NEW: whatever'
+    })
+  )
+  expect(screen.getByText('原因 · 写入时出了问题，没有改动任何字段')).toBeTruthy()
+  expect(screen.queryByText(/E_SOMETHING_NEW/)).toBeNull()
+})
+
+test('证据引文的悬停提示不露 Message-ID', () => {
+  renderCard(suggestion('former_email', { payload: { email: 'old@corp.test' } }))
+  const quote = screen.getByText('往后请发到新地址').parentElement!
+  expect(quote.getAttribute('title')).toBe('摘自来源邮件')
 })
 
 describe('ContactSuggestionCard · 模型产物纯文本渲染', () => {

@@ -58,6 +58,23 @@ export interface ContactSuggestionCardProps {
   onOpenPerson(contactId: number): void
 }
 
+/** 拦下原因的错误码（`E_FIELD_LOCKED: …` 冒号前那段）换成一句人话；认不出的码也不原样露出。 */
+const BLOCK_CODE_KEY: Record<string, string> = {
+  E_FIELD_LOCKED: 'contacts.suggestion.blockCode.fieldLocked',
+  E_MANAGER_CYCLE: 'contacts.suggestion.blockCode.managerCycle',
+  E_MANAGER_SELF: 'contacts.suggestion.blockCode.managerSelf',
+  E_PRIMARY_EMAIL_CANNOT_BE_FORMER: 'contacts.suggestion.blockCode.primaryFormer',
+  E_CONTACT_NOT_FOUND: 'contacts.suggestion.blockCode.contactGone',
+  E_NOT_FOUND: 'contacts.suggestion.blockCode.contactGone',
+  E_CONTACT_MERGED: 'contacts.suggestion.blockCode.contactGone',
+  E_CONTACT_EMAIL_NOT_FOUND: 'contacts.suggestion.blockCode.emailGone'
+}
+
+function blockReasonKey(reason: string): string {
+  const code = reason.split(':', 1)[0]!.trim()
+  return BLOCK_CODE_KEY[code] ?? 'contacts.suggestion.blockCode.other'
+}
+
 export function ContactSuggestionCard({
   suggestion,
   personOf,
@@ -190,7 +207,9 @@ export function ContactSuggestionCard({
 
       {blocked && suggestion.block_reason ? (
         <div className="mt-[5px] text-meta leading-[1.6] text-fail">
-          {t('contacts.suggestion.blockReason', { reason: suggestion.block_reason })}
+          {t('contacts.suggestion.blockReason', {
+            reason: t(blockReasonKey(suggestion.block_reason))
+          })}
         </div>
       ) : null}
 
@@ -199,7 +218,7 @@ export function ContactSuggestionCard({
           {suggestion.evidence.map((item, index) => (
             <span
               key={`${item.message_id}-${index}`}
-              title={t('contacts.suggestion.evidenceTitle', { messageId: item.message_id })}
+              title={t('contacts.suggestion.evidenceTitle')}
               className="inline-flex items-start gap-1 text-micro italic leading-[1.5] text-ink-fg-3"
             >
               <Quote size={10} aria-hidden className="mt-[3px] shrink-0" />

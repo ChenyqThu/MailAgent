@@ -27,6 +27,16 @@ interface ContactNavigationState {
   queueNonce: number
   openQueue(): void
   clearQueue(): void
+  /**
+   * 从上级 / 下级 / 同事卡跳到另一个人的路径，最近一次在最后。只记 id，只在通讯录页内有效：
+   * 用户在列表里自己换人、或离开通讯录时清空。
+   */
+  trail: ReadonlyArray<{ from: number; to: number }>
+  /** 从关系卡打开另一个人，并记下来处。 */
+  openRelated(from: number, to: number): void
+  /** 回到上一跳的来处。 */
+  back(): void
+  resetTrail(): void
 }
 
 export const useContactNavigation = create<ContactNavigationState>((set) => ({
@@ -36,5 +46,16 @@ export const useContactNavigation = create<ContactNavigationState>((set) => ({
   queueRequested: false,
   queueNonce: 0,
   openQueue: () => set((state) => ({ queueRequested: true, queueNonce: state.queueNonce + 1 })),
-  clearQueue: () => set({ queueRequested: false })
+  clearQueue: () => set({ queueRequested: false }),
+  trail: [],
+  openRelated: (from, to) =>
+    set((state) => ({ trail: [...state.trail, { from, to }], targetContactId: to })),
+  back: () =>
+    set((state) => {
+      const last = state.trail.at(-1)
+      return last === undefined
+        ? {}
+        : { trail: state.trail.slice(0, -1), targetContactId: last.from }
+    }),
+  resetTrail: () => set({ trail: [] })
 }))

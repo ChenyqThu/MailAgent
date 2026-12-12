@@ -20,13 +20,15 @@
 
 import { useMemo } from 'react'
 import { useTodayClock } from './useTodayClock'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useReportConfig } from '@shared/components/agents/hooks'
 import {
+  matterLiveListOptions,
   useGlobalAttention,
   useLiveItemDispatches,
+  useMattersApi,
   useMattersEnabled,
   usePendingMatterUpdates
 } from '@shared/components/matters/hooks'
@@ -40,11 +42,11 @@ import { buildTodayItems, groupTodayItems, type TodayGroup } from './todayGroups
  *  与 20 条封顶，所以再多拉也不会显示更多。 */
 const TODAY_RUN_LIMIT = 100
 
-/** ISO → 「M/D HH:MM」。认不出的 ISO 返空串（调用方按缺席处理，不渲染 Invalid Date）。 */
-function formatFiredAt(iso: string): string {
+/** ISO → 「M/D HH:MM」（按应用语言）。认不出的 ISO 返空串（调用方按缺席处理，不渲染 Invalid Date）。 */
+function formatFiredAt(iso: string, locale: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(locale, {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
@@ -69,7 +71,8 @@ export interface TodayData {
 }
 
 export function useTodayData(): TodayData {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language
   const api = useMailApi()
   const queryClient = useQueryClient()
   const mattersEnabled = useMattersEnabled()
@@ -89,6 +92,20 @@ export function useTodayData(): TodayData {
   // agent 显示名：run 投影里只有 agentId（`agentTitle` 是单条端点才有的）。这是既有共享
   // 缓存（Agents 区已在用），不是第四条新查询。
   const { agents } = useReportConfig()
+  // 提案行要写明属于哪件事项：标题取自事项工作台的主列表缓存（启动时已预热，同一份数据）。
+  const matterList = useInfiniteQuery({
+    ...matterLiveListOptions(useMattersApi()),
+    enabled: mattersEnabled
+  })
+  const matterTitles = useMemo(
+    () =>
+      new Map(
+        (matterList.data?.pages ?? []).flatMap((page) =>
+          page.items.map((matter) => [matter.public_id, matter.title] as const)
+        )
+      ),
+    [matterList.data]
+  )
 
   const agentTitles = useMemo(
     () => new Map(agents.map((agent) => [agent.id, agent.title])),
@@ -111,11 +128,26 @@ export function useTodayData(): TodayData {
             signals: signals.data?.items ?? [],
             dispatches: dispatches.data?.items ?? []
           },
-          { t, agentTitles, formatDateTime: formatFiredAt }
+          {
+            t,
+            agentTitles,
+            matterTitles,
+            formatDateTime: (iso) => formatFiredAt(iso, locale)
+          }
         ),
         nowMs
       ),
-    [runs.data, proposals.data, signals.data, dispatches.data, agentTitles, nowMs, t]
+    [
+      runs.data,
+      proposals.data,
+      signals.data,
+      dispatches.data,
+      agentTitles,
+      matterTitles,
+      nowMs,
+      t,
+      locale
+    ]
   )
 
   return {

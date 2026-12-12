@@ -109,6 +109,7 @@
       "gone": "这位联系人已不存在",
       "goneHint": "可能已被合并到另一条记录。",
       "backToList": "回到列表",
+      "backToPerson": "返回{name}",
       "merged": "这条记录已并入另一位联系人",
       "openMerged": "打开保留的记录",
       "hiddenNotice": "已隐藏：不在「来往」里显示，到「全部」视图可以找到。"
@@ -214,6 +215,9 @@
       "projects": "共同项目",
       "evolution": "人物轨迹",
       "evidence": "证据 {ref}",
+      "evidenceSource": "来源：{subject} · {date}",
+      "evidenceSourceNoDate": "来源：{subject}",
+      "evidencePending": "来源邮件",
       "evidenceMissing": "邮件不存在或已删除",
       "contradiction": "待澄清 · {text}",
       "provenance": "基于 {n} 封邮件 · {ago}",
@@ -298,6 +302,7 @@
       "managerReplaced": "「{name}」的上级已从「{prev}」改为「{next}」",
       "managerRemoved": "已解除「{name}」与上级「{manager}」的关系",
       "primary": "主邮箱已改为 {email}",
+      "primaryWas": "原来的主邮箱是 {email}",
       "former": "已标为曾用 · 历史往来保留，不再作为默认收件地址",
       "unformer": "已恢复在用",
       "locked": "{field} 已保存并锁定 · 自动提取不再覆盖",
@@ -320,7 +325,7 @@
       "bulkAdopted": "已采纳 {count} 条建议",
       "bulkIgnored": "已忽略 {count} 条建议",
       "bulkMergeSkipped": "{count} 条合并建议需逐条人工确认",
-      "bulkBlocked": "{count} 条被守卫拦下，留在「被拦下的建议」里",
+      "bulkBlocked": "{count} 条没有通过检查，留在「被拦下的建议」里",
       "bulkRemaining": "还剩 {count} 条待审 · 再点一次接着清",
       "scanQueued": "治理扫描已排入队列 · 跑完后新建议会出现在这里",
       "scanCoalesced": "已有一轮治理扫描在跑 · 复用那一轮，没有重复排队",
@@ -373,7 +378,7 @@
         },
         "detailOk": "产出 {count} 条待审建议",
         "detailRunning": "正在读增量邮件与通讯录…",
-        "detailDisabled": "治理 Agent 行当前是停用状态 —— 到 Agents 页打开后再跑",
+        "detailDisabled": "通讯录治理 Agent 已停用 · 到「团队」页启用后再运行",
         "detailFailed": "这一轮没有跑完，原因见上",
         "today": "今天 {time}",
         "yesterday": "昨天 {time}",
@@ -395,7 +400,7 @@
         "skippedNote": "「证据不足」不是失败：往来邮件没到阈值、或模型判定材料不足以下结论时会主动拒写，档案页照常显示未生成态。"
       },
       "tools": {
-        "footnote": "参数见实现侧工具签名；propose_ 开头的三件只写入待审队列，不动正式字段。",
+        "footnote": "标「建议」的三个工具只把建议放进待审队列，不改正式档案。",
         "governanceOff": "标「写（轻）」的那一组只在主对话里可用，每天那轮治理扫描一件写工具都拿不到。"
       },
       "perm": {
@@ -413,8 +418,8 @@
         "contact_set_kind": "改判 person / robot / list，可直写，可撤销",
         "contact_mark_former_email": "把一个地址标为曾用，不删数据",
         "contact_refresh_profile": "触发一次画像生成",
-        "contact_update_fields": "直接改身份字段（姓名 / 组织 / 职位 / 电话 / 手记…），保存即落锁，恒弹卡",
-        "contact_set_manager": "直接设置或解除上级，服务端管环检测，恒弹卡"
+        "contact_update_fields": "直接改身份字段（姓名 / 组织 / 职位 / 电话 / 手记…），保存后锁定该字段，每次都需批准",
+        "contact_set_manager": "直接设置或解除上级，不会形成循环汇报，每次都需批准"
       },
       "prompt": {
         "usingDefault": "跟随默认",
@@ -444,8 +449,17 @@
       "ignore": "忽略",
       "blocked": "已拦下",
       "blockReason": "原因 · {reason}",
+      "blockCode": {
+        "fieldLocked": "这个字段已锁定，自动整理不会覆盖你填的值",
+        "managerCycle": "这样设上级会让汇报关系绕成一个圈",
+        "managerSelf": "不能把一个人设为自己的上级",
+        "primaryFormer": "这是主邮箱，不能标为曾用",
+        "contactGone": "相关的联系人已不存在或已被合并",
+        "emailGone": "这个邮箱已不属于这位联系人",
+        "other": "写入时出了问题，没有改动任何字段"
+      },
       "openPerson": "打开 {name}",
-      "evidenceTitle": "邮件证据 · {messageId}"
+      "evidenceTitle": "摘自来源邮件"
     }
   }
 }

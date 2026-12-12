@@ -26,8 +26,8 @@ import { localDayWindow } from './useTodaySections'
 /** 30s 一跳：「现在」那条线最多落后一个半分钟档的一半，人眼看不出来，也不至于每秒重排。 */
 const NOW_TICK_MS = 30_000
 
-function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+function clock(ms: number, locale: string): string {
+  return new Date(ms).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }
 
 export function TodayTimeline({
@@ -35,7 +35,7 @@ export function TodayTimeline({
 }: {
   sections: readonly TodaySectionView[]
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // 🔴 这里**不复用** `useTodaySections().nowMs`：那一份是 react-query 的落地时刻，只在
   // refetch 时前进。「现在」那条线要自己走时，不然它会停在上次拉数据的位置。
   const nowMs = useNowTick(NOW_TICK_MS)
@@ -47,7 +47,7 @@ export function TodayTimeline({
   const nowLine = (
     <div className="-ml-[18px] my-2 flex items-center gap-2" data-testid="today-timeline-now">
       <span className="font-mono text-micro text-coral">
-        {t('today.timeline.now', { time: clock(nowMs) })}
+        {t('today.timeline.now', { time: clock(nowMs, i18n.language) })}
       </span>
       <span aria-hidden className="h-px flex-1 bg-coral/45" />
     </div>
@@ -84,7 +84,7 @@ export function TodayTimeline({
                   )}
                 />
                 <span className="w-[42px] shrink-0 pt-px font-mono text-meta text-ink-fg-3">
-                  {clock(row.atMs)}
+                  {clock(row.atMs, i18n.language)}
                 </span>
                 <span className="min-w-0 text-[13px] leading-[18px] text-ink-fg-1">
                   <span className="block font-medium text-ink-fg">{row.title}</span>

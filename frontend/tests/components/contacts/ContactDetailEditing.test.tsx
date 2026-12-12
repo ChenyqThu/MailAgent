@@ -10,6 +10,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 const api = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
+  setPrimaryEmail: vi.fn(),
+  setEmailFormer: vi.fn(),
+  setLock: vi.fn(),
   listMails: vi.fn(),
   listMatters: vi.fn()
 }))
@@ -430,4 +433,155 @@ describe('动作键 c / h / m', () => {
     fireEvent.keyDown(document.body, { key: 'h' })
     expect(actions.onToggleHidden).not.toHaveBeenCalled()
   })
+})
+
+// 设主邮箱、标曾用、锁定：点下去界面就变，不等服务端；主邮箱和曾用可以撤销。
+describe('邮箱与锁定（乐观写入）', () => {
+  const twoEmails = (): ContactDetailDto =>
+    detailOf({
+      emails: [
+        {
+          address: 'zhang@example.com',
+          is_primary: true,
+          former_at: null,
+          mail_count: 12,
+          first_seen_at: null,
+          last_seen_at: null
+        },
+        {
+          address: 'zw@old.com',
+          is_primary: false,
+          former_at: null,
+          mail_count: 4,
+          first_seen_at: null,
+          last_seen_at: null
+        }
+      ]
+    })
+  /** 身份信息区的那张邮箱卡（档案头副行也可能显示主邮箱）。 */
+  const cardOf = (address: string): HTMLElement =>
+    screen.getAllByText(address).find((el) => el.className.includes('font-mono'))!.parentElement!
+  const openMenu = (address: string): void => {
+    fireEvent.click(within(cardOf(address)).getByRole('button', { name: '更多操作' }))
+  }
+
+  test('设为主邮箱：请求没返回就换过来；成功后可撤销，提示写出原来的主邮箱', async () => {
+    server[7] = twoEmails()
+    let finish!: () => void
+    api.setPrimaryEmail.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ primary_email: 'zw@old.com' })))
+    )
+    api.setPrimaryEmail.mockResolvedValue({ primary_email: 'zhang@example.com' })
+    mount()
+    await notesBox()
+    openMenu('zw@old.com')
+    fireEvent.click(screen.getByRole('menuitem', { name: '设为主邮箱' }))
+    await waitFor(() => expect(api.setPrimaryEmail).toHaveBeenCalledWith(7, 'zw@old.com'))
+    await waitFor(() => expect(within(cardOf('zw@old.com')).queryByText('主邮箱')).toBeTruthy())
+    expect(within(cardOf('zhang@example.com')).queryByText('主邮箱')).toBeNull()
+
+    await act(async () => finish())
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    const toast = useToastStore.getState().items[0]!
+    expect(toast.action?.kind).toBe('undo')
+    expect(toast.detail).toContain('zhang@example.com')
+    toast.action!.onClick()
+    await waitFor(() => expect(api.setPrimaryEmail).toHaveBeenLastCalledWith(7, 'zhang@example.com'))
+  })
+
+  test('设为主邮箱失败：退回原来的主邮箱并提示', async () => {
+    server[7] = twoEmails()
+    api.setPrimaryEmail.mockRejectedValue(apiError('E_NETWORK'))
+    mount()
+    await notesBox()
+    openMenu('zw@old.com')
+    fireEvent.click(screen.getByRole('menuitem', { name: '设为主邮箱' }))
+    await waitFor(() => expect(useToastStore.getState().items[0]?.variant).toBe('error'))
+    expect(within(cardOf('zhang@example.com')).queryByText('主邮箱')).toBeTruthy()
+  })
+
+  test('标为曾用：立刻显示「曾用」；撤销时取消曾用标记', async () => {
+    server[7] = twoEmails()
+    api.setEmailFormer.mockImplementationOnce(() => new Promise(() => {}))
+    mount()
+    await notesBox()
+    openMenu('zw@old.com')
+    fireEvent.click(screen.getByRole('menuitem', { name: '标为曾用' }))
+    await waitFor(() => expect(within(cardOf('zw@old.com')).queryByText('曾用')).toBeTruthy())
+    await waitFor(() => expect(api.setEmailFormer).toHaveBeenCalledWith(7, 'zw@old.com', true))
+  })
+
+  test('标为曾用成功后撤销 = 反向调同一个接口', async () => {
+    server[7] = twoEmails()
+    api.setEmailFormer.mockResolvedValue({ email: 'zw@old.com', former: true })
+    mount()
+    await notesBox()
+    openMenu('zw@old.com')
+    fireEvent.click(screen.getByRole('menuitem', { name: '标为曾用' }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    useToastStore.getState().items[0]!.action!.onClick()
+    await waitFor(() =>
+      expect(api.setEmailFormer).toHaveBeenLastCalledWith(7, 'zw@old.com', false)
+    )
+  })
+
+  test('锁定字段：请求没返回就显示已锁定', async () => {
+    api.setLock.mockImplementation(() => new Promise(() => {}))
+    mount()
+    await notesBox()
+    const row = screen.getByText('组织').closest('div')!
+    fireEvent.click(within(row).getByRole('button', { name: /未锁定/ }))
+    await waitFor(() => expect(api.setLock).toHaveBeenCalledWith(7, 'organization', true))
+    await waitFor(() => expect(within(row).getByRole('button', { name: /已锁定/ })).toBeTruthy())
+  })
+})
+
+describe('返回上一个人', () => {
+  beforeEach(() => {
+    const w = window as unknown as { electron?: unknown }
+    w.electron = { process: { platform: 'darwin' } }
+    useContactNavigation.setState({ trail: [] })
+  })
+  afterEach(() => {
+    delete (window as unknown as { electron?: unknown }).electron
+    useContactNavigation.setState({ trail: [] })
+  })
+
+  test('从关系卡跳过来：档案头写着回到谁，点它回去', async () => {
+    useContactNavigation.setState({ trail: [{ from: 8, to: 7 }] })
+    mount()
+    const back = await screen.findByRole('button', { name: '返回李娜' })
+    fireEvent.click(back)
+    expect(useContactNavigation.getState().targetContactId).toBe(8)
+    expect(useContactNavigation.getState().trail).toEqual([])
+  })
+
+  test('⌘[ 和 ⌥← 同样回去；在输入框里不抢', async () => {
+    useContactNavigation.setState({ trail: [{ from: 8, to: 7 }] })
+    mount()
+    const box = await notesBox()
+    await screen.findByRole('button', { name: '返回李娜' })
+    fireEvent.keyDown(box, { key: 'ArrowLeft', altKey: true })
+    expect(useContactNavigation.getState().targetContactId).toBeNull()
+    fireEvent.keyDown(document.body, { key: '[', metaKey: true })
+    expect(useContactNavigation.getState().targetContactId).toBe(8)
+  })
+
+  test('不是从关系卡过来的（路径最后一站不是这个人）就不显示', async () => {
+    useContactNavigation.setState({ trail: [{ from: 8, to: 9 }] })
+    mount()
+    await notesBox()
+    expect(screen.queryByRole('button', { name: /^返回/ })).toBeNull()
+  })
+})
+
+test('档案头统计行与加载骨架共用同一套行高', async () => {
+  const { DOSSIER_STATS_CLASS } = await import('@shared/components/contacts/dossierHead')
+  mount()
+  await notesBox()
+  const tokens = DOSSIER_STATS_CLASS.split(' ')
+  const stats = Array.from(document.querySelectorAll<HTMLElement>('div')).find((el) =>
+    tokens.every((token) => el.classList.contains(token))
+  )
+  expect(stats?.textContent).toMatch(/往来/)
 })

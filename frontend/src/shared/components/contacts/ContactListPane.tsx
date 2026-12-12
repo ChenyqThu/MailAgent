@@ -120,6 +120,8 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
   const [sortMenuOpen, setSortMenuOpen] = useState(false)
   const [groupMenuOpen, setGroupMenuOpen] = useState(false)
   const [qInput, setQInput] = useState('')
+  /** 已经交给上层的搜索词；和输入框不一致时，列表里还是上一次搜索的结果。 */
+  const sentQRef = useRef('')
   const sortTriggerRef = useRef<HTMLButtonElement>(null)
   const groupTriggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -151,9 +153,50 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
   }, [])
   useKeymapShortcut('contactsSearch', focusSearch)
 
+  /** 列表里某一行（虚拟列表只渲染视口附近的行；滚动由上面的选中 effect 负责，所以等一帧）。 */
+  const focusRow = (id: number): void => {
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-contact-id="${id}"]`)?.focus()
+    })
+  }
+  // 搜索框的键盘出口：Esc 先清空、再离开；↓ / Enter 离开并选中第一条结果，接着用 j/k 换人。
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (qInput !== '') {
+        setQInput('')
+        return
+      }
+      event.currentTarget.blur()
+      if (selectedId !== null) focusRow(selectedId)
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'Enter') return
+    const typed = qInput.trim()
+    if (typed !== sentQRef.current || props.loading) {
+      // 列表还是上一次搜索的结果，选第一条会选错人：把这次的词立刻发出去，等结果出来再按。
+      event.preventDefault()
+      if (typed !== sentQRef.current) {
+        sentQRef.current = typed
+        onSearchChange(typed)
+      }
+      return
+    }
+    const first = rows.find((row) => row.type === 'contact')
+    if (first?.type !== 'contact') return
+    event.preventDefault()
+    event.currentTarget.blur()
+    props.actions.onOpen(first.item)
+    focusRow(first.item.id)
+  }
+
   // 搜索防抖 → 上行给 workspace 当查询条件（主 session 裁决项 6：搜索走服务端 LIKE，即输即搜）。
   useEffect(() => {
-    const timer = window.setTimeout(() => onSearchChange(qInput.trim()), SEARCH_DEBOUNCE_MS)
+    const timer = window.setTimeout(() => {
+      sentQRef.current = qInput.trim()
+      onSearchChange(qInput.trim())
+    }, SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
   }, [onSearchChange, qInput])
 
@@ -208,8 +251,7 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
 
   // 一份数据都没有，或者后面的页没读到、眼下一行也列不出来：都还不能说「没有」。
   const loadFailed =
-    error != null &&
-    (props.staleSince === null || (rows.length === 0 && hasMore && !filtersAllOff))
+    error != null && (props.staleSince === null || (rows.length === 0 && hasMore && !filtersAllOff))
   const empty = !props.loading && !stillLooking && props.rows.length === 0
   const searchEmpty = empty && qInput.trim() !== ''
   const bucketEmpty = empty && props.view === 'all' && props.kindFilter.size < KIND_BUCKETS.length
@@ -279,6 +321,7 @@ export function ContactListPane(props: ContactListPaneProps): React.ReactElement
               ref={searchRef}
               value={qInput}
               onChange={(event) => setQInput(event.target.value)}
+              onKeyDown={onSearchKeyDown}
               placeholder={t('contacts.search.placeholder')}
               aria-label={t('contacts.search.placeholder')}
               className="min-w-0 flex-1 bg-transparent text-body text-ink-fg outline-none placeholder:text-ink-fg-3"

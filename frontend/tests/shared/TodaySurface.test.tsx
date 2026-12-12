@@ -50,33 +50,43 @@ import type {
   MatterPendingUpdatesEntry
 } from '../../src/shared/api/types/matter'
 
-const { state, attentionMutate, dispatchMutate, cancelDispatch, refetchSignals, refetchAgenda } =
-  vi.hoisted(() => ({
-    state: {
-      runs: [] as AgentRunHistoryItem[],
-      proposals: [] as MatterPendingUpdatesEntry[],
-      signals: [] as MatterAttentionSignal[],
-      dispatches: [] as MatterItemDispatch[],
-      /** P4c 三条新源：日历当天窗口 / `GET /api/today` / 当天报告。 */
-      agenda: [] as AgendaEntry[],
-      today: { reply: [], nextHardPoint: null } as TodayData,
-      reports: [] as ReportListItem[],
-      /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
-      pending: null as { approvalId: string; toolName: string; inputPreview: string } | null,
-      /** 读失败开关：运行记录 / 报告 / 事项信号 / 日历 agenda / `GET /api/today`。 */
-      runsError: false,
-      reportsError: false,
-      signalsError: false,
-      agendaError: false,
-      todayError: false
-    },
-    refetchSignals: vi.fn(),
-    refetchAgenda: vi.fn(),
-    // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
-    attentionMutate: vi.fn(),
-    dispatchMutate: vi.fn(async (..._args: unknown[]) => undefined),
-    cancelDispatch: vi.fn(async (..._args: unknown[]) => ({}))
-  }))
+const {
+  state,
+  attentionMutate,
+  dispatchMutate,
+  cancelDispatch,
+  refetchSignals,
+  refetchAgenda,
+  replyDismiss
+} = vi.hoisted(() => ({
+  state: {
+    /** 事项列表缓存（提案行按它取所属事项的标题）。 */
+    matters: [] as Array<{ public_id: string; title: string }>,
+    runs: [] as AgentRunHistoryItem[],
+    proposals: [] as MatterPendingUpdatesEntry[],
+    signals: [] as MatterAttentionSignal[],
+    dispatches: [] as MatterItemDispatch[],
+    /** P4c 三条新源：日历当天窗口 / `GET /api/today` / 当天报告。 */
+    agenda: [] as AgendaEntry[],
+    today: { reply: [], nextHardPoint: null } as TodayData,
+    reports: [] as ReportListItem[],
+    /** `fetchPendingApproval` 的返回：null = stash miss（gateway 重启 / 已被别处消费）。 */
+    pending: null as { approvalId: string; toolName: string; inputPreview: string } | null,
+    /** 读失败开关：运行记录 / 报告 / 事项信号 / 日历 agenda / `GET /api/today`。 */
+    runsError: false,
+    reportsError: false,
+    signalsError: false,
+    agendaError: false,
+    todayError: false
+  },
+  refetchSignals: vi.fn(),
+  refetchAgenda: vi.fn(),
+  // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
+  attentionMutate: vi.fn(),
+  dispatchMutate: vi.fn(async (..._args: unknown[]) => undefined),
+  cancelDispatch: vi.fn(async (..._args: unknown[]) => ({})),
+  replyDismiss: vi.fn(async (..._args: unknown[]) => ({ operationId: 'op-r' }))
+}))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
@@ -97,7 +107,9 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       get: vi.fn(async () => {
         if (state.todayError) throw Object.assign(new Error('down'), { code: 'E_NETWORK' })
         return state.today
-      })
+      }),
+      dismiss: replyDismiss,
+      undo: vi.fn(async () => ({ operationId: 'op-r' }))
     }
   })
 }))
@@ -117,6 +129,12 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
 
 vi.mock('@shared/components/matters/hooks', () => ({
   useMattersEnabled: () => true,
+  matterLiveListOptions: () => ({
+    queryKey: ['matters', 'list'],
+    queryFn: async () => ({ items: state.matters, next_cursor: null }),
+    initialPageParam: undefined,
+    getNextPageParam: () => undefined
+  }),
   usePendingMatterUpdates: () => ({
     data: { items: state.proposals },
     isPending: false,
@@ -258,6 +276,7 @@ function dispatch(over: Partial<MatterItemDispatch> = {}): MatterItemDispatch {
 
 beforeEach(async () => {
   state.runs = []
+  state.matters = []
   state.proposals = []
   state.signals = []
   state.dispatches = []
@@ -273,6 +292,7 @@ beforeEach(async () => {
   refetchSignals.mockClear()
   refetchAgenda.mockClear()
   attentionMutate.mockClear()
+  replyDismiss.mockClear()
   dispatchMutate.mockReset()
   dispatchMutate.mockResolvedValue(undefined)
   cancelDispatch.mockReset()
@@ -400,7 +420,7 @@ describe('信号菜单', () => {
     await renderSurface()
     await waitFor(() => expect(main().getByText('供应商比价')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^忽略\s*D$/ })).toBeTruthy())
   }
   async function openReasonForm(): Promise<HTMLTextAreaElement> {
     fireEvent.click(screen.getByRole('menuitem', { name: '忽略并写原因…' }))
@@ -413,10 +433,20 @@ describe('信号菜单', () => {
     ['忽略', 'dismissed']
   ])('「%s」点一下就生效，不再确认', async (name, action) => {
     await openSignalMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name }))
+    fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}\\s*[EZD]?$`) }))
     expect(attentionMutate).toHaveBeenCalledTimes(1)
     expect(attentionMutate).toHaveBeenCalledWith({ matterId: 'm-abc', signalId: 11, action })
     expect(screen.queryByLabelText('忽略理由（可选）')).toBeNull()
+  })
+
+  test('菜单项标出单键：处理 E、稍后 Z、忽略 D', async () => {
+    await openSignalMenu()
+    const items = screen.getAllByRole('menuitem')
+    const shortcutOf = (name: string): string | null | undefined =>
+      items.find((el) => el.textContent?.startsWith(name))?.querySelector('kbd')?.textContent
+    expect(shortcutOf('标为已处理')).toBe('E')
+    expect(shortcutOf('稍后提醒')).toBe('Z')
+    expect(shortcutOf('忽略')).toBe('D')
   })
 
   test('「忽略并写原因…」先展开理由框，确认时带上理由', async () => {
@@ -453,7 +483,7 @@ describe('信号菜单', () => {
     const box = await openReasonForm()
     fireEvent.change(box, { target: { value: '先草稿' } })
     back(box)
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^忽略\s*D$/ })).toBeTruthy())
     expect((await openReasonForm()).value).toBe('')
     expect(attentionMutate).not.toHaveBeenCalled()
   })
@@ -856,15 +886,63 @@ describe('P4c 五节', () => {
     expect(screen.queryAllByTestId('today-timeline-row')).toHaveLength(0)
   })
 
-  test('会议行的 why 说的是几点开始（不是空话）', async () => {
+  test('会议行的 why 说的是几点开始（不是空话），时刻按应用语言格式化', async () => {
     state.agenda = [agendaEntry()]
+    state.today = { reply: [], nextHardPoint: agendaEntry() }
     await renderSurface()
     await waitFor(() => expect(screen.getByTestId('today-section-item')).toBeTruthy())
-    const time = new Date(Date.parse(state.agenda[0].startIso)).toLocaleTimeString(undefined, {
+    // 测试进程的系统语言是英文（02:30 PM）；应用是中文时要显示 14:30。
+    const time = new Date(Date.parse(state.agenda[0].startIso)).toLocaleTimeString('zh-CN', {
       hour: '2-digit',
       minute: '2-digit'
     })
     expect(main().getByText(i18n.t('today.why.meetUpcoming', { time }))).toBeTruthy()
+    expect(screen.getByTestId('today-next-hard-point').textContent).toContain(time)
+    expect(screen.getByTestId('today-timeline-now').textContent).not.toMatch(/AM|PM/)
+  })
+
+  test('提案行写明属于哪件事项', async () => {
+    state.matters = [{ public_id: 'm-abc', title: '供应商比价' }]
+    state.proposals = [
+      {
+        matter_public_id: 'm-abc',
+        updates: [
+          {
+            id: 77,
+            review_status: 'pending',
+            summary: '更新截止日期并补充负责人',
+            created_at: Date.now() - 60_000,
+            change_count: 2,
+            is_stale: false,
+            agent_run_id: 9,
+            confidence: null,
+            anchored_matter_version: 4,
+            created_by_kind: 'agent',
+            matter_id: 12,
+            from_event_id: null,
+            to_event_id: null,
+            original_proposal: {},
+            reviewed_result: null,
+            changes: [],
+            accepted_change_ids: null,
+            citations: [],
+            stale_at: null,
+            stale_reason: null
+          }
+        ]
+      }
+    ]
+    await renderSurface()
+    await waitFor(() => expect(main().getByText('更新截止日期并补充负责人')).toBeTruthy())
+    const row = main().getByText('更新截止日期并补充负责人').closest('[data-testid="today-item"]')
+    await waitFor(() => expect(row?.textContent).toContain('供应商比价'))
+  })
+
+  test('中文副标题：一条都没有时不说「0 条」', async () => {
+    await renderSurface()
+    await waitFor(() => expect(screen.getByText(i18n.t('today.empty.title'))).toBeTruthy())
+    expect(screen.queryByText(/^0 条/)).toBeNull()
+    expect(screen.getByText('没有等你看的')).toBeTruthy()
   })
 })
 
@@ -1120,6 +1198,33 @@ describe('键盘', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  test('焦点在待回邮件行：e 标为无需回复（整条线程），焦点接到下一行', async () => {
+    state.today = {
+      reply: [
+        reply({ id: 'mail:1', link: { kind: 'mail', internalId: 1 } }),
+        reply({ id: 'mail:2', link: { kind: 'mail', internalId: 2 } })
+      ],
+      nextHardPoint: null
+    }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
+    rowButton('mail:1').focus()
+    key(rowButton('mail:1'), { key: 'e' })
+    await waitFor(() => expect(replyDismiss).toHaveBeenCalledWith([1]))
+    await waitFor(() => expect(document.activeElement).toBe(rowButton('mail:2')))
+    key(rowButton('mail:2'), { key: 'e', repeat: true })
+    expect(replyDismiss).toHaveBeenCalledTimes(1)
+  })
+
+  test('待回邮件的「无需回复」菜单项标出 E', async () => {
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderSurface()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
+    fireEvent.click(screen.getByRole('button', { name: '待回邮件操作' }))
+    const item = await screen.findByRole('menuitem', { name: /无需回复/ })
+    expect(item.querySelector('kbd')?.textContent).toBe('E')
+  })
+
   test('焦点不在信号行（或在别的行型上）时 e / z / d 什么都不做', async () => {
     state.signals = [signal({ id: 11 })]
     state.today = { reply: [reply()], nextHardPoint: null }
@@ -1131,6 +1236,8 @@ describe('键盘', () => {
     key(mailRow, { key: 'z' })
     key(mailRow, { key: 'd' })
     expect(attentionMutate).not.toHaveBeenCalled()
+    // 待回邮件行只认 E（无需回复），Z / D 不作用于它。
+    expect(replyDismiss).not.toHaveBeenCalled()
   })
 
   test('回答框：⌘↩ 提交，Esc 返回', async () => {

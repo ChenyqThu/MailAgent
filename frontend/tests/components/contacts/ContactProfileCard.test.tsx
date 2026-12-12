@@ -327,10 +327,14 @@ describe('ContactProfileCard · 证据 hover tooltip', () => {
     }
   })
 
-  test('hover 后对该 id 开查，tooltip 显示「证据 N」+ 邮件主题', async () => {
+  test('hover 后对该 id 开查，tooltip 显示来源邮件的主题和日期，不显示内部 id', async () => {
     mockEvidenceMeta.mockImplementation((_internalId, enabled) =>
       enabled
-        ? { data: { subject: '灰度方案排期确认' }, isSuccess: true, isError: false }
+        ? {
+            data: { subject: '灰度方案排期确认', date_received: '2026-03-08T10:00:00' },
+            isSuccess: true,
+            isError: false
+          }
         : { data: undefined, isSuccess: false, isError: false }
     )
     renderCard(
@@ -343,11 +347,16 @@ describe('ContactProfileCard · 证据 hover tooltip', () => {
 
     // 开查的是这个 id，且 enabled 翻成了 true。
     await waitFor(() => expect(mockEvidenceMeta).toHaveBeenCalledWith(53675, true))
-    // tooltip 里两行都在：id 行（让 owner 能对上号）+ 主题行（不点进去就能确认）。
+    // 不点进去就能确认引的是哪封：主题 + 日期；内部 id 只用于跳转。
     await waitFor(() => expect(screen.getAllByRole('tooltip').length).toBeGreaterThan(0))
     const tip = screen.getAllByRole('tooltip')[0]!
-    expect(tip.textContent).toContain('证据 53675')
-    expect(tip.textContent).toContain('灰度方案排期确认')
+    const date = new Date('2026-03-08T10:00:00').toLocaleDateString('zh-CN', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric'
+    })
+    expect(tip.textContent).toContain(`来源：灰度方案排期确认 · ${date}`)
+    expect(tip.textContent).not.toContain('53675')
   })
 
   test('邮件已删（查到 null）→ 说人话，不显示空白主题行', async () => {
@@ -364,11 +373,11 @@ describe('ContactProfileCard · 证据 hover tooltip', () => {
 
     await waitFor(() => expect(screen.getAllByRole('tooltip').length).toBeGreaterThan(0))
     const tip = screen.getAllByRole('tooltip')[0]!
-    expect(tip.textContent).toContain('证据 999')
+    expect(tip.textContent).not.toContain('999')
     expect(tip.textContent).toContain('邮件不存在或已删除')
   })
 
-  test('主题还在路上 → tooltip 先只出 id 行（不先塞「加载中」再抖一下）', async () => {
+  test('主题还在路上 → tooltip 先只写「来源邮件」（不先塞「加载中」再抖一下）', async () => {
     mockEvidenceMeta.mockImplementation(() => ({
       data: undefined,
       isSuccess: false,
@@ -384,7 +393,8 @@ describe('ContactProfileCard · 证据 hover tooltip', () => {
 
     await waitFor(() => expect(screen.getAllByRole('tooltip').length).toBeGreaterThan(0))
     const tip = screen.getAllByRole('tooltip')[0]!
-    expect(tip.textContent).toContain('证据 53675')
+    expect(tip.textContent).toContain('来源邮件')
+    expect(tip.textContent).not.toContain('53675')
     expect(tip.textContent).not.toContain('邮件不存在或已删除')
   })
 

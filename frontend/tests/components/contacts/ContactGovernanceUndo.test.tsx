@@ -74,11 +74,12 @@ const target = { id: 2, display_name: '李娜', kind: 'person', is_self: false, 
 
 let people: object[]
 
+let client: QueryClient
+
 async function mount(): Promise<void> {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <ContactsWorkspace />
     </QueryClientProvider>
   )
@@ -172,6 +173,27 @@ describe('标记「我」', () => {
     expect(toast().detail).toBe('「我」只能有一个，原先那条的标记已取消')
     toast().action!.onClick()
     await waitFor(() => expect(api.setSelf).toHaveBeenLastCalledWith(9, true))
+  })
+
+  test('请求还没返回，档案和列表里就已经是「我」；失败退回', async () => {
+    let fail!: (err: Error) => void
+    api.setSelf.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+    await mount()
+    client.setQueryData(['contacts', 'detail', 2], { ...target, emails: [] })
+    captured.actions!.onToggleSelf(target)
+    const isSelf = (): unknown =>
+      (client.getQueryData(['contacts', 'detail', 2]) as { is_self: boolean }).is_self
+    const listed = (): unknown =>
+      (
+        client.getQueriesData<{ pages: Array<{ items: Array<{ id: number; is_self: boolean }> }> }>(
+          { queryKey: ['contacts', 'list', 'paged'] }
+        )[0]![1]!.pages[0]!.items.find((item) => item.id === 2) as { is_self: boolean }
+      ).is_self
+    await waitFor(() => expect(isSelf()).toBe(true))
+    expect(listed()).toBe(true)
+    fail(new Error('boom'))
+    await waitFor(() => expect(isSelf()).toBe(false))
+    await waitFor(() => expect(toast().variant).toBe('error'))
   })
 
   test('原来没有「我」：不说取消过谁，撤销就是取消标记', async () => {

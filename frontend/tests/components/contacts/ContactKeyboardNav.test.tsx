@@ -135,7 +135,12 @@ describe('useContactKeyboardNav 让路', () => {
   })
 })
 
-function pane(selectedId: number | null, count = 60): React.ReactElement {
+function pane(
+  selectedId: number | null,
+  count = 60,
+  onOpen = vi.fn(),
+  { loading = false, onSearchChange = vi.fn() } = {}
+): React.ReactElement {
   const rows: ContactListRow[] = Array.from({ length: count }, (_unused, i) => ({
     type: 'contact',
     key: `c:${i + 1}`,
@@ -146,7 +151,7 @@ function pane(selectedId: number | null, count = 60): React.ReactElement {
     <ContactListPane
       view="known"
       onViewChange={noop}
-      onSearchChange={noop}
+      onSearchChange={onSearchChange}
       sort="density"
       onSortChange={noop}
       groupBy="none"
@@ -157,7 +162,7 @@ function pane(selectedId: number | null, count = 60): React.ReactElement {
       onKindFilterToggle={noop}
       rows={rows}
       total={count}
-      loading={false}
+      loading={loading}
       error={null}
       staleSince={null}
       onRetry={noop}
@@ -167,7 +172,7 @@ function pane(selectedId: number | null, count = 60): React.ReactElement {
       progress={undefined}
       selectedId={selectedId}
       onToggleGroup={noop}
-      actions={{ onOpen: noop, onSetKind: noop, onToggleSelf: noop, onToggleHidden: noop }}
+      actions={{ onOpen, onSetKind: noop, onToggleSelf: noop, onToggleHidden: noop }}
       agentEnabled={false}
       pendingCount={0}
       onOpenAgent={noop}
@@ -214,5 +219,60 @@ describe('ContactListPane', () => {
     inDialog.focus()
     fireEvent.keyDown(inDialog, { key: '/' })
     expect(document.activeElement).toBe(inDialog)
+  })
+
+  test('搜索框里 Esc：有字先清空，再按一次离开输入框', () => {
+    render(pane(null))
+    const input = screen.getByPlaceholderText(
+      i18n.t('contacts.search.placeholder')
+    ) as HTMLInputElement
+    input.focus()
+    fireEvent.change(input, { target: { value: '张' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input.value).toBe('')
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(document.activeElement).not.toBe(input)
+  })
+
+  test.each([['ArrowDown'], ['Enter']])('搜索框里按 %s：离开输入框并选中第一条结果', (key) => {
+    const onOpen = vi.fn()
+    render(pane(null, 5, onOpen))
+    const input = screen.getByPlaceholderText(i18n.t('contacts.search.placeholder'))
+    input.focus()
+    fireEvent.keyDown(input, { key })
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+    expect(document.activeElement).not.toBe(input)
+  })
+
+  test('刚输入、结果还没出来时按 Enter：不选上一次结果里的人，先把搜索发出去', () => {
+    const onOpen = vi.fn()
+    const onSearchChange = vi.fn()
+    const { rerender } = render(pane(null, 5, onOpen, { onSearchChange }))
+    const input = screen.getByPlaceholderText(i18n.t('contacts.search.placeholder'))
+    input.focus()
+    fireEvent.change(input, { target: { value: '张' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onSearchChange).toHaveBeenCalledWith('张')
+    expect(document.activeElement).toBe(input)
+    // 新结果还在路上（列表显示的是占位的旧数据）。
+    rerender(pane(null, 5, onOpen, { onSearchChange, loading: true }))
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(onOpen).not.toHaveBeenCalled()
+    rerender(pane(null, 5, onOpen, { onSearchChange }))
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+  })
+
+  test('输入法选词时的 Enter / Esc 不离开搜索框', () => {
+    const onOpen = vi.fn()
+    render(pane(null, 5, onOpen))
+    const input = screen.getByPlaceholderText(i18n.t('contacts.search.placeholder'))
+    input.focus()
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(input)
   })
 })

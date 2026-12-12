@@ -670,6 +670,13 @@ const CATALOG = [
   binding({ id: 'contactsCompose', scope: 'contacts', spec: 'c', display: 'C', wired: true }),
   binding({ id: 'contactsHide', scope: 'contacts', spec: 'h', display: 'H', wired: true }),
   binding({ id: 'contactsMerge', scope: 'contacts', spec: 'm', display: 'M', wired: true }),
+  binding({
+    id: 'contactsBack',
+    scope: 'contacts',
+    spec: 'cmd+[ alt+left',
+    display: '⌘[',
+    wired: true
+  }),
   // ── Today ─────────────────────────────────────────────────────────────
   binding({ id: 'todaySection', scope: 'today', spec: '1 2 3 4 5', display: '1-5', wired: true }),
   binding({ id: 'todayNavDown', scope: 'today', spec: 'j down', display: 'J / ↓', wired: true }),

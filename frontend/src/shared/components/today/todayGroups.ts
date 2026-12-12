@@ -56,6 +56,8 @@ export interface TodayProposalItem extends TodayItemBase {
   source: 'proposal'
   state: 'pending'
   link: { matterPublicId: string; updateId: number }
+  /** 所属事项的标题 —— `title` 是 Agent 写的修改摘要，看不出改的是哪件事。查不到时为空串。 */
+  matterTitle: string
 }
 
 export interface TodaySignalItem extends TodayItemBase {
@@ -240,6 +242,8 @@ export interface TodayBuildContext {
   agentTitles: ReadonlyMap<string, string>
   /** ISO → 本地时间串。locale 相关，注入进来让本模块保持纯（也让测试可断言）。 */
   formatDateTime: (iso: string) => string
+  /** 事项 public_id → 标题（事项列表缓存）。缺席或查不到时提案行不写所属事项。 */
+  matterTitles?: ReadonlyMap<string, string>
 }
 
 /** run 的 triage 说明 = 触发方式（+ 触发时刻）。等我处理那一组另有服务端审批 preview，
@@ -308,7 +312,8 @@ function buildProposalItems(
         triageLogic: parts.join(' · '),
         at: update.created_at,
         severity: 'info',
-        link: { matterPublicId: entry.matter_public_id, updateId: update.id }
+        link: { matterPublicId: entry.matter_public_id, updateId: update.id },
+        matterTitle: ctx.matterTitles?.get(entry.matter_public_id) ?? ''
       })
     }
   }

@@ -12,7 +12,6 @@
 // 环的最终判据在服务端（set_manager 守卫），前端 taken 只做明显项（自己 / 已是下级）。
 
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Pencil, Plus, Send, X, type LucideIcon } from 'lucide-react'
 
@@ -23,8 +22,9 @@ import type {
 } from '@shared/api/types/contact'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { offerUndo } from '@shared/lib/deferredCommit'
-import { toastFailure } from '@shared/lib/toastFailure'
+import { qk } from '@shared/lib/queryKeys'
 import { openNewCompose } from '@shared/state/compose-new'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -51,6 +51,23 @@ function personName(person: {
   primary_email: string | null
 }): string {
   return person.display_name ?? person.primary_email?.split('@')[0] ?? '—'
+}
+
+/** 关系卡上要的那几项（列表行和档案都有），乐观写入时先拿它占位。 */
+function relPersonOf(
+  person: Omit<ContactRelPersonDto, 'primary_email'>,
+  primaryEmail: string | null
+): ContactRelPersonDto {
+  return {
+    id: person.id,
+    display_name: person.display_name,
+    formal_name: person.formal_name,
+    organization: person.organization,
+    role_title: person.role_title,
+    kind: person.kind,
+    mail_count: person.mail_count,
+    primary_email: primaryEmail
+  }
 }
 
 /** 子块标签行右侧的 ghost 小钮（原型 `Btn size="sm" kind="ghost" icon`）。 */
@@ -241,7 +258,9 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
   const { t } = useTranslation()
   const api = useContactsApi()
   const invalidate = useInvalidateContact()
-  const openContact = useContactNavigation((state) => state.open)
+  // 记下从谁跳过去的，对方档案头上才能「返回」。
+  const openRelated = useContactNavigation((state) => state.openRelated)
+  const openContact = (id: number): void => openRelated(detail.id, id)
   const [pickFor, setPickFor] = useState<'manager' | 'report' | null>(null)
 
   const manager = detail.manager
@@ -257,15 +276,37 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
   const subjectPrimaryEmail =
     detail.emails.find((email) => email.is_primary)?.address ?? detail.emails[0]?.address ?? null
 
-  // 写面统一走「改 contactId 的 manager 字段」（🔒 只存一侧）。成功失效本人、新旧上级的
-  // detail + 列表（汇报线分组 / 行菜单可用性都吃 list 的 manager 字段）。
-  const setManager = useMutation({
+  // 写面统一走「改 contactId 的 manager 字段」（🔒 只存一侧）。先改正在看的档案：改的是
+  // 这个人自己的上级就换上级卡，改的是别人就增删下级列表；失败自动退回。成功后失效本人、
+  // 新旧上级的 detail + 列表（汇报线分组 / 行菜单可用性都吃 list 的 manager 字段）。
+  const setManager = useOptimisticMutation({
     mutationFn: (input: {
-      contactId: number
-      name: string
-      manager: { id: number; name: string } | null
-    }) => api.setManager(input.contactId, input.manager?.id ?? null),
-    onSuccess: ({ previous_manager: previous }, { contactId, name, manager: next }) => {
+      /** 被改上级的那个人。 */
+      subject: ContactRelPersonDto
+      manager: ContactRelPersonDto | null
+      /** 正在看的档案。 */
+      viewerId: number
+    }) => api.setManager(input.subject.id, input.manager?.id ?? null),
+    optimistic: ({ subject, manager: next, viewerId }) => [
+      patchCache<ContactDetailDto>(
+        qk.contacts.detail(viewerId),
+        (current) =>
+          subject.id === viewerId
+            ? { ...current, manager: next, manager_src: next === null ? null : 'manual' }
+            : {
+                ...current,
+                reports: [
+                  ...current.reports.filter((report) => report.id !== subject.id),
+                  ...(next?.id === viewerId ? [subject] : [])
+                ]
+              },
+        { exact: true }
+      )
+    ],
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: ({ previous_manager: previous }, { subject, manager: next }) => {
+      const contactId = subject.id
+      const name = personName(subject)
       const touched = new Set(
         [contactId, previous?.id, next?.id].filter((id): id is number => id !== undefined)
       )
@@ -282,9 +323,9 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
             ? t('contacts.toast.managerReplaced', {
                 name,
                 prev: personName(previous),
-                next: next.name
+                next: personName(next)
               })
-            : t('contacts.toast.managerSet', { name, manager: next.name })
+            : t('contacts.toast.managerSet', { name, manager: personName(next) })
       offerUndo({
         title,
         undo: () =>
@@ -293,15 +334,9 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
             : api.setManager(contactId, null),
         onUndone: refresh
       })
-    },
-    onError: (error) => {
-      toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
     }
   })
-  const self = {
-    id: detail.id,
-    name: personName({ display_name: detail.display_name, primary_email: subjectPrimaryEmail })
-  }
+  const self = relPersonOf(detail, subjectPrimaryEmail)
 
   const composeCc = (): void => {
     if (!manager) return
@@ -343,7 +378,7 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
               big
               onOpen={() => openContact(manager.id)}
               onRemove={() =>
-                setManager.mutate({ contactId: self.id, name: self.name, manager: null })
+                setManager.mutate({ subject: self, manager: null, viewerId: detail.id })
               }
               removeLabel={t('contacts.org.unlink')}
             />
@@ -374,11 +409,7 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
                   person={report}
                   onOpen={() => openContact(report.id)}
                   onRemove={() =>
-                    setManager.mutate({
-                      contactId: report.id,
-                      name: personName(report),
-                      manager: null
-                    })
+                    setManager.mutate({ subject: report, manager: null, viewerId: detail.id })
                   }
                   removeLabel={t('contacts.org.unlink')}
                 />
@@ -424,12 +455,12 @@ export function ContactOrgSection({ detail }: { detail: ContactDetailDto }): Rea
         takenIds={pickTakenIds}
         onClose={() => setPickFor(null)}
         onPick={(row) => {
-          const picked = { id: row.id, name: personName(row) }
+          const picked = relPersonOf(row, row.primary_email)
           if (pickFor === 'manager') {
-            setManager.mutate({ contactId: self.id, name: self.name, manager: picked })
+            setManager.mutate({ subject: self, manager: picked, viewerId: detail.id })
           } else if (pickFor === 'report') {
             // 「添加下级」= 写对方的 manager 字段（无双写）。
-            setManager.mutate({ contactId: picked.id, name: picked.name, manager: self })
+            setManager.mutate({ subject: picked, manager: self, viewerId: detail.id })
           }
           setPickFor(null)
         }}

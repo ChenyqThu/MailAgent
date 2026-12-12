@@ -38,6 +38,7 @@ import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
@@ -49,6 +50,13 @@ import { TODAY_GROUP_TONE, TODAY_SOURCE_ICONS, TODAY_TONE_CLASS } from './todayV
 
 /** 相对时间的适用窗（同 NotificationPanel：过了一天就报绝对日期，「30 天前」没有信息量）。 */
 const RELATIVE_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** 信号菜单项对应的单键（useTodayShortcuts 注册的同一组键位）。 */
+const SIGNAL_ACTION_SHORTCUT = {
+  resolved: 'todayResolve',
+  snoozed: 'todaySnooze',
+  dismissed: 'todayDismiss'
+} as const
 
 export interface TodayRowHandlers {
   /** 打开事项详情（提案的评审卡 / 信号所属事项）。 */
@@ -93,7 +101,7 @@ export function TodayItemRow({
   onMenuOpenChange(id: string | null): void
   handlers: TodayRowHandlers
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const moreRef = useRef<HTMLButtonElement>(null)
   const rowRef = useRef<HTMLButtonElement>(null)
   const toneClass = TODAY_TONE_CLASS[TODAY_GROUP_TONE[groupId]]
@@ -135,7 +143,7 @@ export function TodayItemRow({
       ? ''
       : age < RELATIVE_WINDOW_MS
         ? ageLabel(t, age)
-        : new Date(item.at).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })
+        : new Date(item.at).toLocaleDateString(i18n.language, { month: 'numeric', day: 'numeric' })
 
   // 派发：`awaiting_input` 的主动作是行内展开回答框（这一行的整个存在意义就是「回答我」）；
   // 其余（进面的只剩 `failed`）跳去事项详情看这一轮为什么挂了。
@@ -217,6 +225,7 @@ export function TodayItemRow({
                 kind: 'action' as const,
                 id: action,
                 label: t(ATTENTION_ACTION_LABEL_KEY[action]),
+                shortcut: shortcutDisplay(SIGNAL_ACTION_SHORTCUT[action]),
                 onSelect: () => {
                   onMenuOpenChange(null)
                   handlers.onSignalAction(item.link.matterPublicId, item.link.signalId, action)
@@ -604,8 +613,9 @@ function RowBody({
           {time.length > 0 && <span className="font-mono text-micro text-ink-fg-3">{time}</span>}
         </span>
       </span>
-      {/* 派发行的标题是**行动项**，所以「哪件事」得另占一行（其余源的标题本身就是事项/agent）。 */}
-      {item.source === 'dispatch' && item.matterTitle.length > 0 && (
+      {/* 派发行的标题是**行动项**、提案行的标题是修改摘要，所以「哪件事」得另占一行
+          （其余源的标题本身就是事项/agent）。 */}
+      {(item.source === 'dispatch' || item.source === 'proposal') && item.matterTitle.length > 0 && (
         <span className="mt-0.5 truncate text-micro text-ink-fg-3">{item.matterTitle}</span>
       )}
       {/* triage 说明：一等字段，行上直读。 */}
