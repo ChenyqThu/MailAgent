@@ -36,14 +36,16 @@ import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
 import { describeError } from '@shared/lib/describeError'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { useLiveBox } from '@shared/hooks/liveBox'
+import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import {
   beginGroupRound,
   dropGroupBubble,
   stopGroupRound,
   useGroupBubbles,
+  useGroupReplying,
   useGroupSending,
   type GroupLocalBubble,
   type GroupLocalRound
@@ -187,6 +189,7 @@ export function GroupChatView({
   // 回来接着显示，停止仍然有效。
   const live = useGroupBubbles(sessionId)
   const sending = useGroupSending(sessionId)
+  const replying = useGroupReplying(sessionId)
   const [stopping, setStopping] = useState(false)
   const [lastSentAt, setLastSentAt] = useState<number | null>(null)
 
@@ -408,7 +411,11 @@ export function GroupChatView({
       patchBubble(round, key, { messageId })
       return true
     } catch (err) {
-      patchBubble(round, key, { status: 'failed', error: gatewayErrorText(err, t) })
+      patchBubble(round, key, {
+        status: 'failed',
+        error: gatewayErrorText(err, t),
+        detail: describeError(err, t).details
+      })
       round.end()
       return false
     }
@@ -452,9 +459,11 @@ export function GroupChatView({
       patchBubble(round, key, { status: 'done', messageId })
     } catch (err) {
       // 服务端不落这条，气泡仅本地留证；调用方继续下一个成员。
+      const aborted = round.signal.aborted
       patchBubble(round, key, {
         status: 'failed',
-        error: round.signal.aborted ? t('groupChat.stopped.owner_stop') : gatewayErrorText(err, t)
+        error: aborted ? t('groupChat.stopped.owner_stop') : gatewayErrorText(err, t),
+        detail: aborted ? undefined : describeError(err, t).details
       })
     }
   }
@@ -464,7 +473,13 @@ export function GroupChatView({
     if (bubble.agentId == null) return
     const round = beginGroupRound(sessionId, threadGroupId ?? sessionId)
     if (round == null) return
-    patchBubble(round, bubble.key, { text: '', status: 'streaming', error: undefined })
+    round.startReplies()
+    patchBubble(round, bubble.key, {
+      text: '',
+      status: 'streaming',
+      error: undefined,
+      detail: undefined
+    })
     await speak(round, bubble.key, bubble.agentId)
     await settleRound(round)
   }
@@ -486,6 +501,7 @@ export function GroupChatView({
     const mentioned = parseGroupMentions(draft.text, memberEntries)
     const targets = mentioned.length > 0 ? mentioned : memberIds
     if (!(await appendUser(round, draft))) return
+    round.startReplies()
     for (const target of targets) {
       if (round.signal.aborted) break
       const key = `spk-${Date.now()}-${target}`
@@ -574,9 +590,25 @@ export function GroupChatView({
     stopGroupRound(sessionId)
     if (labsOn) void stop()
   }
+  const onStopBox = useLiveBox(onStop)
 
   const groupTitle = session.title ?? t('groupChat.defaultTitle')
   const canStop = labsOn ? runAlive || speakingLocally : sending
+  // 输入框里也认 Esc（和单聊一样）；@ 弹层开着时它先 preventDefault，弹窗里的 Esc 也不归这里，
+  // 输入法选词时的 Esc 是取消选词。
+  const stopByKey = useCallback(
+    (e: KeyboardEvent): boolean => {
+      if (e.isComposing || isInsideOverlay(e.target)) return false
+      e.preventDefault()
+      onStopBox.get()()
+      return true
+    },
+    [onStopBox]
+  )
+  useKeymapShortcut('groupStop', stopByKey, {
+    enabled: canStop && !stopping,
+    allowInEditable: true
+  })
   useRegisterPaletteCommands(
     'groupRound',
     [
@@ -585,6 +617,7 @@ export function GroupChatView({
         label: t('groupChat.stop'),
         keywords: ['stop round group replies', '停止 本轮 回复'],
         icon: Square,
+        shortcut: 'groupStop',
         enabled: canStop && !stopping,
         run: onStop
       }
@@ -707,7 +740,7 @@ export function GroupChatView({
         members={memberEntries}
         now={nowMs}
         loading={messagesQ.isLoading}
-        error={messagesQ.isError ? errorMessage(messagesQ.error) : null}
+        error={messagesQ.isError ? messagesQ.error : null}
         onRetryLoad={() => void messagesQ.refetch()}
         empty={emptyVariant}
         retryStates={retryUiStates}
@@ -727,7 +760,9 @@ export function GroupChatView({
       <GroupComposer
         handleRef={composerRef}
         onSend={send}
-        sending={sending}
+        sending={sending && !replying}
+        replying={replying}
+        onStopRound={onStop}
         disabled={gatewayState !== 'ok' || memberEntries.length === 0}
         members={memberEntries}
         modes={modes}

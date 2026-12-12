@@ -39,11 +39,14 @@ describe('gatewayErrorText', () => {
     )
   })
 
-  test('模型服务给的原因保留；没有给原因时不拿内部说明顶替', () => {
-    expect(gatewayErrorText(fail('E_AGENT', '额度已用完'), t)).toBe('额度已用完')
+  test('模型那边的原始报错不进正文（留给「查看技术详情」）；认不出的错误不拿原文顶替', () => {
+    expect(gatewayErrorText(fail('E_AGENT', 'upstream 429: rate_limit_error'), t)).toBe(
+      'groupChat.modelError'
+    )
     expect(
       gatewayErrorText(fail('E_NO_RESULT', 'group-chat stream ended without a result'), t)
     ).toBeUndefined()
+    expect(gatewayErrorText(new Error('Cannot read properties of undefined'), t)).toBeUndefined()
   })
 })
 

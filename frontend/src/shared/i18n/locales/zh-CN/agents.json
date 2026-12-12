@@ -124,9 +124,9 @@
       "empty": "没有匹配的命令"
     },
     "newSession": "新对话",
-    "share": "分享对话",
+    "share": "复制对话（Markdown）",
     "shareCopied": "已复制 Markdown 对话内容",
-    "shareEmpty": "这段对话还没有消息可分享",
+    "shareEmpty": "这段对话还没有消息可复制",
     "shareFailed": "没能复制对话内容",
     "rename": "重命名",
     "delete": "删除对话",
@@ -373,8 +373,10 @@
     },
     "block": {
       "source": "溯源",
-      "notExecutable": "v1 暂不可执行",
-      "unknown": "未知块 · {type}",
+      "manualAction": "需要你手动处理",
+      "handOff": "交给通用 Agent",
+      "handOffPrompt": "报告里有一条建议，请帮我处理：\n{suggestion}",
+      "unknown": "这一段暂时显示不了",
       "emailCount": "{total} 封",
       "flaggedCount": "{flagged} 重点",
       "matter": {
@@ -434,12 +436,6 @@
       "timezoneLocal": "（本地时区）",
       "bodyPriorities": "带正文的优先级",
       "bodyPrioritiesHint": "勾选的优先级邮件带完整正文，其余只摘要（不含附件）",
-      "priority": {
-        "critical": "🔴 紧急",
-        "important": "🟡 重要",
-        "normal": "🟢 一般",
-        "low": "⚪ 低"
-      },
       "aggregation": "数据来源",
       "aggWeekly": "周报自动综合过去 7 天已生成的日报；缺失的天会标注。",
       "aggMonthly": "月报自动综合上一个自然月已生成的日报；缺失的天会标注。",

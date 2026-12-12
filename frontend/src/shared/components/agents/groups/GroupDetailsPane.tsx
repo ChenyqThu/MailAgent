@@ -532,12 +532,7 @@ export function GroupDetailsPane({
 
           {/* ── 用量（labs on）───────────────────────────────────────────── */}
           {labsOn && (
-            <UsageSection
-              config={config}
-              metrics={metricsQ.data}
-              turns={turnsQ.data?.turns ?? []}
-              titleOf={titleOf}
-            />
+            <UsageSection config={config} metrics={metricsQ} turns={turnsQ} titleOf={titleOf} />
           )}
 
           {/* ── 危险区 ─────────────────────────────────────────────────────── */}
@@ -804,19 +799,56 @@ function AddMemberButton({
   )
 }
 
+interface UsageQuery<T> {
+  data: T | undefined
+  isPending: boolean
+  isError: boolean
+  error: unknown
+  refetch: () => unknown
+}
+
+/** 用量区某一块没读到：说哪块没加载出来、为什么，并能重新加载。 */
+function UsageLoadFailed({
+  title,
+  error,
+  onRetry
+}: {
+  title: string
+  error: unknown
+  onRetry: () => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <div role="alert" className="flex flex-col gap-1 text-aux text-ink-fg-3">
+      <span className="text-ink-fg-1">{title}</span>
+      <span>{describeError(error, t).message}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="flex items-center gap-1 self-start text-ink-fg-1 underline-offset-2 hover:underline"
+      >
+        <RotateCcw size={12} strokeWidth={2} />
+        {t('common.reload')}
+      </button>
+    </div>
+  )
+}
+
 /** 用量：两指标 + 1h（带进度条）/ 24h 两行 + 上次停止 + 近期唤醒表。 */
 function UsageSection({
   config,
-  metrics,
-  turns,
+  metrics: metricsQ,
+  turns: turnsQ,
   titleOf
 }: {
   config: GroupConfig
-  metrics: GroupMetrics | undefined
-  turns: GroupTurnWire[]
+  metrics: UsageQuery<GroupMetrics>
+  turns: UsageQuery<{ turns: GroupTurnWire[] }>
   titleOf: (id: string) => string
 }): React.ReactElement {
   const { t } = useTranslation()
+  const metrics = metricsQ.data
+  const turns = turnsQ.data?.turns ?? []
   const unknown = t('groupChat.metrics.unknown')
   const pct = (value: number | null | undefined): string =>
     typeof value === 'number' ? `${(value * 100).toFixed(1)}%` : unknown
@@ -840,43 +872,70 @@ function UsageSection({
   return (
     <section className="flex flex-col gap-2">
       <SectionTitle>{t('groupChat.details.usage')}</SectionTitle>
-      <div className="flex flex-col gap-1 rounded-lg bg-ink-2 px-3 py-2.5 text-meta text-ink-fg-1">
-        <div className="flex items-center justify-between gap-2">
-          <span>{t('groupChat.metrics.silentRunRate')}</span>
-          <span className="font-mono">{pct(metrics?.silentRunRate)}</span>
+      {metricsQ.isError ? (
+        <div className="rounded-lg bg-ink-2 px-3 py-2.5">
+          <UsageLoadFailed
+            title={t('groupChat.details.usageLoadFailed')}
+            error={metricsQ.error}
+            onRetry={() => void metricsQ.refetch()}
+          />
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <span>{t('groupChat.metrics.turnsPerHumanMessage')}</span>
-          <span className="font-mono">{ratio(metrics?.turnsPerHumanMessage)}</span>
+      ) : metricsQ.isPending ? (
+        <div data-usage-skeleton className="overflow-hidden rounded-lg bg-ink-2">
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <span>{t('groupChat.metrics.last1h')}</span>
-          <span className="font-mono">{windowText(metrics?.last1h)}</span>
-        </div>
-        {/* 小时地板的三条进度条（cap = 配置值 ?? 出厂默认）。24h 窗口没有对应地板，只报数字。
-            cost 整窗未知（NULL ≠ 0）→ 那条不画：画一条 0% 的条等于宣称「这小时没花钱」。 */}
-        <UsageBar name="turns" used={metrics?.last1h.turns ?? 0} cap={caps.turns} />
-        <UsageBar name="tokens" used={metrics?.last1h.tokens ?? 0} cap={caps.tokens} />
-        {typeof metrics?.last1h.costUsd === 'number' && (
-          <UsageBar name="cost" used={metrics.last1h.costUsd} cap={caps.usd} />
-        )}
-        <div className="flex items-center justify-between gap-2">
-          <span>{t('groupChat.details.last24h')}</span>
-          <span className="font-mono">{windowText(metrics?.last24h)}</span>
-        </div>
-        {metrics?.lastStopReason != null && (
-          <div className="text-aux text-ink-fg-3">
-            {t('groupChat.details.lastStop', {
-              reason: t(`groupChat.stopped.${metrics.lastStopReason}`, {
-                defaultValue: metrics.lastStopReason
-              })
-            })}
+      ) : (
+        <div className="flex flex-col gap-1 rounded-lg bg-ink-2 px-3 py-2.5 text-meta text-ink-fg-1">
+          <div className="flex items-center justify-between gap-2">
+            <span>{t('groupChat.metrics.silentRunRate')}</span>
+            <span className="font-mono">{pct(metrics?.silentRunRate)}</span>
           </div>
-        )}
-      </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>{t('groupChat.metrics.turnsPerHumanMessage')}</span>
+            <span className="font-mono">{ratio(metrics?.turnsPerHumanMessage)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>{t('groupChat.metrics.last1h')}</span>
+            <span className="font-mono">{windowText(metrics?.last1h)}</span>
+          </div>
+          {/* 小时地板的三条进度条（cap = 配置值 ?? 出厂默认）。24h 窗口没有对应地板，只报数字。
+            cost 整窗未知（NULL ≠ 0）→ 那条不画：画一条 0% 的条等于宣称「这小时没花钱」。 */}
+          <UsageBar name="turns" used={metrics?.last1h.turns ?? 0} cap={caps.turns} />
+          <UsageBar name="tokens" used={metrics?.last1h.tokens ?? 0} cap={caps.tokens} />
+          {typeof metrics?.last1h.costUsd === 'number' && (
+            <UsageBar name="cost" used={metrics.last1h.costUsd} cap={caps.usd} />
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <span>{t('groupChat.details.last24h')}</span>
+            <span className="font-mono">{windowText(metrics?.last24h)}</span>
+          </div>
+          {metrics?.lastStopReason != null && (
+            <div className="text-aux text-ink-fg-3">
+              {t('groupChat.details.lastStop', {
+                reason: t(`groupChat.stopped.${metrics.lastStopReason}`, {
+                  defaultValue: metrics.lastStopReason
+                })
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <span className="text-aux text-ink-fg-3">{t('groupChat.details.recentTurns')}</span>
-      {turns.length === 0 ? (
+      {turnsQ.isError ? (
+        <UsageLoadFailed
+          title={t('groupChat.details.turnsLoadFailed')}
+          error={turnsQ.error}
+          onRetry={() => void turnsQ.refetch()}
+        />
+      ) : turnsQ.isPending ? (
+        <div data-usage-skeleton>
+          <SkeletonRow />
+          <SkeletonRow />
+        </div>
+      ) : turns.length === 0 ? (
         <span className="text-aux text-ink-fg-3">{t('groupChat.details.turnsEmpty')}</span>
       ) : (
         <div className="flex flex-col gap-0.5">

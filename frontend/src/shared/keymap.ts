@@ -475,6 +475,8 @@ const CATALOG = [
     wired: true
   }),
   binding({ id: 'groupsSearch', scope: 'groups', spec: '/', display: '/', wired: true }),
+  // 群聊里成员在回复时停止本轮；@ 弹层开着时 Esc 归弹层。
+  binding({ id: 'groupStop', scope: 'groups', spec: 'esc', display: 'Esc', wired: true }),
   // ── Sprint 11 V1.4 — locale toggle ─────────────────────────────────
   // （同批的 `toggleNav`(⌥B) 已在 08-27 二级栏定宽时退役；09-01 侧栏批折叠回来后
   //   换了绑定，见上面的 navToggle `[` / navExpandFocus `]`，⌥B 不再复活。）

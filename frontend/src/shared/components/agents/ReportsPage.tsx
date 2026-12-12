@@ -243,6 +243,7 @@ function ReportListRow({
       {onDelete && (
         <HoverTip
           text={t('agents.reports.delete')}
+          shortcut="reportsDelete"
           side="left"
           portal
           className="absolute top-2 right-2"
@@ -453,8 +454,13 @@ export function ReportList({
             onRetry={onReload}
           />
         ) : loading && items.length === 0 ? (
-          <div style={{ padding: '24px 14px', fontSize: 13, color: 'rgb(var(--ink-fg-3))' }}>
-            {t('agents.reports.loading')}
+          <div role="status" aria-label={t('agents.reports.loading')}>
+            {Array.from({ length: 4 }, (_, i) => (
+              // 和报告行同样的内边距和两行（标题 + 摘要），加载完不跳。
+              <div key={`report-skeleton-${i}`} style={{ padding: '11px 16px' }}>
+                <Skeleton rows={2} />
+              </div>
+            ))}
           </div>
         ) : items.length === 0 ? (
           <ReportsEmpty filter={filter} onFilter={onFilter} readOnly={onDelete === undefined} />
@@ -915,7 +921,8 @@ export function ReportDetailView({
                 resetKeys={[item.id]}
                 fallback={({ reset }) => <RenderErrorState onRetry={reset} />}
               >
-                <BlockRenderer blocks={report.doc.blocks} ctx={ctx} />
+                {/* 换一份报告就从默认折叠开始；分节展开状态按序号记，不能带到下一份。 */}
+                <BlockRenderer key={item.id} blocks={report.doc.blocks} ctx={ctx} />
               </ErrorBoundary>
             ) : (
               <QueryErrorState
@@ -1095,6 +1102,10 @@ export function ReportsPage(): React.ReactElement {
         onRetry={unlisted.refetch}
       />
     </div>
+  ) : !list.isError && (isLoading || unlisted.isLoading) ? (
+    <div style={{ flex: 1, padding: '28px 24px' }}>
+      <LoadingState />
+    </div>
   ) : (
     <div
       className="flex items-center"
@@ -1109,10 +1120,8 @@ export function ReportsPage(): React.ReactElement {
               onRetry={list.refetch}
             />
           )
-        : isLoading || unlisted.isLoading
-          ? t('agents.reports.loading')
-          : // 一份都没有时，清单列已经说明了下一步；它收起时由这里说。
-            listCollapsed && <ReportsEmpty filter={filter} onFilter={setFilter} />}
+        : // 一份都没有时，清单列已经说明了下一步；它收起时由这里说。
+          listCollapsed && <ReportsEmpty filter={filter} onFilter={setFilter} />}
     </div>
   )
 

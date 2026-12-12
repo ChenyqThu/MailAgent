@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   ChevronLeft,
+  Copy,
   Globe,
   MessageSquarePlus,
   MoreHorizontal,
@@ -11,7 +12,6 @@ import {
   Pencil,
   Pin,
   PinOff,
-  Share,
   Trash2
 } from 'lucide-react'
 
@@ -23,6 +23,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
 import { AgentAvatar } from './AgentAvatar'
+import { MenuKbd } from './MenuKbd'
 
 export interface AgentChatHeaderBarProps {
   readonly sessionId: number | null
@@ -242,7 +243,7 @@ export function AgentChatHeaderBar({
             aria-label={t('agentView.share')}
             className={ICON_BTN}
           >
-            <Share size={15} strokeWidth={1.75} />
+            <Copy size={15} strokeWidth={1.75} />
           </button>
         </HoverTip>
 
@@ -293,25 +294,41 @@ export function AgentChatHeaderBar({
           </button>
         </HoverTip>
 
-        <HoverTip text={t(isPinned ? 'agentView.unpin' : 'agentView.pin')} side="bottom">
-          <button
-            type="button"
-            disabled={!hasPersistedSession}
-            onClick={onTogglePin}
-            aria-label={t(isPinned ? 'agentView.unpin' : 'agentView.pin')}
-            aria-pressed={isPinned}
-            className={cn(
-              ICON_BTN,
-              isPinned && 'bg-ink-2 text-coral hover:text-coral'
-            )}
+        {/* 归档的对话不能置顶（列表和 ⌘K 同样不给），这个位置换成「恢复」。 */}
+        {isArchived ? (
+          <HoverTip text={t('agentView.restore')} shortcut="sessionsArchive" side="bottom">
+            <button
+              type="button"
+              disabled={!hasPersistedSession}
+              onClick={onRestore}
+              aria-label={t('agentView.restore')}
+              className={ICON_BTN}
+            >
+              <ArchiveRestore size={15} strokeWidth={1.75} />
+            </button>
+          </HoverTip>
+        ) : (
+          <HoverTip
+            text={t(isPinned ? 'agentView.unpin' : 'agentView.pin')}
+            shortcut="sessionsPin"
+            side="bottom"
           >
-            {isPinned ? (
-              <PinOff size={15} strokeWidth={1.75} />
-            ) : (
-              <Pin size={15} strokeWidth={1.75} />
-            )}
-          </button>
-        </HoverTip>
+            <button
+              type="button"
+              disabled={!hasPersistedSession}
+              onClick={onTogglePin}
+              aria-label={t(isPinned ? 'agentView.unpin' : 'agentView.pin')}
+              aria-pressed={isPinned}
+              className={cn(ICON_BTN, isPinned && 'bg-ink-2 text-coral hover:text-coral')}
+            >
+              {isPinned ? (
+                <PinOff size={15} strokeWidth={1.75} />
+              ) : (
+                <Pin size={15} strokeWidth={1.75} />
+              )}
+            </button>
+          </HoverTip>
+        )}
 
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
           <PopoverTrigger asChild>
@@ -324,7 +341,7 @@ export function AgentChatHeaderBar({
               <MoreHorizontal size={16} strokeWidth={1.85} />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" side="bottom" sideOffset={6} className="w-36 p-1">
+          <PopoverContent align="end" side="bottom" sideOffset={6} className="w-44 p-1">
             <button
               type="button"
               onClick={() => {
@@ -335,6 +352,7 @@ export function AgentChatHeaderBar({
             >
               <Pencil size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
               {t('agentView.rename')}
+              <MenuKbd shortcut="sessionsRename" />
             </button>
             {isArchived ? (
               <button
@@ -347,6 +365,7 @@ export function AgentChatHeaderBar({
               >
                 <ArchiveRestore size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
                 {t('agentView.restore')}
+                <MenuKbd shortcut="sessionsArchive" />
               </button>
             ) : (
               <button
@@ -359,6 +378,7 @@ export function AgentChatHeaderBar({
               >
                 <Archive size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
                 {t('agentView.archive')}
+                <MenuKbd shortcut="sessionsArchive" />
               </button>
             )}
             <button
@@ -371,6 +391,7 @@ export function AgentChatHeaderBar({
             >
               <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
               {t('agentView.delete')}
+              <MenuKbd shortcut="sessionsDelete" />
             </button>
           </PopoverContent>
         </Popover>

@@ -458,8 +458,11 @@ describe('GroupChatView', () => {
     const container = renderView()
     await sendText(container, '大家汇报下')
     await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(2))
-    // 失败气泡标失败（speakerFailed 文案含错误信息），且落在 a1 名下。
-    await waitFor(() => expect(screen.getByText(/本条回复失败.*boom/)).toBeTruthy())
+    // 失败气泡说人话；原始报错只在「查看技术详情」里。
+    await waitFor(() => expect(screen.getByText(/本条回复失败/)).toBeTruthy())
+    expect(screen.getByText(/本条回复失败/).textContent).not.toContain('boom')
+    expect(screen.getByRole('button', { name: /技术详情/ })).toBeTruthy()
+    expect(screen.getByText(/boom/).closest('[data-group-tech-details]')).not.toBeNull()
     // 第二个成员照常发言。
     expect(mockRunSpeaker.mock.calls[1]?.[0]).toMatchObject({ speakAsAgentId: 'a2' })
   })
@@ -470,7 +473,7 @@ describe('GroupChatView', () => {
       .mockImplementation(() => Promise.resolve({ messageId: 12, content: '好了' }))
     const container = renderView()
     await sendText(container, '@调研员 你说说')
-    await waitFor(() => expect(screen.getByText(/本条回复失败.*boom/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/本条回复失败/)).toBeTruthy())
     const retry = screen.getByRole('button', { name: i18n.t('groupChat.retry') })
     await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(retry)
@@ -559,6 +562,69 @@ describe('GroupChatView', () => {
     expect(screen.getByText(/本条回复失败|本轮已由你停止|已停止/)).toBeTruthy()
   })
 
+  test('V4i 消息发出后成员还在回复：发送键不转圈，说明要等成员说完，输入框上方能停止本轮', async () => {
+    let resolveAppend!: (id: number) => void
+    mockAppendUser.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          resolveAppend = res
+        })
+    )
+    mockRunSpeaker.mockImplementation(
+      (opts: { signal: AbortSignal }) =>
+        new Promise((_res, rej) => {
+          opts.signal.addEventListener('abort', () => rej(new Error('aborted')))
+        })
+    )
+    const container = renderView()
+    await sendText(container, '@调研员 你说说')
+    // 写入用户消息这一步：发送键转圈。
+    await waitFor(() => expect(screen.getByLabelText(i18n.t('chat.composer.sending'))).toBeTruthy())
+    expect(screen.queryByText(i18n.t('groupChat.replyingNote'))).toBeNull()
+    resolveAppend(1)
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    // 消息已发出、成员在回复：不再转圈，发送键禁用，并说明原因。
+    await waitFor(() => expect(screen.getByText(i18n.t('groupChat.replyingNote'))).toBeTruthy())
+    expect(screen.queryByLabelText(i18n.t('chat.composer.sending'))).toBeNull()
+    const send = screen.getByLabelText('发送') as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    fireEvent.mouseEnter(send.parentElement as HTMLElement)
+    expect(screen.getByRole('tooltip').textContent).toBe(i18n.t('groupChat.replyingSendHint'))
+    // 顶栏一个、输入框上方一个；点输入框上方那个。
+    const stops = screen.getAllByRole('button', { name: i18n.t('groupChat.stop') })
+    expect(stops).toHaveLength(2)
+    fireEvent.click(stops[1] as HTMLElement)
+    await waitFor(() => expect(screen.queryByText(i18n.t('groupChat.replyingNote'))).toBeNull())
+    await waitFor(() =>
+      expect(useGroupLocalRuns.getState().runs[300]?.controller ?? null).toBeNull()
+    )
+  })
+
+  test('V4j 成员在回复时在输入框里按 Esc 停止本轮；@ 弹层开着时 Esc 只关弹层', async () => {
+    mockRunSpeaker.mockImplementation(
+      (opts: { signal: AbortSignal }) =>
+        new Promise((_res, rej) => {
+          opts.signal.addEventListener('abort', () => rej(new Error('aborted')))
+        })
+    )
+    const container = renderView()
+    await sendText(container, '@调研员 你说说')
+    await waitFor(() => expect(mockRunSpeaker).toHaveBeenCalledTimes(1))
+    const { signal } = mockRunSpeaker.mock.calls[0]?.[0] as { signal: AbortSignal }
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement
+    textarea.focus()
+    // 打出 @ 让弹层出来：这一下 Esc 归弹层，本轮不停。
+    fireEvent.change(textarea, { target: { value: '@', selectionStart: 1 } })
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeTruthy())
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(signal.aborted).toBe(false)
+    // 输入法选词时的 Esc 是取消选词，也不停。
+    fireEvent.keyDown(textarea, { key: 'Escape', isComposing: true })
+    expect(signal.aborted).toBe(false)
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(signal.aborted).toBe(true)
+  })
+
   test('V4h 群（或它的话题）删掉后，后台那一轮跟着停，不留气泡', async () => {
     mockRunSpeaker.mockImplementation(
       (opts: { signal: AbortSignal }) =>
@@ -573,6 +639,15 @@ describe('GroupChatView', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(useGroupLocalRuns.getState().runs).toEqual({})
     expect(mockRunSpeaker).toHaveBeenCalledTimes(1)
+  })
+
+  test('V1c 消息读取失败：共享失败态，给出原因、复制详情和「重新加载」', async () => {
+    mockListMessages.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderView()
+    expect(await screen.findByText(i18n.t('groupChat.transcript.loadFailed'))).toBeTruthy()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    await waitFor(() => expect(mockListMessages).toHaveBeenCalledTimes(2))
   })
 
   test('V4e 发送成功但重拉失败：刚发的和刚收到的都还在', async () => {
@@ -894,7 +969,9 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
     renderView()
     await waitForOn()
     emit({ phase: 'failed', error: 'boom', chainId: 7 })
-    await waitFor(() => expect(screen.getByText(/本轮失败：boom/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/本轮没有回复成功/)).toBeTruthy())
+    expect(screen.getByText(/本轮没有回复成功/).textContent).not.toContain('boom')
+    expect(screen.getByText('boom').closest('[data-group-tech-details]')).not.toBeNull()
     fireEvent.click(screen.getByText('重试'))
     await waitFor(() =>
       expect(
@@ -938,7 +1015,7 @@ describe('GroupChatView（UX 批：事件 / 台账 / 重试 / composer）', () =
     emit({ phase: 'failed', error: 'boom' })
     await waitFor(() => expect(screen.getByText('重试')).toBeTruthy())
     fireEvent.click(screen.getByText('重试'))
-    await waitFor(() => expect(screen.getByText(/重试需要开启/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/才能重试/)).toBeTruthy())
   })
 
   test('V12d 重试被网关拒绝：界面说人话，不露英文说明和状态码', async () => {

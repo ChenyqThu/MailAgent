@@ -99,7 +99,7 @@ export function GroupHeader({
           </HoverTip>
         )}
         {runAlive && (
-          <HoverTip text={t('groupChat.stopHint')} side="bottom" portal>
+          <HoverTip text={t('groupChat.stopHint')} shortcut="groupStop" side="bottom" portal>
             <button
               type="button"
               onClick={onStop}

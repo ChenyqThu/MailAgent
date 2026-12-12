@@ -19,6 +19,7 @@ import { cn } from '@shared/lib/cn'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
 import { AgentAvatar } from '../AgentAvatar'
+import { MenuKbd } from '../MenuKbd'
 import type { ListRowNav } from '../useListRowNav'
 import { parseMembersJson, type GroupMemberMeta } from './members'
 import { plainPreview, previewPrefix, relativeTimeLabel } from './groupPresentation'
@@ -249,7 +250,7 @@ function GroupRowMenu({
           <MoreHorizontal size={14} strokeWidth={2} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="right" sideOffset={6} className="w-36 p-1">
+      <PopoverContent align="start" side="right" sideOffset={6} className="w-44 p-1">
         <button
           type="button"
           onClick={() => {
@@ -260,6 +261,7 @@ function GroupRowMenu({
         >
           <Pencil size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
           {t('groupChat.rename')}
+          <MenuKbd shortcut="groupsRename" />
         </button>
         <button
           type="button"
@@ -271,6 +273,7 @@ function GroupRowMenu({
         >
           <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
           {t('groupChat.delete')}
+          <MenuKbd shortcut="groupsDelete" />
         </button>
       </PopoverContent>
     </Popover>

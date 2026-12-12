@@ -103,6 +103,7 @@
       "groupsRename": "Rename group",
       "groupsDelete": "Delete group",
       "groupsSearch": "Search groups",
+      "groupStop": "Stop this round of group replies",
       "newChat": "New AI conversation",
       "toggleLocale": "Toggle language",
       "calViewDay": "Day view",

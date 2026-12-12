@@ -16,6 +16,8 @@ export interface GroupLocalBubble {
   status: 'streaming' | 'done' | 'failed'
   /** 失败原因；没有原因时由气泡显示 unknownError。 */
   error?: string
+  /** 原始报错，放在「查看技术详情」里。 */
+  detail?: string
   /** 落库行的 id。消息流里已经有这一行时，本地气泡让位。 */
   messageId?: number | null
   /** 用户消息的原文、附件和资料引用：发送失败后重发或放回输入框要用。 */
@@ -30,11 +32,15 @@ interface GroupLocalRun {
   bubbles: GroupLocalBubble[]
   /** 正在跑的那一轮；null = 已经结束，只剩没成功的气泡。 */
   controller: AbortController | null
+  /** 用户消息已经写进去，这一轮剩下的是成员逐个回复。 */
+  replying: boolean
 }
 
 export interface GroupLocalRound {
   signal: AbortSignal
   update(patch: BubblesPatch): void
+  /** 用户消息已写入，接下来是成员回复：发送框不再显示「发送中」，改为说明要等成员说完。 */
+  startReplies(): void
   end(): void
 }
 
@@ -64,7 +70,7 @@ export function beginGroupRound(sessionId: number, groupId: number): GroupLocalR
   useGroupLocalRuns.setState(({ runs }) => ({
     runs: {
       ...runs,
-      [sessionId]: { groupId, bubbles: current?.bubbles ?? NO_BUBBLES, controller }
+      [sessionId]: { groupId, bubbles: current?.bubbles ?? NO_BUBBLES, controller, replying: false }
     }
   }))
   // 群已经删掉时，这一轮后面的写入全部作废。
@@ -73,6 +79,7 @@ export function beginGroupRound(sessionId: number, groupId: number): GroupLocalR
   return {
     signal: controller.signal,
     update: (patch) => patchOwn((run) => ({ ...run, bubbles: patch(run.bubbles) })),
+    startReplies: () => patchOwn((run) => ({ ...run, replying: true })),
     end: () => patchOwn((run) => ({ ...run, controller: null }))
   }
 }
@@ -103,6 +110,13 @@ export function useGroupBubbles(sessionId: number): GroupLocalBubble[] {
 
 export function useGroupSending(sessionId: number): boolean {
   return useGroupLocalRuns((s) => s.runs[sessionId]?.controller != null)
+}
+
+export function useGroupReplying(sessionId: number): boolean {
+  return useGroupLocalRuns((s) => {
+    const run = s.runs[sessionId]
+    return run?.controller != null && run.replying
+  })
 }
 
 /** 有一轮正在跑的群（话题算在父群头上），给群列表的「发言中」。 */

@@ -247,14 +247,50 @@ describe('GroupDetailsPane', () => {
     await waitFor(() => expect(screen.getByText('26.3%')).toBeTruthy())
     expect(screen.getByText('3.5')).toBeTruthy()
     // 整窗 cost 全 NULL = 未知（≠ $0.00）。
-    expect(screen.getByText(/7 次 · 12000 token · —/)).toBeTruthy()
+    expect(screen.getByText(/7 次 · 用量 12000 · —/)).toBeTruthy()
     // 24h 行照常有数字。
-    expect(screen.getByText(/20 次 · 40000 token · \$0.40/)).toBeTruthy()
+    expect(screen.getByText(/20 次 · 用量 40000 · \$0.40/)).toBeTruthy()
     expect(screen.getByText(/上次停止：本轮回复次数已达上限/)).toBeTruthy()
     // 进度条：7 / 配置的 10 = 70%；cost 未知 → 那条不画（不是画一条 0%）。
     const turnsBar = container.querySelector('[data-usage-bar="turns"]') as HTMLElement
     expect(turnsBar.style.width).toBe('70%')
     expect(container.querySelector('[data-usage-bar="cost"]')).toBeNull()
+  })
+
+  test('S3b 用量读失败：说没加载出来并能重新加载，不显示成「—」或「还没有发言记录」', async () => {
+    mockGetGroupMetrics.mockRejectedValue(new TypeError('Failed to fetch'))
+    mockGetGroupTurns.mockRejectedValue(new TypeError('Failed to fetch'))
+    const container = renderPane()
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('groupChat.details.usageLoadFailed'))).toBeTruthy()
+    )
+    expect(screen.getByText(i18n.t('groupChat.details.turnsLoadFailed'))).toBeTruthy()
+    expect(screen.queryByText('还没有发言记录')).toBeNull()
+    expect(screen.queryByText(/—/)).toBeNull()
+    expect(container.querySelector('[data-usage-bar]')).toBeNull()
+    mockGetGroupMetrics.mockResolvedValue({
+      silentRunRate: 0.5,
+      turnsPerHumanMessage: 1,
+      last1h: { turns: 0, tokens: 0, costUsd: null },
+      last24h: { turns: 0, tokens: 0, costUsd: null },
+      lastStopReason: null
+    })
+    mockGetGroupTurns.mockResolvedValue({ turns: [], hasMore: false })
+    const reloads = screen.getAllByRole('button', { name: i18n.t('common.reload') })
+    expect(reloads).toHaveLength(2)
+    for (const b of reloads) fireEvent.click(b)
+    await waitFor(() => expect(screen.getByText('50.0%')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('还没有发言记录')).toBeTruthy())
+  })
+
+  test('S3c 用量还在读：用骨架占位，不显示「—」', async () => {
+    mockGetGroupMetrics.mockReturnValue(new Promise(() => {}))
+    mockGetGroupTurns.mockReturnValue(new Promise(() => {}))
+    const container = renderPane()
+    await waitFor(() => expect(screen.getByText('用量')).toBeTruthy())
+    expect(container.querySelector('[data-usage-skeleton]')).toBeTruthy()
+    expect(screen.queryByText(/—/)).toBeNull()
+    expect(screen.queryByText('还没有发言记录')).toBeNull()
   })
 
   test('S4 数值项 blur → PUT 数字；「恢复默认」→ PUT null（删键）', async () => {

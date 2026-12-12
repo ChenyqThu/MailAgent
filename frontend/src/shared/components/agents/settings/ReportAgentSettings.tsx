@@ -10,6 +10,7 @@ import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { describeError } from '@shared/lib/describeError'
+import { reportPriorityLabel } from '@shared/lib/ai_labels'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
@@ -30,14 +31,8 @@ import { useSettingsForm } from './settingsDraft'
 import { useAgentEnabled } from './useAgentEnabled'
 
 // 顺序固定，与 src/llm_agent/schema.py PRIORITY_ENUM 对齐 —— 勾选的优先级邮件带完整正文。
-// value 是与后端 body_full_priorities 比较的权威值（一字不改）；显示文案走 i18n key。
+// value 是与后端 body_full_priorities 比较的权威值（一字不改）；显示文案走 reportPriorityLabel。
 const PRIORITY_ENUM = ['🔴 紧急', '🟡 重要', '🟢 一般', '⚪ 低'] as const
-const PRIORITY_LABEL_KEYS: Record<string, string> = {
-  '🔴 紧急': 'agents.config.priority.critical',
-  '🟡 重要': 'agents.config.priority.important',
-  '🟢 一般': 'agents.config.priority.normal',
-  '⚪ 低': 'agents.config.priority.low'
-}
 
 // 报告生成服务总闸（env MAILAGENT_REPORT_AGENT_ENABLED）——同型 PROJECT_PROGRESS_SYNC_ENABLED
 // 总闸早有 UI（见 ProjectProgressSettings 的 master 行），报告总闸此前只能改 .env，随旧
@@ -323,7 +318,7 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                         }))
                       }
                     >
-                      {p in PRIORITY_LABEL_KEYS ? t(PRIORITY_LABEL_KEYS[p]) : p}
+                      {reportPriorityLabel(p, t)}
                     </ChoiceChip>
                   ))}
                 </div>

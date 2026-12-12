@@ -124,9 +124,9 @@
       "empty": "No matching commands"
     },
     "newSession": "New chat",
-    "share": "Share chat",
+    "share": "Copy chat (Markdown)",
     "shareCopied": "Conversation copied as Markdown",
-    "shareEmpty": "No messages to share yet",
+    "shareEmpty": "No messages to copy yet",
     "shareFailed": "Couldn't copy this chat",
     "rename": "Rename",
     "delete": "Delete chat",
@@ -373,8 +373,10 @@
     },
     "block": {
       "source": "Source",
-      "notExecutable": "Not executable in v1",
-      "unknown": "Unknown block · {type}",
+      "manualAction": "Needs you to handle it",
+      "handOff": "Hand off to General Agent",
+      "handOffPrompt": "The report suggests the following. Please help me with it:\n{suggestion}",
+      "unknown": "This part can't be shown right now",
       "emailCount": "{total, plural, one {# email} other {# emails}}",
       "flaggedCount": "{flagged, plural, one {# flagged} other {# flagged}}",
       "matter": {
@@ -434,12 +436,6 @@
       "timezoneLocal": "(Local)",
       "bodyPriorities": "Bodies for priorities",
       "bodyPrioritiesHint": "Checked priorities get full body; others summary-only (no attachments)",
-      "priority": {
-        "critical": "🔴 Urgent",
-        "important": "🟡 Important",
-        "normal": "🟢 Normal",
-        "low": "⚪ Low"
-      },
       "aggregation": "Data source",
       "aggWeekly": "Weekly auto-aggregates the past 7 days' daily reports; missing days are noted.",
       "aggMonthly": "Monthly auto-aggregates the prior natural month's daily reports; missing days are noted.",

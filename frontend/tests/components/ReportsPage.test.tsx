@@ -19,7 +19,8 @@ const hoisted = vi.hoisted(() => ({
   narrow: false,
   /** 按 id 单独读得到的报告（不在已加载的清单里）。 */
   byId: {} as Record<string, unknown>,
-  run: null as null | { kind: string; busy: boolean; start: () => void }
+  run: null as null | { kind: string; busy: boolean; start: () => void },
+  listLoading: false
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -63,9 +64,13 @@ const ITEMS: ReportListItem[] = [
 vi.mock('../../src/shared/components/agents/hooks', () => ({
   // items（首页 3 行）≠ total（52）—— 清单头显示的必须是后者。
   useReportList: (cadence?: string) => ({
-    items: cadence === undefined ? ITEMS : ITEMS.filter((it) => it.cadence === cadence),
+    items: hoisted.listLoading
+      ? []
+      : cadence === undefined
+        ? ITEMS
+        : ITEMS.filter((it) => it.cadence === cadence),
     total: 52,
-    isLoading: false,
+    isLoading: hoisted.listLoading,
     isError: false,
     staleSince: null,
     refetch: vi.fn(),
@@ -104,6 +109,7 @@ beforeEach(() => {
   hoisted.narrow = false
   hoisted.byId = {}
   hoisted.run = null
+  hoisted.listLoading = false
   // 面包屑只在主标签落在报告承载时才写（useMainBreadcrumb 的守卫）。
   useTabWorkspace.getState().setMainPage('reports')
 })
@@ -234,5 +240,61 @@ describe('ReportsPage — 窄屏单栏跟着 URL 走', () => {
     render(<ReportsPage />)
     fireEvent.click(screen.getByText('返回列表'))
     expect(hoisted.navigate).toHaveBeenCalledWith({ to: '/reports' })
+  })
+})
+
+describe('ReportsPage — 加载与切换', () => {
+  test('首次读取：清单和详情都用骨架占位，不只是一行「加载中…」', () => {
+    hoisted.listLoading = true
+    render(<ReportsPage />)
+    expect(screen.queryByText(i18n.t('agents.reports.loading'))).toBeNull()
+    expect(
+      screen.getAllByRole('status', { name: i18n.t('agents.reports.loading') }).length
+    ).toBeGreaterThanOrEqual(2)
+  })
+
+  test('在两份读过的报告之间切换：分节展开状态不串到下一份', () => {
+    const doc = (title: string, id: number) => ({
+      doc: {
+        version: 1,
+        blocks: [
+          { type: 'section', id: 's1', title },
+          {
+            type: 'email_item',
+            internal_id: id,
+            subject: `邮件${id}`,
+            sender_name: 'Alice',
+            time: '2026-08-27T09:00:00',
+            source: { notion_url: null, app_deeplink: '' }
+          }
+        ]
+      }
+    })
+    const sectionToggle = (title: string): HTMLElement =>
+      screen
+        .getAllByRole('button')
+        .find(
+          (b) => b.hasAttribute('aria-expanded') && b.textContent?.includes(title)
+        ) as HTMLElement
+    hoisted.byId = {
+      'daily-2026-08-27': doc('Alpha节', 1),
+      'daily-2026-08-26': doc('Beta节', 2)
+    }
+    hoisted.params = { reportId: 'daily-2026-08-27' }
+    const client = new QueryClient()
+    const { rerender } = baseRender(
+      <QueryClientProvider client={client}>
+        <ReportsPage />
+      </QueryClientProvider>
+    )
+    fireEvent.click(sectionToggle('Alpha节'))
+    expect(sectionToggle('Alpha节').getAttribute('aria-expanded')).toBe('true')
+    hoisted.params = { reportId: 'daily-2026-08-26' }
+    rerender(
+      <QueryClientProvider client={client}>
+        <ReportsPage />
+      </QueryClientProvider>
+    )
+    expect(sectionToggle('Beta节').getAttribute('aria-expanded')).toBe('false')
   })
 })

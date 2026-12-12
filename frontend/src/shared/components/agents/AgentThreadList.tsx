@@ -40,6 +40,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
 import { LeavingRow } from './LeavingRow'
+import { MenuKbd } from './MenuKbd'
 import { SessionSearchBox, SessionSearchEmpty } from './SessionSearchBox'
 // 行标题与主标签面包屑共用同一条口径（见 sessionTitle.ts 的头注）。
 import { titleOf } from './sessionTitle'
@@ -678,7 +679,7 @@ function SessionRowMenu({
           <MoreHorizontal size={14} strokeWidth={2} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" side="right" sideOffset={6} className="w-36 p-1">
+      <PopoverContent align="start" side="right" sideOffset={6} className="w-44 p-1">
         <button
           type="button"
           onClick={() => {
@@ -689,6 +690,7 @@ function SessionRowMenu({
         >
           <Pencil size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
           {t('agentView.rename')}
+          <MenuKbd shortcut="sessionsRename" />
         </button>
         <button
           type="button"
@@ -717,6 +719,7 @@ function SessionRowMenu({
           >
             <ArchiveRestore size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
             {t('agentView.restore')}
+            <MenuKbd shortcut="sessionsArchive" />
           </button>
         ) : (
           <>
@@ -734,6 +737,7 @@ function SessionRowMenu({
                 <Pin size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
               )}
               {t(pinned ? 'agentView.unpin' : 'agentView.pin')}
+              <MenuKbd shortcut="sessionsPin" />
             </button>
             <button
               type="button"
@@ -745,6 +749,7 @@ function SessionRowMenu({
             >
               <Archive size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
               {t('agentView.archive')}
+              <MenuKbd shortcut="sessionsArchive" />
             </button>
           </>
         )}
@@ -758,6 +763,7 @@ function SessionRowMenu({
         >
           <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
           {t('agentView.delete')}
+          <MenuKbd shortcut="sessionsDelete" />
         </button>
       </PopoverContent>
     </Popover>

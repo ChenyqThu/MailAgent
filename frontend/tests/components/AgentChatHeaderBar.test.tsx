@@ -10,6 +10,7 @@ import { useSessionInspector } from '@shared/assistant/inspector/inspectorContex
 import type { SessionWorkspaceSnapshot } from '@shared/assistant/inspector/deriveSessionWorkspace'
 import { formatSessionTranscriptMarkdown } from '@shared/assistant/formatSessionMarkdown'
 import { AgentChatHeaderBar } from '@shared/components/agents/AgentChatHeaderBar'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 
 vi.mock('@shared/assistant/assistantIdentity', () => ({
   useAssistantIdentity: () => ({ name: 'Jarvis', avatar: null })
@@ -90,7 +91,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     expect(screen.queryByTestId('inspector-toggle-pill')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Share chat' }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('agentView.share') }))
     fireEvent.click(screen.getByRole('button', { name: 'Browser' }))
     fireEvent.click(screen.getByRole('button', { name: 'Pin' }))
 
@@ -135,6 +136,69 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     fireEvent.change(input, { target: { value: 'Updated Title' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(callbacks.onRename).toHaveBeenCalledWith('Updated Title')
+  })
+
+  test('more menu shows the list shortcuts; copy button says what it does', () => {
+    render(
+      <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
+        <AgentChatHeaderBar
+          sessionId={10}
+          sessionTitle="Architecture Sync"
+          isPinned={false}
+          isArchived={false}
+          browserOpen={false}
+          browserActive={false}
+          onNew={vi.fn()}
+          onShare={vi.fn()}
+          onToggleBrowser={vi.fn()}
+          onTogglePin={vi.fn()}
+          onRename={vi.fn()}
+          onArchive={vi.fn()}
+          onRestore={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      </InspectorProvider>
+    )
+    expect(screen.getByRole('button', { name: i18n.t('agentView.share') })).toBeTruthy()
+    expect(i18n.t('agentView.share')).toMatch(/copy/i)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    for (const [name, id] of [
+      ['Rename', 'sessionsRename'],
+      ['Archive', 'sessionsArchive'],
+      ['Delete chat', 'sessionsDelete']
+    ] as const) {
+      const item = screen.getByRole('button', { name })
+      expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay(id))
+    }
+  })
+
+  test('archived chat: no pin button in the header, restore takes its place', () => {
+    const onRestore = vi.fn()
+    const onTogglePin = vi.fn()
+    render(
+      <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
+        <AgentChatHeaderBar
+          sessionId={10}
+          sessionTitle="Architecture Sync"
+          isPinned={false}
+          isArchived
+          browserOpen={false}
+          browserActive={false}
+          onNew={vi.fn()}
+          onShare={vi.fn()}
+          onToggleBrowser={vi.fn()}
+          onTogglePin={onTogglePin}
+          onRename={vi.fn()}
+          onArchive={vi.fn()}
+          onRestore={onRestore}
+          onDelete={vi.fn()}
+        />
+      </InspectorProvider>
+    )
+    expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(onRestore).toHaveBeenCalledTimes(1)
+    expect(onTogglePin).not.toHaveBeenCalled()
   })
 
   test('formatSessionTranscriptMarkdown skips system/tool noise and reads ui_message_json text', () => {

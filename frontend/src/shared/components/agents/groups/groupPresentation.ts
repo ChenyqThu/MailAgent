@@ -11,7 +11,6 @@ import {
 // 🔴 type-only（擦除）— 阶段词表与 stall 档位与 AI Chat 同一份，别在群侧另立一套；
 // useTurnStage.ts 顶层拉 react + @assistant-ui/react，本文件只取类型故运行时零拉取。
 import type { StallLevel, TurnStage } from '@shared/assistant/runtime/useTurnStage'
-import { errorMessage } from '@shared/lib/ipcErrors'
 
 /** 成员名字色（按 members_json 序取模）。全 token，不引新色值。 */
 export const NAME_COLORS = [
@@ -258,5 +257,7 @@ export function gatewayErrorText(err: unknown, t: PresentationT): string | undef
   if (code === 'E_INVALID_ARG') return t('errors.invalid')
   // 其余 HTTP 失败带的是给开发者看的英文说明或状态码，不进界面。
   if (typeof httpStatus === 'number') return t('groupChat.gatewayError')
-  return errorMessage(err) || undefined
+  // 模型那边的原始报错（多是英文、带状态码）只进「查看技术详情」。
+  if (code === 'E_AGENT') return t('groupChat.modelError')
+  return undefined
 }

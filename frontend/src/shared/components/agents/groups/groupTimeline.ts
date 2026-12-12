@@ -65,6 +65,8 @@ export interface GroupLocalBubble {
   text: string
   status: 'streaming' | 'done' | 'failed'
   error?: string
+  /** 原始报错，放在「查看技术详情」里。 */
+  detail?: string
   ts: number
 }
 
@@ -91,6 +93,8 @@ export interface GroupTimelineMessage {
   streaming: boolean
   failed: boolean
   error?: string
+  /** 原始报错，放在「查看技术详情」里。 */
+  detail?: string
   usage: GroupTurnUsage | null
 }
 
@@ -462,6 +466,7 @@ export function buildGroupTimeline(input: GroupTimelineInput): {
         streaming: b.status === 'streaming',
         failed: b.status === 'failed',
         error: b.error,
+        detail: b.detail,
         usage: null
       }
     })

@@ -53,6 +53,24 @@ export function categoryLabel(value: string, t: TFunction): string {
   return key === undefined ? value : t(`list.category.${key}`)
 }
 
+/** 报告和 Notion 里存的优先级（如「🔴 紧急」，见 src/llm_agent/schema.py PRIORITY_ENUM）→
+ *  email.json `list.priority.*` 的键。按去掉 emoji 后的中文词认，老数据里的「紧迫」也算较急。 */
+const REPORT_PRIORITY_KEY: Record<string, string> = {
+  紧急: 'critical',
+  较急: 'urgent',
+  紧迫: 'urgent',
+  重要: 'important',
+  一般: 'normal',
+  低: 'low'
+}
+
+/** 报告里邮件优先级的界面文字，跟随界面语言、不带 emoji（颜色另由 tone 表达）；没收录的原样显示。 */
+export function reportPriorityLabel(value: string, t: TFunction): string {
+  const word = value.replace(/[^\p{Script=Han}]/gu, '')
+  const key = Object.hasOwn(REPORT_PRIORITY_KEY, word) ? REPORT_PRIORITY_KEY[word] : undefined
+  return key === undefined ? value : t(`list.priority.${key}`)
+}
+
 const ACTION_LABEL_MAP: Record<string, string> = {
   需要回复: 'REPLY',
   需要决策: 'DECIDE',

@@ -18,6 +18,7 @@ import type { GroupAttachment } from '@shared/chat_model'
 
 import type { GroupMentionMember } from '../../../../ai-gateway/groupChat'
 import { AgentAvatar } from '../AgentAvatar'
+import { TechnicalDetails } from '../TechnicalDetails'
 import { GroupBubble } from './GroupBubble'
 import { absoluteTimeLabel, relativeTimeLabel } from './groupPresentation'
 import type { GroupTimelineItem } from './groupTimeline'
@@ -118,6 +119,11 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
                 )}
               </div>
             )}
+            {m.failed && m.detail != null && (
+              <div data-group-tech-details className="flex justify-end">
+                <TechnicalDetails raw={m.detail} />
+              </div>
+            )}
           </Fragment>
         ))}
       </div>
@@ -168,6 +174,11 @@ export const GroupMessageGroup = memo(function GroupMessageGroup({
                     {t('groupChat.retry')}
                   </button>
                 )}
+              </div>
+            )}
+            {m.failed && m.detail != null && (
+              <div data-group-tech-details>
+                <TechnicalDetails raw={m.detail} />
               </div>
             )}
           </Fragment>

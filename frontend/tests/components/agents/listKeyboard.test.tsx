@@ -15,6 +15,7 @@ import type { ChatSessionListItem } from '@shared/api/types'
 import { AgentThreadList } from '../../../src/shared/components/agents/AgentThreadList'
 import { GroupList } from '../../../src/shared/components/agents/groups/GroupList'
 import { useCommandContext } from '../../../src/shared/state/command-context'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -187,6 +188,24 @@ describe('对话列表', () => {
   })
 })
 
+describe('对话列表的「…」菜单', () => {
+  test('改名、置顶、归档、删除旁边都有键位', () => {
+    render(<Chats />)
+    fireEvent.click(
+      screen.getAllByRole('button', { name: i18n.t('agentView.more') })[0] as HTMLElement
+    )
+    for (const [key, id] of [
+      ['agentView.rename', 'sessionsRename'],
+      ['agentView.pin', 'sessionsPin'],
+      ['agentView.archive', 'sessionsArchive'],
+      ['agentView.delete', 'sessionsDelete']
+    ] as const) {
+      const item = screen.getByRole('button', { name: i18n.t(key) })
+      expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay(id))
+    }
+  })
+})
+
 describe('群聊列表', () => {
   const onDelete = vi.fn()
   const show = (): void =>
@@ -237,6 +256,54 @@ describe('群聊列表', () => {
     const input = rename()
     act(() => input.blur())
     expect(focusedRow()).toBeNull()
+  })
+
+  test('删掉的群先收起再离开，不让下面的行直接跳上来', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }))
+    const props = {
+      status: 'ready' as const,
+      onRetry: vi.fn(),
+      memberMeta: new Map(),
+      activeId: 1,
+      liveBySession: new Map(),
+      sendingGroupIds: [],
+      canCreate: true,
+      unreadOf: () => false,
+      narrow: false,
+      navHidden: false,
+      onSelect: vi.fn(),
+      onNew: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn()
+    }
+    const row = (id: number) => ({ id, title: `群${id}`, members_json: '["a1"]', updated_at: NOW })
+    const { rerender } = render(<GroupList items={[1, 2, 3].map(row)} {...props} />)
+    rerender(<GroupList items={[1, 3].map(row)} {...props} />)
+    const leaving = document.querySelector('[data-list-row="2"]')
+    expect(leaving).not.toBeNull()
+    expect(leaving?.closest('[inert]')).not.toBeNull()
+    // 离开的行留在原来的位置（第 1、3 行之间）。
+    const order = [...document.querySelectorAll('[data-list-row]')].map((el) =>
+      el.getAttribute('data-list-row')
+    )
+    expect(order).toEqual(['1', '2', '3'])
+    vi.unstubAllGlobals()
+  })
+
+  test('「…」菜单里列出改名和删除的键位', () => {
+    show()
+    fireEvent.click(
+      screen.getAllByRole('button', { name: i18n.t('agentView.more') })[0] as HTMLElement
+    )
+    const rename = screen.getByRole('button', { name: i18n.t('groupChat.rename') })
+    const del = screen.getByRole('button', { name: i18n.t('groupChat.delete') })
+    expect(rename.querySelector('kbd')?.textContent).toBe(shortcutDisplay('groupsRename'))
+    expect(del.querySelector('kbd')?.textContent).toBe(shortcutDisplay('groupsDelete'))
   })
 
   test('打开着的群在 ⌘K 里可以改名和删除', () => {

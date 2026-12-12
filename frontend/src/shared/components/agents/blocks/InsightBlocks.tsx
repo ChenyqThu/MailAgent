@@ -13,6 +13,7 @@ import type {
   ReportMarkdownBlock,
   ReportTone
 } from '@shared/api/types'
+import { prefillChatPrompt } from '@shared/state/ai-chat-panel'
 import { type RenderCtx, mdLite, toneAlpha, toneColor } from '../lib'
 import { ReportIcon } from '../primitives'
 
@@ -184,21 +185,11 @@ export function KosContextBlock({
       >
         {block.snippet}
       </p>
-      <div
-        style={{
-          fontFamily: 'ui-monospace, monospace',
-          fontSize: 11,
-          color: 'rgb(var(--ink-fg-3))',
-          marginTop: 8
-        }}
-      >
-        {block.entity_slug}
-      </div>
     </div>
   )
 }
 
-// ─── action_suggestion (v1 禁用态) ───────────────────────────────────────────
+// ─── action_suggestion：报告不能直接执行，交给用户或通用 Agent ─────────────────
 export function ActionSuggestionBlock({
   block
 }: {
@@ -230,18 +221,22 @@ export function ActionSuggestionBlock({
           </div>
         )}
       </div>
-      <span
-        style={{
-          fontFamily: 'ui-monospace, monospace',
-          fontSize: 10,
-          color: 'rgb(var(--ink-fg-3))',
-          padding: '2px 6px',
-          borderRadius: 4,
-          background: 'rgb(var(--ink-fg) / 0.04)'
-        }}
-      >
-        {t('agents.block.notExecutable')}
+      <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', flexShrink: 0 }}>
+        {t('agents.block.manualAction')}
       </span>
+      <button
+        type="button"
+        onClick={() =>
+          prefillChatPrompt(
+            t('agents.block.handOffPrompt', {
+              suggestion: block.detail ? `${block.title}\n${block.detail}` : block.title
+            })
+          )
+        }
+        className="shrink-0 rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
+      >
+        {t('agents.block.handOff')}
+      </button>
     </div>
   )
 }

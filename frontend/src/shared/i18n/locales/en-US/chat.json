@@ -1236,6 +1236,7 @@
     "restoreToComposer": "Move back to composer",
     "gatewayOffline": "Can't reach the local AI service",
     "gatewayError": "The AI service ran into a problem. Try again later.",
+    "modelError": "The model didn't reply this time. You can retry",
     "notMember": "This member is no longer in the group",
     "noModelKey": "No model key is set up yet. Add one in Settings.",
     "speakerFailed": "This reply failed: {error}",
@@ -1262,17 +1263,19 @@
     "metaSkippedNoNew": "{name} skipped (nothing new to respond to)",
     "metaSkippedRemoved": "{name} is no longer in the group; its queued turn was dropped",
     "metaSkipped": "{name} skipped",
-    "metaFailed": "{name} failed this turn: {error}",
+    "metaFailed": "{name} didn't reply this round",
     "retry": "Retry",
     "retrying": "Retrying…",
     "retryFailed": "Retry failed: {error}",
     "retryStopped": "This round has stopped — send a new message to continue",
-    "retryOrchestratedOnly": "Retry needs the \"multi-agent groups\" experiment enabled",
+    "retryOrchestratedOnly": "Turn on \"Multi-agent group chat\" in Settings → Labs to retry",
     "turnsNotLoaded": "Earlier replies aren't loaded",
     "chainProgress": "Replies this round: {counted}/{cap}",
     "chainProgressHint": "Stops automatically at the limit. Send a new message to continue.",
     "runAlive": "Members are still replying",
     "queuedBehind": "Members are still replying; new messages queue behind them",
+    "replyingNote": "Your message was sent. You can send the next one once members finish replying",
+    "replyingSendHint": "Members are still replying. You can send once they finish, or stop this round first",
     "gatewayUnreachable": "The local AI service is not connected — group history is read-only.",
     "gatewayWebOnly": "Group chat is a desktop feature; here it is read-only.",
     "labsLoading": "Loading group chat settings…",
@@ -1284,8 +1287,7 @@
     "mentionModeMention": "Mention",
     "scrollToLatest": "Back to latest",
     "transcript": {
-      "loadFailed": "Failed to load messages.",
-      "retryLoad": "Retry"
+      "loadFailed": "Group messages didn't load"
     },
     "thread": {
       "open": "Start thread",
@@ -1299,7 +1301,8 @@
       "topLevelOnly": "Threads can only be started in a top-level group",
       "paneTitle": "Thread",
       "empty": "No replies yet — @mention a member to start the discussion",
-      "notFound": "This thread no longer exists. It may have been deleted."
+      "notFound": "This thread no longer exists. It may have been deleted.",
+      "loadFailed": "The thread didn't load"
     },
     "dateToday": "Today",
     "dateYesterday": "Yesterday",
@@ -1310,13 +1313,13 @@
       "per_agent_cap": "a member hit its per-run speaking cap",
       "lapping": "members started lapping each other",
       "hourly_turns": "hourly turn budget reached",
-      "hourly_tokens": "hourly token budget reached",
+      "hourly_tokens": "hourly usage limit reached",
       "hourly_budget": "hourly cost budget reached",
       "session_cap": "this group hit its total turn cap",
       "wall": "this round timed out",
       "rate": "speaking too fast",
       "owner_stop": "you stopped this round",
-      "labs_off": "the multi-agent group experiment was turned off",
+      "labs_off": "\"Multi-agent group chat\" was turned off in Settings",
       "error": "too many consecutive failures"
     },
     "details": {
@@ -1349,7 +1352,7 @@
       "limits": "Caps and budgets",
       "chainCap": "Replies per round",
       "hourlyTurns": "Turns per hour",
-      "hourlyTokens": "Tokens per hour",
+      "hourlyTokens": "Hourly usage limit",
       "hourlyUsd": "Cost per hour (USD)",
       "sessionTurnCap": "Total turns for this group",
       "resetDefaults": "Reset to default",
@@ -1365,11 +1368,13 @@
       "lastStop": "Last stop: {reason}",
       "recentTurns": "Recent replies",
       "turnsEmpty": "No replies recorded yet",
+      "usageLoadFailed": "Usage didn't load",
+      "turnsLoadFailed": "Recent replies didn't load",
       "capUsed": "{used} / {cap}",
       "danger": "Danger zone",
       "clearHistory": "Clear history",
       "deleteGroup": "Delete group",
-      "labsOffNote": "Response modes, the host seat, caps and usage become available once the multi-agent group experiment is on.",
+      "labsOffNote": "Response modes, the host seat, caps and usage are available once \"Multi-agent group chat\" is on in Settings → Labs.",
       "loadFailed": "Couldn't load the group settings",
       "save": "Save",
       "saving": "Saving…",
@@ -1389,7 +1394,7 @@
       "silentRunRate": "Silent rate",
       "turnsPerHumanMessage": "Average turns per message sent",
       "last1h": "Last hour",
-      "window": "{turns} turns · {tokens} tokens · {cost}",
+      "window": "{turns} turns · usage {tokens} · {cost}",
       "unknown": "—"
     }
   }

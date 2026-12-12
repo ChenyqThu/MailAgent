@@ -16,6 +16,7 @@ import type { ChatSession } from '@shared/api/types'
 import { listGroupThreads } from '@shared/api/groupSettings'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { qk } from '@shared/lib/queryKeys'
 
 import { GroupChatView } from './GroupChatView'
@@ -112,16 +113,13 @@ export function GroupThreadPane({
             </HoverTip>
           </div>
           {threadsQ.isError ? (
-            <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-meta text-ink-fg-3">
-              <span>{t('groupChat.transcript.loadFailed')}</span>
-              <button
-                type="button"
-                onClick={() => void threadsQ.refetch()}
-                className="text-aux text-ink-fg-1 underline-offset-2 hover:underline"
-              >
-                {t('groupChat.transcript.retryLoad')}
-              </button>
-            </div>
+            <QueryErrorState
+              title={t('groupChat.thread.loadFailed')}
+              error={threadsQ.error}
+              retryLabel={t('common.reload')}
+              retrying={threadsQ.isFetching}
+              onRetry={() => void threadsQ.refetch()}
+            />
           ) : (
             // 刚开的话题可能还不在旧清单里：重拉期间不下结论。
             threadsQ.data != null &&

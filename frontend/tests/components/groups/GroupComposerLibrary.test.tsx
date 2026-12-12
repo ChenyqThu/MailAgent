@@ -39,6 +39,8 @@ function renderComposer(onSend = vi.fn(async (_draft: GroupDraft): Promise<void>
     createElement(GroupComposer, {
       onSend,
       sending: false,
+      replying: false,
+      onStopRound: vi.fn(),
       disabled: false,
       members: MEMBERS,
       modes: null,

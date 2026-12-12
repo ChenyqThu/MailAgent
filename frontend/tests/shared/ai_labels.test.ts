@@ -8,7 +8,8 @@ import {
   actionLabelChinese,
   actionTypeLabel,
   categoryLabel,
-  mapActionLabel
+  mapActionLabel,
+  reportPriorityLabel
 } from '../../src/shared/lib/ai_labels'
 import i18n from '../../src/shared/i18n'
 
@@ -33,6 +34,21 @@ describe('categoryLabel', () => {
     expect(categoryLabel('🎯 客户成功', en)).toBe('🎯 客户成功')
     expect(categoryLabel('constructor', en)).toBe('constructor')
     expect(actionTypeLabel('需要Review', zh)).toBe('需要审阅')
+  })
+})
+
+describe('reportPriorityLabel', () => {
+  test('报告里的优先级原值（带 emoji 的中文）按界面语言显示，不带 emoji；没收录的原样显示', () => {
+    const en = i18n.getFixedT('en-US')
+    const zh = i18n.getFixedT('zh-CN')
+    expect(reportPriorityLabel('🔴 紧急', en)).toBe('Critical')
+    expect(reportPriorityLabel('🟡 重要', en)).toBe('Important')
+    expect(reportPriorityLabel('🟢 一般', en)).toBe('Normal')
+    expect(reportPriorityLabel('⚪ 低', en)).toBe('Low')
+    expect(reportPriorityLabel('🔴 紧急', zh)).toBe('紧急')
+    expect(reportPriorityLabel('紧急', zh)).toBe('紧急')
+    expect(reportPriorityLabel('🟠 紧迫', zh)).toBe('较急')
+    expect(reportPriorityLabel('自定义', en)).toBe('自定义')
   })
 })
 

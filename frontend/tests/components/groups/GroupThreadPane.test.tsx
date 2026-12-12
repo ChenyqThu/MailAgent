@@ -221,6 +221,15 @@ afterEach(() => {
 })
 
 describe('GroupThreadPane', () => {
+  test('P0 话题清单读取失败：共享失败态，说清哪部分没加载出来，按钮叫「重新加载」', async () => {
+    mockListGroupThreads.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderPane()
+    expect(await screen.findByText(i18n.t('groupChat.thread.loadFailed'))).toBeTruthy()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.reload') }))
+    await waitFor(() => expect(mockListGroupThreads).toHaveBeenCalledTimes(2))
+  })
+
   test('P1 根消息挂在消息流上方（带说话人名字）；话题历史在它下面正序渲染', async () => {
     renderPane()
     const pane = (await waitFor(() => {

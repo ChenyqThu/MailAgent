@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { ReportEmailItemBlock } from '@shared/api/types'
 import { type RenderCtx, fmtClock, priorityTone, toneColor } from '../lib'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { reportPriorityLabel } from '@shared/lib/ai_labels'
 import { Badge, Pip, ReportIcon } from '../primitives'
 
 // ─── email_item ──────────────────────────────────────────────────────────────
@@ -16,6 +17,7 @@ export function EmailItemBlock({
   block: ReportEmailItemBlock
   ctx: RenderCtx
 }): React.ReactElement {
+  const { t } = useTranslation()
   const [hover, setHover] = useState(false)
   const [focused, setFocused] = useState(false)
   const tone = priorityTone(block.priority)
@@ -120,7 +122,7 @@ export function EmailItemBlock({
           </span>
         </div>
         <div className="flex items-center" style={{ gap: 8, marginTop: 4 }}>
-          {block.priority && <Pip tone={tone}>{block.priority}</Pip>}
+          {block.priority && <Pip tone={tone}>{reportPriorityLabel(block.priority, t)}</Pip>}
           {block.category && (
             <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-2))' }}>{block.category}</span>
           )}
@@ -281,7 +283,7 @@ export function EmailItemBlock({
             </p>
           )}
           <div className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 9 }}>
-            {block.priority && <Pip tone={tone}>{block.priority}</Pip>}
+            {block.priority && <Pip tone={tone}>{reportPriorityLabel(block.priority, t)}</Pip>}
             {block.category && <Pip tone="neutral">{block.category}</Pip>}
             {badges.map((b) => (
               <Badge key={b}>{b}</Badge>

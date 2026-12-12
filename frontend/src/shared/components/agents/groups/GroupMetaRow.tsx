@@ -11,6 +11,7 @@ import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
+import { TechnicalDetails } from '../TechnicalDetails'
 import type { GroupMetaVariant, GroupTimelineItem } from './groupTimeline'
 
 export type GroupMetaItem = Extract<
@@ -115,7 +116,7 @@ export function GroupMetaRow({
   const label = name ?? item.agentId
   const state: RetryUiState = retry ?? { kind: 'idle' }
   const stoppedChain = failed && (item.retryDisabled || state.kind === 'stopped')
-  return (
+  const row = (
     <div
       className={cn(
         'flex items-center gap-2 py-0.5 text-meta',
@@ -125,12 +126,7 @@ export function GroupMetaRow({
       <span className="shrink-0 opacity-60">
         <AgentAvatar agentId={item.agentId} config={avatar} size={16} title={label} />
       </span>
-      <span className="min-w-0 truncate">
-        {t(META_KEYS[item.variant], {
-          name: label,
-          error: item.error ?? t('groupChat.unknownError')
-        })}
-      </span>
+      <span className="min-w-0 truncate">{t(META_KEYS[item.variant], { name: label })}</span>
       {failed && onRetry && (
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {state.kind === 'error' && (
@@ -169,6 +165,16 @@ export function GroupMetaRow({
           )}
         </span>
       )}
+    </div>
+  )
+  // 原始报错不进正文，收在「查看技术详情」里。
+  if (!failed || item.error == null) return row
+  return (
+    <div>
+      {row}
+      <div data-group-tech-details className="pl-6">
+        <TechnicalDetails raw={item.error} />
+      </div>
     </div>
   )
 }

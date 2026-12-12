@@ -14,6 +14,7 @@ import { ChevronDown, Users } from 'lucide-react'
 import type { GroupAttachment } from '@shared/chat_model'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { STALL_1_MS, STALL_2_MS } from '@shared/assistant/runtime/useTurnStage'
 
 import type { GroupMentionMember } from '../../../../ai-gateway/groupChat'
@@ -98,7 +99,8 @@ export function GroupTranscript({
   members: readonly GroupMentionMember[]
   now: number
   loading: boolean
-  error: string | null
+  /** 读取消息的错误；null = 没出错。 */
+  error: unknown
   onRetryLoad: () => void
   empty: GroupTranscriptEmpty
   retryStates: ReadonlyMap<string, RetryUiState>
@@ -199,16 +201,12 @@ export function GroupTranscript({
   let content: React.ReactNode
   if (error != null && items.length === 0) {
     content = (
-      <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-meta text-ink-fg-3">
-        <span>{t('groupChat.transcript.loadFailed')}</span>
-        <button
-          type="button"
-          onClick={onRetryLoad}
-          className="text-aux text-ink-fg-1 underline-offset-2 hover:underline"
-        >
-          {t('groupChat.transcript.retryLoad')}
-        </button>
-      </div>
+      <QueryErrorState
+        title={t('groupChat.transcript.loadFailed')}
+        error={error}
+        retryLabel={t('common.reload')}
+        onRetry={onRetryLoad}
+      />
     )
   } else if (loading && items.length === 0) {
     content = skeleton ? (

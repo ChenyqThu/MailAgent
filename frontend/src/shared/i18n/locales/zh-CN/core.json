@@ -103,6 +103,7 @@
       "groupsRename": "重命名群聊",
       "groupsDelete": "删除群聊",
       "groupsSearch": "搜索群聊",
+      "groupStop": "停止本轮群聊回复",
       "newChat": "新建 AI 对话",
       "toggleLocale": "切换语言",
       "calViewDay": "日视图",

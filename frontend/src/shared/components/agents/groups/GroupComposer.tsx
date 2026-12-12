@@ -55,6 +55,7 @@ import type { ChatAttachment } from '@shared/lib/chat-attachments'
 import { toastError } from '@shared/state/toast'
 import { LiveBox, useLiveBox } from '@shared/hooks/liveBox'
 import { Loader } from '@shared/components/ui/loader'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { ComposerFrame } from '@shared/assistant/components/composer'
 import { ComposerPlusMenu } from '@shared/assistant/components/ComposerPlusMenu'
 import { createMailAgentAttachmentAdapter } from '@shared/assistant/runtime/chatAttachmentAdapter'
@@ -102,7 +103,11 @@ export interface GroupComposerHandle {
 export interface GroupComposerProps {
   handleRef?: Ref<GroupComposerHandle>
   onSend: (draft: GroupDraft) => Promise<void>
+  /** 正在写入用户消息。 */
   sending: boolean
+  /** 默认模式：消息已发出，成员还在逐个回复，说完之前发不了新消息。 */
+  replying: boolean
+  onStopRound: () => void
   disabled: boolean
   members: readonly GroupComposerMember[]
   /** labs on 才有：缺行 = mention。null = 未加载 / labs off（不显角标）。 */
@@ -178,7 +183,7 @@ function toGroupAttachments(
 }
 
 export function GroupComposer(props: GroupComposerProps): React.ReactElement {
-  const { onSend, sending, disabled } = props
+  const { onSend, sending, replying, disabled } = props
   // 非图片附件的读取结果（adapter 经 bridge 写入，chip 移除 / 发送后删除）。
   const [readBox] = useState(() => new LiveBox(new Map<string, ChatAttachment>()))
   // P2-L13 —— 本条消息 @ 出来的资料引用。存在这一层（不是 body 里）是因为发送发生在 onNew。
@@ -202,7 +207,7 @@ export function GroupComposer(props: GroupComposerProps): React.ReactElement {
     () => ({
       messages: EMPTY_MESSAGES,
       // canSend 的真门：Enter 与 Send 钮都经它，disabled / 发送中一律 no-op。
-      isSendDisabled: disabled || sending,
+      isSendDisabled: disabled || sending || replying,
       adapters: { attachments: adapter },
       onNew: async (message) => {
         const attached = message.attachments ?? []
@@ -217,7 +222,7 @@ export function GroupComposer(props: GroupComposerProps): React.ReactElement {
         await onSendBox.get()({ text, attachments, libraryRefs: refs, files })
       }
     }),
-    [disabled, sending, adapter, readBox, onSendBox]
+    [disabled, sending, replying, adapter, readBox, onSendBox]
   )
   const runtime = useExternalStoreRuntime(store)
   useLayoutEffect(() => {
@@ -233,6 +238,8 @@ export function GroupComposer(props: GroupComposerProps): React.ReactElement {
 function GroupComposerBody({
   handleRef,
   sending,
+  replying,
+  onStopRound,
   disabled,
   members,
   modes,
@@ -468,10 +475,22 @@ function GroupComposerBody({
           })}
         </div>
       )}
-      {(hint != null || runAlive || hasImage) && (
+      {(hint != null || runAlive || replying || hasImage) && (
         <div className="mb-1.5 flex flex-wrap items-center gap-3 text-micro text-ink-fg-3">
           {hint != null && <span className={cn(hint.warn && 'text-warn')}>{hint.text}</span>}
           {runAlive && <span>{t('groupChat.queuedBehind')}</span>}
+          {replying && (
+            <span className="flex items-center gap-2">
+              <span>{t('groupChat.replyingNote')}</span>
+              <button
+                type="button"
+                onClick={onStopRound}
+                className="text-ink-fg-1 underline-offset-2 hover:underline"
+              >
+                {t('groupChat.stop')}
+              </button>
+            </span>
+          )}
           {hasImage && <span>{t('groupChat.composer.attachImageNote')}</span>}
         </div>
       )}
@@ -479,7 +498,7 @@ function GroupComposerBody({
           （服务端要求 userText 非空，只带附件不算一条消息）。 */}
       <ComposerPrimitive.Root
         onSubmit={(e) => {
-          if (disabled || sending || textEmpty) e.preventDefault()
+          if (disabled || sending || replying || textEmpty) e.preventDefault()
         }}
       >
         <ComposerFrame
@@ -511,22 +530,27 @@ function GroupComposerBody({
           <div className="flex items-center gap-1">
             {/* 「+」= 附件入口（不给 mention 项：群的 @ 在正文里）。 */}
             <ComposerPlusMenu variant="icon" />
-            <ComposerPrimitive.Send
-              aria-label={t('groupChat.send')}
-              title={t('groupChat.send')}
-              disabled={disabled || sending || textEmpty}
-              className={cn(
-                'ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg',
-                'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
-                'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
-              )}
+            {/* 禁用的按钮收不到悬停，提示挂在外层。 */}
+            <HoverTip
+              text={replying ? t('groupChat.replyingSendHint') : t('groupChat.send')}
+              className="ml-auto"
             >
-              {sending ? (
-                <Loader variant="spinner" size={15} label={t('chat.composer.sending')} />
-              ) : (
-                <ArrowUp size={16} strokeWidth={2.5} />
-              )}
-            </ComposerPrimitive.Send>
+              <ComposerPrimitive.Send
+                aria-label={t('groupChat.send')}
+                disabled={disabled || sending || replying || textEmpty}
+                className={cn(
+                  'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
+                  'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
+                  'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
+                )}
+              >
+                {sending ? (
+                  <Loader variant="spinner" size={15} label={t('chat.composer.sending')} />
+                ) : (
+                  <ArrowUp size={16} strokeWidth={2.5} />
+                )}
+              </ComposerPrimitive.Send>
+            </HoverTip>
           </div>
         </ComposerFrame>
       </ComposerPrimitive.Root>

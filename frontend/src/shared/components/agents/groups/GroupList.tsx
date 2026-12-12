@@ -6,7 +6,7 @@
 // 🔴 群聊是桌面-only（发言链路走本地 gateway）。建群本身走 serve-api，在 web 上会「建得出来但一句
 // 话都发不了」——拿不到 gateway 时直接禁用入口并说明原因，不留这个洞。
 
-import { useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 
@@ -19,7 +19,9 @@ import { useRegisterPaletteCommands } from '@shared/components/command/paletteCo
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
+import { LeavingRow } from '../LeavingRow'
 import { SessionSearchBox, SessionSearchEmpty } from '../SessionSearchBox'
+import { useExitingRows } from '../useExitingRows'
 import { useListRowNav } from '../useListRowNav'
 import { useSessionFilter } from '../useSessionFilter'
 import type { GroupMemberMeta } from './members'
@@ -75,6 +77,8 @@ export function GroupList({
 
   const [query, setQuery] = useState('')
   const visible = useSessionFilter(items, query)
+  // 删除（含按 ⌫）后行先收起再离开；搜索时结果整批换，不做动画。
+  const shown = useExitingRows(visible, groupIdOf, query.trim().length === 0)
   const searchRef = useRef<HTMLInputElement>(null)
   const clearSearch = (): void => {
     setQuery('')
@@ -212,11 +216,10 @@ export function GroupList({
           <SessionSearchEmpty title={t('groupChat.noMatch')} onClear={clearSearch} />
         ) : (
           <div className="flex flex-col gap-0.5">
-            {visible.map((item) => {
+            {shown.map(({ key, item, leaving }) => {
               const live = liveBySession.get(item.id) ?? null
-              return (
+              const row = (
                 <GroupRow
-                  key={item.id}
                   rowProps={nav.rowProps(item.id)}
                   item={item}
                   parentTitle={
@@ -241,10 +244,19 @@ export function GroupList({
                   onDelete={() => removeRow(item.id)}
                 />
               )
+              return leaving ? (
+                <LeavingRow key={`leaving-${key}`}>{row}</LeavingRow>
+              ) : (
+                <Fragment key={key}>{row}</Fragment>
+              )
             })}
           </div>
         )}
       </div>
     </aside>
   )
+}
+
+function groupIdOf(item: GroupRowItem): number {
+  return item.id
 }

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { ReportBlock, ReportTrendBlock } from '@shared/api/types'
 import { type RenderCtx } from '../lib'
 import { ReportIcon } from '../primitives'
+import { TechnicalDetails } from '../TechnicalDetails'
 
 // ─── trend — 纯 CSS 柱 ──────────────────────────────────────────────────────
 export function TrendBlock({
@@ -171,18 +172,12 @@ export function UnknownBlock({ block }: { block: ReportBlock }): React.ReactElem
         border: '1px dashed rgb(var(--ink-border))'
       }}
     >
-      <div
-        style={{
-          fontFamily: 'ui-monospace, monospace',
-          fontSize: 11,
-          color: 'rgb(var(--ink-fg-3))',
-          marginBottom: 4
-        }}
-      >
-        {t('agents.block.unknown', { type: b.type })}
+      <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', marginBottom: 4 }}>
+        {t('agents.block.unknown')}
       </div>
       {b.text && <div style={{ fontSize: 13, color: 'rgb(var(--ink-fg-1))' }}>{b.text}</div>}
       {b.title && <div style={{ fontSize: 13, color: 'rgb(var(--ink-fg-1))' }}>{b.title}</div>}
+      <TechnicalDetails raw={`type: ${b.type}`} className="mt-1" />
     </div>
   )
 }

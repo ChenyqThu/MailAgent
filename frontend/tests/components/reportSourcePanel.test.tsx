@@ -76,3 +76,25 @@ test('焦点在行内「溯源」按钮上时，回车只由按钮处理，行�
   )
   expect(onOpen).not.toHaveBeenCalled()
 })
+
+test('优先级按界面语言显示，不露原始的「🔴 紧急」', async () => {
+  await i18n.changeLanguage('en-US')
+  try {
+    render(
+      <>
+        <EmailItemBlock
+          block={{ ...BLOCK, priority: '🔴 紧急' }}
+          ctx={{ ...FIXED_RENDER, onOpenEmail: () => {}, onJump: () => {} }}
+        />
+        <EmailSourcePanel
+          email={{ ...BLOCK, priority: '🔴 紧急' } as ReportEmailItemForPanel}
+          onClose={() => {}}
+        />
+      </>
+    )
+    expect(screen.queryByText(/紧急|🔴/)).toBeNull()
+    expect(screen.getAllByText('Critical').length).toBeGreaterThanOrEqual(2)
+  } finally {
+    await i18n.changeLanguage('zh-CN')
+  }
+})

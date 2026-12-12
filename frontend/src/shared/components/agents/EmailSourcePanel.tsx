@@ -8,6 +8,7 @@ import { useId, useState } from 'react'
 
 import { openExternalUrl } from '@shared/ipc/client'
 import { useActiveEmail } from '@shared/state/active-email'
+import { reportPriorityLabel } from '@shared/lib/ai_labels'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { priorityTone, fmtClock } from './lib'
@@ -244,7 +245,9 @@ export function EmailSourcePanel({
                   </div>
                 )}
                 <div className="flex items-center flex-wrap" style={{ gap: 8 }}>
-                  {shown.priority && <Pip tone={tone}>{shown.priority}</Pip>}
+                  {shown.priority && (
+                    <Pip tone={tone}>{reportPriorityLabel(shown.priority, t)}</Pip>
+                  )}
                   {shown.category && <Pip tone="neutral">{shown.category}</Pip>}
                   {shown.ai_action && (
                     <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-2))' }}>
