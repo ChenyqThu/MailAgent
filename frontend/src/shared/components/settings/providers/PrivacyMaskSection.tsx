@@ -45,7 +45,10 @@ const BUILTIN_CATEGORIES: readonly PrivacyBuiltinCategory[] = [
 const SAMPLE_DEFAULTS: Record<string, string> = {
   secret: 'sk-ant-api03-1234567890abcdefghijklmnop',
   phone: '13800138000',
-  email: 'alice.chen@example.com'
+  email: 'alice.chen@example.com',
+  // 两个号码都能通过校验位检查，换成随手写的数字预览里就不会被替换。
+  id_card: '11010519491231002X',
+  bank_card: '4111111111111111'
 }
 
 /** 还在撤销窗口里的规则删除，条目是规则 id。窗口内规则照常生效，只是不在列表里显示。 */
@@ -339,7 +342,7 @@ export function PrivacyMaskSection(): React.ReactElement {
 
   const [clearingHits, setClearingHits] = React.useState(false)
   const [sampleInput, setSampleInput] = React.useState(
-    `${SAMPLE_DEFAULTS.email} / ${SAMPLE_DEFAULTS.phone} / ${SAMPLE_DEFAULTS.secret}`
+    BUILTIN_CATEGORIES.map((cat) => SAMPLE_DEFAULTS[cat]).join(' / ')
   )
 
   const toggle = useOptimisticMutation({

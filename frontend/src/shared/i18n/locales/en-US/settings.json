@@ -3,6 +3,8 @@
     "title": "Settings",
     "appearance": "Appearance",
     "toggleFailed": "Couldn't switch “{name}”. Restored the previous state.",
+    "toggledOn": "Turned on “{name}”",
+    "toggledOff": "Turned off “{name}”",
     "toolTiers": {
       "setFailed": "Couldn't change the approval setting for {name}",
       "restoreFailed": "Couldn't restore the previous approval settings",
@@ -15,6 +17,12 @@
       "desc": "Skills the AI can use. When a skill is off, the AI stops using its tools and guidance from the next conversation.",
       "enabled": "Enabled",
       "unavailable": "Unavailable: {reason}",
+      "problem": {
+        "mcpNotConfigured": "Not available yet: the MCP connector it needs isn't set up. Connect it under Connectors to use this skill.",
+        "unavailableUnknown": "Not available right now. Copy the details to see why.",
+        "tampered": "The file “{path}” changed after install, so this skill was stopped for safety. Reinstall it, or trust it again once you've confirmed the change.",
+        "lastErrorUnknown": "The last run failed. Copy the details to see why."
+      },
       "toolCount": "{n, plural, one {# API tool} other {# API tools}}",
       "scopes": "Scopes",
       "toggleAria": "Turn skill “{name}” on or off",
@@ -28,7 +36,7 @@
       "sourceUserCreated": "User-created",
       "sourceThirdParty": "Third-party",
       "currentHash": "Current package hash",
-      "argvPattern": "Argv pattern (one item per line; prefix regex with pattern:)",
+      "argvPattern": "Allowed command arguments (one per line; start a regex with pattern:)",
       "cwdScope": "Working-directory scopes",
       "readScopes": "Read scopes",
       "writeScopes": "Write scopes",
@@ -37,7 +45,7 @@
       "networkMode": "Network access",
       "networkModeOff": "No network access",
       "networkModeGated": "Network access needs approval",
-      "trustScopeNote": "At run time the package version, entry file and argv pattern are checked. Directory scopes, network access and secret names are only saved with the trust record and don't restrict the skill yet.",
+      "trustScopeNote": "At run time the package version, entry file and allowed command arguments are checked. Directory scopes, network access and secret names are only saved with the trust record and don't restrict the skill yet.",
       "trustState": {
         "none": "Not trusted to run",
         "trusted": "Trusted",
@@ -57,7 +65,7 @@
       "trustVersion": "Trust this version",
       "revokeTrust": "Revoke trust",
       "exportSkill": "Export skill",
-      "exportPlugin": "Export as Plugin"
+      "exportPlugin": "Export as Agent plugin"
     },
     "skillDrafts": {
       "title": "Skill drafts",
@@ -69,7 +77,30 @@
         "published": "Published"
       },
       "empty": "No skill drafts.",
-      "noSkillMd": "SKILL.md is missing or unreadable.",
+      "loading": "Loading…",
+      "loadError": "Couldn't load skill drafts",
+      "detailLoadError": "Couldn't refresh the draft details. The check result below may be out of date",
+      "skillMdLoadError": "Couldn't read SKILL.md",
+      "noSkillMd": "This draft has no SKILL.md yet.",
+      "validation": {
+        "pending": "This draft hasn't been checked yet. It can be published after it passes.",
+        "ready": "Check passed. Ready to publish",
+        "needsFix": "{count, plural, one {# issue needs fixing} other {# issues need fixing}} before publishing",
+        "technical": "Technical details",
+        "issue": {
+          "skillMdEmpty": "SKILL.md is missing or empty",
+          "manifestInvalid": "manifest.json is missing or malformed",
+          "builtinConflict": "The name “{name}” is taken by a built-in skill. Pick another",
+          "nameMismatch": "The name in manifest.json must match the draft name",
+          "scriptNoteMissing": "This script has no notes yet",
+          "scriptNoteField": "This script's notes are missing “{field}”",
+          "testsPositive": "The tests need a positive example",
+          "testsNegative": "The tests need a negative example",
+          "testsExpected": "The tests need an expected output",
+          "unreadable": "Files in this draft can't be read. They may be damaged",
+          "other": "Another issue couldn't be described automatically. See technical details"
+        }
+      },
       "publishAndEnable": "Publish and enable",
       "publishOnly": "Publish without enabling",
       "published": "Published “{name}”",
@@ -79,8 +110,8 @@
       "discard": "Discard",
       "discarded": "Discarded draft “{name}”",
       "discardFailed": "Couldn't discard draft “{name}”. It's back in the list.",
-      "pluginImport": "Import Agent Plugin",
-      "pluginImportFailed": "Couldn't import the Agent Plugin",
+      "pluginImport": "Import Agent plugin",
+      "pluginImportFailed": "Couldn't import the Agent plugin",
       "pluginItem": "{path}: {status}",
       "mcpDetected": "Detected MCP Servers: {names}. This version does not import them yet."
     },
@@ -408,9 +439,15 @@
       "connectedAt": "Connected at {time}",
       "lastEventAt": "Last message received {time}",
       "noCredential": "No app credentials for the chat bot yet — fill in the App ID and App Secret under \"App credentials\" below and save.",
-      "conflict": "Another MailAgent instance was detected ({reason}). Feishu does not broadcast to multiple long-lived connections, so instances would steal each other's messages — this one deliberately did not connect. Keep only one running (stop the pm2 mail-sync process when using the desktop app).",
+      "conflict": "Another MailAgent instance was detected ({reason}). Feishu does not broadcast to multiple long-lived connections, so instances would steal each other's messages — this one deliberately did not connect. Keep only one running (when using the desktop app, first stop the background service started from the command line).",
       "conflictUnknown": "reason unknown",
-      "lastError": "Last error: {message}",
+      "errors": {
+        "credential": "The last connection failed: the app credentials couldn't be read. Save the App ID and App Secret again below, then restart the background services.",
+        "auth": "The last connection failed: Feishu didn't accept these app credentials. Check the App ID and App Secret on the Feishu Open Platform, save them again, then restart the background services.",
+        "timeout": "The last connection to Feishu timed out. Check your network or proxy settings. It will retry automatically.",
+        "unreachable": "The last attempt couldn't reach Feishu. Check your network or proxy settings. It will retry automatically.",
+        "unknown": "The last connection to Feishu hit an error. It will retry automatically. If it keeps failing, restart the background services or copy the details and send them to us."
+      },
       "status": {
         "connected": "Connected",
         "unknown": "Status unknown",
@@ -442,11 +479,11 @@
       },
       "bind": {
         "title": "Bound Feishu account",
-        "boundTo": "Bound open_id: {openId}",
+        "boundTo": "Bound Feishu account ID: {openId}",
         "boundAt": "Bound at {time}",
-        "bot": "Chat bot: {name} (app_id {appId})",
+        "bot": "Chat bot: {name} (App ID {appId})",
         "unknownBot": "not connected yet, name unknown",
-        "sameNameTrap": "Two Feishu apps can share a display name — identify by app_id / open_id, never by name.",
+        "sameNameTrap": "Two Feishu apps can share a display name. Tell them apart by App ID and account ID, not by name.",
         "unbound": "Not bound yet. Only the bound Feishu account reaches the command channel; everyone else is refused.",
         "codePending": "A pairing code is already waiting (valid until {time}). Generate a new one if you lost it.",
         "issue": "Generate pairing code",
@@ -577,9 +614,9 @@
       "title": "Image Generation Model",
       "desc": "The model used to create or edit images in chat. Only OpenAI or OpenAI-compatible providers can be selected. Takes effect on save, no restart needed.",
       "label": "Image model",
-      "helper": "Candidates = enabled models of the enabled OpenAI / OpenAI-compatible providers under Model Services. Leave empty and an image request in chat will point you back here.",
+      "helper": "Candidates = enabled models of the enabled OpenAI / OpenAI-compatible providers under Model providers. Leave empty and an image request in chat will point you back here.",
       "placeholder": "Not configured",
-      "noCandidates": "No candidate models: add and enable an OpenAI or OpenAI-compatible provider under Model Services first, then enable its image model (e.g. gpt-image-1)."
+      "noCandidates": "No candidate models: add and enable an OpenAI or OpenAI-compatible provider under Model providers first, then enable its image model (e.g. gpt-image-1)."
     },
     "memoryCaptureModel": {
       "title": "Memory Extraction Model",
@@ -630,7 +667,7 @@
       "history": "Version history",
       "rollback": "Restore this version",
       "rollingBack": "Restoring…",
-      "rolledBackToast": "Restored to this version",
+      "rolledBackToast": "Restored the version from {time}",
       "rollbackError": "Couldn't restore “{name}” to this version",
       "emptyHistory": "No version history yet",
       "updatedBy": "Changed by: {name}",
@@ -677,11 +714,11 @@
       }
     },
     "providers": {
-      "title": "Model services",
-      "helper": "Manage the model services the AI uses. Official APIs, OpenAI- or Anthropic-compatible relays and local models can be added side by side. The “Default” service keeps the gateway settings you entered before, so models you already picked keep working.",
+      "title": "Model providers",
+      "helper": "Manage the model providers the AI uses. Official APIs, OpenAI- or Anthropic-compatible relays and local models can be added side by side. The “Default” provider keeps the gateway settings you entered before, so models you already picked keep working.",
       "loading": "Loading…",
-      "loadError": "Couldn't load model services. The background service may still be starting.",
-      "empty": "No services yet. Click “Add” in the top-right to create one from a template.",
+      "loadError": "Couldn't load the providers. The background service may still be starting.",
+      "empty": "No providers yet. Click “Add” in the top-right to create one from a template.",
       "addButton": "Add",
       "addTitle": "Add provider",
       "added": "Added “{name}”",
@@ -716,7 +753,7 @@
       "deleteAria": "Delete {name}",
       "dragAria": "Drag to reorder {name}",
       "disabledBadge": "Disabled",
-      "keyMissingBadge": "No key",
+      "keyMissingBadge": "No API key",
       "privacyMaskBadge": "Masking on",
       "status": {
         "untested": "API key set, connection not tested yet",
@@ -735,7 +772,7 @@
       "catalogSyncFailedDetail": "The new catalog couldn't be downloaded. Check your network and try again. The catalog already on this device is still in use.",
       "displayName": "Name",
       "baseUrl": "API base URL",
-      "baseUrlPlaceholder": "Empty = official default endpoint",
+      "baseUrlPlaceholder": "Leave empty to use the official default address",
       "categories": {
         "all": "All",
         "popular": "Popular",
@@ -754,17 +791,17 @@
         "clearFailed": "Couldn't clear the API key for “{name}”. Restored it.",
         "localClearFailed": "A copy of the API key is still on this computer",
         "localSaveFailed": "Saved the API key, but AI email preprocessing can't use it yet",
-        "save": "Save key",
+        "save": "Save API key",
         "saved": "API key updated",
         "showAria": "Show API key",
         "hideAria": "Hide API key"
       },
       "keyPool": {
         "title": "Backup API keys",
-        "helper": "One backup API key per line. When the main key is rate-limited, requests switch to a backup key, then return to the main key once it recovers so prompt caching keeps saving cost.",
-        "countBadge": "{count, plural, one {# key} other {# keys}}",
-        "placeholder": "One backup key per line, e.g.\nsk-spare-1\nsk-spare-2",
-        "save": "Save backup keys",
+        "helper": "One backup API key per line. When the main API key is rate-limited, requests switch to a backup one, then return to the main API key once it recovers so prompt caching keeps saving cost.",
+        "countBadge": "{count, plural, one {# API key} other {# API keys}}",
+        "placeholder": "One backup API key per line, e.g.\nsk-spare-1\nsk-spare-2",
+        "save": "Save backup API keys",
         "clear": "Clear",
         "cleared": "{count, plural, one {Cleared # backup API key} other {Cleared # backup API keys}}",
         "clearFailed": "Couldn't clear the backup API keys. Restored them.",
@@ -806,7 +843,7 @@
         "noBaseUrl": "No API base URL yet",
         "badBaseUrl": "This API base URL can't be used. Check the address",
         "noModelList": "This service doesn't offer a model list. Add models manually",
-        "clearing": "The key you just cleared can still be restored. Testing is paused until then, because it would use the old key.",
+        "clearing": "The API key or header you just cleared can still be restored. Testing is paused until then, so it doesn't run against the old settings.",
         "modelAuto": "Auto-select model",
         "modelAria": "Select model to probe"
       },
@@ -815,6 +852,9 @@
         "refresh": "Fetch model list",
         "refreshing": "Fetching…",
         "loading": "Loading…",
+        "loadError": "Couldn't load models",
+        "invalidNumber": "Enter a whole number greater than 0 (tokens). Press Esc to restore the previous value",
+        "manualAria": "Model name to add manually",
         "empty": "No models yet. Click “Fetch model list” to get them. If the service doesn't offer a list, add models manually below.",
         "noMatch": "No models match the current filter.",
         "clearFilter": "Clear filter",
@@ -880,7 +920,7 @@
         "probing": "Testing…",
         "probeOk": "Connected ({ms}ms)",
         "modelsFetchFailed": "Created, but the model list couldn't be fetched. Check the API base URL and API key, then fetch again, or add models manually",
-        "baseUrlRequired": "Required (this protocol has no official default endpoint)",
+        "baseUrlRequired": "Required (this protocol has no official default address)",
         "submit": "Create",
         "cancel": "Cancel"
       },
@@ -901,7 +941,7 @@
     },
     "privacyMask": {
       "title": "Outbound Privacy Masking",
-      "helper": "Before anything is sent to a model service, sensitive data is replaced with placeholders on this device and restored in replies and tool arguments. Only applies to services with “Outbound privacy masking” turned on. Only hit counts are recorded, never the original text.",
+      "helper": "Before anything is sent to a model provider, sensitive data is replaced with placeholders on this device and restored in replies and tool arguments. Only applies to services with “Outbound privacy masking” turned on. Only hit counts are recorded, never the original text.",
       "loading": "Loading privacy masking config…",
       "loadFailed": "Failed to load privacy masking config",
       "effectUnknown": "Couldn't load your services, so it's unclear which ones are masked",
@@ -921,7 +961,7 @@
         },
         "id_card": {
           "label": "National ID (18-digit checksum)",
-          "helper": "Validated with ISO 7064 check digit to avoid order-ID false positives"
+          "helper": "Checks the final check digit so order numbers and similar digits aren't mistaken for ID numbers"
         },
         "phone": {
           "label": "Mobile phone numbers",
@@ -932,13 +972,13 @@
           "helper": "Masks emails outbound and restores them inside text and tool call inputs"
         },
         "bank_card": {
-          "label": "Bank card numbers (Luhn)",
-          "helper": "Matches 16–19 digit sequences verified by Luhn checksum"
+          "label": "Bank card numbers",
+          "helper": "Only replaces 16–19 digit card numbers whose check digit is valid"
         }
       },
       "customRules": {
         "title": "Custom regex rules",
-        "helper": "Add custom regex patterns (e.g. EMP-\\d{6}); syntax and catastrophic ReDoS patterns are checked before saving.",
+        "helper": "Add custom regex patterns (e.g. EMP-\\d{6}); before saving, the syntax is checked and rules that match nothing or could stall sending are rejected.",
         "namePlaceholder": "Rule name",
         "tagLabel": "Placeholder tag",
         "patternLabel": "Regular expression",
@@ -972,6 +1012,12 @@
       "shortcutCardHelper": "Inspect live token spend, cache savings, and probe logs in the Operations view",
       "openLlmDashboard": "Open LLM Dashboard",
       "rangeAria": "Usage time range",
+      "range": {
+        "24h": "24 hours",
+        "7d": "7 days",
+        "30d": "30 days"
+      },
+      "callsCount": "{count, plural, one {# call} other {# calls}}",
       "refreshAria": "Refresh usage analytics",
       "loading": "Loading usage analytics…",
       "loadError": "Couldn't load usage stats. The background service may still be starting.",
@@ -1021,7 +1067,15 @@
         "clear": "Clear",
         "cleared": "Diagnostics log cleared",
         "clearFail": "Failed to clear diagnostics log",
-        "empty": "No diagnostic or probe logs yet."
+        "empty": "No diagnostic or probe logs yet.",
+        "loading": "Loading the diagnostics log…",
+        "loadError": "Couldn't load the diagnostics log.",
+        "kind": {
+          "probe": "Connection check (before adding)",
+          "test": "Connection check",
+          "models_refresh": "Model list refresh",
+          "runtime_error": "Call failed"
+        }
       }
     },
     "skillPacks": {
@@ -1073,7 +1127,7 @@
         "fetchFailed": "Couldn't fetch the skill pack preview",
         "unnamed": "(unnamed)",
         "source": "Source: ",
-        "packHash": "Pack hash: ",
+        "packHash": "Package fingerprint: ",
         "entryHint": "Entry hint: ",
         "files": "{count, plural, one {Files (# file)} other {Files (# files)}}",
         "declaredSecrets": "Declared secrets",
@@ -1096,7 +1150,9 @@
         "saving": "Saving…",
         "save": "Save config",
         "title": "config.json (non-sensitive config, plaintext, shared with the script)",
-        "loading": "Loading…"
+        "loading": "Loading…",
+        "loadError": "Couldn't load the skill pack config",
+        "empty": "This skill pack has no settings yet. If needed, enter a JSON object below and save."
       },
       "secret": {
         "set": "Set {time}",
@@ -1127,7 +1183,7 @@
         "uninstalling": "Uninstalling…",
         "confirmUninstall": "Confirm uninstall",
         "cancel": "Cancel",
-        "uninstalled": "Uninstalled {name}",
+        "uninstalled": "Uninstalled “{name}”",
         "uninstallFailed": "Couldn't uninstall “{name}”"
       }
     },
@@ -1937,7 +1993,10 @@
       },
       "notionAgent": {
         "cliMissing": "notion-agent CLI not found",
-        "needsAuth": "notion-agent is not authenticated (missing token_v2)",
+        "needsAuth": "notion-agent isn't signed in to Notion yet. Run the command below in Terminal to sign in",
+        "loadError": "Couldn't load the Notion settings",
+        "notConnected": "Not connected",
+        "agentsLoadError": "Couldn't load the Agent list",
         "account": "Account",
         "workspace": "Workspace {space}",
         "agent": "Bound Agent",

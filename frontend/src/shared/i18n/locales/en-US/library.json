@@ -254,6 +254,8 @@
     "settings": {
       "title": "Library",
       "mounted": "Mounted folders",
+      "mountsLoadError": "Couldn't load mounted folders",
+      "mountsEmpty": "No folders mounted yet. Once mounted, the AI can read or write files in them with the access you choose.",
       "usage": "Storage used",
       "rescan": "Rescan Library",
       "rescanHint": "Use this after adding, deleting, or changing files outside the app, so the Library catches up.",

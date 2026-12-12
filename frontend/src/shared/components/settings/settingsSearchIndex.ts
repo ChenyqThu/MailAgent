@@ -168,8 +168,9 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     tab: 'ai',
     anchorId: AI_TAB_ANCHOR_IDS.modelServices,
     titleKey: 'settings.providers.title',
-    title: '模型服务与 Provider 管理',
+    title: '模型服务商',
     keywords: [
+      '模型服务',
       '429 Pool',
       'ai',
       'llm',

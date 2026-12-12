@@ -20,7 +20,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 import type { MailApi, SkillSummary, SkillTrustRule } from '@shared/api/types'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import {
@@ -74,6 +74,23 @@ const TRUST_STATE_KEYS: Record<SkillTrustRule['state'], string> = {
   revoked: 'settings.skills.trustState.revoked'
 }
 
+/** 后端给的不可用原因 / 最近错误是英文原文或代号，这里换成给人看的说法；原文只进「复制详情」。 */
+function skillProblemText(
+  kind: 'unavailable' | 'lastError',
+  raw: string,
+  t: ReturnType<typeof useTranslation>['t']
+): string {
+  if (kind === 'unavailable') {
+    return raw.startsWith('MCP connector not configured')
+      ? t('settings.skills.problem.mcpNotConfigured')
+      : t('settings.skills.problem.unavailableUnknown')
+  }
+  const tampered = /^tampered:(.+)$/.exec(raw)
+  return tampered
+    ? t('settings.skills.problem.tampered', { path: tampered[1] })
+    : t('settings.skills.problem.lastErrorUnknown')
+}
+
 /** The label + helper cell content of a skill row — shared by the plain Row and the expandable
  *  config header so the two render identically. `extraNote` (task 07-22) carries a per-skill
  *  clarification line (calendar chat-tools scope / notion_agent master-flag off). */
@@ -94,8 +111,9 @@ function SkillMeta({
         <span className="flex flex-col gap-0.5">
           <span>{skill.description}</span>
           {!skill.available && skill.unavailableReason ? (
-            <span className="text-meta text-ink-fg-3 italic">
-              {t('settings.skills.unavailable', { reason: skill.unavailableReason })}
+            <span className="flex flex-wrap items-center gap-1.5 text-meta text-ink-fg-3 italic">
+              {skillProblemText('unavailable', skill.unavailableReason, t)}
+              <CopyDetailsButton details={skill.unavailableReason} />
             </span>
           ) : null}
           {extraNote ? <span className="text-meta text-ink-fg-3 italic">{extraNote}</span> : null}
@@ -121,7 +139,12 @@ function SkillMeta({
               </span>
             ) : null}
           </span>
-          {skill.lastError ? <span className="text-meta text-fail">{skill.lastError}</span> : null}
+          {skill.lastError ? (
+            <span className="flex flex-wrap items-center gap-1.5 text-meta text-fail">
+              {skillProblemText('lastError', skill.lastError, t)}
+              <CopyDetailsButton details={skill.lastError} />
+            </span>
+          ) : null}
         </span>
       </div>
     </>

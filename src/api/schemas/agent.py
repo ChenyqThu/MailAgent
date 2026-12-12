@@ -34,6 +34,7 @@ class AgentProfileHistoryEntryData(BaseModel):
     sessionId: Optional[int] = None
     messageId: Optional[int] = None
     createdAt: float
+    content: Optional[str] = None
 
 
 class AgentProfileHistoryListData(BaseModel):

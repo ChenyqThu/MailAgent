@@ -1,6 +1,6 @@
 // ⌘K 命令：页面登记入口、匹配规则，以及与页面无关的全局命令。
 
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -30,11 +30,7 @@ import { toggleLocale } from '@shared/i18n'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { describeError } from '@shared/lib/describeError'
 import { useAppearance } from '@shared/state/appearance'
-import {
-  useCommandContext,
-  type PaletteCommand,
-  type PaletteCommandLevel
-} from '@shared/state/command-context'
+import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { openNewCompose } from '@shared/state/compose-new'
 import { toggleNavPanel, useNavPanelOpen } from '@shared/state/nav-shell'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
@@ -46,58 +42,10 @@ import { setUpdaterStatus, updaterStateLabelKey } from '@shared/state/updater'
 import { IS_WEB } from './commandPaletteTypes'
 import { useOpenObjectCommands } from './useOpenObjectCommands'
 
-export interface RegisterPaletteCommandsOptions {
-  /** 组标题，已翻译。对象级写清是哪个对象，如「这封邮件 · 主题」。 */
-  title: string
-  /** 默认 'object'。 */
-  level?: PaletteCommandLevel
-  /** 对象还没加载好、或显示的还是上一个对象时传 false，命令整组不出现。 */
-  enabled?: boolean
-}
-
-/**
- * 把当前对象或页面的命令登记到 ⌘K，卸载时自动撤下。
- *
- *   useRegisterPaletteCommands('email', commands, { title: t('palette.context.email', { subject }) })
- *
- * - `commands` 可以每次渲染新建，不用 memo；执行的总是最近一次渲染给的 `run`。
- * - 必须写在组件提前 return 之前。
- * - 面板会先关闭再调 `run`；`run` 里自己提示失败。
- */
-export function useRegisterPaletteCommands(
-  scope: string,
-  commands: readonly PaletteCommand[],
-  { title, level = 'object', enabled = true }: RegisterPaletteCommandsOptions
-): void {
-  const key = `${scope}:${useId()}`
-  const latest = useRef(commands)
-  useEffect(() => {
-    latest.current = commands
-  })
-
-  const signature = JSON.stringify(
-    commands.map((c) => [c.id, c.label, c.keywords, c.shortcut, c.enabled])
-  )
-  useEffect(() => {
-    const visible = enabled ? latest.current.filter((c) => c.enabled !== false) : []
-    const { register, unregister } = useCommandContext.getState()
-    if (visible.length === 0) {
-      unregister(key)
-      return
-    }
-    register({
-      key,
-      level,
-      title,
-      commands: visible.map((command) => ({
-        ...command,
-        run: () => latest.current.find((c) => c.id === command.id)?.run()
-      }))
-    })
-  }, [key, level, title, enabled, signature])
-
-  useEffect(() => () => useCommandContext.getState().unregister(key), [key])
-}
+export {
+  useRegisterPaletteCommands,
+  type RegisterPaletteCommandsOptions
+} from './registerPaletteCommands'
 
 const ASCII_RE = /^[\x20-\x7e]+$/
 

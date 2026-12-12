@@ -121,7 +121,7 @@ describe('AiTab — providerRegistryEnabled=false（默认，字节级现状）'
     expect(screen.getByText('LLM API Key')).toBeTruthy()
     expect(screen.getAllByText('启用模型列表').length).toBeGreaterThan(0)
     expect(screen.getByText('全局默认模型')).toBeTruthy()
-    expect(screen.queryByText('模型服务')).toBeNull()
+    expect(screen.queryByText('模型服务商')).toBeNull()
     // 旧网关的请求不经过脱敏，显示规则会让人误以为在保护。
     expect(screen.queryByText('出站隐私脱敏')).toBeNull()
   })
@@ -148,7 +148,7 @@ describe('AiTab — providerRegistryEnabled=true（模型服务取代旧网关�
     registryEnabled = true
     setReadyEnv()
     renderUi()
-    expect(await screen.findByText('模型服务')).toBeTruthy()
+    expect(await screen.findByText('模型服务商')).toBeTruthy()
     expect(screen.getByText('出站隐私脱敏')).toBeTruthy()
     await waitFor(() => {
       expect(screen.queryByText('网关 base URL')).toBeNull()

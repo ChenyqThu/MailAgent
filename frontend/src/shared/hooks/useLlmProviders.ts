@@ -431,6 +431,10 @@ export function useLlmProviderModels(
 ): {
   models: LlmProviderModel[]
   isLoading: boolean
+  /** 只在手上没有模型列表时为 true；已显示着的列表后台重读失败不算。 */
+  isError: boolean
+  error: unknown
+  refetch: () => void
 } {
   const q = useQuery({
     queryKey: qk.llm.providerModels(providerId),
@@ -444,7 +448,13 @@ export function useLlmProviderModels(
     () => (q.data?.models ?? []).filter((m) => !hidden.has(m.id)),
     [q.data?.models, hidden]
   )
-  return { models, isLoading: q.isLoading }
+  return {
+    models,
+    isLoading: q.isLoading,
+    isError: q.isLoadingError,
+    error: q.error,
+    refetch: () => void q.refetch()
+  }
 }
 
 // ── providerRef 分组（功能位选择器「按 provider 分组」展示）────────────────────────────

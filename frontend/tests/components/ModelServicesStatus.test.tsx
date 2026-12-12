@@ -142,7 +142,7 @@ describe('连接状态', () => {
   test('列表读取失败 → 说明原因，能重新加载', async () => {
     providersDown = true
     mount(<ModelServicesSection />)
-    await screen.findByText(/模型服务列表没加载出来/)
+    await screen.findByText(/服务商列表没加载出来/)
     providersDown = false
     fireEvent.click(screen.getByText('重新加载'))
     await screen.findByText('DEFAULT')
@@ -327,6 +327,15 @@ describe('出站隐私脱敏', () => {
     expect(
       screen.getByLabelText('本地预览（不发出网络请求）').nextElementSibling!.textContent
     ).toContain('[[PII_EMAIL_1]]')
+  })
+
+  test('默认示例覆盖全部五类内置规则，开关任何一类预览都会跟着变', async () => {
+    mount(<PrivacyMaskSection />)
+    const sample = await screen.findByLabelText('本地预览（不发出网络请求）')
+    const output = (): string => sample.nextElementSibling!.textContent!
+    for (const tag of ['EMAIL', 'PHONE', 'SECRET', 'ID_CARD', 'BANK_CARD']) {
+      expect(output()).toContain(`[[PII_${tag}_1]]`)
+    }
   })
 
   test('预览和发送时一致：证件号、银行卡号只有校验通过才替换', async () => {

@@ -1,0 +1,62 @@
+// 页面和对象把自己的命令登记到 ⌘K。单独成文件，设置页这类轻量组件引用它时不会把全局命令的依赖一起带进来。
+
+import { useEffect, useId, useRef } from 'react'
+
+import {
+  useCommandContext,
+  type PaletteCommand,
+  type PaletteCommandLevel
+} from '@shared/state/command-context'
+
+export interface RegisterPaletteCommandsOptions {
+  /** 组标题，已翻译。对象级写清是哪个对象，如「这封邮件 · 主题」。 */
+  title: string
+  /** 默认 'object'。 */
+  level?: PaletteCommandLevel
+  /** 对象还没加载好、或显示的还是上一个对象时传 false，命令整组不出现。 */
+  enabled?: boolean
+}
+
+/**
+ * 把当前对象或页面的命令登记到 ⌘K，卸载时自动撤下。
+ *
+ *   useRegisterPaletteCommands('email', commands, { title: t('palette.context.email', { subject }) })
+ *
+ * - `commands` 可以每次渲染新建，不用 memo；执行的总是最近一次渲染给的 `run`。
+ * - 必须写在组件提前 return 之前。
+ * - 面板会先关闭再调 `run`；`run` 里自己提示失败。
+ */
+export function useRegisterPaletteCommands(
+  scope: string,
+  commands: readonly PaletteCommand[],
+  { title, level = 'object', enabled = true }: RegisterPaletteCommandsOptions
+): void {
+  const key = `${scope}:${useId()}`
+  const latest = useRef(commands)
+  useEffect(() => {
+    latest.current = commands
+  })
+
+  const signature = JSON.stringify(
+    commands.map((c) => [c.id, c.label, c.keywords, c.shortcut, c.enabled])
+  )
+  useEffect(() => {
+    const visible = enabled ? latest.current.filter((c) => c.enabled !== false) : []
+    const { register, unregister } = useCommandContext.getState()
+    if (visible.length === 0) {
+      unregister(key)
+      return
+    }
+    register({
+      key,
+      level,
+      title,
+      commands: visible.map((command) => ({
+        ...command,
+        run: () => latest.current.find((c) => c.id === command.id)?.run()
+      }))
+    })
+  }, [key, level, title, enabled, signature])
+
+  useEffect(() => () => useCommandContext.getState().unregister(key), [key])
+}

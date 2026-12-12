@@ -551,6 +551,8 @@ export interface AgentProfileHistoryEntry {
   sessionId: number | null
   messageId: number | null
   createdAt: number
+  /** 这一版的全文，恢复前预览用。 */
+  content?: string | null
 }
 
 export interface SkillSummary {

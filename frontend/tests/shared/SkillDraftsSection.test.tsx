@@ -185,4 +185,86 @@ describe('SkillDraftsSection', () => {
     expect(screen.getByText(/name is unsupported/)).toBeTruthy()
     expect(screen.getByText('settings.skillDrafts.mcpDetected')).toBeTruthy()
   })
+
+  test('校验结果按条说人话：总结 + 每条问题和位置，原始 JSON 收进技术详情', async () => {
+    const invalid = {
+      ...draft,
+      status: 'invalid',
+      validation: {
+        valid: false,
+        errors: [
+          'SKILL.md is required and must be non-empty',
+          'tests are missing negative case',
+          'script scripts/run.py is missing script_notes.reads',
+          'something brand new'
+        ]
+      }
+    }
+    listSkillDrafts.mockResolvedValue([invalid])
+    getSkillDraft.mockResolvedValue(invalid)
+    await openDraft()
+    expect(screen.getByText('settings.skillDrafts.validation.needsFix')).toBeTruthy()
+    expect(screen.getByText('settings.skillDrafts.validation.issue.skillMdEmpty')).toBeTruthy()
+    expect(screen.getByText('settings.skillDrafts.validation.issue.testsNegative')).toBeTruthy()
+    expect(screen.getByText('settings.skillDrafts.validation.issue.scriptNoteField')).toBeTruthy()
+    expect(screen.getByText('scripts/run.py')).toBeTruthy()
+    expect(screen.getByText('settings.skillDrafts.validation.issue.other')).toBeTruthy()
+    const details = screen.getByText('settings.skillDrafts.validation.technical').closest('details')!
+    expect(details.open).toBe(false)
+    expect(details.textContent).toContain('something brand new')
+    expect(screen.getByText('common.copyDetails')).toBeTruthy()
+  })
+
+  test('校验通过时总结说可以发布', async () => {
+    await openDraft()
+    expect(screen.getByText('settings.skillDrafts.validation.ready')).toBeTruthy()
+  })
+
+  test('草稿列表读取失败 → 不说暂无草稿；能重新加载', async () => {
+    listSkillDrafts.mockRejectedValueOnce(new Error('offline'))
+    renderUi()
+    expect(await screen.findByText('settings.skillDrafts.loadError')).toBeTruthy()
+    expect(screen.queryByText('settings.skillDrafts.empty')).toBeNull()
+    fireEvent.click(screen.getByText('common.reload'))
+    expect(await screen.findByText('weekly-helper')).toBeTruthy()
+  })
+
+  test('SKILL.md 读取出错 → 说没读出来并能重试；文件确实不存在才说缺失', async () => {
+    readSkillDraftFile.mockRejectedValueOnce(new Error('offline'))
+    getSkillDraft.mockRejectedValueOnce(new Error('offline'))
+    renderUi()
+    fireEvent.click(await screen.findByText('weekly-helper'))
+    expect(await screen.findByText('settings.skillDrafts.skillMdLoadError')).toBeTruthy()
+    expect(screen.getByText('settings.skillDrafts.detailLoadError')).toBeTruthy()
+    expect(screen.queryByText('settings.skillDrafts.noSkillMd')).toBeNull()
+    fireEvent.click(screen.getAllByText('common.reload')[0])
+    expect(await screen.findByText('# Weekly helper')).toBeTruthy()
+    expect(screen.queryByText('settings.skillDrafts.detailLoadError')).toBeNull()
+
+    cleanup()
+    readSkillDraftFile.mockRejectedValueOnce(Object.assign(new Error('nope'), { code: 'E_NOT_FOUND' }))
+    renderUi()
+    fireEvent.click(await screen.findByText('weekly-helper'))
+    expect(await screen.findByText('settings.skillDrafts.noSkillMd')).toBeTruthy()
+  })
+
+  test('导入插件：可用项是成功色；导入期间按钮忙碌、不能重复点', async () => {
+    pluginFlag.enabled = true
+    let finish: (value: unknown) => void = () => {}
+    importAgentPlugin.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    const { container } = renderUi()
+    const button = (await screen.findByText('settings.skillDrafts.pluginImport')).closest('button')!
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File([new Uint8Array([1])], 'plugin.zip', { type: 'application/zip' })
+    fireEvent.change(input, { target: { files: [file] } })
+    await waitFor(() => expect(button.disabled).toBe(true))
+    finish({
+      plugin: { name: 'p', source: 'upload' },
+      skills: [{ path: 'skills/good', status: 'ready' }],
+      mcpServers: []
+    })
+    const ok = await screen.findByText('skills/good: settings.skillDrafts.status.valid')
+    expect(ok.className).toContain('text-ok')
+    expect(button.disabled).toBe(false)
+  })
 })

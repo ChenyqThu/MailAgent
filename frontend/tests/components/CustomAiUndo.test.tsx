@@ -26,7 +26,8 @@ const chat = vi.hoisted(() => ({
   putSkillSecret: vi.fn(),
   deleteSkillSecret: vi.fn(),
   getSkillConfig: vi.fn(),
-  fetchSkillPack: vi.fn()
+  fetchSkillPack: vi.fn(),
+  uninstallSkillPack: vi.fn()
 }))
 const api = vi.hoisted(() => ({ chat }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -36,6 +37,7 @@ import { ExecPolicySection } from '@shared/components/settings/custom-ai/ExecPol
 import { SkillPacksSection } from '@shared/components/settings/custom-ai/SkillPacksSection'
 import { SkillsSection } from '@shared/components/settings/custom-ai/SkillsSection'
 import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
+import { useCommandContext } from '@shared/state/command-context'
 import { useToastStore, type Toast } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -196,6 +198,22 @@ test('技能开关立刻翻转，失败后恢复', async () => {
   expect(toggle.getAttribute('aria-checked')).toBe('true')
 })
 
+test('技能的不可用原因和最近错误说人话，不显示后端原文', async () => {
+  chat.listSkills.mockResolvedValue([
+    skill({
+      available: false,
+      unavailableReason: 'MCP connector not configured (invocation deferred to a later phase)',
+      sourceType: 'skill_pack',
+      lastError: 'tampered:scripts/run.py'
+    })
+  ])
+  mount(<SkillsSection />)
+  expect(await screen.findByText(/需要的 MCP 连接器还没配置/)).toBeTruthy()
+  expect(screen.getByText(/「scripts\/run\.py」在安装后被改动过/)).toBeTruthy()
+  expect(screen.queryByText(/MCP connector not configured/)).toBeNull()
+  expect(screen.queryByText(/tampered:/)).toBeNull()
+})
+
 describe('技能密钥', () => {
   let secrets: string[]
   const log: string[] = []
@@ -279,9 +297,45 @@ describe('技能包读取失败', () => {
     expect(screen.queryByText('尚无已存密钥。')).toBeNull()
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
   })
+  test('技能包配置读失败 → 不一直转圈，能重新加载', async () => {
+    chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+    chat.listSkillSecretMeta.mockResolvedValue([])
+    chat.getSkillConfig.mockRejectedValue(new Error('offline'))
+    mount(<SkillPacksSection />)
+    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    expect(await screen.findByText('技能包配置读取失败')).toBeTruthy()
+    chat.getSkillConfig.mockResolvedValue({})
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText(/还没有配置项/)).toBeTruthy()
+    expect(screen.queryByText('技能包配置读取失败')).toBeNull()
+  })
+})
+
+test('卸载技能包成功的提示用标题，与失败提示同一个叫法', async () => {
+  chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+  chat.listSkillSecretMeta.mockResolvedValue([])
+  chat.uninstallSkillPack.mockResolvedValue(undefined)
+  mount(<SkillPacksSection />)
+  fireEvent.click(await screen.findByLabelText('卸载 demo'))
+  fireEvent.click(await screen.findByRole('button', { name: '确认卸载' }))
+  await waitFor(() => expect(lastToast()?.title).toBe('已卸载「演示技能」'))
 })
 
 describe('安装技能包', () => {
+  test('⌘K 里有「安装技能」，运行后打开安装弹窗', async () => {
+    chat.listSkills.mockResolvedValue([])
+    mount(<SkillPacksSection />)
+    await waitFor(() =>
+      expect(useCommandContext.getState().registrations.map((r) => r.title)).toContain('技能')
+    )
+    const cmd = useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands)
+      .find((c) => c.label === '安装技能')!
+    act(() => void cmd.run())
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+  })
+
   test('地址框按回车就获取；包里没有清单时说清楚', async () => {
     chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
     chat.fetchSkillPack.mockRejectedValue(

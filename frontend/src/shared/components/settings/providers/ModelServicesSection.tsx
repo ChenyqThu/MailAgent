@@ -31,6 +31,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { ChevronRight, GripVertical, Loader2, Plus, RefreshCw } from 'lucide-react'
 
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { Button } from '@shared/components/ui/button'
@@ -285,6 +286,20 @@ export function ModelServicesSection(): React.ReactElement {
   } | null>(null)
   const actions = useProviderActions()
   const usageOf = useProviderUsage()
+  useRegisterPaletteCommands(
+    'llm-providers',
+    [
+      {
+        id: 'add',
+        label: t('palette.commands.addProvider'),
+        keywords: ['add provider', 'model provider', '添加服务商', '模型服务'],
+        icon: Plus,
+        enabled: !isWeb,
+        run: () => setAddOpen(true)
+      }
+    ],
+    { title: t('palette.context.providers'), level: 'page' }
+  )
 
   // 排序按完整列表算：正在删除的那几个可能被撤销，要留在原来的位置。
   const ordered = React.useMemo(

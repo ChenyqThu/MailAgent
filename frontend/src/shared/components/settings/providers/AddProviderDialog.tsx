@@ -107,6 +107,14 @@ export function AddProviderDialog({
   const [showAdvanced, setShowAdvanced] = React.useState(false)
   const [probing, setProbing] = React.useState(false)
   const [probeResult, setProbeResult] = React.useState<ProviderTestOutcome | null>(null)
+  // 连接设置一改，正在跑的那次测试结果也不再作数。
+  const probeSeq = React.useRef(0)
+  const resetProbe = (): void => {
+    probeSeq.current += 1
+    setProbeResult(null)
+    setProbing(false)
+  }
+  const idHintId = React.useId()
   const [submitting, setSubmitting] = React.useState(false)
   const clearing = useDeferredHidden(LLM_SECRET_CLEAR_SCOPE)
   const deletingModels = useDeferredHidden(llmModelHideScope(id))
@@ -133,7 +141,7 @@ export function AddProviderDialog({
     setDisplayName(next.custom ? '' : templateLabel(next))
     setBaseUrl(next.baseUrl)
     setId(suggestProviderSlug(next.custom ? 'custom-gw' : next.key, existingIds))
-    setProbeResult(null)
+    resetProbe()
     if (next.custom) setShowAdvanced(true)
   }
 
@@ -143,17 +151,18 @@ export function AddProviderDialog({
   const canSubmit = idValid && baseUrlOk && !submitting
 
   async function handleProbe(): Promise<void> {
+    const seq = ++probeSeq.current
     setProbing(true)
     setProbeResult(null)
-    setProbeResult(
-      await runTest(
-        probeLlmProviderDraft({
-          protocol,
-          baseUrl: baseUrl.trim(),
-          ...(apiKey.length > 0 ? { apiKey } : {})
-        })
-      )
+    const result = await runTest(
+      probeLlmProviderDraft({
+        protocol,
+        baseUrl: baseUrl.trim(),
+        ...(apiKey.length > 0 ? { apiKey } : {})
+      })
     )
+    if (seq !== probeSeq.current) return
+    setProbeResult(result)
     setProbing(false)
   }
 
@@ -285,7 +294,10 @@ export function AddProviderDialog({
               </span>
               <Input
                 value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
+                onChange={(e) => {
+                  setBaseUrl(e.target.value)
+                  resetProbe()
+                }}
                 placeholder={
                   template.baseUrlRequired
                     ? t('settings.providers.add.baseUrlRequired')
@@ -305,7 +317,10 @@ export function AddProviderDialog({
                   <Input
                     type={showKey ? 'text' : 'password'}
                     value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
+                    onChange={(e) => {
+                      setApiKey(e.target.value)
+                      resetProbe()
+                    }}
                     placeholder={t('settings.providers.apiKey.unset')}
                     className="h-8 pr-8"
                     aria-label={t('settings.providers.apiKey.label')}
@@ -334,6 +349,7 @@ export function AddProviderDialog({
             <div>
               <button
                 type="button"
+                aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((v) => !v)}
                 className="inline-flex items-center gap-1 text-aux text-ink-fg-2 hover:text-ink-fg"
               >
@@ -367,7 +383,10 @@ export function AddProviderDialog({
                     </span>
                     <Select
                       value={protocol}
-                      onValueChange={(v) => setProtocol(v as LlmProviderProtocol)}
+                      onValueChange={(v) => {
+                        setProtocol(v as LlmProviderProtocol)
+                        resetProbe()
+                      }}
                     >
                       <SelectTrigger className="h-7 flex-1 font-mono text-[12px]">
                         <SelectValue />
@@ -419,6 +438,11 @@ export function AddProviderDialog({
             </div>
 
             <div className="flex items-center gap-2">
+              {!idValid && !showAdvanced && (
+                <span id={idHintId} className="max-w-[260px] text-aux text-fail">
+                  {t('settings.providers.add.idInvalid')}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -433,6 +457,7 @@ export function AddProviderDialog({
                 variant="default"
                 size="sm"
                 disabled={!canSubmit}
+                aria-describedby={!idValid && !showAdvanced ? idHintId : undefined}
               >
                 {submitting ? (
                   <Loader2 className="size-3.5 animate-spin" />

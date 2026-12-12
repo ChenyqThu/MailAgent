@@ -26,6 +26,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { toastSuccess } from '@shared/state/toast'
 import { describeError } from '@shared/lib/describeError'
+import { offerUndo } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -87,6 +88,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
   const [historyError, setHistoryError] = React.useState<unknown>(null)
   const [loadingHistory, setLoadingHistory] = React.useState(false)
   const [rollingBack, setRollingBack] = React.useState<string | null>(null)
+  const [previewId, setPreviewId] = React.useState<number | null>(null)
 
   const isHighRisk = HIGH_RISK_DOCS.has(doc.docName.toLowerCase())
   const isMemory = doc.docName.toLowerCase() === MEMORY_DOC
@@ -201,15 +203,30 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
     if (next && history.length === 0) void loadHistory()
   }
 
-  async function handleRollback(toHash: string): Promise<void> {
+  async function handleRollback(toHash: string, timeLabel: string): Promise<void> {
     setRollingBack(toHash)
+    const previousHash = doc.contentHash
     try {
       await api.chat.rollbackProfileDoc({ name: doc.docName, toHash })
       setHistory([])
       setShowHistory(false)
+      setPreviewId(null)
       setEditing(false)
       await onRefetch()
-      toastSuccess(t('settings.standingDocs.rolledBackToast'))
+      const title = t('settings.standingDocs.rolledBackToast', { time: timeLabel })
+      if (previousHash && previousHash !== toHash) {
+        offerUndo({
+          title,
+          undo: () => api.chat.rollbackProfileDoc({ name: doc.docName, toHash: previousHash }),
+          onUndone: () => {
+            setHistory([])
+            setShowHistory(false)
+            void onRefetch()
+          }
+        })
+      } else {
+        toastSuccess(title)
+      }
     } catch (error) {
       toastFailure({
         title: t('settings.standingDocs.rollbackError', { name: label }),
@@ -495,23 +512,36 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                     const d = new Date(entry.createdAt * 1000)
                     const dateLabel = `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                     const isThisRollingBack = rollingBack === entry.newHash
+                    const previewing = previewId === entry.id
+                    const previewPanelId = `standing-doc-version-${doc.docName}-${entry.id}`
                     return (
-                      <div
-                        key={entry.id}
-                        className="flex items-center justify-between gap-3 px-3 py-1.5"
-                      >
-                        <div className="flex flex-col gap-0.5 min-w-0">
-                          <span className="text-meta text-ink-fg-2">{dateLabel}</span>
-                          <span className="text-aux text-ink-fg-3 truncate">
-                            {t('settings.standingDocs.updatedBy', {
-                              name: t(`settings.standingDocs.changedBy.${entry.changedBy}`, {
-                                defaultValue: t('settings.standingDocs.changedBy.other')
-                              })
-                            })}
-                          </span>
-                        </div>
+                      <div key={entry.id}>
+                      <div className="flex items-center justify-between gap-3 px-3 py-1.5">
                         <button
-                          onClick={() => void handleRollback(entry.newHash)}
+                          type="button"
+                          aria-expanded={previewing}
+                          aria-controls={previewPanelId}
+                          onClick={() => setPreviewId(previewing ? null : entry.id)}
+                          className="flex min-w-0 items-start gap-1.5 rounded text-left hover:bg-ink-3"
+                        >
+                          {previewing ? (
+                            <ChevronDown className="mt-0.5 size-3 shrink-0 text-ink-fg-3" />
+                          ) : (
+                            <ChevronRight className="mt-0.5 size-3 shrink-0 text-ink-fg-3" />
+                          )}
+                          <span className="flex flex-col gap-0.5 min-w-0">
+                            <span className="text-meta text-ink-fg-2">{dateLabel}</span>
+                            <span className="text-aux text-ink-fg-3 truncate">
+                              {t('settings.standingDocs.updatedBy', {
+                                name: t(`settings.standingDocs.changedBy.${entry.changedBy}`, {
+                                  defaultValue: t('settings.standingDocs.changedBy.other')
+                                })
+                              })}
+                            </span>
+                          </span>
+                        </button>
+                        <button
+                          onClick={() => void handleRollback(entry.newHash, dateLabel)}
                           disabled={rollingBack !== null}
                           className="flex items-center gap-1 px-2 py-0.5 rounded text-meta text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast disabled:opacity-50 shrink-0"
                         >
@@ -524,6 +554,21 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                             ? t('settings.standingDocs.rollingBack')
                             : t('settings.standingDocs.rollback')}
                         </button>
+                      </div>
+                      {previewing && (
+                        <pre
+                          id={previewPanelId}
+                          className="mx-3 mb-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-ink-border-soft bg-ink-bg-2 p-2 font-sans text-aux leading-snug text-ink-fg-2"
+                        >
+                          {entry.content != null && entry.content.trim() !== '' ? (
+                            entry.content
+                          ) : (
+                            <span className="italic text-ink-fg-3">
+                              {t('settings.standingDocs.empty')}
+                            </span>
+                          )}
+                        </pre>
+                      )}
                       </div>
                     )
                   })}

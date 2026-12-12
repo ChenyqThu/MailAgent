@@ -20,7 +20,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import {
   Select,
@@ -206,9 +208,20 @@ export function NotionAgentSkillConfig(): React.ReactElement {
 
   const cliMissing = config !== null && !config.cliFound
   const needsAuth = config !== null && config.cliFound && !config.tokenPresent
+  const agentsError = agentsQ.isError ? describeError(agentsQ.error, t) : null
 
   return (
     <div className="divide-y divide-ink-border-soft border-t border-ink-border-soft bg-ink-fg/[0.015]">
+      {configQ.isError && config === null && (
+        <QueryErrorState
+          title={t('settings.ai.notionAgent.loadError')}
+          error={configQ.error}
+          retryLabel={t('common.reload')}
+          retrying={configQ.isFetching}
+          onRetry={() => void configQ.refetch()}
+          className="py-4"
+        />
+      )}
       {cliMissing && (
         <div className="px-4 py-3 flex items-start gap-2 text-aux text-fail">
           <AlertTriangle className="size-4 shrink-0 mt-0.5" />
@@ -231,7 +244,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           <div className="min-w-0">
             <div>
               {t('settings.ai.notionAgent.needsAuth', {
-                defaultValue: 'notion-agent 尚未认证（缺少 token_v2）'
+                defaultValue: 'notion-agent 还没登录 Notion，请在终端里运行下面这条命令完成登录'
               })}
             </div>
             <div className="text-meta font-mono text-ink-fg-2 mt-0.5">
@@ -252,7 +265,11 @@ export function NotionAgentSkillConfig(): React.ReactElement {
             : undefined
         }
       >
-        <span className="text-aux text-ink-fg-1">{config?.userEmail ?? '—'}</span>
+        <span className="text-aux text-ink-fg-1">
+          {config === null
+            ? '—'
+            : (config.userEmail ?? t('settings.ai.notionAgent.notConnected'))}
+        </span>
       </Row>
 
       <Row
@@ -286,6 +303,24 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           </SelectContent>
         </Select>
       </Row>
+      {agentsError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 px-4 py-2 text-aux text-fail"
+        >
+          <span>{t('settings.ai.notionAgent.agentsLoadError')}</span>
+          <span className="text-ink-fg-2">{agentsError.message}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={agentsQ.isFetching}
+            onClick={() => void agentsQ.refetch()}
+          >
+            {t('common.reload')}
+          </Button>
+          {agentsError.details !== '' && <CopyDetailsButton details={agentsError.details} />}
+        </div>
+      )}
 
       <Row
         label={t('settings.ai.notionAgent.instructionPage', { defaultValue: 'Instruction Page' })}

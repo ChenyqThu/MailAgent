@@ -209,11 +209,17 @@
       "group": "这个群聊 · {title}",
       "thread": "这个话题 · {title}",
       "report": "这份报告 · {title}",
-      "compose": "正在写的邮件 · {subject}"
+      "compose": "正在写的邮件 · {subject}",
+      "providers": "模型服务商",
+      "provider": "这个服务商 · {name}",
+      "skillPacks": "技能"
     },
     "commands": {
       "title": "命令",
       "searchLibrary": "搜索资料库",
+      "addProvider": "添加服务商",
+      "testProvider": "测试连接",
+      "installSkill": "安装技能",
       "editFile": "编辑",
       "compose": "写邮件",
       "newTab": "新标签页",

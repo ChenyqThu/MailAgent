@@ -94,6 +94,15 @@ def test_history_after_seed(client, fresh_agent_cfg):
     assert hist[0]["docName"] == "soul"
 
 
+def test_history_includes_version_content(client, fresh_agent_cfg):
+    # 设置页恢复前要能预览这一版的全文。
+    client.post("/api/agent/profile/docs/user", json={"content": "# USER\nVersion A"})
+    client.post("/api/agent/profile/docs/user", json={"content": "# USER\nVersion B"})
+    hist = client.get("/api/agent/profile/history", params={"docName": "user"}).json()["data"]["history"]
+    assert hist[0]["content"] == "# USER\nVersion B"
+    assert hist[1]["content"] == "# USER\nVersion A"
+
+
 def test_history_unknown_docname_400(client, fresh_agent_cfg):
     # task 07-01: memory 现为可存储 doc（有历史）→ 改用真正未知/只读投影名验 400。
     r = client.get("/api/agent/profile/history", params={"docName": "skills"})

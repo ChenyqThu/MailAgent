@@ -1,12 +1,15 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import type { SkillDraftSummary } from '@shared/api/types'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { describeError, errorKindOf } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useToastStore } from '@shared/state/toast'
@@ -17,6 +20,88 @@ import { fetchAgentPluginsEnabled, fetchSkillCreatorEnabled } from './shared'
 const SKILL_DRAFT_HIDE_SCOPE = 'skill-draft'
 const PUBLISHED_TOAST_MS = 8_000
 
+interface DraftIssue {
+  key: string
+  vars?: Record<string, string>
+  /** 出问题的文件或目录；说不清位置时为 null。 */
+  location: string | null
+}
+
+const TEST_CASE_KEYS: Record<string, string> = {
+  positive: 'testsPositive',
+  negative: 'testsNegative',
+  'expected output': 'testsExpected'
+}
+
+/** 后端 validate_draft 的英文错误句 → 一条可读的问题。认不出的句子归为「其他」，原文留在技术详情里。 */
+function draftIssue(raw: string): DraftIssue {
+  let m: RegExpExecArray | null
+  if (raw.startsWith('SKILL.md is required')) return { key: 'skillMdEmpty', location: 'SKILL.md' }
+  if (raw.startsWith('manifest validation failed'))
+    return { key: 'manifestInvalid', location: 'manifest.json' }
+  if ((m = /^draft name conflicts with builtin skill: (.+)$/.exec(raw)))
+    return { key: 'builtinConflict', vars: { name: m[1] }, location: 'manifest.json' }
+  if (raw === 'manifest.name must equal the draft name')
+    return { key: 'nameMismatch', location: 'manifest.json' }
+  if ((m = /^script (.+) is missing script_notes\.(\w+)$/.exec(raw)))
+    return { key: 'scriptNoteField', vars: { field: m[2] }, location: m[1] }
+  if ((m = /^script (.+) is missing script_notes$/.exec(raw)))
+    return { key: 'scriptNoteMissing', location: m[1] }
+  if ((m = /^tests are missing (.+) case$/.exec(raw)) && TEST_CASE_KEYS[m[1]])
+    return { key: TEST_CASE_KEYS[m[1]], location: 'tests/' }
+  if (raw.startsWith('content hashing failed')) return { key: 'unreadable', location: null }
+  return { key: 'other', location: null }
+}
+
+function ValidationSummary({
+  validation,
+  t
+}: {
+  validation: Record<string, unknown> | null
+  t: TFunction
+}): React.ReactElement {
+  if (validation === null) {
+    return <p className="text-aux text-ink-fg-3">{t('settings.skillDrafts.validation.pending')}</p>
+  }
+  const errors = Array.isArray(validation.errors)
+    ? validation.errors.filter((e): e is string => typeof e === 'string')
+    : []
+  const raw = JSON.stringify(validation, null, 2)
+  return (
+    <div className="space-y-1.5">
+      <p className={errors.length === 0 ? 'text-aux text-ok' : 'text-aux text-fail'}>
+        {errors.length === 0
+          ? t('settings.skillDrafts.validation.ready')
+          : t('settings.skillDrafts.validation.needsFix', { count: errors.length })}
+      </p>
+      {errors.length > 0 && (
+        <ul className="list-disc space-y-1 pl-5 text-aux text-ink-fg">
+          {errors.map((error, index) => {
+            const issue = draftIssue(error)
+            return (
+              <li key={index}>
+                <span>{t(`settings.skillDrafts.validation.issue.${issue.key}`, issue.vars)}</span>
+                {issue.location && (
+                  <span className="ml-1.5 font-mono text-ink-fg-3">{issue.location}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <details className="text-aux">
+        <summary className="cursor-pointer text-ink-fg-3">
+          {t('settings.skillDrafts.validation.technical')}
+        </summary>
+        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2">
+          {raw}
+        </pre>
+        <CopyDetailsButton details={raw} />
+      </details>
+    </div>
+  )
+}
+
 export function SkillDraftsSection(): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMailApi()
@@ -24,6 +109,9 @@ export function SkillDraftsSection(): React.ReactElement | null {
   const [open, setOpen] = React.useState<string | null>(null)
   const [docs, setDocs] = React.useState<Record<string, string>>({})
   const [details, setDetails] = React.useState<Record<string, SkillDraftSummary>>({})
+  const [docErrors, setDocErrors] = React.useState<Record<string, unknown>>({})
+  const [detailErrors, setDetailErrors] = React.useState<Record<string, unknown>>({})
+  const [importing, setImporting] = React.useState(false)
   const [publishing, setPublishing] = React.useState<ReadonlySet<string>>(() => new Set())
   const [pluginResult, setPluginResult] = React.useState<Awaited<
     ReturnType<typeof api.chat.importAgentPlugin>
@@ -38,16 +126,18 @@ export function SkillDraftsSection(): React.ReactElement | null {
     queryFn: fetchAgentPluginsEnabled
   })
   const hidden = useDeferredHidden(SKILL_DRAFT_HIDE_SCOPE)
-  const { data: allDrafts = [] } = useQuery<SkillDraftSummary[]>({
+  const draftsQ = useQuery<SkillDraftSummary[]>({
     queryKey: ['skill-drafts'],
     queryFn: () => api.chat.listSkillDrafts(),
     enabled: flag === true
   })
+  const allDrafts = draftsQ.data ?? []
   if (flag !== true) return null
   // 丢弃后的草稿后端仍会列出来，但文件已经删了，没有可看的也没有可做的。
   const drafts = allDrafts.filter((d) => d.status !== 'discarded' && !hidden.has(d.id))
 
   async function importPlugin(file: File): Promise<void> {
+    setImporting(true)
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
       let binary = ''
@@ -58,7 +148,36 @@ export function SkillDraftsSection(): React.ReactElement | null {
     } catch (error) {
       toastFailure({ title: t('settings.skillDrafts.pluginImportFailed'), error, t })
     } finally {
+      setImporting(false)
       if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  function without(map: Record<string, unknown>, id: string): Record<string, unknown> {
+    if (!(id in map)) return map
+    const next = { ...map }
+    delete next[id]
+    return next
+  }
+
+  async function loadDraft(draft: SkillDraftSummary): Promise<void> {
+    setDetailErrors((current) => without(current, draft.id))
+    setDocErrors((current) => without(current, draft.id))
+    try {
+      const detail = await api.chat.getSkillDraft(draft.id)
+      setDetails((current) => ({ ...current, [draft.id]: detail }))
+    } catch (error) {
+      // 列表里的那份仍能用来发布或丢弃；只说详情没刷新出来。
+      setDetailErrors((current) => ({ ...current, [draft.id]: error }))
+    }
+    if (docs[draft.id] === undefined) {
+      try {
+        const content = await api.chat.readSkillDraftFile(draft.id, 'SKILL.md')
+        setDocs((current) => ({ ...current, [draft.id]: content }))
+      } catch (error) {
+        if (errorKindOf(error) === 'notFound') setDocs((current) => ({ ...current, [draft.id]: '' }))
+        else setDocErrors((current) => ({ ...current, [draft.id]: error }))
+      }
     }
   }
 
@@ -68,20 +187,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
       return
     }
     setOpen(draft.id)
-    try {
-      const detail = await api.chat.getSkillDraft(draft.id)
-      setDetails((current) => ({ ...current, [draft.id]: detail }))
-    } catch {
-      // the row remains usable for discard even when detail refresh fails
-    }
-    if (!docs[draft.id]) {
-      try {
-        const content = await api.chat.readSkillDraftFile(draft.id, 'SKILL.md')
-        setDocs((current) => ({ ...current, [draft.id]: content }))
-      } catch {
-        setDocs((current) => ({ ...current, [draft.id]: '' }))
-      }
-    }
+    await loadDraft(draft)
   }
 
   async function publish(draft: SkillDraftSummary, enabled: boolean): Promise<void> {
@@ -150,9 +256,12 @@ export function SkillDraftsSection(): React.ReactElement | null {
           />
           <button
             type="button"
-            className="rounded-md border border-ink-border px-3 py-1.5 text-meta"
+            disabled={importing}
+            aria-busy={importing || undefined}
+            className="inline-flex items-center gap-1.5 rounded-md border border-ink-border px-3 py-1.5 text-meta disabled:opacity-60"
             onClick={() => fileRef.current?.click()}
           >
+            {importing && <Loader2 className="size-3.5 animate-spin" />}
             {t('settings.skillDrafts.pluginImport')}
           </button>
           {pluginResult ? (
@@ -161,7 +270,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
               {pluginResult.skills.map((item) => (
                 <div
                   key={item.path}
-                  className={item.status === 'ready' ? 'text-success' : 'text-fail'}
+                  className={item.status === 'ready' ? 'text-ok' : 'text-fail'}
                 >
                   {t('settings.skillDrafts.pluginItem', {
                     path: item.path,
@@ -183,7 +292,20 @@ export function SkillDraftsSection(): React.ReactElement | null {
           ) : null}
         </div>
       ) : null}
-      {drafts.length === 0 ? (
+      {draftsQ.isError && draftsQ.data === undefined ? (
+        <QueryErrorState
+          title={t('settings.skillDrafts.loadError')}
+          error={draftsQ.error}
+          retryLabel={t('common.reload')}
+          retrying={draftsQ.isFetching}
+          onRetry={() => void draftsQ.refetch()}
+        />
+      ) : draftsQ.isPending ? (
+        <div className="flex items-center gap-2 px-4 py-3 text-aux text-ink-fg-2">
+          <Loader2 className="size-3.5 animate-spin" />
+          {t('settings.skillDrafts.loading')}
+        </div>
+      ) : drafts.length === 0 ? (
         <div className="px-4 py-3 text-aux text-ink-fg-3">{t('settings.skillDrafts.empty')}</div>
       ) : (
         drafts.map((draft) => {
@@ -206,12 +328,32 @@ export function SkillDraftsSection(): React.ReactElement | null {
               </button>
               {open === draft.id ? (
                 <div className="mt-3 space-y-2 text-meta text-ink-fg-2">
-                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2">
-                    {docs[draft.id] || t('settings.skillDrafts.noSkillMd')}
-                  </pre>
-                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2">
-                    {JSON.stringify(detail.validation, null, 2)}
-                  </pre>
+                  {docErrors[draft.id] !== undefined ? (
+                    <LoadFailureLine
+                      title={t('settings.skillDrafts.skillMdLoadError')}
+                      error={docErrors[draft.id]}
+                      onReload={() => void loadDraft(draft)}
+                      t={t}
+                    />
+                  ) : docs[draft.id] === undefined ? (
+                    <div className="flex items-center gap-2 text-aux text-ink-fg-2">
+                      <Loader2 className="size-3 animate-spin" />
+                      {t('settings.skillDrafts.loading')}
+                    </div>
+                  ) : (
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2">
+                      {docs[draft.id] || t('settings.skillDrafts.noSkillMd')}
+                    </pre>
+                  )}
+                  {detailErrors[draft.id] !== undefined && (
+                    <LoadFailureLine
+                      title={t('settings.skillDrafts.detailLoadError')}
+                      error={detailErrors[draft.id]}
+                      onReload={() => void loadDraft(draft)}
+                      t={t}
+                    />
+                  )}
+                  <ValidationSummary validation={detail.validation} t={t} />
                   <div>{detail.files?.map((file) => file.path).join(' · ')}</div>
                   <div className="flex gap-2">
                     {draft.status === 'valid' ? (
@@ -251,5 +393,29 @@ export function SkillDraftsSection(): React.ReactElement | null {
         })
       )}
     </Section>
+  )
+}
+
+function LoadFailureLine({
+  title,
+  error,
+  onReload,
+  t
+}: {
+  title: string
+  error: unknown
+  onReload: () => void
+  t: TFunction
+}): React.ReactElement {
+  const described = describeError(error, t)
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2 text-aux text-fail">
+      <span>{title}</span>
+      <span className="text-ink-fg-2">{described.message}</span>
+      <Button size="sm" variant="outline" onClick={onReload}>
+        {t('common.reload')}
+      </Button>
+      {described.details !== '' && <CopyDetailsButton details={described.details} />}
+    </div>
   )
 }

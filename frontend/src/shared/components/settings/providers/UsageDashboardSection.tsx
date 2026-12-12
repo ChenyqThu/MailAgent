@@ -29,6 +29,7 @@ import { toastSuccess } from '@shared/state/toast'
 import { Section } from '../parts/Section'
 
 const RANGES: readonly LlmUsageRange[] = ['24h', '7d', '30d']
+const PROBE_KINDS: ReadonlySet<string> = new Set(['probe', 'test', 'models_refresh', 'runtime_error'])
 
 function isWebBuild(): boolean {
   return (
@@ -208,6 +209,7 @@ export function UsageDashboardSection({
 }: UsageDashboardSectionProps = {}): React.JSX.Element {
   const { t } = useTranslation()
   const kpiNoteClass = useCjkMonoSwap('font-mono text-meta')
+  const callsClass = useCjkMonoSwap('', 'font-sans text-aux')
   const qc = useQueryClient()
   const isWeb = isWebBuild()
   const [range, setRange] = React.useState<LlmUsageRange>('7d')
@@ -256,13 +258,14 @@ export function UsageDashboardSection({
             aria-pressed={range === r}
             onClick={(): void => setRange(r)}
             className={cn(
-              'rounded px-2.5 py-0.5 font-mono text-meta transition-colors',
+              'rounded px-2.5 py-0.5 transition-colors',
+              kpiNoteClass,
               range === r
                 ? 'bg-ink-4 font-medium text-ink-fg'
                 : 'text-ink-fg-2 hover:text-ink-fg'
             )}
           >
-            {r}
+            {t(`settings.usageDashboard.range.${r}`)}
           </button>
         ))}
       </div>
@@ -412,7 +415,9 @@ export function UsageDashboardSection({
                         })}
                       </span>
                       <div className="flex shrink-0 items-center gap-2.5 font-mono text-meta tabular-nums text-ink-fg-2">
-                        <span>{`${row.calls}×`}</span>
+                        <span className={callsClass}>
+                          {t('settings.usageDashboard.callsCount', { count: row.calls })}
+                        </span>
                         <span className="text-ok">{`${row.tokenCacheHitRatePct.toFixed(0)}%`}</span>
                         <span className="text-ink-fg">{formatUsd(row.costUsd)}</span>
                       </div>
@@ -450,7 +455,9 @@ export function UsageDashboardSection({
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2.5 font-mono text-meta tabular-nums text-ink-fg-2">
-                          <span>{`${row.calls}×`}</span>
+                          <span className={callsClass}>
+                            {t('settings.usageDashboard.callsCount', { count: row.calls })}
+                          </span>
                           <span className="text-ok">{`${row.tokenCacheHitRatePct.toFixed(0)}%`}</span>
                           <span className="text-ink-fg">{formatUsd(row.costUsd)}</span>
                         </div>
@@ -506,7 +513,13 @@ export function UsageDashboardSection({
           </div>
         </div>
 
-        {probeLogs.length === 0 ? (
+        {data == null ? (
+          <div className="py-3 text-aux text-ink-fg-3">
+            {error != null
+              ? t('settings.usageDashboard.probelog.loadError')
+              : t('settings.usageDashboard.probelog.loading')}
+          </div>
+        ) : probeLogs.length === 0 ? (
           <div className="py-3 text-aux text-ink-fg-3">
             {t('settings.usageDashboard.probelog.empty')}
           </div>
@@ -526,9 +539,13 @@ export function UsageDashboardSection({
                         entry.ok ? 'bg-ok' : 'bg-fail'
                       )}
                     />
-                    <span className="font-mono text-meta text-ink-fg">
-                      {entry.kind}
-                    </span>
+                    {PROBE_KINDS.has(entry.kind) ? (
+                      <span className="text-aux text-ink-fg">
+                        {t(`settings.usageDashboard.probelog.kind.${entry.kind}`)}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-meta text-ink-fg">{entry.kind}</span>
+                    )}
                     {entry.providerId && (
                       <span className="truncate font-mono text-meta text-ink-fg-2">
                         {entry.providerId}

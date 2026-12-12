@@ -209,11 +209,17 @@
       "group": "This group · {title}",
       "thread": "This thread · {title}",
       "report": "This report · {title}",
-      "compose": "Message you're writing · {subject}"
+      "compose": "Message you're writing · {subject}",
+      "providers": "Model providers",
+      "provider": "This provider · {name}",
+      "skillPacks": "Skills"
     },
     "commands": {
       "title": "Commands",
       "searchLibrary": "Search Library",
+      "addProvider": "Add provider",
+      "testProvider": "Test connection",
+      "installSkill": "Install skill",
       "editFile": "Edit",
       "compose": "Compose",
       "newTab": "New tab",

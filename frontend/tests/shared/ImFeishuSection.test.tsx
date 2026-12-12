@@ -303,6 +303,27 @@ describe('换绑', () => {
 
 // ─── 4：审批历史「读不到」≠「零条」 ───────────────────────────────────────────
 
+describe('最近一次错误', () => {
+  test('不显示后端原文，说人话并给出下一步；原文只在复制详情里', async () => {
+    wireFetch({
+      status: status({
+        connection_status: 'error',
+        last_error: 'ConnectError: [Errno 8] nodename nor servname provided'
+      })
+    })
+    renderUi()
+    expect(await screen.findByText('settings.imFeishu.errors.unreachable')).toBeTruthy()
+    expect(screen.queryByText(/nodename nor servname/)).toBeNull()
+    expect(screen.getByText('common.copyDetails')).toBeTruthy()
+  })
+
+  test('凭证读不出来 → 让用户重新保存凭证', async () => {
+    wireFetch({ status: status({ connection_status: 'error', last_error: '飞书应用凭证缺失或不可解密' }) })
+    renderUi()
+    expect(await screen.findByText('settings.imFeishu.errors.credential')).toBeTruthy()
+  })
+})
+
 describe('审批历史', () => {
   test('available:false → 说读不到，绝不说「没批过」', async () => {
     wireFetch({ approvals: { available: false, items: [] } })
@@ -353,6 +374,10 @@ describe('审批历史', () => {
     renderUi()
     await screen.findByText('settings.imFeishu.approvals.approved')
     expect(screen.getByText('settings.imFeishu.approvals.rejected')).toBeTruthy()
+    // 认得的工具显示中文名，原名放在悬停提示里；认不得的才显示原名。
+    const archive = screen.getByText('chat.toolTitle.email_archive')
+    expect(archive.getAttribute('title')).toBe('email_archive')
+    expect(screen.queryByText('email_archive')).toBeNull()
     expect(screen.getByText('email_send')).toBeTruthy()
   })
 
@@ -407,6 +432,32 @@ describe('上网开关', () => {
     await waitFor(() => expect(lastToast()?.variant).toBe('error'))
     expect(lastToast().title).toBe('settings.toggleFailed')
     expect(lastToast().detail).toBe('settings.envField.errors.E_WRITE')
+  })
+
+  test('拨动立即翻转、写入期间不禁用；成功提示说开了还是关了', async () => {
+    let finish: (v: unknown) => void = () => {}
+    applyEnvPatch.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    renderUi()
+    const sw = await screen.findByRole('switch', { name: 'settings.imFeishu.web.title' })
+    fireEvent.click(sw)
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    expect(sw.hasAttribute('disabled')).toBe(false)
+    envState.current = {
+      status: 'ready',
+      snapshot: { values: { MAILAGENT_IM_WEB_ENABLED: 'true' } }
+    }
+    await act(async () => finish({ ok: true, changedKeys: ['MAILAGENT_IM_WEB_ENABLED'] }))
+    await waitFor(() => expect(lastToast()?.title).toBe('settings.toggledOn'))
+  })
+
+  test('写入失败 → 开关回到原来的状态', async () => {
+    applyEnvPatch.mockResolvedValue({ ok: false, error: { code: 'E_WRITE', message: 'EACCES' } })
+    renderUi()
+    const sw = await screen.findByRole('switch', { name: 'settings.imFeishu.web.title' })
+    fireEvent.click(sw)
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    await waitFor(() => expect(lastToast()?.variant).toBe('error'))
+    expect(sw.getAttribute('aria-checked')).toBe('false')
   })
 
   test('env store 未 ready → 禁用（防把加载态误写成关）', async () => {

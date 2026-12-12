@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react'
 
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { PROVIDER_ICON_PRESETS } from '@shared/components/providers/modelSelect.lib'
 import { Button } from '@shared/components/ui/button'
@@ -73,11 +74,14 @@ function FieldRow({
 function IncrementalHeadersEditor({
   headerNames,
   readOnly,
+  busy,
   onPatch,
   onRemove
 }: {
   headerNames: readonly string[]
   readOnly: boolean
+  /** 保存中：输入框只读、动作不重复提交，但这一行留在原处，焦点不丢。 */
+  busy: boolean
   onPatch: (patch: Record<string, string>) => Promise<boolean>
   onRemove: (name: string) => void
 }): React.ReactElement {
@@ -88,7 +92,7 @@ function IncrementalHeadersEditor({
 
   async function saveExisting(name: string): Promise<void> {
     const val = draftValues[name] ?? ''
-    if (!val) return
+    if (!val || busy) return
     const ok = await onPatch({ [name]: val })
     if (ok) {
       setDraftValues((prev) => {
@@ -102,7 +106,7 @@ function IncrementalHeadersEditor({
 
   async function addNewHeader(): Promise<void> {
     const k = newKey.trim()
-    if (!k || !newValue) return
+    if (!k || !newValue || busy) return
     const ok = await onPatch({ [k]: newValue })
     if (ok) {
       setNewKey('')
@@ -124,6 +128,7 @@ function IncrementalHeadersEditor({
             <Input
               type="password"
               disabled={readOnly}
+              readOnly={busy}
               value={val}
               placeholder={t('settings.providers.headers.setPlaceholder')}
               onChange={(e) => setDraftValues((prev) => ({ ...prev, [name]: e.target.value }))}
@@ -158,15 +163,19 @@ function IncrementalHeadersEditor({
         <div className="flex items-center gap-1.5 pt-0.5">
           <Input
             value={newKey}
+            readOnly={busy}
             onChange={(e) => setNewKey(e.target.value)}
             placeholder={t('settings.providers.headers.keyPlaceholder')}
+            aria-label={t('settings.providers.headers.keyPlaceholder')}
             className="h-7 w-[140px] shrink-0 font-mono text-[12px]"
           />
           <Input
             type="password"
             value={newValue}
+            readOnly={busy}
             onChange={(e) => setNewValue(e.target.value)}
             placeholder={t('settings.providers.headers.valuePlaceholder')}
+            aria-label={t('settings.providers.headers.valuePlaceholder')}
             className="h-7 flex-1 font-mono text-[12px]"
           />
           <Button
@@ -279,7 +288,7 @@ export function ProviderDetailPane({
 
   async function submitPrimaryKey(): Promise<void> {
     const trimmed = keyDraft.trim()
-    if (!trimmed) return
+    if (!trimmed || busy) return
     const ok = await patch({ apiKey: trimmed })
     if (ok) {
       setKeyDraft('')
@@ -301,6 +310,7 @@ export function ProviderDetailPane({
   }
 
   async function handleTest(): Promise<void> {
+    if (testing) return
     setTesting(true)
     setTestResult(null)
     try {
@@ -330,6 +340,22 @@ export function ProviderDetailPane({
       setRefetching(false)
     }
   }
+
+  const providerName = provider.displayName || provider.id
+  useRegisterPaletteCommands(
+    'llm-provider',
+    [
+      {
+        id: 'test',
+        label: t('palette.commands.testProvider'),
+        keywords: ['test connection', '测试连接'],
+        icon: Plug,
+        enabled: !testing && !readOnly && !isClearing,
+        run: () => void handleTest()
+      }
+    ],
+    { title: t('palette.context.provider', { name: providerName }) }
+  )
 
   function handleTabKey(e: React.KeyboardEvent): void {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -640,37 +666,45 @@ export function ProviderDetailPane({
               <div className="flex flex-col gap-1">
                 <span className="text-aux text-ink-fg-1">{t('settings.providers.displayName')}</span>
                 <Input
-                  disabled={readOnly || busy}
+                  disabled={readOnly}
+                  readOnly={busy}
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onBlur={() => {
-                    if (nameDraft !== provider.displayName) void patch({ displayName: nameDraft })
+                    if (!busy && nameDraft !== provider.displayName) {
+                      void patch({ displayName: nameDraft })
+                    }
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && nameDraft !== provider.displayName) {
+                    if (e.key === 'Enter' && !busy && nameDraft !== provider.displayName) {
                       void patch({ displayName: nameDraft })
                     }
                   }}
                   className="h-8 w-full"
+                  aria-label={t('settings.providers.displayName')}
                 />
               </div>
 
               <div className="flex flex-col gap-1">
                 <span className="text-aux text-ink-fg-1">{t('settings.providers.baseUrl')}</span>
                 <Input
-                  disabled={readOnly || busy}
+                  disabled={readOnly}
+                  readOnly={busy}
                   value={baseUrlDraft}
                   placeholder={t('settings.providers.baseUrlPlaceholder')}
                   onChange={(e) => setBaseUrlDraft(e.target.value)}
                   onBlur={() => {
-                    if (baseUrlDraft !== provider.baseUrl) void patch({ baseUrl: baseUrlDraft })
+                    if (!busy && baseUrlDraft !== provider.baseUrl) {
+                      void patch({ baseUrl: baseUrlDraft })
+                    }
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && baseUrlDraft !== provider.baseUrl) {
+                    if (e.key === 'Enter' && !busy && baseUrlDraft !== provider.baseUrl) {
                       void patch({ baseUrl: baseUrlDraft })
                     }
                   }}
                   className="h-8 w-full font-mono text-[12px]"
+                  aria-label={t('settings.providers.baseUrl')}
                 />
                 {isOpencodeBaseUrl(baseUrlDraft) && (
                   <p className="mt-1 text-aux text-ink-fg-3">
@@ -685,7 +719,8 @@ export function ProviderDetailPane({
                 <div className="relative min-w-[180px] flex-1">
                   <Input
                     type={showKey ? 'text' : 'password'}
-                    disabled={readOnly || busy}
+                    disabled={readOnly}
+                    readOnly={busy}
                     value={keyDraft}
                     placeholder={keyPlaceholder}
                     onChange={(e) => setKeyDraft(e.target.value)}
@@ -746,6 +781,7 @@ export function ProviderDetailPane({
             <div className="py-2">
               <button
                 type="button"
+                aria-expanded={poolOpen}
                 onClick={() => setPoolOpen((v) => !v)}
                 className="flex w-full items-center justify-between gap-2 text-left text-aux text-ink-fg-1 hover:text-ink-fg"
               >
@@ -774,10 +810,12 @@ export function ProviderDetailPane({
                   <p className="text-aux text-ink-fg-3">{t('settings.providers.keyPool.helper')}</p>
                   <textarea
                     rows={3}
-                    disabled={readOnly || busy}
+                    disabled={readOnly}
+                    readOnly={busy}
                     value={extraKeysText}
                     onChange={(e) => setExtraKeysText(e.target.value)}
                     placeholder={t('settings.providers.keyPool.placeholder')}
+                    aria-label={t('settings.providers.keyPool.title')}
                     className="w-full max-w-xl rounded-md border border-ink-border bg-ink-2 p-2 font-mono text-[12px] text-ink-fg placeholder:text-ink-fg-3 focus:outline-none focus:ring-2 focus:ring-coral/70"
                   />
                   {!readOnly && (
@@ -812,6 +850,7 @@ export function ProviderDetailPane({
             <div className="py-2">
               <button
                 type="button"
+                aria-expanded={headersOpen}
                 onClick={() => setHeadersOpen((v) => !v)}
                 className="flex w-full items-center justify-between gap-2 text-left text-aux text-ink-fg-1 hover:text-ink-fg"
               >
@@ -834,7 +873,8 @@ export function ProviderDetailPane({
                 <div className="mt-2 pl-1">
                   <IncrementalHeadersEditor
                     headerNames={provider.headerNames}
-                    readOnly={readOnly || busy}
+                    readOnly={readOnly}
+                    busy={busy}
                     onPatch={(hp) => patch({ headerPatch: hp })}
                     onRemove={(name) => clearSecret(`header:${name}`)}
                   />

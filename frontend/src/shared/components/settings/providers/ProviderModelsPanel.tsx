@@ -42,7 +42,9 @@ import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Input } from '@shared/components/ui/input'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
+import { FieldError } from '../parts/FieldError'
 import { ProviderErrorNote } from './ProviderError'
 
 type ModelFilter = 'all' | 'enabled' | 'reasoning' | 'vision'
@@ -64,6 +66,21 @@ function mergeWithCatalog(
     rowContextWindow: model.contextWindow
   })
 }
+
+/** 空串表示用默认值（null）；不是大于 0 的整数时返回 undefined。
+ *  不用 parseInt：它会把「1.5」「1e5」截成 1 直接存下去。
+ *  number 输入框遇到「-」这类认不出的内容时 value 也是空串，要靠 badInput 区分，
+ *  否则会被当成清空，悄悄把已存的值改回默认。 */
+function parseTokenCount(input: HTMLInputElement): number | null | undefined {
+  if (input.validity.badInput) return undefined
+  const trimmed = input.value.trim()
+  if (trimmed === '') return null
+  if (!/^\d+$/.test(trimmed)) return undefined
+  const n = Number(trimmed)
+  return n > 0 && Number.isSafeInteger(n) ? n : undefined
+}
+
+type TokenField = 'maxOutput' | 'contextWindow'
 
 function hasAnyActiveCapability(capabilities: LlmModelCapabilities | null): boolean {
   if (!capabilities) return false
@@ -110,7 +127,13 @@ export function ProviderModelsPanel({
 }): React.ReactElement {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const { models, isLoading } = useLlmProviderModels(providerId, true)
+  const {
+    models,
+    isLoading,
+    isError: loadFailed,
+    error: loadError,
+    refetch
+  } = useLlmProviderModels(providerId, true)
   const deletingIds = useDeferredHidden(llmModelHideScope(providerId))
   useModelCatalogRevision()
   const [refreshing, setRefreshing] = React.useState(false)
@@ -123,6 +146,11 @@ export function ProviderModelsPanel({
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   const [maxOutputDraft, setMaxOutputDraft] = React.useState<Record<string, string>>({})
   const [contextWindowDraft, setContextWindowDraft] = React.useState<Record<string, string>>({})
+  const [invalidFields, setInvalidFields] = React.useState<Record<string, boolean>>({})
+  const markInvalid = (field: TokenField, modelId: string, invalid: boolean): void =>
+    setInvalidFields((prev) =>
+      prev[`${field}:${modelId}`] === invalid ? prev : { ...prev, [`${field}:${modelId}`]: invalid }
+    )
 
   const invalidate = async (): Promise<void> => {
     await qc.invalidateQueries({ queryKey: qk.llm.providerModels(providerId) })
@@ -173,13 +201,13 @@ export function ProviderModelsPanel({
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.chat.config('enabledModels') })
   })
 
-  async function handleMaxOutputBlur(model: LlmProviderModel, raw: string): Promise<void> {
-    const trimmed = raw.trim()
-    const next = trimmed === '' ? null : Number.parseInt(trimmed, 10)
-    if (next !== null && (!Number.isFinite(next) || next <= 0)) {
-      setMaxOutputDraft((d) => ({ ...d, [model.id]: model.maxOutput?.toString() ?? '' }))
-      return
-    }
+  async function handleMaxOutputBlur(
+    model: LlmProviderModel,
+    input: HTMLInputElement
+  ): Promise<void> {
+    const next = parseTokenCount(input)
+    markInvalid('maxOutput', model.id, next === undefined)
+    if (next === undefined) return
     if (next === (model.maxOutput ?? null)) return
     try {
       await upsertLlmProviderModel(providerId, { id: model.id, maxOutput: next })
@@ -194,16 +222,13 @@ export function ProviderModelsPanel({
     }
   }
 
-  async function handleContextWindowBlur(model: LlmProviderModel, raw: string): Promise<void> {
-    const trimmed = raw.trim()
-    const next = trimmed === '' ? null : Number.parseInt(trimmed, 10)
-    if (next !== null && (!Number.isFinite(next) || next <= 0)) {
-      setContextWindowDraft((draft) => ({
-        ...draft,
-        [model.id]: model.contextWindow?.toString() ?? ''
-      }))
-      return
-    }
+  async function handleContextWindowBlur(
+    model: LlmProviderModel,
+    input: HTMLInputElement
+  ): Promise<void> {
+    const next = parseTokenCount(input)
+    markInvalid('contextWindow', model.id, next === undefined)
+    if (next === undefined) return
     if (next === (model.contextWindow ?? null)) return
     try {
       await upsertLlmProviderModel(providerId, { id: model.id, contextWindow: next })
@@ -223,7 +248,7 @@ export function ProviderModelsPanel({
 
   async function handleManualAdd(): Promise<void> {
     const id = manualId.trim()
-    if (!id) return
+    if (!id || adding) return
     setAdding(true)
     try {
       // 刚删掉的同名模型还在撤销窗口里：先真正删掉，再加新的。
@@ -359,6 +384,23 @@ export function ProviderModelsPanel({
     )
     const showMetaLine =
       showHumanTitle || hasAnyActiveCapability(merged.capabilities) || m.source === 'manual'
+    const maxOutputInvalid = invalidFields[`maxOutput:${m.id}`] === true
+    const contextWindowInvalid = invalidFields[`contextWindow:${m.id}`] === true
+    const invalidNoteId = `model-tokens-invalid-${providerId}-${m.id}`
+    const restoreOnEscape = (
+      e: React.KeyboardEvent<HTMLInputElement>,
+      field: TokenField,
+      saved: number | null
+    ): void => {
+      if (e.key !== 'Escape') return
+      const setDraft = field === 'maxOutput' ? setMaxOutputDraft : setContextWindowDraft
+      const savedText = saved?.toString() ?? ''
+      if (e.currentTarget.value === savedText && !invalidFields[`${field}:${m.id}`]) return
+      e.preventDefault()
+      e.stopPropagation()
+      setDraft((d) => ({ ...d, [m.id]: savedText }))
+      markInvalid(field, m.id, false)
+    }
 
     return (
       <div
@@ -400,9 +442,18 @@ export function ProviderModelsPanel({
               ? formatTokens(merged.maxOutput)
               : t('settings.providers.models.maxOutputPlaceholder')
           }
-          onChange={(e) => setMaxOutputDraft((d) => ({ ...d, [m.id]: e.target.value }))}
-          onBlur={(e) => void handleMaxOutputBlur(m, e.target.value)}
-          className="h-7 w-[88px] px-2 text-right font-mono text-meta tabular-nums"
+          onChange={(e) => {
+            setMaxOutputDraft((d) => ({ ...d, [m.id]: e.target.value }))
+            markInvalid('maxOutput', m.id, false)
+          }}
+          onBlur={(e) => void handleMaxOutputBlur(m, e.target)}
+          onKeyDown={(e) => restoreOnEscape(e, 'maxOutput', m.maxOutput)}
+          aria-invalid={maxOutputInvalid || undefined}
+          aria-describedby={maxOutputInvalid ? invalidNoteId : undefined}
+          className={cn(
+            'h-7 w-[88px] px-2 text-right font-mono text-meta tabular-nums',
+            maxOutputInvalid && 'border-fail focus-visible:ring-fail/40'
+          )}
           aria-label={t('settings.providers.models.maxOutputAria', { model: m.id })}
         />
         <Input
@@ -414,11 +465,18 @@ export function ProviderModelsPanel({
               ? formatTokens(merged.contextWindow)
               : t('settings.providers.models.contextWindowPlaceholder')
           }
-          onChange={(e) =>
+          onChange={(e) => {
             setContextWindowDraft((draft) => ({ ...draft, [m.id]: e.target.value }))
-          }
-          onBlur={(e) => void handleContextWindowBlur(m, e.target.value)}
-          className="h-7 w-[88px] px-2 text-right font-mono text-meta tabular-nums"
+            markInvalid('contextWindow', m.id, false)
+          }}
+          onBlur={(e) => void handleContextWindowBlur(m, e.target)}
+          onKeyDown={(e) => restoreOnEscape(e, 'contextWindow', m.contextWindow)}
+          aria-invalid={contextWindowInvalid || undefined}
+          aria-describedby={contextWindowInvalid ? invalidNoteId : undefined}
+          className={cn(
+            'h-7 w-[88px] px-2 text-right font-mono text-meta tabular-nums',
+            contextWindowInvalid && 'border-fail focus-visible:ring-fail/40'
+          )}
           aria-label={t('settings.providers.models.contextWindowAria', { model: m.id })}
         />
         {!readOnly ? (
@@ -432,6 +490,14 @@ export function ProviderModelsPanel({
           </button>
         ) : (
           <span aria-hidden="true" />
+        )}
+        {(maxOutputInvalid || contextWindowInvalid) && (
+          <div className="col-span-full -mt-1.5 text-right">
+            <FieldError
+              id={invalidNoteId}
+              message={t('settings.providers.models.invalidNumber')}
+            />
+          </div>
         )}
       </div>
     )
@@ -549,6 +615,13 @@ export function ProviderModelsPanel({
           <Loader2 className="size-3.5 shrink-0 animate-spin" />
           {t('settings.providers.models.loading')}
         </div>
+      ) : loadFailed ? (
+        <QueryErrorState
+          title={t('settings.providers.models.loadError')}
+          error={loadError}
+          retryLabel={t('common.reload')}
+          onRetry={refetch}
+        />
       ) : models.length === 0 ? (
         <div className="py-3 text-aux text-ink-fg-3">{t('settings.providers.models.empty')}</div>
       ) : filtered.length === 0 ? (
@@ -582,6 +655,7 @@ export function ProviderModelsPanel({
                     <div key={group} className="mb-1">
                       <button
                         type="button"
+                        aria-expanded={!isCollapsed}
                         onClick={() =>
                           setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }))
                         }
@@ -608,7 +682,9 @@ export function ProviderModelsPanel({
       {/* 手动添加（中转不透传 /models 时的兜底，source='manual'） */}
       <div className="mt-2.5 flex items-center gap-2">
         <Input
-          disabled={readOnly || adding}
+          disabled={readOnly}
+          readOnly={adding}
+          aria-label={t('settings.providers.models.manualAria')}
           value={manualId}
           onChange={(e) => setManualId(e.target.value)}
           onKeyDown={(e) => {

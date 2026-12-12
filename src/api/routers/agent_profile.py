@@ -187,6 +187,8 @@ async def list_profile_history(
             "sessionId": e.session_id,
             "messageId": e.message_id,
             "createdAt": e.created_at,
+            # 设置页恢复前预览这一版的全文。
+            "content": e.content_snapshot,
         }
         for e in entries
     ]

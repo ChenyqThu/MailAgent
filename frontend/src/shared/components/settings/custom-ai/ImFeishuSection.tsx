@@ -39,6 +39,7 @@ import { AlertTriangle, Loader2, MessageCircle } from 'lucide-react'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { asWriteError } from '@shared/lib/ipcErrors'
+import { redactSecrets } from '@shared/lib/redactSecrets'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { request } from '@shared/api/http_client'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
@@ -48,10 +49,12 @@ import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
+import { toolTitleKey } from '@shared/components/chat/tool_steps'
 
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
-import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
+import { settleEnvWrite } from '../parts/envWrite'
+import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { resolveApiBaseUrl } from './shared'
 
 // query key：本区是叶子消费方（没有第二处需要 invalidate 它），故不进 `qk` 工厂 ——
@@ -65,6 +68,20 @@ const QK_IM_APPROVALS = ['im', 'approvals'] as const
 // 这个键悄悄**脱离**「渲染了就必须存得进去」的覆盖 —— 一个安静失效的闸比没有闸更糟。
 // （同理，这段注释里也不能出现那三个正则的样例写法 —— 它扫的是整份源文件文本，注释里的
 // 占位样例会被当成真实使用点抽出来。）
+
+/** 后端存下的 `last_error` 是什么问题。原文多是英文异常，只放进「复制详情」。 */
+function feishuErrorKey(raw: string): string {
+  if (raw.includes('凭证')) return 'credential'
+  if (/app[_ ]?(id|secret)|tenant_access_token|invalid (app|credential)/i.test(raw)) return 'auth'
+  if (/timed? ?out|timeout/i.test(raw)) return 'timeout'
+  if (
+    /ConnectError|NetworkError|connection (?:refused|reset|failed|closed)|getaddrinfo|nodename|proxy/i.test(
+      raw
+    )
+  )
+    return 'unreachable'
+  return 'unknown'
+}
 
 /** 远程 web（SPA）构建判定 —— 与 ConnectorsSection 同款双探针（vitest 的 `vi.stubEnv`
  *  只写得进 process.env；生产 web bundle 里没有 `process`，Electron renderer 里该键
@@ -288,7 +305,6 @@ export function ImFeishuSection(): React.ReactElement {
     replaces: string
     replacesBoundAt: string
   } | null>(null)
-  const [webSubmitting, setWebSubmitting] = React.useState(false)
   const [appIdDraft, setAppIdDraft] = React.useState('')
   // 已把哪个「已落库 app_id」同步进上面的草稿（见下方渲染期同步块）。
   const [appIdSyncedFrom, setAppIdSyncedFrom] = React.useState('')
@@ -322,25 +338,10 @@ export function ImFeishuSection(): React.ReactElement {
   const webRaw = envReady ? (envState.snapshot.values['MAILAGENT_IM_WEB_ENABLED'] ?? '') : ''
   const webChecked = envReady ? ['1', 'true'].includes(webRaw.trim().toLowerCase()) : false
 
-  async function handleToggleWeb(next: boolean): Promise<void> {
-    setWebSubmitting(true)
-    try {
-      // restart-required：gateway 启动时 envBool 读一次（main-env-only，无 vite define）。
-      settleEnvWrite(
-        await applyEnvPatch({ MAILAGENT_IM_WEB_ENABLED: next ? 'true' : 'false' })
-      )
-      toastSuccess(t('settings.imFeishu.web.title'))
-    } catch (error) {
-      toastFailure({
-        title: t('settings.toggleFailed', { name: t('settings.imFeishu.web.title') }),
-        error,
-        t,
-        detail: envErrorDetail(error, t)
-      })
-    } finally {
-      setWebSubmitting(false)
-    }
-  }
+  const webToggle = useOptimisticEnvToggle(t('settings.imFeishu.web.title'), async (next) => {
+    // restart-required：gateway 启动时 envBool 读一次（main-env-only，无 vite define）。
+    settleEnvWrite(await applyEnvPatch({ MAILAGENT_IM_WEB_ENABLED: next ? 'true' : 'false' }))
+  })
 
   async function handleSaveCredential(): Promise<void> {
     const appId = appIdDraft.trim()
@@ -483,8 +484,9 @@ export function ImFeishuSection(): React.ReactElement {
           </span>
         ) : null}
         {s.last_error ? (
-          <span className="text-fail">
-            {t('settings.imFeishu.lastError', { message: s.last_error })}
+          <span className="flex flex-wrap items-center gap-1.5 text-fail">
+            <span>{t(`settings.imFeishu.errors.${feishuErrorKey(s.last_error)}`)}</span>
+            <CopyDetailsButton details={redactSecrets(s.last_error)} />
           </span>
         ) : null}
       </span>
@@ -567,6 +569,7 @@ export function ImFeishuSection(): React.ReactElement {
         {approvals.data.items.map((item, i) => {
           const rejected = item.approval_status === 'rejected'
           const at = formatEpochMs(item.decided_at)
+          const titleKey = toolTitleKey(item.tool_name)
           return (
             <li
               key={`${item.session_id}-${item.tool_name}-${item.decided_at ?? i}`}
@@ -579,7 +582,12 @@ export function ImFeishuSection(): React.ReactElement {
                   ? t('settings.imFeishu.approvals.rejected')
                   : t('settings.imFeishu.approvals.approved')}
               </span>
-              <span className="font-mono text-ink-fg">{item.tool_name}</span>
+              <span
+                className={cn('text-ink-fg', titleKey === null && 'font-mono')}
+                title={item.tool_name}
+              >
+                {titleKey === null ? item.tool_name : t(titleKey)}
+              </span>
               {at ? <span className="text-ink-fg-3">{at}</span> : null}
             </li>
           )
@@ -734,9 +742,9 @@ export function ImFeishuSection(): React.ReactElement {
         }
       >
         <Switch
-          checked={webChecked}
-          disabled={!envReady || isWeb || webSubmitting}
-          onCheckedChange={(next) => void handleToggleWeb(next)}
+          checked={webToggle.pending ?? webChecked}
+          disabled={!envReady || isWeb}
+          onCheckedChange={webToggle.toggle}
           aria-label={t('settings.imFeishu.web.title')}
         />
       </Row>

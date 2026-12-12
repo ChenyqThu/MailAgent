@@ -3,6 +3,8 @@
     "title": "设置",
     "appearance": "外观",
     "toggleFailed": "未能切换「{name}」，已恢复原状态",
+    "toggledOn": "已开启「{name}」",
+    "toggledOff": "已关闭「{name}」",
     "toolTiers": {
       "setFailed": "没能修改 {name} 的审批方式",
       "restoreFailed": "没能恢复之前的审批方式",
@@ -15,6 +17,12 @@
       "desc": "AI 可以使用的技能。关闭后，从下一次对话起 AI 不再使用它的工具和指引。",
       "enabled": "已启用",
       "unavailable": "不可用：{reason}",
+      "problem": {
+        "mcpNotConfigured": "暂时不能用：需要的 MCP 连接器还没配置，到「连接器」里连好后就能用。",
+        "unavailableUnknown": "暂时不能用。复制详情可以看到原因。",
+        "tampered": "文件「{path}」在安装后被改动过，为了安全已停止运行这个技能。请重新安装，或确认改动无误后重新信任。",
+        "lastErrorUnknown": "最近一次运行出错。复制详情可以看到原因。"
+      },
       "toolCount": "{n} 个 API 工具",
       "scopes": "权限范围",
       "toggleAria": "启用或停用技能「{name}」",
@@ -28,7 +36,7 @@
       "sourceUserCreated": "用户创建",
       "sourceThirdParty": "第三方",
       "currentHash": "当前包哈希",
-      "argvPattern": "Argv 模式（每行一项；正则加 pattern: 前缀）",
+      "argvPattern": "允许的命令参数（每行一项；写正则时在前面加 pattern:）",
       "cwdScope": "工作目录范围",
       "readScopes": "读取范围",
       "writeScopes": "写入范围",
@@ -37,7 +45,7 @@
       "networkMode": "联网权限",
       "networkModeOff": "不允许联网",
       "networkModeGated": "联网需经审批",
-      "trustScopeNote": "运行时会检查技能包版本、入口文件和 Argv 模式。目录范围、联网权限和密钥名称只随授权一起保存，目前还不会拦截技能的实际行为。",
+      "trustScopeNote": "运行时会检查技能包版本、入口文件和允许的命令参数。目录范围、联网权限和密钥名称只随授权一起保存，目前还不会拦截技能的实际行为。",
       "trustState": {
         "none": "未授权运行",
         "trusted": "已信任",
@@ -57,7 +65,7 @@
       "trustVersion": "信任此版本",
       "revokeTrust": "取消信任",
       "exportSkill": "导出技能",
-      "exportPlugin": "导出为 Plugin"
+      "exportPlugin": "导出为 Agent 插件"
     },
     "skillDrafts": {
       "title": "技能草稿",
@@ -69,7 +77,30 @@
         "published": "已发布"
       },
       "empty": "暂无技能草稿。",
-      "noSkillMd": "SKILL.md 缺失或无法读取。",
+      "loading": "加载中…",
+      "loadError": "技能草稿列表没加载出来",
+      "detailLoadError": "草稿详情没刷新出来，下面显示的可能不是最新的校验结果",
+      "skillMdLoadError": "SKILL.md 没读出来",
+      "noSkillMd": "这个草稿里还没有 SKILL.md。",
+      "validation": {
+        "pending": "还没有检查过这个草稿，检查通过后才能发布。",
+        "ready": "检查通过，可以发布",
+        "needsFix": "有 {count} 处需要修改，改好后才能发布",
+        "technical": "技术详情",
+        "issue": {
+          "skillMdEmpty": "缺少 SKILL.md，或者它是空的",
+          "manifestInvalid": "manifest.json 缺失或格式不对",
+          "builtinConflict": "名字「{name}」和内置技能重名，请换一个",
+          "nameMismatch": "manifest.json 里的名字要和草稿名一致",
+          "scriptNoteMissing": "这个脚本还没有写说明",
+          "scriptNoteField": "这个脚本的说明缺少「{field}」一项",
+          "testsPositive": "测试里缺少正面例子",
+          "testsNegative": "测试里缺少反面例子",
+          "testsExpected": "测试里缺少期望输出",
+          "unreadable": "草稿里的文件读不出来，可能已损坏",
+          "other": "还有一处问题没法自动说明，详见技术详情"
+        }
+      },
       "publishAndEnable": "发布并启用",
       "publishOnly": "仅发布，暂不启用",
       "published": "已发布「{name}」",
@@ -79,8 +110,8 @@
       "discard": "丢弃",
       "discarded": "已丢弃草稿「{name}」",
       "discardFailed": "未能丢弃草稿「{name}」，已放回列表",
-      "pluginImport": "导入 Agent Plugin",
-      "pluginImportFailed": "未能导入 Agent Plugin",
+      "pluginImport": "导入 Agent 插件",
+      "pluginImportFailed": "未能导入 Agent 插件",
       "pluginItem": "{path}：{status}",
       "mcpDetected": "检测到 MCP Server：{names}，当前版本暂未导入"
     },
@@ -408,9 +439,15 @@
       "connectedAt": "建立连接：{time}",
       "lastEventAt": "最近一次收到消息：{time}",
       "noCredential": "尚未配置对话 bot 的应用凭证 —— 在下面的「应用凭证」里填 App ID 与 App Secret 保存即可。",
-      "conflict": "检测到另一个 MailAgent 实例（{reason}）—— 飞书长连接不广播消息，多个实例会互相抢消息，故本实例有意不建立连接。请只保留一个（用桌面 App 时停掉 pm2 的 mail-sync）。",
+      "conflict": "检测到另一个 MailAgent 实例（{reason}）—— 飞书长连接不广播消息，多个实例会互相抢消息，故本实例有意不建立连接。请只保留一个（用桌面 App 时，先停掉命令行方式启动的后台服务）。",
       "conflictUnknown": "原因未知",
-      "lastError": "最近一次错误：{message}",
+      "errors": {
+        "credential": "最近一次连接失败：应用凭证读不出来。请在下面重新保存 App ID 和 App Secret，再重启后台服务。",
+        "auth": "最近一次连接失败：飞书没有接受这组应用凭证。请到飞书开放平台核对 App ID 和 App Secret，重新保存后重启后台服务。",
+        "timeout": "最近一次连接飞书超时。请检查网络或代理设置，后台会自动重试。",
+        "unreachable": "最近一次连不上飞书。请检查网络或代理设置，后台会自动重试。",
+        "unknown": "最近一次连接飞书出错，后台会自动重试。一直连不上时，请重启后台服务，或复制详情反馈给我们。"
+      },
       "status": {
         "connected": "已连接",
         "unknown": "状态未知",
@@ -442,11 +479,11 @@
       },
       "bind": {
         "title": "绑定的飞书账号",
-        "boundTo": "已绑定 open_id：{openId}",
+        "boundTo": "已绑定的飞书账号 ID：{openId}",
         "boundAt": "绑定时间：{time}",
-        "bot": "对话 bot：{name}（app_id {appId}）",
+        "bot": "对话机器人：{name}（App ID {appId}）",
         "unknownBot": "尚未连上，名称未知",
-        "sameNameTrap": "两个应用在飞书后台可以同名 —— 认 app_id / open_id，别认名字。",
+        "sameNameTrap": "飞书后台允许两个应用同名，请按 App ID 和账号 ID 区分，不要只看名字。",
         "unbound": "尚未绑定。只有绑定的那个飞书账号能进入指令通道，其他人一律拒绝。",
         "codePending": "已有一个绑定码在等待（有效期至 {time}）。忘了码就重新生成一个。",
         "issue": "生成绑定码",
@@ -577,9 +614,9 @@
       "title": "图像生成模型",
       "desc": "对话里生成或编辑图片时所用的模型。只能选 OpenAI 或 OpenAI 兼容协议的服务商。保存即生效，不需重启。",
       "label": "图像模型",
-      "helper": "候选集 = 「模型服务」里已启用的 OpenAI / OpenAI 兼容服务商的已启用模型。留空时，对话里请求画图会提示先来这里配置。",
+      "helper": "候选集 = 「模型服务商」里已启用的 OpenAI / OpenAI 兼容服务商的已启用模型。留空时，对话里请求画图会提示先来这里配置。",
       "placeholder": "未配置",
-      "noCandidates": "没有可选模型：先在「模型服务」里添加并启用一个 OpenAI 或 OpenAI 兼容协议的服务商，并勾选其图像模型（如 gpt-image-1）。"
+      "noCandidates": "没有可选模型：先在「模型服务商」里添加并启用一个 OpenAI 或 OpenAI 兼容协议的服务商，并勾选其图像模型（如 gpt-image-1）。"
     },
     "memoryCaptureModel": {
       "title": "记忆抽取模型",
@@ -630,7 +667,7 @@
       "history": "版本历史",
       "rollback": "恢复到此版本",
       "rollingBack": "恢复中…",
-      "rolledBackToast": "已恢复到此版本",
+      "rolledBackToast": "已恢复到 {time} 的版本",
       "rollbackError": "未能把「{name}」恢复到这个版本",
       "emptyHistory": "暂无版本历史记录",
       "updatedBy": "修改者：{name}",
@@ -677,10 +714,10 @@
       }
     },
     "providers": {
-      "title": "模型服务",
-      "helper": "管理 AI 用到的模型服务：官方 API、OpenAI 或 Anthropic 兼容的中转服务、本机模型可以同时添加。「默认」服务沿用你之前在网关里填的配置，已选的模型不受影响。",
+      "title": "模型服务商",
+      "helper": "管理 AI 用到的模型服务商：官方 API、OpenAI 或 Anthropic 兼容的中转服务、本机模型可以同时添加。「默认」服务商沿用你之前在网关里填的配置，已选的模型不受影响。",
       "loading": "加载中…",
-      "loadError": "模型服务列表没加载出来，可能是后台服务还在启动。",
+      "loadError": "服务商列表没加载出来，可能是后台服务还在启动。",
       "empty": "还没有服务商。点右上角「添加」，从模板创建。",
       "addButton": "添加",
       "addTitle": "添加服务商",
@@ -716,7 +753,7 @@
       "deleteAria": "删除 {name}",
       "dragAria": "拖动排序 {name}",
       "disabledBadge": "已停用",
-      "keyMissingBadge": "未配 Key",
+      "keyMissingBadge": "未配 API Key",
       "privacyMaskBadge": "脱敏已开启",
       "status": {
         "untested": "已配置 API Key，还没测试过连接",
@@ -735,7 +772,7 @@
       "catalogSyncFailedDetail": "没能下载新的模型目录，请检查网络后重试。现在继续使用本机已有的目录。",
       "displayName": "名称",
       "baseUrl": "API 地址",
-      "baseUrlPlaceholder": "留空 = 官方默认端点",
+      "baseUrlPlaceholder": "留空则使用官方默认地址",
       "categories": {
         "all": "全部",
         "popular": "常用",
@@ -754,17 +791,17 @@
         "clearFailed": "未能清除「{name}」的 API Key，已恢复",
         "localClearFailed": "这台电脑上还留着一份 API Key",
         "localSaveFailed": "API Key 已保存，但「AI 邮件预处理」还用不了它",
-        "save": "保存密钥",
+        "save": "保存 API Key",
         "saved": "API Key 已更新",
-        "showAria": "显示密钥",
-        "hideAria": "隐藏密钥"
+        "showAria": "显示 API Key",
+        "hideAria": "隐藏 API Key"
       },
       "keyPool": {
         "title": "备用 API Key",
-        "helper": "每行一个备用 API Key。主 Key 被限流时自动换用备用 Key，恢复后切回主 Key，以便继续命中提示词缓存、节省费用。",
-        "countBadge": "{count} 个 Key",
-        "placeholder": "每行一个备用 Key，例如：\nsk-spare-1\nsk-spare-2",
-        "save": "保存备用 Key",
+        "helper": "每行一个备用 API Key。主 API Key 被限流时自动换用备用的，恢复后切回主 API Key，以便继续命中提示词缓存、节省费用。",
+        "countBadge": "{count} 个 API Key",
+        "placeholder": "每行一个备用 API Key，例如：\nsk-spare-1\nsk-spare-2",
+        "save": "保存备用 API Key",
         "clear": "清空",
         "cleared": "已清空 {count} 个备用 API Key",
         "clearFailed": "未能清空备用 API Key，已恢复",
@@ -806,7 +843,7 @@
         "noBaseUrl": "还没填写 API 地址",
         "badBaseUrl": "API 地址不能用，请检查填写的地址",
         "noModelList": "这个服务不提供模型列表，请手动添加模型",
-        "clearing": "刚清除的密钥还可以撤销，这段时间暂停测试连接，免得用旧密钥得出错误的结果。",
+        "clearing": "刚清除的 API Key 或请求头还可以撤销，这段时间暂停测试连接，免得用清除前的配置得出错误的结果。",
         "modelAuto": "自动选择模型",
         "modelAria": "选择探测模型"
       },
@@ -815,6 +852,9 @@
         "refresh": "拉取模型列表",
         "refreshing": "拉取中…",
         "loading": "加载中…",
+        "loadError": "模型列表加载失败",
+        "invalidNumber": "请输入大于 0 的整数（单位：token），按 Esc 恢复原值",
+        "manualAria": "手动添加的模型名",
         "empty": "还没有模型。点「拉取模型列表」获取。如果服务不提供模型列表，可以在下方手动添加。",
         "noMatch": "没有符合筛选条件的模型。",
         "clearFilter": "清除筛选",
@@ -880,7 +920,7 @@
         "probing": "测试中…",
         "probeOk": "连接正常（{ms}ms）",
         "modelsFetchFailed": "已创建，但没能自动拉取模型列表。检查 API 地址和 API Key 后重新拉取，或手动添加模型",
-        "baseUrlRequired": "必填（该协议无官方默认端点）",
+        "baseUrlRequired": "必填（这个协议没有官方默认地址）",
         "submit": "创建",
         "cancel": "取消"
       },
@@ -901,7 +941,7 @@
     },
     "privacyMask": {
       "title": "出站隐私脱敏",
-      "helper": "发给模型服务前，在本机把敏感信息换成占位符，回复和工具参数里再自动还原。只对开启了「出站隐私脱敏」的服务商生效；这里只记录命中次数，不保存原文。",
+      "helper": "发给模型服务商前，在本机把敏感信息换成占位符，回复和工具参数里再自动还原。只对开启了「出站隐私脱敏」的服务商生效；这里只记录命中次数，不保存原文。",
       "loading": "正在加载隐私脱敏配置…",
       "loadFailed": "加载隐私脱敏配置失败",
       "effectUnknown": "没能读取服务商列表，暂时不知道脱敏对哪些服务商生效",
@@ -921,7 +961,7 @@
         },
         "id_card": {
           "label": "身份证号（18 位校验码）",
-          "helper": "通过 ISO 7064 校验位验证，避免误伤订单号"
+          "helper": "会核对号码最后一位校验码，避免把订单号之类的数字误当成身份证号"
         },
         "phone": {
           "label": "手机号码",
@@ -932,13 +972,13 @@
           "helper": "将邮箱替换为占位符并在工具调用参数中自动还原"
         },
         "bank_card": {
-          "label": "银行卡号（Luhn 校验）",
-          "helper": "仅匹配通过 Luhn 校验的 16–19 位卡号"
+          "label": "银行卡号",
+          "helper": "只替换 16–19 位、校验位核对无误的卡号"
         }
       },
       "customRules": {
         "title": "自定义正则规则",
-        "helper": "支持自定义正则（如工号 EMP-\\d{6}）；保存前校验语法与零宽/ReDoS 风险。",
+        "helper": "支持自定义正则（如工号 EMP-\\d{6}）；保存前会检查写法，并拦下匹配不到内容或可能让发送卡住的规则。",
         "namePlaceholder": "规则名称",
         "tagLabel": "占位符标签",
         "patternLabel": "正则表达式",
@@ -972,6 +1012,12 @@
       "shortcutCardHelper": "前往运维看板查看实时用量、缓存收益与异常诊断日志",
       "openLlmDashboard": "前往 LLM 看板",
       "rangeAria": "统计时间窗口",
+      "range": {
+        "24h": "24 小时",
+        "7d": "7 天",
+        "30d": "30 天"
+      },
+      "callsCount": "{count} 次",
       "refreshAria": "刷新用量统计",
       "loading": "正在聚合用量统计…",
       "loadError": "用量统计没加载出来，可能是后台服务还在启动。",
@@ -1021,7 +1067,15 @@
         "clear": "清空",
         "cleared": "已清空诊断日志",
         "clearFail": "清空诊断日志失败",
-        "empty": "暂无探测或异常日志。"
+        "empty": "暂无探测或异常日志。",
+        "loading": "正在读取诊断日志…",
+        "loadError": "诊断日志没加载出来。",
+        "kind": {
+          "probe": "添加前测试连接",
+          "test": "测试连接",
+          "models_refresh": "刷新模型列表",
+          "runtime_error": "调用失败"
+        }
       }
     },
     "skillPacks": {
@@ -1073,7 +1127,7 @@
         "fetchFailed": "获取技能包预览失败",
         "unnamed": "（未命名）",
         "source": "来源：",
-        "packHash": "包 hash：",
+        "packHash": "包指纹：",
         "entryHint": "入口提示：",
         "files": "文件（{count} 个）",
         "declaredSecrets": "声明密钥",
@@ -1096,7 +1150,9 @@
         "saving": "保存中…",
         "save": "保存配置",
         "title": "config.json（非敏感配置，明文，与脚本共读）",
-        "loading": "加载中…"
+        "loading": "加载中…",
+        "loadError": "技能包配置读取失败",
+        "empty": "这个技能包还没有配置项。需要时在下面按 JSON 对象填写后保存。"
       },
       "secret": {
         "set": "已设置 {time}",
@@ -1127,7 +1183,7 @@
         "uninstalling": "卸载中…",
         "confirmUninstall": "确认卸载",
         "cancel": "取消",
-        "uninstalled": "已卸载 {name}",
+        "uninstalled": "已卸载「{name}」",
         "uninstallFailed": "未能卸载「{name}」"
       }
     },
@@ -1937,7 +1993,10 @@
       },
       "notionAgent": {
         "cliMissing": "未找到 notion-agent 命令行工具",
-        "needsAuth": "notion-agent 尚未认证(缺少 token_v2)",
+        "needsAuth": "notion-agent 还没登录 Notion，请在终端里运行下面这条命令完成登录",
+        "loadError": "Notion 配置读取失败",
+        "notConnected": "未连接",
+        "agentsLoadError": "Agent 列表没读出来",
         "account": "账号",
         "workspace": "工作区 {space}",
         "agent": "绑定 Agent",

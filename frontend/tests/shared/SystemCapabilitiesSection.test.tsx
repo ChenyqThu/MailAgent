@@ -15,7 +15,7 @@
 // useQuery + a globally-stubbed fetch (mirrors the component's own path).
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import type { ChatOpennessFlags } from '../../src/shared/api/types'
@@ -74,6 +74,8 @@ const mockFetch = vi.fn<typeof fetch>()
 // Import component AFTER mocks are registered
 // ---------------------------------------------------------------------------
 import { SystemCapabilitiesSection } from '../../src/shared/components/settings/CustomAiSection'
+import { applyEnvPatch } from '@shared/state/env'
+import { toastSuccess } from '@shared/state/toast'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -252,6 +254,29 @@ describe('SystemCapabilitiesSection — web always-on toggle', () => {
       'switch'
     ) as HTMLButtonElement
     expect(sw.getAttribute('data-state')).toBe('unchecked')
+  })
+})
+
+describe('SystemCapabilitiesSection — 联网开关', () => {
+  test('拨动立即翻转、写入期间不禁用；写完提示开了', async () => {
+    setFlags({ flags: {}, env: { MAILAGENT_OPENNESS_WEB_TOOLS: 'false' } })
+    let finish: (v: unknown) => void = () => {}
+    vi.mocked(applyEnvPatch).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve as (v: unknown) => void))
+    )
+    renderUi()
+    const sw = within(rowFor('settings.systemCapabilities.web.title')).getByRole(
+      'switch'
+    ) as HTMLButtonElement
+    fireEvent.click(sw)
+    expect(sw.getAttribute('data-state')).toBe('checked')
+    expect(sw.disabled).toBe(false)
+    expect(applyEnvPatch).toHaveBeenCalledWith({ MAILAGENT_OPENNESS_WEB_TOOLS: 'true' })
+    envValues.MAILAGENT_OPENNESS_WEB_TOOLS = 'true'
+    await act(async () => finish({ ok: true, changedKeys: [] }))
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith('settings.toggledOn')
+    )
   })
 })
 

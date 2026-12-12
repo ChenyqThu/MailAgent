@@ -4,9 +4,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { fetchUsageMock, clearLogsMock } = vi.hoisted(() => ({
+const { fetchUsageMock, clearLogsMock, usageState } = vi.hoisted(() => ({
   fetchUsageMock: vi.fn(),
-  clearLogsMock: vi.fn()
+  clearLogsMock: vi.fn(),
+  usageState: { error: null as unknown, isLoading: false }
 }))
 
 vi.mock('@shared/hooks/useLlmUsage', async () => {
@@ -22,10 +23,10 @@ vi.mock('@shared/hooks/useLlmUsage', async () => {
         | ReturnType<typeof makeFixture>
         | null
       return {
-        data: enabled ? data : null,
-        isLoading: false,
+        data: enabled ? (data ?? undefined) : undefined,
+        isLoading: usageState.isLoading,
         isFetching: false,
-        isError: false,
+        error: usageState.error,
         refetch: async (): Promise<unknown> => fetchUsageMock(range)
       }
     }
@@ -164,6 +165,8 @@ function renderDashboard(): void {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  usageState.error = null
+  usageState.isLoading = false
 })
 
 describe('UsageDashboardSection', () => {
@@ -184,7 +187,7 @@ describe('UsageDashboardSection', () => {
     expect(screen.getAllByText('claude-sonnet-4-6').length).toBeGreaterThanOrEqual(1)
 
     // Switch range 7d -> 24h
-    fireEvent.click(screen.getByRole('button', { name: '24h' }))
+    fireEvent.click(screen.getByRole('button', { name: '24 小时' }))
     expect(fetchUsageMock).toHaveBeenCalledWith('24h')
 
     // Filter probelog to Errors only
@@ -192,6 +195,10 @@ describe('UsageDashboardSection', () => {
     fireEvent.click(screen.getByRole('button', { name: '仅异常' }))
     expect(screen.queryByText('42ms')).toBeNull()
     expect(screen.getByText('HTTP 429 rate limit reached')).toBeTruthy()
+
+    // 探测日志的类型说人话，不显示内部枚举。
+    expect(screen.getByText('调用失败')).toBeTruthy()
+    expect(screen.queryByText('runtime_error')).toBeNull()
 
     // Click Clear probelog button
     fireEvent.click(screen.getByRole('button', { name: '清空' }))
@@ -209,6 +216,29 @@ describe('UsageDashboardSection', () => {
 
     expect(screen.getByRole('heading', { name: 'AI 用量与缓存监控' })).toBeTruthy()
     expect(screen.getByText('54.7%')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '24h' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '24 小时' })).toBeTruthy()
+  })
+
+  test('调用次数写成「N 次」，不用「×」', () => {
+    fetchUsageMock.mockImplementation((r: LlmUsageRange) => makeFixture(r))
+    renderDashboard()
+    expect(screen.getByText('4 次')).toBeTruthy()
+    expect(screen.queryByText('4×')).toBeNull()
+  })
+
+  test('用量读取失败时，诊断日志区不说「暂无日志」', () => {
+    fetchUsageMock.mockReturnValue(null)
+    usageState.error = new Error('offline')
+    renderDashboard()
+    expect(screen.getByText('诊断日志没加载出来。')).toBeTruthy()
+    expect(screen.queryByText('暂无探测或异常日志。')).toBeNull()
+  })
+
+  test('还在加载时，诊断日志区说加载中', () => {
+    fetchUsageMock.mockReturnValue(null)
+    usageState.isLoading = true
+    renderDashboard()
+    expect(screen.queryByText('暂无探测或异常日志。')).toBeNull()
+    expect(screen.getByText('正在读取诊断日志…')).toBeTruthy()
   })
 })

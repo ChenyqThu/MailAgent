@@ -26,6 +26,7 @@ import type {
   SkillUpdateItem,
   SkillUpdatesResult
 } from '@shared/api/types'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
@@ -658,7 +659,7 @@ function PackRow({
     (s) => !deletingSecrets.has(skillSecretHideId(skill.name, s.name))
   )
 
-  const { data: config, isLoading: configLoading } = useQuery<Record<string, unknown>>({
+  const configQ = useQuery<Record<string, unknown>>({
     queryKey: qk.skillConfig(skill.name),
     queryFn: () => api.chat.getSkillConfig(skill.name),
     enabled: panel === 'config',
@@ -694,7 +695,7 @@ function PackRow({
     try {
       // 全清端点（行 + 目录 + 密钥），绝不走旧 DELETE /agent/skills/{name}。
       await api.chat.uninstallSkillPack(skill.name)
-      toastSuccess(t('settings.skillPacks.pack.uninstalled', { name: skill.name }))
+      toastSuccess(t('settings.skillPacks.pack.uninstalled', { name: skill.title || skill.name }))
       onChanged()
     } catch (err) {
       toastFailure({
@@ -894,17 +895,31 @@ function PackRow({
 
           <div className="space-y-1.5">
             <div className="text-aux text-ink-fg">{t('settings.skillPacks.config.title')}</div>
-            {configLoading || config == null ? (
+            {configQ.isError ? (
+              <QueryErrorState
+                title={t('settings.skillPacks.config.loadError')}
+                error={configQ.error}
+                retryLabel={t('common.reload')}
+                retrying={configQ.isFetching}
+                onRetry={() => void configQ.refetch()}
+                className="py-3"
+              />
+            ) : configQ.data === undefined ? (
               <div className="flex items-center gap-2 text-aux text-ink-fg-2">
                 <Loader2 className="size-3 animate-spin" />
                 {t('settings.skillPacks.config.loading')}
               </div>
             ) : (
-              <SkillConfigEditor
-                name={skill.name}
-                initial={JSON.stringify(config, null, 2)}
-                onSaved={() => void qc.invalidateQueries({ queryKey: qk.skillConfig(skill.name) })}
-              />
+              <>
+                {Object.keys(configQ.data).length === 0 && (
+                  <p className="text-aux text-ink-fg-3">{t('settings.skillPacks.config.empty')}</p>
+                )}
+                <SkillConfigEditor
+                  name={skill.name}
+                  initial={JSON.stringify(configQ.data, null, 2)}
+                  onSaved={() => void qc.invalidateQueries({ queryKey: qk.skillConfig(skill.name) })}
+                />
+              </>
             )}
           </div>
         </div>
@@ -950,6 +965,25 @@ export function SkillPacksSection(): React.ReactElement | null {
   const [updatePreview, setUpdatePreview] = React.useState<SkillPackPreview | null>(null)
   const [checkingUpdates, setCheckingUpdates] = React.useState(false)
   const [preparingName, setPreparingName] = React.useState<string | null>(null)
+
+  const openInstall = (): void => {
+    setUpdatePreview(null)
+    setDialogSeed((n) => n + 1)
+    setInstallOpen(true)
+  }
+  useRegisterPaletteCommands(
+    'skill-packs',
+    [
+      {
+        id: 'install',
+        label: t('palette.commands.installSkill'),
+        keywords: ['install skill', '安装技能'],
+        icon: Download,
+        run: openInstall
+      }
+    ],
+    { title: t('palette.context.skillPacks'), level: 'page', enabled: enabled === true }
+  )
 
   // flag-off (false / undefined) → byte-level no-render (DOM has no section).
   if (!enabled) return null
@@ -1042,11 +1076,7 @@ export function SkillPacksSection(): React.ReactElement | null {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              setUpdatePreview(null)
-              setDialogSeed((n) => n + 1)
-              setInstallOpen(true)
-            }}
+            onClick={openInstall}
           >
             <Download className="mr-1.5 size-3.5" />
             {t('settings.skillPacks.installButton')}

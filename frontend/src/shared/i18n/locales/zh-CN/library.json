@@ -254,6 +254,8 @@
     "settings": {
       "title": "资料库",
       "mounted": "挂载的文件夹",
+      "mountsLoadError": "挂载的文件夹没加载出来",
+      "mountsEmpty": "还没有挂载文件夹。挂载后，AI 可以按你给的权限读写里面的文件。",
       "usage": "占用空间",
       "rescan": "重新扫描资料库",
       "rescanHint": "在应用之外增删或修改文件后，点这里让资料库跟上。",

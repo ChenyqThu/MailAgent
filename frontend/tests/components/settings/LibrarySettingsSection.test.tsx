@@ -107,6 +107,16 @@ afterEach(() => {
 })
 
 describe('挂载列表 = 绝对路径的唯一露出点', () => {
+  test('挂载列表读取失败 → 说没加载出来并能重新加载；读到空列表才说没有', async () => {
+    api.mounts.mockRejectedValueOnce(new Error('offline'))
+    api.mounts.mockResolvedValueOnce([])
+    renderSection()
+    expect(await screen.findByText("Couldn't load mounted folders")).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    expect(await screen.findByText(/No folders mounted yet/)).toBeTruthy()
+    expect(screen.queryByText("Couldn't load mounted folders")).toBeNull()
+  })
+
   test('列出 @label、权限档、文件数与绝对路径', async () => {
     renderSection()
     const path = await screen.findByTestId('library-mount-abs-path')

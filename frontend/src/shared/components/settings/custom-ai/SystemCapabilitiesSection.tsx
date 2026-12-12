@@ -46,8 +46,6 @@ import {
 import { useOpennessFlags } from '@shared/components/agents/hooks'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { cn } from '@shared/lib/cn'
-import { toastFailure } from '@shared/lib/toastFailure'
-import { toastSuccess } from '@shared/state/toast'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
@@ -55,7 +53,8 @@ import { Button } from '@shared/components/ui/button'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
-import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
+import { settleEnvWrite } from '../parts/envWrite'
+import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { fetchManagedFeatureFlags, useEnvFlagIntent } from './shared'
 import { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
@@ -166,7 +165,6 @@ function CapabilityHelper({
 export function WebCapabilityRow(): React.ReactElement {
   const { t } = useTranslation()
   const envState = useEnvStore((s) => s.state)
-  const [submitting, setSubmitting] = React.useState(false)
 
   // 远程 web（HttpApi）只读：env:set 是 notImplemented → 开关禁用（镜像 EnvField 的 isWeb 探针）。
   const isWeb =
@@ -177,28 +175,18 @@ export function WebCapabilityRow(): React.ReactElement {
   const raw = ready ? (envState.snapshot.values['MAILAGENT_OPENNESS_WEB_TOOLS'] ?? '') : ''
   // envBool 镜像：未设 → 默认 ON；显式值 lowercased ∈ {1,true} → ON。未 ready → 乐观按默认 ON
   // 展示但禁用交互（避免 env store 未加载时误写）。
-  const checked = ready ? raw === '' || ['1', 'true'].includes(raw.trim().toLowerCase()) : true
-
-  async function onToggle(next: boolean): Promise<void> {
-    setSubmitting(true)
-    try {
+  const stored = ready ? raw === '' || ['1', 'true'].includes(raw.trim().toLowerCase()) : true
+  const webToggle = useOptimisticEnvToggle(
+    t('settings.systemCapabilities.web.title'),
+    async (next) => {
       // hotReload：重启后台对它没用（见上），不登记重启提示。
       settleEnvWrite(
         await applyEnvPatch({ MAILAGENT_OPENNESS_WEB_TOOLS: next ? 'true' : 'false' }),
         { hotReload: true }
       )
-      toastSuccess(t('settings.systemCapabilities.web.title'))
-    } catch (error) {
-      toastFailure({
-        title: t('settings.toggleFailed', { name: t('settings.systemCapabilities.web.title') }),
-        error,
-        t,
-        detail: envErrorDetail(error, t)
-      })
-    } finally {
-      setSubmitting(false)
     }
-  }
+  )
+  const checked = webToggle.pending ?? stored
 
   return (
     <>
@@ -225,8 +213,8 @@ export function WebCapabilityRow(): React.ReactElement {
       >
         <Switch
           checked={checked}
-          disabled={!ready || isWeb || submitting}
-          onCheckedChange={onToggle}
+          disabled={!ready || isWeb}
+          onCheckedChange={webToggle.toggle}
           aria-label={t('settings.systemCapabilities.web.switchLabel')}
         />
       </Row>

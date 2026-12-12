@@ -596,6 +596,7 @@ export interface AgentProfileHistoryEntryData {
   sessionId?: number | null
   messageId?: number | null
   createdAt: number
+  content?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAgentRunApprovalStateData {

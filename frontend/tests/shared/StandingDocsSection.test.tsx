@@ -484,6 +484,53 @@ describe('StandingDocsSection — 编辑、草稿与读取失败', () => {
     await screen.findByText('settings.standingDocs.emptyHistory')
   })
 
+  test('历史行可以展开看这一版的全文；恢复后可撤销，撤销用恢复前的版本', async () => {
+    const rollback = stableMailApi.chat.rollbackProfileDoc
+    rollback.mockResolvedValue(undefined)
+    mockListProfileHistory.mockResolvedValue([
+      {
+        id: 7,
+        docName: 'user',
+        oldHash: 'h0',
+        newHash: 'old-hash',
+        changedBy: 'user',
+        sessionId: null,
+        messageId: null,
+        createdAt: 1_700_000_000,
+        content: 'Older version text'
+      }
+    ])
+    renderUi()
+    fireEvent.click(await screen.findByText('settings.standingDocs.docLabels.user'))
+    fireEvent.click(screen.getByText('settings.standingDocs.history'))
+    const toggle = await screen.findByRole('button', { name: /settings\.standingDocs\.updatedBy/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Older version text')).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Older version text')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('settings.standingDocs.rollback'))
+    await waitFor(() =>
+      expect(rollback).toHaveBeenCalledWith({ name: 'user', toHash: 'old-hash' })
+    )
+    const undoToast = await waitFor(() => {
+      const item = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')
+      expect(item?.title).toBe('settings.standingDocs.rolledBackToast')
+      return item!
+    })
+    // 恢复后又打开了历史再撤销：历史面板不能变成「还没有历史版本」。
+    fireEvent.click(screen.getByText('settings.standingDocs.history'))
+    await screen.findByRole('button', { name: /settings\.standingDocs\.updatedBy/ })
+    act(() => useToastStore.getState().runAction(undoToast.id))
+    await waitFor(() =>
+      expect(rollback).toHaveBeenLastCalledWith({ name: 'user', toHash: 'abc123' })
+    )
+    await waitFor(() =>
+      expect(screen.queryByText('settings.standingDocs.emptyHistory')).toBeNull()
+    )
+  })
+
   test('文档读取失败能重新加载；读到了但没有可编辑的，说没有', async () => {
     mockListProfileDocs
       .mockRejectedValueOnce(new Error('boom'))

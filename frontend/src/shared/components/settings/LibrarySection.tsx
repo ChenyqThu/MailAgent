@@ -17,7 +17,7 @@ import { Download, ExternalLink, RotateCcw } from 'lucide-react'
 import type { LibraryEmbedProbeResponse, LibraryEmbedStatus } from '@shared/api/library'
 import { EMBED_MODEL_APPROX_BYTES } from '@shared/libraryConstants'
 import type { LibraryMount } from '@shared/api/types/library'
-import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useLibraryApi } from '@shared/components/library/hooks'
@@ -126,6 +126,19 @@ function MountsSection(): ReactElement {
 
   return (
     <Section title={t('library.settings.mounted')} helper={t('library.mount.absPathNote')}>
+      {mountsQuery.isError && mountsQuery.data === undefined ? (
+        <QueryErrorState
+          title={t('library.settings.mountsLoadError')}
+          error={mountsQuery.error}
+          retryLabel={t('common.reload')}
+          retrying={mountsQuery.isFetching}
+          onRetry={() => void mountsQuery.refetch()}
+        />
+      ) : mountsQuery.isSuccess && rows.length === 0 ? (
+        <p className="px-[var(--settings-tile-px,1rem)] pt-3 text-aux text-ink-fg-3">
+          {t('library.settings.mountsEmpty')}
+        </p>
+      ) : null}
       {rows.map((mount) => (
         <MountRow key={mount.id} mount={mount} />
       ))}

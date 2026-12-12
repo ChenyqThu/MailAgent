@@ -3,7 +3,7 @@
 // Phase 1 — Magpie-grade Master-Detail Provider Workbench + AddProviderDialog + Rich ModelSelect.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
@@ -11,6 +11,7 @@ import { ModelSelect } from '@shared/components/providers/ModelSelect'
 import { ModelServicesSection } from '@shared/components/settings/providers/ModelServicesSection'
 import type { LlmProviderSummary } from '@shared/hooks/useLlmProviders'
 import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
+import { useCommandContext } from '@shared/state/command-context'
 
 vi.mock('@shared/state/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/state/toast')>()),
@@ -167,9 +168,9 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
     })
 
     // 修改备用 Key 池并点击保存 → PATCH extraApiKeys
-    const poolTextarea = within(dialog1).getByPlaceholderText(/每行一个备用 Key/)
+    const poolTextarea = within(dialog1).getByPlaceholderText(/每行一个备用 API Key/)
     fireEvent.change(poolTextarea, { target: { value: 'sk-spare-1\nsk-spare-2' } })
-    fireEvent.click(within(dialog1).getByText('保存备用 Key'))
+    fireEvent.click(within(dialog1).getByText('保存备用 API Key'))
     await waitFor(() => {
       const poolPatch = mockFetchCalls.find(
         (c) =>
@@ -209,6 +210,101 @@ describe('ModelServicesSection 纵向列表 + 配置弹窗工作台', () => {
       })
     })
     expect(await screen.findByText('连接正常（42ms）')).toBeTruthy()
+
+    // 改了地址或 API Key，上次的「连接正常」就不再作数。
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('API 地址'), {
+      target: { value: 'http://127.0.0.1:9999/v1' }
+    })
+    expect(screen.queryByText('连接正常（42ms）')).toBeNull()
+  })
+
+  test('AddProviderDialog：ID 不合法时，收起高级区也能看到「创建」为什么不能点', async () => {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    fireEvent.click(screen.getAllByText('添加')[0])
+    const dialog = await screen.findByRole('dialog')
+    const toggle = within(dialog).getByRole('button', { name: /高级/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.change(within(dialog).getByLabelText('ID'), { target: { value: '9bad' } })
+    fireEvent.click(toggle)
+    const submit = within(dialog).getByRole('button', { name: '创建' }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    const hint = within(dialog).getByText(/ID 需以小写字母开头/)
+    expect(submit.getAttribute('aria-describedby')).toBe(hint.id)
+  })
+})
+
+describe('ModelServicesSection ⌘K 与键盘', () => {
+  const palette = () => useCommandContext.getState().registrations
+  const runCommand = (label: string): void => {
+    const cmd = palette()
+      .flatMap((r) => r.commands)
+      .find((c) => c.label === label)
+    expect(cmd, label).toBeTruthy()
+    act(() => void cmd!.run())
+  }
+
+  test('⌘K 里有「添加服务商」，运行后打开添加弹窗', async () => {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    expect(palette().map((r) => r.title)).toContain('模型服务商')
+    runCommand('添加服务商')
+    expect(await screen.findByText('添加服务商', { selector: 'h2' })).toBeTruthy()
+  })
+
+  test('打开某个服务商后，⌘K 里有「测试连接」，标题点名是哪个服务商', async () => {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    fireEvent.click(screen.getByLabelText('配置 Anthropic 主网关'))
+    await screen.findByRole('dialog')
+    expect(palette().map((r) => r.title)).toContain('这个服务商 · Anthropic 主网关')
+    runCommand('测试连接')
+    await waitFor(() =>
+      expect(
+        mockFetchCalls.some((c) => c.method === 'POST' && c.url.includes('/llm/providers/default/test'))
+      ).toBe(true)
+    )
+  })
+
+  test('名称和 API 地址输入框有可读名称；保存期间只读而不是禁用，焦点不丢', async () => {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    fireEvent.click(screen.getByLabelText('配置 Anthropic 主网关'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('tab', { name: '连接与安全' }))
+    const name = within(dialog).getByLabelText('名称') as HTMLInputElement
+    const url = within(dialog).getByLabelText('API 地址') as HTMLInputElement
+    expect(url.value).toBe('https://api.anthropic.com')
+    name.focus()
+    fireEvent.change(name, { target: { value: 'Anthropic 新名字' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    expect(name.disabled).toBe(false)
+    expect(name.readOnly).toBe(true)
+    expect(document.activeElement).toBe(name)
+    await waitFor(() => expect(name.readOnly).toBe(false))
+  })
+
+  test('添加请求头：保存期间这一行不消失、只读，焦点不丢；备用 API Key 和请求头输入框有可读名称', async () => {
+    wrap(<ModelServicesSection />)
+    await screen.findByText('Anthropic 主网关')
+    fireEvent.click(screen.getByLabelText('配置 Anthropic 主网关'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('tab', { name: '连接与安全' }))
+    // 这个服务商已有备用 API Key 和请求头，两个折叠区默认展开。
+    expect(within(dialog).getByRole('textbox', { name: '备用 API Key' })).toBeTruthy()
+    const key = within(dialog).getByLabelText('Header 名') as HTMLInputElement
+    const value = within(dialog).getByLabelText('值') as HTMLInputElement
+    fireEvent.change(key, { target: { value: 'x-team' } })
+    fireEvent.change(value, { target: { value: 'secret-value' } })
+    const add = within(dialog).getByRole('button', { name: '添加' })
+    add.focus()
+    fireEvent.click(add)
+    expect(within(dialog).getByLabelText('Header 名')).toBe(key)
+    expect(key.readOnly).toBe(true)
+    expect(document.activeElement).toBe(add)
+    await waitFor(() => expect(key.readOnly).toBe(false))
   })
 })
 
