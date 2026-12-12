@@ -14,6 +14,7 @@ import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Switch } from '../primitives'
@@ -24,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { TextButton } from '../settings/controls'
 import { deriveHeadlessMode, errText } from './shared'
 import { DangerBlock } from './DangerBlock'
 
@@ -120,6 +122,11 @@ export function AutomationPolicySection({
     Promise.all(ruleLists.map((queryKey) => qc.invalidateQueries({ queryKey })))
 
   const [formOpen, setFormOpen] = useState(false)
+  // 一个都没挂时只留一行入口；点开或动过挂载后保持展开，免得取消最后一个时整块收回去。
+  const [mountsOpen, setMountsOpen] = useState(false)
+  const showMounts = mountsOpen || mountedSkills.length > 0
+  // 没有规则时只留一行入口，说明和空态等点开新建再出现。
+  const noRules = !rulesQ.isLoading && !rulesQ.isError && rules.length === 0
   // entrypoint 候选仅建 exec 规则需要；flag off（404）→ []，显示「还没有安装技能」。
   const entryQ = useQuery({
     queryKey: qk.policy.skillEntrypoints(),
@@ -335,18 +342,25 @@ export function AutomationPolicySection({
               setFormOpen(true)
             }}
           >
-            {t('agents.custom.policy.add')}
+            {t(noRules ? 'agents.custom.policy.addFirst' : 'agents.custom.policy.add')}
           </button>
         )}
       </div>
-      <div
-        style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', marginBottom: 9, lineHeight: 1.5 }}
-      >
-        {t('agents.custom.policy.hint')}
-      </div>
+      {(formOpen || !noRules) && (
+        <div
+          style={{
+            fontSize: 11.5,
+            color: 'rgb(var(--ink-fg-3))',
+            marginBottom: 9,
+            lineHeight: 1.5
+          }}
+        >
+          {t('agents.custom.policy.hint')}
+        </div>
+      )}
 
       {/* 规则列表 */}
-      {rules.length === 0 ? (
+      {noRules ? null : rules.length === 0 ? (
         <div
           style={{
             fontSize: 12.5,
@@ -759,28 +773,50 @@ export function AutomationPolicySection({
             </span>
           )}
         </div>
-        <div
-          style={{
-            fontSize: 11.5,
-            color: 'rgb(var(--ink-fg-3))',
-            marginBottom: 9,
-            lineHeight: 1.5
-          }}
-        >
-          {t('agents.custom.policy.mounts.hint')}
-        </div>
-        {mountSkillNames.length === 0 ? (
+        {showMounts && (
           <div
             style={{
-              fontSize: 12.5,
+              fontSize: 11.5,
               color: 'rgb(var(--ink-fg-3))',
-              padding: '11px 13px',
-              borderRadius: 9,
-              background: 'rgb(var(--ink-1) / 0.5)',
-              border: '1px solid rgb(var(--ink-border-soft))'
+              marginBottom: 9,
+              lineHeight: 1.5
             }}
           >
+            {t('agents.custom.policy.mounts.hint')}
+          </div>
+        )}
+        {skillsListQ.isError && (
+          <QueryErrorState
+            title={t('agents.custom.policy.mounts.loadError')}
+            error={skillsListQ.error}
+            retrying={skillsListQ.isFetching}
+            onRetry={() => void skillsListQ.refetch()}
+            className="mb-2 py-3"
+          />
+        )}
+        {mountSkillNames.length === 0 ? (
+          skillsListQ.isError ? null : skillsListQ.isLoading ? (
+            <Skeleton rows={1} width="1/2" />
+          ) : (
+            <div
+              style={{
+                fontSize: 12.5,
+                color: 'rgb(var(--ink-fg-3))',
+                padding: '11px 13px',
+                borderRadius: 9,
+                background: 'rgb(var(--ink-1) / 0.5)',
+                border: '1px solid rgb(var(--ink-border-soft))'
+              }}
+            >
+              {t('agents.custom.policy.skillNone')}
+            </div>
+          )
+        ) : !showMounts ? (
+          <div className="flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-fg-3">
             {t('agents.custom.policy.mounts.empty')}
+            <TextButton onClick={() => setMountsOpen(true)}>
+              {t('agents.custom.policy.mounts.add')}
+            </TextButton>
           </div>
         ) : (
           <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -791,11 +827,12 @@ export function AutomationPolicySection({
                   key={name}
                   type="button"
                   aria-pressed={on}
-                  onClick={() =>
+                  onClick={() => {
+                    setMountsOpen(true)
                     onSkillsChange(
                       on ? mountedSkills.filter((x) => x !== name) : [...mountedSkills, name]
                     )
-                  }
+                  }}
                   style={{
                     padding: '6px 11px',
                     borderRadius: 8,

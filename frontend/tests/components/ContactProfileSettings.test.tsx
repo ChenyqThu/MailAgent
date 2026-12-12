@@ -98,7 +98,7 @@ function capInput(): HTMLInputElement {
   return screen.getByLabelText('每轮人数上限') as HTMLInputElement
 }
 function kosSwitch(): HTMLElement {
-  return screen.getByRole('switch', { name: '参考 KOS 资料' })
+  return screen.getByRole('switch', { name: '参考知识大脑' })
 }
 function save(): void {
   fireEvent.click(screen.getByRole('button', { name: '保存' }))

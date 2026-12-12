@@ -1328,9 +1328,10 @@ describe('CustomAgentDrawer — 自动化策略（S5 W5b）', () => {
         onClose={() => {}}
       />
     )
-    // 先等 toolOptions 就位（工具区 chip 渲染）——「新建规则」的唯一写工具预选依赖它。
+    // 先等 toolOptions 就位（工具区 chip 渲染）——新建规则的唯一写工具预选依赖它。
+    // 此时规则清单已读到且为空，入口写作「添加免审批规则」。
     await screen.findByRole('button', { name: /compose_reply/ })
-    fireEvent.click(screen.getByText('新建规则'))
+    fireEvent.click(screen.getByText('添加免审批规则'))
     fireEvent.click(screen.getByText('创建'))
     // 红样式影响面确认在场，未确认前不发请求
     expect(await screen.findByText('高危：免审批自动执行')).toBeTruthy()

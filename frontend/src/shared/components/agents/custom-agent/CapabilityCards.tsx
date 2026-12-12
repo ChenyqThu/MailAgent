@@ -41,6 +41,7 @@ import {
   type SessionsGrant,
   type WebGrant
 } from './shared'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { FieldErrorText } from '../drawers/Field'
 import { DangerBlock } from './DangerBlock'
 
@@ -59,6 +60,22 @@ const CALENDAR_WRITE_TOOLS = CUSTOM_AGENT_CAPABILITY_TOOL_SETS.calendar.write.fi
 // 🔴 no-op 闸在 setConnectorTier：目标档 == 当前显示档不写 state —— 否则存量 'write' 会被
 // 点一下就无声升成 'update'（PR3 抓过的同类静默改写）。
 // ---------------------------------------------------------------------------
+
+const CAPABILITY_CARD_IDS = [
+  'email',
+  'calendar',
+  'knowledge',
+  'sessions',
+  'reports',
+  'library',
+  'web',
+  'files',
+  'connectors',
+  'computerUse'
+] as const
+type CapabilityCardId = (typeof CAPABILITY_CARD_IDS)[number]
+/** 大多数人只想决定「能不能读邮件、查日历、上网、用资料库」，这几张一直摆在外面。 */
+const COMMON_CARDS = new Set<CapabilityCardId>(['email', 'calendar', 'web', 'library'])
 
 type ConnectorDisplayTier = 'off' | 'read' | 'write'
 const CONNECTOR_DISPLAY_TIERS: readonly ConnectorDisplayTier[] = ['off', 'read', 'write']
@@ -230,7 +247,22 @@ function ConnectorToolAllowlistPanel({
       </div>
     )
   }
-  if (q.isError || rows.length === 0) {
+  if (q.isError) {
+    return (
+      <div className="flex items-center gap-2 px-2 py-1.5 text-aux text-ink-fg-3">
+        {t('agents.custom.capabilityCards.connectors.toolsLoadError')}
+        <button
+          type="button"
+          disabled={q.isFetching}
+          onClick={() => void q.refetch()}
+          className="rounded-md border border-ink-border px-2 py-0.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+        >
+          {t('common.retry')}
+        </button>
+      </div>
+    )
+  }
+  if (rows.length === 0) {
     return (
       <div className="px-2 py-1.5 text-aux text-ink-fg-3">
         {t('agents.custom.capabilityCards.connectors.toolsEmpty')}
@@ -317,7 +349,8 @@ export function CapabilityCards({
   onGrantConnectorToolsChange,
   grantComputerUse,
   onGrantComputerUseChange,
-  computerUseScope
+  computerUseScope,
+  summary = false
 }: {
   selectedTools: string[]
   onSelectedToolsChange: React.Dispatch<React.SetStateAction<string[]>>
@@ -342,8 +375,10 @@ export function CapabilityCards({
   onGrantComputerUseChange?: (next: CustomAgentComputerUseGrant | null) => void
   /** 域名 / 应用范围没通过校验时的错误，以及供滚动定位的 id。 */
   computerUseScope?: { id: string; error: string | undefined }
+  /** 在最上面用一句话说它现在能做什么（新建时用）。 */
+  summary?: boolean
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [execConfirming, setExecConfirming] = useState(false)
   const [expandedConnectorTools, setExpandedConnectorTools] = useState<Record<string, boolean>>({})
   const [cuDomainsDraft, setCuDomainsDraft] = useState<string | null>(null)
@@ -363,6 +398,47 @@ export function CapabilityCards({
       }),
     [selectedTools, grantWeb, grantExec, grantSessions]
   )
+
+  // 「开着」= 比最低一档多给了权限；邮件没有关闭档，按常用卡一直摆在外面。
+  const cardOn: Record<CapabilityCardId, boolean> = {
+    email: true,
+    calendar: derived.profile.calendar !== 'off',
+    knowledge: derived.profile.knowledge !== 'off',
+    sessions: grantSessions === 'all',
+    reports: derived.profile.reports === 'produce',
+    library: derived.profile.library !== 'off',
+    web: grantWeb !== 'off',
+    files: grantExec,
+    connectors: Object.keys(grantConnectors).length > 0,
+    computerUse: grantComputerUse?.enabled === true
+  }
+  const cardIds = CAPABILITY_CARD_IDS.filter(
+    (id) => id !== 'computerUse' || onGrantComputerUseChange !== undefined
+  )
+  // 哪些卡摆在外面只在打开时定一次：在「更多能力」里打开某项不会让卡跳出去。
+  const [mainCards] = useState(
+    () => new Set(cardIds.filter((id) => COMMON_CARDS.has(id) || cardOn[id]))
+  )
+  const moreCards = cardIds.filter((id) => !mainCards.has(id))
+  const moreOn = moreCards.filter((id) => cardOn[id])
+  const cardTitle = (id: CapabilityCardId): string => t(`agents.custom.capabilityCards.${id}.title`)
+  const tierText = (id: CapabilityCardId, tier: string): string =>
+    t('agents.custom.capabilityCards.summaryItem', {
+      name: cardTitle(id),
+      tier: t(`agents.custom.capabilityCards.${id}.tier.${tier}`)
+    })
+  const summaryItems = [
+    tierText('email', derived.profile.email),
+    ...(derived.profile.calendar !== 'off' ? [tierText('calendar', derived.profile.calendar)] : []),
+    ...(derived.profile.knowledge !== 'off' ? [cardTitle('knowledge')] : []),
+    tierText('sessions', derived.profile.sessions),
+    tierText('reports', derived.profile.reports),
+    ...(derived.profile.library !== 'off' ? [tierText('library', derived.profile.library)] : []),
+    ...(grantWeb !== 'off' ? [tierText('web', grantWeb)] : []),
+    ...(grantExec ? [cardTitle('files')] : []),
+    ...(cardOn.connectors ? [cardTitle('connectors')] : []),
+    ...(cardOn.computerUse ? [cardTitle('computerUse')] : [])
+  ]
 
   const update = (patch: CustomAgentCapabilityPatch): void => {
     if (
@@ -474,6 +550,424 @@ export function CapabilityCards({
     )
   }
 
+  const cardGrid = (group: 'main' | 'more'): React.ReactElement => {
+    const has = (id: CapabilityCardId): boolean => mainCards.has(id) === (group === 'main')
+    return (
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {has('email') && (
+          <CapabilityCard
+            icon={<Mail size={16} />}
+            title={t('agents.custom.capabilityCards.email.title')}
+            description={t('agents.custom.capabilityCards.email.description')}
+            {...subsetProps('email')}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.email}
+              value={derived.profile.email}
+              disabled={toolsDisabled}
+              groupLabel={t('agents.custom.capabilityCards.email.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.email.tier.${tier}`)}
+              onChange={(email) => update({ email })}
+            />
+            {hasEmailWrite && (
+              <Guidance>{t('agents.custom.capabilityCards.writeRuleHint')}</Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {has('calendar') && (
+          <CapabilityCard
+            icon={<CalendarDays size={16} />}
+            title={t('agents.custom.capabilityCards.calendar.title')}
+            description={t('agents.custom.capabilityCards.calendar.description')}
+            {...subsetProps('calendar')}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.calendar}
+              value={derived.profile.calendar}
+              disabled={toolsDisabled}
+              groupLabel={t('agents.custom.capabilityCards.calendar.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.calendar.tier.${tier}`)}
+              onChange={(calendar) => update({ calendar })}
+            />
+            {hasCalendarWrite && (
+              <Guidance danger>{t('agents.custom.capabilityCards.calendar.hitl')}</Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {has('knowledge') && (
+          <CapabilityCard
+            icon={<Network size={16} />}
+            title={t('agents.custom.capabilityCards.knowledge.title')}
+            description={t('agents.custom.capabilityCards.knowledge.description')}
+            {...subsetProps('knowledge')}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.knowledge}
+              value={derived.profile.knowledge}
+              disabled={toolsDisabled}
+              groupLabel={t('agents.custom.capabilityCards.knowledge.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.knowledge.tier.${tier}`)}
+              onChange={(knowledge) => update({ knowledge })}
+            />
+          </CapabilityCard>
+        )}
+
+        {has('sessions') && (
+          <CapabilityCard
+            icon={<History size={16} />}
+            title={t('agents.custom.capabilityCards.sessions.title')}
+            description={t('agents.custom.capabilityCards.sessions.description')}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.sessions}
+              value={derived.profile.sessions}
+              groupLabel={t('agents.custom.capabilityCards.sessions.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.sessions.tier.${tier}`)}
+              onChange={(sessions) => update({ sessions })}
+            />
+            {grantSessions === 'all' && (
+              <Guidance>{t('agents.custom.capabilityCards.sessions.allHint')}</Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {has('reports') && (
+          <CapabilityCard
+            icon={<FileText size={16} />}
+            title={t('agents.custom.capabilityCards.reports.title')}
+            description={t('agents.custom.capabilityCards.reports.description')}
+            {...subsetProps('reports')}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.reports}
+              value={derived.profile.reports}
+              disabled={toolsDisabled}
+              groupLabel={t('agents.custom.capabilityCards.reports.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.reports.tier.${tier}`)}
+              onChange={(reports) => update({ reports })}
+            />
+            {derived.profile.reports === 'produce' && (
+              <p className="mt-2 text-aux leading-relaxed text-ink-fg-3">
+                {t('agents.custom.capabilityCards.reports.produceHint')}
+              </p>
+            )}
+          </CapabilityCard>
+        )}
+
+        {/* library epic P2-L2 — 第 8 卡：资料库三档（关 / 读取 / 写入，逐级 superset）。与
+            「命令与本机文件」那张卡是两回事：这张管的是资料库这一个域，写面由服务端围栏兜底
+            （投影区拒写 / 只读挂载拒写 / custom agent 的写只落 agent-docs 与可写挂载根）。 */}
+        {has('library') && (
+          <CapabilityCard
+            icon={<Library size={16} />}
+            title={t('agents.custom.capabilityCards.library.title')}
+            description={t('agents.custom.capabilityCards.library.description')}
+            {...subsetProps('library')}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.library}
+              value={derived.profile.library}
+              disabled={toolsDisabled}
+              groupLabel={t('agents.custom.capabilityCards.library.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.library.tier.${tier}`)}
+              onChange={(library) => update({ library })}
+            />
+            {/* 一次只出一条：只读档要回答的是「它能看见什么」（读面覆盖全部根，含邮件附件
+              投影），可写档要回答的是「它能改哪儿」。两条同时挂会把 178px 的卡撑变形。 */}
+            {derived.profile.library === 'read' && (
+              <p className="mt-2 text-aux leading-relaxed text-ink-fg-3">
+                {t('agents.custom.capabilityCards.library.readScope')}
+              </p>
+            )}
+            {derived.profile.library === 'write' && (
+              <Guidance>{t('agents.custom.capabilityCards.library.writeHint')}</Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {has('web') && (
+          <CapabilityCard
+            icon={<Globe2 size={16} />}
+            title={t('agents.custom.capabilityCards.web.title')}
+            description={t('agents.custom.capabilityCards.web.description')}
+            danger={grantWeb === 'open'}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.web}
+              value={derived.profile.web}
+              disabled={webDisabled}
+              groupLabel={t('agents.custom.capabilityCards.web.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.web.tier.${tier}`)}
+              onChange={(web) => update({ web })}
+            />
+            {webDisabled && <Guidance>{t('agents.custom.capabilities.webDisabled')}</Guidance>}
+            {grantWeb !== 'off' && (
+              <Guidance danger={grantWeb === 'open'}>
+                {t('agents.custom.policy.web.searchWarn')}
+                {grantWeb === 'open' ? ` ${t('agents.custom.policy.web.openWarn')}` : ''}
+                {grantWeb === 'open' && untrustedTrigger
+                  ? ` ${t('agents.custom.policy.web.untrustedOpenWarn')}`
+                  : ''}
+              </Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {has('files') && (
+          <CapabilityCard
+            icon={<TerminalSquare size={16} />}
+            title={t('agents.custom.capabilityCards.files.title')}
+            description={t('agents.custom.capabilityCards.files.description')}
+            danger={grantExec}
+          >
+            <TierButtons
+              tiers={CUSTOM_AGENT_CAPABILITY_TIERS.files}
+              value={derived.profile.files}
+              disabled={execDisabled}
+              groupLabel={t('agents.custom.capabilityCards.files.title')}
+              label={(tier) => t(`agents.custom.capabilityCards.files.tier.${tier}`)}
+              onChange={(files) => {
+                if (files === 'on' && !grantExec) {
+                  setExecConfirming(true)
+                  return
+                }
+                setExecConfirming(false)
+                update({ files })
+              }}
+            />
+            {execDisabled && <Guidance>{t('agents.custom.capabilities.execDisabled')}</Guidance>}
+            {execConfirming && !grantExec && (
+              <div className="mt-2 space-y-2">
+                <DangerBlock>
+                  {t('agents.custom.policy.grant.warn', { agent: agentTitle })}
+                </DangerBlock>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="h-8 rounded-md border border-ink-border px-3 text-aux text-ink-fg-2 hover:bg-ink-3"
+                    onClick={() => setExecConfirming(false)}
+                  >
+                    {t('agents.custom.policy.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="h-8 rounded-md border border-fail/40 bg-fail/10 px-3 text-aux font-medium text-fail hover:bg-fail/15"
+                    onClick={() => {
+                      setExecConfirming(false)
+                      update({ files: 'on' })
+                    }}
+                  >
+                    {t('agents.custom.policy.grant.confirm')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {grantExec && (
+              <Guidance danger>{t('agents.custom.capabilityCards.files.ruleHint')}</Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {/* MCP connector PR4 T3 — 第七卡：connector 级 grant（关/只读/可写）。可写档不做 files
+            式二次确认：connector 写有 per-connector 粒度 + 对话路径有审批卡反查，摩擦对齐 web
+            'open' 档（danger 变体 + warn 文案）而非 exec —— 终报注明供 owner 复核。 */}
+        {has('connectors') && (
+          <CapabilityCard
+            icon={<Plug size={16} />}
+            title={t('agents.custom.capabilityCards.connectors.title')}
+            description={t('agents.custom.capabilityCards.connectors.description')}
+            danger={connectorWriteActive}
+          >
+            {connectorRows.length === 0 ? (
+              <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-aux text-ink-fg-3">
+                {t('agents.custom.capabilityCards.connectors.empty')}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {connectorRows.map((row) => {
+                  const grantedCeiling = grantConnectors[row.id]
+                  const toolsExpanded = Boolean(expandedConnectorTools[row.id])
+                  const customList = grantConnectorTools?.[row.id]
+                  return (
+                    <div key={row.id} className="space-y-1.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-meta font-medium text-ink-fg-1">
+                            {row.label}
+                          </div>
+                          {!row.connected && (
+                            <div className="text-aux text-warn">
+                              {t('agents.custom.capabilityCards.connectors.notConnected')}
+                            </div>
+                          )}
+                        </div>
+                        <div className="w-44 shrink-0">
+                          <TierButtons
+                            tiers={CONNECTOR_DISPLAY_TIERS}
+                            value={displayConnectorTier(grantedCeiling)}
+                            disabled={connectorsDisabled}
+                            groupLabel={row.label}
+                            label={(tier) =>
+                              t(`agents.custom.capabilityCards.connectors.tier.${tier}`)
+                            }
+                            onChange={(tier) => setConnectorTier(row.id, tier)}
+                          />
+                        </div>
+                      </div>
+                      {grantedCeiling !== undefined && onGrantConnectorToolsChange && (
+                        <div className="pl-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedConnectorTools((cur) => ({
+                                ...cur,
+                                [row.id]: !cur[row.id]
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 text-aux text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
+                          >
+                            <ChevronDown
+                              size={13}
+                              className={cn(
+                                'transition-transform duration-fast',
+                                toolsExpanded ? 'rotate-180' : ''
+                              )}
+                            />
+                            <span>
+                              {customList !== undefined
+                                ? t('agents.custom.capabilityCards.connectors.allowlistCustom', {
+                                    count: customList.length
+                                  })
+                                : t('agents.custom.capabilityCards.connectors.allowlistAll')}
+                            </span>
+                          </button>
+                          {toolsExpanded && (
+                            <div className="mt-1.5">
+                              <ConnectorToolAllowlistPanel
+                                connectorId={row.id}
+                                ceiling={grantedCeiling}
+                                selectedTools={customList}
+                                onSelectTools={(next) => updateConnectorToolList(row.id, next)}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            {connectorsDisabled && (
+              <Guidance>{t('agents.custom.capabilityCards.connectors.disabledHint')}</Guidance>
+            )}
+            {connectorWriteActive && (
+              <Guidance danger>{t('agents.custom.capabilityCards.connectors.warn')}</Guidance>
+            )}
+          </CapabilityCard>
+        )}
+
+        {onGrantComputerUseChange &&
+          has('computerUse') &&
+          (() => {
+            const cuTier: 'off' | 'stop_before_submit' | 'allow_submit' = grantComputerUse?.enabled
+              ? grantComputerUse.submit_mode === 'allow_submit'
+                ? 'allow_submit'
+                : 'stop_before_submit'
+              : 'off'
+            const domainsValue =
+              cuDomainsDraft ?? (grantComputerUse?.allowed_domains ?? []).join(', ')
+            const appsValue = cuAppsDraft ?? (grantComputerUse?.allowed_apps ?? []).join(', ')
+            const parseCsv = (raw: string): string[] =>
+              raw
+                .split(/[,，\n]/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            const emitCu = (
+              nextTier: 'off' | 'stop_before_submit' | 'allow_submit',
+              rawDomains: string,
+              rawApps: string
+            ): void => {
+              if (nextTier === 'off') {
+                onGrantComputerUseChange(null)
+                return
+              }
+              onGrantComputerUseChange({
+                enabled: true,
+                submit_mode: nextTier,
+                allowed_domains: parseCsv(rawDomains),
+                allowed_apps: parseCsv(rawApps)
+              })
+            }
+            return (
+              <CapabilityCard
+                icon={<Monitor size={16} />}
+                title={t('agents.custom.capabilityCards.computerUse.title')}
+                description={t('agents.custom.capabilityCards.computerUse.desc')}
+                danger={cuTier === 'allow_submit'}
+              >
+                <TierButtons
+                  tiers={['off', 'stop_before_submit', 'allow_submit'] as const}
+                  value={cuTier}
+                  groupLabel={t('agents.custom.capabilityCards.computerUse.title')}
+                  label={(tier) => t(`agents.custom.capabilityCards.computerUse.tier.${tier}`)}
+                  onChange={(nextTier) => emitCu(nextTier, domainsValue, appsValue)}
+                />
+                {cuTier !== 'off' && (
+                  <div id={computerUseScope?.id} className="mt-2.5 space-y-2">
+                    <div>
+                      <label className="mb-1 block text-aux text-ink-fg-2">
+                        {t('agents.custom.capabilityCards.computerUse.domainsLabel')}
+                      </label>
+                      <input
+                        type="text"
+                        value={domainsValue}
+                        onChange={(e) => {
+                          setCuDomainsDraft(e.target.value)
+                          emitCu(cuTier, e.target.value, appsValue)
+                        }}
+                        onBlur={() => setCuDomainsDraft(null)}
+                        placeholder={t(
+                          'agents.custom.capabilityCards.computerUse.domainsPlaceholder'
+                        )}
+                        className="w-full rounded-md border border-ink-border bg-ink-1/70 px-2.5 py-1.5 font-mono text-meta text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-aux text-ink-fg-2">
+                        {t('agents.custom.capabilityCards.computerUse.appsLabel')}
+                      </label>
+                      <input
+                        type="text"
+                        value={appsValue}
+                        onChange={(e) => {
+                          setCuAppsDraft(e.target.value)
+                          emitCu(cuTier, domainsValue, e.target.value)
+                        }}
+                        onBlur={() => setCuAppsDraft(null)}
+                        placeholder={t('agents.custom.capabilityCards.computerUse.appsPlaceholder')}
+                        className="w-full rounded-md border border-ink-border bg-ink-1/70 px-2.5 py-1.5 font-mono text-meta text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
+                      />
+                    </div>
+                    {computerUseScope?.error && (
+                      <FieldErrorText>{computerUseScope.error}</FieldErrorText>
+                    )}
+                  </div>
+                )}
+                {cuTier === 'allow_submit' && (
+                  <Guidance danger>
+                    {t('agents.custom.capabilityCards.computerUse.allowSubmitWarn')}
+                  </Guidance>
+                )}
+              </CapabilityCard>
+            )
+          })()}
+      </div>
+    )
+  }
+
   return (
     <div>
       <div className="mb-2 flex items-baseline gap-2">
@@ -482,392 +976,33 @@ export function CapabilityCards({
         </label>
         <span className="text-aux text-ink-fg-3">{t('agents.custom.capabilityCards.hint')}</span>
       </div>
+      {summary && (
+        <p data-capability-summary className="mb-2.5 text-aux leading-relaxed text-ink-fg-2">
+          {t('agents.custom.capabilityCards.summary', {
+            list: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(summaryItems)
+          })}
+        </p>
+      )}
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <CapabilityCard
-          icon={<Mail size={16} />}
-          title={t('agents.custom.capabilityCards.email.title')}
-          description={t('agents.custom.capabilityCards.email.description')}
-          {...subsetProps('email')}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.email}
-            value={derived.profile.email}
-            disabled={toolsDisabled}
-            groupLabel={t('agents.custom.capabilityCards.email.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.email.tier.${tier}`)}
-            onChange={(email) => update({ email })}
-          />
-          {hasEmailWrite && <Guidance>{t('agents.custom.capabilityCards.writeRuleHint')}</Guidance>}
-        </CapabilityCard>
-
-        <CapabilityCard
-          icon={<CalendarDays size={16} />}
-          title={t('agents.custom.capabilityCards.calendar.title')}
-          description={t('agents.custom.capabilityCards.calendar.description')}
-          {...subsetProps('calendar')}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.calendar}
-            value={derived.profile.calendar}
-            disabled={toolsDisabled}
-            groupLabel={t('agents.custom.capabilityCards.calendar.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.calendar.tier.${tier}`)}
-            onChange={(calendar) => update({ calendar })}
-          />
-          {hasCalendarWrite && (
-            <Guidance danger>{t('agents.custom.capabilityCards.calendar.hitl')}</Guidance>
-          )}
-        </CapabilityCard>
-
-        <CapabilityCard
-          icon={<Network size={16} />}
-          title={t('agents.custom.capabilityCards.knowledge.title')}
-          description={t('agents.custom.capabilityCards.knowledge.description')}
-          {...subsetProps('knowledge')}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.knowledge}
-            value={derived.profile.knowledge}
-            disabled={toolsDisabled}
-            groupLabel={t('agents.custom.capabilityCards.knowledge.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.knowledge.tier.${tier}`)}
-            onChange={(knowledge) => update({ knowledge })}
-          />
-        </CapabilityCard>
-
-        <CapabilityCard
-          icon={<History size={16} />}
-          title={t('agents.custom.capabilityCards.sessions.title')}
-          description={t('agents.custom.capabilityCards.sessions.description')}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.sessions}
-            value={derived.profile.sessions}
-            groupLabel={t('agents.custom.capabilityCards.sessions.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.sessions.tier.${tier}`)}
-            onChange={(sessions) => update({ sessions })}
-          />
-          {grantSessions === 'all' && (
-            <Guidance>{t('agents.custom.capabilityCards.sessions.allHint')}</Guidance>
-          )}
-        </CapabilityCard>
-
-        <CapabilityCard
-          icon={<FileText size={16} />}
-          title={t('agents.custom.capabilityCards.reports.title')}
-          description={t('agents.custom.capabilityCards.reports.description')}
-          {...subsetProps('reports')}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.reports}
-            value={derived.profile.reports}
-            disabled={toolsDisabled}
-            groupLabel={t('agents.custom.capabilityCards.reports.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.reports.tier.${tier}`)}
-            onChange={(reports) => update({ reports })}
-          />
-          {derived.profile.reports === 'produce' && (
-            <p className="mt-2 text-aux leading-relaxed text-ink-fg-3">
-              {t('agents.custom.capabilityCards.reports.produceHint')}
-            </p>
-          )}
-        </CapabilityCard>
-
-        {/* library epic P2-L2 — 第 8 卡：资料库三档（关 / 读取 / 写入，逐级 superset）。与
-            「命令与本机文件」那张卡是两回事：这张管的是资料库这一个域，写面由服务端围栏兜底
-            （投影区拒写 / 只读挂载拒写 / custom agent 的写只落 agent-docs 与可写挂载根）。 */}
-        <CapabilityCard
-          icon={<Library size={16} />}
-          title={t('agents.custom.capabilityCards.library.title')}
-          description={t('agents.custom.capabilityCards.library.description')}
-          {...subsetProps('library')}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.library}
-            value={derived.profile.library}
-            disabled={toolsDisabled}
-            groupLabel={t('agents.custom.capabilityCards.library.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.library.tier.${tier}`)}
-            onChange={(library) => update({ library })}
-          />
-          {/* 一次只出一条：只读档要回答的是「它能看见什么」（读面覆盖全部根，含邮件附件
-              投影），可写档要回答的是「它能改哪儿」。两条同时挂会把 178px 的卡撑变形。 */}
-          {derived.profile.library === 'read' && (
-            <p className="mt-2 text-aux leading-relaxed text-ink-fg-3">
-              {t('agents.custom.capabilityCards.library.readScope')}
-            </p>
-          )}
-          {derived.profile.library === 'write' && (
-            <Guidance>{t('agents.custom.capabilityCards.library.writeHint')}</Guidance>
-          )}
-        </CapabilityCard>
-
-        <CapabilityCard
-          icon={<Globe2 size={16} />}
-          title={t('agents.custom.capabilityCards.web.title')}
-          description={t('agents.custom.capabilityCards.web.description')}
-          danger={grantWeb === 'open'}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.web}
-            value={derived.profile.web}
-            disabled={webDisabled}
-            groupLabel={t('agents.custom.capabilityCards.web.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.web.tier.${tier}`)}
-            onChange={(web) => update({ web })}
-          />
-          {webDisabled && <Guidance>{t('agents.custom.capabilities.webDisabled')}</Guidance>}
-          {grantWeb !== 'off' && (
-            <Guidance danger={grantWeb === 'open'}>
-              {t('agents.custom.policy.web.searchWarn')}
-              {grantWeb === 'open' ? ` ${t('agents.custom.policy.web.openWarn')}` : ''}
-              {grantWeb === 'open' && untrustedTrigger
-                ? ` ${t('agents.custom.policy.web.untrustedOpenWarn')}`
-                : ''}
-            </Guidance>
-          )}
-        </CapabilityCard>
-
-        <CapabilityCard
-          icon={<TerminalSquare size={16} />}
-          title={t('agents.custom.capabilityCards.files.title')}
-          description={t('agents.custom.capabilityCards.files.description')}
-          danger={grantExec}
-        >
-          <TierButtons
-            tiers={CUSTOM_AGENT_CAPABILITY_TIERS.files}
-            value={derived.profile.files}
-            disabled={execDisabled}
-            groupLabel={t('agents.custom.capabilityCards.files.title')}
-            label={(tier) => t(`agents.custom.capabilityCards.files.tier.${tier}`)}
-            onChange={(files) => {
-              if (files === 'on' && !grantExec) {
-                setExecConfirming(true)
-                return
-              }
-              setExecConfirming(false)
-              update({ files })
-            }}
-          />
-          {execDisabled && <Guidance>{t('agents.custom.capabilities.execDisabled')}</Guidance>}
-          {execConfirming && !grantExec && (
-            <div className="mt-2 space-y-2">
-              <DangerBlock>
-                {t('agents.custom.policy.grant.warn', { agent: agentTitle })}
-              </DangerBlock>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="h-8 rounded-md border border-ink-border px-3 text-aux text-ink-fg-2 hover:bg-ink-3"
-                  onClick={() => setExecConfirming(false)}
-                >
-                  {t('agents.custom.policy.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className="h-8 rounded-md border border-fail/40 bg-fail/10 px-3 text-aux font-medium text-fail hover:bg-fail/15"
-                  onClick={() => {
-                    setExecConfirming(false)
-                    update({ files: 'on' })
-                  }}
-                >
-                  {t('agents.custom.policy.grant.confirm')}
-                </button>
-              </div>
-            </div>
-          )}
-          {grantExec && (
-            <Guidance danger>{t('agents.custom.capabilityCards.files.ruleHint')}</Guidance>
-          )}
-        </CapabilityCard>
-
-        {/* MCP connector PR4 T3 — 第七卡：connector 级 grant（关/只读/可写）。可写档不做 files
-            式二次确认：connector 写有 per-connector 粒度 + 对话路径有审批卡反查，摩擦对齐 web
-            'open' 档（danger 变体 + warn 文案）而非 exec —— 终报注明供 owner 复核。 */}
-        <CapabilityCard
-          icon={<Plug size={16} />}
-          title={t('agents.custom.capabilityCards.connectors.title')}
-          description={t('agents.custom.capabilityCards.connectors.description')}
-          danger={connectorWriteActive}
-        >
-          {connectorRows.length === 0 ? (
-            <p className="rounded-lg border border-ink-border-soft bg-ink-1/50 px-3 py-2.5 text-aux text-ink-fg-3">
-              {t('agents.custom.capabilityCards.connectors.empty')}
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {connectorRows.map((row) => {
-                const grantedCeiling = grantConnectors[row.id]
-                const toolsExpanded = Boolean(expandedConnectorTools[row.id])
-                const customList = grantConnectorTools?.[row.id]
-                return (
-                  <div key={row.id} className="space-y-1.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-meta font-medium text-ink-fg-1">
-                          {row.label}
-                        </div>
-                        {!row.connected && (
-                          <div className="text-aux text-warn">
-                            {t('agents.custom.capabilityCards.connectors.notConnected')}
-                          </div>
-                        )}
-                      </div>
-                      <div className="w-44 shrink-0">
-                        <TierButtons
-                          tiers={CONNECTOR_DISPLAY_TIERS}
-                          value={displayConnectorTier(grantedCeiling)}
-                          disabled={connectorsDisabled}
-                          groupLabel={row.label}
-                          label={(tier) => t(`agents.custom.capabilityCards.connectors.tier.${tier}`)}
-                          onChange={(tier) => setConnectorTier(row.id, tier)}
-                        />
-                      </div>
-                    </div>
-                    {grantedCeiling !== undefined && onGrantConnectorToolsChange && (
-                      <div className="pl-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedConnectorTools((cur) => ({
-                              ...cur,
-                              [row.id]: !cur[row.id]
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 text-aux text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
-                        >
-                          <ChevronDown
-                            size={13}
-                            className={cn(
-                              'transition-transform duration-fast',
-                              toolsExpanded ? 'rotate-180' : ''
-                            )}
-                          />
-                          <span>
-                            {customList !== undefined
-                              ? t('agents.custom.capabilityCards.connectors.allowlistCustom', {
-                                  count: customList.length
-                                })
-                              : t('agents.custom.capabilityCards.connectors.allowlistAll')}
-                          </span>
-                        </button>
-                        {toolsExpanded && (
-                          <div className="mt-1.5">
-                            <ConnectorToolAllowlistPanel
-                              connectorId={row.id}
-                              ceiling={grantedCeiling}
-                              selectedTools={customList}
-                              onSelectTools={(next) => updateConnectorToolList(row.id, next)}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          {connectorsDisabled && (
-            <Guidance>{t('agents.custom.capabilityCards.connectors.disabledHint')}</Guidance>
-          )}
-          {connectorWriteActive && (
-            <Guidance danger>{t('agents.custom.capabilityCards.connectors.warn')}</Guidance>
-          )}
-        </CapabilityCard>
-
-        {onGrantComputerUseChange && (() => {
-          const cuTier: 'off' | 'stop_before_submit' | 'allow_submit' = grantComputerUse?.enabled
-            ? grantComputerUse.submit_mode === 'allow_submit'
-              ? 'allow_submit'
-              : 'stop_before_submit'
-            : 'off'
-          const domainsValue = cuDomainsDraft ?? (grantComputerUse?.allowed_domains ?? []).join(', ')
-          const appsValue = cuAppsDraft ?? (grantComputerUse?.allowed_apps ?? []).join(', ')
-          const parseCsv = (raw: string): string[] =>
-            raw
-              .split(/[,，\n]/)
-              .map((s) => s.trim())
-              .filter(Boolean)
-          const emitCu = (
-            nextTier: 'off' | 'stop_before_submit' | 'allow_submit',
-            rawDomains: string,
-            rawApps: string
-          ): void => {
-            if (nextTier === 'off') {
-              onGrantComputerUseChange(null)
-              return
-            }
-            onGrantComputerUseChange({
-              enabled: true,
-              submit_mode: nextTier,
-              allowed_domains: parseCsv(rawDomains),
-              allowed_apps: parseCsv(rawApps)
-            })
+      {cardGrid('main')}
+      {moreCards.length > 0 && (
+        <Disclosure
+          className="mt-3"
+          title={t('agents.custom.capabilityCards.more', { count: moreCards.length })}
+          hint={
+            moreOn.length > 0
+              ? t('agents.custom.capabilityCards.moreOn', {
+                  list: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+                    moreOn.map(cardTitle)
+                  )
+                })
+              : undefined
           }
-          return (
-            <CapabilityCard
-              icon={<Monitor size={16} />}
-              title={t('agents.custom.capabilityCards.computerUse.title')}
-              description={t('agents.custom.capabilityCards.computerUse.desc')}
-              danger={cuTier === 'allow_submit'}
-            >
-              <TierButtons
-                tiers={['off', 'stop_before_submit', 'allow_submit'] as const}
-                value={cuTier}
-                groupLabel={t('agents.custom.capabilityCards.computerUse.title')}
-                label={(tier) => t(`agents.custom.capabilityCards.computerUse.tier.${tier}`)}
-                onChange={(nextTier) => emitCu(nextTier, domainsValue, appsValue)}
-              />
-              {cuTier !== 'off' && (
-                <div id={computerUseScope?.id} className="mt-2.5 space-y-2">
-                  <div>
-                    <label className="mb-1 block text-aux text-ink-fg-2">
-                      {t('agents.custom.capabilityCards.computerUse.domainsLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={domainsValue}
-                      onChange={(e) => {
-                        setCuDomainsDraft(e.target.value)
-                        emitCu(cuTier, e.target.value, appsValue)
-                      }}
-                      onBlur={() => setCuDomainsDraft(null)}
-                      placeholder={t('agents.custom.capabilityCards.computerUse.domainsPlaceholder')}
-                      className="w-full rounded-md border border-ink-border bg-ink-1/70 px-2.5 py-1.5 font-mono text-meta text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-aux text-ink-fg-2">
-                      {t('agents.custom.capabilityCards.computerUse.appsLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={appsValue}
-                      onChange={(e) => {
-                        setCuAppsDraft(e.target.value)
-                        emitCu(cuTier, domainsValue, e.target.value)
-                      }}
-                      onBlur={() => setCuAppsDraft(null)}
-                      placeholder={t('agents.custom.capabilityCards.computerUse.appsPlaceholder')}
-                      className="w-full rounded-md border border-ink-border bg-ink-1/70 px-2.5 py-1.5 font-mono text-meta text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
-                    />
-                  </div>
-                  {computerUseScope?.error && (
-                    <FieldErrorText>{computerUseScope.error}</FieldErrorText>
-                  )}
-                </div>
-              )}
-              {cuTier === 'allow_submit' && (
-                <Guidance danger>
-                  {t('agents.custom.capabilityCards.computerUse.allowSubmitWarn')}
-                </Guidance>
-              )}
-            </CapabilityCard>
-          )
-        })()}
-      </div>
+          forceOpen={Boolean(computerUseScope?.error) && !mainCards.has('computerUse')}
+        >
+          {cardGrid('more')}
+        </Disclosure>
+      )}
 
       <details className="group mt-3 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1/45">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-body font-medium text-ink-fg-1">

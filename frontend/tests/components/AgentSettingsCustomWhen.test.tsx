@@ -135,7 +135,8 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
     expect(
       screen.getByRole('button', { name: '不定时 · 你找它才动' }).getAttribute('aria-pressed')
     ).toBe('true')
-    expect(screen.getByTestId('when-manual-hint')).toBeTruthy()
+    // 自定义 Agent 的那一档叫「对话」，提示要指到同一个名字。
+    expect(screen.getByTestId('when-manual-hint').textContent).toContain('「对话」')
     // 收起 = 排程编辑器整段不渲染（不是藏在 display:none 里）。
     expect(screen.queryByTestId('schedule-sentence')).toBeNull()
     expect(screen.queryByRole('button', { name: '立即运行' })).toBeNull()
@@ -173,5 +174,28 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
     )
     expect(screen.getByRole('button', { name: '按时间' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByTestId('schedule-sentence')).toBeTruthy()
+  })
+})
+
+describe('从「调整上限」进来', () => {
+  test('定位到每日运行上限并说明怎么做，只消费一次', async () => {
+    const { useAgentSettingsFieldIntent } = await import(
+      '../../src/shared/components/agents/navigation'
+    )
+    useAgentSettingsFieldIntent.getState().set({ agentId: 'my_custom', field: 'maxRunsPerDay' })
+    render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
+    expect(await screen.findByText(/今天的次数用完了/)).toBeTruthy()
+    expect(useAgentSettingsFieldIntent.getState().intent).toBeNull()
+  })
+
+  test('别的 Agent 的定位不动', async () => {
+    const { useAgentSettingsFieldIntent } = await import(
+      '../../src/shared/components/agents/navigation'
+    )
+    useAgentSettingsFieldIntent.getState().set({ agentId: 'other', field: 'maxRunsPerDay' })
+    render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
+    expect(screen.queryByText(/今天的次数用完了/)).toBeNull()
+    expect(useAgentSettingsFieldIntent.getState().intent).not.toBeNull()
+    useAgentSettingsFieldIntent.getState().set(null)
   })
 })

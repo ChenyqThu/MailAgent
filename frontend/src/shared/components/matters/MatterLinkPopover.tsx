@@ -37,7 +37,7 @@ interface MatterLinkPopoverProps {
   /** G-25 (Q2=c) —— 「AI 调研创建」行：唤起主 chat 带创建 prompt（关闭浮层由调用方做）。
    *  给了它，「创建新事项」行改标「快速新建」与之相区分；⌘K 消费方不传，形态不变。 */
   onAiResearch?: () => void
-  /** G-25 ④ —— 次级一行「为此线程建立跟进 Agent」（复用 CustomAgentDrawer 既有流程）。
+  /** G-25 ④ —— 次级一行「为此线程建立跟进 Agent」：调用方登记好新建内容，这里再跳到团队页。
    *  仅在 trigger v2 开且线程键可派生时由调用方提供。 */
   onCreateFollowupAgent?: () => void
 }
@@ -424,7 +424,10 @@ export function MatterLinkPopover({
                           形态（0812 从工具栏一级位撤下），故收进菜单末位、弱化配色。 */}
                       <button
                         type="button"
-                        onClick={onCreateFollowupAgent}
+                        onClick={() => {
+                          onCreateFollowupAgent()
+                          void navigate({ to: '/agents' })
+                        }}
                         className="flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2.5 py-2 text-left text-meta text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg"
                       >
                         <Bot size={13} />

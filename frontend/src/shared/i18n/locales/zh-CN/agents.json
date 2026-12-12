@@ -412,8 +412,8 @@
       "window": "回看窗口",
       "windowHint": "生成时回溯的邮件时间范围",
       "model": "模型",
-      "kos": "Gbrain 知识库增强",
-      "kosHint": "对重点项目 / 发件人附加 Gbrain 知识库档案片段",
+      "kos": "参考知识大脑",
+      "kosHint": "对重点项目和发件人，附上知识大脑里的相关资料",
       "promptPlaceholder": "留空 = 用内置默认幕僚 persona（按日 / 周 / 月自动套用）；在此输入可完全覆写",
       "triggerMode": "触发方式",
       "triggerHint": "回看的时间口径",
@@ -520,8 +520,8 @@
     "contactGovernance": {
       "schedule": "排程",
       "scheduleHint": "每天固定时刻随邮件增量跑一次治理扫描",
-      "useKos": "参考 KOS 资料",
-      "useKosHint": "治理扫描先查此人的 KOS wiki 再提身份建议；未配置 KOS 时无效。",
+      "useKos": "参考知识大脑",
+      "useKosHint": "治理扫描先查知识大脑里这个人的页面，再提身份建议；没有接入知识大脑时不起作用。",
       "prompt": "系统提示词",
       "promptHint": "默认提示词只读；你写的追加段接在它之后",
       "promptDefaultToggle": "查看默认提示词",
@@ -540,8 +540,8 @@
       "schedule": "排程",
       "scheduleHint": "每天固定时刻跑一轮，每轮最多处理这么多人",
       "dailyCap": "每轮人数上限",
-      "useKos": "参考 KOS 资料",
-      "useKosHint": "生成画像前先查此人的 KOS wiki 作背景参考；未配置 KOS 时无效。",
+      "useKos": "参考知识大脑",
+      "useKosHint": "生成画像前先查知识大脑里这个人的页面作背景参考；没有接入知识大脑时不起作用。",
       "modelFollowGlobal": "跟随全局默认",
       "fallback": "兜底模型",
       "fallbackFollowGlobal": "跟随全局",
@@ -588,7 +588,7 @@
     "avatar": {
       "label": "头像",
       "identityLabel": "名称与头像",
-      "hint": "未设置时按 Agent id 稳定派生；选择后保存为显式身份",
+      "hint": "没选时自动配一个固定的头像；选了就一直用你选的",
       "change": "更换",
       "collapse": "收起",
       "tabBot": "Bot",
@@ -630,6 +630,14 @@
       "calendarRequired": "需启用日历同步",
       "creating": "正在创建…",
       "createdDisabled": "已创建「{name}」，目前未启用。检查设置后打开「启用此 Agent」。",
+      "followup": {
+        "title": "跟进：{subject}",
+        "started": "「{name}」已开始跟进",
+        "startedDetail": "这条线程有新邮件时，它会自动运行。",
+        "stop": "停用",
+        "stopped": "已停用「{name}」",
+        "stopFailed": "没能停用「{name}」"
+      },
       "importFailed": "没能创建 Agent",
       "importInvalidFile": "这份内容不是有效的 Agent 配置。请选择从 MailAgent 导出的 .json 文件。",
       "unmetDependencies": "未满足依赖：{items}",
@@ -650,6 +658,7 @@
       "errEmailPredicate": "邮件触发至少填一项：发件人 / 主题 / 文件夹 / 线程 ID。",
       "errCalendarLead": "会前时间需在 1 分钟到 30 天之间。",
       "errMaxRunSeconds": "单次最长运行时间需在 1–{max} 秒之间。",
+      "errMaxRunMinutes": "单次最长运行时间需在 1–{max} 分钟之间。",
       "errMaxRunsPerDay": "每日运行上限至少为 1；想暂停它，请关掉页头的「启用此 Agent」。",
       "runNeedsEnable": "先打开页头的「启用此 Agent」，才能运行。",
       "runNeedsSave": "改动还没保存，保存后才能运行。",
@@ -673,6 +682,7 @@
         "subjectPlaceholder": "主题正则（可留空），如 DMS.*审批",
         "foldersPlaceholder": "文件夹（可留空，逗号分隔），如 收件箱, 审批",
         "threadIdsPlaceholder": "线程 ID（可留空，逗号分隔）",
+        "threadCount": "指定的 {count} 条线程",
         "emailHint": "发件人 / 主题为正则；文件夹与线程 ID 为精确白名单。至少填一项。",
         "titlePatternPlaceholder": "标题正则（可留空）",
         "organizerPatternPlaceholder": "组织者正则（可留空）",
@@ -726,7 +736,7 @@
         "label": "能力与权限",
         "hint": "先选工作范围；需要精细控制时再展开高级工具",
         "advanced": "高级：逐工具微调",
-        "advancedHint": "保留完整原子工具控制",
+        "advancedHint": "逐个勾选它能用的工具",
         "writeRuleHint": "写操作默认每次都请你批准；保存后可在下方「自动化策略」里添加免审批规则。",
         "email": {
           "title": "邮件",
@@ -749,7 +759,7 @@
         },
         "knowledge": {
           "title": "知识",
-          "description": "访问身份文档、Skills 与 KOS 知识。默认关闭。",
+          "description": "访问身份文档、技能和知识大脑。默认关闭。",
           "tier": {
             "off": "关闭",
             "on": "开启"
@@ -784,7 +794,7 @@
         },
         "files": {
           "title": "命令与本机文件",
-          "description": "读取/写入文件并运行已授权的本地命令或 Skill 入口。",
+          "description": "读取/写入文件并运行已授权的本地命令或技能入口。",
           "tier": {
             "off": "关闭",
             "on": "开启"
@@ -809,7 +819,8 @@
           "selectedToolsCount": "已选 {count}/{total} 个允许工具",
           "resetTools": "恢复全部",
           "toolsLoading": "正在读取工具列表…",
-          "toolsEmpty": "这个服务还没有同步工具。先到「设置 → 工具与 MCP」同步工具列表。"
+          "toolsEmpty": "这个服务还没有同步工具。先到「设置 → 工具与 MCP」同步工具列表。",
+          "toolsLoadError": "没能读取这个服务的工具清单。"
         },
         "library": {
           "title": "资料库",
@@ -820,9 +831,13 @@
             "write": "可写"
           },
           "writeHint": "可写 Agents 文档与「可写」挂载根，不含「我的文档」。",
-          "readScope": "可读全部根（含邮件附件投影）。",
+          "readScope": "能读资料库里的所有位置，包括邮件附件。",
           "headlessNote": "自动运行时，只有写入 Agents 文档免审批；挂载的文件夹只能读，移动和删除每次都要你批准。"
         },
+        "summary": "它现在能用：{list}。",
+        "summaryItem": "{name}（{tier}）",
+        "more": "更多能力（{count}）",
+        "moreOn": "已开启：{list}",
         "subsetBadge": "部分",
         "subsetHint": "当前启用的工具是「{tier}」档的一个子集——档位表示权限上限，不代表该档每个工具都开着。展开下方「高级」可看确切清单。",
         "computerUse": {
@@ -844,7 +859,8 @@
         "label": "运行预算",
         "hint": "限制运行频率与单次最长耗时",
         "maxRunsPerDay": "每日运行上限",
-        "maxRunSeconds": "单次最长运行时间（秒，最多 {max}）"
+        "maxRunSeconds": "单次最长运行时间（秒，最多 {max}）",
+        "maxRunMinutes": "单次最长运行时间（分钟，最多 {max}）"
       },
       "card": {
         "triggerCron": "定时：{cron}（{tz}）",
@@ -858,6 +874,9 @@
         "loadMore": "加载更多",
         "loadMoreLoading": "加载中…",
         "skippedHint": "已达到每日运行上限，本次触发未执行。",
+        "skippedToday": "今天已经运行 {n} 次，到了每日上限，这次没有执行。",
+        "raiseLimit": "调整上限",
+        "raiseLimitHint": "今天的次数用完了。调高上限并保存后，就能接着运行。",
         "specInvalidHint": "Agent 配置无法启动本次运行：可能已被停用或删除，或触发条件配置非法。修正配置后再试。",
         "viewRecord": "查看执行记录",
         "recordBanner": "这是 Agent 的执行记录：只能在这里批准或拒绝，不能接着对话。",
@@ -900,6 +919,7 @@
         "section": "自动化策略",
         "hint": "它自动运行时，哪些操作可以不经你批准直接执行。没有匹配的规则时，写操作会先请你批准，可以在执行记录或灵动岛里批准；上方「外部服务」和「资料库」里授权的写入除外。规则不能修改：要放宽，先删除再新建。",
         "add": "新建规则",
+        "addFirst": "添加免审批规则",
         "loading": "加载中…",
         "loadError": "没能读取免审批规则，暂时无法确认有没有规则在生效。",
         "empty": "还没有免审批规则。",
@@ -914,10 +934,10 @@
         "delete": "删除",
         "capability": {
           "domain_write": "自动执行写工具",
-          "exec": "自动运行 Skill 脚本",
+          "exec": "自动运行技能脚本",
           "web": "放行联网域名"
         },
-        "modeDerived": "生效语境：{mode}（由触发类型自动派生，不可选）",
+        "modeDerived": "在哪些运行里生效：{mode}（跟随它的触发条件，不能单独选）",
         "mode": {
           "untrusted_trigger": "由邮件或日历触发的运行",
           "cron_headless": "定时触发运行",
@@ -925,29 +945,29 @@
         },
         "toolLabel": "工具",
         "toolNone": "它能用的工具里没有写操作工具。先在上方「可用工具」里勾选并保存。",
-        "skillLabel": "Skill",
+        "skillLabel": "技能",
         "skillNone": "还没有安装技能。先到「设置 → 模型与 AI → 安装技能」安装。",
         "entryLabel": "入口脚本",
         "interpreterPlaceholder": "解释器绝对路径，如 /usr/bin/python3",
-        "argsLabel": "尾参约束位",
-        "argsHint": "每个位置必须是 pin / 枚举 / 正则 / 路径前缀之一，无「任意」通配。",
+        "argsLabel": "附加参数",
+        "argsHint": "每个参数都要限定为固定值、可选值、正则或目录范围之一，不能留成任意值。",
         "argAdd": "添加参数位",
         "argRemove": "移除",
         "argKind": {
-          "pin": "pin（字面）",
-          "enum": "枚举",
+          "pin": "固定值",
+          "enum": "可选值",
           "pattern": "正则",
-          "path_within": "路径前缀"
+          "path_within": "目录范围"
         },
         "argPlaceholder": {
-          "pin": "字面值",
+          "pin": "固定值",
           "enum": "逗号分隔允许值，如 approve, reject",
           "pattern": "锚定正则，如 ^REQ-[0-9]+$",
           "path_within": "绝对目录前缀，如 /Users/me/exports"
         },
-        "cwdPin": "把工作目录锁定到该 Skill 目录",
+        "cwdPin": "把工作目录锁定到这个技能的目录",
         "errToolRequired": "请选择要放行的写工具。",
-        "errEntryRequired": "请选择 Skill 与入口脚本。",
+        "errEntryRequired": "请选择技能与入口脚本。",
         "errInterpreterAbs": "解释器必须是绝对路径（以 / 开头）。",
         "errArgEmpty": "参数位的值不能为空。",
         "errOriginRequired": "请填写要放行的域名或完整 URL。",
@@ -968,10 +988,12 @@
           "untrustedOpenWarn": "它由邮件或日历触发，又能打开任意网址，风险最高：一封恶意邮件或邀请就可能诱导它把邮件内容发出去。只给信得过的 Agent 这样设置。"
         },
         "mounts": {
-          "label": "Skill 挂载",
+          "label": "技能",
           "hint": "它自动运行时能用哪些技能。没挂载的技能，它用不到其中的工具；在设置里停用的技能，挂载了也不能用。",
           "defaultTag": "默认挂载集（email / search / report）",
-          "empty": "显式零挂载：该 Agent 无任何 Skill 工具。"
+          "empty": "还没有给它挂技能。",
+          "add": "挂载技能",
+          "loadError": "没能读取技能清单。"
         }
       },
       "deleteConsequence": "删除后 8 秒内可以撤销，之后无法恢复，它的免审批规则会一起删除。只想让它停下，关掉「启用此 Agent」即可。",
@@ -1030,7 +1052,7 @@
       "timed": "按时间",
       "event": "按事件",
       "eventKindLabel": "触发事件",
-      "manualHint": "不会自动运行。需要它时，在「执行」页点「新对话」直接吩咐它。",
+      "manualHint": "不会自动运行。需要它时，到「{tab}」页点「新对话」直接吩咐它。",
       "disableNotice": "保存后会停用 {n} 个自动触发条件，条件本身保留。",
       "willRun": "保存后会自动运行：{sentence}",
       "runs": "会自动运行：{sentence}",
@@ -1110,8 +1132,9 @@
       "runUntitled": "一次执行",
       "noOutput": "这次运行没有产生任何输出。",
       "noOutputError": "这次运行没有产生输出：{error}",
+      "failedPartway": "这次运行中途失败：{error}",
       "rawPrompt": {
-        "title": "原始记录（任务契约 prompt）",
+        "title": "完整触发指令",
         "copy": "复制"
       },
       "trigger": {

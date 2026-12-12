@@ -187,6 +187,22 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
     expect(screen.queryByText(new RegExp(SEED_MARKER))).toBeNull()
     expect(container.querySelector('[data-run-raw-prompt]')).toBeTruthy()
   })
+
+  test('说过几句后失败：输出照常渲染，失败原因也要说出来，原文放 title', async () => {
+    const failed = { ...RUN, state: 'failed', error: 'E_TIMEOUT: worker exceeded' }
+    render(<TeamRunTranscript run={failed as AgentRunHistoryItem} agentName="跟进员" />, {
+      wrapper: makeQcWrapper()
+    })
+    await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
+    const reason = await screen.findByText(/^这次运行中途失败：/)
+    expect(reason.getAttribute('title')).toBe('E_TIMEOUT: worker exceeded')
+  })
+
+  test('成功的运行不出失败原因', async () => {
+    render(<TeamRunTranscript run={RUN} agentName="跟进员" />, { wrapper: makeQcWrapper() })
+    await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
+    expect(screen.queryByText(/中途失败/)).toBeNull()
+  })
 })
 
 // 08-31 — 同一个组件的第二条路：run_log 行没有 session，transcript 由步骤合成。

@@ -47,6 +47,7 @@ import type {
   ScheduleRuleWire
 } from '@shared/api/types'
 import { CustomAgentSettings } from '../../src/shared/components/agents/settings/CustomAgentSettings'
+import { threadFollowupPrefill } from '../../src/shared/components/agents/navigation'
 import {
   clearSettingsDraft,
   CREATE_DRAFT_KEY,
@@ -427,6 +428,26 @@ describe('每日运行上限', () => {
   })
 })
 
+describe('单次最长运行时间按分钟填', () => {
+  const minutes = (): HTMLInputElement =>
+    screen.getByLabelText<HTMLInputElement>('单次最长运行时间（分钟，最多 30）')
+
+  test('存的秒数按分钟显示，改了按秒存', async () => {
+    await open()
+    expect(minutes().value).toBe('10')
+    fireEvent.change(minutes(), { target: { value: '15' } })
+    expect((await save()).budget).toMatchObject({ max_run_seconds: 900 })
+  })
+
+  test('超过 30 分钟存不下去，说明上限', async () => {
+    await open()
+    fireEvent.change(minutes(), { target: { value: '45' } })
+    clickSave()
+    expect(screen.getByRole('alert').textContent).toBe('单次最长运行时间需在 1–30 分钟之间。')
+    expect(api.report.setConfig).not.toHaveBeenCalled()
+  })
+})
+
 describe('未保存的改动', () => {
   const prompt = (): HTMLTextAreaElement =>
     screen.getByPlaceholderText<HTMLTextAreaElement>(/^描述这个 Agent 每次触发/)
@@ -666,6 +687,82 @@ describe('新建', () => {
     })
     cleanup()
     openCreate()
+    expect(screen.getByPlaceholderText<HTMLInputElement>('如 DMS 审批助手').value).toBe('')
+  })
+})
+
+describe('从邮件线程建跟进 Agent', () => {
+  const PREFILL = threadFollowupPrefill('T-1', '跟进 Agent: 报价确认')
+  const openPrefilled = (onCreated = vi.fn()): typeof onCreated => {
+    render(
+      <QueryClientProvider client={client}>
+        <CustomAgentSettings cfg={null} prefill={PREFILL} onCreated={onCreated} />
+      </QueryClientProvider>
+    )
+    return onCreated
+  }
+  afterEach(() => clearSettingsDraft(`${CREATE_DRAFT_KEY}thread:T-1`))
+
+  test('预填名称和只盯这条线程的条件，Agent 和条件都开着，并说清保存后会怎样', () => {
+    openPrefilled()
+    expect(screen.getByPlaceholderText<HTMLInputElement>('如 DMS 审批助手').value).toBe(
+      '跟进 Agent: 报价确认'
+    )
+    expect(screen.getByRole('switch', { name: '启用此 Agent' }).getAttribute('aria-checked')).toBe(
+      'true'
+    )
+    const after = screen.getByTestId('when-after-save').textContent ?? ''
+    expect(after).toMatch(/^保存后会自动运行：/)
+    expect(after).toContain('指定的 1 条线程')
+    expect(after).not.toContain('T-1')
+  })
+
+  test('建好后提示已开始跟进，8 秒内可以一键停用', async () => {
+    const onCreated = openPrefilled()
+    clickCreate()
+    await waitFor(() => expect(onCreated).toHaveBeenCalled())
+    const id = onCreated.mock.calls[0][0] as string
+    expect(createAgent.mock.calls[0][0]).toMatchObject({ enabled: true })
+    expect(api.report.setConfig.mock.calls[0][1]).toMatchObject({
+      enabled: true,
+      trigger: { v: 2, triggers: [{ enabled: true, kind: 'email_filter', thread_ids: ['T-1'] }] }
+    })
+    const toast = useToastStore.getState().items.find((item) => item.title?.includes('已开始跟进'))!
+    expect(toast.title).toBe('「跟进 Agent: 报价确认」已开始跟进')
+    expect(toast.ttlMs).toBe(8000)
+    expect(toast.action).toMatchObject({ kind: 'undo', label: '停用' })
+    // 建好后团队页会换到新成员的设置，新建表单已经卸下；停用仍要生效。
+    cleanup()
+    act(() => toast.action!.onClick())
+    await waitFor(() =>
+      expect(api.report.setConfig).toHaveBeenLastCalledWith(id, { enabled: false })
+    )
+    await waitFor(() => expect(toasts()).toContain('已停用「跟进 Agent: 报价确认」'))
+  })
+
+  test('建之前关掉了 Agent，就不说「已开始跟进」', async () => {
+    const onCreated = openPrefilled()
+    fireEvent.click(screen.getByRole('switch', { name: '启用此 Agent' }))
+    clickCreate()
+    await waitFor(() => expect(onCreated).toHaveBeenCalled())
+    expect(api.report.setConfig.mock.calls[0][1]).toMatchObject({ enabled: false })
+    expect(toasts().some((title) => title?.includes('已开始跟进'))).toBe(false)
+  })
+
+  test('没保存就离开，再从同一条线程进来接着写；空白新建不受影响', () => {
+    openPrefilled()
+    fireEvent.change(screen.getByPlaceholderText('如 DMS 审批助手'), {
+      target: { value: '盯报价' }
+    })
+    cleanup()
+    openPrefilled()
+    expect(screen.getByPlaceholderText<HTMLInputElement>('如 DMS 审批助手').value).toBe('盯报价')
+    cleanup()
+    render(
+      <QueryClientProvider client={client}>
+        <CustomAgentSettings cfg={null} />
+      </QueryClientProvider>
+    )
     expect(screen.getByPlaceholderText<HTMLInputElement>('如 DMS 审批助手').value).toBe('')
   })
 })

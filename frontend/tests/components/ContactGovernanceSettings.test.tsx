@@ -348,7 +348,7 @@ describe('指令 — 组织架构框架', () => {
 // 且只动这个开关时 fire_hour 必须原样写回。
 describe('它自己的设置 — 参考 KOS', () => {
   function kosSwitch(): HTMLElement {
-    return screen.getByRole('switch', { name: '参考 KOS 资料' })
+    return screen.getByRole('switch', { name: '参考知识大脑' })
   }
 
   test('🔴 trigger 里没有 use_kos（老行）→ 开关显示「开」', () => {

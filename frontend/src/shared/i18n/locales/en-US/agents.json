@@ -412,8 +412,8 @@
       "window": "Lookback window",
       "windowHint": "How far back to pull emails when generating",
       "model": "Model",
-      "kos": "Gbrain knowledge enrichment",
-      "kosHint": "Attach Gbrain knowledge-base profile snippets for key projects / senders",
+      "kos": "Consult Knowledge Brain",
+      "kosHint": "For key projects and senders, add related notes from Knowledge Brain",
       "promptPlaceholder": "Empty = built-in chief-of-staff persona (auto per daily/weekly/monthly); type to override",
       "triggerMode": "Trigger",
       "triggerHint": "Lookback basis",
@@ -520,8 +520,8 @@
     "contactGovernance": {
       "schedule": "Schedule",
       "scheduleHint": "One governance scan per day at a fixed hour, alongside the incremental mail sync",
-      "useKos": "Consult KOS",
-      "useKosHint": "Look up this person's KOS wiki before proposing identity changes; no effect when KOS is not configured.",
+      "useKos": "Consult Knowledge Brain",
+      "useKosHint": "Look up this person's page in Knowledge Brain before proposing identity changes; no effect when Knowledge Brain isn't connected.",
       "prompt": "System prompt",
       "promptHint": "The default prompt is read-only; your addendum is appended after it",
       "promptDefaultToggle": "View the default prompt",
@@ -540,8 +540,8 @@
       "schedule": "Schedule",
       "scheduleHint": "One pass per day at a fixed hour, capped at this many people",
       "dailyCap": "People per pass",
-      "useKos": "Consult KOS",
-      "useKosHint": "Look up this person's KOS wiki as background before writing the profile; no effect when KOS is not configured.",
+      "useKos": "Consult Knowledge Brain",
+      "useKosHint": "Look up this person's page in Knowledge Brain as background before writing the profile; no effect when Knowledge Brain isn't connected.",
       "modelFollowGlobal": "Follow the global default",
       "fallback": "Fallback model",
       "fallbackFollowGlobal": "Follow the global default",
@@ -588,7 +588,7 @@
     "avatar": {
       "label": "Avatar",
       "identityLabel": "Name & avatar",
-      "hint": "Derived from the agent id until you pick one; your choice is saved as an explicit identity",
+      "hint": "Until you pick one, it gets a fixed avatar automatically; once you pick, yours is kept",
       "change": "Change",
       "collapse": "Collapse",
       "tabBot": "Bot",
@@ -630,6 +630,14 @@
       "calendarRequired": "Calendar sync must be enabled",
       "creating": "Creating…",
       "createdDisabled": "Created “{name}”. It's off for now — review its settings, then turn on “Enable this Agent”.",
+      "followup": {
+        "title": "Follow up: {subject}",
+        "started": "Now following up: “{name}”",
+        "startedDetail": "It runs on its own when this thread gets a new email.",
+        "stop": "Turn off",
+        "stopped": "Turned off “{name}”",
+        "stopFailed": "Couldn't turn off “{name}”"
+      },
       "importFailed": "Couldn't create the agent",
       "importInvalidFile": "This isn't a valid agent configuration. Choose a .json file exported from MailAgent.",
       "unmetDependencies": "Unmet dependencies: {items}",
@@ -650,6 +658,7 @@
       "errEmailPredicate": "Email trigger needs at least one of: sender / subject / folders / thread IDs.",
       "errCalendarLead": "Lead time must be between 1 minute and 30 days.",
       "errMaxRunSeconds": "The longest single run must be between 1 and {max} seconds.",
+      "errMaxRunMinutes": "The longest single run must be between 1 and {max} minutes.",
       "errMaxRunsPerDay": "Max runs per day must be at least 1. To pause this agent, turn off “Enable this Agent” at the top.",
       "runNeedsEnable": "Turn on “Enable this Agent” at the top before running it.",
       "runNeedsSave": "You have unsaved changes. Save before running.",
@@ -673,6 +682,7 @@
         "subjectPlaceholder": "Subject regex (optional), e.g. DMS.*approval",
         "foldersPlaceholder": "Folders (optional, comma-separated), e.g. Inbox, Approvals",
         "threadIdsPlaceholder": "Thread IDs (optional, comma-separated)",
+        "threadCount": "{count, plural, one {# chosen thread} other {# chosen threads}}",
         "emailHint": "Sender / subject are regex; folders and thread IDs are exact allowlists. Fill at least one.",
         "titlePatternPlaceholder": "Title regex (optional)",
         "organizerPatternPlaceholder": "Organizer regex (optional)",
@@ -726,7 +736,7 @@
         "label": "Capabilities & permissions",
         "hint": "Choose the work scope first; expand Advanced only for precise tool control",
         "advanced": "Advanced: individual tools",
-        "advancedHint": "Keeps the full atomic-tool controls",
+        "advancedHint": "Pick each tool it can use",
         "writeRuleHint": "Writes ask for your approval each time by default. After saving, you can add approval-free rules under “Automation policy” below.",
         "email": {
           "title": "Email",
@@ -749,7 +759,7 @@
         },
         "knowledge": {
           "title": "Knowledge",
-          "description": "Access profile docs, Skills, and KOS knowledge. Off by default.",
+          "description": "Access profile docs, skills, and Knowledge Brain. Off by default.",
           "tier": {
             "off": "Off",
             "on": "On"
@@ -784,7 +794,7 @@
         },
         "files": {
           "title": "Commands & local files",
-          "description": "Read/write files and run authorized local commands or Skill entrypoints.",
+          "description": "Read/write files and run authorized local commands or skill entry scripts.",
           "tier": {
             "off": "Off",
             "on": "On"
@@ -809,7 +819,8 @@
           "selectedToolsCount": "{count}/{total} tools allowed",
           "resetTools": "Reset to all",
           "toolsLoading": "Loading tool list…",
-          "toolsEmpty": "This service has no synced tools yet. Sync its tool list in Settings → Tools & MCP first."
+          "toolsEmpty": "This service has no synced tools yet. Sync its tool list in Settings → Tools & MCP first.",
+          "toolsLoadError": "Couldn't load this service's tools."
         },
         "library": {
           "title": "Library",
@@ -820,9 +831,13 @@
             "write": "Writable"
           },
           "writeHint": "Writes to Agent docs and “writable” mounted folders — not My docs.",
-          "readScope": "Can read every root, including the mail-attachment projection.",
+          "readScope": "Can read everything in the Library, including mail attachments.",
           "headlessNote": "Unattended runs skip approval only for Agent docs; mounted folders are always read-only, and move/delete always require approval."
         },
+        "summary": "Right now it can use: {list}.",
+        "summaryItem": "{name} ({tier})",
+        "more": "More capabilities ({count})",
+        "moreOn": "On: {list}",
         "subsetBadge": "SUBSET",
         "subsetHint": "The enabled tools are a subset of the “{tier}” tier. A tier states the upper bound of granted power, not that every tool in it is on. Expand “Advanced” for the exact list.",
         "computerUse": {
@@ -844,7 +859,8 @@
         "label": "Run budget",
         "hint": "Caps run frequency and wall-clock duration",
         "maxRunsPerDay": "Max runs per day",
-        "maxRunSeconds": "Longest single run (seconds, up to {max})"
+        "maxRunSeconds": "Longest single run (seconds, up to {max})",
+        "maxRunMinutes": "Longest single run (minutes, up to {max})"
       },
       "card": {
         "triggerCron": "Schedule: {cron} ({tz})",
@@ -858,6 +874,9 @@
         "loadMore": "Load more",
         "loadMoreLoading": "Loading…",
         "skippedHint": "The daily run limit was reached, so this trigger was not executed.",
+        "skippedToday": "It has already run {n, plural, one {# time} other {# times}} today, which is the daily limit, so it didn't run this time.",
+        "raiseLimit": "Adjust limit",
+        "raiseLimitHint": "Today's runs are used up. Raise the limit and save to keep running.",
         "specInvalidHint": "The agent's configuration could not start this run: it may have been disabled or deleted, or its trigger configuration is invalid. Fix the configuration and try again.",
         "viewRecord": "View record",
         "recordBanner": "This is an agent run record. You can approve or reject here, but you can't continue the chat.",
@@ -900,6 +919,7 @@
         "section": "Automation policy",
         "hint": "Which actions it may take without asking you while running on its own. Without a matching rule, writes ask for your approval first, in the run record or the Dynamic Island. Writes you granted under “External services” and “Library” above are the exception. Rules can't be edited: to loosen one, delete it and create a new one.",
         "add": "New rule",
+        "addFirst": "Add an auto-approve rule",
         "loading": "Loading…",
         "loadError": "Couldn't load approval-free rules, so it's unclear whether any are active.",
         "empty": "No approval-free rules yet.",
@@ -917,7 +937,7 @@
           "exec": "Auto-run skill script",
           "web": "Allow web domain"
         },
-        "modeDerived": "Applies to: {mode} (derived from the trigger type, not selectable)",
+        "modeDerived": "Applies to: {mode} (follows its triggers; can't be picked separately)",
         "mode": {
           "untrusted_trigger": "runs triggered by email or calendar",
           "cron_headless": "scheduled runs",
@@ -929,18 +949,18 @@
         "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Install skills first.",
         "entryLabel": "Entry script",
         "interpreterPlaceholder": "Absolute interpreter path, e.g. /usr/bin/python3",
-        "argsLabel": "Constrained trailing arguments",
-        "argsHint": "Every position must be pin / enum / pattern / path prefix — no raw wildcard.",
+        "argsLabel": "Extra arguments",
+        "argsHint": "Each argument must be limited to a fixed value, a list of allowed values, a pattern, or a folder. Any-value isn't allowed.",
         "argAdd": "Add argument",
         "argRemove": "Remove",
         "argKind": {
-          "pin": "pin (literal)",
-          "enum": "enum",
-          "pattern": "pattern",
-          "path_within": "path prefix"
+          "pin": "Fixed value",
+          "enum": "Allowed values",
+          "pattern": "Pattern",
+          "path_within": "Folder"
         },
         "argPlaceholder": {
-          "pin": "Literal value",
+          "pin": "Fixed value",
           "enum": "Comma-separated allowed values, e.g. approve, reject",
           "pattern": "Anchored regex, e.g. ^REQ-[0-9]+$",
           "path_within": "Absolute directory prefix, e.g. /Users/me/exports"
@@ -968,10 +988,12 @@
           "untrustedOpenWarn": "It's triggered by email or calendar and can open any URL, which is the riskiest combination: one malicious email or invite could trick it into sending your mail content out. Only do this for an agent you trust."
         },
         "mounts": {
-          "label": "Mounted skills",
+          "label": "Skills",
           "hint": "Which skills it can use while running on its own. It can't use tools from skills that aren't mounted, and mounting a skill that's turned off in Settings has no effect.",
           "defaultTag": "default mount set (email / search / report)",
-          "empty": "Explicit zero mount: this agent has no skill tools."
+          "empty": "No skills attached yet.",
+          "add": "Attach skills",
+          "loadError": "Couldn't load the skill list."
         }
       },
       "deleteConsequence": "You can undo for 8 seconds after deleting. After that it can't be restored, and its approval-free rules are deleted too. To just stop it, turn off “Enable this Agent”.",
@@ -1030,7 +1052,7 @@
       "timed": "On a schedule",
       "event": "On an event",
       "eventKindLabel": "Trigger event",
-      "manualHint": "It won't run on its own. When you need it, open Runs and start a New chat.",
+      "manualHint": "It won't run on its own. When you need it, open {tab} and start a New chat.",
       "disableNotice": "Saving will turn off {n} automatic triggers. The triggers themselves are kept.",
       "willRun": "After saving, it runs automatically: {sentence}",
       "runs": "It runs automatically: {sentence}",
@@ -1110,8 +1132,9 @@
       "runUntitled": "Run",
       "noOutput": "This run produced no output.",
       "noOutputError": "This run produced no output: {error}",
+      "failedPartway": "This run failed partway: {error}",
       "rawPrompt": {
-        "title": "Raw record (task contract prompt)",
+        "title": "Full trigger instructions",
         "copy": "Copy"
       },
       "trigger": {

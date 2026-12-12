@@ -11,7 +11,13 @@
 //   • zh / en connectors 子树 key 对齐（含 tier 三档字面量）
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
+
+const mockConnectorTools = vi.fn()
+vi.mock('@shared/hooks/useMailApi', () => ({
+  useMailApi: () => ({ connector: { tools: mockConnectorTools } })
+}))
 
 import i18n from '@shared/i18n'
 import { CapabilityCards } from '../../src/shared/components/agents/custom-agent/CapabilityCards'
@@ -24,7 +30,7 @@ afterEach(cleanup)
 
 type Props = ComponentProps<typeof CapabilityCards>
 
-function renderCards(over: Partial<Props> = {}): Props {
+function renderCards(over: Partial<Props> = {}): Props & { rerender: (next: Partial<Props>) => void } {
   const props: Props = {
     selectedTools: [],
     onSelectedToolsChange: vi.fn(),
@@ -43,8 +49,21 @@ function renderCards(over: Partial<Props> = {}): Props {
     onGrantConnectorsChange: vi.fn(),
     ...over
   }
-  render(<CapabilityCards {...props} />)
-  return props
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <CapabilityCards {...props} />
+    </QueryClientProvider>
+  )
+  return {
+    ...props,
+    rerender: (next) =>
+      view.rerender(
+        <QueryClientProvider client={qc}>
+          <CapabilityCards {...props} {...next} />
+        </QueryClientProvider>
+      )
+  }
 }
 
 describe('CapabilityCards — 第七「外部服务」卡（connector grant 三档）', () => {
@@ -121,5 +140,64 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
     expect(Object.keys(zh.tier).sort()).toEqual(Object.keys(en.tier).sort())
     expect(Object.keys(zh.tier).sort()).toEqual(['off', 'read', 'write'])
+  })
+
+  test('工具清单没读到：说没读到并给重试，不说「还没有同步工具」', async () => {
+    mockConnectorTools.mockRejectedValueOnce(new Error('boom'))
+    renderCards({ grantConnectors: { notion: 'read' }, onGrantConnectorToolsChange: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: /工具白名单/ }))
+    expect(await screen.findByText('没能读取这个服务的工具清单。')).toBeTruthy()
+    expect(screen.queryByText(/还没有同步工具/)).toBeNull()
+    mockConnectorTools.mockResolvedValueOnce([
+      { name: 'notion_search', crud_type: 'read', description: '', orphan: false }
+    ])
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByRole('button', { name: 'notion_search' })).toBeTruthy()
+  })
+
+  test('工具清单真的为空：才指引去同步', async () => {
+    mockConnectorTools.mockResolvedValueOnce([])
+    renderCards({ grantConnectors: { notion: 'read' }, onGrantConnectorToolsChange: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: /工具白名单/ }))
+    expect(await screen.findByText(/还没有同步工具/)).toBeTruthy()
+  })
+})
+
+describe('CapabilityCards — 不常用的能力收进「更多能力」', () => {
+  const folded = (title: string): boolean =>
+    screen.getByRole('heading', { name: title }).closest('[inert]') !== null
+
+  test('默认只摆邮件、日历、联网、资料库，其余收起，标题带数量', () => {
+    renderCards({ connectorOptions: [] })
+    for (const title of ['邮件', '日历', '联网', '资料库']) expect(folded(title)).toBe(false)
+    for (const title of ['知识', '对话', '报告', '命令与本机文件', '外部服务']) {
+      expect(folded(title)).toBe(true)
+    }
+    const more = screen.getByRole('button', { name: /更多能力（5）/ })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(more)
+    expect(folded('命令与本机文件')).toBe(false)
+  })
+
+  test('打开时已开启的能力摆在外面；之后在折叠里打开的不跳出去，折叠头列出名字', () => {
+    const view = renderCards({ grantExec: true, grantConnectors: {} })
+    expect(folded('命令与本机文件')).toBe(false)
+    expect(screen.getByRole('button', { name: /更多能力（4）/ })).toBeTruthy()
+    view.rerender({ grantConnectors: { notion: 'read' } })
+    expect(folded('外部服务')).toBe(true)
+    expect(screen.getByRole('button', { name: /已开启：外部服务/ })).toBeTruthy()
+  })
+
+  test('新建时最上面一句话说它现在能用什么', () => {
+    renderCards({ summary: true, grantWeb: 'gated' })
+    const line = document.querySelector('[data-capability-summary]')?.textContent ?? ''
+    expect(line).toMatch(/^它现在能用：邮件（读取）/)
+    expect(line).toContain('联网（仅允许白名单域名）')
+    expect(line).not.toContain('日历')
+  })
+
+  test('不传 summary 不出这句话', () => {
+    renderCards()
+    expect(document.querySelector('[data-capability-summary]')).toBeNull()
   })
 })

@@ -202,12 +202,76 @@ describe('开关和读取', () => {
 
   test('建脚本规则时技能读取失败，不说成「还没有安装技能」；能重新加载', async () => {
     chat.listSkillEntrypoints.mockRejectedValueOnce(new Error('boom'))
+    // 挂载区在技能清单为空时也会给安装指引，这里只看建规则的表单。
+    chat.listSkills.mockResolvedValueOnce([{ name: 'email' }] as never)
     await open()
     fireEvent.click(screen.getByRole('button', { name: '新建规则' }))
-    fireEvent.click(screen.getByRole('button', { name: '自动运行 Skill 脚本' }))
+    fireEvent.click(screen.getByRole('button', { name: '自动运行技能脚本' }))
     expect(await screen.findByText('技能列表没加载出来，可能是后台服务还在启动。')).toBeTruthy()
     expect(screen.queryByText(/还没有安装技能/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText(/还没有安装技能/)).toBeTruthy()
+  })
+})
+
+function renderSection(mountedSkills: string[], skillsMode: 'defaults' | 'explicit'): void {
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <AutomationPolicySection
+        agentId="helper"
+        agentTitle="审批助手"
+        triggerKind="email_filter"
+        writeToolChoices={[]}
+        mountedSkills={mountedSkills}
+        skillsMode={skillsMode}
+        onSkillsChange={() => {}}
+      />
+    </QueryClientProvider>
+  )
+}
+
+describe('技能挂载', () => {
+  test('技能清单没读到：说没读到并能重试，不说成特意关掉了全部技能', async () => {
+    chat.listSkills.mockRejectedValueOnce(new Error('boom'))
+    renderSection([], 'explicit')
+    expect(await screen.findByText('没能读取技能清单。')).toBeTruthy()
+    expect(screen.queryByText(/还没有给它挂技能/)).toBeNull()
+    chat.listSkills.mockResolvedValueOnce([{ name: 'email' }] as never)
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('还没有给它挂技能。')).toBeTruthy()
+  })
+
+  test('一个都没挂：收成一行入口，点「挂载技能」才展开可选技能', async () => {
+    chat.listSkills.mockResolvedValueOnce([{ name: 'email' }, { name: 'search' }] as never)
+    renderSection([], 'explicit')
+    expect(await screen.findByText('还没有给它挂技能。')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'email' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '挂载技能' }))
+    expect(screen.getByRole('button', { name: 'email' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  test('没有可用技能时给安装指引', async () => {
+    renderSection([], 'explicit')
+    expect(await screen.findByText(/还没有安装技能/)).toBeTruthy()
+  })
+
+  test('标题叫「技能」', async () => {
+    renderSection(['email'], 'explicit')
+    expect(await screen.findByText('技能')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'email' }).getAttribute('aria-pressed')).toBe('true')
+  })
+})
+
+describe('免审批规则为空', () => {
+  test('收成一行入口「添加免审批规则」，点了才出现说明和表单', async () => {
+    server = []
+    renderSection(['email'], 'explicit')
+    const add = await screen.findByRole('button', { name: '添加免审批规则' })
+    expect(screen.queryByText(/它自动运行时，哪些操作可以不经你批准/)).toBeNull()
+    fireEvent.click(add)
+    expect(screen.getByText(/它自动运行时，哪些操作可以不经你批准/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '取消' })).toBeTruthy()
   })
 })

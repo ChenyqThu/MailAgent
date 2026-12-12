@@ -4,7 +4,7 @@
 //   • 新建是两段式：先建行，再写触发条件、授权和预算。
 //   • 「什么时候动」的规则在 customTriggerForm.ts，界面在 CustomTriggerSection.tsx。
 //   • 运行记录不在这里渲染（r7 §三 判据 6）：归团队页记录列。
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type {
@@ -16,6 +16,9 @@ import type {
 } from '@shared/api/types'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { resolveApiBaseUrl, useEnabledModels } from '@shared/hooks/useLlmModels'
+import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
+import { toastFailure } from '@shared/lib/toastFailure'
+import { toastSuccess, useToastStore } from '@shared/state/toast'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { ReportIcon } from '../primitives'
@@ -29,12 +32,17 @@ import {
   useToolOptions,
   useTriggerV2Enabled
 } from '../hooks'
-import { useAgentsNavigation } from '../navigation'
+import {
+  useAgentSettingsFieldIntent,
+  useAgentsNavigation,
+  type AgentCreatePrefill
+} from '../navigation'
 import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
 import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { Field } from '../drawers/Field'
 import {
+  DEFAULT_MAX_RUNS_PER_DAY,
   errText,
   type ConnectorGrantMap,
   type ConnectorToolGrantMap,
@@ -64,10 +72,11 @@ import { CREATE_DRAFT_KEY, clearSettingsDraft, useSettingsForm } from './setting
 import { useAgentEnabled } from './useAgentEnabled'
 import { useFieldError } from './useFieldError'
 
-// budget 两门默认 + 上限（与 src/agents/trigger.py DEFAULT_*/CEILING 对齐；浅校验用）。
-const DEFAULT_MAX_RUNS_PER_DAY = 24
+// budget 默认 + 上限（与 src/agents/trigger.py DEFAULT_*/CEILING 对齐；浅校验用）。
 const DEFAULT_MAX_RUN_SECONDS = 1800
 const MAX_RUN_SECONDS_CEILING = 1800
+/** 后端按秒存，界面按分钟填。旧数据不是整分钟时保留一位小数。 */
+const toMinutes = (seconds: number): number => Math.round((seconds / 60) * 10) / 10
 
 // per-agent skill 挂载默认集（与 src/api/routers/agent_runs.py 同源）。
 const DEFAULT_MOUNTED_SKILLS = ['email', 'search', 'report']
@@ -120,6 +129,16 @@ function readForm(cfg: ReportAgentConfig | null): CustomForm {
   }
 }
 
+/** 带着内容来新建：用户主动要它跟进，所以 Agent 和这条触发条件都直接开着。 */
+function prefilledForm(prefill: AgentCreatePrefill): CustomForm {
+  return {
+    ...readForm(null),
+    enabled: true,
+    title: prefill.title,
+    trigger: readTriggerForm({ v: 2, triggers: [{ ...prefill.trigger, enabled: true }] })
+  }
+}
+
 const FORM_RULES = {
   trigger: { same: sameTriggers, follow: followTriggerForm },
   createdId: { same: () => true }
@@ -151,10 +170,13 @@ function slugifyTitle(title: string): string {
 
 export function CustomAgentSettings({
   cfg,
+  prefill = null,
   onCreated
 }: {
   /** null = 新建空态。 */
   cfg: ReportAgentConfig | null
+  /** 新建时预填的内容（只在 cfg 为 null 时用）。 */
+  prefill?: AgentCreatePrefill | null
   /** 新建保存成功后回调（team-shell 拿它切到新成员）。 */
   onCreated?: (agentId: string) => void
 }): React.ReactElement {
@@ -172,7 +194,15 @@ export function CustomAgentSettings({
   // 🔴 必须同时看 flag：flag off 时 /api/connector 全 409，且与设置页共用 qk.connectors() 缓存。
   const connectorSummaries = useConnectorOptions(opennessFlags.connectorToolsEnabled === true)
 
-  const form = useSettingsForm(cfg?.id ?? CREATE_DRAFT_KEY, readForm(cfg), FORM_RULES)
+  const createPrefill = cfg ? null : prefill
+  // 预填的新建单独存草稿：和空白新建互不覆盖，同一条线程再进来接着写。
+  const draftKey =
+    cfg?.id ?? (createPrefill ? `${CREATE_DRAFT_KEY}${createPrefill.key}` : CREATE_DRAFT_KEY)
+  const form = useSettingsForm(
+    draftKey,
+    createPrefill ? prefilledForm(createPrefill) : readForm(cfg),
+    FORM_RULES
+  )
   const { values, dirty } = form
   const agentEnabled = useAgentEnabled(
     cfg ?? { id: CREATE_DRAFT_KEY, title: '', enabled: false },
@@ -182,6 +212,14 @@ export function CustomAgentSettings({
     TriggerField | 'title' | 'computerUse' | 'maxRunsPerDay' | 'maxRunSeconds'
   >()
   const maxRunsField = fieldError.props('maxRunsPerDay')
+  // 「立即运行」因为到了每日上限没执行时，提示里的「调整上限」会带人到这一项。
+  const fieldIntent = useAgentSettingsFieldIntent((state) => state.intent)
+  const showFieldError = fieldError.show
+  useEffect(() => {
+    if (!cfg || fieldIntent?.agentId !== cfg.id) return
+    useAgentSettingsFieldIntent.getState().set(null)
+    showFieldError(fieldIntent.field, t('agents.custom.runs.raiseLimitHint'))
+  }, [cfg, fieldIntent, showFieldError, t])
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -227,7 +265,7 @@ export function CustomAgentSettings({
     } else if (values.maxRunSeconds < 1 || values.maxRunSeconds > MAX_RUN_SECONDS_CEILING) {
       fieldError.show(
         'maxRunSeconds',
-        t('agents.custom.errMaxRunSeconds', { max: MAX_RUN_SECONDS_CEILING })
+        t('agents.custom.errMaxRunMinutes', { max: MAX_RUN_SECONDS_CEILING / 60 })
       )
     } else {
       fieldError.clear()
@@ -307,8 +345,12 @@ export function CustomAgentSettings({
           })
         )
         .then(() => {
-          clearSettingsDraft(CREATE_DRAFT_KEY)
+          clearSettingsDraft(draftKey)
           onCreated?.(id)
+          // 用户在表单里关掉了 Agent 或条件时，它不会跟进，就不这么说。
+          const following =
+            values.enabled && triggerEntries(values.trigger).some((entry) => entry.enabled)
+          if (createPrefill && following) announceFollowup(id, title)
         })
         .catch(requestFailed)
       return
@@ -343,6 +385,24 @@ export function CustomAgentSettings({
         savedOk()
       })
       .catch(requestFailed)
+  }
+
+  /** 跟进已经开始；8 秒内可以一键停用（⌘Z 同样生效）。 */
+  const announceFollowup = (id: string, name: string): void => {
+    const stop = (): void => {
+      save(id, { enabled: false }).then(
+        () => toastSuccess(t('agents.custom.followup.stopped', { name })),
+        (error: unknown) =>
+          toastFailure({ title: t('agents.custom.followup.stopFailed', { name }), error, t })
+      )
+    }
+    useToastStore.getState().push({
+      variant: 'success',
+      title: t('agents.custom.followup.started', { name }),
+      detail: t('agents.custom.followup.startedDetail'),
+      ttlMs: UNDO_WINDOW_MS,
+      action: { kind: 'undo', label: t('agents.custom.followup.stop'), onClick: stop }
+    })
   }
 
   const onDelete = (): void => {
@@ -529,7 +589,8 @@ export function CustomAgentSettings({
             onChange={(trigger) => edit({ trigger })}
             multi={multiTrigger}
             calendarEvents={calendarTriggerEnabled}
-            changed={dirty.trigger}
+            // 新建时什么都还没存，说明一律按「保存后」写。
+            changed={dirty.trigger || !cfg}
             agentOn={agentOn}
             fieldError={fieldError}
           />
@@ -567,6 +628,7 @@ export function CustomAgentSettings({
               grantComputerUse={values.computerUse}
               onGrantComputerUseChange={(computerUse) => edit({ computerUse })}
               computerUseScope={fieldError.props('computerUse')}
+              summary={!cfg}
             />
             {/* 自动化策略（仅编辑既有 —— 建规归属校验要求 agent 行已存在）。 */}
             {cfg && (
@@ -604,14 +666,18 @@ export function CustomAgentSettings({
               </SettingRow>
               <SettingRow
                 {...fieldError.props('maxRunSeconds')}
-                label={t('agents.custom.budget.maxRunSeconds', { max: MAX_RUN_SECONDS_CEILING })}
+                label={t('agents.custom.budget.maxRunMinutes', {
+                  max: MAX_RUN_SECONDS_CEILING / 60
+                })}
               >
                 <NumberInput
-                  label={t('agents.custom.budget.maxRunSeconds', { max: MAX_RUN_SECONDS_CEILING })}
+                  label={t('agents.custom.budget.maxRunMinutes', {
+                    max: MAX_RUN_SECONDS_CEILING / 60
+                  })}
                   min={1}
-                  max={MAX_RUN_SECONDS_CEILING}
-                  value={values.maxRunSeconds}
-                  onChange={(maxRunSeconds) => edit({ maxRunSeconds })}
+                  max={MAX_RUN_SECONDS_CEILING / 60}
+                  value={toMinutes(values.maxRunSeconds)}
+                  onChange={(minutes) => edit({ maxRunSeconds: Math.round(minutes * 60) })}
                 />
               </SettingRow>
             </div>
@@ -655,9 +721,11 @@ export function CustomAgentSettings({
 
 /** 新建自定义 Agent（team-shell 挂在「+ 新成员」入口；保存成功后才有其他档）。 */
 export function CustomAgentCreateView({
+  prefill = null,
   onCreated
 }: {
+  prefill?: AgentCreatePrefill | null
   onCreated?: (agentId: string) => void
 }): React.ReactElement {
-  return <CustomAgentSettings cfg={null} onCreated={onCreated} />
+  return <CustomAgentSettings cfg={null} prefill={prefill} onCreated={onCreated} />
 }

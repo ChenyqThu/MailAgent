@@ -125,7 +125,10 @@ import { TeamWorkspace } from '../../src/shared/components/agents/team/TeamWorks
 import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
 import { useCommandContext } from '@shared/state/command-context'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
-import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
+import {
+  clearSettingsDraft,
+  CREATE_DRAFT_KEY
+} from '../../src/shared/components/agents/settings/settingsDraft'
 import { ComposerAutoFocusContext } from '../../src/shared/components/agents/composerAutoFocus'
 import { AGENT_HIDE_SCOPE } from '../../src/shared/components/agents/hideScope'
 
@@ -457,6 +460,21 @@ describe('⌘K 命令', () => {
     act(() => useAgentsNavigation.getState().openCreate())
     expect(container.querySelector('[data-team-create]')).toBeTruthy()
     expect(useAgentsNavigation.getState().createRequested).toBe(false)
+  })
+
+  test('带预填的新建请求：表单里是预填的名称，请求清掉后仍保留', async () => {
+    const container = await renderWorkspace()
+    act(() =>
+      useAgentsNavigation.getState().openCreate({
+        key: 'thread:T-9',
+        title: '跟进 Agent: 合同',
+        trigger: { kind: 'email_filter', enabled: true, thread_ids: ['T-9'] }
+      })
+    )
+    expect(container.querySelector('[data-team-create]')).toBeTruthy()
+    expect(useAgentsNavigation.getState().createPrefill).toBeNull()
+    expect(await screen.findByDisplayValue('跟进 Agent: 合同')).toBeTruthy()
+    clearSettingsDraft(`${CREATE_DRAFT_KEY}thread:T-9`)
   })
 })
 

@@ -16,6 +16,9 @@ export const CUSTOM_AGENT_INPUT_STYLE: React.CSSProperties = {
   padding: '9px 11px'
 }
 
+/** 每日运行上限没单独存过时的值（与 src/agents/trigger.py 的默认一致）。 */
+export const DEFAULT_MAX_RUNS_PER_DAY = 24
+
 export type WebGrant = 'off' | 'gated' | 'open'
 export const WEB_GRANTS: WebGrant[] = ['off', 'gated', 'open']
 

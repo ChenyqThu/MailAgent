@@ -183,6 +183,22 @@ describe('TeamPreprocessDetail — labels_json 详细过程', () => {
     expect(container.querySelector('[data-preprocess-labels]')).toBeNull()
     expect(container.textContent).not.toContain('undefined')
   })
+
+  test('内置类别跟随界面语言，自定义类别原样显示', async () => {
+    mockAiFields.mockResolvedValue(aiFields(null))
+    await i18n.changeLanguage('en-US')
+    try {
+      const { rerender } = render(<TeamPreprocessDetail email={EMAIL} />, {
+        wrapper: makeQcWrapper()
+      })
+      expect(screen.getByText('👥 Team')).toBeTruthy()
+      expect(screen.queryByText('👥 团队协作')).toBeNull()
+      rerender(<TeamPreprocessDetail email={{ ...EMAIL, ai_category: '🎯 我的分类' }} />)
+      expect(screen.getByText('🎯 我的分类')).toBeTruthy()
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
+  })
 })
 
 describe('失败原文收进「技术详情」，正文写人话', () => {

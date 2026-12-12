@@ -13,9 +13,10 @@ import { navigateToReport } from '@shared/navigation/registry'
 import { useDetachedMode } from '@shared/state/detached-mode'
 import { toastInfo, useToastStore } from '@shared/state/toast'
 
+import { DEFAULT_MAX_RUNS_PER_DAY } from './custom-agent/shared'
 import { REPORT_HIDE_SCOPE } from './hideScope'
 import { useRunNow } from './hooks'
-import { navigateToTeamRecordKey } from './navigation'
+import { navigateToAgentSettingsField, navigateToTeamRecordKey } from './navigation'
 import { fetchLatestReport, isReportGenerating, isRunPending, useAgentRunning } from './reportRuns'
 import { hasUnsaved } from './settings/settingsDraft'
 
@@ -56,7 +57,21 @@ export function useRunAgent(): { start: (agent: RunTarget, opts?: StartOptions) 
     if (agent.type === 'custom') {
       const { jobId, skipped } = await run(id, { type: 'custom' })
       if (skipped) {
-        toastInfo(t('agents.custom.runs.skippedHint'))
+        const limit =
+          qc
+            .getQueryData<ReportAgentConfig[]>(qk.report.config())
+            ?.find((row) => row.id === id)?.budget?.max_runs_per_day ?? DEFAULT_MAX_RUNS_PER_DAY
+        push({
+          variant: 'info',
+          title: t('agents.custom.runs.skippedToday', { n: limit }),
+          ttlMs: VIEW_TOAST_MS,
+          action: useDetachedMode.getState().isDetached
+            ? undefined
+            : {
+                label: t('agents.custom.runs.raiseLimit'),
+                onClick: () => navigateToAgentSettingsField(navigate, id, 'maxRunsPerDay')
+              }
+        })
         return
       }
       push({

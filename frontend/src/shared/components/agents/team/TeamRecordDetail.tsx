@@ -31,6 +31,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
+import { categoryLabel } from '@shared/lib/ai_labels'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { navigateToReport } from '@shared/navigation/registry'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
@@ -287,6 +288,14 @@ export function TeamRunTranscript({
             headerSlot={triggerBubble}
             pendingSlot={
               <>
+                {view.state === 'failed' && run.error && (
+                  <div
+                    className="mx-auto mb-4 w-full max-w-[var(--thread-max-width)] text-aux text-fail"
+                    title={run.error}
+                  >
+                    {t('team.record.failedPartway', { error: runErrorText(run.error, t) })}
+                  </div>
+                )}
                 <InRecordApprovalPanel
                   sessionId={view.sessionId}
                   runState={view.state}
@@ -720,9 +729,11 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
   // 列表行的 llm_status 先用（详情还在飞时也能定调），到货后以详情为准。
   const status = ai?.llm_status ?? email.llm_status ?? null
   const failed = status === 'failed'
-  const chips = [email.ai_priority, email.ai_action, email.ai_category].filter(
-    (v): v is string => v != null && v !== ''
-  )
+  const chips = [
+    email.ai_priority,
+    email.ai_action,
+    email.ai_category ? categoryLabel(email.ai_category, t) : null
+  ].filter((v): v is string => v != null && v !== '')
   const latency = ai?.latency_ms != null ? `${(ai.latency_ms / 1000).toFixed(1)}s` : null
   // 08-31 dogfood：`aiFields` 早就把整个 labels_json 送到前端了（handlers/email.ts:684），
   // 这里原来只渲染三个 chip —— owner「只看到处理概要，看不到详细过程」。

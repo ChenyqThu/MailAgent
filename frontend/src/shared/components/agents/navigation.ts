@@ -16,6 +16,25 @@
 import type { useNavigate } from '@tanstack/react-router'
 import { create } from 'zustand'
 
+import type { CustomAgentTriggerV2Entry } from '@shared/api/types'
+
+/** 从别处带着内容来新建（如从邮件线程建跟进 Agent）。key 区分草稿：同一条线程再来一次，
+ *  接着上次没保存的写。 */
+export interface AgentCreatePrefill {
+  key: string
+  title: string
+  trigger: CustomAgentTriggerV2Entry
+}
+
+/** 从邮件线程建跟进 Agent：只命中这一条线程的触发条件，默认开着（用户主动添加的条件）。 */
+export function threadFollowupPrefill(threadKey: string, title: string): AgentCreatePrefill {
+  return {
+    key: `thread:${threadKey}`,
+    title,
+    trigger: { kind: 'email_filter', enabled: true, thread_ids: [threadKey] }
+  }
+}
+
 /** 记录 key 的特殊值：等待批准时间最长的那次运行。调用方只知道有几条，不知道是哪一条。 */
 export const EARLIEST_PENDING_RECORD = 'pending'
 
@@ -29,10 +48,12 @@ interface AgentsNavigationState {
   targetRecordKey: string | null
   /** 打开「新建 Agent」。 */
   createRequested: boolean
+  /** 新建时预填的内容；null = 空白新建。 */
+  createPrefill: AgentCreatePrefill | null
   openConfig(agentId: string): void
   openRecord(agentId: string, sessionId: number): void
   openRecordKey(agentId: string, recordKey: string): void
-  openCreate(): void
+  openCreate(prefill?: AgentCreatePrefill): void
   clear(): void
 }
 
@@ -40,7 +61,8 @@ const NO_TARGET = {
   targetAgentId: null,
   targetRecordSessionId: null,
   targetRecordKey: null,
-  createRequested: false
+  createRequested: false,
+  createPrefill: null
 }
 
 export const useAgentsNavigation = create<AgentsNavigationState>((set) => ({
@@ -52,9 +74,36 @@ export const useAgentsNavigation = create<AgentsNavigationState>((set) => ({
     set({ ...NO_TARGET, targetAgentId, targetRecordSessionId }),
   openRecordKey: (targetAgentId, targetRecordKey) =>
     set({ ...NO_TARGET, targetAgentId, targetRecordKey }),
-  openCreate: () => set({ ...NO_TARGET, createRequested: true }),
+  openCreate: (prefill) =>
+    set({ ...NO_TARGET, createRequested: true, createPrefill: prefill ?? null }),
   clear: () => set(NO_TARGET)
 }))
+
+/** 打开设置后要定位的字段。单独一份：团队页在设置页挂上之前就会 clear() 上面那份，
+ *  这一份由设置页自己读到后清掉。 */
+interface AgentSettingsFieldIntent {
+  agentId: string
+  field: 'maxRunsPerDay'
+}
+
+export const useAgentSettingsFieldIntent = create<{
+  intent: AgentSettingsFieldIntent | null
+  set(intent: AgentSettingsFieldIntent | null): void
+}>((set) => ({
+  intent: null,
+  set: (intent) => set({ intent })
+}))
+
+/** 打开某个 Agent 的设置，并定位到其中一项。 */
+export function navigateToAgentSettingsField(
+  navigate: ReturnType<typeof useNavigate>,
+  agentId: string,
+  field: AgentSettingsFieldIntent['field']
+): void {
+  useAgentSettingsFieldIntent.getState().set({ agentId, field })
+  useAgentsNavigation.getState().openConfig(agentId)
+  void navigate({ to: '/agents' })
+}
 
 /** 记录直达的三段动作（点名成员 + 点名记录 + 进 `/agents`）的单源；体例同
  *  `groups/navigation.ts::navigateToGroupSession`：只引 router 的类型，实例由调用方传入。 */

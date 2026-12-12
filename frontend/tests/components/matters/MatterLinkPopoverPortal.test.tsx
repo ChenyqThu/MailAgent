@@ -216,6 +216,8 @@ describe('MatterLinkPopover — 捕获浮层的三个新行（G-25）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '为此线程建立跟进 Agent' }))
     expect(onCreateFollowupAgent).toHaveBeenCalledTimes(1)
+    // 新建在团队页里做，不再开旧抽屉。
+    expect(navigate).toHaveBeenCalledWith({ to: '/agents' })
   })
 
   test('不传两个新入口（⌘K 消费方）→ 形态与既有版本一致', async () => {

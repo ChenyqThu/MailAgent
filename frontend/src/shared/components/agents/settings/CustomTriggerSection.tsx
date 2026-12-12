@@ -90,7 +90,10 @@ function triggerSummary(t: Translate, locale: string, entry: CustomAgentTriggerV
     entry.sender_pattern,
     entry.subject_pattern,
     entry.folders?.join(', '),
-    entry.thread_ids?.join(', ')
+    // 线程 id 是一长串内部编号，读不出是哪封，只说有几条。
+    entry.thread_ids?.length
+      ? t('agents.custom.trigger.threadCount', { count: entry.thread_ids.length })
+      : null
   ]
     .filter(Boolean)
     .join(' · ')
@@ -245,7 +248,7 @@ export function CustomTriggerSection({
       {mode === 'manual' && (
         <>
           <div data-testid="when-manual-hint" className={cn(HINT_CLASS, 'mt-2')}>
-            {t('agentSettings.when.manualHint')}
+            {t('agentSettings.when.manualHint', { tab: t('team.tabs.chat') })}
           </div>
           {turnedOff > 0 && (
             <div

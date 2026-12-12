@@ -17,7 +17,11 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 
 import i18n from '@shared/i18n'
 import { useToastStore } from '@shared/state/toast'
-import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
+import { qk } from '@shared/lib/queryKeys'
+import {
+  useAgentSettingsFieldIntent,
+  useAgentsNavigation
+} from '../../src/shared/components/agents/navigation'
 import { useRunNowWithFeedback } from '../../src/shared/components/agents/useRunNowWithFeedback'
 
 await i18n.changeLanguage('zh-CN')
@@ -61,10 +65,29 @@ describe('自定义 Agent', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/agents' })
   })
 
-  test('今天次数用完 → 说明没有执行，不说「已开始」', async () => {
+  test('今天次数用完 → 说上限是几次，「调整上限」打开设置并定位到这一项', async () => {
+    api.report.runNow.mockResolvedValue({ skipped: true })
+    const client = new QueryClient()
+    client.setQueryData(qk.report.config(), [
+      { ...CUSTOM, enabled: true, budget: { v: 1, max_runs_per_day: 5 } }
+    ])
+    start(CUSTOM, client)
+    const item = await toast()
+    expect(item.title).toBe('今天已经运行 5 次，到了每日上限，这次没有执行。')
+    expect(item.action?.label).toBe('调整上限')
+    item.action!.onClick()
+    expect(useAgentsNavigation.getState().targetAgentId).toBe('helper')
+    expect(useAgentSettingsFieldIntent.getState().intent).toEqual({
+      agentId: 'helper',
+      field: 'maxRunsPerDay'
+    })
+    expect(navigate).toHaveBeenCalledWith({ to: '/agents' })
+  })
+
+  test('没存过上限时按默认的 24 次说', async () => {
     api.report.runNow.mockResolvedValue({ skipped: true })
     start(CUSTOM)
-    expect((await toast()).title).toBe(i18n.t('agents.custom.runs.skippedHint'))
+    expect((await toast()).title).toBe('今天已经运行 24 次，到了每日上限，这次没有执行。')
   })
 
   test('没能开始 → 失败提示说出是哪个 Agent', async () => {

@@ -27,7 +27,11 @@ import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED, memberRefKey } from '../shared'
 import { ComposerAutoFocusContext } from '../composerAutoFocus'
 import { useCustomAgentsEnabled, useNarrow, useReportConfig } from '../hooks'
-import { EARLIEST_PENDING_RECORD, useAgentsNavigation } from '../navigation'
+import {
+  EARLIEST_PENDING_RECORD,
+  useAgentsNavigation,
+  type AgentCreatePrefill
+} from '../navigation'
 // 接缝收口（lane agent-config 已落盘）：设置档挂正式的配置页骨架（八区注册），
 // 新建走它 re-export 的 CustomAgentCreateView（design §8.4：新建只有设置档）。
 import { AgentSettingsView, CustomAgentCreateView } from '../settings/AgentSettingsView'
@@ -292,15 +296,19 @@ export function TeamWorkspace(): React.ReactElement {
   // 新建入口的门控与流转。表单本体 = agent-config lane 的 CustomAgentCreateView；
   // 创建成功 → 选中新成员落设置档。
   const customAgentsEnabled = useCustomAgentsEnabled()
-  const startCreate = (): void => {
+  // 从别处带着内容来新建时的预填；从清单里点「新成员」是空白新建。
+  const [createPrefill, setCreatePrefill] = useState<AgentCreatePrefill | null>(null)
+  const startCreate = (prefill: AgentCreatePrefill | null = null): void => {
     setCreating(true)
+    setCreatePrefill(prefill)
     if (narrow) setMobileDetail(true)
   }
   const createRequested = useAgentsNavigation((state) => state.createRequested)
+  const requestedPrefill = useAgentsNavigation((state) => state.createPrefill)
   const [handledCreate, setHandledCreate] = useState(false)
   if (createRequested !== handledCreate) {
     setHandledCreate(createRequested)
-    if (createRequested) startCreate()
+    if (createRequested) startCreate(requestedPrefill)
   }
   useEffect(() => {
     if (createRequested) clearAgentsNavigation()
@@ -368,7 +376,7 @@ export function TeamWorkspace(): React.ReactElement {
       fluid={narrow}
       showCreate={customAgentsEnabled}
       createSelected={creating}
-      onCreate={startCreate}
+      onCreate={() => startCreate()}
       onImported={showAgentSettings}
     />
   )
@@ -376,7 +384,11 @@ export function TeamWorkspace(): React.ReactElement {
   const detail = creating ? (
     // 同设置档：滚动归骨架自己那层，这里只做 flex 列（新建没有外层页头，骨架标题照常在）。
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-create>
-      <CustomAgentCreateView onCreated={showAgentSettings} />
+      <CustomAgentCreateView
+        key={createPrefill?.key ?? ''}
+        prefill={createPrefill}
+        onCreated={showAgentSettings}
+      />
     </div>
   ) : (
     <ComposerAutoFocusContext.Provider value={!byKeyboard}>

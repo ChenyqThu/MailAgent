@@ -79,8 +79,8 @@ import { useMattersApi, useMattersEnabled } from '../matters/hooks'
 import { useContactsApi, useContactsEnabled } from '../contacts/hooks'
 import { MatterBelongsCard } from '../matters/MatterBelongsCard'
 import { MatterLinkPopover } from '../matters/MatterLinkPopover'
-import { CustomAgentDrawer } from '../agents/CustomAgentDrawer'
 import { useTriggerV2Enabled } from '../agents/hooks'
+import { threadFollowupPrefill, useAgentsNavigation } from '../agents/navigation'
 import { ComposePanel, ComposePanelInner } from './compose/ComposePanel'
 import { EMAIL_DRAFT_HIDE_SCOPE } from './compose/draftActions'
 import { isOverlayMode } from './compose/composeTabDraft'
@@ -128,17 +128,15 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   const triggerV2Enabled = useTriggerV2Enabled()
   const isDetachedWindow = useDetachedMode((s) => s.isDetached)
   const [matterMenuOpen, setMatterMenuOpen] = useState(false)
-  const [followupOpen, setFollowupOpen] = useState(false)
   const matterAnchorRef = useRef<HTMLDivElement | null>(null)
   const togglePin = useTogglePin()
   const isPinned = usePinned((s) => (internalId !== null ? s.isPinned(internalId) : false))
 
-  // 切邮件时收起捕获浮层与跟进 Agent 抽屉（锚定/预填的都是上一封）。
+  // 切邮件时收起捕获浮层（锚定的是上一封）。
   const [lastInternalId, setLastInternalId] = useState<number | null>(internalId)
   if (lastInternalId !== internalId) {
     setLastInternalId(internalId)
     setMatterMenuOpen(false)
-    setFollowupOpen(false)
   }
 
   // 切邮件时用 keepPreviousData 让上一封 detail/ai 继续显示直到新数据到达，避免闪 Loading 态。
@@ -296,8 +294,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     commandEmail !== null &&
     !isDraftsMailbox(commandEmail.mailbox) &&
     notComposing &&
-    !matterMenuOpen &&
-    !followupOpen
+    !matterMenuOpen
   const { handleOpenCompose } = tabSync
   const composeByKey = useCallback(
     (evt: KeyboardEvent, mode: ComposeMode): boolean => {
@@ -358,8 +355,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       notComposing &&
       commandEmail !== null &&
       !isDraftsMailbox(commandEmail.mailbox) &&
-      !matterMenuOpen &&
-      !followupOpen
+      !matterMenuOpen
   })
   // 中文邮件不需要翻译；已经有译文的仍能切换。
   const canTranslate = !langIsZh || translation.hasSegments
@@ -558,6 +554,8 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   }
 
   const allAttachments = email.attachments ?? []
+  /** 跟进 Agent 只盯这一条线程：有线程 id 用线程 id，没有就用这封的 Message-ID。 */
+  const followupThreadKey = email.thread_id || email.message_id?.replace(/^<|>$/g, '') || ''
 
   return (
     <main
@@ -612,11 +610,20 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
                       }}
                       onAiResearch={handleAiResearchMatter}
                       onCreateFollowupAgent={
-                        triggerV2Enabled &&
-                        (email.thread_id || email.message_id?.replace(/^<|>$/g, ''))
+                        // 独立窗口里没有团队页可去。
+                        triggerV2Enabled && followupThreadKey && !isDetachedWindow
                           ? () => {
                               setMatterMenuOpen(false)
-                              setFollowupOpen(true)
+                              useAgentsNavigation.getState().openCreate(
+                                threadFollowupPrefill(
+                                  followupThreadKey,
+                                  t('agents.custom.followup.title', {
+                                    subject:
+                                      (email.subject || '').trim().slice(0, 48) ||
+                                      t('emailRow.noSubject')
+                                  })
+                                )
+                              )
                             }
                           : undefined
                       }
@@ -646,20 +653,6 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
           onMarkDone={actions.handleMarkDone}
           onPrev={actions.onPrev}
           onNext={actions.onNext}
-        />
-        <CustomAgentDrawer
-          cfg={null}
-          open={followupOpen}
-          create
-          initial={{
-            title: `${t('toolbar.followupAgent')}: ${(email.subject || '').slice(0, 48)}`,
-            trigger: {
-              enabled: false,
-              kind: 'email_filter',
-              thread_ids: [email.thread_id || email.message_id?.replace(/^<|>$/g, '') || '']
-            }
-          }}
-          onClose={() => setFollowupOpen(false)}
         />
 
         <div
