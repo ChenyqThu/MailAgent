@@ -87,7 +87,7 @@ describe('MatterList row', () => {
   test('search placeholder and empty state follow the current scope', () => {
     renderList(matter(), { scope: 'archived', matters: [] })
 
-    expect(screen.getByPlaceholderText('在已归档中搜索…')).toBeTruthy()
+    expect(screen.getByPlaceholderText('在「已归档」里搜索…')).toBeTruthy()
     expect(screen.getByText('归档区为空')).toBeTruthy()
   })
 

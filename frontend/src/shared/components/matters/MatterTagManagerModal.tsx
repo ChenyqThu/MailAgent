@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Save, Trash2 } from 'lucide-react'
 
@@ -17,9 +17,18 @@ import {
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
-import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import {
+  patchCache,
+  useOptimisticMutation,
+  type CachePatch
+} from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
-import { commitDeferredFor, deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import {
+  commitDeferredFor,
+  deferCommit,
+  offerUndo,
+  useDeferredHidden
+} from '@shared/lib/deferredCommit'
 import { errorKindOf } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastSuccess } from '@shared/state/toast'
@@ -28,7 +37,13 @@ import { useMattersApi } from './hooks'
 import { MatterTagMarker } from './MatterTagMarker'
 import { MATTER_TAG_HIDE_SCOPE, MATTER_TAGS_QUERY_KEY, normalizeMatterTagInput } from './matterTags'
 import { useMatterWorkspace } from './matterWorkspaceStore'
-import { toastMatterFailure } from './matterWriteErrorText'
+import { matterWriteErrorText, toastMatterFailure } from './matterWriteErrorText'
+
+interface RenameWrite {
+  name: string
+  nextName: string
+  merging: boolean
+}
 
 interface MatterTagManagerModalProps {
   open: boolean
@@ -97,24 +112,62 @@ export function MatterTagManagerModal({
     errorTitle: t('matters.tags.styleFailed')
   })
 
-  const renameMutation = useMutation({
-    mutationFn: async ({ name, nextName }: { name: string; nextName: string }) => {
+  // 正在提交改名的标签（按新名字记），只锁这几行。
+  const [renaming, setRenaming] = useState<ReadonlySet<string>>(() => new Set())
+  const markRenaming = (name: string, on: boolean): void =>
+    setRenaming((current) => {
+      const next = new Set(current)
+      if (on) next.add(name)
+      else next.delete(name)
+      return next
+    })
+  const renameInCache = (from: string, to: string): CachePatch =>
+    patchCache<{ items: MatterTagDefinition[] }>(
+      MATTER_TAGS_QUERY_KEY,
+      (current) => ({
+        ...current,
+        // 改成已有的名字等于合并，只留一行。
+        items: current.items.some((tag) => tag.name === to)
+          ? current.items.filter((tag) => tag.name !== from)
+          : current.items.map((tag) => (tag.name === from ? { ...tag, name: to } : tag))
+      }),
+      { exact: true }
+    )
+  const renameMutation = useOptimisticMutation({
+    mutationFn: async ({ name, nextName }: RenameWrite) => {
       // 新名字可能刚被删掉、还在撤销窗口里：先把那次删除提交掉，不然到期时会连改名后的
       // 标签一起删。
       await commitDeferredFor(MATTER_TAG_HIDE_SCOPE, nextName)
       return api.renameTag(name, nextName, { reason: 'user_renamed_matter_tag' })
     },
-    onSuccess: async (_result, { name, nextName }) => {
-      setRenameDrafts((current) => {
-        const next = { ...current }
-        delete next[name]
-        return next
-      })
-      await invalidateMatterTags()
-      replaceTagInView(name, nextName)
-      toastSuccess(t('matters.tags.renameSaved'))
+    optimistic: ({ name, nextName }) => [renameInCache(name, nextName)],
+    errorTitle: ({ name, nextName }) => t('matters.tags.renameFailed', { name, nextName }),
+    errorDetail: (error) => matterWriteErrorText(error, t),
+    onError: (_error, { name, nextName, merging }) => {
+      markRenaming(nextName, false)
+      if (!merging) replaceTagInView(nextName, name)
     },
-    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+    onSuccess: (_result, { name, nextName, merging }, { undo }) => {
+      markRenaming(nextName, false)
+      // 事项上的标签名也换了，列表和详情一起重拉。
+      void invalidateMatterTags()
+      const title = t('matters.tags.renamed', { name, nextName })
+      // 合并之后分不清哪些事项原来叫哪个名字，反向改名会把原本就叫新名字的事项一起改走。
+      if (merging) {
+        replaceTagInView(name, nextName)
+        toastSuccess(title)
+        return
+      }
+      offerUndo({
+        title,
+        undo: () =>
+          undo(() => api.renameTag(nextName, name, { reason: 'user_undid_matter_tag_rename' })),
+        onUndone: () => {
+          replaceTagInView(nextName, name)
+          void invalidateMatterTags()
+        }
+      })
+    }
   })
 
   // 服务端没有反向接口（撤销要按事项逐个补回标签），所以用延迟提交：窗口结束才真正删除。
@@ -139,7 +192,16 @@ export function MatterTagManagerModal({
   const saveRename = (tag: MatterTagDefinition): void => {
     const nextName = normalizeMatterTagInput(renameDrafts[tag.name] ?? tag.name)
     if (!nextName || nextName === tag.name) return
-    renameMutation.mutate({ name: tag.name, nextName })
+    setRenameDrafts((current) => {
+      const next = { ...current }
+      delete next[tag.name]
+      return next
+    })
+    // 改成已有的名字等于合并。
+    const merging = tags.some((other) => other.name === nextName)
+    markRenaming(nextName, true)
+    if (!merging) replaceTagInView(tag.name, nextName)
+    renameMutation.mutate({ name: tag.name, nextName, merging })
   }
 
   const setTagStyle = (
@@ -188,7 +250,7 @@ export function MatterTagManagerModal({
                       <TagStylePopover tag={tag} onChange={(patch) => setTagStyle(tag, patch)} />
                       <Input
                         value={draft}
-                        disabled={renameMutation.isPending}
+                        disabled={renaming.has(tag.name)}
                         onChange={(event) =>
                           setRenameDrafts((current) => ({
                             ...current,
@@ -208,7 +270,7 @@ export function MatterTagManagerModal({
                       </span>
                       <button
                         type="button"
-                        disabled={!renameDirty || renameMutation.isPending}
+                        disabled={!renameDirty || renaming.has(tag.name)}
                         onClick={() => saveRename(tag)}
                         aria-label={t('matters.tags.saveRename', { name: tag.name })}
                         className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"

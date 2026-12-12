@@ -33,6 +33,7 @@ import type { MatterStakeholderSummary } from '@shared/api/types/matter'
 import { RecipientAvatar } from '@shared/components/email/compose/recipient-avatar'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { useCursorMenu, type CursorMenu } from '@shared/components/library/cursorMenu'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
@@ -165,13 +166,15 @@ interface MatterListProps {
   onSearchChange(value: string): void
   /** 搜索框，事项页的 `/` 用它聚焦。 */
   searchInputRef?: React.RefObject<HTMLInputElement | null>
-  /** 正在查看的事项被筛选或搜索挡住时传：清单顶部说明原因，点「清除筛选」把它找回来。 */
+  /** 正在查看的事项被筛选或搜索挡住时传：清单顶部说明原因，点按钮放宽筛选把它找回来。 */
   onShowSelected?: () => void
   onSelect(matter: Matter): void
   /** 不传 = 这一处不能新建，空态不出「新建事项」。 */
   onCreate?: () => void
   /** 不传 = 这一处不能管理标签，标签面板里不出「管理标签」。 */
   onManageTags?: () => void
+  /** 行的右键菜单（也可以在行上按菜单键或 ⇧F10）。不传 = 没有行菜单。 */
+  rowMenuItems?: (matter: Matter) => readonly PopmenuItem[]
 }
 
 /** 虚拟列表的行模型 —— 组头与事项行都是「一行」，一起参与虚拟化（否则组头不进 List，
@@ -204,9 +207,12 @@ export function MatterList({
   onShowSelected,
   onSelect,
   onCreate,
-  onManageTags
+  onManageTags,
+  rowMenuItems
 }: MatterListProps): React.ReactElement {
   const { t, i18n } = useTranslation()
+  const rowMenu = useCursorMenu<Matter>()
+  const onRowMenu = rowMenuItems ? rowMenu.openAt : undefined
   const paneRef = useRef<HTMLElement>(null)
   // 筛选菜单有两个入口：「筛选」按钮和当前显示方式的摘要。记住是哪个打开的，关掉时焦点还给它。
   const filterTriggerRef = useRef<HTMLButtonElement>(null)
@@ -367,9 +373,23 @@ export function MatterList({
       now,
       locale,
       onSelect,
+      onRowMenu,
       onToggleGroup: toggleGroup
     }),
-    [attention, hideId, locale, narrow, now, onSelect, rows, selectedId, tags, toggleGroup, updates]
+    [
+      attention,
+      hideId,
+      locale,
+      narrow,
+      now,
+      onRowMenu,
+      onSelect,
+      rows,
+      selectedId,
+      tags,
+      toggleGroup,
+      updates
+    ]
   )
 
   const patch = (partial: Partial<MatterListQuery>): void => onQueryChange({ ...query, ...partial })
@@ -750,7 +770,7 @@ export function MatterList({
         <ListFootnote
           className="border-b"
           text={t('matters.list.selectedHidden')}
-          actionLabel={t('matters.empty.clearFilters')}
+          actionLabel={t('matters.list.revealSelected')}
           onAction={onShowSelected}
         />
       ) : null}
@@ -805,7 +825,11 @@ export function MatterList({
             }
             hint={
               searchActive
-                ? t('matters.empty.hintSearch')
+                ? t(
+                    query.scope === 'all'
+                      ? 'matters.empty.hintSearchAll'
+                      : 'matters.empty.hintSearch'
+                  )
                 : activeN > 0
                   ? t('matters.empty.hintFiltered')
                   : query.scope === 'trash'
@@ -861,6 +885,19 @@ export function MatterList({
           busy={partial.loadingMore}
         />
       ) : null}
+      <span {...rowMenu.anchorProps} />
+      {rowMenuItems && rowMenu.payload ? (
+        <Popmenu
+          open
+          onClose={rowMenu.close}
+          ariaLabel={rowMenu.payload.title}
+          title={rowMenu.payload.title}
+          portal
+          width={240}
+          triggerRef={rowMenu.anchorRef}
+          items={rowMenuItems(rowMenu.payload)}
+        />
+      ) : null}
     </section>
   )
 }
@@ -903,6 +940,7 @@ interface MatterVirtualRowProps {
   now: number
   locale: string
   onSelect(matter: Matter): void
+  onRowMenu?: CursorMenu<Matter>['openAt']
   onToggleGroup(key: string): void
 }
 
@@ -925,6 +963,7 @@ function MatterVirtualRow({
   now,
   locale,
   onSelect,
+  onRowMenu,
   onToggleGroup
 }: RowComponentProps<MatterVirtualRowProps>): React.ReactElement {
   const row = rows[index]
@@ -962,6 +1001,7 @@ function MatterVirtualRow({
         now={now}
         locale={locale}
         onSelect={() => onSelect(matter)}
+        onMenu={onRowMenu ? (event) => onRowMenu(event, matter) : undefined}
       />
     </div>
   )
@@ -1113,6 +1153,7 @@ interface MatterRowProps {
   now: number
   locale: string
   onSelect(): void
+  onMenu?(event: { clientX: number; clientY: number; preventDefault(): void }): void
 }
 
 /**
@@ -1148,7 +1189,8 @@ function MatterRow({
   hideId,
   now,
   locale,
-  onSelect
+  onSelect,
+  onMenu
 }: MatterRowProps): React.ReactElement {
   const { t } = useTranslation()
   const trashDays = trashDaysRemaining(matter, now)
@@ -1190,6 +1232,20 @@ function MatterRow({
     <button
       type="button"
       onClick={onSelect}
+      onContextMenu={onMenu}
+      onKeyDown={
+        onMenu
+          ? (event) => {
+              if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+              const rect = event.currentTarget.getBoundingClientRect()
+              onMenu({
+                clientX: rect.left,
+                clientY: rect.bottom,
+                preventDefault: () => event.preventDefault()
+              })
+            }
+          : undefined
+      }
       data-matter-row={matter.public_id}
       aria-current={selected ? 'true' : undefined}
       data-critical={critical || undefined}

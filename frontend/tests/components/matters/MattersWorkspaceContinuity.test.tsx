@@ -18,6 +18,7 @@ const { api, detailProps } = vi.hoisted(() => ({
     list: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
+    archive: vi.fn(),
     listTags: async () => ({ items: [] }),
     duplicateCandidates: async () => []
   }
@@ -96,7 +97,7 @@ const shownDetail = (): string | null | undefined =>
 const row = (id: string): HTMLElement | null => document.querySelector(`[data-matter-row="${id}"]`)
 const press = (key: string, target: Element = document.body): void =>
   void fireEvent.keyDown(target, { key })
-const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/中搜索…$/)
+const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/里搜索…$/)
 const hiddenNotice = (): HTMLElement | null =>
   screen.queryByText('正在查看的事项不在当前筛选结果里')
 const refetch = (): Promise<void> =>
@@ -125,6 +126,7 @@ beforeEach(() => {
   })
   api.get.mockReset()
   api.create.mockReset()
+  api.archive.mockReset()
   resetMatterWorkspace()
   resetMatterCreateDrafts()
   useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
@@ -184,6 +186,79 @@ describe('归档之后', () => {
   })
 })
 
+describe('清单行的右键菜单', () => {
+  const menuItem = (name: RegExp | string): HTMLElement =>
+    screen.getByRole('menuitem', { name })
+
+  test('右键能改状态、归档、移到废纸篓、复制编号；⇧F10 也能打开', async () => {
+    await open()
+    fireEvent.contextMenu(row('MAT-0001')!)
+    expect(screen.getByRole('menu', { name: '事项1' })).toBeTruthy()
+    for (const name of [/^改状态/, /^归档/, /^移到废纸篓/, /^复制编号/]) expect(menuItem(name)).toBeTruthy()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    fireEvent.keyDown(row('MAT-0003')!, { key: 'F10', shiftKey: true })
+    expect(screen.getByRole('menu', { name: '事项3' })).toBeTruthy()
+  })
+
+  test('归档：服务器返回之前就从清单里拿掉并换到下一条；失败放回、选中换回并说明', async () => {
+    let fail: (error: Error) => void = () => {}
+    api.archive.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+    await open()
+    fireEvent.contextMenu(row('MAT-0002')!)
+    fireEvent.click(menuItem(/^归档/))
+    await waitFor(() => expect(row('MAT-0002')).toBeNull())
+    expect(selected()).toBe('MAT-0003')
+    expect(api.archive).toHaveBeenCalledWith('MAT-0002', expect.anything())
+
+    await act(async () => fail(new Error('down')))
+    await waitFor(() => expect(row('MAT-0002')).toBeTruthy())
+    expect(selected()).toBe('MAT-0002')
+    expect(useToastStore.getState().items.map((item) => item.title)).toContain('事项更新失败')
+  })
+
+  test('归档没在看的那一行：选中不动，成功后报结果', async () => {
+    api.archive.mockImplementation(async (id: string) => {
+      server = server.map((item) => (item.public_id === id ? { ...item, archived_at: 5 } : item))
+      return { matter: { ...server.find((item) => item.public_id === id) } }
+    })
+    await open()
+    fireEvent.contextMenu(row('MAT-0001')!)
+    fireEvent.click(menuItem(/^归档/))
+    await waitFor(() => expect(row('MAT-0001')).toBeNull())
+    expect(selected()).toBe('MAT-0002')
+    await waitFor(() =>
+      expect(useToastStore.getState().items.map((item) => item.title)).toContain(
+        '已归档 · 状态不变，可在「已归档」范围里找回'
+      )
+    )
+    expect(row('MAT-0001')).toBeNull()
+  })
+})
+
+describe('⌘K 里的事项页命令', () => {
+  test('切看板、看已归档和废纸篓、管理标签、常用快捷筛选', async () => {
+    const { useCommandContext } = await import('@shared/state/command-context')
+    await open()
+    const group = useCommandContext
+      .getState()
+      .registrations.find((registration) => registration.title === '事项')!
+    expect(group.level).toBe('page')
+    expect(group.commands.map((command) => command.label)).toEqual([
+      '切到今日看板',
+      '查看已归档的事项',
+      '查看废纸篓',
+      '管理事项标签',
+      '筛选：需关注',
+      '筛选：7 天内到期 / 逾期'
+    ])
+    act(() => group.commands[1].run())
+    expect(store().query.scope).toBe('archived')
+    expect(store().tab).toBe('list')
+  })
+})
+
 describe('正在看的事项不在清单里', () => {
   test('被筛选挡住：详情留着并说明，清除筛选后回到清单', async () => {
     await open()
@@ -195,6 +270,19 @@ describe('正在看的事项不在清单里', () => {
     fireEvent.click(notice.querySelector('button')!)
     expect(hiddenNotice()).toBeNull()
     expect(row('MAT-0002')).toBeTruthy()
+    expect(selected()).toBe('MAT-0002')
+  })
+
+  test('只放宽挡住它的那一项，提示里能换回原来的筛选', async () => {
+    await open()
+    act(() => store().setQuery({ ...store().query, statusGroups: ['needyou'], priorities: ['p0'] }))
+    fireEvent.click(screen.getByRole('button', { name: '放宽筛选以显示它' }))
+    expect(store().query).toMatchObject({ statusGroups: ['needyou'], priorities: [] })
+    expect(row('MAT-0002')).toBeTruthy()
+    const toast = useToastStore.getState().items[0]
+    expect(toast.title).toBe('已调整筛选以显示「事项2」')
+    act(() => toast.action!.onClick())
+    expect(store().query.priorities).toEqual(['p0'])
     expect(selected()).toBe('MAT-0002')
   })
 

@@ -42,6 +42,7 @@ import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
@@ -587,7 +588,10 @@ export function MatterDetail({
     onStatus: () => setStatusOpen(true),
     onProgress: openProgressComposer,
     onAddItem: openAddItem,
-    onReview: reviewOldest
+    onReview: reviewOldest,
+    trashable: loadedMatter?.deleted_at === null,
+    onArchive: () => transition.mutate('archive'),
+    onTrash: () => transition.mutate('trash')
   })
 
   useRegisterPaletteCommands(
@@ -643,6 +647,40 @@ export function MatterDetail({
         icon: SlidersHorizontal,
         enabled: matterAgentEnabled,
         run: openAgentConfig
+      },
+      {
+        id: 'archive',
+        label: t('palette.commands.archiveMatter'),
+        keywords: ['archive', '归档'],
+        icon: Archive,
+        shortcut: 'mattersArchive',
+        enabled: matterIsLive,
+        run: () => transition.mutate('archive')
+      },
+      {
+        id: 'unarchive',
+        label: t('palette.commands.unarchiveMatter'),
+        keywords: ['unarchive reopen', '取消归档'],
+        icon: RotateCcw,
+        enabled: loadedMatter?.deleted_at === null && loadedMatter.archived_at !== null,
+        run: () => transition.mutate('reopen')
+      },
+      {
+        id: 'trash',
+        label: t('palette.commands.trashMatter'),
+        keywords: ['trash delete', '删除 废纸篓'],
+        icon: Trash2,
+        shortcut: 'mattersTrash',
+        enabled: loadedMatter?.deleted_at === null,
+        run: () => transition.mutate('trash')
+      },
+      {
+        id: 'restore',
+        label: t('palette.commands.restoreMatter'),
+        keywords: ['restore undelete', '恢复 废纸篓'],
+        icon: RotateCcw,
+        enabled: loadedMatter !== null && loadedMatter.deleted_at !== null,
+        run: () => transition.mutate('restore')
       },
       {
         id: 'askAi',
@@ -764,6 +802,7 @@ export function MatterDetail({
                 id: 'archive',
                 icon: <Archive size={14} />,
                 label: t('matters.actions.archive'),
+                shortcut: shortcutDisplay('mattersArchive'),
                 onSelect: () => transition.mutate('archive')
               }
             : {
@@ -778,6 +817,7 @@ export function MatterDetail({
             id: 'trash',
             icon: <Trash2 size={14} />,
             label: t('matters.actions.trash'),
+            shortcut: shortcutDisplay('mattersTrash'),
             tone: 'danger',
             onSelect: () => transition.mutate('trash')
           }

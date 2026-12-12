@@ -187,10 +187,14 @@ export function MatterLinkPopover({
   // 为了让「这个文件里还有一个裸 useMutation」不成立（闸按文件判，见 matterMutationGate）。
   const create = useMatterMutation({
     matterId: null,
-    mutationFn: ({ input }: { input: Parameters<typeof api.create>[0]; clearDraft: () => void }) =>
-      api.create(input),
+    mutationFn: ({
+      input
+    }: {
+      input: Parameters<typeof api.create>[0]
+      clearDraft: () => Promise<void>
+    }) => api.create(input),
     onSuccess: async (result, { clearDraft }) => {
-      clearDraft()
+      await clearDraft()
       setCreateOpen(false)
       await refresh(result.matter?.public_id)
       if (result.matter) {

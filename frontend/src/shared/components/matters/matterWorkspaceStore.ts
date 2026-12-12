@@ -5,11 +5,11 @@
 // 先渲染一帧看板、等 `/matters` 回来再由冷启动 effect 翻到清单，这就是「每次进事项页都抖一下」
 // 的来源；顺带搜索词与筛选也一并丢失。放进模块级 store 后，切走再回直接是上次那一屏。
 //
-// 🔴 持久化边界：只有「上次选中的事项」落 localStorage（`matterLastSelected`，冷启动 seed），
-// 其余全是**会话级**。store 是运行时权威 —— 选中变化时顺手写一次 seed，读 seed 只发生在冷启动
-// effect（且要过一遍「这条现在还可见吗」的判定，见 MattersWorkspace）。tab / 搜索 / 筛选不持久
-// 化是有意的：带着一个筛选重启应用、然后看到一个「空列表」，是 bug 不是特性（同 email-filter
-// 里五条二值轴不持久化的先例）。
+// 🔴 持久化边界：「上次选中的事项」（`matterLastSelected`，冷启动 seed）和分组、排序、方向
+// （`matterDisplayPrefs`）落 localStorage，其余全是**会话级**。store 是运行时权威 —— 选中变化
+// 时顺手写一次 seed，读 seed 只发生在冷启动 effect（且要过一遍「这条现在还可见吗」的判定，
+// 见 MattersWorkspace）。tab / 搜索 / 筛选不持久化是有意的：带着一个筛选重启应用、然后看到
+// 一个「空列表」，是 bug 不是特性（同 email-filter 里五条二值轴不持久化的先例）。
 //
 // 形态跟随仓内既有 store（`navigation.ts` 的 `useMatterNavigation`、`@shared/state/*`）：
 // 裸 `create()`、action 与 state 同居，无 middleware。
@@ -32,6 +32,7 @@ import type {
 } from './matterListQuery'
 import { matterNumericId, matterPublicIdOf } from './matterTabIdentity'
 import { writeLastSelectedMatterId } from './matterLastSelected'
+import { readMatterDisplayPrefs, writeMatterDisplayPrefs } from './matterDisplayPrefs'
 
 /** 新建事项时按清单当前的搜索词和筛选预填的内容。 */
 export type MatterCreateDefaults = Pick<MatterCreateInput, 'tags' | 'priority'> & {
@@ -91,7 +92,8 @@ export interface MatterWorkspaceState {
   /** 换回 `revealMatter` 放宽之前的筛选和搜索词。正在查看的事项留着。 */
   restoreView(view: MatterListView): void
   /** V3-13 —— 看板 tile 的跳转载荷：切到清单 tab 并套用对应快捷筛选预设，范围、其余筛选和搜索
-   *  一并复位（清单条数才与 tile 上的数一致），分组、排序、方向保留。 */
+   *  一并复位，分组、排序、方向保留。tile 上数的是事项（不是信号或提案的条数），活跃事项全部
+   *  加载后与清单里筛出的条数一致。 */
   applyQuickFilter(quick: MatterQuickFilter): void
   toggleGroup(key: string): void
   clearCollapsedGroups(): void
@@ -119,7 +121,7 @@ function initialState(): Pick<
     // V3-01 —— 默认落看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」记录时，
     // MattersWorkspace 的冷启动 effect 会把它改成 'list'。
     tab: 'board',
-    query: DEFAULT_MATTER_LIST_QUERY,
+    query: { ...DEFAULT_MATTER_LIST_QUERY, ...readMatterDisplayPrefs() },
     search: '',
     selectedId: null,
     revealedId: null,
@@ -150,18 +152,24 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
   ...initialState(),
   setTab: (tab) => set({ tab }),
   setQuery: (query) =>
-    set((state) => ({
-      query,
-      // 只换分组 / 排序不改变可见集，正打开的事项留着。
-      revealedId:
-        query.scope === state.query.scope &&
-        query.quick === state.query.quick &&
-        query.statusGroups === state.query.statusGroups &&
-        query.priorities === state.query.priorities &&
-        query.tags === state.query.tags
-          ? state.revealedId
-          : null
-    })),
+    set((state) => {
+      const { group, sort, dir } = query
+      if (group !== state.query.group || sort !== state.query.sort || dir !== state.query.dir) {
+        writeMatterDisplayPrefs({ group, sort, dir })
+      }
+      return {
+        query,
+        // 只换分组 / 排序不改变可见集，正打开的事项留着。
+        revealedId:
+          query.scope === state.query.scope &&
+          query.quick === state.query.quick &&
+          query.statusGroups === state.query.statusGroups &&
+          query.priorities === state.query.priorities &&
+          query.tags === state.query.tags
+            ? state.revealedId
+            : null
+      }
+    }),
   setSearch: (search) => set({ search }),
   setDialog: (dialog) => set({ dialog }),
   openCreate: ({ withContext = false } = {}) =>

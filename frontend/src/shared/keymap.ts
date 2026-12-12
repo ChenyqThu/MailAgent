@@ -673,6 +673,18 @@ const CATALOG = [
   binding({ id: 'mattersProgress', scope: 'matters', spec: 'p', display: 'P', wired: true }),
   binding({ id: 'mattersAddItem', scope: 'matters', spec: 'a', display: 'A', wired: true }),
   binding({ id: 'mattersReview', scope: 'matters', spec: 'r', display: 'R', wired: true }),
+  binding({ id: 'mattersArchive', scope: 'matters', spec: 'shift+e', display: '⇧E', wired: true }),
+  binding({
+    id: 'mattersTrash',
+    scope: 'matters',
+    spec: 'cmd+backspace',
+    display: '⌘⌫',
+    wired: true
+  }),
+  // 看板上的信号行，与今日页同一组键。
+  binding({ id: 'mattersSignalResolve', scope: 'matters', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'mattersSignalSnooze', scope: 'matters', spec: 'z', display: 'Z', wired: true }),
+  binding({ id: 'mattersSignalDismiss', scope: 'matters', spec: 'd', display: 'D', wired: true }),
   binding({
     id: 'mattersSubmit',
     scope: 'matters',

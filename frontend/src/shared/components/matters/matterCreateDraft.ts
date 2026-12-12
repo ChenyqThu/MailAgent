@@ -5,7 +5,9 @@ import type {
   MatterCreateDraftResource,
   MatterCreateDraftStakeholder,
   MatterLinkScope,
-  MatterPriority
+  MatterPriority,
+  MatterTagColor,
+  MatterTagShape
 } from '@shared/api/types/matter'
 
 /** 「调研并预填」给出的结果。 */
@@ -20,12 +22,16 @@ export interface MatterCreateResearch {
   stakeholders: MatterCreateDraftStakeholder[]
 }
 
+/** 弹窗里新建、选了非默认样式的标签。 */
+export type MatterCreateTagStyles = Record<string, { color: MatterTagColor; shape: MatterTagShape }>
+
 export interface MatterCreateFields {
   title: string
   matterType: string
   customMatterType: string
   priority: MatterPriority
   tags: string[]
+  tagStyles: MatterCreateTagStyles
   background: string
   goal: string
   linkScope: MatterLinkScope

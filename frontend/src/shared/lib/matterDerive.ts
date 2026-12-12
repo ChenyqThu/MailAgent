@@ -212,8 +212,14 @@ export function isMatterDueSoon(matter: Matter, now: number): boolean {
 
 export interface FocusStats {
   openCount: number
+  /** 需关注信号的条数。 */
   attentionCount: number
+  /** 有需关注信号的事项数：tile 显示它，跳到清单「需关注」筛出的也是这些事项。 */
+  attentionMatterCount: number
+  /** 待审阅提案的份数。 */
   reviewCount: number
+  /** 有待审阅提案的事项数，与清单「有待审阅提案」同一单位。 */
+  reviewMatterCount: number
   dueSoonCount: number
   /** V3-13：看板第四 tile「缺少下一步」= 未完成事项里 `nextAction().kind==='missing'` 的数量。
    *  🔴 按 kind 判、不按 icon/文案（上方 hasNextAction 的红旗同款理由）。 */
@@ -233,13 +239,20 @@ export function deriveFocusStats(
   const live = matters.filter(isLiveMatter)
   const open = live.filter((matter) => matter.status !== 'done' && matter.status !== 'canceled')
   const dueSoonCount = open.filter((matter) => isMatterDueSoon(matter, now)).length
+  const attention = boardAttentionSignals(signals, live)
+  const liveIds = new Set(live.map((matter) => matter.public_id))
+  const pendingByMatter = [...updates.entries()]
+    .filter(([matterId]) => liveIds.has(matterId))
+    .map(([, items]) => items.filter((item) => item.review_status === 'pending').length)
   return {
     openCount: open.length,
-    attentionCount: boardAttentionSignals(signals, live).length,
+    attentionCount: attention.length,
+    attentionMatterCount: new Set(attention.map((signal) => signal.matter?.public_id)).size,
     reviewCount: [...updates.values()].reduce(
       (count, items) => count + items.filter((item) => item.review_status === 'pending').length,
       0
     ),
+    reviewMatterCount: pendingByMatter.filter((count) => count > 0).length,
     dueSoonCount,
     missingNextCount: open.filter((matter) => nextAction(matter).kind === 'missing').length
   }

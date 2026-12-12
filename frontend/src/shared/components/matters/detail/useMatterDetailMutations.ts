@@ -30,6 +30,7 @@ import {
   useMatterMutation
 } from '../matterMutation'
 import { toastMatterFailure, matterWriteErrorText } from '../matterWriteErrorText'
+import { useMatterLifecycle, type MatterLifecycleOperation } from '../useMatterLifecycle'
 import type { useMatterUndoToast } from '../useMatterUndoToast'
 
 type MattersApi = ReturnType<typeof useMattersApi>
@@ -48,9 +49,9 @@ export interface UseMatterDetailMutationsArgs {
   setReviewId(id: number | null): void
   setReviewError(error: string | null): void
   onRemoved(): void
-  /** 归档或移入回收站成功后调用，此时清单还没刷新。 */
+  /** 归档或移入回收站：写入发出之前调用，这时清单里还有这一行。 */
   onLifecycleLeave?(matterId: string): void
-  /** 上面两个动作被撤销之后调用。 */
+  /** 上面两个动作失败回滚或被撤销之后调用。 */
   onLifecycleUndone?(matterId: string): void
   pushUndoToast: ReturnType<typeof useMatterUndoToast>
 }
@@ -63,11 +64,8 @@ export interface MatterDetailMutations {
     Error,
     { input: MatterPatchInput; expectedVersion: number }
   >
-  transition: UseMutationResult<
-    Awaited<ReturnType<MattersApi['archive']>>,
-    Error,
-    'archive' | 'reopen' | 'trash' | 'restore'
-  >
+  /** 归档、取消归档、移入回收站、恢复。界面先变，失败换回。 */
+  transition: { mutate(operation: MatterLifecycleOperation): void; isPending: boolean }
   addItem: UseMutationResult<
     Awaited<ReturnType<MattersApi['createItem']>>,
     Error,
@@ -168,28 +166,17 @@ export function useMatterDetailMutations({
     onSuccess: () => void refresh()
   })
 
-  const transition = useMatterMutation({
-    matterId,
-    mutationFn: (operation: 'archive' | 'reopen' | 'trash' | 'restore') =>
-      write((expectedVersion) => api[operation](matterId, { expectedVersion })),
-    // G-33 —— 四个生命周期动作各自报自己的后果（设计 §2.23），不再统一「事项已更新」。
-    // 四者在服务端都有反向操作（`_timestamp_transition` 恒返回 undo descriptor），故都带撤销。
-    onSuccess: async (result, operation) => {
-      // 写入途中可能已经切到别的事项，目标以返回值为准。
-      const target = result.matter?.public_id ?? matterId
-      const leaves = operation === 'archive' || operation === 'trash'
-      // 先换到相邻的一条再刷新：刷新要等好几个请求，清单先少了这一行，详情却还停在它上面。
-      if (leaves) onLifecycleLeave?.(target)
-      await refreshMatter(queryClient, target)
-      pushUndoToast(
-        t(`matters.toast.transition.${operation}`),
-        result,
-        target,
-        leaves ? () => onLifecycleUndone?.(target) : undefined
-      )
-    },
-    onError: (error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+  const lifecycle = useMatterLifecycle({
+    onLeave: onLifecycleLeave,
+    onReturn: onLifecycleUndone,
+    pushUndoToast
   })
+  const transition = {
+    mutate: (operation: MatterLifecycleOperation): void => {
+      if (matter) lifecycle.run(matter, operation)
+    },
+    isPending: lifecycle.isPending
+  }
 
   const addItem = useMatterMutation({
     matterId,

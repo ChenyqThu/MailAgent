@@ -95,3 +95,17 @@ test('有筛选又在搜索、什么都没有：清除筛选和用搜索词新�
   fireEvent.click(screen.getByRole('button', { name: '清除筛选' }))
   expect(onQueryChange).toHaveBeenCalledWith(expect.objectContaining({ priorities: [] }))
 })
+
+test.each([
+  ['all', '在「全部」里搜索…', '换个关键词，或去「已归档」「废纸篓」里找找。'],
+  ['open', '在「进行中」里搜索…', '换个关键词，或切到「全部」再搜一次。']
+] as const)('范围名加引号，不和「中」连读；已在「全部」时不再让人切到「全部」（%s）', (scope, placeholder, hint) => {
+  renderList({ search: '合同', query: { ...DEFAULT_MATTER_LIST_QUERY, scope } })
+  expect(screen.getByPlaceholderText(placeholder)).toBeTruthy()
+  expect(screen.getByText(hint)).toBeTruthy()
+})
+
+test('范围里没有事项：范围名加引号', () => {
+  renderList({ query: { ...DEFAULT_MATTER_LIST_QUERY, scope: 'open' } })
+  expect(screen.getByText('「进行中」里没有事项')).toBeTruthy()
+})

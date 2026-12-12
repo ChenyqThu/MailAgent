@@ -104,7 +104,7 @@ function renderWorkspace(): void {
 const rowTitle = (title: string): HTMLElement | null =>
   screen.queryAllByText(title).find((node) => node.closest('button')) ?? null
 const typeSearch = (value: string): void => {
-  fireEvent.change(screen.getByPlaceholderText('在全部中搜索…'), { target: { value } })
+  fireEvent.change(screen.getByPlaceholderText('在「全部」里搜索…'), { target: { value } })
 }
 
 beforeEach(() => {
@@ -123,15 +123,18 @@ afterEach(() => {
 })
 
 describe('清单没有加载全部', () => {
+  // 看板和有筛选的清单会自动取完剩下的页；这里看的是没有筛选的清单。
+  beforeEach(() => useMatterWorkspace.getState().setTab('list'))
+
   test('说明只加载了多少，「加载更多事项」取下一页，取完说明消失', async () => {
     renderWorkspace()
-    expect(await screen.findByText(/只加载了最近更新的 1 个事项/)).toBeTruthy()
+    expect(await screen.findByText(/已加载最近更新的 1 个事项/)).toBeTruthy()
     expect(rowTitle('第二页事项')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '加载更多事项' }))
     await waitFor(() => expect(rowTitle('第二页事项')).toBeTruthy())
     expect(rowTitle('第一页事项')).toBeTruthy()
-    expect(screen.queryByText(/只加载了最近更新的/)).toBeNull()
+    expect(screen.queryByText(/已加载最近更新的/)).toBeNull()
     expect(screen.getByText('「全部」共 2 个，当前显示 2 个')).toBeTruthy()
   })
 
@@ -148,6 +151,18 @@ describe('清单没有加载全部', () => {
     )
     expect(rowTitle('第一页事项')).toBeTruthy()
     expect(screen.getByRole('button', { name: '加载更多事项' })).toBeTruthy()
+  })
+})
+
+describe('筛选覆盖没加载的事项', () => {
+  test('有筛选时自动取完剩下的页，第二页里符合的也筛得出来', async () => {
+    const store = useMatterWorkspace.getState()
+    store.setTab('list')
+    store.setQuery({ ...store.query, priorities: ['p1'] })
+    renderWorkspace()
+    await waitFor(() => expect(rowTitle('第二页事项')).toBeTruthy())
+    expect(rowTitle('第一页事项')).toBeTruthy()
+    expect(screen.queryByText(/已加载最近更新的/)).toBeNull()
   })
 })
 
@@ -293,12 +308,26 @@ describe('看板', () => {
     expect(useMatterWorkspace.getState().query.scope).toBe('archived')
   })
 
-  test('活跃事项没加载完：看板说明只统计了已加载的，加载完就不再说', async () => {
+  test('活跃事项没加载完：看板自动取完剩下的页，计数覆盖全部', async () => {
     api.list.mockImplementation(twoPages)
     renderWorkspace()
-    expect(await screen.findByText(/看板只统计了已加载的 1 个事项/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await waitFor(() =>
+      expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ cursor: 'c1' }))
+    )
     await waitFor(() => expect(screen.queryByText(/看板只统计了已加载的/)).toBeNull())
+  })
+
+  test('自动加载失败：停下来，说明只统计了已加载的，留着手动「加载更多」', async () => {
+    api.list.mockImplementation(async (options: MatterListOptions = {}) => {
+      if (options.cursor === 'c1') throw new Error('down')
+      return twoPages(options)
+    })
+    renderWorkspace()
+    expect(await screen.findByText(/看板只统计了已加载的 1 个事项/)).toBeTruthy()
+    await waitFor(() =>
+      expect(api.list.mock.calls.filter(([options]) => options?.cursor === 'c1')).toHaveLength(1)
+    )
+    expect(screen.getByRole('button', { name: '加载更多' })).toBeTruthy()
   })
 })
 

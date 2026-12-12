@@ -463,6 +463,128 @@ describe('MatterCreateDialog 键盘与草稿', () => {
   })
 })
 
+describe('MatterCreateDialog 第二轮', () => {
+  const titleBox = () => screen.getByRole<HTMLInputElement>('textbox', { name: '标题' })
+  const okResponse = (items: unknown[]) =>
+    new Response(JSON.stringify({ status: 'success', schema_version: 1, data: { items } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    })
+  const candidate = {
+    matter: {
+      public_id: 'MAT-0012',
+      title: '续签合同（旧）',
+      status: 'active',
+      health: 'on_track',
+      priority: 'p1',
+      updated_at: 1
+    },
+    confidence: 0.8,
+    reasons: [{ kind: 'title', label: '标题相近', weight: 0.5, evidence: [] }]
+  }
+
+  test('提交按钮悬停时说明 ⌘↩ 可以提交', async () => {
+    render(<MatterCreateDialog open onClose={vi.fn()} onCreate={vi.fn()} />)
+    fireEvent.change(titleBox(), { target: { value: '续签合同' } })
+    fireEvent.focus(screen.getByRole('button', { name: '新建事项' }))
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(/新建事项.*(⌘↩|Ctrl\+↩)/)
+  })
+
+  test('标签选择器里能当场新建标签；非默认样式在创建成功后才写', async () => {
+    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      okResponse([])
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const onCreate = vi.fn()
+    render(<MatterCreateDialog open onClose={vi.fn()} onCreate={onCreate} tagDefinitions={[]} />)
+    fireEvent.change(titleBox(), { target: { value: '续签合同' } })
+    fireEvent.click(screen.getByRole('button', { name: '标签' }))
+    const search = await screen.findByPlaceholderText(i18n.t('matters.tags.search'))
+    fireEvent.change(search, { target: { value: '法务' } })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.tags.styleToggle') }))
+    const colors = screen
+      .getAllByRole('button', { pressed: false })
+      .filter((button) => button.getAttribute('aria-label')?.length)
+    fireEvent.click(colors[colors.length - 1])
+    fireEvent.keyDown(search, { key: 'Enter' })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: i18n.t('matters.actions.removeTag', { tag: '法务' }) })
+      ).toBeTruthy()
+    )
+    fireEvent.keyDown(titleBox(), { key: 'Enter' })
+    expect(onCreate.mock.calls[0][0].tags).toEqual(['法务'])
+    const styleWrites = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).includes('/matters/tags/'))
+    expect(styleWrites()).toHaveLength(0)
+    await onCreate.mock.calls[0][1]()
+    expect(styleWrites()).toHaveLength(1)
+    expect(String(styleWrites()[0][0])).toContain(encodeURIComponent('法务'))
+  })
+
+  test('选了「打开已有事项」之后草稿清掉，下次新建是空白', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => okResponse([candidate]))
+    )
+    const onUseExisting = vi.fn()
+    const element = (open: boolean) => (
+      <MatterCreateDialog
+        open={open}
+        onClose={vi.fn()}
+        onCreate={vi.fn()}
+        onUseExisting={onUseExisting}
+      />
+    )
+    const view = render(element(true))
+    fireEvent.change(titleBox(), { target: { value: '续签合同' } })
+    fireEvent.click(await screen.findByRole('button', { name: /打开已有事项/ }))
+    await waitFor(() => expect(onUseExisting).toHaveBeenCalledTimes(1))
+    view.rerender(element(false))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    view.rerender(element(true))
+    expect(titleBox().value).toBe('')
+    expect(screen.queryByText(/已恢复上次没写完的草稿/)).toBeNull()
+  })
+
+  test('「打开已有事项」失败时草稿留着', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => okResponse([candidate]))
+    )
+    const element = (open: boolean) => (
+      <MatterCreateDialog
+        open={open}
+        onClose={vi.fn()}
+        onCreate={vi.fn()}
+        onUseExisting={() => Promise.reject(new Error('down'))}
+      />
+    )
+    const view = render(element(true))
+    fireEvent.change(titleBox(), { target: { value: '续签合同' } })
+    fireEvent.click(await screen.findByRole('button', { name: /打开已有事项/ }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    view.rerender(element(false))
+    view.rerender(element(true))
+    expect(titleBox().value).toBe('续签合同')
+  })
+
+  test('重复候选出现、消失都在表单下方，标题下的固定行只说有几个', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => okResponse([candidate]))
+    )
+    render(<MatterCreateDialog open onClose={vi.fn()} onCreate={vi.fn()} />)
+    const note = titleBox().closest('div')!.querySelector('[aria-live]')!
+    fireEvent.change(titleBox(), { target: { value: '续签合同' } })
+    await waitFor(() => expect(note.textContent).toBe('可能已有 1 个类似的事项，在表单下方'))
+    const block = screen.getByRole('region', { name: '可能已有这些事项' })
+    const goal = screen.getByRole('textbox', { name: '目标' })
+    // 区块排在所有字段之后：它出现或消失都不会把正在填的字段顶下去。
+    expect(goal.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 function source(overrides: Partial<React.ComponentProps<typeof MatterCreateDialog>['source'] & object> = {}) {
   return {
     internalId: 42856,

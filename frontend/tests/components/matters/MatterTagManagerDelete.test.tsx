@@ -39,7 +39,8 @@ const onCreate = vi.fn()
 function Harness(): React.ReactElement {
   const { data = [] } = useQuery({
     queryKey: MATTER_TAGS_QUERY_KEY,
-    queryFn: () => Promise.resolve([...server])
+    queryFn: () => Promise.resolve({ items: [...server] }),
+    select: (value) => value.items
   })
   return (
     <>

@@ -11,7 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import type { Matter } from '@shared/api/types/matter'
@@ -159,7 +159,7 @@ describe('MatterDetail —「更多」菜单的收起', () => {
     renderDetail()
     const trigger = await openMoreMenu()
 
-    fireEvent.mouseDown(screen.getByRole('menuitem', { name: '归档' }))
+    fireEvent.mouseDown(screen.getByRole('menuitem', { name: /^归档/ }))
 
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('menu', { name: '更多' })).toBeTruthy()
@@ -179,10 +179,49 @@ describe('MatterDetail —「更多」菜单的收起', () => {
     renderDetail()
     const trigger = await openMoreMenu()
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '归档' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^归档/ }))
 
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     await waitFor(() => expect(screen.queryByRole('menu', { name: '更多' })).toBeNull())
     expect(mattersApi.archive).toHaveBeenCalledWith('MAT-0042', { expectedVersion: 3 })
+  })
+})
+
+describe('MatterDetail — 归档和移入废纸篓的按键', () => {
+  test('⇧E 归档，⌘⌫ 移到废纸篓；焦点在输入框里时 ⌘⌫ 留给输入框', async () => {
+    mattersApi.archive.mockResolvedValue({ matter: matter() })
+    mattersApi.trash.mockResolvedValue({ matter: matter() })
+    renderDetail()
+    await screen.findByRole('button', { name: '更多' })
+
+    const input = document.createElement('input')
+    document.body.append(input)
+    fireEvent.keyDown(input, { key: 'Backspace', metaKey: true })
+    expect(mattersApi.trash).not.toHaveBeenCalled()
+    input.remove()
+
+    fireEvent.keyDown(document.body, { key: 'E', shiftKey: true })
+    await waitFor(() =>
+      expect(mattersApi.archive).toHaveBeenCalledWith('MAT-0042', { expectedVersion: 3 })
+    )
+    fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true })
+    await waitFor(() => expect(mattersApi.trash).toHaveBeenCalledTimes(1))
+  })
+
+  test('按住不放的连发不算：归档后选中会换到下一条，连发会一路归档下去', async () => {
+    renderDetail()
+    await screen.findByRole('button', { name: '更多' })
+    fireEvent.keyDown(document.body, { key: 'E', shiftKey: true, repeat: true })
+    fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true, repeat: true })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(mattersApi.archive).not.toHaveBeenCalled()
+    expect(mattersApi.trash).not.toHaveBeenCalled()
+  })
+
+  test('「更多」菜单里标出归档和移到废纸篓的按键', async () => {
+    renderDetail()
+    await openMoreMenu()
+    expect(screen.getByRole('menuitem', { name: /^归档/ }).textContent).toContain('⇧E')
+    expect(screen.getByRole('menuitem', { name: /^移到废纸篓/ }).textContent).toContain('⌘⌫')
   })
 })

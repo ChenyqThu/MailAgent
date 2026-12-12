@@ -29,7 +29,12 @@ import {
   useMattersApi,
   usePendingMatterUpdates
 } from './hooks'
-import { applyMatterListQuery, matterInScope, matterScopeParams } from './matterListQuery'
+import {
+  activeMatterFilterCount,
+  applyMatterListQuery,
+  matterInScope,
+  matterScopeParams
+} from './matterListQuery'
 import type { MatterQueryContext } from './matterListQuery'
 import { listMatterTagsSafely, MATTER_TAGS_QUERY_KEY } from './matterTags'
 import { registerMatterIdentity } from './matterTabIdentity'
@@ -54,8 +59,9 @@ export interface MatterListRows {
   livePending: boolean
   liveLoaded: boolean
   liveFailed: boolean
-  /** 一个活跃事项都没有时，是不是都归档了；还没查到为 null。 */
-  onlyArchived: boolean | null
+  /** 一个活跃事项都没有时，是不是都归档了；还没查到为 null，查已归档失败为 'unknown'。 */
+  onlyArchived: boolean | 'unknown' | null
+  retryArchived: () => void
   /** 活跃事项还有没加载的。 */
   livePartial: MatterListPartial | null
   retryLive: () => void
@@ -105,6 +111,7 @@ export function useMatterListRows({
   const api = useMattersApi()
   const query = useMatterWorkspace((state) => state.query)
   const search = useMatterWorkspace((state) => state.search)
+  const tab = useMatterWorkspace((state) => state.tab)
   // 筛选、分组、排序、上下条导航和看板用同一个「此刻」，跨过午夜时一起换档。
   const now = useNowTick(60_000)
 
@@ -116,6 +123,29 @@ export function useMatterListRows({
     enabled: enabled && serverScope !== null
   })
   const list = serverScope !== null ? scoped : live
+
+  // 筛选和看板计数都在客户端算，只覆盖已加载的页。这时把剩下的页自动取完，第 100 条之后的
+  // 事项也筛得出来、算得进去；没有筛选的清单仍按需「加载更多」。出错就停，留给手动重试。
+  const filtering = activeMatterFilterCount(query) > 0
+  const needAllLive =
+    tab === 'board' || (serverScope === null && (filtering || query.scope !== 'all'))
+  const needAllScoped = serverScope !== null && filtering
+  useEffect(() => {
+    for (const [target, needed] of [
+      [live, needAllLive],
+      [scoped, needAllScoped]
+    ] as const) {
+      if (
+        enabled &&
+        needed &&
+        target.hasNextPage &&
+        !target.isFetching &&
+        !target.isFetchNextPageError
+      ) {
+        void target.fetchNextPage()
+      }
+    }
+  }, [enabled, live, needAllLive, needAllScoped, scoped])
   const liveMatters = useMemo(() => flattenPages(live.data), [live.data])
   const noLiveMatters = live.data !== undefined && liveMatters.length === 0
   const archived = useInfiniteQuery({
@@ -242,9 +272,12 @@ export function useMatterListRows({
     liveFailed: live.isError && liveMatters.length === 0,
     onlyArchived: !noLiveMatters
       ? false
-      : archived.isPending
-        ? null
-        : (archived.data?.pages[0]?.items.length ?? 0) > 0,
+      : archived.isError && !archived.data
+        ? 'unknown'
+        : archived.isPending
+          ? null
+          : (archived.data?.pages[0]?.items.length ?? 0) > 0,
+    retryArchived: () => void archived.refetch(),
     livePartial: live.hasNextPage
       ? {
           kind: 'loaded',

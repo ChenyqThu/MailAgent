@@ -20,7 +20,8 @@ const { state } = vi.hoisted(() => ({
       flagsError: false,
       refetchFlags: (): void => {}
     },
-    listFails: false
+    listFails: false,
+    archivedFails: false
   }
 }))
 
@@ -29,9 +30,11 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
   return {
     matterLiveListOptions: actual.matterLiveListOptions,
     matterScopeListOptions: actual.matterScopeListOptions,
+    useMatterChatApi: actual.useMatterChatApi,
     useMattersApi: () => ({
-      list: async () => {
+      list: async (options: { view?: string } = {}) => {
         if (state.listFails) throw new Error('backend down')
+        if (options.view === 'archived' && state.archivedFails) throw new Error('backend down')
         return { items: [], total: 0 }
       }
     }),
@@ -74,6 +77,7 @@ beforeEach(() => {
     refetchFlags: () => {}
   }
   state.listFails = false
+  state.archivedFails = false
 })
 afterEach(cleanup)
 
@@ -99,8 +103,22 @@ describe('事项页请求失败', () => {
     renderWorkspace()
 
     expect(await screen.findByText('事项列表没有加载出来')).toBeTruthy()
-    expect(screen.queryByText('没有待关注信号')).toBeNull()
+    expect(screen.queryByText('没有需关注信号')).toBeNull()
   })
+})
+
+test('看板：没有进行中的事项、查已归档又失败 → 不说「还没有事项」，给重新加载和查看已归档', async () => {
+  state.archivedFails = true
+  renderWorkspace()
+
+  expect(await screen.findByText('没有进行中的事项')).toBeTruthy()
+  expect(screen.getByText(/没能确认是否有已归档的事项/)).toBeTruthy()
+  expect(screen.queryByText('还没有事项')).toBeNull()
+  expect(screen.getByRole('button', { name: '查看已归档' })).toBeTruthy()
+
+  state.archivedFails = false
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+  expect(await screen.findByText('还没有事项')).toBeTruthy()
 })
 
 describe('MatterFocus 需关注信号失败', () => {
@@ -121,7 +139,7 @@ describe('MatterFocus 需关注信号失败', () => {
     )
 
     expect(screen.getByText('需关注信号没有加载出来')).toBeTruthy()
-    expect(screen.queryByText('没有待关注信号')).toBeNull()
+    expect(screen.queryByText('没有需关注信号')).toBeNull()
     const tile = screen.getByRole('button', { name: /需关注/ })
     expect(tile.textContent).toContain('—')
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))

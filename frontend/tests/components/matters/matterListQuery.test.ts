@@ -223,6 +223,38 @@ describe('快捷条件', () => {
     expect(quickFiltered).toEqual(dueSoonList.map((row) => row.public_id))
   })
 
+  test('需关注、待审阅 tile 数的是事项，与跳转后快捷筛选出的条数一致', () => {
+    const noisy = matter({ public_id: 'MAT-0001' })
+    const quiet = matter({ public_id: 'MAT-0002' })
+    const signal = (id: number): MatterAttentionSignal =>
+      ({
+        id,
+        matter_id: 1,
+        kind: 'run_failed',
+        state: 'open',
+        severity: 'critical',
+        why: '跟进失败',
+        matter: { public_id: 'MAT-0001' }
+      }) as MatterAttentionSignal
+    const pending = (id: number): MatterUpdateSummary =>
+      ({ id, review_status: 'pending' }) as MatterUpdateSummary
+    const signals = [signal(1), signal(2)]
+    const updates = new Map([['MAT-0002', [pending(7), pending(8)]]])
+    const attention = new Map([['MAT-0001', signals]])
+    const stats = deriveFocusStats([noisy, quiet], signals, updates, NOW)
+
+    expect(stats).toMatchObject({ attentionCount: 2, reviewCount: 2 })
+    const listed = (key: 'attn' | 'proposal'): number =>
+      applyMatterListQuery([noisy, quiet], query({ quick: [key] }), '', {
+        now: NOW,
+        attention,
+        updates
+      }).length
+    expect(stats.attentionMatterCount).toBe(listed('attn'))
+    expect(stats.reviewMatterCount).toBe(listed('proposal'))
+    expect(stats).toMatchObject({ attentionMatterCount: 1, reviewMatterCount: 1 })
+  })
+
   test('nonext 按 kind 判（有 next_action 投影 = 有下一步；monitoring/done 也不算缺）', () => {
     const missing = matter({ public_id: 'MAT-0001', status: 'planned' })
     const projected = matter({

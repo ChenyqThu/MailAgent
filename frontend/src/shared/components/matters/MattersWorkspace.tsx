@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { Archive, Copy, RotateCcw, Tags, Trash2 } from 'lucide-react'
 
+import { MATTER_STATUSES } from '@shared/api/types/matter'
 import type { Matter, MatterCreateInput } from '@shared/api/types/matter'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { pickNeighbor } from '@shared/hooks/useListContinuity'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { boardAttentionSignals } from '@shared/lib/matterDerive'
 import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
 import { selectActiveTargetId, useTabWorkspace } from '@shared/state/tab-workspace'
@@ -40,15 +45,19 @@ import {
   DEFAULT_MATTER_LIST_QUERY,
   groupMatters,
   matterInScope,
+  MATTER_QUICK_FILTER_ICONS,
+  MATTER_SCOPE_ICONS,
   MATTER_TAB_ICONS,
-  orderedMatterIds,
-  relaxViewToShow
+  orderedMatterIds
 } from './matterListQuery'
 import type { MatterRevealTarget } from './matterListQuery'
 import { useMatterNavigation } from './navigation'
 import { focusWhenVisible } from './focusWhenVisible'
+import { useMatterLifecycle, useMatterStatusWrite } from './useMatterLifecycle'
 import { useMatterListRows } from './useMatterListRows'
-import { adjacentMatterId, useMatterShortcuts } from './useMatterShortcuts'
+import { useMatterUndoToast } from './useMatterUndoToast'
+import { MATTER_STATUS_ICONS } from './matterVocab'
+import { adjacentMatterId, moveBoardSignalFocus, useMatterShortcuts } from './useMatterShortcuts'
 
 // V3-10 —— 「让位给详情」的断点按设计 H3§1 定 880（原 1180）。镜像下方 grid 的
 // `max-[880px]:grid-cols-1` 断点（清单/详情单列折叠 = 同一时刻只露一个面）。用它判定
@@ -132,6 +141,7 @@ export function MattersWorkspace(): React.ReactElement | null {
     liveLoaded,
     liveFailed,
     onlyArchived,
+    retryArchived,
     livePartial,
     retryLive,
     scopeRows,
@@ -350,10 +360,10 @@ export function MattersWorkspace(): React.ReactElement | null {
     (activeMatterFilterCount(query) > 0 ||
       search.trim() !== '' ||
       (selectedMatter !== undefined && !matterInScope(selectedMatter, query.scope)))
+  // 同链接打开：只放宽挡住它的那几项，提示里可以换回原来的筛选。
   const showSelectedInList = (): void => {
-    clearFiltersKeepingSelection(
-      selectedMatter ? relaxViewToShow(selectedMatter, { query, search }).query.scope : query.scope
-    )
+    if (selectedMatter) showMatter(selectedMatter)
+    else clearFiltersKeepingSelection(query.scope)
   }
 
   const closeRemoved = (matterId: string): void => {
@@ -370,13 +380,14 @@ export function MattersWorkspace(): React.ReactElement | null {
       mountedRef.current = false
     }
   }, [])
-  // 归档或移入回收站之后接着看相邻的一条；一条都不剩才收起详情和它的标签。
-  const handleLifecycleLeave = (matterId: string): void => {
-    // 写入返回时人可能已经离开事项页：这时换选会激活事项标签，把他拽回来。
-    if (!mountedRef.current || useMatterWorkspace.getState().selectedId !== matterId) return
+  // 归档或移入回收站之后接着看相邻的一条；一条都不剩才收起详情和它的标签。返回选中动没动。
+  const handleLifecycleLeave = (matterId: string): boolean => {
+    // 人可能已经离开事项页：这时换选会激活事项标签，把他拽回来。
+    if (!mountedRef.current || useMatterWorkspace.getState().selectedId !== matterId) return false
     const neighbor = pickNeighbor(lastSeenIdsRef.current, visibleIdsRef.current, matterId)
     if (neighbor) selectMatter(neighbor, { mode: 'replace' })
     else closeRemoved(matterId)
+    return true
   }
   const handleLifecycleUndone = (matterId: string): void => {
     // 提示还在、人已经离开事项页：数据照样恢复，但不把他拽回来。
@@ -385,10 +396,152 @@ export function MattersWorkspace(): React.ReactElement | null {
     setTab('list')
   }
 
+  // 清单行的右键菜单：改状态、归档 / 移入废纸篓（与详情同一条写入）、复制编号。
+  const pushUndoToast = useMatterUndoToast()
+  const rowLifecycle = useMatterLifecycle({
+    onLeave: handleLifecycleLeave,
+    onReturn: handleLifecycleUndone,
+    pushUndoToast
+  })
+  const writeStatus = useMatterStatusWrite()
+  const rowMenuItems = (matter: Matter): PopmenuItem[] => {
+    const trashed = matter.deleted_at !== null
+    const archived = matter.archived_at !== null
+    return [
+      ...(trashed
+        ? []
+        : [
+            {
+              kind: 'submenu',
+              id: 'status',
+              label: t('matters.list.rowMenuStatus'),
+              hint: t(`matters.status.${matter.status}`),
+              items: MATTER_STATUSES.map((status): PopmenuItem => {
+                const Icon = MATTER_STATUS_ICONS[status]
+                return {
+                  kind: 'radio',
+                  id: `status-${status}`,
+                  label: t(`matters.status.${status}`),
+                  icon: <Icon size={13} />,
+                  checked: matter.status === status,
+                  closeOnSelect: true,
+                  onSelect: () => {
+                    if (status !== matter.status) writeStatus(matter, status)
+                  }
+                }
+              })
+            } satisfies PopmenuItem,
+            archived
+              ? ({
+                  kind: 'action',
+                  id: 'reopen',
+                  icon: <RotateCcw size={13} />,
+                  label: t('matters.actions.restoreArchive'),
+                  onSelect: () => rowLifecycle.run(matter, 'reopen')
+                } satisfies PopmenuItem)
+              : ({
+                  kind: 'action',
+                  id: 'archive',
+                  icon: <Archive size={13} />,
+                  label: t('matters.actions.archive'),
+                  shortcut: shortcutDisplay('mattersArchive'),
+                  onSelect: () => rowLifecycle.run(matter, 'archive')
+                } satisfies PopmenuItem)
+          ]),
+      trashed
+        ? {
+            kind: 'action',
+            id: 'restore',
+            icon: <RotateCcw size={13} />,
+            label: t('matters.actions.restore'),
+            onSelect: () => rowLifecycle.run(matter, 'restore')
+          }
+        : {
+            kind: 'action',
+            id: 'trash',
+            icon: <Trash2 size={13} />,
+            label: t('matters.actions.trash'),
+            shortcut: shortcutDisplay('mattersTrash'),
+            tone: 'danger',
+            onSelect: () => rowLifecycle.run(matter, 'trash')
+          },
+      { kind: 'separator', id: 'sep-copy' },
+      {
+        kind: 'action',
+        id: 'copy-id',
+        icon: <Copy size={13} />,
+        label: t('matters.list.copyId'),
+        hint: matter.public_id,
+        onSelect: () => {
+          void navigator.clipboard.writeText(matter.public_id).then(
+            () => toastSuccess(t('matters.list.copiedId', { id: matter.public_id })),
+            () => toastError(t('matters.list.copyIdFailed'))
+          )
+        }
+      }
+    ]
+  }
+
+  const showScope = (scope: 'archived' | 'trash'): void => {
+    setQuery({ ...useMatterWorkspace.getState().query, scope })
+    setTab('list')
+  }
+  useRegisterPaletteCommands(
+    'matters',
+    [
+      {
+        id: 'showBoard',
+        label: t('palette.commands.mattersShowBoard'),
+        keywords: ['today board', '今日看板'],
+        icon: MATTER_TAB_ICONS.board,
+        enabled: tab !== 'board',
+        run: () => setTab('board')
+      },
+      {
+        id: 'showList',
+        label: t('palette.commands.mattersShowList'),
+        keywords: ['matter list', '事项清单'],
+        icon: MATTER_TAB_ICONS.list,
+        enabled: tab !== 'list',
+        run: () => setTab('list')
+      },
+      {
+        id: 'viewArchived',
+        label: t('palette.commands.mattersViewArchived'),
+        keywords: ['archived', '已归档'],
+        icon: MATTER_SCOPE_ICONS.archived,
+        run: () => showScope('archived')
+      },
+      {
+        id: 'viewTrash',
+        label: t('palette.commands.mattersViewTrash'),
+        keywords: ['trash deleted', '废纸篓 删除'],
+        icon: MATTER_SCOPE_ICONS.trash,
+        run: () => showScope('trash')
+      },
+      {
+        id: 'manageTags',
+        label: t('palette.commands.mattersManageTags'),
+        keywords: ['tags labels', '标签'],
+        icon: Tags,
+        run: () => setDialog('tags')
+      },
+      ...(['attn', 'due'] as const).map((quick) => ({
+        id: `quick-${quick}`,
+        label: t('palette.commands.mattersQuickFilter', { name: t(`matters.quick.${quick}`) }),
+        keywords: ['filter', '筛选'],
+        icon: MATTER_QUICK_FILTER_ICONS[quick],
+        run: () => jumpToQuickFilter(quick)
+      }))
+    ],
+    { title: t('palette.context.matters'), level: 'page', enabled }
+  )
+
   const searchInputRef = useRef<HTMLInputElement>(null)
   useMatterShortcuts({
     enabled,
     onNavigate: (offset) => {
+      if (tab === 'board' && moveBoardSignalFocus(offset)) return
       const next = adjacentMatterId(visibleIds, selectedId, offset, lastSeenIdsRef.current)
       if (next === null) return
       markInitialSelectionApplied()
@@ -457,10 +610,10 @@ export function MattersWorkspace(): React.ReactElement | null {
   ])
 
   const create = useMutation({
-    mutationFn: ({ input }: { input: MatterCreateInput; clearDraft: () => void }) =>
+    mutationFn: ({ input }: { input: MatterCreateInput; clearDraft: () => Promise<void> }) =>
       api.create(input),
     onSuccess: async (result, { clearDraft }) => {
-      clearDraft()
+      await clearDraft()
       setDialog(null)
       await refreshMatter(queryClient, result.matter?.public_id ?? null)
       const before = result.matter ? revealMatter(result.matter, queryContextRef.current) : null
@@ -571,6 +724,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                 onSelect={handleSelectMatter}
                 onCreate={() => openCreate({ withContext: true })}
                 onManageTags={() => setDialog('tags')}
+                rowMenuItems={rowMenuItems}
               />
             </div>
           </div>
@@ -608,13 +762,14 @@ export function MattersWorkspace(): React.ReactElement | null {
                 reviewUnavailable={reviewUnavailable}
                 onCreateFirst={liveMatters.length === 0 ? () => openCreate() : undefined}
                 onOpenArchived={
-                  onlyArchived
+                  onlyArchived !== false
                     ? () => {
                         clearFiltersKeepingSelection('archived')
                         setTab('list')
                       }
                     : undefined
                 }
+                onRetryArchived={onlyArchived === 'unknown' ? retryArchived : undefined}
                 partial={livePartial}
               />
             )

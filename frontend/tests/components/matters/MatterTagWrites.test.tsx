@@ -115,6 +115,78 @@ describe('标签管理', () => {
     await waitFor(() => expect(useMatterWorkspace.getState().query.tags).toEqual(['大客户']))
   })
 
+  test('改名：返回之前就换了，筛选跟着换，只锁这一行；成功后能撤销', async () => {
+    let land: () => void = () => {}
+    renameTag.mockImplementation(
+      (name: string, nextName: string) =>
+        new Promise((resolve) => {
+          land = () => {
+            server = server.map((tag) => (tag.name === name ? { ...tag, name: nextName } : tag))
+            resolve({})
+          }
+        })
+    )
+    const store = useMatterWorkspace.getState()
+    store.setQuery({ ...store.query, tags: ['客户'] })
+    const input = screen.getByDisplayValue('客户')
+    fireEvent.change(input, { target: { value: '大客户' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue<HTMLInputElement>('大客户').disabled).toBe(true)
+    )
+    expect(screen.getByDisplayValue<HTMLInputElement>('法务').disabled).toBe(false)
+    expect(useMatterWorkspace.getState().query.tags).toEqual(['大客户'])
+
+    await act(async () => land())
+    await waitFor(() => expect(toasts()).toEqual(['已把「客户」改名为「大客户」']))
+    expect(screen.getByDisplayValue<HTMLInputElement>('大客户').disabled).toBe(false)
+
+    renameTag.mockImplementation(async (name: string, nextName: string) => {
+      server = server.map((tag) => (tag.name === name ? { ...tag, name: nextName } : tag))
+      return {}
+    })
+    act(() => useToastStore.getState().items[0].action?.onClick())
+    await waitFor(() => expect(renameTag).toHaveBeenCalledTimes(2))
+    expect(renameTag.mock.calls[1].slice(0, 2)).toEqual(['大客户', '客户'])
+    await waitFor(() => expect(useMatterWorkspace.getState().query.tags).toEqual(['客户']))
+    expect(await screen.findByDisplayValue('客户')).toBeTruthy()
+  })
+
+  test('改成已有的名字等于合并：不给撤销（撤销会把原来就叫这个名字的事项一起改走）', async () => {
+    const store = useMatterWorkspace.getState()
+    store.setQuery({ ...store.query, tags: ['法务', '客户'] })
+    const input = screen.getByDisplayValue('客户')
+    fireEvent.change(input, { target: { value: '法务' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(toasts()).toEqual(['已把「客户」改名为「法务」']))
+    expect(useToastStore.getState().items[0].action).toBeUndefined()
+    expect(useMatterWorkspace.getState().query.tags).toEqual(['法务'])
+  })
+
+  test('合并失败：筛选原样保留', async () => {
+    renameTag.mockRejectedValue(new Error('down'))
+    const store = useMatterWorkspace.getState()
+    store.setQuery({ ...store.query, tags: ['法务', '客户'] })
+    const input = screen.getByDisplayValue('客户')
+    fireEvent.change(input, { target: { value: '法务' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(toasts()).toEqual(['没能把「客户」改名为「法务」']))
+    expect(useMatterWorkspace.getState().query.tags).toEqual(['法务', '客户'])
+  })
+
+  test('改名失败：名字和筛选都换回原来的，并说明', async () => {
+    renameTag.mockRejectedValue(new Error('down'))
+    const store = useMatterWorkspace.getState()
+    store.setQuery({ ...store.query, tags: ['客户'] })
+    const input = screen.getByDisplayValue('客户')
+    fireEvent.change(input, { target: { value: '大客户' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(toasts()).toEqual(['没能把「客户」改名为「大客户」']))
+    expect(screen.getByDisplayValue<HTMLInputElement>('客户').disabled).toBe(false)
+    expect(useMatterWorkspace.getState().query.tags).toEqual(['客户'])
+  })
+
   test('改名时 Esc 先放弃改名，再按一次才关闭', () => {
     const input = screen.getByDisplayValue<HTMLInputElement>('客户')
     fireEvent.change(input, { target: { value: '大客户' } })

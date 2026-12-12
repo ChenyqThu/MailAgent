@@ -15,6 +15,7 @@ import {
 import type { Matter, MatterAttentionSignal, MatterUpdate } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import {
   boardAttentionSignals,
   deriveFocusStats,
@@ -31,6 +32,7 @@ import { MATTER_TAB_ICONS } from './matterListQuery'
 import type { MatterQuickFilter } from './matterListQuery'
 import type { MatterListPartial } from './useMatterListRows'
 import { MatterPip } from './MatterPip'
+import { useBoardSignalKeys, type SignalAction } from './useMatterShortcuts'
 import {
   MATTER_STATUS_ICONS,
   MATTER_STATUS_TONES,
@@ -46,7 +48,7 @@ interface MatterFocusProps {
   now: number
   onSelect(matter: Matter): void
   onReview(matter: Matter, updateId: number): void
-  onSignal(matterId: string, signalId: number, action: 'resolved' | 'snoozed' | 'dismissed'): void
+  onSignal(matterId: string, signalId: number, action: SignalAction): void
   /** V3-13 —— 看板定位改成分诊台：每个 tile 都是带筛选预设的列表入口（切到「事项」tab
    *  并套用对应快捷筛选），不再落到已退役的左轨 view。 */
   onJump(filter: MatterQuickFilter): void
@@ -58,6 +60,8 @@ interface MatterFocusProps {
   onCreateFirst?: () => void
   /** 没有活跃事项、但有已归档的：换成「都已归档」的说法，并给出查看入口。 */
   onOpenArchived?: () => void
+  /** 没有活跃事项、查已归档又失败：说没能确认，给重新加载，不说「还没有事项」。 */
+  onRetryArchived?: () => void
   /** 活跃事项还没全部加载：计数和各列表只覆盖已加载的部分，要说明。 */
   partial?: MatterListPartial | null
 }
@@ -75,6 +79,7 @@ export function MatterFocus({
   reviewUnavailable = false,
   onCreateFirst,
   onOpenArchived,
+  onRetryArchived,
   partial = null
 }: MatterFocusProps): React.ReactElement {
   const { t, i18n } = useTranslation()
@@ -88,6 +93,7 @@ export function MatterFocus({
     (left, right) =>
       Number(attentionTone(right) === 'critical') - Number(attentionTone(left) === 'critical')
   )
+  useBoardSignalKeys(attentionItems.length > 0, onSignal)
   const reviewItems = [...updates.entries()]
     .flatMap(([matterId, items]) =>
       items
@@ -112,9 +118,24 @@ export function MatterFocus({
           fill
           icon={<FirstRunIcon size={22} />}
           title={t(onOpenArchived ? 'matters.focus.allArchivedTitle' : 'matters.focus.firstRunTitle')}
-          hint={t(onOpenArchived ? 'matters.focus.allArchivedHint' : 'matters.focus.firstRunHint')}
+          hint={t(
+            onRetryArchived
+              ? 'matters.focus.archivedUnknownHint'
+              : onOpenArchived
+                ? 'matters.focus.allArchivedHint'
+                : 'matters.focus.firstRunHint'
+          )}
           action={
             <div className="flex justify-center gap-2">
+              {onRetryArchived ? (
+                <button
+                  type="button"
+                  onClick={onRetryArchived}
+                  className="rounded-[var(--r-ctl)] border border-ink-border px-3 py-2 text-body hover:bg-ink-3"
+                >
+                  {t('matters.error.retry')}
+                </button>
+              ) : null}
               {onOpenArchived ? (
                 <button
                   type="button"
@@ -124,13 +145,15 @@ export function MatterFocus({
                   {t('matters.focus.openArchived')}
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={onCreateFirst}
-                className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
-              >
-                {t('matters.create.submit')}
-              </button>
+              {onRetryArchived ? null : (
+                <button
+                  type="button"
+                  onClick={onCreateFirst}
+                  className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
+                >
+                  {t('matters.create.submit')}
+                </button>
+              )}
             </div>
           }
         />
@@ -165,16 +188,29 @@ export function MatterFocus({
           ) : null}
         </header>
         <div className="grid grid-cols-4 gap-3 max-[1000px]:grid-cols-2">
+          {/* 需关注、待审阅数的是事项，与点进去的清单同一单位；信号和提案的条数放在副文案。 */}
           <StatTile
             label={t('matters.focus.attention')}
-            value={attentionValue}
+            value={onRetryAttention ? '—' : stats.attentionMatterCount}
+            detail={
+              onRetryAttention || stats.attentionCount === 0
+                ? undefined
+                : t('matters.focus.signalCount', { count: stats.attentionCount })
+            }
+            hint={t('matters.focus.tileHint.attn')}
             icon={TriangleAlert}
             tone="critical"
             onClick={() => onJump('attn')}
           />
           <StatTile
             label={t('matters.focus.review')}
-            value={reviewValue}
+            value={reviewUnavailable ? '—' : stats.reviewMatterCount}
+            detail={
+              reviewUnavailable || stats.reviewCount === 0
+                ? undefined
+                : t('matters.focus.proposalCount', { count: stats.reviewCount })
+            }
+            hint={t('matters.focus.tileHint.proposal')}
             icon={Sparkles}
             tone="info"
             onClick={() => onJump('proposal')}
@@ -184,6 +220,7 @@ export function MatterFocus({
             // `matterDerive.isMatterDueSoon` 单源），不再各自算一遍窗口。
             label={t('matters.focus.dueSoon')}
             value={stats.dueSoonCount}
+            hint={t('matters.focus.tileHint.due')}
             icon={Clock3}
             tone="warn"
             onClick={() => onJump('due')}
@@ -194,6 +231,7 @@ export function MatterFocus({
             // === 'missing'（deriveFocusStats.missingNextCount，按 kind 不按文案）。
             label={t('matters.focus.nonext')}
             value={stats.missingNextCount}
+            hint={t('matters.focus.tileHint.nonext')}
             icon={CircleHelp}
             tone="warn"
             onClick={() => onJump('nonext')}
@@ -269,6 +307,9 @@ export function MatterFocus({
                 return (
                   <div
                     key={signal.id ?? `${signal.kind}-${index}`}
+                    data-board-signal={
+                      signal.id != null ? `${matter.public_id}#${signal.id}` : undefined
+                    }
                     className="flex items-center gap-3 px-3 py-3"
                   >
                     <span
@@ -310,6 +351,7 @@ export function MatterFocus({
                         signal={signal}
                         onAction={onSignal}
                         compact
+                        withShortcuts
                       />
                     </span>
                   </div>
@@ -381,12 +423,18 @@ export function MatterFocus({
 function StatTile({
   label,
   value,
+  detail,
+  hint,
   icon: Icon,
   tone,
   onClick
 }: {
   label: string
   value: number | string
+  /** 数值下面的补充说明（如信号条数）。 */
+  detail?: string
+  /** 点了会去哪：悬停提示和读屏名称都用它。 */
+  hint: string
   icon: LucideIcon
   tone: 'critical' | 'info' | 'warn' | 'success'
   onClick?: () => void
@@ -401,18 +449,22 @@ function StatTile({
           : 'text-ai'
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag
-      {...(onClick ? { type: 'button' as const, onClick } : {})}
-      className="rounded-[var(--r-card)] border border-ink-border bg-ink-1/75 p-4 text-left hover:bg-ink-2"
-    >
-      {/* 设计 §7.2：语义色从图标扩到数值 —— 数字才是一眼要读的东西，
+    <HoverTip text={hint} className="flex">
+      <Tag
+        {...(onClick ? { type: 'button' as const, onClick } : {})}
+        aria-label={[`${value} ${label}`, detail, hint].filter(Boolean).join(' · ')}
+        className="w-full rounded-[var(--r-card)] border border-ink-border bg-ink-1/75 p-4 text-left hover:bg-ink-2"
+      >
+        {/* 设计 §7.2：语义色从图标扩到数值 —— 数字才是一眼要读的东西，
           只给图标上色等于把语义放在了视线的次要位置。 */}
-      <div className="flex items-center justify-between">
-        <strong className={cn('text-[24px] leading-none', colors)}>{value}</strong>
-        <Icon size={17} className={colors} />
-      </div>
-      <p className="mt-2 text-meta text-ink-fg-2">{label}</p>
-    </Tag>
+        <div className="flex items-center justify-between">
+          <strong className={cn('text-[24px] leading-none', colors)}>{value}</strong>
+          <Icon size={17} className={colors} />
+        </div>
+        <p className="mt-2 text-meta text-ink-fg-2">{label}</p>
+        {detail ? <p className="mt-0.5 text-micro text-ink-fg-3">{detail}</p> : null}
+      </Tag>
+    </HoverTip>
   )
 }
 function SectionTitle({

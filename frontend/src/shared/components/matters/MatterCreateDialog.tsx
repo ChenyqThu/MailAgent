@@ -12,7 +12,12 @@ import {
   X
 } from 'lucide-react'
 
-import { BUILTIN_MATTER_TYPES, MATTER_PRIORITIES } from '@shared/api/types/matter'
+import {
+  BUILTIN_MATTER_TYPES,
+  MATTER_PRIORITIES,
+  MATTER_TAG_DEFAULT_COLOR,
+  MATTER_TAG_DEFAULT_SHAPE
+} from '@shared/api/types/matter'
 import type {
   BuiltinMatterType,
   MatterCreateDraftResource,
@@ -23,9 +28,11 @@ import type {
   MatterPriority,
   MatterTagDefinition
 } from '@shared/api/types/matter'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import {
   Select,
   SelectContent,
@@ -41,12 +48,13 @@ import {
   readMatterCreateDraft,
   writeMatterCreateDraft,
   type MatterCreateFields,
-  type MatterCreateResearch
+  type MatterCreateResearch,
+  type MatterCreateTagStyles
 } from './matterCreateDraft'
 import { stripEmailSubjectPrefix } from './matterResource'
 import { MatterTagChip } from './MatterTagMarker'
 import { MatterTagPicker } from './MatterTagPicker'
-import { matterTagMap, resolveMatterTag } from './matterTags'
+import { fallbackMatterTag, matterTagMap, resolveMatterTag } from './matterTags'
 import type { MatterCreateDefaults } from './matterWorkspaceStore'
 import { matterWriteErrorText, toastMatterFailure } from './matterWriteErrorText'
 
@@ -75,8 +83,9 @@ interface MatterCreateDialogProps {
   /** 可选的标签。不传就不出标签这一行。 */
   tagDefinitions?: readonly MatterTagDefinition[]
   onClose(): void
-  /** 创建成功后调用 `clearDraft`，否则下次打开还会恢复这份内容。 */
-  onCreate(input: MatterCreateInput, clearDraft: () => void): void
+  /** 创建成功后调用 `clearDraft`，否则下次打开还会恢复这份内容。它同时补写当场新建的标签的
+   *  样式，返回的 Promise 在样式写完后 resolve，之后再刷新标签列表。 */
+  onCreate(input: MatterCreateInput, clearDraft: () => Promise<void>): void
   onUseExisting?(
     candidate: MatterDuplicateCandidate,
     linkScope: MatterLinkScope
@@ -94,6 +103,7 @@ function initialFields(
     customMatterType: '',
     priority: prefill?.priority ?? 'p1',
     tags: prefill?.tags ?? [],
+    tagStyles: {},
     background: '',
     goal: '',
     linkScope: source?.threadId ? 'thread' : 'single',
@@ -118,6 +128,8 @@ export function MatterCreateDialog({
   const [customMatterType, setCustomMatterType] = useState('')
   const [priority, setPriority] = useState<MatterPriority>('p1')
   const [tags, setTags] = useState<string[]>([])
+  // 当场新建、选了非默认样式的标签：事项建好之后才写样式，和详情里新建标签一样。
+  const [tagStyles, setTagStyles] = useState<MatterCreateTagStyles>({})
   // v61：背景与目标是两个独立字段，创建面也照拆 —— 详情页能分开写、创建页只能合着写
   // 的话，第一版内容永远落在错误的那一列。
   const [background, setBackground] = useState('')
@@ -142,6 +154,7 @@ export function MatterCreateDialog({
   const researchRequestRef = useRef(0)
 
   const titleRef = useRef<HTMLInputElement>(null)
+  const duplicatesRef = useRef<HTMLElement>(null)
 
   const draftKey = matterCreateDraftKey(source?.internalId, defaults?.title)
   const initial = initialFields(source, defaults)
@@ -152,6 +165,7 @@ export function MatterCreateDialog({
     setCustomMatterType(fields.customMatterType)
     setPriority(fields.priority)
     setTags(fields.tags)
+    setTagStyles(fields.tagStyles)
     setBackground(fields.background)
     setGoal(fields.goal)
     setLinkScope(fields.linkScope)
@@ -220,6 +234,7 @@ export function MatterCreateDialog({
     customMatterType,
     priority,
     tags,
+    tagStyles,
     background,
     goal,
     linkScope,
@@ -295,10 +310,20 @@ export function MatterCreateDialog({
     containerRef: scopeRef,
     ignoreOutsideTargets: true
   })
+  useKeymapPresence(['mattersSubmit'], open)
 
   if (!shouldRender) return null
 
   const canSubmit = open && trimmedTitle !== '' && !busy && usingExistingId === null
+  // 当场新建的标签还没有定义行，按选的样式先显示出来。
+  const pickerDefinitions = tagDefinitions
+    ? [
+        ...tagDefinitions,
+        ...Object.entries(tagStyles)
+          .filter(([name]) => !tagDefinitions.some((definition) => definition.name === name))
+          .map(([name, style]) => ({ ...fallbackMatterTag(name), ...style }))
+      ]
+    : []
 
   const submit = (): void => {
     if (!canSubmit) return
@@ -324,7 +349,17 @@ export function MatterCreateDialog({
           }
         : undefined
     }
-    onCreate(input, () => clearMatterCreateDraft(draftKey))
+    const styled = Object.entries(tagStyles).filter(([name]) => tags.includes(name))
+    onCreate(input, async () => {
+      clearMatterCreateDraft(draftKey)
+      await Promise.all(
+        styled.map(([name, style]) =>
+          api
+            .setTagStyle(name, style, { reason: 'user_updated_matter_tag_style' })
+            .catch((error: unknown) => toastMatterFailure(t('matters.toast.saveFailed'), error, t))
+        )
+      )
+    })
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
@@ -349,6 +384,8 @@ export function MatterCreateDialog({
     if (!onUseExisting || usingExistingId !== null) return
     setUsingExistingId(candidate.matter.public_id)
     void Promise.resolve(onUseExisting(candidate, source?.threadId ? linkScope : 'single'))
+      // 已经去用那件事项了，这份没提交的内容就不用再留到下次新建。
+      .then(() => clearMatterCreateDraft(draftKey))
       .catch((error) => toastMatterFailure(t('matters.toast.saveFailed'), error, t))
       .finally(() => setUsingExistingId(null))
   }
@@ -652,11 +689,148 @@ export function MatterCreateDialog({
             </label>
             {/* 空闲时也占着这一行，边打字边检查时下面的字段不会上下跳。 */}
             <p aria-live="polite" className="mt-1 h-4 text-meta leading-4 text-ink-fg-3">
-              {effectiveDuplicatesLoading ? t('matters.create.duplicates.loading') : null}
+              {effectiveDuplicatesLoading ? (
+                t('matters.create.duplicates.loading')
+              ) : effectiveDuplicateCandidates.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    duplicatesRef.current?.scrollIntoView({ block: 'nearest' })
+                    duplicatesRef.current?.querySelector<HTMLElement>('button')?.focus()
+                  }}
+                  className="text-ai hover:underline"
+                >
+                  {t('matters.create.duplicates.found', {
+                    count: effectiveDuplicateCandidates.length
+                  })}
+                </button>
+              ) : null}
             </p>
           </div>
+          <div className="space-y-1.5">
+            <span className="text-aux text-ink-fg-1">{t('matters.create.type')}</span>
+            <Select
+              value={matterTypeSelection}
+              onValueChange={(value) => setMatterTypeSelection(value as MatterTypeSelection)}
+            >
+              <SelectTrigger aria-label={t('matters.create.type')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TYPE_UNSET}>{t('matters.create.typeUnset')}</SelectItem>
+                {BUILTIN_MATTER_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {type}
+                  </SelectItem>
+                ))}
+                <SelectItem value={TYPE_CUSTOM}>{t('matters.create.typeCustom')}</SelectItem>
+              </SelectContent>
+            </Select>
+            {matterTypeSelection === TYPE_CUSTOM ? (
+              <input
+                autoFocus
+                value={customMatterType}
+                onChange={(event) => setCustomMatterType(event.target.value)}
+                placeholder={t('matters.create.typeCustomPlaceholder')}
+                aria-label={t('matters.create.typeCustom')}
+                className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none focus:border-coral/60"
+              />
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <span className="text-aux text-ink-fg-1">{t('matters.create.priority')}</span>
+            <SegmentedControl<MatterPriority>
+              value={priority}
+              onChange={setPriority}
+              options={MATTER_PRIORITIES.map((value) => ({ value, label: value.toUpperCase() }))}
+              ariaLabel={t('matters.create.priority')}
+            />
+          </div>
+          {tagDefinitions ? (
+            <div className="space-y-1.5">
+              <span className="text-aux text-ink-fg-1">{t('matters.tags.pickerLabel')}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {tags.map((tag) => (
+                  <MatterTagChip
+                    key={tag}
+                    tag={resolveMatterTag(matterTagMap(pickerDefinitions), tag)}
+                    onRemove={() => setTags((current) => current.filter((value) => value !== tag))}
+                    removeLabel={t('matters.actions.removeTag', { tag })}
+                  />
+                ))}
+                <MatterTagPicker
+                  selectedTags={tags}
+                  tagDefinitions={pickerDefinitions}
+                  onChange={setTags}
+                  onCreate={(name, color, shape) => {
+                    setTags((current) => (current.includes(name) ? current : [...current, name]))
+                    if (color !== MATTER_TAG_DEFAULT_COLOR || shape !== MATTER_TAG_DEFAULT_SHAPE) {
+                      setTagStyles((current) => ({ ...current, [name]: { color, shape } }))
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+          {source ? (
+            <div className="space-y-1.5">
+              <span className="text-aux text-ink-fg-1">{t('matters.create.linkScope')}</span>
+              <div role="tablist" aria-label={t('matters.create.linkScope')} className="seg">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={linkScope === 'thread'}
+                  disabled={!source.threadId}
+                  onClick={() => setLinkScope('thread')}
+                  className={linkScope === 'thread' ? 'seg-active' : undefined}
+                >
+                  {t('matters.create.scopeThread', { count: source.threadCount })}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={linkScope === 'single'}
+                  onClick={() => setLinkScope('single')}
+                  className={linkScope === 'single' ? 'seg-active' : undefined}
+                >
+                  {t('matters.create.scopeSingle')}
+                </button>
+              </div>
+              <p className="text-meta text-ink-fg-3">
+                {t(
+                  source.threadId ? 'matters.create.scopeHint' : 'matters.create.threadUnavailable'
+                )}
+              </p>
+            </div>
+          ) : null}
+          <label className="block space-y-1.5">
+            <span className="text-aux text-ink-fg-1">{t('matters.state.backgroundLabel')}</span>
+            <textarea
+              rows={4}
+              value={background}
+              onChange={(event) => setBackground(event.target.value)}
+              placeholder={t('matters.state.backgroundPlaceholder')}
+              className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none placeholder:text-ink-fg-3 focus:border-coral/60"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-aux text-ink-fg-1">{t('matters.state.goalLabel')}</span>
+            <textarea
+              rows={3}
+              value={goal}
+              onChange={(event) => setGoal(event.target.value)}
+              placeholder={t('matters.create.goalPlaceholder')}
+              className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none placeholder:text-ink-fg-3 focus:border-coral/60"
+            />
+          </label>
+          {/* 提示对两个框都成立，所以放在 label **外面** —— 塞进 label 会被算进
+            textarea 的 accessible name（「目标 你写的这两段…」），按名字取控件就废了。 */}
+          <p className="text-aux text-ink-fg-2">{t('matters.create.descriptionHint')}</p>
+          {/* 候选放在所有字段之后：边打字边检查时它出现或消失，不会把正在填的字段顶下去。
+              标题下那一行说有几个，点了滚到这里。 */}
           {effectiveDuplicateCandidates.length > 0 ? (
             <section
+              ref={duplicatesRef}
               className="rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] p-3"
               aria-label={t('matters.create.duplicates.title')}
             >
@@ -727,119 +901,6 @@ export function MatterCreateDialog({
               </p>
             </section>
           ) : null}
-          <div className="space-y-1.5">
-            <span className="text-aux text-ink-fg-1">{t('matters.create.type')}</span>
-            <Select
-              value={matterTypeSelection}
-              onValueChange={(value) => setMatterTypeSelection(value as MatterTypeSelection)}
-            >
-              <SelectTrigger aria-label={t('matters.create.type')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={TYPE_UNSET}>{t('matters.create.typeUnset')}</SelectItem>
-                {BUILTIN_MATTER_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {type}
-                  </SelectItem>
-                ))}
-                <SelectItem value={TYPE_CUSTOM}>{t('matters.create.typeCustom')}</SelectItem>
-              </SelectContent>
-            </Select>
-            {matterTypeSelection === TYPE_CUSTOM ? (
-              <input
-                autoFocus
-                value={customMatterType}
-                onChange={(event) => setCustomMatterType(event.target.value)}
-                placeholder={t('matters.create.typeCustomPlaceholder')}
-                aria-label={t('matters.create.typeCustom')}
-                className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none focus:border-coral/60"
-              />
-            ) : null}
-          </div>
-          <div className="space-y-1.5">
-            <span className="text-aux text-ink-fg-1">{t('matters.create.priority')}</span>
-            <SegmentedControl<MatterPriority>
-              value={priority}
-              onChange={setPriority}
-              options={MATTER_PRIORITIES.map((value) => ({ value, label: value.toUpperCase() }))}
-              ariaLabel={t('matters.create.priority')}
-            />
-          </div>
-          {tagDefinitions ? (
-            <div className="space-y-1.5">
-              <span className="text-aux text-ink-fg-1">{t('matters.tags.pickerLabel')}</span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {tags.map((tag) => (
-                  <MatterTagChip
-                    key={tag}
-                    tag={resolveMatterTag(matterTagMap(tagDefinitions), tag)}
-                    onRemove={() => setTags((current) => current.filter((value) => value !== tag))}
-                    removeLabel={t('matters.actions.removeTag', { tag })}
-                  />
-                ))}
-                <MatterTagPicker
-                  selectedTags={tags}
-                  tagDefinitions={tagDefinitions}
-                  onChange={setTags}
-                />
-              </div>
-            </div>
-          ) : null}
-          {source ? (
-            <div className="space-y-1.5">
-              <span className="text-aux text-ink-fg-1">{t('matters.create.linkScope')}</span>
-              <div role="tablist" aria-label={t('matters.create.linkScope')} className="seg">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={linkScope === 'thread'}
-                  disabled={!source.threadId}
-                  onClick={() => setLinkScope('thread')}
-                  className={linkScope === 'thread' ? 'seg-active' : undefined}
-                >
-                  {t('matters.create.scopeThread', { count: source.threadCount })}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={linkScope === 'single'}
-                  onClick={() => setLinkScope('single')}
-                  className={linkScope === 'single' ? 'seg-active' : undefined}
-                >
-                  {t('matters.create.scopeSingle')}
-                </button>
-              </div>
-              <p className="text-meta text-ink-fg-3">
-                {t(
-                  source.threadId ? 'matters.create.scopeHint' : 'matters.create.threadUnavailable'
-                )}
-              </p>
-            </div>
-          ) : null}
-          <label className="block space-y-1.5">
-            <span className="text-aux text-ink-fg-1">{t('matters.state.backgroundLabel')}</span>
-            <textarea
-              rows={4}
-              value={background}
-              onChange={(event) => setBackground(event.target.value)}
-              placeholder={t('matters.state.backgroundPlaceholder')}
-              className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none placeholder:text-ink-fg-3 focus:border-coral/60"
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-aux text-ink-fg-1">{t('matters.state.goalLabel')}</span>
-            <textarea
-              rows={3}
-              value={goal}
-              onChange={(event) => setGoal(event.target.value)}
-              placeholder={t('matters.create.goalPlaceholder')}
-              className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body outline-none placeholder:text-ink-fg-3 focus:border-coral/60"
-            />
-          </label>
-          {/* 提示对两个框都成立，所以放在 label **外面** —— 塞进 label 会被算进
-            textarea 的 accessible name（「目标 你写的这两段…」），按名字取控件就废了。 */}
-          <p className="text-aux text-ink-fg-2">{t('matters.create.descriptionHint')}</p>
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-ink-border px-5 py-4">
           <button
@@ -849,16 +910,18 @@ export function MatterCreateDialog({
           >
             {t('common.cancel')}
           </button>
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={submit}
-            className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-body font-medium text-accent-fg disabled:opacity-50"
-          >
-            {/* 设计 create.jsx:100 `Btn kind="primary" icon="check"`。 */}
-            <Check size={14} className="shrink-0" />
-            {busy ? t('matters.create.creating') : t('matters.create.submit')}
-          </button>
+          <HoverTip text={t('matters.create.submit')} shortcut="mattersSubmit">
+            <button
+              type="button"
+              disabled={!canSubmit}
+              onClick={submit}
+              className="inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-coral/100 px-4 py-2 text-body font-medium text-accent-fg disabled:opacity-50"
+            >
+              {/* 设计 create.jsx:100 `Btn kind="primary" icon="check"`。 */}
+              <Check size={14} className="shrink-0" />
+              {busy ? t('matters.create.creating') : t('matters.create.submit')}
+            </button>
+          </HoverTip>
         </footer>
       </section>
     </div>

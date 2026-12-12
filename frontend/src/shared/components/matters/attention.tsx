@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import type { Matter, MatterAttentionSignal } from '@shared/api/types/matter'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
+import type { ShortcutId } from '@shared/keymap'
 
 // 词表与 tone 判定住在 ./attentionMeta（非组件导出不能与组件同住，见该文件头注）。
 import { ATTENTION_META, attentionTone } from './attentionMeta'
@@ -33,15 +35,20 @@ export function AttentionActions({
   matterId,
   signal,
   onAction,
-  compact = false
+  compact = false,
+  withShortcuts = false
 }: {
   matterId: string
   signal: MatterAttentionSignal
   onAction(matterId: string, signalId: number, action: 'resolved' | 'snoozed' | 'dismissed'): void
   compact?: boolean
+  /** 看板上 E/Z/D 处理焦点所在的行，按钮的提示里标出按键。 */
+  withShortcuts?: boolean
 }): React.ReactElement | null {
   const { t } = useTranslation()
   if (signal.id == null) return null
+  const tip = (label: string, id: ShortcutId): string =>
+    withShortcuts ? shortcutHint(label, id) : label
   const buttonClass = compact
     ? 'rounded p-1 hover:bg-ink-4'
     : 'inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta hover:bg-ink-4'
@@ -49,7 +56,7 @@ export function AttentionActions({
     <div className="flex shrink-0 items-center gap-1">
       <button
         type="button"
-        title={t('matters.attention.resolve')}
+        title={tip(t('matters.attention.resolve'), 'mattersSignalResolve')}
         aria-label={t('matters.attention.resolve')}
         onClick={() => onAction(matterId, signal.id as number, 'resolved')}
         className={buttonClass}
@@ -59,7 +66,7 @@ export function AttentionActions({
       </button>
       <button
         type="button"
-        title={t('matters.attention.snooze')}
+        title={tip(t('matters.attention.snooze'), 'mattersSignalSnooze')}
         aria-label={t('matters.attention.snooze')}
         onClick={() => onAction(matterId, signal.id as number, 'snoozed')}
         className={buttonClass}
@@ -69,7 +76,7 @@ export function AttentionActions({
       </button>
       <button
         type="button"
-        title={t('matters.attention.dismiss')}
+        title={tip(t('matters.attention.dismiss'), 'mattersSignalDismiss')}
         aria-label={t('matters.attention.dismiss')}
         onClick={() => onAction(matterId, signal.id as number, 'dismissed')}
         className={buttonClass}
