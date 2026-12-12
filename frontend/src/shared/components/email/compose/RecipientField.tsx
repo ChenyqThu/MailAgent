@@ -70,6 +70,17 @@ interface Props {
   error?: string
   /** 刚被自动加进来的地址，高亮一下。 */
   justAdded?: string | null
+  /** excludeEmails 里的地址在哪一栏（栏名）。加不进来时要说清楚它在哪。 */
+  locate?: (email: string) => string | null
+  /** 把另一栏里的这个人挪到这一栏。 */
+  onMoveHere?: (email: string) => void
+}
+
+/** 加不进来的地址：本人，或已经在另一栏（field = 那一栏的名字）。 */
+interface Rejection {
+  email: string
+  self: boolean
+  field: string | null
 }
 
 // Address-looking token finder (paste / comma-typed multi). Parens / quotes /
@@ -117,6 +128,11 @@ function withoutEmails(raw: string): string {
     .join(', ')
 }
 
+/** 地址收成 chip 之后输入框里留下的：不是地址的文字，加上没加进来的地址。 */
+function keepRest(raw: string, rejected: readonly Rejection[]): string {
+  return [withoutEmails(raw), ...rejected.map((r) => r.email)].filter(Boolean).join(', ')
+}
+
 interface ChipContact {
   email: string
   name: string
@@ -136,7 +152,9 @@ export function RecipientField({
   autoFocus,
   onInputChange,
   error,
-  justAdded
+  justAdded,
+  locate,
+  onMoveHere
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const [input, setInput] = useState('')
@@ -150,14 +168,20 @@ export function RecipientField({
   const [detail, setDetail] = useState<{ index: number; rect: DOMRect } | null>(null)
   // email(lower) → display name, accumulated from picks + loaded suggestions.
   const [learnedNames, setLearnedNames] = useState<Readonly<Record<string, string>>>({})
+  // 没加进来的地址留在输入框里，这里说明原因；改了输入就收掉。
+  const [rejection, setRejection] = useState<Rejection | null>(null)
+  // 正在编辑的 chip 改成了加不进来的样子：留在编辑态并说明。改到一半的文字也算这一栏没写完
+  // 的，发送时要拦下，不能按原来的地址发出去。
+  const [chipEditError, setChipEditError] = useState<{ text: string; message: string } | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
 
+  const unfinished = chipEditError?.text ?? input
   useEffect(() => {
-    onInputChange?.(input)
+    onInputChange?.(unfinished)
     return () => onInputChange?.('')
-  }, [input, onInputChange])
+  }, [unfinished, onInputChange])
 
   // 高亮只播一次：前面的人被移除时这个 chip 会重建。
   const [highlighted, setHighlighted] = useState<string | null>(null)
@@ -214,7 +238,12 @@ export function RecipientField({
 
   // debounce + 查询键 + 条数上限归 ./contact-suggest（日历与会者字段同源）；
   // gated on focus so the dropdown only queries while the user is in the field.
-  const { debounced, suggestions } = useContactSuggest({ query: input, enabled: focused, exclude })
+  const {
+    debounced,
+    suggestions,
+    isError: suggestFailed,
+    isFetching: suggesting
+  } = useContactSuggest({ query: input, enabled: focused, exclude })
 
   // Learn names as suggestions stream in; upgrade any matching chip's label.
   const [prevSuggestions, setPrevSuggestions] = useState(suggestions)
@@ -252,28 +281,44 @@ export function RecipientField({
     setHighlightedIndex(maxIndex)
   }
 
+  const rejectionOf = useCallback(
+    (email: string): Rejection | null => {
+      const lower = email.toLowerCase()
+      if (!blockedSet.has(lower)) return null
+      if (lower === normalizedSelf) return { email, self: true, field: null }
+      return { email, self: false, field: locate?.(email) ?? null }
+    },
+    [blockedSet, normalizedSelf, locate]
+  )
+
+  /** 返回加不进来的那些。已经在这一栏里的不算：人就在眼前。 */
   const addTokens = useCallback(
-    (tokens: string[]) => {
-      if (tokens.length === 0) return
+    (tokens: string[]): Rejection[] => {
       const seen = new Set(valuesLower)
       const next = [...values]
+      const rejected: Rejection[] = []
       for (const tok of tokens) {
         const lower = tok.toLowerCase()
         if (seen.has(lower)) continue
-        if (blockedSet.has(lower)) continue
+        const why = rejectionOf(tok)
+        if (why !== null) {
+          rejected.push(why)
+          continue
+        }
         seen.add(lower)
         next.push(tok)
       }
       if (next.length !== values.length) onChange(next)
+      setRejection(rejected[0] ?? null)
+      return rejected
     },
-    [values, valuesLower, onChange, blockedSet]
+    [values, valuesLower, onChange, rejectionOf]
   )
 
   const commitInput = useCallback((): boolean => {
     const emails = extractEmails(input)
     if (emails.length === 0) return false
-    addTokens(emails)
-    setInput(withoutEmails(input))
+    setInput(keepRest(input, addTokens(emails)))
     setDismissed(false)
     return true
   }, [input, addTokens])
@@ -306,29 +351,46 @@ export function RecipientField({
     [values, onChange]
   )
 
-  // 行内 chip 编辑提交（blur / Enter）：与其余三条提交路同走 canonicalizeEmail，
-  // 非法输入保留原 chip；编辑成已存在/被屏蔽地址 → 合并去重（移除本 chip）。
+  // 行内 chip 编辑提交（blur / Enter）：与其余三条提交路同走 canonicalizeEmail。
+  // 改成不完整的地址、本人或另一栏里的人：留在编辑态说明原因，返回 false；
+  // 改成这一栏里已有的人 → 合并去重（移除本 chip）。
   const commitChipEdit = useCallback(
-    (idx: number, raw: string) => {
-      setEditingIdx(null)
+    (idx: number, raw: string): boolean => {
       const v = raw.trim()
-      if (!v) {
-        onChange(values.filter((_, j) => j !== idx))
-        return
+      const canonical = v === '' ? null : canonicalizeEmail(v)
+      const why = canonical === null ? null : rejectionOf(canonical)
+      if (v !== '' && (canonical === null || why !== null)) {
+        setChipEditError({
+          text: v,
+          message:
+            why === null
+              ? t('compose.recipient.invalid', { text: v })
+              : why.self
+                ? t('compose.recipient.self')
+                : why.field !== null
+                  ? t('compose.recipient.inOther', { field: why.field })
+                  : t('compose.recipient.invalid', { text: v })
+        })
+        return false
       }
-      const canonical = canonicalizeEmail(v)
-      if (!canonical) return
+      setEditingIdx(null)
+      setChipEditError(null)
+      if (canonical === null) {
+        onChange(values.filter((_, j) => j !== idx))
+        return true
+      }
       const lower = canonical.toLowerCase()
-      if (values.some((x, j) => j !== idx && x.toLowerCase() === lower) || blockedSet.has(lower)) {
+      if (values.some((x, j) => j !== idx && x.toLowerCase() === lower)) {
         onChange(values.filter((_, j) => j !== idx))
-        return
+        return true
       }
-      if (values[idx] === canonical) return
+      if (values[idx] === canonical) return true
       const next = [...values]
       next[idx] = canonical
       onChange(next)
+      return true
     },
-    [values, onChange, blockedSet]
+    [values, onChange, rejectionOf, t]
   )
 
   const openDetailAt = useCallback((idx: number) => {
@@ -398,6 +460,11 @@ export function RecipientField({
         }
         if (e.key === 'Enter' || e.key === 'Tab') {
           e.preventDefault()
+          // 打的是一个加不进来的完整地址：说明原因，不要换成下拉里别的人。
+          if (e.key === 'Enter' && canonicalInput !== null && rejectionOf(canonicalInput)) {
+            commitInput()
+            return
+          }
           if (highlightedIndex < suggestions.length) {
             const c = suggestions[highlightedIndex]
             if (c) selectSuggestion(c)
@@ -464,6 +531,7 @@ export function RecipientField({
       selectSuggestion,
       pickRawAdd,
       canonicalInput,
+      rejectionOf,
       input,
       trimmed,
       commitInput
@@ -482,8 +550,7 @@ export function RecipientField({
         const { value, selectionStart, selectionEnd } = e.currentTarget
         const typed = value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? 0)
         const all = `${typed}, ${text}`
-        addTokens(extractEmails(all))
-        setInput(withoutEmails(all))
+        setInput(keepRest(all, addTokens(extractEmails(all))))
         setDismissed(false)
       }
     },
@@ -497,6 +564,25 @@ export function RecipientField({
 
   const listboxId = `recipient-suggest-${label}`
   const errorId = `${listboxId}-error`
+  const rejectionText =
+    rejection === null
+      ? null
+      : rejection.self
+        ? t('compose.recipient.self')
+        : rejection.field !== null
+          ? t('compose.recipient.inOther', { field: rejection.field })
+          : null
+  // 自己这一栏的说明优先于撰写面板传进来的（漏填、没写完）。
+  const fieldError = chipEditError?.message ?? rejectionText ?? error ?? null
+  // 补全的状态：查不了，或查完了没有人。输入已经是完整地址时有「添加」那一行，不用说。
+  const suggestNote =
+    !focused || dismissed || trimmed === '' || dropdownOpen
+      ? null
+      : suggestFailed
+        ? t('compose.recipient.suggestFailed')
+        : !suggesting && debounced === trimmed && canonicalInput === null
+          ? t('compose.recipient.noMatch')
+          : null
   const rawOptionIndex = suggestions.length
 
   return (
@@ -525,13 +611,21 @@ export function RecipientField({
                   defaultValue={addr}
                   aria-label={t('compose.recipient.editAria', { email: addr })}
                   className="recipient-chip !bg-ink-3 min-w-[160px] outline-none"
+                  aria-invalid={chipEditError !== null || undefined}
+                  aria-describedby={chipEditError !== null ? errorId : undefined}
                   onBlur={(e) => commitChipEdit(i, e.target.value)}
+                  onChange={() => setChipEditError(null)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur()
+                    // ⌘↩ 是发送，交给撰写面板；不合法时留在框里接着改。
+                    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
+                      e.preventDefault()
+                      if (commitChipEdit(i, e.currentTarget.value)) inputRef.current?.focus()
+                    }
                     if (e.key === 'Escape') {
                       e.preventDefault()
                       e.nativeEvent.stopImmediatePropagation()
                       setEditingIdx(null)
+                      setChipEditError(null)
                     }
                   }}
                 />
@@ -603,6 +697,7 @@ export function RecipientField({
               setInput(e.target.value)
               setDismissed(false)
               setChipSel(null)
+              setRejection(null)
             }}
             onKeyDown={handleKey}
             onPaste={handlePaste}
@@ -619,16 +714,49 @@ export function RecipientField({
                   ? `${listboxId}-rawadd`
                   : undefined
             }
-            aria-invalid={error !== undefined || undefined}
-            aria-describedby={error !== undefined ? errorId : undefined}
+            aria-invalid={(rejectionText ?? error ?? null) !== null || undefined}
+            aria-describedby={fieldError !== null ? errorId : undefined}
             autoComplete="off"
           />
         </div>
 
-        {error !== undefined && (
-          <div id={errorId} role="alert" className="pt-1 text-aux text-fail">
-            {error}
+        {fieldError !== null ? (
+          <div
+            id={errorId}
+            role="alert"
+            className="flex items-center gap-2 pt-1 text-aux text-fail"
+          >
+            <span className="min-w-0">{fieldError}</span>
+            {chipEditError === null &&
+              rejection !== null &&
+              rejection.field !== null &&
+              onMoveHere !== undefined && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    const { email } = rejection
+                    onMoveHere(email)
+                    setRejection(null)
+                    setInput((prev) =>
+                      prev
+                        .split(/\s*[,;]\s*/)
+                        .filter((part) => part !== '' && part.toLowerCase() !== email.toLowerCase())
+                        .join(', ')
+                    )
+                  }}
+                  className="shrink-0 rounded px-1.5 py-0.5 font-medium text-coral transition-colors duration-fast hover:bg-coral/10"
+                >
+                  {t('compose.recipient.moveHere')}
+                </button>
+              )}
           </div>
+        ) : (
+          suggestNote !== null && (
+            <div role="status" className="pt-1 text-aux text-ink-fg-2">
+              {suggestNote}
+            </div>
+          )
         )}
 
         {dropdownOpen && (

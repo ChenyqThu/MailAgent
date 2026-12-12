@@ -130,7 +130,7 @@ export function ComposeNewModal(): React.ReactElement | null {
           data-anim-card
           role="dialog"
           aria-modal="true"
-          aria-label={t('nav.composeNew')}
+          aria-label={t('compose.newTitle')}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => handleTab(e)}
           className={cn(
@@ -148,7 +148,7 @@ export function ComposeNewModal(): React.ReactElement | null {
             )}
           >
             <PenLine size={14} strokeWidth={2} className="text-ink-fg-2" />
-            <span className="text-aux font-medium text-ink-fg">{t('nav.composeNew')}</span>
+            <span className="text-aux font-medium text-ink-fg">{t('compose.newTitle')}</span>
             <div className="ml-auto flex items-center gap-1">
               <button
                 type="button"

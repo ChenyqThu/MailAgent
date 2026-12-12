@@ -122,6 +122,8 @@ export interface ComposeTabSnapshotController {
   endSession: () => void
   /** 草稿编辑存成了新的一行：现场和恢复槽都换到新行上，返回新行的现场。 */
   moveToSavedRow: (saved: ComposeSavedRow) => ComposeTabDraft | null
+  /** 存完留在原处（⌘S），期间没有新改动：内容已在草稿里，标签不再算改过，恢复槽清掉。 */
+  noteSaved: () => void
 }
 
 export function useComposeTabSnapshot({
@@ -224,7 +226,7 @@ export function useComposeTabSnapshot({
       ),
       fwdHydrated: mode !== 'forward' || fwdAttachState === 'done',
       dirty,
-      ...(isDraftEdit && lastSavedAt !== null ? { lastSavedAtMs: lastSavedAt.getTime() } : {}),
+      ...(lastSavedAt !== null ? { lastSavedAtMs: lastSavedAt.getTime() } : {}),
       ...(isOverlayMode(mode) && !planMerged ? { planPending: true } : {}),
       ...(sendUnknown ? { sendUnknown: true } : {})
     }
@@ -347,10 +349,25 @@ export function useComposeTabSnapshot({
     [currentSlotKey, getSnapshot, rowIdRef, writeSlot]
   )
 
+  const noteSaved = useCallback((): void => {
+    if (endedRef.current || dirtyRef.current) return
+    cancelScheduledWrite()
+    clearRecoverySlot(currentSlotKey())
+    writeTab(getSnapshot())
+  }, [cancelScheduledWrite, currentSlotKey, dirtyRef, getSnapshot, writeTab])
+
   // 草稿标签标题跟着主题走（同值不写）。
   useEffect(() => {
     if (isDraftEdit) setObjectTabTitle('email', rowIdRef.current, subject)
   }, [isDraftEdit, rowIdRef, subject, internalId])
 
-  return { restored, hasPendingRestore, getSnapshot, noteEdit, endSession, moveToSavedRow }
+  return {
+    restored,
+    hasPendingRestore,
+    getSnapshot,
+    noteEdit,
+    endSession,
+    moveToSavedRow,
+    noteSaved
+  }
 }

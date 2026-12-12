@@ -17,7 +17,7 @@ import { toastInfo, toastSuccess } from '@shared/state/toast'
 import { useActiveEmail } from '@shared/state/active-email'
 import { registerDraftEditor, useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
-import { offerUndo } from '@shared/lib/deferredCommit'
+import { offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
@@ -33,7 +33,12 @@ import { plaintextToHtml } from '@shared/lib/plaintext_html'
 import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
+import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import {
+  forgetSavedReply,
+  forgetSavedReplyRow,
+  rememberSavedReply,
+  savedRepliesFor,
   stashComposeHandoff,
   type ComposePlace,
   type ComposeRestore
@@ -51,9 +56,10 @@ import type {
 import { EmailBodyFrame } from '../EmailBodyFrame'
 import { hasAttachmentSource, isOverlayMode, type ComposeTabDraft } from './composeTabDraft'
 import { ComposeEditor, ComposeFormatToolbar } from './ComposeEditor'
-import { SendConfirmDialog } from './ComposeDialogs'
+import { MANY_RECIPIENTS, SendConfirmDialog } from './ComposeDialogs'
 import {
   deleteDraftWithUndo,
+  EMAIL_DRAFT_HIDE_SCOPE,
   putBackCompose,
   refreshDraftLists,
   restoreDeletedDraft,
@@ -71,6 +77,7 @@ import {
   composeWriteInFlight,
   hasLiveComposer,
   registerLiveComposer,
+  showEmail,
   type ComposeWriteOutcome
 } from './reopenCompose'
 import { useComposeContext } from './useComposeContext'
@@ -97,9 +104,6 @@ export type PanelMode = ComposeMode | 'draft-edit' | 'new'
  *  draft-edit 删除草稿 / 发送成功（替换语义顺带删原稿）。EmailDetail 据此收掉
  *  对应标签；普通关闭（取消编辑 / 存后关闭）不带原因，标签保留。 */
 export type ComposeCloseReason = 'sent' | 'deleted'
-
-/** 收件人（含抄送、密送）超过这个数，发送前要确认。 */
-const MANY_RECIPIENTS = 10
 
 /** "name" <a@x>, b@y; c@z → ['a@x','b@y','c@z'] —— 草稿回填 to_addr/cc_addr 提纯。 */
 function parseAddrList(raw?: string | null): string[] {
@@ -216,7 +220,8 @@ function ComposePanelBody({
   const [sendOpen, setSendOpen] = useState(false)
   const [planAttachments, setPlanAttachments] = useState(0)
   const [quoteHtml, setQuoteHtml] = useState('')
-  const [quoteOpen, setQuoteOpen] = useState(false)
+  // 回复时要对照原文写，引用默认展开；转发的引用就是要发出去的内容，收着。
+  const [quoteOpen, setQuoteOpen] = useState(mode === 'reply' || mode === 'reply-all')
   const [preserveOriginal, setPreserveOriginal] = useState(false)
   const [lineHeightChoice, setLineHeightChoice] = useState('')
   const [splitQuote, setSplitQuote] = useState(false)
@@ -522,10 +527,8 @@ function ComposePanelBody({
           savedAtMs: snap.savedAtMs
         })
       }
-      if (isDraftEdit) {
-        if (typeof snap.draftRowId === 'number') rowIdRef.current = snap.draftRowId
-        if (typeof snap.lastSavedAtMs === 'number') setLastSavedAt(new Date(snap.lastSavedAtMs))
-      }
+      if (isDraftEdit && typeof snap.draftRowId === 'number') rowIdRef.current = snap.draftRowId
+      if (typeof snap.lastSavedAtMs === 'number') setLastSavedAt(new Date(snap.lastSavedAtMs))
       if (snap.savedDraftId !== undefined) savedDraftIdRef.current = snap.savedDraftId
       if (snap.bodyHtml !== null) {
         setBodyHtml(snap.bodyHtml)
@@ -542,33 +545,40 @@ function ComposePanelBody({
     [isDraftEdit, restoreSnapshotAttachments, setBodyHtml]
   )
 
-  const { restored, hasPendingRestore, getSnapshot, noteEdit, endSession, moveToSavedRow } =
-    useComposeTabSnapshot({
-      place,
-      source,
-      editor,
-      planApplied,
-      formReady,
-      initialTabDraft,
-      to,
-      cc,
-      bcc,
-      subject,
-      importance,
-      ccVisible,
-      bccVisible,
-      lineHeightChoice,
-      attachList: attachments.attachList,
-      fwdAttachState: attachments.fwdAttachState,
-      dirty,
-      dirtyRef,
-      rowIdRef,
-      savedDraftIdRef,
-      lastSavedAt,
-      sendUnknown,
-      latestBodyHtmlRef,
-      onRestore: handleRestore
-    })
+  const {
+    restored,
+    hasPendingRestore,
+    getSnapshot,
+    noteEdit,
+    endSession,
+    moveToSavedRow,
+    noteSaved
+  } = useComposeTabSnapshot({
+    place,
+    source,
+    editor,
+    planApplied,
+    formReady,
+    initialTabDraft,
+    to,
+    cc,
+    bcc,
+    subject,
+    importance,
+    ccVisible,
+    bccVisible,
+    lineHeightChoice,
+    attachList: attachments.attachList,
+    fwdAttachState: attachments.fwdAttachState,
+    dirty,
+    dirtyRef,
+    rowIdRef,
+    savedDraftIdRef,
+    lastSavedAt,
+    sendUnknown,
+    latestBodyHtmlRef,
+    onRestore: handleRestore
+  })
   useEffect(() => {
     noteEditRef.current = noteEdit
   }, [noteEdit])
@@ -690,6 +700,8 @@ function ComposePanelBody({
   const handleQueued = useCallback(
     ({ scheduled, payload, snapshot }: QueuedSend) => {
       const draftRowId = isDraftEdit ? rowIdRef.current : savedDraftIdRef.current
+      // 这封草稿发出去了，再按回复不能接着写它。
+      if (draftRowId !== null) forgetSavedReplyRow(draftRowId)
       endSession()
       markClean()
       setSendOpen(false)
@@ -770,6 +782,25 @@ function ComposePanelBody({
     saveRef.current = saveDraftAsync
   })
 
+  /** 回复存成了草稿：之后再对这封邮件按同一种回复，接着写这一封。 */
+  const rememberSaved = (saved: SavedDraft): void => {
+    if (!isOverlayMode(mode) || saved.rowId === null) return
+    const snapshot = getSnapshot()
+    if (snapshot === null) return
+    const { attachmentIds } = saved
+    rememberSavedReply(place, saved.rowId, {
+      ...snapshot,
+      attachments: snapshot.attachments.map((a) =>
+        a.stageId !== undefined && attachmentIds[a.filename] !== undefined
+          ? { filename: a.filename, size: a.size, attachmentId: attachmentIds[a.filename] }
+          : a
+      ),
+      dirty: !saved.clean,
+      savedDraftId: saved.rowId,
+      lastSavedAtMs: Date.now()
+    })
+  }
+
   // 预填或恢复的内容还在路上就要关：等它落进表单再存，否则存下的草稿是残缺的。
   // 草稿读不出来时等不到，得到 false。
   const readyWaitersRef = useRef<Array<(ready: boolean) => void>>([])
@@ -841,6 +872,7 @@ function ComposePanelBody({
         return null
       }
       const savedSubject = getSnapshot()?.subject ?? subject
+      rememberSaved(saved)
       finishing = true
       return () => {
         saved.retarget(false)
@@ -893,6 +925,55 @@ function ComposePanelBody({
   } = useComposeGuard({ isDirty: hasUnsaved, saveBeforeClose, onCleanClose: closeClean })
 
   const busy = savePending || sendPending || closing || awaiting !== null
+
+  // 这封邮件另有一封存过的回复草稿（方式不同，或者那封后来在草稿箱里改过）：提示可以接着写。
+  const [savedOther, setSavedOther] = useState(() =>
+    isOverlayMode(mode)
+      ? (savedRepliesFor(internalId).find(
+          (saved) => saved.rowId !== source.restore?.draft.savedDraftId
+        ) ?? null)
+      : null
+  )
+  const savedOtherQ = useQuery({
+    queryKey: qk.email.detail(savedOther?.rowId ?? -1),
+    queryFn: () => mailApi.email.get(savedOther!.rowId),
+    enabled: savedOther !== null,
+    staleTime: 30_000
+  })
+  const hiddenDrafts = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
+  const savedOtherAlive =
+    savedOtherQ.data !== undefined &&
+    savedOtherQ.data !== null &&
+    isDraftsMailbox(savedOtherQ.data.mailbox)
+  // 正等着删除的那封不提示；撤销删除后提示回来。
+  const offerSavedOther =
+    savedOther !== null && savedOtherAlive && !hiddenDrafts.has(String(savedOther.rowId))
+  useEffect(() => {
+    // 那封草稿已经不在草稿箱里了（发出、删掉）。
+    if (savedOther !== null && savedOtherQ.isSuccess && !savedOtherAlive) {
+      forgetSavedReply({ mode: savedOther.mode, internalId })
+    }
+  }, [savedOther, savedOtherQ.isSuccess, savedOtherAlive, internalId])
+  const continueSaved = (): void => {
+    if (savedOther === null) return
+    const { mode: savedMode, rowId, draft } = savedOther
+    attemptClose(() => {
+      if (draft === null || !isOverlayMode(savedMode)) {
+        onClose()
+        showEmail(rowId, savedOtherQ.data?.subject ?? '', context)
+        return
+      }
+      stashComposeHandoff(
+        { mode: savedMode, internalId },
+        {
+          draft: { ...draft, mode: savedMode, savedDraftId: rowId },
+          focusBody: true
+        }
+      )
+      if (savedMode === mode) onRemount()
+      else useComposeStore.getState().openCompose(internalId, savedMode)
+    })
+  }
   useEffect(() => {
     busyRef.current = busy
   }, [busy])
@@ -977,11 +1058,13 @@ function ComposePanelBody({
       rejectRecipient(unfinished, typingRef.current[unfinished])
       return
     }
-    if (to.length === 0) {
+    const recipients = [...to, ...cc, ...bcc]
+    // 新邮件和草稿可以只有抄送或密送。回复、转发的「收件人」一栏不能空：回复时服务端会
+    // 改发给原发件人，转发则发不出去。
+    if (recipients.length === 0 || (isOverlayMode(mode) && to.length === 0)) {
       rejectRecipient('to', null)
       return
     }
-    const recipients = [...to, ...cc, ...bcc]
     const risky =
       recipients.length > MANY_RECIPIENTS ||
       recipients.some((addr) => isExternalAddress(addr)) ||
@@ -990,29 +1073,46 @@ function ComposePanelBody({
     else startSend()
   }
 
+  /** 顶部按钮：存草稿并关闭。草稿编辑没有改动时草稿箱里就是这份内容，直接关。 */
+  const handleSaveDraftClose = (): void => {
+    if (saveBlocked !== null) {
+      explainBlocked(saveBlocked)
+      return
+    }
+    if (isDraftEdit && !hasUnsaved()) attemptClose(onClose)
+    else saveAndClose(onClose)
+  }
+
+  /** ⌘S：存完留在原处接着写。 */
   const handleSaveDraft = (): void => {
     if (saveBlocked !== null) {
       explainBlocked(saveBlocked)
       return
     }
-    if (!isDraftEdit) {
-      saveAndClose(onClose)
-      return
-    }
     const finishWrite = beginWrite()
     const typingNote = typingNotSaved()
+    let outcome: ComposeWriteOutcome = 'kept'
     saveDraftAsync()
       .then(
         (saved) => {
           // 存的同时又按了关闭：换标签和提示都由关闭那边接着做。
           if (closeSavingRef.current !== null) return
-          toastSuccess(t('compose.toast.draftOk'), typingNote)
+          rememberSaved(saved)
+          if (!mountedRef.current && !isDraftEdit && saved.clean) {
+            // 存的时候用户去了别处：内容都在草稿里了，回来不要再看到一张没存过的回复。
+            endSession()
+            closeAbandoned()
+            outcome = 'gone'
+          } else {
+            if (!isDraftEdit) noteSaved()
+            toastSuccess(t('compose.toast.draftOk'), typingNote)
+          }
           saved.retarget(true)
           void refreshDraftLists(context)
         },
         () => {}
       )
-      .finally(() => finishWrite('kept'))
+      .finally(() => finishWrite(outcome))
   }
 
   const handleDeleteDraft = (): void => {
@@ -1058,6 +1158,20 @@ function ComposePanelBody({
     }
   }
 
+  /** 换方式后焦点放回哪里。从方式菜单换时焦点在菜单上，按正文里上次的位置算。 */
+  const readSwitchFocus = (): ComposeFocusHint => {
+    const hint = readComposeFocus(panelRef.current, editor)
+    const active = document.activeElement
+    if (hint.focusBody !== false || (isEditableTarget(active) && !isInsideOverlay(active))) {
+      return hint
+    }
+    const selection = editor?.state.selection
+    return {
+      focusBody: true,
+      ...(selection ? { bodySelection: { from: selection.from, to: selection.to } } : {})
+    }
+  }
+
   /** 换一种回复方式：写好的内容带过去，自动填的收件人和主题换成新方式的。 */
   const switchMode = (next: ComposeMode): void => {
     if (!isOverlayMode(mode) || next === mode || busy) return
@@ -1067,6 +1181,7 @@ function ComposePanelBody({
       return
     }
     const snapshot = hasUnsaved() ? getSnapshot() : null
+    const focus = readSwitchFocus()
     endSession()
     markClean()
     if (snapshot !== null) {
@@ -1104,7 +1219,8 @@ function ComposePanelBody({
             planPending: true
           },
           bodyFinal: snapshot.bodyHtml !== null && planApplied,
-          added: [...to, ...cc, ...bcc]
+          added: [...to, ...cc, ...bcc],
+          ...focus
         }
       )
       if (failedUploads > 0) {
@@ -1237,7 +1353,7 @@ function ComposePanelBody({
         fileInputRef={attachments.fileInputRef}
         onSendClick={handleSendClick}
         onDiscard={handleDiscard}
-        onSaveDraftClick={handleSaveDraft}
+        onSaveDraftClick={handleSaveDraftClose}
         onInsertSignature={insertSignature}
         onOpenLibraryPicker={() => setLibraryPickerOpen(true)}
         onFilesSelected={attachments.handleFilesSelected}
@@ -1286,6 +1402,26 @@ function ComposePanelBody({
           onDismiss={() => setMissingSeen(missingKey)}
         />
       )}
+      {offerSavedOther && (
+        <ComposeNoticeBar
+          message={t('compose.savedReply.notice', {
+            time: new Date(savedOther.savedAtMs).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            }),
+            mode: t(
+              savedOther.mode === 'reply-all'
+                ? 'compose.modeReplyAll'
+                : savedOther.mode === 'forward'
+                  ? 'compose.modeForward'
+                  : 'compose.modeReply'
+            )
+          })}
+          actionLabel={t('compose.savedReply.continue')}
+          onAction={continueSaved}
+          onDismiss={() => setSavedOther(null)}
+        />
+      )}
       {planSuggestion !== null && (
         <ComposeNoticeBar
           message={t('compose.planSuggestionReady')}
@@ -1327,14 +1463,18 @@ function ComposePanelBody({
           onCollapse={collapse}
           onTyping={handleTyping}
           recipientError={
-            recipientError === null || (recipientError.text === null && to.length > 0)
+            recipientError === null ||
+            (recipientError.text === null &&
+              (isOverlayMode(mode) ? to : [...to, ...cc, ...bcc]).length > 0)
               ? null
               : {
                   field: recipientError.field,
                   message:
-                    recipientError.text === null
-                      ? t('compose.toast.toRequired')
-                      : t('compose.recipient.invalid', { text: recipientError.text })
+                    recipientError.text !== null
+                      ? t('compose.recipient.invalid', { text: recipientError.text })
+                      : cc.length + bcc.length > 0
+                        ? t('compose.toast.toFieldRequired')
+                        : t('compose.toast.toRequired')
                 }
           }
           justAdded={justAdded}

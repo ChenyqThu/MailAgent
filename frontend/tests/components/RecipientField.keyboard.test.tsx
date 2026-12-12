@@ -140,7 +140,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     expect(onChange).toHaveBeenCalledWith(['a@x.com'])
   })
 
-  test('chip edit into an invalid value keeps the original chip (no garbage commit)', async () => {
+  test('chip edit into an invalid value stays in edit mode and says why; Esc keeps the original chip', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
     fireEvent.click(screen.getByTitle('a@x.com'))
     const dialog = await screen.findByRole('dialog')
@@ -149,7 +149,12 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     fireEvent.change(editInput, { target: { value: 'not-an-email' } })
     fireEvent.blur(editInput)
     expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('编辑 a@x.com')).toBe(editInput)
+    expect(screen.getByRole('alert').textContent).toContain('「not-an-email」不是完整的邮箱地址')
+    fireEvent.keyDown(editInput, { key: 'Escape' })
     expect(screen.getByTitle('a@x.com')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   test('chip edit trims wrapping punctuation before committing', async () => {
@@ -308,5 +313,98 @@ describe('RecipientField — 复制邮箱', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(useToastStore.getState().items[0]?.title).toBe(title))
     vi.unstubAllGlobals()
+  })
+})
+
+describe('RecipientField — 加不进来的地址要说清楚 (compose-n05)', () => {
+  test('输入自己的地址回车：留在输入框里，说明是自己的地址', () => {
+    const { onChange, input } = setup()
+    fireEvent.change(input, { target: { value: 'me@acme.com' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input.value).toBe('me@acme.com')
+    expect(screen.getByRole('alert').textContent).toBe('这是你自己的地址')
+    fireEvent.change(input, { target: { value: 'me@acme.co' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('地址已经在抄送里：说明在哪一栏，点「移到这里」挪过来', () => {
+    const onMoveHere = vi.fn()
+    const { onChange, input } = setup({
+      excludeEmails: ['dup@x.com'],
+      locate: (email) => (email.toLowerCase() === 'dup@x.com' ? '抄送' : null),
+      onMoveHere
+    })
+    fireEvent.change(input, { target: { value: 'ok@x.com, DUP@x.com' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith(['ok@x.com'])
+    expect(input.value).toBe('DUP@x.com')
+    expect(screen.getByRole('alert').textContent).toContain('已在抄送里')
+    fireEvent.click(screen.getByRole('button', { name: '移到这里' }))
+    expect(onMoveHere).toHaveBeenCalledWith('DUP@x.com')
+    expect(input.value).toBe('')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('下拉里有别的人时，回车打的是另一栏里的地址：不换成下拉里的人', async () => {
+    mockContactSuggest.mockResolvedValue([{ email: 'dupe@x.com', name: 'Dupe', count: 1 }])
+    const { onChange, input } = setup({
+      excludeEmails: ['dup@x.com'],
+      locate: () => '抄送'
+    })
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'dup@x.com' } })
+    await screen.findByRole('listbox')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toContain('已在抄送里')
+  })
+
+  test('chip 改成不合法的样子还没改好：算作这一栏没写完的文字，发送会被拦下；Esc 后不再算', async () => {
+    const onInputChange = vi.fn()
+    setup({ values: ['a@x.com'], onInputChange })
+    fireEvent.click(screen.getByTitle('a@x.com'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
+    const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
+    fireEvent.change(editInput, { target: { value: 'a@' } })
+    fireEvent.blur(editInput)
+    expect(onInputChange).toHaveBeenLastCalledWith('a@')
+    fireEvent.keyDown(editInput, { key: 'Escape' })
+    expect(onInputChange).toHaveBeenLastCalledWith('')
+  })
+
+  test('编辑 chip 改成自己的地址：留在编辑态并说明', async () => {
+    const { onChange } = setup({ values: ['a@x.com'] })
+    fireEvent.click(screen.getByTitle('a@x.com'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
+    const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
+    fireEvent.change(editInput, { target: { value: 'me@acme.com' } })
+    fireEvent.keyDown(editInput, { key: 'Enter' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('编辑 a@x.com')).toBe(editInput)
+    expect(screen.getByRole('alert').textContent).toBe('这是你自己的地址')
+  })
+})
+
+describe('RecipientField — 补全失败或没有匹配 (compose-n10)', () => {
+  test('没有匹配的联系人：说出来；输入是完整地址时不说', async () => {
+    const { input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '张' } })
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('没有匹配的联系人'))
+    fireEvent.change(input, { target: { value: 'new@x.com' } })
+    await screen.findByRole('listbox')
+    expect(screen.queryByText('没有匹配的联系人')).toBeNull()
+  })
+
+  test('查询失败：说明查不到，可以直接输入完整邮箱', async () => {
+    mockContactSuggest.mockRejectedValue(new Error('boom'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { input } = setup()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '张' } })
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('联系人查不到，可以直接输入完整邮箱')
+    )
   })
 })

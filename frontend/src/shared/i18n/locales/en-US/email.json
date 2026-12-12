@@ -303,8 +303,14 @@
     "subject": "Subject",
     "subjectPlaceholder": "(no subject)",
     "send": "Send",
-    "saveDraft": "Save draft",
+    "saveDraftClose": "Save and close",
+    "saveDraftCloseHint": "Saves as a draft and closes. To save without closing, press",
     "savedAt": "Saved {time}",
+    "newTitle": "New email",
+    "savedReply": {
+      "notice": "You saved a “{mode}” draft at {time}",
+      "continue": "Continue that draft"
+    },
     "discard": "Discard",
     "cancel": "Cancel",
     "close": "Close",
@@ -329,7 +335,8 @@
       "nameSeparator": ", ",
       "pickFiles": "Add attachments",
       "showMore": "Show {count} more attachment(s)",
-      "showLess": "Collapse attachments"
+      "showLess": "Collapse attachments",
+      "removed": "Removed “{name}”"
     },
     "panelAria": "Compose email",
     "recipient": {
@@ -343,7 +350,12 @@
       "detailAria": "Contact details for {name}",
       "editAria": "Edit {email}",
       "removeAria": "Remove {email}",
-      "invalid": "\"{text}\" isn't a complete email address. Finish it or delete it."
+      "invalid": "\"{text}\" isn't a complete email address. Finish it or delete it.",
+      "self": "That's your own address",
+      "inOther": "Already in {field}",
+      "moveHere": "Move here",
+      "suggestFailed": "Couldn't look up contacts. You can type the full email address.",
+      "noMatch": "No matching contacts"
     },
     "waitingUploads": "{n, plural, one {Waiting for # attachment to upload} other {Waiting for # attachments to upload}}",
     "sendBlocked": {
@@ -453,13 +465,15 @@
       "slashH3Sub": "Small heading",
       "slashUlSub": "Bulleted list",
       "slashOlSub": "Numbered list",
-      "slashQuoteSub": "Quote block",
+      "slashQuoteSub": "Quote a passage",
       "slashCodeSub": "Monospace code",
       "slashHrSub": "Horizontal rule"
     },
     "sendConfirm": {
       "title": "{n, plural, one {Send to # recipient?} other {Send to # recipients?}}",
-      "body": "Once sent, this email can't be recalled. Check the recipients and attachments.",
+      "body": "You can still undo for {seconds} seconds after you send.",
+      "externalReason": "{n, plural, one {# recipient is outside your organization.} other {# recipients are outside your organization.}}",
+      "manyReason": "{n} recipients. We check with you before sending to more than {max}.",
       "confirm": "{n, plural, one {Send to # person} other {Send to # people}}",
       "external": "External",
       "attachments": "Includes {n} attachment(s)",
@@ -471,6 +485,9 @@
       "sendOk": "Email sent",
       "sending": "Sending…",
       "sendScheduled": "{n, plural, one {Sending in # second} other {Sending in # seconds}}",
+      "sendScheduledTo": "“{subject}” goes to {name} in {n, plural, one {# second} other {# seconds}}",
+      "sendScheduledNoSubject": "Sending to {name} in {n, plural, one {# second} other {# seconds}}",
+      "recipientAndMore": "{name} and {others, plural, one {# other} other {# others}}",
       "sendUndone": "Send undone. Your message is back in the composer.",
       "undoTooLateSending": "The email is already being sent, so it can't be undone",
       "undoTooLateSent": "The email has already been sent, so it can't be undone",
@@ -487,6 +504,7 @@
       "switchWhileUploading": "Attachments are still uploading. Switch once they finish.",
       "failedAttachmentsDropped": "{n, plural, one {# attachment didn't upload and wasn't carried over} other {# attachments didn't upload and weren't carried over}}",
       "toRequired": "Add at least one recipient",
+      "toFieldRequired": "The To field can't be empty",
       "ccCleared": "{n, plural, one {Removed # Cc recipient} other {Removed # Cc recipients}}",
       "bccCleared": "{n, plural, one {Removed # Bcc recipient} other {Removed # Bcc recipients}}",
       "mentionAdded": "Added {name} to recipients",

@@ -269,10 +269,27 @@ function onUndoFailed(send: PendingSend, error: unknown): void {
   if (pendingSends.has(send.scheduleId) && send.dueAt > Date.now()) offerSendUndo(send)
 }
 
+/** 连着发出几封时，每条提示要看得出是哪一封：写上主题和收件人。 */
+function scheduledTitle({ snapshot }: PendingSend, seconds: number): string {
+  const recipients = [...snapshot.to, ...snapshot.cc, ...snapshot.bcc]
+  if (recipients.length === 0) return tr('compose.toast.sendScheduled', { n: seconds })
+  const name =
+    recipients.length === 1
+      ? recipients[0]
+      : tr('compose.toast.recipientAndMore', {
+          name: recipients[0],
+          others: recipients.length - 1
+        })
+  const subject = snapshot.subject.trim()
+  return subject === ''
+    ? tr('compose.toast.sendScheduledNoSubject', { n: seconds, name })
+    : tr('compose.toast.sendScheduledTo', { n: seconds, name, subject })
+}
+
 function offerSendUndo(send: PendingSend): void {
   const windowMs = send.dueAt - Date.now()
   send.toastId = offerUndo({
-    title: tr('compose.toast.sendScheduled', { n: Math.ceil(windowMs / 1000) }),
+    title: scheduledTitle(send, Math.ceil(windowMs / 1000)),
     windowMs,
     undo: () => send.ctx.api.email.cancelScheduledSend(send.scheduleId),
     onUndone: () => settleUndone(send),

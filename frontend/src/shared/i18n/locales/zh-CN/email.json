@@ -303,8 +303,14 @@
     "subject": "主题",
     "subjectPlaceholder": "（无主题）",
     "send": "发送",
-    "saveDraft": "保存草稿",
+    "saveDraftClose": "存草稿并关闭",
+    "saveDraftCloseHint": "存成草稿后关闭。只保存不关闭按",
     "savedAt": "已保存 {time}",
+    "newTitle": "新邮件",
+    "savedReply": {
+      "notice": "你在 {time} 存过一封「{mode}」草稿",
+      "continue": "接着写那一封"
+    },
     "discard": "丢弃",
     "cancel": "取消",
     "close": "关闭",
@@ -329,7 +335,8 @@
       "nameSeparator": "、",
       "pickFiles": "添加附件",
       "showMore": "展开其余 {count} 个附件",
-      "showLess": "收起附件"
+      "showLess": "收起附件",
+      "removed": "已移除「{name}」"
     },
     "panelAria": "撰写邮件",
     "recipient": {
@@ -343,7 +350,12 @@
       "detailAria": "{name} 的联系人详情",
       "editAria": "编辑 {email}",
       "removeAria": "移除 {email}",
-      "invalid": "「{text}」不是完整的邮箱地址，请补全或删掉"
+      "invalid": "「{text}」不是完整的邮箱地址，请补全或删掉",
+      "self": "这是你自己的地址",
+      "inOther": "已在{field}里",
+      "moveHere": "移到这里",
+      "suggestFailed": "联系人查不到，可以直接输入完整邮箱",
+      "noMatch": "没有匹配的联系人"
     },
     "waitingUploads": "等待 {n} 个附件上传",
     "sendBlocked": {
@@ -453,13 +465,15 @@
       "slashH3Sub": "小标题",
       "slashUlSub": "圆点项目符号",
       "slashOlSub": "编号列表",
-      "slashQuoteSub": "引用块 blockquote",
+      "slashQuoteSub": "引用一段文字",
       "slashCodeSub": "等宽代码",
       "slashHrSub": "水平分隔线"
     },
     "sendConfirm": {
       "title": "发送给 {n} 位收件人？",
-      "body": "发出后无法撤回。请确认收件人和附件无误。",
+      "body": "点发送后 {seconds} 秒内仍可撤销。",
+      "externalReason": "其中 {n} 位是公司外部的地址。",
+      "manyReason": "共 {n} 位收件人，超过 {max} 位时会先请你确认。",
       "confirm": "发送给 {n} 人",
       "external": "外部",
       "attachments": "含 {n} 个附件",
@@ -471,6 +485,9 @@
       "sendOk": "邮件已发送",
       "sending": "正在发送…",
       "sendScheduled": "{n} 秒后发出",
+      "sendScheduledTo": "「{subject}」{n} 秒后发给 {name}",
+      "sendScheduledNoSubject": "{n} 秒后发给 {name}",
+      "recipientAndMore": "{name} 和另外 {others} 人",
       "sendUndone": "已撤销发送，邮件放回了撰写窗口",
       "undoTooLateSending": "邮件正在发出，来不及撤销了",
       "undoTooLateSent": "邮件已经发出，来不及撤销了",
@@ -487,6 +504,7 @@
       "switchWhileUploading": "附件还在上传，传完再切换",
       "failedAttachmentsDropped": "{n} 个附件没有上传成功，没有带过来",
       "toRequired": "请至少填写一个收件人",
+      "toFieldRequired": "「收件人」一栏不能为空",
       "ccCleared": "已移除 {n} 位抄送人",
       "bccCleared": "已移除 {n} 位密送人",
       "mentionAdded": "已把「{name}」加到收件人",

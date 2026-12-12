@@ -268,7 +268,7 @@ describe('内容还没放回表单时 (compose-02)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: '重试' })).toBeNull())
     // 引用块到了，说明预填已经落进表单。
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /引用/, expanded: false })).toBeTruthy()
+      expect(screen.getByRole('button', { name: /引用/, expanded: true })).toBeTruthy()
     )
     expect(subjectField().value).toBe('我改的主题')
     expect(bodyText()).toContain('我写的正文')
@@ -341,7 +341,7 @@ describe('保存期间继续输入 (compose-11)', () => {
     )
     await waitFor(() => expect(subjectField().value).toBe('周报草稿'))
     editSubject('第一版')
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     editSubject('第二版')
     await act(async () => resolveDraft({ success: true, mirror_internal_id: 501 }))
@@ -365,7 +365,7 @@ describe('保存期间继续输入 (compose-11)', () => {
     )
     await waitFor(() => expect(subjectField().value).toBe('周报草稿'))
     editSubject('第一版')
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(guard.current?.isDirty()).toBe(false))
     expect(readRecoverySlot('draft:501')).toBeNull()
   })

@@ -133,7 +133,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     act(() => useComposeStore.getState().openCompose(42, 'reply'))
     renderWithClient(<ComposePanel />)
     await waitFor(() => expect(screen.getByText('alice@acme.com')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^存草稿并关闭$/ }))
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     expect(mockDraft.mock.calls[0][0]).toMatchObject({ internalId: 42, mode: 'reply' })
   })

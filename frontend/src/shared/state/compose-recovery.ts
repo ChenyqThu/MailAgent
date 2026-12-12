@@ -114,6 +114,122 @@ export function latestNewSlotKey(): string | null {
   }
 }
 
+// ── 存成草稿的回复 ───────────────────────────────────────────────────────
+// 回复、回复全部、转发存成草稿关掉后，再对同一封邮件按回复要接着写那一封，而不是重开一封
+// 新的（后者再存一次就多出一封重复的草稿）。按「原邮件 + 方式」记下草稿行和存下时的内容。
+
+const SAVED_PREFIX = 'mailagent.composeSavedReply.v1:'
+const MAX_SAVED = 50
+
+export interface SavedReplyDraft {
+  /** 草稿箱里的那一行。 */
+  readonly rowId: number
+  readonly savedAtMs: number
+  /** 存下时的内容。null = 草稿后来在别处改过，这里的内容已经不是最新的，只能去打开那封草稿。 */
+  readonly draft: ComposeTabDraft | null
+}
+
+function savedKeys(): string[] {
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key?.startsWith(SAVED_PREFIX)) keys.push(key.slice(SAVED_PREFIX.length))
+  }
+  return keys
+}
+
+export function readSavedReply(place: ComposePlace): SavedReplyDraft | null {
+  try {
+    const raw = localStorage.getItem(SAVED_PREFIX + composePlaceKey(place))
+    if (raw === null) return null
+    const rec = JSON.parse(raw) as { rowId?: unknown; savedAtMs?: unknown; draft?: unknown }
+    if (typeof rec.rowId !== 'number' || typeof rec.savedAtMs !== 'number') return null
+    return {
+      rowId: rec.rowId,
+      savedAtMs: rec.savedAtMs,
+      draft:
+        rec.draft === null
+          ? null
+          : readComposeTabDraft(rec.draft as Parameters<typeof readComposeTabDraft>[0])
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeSavedReply(key: string, saved: SavedReplyDraft): void {
+  try {
+    if (localStorage.getItem(SAVED_PREFIX + key) === null) {
+      const old = savedKeys()
+        .map((k) => ({ k, at: readSavedReplyByKey(k)?.savedAtMs ?? 0 }))
+        .sort((a, b) => a.at - b.at)
+      for (const { k } of old.slice(0, Math.max(0, old.length - MAX_SAVED + 1))) {
+        localStorage.removeItem(SAVED_PREFIX + k)
+      }
+    }
+    const draft = saved.draft === null ? null : slim(saved.draft)
+    localStorage.setItem(SAVED_PREFIX + key, JSON.stringify({ ...saved, draft }))
+  } catch (err) {
+    console.warn('[compose-recovery] 写入失败', err)
+  }
+}
+
+function readSavedReplyByKey(key: string): SavedReplyDraft | null {
+  const sep = key.indexOf(':')
+  const internalId = Number(key.slice(sep + 1))
+  return readSavedReply({ mode: key.slice(0, sep) as ComposeTabDraftMode, internalId })
+}
+
+/** 回复、回复全部、转发存成了草稿。 */
+export function rememberSavedReply(
+  place: ComposePlace,
+  rowId: number,
+  draft: ComposeTabDraft
+): void {
+  writeSavedReply(composePlaceKey(place), { rowId, savedAtMs: Date.now(), draft })
+}
+
+export function forgetSavedReply(place: ComposePlace): void {
+  try {
+    localStorage.removeItem(SAVED_PREFIX + composePlaceKey(place))
+  } catch {
+    // 存储不可用时本来就没写进去。
+  }
+}
+
+/** 这封草稿发出或删掉了。 */
+export function forgetSavedReplyRow(rowId: number): void {
+  for (const key of savedKeys()) {
+    if (readSavedReplyByKey(key)?.rowId === rowId) {
+      try {
+        localStorage.removeItem(SAVED_PREFIX + key)
+      } catch {
+        // 同上。
+      }
+    }
+  }
+}
+
+/** 这封草稿在草稿箱里改过并存成了新的一行：记下新行，存下的内容作废。 */
+export function moveSavedReplyRow(from: number, to: number): void {
+  for (const key of savedKeys()) {
+    const saved = readSavedReplyByKey(key)
+    if (saved?.rowId === from) writeSavedReply(key, { ...saved, rowId: to, draft: null })
+  }
+}
+
+/** 这封邮件存过的回复草稿，最近存的在前。 */
+export function savedRepliesFor(
+  internalId: number
+): Array<SavedReplyDraft & { mode: ComposeTabDraftMode }> {
+  const out: Array<SavedReplyDraft & { mode: ComposeTabDraftMode }> = []
+  for (const mode of ['reply', 'reply-all', 'forward'] as const) {
+    const saved = readSavedReply({ mode, internalId })
+    if (saved !== null) out.push({ ...saved, mode })
+  }
+  return out.sort((a, b) => b.savedAtMs - a.savedAtMs)
+}
+
 // ── 内存交接 ─────────────────────────────────────────────────────────────
 
 export interface ComposeHandoff {
@@ -178,4 +294,5 @@ export function resolveComposeRestore(
 export function __resetComposeRecovery(): void {
   handoffs.clear()
   for (const key of slotKeys()) clearRecoverySlot(key)
+  for (const key of savedKeys()) localStorage.removeItem(SAVED_PREFIX + key)
 }

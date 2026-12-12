@@ -6,9 +6,10 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { offerUndo, UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastError } from '@shared/state/toast'
+import { toastError, useToastStore } from '@shared/state/toast'
 import type { ComposeAttachmentRef, EmailDetail } from '@shared/api/types'
 import type { LibraryFile } from '@shared/api/types/library'
 
@@ -381,18 +382,62 @@ export function useComposeAttachments({
     [attachList, checkFits, markDirty]
   )
 
+  // 移除附件的撤销提示。撰写关掉后附件已经放不回去，提示跟着收掉。
+  const removeUndoToastsRef = useRef<Set<number>>(new Set())
+  useEffect(() => {
+    const toasts = removeUndoToastsRef.current
+    return () => {
+      for (const id of toasts) useToastStore.getState().dismiss(id)
+    }
+  }, [])
+
   const removeAttachment = useCallback(
     (localId: number) => {
       // 只移除本地引用; staging 残留由服务端 TTL/send 后清理, 无需删端点。
-      const hit = attachList.find((a) => a.localId === localId)
-      if (hit?.previewUrl) {
-        URL.revokeObjectURL(hit.previewUrl)
-        previewUrlsRef.current.delete(hit.previewUrl)
-      }
+      const index = attachList.findIndex((a) => a.localId === localId)
+      const hit = attachList[index]
+      if (hit === undefined) return
       setAttachList((prev) => prev.filter((a) => a.localId !== localId))
       markDirty()
+      // 缩略图等撤销窗口过了再释放；悬停会让提示暂停，过了之后再撤销就用原文件重建。
+      let previewUrl = hit.previewUrl
+      const revokeTimer =
+        previewUrl === undefined
+          ? undefined
+          : setTimeout(() => {
+              if (previewUrl === undefined) return
+              URL.revokeObjectURL(previewUrl)
+              previewUrlsRef.current.delete(previewUrl)
+              previewUrl = undefined
+            }, UNDO_WINDOW_MS)
+      const toastId = offerUndo({
+        title: t('compose.attachTray.removed', { name: hit.filename }),
+        undo: () => {
+          removeUndoToastsRef.current.delete(toastId)
+          clearTimeout(revokeTimer)
+          if (previewUrl === undefined && hit.previewUrl !== undefined && hit.file) {
+            previewUrl = URL.createObjectURL(hit.file)
+            previewUrlsRef.current.add(previewUrl)
+          }
+          const restored: ComposeAttachmentChip = {
+            ...hit,
+            previewUrl,
+            // 移除期间上传结束了，结果没地方落：有原文件就标成失败，可以重试。
+            ...(hit.status === 'uploading' && hit.file ? { status: 'error' } : {})
+          }
+          setAttachList((prev) => {
+            if (prev.some((a) => a.localId === localId)) return prev
+            const next = [...prev]
+            next.splice(Math.min(index, next.length), 0, restored)
+            return next
+          })
+          markDirty()
+        },
+        undoneTitle: false
+      })
+      removeUndoToastsRef.current.add(toastId)
     },
-    [attachList, markDirty]
+    [attachList, markDirty, t]
   )
 
   // codex F1 — forward 打开即 hydrate: 原邮件非 inline 附件进 attachList 成可移除

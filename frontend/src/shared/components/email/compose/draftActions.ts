@@ -8,6 +8,7 @@ import {
   clearRecoverySlot,
   composePlaceKey,
   createNewSlotKey,
+  forgetSavedReplyRow,
   writeRecoverySlot,
   type ComposePlace
 } from '@shared/state/compose-recovery'
@@ -36,6 +37,7 @@ export function deleteDraftWithUndo(rowId: number, ctx: ComposeContext, undo?: (
     hide: { scope: EMAIL_DRAFT_HIDE_SCOPE, ids: [rowId] },
     commit: async () => {
       await ctx.api.email.deleteDraft(rowId)
+      forgetSavedReplyRow(rowId)
       await refreshDraftLists(ctx)
     },
     undo,

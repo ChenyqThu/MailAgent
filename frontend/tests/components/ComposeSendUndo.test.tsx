@@ -95,7 +95,7 @@ async function queueNewMail(): Promise<void> {
   await addRecipients(INTERNAL)
   fireEvent.change(subjectField(), { target: { value: '给同事的信' } })
   clickSend()
-  await waitFor(() => expect(toast(/秒后发出/)).toBeTruthy())
+  await waitFor(() => expect(toast(/秒后发给/)).toBeTruthy())
 }
 
 function setEventsState(state: EventsConnectionState): void {
@@ -107,7 +107,7 @@ function setEventsState(state: EventsConnectionState): void {
 }
 
 async function undoSend(): Promise<void> {
-  await act(async () => useToastStore.getState().runAction(toast(/秒后发出/)!.id))
+  await act(async () => useToastStore.getState().runAction(toast(/秒后发给/)!.id))
 }
 
 /** 退出再打开应用：内存里的一切都没了，只剩本机存储；主窗口重新挂上。 */
@@ -182,6 +182,9 @@ describe('什么时候要确认', () => {
     await addRecipients(...Array.from({ length: 11 }, (_, i) => `u${i}@omadanetworks.com`))
     clickSend()
     expect(await screen.findByText('发送给 11 位收件人？')).toBeTruthy()
+    expect(screen.getByRole('dialog').textContent).toContain(
+      '共 11 位收件人，超过 10 位时会先请你确认。'
+    )
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     fireEvent.click(screen.getByLabelText('移除 u10@omadanetworks.com'))
@@ -191,6 +194,16 @@ describe('什么时候要确认', () => {
 })
 
 describe('撤销发送', () => {
+  test('提示写明是哪一封、发给谁 (compose-n09)；浮窗标题叫「新邮件」(compose-n11)', async () => {
+    act(() => useComposeNewStore.getState().openCompose())
+    mount(<ComposeNewModal />)
+    expect(screen.getByRole('dialog', { name: '新邮件' })).toBeTruthy()
+    cleanup()
+    useComposeNewStore.setState({ open: false })
+    await queueNewMail()
+    expect(toast(/秒后发给/)?.title).toBe(`「给同事的信」10 秒后发给 ${INTERNAL}`)
+  })
+
   test('撤销 → 撤回排队，内容放回撰写窗口', async () => {
     await queueNewMail()
     expect(modalOpen()).toBe(false)
@@ -260,7 +273,7 @@ describe('撤销发送', () => {
     )
     await queueNewMail()
     await undoSend()
-    await waitFor(() => expect(toast(/秒后发出/)).toBeTruthy())
+    await waitFor(() => expect(toast(/秒后发给/)).toBeTruthy())
     expect(modalOpen()).toBe(false)
     await undoSend()
     expect(modalOpen()).toBe(true)
@@ -277,7 +290,7 @@ describe('撤销发送', () => {
     await queueNewMail()
     act(() => useToastStore.getState().setPaused(true))
     await act(async () => void (await vi.advanceTimersByTimeAsync(10_100)))
-    expect(toast(/秒后发出/)).toBeUndefined()
+    expect(toast(/秒后发给/)).toBeUndefined()
     api.email.getScheduledSend.mockResolvedValue({ schedule_id: 's-1', status: 'cancelled' })
     await act(async () => void (await vi.advanceTimersByTimeAsync(5_100)))
     expect(modalOpen()).toBe(true)
@@ -303,7 +316,7 @@ describe('发送结果', () => {
     await queueNewMail()
     sendEvent('completed')
     sendEvent('completed')
-    expect(toast(/秒后发出/)).toBeUndefined()
+    expect(toast(/秒后发给/)).toBeUndefined()
     expect(useToastStore.getState().items.filter((i) => i.title === '邮件已发送')).toHaveLength(1)
   })
 
@@ -453,7 +466,7 @@ describe('发出它的窗口不在了（关窗、退出应用）', () => {
     await queueNewMail()
     await restart()
     await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1'))
-    expect(toast(/秒后发出/)).toBeUndefined()
+    expect(toast(/秒后发给/)).toBeUndefined()
     sendEvent('completed')
     expect(useToastStore.getState().items).toEqual([])
 

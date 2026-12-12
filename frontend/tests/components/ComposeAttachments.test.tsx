@@ -7,7 +7,7 @@
 //   - chip 删除只移除本地引用 (payload 不再带)
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { mockSend, mockSettingsGet, mockUpload, mockDraftPlan, mockEmailGet, mockToastError } =
@@ -45,6 +45,7 @@ vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({
 }))
 
 import i18n from '@shared/i18n'
+import { useToastStore } from '@shared/state/toast'
 import { ComposePanelInner } from '../../src/shared/components/email/compose/ComposePanel'
 import {
   __resetComposeRecovery,
@@ -266,6 +267,23 @@ describe('ComposePanel — forward 附件权威列表 (codex F1)', () => {
     expect(mockSend.mock.calls[0][0].attachments).toEqual([{ attachment_id: 103 }])
   })
 
+  test('移除原附件可以撤销，放回原来的位置 (compose-n12)', async () => {
+    await renderForwardAndWait()
+    await waitForHydrated()
+    fireEvent.click(screen.getByLabelText('移除 orig1.pdf'))
+    expect(screen.queryByText('orig1.pdf')).toBeNull()
+    const toast = useToastStore.getState().items.find((i) => i.title === '已移除「orig1.pdf」')
+    expect(toast?.action?.kind).toBe('undo')
+    await act(async () => useToastStore.getState().runAction(toast!.id))
+    await waitFor(() => expect(screen.getByText('orig1.pdf')).toBeTruthy())
+    await confirmSend()
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
+    expect(mockSend.mock.calls[0][0].attachments).toEqual([
+      { attachment_id: 101 },
+      { attachment_id: 103 }
+    ])
+  })
+
   test('④ 全移除后发送 → 显式空数组 [] (旧实现省略键 → auto-collect 静默恢复全部)', async () => {
     await renderForwardAndWait()
     await waitForHydrated()
@@ -300,7 +318,7 @@ describe('ComposePanel — forward 附件权威列表 (codex F1)', () => {
     // 发送/保存草稿按钮均禁用 (硬阻断, 绝不静默丢原附件)。
     const sendBtn = screen.getByRole('button', { name: /^发送$/ })
     expect(sendBtn.getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getByRole('button', { name: /保存草稿/ }).getAttribute('aria-disabled')).toBe(
+    expect(screen.getByRole('button', { name: /存草稿并关闭/ }).getAttribute('aria-disabled')).toBe(
       'true'
     )
     expect(mockSend).not.toHaveBeenCalled()

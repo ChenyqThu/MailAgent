@@ -184,7 +184,7 @@ describe('ComposePanel — 草稿编辑态 (draft-edit)', () => {
     mockEmailBody.mockRejectedValueOnce(new Error('boom'))
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
     await waitFor(() => expect(screen.getByText('没能打开这封草稿')).toBeTruthy())
-    const save = screen.getByRole('button', { name: /^保存草稿$/ })
+    const save = screen.getByRole('button', { name: /^存草稿并关闭$/ })
     // 空表单存下去会盖掉真正的草稿。
     expect(save.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByLabelText('主题').closest('[inert]')).toBeTruthy()
@@ -305,11 +305,11 @@ describe('ComposePanel — D5 富文本混合门 (draft-edit)', () => {
 })
 
 describe('ComposePanel — 保存按钮 + C-1 replace 锚 (task 08-20 draft-save)', () => {
-  test('draft-edit 显示保存按钮, 存后不关闭, payload 带 sourceDraftId + 显式 attachments 键', async () => {
+  test('draft-edit 按 ⌘S 存后不关闭, payload 带 sourceDraftId + 显式 attachments 键', async () => {
     const onClose = vi.fn()
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     const arg = mockDraft.mock.calls[0][0]
     expect(arg).toMatchObject({ internalId: 99, mode: 'new', sourceDraftId: 99 })
@@ -337,7 +337,7 @@ describe('ComposePanel — 保存按钮 + C-1 replace 锚 (task 08-20 draft-save
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
     await waitFor(() => expect(screen.getByText('plan.xlsx')).toBeTruthy())
 
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     expect(mockDraft.mock.calls[0][0]).toMatchObject({ internalId: 99, sourceDraftId: 99 })
     expect(mockDraft.mock.calls[0][0].attachments).toEqual([
@@ -346,7 +346,7 @@ describe('ComposePanel — 保存按钮 + C-1 replace 锚 (task 08-20 draft-save
     ])
 
     // 第二次保存: 锚 + 附件引用全部指向镜像新行 (旧行 99 已被 replace 删掉)
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(2))
     const second = mockDraft.mock.calls[1][0]
     expect(second).toMatchObject({ internalId: 1000000123, sourceDraftId: 1000000123 })
@@ -360,7 +360,7 @@ describe('ComposePanel — 保存按钮 + C-1 replace 锚 (task 08-20 draft-save
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={onClose} />)
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
     fireEvent.change(screen.getByLabelText('主题'), { target: { value: '改过的主题' } })
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     fireEvent.keyDown(document.body, { key: 'Escape' })
     // 单飞: 复用同一 in-flight promise, 不发第二次 APPEND
@@ -383,7 +383,7 @@ describe('ComposePanel — 标签联动 (dogfood 波3: retarget / 标题跟手 /
     useTabWorkspace.getState().openTab('email', 99, '草稿99')
     renderWithClient(<ComposePanelInner internalId={99} mode="draft-edit" onClose={() => {}} />)
     await waitFor(() => expect(screen.getByText('chenyq.thu@gmail.com')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /^保存草稿$/ }))
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
     await waitFor(() => expect(mockDraft).toHaveBeenCalledTimes(1))
     // 标签从 email:99 迁到 email:1000000123（不迁 = 标签指着已删行，重启成死标签）
     await waitFor(() =>

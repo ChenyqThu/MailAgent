@@ -61,6 +61,7 @@ import { useComposeNewStore } from '@shared/state/compose-new'
 import {
   __resetComposeRecovery,
   peekComposeHandoff,
+  readRecoverySlot,
   stashComposeHandoff
 } from '@shared/state/compose-recovery'
 import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
@@ -172,17 +173,50 @@ describe('快捷键', () => {
     await openOverlay()
     addTo('收件人', 'eve@outside.com')
     press('Enter', { metaKey: true })
-    await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('dialog')
+    // 说清为什么要确认，以及点了之后还能撤销多久 (compose-n02)。
+    expect(dialog.textContent).toContain('其中 1 位是公司外部的地址。')
+    expect(dialog.textContent).toContain('点发送后 10 秒内仍可撤销。')
     press('Enter', { metaKey: true, repeat: true })
     expect(api.email.send).not.toHaveBeenCalled()
     press('Enter', { metaKey: true })
     await waitFor(() => expect(api.email.send).toHaveBeenCalledTimes(1))
   })
 
-  test('⌘S 存成草稿并关闭回复', async () => {
+  test('⌘S 存完留在回复里接着写，显示已保存时间；再存替换同一封', async () => {
     await openOverlay()
     fireEvent.change(subject(), { target: { value: '改了' } })
     press('s', { metaKey: true }, subject())
+    await waitFor(() => expect(api.email.draft).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByText(/^已保存 /)).toBeTruthy())
+    expect(panel()).toBeTruthy()
+    fireEvent.change(subject(), { target: { value: '又改了' } })
+    press('s', { metaKey: true }, subject())
+    await waitFor(() => expect(api.email.draft).toHaveBeenCalledTimes(2))
+    expect(api.email.draft.mock.calls[1][0]).toMatchObject({ sourceDraftId: 501 })
+    expect(panel()).toBeTruthy()
+  })
+
+  test('⌘S 存完：标签不再显示改动点，恢复槽清掉', async () => {
+    useTabWorkspace.getState().openTab('email', 42, '合同')
+    const tabDraft = (): { dirty?: unknown } | undefined =>
+      useTabWorkspace.getState().tabs.find((tab) => tab.id === 'email:42')?.draft as
+        | { dirty?: unknown }
+        | undefined
+    await openOverlay()
+    fireEvent.change(subject(), { target: { value: '改了' } })
+    await waitFor(() => expect(tabDraft()?.dirty).toBe(true))
+    expect(readRecoverySlot('reply:42')).not.toBeNull()
+    press('s', { metaKey: true }, subject())
+    await waitFor(() => expect(screen.getByText(/^已保存 /)).toBeTruthy())
+    await waitFor(() => expect(tabDraft()?.dirty).toBe(false))
+    expect(readRecoverySlot('reply:42')).toBeNull()
+    expect(panel()).toBeTruthy()
+  })
+
+  test('「存草稿并关闭」按钮存完关闭', async () => {
+    await openOverlay()
+    fireEvent.click(screen.getByRole('button', { name: '存草稿并关闭' }))
     await waitFor(() => expect(panel()).toBeNull())
     expect(api.email.draft).toHaveBeenCalledTimes(1)
   })
@@ -445,6 +479,34 @@ describe('打开后的焦点', () => {
 })
 
 describe('回复方式', () => {
+  test('回复时原文默认展开，转发时收着 (compose-n06)', async () => {
+    api.email.draftPlan.mockImplementation(async ({ mode }: { mode: ComposeMode }) => ({
+      ...plan(mode),
+      quote_html: '<blockquote>原文</blockquote>'
+    }))
+    const view = await openOverlay('reply')
+    expect(await screen.findByRole('button', { name: '引用原文', expanded: true })).toBeTruthy()
+    view.unmount()
+    act(() => useComposeStore.getState().closeCompose())
+    await openOverlay('forward')
+    expect(screen.getByRole('button', { name: '转发内容', expanded: false })).toBeTruthy()
+  })
+
+  test('从菜单换方式：光标回到正文里原来的位置 (compose-n08)', async () => {
+    await openOverlay('reply')
+    fireEvent.change(subject(), { target: { value: '自己的主题' } })
+    const { editor } = prose() as unknown as { editor: Editor }
+    act(() => {
+      editor.commands.focus()
+      editor.commands.setTextSelection(3)
+    })
+    await pickMode('回复全部')
+    await waitFor(() => expect(recipients('抄送')).toEqual([B, C]))
+    await waitFor(() => expect(document.activeElement).toBe(prose()))
+    const next = (prose() as unknown as { editor: Editor }).editor
+    expect(next.state.selection.from).toBe(3)
+  })
+
   test('显示现在是哪一种', async () => {
     await openOverlay('reply-all')
     expect(screen.getByRole('button', { name: '回复方式: 回复全部' })).toBeTruthy()

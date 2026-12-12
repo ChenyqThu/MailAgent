@@ -9,7 +9,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useActiveEmail } from '@shared/state/active-email'
-import { stashComposeHandoff } from '@shared/state/compose-recovery'
+import { moveSavedReplyRow, stashComposeHandoff } from '@shared/state/compose-recovery'
 import { retargetObjectTab, saveObjectTabDraft } from '@shared/state/tab-workspace-bridge'
 import type {
   ComposeAttachmentRef,
@@ -65,6 +65,8 @@ export interface SavedDraft {
   rowId: number | null
   /** 保存期间没有新的改动：此刻的内容就是存下来的内容。 */
   clean: boolean
+  /** 文件名 → 草稿行上的附件 id。上传的暂存文件一天后过期，以后接着写要引用这些。 */
+  attachmentIds: Record<string, number>
   /**
    * 让草稿标签指向新的一行。旧行已经删掉，存完必须调用，并且要在刷新列表之前，否则标签会
    * 有一段时间指着不存在的草稿。`keepEditing`：面板会随标签换行重新挂载，把现场交接过去。
@@ -200,19 +202,22 @@ export function useComposeMutations({
     }
     // 邮件服务器上存好了、本机没建出新行：留在原来的行上，下次保存会新建一封。
     const rowId = typeof mirror_internal_id === 'number' ? mirror_internal_id : null
+    const attachmentIds = mirror_attachment_ids ?? {}
+    setLastSavedAt(new Date())
     if (!isDraftEdit) {
       if (rowId !== null) savedDraftIdRef.current = rowId
-      return { rowId, clean, retarget: () => {} }
+      return { rowId, clean, attachmentIds, retarget: () => {} }
     }
-    setLastSavedAt(new Date())
     const row = rowId ?? rowIdRef.current
-    const attachmentIds = mirror_attachment_ids ?? {}
+    // 这封草稿是某封邮件的回复：回到那封邮件再按回复时，要打开换过的这一行。
+    if (row !== rowIdRef.current) moveSavedReplyRow(rowIdRef.current, row)
     const moved = moveToSavedRow({ rowId: row, attachmentIds })
     // 关闭时可能紧接着再存一次，那一次要引用新行上的附件，不能等下一轮渲染。
     if (rowId !== null) flushSync(() => remapMirrorAttachments(attachmentIds))
     return {
       rowId: row,
       clean,
+      attachmentIds,
       retarget: (keepEditing) => {
         const previousRowId = tabRowIdRef.current
         tabRowIdRef.current = row

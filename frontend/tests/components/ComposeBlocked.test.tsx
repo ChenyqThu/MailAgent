@@ -63,7 +63,7 @@ const panel = (): HTMLElement | null => document.querySelector('main[aria-label=
 const subject = (): HTMLInputElement => screen.getByLabelText('主题')
 const to = (): HTMLInputElement => screen.getByLabelText('收件人', { selector: 'input' })
 const sendButton = (): HTMLElement => screen.getByRole('button', { name: /^发送$/ })
-const saveButton = (): HTMLElement => screen.getByRole('button', { name: /^保存草稿$/ })
+const saveButton = (): HTMLElement => screen.getByRole('button', { name: /^存草稿并关闭$/ })
 const toast = (title: string | RegExp): Toast | undefined =>
   useToastStore
     .getState()
@@ -333,6 +333,36 @@ describe('不能发送时说明原因 (compose-12)', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  test('新邮件只填抄送也能发 (compose-n04)', async () => {
+    await openNew()
+    fireEvent.click(screen.getByRole('button', { name: /^抄送/ }))
+    addTo(screen.getByLabelText('抄送', { selector: 'input' }), B)
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(api.email.send).toHaveBeenCalledTimes(1))
+    expect(api.email.send.mock.calls[0][0]).toMatchObject({ to: [], cc: [B] })
+  })
+
+  test('回复只剩抄送：说明是「收件人」一栏不能为空 (compose-n04)', async () => {
+    await openReply('reply-all')
+    fireEvent.click(screen.getByLabelText(`移除 ${A}`))
+    fireEvent.click(sendButton())
+    expect(api.email.send).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('「收件人」一栏不能为空')
+    expect(document.activeElement).toBe(to())
+  })
+
+  test('chip 改成不完整的地址后按 ⌘↩：拦下，不按原来的地址发出去 (compose-n05)', async () => {
+    await openReply()
+    fireEvent.click(screen.getByTitle(A))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
+    const edit = (await screen.findByLabelText(`编辑 ${A}`)) as HTMLInputElement
+    fireEvent.change(edit, { target: { value: 'alice@' } })
+    fireEvent.keyDown(edit, { key: 'Enter', metaKey: true })
+    await act(async () => {})
+    expect(api.email.send).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toContain('「alice@」不是完整的邮箱地址')
+  })
+
   test('收件人框里留着没写完的地址：拦下并指出是哪一段', async () => {
     await openReply('reply-all')
     const cc = screen.getByLabelText('抄送')
@@ -471,7 +501,7 @@ describe('排队后没发出去', () => {
     await openNew()
     addTo(to(), A)
     fireEvent.click(sendButton())
-    await waitFor(() => expect(toast(/秒后发出/)).toBeTruthy())
+    await waitFor(() => expect(toast(/秒后发给/)).toBeTruthy())
     act(() =>
       handleScheduledSendEvent({
         event_type: 'email.send.failed',
@@ -491,7 +521,7 @@ describe('发送结果未知', () => {
     addTo(to(), A)
     fireEvent.change(subject(), { target: { value: '不确定的信' } })
     fireEvent.click(sendButton())
-    await waitFor(() => expect(toast(/秒后发出/)).toBeTruthy())
+    await waitFor(() => expect(toast(/秒后发给/)).toBeTruthy())
     act(() =>
       handleScheduledSendEvent({
         event_type: 'email.send.failed',

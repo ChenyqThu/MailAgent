@@ -7,10 +7,19 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { closeCompose, useComposeStore } from '@shared/state/compose'
+import {
+  composePlaceKey,
+  forgetSavedReply,
+  readRecoverySlot,
+  readSavedReply,
+  savedRepliesFor,
+  stashComposeHandoff
+} from '@shared/state/compose-recovery'
 import { selectActiveTab, tabId, useTabWorkspace } from '@shared/state/tab-workspace'
 import {
   clearObjectTabDraft,
@@ -32,6 +41,7 @@ import {
   readComposeTabDraft,
   type ComposeTabDraft
 } from '../compose/composeTabDraft'
+import { EMAIL_DRAFT_HIDE_SCOPE } from '../compose/draftActions'
 import { switchLiveComposer } from '../compose/reopenCompose'
 import type { ComposeGuardHandle } from '../compose/useComposeGuard'
 
@@ -75,6 +85,10 @@ export function useEmailTabSync({
   const composeOpen = useComposeStore((s) => s.open)
   const composeFor = useComposeStore((s) => s.internalId)
   const composeOpenerRef = useRef<HTMLElement | null>(null)
+  const idRef = useRef(internalId)
+  useEffect(() => {
+    idRef.current = internalId
+  })
   const handleOpenCompose = useCallback(
     (mode: ComposeMode): void => {
       if (internalId === null) return
@@ -83,9 +97,50 @@ export function useEmailTabSync({
       const focused = document.activeElement
       composeOpenerRef.current =
         focused instanceof HTMLElement && focused !== document.body ? focused : null
-      openCompose(internalId, mode)
+      const place = { mode, internalId }
+      const saved = readSavedReply(place)
+      const slot = readRecoverySlot(composePlaceKey(place))
+      // 上次没存完就退出了（恢复槽更新）：按恢复槽来，面板自己会说明。
+      const draft = saved?.draft ?? null
+      if (
+        saved === null ||
+        draft === null ||
+        (slot?.savedAtMs ?? 0) > saved.savedAtMs ||
+        // 那封草稿正等着删除（还能撤销）：先当它不在，记录留着，撤销后还能接上。
+        isDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, saved.rowId)
+      ) {
+        openCompose(internalId, mode)
+        return
+      }
+      // 这封邮件存过一封同样方式的回复草稿：接着写那一封，保存时替换它，不会多出一封。
+      // 先确认它还在草稿箱里（可能在别处发出或删掉了）。
+      const { rowId } = saved
+      const id = internalId
+      void queryClient
+        .fetchQuery({
+          queryKey: qk.email.detail(rowId),
+          queryFn: () => mailApi.email.get(rowId),
+          staleTime: 30_000
+        })
+        .then(
+          (row) => row !== null && isDraftsMailbox(row.mailbox),
+          () => null
+        )
+        .then((alive) => {
+          if (alive === false) forgetSavedReply(place)
+          // 等的这一下用户已经换了邮件，或者已经从别处打开了回复。
+          const cs = useComposeStore.getState()
+          if (idRef.current !== id || (cs.open && cs.internalId === id)) return
+          if (alive === true) {
+            stashComposeHandoff(place, {
+              draft: { ...draft, mode, savedDraftId: rowId },
+              focusBody: true
+            })
+          }
+          openCompose(id, mode)
+        })
     },
-    [internalId, openCompose]
+    [internalId, openCompose, queryClient, mailApi]
   )
 
   // overlay 只在 store.internalId === 当前详情时渲染 (scope 校验)。
@@ -237,11 +292,19 @@ export function useEmailTabSync({
     lastScrollTopRef.current = scrollTop
   }, [])
 
-  // Warm reply / reply-all compose plans after 600ms settle.
+  // Warm reply / reply-all compose plans after 600ms settle. 存过的回复草稿也先查一下还在不在，
+  // 按回复时就不用等。
   useEffect(() => {
     if (internalId === null || internalId < 0) return
     const id = internalId
     const timer = setTimeout(() => {
+      for (const { rowId } of savedRepliesFor(id)) {
+        void queryClient.prefetchQuery({
+          queryKey: qk.email.detail(rowId),
+          queryFn: () => mailApi.email.get(rowId),
+          staleTime: 30_000
+        })
+      }
       for (const mode of ['reply', 'reply-all'] as const) {
         void queryClient.prefetchQuery({
           queryKey: qk.compose.planMode(id, mode),

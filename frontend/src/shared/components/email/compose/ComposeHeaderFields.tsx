@@ -233,9 +233,9 @@ export function ComposeActionHeader({
         <Trash2 size={13} strokeWidth={2} />
         {isDraftEdit ? t('compose.deleteDraft') : t('compose.discard')}
       </button>
-      {/* 保存草稿：草稿编辑存后留在编辑态（替换保存），其余模式存后关闭。 */}
+      {/* 按钮是存完关闭；只存不关用 ⌘S，提示里写明。 */}
       <HoverTip
-        text={saveBlocked ?? t('compose.saveDraft')}
+        text={saveBlocked ?? t('compose.saveDraftCloseHint')}
         shortcut={saveBlocked === null ? 'composeSaveDraft' : undefined}
         side="bottom"
         portal
@@ -249,7 +249,7 @@ export function ComposeActionHeader({
           style={{ height: '34px' }}
         >
           {savePending ? <Loader2 size={13} strokeWidth={2} className="animate-spin" /> : null}
-          {t('compose.saveDraft')}
+          {t('compose.saveDraftClose')}
         </button>
       </HoverTip>
       {uploading > 0 && (
@@ -257,7 +257,7 @@ export function ComposeActionHeader({
           {t('compose.waitingUploads', { n: uploading })}
         </span>
       )}
-      {isDraftEdit && lastSavedAt && (
+      {lastSavedAt && (
         <span className="text-meta font-mono text-ink-fg-3">
           {t('compose.savedAt', {
             time: lastSavedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -405,6 +405,23 @@ export function ComposeHeaderFields({
   )
   const errorOf = (field: RecipientKey): string | undefined =>
     recipientError?.field === field ? recipientError.message : undefined
+  // 地址已经在另一栏时，说出是哪一栏，并能挪过来。
+  const fields = { to, cc, bcc }
+  const setters = { to: onToChange, cc: onCcChange, bcc: onBccChange }
+  const has = (list: readonly string[], email: string): boolean =>
+    list.some((v) => v.toLowerCase() === email.toLowerCase())
+  const locate = (email: string): string | null => {
+    const hit = (['to', 'cc', 'bcc'] as const).find((field) => has(fields[field], email))
+    return hit === undefined ? null : t(`compose.${hit}`)
+  }
+  const moveTo = (target: RecipientKey) => (email: string) => {
+    for (const field of ['to', 'cc', 'bcc'] as const) {
+      if (field !== target && has(fields[field], email)) {
+        setters[field](fields[field].filter((v) => v.toLowerCase() !== email.toLowerCase()))
+      }
+    }
+    setters[target]([...fields[target], email])
+  }
   return (
     <div className="border-b border-ink-border/60 shrink-0">
       <div className="folder-field-row">
@@ -423,6 +440,8 @@ export function ComposeHeaderFields({
           onChange={onToChange}
           selfEmail={selfEmail}
           excludeEmails={[...cc, ...bcc]}
+          locate={locate}
+          onMoveHere={moveTo('to')}
           autoFocus={isNew}
           onInputChange={typing.to}
           error={errorOf('to')}
@@ -467,6 +486,8 @@ export function ComposeHeaderFields({
             onChange={onCcChange}
             selfEmail={selfEmail}
             excludeEmails={[...to, ...bcc]}
+            locate={locate}
+            onMoveHere={moveTo('cc')}
             onInputChange={typing.cc}
             error={errorOf('cc')}
           />
@@ -485,6 +506,8 @@ export function ComposeHeaderFields({
             onChange={onBccChange}
             selfEmail={selfEmail}
             excludeEmails={[...to, ...cc]}
+            locate={locate}
+            onMoveHere={moveTo('bcc')}
             onInputChange={typing.bcc}
             error={errorOf('bcc')}
           />

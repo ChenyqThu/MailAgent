@@ -17,6 +17,10 @@ import {
 } from '@shared/components/ui/dialog'
 
 import { isExternalAddress } from './externalAddress'
+import { SEND_UNDO_SECONDS } from './pendingSends'
+
+/** 收件人（含抄送、密送）超过这个数，发送前要确认。 */
+export const MANY_RECIPIENTS = 10
 
 function chipInitials(addr: string): string {
   const at = addr.split('@')[0] ?? addr
@@ -49,6 +53,15 @@ export function SendConfirmDialog({
 }: SendProps): React.ReactElement {
   const { t } = useTranslation()
   const recipientCount = to.length + cc.length + bcc.length
+  const externalCount = [...to, ...cc, ...bcc].filter((addr) => isExternalAddress(addr)).length
+  // 先说这次为什么要确认，再说发出后还能撤销。附件没传上去的原因在下面单列。
+  const reasons = [
+    externalCount > 0 ? t('compose.sendConfirm.externalReason', { n: externalCount }) : null,
+    recipientCount > MANY_RECIPIENTS
+      ? t('compose.sendConfirm.manyReason', { n: recipientCount, max: MANY_RECIPIENTS })
+      : null,
+    t('compose.sendConfirm.body', { seconds: SEND_UNDO_SECONDS })
+  ].filter((line): line is string => line !== null)
   // 收件人多时分两段展示：默认只渲染前 VISIBLE 个 chip + 「+N more」按钮，
   // 点击后展开全部。配合 DialogContent 的 max-h-[85vh] + 中段 overflow-y-auto，
   // 任意数量收件人都不会把 footer 的 Send 按钮挤出视口。
@@ -107,7 +120,11 @@ export function SendConfirmDialog({
             <div className="min-w-0">
               <DialogTitle>{t('compose.sendConfirm.title', { n: recipientCount })}</DialogTitle>
               <DialogDescription className="mt-1.5 leading-relaxed">
-                {t('compose.sendConfirm.body')}
+                {reasons.map((line) => (
+                  <span key={line} className="block">
+                    {line}
+                  </span>
+                ))}
               </DialogDescription>
             </div>
           </div>

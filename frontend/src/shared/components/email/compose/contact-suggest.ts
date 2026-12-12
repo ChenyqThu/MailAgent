@@ -33,6 +33,10 @@ interface ContactSuggestResult {
   /** 实际发查询用的那一串（下拉里的命中高亮也按它标）。 */
   debounced: string
   suggestions: ContactSuggestion[]
+  /** 查询失败。界面要说清楚，不能和「没有匹配」混在一起。 */
+  isError: boolean
+  /** 正在查（含重试）。查完才能说「没有匹配」。 */
+  isFetching: boolean
 }
 
 /** 输入 → debounce → `email:contactSuggest`。服务端两条 lane（邮件头聚合 + 通讯录
@@ -70,5 +74,10 @@ export function useContactSuggest({
   }, [suggestQ.error])
 
   const suggestions = useMemo(() => suggestQ.data ?? [], [suggestQ.data])
-  return { debounced, suggestions }
+  return {
+    debounced,
+    suggestions,
+    isError: suggestQ.isError,
+    isFetching: suggestQ.isFetching
+  }
 }

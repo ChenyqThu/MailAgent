@@ -62,7 +62,7 @@
       "batchExtendUp": "Extend selection up",
       "batchExit": "Exit batch selection",
       "composeSend": "Send email",
-      "composeSaveDraft": "Save draft",
+      "composeSaveDraft": "Save draft without closing",
       "composeClose": "Close compose window",
       "openAiPanel": "Open / close side AI chat",
       "sendChat": "Send AI message",
