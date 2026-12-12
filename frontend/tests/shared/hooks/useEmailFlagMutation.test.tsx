@@ -234,6 +234,34 @@ describe('S / U / E', () => {
     expect(useActiveEmail.getState().activeInternalId).toBe(1)
   })
 
+  test('折叠的线程上按 E：整条线程办完，其余成员一并摘旗；撤销时一起还原', async () => {
+    // 2 是折叠线程的母行，4 是线程里带旗的旧邮件，没有自己的一行。
+    client.setQueryData(LIST, [row(3), row(2), row(4, { is_flagged: true }), row(1)])
+    useActiveEmail.setState({
+      orderedIds: [3, 2, 4, 1],
+      collapsedThreads: new Map([
+        [2, [2, 4]],
+        [4, [2, 4]]
+      ])
+    })
+    await press('e')
+    expect(flag).toHaveBeenLastCalledWith(2, {
+      isFlagged: false,
+      processingStatus: '已完成',
+      cascadeThread: true
+    })
+    expect(listRow(4)?.is_flagged).toBe(false)
+    await undoNewest()
+    expect(listRow(4)?.is_flagged).toBe(true)
+    expect(flag).toHaveBeenCalledWith(4, { isFlagged: true })
+  })
+
+  test('展开的线程里按 E：只处理这一封', async () => {
+    useActiveEmail.setState({ collapsedThreads: new Map() })
+    await press('e')
+    expect(flag).toHaveBeenLastCalledWith(2, { isFlagged: false, processingStatus: '已完成' })
+  })
+
   test('按住不放、写信面板开着、焦点在对话框里：E 都不生效', async () => {
     await press('e', { repeat: true })
     act(() => openCompose(2, 'reply'))

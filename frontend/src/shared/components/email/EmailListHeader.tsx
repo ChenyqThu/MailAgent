@@ -40,10 +40,11 @@ import { useBatch } from '@shared/state/batch'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import { useSyncedFolderTree } from '@shared/hooks/useSyncedFolderTree'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { MAIL_VIEW_ENTRIES, useSelectMailbox } from '@shared/hooks/useSelectMailbox'
+import { categoryLabel } from '@shared/lib/ai_labels'
 import { cn } from '@shared/lib/cn'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { EMAIL_SORT_KEYS, type EmailSortKey } from '@shared/lib/emailSort'
@@ -53,6 +54,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { FolderGlyph, SquarePenIcon } from '@shared/components/icons'
 import { navLabel } from '@shared/navigation/registry'
+import { isComposerActive } from '@shared/state/compose'
 import { openNewCompose } from '@shared/state/compose-new'
 import { MAX_PINNED_FOLDERS, pinnedFolderKey, usePinnedFolders } from '@shared/state/pinned-folders'
 import { toastInfo } from '@shared/state/toast'
@@ -282,6 +284,8 @@ export function EmailListHeader({
     return true
   }, [toggleFlagMark])
   const kbAttach = useCallback(() => {
+    // 写信时 ⇧⌘A 是添加附件。
+    if (isComposerActive()) return false
     toggleBool('hasAttach')
     return true
   }, [toggleBool])
@@ -402,13 +406,12 @@ export function EmailListHeader({
             setCategories(catCount === ALL_CATEGORIES.length ? new Set() : new Set(ALL_CATEGORIES))
         },
         { kind: 'separator', id: 'cat-sep' },
-        // LLM CATEGORY_ENUM is emoji-prefixed Chinese; we render the verbatim
-        // string so the menu matches what the backend stores.
+        // 存储值是带 emoji 的中文（LLM CATEGORY_ENUM），筛选按原值比较，显示跟随界面语言。
         ...ALL_CATEGORIES.map(
           (c): PopmenuItem => ({
             kind: 'checkbox',
             id: `cat-${c}`,
-            label: c,
+            label: categoryLabel(c, t),
             checked: selectedCategories.has(c),
             count: categoryCounts[c],
             onToggle: () => toggleCategory(c)
@@ -603,7 +606,11 @@ export function EmailListHeader({
               ? 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-coral bg-coral/10 flex items-center justify-center transition-colors duration-fast'
               : 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast'
           }
-          title={batchMode === 'on' ? t('list.batch.exit') : t('list.batch.enter')}
+          title={
+            batchMode === 'on'
+              ? shortcutHint(t('list.batch.exit'), 'batchExit')
+              : shortcutHint(t('list.batch.enter'), 'toggleBatchSelect')
+          }
           aria-label={batchMode === 'on' ? t('list.batch.exit') : t('list.batch.enter')}
           aria-pressed={batchMode === 'on'}
           onClick={() => (batchMode === 'on' ? exitBatch() : enterBatch())}

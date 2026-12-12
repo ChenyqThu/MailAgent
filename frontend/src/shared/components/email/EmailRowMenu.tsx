@@ -97,6 +97,7 @@ export function EmailRowMenu({
             id: 'archive',
             label: t('toolbar.archive'),
             icon: <Archive size={13} />,
+            shortcut: shortcutDisplay('archiveEmail'),
             disabled: composing,
             onSelect: () => void archive(email.internal_id)
           }

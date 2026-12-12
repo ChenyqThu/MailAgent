@@ -1,5 +1,5 @@
 // S / U / E inbox action shortcuts (DESIGN.md §9.5). Act on the *currently
-// active* email — the same target J/K navigation moves through — and share the
+// active* email (批量模式里勾选了邮件时让给 BatchActionBar) — the same target J/K navigation moves through — and share the
 // write path with the row flag and the detail toolbar, so click and keyboard
 // stay behavior-identical.
 //
@@ -25,6 +25,7 @@ import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 
 import { useActiveEmail } from '../state/active-email'
+import { useBatch } from '../state/batch'
 import { isComposerActive } from '../state/compose'
 
 export function useInboxActionShortcuts(): void {
@@ -36,6 +37,9 @@ export function useInboxActionShortcuts(): void {
     (evt: KeyboardEvent, act: (id: number, flags: EmailFlagFields) => void): boolean => {
       // 按住不放会连发：E 会一路标记下去。
       if (evt.repeat || isComposerActive() || isInsideOverlay(evt.target)) return false
+      // 批量模式里勾选了邮件时，这几个键归批量栏，作用于勾选的邮件。
+      const batch = useBatch.getState()
+      if (batch.mode === 'on' && batch.selectedIds.length > 0) return false
       const id = useActiveEmail.getState().activeInternalId
       const flags = id === null ? undefined : readEmailFlags(client, [id]).get(id)
       if (id === null || flags === undefined) return false

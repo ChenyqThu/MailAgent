@@ -13,11 +13,13 @@ import {
   PenLine,
   RotateCcw,
   Send,
+  Sparkles,
   Trash2,
   X
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
@@ -172,6 +174,9 @@ interface ComposeActionHeaderProps {
   onInsertSignature: () => void
   onOpenLibraryPicker: () => void
   onFilesSelected: (files: FileList | null) => void
+  /** 让 AI 重新起草回复；不传时没有这个按钮（转发、写新邮件、草稿）。 */
+  onAiRedraft?: () => void
+  aiRedrafting?: boolean
 }
 
 /** Top Outlook-style compose action bar. */
@@ -195,7 +200,9 @@ export function ComposeActionHeader({
   onSaveDraftClick,
   onInsertSignature,
   onOpenLibraryPicker,
-  onFilesSelected
+  onFilesSelected,
+  onAiRedraft,
+  aiRedrafting = false
 }: ComposeActionHeaderProps): React.ReactElement {
   const { t } = useTranslation()
   const isDraftEdit = mode === 'draft-edit'
@@ -282,7 +289,7 @@ export function ComposeActionHeader({
         disabled={busy}
         className="gbtn gbtn-bare"
         style={{ height: '34px' }}
-        title={t('compose.attach')}
+        title={shortcutHint(t('compose.attach'), 'composeAttach')}
       >
         <Paperclip size={13} strokeWidth={2} />
         {t('compose.attach')}
@@ -298,6 +305,24 @@ export function ComposeActionHeader({
         >
           <FileDown size={13} strokeWidth={2} />
           {t('library.compose.pickFromLibrary')}
+        </button>
+      )}
+      {onAiRedraft && (
+        <button
+          type="button"
+          onClick={onAiRedraft}
+          disabled={busy || aiRedrafting}
+          aria-busy={aiRedrafting || undefined}
+          className="gbtn gbtn-bare"
+          style={{ height: '34px' }}
+          title={t('compose.aiRedraftHint')}
+        >
+          {aiRedrafting ? (
+            <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+          ) : (
+            <Sparkles size={13} strokeWidth={2} />
+          )}
+          {aiRedrafting ? t('compose.aiRedrafting') : t('compose.aiRedraft')}
         </button>
       )}
       <input
@@ -458,6 +483,7 @@ export function ComposeHeaderFields({
               <button
                 type="button"
                 onClick={onShowCc}
+                title={shortcutHint(t('compose.showCc'), 'composeShowCc')}
                 className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
               >
                 {t('compose.cc')}
@@ -468,6 +494,7 @@ export function ComposeHeaderFields({
               <button
                 type="button"
                 onClick={onShowBcc}
+                title={shortcutHint(t('compose.showBcc'), 'composeShowBcc')}
                 className="px-1.5 py-0.5 rounded hover:bg-ink-3/60 hover:text-ink-fg transition-colors duration-fast"
               >
                 {t('compose.bcc')}

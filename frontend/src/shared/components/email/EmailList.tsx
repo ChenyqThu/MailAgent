@@ -21,11 +21,12 @@
 //     toggle (reads useEmailFilter + useBatch stores directly; only the
 //     pipeline-derived counts arrive as props)
 
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { List } from 'react-window'
 import { AlertTriangle, Mail } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 
 import { useActiveEmail } from '@shared/state/active-email'
 import { useGroupCollapse } from '@shared/state/group-collapse'
@@ -34,6 +35,7 @@ import { useEmailKeyboardNav } from '@shared/hooks/useEmailKeyboardNav'
 import { useInboxActionShortcuts } from '@shared/hooks/useInboxActionShortcuts'
 import { useEmailListRows } from '@shared/hooks/useEmailListRows'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useSelectMailbox } from '@shared/hooks/useSelectMailbox'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
@@ -48,28 +50,94 @@ import { EmailListHeader } from './EmailListHeader'
 import { EmailListSkeleton } from './EmailListSkeleton'
 import { VirtualRow, type RowProps } from './EmailListVirtualRow'
 
-/** 邮箱登录失效时的提示条。查询失败或没有用 DavMail 时不显示。 */
-function SyncAuthBanner(): React.ReactElement | null {
-  const { t } = useTranslation()
+function subscribeOnline(onChange: () => void): () => void {
+  window.addEventListener('online', onChange)
+  window.addEventListener('offline', onChange)
+  return () => {
+    window.removeEventListener('online', onChange)
+    window.removeEventListener('offline', onChange)
+  }
+}
+
+/** 新邮件收不进来的原因：断网、邮箱登录失效、连不上 Exchange。查询失败或没有用 DavMail 时
+ *  只看断网。 */
+function useSyncTrouble(): {
+  trouble: 'offline' | 'authExpired' | 'unreachable' | null
+  recheck: () => void
+} {
   const mailApi = useMailApi()
-  const openReauth = useDavMailReauthStore((s) => s.openDialog)
-  const { data } = useQuery({
+  const queryClient = useQueryClient()
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine)
+  const { data, refetch } = useQuery({
     queryKey: qk.admin.davmailHealth(),
     queryFn: () => mailApi.admin.davmailHealth(),
     staleTime: 5_000,
     refetchInterval: 60_000
   })
-  if (!data?.enabled || !isAuthExpired(data)) return null
+  const recheck = useCallback((): void => {
+    void refetch()
+    void queryClient.invalidateQueries({ queryKey: qk.emails.all() })
+  }, [refetch, queryClient])
+  let trouble: 'offline' | 'authExpired' | 'unreachable' | null = null
+  if (!online) trouble = 'offline'
+  else if (data?.enabled && isAuthExpired(data)) trouble = 'authExpired'
+  else if (data?.enabled && data.level === 'critical') trouble = 'unreachable'
+  return { trouble, recheck }
+}
+
+/** 打开运行看板的 DavMail 卡片。用到路由，只在要显示时挂载。 */
+function SyncStatusButton({ variant }: { variant: 'ghost' | 'secondary' }): React.ReactElement {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  return (
+    <Button
+      variant={variant}
+      size="sm"
+      onClick={() => void navigate({ to: '/admin/kanban', search: { focus: 'davmail' } })}
+      className={variant === 'ghost' ? 'h-6 shrink-0 px-2' : undefined}
+    >
+      {t('emailList.syncBanner.viewStatus')}
+    </Button>
+  )
+}
+
+/** 回到收件箱。用到路由，只在要显示时挂载。 */
+function BackToInboxButton(): React.ReactElement {
+  const { t } = useTranslation()
+  const { selectView } = useSelectMailbox()
+  return (
+    <Button variant="secondary" size="sm" onClick={() => selectView('inbox')}>
+      {t('emailList.empty.backToInbox')}
+    </Button>
+  )
+}
+
+/** 新邮件收不进来时的提示条：断网、登录失效、连不上 Exchange。 */
+function SyncBanner(): React.ReactElement | null {
+  const { t } = useTranslation()
+  const openReauth = useDavMailReauthStore((s) => s.openDialog)
+  const { trouble, recheck } = useSyncTrouble()
+  if (trouble === null) return null
   return (
     <div
       role="alert"
       className="flex shrink-0 items-center gap-2 border-b border-warn/30 bg-warn/[0.07] px-4 py-1.5 text-aux text-ink-fg-1"
     >
       <AlertTriangle size={13} strokeWidth={2} aria-hidden className="shrink-0 text-warn" />
-      <span className="min-w-0 flex-1">{t('emailList.syncBanner.authExpired')}</span>
-      <Button variant="ghost" size="sm" onClick={openReauth} className="h-6 shrink-0 px-2">
-        {t('emailList.syncBanner.signIn')}
-      </Button>
+      <span className="min-w-0 flex-1">{t(`emailList.syncBanner.${trouble}`)}</span>
+      {trouble === 'authExpired' && (
+        <Button variant="ghost" size="sm" onClick={openReauth} className="h-6 shrink-0 px-2">
+          {t('emailList.syncBanner.signIn')}
+        </Button>
+      )}
+      {trouble === 'unreachable' && (
+        <>
+          <Button variant="ghost" size="sm" onClick={recheck} className="h-6 shrink-0 px-2">
+            {t('emailList.syncBanner.recheck')}
+          </Button>
+          <SyncStatusButton variant="ghost" />
+        </>
+      )}
     </div>
   )
 }
@@ -77,6 +145,7 @@ function SyncAuthBanner(): React.ReactElement | null {
 /** 列表空着的原因和下一步。 */
 function EmailListEmpty({ isMailboxEmpty }: { isMailboxEmpty: boolean }): React.ReactElement {
   const { t } = useTranslation()
+  const mailApi = useMailApi()
   const view = useEmailFilter((s) => s.view)
   const customMailbox = useEmailFilter((s) => s.customMailbox)
   const tab = useEmailFilter((s) => s.tab)
@@ -84,13 +153,34 @@ function EmailListEmpty({ isMailboxEmpty }: { isMailboxEmpty: boolean }): React.
   const filtered = useEmailFilter((s) => s.hasActiveFilter())
   const resetAll = useEmailFilter((s) => s.resetAll)
   const isInbox = customMailbox === null && view === 'inbox'
+  const isAll = customMailbox === null && view === 'all'
+  const { trouble } = useSyncTrouble()
+  // 收件箱或「全部」一封都没有时，看看是不是首次同步还没跑完一轮。
+  const statsQ = useQuery({
+    queryKey: qk.admin.stats(),
+    queryFn: () => mailApi.admin.stats(),
+    enabled: isMailboxEmpty && (isInbox || isAll),
+    staleTime: 10_000,
+    refetchInterval: 30_000
+  })
+  const neverSynced =
+    statsQ.data?.sync_store !== undefined && !statsQ.data.sync_store.last_sync_time
 
   let title = t('emailList.empty.folder')
   let action: React.ReactNode
-  if (isMailboxEmpty) {
+  if (isMailboxEmpty && (isInbox || isAll) && trouble !== null) {
+    title = t('emailList.empty.syncStalled')
+    action = <SyncStatusButton variant="secondary" />
+  } else if (isMailboxEmpty && (isInbox || isAll) && neverSynced) {
+    title = t('emailList.empty.firstSync')
+    action = <SyncStatusButton variant="secondary" />
+  } else if (isMailboxEmpty) {
     if (isInbox) title = t('emailList.empty.inboxZero')
     else if (customMailbox === null && view === 'flagged') title = t('emailList.empty.flagged')
-    else if (customMailbox === null && view === 'all') title = t('emailList.empty.all')
+    else if (isAll) {
+      title = t('emailList.empty.all')
+      action = <SyncStatusButton variant="secondary" />
+    } else action = <BackToInboxButton />
   } else if (filtered) {
     title = t('emailList.empty.filtered')
     action = (
@@ -137,6 +227,7 @@ export function EmailList(): React.ReactElement {
     categoryCounts,
     priorityCounts,
     selectedAllFlagged,
+    selectedAllRead,
     isLoading,
     isError,
     error,
@@ -153,10 +244,7 @@ export function EmailList(): React.ReactElement {
   // 取到过数据就一直显示它；刷新失败只在上方提示。
   const hasData = !isLoading && (!isError || dataUpdatedAt > 0)
 
-  useEmailKeyboardNav(orderedIds)
-  useInboxActionShortcuts()
-
-  // 批量选择只认列表里显示着的行。展开的线程里，最新一封既是母行又是子行，去重。
+  // J/K 和批量选择都按列表里显示着的行走。展开的线程里，最新一封既是母行又是子行，去重。
   const { batchIds, cursorId } = useMemo(() => {
     const ids = new Set<number>()
     let cursor: number | null = null
@@ -167,6 +255,8 @@ export function EmailList(): React.ReactElement {
     }
     return { batchIds: [...ids], cursorId: cursor }
   }, [rows])
+  useEmailKeyboardNav(batchIds, cursorId)
+  useInboxActionShortcuts()
   const handleExtendSelection = useBatchSelectionShortcuts(batchIds, cursorId)
 
   // 08-27 标签工作区：点行 = 开标签（去重激活在 store），标题从行数据带上（避免新标签
@@ -213,7 +303,7 @@ export function EmailList(): React.ReactElement {
           NEW chip (driven by useNewlyAddedIds) still flashes for 2s as a
           visual "just-arrived" cue. */}
 
-      <SyncAuthBanner />
+      <SyncBanner />
       {isError && hasData && (
         <StaleDataNotice
           updatedAt={dataUpdatedAt}
@@ -262,8 +352,10 @@ export function EmailList(): React.ReactElement {
 
       <BatchActionBar
         visibleIds={batchIds}
+        listedIds={orderedIds}
         filterKey={filterKey}
         selectedAllFlagged={selectedAllFlagged}
+        selectedAllRead={selectedAllRead}
       />
     </section>
   )

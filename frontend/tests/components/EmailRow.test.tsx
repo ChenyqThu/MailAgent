@@ -125,6 +125,28 @@ describe('EmailRow — semantic behaviour', () => {
     expect(labelFor({ processing_status: '已完成' })).toBe('Clear done')
   })
 
+  test('旗标和置顶悬停有说明，旗标带键位；线程折叠按钮说明有几封', () => {
+    const qc = new QueryClient()
+    const row = (expanded: boolean): React.ReactElement => (
+      <QueryClientProvider client={qc}>
+        <EmailRow
+          email={makeEmail()}
+          selected={false}
+          threadChevron={{ isHead: true, expanded, count: 3 }}
+          onSelect={() => {}}
+        />
+      </QueryClientProvider>
+    )
+    const { container, rerender } = render(row(false))
+    fireEvent.mouseEnter(container.querySelector('.ricon-flag')!.parentElement!)
+    expect(screen.getByRole('tooltip').textContent).toBe('Flag · S')
+    fireEvent.mouseEnter(container.querySelector('.ricon-pin')!.parentElement!)
+    expect(screen.getAllByRole('tooltip').some((tip) => tip.textContent === 'Pin')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Expand thread (3 messages)' })).toBeTruthy()
+    rerender(row(true))
+    expect(screen.getByRole('button', { name: 'Collapse thread' })).toBeTruthy()
+  })
+
   test('批量模式下，读屏能听到这一行选没选中', () => {
     const { container } = renderRow({ email: makeEmail(), selected: false })
     const row = container.querySelector('article')

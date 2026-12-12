@@ -156,17 +156,18 @@ interface FlagVariables extends EmailFlagWrite {
   before: Map<number, EmailFlagFields>
 }
 
-/** 撤销要发的写入：只写回这次真正改变的字段，取值相同的邮件合成一次请求。有邮件不知道原来的
- *  状态时返回 null —— 撤销不完整，就不提供。 */
+/** 撤销要发的写入：只写回这次真正改变的字段（含一并摘掉的线程成员的旗），取值相同的邮件合成
+ *  一次请求。有邮件不知道原来的状态时返回 null —— 撤销不完整，就不提供。 */
 function undoWrites(
   ids: ReadonlyArray<number>,
-  { before, opts }: FlagVariables
+  { before, opts, cascadeIds = [] }: FlagVariables
 ): Array<{ ids: number[]; opts: FlagOpts }> | null {
   const groups = new Map<string, { ids: number[]; opts: FlagOpts }>()
-  for (const id of ids) {
+  const cascade = cascadeIds.filter((id) => !ids.includes(id))
+  for (const id of [...ids, ...cascade]) {
     const old = before.get(id)
     if (old === undefined) return null
-    const now = applyOpts(old, opts)
+    const now = ids.includes(id) ? applyOpts(old, opts) : { ...old, is_flagged: false }
     const restore: FlagOpts = {
       ...(now.is_read !== old.is_read && { isRead: old.is_read }),
       ...(now.is_flagged !== old.is_flagged && { isFlagged: old.is_flagged }),
@@ -260,25 +261,31 @@ export function useEmailFlagMutation(): {
 
   const write = useCallback(
     (next: EmailFlagWrite): void =>
-      mutate({ ...next, before: readEmailFlags(client, next.ids) }),
+      mutate({
+        ...next,
+        before: readEmailFlags(client, [...next.ids, ...(next.cascadeIds ?? [])])
+      }),
     [client, mutate]
   )
   return useMemo(() => ({ write, isPending }), [write, isPending])
 }
 
 /**
- * 「标记完成」：工具栏按钮和 E 键共用。正在看的就是这封时先换到相邻的一封；撤销时换回来，
- * 除非用户已经自己选了别的邮件。
+ * 「标记完成」：工具栏按钮、⌘K 和 E 键共用。正在看的就是这封时先换到相邻的一封；撤销时换回来，
+ * 除非用户已经自己选了别的邮件。这封在折叠的线程里时，列表上那一行代表整条线程，标记完成就是
+ * 整条线程办完：其余成员一并摘旗（与行内旗标一致），撤销时一起还原。
  */
 export function useMarkEmailDone(): (internalId: number) => void {
   const { t } = useTranslation()
   const { write } = useEmailFlagMutation()
   return useCallback(
     (internalId: number): void => {
+      const members = useActiveEmail.getState().collapsedThreads.get(internalId)
       const restoreSelection = selectNeighbor(internalId)
       write({
         ids: [internalId],
         opts: MARK_DONE_OPTS,
+        cascadeIds: members?.filter((id) => id !== internalId),
         undo: { title: () => t('toolbarToast.markDoneOk'), onUndo: restoreSelection }
       })
     },

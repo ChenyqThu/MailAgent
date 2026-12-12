@@ -47,6 +47,12 @@ import { qk } from '@shared/lib/queryKeys'
 import { mapLanguage } from '@shared/lib/ai_mapping'
 import { useIsBelowLg } from '@shared/hooks/useMediaQuery'
 import { useActiveEmail } from '@shared/state/active-email'
+import {
+  savedRepliesFor,
+  savedRepliesVersion,
+  subscribeSavedReplies
+} from '@shared/state/compose-recovery'
+import { useBatch } from '@shared/state/batch'
 import { isComposerActive, useComposeStore } from '@shared/state/compose'
 import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-mode'
 import { useTogglePin } from '@shared/hooks/usePinnedSync'
@@ -77,6 +83,7 @@ import { CustomAgentDrawer } from '../agents/CustomAgentDrawer'
 import { useTriggerV2Enabled } from '../agents/hooks'
 import { ComposePanel, ComposePanelInner } from './compose/ComposePanel'
 import { EMAIL_DRAFT_HIDE_SCOPE } from './compose/draftActions'
+import { isOverlayMode } from './compose/composeTabDraft'
 import { useEmailDetailTranslation } from './detail/useEmailDetailTranslation'
 import { useEmailDetailActions } from './detail/useEmailDetailActions'
 import { useEmailTabSync } from './detail/useEmailTabSync'
@@ -217,6 +224,15 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   const actions = useEmailDetailActions({ internalId, detailData: detailQ.data })
   const bodyScopeRef = useRef<HTMLDivElement>(null)
   const hiddenDrafts = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
+  // 存过、还没发出的回复草稿：回复按钮上加标记。存下、发出、删掉时重读。
+  useSyncExternalStore(subscribeSavedReplies, savedRepliesVersion)
+  const savedDraftModes =
+    internalId === null
+      ? []
+      : savedRepliesFor(internalId)
+          .filter((saved) => !hiddenDrafts.has(String(saved.rowId)))
+          .map((saved) => saved.mode)
+          .filter(isOverlayMode)
   const tabSync = useEmailTabSync({
     internalId,
     detailData: detailQ.data,
@@ -322,6 +338,29 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     useCallback((evt) => composeByKey(evt, 'forward'), [composeByKey]),
     { enabled: canReply }
   )
+  // ⇧E 归档正在看的这封。批量模式里有勾选时让给批量栏。
+  const { handleArchive } = actions
+  const archiveByKey = useCallback(
+    (evt: KeyboardEvent): boolean => {
+      if (evt.repeat || isComposerActive() || isInsideOverlay(evt.target)) return false
+      if (useBatch.getState().mode === 'on' && useBatch.getState().selectedIds.length > 0) {
+        return false
+      }
+      evt.preventDefault()
+      void handleArchive()
+      return true
+    },
+    [handleArchive]
+  )
+  useKeymapShortcut('archiveEmail', archiveByKey, {
+    enabled:
+      canArchive &&
+      notComposing &&
+      commandEmail !== null &&
+      !isDraftsMailbox(commandEmail.mailbox) &&
+      !matterMenuOpen &&
+      !followupOpen
+  })
   // 中文邮件不需要翻译；已经有译文的仍能切换。
   const canTranslate = !langIsZh || translation.hasSegments
   const confirmActive = useActiveEmail((s) => s.confirmActive)
@@ -360,6 +399,8 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         label: t('palette.commands.aiDraftReply'),
         keywords: ['ai draft reply', 'AI 起草回复 草稿'],
         icon: Sparkles,
+        // 正在写回复时，写信面板登记的同名命令直接把 AI 起草的内容填进这封回复。
+        enabled: composingAs !== 'reply' && composingAs !== 'reply-all',
         run: () => startChatWithPrompt(t('chat.quickActions.draftPrompt'), internalId)
       },
       {
@@ -416,6 +457,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         label: t('palette.commands.archive'),
         keywords: ['archive', '归档'],
         icon: Archive,
+        shortcut: 'archiveEmail',
         enabled: notComposing && canArchive,
         run: () => actions.handleArchive()
       },
@@ -544,6 +586,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               : undefined
           }
           onOpenCompose={tabSync.handleOpenCompose}
+          savedDraftModes={savedDraftModes}
           onResync={actions.handleResync}
           resyncState={{ pending: actions.pending.resync }}
           onLlmRun={actions.handleLlmRun}
@@ -600,7 +643,6 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               : undefined
           }
           onArchive={canArchive ? () => void actions.handleArchive() : undefined}
-          archiveState={{ pending: actions.pending.archive }}
           onMarkDone={actions.handleMarkDone}
           onPrev={actions.onPrev}
           onNext={actions.onNext}

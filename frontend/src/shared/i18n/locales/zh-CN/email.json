@@ -6,7 +6,7 @@
   "actionType": {
     "reply": "需要回复",
     "decide": "需要决策",
-    "review": "需要 Review",
+    "review": "需要审阅",
     "meeting": "需要会议",
     "followUp": "需要跟进",
     "waiting": "等待响应",
@@ -37,17 +37,33 @@
       "other": "「其他」里暂时没有邮件",
       "flagged": "没有已标旗的邮件",
       "all": "还没有邮件",
-      "folder": "这个文件夹是空的"
+      "folder": "这个文件夹是空的",
+      "backToInbox": "回到收件箱",
+      "syncStalled": "同步中断了，可能还有邮件没收下来",
+      "firstSync": "首次同步还没完成，邮件会陆续出现"
     },
     "error": {
       "title": "邮件列表没能加载"
     },
     "syncBanner": {
       "authExpired": "邮箱登录已失效，新邮件暂停同步",
-      "signIn": "重新登录"
+      "signIn": "重新登录",
+      "unreachable": "连不上 Exchange，新邮件暂停同步",
+      "offline": "已离线，显示的是本机已有的邮件",
+      "recheck": "重新检查",
+      "viewStatus": "查看状态"
     }
   },
   "list": {
+    "category": {
+      "product": "💼 产品管理",
+      "meeting": "🤝 会议通知",
+      "tech": "🛠️ 技术讨论",
+      "team": "👥 团队协作",
+      "project": "📊 项目管理",
+      "system": "🔔 系统通知",
+      "external": "🌐 外部沟通"
+    },
     "tab": {
       "focused": "重点",
       "other": "其他",
@@ -202,6 +218,8 @@
     "unknownSender": "（未知发件人）",
     "noSubject": "（无主题）",
     "togglePin": "置顶 / 取消置顶",
+    "expandThread": "展开线程（{n} 封）",
+    "collapseThread": "收起线程",
     "important": "重要",
     "syncFailed": "同步失败",
     "new": "新邮件",
@@ -289,7 +307,9 @@
     "reply": "回复",
     "replyAll": "回复全部",
     "forward": "转发",
-    "composeMenu": "撰写选项"
+    "composeMenu": "选择回复方式",
+    "savedDraftHint": "有一封没发的草稿，接着写",
+    "savedDraftShort": "有草稿"
   },
   "compose": {
     "from": "发件人",
@@ -318,6 +338,14 @@
     "chars": "{n} 字",
     "attachmentsNote": "{n} 个附件随转发一并带上",
     "attach": "附件",
+    "showCc": "显示抄送",
+    "showBcc": "显示密送",
+    "aiRedraft": "AI 重新起草",
+    "aiRedrafting": "AI 起草中…",
+    "aiRedraftHint": "让 AI 重新分析这封邮件、起草回复，换掉现在的正文（可撤销）",
+    "aiRedraftDone": "已换成 AI 新起草的回复",
+    "aiRedraftEmpty": "AI 这次没有给出回复建议，正文没有改动",
+    "aiRedraftFail": "AI 没能起草回复",
     "attachmentRemove": "移除 {name}",
     "attachmentFailed": "上传失败",
     "forwardAttachError": "原邮件附件加载失败，重试成功前无法发送",
@@ -549,6 +577,9 @@
     "resyncFailGeneric": "重传失败",
     "archiveOk": "已归档",
     "archiveFail": "归档失败",
+    "movePartial": "{n} 封没能移走，已放回列表",
+    "moveFail": "没能移动邮件",
+    "movedTo": "已把 {n} 封移到「{folder}」",
     "markDoneOk": "已标记完成",
     "updateFail": "没能更新邮件状态，已恢复原样",
     "pinFail": "没能更新置顶，请稍后再试",
@@ -562,6 +593,9 @@
     "resyncBody": "重传会用这封邮件的当前内容覆盖 Notion 页面。可以先试跑看看会改动什么（不写入），也可以直接重传。",
     "resyncDry": "先试跑（不写入）",
     "resyncReal": "覆盖 Notion 页面",
+    "resyncBatchTitle": "重传 {n} 封邮件到 Notion？",
+    "resyncBatchBody": "会用这些邮件的当前内容覆盖 {n} 个 Notion 页面，覆盖后不能还原。",
+    "resyncBatchReal": "覆盖 {n} 个页面",
     "cancel": "取消"
   },
   "batchbar": {
@@ -573,10 +607,17 @@
     "aiDraft": "AI 批量起草",
     "translate": "批量翻译",
     "markRead": "标为已读",
+    "markUnread": "标为未读",
     "flag": "标旗",
     "unflag": "取消标旗",
     "markDone": "标记完成",
+    "archive": "归档",
+    "moveTo": "移到…",
+    "moveInbox": "收件箱",
+    "moveNoFolders": "还没有同步其他文件夹",
     "resync": "重传 Notion",
+    "resyncMenu": "重传 Notion…",
+    "collapsedNote": "其中 {n} 封在折叠的分组里",
     "estimate": "预估 ~{seconds}s · ${cost}",
     "exit": "退出 (Esc)",
     "exitTooltip": "退出批量模式 (Esc)"
@@ -614,6 +655,7 @@
   },
   "translate": {
     "label": "翻译",
+    "directionPip": "EN→中",
     "loading": "翻译中…",
     "failed": "翻译失败 · 重试",
     "cacheWriteFailed": "译文已临时显示，但写入缓存失败（重新打开需重新翻译）",

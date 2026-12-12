@@ -17,7 +17,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { useActiveEmail, pickNext, pickPrev } from '@shared/state/active-email'
+import { useActiveEmail, pickRow } from '@shared/state/active-email'
 import { toastSuccess } from '@shared/state/toast'
 import type { EmailDetail } from '@shared/api/types'
 
@@ -25,13 +25,11 @@ import type { EmailDetail } from '@shared/api/types'
 export type PendingMap = {
   resync: boolean
   llmRun: boolean
-  archive: boolean
 }
 
 const NO_PENDING: PendingMap = {
   resync: false,
-  llmRun: false,
-  archive: false
+  llmRun: false
 }
 
 /** 停留多久算读过。 */
@@ -72,11 +70,16 @@ export function useEmailDetailActions({
     setPending(NO_PENDING)
   }
 
-  // Toolbar prev/next — shares list order with J/K; replaces active tab target in-place.
+  // Toolbar prev/next — 与 J/K 一样按列表的行走；replaces active tab target in-place.
   const orderedIds = useActiveEmail((s) => s.orderedIds)
+  const visibleIds = useActiveEmail((s) => s.visibleIds)
+  const collapsedThreads = useActiveEmail((s) => s.collapsedThreads)
   const setActive = useActiveEmail((s) => s.setActive)
-  const prevId = pickPrev(orderedIds, internalId)
-  const nextId = pickNext(orderedIds, internalId)
+  // 在折叠的线程里时，列表上代表它的是母行；在折叠的日期组里时没有哪一行代表它。
+  const thread = internalId === null ? undefined : collapsedThreads.get(internalId)
+  const cursorId = thread?.find((id) => visibleIds.includes(id)) ?? null
+  const prevId = pickRow(visibleIds, orderedIds, internalId, -1, cursorId)
+  const nextId = pickRow(visibleIds, orderedIds, internalId, 1, cursorId)
   const onPrev =
     prevId !== null && prevId !== internalId
       ? () => setActive(prevId, { mode: 'replace' })
@@ -88,13 +91,12 @@ export function useEmailDetailActions({
 
   const { write } = useEmailFlagMutation()
 
+  // 归档立即生效（useArchiveEmail），不等服务器、按钮不转圈。
   const archive = useArchiveEmail()
-  const handleArchive = useCallback(async (): Promise<void> => {
-    if (internalId === null) return
-    setPending((p) => ({ ...p, archive: true }))
-    await archive(internalId)
-    setPending((p) => ({ ...p, archive: false }))
-  }, [internalId, archive])
+  const handleArchive = useCallback(
+    (): Promise<void> => (internalId === null ? Promise.resolve() : archive(internalId)),
+    [internalId, archive]
+  )
 
   const markDone = useMarkEmailDone()
   const handleMarkDone = useCallback((): void => {

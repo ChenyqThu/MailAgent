@@ -61,18 +61,23 @@ import { useAppearance } from '@shared/state/appearance'
 import { useRovingToolbar } from '@shared/hooks/useRovingToolbar'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
+import type { ShortcutId } from '@shared/keymap'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { MAX_INLINE_IMAGE_BYTES } from './editor-extensions'
 
 function FmtBtn({
   icon,
   label,
+  shortcut,
   active,
   disabled,
   onClick
 }: {
   icon: React.ReactNode
   label: string
+  /** 编辑器自带的键位（TipTap 处理），只用来显示。 */
+  shortcut?: ShortcutId
   active?: boolean
   disabled?: boolean
   onClick: () => void
@@ -82,7 +87,7 @@ function FmtBtn({
     // 有的面根本不触发、有的延迟到没用（HoverTip.tsx 头注释），这正是 dogfood
     // 「hover 也没说明」的根因。portal 模式让提示不被 ComposePanel 根节点的
     // overflow-hidden 裁掉（工具栏最右侧的撤销/重做尤其明显）。
-    <HoverTip text={label} portal>
+    <HoverTip text={label} shortcut={shortcut} portal>
       <button
         type="button"
         aria-label={label}
@@ -705,6 +710,18 @@ export function ComposeFormatToolbar({
   onLineHeightChange?: (value: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  // 这些键由 TipTap 处理；登记在场，? 帮助里才列出来。
+  useKeymapPresence([
+    'composeBold',
+    'composeItalic',
+    'composeUnderline',
+    'composeStrike',
+    'composeBulletList',
+    'composeOrderedList',
+    'composeBlockquote',
+    'composeCodeBlock',
+    'composeInlineCode'
+  ])
   // 链接/图片受控内联弹框 (window.prompt 在 Electron renderer 被禁用)。
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkValue, setLinkValue] = useState('')
@@ -910,18 +927,21 @@ export function ComposeFormatToolbar({
         <FmtBtn
           icon={<Bold size={13} strokeWidth={2.5} />}
           label={t('compose.editor.bold')}
+          shortcut="composeBold"
           active={fmt.bold}
           onClick={() => editor.chain().focus().toggleBold().run()}
         />
         <FmtBtn
           icon={<Italic size={13} strokeWidth={2} />}
           label={t('compose.editor.italic')}
+          shortcut="composeItalic"
           active={fmt.italic}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         />
         <FmtBtn
           icon={<UnderlineIcon size={13} strokeWidth={2} />}
           label={t('compose.editor.underline')}
+          shortcut="composeUnderline"
           active={fmt.underline}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
         />
@@ -929,12 +949,14 @@ export function ComposeFormatToolbar({
         <FmtBtn
           icon={<List size={13} strokeWidth={2} />}
           label={t('compose.editor.bulletList')}
+          shortcut="composeBulletList"
           active={fmt.bulletList}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         />
         <FmtBtn
           icon={<ListOrdered size={13} strokeWidth={2} />}
           label={t('compose.editor.orderedList')}
+          shortcut="composeOrderedList"
           active={fmt.orderedList}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
         />
@@ -1063,6 +1085,7 @@ export function ComposeFormatToolbar({
         <FmtBtn
           icon={<Strikethrough size={13} strokeWidth={2} />}
           label={t('compose.editor.strike')}
+          shortcut="composeStrike"
           active={fmt.strike}
           onClick={() => editor.chain().focus().toggleStrike().run()}
         />
@@ -1095,18 +1118,21 @@ export function ComposeFormatToolbar({
         <FmtBtn
           icon={<TextQuote size={13} strokeWidth={2} />}
           label={t('compose.editor.blockquote')}
+          shortcut="composeBlockquote"
           active={fmt.blockquote}
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
         />
         <FmtBtn
           icon={<SquareCode size={13} strokeWidth={2} />}
           label={t('compose.editor.codeBlock')}
+          shortcut="composeCodeBlock"
           active={fmt.codeBlock}
           onClick={() => editor.chain().focus().toggleCodeBlock().run()}
         />
         <FmtBtn
           icon={<Code size={13} strokeWidth={2} />}
           label={t('compose.editor.code')}
+          shortcut="composeInlineCode"
           active={fmt.code}
           onClick={() => editor.chain().focus().toggleCode().run()}
         />

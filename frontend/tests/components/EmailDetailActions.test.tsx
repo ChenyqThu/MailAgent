@@ -41,7 +41,15 @@ vi.mock('@shared/api/factory', () => ({ makeMailApi: () => ({ ...api, env: { get
 
 import i18n from '@shared/i18n'
 import { EmailDetail } from '@shared/components/email/EmailDetail'
+import { EMAIL_MOVE_HIDE_SCOPE } from '@shared/hooks/useArchiveEmail'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
+import { isDeferredHidden, setDeferredHidden } from '@shared/lib/deferredCommit'
+import { EMAIL_DRAFT_HIDE_SCOPE } from '@shared/components/email/compose/draftActions'
+import {
+  __resetComposeRecovery,
+  forgetSavedReplyRow,
+  rememberSavedReply
+} from '@shared/state/compose-recovery'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useComposeStore } from '@shared/state/compose'
@@ -127,7 +135,14 @@ beforeEach(() => {
     json: async () => ({ data: {} })
   }) as unknown as typeof fetch
   useEnvStore.setState({ state: { status: 'idle' } })
-  useActiveEmail.setState({ activeInternalId: 2, orderedIds: [3, 2, 1], visibleIds: [3, 2, 1], navTargetId: null, activeSource: 'user' })
+  useActiveEmail.setState({
+    activeInternalId: 2,
+    orderedIds: [3, 2, 1],
+    visibleIds: [3, 2, 1],
+    collapsedThreads: new Map(),
+    navTargetId: null,
+    activeSource: 'user'
+  })
   useComposeStore.getState().closeCompose()
 })
 afterEach(cleanup)
@@ -162,14 +177,37 @@ describe('归档', () => {
     expect(toasts()[0].action).toBeUndefined()
   })
 
-  test('归档期间已经换到别的邮件：不再自动跳走', async () => {
+  test('不等服务器：点下就换到下一封、这封从列表里拿掉，按钮不转圈', async () => {
     let finish!: (v: unknown) => void
     api.email.archive.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
     await open()
     await click('归档')
-    act(() => useActiveEmail.getState().setActive(3, { mode: 'replace' }))
+    expect(active()).toBe(1)
+    expect(isDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, 2)).toBe(true)
+    expect(screen.getByRole('button', { name: '归档' }).getAttribute('aria-busy')).not.toBe('true')
     await act(async () => finish({ from_mailbox: '收件箱' }))
+    await waitFor(() => expect(toasts()[0]?.title).toBe('已归档'))
+    expect(isDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, 2)).toBe(false)
+  })
+
+  test('服务器回来前已经换到别的邮件：失败时放回列表，但不抢选中项', async () => {
+    let fail!: (e: unknown) => void
+    api.email.archive.mockImplementation(() => new Promise((_r, reject) => (fail = reject)))
+    await open()
+    await click('归档')
+    act(() => useActiveEmail.getState().setActive(3, { mode: 'replace' }))
+    await act(async () => fail(new Error('x')))
     expect(active()).toBe(3)
+    expect(isDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, 2)).toBe(false)
+  })
+
+  test('⇧E 归档正在看的这封', async () => {
+    await open()
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'E', shiftKey: true })
+    })
+    expect(api.email.archive).toHaveBeenCalledWith(2)
+    expect(active()).toBe(1)
   })
 
   test('失败：提示里没有错误码和环境变量名', async () => {
@@ -178,9 +216,11 @@ describe('归档', () => {
     )
     await open()
     await click('归档')
-    expect(toasts()[0].title).toBe('归档失败')
+    await waitFor(() => expect(toasts()[0]?.title).toBe('归档失败'))
     expect(toasts()[0].detail).not.toMatch(/E_INVALID_ARG|MAILAGENT_BACKEND/)
+    // 放回原位：选中项换回来，行也回到列表里。
     expect(active()).toBe(2)
+    expect(isDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, 2)).toBe(false)
   })
 
   test('邮件源是 Mail.app（含没配置）：按钮说明原因，点了不发请求，⌘K 里也没有', async () => {
@@ -194,6 +234,31 @@ describe('归档', () => {
       .getState()
       .registrations.flatMap((r) => r.commands.map((c) => c.label))
     expect(labels).not.toContain('归档')
+  })
+})
+
+describe('上一封 / 下一封', () => {
+  test('正在看的邮件在折叠的日期组里：分别到这一组前后最近的行', async () => {
+    // 3、2 在折叠的日期组里，没有自己一行。
+    useActiveEmail.setState({ orderedIds: [4, 3, 2, 1], visibleIds: [4, 1] })
+    await open()
+    await click(/^上一封/)
+    expect(active()).toBe(4)
+  })
+
+  test('正在看折叠线程里的旧邮件：从代表它的母行往上下走', async () => {
+    // 5 是折叠线程的母行，2 是线程里的旧邮件。
+    useActiveEmail.setState({
+      orderedIds: [4, 5, 2, 1],
+      visibleIds: [4, 5, 1],
+      collapsedThreads: new Map([
+        [5, [5, 2]],
+        [2, [5, 2]]
+      ])
+    })
+    await open()
+    await click(/^上一封/)
+    expect(active()).toBe(4)
   })
 })
 
@@ -358,8 +423,36 @@ describe('回复快捷键', () => {
   })
 })
 
+describe('存过的回复草稿', () => {
+  const draft = { bodyHtml: null } as unknown as Parameters<typeof rememberSavedReply>[2]
+  beforeEach(() => __resetComposeRecovery())
+
+  test('回复按钮上有标记；草稿等着删除时不显示，发出或删掉后去掉', async () => {
+    await open()
+    expect(screen.getByRole('button', { name: '回复' })).toBeTruthy()
+    act(() => rememberSavedReply({ mode: 'reply', internalId: 2 }, 99, draft))
+    expect(screen.getByRole('button', { name: '回复 · 有一封没发的草稿，接着写' })).toBeTruthy()
+    act(() => setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [99], true))
+    expect(screen.getByRole('button', { name: '回复' })).toBeTruthy()
+    act(() => setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [99], false))
+    expect(screen.getByRole('button', { name: /有一封没发的草稿/ })).toBeTruthy()
+    act(() => forgetSavedReplyRow(99))
+    expect(screen.getByRole('button', { name: '回复' })).toBeTruthy()
+  })
+
+  test('转发存过草稿：菜单里这一项标出「有草稿」，回复按钮不标', async () => {
+    rememberSavedReply({ mode: 'forward', internalId: 2 }, 98, draft)
+    await open()
+    expect(screen.getByRole('button', { name: '回复' })).toBeTruthy()
+    await click('选择回复方式')
+    expect(screen.getByRole('menuitem', { name: /转发.*有草稿/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^回复全部/ }).textContent).not.toContain('有草稿')
+  })
+})
+
 describe('⌥T', () => {
-  const press = (): void => void fireEvent.keyDown(document.body, { key: 't', code: 'KeyT', altKey: true })
+  const press = (): void =>
+    void fireEvent.keyDown(document.body, { key: 't', code: 'KeyT', altKey: true })
 
   test('没有译文：开始翻译；翻译中再按不重复发起', async () => {
     api.ai.translateBatch.mockReturnValue(new Promise(() => {}))

@@ -4,7 +4,12 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { actionLabelChinese, actionTypeLabel, mapActionLabel } from '../../src/shared/lib/ai_labels'
+import {
+  actionLabelChinese,
+  actionTypeLabel,
+  categoryLabel,
+  mapActionLabel
+} from '../../src/shared/lib/ai_labels'
 import i18n from '../../src/shared/i18n'
 
 describe('actionTypeLabel', () => {
@@ -16,6 +21,18 @@ describe('actionTypeLabel', () => {
     expect(actionTypeLabel('未来的新枚举值', en)).toBe('未来的新枚举值')
     expect(actionTypeLabel('constructor', en)).toBe('constructor')
     expect(actionTypeLabel(' ', en)).toBeNull()
+  })
+})
+
+describe('categoryLabel', () => {
+  test('内置类别按界面语言显示，自定义类别原样显示；中文界面写「需要审阅」', () => {
+    const en = i18n.getFixedT('en-US')
+    const zh = i18n.getFixedT('zh-CN')
+    expect(categoryLabel('🛠️ 技术讨论', en)).toBe('🛠️ Engineering')
+    expect(categoryLabel('🛠️ 技术讨论', zh)).toBe('🛠️ 技术讨论')
+    expect(categoryLabel('🎯 客户成功', en)).toBe('🎯 客户成功')
+    expect(categoryLabel('constructor', en)).toBe('constructor')
+    expect(actionTypeLabel('需要Review', zh)).toBe('需要审阅')
   })
 })
 

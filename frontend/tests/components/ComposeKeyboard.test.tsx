@@ -19,7 +19,8 @@ const { api } = vi.hoisted(() => ({
       body: vi.fn(),
       uploadComposeAttachment: vi.fn()
     },
-    settings: { get: vi.fn() }
+    settings: { get: vi.fn() },
+    llm: { run: vi.fn() }
   }
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
@@ -56,6 +57,7 @@ import { switchLiveComposer } from '@shared/components/email/compose/reopenCompo
 import type { ComposeMode } from '@shared/api/types'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
+import { useCommandContext } from '@shared/state/command-context'
 import { isComposerActive, useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import {
@@ -280,6 +282,78 @@ describe('快捷键', () => {
     press('Escape')
     expect(useComposeNewStore.getState().open).toBe(false)
     expect(useComposeStore.getState().open).toBe(true)
+  })
+})
+
+describe('次要操作的键位和 ⌘K', () => {
+  test('⇧⌘C / ⌥⌘B 显示抄送、密送并把光标放进去；⇧⌘A 打开选附件', async () => {
+    await openOverlay()
+    expect(screen.queryByLabelText('抄送')).toBeNull()
+    act(() => press('C', { metaKey: true, shiftKey: true }, prose()))
+    expect(document.activeElement).toBe(screen.getByLabelText('抄送'))
+    act(() => press('b', { metaKey: true, altKey: true }, prose()))
+    expect(document.activeElement).toBe(screen.getByLabelText('密送'))
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const click = vi.spyOn(picker, 'click').mockImplementation(() => {})
+    act(() => press('A', { metaKey: true, shiftKey: true }, prose()))
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  test('⌘K 里有撰写自己的操作，排在最前；显示过的抄送不再列出', async () => {
+    await openOverlay()
+    const ids = (): string[] =>
+      useCommandContext.getState().registrations[0]!.commands.map((c) => c.id)
+    expect(useCommandContext.getState().registrations[0]!.title).toBe('正在写的邮件 · Re: 合同')
+    expect(ids()).toEqual(
+      expect.arrayContaining(['send', 'saveDraft', 'discard', 'attach', 'showCc', 'showBcc'])
+    )
+    act(() => press('C', { metaKey: true, shiftKey: true }, prose()))
+    await waitFor(() => expect(ids()).not.toContain('showCc'))
+  })
+})
+
+describe('AI 重新起草', () => {
+  test('换成新起草的回复，能撤销回原来的正文', async () => {
+    await openOverlay()
+    // 回复全部早先备好的内容是按旧建议生成的。
+    qc.setQueryData(qk.compose.planMode(42, 'reply-all'), plan('reply-all'))
+    api.llm.run.mockResolvedValue({})
+    api.email.draftPlan.mockImplementation(async ({ mode }: { mode: ComposeMode }) => ({
+      ...plan(mode),
+      reply_html: '<p>新的建议</p>'
+    }))
+    act(() => {
+      ;(prose() as unknown as { editor: Editor }).editor.commands.setContent('<p>我自己写的</p>', {
+        emitUpdate: true
+      })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'AI 重新起草' }))
+    })
+    await waitFor(() => expect(prose().textContent).toBe('新的建议'))
+    expect(api.llm.run).toHaveBeenCalledWith(42, { force: true })
+    expect(qc.getQueryData(qk.compose.planMode(42, 'reply-all'))).toBeUndefined()
+    expect(screen.getByText('以下是 AI 建议的回复，发送前请核对')).toBeTruthy()
+    const toast = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')!
+    expect(toast.title).toBe('已换成 AI 新起草的回复')
+    await act(async () => useToastStore.getState().runAction(toast.id))
+    expect(prose().textContent).toBe('我自己写的')
+  })
+
+  test('没同步到 Notion：说明原因，正文不动', async () => {
+    await openOverlay()
+    api.llm.run.mockRejectedValue(Object.assign(new Error('nf'), { code: 'E_NOT_FOUND' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'AI 重新起草' }))
+    })
+    const failed = useToastStore.getState().items.find((i) => i.title === 'AI 没能起草回复')
+    expect(failed?.detail).toBe('这封邮件还没有同步到 Notion，等同步完成后再试。')
+    expect(prose().textContent).toBe('AI 写的建议')
+  })
+
+  test('转发没有这个入口', async () => {
+    await openOverlay('forward')
+    expect(screen.queryByRole('button', { name: 'AI 重新起草' })).toBeNull()
   })
 })
 

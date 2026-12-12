@@ -270,6 +270,7 @@ const CATALOG = [
     labelKey: 'shortcutHelp.binding.markDone',
     wired: true
   },
+  binding({ id: 'archiveEmail', scope: 'inbox', spec: 'shift+e', display: '⇧E', wired: true }),
   {
     id: 'delete',
     spec: 'cmd+backspace',
@@ -326,10 +327,77 @@ const CATALOG = [
   binding({ id: 'batchExtendDown', scope: 'row', spec: 'shift+j', display: '⇧J', wired: true }),
   binding({ id: 'batchExtendUp', scope: 'row', spec: 'shift+k', display: '⇧K', wired: true }),
   binding({ id: 'batchExit', scope: 'row', spec: 'esc', display: 'Esc', wired: true }),
+  // 批量模式里有勾选时，S / U / E / ⇧E 作用于勾选的邮件（BatchActionBar 注册）。
+  binding({ id: 'batchToggleRead', scope: 'row', spec: 'u', display: 'U', wired: true }),
+  binding({ id: 'batchToggleFlag', scope: 'row', spec: 's', display: 'S', wired: true }),
+  binding({ id: 'batchMarkDone', scope: 'row', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'batchArchive', scope: 'row', spec: 'shift+e', display: '⇧E', wired: true }),
   // ── Compose ───────────────────────────────────────────────────────────
   binding({ id: 'composeSend', scope: 'compose', spec: 'cmd+enter', display: '⌘↩', wired: true }),
   binding({ id: 'composeSaveDraft', scope: 'compose', spec: 'cmd+s', display: '⌘S', wired: true }),
   binding({ id: 'composeClose', scope: 'compose', spec: 'esc', display: 'Esc', wired: true }),
+  binding({
+    id: 'composeAttach',
+    scope: 'compose',
+    spec: 'shift+cmd+a',
+    display: '⇧⌘A',
+    wired: true
+  }),
+  binding({
+    id: 'composeShowCc',
+    scope: 'compose',
+    spec: 'shift+cmd+c',
+    display: '⇧⌘C',
+    wired: true
+  }),
+  // ⇧⌘B 是编辑器的引用块。
+  binding({
+    id: 'composeShowBcc',
+    scope: 'compose',
+    spec: 'alt+cmd+b',
+    display: '⌥⌘B',
+    wired: true
+  }),
+  // 下面这些由编辑器（TipTap）自己处理，这里只登记，好在提示和 ? 帮助里显示。
+  binding({ id: 'composeBold', scope: 'compose', spec: 'cmd+b', display: '⌘B', wired: true }),
+  binding({ id: 'composeItalic', scope: 'compose', spec: 'cmd+i', display: '⌘I', wired: true }),
+  binding({ id: 'composeUnderline', scope: 'compose', spec: 'cmd+u', display: '⌘U', wired: true }),
+  binding({
+    id: 'composeStrike',
+    scope: 'compose',
+    spec: 'shift+cmd+s',
+    display: '⇧⌘S',
+    wired: true
+  }),
+  binding({
+    id: 'composeBulletList',
+    scope: 'compose',
+    spec: 'shift+cmd+8',
+    display: '⇧⌘8',
+    wired: true
+  }),
+  binding({
+    id: 'composeOrderedList',
+    scope: 'compose',
+    spec: 'shift+cmd+7',
+    display: '⇧⌘7',
+    wired: true
+  }),
+  binding({
+    id: 'composeBlockquote',
+    scope: 'compose',
+    spec: 'shift+cmd+b',
+    display: '⇧⌘B',
+    wired: true
+  }),
+  binding({
+    id: 'composeCodeBlock',
+    scope: 'compose',
+    spec: 'alt+cmd+c',
+    display: '⌥⌘C',
+    wired: true
+  }),
+  binding({ id: 'composeInlineCode', scope: 'compose', spec: 'cmd+e', display: '⌘E', wired: true }),
   // ── Chat ──────────────────────────────────────────────────────────────
   {
     // S3 W2 — legacy 侧边面板的 ⌘L toggle 随 legacy runtime 退役；真实绑定

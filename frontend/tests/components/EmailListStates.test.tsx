@@ -3,17 +3,23 @@
 // 列表空着或加载失败时说明原因、给出下一步；邮箱登录失效时列表顶部有提示。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { DavMailHealthData } from '@shared/api/types'
 
-const { rowsHook, davmailHealth } = vi.hoisted(() => ({
+const { rowsHook, davmailHealth, stats, navigate } = vi.hoisted(() => ({
   rowsHook: vi.fn(),
-  davmailHealth: vi.fn()
+  davmailHealth: vi.fn(),
+  stats: vi.fn(),
+  navigate: vi.fn()
 }))
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ admin: { davmailHealth } })
+  useMailApi: () => ({ admin: { davmailHealth, stats } })
+}))
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigate
 }))
 vi.mock('@shared/hooks/useEmailListRows', () => ({ useEmailListRows: rowsHook }))
 vi.mock('@shared/hooks/useEmailKeyboardNav', () => ({ useEmailKeyboardNav: () => {} }))
@@ -40,6 +46,10 @@ function health(over: Partial<DavMailHealthData>): DavMailHealthData {
     last_oauth_error: null,
     ...over
   } as DavMailHealthData
+}
+
+function setOnline(online: boolean): void {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
 }
 
 const refetch = vi.fn()
@@ -71,6 +81,8 @@ function renderList(over: Record<string, unknown> = {}): void {
 beforeEach(() => {
   vi.clearAllMocks()
   davmailHealth.mockResolvedValue(health({}))
+  stats.mockResolvedValue({ sync_store: { last_sync_time: '2026-12-11T09:00:00' } })
+  setOnline(true)
   useEmailFilter.setState({ view: 'inbox', customMailbox: null, tab: 'focused', unread: false })
 })
 afterEach(() => {
@@ -99,10 +111,68 @@ describe('空态按原因区分', () => {
     expect(useEmailFilter.getState().tab).toBe('other')
   })
 
-  test('自定义文件夹为空', () => {
+  test('自定义文件夹为空：能回到收件箱', () => {
     useEmailFilter.setState({ customMailbox: 'Jira' })
     renderList({ isMailboxEmpty: true })
     expect(screen.getByText('这个文件夹是空的')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '回到收件箱' }))
+    expect(useEmailFilter.getState()).toMatchObject({ view: 'inbox', customMailbox: null })
+  })
+
+  test('首次同步还没跑完一轮：不说收件箱已清空', async () => {
+    stats.mockResolvedValue({ sync_store: { last_sync_time: null } })
+    renderList({ isMailboxEmpty: true })
+    await screen.findByText('首次同步还没完成，邮件会陆续出现')
+    expect(screen.queryByText('收件箱已清空')).toBeNull()
+  })
+
+  test('同步中断：不说收件箱已清空，能去看状态', async () => {
+    davmailHealth.mockResolvedValue(health({ level: 'critical', imap_reachable: false }))
+    renderList({ isMailboxEmpty: true })
+    await screen.findByText('同步中断了，可能还有邮件没收下来')
+    fireEvent.click(screen.getAllByRole('button', { name: '查看状态' }).at(-1)!)
+    expect(navigate).toHaveBeenCalledWith({ to: '/admin/kanban', search: { focus: 'davmail' } })
+  })
+
+  test('「全部」为空：给出查看同步状态', async () => {
+    useEmailFilter.setState({ view: 'all' })
+    renderList({ isMailboxEmpty: true })
+    await vi.waitFor(() => expect(stats).toHaveBeenCalled())
+    expect(screen.getByText('还没有邮件')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '查看状态' })).toBeTruthy()
+  })
+})
+
+describe('同步受阻提示条', () => {
+  test('连不上 Exchange（不是登录问题）：提示，能重新检查和查看状态', async () => {
+    davmailHealth.mockResolvedValue(
+      health({ level: 'critical', imap_reachable: false, imap_login_ok: null })
+    )
+    renderList()
+    await screen.findByText('连不上 Exchange，新邮件暂停同步')
+    expect(screen.queryByText('邮箱登录已失效，新邮件暂停同步')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新检查' }))
+    await vi.waitFor(() => expect(davmailHealth).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: '查看状态' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/admin/kanban', search: { focus: 'davmail' } })
+  })
+
+  test('断网：说明显示的是本机已有的邮件；联网后提示消失', async () => {
+    setOnline(false)
+    renderList()
+    expect(screen.getByText('已离线，显示的是本机已有的邮件')).toBeTruthy()
+    setOnline(true)
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(screen.queryByText('已离线，显示的是本机已有的邮件')).toBeNull()
+  })
+
+  test('只是有警告：不提示', async () => {
+    davmailHealth.mockResolvedValue(health({ level: 'warning', auth_days_left: 2 }))
+    renderList()
+    await vi.waitFor(() => expect(davmailHealth).toHaveBeenCalled())
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 

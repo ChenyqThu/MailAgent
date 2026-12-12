@@ -10,12 +10,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Flag, Mail, RefreshCw, X } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, CheckCircle2, Flag, FolderInput, Mail, MailOpen, X } from 'lucide-react'
 
 import type { JobEnqueueResult } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
+import { decodeImapUtf7 } from '@shared/lib/imapUtf7'
+import { qk } from '@shared/lib/queryKeys'
+import { useArchiveEmail, useMoveEmails } from '@shared/hooks/useArchiveEmail'
 import {
   MARK_DONE_OPTS,
   useEmailFlagMutation,
@@ -23,11 +26,20 @@ import {
 } from '@shared/hooks/useEmailFlagMutation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
+import type { ShortcutId } from '@shared/keymap'
+import { Kbd } from '@shared/components/ui/Kbd'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useBatch } from '@shared/state/batch'
+import { isComposerActive } from '@shared/state/compose'
+import { useEmailFilter } from '@shared/state/email-filter'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { watchResyncJob } from '@shared/state/resyncJob'
 import { toastError } from '@shared/state/toast'
+
+import { ResyncConfirmDialog } from './ResyncConfirmDialog'
 
 // 不含 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着，算进来 Esc 就永远退不出去。
 const OPEN_OVERLAY = '[role="menu"], [role="listbox"], [aria-modal="true"], [data-nav-peek]'
@@ -36,22 +48,122 @@ const ACTION_BTN =
   'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast'
 
 interface Props {
-  /** 列表里此刻显示着的邮件 —— 「选择已加载的 N 封」的范围，选择也只保留在这个范围里。 */
+  /** 列表里此刻显示着的邮件 —— 「选择已加载的 N 封」的范围。 */
   visibleIds: ReadonlyArray<number>
+  /** 列表里的全部邮件，含折叠的线程和日期组里的成员。选择只保留在这个范围里：折叠只影响显示，
+   *  邮件真正离开列表才从选择里去掉。 */
+  listedIds: ReadonlyArray<number>
   /** 邮箱 + 筛选条件的组合，变了就清空选择。 */
   filterKey: string
   /** 选中邮件是否全部已加旗标 — 决定旗标按钮 toggle 方向 (全 flagged→取消, 否则→加旗标)。 */
   selectedAllFlagged: boolean
+  /** 选中邮件是否全部已读 —— 是的话「标为已读」换成「标为未读」。 */
+  selectedAllRead: boolean
+}
+
+/** 「移到…」：收件箱和同步列表里的自定义文件夹，当前所在的那个除外。 */
+function MoveToMenu({
+  disabled,
+  onMove
+}: {
+  disabled: boolean
+  onMove: (imapName: string, label: string) => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const mailApi = useMailApi()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const customMailbox = useEmailFilter((s) => s.customMailbox)
+  const view = useEmailFilter((s) => s.view)
+  const foldersQ = useQuery({
+    queryKey: qk.folder.whitelist(),
+    queryFn: () => mailApi.folder.getWhitelist(),
+    staleTime: 30_000
+  })
+  const here = customMailbox ?? (view === 'inbox' ? 'INBOX' : null)
+  const items: PopmenuItem[] = [
+    { imap: 'INBOX', label: t('batchbar.moveInbox') },
+    ...(foldersQ.data?.folders ?? []).map((imap) => ({ imap, label: decodeImapUtf7(imap) }))
+  ]
+    .filter((f) => f.imap !== here && f.label !== here)
+    .map((f) => ({
+      kind: 'action' as const,
+      id: `move-${f.imap}`,
+      label: f.label,
+      onSelect: () => onMove(f.imap, f.label)
+    }))
+  return (
+    <span className="relative inline-flex">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={ACTION_BTN}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <FolderInput size={13} strokeWidth={2} />
+        <span>{t('batchbar.moveTo')}</span>
+      </button>
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={t('batchbar.moveTo')}
+        items={
+          items.length > 0
+            ? items
+            : [{ kind: 'label', id: 'none', label: t('batchbar.moveNoFolders') }]
+        }
+        triggerRef={triggerRef}
+        portal
+        width={220}
+      />
+    </span>
+  )
+}
+
+/** 批量栏上的一个动作按钮，名称旁显示键位。 */
+function ActionButton({
+  icon,
+  label,
+  shortcut,
+  busy,
+  onClick
+}: {
+  icon: React.ReactNode
+  label: string
+  shortcut: ShortcutId
+  busy: boolean
+  onClick: () => void
+}): React.ReactElement {
+  return (
+    <button type="button" className={ACTION_BTN} disabled={busy} aria-busy={busy} onClick={onClick}>
+      {icon}
+      <span>{label}</span>
+      <span aria-hidden>
+        <Kbd shortcut={shortcut} className="text-[10px]" />
+      </span>
+    </button>
+  )
 }
 
 export function BatchActionBar({
   visibleIds,
+  listedIds,
   filterKey,
-  selectedAllFlagged
+  selectedAllFlagged,
+  selectedAllRead
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
+  // 归档和移动只有能移动邮件的邮件源才有（与详情工具栏同一判断）。
+  const canMove = useMailBackendKind() !== 'applescript'
+  const archive = useArchiveEmail()
+  const moveEmails = useMoveEmails()
+  const [resyncConfirm, setResyncConfirm] = useState(false)
+  const moreRef = useRef<HTMLButtonElement>(null)
 
   const mode = useBatch((s) => s.mode)
   const exit = useBatch((s) => s.exit)
@@ -70,8 +182,8 @@ export function BatchActionBar({
     clear()
   }, [filterKey, clear])
   useEffect(() => {
-    retainOnly(visibleIds)
-  }, [visibleIds, selectedIds, retainOnly])
+    retainOnly(listedIds)
+  }, [listedIds, selectedIds, retainOnly])
 
   // 进出场：底部浮动条，进 y:16→0 + autoAlpha(DUR.base)，退反向(DUR.fast)。
   // 退场延迟卸载，index.css 已移除会瞬间隐藏的 display:none!important。
@@ -93,12 +205,18 @@ export function BatchActionBar({
   )
   useKeymapShortcut('batchExit', onEscape, { enabled: mode === 'on' })
 
-  if (!shouldRender || typeof document === 'undefined') return null
-
   const selected = selectedIds.length
   const empty = selected === 0
   const total = visibleIds.length
   const flagLabel = t(selectedAllFlagged ? 'batchbar.unflag' : 'batchbar.flag')
+  const readLabel = t(selectedAllRead ? 'batchbar.markUnread' : 'batchbar.markRead')
+
+  /** 选择还回去，方便再试一次 —— 前提是还在原来的视图里、也没有另选别的。 */
+  const restoreSelection = (ids: ReadonlyArray<number>, startedIn: string): void => {
+    const batch = useBatch.getState()
+    if (batch.mode === 'off' || batch.selectedIds.length > 0) return
+    if (filterKeyRef.current === startedIn) batch.selectAll(ids)
+  }
 
   // 一次批量写入，列表当场就变；失败整批回滚，`not_found` 的逐封回滚，成功提示带「撤销」。
   function runBulk(label: string, opts: EmailFlagWrite['opts']): void {
@@ -109,19 +227,97 @@ export function BatchActionBar({
       ids,
       opts,
       undo: { title: (n) => t('batchToast.ok', { op: label, n }) },
-      onFailed: () => {
-        // 还在原来的视图里、也没有另选别的，就把选择还回去，方便再试一次。
-        const batch = useBatch.getState()
-        if (batch.mode === 'off' || batch.selectedIds.length > 0) return
-        if (filterKeyRef.current === startedIn) batch.selectAll(ids)
-      }
+      onFailed: () => restoreSelection(ids, startedIn)
     })
     clear()
   }
 
+  // 归档和移动同样立即生效：选中的邮件先从列表里拿掉，没移走的放回来，选择也还回去。
+  function runMove(start: (ids: number[], onFailed: (failed: number[]) => void) => void): void {
+    if (empty) return
+    const ids = [...selectedIds]
+    const startedIn = filterKey
+    start(ids, (failed) => restoreSelection(failed, startedIn))
+    clear()
+  }
+  const runArchive = (): void => runMove((ids, onFailed) => void archive(ids, { onFailed }))
+  const runMoveTo = (imapName: string, label: string): void =>
+    runMove(
+      (ids, onFailed) =>
+        void moveEmails(ids, {
+          title: (n) => t('toolbarToast.movedTo', { n, folder: label }),
+          failTitle: t('toolbarToast.moveFail'),
+          move: async (id) => {
+            const result = (await mailApi.email.move(id, imapName)) as {
+              from_mailbox?: string
+            } | null
+            return result?.from_mailbox
+          },
+          onFailed
+        })
+    )
+
+  // 勾选了邮件时，S / U / E / ⇧E 作用于勾选的邮件，与这里的按钮相同。
+  const latest = useRef({ runBulk, runArchive, readLabel, flagLabel })
+  useEffect(() => {
+    latest.current = { runBulk, runArchive, readLabel, flagLabel }
+  })
+  const keysOn = mode === 'on' && !empty && !busy
+  const onBatchKey = useCallback((evt: KeyboardEvent, act: () => void): boolean => {
+    if (evt.repeat || isComposerActive() || isInsideOverlay(evt.target)) return false
+    evt.preventDefault()
+    act()
+    return true
+  }, [])
+  useKeymapShortcut(
+    'batchToggleRead',
+    useCallback(
+      (evt: KeyboardEvent) =>
+        onBatchKey(evt, () =>
+          latest.current.runBulk(latest.current.readLabel, { isRead: !selectedAllRead })
+        ),
+      [onBatchKey, selectedAllRead]
+    ),
+    { enabled: keysOn }
+  )
+  useKeymapShortcut(
+    'batchToggleFlag',
+    useCallback(
+      (evt: KeyboardEvent) =>
+        onBatchKey(evt, () =>
+          latest.current.runBulk(latest.current.flagLabel, { isFlagged: !selectedAllFlagged })
+        ),
+      [onBatchKey, selectedAllFlagged]
+    ),
+    { enabled: keysOn }
+  )
+  useKeymapShortcut(
+    'batchMarkDone',
+    useCallback(
+      (evt: KeyboardEvent) =>
+        onBatchKey(evt, () => latest.current.runBulk(t('batchbar.markDone'), MARK_DONE_OPTS)),
+      [onBatchKey, t]
+    ),
+    { enabled: keysOn }
+  )
+  useKeymapShortcut(
+    'batchArchive',
+    useCallback(
+      (evt: KeyboardEvent) => onBatchKey(evt, () => latest.current.runArchive()),
+      [onBatchKey]
+    ),
+    { enabled: keysOn && canMove }
+  )
+
+  if (!shouldRender || typeof document === 'undefined') return null
+
+  const visible = new Set(visibleIds)
+  const folded = selectedIds.filter((id) => !visible.has(id)).length
+
   // D2b — 批量重传 Notion: 起一个 async_jobs resync job (后台串行), watchResyncJob
   // 接管进度 toast + 终态 (不阻塞 / 不依赖本组件存活)。enqueue 本身失败才在此报错。
   async function runResyncBatch(): Promise<void> {
+    setResyncConfirm(false)
     if (empty) return
     const ids = [...selectedIds]
     setEnqueuing(true)
@@ -166,50 +362,66 @@ export function BatchActionBar({
         >
           {t('batchbar.clear')}
         </button>
+        {folded > 0 && (
+          <span className="text-aux text-ink-fg-2">
+            {t('batchbar.collapsedNote', { n: folded })}
+          </span>
+        )}
       </div>
 
       <div className="w-px h-5 bg-ink-border mx-1" />
 
-      <button
-        type="button"
-        className={ACTION_BTN}
-        disabled={busy}
-        aria-busy={busy}
-        onClick={() => runBulk(t('batchbar.markRead'), { isRead: true })}
-      >
-        <Mail size={13} strokeWidth={2} />
-        <span>{t('batchbar.markRead')}</span>
-      </button>
-      <button
-        type="button"
-        className={ACTION_BTN}
-        disabled={busy}
-        aria-busy={busy}
+      <ActionButton
+        icon={
+          selectedAllRead ? (
+            <Mail size={13} strokeWidth={2} />
+          ) : (
+            <MailOpen size={13} strokeWidth={2} />
+          )
+        }
+        label={readLabel}
+        shortcut="batchToggleRead"
+        busy={busy}
+        onClick={() => runBulk(readLabel, { isRead: !selectedAllRead })}
+      />
+      <ActionButton
+        icon={<Flag size={13} strokeWidth={2} />}
+        label={flagLabel}
+        shortcut="batchToggleFlag"
+        busy={busy}
         onClick={() => runBulk(flagLabel, { isFlagged: !selectedAllFlagged })}
-      >
-        <Flag size={13} strokeWidth={2} />
-        <span>{flagLabel}</span>
-      </button>
-      <button
-        type="button"
-        className={ACTION_BTN}
-        disabled={busy}
-        aria-busy={busy}
+      />
+      <ActionButton
+        icon={<CheckCircle2 size={13} strokeWidth={2} />}
+        label={t('batchbar.markDone')}
+        shortcut="batchMarkDone"
+        busy={busy}
         onClick={() => runBulk(t('batchbar.markDone'), MARK_DONE_OPTS)}
-      >
-        <CheckCircle2 size={13} strokeWidth={2} />
-        <span>{t('batchbar.markDone')}</span>
-      </button>
-      <button
-        type="button"
-        className={ACTION_BTN}
-        disabled={busy}
-        aria-busy={busy}
-        onClick={() => void runResyncBatch()}
-      >
-        <RefreshCw size={13} strokeWidth={2} />
-        <span>{t('batchbar.resync')}</span>
-      </button>
+      />
+      {canMove && (
+        <>
+          <ActionButton
+            icon={<Archive size={13} strokeWidth={2} />}
+            label={t('batchbar.archive')}
+            shortcut="batchArchive"
+            busy={busy}
+            onClick={runArchive}
+          />
+          <MoveToMenu disabled={busy || empty} onMove={runMoveTo} />
+        </>
+      )}
+      <OverflowMenu
+        triggerRef={moreRef}
+        items={[
+          {
+            kind: 'action',
+            id: 'resync',
+            label: t('batchbar.resyncMenu'),
+            disabled: busy || empty,
+            onSelect: () => setResyncConfirm(true)
+          }
+        ]}
+      />
 
       <div className="w-px h-5 bg-ink-border mx-1 ml-auto" />
 
@@ -223,6 +435,13 @@ export function BatchActionBar({
       >
         <X size={14} strokeWidth={2} />
       </button>
+      <ResyncConfirmDialog
+        open={resyncConfirm}
+        count={selected}
+        returnFocusRef={moreRef}
+        onCancel={() => setResyncConfirm(false)}
+        onPush={() => void runResyncBatch()}
+      />
     </div>,
     document.body
   )

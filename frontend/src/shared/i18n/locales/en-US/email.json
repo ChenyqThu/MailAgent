@@ -37,17 +37,33 @@
       "other": "Nothing in Other right now",
       "flagged": "No flagged messages",
       "all": "No messages yet",
-      "folder": "This folder is empty"
+      "folder": "This folder is empty",
+      "backToInbox": "Back to Inbox",
+      "syncStalled": "Sync was interrupted. Some mail may not have arrived yet.",
+      "firstSync": "The first sync hasn't finished. Mail will show up as it arrives."
     },
     "error": {
       "title": "Couldn't load your messages"
     },
     "syncBanner": {
       "authExpired": "Your mailbox sign-in has expired. New mail is paused.",
-      "signIn": "Sign in again"
+      "signIn": "Sign in again",
+      "unreachable": "Can't reach Exchange. New mail is paused.",
+      "offline": "You're offline. Showing mail already on this computer.",
+      "recheck": "Check again",
+      "viewStatus": "View status"
     }
   },
   "list": {
+    "category": {
+      "product": "💼 Product",
+      "meeting": "🤝 Meetings",
+      "tech": "🛠️ Engineering",
+      "team": "👥 Team",
+      "project": "📊 Projects",
+      "system": "🔔 System alerts",
+      "external": "🌐 External"
+    },
     "tab": {
       "focused": "Focused",
       "other": "Other",
@@ -202,6 +218,8 @@
     "unknownSender": "(unknown sender)",
     "noSubject": "(no subject)",
     "togglePin": "Pin / unpin",
+    "expandThread": "Expand thread ({n, plural, =1 {1 message} other {# messages}})",
+    "collapseThread": "Collapse thread",
     "important": "Important",
     "syncFailed": "SYNC FAILED",
     "new": "NEW",
@@ -289,7 +307,9 @@
     "reply": "Reply",
     "replyAll": "Reply all",
     "forward": "Forward",
-    "composeMenu": "Compose options"
+    "composeMenu": "Choose how to reply",
+    "savedDraftHint": "You have an unsent draft. Pick up where you left off.",
+    "savedDraftShort": "Draft"
   },
   "compose": {
     "from": "From",
@@ -318,6 +338,14 @@
     "chars": "{n} chars",
     "attachmentsNote": "{n} attachment(s) forwarded along",
     "attach": "Attach",
+    "showCc": "Show Cc",
+    "showBcc": "Show Bcc",
+    "aiRedraft": "AI redraft",
+    "aiRedrafting": "Drafting…",
+    "aiRedraftHint": "Have AI re-analyze this message and draft a new reply, replacing the current body (you can undo)",
+    "aiRedraftDone": "Replaced with a new AI draft",
+    "aiRedraftEmpty": "AI didn't suggest a reply this time. The body wasn't changed.",
+    "aiRedraftFail": "AI couldn't draft a reply",
     "attachmentRemove": "Remove {name}",
     "attachmentFailed": "Upload failed",
     "forwardAttachError": "Failed to load the original email's attachments; sending is blocked until retry succeeds",
@@ -549,6 +577,9 @@
     "resyncFailGeneric": "Resync failed",
     "archiveOk": "Archived",
     "archiveFail": "Archive failed",
+    "movePartial": "{n, plural, =1 {1 message} other {# messages}} couldn't be moved and went back to the list",
+    "moveFail": "Couldn't move the messages",
+    "movedTo": "Moved {n, plural, =1 {1 message} other {# messages}} to “{folder}”",
     "markDoneOk": "Marked as done",
     "updateFail": "Couldn't update email status. Your change was undone.",
     "pinFail": "Couldn't update pin. Try again later.",
@@ -562,6 +593,9 @@
     "resyncBody": "Resyncing overwrites the Notion page with this email's current content. Do a dry run first to preview the changes (nothing is written), or resync now.",
     "resyncDry": "Dry run (no changes)",
     "resyncReal": "Overwrite Notion page",
+    "resyncBatchTitle": "Resync {n, plural, =1 {1 message} other {# messages}} to Notion?",
+    "resyncBatchBody": "This overwrites {n, plural, =1 {1 Notion page} other {# Notion pages}} with the messages' current content. Overwritten pages can't be restored.",
+    "resyncBatchReal": "Overwrite {n, plural, =1 {1 page} other {# pages}}",
     "cancel": "Cancel"
   },
   "batchbar": {
@@ -573,10 +607,17 @@
     "aiDraft": "AI Draft Reply",
     "translate": "Translate",
     "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
     "flag": "Flag",
     "unflag": "Unflag",
     "markDone": "Mark as done",
+    "archive": "Archive",
+    "moveTo": "Move to…",
+    "moveInbox": "Inbox",
+    "moveNoFolders": "No other folders are synced yet",
     "resync": "Resync Notion",
+    "resyncMenu": "Resync Notion…",
+    "collapsedNote": "{n, plural, =1 {1 of them is} other {# of them are}} in collapsed groups",
     "estimate": "~{seconds}s · ${cost}",
     "exit": "Exit (Esc)",
     "exitTooltip": "Exit batch mode (Esc)"
@@ -614,6 +655,7 @@
   },
   "translate": {
     "label": "Translate",
+    "directionPip": "EN→ZH",
     "loading": "Translating…",
     "failed": "Translation failed · Retry",
     "cacheWriteFailed": "Translation shown for now, but saving cache failed (re-opening will need re-translation)",

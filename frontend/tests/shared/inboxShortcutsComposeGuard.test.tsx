@@ -37,7 +37,7 @@ beforeEach(() => {
   })
   renderHook(
     () => {
-      useEmailKeyboardNav(IDS)
+      useEmailKeyboardNav(IDS, 2)
       useBatchSelectionShortcuts(IDS, 2)
       useInboxActionShortcuts()
     },

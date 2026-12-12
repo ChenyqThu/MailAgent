@@ -1,6 +1,6 @@
 // active-email 状态测试。08-27 标签工作区（Lane W）起它是「激活邮件标签 targetId 的投影」：
 // setActive 是唯一桥（默认 openTab / mode:'replace' 原位换目标），标签条侧的激活变化经
-// 订阅反向投影（带 navTarget 豁免语义）。pickNext/pickPrev 仍是纯函数表格测试。
+// 订阅反向投影（带 navTarget 豁免语义）。pickRow 是纯函数表格测试。
 //
 // The zustand store instance touches localStorage on construction, which we stub at
 // module level so the test stays in the node-environment pool (no jsdom).
@@ -28,7 +28,7 @@ vi.stubGlobal('localStorage', localStorageStub)
 vi.stubGlobal('window', { localStorage: localStorageStub })
 
 const mod = await import('../../src/shared/state/active-email')
-const { pickNext, pickPrev, useActiveEmail } = mod
+const { pickRow, useActiveEmail } = mod
 const { MAIN_SLOT, useTabWorkspace } = await import('../../src/shared/state/tab-workspace')
 
 function resetTabs(): void {
@@ -55,51 +55,35 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('pickNext', () => {
-  test('empty list → null', () => {
-    expect(pickNext([], null)).toBeNull()
-    expect(pickNext([], 42)).toBeNull()
+describe('pickRow — J / K 与上一封 / 下一封按列表的行走', () => {
+  // 完整顺序 1..7：2、3 是折叠线程（母行 1）的成员，5、6 在折叠的日期组里，没有自己一行。
+  const ordered = [1, 2, 3, 4, 5, 6, 7]
+  const visible = [1, 4, 7]
+
+  test('空列表 / 没选中 / 不在列表里', () => {
+    expect(pickRow([], [], 1, 1, null)).toBeNull()
+    expect(pickRow(visible, ordered, null, 1, null)).toBe(1)
+    expect(pickRow(visible, ordered, 999, -1, null)).toBe(1)
   })
 
-  test('null current → first id (treat as "no prior selection")', () => {
-    expect(pickNext([101, 102, 103], null)).toBe(101)
+  test('有自己一行的：跳过折叠线程的成员和折叠的日期组，到头不绕回', () => {
+    expect(pickRow(visible, ordered, 1, 1, 1)).toBe(4)
+    expect(pickRow(visible, ordered, 4, 1, 4)).toBe(7)
+    expect(pickRow(visible, ordered, 7, 1, 7)).toBeNull()
+    expect(pickRow(visible, ordered, 7, -1, 7)).toBe(4)
+    expect(pickRow(visible, ordered, 1, -1, 1)).toBeNull()
   })
 
-  test('current not in list → first id (stale-id recovery)', () => {
-    expect(pickNext([201, 202], 999)).toBe(201)
+  test('正在看折叠线程里的一封：从代表它的母行出发', () => {
+    expect(pickRow(visible, ordered, 3, 1, 1)).toBe(4)
+    expect(pickRow(visible, ordered, 3, -1, 1)).toBeNull()
   })
 
-  test('walks forward', () => {
-    expect(pickNext([101, 102, 103], 101)).toBe(102)
-    expect(pickNext([101, 102, 103], 102)).toBe(103)
-  })
-
-  test('tail stops at tail (DESIGN.md §9.5 — no wrap)', () => {
-    expect(pickNext([101, 102, 103], 103)).toBe(103)
-  })
-})
-
-describe('pickPrev', () => {
-  test('empty list → null', () => {
-    expect(pickPrev([], null)).toBeNull()
-    expect(pickPrev([], 42)).toBeNull()
-  })
-
-  test('null current → first id', () => {
-    expect(pickPrev([101, 102, 103], null)).toBe(101)
-  })
-
-  test('stale id → first id', () => {
-    expect(pickPrev([201, 202], 999)).toBe(201)
-  })
-
-  test('walks backward', () => {
-    expect(pickPrev([101, 102, 103], 103)).toBe(102)
-    expect(pickPrev([101, 102, 103], 102)).toBe(101)
-  })
-
-  test('head stops at head (no wrap)', () => {
-    expect(pickPrev([101, 102, 103], 101)).toBe(101)
+  test('正在看折叠日期组里的一封（没有哪一行代表它）：取前后最近的行', () => {
+    expect(pickRow(visible, ordered, 5, 1, null)).toBe(7)
+    expect(pickRow(visible, ordered, 6, -1, null)).toBe(4)
+    expect(pickRow(visible, ordered, 5, -1, null)).toBe(4)
+    expect(pickRow(visible, ordered, 6, 1, null)).toBe(7)
   })
 })
 

@@ -19,7 +19,7 @@
 //     button stays in the layout, disabled, and HoverTip says why
 //     (i18n key toolbar.archiveBlocked).
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -43,6 +43,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleCheckIcon,
+  CornerUpLeftIcon,
   ExternalLinkIcon,
   LanguagesIcon,
   MapPinCheckIcon,
@@ -57,10 +58,11 @@ import { Kbd } from '@shared/components/ui/Kbd'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
-import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { FLAG_NEXT_LABEL_KEY, type FlagState } from '@shared/hooks/useEmailFlagMutation'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import type { ComposeMode } from '@shared/api/types'
+
+import { ResyncConfirmDialog } from './ResyncConfirmDialog'
 
 // 🔴 本文件里所有向下溢出 header 的浮层都必须 portal 到 body、并把 HoverTip 切到 portal
 // 模式：header 为了窄宽下不横向溢出挂了 `overflow-x-auto`（见根组件 className 注释），按
@@ -104,6 +106,8 @@ interface ToolbarProps {
    *  opens a menu with all three modes). Falls back to `onCreateDraft` (the
    *  legacy AppleScript reply-all path) when this is not provided. */
   onOpenCompose?: (mode: ComposeMode) => void
+  /** 这封邮件存过、还没发出的回复草稿是哪几种方式；对应的回复按钮上加标记。 */
+  savedDraftModes?: ReadonlyArray<ComposeMode>
 
   onResync?: (opts: { dryRun: boolean }) => void
   resyncState?: WriteActionState
@@ -141,7 +145,6 @@ interface ToolbarProps {
   /** 归档 = 把邮件移出收件箱（移到存档文件夹）。邮件源是 Mail.app 时做不到，EmailDetail
    *  不传，按钮禁用并说明原因。 */
   onArchive?: () => void
-  archiveState?: WriteActionState
 
   /** 标记完成：处理状态改为「已完成」并摘旗，邮件留在原来的文件夹。 */
   onMarkDone?: () => void
@@ -358,12 +361,24 @@ interface ComposeSplitProps {
   onOpenCompose: (mode: ComposeMode) => void
   showLabel: boolean
   pending?: boolean
+  savedDraftModes?: ReadonlyArray<ComposeMode>
+}
+
+/** 「有一封没发的草稿」的小圆点。 */
+function SavedDraftDot({ className }: { className?: string }): React.ReactElement {
+  return (
+    <span
+      aria-hidden
+      className={cn('absolute w-1.5 h-1.5 rounded-full bg-ink-fg ring-1 ring-black/20', className)}
+    />
+  )
 }
 
 function ComposeSplitButton({
   onOpenCompose,
   showLabel,
-  pending
+  pending,
+  savedDraftModes = []
 }: ComposeSplitProps): React.ReactElement {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -421,6 +436,9 @@ function ComposeSplitButton({
   }
 
   const label = t('toolbar.reply')
+  const savedHint = t('toolbar.savedDraftHint')
+  const replySaved = savedDraftModes.includes('reply')
+  const otherSaved = savedDraftModes.some((mode) => mode !== 'reply')
   const items: { mode: ComposeMode; label: string; shortcut: ShortcutId }[] = [
     { mode: 'reply', label: t('toolbar.reply'), shortcut: 'reply' },
     { mode: 'reply-all', label: t('toolbar.replyAll'), shortcut: 'replyAll' },
@@ -431,49 +449,71 @@ function ComposeSplitButton({
     <div ref={wrapRef} className="relative flex items-center">
       <div className="flex items-stretch btn-cta rounded-[var(--r-ctl)] overflow-hidden">
         {/* Primary action — reply. */}
-        <button
-          type="button"
-          onClick={() => pick('reply')}
-          onPointerEnter={() => setIconActive(true)}
-          onPointerLeave={() => setIconActive(false)}
-          onFocus={() => setIconActive(true)}
-          onBlur={() => setIconActive(false)}
-          disabled={pending}
-          aria-label={label}
-          className={cn(
-            'flex items-center justify-center text-aux font-medium',
-            'transition-colors duration-fast disabled:opacity-70 disabled:cursor-not-allowed',
-            showLabel ? 'gap-1.5 pl-3 pr-2 py-1.5' : 'w-8 h-8'
-          )}
+        <HoverTip
+          text={
+            replySaved
+              ? `${shortcutHint(label, 'reply')} · ${savedHint}`
+              : shortcutHint(label, 'reply')
+          }
+          side="bottom"
+          portal
+          className="flex"
         >
-          <span className="shrink-0 grid place-items-center w-[14px] h-[14px]">
-            {pending ? (
-              <Loader2 size={14} strokeWidth={2} className="animate-spin" />
-            ) : (
-              <AnimatedIconActiveProvider active={iconActive}>
-                <RocketIcon size={14} strokeWidth={2} />
-              </AnimatedIconActiveProvider>
+          <button
+            type="button"
+            onClick={() => pick('reply')}
+            onPointerEnter={() => setIconActive(true)}
+            onPointerLeave={() => setIconActive(false)}
+            onFocus={() => setIconActive(true)}
+            onBlur={() => setIconActive(false)}
+            disabled={pending}
+            aria-label={replySaved ? `${label} · ${savedHint}` : label}
+            className={cn(
+              'relative flex items-center justify-center text-aux font-medium',
+              'transition-colors duration-fast disabled:opacity-70 disabled:cursor-not-allowed',
+              showLabel ? 'gap-1.5 pl-3 pr-2 py-1.5' : 'w-8 h-8'
             )}
-          </span>
-          {showLabel && <span className="whitespace-nowrap">{label}</span>}
-        </button>
+          >
+            <span className="shrink-0 grid place-items-center w-[14px] h-[14px]">
+              {pending ? (
+                <Loader2 size={14} strokeWidth={2} className="animate-spin" />
+              ) : (
+                <AnimatedIconActiveProvider active={iconActive}>
+                  <CornerUpLeftIcon size={14} strokeWidth={2} />
+                </AnimatedIconActiveProvider>
+              )}
+            </span>
+            {showLabel && <span className="whitespace-nowrap">{label}</span>}
+            {replySaved && <SavedDraftDot className="top-1 right-1" />}
+          </button>
+        </HoverTip>
         {/* Split chevron — opens the mode menu. */}
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          disabled={pending}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={t('toolbar.composeMenu')}
-          className={cn(
-            'flex items-center justify-center px-1.5',
-            'border-l border-white/20 transition-colors duration-fast',
-            'disabled:opacity-70 disabled:cursor-not-allowed'
-          )}
+        <HoverTip
+          text={
+            otherSaved ? `${t('toolbar.composeMenu')} · ${savedHint}` : t('toolbar.composeMenu')
+          }
+          side="bottom"
+          portal
+          className="flex"
         >
-          <ChevronDown size={13} strokeWidth={2} />
-        </button>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            disabled={pending}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t('toolbar.composeMenu')}
+            className={cn(
+              'relative flex items-center justify-center px-1.5 h-full',
+              'border-l border-white/20 transition-colors duration-fast',
+              'disabled:opacity-70 disabled:cursor-not-allowed'
+            )}
+          >
+            <ChevronDown size={13} strokeWidth={2} />
+            {otherSaved && <SavedDraftDot className="top-1 right-0.5" />}
+          </button>
+        </HoverTip>
       </div>
 
       {menuShouldRender &&
@@ -507,6 +547,11 @@ function ComposeSplitButton({
                 )}
               >
                 <span className="whitespace-nowrap">{it.label}</span>
+                {savedDraftModes.includes(it.mode) && (
+                  <span className="mr-auto text-aux text-ink-fg-2 whitespace-nowrap">
+                    {t('toolbar.savedDraftShort')}
+                  </span>
+                )}
                 <Kbd shortcut={it.shortcut} className="text-[10px]" />
               </button>
             ))}
@@ -568,7 +613,7 @@ function IconOnlyBtn({
   )
 }
 
-// ─── Translate — keeps EN→中 pip + density-aware label ──────────────────
+// ─── Translate — keeps the EN→中 direction pip + density-aware label ────
 
 function TranslateButton({
   langIsEn,
@@ -627,7 +672,7 @@ function TranslateButton({
             color: 'rgb(var(--c-accent))'
           }}
         >
-          EN→中
+          {t('translate.directionPip')}
         </span>
       )}
       {showLabel && <span className="whitespace-nowrap">{label}</span>}
@@ -638,112 +683,6 @@ function TranslateButton({
     <HoverTip text={shortcutHint(label, 'translate')} side="bottom" portal>
       {btn}
     </HoverTip>
-  )
-}
-
-// ─── Resync Confirm Dialog (unchanged from Sprint 5) ─────────────────────
-
-interface ResyncConfirmProps {
-  open: boolean
-  /** 关闭后焦点还给它。 */
-  returnFocusRef: React.RefObject<HTMLElement | null>
-  onCancel: () => void
-  onDry: () => void
-  onPush: () => void
-}
-
-function ResyncConfirmDialog({
-  open,
-  returnFocusRef,
-  onCancel,
-  onDry,
-  onPush
-}: ResyncConfirmProps): React.ReactElement | null {
-  const { t } = useTranslation()
-  const { dialogRef, handleTab } = useFocusTrap({ open, returnFocusRef })
-  const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
-    card: '[data-anim-card]'
-  })
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        onCancel()
-        return
-      }
-      handleTab(e)
-    },
-    [onCancel, handleTab]
-  )
-
-  if (!shouldRender) return null
-  return createPortal(
-    <div
-      ref={scopeRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="resync-confirm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onCancel}
-      onKeyDown={handleKeyDown}
-    >
-      <div
-        ref={dialogRef}
-        data-anim-card
-        onClick={(e) => e.stopPropagation()}
-        className={cn(
-          'w-[440px] rounded-lg bg-ink-2 border border-ink-border p-5',
-          'shadow-[0_8px_24px_rgba(0,0,0,0.35)]'
-        )}
-      >
-        <h2 id="resync-confirm-title" className="text-lead text-ink-fg font-semibold mb-2">
-          {t('toolbarConfirm.resyncTitle')}
-        </h2>
-        <p className="text-aux text-ink-fg-1 mb-5 leading-relaxed">
-          {t('toolbarConfirm.resyncBody')}
-        </p>
-        <div className="flex items-center gap-2 justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            className={cn(
-              'px-3 py-1.5 rounded-md text-aux text-ink-fg-1',
-              'hover:bg-ink-4 transition-colors duration-fast',
-              'focus:outline-none focus:ring-2 focus:ring-coral/60'
-            )}
-          >
-            {t('toolbarConfirm.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={onDry}
-            className={cn(
-              'px-3 py-1.5 rounded-md text-aux',
-              'text-ink-fg border border-ink-border',
-              'hover:bg-ink-4 transition-colors duration-fast',
-              'focus:outline-none focus:ring-2 focus:ring-coral/60'
-            )}
-          >
-            {t('toolbarConfirm.resyncDry')}
-          </button>
-          <button
-            type="button"
-            onClick={onPush}
-            className={cn(
-              'px-3 py-1.5 rounded-md text-aux font-medium',
-              'bg-coral/100 text-accent-fg hover:bg-coral-hover',
-              'transition-colors duration-fast',
-              'focus:outline-none focus:ring-2 focus:ring-accent-fg/40'
-            )}
-          >
-            {t('toolbarConfirm.resyncReal')}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
   )
 }
 
@@ -789,6 +728,7 @@ export function EmailToolbar({
   translate,
   onCreateDraft,
   onOpenCompose,
+  savedDraftModes,
   draftState,
   onResync,
   resyncState,
@@ -803,7 +743,6 @@ export function EmailToolbar({
   isPinned,
   pinState,
   onArchive,
-  archiveState,
   onMarkDone,
   isImportant,
   notionUrl,
@@ -926,6 +865,7 @@ export function EmailToolbar({
           onOpenCompose={onOpenCompose}
           showLabel={wantsPrimaryLabel}
           pending={draftState?.pending}
+          savedDraftModes={savedDraftModes}
         />
       ) : (
         <PrimaryBtn
@@ -1009,11 +949,14 @@ export function EmailToolbar({
         icon={<ArchiveIcon size={13} strokeWidth={2} />}
         label={t('toolbar.archive')}
         showLabel={wantsLabels}
-        hoverHint={onArchive ? t('toolbar.archive') : t('toolbar.archiveBlocked')}
+        hoverHint={
+          onArchive
+            ? shortcutHint(t('toolbar.archive'), 'archiveEmail')
+            : t('toolbar.archiveBlocked')
+        }
         ariaLabel={
           onArchive ? undefined : `${t('toolbar.archive')} · ${t('toolbar.archiveBlocked')}`
         }
-        pending={archiveState?.pending}
         onClick={onArchive}
       />
       <GhostBtn

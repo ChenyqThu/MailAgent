@@ -29,6 +29,8 @@ import { cn } from '@shared/lib/cn'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
 import { formatRelativeTime } from '@shared/format'
+import { shortcutHint } from '@shared/lib/formatShortcut'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import {
   FLAG_NEXT_LABEL_KEY,
   flagStateOf,
@@ -82,6 +84,8 @@ export interface ThreadChevronProps {
   isHead?: boolean
   isChild?: boolean
   expanded?: boolean
+  /** 线程一共几封（含母行）。 */
+  count?: number
   onToggle?: () => void
 }
 
@@ -332,7 +336,11 @@ function EmailRowInner({
         {threadChevron?.isHead && (
           <button
             type="button"
-            aria-label="toggle-thread"
+            aria-label={
+              threadChevron.expanded
+                ? t('emailRow.collapseThread')
+                : t('emailRow.expandThread', { n: threadChevron.count ?? 2 })
+            }
             aria-expanded={threadChevron.expanded ?? false}
             onClick={stopAnd(() => threadChevron.onToggle?.())}
             className="thread-chevron-btn"
@@ -387,24 +395,28 @@ function EmailRowInner({
         <div className="subject-row">
           <span className="subject-text">{email.subject || t('emailRow.noSubject')}</span>
           <span className="row-actions">
-            <button
-              type="button"
-              className="ricon ricon-flag"
-              data-flag-state={FLAG_STATE_ATTR[flagState]}
-              aria-label={t(FLAG_NEXT_LABEL_KEY[flagState])}
-              onClick={stopAnd(handleFlagClick)}
-            >
-              {flagSvgEl}
-            </button>
-            <button
-              type="button"
-              className="ricon ricon-pin"
-              aria-pressed={pinned}
-              aria-label={t('emailRow.togglePin')}
-              onClick={stopAnd(handlePinClick)}
-            >
-              {pinSvg}
-            </button>
+            <HoverTip text={shortcutHint(t(FLAG_NEXT_LABEL_KEY[flagState]), 'toggleFlag')} portal>
+              <button
+                type="button"
+                className="ricon ricon-flag"
+                data-flag-state={FLAG_STATE_ATTR[flagState]}
+                aria-label={t(FLAG_NEXT_LABEL_KEY[flagState])}
+                onClick={stopAnd(handleFlagClick)}
+              >
+                {flagSvgEl}
+              </button>
+            </HoverTip>
+            <HoverTip text={t(pinned ? 'palette.commands.unpin' : 'palette.commands.pin')} portal>
+              <button
+                type="button"
+                className="ricon ricon-pin"
+                aria-pressed={pinned}
+                aria-label={t('emailRow.togglePin')}
+                onClick={stopAnd(handlePinClick)}
+              >
+                {pinSvg}
+              </button>
+            </HoverTip>
             {email.attach_count > 0 && (
               <span
                 className="ricon ricon-attach"

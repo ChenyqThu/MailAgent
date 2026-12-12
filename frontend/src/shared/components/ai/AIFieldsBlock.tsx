@@ -58,7 +58,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
-import { actionTypeLabel } from '@shared/lib/ai_labels'
+import { actionTypeLabel, categoryLabel } from '@shared/lib/ai_labels'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
@@ -485,7 +485,9 @@ export function AIFieldsBlock({
       )
     })
   }
-  if (category) cells.push({ label: t('ai.fields.category'), Icon: Tag, value: category })
+  if (category) {
+    cells.push({ label: t('ai.fields.category'), Icon: Tag, value: categoryLabel(category, t) })
+  }
   if (project) cells.push({ label: t('ai.fields.project'), Icon: Briefcase, value: project })
   if (urgencyReason) {
     cells.push({

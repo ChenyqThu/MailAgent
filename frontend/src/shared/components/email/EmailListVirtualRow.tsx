@@ -106,6 +106,7 @@ export function VirtualRow({
         isChild,
         // 仅 head 行有 expanded 字段; child 不渲染 chevron 所以 false 即可
         expanded: t.isHead ? t.expanded : false,
+        count: t.isHead ? t.childCount + 1 : undefined,
         // chevron = 切换 (手风琴): 展开态点击 → 仅折叠 (头不动, 无需滚动锚定);
         // 折叠态点击 → 展开本线程 + 选中母邮件 (onExpandThread 内部做滚动锚定).
         onToggle: isHead

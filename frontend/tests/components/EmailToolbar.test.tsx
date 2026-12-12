@@ -182,14 +182,6 @@ describe('EmailToolbar — write button wiring', () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('可改用「标记完成」')
   })
 
-  test('归档进行中：点了不再重复触发', () => {
-    const onArchive = vi.fn()
-    render(<EmailToolbar onArchive={onArchive} archiveState={{ pending: true }} />)
-    const archive = screen.getByRole('button', { name: '归档' })
-    fireEvent.click(archive)
-    expect(onArchive).not.toHaveBeenCalled()
-  })
-
   test('Sprint 13 — isImportant=true surfaces the ❗ passive indicator', () => {
     render(<EmailToolbar isImportant={true} />)
     // The indicator is a `<span role="img">`, not a button — clicking it

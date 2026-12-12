@@ -36,6 +36,23 @@ export function actionTypeLabel(value: string | null | undefined, t: TFunction):
   return key === undefined ? raw : t(`actionType.${key}`)
 }
 
+/** 内置的 7 个类别（存储值是带 emoji 的中文）→ email.json `list.category.*` 的键。 */
+const CATEGORY_KEY: Record<string, string> = {
+  '💼 产品管理': 'product',
+  '🤝 会议通知': 'meeting',
+  '🛠️ 技术讨论': 'tech',
+  '👥 团队协作': 'team',
+  '📊 项目管理': 'project',
+  '🔔 系统通知': 'system',
+  '🌐 外部沟通': 'external'
+}
+
+/** 「类别」的界面文字，跟随界面语言；自定义类别原样显示。只用于显示，存储和筛选仍用原值。 */
+export function categoryLabel(value: string, t: TFunction): string {
+  const key = Object.hasOwn(CATEGORY_KEY, value) ? CATEGORY_KEY[value] : undefined
+  return key === undefined ? value : t(`list.category.${key}`)
+}
+
 const ACTION_LABEL_MAP: Record<string, string> = {
   需要回复: 'REPLY',
   需要决策: 'DECIDE',

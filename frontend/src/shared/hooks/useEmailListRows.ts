@@ -56,6 +56,7 @@ import type { AIPriority, EmailMeta, EnrichedEmailMeta, ListOpts } from '@shared
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { EMAIL_DRAFT_HIDE_SCOPE } from '@shared/components/email/compose/draftActions'
+import { EMAIL_MOVE_HIDE_SCOPE } from '@shared/hooks/useArchiveEmail'
 import {
   GROUP_ORDER,
   applyAxisFilters,
@@ -137,6 +138,8 @@ export interface UseEmailListRowsReturn {
   categoryCounts: Record<EmailCategory, number>
   priorityCounts: Record<AIPriority, number>
   selectedAllFlagged: boolean
+  /** 选中的邮件全部已读。 */
+  selectedAllRead: boolean
   /** 首次加载，或换视图后上一个视图的行在这里一封都不剩、新数据还没到。 */
   isLoading: boolean
   isError: boolean
@@ -164,6 +167,7 @@ export function useEmailListRows(): UseEmailListRowsReturn {
   const clearNavTarget = useActiveEmail((s) => s.clearNavTarget)
   const publishOrderedIds = useActiveEmail((s) => s.setOrderedIds)
   const publishVisibleIds = useActiveEmail((s) => s.setVisibleIds)
+  const publishCollapsedThreads = useActiveEmail((s) => s.setCollapsedThreads)
   const view = useEmailFilter((s) => s.view)
   // 多文件夹同步 (P3) — 当前自定义文件夹 (mailbox=display_name); 非空时列表只拉它。
   const customMailbox = useEmailFilter((s) => s.customMailbox)
@@ -299,8 +303,13 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     placeholderData: keepPreviousData
   })
 
-  // 等待删除、或正排队发送的草稿先不显示；撤销后原样放回。
-  const hiddenDrafts = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
+  // 等待删除、或正排队发送的草稿先不显示；撤销后原样放回。正在归档或移走的邮件同样先拿掉。
+  const hiddenDraftRows = useDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE)
+  const movingRows = useDeferredHidden(EMAIL_MOVE_HIDE_SCOPE)
+  const hiddenDrafts = useMemo(
+    () => (movingRows.size === 0 ? hiddenDraftRows : new Set([...hiddenDraftRows, ...movingRows])),
+    [hiddenDraftRows, movingRows]
+  )
   const withoutHidden = useCallback(
     (rows: EnrichedEmailMeta[] | undefined): EnrichedEmailMeta[] =>
       hiddenDrafts.size === 0
@@ -636,6 +645,11 @@ export function useEmailListRows(): UseEmailListRowsReturn {
       selectedIds.every((id) => enrichedById.get(id)?.is_flagged === true),
     [selectedIds, enrichedById]
   )
+  const selectedAllRead = useMemo(
+    () =>
+      selectedIds.length > 0 && selectedIds.every((id) => enrichedById.get(id)?.is_read === true),
+    [selectedIds, enrichedById]
+  )
   // Sprint 20 — 线程子邮件 enriched 补全。listByThreads 返回 bare EmailMeta
   // (无 ai_* / snippet)。大线程里老的、或被分页 / focused·other tab
   // 过滤出当前 listEnriched(all) 的成员, enrichedById 命中不到 → 落 enrichDefaults
@@ -742,7 +756,7 @@ export function useEmailListRows(): UseEmailListRowsReturn {
   }, [buckets])
 
   // Publish the live order so EmailDetail can wire the toolbar prev/next
-  // buttons to the same pickNext/pickPrev navigation as J/K (single source).
+  // buttons to the same pickRow navigation as J/K (single source).
   useEffect(() => {
     publishOrderedIds(orderedIds)
   }, [orderedIds, publishOrderedIds])
@@ -760,9 +774,17 @@ export function useEmailListRows(): UseEmailListRowsReturn {
   useEffect(() => {
     // 展开的线程里，最新一封既是母行又是子行，去重。
     const ids = new Set<number>()
-    for (const row of rows) if (row.type === 'email') ids.add(row.email.internal_id)
+    const threads = new Map<number, ReadonlyArray<number>>()
+    for (const row of rows) {
+      if (row.type !== 'email') continue
+      ids.add(row.email.internal_id)
+      const thread = row.thread
+      if (thread?.isHead !== true || thread.expanded || !thread.agg) continue
+      for (const id of thread.agg.memberIds) threads.set(id, thread.agg.memberIds)
+    }
     publishVisibleIds([...ids])
-  }, [rows, publishVisibleIds])
+    publishCollapsedThreads(threads)
+  }, [rows, publishVisibleIds, publishCollapsedThreads])
   // react-window v2 在 rows 引用变化时 (切 filter / tab / view / 收到新邮件)
   // 会对所有 row 调一遍 rowHeight 算 total height. 之前 rowHeight 函数内联
   // cleanSnippet (11 段正则) + AI strip check, 500 行级别累积 ≥ 200ms 触发
@@ -979,6 +1001,7 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     categoryCounts,
     priorityCounts,
     selectedAllFlagged,
+    selectedAllRead,
     isLoading:
       isLoading || (isPlaceholderData && rows.length === 0 && settledViewKey !== viewKey),
     isError,

@@ -7,9 +7,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { flag, batchResync } = vi.hoisted(() => ({ flag: vi.fn(), batchResync: vi.fn() }))
+const { flag, batchResync, archive, move, getWhitelist } = vi.hoisted(() => ({
+  flag: vi.fn(),
+  batchResync: vi.fn(),
+  archive: vi.fn(),
+  move: vi.fn(),
+  getWhitelist: vi.fn()
+}))
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ email: { flag, batchResync } })
+  useMailApi: () => ({
+    email: { flag, batchResync, archive, move },
+    folder: { getWhitelist }
+  })
 }))
 vi.mock('@shared/state/resyncJob', () => ({ watchResyncJob: vi.fn() }))
 
@@ -17,6 +26,10 @@ import i18n from '@shared/i18n'
 import { BatchActionBar } from '@shared/components/email/BatchActionBar'
 import { useBatchSelectionShortcuts } from '@shared/hooks/useBatchSelectionShortcuts'
 import { useEmailKeyboardNav } from '@shared/hooks/useEmailKeyboardNav'
+import { EMAIL_MOVE_HIDE_SCOPE } from '@shared/hooks/useArchiveEmail'
+import { useInboxActionShortcuts } from '@shared/hooks/useInboxActionShortcuts'
+import { isDeferredHidden } from '@shared/lib/deferredCommit'
+import { useEnvStore } from '@shared/state/env'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useBatch } from '@shared/state/batch'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
@@ -27,11 +40,30 @@ const LIST = ['emails', 'inbox', '', 100]
 let client: QueryClient
 let shiftClick: (id: number) => void = () => {}
 
-function Harness({ ids, filterKey = 'inbox' }: { ids: number[]; filterKey?: string }) {
+function Harness({
+  ids,
+  listed = ids,
+  filterKey = 'inbox',
+  allRead = false
+}: {
+  ids: number[]
+  listed?: number[]
+  filterKey?: string
+  allRead?: boolean
+}) {
   const activeId = useActiveEmail((s) => s.activeInternalId)
-  useEmailKeyboardNav(ids)
+  useEmailKeyboardNav(ids, activeId)
+  useInboxActionShortcuts()
   shiftClick = useBatchSelectionShortcuts(ids, activeId)
-  return <BatchActionBar visibleIds={ids} filterKey={filterKey} selectedAllFlagged={false} />
+  return (
+    <BatchActionBar
+      visibleIds={ids}
+      listedIds={listed}
+      filterKey={filterKey}
+      selectedAllFlagged={false}
+      selectedAllRead={allRead}
+    />
+  )
 }
 const ui = (props: React.ComponentProps<typeof Harness>): React.ReactElement => (
   <QueryClientProvider client={client}>
@@ -56,6 +88,21 @@ function press(key: string, shiftKey = false, target: Element = document.body): 
   })
 }
 
+function setBackend(kind: string): void {
+  useEnvStore.setState({
+    state: {
+      status: 'ready',
+      snapshot: {
+        path: '',
+        exists: true,
+        values: { MAILAGENT_BACKEND: kind },
+        managedKeys: [],
+        secretKeys: []
+      }
+    }
+  } as never)
+}
+
 beforeEach(() => {
   __resetToastStore()
   flag.mockReset()
@@ -63,6 +110,12 @@ beforeEach(() => {
     updated_ids: id === null ? opts.ids : [id]
   }))
   batchResync.mockReset()
+  archive.mockReset()
+  archive.mockResolvedValue({ from_mailbox: '收件箱' })
+  move.mockReset()
+  move.mockResolvedValue({ from_mailbox: '收件箱' })
+  getWhitelist.mockResolvedValue({ folders: ['Jira'] })
+  setBackend('davmail')
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(
     LIST,
@@ -115,12 +168,76 @@ describe('批量写入', () => {
     expect(useToastStore.getState().items[0].title).toBe('没能更新邮件状态，已恢复原样')
   })
 
-  test('没有与「标记完成」重复的「归档」；全选写明只含已加载的', async () => {
+  test('全选写明只含已加载的；邮件源是 Mail.app 时没有归档和移动', async () => {
+    setBackend('applescript')
     render(ui({ ids: [4, 3, 2, 1] }))
     act(() => useBatch.getState().enter())
-    expect(screen.queryByRole('button', { name: '归档' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^归档/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: '移到…' })).toBeNull()
     await click('选择已加载的 4 封')
     expect(selected()).toEqual([4, 3, 2, 1])
+  })
+
+  test('选中的全部已读时，「标为已读」换成「标为未读」', async () => {
+    render(ui({ ids: [4, 3], allRead: true }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4]))
+    await click(/^标为未读/)
+    expect(flag).toHaveBeenLastCalledWith(4, { isRead: false })
+  })
+
+  test('归档：选中的邮件立刻从列表里拿掉，能撤销；没归档成的放回列表，选择也还回去', async () => {
+    archive.mockImplementation(async (id: number) => {
+      if (id === 3) throw new Error('x')
+      return { from_mailbox: '收件箱' }
+    })
+    render(ui({ ids: [4, 3, 2, 1] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    await click(/^归档/)
+    expect(isDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, 4)).toBe(false)
+    expect(isDeferredHidden(EMAIL_MOVE_HIDE_SCOPE, 3)).toBe(false)
+    expect(archive.mock.calls.map(([id]) => id).sort()).toEqual([3, 4])
+    expect(selected()).toEqual([3])
+    const toast = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')
+    expect(toast?.title).toBe('归档：已处理 1 封')
+    expect(toast?.detail).toBe('1 封没能移走，已放回列表')
+    await act(async () => useToastStore.getState().runAction(toast!.id))
+    expect(move).toHaveBeenCalledWith(4, 'INBOX')
+  })
+
+  test('移到…：列出收件箱以外的同步文件夹，选了就移过去', async () => {
+    render(ui({ ids: [4, 3] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4]))
+    await click('移到…')
+    expect(screen.queryByRole('menuitem', { name: '收件箱' })).toBeNull()
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Jira' }))
+    })
+    expect(move).toHaveBeenCalledWith(4, 'Jira')
+    expect(useToastStore.getState().items[0]?.title).toBe('已把 1 封移到「Jira」')
+  })
+
+  test('重传 Notion 收在「更多」里，先确认会覆盖几个页面；取消就不发请求', async () => {
+    batchResync.mockResolvedValue({ job_id: 1 })
+    render(ui({ ids: [4, 3] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    expect(screen.queryByRole('button', { name: '重传 Notion' })).toBeNull()
+    await click('更多')
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: '重传 Notion…' }))
+    })
+    expect(screen.getByRole('dialog').textContent).toContain('重传 2 封邮件到 Notion？')
+    await click('取消')
+    expect(batchResync).not.toHaveBeenCalled()
+    await click('更多')
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: '重传 Notion…' }))
+    })
+    await click('覆盖 2 个页面')
+    expect(batchResync).toHaveBeenCalledWith([3, 4])
   })
 
   test('重传没排上队：不清选择，提示里没有错误码', async () => {
@@ -128,7 +245,11 @@ describe('批量写入', () => {
     render(ui({ ids: [4, 3] }))
     act(() => useBatch.getState().enter())
     act(() => useBatch.getState().selectAll([4]))
-    await click('重传 Notion')
+    await click('更多')
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: '重传 Notion…' }))
+    })
+    await click('覆盖 1 个页面')
     expect(selected()).toEqual([4])
     const [toast] = useToastStore.getState().items
     expect(toast.title).toBe('重传失败')
@@ -136,7 +257,16 @@ describe('批量写入', () => {
   })
 })
 
-describe('选择只留看得见的邮件', () => {
+describe('选择只留列表里的邮件', () => {
+  test('折叠线程或日期组不会取消勾选，批量栏写明有几封在折叠的分组里', () => {
+    const { rerender } = render(ui({ ids: [4, 3, 2, 1] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3, 2]))
+    rerender(ui({ ids: [4, 1], listed: [4, 3, 2, 1] }))
+    expect(selected()).toEqual([4, 3, 2])
+    expect(screen.getByText('其中 2 封在折叠的分组里')).toBeTruthy()
+  })
+
   test('邮件离开列表就从选择里去掉；改筛选整批清空', () => {
     const { rerender } = render(ui({ ids: [4, 3, 2, 1] }))
     act(() => useBatch.getState().enter())
@@ -176,6 +306,44 @@ describe('键盘', () => {
     expect([useBatch.getState().mode, selected()]).toEqual(['on', [4, 3, 2]])
     act(() => shiftClick(3))
     expect(selected()).toEqual([4, 3])
+  })
+
+  test('勾选了邮件时 S / U / E 作用于勾选的邮件，不动高亮的那封；没勾选时照旧作用于高亮的', async () => {
+    render(ui({ ids: [4, 3, 2, 1] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([3, 2]))
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'u' })
+    })
+    expect(flag).toHaveBeenLastCalledWith(null, { ids: [2, 3], isRead: true })
+    expect(useActiveEmail.getState().activeInternalId).toBe(4)
+    act(() => useBatch.getState().selectAll([3, 2]))
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'e' })
+    })
+    expect(flag).toHaveBeenLastCalledWith(null, {
+      ids: [2, 3],
+      isFlagged: false,
+      processingStatus: '已完成'
+    })
+    expect(useActiveEmail.getState().activeInternalId).toBe(4)
+    act(() => useBatch.getState().selectAll([3]))
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'E', shiftKey: true })
+    })
+    expect(archive).toHaveBeenCalledWith(3)
+    act(() => useBatch.getState().clear())
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 's' })
+    })
+    expect(flag).toHaveBeenLastCalledWith(4, { isFlagged: true })
+  })
+
+  test('批量栏按钮旁显示键位', () => {
+    render(ui({ ids: [4, 3] }))
+    act(() => useBatch.getState().enter())
+    const markDone = screen.getByRole('button', { name: /标记完成/ })
+    expect(markDone.querySelector('kbd')?.textContent).toBe('E')
   })
 
   test('Esc 退出批量模式，但先让给开着的菜单；输入框里也不退出', () => {

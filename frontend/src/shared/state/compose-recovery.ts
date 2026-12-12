@@ -129,6 +129,34 @@ export interface SavedReplyDraft {
   readonly draft: ComposeTabDraft | null
 }
 
+// 存下、发出、删掉时通知：邮件详情的回复按钮据此显示「有一封没发的草稿」。独立撰写窗口写的
+// 记录经 storage 事件传过来。
+const savedListeners = new Set<() => void>()
+let savedVersion = 0
+
+function notifySaved(): void {
+  savedVersion++
+  for (const listener of savedListeners) listener()
+}
+
+function onStorage(e: StorageEvent): void {
+  if (e.key === null || e.key.startsWith(SAVED_PREFIX)) notifySaved()
+}
+
+/** 给 useSyncExternalStore 用，配合 savedRepliesVersion。 */
+export function subscribeSavedReplies(listener: () => void): () => void {
+  if (savedListeners.size === 0) window.addEventListener('storage', onStorage)
+  savedListeners.add(listener)
+  return () => {
+    savedListeners.delete(listener)
+    if (savedListeners.size === 0) window.removeEventListener('storage', onStorage)
+  }
+}
+
+export function savedRepliesVersion(): number {
+  return savedVersion
+}
+
 function savedKeys(): string[] {
   const keys: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
@@ -172,6 +200,7 @@ function writeSavedReply(key: string, saved: SavedReplyDraft): void {
   } catch (err) {
     console.warn('[compose-recovery] 写入失败', err)
   }
+  notifySaved()
 }
 
 function readSavedReplyByKey(key: string): SavedReplyDraft | null {
@@ -195,6 +224,7 @@ export function forgetSavedReply(place: ComposePlace): void {
   } catch {
     // 存储不可用时本来就没写进去。
   }
+  notifySaved()
 }
 
 /** 这封草稿发出或删掉了。 */
@@ -208,6 +238,7 @@ export function forgetSavedReplyRow(rowId: number): void {
       }
     }
   }
+  notifySaved()
 }
 
 /** 这封草稿在草稿箱里改过并存成了新的一行：记下新行，存下的内容作废。 */
@@ -295,4 +326,5 @@ export function __resetComposeRecovery(): void {
   handoffs.clear()
   for (const key of slotKeys()) clearRecoverySlot(key)
   for (const key of savedKeys()) localStorage.removeItem(SAVED_PREFIX + key)
+  notifySaved()
 }

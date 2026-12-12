@@ -7,7 +7,18 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEditor, type UseEditorOptions } from '@tiptap/react'
-import { ChevronRight, Paperclip, RotateCcw } from 'lucide-react'
+import {
+  ChevronRight,
+  FileDown,
+  Paperclip,
+  PenLine,
+  RotateCcw,
+  Save,
+  Send,
+  Sparkles,
+  Trash2,
+  UserPlus
+} from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -19,6 +30,8 @@ import { registerDraftEditor, useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import { offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { sanitizeEmailHtml } from '@shared/lib/emailSanitize'
@@ -32,6 +45,7 @@ import { useAppearance } from '@shared/state/appearance'
 import { plaintextToHtml } from '@shared/lib/plaintext_html'
 import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { desktopMacEnabled } from '@shared/navigation/useNavGates'
 import { isDraftsMailbox } from '@shared/lib/mailboxSemantics'
 import {
@@ -675,6 +689,51 @@ function ComposePanelBody({
     editor.chain().focus().insertContent(html).run()
   }, [editor, signature])
 
+  // 让 AI 按这封邮件重新分析、重新起草回复，换掉正文。原来的正文可以撤销回来（⌘Z 也行）。
+  const [redrafting, setRedrafting] = useState(false)
+  const canRedraft = (mode === 'reply' || mode === 'reply-all') && editor !== null && formReady
+  const redraft = async (): Promise<void> => {
+    if (!canRedraft || redrafting || editor === null) return
+    setRedrafting(true)
+    try {
+      await mailApi.llm.run(internalId, { force: true })
+      // 其他回复方式备好的内容是按旧建议生成的；详情里的 AI 卡片也要换成新的分析。
+      queryClient.removeQueries({ queryKey: qk.compose.plan(internalId), type: 'inactive' })
+      void queryClient.invalidateQueries({ queryKey: qk.email.ai(internalId) })
+      const plan = await queryClient.fetchQuery({
+        queryKey: qk.compose.planMode(internalId, mode),
+        queryFn: () => mailApi.email.draftPlan({ internalId, mode: mode as ComposeMode }),
+        staleTime: 0
+      })
+      if (!mountedRef.current || editor.isDestroyed) return
+      const html = plan.reply_html ?? ''
+      if (html === '') {
+        toastInfo(t('compose.aiRedraftEmpty'))
+        return
+      }
+      const before = editor.getHTML()
+      editor.chain().focus().setContent(html, { emitUpdate: true }).run()
+      setAiBody(true)
+      offerUndo({
+        title: t('compose.aiRedraftDone'),
+        undo: () => {
+          if (!editor.isDestroyed)
+            editor.chain().focus().setContent(before, { emitUpdate: true }).run()
+        }
+      })
+    } catch (err) {
+      toastFailure({
+        title: t('compose.aiRedraftFail'),
+        error: err,
+        t,
+        detail:
+          asWriteError(err).code === 'E_NOT_FOUND' ? t('toolbarToast.llmFailNotSynced') : undefined
+      })
+    } finally {
+      if (mountedRef.current) setRedrafting(false)
+    }
+  }
+
   /** 用户离开又回到这一封，而上一个面板的发送或保存还没返回：等它的结果。 */
   const [awaiting, setAwaiting] = useState(() => composeWriteInFlight(place))
   useEffect(() => {
@@ -1234,7 +1293,7 @@ function ComposePanelBody({
   })
 
   /** 这次按键是不是给这个撰写面板的。Esc 放宽一些：焦点停在别处的按钮或列表行上也算。 */
-  const ownsKey = (evt: KeyboardEvent, action: 'send' | 'save' | 'close'): boolean => {
+  const ownsKey = (evt: KeyboardEvent, action: ComposeKeyAction): boolean => {
     if (evt.isComposing) return false
     // 写新邮件的浮窗盖在上面时，按键归它。
     if (variant !== 'modal' && useComposeNewStore.getState().open) return false
@@ -1253,19 +1312,29 @@ function ComposePanelBody({
     flushSync(() => active.blur())
     active.focus({ preventScroll: true })
   }
-  const keyActions = {
+  /** 显示抄送或密送一栏，并把光标放进去。 */
+  const showRecipientField = (field: 'cc' | 'bcc'): void => {
+    flushSync(() => (field === 'cc' ? setCcVisible(true) : setBccVisible(true)))
+    if (panelRef.current) fieldByLabel(panelRef.current, t(`compose.${field}`))?.focus()
+  }
+  const keyActions: Record<ComposeKeyAction, () => void> = {
     send: handleSendClick,
     save: handleSaveDraft,
     close: () => {
       // 信已经交出去了，这时按 Esc 取消不了发送，不能表现得像取消了。
       if (!sendPending) attemptClose(onClose)
-    }
+    },
+    attach: () => {
+      if (!busy) attachments.fileInputRef.current?.click()
+    },
+    cc: () => showRecipientField('cc'),
+    bcc: () => showRecipientField('bcc')
   }
   const keysRef = useRef({ ownsKey, commitTyping, actions: keyActions })
   useEffect(() => {
     keysRef.current = { ownsKey, commitTyping, actions: keyActions }
   })
-  const runKey = useCallback((evt: KeyboardEvent, action: 'send' | 'save' | 'close'): boolean => {
+  const runKey = useCallback((evt: KeyboardEvent, action: ComposeKeyAction): boolean => {
     if (!keysRef.current.ownsKey(evt, action)) return false
     // 面板里开着菜单时，Esc 只关菜单。
     if (
@@ -1295,6 +1364,109 @@ function ComposePanelBody({
     'composeClose',
     useCallback((evt) => runKey(evt, 'close'), [runKey]),
     keysEnabled
+  )
+  useKeymapShortcut(
+    'composeAttach',
+    useCallback((evt) => runKey(evt, 'attach'), [runKey]),
+    keysEnabled
+  )
+  useKeymapShortcut(
+    'composeShowCc',
+    useCallback((evt) => runKey(evt, 'cc'), [runKey]),
+    keysEnabled
+  )
+  useKeymapShortcut(
+    'composeShowBcc',
+    useCallback((evt) => runKey(evt, 'bcc'), [runKey]),
+    keysEnabled
+  )
+
+  // ⌘K：撰写打开时，它自己的操作排在最前（后登记的在前）。
+  useRegisterPaletteCommands(
+    'compose',
+    [
+      {
+        id: 'send',
+        label: t('palette.commands.composeSend'),
+        keywords: ['send', '发送'],
+        icon: Send,
+        shortcut: 'composeSend',
+        run: handleSendClick
+      },
+      {
+        id: 'saveDraft',
+        label: t('palette.commands.composeSaveDraft'),
+        keywords: ['save draft', '存草稿 保存'],
+        icon: Save,
+        shortcut: 'composeSaveDraft',
+        run: handleSaveDraft
+      },
+      {
+        id: 'aiDraftReply',
+        label: t('palette.commands.aiDraftReply'),
+        keywords: ['ai draft reply redraft', 'AI 起草回复 重新起草'],
+        icon: Sparkles,
+        enabled: canRedraft && !busy && !redrafting,
+        run: () => void redraft()
+      },
+      {
+        id: 'attach',
+        label: t('palette.commands.composeAttach'),
+        keywords: ['attach file', '附件 添加附件'],
+        icon: Paperclip,
+        shortcut: 'composeAttach',
+        enabled: !busy,
+        run: () => attachments.fileInputRef.current?.click()
+      },
+      {
+        id: 'library',
+        label: t('palette.commands.composeLibrary'),
+        keywords: ['library attach', '资料库 附件'],
+        icon: FileDown,
+        enabled: libraryPickerAvailable && !busy,
+        run: () => setLibraryPickerOpen(true)
+      },
+      {
+        id: 'signature',
+        label: t('palette.commands.composeSignature'),
+        keywords: ['signature', '签名'],
+        icon: PenLine,
+        enabled: !!signature && !busy,
+        run: insertSignature
+      },
+      {
+        id: 'showCc',
+        label: t('palette.commands.composeShowCc'),
+        keywords: ['cc', '抄送'],
+        icon: UserPlus,
+        shortcut: 'composeShowCc',
+        enabled: !ccVisible,
+        run: () => showRecipientField('cc')
+      },
+      {
+        id: 'showBcc',
+        label: t('palette.commands.composeShowBcc'),
+        keywords: ['bcc', '密送'],
+        icon: UserPlus,
+        shortcut: 'composeShowBcc',
+        enabled: !bccVisible,
+        run: () => showRecipientField('bcc')
+      },
+      {
+        id: 'discard',
+        label: isDraftEdit
+          ? t('palette.commands.composeDeleteDraft')
+          : t('palette.commands.composeDiscard'),
+        keywords: ['discard delete', '丢弃 删除草稿'],
+        icon: Trash2,
+        enabled: !busy,
+        run: handleDiscard
+      }
+    ],
+    {
+      title: t('palette.context.compose', { subject: subject || t('compose.untitled') }),
+      enabled: formReady && !sendOpen
+    }
   )
 
   const headerHint =
@@ -1357,6 +1529,8 @@ function ComposePanelBody({
         onInsertSignature={insertSignature}
         onOpenLibraryPicker={() => setLibraryPickerOpen(true)}
         onFilesSelected={attachments.handleFilesSelected}
+        onAiRedraft={canRedraft ? () => void redraft() : undefined}
+        aiRedrafting={redrafting}
       />
 
       {!isDraftEdit && planQ.isError && (
@@ -1606,6 +1780,9 @@ function ComposePanelBody({
     </main>
   )
 }
+
+/** 撰写面板自己处理的键。 */
+type ComposeKeyAction = 'send' | 'save' | 'close' | 'attach' | 'cc' | 'bcc'
 
 /** Store-driven wrapper (reply / reply-all / forward overlay). 草稿编辑态由 EmailDetail
  *  直接渲染 ComposePanelInner (mode='draft-edit'), 不走此 store。 */

@@ -72,48 +72,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -276,48 +284,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -480,48 +496,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -684,48 +708,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -898,48 +930,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -1102,48 +1142,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -1306,48 +1354,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"
@@ -1510,48 +1566,56 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
       <span
         class="row-actions"
       >
-        <button
-          aria-label="Flag"
-          class="ricon ricon-flag"
-          data-flag-state="0"
-          type="button"
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Flag"
+            class="ricon ricon-flag"
+            data-flag-state="0"
+            type="button"
           >
-            <path
-              d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-            />
-            <line
-              x1="4"
-              x2="4"
-              y1="22"
-              y2="15"
-            />
-          </svg>
-        </button>
-        <button
-          aria-label="Pin / unpin"
-          aria-pressed="false"
-          class="ricon ricon-pin"
-          type="button"
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+              />
+              <line
+                x1="4"
+                x2="4"
+                y1="22"
+                y2="15"
+              />
+            </svg>
+          </button>
+        </span>
+        <span
+          class="relative inline-flex items-center"
         >
-          <svg
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+          <button
+            aria-label="Pin / unpin"
+            aria-pressed="false"
+            class="ricon ricon-pin"
+            type="button"
           >
-            <path
-              d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
-            />
-          </svg>
-        </button>
+            <svg
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+              />
+            </svg>
+          </button>
+        </span>
         <span
           aria-label="2 attachments"
           class="ricon ricon-attach"

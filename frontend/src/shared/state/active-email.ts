@@ -38,11 +38,14 @@ interface ActiveEmailStore {
   walked: boolean
   // Currently-displayed list order (date-desc, post-filter). Published by
   // EmailList so cross-pane consumers (EmailToolbar prev/next via EmailDetail)
-  // can navigate with the same pickNext/pickPrev semantics as J/K, without
+  // can navigate with the same pickRow semantics as J/K, without
   // re-deriving the list. Not persisted — rebuilt on every list render.
   orderedIds: ReadonlyArray<number>
   // 列表里此刻有自己一行的邮件，按显示顺序；不含折叠的线程和日期组里的成员。由 EmailList 发布。
   visibleIds: ReadonlyArray<number>
+  /** 折叠着的线程：每个成员（含母行那封）→ 整条线程的成员。对它们「标记完成」就是整条线程
+   *  办完。由 EmailList 发布。 */
+  collapsedThreads: ReadonlyMap<number, ReadonlyArray<number>>
   // 显式"导航目标"id —— 搜索跳转(CommandPalette)打开一封当前列表里没有的邮件时
   // 设它。EmailList 的 active-reset 会豁免这个 id(否则它发现 activeId 不在当前
   // (可能陈旧/未分页到的)列表里, 立刻把 active 重置成列表第一封, 抢掉跳转目标)。
@@ -64,6 +67,7 @@ interface ActiveEmailStore {
   clearNavTarget(): void
   setOrderedIds(ids: ReadonlyArray<number>): void
   setVisibleIds(ids: ReadonlyArray<number>): void
+  setCollapsedThreads(threads: ReadonlyMap<number, ReadonlyArray<number>>): void
 }
 
 // 冷启动初值 = 恢复的标签集里激活的那封（tab-workspace 在模块 init 时已 hydrate）。
@@ -81,12 +85,16 @@ export const useActiveEmail = create<ActiveEmailStore>((set, get) => {
     walked: initial !== null,
     orderedIds: [],
     visibleIds: [],
+    collapsedThreads: new Map(),
     navTargetId: initial,
     setOrderedIds(ids) {
       set({ orderedIds: ids })
     },
     setVisibleIds(ids) {
       set({ visibleIds: ids })
+    },
+    setCollapsedThreads(threads) {
+      set({ collapsedThreads: threads })
     },
     confirmActive() {
       set({ activeSource: 'user' })
@@ -143,35 +151,34 @@ useTabWorkspace.subscribe((state, prev) => {
   }
 })
 
-// ---- pure navigation helpers (J/K + click-to-select) -----------------------
-//
-// `pickNext` / `pickPrev` are pure on (ids, current) so they're trivially
-// testable without touching React state. The keyboard hook composes them
-// with the zustand setter; the EmailList row click path also composes them
-// with shift-extend selection later (Sprint 5 batch).
+// ---- J / K 与上一封 / 下一封 ---------------------------------------------------
 
 /**
- * Next id after `current` in `ids` (date-desc list order — first id is most
- * recent). Behaviour:
- *   - empty list → null
- *   - current not in list → first id (treat as "no prior selection")
- *   - current at tail → tail (no wrap; matches DESIGN.md §9.5 J/K semantics)
+ * 从正在看的 `current` 往下（dir 1）或往上（dir -1）走一行，只在列表里有自己一行的邮件
+ * （`visibleIds`）之间走：折叠的线程整条算一行，折叠的日期组整组跳过。到头返回 null，不绕回。
+ *
+ * `current` 没有自己一行时：`cursorId` 是代表它的那一行（折叠线程的母行）；传 null 表示没有
+ * 哪一行代表它（在折叠的日期组里），取它在 `orderedIds` 里前后最近的行。
  */
-export function pickNext(ids: ReadonlyArray<number>, current: number | null): number | null {
-  if (ids.length === 0) return null
-  if (current === null) return ids[0]
-  const idx = ids.indexOf(current)
-  if (idx === -1) return ids[0]
-  if (idx + 1 >= ids.length) return ids[idx]
-  return ids[idx + 1]
-}
-
-/** Mirror of pickNext for K. Head stops at head (no wrap). */
-export function pickPrev(ids: ReadonlyArray<number>, current: number | null): number | null {
-  if (ids.length === 0) return null
-  if (current === null) return ids[0]
-  const idx = ids.indexOf(current)
-  if (idx === -1) return ids[0]
-  if (idx === 0) return ids[0]
-  return ids[idx - 1]
+export function pickRow(
+  visibleIds: ReadonlyArray<number>,
+  orderedIds: ReadonlyArray<number>,
+  current: number | null,
+  dir: 1 | -1,
+  cursorId: number | null
+): number | null {
+  if (visibleIds.length === 0) return null
+  if (current === null) return visibleIds[0]!
+  let from = visibleIds.indexOf(current)
+  if (from === -1 && cursorId !== null) from = visibleIds.indexOf(cursorId)
+  if (from === -1) {
+    const pos = orderedIds.indexOf(current)
+    if (pos === -1) return visibleIds[0]!
+    const visible = new Set(visibleIds)
+    for (let i = pos + dir; i >= 0 && i < orderedIds.length; i += dir) {
+      if (visible.has(orderedIds[i]!)) return orderedIds[i]!
+    }
+    return null
+  }
+  return visibleIds[from + dir] ?? null
 }
