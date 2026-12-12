@@ -35,9 +35,18 @@ export const SETTINGS_ANCHORS = {
   autoDownload: 'settings-general-auto-download',
   signature: 'settings-accounts-signature',
   sync: 'settings-accounts-sync',
+  folderSync: 'settings-accounts-folder-sync',
+  historySync: 'settings-accounts-history-sync',
   notion: 'settings-accounts-notion',
+  notificationsDesktop: 'settings-notifications-desktop',
+  mailNotify: 'settings-notifications-mail',
+  meetingNotify: 'settings-notifications-meeting',
+  attachmentOcr: 'settings-integrations-attachment-ocr',
+  statsReport: 'settings-integrations-stats',
+  cliKey: 'settings-integrations-cli-key',
   keepAlive: 'settings-realtime-keep-alive',
   logLevel: 'settings-realtime-log-level',
+  dataLocation: 'settings-realtime-data-location',
   remote: 'settings-realtime-remote',
   mcp: 'settings-connectors-mcp'
 } as const

@@ -20,7 +20,9 @@ import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { cn } from '@shared/lib/cn'
 
@@ -189,16 +191,11 @@ export function RemoteAccessTab(): React.ReactElement {
   const portPending = envReady && !isWebBuild() && new URL(resolveApiBaseUrl()).port !== port
   const effectiveEmail = allowedEmail.trim() || userEmail.trim()
 
-  const [copied, setCopied] = React.useState<string | null>(null)
-  async function copy(value: string, which: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(which)
-      setTimeout(() => setCopied((c) => (c === which ? null : c)), 1500)
-    } catch {
-      /* clipboard blocked — non-fatal, user can select manually */
-    }
-  }
+  const { copied, copy: writeClipboard } = useClipboardCopy()
+  const copy = (value: string, which: string): void =>
+    writeClipboard(value, which, {
+      onFailed: (error) => toastFailure({ title: t('settings.remote.url.copyFailed'), error, t })
+    })
 
   return (
     <>
@@ -336,7 +333,7 @@ export function RemoteAccessTab(): React.ReactElement {
           <UrlPill
             url={localUrl}
             copied={copied === 'local'}
-            onCopy={() => void copy(localUrl, 'local')}
+            onCopy={() => copy(localUrl, 'local')}
             t={t}
           />
         </Row>
@@ -350,7 +347,7 @@ export function RemoteAccessTab(): React.ReactElement {
             <UrlPill
               url={teamDomainUrl}
               copied={copied === 'team'}
-              onCopy={() => void copy(teamDomainUrl, 'team')}
+              onCopy={() => copy(teamDomainUrl, 'team')}
               t={t}
             />
           </Row>

@@ -559,8 +559,21 @@ describe('密钥已生成弹窗', () => {
     fireEvent.click(copyKey)
     await waitFor(() => expect(clipboardWrite).toHaveBeenCalled())
     fireEvent.keyDown(copyKey, { key: 'Escape' })
-    expect(within(dialog).getByRole('alert')).toBeTruthy()
+    expect(within(dialog).getByText(/密钥只显示这一次/)).toBeTruthy()
     expect(within(dialog).getByText(PLAINTEXT)).toBeTruthy()
+  })
+
+  test('剪贴板写不进去时就地说明，并选中密钥方便手动复制', async () => {
+    setEnv({})
+    const dialog = await openRevealedViaCreate()
+    clipboardWrite.mockRejectedValueOnce(new Error('NotAllowedError'))
+    fireEvent.click(within(dialog).getByRole('button', { name: '复制密钥' }))
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain(
+        '没能写入剪贴板，请选中上面的密钥手动复制'
+      )
+    )
+    expect(window.getSelection()?.toString()).toBe(PLAINTEXT)
   })
 
   test('轮换先确认；取消不调接口', async () => {

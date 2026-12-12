@@ -71,7 +71,8 @@ vi.mock('@shared/state/toast', async (importOriginal) => ({
 
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
-import { __resetToastStore, useToastStore } from '@shared/state/toast'
+import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { FolderPicker } from '../../src/shared/components/settings/parts/FolderPicker'
 import {
   rebaseFolderDraft,
@@ -186,7 +187,10 @@ beforeEach(() => {
   setBackend('davmail')
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  __resetDeferredCommits()
+})
 
 // FolderPicker 现用 React Query (['folder','discover']) + useQueryClient() 失效共享
 // ['folder'] 缓存 → 必须包 provider。可传入共享 QueryClient 验证跨 mount 缓存复用。
@@ -275,7 +279,9 @@ describe('FolderPicker — 多文件夹选择器', () => {
     // restart_required → markRestartRequired(['SYNC_FOLDERS'])。
     await waitFor(() => expect(useRestartStore.getState().required).toBe(true))
     expect(useRestartStore.getState().changedKeys).toContain('SYNC_FOLDERS')
-    expect(toastSuccess).toHaveBeenCalled()
+    // 成功只在区块里说，不弹提示。
+    expect(await screen.findByText('已保存')).toBeTruthy()
+    expect(toastSuccess).not.toHaveBeenCalled()
   })
 
   test('系统文件夹不可勾选 (无 checkbox, 只有 lock)', async () => {
@@ -348,7 +354,7 @@ describe('FolderPicker — 多文件夹选择器', () => {
     await waitFor(() => expect(mockSetWhitelist).toHaveBeenCalledTimes(1))
     expect(mockSetWhitelist.mock.calls[0][0]).toEqual(['Jira', 'DMS&VvpO9lPRXgM-'])
     // restart_required=false → 不标记重启。
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
+    expect(await screen.findByText('已保存')).toBeTruthy()
     expect(useRestartStore.getState().required).toBe(false)
   })
 
@@ -644,10 +650,12 @@ describe('FolderPicker — P4 管理操作', () => {
     const deleteItem = screen.getByRole('menuitem', { name: /删除/ })
     fireEvent.click(deleteItem)
 
-    // 确认 modal 应出现 (role=dialog, aria-modal=true)。
-    const dialog = await screen.findByRole('dialog')
-    expect(dialog).toBeTruthy()
-    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    // 共享确认框：焦点先落在「取消」上，标题关联到对话框。
+    const dialog = await screen.findByRole('alertdialog', { name: '删除文件夹「Jira」？' })
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '取消' }))
+    )
+    expect(dialog.contains(document.activeElement)).toBe(true)
 
     // 点「删除文件夹」确认按钮。
     const confirmBtn = screen.getByRole('button', { name: /删除文件夹/ })
@@ -657,7 +665,7 @@ describe('FolderPicker — P4 管理操作', () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
   })
 
-  test('删除流程: 取消 → deleteFolder 未被调用', async () => {
+  test('删除流程: 按 Esc 关掉 → deleteFolder 未被调用', async () => {
     mockDiscover.mockResolvedValue(discoverResult())
     renderPicker()
     await screen.findByText('Jira')
@@ -667,13 +675,13 @@ describe('FolderPicker — P4 管理操作', () => {
     const jiraMenuBtn = menuBtns.find((b) => !(b as HTMLButtonElement).disabled)!
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /删除/ }))
-    await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
 
-    // 点取消。
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    // 按 Esc 关掉。
+    fireEvent.keyDown(dialog, { key: 'Escape' })
 
     // modal 应消失。
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     // deleteFolder 不应被调用。
     expect(mockDeleteFolder).not.toHaveBeenCalled()
   })
@@ -772,7 +780,7 @@ describe('FolderPicker — P4 管理操作', () => {
     fireEvent.click(jiraMenuBtn)
     fireEvent.click(screen.getByRole('menuitem', { name: /删除/ }))
 
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
     fireEvent.click(screen.getByRole('button', { name: /删除文件夹/ }))
 
     await waitFor(() => expect(mockDeleteFolder).toHaveBeenCalled())
@@ -782,57 +790,74 @@ describe('FolderPicker — P4 管理操作', () => {
   })
 
   // ── P5 本地副本清理 ────────────────────────────────────────────────────────
-  test('P5 取消勾选已同步文件夹 → 出现清理提示; 点「清理」→ cleanup 被调用 + toast + restart', async () => {
-    // DMS&VvpO9lPRXgM- 在 whitelist 中 (is_synced), 取消勾选后应出现清理提示。
+  async function unsyncDmsAndSave(): Promise<void> {
     mockDiscover.mockResolvedValue(discoverResult())
-    // cleanup 成功后会 refetch discover (第二次调用)。
-    mockDiscover
-      .mockResolvedValueOnce(discoverResult())
-      .mockResolvedValueOnce(discoverResult({ whitelist: [] }))
+    mockSetWhitelist.mockResolvedValue({ folders: [], restart_required: true })
+    renderPicker()
+    await screen.findAllByText('DMS固件发布')
+    mockDiscover.mockResolvedValue(discoverResult({ whitelist: [] }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'DMS固件发布' }))
+    // 没保存时不问清理：清理会绕过「放弃」。
+    expect(screen.queryByRole('group', { name: '也清理本地副本？' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await screen.findByRole('group', { name: '也清理本地副本？' })
+  }
+
+  test('P5 保存后才问要不要清理本地副本；清理 8 秒内可撤销，到期才真正清理', async () => {
     mockCleanup.mockResolvedValue({
       imap_name: 'DMS&VvpO9lPRXgM-',
       affected_local_rows: 42,
       restart_required: true
     })
+    await unsyncDmsAndSave()
+    useRestartStore.setState({ required: false, changedKeys: [] })
 
-    renderPicker()
-    await screen.findAllByText('DMS固件发布')
+    fireEvent.click(screen.getByRole('button', { name: '清理' }))
+    expect(screen.queryByRole('group', { name: '也清理本地副本？' })).toBeNull()
+    expect(mockCleanup).not.toHaveBeenCalled()
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.title).toBe('已清理「DMS固件发布」的本地副本')
+    expect(toast?.action?.kind).toBe('undo')
 
-    // DMS固件发布 初始已选中 (在 whitelist) — 取消勾选。
-    const dmsCheckbox = screen.getByRole('checkbox', { name: 'DMS固件发布' })
-    fireEvent.click(dmsCheckbox)
-
-    // 清理提示应出现 (role=group with cleanup aria-label or text content)。
-    // 取文案「也清理本地副本？」所在区域。
-    await waitFor(() => expect(screen.queryByText('728')).toBeTruthy()) // count still visible
-    // 点「清理」按钮。
-    const cleanupBtn = await screen.findByRole('button', { name: /清理/ })
-    fireEvent.click(cleanupBtn)
-
+    act(() => flushDeferredCommits())
     await waitFor(() => expect(mockCleanup).toHaveBeenCalledWith('DMS&VvpO9lPRXgM-'))
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
-    // restart_required=true → markRestartRequired(['SYNC_FOLDERS'])。
     await waitFor(() => expect(useRestartStore.getState().required).toBe(true))
     expect(useRestartStore.getState().changedKeys).toContain('SYNC_FOLDERS')
   })
 
-  test('P5 取消勾选已同步文件夹 → 点「保留」→ cleanup 未被调用', async () => {
-    mockDiscover.mockResolvedValue(discoverResult())
+  test('P5 撤销清理：提示行回来，什么都没删', async () => {
+    await unsyncDmsAndSave()
+    fireEvent.click(screen.getByRole('button', { name: '清理' }))
+    act(() => void undoLatestToast())
+    expect(await screen.findByRole('group', { name: '也清理本地副本？' })).toBeTruthy()
+    act(() => flushDeferredCommits())
+    expect(mockCleanup).not.toHaveBeenCalled()
+  })
 
-    renderPicker()
-    await screen.findAllByText('DMS固件发布')
+  test('P5 清理还在撤销窗口里又勾回来保存：先落地清理再存名单，到期不会把它再移出同步', async () => {
+    mockCleanup.mockResolvedValue({
+      imap_name: 'DMS&VvpO9lPRXgM-',
+      affected_local_rows: 42,
+      restart_required: true
+    })
+    await unsyncDmsAndSave()
+    fireEvent.click(screen.getByRole('button', { name: '清理' }))
+    expect(mockCleanup).not.toHaveBeenCalled()
 
-    // 取消勾选 DMS固件发布 (在 whitelist, 应出现清理提示)。
-    const dmsCheckbox = screen.getByRole('checkbox', { name: 'DMS固件发布' })
-    fireEvent.click(dmsCheckbox)
+    mockSetWhitelist.mockResolvedValue({ folders: ['DMS&VvpO9lPRXgM-'], restart_required: true })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'DMS固件发布' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mockSetWhitelist).toHaveBeenCalledTimes(2))
+    expect(mockCleanup).toHaveBeenCalledTimes(1)
+    expect(mockCleanup.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSetWhitelist.mock.invocationCallOrder[1]
+    )
+  })
 
-    // 点「保留」→ 清理提示消失, cleanup 不调用。
-    const keepBtn = await screen.findByRole('button', { name: '保留' })
-    fireEvent.click(keepBtn)
-
-    // 提示消失。
+  test('P5 点「保留」→ 提示收起, cleanup 未被调用', async () => {
+    await unsyncDmsAndSave()
+    fireEvent.click(screen.getByRole('button', { name: '保留' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: '保留' })).toBeNull())
-    // cleanup 未被调用。
     expect(mockCleanup).not.toHaveBeenCalled()
   })
 })

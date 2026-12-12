@@ -191,6 +191,22 @@ describe('AiTab — automatic Compact owner setting', () => {
     expect(getAutoCompact).not.toHaveBeenCalled()
   })
 
+  test('读取失败：行内说明原因，可以重新加载，不只弹一次提示', async () => {
+    chatCompactEnabled = true
+    chatAutoCompactEnabled = true
+    useToastStore.setState({ items: [] })
+    getAutoCompact.mockRejectedValueOnce(new Error('boom'))
+    setReadyEnv()
+    renderUi()
+
+    expect(await screen.findByText('没能读取「自动压缩上下文」的开关状态')).toBeTruthy()
+    expect(useToastStore.getState().items).toHaveLength(0)
+    expect((autoCompactSwitch() as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(autoCompactSwitch().getAttribute('data-state')).toBe('checked'))
+    expect((autoCompactSwitch() as HTMLButtonElement).disabled).toBe(false)
+  })
+
   test('Switch 写入 off，并收敛到服务端返回值', async () => {
     chatCompactEnabled = true
     chatAutoCompactEnabled = true
@@ -198,6 +214,7 @@ describe('AiTab — automatic Compact owner setting', () => {
     renderUi()
 
     await screen.findByText('自动压缩上下文')
+    await waitFor(() => expect(autoCompactSwitch().getAttribute('data-state')).toBe('checked'))
     const toggle = autoCompactSwitch()
     toggle.click()
     await waitFor(() => expect(setAutoCompact).toHaveBeenCalledWith('off'))

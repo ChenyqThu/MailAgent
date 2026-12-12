@@ -7,11 +7,13 @@ import { useTranslation } from 'react-i18next'
 
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useEnvStore } from '@shared/state/env'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
 import { HistorySyncSection } from '../parts/HistorySyncSection'
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 
 export interface SyncTabProps {
   /** 当嵌入「账户与同步」整合页时，由宿主 Tabs 统一渲染 PageHeader，此处跳过重复页头。 */
@@ -71,7 +73,9 @@ export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactEle
         </div>
       </Section>
 
-      <HistorySyncSection />
+      <div id={SETTINGS_ANCHORS.historySync} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <HistorySyncSection />
+      </div>
 
       <Section title={t('settings.sync.cadence.title')}>
         <EnvField

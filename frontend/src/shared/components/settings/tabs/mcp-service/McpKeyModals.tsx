@@ -21,6 +21,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
+import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -30,7 +31,6 @@ import {
   buildHttpClientConfigText,
   buildNotionConfigText,
   buildSseClientConfigText,
-  useCopy,
   type KeyAction
 } from './mcpServiceUtils'
 
@@ -57,7 +57,8 @@ export function KeyRevealedDialog({
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
-  const { copied, copy } = useCopy()
+  const { copied, failed, copy } = useClipboardCopy()
+  const plaintextRef = React.useRef<HTMLDivElement>(null)
   const isWeb =
     (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===
     'web'
@@ -70,7 +71,14 @@ export function KeyRevealedDialog({
   const [remindFor, setRemindFor] = React.useState<string | null>(null)
   const copyKeyRef = React.useRef<HTMLButtonElement>(null)
   const copyWithKey = (value: string, which: string): void =>
-    copy(value, which, () => setSavedKey(plaintext))
+    copy(value, which, {
+      onCopied: () => setSavedKey(plaintext),
+      // 选中明文，用户直接 ⌘C 就能拿走；这把密钥关掉之后再也看不到。
+      onFailed: () => {
+        const el = plaintextRef.current
+        if (el) window.getSelection()?.selectAllChildren(el)
+      }
+    })
 
   function handleDismiss(): void {
     if (savedKey === plaintext) {
@@ -108,10 +116,18 @@ export function KeyRevealedDialog({
 
         {revealed ? (
           <div className="flex flex-col gap-3">
-            <div className="rounded-md border border-ink-border-soft input-surface px-3 py-2 text-aux font-mono text-ink-fg break-all select-all">
+            <div
+              ref={plaintextRef}
+              className="rounded-md border border-ink-border-soft input-surface px-3 py-2 text-aux font-mono text-ink-fg break-all select-all"
+            >
               {plaintext}
             </div>
             <div className="text-aux text-warn">{t('settings.mcp.revealed.warning')}</div>
+            {failed !== null ? (
+              <div role="alert" className="text-aux text-fail">
+                {t('settings.mcp.revealed.copyFailed')}
+              </div>
+            ) : null}
             {remindFor === plaintext && savedKey !== plaintext ? (
               <div role="alert" className="text-aux text-fail">
                 {t('settings.mcp.revealed.copyFirst')}

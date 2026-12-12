@@ -1,6 +1,5 @@
 // Pure utilities, constants, types, and non-UI hooks for McpServiceTab.
 
-import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { McpApiKey, McpProbeResult } from '@shared/api/types'
@@ -75,27 +74,6 @@ export function buildSseClientConfigText(url: string, plaintext: string): string
     null,
     2
   )
-}
-
-export function useCopy(): {
-  copied: string | null
-  /** `onCopied` 只在真的写进剪贴板之后调用。 */
-  copy: (value: string, which: string, onCopied?: () => void) => void
-} {
-  const [copied, setCopied] = React.useState<string | null>(null)
-  const copy = React.useCallback((value: string, which: string, onCopied?: () => void): void => {
-    void navigator.clipboard.writeText(value).then(
-      () => {
-        setCopied(which)
-        onCopied?.()
-        setTimeout(() => setCopied((c) => (c === which ? null : c)), 1500)
-      },
-      () => {
-        /* clipboard blocked — non-fatal, user can select manually */
-      }
-    )
-  }, [])
-  return { copied, copy }
 }
 
 /** 检测结果：只记最近一次，连同被检测的那个地址（弹窗的警示只认已保存地址的结果）。 */

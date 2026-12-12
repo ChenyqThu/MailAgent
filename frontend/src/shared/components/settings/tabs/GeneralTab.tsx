@@ -260,7 +260,7 @@ function Stepper({
   canDec,
   canInc
 }: {
-  label: React.ReactNode
+  label: string
   meta: React.ReactNode
   display: string
   onDec: () => void
@@ -287,19 +287,22 @@ function Stepper({
       <div className="inline-flex items-center gap-3 shrink-0">
         <button
           type="button"
-          aria-label={t('settings.general.stepper.decrease')}
+          aria-label={t('settings.general.stepper.decreaseNamed', { label })}
           onClick={onDec}
           disabled={!canDec}
           className={btn}
         >
           −
         </button>
-        <span className="w-14 text-center text-aux font-mono tabular-nums text-ink-fg">
+        <span
+          aria-live="polite"
+          className="w-14 text-center text-aux font-mono tabular-nums text-ink-fg"
+        >
           {display}
         </span>
         <button
           type="button"
-          aria-label={t('settings.general.stepper.increase')}
+          aria-label={t('settings.general.stepper.increaseNamed', { label })}
           onClick={onInc}
           disabled={!canInc}
           className={btn}

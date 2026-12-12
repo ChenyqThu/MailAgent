@@ -9,6 +9,7 @@ import { openExternal } from '@shared/components/connectors/consoleShared'
 import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { Input } from '@shared/components/ui/input'
+import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
@@ -26,7 +27,6 @@ import {
   isReachable,
   portOf,
   PUBLIC_URL_ENV_KEY,
-  useCopy,
   validatePublicUrl,
   type ProbeState,
   type PublicUrlError
@@ -92,7 +92,11 @@ export function ConnectionSection({
   const { t } = useTranslation()
   const api = useMailApi()
   const queryClient = useQueryClient()
-  const { copied, copy } = useCopy()
+  const { copied, copy: writeClipboard } = useClipboardCopy()
+  const copy = (value: string, which: string): void =>
+    writeClipboard(value, which, {
+      onFailed: (error) => toastFailure({ title: t('common.copyFailed'), error, t })
+    })
 
   const isWeb =
     (import.meta as unknown as { env?: { VITE_BUILD_TARGET?: string } }).env?.VITE_BUILD_TARGET ===

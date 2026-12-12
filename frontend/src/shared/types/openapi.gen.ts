@@ -7281,8 +7281,12 @@ export interface SuccessEnvelopeListChatKosDoctorCheckData {
 }
 export interface ChatKosDoctorCheckData {
   status: string
+  id?: string | null
   check: string
   detail: string
+  code?: string | null
+  missing?: string[] | null
+  notice?: string | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopeListChatMessageData {

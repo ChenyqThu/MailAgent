@@ -178,7 +178,10 @@ export function HistorySyncSection(): React.ReactElement {
           />
         ) : (
           <div className="px-4 py-3.5 text-aux text-ink-fg-2">
-            <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+            <Loader2
+              className="size-4 animate-spin text-ink-fg-3"
+              aria-label={t('common.loading')}
+            />
           </div>
         )}
       </Section>

@@ -57,8 +57,6 @@ export interface ManageHandlers {
 
 // P5 — inline 清理提示 props。
 export interface CleanupRowHandlers {
-  /** 正在清理中的 imap_name (null = 无)。 */
-  cleanupBusy: string | null
   /** 当前待确认清理的 imap_name 集合。 */
   cleanupPrompts: ReadonlySet<string>
   onCleanup: (imapName: string, displayName: string) => void
@@ -437,25 +435,17 @@ export function FolderRow({
           <button
             type="button"
             onClick={() => cleanup.onDismissCleanup(node.imap_name)}
-            disabled={cleanup.cleanupBusy === node.imap_name}
-            className="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-meta text-ink-fg-1 hover:bg-ink-3 transition-colors duration-fast disabled:opacity-40"
+            className="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-meta text-ink-fg-1 hover:bg-ink-3 transition-colors duration-fast"
           >
             {t('settings.folder.picker.manage.cleanupKeep', { defaultValue: '保留' })}
           </button>
           <button
             type="button"
             onClick={() => cleanup.onCleanup(node.imap_name, node.display_name)}
-            disabled={cleanup.cleanupBusy === node.imap_name}
-            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded text-meta text-ink-fg bg-warn/20 hover:bg-warn/30 transition-colors duration-fast disabled:opacity-40 disabled:cursor-not-allowed"
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded text-meta text-ink-fg bg-warn/20 hover:bg-warn/30 transition-colors duration-fast"
           >
-            {cleanup.cleanupBusy === node.imap_name ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Trash2 size={11} strokeWidth={2} />
-            )}
-            {cleanup.cleanupBusy === node.imap_name
-              ? t('settings.folder.picker.manage.cleanupBusy', { defaultValue: '清理中…' })
-              : t('settings.folder.picker.manage.cleanupDo', { defaultValue: '清理' })}
+            <Trash2 size={11} strokeWidth={2} />
+            {t('settings.folder.picker.manage.cleanupDo', { defaultValue: '清理' })}
           </button>
         </div>
       ) : null}

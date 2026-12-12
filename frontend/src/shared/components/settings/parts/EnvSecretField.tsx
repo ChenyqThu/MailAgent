@@ -72,7 +72,7 @@ export function EnvSecretField({
   if (storeState.status === 'idle' || storeState.status === 'loading') {
     return (
       <Row label={label} helper={helper} className={className}>
-        <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+        <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
       </Row>
     )
   }
@@ -82,16 +82,7 @@ export function EnvSecretField({
   return (
     <Row
       label={label}
-      helper={
-        loadFailed ? (
-          <>
-            {helper}
-            <span className="block text-ink-fg-3">{t('settings.env.loadError')}</span>
-          </>
-        ) : (
-          helper
-        )
-      }
+      helper={helper}
       className={className}
       htmlFor={id}
       status={<SavedIndicator status={status} />}

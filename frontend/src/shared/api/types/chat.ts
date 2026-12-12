@@ -812,8 +812,16 @@ export interface ToolApprovalPrefsPayload {
  *  E_KOS_* 错误码 + message。 */
 export interface KosDoctorCheck {
   status: string
+  /** 步骤，界面按它显示步骤名；`check` / `detail` 是后端原文，只给「复制详情」。 */
+  id?: 'credentials' | 'reachable' | 'token' | 'call' | null
   check: string
   detail: string
+  /** 失败时的错误码。 */
+  code?: string | null
+  /** credentials 失败时缺的环境变量名。 */
+  missing?: string[] | null
+  /** credentials 通过但对话用不上：consumer_disabled。 */
+  notice?: string | null
 }
 
 /** S3 (07-02) — the serve-api fetch face of chat. The legacy engine methods

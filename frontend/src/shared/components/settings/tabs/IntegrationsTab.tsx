@@ -9,18 +9,22 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useKosGate } from '@shared/hooks/useLlmModels'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { Button } from '@shared/components/ui/button'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useEnvStore } from '@shared/state/env'
 import { envFlagOn } from '@shared/components/agents/shared'
 import type { KosDoctorCheck } from '@shared/api/types'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
@@ -28,6 +32,7 @@ import { EnvField } from '../parts/EnvField'
 import { EnvSecretField } from '../parts/EnvSecretField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { settingsTabLabelKey } from '../settingsTabMeta'
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 
 /** Lane 2 #2 — 「仅推已标注」×「AI 分类关」的静默死锁联动警告 (issue #49 / 审计 §4)。
  *
@@ -208,22 +213,26 @@ export function IntegrationsTab(): React.ReactElement {
           <div className="px-4 py-3 space-y-1.5">
             {kosChecks.map((c, i) => {
               const ok = c.status === 'ok'
+              const note = kosCheckNote(c, t)
               return (
-                <div key={`${c.check}-${i}`} className="flex items-start gap-2 text-meta">
+                <div key={`${c.check}-${i}`} className="flex items-start gap-2 text-aux">
                   {ok ? (
                     <Check className="size-3.5 shrink-0 mt-0.5 text-ok" />
                   ) : (
                     <X className="size-3.5 shrink-0 mt-0.5 text-fail" />
                   )}
                   <div className="min-w-0">
-                    <span className="text-ink-fg-1">{c.check}</span>
-                    {c.detail ? (
-                      <span className="text-ink-fg-2 font-mono ml-1.5 break-all">{c.detail}</span>
-                    ) : null}
+                    <span className="text-ink-fg-1">
+                      {c.id ? t(`settings.integrations.kos.doctor.steps.${c.id}`) : c.check}
+                    </span>
+                    {note ? <span className="block text-ink-fg-2">{note}</span> : null}
                   </div>
                 </div>
               )
             })}
+            <CopyDetailsButton
+              details={kosChecks.map((c) => `[${c.status}] ${c.check}: ${c.detail}`).join('\n')}
+            />
           </div>
         )}
         <AdvancedDisclosure
@@ -361,6 +370,8 @@ export function IntegrationsTab(): React.ReactElement {
       {/* 原「Office 附件转换」区。OFFICE_CONVERT_ENABLED 随 2026-08 Notion 派生退役
           删除（Notion 侧沙盒电脑可直接读 office 文件），本区收窄为附件的文字识别。 */}
       <Section
+        id={SETTINGS_ANCHORS.attachmentOcr}
+        className={AI_TAB_ANCHOR_SCROLL_MT}
         title={t('settings.integrations.attachments.title')}
         helper={t('settings.integrations.attachments.helper')}
       >
@@ -381,6 +392,8 @@ export function IntegrationsTab(): React.ReactElement {
       </Section>
 
       <Section
+        id={SETTINGS_ANCHORS.statsReport}
+        className={AI_TAB_ANCHOR_SCROLL_MT}
         title={t('settings.integrations.stats.title')}
         helper={t('settings.integrations.stats.helper')}
       >
@@ -406,6 +419,8 @@ export function IntegrationsTab(): React.ReactElement {
       </Section>
 
       <Section
+        id={SETTINGS_ANCHORS.cliKey}
+        className={AI_TAB_ANCHOR_SCROLL_MT}
         title={t('settings.integrations.cli.title')}
         helper={t('settings.integrations.cli.helper')}
       >
@@ -418,4 +433,42 @@ export function IntegrationsTab(): React.ReactElement {
       </Section>
     </>
   )
+}
+
+const KOS_CRED_LABEL_KEYS: Readonly<Record<string, string>> = {
+  KOS_MCP_BASE: 'settings.integrations.kos.endpoint.label',
+  KOS_OAUTH_CLIENT_ID: 'settings.integrations.kos.clientId.label',
+  KOS_OAUTH_CLIENT_SECRET: 'settings.integrations.kos.clientSecret.label'
+}
+
+/** 连接检查一步的说明：失败原因，或通过了但对话里仍用不上的原因。 */
+function kosCheckNote(c: KosDoctorCheck, t: TFunction): string | null {
+  if (c.status === 'ok') {
+    return c.notice === 'consumer_disabled'
+      ? t('settings.integrations.kos.doctor.reasons.consumerDisabled')
+      : null
+  }
+  if (c.missing && c.missing.length > 0) {
+    const fields = c.missing.map((key) => {
+      const labelKey = KOS_CRED_LABEL_KEYS[key]
+      return labelKey ? t(labelKey) : key
+    })
+    return t('settings.integrations.kos.doctor.reasons.missing', {
+      fields: fields.join(t('settings.integrations.kos.doctor.reasons.separator'))
+    })
+  }
+  switch (c.code) {
+    case 'E_KOS_HEALTH':
+    case 'E_KOS_NETWORK':
+    case 'E_KOS_TOKEN_NETWORK':
+      return t('settings.integrations.kos.doctor.reasons.unreachable')
+    case 'E_KOS_TOKEN_HTTP':
+    case 'E_KOS_TOKEN_INVALID':
+    case 'E_KOS_UNAUTHORIZED':
+      return t('settings.integrations.kos.doctor.reasons.signInRejected')
+    case 'E_KOS_RATE_LIMIT':
+      return describeError({ code: 'E_RATE_LIMITED', message: c.detail }, t).message
+    default:
+      return describeError({ code: c.code ?? undefined, message: c.detail }, t).message
+  }
 }

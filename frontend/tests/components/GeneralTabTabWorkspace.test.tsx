@@ -24,7 +24,7 @@ function limitRow(): HTMLElement {
   return row
 }
 
-function button(row: HTMLElement, label: '减少' | '增加'): HTMLButtonElement {
+function button(row: HTMLElement, label: '减少标签上限' | '增加标签上限'): HTMLButtonElement {
   return within(row).getByLabelText(label) as HTMLButtonElement
 }
 
@@ -50,13 +50,14 @@ describe('设置 · 标签工作区', () => {
     expect(screen.getByText(`${MAX_TABS_MIN}-${MAX_TABS_MAX}`)).toBeTruthy()
 
     const row = limitRow()
-    expect(within(row).getByText('8')).toBeTruthy()
+    // 读屏按 Tab 到 −/+ 时听得出调的是哪一项，数值变化也会读出来。
+    expect(within(row).getByText('8').getAttribute('aria-live')).toBe('polite')
 
-    fireEvent.click(within(row).getByLabelText('增加'))
+    fireEvent.click(within(row).getByLabelText('增加标签上限'))
     expect(useTabWorkspace.getState().maxTabs).toBe(9)
 
-    fireEvent.click(within(row).getByLabelText('减少'))
-    fireEvent.click(within(row).getByLabelText('减少'))
+    fireEvent.click(within(row).getByLabelText('减少标签上限'))
+    fireEvent.click(within(row).getByLabelText('减少标签上限'))
     expect(useTabWorkspace.getState().maxTabs).toBe(7)
   })
 
@@ -64,15 +65,15 @@ describe('设置 · 标签工作区', () => {
     useTabWorkspace.setState({ maxTabs: MAX_TABS_MIN })
     renderTab()
     const row = limitRow()
-    expect(button(row, '减少').disabled).toBe(true)
-    expect(button(row, '增加').disabled).toBe(false)
+    expect(button(row, '减少标签上限').disabled).toBe(true)
+    expect(button(row, '增加标签上限').disabled).toBe(false)
   })
 
   test('到上限 12 时加号置灰', () => {
     useTabWorkspace.setState({ maxTabs: MAX_TABS_MAX })
     renderTab()
     const row = limitRow()
-    expect(button(row, '增加').disabled).toBe(true)
-    expect(button(row, '减少').disabled).toBe(false)
+    expect(button(row, '增加标签上限').disabled).toBe(true)
+    expect(button(row, '减少标签上限').disabled).toBe(false)
   })
 })

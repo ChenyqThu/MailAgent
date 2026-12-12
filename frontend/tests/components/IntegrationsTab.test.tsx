@@ -78,17 +78,49 @@ describe('IntegrationsTab — Web 搜索 Section 已迁出（R4d）', () => {
 })
 
 describe('IntegrationsTab — KOS 连接检查（issue #54）', () => {
-  test('「连接检查」Row 在场，点击后渲染分步 ok/fail 结果', async () => {
+  test('「连接检查」按步骤说人话，原文只进「复制详情」', async () => {
     kosDoctorMock.mockResolvedValue([
-      { status: 'ok', check: '凭据配置', detail: 'KOS_MCP_BASE / CLIENT_ID / CLIENT_SECRET 齐全' },
-      { status: 'fail', check: '服务可达 (GET /health)', detail: 'E_KOS_HEALTH: connect refused' }
+      {
+        status: 'ok',
+        id: 'credentials',
+        check: '凭据配置',
+        detail: 'KOS_MCP_BASE / CLIENT_ID / CLIENT_SECRET 齐全'
+      },
+      {
+        status: 'fail',
+        id: 'reachable',
+        check: '服务可达 (GET /health)',
+        detail: 'E_KOS_HEALTH: connect refused',
+        code: 'E_KOS_HEALTH'
+      }
     ])
     setReadyEnv()
     renderTab()
     fireEvent.click(screen.getByRole('button', { name: '检查' }))
     expect(kosDoctorMock).toHaveBeenCalledTimes(1)
-    expect(await screen.findByText('凭据配置')).toBeTruthy()
-    expect(screen.getByText(/E_KOS_HEALTH/)).toBeTruthy()
+    expect(await screen.findByText('凭据是否填好')).toBeTruthy()
+    expect(screen.getByText('服务能否连上')).toBeTruthy()
+    expect(screen.getByText(/连不上知识大脑服务/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/GET \/health|E_KOS_HEALTH|unexpected/)
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+  })
+
+  test('缺凭据时说出缺的是哪一项', async () => {
+    kosDoctorMock.mockResolvedValue([
+      {
+        status: 'fail',
+        id: 'credentials',
+        check: '凭据配置',
+        detail: '缺 KOS_OAUTH_CLIENT_ID —— 对话不会注入 KOS 工具',
+        code: 'E_KOS_NOT_CONFIGURED',
+        missing: ['KOS_OAUTH_CLIENT_ID']
+      }
+    ])
+    setReadyEnv()
+    renderTab()
+    fireEvent.click(screen.getByRole('button', { name: '检查' }))
+    expect(await screen.findByText('还没填：OAuth Client ID')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('KOS_OAUTH_CLIENT_ID')
   })
 
   test('gate 显因：开关开但凭据未齐 → 渲染警告行', () => {

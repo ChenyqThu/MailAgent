@@ -40,8 +40,14 @@ vi.mock('@shared/components/library/libraryIpc', () => ({
   libraryUsageBytes: usageBytes,
   revealLibraryTarget: reveal
 }))
+const pickFolder = vi.hoisted(() => vi.fn())
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ settings: { pickFolder: vi.fn() } })
+  useMailApi: () => ({ settings: { pickFolder } })
+}))
+const ipc = vi.hoisted(() => ({ desktop: true }))
+vi.mock('@shared/ipc/client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  canInvokeElectronIpc: () => ipc.desktop
 }))
 
 import i18n from '@shared/i18n'
@@ -95,7 +101,10 @@ beforeEach(() => {
   api.embedStatus.mockResolvedValue(embed())
   usageBytes.mockResolvedValue(1_975_684_956)
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  ipc.desktop = true
+})
 
 describe('挂载列表 = 绝对路径的唯一露出点', () => {
   test('列出 @label、权限档、文件数与绝对路径', async () => {
@@ -118,6 +127,24 @@ describe('挂载列表 = 绝对路径的唯一露出点', () => {
     expect(screen.getByRole('button', { name: 'Reveal in Finder' })).toHaveProperty('disabled', true)
     fireEvent.click(screen.getByRole('button', { name: 'Remove from Library' }))
     await waitFor(() => expect(api.removeMount).toHaveBeenCalledWith(7))
+  })
+})
+
+describe('添加文件夹', () => {
+  test('web 版置灰并说明只能在桌面应用里操作，点了不弹选择框', async () => {
+    ipc.desktop = false
+    renderSection()
+    const add = await screen.findByRole('button', { name: 'Add folder' })
+    expect(add.getAttribute('aria-disabled')).toBe('true')
+    expect(add.getAttribute('aria-description')).toBe('Only available in the desktop app')
+    fireEvent.click(add)
+    expect(pickFolder).not.toHaveBeenCalled()
+  })
+
+  test('桌面版照常可点', async () => {
+    renderSection()
+    const add = await screen.findByRole('button', { name: 'Add folder' })
+    expect(add.getAttribute('aria-disabled')).toBeNull()
   })
 })
 

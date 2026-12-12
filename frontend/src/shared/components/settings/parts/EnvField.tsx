@@ -278,14 +278,12 @@ export function EnvField({
   if (storeState.status === 'idle' || storeState.status === 'loading') {
     return (
       <Row label={label} helper={helper} className={className}>
-        <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+        <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
       </Row>
     )
   }
 
-  // error → render the field disabled with empty value (storeValue=''/isSecret=
-  // false default above) + a tiny error hint. NEVER an infinite spinner: a failed
-  // env.get used to leave the whole tab spinning (Bug 6 — remote web env.get).
+  // 读取失败时字段只禁用（不能无限转圈）；原因和「重新加载」由 SettingsShell 在页首统一说明。
   const loadFailed = storeState.status === 'error'
 
   // Remote web is read-only; a failed load disables writes too.
@@ -295,21 +293,9 @@ export function EnvField({
   // disabled in web; the helper is preserved verbatim.
   const effectiveDisabled = disabled || isWeb || loadFailed
 
-  // helper line: on load failure APPEND a one-line error hint below the field's
-  // own helper (never replace it — keep the field documentation). Otherwise the
-  // original helper passes through untouched.
-  const helperWithNotice: React.ReactNode = loadFailed ? (
-    <>
-      {helper}
-      <span className="block text-ink-fg-3">{t('settings.env.loadError')}</span>
-    </>
-  ) : (
-    helper
-  )
-
   const rowProps = {
     label,
-    helper: helperWithNotice,
+    helper,
     className,
     status: <SavedIndicator status={status} />
   }
@@ -368,6 +354,17 @@ export function EnvField({
 
   switch (control) {
     case 'toggle': {
+      // 没读到值时不知道开没开，按 defaultOn 画出来就是在猜。
+      if (loadFailed) {
+        return (
+          <Row {...rowProps}>
+            <span
+              aria-hidden="true"
+              className="block h-[18px] w-[32px] rounded-full border border-dashed border-ink-border bg-ink-3/40"
+            />
+          </Row>
+        )
+      }
       // Unset ('') renders the backend default (defaultOn); explicit values are
       // literal. Mirrors WebCapabilityRow's envBool rendering for default-ON keys.
       const isOn = storeValue === '' ? defaultOn : storeValue === 'true' || storeValue === '1'

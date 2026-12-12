@@ -247,8 +247,16 @@ class ChatKosDoctorCheckData(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     status: str
+    #: 步骤：credentials / reachable / token / call。界面按它显示步骤名。
+    id: Optional[str] = None
     check: str
     detail: str
+    #: 失败时的错误码（KOSError.code，非 KOSError 为 E_UNEXPECTED）。
+    code: Optional[str] = None
+    #: credentials 失败时缺的环境变量名。
+    missing: Optional[list[str]] = None
+    #: credentials 通过但对话用不上时的说明，目前只有 consumer_disabled。
+    notice: Optional[str] = None
 
 
 class ChatSaveToKosData(BaseModel):

@@ -147,9 +147,35 @@ describe('搜索设置', () => {
     ['通知', 'notifications-feishu-alerts'],
     ['API Key', 'ai-providers'],
     ['本机 API 服务', 'realtime-remote-cloudflare'],
-    ['local API service', 'realtime-remote-cloudflare']
+    ['local API service', 'realtime-remote-cloudflare'],
+    ['文件夹', 'accounts-folder-sync'],
+    ['历史邮件', 'accounts-history-sync'],
+    ['菜单栏', 'notifications-desktop'],
+    ['Dock', 'notifications-desktop'],
+    ['会议提醒', 'notifications-meeting'],
+    ['邮件通知', 'notifications-mail'],
+    ['数据位置', 'realtime-data-location'],
+    ['OCR', 'integrations-attachment-ocr'],
+    ['命令行', 'integrations-cli-key'],
+    ['运行统计', 'integrations-stats']
   ])('搜「%s」回车就到对应设置', (query, id) => {
     expect(searchSettingsItems(query, false, i18n.t)[0]?.id).toBe(id)
+  })
+
+  test('细分的设置项都有落点', () => {
+    for (const id of [
+      'accounts-folder-sync',
+      'accounts-history-sync',
+      'notifications-desktop',
+      'notifications-mail',
+      'notifications-meeting',
+      'realtime-data-location',
+      'integrations-attachment-ocr',
+      'integrations-cli-key',
+      'integrations-stats'
+    ]) {
+      expect(searchSettingsItems('', true).find((e) => e.id === id)?.anchorId).toBeTruthy()
+    }
   })
 
   test('搜「签名」只出签名，不再出邮件账户和 Notion', () => {

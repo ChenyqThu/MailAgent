@@ -25,7 +25,7 @@ export type EnvStoreState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ready'; snapshot: EnvSnapshot }
-  | { status: 'error'; error: string }
+  | { status: 'error'; error: string; cause: unknown }
 
 interface EnvStore {
   state: EnvStoreState
@@ -65,7 +65,7 @@ export const useEnvStore = create<EnvStore>((set, get) => ({
         set({ state: { status: 'ready', snapshot: snap } })
       } catch (err) {
         const message = errorMessage(err)
-        set({ state: { status: 'error', error: message } })
+        set({ state: { status: 'error', error: message, cause: err } })
       } finally {
         _pending = null
       }

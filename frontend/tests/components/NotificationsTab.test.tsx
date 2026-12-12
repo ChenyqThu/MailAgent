@@ -89,10 +89,20 @@ vi.mock('@shared/hooks/useMailApi', () => {
   return { useMailApi: () => api }
 })
 
+const matters = vi.hoisted(() => ({
+  enabled: false,
+  mutate: vi.fn(),
+  isPending: false,
+  variables: undefined as string | undefined
+}))
 vi.mock('@shared/components/matters/hooks', () => ({
-  useMatterFlags: () => ({ mattersEnabled: false }),
+  useMatterFlags: () => ({ mattersEnabled: matters.enabled }),
   useNotifyLevel: () => ({ data: { level: 'high' }, isLoading: false }),
-  useSetNotifyLevel: () => ({ mutate: vi.fn(), isPending: false })
+  useSetNotifyLevel: () => ({
+    mutate: matters.mutate,
+    isPending: matters.isPending,
+    variables: matters.variables
+  })
 }))
 
 vi.mock('@shared/components/settings/parts/EnvField', () => ({
@@ -153,7 +163,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
   test('triggers macOS permission request & opens System Settings', async () => {
     renderTab()
-    const permBtn = await screen.findByRole('button', { name: '申请权限并测试横幅' })
+    const permBtn = await screen.findByRole('button', { name: '申请权限并发送测试通知' })
     fireEvent.click(permBtn)
     await waitFor(() => expect(hoisted.reqPermMock).toHaveBeenCalledOnce())
 
@@ -169,7 +179,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
       detail: 'UNErrorDomain error 1'
     } as never)
     renderTab()
-    fireEvent.click(await screen.findByRole('button', { name: '申请权限并测试横幅' }))
+    fireEvent.click(await screen.findByRole('button', { name: '申请权限并发送测试通知' }))
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     const [toast] = useToastStore.getState().items
     expect(toast.title).toBe('测试通知发送失败')
@@ -184,6 +194,20 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
     await waitFor(() => expect(hoisted.reqPermMock).toHaveBeenCalledOnce())
     expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ mailDelivery: 'system_only' })
+  })
+
+  test('同一页里只用「系统通知」「应用内通知」两种叫法，选项不用表情', async () => {
+    renderTab()
+    const delivery = [...(await screen.findByLabelText('邮件通知')).querySelectorAll('option')]
+    expect(delivery.map((o) => o.textContent)).toEqual([
+      '系统通知 + 应用内',
+      '仅系统通知',
+      '仅应用内',
+      '关闭'
+    ])
+    const scope = screen.getByLabelText('弹系统通知的邮件') as HTMLSelectElement
+    expect([...scope.options].map((o) => o.textContent)).toEqual(['紧急和重要（推荐）', '仅紧急'])
+    expect(document.body.textContent).not.toMatch(/横幅|铃铛|Menu Bar|🔴/)
   })
 
   test('enabling meeting prep preset reveals mode selector and updates preferences', async () => {
@@ -227,7 +251,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     renderTab()
     expect(await screen.findByText('无法读取通知设置，暂时不能修改')).toBeTruthy()
     expect(screen.queryByLabelText('邮件通知')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重新读取设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await waitFor(() => expect(mail().value).toBe('both'))
   })
 
@@ -311,7 +335,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     hoisted.settingsGetMock.mockRejectedValueOnce(new Error('boom'))
     renderTab()
     expect(await screen.findByText('无法读取菜单栏与 Dock 设置')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '重新读取设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await waitFor(() => expect(screen.queryByText('无法读取菜单栏与 Dock 设置')).toBeNull())
   })
 
@@ -324,5 +348,46 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     await settle()
     expect(mail().value).toBe('off')
     expect(desktopWrites()).toEqual([])
+  })
+})
+
+describe('NotificationsTab — 事项通知级别', () => {
+  beforeEach(() => {
+    matters.enabled = true
+    hoisted.prefsGetMock.mockImplementation(async () => currentPrefs)
+  })
+  afterEach(() => {
+    cleanup()
+    matters.enabled = false
+    matters.isPending = false
+    matters.variables = undefined
+    matters.mutate.mockReset()
+    __resetToastStore()
+  })
+
+  test('保存中仍可再选，显示正在保存的值；成功在旁边显示「已保存」，不弹提示', async () => {
+    matters.isPending = true
+    matters.variables = 'all'
+    const view = renderTab()
+    const select = (await screen.findByLabelText('通知级别')) as HTMLSelectElement
+    expect(select.disabled).toBe(false)
+    expect(select.value).toBe('all')
+
+    matters.isPending = false
+    matters.variables = undefined
+    view.rerender(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(NotificationsTab)
+      )
+    )
+    const fresh = (await screen.findByLabelText('通知级别')) as HTMLSelectElement
+    fireEvent.change(fresh, { target: { value: 'off' } })
+    expect(matters.mutate).toHaveBeenCalledWith('off', expect.anything())
+    const callbacks = matters.mutate.mock.calls[0][1] as { onSuccess: () => void }
+    act(() => callbacks.onSuccess())
+    expect(await screen.findByText('已保存')).toBeTruthy()
+    expect(useToastStore.getState().items).toEqual([])
   })
 })

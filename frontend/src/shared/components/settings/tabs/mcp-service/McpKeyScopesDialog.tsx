@@ -193,12 +193,15 @@ export function KeyScopesDialog({
           <div className="flex items-center justify-between gap-2 text-aux">
             <span className="text-fail">{describeError(optionsQuery.error, t).message}</span>
             <Button size="sm" variant="outline" onClick={() => void optionsQuery.refetch()}>
-              {t('settings.mcp.retry')}
+              {t('common.reload')}
             </Button>
           </div>
         ) : !options ? (
           <div className="flex justify-center py-4">
-            <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+            <Loader2
+              className="size-4 animate-spin text-ink-fg-3"
+              aria-label={t('common.loading')}
+            />
           </div>
         ) : (
           <>

@@ -7,7 +7,11 @@ import { useTranslation } from 'react-i18next'
 import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
+import { SavedIndicator } from '../parts/SavedIndicator'
+import { useSaveStatus } from '../parts/saveStatus'
 import { settingsTabLabelKey } from '../settingsTabMeta'
+import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { isWebBuild } from '@shared/components/connectors/consoleShared'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
@@ -115,6 +119,7 @@ export function NotificationsTab(): React.ReactElement {
   const { mattersEnabled } = useMatterFlags()
   const notifyLevel = useNotifyLevel(mattersEnabled)
   const setNotifyLevel = useSetNotifyLevel()
+  const [notifyLevelStatus, setNotifyLevelStatus] = useSaveStatus()
 
   const [settings, setSettings] = React.useState<PersistentSettings | null>(null)
   const [sysStatus, setSysStatus] = React.useState<NotificationSystemStatus | null>(null)
@@ -258,6 +263,8 @@ export function NotificationsTab(): React.ReactElement {
 
       {/* 1. macOS 系统通知权限与常驻 */}
       <Section
+        id={SETTINGS_ANCHORS.notificationsDesktop}
+        className={AI_TAB_ANCHOR_SCROLL_MT}
         title={t('settings.notifications.desktop.title')}
         helper={t('settings.notifications.desktop.helper')}
       >
@@ -318,7 +325,7 @@ export function NotificationsTab(): React.ReactElement {
               {t('settings.notifications.desktop.loadFailed')}
             </span>
             <Button type="button" variant="ghost" size="sm" onClick={loadSettings}>
-              {t('settings.notifications.retry')}
+              {t('common.reload')}
             </Button>
           </div>
         )}
@@ -376,7 +383,7 @@ export function NotificationsTab(): React.ReactElement {
           <QueryErrorState
             title={t('settings.notifications.loadFailed')}
             error={prefsQuery.error}
-            retryLabel={t('settings.notifications.retry')}
+            retryLabel={t('common.reload')}
             onRetry={(): void => void prefsQuery.refetch()}
           />
         ) : (
@@ -423,36 +430,49 @@ export function NotificationsTab(): React.ReactElement {
             <QueryErrorState
               title={t('settings.notifications.loadFailed')}
               error={notifyLevel.error}
-              retryLabel={t('settings.notifications.retry')}
+              retryLabel={t('common.reload')}
               onRetry={(): void => void notifyLevel.refetch()}
             />
           ) : (
-            <label className="grid gap-2">
-              <span className="text-body font-medium text-ink-fg">
-                {t('settings.notifications.matters.level')}
+            <div className="flex items-end gap-3">
+              <label className="grid gap-2">
+                <span className="text-body font-medium text-ink-fg">
+                  {t('settings.notifications.matters.level')}
+                </span>
+                <select
+                  value={
+                    (setNotifyLevel.isPending ? setNotifyLevel.variables : undefined) ??
+                    notifyLevel.data?.level ??
+                    ''
+                  }
+                  disabled={notifyLevel.data === undefined}
+                  onChange={(event): void => {
+                    setNotifyLevelStatus('saving')
+                    // 连续改选时只有最后一次的回调会触发，状态跟着最后选的值走。
+                    setNotifyLevel.mutate(event.target.value as MatterNotifyLevel, {
+                      onSuccess: () => setNotifyLevelStatus('saved'),
+                      onError: (error) => {
+                        setNotifyLevelStatus('failed')
+                        toastFailure({
+                          title: t('settings.notifications.matters.failed'),
+                          error,
+                          t
+                        })
+                      }
+                    })
+                  }}
+                  className="max-w-sm rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body"
+                >
+                  {notifyLevel.data === undefined && <option value="" />}
+                  <option value="high">{t('settings.notifications.matters.high')}</option>
+                  <option value="all">{t('settings.notifications.matters.all')}</option>
+                  <option value="off">{t('settings.notifications.matters.off')}</option>
+                </select>
+              </label>
+              <span className="pb-2">
+                <SavedIndicator status={notifyLevelStatus} />
               </span>
-              <select
-                value={notifyLevel.data?.level ?? ''}
-                disabled={notifyLevel.data === undefined || setNotifyLevel.isPending}
-                onChange={(event): void =>
-                  setNotifyLevel.mutate(event.target.value as MatterNotifyLevel, {
-                    onSuccess: () => toastSuccess(t('settings.notifications.matters.saved')),
-                    onError: (error) =>
-                      toastFailure({
-                        title: t('settings.notifications.matters.failed'),
-                        error,
-                        t
-                      })
-                  })
-                }
-                className="max-w-sm rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body"
-              >
-                {notifyLevel.data === undefined && <option value="" />}
-                <option value="high">{t('settings.notifications.matters.high')}</option>
-                <option value="all">{t('settings.notifications.matters.all')}</option>
-                <option value="off">{t('settings.notifications.matters.off')}</option>
-              </select>
-            </label>
+            </div>
           )}
         </Section>
       ) : null}
@@ -546,7 +566,10 @@ function ScenarioChannels({
       </div>
 
       {/* 邮件通知 */}
-      <div className="space-y-3 border-t border-ink-border-soft pt-4">
+      <div
+        id={SETTINGS_ANCHORS.mailNotify}
+        className={`space-y-3 border-t border-ink-border-soft pt-4 ${AI_TAB_ANCHOR_SCROLL_MT}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-body font-medium text-ink-fg">
@@ -614,7 +637,10 @@ function ScenarioChannels({
       </div>
 
       {/* 会议提醒与会前准备预设 */}
-      <div className="space-y-3 border-t border-ink-border-soft pt-4">
+      <div
+        id={SETTINGS_ANCHORS.meetingNotify}
+        className={`space-y-3 border-t border-ink-border-soft pt-4 ${AI_TAB_ANCHOR_SCROLL_MT}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-body font-medium text-ink-fg">

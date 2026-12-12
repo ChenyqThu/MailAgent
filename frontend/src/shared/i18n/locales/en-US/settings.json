@@ -1147,8 +1147,8 @@
         "eyebrow": "GENERAL"
       },
       "stepper": {
-        "decrease": "Decrease",
-        "increase": "Increase"
+        "decreaseNamed": "Decrease {label}",
+        "increaseNamed": "Increase {label}"
       },
       "accent": {
         "meta": "9 presets",
@@ -1296,7 +1296,7 @@
       }
     },
     "env": {
-      "loadError": "Failed to load settings",
+      "loadFailedTitle": "Couldn't read settings, so they can't be changed right now",
       "remoteReadonly": "Remote is read-only; edit settings on the host machine"
     },
     "tabs": {
@@ -1339,7 +1339,6 @@
         "intro": "Manage experimental capabilities that are still under validation."
       },
       "warning": "Experimental features may be unstable. Once promoted, they move into their regular settings area.",
-      "saved": "Experimental setting saved",
       "section": "Experimental features",
       "waitingForReopen": "Takes effect after you reopen the app",
       "advanced": {
@@ -1440,7 +1439,7 @@
             "failTitle": "Removal failed"
           }
         },
-        "disabledNotice": "Notion is not configured: mirror sync, project weekly reports, and calendar sync are disabled. Emails sync locally only (list, search, and AI classification still work). Fill in the token and email database ID, then restart to enable. Configuring later only syncs new emails; historical emails are not backfilled (use mailagent email resync to push them individually).",
+        "disabledNotice": "Notion is not configured: mirror sync, project weekly reports, and calendar sync are disabled. Emails sync locally only (list, search, and AI classification still work). Fill in the token and email database ID, then restart to enable. Configuring later only syncs new emails; earlier emails aren't filled in automatically. If you need one, open it and use \"Resync Notion\".",
         "token": {
           "label": "Notion token",
           "helper": "Integration token, starts with ntn_ or secret_",
@@ -1609,7 +1608,7 @@
             "updated": "Changed to {desired} messages. Restart DavMail to apply it. Config file: {path}",
             "updatedManaged": "Changed to {desired} messages. Restart Built-in DavMail above to apply it. Config file: {path}",
             "unchanged": "The DavMail config file already has {value} ({path}); nothing to change.",
-            "fileMissing": "DavMail config file not found, so this setting has no effect right now: {path}. Point DAVMAIL_ROOT in .env at your DavMail directory, or add davmail.folderSizeLimit={desired} to davmail.properties by hand.",
+            "fileMissing": "Couldn't find DavMail's config file, so this setting has no effect for now and syncing a large mailbox may time out. MailAgent looked here: {path}. If DavMail is installed elsewhere, MailAgent can't change it; you can switch to the built-in DavMail above.",
             "error": "Failed to write the DavMail config file, so this setting may have no effect: {path} (see the background service log for the reason).",
             "disabled": "Set to 0: MailAgent leaves this key alone and DavMail uses its own config value (currently {value}).",
             "disabledUnset": "Set to 0: MailAgent leaves this key alone, and the DavMail config file doesn't set it either. With a lot of mail, sync may time out and new mail may stop arriving."
@@ -1650,7 +1649,6 @@
         "saveFail": "Couldn't save your signature",
         "cleared": "Signature cleared",
         "loadFailed": "Couldn't load your signature. Editing is paused so it isn't overwritten.",
-        "retry": "Reload signature",
         "readonly": "View only. Edit it in the desktop app.",
         "saveHint": "Click elsewhere or press {keys} to save, Esc to revert"
       },
@@ -1757,7 +1755,7 @@
           "span": "The range can be at most {days} days"
         },
         "unsupported": {
-          "backend_applescript": "Not available when mail comes from Mail.app. Use \"mailagent init\" to import past mail.",
+          "backend_applescript": "Not available when mail comes from Mail.app. Only new mail from now on will come in.",
           "generic": "The way your mailbox is connected doesn't support syncing past mail."
         }
       }
@@ -1968,26 +1966,26 @@
     },
     "notifications": {
       "desktop": {
-        "title": "macOS permission & menu bar",
-        "helper": "Grant notification permission on first use; choose Alerts style in System Settings to show action buttons directly on banners.",
-        "statusLabel": "System notification availability",
-        "supported": "Desktop notifications supported",
-        "unsupported": "Desktop banners unavailable in this runtime",
-        "authUnknown": "Permission not yet verified — click the button to trigger the macOS prompt",
-        "authPrompted": "Permission prompt triggered (open System Settings if banners are muted)",
-        "authDelivered": "macOS system banner delivery verified",
-        "alertStyleHint": "Tip: set MailAgent alert style to Alerts in System Settings → Notifications to show action buttons inline.",
+        "title": "System notifications & menu bar",
+        "helper": "The first time, macOS asks you to allow MailAgent to send notifications. To show buttons right on a notification, choose the Alerts style in System Settings.",
+        "statusLabel": "System notification permission",
+        "supported": "System notifications available",
+        "unsupported": "System notifications aren't available here",
+        "authUnknown": "Not confirmed yet whether system notifications can be sent — click the button to bring up the macOS prompt",
+        "authPrompted": "Asked macOS for permission. If no notification shows up, click Open System Settings to check the switch and style",
+        "authDelivered": "System notifications confirmed working",
+        "alertStyleHint": "Tip: in System Settings → Notifications → MailAgent, set the style to Alerts to show action buttons on notifications.",
         "testBtn": "Send test notification",
-        "requestPermBtn": "Request permission & test banner",
+        "requestPermBtn": "Request permission & send test notification",
         "openSystemSettingsBtn": "Open System Settings",
         "testOk": "Test notification dispatched",
         "testPrompted": "Requested macOS notification permission — allow alerts in the system prompt",
         "testFailed": "Failed to send test notification",
         "openSettingsFailed": "Unable to open macOS Notification Settings",
-        "trayLabel": "Show menu bar tray & popover",
+        "trayLabel": "Show icon in the menu bar",
         "trayHelper": "Pin quick access to replies, notifications, next meeting, and AI quick-capture in the menu bar.",
-        "dockBadgeLabel": "Sync Dock unread badge",
-        "dockBadgeHelper": "Show the unread notification count on the Dock icon.",
+        "dockBadgeLabel": "Show unread count on the Dock icon",
+        "dockBadgeHelper": "Shows the unread total of in-app notifications on the Dock icon.",
         "matrixTitle": "Category notification rules",
         "matrixHelper": "Bell-only mode still alerts via system banner for critical severity items.",
         "modes": {
@@ -2007,23 +2005,23 @@
       "channels": {
         "title": "Scenario channels & deduplication",
         "helper": "Choose per-scenario delivery channels instead of notifying across every surface at once.",
-        "suppressFocusedLabel": "Suppress system banners while MailAgent is focused",
-        "suppressFocusedHelper": "Skip non-outage macOS desktop banners when you are actively using the main window.",
-        "skipFeishuLabel": "Skip desktop banner when Feishu already pushed the email",
-        "skipFeishuHelper": "Avoid ringing both Feishu and macOS desktop banners for the same urgent email.",
+        "suppressFocusedLabel": "No system notifications while you're using MailAgent",
+        "suppressFocusedHelper": "While the MailAgent window is in front, only outage alerts still show a system notification.",
+        "skipFeishuLabel": "No system notification when Feishu already sent the email",
+        "skipFeishuHelper": "Each email alerts you once, in Feishu, instead of in two places.",
         "deliveryOptions": {
-          "both": "macOS banner + In-app bell",
-          "system_only": "macOS banner only (no bell unread count)",
-          "center_only": "In-app bell & Menu Bar only",
+          "both": "System + in-app notifications",
+          "system_only": "System notifications only",
+          "center_only": "In-app notifications only",
           "off": "Off"
         },
         "mailTitle": "Email alerts",
         "mailHelper": "Triggered when local AI flags incoming emails as urgent or important action items.",
-        "mailScopeLabel": "Banner trigger threshold",
-        "mailScopeUrgentAndImportant": "🔴 Urgent + 🟡 Important action items (Recommended)",
-        "mailScopeUrgentOnly": "🔴 Urgent action items only",
+        "mailScopeLabel": "Emails that show a system notification",
+        "mailScopeUrgentAndImportant": "Urgent and important (recommended)",
+        "mailScopeUrgentOnly": "Urgent only",
         "mailActionsLabel": "Include email action buttons",
-        "mailActionsHelper": "Attach 'AI Draft / Follow-up' and 'Remind in 1h' actions to email alerts.",
+        "mailActionsHelper": "Notifications get 'AI draft' and 'Follow up', plus one-click 'Remind in 1 hour'.",
         "meetingTitle": "Meeting reminders & Meeting Prep preset",
         "meetingHelper": "Alert before scheduled meetings with join links, calendar detail deep-link, and AI sidebar.",
         "meetingLeadLabel": "Reminder lead time",
@@ -2043,7 +2041,6 @@
         "saveFailed": "Notification settings weren't saved. The previous values are back."
       },
       "loadFailed": "Couldn't load notification settings, so they can't be changed right now",
-      "retry": "Reload settings",
       "feishu": {
         "title": "Feishu app bot",
         "helper": "Sends important mail to Feishu, where you can edit the suggested reply and create a draft",
@@ -2087,17 +2084,16 @@
       },
       "matters": {
         "title": "Matter notifications",
-        "helper": "Choose which matter signals can trigger native notifications.",
+        "helper": "Choose which matter signals show a system notification.",
         "level": "Notification level",
         "high": "High value (default)",
         "all": "All",
         "off": "Off",
-        "saved": "Matter notification setting saved",
         "failed": "Could not save matter notification setting"
       },
       "page": {
         "eyebrow": "NOTIFICATIONS",
-        "intro": "Decide what alerts you and where: system banners, the notification center, or Feishu."
+        "intro": "Decide what alerts you and where: system notifications, in-app notifications, or Feishu."
       }
     },
     "integrations": {
@@ -2204,7 +2200,20 @@
           "helper": "Checks in turn: credentials are filled in, the service can be reached, sign-in works, and a query succeeds.",
           "button": "Check",
           "running": "Checking",
-          "fail": "KOS connection check failed"
+          "fail": "KOS connection check failed",
+          "steps": {
+            "credentials": "Credentials filled in",
+            "reachable": "Service reachable",
+            "token": "Sign-in works",
+            "call": "Query succeeds"
+          },
+          "reasons": {
+            "missing": "Not filled in yet: {fields}",
+            "separator": ", ",
+            "unreachable": "Can't reach the knowledge brain service. Check the service address and make sure the service and tunnel are running.",
+            "signInRejected": "Sign-in was rejected. Check that the Client ID and Client Secret are correct.",
+            "consumerDisabled": "Credentials are filled in, but \"Enable KOS tools\" is off, so chats can't use the knowledge brain."
+          }
         }
       }
     },
@@ -2356,7 +2365,8 @@
         "emailHint": "The email allowed through Cloudflare Access",
         "emailFallback": "(using your user email)",
         "open": "Open in browser",
-        "copy": "Copy"
+        "copy": "Copy",
+        "copyFailed": "Couldn't copy the address"
       },
       "runbook": {
         "label": "Public access (tunnel)",
@@ -2573,6 +2583,7 @@
         "desc": "Here is the key for “{label}”.",
         "warning": "You will not be able to see this key again after closing. Copy it now.",
         "copyFirst": "This key is shown only once. Copy it first. If you don't need it, click Done to close.",
+        "copyFailed": "Couldn't write to the clipboard. Select the key above and copy it manually.",
         "notionNeedsPublicUrl": "Notion needs a public address. Set one up first — see \"How to get a public address\" on the page. Copy the key before closing this window.",
         "publicUrlUnverified": "The last check of the public address did not pass. Notion may not be able to connect.",
         "copyKey": "Copy key",
@@ -2610,7 +2621,6 @@
       },
       "copy": "Copy",
       "cancel": "Cancel",
-      "retry": "Retry",
       "loading": "Loading…",
       "loadFailed": "Failed to load"
     },
@@ -2830,7 +2840,6 @@
             "folders": "Front sheet slides out, the back one recedes"
           }
         },
-        "saveOk": "Updated the folders to sync",
         "saveFail": "Couldn't update the folders to sync",
         "errorTitle": "Failed to fetch folders",
         "emptyTitle": "No custom folders to sync",
@@ -2865,9 +2874,8 @@
           "cleanupHintNoCount": "Deletes only locally synced message copies — Exchange folder and emails are untouched",
           "cleanupKeep": "Keep",
           "cleanupDo": "Clean up",
-          "cleanupOk": "Cleaned up local copies of \"{name}\" ({count} messages)",
-          "cleanupFail": "Failed to clean up local copies",
-          "cleanupBusy": "Cleaning…"
+          "cleanupOk": "Cleaned up local copies of “{name}”",
+          "cleanupFail": "Couldn't clean up local copies; the prompt is back"
         }
       }
     },
@@ -2880,7 +2888,7 @@
       "tags": {
         "label": "Tag management",
         "helper": "{total} tags, {count} currently in use; rename, recolor or delete them.",
-        "loadFailed": "Could not load tags — open the manager to retry.",
+        "loadFailed": "Couldn't load tags.",
         "open": "Manage tags"
       },
       "agent": {

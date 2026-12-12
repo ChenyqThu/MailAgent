@@ -463,3 +463,56 @@ describe('EnvSecretField（钥匙串和 .env 双写）', () => {
     expect((await readStatus()).llmApiKey).toBe(true)
   })
 })
+
+describe('.env 没读出来', () => {
+  beforeEach(() => {
+    useEnvStore.setState({
+      state: { status: 'error', error: 'EACCES', cause: new Error('EACCES') }
+    })
+  })
+
+  test('字段只禁用，不逐行追加失败文案', () => {
+    render(<EnvField envKey="LOG_LEVEL" control="text" label="日志级别" helper="说明" />)
+    expect((screen.getByLabelText('日志级别') as HTMLInputElement).disabled).toBe(true)
+    expect(screen.queryByText('配置加载失败')).toBeNull()
+    expect(screen.getByText('说明')).toBeTruthy()
+  })
+
+  test('默认开启的开关不假装是开着的', () => {
+    render(<EnvField envKey="MAILAGENT_MEM0_CAPTURE" control="toggle" label="记忆" defaultOn />)
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+})
+
+describe('读屏与键盘', () => {
+  test('读取中的转圈按当前语言读出', () => {
+    useEnvStore.setState({ state: { status: 'loading' } })
+    render(<EnvField envKey="LOG_LEVEL" control="text" label="日志级别" />)
+    expect(screen.getByLabelText('加载中…')).toBeTruthy()
+    expect(screen.queryByLabelText('loading')).toBeNull()
+  })
+
+  test('密钥的显示/隐藏按钮能用 Tab 键到达', () => {
+    setEnv({ LLM_API_KEY: 'sk-test' }, ['LLM_API_KEY'])
+    render(<EnvField envKey="LLM_API_KEY" control="password" label="API Key" />)
+    fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'abc' } })
+    const reveal = screen.getByRole('button', { name: '显示' })
+    expect(reveal.getAttribute('tabindex')).not.toBe('-1')
+  })
+})
+
+describe('密钥输入框的焦点', () => {
+  test('Tab 到「显示」按钮不保存，焦点离开整组才保存', async () => {
+    setEnv({}, ['LLM_API_KEY'])
+    render(<EnvField envKey="LLM_API_KEY" control="password" label="API Key" />)
+    const input = screen.getByLabelText('API Key')
+    fireEvent.change(input, { target: { value: 'sk-new' } })
+    const reveal = screen.getByRole('button', { name: '显示' })
+    fireEvent.blur(input, { relatedTarget: reveal })
+    await advance(0)
+    expect(envSet).not.toHaveBeenCalled()
+    fireEvent.blur(reveal, { relatedTarget: document.body })
+    await advance(0)
+    expect(envSet).toHaveBeenCalledWith({ LLM_API_KEY: 'sk-new' })
+  })
+})

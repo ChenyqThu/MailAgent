@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import type { FolderPrefPatch, FolderPrefsResult, FolderTreeNode } from '@shared/api/types'
-import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import {
   folderPrefValue,
   useFolderPrefMap,
@@ -31,9 +30,8 @@ interface UseFolderManageOpts {
 
 export interface FolderManageController {
   manage: ManageHandlers
-  deleteDlgRender: boolean
+  deleteOpen: boolean
   renderDeleteTarget: FolderTreeNode | null
-  deleteDlgRef: React.RefObject<HTMLDivElement | null>
   deleting: boolean
   closeDelete: () => void
   confirmDelete: () => Promise<void>
@@ -66,8 +64,6 @@ export function useFolderManage({
   // 退场动画期间 deleteTarget 会置 null，用 lastDeleteTarget 保留最后非 null 值供渲染
   const [lastDeleteTarget, setLastDeleteTarget] = React.useState<FolderTreeNode | null>(null)
   const renderDeleteTarget = deleteTarget ?? lastDeleteTarget
-  const { shouldRender: deleteDlgRender, scopeRef: deleteDlgRef } =
-    useExitAnimation<HTMLDivElement>(deleteTarget !== null, { card: '[data-anim-card]' })
 
   const openMenu = React.useCallback((imapName: string | null): void => {
     setMenuFor(imapName)
@@ -258,9 +254,8 @@ export function useFolderManage({
 
   return {
     manage,
-    deleteDlgRender,
+    deleteOpen: deleteTarget !== null,
     renderDeleteTarget,
-    deleteDlgRef,
     deleting,
     closeDelete,
     confirmDelete,

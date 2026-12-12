@@ -133,7 +133,7 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
       path,
       desired,
       defaultValue:
-        '未找到 DavMail 配置文件，此设置当前不生效：{path}。请在 .env 配 DAVMAIL_ROOT 指向 DavMail 部署目录，或手动在 davmail.properties 里加一行 davmail.folderSizeLimit={desired}。'
+        '没找到 DavMail 的配置文件，这一项暂时不生效，邮件很多时同步可能超时。MailAgent 找的位置：{path}。DavMail 装在别处时 MailAgent 改不到它，可以改用上方的「内置 DavMail」。'
     })
   } else if (status === 'error') {
     text = t('settings.accounts.davmail.folderSizeLimit.status.error', {
@@ -538,7 +538,10 @@ function MailSyncSection(): React.ReactElement | null {
         />
       ) : (
         <>
-          <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+          <div
+            id={SETTINGS_ANCHORS.folderSync}
+            className={`px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)] ${AI_TAB_ANCHOR_SCROLL_MT}`}
+          >
             <div className="text-aux font-medium text-ink-fg">
               {t('settings.folder.section.title', { defaultValue: '自定义文件夹同步' })}
             </div>
@@ -901,7 +904,7 @@ function SignatureSection(): React.ReactElement {
         <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2">
           <span className="text-aux text-fail">{t('settings.accounts.signature.loadFailed')}</span>
           <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
-            {t('settings.accounts.signature.retry')}
+            {t('common.reload')}
           </Button>
         </div>
       ) : (

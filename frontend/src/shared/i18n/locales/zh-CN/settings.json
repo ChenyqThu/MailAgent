@@ -1147,8 +1147,8 @@
         "eyebrow": "设置"
       },
       "stepper": {
-        "decrease": "减少",
-        "increase": "增加"
+        "decreaseNamed": "减少{label}",
+        "increaseNamed": "增加{label}"
       },
       "accent": {
         "meta": "9 种",
@@ -1296,7 +1296,7 @@
       }
     },
     "env": {
-      "loadError": "配置加载失败",
+      "loadFailedTitle": "设置没读出来，暂时不能修改",
       "remoteReadonly": "远程为只读，配置请在本机修改"
     },
     "tabs": {
@@ -1339,7 +1339,6 @@
         "intro": "集中管理仍在验证中的实验能力。"
       },
       "warning": "实验性功能可能不稳定；功能转正后会移入对应的正式设置。",
-      "saved": "实验设置已保存",
       "section": "实验功能",
       "waitingForReopen": "重新打开 App 后生效",
       "advanced": {
@@ -1440,7 +1439,7 @@
             "failTitle": "移除失败"
           }
         },
-        "disabledNotice": "Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。后补配置只同步新邮件，历史邮件不回填（可用 mailagent email resync 逐封补推）。",
+        "disabledNotice": "Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。后补配置只同步新邮件，历史邮件不会自动补上；需要的话，打开邮件用「重传 Notion」逐封补推。",
         "token": {
           "label": "Notion Token",
           "helper": "Integration token，以 ntn_ 或 secret_ 开头",
@@ -1609,7 +1608,7 @@
             "updated": "已改为 {desired} 封，重启 DavMail 后生效。配置文件：{path}",
             "updatedManaged": "已改为 {desired} 封，重启上方「内置 DavMail」后生效。配置文件：{path}",
             "unchanged": "DavMail 配置文件里已是 {value} 封（{path}），无需改动。",
-            "fileMissing": "未找到 DavMail 配置文件，此设置当前不生效：{path}。请在 .env 配 DAVMAIL_ROOT 指向 DavMail 部署目录，或手动在 davmail.properties 里加一行 davmail.folderSizeLimit={desired}。",
+            "fileMissing": "没找到 DavMail 的配置文件，这一项暂时不生效，邮件很多时同步可能超时。MailAgent 找的位置：{path}。DavMail 装在别处时 MailAgent 改不到它，可以改用上方的「内置 DavMail」。",
             "error": "写入 DavMail 配置文件失败，此设置当前可能不生效：{path}（失败原因见后台服务日志）。",
             "disabled": "已设为 0：MailAgent 不管理这一项，DavMail 用配置文件里自己的值（当前 {value}）。",
             "disabledUnset": "已设为 0：MailAgent 不管理这一项，DavMail 配置文件里也没有设置它。邮件很多时，同步可能超时，收不到新邮件。"
@@ -1650,7 +1649,6 @@
         "saveFail": "没能保存签名",
         "cleared": "已清除签名",
         "loadFailed": "无法读取签名，为避免覆盖已暂停编辑",
-        "retry": "重新读取签名",
         "readonly": "这里只能查看，请在桌面 App 中修改",
         "saveHint": "点到别处或按 {keys} 保存，按 Esc 还原"
       },
@@ -1757,7 +1755,7 @@
           "span": "范围最长 {days} 天"
         },
         "unsupported": {
-          "backend_applescript": "当前通过 Mail.app 收信，这里不能同步历史邮件。请用「mailagent init」导入。",
+          "backend_applescript": "当前通过 Mail.app 收信，这里不能同步历史邮件，只会收到之后的新邮件。",
           "generic": "当前的收信方式不支持同步历史邮件。"
         }
       }
@@ -1968,26 +1966,26 @@
     },
     "notifications": {
       "desktop": {
-        "title": "macOS 系统权限与常驻",
-        "helper": "首次使用系统横幅需在 macOS 授予通知权限；若需直接显示通知按钮，请在系统设置选「提示」样式。",
-        "statusLabel": "系统通知权限与支持",
+        "title": "系统通知与菜单栏",
+        "helper": "第一次使用系统通知时，需要在 macOS 里允许 MailAgent 发通知；想在通知上直接显示按钮，请在系统设置里把样式选为「提示」。",
+        "statusLabel": "系统通知权限",
         "supported": "系统通知可用",
-        "unsupported": "当前环境不支持桌面横幅",
-        "authUnknown": "尚未验证系统通知权限 — 点击右侧按钮可唤起 macOS 授权弹窗",
-        "authPrompted": "已发起系统权限请求（若未见横幅，请点击「打开系统设置」检查开关与样式）",
-        "authDelivered": "macOS 系统通知已验证送达",
-        "alertStyleHint": "建议在「系统设置 → 通知 → MailAgent」将提醒样式设为「提示」，即可直接在横幅右侧展开快捷操作按钮。",
+        "unsupported": "当前环境不支持系统通知",
+        "authUnknown": "还没确认能不能发系统通知，点右侧按钮会弹出 macOS 的授权窗口",
+        "authPrompted": "已经向 macOS 申请权限。没看到通知的话，点「打开系统设置」检查开关和样式",
+        "authDelivered": "系统通知已确认能送达",
+        "alertStyleHint": "建议在「系统设置 → 通知 → MailAgent」把样式设为「提示」，通知右侧就会直接显示操作按钮。",
         "testBtn": "发送测试通知",
-        "requestPermBtn": "申请权限并测试横幅",
+        "requestPermBtn": "申请权限并发送测试通知",
         "openSystemSettingsBtn": "打开系统设置",
         "testOk": "测试通知已发送",
         "testPrompted": "已向 macOS 请求系统通知权限，请在系统弹窗中点击「允许」",
         "testFailed": "测试通知发送失败",
         "openSettingsFailed": "无法打开系统通知设置",
-        "trayLabel": "启用菜单栏常驻图标（Menu Bar）",
+        "trayLabel": "在菜单栏显示图标",
         "trayHelper": "点击顶部菜单栏图标快速查看待回复邮件、未读提醒、日程与 AI 速记。",
-        "dockBadgeLabel": "同步 Dock 未读角标",
-        "dockBadgeHelper": "在程序坞应用图标右上角展示通知中心未读总数。",
+        "dockBadgeLabel": "在 Dock 图标上显示未读数",
+        "dockBadgeHelper": "在 Dock 的应用图标右上角显示应用内通知的未读总数。",
         "matrixTitle": "分类通知策略",
         "matrixHelper": "仅铃铛模式仍会在 critical 紧急级别时弹出系统横幅。",
         "modes": {
@@ -2007,23 +2005,23 @@
       "channels": {
         "title": "分场景通知渠道与防重复",
         "helper": "按场景按需选择提醒渠道（不必全渠道轰炸），仅开启真正需要即时打断你的入口。",
-        "suppressFocusedLabel": "应用在前台聚焦时不重复弹系统横幅",
-        "suppressFocusedHelper": "正在使用 MailAgent 主窗口时，跳过非故障类 macOS 桌面弹窗。",
-        "skipFeishuLabel": "飞书已推送同封邮件时跳过桌面横幅",
-        "skipFeishuHelper": "优先保持飞书与桌面通知单通道送达，减少同一封邮件双端连响。",
+        "suppressFocusedLabel": "正在使用 MailAgent 时不弹系统通知",
+        "suppressFocusedHelper": "MailAgent 窗口在前台时，除了故障告警，不再弹系统通知。",
+        "skipFeishuLabel": "飞书已推送同一封邮件时不弹系统通知",
+        "skipFeishuHelper": "同一封邮件只在飞书提醒一次，不在两处同时响。",
         "deliveryOptions": {
-          "both": "macOS 系统通知 + 应用内铃铛",
-          "system_only": "仅 macOS 系统通知（不增铃铛未读）",
-          "center_only": "仅应用内铃铛与 Menu Bar",
-          "off": "关闭此类提醒"
+          "both": "系统通知 + 应用内",
+          "system_only": "仅系统通知",
+          "center_only": "仅应用内",
+          "off": "关闭"
         },
         "mailTitle": "邮件通知",
         "mailHelper": "由本地 AI 分类识别为紧急或重要且需行动的新邮件触发。",
-        "mailScopeLabel": "系统横幅触发范围",
-        "mailScopeUrgentAndImportant": "🔴 紧急 + 🟡 重要需行动（推荐）",
-        "mailScopeUrgentOnly": "仅 🔴 紧急需行动邮件",
+        "mailScopeLabel": "弹系统通知的邮件",
+        "mailScopeUrgentAndImportant": "紧急和重要（推荐）",
+        "mailScopeUrgentOnly": "仅紧急",
         "mailActionsLabel": "在邮件通知附带快捷动作按钮",
-        "mailActionsHelper": "支持直接「AI 拟稿 / 跟进」或在铃铛/横幅一键「1小时后提醒」。",
+        "mailActionsHelper": "通知上可以直接「AI 拟稿」「跟进」，或一键「1 小时后提醒」。",
         "meetingTitle": "会议提醒与会前准备预设",
         "meetingHelper": "会议开始前自动弹出提醒，可一键入会或直达会议详情并唤起右侧 AI 侧边栏。",
         "meetingLeadLabel": "提前提醒时间",
@@ -2043,7 +2041,6 @@
         "saveFailed": "通知设置没有保存，已恢复原值"
       },
       "loadFailed": "无法读取通知设置，暂时不能修改",
-      "retry": "重新读取设置",
       "feishu": {
         "title": "飞书应用机器人",
         "helper": "把重要邮件推送到飞书，可以在消息里修改建议回复并创建草稿",
@@ -2087,17 +2084,16 @@
       },
       "matters": {
         "title": "事项通知",
-        "helper": "控制本机原生通知的事项信号范围。",
+        "helper": "控制哪些事项提醒会弹系统通知。",
         "level": "通知级别",
         "high": "高价值（默认）",
         "all": "全部",
         "off": "关闭",
-        "saved": "事项通知设置已保存",
         "failed": "事项通知设置保存失败"
       },
       "page": {
         "eyebrow": "设置",
-        "intro": "决定哪些事提醒你、在哪里提醒：系统横幅、通知中心或飞书。"
+        "intro": "决定哪些事提醒你、在哪里提醒：系统通知、应用内通知或飞书。"
       }
     },
     "integrations": {
@@ -2204,7 +2200,20 @@
           "helper": "依次检查：凭据是否填好、服务能否连上、能否登录、能否正常查询。",
           "button": "检查",
           "running": "检查中",
-          "fail": "KOS 连接检查失败"
+          "fail": "KOS 连接检查失败",
+          "steps": {
+            "credentials": "凭据是否填好",
+            "reachable": "服务能否连上",
+            "token": "能否登录",
+            "call": "能否正常查询"
+          },
+          "reasons": {
+            "missing": "还没填：{fields}",
+            "separator": "、",
+            "unreachable": "连不上知识大脑服务。检查服务地址，并确认服务和隧道正在运行。",
+            "signInRejected": "登录被拒绝。检查 Client ID 和 Client Secret 是否填对。",
+            "consumerDisabled": "凭据已填好，但「启用 KOS 工具」没有打开，对话里用不到知识大脑。"
+          }
         }
       }
     },
@@ -2356,7 +2365,8 @@
         "emailHint": "通过 Cloudflare Access 鉴权的允许邮箱",
         "emailFallback": "（默认使用用户邮箱）",
         "open": "在浏览器打开",
-        "copy": "复制"
+        "copy": "复制",
+        "copyFailed": "没能复制地址"
       },
       "runbook": {
         "label": "公网访问 (隧道)",
@@ -2573,6 +2583,7 @@
         "desc": "「{label}」的密钥如下。",
         "warning": "关闭后无法再次查看这个密钥，请现在复制保存。",
         "copyFirst": "密钥只显示这一次，请先复制。不需要的话，点「完成」关闭。",
+        "copyFailed": "没能写入剪贴板，请选中上面的密钥手动复制。",
         "notionNeedsPublicUrl": "Notion 需要公网地址，先配置公网地址。配置方法见页面上的「如何获得公网地址」；关闭这个窗口前请先复制密钥。",
         "publicUrlUnverified": "公网地址最近一次检测未通过，Notion 可能连不上。",
         "copyKey": "复制密钥",
@@ -2610,7 +2621,6 @@
       },
       "copy": "复制",
       "cancel": "取消",
-      "retry": "重试",
       "loading": "加载中…",
       "loadFailed": "加载失败"
     },
@@ -2830,7 +2840,6 @@
             "folders": "前层错开滑出，后层退让"
           }
         },
-        "saveOk": "已更新要同步的文件夹",
         "saveFail": "没能更新要同步的文件夹",
         "errorTitle": "拉取文件夹失败",
         "emptyTitle": "没有可同步的自定义文件夹",
@@ -2865,9 +2874,8 @@
           "cleanupHintNoCount": "仅删本地已同步副本，不删 Exchange 文件夹/邮件",
           "cleanupKeep": "保留",
           "cleanupDo": "清理",
-          "cleanupOk": "已清理「{name}」的本地副本（{count} 封）",
-          "cleanupFail": "清理本地副本失败",
-          "cleanupBusy": "清理中…"
+          "cleanupOk": "已清理「{name}」的本地副本",
+          "cleanupFail": "没能清理本地副本，提示已放回"
         }
       }
     },
@@ -2880,7 +2888,7 @@
       "tags": {
         "label": "标签管理",
         "helper": "共 {total} 个标签，{count} 个正在被事项使用；可改名、改色、删除。",
-        "loadFailed": "标签读取失败，打开后可重试。",
+        "loadFailed": "没能读取标签。",
         "open": "管理标签"
       },
       "agent": {

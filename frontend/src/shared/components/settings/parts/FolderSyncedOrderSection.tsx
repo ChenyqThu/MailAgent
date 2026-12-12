@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Loader2, Trash2 } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 
 import type { FolderPrefPatch, FolderTreeNode } from '@shared/api/types'
 import {
@@ -11,6 +11,7 @@ import {
   type ReorderMessages
 } from '@shared/components/ui/DragReorderList'
 import type { FolderIconKey } from '@shared/components/icons'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import type { FolderPrefValue } from '@shared/hooks/useFolderPrefs'
 
 import {
@@ -204,7 +205,6 @@ export function FolderSyncedOrderSection({
 interface FolderDeleteConfirmDialogProps {
   open: boolean
   target: FolderTreeNode | null
-  scopeRef: React.RefObject<HTMLDivElement | null>
   deleting: boolean
   onCancel: () => void
   onConfirm: () => Promise<void>
@@ -214,79 +214,40 @@ interface FolderDeleteConfirmDialogProps {
 export function FolderDeleteConfirmDialog({
   open,
   target,
-  scopeRef,
   deleting,
   onCancel,
   onConfirm
 }: FolderDeleteConfirmDialogProps): React.ReactElement | null {
   const { t } = useTranslation()
-  if (!open || !target) return null
-  const renderDeleteTarget = target
-  const deleteDlgRef = scopeRef
-  const setDeleteTarget = (v: FolderTreeNode | null): void => {
-    if (v === null) onCancel()
-  }
-  const confirmDelete = onConfirm
+  if (!target) return null
   return (
-    <div
-      ref={deleteDlgRef}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        data-anim-card
-        className="w-full max-w-md rounded-xl border border-ink-border bg-ink-1 shadow-md overflow-hidden"
-      >
-        <div className="px-5 pt-5 pb-4">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-fail/12 text-fail mb-3">
-            <Trash2 size={18} strokeWidth={1.75} />
-          </div>
-          <h3 className="text-aux font-semibold text-ink-fg">
-            {t('settings.folder.picker.manage.deleteTitle', {
-              name: renderDeleteTarget.display_name
-            })}
-          </h3>
-          <p className="text-meta text-ink-fg-1 mt-2 leading-relaxed">
-            {typeof renderDeleteTarget.message_count === 'number'
-              ? t('settings.folder.picker.manage.deleteBodyWithCount', {
-                  count: renderDeleteTarget.message_count
-                })
-              : t('settings.folder.picker.manage.deleteBody')}
-          </p>
-          <div className="mt-3 flex items-start gap-2 rounded-md bg-warn/10 px-3 py-2 text-[12px] text-ink-fg-1 leading-relaxed">
-            <AlertTriangle size={14} strokeWidth={2} className="shrink-0 mt-0.5 text-warn" />
-            <span>
-              {t('settings.folder.picker.manage.deleteWarn')}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center justify-end gap-2.5 px-5 py-3 border-t border-ink-border-soft bg-ink-2">
-          <button
-            type="button"
-            onClick={() => setDeleteTarget(null)}
-            disabled={deleting}
-            className="inline-flex items-center px-3 py-1 rounded-md text-aux text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast disabled:opacity-50"
-          >
-            {t('settings.folder.picker.manage.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void confirmDelete()}
-            disabled={deleting}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-aux text-on-fail bg-fail hover:bg-fail/90 transition-colors duration-fast disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {deleting ? (
-              <Loader2 size={13} className="animate-spin" />
-            ) : (
-              <Trash2 size={13} strokeWidth={2} />
-            )}
-            {deleting
-              ? t('settings.folder.picker.manage.deleting')
-              : t('settings.folder.picker.manage.deleteConfirm')}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel()
+      }}
+      title={t('settings.folder.picker.manage.deleteTitle', { name: target.display_name })}
+      description={
+        <>
+          {typeof target.message_count === 'number'
+            ? t('settings.folder.picker.manage.deleteBodyWithCount', {
+                count: target.message_count
+              })
+            : t('settings.folder.picker.manage.deleteBody')}
+          <span className="mt-3 flex items-start gap-2 rounded-md bg-warn/10 px-3 py-2 text-ink-fg-1">
+            <AlertTriangle size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-warn" />
+            <span>{t('settings.folder.picker.manage.deleteWarn')}</span>
+          </span>
+        </>
+      }
+      cancelLabel={t('settings.folder.picker.manage.cancel')}
+      confirmLabel={
+        deleting
+          ? t('settings.folder.picker.manage.deleting')
+          : t('settings.folder.picker.manage.deleteConfirm')
+      }
+      busy={deleting}
+      onConfirm={() => void onConfirm()}
+    />
   )
 }

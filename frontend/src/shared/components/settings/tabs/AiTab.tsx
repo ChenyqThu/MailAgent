@@ -16,7 +16,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Loader2, RefreshCw, ChevronDown } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useUpstreamModels, useEnabledModels, FALLBACK_MODELS } from '@shared/hooks/useLlmModels'
@@ -42,6 +42,7 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { describeError } from '@shared/lib/describeError'
 import { toastSuccess } from '@shared/state/toast'
 import {
   readAutoTitleSettings,
@@ -95,36 +96,20 @@ export function AiTab(): React.ReactElement {
     () => readAutoTitleSettings().model
   )
   const compactFlags = useChatCompactFlags()
-  const [autoCompactMode, setAutoCompactMode] = React.useState<'on' | 'off' | null>(null)
+  const autoCompactQuery = useQuery({
+    queryKey: qk.chat.autoCompact(),
+    queryFn: () => api.chat.getAutoCompact(),
+    enabled: compactFlags.chatCompactEnabled && compactFlags.chatAutoCompactEnabled
+  })
+  const autoCompactMode = autoCompactQuery.data ?? null
   const [autoCompactSaving, setAutoCompactSaving] = React.useState(false)
 
-  React.useEffect(() => {
-    if (!compactFlags.chatCompactEnabled || !compactFlags.chatAutoCompactEnabled) return undefined
-    let cancelled = false
-    void api.chat
-      .getAutoCompact()
-      .then((mode) => {
-        if (!cancelled) setAutoCompactMode(mode)
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setAutoCompactMode(null)
-          toastFailure({ title: t('settings.ai.autoCompact.loadFailed'), error, t })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [api, compactFlags.chatAutoCompactEnabled, compactFlags.chatCompactEnabled, t])
-
   const updateAutoCompact = async (enabled: boolean): Promise<void> => {
-    const previous = autoCompactMode
     setAutoCompactSaving(true)
     try {
       const mode = await api.chat.setAutoCompact(enabled ? 'on' : 'off')
-      setAutoCompactMode(mode)
+      qc.setQueryData(qk.chat.autoCompact(), mode)
     } catch (error) {
-      setAutoCompactMode(previous)
       toastFailure({
         title: t('settings.toggleFailed', { name: t('settings.ai.autoCompact.title') }),
         error,
@@ -854,13 +839,38 @@ export function AiTab(): React.ReactElement {
           >
             <Row
               label={t('settings.ai.autoCompact.enabledLabel')}
-              helper={t('settings.ai.autoCompact.enabledHelper')}
+              helper={
+                autoCompactQuery.isError ? (
+                  <>
+                    <span className="block text-fail">
+                      {t('settings.ai.autoCompact.loadFailed')}
+                    </span>
+                    <span className="block">
+                      {describeError(autoCompactQuery.error, t).message}
+                    </span>
+                  </>
+                ) : (
+                  t('settings.ai.autoCompact.enabledHelper')
+                )
+              }
             >
-              <Switch
-                checked={autoCompactMode === 'on'}
-                disabled={autoCompactMode === null || autoCompactSaving}
-                onCheckedChange={(checked) => void updateAutoCompact(checked)}
-              />
+              <div className="flex items-center gap-2">
+                {autoCompactQuery.isError ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={autoCompactQuery.isFetching}
+                    onClick={() => void autoCompactQuery.refetch()}
+                  >
+                    {t('common.reload')}
+                  </Button>
+                ) : null}
+                <Switch
+                  checked={autoCompactMode === 'on'}
+                  disabled={autoCompactMode === null || autoCompactSaving}
+                  onCheckedChange={(checked) => void updateAutoCompact(checked)}
+                />
+              </div>
             </Row>
           </Section>
         </div>

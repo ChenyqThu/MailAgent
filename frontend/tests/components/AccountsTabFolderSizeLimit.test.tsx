@@ -111,7 +111,7 @@ describe('AccountsTab — DAVMAIL_FOLDER_SIZE_LIMIT 字段', () => {
 })
 
 describe('AccountsTab — folderSizeLimit 落地状态行（诚实性）', () => {
-  test('配置文件缺失 → 明说当前不生效 + 给出路径与手改方法', async () => {
+  test('配置文件缺失 → 明说当前不生效 + 给出路径与应用内做法，不让用户改 .env', async () => {
     davmailHealthMock.mockResolvedValue(
       health({
         folder_size_limit_status: 'file_missing',
@@ -124,9 +124,10 @@ describe('AccountsTab — folderSizeLimit 落地状态行（诚实性）', () =>
     renderTab()
 
     const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('此设置当前不生效')
+    expect(status.textContent).toContain('这一项暂时不生效')
     expect(status.textContent).toContain('/nope/davmail-poc/config/davmail.properties')
-    expect(status.textContent).toContain('DAVMAIL_ROOT')
+    expect(status.textContent).toContain('「内置 DavMail」')
+    expect(status.textContent).not.toContain('DAVMAIL_ROOT')
   })
 
   test('已写入 → 明说需重启 DavMail 才生效', async () => {

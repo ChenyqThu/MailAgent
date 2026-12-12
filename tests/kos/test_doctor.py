@@ -114,3 +114,36 @@ def test_unexpected_exception_becomes_fail_row():
 def test_cred_keys_constant():
     """端点侧靠这个常量热读凭据——别静默改名。"""
     assert KOS_CRED_KEYS == ("KOS_MCP_BASE", "KOS_OAUTH_CLIENT_ID", "KOS_OAUTH_CLIENT_SECRET")
+
+
+def test_steps_carry_stable_ids():
+    """界面按 id 显示步骤名，不显示后端拼的原文。"""
+    checks = run_kos_doctor(_StubKos(), missing_keys=[], consumer_enabled=True)
+    assert [c["id"] for c in checks] == ["credentials", "reachable", "token", "call"]
+
+
+def test_missing_creds_lists_keys_and_code():
+    checks = run_kos_doctor(
+        _StubKos(), missing_keys=["KOS_OAUTH_CLIENT_ID"], consumer_enabled=True
+    )
+    assert checks[0]["id"] == "credentials"
+    assert checks[0]["code"] == "E_KOS_NOT_CONFIGURED"
+    assert checks[0]["missing"] == ["KOS_OAUTH_CLIENT_ID"]
+
+
+def test_consumer_off_is_a_notice():
+    checks = run_kos_doctor(_StubKos(), missing_keys=[], consumer_enabled=False)
+    assert checks[0]["notice"] == "consumer_disabled"
+
+
+def test_failures_carry_error_code():
+    token = run_kos_doctor(
+        _StubKos(token_error=KOSError("HTTP 401", code="E_KOS_TOKEN_HTTP", status=401)),
+        missing_keys=[],
+        consumer_enabled=True,
+    )
+    assert (token[2]["id"], token[2]["code"]) == ("token", "E_KOS_TOKEN_HTTP")
+    odd = run_kos_doctor(
+        _StubKos(health_error=ValueError("boom")), missing_keys=[], consumer_enabled=True
+    )
+    assert (odd[1]["id"], odd[1]["code"]) == ("reachable", "E_UNEXPECTED")

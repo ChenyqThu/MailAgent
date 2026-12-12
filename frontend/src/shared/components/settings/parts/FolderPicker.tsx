@@ -9,24 +9,34 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Folder, Loader2, RefreshCw, Server } from 'lucide-react'
 
-import type { FolderCleanupResult, FolderDiscoverResult } from '@shared/api/types'
+import type { FolderDiscoverResult } from '@shared/api/types'
 import type { ReorderItem } from '@shared/components/ui/DragReorderList'
 import { envFlagOn } from '@shared/components/agents/shared'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import {
+  commitDeferredFor,
+  deferCommit,
+  isDeferredHidden,
+  useDeferredHidden
+} from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { cn } from '@shared/lib/cn'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { toastSuccess } from '@shared/state/toast'
 
 import { UnsavedBar } from '../UnsavedBar'
 import { rebaseFolderDraft, useFolderDraftStore, useFolderSyncGated } from './folderDraft'
 import { FolderDeleteConfirmDialog, FolderSyncedOrderSection } from './FolderSyncedOrderSection'
 import { FolderRow, type CleanupRowHandlers } from './FolderTreeRows'
+import { SavedIndicator } from './SavedIndicator'
+import { useSaveStatus } from './saveStatus'
 import { useFolderManage } from './useFolderManage'
+
+/** 清理本地副本在撤销窗口内先藏起提示行；条目是 imap_name。 */
+const FOLDER_CLEANUP_HIDE_SCOPE = 'folder-cleanup'
 
 /** 两份白名单逐位相同 —— **有序**比较, 仅调序也算变了 (数组序 = 侧边栏显示顺序)。 */
 function sameSeq(a: readonly string[], b: readonly string[]): boolean {
@@ -64,10 +74,12 @@ export function FolderPicker(): React.ReactElement {
 
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set())
   const [saving, setSaving] = React.useState(false)
+  const [saveStatus, setSaveStatus] = useSaveStatus()
 
-  // P5 — 本地副本清理提示。
+  // P5 — 本地副本清理提示。只问保存时移出同步的文件夹：保存前就清理会绕过「放弃」。
+  const [unsyncedOnSave, setUnsyncedOnSave] = React.useState<ReadonlySet<string>>(new Set())
   const [cleanupDismissed, setCleanupDismissed] = React.useState<ReadonlySet<string>>(new Set())
-  const [cleanupBusy, setCleanupBusy] = React.useState<string | null>(null)
+  const cleanupHidden = useDeferredHidden(FOLDER_CLEANUP_HIDE_SCOPE)
 
   const discoverQuery = useQuery({
     queryKey: qk.folder.discover(),
@@ -137,15 +149,23 @@ export function FolderPicker(): React.ReactElement {
         return
       }
       editOrder([...order, imapName])
-      setCleanupDismissed((names) => new Set([...names].filter((n) => n !== imapName)))
     },
     [selected, order, editOrder]
   )
 
-  // 已同步的文件夹取消勾选后，问一句要不要清理本地副本。
+  // 保存后不再同步的文件夹，问一句要不要清理本地副本；又勾回来的不问。
   const cleanupPrompts = React.useMemo<ReadonlySet<string>>(
-    () => new Set(whitelist.filter((n) => !selected.has(n) && !cleanupDismissed.has(n))),
-    [whitelist, selected, cleanupDismissed]
+    () =>
+      new Set(
+        [...unsyncedOnSave].filter(
+          (n) =>
+            !whitelist.includes(n) &&
+            !selected.has(n) &&
+            !cleanupDismissed.has(n) &&
+            !cleanupHidden.has(n)
+        )
+      ),
+    [unsyncedOnSave, whitelist, selected, cleanupDismissed, cleanupHidden]
   )
 
   const toggleExpand = React.useCallback((imapName: string): void => {
@@ -163,8 +183,22 @@ export function FolderPicker(): React.ReactElement {
 
   async function handleSave(): Promise<void> {
     setSaving(true)
+    setSaveStatus('saving')
     try {
+      // 清理接口会把文件夹移出同步名单：又勾回来的，先让撤销窗口里的清理落地再存名单，
+      // 否则清理到期时会把它再移出去。
+      const pendingCleanup = order.filter((n) => isDeferredHidden(FOLDER_CLEANUP_HIDE_SCOPE, n))
+      if (pendingCleanup.length > 0) {
+        await Promise.all(
+          pendingCleanup.map((n) => commitDeferredFor(FOLDER_CLEANUP_HIDE_SCOPE, n))
+        )
+      }
       const res = await mailApi.folder.setWhitelist([...order])
+      const removed = whitelist.filter((n) => !res.folders.includes(n))
+      if (removed.length > 0) {
+        setUnsyncedOnSave((names) => new Set([...names, ...removed]))
+        setCleanupDismissed((names) => new Set([...names].filter((n) => !removed.includes(n))))
+      }
       qc.setQueryData<FolderDiscoverResult>(
         qk.folder.discover(),
         (data) => data && { ...data, whitelist: res.folders }
@@ -184,9 +218,10 @@ export function FolderPicker(): React.ReactElement {
           setView('inbox')
         }
       }
-      toastSuccess(t('settings.folder.picker.saveOk', { defaultValue: '已更新要同步的文件夹' }))
+      setSaveStatus('saved')
       void qc.invalidateQueries({ queryKey: qk.folder.all() })
     } catch (e) {
+      setSaveStatus('failed')
       toastFailure({ title: t('settings.folder.picker.saveFail'), error: e, t })
     } finally {
       setSaving(false)
@@ -198,25 +233,19 @@ export function FolderPicker(): React.ReactElement {
   }, [])
 
   const handleCleanup = React.useCallback(
-    async (imapName: string, displayName: string): Promise<void> => {
-      setCleanupBusy(imapName)
-      try {
-        const res: FolderCleanupResult = await mailApi.folder.cleanup(imapName)
-        if (res.restart_required) markRestartRequired(['SYNC_FOLDERS'])
-        dismissCleanup(imapName)
-        toastSuccess(
-          t('settings.folder.picker.manage.cleanupOk', {
-            defaultValue: '已清理「{name}」的本地副本（{count} 封）',
-            name: displayName,
-            count: res.affected_local_rows
-          })
-        )
-        void qc.invalidateQueries({ queryKey: qk.folder.all() })
-      } catch (e) {
-        toastFailure({ title: t('settings.folder.picker.manage.cleanupFail'), error: e, t })
-      } finally {
-        setCleanupBusy(null)
-      }
+    (imapName: string, displayName: string): void => {
+      deferCommit({
+        title: t('settings.folder.picker.manage.cleanupOk', { name: displayName }),
+        hide: { scope: FOLDER_CLEANUP_HIDE_SCOPE, ids: [imapName] },
+        commit: async () => {
+          const res = await mailApi.folder.cleanup(imapName)
+          if (res.restart_required) markRestartRequired(['SYNC_FOLDERS'])
+          dismissCleanup(imapName)
+          void qc.invalidateQueries({ queryKey: qk.folder.all() })
+        },
+        onError: (e) =>
+          toastFailure({ title: t('settings.folder.picker.manage.cleanupFail'), error: e, t })
+      })
     },
     [mailApi, markRestartRequired, dismissCleanup, qc, t]
   )
@@ -235,9 +264,8 @@ export function FolderPicker(): React.ReactElement {
   })
 
   const cleanupHandlers: CleanupRowHandlers = {
-    cleanupBusy,
     cleanupPrompts,
-    onCleanup: (imapName, displayName) => void handleCleanup(imapName, displayName),
+    onCleanup: handleCleanup,
     onDismissCleanup: dismissCleanup
   }
 
@@ -311,6 +339,9 @@ export function FolderPicker(): React.ReactElement {
               })}
             </span>
           ) : null}
+        </span>
+        <span className="ml-auto">
+          <SavedIndicator status={saveStatus} />
         </span>
       </div>
 
@@ -400,9 +431,8 @@ export function FolderPicker(): React.ReactElement {
       )}
 
       <FolderDeleteConfirmDialog
-        open={folderManage.deleteDlgRender && folderManage.renderDeleteTarget !== null}
+        open={folderManage.deleteOpen}
         target={folderManage.renderDeleteTarget}
-        scopeRef={folderManage.deleteDlgRef}
         deleting={folderManage.deleting}
         onCancel={folderManage.closeDelete}
         onConfirm={folderManage.confirmDelete}

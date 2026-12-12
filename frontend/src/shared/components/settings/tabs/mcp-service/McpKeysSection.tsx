@@ -110,12 +110,12 @@ export function KeysSection({
           helper={<span className="text-fail">{describeError(keysQuery.error, t).message}</span>}
         >
           <Button size="sm" variant="outline" onClick={() => void keysQuery.refetch()}>
-            {t('settings.mcp.retry')}
+            {t('common.reload')}
           </Button>
         </Row>
       ) : keysQuery.isPending ? (
         <Row label={t('settings.mcp.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
         </Row>
       ) : keys.length === 0 ? (
         <Row label={t('settings.mcp.keys.empty')} helper={t('settings.mcp.keys.emptyHint')}>

@@ -25,6 +25,7 @@ import { Info } from 'lucide-react'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { Tabs, TabsContent } from '@shared/components/ui/tabs'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useEnvStore } from '@shared/state/env'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
@@ -64,6 +65,7 @@ export function SettingsShell(): React.ReactElement {
   }
   const navigate = useNavigate()
   const refresh = useEnvStore((s) => s.refresh)
+  const envState = useEnvStore((s) => s.state)
   const mattersEnabled = useMattersEnabled()
   // Remote web (HttpApi) is read-only: env.set is notImplemented and every
   // EnvField renders disabled. Surface that ONCE here as a page-level note,
@@ -171,6 +173,17 @@ export function SettingsShell(): React.ReactElement {
               <Info className="size-4 shrink-0 text-ink-fg-3" aria-hidden="true" />
               <span>{t('settings.env.remoteReadonly')}</span>
             </div>
+          </div>
+        ) : null}
+        {envState.status === 'error' ? (
+          <div className="mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-4">
+            <QueryErrorState
+              title={t('settings.env.loadFailedTitle')}
+              error={envState.cause}
+              retryLabel={t('common.reload')}
+              onRetry={() => void refresh()}
+              className="rounded-md border border-ink-border-soft bg-ink-3/40"
+            />
           </div>
         ) : null}
         <SettingsScrollContext.Provider value={contentRef}>

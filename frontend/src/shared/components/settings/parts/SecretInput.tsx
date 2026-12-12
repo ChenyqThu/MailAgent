@@ -30,6 +30,7 @@ const ICON_BUTTON = cn(
   'inline-flex h-7 w-7 items-center justify-center rounded-md',
   'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
   'transition-colors duration-fast ease-standard',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
   'disabled:opacity-40 disabled:pointer-events-none'
 )
 
@@ -136,7 +137,14 @@ export function SecretInput({
 
   return (
     <div className="w-[260px]">
-      <div className="relative">
+      <div
+        className="relative"
+        onBlur={(e) => {
+          // 用 Tab 移到「显示」「清除」按钮不算离开，焦点离开整组时才保存。
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+          void commit(local)
+        }}
+      >
         <Input
           id={id}
           type={revealed ? 'text' : 'password'}
@@ -146,7 +154,6 @@ export function SecretInput({
             setError(null)
             onStatus('idle')
           }}
-          onBlur={(e) => void commit(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return
             if (e.key === 'Enter') {
@@ -184,7 +191,6 @@ export function SecretInput({
         )}
         <button
           type="button"
-          tabIndex={-1}
           onMouseDown={keepInputFocus}
           onClick={() => setRevealed((v) => !v)}
           disabled={local.length === 0}

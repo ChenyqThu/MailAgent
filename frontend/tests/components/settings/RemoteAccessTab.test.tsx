@@ -23,7 +23,7 @@ import i18n from '@shared/i18n'
 import { RemoteAccessTab } from '@shared/components/settings/tabs/RemoteAccessTab'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
-import { __resetToastStore } from '@shared/state/toast'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -144,5 +144,17 @@ describe('状态提示', () => {
       timeout: 4000
     })
     expect(restart.mock.calls).toEqual([['serve-api']])
+  })
+})
+
+describe('复制地址', () => {
+  test('写不进剪贴板时提示，不假装复制成功', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(async () => Promise.reject(new Error('NotAllowedError'))) }
+    })
+    renderTab()
+    fireEvent.click(screen.getAllByRole('button', { name: '复制' })[0])
+    await waitFor(() => expect(useToastStore.getState().items.at(-1)?.title).toBe('没能复制地址'))
   })
 })

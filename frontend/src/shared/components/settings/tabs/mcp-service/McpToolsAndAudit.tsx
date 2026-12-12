@@ -70,12 +70,12 @@ export function ToolsSection(): React.ReactElement {
           helper={<span className="text-fail">{describeError(toolsQuery.error, t).message}</span>}
         >
           <Button size="sm" variant="outline" onClick={() => void toolsQuery.refetch()}>
-            {t('settings.mcp.retry')}
+            {t('common.reload')}
           </Button>
         </Row>
       ) : toolsQuery.isPending ? (
         <Row label={t('settings.mcp.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
         </Row>
       ) : (
         groups.map((g) => (
@@ -201,7 +201,7 @@ export function AuditSection(): React.ReactElement {
         </Row>
       ) : auditQuery.isPending ? (
         <Row label={t('settings.mcp.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
         </Row>
       ) : entries.length === 0 ? (
         <Row label={t('settings.mcp.audit.empty')}>

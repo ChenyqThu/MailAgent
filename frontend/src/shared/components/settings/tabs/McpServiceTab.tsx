@@ -86,13 +86,13 @@ export function McpServiceTab(): React.ReactElement {
             }
           >
             <Button size="sm" variant="outline" onClick={() => void statusQuery.refetch()}>
-              {t('settings.mcp.retry')}
+              {t('common.reload')}
             </Button>
           </Row>
         </Section>
       ) : !running || !statusQuery.data ? (
         <div className="flex justify-center py-10">
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label="loading" />
+          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
         </div>
       ) : (
         <RunningSections

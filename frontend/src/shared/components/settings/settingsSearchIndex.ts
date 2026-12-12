@@ -115,6 +115,22 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     ]
   },
   {
+    id: 'accounts-folder-sync',
+    tab: 'accounts',
+    anchorId: SETTINGS_ANCHORS.folderSync,
+    titleKey: 'settings.folder.section.title',
+    title: '自定义文件夹同步',
+    keywords: ['folder', 'folders', 'custom folder', 'SYNC_FOLDERS', '文件夹', '自定义文件夹']
+  },
+  {
+    id: 'accounts-history-sync',
+    tab: 'accounts',
+    anchorId: SETTINGS_ANCHORS.historySync,
+    titleKey: 'settings.sync.history.title',
+    title: '历史邮件',
+    keywords: ['history', 'past mail', 'backfill', 'old mail', '历史邮件', '旧邮件', '补同步']
+  },
+  {
     id: 'accounts-sync-window',
     tab: 'accounts',
     anchorId: SETTINGS_ANCHORS.sync,
@@ -405,6 +421,60 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       '告警'
     ]
   },
+  {
+    id: 'notifications-desktop',
+    tab: 'notifications',
+    anchorId: SETTINGS_ANCHORS.notificationsDesktop,
+    titleKey: 'settings.notifications.desktop.title',
+    title: '系统通知与菜单栏',
+    keywords: [
+      'desktop notification',
+      'system notification',
+      'banner',
+      'menu bar',
+      'tray',
+      'Dock',
+      'badge',
+      'permission',
+      '系统通知',
+      '桌面通知',
+      '横幅',
+      '菜单栏',
+      '角标',
+      '通知权限'
+    ]
+  },
+  {
+    id: 'notifications-mail',
+    tab: 'notifications',
+    anchorId: SETTINGS_ANCHORS.mailNotify,
+    titleKey: 'settings.notifications.channels.mailTitle',
+    title: '邮件通知',
+    keywords: [
+      'email alerts',
+      'mail notification',
+      'urgent',
+      'important',
+      '邮件通知',
+      '紧急',
+      '重要'
+    ]
+  },
+  {
+    id: 'notifications-meeting',
+    tab: 'notifications',
+    anchorId: SETTINGS_ANCHORS.meetingNotify,
+    titleKey: 'settings.notifications.channels.meetingTitle',
+    title: '会议提醒',
+    keywords: [
+      'meeting reminder',
+      'meeting prep',
+      'calendar alert',
+      '会议提醒',
+      '会前准备',
+      '日程提醒'
+    ]
+  },
 
   // ── 知识库与集成 ──
   {
@@ -415,18 +485,54 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     keywords: [
       'integrations',
       'kos',
-      'ocr',
-      'cli',
-      'stats',
       'MAILAGENT_KOS_CONSUMER_ENABLED',
       'KOS_MCP_BASE',
-      'MAILAGENT_ATTACHMENT_OCR_ENABLED',
-      'STATS_REPORT_URL',
-      'MAILAGENT_CLI_API_KEY',
       '知识库',
-      '集成',
-      '附件'
+      '集成'
     ]
+  },
+  {
+    id: 'integrations-attachment-ocr',
+    tab: 'integrations',
+    anchorId: SETTINGS_ANCHORS.attachmentOcr,
+    titleKey: 'settings.integrations.attachments.title',
+    title: '附件处理',
+    keywords: [
+      'OCR',
+      'attachment',
+      'text recognition',
+      'scanned PDF',
+      'MAILAGENT_ATTACHMENT_OCR_ENABLED',
+      '附件',
+      '文字识别',
+      '扫描件'
+    ]
+  },
+  {
+    id: 'integrations-stats',
+    tab: 'integrations',
+    anchorId: SETTINGS_ANCHORS.statsReport,
+    titleKey: 'settings.integrations.stats.title',
+    title: '运行统计上报',
+    keywords: [
+      'stats',
+      'report',
+      'dashboard',
+      'STATS_REPORT_URL',
+      'STATS_REPORT_TOKEN',
+      'DASHBOARD_PASSWORD',
+      '统计',
+      '上报',
+      '看板密码'
+    ]
+  },
+  {
+    id: 'integrations-cli-key',
+    tab: 'integrations',
+    anchorId: SETTINGS_ANCHORS.cliKey,
+    titleKey: 'settings.integrations.cli.title',
+    title: '命令行访问密钥',
+    keywords: ['CLI', 'command line', 'api key', 'MAILAGENT_CLI_API_KEY', '命令行', '终端', '密钥']
   },
 
   // ── 存储与远程 ──
@@ -497,6 +603,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     titleKey: 'settings.advanced.logLevel.label',
     title: '日志级别',
     keywords: ['LOG_LEVEL', 'log level', 'logging', 'debug', '日志', '调试']
+  },
+  {
+    id: 'realtime-data-location',
+    tab: 'realtime',
+    anchorId: SETTINGS_ANCHORS.dataLocation,
+    titleKey: 'settings.advanced.dbPath.label',
+    title: '本地数据位置',
+    keywords: ['data location', 'database', 'SQLite', 'db path', '数据位置', '数据库', '数据库位置']
   },
 
   // ── 实验室 ──

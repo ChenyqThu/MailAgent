@@ -86,6 +86,7 @@ export const qk = {
     itemSessions: (itemId: number) => ['chat', 'itemSessions', itemId] as const,
     queuedInput: (sessionId: number | null) => ['chat', 'queuedInput', sessionId] as const,
     kosAvailable: () => ['chat', 'kosAvailable'] as const,
+    autoCompact: () => ['chat', 'autoCompact'] as const,
     config: (flag: string) => ['chat', 'config', flag] as const,
     // L4 群聊 g1 — 群设置 / 群成本指标（serve-api `/chat/sessions/{id}/group-config|metrics`）。
     groupConfig: (sessionId: number) => ['chat', 'groupConfig', sessionId] as const,

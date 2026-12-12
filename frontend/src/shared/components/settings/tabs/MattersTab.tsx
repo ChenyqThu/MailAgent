@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Settings2, Tags } from 'lucide-react'
+import { RefreshCw, Settings2, Tags } from 'lucide-react'
 
 import type { MatterTagDefinition } from '@shared/api/types/matter'
 import { useMatterFlags, useMattersApi } from '@shared/components/matters/hooks'
@@ -16,6 +16,7 @@ import { MatterGlobalAgentModal } from '@shared/components/matters/MatterGlobalA
 import { MatterTagManagerModal } from '@shared/components/matters/MatterTagManagerModal'
 import { listMatterTagsSafely, MATTER_TAGS_QUERY_KEY } from '@shared/components/matters/matterTags'
 import { Button } from '@shared/components/ui/button'
+import { describeError } from '@shared/lib/describeError'
 
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
@@ -50,25 +51,40 @@ export function MattersTab(): React.ReactElement {
         <Row
           label={t('settings.matters.tags.label')}
           helper={
-            tagsQuery.isError
-              ? t('settings.matters.tags.loadFailed')
-              : t('settings.matters.tags.helper', { count: usedTagCount, total: tags.length })
+            tagsQuery.isError ? (
+              <>
+                <span className="block">{t('settings.matters.tags.loadFailed')}</span>
+                <span className="block">{describeError(tagsQuery.error, t).message}</span>
+              </>
+            ) : (
+              t('settings.matters.tags.helper', { count: usedTagCount, total: tags.length })
+            )
           }
         >
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!mattersEnabled}
-            onClick={() => setTagManagerOpen(true)}
-          >
-            <Tags size={13} />
-            {t('settings.matters.tags.open')}
-          </Button>
+          <div className="flex items-center gap-2">
+            {tagsQuery.isError ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={tagsQuery.isFetching}
+                onClick={() => void tagsQuery.refetch()}
+              >
+                <RefreshCw size={13} />
+                {t('common.reload')}
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!mattersEnabled}
+              onClick={() => setTagManagerOpen(true)}
+            >
+              <Tags size={13} />
+              {t('settings.matters.tags.open')}
+            </Button>
+          </div>
         </Row>
-        <Row
-          label={t('settings.matters.agent.label')}
-          helper={t('settings.matters.agent.helper')}
-        >
+        <Row label={t('settings.matters.agent.label')} helper={t('settings.matters.agent.helper')}>
           <Button
             variant="outline"
             size="sm"

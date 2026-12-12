@@ -23,6 +23,7 @@ import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useLibraryApi } from '@shared/components/library/hooks'
 import { revealLibraryTarget, libraryUsageBytes } from '@shared/components/library/libraryIpc'
 import { useAddMountFlow } from '@shared/components/library/useAddMountFlow'
+import { desktopOnlyReason } from '@shared/components/library/fileMeta'
 import {
   useLibraryMountsQuery,
   useRemoveMountWithUndo
@@ -120,6 +121,7 @@ function MountsSection(): ReactElement {
   const { t } = useTranslation()
   const mountsQuery = useLibraryMountsQuery()
   const addMount = useAddMountFlow()
+  const desktopOnly = desktopOnlyReason(t)
   const rows = mountsQuery.data ?? []
 
   return (
@@ -128,9 +130,21 @@ function MountsSection(): ReactElement {
         <MountRow key={mount.id} mount={mount} />
       ))}
       <div className="flex items-center gap-2 px-[var(--settings-tile-px,1rem)] py-3">
-        <Button size="sm" variant="secondary" onClick={() => void addMount.begin()}>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-disabled={desktopOnly !== null || undefined}
+          aria-description={desktopOnly ?? undefined}
+          className={desktopOnly === null ? undefined : 'cursor-not-allowed opacity-50'}
+          onClick={() => {
+            if (desktopOnly === null) void addMount.begin()
+          }}
+        >
           {t('library.mount.add')}
         </Button>
+        {desktopOnly !== null ? (
+          <span className="shrink-0 text-meta text-ink-fg-3">{desktopOnly}</span>
+        ) : null}
         <span className="min-w-0 flex-1 text-meta text-ink-fg-3">
           {t('library.tree.menu.unmountHint')}
         </span>

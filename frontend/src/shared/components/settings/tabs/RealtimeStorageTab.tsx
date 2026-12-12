@@ -302,7 +302,9 @@ function AdvancedSubsection(): React.ReactElement {
           label={t('settings.advanced.sse.port.label')}
           helper={t('settings.advanced.sse.port.helper')}
         />
-        <DbLocationRow />
+        <div id={SETTINGS_ANCHORS.dataLocation} className={AI_TAB_ANCHOR_SCROLL_MT}>
+          <DbLocationRow />
+        </div>
       </AdvancedDisclosure>
     </Section>
   )

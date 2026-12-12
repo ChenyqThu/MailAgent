@@ -110,3 +110,23 @@ describe('关于与更新', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('settings-general-updates'))
   })
 })
+
+describe('.env 没读出来', () => {
+  test('页面顶部统一说明，并能重新加载', () => {
+    const refresh = vi.fn(async () => {})
+    useEnvStore.setState({
+      state: {
+        status: 'error',
+        error: 'EACCES',
+        cause: Object.assign(new Error('EACCES'), { code: 'E_INTERNAL' })
+      },
+      refresh
+    })
+    render(<SettingsShell />)
+    expect(screen.getByText('设置没读出来，暂时不能修改')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
+    const before = refresh.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(refresh.mock.calls.length).toBe(before + 1)
+  })
+})

@@ -23,12 +23,13 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
-import { toastSuccess } from '@shared/state/toast'
 
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
+import { SavedIndicator } from '../parts/SavedIndicator'
+import { useSaveStatus } from '../parts/saveStatus'
 import { Section } from '../parts/Section'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
@@ -49,6 +50,7 @@ interface ExperimentalFlagRowProps {
   waitingForReopen?: boolean
   /** 依赖别的 flag 才有意义时置真（开关变灰，但 helper 仍解释原因）。 */
   dependencyUnmet?: boolean
+  status?: React.ReactNode
   onToggle: (checked: boolean) => void
 }
 
@@ -62,6 +64,7 @@ function ExperimentalFlagRow({
   restartHint,
   waitingForReopen = false,
   dependencyUnmet = false,
+  status,
   onToggle
 }: ExperimentalFlagRowProps): React.ReactElement {
   const { t } = useTranslation()
@@ -73,6 +76,7 @@ function ExperimentalFlagRow({
   return (
     <Row
       label={label}
+      status={status}
       helper={
         <span className="flex flex-col gap-0.5">
           <span>{helper}</span>
@@ -112,16 +116,18 @@ function OwnerSettingRow({
   helper,
   checked,
   busy,
+  status,
   onToggle
 }: {
   label: string
   helper: React.ReactNode
   checked: boolean
   busy: boolean
+  status?: React.ReactNode
   onToggle: (checked: boolean) => void
 }): React.ReactElement {
   return (
-    <Row label={label} helper={helper}>
+    <Row label={label} helper={helper} status={status}>
       <Switch checked={checked} disabled={busy} onCheckedChange={onToggle} aria-label={label} />
     </Row>
   )
@@ -138,19 +144,29 @@ export function LabsTab(): React.ReactElement {
   const [savingKey, setSavingKey] = React.useState<LabFlag | null>(null)
   const reopenKeys = useRestartStore((s) => s.reopenKeys)
   const labs = useLabsFlags()
+  const [saveStatus, setSaveStatus] = useSaveStatus()
+  const [statusRow, setStatusRow] = React.useState<LabFlag | 'groupAgents' | null>(null)
+  const rowStatus = (row: LabFlag | 'groupAgents'): React.ReactNode =>
+    statusRow === row ? <SavedIndicator status={saveStatus} /> : null
   const saveLabs = useMutation({
     mutationFn: (next: LabsFlagValue) => setLabs({ groupAgents: next }),
+    onMutate: () => {
+      setStatusRow('groupAgents')
+      setSaveStatus('saving')
+    },
     // 服务端回的是**落库后的**值（pessimistic）：直接写进缓存，群聊视图的下一次渲染就是新模态。
     onSuccess: (flags) => {
       queryClient.setQueryData(qk.labsFlags(), flags)
-      toastSuccess(t('settings.labs.saved'))
+      setSaveStatus('saved')
     },
-    onError: (error) =>
+    onError: (error) => {
+      setSaveStatus('failed')
       toastFailure({
         title: t('settings.toggleFailed', { name: t('settings.labs.groupAgents.label') }),
         error,
         t
       })
+    }
   })
 
   const ready = envState.status === 'ready'
@@ -166,12 +182,15 @@ export function LabsTab(): React.ReactElement {
     { reopen = false }: { reopen?: boolean } = {}
   ): Promise<void> {
     setSavingKey(flag)
+    setStatusRow(flag)
+    setSaveStatus('saving')
     try {
       settleEnvWrite(await applyEnvPatch(patch), { hotReload: reopen })
       // 两态开关：已经在等生效时再切一次，就回到了 App 正在用的值。
       if (reopen) useRestartStore.getState().setReopenPending(flag, !reopenKeys.includes(flag))
-      toastSuccess(t('settings.labs.saved'))
+      setSaveStatus('saved')
     } catch (error) {
+      setSaveStatus('failed')
       toastFailure({
         title: t('settings.toggleFailed', { name }),
         error,
@@ -205,6 +224,7 @@ export function LabsTab(): React.ReactElement {
           helper={t('settings.labs.groupAgents.helper')}
           checked={labs.groupAgents}
           busy={labs.loading || saveLabs.isPending}
+          status={rowStatus('groupAgents')}
           onToggle={(checked) => saveLabs.mutate(checked ? 'on' : 'off')}
         />
         <ExperimentalFlagRow
@@ -212,6 +232,7 @@ export function LabsTab(): React.ReactElement {
           checked={skillCatalog}
           ready={ready}
           saving={savingKey === 'MAILAGENT_SKILL_CATALOG_PROMPT'}
+          status={rowStatus('MAILAGENT_SKILL_CATALOG_PROMPT')}
           waitingForReopen={reopenKeys.includes('MAILAGENT_SKILL_CATALOG_PROMPT')}
           label={t('settings.labs.skillCatalogPrompt.label')}
           helper={t('settings.labs.skillCatalogPrompt.helper')}
@@ -230,6 +251,7 @@ export function LabsTab(): React.ReactElement {
           checked={memoryLayers}
           ready={ready}
           saving={savingKey === 'MAILAGENT_MEMORY_LAYERS'}
+          status={rowStatus('MAILAGENT_MEMORY_LAYERS')}
           label={t('settings.labs.memoryLayers.label')}
           helper={t('settings.labs.memoryLayers.helper')}
           restartHint={t('settings.labs.memoryLayers.restartHint')}
@@ -249,6 +271,7 @@ export function LabsTab(): React.ReactElement {
             checked={agUiMirror}
             ready={ready}
             saving={savingKey === 'MAILAGENT_AG_UI_MIRROR'}
+            status={rowStatus('MAILAGENT_AG_UI_MIRROR')}
             waitingForReopen={reopenKeys.includes('MAILAGENT_AG_UI_MIRROR')}
             label={t('settings.labs.agUiMirror.label')}
             helper={t('settings.labs.agUiMirror.helper')}

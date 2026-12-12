@@ -82,7 +82,7 @@ describe('邮件签名', () => {
     expect(api.settings.set).not.toHaveBeenCalled()
     expect(screen.getByRole('alert').textContent).toContain('无法读取签名')
 
-    fireEvent.click(screen.getByRole('button', { name: '重新读取签名' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     await settle()
     expect(signature().value).toBe('张三')
     expect(signature().disabled).toBe(false)

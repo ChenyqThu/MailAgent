@@ -139,6 +139,18 @@ describe('LabsTab', () => {
     await waitFor(() => expect(screen.queryByText('重新打开 App 后生效')).toBeNull())
   })
 
+  test('保存成功在这一行显示「已保存」，不弹提示', async () => {
+    renderTab()
+    fireEvent.click(screen.getByRole('switch', { name: '五层记忆整理' }))
+    expect(await screen.findByText('已保存')).toBeTruthy()
+    const group = screen.getByRole('switch', { name: '群聊多 Agent' })
+    await waitFor(() => expect((group as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(group)
+    await waitFor(() => expect(mockSetLabs).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getAllByText('已保存').length).toBeGreaterThan(0))
+    expect(useToastStore.getState().items).toEqual([])
+  })
+
   test('没写成：用人话报错，不登记待生效', async () => {
     envSet.mockResolvedValue({
       ok: false,

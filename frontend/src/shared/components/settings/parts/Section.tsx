@@ -26,6 +26,8 @@ interface SectionProps {
    *  formatting (Section keeps it short — long descriptions belong in the
    *  per-Row helper). */
   helper?: React.ReactNode
+  /** 设置搜索的落点（SETTINGS_ANCHORS）。 */
+  id?: string
   className?: string
   children: React.ReactNode
 }
@@ -34,11 +36,12 @@ export function Section({
   title,
   meta,
   helper,
+  id,
   className,
   children
 }: SectionProps): React.ReactElement {
   return (
-    <div className={cn('mb-[var(--settings-block-gap,1.75rem)]', className)}>
+    <div id={id} className={cn('mb-[var(--settings-block-gap,1.75rem)]', className)}>
       <div className="flex items-end justify-between mb-2.5">
         <div className="text-lead font-medium text-ink-fg">{title}</div>
         {meta ? <div className="text-meta font-mono text-ink-fg-2">{meta}</div> : null}
