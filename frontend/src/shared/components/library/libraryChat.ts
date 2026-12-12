@@ -54,3 +54,16 @@ export function buildLibraryChatPrompt(
 ): string {
   return t('library.chat.prompt', { mention: libraryMentionText(ref) })
 }
+
+/** 邮件附件（投影行，没有库文件 id）的「问 AI」预置句：写明附件名、来源邮件和附件编号。
+ *  附件编号就是 `library_read(attachment_id=…)` 要的那个数，模型据此读正文；没有编号返回 null。 */
+export function buildAttachmentChatPrompt(
+  file: Pick<LibraryFile, 'attachment_id' | 'filename' | 'subject'>,
+  t: (key: string, vars: Record<string, string>) => string
+): string | null {
+  if (typeof file.attachment_id !== 'number') return null
+  const vars = { name: file.filename, id: String(file.attachment_id), subject: file.subject ?? '' }
+  return file.subject
+    ? t('library.chat.attachmentPrompt', vars)
+    : t('library.chat.attachmentPromptNoSubject', vars)
+}

@@ -36,6 +36,11 @@ vi.mock('@shared/components/settings/custom-ai/shared', () => ({
   resolveApiBaseUrl: () => 'http://127.0.0.1:8200/api'
 }))
 // `openTargetOf` 用真的（它就是「file id 还是 attachment id」那条判据），只替身掉 IPC 本身。
+// 移到系统废纸篓只有桌面应用做得到：这里按桌面端测。
+vi.mock('@shared/ipc/client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  canInvokeElectronIpc: () => true
+}))
 vi.mock('@shared/components/library/libraryIpc', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   trashLibraryTarget
@@ -132,7 +137,8 @@ function Harness(): React.JSX.Element {
 /** 打开预览头部的「更多」，取其中一项。 */
 async function menuItem(name: string): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: i18n.t('common.more') }))
-  return screen.findByRole('menuitem', { name })
+  // 名字后面可能跟着快捷键。
+  return screen.findByRole('menuitem', { name: new RegExp(`^${name}`) })
 }
 
 function renderPreview(): void {

@@ -154,6 +154,12 @@ class LibraryFilePurgeOrTrashData(BaseModel):
     purged: bool
 
 
+class LibraryFolderTrashData(BaseModel):
+    path: str
+    trashed: int
+    removed: bool
+
+
 class LibraryRescanData(BaseModel):
     scanned: int
     added: int

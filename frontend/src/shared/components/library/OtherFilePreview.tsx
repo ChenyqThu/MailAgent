@@ -3,14 +3,13 @@
 
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, FolderOpen } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
-import { Button } from '@shared/components/ui/button'
 import { formatFileSize } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 
-import { libraryIconTone, openWithApp } from './fileMeta'
+import { libraryIconTone } from './fileMeta'
+import { OpenWithButton, RevealButton } from './ParsedTextView'
 import { Notice } from './parts'
 
 interface Props {
@@ -23,7 +22,6 @@ export function OtherFilePreview({ file, onOpenExternal, onReveal }: Props): Rea
   const { t } = useTranslation()
   const tone = libraryIconTone(file)
   const I = tone.Icon
-  const app = openWithApp(file)
   return (
     <div className="flex flex-col">
       <div className="grid min-h-[300px] flex-1 place-items-center px-4 py-6">
@@ -44,16 +42,8 @@ export function OtherFilePreview({ file, onOpenExternal, onReveal }: Props): Rea
           </div>
           <div className="mt-1 text-meta text-ink-fg-3">{t('library.preview.noInline')}</div>
           <div className="mt-3 flex items-center justify-center gap-1.5">
-            <Button size="sm" variant="secondary" onClick={onOpenExternal}>
-              <ExternalLink size={13} aria-hidden />
-              {app
-                ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) })
-                : t('library.actions.openSystem')}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={onReveal}>
-              <FolderOpen size={13} aria-hidden />
-              {t('library.actions.reveal')}
-            </Button>
+            <OpenWithButton file={file} onOpen={onOpenExternal} />
+            <RevealButton file={file} onReveal={onReveal} />
           </div>
         </div>
       </div>

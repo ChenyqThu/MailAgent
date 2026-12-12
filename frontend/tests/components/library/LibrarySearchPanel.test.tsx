@@ -32,10 +32,7 @@ import {
   LibrarySearchBar,
   LibrarySearchResults
 } from '@shared/components/library/LibrarySearchPanel'
-import type {
-  LibrarySearchHit,
-  LibrarySearchResponse
-} from '@shared/api/types/library'
+import type { LibrarySearchHit, LibrarySearchResponse } from '@shared/api/types/library'
 
 await i18n.changeLanguage('en-US')
 
@@ -118,9 +115,7 @@ describe('P2-L7 资料库页内搜索', () => {
   })
 
   test('🔴 snippet 正文永不进 innerHTML：像 HTML 的正文按字面渲染', async () => {
-    api.search.mockResolvedValue(
-      response({ hits: [hit({ snippet: '<b>加粗</b> 与 [命中]' })] })
-    )
+    api.search.mockResolvedValue(response({ hits: [hit({ snippet: '<b>加粗</b> 与 [命中]' })] }))
     renderResults('加粗')
     const snippet = await screen.findByTestId('library-search-snippet')
     // 走了 dangerouslySetInnerHTML 这里就会多出一个真的 <b> 元素。
@@ -134,9 +129,7 @@ describe('P2-L7 资料库页内搜索', () => {
       response({ query: '价', mode: 'too_short', hits: [], warnings: ['cjk_too_short:价'] })
     )
     renderResults('价')
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('library.search.tooShort'))).toBeTruthy()
-    )
+    await waitFor(() => expect(screen.getByText(i18n.t('library.search.tooShort'))).toBeTruthy())
     expect(screen.queryByTestId('library-search-row')).toBeNull()
     expect(screen.queryByTestId('library-search-empty')).toBeNull()
   })
@@ -145,6 +138,9 @@ describe('P2-L7 资料库页内搜索', () => {
     api.search.mockResolvedValue(response({ query: 'zzz', mode: 'porter', hits: [], warnings: [] }))
     renderResults('zzz')
     await waitFor(() => expect(screen.getByTestId('library-search-empty')).toBeTruthy())
+    // 这里连邮件附件一起找过，空态要说出来；⌘K 等别处的同一句不带附件，不能这么说。
+    expect(screen.getByText(i18n.t('library.search.emptyHintWithAttachments'))).toBeTruthy()
+    expect(i18n.t('library.search.emptyHint')).not.toMatch(/attachment/i)
   })
 
   test('🔴 语义腿没就绪要明示「纯关键词」（它不在 warnings 里）', async () => {
@@ -155,9 +151,7 @@ describe('P2-L7 资料库页内搜索', () => {
       })
     )
     renderResults('客单价')
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('library.search.noSemantic'))).toBeTruthy()
-    )
+    await waitFor(() => expect(screen.getByText(i18n.t('library.search.noSemantic'))).toBeTruthy())
   })
 
   test('语义就绪时不挂那句提示', async () => {
@@ -168,7 +162,11 @@ describe('P2-L7 资料库页内搜索', () => {
 
   test('2 字走 LIKE：rank 为 null 照样出行，不显示相关度', async () => {
     api.search.mockResolvedValue(
-      response({ query: '定价', mode: 'like', hits: [hit({ rank: null, snippet: '本季度定价方案' })] })
+      response({
+        query: '定价',
+        mode: 'like',
+        hits: [hit({ rank: null, snippet: '本季度定价方案' })]
+      })
     )
     renderResults('定价')
     const row = await screen.findByTestId('library-search-row')
@@ -206,6 +204,45 @@ describe('P2-L7 资料库页内搜索', () => {
     expect(onChange).toHaveBeenCalledWith('合同')
   })
 
+  test('邮件附件也在结果里：带「邮件附件」标记、显示来源邮件，点开按附件编号', async () => {
+    api.search.mockResolvedValue(
+      response({
+        hits: [
+          hit(),
+          hit({
+            id: null,
+            attachment_id: 7,
+            is_projection: true,
+            filename: '报价单.pdf',
+            path: 'mail-attachments/2026-07/报价单.pdf',
+            parent_path: 'mail-attachments/2026-07',
+            source_label: 'Q3 报价 · Alice',
+            snippet: '',
+            match: 'filename'
+          })
+        ]
+      })
+    )
+    renderResults('报价单')
+    const rows = await screen.findAllByTestId('library-search-row')
+    expect(rows).toHaveLength(2)
+    expect(api.search).toHaveBeenCalledWith(
+      '报价单',
+      expect.any(Number),
+      'fts',
+      expect.anything(),
+      {
+        includeAttachments: true
+      }
+    )
+    expect(rows[1].textContent).toContain(i18n.t('library.search.fromMailAttachment'))
+    expect(rows[1].textContent).toContain('Q3 报价 · Alice')
+    expect(rows[1].getAttribute('data-file-key')).toBe('a:7')
+    expect(rows[0].textContent).not.toContain(i18n.t('library.search.fromMailAttachment'))
+    fireEvent.click(rows[1])
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: null, attachment_id: 7 }))
+  })
+
   test('🔴 第一次搜索就失败：说没成功并给重试，不停在骨架屏', async () => {
     api.search.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:8200'))
     renderResults('客单价')
@@ -220,7 +257,10 @@ describe('P2-L7 资料库页内搜索', () => {
 
   test('已有结果、重新拉取失败：列表还在，上方说明并可重试', async () => {
     api.search.mockImplementation(async (_q: string, _l: number, mode?: string) =>
-      response({ search_mode: mode === 'fts' ? 'fts' : 'hybrid', semantic: { available: false, model: null, chunks: 0 } })
+      response({
+        search_mode: mode === 'fts' ? 'fts' : 'hybrid',
+        semantic: { available: false, model: null, chunks: 0 }
+      })
     )
     const qc = renderResults('客单价')
     await screen.findByTestId('library-search-row')
@@ -243,7 +283,12 @@ describe('P2-L7 资料库页内搜索', () => {
   test('🔴 语义结果排得更靠前也只追加在后面：已显示的顺序不动', async () => {
     api.search.mockImplementation(async (_q: string, _limit: number, mode?: string) =>
       mode === 'fts'
-        ? response({ hits: [hit({ id: 1, path: 'a.md', filename: 'a.md' }), hit({ id: 2, path: 'b.md', filename: 'b.md' })] })
+        ? response({
+            hits: [
+              hit({ id: 1, path: 'a.md', filename: 'a.md' }),
+              hit({ id: 2, path: 'b.md', filename: 'b.md' })
+            ]
+          })
         : response({
             hits: [
               hit({ id: 9, path: 'sem.md', filename: 'sem.md', lane: 'vec' }),

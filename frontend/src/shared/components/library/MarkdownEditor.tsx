@@ -58,9 +58,17 @@ interface Props {
   /** 现在不能写（只读挂载、挂载不可用、投影行、太大读不出正文、不是 UTF-8）：草稿留着，但不给「继续编辑」。 */
   readonly: boolean
   onModeChange(next: MarkdownMode): void
+  /** 保存成功之后，参数是刚存进去的正文。 */
+  onSaved?(content: string): void
 }
 
-export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): ReactElement {
+export function MarkdownEditor({
+  file,
+  mode,
+  readonly,
+  onModeChange,
+  onSaved
+}: Props): ReactElement {
   const { t } = useTranslation()
   const api = useLibraryApi()
   const qc = useQueryClient()
@@ -141,6 +149,7 @@ export function MarkdownEditor({ file, mode, readonly, onModeChange }: Props): R
       }
       void invalidate.changed({ folders: [file.parent_path], fileId: id })
       toastSuccess(t('library.preview.savedToast'))
+      onSaved?.(draft.text)
     } catch (err) {
       if (isLibraryVersionConflict(err)) {
         // 重拉之后 `content_hash` 变了，`conflicted` 随之成立；我的文本原样留在草稿里。

@@ -31,6 +31,11 @@ vi.mock('@shared/api/library', async (importOriginal) => ({
 vi.mock('@shared/components/settings/custom-ai/shared', () => ({
   resolveApiBaseUrl: () => 'http://127.0.0.1:8200/api'
 }))
+const desktop = vi.hoisted(() => ({ value: true }))
+vi.mock('@shared/ipc/client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  canInvokeElectronIpc: () => desktop.value
+}))
 // Streamdown 的真渲染对本文件的断言没有信息量，还会把 `---` 变成 <hr> 让「剥没剥掉」不可见。
 vi.mock('@shared/components/email/TranslatedBody', () => ({
   TranslatedBody: ({ text }: { text: string }) => <div data-testid="md">{text}</div>
@@ -39,6 +44,7 @@ vi.mock('@shared/components/email/TranslatedBody', () => ({
 import i18n from '@shared/i18n'
 import { FilePreview } from '@shared/components/library/FilePreview'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
+import { useCommandContext } from '@shared/state/command-context'
 import type { LibraryFileActions } from '@shared/components/library/useLibraryFileActions'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 
@@ -77,6 +83,7 @@ function stubActions(): LibraryFileActions {
     keepAttachment: vi.fn(),
     move: vi.fn(),
     rename: vi.fn(),
+    renameTo: vi.fn(() => Promise.resolve()),
     trash: vi.fn(),
     restore: vi.fn(),
     purge: vi.fn(),
@@ -112,13 +119,15 @@ async function actionLabels(): Promise<string[]> {
     fireEvent.click(more)
     await screen.findByRole('menu')
   }
+  // 菜单项只取名字那一段：后面可能跟着快捷键。
   return Array.from(document.querySelectorAll('header button, [role="menuitem"]')).map(
-    (b) => b.textContent?.trim() ?? ''
+    (b) => (b.querySelector('[data-popmenu-label]') ?? b).textContent?.trim() ?? ''
   )
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  desktop.value = true
   api.tree.mockResolvedValue({ folders: [], mounts: [], file_count: 0 })
   api.text.mockResolvedValue({
     file_id: 1,
@@ -237,6 +246,137 @@ describe('FilePreview 状态面', () => {
     // 头部和文本预览区各有一个打开按钮，都要禁用。
     const opens = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Open with system app' })
     expect(opens.every((b) => b.disabled)).toBe(true)
+  })
+
+  test('不能内联预览的文件不在原位置：打开和访达都禁用', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(
+      detail({
+        kind: 'other',
+        mime: 'video/mp4',
+        filename: 'a.mp4',
+        status: 'missing',
+        content: null
+      })
+    )
+    renderPreview()
+    await screen.findByRole('alert')
+    const body = await screen.findByText(i18n.t('library.preview.noInline'))
+    const buttons = Array.from(
+      (body.parentElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')
+    )
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      'Open with Player',
+      'Reveal in Finder'
+    ])
+    expect(buttons.every((b) => b.disabled)).toBe(true)
+  })
+
+  test('网页文件不在原位置、也没有解析文字：说明原因，不放一个空网页框', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(
+      detail({
+        kind: 'html',
+        mime: 'text/html',
+        filename: 'a.html',
+        status: 'missing',
+        content: null
+      })
+    )
+    api.text.mockResolvedValue({
+      file_id: 1,
+      text_status: 'extracted',
+      markdown: '',
+      extractor: 'html',
+      truncated: false,
+      source_hash: null,
+      content_hash: null,
+      stale: false,
+      hint: null
+    })
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.imageMissing'))).toBeTruthy()
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  test('网页版：「打开」换成「下载原件」，访达禁用并说明只有桌面应用能做', async () => {
+    desktop.value = false
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({ kind: 'office', filename: 'a.docx', content: null }))
+    renderPreview()
+    await screen.findByText('a.docx')
+    const labels = await actionLabels()
+    expect(labels).toContain('Download original')
+    expect(labels).not.toContain('Open with system app')
+    const reveal = screen.getByRole('menuitem', { name: /^Reveal in Finder/ })
+    expect(reveal.getAttribute('aria-disabled')).toBe('true')
+    expect(reveal.textContent).toContain(i18n.t('library.error.desktopOnly'))
+  })
+
+  test('OCR 解析的文字标一句可能有错字；不再显示解析器名字', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({ kind: 'pdf', filename: 'scan.pdf', content: null }))
+    api.text.mockResolvedValue({
+      file_id: 1,
+      text_status: 'extracted',
+      markdown: 'scanned text',
+      extractor: 'anydoc-ocr',
+      truncated: false,
+      source_hash: null,
+      content_hash: null,
+      stale: false,
+      hint: null
+    })
+    renderPreview()
+    expect(await screen.findByText(i18n.t('library.preview.ocrBadge'))).toBeTruthy()
+    expect(document.body.textContent).not.toContain('anydoc')
+  })
+
+  test('编辑时头部直接改文件名：扩展名不动，回车加失焦只提交一次；重名说清楚', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const input = await screen.findByLabelText<HTMLInputElement>(i18n.t('library.rename.label'))
+    expect(input.value).toBe('note')
+    fireEvent.change(input, { target: { value: '周报' } })
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    fireEvent.blur(input)
+    await waitFor(() => expect(actions.renameTo).toHaveBeenCalledTimes(1))
+    expect(actions.renameTo).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), '周报.md')
+
+    vi.mocked(actions.renameTo).mockRejectedValueOnce(
+      Object.assign(new Error('exists'), { code: 'E_INVALID_STATE', data: { reason: 'name_taken' } })
+    )
+    fireEvent.change(input, { target: { value: '月报' } })
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('library.rename.taken'))
+  })
+
+  test('F2 改名、H 看历史、⌘⌫ 删除；⌘K 里列出这个文件能做的事', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({}))
+    renderPreview()
+    await screen.findByText('note.md')
+    fireEvent.keyDown(document.body, { key: 'F2' })
+    expect(actions.rename).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true })
+    expect(actions.trash).toHaveBeenCalledTimes(1)
+    const ids = useCommandContext
+      .getState()
+      .registrations.flatMap((group) => group.commands.map((command) => command.id))
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'edit',
+        'chat',
+        'open',
+        'reveal',
+        'history',
+        'rename',
+        'move',
+        'trash'
+      ])
+    )
   })
 
   test('trashed：出恢复按钮，写动作（移动 / 删除）收掉', async () => {

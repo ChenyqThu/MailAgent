@@ -30,6 +30,8 @@ import { MOUNTS_GROUP_PATH } from '@shared/components/library/tree'
 import { resetLibraryTreeState } from '@shared/state/library-tree'
 import type { LibraryTreeResponse } from '@shared/api/types/library'
 
+const FOLDER_ACTIONS = { create: vi.fn(), rename: vi.fn(), trash: vi.fn(), dialog: null }
+
 await i18n.changeLanguage('zh-CN')
 
 const TREE: LibraryTreeResponse = {
@@ -64,6 +66,8 @@ function renderTree(): void {
         onNewMarkdown={vi.fn()}
         onImport={vi.fn()}
         onReveal={vi.fn()}
+        onOpenDraft={vi.fn()}
+        folderActions={FOLDER_ACTIONS}
       />
     </QueryClientProvider>
   )

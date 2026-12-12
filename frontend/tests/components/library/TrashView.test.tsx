@@ -86,6 +86,7 @@ function Harness(): React.JSX.Element {
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
+        onNewFolder={vi.fn()}
         onImport={vi.fn()}
         onSearchLibrary={vi.fn()}
       />

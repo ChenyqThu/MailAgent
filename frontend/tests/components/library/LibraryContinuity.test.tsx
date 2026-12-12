@@ -16,8 +16,15 @@ const { api } = vi.hoisted(() => ({
     search: vi.fn(),
     writeFile: vi.fn(),
     patchMount: vi.fn(),
+    removeMount: vi.fn(),
     createTextFile: vi.fn(),
-    uploadFile: vi.fn()
+    uploadFile: vi.fn(),
+    trashFile: vi.fn(),
+    moveFile: vi.fn(),
+    history: vi.fn(),
+    createFolder: vi.fn(),
+    renameFolder: vi.fn(),
+    trashFolder: vi.fn()
   }
 }))
 
@@ -48,6 +55,7 @@ vi.mock('@shared/components/agents/MarkdownMessage', () => ({
 import i18n from '@shared/i18n'
 import { LibraryWorkspace } from '@shared/components/library/LibraryWorkspace'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { LIBRARY_VERSION_CONFLICT } from '@shared/api/library'
 import { useCommandContext } from '@shared/state/command-context'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
@@ -127,6 +135,7 @@ async function openFile(id: number): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks()
   __resetShortcutBus()
+  __resetDeferredCommits()
   window.localStorage.clear()
   resetLibraryTreeState()
   __resetToastStore()
@@ -146,7 +155,11 @@ beforeEach(() => {
   }))
 })
 
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  // 离开空的「未命名」时，移到废纸篓在下一拍发生。等它发生在这条测试里，不漏进下一条。
+  await new Promise((resolve) => setTimeout(resolve, 0))
+})
 
 describe('资料库：打开再返回', () => {
   test('🔴 返回后过滤词还在，焦点回到刚才打开的文件', async () => {
@@ -199,10 +212,10 @@ describe('资料库：打开再返回', () => {
 })
 
 describe('资料库：按键', () => {
-  test('E 进入编辑，Esc 收起编辑并留下草稿，再按 Esc 才返回', async () => {
+  test('↩ 进入编辑，Esc 收起编辑并留下草稿，再按 Esc 才返回', async () => {
     renderPage()
     await openFile(1)
-    press('e')
+    press('Enter')
     const box = await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
     box.focus()
     fireEvent.change(box, { target: { value: '改过' } })
@@ -221,7 +234,7 @@ describe('资料库：按键', () => {
   test('⌘S 保存一次；没有改动时只拦下浏览器的保存，不发请求', async () => {
     renderPage()
     await openFile(1)
-    press('e')
+    press('Enter')
     const box = await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
     box.focus()
     expect(press('s', { metaKey: true })).toBe(false)
@@ -239,13 +252,13 @@ describe('资料库：按键', () => {
     )
   })
 
-  test('/ 聚焦搜索框；焦点在资料库以外（例如对话面板）时 E / Esc 不接', async () => {
+  test('/ 聚焦搜索框；焦点在资料库以外（例如对话面板）时 ↩ / Esc 不接', async () => {
     renderPage()
     await openFile(1)
     const outside = document.createElement('button')
     document.body.append(outside)
     outside.focus()
-    press('e')
+    press('Enter')
     press('Escape')
     press('/')
     expect(screen.queryByRole('textbox', { name: i18n.t('library.actions.edit') })).toBeNull()
@@ -278,9 +291,7 @@ describe('资料库：新建和导入', () => {
     api.file.mockResolvedValue(created)
     renderPage()
     await waitFor(() => expect(opener(1)).toBeTruthy())
-    fireEvent.click(
-      screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') })
-    )
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') }))
 
     const box = await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
     await waitFor(() => expect(document.activeElement).toBe(box))
@@ -303,9 +314,7 @@ describe('资料库：新建和导入', () => {
     })
     renderPage()
     await waitFor(() => expect(opener(1)).toBeTruthy())
-    fireEvent.click(
-      screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') })
-    )
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') }))
     await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
 
     fireEvent.change(searchBox(), { target: { value: '未命名' } })
@@ -320,9 +329,7 @@ describe('资料库：新建和导入', () => {
     )
     renderPage()
     await waitFor(() => expect(opener(1)).toBeTruthy())
-    fireEvent.click(
-      screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') })
-    )
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') }))
     await waitFor(() => expect(useToastStore.getState().items.at(-1)?.variant).toBe('error'))
     const toast = useToastStore.getState().items.at(-1)
     expect(toast?.title).toBe(i18n.t('library.toast.createFailed'))
@@ -409,13 +416,296 @@ describe('停在刚被移除的文件夹里', () => {
     api.tree.mockResolvedValue(treeWith([]))
     await act(() => qc.invalidateQueries({ queryKey: ['library'] }))
     expect(await screen.findByText(i18n.t('library.empty.mountRemovedTitle'))).toBeTruthy()
-    expect(
-      screen.queryByPlaceholderText(i18n.t('library.folder.filterPlaceholder'))
-    ).toBeNull()
+    expect(screen.queryByPlaceholderText(i18n.t('library.folder.filterPlaceholder'))).toBeNull()
     expect(useLibraryTree.getState().selectedPath).toBe('@W')
 
     api.tree.mockResolvedValue(treeWith([MOUNT]))
     await act(() => qc.invalidateQueries({ queryKey: ['library'] }))
     await waitFor(() => expect(filterBox()).toBeTruthy())
+  })
+})
+
+describe('挂载的文件夹读不到', () => {
+  test('说清原因，给「从资料库移除」，不显示加载失败和重试', async () => {
+    api.tree.mockResolvedValue(treeWith([{ ...MOUNT, status: 'unavailable' }]))
+    api.removeMount.mockResolvedValue({ ...MOUNT, status: 'unmounted', abs_path: '/x' })
+    useLibraryTree.getState().selectFolder('@W')
+    renderPage()
+    expect(await screen.findByText(i18n.t('library.empty.mountOfflineTitle'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('library.folder.loadFailed'))).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.unmount') }))
+    await waitFor(() => expect(api.removeMount).toHaveBeenCalledWith(7))
+  })
+})
+
+describe('资料库：文件的键位', () => {
+  test('F2 改名、⌘⌫ 移到废纸篓（可撤销）；编辑框里的 ⌘⌫ 不删文件', async () => {
+    renderPage()
+    await openFile(1)
+    content().focus()
+    press('F2')
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    press('Escape')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    press('Enter')
+    const box = await screen.findByRole('textbox', { name: i18n.t('library.actions.edit') })
+    box.focus()
+    press('Backspace', { metaKey: true })
+    expect(useToastStore.getState().items).toHaveLength(0)
+
+    press('Escape')
+    content().focus()
+    press('Backspace', { metaKey: true })
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.title).toBe(i18n.t('library.trash.deletedToastLibrary', { name: 'a.md' }))
+    expect(toast?.action).toBeDefined()
+    expect(api.trashFile).not.toHaveBeenCalled()
+  })
+
+  test('焦点在按钮上时 ↩ 按的是按钮，不进编辑', async () => {
+    renderPage()
+    await openFile(1)
+    const back = screen.getByTestId('library-preview-back')
+    back.focus()
+    fireEvent.keyDown(back, { key: 'Enter' })
+    expect(screen.queryByRole('textbox', { name: i18n.t('library.actions.edit') })).toBeNull()
+  })
+
+  test('H 打开历史', async () => {
+    api.history.mockResolvedValue([])
+    renderPage()
+    await openFile(1)
+    content().focus()
+    press('h')
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+  })
+})
+
+describe('资料库：新建的「未命名」', () => {
+  async function createUntitled(): Promise<HTMLTextAreaElement> {
+    const created = { ...file(3, '未命名.md'), content: '' }
+    api.createTextFile.mockResolvedValue(created)
+    api.file.mockImplementation(async (id: number) =>
+      id === 3 ? created : FILES.find((f) => f.id === id)
+    )
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newMarkdown') }))
+    return screen.findByRole<HTMLTextAreaElement>('textbox', {
+      name: i18n.t('library.actions.edit')
+    })
+  }
+
+  test('第一次保存时按一级标题起名，回执里可撤销', async () => {
+    api.writeFile.mockResolvedValue({ ...file(3, '未命名.md'), content_hash: 'h2' })
+    api.moveFile.mockResolvedValue({ ...file(3, '周报.md') })
+    const box = await createUntitled()
+    box.focus()
+    fireEvent.change(box, { target: { value: '# 周报\n\n本周进展' } })
+    press('s', { metaKey: true })
+    await waitFor(() =>
+      expect(api.moveFile).toHaveBeenCalledWith(3, 'my-docs/周报.md', { exact: true })
+    )
+    await waitFor(() =>
+      expect(useToastStore.getState().items.at(-1)?.title).toBe(
+        i18n.t('library.toast.renamedTo', { name: '周报.md' })
+      )
+    )
+    expect(useToastStore.getState().items.at(-1)?.action).toBeDefined()
+  })
+
+  test('什么都没写就离开：移到废纸篓，可撤销', async () => {
+    await createUntitled()
+    fireEvent.click(screen.getByTestId('library-preview-back'))
+    await waitFor(() =>
+      expect(useToastStore.getState().items.at(-1)?.title).toBe(
+        i18n.t('library.trash.deletedToastLibrary', { name: '未命名.md' })
+      )
+    )
+    expect(useToastStore.getState().items.at(-1)?.action).toBeDefined()
+  })
+
+  test('自己删了它再离开：不再删第二遍', async () => {
+    await createUntitled()
+    content().focus()
+    press('Escape')
+    content().focus()
+    press('Backspace', { metaKey: true })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
+    const titles = useToastStore.getState().items.map((item) => item.title)
+    expect(titles).toEqual([i18n.t('library.trash.deletedToastLibrary', { name: '未命名.md' })])
+  })
+
+  test('🔴 没离开、只是从搜索结果再打开同一个文件：不删', async () => {
+    api.search.mockResolvedValue({
+      hits: [
+        {
+          ...file(3, '未命名.md'),
+          content: '',
+          snippet: '',
+          rank: -1,
+          match: 'filename',
+          lane: 'fts'
+        }
+      ],
+      total: 1,
+      warnings: [],
+      search_mode: 'fts',
+      semantic: { available: true, model: 'm', chunks: 1 }
+    })
+    await createUntitled()
+    fireEvent.change(searchBox(), { target: { value: '未命名' } })
+    fireEvent.click(await screen.findByTestId('library-search-row'))
+    await screen.findByRole('button', { name: i18n.t('library.actions.edit') })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
+    expect(useToastStore.getState().items).toHaveLength(0)
+  })
+
+  test('🔴 已在文件名框里改过名：保存时不再按标题改回去', async () => {
+    api.writeFile.mockResolvedValue({ ...file(3, '未命名.md'), content_hash: 'h2' })
+    api.moveFile.mockResolvedValue({ ...file(3, '我的笔记.md') })
+    const box = await createUntitled()
+    const nameField = screen.getByRole<HTMLInputElement>('textbox', {
+      name: i18n.t('library.rename.label')
+    })
+    fireEvent.change(nameField, { target: { value: '我的笔记' } })
+    fireEvent.submit(nameField.form as HTMLFormElement)
+    await waitFor(() => expect(api.moveFile).toHaveBeenCalledTimes(1))
+    // 改名的结果还没刷新回来，这一刻文件名看起来仍是「未命名」。
+    box.focus()
+    fireEvent.change(box, { target: { value: '# 周报\n\n本周进展' } })
+    press('s', { metaKey: true })
+    await waitFor(() => expect(api.writeFile).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
+    expect(api.moveFile.mock.calls.map(([, to]) => to)).toEqual(['my-docs/我的笔记.md'])
+  })
+
+  test('写了没保存就离开：留着（草稿还在）', async () => {
+    const box = await createUntitled()
+    fireEvent.change(box, { target: { value: '还没存' } })
+    fireEvent.click(screen.getByTestId('library-preview-back'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
+    expect(useToastStore.getState().items).toHaveLength(0)
+  })
+})
+
+describe('资料库：文件夹', () => {
+  const SUB = {
+    path: 'my-docs/sub',
+    parent_path: 'my-docs',
+    name: 'sub',
+    mount_id: 0,
+    file_count: 0
+  }
+
+  test('工具条「新建文件夹」：建在当前文件夹，建好就进去', async () => {
+    api.createFolder.mockResolvedValue({ ...SUB, path: 'my-docs/合同', name: '合同' })
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newFolder') }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
+      target: { value: '合同' }
+    })
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement)
+    await waitFor(() => expect(api.createFolder).toHaveBeenCalledWith('my-docs', '合同'))
+    await waitFor(() => expect(useLibraryTree.getState().selectedPath).toBe('my-docs/合同'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  test('重名：对话框留着，说清楚', async () => {
+    api.createFolder.mockRejectedValue(
+      Object.assign(new Error('exists'), {
+        code: 'E_INVALID_STATE',
+        data: { reason: 'name_taken' }
+      })
+    )
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newFolder') }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.submit(dialog.querySelector('form') as HTMLFormElement)
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('library.folderName.taken'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  test('左树里删文件夹：先藏起来给撤销，到期才真的移到废纸篓', async () => {
+    api.tree.mockResolvedValue({
+      ...(treeWith([]) as object),
+      folders: [
+        { path: 'my-docs', parent_path: '', name: 'my-docs', mount_id: 0, file_count: 2 },
+        SUB
+      ]
+    })
+    api.trashFolder.mockResolvedValue({ path: 'my-docs/sub', trashed: 0, removed: true })
+    useLibraryTree.getState().revealPath('my-docs/sub')
+    renderPage()
+    const row = await waitFor(() => {
+      const found = screen.getAllByRole('treeitem').find((el) => el.textContent === 'sub')
+      expect(found).toBeTruthy()
+      return found as HTMLElement
+    })
+    fireEvent.contextMenu(row)
+    fireEvent.click(
+      await screen.findByRole('menuitem', {
+        name: new RegExp(`^${i18n.t('library.tree.menu.trashFolder')}`)
+      })
+    )
+    const toast = useToastStore.getState().items.at(-1)
+    expect(toast?.title).toBe(i18n.t('library.folderName.trashedToast', { name: 'sub' }))
+    expect(toast?.action).toBeDefined()
+    await waitFor(() =>
+      expect(screen.getAllByRole('treeitem').some((el) => el.textContent === 'sub')).toBe(false)
+    )
+    expect(api.trashFolder).not.toHaveBeenCalled()
+
+    await act(async () => flushDeferredCommits())
+    await waitFor(() => expect(api.trashFolder).toHaveBeenCalledWith('my-docs/sub'))
+  })
+})
+
+describe('资料库：文件列表的键盘', () => {
+  test('只有一个 Tab 停靠；↑↓ 在文件之间走，Delete 移到废纸篓', async () => {
+    useLibraryTree.getState().setView('list')
+    renderPage()
+    await waitFor(() => expect(opener(2)).toBeTruthy())
+    expect(opener(1).tabIndex).toBe(0)
+    expect(opener(2).tabIndex).toBe(-1)
+
+    opener(1).focus()
+    fireEvent.keyDown(opener(1), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(opener(2))
+    await waitFor(() => expect(opener(2).tabIndex).toBe(0))
+    expect(opener(1).tabIndex).toBe(-1)
+
+    fireEvent.keyDown(opener(2), { key: 'Delete' })
+    expect(useToastStore.getState().items.at(-1)?.title).toBe(
+      i18n.t('library.trash.deletedToastLibrary', { name: 'b.md' })
+    )
+  })
+
+  test('网格里 ←→ 走一格', async () => {
+    useLibraryTree.getState().setView('grid')
+    renderPage()
+    await waitFor(() => expect(opener(2)).toBeTruthy())
+    opener(1).focus()
+    fireEvent.keyDown(opener(1), { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(opener(2))
+  })
+})
+
+describe('资料库：没保存的修改', () => {
+  test('列表里标出来；左栏入口列出这些文件，点一下打开', async () => {
+    useLibraryDrafts.setState({ drafts: { 2: { text: '没存', note: '', baseHash: 'h1' } } })
+    renderPage()
+    await waitFor(() => expect(opener(2)).toBeTruthy())
+    expect(screen.getAllByText(i18n.t('library.preview.unsavedPill')).length).toBeGreaterThan(0)
+
+    const entry = await screen.findByTestId('library-drafts-entry')
+    expect(entry.textContent).toContain(i18n.t('library.tree.drafts', { n: 1 }))
+    fireEvent.click(entry)
+    fireEvent.click(await screen.findByRole('menuitem', { name: /b\.md/ }))
+    await waitFor(() => expect(useLibraryTree.getState().selectedFileId).toBe(2))
   })
 })

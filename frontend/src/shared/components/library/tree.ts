@@ -115,7 +115,8 @@ export function buildLibraryTree(input: LibraryTreeInput): LibraryTreeNode[] {
     const path = mount.path
     const node = nodes.get(path) ?? emptyNode(path, path, 'root')
     node.kind = 'root'
-    node.name = path
+    // 界面上只显示标签本身；`@标签` 是 Agent 看到的路径写法，不是名字的一部分。
+    node.name = mount.label
     node.mountId = mount.id
     node.mount = mount
     node.readonly = mount.mode === 'ro'

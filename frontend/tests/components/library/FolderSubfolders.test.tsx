@@ -62,6 +62,7 @@ function renderAt(path: string): void {
         onOpenFolder={onOpenFolder}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
+        onNewFolder={vi.fn()}
         onImport={vi.fn()}
         onSearchLibrary={vi.fn()}
       />

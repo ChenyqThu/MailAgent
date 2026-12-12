@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { pickIconTone, type IconTone } from '@shared/components/email/attachmentPreview'
+import { canInvokeElectronIpc } from '@shared/ipc/client'
 import { describeError } from '@shared/lib/describeError'
 import {
   ERROR_REASONS,
@@ -144,6 +145,40 @@ export function openWithApp(file: Pick<LibraryFile, 'filename' | 'mime'>): OpenW
   if (/\.html?$/.test(name)) return 'browser'
   if ((file.mime ?? '').startsWith('video/') || /\.(mp4|mov|m4v|webm)$/.test(name)) return 'player'
   return null
+}
+
+/** 「打开原件」的文案。网页版没有系统应用可交，同一个动作改成下载原件。 */
+export function openActionLabel(file: Pick<LibraryFile, 'filename' | 'mime'>, t: TFunction): string {
+  if (!canInvokeElectronIpc()) return t('library.actions.downloadOriginal')
+  const app = openWithApp(file)
+  return app
+    ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) })
+    : t('library.actions.openSystem')
+}
+
+/** 只有桌面应用做得到的动作（在访达中显示、移到系统废纸篓、添加文件夹）在网页版的禁用原因；桌面端为 null。 */
+export function desktopOnlyReason(t: TFunction): string | null {
+  return canInvokeElectronIpc() ? null : t('library.error.desktopOnly')
+}
+
+/** 「新建 Markdown」起的默认名（`未命名.md`、`未命名 2.md`…），用户还没给它起过名字。 */
+export function isUntitledName(filename: string, t: TFunction): boolean {
+  const base = t('library.folder.untitledName').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${base}( \\d+)?\\.md$`).test(filename.normalize('NFC'))
+}
+
+/** 正文里第一个一级标题，清掉文件名里不能用的字符；没有就是 null。 */
+export function headingFilename(markdown: string): string | null {
+  const match = /^#[ \t]+(.+?)[ \t#]*$/m.exec(stripFrontmatter(markdown).body)
+  if (match === null) return null
+  const name = match[1]
+    .replace(/[\\/:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+/, '')
+    .trim()
+    .slice(0, 80)
+    .trim()
+  return name === '' ? null : name
 }
 
 /** 删除动作的文案 key（F12）。
@@ -304,6 +339,7 @@ export function libraryErrorText(err: unknown, t: TFunction): string {
   if (code === 'E_INVALID_STATE') return t('library.toast.actionFailed')
   // 资料库用它拒绝不该碰的名字和位置，describeError 会让用户去检查账户。401 才是登录问题。
   if (code === 'E_AUTH_FAILED' && httpStatus !== 401) return t('library.error.notAllowed')
+  if (code === 'E_UNSUPPORTED') return t('library.error.desktopOnly')
   return describeError(err, t).message
 }
 

@@ -35,18 +35,24 @@
         "toWritable": "Set to writable",
         "revealInFinder": "Reveal in Finder",
         "unmount": "Remove from Library",
-        "unmountHint": "Nothing on disk is touched. Existing links gray out, and come back when you add the same folder again"
+        "unmountHint": "Nothing on disk is touched. Existing links gray out, and come back when you add the same folder again",
+        "renameFolder": "Rename folder…",
+        "trashFolder": "Move to Trash",
+        "trashFolderHint": "Each file inside goes to Trash and can be restored within 30 days"
       },
+      "folderActions": "Actions for this folder",
+      "drafts": "{n, plural, one {# file has} other {# files have}} unsaved changes",
+      "draftsMenu": "Files with unsaved changes",
       "renameLabelFailed": "Couldn't rename the label",
       "toReadonlyFailed": "Couldn't set the folder to read-only",
       "toWritableFailed": "Couldn't set the folder to writable",
       "nodeMenuAria": "Actions for folder “{name}”",
-      "unmountedToast": "Removed “@{label}” from the Library. Files on disk weren't touched",
+      "unmountedToast": "Removed “{label}” from the Library. Files on disk weren't touched",
       "unmountedUndoHint": "Undo re-indexes the folder, which takes a while if it has many files",
       "unmountedOfflineHint": "Once the disk is connected again, use “Add folder” and pick the same folder. Its files and links will come back",
-      "unmountFailed": "Couldn't remove “@{label}” from the Library",
+      "unmountFailed": "Couldn't remove “{label}” from the Library",
       "remounting": "Re-indexing…",
-      "remountedToast": "“@{label}” is back in the Library"
+      "remountedToast": "“{label}” is back in the Library"
     },
     "folder": {
       "viewGrid": "Grid",
@@ -102,12 +108,15 @@
       "clearFilter": "Clear filter",
       "searchAll": "Search all of Library for “{q}”",
       "mountRemovedTitle": "This folder is no longer in the Library",
-      "mountRemovedHint": "Pick another folder on the left, or use “Add folder” to bring it back."
+      "mountRemovedHint": "Pick another folder on the left, or use “Add folder” to bring it back.",
+      "mountOfflineTitle": "This folder can't be read right now",
+      "mountOfflineHint": "The external disk may be unplugged, or the folder was moved. It comes back on its own once it's reconnected or put back. If you no longer need it, you can remove it from the Library. Files on disk won't be touched."
     },
     "actions": {
       "edit": "Edit",
       "openWith": "Open with {app}",
       "openSystem": "Open with system app",
+      "downloadOriginal": "Download original",
       "reveal": "Reveal in Finder",
       "keepToLibrary": "Save to Library",
       "saveParsedMd": "Save extracted text as Markdown",
@@ -124,7 +133,22 @@
       "label": "File name",
       "confirm": "Rename",
       "invalid": "File names can't contain “/” or start with “.”",
-      "taken": "This folder already has a file with that name. Pick a different name."
+      "taken": "This folder already has a file with that name. Pick a different name.",
+      "failed": "Couldn't rename this file"
+    },
+    "folderName": {
+      "createTitle": "New folder",
+      "renameTitle": "Rename folder",
+      "label": "Folder name",
+      "untitled": "New folder",
+      "create": "Create",
+      "rename": "Rename",
+      "invalid": "Folder names can't contain “/” or “\\”, or start with “.”",
+      "taken": "There's already a folder or file with that name here. Pick a different name.",
+      "renamedToast": "Renamed the folder to “{name}”",
+      "trashedToast": "Moved “{name}” to Trash",
+      "keptUnindexed": "“{name}” still has files the Library doesn't track, so the folder itself was kept",
+      "trashFailed": "Couldn't move the folder to Trash"
     },
     "history": {
       "title": "Version history",
@@ -185,7 +209,7 @@
       "truncated": "Long file — only the beginning is shown",
       "stale": "The text below is older than the file; parsing it again",
       "staleStalled": "The text below is older than the file, and parsing it again hasn't finished",
-      "extractor": "Parsed with {name}",
+      "ocrBadge": "Text recognized from images; may contain errors",
       "pendingHint": "It'll show up here once parsing finishes",
       "pendingStalled": "Not parsed yet",
       "pendingStalledHint": "It's been a while, so this no longer refreshes by itself. Refresh later, or open the original in another app.",
@@ -223,7 +247,9 @@
       "tooManyTitle": "This folder is too large",
       "tooMany": "It has at least {n, plural, one {# file} other {# files}}, over the 20,000-file limit. Choose a smaller subfolder.",
       "refusedTitle": "Couldn't add this folder",
-      "absPathNote": "The folder's full path on this computer is shown only here. Everywhere else, and to Agents, it appears as a path starting with @label."
+      "adding": "Adding and indexing…",
+      "addedToast": "Added “{label}” with {n, plural, one {# file} other {# files}}",
+      "absPathNote": "The folder's full path on this computer is shown only here. In the Library it appears under its display name, and Agents see a path starting with @label."
     },
     "settings": {
       "title": "Library",
@@ -271,6 +297,8 @@
       "tooShort": "Type at least 2 characters",
       "empty": "No matching files",
       "emptyHint": "Try a shorter query, or part of the filename.",
+      "emptyHintWithAttachments": "Searched library files and email attachments. Try a shorter query, or part of the filename.",
+      "fromMailAttachment": "Email attachment",
       "matchFts": "Keyword",
       "matchVec": "Semantic",
       "matchBoth": "Keyword + semantic",
@@ -355,7 +383,7 @@
     },
     "error": {
       "mountRejected": "This location can't be added. System folders, your home folder itself, and the Library's own folder aren't supported. Pick a specific subfolder.",
-      "mountOverlaps": "It overlaps with “@{label}”, which is already added (one is inside the other). Pick another folder, or remove “@{label}” first.",
+      "mountOverlaps": "It overlaps with “{label}”, which is already added (one is inside the other). Pick another folder, or remove “{label}” first.",
       "mountUnavailable": "This folder can't be read right now. The external disk may be unplugged, or the folder was moved. Reconnect it or put it back, then try again.",
       "labelInvalid": "The display name can't be empty, contain “/”, or start with “@”.",
       "labelTaken": "Another folder already uses this display name. Pick a different one.",
@@ -366,7 +394,8 @@
       "notUtf8": "This file isn't UTF-8. Writing to it here would damage it, so nothing was saved. Use another app to change it.",
       "snapshotDamaged": "This version is incomplete, and rolling back to it would damage the file, so nothing was changed.",
       "targetExists": "A file with that name is already there. Rename it or choose another folder.",
-      "restoreOccupied": "A file with the same name is in the original location. Move or rename it, then restore."
+      "restoreOccupied": "A file with the same name is in the original location. Move or rename it, then restore.",
+      "desktopOnly": "Only available in the desktop app"
     },
     "trash": {
       "notice": "Deleted files stay in Trash for 30 days, then are cleared automatically.",
@@ -422,7 +451,9 @@
       }
     },
     "chat": {
-      "prompt": "About {mention}, I'd like to ask:"
+      "prompt": "About {mention}, I'd like to ask:",
+      "attachmentPrompt": "About the attachment “{name}” on the email “{subject}” (attachment ID {id}), I'd like to ask:",
+      "attachmentPromptNoSubject": "About the email attachment “{name}” (attachment ID {id}), I'd like to ask:"
     }
   }
 }

@@ -12,12 +12,13 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useRouterState } from '@tanstack/react-router'
-import { FolderTree, Search } from 'lucide-react'
+import { FilePlus, FolderPlus, FolderTree, Search, TriangleAlert, Upload } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { Button } from '@shared/components/ui/button'
 import { PageFrame } from '@shared/components/layout/PageFrame'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -25,7 +26,11 @@ import { useMediaQuery } from '@shared/hooks/useMediaQuery'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { TRASH_SLUG } from '@shared/libraryConstants'
 import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
-import { startLibraryChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
+import {
+  openChatModal,
+  prefillChatPrompt,
+  startLibraryChatWithPrompt
+} from '@shared/state/ai-chat-panel'
 import { useLibraryTree } from '@shared/state/library-tree'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import type { MainPage } from '@shared/state/tab-workspace'
@@ -43,8 +48,12 @@ import {
 } from './fileMeta'
 import { FilePreview } from './FilePreview'
 import { FolderView } from './FolderView'
-import { buildLibraryChatPrompt, libraryMentionRefOf } from './libraryChat'
-import { LIBRARY_CONTENT_ATTR } from './libraryKeys'
+import {
+  buildAttachmentChatPrompt,
+  buildLibraryChatPrompt,
+  libraryMentionRefOf
+} from './libraryChat'
+import { isLibraryContentKey, LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { LibrarySearchResults } from './LibrarySearchPanel'
 import {
   createWithFreeName,
@@ -55,8 +64,10 @@ import {
   useLibraryUpload
 } from './hooks'
 import { LibraryTreePanel } from './LibraryTreePanel'
+import { useRemoveMountWithUndo } from './mountHooks'
 import { revealLibraryTarget } from './libraryIpc'
 import { useLibraryFileActions } from './useLibraryFileActions'
+import { useLibraryFolderActions } from './useLibraryFolderActions'
 
 const LIBRARY_MAIN_PAGE: MainPage = 'library'
 
@@ -113,6 +124,13 @@ export function LibraryWorkspace(): ReactElement {
   const unknownMount = path.startsWith('@') && mount === null
   // 停在一个刚被移除的文件夹里。选中项不动：撤销之后内容自己回来。
   const mountGone = unknownMount && tree.data !== undefined
+  // 挂载的盘拔了 / 目录移走：文件夹读不出来，「重试」也不会好，直接说原因、给出路。
+  const offlineMount = mount !== null && mount.status !== 'ok' ? mount : null
+  const { remove: removeMount } = useRemoveMountWithUndo()
+  const removeOfflineMount = (): void => {
+    if (offlineMount !== null)
+      removeMount({ id: offlineMount.id, label: offlineMount.label, available: false })
+  }
   const previewing = fileRef !== null && !mountGone && (!searching || fromSearch)
   const previewKey = previewing ? refKey(fileRef) : null
   const segments = pathLabels(path, t)
@@ -260,6 +278,36 @@ export function LibraryWorkspace(): ReactElement {
     ;(opener ?? content).focus({ preventScroll: true })
   }, [previewKey])
 
+  // 选中并展开到某个文件夹（新建的文件夹可能在折叠着的上级里）。
+  const showFolder = useCallback(
+    (next: string): void => {
+      openFolder(next)
+      revealPath(next)
+    },
+    [openFolder, revealPath]
+  )
+  const folderActions = useLibraryFolderActions({
+    onRenamed: (from, to) => {
+      const current = useLibraryTree.getState().selectedPath
+      if (current === from || current?.startsWith(`${from}/`)) {
+        const { selectedFileId } = useLibraryTree.getState()
+        selectFolder(to + current.slice(from.length))
+        // 选文件夹会关掉正开着的文件；改名不该让它消失。
+        selectFile(selectedFileId)
+      }
+    },
+    onTrashed: (folderPath) => {
+      const current = useLibraryTree.getState().selectedPath
+      if (current === folderPath || current?.startsWith(`${folderPath}/`))
+        openFolder(folderPath.slice(0, folderPath.lastIndexOf('/')))
+    }
+  })
+  const newFolderIn = useCallback(
+    (parentPath: string): void =>
+      folderActions.create(parentPath, (created) => showFolder(created.path)),
+    [folderActions, showFolder]
+  )
+
   const actions = useLibraryFileActions({
     // 删除之后那份预览指向的行已经进了废纸篓：回到文件夹视图，别停在一个死引用上。
     // 移动 / 另存 / 另存解析版则相反 —— 新落点就是用户下一步想看的东西，直接跟过去。
@@ -342,12 +390,14 @@ export function LibraryWorkspace(): ReactElement {
 
   // 「问 AI」按钮（design §9.4 「资料库页 dock」+ L16）：**不加 ConversationContextSource
   // 第五档**，走显式声明那条路 —— 唤出 dock 并预置一枚与用户自己 @ 出来逐字一样的库文件提及。
-  // 投影行（邮件附件，没有 library id）没法被 `library_read` 读，只开 dock 不预置。
+  // 投影行（邮件附件）没有库文件 id、做不成提及：预填一句写明附件名和附件编号的话。
   const openChatFor = useCallback(
     (file: LibraryFile): void => {
       const ref = libraryMentionRefOf(file)
       if (ref === null) {
-        useAIChatPanel.getState().openChatModal()
+        const prompt = buildAttachmentChatPrompt(file, (key, vars) => t(key, vars))
+        if (prompt === null) openChatModal()
+        else prefillChatPrompt(prompt)
         return
       }
       startLibraryChatWithPrompt(
@@ -365,6 +415,50 @@ export function LibraryWorkspace(): ReactElement {
     trash ||
     unknownMount ||
     (mount !== null && (mount.mode === 'ro' || mount.status !== 'ok'))
+  const canCreateHere = !readonly && selectedPath !== null
+
+  const onNewKey = useCallback(
+    (event: KeyboardEvent): boolean => {
+      if (!isLibraryContentKey(event)) return false
+      event.preventDefault()
+      newMarkdown(path)
+      return true
+    },
+    [newMarkdown, path]
+  )
+  useKeymapShortcut('libraryNew', onNewKey, { enabled: canCreateHere })
+  useRegisterPaletteCommands(
+    'library-folder',
+    [
+      {
+        id: 'new-markdown',
+        label: t('library.tree.menu.newMarkdown'),
+        keywords: ['new markdown', 'note', '新建', '笔记'],
+        icon: FilePlus,
+        shortcut: 'libraryNew',
+        run: () => newMarkdown(path)
+      },
+      {
+        id: 'import',
+        label: t('library.tree.menu.importFile'),
+        keywords: ['import', 'upload', '导入', '上传'],
+        icon: Upload,
+        run: () => importInto(path)
+      },
+      {
+        id: 'new-folder',
+        label: t('library.tree.menu.newFolder'),
+        keywords: ['new folder', '新建文件夹'],
+        icon: FolderPlus,
+        run: () => newFolderIn(path)
+      }
+    ],
+    {
+      title: t('palette.context.libraryFolder', { name: currentFolderLabel }),
+      level: 'page',
+      enabled: canCreateHere
+    }
+  )
 
   return (
     <PageFrame
@@ -403,6 +497,12 @@ export function LibraryWorkspace(): ReactElement {
               onReveal={(folderPath) =>
                 void revealLibraryTarget({ kind: 'folder', path: folderPath })
               }
+              onOpenDraft={(id) =>
+                void api.file(id).then(goToFile, (err: unknown) =>
+                  toastLibraryFailure(t('library.preview.loadFailed'), err, t)
+                )
+              }
+              folderActions={folderActions}
             />
           </div>
         </div>
@@ -449,6 +549,20 @@ export function LibraryWorkspace(): ReactElement {
                 hint={t('library.empty.mountRemovedHint')}
               />
             )
+          ) : offlineMount !== null ? (
+            searching || previewing ? null : (
+              <EmptyState
+                fill
+                icon={<TriangleAlert size={20} strokeWidth={1.8} aria-hidden />}
+                title={t('library.empty.mountOfflineTitle')}
+                hint={t('library.empty.mountOfflineHint')}
+                action={
+                  <Button size="sm" variant="secondary" onClick={removeOfflineMount}>
+                    {t('library.tree.menu.unmount')}
+                  </Button>
+                }
+              />
+            )
           ) : selectedPath !== null ? (
             <div hidden={searching || previewing} className="min-h-0 flex-1">
               <FolderView
@@ -460,6 +574,7 @@ export function LibraryWorkspace(): ReactElement {
                 onOpenFolder={openFolder}
                 onDropFiles={(files) => void upload(path, files)}
                 onNewMarkdown={() => newMarkdown(path)}
+                onNewFolder={() => newFolderIn(path)}
                 onImport={() => importInto(path)}
                 onSearchLibrary={(q) => {
                   changeQuery(q)
@@ -475,6 +590,7 @@ export function LibraryWorkspace(): ReactElement {
           )}
         </div>
       </div>
+      {folderActions.dialog}
       <input
         ref={fileInputRef}
         type="file"

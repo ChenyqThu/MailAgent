@@ -189,6 +189,8 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_LibraryFileItemDto_: SuccessEnvelopeLibraryFileItemDto
   SuccessEnvelope_LibraryFileTextData_: SuccessEnvelopeLibraryFileTextData
   SuccessEnvelope_LibraryFolderData_: SuccessEnvelopeLibraryFolderData
+  SuccessEnvelope_LibraryFolderNodeDto_: SuccessEnvelopeLibraryFolderNodeDto
+  SuccessEnvelope_LibraryFolderTrashData_: SuccessEnvelopeLibraryFolderTrashData
   SuccessEnvelope_LibraryMountRecordData_: SuccessEnvelopeLibraryMountRecordData
   SuccessEnvelope_LibraryPreviewTokenData_: SuccessEnvelopeLibraryPreviewTokenData
   SuccessEnvelope_LibraryPublishBundleData_: SuccessEnvelopeLibraryPublishBundleData
@@ -4309,6 +4311,32 @@ export interface LibraryFolderNodeDto {
   name: string
   mount_id?: number | null
   file_count?: number | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryFolderNodeDto {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFolderNodeDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeLibraryFolderTrashData {
+  status?: 'success'
+  schema_version?: number
+  data: LibraryFolderTrashData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface LibraryFolderTrashData {
+  path: string
+  trashed: number
+  removed: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeLibraryMountRecordData {

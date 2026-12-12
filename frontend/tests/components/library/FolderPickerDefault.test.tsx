@@ -3,10 +3,10 @@
 // 选文件夹的对话框打开时停在哪：存进来 = 上次存的文件夹，移动 = 文件现在的位置（只定位不选中）。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const { api } = vi.hoisted(() => ({ api: { tree: vi.fn() } }))
+const { api } = vi.hoisted(() => ({ api: { tree: vi.fn(), createFolder: vi.fn() } }))
 
 vi.mock('@shared/api/library', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -93,5 +93,32 @@ describe('移动', () => {
     expect(screen.getByText('2026')).toBeTruthy()
     expect(screen.getByText('我的文档 / 合同 / a.md')).toBeTruthy()
     expect(confirmButton('confirmMove').disabled).toBe(true)
+  })
+})
+
+describe('选择器里新建文件夹', () => {
+  test('建在选中的文件夹里，建好就选中它', async () => {
+    api.createFolder.mockResolvedValue(folder('my-docs/新项目'))
+    const onConfirm = renderPicker('keep')
+    fireEvent.click(await screen.findByText(i18n.t('library.tree.roots.my-docs')))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newFolder') }))
+    const input = (await screen.findByLabelText(
+      i18n.t('library.folderName.label')
+    )) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '新项目' } })
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    await waitFor(() => expect(api.createFolder).toHaveBeenCalledWith('my-docs', '新项目'))
+    await waitFor(() => expect(screen.queryByLabelText(i18n.t('library.folderName.label'))).toBeNull())
+    fireEvent.click(confirmButton('confirmKeep'))
+    expect(onConfirm).toHaveBeenCalledWith('my-docs/新项目')
+  })
+
+  test('还没选文件夹时不能新建', async () => {
+    renderPicker('keep')
+    await screen.findByText(i18n.t('library.tree.roots.my-docs'))
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: i18n.t('library.tree.menu.newFolder') })
+        .disabled
+    ).toBe(true)
   })
 })

@@ -60,9 +60,9 @@ export function parseLibrarySnippet(snippet: string | null | undefined): Library
   return out
 }
 
-/** 投影行（邮件附件）不在 `library_file` 里，`GET /library/search` 恒不返回它们；
- *  这里滤掉 `id === null` 是**类型上的守卫**，不是业务分支 —— 没有 id 就没有深链去处，
- *  渲染出来只会是一行点不动的结果。 */
+/** 投影行（邮件附件）不在 `library_file` 里，`GET /library/search` 只在带 `include_attachments`
+ *  时返回它们（只有资料库页自己的搜索带，结果面按 `refOf` 打开）。这里给按 id 寻址的入口
+ *  （⌘K、事项关联、选择器）滤掉 `id === null`：没有 id 就没有深链去处。 */
 export function libraryAddressableHits(
   hits: readonly LibrarySearchHit[]
 ): Array<LibrarySearchHit & { id: number }> {

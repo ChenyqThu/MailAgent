@@ -30,10 +30,7 @@ import { RotateCcw, Search, X } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { LibrarySearchWarnings } from '@shared/components/command/LibraryHitRow'
-import {
-  libraryAddressableHits,
-  parseLibrarySnippet
-} from '@shared/components/command/paletteLibrary'
+import { parseLibrarySnippet } from '@shared/components/command/paletteLibrary'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
@@ -44,9 +41,18 @@ import { qk } from '@shared/lib/queryKeys'
 import type { ShortcutId } from '@shared/keymap'
 import type { LibrarySearchLane } from '@shared/libraryConstants'
 
-import { displayName, displayPath, fileTimeLabel, libraryIconTone, refKey } from './fileMeta'
+import {
+  displayName,
+  displayPath,
+  fileTimeLabel,
+  isProjection,
+  libraryErrorText,
+  libraryIconTone,
+  refKey,
+  refOf
+} from './fileMeta'
 import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
-import { Notice, Pill } from './parts'
+import { DraftPill, Notice, Pill } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
 
 /** lane 徽标的词表。🔴 与 `hit.match`（filename / text）是**两个独立词表**，别混用。 */
@@ -152,11 +158,13 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
   const Icon = tone.Icon
   // 切段一次，渲染时只映射节点 —— 正文不进 innerHTML（见文件头 ②）。
   const segments = useMemo(() => parseLibrarySnippet(hit.snippet), [hit.snippet])
+  const ref = refOf(hit)
+  const attachment = isProjection(hit)
   return (
     <button
       type="button"
       data-testid="library-search-row"
-      data-file-key={hit.id === null ? undefined : refKey({ id: hit.id })}
+      data-file-key={ref === null ? undefined : refKey(ref)}
       onClick={onSelect}
       className="flex w-full items-start gap-2.5 border-b border-ink-border-soft px-4 py-2 text-left transition-colors duration-fast hover:bg-ink-3/60"
     >
@@ -166,6 +174,8 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate text-aux text-ink-fg">{displayName(hit)}</span>
+          <DraftPill fileId={hit.id} />
+          {attachment ? <Pill tone="ink">{t('library.search.fromMailAttachment')}</Pill> : null}
           <Pill tone={hit.lane === 'vec' ? 'ai' : hit.lane === 'both' ? 'accent' : 'info'}>
             {t(LANE_LABEL_KEY[hit.lane])}
           </Pill>
@@ -175,7 +185,7 @@ function HitRow({ hit, onSelect }: { hit: LibrarySearchHit; onSelect(): void }):
           </span>
         </span>
         <span className="mt-0.5 block truncate text-micro text-ink-fg-3">
-          {displayPath(hit.path, t)}
+          {attachment && hit.source_label ? hit.source_label : displayPath(hit.path, t)}
         </span>
         {segments.length > 0 ? (
           <span
@@ -216,8 +226,8 @@ export function LibrarySearchResults({
   onSelectFile
 }: {
   query: string
-  /** 命中恒有 library id（服务端不返投影行），调用方按 id 去打开。 */
-  onSelectFile(hit: LibrarySearchHit & { id: number }): void
+  /** 库内文件带 id；邮件附件 `id` 为 null、带 `attachment_id`，调用方按 `refOf` 去打开。 */
+  onSelectFile(hit: LibrarySearchHit): void
 }): ReactElement {
   const { t } = useTranslation()
   const api = useLibraryApi()
@@ -225,17 +235,19 @@ export function LibrarySearchResults({
     api,
     query,
     limit: SEARCH_PAGE_LIMIT,
+    includeAttachments: true,
     queryKeyPrefix: qk.library.search()
   })
 
   const addressable = useWithoutPendingTrash(
-    useMemo(() => libraryAddressableHits(search.data?.hits ?? []), [search.data])
+    useMemo(() => (search.data?.hits ?? []).filter((hit) => refOf(hit) !== null), [search.data])
   )
 
   if (query.trim() !== '' && search.isError && search.data === undefined) {
     return (
       <QueryErrorState
         title={t('library.search.failed')}
+        hint={libraryErrorText(search.error, t)}
         retryLabel={t('library.search.retry')}
         onRetry={() => void search.refetch()}
         error={search.error}
@@ -249,10 +261,7 @@ export function LibrarySearchResults({
 
   const { warnings, semantic } = search.data
   return (
-    <div
-      className="h-full min-h-0 overflow-y-auto scrollbar-thin"
-      onKeyDown={moveRowFocus}
-    >
+    <div className="h-full min-h-0 overflow-y-auto scrollbar-thin" onKeyDown={moveRowFocus}>
       {/* 这一行始终占位，只换文字：语义结果开始和结束时，下面的列表都不会上下移动。 */}
       <div
         role="status"
@@ -284,13 +293,14 @@ export function LibrarySearchResults({
       <div
         data-testid="library-search-list"
         aria-busy={search.isPlaceholderData}
-        className={cn(
-          'transition-opacity duration-fast',
-          search.isPlaceholderData && 'opacity-60'
-        )}
+        className={cn('transition-opacity duration-fast', search.isPlaceholderData && 'opacity-60')}
       >
         {addressable.map((hit) => (
-          <HitRow key={hit.id} hit={hit} onSelect={() => onSelectFile(hit)} />
+          <HitRow
+            key={hit.id ?? `a:${hit.attachment_id}`}
+            hit={hit}
+            onSelect={() => onSelectFile(hit)}
+          />
         ))}
       </div>
       {addressable.length === 0 && warnings.length === 0 ? (
@@ -299,7 +309,9 @@ export function LibrarySearchResults({
           className="grid place-items-center gap-1 px-6 py-16 text-center"
         >
           <div className="text-aux text-ink-fg-1">{t('library.search.empty')}</div>
-          <div className="text-meta text-ink-fg-3">{t('library.search.emptyHint')}</div>
+          <div className="text-meta text-ink-fg-3">
+            {t('library.search.emptyHintWithAttachments')}
+          </div>
         </div>
       ) : null}
     </div>

@@ -5,25 +5,29 @@
 
 import { type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, FolderOpen, RotateCcw } from 'lucide-react'
+import { Download, ExternalLink, FolderOpen, RotateCcw } from 'lucide-react'
 
 import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { canInvokeElectronIpc } from '@shared/ipc/client'
 
 import {
+  desktopOnlyReason,
   libraryErrorText,
-  openWithApp,
+  openActionLabel,
   splitPdfPages,
   stripFrontmatter,
   type LibraryFileRef
 } from './fileMeta'
 import { useLibraryTextQuery } from './hooks'
 import { FrontmatterLine } from './MarkdownEditor'
-import { Notice } from './parts'
+import { Notice, Pill } from './parts'
 
-function OpenWithButton({
+/** 「用系统应用打开」；网页版是「下载原件」。原件不在了就禁用。 */
+export function OpenWithButton({
   file,
   onOpen
 }: {
@@ -31,13 +35,42 @@ function OpenWithButton({
   onOpen(): void
 }): ReactElement {
   const { t } = useTranslation()
-  const app = openWithApp(file)
+  const Icon = canInvokeElectronIpc() ? ExternalLink : Download
   return (
     <Button size="sm" variant="secondary" disabled={file.status !== 'present'} onClick={onOpen}>
-      <ExternalLink size={13} aria-hidden />
-      {app ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) }) : t('library.actions.openSystem')}
+      <Icon size={13} aria-hidden />
+      {openActionLabel(file, t)}
     </Button>
   )
+}
+
+/** 「在访达中显示」：原件不在了禁用；网页版做不到，悬停说明原因。 */
+export function RevealButton({
+  file,
+  onReveal
+}: {
+  file: LibraryFile
+  onReveal(): void
+}): ReactElement {
+  const { t } = useTranslation()
+  const desktopOnly = desktopOnlyReason(t)
+  const button = (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={file.status !== 'present'}
+      aria-disabled={desktopOnly !== null || undefined}
+      aria-description={desktopOnly ?? undefined}
+      className={desktopOnly === null ? undefined : 'cursor-not-allowed opacity-50'}
+      onClick={() => {
+        if (desktopOnly === null) onReveal()
+      }}
+    >
+      <FolderOpen size={13} aria-hidden />
+      {t('library.actions.reveal')}
+    </Button>
+  )
+  return desktopOnly === null ? button : <HoverTip text={desktopOnly}>{button}</HoverTip>
 }
 
 interface Props {
@@ -124,15 +157,7 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
               </Button>
             ) : null}
             <OpenWithButton file={file} onOpen={onOpenExternal} />
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={file.status !== 'present'}
-              onClick={onReveal}
-            >
-              <FolderOpen size={13} aria-hidden />
-              {t('library.actions.reveal')}
-            </Button>
+            <RevealButton file={file} onReveal={onReveal} />
           </div>
         </div>
       </div>
@@ -144,10 +169,13 @@ export function ParsedTextView({ file, fileRef, onOpenExternal, onReveal }: Prop
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-micro text-ink-fg-3">
-          {t('library.preview.extractor', { name: text.data.extractor ?? '—' })}
-          {text.data.truncated ? ` · ${t('library.preview.truncated')}` : ''}
-        </span>
+        {/* 用了哪个解析器对读者没有意义；只有 OCR 值得提一句：识别出来的字可能有错。 */}
+        {/ocr/i.test(text.data.extractor ?? '') ? (
+          <Pill tone="ink">{t('library.preview.ocrBadge')}</Pill>
+        ) : null}
+        {text.data.truncated ? (
+          <span className="text-meta text-ink-fg-3">{t('library.preview.truncated')}</span>
+        ) : null}
         <span className="ml-auto">
           <OpenWithButton file={file} onOpen={onOpenExternal} />
         </span>

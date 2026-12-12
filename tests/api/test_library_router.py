@@ -503,3 +503,32 @@ def test_not_utf8_text_is_flagged_and_refused(lib):
     status, _, body = _err(c.put(f"/api/library/file/{f['id']}", json={"content": opened["content"], "expected_hash": opened["content_hash"]}))
     assert status == 409 and body["data"] == {"reason": "not_utf8"}
     assert c.get(f"/api/library/file/{f['id']}/inline").content == raw
+
+
+# ── 第二轮：搜索带邮件附件 / 文件夹新建、改名、移到废纸篓 ─────────────────────────
+
+
+def test_search_includes_mail_attachments_only_on_request(lib):
+    c, _ = lib
+    f = _create(c, "my-docs", "report notes.md", "x")
+    plain = _data(c.get("/api/library/search", params={"q": "report", "mode": "fts"}))
+    assert [h["id"] for h in plain["hits"]] == [f["id"]]
+    both = _data(c.get("/api/library/search", params={"q": "report", "mode": "fts", "include_attachments": "true"}))
+    att = [h for h in both["hits"] if h["id"] is None]
+    assert [h["attachment_id"] for h in att] == [ATT_NORMAL_ID] and att[0]["is_projection"] is True
+
+
+def test_folder_create_rename_trash_endpoints(lib):
+    c, _ = lib
+    made = _data(c.post("/api/library/folder", json={"parent_path": "my-docs", "name": "Q3"}))
+    assert made["path"] == "my-docs/Q3"
+    status, code, body = _err(c.post("/api/library/folder", json={"parent_path": "my-docs", "name": "Q3"}))
+    assert status == 409 and body["data"] == {"reason": "name_taken"}
+    f = _create(c, "my-docs/Q3", "a.md", "x")
+    renamed = _data(c.post("/api/library/folder/rename", json={"path": "my-docs/Q3", "name": "Q4"}))
+    assert renamed["path"] == "my-docs/Q4"
+    assert _data(c.get(f"/api/library/file/{f['id']}"))["parent_path"] == "my-docs/Q4"
+    gone = _data(c.delete("/api/library/folder", params={"path": "my-docs/Q4"}))
+    assert gone == {"path": "my-docs/Q4", "trashed": 1, "removed": True}
+    status, code, _ = _err(c.delete("/api/library/folder", params={"path": "my-docs"}))
+    assert status == 400 and code == "E_INVALID_ARG"

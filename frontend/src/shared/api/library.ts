@@ -17,6 +17,7 @@ import type {
   LibraryFileText,
   LibraryHistoryEntry,
   LibraryHistorySnapshot,
+  LibraryFolderNode,
   LibraryFolderPage,
   LibraryMount,
   LibraryRecentResponse,
@@ -212,7 +213,10 @@ export interface LibraryApi {
     q: string,
     limit?: number,
     mode?: LibrarySearchMode,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** `includeAttachments`：连邮件附件一起找（命中 `id` 为 null、带 `attachment_id`，排在库内结果之后）。
+     *  只有资料库页的搜索要它；⌘K、@ 提及、事项关联都按 id 寻址，不传。 */
+    options?: { includeAttachments?: boolean }
   ): Promise<LibrarySearchResponse>
   /** 最近改动的文件（不含 trashed / missing）——「还没输关键词」时的选择器空态。 */
   recent(limit?: number): Promise<LibraryRecentResponse>
@@ -239,6 +243,12 @@ export interface LibraryApi {
   rollback(fileId: number, historyId: number): Promise<LibraryFile>
   /** 邮件附件「另存到资料库」：真复制，从此与邮件解耦（design §1.1）。 */
   keepAttachment(attachmentId: number, targetPath: string): Promise<LibraryFile>
+  /** 在可写位置新建空文件夹；同名已存在时 409（`reason: name_taken`）。 */
+  createFolder(parentPath: string, name: string): Promise<LibraryFolderNode>
+  /** 文件夹改名，里面文件的 id 不变。 */
+  renameFolder(path: string, name: string): Promise<LibraryFolderNode>
+  /** 把库内文件夹里的文件逐个移到废纸篓（各自可从废纸篓恢复），再删掉空目录。挂载区不支持。 */
+  trashFolder(path: string): Promise<{ path: string; trashed: number; removed: boolean }>
   /** 不传 `mountId` = 全库对账。 */
   rescan(mountId?: number): Promise<LibraryRescanResult>
   mounts(): Promise<LibraryMount[]>
@@ -337,10 +347,16 @@ export function createLibraryApi(baseUrl: string): LibraryApi {
       q: string,
       limit?: number,
       mode?: LibrarySearchMode,
-      signal?: AbortSignal
+      signal?: AbortSignal,
+      options?: { includeAttachments?: boolean }
     ): Promise<LibrarySearchResponse> {
       return request(baseUrl, 'GET', '/library/search', {
-        query: { q, limit, mode },
+        query: {
+          q,
+          limit,
+          mode,
+          include_attachments: options?.includeAttachments === true ? 'true' : undefined
+        },
         signal
       })
     },
@@ -422,6 +438,21 @@ export function createLibraryApi(baseUrl: string): LibraryApi {
       return request(baseUrl, 'POST', '/library/keep-attachment', {
         body: { attachment_id: attachmentId, target_path: targetPath }
       })
+    },
+
+    createFolder(parentPath: string, name: string): Promise<LibraryFolderNode> {
+      return request(baseUrl, 'POST', '/library/folder', {
+        body: { parent_path: parentPath, name }
+      })
+    },
+
+    renameFolder(path: string, name: string): Promise<LibraryFolderNode> {
+      return request(baseUrl, 'POST', '/library/folder/rename', { body: { path, name } })
+    },
+
+    trashFolder(path: string): Promise<{ path: string; trashed: number; removed: boolean }> {
+      // 延迟提交到期时可能正在关窗，请求要能活过页面卸载。
+      return request(baseUrl, 'DELETE', '/library/folder', { query: { path }, keepalive: true })
     },
 
     rescan(mountId?: number): Promise<LibraryRescanResult> {

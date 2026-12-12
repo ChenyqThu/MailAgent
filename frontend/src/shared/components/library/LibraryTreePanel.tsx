@@ -13,12 +13,13 @@
 // 从资料库移除）。🔴 树里**没有绝对路径可显示** —— 数据来自 `GET /library/tree` 内嵌的
 // `LibraryMountSummary`，那个类型没有 `abs_path` 字段。
 
-import { useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowUpDown,
   Bot,
+  Ellipsis,
   ExternalLink,
   Lock,
   Mail,
@@ -45,10 +46,11 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
 
-import { isProjection, pathLabels, rootLabelKey } from './fileMeta'
+import { desktopOnlyReason, isProjection, pathLabels, rootLabelKey } from './fileMeta'
 import { LibrarySearchBar } from './LibrarySearchPanel'
 import { Notice } from './parts'
 import { useAddMountFlow } from './useAddMountFlow'
@@ -57,6 +59,12 @@ import { toastLibraryFailure } from './failure'
 import { libQk, useLibraryTreeQuery } from './hooks'
 import { useMountMutations, useRemoveMountWithUndo } from './mountHooks'
 import { buildLibraryTree, MOUNTS_GROUP_PATH, type LibraryTreeNode } from './tree'
+import { UnsavedDraftsMenu } from './UnsavedDraftsMenu'
+import {
+  isUnderHiddenFolder,
+  LIBRARY_FOLDER_HIDE_SCOPE,
+  type LibraryFolderActions
+} from './useLibraryFolderActions'
 
 const ICON_SIZE = 14
 
@@ -93,6 +101,9 @@ interface Props {
   onNewMarkdown(folderPath: string): void
   onImport(folderPath: string): void
   onReveal(folderPath: string): void
+  /** 「未保存的修改」入口里选了一个文件。 */
+  onOpenDraft(fileId: number): void
+  folderActions: LibraryFolderActions
 }
 
 export function LibraryTreePanel({
@@ -106,7 +117,9 @@ export function LibraryTreePanel({
   onExpandedChange,
   onNewMarkdown,
   onImport,
-  onReveal
+  onReveal,
+  onOpenDraft,
+  folderActions
 }: Props): ReactElement {
   const { t } = useTranslation()
   const tree = useLibraryTreeQuery()
@@ -118,7 +131,17 @@ export function LibraryTreePanel({
     anchorProps: menuAnchorProps,
     anchorRef: menuAnchorRef
   } = useCursorMenu<LibraryTreeNode>()
-  const addMount = useAddMountFlow()
+  // 选中并展开到新加的文件夹：它可能落在折叠着的「挂载的文件夹」分组里。
+  const showFolder = useCallback(
+    (next: string): void => {
+      onSelectFolder(next)
+      useLibraryTree.getState().revealPath(next)
+    },
+    [onSelectFolder]
+  )
+  const addMount = useAddMountFlow(showFolder)
+  const desktopOnly = desktopOnlyReason(t)
+  const hiddenFolders = useDeferredHidden(LIBRARY_FOLDER_HIDE_SCOPE)
   const mounts = useMountMutations()
   const qc = useQueryClient()
   const { remove: removeMount } = useRemoveMountWithUndo()
@@ -175,6 +198,11 @@ export function LibraryTreePanel({
     walk(roots)
     return map
   }, [roots])
+
+  const selectedNode = useMemo(() => {
+    const node = selectedPath === null ? undefined : byPath.get(selectedPath)
+    return node === undefined || node.kind === 'group' ? null : node
+  }, [byPath, selectedPath])
 
   const nodes = useMemo(() => {
     const toNode = (node: LibraryTreeNode): FileTreeNode => {
@@ -236,7 +264,9 @@ export function LibraryTreePanel({
           node.kind === 'group'
             ? 'mt-3 text-micro font-mono uppercase tracking-widest text-ink-fg-3'
             : undefined,
-        children: node.children.map(toNode)
+        children: node.children
+          .filter((child) => !isUnderHiddenFolder(child.path, hiddenFolders))
+          .map(toNode)
       }
     }
     // 加载中只出内置根（目录尚未建 ≠ 不能点）；挂载分组和废纸篓等数据到了再出，
@@ -245,7 +275,7 @@ export function LibraryTreePanel({
       ? roots.filter((node) => node.kind === 'root' && node.mount === null)
       : roots
     return shown.map(toNode)
-  }, [roots, t, tree.isPending])
+  }, [hiddenFolders, roots, t, tree.isPending])
 
   const menuItems = useMemo((): readonly PopmenuItem[] => {
     const node = menuPayload
@@ -268,7 +298,21 @@ export function LibraryTreePanel({
       kind: 'action',
       id: 'reveal',
       label: t('library.tree.menu.revealInFinder'),
+      disabled: desktopOnly !== null,
+      description: desktopOnly ?? undefined,
       onSelect: () => onReveal(node.path)
+    }
+    const newFolder: PopmenuItem = {
+      kind: 'action',
+      id: 'newfolder',
+      label: t('library.tree.menu.newFolder'),
+      onSelect: () => folderActions.create(node.path, (created) => showFolder(created.path))
+    }
+    const renameFolder: PopmenuItem = {
+      kind: 'action',
+      id: 'rename-folder',
+      label: t('library.tree.menu.renameFolder'),
+      onSelect: () => folderActions.rename(node.path)
     }
     // 挂载根：这一支必须排在 `node.readonly` 短路之前 —— 只读挂载根照样要能改名 / 切回可写 / 移除。
     if (node.kind === 'root' && node.mount !== null) {
@@ -291,6 +335,7 @@ export function LibraryTreePanel({
       if (node.unavailable) return [unmount, unmountHint]
       const toMode = mount.mode === 'ro' ? 'rw' : 'ro'
       return [
+        ...(mount.mode === 'rw' ? [newFolder, { kind: 'separator' as const, id: 's-new' }] : []),
         {
           kind: 'action',
           id: 'rename-label',
@@ -326,6 +371,24 @@ export function LibraryTreePanel({
       ]
     }
     if (node.readonly) return [reveal]
+    // 子文件夹（不是根）：可以改名；库内的还能整个移到废纸篓。挂载区的删除只走系统废纸篓，这里不给。
+    const folderItems: PopmenuItem[] =
+      node.kind !== 'folder'
+        ? []
+        : node.path.startsWith('@')
+          ? [{ kind: 'separator', id: 's2' }, renameFolder]
+          : [
+              { kind: 'separator', id: 's2' },
+              renameFolder,
+              {
+                kind: 'action',
+                id: 'trash-folder',
+                label: t('library.tree.menu.trashFolder'),
+                description: t('library.tree.menu.trashFolderHint'),
+                tone: 'danger',
+                onSelect: () => folderActions.trash(node.path)
+              }
+            ]
     return [
       ...(node.kind === 'root'
         ? [
@@ -348,10 +411,39 @@ export function LibraryTreePanel({
         label: t('library.tree.menu.importFile'),
         onSelect: () => onImport(node.path)
       },
+      newFolder,
       { kind: 'separator', id: 's1' },
-      reveal
+      reveal,
+      ...folderItems
     ]
-  }, [menuPayload, mounts, onImport, onNewMarkdown, onReveal, removeMount, t])
+  }, [
+    desktopOnly,
+    folderActions,
+    menuPayload,
+    mounts,
+    onImport,
+    onNewMarkdown,
+    onReveal,
+    removeMount,
+    showFolder,
+    t
+  ])
+
+  const addFolderButton = (
+    <button
+      type="button"
+      aria-disabled={desktopOnly !== null}
+      aria-description={desktopOnly ?? undefined}
+      onClick={() => {
+        if (desktopOnly === null) void addMount.begin()
+      }}
+      className="mt-2 flex h-[30px] w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 text-left text-body text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+    >
+      <span className="grid w-3.5 shrink-0 place-items-center" />
+      <Plus size={ICON_SIZE} strokeWidth={2} aria-hidden />
+      <span className="flex-1 truncate">{t('library.tree.addFolder')}</span>
+    </button>
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -418,7 +510,29 @@ export function LibraryTreePanel({
               width={200}
             />
           </div>
+          {/* 节点菜单的可见入口：右键和 ⇧F10 之外，鼠标和键盘用户都能从这里打开选中文件夹的操作。 */}
+          <HoverTip portal side="bottom" text={t('library.tree.folderActions')}>
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-label={t('library.tree.folderActions')}
+              data-testid="library-tree-folder-menu"
+              aria-disabled={selectedNode === null}
+              onClick={(event) => {
+                if (selectedNode === null) return
+                const rect = event.currentTarget.getBoundingClientRect()
+                openMenuAt(
+                  { clientX: rect.left, clientY: rect.bottom, preventDefault: () => undefined },
+                  selectedNode
+                )
+              }}
+              className={TOOL_BUTTON_CLASS}
+            >
+              <Ellipsis size={14} />
+            </button>
+          </HoverTip>
         </div>
+        <UnsavedDraftsMenu onOpenFile={onOpenDraft} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5 scrollbar-thin">
         {tree.isError && (
@@ -460,15 +574,13 @@ export function LibraryTreePanel({
             <Skeleton rows={2} width="2/3" />
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => void addMount.begin()}
-          className="mt-2 flex h-[30px] w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 text-left text-body text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-        >
-          <span className="grid w-3.5 shrink-0 place-items-center" />
-          <Plus size={ICON_SIZE} strokeWidth={2} aria-hidden />
-          <span className="flex-1 truncate">{t('library.tree.addFolder')}</span>
-        </button>
+        {desktopOnly === null ? (
+          addFolderButton
+        ) : (
+          <HoverTip portal side="right" text={desktopOnly} className="flex w-full">
+            {addFolderButton}
+          </HoverTip>
+        )}
       </div>
       <span {...menuAnchorProps} />
       <Popmenu
@@ -568,26 +680,35 @@ function RenameMountBody({
   const { t } = useTranslation()
   const [label, setLabel] = useState(target.label)
   const trimmed = label.trim()
+  const canSubmit = !busy && trimmed !== ''
   return (
     <DialogContent className="w-[440px]">
-      <DialogHeader>
-        <DialogTitle>{t('library.tree.menu.renameLabel')}</DialogTitle>
-      </DialogHeader>
-      <label className="block">
-        <span className="mb-1 block text-aux text-ink-fg-1">{t('library.mount.label')}</span>
-        <Input value={label} onChange={(e) => setLabel(e.target.value)} autoFocus />
-        <span className="mt-1 block font-mono text-meta text-ink-fg-3">
-          @{trimmed === '' ? target.label : trimmed}
-        </span>
-      </label>
-      <DialogFooter>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        <Button size="sm" disabled={busy || trimmed === ''} onClick={() => onSubmit(trimmed)}>
-          {t('library.tree.menu.saveLabel')}
-        </Button>
-      </DialogFooter>
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (canSubmit) onSubmit(trimmed)
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{t('library.tree.menu.renameLabel')}</DialogTitle>
+        </DialogHeader>
+        <label className="block">
+          <span className="mb-1 block text-aux text-ink-fg-1">{t('library.mount.label')}</span>
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} autoFocus />
+          <span className="mt-1 block font-mono text-meta text-ink-fg-3">
+            @{trimmed === '' ? target.label : trimmed}
+          </span>
+        </label>
+        <DialogFooter>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" size="sm" disabled={!canSubmit}>
+            {t('library.tree.menu.saveLabel')}
+          </Button>
+        </DialogFooter>
+      </form>
     </DialogContent>
   )
 }

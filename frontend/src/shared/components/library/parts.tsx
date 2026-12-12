@@ -8,6 +8,7 @@ import { AlertTriangle, Info } from 'lucide-react'
 import type { LibraryFile } from '@shared/api/types/library'
 import { useReportConfig } from '@shared/components/agents/hooks'
 import { cn } from '@shared/lib/cn'
+import { useLibraryDraft } from '@shared/state/library-drafts'
 
 import { knownActorLabel, sourceTone, trashDaysLeft } from './fileMeta'
 
@@ -131,6 +132,14 @@ function CustomAgentName({ agentId }: { agentId: string }): React.ReactElement {
   return <>{title ? title : t('library.common.actorAgentFallback')}</>
 }
 
+/** 这个文件有没保存的修改（列表和搜索结果里提醒一眼）。 */
+export function DraftPill({ fileId }: { fileId: number | null }): React.ReactElement | null {
+  const { t } = useTranslation()
+  return useLibraryDraft(fileId) === undefined ? null : (
+    <Pill tone="warn">{t('library.preview.unsavedPill')}</Pill>
+  )
+}
+
 /** 谁写的文件：你 / 应用之外 / 通用 Agent / 自定义 Agent 的名字；查不到名字就说「AI 助手」。 */
 export function ActorName({ who }: { who: string }): React.ReactElement {
   const { t } = useTranslation()
@@ -140,5 +149,7 @@ export function ActorName({ who }: { who: string }): React.ReactElement {
 
 export function SourcePill({ file }: { file: Pick<LibraryFile, 'source'> }): React.ReactElement {
   const { t } = useTranslation()
-  return <Pill tone={sourceTone(file.source)}>{t(`library.common.sourceLabel.${file.source}`)}</Pill>
+  return (
+    <Pill tone={sourceTone(file.source)}>{t(`library.common.sourceLabel.${file.source}`)}</Pill>
+  )
 }

@@ -100,6 +100,8 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
                 key={row.path}
                 type="button"
                 data-library-path={row.path}
+                title={row.unavailable ? t('library.tree.mountUnavailable') : undefined}
+                aria-description={row.unavailable ? t('library.tree.mountUnavailable') : undefined}
                 onClick={() => {
                   revealPath(row.path)
                   navigateToNavEntry(navigate, navEntry('library'))

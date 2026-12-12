@@ -6,8 +6,14 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
+
+import type { LibraryMount, LibraryTreeResponse } from '@shared/api/types/library'
+import { toastSuccess } from '@shared/state/toast'
 
 import { AddMountDialog } from './AddMountDialog'
+import { toastLibraryFailure } from './failure'
+import { libQk } from './hooks'
 import { usePickMountFolder } from './mountHooks'
 
 export interface AddMountFlow {
@@ -17,28 +23,43 @@ export interface AddMountFlow {
   dialog: ReactNode
 }
 
-export function useAddMountFlow(): AddMountFlow {
+/** `onAdded` 拿到新挂载根的虚拟路径（`@标签`），调用方据此展开并选中它。 */
+export function useAddMountFlow(onAdded?: (path: string) => void): AddMountFlow {
   const { t } = useTranslation()
+  const qc = useQueryClient()
   const pick = usePickMountFolder()
   const [picked, setPicked] = useState<string | null>(null)
 
   const begin = useCallback(async (): Promise<void> => {
-    const absPath = await pick(t('library.mount.add'))
-    if (absPath !== null && absPath !== '') setPicked(absPath)
+    try {
+      const absPath = await pick(t('library.mount.add'))
+      if (absPath !== null && absPath !== '') setPicked(absPath)
+    } catch (err) {
+      toastLibraryFailure(t('library.mount.refusedTitle'), err, t)
+    }
   }, [pick, t])
+
+  const added = useCallback(
+    (mount: LibraryMount): void => {
+      setPicked(null)
+      toastSuccess(t('library.mount.addedToast', { label: mount.label, n: mount.file_count }))
+      // 添加成功时整域已经重拉过，树里有这一根了；路径以服务端给的为准。
+      const path = qc
+        .getQueryData<LibraryTreeResponse>(libQk.tree())
+        ?.mounts.find((m) => m.id === mount.id)?.path
+      if (path !== undefined) onAdded?.(path)
+    },
+    [onAdded, qc, t]
+  )
 
   return useMemo(
     () => ({
       begin,
       dialog:
         picked === null ? null : (
-          <AddMountDialog
-            absPath={picked}
-            onClose={() => setPicked(null)}
-            onAdded={() => setPicked(null)}
-          />
+          <AddMountDialog absPath={picked} onClose={() => setPicked(null)} onAdded={added} />
         )
     }),
-    [begin, picked]
+    [added, begin, picked]
   )
 }

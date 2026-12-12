@@ -86,6 +86,7 @@ function stubActions(): LibraryFileActions {
     keepAttachment: vi.fn(),
     move: vi.fn(),
     rename: vi.fn(),
+    renameTo: vi.fn(() => Promise.resolve()),
     trash: vi.fn(),
     restore: vi.fn(),
     purge: vi.fn(),

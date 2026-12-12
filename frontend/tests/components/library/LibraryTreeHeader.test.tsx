@@ -32,6 +32,8 @@ import { LibraryTreePanel } from '@shared/components/library/LibraryTreePanel'
 import { resetLibraryTreeState, useLibraryTree } from '@shared/state/library-tree'
 import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
 
+const FOLDER_ACTIONS = { create: vi.fn(), rename: vi.fn(), trash: vi.fn(), dialog: null }
+
 await i18n.changeLanguage('zh-CN')
 
 const onSearchChange = vi.fn()
@@ -50,6 +52,8 @@ function renderTree(selectedPath: string, query = ''): void {
         onNewMarkdown={vi.fn()}
         onImport={vi.fn()}
         onReveal={vi.fn()}
+        onOpenDraft={vi.fn()}
+        folderActions={FOLDER_ACTIONS}
       />
     </QueryClientProvider>
   )

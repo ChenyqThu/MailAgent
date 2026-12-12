@@ -549,11 +549,14 @@ class LibraryRepository:
             conn.close()
 
     def projection_files(
-        self, month: str, *, q: Optional[str] = None, offset: int = 0, limit: int = FOLDER_PAGE_SIZE
+        self, month: Optional[str], *, q: Optional[str] = None, offset: int = 0, limit: int = FOLDER_PAGE_SIZE
     ) -> tuple[list[dict[str, Any]], int]:
-        """某月的非内嵌附件；``q`` 同时匹配文件名与来源列（主题 / 发件人 / 发件人名，F4）。"""
-        where = f"a.is_inline = 0 AND {_PROJECTION_MONTH_SQL} = ?"
-        params: list[Any] = [month]
+        """某月的非内嵌附件（``month=None`` = 跨全部月份）；``q`` 同时匹配文件名与来源列（主题 / 发件人 / 发件人名，F4）。"""
+        where = "a.is_inline = 0"
+        params: list[Any] = []
+        if month is not None:
+            where += f" AND {_PROJECTION_MONTH_SQL} = ?"
+            params.append(month)
         if q:
             like = f"%{self._escape_like(q)}%"
             where += (
@@ -576,6 +579,63 @@ class LibraryRepository:
             return [dict(r) for r in rows], total
         finally:
             conn.close()
+
+    def search_attachments(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """全库搜索的邮件附件一路：先按文件名（任意长度子串），再按已解析出的正文（trigram，≥3 字）。
+
+        正文不做 2 字 LIKE 兜底：那要整表读附件全文，一次就是秒级。命中行带 ``snippet`` / ``match``，
+        与库内命中同形（``[`` / ``]`` 标命中处）。
+        """
+        q = " ".join(str(query or "").split())
+        if not q or (_has_cjk(q) and len(q) == 1):
+            return []
+        base = (
+            " FROM email_attachment a LEFT JOIN email_metadata m ON m.internal_id = a.internal_id"
+            " LEFT JOIN email_attachment_text t ON t.attachment_id = a.id"
+        )
+        conn = self._sync_conn()
+        try:
+            rows = conn.execute(
+                f"SELECT {_PROJECTION_ITEM_COLUMNS}{base}"
+                " WHERE a.is_inline = 0 AND a.filename LIKE ? ESCAPE '\\'"
+                " ORDER BY m.date_received DESC, a.id DESC LIMIT ?",
+                (f"%{self._escape_like(q)}%", int(limit)),
+            ).fetchall()
+            hits = [{**dict(r), "snippet": "", "match": "filename"} for r in rows]
+            if len(q) >= 3 and len(hits) < limit:
+                try:
+                    text_rows = conn.execute(
+                        f"SELECT {_PROJECTION_ITEM_COLUMNS},"
+                        " snippet(email_attachment_fts_trigram, 1, '[', ']', '…', 48) AS _snip"
+                        " FROM email_attachment_fts_trigram"
+                        " JOIN email_attachment a ON a.id = email_attachment_fts_trigram.rowid"
+                        " LEFT JOIN email_metadata m ON m.internal_id = a.internal_id"
+                        " LEFT JOIN email_attachment_text t ON t.attachment_id = a.id"
+                        " WHERE email_attachment_fts_trigram MATCH ? AND a.is_inline = 0"
+                        " ORDER BY email_attachment_fts_trigram.rank LIMIT ?",
+                        (self._fts_query(q), int(limit)),
+                    ).fetchall()
+                except sqlite3.OperationalError:  # 老库没有 trigram 表：只按文件名
+                    text_rows = []
+                seen = {int(h["attachment_id"]) for h in hits}
+                for r in text_rows:
+                    d = dict(r)
+                    if int(d["attachment_id"]) in seen:
+                        continue
+                    snip = str(d.pop("_snip") or "")
+                    hits.append({**d, "snippet": snip if "[" in snip else "", "match": "text"})
+            return hits[: int(limit)]
+        finally:
+            conn.close()
+
+    def list_rows_under(self, conn: sqlite3.Connection, mount_id: int, rel_path: str) -> list[dict[str, Any]]:
+        """某个文件夹（含子文件夹）下的全部非 trashed 行。"""
+        prefix = f"{rel_path}/"
+        rows = conn.execute(
+            "SELECT * FROM library_file WHERE mount_id=? AND status != 'trashed' AND substr(rel_path, 1, ?) = ?",
+            (int(mount_id), len(prefix), prefix),
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     def projection_attachment(self, attachment_id: int) -> Optional[dict[str, Any]]:
         """单个投影行 + ``email_attachment_text`` 已抽好的文本（零成本，不重抽）。内嵌图不算投影行。"""

@@ -65,8 +65,15 @@ interface AIChatPanelStore {
     emailId: number | null
     nonce: number
     library?: LibraryMentionRef
+    /** 只填进输入框、不直接发：句子还没写完，要用户自己补上问题。 */
+    prefillOnly?: boolean
   } | null
-  requestChatPrompt(text: string, emailId: number | null, library?: LibraryMentionRef): void
+  requestChatPrompt(
+    text: string,
+    emailId: number | null,
+    library?: LibraryMentionRef,
+    prefillOnly?: boolean
+  ): void
   consumeChatPrompt(nonce: number): void
 
   // 09-02 —— 对象标签 ↔ dock 会话绑定。FAB 打开 dock 时按激活标签的绑定递一条请求：
@@ -147,9 +154,15 @@ export const useAIChatPanel = create<AIChatPanelStore>((set, get) => ({
     set({ matterTarget: null })
   },
   pendingPrompt: null,
-  requestChatPrompt(text, emailId, library) {
+  requestChatPrompt(text, emailId, library, prefillOnly) {
     set((state) => ({
-      pendingPrompt: { text, emailId, library, nonce: (state.pendingPrompt?.nonce ?? 0) + 1 }
+      pendingPrompt: {
+        text,
+        emailId,
+        library,
+        prefillOnly,
+        nonce: (state.pendingPrompt?.nonce ?? 0) + 1
+      }
     }))
   },
   consumeChatPrompt(nonce) {
@@ -231,6 +244,15 @@ export function startLibraryChatWithPrompt(file: LibraryMentionRef, text: string
   state.clearMatterChat()
   state.openChatModal()
   state.requestChatPrompt(text, null, file)
+}
+
+/** 资料库里邮件附件的「问 AI」：附件没有库文件 id，做不成提及，句子里直接写明是哪一份附件
+ *  （Agent 按附件编号用 `library_read` 读正文）。句子以「我想问：」收尾，只预填、不直接发。 */
+export function prefillChatPrompt(text: string): void {
+  const state = useAIChatPanel.getState()
+  state.clearMatterChat()
+  state.openChatModal()
+  state.requestChatPrompt(text, null, undefined, true)
 }
 
 /** 0813 dogfood #17b —— 事项详情的「在对话中跟进」：唤出 dock **带着这件事的身份**，再把一条跟进

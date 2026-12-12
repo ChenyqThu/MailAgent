@@ -1174,6 +1174,9 @@ export function AgentConversation({
         library: pendingPrompt.library
       }
     }
+    if (pendingPrompt.prefillOnly === true) {
+      return { nonce: pendingPrompt.nonce, text: pendingPrompt.text, prefillOnly: true }
+    }
     if (pendingPrompt.emailId == null) {
       return { nonce: pendingPrompt.nonce, text: pendingPrompt.text, prefillOnly: false }
     }

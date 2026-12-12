@@ -37,11 +37,18 @@ vi.mock('@shared/components/settings/custom-ai/shared', () => ({
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ settings: { pickFolder } })
 }))
+// 「添加文件夹」「在访达中显示」只有桌面应用做得到：这里按桌面端测。
+vi.mock('@shared/ipc/client', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  canInvokeElectronIpc: () => true
+}))
 
 import i18n from '@shared/i18n'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import { LibraryTreePanel } from '@shared/components/library/LibraryTreePanel'
 import type { LibraryMountSummary, LibraryTreeResponse } from '@shared/api/types/library'
+
+const FOLDER_ACTIONS = { create: vi.fn(), rename: vi.fn(), trash: vi.fn(), dialog: null }
 
 await i18n.changeLanguage('en-US')
 
@@ -88,6 +95,8 @@ function renderTree(): void {
         onNewMarkdown={vi.fn()}
         onImport={vi.fn()}
         onReveal={vi.fn()}
+        onOpenDraft={vi.fn()}
+        folderActions={FOLDER_ACTIONS}
       />
     </QueryClientProvider>
   )
@@ -95,7 +104,7 @@ function renderTree(): void {
 
 /** 右键挂载根，返回菜单里可见的动作名。 */
 async function openMountMenu(): Promise<string[]> {
-  const row = await screen.findByText('@工作区')
+  const row = await screen.findByText('工作区')
   fireEvent.contextMenu(row.closest('button') as HTMLElement)
   await screen.findByRole('menu')
   return Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).map(
@@ -114,9 +123,10 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('挂载根节点菜单', () => {
-  test('可写挂载根给出改名 / 切只读 / 访达 / 移除四项', async () => {
+  test('可写挂载根给出新建文件夹 / 改名 / 切只读 / 访达 / 移除', async () => {
     renderTree()
     expect(await openMountMenu()).toEqual([
+      'New folder',
       'Rename label',
       'Set to read-only',
       'Reveal in Finder',
@@ -133,7 +143,7 @@ describe('挂载根节点菜单', () => {
   test('锁形图标悬停说明这个文件夹为什么不能改', async () => {
     api.tree.mockResolvedValue(tree([mount({ mode: 'ro' })]))
     renderTree()
-    const row = (await screen.findByText('@工作区')).closest('button') as HTMLElement
+    const row = (await screen.findByText('工作区')).closest('button') as HTMLElement
     fireEvent.mouseEnter(row.querySelector('.lucide-lock')?.parentElement as HTMLElement)
     expect(screen.getByRole('tooltip').textContent).toBe(i18n.t('library.mount.roHint'))
   })
@@ -209,13 +219,13 @@ describe('从资料库移除（F5：不删行、不动磁盘）', () => {
     await removeFromMenu()
     await waitFor(() => expect(lastToast()?.variant).toBe('error'))
     expect(lastToast()?.title).toContain('工作区')
-    expect(screen.getByText('@工作区')).toBeTruthy()
+    expect(screen.getByText('工作区')).toBeTruthy()
   })
 
   test('不可用的原因挂在整行上，读屏器念得到', async () => {
     api.tree.mockResolvedValue(tree([mount({ status: 'unavailable' })]))
     renderTree()
-    const row = (await screen.findByText('@工作区')).closest('button')!
+    const row = (await screen.findByText('工作区')).closest('button')!
     expect(row.getAttribute('aria-description')).toBe(i18n.t('library.tree.mountUnavailable'))
   })
 })
@@ -306,10 +316,55 @@ describe('添加文件夹', () => {
   })
 })
 
+describe('添加文件夹：表单', () => {
+  test('回车就提交；扫描期间按钮说明在做什么，取消和关闭都拦住；加好了给回执', async () => {
+    pickFolder.mockResolvedValue(ABS_PATH)
+    let finish: (value: unknown) => void = () => undefined
+    api.addMount.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    renderTree()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add folder' }))
+    const dialog = await screen.findByRole('dialog')
+    const input = dialog.querySelector('input') as HTMLInputElement
+    await waitFor(() => expect(input.value).toBe('工作区'))
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+
+    await waitFor(() => expect(api.addMount).toHaveBeenCalledWith(ABS_PATH, '工作区', 'rw'))
+    expect(await screen.findByRole('button', { name: i18n.t('library.mount.adding') })).toBeTruthy()
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: i18n.t('common.cancel') }).disabled
+    ).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    finish({ ...mount(), abs_path: ABS_PATH })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(useToastStore.getState().items.at(-1)?.title).toBe(
+      i18n.t('library.mount.addedToast', { label: '工作区', n: 12 })
+    )
+  })
+})
+
+describe('改显示名：表单', () => {
+  test('回车就保存', async () => {
+    renderTree()
+    await openMountMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename label' }))
+    const input = (await screen.findByRole('dialog')).querySelector('input') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '招投标' } })
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    await waitFor(() => expect(api.patchMount).toHaveBeenCalledWith(7, { label: '招投标' }))
+  })
+})
+
 describe('绝对路径不进树（design §8.2）', () => {
   test('树里既不显示绝对路径，也不去调唯一带 abs_path 的 /library/mounts', async () => {
     renderTree()
-    await screen.findByText('@工作区')
+    await screen.findByText('工作区')
 
     expect(document.body.textContent).not.toContain(ABS_PATH)
     expect(document.body.textContent).not.toContain('/Users/')

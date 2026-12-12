@@ -541,12 +541,18 @@ class LibraryService:
         parts = rel.split("/")
         if len(parts) == 1:
             months = self._projection_months_safe()
+            files: list[dict[str, Any]] = []
+            total = 0
+            # 根层带过滤词：跨全部月份找附件，不必逐月点开。
+            if q and months:
+                items, total = self.repo.projection_files(None, q=q, offset=offset, limit=limit)
+                files = [self._projection_item(it) for it in items]
             return {
-                "path": PROJECTION_SLUG, "is_projection": True, "files": [],
+                "path": PROJECTION_SLUG, "is_projection": True, "files": files,
                 # 🔴 键名是 ``file_count``，与 ``/folder`` 其余分支和 ``/tree`` 一致 —— 曾写成
                 # ``count``，前端拿不到就恒显示 0（这一支恰恰是「文件夹里只有子文件夹」的典型）。
                 "folders": [{"name": m["month"], "path": f"{PROJECTION_SLUG}/{m['month']}", "file_count": m["count"]} for m in months],
-                "total": 0, "offset": offset, "limit": limit, "has_more": False,
+                "total": total, "offset": offset, "limit": limit, "has_more": offset + len(files) < total,
             }
         if len(parts) != 2:
             raise LibraryError("E_NOT_FOUND", f"unknown projection folder: {rel}")
@@ -730,7 +736,7 @@ class LibraryService:
             conn.close()
         return {"files": files, "limit": int(limit)}
 
-    def search(self, query: str, *, limit: int = 20, mode: str = "hybrid") -> dict[str, Any]:
+    def search(self, query: str, *, limit: int = 20, mode: str = "hybrid", include_attachments: bool = False) -> dict[str, Any]:
         """关键词腿（P1，四条 CJK 纪律）+ 语义腿（P3）经 RRF 混合。
 
         🔴 **没下载权重 = 纯 FTS，返回体形状完全一致**（多出来的 ``lane`` / ``search_mode`` / ``semantic``
@@ -740,6 +746,10 @@ class LibraryService:
         两个易混字段：``mode`` 仍是 P1 的 FTS 路由结果（``empty|too_short|like|trigram|porter``），
         ``lane`` 才是「这条命中来自哪条腿」（``fts|vec|both``）；每条命中的 ``match``（``filename|text``）
         也照旧，与 ``lane`` 各说各的。
+
+        ``include_attachments``：资料库页的搜索框要连邮件附件一起找（按文件名与已解析的正文，只走关键词），
+        命中排在库内结果之后，``id`` 为 null、带 ``attachment_id``。默认不带：⌘K、@ 提及、事项关联和 Agent
+        工具都按 ``id`` 寻址。
         """
         if mode not in SEARCH_MODES:
             raise LibraryError("E_INVALID_ARG", f"invalid mode: {mode!r}", hint=f"mode ∈ {', '.join(SEARCH_MODES)}")
@@ -790,6 +800,8 @@ class LibraryService:
                 hits = self._hybrid_hits(conn, query, result, limit=limit, warnings=warnings, qvec=qvec)
             else:
                 hits = [self._search_hit(conn, h, lane="fts") for h in result.hits]
+            if include_attachments:
+                hits.extend(self._attachment_hits(query, limit=limit))
             # mode='fts'（渐进 Stage 1）不加载 ONNX，但如权重在盘需如实报 semantic.available=True 供 Stage 2 决定是否追加 hybrid。
             semantic_available = semantic_active if mode == "hybrid" else model_ready
             payload = {
@@ -810,6 +822,19 @@ class LibraryService:
         if pending:
             self._kick_index()
         return payload
+
+    def _attachment_hits(self, query: str, *, limit: int) -> list[dict[str, Any]]:
+        if not self.repo.sync_store_db_path or not os.path.exists(self.repo.sync_store_db_path):
+            return []
+        try:
+            rows = self.repo.search_attachments(query, limit=limit)
+        except Exception as exc:  # noqa: BLE001 — 附件这一路坏了不该拖垮库内结果
+            logger.warning(f"[library] attachment search failed: {exc}")
+            return []
+        return [
+            {**self._projection_item(r), "snippet": r.get("snippet", ""), "rank": None, "match": r.get("match", "filename"), "lane": "fts"}
+            for r in rows
+        ]
 
     def _search_hit(self, conn, row: dict[str, Any], *, lane: str) -> dict[str, Any]:
         mount = self._mount_by_id_lenient(conn, int(row["mount_id"]))
@@ -1503,6 +1528,103 @@ class LibraryService:
                 file_id, P.join_virtual(dst.mount, dst.parent_path), P.join_virtual(src.mount, src.parent_path),
             ))
             return self._file_dict(self.repo.get_file(conn, int(file_id)), dst.mount)
+
+    # ── 文件夹（新建 / 改名 / 移到废纸篓）────────────────────────────────────
+
+    @staticmethod
+    def _folder_name(name: str) -> str:
+        cleaned = _nfc(str(name or "")).strip()
+        if not cleaned or "/" in cleaned or "\\" in cleaned or cleaned.startswith("."):
+            raise LibraryError("E_INVALID_ARG", f"invalid folder name: {name!r}")
+        return cleaned
+
+    def _writable_subfolder(self, conn, path: str, actor: Actor, *, for_write: bool = False) -> ResolvedPath:
+        """解析一个可写根下的子文件夹（根本身、投影、废纸篓、只读挂载都不行）。"""
+        resolved = self._resolve_virtual(conn, path, for_write=for_write)
+        if not resolved.filename or (not resolved.mount.is_external and not resolved.parent_path):
+            raise LibraryError("E_INVALID_ARG", "root folders cannot be changed", hint="只能在根下面建、改、删子文件夹")
+        self._assert_writable(resolved.mount, resolved.rel_path, actor, check_ext=False)
+        return resolved
+
+    def _folder_dict(self, resolved: ResolvedPath) -> dict[str, Any]:
+        return {
+            "path": resolved.virtual_path,
+            "parent_path": P.join_virtual(resolved.mount, resolved.parent_path),
+            "name": resolved.filename,
+            "mount_id": resolved.mount.id,
+            "file_count": 0,
+        }
+
+    def create_folder(self, parent_path: str, name: str, *, actor: Actor = USER) -> dict[str, Any]:
+        """在 ``parent_path`` 下新建空文件夹。同名已存在 → 409 ``name_taken``。"""
+        folder = self._folder_name(name)
+        conn = self.db.connect()
+        try:
+            parent = self._resolve_virtual(conn, parent_path)
+            rel = f"{parent.rel_path}/{folder}" if parent.rel_path else folder
+            resolved = self._writable_subfolder(conn, P.join_virtual(parent.mount, rel), actor, for_write=True)
+            if not os.path.isdir(parent.abs_path) and parent.parent_path:
+                raise LibraryError("E_NOT_FOUND", f"folder not found: {parent_path}")
+            if os.path.lexists(resolved.abs_path):
+                raise LibraryError("E_INVALID_STATE", f"already exists: {resolved.virtual_path}", reason="name_taken")
+            os.makedirs(resolved.abs_path)
+            return self._folder_dict(resolved)
+        finally:
+            conn.close()
+
+    def rename_folder(self, path: str, name: str, *, actor: Actor = USER) -> dict[str, Any]:
+        """文件夹改名：磁盘上改目录名，索引行跟着换路径（文件 id 不变，事项和对话里的链接不断）。"""
+        folder = self._folder_name(name)
+        with self._changing() as (conn, changes):
+            src = self._writable_subfolder(conn, path, actor)
+            if not os.path.isdir(src.abs_path):
+                raise LibraryError("E_NOT_FOUND", f"folder not found: {path}")
+            new_rel = f"{src.parent_path}/{folder}" if src.parent_path else folder
+            dst = self._writable_subfolder(conn, P.join_virtual(src.mount, new_rel), actor, for_write=True)
+            if dst.rel_path == src.rel_path:
+                return self._folder_dict(dst)
+            # 只改大小写时目标在不分大小写的盘上「已存在」，就是它自己。
+            if os.path.lexists(dst.abs_path) and dst.rel_key != src.rel_key:
+                raise LibraryError("E_INVALID_STATE", f"target already exists: {dst.virtual_path}", reason="name_taken")
+            os.rename(src.abs_path, dst.abs_path)
+            now = time.time()
+            for row in self.repo.list_rows_under(conn, src.mount.id, src.rel_path):
+                rel_path = dst.rel_path + str(row["rel_path"])[len(src.rel_path):]
+                parent = rel_path.rpartition("/")[0]
+                self.repo.update_file(
+                    conn, int(row["id"]), rel_path=rel_path, rel_key=P.rel_key_of(rel_path), parent_path=parent, updated_at=now,
+                )
+                changes.append(self._change(
+                    int(row["id"]), P.join_virtual(dst.mount, parent), P.join_virtual(src.mount, str(row["parent_path"])),
+                ))
+            return self._folder_dict(dst)
+
+    def trash_folder(self, path: str, *, actor: Actor = USER) -> dict[str, Any]:
+        """把库内一个文件夹里的文件逐个移到废纸篓（各自记着原位置，恢复时目录会重建），再删掉空目录。
+
+        挂载的文件夹不走这里：那是用户自己的目录，删除只走系统废纸篓。
+        """
+        conn = self.db.connect()
+        try:
+            resolved = self._writable_subfolder(conn, path, actor)
+            if resolved.mount.is_external:
+                raise LibraryError("E_AUTH_FAILED", "mounted folders use the system trash", hint="挂载区删除 = shell.trashItem，不进库内 .trash")
+            if not os.path.isdir(resolved.abs_path):
+                raise LibraryError("E_NOT_FOUND", f"folder not found: {path}")
+            ids = [int(r["id"]) for r in self.repo.list_rows_under(conn, resolved.mount.id, resolved.rel_path)]
+        finally:
+            conn.close()
+        for file_id in ids:
+            self.trash_file(file_id, actor=actor)
+        for dirpath, _dirs, _files in os.walk(resolved.abs_path, topdown=False):
+            junk = os.path.join(dirpath, ".DS_Store")
+            if os.path.isfile(junk) and not os.path.islink(junk):
+                os.remove(junk)
+            try:
+                os.rmdir(dirpath)
+            except OSError:
+                pass  # 里面还有没进索引的文件：目录留着，不替用户删
+        return {"path": resolved.virtual_path, "trashed": len(ids), "removed": not os.path.lexists(resolved.abs_path)}
 
     def trash_file(self, file_id: int, *, actor: Actor = USER) -> dict[str, Any]:
         """软删：搬到 ``.trash/{id}/{filename}``；``parent_path`` 保留原文件夹供 restore。挂载区拒（走系统废纸篓）。"""

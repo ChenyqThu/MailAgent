@@ -35,18 +35,24 @@
         "toWritable": "设为可写",
         "revealInFinder": "在访达中显示",
         "unmount": "从资料库移除",
-        "unmountHint": "磁盘上的文件一个都不动；已有的链接会变灰，重新添加同一个文件夹后恢复"
+        "unmountHint": "磁盘上的文件一个都不动；已有的链接会变灰，重新添加同一个文件夹后恢复",
+        "renameFolder": "重命名文件夹…",
+        "trashFolder": "移到废纸篓",
+        "trashFolderHint": "里面的文件逐个进废纸篓，30 天内都能恢复"
       },
+      "folderActions": "这个文件夹的操作",
+      "drafts": "{n} 个文件有未保存的修改",
+      "draftsMenu": "有未保存修改的文件",
       "renameLabelFailed": "没能重命名标签",
       "toReadonlyFailed": "没能设为只读",
       "toWritableFailed": "没能设为可写",
       "nodeMenuAria": "文件夹「{name}」的操作",
-      "unmountedToast": "已从资料库移除「@{label}」，磁盘上的文件没动",
+      "unmountedToast": "已从资料库移除「{label}」，磁盘上的文件没动",
       "unmountedUndoHint": "撤销后会重新建立索引，文件多时要等一会儿",
       "unmountedOfflineHint": "重新接上这个磁盘后，用「添加文件夹」选同一个文件夹，原来的文件和链接会回来",
-      "unmountFailed": "没能从资料库移除「@{label}」",
+      "unmountFailed": "没能从资料库移除「{label}」",
       "remounting": "正在重新建立索引…",
-      "remountedToast": "已把「@{label}」放回资料库"
+      "remountedToast": "已把「{label}」放回资料库"
     },
     "folder": {
       "viewGrid": "网格",
@@ -102,12 +108,15 @@
       "clearFilter": "清除过滤",
       "searchAll": "在整个资料库搜索「{q}」",
       "mountRemovedTitle": "这个文件夹已不在资料库里",
-      "mountRemovedHint": "可以在左侧选另一个文件夹，或用「添加文件夹」把它加回来。"
+      "mountRemovedHint": "可以在左侧选另一个文件夹，或用「添加文件夹」把它加回来。",
+      "mountOfflineTitle": "这个文件夹现在读不到",
+      "mountOfflineHint": "外置磁盘可能已拔出，或文件夹被移走了。重新接上或放回原处后会自动恢复；不再需要的话，可以把它从资料库移除，磁盘上的文件不会动。"
     },
     "actions": {
       "edit": "编辑",
       "openWith": "用{app}打开",
       "openSystem": "用系统应用打开",
+      "downloadOriginal": "下载原件",
       "reveal": "在访达中显示",
       "keepToLibrary": "存到资料库",
       "saveParsedMd": "把解析出的文字存为 Markdown",
@@ -124,7 +133,22 @@
       "label": "文件名",
       "confirm": "重命名",
       "invalid": "文件名不能包含「/」，也不能以「.」开头。",
-      "taken": "这个文件夹里已有同名文件，请换一个名字。"
+      "taken": "这个文件夹里已有同名文件，请换一个名字。",
+      "failed": "没能重命名这个文件"
+    },
+    "folderName": {
+      "createTitle": "新建文件夹",
+      "renameTitle": "重命名文件夹",
+      "label": "文件夹名",
+      "untitled": "新建文件夹",
+      "create": "新建",
+      "rename": "重命名",
+      "invalid": "文件夹名不能包含「/」或「\\」，也不能以「.」开头。",
+      "taken": "这里已有同名的文件夹或文件，请换一个名字。",
+      "renamedToast": "文件夹已重命名为「{name}」",
+      "trashedToast": "已把「{name}」移到废纸篓",
+      "keptUnindexed": "「{name}」里还有资料库没有收录的文件，文件夹本身留着",
+      "trashFailed": "没能把文件夹移到废纸篓"
     },
     "history": {
       "title": "历史版本",
@@ -185,7 +209,7 @@
       "truncated": "正文太长，只显示了前面一段",
       "stale": "下面的文字比文件旧，正在重新解析",
       "staleStalled": "下面的文字比文件旧，重新解析还没完成",
-      "extractor": "解析方式：{name}",
+      "ocrBadge": "文字由图片识别，可能有错字",
       "pendingHint": "解析好后会自动显示",
       "pendingStalled": "还没解析好",
       "pendingStalledHint": "已经等了一会儿，不再自动刷新。可以稍后手动刷新，或用系统应用打开原件。",
@@ -223,7 +247,9 @@
       "tooManyTitle": "这个文件夹太大了",
       "tooMany": "里面至少有 {n, number} 个文件，超过 20,000 的上限。请选一个更小的子文件夹。",
       "refusedTitle": "没能添加这个文件夹",
-      "absPathNote": "只有这里显示文件夹在电脑上的完整路径；其他地方和 Agent 看到的都是 @标签 开头的路径。"
+      "adding": "正在添加并建立索引…",
+      "addedToast": "已添加「{label}」，共 {n, number} 个文件",
+      "absPathNote": "只有这里显示文件夹在电脑上的完整路径；在资料库里它显示为显示名，Agent 看到的是 @标签 开头的路径。"
     },
     "settings": {
       "title": "资料库",
@@ -271,6 +297,8 @@
       "tooShort": "至少输入 2 个字",
       "empty": "没有匹配的文件",
       "emptyHint": "试试更短的关键词，或换成文件名的一段。",
+      "emptyHintWithAttachments": "已在资料库的文件和邮件附件里找过。试试更短的关键词，或换成文件名的一段。",
+      "fromMailAttachment": "邮件附件",
       "matchFts": "关键词",
       "matchVec": "语义",
       "matchBoth": "关键词+语义",
@@ -355,7 +383,7 @@
     },
     "error": {
       "mountRejected": "这个位置不能添加：系统目录、个人主目录本身和资料库自己的目录都不支持。请选一个具体的子文件夹。",
-      "mountOverlaps": "它和已经添加的「@{label}」有重叠（一个在另一个里面）。请选别的文件夹，或先移除「@{label}」。",
+      "mountOverlaps": "它和已经添加的「{label}」有重叠（一个在另一个里面）。请选别的文件夹，或先移除「{label}」。",
       "mountUnavailable": "这个文件夹现在读不到，外置磁盘可能已拔出，或文件夹被移走了。重新接上或放回原处后再试。",
       "labelInvalid": "显示名不能为空，不能包含「/」，也不能以「@」开头。",
       "labelTaken": "已经有文件夹用了这个显示名，请换一个。",
@@ -366,7 +394,8 @@
       "notUtf8": "这个文件的编码不是 UTF-8，在这里写入会损坏原文，所以没有保存。请用其他应用修改。",
       "snapshotDamaged": "这一版的内容有缺损，回滚会损坏文件，所以没有执行。",
       "targetExists": "目标文件夹里已有同名文件，请先改名或换一个文件夹。",
-      "restoreOccupied": "原位置已有同名文件，先把它移走或改名，再恢复。"
+      "restoreOccupied": "原位置已有同名文件，先把它移走或改名，再恢复。",
+      "desktopOnly": "只能在桌面应用里操作"
     },
     "trash": {
       "notice": "删除的文件在废纸篓保留 30 天，之后自动清理。",
@@ -422,7 +451,9 @@
       }
     },
     "chat": {
-      "prompt": "关于 {mention}，我想问："
+      "prompt": "关于 {mention}，我想问：",
+      "attachmentPrompt": "关于邮件「{subject}」的附件「{name}」（附件编号 {id}），我想问：",
+      "attachmentPromptNoSubject": "关于邮件附件「{name}」（附件编号 {id}），我想问："
     }
   }
 }

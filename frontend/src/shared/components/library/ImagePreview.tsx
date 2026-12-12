@@ -4,7 +4,7 @@
 
 import { useEffect, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { canPreviewImage, isImageAttachment } from '@shared/components/email/attachmentPreview'
@@ -15,6 +15,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 
 import type { LibraryFileRef } from './fileMeta'
 import { inlineUrlOf, useLibraryApi, useLibraryTextQuery } from './hooks'
+import { OpenWithButton } from './ParsedTextView'
 import { Notice, Pill } from './parts'
 
 type Tab = 'image' | 'text'
@@ -126,10 +127,7 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
                   {t('common.retry')}
                 </Button>
               ) : null}
-              <Button size="sm" variant="secondary" onClick={onOpenExternal}>
-                <ExternalLink size={13} aria-hidden />
-                {t('library.actions.openSystem')}
-              </Button>
+              <OpenWithButton file={file} onOpen={onOpenExternal} />
             </div>
           ) : null}
         </div>

@@ -39,6 +39,8 @@ from src.api.schemas import (
     LibraryFilePurgeOrTrashData,
     LibraryFileTextData,
     LibraryFolderData,
+    LibraryFolderNodeDto,
+    LibraryFolderTrashData,
     LibraryMountRecordData,
     LibraryPreviewTokenData,
     LibraryPublishBundleData,
@@ -163,6 +165,20 @@ class KeepAttachmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     attachment_id: int
     target_path: str
+    actor: Optional[ActorSpec] = None
+
+
+class FolderCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    parent_path: str
+    name: str
+    actor: Optional[ActorSpec] = None
+
+
+class FolderRenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str
+    name: str
     actor: Optional[ActorSpec] = None
 
 
@@ -316,6 +332,7 @@ def library_search(
     q: str = Query(..., min_length=1, max_length=200),
     limit: int = Query(20, ge=1, le=100),
     mode: str = Query("hybrid", description=f"检索模式 ∈ {', '.join(SEARCH_MODES)}（design §9.1）"),
+    include_attachments: bool = Query(False, description="连邮件附件一起找（命中 id 为 null、带 attachment_id）"),
     service: LibraryService = Depends(get_library_service),
 ):
     """FTS 双表（含 CJK 走 trigram，1 字拦截进 ``warnings``）+ 语义腿经 RRF 混合；pending 文件顺带抽取。
@@ -324,7 +341,7 @@ def library_search(
     哪条、``semantic.available`` 说模型在不在、每条命中的 ``lane`` 恒为 ``'fts'``。能力缺席**不进
     ``warnings``**（那里只放这次 query 自身的事，如 ``cjk_too_short:X``）。
     """
-    return _run(request, service.search, q, limit=limit, mode=mode)
+    return _run(request, service.search, q, limit=limit, mode=mode, include_attachments=include_attachments)
 
 
 @router.get(
@@ -698,6 +715,36 @@ def library_keep_attachment(
         request, service.keep_attachment, body.target_path,
         filename=ctx["filename"], src_path=str(guarded), attachment_id=body.attachment_id, text=text, actor=_actor(body.actor),
     )
+
+
+@router.post(
+    "/folder",
+    response_model=SuccessEnvelope[LibraryFolderNodeDto],
+    response_model_exclude_unset=True,
+)
+def library_create_folder(request: Request, body: FolderCreateRequest, service: LibraryService = Depends(get_library_service)):
+    """在可写位置新建空文件夹；同名已存在 → 409 ``name_taken``。"""
+    return _run(request, service.create_folder, body.parent_path, body.name, actor=_actor(body.actor))
+
+
+@router.post(
+    "/folder/rename",
+    response_model=SuccessEnvelope[LibraryFolderNodeDto],
+    response_model_exclude_unset=True,
+)
+def library_rename_folder(request: Request, body: FolderRenameRequest, service: LibraryService = Depends(get_library_service)):
+    """文件夹改名，里面文件的 id 不变。"""
+    return _run(request, service.rename_folder, body.path, body.name, actor=_actor(body.actor))
+
+
+@router.delete(
+    "/folder",
+    response_model=SuccessEnvelope[LibraryFolderTrashData],
+    response_model_exclude_unset=True,
+)
+def library_trash_folder(request: Request, path: str = Query(..., min_length=1), service: LibraryService = Depends(get_library_service)):
+    """把库内文件夹里的文件逐个移到废纸篓，再删掉空目录（挂载区拒）。"""
+    return _run(request, service.trash_folder, path)
 
 
 @router.post(

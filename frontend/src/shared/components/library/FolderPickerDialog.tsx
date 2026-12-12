@@ -3,6 +3,7 @@
 
 import { useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FolderPlus } from 'lucide-react'
 
 import {
   Dialog,
@@ -27,6 +28,7 @@ import {
   MOUNTS_GROUP_PATH,
   type LibraryTreeNode
 } from './tree'
+import { useLibraryFolderActions } from './useLibraryFolderActions'
 
 /** `export` = 报告「导出到资料库」：与 `keep` 同形（都是「往库里新建一个文件」，只有落点
  *  预览没有来源路径），只是标题与描述换成报告的说法。 */
@@ -98,6 +100,8 @@ export function FolderPickerDialog({
       ...(anchor === null ? [] : [...ancestorPaths(anchor), anchor])
     ])
   ])
+
+  const folderActions = useLibraryFolderActions()
 
   const roots = useMemo(
     () => buildLibraryTree({ folders: tree.data?.folders ?? [], mounts: tree.data?.mounts ?? [] }),
@@ -186,6 +190,24 @@ export function FolderPickerDialog({
           )}
         </div>
         <DialogFooter>
+          {/* 想放的文件夹还没有：在选中的文件夹里建一个，建好就选它。 */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mr-auto"
+            disabled={target === null || target === MOUNTS_GROUP_PATH || busy}
+            onClick={() => {
+              if (target === null) return
+              const parent = target
+              folderActions.create(parent, (created) => {
+                setExpanded((prev) => (prev.includes(parent) ? prev : [...prev, parent]))
+                setPicked(created.path)
+              })
+            }}
+          >
+            <FolderPlus size={13} aria-hidden />
+            {t('library.tree.menu.newFolder')}
+          </Button>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
@@ -201,6 +223,7 @@ export function FolderPickerDialog({
             {t(mode === 'move' ? 'library.picker.confirmMove' : 'library.picker.confirmKeep')}
           </Button>
         </DialogFooter>
+        {folderActions.dialog}
       </DialogContent>
     </Dialog>
   )

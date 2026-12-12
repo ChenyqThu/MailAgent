@@ -22,6 +22,7 @@ import {
 } from '@shared/components/ui/dialog'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { deferCommit, offerUndo } from '@shared/lib/deferredCommit'
+import { canInvokeElectronIpc } from '@shared/ipc/client'
 import { TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryDrafts } from '@shared/state/library-drafts'
 import { toastSuccess } from '@shared/state/toast'
@@ -62,7 +63,10 @@ export interface LibraryFileActions {
   keepAttachment(target: { attachmentId: number; filename: string }): void
   move(file: LibraryFile): void
   rename(file: LibraryFile): void
-  trash(file: LibraryFile): void
+  /** 不开对话框直接改名（编辑页头部的文件名框、首次保存时按标题自动命名）。回执里可撤销；失败抛错。 */
+  renameTo(file: LibraryFile, filename: string): Promise<void>
+  /** `quiet`：只移走、给撤销，不触发 `onTrashed`（不把用户从当前页面带走）。 */
+  trash(file: LibraryFile, options?: { quiet?: boolean }): void
   restore(file: LibraryFile): void
   purge(file: LibraryFile): void
   /** 「另存解析版为 markdown」：`source='derived'`、`source_ref=原文件 id`，此后独立演化。 */
@@ -114,11 +118,24 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
     (file: LibraryFile): void => {
       const target = openTargetOf(file)
       if (!target) return
+      // 网页版没有系统应用可用：下载原件。
+      if (!canInvokeElectronIpc()) {
+        const link = document.createElement('a')
+        link.href =
+          target.kind === 'file'
+            ? api.inlineUrl(target.fileId)
+            : target.kind === 'attachment'
+              ? api.attachmentInlineUrl(target.attachmentId)
+              : ''
+        link.download = file.filename
+        link.click()
+        return
+      }
       void openLibraryTarget(target).then((result) => {
         if (!result.ok) toastLibraryFailure(t('library.toast.openFailed'), result, t)
       })
     },
-    [t]
+    [api, t]
   )
 
   const reveal = useCallback(
@@ -220,7 +237,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
   )
 
   const trash = useCallback(
-    (file: LibraryFile): void => {
+    (file: LibraryFile, options?: { quiet?: boolean }): void => {
       if (file.id === null) return
       // 挂载区的文件进的是系统废纸篓，应用内撤不回来，所以先确认。
       if (file.mount_id > 0) {
@@ -238,7 +255,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         undo: () => handlers.onRestored?.(file),
         onError: (err) => toastLibraryFailure(t('library.trash.trashFailed'), err, t)
       })
-      handlers.onTrashed?.(file)
+      if (options?.quiet !== true) handlers.onTrashed?.(file)
     },
     [api, handlers, invalidate, t]
   )
@@ -447,6 +464,7 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       rename: (file) => {
         if (file.id !== null) setRenaming(file)
       },
+      renameTo: renameFile,
       trash,
       restore,
       purge: (file) => setConfirm({ kind: 'purge', file }),
@@ -454,6 +472,6 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
       restoringIds,
       dialogs
     }),
-    [dialogs, open, restore, restoringIds, reveal, saveParsedMarkdown, trash]
+    [dialogs, open, renameFile, restore, restoringIds, reveal, saveParsedMarkdown, trash]
   )
 }

@@ -11,11 +11,20 @@
 //   · `mountUnavailable`（挂载根拔了）—— **不读盘**，正文整段留空，只保留元信息（mockup C8）；
 //   · `readonly` = 投影 ∨ 只读挂载 ∨ 挂载不可用 —— 决定编辑 / 移动 / 删除 / 另存解析版在不在。
 
-import { useCallback, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Clock3,
+  Download,
   ExternalLink,
   FileDown,
   FolderInput,
@@ -38,28 +47,39 @@ import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
+import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { errorKindOf } from '@shared/lib/describeError'
-import { shortcutHint } from '@shared/lib/formatShortcut'
-import { useLibraryDraft } from '@shared/state/library-drafts'
+import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
+import { canInvokeElectronIpc } from '@shared/ipc/client'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
+import { useLibraryDraft, useLibraryDrafts } from '@shared/state/library-drafts'
+import { useLibraryTree } from '@shared/state/library-tree'
 
 import {
   deleteActionLabelKey,
+  desktopOnlyReason,
   displayName,
   displayPath,
   fileTimeLabel,
+  headingFilename,
   isProjection,
+  isUntitledName,
+  LIBRARY_TRASH_HIDE_SCOPE,
+  libraryErrorReason,
   libraryErrorText,
   libraryIconTone,
-  openWithApp,
+  openActionLabel,
+  splitFilename,
   trashDaysLeft,
   type LibraryFileRef
 } from './fileMeta'
+import { toastLibraryFailure } from './failure'
 import { FileRelations } from './FileRelations'
 import { HistoryDrawer } from './HistoryDrawer'
 import { useLibraryFileQuery, useLibraryTextQuery, useMountSummary } from './hooks'
 import { HtmlPreview } from './HtmlPreview'
 import { ImagePreview } from './ImagePreview'
-import { isLibraryContentKey } from './libraryKeys'
+import { activatesFocusedControl, isLibraryContentKey } from './libraryKeys'
 import { MarkdownEditor, type MarkdownMode } from './MarkdownEditor'
 import { OtherFilePreview } from './OtherFilePreview'
 import { ParsedTextView } from './ParsedTextView'
@@ -164,13 +184,91 @@ function BackLink({
   )
 }
 
+/** 编辑时文件名就地可改：只改主文件名，扩展名固定（校验同「重命名」对话框）。回车或离开输入框时提交。 */
+function FilenameField({
+  file,
+  onRename
+}: {
+  file: LibraryFileDetail
+  /** 完整的新文件名。失败就抛错，输入框留着并显示原因。 */
+  onRename(filename: string): Promise<void>
+}): ReactElement {
+  const { t } = useTranslation()
+  const { stem, ext } = splitFilename(file.filename)
+  const [name, setName] = useState(stem)
+  const [error, setError] = useState<string | null>(null)
+  // 名字在别处变了（自动命名、撤销、另一处的重命名）：跟上。
+  const [shownStem, setShownStem] = useState(stem)
+  if (shownStem !== stem) {
+    setShownStem(stem)
+    setName(stem)
+    setError(null)
+  }
+  // 回车提交之后紧跟一次失焦：文件名还没刷新过来之前，同一个名字不提交两遍。
+  const submitted = useRef<{ name: string; from: string } | null>(null)
+  const trimmed = name.trim()
+  const invalid = trimmed.includes('/') || trimmed.startsWith('.')
+  const message = invalid ? t('library.rename.invalid') : error
+
+  async function commit(): Promise<void> {
+    if (trimmed === '') {
+      setName(stem)
+      return
+    }
+    if (invalid || trimmed === stem) return
+    if (submitted.current?.name === trimmed && submitted.current.from === file.filename) return
+    submitted.current = { name: trimmed, from: file.filename }
+    try {
+      await onRename(trimmed + ext)
+    } catch (err) {
+      submitted.current = null
+      setError(
+        libraryErrorReason(err) === 'name_taken'
+          ? t('library.rename.taken')
+          : libraryErrorText(err, t)
+      )
+    }
+  }
+
+  return (
+    <form
+      className="min-w-0"
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault()
+        void commit()
+      }}
+    >
+      <div className="flex min-w-0 items-center gap-1">
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setError(null)
+          }}
+          onBlur={() => void commit()}
+          aria-label={t('library.rename.label')}
+          aria-invalid={message !== null}
+          className="h-7 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 text-lead font-medium text-ink-fg outline-none transition-colors duration-fast focus-visible:border-coral/60"
+        />
+        {ext === '' ? null : <span className="shrink-0 text-aux text-ink-fg-2">{ext}</span>}
+      </div>
+      {message === null ? null : (
+        <p role="alert" className="mt-1 text-meta text-fail">
+          {message}
+        </p>
+      )}
+    </form>
+  )
+}
+
 function FileHeader({
   file,
   primary,
   onHistory,
   menu,
   backLink,
-  onChat
+  onChat,
+  nameEditor
 }: {
   file: LibraryFileDetail
   /** 这类文件最常用的那一个动作。 */
@@ -180,6 +278,8 @@ function FileHeader({
   menu: readonly PopmenuItem[]
   backLink: ReactNode
   onChat(): void
+  /** 编辑时代替标题，就地改文件名。 */
+  nameEditor?: ReactNode
 }): ReactElement {
   const { t } = useTranslation()
   const unsaved = useLibraryDraft(file.id) !== undefined
@@ -202,7 +302,9 @@ function FileHeader({
           <I size={18} strokeWidth={1.9} className={tone.text} />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lead font-medium text-ink-fg">{displayName(file)}</h1>
+          {nameEditor ?? (
+            <h1 className="truncate text-lead font-medium text-ink-fg">{displayName(file)}</h1>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-fg-2">
             <span className="font-mono tabular-nums">
               {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'}
@@ -237,7 +339,12 @@ function FileHeader({
             {t('library.actions.chat')}
           </Button>
           {onHistory ? (
-            <Button size="sm" variant="secondary" onClick={onHistory}>
+            <Button
+              size="sm"
+              variant="secondary"
+              title={shortcutHint(t('library.actions.history'), 'libraryHistory')}
+              onClick={onHistory}
+            >
               <Clock3 size={13} aria-hidden />
               {t('library.actions.history')}
             </Button>
@@ -300,30 +407,148 @@ export function FilePreview({
     file.content !== null &&
     file.is_utf8 !== false
   const editing = canEdit && mode === 'edit'
+  const desktopOnly = desktopOnlyReason(t)
+  const canRename = file !== null && file.id !== null && !readonly && present
+  const canTrash = file !== null && file.id !== null && !readonly && file.status !== 'trashed'
+  // 挂载区的删除交给系统废纸篓，网页版做不到。
+  const trashBlocked = file !== null && file.mount_id > 0 && desktopOnly !== null
+  const canHistory = file !== null && file.id !== null
 
   const startEdit = useCallback((event: KeyboardEvent): boolean => {
-    if (!isLibraryContentKey(event)) return false
+    if (!isLibraryContentKey(event) || activatesFocusedControl(event)) return false
     event.preventDefault()
     setMode('edit')
     return true
   }, [])
   const editable = canEdit && !editing && !history
   useKeymapShortcut('libraryEdit', startEdit, { enabled: editable })
+  useKeymapShortcut(
+    'libraryRename',
+    (event) => {
+      if (!isLibraryContentKey(event) || file === null) return false
+      event.preventDefault()
+      actions.rename(file)
+      return true
+    },
+    { enabled: canRename && !history }
+  )
+  useKeymapShortcut(
+    'libraryTrash',
+    (event) => {
+      // 输入框里的 ⌘⌫ 是删到行首。
+      if (!isLibraryContentKey(event) || isEditableTarget(event.target) || file === null)
+        return false
+      event.preventDefault()
+      actions.trash(file)
+      return true
+    },
+    { enabled: canTrash && !trashBlocked && !history }
+  )
+  useKeymapShortcut(
+    'libraryHistory',
+    (event) => {
+      if (!isLibraryContentKey(event)) return false
+      event.preventDefault()
+      setHistory(true)
+      return true
+    },
+    { enabled: canHistory && !history }
+  )
+  const parsedMarkdown = text.data?.markdown ?? null
   useRegisterPaletteCommands(
     'library-file',
-    [
-      {
-        id: 'edit',
-        label: t('palette.commands.editFile'),
-        keywords: ['edit', '编辑'],
-        icon: Pencil,
-        shortcut: 'libraryEdit',
-        run: () => setMode('edit')
-      }
-    ],
+    file === null
+      ? []
+      : [
+          {
+            id: 'edit',
+            label: t('palette.commands.editFile'),
+            keywords: ['edit', '编辑'],
+            icon: Pencil,
+            shortcut: 'libraryEdit',
+            enabled: editable,
+            run: () => setMode('edit')
+          },
+          {
+            id: 'chat',
+            label: t('library.actions.chat'),
+            keywords: ['ask ai', 'chat', '问 AI', '对话'],
+            icon: Sparkles,
+            run: () => onChat(file)
+          },
+          {
+            id: 'keep',
+            label: t('library.actions.keepToLibrary'),
+            keywords: ['save to library', '存到资料库'],
+            icon: FileDown,
+            enabled: projection && present,
+            run: () => actions.keep(file)
+          },
+          {
+            id: 'open',
+            label: openActionLabel(file, t),
+            keywords: ['open', 'download', '打开', '下载'],
+            icon: canInvokeElectronIpc() ? ExternalLink : Download,
+            enabled: present && !mountUnavailable,
+            run: () => actions.open(file)
+          },
+          {
+            id: 'reveal',
+            label: t('library.actions.reveal'),
+            keywords: ['finder', 'reveal', '访达'],
+            icon: FolderOpen,
+            enabled: !projection && present && !mountUnavailable && desktopOnly === null,
+            run: () => actions.reveal(file)
+          },
+          {
+            id: 'history',
+            label: t('library.actions.history'),
+            keywords: ['history', 'versions', '历史', '版本'],
+            icon: Clock3,
+            shortcut: 'libraryHistory',
+            enabled: canHistory,
+            run: () => setHistory(true)
+          },
+          {
+            id: 'savemd',
+            label: t('library.actions.saveParsedMd'),
+            keywords: ['markdown', '另存'],
+            icon: FileDown,
+            enabled: file.kind !== 'markdown' && !readonly && parsedMarkdown !== null,
+            run: () => {
+              if (parsedMarkdown !== null) actions.saveParsedMarkdown(file, parsedMarkdown)
+            }
+          },
+          {
+            id: 'rename',
+            label: t('library.actions.rename'),
+            keywords: ['rename', '重命名', '改名'],
+            icon: TextCursorInput,
+            shortcut: 'libraryRename',
+            enabled: canRename,
+            run: () => actions.rename(file)
+          },
+          {
+            id: 'move',
+            label: t('library.actions.moveTo'),
+            keywords: ['move', '移动'],
+            icon: FolderInput,
+            enabled: canTrash,
+            run: () => actions.move(file)
+          },
+          {
+            id: 'trash',
+            label: t(deleteActionLabelKey(file)),
+            keywords: ['delete', 'trash', '删除', '废纸篓'],
+            icon: Trash2,
+            shortcut: 'libraryTrash',
+            enabled: canTrash && !trashBlocked,
+            run: () => actions.trash(file)
+          }
+        ],
     {
       title: t('palette.context.libraryFile', { name: file === null ? '' : displayName(file) }),
-      enabled: editable
+      enabled: file !== null && !history
     }
   )
   const goBack = useCallback(
@@ -337,6 +562,47 @@ export function FilePreview({
   )
   // 编辑时的 Esc 归编辑器（收起编辑），再按一次才返回。
   useKeymapShortcut('libraryBack', goBack, { enabled: !editing && !history })
+
+  // 第一次保存时还叫「未命名」、正文有一级标题：用标题给它起名（回执里可撤销）。只试一次。
+  const autoNamed = useRef(false)
+  const nameFromHeading = (saved: string): void => {
+    if (autoNamed.current || file === null || !isUntitledName(file.filename, t)) return
+    const heading = headingFilename(saved)
+    if (heading === null) return
+    autoNamed.current = true
+    actions.renameTo(file, `${heading}.md`).catch((err: unknown) => {
+      // 同名文件已经在了：留着原名，不打扰。
+      if (libraryErrorReason(err) !== 'name_taken')
+        toastLibraryFailure(t('library.rename.failed'), err, t)
+    })
+  }
+
+  // 新建之后什么都没写就离开：这个空的「未命名」文件移到废纸篓（可撤销），不在文件夹里越堆越多。
+  // 清理放到下一拍：StrictMode 的「卸载再挂载」和依赖变化都会先跑一次 cleanup，紧接着的 setup 会取消它。
+  const latest = useRef(file)
+  useEffect(() => {
+    latest.current = file
+  })
+  const leaveCleanup = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (initialMode !== 'edit') return
+    if (leaveCleanup.current !== null) clearTimeout(leaveCleanup.current)
+    return () => {
+      leaveCleanup.current = setTimeout(() => {
+        const last = latest.current
+        // 挂载区的删除进系统废纸篓、要先确认，不替用户做。
+        if (last === null || last.id === null || last.status !== 'present' || last.mount_id > 0)
+          return
+        if ((last.content ?? '') !== '' || !isUntitledName(last.filename, t)) return
+        if (useLibraryDrafts.getState().drafts[last.id] !== undefined) return
+        // 还选着它：只是被搜索结果盖住、或从搜索结果又打开了它，并没有离开。
+        if (useLibraryTree.getState().selectedFileId === last.id) return
+        // 用户自己刚删了它（还在撤销窗口里）。
+        if (isDeferredHidden(LIBRARY_TRASH_HIDE_SCOPE, last.id)) return
+        actions.trash(last, { quiet: true })
+      }, 0)
+    }
+  }, [actions, initialMode, t])
 
   // 🔴 返回入口在这两个早退分支里也要有：文件读不出来（挂载拔了 / 行被清了）时，没有它
   // 用户就被钉在一个空错误面上，只能去左树重新点一次文件夹。
@@ -365,15 +631,14 @@ export function FilePreview({
     )
   }
 
-  const app = openWithApp(file)
-  const parsedMarkdown = text.data?.markdown ?? null
-
   const openSpec: ActionSpec = {
     id: 'open',
-    label: app
-      ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) })
-      : t('library.actions.openSystem'),
-    icon: <ExternalLink size={13} aria-hidden />,
+    label: openActionLabel(file, t),
+    icon: canInvokeElectronIpc() ? (
+      <ExternalLink size={13} aria-hidden />
+    ) : (
+      <Download size={13} aria-hidden />
+    ),
     disabled: !present || mountUnavailable,
     onClick: () => actions.open(file)
   }
@@ -414,7 +679,8 @@ export function FilePreview({
       id: 'reveal',
       label: t('library.actions.reveal'),
       icon: <FolderOpen size={13} aria-hidden />,
-      disabled: !present || mountUnavailable,
+      disabled: !present || mountUnavailable || desktopOnly !== null,
+      description: desktopOnly ?? undefined,
       onSelect: () => actions.reveal(file)
     })
   }
@@ -433,6 +699,7 @@ export function FilePreview({
       id: 'rename',
       label: t('library.actions.rename'),
       icon: <TextCursorInput size={13} aria-hidden />,
+      shortcut: shortcutDisplay('libraryRename'),
       disabled: !present,
       onSelect: () => actions.rename(file)
     })
@@ -450,7 +717,10 @@ export function FilePreview({
       // F12：挂载区那条是「移到系统废纸篓」——不是库内 `.trash`，文案在这里就分开。
       label: t(deleteActionLabelKey(file)),
       icon: <Trash2 size={13} aria-hidden />,
+      shortcut: shortcutDisplay('libraryTrash'),
       tone: 'danger',
+      disabled: trashBlocked,
+      description: trashBlocked ? (desktopOnly ?? undefined) : undefined,
       onSelect: () => actions.trash(file)
     })
   }
@@ -464,6 +734,18 @@ export function FilePreview({
         menu={menu}
         backLink={backLink}
         onChat={() => onChat(file)}
+        nameEditor={
+          editing ? (
+            <FilenameField
+              file={file}
+              onRename={(filename) => {
+                // 用户自己起了名字：之后保存不再按标题改名（改名结果可能还没刷新回来）。
+                autoNamed.current = true
+                return actions.renameTo(file, filename)
+              }}
+            />
+          ) : undefined
+        }
       />
       {detail.isError ? (
         <StaleDataNotice
@@ -493,9 +775,15 @@ export function FilePreview({
             mode={editing ? 'edit' : 'read'}
             readonly={!canEdit}
             onModeChange={setMode}
+            onSaved={nameFromHeading}
           />
-        ) : file.kind === 'html' ? (
+        ) : file.kind === 'html' && present ? (
           <HtmlPreview file={file} />
+        ) : file.kind === 'html' && (parsedMarkdown ?? '').trim() === '' ? (
+          // 原件不在了，网页框只会指向一个空地址：说明原因，不留一片白。
+          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-meta text-ink-fg-3">
+            {t('library.preview.imageMissing')}
+          </div>
         ) : file.kind === 'image' ? (
           <ImagePreview file={file} fileRef={fileRef} onOpenExternal={() => actions.open(file)} />
         ) : isNonInlineKind(file) ? (

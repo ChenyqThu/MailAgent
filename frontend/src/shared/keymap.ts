@@ -682,9 +682,19 @@ const CATALOG = [
   }),
   // ── Library ───────────────────────────────────────────────────────────
   binding({ id: 'librarySearch', scope: 'library', spec: '/', display: '/', wired: true }),
-  binding({ id: 'libraryEdit', scope: 'library', spec: 'e', display: 'E', wired: true }),
+  binding({ id: 'libraryEdit', scope: 'library', spec: 'enter', display: '↩', wired: true }),
   binding({ id: 'librarySave', scope: 'library', spec: 'cmd+s', display: '⌘S', wired: true }),
   binding({ id: 'libraryBack', scope: 'library', spec: 'esc', display: 'Esc', wired: true }),
+  binding({ id: 'libraryNew', scope: 'library', spec: 'n', display: 'N', wired: true }),
+  binding({ id: 'libraryRename', scope: 'library', spec: 'f2', display: 'F2', wired: true }),
+  binding({
+    id: 'libraryTrash',
+    scope: 'library',
+    spec: 'cmd+backspace',
+    display: '⌘⌫',
+    wired: true
+  }),
+  binding({ id: 'libraryHistory', scope: 'library', spec: 'h', display: 'H', wired: true }),
   // ── Reports ───────────────────────────────────────────────────────────
   binding({
     id: 'reportsNavDown',

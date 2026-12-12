@@ -17,6 +17,8 @@ export interface ProgressiveLibrarySearchOptions {
   api: Pick<LibraryApi, 'search'>
   query: string
   limit: number
+  /** 连邮件附件一起找（资料库页的搜索框）。 */
+  includeAttachments?: boolean
   enabled?: boolean
   staleTime?: number
   queryKeyPrefix?: readonly unknown[]
@@ -55,16 +57,25 @@ export function useProgressiveLibrarySearch({
   api,
   query,
   limit,
+  includeAttachments = false,
   enabled = true,
   staleTime = 10_000,
   queryKeyPrefix = ['library', 'search']
 }: ProgressiveLibrarySearchOptions): ProgressiveLibrarySearchResult {
   const trimmed = query.trim()
   const active = enabled && trimmed !== ''
+  const scope = includeAttachments ? ['with-attachments'] : []
+  // ⌘K、@ 提及等不搜附件的调用方照旧只传四个参数。
+  const search = (mode: 'fts' | 'hybrid', signal: AbortSignal): Promise<LibrarySearchResponse> =>
+    includeAttachments
+      ? api.search(trimmed, limit, mode, signal, { includeAttachments })
+      : api.search(trimmed, limit, mode, signal)
 
   const stage1 = useQuery<LibrarySearchResponse>({
-    queryKey: active ? [...queryKeyPrefix, trimmed, limit, 'fts'] : [...queryKeyPrefix, 'none', 'fts'],
-    queryFn: ({ signal }) => api.search(trimmed, limit, 'fts', signal),
+    queryKey: active
+      ? [...queryKeyPrefix, trimmed, limit, 'fts', ...scope]
+      : [...queryKeyPrefix, 'none', 'fts'],
+    queryFn: ({ signal }) => search('fts', signal),
     enabled: active,
     placeholderData: keepPreviousData,
     staleTime
@@ -75,9 +86,9 @@ export function useProgressiveLibrarySearch({
 
   const stage2 = useQuery<LibrarySearchResponse>({
     queryKey: stage2Enabled
-      ? [...queryKeyPrefix, trimmed, limit, 'hybrid']
+      ? [...queryKeyPrefix, trimmed, limit, 'hybrid', ...scope]
       : [...queryKeyPrefix, 'none', 'hybrid'],
-    queryFn: ({ signal }) => api.search(trimmed, limit, 'hybrid', signal),
+    queryFn: ({ signal }) => search('hybrid', signal),
     enabled: stage2Enabled,
     staleTime
   })

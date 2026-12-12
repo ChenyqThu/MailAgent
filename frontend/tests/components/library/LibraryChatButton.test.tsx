@@ -15,12 +15,17 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { parseComposerMentionIds } from '@shared/components/agents/agentMention'
 import {
+  buildAttachmentChatPrompt,
   buildLibraryChatPrompt,
   libraryMentionRefOf,
   libraryMentionText
 } from '@shared/components/library/libraryChat'
 import { buildLibraryMentionEnvelope } from '@shared/lib/mention-context'
-import { startLibraryChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
+import {
+  prefillChatPrompt,
+  startLibraryChatWithPrompt,
+  useAIChatPanel
+} from '@shared/state/ai-chat-panel'
 import type { LibraryFile } from '@shared/api/types/library'
 
 const FILE = {
@@ -83,5 +88,33 @@ describe('P2-L14 资料库「对话」按钮', () => {
     expect(state.pendingPrompt?.emailId).toBeNull()
     // 事项身份不继承（与 startChatWithPrompt 同姿态）。
     expect(state.matterTarget).toBeNull()
+  })
+})
+
+describe('邮件附件的「问 AI」', () => {
+  const plain = (key: string, vars: Record<string, string>): string =>
+    `${key}|${vars.name}|${vars.id}|${vars.subject}`
+
+  test('句子写明附件名、来源邮件和附件编号；没有编号就不预置', () => {
+    expect(
+      buildAttachmentChatPrompt({ attachment_id: 7, filename: '报价.pdf', subject: 'Q3 报价' }, plain)
+    ).toBe('library.chat.attachmentPrompt|报价.pdf|7|Q3 报价')
+    expect(
+      buildAttachmentChatPrompt({ attachment_id: 7, filename: '报价.pdf', subject: null }, plain)
+    ).toBe('library.chat.attachmentPromptNoSubject|报价.pdf|7|')
+    expect(buildAttachmentChatPrompt({ filename: 'x', subject: 'y' }, plain)).toBeNull()
+  })
+
+  test('只预填、不直接发，也不带上一次的事项身份', () => {
+    useAIChatPanel.setState({ matterTarget: { id: 1, title: 'x' } as never })
+    prefillChatPrompt('关于附件，我想问：')
+    const state = useAIChatPanel.getState()
+    expect(state.visible).toBe(true)
+    expect(state.matterTarget).toBeNull()
+    expect(state.pendingPrompt).toMatchObject({
+      text: '关于附件，我想问：',
+      emailId: null,
+      prefillOnly: true
+    })
   })
 })
