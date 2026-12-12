@@ -109,7 +109,12 @@ describe('DraftReplyCard — pending (approval-requested)', () => {
     render(<DraftReplyCard {...mockProps({ respondToApproval })} />)
     fireEvent.change(screen.getByLabelText('reply draft body'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByText('创建草稿'))
-    await waitFor(() => expect(screen.getByText(/E_APPROVAL_EXPIRED/)).toBeTruthy())
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    )
+    // 网关的错误码只在「复制详情」里，正文说人话。
+    expect(screen.queryByText(/E_APPROVAL_EXPIRED/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     expect(respondToApproval).not.toHaveBeenCalled() // edit failed → never approved
   })
 

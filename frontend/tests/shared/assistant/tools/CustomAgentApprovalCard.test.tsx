@@ -197,6 +197,9 @@ describe('CustomAgentApprovalCard — update (server-fact before/after diff)', (
     await waitFor(() => expect(screen.getByText(/建议先不要批准/)).toBeTruthy())
     expect(screen.queryByText('批准修改')).toBeNull()
     expect(screen.getByText('拒绝')).toBeTruthy()
+    // 原始状态码不进正文，留给「复制详情」。
+    expect(document.body.textContent).not.toMatch(/E_HTTP_503/)
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
   })
 
   test('facts unreachable + capability patch → reject-only', async () => {
@@ -225,6 +228,8 @@ describe('CustomAgentApprovalCard — update (server-fact before/after diff)', (
     )
     await waitFor(() => expect(screen.getByText(/下面只显示提交的改动/)).toBeTruthy())
     expect(screen.getByText('批准修改')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/E_HTTP_503/)
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
   })
 })
 

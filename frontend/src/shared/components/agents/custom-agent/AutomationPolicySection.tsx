@@ -120,7 +120,7 @@ export function AutomationPolicySection({
     Promise.all(ruleLists.map((queryKey) => qc.invalidateQueries({ queryKey })))
 
   const [formOpen, setFormOpen] = useState(false)
-  // entrypoint 候选仅建 exec 规则需要；graceful []（flag off / 无安装面 → 空态提示）。
+  // entrypoint 候选仅建 exec 规则需要；flag off（404）→ []，显示「还没有安装技能」。
   const entryQ = useQuery({
     queryKey: qk.policy.skillEntrypoints(),
     queryFn: () => api.chat.listSkillEntrypoints(),
@@ -519,7 +519,16 @@ export function AutomationPolicySection({
             ))}
 
           {capability === 'exec' &&
-            (skills.length === 0 ? (
+            (entryQ.isError ? (
+              <QueryErrorState
+                title={t('settings.skills.loadError')}
+                error={entryQ.error}
+                retryLabel={t('common.reload')}
+                retrying={entryQ.isFetching}
+                onRetry={() => void entryQ.refetch()}
+                className="py-4"
+              />
+            ) : skills.length === 0 ? (
               <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
                 {t('agents.custom.policy.skillNone')}
               </div>

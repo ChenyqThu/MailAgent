@@ -190,8 +190,22 @@ describe('MentionPopover — search', () => {
     fireEvent.change(screen.getByLabelText(i18n.t('chat.mention.searchAria')), {
       target: { value: 'nomatch' }
     })
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('chat.mention.noResults', { query: 'nomatch' }))).toBeTruthy()
-    )
+    await waitFor(() => expect(screen.getByText('未找到与「nomatch」相关的邮件')).toBeTruthy())
+  })
+
+  test('search failure shows the reason and a retry, never "no results"', async () => {
+    mockEmailSearch.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderPopover({ open: true })
+    fireEvent.change(screen.getByLabelText(i18n.t('chat.mention.searchAria')), {
+      target: { value: 'redis' }
+    })
+    await waitFor(() => expect(screen.getByText(i18n.t('chat.mention.searchFailed'))).toBeTruthy())
+    expect(screen.queryByText(/redis/)).toBeNull()
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull()
+
+    const hit = fakeHit({ internal_id: 7, subject: 'Redis 迁移' })
+    mockEmailSearch.mockResolvedValue({ items: [hit], total_indexed: 1 } as unknown as SearchResult)
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    await waitFor(() => expect(screen.getByText('Redis 迁移')).toBeTruthy())
   })
 })

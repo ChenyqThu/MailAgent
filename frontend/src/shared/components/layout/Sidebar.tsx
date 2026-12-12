@@ -35,6 +35,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useIsBelowMd } from '@shared/hooks/useMediaQuery'
 import { usePollingFallback } from '@shared/hooks/usePollingFallback'
 import { isWebBuild } from '@shared/lib/buildTarget'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { isGroupRowUnread } from '@shared/lib/groupUnread'
 import { isInboxMailbox, mailboxForView } from '@shared/lib/mailboxSemantics'
 import { navigateToDomain } from '@shared/navigation/domain-location'
@@ -49,6 +50,7 @@ import {
 import { useVisibleNavEntries } from '@shared/navigation/useNavGates'
 import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
+import { GROUP_SESSION_HIDE_SCOPE } from '@shared/state/groups-view'
 import { useMailbox } from '@shared/state/mailbox'
 import { domainPref, RAIL_W, useNavShell } from '@shared/state/nav-shell'
 import { deriveAccount } from '@shared/lib/account'
@@ -254,7 +256,11 @@ export function Sidebar(): React.ReactElement {
     queryFn: () => mailApi.chat.listAllSessions({ origin: 'group' }),
     staleTime: 30_000
   })
-  const groupUnread = (groupSessions.data ?? []).filter((s) => isGroupRowUnread(s)).length
+  // 撤销窗口里待删除的群不算：列表里已经看不到它，点却还亮着。
+  const hiddenGroups = useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)
+  const groupUnread = (groupSessions.data ?? []).filter(
+    (s) => isGroupRowUnread(s) && !hiddenGroups.has(String(s.id))
+  ).length
 
   // 徽标数值按 registry 的 badge.kind 索引 —— rail 格只问「这一格挂哪个计数」，
   // 不逐处手接变量。

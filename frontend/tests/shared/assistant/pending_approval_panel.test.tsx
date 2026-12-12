@@ -147,7 +147,10 @@ describe('PendingApprovalPanel — manual session (agentName null)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '批准' }))
     await waitFor(() => expect(mockPostDecide).toHaveBeenCalled())
     // inline error surfaced through ApprovalActions' shared machine…
-    expect(await screen.findByText(/resume blew up/)).toBeTruthy()
+    expect(await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    // 原始报错不进正文，留给「复制详情」。
+    expect(screen.queryByText(/resume blew up/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     // …the card is still live (NOT invalidated/remounted away) and the parent was never told "done".
     expect(document.querySelector('[data-in-record-approval-card]')).not.toBeNull()
     expect(onDecided).not.toHaveBeenCalled()
@@ -162,7 +165,10 @@ describe('PendingApprovalPanel — manual session (agentName null)', () => {
     await waitFor(() =>
       expect(mockPostDecide).toHaveBeenCalledWith({ approvalId: 'ap_m1', decision: 'reject' })
     )
-    expect(await screen.findByText(/gateway unreachable/)).toBeTruthy()
+    expect(await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    // 原始报错不进正文，留给「复制详情」。
+    expect(screen.queryByText(/gateway unreachable/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     expect(document.querySelector('[data-in-record-approval-card]')).not.toBeNull()
     expect(onDecided).not.toHaveBeenCalled()
   })
@@ -174,7 +180,7 @@ describe('PendingApprovalPanel — manual session (agentName null)', () => {
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={onDecided} />)
     fireEvent.click(await screen.findByRole('button', { name: '批准' }))
     await waitFor(() => expect(onDecided).toHaveBeenCalled())
-    expect(screen.queryByText(/操作失败|failed/i)).toBeNull()
+    expect(screen.queryByText(i18n.t('chat.approvalShell.actionFailed'))).toBeNull()
   })
 
   // P1-2 — the decide-busy signal the parents use to disable their composer while the server-side
@@ -378,7 +384,8 @@ describe('PendingApprovalPanel — edit parameters', () => {
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改过的正文' } })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
-    expect(await screen.findByText(/E_RUN_ACTIVE/)).toBeTruthy()
+    expect(await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    expect(screen.queryByText(/E_RUN_ACTIVE/)).toBeNull()
     expect(mockPostResolveEdit).toHaveBeenLastCalledWith('ap_edit', {
       body_markdown: '改过的正文',
       to: ['zhang@corp.test']
@@ -422,7 +429,7 @@ describe('PendingApprovalPanel — edit parameters', () => {
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
     fireEvent.change(screen.getByLabelText('收件人'), { target: { value: 'li@corp.test' } })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
-    await screen.findByText(/E_RUN_ACTIVE/)
+    await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))
     if (reread) await act(() => qc.refetchQueries({ queryKey: qk.agentApprovalPending(9) }))
 
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: '换一段正文' } })
@@ -452,7 +459,7 @@ describe('PendingApprovalPanel — edit parameters', () => {
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改过的正文' } })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
-    await screen.findByText(/Failed to fetch/)
+    await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))
     expect(mockPostDecide).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: '收到，我来跟进。' } })
@@ -477,7 +484,7 @@ describe('PendingApprovalPanel — edit parameters', () => {
     expect(mockPostResolveEdit).not.toHaveBeenCalled()
   })
 
-  test('a /resolve failure ABORTS the approve: no /decide, card stays, typed code inline', async () => {
+  test('a /resolve failure ABORTS the approve: no /decide, card stays, typed code behind copy-details', async () => {
     mockFetchPending.mockResolvedValue(EDITABLE_HIT)
     mockPostResolveEdit.mockRejectedValue(new Error('E_APPROVAL_NOT_EDITABLE'))
     const onDecided = vi.fn()
@@ -485,7 +492,9 @@ describe('PendingApprovalPanel — edit parameters', () => {
     fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: '改一下' } })
     fireEvent.click(screen.getByRole('button', { name: '批准' }))
-    expect(await screen.findByText(/E_APPROVAL_NOT_EDITABLE/)).toBeTruthy()
+    expect(await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    expect(screen.queryByText(/E_APPROVAL_NOT_EDITABLE/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     // approving the MODEL's version behind the owner's back is the failure mode this pins away
     expect(mockPostDecide).not.toHaveBeenCalled()
     expect(document.querySelector('[data-in-record-approval-card]')).not.toBeNull()
@@ -876,7 +885,10 @@ describe('PendingApprovalPanel — 没能记住时要说明', () => {
     mockPostDecide.mockResolvedValue({ ok: false, status: 'error', error: 'resume blew up' })
     withQuery(<PendingApprovalPanel sessionId={9} onDecided={vi.fn()} />)
     await tickAndApprove()
-    expect(await screen.findByText(/resume blew up/)).toBeTruthy()
+    expect(await screen.findByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    // 原始报错不进正文，留给「复制详情」。
+    expect(screen.queryByText(/resume blew up/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     expect(toastTitles()).toEqual([])
   })
 

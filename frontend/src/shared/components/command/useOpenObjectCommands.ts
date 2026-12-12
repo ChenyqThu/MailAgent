@@ -16,6 +16,7 @@ import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToReport } from '@shared/navigation/registry'
 import { CHAT_SESSION_HIDE_SCOPE } from '@shared/state/active-chat'
+import { GROUP_SESSION_HIDE_SCOPE } from '@shared/state/groups-view'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import type { PaletteCommand } from '@shared/state/command-context'
 import { useCommandPalette } from '@shared/state/command-palette'
@@ -58,6 +59,7 @@ export function useOpenObjectCommands(): PaletteCommand[] {
     enabled
   })
   const hiddenChats = useDeferredHidden(CHAT_SESSION_HIDE_SCOPE)
+  const hiddenGroups = useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)
   const { data: groups } = useQuery({
     queryKey: qk.chat.groupOriginSessions(),
     queryFn: () => api.chat.listAllSessions({ origin: 'group' }),
@@ -93,11 +95,13 @@ export function useOpenObjectCommands(): PaletteCommand[] {
         'openGroup',
         Users,
         (name) => t('palette.commands.openGroup', { name }),
-        (groups ?? []).map((group) => ({
-          id: String(group.id),
-          name: group.title?.trim() || t('groupChat.defaultTitle'),
-          open: () => navigateToGroupSession(navigate, group.id)
-        }))
+        (groups ?? [])
+          .filter((group) => !hiddenGroups.has(String(group.id)))
+          .map((group) => ({
+            id: String(group.id),
+            name: group.title?.trim() || t('groupChat.defaultTitle'),
+            open: () => navigateToGroupSession(navigate, group.id)
+          }))
       ),
       ...openCommands(
         'openReport',
@@ -112,5 +116,5 @@ export function useOpenObjectCommands(): PaletteCommand[] {
         }))
       )
     ]
-  }, [enabled, t, navigate, chats, hiddenChats, groups, reports, agents])
+  }, [enabled, t, navigate, chats, hiddenChats, groups, hiddenGroups, reports, agents])
 }

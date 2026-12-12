@@ -45,7 +45,6 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { stripProviderPrefix } from '@shared/hooks/useLlmProviders'
-import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Switch } from '@shared/components/ui/switch'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -59,6 +58,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
 import { AgentAvatar } from '../AgentAvatar'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
@@ -159,8 +160,6 @@ async function deleteMessagesFrom(sessionId: number, fromMessageId: number): Pro
   )
 }
 
-type ConfirmKind = 'delete' | 'clear'
-
 interface RemovedMember {
   id: string
   /** 移出前的响应模式；没设过（缺行）是 undefined。 */
@@ -179,7 +178,7 @@ export function GroupDetailsPane({
   labsOn,
   onClose,
   onRename,
-  onDeleted,
+  onDelete,
   onMembersChanged
 }: {
   sessionId: number
@@ -193,13 +192,14 @@ export function GroupDetailsPane({
   onClose: () => void
   /** 改名由工作区写：列表、标签和这里显示的是同一份名字，失败时一起回退。 */
   onRename: (title: string) => void
-  onDeleted: () => void
+  /** 删除群聊由工作区做（隐藏 + 撤销窗口到期才真删），这里只发起。 */
+  onDelete: () => void
   onMembersChanged: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const mailApi = useMailApi()
-  const [confirm, setConfirm] = useState<ConfirmKind | null>(null)
+  const [confirmClear, setConfirmClear] = useState(false)
 
   const configQ = useQuery({
     queryKey: qk.chat.groupConfig(sessionId),
@@ -295,13 +295,7 @@ export function GroupDetailsPane({
     },
     onError: (err) =>
       toastError(t('groupChat.clearHistoryFailed'), hintOf(err) ?? describeError(err, t).message),
-    onSettled: () => setConfirm(null)
-  })
-  const deleteM = useMutation({
-    mutationFn: () => mailApi.chat.deleteSession(sessionId),
-    onSuccess: onDeleted,
-    onError: (err) => toastError(t('groupChat.deleteFailed'), describeError(err, t).message),
-    onSettled: () => setConfirm(null)
+    onSettled: () => setConfirmClear(false)
   })
 
   const groupTitle = session.title ?? t('groupChat.defaultTitle')
@@ -329,13 +323,20 @@ export function GroupDetailsPane({
         </HoverTip>
       </div>
 
-      {configQ.isLoadingError ? (
-        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-meta text-ink-fg-3">
-          <span>{t('groupChat.details.loadFailed')}</span>
-          <Button variant="ghost" onClick={() => void configQ.refetch()}>
-            {t('groupChat.details.retryLoad')}
-          </Button>
+      {/* 设置没读到之前不出可编辑控件：拿默认值顶上，看起来就像这个群真是那样配的。 */}
+      {configQ.isPending ? (
+        <div role="status" aria-label={t('common.loading')} className="px-2 py-3">
+          {Array.from({ length: 4 }, (_, i) => (
+            <SkeletonRow key={`group-details-skeleton-${i}`} />
+          ))}
         </div>
+      ) : configQ.isLoadingError ? (
+        <QueryErrorState
+          title={t('groupChat.details.loadFailed')}
+          error={configQ.error}
+          retrying={configQ.isFetching}
+          onRetry={() => void configQ.refetch()}
+        />
       ) : (
         <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-3">
           {/* ── 基本 ───────────────────────────────────────────────────────── */}
@@ -546,7 +547,7 @@ export function GroupDetailsPane({
               <button
                 type="button"
                 disabled={firstMessageId == null || clearM.isPending}
-                onClick={() => setConfirm('clear')}
+                onClick={() => setConfirmClear(true)}
                 className={cn(
                   'h-8 flex-1 rounded-lg border border-fail/30 text-aux text-fail',
                   'transition-colors duration-fast hover:bg-fail/10 disabled:cursor-not-allowed disabled:opacity-40'
@@ -556,8 +557,7 @@ export function GroupDetailsPane({
               </button>
               <button
                 type="button"
-                disabled={deleteM.isPending}
-                onClick={() => setConfirm('delete')}
+                onClick={onDelete}
                 className={cn(
                   'h-8 flex-1 rounded-lg border border-fail/30 text-aux text-fail',
                   'transition-colors duration-fast hover:bg-fail/10 disabled:cursor-not-allowed disabled:opacity-40'
@@ -570,10 +570,10 @@ export function GroupDetailsPane({
         </div>
       )}
 
-      {/* 两处不可逆的动作（清空历史 / 删除群聊）才确认；移出成员能撤销，直接执行。 */}
+      {/* 清空历史不可逆才确认；移出成员、删除群聊都能撤销，直接执行。 */}
       <ConfirmDialog
-        open={confirm === 'clear'}
-        onOpenChange={(open) => !open && setConfirm(null)}
+        open={confirmClear}
+        onOpenChange={(open) => !open && setConfirmClear(false)}
         title={t('groupChat.clearHistoryTitle')}
         description={t('groupChat.clearHistoryBody')}
         confirmLabel={t('groupChat.clearHistoryConfirm')}
@@ -581,15 +581,6 @@ export function GroupDetailsPane({
         onConfirm={() => {
           if (firstMessageId != null) clearM.mutate(firstMessageId)
         }}
-      />
-      <ConfirmDialog
-        open={confirm === 'delete'}
-        onOpenChange={(open) => !open && setConfirm(null)}
-        title={t('groupChat.deleteConfirmTitle')}
-        description={t('groupChat.deleteConfirmBody', { title: groupTitle })}
-        confirmLabel={t('groupChat.deleteConfirm')}
-        busy={deleteM.isPending}
-        onConfirm={() => deleteM.mutate()}
       />
     </div>
   )

@@ -45,13 +45,14 @@ vi.mock('@shared/lib/skill_overrides', () => ({
   writeSkillOverrides: vi.fn()
 }))
 
-const { listSkills, listSkillEntrypoints, listSkillTrust, grantSkillTrust, revokeSkillTrust } = vi.hoisted(() => ({
-  listSkills: vi.fn<() => Promise<SkillSummary[]>>(),
-  listSkillEntrypoints: vi.fn(),
-  listSkillTrust: vi.fn(),
-  grantSkillTrust: vi.fn(),
-  revokeSkillTrust: vi.fn()
-}))
+const { listSkills, listSkillEntrypoints, listSkillTrust, grantSkillTrust, revokeSkillTrust } =
+  vi.hoisted(() => ({
+    listSkills: vi.fn<() => Promise<SkillSummary[]>>(),
+    listSkillEntrypoints: vi.fn(),
+    listSkillTrust: vi.fn(),
+    grantSkillTrust: vi.fn(),
+    revokeSkillTrust: vi.fn()
+  }))
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
     chat: {
@@ -190,42 +191,50 @@ describe('SkillsSection — clarification notes', () => {
       await Promise.resolve()
     })
     await waitFor(() =>
-      expect(grantSkillTrust).toHaveBeenCalledWith(
-        'user-skill',
-        '/skills/user-skill/main.py',
-        {
-          argvPattern: [],
-          cwdScope: ['/skills/user-skill'],
-          readScopes: [],
-          writeScopes: [],
-          networkMode: 'off',
-          secretNames: []
-        }
-      )
+      expect(grantSkillTrust).toHaveBeenCalledWith('user-skill', '/skills/user-skill/main.py', {
+        argvPattern: [],
+        cwdScope: ['/skills/user-skill'],
+        readScopes: [],
+        writeScopes: [],
+        networkMode: 'off',
+        secretNames: []
+      })
     )
   })
 
   test('revoking active trust refreshes both trust detail and resolved skill badge', async () => {
     listSkills.mockResolvedValue([
-      skill({ name: 'user-skill', title: 'User Skill', sourceType: 'user_created', trustState: 'trusted' })
+      skill({
+        name: 'user-skill',
+        title: 'User Skill',
+        sourceType: 'user_created',
+        trustState: 'trusted'
+      })
     ])
     listSkillEntrypoints.mockResolvedValue([
       { name: 'user-skill', dir: '/skills/user-skill', files: ['main.py'] }
     ])
     listSkillTrust.mockResolvedValue({
       currentPackageHash: 'abcdef0123456789',
-      trusts: [{
-        id: 'trust-1',
-        skillName: 'user-skill',
-        packageHash: 'abcdef0123456789',
-        entrypoint: '/skills/user-skill/main.py',
-        policy: {
-          argvPattern: [], cwdScope: ['/skills/user-skill'], readScopes: [], writeScopes: [], networkMode: 'off', secretNames: []
-        },
-        trustedAt: 1,
-        revokedAt: null,
-        state: 'trusted'
-      }]
+      trusts: [
+        {
+          id: 'trust-1',
+          skillName: 'user-skill',
+          packageHash: 'abcdef0123456789',
+          entrypoint: '/skills/user-skill/main.py',
+          policy: {
+            argvPattern: [],
+            cwdScope: ['/skills/user-skill'],
+            readScopes: [],
+            writeScopes: [],
+            networkMode: 'off',
+            secretNames: []
+          },
+          trustedAt: 1,
+          revokedAt: null,
+          state: 'trusted'
+        }
+      ]
     })
     const { queryClient } = renderUi()
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -374,11 +383,12 @@ describe('SkillsSection — 信任与导出的反馈', () => {
   test('导出失败 → 有提示', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        new Response(
-          JSON.stringify({ status: 'error', error: { code: 'E_NOT_FOUND', message: 'gone' } }),
-          { status: 404 }
-        )
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ status: 'error', error: { code: 'E_NOT_FOUND', message: 'gone' } }),
+            { status: 404 }
+          )
       )
     )
     await openPanel()
@@ -388,11 +398,31 @@ describe('SkillsSection — 信任与导出的反馈', () => {
     vi.unstubAllGlobals()
   })
 
-  test('技能列表为空 → 说没加载出来，能重新加载', async () => {
-    listSkills.mockResolvedValueOnce([])
+  test('技能列表读失败 → 说没加载出来，能重新加载', async () => {
+    listSkills.mockRejectedValueOnce(new Error('E_NETWORK'))
     renderUi()
     await screen.findByText('settings.skills.loadError')
     fireEvent.click(screen.getByText('common.reload'))
     await screen.findByText('User Skill')
+  })
+
+  test('已经显示着列表，后台重读失败 → 列表留着，不整块换成失败态', async () => {
+    const { queryClient } = renderUi()
+    await screen.findByText('User Skill')
+    listSkills.mockRejectedValueOnce(new Error('E_NETWORK'))
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['skills'] })
+    })
+    await waitFor(() => expect(queryClient.getQueryState(['skills'])?.status).toBe('error'))
+    expect(screen.getByText('User Skill')).toBeTruthy()
+    expect(screen.queryByText('settings.skills.loadError')).toBeNull()
+  })
+
+  test('读到的列表是空的 → 不说「没加载出来」', async () => {
+    listSkills.mockResolvedValueOnce([])
+    renderUi()
+    await waitFor(() => expect(listSkills).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByText('settings.skills.loadError')).toBeNull()
   })
 })

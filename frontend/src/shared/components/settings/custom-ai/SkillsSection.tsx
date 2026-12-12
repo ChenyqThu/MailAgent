@@ -13,8 +13,7 @@ import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { readSkillOverrides, writeSkillOverrides } from '@shared/lib/skill_overrides'
-import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
-import { inOrder } from '@shared/lib/inOrder'
+import { useSkillToggle } from '@shared/hooks/useSkillToggle'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
@@ -490,10 +489,15 @@ export function SkillsSection(): React.ReactElement {
   const qc = useQueryClient()
   const extraNoteFor = useSkillExtraNote()
 
-  const { data: skills, isLoading, refetch } = useQuery<SkillSummary[]>({
+  const {
+    data: skills,
+    isLoading,
+    isLoadingError,
+    error,
+    refetch
+  } = useQuery<SkillSummary[]>({
     queryKey: qk.skills(),
     queryFn: () => api.chat.listSkills()
-    // graceful: listSkills() degrades to [] when the backend is unreachable
   })
 
   // task 07-21 — which config-panel rows are expanded (only rows in CONFIG_PANELS get a chevron).
@@ -506,18 +510,7 @@ export function SkillsSection(): React.ReactElement {
 
   // S3 — the gateway re-reads /chat/config on a 15s TTL, so the toggle reaches the
   // tool catalog without any client-side engine invalidation.
-  const toggle = useOptimisticMutation({
-    mutationFn: ({ skill, next }: { skill: SkillSummary; next: boolean }) =>
-      inOrder(`skill-enabled:${skill.name}`, () => api.chat.setSkillEnabled(skill.name, next)),
-    optimistic: ({ skill, next }) => [
-      patchCache<SkillSummary[]>(
-        qk.skills(),
-        (current) => current.map((s) => (s.name === skill.name ? { ...s, enabled: next } : s)),
-        { exact: true }
-      )
-    ],
-    errorTitle: ({ skill }) => t('settings.toggleFailed', { name: skill.title })
-  })
+  const toggle = useSkillToggle()
 
   function toggleExpanded(name: string): void {
     setExpanded((prev) => {
@@ -537,16 +530,18 @@ export function SkillsSection(): React.ReactElement {
         </div>
       )
     }
-    // 内置技能总会在列表里，拿到空列表只可能是没加载出来。
-    if (!skills || skills.length === 0) {
+    // 只在手上没有列表时换成失败态；已经显示着的列表，后台重读失败（比如拨完开关的那次重读）不收走。
+    if (isLoadingError) {
       return (
         <QueryErrorState
           title={t('settings.skills.loadError')}
+          error={error}
           retryLabel={t('common.reload')}
           onRetry={() => void refetch()}
         />
       )
     }
+    if (!skills) return null
     return skills.map((skill) => {
       const ConfigPanel = CONFIG_PANELS[skill.name]
       const extraNote = extraNoteFor(skill)
@@ -557,7 +552,7 @@ export function SkillsSection(): React.ReactElement {
           <Row key={skill.name} label={<SkillMeta skill={skill} extraNote={extraNote} />}>
             <Switch
               checked={skill.enabled}
-              onCheckedChange={(next) => toggle.mutate({ skill, next })}
+              onCheckedChange={(next) => toggle(skill, next)}
               aria-label={t('settings.skills.toggleAria', { name: skill.title })}
             />
           </Row>
@@ -586,7 +581,7 @@ export function SkillsSection(): React.ReactElement {
             <div className="shrink-0">
               <Switch
                 checked={skill.enabled}
-                onCheckedChange={(next) => toggle.mutate({ skill, next })}
+                onCheckedChange={(next) => toggle(skill, next)}
                 aria-label={t('settings.skills.toggleAria', { name: skill.title })}
               />
             </div>

@@ -17,11 +17,10 @@ import type { AgentCallReference } from '@shared/agentCallReference'
 import { AgentAvatar } from '@shared/components/agents/AgentAvatar'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import { projectAgentCallState, type AgentCallProjectedState } from '@shared/lib/agentCallState'
-import { errorMessage } from '@shared/lib/ipcErrors'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { resolveAiGatewayBaseUrl } from '../../runtime/flags'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 const POLL_MS = 3_000
@@ -202,9 +201,9 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
   const phase = deriveCardPhase(props)
   const args = useMemo(() => parseArgs(props.args), [props.args])
   const [facts, setFacts] = useState<ReportAgentConfig | null>(null)
-  const [factsError, setFactsError] = useState<string | null>(null)
+  const [factsFailed, setFactsFailed] = useState(false)
   const [view, setView] = useState<AgentCallView | null>(() => parseResult(props.result, args))
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<{ title: string; cause: unknown } | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
 
   const [prevResult, setPrevResult] = useState(props.result)
@@ -222,8 +221,8 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
       .then((row) => {
         if (!cancelled) setFacts(row)
       })
-      .catch((error) => {
-        if (!cancelled) setFactsError(errorMessage(error))
+      .catch(() => {
+        if (!cancelled) setFactsFailed(true)
       })
     return () => {
       cancelled = true
@@ -253,7 +252,8 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
     let cancelled = false
     const poll = (): void => {
       void refreshRun().catch((error) => {
-        if (!cancelled) setActionError(errorMessage(error))
+        if (!cancelled)
+          setActionError({ title: t('chat.agentCallCard.refreshFailed'), cause: error })
       })
     }
     const timer = window.setInterval(poll, sseConnected ? 30_000 : POLL_MS)
@@ -267,7 +267,7 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
       window.clearInterval(timer)
       unsubscribe()
     }
-  }, [status, jobId, refreshRun, sseConnected, mailApi])
+  }, [status, jobId, refreshRun, sseConnected, mailApi, t])
 
   const openSession = (): void => {
     if (!view) return
@@ -298,7 +298,14 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
       }
       await refreshRun()
     } catch (error) {
-      setActionError(errorMessage(error))
+      setActionError({
+        title: t(
+          view.status === 'queued'
+            ? 'chat.agentCallCard.cancelFailed'
+            : 'chat.agentCallCard.stopFailed'
+        ),
+        cause: error
+      })
     } finally {
       setActionBusy(false)
     }
@@ -344,9 +351,9 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
           <div className="rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-2 text-meta text-ink-fg-2">
             <p>{t('chat.agentCallCard.contextCount', { count: contextRefCount(args) })}</p>
             <p className="mt-1 font-medium text-ink-fg">
-              {facts == null && factsError == null
+              {facts == null && !factsFailed
                 ? t('chat.agentCallCard.risk.loading')
-                : factsError
+                : factsFailed
                   ? t('chat.agentCallCard.risk.unavailable')
                   : riskItems.length > 0
                     ? riskItems.join(' · ')
@@ -454,7 +461,7 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
             ))}
           </div>
         )}
-        {actionError && <p className="text-meta text-danger">{actionError}</p>}
+        {actionError && <CardFailure title={actionError.title} error={actionError.cause} />}
         <div className="flex flex-wrap items-center gap-2 border-t border-ink-border-soft pt-2">
           <button
             type="button"

@@ -26,6 +26,7 @@ import type {
   SkillUpdateItem,
   SkillUpdatesResult
 } from '@shared/api/types'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import {
@@ -646,11 +647,12 @@ function PackRow({
   const [uninstalling, setUninstalling] = React.useState(false)
 
   // 配置抽屉与卸载确认共用：已存密钥 meta（只名 + 时间，永无值）。
-  const { data: storedSecrets } = useQuery<SkillSecretMeta[]>({
+  const secretsQ = useQuery<SkillSecretMeta[]>({
     queryKey: qk.skillSecrets(skill.name),
     queryFn: () => api.chat.listSkillSecretMeta(skill.name),
     enabled: panel !== 'none'
   })
+  const storedSecrets = secretsQ.data
   const deletingSecrets = useDeferredHidden(SKILL_SECRET_HIDE_SCOPE)
   const secrets = storedSecrets?.filter(
     (s) => !deletingSecrets.has(skillSecretHideId(skill.name, s.name))
@@ -767,7 +769,15 @@ function PackRow({
         <div className="rounded-md border border-fail/30 bg-fail/10 px-3 py-2 space-y-2">
           <div className="text-aux text-fail">{t('settings.skillPacks.pack.uninstallWarning')}</div>
           <div className="text-aux text-ink-fg-2">
-            {secrets == null ? (
+            {secretsQ.isError ? (
+              <QueryErrorState
+                title={t('chat.skillUninstallCard.secretsLoadError')}
+                error={secretsQ.error}
+                retrying={secretsQ.isFetching}
+                onRetry={() => void secretsQ.refetch()}
+                className="py-3"
+              />
+            ) : secrets == null ? (
               <span className="inline-flex items-center gap-1.5">
                 <Loader2 className="size-3 animate-spin" />
                 {t('settings.skillPacks.pack.loadingSecrets')}
@@ -824,7 +834,15 @@ function PackRow({
             <div className="text-aux text-ink-fg-3">
               {t('settings.skillPacks.secret.sectionDesc')}
             </div>
-            {secrets == null ? (
+            {secretsQ.isError ? (
+              <QueryErrorState
+                title={t('chat.skillUninstallCard.secretsLoadError')}
+                error={secretsQ.error}
+                retrying={secretsQ.isFetching}
+                onRetry={() => void secretsQ.refetch()}
+                className="py-3"
+              />
+            ) : secrets == null ? (
               <div className="flex items-center gap-2 text-aux text-ink-fg-2">
                 <Loader2 className="size-3 animate-spin" />
                 {t('settings.skillPacks.secret.loading')}
@@ -910,11 +928,12 @@ export function SkillPacksSection(): React.ReactElement | null {
   })
 
   // 与 SkillsSection 共享 ['skills'] 缓存（同一 resolved 列表），此处只筛 pack 安装行。
-  const { data: skills } = useQuery<SkillSummary[]>({
+  const skillsQ = useQuery<SkillSummary[]>({
     queryKey: qk.skills(),
     queryFn: () => api.chat.listSkills(),
     enabled: enabled === true
   })
+  const skills = skillsQ.data
 
   const packs = (skills ?? []).filter((s) => PACK_SOURCE_TYPES.has(s.sourceType))
 
@@ -989,11 +1008,13 @@ export function SkillPacksSection(): React.ReactElement | null {
     <Section title={t('settings.skillPacks.title')} helper={t('settings.skillPacks.helper')}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-aux text-ink-fg-2">
-            {packs.length === 0
-              ? t('settings.skillPacks.installedNone')
-              : t('settings.skillPacks.installedCount', { count: packs.length })}
-          </span>
+          {!skillsQ.isError && (
+            <span className="text-aux text-ink-fg-2">
+              {packs.length === 0
+                ? t('settings.skillPacks.installedNone')
+                : t('settings.skillPacks.installedCount', { count: packs.length })}
+            </span>
+          )}
           {updatesCount > 0 && (
             <span className="inline-flex items-center rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-aux text-warn">
               {t('settings.skillPacks.updates.availableCount', { count: updatesCount })}
@@ -1032,6 +1053,15 @@ export function SkillPacksSection(): React.ReactElement | null {
           </Button>
         </div>
       </div>
+      {skillsQ.isError && (
+        <QueryErrorState
+          title={t('settings.skills.loadError')}
+          error={skillsQ.error}
+          retryLabel={t('common.reload')}
+          retrying={skillsQ.isFetching}
+          onRetry={() => void skillsQ.refetch()}
+        />
+      )}
       {packs.map((skill) => (
         <PackRow
           key={skill.name}

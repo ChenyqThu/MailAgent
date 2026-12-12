@@ -226,7 +226,12 @@ describe('A3 — status pill', () => {
       </CardFrame>
     )
     fireEvent.click(screen.getByText('批准'))
-    await waitFor(() => expect(screen.getByText(/操作失败/)).toBeTruthy())
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    )
+    // 原始错误码只在「复制详情」里，正文说人话。
+    expect(screen.queryByText(/E_NO_GATEWAY/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     expect(screen.getByText('待批准')).toBeTruthy()
     expect(screen.queryByText('处理中')).toBeNull()
   })

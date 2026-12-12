@@ -9,8 +9,7 @@
       "missing": "对话不存在"
     },
     "fab": {
-      "label": "聊聊这封邮件",
-      "hint": "聊聊这封邮件 · ⌘J"
+      "label": "聊聊这封邮件"
     },
     "modal": {
       "title": "AI 对话",
@@ -253,6 +252,9 @@
       "openSession": "打开它的对话",
       "cancel": "取消排队",
       "stop": "停止子运行",
+      "refreshFailed": "没能刷新运行状态",
+      "cancelFailed": "没能取消排队",
+      "stopFailed": "没能停止子运行",
       "status": {
         "queued": "排队中",
         "running": "运行中",
@@ -310,8 +312,8 @@
       "webOpenWarn": "全开放联网：这个 Agent 在后台运行时，不用你批准就能访问任意网址、联网搜索。邮件内容有可能被写进网址发到外部。",
       "webGatedNote": "仅允许白名单域名：打开网页只有命中你添加的域名规则才免审批；联网搜索免审批。",
       "factsLoading": "正在读取这个 Agent 的当前配置…",
-      "factsError": "没能读取这个 Agent 的当前配置（{err}），无法核对权限改了什么。建议先不要批准。",
-      "factsErrorSoft": "没能读取这个 Agent 的当前配置（{err}），下面只显示提交的改动。",
+      "factsError": "没能读取这个 Agent 的当前配置，无法核对权限改了什么。建议先不要批准。",
+      "factsErrorSoft": "没能读取这个 Agent 的当前配置，下面只显示提交的改动。",
       "approveCreate": "批准创建",
       "approveUpdate": "批准修改",
       "reject": "拒绝",
@@ -387,7 +389,7 @@
       "cancel": "拒绝",
       "rejectTip": "选中这张卡片后按",
       "details": "查看详情",
-      "actionFailed": "操作失败：{error}",
+      "actionFailed": "没能提交你的决定",
       "rejectedBanner": "已拒绝，操作没有执行。",
       "expiredBanner": "批准已过期，操作没有执行。需要的话让 AI 重新发起。",
       "rejectReasonLabel": "拒绝理由（可选）",
@@ -513,11 +515,11 @@
     },
     "skillInstallConfirmCard": {
       "title": "确认安装技能（第二步）",
-      "factsError": "无法取得隔离区事实（{detail}）——不应在无法审阅包内容时安装。",
-      "missingQid": "缺少隔离区标识",
+      "factsError": "没能读取下载好的技能包，无法核对要装的内容。为安全起见，现在只能拒绝。",
+      "missingQid": "AI 没有说明要装的是哪个下载好的技能包，无法核对内容。为安全起见，现在只能拒绝。",
       "reject": "拒绝安装",
-      "verifying": "正在向服务端核验隔离区内容（重算 hash）…",
-      "lead": "将安装以下技能（内容为服务端对隔离区实时重算的事实）：",
+      "verifying": "正在核对下载好的技能包…",
+      "lead": "将安装下面这个技能（内容刚从下载好的包里重新核对过）：",
       "unnamed": "(未命名)",
       "packageHash": "sha256 {hash}… · {count} 个文件",
       "moreFiles": "  … 等 {count} 个",
@@ -543,6 +545,7 @@
       "unspecified": "(未指定)",
       "scope": "删除范围：注册行 + 落盘目录 + 已存储的密钥",
       "secretsUnavailable": "（密钥清单不可用，卸载仍会一并删除）",
+      "secretsLoadError": "没能读取这个技能已存的密钥",
       "secretsLoading": "（正在取密钥清单…）",
       "secretsNone": "（该技能未存储密钥）",
       "secretsList": "（{names}）",
@@ -755,19 +758,21 @@
       "searchAria": "搜索要引用的邮件",
       "placeholder": "按关键字搜索邮件…",
       "hint": "输入关键字以搜索可引用的邮件",
-      "noResults": "未找到与 \"{query}\" 相关的邮件",
+      "noResults": "未找到与「{query}」相关的邮件",
+      "searchFailed": "没能搜索邮件",
       "remove": "移除引用"
     },
     "message": {
       "edit": "编辑 · 改后重新询问",
       "editing": "编辑消息",
       "editBlocked": "AI 正在回复 · 等回复完再编辑",
-      "save": "保存并重发 · ⌘↩",
-      "cancel": "取消 · Esc",
+      "save": "保存并重发",
+      "cancel": "取消",
       "update": "更新"
     },
     "composer": {
-      "placeholder": "/命令 或对这封邮件提问… (⌘↩ 发送)",
+      "placeholder": "/命令 或对这封邮件提问…（{key} 发送）",
+      "ariaLabel": "对这封邮件提问",
       "send": "发送",
       "sending": "发送中",
       "cancel": "取消",
@@ -780,7 +785,7 @@
       "mention": "@提及邮件上下文 · ⌘⇧M",
       "mentionBlocked": "@提及 · 选中一封邮件后再使用",
       "model": "切换模型",
-      "modelHint": "在 Backend selector 中切换模型 (Alt 行 chip)",
+      "modelHint": "这一轮回复结束后才能切换模型",
       "modelContext": "上下文 {tokens} tokens",
       "modelProviderSettings": "配置 {name}",
       "modelCard": {
@@ -884,14 +889,14 @@
       "saveFailed": "授权模式保存失败"
     },
     "connectors": {
-      "label": "外部连接",
+      "label": "连接器",
       "manage": "管理",
       "toolCount": "工具 {enabled}/{total}",
       "saved": "已更新「{name}」",
       "savedDetail": "约 30 秒内对 AI 生效",
       "toggleFailed": "没能切换「{name}」，已保持原来的状态",
       "approvalHint": "只读工具直接调用；写入类工具每次都会先请你批准。",
-      "activeHint": "已启用外部连接",
+      "activeHint": "已启用连接器",
       "sessionPause": "在这个对话里暂停",
       "sessionPaused": "这个对话里已暂停",
       "sessionMutedBadge": "这个对话里暂停了 {count} 项",
@@ -1048,7 +1053,7 @@
       "skillsEmpty": "暂无可用技能",
       "skillSaved": "已更新「{name}」",
       "skillSavedDetail": "约 15 秒内对 AI 生效",
-      "skillSaveFailed": "技能开关保存失败"
+      "skillsLoadError": "没能加载技能列表"
     },
     "empty": {
       "noBackend": "AI 后端不可用，请检查设置"
@@ -1196,9 +1201,7 @@
     "rename": "重命名",
     "renameFailed": "没能重命名群聊，已恢复原名",
     "delete": "删除群聊",
-    "deleteConfirmTitle": "删除这个群聊？",
-    "deleteConfirmBody": "群聊「{title}」的全部消息会一起删除，不可恢复。子群（若有）会保留，但不再能从这里跳回父群。",
-    "deleteConfirm": "删除群聊",
+    "deleted": "已删除群聊「{name}」",
     "deleteFailed": "群聊没有删掉，还在列表里",
     "clearHistoryTitle": "清空历史？",
     "clearHistoryBody": "删除本群全部消息，不可恢复。成员和设置会保留，「用量」里的发言记录也会保留。",
@@ -1355,8 +1358,7 @@
       "clearHistory": "清空历史",
       "deleteGroup": "删除群聊",
       "labsOffNote": "响应模式、主持人位、上限与用量在开启「群聊多 Agent」实验后可用。",
-      "loadFailed": "读不到群设置。",
-      "retryLoad": "重试",
+      "loadFailed": "群设置没有加载出来",
       "save": "保存",
       "saving": "保存中…",
       "saved": "群设置已保存",

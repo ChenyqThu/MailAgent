@@ -24,6 +24,7 @@ import { cn } from '@shared/lib/cn'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { Kbd } from '@shared/components/ui/Kbd'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
 import type { ChatLibraryPartData } from '@shared/assistant/runtime/chatAttachmentAdapter'
@@ -392,6 +393,7 @@ export function EditComposer(): React.JSX.Element {
           )}
         >
           {t('chat.message.cancel')}
+          <Kbd keys="Esc" className="ml-1.5 text-ink-fg-3" />
         </ComposerPrimitive.Cancel>
         <ComposerPrimitive.Send
           className={cn(
@@ -401,6 +403,7 @@ export function EditComposer(): React.JSX.Element {
           )}
         >
           {t('chat.message.save')}
+          <Kbd shortcut="sendChat" className="ml-1.5 opacity-70" />
         </ComposerPrimitive.Send>
       </div>
     </ComposerPrimitive.Root>

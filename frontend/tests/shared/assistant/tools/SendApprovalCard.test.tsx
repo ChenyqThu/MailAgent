@@ -139,7 +139,12 @@ describe('SendApprovalCard — pending (approval-requested)', () => {
     render(<SendApprovalCard {...mockProps({ respondToApproval })} />)
     fireEvent.change(screen.getByLabelText('正文'), { target: { value: 'changed' } })
     fireEvent.click(screen.getByText('批准并发送'))
-    await waitFor(() => expect(screen.getByText(/E_APPROVAL_EXPIRED/)).toBeTruthy())
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy()
+    )
+    // 网关的错误码只在「复制详情」里，正文说人话。
+    expect(screen.queryByText(/E_APPROVAL_EXPIRED/)).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
     expect(respondToApproval).not.toHaveBeenCalled()
   })
 

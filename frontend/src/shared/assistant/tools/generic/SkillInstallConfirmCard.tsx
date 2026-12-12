@@ -17,9 +17,8 @@ import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type SkillInstallConfirmCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
-import { errorMessage } from '@shared/lib/ipcErrors'
 
 // Resolve serve-api base URL for direct fetch calls (mirrors CustomAiSection.resolveApiBaseUrl;
 // intentionally duplicated to avoid coupling a shared tool card to the settings module).
@@ -82,7 +81,7 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
   const [facts, setFacts] = useState<QuarantineFacts | null>(null)
-  const [factsError, setFactsError] = useState<string | null>(null)
+  const [factsError, setFactsError] = useState<{ cause: unknown } | null>(null)
 
   const qid = data.quarantineId
 
@@ -94,7 +93,7 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
         if (!cancelled) setFacts(f)
       })
       .catch((e) => {
-        if (!cancelled) setFactsError(errorMessage(e))
+        if (!cancelled) setFactsError({ cause: e })
       })
     return () => {
       cancelled = true
@@ -112,11 +111,17 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
       {phase === 'pending' ? (
         factsError || !qid ? (
           <>
-            <div className="text-aux text-fail">
-              {t('chat.skillInstallConfirmCard.factsError', {
-                detail: qid ? factsError : t('chat.skillInstallConfirmCard.missingQid')
-              })}
-            </div>
+            {qid && factsError ? (
+              <CardFailure
+                title={t('chat.skillInstallConfirmCard.factsError')}
+                error={factsError.cause}
+                className="text-aux"
+              />
+            ) : (
+              <div className="text-aux text-fail">
+                {t('chat.skillInstallConfirmCard.missingQid')}
+              </div>
+            )}
             <div className="mt-2.5 flex items-center justify-end">
               <button
                 type="button"

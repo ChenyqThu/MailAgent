@@ -34,6 +34,7 @@ import {
 } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { formatAttachmentSize } from '@shared/lib/chat-attachments'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
@@ -387,8 +388,8 @@ export function ThreadComposer(): React.JSX.Element {
         )}
       >
         <ComposerPrimitive.Input
-          placeholder={t('chat.composer.placeholder')}
-          aria-label={t('chat.composer.placeholder')}
+          placeholder={t('chat.composer.placeholder', { key: shortcutDisplay('sendChat') })}
+          aria-label={t('chat.composer.ariaLabel')}
           disabled={sendDisabled}
           // task 09-03 —— 运行中 Enter 入队。库自己的 Enter 处理在 `isRunning && !capabilities.queue`
           // 时直接 return（我们的 ai-sdk runtime 恒无 queue 能力），所以上面 onSubmit 里那条排队分支

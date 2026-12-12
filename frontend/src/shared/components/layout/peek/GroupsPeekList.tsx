@@ -12,8 +12,10 @@ import { navigateToGroupSession } from '@shared/components/agents/groups/navigat
 import { formatRelativeTime } from '@shared/format'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { isGroupRowUnread } from '@shared/lib/groupUnread'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
+import { GROUP_SESSION_HIDE_SCOPE } from '@shared/state/groups-view'
 
 import { PeekEmpty, PeekError, PeekHeader, PeekSkeleton, type PeekListProps } from './PeekChrome'
 
@@ -28,7 +30,8 @@ export default function GroupsPeekList({ onNavigate }: PeekListProps): React.Rea
     queryFn: () => mailApi.chat.listAllSessions({ origin: 'group' }),
     staleTime: 30_000
   })
-  const items = (q.data ?? []).slice(0, MAX_ROWS)
+  const hidden = useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)
+  const items = (q.data ?? []).filter((s) => !hidden.has(String(s.id))).slice(0, MAX_ROWS)
 
   return (
     <>

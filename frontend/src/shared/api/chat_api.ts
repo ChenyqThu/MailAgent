@@ -277,13 +277,12 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
     async listSkills(): Promise<SkillSummary[]> {
       // PR5 — read the RESOLVED list from the backend (GET /agent/skills): manifest
       // skills (builtin + installed) ⋈ agent_config.db enable overrides + source_type.
-      // Graceful [] when unreachable (the Settings section shows an empty state, never throws).
-      try {
-        const data = await request<{ skills: SkillSummary[] }>(baseUrl, 'GET', '/agent/skills')
-        return data.skills ?? []
-      } catch {
-        return []
-      }
+      // 读失败照抛（界面要说「没加载出来」），只有 404 按没有算。
+      return emptyWhenNotFound(
+        request<{ skills: SkillSummary[] }>(baseUrl, 'GET', '/agent/skills').then(
+          (data) => data.skills ?? []
+        )
+      )
     },
 
     async setSkillEnabled(name: string, enabled: boolean): Promise<void> {
@@ -498,17 +497,12 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
 
     async listSkillEntrypoints(): Promise<SkillEntrypoints[]> {
       // S5 W5b — exec 规则构造器的 entrypoint 候选（GET /agent/skills/entrypoints）。
-      // flag off（404）/ 不可达 → graceful []（构造器显示「无已安装 skill」空态）。
-      try {
-        const data = await request<{ skills: SkillEntrypoints[] }>(
-          baseUrl,
-          'GET',
-          '/agent/skills/entrypoints'
+      // flag off（404）→ []（构造器显示「无已安装 skill」空态）；其余失败照抛。
+      return emptyWhenNotFound(
+        request<{ skills: SkillEntrypoints[] }>(baseUrl, 'GET', '/agent/skills/entrypoints').then(
+          (data) => data.skills ?? []
         )
-        return data.skills ?? []
-      } catch {
-        return []
-      }
+      )
     },
 
     async setPolicyRuleEnabled(id: number, enabled: boolean): Promise<void> {
@@ -648,18 +642,14 @@ export function createChatRuntime(deps: ChatRuntimeDeps): ChatApi {
 
     async listSkillSecretMeta(name: string): Promise<SkillSecretMeta[]> {
       // S2 W3/W4b — stored secret names + ISO timestamps, NEVER values (GET
-      // /agent/skills/{name}/secrets). Degrades to [] when unreachable (the Settings
-      // drawer shows an empty state).
-      try {
-        const data = await request<{ secrets: SkillSecretMeta[] }>(
+      // /agent/skills/{name}/secrets). 技能不在了（404）按没有密钥算；其余失败照抛。
+      return emptyWhenNotFound(
+        request<{ secrets: SkillSecretMeta[] }>(
           baseUrl,
           'GET',
           `/agent/skills/${encodeURIComponent(name)}/secrets`
-        )
-        return data.secrets ?? []
-      } catch {
-        return []
-      }
+        ).then((data) => data.secrets ?? [])
+      )
     },
 
     async putSkillSecret(name: string, secretName: string, value: string): Promise<void> {

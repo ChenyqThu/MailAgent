@@ -26,9 +26,8 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import type { ReportAgentConfig } from '@shared/api/types'
 import { buildToolA2UIPayload, type CustomAgentApprovalCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ApprovalActions, CardFailure, CardFrame, TerminalBanner } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
-import { errorMessage } from '@shared/lib/ipcErrors'
 
 // Resolve serve-api base URL for direct fetch calls (mirrors SkillInstallConfirmCard —
 // intentionally duplicated to avoid coupling a shared tool card to the settings module).
@@ -146,7 +145,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
   const data = propsOf(toolName, args, result)
   const isUpdate = data.kind === 'update'
   const [facts, setFacts] = useState<ReportAgentConfig | null>(null)
-  const [factsError, setFactsError] = useState<string | null>(null)
+  const [factsError, setFactsError] = useState<{ cause: unknown } | null>(null)
 
   const touchesPerms =
     data.capabilities !== undefined ||
@@ -167,7 +166,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
         if (!cancelled) setFacts(row)
       })
       .catch((e) => {
-        if (!cancelled) setFactsError(errorMessage(e))
+        if (!cancelled) setFactsError({ cause: e })
       })
     return () => {
       cancelled = true
@@ -371,15 +370,19 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
           {isUpdate && facts == null && factsError == null ? (
             <div className="text-aux text-ink-fg-3">{t('chat.customAgentCard.factsLoading')}</div>
           ) : permsUnreviewable ? (
-            <div className="text-aux text-fail">
-              {t('chat.customAgentCard.factsError', { err: factsError })}
-            </div>
+            <CardFailure
+              title={t('chat.customAgentCard.factsError')}
+              error={factsError.cause}
+              className="text-aux"
+            />
           ) : (
             <div className="space-y-1">
               {isUpdate && factsError != null && (
-                <div className="text-aux text-ink-fg-3">
-                  {t('chat.customAgentCard.factsErrorSoft', { err: factsError })}
-                </div>
+                <CardFailure
+                  title={t('chat.customAgentCard.factsErrorSoft')}
+                  error={factsError.cause}
+                  className="text-aux text-ink-fg-3"
+                />
               )}
               {permRow(
                 t('chat.customAgentCard.grantExec'),

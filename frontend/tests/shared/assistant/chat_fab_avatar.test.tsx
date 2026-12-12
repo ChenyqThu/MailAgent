@@ -33,6 +33,7 @@ import { EXPR_CADENCE } from '@shared/bot-avatar/states'
 import { __instanceCount } from '@shared/bot-avatar/ticker'
 import { ChatModalFab } from '@shared/assistant/modal/ChatModalFab'
 import { AVATAR_SHELL_RADIUS_RATIO } from '@shared/components/agents/avatarShell'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
@@ -197,7 +198,10 @@ describe('ChatModalFab — hover 只放大 + tips，不换表情', () => {
     expect(wrapper).not.toBeNull()
     fireEvent.mouseEnter(wrapper as Element)
 
-    expect(screen.getByRole('tooltip').textContent).toBe('chat.fab.hint')
+    // 键位来自键位表、按平台显示，不写死在文案里。
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      `chat.fab.label${shortcutDisplay('openAiPanel')}`
+    )
     expect(eyePath()).toBe(before)
 
     fireEvent.mouseLeave(wrapper as Element)

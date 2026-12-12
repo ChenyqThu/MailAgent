@@ -215,17 +215,13 @@ describe('群聊列表', () => {
       />
     )
 
-  test('移动焦点后按删除键先确认，确认框开着时单键不响应', async () => {
+  test('移动焦点后按删除键直接删除（能撤销，不再弹确认框）', () => {
     show()
     press('ArrowDown')
     expect(focusedRow()).toBe('2')
     press('Delete')
-    const confirm = await screen.findByRole('button', { name: i18n.t('groupChat.deleteConfirm') })
-    expect(onDelete).not.toHaveBeenCalled()
-    press('F2')
-    expect(screen.queryByLabelText(i18n.t('groupChat.rename'))).toBeNull()
-    fireEvent.click(confirm)
     expect(onDelete).toHaveBeenCalledWith(2)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   test('改名：按 Enter 结束时焦点回到这一行，点别处结束时不回', () => {

@@ -188,4 +188,23 @@ describe('CustomAgentCallCard — polling and controls', () => {
       expect(JSON.parse(String(stopCall?.[1]?.body))).toEqual({ sessionId: 41 })
     }
   })
+
+  test('停止失败：说哪一步没成和原因，原始状态码只在「复制详情」里', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).endsWith('/run/stop')) return new Response('down', { status: 503 })
+      return envelope({
+        jobId: 31,
+        agentId: 'reader',
+        agentTitle: '只读专家',
+        state: 'running',
+        sessionId: 41
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<CustomAgentCallCard {...props(result('running'))} />)
+    fireEvent.click(screen.getByText('停止子运行'))
+    expect(await screen.findByText(i18n.t('chat.agentCallCard.stopFailed'))).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/E_HTTP_503/)
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
+  })
 })

@@ -20,6 +20,7 @@ import { Search } from 'lucide-react'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { Loader } from '@shared/components/ui/loader'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import type { SearchHit, SearchResult } from '@shared/api/types'
@@ -186,6 +187,14 @@ export function MentionPopover({
         <div className="px-3 py-4 text-micro text-ink-fg-3 text-center">
           {t('chat.mention.hint')}
         </div>
+      ) : searchQ.isError ? (
+        <QueryErrorState
+          title={t('chat.mention.searchFailed')}
+          error={searchQ.error}
+          retrying={isSearching}
+          onRetry={() => void searchQ.refetch()}
+          className="px-3 py-4"
+        />
       ) : hits.length === 0 && !isSearching ? (
         <div className="px-3 py-4 text-micro text-ink-fg-3 text-center">
           {t('chat.mention.noResults', { query: debounced })}

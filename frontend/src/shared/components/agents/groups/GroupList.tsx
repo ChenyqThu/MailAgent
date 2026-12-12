@@ -1,7 +1,7 @@
 // L4 群聊 UX 批 — 清单列（列头 + 新建 + 行列表 + 空态）。
 //
-// 从 GroupChatWorkspace 抽出：那个文件现在是三栏壳，列表的选中 / 重命名 / 删除确认这些行级状态
-// 住在这里。行本身见 GroupRow。
+// 从 GroupChatWorkspace 抽出：那个文件现在是三栏壳，列表的选中 / 重命名这些行级状态住在这里。
+// 删除能撤销（工作区做延迟提交），不弹确认。行本身见 GroupRow。
 //
 // 🔴 群聊是桌面-only（发言链路走本地 gateway）。建群本身走 serve-api，在 web 上会「建得出来但一句
 // 话都发不了」——拿不到 gateway 时直接禁用入口并说明原因，不留这个洞。
@@ -18,7 +18,6 @@ import { contactKeysYield } from '@shared/components/contacts/useContactKeyboard
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
-import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 
 import { SessionSearchBox, SessionSearchEmpty } from '../SessionSearchBox'
 import { useListRowNav } from '../useListRowNav'
@@ -68,7 +67,6 @@ export function GroupList({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [renamingId, setRenamingId] = useState<number | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<GroupRowItem | null>(null)
   // 相对时间的「现在」：整列一份、每分钟走一次。行不各自读时钟，同一批行口径一致。
   const now = useNowTick(60_000)
   // 子群 chip 的父群名：只从本列表自己的行里查（父群被删 / 不在这一屏 → chip 退回 `#id`，
@@ -94,7 +92,10 @@ export function GroupList({
   const listRef = useRef<HTMLDivElement>(null)
   const ids = visible.map((i) => i.id)
   const nav = useListRowNav({ listRef, ids, currentId: activeId })
-  const askDelete = (id: number): void => setPendingDelete(items.find((i) => i.id === id) ?? null)
+  const removeRow = (id: number): void => {
+    nav.keepFocus(id)
+    onDelete(id)
+  }
   const endRename = (id: number, keyed: boolean): void => {
     if (keyed) nav.keepFocus(id)
     setRenamingId(null)
@@ -102,7 +103,7 @@ export function GroupList({
   useKeymapShortcut('groupsNavDown', nav.moveDown, keys)
   useKeymapShortcut('groupsNavUp', nav.moveUp, keys)
   useKeymapShortcut('groupsRename', (evt) => nav.actOnRow(evt, setRenamingId), keys)
-  useKeymapShortcut('groupsDelete', (evt) => nav.actOnRow(evt, askDelete), keys)
+  useKeymapShortcut('groupsDelete', (evt) => nav.actOnRow(evt, removeRow), keys)
 
   const active = items.find((i) => i.id === activeId)
   useRegisterPaletteCommands(
@@ -125,7 +126,9 @@ export function GroupList({
         icon: Trash2,
         shortcut: 'groupsDelete',
         enabled: active !== undefined,
-        run: () => setPendingDelete(active ?? null)
+        run: () => {
+          if (active !== undefined) onDelete(active.id)
+        }
       }
     ],
     {
@@ -235,31 +238,13 @@ export function GroupList({
                     onRename(item.id, next)
                   }}
                   onCancelRename={(keyed) => endRename(item.id, keyed)}
-                  onDelete={() => setPendingDelete(item)}
+                  onDelete={() => removeRow(item.id)}
                 />
               )
             })}
           </div>
         )}
       </div>
-
-      {/* 删除是不可逆的（一条 DELETE，消息随之消失）→ 二次确认，文案只写事实。 */}
-      <ConfirmDialog
-        open={pendingDelete != null}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
-        title={t('groupChat.deleteConfirmTitle')}
-        description={t('groupChat.deleteConfirmBody', {
-          title: pendingDelete?.title ?? t('groupChat.defaultTitle')
-        })}
-        confirmLabel={t('groupChat.deleteConfirm')}
-        onConfirm={() => {
-          const target = pendingDelete
-          setPendingDelete(null)
-          if (target == null) return
-          nav.keepFocus(target.id)
-          onDelete(target.id)
-        }}
-      />
     </aside>
   )
 }

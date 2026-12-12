@@ -199,4 +199,15 @@ describe('开关和读取', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(await screen.findByText('email_flag')).toBeTruthy()
   })
+
+  test('建脚本规则时技能读取失败，不说成「还没有安装技能」；能重新加载', async () => {
+    chat.listSkillEntrypoints.mockRejectedValueOnce(new Error('boom'))
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: '新建规则' }))
+    fireEvent.click(screen.getByRole('button', { name: '自动运行 Skill 脚本' }))
+    expect(await screen.findByText('技能列表没加载出来，可能是后台服务还在启动。')).toBeTruthy()
+    expect(screen.queryByText(/还没有安装技能/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText(/还没有安装技能/)).toBeTruthy()
+  })
 })

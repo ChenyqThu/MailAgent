@@ -57,7 +57,7 @@ export function ChatModalFab(): React.JSX.Element | null {
       className="group fixed bottom-8 right-5 z-40 flex items-center animate-in fade-in zoom-in-95 duration-300 ease-out motion-reduce:animate-none motion-reduce:transition-none"
     >
       {/* tip 朝左展开（钮贴着右边缘），方向与被它取代的那条 pill 一致。 */}
-      <HoverTip text={t('chat.fab.hint')} side="left">
+      <HoverTip text={t('chat.fab.label')} shortcut="openAiPanel" side="left">
         <ChatFabAvatar />
       </HoverTip>
     </button>,

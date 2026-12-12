@@ -102,3 +102,39 @@ describe('对话读取失败', () => {
     await expect(read(api)).resolves.toEqual(empty)
   })
 })
+
+describe('技能列表读取失败', () => {
+  const reads: Array<[string, (api: ReturnType<typeof createChatRuntime>) => Promise<unknown>]> = [
+    ['listSkills', (api) => api.listSkills()],
+    ['listSkillEntrypoints', (api) => api.listSkillEntrypoints()],
+    ['listSkillSecretMeta', (api) => api.listSkillSecretMeta('pdf')]
+  ]
+
+  // 吞成空数组的话，界面会把「没读到」显示成「没有技能 / 没有密钥」。
+  test.each(reads)('%s 断网时抛错', async (_name, read) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      })
+    )
+    const api = createChatRuntime({ baseUrl: 'https://mail.example/api' })
+    await expect(read(api)).rejects.toMatchObject({ code: 'E_NETWORK' })
+  })
+
+  // 功能没开（端点不存在）或技能已被删掉，按「没有」算。
+  test.each(reads)('%s 遇到 404 返回空数组', async (_name, read) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ status: 'error', error: { code: 'E_NOT_FOUND', message: 'gone' } }),
+            { status: 404, headers: { 'content-type': 'application/json' } }
+          )
+      )
+    )
+    const api = createChatRuntime({ baseUrl: 'https://mail.example/api' })
+    await expect(read(api)).resolves.toEqual([])
+  })
+})

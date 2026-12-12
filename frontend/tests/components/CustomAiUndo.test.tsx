@@ -245,6 +245,42 @@ describe('技能密钥', () => {
   })
 })
 
+// 读失败要说「没加载出来」并能重试，不能显示成「还没有安装 / 没有密钥」。
+describe('技能包读取失败', () => {
+  test('技能包列表读失败 → 不说还没有安装；能重新加载', async () => {
+    chat.listSkills.mockRejectedValue(new Error('offline'))
+    mount(<SkillPacksSection />)
+    expect(await screen.findByText('技能列表没加载出来，可能是后台服务还在启动。')).toBeTruthy()
+    expect(screen.queryByText(/还没有安装技能/)).toBeNull()
+    chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByLabelText('配置 demo')).toBeTruthy()
+  })
+
+  test('卸载确认里的密钥列表读失败 → 不说没有密钥；能重试', async () => {
+    chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+    chat.listSkillSecretMeta.mockRejectedValue(new Error('offline'))
+    mount(<SkillPacksSection />)
+    fireEvent.click(await screen.findByLabelText('卸载 demo'))
+    expect(await screen.findByText('没能读取这个技能已存的密钥')).toBeTruthy()
+    expect(screen.queryByText('（无已存密钥）')).toBeNull()
+    chat.listSkillSecretMeta.mockResolvedValue([{ name: 'DEMO_KEY', updatedAt: null }])
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('DEMO_KEY')).toBeTruthy()
+  })
+
+  test('配置里的密钥列表读失败 → 不一直转圈，也不说尚无密钥', async () => {
+    chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])
+    chat.getSkillConfig.mockResolvedValue({})
+    chat.listSkillSecretMeta.mockRejectedValue(new Error('offline'))
+    mount(<SkillPacksSection />)
+    fireEvent.click(await screen.findByLabelText('配置 demo'))
+    expect(await screen.findByText('没能读取这个技能已存的密钥')).toBeTruthy()
+    expect(screen.queryByText('尚无已存密钥。')).toBeNull()
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+  })
+})
+
 describe('安装技能包', () => {
   test('地址框按回车就获取；包里没有清单时说清楚', async () => {
     chat.listSkills.mockResolvedValue([skill({ sourceType: 'skill_pack' })])

@@ -10,9 +10,9 @@
 //   S5 加人 Popover 排除已在群的；满员禁用；点选 → patchGroupMembers({add});
 //   S6 移出直接执行并给撤销，撤销把成员和响应模式都加回来；失败回到原样；
 //   S7 全群模型 → PUT modelOverride / null；S8 通知 Switch → PUT {notify:false};
-//   S9 危险区：删除群 → deleteSession；清空历史 → DELETE messages/from/{firstId};
+//   S9 危险区：删除群直接交给工作区（可撤销，不弹确认）；清空历史 → 确认后 DELETE messages/from/{firstId};
 //   S10 labs off 只渲染 基本 / 成员 / 危险区（无模式、无主持人、无上限、无用量）+ labsOffNote；
-//   S11 config 读失败 → loadFailed + 重试，不静默；S12 近期唤醒表色点 + 空态；
+//   S11 config 读失败 → 失败态 + 重试，不显示默认值；读到之前不出可编辑控件；S12 近期唤醒表色点 + 空态；
 //   S13 主 Agent（保留 id `main`）在群里可以坐主持人位。
 //
 // mock 面：groupSettings（serve-api 客户端）+ http_client（清空历史打的是会话消息端点）+
@@ -123,7 +123,7 @@ const CANDIDATES: GroupCandidate[] = [
 ]
 
 const onMembersChanged = vi.fn()
-const onDeleted = vi.fn()
+const onDelete = vi.fn()
 const onRename = vi.fn()
 
 function renderPane(labsOn = true, memberIds = MEMBER_IDS): HTMLElement {
@@ -141,7 +141,7 @@ function renderPane(labsOn = true, memberIds = MEMBER_IDS): HTMLElement {
         labsOn={labsOn}
         onClose={vi.fn()}
         onRename={onRename}
-        onDeleted={onDeleted}
+        onDelete={onDelete}
         onMembersChanged={onMembersChanged}
       />
     )
@@ -410,14 +410,12 @@ describe('GroupDetailsPane', () => {
     expect(screen.getByLabelText('本群通知')).toBeTruthy()
   })
 
-  test('S9 危险区：删除群 → deleteSession；清空历史 → DELETE messages/from/{firstId}', async () => {
+  test('S9 危险区：删除群直接交给工作区（能撤销，不弹确认）；清空历史 → 确认后 DELETE', async () => {
     renderPane()
     fireEvent.click(await screen.findByText('删除群聊'))
-    const deleteDialog = await screen.findByRole('alertdialog', { name: '删除这个群聊？' })
-    expect(deleteDialog.textContent).toContain('项目对齐群')
-    fireEvent.click(within(deleteDialog).getByRole('button', { name: '删除群聊' }))
-    await waitFor(() => expect(mockDeleteSession).toHaveBeenCalledWith(300))
-    expect(onDeleted).toHaveBeenCalled()
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(mockDeleteSession).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('清空历史'))
     const clearDialog = await screen.findByRole('alertdialog')
@@ -461,12 +459,27 @@ describe('GroupDetailsPane', () => {
     expect(mockGetGroupMetrics).not.toHaveBeenCalled()
   })
 
-  test('S11 config 读失败 → 说明 + 重试钮（不静默空白）', async () => {
+  test('S11 config 读失败 → 失败态 + 重试，不把默认值当成群设置显示', async () => {
     mockGetGroupConfig.mockRejectedValue(new Error('boom'))
     renderPane()
-    await waitFor(() => expect(screen.getByText('读不到群设置。')).toBeTruthy())
-    fireEvent.click(screen.getByText('重试'))
-    await waitFor(() => expect(mockGetGroupConfig.mock.calls.length).toBeGreaterThan(1))
+    await waitFor(() => expect(screen.getByText('群设置没有加载出来')).toBeTruthy())
+    expect(screen.queryByText('boom')).toBeNull()
+    expect(screen.queryByLabelText('本群通知')).toBeNull()
+    expect(screen.queryByLabelText('用途')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: '主持人位' })).toBeNull()
+    expect(screen.getByRole('button', { name: i18n.t('common.copyDetails') })).toBeTruthy()
+    mockGetGroupConfig.mockResolvedValue(PAYLOAD)
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    await waitFor(() => expect(screen.getByLabelText('本群通知')).toBeTruthy())
+  })
+
+  test('S11b 设置还没读到：不出可编辑控件，只显示加载中', async () => {
+    mockGetGroupConfig.mockReturnValue(new Promise(() => {}))
+    renderPane()
+    expect(await screen.findByRole('status', { name: i18n.t('common.loading') })).toBeTruthy()
+    expect(screen.queryByLabelText('本群通知')).toBeNull()
+    expect(screen.queryByLabelText('用途')).toBeNull()
+    expect(screen.queryByText('删除群聊')).toBeNull()
   })
 
   test('S12 近期唤醒表：每行一个 outcome 色点；无记录 → 空态', async () => {

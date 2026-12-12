@@ -34,20 +34,21 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { Blocks, ChevronLeft, ChevronRight, Puzzle, SlidersHorizontal } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { qk } from '@shared/lib/queryKeys'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useConnectorQuickRows } from '@shared/hooks/useConnectorQuickRows'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { toastError, toastSuccess } from '@shared/state/toast'
+import { useSkillToggle } from '@shared/hooks/useSkillToggle'
+import { toastSuccess } from '@shared/state/toast'
 import {
   AI_TAB_ANCHOR_IDS,
   scrollToAnchorWhenReady
@@ -78,43 +79,50 @@ const FLYOUT_POS_CLASS = 'left-[214px] w-[268px]'
 
 type ToolsView = 'root' | 'connectors' | 'skills'
 
-/** 技能二级内容：一行一个 skill（名称 + 工具数 + 开关）。判据与设置页同一条后端位
- *  （`setSkillEnabled` → agent_config.db），成功后 invalidate `qk.skills()` —— 与设置页
- *  **同一个缓存键**，两处即时同步，不存在「这里开了、设置页还显示关」的分裂。 */
+/** 技能二级内容：一行一个 skill（名称 + 工具数 + 开关）。开关与设置页共用 `useSkillToggle`
+ *  （同一个 `qk.skills()` 缓存），两处即时同步，不存在「这里开了、设置页还显示关」的分裂。 */
 function SkillsQuickContent(): React.JSX.Element {
   const { t } = useTranslation()
   const api = useMailApi()
-  const qc = useQueryClient()
-  const [saving, setSaving] = React.useState<string | null>(null)
 
   // 🔴 这份 query 的 `enabled` 由**父组件的 open** 决定（见 useSkillRows）：菜单没开就不该
   // 为了一个 N/M 数字打请求。这里的组件挂载即代表二级已展开，直接读缓存。
-  const { data: skills, isLoading } = useQuery<SkillSummary[]>({
+  const {
+    data: skills,
+    isLoading,
+    isLoadingError,
+    error,
+    isFetching,
+    refetch
+  } = useQuery<SkillSummary[]>({
     queryKey: qk.skills(),
     queryFn: () => api.chat.listSkills(),
     staleTime: 30_000,
     retry: false
   })
 
-  async function handleToggle(skill: SkillSummary, next: boolean): Promise<void> {
-    setSaving(skill.name)
-    try {
-      await api.chat.setSkillEnabled(skill.name, next)
-      await qc.invalidateQueries({ queryKey: qk.skills() })
-      toastSuccess(
-        t('chat.tools.skillSaved', { name: skill.title }),
-        // gateway 对 /chat/config 有 15s TTL：落库 ≠ 模型当场看得见。
-        t('chat.tools.skillSavedDetail')
-      )
-    } catch (err) {
-      toastError(t('chat.tools.skillSaveFailed'), errorMessage(err))
-    } finally {
-      setSaving(null)
-    }
-  }
+  const toggle = useSkillToggle((skill) =>
+    toastSuccess(
+      t('chat.tools.skillSaved', { name: skill.title }),
+      // gateway 对 /chat/config 有 15s TTL：落库 ≠ 模型当场看得见。
+      t('chat.tools.skillSavedDetail')
+    )
+  )
 
   if (isLoading) {
     return <p className="px-3 py-3 text-micro text-ink-fg-3">{t('chat.tools.skillsLoading')}</p>
+  }
+  // 已经显示着的列表，拨完开关那次重读失败也留着；只有一直没读到才换成失败态。
+  if (isLoadingError) {
+    return (
+      <QueryErrorState
+        title={t('chat.tools.skillsLoadError')}
+        error={error}
+        retrying={isFetching}
+        onRetry={() => void refetch()}
+        className="px-3 py-4"
+      />
+    )
   }
   if (!skills || skills.length === 0) {
     return <p className="px-3 py-3 text-micro text-ink-fg-3">{t('chat.tools.skillsEmpty')}</p>
@@ -137,8 +145,8 @@ function SkillsQuickContent(): React.JSX.Element {
             checked={skill.enabled}
             // 不可用的技能（KOS 凭证缺失 / CLI 不在 …）开了也不会注册工具 —— 灰掉，
             // 别让用户以为自己打开了一个其实用不了的东西。
-            disabled={!skill.available || saving === skill.name}
-            onCheckedChange={(next) => void handleToggle(skill, next)}
+            disabled={!skill.available}
+            onCheckedChange={(next) => toggle(skill, next)}
             aria-label={`${t('settings.skills.enabled')} · ${skill.title}`}
             className="shrink-0"
           />

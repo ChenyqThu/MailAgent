@@ -6,7 +6,7 @@
 //   W7  行第二行 =「{前缀}：{预览}」+ 相对时间 + 未读点；W7b 发言中脉冲（事件 Map / 本地发送态）；
 //   W7c 通用 Agent投递的 user 行前缀是「通用 Agent」不是「你」；
 //   W8  没有 last_message → 回落「N 名成员」（与 W1 同一条文案）；
-//   W9  行 hover 菜单：重命名内联 → updateSessionTitle；删除 → **先确认**再 deleteSession；
+//   W9  行 hover 菜单：重命名内联 → updateSessionTitle；删除 → 立即隐藏 + 8 秒撤销，到期才 deleteSession；
 //   W10 零消息群直接出现在列表（serve-api 放宽 EXISTS 后不再靠 draftSession）；
 //   W11 详情面开合按群记忆（切群不串台）；
 //   W12 建群一次填齐：newSession + setGroupConfig({modes, judgeAgentId, topic})；
@@ -113,7 +113,8 @@ import { __resetAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { qk } from '@shared/lib/queryKeys'
 import { beginGroupRound, useGroupLocalRuns } from '@shared/state/group-local-runs'
 import { useGroupsView } from '@shared/state/groups-view'
-import { useToastStore } from '@shared/state/toast'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
+import { __resetDeferredCommits, flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { GroupChatWorkspace } from '../../src/shared/components/agents/groups/GroupChatWorkspace'
 
 const GATEWAY_PORT_KEY = 'mailagent:aiGatewayPort'
@@ -193,6 +194,8 @@ beforeEach(() => {
   // 模块级缓存（TTL 60s）跨用例存活 —— 不清就只有第一条用例真的走一次取。
   __resetAssistantIdentity()
   useGroupLocalRuns.setState({ runs: {} })
+  __resetDeferredCommits()
+  __resetToastStore()
   useGroupsView.setState({
     activeGroupSessionId: null,
     detailsOpenBySession: {}
@@ -287,8 +290,8 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
     await waitFor(() => expect(screen.getByText('2 名成员')).toBeTruthy())
   })
 
-  test('W9 行菜单：重命名内联 → updateSessionTitle；删除 → 确认后 deleteSession', async () => {
-    const { invalidate } = renderWorkspace()
+  test('W9 行菜单：重命名内联 → updateSessionTitle', async () => {
+    renderWorkspace()
     await waitFor(() => expect(screen.getByText('项目对齐群')).toBeTruthy())
     fireEvent.click(screen.getByLabelText('更多'))
     fireEvent.click(await screen.findByText('重命名'))
@@ -296,15 +299,53 @@ describe('GroupChatWorkspace — 清单列（本批新增）', () => {
     fireEvent.change(input, { target: { value: '攻坚群' } })
     fireEvent.blur(input)
     await waitFor(() => expect(mockUpdateTitle).toHaveBeenCalledWith(300, '攻坚群'))
+  })
 
+  test('W9d 删除群聊：立即从列表消失并给撤销，撤销放回；到期才真的删', async () => {
+    useGroupsView.setState({ activeGroupSessionId: 300 })
+    renderWorkspace([groupRow(), groupRow({ id: 301, title: '四人群' })])
+    await screen.findByText('项目对齐群')
+    const deleteRow300 = async (): Promise<void> => {
+      const row = document.querySelector('[data-group-row="300"]') as HTMLElement
+      fireEvent.click(row.querySelector('[aria-label="更多"]') as HTMLElement)
+      fireEvent.click(await screen.findByText('删除群聊'))
+    }
+
+    await deleteRow300()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() => expect(document.querySelector('[data-group-row="300"]')).toBeNull())
+    expect(mockDeleteSession).not.toHaveBeenCalled()
+    // 正在看的群被删：落到相邻的群，不停在已删的群上。
+    expect(useGroupsView.getState().activeGroupSessionId).toBe(301)
+    const toast = useToastStore.getState().items[0]
+    expect(toast?.title).toBe('已删除群聊「项目对齐群」')
+
+    act(() => toast?.action?.onClick())
+    await waitFor(() => expect(document.querySelector('[data-group-row="300"]')).toBeTruthy())
+    expect(useGroupsView.getState().activeGroupSessionId).toBe(300)
+    expect(mockDeleteSession).not.toHaveBeenCalled()
+
+    await deleteRow300()
+    await waitFor(() => expect(document.querySelector('[data-group-row="300"]')).toBeNull())
+    act(() => flushDeferredCommits())
+    await waitFor(() => expect(mockDeleteSession).toHaveBeenCalledWith(300))
+  })
+
+  test('W9e 删除群聊失败：群放回列表，标题写结果，原因放第二行', async () => {
+    mockDeleteSession.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderWorkspace()
+    await screen.findByText('项目对齐群')
     fireEvent.click(screen.getByLabelText('更多'))
     fireEvent.click(await screen.findByText('删除群聊'))
-    // 🔴 点「删除群聊」只开确认框；没确认之前一条 DELETE 都不发。
-    expect(mockDeleteSession).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.getByText('删除这个群聊？')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: '删除群聊' }))
-    await waitFor(() => expect(mockDeleteSession).toHaveBeenCalledWith(300))
-    expect(invalidate).toHaveBeenCalled()
+    await waitFor(() => expect(document.querySelector('[data-group-row="300"]')).toBeNull())
+    act(() => flushDeferredCommits())
+    await waitFor(() =>
+      expect(useToastStore.getState().items.at(-1)?.title).toBe(i18n.t('groupChat.deleteFailed'))
+    )
+    const failure = useToastStore.getState().items.at(-1)
+    expect(failure?.detail).toBeTruthy()
+    expect(failure?.detail).not.toContain('Failed to fetch')
+    await waitFor(() => expect(document.querySelector('[data-group-row="300"]')).toBeTruthy())
   })
 
   test('W9b 改名失败：已打开的群名字回到原名，并说明没改成', async () => {

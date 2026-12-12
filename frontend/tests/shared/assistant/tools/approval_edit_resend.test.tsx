@@ -94,6 +94,15 @@ const CASES: CardCase[] = [
 ]
 
 let guard: ApprovalGuard
+/** 失败说人话：标题说没提交成，正文不出现原始报错；原始报错能从「复制详情」拿到。 */
+const clipboardWrite = vi.fn<(text: string) => Promise<void>>()
+async function expectDecisionFailed(raw: RegExp): Promise<void> {
+  await waitFor(() => expect(screen.getByText(i18n.t('chat.approvalShell.actionFailed'))).toBeTruthy())
+  expect(document.body.textContent).not.toMatch(raw)
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.copyDetails') }))
+  await waitFor(() => expect(clipboardWrite).toHaveBeenLastCalledWith(expect.stringMatching(raw)))
+}
+
 /** 每次提交给网关的改动。 */
 let posted: Array<Record<string, unknown>>
 /** 下一次提交的结果：正常 / 已存上但回音丢了 / 被拒。 */
@@ -103,6 +112,11 @@ let callId = 0
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/?aiGatewayPort=8765')
+  clipboardWrite.mockReset().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: clipboardWrite }
+  })
   callId += 1
   guard = new ApprovalGuard()
   posted = []
@@ -175,7 +189,7 @@ describe.each(CASES)('$name', (c) => {
     h.type('改过的')
     nextReply = 'lost'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/network connection was lost/)).toBeTruthy())
+    await expectDecisionFailed(/network connection was lost/)
     expect(h.respond).not.toHaveBeenCalled()
 
     h.type(c.field.original)
@@ -191,7 +205,7 @@ describe.each(CASES)('$name', (c) => {
     h.mount()
     h.type('改过的')
     h.approve()
-    await waitFor(() => expect(screen.getByText(/E_RESUME_FAILED/)).toBeTruthy())
+    await expectDecisionFailed(/E_RESUME_FAILED/)
 
     h.type(c.field.original)
     h.approve()
@@ -205,7 +219,7 @@ describe.each(CASES)('$name', (c) => {
     h.type('改过的')
     nextReply = 'lost'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/network connection was lost/)).toBeTruthy())
+    await expectDecisionFailed(/network connection was lost/)
     cleanup()
 
     h.mount()
@@ -220,12 +234,12 @@ describe.each(CASES)('$name', (c) => {
     h.type('改过的')
     nextReply = 'lost'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/network connection was lost/)).toBeTruthy())
+    await expectDecisionFailed(/network connection was lost/)
 
     h.type(c.field.original)
     nextReply = 'refused'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/E_INTERNAL/)).toBeTruthy())
+    await expectDecisionFailed(/E_INTERNAL/)
     expect(h.respond).not.toHaveBeenCalled()
   })
 
@@ -235,7 +249,7 @@ describe.each(CASES)('$name', (c) => {
     h.type('第一版')
     nextReply = 'lost'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/network connection was lost/)).toBeTruthy())
+    await expectDecisionFailed(/network connection was lost/)
 
     h.type('第二版')
     h.approve()
@@ -270,7 +284,7 @@ describe('只改了模型没提的栏', () => {
     fireEvent.change(screen.getByLabelText('抄送'), { target: { value: 'b@x.test' } })
     nextReply = 'lost'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/network connection was lost/)).toBeTruthy())
+    await expectDecisionFailed(/network connection was lost/)
     expect(posted[0]).toEqual({ cc: ['b@x.test'] })
 
     fireEvent.change(screen.getByLabelText('抄送'), { target: { value: '' } })
@@ -308,7 +322,7 @@ describe('只改了模型没提的栏', () => {
     fireEvent.change(to, { target: { value: 'eve@x.test' } })
     nextReply = 'lost'
     h.approve()
-    await waitFor(() => expect(screen.getByText(/network connection was lost/)).toBeTruthy())
+    await expectDecisionFailed(/network connection was lost/)
 
     fireEvent.change(to, { target: { value: 'bob@x.test' } })
     h.approve()

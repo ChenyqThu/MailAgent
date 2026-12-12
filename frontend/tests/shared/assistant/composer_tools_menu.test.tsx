@@ -26,6 +26,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
 import type { ConnectorSummary, SkillSummary } from '../../../src/shared/api/types'
+import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 // t 恒返 key（断言按 key 走），插值参数查 mock.calls（ConnectorQuickPanel.test 同款手法）。
 const { tMock } = vi.hoisted(() => ({
@@ -37,7 +38,11 @@ const { toastSuccess, toastError } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn()
 }))
-vi.mock('@shared/state/toast', () => ({ toastError, toastSuccess }))
+vi.mock('@shared/state/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/state/toast')>()),
+  toastError,
+  toastSuccess
+}))
 
 const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }))
 vi.mock('@tanstack/react-router', () => ({
@@ -179,6 +184,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.clearAllMocks()
+  __resetToastStore()
 })
 
 describe('toolsFlyoutFits — 门槛算式', () => {
@@ -266,14 +272,56 @@ describe('ComposerToolsMenu — 技能二级', () => {
     expect(sw.disabled).toBe(true)
   })
 
-  test('保存失败 → toastError，不谎报成功', async () => {
-    chatApi.setSkillEnabled.mockRejectedValue(new Error('boom'))
+  test('点了立即变；保存失败回到原来的位置，提示说哪个没切换成，不谎报成功', async () => {
+    let fail: (err: Error) => void = () => {}
+    chatApi.setSkillEnabled.mockImplementation(
+      () => new Promise<void>((_resolve, reject) => (fail = reject))
+    )
     renderMenu()
     await openMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: SKILLS_ITEM }))
-    fireEvent.click(await screen.findByRole('switch', { name: 'settings.skills.enabled · Email' }))
-    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    const sw = await screen.findByRole('switch', { name: 'settings.skills.enabled · Email' })
+    fireEvent.click(sw)
+    // 和设置页一样：不等服务端，开关当场翻过去，也不在保存期间禁用。
+    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('false'))
+    expect((sw as HTMLButtonElement).disabled).toBe(false)
+
+    await act(async () => fail(new Error('boom')))
+    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'))
+    const [toast] = useToastStore.getState().items
+    expect(toast).toMatchObject({ variant: 'error', title: 'settings.toggleFailed' })
+    // 原始报错不进提示正文。
+    expect(JSON.stringify(toast)).not.toContain('"boom"')
     expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  test('拨完开关后的那次重读失败 → 列表留着，不整块换成失败态', async () => {
+    renderMenu()
+    await openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: SKILLS_ITEM }))
+    const sw = await screen.findByRole('switch', { name: 'settings.skills.enabled · Email' })
+    chatApi.listSkills.mockRejectedValue(new Error('E_NETWORK'))
+    const reads = chatApi.listSkills.mock.calls.length
+    fireEvent.click(sw)
+    await waitFor(() => expect(chatApi.listSkills.mock.calls.length).toBeGreaterThan(reads))
+    await act(async () => {})
+    expect(screen.queryByText('chat.tools.skillsLoadError')).toBeNull()
+    expect(screen.getByRole('switch', { name: 'settings.skills.enabled · Email' })).toBeTruthy()
+  })
+
+  test('技能列表读失败 → 说没加载出来并能重试，不说「没有技能」', async () => {
+    // 一级的 N/M 摘要先读一次，展开二级时失败的查询还会再读一次，所以两次都要失败。
+    chatApi.listSkills.mockRejectedValue(new Error('E_NETWORK'))
+    renderMenu()
+    await openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: SKILLS_ITEM }))
+    expect(await screen.findByText('chat.tools.skillsLoadError')).toBeTruthy()
+    expect(screen.queryByText('chat.tools.skillsEmpty')).toBeNull()
+    chatApi.listSkills.mockResolvedValue(SKILLS)
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    expect(
+      await screen.findByRole('switch', { name: 'settings.skills.enabled · Email' })
+    ).toBeTruthy()
   })
 })
 

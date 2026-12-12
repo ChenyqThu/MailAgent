@@ -30,6 +30,8 @@ import {
 } from '@tanstack/react-router'
 
 import i18n from '../../src/shared/i18n'
+import { setDeferredHidden } from '../../src/shared/lib/deferredCommit'
+import { GROUP_SESSION_HIDE_SCOPE } from '../../src/shared/state/groups-view'
 
 // 门控开关（gate 求值走这两个 hook + 平台判定）。默认全开，用例里按需关。
 // signals：09-01 侧栏批两个无数字状态点的数据源（事项进行中派发 / 群聊未读），用例里按需拨。
@@ -944,6 +946,18 @@ describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
     const { container: quiet } = await renderShell('/today')
     await sleep(50)
     expect(railCell(quiet, 'groups').querySelector('.railbadge')).toBeNull()
+  })
+
+  test('群聊格：有未读的群正在撤销窗口里等删除 → 不亮点', async () => {
+    signals.groupUnread = 1
+    setDeferredHidden(GROUP_SESSION_HIDE_SCOPE, [900], true)
+    try {
+      const { container } = await renderShell('/today')
+      await sleep(50)
+      expect(railCell(container, 'groups').querySelector('.railbadge')).toBeNull()
+    } finally {
+      setDeferredHidden(GROUP_SESSION_HIDE_SCOPE, [900], false)
+    }
   })
 
   test('事项格：关注计数为 0 且有进行中派发 → dot', async () => {

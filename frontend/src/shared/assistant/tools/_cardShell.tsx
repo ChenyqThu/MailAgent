@@ -28,10 +28,11 @@ import { Check, ChevronDown, Loader2, ShieldQuestion, X } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { errorMessage } from '@shared/lib/ipcErrors'
+import { describeError } from '@shared/lib/describeError'
 import { SPRING_PRESS, SPRING_SWAP } from '@shared/lib/motion-tokens'
 // 纯逻辑面拆去 _cardShell.lib.ts（08-02 review F9），组件侧按需引回。
 import {
@@ -289,7 +290,7 @@ export function ApprovalActions({
   const reduce = useReducedMotion() ?? false
   const shell = useContext(CardShellContext)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ cause: unknown } | null>(null)
   // Two-step deny (rejectReason hosts only): the first click opens the box, the confirm decides.
   const [reasonOpen, setReasonOpen] = useState(false)
   const [reasonText, setReasonText] = useState('')
@@ -305,7 +306,7 @@ export function ApprovalActions({
     try {
       await action()
     } catch (e) {
-      setError(errorMessage(e))
+      setError({ cause: e })
       setBusy(false)
       shell?.setDeciding(false)
     }
@@ -324,9 +325,11 @@ export function ApprovalActions({
           transition={anim.transition}
         >
           {error && (
-            <div className="mb-2 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-meta text-fail">
-              {t('chat.approvalShell.actionFailed', { error })}
-            </div>
+            <CardFailure
+              title={t('chat.approvalShell.actionFailed')}
+              error={error.cause}
+              className="mb-2 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5"
+            />
           )}
           <CollapsibleRegion
             expanded={Boolean(rejectReason && reasonOpen)}
@@ -432,6 +435,29 @@ export function ApprovalActions({
         </motion.div>
       ) : null}
     </AnimatePresence>
+  )
+}
+
+/** 卡片里就地显示的失败：哪一步没成，加上原因和下一步。原始报错只在「复制详情」里。 */
+export function CardFailure({
+  title,
+  error,
+  className
+}: {
+  title: string
+  error: unknown
+  className?: string
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const { message, details } = describeError(error, t)
+  return (
+    <div className={cn('flex items-start gap-2 text-meta text-fail', className)}>
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{title}</p>
+        <p>{message}</p>
+      </div>
+      {details !== '' && <CopyDetailsButton details={details} />}
+    </div>
   )
 }
 

@@ -9,8 +9,7 @@
       "missing": "This conversation no longer exists"
     },
     "fab": {
-      "label": "Chat about this page",
-      "hint": "Chat about this page · ⌘J"
+      "label": "Chat about this page"
     },
     "modal": {
       "title": "AI chat",
@@ -253,6 +252,9 @@
       "openSession": "Open its chat",
       "cancel": "Cancel queued run",
       "stop": "Stop child run",
+      "refreshFailed": "Couldn't refresh the run status",
+      "cancelFailed": "Couldn't cancel the queued run",
+      "stopFailed": "Couldn't stop the child run",
       "status": {
         "queued": "Queued",
         "running": "Running",
@@ -310,8 +312,8 @@
       "webOpenWarn": "Open web access: when this Agent runs in the background, it can open any URL and search the web without your approval. Email content could end up in a URL sent outside.",
       "webGatedNote": "Allowlisted domains only: opening a page skips approval only when it matches a domain rule you added. Web search skips approval.",
       "factsLoading": "Reading this Agent's current configuration…",
-      "factsError": "Couldn't read this Agent's current configuration ({err}), so there's no way to check which permissions change. It's safer not to approve yet.",
-      "factsErrorSoft": "Couldn't read this Agent's current configuration ({err}). Only the submitted changes are shown below.",
+      "factsError": "Couldn't read this Agent's current configuration, so there's no way to check which permissions change. It's safer not to approve yet.",
+      "factsErrorSoft": "Couldn't read this Agent's current configuration. Only the submitted changes are shown below.",
       "approveCreate": "Approve creation",
       "approveUpdate": "Approve changes",
       "reject": "Reject",
@@ -387,7 +389,7 @@
       "cancel": "Reject",
       "rejectTip": "Select this card, then press",
       "details": "View details",
-      "actionFailed": "Action failed: {error}",
+      "actionFailed": "Couldn't submit your decision",
       "rejectedBanner": "Rejected. Nothing was run.",
       "expiredBanner": "The approval expired and nothing was run. Ask the AI to start over if you still need it.",
       "rejectReasonLabel": "Reason for rejecting (optional)",
@@ -513,11 +515,11 @@
     },
     "skillInstallConfirmCard": {
       "title": "Confirm skill install (step 2)",
-      "factsError": "Cannot obtain quarantine facts ({detail}) — you should not install when the package contents cannot be reviewed.",
-      "missingQid": "missing quarantine id",
+      "factsError": "Couldn't read the downloaded skill package, so there's no way to check what would be installed. For safety, you can only reject it for now.",
+      "missingQid": "The AI didn't say which downloaded skill package to install, so there's no way to check it. For safety, you can only reject it for now.",
       "reject": "Reject install",
-      "verifying": "Verifying quarantine contents with the server (recomputing hash)…",
-      "lead": "The following skill will be installed (content is the server's live recomputation of the quarantine):",
+      "verifying": "Checking the downloaded skill package…",
+      "lead": "This skill will be installed (just re-checked against the downloaded package):",
       "unnamed": "(unnamed)",
       "packageHash": "sha256 {hash}… · {count, plural, one {# file} other {# files}}",
       "moreFiles": "  … and {count} total",
@@ -543,6 +545,7 @@
       "unspecified": "(unspecified)",
       "scope": "Removal scope: registry row + on-disk directory + stored secrets",
       "secretsUnavailable": "(secret list unavailable; uninstall still removes them)",
+      "secretsLoadError": "Couldn't read this skill's stored secrets",
       "secretsLoading": "(fetching secret list…)",
       "secretsNone": "(this skill has no stored secrets)",
       "secretsList": "({names})",
@@ -756,18 +759,20 @@
       "placeholder": "Search by keyword…",
       "hint": "Type a keyword to search referenceable emails",
       "noResults": "No emails match \"{query}\"",
+      "searchFailed": "Couldn't search emails",
       "remove": "Remove mention"
     },
     "message": {
       "edit": "Edit · resend",
       "editing": "Editing message",
       "editBlocked": "Wait for the reply to finish before editing",
-      "save": "Save & resend · ⌘↩",
-      "cancel": "Cancel · Esc",
+      "save": "Save & resend",
+      "cancel": "Cancel",
       "update": "Update"
     },
     "composer": {
-      "placeholder": "/command or ask about this email… (⌘↩ send)",
+      "placeholder": "/command or ask about this email… ({key} to send)",
+      "ariaLabel": "Ask about this email",
       "send": "Send",
       "sending": "Sending",
       "cancel": "Cancel",
@@ -780,7 +785,7 @@
       "mention": "@-mention email context · ⌘⇧M",
       "mentionBlocked": "@-mention · pick an active email first",
       "model": "Switch model",
-      "modelHint": "Switch model in the Backend selector (Alt row chips)",
+      "modelHint": "You can switch models once this reply finishes",
       "modelContext": "Context {tokens} tokens",
       "modelProviderSettings": "Configure {name}",
       "modelCard": {
@@ -1048,7 +1053,7 @@
       "skillsEmpty": "No skills available",
       "skillSaved": "Updated “{name}”",
       "skillSavedDetail": "Takes effect for the AI within ~15s",
-      "skillSaveFailed": "Failed to save the skill toggle"
+      "skillsLoadError": "Couldn't load the skill list"
     },
     "empty": {
       "noBackend": "AI backend unavailable — check Settings"
@@ -1196,9 +1201,7 @@
     "rename": "Rename",
     "renameFailed": "Couldn't rename the group, so the old name is back",
     "delete": "Delete group",
-    "deleteConfirmTitle": "Delete this group?",
-    "deleteConfirmBody": "Every message in \"{title}\" is deleted with it and cannot be restored. Subgroups (if any) stay, but can no longer jump back to this parent.",
-    "deleteConfirm": "Delete group",
+    "deleted": "Deleted group “{name}”",
     "deleteFailed": "Couldn't delete the group. It's still in the list.",
     "clearHistoryTitle": "Clear history?",
     "clearHistoryBody": "Deletes every message in this group and cannot be undone. Members and settings stay, and so do the reply records under Usage.",
@@ -1355,8 +1358,7 @@
       "clearHistory": "Clear history",
       "deleteGroup": "Delete group",
       "labsOffNote": "Response modes, the host seat, caps and usage become available once the multi-agent group experiment is on.",
-      "loadFailed": "Could not load the group settings.",
-      "retryLoad": "Retry",
+      "loadFailed": "Couldn't load the group settings",
       "save": "Save",
       "saving": "Saving…",
       "saved": "Group settings saved",

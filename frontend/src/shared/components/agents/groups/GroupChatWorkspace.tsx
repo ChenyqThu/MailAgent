@@ -28,6 +28,7 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, Users } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 
@@ -37,14 +38,15 @@ import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMu
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useLabsFlags } from '@shared/hooks/useLabsFlags'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { toastError } from '@shared/state/toast'
-import { describeError } from '@shared/lib/describeError'
+import { pickNeighbor } from '@shared/hooks/useListContinuity'
+import { deferCommit, isDeferredHidden, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { toastFailure } from '@shared/lib/toastFailure'
 import type { ListStatus } from '@shared/lib/listStatus'
 import { EASE_OUT } from '@shared/lib/motion-tokens'
 import { qk } from '@shared/lib/queryKeys'
 import { isGroupRowUnread } from '@shared/lib/groupUnread'
 import { discardGroupRounds, useSendingGroupIds } from '@shared/state/group-local-runs'
-import { useGroupsView } from '@shared/state/groups-view'
+import { GROUP_SESSION_HIDE_SCOPE, useGroupsView } from '@shared/state/groups-view'
 import { Drawer } from '@shared/components/ui/drawer'
 
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
@@ -112,6 +114,7 @@ export function GroupChatWorkspace({
 }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
+  const qc = useQueryClient()
   const { agents } = useReportConfig()
   const identity = useAssistantIdentity()
   const mainTitle = identity.name?.trim() || t('chat.title')
@@ -168,17 +171,25 @@ export function GroupChatWorkspace({
     [agents, mainTitle, mainAvatar, followupTitle]
   )
 
+  // 撤销窗口里待删除的群先不显示。只靠改缓存不够：窗口内任何一次重拉都会让它重新出现。
+  const hiddenGroups = useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)
+  const shownItems = useMemo(
+    () => (hiddenGroups.size === 0 ? items : items.filter((s) => !hiddenGroups.has(String(s.id)))),
+    [items, hiddenGroups]
+  )
+  const shownDraft =
+    draftSession != null && !hiddenGroups.has(String(draftSession.id)) ? draftSession : null
   const rows: GroupRowItem[] = useMemo(
     () =>
-      draftSession != null && !items.some((s) => s.id === draftSession.id)
-        ? [draftSession, ...items]
-        : items,
-    [draftSession, items]
+      shownDraft != null && !shownItems.some((s) => s.id === shownDraft.id)
+        ? [shownDraft, ...shownItems]
+        : shownItems,
+    [shownDraft, shownItems]
   )
 
-  const listed = activeId != null ? (items.find((s) => s.id === activeId) ?? null) : null
+  const listed = activeId != null ? (shownItems.find((s) => s.id === activeId) ?? null) : null
   const activeSession: ChatSession | null =
-    listed ?? (draftSession != null && draftSession.id === activeId ? draftSession : null)
+    listed ?? (shownDraft != null && shownDraft.id === activeId ? shownDraft : null)
   // 右栏归属：话题面优先；详情面只在没话题时才算开（互斥的派生一半，写侧另一半见下面两个动作）。
   const activeThreadId = activeId != null ? (activeThreadBySession[activeId] ?? null) : null
   const detailsOpen =
@@ -219,18 +230,43 @@ export function GroupChatWorkspace({
     writeTitle({ id, title, before })
   }
 
+  // 服务端删除会连带清空消息、没有反向接口 → 延迟提交：撤销窗口结束才真正发请求。
   const remove = (id: number): void => {
-    void mailApi.chat
-      .deleteSession(id)
-      .then(() => {
+    // 详情面收起动画期间旧按钮还点得到：同一个群再排一次删除，到期会收到 404，报一条假的「没删掉」。
+    if (isDeferredHidden(GROUP_SESSION_HIDE_SCOPE, id)) return
+    const title = rows.find((row) => row.id === id)?.title ?? t('groupChat.defaultTitle')
+    const ids = rows.map((row) => row.id)
+    // 正在看的群被删：落到相邻的群（先往下找），没有就回到未选中。
+    const landing =
+      activeId === id
+        ? pickNeighbor(
+            ids,
+            ids.filter((x) => x !== id),
+            id
+          )
+        : null
+    if (activeId === id) {
+      setActiveId(landing)
+      if (narrow) setMobileDetail(false)
+    }
+    deferCommit({
+      title: t('groupChat.deleted', { name: title }),
+      hide: { scope: GROUP_SESSION_HIDE_SCOPE, ids: [id] },
+      commit: async () => {
+        await mailApi.chat.deleteSession(id)
         discardGroupRounds(id)
         setDraftSession((prev) => (prev != null && prev.id === id ? null : prev))
-        if (activeId === id) setActiveId(null)
-        invalidate()
-      })
-      .catch((err: unknown) =>
-        toastError(t('groupChat.deleteFailed'), describeError(err, t).message)
-      )
+        // 等列表重拉完再放开隐藏，否则旧缓存里的那一行会闪回来一下。
+        await qc.invalidateQueries({ queryKey: qk.chat.groupOriginSessions() })
+      },
+      undo: () => {
+        // 撤销前用户已经自己换了群，就不把人拽回来。
+        if (activeId === id && useGroupsView.getState().activeGroupSessionId === landing) {
+          setActiveId(id)
+        }
+      },
+      onError: (error) => toastFailure({ title: t('groupChat.deleteFailed'), error, t })
+    })
   }
 
   const list = (
@@ -287,13 +323,7 @@ export function GroupChatWorkspace({
         labsOn={labsOn}
         onClose={() => setDetailsOpen(activeSession.id, false)}
         onRename={(title) => rename(activeSession.id, title)}
-        onDeleted={() => {
-          discardGroupRounds(activeSession.id)
-          setDetailsOpen(activeSession.id, false)
-          setDraftSession((prev) => (prev?.id === activeSession.id ? null : prev))
-          setActiveId(null)
-          invalidate()
-        }}
+        onDelete={() => remove(activeSession.id)}
         onMembersChanged={invalidate}
       />
     ) : null

@@ -7,6 +7,10 @@
 
 import { create } from 'zustand'
 
+/** 删除群聊走延迟提交（`deferCommit` 的 `hide.scope`）：撤销窗口内，列出群聊的地方都用
+ *  `useDeferredHidden(GROUP_SESSION_HIDE_SCOPE)` 把待删除的那几个过滤掉。 */
+export const GROUP_SESSION_HIDE_SCOPE = 'group-session'
+
 interface GroupsViewStore {
   /** 当前选中的群聊会话 id（null = 未选中/空态）。跨 remount 保留。 */
   activeGroupSessionId: number | null
