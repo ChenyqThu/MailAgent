@@ -1008,9 +1008,9 @@
     "usageDashboard": {
       "title": "AI 用量与缓存监控",
       "helper": "统一汇总对话、群聊、自动化与邮件处理的 Token 消耗、提示词缓存命中率、估算美元账单，以及最近 50 条连通性探测与调用失败日志。",
-      "shortcutHelper": "Token 消耗、提示词缓存命中率趋势、按功能 / 模型账单与最近 50 条探测异常日志已整合至「运维 → LLM 看板」。",
-      "shortcutCardHelper": "前往运维看板查看实时用量、缓存收益与异常诊断日志",
-      "openLlmDashboard": "前往 LLM 看板",
+      "shortcutHelper": "Token 消耗、提示词缓存命中率趋势、按功能 / 模型账单与最近 50 条探测异常日志已整合至「运维 → AI 用量」。",
+      "shortcutCardHelper": "在「AI 用量」页查看实时用量、缓存收益与异常诊断日志",
+      "openLlmDashboard": "前往「AI 用量」",
       "rangeAria": "统计时间窗口",
       "range": {
         "24h": "24 小时",

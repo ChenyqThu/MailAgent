@@ -309,7 +309,6 @@
       "generalAgent": "General Agent",
       "generalAgentMeta": "Start a new AI chat",
       "groupsMeta": "Several agents in one chat",
-      "admin": "Admin kanban",
       "adminMeta": "Sync queue and failed retries",
       "contacts": "Open Contacts",
       "contactsMeta": "People profiles",
@@ -318,12 +317,13 @@
       "calendarMeta": "Schedule & meetings",
       "customAiMeta": "Agent team · config & runs",
       "reportsMeta": "Daily · weekly · custom output",
-      "llmMeta": "Classification & usage",
+      "llmMeta": "Model calls, spend and cache hits",
       "settingsMeta": "Preferences & accounts",
       "libraryMeta": "Files in your local folders"
     },
     "email": {
       "countLabel": "{n} / {total}",
+      "latencyTitle": "This search took {ms} ms",
       "untitled": "(no subject)",
       "fromAttachment": "Matched in attachment {filename}",
       "unnamedAttachment": "Unnamed attachment",
@@ -349,7 +349,10 @@
       "reRunProgress": "Re-analyzing {n, plural, one {# email} other {# emails}}…",
       "reRunDoneToast": "Re-analyzed {n, plural, one {# email} other {# emails}}",
       "partialFail": "{failed} couldn't be processed",
-      "partialFailHint": "You can retry them one by one from the email view.",
+      "reRunStop": "Stop",
+      "reRunRetryFailed": "Retry {n, plural, one {this email} other {these # emails}}",
+      "reRunNotStarted": "{n, plural, one {# more email was} other {# more emails were}} stopped before starting",
+      "reRunStoppedToast": "Stopped. Re-analyzed {n, plural, one {# email} other {# emails}}; {rest, plural, one {# wasn't} other {# weren't}} started",
       "errToast": "That didn't work, so nothing was changed"
     },
     "ai": {
@@ -413,7 +416,9 @@
     "history": {
       "title": "Recent searches",
       "clear": "Clear",
-      "remove": "Remove from history"
+      "remove": "Remove from history",
+      "cleared": "Cleared {n, plural, one {# recent search} other {# recent searches}}",
+      "removed": "Removed “{query}” from recent searches"
     },
     "saved": {
       "title": "Saved searches",
@@ -430,6 +435,7 @@
       "aiSearch": "AI search",
       "dismiss": "dismiss",
       "run": "run",
+      "search": "search",
       "remove": "remove"
     },
     "warn": {
@@ -488,7 +494,7 @@
     "flagged": "Flagged",
     "allMail": "All mail",
     "agentView": "MailAgent",
-    "adminKanban": "Admin",
+    "adminKanban": "Sync Status",
     "calendar": "Calendar",
     "settings": "Settings",
     "shortcuts": "Shortcuts",
@@ -497,6 +503,17 @@
     "resize": "Drag to resize the navigation panel, double-click to reset",
     "primaryAria": "Main navigation",
     "versionTooltip": "Open “About & updates” in Settings",
+    "footer": {
+      "version": "Version",
+      "repo": "Source code"
+    },
+    "badge": {
+      "inboxUnread": "{count, plural, one {# unread email} other {# unread emails}}",
+      "matterAttention": "{count, plural, one {# matter needs attention} other {# matters need attention}}",
+      "agentUnread": "{count, plural, one {# Agent chat has updates} other {# Agent chats have updates}}",
+      "matterRunning": "Action items are running",
+      "groupUnread": "Unread group messages"
+    },
     "drawer": "Open navigation",
     "peekTitle": "{domain} · peek",
     "peekError": "Couldn't load this list",
@@ -509,7 +526,7 @@
     }
   },
   "admin": {
-    "title": "Admin",
+    "title": "Sync Status",
     "healthy": "Healthy",
     "unhealthy": "Unhealthy",
     "loading": "Loading…",
@@ -781,6 +798,10 @@
       "today": "Today",
       "yesterday": "Yesterday",
       "earlier": "Earlier"
+    },
+    "time": {
+      "yesterday": "Yesterday {time}",
+      "dated": "{date}, {time}"
     }
   },
   "today": {
@@ -913,6 +934,8 @@
     "menu": {
       "closeOthers": "Close other tabs",
       "closeRight": "Close tabs to the right",
+      "moveLeft": "Move left",
+      "moveRight": "Move right",
       "reopenClosed": "Reopen closed tab"
     },
     "toast": {
@@ -998,12 +1021,12 @@
     "quickPromptPlaceholder": "Ask AI to search, draft, or act…",
     "nextUpStarted": "In progress",
     "emptyAll": "All caught up for today",
-    "llmDashboard": "LLM Metrics",
-    "activeGateway": "Active Model",
-    "cacheHit24h": "24h Cache Hit",
+    "llmDashboard": "AI Usage",
+    "activeGateway": "Model in use",
+    "cacheHit24h": "Cache hits, last 24 hours",
     "providersActive": "{enabled}/{total} providers ready",
     "noProvider": "No provider configured",
-    "openLlmTitle": "Open Operations LLM Dashboard",
+    "openLlmTitle": "Open AI Usage",
     "section": {
       "notifications": "Unread notifications",
       "pendingReplies": "Pending replies"
@@ -1013,8 +1036,9 @@
     "repliesFailed": "Couldn't load replies",
     "notificationsFailed": "Couldn't load notifications",
     "snoozeFailed": "Couldn't snooze. {reason}",
+    "snoozedHour": "Snoozed for 1 hour",
     "footer": {
-      "ai24h": "24h AI usage"
+      "ai24h": "AI usage, last 24 hours"
     }
   }
 }

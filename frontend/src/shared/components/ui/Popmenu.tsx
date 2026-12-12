@@ -68,6 +68,7 @@ import {
 } from 'motion/react'
 
 import { cn } from '@shared/lib/cn'
+import { ariaKeyShortcuts } from '@shared/lib/formatShortcut'
 
 // ── 原实现的动效常量（逐字保留，勿调） ───────────────────────────────────
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -1004,7 +1005,10 @@ function Row({
       )}
       {item.kind === 'radio' && item.icon !== undefined && item.checked && <CheckIcon />}
       {item.shortcut !== undefined && (
-        <kbd className="flex-none rounded bg-accent px-1 font-mono text-micro text-muted-foreground">
+        <kbd
+          aria-hidden="true"
+          className="flex-none rounded bg-accent px-1 font-mono text-micro text-muted-foreground"
+        >
           {item.shortcut}
         </kbd>
       )}
@@ -1053,6 +1057,7 @@ function Row({
       aria-haspopup={item.kind === 'submenu' ? 'menu' : undefined}
       aria-expanded={item.kind === 'submenu' ? false : undefined}
       aria-disabled={disabled ? 'true' : undefined}
+      aria-keyshortcuts={item.shortcut === undefined ? undefined : ariaKeyShortcuts(item.shortcut)}
       tabIndex={active ? 0 : -1}
       onClick={(e) => {
         e.stopPropagation()

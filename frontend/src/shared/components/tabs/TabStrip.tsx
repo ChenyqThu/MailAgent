@@ -57,7 +57,7 @@ import { Globe, Pin } from 'lucide-react'
 import { PlusIcon, SearchIcon, XIcon } from '@shared/components/icons'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
+import { formatShortcut, shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import { NAV_DOMAINS } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
@@ -211,8 +211,8 @@ export function TabStrip(): React.ReactElement {
   // 期间保持 store 序，位移由 dnd-kit 的 transform 表达（文件头注释）。
   const [dragOrder, setDragOrder] = useState<readonly TabId[] | null>(null)
   // 8px 起拖（同 SortableBoard 的取值）：× 钮与激活点击都在阈值内不受影响。
-  // KeyboardSensor 有意不挂 —— Enter/Space 已是标签的激活键，挂上会抢按键；
-  // 键盘拖拽本批不做（r13 拍板）。
+  // KeyboardSensor 有意不挂 —— Enter/Space 已是标签的激活键，挂上会抢按键。
+  // 键盘重排走 Shift+← / →（onStripKeyDown）和右键菜单的「向左移 / 向右移」。
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
 
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -372,6 +372,23 @@ export function TabStrip(): React.ReactElement {
     elementOf(now[at] ?? now[at - 1] ?? MAIN_SLOT)?.focus()
   }, [tabs, focusKey, elementOf])
 
+  // 键盘挪过位置的标签：DOM 换位后焦点可能掉，重排落地后放回它身上。
+  const refocusAfterMoveRef = useRef<TabId | null>(null)
+  useLayoutEffect(() => {
+    const id = refocusAfterMoveRef.current
+    if (id === null) return
+    refocusAfterMoveRef.current = null
+    elementOf(id)?.focus()
+  }, [tabs, elementOf])
+  /** 把标签左右挪一格；已经在头上就不动，返回 false。 */
+  const moveTab = (id: TabId, step: -1 | 1): boolean => {
+    const at = liveIds.indexOf(id)
+    const to = at + step
+    if (at < 0 || to < 0 || to >= liveIds.length) return false
+    reorderTab(id, to)
+    return true
+  }
+
   // ── 右键菜单 ──
   const [menuId, setMenuId] = useState<TabId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -413,6 +430,22 @@ export function TabStrip(): React.ReactElement {
           },
           {
             kind: 'action',
+            id: 'move-left',
+            label: t('tabs.menu.moveLeft'),
+            shortcut: formatShortcut('⇧←'),
+            disabled: liveIds.indexOf(menuTab.id) <= 0,
+            onSelect: () => moveTab(menuTab.id, -1)
+          },
+          {
+            kind: 'action',
+            id: 'move-right',
+            label: t('tabs.menu.moveRight'),
+            shortcut: formatShortcut('⇧→'),
+            disabled: liveIds.indexOf(menuTab.id) >= liveIds.length - 1,
+            onSelect: () => moveTab(menuTab.id, 1)
+          },
+          {
+            kind: 'action',
             id: 'close-others',
             label: t('tabs.menu.closeOthers'),
             disabled: closableTabs(menuTab.id, 'others').length === 0,
@@ -449,6 +482,17 @@ export function TabStrip(): React.ReactElement {
       if (!isObjectTab) return
       handled()
       openMenu(key)
+      return
+    }
+    if (
+      e.shiftKey &&
+      isObjectTab &&
+      keyboardFocusRef.current &&
+      (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+    ) {
+      handled()
+      // 只在真挪动了时记：没挪动就记下，下一次别处改了标签，焦点会被拉回这里。
+      if (moveTab(key, e.key === 'ArrowLeft' ? -1 : 1)) refocusAfterMoveRef.current = key
       return
     }
     if (e.shiftKey || !keyboardFocusRef.current) return

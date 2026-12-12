@@ -97,6 +97,7 @@ export default defineConfig(
       'mailagent/no-grayscale-surface': 'error',
       'mailagent/no-coral-flood': 'error',
       'mailagent/no-cjk-in-mono-size': 'error',
+      'mailagent/no-cjk-dynamic-t-in-mono-size': 'warn',
       'mailagent/no-prefers-color-scheme': 'error',
       'mailagent/no-transition-all': 'error',
       'mailagent/no-mailbox-literals': 'error',

@@ -255,8 +255,10 @@ describe('CommandPalette — rendering', () => {
     openPalette()
     renderPalette()
     await waitFor(() => screen.getByText('收件箱'))
-    expect(screen.getByText('AI Chat')).toBeTruthy()
-    for (const hidden of ['DMS 固件发布', '群聊', '团队', 'LLM Dashboard', 'AI 会话']) {
+    expect(screen.getByText('AI 对话')).toBeTruthy()
+    // 运维看板在导航、⌘K、页面标题里是同一个名字。
+    expect(screen.getByText('同步状态')).toBeTruthy()
+    for (const hidden of ['DMS 固件发布', '群聊', '团队', 'AI 用量', 'AI 会话']) {
       expect(screen.queryByText(hidden)).toBeNull()
     }
   })
@@ -269,7 +271,7 @@ describe('CommandPalette — rendering', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '群聊' } })
     await vi.advanceTimersByTimeAsync(300)
     await waitFor(() => screen.getByText('群聊'))
-    expect(screen.queryByText('AI Chat')).toBeNull()
+    expect(screen.queryByText('AI 对话')).toBeNull()
     expect(screen.queryByText('收件箱')).toBeNull()
     vi.useRealTimers()
   })
@@ -601,17 +603,53 @@ describe('CommandPalette — interactions', () => {
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('已重新分析 2 封'))
   })
 
-  test('重新分析部分失败：只说几封没成功，不显示原始错误', async () => {
+  test('重新分析部分失败：只说几封没成功，「重试这 1 封」只重跑失败的那封', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockLlmRun.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('E_UPSTREAM 502'))
     await clickAction('重新分析', clientWithRows())
-    await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        '有 1 封没处理成功',
-        '可以稍后在邮件详情里单独重试。'
-      )
-    )
+    const toast = await waitFor(() => {
+      const item = useToastStore.getState().items.find((i) => i.title === '有 1 封没处理成功')
+      expect(item?.action?.label).toBe('重试这 1 封')
+      return item!
+    })
+    expect(JSON.stringify(toast)).not.toContain('E_UPSTREAM')
+    mockLlmRun.mockClear().mockResolvedValue({})
+    act(() => useToastStore.getState().runAction(toast.id))
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('已重新分析 1 封'))
+    expect(mockLlmRun.mock.calls).toEqual([[102, { force: true }]])
     consoleError.mockRestore()
+  })
+
+  test('重新分析最多同时跑 4 封；点「停止」后没开始的不再发出', async () => {
+    const pending: Array<() => void> = []
+    mockLlmRun.mockImplementation(
+      () => new Promise<void>((resolve) => pending.push(() => resolve()))
+    )
+    mockSearch.mockResolvedValue({
+      items: Array.from({ length: 6 }, (_, i) => ({
+        ...SAMPLE_HITS[0],
+        internal_id: 201 + i,
+        subject: `redis ${i}`
+      })),
+      total_indexed: 1247
+    })
+    openPalette()
+    renderPalette(clientWithRows())
+    fireEvent.change(await waitFor(() => screen.getByRole('combobox')), {
+      target: { value: 'redis' }
+    })
+    fireEvent.click(await waitFor(() => screen.getByText('重新分析')))
+    await waitFor(() => expect(mockLlmRun).toHaveBeenCalledTimes(4))
+    const progress = useToastStore.getState().items.find((i) => i.progress !== undefined)!
+    expect(progress.action?.label).toBe('停止')
+    act(() => useToastStore.getState().runAction(progress.id))
+    await act(async () => {
+      for (const resolve of pending) resolve()
+    })
+    await waitFor(() =>
+      expect(mockToastSuccess).toHaveBeenCalledWith('已停止，重新分析了 4 封，还有 2 封没开始')
+    )
+    expect(mockLlmRun).toHaveBeenCalledTimes(4)
   })
 
   test('Veil click closes the palette', async () => {
@@ -830,6 +868,25 @@ describe('CommandPalette — 命令与设置', () => {
     fireEvent.keyDown(dialog, { key: 'Enter' })
     expect(run).toHaveBeenCalledTimes(1)
     expect(useCommandPalette.getState().open).toBe(false)
+  })
+
+  test('底栏回车说明跟着高亮行走：命令写「运行」，跳转写「打开」；不显示耗时毫秒数', async () => {
+    useCommandContext.getState().register({
+      key: 'email:1',
+      level: 'object',
+      title: '这封邮件 · 合同',
+      commands: [{ id: 'reply', label: '回复', run: vi.fn() }]
+    })
+    openPalette()
+    const { container } = renderPalette()
+    const dialog = await waitFor(() => screen.getByRole('dialog'))
+    await waitFor(() => screen.getByText('这封邮件 · 合同'))
+    await waitFor(() => screen.getByText('收件箱'))
+    const footer = (): string => container.ownerDocument.querySelector('footer')?.textContent ?? ''
+    expect(footer()).toContain('↩运行')
+    fireEvent.keyDown(dialog, { key: 'ArrowDown' })
+    expect(footer()).toContain('↩打开')
+    expect(footer()).not.toMatch(/\d+ms/)
   })
 
   test('当前对象的命令排在当前页面的命令前面，与登记先后无关', async () => {

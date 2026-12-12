@@ -98,6 +98,55 @@ describe('removeHistory / clearHistory', () => {
   })
 })
 
+describe('removeHistory / clearHistory 的撤销', () => {
+  async function lastToast(): Promise<
+    import('@shared/state/toast').Toast | undefined
+  > {
+    const { useToastStore } = await import('@shared/state/toast')
+    return useToastStore.getState().items.at(-1)
+  }
+
+  beforeEach(async () => {
+    const { useToastStore } = await import('@shared/state/toast')
+    const { default: i18n } = await import('@shared/i18n')
+    await i18n.changeLanguage('zh-CN')
+    useToastStore.setState({ items: [] })
+  })
+
+  test('清空后给撤销，撤销放回全部；期间新搜的排在前面', async () => {
+    const { pushHistory, clearHistory } = useSearchHistory.getState()
+    pushHistory('a')
+    pushHistory('b')
+    clearHistory()
+    const toast = await lastToast()
+    expect(toast?.title).toBe('已清空 2 条最近搜索')
+    expect(toast?.action?.kind).toBe('undo')
+    pushHistory('c')
+    toast?.action?.onClick()
+    await Promise.resolve()
+    expect(useSearchHistory.getState().history).toEqual(['c', 'b', 'a'])
+    expect(JSON.parse(memory[KEY_HISTORY])).toEqual(['c', 'b', 'a'])
+  })
+
+  test('没有记录时清空不提示', async () => {
+    useSearchHistory.getState().clearHistory()
+    expect(await lastToast()).toBeUndefined()
+  })
+
+  test('移除单条给撤销，放回原来的位置', async () => {
+    const { pushHistory, removeHistory } = useSearchHistory.getState()
+    pushHistory('a')
+    pushHistory('b')
+    pushHistory('c')
+    removeHistory('b')
+    const toast = await lastToast()
+    expect(toast?.title).toBe('已从最近搜索移除「b」')
+    toast?.action?.onClick()
+    await Promise.resolve()
+    expect(useSearchHistory.getState().history).toEqual(['c', 'b', 'a'])
+  })
+})
+
 describe('addSaved / removeSaved', () => {
   test('adds a saved search with id + name + query', () => {
     useSearchHistory.getState().addSaved('My filter', 'from:alice is:unread')

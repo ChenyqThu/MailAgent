@@ -118,6 +118,22 @@ export function defaultHighlight(flat: readonly FlatEntry[]): number {
   return flat.length > 0 ? 0 : -1
 }
 
+/** 底栏「↩」后面的说明（palette.kbd.* 的键）：按高亮行实际会做的事。 */
+export function enterHintKey(entry: FlatEntry | undefined): string {
+  if (!entry) return 'palette.kbd.open'
+  if (entry.isAiEntry) return 'palette.kbd.aiSearch'
+  if (entry.group === 'recall') return 'palette.kbd.search'
+  if (
+    entry.group === 'command' ||
+    entry.group === 'actions' ||
+    entry.group.startsWith('context:') ||
+    entry.id.endsWith(':retry')
+  ) {
+    return 'palette.kbd.run'
+  }
+  return 'palette.kbd.open'
+}
+
 export interface ScopeItem {
   id: PaletteScope
   count: number

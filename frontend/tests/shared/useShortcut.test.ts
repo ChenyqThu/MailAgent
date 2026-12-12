@@ -278,6 +278,23 @@ describe('useShortcut — macOS dead-key alt glyphs', () => {
     dispatch(key({ key: 'T', alt: true }))
     expect(handler).toHaveBeenCalledTimes(1)
   })
+
+  // web 版写邮件是 ⌥N、翻译是 ⇧⌥T：⌥N 在 macOS 上是死键（key 为 'Dead'），
+  // ⇧⌥T 出的「ˇ」也不在字形表里，只能按键位（code）认。
+  test('⌥N 死键（key=Dead）和 ⇧⌥T（ˇ）按键位匹配', () => {
+    const onN = vi.fn()
+    const onShiftT = vi.fn()
+    renderHook(() => useShortcut('alt+n', onN))
+    renderHook(() => useShortcut('alt+shift+t', onShiftT))
+    const dead = key({ key: 'Dead', alt: true })
+    Object.defineProperty(dead, 'code', { value: 'KeyN' })
+    dispatch(dead)
+    const caron = key({ key: 'ˇ', alt: true, shift: true })
+    Object.defineProperty(caron, 'code', { value: 'KeyT' })
+    dispatch(caron)
+    expect(onN).toHaveBeenCalledTimes(1)
+    expect(onShiftT).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('useShortcut — listener lifecycle', () => {
@@ -367,6 +384,23 @@ describe('useShortcut — platform mapping of cmd', () => {
     press('N', { ctrl: true, shift: true })
     expect(notifications).toHaveBeenCalledTimes(1)
     expect(compose).not.toHaveBeenCalled()
+  })
+
+  // Windows 的 AltGr 等于 Ctrl+Alt：波兰语 AltGr+O 打出「ó」，是在打字，不是 ⌃⌥O。
+  test('win32: AltGr 打出的字母不按键位当成 ctrl+alt 组合键', () => {
+    global.electron = { process: { platform: 'win32' } }
+    const handler = vi.fn()
+    renderHook(() => useShortcut('alt+cmd+o', handler))
+    const altGr = new KeyboardEvent('keydown', {
+      key: 'ó',
+      code: 'KeyO',
+      ctrlKey: true,
+      altKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    document.dispatchEvent(altGr)
+    expect(handler).not.toHaveBeenCalled()
   })
 
   test('darwin: cmd+k fires on ⌘K only', () => {

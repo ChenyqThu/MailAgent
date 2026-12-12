@@ -309,7 +309,6 @@
       "generalAgent": "通用 Agent",
       "generalAgentMeta": "新建一个 AI 对话",
       "groupsMeta": "多个 Agent 一起讨论",
-      "admin": "看板 Admin",
       "adminMeta": "同步队列与失败重试",
       "contacts": "打开通讯录",
       "contactsMeta": "人物档案",
@@ -318,12 +317,13 @@
       "calendarMeta": "日程与会议",
       "customAiMeta": "Agent 团队 · 配置与运行",
       "reportsMeta": "日报 · 周报 · 自定义产出",
-      "llmMeta": "分类与用量",
+      "llmMeta": "模型调用、费用与缓存命中",
       "settingsMeta": "偏好与账户",
       "libraryMeta": "本机文件夹里的资料"
     },
     "email": {
       "countLabel": "{n} / {total}",
+      "latencyTitle": "本次搜索用时 {ms} 毫秒",
       "untitled": "(无主题)",
       "fromAttachment": "命中附件 {filename}",
       "unnamedAttachment": "未命名附件",
@@ -349,7 +349,10 @@
       "reRunProgress": "正在重新分析 {n, plural, other {# 封}}…",
       "reRunDoneToast": "已重新分析 {n, plural, other {# 封}}",
       "partialFail": "有 {failed} 封没处理成功",
-      "partialFailHint": "可以稍后在邮件详情里单独重试。",
+      "reRunStop": "停止",
+      "reRunRetryFailed": "重试这 {n} 封",
+      "reRunNotStarted": "另有 {n} 封已停止，没有开始",
+      "reRunStoppedToast": "已停止，重新分析了 {n} 封，还有 {rest} 封没开始",
       "errToast": "操作没成功，已恢复原状"
     },
     "ai": {
@@ -413,7 +416,9 @@
     "history": {
       "title": "最近搜索",
       "clear": "清空",
-      "remove": "从历史移除"
+      "remove": "从历史移除",
+      "cleared": "已清空 {n} 条最近搜索",
+      "removed": "已从最近搜索移除「{query}」"
     },
     "saved": {
       "title": "已保存的搜索",
@@ -430,6 +435,7 @@
       "aiSearch": "AI 搜索",
       "dismiss": "关闭",
       "run": "运行",
+      "search": "搜索",
       "remove": "移除"
     },
     "warn": {
@@ -473,7 +479,7 @@
     },
     "domain": {
       "mail": "邮件",
-      "chats": "AI Chat",
+      "chats": "AI 对话",
       "groups": "群聊",
       "team": "团队",
       "reports": "报告",
@@ -488,7 +494,7 @@
     "flagged": "已标旗",
     "allMail": "所有邮件",
     "agentView": "MailAgent",
-    "adminKanban": "看板 Admin",
+    "adminKanban": "同步状态",
     "calendar": "日历",
     "settings": "设置",
     "shortcuts": "快捷键",
@@ -497,6 +503,17 @@
     "resize": "拖动调整导航栏宽度，双击恢复默认",
     "primaryAria": "主导航",
     "versionTooltip": "打开设置里的「关于与更新」",
+    "footer": {
+      "version": "版本",
+      "repo": "源代码"
+    },
+    "badge": {
+      "inboxUnread": "{count} 封未读",
+      "matterAttention": "{count} 件事项需要关注",
+      "agentUnread": "{count} 个 Agent 对话有新内容",
+      "matterRunning": "有行动项正在执行",
+      "groupUnread": "群聊有未读消息"
+    },
     "drawer": "打开导航",
     "peekTitle": "{domain} · 预览",
     "peekError": "这个列表没加载出来",
@@ -509,7 +526,7 @@
     }
   },
   "admin": {
-    "title": "看板",
+    "title": "同步状态",
     "healthy": "健康",
     "unhealthy": "异常",
     "loading": "加载中…",
@@ -781,6 +798,10 @@
       "today": "今天",
       "yesterday": "昨天",
       "earlier": "更早"
+    },
+    "time": {
+      "yesterday": "昨天 {time}",
+      "dated": "{date} {time}"
     }
   },
   "today": {
@@ -913,6 +934,8 @@
     "menu": {
       "closeOthers": "关闭其他标签",
       "closeRight": "关闭右侧标签",
+      "moveLeft": "向左移",
+      "moveRight": "向右移",
       "reopenClosed": "重新打开关闭的标签"
     },
     "toast": {
@@ -998,12 +1021,12 @@
     "quickPromptPlaceholder": "让 AI 查信、总结或交办…",
     "nextUpStarted": "进行中",
     "emptyAll": "今日收件与提醒已清空",
-    "llmDashboard": "LLM 看板",
-    "activeGateway": "主路由模型",
-    "cacheHit24h": "24h 缓存命中",
+    "llmDashboard": "AI 用量",
+    "activeGateway": "当前使用的模型",
+    "cacheHit24h": "近 24 小时缓存命中",
     "providersActive": "{enabled}/{total} 服务商就绪",
     "noProvider": "暂未配置服务商",
-    "openLlmTitle": "打开运维 LLM 看板",
+    "openLlmTitle": "打开「AI 用量」",
     "section": {
       "notifications": "未读通知",
       "pendingReplies": "待回复邮件"
@@ -1013,8 +1036,9 @@
     "repliesFailed": "没能读取待回复邮件",
     "notificationsFailed": "没能读取通知",
     "snoozeFailed": "稍后提醒没设上。{reason}",
+    "snoozedHour": "已推迟 1 小时",
     "footer": {
-      "ai24h": "24h AI 统计"
+      "ai24h": "近 24 小时 AI 用量"
     }
   }
 }

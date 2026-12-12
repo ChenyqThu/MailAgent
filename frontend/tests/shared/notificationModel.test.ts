@@ -19,6 +19,7 @@ import {
   filterByTab,
   groupByDay,
   historyTimeOf,
+  notificationTimeLabel,
   snoozeTimeLabel,
   snoozeUntilMs,
   sortByHistoryTime,
@@ -402,5 +403,36 @@ describe('snoozeTimeLabel', () => {
   it('当天只写钟点，跨天带日期', () => {
     expect(snoozeTimeLabel(now + 3_600_000, now, 'zh-CN')).toBe('15:30')
     expect(snoozeTimeLabel(new Date(2026, 7, 22, 8).getTime(), now, 'zh-CN')).toBe('8/22 08:00')
+  })
+})
+
+describe('notificationTimeLabel — 行上的时间看得出是哪天', () => {
+  const now = at(2026, 12, 12, 15, 0)
+  const t = (key: string, vars?: Record<string, unknown>): string =>
+    `${key}${vars ? JSON.stringify(vars) : ''}`
+
+  it('6 小时内读相对时间，当天更早只写钟点', () => {
+    expect(notificationTimeLabel(now - 5 * 60_000, now, 'zh-CN', t).text).toBe(
+      'agents.custom.runs.ageMinutes{"n":5}'
+    )
+    expect(notificationTimeLabel(at(2026, 12, 12, 8, 5), now, 'zh-CN', t).text).toBe('08:05')
+  })
+
+  it('昨天带「昨天」，更早带月日，跨年再带年份', () => {
+    expect(notificationTimeLabel(at(2026, 12, 11, 14, 5), now, 'zh-CN', t).text).toBe(
+      'notifications.time.yesterday{"time":"14:05"}'
+    )
+    expect(notificationTimeLabel(at(2026, 12, 8, 14, 5), now, 'zh-CN', t).text).toBe(
+      'notifications.time.dated{"date":"12月8日","time":"14:05"}'
+    )
+    expect(notificationTimeLabel(at(2025, 12, 30, 9, 0), now, 'zh-CN', t).text).toBe(
+      'notifications.time.dated{"date":"2025年12月30日","time":"09:00"}'
+    )
+  })
+
+  it('悬停说明给完整日期和时间', () => {
+    const { title } = notificationTimeLabel(at(2026, 12, 8, 14, 5), now, 'zh-CN', t)
+    expect(title).toContain('2026年12月8日')
+    expect(title).toContain('14:05')
   })
 })

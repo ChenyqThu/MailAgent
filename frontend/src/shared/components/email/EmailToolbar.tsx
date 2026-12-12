@@ -33,7 +33,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { shortcutHint } from '@shared/lib/formatShortcut'
+import { ariaKeyShortcuts, shortcutDisplay, shortcutHint } from '@shared/lib/formatShortcut'
 import type { ShortcutId } from '@shared/keymap'
 import {
   AnimatedIconActiveProvider,
@@ -544,6 +544,7 @@ function ComposeSplitButton({
                 key={it.mode}
                 type="button"
                 role="menuitem"
+                aria-keyshortcuts={ariaKeyShortcuts(shortcutDisplay(it.shortcut) ?? '')}
                 onClick={() => pick(it.mode)}
                 className={cn(
                   'w-full flex items-center justify-between gap-3 px-3 py-1.5 text-aux',
@@ -556,7 +557,9 @@ function ComposeSplitButton({
                     {t('toolbar.savedDraftShort')}
                   </span>
                 )}
-                <Kbd shortcut={it.shortcut} className="text-[10px]" />
+                <span aria-hidden="true">
+                  <Kbd shortcut={it.shortcut} className="text-[10px]" />
+                </span>
               </button>
             ))}
           </div>,

@@ -215,7 +215,7 @@ import { useFolderDraftStore } from '../../src/shared/components/settings/parts/
 const ALL_RAIL = [
   '邮件',
   '事项',
-  'AI Chat',
+  'AI 对话',
   '今日',
   '日历',
   '通讯录',
@@ -435,7 +435,7 @@ describe('IconRail ↔ nav registry 投影', () => {
   test('选中格恰 1 且 = 当前路由归属域（/sessions 归 AI Chat、/groups 归群聊）', async () => {
     for (const [path, label] of [
       ['/', '邮件'],
-      ['/sessions', 'AI Chat'],
+      ['/sessions', 'AI 对话'],
       ['/groups', '群聊'],
       ['/admin/llm', '运维'],
       ['/admin/calendar', '日历']
@@ -456,6 +456,9 @@ describe('IconRail ↔ nav registry 投影', () => {
     await waitFor(() => {
       expect(mailCell.querySelector('.railbadge')?.textContent).toBe('3')
     })
+    // 角标对读屏隐藏，数量写进名称和悬停提示。
+    expect(mailCell.getAttribute('aria-label')).toBe('邮件 · 3 封未读')
+    expect(mailCell.getAttribute('title')).toMatch(/^邮件 · 3 封未读( · .+)?$/)
   })
 
   test('逐格点击：切域 = 落到该格 entry 的目标（含 search 默认值）', async () => {
@@ -662,7 +665,14 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     expect(panelRowLabels(container)).toEqual(
       SETTINGS_TABS.map((tab) => i18n.t(`settings.tabs.${tab}`))
     )
-    expect(container.querySelector('[data-nav-panel]')!.textContent).toContain('version')
+    const panelText = container.querySelector('[data-nav-panel]')!.textContent
+    expect(panelText).toContain('版本')
+    expect(panelText).toContain('源代码')
+    expect(panelText).not.toContain('version')
+    // 收起钮的提示和导轨同一个出处：键位从键位表取，不手拼。
+    expect(
+      container.querySelector('[data-nav-panel-collapse]')?.getAttribute('title')
+    ).toBe('收起导航栏 · [')
   })
 
   test('设置域 matters 门控关：matters tab 行消失', async () => {
@@ -947,6 +957,7 @@ describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
       expect(badge?.getAttribute('data-shape')).toBe('dot')
       expect(badge?.textContent).toBe('')
     })
+    expect(railCell(container, 'groups').getAttribute('aria-label')).toBe('群聊 · 群聊有未读消息')
     // AI Chat 格本批无徽标（会话未读没有对应查询，加它是新决策）。
     expect(railCell(container, 'chats').querySelector('.railbadge')).toBeNull()
     cleanup()
@@ -976,6 +987,9 @@ describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
         railCell(container, 'matters').querySelector('.railbadge')?.getAttribute('data-shape')
       ).toBe('dot')
     })
+    expect(railCell(container, 'matters').getAttribute('aria-label')).toBe(
+      '事项 · 有行动项正在执行'
+    )
   })
 })
 

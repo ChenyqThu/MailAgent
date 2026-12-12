@@ -17,6 +17,7 @@ import { Kbd } from '@shared/components/ui/Kbd'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { liveShortcutScopes } from '@shared/hooks/useKeymapShortcut'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { formatShortcut } from '@shared/lib/formatShortcut'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
@@ -47,6 +48,7 @@ function ScopeSection({
   bindings: ShortcutDef[]
 }): React.ReactElement {
   const { t } = useTranslation()
+  const headingClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-[0.08em]')
   return (
     <section className="space-y-1">
       <h3
@@ -55,8 +57,10 @@ function ScopeSection({
         // Without this, NVDA/VoiceOver users can hear the heading via
         // navigation but can't anchor focus on it.
         tabIndex={0}
-        className="text-micro font-mono uppercase text-ink-fg-2 px-2 pt-2 focus:outline-none focus:ring-1 focus:ring-coral/70 rounded"
-        style={{ letterSpacing: '0.08em' }}
+        className={cn(
+          headingClass,
+          'text-ink-fg-2 px-2 pt-2 focus:outline-none focus:ring-1 focus:ring-coral/70 rounded'
+        )}
       >
         {t(`shortcutHelp.scope.${scope}`)}
       </h3>

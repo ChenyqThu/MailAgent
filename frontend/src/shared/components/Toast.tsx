@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { cn } from '@shared/lib/cn'
@@ -85,6 +86,8 @@ function ToastCard({
       ? Math.min(1, toast.remainingMs / ttl)
       : autoProgress
   const isUndo = toast.action?.kind === 'undo'
+  // 第二行多是 describeError 的中文原因句；12px 等宽字不放中文（D5），中文界面换无衬线。
+  const detailClass = useCjkMonoSwap('font-mono text-meta', 'text-meta')
 
   return (
     <div
@@ -113,7 +116,7 @@ function ToastCard({
         <div className="min-w-0 flex-1">
           <div className="break-words text-aux font-medium text-ink-fg">{toast.title}</div>
           {toast.detail && (
-            <div className="mt-0.5 break-words font-mono text-meta text-ink-fg-2">
+            <div className={cn('mt-0.5 break-words text-ink-fg-2', detailClass)}>
               {toast.detail}
             </div>
           )}

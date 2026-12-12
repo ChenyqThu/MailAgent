@@ -331,3 +331,20 @@ describe('ToastContainer — 两个动作', () => {
     expect(discard).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('ToastContainer — 第二行字体', () => {
+  test('中文界面的第二行用无衬线字，英文界面保持等宽', async () => {
+    render(<ToastContainer />)
+    act(() => {
+      useToastStore.getState().push({ variant: 'error', title: '没存上', detail: '网络断开了' })
+    })
+    expect(screen.getByText('网络断开了').className).not.toContain('font-mono')
+    await act(async () => {
+      await i18n.changeLanguage('en-US')
+    })
+    expect(screen.getByText('网络断开了').className).toContain('font-mono')
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN')
+    })
+  })
+})

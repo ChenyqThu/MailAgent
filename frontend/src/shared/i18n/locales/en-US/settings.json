@@ -1008,9 +1008,9 @@
     "usageDashboard": {
       "title": "AI Usage & Cache Monitor",
       "helper": "Unified token spend, token-weighted prompt cache hit rate, estimated USD cost, and latest 50 connectivity/runtime probe logs across chat, agents, groups, reports, and email processing.",
-      "shortcutHelper": "Token spend, prompt cache hit rate trends, cost by feature and model, and latest 50 probe/error logs now live in Operations → LLM Dashboard.",
-      "shortcutCardHelper": "Inspect live token spend, cache savings, and probe logs in the Operations view",
-      "openLlmDashboard": "Open LLM Dashboard",
+      "shortcutHelper": "Token spend, prompt cache hit rate trends, cost by feature and model, and latest 50 probe/error logs now live in Operations → AI Usage.",
+      "shortcutCardHelper": "Inspect live token spend, cache savings, and probe logs on the AI Usage page",
+      "openLlmDashboard": "Open AI Usage",
       "rangeAria": "Usage time range",
       "range": {
         "24h": "24 hours",

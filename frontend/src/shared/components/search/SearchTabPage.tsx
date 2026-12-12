@@ -44,10 +44,11 @@ import { useMattersApi, useMattersEnabled } from '@shared/components/matters/hoo
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useProgressiveEmailSearch } from '@shared/hooks/useProgressiveEmailSearch'
 import { cn } from '@shared/lib/cn'
-import { toggleDslToken } from '@shared/lib/dsl_token'
+import { hasDslToken, toggleDslToken } from '@shared/lib/dsl_token'
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { extractTerms } from '@shared/lib/highlight_terms'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
@@ -83,6 +84,9 @@ const IS_WEB = resolveBuildTarget() === 'web'
 const MAX_EMAIL_HITS = 50
 const MAX_CONTACT_HITS = 8
 const CONTACT_FETCH_LIMIT = 16
+/** 发件人示例从往来最多的前几位里挑（排除自己和隐藏的人）。 */
+const EXAMPLE_CONTACT_LIMIT = 5
+const FROM_PREFIX = 'from:'
 const DEBOUNCE_MS = 250
 
 interface FlatEntry {
@@ -120,6 +124,7 @@ export function SearchTabPage(): React.ReactElement {
   const recents = useRecentOpens()
   // /search 左列跟随邮件域的折叠记忆（Sidebar 在 /search 上回落 mail 域）。
   const recallHidden = useDomainCollapsed('mail')
+  const chipTextClass = useCjkMonoSwap('font-mono text-micro', 'text-meta')
 
   // query / AI 结果态 = 会话内 store（续改 1，见文件头）；highlight 是纯视图态留本地。
   const query = useSearchTabPage((s) => s.query)
@@ -280,6 +285,18 @@ export function SearchTabPage(): React.ReactElement {
     () => (contactsEnabled ? contactHits : []),
     [contactsEnabled, contactHits]
   )
+  // 发件人示例用真实往来的人，点了才有结果；与 useContactList 同 key 形状，共享缓存。
+  const topContactsQ = useQuery({
+    queryKey: [...qk.contacts.list('known', '', 'density'), EXAMPLE_CONTACT_LIMIT],
+    queryFn: () => contactsApi.list({ view: 'known', sort: 'density', limit: EXAMPLE_CONTACT_LIMIT }),
+    staleTime: 5 * 60_000,
+    enabled: contactsEnabled
+  })
+  const exampleSender = contactsEnabled
+    ? topContactsQ.data?.items.find(
+        (row) => !row.is_self && row.hidden_at === null && row.primary_email
+      )?.primary_email
+    : undefined
   const contactOverflow = Math.max(0, (contactsQ.data?.total ?? 0) - visibleContactHits.length)
 
   // 资料库第五路（P2-L7）—— 与 ⌘K 同 query key、同 limit ⇒ 共享缓存与那一次请求。
@@ -545,6 +562,22 @@ export function SearchTabPage(): React.ReactElement {
     inputRef.current?.focus()
   }, [addSaved, liveQuery, t])
 
+  // 只插入「from:」时光标停在冒号后，让用户接着输入发件人。
+  const insertFromPrefix = useCallback((): void => {
+    const current = useSearchTabPage.getState().query
+    const next = hasDslToken(current, FROM_PREFIX)
+      ? current
+      : toggleDslToken(current, FROM_PREFIX)
+    setQuery(next)
+    const caret = next.lastIndexOf(FROM_PREFIX) + FROM_PREFIX.length
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(caret, caret)
+    })
+  }, [setQuery])
+
   const onAiChip = useCallback((): void => {
     if (query.trim().length === 0) {
       inputRef.current?.focus()
@@ -553,10 +586,12 @@ export function SearchTabPage(): React.ReactElement {
     void runAiSearch()
   }, [query, runAiSearch])
 
-  const hintChips: ReadonlyArray<{ label: string; token?: string }> = [
-    { label: 'from:david', token: 'from:david' },
+  const fromToken = exampleSender ? `${FROM_PREFIX}${exampleSender}` : null
+  // 没有 token 的「from:」只插前缀；ai 是自然语言搜索。
+  const hintChips: ReadonlyArray<{ label: string; token?: string; ai?: boolean }> = [
+    { label: fromToken ?? FROM_PREFIX, token: fromToken ?? undefined },
     { label: 'has:attachment', token: 'has:attachment' },
-    ...(IS_WEB ? [] : [{ label: t('searchTab.hintAi') }])
+    ...(IS_WEB ? [] : [{ label: t('searchTab.hintAi'), ai: true }])
   ]
 
   return (
@@ -634,10 +669,15 @@ export function SearchTabPage(): React.ReactElement {
               <button
                 key={chip.label}
                 type="button"
-                onClick={() => (chip.token ? applyToken(chip.token) : onAiChip())}
-                className="flex h-6 items-center rounded-md border border-ink-border-soft bg-ink-fg/[0.05] px-2.5 font-mono text-micro text-ink-fg-2 transition hover:text-ink-fg"
+                onClick={() =>
+                  chip.ai ? onAiChip() : chip.token ? applyToken(chip.token) : insertFromPrefix()
+                }
+                className={cn(
+                  'flex h-6 max-w-[240px] items-center rounded-md border border-ink-border-soft bg-ink-fg/[0.05] px-2.5 text-ink-fg-2 transition hover:text-ink-fg',
+                  chip.ai ? chipTextClass : 'font-mono text-micro'
+                )}
               >
-                {chip.label}
+                <span className="truncate">{chip.label}</span>
               </button>
             ))}
           </div>

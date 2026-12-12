@@ -103,9 +103,16 @@ const MAC_ALT_GLYPH_TO_LETTER: Readonly<Record<string, string>> = {
   Ω: 'z'
 }
 
-function normalizeKey(evtKey: string, isAlt: boolean): string {
-  if (isAlt && MAC_ALT_GLYPH_TO_LETTER[evtKey]) return MAC_ALT_GLYPH_TO_LETTER[evtKey]
-  return evtKey.toLowerCase()
+function normalizeKey(evt: KeyboardEvent): string {
+  if (evt.altKey) {
+    const letter = MAC_ALT_GLYPH_TO_LETTER[evt.key]
+    if (letter) return letter
+    // ⌥N / ⌥E / ⌥U 是死键（key 为 'Dead'），⇧⌥T 出的「ˇ」等也不在上表：按键位认字母。
+    // 只在 macOS 这样认：Windows 的 AltGr 就是 Ctrl+Alt，按键位认会把打出的「ó」当成 ⌃⌥O。
+    const byCode = usesCommandKey() ? /^Key([A-Z])$/.exec(evt.code ?? '') : null
+    if (byCode && !/^[a-z0-9]$/i.test(evt.key)) return byCode[1].toLowerCase()
+  }
+  return evt.key.toLowerCase()
 }
 
 /** 目标是不是能打字的地方（input / textarea / select / contenteditable）。带 ⌘ 的组合键
@@ -130,7 +137,7 @@ export function isInsideOverlay(target: EventTarget | null): boolean {
 }
 
 function matches(evt: KeyboardEvent, spec: ParsedSpec): boolean {
-  if (normalizeKey(evt.key, evt.altKey) !== spec.key) return false
+  if (normalizeKey(evt) !== spec.key) return false
 
   switch (spec.mode) {
     case 'cmd-only':

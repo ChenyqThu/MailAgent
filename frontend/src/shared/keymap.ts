@@ -17,6 +17,8 @@
 // keymap.test.ts checks that `wired` matches the registration sites and that no
 // two entries of one scope claim the same key.
 
+import { isWebBuild } from '@shared/lib/buildTarget'
+
 export type ShortcutScope =
   /** Always active (navigation, command palette, help). */
   | 'global'
@@ -73,6 +75,8 @@ export interface ShortcutDef {
   /** Whether a component registers a handler for it. `false` reserves the key
    *  and hides the entry from the help modal and tooltips. */
   wired: boolean
+  /** 远程 web 版改用的键位。浏览器先拦 ⌘W / ⌘T / ⌘N，网页收不到，只能换键。 */
+  web?: { readonly spec: string; readonly display: string }
 }
 
 /** Catalog row whose `labelKey` follows from its id. */
@@ -117,6 +121,7 @@ const CATALOG = [
     id: 'composeNew',
     spec: 'cmd+n',
     display: '⌘N',
+    web: { spec: 'alt+n', display: '⌥N' },
     scope: 'global',
     labelKey: 'shortcutHelp.binding.composeNew',
     wired: true
@@ -150,6 +155,7 @@ const CATALOG = [
     id: 'tabNew',
     spec: 'cmd+t',
     display: '⌘T',
+    web: { spec: 'alt+t', display: '⌥T' },
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabNew',
     wired: true
@@ -161,6 +167,7 @@ const CATALOG = [
     id: 'tabClose',
     spec: 'cmd+w',
     display: '⌘W',
+    web: { spec: 'alt+w', display: '⌥W' },
     scope: 'global',
     labelKey: 'shortcutHelp.binding.tabClose',
     wired: true
@@ -283,6 +290,8 @@ const CATALOG = [
     id: 'translate',
     spec: 'alt+t',
     display: '⌥T',
+    // web 版 ⌥T 让给新标签。
+    web: { spec: 'alt+shift+t', display: '⇧⌥T' },
     scope: 'inbox',
     labelKey: 'shortcutHelp.binding.translate',
     wired: true
@@ -775,7 +784,15 @@ const CATALOG = [
   binding({ id: 'notificationsUp', scope: 'notifications', spec: 'up', display: '↑', wired: true })
 ] as const satisfies ReadonlyArray<ShortcutDef>
 
-export const SHORTCUTS: ReadonlyArray<ShortcutDef> = CATALOG
+/** 某个构建实际生效的键位表：web 版有 `web` 的条目换成它。 */
+export function shortcutsFor(web: boolean): ReadonlyArray<ShortcutDef> {
+  if (!web) return CATALOG
+  return CATALOG.map((def: ShortcutDef) =>
+    def.web ? { ...def, spec: def.web.spec, display: def.web.display } : def
+  )
+}
+
+export const SHORTCUTS: ReadonlyArray<ShortcutDef> = shortcutsFor(isWebBuild())
 
 /** Every id in the catalog, so a typo in `useKeymapShortcut('…')` fails typecheck. */
 export type ShortcutId = (typeof CATALOG)[number]['id']

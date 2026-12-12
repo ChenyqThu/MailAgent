@@ -33,7 +33,7 @@ describe('useNavDomainLabel', () => {
   test('无名字回落 AI Chat（i18n nav.domain.chats）', async () => {
     await i18n.changeLanguage('zh-CN')
     const { result } = renderHook(() => useNavDomainLabel('chats'))
-    expect(result.current).toBe('AI Chat')
+    expect(result.current).toBe('AI 对话')
   })
 
   test('有名字显示名字', async () => {
@@ -47,7 +47,7 @@ describe('useNavDomainLabel', () => {
     await i18n.changeLanguage('zh-CN')
     primeAssistantIdentity({ name: '   ', avatar: null })
     const { result } = renderHook(() => useNavDomainLabel('chats'))
-    expect(result.current).toBe('AI Chat')
+    expect(result.current).toBe('AI 对话')
   })
 
   test('非 assistantIdentity 形态的域不受影响（如 today 走普通 i18nKey）', async () => {

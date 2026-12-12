@@ -42,6 +42,7 @@ export function SearchRecentOpens({
 }: SearchRecentOpensProps): React.ReactElement {
   const { t } = useTranslation()
   const headClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-[0.08em]')
+  const kindClass = useCjkMonoSwap('font-mono text-meta', 'text-meta')
   const { closed, open, shortcutReopensFirst } = recents
 
   const section = (
@@ -76,7 +77,7 @@ export function SearchRecentOpens({
                     className="shrink-0 font-mono text-micro leading-none text-ink-fg-2"
                   />
                 )}
-                <span className="shrink-0 font-mono text-meta text-ink-fg-3">
+                <span className={cn('shrink-0 text-ink-fg-3', kindClass)}>
                   {t(KIND_META_KEY[entry.kind])}
                 </span>
               </button>

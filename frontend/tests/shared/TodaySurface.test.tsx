@@ -420,7 +420,7 @@ describe('信号菜单', () => {
     await renderSurface()
     await waitFor(() => expect(main().getByText('供应商比价')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^忽略\s*D$/ })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
   }
   async function openReasonForm(): Promise<HTMLTextAreaElement> {
     fireEvent.click(screen.getByRole('menuitem', { name: '忽略并写原因…' }))
@@ -433,7 +433,7 @@ describe('信号菜单', () => {
     ['忽略', 'dismissed']
   ])('「%s」点一下就生效，不再确认', async (name, action) => {
     await openSignalMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}\\s*[EZD]?$`) }))
+    fireEvent.click(screen.getByRole('menuitem', { name }))
     expect(attentionMutate).toHaveBeenCalledTimes(1)
     expect(attentionMutate).toHaveBeenCalledWith({ matterId: 'm-abc', signalId: 11, action })
     expect(screen.queryByLabelText('忽略理由（可选）')).toBeNull()
@@ -483,7 +483,7 @@ describe('信号菜单', () => {
     const box = await openReasonForm()
     fireEvent.change(box, { target: { value: '先草稿' } })
     back(box)
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^忽略\s*D$/ })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '忽略' })).toBeTruthy())
     expect((await openReasonForm()).value).toBe('')
     expect(attentionMutate).not.toHaveBeenCalled()
   })

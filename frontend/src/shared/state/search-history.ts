@@ -113,13 +113,44 @@ export const useSearchHistory = create<SearchHistoryStore>((set, get) => ({
     set({ history: next })
   },
   removeHistory(query) {
-    const next = get().history.filter((h) => h !== query)
+    const prev = get().history
+    const index = prev.indexOf(query)
+    if (index < 0) return
+    const next = prev.filter((h) => h !== query)
     writeHistory(next)
     set({ history: next })
+    offerUndo({
+      title: i18next.t('palette.history.removed', { query }),
+      undo: () => {
+        const current = get().history
+        if (current.includes(query)) return
+        const restored = [...current.slice(0, index), query, ...current.slice(index)].slice(
+          0,
+          HISTORY_LIMIT
+        )
+        writeHistory(restored)
+        set({ history: restored })
+      }
+    })
   },
   clearHistory() {
+    const prev = get().history
+    if (prev.length === 0) return
     writeHistory([])
     set({ history: [] })
+    offerUndo({
+      title: i18next.t('palette.history.cleared', { n: prev.length }),
+      undo: () => {
+        // 撤销窗口里又搜过的更新，排在前面。
+        const current = get().history
+        const restored = [...current, ...prev.filter((h) => !current.includes(h))].slice(
+          0,
+          HISTORY_LIMIT
+        )
+        writeHistory(restored)
+        set({ history: restored })
+      }
+    })
   },
   addSaved(name, query) {
     const q = query.trim()

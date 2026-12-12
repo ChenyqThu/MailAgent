@@ -419,6 +419,33 @@ describe('TabStrip — 键盘、中键和右键菜单', () => {
     fireEvent.keyDown(tabs[2], { key: 'F10', shiftKey: true })
     expect(screen.getByRole('menuitem', { name: /^关闭标签/ })).not.toBeNull()
   })
+
+  test('Shift+← / → 把焦点所在的标签左右挪一格，焦点跟着它；到头不动', () => {
+    const tabs = openThree()
+    tabInto(tabs[2])
+    fireEvent.keyDown(tabs[2], { key: 'ArrowRight', shiftKey: true })
+    expect(ids()).toEqual(['email:1', 'email:3', 'email:2'])
+    expect((document.activeElement as HTMLElement).dataset.stripKey).toBe('email:2')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight', shiftKey: true })
+    expect(ids()).toEqual(['email:1', 'email:3', 'email:2'])
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft', shiftKey: true })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft', shiftKey: true })
+    expect(ids()).toEqual(['email:2', 'email:1', 'email:3'])
+    expect((document.activeElement as HTMLElement).dataset.stripKey).toBe('email:2')
+    // 挪位置不切换标签。
+    expect(useTabWorkspace.getState().active).toBe('email:2')
+  })
+
+  test('右键菜单里也能左移、右移；到头的那一项不可用', () => {
+    const tabs = openThree()
+    fireEvent.contextMenu(tabs[1])
+    const left = screen.getByRole('menuitem', { name: /^向左移/ })
+    expect(left.hasAttribute('disabled') || left.getAttribute('aria-disabled') === 'true').toBe(
+      true
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: /^向右移/ }))
+    expect(ids()).toEqual(['email:2', 'email:1', 'email:3'])
+  })
 })
 
 // setup.ts 全局强制 reduce（组件测试断言最终 DOM）—— 本组测的就是动画中间态，

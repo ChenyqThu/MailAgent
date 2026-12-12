@@ -681,7 +681,7 @@
     "loading": "加载中…"
   },
   "llm": {
-    "title": "LLM 看板",
+    "title": "AI 用量",
     "subtitle": "统一监控 AI 网关实时用量、提示词缓存命中率、探测诊断与邮件 AI 流水线状态。",
     "emailPipelineTitle": "邮件 AI 预处理流水线",
     "emailPipelineSubtitle": "后台自动分类、抽取与摘要任务的成功率、延迟与按模型分布。",

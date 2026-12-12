@@ -32,7 +32,10 @@ describe('EmailToolbar — compose split button', () => {
     const onOpenCompose = vi.fn()
     render(<EmailToolbar onOpenCompose={onOpenCompose} />)
     fireEvent.click(screen.getByRole('button', { name: '选择回复方式' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /回复全部.*⇧R/ }))
+    // 键位不进读屏名称，由 aria-keyshortcuts 表达。
+    const replyAll = screen.getByRole('menuitem', { name: '回复全部' })
+    expect(replyAll.getAttribute('aria-keyshortcuts')).toBe('Shift+R')
+    fireEvent.click(replyAll)
     expect(onOpenCompose).toHaveBeenCalledWith('reply-all')
 
     fireEvent.click(screen.getByRole('button', { name: '选择回复方式' }))

@@ -7,17 +7,23 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
   SCOPE_ORDER,
   SHORTCUTS,
   getShortcutById,
   groupByScope,
+  shortcutsFor,
   type ShortcutScope
 } from '../../src/shared/keymap'
 import i18n from '../../src/shared/i18n'
-import { formatShortcut, shortcutDisplay, shortcutHint } from '../../src/shared/lib/formatShortcut'
+import {
+  ariaKeyShortcuts,
+  formatShortcut,
+  shortcutDisplay,
+  shortcutHint
+} from '../../src/shared/lib/formatShortcut'
 
 describe('SHORTCUTS catalog', () => {
   test('every binding has a unique id', () => {
@@ -89,6 +95,83 @@ describe('key conflicts', () => {
       (def) => def.scope !== 'global' && combos(def.spec).some((combo) => global.has(combo))
     ).map((def) => def.id)
     expect(shadowing).toEqual([])
+  })
+
+  test('对话窗浮在邮件列表上：对话里的组合键不和收件箱的重叠', () => {
+    for (const defs of [SHORTCUTS, shortcutsFor(true)]) {
+      const chord = (combo: string): boolean => /(^|\+)(cmd|alt)(\+|$)/.test(combo)
+      const inbox = new Set(
+        defs.filter((d) => d.scope === 'inbox').flatMap((d) => combos(d.spec).filter(chord))
+      )
+      expect(
+        defs
+          .filter((d) => d.scope === 'chat' && combos(d.spec).some((c) => inbox.has(c)))
+          .map((d) => d.id)
+      ).toEqual([])
+    }
+  })
+})
+
+describe('ariaKeyShortcuts', () => {
+  test('显示文字换成 ARIA 的键名；连按两键和范围不写', () => {
+    expect(ariaKeyShortcuts('⌘⌫')).toBe('Meta+Backspace')
+    expect(ariaKeyShortcuts('⇧⌥T')).toBe('Shift+Alt+T')
+    expect(ariaKeyShortcuts('Ctrl+Shift+W')).toBe('Control+Shift+W')
+    expect(ariaKeyShortcuts('⇧←')).toBe('Shift+ArrowLeft')
+    expect(ariaKeyShortcuts('Esc')).toBe('Escape')
+    expect(ariaKeyShortcuts('⌘↩')).toBe('Meta+Enter')
+    expect(ariaKeyShortcuts('G I')).toBeUndefined()
+    expect(ariaKeyShortcuts('⌘1–9')).toBeUndefined()
+  })
+})
+
+describe('远程 web 版', () => {
+  // 浏览器先拦 ⌘W / ⌘T / ⌘N（关网页、开浏览器的新标签和新窗口），网页收不到。
+  const web = shortcutsFor(true)
+  const pick = (id: string) => web.find((def) => def.id === id)
+
+  test('新标签、关闭标签、写邮件换成浏览器不占用的 ⌥T / ⌥W / ⌥N', () => {
+    expect([pick('tabNew'), pick('tabClose'), pick('composeNew')].map((d) => d?.display)).toEqual([
+      '⌥T',
+      '⌥W',
+      '⌥N'
+    ])
+    expect(pick('tabNew')?.spec).toBe('alt+t')
+    expect(web.some((def) => /^cmd\+[wtn]$/.test(def.spec))).toBe(false)
+    // 桌面端不变。
+    expect(getShortcutById('tabClose')?.display).toBe('⌘W')
+  })
+
+  test('web 构建里的提示和帮助面板读到的就是换过的键', async () => {
+    vi.stubEnv('VITE_BUILD_TARGET', 'web')
+    vi.resetModules()
+    try {
+      const fmt = await import('../../src/shared/lib/formatShortcut')
+      const keymap = await import('../../src/shared/keymap')
+      expect(fmt.shortcutHint('关闭标签', 'tabClose')).toBe('关闭标签 · ⌥W')
+      expect(keymap.getShortcutById('composeNew')?.spec).toBe('alt+n')
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+
+  test('换键之后同样没有冲突，页面键不遮全局键', () => {
+    const byScope = new Map<string, Map<string, string>>()
+    for (const def of web) {
+      const owner = byScope.get(def.scope) ?? new Map<string, string>()
+      byScope.set(def.scope, owner)
+      for (const combo of combos(def.spec)) {
+        expect(owner.get(combo), `${def.scope}: ${def.id} 与它抢 ${combo}`).toBeUndefined()
+        owner.set(combo, def.id)
+      }
+    }
+    const global = new Set(web.filter((d) => d.scope === 'global').flatMap((d) => combos(d.spec)))
+    expect(
+      web
+        .filter((d) => d.scope !== 'global' && combos(d.spec).some((c) => global.has(c)))
+        .map((d) => d.id)
+    ).toEqual([])
   })
 })
 

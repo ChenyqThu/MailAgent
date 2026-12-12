@@ -153,6 +153,25 @@ const cases: Case[] = [
     ]
   },
   {
+    rule: 'no-cjk-dynamic-t-in-mono-size',
+    tester: jsxTester,
+    valid: [
+      { code: 'const x = <span className={cls}>{t(`shortcutHelp.scope.${s}`)}</span>' },
+      { code: 'const x = <span className="text-aux">{t(`shortcutHelp.scope.${s}`)}</span>' },
+      { code: "const x = <span className=\"text-micro\">{t('notifications.kicker')}</span>" }
+    ],
+    invalid: [
+      {
+        code: 'const x = <h3 className="text-micro font-mono">{t(`shortcutHelp.scope.${s}`)}</h3>',
+        errors: [{ messageId: 'cjkDynamic' }]
+      },
+      {
+        code: "const x = <span className=\"text-meta\">{a ? t('notifications.kicker') : t('x.y')}</span>",
+        errors: [{ messageId: 'cjkDynamic' }]
+      }
+    ]
+  },
+  {
     rule: 'no-prefers-color-scheme',
     tester: baseTester,
     valid: [

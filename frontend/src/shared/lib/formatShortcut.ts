@@ -44,3 +44,48 @@ export function shortcutHint(label: string, id: ShortcutId): string {
   const display = shortcutDisplay(id)
   return display === undefined ? label : `${label} · ${display}`
 }
+
+const ARIA_MODIFIERS: Readonly<Record<string, string>> = {
+  '⌘': 'Meta',
+  '⌃': 'Control',
+  '⌥': 'Alt',
+  '⇧': 'Shift',
+  Ctrl: 'Control',
+  Alt: 'Alt',
+  Shift: 'Shift'
+}
+
+const MODIFIER_PREFIX = /^(?:[⌘⌃⌥⇧]|(?:Ctrl|Alt|Shift)\+)/
+
+const ARIA_KEYS: Readonly<Record<string, string>> = {
+  '↩': 'Enter',
+  Enter: 'Enter',
+  '⌫': 'Backspace',
+  Backspace: 'Backspace',
+  '⇥': 'Tab',
+  Tab: 'Tab',
+  Esc: 'Escape',
+  '←': 'ArrowLeft',
+  '→': 'ArrowRight',
+  '↑': 'ArrowUp',
+  '↓': 'ArrowDown'
+}
+
+/**
+ * 显示文字（`shortcutDisplay` / `formatShortcut` 的结果）换成 `aria-keyshortcuts` 的写法，
+ * 例如「⌘⌫」→「Meta+Backspace」。键位文字本身对读屏隐藏，由这个属性告诉读屏有快捷键。
+ * 连按两键（G I）、二选一（J / ↓）、范围（⌘1-9）没有对应写法，返回 undefined。
+ */
+export function ariaKeyShortcuts(display: string): string | undefined {
+  if (/[\s/]|.-./.test(display)) return undefined
+  const modifiers: string[] = []
+  let rest = display
+  let m: RegExpExecArray | null
+  while ((m = MODIFIER_PREFIX.exec(rest)) !== null) {
+    modifiers.push(ARIA_MODIFIERS[m[0].replace('+', '')])
+    rest = rest.slice(m[0].length)
+  }
+  const key =
+    ARIA_KEYS[rest] ?? (rest.length === 1 || /^F\d{1,2}$/.test(rest) ? rest.toUpperCase() : null)
+  return key === null ? undefined : [...modifiers, key].join('+')
+}

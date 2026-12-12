@@ -59,9 +59,11 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useMattersEnabled: () => false
 }))
+const contactsMock = vi.hoisted(() => ({ enabled: false, list: vi.fn() }))
 vi.mock('@shared/components/contacts/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useContactsEnabled: () => ({ enabled: false })
+  useContactsEnabled: () => ({ enabled: contactsMock.enabled }),
+  useContactsApi: () => ({ list: contactsMock.list })
 }))
 
 import i18n from '@shared/i18n'
@@ -111,6 +113,8 @@ beforeEach(() => {
   for (const k of Object.keys(memoryStore)) delete memoryStore[k]
   mockSearch.mockReset().mockResolvedValue(SAMPLE_RESULT)
   mockNavigate.mockReset()
+  contactsMock.enabled = false
+  contactsMock.list.mockReset()
   _resetSearchTabForTest()
   useSearchHistory.setState({ history: [], saved: [] })
   useTabWorkspace.setState({
@@ -137,13 +141,47 @@ describe('SearchTabPage — 空态', () => {
     expect(
       screen.getByPlaceholderText('输入关键词，或用 from: has: mailbox: 精确检索')
     ).toBeTruthy()
-    expect(screen.getByText('from:david')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'from:' })).toBeTruthy()
     expect(screen.getByText('has:attachment')).toBeTruthy()
     expect(screen.getByText('✦ AI 深度搜索')).toBeTruthy()
     // 最近打开：email:7 在，搜索标签自身不在
     expect(screen.getByText('最近打开')).toBeTruthy()
     expect(screen.getByText('周报确认')).toBeTruthy()
     expect(screen.queryAllByText('新标签页')).toHaveLength(0)
+  })
+
+  test('发件人示例：用最常往来的联系人；取不到时只插入「from:」，光标停在冒号后', async () => {
+    renderPage()
+    const input = screen.getByPlaceholderText(
+      '输入关键词，或用 from: has: mailbox: 精确检索'
+    ) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'budget' } })
+    fireEvent.click(screen.getByRole('button', { name: 'from:' }))
+    await waitFor(() => expect(input.value).toBe('budget from:'))
+    await waitFor(() => expect(input.selectionStart).toBe('budget from:'.length))
+    expect(document.activeElement).toBe(input)
+    cleanup()
+
+    contactsMock.enabled = true
+    contactsMock.list.mockResolvedValue({
+      items: [
+        { id: 1, is_self: true, hidden_at: null, primary_email: 'me@example.com' },
+        { id: 2, is_self: false, hidden_at: null, primary_email: 'wang@example.com' }
+      ],
+      total: 2
+    })
+    _resetSearchTabForTest()
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'from:wang@example.com' }))
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByPlaceholderText(
+            '输入关键词，或用 from: has: mailbox: 精确检索'
+          ) as HTMLInputElement
+        ).value
+      ).toBe('from:wang@example.com')
+    )
   })
 
   test('点「最近打开」= 激活那个对象标签（搜索标签保留）', () => {

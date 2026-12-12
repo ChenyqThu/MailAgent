@@ -44,27 +44,45 @@ import { useHasFolderDraft } from '../settings/parts/folderDraft'
 /** 底部沉的两个域（方案 B 板：运维 + 设置贴底）。 */
 const BOTTOM_DOMAINS: readonly NavDomain[] = ['ops', 'settings']
 
-/** 格角标：主角标计数 >0 → 数字（或 dot 形状）；否则次级点 >0 → dot；都没有 → 无。 */
+/** 角标的意思，接在格名后面给读屏和悬停提示（角标本身对读屏隐藏）。 */
+const BADGE_NOTE_KEY: Record<NavBadgeKind, string> = {
+  inboxUnread: 'nav.badge.inboxUnread',
+  matterAttention: 'nav.badge.matterAttention',
+  agentUnread: 'nav.badge.agentUnread',
+  matterRunning: 'nav.badge.matterRunning',
+  groupUnread: 'nav.badge.groupUnread'
+}
+
+/** 格角标：主角标计数 >0 → 数字（或 dot 形状）；否则次级点 >0 → dot；都没有 → 无。
+ *  同时给出角标的说明文字。 */
 function railBadge(
   entry: NavEntry,
-  badgeValue: Record<NavBadgeKind, number>
-): React.ReactElement | null {
+  badgeValue: Record<NavBadgeKind, number>,
+  t: (key: string, vars?: Record<string, unknown>) => string
+): { node: React.ReactElement; note: string } | null {
   const primary = entry.badge
   if (primary?.rail === true) {
     const value = badgeValue[primary.kind]
     if (value > 0) {
+      const note = t(BADGE_NOTE_KEY[primary.kind], { count: value })
       if (primary.shape === 'dot') {
-        return <span className="railbadge" data-shape="dot" aria-hidden="true" />
+        return { node: <span className="railbadge" data-shape="dot" aria-hidden="true" />, note }
       }
-      return (
-        <span className="railbadge" aria-hidden="true">
-          {value > 99 ? '99+' : value}
-        </span>
-      )
+      return {
+        node: (
+          <span className="railbadge" aria-hidden="true">
+            {value > 99 ? '99+' : value}
+          </span>
+        ),
+        note
+      }
     }
   }
   if (entry.dot !== undefined && badgeValue[entry.dot.kind] > 0) {
-    return <span className="railbadge" data-shape="dot" aria-hidden="true" />
+    return {
+      node: <span className="railbadge" data-shape="dot" aria-hidden="true" />,
+      note: t(BADGE_NOTE_KEY[entry.dot.kind], { count: badgeValue[entry.dot.kind] })
+    }
   }
   return null
 }
@@ -82,7 +100,7 @@ function RailCell({
   entry: NavEntry
   selected: boolean
   badge: React.ReactElement | null
-  /** 圆点代表的事，接在名称后面（悬停提示和读屏）。 */
+  /** 角标代表的事，接在名称后面（悬停提示和读屏）。 */
   note?: string
   onClick(): void
   onHover?: () => void
@@ -222,29 +240,35 @@ export function IconRail({
   const pageCells = top.filter((e) => !NAV_OBJECT_DOMAINS.includes(e.domain))
   const bottom = cells.filter((e) => BOTTOM_DOMAINS.includes(e.domain))
 
-  const renderCell = (entry: NavEntry): React.ReactElement => (
-    <RailCell
-      key={entry.id}
-      entry={entry}
-      selected={entry.domain === activeDomain}
-      badge={
-        entry.domain === 'settings' && (hasFolderDraft || restartCount > 0) ? (
-          <span className="railbadge" data-shape="dot" aria-hidden="true" />
-        ) : (
-          railBadge(entry, badgeValue)
-        )
-      }
-      note={
-        entry.domain === 'settings' && restartCount > 0
-          ? t('settings.restart.collapsed', { count: restartCount })
-          : undefined
-      }
-      onClick={() => onCellClick(entry)}
-      onHover={entry.preloadOnHover === true ? () => onCellHover(entry) : undefined}
-      onEnter={() => onCellEnter(entry)}
-      onLeave={() => onCellLeave(entry)}
-    />
-  )
+  const renderCell = (entry: NavEntry): React.ReactElement => {
+    const settingsDot = entry.domain === 'settings' && (hasFolderDraft || restartCount > 0)
+    const badge = settingsDot ? null : railBadge(entry, badgeValue, t)
+    return (
+      <RailCell
+        key={entry.id}
+        entry={entry}
+        selected={entry.domain === activeDomain}
+        badge={
+          settingsDot ? (
+            <span className="railbadge" data-shape="dot" aria-hidden="true" />
+          ) : (
+            (badge?.node ?? null)
+          )
+        }
+        note={
+          entry.domain === 'settings' && restartCount > 0
+            ? t('settings.restart.collapsed', { count: restartCount })
+            : settingsDot
+              ? t('settings.unsavedBar.dot')
+              : badge?.note
+        }
+        onClick={() => onCellClick(entry)}
+        onHover={entry.preloadOnHover === true ? () => onCellHover(entry) : undefined}
+        onEnter={() => onCellEnter(entry)}
+        onLeave={() => onCellLeave(entry)}
+      />
+    )
+  }
 
   return (
     <div className="nav-rail" data-nav-rail>

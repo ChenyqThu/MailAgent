@@ -75,6 +75,14 @@ function rows(): HTMLElement[] {
 }
 
 describe('Popmenu — 根面板', () => {
+  test('键位不进读屏名称，改用 aria-keyshortcuts 表达', () => {
+    renderMenu()
+    const unread = screen.getByRole('menuitemcheckbox', { name: /Unread/ })
+    expect(unread.getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+O')
+    expect(screen.queryByRole('menuitemcheckbox', { name: /⇧⌘O/ })).toBeNull()
+    expect(unread.querySelector('kbd')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
   test('open=false 时不渲染任何菜单', () => {
     render(<Popmenu open={false} onClose={() => {}} items={items()} ariaLabel="Filter mail" />)
     expect(screen.queryByRole('menu')).toBeNull()

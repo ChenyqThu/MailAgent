@@ -28,7 +28,7 @@ import {
 
 import type { NotificationCategory, NotificationItem } from '@shared/api/types/notifications'
 import { cn } from '@shared/lib/cn'
-import { ageLabel } from '@shared/lib/ageLabel'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
@@ -66,11 +66,11 @@ import {
 import { NotificationListSkeleton } from './NotificationSkeleton'
 import {
   NOTIFICATION_TAB_IDS,
-  RELATIVE_WINDOW_MS,
   SNOOZE_PRESETS,
   filterByTab,
   groupByDay,
   historyTimeOf,
+  notificationTimeLabel,
   snoozeUntilMs,
   sortByHistoryTime,
   tabCategory,
@@ -158,7 +158,8 @@ function NotificationRow({
   onSnooze(item: NotificationItem, preset: SnoozePreset): void
   onResolve(item: NotificationItem): void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const timeClass = useCjkMonoSwap('text-micro font-mono', 'text-meta')
   const moreRef = useRef<HTMLButtonElement>(null)
   const { Icon, tone } = metaOf(item)
   const actions = useMemo(() => parseNotificationActions(item.payload), [item.payload])
@@ -167,14 +168,7 @@ function NotificationRow({
   const unread = !history && item.readAt == null
   const toneClass = TONE_CLASS[tone]
   const timeMs = history ? historyTimeOf(item) : item.lastEventAt
-  const age = nowMs - timeMs
-  const time =
-    age < RELATIVE_WINDOW_MS
-      ? ageLabel(t, age)
-      : new Date(timeMs).toLocaleTimeString(undefined, {
-          hour: '2-digit',
-          minute: '2-digit'
-        })
+  const time = notificationTimeLabel(timeMs, nowMs, i18n.language, t)
 
   // 行菜单不带图标：ContactRow 的行菜单（本仓唯一同形先例）也是纯文字，Popmenu 的前置
   // 16px 槽留空即可（几何契约要求槽恒在，不要求填东西）。
@@ -256,7 +250,9 @@ function NotificationRow({
                     {t('notifications.recurrence', { count: item.recurrenceNo })}
                   </span>
                 )}
-                <span className="text-micro font-mono text-ink-fg-3">{time}</span>
+                <span className={cn('text-ink-fg-3', timeClass)} title={time.title}>
+                  {time.text}
+                </span>
               </span>
             </span>
             {item.body && (
@@ -352,6 +348,9 @@ function focusRow(row: HTMLElement | undefined): void {
 
 export function NotificationPanel({ onClose }: { onClose(): void }): React.ReactElement {
   const { t } = useTranslation()
+  const kickerClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
+  const chipClass = useCjkMonoSwap('text-micro font-mono', 'text-meta')
+  const groupHeadClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider', 'text-meta')
   const navigate = useNavigate()
   // `library` 型的落地借道 `router.history.push`（不是 `navigate({ to: '/library' })`）——
   // 该路由由另一批注册，注册前 `to` 字面量过不了 typecheck；history 是路由器的公开面，
@@ -510,7 +509,7 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
     <>
       <div className="px-4 pt-3 pb-2.5 border-b border-ink-border-soft flex items-start justify-between gap-2">
         <div className="flex flex-col gap-[3px]">
-          <div className="text-micro font-mono uppercase tracking-wider text-ink-fg-2">
+          <div className={cn(kickerClass, 'text-ink-fg-2')}>
             {t('notifications.kicker')}
           </div>
           <div className="flex items-center gap-2">
@@ -518,7 +517,12 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
               {history ? t('notifications.history.title') : t('notifications.title')}
             </span>
             {!history && unread > 0 && (
-              <span className="px-1.5 rounded border border-coral/40 bg-coral/15 text-micro font-mono text-coral tabular-nums">
+              <span
+                className={cn(
+                  'px-1.5 rounded border border-coral/40 bg-coral/15 text-coral tabular-nums',
+                  chipClass
+                )}
+              >
                 {t('notifications.unreadChip', { count: unread })}
               </span>
             )}
@@ -630,7 +634,8 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
               >
                 <div
                   className={cn(
-                    'px-4 pb-0.5 text-micro font-mono uppercase tracking-wider text-ink-fg-3',
+                    'px-4 pb-0.5 text-ink-fg-3',
+                    groupHeadClass,
                     i === 0 ? 'pt-2' : 'pt-1.5'
                   )}
                 >

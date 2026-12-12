@@ -22,7 +22,9 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronsLeft, ExternalLink, MessageSquarePlus } from 'lucide-react'
 
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { shortcutHint } from '@shared/lib/formatShortcut'
 import { AnimatedIconActiveProvider } from '@shared/components/icons'
 import {
   isNavEntryActive,
@@ -155,6 +157,7 @@ export function DomainPanel({
   innerWidth
 }: DomainPanelProps): React.ReactElement {
   const { t } = useTranslation()
+  const footerTextClass = useCjkMonoSwap('text-micro font-mono', 'text-meta')
   const domainLabel = useNavDomainLabel(domain)
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -234,7 +237,7 @@ export function DomainPanel({
               onClick={onCollapse}
               data-nav-panel-collapse
               className="shrink-0 p-1 rounded hover:bg-ink-3 active:bg-ink-4 text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast"
-              title={`${t('nav.collapse')} · [`}
+              title={shortcutHint(t('nav.collapse'), 'navToggle')}
               aria-label={t('nav.collapse')}
             >
               <ChevronsLeft size={13} strokeWidth={2} />
@@ -262,7 +265,12 @@ export function DomainPanel({
             就没了；这里是与 12 个 tab 无关的常驻位（task 08-27 P4a）。也不动导轨底部的
             同步状态点 —— 那是另一件事。 */}
         {domain === 'settings' && (
-          <div className="shrink-0 border-t border-ink-border-soft px-3 py-3 text-micro font-mono text-ink-fg-2">
+          <div
+            className={cn(
+              'shrink-0 border-t border-ink-border-soft px-3 py-3 text-ink-fg-2',
+              footerTextClass
+            )}
+          >
             {feedbackAvailable && (
               <div className="mb-2 space-y-px font-sans">
                 <NavRow
@@ -282,7 +290,7 @@ export function DomainPanel({
               </div>
             )}
             <div className="flex items-center justify-between">
-              <span>version</span>
+              <span>{t('nav.footer.version')}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -296,7 +304,7 @@ export function DomainPanel({
               </button>
             </div>
             <div className="flex items-center justify-between">
-              <span>repo</span>
+              <span>{t('nav.footer.repo')}</span>
               <a
                 href="https://github.com/chenyqthu/MailAgent"
                 target="_blank"

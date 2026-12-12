@@ -14,6 +14,7 @@ import {
   type NotificationListResult,
   type NotificationUnreadCount
 } from '@shared/api/types/notifications'
+import { ageLabel } from '@shared/lib/ageLabel'
 
 /** 相对时间与钟点的分界：更近的读「N 分钟/小时前」，更远的读 HH:MM —— 分日组头已经交代
  *  了日期，钟点不歧义。mockup 的五条时间戳（2 分钟前 / 18 分钟前 / 1 小时前 / 09:41 /
@@ -265,4 +266,29 @@ export function snoozeTimeLabel(untilMs: number, nowMs: number, locale: string):
     hour: '2-digit',
     minute: '2-digit'
   })
+}
+
+/** 通知行上的时间。6 小时内读「N 分钟前」；更远的按分日给钟点、「昨天 14:05」或
+ *  「12月8日 14:05」（跨年带年份）——「更早」组头不交代日期，只写钟点看不出是哪天。
+ *  title 是完整日期时间，给悬停看。 */
+export function notificationTimeLabel(
+  timeMs: number,
+  nowMs: number,
+  locale: string,
+  t: (key: string, vars?: Record<string, unknown>) => string
+): { text: string; title: string } {
+  const date = new Date(timeMs)
+  const title = date.toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' })
+  if (nowMs - timeMs < RELATIVE_WINDOW_MS) return { text: ageLabel(t, nowMs - timeMs), title }
+  const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  const bucket = dayBucketOf(timeMs, nowMs)
+  if (bucket === 'today') return { text: time, title }
+  if (bucket === 'yesterday') return { text: t('notifications.time.yesterday', { time }), title }
+  const sameYear = date.getFullYear() === new Date(nowMs).getFullYear()
+  const day = date.toLocaleDateString(locale, {
+    ...(sameYear ? {} : { year: 'numeric' }),
+    month: 'short',
+    day: 'numeric'
+  })
+  return { text: t('notifications.time.dated', { date: day, time }), title }
 }

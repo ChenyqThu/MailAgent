@@ -387,8 +387,8 @@ const ENTRIES = [
     id: 'llm',
     domain: 'ops',
     to: '/admin/llm',
-    // 专有名词，两个 locale 都是这一串 —— 不为它造 i18n 键。
-    label: { literal: 'LLM Dashboard' },
+    // 与页面标题、⌘K 共用一个键（「AI 用量」）。
+    label: { i18nKey: 'llm.title' },
     icon: () => createElement(ChartPieIcon),
     gate: 'always',
     match: { exact: ['/llm'], prefix: ['/admin/llm'] },
@@ -406,11 +406,7 @@ const ENTRIES = [
     match: { exact: ['/admin/kanban', '/admin'] },
     panel: { order: 1 },
     rail: { order: 10 },
-    palette: {
-      order: 20,
-      labelI18nKey: 'palette.jump.admin',
-      metaI18nKey: 'palette.jump.adminMeta'
-    },
+    palette: { order: 20, metaI18nKey: 'palette.jump.adminMeta' },
     notificationRoute: true,
     deeplinkKind: 'kanban'
   },

@@ -23,7 +23,7 @@ import { PersonHitRow } from './PersonHitRow'
 import { PaletteThinkingPhrases } from './PaletteThinkingPhrases'
 import { EmailSearchFailedTile, ProviderFailedRow } from './PaletteSearchFailed'
 import { lookupMattersForEmail, type PaletteScope } from './paletteMatters'
-import { type Group, IS_WEB, SEARCH_SYNTAX_HINTS } from './commandPaletteTypes'
+import { type Group, IS_WEB, SEARCH_SYNTAX_HINTS, enterHintKey } from './commandPaletteTypes'
 import type { UseCommandPaletteActionsResult } from './useCommandPaletteActions'
 import type { UseCommandPaletteSearchResult } from './useCommandPaletteSearch'
 
@@ -66,6 +66,10 @@ function GroupHeader({ title, countLabel, subtitle, aside }: GroupHeaderProps): 
 const KBD_CLASS =
   'text-micro font-mono px-1 py-px rounded bg-ink-fg/[0.06] border border-ink-border text-ink-fg-1 leading-none'
 
+/** 键位说明的字号：键帽恒为等宽，说明文字在中文界面换无衬线（D5）。 */
+const HINT_MONO_CLASS = 'text-micro font-mono'
+const HINT_CJK_CLASS = 'text-meta'
+
 function KbdHint({ keys, label }: { keys: string; label: string }): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
@@ -82,8 +86,9 @@ function TextGroupHeader({ title }: { title: string }): React.ReactElement {
 
 /** 行尾提示，只在高亮的行显示。 */
 function RowHint({ keys = '↩', label }: { keys?: string; label: string }): React.ReactElement {
+  const textClass = useCjkMonoSwap(HINT_MONO_CLASS, HINT_CJK_CLASS)
   return (
-    <span className="pal-hint items-center gap-1.5 text-micro font-mono text-ink-fg-2 shrink-0">
+    <span className={cn('pal-hint items-center gap-1.5 text-ink-fg-2 shrink-0', textClass)}>
       <Kbd keys={keys} className={KBD_CLASS} />
       <span>{label}</span>
     </span>
@@ -179,6 +184,7 @@ export function CommandPaletteList({
 }: CommandPaletteListProps): React.ReactElement {
   const { t } = useTranslation()
   const syntaxLabelCls = useCjkMonoSwap('text-micro uppercase tracking-wide', 'text-aux')
+  const footerTextCls = useCjkMonoSwap(HINT_MONO_CLASS, HINT_CJK_CLASS)
   const {
     hasQuery,
     scopeVisibility,
@@ -828,12 +834,17 @@ export function CommandPaletteList({
         )}
       </ul>
 
-      <footer className="px-3 h-8 border-t border-ink-border-soft flex items-center gap-3 text-micro font-mono text-ink-fg-2 shrink-0">
+      <footer
+        className={cn(
+          'px-3 h-8 border-t border-ink-border-soft flex items-center gap-3 text-ink-fg-2 shrink-0',
+          footerTextCls
+        )}
+      >
         <KbdHint keys="↑↓" label={t('palette.kbd.navigate')} />
         <FooterDot />
         <KbdHint keys="⇥" label={t('palette.kbd.selectGroup')} />
         <FooterDot />
-        <KbdHint keys="↩" label={t('palette.kbd.open')} />
+        <KbdHint keys="↩" label={t(enterHintKey(flat[highlight]))} />
         {!IS_WEB && (
           <>
             <FooterDot />
@@ -844,10 +855,15 @@ export function CommandPaletteList({
         <KbdHint keys="esc" label={t('palette.kbd.dismiss')} />
 
         <span className="ml-auto flex items-center gap-2">
-          {lastLatencyMs !== null && <span className="tabular-nums">{lastLatencyMs}ms</span>}
-          {lastLatencyMs !== null && totalIndexed !== null && <FooterDot />}
           {totalIndexed !== null && (
-            <span className="tabular-nums">
+            <span
+              className="tabular-nums"
+              title={
+                lastLatencyMs !== null
+                  ? t('palette.email.latencyTitle', { ms: lastLatencyMs })
+                  : undefined
+              }
+            >
               {t('palette.email.countLabel', { n: search.hits.length, total: totalIndexed })}
             </span>
           )}

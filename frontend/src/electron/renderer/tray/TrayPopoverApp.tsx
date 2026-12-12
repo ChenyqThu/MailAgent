@@ -29,8 +29,17 @@ import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
 import { parseNotificationActions } from '@shared/components/notifications/navigation'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { cn } from '@shared/lib/cn'
+import {
+  deferCommit,
+  flushDeferredCommits,
+  useDeferredHidden,
+  type DeferredCommitHandle
+} from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { bootAppearance } from '@shared/state/appearance'
+
+const TRAY_SNOOZE_HIDE_SCOPE = 'tray-notification'
+const SNOOZE_1H_MS = 3_600_000
 
 type TrayAction =
   | { kind: 'openMain' }
@@ -132,6 +141,10 @@ export default function TrayPopoverApp(): React.ReactElement {
   const [snoozeError, setSnoozeError] = React.useState<{ id: number; message: string } | null>(
     null
   )
+  // 还在撤销窗口里的那次「稍后提醒」；底部的撤销条跟着它。
+  const [pendingSnooze, setPendingSnooze] = React.useState<DeferredCommitHandle | null>(null)
+  const pendingSnoozeRef = React.useRef<DeferredCommitHandle | null>(null)
+  const snoozeHidden = useDeferredHidden(TRAY_SNOOZE_HIDE_SCOPE)
 
   const mailApi = React.useMemo(() => new ElectronApi(), [])
   const notificationsApi = React.useMemo(() => createNotificationsApi(resolveApiBaseUrl()), [])
@@ -198,6 +211,55 @@ export default function TrayPopoverApp(): React.ReactElement {
     }
   }, [fetchSnapshot, loadSnapshot])
 
+  // 托盘窗口一收起（失焦即隐藏）就把撤销窗口里的写入提交掉：窗口不在眼前，撤销条也看不到了。
+  React.useEffect((): (() => void) => {
+    const onHidden = (): void => {
+      if (document.visibilityState === 'hidden') flushDeferredCommits()
+    }
+    window.addEventListener('blur', flushDeferredCommits)
+    document.addEventListener('visibilitychange', onHidden)
+    window.addEventListener('pagehide', flushDeferredCommits)
+    return (): void => {
+      window.removeEventListener('blur', flushDeferredCommits)
+      document.removeEventListener('visibilitychange', onHidden)
+      window.removeEventListener('pagehide', flushDeferredCommits)
+    }
+  }, [])
+
+  const settlePendingSnooze = (handle: DeferredCommitHandle): void => {
+    if (pendingSnoozeRef.current !== handle) return
+    pendingSnoozeRef.current = null
+    setPendingSnooze(null)
+  }
+
+  // 与通知中心一致：先从列表里拿掉、给撤销，窗口结束才写入；失败时行放回原处并说明。
+  const snoozeUntil = (item: NotificationItem, until: number): void => {
+    setSnoozeError(null)
+    // 底部只有一条撤销条，上一次的先提交。
+    void pendingSnoozeRef.current?.commitNow()
+    const handle: DeferredCommitHandle = deferCommit({
+      title: t('tray.snoozedHour'),
+      hide: { scope: TRAY_SNOOZE_HIDE_SCOPE, ids: [item.id] },
+      commit: async () => {
+        settlePendingSnooze(handle)
+        await notificationsApi.snooze(item.id, until)
+        await fetchSnapshot()
+      },
+      undo: () => settlePendingSnooze(handle),
+      onError: (err) =>
+        setSnoozeError({
+          id: item.id,
+          message: t('tray.snoozeFailed', {
+            defaultValue: '稍后提醒没设上。{reason}',
+            reason: describeError(err, t).message
+          })
+        }),
+      undoneTitle: false
+    })
+    pendingSnoozeRef.current = handle
+    setPendingSnooze(handle)
+  }
+
   const healthLabel =
     snapshot.health == null
       ? snapshot.healthFailed
@@ -231,7 +293,7 @@ export default function TrayPopoverApp(): React.ReactElement {
     : null
 
   const replies = snapshot.today?.reply ?? []
-  const notifications = snapshot.notifications
+  const notifications = snapshot.notifications.filter((item) => !snoozeHidden.has(String(item.id)))
   const repliesFailed = snapshot.todayError != null && replies.length === 0
   const notificationsFailed = snapshot.notificationsError != null && notifications.length === 0
 
@@ -482,19 +544,7 @@ export default function TrayPopoverApp(): React.ReactElement {
                           type="button"
                           onClick={(): void => {
                             if (act.id === 'snooze_1h') {
-                              setSnoozeError(null)
-                              void notificationsApi
-                                .snooze(item.id, Date.now() + 3_600_000)
-                                .then(() => void loadSnapshot())
-                                .catch((err: unknown) =>
-                                  setSnoozeError({
-                                    id: item.id,
-                                    message: t('tray.snoozeFailed', {
-                                      defaultValue: '稍后提醒没设上。{reason}',
-                                      reason: describeError(err, t).message
-                                    })
-                                  })
-                                )
+                              snoozeUntil(item, Date.now() + SNOOZE_1H_MS)
                               return
                             }
                             sendTrayAction({
@@ -527,6 +577,22 @@ export default function TrayPopoverApp(): React.ReactElement {
           </div>
         )}
       </div>
+
+      {pendingSnooze && (
+        <div
+          role="status"
+          className="mx-3 mb-1.5 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux"
+        >
+          <span className="truncate text-ink-fg-1">{t('tray.snoozedHour')}</span>
+          <button
+            type="button"
+            onClick={(): void => pendingSnooze.undo()}
+            className="shrink-0 font-medium text-coral transition-colors hover:text-coral/80"
+          >
+            {t('common.undo')}
+          </button>
+        </div>
+      )}
 
       {/* 轻量化今日入口条 */}
       <div className="flex shrink-0 items-center justify-end px-3 pb-1.5">

@@ -184,3 +184,6 @@ module.exports = {
     }
   }
 }
+
+// 给 no-cjk-dynamic-t-in-mono-size 复用，不是规则配置的一部分。
+module.exports._internals = { CJK_RANGE, getZhLocaleMap, getClassNameValue, hasMonoSize }

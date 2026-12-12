@@ -681,7 +681,7 @@
     "loading": "Loading…"
   },
   "llm": {
-    "title": "LLM Dashboard",
+    "title": "AI Usage",
     "subtitle": "Unified AI gateway token spend, prompt cache hit rate, probe diagnostics, and email AI pipeline metrics.",
     "emailPipelineTitle": "Email AI Preprocessing Pipeline",
     "emailPipelineSubtitle": "Completion rates, latency, and per-model breakdown for background email classification.",
