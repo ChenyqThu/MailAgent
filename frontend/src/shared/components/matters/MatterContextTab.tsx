@@ -24,6 +24,7 @@ import { RecipientAvatar } from '@shared/components/email/compose/recipient-avat
 import { useContactsEnabled } from '@shared/components/contacts/hooks'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@shared/components/ui/tooltip'
@@ -36,7 +37,8 @@ import {
   RESOURCE_KIND_ICONS,
   isLibraryFileResource,
   groupMatterResources,
-  isMatterResourceAvailable
+  isMatterResourceAvailable,
+  matterResourceTitle
 } from './matterResource'
 import { useMattersApi } from './hooks'
 import { MatterLinkResourceModal } from './MatterLinkResourceModal'
@@ -62,11 +64,20 @@ const GROUP_TAB: Record<MatterResourceGroupKey, MatterLinkResourceTab> = {
   attachments: 'file'
 }
 
+/** 一份没读出来的列表：传了就显示失败和重试，不显示「还没有」。 */
+export interface MatterContextLoadFailure {
+  error: unknown
+  retrying: boolean
+  retry(): void
+}
+
 interface MatterContextTabProps {
   matter: Matter
   items: MatterItem[]
   resources: MatterResourceListItem[]
   stakeholders: MatterStakeholder[]
+  resourcesLoad?: MatterContextLoadFailure | null
+  stakeholdersLoad?: MatterContextLoadFailure | null
   onOpenResource(item: MatterResourceListItem): void
   /** 置顶/取消置顶。0812 起是**唯一**入口 —— 右侧上下文栏（原持有者）已移除。 */
   onTogglePin(item: MatterResourceListItem): void
@@ -78,6 +89,8 @@ export function MatterContextTab({
   items,
   resources,
   stakeholders,
+  resourcesLoad = null,
+  stakeholdersLoad = null,
   onOpenResource,
   onTogglePin,
   onChanged
@@ -139,7 +152,10 @@ export function MatterContextTab({
   return (
     <div className="space-y-6">
       <section>
-        <SectionHeader title={t('matters.context.stakeholders')} count={stakeholders.length}>
+        <SectionHeader
+          title={t('matters.context.stakeholders')}
+          count={stakeholdersLoad ? undefined : stakeholders.length}
+        >
           <button
             type="button"
             onClick={() => setEditor('new')}
@@ -152,48 +168,57 @@ export function MatterContextTab({
         {/* S2 —— 核心 / 其他两组 + 组内拖拽重排 + 换组按钮（见 MatterStakeholderSection
             的文件头：为什么从 grid 改单列、为什么换组不是跨组拖）。卡片内容仍由这里提供，
             那几个子组件（StakeholderIdentity / StakeholderLastContact）长在本文件。 */}
-        <MatterStakeholderSection
-          matter={matter}
-          stakeholders={stakeholders}
-          resources={resources}
-          onEdit={setEditor}
-          onRemove={remove.mutate}
-          onChanged={onChanged}
-          renderBody={(stakeholder, { actions }) => (
-            // 卡壳（边框 / 底色 / h-full flex-col）在 MatterStakeholderSection；这里只排内容。
-            // 🔴 等待态**不再**套一层 `bg-warn/[0.06]` 的内层盒 —— 它与卡片自己的 warn 边框
-            // 底色叠在一起是同一件事说两遍（另两遍是头像 ring 与「等待中」badge，都已删）。
-            <>
-              <StakeholderIdentity stakeholder={stakeholder} contactsEnabled={contactsEnabled} />
-              {/* 角色是**正文文字**不是药丸：药丸装不下「Controller 平台整体负责人」这种
-                  长角色，会撑成两行还把右边的「最近联系」挤没。2 行封顶。 */}
-              {stakeholder.role ? (
-                <p className="line-clamp-2 text-meta leading-[18px] text-ink-fg-2">
-                  {stakeholder.role}
-                </p>
-              ) : null}
-              {stakeholder.relationship ? (
-                <p className="line-clamp-2 text-meta leading-[18px] text-ink-fg-3">
-                  {stakeholder.relationship}
-                </p>
-              ) : null}
-              {/* 底栏：左「最近联系」，右 hover 出的操作组。`mt-auto` 把它顶到卡底 ⇒ 同行等高。 */}
-              <footer className="mt-auto flex h-6 items-center justify-between gap-2 border-t border-ink-border pt-2">
-                <span className="min-w-0 truncate">
-                  <StakeholderLastContact
-                    stakeholder={stakeholder}
-                    emailId={
-                      stakeholder.source_resource_id === null
-                        ? null
-                        : (emailByResourceId.get(stakeholder.source_resource_id) ?? null)
-                    }
-                  />
-                </span>
-                {actions}
-              </footer>
-            </>
-          )}
-        />
+        {stakeholdersLoad ? (
+          <QueryErrorState
+            title={t('matters.context.stakeholdersLoadFailed')}
+            error={stakeholdersLoad.error}
+            retrying={stakeholdersLoad.retrying}
+            onRetry={stakeholdersLoad.retry}
+          />
+        ) : (
+          <MatterStakeholderSection
+            matter={matter}
+            stakeholders={stakeholders}
+            resources={resources}
+            onEdit={setEditor}
+            onRemove={remove.mutate}
+            onChanged={onChanged}
+            renderBody={(stakeholder, { actions }) => (
+              // 卡壳（边框 / 底色 / h-full flex-col）在 MatterStakeholderSection；这里只排内容。
+              // 🔴 等待态**不再**套一层 `bg-warn/[0.06]` 的内层盒 —— 它与卡片自己的 warn 边框
+              // 底色叠在一起是同一件事说两遍（另两遍是头像 ring 与「等待中」badge，都已删）。
+              <>
+                <StakeholderIdentity stakeholder={stakeholder} contactsEnabled={contactsEnabled} />
+                {/* 角色是**正文文字**不是药丸：药丸装不下「Controller 平台整体负责人」这种
+                    长角色，会撑成两行还把右边的「最近联系」挤没。2 行封顶。 */}
+                {stakeholder.role ? (
+                  <p className="line-clamp-2 text-meta leading-[18px] text-ink-fg-2">
+                    {stakeholder.role}
+                  </p>
+                ) : null}
+                {stakeholder.relationship ? (
+                  <p className="line-clamp-2 text-meta leading-[18px] text-ink-fg-3">
+                    {stakeholder.relationship}
+                  </p>
+                ) : null}
+                {/* 底栏：左「最近联系」，右 hover 出的操作组。`mt-auto` 把它顶到卡底 ⇒ 同行等高。 */}
+                <footer className="mt-auto flex h-6 items-center justify-between gap-2 border-t border-ink-border pt-2">
+                  <span className="min-w-0 truncate">
+                    <StakeholderLastContact
+                      stakeholder={stakeholder}
+                      emailId={
+                        stakeholder.source_resource_id === null
+                          ? null
+                          : (emailByResourceId.get(stakeholder.source_resource_id) ?? null)
+                      }
+                    />
+                  </span>
+                  {actions}
+                </footer>
+              </>
+            )}
+          />
+        )}
       </section>
 
       {/* 「置顶资料」独立分区（原只存在于右侧上下文栏）。置顶决定 Agent 每轮带哪几份摘录，
@@ -217,7 +242,10 @@ export function MatterContextTab({
       ) : null}
 
       <section>
-        <SectionHeader title={t('matters.context.linkedResources')} count={resources.length}>
+        <SectionHeader
+          title={t('matters.context.linkedResources')}
+          count={resourcesLoad ? undefined : resources.length}
+        >
           <div className="flex items-center gap-2">
             {suggestedResources > 0 ? (
               <Pip tone="ai">
@@ -243,7 +271,14 @@ export function MatterContextTab({
           resources={resources}
           onChanged={onChanged}
         />
-        {resources.length > 0 ? (
+        {resourcesLoad ? (
+          <QueryErrorState
+            title={t('matters.context.resourcesLoadFailed')}
+            error={resourcesLoad.error}
+            retrying={resourcesLoad.retrying}
+            onRetry={resourcesLoad.retry}
+          />
+        ) : resources.length > 0 ? (
           <div className="overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-2">
             {groups.map((group) => {
               if (group.items.length === 0) return null
@@ -332,11 +367,15 @@ export function MatterContextTab({
             </Pip>
             <Pip>
               <Users size={11} />
-              {t('matters.context.injection.stakeholderCount', { count: stakeholders.length })}
+              {stakeholdersLoad
+                ? t('matters.chat.chips.stakeholdersUnknown')
+                : t('matters.context.injection.stakeholderCount', { count: stakeholders.length })}
             </Pip>
             <Pip>
               <Pin size={11} />
-              {t('matters.context.injection.pinnedCount', { count: pinnedResources })}
+              {resourcesLoad
+                ? t('matters.chat.chips.pinnedUnknown')
+                : t('matters.context.injection.pinnedCount', { count: pinnedResources })}
             </Pip>
             <Pip>
               <History size={11} />
@@ -572,8 +611,11 @@ function ResourceRow({
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-body text-ink-fg">
-                {item.resource.title || item.resource.external_key}
+              <span
+                title={item.resource.title ? undefined : item.resource.external_key}
+                className="min-w-0 flex-1 truncate text-body text-ink-fg"
+              >
+                {matterResourceTitle(item.resource, t)}
               </span>
               {suggested ? <Pip tone="ai">{t('matters.resource.suggested')}</Pip> : null}
             </span>

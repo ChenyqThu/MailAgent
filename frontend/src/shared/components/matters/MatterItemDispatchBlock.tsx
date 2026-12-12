@@ -14,6 +14,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -25,7 +26,9 @@ import type {
   MatterItemExecProfile
 } from '@shared/api/types/matter'
 import type { ReportAgentConfig } from '@shared/api/types'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@shared/components/ui/select'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
@@ -39,14 +42,26 @@ import {
   readMatterEditDraft,
   writeMatterEditDraft
 } from './detail/matterEditDrafts'
+import { focusWhenVisible } from './focusWhenVisible'
 import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
 import { MatterDispatchStateBadge } from './MatterDispatchStateBadge'
+import { isEscapeKey, isSubmitKey } from './matterKeys'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { DISPATCH_CANCEL_SCOPE, useCancelDispatch } from './useCancelDispatch'
 
 const BUILTIN_EXECUTOR = 'matter_followup'
 const DEFAULT_PROFILE: MatterItemExecProfile = 'propose_only'
+
+/** 执行器的显示名。执行器列表里已经没有的（停用或删掉的自定义 Agent）用通用说法，不露编号。 */
+function executorLabel(
+  id: string | null | undefined,
+  agents: readonly ReportAgentConfig[],
+  t: TFunction
+): string {
+  if (!id || id === BUILTIN_EXECUTOR) return t('matters.dispatch.builtinExecutor')
+  return agents.find((agent) => agent.id === id)?.title || t('matters.dispatch.customExecutor')
+}
 
 export function MatterItemDispatchBlock({
   matterId,
@@ -81,6 +96,7 @@ export function MatterItemDispatchBlock({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [answerOpen, setAnswerOpen] = useState(false)
   const [executorId, setExecutorId] = useState<string>(BUILTIN_EXECUTOR)
+  const answerButtonRef = useRef<HTMLButtonElement>(null)
 
   // 这条行动项名下的全部会话（`ai_chat_sessions.item_id` 反查，含 headless 执行 run）——
   // 用来给每一轮派发配一条能点进去的会话。
@@ -152,6 +168,7 @@ export function MatterItemDispatchBlock({
           <>
             {live.state === 'awaiting_input' && !answerOpen && (
               <button
+                ref={answerButtonRef}
                 type="button"
                 disabled={pending}
                 onClick={() => setAnswerOpen(true)}
@@ -219,6 +236,10 @@ export function MatterItemDispatchBlock({
             action.mutateAsync({ matterId, dispatchId: live.id, action: 'answer', text })
           }
           onClose={() => setAnswerOpen(false)}
+          onBack={() => {
+            setAnswerOpen(false)
+            focusWhenVisible(() => answerButtonRef.current)
+          }}
         />
       )}
 
@@ -245,7 +266,9 @@ export function MatterItemDispatchBlock({
                     <span className="text-micro text-ink-fg-3">
                       {formatMatterAgo(dispatch.dispatched_at, now, locale)}
                     </span>
-                    <span className="text-micro text-ink-fg-3">{dispatch.executor_id}</span>
+                    <span className="text-micro text-ink-fg-3">
+                      {executorLabel(dispatch.executor_id, agents, t)}
+                    </span>
                     {/* 失败原因原样写在行上 —— 「挂了但不说为什么」是这一批要修的东西。 */}
                     {typeof dispatch.error?.code === 'string' && (
                       <span title={String(dispatch.error.code)} className="text-micro text-fail">
@@ -294,11 +317,14 @@ export function MatterItemDispatchBlock({
 function DispatchAnswerForm({
   dispatch,
   onSubmit,
-  onClose
+  onClose,
+  onBack
 }: {
   dispatch: MatterItemDispatch
   onSubmit(text: string): Promise<unknown>
   onClose(): void
+  /** 「返回」和 Esc：收起回答框，草稿留着。 */
+  onBack(): void
 }): React.ReactElement {
   const { t } = useTranslation()
   const draftKey = `dispatch-answer:${dispatch.id}`
@@ -309,6 +335,8 @@ function DispatchAnswerForm({
     writeMatterEditDraft(draftKey, next)
   }
   const [submitting, setSubmitting] = useState(false)
+  useKeymapPresence(['mattersSubmit'])
+  const canSubmit = text.trim().length > 0 && !submitting
   const submit = async (): Promise<void> => {
     setSubmitting(true)
     try {
@@ -354,25 +382,36 @@ function DispatchAnswerForm({
         aria-label={t('matters.dispatch.answerLabel')}
         placeholder={t('matters.dispatch.answerPlaceholder')}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (isSubmitKey(event)) {
+            event.preventDefault()
+            if (canSubmit) void submit()
+          } else if (isEscapeKey(event) && !submitting) {
+            event.preventDefault()
+            onBack()
+          }
+        }}
         className="w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-ink-border focus:outline-none"
       />
       <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           disabled={submitting}
-          onClick={onClose}
+          onClick={onBack}
           className="mr-auto text-meta text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2 disabled:opacity-50"
         >
           {t('matters.dispatch.answerBack')}
         </button>
-        <button
-          type="button"
-          disabled={text.trim().length === 0 || submitting}
-          onClick={() => void submit()}
-          className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
-        >
-          {t('matters.dispatch.answerConfirm')}
-        </button>
+        <HoverTip text={t('matters.dispatch.answerConfirm')} shortcut="mattersSubmit">
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => void submit()}
+            className="inline-flex h-7 items-center justify-center rounded-md bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium leading-none text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-50"
+          >
+            {t('matters.dispatch.answerConfirm')}
+          </button>
+        </HoverTip>
       </div>
     </div>
   )
@@ -428,9 +467,7 @@ function DispatchLauncher({
           aria-label={t('matters.dispatch.executor')}
           className="h-7 w-auto min-w-[9rem] gap-1 text-micro"
         >
-          {executorId === BUILTIN_EXECUTOR
-            ? t('matters.dispatch.builtinExecutor')
-            : (agents.find((agent) => agent.id === executorId)?.title ?? executorId)}
+          {executorLabel(executorId, agents, t)}
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={BUILTIN_EXECUTOR}>{t('matters.dispatch.builtinExecutor')}</SelectItem>

@@ -20,6 +20,7 @@ import {
 } from '@shared/components/icons/apps/appLogos'
 import { RESOURCE_KEY_PREFIX } from '@shared/libraryConstants'
 import type {
+  MatterResource,
   MatterResourceKind,
   MatterResourceLinkHit,
   MatterResourceListItem,
@@ -206,6 +207,17 @@ export function deriveMatterLinkButtonState(count: number): 'unlinked' | 'single
 
 export function stripEmailSubjectPrefix(subject: string): string {
   return subject.replace(/^\s*\[[^\]]+\]\s*/, '').trim()
+}
+
+/** 资料的显示标题。没有标题时按类型说「邮件（无标题）」；external_key 这类内部值只放进悬停提示。 */
+export function matterResourceTitle(
+  resource: Pick<MatterResource, 'title' | 'kind'>,
+  t: TFunction
+): string {
+  return (
+    resource.title ||
+    t('matters.resource.untitledOfKind', { kind: t(`matters.context.kind.${resource.kind}`) })
+  )
 }
 
 /** 来源名。i18n 没收录的 provider 把首字母大写后直接显示。 */

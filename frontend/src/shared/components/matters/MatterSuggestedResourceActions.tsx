@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Check, CheckCheck, Loader2, Sparkles, X, XCircle } from 'lucide-react'
 
 import type { Matter, MatterResourceListItem } from '@shared/api/types/matter'
 import { toastSuccess } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
+import { matterResourceTitle } from './matterResource'
 import { useMatterMutation } from './matterMutation'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { useRejectSuggestions } from './suggestionReject'
@@ -25,7 +27,7 @@ export function MatterSuggestedResourceActions({
   const { t } = useTranslation()
   const api = useMattersApi()
   const suggested = item.link.confirmed_at === null
-  const reason = suggestionReason(item)
+  const reason = suggestionReason(item, t)
   const confidence = item.link.confidence
 
   const confirm = useMatterMutation({
@@ -193,9 +195,9 @@ export function MatterSuggestedResourceBulkActions({
   )
 }
 
-function suggestionReason(item: MatterResourceListItem): string {
+function suggestionReason(item: MatterResourceListItem, t: TFunction): string {
   const reason = item.link.provenance.reason
   return typeof reason === 'string' && reason.trim()
     ? reason
-    : item.resource.title || item.resource.external_key
+    : matterResourceTitle(item.resource, t)
 }

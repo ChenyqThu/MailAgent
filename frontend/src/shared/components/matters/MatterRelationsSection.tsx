@@ -210,7 +210,7 @@ export function MatterRelationsSection({
   )
 }
 
-function PickerLoading(): React.ReactElement {
+export function PickerLoading(): React.ReactElement {
   const { t } = useTranslation()
   return (
     <p className="flex items-center justify-center gap-2 px-3 py-6 text-meta text-ink-fg-3">

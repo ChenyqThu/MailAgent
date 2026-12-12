@@ -20,16 +20,18 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { toastSuccess, useToastStore } from '@shared/state/toast'
 
 import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './detail/matterEditDrafts'
-import { isDialogEscape } from './matterKeys'
+import { isDialogEscape, isSubmitKey } from './matterKeys'
 import { MatterGlobalAgentModal } from './MatterGlobalAgentModal'
 import { MatterModelFields } from './MatterModelFields'
 import {
@@ -202,6 +204,8 @@ export function MatterAgentConfigModal({
     ignoreOutsideTargets: true
   })
 
+  useKeymapPresence(['mattersSubmit'], !globalAgentOpen)
+
   // 「专属指令」是**追加**在全局任务契约之后的（Python `run_spec._task_contract()` 恒生效，
   // 事项级只是加一段【补充指引】），所以把当前生效的契约全文就地摆出来 —— 不写出来就只剩
   // 一句「留空使用默认」，用户看不到那个默认到底是什么（0812 dogfood owner 的正面诉求）。
@@ -343,6 +347,11 @@ export function MatterAgentConfigModal({
         if (isDialogEscape(event)) {
           event.stopPropagation()
           close()
+          return
+        }
+        if (isSubmitKey(event)) {
+          event.preventDefault()
+          save()
           return
         }
         handleTab(event)
@@ -662,16 +671,19 @@ export function MatterAgentConfigModal({
               onClick={close}
               className="rounded-[var(--r-ctl)] px-3 py-1.5 text-body text-ink-fg-1 hover:bg-ink-3"
             >
-              {t('common.cancel')}
+              {/* 关闭不丢改动（草稿留着、提示里能重新打开），所以不叫「取消」。 */}
+              {dirty ? t('matters.agentConfig.closeKeepDraft') : t('common.close')}
             </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-body font-medium text-accent-fg disabled:opacity-50"
-            >
-              {saving ? t('matters.agentConfig.saving') : t('matters.agentConfig.save')}
-            </button>
+            <HoverTip text={t('matters.agentConfig.save')} shortcut="mattersSubmit">
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving}
+                className="rounded-[var(--r-ctl)] bg-coral/100 px-3 py-1.5 text-body font-medium text-accent-fg disabled:opacity-50"
+              >
+                {saving ? t('matters.agentConfig.saving') : t('matters.agentConfig.save')}
+              </button>
+            </HoverTip>
           </div>
         </footer>
       </div>

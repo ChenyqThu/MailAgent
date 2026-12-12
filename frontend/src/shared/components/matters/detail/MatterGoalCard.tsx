@@ -29,14 +29,22 @@ import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from 
 export function GoalCard({
   matter,
   saving,
+  goalCheckAdding,
   onProseSave,
   onGoalChecksSave,
+  onGoalCheckToggle,
   onGoalCheckDelete
 }: {
   matter: Matter
+  /** 背景与目标正在保存。只锁这两段的编辑，不锁完成标志。 */
   saving: boolean
+  /** 新加的完成标志正在保存：锁新增输入框，勾选和删除也先等它存好。 */
+  goalCheckAdding: boolean
   onProseSave(prose: { background: string; goal: string }, onSaved: () => void): void
+  /** 新增一条完成标志，存好后才收起输入框（失败时写的字还在）。 */
   onGoalChecksSave(goalChecks: MatterGoalCheck[], onSaved?: () => void): void
+  /** 勾选或取消勾选：界面先变，失败回滚。 */
+  onGoalCheckToggle(goalChecks: MatterGoalCheck[]): void
   /** 入参是删掉之后剩下的完成标志。 */
   onGoalCheckDelete(remaining: MatterGoalCheck[]): void
 }): React.ReactElement {
@@ -119,7 +127,7 @@ export function GoalCard({
   }
 
   const setGoalCheckDone = (index: number, done: boolean): void => {
-    onGoalChecksSave(
+    onGoalCheckToggle(
       goalChecks.map((check, candidateIndex) =>
         candidateIndex === index ? { ...check, done } : check
       )
@@ -275,12 +283,13 @@ export function GoalCard({
                   key={`${index}-${check.t}`}
                   done={check.done}
                   text={check.t}
-                  disabled={saving}
+                  // 新加的那条还没存好时，勾选和删除带的整份清单里没有它，会把它覆盖掉。
+                  disabled={goalCheckAdding}
                   onToggle={() => setGoalCheckDone(index, !check.done)}
                   action={
                     <button
                       type="button"
-                      disabled={saving}
+                      disabled={goalCheckAdding}
                       onClick={() => removeGoalCheck(index)}
                       aria-label={t('matters.state.goalCheckRemove')}
                       className="shrink-0 rounded-[var(--r-ctl)] p-1.5 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
@@ -297,7 +306,7 @@ export function GoalCard({
               <Input
                 autoFocus
                 value={goalCheckDraft}
-                disabled={saving}
+                disabled={goalCheckAdding}
                 onChange={(event) => setGoalCheckDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (isEnterKey(event)) saveGoalCheck()
@@ -312,7 +321,7 @@ export function GoalCard({
               />
               <button
                 type="button"
-                disabled={saving || !goalCheckDraft.trim()}
+                disabled={goalCheckAdding || !goalCheckDraft.trim()}
                 onClick={saveGoalCheck}
                 aria-label={t('matters.actions.save')}
                 className="rounded-[var(--r-ctl)] p-1.5 text-ok transition-colors duration-fast ease-standard hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
@@ -334,7 +343,6 @@ export function GoalCard({
           ) : (
             <button
               type="button"
-              disabled={saving}
               onClick={() => setAddingGoalCheck(true)}
               className={cn(
                 'mt-3 rounded-[var(--r-ctl)] border border-dashed border-ink-border px-3 py-2 text-left text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-2 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50',

@@ -247,6 +247,7 @@
       "askAi": "Ask AI",
       "addItem": "Add item",
       "addProgress": "Note progress",
+      "noteWaiting": "Note what you're waiting on",
       "changeMatterStatus": "Change matter status",
       "reviewProposal": "Review update proposal",
       "followUpRules": "Set up follow-up rules",

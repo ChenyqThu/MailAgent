@@ -239,6 +239,31 @@ describe('活跃派发的状态与动作', () => {
     expect(readMatterEditDraft('dispatch-answer:31')).toBeUndefined()
   })
 
+  test('回答框里 ⌘↩ 提交；Esc 等同返回，草稿保留，焦点回到「回答」', async () => {
+    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
+    const field = screen.getByLabelText(i18n.t('matters.dispatch.answerLabel'))
+    fireEvent.change(field, { target: { value: '写了一半' } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(screen.queryByTestId('item-dispatch-answer')).toBeNull()
+    expect(readMatterEditDraft('dispatch-answer:31')).toBe('写了一半')
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe(i18n.t('matters.dispatch.answer'))
+    )
+
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
+    const reopened = screen.getByLabelText(i18n.t('matters.dispatch.answerLabel'))
+    fireEvent.keyDown(reopened, { key: 'Enter', metaKey: true })
+    expect(dispatchMutate).toHaveBeenCalledWith({
+      matterId: 'MAT-0042',
+      dispatchId: 31,
+      action: 'answer',
+      text: '写了一半'
+    })
+  })
+
   test('返回保留草稿，重新展开还在', async () => {
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'awaiting_input' })]
     renderDetail({ items: [item({ id: 7 })] })
@@ -345,6 +370,22 @@ describe('活跃派发的状态与动作', () => {
     // 失败原因写在行上 —— 「挂了但不说为什么」正是这一批要修的东西。
     expect(screen.getByText(i18n.t('runErrors.no_report')).getAttribute('title')).toBe('no_report')
     expect(screen.queryByText('no_report')).toBeNull()
+  })
+
+  test('执行历史用显示名说执行器，不露内部编号', async () => {
+    dispatchState.items = [
+      dispatchRow({ id: 35, item_id: 7, state: 'done', question: null, executor_id: 'gone-agent' }),
+      dispatchRow({ id: 34, item_id: 7, state: 'done', question: null, executor_id: 'vendor-agent' }),
+      dispatchRow({ id: 33, item_id: 7, state: 'done', question: null })
+    ]
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 3 })))
+    const history = await screen.findByTestId('item-dispatch-history')
+    expect(history.textContent).toContain(i18n.t('matters.dispatch.builtinExecutor'))
+    expect(history.textContent).toContain('供应链 Agent')
+    expect(history.textContent).toContain(i18n.t('matters.dispatch.customExecutor'))
+    expect(history.textContent).not.toMatch(/matter_followup|vendor-agent|gone-agent/)
   })
 
   test('最新一轮失败：页首当场说出原因，原始码留在悬停说明里', async () => {

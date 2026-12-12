@@ -476,20 +476,32 @@ function ChangeRow({
   const confidence = change.confidence ?? change.conf
   const field = typeof change.target?.field === 'string' ? change.target.field : 'field'
   const progress = proposedProgress(change)
+  const kindLabel = t(`matters.review.changeKind.${change.kind}.label`, { defaultValue: change.kind })
+  // 勾选框的读屏名：字段变更说字段名，其余说这一项的内容，都没有时退回变化类型。
+  const adoptName =
+    change.kind === 'field'
+      ? t(`matters.eventField.${field}`, { defaultValue: kindLabel })
+      : change.text?.trim() || change.resource?.title?.trim() || kindLabel
 
   return (
     <article
       className={`rounded-lg border border-ink-border bg-ink-2 p-3 ${selected ? '' : 'opacity-60'}`}
     >
       <div className="flex items-start gap-2">
-        <input type="checkbox" checked={selected} onChange={onToggle} className="mt-1" />
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggle}
+          aria-label={t('matters.review.adoptChange', { name: adoptName })}
+          className="mt-1"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`inline-flex items-center gap-1 rounded-full bg-ink-3 px-2 py-1 text-aux ${meta.tone}`}
             >
               <meta.icon size={11} />
-              {t(`matters.review.changeKind.${change.kind}.label`, { defaultValue: change.kind })}
+              {kindLabel}
             </span>
             {confidence != null ? (
               <span className="text-aux text-ink-fg-3">{Math.round(confidence * 100)}%</span>

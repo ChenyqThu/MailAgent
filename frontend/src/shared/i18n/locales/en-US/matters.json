@@ -310,6 +310,7 @@
       "waitingNames": "Waiting on {names}",
       "waitingContext": "Waiting · {context}",
       "waitingEdit": "Edit waiting reason",
+      "waitingAdd": "Note what you're waiting on",
       "waitingClear": "Clear waiting reason",
       "waitingCleared": "Waiting reason cleared",
       "clearDue": "Clear due date",
@@ -467,6 +468,7 @@
       "starting": "Dispatching…",
       "executor": "Executor",
       "builtinExecutor": "Built-in follow-up agent",
+      "customExecutor": "Custom Agent",
       "profile": "Execution profile",
       "confirm": "Dispatch",
       "cancel": "Cancel dispatch",
@@ -754,6 +756,9 @@
       "noResourcesRail": "No linked resources yet. Unlinking never deletes the original email or document.",
       "noResourcesTitle": "No linked resources yet",
       "noResourcesHint": "Resources and matters are many-to-many: one email can belong to several matters, and unlinking never deletes the original.",
+      "resourcesLoadFailed": "Couldn't load linked resources",
+      "stakeholdersLoadFailed": "Couldn't load stakeholders",
+      "loadIncomplete": "Some of this couldn't load",
       "followupAgent": "Follow-up agent",
       "agentGuide": "No follow-up agent is bound. Once bound, it can check changes on a schedule and propose updates.",
       "pin": "Pin",
@@ -986,6 +991,7 @@
       "subscriptionPaused": "Subscription paused",
       "unlink": "Unlink",
       "unlinkedNoDelete": "Unlinked · the original resource is not deleted",
+      "untitledOfKind": "{kind} (untitled)",
       "suggestionConfirmed": "Officially linked · unlinking never deletes the original resource",
       "noSourceLink": "No source link",
       "versionTrail": {
@@ -1016,7 +1022,8 @@
       "threadPaused": "The thread subscription is paused",
       "singleLinked": "Only this email is linked; the thread is not subscribed",
       "belongsPrefix": "This email belongs to matter",
-      "noCandidates": "No active matters are available"
+      "noCandidates": "No active matters are available",
+      "candidatesFailed": "Couldn't load matters to add to"
     },
     "chat": {
       "title": "Matter chat",
@@ -1109,6 +1116,7 @@
     },
     "review": {
       "noDirectSource": "No direct source",
+      "adoptChange": "Accept: {name}",
       "goalChecksNoChange": "No substantive change to the completion criteria.",
       "goalChecksUnchanged": "{count} other criteria unchanged.",
       "changeReason": "Reason: {reason}",
@@ -1156,7 +1164,7 @@
       "staleRerun": "Run the agent again",
       "openFailed": "Couldn't open the proposal",
       "staleReload": "The matter changed after this proposal was written and its data has been refreshed. Run the agent again on the current state.",
-      "versionReload": "The matter changed and its latest version was refreshed. Reload, then retry.",
+      "versionReload": "This matter was just changed elsewhere and the latest version is loaded. The proposal hasn't been accepted yet. Check it, then accept again.",
       "openCitation": "Open evidence: {title}",
       "citationUntitled": "Linked resource",
       "citationId": "Resource #{id}",
@@ -1394,6 +1402,7 @@
       "overrideCount": "{count} override(s)",
       "draftKept": "Follow-up rules closed. Your unsaved changes are kept.",
       "draftKeptReopen": "Reopen",
+      "closeKeepDraft": "Close, keep changes",
       "unsavedBanner": "You have unsaved changes",
       "discardDraft": "Discard changes"
     },

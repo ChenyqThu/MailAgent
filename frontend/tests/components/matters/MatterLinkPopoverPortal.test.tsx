@@ -320,3 +320,35 @@ describe('MatterLinkPopover — 手动关联带 confirmed', () => {
     expect(payload.source_resource.link_scope).toBe('thread')
   })
 })
+
+describe('MatterLinkPopover — 候选列表的加载与失败', () => {
+  const renderCandidates = (): void => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <CandidateHost />
+      </QueryClientProvider>
+    )
+  }
+
+  test('还没返回时显示加载中，不说「没有候选」', async () => {
+    mattersApi.list.mockImplementation(() => new Promise(() => {}))
+    renderCandidates()
+    await screen.findByRole('dialog', { name: '事项' })
+    expect(screen.getByText(i18n.t('common.loading'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('matters.capture.noCandidates'))).toBeNull()
+  })
+
+  test('读取失败：说没加载出来，可以重试；重试成功后才说「没有候选」', async () => {
+    mattersApi.list.mockRejectedValue(Object.assign(new Error('down'), { code: 'E_INTERNAL' }))
+    renderCandidates()
+    expect(await screen.findByText(i18n.t('matters.capture.candidatesFailed'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('matters.capture.noCandidates'))).toBeNull()
+
+    mattersApi.list.mockResolvedValue({ items: [], next_cursor: null })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.retry') }))
+    expect(await screen.findByText(i18n.t('matters.capture.noCandidates'))).toBeTruthy()
+  })
+})

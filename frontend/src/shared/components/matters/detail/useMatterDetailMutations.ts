@@ -36,7 +36,10 @@ import type { useMatterUndoToast } from '../useMatterUndoToast'
 type MattersApi = ReturnType<typeof useMattersApi>
 
 /** 点一下就改完的字段：先在界面上生效，再写入。 */
-export type MatterQuickFields = Pick<MatterPatchInput, 'status' | 'health' | 'priority' | 'tags'>
+export type MatterQuickFields = Pick<
+  MatterPatchInput,
+  'status' | 'health' | 'priority' | 'tags' | 'due_at' | 'goal_checks'
+>
 
 export interface UseMatterDetailMutationsArgs {
   matterId: string
@@ -71,8 +74,9 @@ export interface MatterDetailMutations {
     Error,
     MatterItemCreateInput
   >
-  /** 改状态、健康度、优先级、标签。界面立即变，失败回滚。 */
-  setFields(input: MatterQuickFields): void
+  /** 改状态、健康度、优先级、标签、截止时间、完成标志。界面立即变，失败回滚；`onSaved`
+   *  在写入成功后调用（用来出撤销提示）。 */
+  setFields(input: MatterQuickFields, onSaved?: (result: MatterMutationResult) => void): void
   /** 勾选 / 取消勾选行动项。界面立即变，失败回滚。 */
   toggleItem(item: MatterItem): void
   /** 正在写入的条目，只锁这几行。 */
@@ -190,7 +194,12 @@ export function useMatterDetailMutations({
   })
 
   // 目标事项和版本放进变量：写入途中切到别的事项，回调仍作用在原来那一条上。
-  type QuickWrite<T> = { matterId: string; seenVersion: number; change: T }
+  type QuickWrite<T> = {
+    matterId: string
+    seenVersion: number
+    change: T
+    onSaved?: (result: MatterMutationResult) => void
+  }
   const optimisticDetail = (
     target: string,
     update: (current: MatterDetailResponse) => MatterDetailResponse
@@ -216,7 +225,10 @@ export function useMatterDetailMutations({
         ...current,
         matter: { ...current.matter, ...change }
       })),
-    onSuccess: (_result, variables) => void refreshMatter(queryClient, variables.matterId),
+    onSuccess: (result, variables) => {
+      void refreshMatter(queryClient, variables.matterId)
+      variables.onSaved?.(result)
+    },
     onError: (_error, variables) => void refreshMatter(queryClient, variables.matterId)
   }
   const quickPatch = useOptimisticMutation(quickPatchOptions)
@@ -244,9 +256,12 @@ export function useMatterDetailMutations({
     onError: (_error, variables) => void refreshMatter(queryClient, variables.matterId)
   })
 
-  const setFields = (change: MatterQuickFields): void => {
+  const setFields = (
+    change: MatterQuickFields,
+    onSaved?: (result: MatterMutationResult) => void
+  ): void => {
     if (!matter) return
-    const write = { matterId, seenVersion: matter.version, change }
+    const write = { matterId, seenVersion: matter.version, change, onSaved }
     if (change.tags) tagPatch.mutate(write)
     else quickPatch.mutate(write)
   }

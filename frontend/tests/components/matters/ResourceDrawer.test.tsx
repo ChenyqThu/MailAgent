@@ -149,6 +149,18 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+describe('ResourceDrawer —— 取不到名称时不露内部值', () => {
+  test('没有标题、发件人和组织者：标题按类型说，副行用来源名，external_key 只在悬停提示里', () => {
+    const item = resourceItem({ kind: 'email', provider: 'mailagent', externalKey: 'email:905' })
+    item.resource.title = null
+    renderDrawer(item)
+    const heading = screen.getByRole('heading', { name: '邮件（无标题）' })
+    expect(heading.getAttribute('title')).toBe('email:905')
+    expect(heading.nextElementSibling?.textContent).toContain('本地邮件库')
+    expect(screen.queryByText(/mailagent/)).toBeNull()
+  })
+})
+
 describe('ResourceDrawer —— V3-16 资料摘要三态', () => {
   test('有摘要 → 渲染摘要正文，且标注「Agent 概括 · 基于缓存摘录」', () => {
     renderDrawer(resourceItem({ sum: '供应商已确认交付窗口在 9 月第二周。', sumSrc: 'agent' }))

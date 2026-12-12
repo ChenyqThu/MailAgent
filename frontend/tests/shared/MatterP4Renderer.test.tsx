@@ -279,8 +279,11 @@ describe('P4 renderer surfaces', () => {
         onReopen={onReopen}
       />
     )
+    // 没改动时底部按钮只是「关闭」；改了之后按钮写明修改会留着，不叫「取消」。
+    expect(screen.queryByText('取消')).toBeNull()
+    expect(screen.getAllByRole('button', { name: '关闭' })).toHaveLength(2)
     fireEvent.click(screen.getByRole('switch'))
-    fireEvent.click(screen.getByText('取消'))
+    fireEvent.click(screen.getByText('关闭，保留修改'))
     const toast = useToastStore.getState().items.at(-1)
     expect(toast?.title).toBe('已关闭跟进规则，未保存的修改已保留')
     expect(toast?.action?.label).toBe('重新打开')
@@ -579,6 +582,26 @@ describe('P4 renderer surfaces', () => {
     opener.remove()
   })
 
+  test('跟进规则里 ⌘↩ 保存', async () => {
+    const patch = vi.fn().mockResolvedValue(undefined)
+    renderModal(
+      <MatterAgentConfigModal
+        matter={{ ...matter, agent_enabled: true }}
+        runs={[]}
+        profiles={[]}
+        onPatch={patch}
+        onClose={vi.fn()}
+        onReopen={vi.fn()}
+      />
+    )
+    fireEvent.click(screen.getByText('高级 · 在全局配置之上追加'))
+    const instructions = screen.getByPlaceholderText<HTMLTextAreaElement>(/^例：只盯 Acme/)
+    fireEvent.change(instructions, { target: { value: '只看报价' } })
+    fireEvent.keyDown(instructions, { key: 'Enter', metaKey: true })
+    expect(patch).toHaveBeenCalledTimes(1)
+    expect(patch.mock.calls[0]?.[0]).toMatchObject({ matter_instructions: '只看报价' })
+  })
+
   test('没保存的跟进规则：关闭后留着，再打开接着改；放弃后回到已保存的内容', () => {
     const modal = (close: () => void): React.ReactElement => (
       <MatterAgentConfigModal
@@ -655,14 +678,17 @@ describe('P4 renderer surfaces', () => {
             }
           ]
         }}
-        error="事项已被更新，已刷新最新版本。请重载后重试。"
+        error={i18n.t('matters.review.versionReload')}
         onClose={vi.fn()}
         onAccept={vi.fn()}
         onReject={vi.fn()}
       />
     )
 
-    expect(screen.getByRole('alert').textContent).toContain('请重载后重试')
+    // 冲突后已经载入最新内容：只让用户核对后再接受，不再让他手动重载。
+    expect(screen.getByRole('alert').textContent).toBe(
+      '这个事项刚在别处被改过，已载入最新内容。提案还没有接受，请核对后再接受。'
+    )
     expect(screen.getByText('计划中')).toBeTruthy()
     expect(screen.getByText('进行中')).toBeTruthy()
     expect(screen.getByText('正常')).toBeTruthy()

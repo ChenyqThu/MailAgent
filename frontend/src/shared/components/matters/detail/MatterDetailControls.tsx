@@ -589,13 +589,13 @@ export function MatterTypeEditor({
 
 export function DueDateControl({
   value,
-  saving,
+  saving = false,
   now,
   portal,
   onChange
 }: {
   value: number | null
-  saving: boolean
+  saving?: boolean
   now: number
   /** 放在会裁切的滚动区里时打开。 */
   portal?: boolean
@@ -751,20 +751,31 @@ export function MatterWaitingBar({
   waitingContext,
   stakeholders,
   saving,
+  editing,
+  onEditingChange,
   onSave
 }: {
   waitingContext: Record<string, unknown> | null
   stakeholders: readonly MatterStakeholder[]
   saving: boolean
+  /** 编辑态由详情页持有：「更多」菜单、⌘K 和改成「等待中」都要能直接打开它。 */
+  editing: boolean
+  onEditingChange(editing: boolean): void
   onSave(waitingContext: Record<string, unknown> | null, onSaved?: () => void): void
 }): React.ReactElement | null {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState(false)
+  const setEditing = onEditingChange
   const [draft, setDraft] = useState('')
   const waitingNames = stakeholders
     .filter((stakeholder) => stakeholder.is_waiting_on && stakeholder.deleted_at === null)
     .map((stakeholder) => stakeholder.display_name ?? stakeholder.email_normalized ?? '—')
   const contextText = waitingContextText(waitingContext)
+  // 每次进入编辑都从已保存的等待原因开始，不管是从哪个入口打开的。
+  const [prevEditing, setPrevEditing] = useState(editing)
+  if (prevEditing !== editing) {
+    setPrevEditing(editing)
+    if (editing) setDraft(contextText ?? '')
+  }
   if (!editing && contextText === null && waitingNames.length === 0) return null
 
   const label =
@@ -826,10 +837,7 @@ export function MatterWaitingBar({
       <button
         type="button"
         disabled={saving}
-        onClick={() => {
-          setDraft(contextText ?? '')
-          setEditing(true)
-        }}
+        onClick={() => setEditing(true)}
         title={t('matters.detail.waitingEdit')}
         className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1 py-0.5 text-meta text-warn transition-colors duration-fast ease-standard hover:bg-warn/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
       >

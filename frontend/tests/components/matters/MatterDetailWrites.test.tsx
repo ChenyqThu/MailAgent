@@ -277,8 +277,9 @@ describe('删除和清除之后可以撤销', () => {
     const row = screen.getByText('合同已签').closest('li')!
     await waitFor(() =>
       expect(
-        row.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t('matters.state.goalCheckRemove')}"]`)!
-          .disabled
+        row.querySelector<HTMLButtonElement>(
+          `[aria-label="${i18n.t('matters.state.goalCheckRemove')}"]`
+        )!.disabled
       ).toBe(false)
     )
     fireEvent.click(row.querySelector(`[aria-label="${i18n.t('matters.state.goalCheckRemove')}"]`)!)
@@ -384,6 +385,196 @@ describe('查看提案', () => {
   })
 })
 
+describe('资料和干系人没读出来', () => {
+  test('标签页不显示 0，正文说没加载出来而不是「还没有」，重试后恢复', async () => {
+    mattersApi.listResources.mockRejectedValue(codeError('E_INTERNAL'))
+    mattersApi.listStakeholders.mockRejectedValue(codeError('E_INTERNAL'))
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    const contextTab = (): HTMLElement =>
+      screen.getByRole('tab', { name: new RegExp(i18n.t('matters.tabs.context')) })
+    fireEvent.click(contextTab())
+    expect(await screen.findByText(i18n.t('matters.context.resourcesLoadFailed'))).toBeTruthy()
+    expect(screen.getByText(i18n.t('matters.context.stakeholdersLoadFailed'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('matters.context.noResourcesTitle'))).toBeNull()
+    expect(screen.queryByText(i18n.t('matters.context.noStakeholdersTitle'))).toBeNull()
+    expect(contextTab().textContent).not.toMatch(/\d/)
+    expect(
+      within(contextTab()).getByLabelText(i18n.t('matters.context.loadIncomplete'))
+    ).toBeTruthy()
+
+    mattersApi.listResources.mockResolvedValue([])
+    mattersApi.listStakeholders.mockResolvedValue([])
+    for (const button of screen.getAllByRole('button', { name: i18n.t('common.retry') })) {
+      fireEvent.click(button)
+    }
+    expect(await screen.findByText(i18n.t('matters.context.noResourcesTitle'))).toBeTruthy()
+    expect(await screen.findByText(i18n.t('matters.context.noStakeholdersTitle'))).toBeTruthy()
+    expect(contextTab().textContent).toContain('0')
+  })
+})
+
+describe('跟进 Agent 胶囊', () => {
+  test('找不到绑定的配置档：显示通用说法，不露配置档编号', async () => {
+    server.matter = matter({ agent_enabled: true, agent_profile_id: 'gone-profile' })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    expect(document.body.textContent).not.toContain('gone-profile')
+    expect(document.body.textContent).toContain(i18n.t('matters.agentBinding.title'))
+  })
+})
+
+describe('等待原因的入口', () => {
+  const waitingInput = (): Promise<HTMLElement> =>
+    screen.findByRole('textbox', { name: i18n.t('matters.detail.waitingEdit') })
+
+  test('「更多」里记下在等什么：等待条直接进入编辑，回车保存', async () => {
+    mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4 }), undo: null })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.detail.more') }))
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: new RegExp(i18n.t('matters.detail.waitingAdd')) })
+    )
+    const input = await waitingInput()
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    fireEvent.change(input, { target: { value: '等法务回复' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() =>
+      expect(mattersApi.patch).toHaveBeenCalledWith(
+        'MAT-0042',
+        { waiting_context: { note: '等法务回复' } },
+        { expectedVersion: 3 }
+      )
+    )
+  })
+
+  test('状态改成「等待中」且还没写等待原因：直接展开输入框', async () => {
+    mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4 }), undo: null })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '等待中' }))
+    expect(await waitingInput()).toBeTruthy()
+  })
+
+  test('已经写了等待原因：改成「等待中」不再打开输入框', async () => {
+    server.matter = matter({ waiting_context: { note: '等法务' } })
+    mattersApi.patch.mockResolvedValue({ matter: matter({ version: 4 }), undo: null })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '等待中' }))
+    await waitFor(() => expect(mattersApi.patch).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('textbox', { name: i18n.t('matters.detail.waitingEdit') })).toBeNull()
+  })
+})
+
+describe('完成标志与截止时间先改界面', () => {
+  beforeEach(() => {
+    mattersApi.patch.mockImplementation((_id: string, input: object, options) =>
+      hold(options.expectedVersion, () => {
+        server.matter = { ...server.matter, ...input }
+      })
+    )
+  })
+  const check = (text: string): HTMLButtonElement =>
+    screen.getByText(text).closest('button') as HTMLButtonElement
+
+  test('勾一条完成标志：返回之前就勾上，别的完成标志和删除钮不被锁；失败回滚', async () => {
+    server.matter = matter({
+      goal_checks: [
+        { t: '合同已签', done: false },
+        { t: '付款到账', done: false }
+      ]
+    })
+    renderDetail()
+    await screen.findByText('合同已签')
+    fireEvent.click(check('合同已签'))
+    await waitFor(() => expect(check('合同已签').getAttribute('aria-pressed')).toBe('true'))
+    expect(held).toHaveLength(1)
+    expect(check('付款到账').disabled).toBe(false)
+    const removeButtons = screen.getAllByRole<HTMLButtonElement>('button', {
+      name: i18n.t('matters.state.goalCheckRemove')
+    })
+    expect(removeButtons.map((button) => button.disabled)).toEqual([false, false])
+
+    act(() => held[0]!.fail(codeError('E_INTERNAL')))
+    await waitFor(() => expect(check('合同已签').getAttribute('aria-pressed')).toBe('false'))
+    expect(toasts().map((toast) => toast.title)).toEqual(['事项更新失败'])
+  })
+
+  test('新加的完成标志还在保存时，勾选和删除先等它：不会把新加的那条覆盖掉', async () => {
+    server.matter = matter({ goal_checks: [{ t: '合同已签', done: false }] })
+    renderDetail()
+    await screen.findByText('合同已签')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.state.goalCheckAdd') }))
+    const input = await screen.findByPlaceholderText(i18n.t('matters.state.goalCheckPlaceholder'))
+    fireEvent.change(input, { target: { value: '付款到账' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(held).toHaveLength(1))
+
+    expect(check('合同已签').disabled).toBe(true)
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: i18n.t('matters.state.goalCheckRemove')
+      }).disabled
+    ).toBe(true)
+
+    act(() => held[0]!.land())
+    await screen.findByText('付款到账')
+    await waitFor(() => expect(check('合同已签').disabled).toBe(false))
+    fireEvent.click(check('合同已签'))
+    await waitFor(() => expect(held).toHaveLength(2))
+    expect(mattersApi.patch).toHaveBeenLastCalledWith(
+      'MAT-0042',
+      {
+        goal_checks: [
+          { t: '合同已签', done: true },
+          { t: '付款到账', done: false }
+        ]
+      },
+      { expectedVersion: 4 }
+    )
+  })
+
+  test('新加的完成标志还没存好时又保存了背景：勾选和删除仍然等新加的那条', async () => {
+    server.matter = matter({ goal_checks: [{ t: '合同已签', done: false }] })
+    renderDetail()
+    await screen.findByText('合同已签')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.state.goalCheckAdd') }))
+    const input = await screen.findByPlaceholderText(i18n.t('matters.state.goalCheckPlaceholder'))
+    fireEvent.change(input, { target: { value: '付款到账' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(held).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('matters.actions.edit') }))
+    const background = screen.getByLabelText(i18n.t('matters.state.backgroundLabel'))
+    fireEvent.change(background, { target: { value: '供应商换人' } })
+    fireEvent.keyDown(background, { key: 'Enter', metaKey: true })
+    await waitFor(() => expect(mattersApi.patch).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+
+    expect(check('合同已签').disabled).toBe(true)
+
+    act(() => held[0]!.land())
+    await waitFor(() => expect(held).toHaveLength(2))
+    expect(check('合同已签').disabled).toBe(false)
+  })
+
+  test('清除截止时间：返回之前就清掉，成功后给撤销提示', async () => {
+    server.matter = matter({ due_at: 1_900_000_000_000 })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    fireEvent.click(screen.getByRole('button', { name: '清除截止时间' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '清除截止时间' })).toBeNull())
+    expect(screen.getByText(i18n.t('matters.detail.noDue'))).toBeTruthy()
+    expect(held).toHaveLength(1)
+    act(() => held[0]!.land())
+    await waitFor(() => expect(toasts().map((toast) => toast.title)).toEqual(['已清除截止时间']))
+  })
+})
+
 describe('只用键盘', () => {
   const press = (key: string, target: Element = document.body): void =>
     void fireEvent.keyDown(target, { key })
@@ -399,7 +590,9 @@ describe('只用键盘', () => {
 
     press('p')
     expect(
-      screen.getByRole('tab', { name: new RegExp(i18n.t('matters.tabs.timeline')) }).getAttribute('aria-selected')
+      screen
+        .getByRole('tab', { name: new RegExp(i18n.t('matters.tabs.timeline')) })
+        .getAttribute('aria-selected')
     ).toBe('true')
 
     press('a')
@@ -417,7 +610,9 @@ describe('只用键盘', () => {
     server.matter = matter({ archived_at: 5 })
     renderDetail()
     await screen.findByText('Vendor launch')
-    const selected = screen.getAllByRole('tab').findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
+    const selected = screen
+      .getAllByRole('tab')
+      .findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
     press('r')
     press('p')
     press('a')
@@ -432,7 +627,8 @@ describe('只用键盘', () => {
     renderDetail()
     await screen.findByText('Vendor launch')
     const tabs = (): HTMLElement[] => screen.getAllByRole('tab')
-    const current = (): number => tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
+    const current = (): number =>
+      tabs().findIndex((tab) => tab.getAttribute('aria-selected') === 'true')
     press('Home', tabs()[current()]!)
     expect(current()).toBe(0)
     press('ArrowRight', tabs()[0]!)

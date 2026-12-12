@@ -45,7 +45,8 @@ import {
   isLibraryFileResource,
   isMatterResourceAvailable,
   libraryResourceFileId,
-  matterProviderName
+  matterProviderName,
+  matterResourceTitle
 } from './matterResource'
 import { useMattersApi } from './hooks'
 import { isDialogEscape } from './matterKeys'
@@ -306,7 +307,7 @@ export function ResourceDrawer({
       ? metadata.sender
       : typeof metadata.organizer === 'string'
         ? metadata.organizer
-        : resource.provider
+        : sourceName
   // V3-21 —— 非默认可见性档要说清后果。设计只画了「仅元数据」一档；本仓 access_policy 是
   // 三值契约，第三档不解释后果就是个哑开关，故一并补。
   const visibilityConsequence =
@@ -394,7 +395,7 @@ export function ResourceDrawer({
               title={resource.title || resource.external_key}
               className="truncate text-body font-semibold text-ink-fg"
             >
-              {resource.title || resource.external_key}
+              {matterResourceTitle(resource, t)}
             </h2>
             <p className="mt-1 truncate text-meta text-ink-fg-3">
               {t(`matters.context.kind.${resource.kind}`)} · {metaLabel}

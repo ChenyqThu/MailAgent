@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import {
   Archive,
   ArrowLeft,
+  Hourglass,
   Loader2,
   Pencil,
   Plus,
@@ -114,6 +115,7 @@ import { ItemGroups } from './detail/MatterItemGroups'
 import { MatterTitleEditor } from './detail/MatterTitleEditor'
 import { StateCard } from './detail/MatterStateCard'
 import { useMatterDetailMutations } from './detail/useMatterDetailMutations'
+import { waitingContextText } from './detail/waitingContext'
 
 /** 模块级常量 = 引用稳定：`?? []` 每次 render 新建数组，会让下游 memo 全部失效。 */
 const EMPTY_DISPATCHES: readonly MatterItemDispatch[] = []
@@ -179,6 +181,7 @@ export function MatterDetail({
   const [addOpen, setAddOpen] = useState(false)
   const [progressComposerOpen, setProgressComposerOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
+  const [waitingEditing, setWaitingEditing] = useState(false)
   const [tagManagerOpen, setTagManagerOpen] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -296,6 +299,10 @@ export function MatterDetail({
   )
   const hasSuggestedResources = resourceItems.some((item) => item.link.confirmed_at === null)
   const stakeholderItems = stakeholders.data ?? []
+  // 读失败和读到空是两回事：失败时上下文页说没加载出来，计数也不报 0。
+  const resourcesFailed = resources.isError && resources.data === undefined
+  const stakeholdersFailed = stakeholders.isError && stakeholders.data === undefined
+  const contextCountKnown = resources.data !== undefined && stakeholders.data !== undefined
   const tagItems = useMemo(
     () => mergeMatterTagDefinitions(tagsQuery.data?.items ?? [], matter?.tags ?? []),
     [matter?.tags, tagsQuery.data?.items]
@@ -336,19 +343,25 @@ export function MatterDetail({
         value,
         count:
           value === 'context'
-            ? resourceItems.length + stakeholderItems.length
+            ? contextCountKnown
+              ? resourceItems.length + stakeholderItems.length
+              : null
             : value === 'runs'
               ? runs.length
               : null,
         // 设计 detail.jsx:653 —— 有未确认的 AI 建议资料时，上下文 tab 挂一个 6px `--c-ai` 圆点。
-        dot: value === 'context' && hasSuggestedResources
+        dot: value === 'context' && hasSuggestedResources,
+        failed: value === 'context' && (resourcesFailed || stakeholdersFailed)
       })),
     [
+      contextCountKnown,
       hasSuggestedResources,
       matterAgentEnabled,
       resourceItems.length,
+      resourcesFailed,
       runs.length,
-      stakeholderItems.length
+      stakeholderItems.length,
+      stakeholdersFailed
     ]
   )
   // 轮 5 dogfood 反馈② —— tab 条选中态改测量式滑动 indicator（同 EmailListHeader
@@ -454,6 +467,7 @@ export function MatterDetail({
     setAddOpen(false)
     setProgressComposerOpen(false)
     setStatusOpen(false)
+    setWaitingEditing(false)
     setDeleteOpen(false)
     setDeleteConfirmation('')
     setDrawerSnapshot(null)
@@ -539,6 +553,18 @@ export function MatterDetail({
     onSaved?: (result: MatterMutationResult) => void
   ): void => {
     patch.mutateAsync(input).then(onSaved, () => undefined)
+  }
+  // 新加的完成标志单独计数：期间再存别的字段，patch.variables 就换成那一次，saving 判不出来。
+  const [goalCheckAdds, setGoalCheckAdds] = useState(0)
+  const addGoalCheck = (
+    goal_checks: MatterPatchInput['goal_checks'],
+    onSaved?: (result: MatterMutationResult) => void
+  ): void => {
+    setGoalCheckAdds((count) => count + 1)
+    patch
+      .mutateAsync({ goal_checks })
+      .then(onSaved, () => undefined)
+      .finally(() => setGoalCheckAdds((count) => count - 1))
   }
 
   const openAddItem = (): void => {
@@ -631,6 +657,14 @@ export function MatterDetail({
         shortcut: 'mattersProgress',
         enabled: matterIsLive,
         run: openProgressComposer
+      },
+      {
+        id: 'noteWaiting',
+        label: t('palette.commands.noteWaiting'),
+        keywords: ['waiting on reason', '在等什么 等待原因'],
+        icon: Hourglass,
+        enabled: matterIsLive,
+        run: () => setWaitingEditing(true)
       },
       {
         id: 'runFollowUp',
@@ -766,7 +800,6 @@ export function MatterDetail({
   const agentPillLabel = agentBound
     ? `${
         profiles.find((profile) => profile.id === matter.agent_profile_id)?.title ??
-        matter.agent_profile_id ??
         t('matters.agentBinding.title')
       } · ${scheduleLabel ?? t('matters.runs.manual')}${
         nextRun && nextRun.kind === 'run'
@@ -796,6 +829,17 @@ export function MatterDetail({
           }
         ]
       : [
+          ...(matterIsLive
+            ? [
+                {
+                  kind: 'action' as const,
+                  id: 'noteWaiting',
+                  icon: <Hourglass size={14} />,
+                  label: t('matters.detail.waitingAdd'),
+                  onSelect: () => setWaitingEditing(true)
+                }
+              ]
+            : []),
           matter.archived_at === null
             ? {
                 kind: 'action',
@@ -914,7 +958,16 @@ export function MatterDetail({
                   value={matter.status}
                   open={statusOpen}
                   onOpenChange={setStatusOpen}
-                  onChange={(status) => setFields({ status })}
+                  onChange={(status) => {
+                    setFields({ status })
+                    // 改成「等待中」却没写在等什么：直接把等待条的输入框打开。
+                    if (
+                      status === 'waiting' &&
+                      waitingContextText(matter.waiting_context) === null
+                    ) {
+                      setWaitingEditing(true)
+                    }
+                  }}
                 />
                 <HealthMenu value={matter.health} onChange={(health) => setFields({ health })} />
                 <PriorityMenu
@@ -924,9 +977,8 @@ export function MatterDetail({
                 <DueDateControl
                   value={matter.due_at}
                   now={now}
-                  saving={saving('due_at')}
                   onChange={(due_at) =>
-                    savePatch({ due_at }, (result) => {
+                    setFields({ due_at }, (result) => {
                       if (due_at === null) {
                         pushUndoToast(t('matters.detail.dueCleared'), result, matterId)
                       }
@@ -939,6 +991,8 @@ export function MatterDetail({
                   waitingContext={matter.waiting_context}
                   stakeholders={stakeholderItems}
                   saving={saving('waiting_context')}
+                  editing={waitingEditing}
+                  onEditingChange={setWaitingEditing}
                   onSave={(waiting_context, onSaved) =>
                     savePatch({ waiting_context }, (result) => {
                       onSaved?.()
@@ -1048,7 +1102,7 @@ export function MatterDetail({
             aria-hidden
             className="invisible absolute -bottom-px left-0 h-0.5 rounded-full bg-coral/100"
           />
-          {detailTabs.map(({ value, count, dot }) => {
+          {detailTabs.map(({ value, count, dot, failed }) => {
             const TabIcon = MATTER_DETAIL_TAB_ICONS[value]
             const active = tab === value
             return (
@@ -1078,6 +1132,13 @@ export function MatterDetail({
                   <span
                     aria-label={t('matters.resource.suggested')}
                     className="size-1.5 rounded-full bg-ai"
+                  />
+                ) : null}
+                {failed ? (
+                  <span
+                    role="img"
+                    aria-label={t('matters.context.loadIncomplete')}
+                    className="size-1.5 rounded-full bg-warn"
                   />
                 ) : null}
               </button>
@@ -1174,11 +1235,13 @@ export function MatterDetail({
                   （补充规格 §5.1）。这两张卡此前挤在同一张 StateCard 里，且顺序相反。 */}
                 <GoalCard
                   matter={matter}
-                  saving={saving('background', 'goal', 'goal_checks')}
+                  saving={saving('background', 'goal')}
+                  goalCheckAdding={goalCheckAdds > 0}
                   onProseSave={savePatch}
-                  onGoalChecksSave={(goal_checks, onSaved) => savePatch({ goal_checks }, onSaved)}
+                  onGoalChecksSave={addGoalCheck}
+                  onGoalCheckToggle={(goal_checks) => setFields({ goal_checks })}
                   onGoalCheckDelete={(goal_checks) =>
-                    savePatch({ goal_checks }, (result) =>
+                    setFields({ goal_checks }, (result) =>
                       pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
                     )
                   }
@@ -1226,6 +1289,24 @@ export function MatterDetail({
                 items={items}
                 resources={resourceItems}
                 stakeholders={stakeholderItems}
+                resourcesLoad={
+                  resourcesFailed
+                    ? {
+                        error: resources.error,
+                        retrying: resources.isFetching,
+                        retry: () => void resources.refetch()
+                      }
+                    : null
+                }
+                stakeholdersLoad={
+                  stakeholdersFailed
+                    ? {
+                        error: stakeholders.error,
+                        retrying: stakeholders.isFetching,
+                        retry: () => void stakeholders.refetch()
+                      }
+                    : null
+                }
                 onOpenResource={setDrawerSnapshot}
                 onTogglePin={(item) => toggleResourcePin.mutate(item)}
                 onChanged={() => void refresh()}

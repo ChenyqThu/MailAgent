@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, ExternalLink, Pause, Play, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 
 import type { Matter, MatterLinkScope, MatterMutationResult } from '@shared/api/types/matter'
+import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { DUR } from '@shared/lib/gsap'
@@ -17,6 +18,7 @@ import type { MatterCreateSource } from './MatterCreateDialog'
 import { buildMatterResourceLookupKeys, mergeMatterResourceLinkHits } from './matterResource'
 import { useMattersApi } from './hooks'
 import { refreshMatter, useMatterMutation } from './matterMutation'
+import { PickerLoading } from './MatterRelationsSection'
 import { listMatterTagsSafely, MATTER_TAGS_QUERY_KEY } from './matterTags'
 import { toastMatterFailure } from './matterWriteErrorText'
 import { useMatterNavigation } from './navigation'
@@ -415,7 +417,17 @@ export function MatterLinkPopover({
                         </span>
                       </button>
                     ))}
-                    {candidates.length === 0 ? (
+                    {/* 加载中和失败都不能说「没有候选」：用户会以为没有可加入的事项，转头新建一个重复的。 */}
+                    {activeMatters.isPending ? (
+                      <PickerLoading />
+                    ) : activeMatters.isError ? (
+                      <QueryErrorState
+                        title={t('matters.capture.candidatesFailed')}
+                        error={activeMatters.error}
+                        retrying={activeMatters.isFetching}
+                        onRetry={() => void activeMatters.refetch()}
+                      />
+                    ) : candidates.length === 0 ? (
                       <p className="px-2 py-3 text-center text-meta text-ink-fg-3">
                         {t('matters.capture.noCandidates')}
                       </p>

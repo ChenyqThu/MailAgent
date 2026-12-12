@@ -175,3 +175,20 @@ describe('显示', () => {
     ])
   })
 })
+
+describe('逐项变化的勾选框', () => {
+  test('每个勾选框都有名字，说清采纳的是哪一项', () => {
+    renderReview({
+      changes: [
+        ...update.changes,
+        { id: 'act', kind: 'action', text: '约法务过一遍合同', sources: [] }
+      ]
+    } as Partial<MatterUpdate>)
+    const names = screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))
+    expect(names).toEqual([
+      i18n.t('matters.review.adoptChange', { name: i18n.t('matters.eventField.due_at') }),
+      i18n.t('matters.review.adoptChange', { name: i18n.t('matters.eventField.tags') }),
+      i18n.t('matters.review.adoptChange', { name: '约法务过一遍合同' })
+    ])
+  })
+})

@@ -45,6 +45,13 @@ describe('MatterContextTab', () => {
     expect(view.getByText('已订阅后续')).toBeTruthy()
   })
 
+  test('资料没有标题时按类型说「邮件（无标题）」，内部编号只在悬停提示里', () => {
+    const view = renderTab([resource('email', '', 'none')])
+    const title = view.getByText('邮件（无标题）')
+    expect(title.getAttribute('title')).toBe('email:0')
+    expect(view.queryByText('email:0')).toBeNull()
+  })
+
   test('renders stakeholder and resource empty states', () => {
     const view = renderTab([])
     expect(view.getByText('还没有干系人')).toBeTruthy()

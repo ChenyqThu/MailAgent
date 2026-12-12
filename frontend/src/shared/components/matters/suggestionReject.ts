@@ -18,6 +18,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastInfo } from '@shared/state/toast'
 
 import { useMattersApi } from './hooks'
+import { matterResourceTitle } from './matterResource'
 import { isMatterStaleError, queueMatterWrite, refreshMatter } from './matterMutation'
 import { toastMatterFailure } from './matterWriteErrorText'
 
@@ -98,7 +99,7 @@ export function useRejectSuggestions(
         title: single
           ? t('matters.resource.rejectedOne')
           : t('matters.resource.bulkRejectDone', { applied: items.length, skipped: 0 }),
-        detail: single ? single.resource.title || single.resource.external_key : undefined,
+        detail: single ? matterResourceTitle(single.resource, t) : undefined,
         hide: { scope: SUGGESTION_HIDE_SCOPE, ids: items.map((item) => item.link.id) },
         commit: async () => {
           const result = await commitReject(client, api, matter, resourceIds)

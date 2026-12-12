@@ -310,6 +310,7 @@
       "waitingNames": "等待 {names}",
       "waitingContext": "等待 · {context}",
       "waitingEdit": "编辑等待原因",
+      "waitingAdd": "记下在等什么",
       "waitingClear": "清除等待原因",
       "waitingCleared": "已清除等待原因",
       "clearDue": "清除截止时间",
@@ -467,6 +468,7 @@
       "starting": "派发中…",
       "executor": "执行器",
       "builtinExecutor": "内建跟进 Agent",
+      "customExecutor": "自定义 Agent",
       "profile": "执行档",
       "confirm": "派发",
       "cancel": "取消派发",
@@ -754,6 +756,9 @@
       "noResourcesRail": "还没有关联资料。解除关联不会删除原始邮件或文档。",
       "noResourcesTitle": "还没有关联资料",
       "noResourcesHint": "资料与事项是多对多的：同一封邮件可以属于多个事项，解除关联不会删除原件。",
+      "resourcesLoadFailed": "关联资料没能加载",
+      "stakeholdersLoadFailed": "干系人没能加载",
+      "loadIncomplete": "有些内容没能加载",
       "followupAgent": "跟进 Agent",
       "agentGuide": "未绑定跟进 Agent。绑定后可按计划检查变化并提出更新提案。",
       "pin": "置顶",
@@ -986,6 +991,7 @@
       "subscriptionPaused": "订阅已暂停",
       "unlink": "解除关联",
       "unlinkedNoDelete": "已取消关联 · 原始资料未删除",
+      "untitledOfKind": "{kind}（无标题）",
       "suggestionConfirmed": "已正式关联 · 解除关联不会删除原始资料",
       "noSourceLink": "未提供来源链接",
       "versionTrail": {
@@ -1016,7 +1022,8 @@
       "threadPaused": "整条会话订阅已暂停",
       "singleLinked": "仅关联了这封邮件，未订阅整条会话",
       "belongsPrefix": "这封邮件属于事项",
-      "noCandidates": "没有可加入的进行中事项"
+      "noCandidates": "没有可加入的进行中事项",
+      "candidatesFailed": "可加入的事项没能加载"
     },
     "chat": {
       "title": "事项对话",
@@ -1109,6 +1116,7 @@
     },
     "review": {
       "noDirectSource": "无直接来源",
+      "adoptChange": "采纳：{name}",
       "goalChecksNoChange": "完成标志没有实质变化。",
       "goalChecksUnchanged": "其余 {count} 条不变。",
       "changeReason": "理由：{reason}",
@@ -1156,7 +1164,7 @@
       "staleRerun": "重新跑一轮",
       "openFailed": "提案没能打开",
       "staleReload": "这份提案依据的事项内容已经变了，事项数据已刷新。让 Agent 按最新情况重新跑一轮。",
-      "versionReload": "事项已被更新，已刷新最新版本。请重载后重试。",
+      "versionReload": "这个事项刚在别处被改过，已载入最新内容。提案还没有接受，请核对后再接受。",
       "openCitation": "打开证据：{title}",
       "citationUntitled": "关联资料",
       "citationId": "资料 #{id}",
@@ -1394,6 +1402,7 @@
       "overrideCount": "{count} 项覆盖",
       "draftKept": "已关闭跟进规则，未保存的修改已保留",
       "draftKeptReopen": "重新打开",
+      "closeKeepDraft": "关闭，保留修改",
       "unsavedBanner": "有未保存的修改",
       "discardDraft": "放弃修改"
     },

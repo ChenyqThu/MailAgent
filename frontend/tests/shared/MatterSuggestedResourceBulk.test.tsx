@@ -188,6 +188,18 @@ describe('MatterSuggestedResourceBulkActions', () => {
     fireEvent.click(first)
     expect(document.activeElement).toBe(second)
   })
+
+  test('没有标题的建议：理由和忽略提示按类型说，不露内部编号', async () => {
+    const untitled = resource(1, true)
+    untitled.resource.title = ''
+    stubServer([untitled])
+    const view = renderLive()
+    const ignore = await view.findByRole('button', { name: /不相关/ })
+    expect(view.container.textContent).toContain('邮件（无标题）')
+    expect(view.container.textContent).not.toContain('email:1')
+    fireEvent.click(ignore)
+    expect(toasts().at(-1)?.detail).toBe('邮件（无标题）')
+  })
 })
 
 const toasts = () => useToastStore.getState().items
