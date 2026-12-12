@@ -1089,7 +1089,7 @@
       "matterFollowup": "Follow-up always belongs to one matter: you chat with it inside that matter, and its run history lives on that matter's page (one timeline per matter). Listed here are the existing matter chats.",
       "preprocess": "It is a pipeline stage that runs automatically on incoming mail, classifying each message — it does not chat. To ask why a message was judged that way, ask the General Agent on that email. Below are the recently classified messages.",
       "projectProgress": "Deterministic flow, no AI involved — there is no reasoning surface to chat with; records only come from its trigger.",
-      "search": "You use it from the command palette; it keeps no run history and does not chat here."
+      "search": "Press {key} to use it from the command palette; it keeps no run history and does not chat here."
     },
     "matterFollowup": {
       "title": "Matter follow-up",

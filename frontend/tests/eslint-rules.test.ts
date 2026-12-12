@@ -132,7 +132,7 @@ const cases: Case[] = [
     valid: [
       { code: 'const x = <span className="text-aux">未读</span>', filename: 'src/shared/components/NewComp.tsx' },
       { code: 'const x = <span className="text-meta font-mono">2 min ago</span>', filename: 'src/shared/components/NewComp.tsx' },
-      { code: 'const x = <span className="text-micro">{t(\'nav.section.mailboxes\')}</span>', filename: 'src/shared/components/NewComp.tsx' }
+      { code: 'const x = <span className="text-micro">{t(\'nav.section.aiAgents\')}</span>', filename: 'src/shared/components/NewComp.tsx' }
     ],
     invalid: [
       {

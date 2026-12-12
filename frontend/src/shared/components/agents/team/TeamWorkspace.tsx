@@ -15,6 +15,7 @@ import { ChevronLeft, MessageSquare } from 'lucide-react'
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { useListContinuity } from '@shared/hooks/useListContinuity'
 import { cn } from '@shared/lib/cn'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useEnvStore } from '@shared/state/env'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
@@ -182,7 +183,7 @@ function MemberDetail({
               className="shrink-0 border-b border-ink-border-soft px-4 py-2 text-meta leading-relaxed text-ink-fg-2"
               data-no-chat-reason
             >
-              {t(member.noChatReasonKey)}
+              {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '⌘K' })}
             </div>
           )}
           <AgentSettingsView member={member.ref} />

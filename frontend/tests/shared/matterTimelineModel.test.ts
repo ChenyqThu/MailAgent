@@ -1071,6 +1071,8 @@ describe('locale 覆盖', () => {
     // 不能照抄一份清单 —— 抄的那份不会跟着后端新增的 source 走。
     // src/skills/builtin 也要扫：对外 MCP 写工具（matter_write.py）记 source="mcp"。
     const sources = new Set<string>()
+    // 同样写成 source= 但不是事项事件来源的参数：calendar.py 查日程时指定的数据来源。
+    const NOT_EVENT_SOURCES = new Set(['caldav'])
     for (const dir of [
       resolve(__dirname, '../../../src/matters'),
       resolve(__dirname, '../../../src/skills/builtin')
@@ -1080,7 +1082,7 @@ describe('locale 覆盖', () => {
         for (const [, value] of readFileSync(resolve(dir, name), 'utf-8').matchAll(
           /\bsource=["']([a-z][a-z0-9_]*)["']/g
         )) {
-          sources.add(value)
+          if (!NOT_EVENT_SOURCES.has(value)) sources.add(value)
         }
       }
     }

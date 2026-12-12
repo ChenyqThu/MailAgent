@@ -32,6 +32,7 @@ import type { AnimatedBadgeStatus } from '@shared/components/ui/animated-badge'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { shortcutDisplay } from '@shared/lib/formatShortcut'
 
 import {
   useAgentOriginSessions,
@@ -591,7 +592,7 @@ export function TeamRecordPane({
           className="shrink-0 border-b border-ink-border-soft px-4 py-2 text-meta leading-relaxed text-ink-fg-2"
           data-no-chat-reason
         >
-          {t(member.noChatReasonKey)}
+          {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '⌘K' })}
         </div>
       )}
       <div className="flex min-h-0 flex-1">
