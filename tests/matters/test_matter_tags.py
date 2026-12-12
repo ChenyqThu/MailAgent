@@ -76,6 +76,7 @@ def test_rename_collision_merges_without_duplicate_tags(service):
 
     result = service.rename_tag("old", "new", **_mutation("rename:merge"))
 
+    assert result["merged"] is True
     assert result["affected_count"] == 2
     assert _matter_tags(service, first["matter"]["public_id"]) == ["new", "keep"]
     assert _matter_tags(service, second["matter"]["public_id"]) == ["new"]
@@ -88,6 +89,31 @@ def test_rename_collision_merges_without_duplicate_tags(service):
         assert conn.execute(
             "SELECT COUNT(*) FROM matter_tag WHERE name='old'"
         ).fetchone()[0] == 0
+
+
+def test_rename_to_unused_name_is_not_a_merge(service):
+    _create(service, "First", ["old"])
+
+    result = service.rename_tag("old", "fresh", **_mutation("rename:plain"))
+
+    assert result["merged"] is False
+
+
+def test_rename_into_tag_only_on_trashed_matter_is_a_merge(service):
+    # list_tags 不数废纸篓里的事项，但改名会改到它们：界面按标签列表判断会以为是普通改名。
+    _create(service, "Live", ["old"])
+    trashed = _create(service, "Trashed", ["hidden"])
+    service.trash(
+        trashed["matter"]["public_id"],
+        expected_version=trashed["version"],
+        idempotency_key="trash:hidden",
+        source="desktop_ui",
+    )
+    assert "hidden" not in {tag["name"] for tag in service.list_tags()}
+
+    result = service.rename_tag("old", "hidden", **_mutation("rename:hidden"))
+
+    assert result["merged"] is True
 
 
 def test_delete_removes_tag_references_without_deleting_matters(service):

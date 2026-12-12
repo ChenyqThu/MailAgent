@@ -53,7 +53,11 @@ import {
 import type { MatterRevealTarget } from './matterListQuery'
 import { useMatterNavigation } from './navigation'
 import { focusWhenVisible } from './focusWhenVisible'
-import { useMatterLifecycle, useMatterStatusWrite } from './useMatterLifecycle'
+import {
+  useMatterLifecycle,
+  useMatterStatusWrite,
+  type MatterLifecycleReturnCause
+} from './useMatterLifecycle'
 import { useMatterListRows } from './useMatterListRows'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { MATTER_STATUS_ICONS } from './matterVocab'
@@ -380,6 +384,8 @@ export function MattersWorkspace(): React.ReactElement | null {
       mountedRef.current = false
     }
   }, [])
+  // 离开后选中落到的那一条：相邻的一条，或关掉标签后接管的事项标签，都没有时是 null。
+  const advancedToRef = useRef(new Map<string, string | null>())
   // 归档或移入回收站之后接着看相邻的一条；一条都不剩才收起详情和它的标签。返回选中动没动。
   const handleLifecycleLeave = (matterId: string): boolean => {
     // 人可能已经离开事项页：这时换选会激活事项标签，把他拽回来。
@@ -387,11 +393,16 @@ export function MattersWorkspace(): React.ReactElement | null {
     const neighbor = pickNeighbor(lastSeenIdsRef.current, visibleIdsRef.current, matterId)
     if (neighbor) selectMatter(neighbor, { mode: 'replace' })
     else closeRemoved(matterId)
+    advancedToRef.current.set(matterId, useMatterWorkspace.getState().selectedId)
     return true
   }
-  const handleLifecycleUndone = (matterId: string): void => {
+  const handleLifecycleUndone = (matterId: string, cause: MatterLifecycleReturnCause): void => {
+    const advancedTo = advancedToRef.current.get(matterId)
+    advancedToRef.current.delete(matterId)
     // 提示还在、人已经离开事项页：数据照样恢复，但不把他拽回来。
     if (!mountedRef.current) return
+    // 写入失败时人已经点到别的事项：只提示失败，不动选中。
+    if (cause === 'failed' && useMatterWorkspace.getState().selectedId !== advancedTo) return
     selectMatter(matterId)
     setTab('list')
   }

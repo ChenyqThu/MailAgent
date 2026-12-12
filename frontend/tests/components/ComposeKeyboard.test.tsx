@@ -17,7 +17,8 @@ const { api } = vi.hoisted(() => ({
       send: vi.fn(),
       get: vi.fn(),
       body: vi.fn(),
-      uploadComposeAttachment: vi.fn()
+      uploadComposeAttachment: vi.fn(),
+      aiRewrite: vi.fn()
     },
     settings: { get: vi.fn() },
     llm: { run: vi.fn() }
@@ -354,6 +355,89 @@ describe('AI 重新起草', () => {
   test('转发没有这个入口', async () => {
     await openOverlay('forward')
     expect(screen.queryByRole('button', { name: 'AI 重新起草' })).toBeNull()
+  })
+})
+
+describe('AI 改写', () => {
+  const editorOf = (): Editor => (prose() as unknown as { editor: Editor }).editor
+  const runCommand = (id: string): void => {
+    const command = useCommandContext
+      .getState()
+      .registrations.flatMap((r) => r.commands)
+      .find((c) => c.id === id)!
+    act(() => command.run())
+  }
+
+  test('没选中文字：改写整封正文，有提示条，撤销换回原文', async () => {
+    await openOverlay()
+    api.email.aiRewrite.mockResolvedValue({ text: '润色过的回复' })
+    fireEvent.click(screen.getByRole('button', { name: /^AI 改写/ }))
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: '润色' }))
+    })
+    await waitFor(() => expect(prose().textContent).toBe('润色过的回复'))
+    expect(api.email.aiRewrite).toHaveBeenCalledWith('AI 写的建议', 'polish')
+    expect(screen.getByText('正文里有 AI 改写的内容，发送前请核对')).toBeTruthy()
+    const toast = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')!
+    expect(toast.title).toBe('已用 AI 改写正文')
+    await act(async () => useToastStore.getState().runAction(toast.id))
+    expect(prose().textContent).toBe('AI 写的建议')
+    expect(screen.queryByText('正文里有 AI 改写的内容，发送前请核对')).toBeNull()
+  })
+
+  test('选中了文字：⌘K 里只改选中的那一段', async () => {
+    await openOverlay()
+    act(() => {
+      editorOf().commands.setContent('<p>第一句。第二句很长很长。</p>', { emitUpdate: true })
+    })
+    act(() => {
+      editorOf().commands.setTextSelection({ from: 5, to: 13 })
+    })
+    api.email.aiRewrite.mockResolvedValue({ text: '第二句。' })
+    runCommand('aiRewriteShorten')
+    await waitFor(() => expect(prose().textContent).toBe('第一句。第二句。'))
+    expect(api.email.aiRewrite).toHaveBeenCalledWith('第二句很长很长。', 'shorten')
+    expect(hasToast('已用 AI 改写选中的文字')).toBe(true)
+    act(() => {
+      editorOf().commands.undo()
+    })
+    expect(prose().textContent).toBe('第一句。第二句很长很长。')
+  })
+
+  test('改写之后又接着写：撤销提示收起，不会把后来写的一起换掉', async () => {
+    await openOverlay()
+    api.email.aiRewrite.mockResolvedValue({ text: '润色过的回复' })
+    runCommand('aiRewritePolish')
+    await waitFor(() => expect(prose().textContent).toBe('润色过的回复'))
+    expect(hasToast('已用 AI 改写正文')).toBe(true)
+    act(() => {
+      editorOf().commands.setContent('<p>润色过的回复，再补一句</p>', { emitUpdate: true })
+    })
+    expect(hasToast('已用 AI 改写正文')).toBe(false)
+    expect(prose().textContent).toBe('润色过的回复，再补一句')
+  })
+
+  test('等结果期间又改了正文：不替换，说明原因', async () => {
+    await openOverlay()
+    let finish!: (v: unknown) => void
+    api.email.aiRewrite.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    runCommand('aiRewriteFormal')
+    act(() => {
+      editorOf().commands.setContent('<p>我又改了</p>', { emitUpdate: true })
+    })
+    await act(async () => finish({ text: '正式的版本' }))
+    expect(prose().textContent).toBe('我又改了')
+    expect(hasToast('改写期间正文又改过，这次没有替换')).toBe(true)
+  })
+
+  test('没配模型：说明原因，正文不动', async () => {
+    await openOverlay()
+    api.email.aiRewrite.mockResolvedValue({ text: '', error: 'E_NO_LLM_KEY' })
+    runCommand('aiRewriteTranslate')
+    await waitFor(() => expect(hasToast('AI 没能改写')).toBe(true))
+    const failed = useToastStore.getState().items.find((i) => i.title === 'AI 没能改写')
+    expect(failed?.detail).toBe('还没有配置 AI 模型，到设置里配好后再试。')
+    expect(prose().textContent).toBe('AI 写的建议')
   })
 })
 

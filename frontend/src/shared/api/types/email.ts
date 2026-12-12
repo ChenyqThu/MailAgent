@@ -461,6 +461,22 @@ export interface EmailApi {
    *  E_TIMEOUT / E_NO_OUTPUT), 前端据 error 码给友好提示。web 端无 LLM key/端点,
    *  返回 E_UNSUPPORTED。 */
   nlToDsl(nl: string): Promise<NlToDslResult>
+  /** 撰写里的 AI 改写：按指令改写一段文字（单次 LLM 调用，main 进程）。永不 reject —— 失败以
+   *  { text: '', error } 返回（E_NO_LLM_KEY / E_EMPTY / E_UPSTREAM / E_QUOTA / E_TIMEOUT /
+   *  E_NO_OUTPUT / E_TRUNCATED）。web 端没有 LLM 配置，返回 E_UNSUPPORTED。 */
+  aiRewrite(text: string, instruction: ComposeRewriteInstruction): Promise<ComposeRewriteResult>
+}
+
+/** AI 改写的指令：润色、缩短、改正式、中英互译。 */
+export type ComposeRewriteInstruction = 'polish' | 'shorten' | 'formal' | 'translate'
+
+export interface ComposeRewriteResult {
+  /** 改写后的纯文本；error 非空时为 ''。 */
+  text: string
+  /** 结构化错误码；成功时省略。 */
+  error?: string
+  /** 给开发者看的说明，界面以 error 码为准。 */
+  message?: string
 }
 
 /** P4b — `email.nlToDsl` 的返回形状 (镜像 main 侧 handlers/nl_search.ts)。 */

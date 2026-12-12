@@ -147,14 +147,15 @@ export function MatterTagManagerModal({
       markRenaming(nextName, false)
       if (!merging) replaceTagInView(nextName, name)
     },
-    onSuccess: (_result, { name, nextName, merging }, { undo }) => {
+    onSuccess: (result, { name, nextName, merging }, { undo }) => {
       markRenaming(nextName, false)
       // 事项上的标签名也换了，列表和详情一起重拉。
       void invalidateMatterTags()
       const title = t('matters.tags.renamed', { name, nextName })
+      if (merging) replaceTagInView(name, nextName)
       // 合并之后分不清哪些事项原来叫哪个名字，反向改名会把原本就叫新名字的事项一起改走。
-      if (merging) {
-        replaceTagInView(name, nextName)
+      // 以后端为准：标签列表不数废纸篓里的事项，只在那里出现的同名标签前端看不到。
+      if (result.merged ?? merging) {
         toastSuccess(title)
         return
       }

@@ -17,14 +17,15 @@ import {
   Send,
   Sparkles,
   Trash2,
-  UserPlus
+  UserPlus,
+  Wand2
 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { isEditableTarget, isInsideOverlay } from '@shared/hooks/useShortcut'
-import { toastInfo, toastSuccess } from '@shared/state/toast'
+import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 import { useActiveEmail } from '@shared/state/active-email'
 import { registerDraftEditor, useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
@@ -43,6 +44,7 @@ import {
 } from '@shared/lib/emailComposerHtml'
 import { useAppearance } from '@shared/state/appearance'
 import { plaintextToHtml } from '@shared/lib/plaintext_html'
+import { closeHistory } from '@tiptap/pm/history'
 import { splitQuoteHtml } from '@shared/lib/quoteSplit'
 import { LibraryFilePickerDialog } from '@shared/components/library/LibraryFilePickerDialog'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
@@ -61,6 +63,7 @@ import type {
   ComposeDraftOpts,
   ComposeImportance,
   ComposeMode,
+  ComposeRewriteInstruction,
   ComposeWireMode,
   ContactSuggestion,
   DraftPlanResult,
@@ -401,6 +404,10 @@ function ComposePanelBody({
   const [planSuggestion, setPlanSuggestion] = useState<string | null>(null)
   /** 正文还是自动填入的 AI 建议，一个字没改。 */
   const [aiBody, setAiBody] = useState(false)
+  /** AI 改写前的正文：提示条「恢复原文」用，用户再改动就清掉。 */
+  const [rewriteBefore, setRewriteBefore] = useState<string | null>(null)
+  /** AI 改写或重新起草的撤销提示：用户接着改正文就收起，免得撤销时把后来写的一起换掉（⌘Z 仍可逐步回退）。 */
+  const rewriteUndoToastRef = useRef<number | null>(null)
   useEffect(() => {
     if (planApplied || !editor || awaitingRestore) return
     if (isDraftEdit) {
@@ -515,6 +522,11 @@ function ComposePanelBody({
       if (programmaticRef.current) return
       latestBodyHtmlRef.current = editor.getHTML()
       setAiBody(false)
+      setRewriteBefore(null)
+      if (rewriteUndoToastRef.current !== null) {
+        useToastStore.getState().dismiss(rewriteUndoToastRef.current)
+        rewriteUndoToastRef.current = null
+      }
       markDirty()
     }
     editor.on('update', onUpdate)
@@ -714,7 +726,7 @@ function ComposePanelBody({
       const before = editor.getHTML()
       editor.chain().focus().setContent(html, { emitUpdate: true }).run()
       setAiBody(true)
-      offerUndo({
+      rewriteUndoToastRef.current = offerUndo({
         title: t('compose.aiRedraftDone'),
         undo: () => {
           if (!editor.isDestroyed)
@@ -731,6 +743,72 @@ function ComposePanelBody({
       })
     } finally {
       if (mountedRef.current) setRedrafting(false)
+    }
+  }
+
+  // AI 改写：选中了文字只改选中的部分，没选中就改整封正文（引用的原文不在编辑器里）。编辑器里
+  // ⌘Z 能回退，撤销提示和提示条也能换回原文。
+  const [rewriting, setRewriting] = useState(false)
+  const canRewrite = editor !== null && formReady
+  const rewrite = async (instruction: ComposeRewriteInstruction): Promise<void> => {
+    if (!canRewrite || rewriting || editor === null) return
+    const { from, to, empty: whole } = editor.state.selection
+    const text = whole
+      ? editor.getText({ blockSeparator: '\n\n' })
+      : editor.state.doc.textBetween(from, to, '\n\n')
+    if (text.trim() === '') {
+      toastInfo(t('compose.aiRewrite.empty'))
+      return
+    }
+    const docAtStart = editor.state.doc
+    setRewriting(true)
+    try {
+      const result = await mailApi.email.aiRewrite(text, instruction)
+      if (!mountedRef.current || editor.isDestroyed) return
+      if (result.error !== undefined) {
+        toastFailure({
+          title: t('compose.aiRewrite.failed'),
+          error: Object.assign(new Error(result.message ?? result.error), { code: result.error }),
+          t,
+          detail:
+            result.error === 'E_NO_LLM_KEY'
+              ? t('compose.aiRewrite.noKey')
+              : result.error === 'E_UNSUPPORTED'
+                ? t('compose.aiRewrite.unsupported')
+                : result.error === 'E_NO_OUTPUT' || result.error === 'E_TRUNCATED'
+                  ? t('compose.aiRewrite.noOutput')
+                  : undefined
+        })
+        return
+      }
+      // 等结果期间用户又改了正文：原来的位置已经对不上，不替换。
+      if (editor.state.doc !== docAtStart) {
+        toastInfo(t('compose.aiRewrite.changed'))
+        return
+      }
+      const before = editor.getHTML()
+      // 单独成一步：⌘Z 只退回这次改写，不连带之前刚打的字。
+      const chain = editor
+        .chain()
+        .focus()
+        .command(({ tr }) => {
+          closeHistory(tr)
+          return true
+        })
+      if (whole) chain.setContent(plaintextToHtml(result.text), { emitUpdate: true }).run()
+      else if (result.text.includes('\n'))
+        chain.insertContentAt({ from, to }, plaintextToHtml(result.text)).run()
+      else chain.insertContentAt({ from, to }, { type: 'text', text: result.text }).run()
+      setRewriteBefore(before)
+      rewriteUndoToastRef.current = offerUndo({
+        title: t(whole ? 'compose.aiRewrite.doneBody' : 'compose.aiRewrite.doneSelection'),
+        undo: () => {
+          if (!editor.isDestroyed)
+            editor.chain().focus().setContent(before, { emitUpdate: true }).run()
+        }
+      })
+    } finally {
+      if (mountedRef.current) setRewriting(false)
     }
   }
 
@@ -1409,6 +1487,21 @@ function ComposePanelBody({
         enabled: canRedraft && !busy && !redrafting,
         run: () => void redraft()
       },
+      ...(
+        [
+          ['polish', 'aiRewritePolish', 'ai polish rewrite improve', 'AI 改写 润色'],
+          ['shorten', 'aiRewriteShorten', 'ai shorten rewrite concise', 'AI 改写 缩短 精简'],
+          ['formal', 'aiRewriteFormal', 'ai formal rewrite professional', 'AI 改写 正式'],
+          ['translate', 'aiRewriteTranslate', 'ai translate rewrite english chinese', 'AI 翻译 中英']
+        ] as const
+      ).map(([instruction, labelKey, en, zh]) => ({
+        id: labelKey,
+        label: t(`palette.commands.${labelKey}`),
+        keywords: [en, zh],
+        icon: Wand2,
+        enabled: canRewrite && !busy && !rewriting,
+        run: () => void rewrite(instruction)
+      })),
       {
         id: 'attach',
         label: t('palette.commands.composeAttach'),
@@ -1531,6 +1624,8 @@ function ComposePanelBody({
         onFilesSelected={attachments.handleFilesSelected}
         onAiRedraft={canRedraft ? () => void redraft() : undefined}
         aiRedrafting={redrafting}
+        onAiRewrite={canRewrite ? (instruction) => void rewrite(instruction) : undefined}
+        aiRewriting={rewriting}
       />
 
       {!isDraftEdit && planQ.isError && (
@@ -1605,6 +1700,14 @@ function ComposePanelBody({
             setPlanSuggestion(null)
           }}
           onDismiss={() => setPlanSuggestion(null)}
+        />
+      )}
+      {rewriteBefore !== null && (
+        <ComposeNoticeBar
+          message={t('compose.aiRewrite.notice')}
+          actionLabel={t('compose.aiRewrite.restore')}
+          onAction={() => editor?.chain().focus().setContent(rewriteBefore, { emitUpdate: true }).run()}
+          onDismiss={() => setRewriteBefore(null)}
         />
       )}
       {aiBody && (

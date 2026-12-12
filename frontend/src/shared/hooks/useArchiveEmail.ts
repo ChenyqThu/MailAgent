@@ -102,18 +102,19 @@ export function useMoveEmails(): (
       )
 
       const okTitle = title(moved.length)
-      const detail =
-        failed.length > 0 ? t('toolbarToast.movePartial', { n: failed.length }) : undefined
+      // 没移走的另起一条失败提示：写明原因，带「复制详情」。
+      if (failed.length > 0) {
+        toastFailure({ title: t('toolbarToast.movePartial', { n: failed.length }), error, t })
+      }
       const origins = await Promise.all(
         moved.map(async (m) => ({ id: m.id, to: await imapNameOf(m.from, queryClient, mailApi) }))
       )
       if (origins.some((o) => o.to === null)) {
-        toastSuccess(okTitle, detail)
+        toastSuccess(okTitle)
         return
       }
       offerUndo({
         title: okTitle,
-        detail,
         undo: () => Promise.all(origins.map((o) => mailApi.email.move(o.id, o.to!))),
         onUndone: () => {
           void refresh()

@@ -37,6 +37,7 @@ import { DETACHED_WINDOW, LAUNCH_ID, MAIN_WINDOW, ONBOARDING_WINDOW } from './li
 import { registerEmailHandlers } from './handlers/email'
 import { registerAttachmentHandlers } from './handlers/attachment'
 import { registerNlSearchHandlers } from './handlers/nl_search'
+import { registerComposeRewriteHandlers } from './handlers/compose_rewrite'
 import { registerChatLocalBridge } from './chat_local_bridge'
 import { getChatDb } from './chat_db'
 import { startEventsBridge, onSseEvent } from './events_bridge'
@@ -505,6 +506,7 @@ app.whenReady().then(async () => {
   registerAttachmentHandlers()
   // P4b — AI 自然语言检索: 自然语言 → DSL (单次 LLM 调用, 不碰 P4a 搜索逻辑)。
   registerNlSearchHandlers()
+  registerComposeRewriteHandlers()
   // V2.1 阶段 3c-4 cutover — chat 引擎全部下沉 renderer（ElectronApi.chat = ChatRuntime 经
   // loopback serve-api，3c-3）。main 不再持 chat IPC handler / dispatcher / 本地 backend
   // （custom-api + notion-agent 由 serve-api 接管）。仅保留 ai_chat.db schema bootstrap：

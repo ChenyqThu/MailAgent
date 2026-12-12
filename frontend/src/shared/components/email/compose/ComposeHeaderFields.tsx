@@ -15,6 +15,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Wand2,
   X
 } from 'lucide-react'
 
@@ -23,7 +24,11 @@ import { shortcutHint } from '@shared/lib/formatShortcut'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import type { ComposeImportance, ComposeMode } from '@shared/api/types'
+import type {
+  ComposeImportance,
+  ComposeMode,
+  ComposeRewriteInstruction
+} from '@shared/api/types'
 
 import { isOverlayMode, type ComposeTabDraftMode } from './composeTabDraft'
 import { RecipientField } from './RecipientField'
@@ -151,6 +156,65 @@ function ModeLabel({
   )
 }
 
+const REWRITE_OPTS: ReadonlyArray<ComposeRewriteInstruction> = [
+  'polish',
+  'shorten',
+  'formal',
+  'translate'
+]
+
+/** AI 改写菜单：选中了文字只改选中的部分，没选中就改整封正文。 */
+function AiRewriteMenu({
+  disabled,
+  working,
+  onRewrite
+}: {
+  disabled: boolean
+  working: boolean
+  onRewrite: (instruction: ComposeRewriteInstruction) => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled || working}
+        aria-busy={working || undefined}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="gbtn gbtn-bare"
+        style={{ height: '34px' }}
+        title={t('compose.aiRewrite.menuHint')}
+      >
+        {working ? (
+          <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+        ) : (
+          <Wand2 size={13} strokeWidth={2} />
+        )}
+        {working ? t('compose.aiRewrite.working') : t('compose.aiRewrite.menu')}
+        <ChevronDown size={11} strokeWidth={2} />
+      </button>
+      <Popmenu
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={t('compose.aiRewrite.menu')}
+        triggerRef={triggerRef}
+        width={200}
+        items={REWRITE_OPTS.map((instruction) => ({
+          kind: 'action' as const,
+          id: instruction,
+          label: t(`compose.aiRewrite.${instruction}`),
+          onSelect: () => onRewrite(instruction)
+        }))}
+      />
+    </div>
+  )
+}
+
 interface ComposeActionHeaderProps {
   mode: ComposeTabDraftMode
   modeLocked: boolean
@@ -177,6 +241,9 @@ interface ComposeActionHeaderProps {
   /** 让 AI 重新起草回复；不传时没有这个按钮（转发、写新邮件、草稿）。 */
   onAiRedraft?: () => void
   aiRedrafting?: boolean
+  /** 让 AI 改写选中的文字或整封正文；不传时没有这个菜单。 */
+  onAiRewrite?: (instruction: ComposeRewriteInstruction) => void
+  aiRewriting?: boolean
 }
 
 /** Top Outlook-style compose action bar. */
@@ -202,7 +269,9 @@ export function ComposeActionHeader({
   onOpenLibraryPicker,
   onFilesSelected,
   onAiRedraft,
-  aiRedrafting = false
+  aiRedrafting = false,
+  onAiRewrite,
+  aiRewriting = false
 }: ComposeActionHeaderProps): React.ReactElement {
   const { t } = useTranslation()
   const isDraftEdit = mode === 'draft-edit'
@@ -324,6 +393,9 @@ export function ComposeActionHeader({
           )}
           {aiRedrafting ? t('compose.aiRedrafting') : t('compose.aiRedraft')}
         </button>
+      )}
+      {onAiRewrite && (
+        <AiRewriteMenu disabled={busy} working={aiRewriting} onRewrite={onAiRewrite} />
       )}
       <input
         ref={fileInputRef}

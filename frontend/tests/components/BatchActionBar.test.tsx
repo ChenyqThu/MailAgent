@@ -32,6 +32,7 @@ import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import { useEnvStore } from '@shared/state/env'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useBatch } from '@shared/state/batch'
+import { useEmailFilter } from '@shared/state/email-filter'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -126,7 +127,12 @@ beforeEach(() => {
       processing_status: null
     }))
   )
-  useActiveEmail.setState({ activeInternalId: 4, orderedIds: [4, 3, 2, 1], navTargetId: null })
+  useActiveEmail.setState({
+    activeInternalId: 4,
+    orderedIds: [4, 3, 2, 1],
+    navTargetId: null,
+    collapsedThreads: new Map()
+  })
 })
 afterEach(() => {
   act(() => useBatch.getState().exit())
@@ -201,7 +207,9 @@ describe('批量写入', () => {
     expect(selected()).toEqual([3])
     const toast = useToastStore.getState().items.find((i) => i.action?.kind === 'undo')
     expect(toast?.title).toBe('归档：已处理 1 封')
-    expect(toast?.detail).toBe('1 封没能移走，已放回列表')
+    expect(useToastStore.getState().items.find((i) => i.variant === 'error')?.title).toBe(
+      '1 封没能移走，已放回列表'
+    )
     await act(async () => useToastStore.getState().runAction(toast!.id))
     expect(move).toHaveBeenCalledWith(4, 'INBOX')
   })
@@ -217,6 +225,131 @@ describe('批量写入', () => {
     })
     expect(move).toHaveBeenCalledWith(4, 'Jira')
     expect(useToastStore.getState().items[0]?.title).toBe('已把 1 封移到「Jira」')
+  })
+
+  test('标记完成：勾选里有折叠线程的母行时，整条线程一并摘旗；撤销一起还原', async () => {
+    const row = (id: number, flagged: boolean) => ({
+      internal_id: id,
+      is_read: false,
+      is_flagged: flagged,
+      processing_status: null
+    })
+    client.setQueryData(LIST, [
+      row(4, true),
+      row(10, true),
+      row(11, true),
+      row(3, false),
+      row(2, true)
+    ])
+    useActiveEmail.setState({
+      collapsedThreads: new Map([
+        [4, [4, 10, 11]],
+        [10, [4, 10, 11]],
+        [11, [4, 10, 11]]
+      ])
+    })
+    render(ui({ ids: [4, 3, 2], listed: [4, 10, 11, 3, 2] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 2]))
+    await click('标记完成')
+    expect(flag.mock.calls).toEqual([
+      [4, { isFlagged: false, processingStatus: '已完成', cascadeThread: true }],
+      [2, { isFlagged: false, processingStatus: '已完成' }]
+    ])
+    const flaggedIds = (): number[] =>
+      (client.getQueryData<Array<{ internal_id: number; is_flagged: boolean }>>(LIST) ?? [])
+        .filter((r) => r.is_flagged)
+        .map((r) => r.internal_id)
+    expect(flaggedIds()).toEqual([])
+
+    const toasts = useToastStore.getState().items.filter((i) => i.action?.kind === 'undo')
+    expect(toasts).toHaveLength(1)
+    flag.mockClear()
+    await act(async () => useToastStore.getState().runAction(toasts[0]!.id))
+    expect(flag.mock.calls).toEqual([
+      [null, { ids: [2, 4], isFlagged: true, processingStatus: '已同步' }],
+      [null, { ids: [10, 11], isFlagged: true }]
+    ])
+    expect(flaggedIds()).toEqual([4, 10, 11, 2])
+  })
+
+  test('标记完成：单封那一半全没找到时，已写进去的线程母行不回滚', async () => {
+    flag.mockImplementation(async (id: number | null, opts: { ids?: number[] }) =>
+      id === 2
+        ? { updated_ids: [], not_found: [2] }
+        : { updated_ids: id === null ? opts.ids : [id] }
+    )
+    const row = (id: number) => ({
+      internal_id: id,
+      is_read: false,
+      is_flagged: true,
+      processing_status: null
+    })
+    client.setQueryData(LIST, [row(4), row(10), row(2)])
+    useActiveEmail.setState({
+      collapsedThreads: new Map([
+        [4, [4, 10]],
+        [10, [4, 10]]
+      ])
+    })
+    render(ui({ ids: [4, 2], listed: [4, 10, 2] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 2]))
+    await click('标记完成')
+    const flaggedIds = (
+      client.getQueryData<Array<{ internal_id: number; is_flagged: boolean }>>(LIST) ?? []
+    )
+      .filter((r) => r.is_flagged)
+      .map((r) => r.internal_id)
+    expect(flaggedIds).toEqual([2])
+    expect(useToastStore.getState().items.some((i) => i.variant === 'error')).toBe(false)
+  })
+
+  test('移到…：在「已标旗」里也不列已经都在收件箱的邮件的收件箱；混选时只移不在目标里的', async () => {
+    const row = (id: number, mailbox: string) => ({
+      internal_id: id,
+      is_read: false,
+      is_flagged: true,
+      processing_status: null,
+      mailbox
+    })
+    client.setQueryData(LIST, [row(4, '收件箱'), row(3, 'Jira'), row(2, '收件箱')])
+    useEmailFilter.setState({ view: 'flagged', customMailbox: null })
+    render(ui({ ids: [4, 3, 2] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 2]))
+    await click('移到…')
+    expect(screen.queryByRole('menuitem', { name: '收件箱' })).toBeNull()
+    expect(await screen.findByRole('menuitem', { name: 'Jira' })).toBeTruthy()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+    act(() => useBatch.getState().selectAll([4, 3]))
+    await click('移到…')
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: '收件箱' }))
+    })
+    expect(move.mock.calls).toEqual([[3, 'INBOX']])
+    useEmailFilter.setState({ view: 'inbox', customMailbox: null })
+  })
+
+  test('批量移动部分失败：另起一条失败提示，写明原因，能复制详情', async () => {
+    move.mockImplementation(async (id: number) => {
+      if (id === 3) throw Object.assign(new Error('IMAP MOVE refused'), { code: 'E_UPSTREAM' })
+      return { from_mailbox: '收件箱' }
+    })
+    render(ui({ ids: [4, 3] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    await click('移到…')
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Jira' }))
+    })
+    const items = useToastStore.getState().items
+    expect(items.find((i) => i.action?.kind === 'undo')?.title).toBe('已把 1 封移到「Jira」')
+    const failure = items.find((i) => i.variant === 'error')
+    expect(failure?.title).toBe('1 封没能移走，已放回列表')
+    expect(failure?.detail).toBe(i18n.t('errors.upstream'))
+    expect(failure?.action?.label).toBe('复制详情')
   })
 
   test('重传 Notion 收在「更多」里，先确认会覆盖几个页面；取消就不发请求', async () => {

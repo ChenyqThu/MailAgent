@@ -204,9 +204,13 @@ export function matterDueDayDiff(dueAt: number, now: number): number {
  *  7 天含逾期 ×1），三处必须是同一个谓词的三种消费方式,不是三份实现。 */
 export const MATTER_DUE_SOON_WINDOW_DAYS = 7
 
+/** 已完成、已取消的事项不存在「到期」，不算在内。 */
 export function isMatterDueSoon(matter: Matter, now: number): boolean {
   return (
-    matter.due_at != null && matterDueDayDiff(matter.due_at, now) <= MATTER_DUE_SOON_WINDOW_DAYS
+    matter.status !== 'done' &&
+    matter.status !== 'canceled' &&
+    matter.due_at != null &&
+    matterDueDayDiff(matter.due_at, now) <= MATTER_DUE_SOON_WINDOW_DAYS
   )
 }
 

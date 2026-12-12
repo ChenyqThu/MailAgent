@@ -19,6 +19,7 @@ const { api, detailProps } = vi.hoisted(() => ({
     get: vi.fn(),
     create: vi.fn(),
     archive: vi.fn(),
+    patch: vi.fn(),
     listTags: async () => ({ items: [] }),
     duplicateCandidates: async () => []
   }
@@ -41,13 +42,13 @@ vi.mock('@shared/components/matters/MatterDetail', () => ({
   MatterDetail: (props: {
     matterId: string
     onLifecycleLeave(id: string): void
-    onLifecycleUndone(id: string): void
+    onLifecycleUndone(id: string, cause: 'failed' | 'undone'): void
   }) => {
     detailProps.current = props
     return (
       <div data-testid="matter-detail" data-matter-id={props.matterId}>
         <button onClick={() => props.onLifecycleLeave(props.matterId)}>离开</button>
-        <button onClick={() => props.onLifecycleUndone('MAT-0002')}>撤销归档</button>
+        <button onClick={() => props.onLifecycleUndone('MAT-0002', 'undone')}>撤销归档</button>
       </div>
     )
   }
@@ -58,7 +59,9 @@ const { resetMatterWorkspace, useMatterWorkspace } =
   await import('@shared/components/matters/matterWorkspaceStore')
 const { resetMatterCreateDrafts } = await import('@shared/components/matters/matterCreateDraft')
 const { MAIN_SLOT, useTabWorkspace } = await import('@shared/state/tab-workspace')
-const { _resetMatterIdentityForTest } = await import('@shared/components/matters/matterTabIdentity')
+const { _resetMatterIdentityForTest, registerMatterIdentity } = await import(
+  '@shared/components/matters/matterTabIdentity'
+)
 const { useComposeNewStore } = await import('@shared/state/compose-new')
 const { useNavShell } = await import('@shared/state/nav-shell')
 const { qk } = await import('@shared/lib/queryKeys')
@@ -127,6 +130,7 @@ beforeEach(() => {
   api.get.mockReset()
   api.create.mockReset()
   api.archive.mockReset()
+  api.patch.mockReset()
   resetMatterWorkspace()
   resetMatterCreateDrafts()
   useTabWorkspace.setState({ tabs: [], active: MAIN_SLOT, closedStack: [] })
@@ -187,14 +191,14 @@ describe('归档之后', () => {
 })
 
 describe('清单行的右键菜单', () => {
-  const menuItem = (name: RegExp | string): HTMLElement =>
-    screen.getByRole('menuitem', { name })
+  const menuItem = (name: RegExp | string): HTMLElement => screen.getByRole('menuitem', { name })
 
   test('右键能改状态、归档、移到废纸篓、复制编号；⇧F10 也能打开', async () => {
     await open()
     fireEvent.contextMenu(row('MAT-0001')!)
     expect(screen.getByRole('menu', { name: '事项1' })).toBeTruthy()
-    for (const name of [/^改状态/, /^归档/, /^移到废纸篓/, /^复制编号/]) expect(menuItem(name)).toBeTruthy()
+    for (const name of [/^改状态/, /^归档/, /^移到废纸篓/, /^复制编号/])
+      expect(menuItem(name)).toBeTruthy()
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
 
@@ -216,6 +220,70 @@ describe('清单行的右键菜单', () => {
     await waitFor(() => expect(row('MAT-0002')).toBeTruthy())
     expect(selected()).toBe('MAT-0002')
     expect(useToastStore.getState().items.map((item) => item.title)).toContain('事项更新失败')
+  })
+
+  test('归档失败时人已经点到别的事项：只说明失败，不把选中拉回去', async () => {
+    let fail: (error: Error) => void = () => {}
+    api.archive.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+    await open()
+    fireEvent.contextMenu(row('MAT-0002')!)
+    fireEvent.click(menuItem(/^归档/))
+    await waitFor(() => expect(selected()).toBe('MAT-0003'))
+    fireEvent.click(row('MAT-0001')!)
+    await waitFor(() => expect(selected()).toBe('MAT-0001'))
+
+    await act(async () => fail(new Error('down')))
+    await waitFor(() => expect(row('MAT-0002')).toBeTruthy())
+    expect(selected()).toBe('MAT-0001')
+    expect(useToastStore.getState().items.map((item) => item.title)).toContain('事项更新失败')
+  })
+
+  test('归档失败、选中被另一个事项标签接管、人没再点：失败时换回原来那条', async () => {
+    server = [makeMatter(2)]
+    let fail: (error: Error) => void = () => {}
+    api.archive.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+    await open()
+    registerMatterIdentity(5, 'MAT-0005')
+    act(() => void useTabWorkspace.getState().openTab('matter', 5, '事项5'))
+    act(() => useTabWorkspace.getState().activateTab('matter:2'))
+    await waitFor(() => expect(selected()).toBe('MAT-0002'))
+    fireEvent.contextMenu(row('MAT-0002')!)
+    fireEvent.click(menuItem(/^归档/))
+    await waitFor(() => expect(selected()).toBe('MAT-0005'))
+
+    await act(async () => fail(new Error('down')))
+    await waitFor(() => expect(selected()).toBe('MAT-0002'))
+  })
+
+  test('改状态：成功后给撤销', async () => {
+    api.patch.mockImplementation(async (id: string, input: Pick<Matter, 'status'>) => {
+      server = server.map((item) => (item.public_id === id ? { ...item, ...input } : item))
+      return {
+        matter: server.find((item) => item.public_id === id),
+        undo: {
+          tool: 'matter_update',
+          label: '撤销事项更新',
+          input: {
+            public_id: id,
+            operation: 'patch',
+            patch: { status: 'active' },
+            expected_version: 2,
+            reverses_event_id: 9
+          }
+        }
+      }
+    })
+    await open()
+    fireEvent.contextMenu(row('MAT-0001')!)
+    fireEvent.click(menuItem(/^改状态/))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /已完成/ }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
+    const toast = await waitFor(() => {
+      const item = useToastStore.getState().items.find((entry) => entry.action?.kind === 'undo')
+      expect(item?.title).toBe('已把「事项1」改为「已完成」')
+      return item!
+    })
+    expect(toast).toBeTruthy()
   })
 
   test('归档没在看的那一行：选中不动，成功后报结果', async () => {

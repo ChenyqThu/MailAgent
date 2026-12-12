@@ -5,6 +5,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { CalendarPlus, Check, Folder, Loader2, RotateCcw, Sparkles } from 'lucide-react'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { parseQuickEvent } from '@shared/components/calendar/lib/quickEvent'
 import { openNewEvent } from '@shared/state/new-event'
@@ -725,12 +726,12 @@ export function useCommandPaletteActions({
         if (failedIds.length > 0) {
           console.error('[palette] re-run AI failed', errors)
           const retryIds = [...failedIds]
-          useToastStore.getState().push({
-            variant: 'error',
+          toastFailure({
             title: t('palette.actions.partialFail', { failed: retryIds.length }),
+            error: errors[0],
+            t,
             detail:
               notStarted > 0 ? t('palette.actions.reRunNotStarted', { n: notStarted }) : undefined,
-            ttlMs: 0,
             action: {
               label: t('palette.actions.reRunRetryFailed', { n: retryIds.length }),
               onClick: () => void run(retryIds)

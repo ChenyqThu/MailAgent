@@ -164,6 +164,15 @@ describe('标签管理', () => {
     expect(useMatterWorkspace.getState().query.tags).toEqual(['法务'])
   })
 
+  test('新名字只在废纸篓的事项上出现：后端报合并，也不给撤销', async () => {
+    renameTag.mockResolvedValue({ merged: true })
+    const input = screen.getByDisplayValue('客户')
+    fireEvent.change(input, { target: { value: '旧项目' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(toasts()).toEqual(['已把「客户」改名为「旧项目」']))
+    expect(useToastStore.getState().items[0].action).toBeUndefined()
+  })
+
   test('合并失败：筛选原样保留', async () => {
     renameTag.mockRejectedValue(new Error('down'))
     const store = useMatterWorkspace.getState()

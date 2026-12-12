@@ -42,7 +42,9 @@ export type {
   EmailFlagOpts,
   EmailPinOpts,
   EmailApi,
-  NlToDslResult
+  NlToDslResult,
+  ComposeRewriteInstruction,
+  ComposeRewriteResult
 } from './types/email'
 export type {
   TargetLang,

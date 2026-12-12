@@ -169,6 +169,23 @@ describe('点一下就生效的写入', () => {
     ])
   })
 
+  test('改状态成功后给 8 秒撤销，撤销写回原来的状态', async () => {
+    const undo = descriptor({ patch: { status: 'active' } })
+    mattersApi.patch.mockImplementation(async (_id: string, input: object) => {
+      server.matter = { ...server.matter, ...input, version: 4 }
+      return { matter: server.matter, undo }
+    })
+    renderDetail()
+    await screen.findByText('Vendor launch')
+    await pickStatus('受阻')
+    await waitFor(() =>
+      expect(toasts().map((toast) => toast.title)).toEqual(['已把「Vendor launch」改为「受阻」'])
+    )
+    expect(toasts()[0]!.action?.kind).toBe('undo')
+    undoLatestToast()
+    await waitFor(() => expect(applyUndo).toHaveBeenCalledWith(undo, { reason: '撤销' }))
+  })
+
   test('连着勾两条再改状态：逐个写入、版本接着走，中途的重拉不让后面的闪回', async () => {
     server.items = [item({ id: 7 }), item({ id: 8, title: '整理报价' })]
     const { client } = renderDetail()
@@ -199,7 +216,7 @@ describe('点一下就生效的写入', () => {
     await waitFor(() => expect(client.isMutating()).toBe(0))
     expect(held.map((write) => write.version)).toEqual([3, 4, 5])
     expect(shown()).toEqual(['true', 'true', true])
-    expect(toasts()).toEqual([])
+    expect(toasts().map((toast) => toast.title)).toEqual(['已把「Vendor launch」改为「受阻」'])
     // 队列清空后补上推迟的那次重拉。
     await waitFor(() =>
       expect(client.getQueryState(['matters', 'detail', 'MAT-0042'])?.fetchStatus).toBe('idle')
@@ -328,7 +345,7 @@ describe('归档', () => {
     await waitFor(() => expect(toasts()).toHaveLength(1))
     expect(onUndone).not.toHaveBeenCalled()
     undoLatestToast()
-    await waitFor(() => expect(onUndone).toHaveBeenCalledWith('MAT-0042'))
+    await waitFor(() => expect(onUndone).toHaveBeenCalledWith('MAT-0042', 'undone'))
   })
 })
 

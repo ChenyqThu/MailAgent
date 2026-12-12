@@ -265,6 +265,8 @@ export interface MatterTagMutationResult {
   event_ids?: number[]
   warnings?: string[]
   affected_count?: number
+  /** 改名：新名字原本就存在（含只在废纸篓事项上出现的），两个标签合成了一个。 */
+  merged?: boolean
 }
 
 export const MATTER_ACCESS_POLICIES = ['allowed', 'metadata_only', 'excluded'] as const

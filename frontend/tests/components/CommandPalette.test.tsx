@@ -282,7 +282,9 @@ describe('CommandPalette — 一句话新建日程', () => {
     openPalette()
     renderPalette()
     await waitFor(() => screen.getByRole('combobox'))
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '新建日程 明天 15:00 评审' } })
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: '新建日程 明天 15:00 评审' }
+    })
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     const row = await screen.findByText(
@@ -613,6 +615,13 @@ describe('CommandPalette — interactions', () => {
       return item!
     })
     expect(JSON.stringify(toast)).not.toContain('E_UPSTREAM')
+    expect(toast.secondaryAction?.label).toBe('复制详情')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    act(() => toast.secondaryAction!.onClick())
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('E_UPSTREAM'))
+    )
     mockLlmRun.mockClear().mockResolvedValue({})
     act(() => useToastStore.getState().runAction(toast.id))
     await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('已重新分析 1 封'))

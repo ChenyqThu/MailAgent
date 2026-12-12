@@ -10,13 +10,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, CheckCircle2, Flag, FolderInput, Mail, MailOpen, X } from 'lucide-react'
 
 import type { JobEnqueueResult } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { decodeImapUtf7 } from '@shared/lib/imapUtf7'
+import { isInboxMailbox } from '@shared/lib/mailboxSemantics'
 import { qk } from '@shared/lib/queryKeys'
 import { useArchiveEmail, useMoveEmails } from '@shared/hooks/useArchiveEmail'
 import {
@@ -32,6 +33,7 @@ import type { ShortcutId } from '@shared/keymap'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { useActiveEmail } from '@shared/state/active-email'
 import { useBatch } from '@shared/state/batch'
 import { isComposerActive } from '@shared/state/compose'
 import { useEmailFilter } from '@shared/state/email-filter'
@@ -61,16 +63,41 @@ interface Props {
   selectedAllRead: boolean
 }
 
-/** 「移到…」：收件箱和同步列表里的自定义文件夹，当前所在的那个除外。 */
+/** 列表缓存里这些邮件现在所在的文件夹（库里存的名字：收件箱、自定义文件夹的解码路径）。 */
+function readMailboxes(client: QueryClient, ids: ReadonlyArray<number>): Map<number, string> {
+  const wanted = new Set(ids)
+  const found = new Map<number, string>()
+  for (const [, data] of client.getQueriesData<unknown>({ queryKey: qk.emails.all() })) {
+    if (!Array.isArray(data)) continue
+    for (const row of data as Array<{ internal_id?: unknown; mailbox?: unknown }>) {
+      const id = row?.internal_id
+      if (typeof id !== 'number' || !wanted.has(id) || found.has(id)) continue
+      if (typeof row.mailbox === 'string') found.set(id, row.mailbox)
+    }
+  }
+  return found
+}
+
+function isInFolder(mailbox: string | undefined, imapName: string, label: string): boolean {
+  if (mailbox === undefined) return false
+  return imapName === 'INBOX'
+    ? isInboxMailbox(mailbox)
+    : mailbox === label || mailbox === imapName
+}
+
+/** 「移到…」：收件箱和同步列表里的自定义文件夹，选中的邮件已经都在里面的除外。 */
 function MoveToMenu({
   disabled,
+  selectedIds,
   onMove
 }: {
   disabled: boolean
+  selectedIds: ReadonlyArray<number>
   onMove: (imapName: string, label: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const mailApi = useMailApi()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const customMailbox = useEmailFilter((s) => s.customMailbox)
@@ -81,11 +108,16 @@ function MoveToMenu({
     staleTime: 30_000
   })
   const here = customMailbox ?? (view === 'inbox' ? 'INBOX' : null)
+  // 「全部」「已标旗」里混着各个文件夹的邮件，按每封所在的文件夹排除。
+  const mailboxes = open ? [...readMailboxes(queryClient, selectedIds).values()] : []
+  const allIn = (f: { imap: string; label: string }): boolean =>
+    mailboxes.length === selectedIds.length &&
+    mailboxes.every((mailbox) => isInFolder(mailbox, f.imap, f.label))
   const items: PopmenuItem[] = [
     { imap: 'INBOX', label: t('batchbar.moveInbox') },
     ...(foldersQ.data?.folders ?? []).map((imap) => ({ imap, label: decodeImapUtf7(imap) }))
   ]
-    .filter((f) => f.imap !== here && f.label !== here)
+    .filter((f) => f.imap !== here && f.label !== here && !allIn(f))
     .map((f) => ({
       kind: 'action' as const,
       id: `move-${f.imap}`,
@@ -232,6 +264,28 @@ export function BatchActionBar({
     clear()
   }
 
+  // 勾选里折叠线程的母行代表整条线程（与单封「标记完成」一致）：其余成员一并摘旗，撤销一起还原。
+  function runMarkDone(): void {
+    if (empty) return
+    const ids = [...selectedIds]
+    const threads = useActiveEmail.getState().collapsedThreads
+    const parents = ids.filter((id) => (threads.get(id)?.length ?? 0) > 1)
+    const startedIn = filterKey
+    write({
+      ids,
+      opts: MARK_DONE_OPTS,
+      ...(parents.length > 0 && {
+        cascadeFrom: parents,
+        cascadeIds: [
+          ...new Set(parents.flatMap((id) => threads.get(id) ?? []).filter((id) => !ids.includes(id)))
+        ]
+      }),
+      undo: { title: (n) => t('batchToast.ok', { op: t('batchbar.markDone'), n }) },
+      onFailed: () => restoreSelection(ids, startedIn)
+    })
+    clear()
+  }
+
   // 归档和移动同样立即生效：选中的邮件先从列表里拿掉，没移走的放回来，选择也还回去。
   function runMove(start: (ids: number[], onFailed: (failed: number[]) => void) => void): void {
     if (empty) return
@@ -242,9 +296,12 @@ export function BatchActionBar({
   }
   const runArchive = (): void => runMove((ids, onFailed) => void archive(ids, { onFailed }))
   const runMoveTo = (imapName: string, label: string): void =>
-    runMove(
-      (ids, onFailed) =>
-        void moveEmails(ids, {
+    runMove((ids, onFailed) => {
+      // 已经在目标文件夹里的不发请求：服务端会当成失败。
+      const mailboxes = readMailboxes(queryClient, ids)
+      void moveEmails(
+        ids.filter((id) => !isInFolder(mailboxes.get(id), imapName, label)),
+        {
           title: (n) => t('toolbarToast.movedTo', { n, folder: label }),
           failTitle: t('toolbarToast.moveFail'),
           move: async (id) => {
@@ -254,13 +311,14 @@ export function BatchActionBar({
             return result?.from_mailbox
           },
           onFailed
-        })
-    )
+        }
+      )
+    })
 
   // 勾选了邮件时，S / U / E / ⇧E 作用于勾选的邮件，与这里的按钮相同。
-  const latest = useRef({ runBulk, runArchive, readLabel, flagLabel })
+  const latest = useRef({ runBulk, runMarkDone, runArchive, readLabel, flagLabel })
   useEffect(() => {
-    latest.current = { runBulk, runArchive, readLabel, flagLabel }
+    latest.current = { runBulk, runMarkDone, runArchive, readLabel, flagLabel }
   })
   const keysOn = mode === 'on' && !empty && !busy
   const onBatchKey = useCallback((evt: KeyboardEvent, act: () => void): boolean => {
@@ -295,8 +353,8 @@ export function BatchActionBar({
     'batchMarkDone',
     useCallback(
       (evt: KeyboardEvent) =>
-        onBatchKey(evt, () => latest.current.runBulk(t('batchbar.markDone'), MARK_DONE_OPTS)),
-      [onBatchKey, t]
+        onBatchKey(evt, () => latest.current.runMarkDone()),
+      [onBatchKey]
     ),
     { enabled: keysOn }
   )
@@ -396,7 +454,7 @@ export function BatchActionBar({
         label={t('batchbar.markDone')}
         shortcut="batchMarkDone"
         busy={busy}
-        onClick={() => runBulk(t('batchbar.markDone'), MARK_DONE_OPTS)}
+        onClick={runMarkDone}
       />
       {canMove && (
         <>
@@ -407,7 +465,7 @@ export function BatchActionBar({
             busy={busy}
             onClick={runArchive}
           />
-          <MoveToMenu disabled={busy || empty} onMove={runMoveTo} />
+          <MoveToMenu disabled={busy || empty} selectedIds={selectedIds} onMove={runMoveTo} />
         </>
       )}
       <OverflowMenu

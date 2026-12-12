@@ -1513,6 +1513,7 @@
       "reviewAccepted": "Accepted {count} changes; the current state is updated",
       "reviewRejected": "Rejected · the official state is unchanged; the proposal and reason are archived",
       "agentRuleSaved": "Follow-up rule saved · {label}",
+      "statusChanged": "Changed “{title}” to {status}",
       "transition": {
         "archive": "Archived · status unchanged. Find it under the Archived scope.",
         "reopen": "Unarchived · status unchanged",

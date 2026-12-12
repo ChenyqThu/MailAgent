@@ -190,6 +190,22 @@ describe('快捷条件', () => {
     ).toEqual(['MAT-0001', 'MAT-0002'])
   })
 
+  test('due 只算未完成的事项：已完成、已取消的不算到期，与看板 tile 数一致', () => {
+    const open = matter({ public_id: 'MAT-0001', due_at: NOW + 2 * DAY })
+    const done = matter({ public_id: 'MAT-0002', due_at: NOW + 2 * DAY, status: 'done' })
+    const canceled = matter({ public_id: 'MAT-0003', due_at: NOW - DAY, status: 'canceled' })
+    const rows = [open, done, canceled]
+    const quickFiltered = applyMatterListQuery(rows, query({ quick: ['due'] }), '', ctx)
+    expect(quickFiltered.map((row) => row.public_id)).toEqual(['MAT-0001'])
+    const stats = deriveFocusStats(
+      rows,
+      [] as MatterAttentionSignal[],
+      new Map<string, MatterUpdateSummary[]>(),
+      NOW
+    )
+    expect(quickFiltered.length).toBe(stats.dueSoonCount)
+  })
+
   test('V3-15 —— tile 计数 / tile 下的列表 / due 快捷筛选三者命中集完全一致', () => {
     // 恰好逾期 1 天、6 天后、8 天后：8 天后那条是唯一该被排除的边界用例。
     const overdue = matter({ public_id: 'MAT-0001', due_at: NOW - 1 * DAY })

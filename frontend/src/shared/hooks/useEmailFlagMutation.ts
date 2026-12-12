@@ -36,7 +36,9 @@ type FlagOpts = Pick<EmailFlagOpts, 'isRead' | 'isFlagged' | 'processingStatus'>
 export type FlagState = 'none' | 'flagged' | 'done'
 
 /** 「已完成」优先：后端保证已完成的邮件不带旗，旧数据里两者并存时按完成显示。 */
-export function flagStateOf(row: Pick<EmailFlagFields, 'is_flagged' | 'processing_status'>): FlagState {
+export function flagStateOf(
+  row: Pick<EmailFlagFields, 'is_flagged' | 'processing_status'>
+): FlagState {
   if (row.processing_status === STATUS_DONE) return 'done'
   return row.is_flagged ? 'flagged' : 'none'
 }
@@ -138,6 +140,9 @@ export interface EmailFlagWrite {
   /** 给出时（哪怕是空数组）服务端把 `ids` 所在线程其余成员的旗一并摘掉；这里列出界面上
    *  已知的成员，让它们同一帧变。 */
   cascadeIds?: ReadonlyArray<number>
+  /** 和 `cascadeIds` 一起用：只有这几封（折叠线程的母行）连带线程其余成员，`ids` 里的其他邮件
+   *  单独写，免得摘掉它们所在线程里列表上另有一行的邮件的旗。不给时 `ids` 全部连带。 */
+  cascadeFrom?: ReadonlyArray<number>
   undo?: {
     title: (updated: number) => string
     /** 界面恢复之后调用，用来把选中项换回来。 */
@@ -193,20 +198,35 @@ export function useEmailFlagMutation(): {
   const mailApi = useMailApi()
   const client = useQueryClient()
 
-  const send = async (ids: ReadonlyArray<number>, opts: EmailFlagOpts): Promise<FlagResult> => {
-    const result = (await (ids.length === 1
+  const sendRaw = async (ids: ReadonlyArray<number>, opts: EmailFlagOpts): Promise<FlagResult> =>
+    ((await (ids.length === 1
       ? mailApi.email.flag(ids[0]!, opts)
-      : mailApi.email.flag(null, { ids: [...ids], ...opts }))) as FlagResult | null
-    // 一封都没找到时接口仍然返回成功。
-    if (result?.not_found?.length && !result.updated_ids?.length) {
+      : mailApi.email.flag(null, { ids: [...ids], ...opts }))) as FlagResult | null) ?? {}
+  // 一封都没找到时接口仍然返回成功。
+  const assertFound = (result: FlagResult): FlagResult => {
+    if (result.not_found?.length && !result.updated_ids?.length) {
       throw Object.assign(new Error('email not found'), { code: 'E_NOT_FOUND' })
     }
-    return result ?? {}
+    return result
   }
+  const send = async (ids: ReadonlyArray<number>, opts: EmailFlagOpts): Promise<FlagResult> =>
+    assertFound(await sendRaw(ids, opts))
 
   const { mutate, isPending } = useOptimisticMutation<FlagResult, FlagVariables>({
-    mutationFn: ({ ids, opts, cascadeIds }) =>
-      send(ids, cascadeIds ? { ...opts, cascadeThread: true } : opts),
+    mutationFn: async ({ ids, opts, cascadeIds, cascadeFrom }) => {
+      if (!cascadeIds) return send(ids, opts)
+      const threads = cascadeFrom ? ids.filter((id) => cascadeFrom.includes(id)) : ids
+      const singles = ids.filter((id) => !threads.includes(id))
+      // 两次写入合起来判断「一封都没找到」：一半全没找到时另一半已经写进去了，不能整批回滚。
+      const results: FlagResult[] = await Promise.all([
+        threads.length > 0 ? sendRaw(threads, { ...opts, cascadeThread: true }) : {},
+        singles.length > 0 ? sendRaw(singles, opts) : {}
+      ])
+      return assertFound({
+        updated_ids: results.flatMap((r) => r.updated_ids ?? []),
+        not_found: results.flatMap((r) => r.not_found ?? [])
+      })
+    },
     optimistic: ({ ids, opts, cascadeIds }) => {
       const targets = new Set(ids)
       const cascade = new Set(cascadeIds)
@@ -238,8 +258,7 @@ export function useEmailFlagMutation(): {
       if (!variables.undo) return
       const updated = variables.ids.filter((id) => !missing.has(id))
       const title = variables.undo.title(updated.length)
-      const detail =
-        missing.size > 0 ? t('batchToast.notFound', { n: missing.size }) : undefined
+      const detail = missing.size > 0 ? t('batchToast.notFound', { n: missing.size }) : undefined
       const writes = undoWrites(updated, variables)
       if (writes === null || writes.length === 0) {
         toastSuccess(title, detail)

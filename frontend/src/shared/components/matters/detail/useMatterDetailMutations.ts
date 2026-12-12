@@ -30,7 +30,11 @@ import {
   useMatterMutation
 } from '../matterMutation'
 import { toastMatterFailure, matterWriteErrorText } from '../matterWriteErrorText'
-import { useMatterLifecycle, type MatterLifecycleOperation } from '../useMatterLifecycle'
+import {
+  useMatterLifecycle,
+  type MatterLifecycleOperation,
+  type MatterLifecycleReturnCause
+} from '../useMatterLifecycle'
 import type { useMatterUndoToast } from '../useMatterUndoToast'
 
 type MattersApi = ReturnType<typeof useMattersApi>
@@ -55,7 +59,7 @@ export interface UseMatterDetailMutationsArgs {
   /** 归档或移入回收站：写入发出之前调用，这时清单里还有这一行。 */
   onLifecycleLeave?(matterId: string): void
   /** 上面两个动作失败回滚或被撤销之后调用。 */
-  onLifecycleUndone?(matterId: string): void
+  onLifecycleUndone?(matterId: string, cause: MatterLifecycleReturnCause): void
   pushUndoToast: ReturnType<typeof useMatterUndoToast>
 }
 

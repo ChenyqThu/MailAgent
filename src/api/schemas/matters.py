@@ -748,6 +748,8 @@ class MatterTagMutationData(BaseModel):
     event_ids: list[int] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     affected_count: int = 0
+    # 改名：新名字原本就存在（含只在废纸篓事项上出现的），两个标签合成了一个，不能撤销。
+    merged: bool = False
 
 
 class MatterContextSnapshotData(BaseModel):

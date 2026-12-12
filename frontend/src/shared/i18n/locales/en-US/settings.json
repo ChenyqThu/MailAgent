@@ -1042,6 +1042,7 @@
       },
       "surfaces": {
         "chat": "Chat",
+        "compose_rewrite": "AI rewrite",
         "agent_run": "Background agents",
         "group": "Agent group",
         "email_classify": "Email classification",

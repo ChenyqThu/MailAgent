@@ -7,6 +7,7 @@ import { Bot, ExternalLink, Pause, Play, Plus, Search, Sparkles, Trash2, X } fro
 
 import type { Matter, MatterLinkScope, MatterMutationResult } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { DUR } from '@shared/lib/gsap'
@@ -399,6 +400,13 @@ export function MatterLinkPopover({
                         className="min-w-0 flex-1 bg-transparent text-meta outline-none"
                       />
                     </label>
+                    {activeMatters.isError && activeMatters.data !== undefined && (
+                      <StaleDataNotice
+                        className="mx-2 mb-1"
+                        updatedAt={activeMatters.dataUpdatedAt}
+                        onRetry={() => void activeMatters.refetch()}
+                      />
+                    )}
                     {candidates.map((matter) => (
                       <button
                         key={matter.public_id}
@@ -420,7 +428,7 @@ export function MatterLinkPopover({
                     {/* 加载中和失败都不能说「没有候选」：用户会以为没有可加入的事项，转头新建一个重复的。 */}
                     {activeMatters.isPending ? (
                       <PickerLoading />
-                    ) : activeMatters.isError ? (
+                    ) : activeMatters.isError && activeMatters.data === undefined ? (
                       <QueryErrorState
                         title={t('matters.capture.candidatesFailed')}
                         error={activeMatters.error}

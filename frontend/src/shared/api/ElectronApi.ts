@@ -72,6 +72,8 @@ import type {
   MailApi,
   MailboxSummary,
   NlToDslResult,
+  ComposeRewriteInstruction,
+  ComposeRewriteResult,
   NotificationPermissionResult,
   NotificationSystemStatus,
   PersistentSettings,
@@ -295,6 +297,13 @@ class ElectronEmailApi implements EmailApi {
     // P4b — main 侧 handlers/nl_search.ts 永不 reject (失败以 {dsl:'', error}
     // 返回), 故这里直接透传, 无 envelope/unwrap。
     return (await invoker()('email:nlToDsl', nl)) as NlToDslResult
+  }
+  async aiRewrite(
+    text: string,
+    instruction: ComposeRewriteInstruction
+  ): Promise<ComposeRewriteResult> {
+    // main 侧 handlers/compose_rewrite.ts 永不 reject，失败以 { text: '', error } 返回。
+    return (await invoker()('email:aiRewrite', text, instruction)) as ComposeRewriteResult
   }
 }
 

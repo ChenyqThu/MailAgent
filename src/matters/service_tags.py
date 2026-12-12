@@ -99,6 +99,7 @@ class _MatterTagMixin:
                     "tag": tag,
                     "event_ids": [],
                     "warnings": ["same_name"],
+                    "merged": False,
                 }
                 self._store_tag_mutation(
                     conn,
@@ -115,6 +116,12 @@ class _MatterTagMixin:
             )
             if not old_defined and not old_referenced:
                 raise MatterError("E_NOT_FOUND", f"tag {old_tag_name} not found")
+            # 含废纸篓里的事项：改名也会改到它们，同名标签只在那里出现也算合并。
+            merged = self.repository.get_tag(
+                conn, new_tag_name
+            ) is not None or self.repository.tag_is_referenced(
+                conn, new_tag_name, include_deleted=True
+            )
             self.repository.merge_or_rename_tag_definition(
                 conn, old_name=old_tag_name, new_name=new_tag_name, created_at=now
             )
@@ -143,6 +150,7 @@ class _MatterTagMixin:
                 "event_ids": event_ids,
                 "warnings": [],
                 "affected_count": len(changed),
+                "merged": merged,
             }
             self._store_tag_mutation(
                 conn,

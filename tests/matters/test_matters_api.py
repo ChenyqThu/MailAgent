@@ -732,3 +732,27 @@ def test_manual_patch_update_detail_returns_dict_changes(client):
     detail = http.get(f"/api/matters/{public_id}/updates/{update_id}")
     assert detail.status_code == 200, detail.text
     assert detail.json()["data"]["update"]["changes"] == {"status": "active"}
+
+
+def test_tag_rename_reports_whether_it_merged(client):
+    http, _ = client
+    for title, tag in (("A", "old"), ("B", "taken")):
+        created = http.post(
+            "/api/matters",
+            json={"title": title, "tags": [tag], "mutation": _mutation(f"create:{title}")},
+        )
+        assert created.status_code == 201
+
+    merged = http.post(
+        "/api/matters/tags/old/rename",
+        json={"name": "taken", "mutation": _mutation("rename:merge")},
+    )
+    assert merged.status_code == 200
+    assert merged.json()["data"]["merged"] is True
+
+    plain = http.post(
+        "/api/matters/tags/taken/rename",
+        json={"name": "fresh", "mutation": _mutation("rename:plain")},
+    )
+    assert plain.status_code == 200
+    assert plain.json()["data"]["merged"] is False

@@ -115,6 +115,7 @@ import { ItemGroups } from './detail/MatterItemGroups'
 import { MatterTitleEditor } from './detail/MatterTitleEditor'
 import { StateCard } from './detail/MatterStateCard'
 import { useMatterDetailMutations } from './detail/useMatterDetailMutations'
+import type { MatterLifecycleReturnCause } from './useMatterLifecycle'
 import { waitingContextText } from './detail/waitingContext'
 
 /** 模块级常量 = 引用稳定：`?? []` 每次 render 新建数组，会让下游 memo 全部失效。 */
@@ -127,7 +128,7 @@ interface MatterDetailProps {
   onRemoved(): void
   /** 归档或移入回收站成功后调用，此时清单还没刷新：事项页据此换到相邻的一条。 */
   onLifecycleLeave?(matterId: string): void
-  onLifecycleUndone?(matterId: string): void
+  onLifecycleUndone?(matterId: string, cause: MatterLifecycleReturnCause): void
   attentionSignals?: readonly MatterAttentionSignal[]
   onAttentionAction?(
     matterId: string,
@@ -959,7 +960,16 @@ export function MatterDetail({
                   open={statusOpen}
                   onOpenChange={setStatusOpen}
                   onChange={(status) => {
-                    setFields({ status })
+                    setFields({ status }, (result) =>
+                      pushUndoToast(
+                        t('matters.toast.statusChanged', {
+                          title: matter.title,
+                          status: t(`matters.status.${status}`)
+                        }),
+                        result,
+                        matterId
+                      )
+                    )
                     // 改成「等待中」却没写在等什么：直接把等待条的输入框打开。
                     if (
                       status === 'waiting' &&

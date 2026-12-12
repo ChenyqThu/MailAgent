@@ -101,6 +101,8 @@ import type {
   MailApi,
   MailboxSummary,
   NlToDslResult,
+  ComposeRewriteInstruction,
+  ComposeRewriteResult,
   NotionAgentConfig,
   NotionAgentListItem,
   PersistentSettings,
@@ -506,6 +508,16 @@ export class HttpApi implements MailApi {
         dsl: '',
         error: 'E_UNSUPPORTED',
         message: 'AI search is only available in the desktop app'
+      }),
+    // 同上：web 端没有 LLM 配置，AI 改写只在桌面端可用。
+    aiRewrite: (
+      _text: string,
+      _instruction: ComposeRewriteInstruction
+    ): Promise<ComposeRewriteResult> =>
+      Promise.resolve({
+        text: '',
+        error: 'E_UNSUPPORTED',
+        message: 'AI rewrite is only available in the desktop app'
       })
   }
 

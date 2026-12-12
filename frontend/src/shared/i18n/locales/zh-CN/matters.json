@@ -1513,6 +1513,7 @@
       "reviewAccepted": "已接受 {count} 项变化，当前状态已更新",
       "reviewRejected": "已拒绝 · 正式状态保持不变，提案与理由已留档",
       "agentRuleSaved": "跟进规则已保存 · {label}",
+      "statusChanged": "已把「{title}」改为「{status}」",
       "transition": {
         "archive": "已归档 · 状态不变，可在「已归档」范围里找回",
         "reopen": "已取消归档 · 状态不变",

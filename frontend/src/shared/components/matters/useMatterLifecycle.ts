@@ -17,7 +17,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { useMattersApi } from './hooks'
 import { queueMatterWrite, refreshMatter } from './matterMutation'
 import { matterWriteErrorText } from './matterWriteErrorText'
-import type { MatterUndoToastPusher } from './useMatterUndoToast'
+import { useMatterUndoToast, type MatterUndoToastPusher } from './useMatterUndoToast'
 
 export type MatterLifecycleOperation = 'archive' | 'reopen' | 'trash' | 'restore'
 
@@ -33,9 +33,12 @@ interface UseMatterLifecycleArgs {
    *  false 表示选中没动（它不是正在看的那条），之后不用换回。 */
   onLeave?(matterId: string): boolean | void
   /** 上面两个动作失败回滚或被撤销之后调用，把选中换回它。 */
-  onReturn?(matterId: string): void
+  onReturn?(matterId: string, cause: MatterLifecycleReturnCause): void
   pushUndoToast: MatterUndoToastPusher
 }
+
+/** 失败回滚时人可能已经点到别的事项，那时不该把选中拉回来；撤销是他自己点的，照常换回。 */
+export type MatterLifecycleReturnCause = 'failed' | 'undone'
 
 export interface MatterLifecycle {
   run(matter: Pick<Matter, 'public_id' | 'version'>, operation: MatterLifecycleOperation): void
@@ -104,7 +107,7 @@ export function useMatterLifecycle({
     onError: (_error, { matter, moved }) => {
       // 版本冲突时手里的版本号已经过期，重新拉一次下一次才写得进去。
       void refreshMatter(queryClient, matter.public_id)
-      if (moved) onReturn?.(matter.public_id)
+      if (moved) onReturn?.(matter.public_id, 'failed')
     },
     // G-33 —— 四个动作各自报自己的后果（设计 §2.23）；服务端都有反向操作，都带撤销。
     onSuccess: async (result, { matter, operation, moved }) => {
@@ -115,7 +118,7 @@ export function useMatterLifecycle({
         t(`matters.toast.transition.${operation}`),
         result,
         target,
-        moved ? () => onReturn?.(target) : undefined
+        moved ? () => onReturn?.(target, 'undone') : undefined
       )
     }
   })
@@ -129,11 +132,12 @@ export function useMatterLifecycle({
   }
 }
 
-/** 清单行菜单里改状态：清单和详情立刻变，失败换回并说明。 */
+/** 清单行菜单里改状态：清单和详情立刻变，失败换回并说明，成功带撤销。 */
 export function useMatterStatusWrite(): (matter: Matter, status: MatterStatus) => void {
   const { t } = useTranslation()
   const api = useMattersApi()
   const queryClient = useQueryClient()
+  const pushUndoToast = useMatterUndoToast()
   const mutation = useOptimisticMutation({
     mutationFn: ({ matter, status }: { matter: Matter; status: MatterStatus }) =>
       queueMatterWrite(queryClient, matter.public_id, matter.version, (expectedVersion) =>
@@ -149,7 +153,17 @@ export function useMatterStatusWrite(): (matter: Matter, status: MatterStatus) =
     ],
     errorTitle: t('matters.toast.saveFailed'),
     errorDetail: (error) => matterWriteErrorText(error, t),
-    onSuccess: (_result, { matter }) => void refreshMatter(queryClient, matter.public_id),
+    onSuccess: (result, { matter, status }) => {
+      void refreshMatter(queryClient, matter.public_id)
+      pushUndoToast(
+        t('matters.toast.statusChanged', {
+          title: matter.title,
+          status: t(`matters.status.${status}`)
+        }),
+        result,
+        matter.public_id
+      )
+    },
     onError: (_error, { matter }) => void refreshMatter(queryClient, matter.public_id)
   })
   const { mutate } = mutation

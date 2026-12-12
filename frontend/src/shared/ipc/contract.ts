@@ -21,6 +21,8 @@ import type {
   ListOpts,
   MailboxSummary,
   NlToDslResult,
+  ComposeRewriteInstruction,
+  ComposeRewriteResult,
   NotificationPermissionResult,
   NotificationSystemStatus,
   NotionAgentConfig,
@@ -136,6 +138,10 @@ export interface IpcInvokeContract {
   'email:listByThreads': { args: [threadIds: string[] | null]; result: Record<string, EmailMeta[]> }
   'email:listPinnedIds': { args: []; result: number[] }
   'email:nlToDsl': { args: [nl: string]; result: NlToDslResult }
+  'email:aiRewrite': {
+    args: [text: string, instruction: ComposeRewriteInstruction]
+    result: ComposeRewriteResult
+  }
   'email:createDraft': { args: [opts: CreateDraftOpts]; result: WriteEnvelope<CreateDraftResult> }
   'attachment:list': { args: [internalId: number]; result: AttachmentMeta[] }
   'attachment:localPath': { args: [attachmentId: number]; result: string | null }

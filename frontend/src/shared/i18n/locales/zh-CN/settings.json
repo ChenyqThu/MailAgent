@@ -1042,6 +1042,7 @@
       },
       "surfaces": {
         "chat": "对话问答",
+        "compose_rewrite": "AI 改写",
         "agent_run": "自动化助手",
         "group": "多 Agent 群聊",
         "email_classify": "邮件 AI 分类",
