@@ -25,6 +25,8 @@ import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 
 import { ComposePanelInner } from './ComposePanel'
+import { hostPendingSends } from './pendingSends'
+import { useComposeContext } from './useComposeContext'
 import type { ComposeGuardHandle } from './useComposeGuard'
 
 /** 写新邮件用的哨兵 internalId — 无对应 email_metadata 行。draft.ts / serve-api
@@ -41,6 +43,10 @@ export function ComposeNewModal(): React.ReactElement | null {
   // 通讯录「写邮件」等入口的预填收件人 / 抄送（打开那一刻的快照；store 关闭即清）。
   const prefillTo = useComposeNewStore((s) => s.prefillTo)
   const prefillCc = useComposeNewStore((s) => s.prefillCc)
+  // 本组件在主窗口全局只挂一个：由它接手别的窗口排的、或上次运行留下还没有结果的信，
+  // 失败时提示并能重新打开（见 pendingSends）。
+  const context = useComposeContext()
+  useEffect(() => hostPendingSends(context), [context])
   // scrim / 标题栏 × 关闭前经 guardRef 走 ComposePanelInner 的守卫：有未保存的内容
   // 先存成草稿再关。ComposePanelInner 自己的 Esc / 丢弃直接用 onClose=close。
   const guardRef = useRef<ComposeGuardHandle | null>(null)

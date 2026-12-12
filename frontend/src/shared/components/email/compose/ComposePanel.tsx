@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from '@tanstack/react-router'
 import { useEditor, type UseEditorOptions } from '@tiptap/react'
 import { ChevronRight, Paperclip, RotateCcw } from 'lucide-react'
 
@@ -72,9 +71,9 @@ import {
   composeWriteInFlight,
   hasLiveComposer,
   registerLiveComposer,
-  type ComposeContext,
   type ComposeWriteOutcome
 } from './reopenCompose'
+import { useComposeContext } from './useComposeContext'
 import {
   fieldByLabel,
   readComposeFocus,
@@ -195,20 +194,7 @@ function ComposePanelBody({
   const isNew = mode === 'new'
   const wireMode: ComposeWireMode = isDraftEdit || isNew ? 'new' : mode
   const queryClient = useQueryClient()
-  // 详情列的组件测试和独立窗口都没有 RouterProvider。
-  const router = useRouter({ warn: false }) as unknown as {
-    history: { location: { pathname: string }; push(path: string): void }
-  } | null
-  const context = useMemo<ComposeContext>(
-    () => ({
-      api: mailApi,
-      queryClient,
-      showMail: () => {
-        if (router !== null && router.history.location.pathname !== '/') router.history.push('/')
-      }
-    }),
-    [mailApi, queryClient, router]
-  )
+  const context = useComposeContext()
   const place = useMemo<ComposePlace>(() => ({ mode, internalId }), [mode, internalId])
   const source = useComposeRestoreSource({
     place,

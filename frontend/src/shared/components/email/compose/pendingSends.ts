@@ -2,10 +2,13 @@
 //   · 提示「10 秒后发出」和「撤销」，撤销 = 撤回排队，再把内容放回撰写窗口；
 //   · 到点就收掉这条提示。悬停会让提示暂停计时，后台不会跟着等；
 //   · 结果从 email.send.completed / failed 事件得知，事件没到时自己去查；
-//   · 发送失败时内容还在这里，可以重新打开。
-// 只记本窗口发出的信。窗口关掉之后后台照常发，失败由主窗口和通知中心提示。
+//   · 发送失败时可以重新打开。
+// 排上队的信连同内容按排队 id 记在 localStorage 里，发出、撤回后放回撰写窗口、或失败后被重新
+// 打开时才清掉。发出它的窗口关了、应用退出过都不丢：主窗口收到失败事件、或启动和事件流重新
+// 连上时向后台核对出失败，照样提示并能重新打开；核对出已经发出的只清掉记录。
 
 import type { ComposeDraftOpts, ScheduledSend, SseEvent } from '@shared/api/types'
+import type { DraftSnapshot } from '@shared/state/tab-workspace'
 import { offerUndo, setDeferredHidden } from '@shared/lib/deferredCommit'
 import { toastFailure } from '@shared/lib/toastFailure'
 import {
@@ -14,11 +17,12 @@ import {
   writeRecoverySlot,
   type ComposePlace
 } from '@shared/state/compose-recovery'
+import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { tabsInert } from '@shared/state/tab-workspace-bridge'
 import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 
 import { composeSubmitErrorDetail } from './composeErrorText'
-import type { ComposeTabDraft } from './composeTabDraft'
+import { readComposeTabDraft, type ComposeTabDraft } from './composeTabDraft'
 import { EMAIL_DRAFT_HIDE_SCOPE, putBackCompose, refreshDraftLists } from './draftActions'
 import { tr, type ComposeContext } from './reopenCompose'
 
@@ -34,8 +38,8 @@ export interface SentCompose {
   place: ComposePlace
   /** 发出时的完整内容，撤销或失败后原样放回。 */
   snapshot: ComposeTabDraft
-  /** 发出的请求体；放不回撰写窗口时用它存成草稿。 */
-  payload: ComposeDraftOpts
+  /** 发出的请求体；放不回撰写窗口时用它存成草稿。本机存不下时为 null。 */
+  payload: ComposeDraftOpts | null
   /** 这封信来自哪封草稿：排队期间不显示、不能编辑，发出后由后台删除。 */
   draftRowId: number | null
   ctx: ComposeContext
@@ -45,17 +49,133 @@ interface PendingSend extends SentCompose {
   scheduleId: string
   dueAt: number
   toastId: number | null
+  /** 等撤销窗口结束或下一次查询。null = 不再查了，只等结果事件。 */
   timer: ReturnType<typeof setTimeout> | null
+  /** 内容记进了 localStorage。没记进去（配额满）时只有这里这一份。 */
+  stored: boolean
+  /** 不是本窗口这次发出的，是从记录里接过来的：发出后不再报告一遍。 */
+  adopted: boolean
 }
 
 const pendingSends = new Map<string, PendingSend>()
+
+// ── 本机记录 ─────────────────────────────────────────────────────────────
+
+const STORAGE_PREFIX = 'mailagent.pendingSend.v1:'
+
+type StoredSend = Omit<SentCompose, 'ctx'>
+
+function storeSend(
+  scheduleId: string,
+  { place, snapshot, payload, draftRowId }: SentCompose
+): boolean {
+  // 请求体里还有一份正文和引用，存不下时先舍掉它：只是放不回撰写窗口时没法另存成草稿。
+  for (const record of [
+    { place, snapshot, payload, draftRowId },
+    { place, snapshot, payload: null, draftRowId }
+  ]) {
+    try {
+      localStorage.setItem(STORAGE_PREFIX + scheduleId, JSON.stringify(record))
+      return true
+    } catch {
+      // 配额满或存储不可用。
+    }
+  }
+  console.warn('[pending-sends] 排队的信没能记进本机存储', scheduleId)
+  return false
+}
+
+function readStoredSend(scheduleId: string): StoredSend | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + scheduleId)
+    if (raw === null) return null
+    const record = JSON.parse(raw) as Partial<Record<keyof StoredSend, unknown>>
+    const snapshot = readComposeTabDraft(record.snapshot as DraftSnapshot | undefined)
+    const place = record.place as Partial<ComposePlace> | undefined
+    if (
+      snapshot === null ||
+      typeof place?.internalId !== 'number' ||
+      place.mode !== snapshot.mode
+    ) {
+      return null
+    }
+    return {
+      place: { mode: snapshot.mode, internalId: place.internalId },
+      snapshot,
+      payload:
+        typeof record.payload === 'object' ? (record.payload as ComposeDraftOpts | null) : null,
+      draftRowId: typeof record.draftRowId === 'number' ? record.draftRowId : null
+    }
+  } catch {
+    return null
+  }
+}
+
+function storedSendIds(): string[] {
+  const ids: string[] = []
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(STORAGE_PREFIX)) ids.push(key.slice(STORAGE_PREFIX.length))
+    }
+  } catch {
+    // 存储不可用时本来就没写进去。
+  }
+  return ids
+}
+
+function dropStoredSend(scheduleId: string): void {
+  try {
+    localStorage.removeItem(STORAGE_PREFIX + scheduleId)
+  } catch {
+    // 存储不可用时本来就没写进去。
+  }
+}
+
+/**
+ * 要把内容放回去之前先取走记录。返回 false = 记录已经被别的窗口取走（那边已经放回或重新
+ * 打开了），这里不能再放一份。
+ */
+function claimStoredSend(send: PendingSend): boolean {
+  if (!send.stored) return true
+  if (readStoredSend(send.scheduleId) === null) return false
+  dropStoredSend(send.scheduleId)
+  return true
+}
+
+// 失败提示：排队 id → 提示 id。别的窗口取走了记录，这里的提示跟着收掉。
+const failureToasts = new Map<string, number>()
+
+function onStorage(event: StorageEvent): void {
+  if (event.newValue !== null || !event.key?.startsWith(STORAGE_PREFIX)) return
+  const scheduleId = event.key.slice(STORAGE_PREFIX.length)
+  const toastId = failureToasts.get(scheduleId)
+  if (toastId === undefined) return
+  failureToasts.delete(scheduleId)
+  useToastStore.getState().dismiss(toastId)
+}
+
+let listeningForClaims = false
+
+function watchClaim(scheduleId: string, toastId: number): void {
+  failureToasts.set(scheduleId, toastId)
+  if (listeningForClaims) return
+  listeningForClaims = true
+  window.addEventListener('storage', onStorage)
+}
+
+// ── 结果 ─────────────────────────────────────────────────────────────────
 
 function closeToast(send: PendingSend): void {
   if (send.toastId !== null) useToastStore.getState().dismiss(send.toastId)
   send.toastId = null
 }
 
+/** 本窗口已经有了结果的信。查询和事件都会报告结果，后到的那个不再处理。 */
+const settledIds = new Set<string>()
+
 function settle(send: PendingSend): void {
+  settledIds.add(send.scheduleId)
   pendingSends.delete(send.scheduleId)
   if (send.timer !== null) clearTimeout(send.timer)
   closeToast(send)
@@ -67,7 +187,8 @@ function showDraftAgain(send: PendingSend): void {
 
 function settleSent(send: PendingSend): void {
   settle(send)
-  toastSuccess(tr('compose.toast.sendOk'))
+  dropStoredSend(send.scheduleId)
+  if (!send.adopted) toastSuccess(tr('compose.toast.sendOk'))
   if (send.draftRowId === null) return
   setTimeout(
     () => void refreshDraftLists(send.ctx).finally(() => showDraftAgain(send)),
@@ -97,21 +218,29 @@ function describeSendFailure({ code, message }: SendError): Parameters<typeof to
 function settleFailed(send: PendingSend, error: SendError): void {
   settle(send)
   showDraftAgain(send)
-  // 提示可能没人看到就关了应用，内容要留得住。
-  const slotKey = send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place)
   const snapshot: ComposeTabDraft = {
     ...send.snapshot,
     dirty: true,
     ...(error.code === RESULT_UNKNOWN ? { sendUnknown: true } : {})
   }
-  writeRecoverySlot(slotKey, snapshot)
-  toastFailure({
+  // 提示可能没人看到就关了应用。内容在本机记录里，下次启动还会提示；只有记录没写进去时
+  // 才放进恢复槽。两处都放的话，从恢复槽接着写发出去之后，提示还能再打开一份。
+  let slotKey: string | undefined
+  if (!send.stored) {
+    slotKey = send.place.mode === 'new' ? createNewSlotKey() : composePlaceKey(send.place)
+    writeRecoverySlot(slotKey, snapshot)
+  }
+  const toastId = toastFailure({
     ...describeSendFailure(error),
     action: {
       label: tr('compose.toast.reopen'),
-      onClick: () => putBackCompose({ ...send, snapshot, slotKey })
+      onClick: () => {
+        failureToasts.delete(send.scheduleId)
+        if (claimStoredSend(send)) putBackCompose({ ...send, snapshot, slotKey })
+      }
     }
   })
+  if (send.stored) watchClaim(send.scheduleId, toastId)
 }
 
 function settleUndone(send: PendingSend): void {
@@ -119,7 +248,7 @@ function settleUndone(send: PendingSend): void {
   if (!pendingSends.has(send.scheduleId)) return
   settle(send)
   showDraftAgain(send)
-  putBackCompose(send, tr('compose.toast.sendUndone'))
+  if (claimStoredSend(send)) putBackCompose(send, tr('compose.toast.sendUndone'))
 }
 
 function onUndoFailed(send: PendingSend, error: unknown): void {
@@ -153,9 +282,20 @@ function offerSendUndo(send: PendingSend): void {
 }
 
 async function pollResult(send: PendingSend, left: number): Promise<void> {
-  const row = await send.ctx.api.email.getScheduledSend(send.scheduleId).catch(() => null)
+  let row: ScheduledSend | null = null
+  let gone = false
+  try {
+    row = await send.ctx.api.email.getScheduledSend(send.scheduleId)
+  } catch (error) {
+    gone = (error as { code?: string } | null)?.code === 'E_NOT_FOUND'
+  }
   if (!pendingSends.has(send.scheduleId)) return
-  if (row?.status === 'sent') settleSent(send)
+  if (gone) {
+    // 后台没有这一行（例如结束超过 30 天被清掉了）：结果无从得知，不能再提示重新打开。
+    settle(send)
+    showDraftAgain(send)
+    dropStoredSend(send.scheduleId)
+  } else if (row?.status === 'sent') settleSent(send)
   else if (row?.status === 'failed') {
     settleFailed(send, { code: row.error_code, message: row.error_message })
   } else if (row?.status === 'cancelled') {
@@ -164,7 +304,8 @@ async function pollResult(send: PendingSend, left: number): Promise<void> {
   } else if (left > 1) {
     send.timer = setTimeout(() => void pollResult(send, left - 1), POLL_MS)
   } else {
-    // 一直查不到：不再让草稿消失着。结果事件晚到时仍按它处理。
+    // 一直查不到：不再让草稿消失着。结果事件晚到时仍按它处理，事件流重新连上时再查。
+    send.timer = null
     showDraftAgain(send)
   }
 }
@@ -176,7 +317,9 @@ export function trackScheduledSend(scheduled: ScheduledSend, sent: SentCompose):
     scheduleId: scheduled.schedule_id,
     dueAt: Date.now() + windowMs,
     toastId: null,
-    timer: null
+    timer: null,
+    stored: storeSend(scheduled.schedule_id, sent),
+    adopted: false
   }
   pendingSends.set(send.scheduleId, send)
   if (send.draftRowId !== null) setDeferredHidden(EMAIL_DRAFT_HIDE_SCOPE, [send.draftRowId], true)
@@ -187,6 +330,67 @@ export function trackScheduledSend(scheduled: ScheduledSend, sent: SentCompose):
   offerSendUndo(send)
 }
 
+// ── 主窗口接手别处排的信 ─────────────────────────────────────────────────
+
+/** 主窗口的上下文。只有主窗口登记，别的窗口为 null。 */
+let host: ComposeContext | null = null
+let checkedAtStartup = false
+
+function adopt(scheduleId: string, stored: StoredSend, ctx: ComposeContext): PendingSend {
+  const send: PendingSend = {
+    ...stored,
+    ctx,
+    scheduleId,
+    dueAt: 0,
+    toastId: null,
+    timer: null,
+    stored: true,
+    adopted: true
+  }
+  pendingSends.set(scheduleId, send)
+  return send
+}
+
+/** 向后台核对本机记着、本窗口却没在查的信：上次运行留下的、别的窗口排的、查询次数用完的。 */
+function checkStoredSends(ctx: ComposeContext): void {
+  // 经 timer 排进去：查询在途时 timer 不为 null，再次核对不会多出一路查询。
+  const check = (send: PendingSend): void => {
+    send.timer = setTimeout(() => void pollResult(send, MAX_POLLS), 0)
+  }
+  for (const scheduleId of storedSendIds()) {
+    if (settledIds.has(scheduleId)) continue
+    const tracked = pendingSends.get(scheduleId)
+    if (tracked !== undefined) {
+      if (tracked.timer === null) check(tracked)
+      continue
+    }
+    const stored = readStoredSend(scheduleId)
+    // 形状不对（旧版本或被改坏）：放不回去，留着只会每次都核对一遍。
+    if (stored === null) dropStoredSend(scheduleId)
+    else check(adopt(scheduleId, stored, ctx))
+  }
+}
+
+/**
+ * 主窗口挂载时调用（写新邮件浮窗只挂在主窗口）。之后别的窗口排的信失败了由这里提示；第一次
+ * 调用时还逐封向后台核对上次运行留下、还没有结果的信。返回撤销登记的函数。
+ */
+export function hostPendingSends(ctx: ComposeContext): () => void {
+  host = ctx
+  if (!checkedAtStartup) {
+    checkedAtStartup = true
+    checkStoredSends(ctx)
+  }
+  // 事件流断开期间的结果后台不会补发，重新连上后再核对一遍。
+  const unsubscribe = useEventsStatusStore.subscribe(({ status }, prev) => {
+    if (status.state === 'connected' && prev.status.state !== 'connected') checkStoredSends(ctx)
+  })
+  return () => {
+    unsubscribe()
+    if (host === ctx) host = null
+  }
+}
+
 /** useEventBridge 收到发送结果事件时调用。 */
 export function handleScheduledSendEvent(ev: SseEvent): void {
   const { schedule_id, error_code, error_message } = ev.data as {
@@ -194,24 +398,42 @@ export function handleScheduledSendEvent(ev: SseEvent): void {
     error_code?: string | null
     error_message?: string | null
   }
-  const send = schedule_id === undefined ? undefined : pendingSends.get(schedule_id)
+  // 结果已经由查询得知、处理过了。
+  if (schedule_id !== undefined && settledIds.has(schedule_id)) return
+  let send = schedule_id === undefined ? undefined : pendingSends.get(schedule_id)
+  if (send === undefined && schedule_id !== undefined && host !== null) {
+    // 发出它的窗口已经关了：内容在本机记录里，由主窗口接手。
+    const stored = readStoredSend(schedule_id)
+    if (stored !== null) send = adopt(schedule_id, stored, host)
+  }
   if (ev.event_type === 'email.send.completed') {
     if (send) settleSent(send)
+    else if (schedule_id !== undefined) dropStoredSend(schedule_id)
     return
   }
   const error = { code: error_code ?? null, message: error_message ?? null }
   if (send) settleFailed(send, error)
   else if (!tabsInert()) {
-    // 不是本窗口发的（发出它的窗口可能已经关了），由主窗口报告一次。
+    // 本机没有这封的记录（没存下来，或不是在这台电脑上排的）：没法重新打开，只报告一次。
     toastFailure(describeSendFailure(error))
   }
 }
 
-/** Test escape. */
-export function __resetPendingSends(): void {
+/** Test escape：发出它的窗口关了。本窗口跟踪的信全部丢掉，本机记录和主窗口登记不动。 */
+export function __forgetOwnSends(): void {
   for (const send of pendingSends.values()) {
     if (send.timer !== null) clearTimeout(send.timer)
     showDraftAgain(send)
   }
   pendingSends.clear()
+  settledIds.clear()
+  failureToasts.clear()
+}
+
+/** Test escape。`keepStored`：本机记录留着，相当于退出后重新打开应用。 */
+export function __resetPendingSends({ keepStored = false }: { keepStored?: boolean } = {}): void {
+  __forgetOwnSends()
+  host = null
+  checkedAtStartup = false
+  if (!keepStored) for (const scheduleId of storedSendIds()) dropStoredSend(scheduleId)
 }

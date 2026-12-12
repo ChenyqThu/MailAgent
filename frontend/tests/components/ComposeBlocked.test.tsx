@@ -43,7 +43,6 @@ import { useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import {
   __resetComposeRecovery,
-  latestNewSlotKey,
   readRecoverySlot,
   writeRecoverySlot
 } from '@shared/state/compose-recovery'
@@ -502,7 +501,6 @@ describe('发送结果未知', () => {
         data: { schedule_id: 's-1', error_code: 'E_SEND_RESULT_UNKNOWN', error_message: '' }
       })
     )
-    expect(readRecoverySlot(latestNewSlotKey() ?? '')?.sendUnknown).toBe(true)
     await undo(/不确定邮件有没有发出/)
     await waitFor(() => expect(subject().value).toBe('不确定的信'))
     expect(screen.getByText(/这封邮件可能已经发出/)).toBeTruthy()

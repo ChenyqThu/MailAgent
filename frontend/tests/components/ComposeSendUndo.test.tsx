@@ -25,11 +25,12 @@ vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
 vi.mock('../../src/shared/components/email/EmailBodyFrame', () => ({ EmailBodyFrame: () => null }))
 
 import i18n from '@shared/i18n'
-import type { MailApi, ScheduledSend } from '@shared/api/types'
+import type { EventsConnectionState, MailApi, ScheduledSend } from '@shared/api/types'
 import { ComposePanelInner } from '@shared/components/email/compose/ComposePanel'
 import { ComposeNewModal } from '@shared/components/email/compose/ComposeNewModal'
 import { EMAIL_DRAFT_HIDE_SCOPE } from '@shared/components/email/compose/draftActions'
 import {
+  __forgetOwnSends,
   __resetPendingSends,
   handleScheduledSendEvent,
   trackScheduledSend
@@ -39,11 +40,11 @@ import { isDeferredHidden } from '@shared/lib/deferredCommit'
 import {
   __resetComposeRecovery,
   createNewSlotKey,
-  latestNewSlotKey,
   readRecoverySlot,
   writeRecoverySlot
 } from '@shared/state/compose-recovery'
 import { useComposeNewStore } from '@shared/state/compose-new'
+import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { __resetToastStore, useToastStore, type Toast } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
@@ -97,8 +98,27 @@ async function queueNewMail(): Promise<void> {
   await waitFor(() => expect(toast(/秒后发出/)).toBeTruthy())
 }
 
+function setEventsState(state: EventsConnectionState): void {
+  act(() =>
+    useEventsStatusStore
+      .getState()
+      .setStatus({ state, lastError: null, lastEventTs: null, url: '' })
+  )
+}
+
 async function undoSend(): Promise<void> {
   await act(async () => useToastStore.getState().runAction(toast(/秒后发出/)!.id))
+}
+
+/** 退出再打开应用：内存里的一切都没了，只剩本机存储；主窗口重新挂上。 */
+async function restart(): Promise<void> {
+  __resetPendingSends({ keepStored: true })
+  __resetToastStore()
+  cleanup()
+  useComposeNewStore.setState({ open: false })
+  mount(<ComposeNewModal />)
+  // 启动核对经定时器排进去，等它真的发出查询。
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
 
 beforeEach(() => {
@@ -107,6 +127,7 @@ beforeEach(() => {
   __resetPendingSends()
   __resetToastStore()
   useComposeNewStore.setState({ open: false, session: 0, prefillTo: null, prefillCc: null })
+  setEventsState('connected')
   api.email.send.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
   api.email.cancelScheduledSend.mockResolvedValue({ schedule_id: 's-1', status: 'cancelled' })
   api.email.getScheduledSend.mockResolvedValue({ schedule_id: 's-1', status: 'pending' })
@@ -286,13 +307,12 @@ describe('发送结果', () => {
     expect(useToastStore.getState().items.filter((i) => i.title === '邮件已发送')).toHaveLength(1)
   })
 
-  test('没发出去 → 提示不自动消失，能重新打开，关了应用也留着', async () => {
+  test('没发出去 → 提示不自动消失，能重新打开', async () => {
     await queueNewMail()
     sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
     const failed = toast('邮件没有发出')
     expect(failed?.ttlMs).toBe(0)
     expect(failed?.action?.label).toBe('重新打开')
-    expect(latestNewSlotKey()).not.toBeNull()
     act(() => useToastStore.getState().runAction(failed!.id))
     await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
   })
@@ -372,5 +392,208 @@ describe('发送结果', () => {
     await waitFor(() => expect(toast('没能发送，邮件内容已保留')).toBeTruthy())
     expect(modalOpen()).toBe(true)
     expect(screen.getByText(INTERNAL).closest('[inert]')).toBeNull()
+  })
+})
+
+describe('发出它的窗口不在了（关窗、退出应用）', () => {
+  /** 排队的信在本机存储里的记录。别的窗口取走它，就是那边已经重新打开或放回去了。 */
+  const STORED_KEY = 'mailagent.pendingSend.v1:s-1'
+  const failedRow = (code = 'E_SMTP', message = 'refused'): ScheduledSend => ({
+    schedule_id: 's-1',
+    internal_id: -1,
+    status: 'failed',
+    send_at: '',
+    error_code: code,
+    error_message: message
+  })
+
+  test('窗口关了之后才失败 → 主窗口的提示能把信原样打开', async () => {
+    await queueNewMail()
+    // 发出它的那个窗口关了，主窗口还开着。
+    __forgetOwnSends()
+    __resetToastStore()
+    sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
+    const failed = toast('邮件没有发出')
+    expect(failed?.action?.label).toBe('重新打开')
+    act(() => useToastStore.getState().runAction(failed!.id))
+    await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
+    expect(screen.getByText(INTERNAL)).toBeTruthy()
+  })
+
+  test('没处理就退出了应用 → 启动时向后台核对，照样提示并能打开；打开过就不再提示', async () => {
+    await queueNewMail()
+    sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
+    api.email.getScheduledSend.mockResolvedValue(failedRow())
+    await restart()
+    await waitFor(() => expect(toast('邮件没有发出')?.action?.label).toBe('重新打开'))
+    expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1')
+    act(() => useToastStore.getState().runAction(toast('邮件没有发出')!.id))
+    await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
+
+    api.email.getScheduledSend.mockClear()
+    await restart()
+    expect(api.email.getScheduledSend).not.toHaveBeenCalled()
+    expect(useToastStore.getState().items).toEqual([])
+  })
+
+  test('启动时核对：其实已经发出 → 只清掉记录，不提示、不给重新打开', async () => {
+    await queueNewMail()
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 's-1', status: 'sent' })
+    await restart()
+    await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1'))
+    await act(async () => {})
+    expect(useToastStore.getState().items).toEqual([])
+
+    api.email.getScheduledSend.mockClear()
+    await restart()
+    expect(api.email.getScheduledSend).not.toHaveBeenCalled()
+  })
+
+  test('启动时核对：还在排队 → 不给撤销，接着等结果；发出后不重复报告', async () => {
+    await queueNewMail()
+    await restart()
+    await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1'))
+    expect(toast(/秒后发出/)).toBeUndefined()
+    sendEvent('completed')
+    expect(useToastStore.getState().items).toEqual([])
+
+    api.email.getScheduledSend.mockClear()
+    await restart()
+    expect(api.email.getScheduledSend).not.toHaveBeenCalled()
+  })
+
+  test('启动时核对：不知道发没发出去 → 不说「没有发出」，打开后说明可能已经发出', async () => {
+    await queueNewMail()
+    api.email.getScheduledSend.mockResolvedValue(
+      failedRow('E_SEND_RESULT_UNKNOWN', '发送结果未知，请到「已发送」确认')
+    )
+    await restart()
+    await waitFor(() => expect(toast(/请先到「已发送」确认/)).toBeTruthy())
+    expect(toast('邮件没有发出')).toBeUndefined()
+    act(() => useToastStore.getState().runAction(toast(/请先到「已发送」确认/)!.id))
+    await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
+    expect(screen.getByText(/这封邮件可能已经发出/)).toBeTruthy()
+  })
+
+  test('后台已经没有这条记录 → 结果无从得知，清掉，不提示', async () => {
+    await queueNewMail()
+    api.email.getScheduledSend.mockRejectedValue(
+      Object.assign(new Error('x'), { code: 'E_NOT_FOUND' })
+    )
+    await restart()
+    await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1'))
+    await act(async () => {})
+    expect(useToastStore.getState().items).toEqual([])
+
+    api.email.getScheduledSend.mockClear()
+    await restart()
+    expect(api.email.getScheduledSend).not.toHaveBeenCalled()
+  })
+
+  test('后台暂时连不上 → 记录留着，下次启动再核对', async () => {
+    await queueNewMail()
+    api.email.getScheduledSend.mockRejectedValue(
+      Object.assign(new Error('fetch failed'), { code: 'E_NETWORK' })
+    )
+    await restart()
+    await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1'))
+
+    api.email.getScheduledSend.mockResolvedValue(failedRow())
+    await restart()
+    await waitFor(() => expect(toast('邮件没有发出')?.action?.label).toBe('重新打开'))
+  })
+
+  test('窗口关了、失败事件又赶上断线没收到 → 重新连上后核对，照样提示并能打开', async () => {
+    await queueNewMail()
+    __forgetOwnSends()
+    __resetToastStore()
+    setEventsState('reconnecting')
+    // 断线期间后台报告了失败，事件不会补发。
+    api.email.getScheduledSend.mockResolvedValue(failedRow())
+    setEventsState('connected')
+    await waitFor(() => expect(toast('邮件没有发出')?.action?.label).toBe('重新打开'))
+    act(() => useToastStore.getState().runAction(toast('邮件没有发出')!.id))
+    await waitFor(() => expect(subjectField().value).toBe('给同事的信'))
+  })
+
+  test('本窗口查到次数用完之后才失败、事件又没收到 → 重新连上后再查', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await queueNewMail()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5 * 60_000)))
+    setEventsState('reconnecting')
+    api.email.getScheduledSend.mockResolvedValue(failedRow())
+    setEventsState('connected')
+    await waitFor(() => expect(toast('邮件没有发出')?.action?.label).toBe('重新打开'))
+  })
+
+  test('失败已经提示过 → 重新连上不再查、不再提示一遍', async () => {
+    await queueNewMail()
+    sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
+    __resetToastStore()
+    api.email.getScheduledSend.mockClear()
+    api.email.getScheduledSend.mockResolvedValue(failedRow())
+    setEventsState('reconnecting')
+    setEventsState('connected')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(api.email.getScheduledSend).not.toHaveBeenCalled()
+    expect(toast('邮件没有发出')).toBeUndefined()
+  })
+
+  test('启动时核对：一直还在排队，查到次数用完 → 记录留着，下次启动再核对', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await queueNewMail()
+    await restart()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5 * 60_000)))
+    expect(api.email.getScheduledSend.mock.calls.length).toBeGreaterThan(1)
+    expect(useToastStore.getState().items).toEqual([])
+
+    api.email.getScheduledSend.mockClear()
+    api.email.getScheduledSend.mockResolvedValue(failedRow())
+    await restart()
+    await waitFor(() => expect(toast('邮件没有发出')?.action?.label).toBe('重新打开'))
+  })
+
+  test('主窗口接手后，发出它的窗口撤回并放回了 → 查到已撤回也不再放一份', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await queueNewMail()
+    await restart()
+    await waitFor(() => expect(api.email.getScheduledSend).toHaveBeenCalledWith('s-1'))
+    // 另一个窗口撤回成功，取走了记录、把信放回了它自己的撰写窗口。
+    localStorage.removeItem(STORED_KEY)
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 's-1', status: 'cancelled' })
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5_100)))
+    expect(api.email.getScheduledSend).toHaveBeenCalledTimes(2)
+    expect(modalOpen()).toBe(false)
+    expect(api.email.draft).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['撤销', undoSend],
+    ['发出', async (): Promise<void> => sendEvent('completed')]
+  ])('%s之后不再留记录，重启后不用核对', async (_name, settle) => {
+    await queueNewMail()
+    await settle()
+    api.email.getScheduledSend.mockClear()
+    await restart()
+    expect(api.email.getScheduledSend).not.toHaveBeenCalled()
+  })
+
+  test('别的窗口已经重新打开 → 这里的提示跟着收掉', async () => {
+    await queueNewMail()
+    sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
+    expect(toast('邮件没有发出')).toBeTruthy()
+    localStorage.removeItem(STORED_KEY)
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: STORED_KEY, newValue: null }))
+    })
+    expect(toast('邮件没有发出')).toBeUndefined()
+  })
+
+  test('别的窗口已经重新打开、这边还没收到通知就点了 → 不再打开一份', async () => {
+    await queueNewMail()
+    sendEvent('failed', { error_code: 'E_SMTP', error_message: 'refused' })
+    localStorage.removeItem(STORED_KEY)
+    act(() => useToastStore.getState().runAction(toast('邮件没有发出')!.id))
+    expect(modalOpen()).toBe(false)
   })
 })
