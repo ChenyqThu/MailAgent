@@ -39,7 +39,7 @@ export function WeekView({
     <TimelineView
       gridStart={weekStart}
       dayCount={7}
-      emptyTitle={t('calendar.empty.week', '本周无日程')}
+      emptyTitle={t('calendar.empty.week', '这一周没有日程')}
       onSelect={onSelect}
       selectedKey={selectedKey}
       onReschedule={onReschedule}

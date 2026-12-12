@@ -23,6 +23,7 @@
 import {
   AlertTriangle,
   Check,
+  CircleHelp,
   Crown,
   ExternalLink,
   Lock,
@@ -58,10 +59,12 @@ import {
   openMeetingLink
 } from './lib/meeting-link'
 import { useCalendarEvent } from './hooks/useCalendarEvents'
-import { calendarKeysYield } from './hooks/useCalendarShortcuts'
+import { activatesOnEnter, calendarKeysYield } from './hooks/useCalendarShortcuts'
+import { useEventRsvp } from './hooks/useEventRsvp'
 import { useEventDelete } from './hooks/useEventDelete'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import { displayOccurrence, type RecurrenceScope } from './lib/pendingWrites'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useNowTick } from '@shared/hooks/useNowTick'
@@ -73,8 +76,11 @@ import { useEmailFilter, type EmailView } from '@shared/state/email-filter'
 import type {
   CalendarEventAttendee,
   CalendarEventOccurrence,
-  EventSourceEmail
+  EventSourceEmail,
+  RsvpResponse
 } from '@shared/api/types'
+import type { ShortcutId } from '@shared/keymap'
+import type { PaletteCommand } from '@shared/state/command-context'
 import { cn } from '@shared/lib/cn'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
@@ -96,6 +102,17 @@ import { CALENDAR_UNDO_MS } from '@shared/state/calendar-undo'
 // hex 字面量定义（非 UI token 滥用），规则豁免。
 // eslint-disable-next-line mailagent/no-raw-hex
 const ATT_HUES = ['#6FA8DC', '#B58CDB', '#E89B4A', '#5DBA8C', '#E5634F', '#DB5B7C']
+
+const RSVP_FALLBACK: Record<RsvpResponse, string> = {
+  accept: '接受',
+  tentative: '暂定',
+  decline: '拒绝'
+}
+const RSVP_THIS_FALLBACK: Record<RsvpResponse, string> = {
+  accept: '接受（仅这一场）',
+  tentative: '暂定（仅这一场）',
+  decline: '拒绝（仅这一场）'
+}
 
 /** 两次换场间隔短于这个数就算连着换。 */
 const RAPID_SWITCH_MS = 400
@@ -224,7 +241,12 @@ export function EventDetailDrawer({
         source: narrowCalendarSource(target.source)
       }
     : null
-  const { data: detail, isLoading } = useCalendarEvent(opts)
+  const {
+    data: detail,
+    isLoading,
+    isError: detailError,
+    refetch: refetchDetail
+  } = useCalendarEvent(opts)
 
   const mailApi = useMailApi()
   const navigate = useNavigate()
@@ -307,8 +329,22 @@ export function EventDetailDrawer({
   const [editTarget, setEditTarget] = useState<{
     target: CalendarEventOccurrence
     shown: CalendarEventOccurrence
+    /** 从「继续编辑」重新打开：直接接着写收起的草稿。 */
+    resume?: boolean
   } | null>(null)
   const closeEdit = useCallback(() => setEditTarget(null), [])
+  // 收起草稿时记下是哪一场，「继续编辑」重新打开同一个表单。
+  const lastEditRef = useRef<{
+    target: CalendarEventOccurrence
+    shown: CalendarEventOccurrence
+  } | null>(null)
+  useEffect(() => {
+    if (editTarget) lastEditRef.current = { target: editTarget.target, shown: editTarget.shown }
+  }, [editTarget])
+  const resumeEdit = useCallback(() => {
+    const last = lastEditRef.current
+    if (last) setEditTarget({ ...last, resume: true })
+  }, [])
 
   // keepPreviousData: 刚切过来时 detail 可能还是上一个日程的, UID 对不上的不算数。
   const ownDetail = detail && detail.ical_uid === target?.ical_uid ? detail : null
@@ -316,8 +352,10 @@ export function EventDetailDrawer({
   // 列表数据还没到时点开的条目是临时拼的 (agendaLayout.resolveMailOccurrence, status 为空),
   // 看不出是不是周期会议: 等详情回来; 详情也读不到就照样问范围 (后端对单次日程忽略范围)。
   const seriesUnknown = !!target && !isSeries && !target.status && !ownDetail
+  // 读失败时详情可能还是上一场的（keepPreviousData），不能一直显示骨架。
+  const detailFailed = detailError && !ownDetail
   // 详情还是上一场的也算没到：按住 J / K 换场时不能闪出上一场的描述和会议链接。
-  const detailPending = isLoading || (!!detail && !ownDetail)
+  const detailPending = !detailFailed && (isLoading || (!!detail && !ownDetail))
   const deletePending = seriesUnknown && detailPending
 
   const deleteEvent = useEventDelete()
@@ -471,7 +509,110 @@ export function EventDetailDrawer({
     return true
   }
   useKeymapShortcut('calEditEvent', (evt) => byKey(evt, openEdit), { enabled: canOperate })
+  // 详情开着时 ↩ 也是编辑（选中后 ↩ 打开详情，再按一次 ↩ 编辑）；焦点在按钮或链接上时让它自己处理。
+  useKeymapShortcut(
+    'calOpenSelected',
+    (evt) => !activatesOnEnter(evt.target) && byKey(evt, openEdit),
+    { enabled: canOperate && !seriesUnknown }
+  )
   useKeymapShortcut('calDeleteEvent', (evt) => byKey(evt, requestDelete), { enabled: canOperate })
+
+  const reply = useEventRsvp()
+  const rsvpCommand = (
+    response: RsvpResponse,
+    icon: PaletteCommand['icon'],
+    shortcut: ShortcutId
+  ): PaletteCommand => ({
+    id: response,
+    label: isSeries
+      ? t(`calendar.drawer.palette.${response}This`, RSVP_THIS_FALLBACK[response])
+      : t(`calendar.drawer.rsvp.${response}`, RSVP_FALLBACK[response]),
+    keywords: [response, RSVP_FALLBACK[response]],
+    icon,
+    shortcut,
+    enabled: !isOwner && caps.rsvp,
+    run: () => {
+      if (!occurrence || !target) return
+      reply(
+        {
+          uid: occurrence.ical_uid,
+          title: occurrence.summary,
+          source: narrowCalendarSource(occurrence.source),
+          // 周期会议从这里回复只作用于这一场；要回复整个系列用抽屉里的范围开关。
+          scope: isSeries ? 'this' : null,
+          originIso: isSeries ? occurrenceOriginIso(target) : null,
+          serverStatus: target.response_status ?? ''
+        },
+        response
+      )
+    }
+  })
+  useRegisterPaletteCommands(
+    'calendar-event',
+    [
+      {
+        id: 'join',
+        label: t('calendar.join.button', '加入会议'),
+        keywords: ['join meeting', '加入会议', '入会'],
+        icon: Video,
+        enabled: meetingLink !== null,
+        run: () => {
+          if (meetingLink) openMeetingLink(meetingLink)
+        }
+      },
+      {
+        id: 'edit',
+        label: t('calendar.drawer.ops.edit', '编辑'),
+        keywords: ['edit event', '编辑日程'],
+        icon: Pencil,
+        shortcut: 'calEditEvent',
+        enabled: isOwner && caps.write && !seriesUnknown,
+        run: openEdit
+      },
+      rsvpCommand('accept', Check, 'calAccept'),
+      rsvpCommand('tentative', CircleHelp, 'calTentative'),
+      rsvpCommand('decline', X, 'calDecline'),
+      {
+        id: 'followUp',
+        label: t('calendar.drawer.aiFollowUp', 'AI 跟进这场会'),
+        keywords: ['follow up with ai', 'AI 跟进'],
+        icon: Sparkles,
+        run: () => askAi('followUp')
+      },
+      {
+        id: 'prep',
+        label: t('calendar.drawer.meetingPrep', '会前准备'),
+        keywords: ['prep with ai', 'meeting prep', '会前准备'],
+        icon: Sparkles,
+        enabled: !started,
+        run: () => askAi('prep')
+      },
+      {
+        id: 'delete',
+        label: isSeries
+          ? t('calendar.drawer.ops.deleteScoped', '删除…')
+          : t('calendar.drawer.ops.delete', '删除'),
+        keywords: ['delete event', '删除日程'],
+        icon: Trash2,
+        shortcut: 'calDeleteEvent',
+        enabled: isOwner && caps.write && !deletePending,
+        run: requestDelete
+      }
+    ],
+    {
+      title: t('calendar.drawer.palette.title', '这场日程 · {title}', {
+        title: occurrence?.summary || t('calendar.shared.untitled', '未命名日程')
+      }),
+      // 还不知道自己是不是组织者时（设置没读到）不给命令，免得给错角色。编辑表单或删除范围
+      // 盖着时撤下，免得在它上面又改这一场。
+      enabled:
+        occurrence !== null &&
+        projection === null &&
+        userEmail !== null &&
+        !editTarget &&
+        !deleteScopeOpen
+    }
+  )
 
   return (
     <>
@@ -715,7 +856,20 @@ export function EventDetailDrawer({
                 )}
               </MetaRow>
 
-              {detailPending ? (
+              {detailFailed ? (
+                <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
+                  <span className="empty-field">
+                    {t('calendar.drawer.detailFailed', '没读到描述和重复规则')}
+                  </span>
+                  <button
+                    type="button"
+                    className="ml-2 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
+                    onClick={refetchDetail}
+                  >
+                    {t('calendar.error.retry', '重试')}
+                  </button>
+                </MetaRow>
+              ) : detailPending ? (
                 <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
                   <span className="skel" style={{ width: '70%' }} />
                 </MetaRow>
@@ -896,6 +1050,8 @@ export function EventDetailDrawer({
         onClose={closeEdit}
         occurrence={editTarget?.target ?? null}
         shown={editTarget?.shown}
+        resumeDraft={editTarget?.resume}
+        onResume={resumeEdit}
         onReplaced={onReplaced}
       />
 

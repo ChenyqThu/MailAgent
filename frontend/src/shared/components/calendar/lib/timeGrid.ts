@@ -41,27 +41,47 @@ export interface DragInput {
   /** 拖拽起手时块的起止 (毫秒)。 */
   startMs: number
   endMs: number
-  /** 块顶相对当日 00:00 的 px 偏移 —— 用它还原当日边界, 拖拽不跨日。 */
+  /** 块顶相对当日 00:00 的 px 偏移 —— 用它还原当日边界, 纵向拖拽不出当日。 */
   topPx: number
   /** 指针纵向位移 px (调用方已把容器 scrollTop 变化并进来)。 */
   dyPx: number
+  /** 横向跨了几列 (天)。只对 move 生效, 调用方已按可见列夹住。 */
+  dayOffset?: number
 }
 
 export interface DragResult {
   startMs: number
   endMs: number
+  /** 实际跨的天数 (resize 恒为 0)。 */
+  dayOffset: number
   /** false = 吸附后落回原位, 不必提交。 */
   changed: boolean
+}
+
+/** 按本地日历加 n 天：跨夏令时切换时墙上时刻不变。 */
+export function addLocalDays(ms: number, days: number): number {
+  if (days === 0) return ms
+  const d = new Date(ms)
+  d.setDate(d.getDate() + days)
+  return d.getTime()
 }
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(Math.max(v, lo), hi)
 }
 
-/** 拖拽落点求解: move 平移整块, resize 只动结束时间。
+/** 拖拽落点求解: move 平移整块 (先在当日内吸附、夹住, 再按 dayOffset 换到别的天),
+ *  resize 只动结束时间。
  *  clamp 区间恒包含原位置 —— 跨午夜等本来就在当日窗口外的块允许「不动」,
  *  但不许被拖得更出界。 */
-export function computeDragResult({ mode, startMs, endMs, topPx, dyPx }: DragInput): DragResult {
+export function computeDragResult({
+  mode,
+  startMs,
+  endMs,
+  topPx,
+  dyPx,
+  dayOffset = 0
+}: DragInput): DragResult {
   const dayStartMs = startMs - Math.round(pxToMinutes(topPx)) * MS_PER_MINUTE
   const dayEndMs = dayStartMs + MINUTES_PER_DAY * MS_PER_MINUTE
   const dyMs = pxToMinutes(dyPx) * MS_PER_MINUTE
@@ -70,10 +90,11 @@ export function computeDragResult({ mode, startMs, endMs, topPx, dyPx }: DragInp
     const durationMs = endMs - startMs
     const lo = Math.min(dayStartMs, startMs)
     const hi = Math.max(dayEndMs - durationMs, startMs)
-    const nextStart = clamp(snapMsToGrid(startMs + dyMs), lo, hi)
+    const nextStart = addLocalDays(clamp(snapMsToGrid(startMs + dyMs), lo, hi), dayOffset)
     return {
       startMs: nextStart,
       endMs: nextStart + durationMs,
+      dayOffset,
       changed: nextStart !== startMs
     }
   }
@@ -81,5 +102,5 @@ export function computeDragResult({ mode, startMs, endMs, topPx, dyPx }: DragInp
   const lo = Math.min(startMs + MIN_EVENT_MINUTES * MS_PER_MINUTE, endMs)
   const hi = Math.max(dayEndMs, endMs)
   const nextEnd = clamp(snapMsToGrid(endMs + dyMs), lo, hi)
-  return { startMs, endMs: nextEnd, changed: nextEnd !== endMs }
+  return { startMs, endMs: nextEnd, dayOffset: 0, changed: nextEnd !== endMs }
 }

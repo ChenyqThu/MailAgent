@@ -33,6 +33,7 @@ import { shortTime } from '../lib/format'
 import { isAgendaEntrySelected } from '../lib/monthGrid'
 import { weekdayLong } from '../lib/weekdays'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
@@ -96,7 +97,7 @@ export function AgendaView({
   const fromIso = start.toISOString()
   const toIso = addDays(start, rangeDays).toISOString()
 
-  const { data, isLoading, isError, refetch } = useCalendarAgenda(
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = useCalendarAgenda(
     { fromIso, toIso },
     sources,
     true,
@@ -142,22 +143,27 @@ export function AgendaView({
     )
   }
 
-  const entries = data ?? []
-  // F21 — query reject 不再伪装成空态; 仅在无可显示数据时换错误屏
-  // (keepPreviousData 下后台 refetch 偶发失败, 已在屏的旧数据继续留屏).
-  if (isError && entries.length === 0) {
+  // F21 — query reject 不再伪装成空态; 手里没有任何数据时才换错误屏, 有旧数据就留着并说明
+  // 它可能过时。
+  if (isError && data === undefined) {
     return (
       <div className="cal-agenda">
-        <CalendarQueryError onRetry={refetch} />
+        <CalendarQueryError onRetry={refetch} error={error} />
       </div>
     )
   }
+  const entries = data ?? []
+  const stale = isError && (
+    <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
+  )
 
   if (entries.length === 0) {
     return (
       <div className="cal-agenda">
+        {stale}
         <CalendarViewEmpty
           emptyTitle={t('calendar.empty.agenda', '未来 {n} 天无日程', { n: rangeDays })}
+          hiddenCount={hiddenCount}
           onCreate={onCreate}
         />
       </div>
@@ -194,6 +200,7 @@ export function AgendaView({
 
   return (
     <div ref={agendaRef} className="cal-agenda scrollbar-thin">
+      {stale}
       {sections.map((section) => {
         if (section.kind === 'gap') {
           return (

@@ -35,6 +35,7 @@ const { eventsState, agendaState, syncState, trigger } = vi.hoisted(() => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
+    i18n: { language: 'zh-CN' },
     t: (_k: string, dflt?: unknown, vars?: Record<string, unknown>) => {
       let s = typeof dflt === 'string' ? dflt : String(_k)
       if (vars) {
@@ -117,10 +118,10 @@ afterEach(() => {
 })
 
 describe('WeekView 空态三语义 (S7)', () => {
-  test('同步健康且无事件 → 正常空态「本周无日程」, 不带同步引导', () => {
+  test('同步健康且无事件 → 正常空态「这一周没有日程」, 不带同步引导', () => {
     syncState.data = [makeSyncRow()]
     render(<WeekView onSelect={() => {}} />)
-    expect(screen.getByText('本周无日程')).toBeTruthy()
+    expect(screen.getByText('这一周没有日程')).toBeTruthy()
     expect(screen.queryByText('日历尚未同步')).toBeNull()
     expect(screen.queryByText('日历同步失败')).toBeNull()
   })
@@ -129,14 +130,14 @@ describe('WeekView 空态三语义 (S7)', () => {
     syncState.data = []
     render(<WeekView onSelect={() => {}} />)
     expect(screen.getByText('日历尚未同步')).toBeTruthy()
-    expect(screen.queryByText('本周无日程')).toBeNull()
+    expect(screen.queryByText('这一周没有日程')).toBeNull()
   })
 
   test('sync 行 last_error 非空 → 「日历同步失败」空态', () => {
     syncState.data = [makeSyncRow({ last_error: 'CalDAV 401' })]
     render(<WeekView onSelect={() => {}} />)
     expect(screen.getByText('日历同步失败')).toBeTruthy()
-    expect(screen.queryByText('本周无日程')).toBeNull()
+    expect(screen.queryByText('这一周没有日程')).toBeNull()
   })
 
   test('有 sync 行但两个同步时间戳均空 → 视为从未同步', () => {
@@ -181,18 +182,18 @@ describe('空态的下一步', () => {
 })
 
 describe('DayView 空/错态 (P5 重做后)', () => {
-  test('agenda 查询错误且无数据 → 错误屏, 不谎报「本日无日程」', () => {
+  test('agenda 查询错误且无数据 → 错误屏, 不谎报「这一天没有日程」', () => {
     agendaState.data = undefined
     agendaState.isError = true
     syncState.data = [makeSyncRow()]
     render(<DayView onSelect={() => {}} />)
     expect(screen.getByText('日历数据加载失败')).toBeTruthy()
-    expect(screen.queryByText('本日无日程')).toBeNull()
+    expect(screen.queryByText('这一天没有日程')).toBeNull()
   })
 
-  test('正常空 → 「本日无日程」空态', () => {
+  test('正常空 → 「这一天没有日程」空态', () => {
     syncState.data = [makeSyncRow()]
     render(<DayView onSelect={() => {}} />)
-    expect(screen.getByText('本日无日程')).toBeTruthy()
+    expect(screen.getByText('这一天没有日程')).toBeTruthy()
   })
 })

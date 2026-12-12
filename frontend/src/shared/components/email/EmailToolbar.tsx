@@ -39,6 +39,7 @@ import {
   AnimatedIconActiveProvider,
   ArchiveIcon,
   BoxIcon,
+  CalendarDaysIcon,
   CheckCheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -158,6 +159,9 @@ interface ToolbarProps {
   /** task 08-27 P5 —— 「在新窗口打开」这封邮件（Electron 轻窗）。远程 web 没有第二窗口，
    *  EmailDetail 不传 → 按钮不渲染（不是禁用占位：那会让 web 上多一个永远点不动的钮）。 */
   onOpenDetached?: () => void
+
+  /** 「为这封邮件新建日程」。没有日历界面（Windows）时不传，菜单里就没有这一项。 */
+  onCreateEvent?: () => void
 
   onPrev?: () => void
   onNext?: () => void
@@ -747,6 +751,7 @@ export function EmailToolbar({
   isImportant,
   notionUrl,
   onOpenDetached,
+  onCreateEvent,
   onPrev,
   onNext,
   onBack
@@ -796,6 +801,17 @@ export function EmailToolbar({
       disabled: !onLlmRun || llmRunState?.pending === true,
       onSelect: () => onLlmRun?.()
     },
+    ...(onCreateEvent
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'create-event',
+            label: t('calendar.fromEmail.action'),
+            icon: <CalendarDaysIcon size={13} strokeWidth={2} />,
+            onSelect: onCreateEvent
+          }
+        ]
+      : []),
     ...(onOpenDetached
       ? [
           {

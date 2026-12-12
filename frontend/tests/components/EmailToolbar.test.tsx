@@ -164,6 +164,17 @@ describe('EmailToolbar — write button wiring', () => {
     open.mockRestore()
   })
 
+  test('「更多」里能为这封邮件新建日程；没有日历界面时没有这一项', () => {
+    const onCreateEvent = vi.fn()
+    render(<EmailToolbar onCreateEvent={onCreateEvent} />)
+    pickMore(/为这封邮件新建日程/)
+    expect(onCreateEvent).toHaveBeenCalledTimes(1)
+    cleanup()
+    render(<EmailToolbar />)
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    expect(screen.queryByRole('menuitem', { name: /为这封邮件新建日程/ })).toBeNull()
+  })
+
   test('还没同步到 Notion：「在 Notion 打开」点不了，并写明原因', () => {
     render(<EmailToolbar />)
     fireEvent.click(screen.getByRole('button', { name: '更多' }))

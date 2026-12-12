@@ -35,6 +35,7 @@ vi.mock('react-i18next', () => ({
   // 组件用 t(key, defaultString) — identity mock 返回 defaultString,
   // 测试按默认中文文案定位.
   useTranslation: () => ({
+    i18n: { language: 'zh-CN' },
     t: (_k: string, dflt?: unknown) => (typeof dflt === 'string' ? dflt : _k)
   })
 }))
@@ -126,7 +127,7 @@ describe('WeekView 错误态 (F21)', () => {
     hookState.isError = false
     render(<WeekView onSelect={() => {}} />)
     expect(screen.getByText('日历数据加载失败')).toBeTruthy()
-    expect(screen.queryByText('本周无日程')).toBeNull()
+    expect(screen.queryByText('这一周没有日程')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /重试/ }))
     expect(agendaRefetchSpy).toHaveBeenCalledTimes(1)
   })
@@ -144,7 +145,7 @@ describe('MonthView 错误态 (F21)', () => {
   test('agenda query 失败且无数据 → 错误屏替代假空态, [重试] 调 refetch', () => {
     render(<MonthView onSelect={() => {}} />)
     expect(screen.getByText('日历数据加载失败')).toBeTruthy()
-    expect(screen.queryByText('本月无日程')).toBeNull()
+    expect(screen.queryByText('这个月没有日程')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /重试/ }))
     expect(agendaRefetchSpy).toHaveBeenCalledTimes(1)
   })

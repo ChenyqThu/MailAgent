@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Archive,
   ArrowLeft,
+  CalendarPlus,
   CircleCheck,
   Flag,
   FolderKanban,
@@ -58,6 +59,7 @@ import { canOpenDetachedWindow, useDetachedMode } from '@shared/state/detached-m
 import { useTogglePin } from '@shared/hooks/usePinnedSync'
 import { usePinned } from '@shared/state/pinned'
 import { openChatModal, startChatWithPrompt } from '@shared/state/ai-chat-panel'
+import { openNewEvent } from '@shared/state/new-event'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ShimmerText } from '@shared/components/ShimmerText'
@@ -70,6 +72,7 @@ import { ThreadAttachmentBar } from './ThreadAttachmentBar'
 import { useRegisterPaletteCommands } from '../command/paletteCommands'
 import { AIFieldsBlock } from '../ai/AIFieldsBlock'
 import { MeetingInviteCard } from '../calendar/MeetingInviteCard'
+import { eventPrefillFromEmail } from '../calendar/lib/emailEventPrefill'
 import {
   buildMatterResourceLookupKeys,
   deriveMatterLinkButtonState,
@@ -360,6 +363,19 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   // 中文邮件不需要翻译；已经有译文的仍能切换。
   const canTranslate = !langIsZh || translation.hasSegments
   const confirmActive = useActiveEmail((s) => s.confirmActive)
+  // 为这封邮件新建日程：表单预填主题、发件人和收件人（去掉自己）、邮件链接，用户确认后才创建。
+  const canCreateEvent = calendarUiEnabled(detectUiPlatform())
+  const createEventFromEmail = useCallback(async (): Promise<void> => {
+    if (!commandEmail) return
+    const settings = await queryClient
+      .fetchQuery({
+        queryKey: qk.settings.all(),
+        queryFn: () => mailApi.settings.get(),
+        staleTime: 5 * 60_000
+      })
+      .catch(() => null)
+    openNewEvent(eventPrefillFromEmail(commandEmail, settings?.userEmail ?? null, t))
+  }, [commandEmail, queryClient, mailApi, t])
   useRegisterPaletteCommands(
     'email',
     [
@@ -471,6 +487,14 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
         keywords: ['ask ai chat assistant', '问 AI 对话'],
         icon: Sparkles,
         run: openChatModal
+      },
+      {
+        id: 'newEvent',
+        label: t('calendar.fromEmail.action'),
+        keywords: ['new event schedule meeting', '新建日程 约会议 安排会议'],
+        icon: CalendarPlus,
+        enabled: canCreateEvent,
+        run: createEventFromEmail
       }
     ],
     {
@@ -649,6 +673,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               ? () => mailApi.email.openDetached(email.internal_id)
               : undefined
           }
+          onCreateEvent={canCreateEvent ? () => void createEventFromEmail() : undefined}
           onArchive={canArchive ? () => void actions.handleArchive() : undefined}
           onMarkDone={actions.handleMarkDone}
           onPrev={actions.onPrev}

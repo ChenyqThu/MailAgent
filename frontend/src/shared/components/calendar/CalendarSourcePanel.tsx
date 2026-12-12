@@ -43,14 +43,18 @@ function SourceGroup({
   label,
   hint,
   emptyText,
-  members
+  members,
+  onRetry
 }: {
   source: AgendaSource
   label: string
   hint: string
   emptyText: string
   members: CalendarSourceMember[]
+  /** 读失败时就地重读这一组。 */
+  onRetry?: () => void
 }): React.ReactElement {
+  const { t } = useTranslation()
   const on = useCalendarView((s) => s.sources[source])
   const excluded = useCalendarView((s) => s.excluded[source])
   const setGroupAll = useCalendarView((s) => s.setGroupAll)
@@ -78,7 +82,18 @@ function SourceGroup({
       </button>
 
       {members.length === 0 ? (
-        <div className="cal-src-empty">{emptyText}</div>
+        <div className="cal-src-empty">
+          {emptyText}
+          {onRetry && (
+            <button
+              type="button"
+              className="ml-1.5 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
+              onClick={onRetry}
+            >
+              {t('calendar.error.retry', '重试')}
+            </button>
+          )}
+        </div>
       ) : (
         members.map((m) => {
           const checked = on && !excluded.has(m.id)
@@ -162,10 +177,9 @@ export function CalendarSourcePanel(): React.ReactElement {
           source={s}
           label={LABELS[s]}
           hint={HINTS[s]}
-          emptyText={
-            failed[s] ? t('calendar.sources.loadFailed', '没能读取，可以在右边点「重试」') : EMPTY[s]
-          }
+          emptyText={failed[s] ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
           members={membersOf[s]}
+          onRetry={failed[s] ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
         />
       ))}
     </div>

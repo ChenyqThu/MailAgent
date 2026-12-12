@@ -612,7 +612,8 @@ const CATALOG = [
     labelKey: 'shortcutHelp.binding.calClose',
     wired: true
   },
-  binding({ id: 'calEditEvent', scope: 'calendar', spec: 'e', display: 'E', wired: true }),
+  // 编辑是 ⌘E；详情开着时 ↩（calOpenSelected）也是编辑。单按 E 在全应用表示「处理完」。
+  binding({ id: 'calEditEvent', scope: 'calendar', spec: 'cmd+e', display: '⌘E', wired: true }),
   binding({
     id: 'calDeleteEvent',
     scope: 'calendar',
@@ -625,6 +626,21 @@ const CATALOG = [
     scope: 'calendar',
     spec: 'cmd+enter',
     display: '⌘↩',
+    wired: true
+  }),
+  // 选中的日程挪 15 分钟 / 挪一天，与拖动改期同一条可撤销的路。
+  binding({
+    id: 'calNudgeTime',
+    scope: 'calendar',
+    spec: 'alt+up alt+down',
+    display: '⌥↑ ⌥↓',
+    wired: true
+  }),
+  binding({
+    id: 'calNudgeDay',
+    scope: 'calendar',
+    spec: 'alt+left alt+right',
+    display: '⌥← ⌥→',
     wired: true
   }),
   // RSVP keys avoid T and the letters after G (D W M A R): a slow "G A" must not

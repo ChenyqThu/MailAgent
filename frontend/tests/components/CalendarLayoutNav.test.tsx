@@ -4,19 +4,20 @@
 // 没指定视图时用上次的；同步失败给原因和「重试」；⌘K 里登记日历命令。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { CalendarEventOccurrence, CalendarSyncStateItem } from '../../src/shared/api/types'
 
-const { state, navigate, trigger } = vi.hoisted(() => ({
+const { state, navigate, trigger, drawerEnter } = vi.hoisted(() => ({
   state: {
     view: undefined as string | undefined,
     events: [] as CalendarEventOccurrence[],
     sync: [] as CalendarSyncStateItem[]
   },
   navigate: vi.fn(),
-  trigger: vi.fn()
+  trigger: vi.fn(),
+  drawerEnter: vi.fn()
 }))
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -45,15 +46,23 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 vi.mock('@shared/assistant/modal/AssistantChatDock', () => ({ AssistantChatDock: () => null }))
 vi.mock('@shared/assistant/modal/ChatModalFab', () => ({ ChatModalFab: () => null }))
 vi.mock('@shared/components/calendar/CalendarPage', () => ({ CalendarPage: () => null }))
-vi.mock('@shared/components/calendar/EventDetailDrawer', () => ({
-  EventDetailDrawer: ({ occurrence }: { occurrence: CalendarEventOccurrence | null }) => (
-    <div data-testid="drawer">{occurrence?.summary ?? ''}</div>
-  )
-}))
-vi.mock('@shared/components/calendar/EventFormModal', () => ({
-  EventFormModal: ({ open, defaultStart }: { open: boolean; defaultStart?: Date }) =>
-    open ? <div data-testid="form">{String(defaultStart)}</div> : null
-}))
+// 真抽屉开着时自己接 ↩（编辑）：这里同样登记，看布局层会不会抢先吃掉。
+vi.mock('@shared/components/calendar/EventDetailDrawer', async () => {
+  const { useKeymapShortcut } = await import('@shared/hooks/useKeymapShortcut')
+  return {
+    EventDetailDrawer: ({ occurrence }: { occurrence: CalendarEventOccurrence | null }) => {
+      useKeymapShortcut(
+        'calOpenSelected',
+        () => {
+          drawerEnter(occurrence?.summary)
+          return true
+        },
+        { enabled: occurrence !== null }
+      )
+      return <div data-testid="drawer">{occurrence?.summary ?? ''}</div>
+    }
+  }
+})
 vi.mock('@shared/components/calendar/hooks/useCalendarEvents', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('../../src/shared/components/calendar/hooks/useCalendarEvents')
@@ -111,8 +120,13 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', async () => {
 })
 
 import { CalendarLayout } from '../../src/shared/components/layout/CalendarLayout'
+import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
+import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
 import { useCommandContext } from '../../src/shared/state/command-context'
+import { closeNewEvent, useNewEventStore } from '../../src/shared/state/new-event'
 import {
   DEFAULT_SOURCE_TOGGLES,
   emptyExclusions,
@@ -186,10 +200,14 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
+  useCalendarTimeOverrides.getState()._reset()
   vi.useRealTimers()
   vi.unstubAllEnvs()
   navigate.mockReset()
   trigger.mockReset()
+  drawerEnter.mockReset()
 })
 
 describe('J / K', () => {
@@ -205,6 +223,16 @@ describe('J / K', () => {
     press('k')
     press('k')
     expect([selected(container), drawer()]).toEqual(['会 1', '会 1'])
+  })
+
+  test('抽屉开着时 ↩ 交给抽屉（编辑），布局层不抢', () => {
+    renderLayout()
+    press('j')
+    press('Enter')
+    expect(drawer()).toBe('会 2')
+    expect(drawerEnter).not.toHaveBeenCalled()
+    press('Enter')
+    expect(drawerEnter).toHaveBeenCalledWith('会 2')
   })
 
   test('关掉的日历里的会跳过；整组关掉就没有可选的', () => {
@@ -233,6 +261,37 @@ describe('J / K', () => {
     press('j')
     press('Enter')
     expect(drawer()).toBe('')
+  })
+})
+
+describe('⌥ + 方向键改期', () => {
+  test('选中自己组织的会：⌥↓ 推后 15 分钟、⌥→ 挪到第二天，块跟着走，可撤销', async () => {
+    const { container } = renderLayout()
+    // 判断是不是组织者要等设置读回来。
+    await waitFor(() => expect(container.querySelector('.evt')).toBeTruthy())
+    await act(async () => {})
+    press('j')
+    expect(selected(container)).toBe('会 2')
+    fireEvent.keyDown(document.body, { key: 'ArrowDown', altKey: true })
+    const key = occurrenceKey(state.events[1]!)
+    expect(useCalendarTimeOverrides.getState().overrides[key]?.startIso).toBe(
+      new Date(2026, 11, 9, 10, 15).toISOString()
+    )
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', altKey: true })
+    expect(useCalendarTimeOverrides.getState().overrides[key]?.startIso).toBe(
+      new Date(2026, 11, 10, 10, 15).toISOString()
+    )
+    expect(useToastStore.getState().items.at(-1)?.title).toMatch(/已改期/)
+  })
+
+  test('别人组织的会不动', async () => {
+    state.events = state.events.map((o) => ({ ...o, organizer: 'boss@example.test' }))
+    const { container } = renderLayout()
+    await waitFor(() => expect(container.querySelector('.evt')).toBeTruthy())
+    await act(async () => {})
+    press('j')
+    fireEvent.keyDown(document.body, { key: 'ArrowDown', altKey: true })
+    expect(useCalendarTimeOverrides.getState().overrides).toEqual({})
   })
 })
 
@@ -298,11 +357,12 @@ describe('切视图', () => {
   })
 })
 
-test('N 从正在看的日期新建', () => {
+test('N 从正在看的日期新建（全局的新建表单）', () => {
   useCalendarView.setState({ currentDate: new Date(2026, 11, 17) })
   renderLayout()
   press('n')
-  expect(screen.getByTestId('form').textContent).toBe(String(new Date(2026, 11, 17, 9)))
+  expect(useNewEventStore.getState().request?.start).toEqual(new Date(2026, 11, 17, 9))
+  act(() => closeNewEvent())
 })
 
 test('同步失败：状态栏说清原因，点「重试」立即同步', () => {

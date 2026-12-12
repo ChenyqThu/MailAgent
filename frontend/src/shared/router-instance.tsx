@@ -52,6 +52,7 @@ import { CommandPalette } from './components/command/CommandPalette'
 import { GlobalShortcuts } from './components/keyboard/GlobalShortcuts'
 import { KeyboardHelpModal } from './components/keyboard/KeyboardHelpModal'
 import { ComposeNewModal } from './components/email/compose/ComposeNewModal'
+import { NewEventHost } from './components/calendar/NewEventHost'
 import { FeedbackDialog } from './components/feedback/FeedbackDialog'
 import { DavMailReauthDialog } from './components/davmail/DavMailReauthDialog'
 import { useDavMailReauthStore } from './state/davmail-reauth'
@@ -297,6 +298,8 @@ function RootLayout(): React.ReactElement {
       <CommandPalette />
       {/* 写新邮件居中模态 — 全局单实例, 由列表头「写邮件」CTA / ⌘N 打开。 */}
       <ComposeNewModal />
+      {/* 新建日程表单 — 全局单实例, 日历页、邮件「为这封邮件新建日程」和 ⌘K 都经 openNewEvent 打开。 */}
+      <NewEventHost />
       {/* 快捷反馈弹窗 — 全局单实例, 入口在设置域二级栏底部 (task 08-27 P4a)。 */}
       <FeedbackDialog />
       {/* DavMail 重新认证弹窗 — 全局单实例, 入口在设置-账户 / 看板卡片 / 认证类通知。 */}

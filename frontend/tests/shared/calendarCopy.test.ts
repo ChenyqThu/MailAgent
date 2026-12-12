@@ -35,7 +35,12 @@ describe('英文计数', () => {
     ['calendar.invite.conflictCount', 'Overlaps 1 event', 'Overlaps 2 events'],
     ['calendar.toolbar.calendarFilter.selected', '1 calendar', '2 calendars'],
     ['calendar.statusbar.eventCount', '1 event', '2 events'],
-    ['calendar.statusbar.recurringCount', '1 recurring meeting', '2 recurring meetings']
+    ['calendar.statusbar.recurringCount', '1 recurring meeting', '2 recurring meetings'],
+    [
+      'calendar.empty.hiddenByFilter',
+      '1 event in this range is hidden by your calendar filters',
+      '2 events in this range are hidden by your calendar filters'
+    ]
   ])('%s', (key, one, two) => {
     expect([i18n.t(key, { n: 1 }), i18n.t(key, { n: 2 })]).toEqual([one, two])
   })

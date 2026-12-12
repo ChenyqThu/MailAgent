@@ -16,7 +16,8 @@ const { eventRsvp, eventDelete, settingsGet, syncTrigger } = vi.hoisted(() => ({
   settingsGet: vi.fn()
 }))
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   // 组件用 t(key, defaultString[, opts]) — identity mock 返回 defaultString,
   // 测试按默认中文文案定位 (忽略插值).
   useTranslation: () => ({

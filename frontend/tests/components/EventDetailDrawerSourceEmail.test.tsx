@@ -19,7 +19,8 @@ const { eventRsvp, eventDelete, settingsGet, eventSourceEmail, navigateMock } = 
   navigateMock: vi.fn()
 }))
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (_k: string, dflt?: unknown, vars?: Record<string, unknown>) => {
       let s = typeof dflt === 'string' ? dflt : String(_k)

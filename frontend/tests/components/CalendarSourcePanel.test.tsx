@@ -14,8 +14,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import type { AgendaEntry } from '../../src/shared/api/types'
 
-const { agendaSpy, agendaState, namesState } = vi.hoisted(() => ({
+const { agendaSpy, agendaState, namesState, agendaRefetch, namesRefetch } = vi.hoisted(() => ({
   agendaSpy: vi.fn(),
+  agendaRefetch: vi.fn(),
+  namesRefetch: vi.fn(),
   agendaState: { data: [] as AgendaEntry[] | undefined, isError: false },
   namesState: { data: [] as string[] | undefined, isError: false }
 }))
@@ -23,6 +25,7 @@ const { agendaSpy, agendaState, namesState } = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({
   // t(key, default, vars) — 手写 {var} 插值, 断言用中文默认文案。
   useTranslation: () => ({
+    i18n: { language: 'zh-CN' },
     t: (_k: string, dflt?: unknown, vars?: Record<string, unknown>) =>
       typeof dflt === 'string'
         ? dflt.replace(/\{(\w+)\}/g, (_m, name: string) => String(vars?.[name] ?? ''))
@@ -38,7 +41,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
       isLoading: false,
       isFetching: false,
       isError: agendaState.isError,
-      refetch: vi.fn()
+      refetch: agendaRefetch
     }
   },
   localOlsonTz: () => 'UTC'
@@ -52,7 +55,8 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', async (importOrig
   return { ...actual, useCalendarNames: () => ({
       data: namesState.data,
       isLoading: false,
-      isError: namesState.isError
+      isError: namesState.isError,
+      refetch: namesRefetch
     })
   }
 })
@@ -88,6 +92,8 @@ function checkedOf(name: string | RegExp): string | null {
 afterEach(() => {
   cleanup()
   agendaSpy.mockReset()
+  agendaRefetch.mockReset()
+  namesRefetch.mockReset()
   agendaState.data = []
   agendaState.isError = false
   namesState.data = []
@@ -118,9 +124,31 @@ describe('CalendarSourcePanel — 分组与成员', () => {
     namesState.data = undefined
     namesState.isError = true
     render(<CalendarSourcePanel />)
-    expect(screen.getAllByText('没能读取，可以在右边点「重试」')).toHaveLength(3)
+    expect(screen.getAllByText('没能读取')).toHaveLength(3)
     expect(screen.queryByText('本月没有事项排期')).toBeNull()
     expect(screen.queryByText('还没有同步到任何邮箱日历')).toBeNull()
+  })
+
+  test('读失败的组就地给「重试」：邮箱重读日历名单，事项和 Agent 重读这个月的日程', () => {
+    agendaState.data = undefined
+    agendaState.isError = true
+    namesState.data = undefined
+    namesState.isError = true
+    render(<CalendarSourcePanel />)
+    const retries = screen.getAllByRole('button', { name: '重试' })
+    expect(retries).toHaveLength(3)
+    fireEvent.click(retries[0]!)
+    expect(namesRefetch).toHaveBeenCalledTimes(1)
+    expect(agendaRefetch).not.toHaveBeenCalled()
+    fireEvent.click(retries[1]!)
+    expect(agendaRefetch).toHaveBeenCalledTimes(1)
+  })
+
+  test('只有名单读失败时，事项和 Agent 组不出「重试」', () => {
+    namesState.data = undefined
+    namesState.isError = true
+    render(<CalendarSourcePanel />)
+    expect(screen.getAllByRole('button', { name: '重试' })).toHaveLength(1)
   })
 
   test('成员: 邮箱来自 calendar 名, 事项/Agent 从 agenda 聚合 (去重 + 行动项归父事项)', () => {

@@ -313,6 +313,14 @@
   border-right: 1px solid rgb(var(--ink-border-soft));
 }
 .m-dow > div:last-child { border-right: 0; }
+/* 中文界面的周几表头：11px 等宽放中文发糊，换成同色的无衬线小字。 */
+.wk-dow.is-cjk,
+.m-dow > div.is-cjk {
+  font-family: inherit;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+}
 /* task 08-27 P3 — 每周一行 (r2 calmon): 跨天色带在行内绝对定位横跨若干列,
  * 一整块 42 格 grid 做不到干净的跨列。日期数字挪到格子右下角。 */
 .m-weeks {
@@ -401,6 +409,33 @@
   background: var(--sel-wash);
   box-shadow: 0 0 0 1.5px rgb(var(--c-accent) / 0.5);
 }
+/* 回复状态与 .m-band 同一套形态 (斜纹=暂定 / 空心=待回复 / 删除线=拒绝取消), 文字和图标见
+ * RespMark 与悬停说明。 */
+.m-evt[data-resp='TENTATIVE'] {
+  background: repeating-linear-gradient(
+    135deg,
+    rgb(var(--src) / 0.26) 0 3px,
+    rgb(var(--src) / 0.08) 3px 7px
+  );
+}
+.m-evt[data-resp='NEEDS-ACTION'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(var(--src) / 0.7);
+}
+.m-evt[data-resp='DECLINED'],
+.m-evt[data-status='CANCELLED'] {
+  background: rgb(var(--c-norm) / 0.1);
+}
+.m-evt[data-resp='DECLINED'] .m-evt-title,
+.m-evt[data-status='CANCELLED'] .m-evt-title {
+  text-decoration: line-through;
+  color: rgb(var(--c-norm));
+}
+.m-evt.is-selected[data-resp='NEEDS-ACTION'] {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--src) / 0.7),
+    0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+}
 .m-evt-dot {
   width: 5px;
   height: 5px;
@@ -453,8 +488,8 @@
 .m-band[data-src='agent'] { --src: var(--cal-src-agent); }
 .m-band[data-src='hot'] { --src: var(--cal-src-hot); }
 .m-band:hover { background: rgb(var(--src) / 0.42); }
-/* P5 — 日/周置顶条区的 mail 色带带状态形态化 (月视图 agenda 条目无状态字段,
- * 不挂这些 attr, 不受影响): 斜纹=暂定 / 空心=待回复 / 删除线+中性灰=拒绝取消。 */
+/* P5 — 日/周置顶条区和月视图的 mail 色带带状态形态化 (状态取自解析回来的那一场):
+ * 斜纹=暂定 / 空心=待回复 / 删除线+中性灰=拒绝取消。 */
 .m-band[data-resp='TENTATIVE'] {
   background: repeating-linear-gradient(
     135deg,

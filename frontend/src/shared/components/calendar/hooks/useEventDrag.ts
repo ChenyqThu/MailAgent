@@ -8,6 +8,9 @@
 // pointermove 就断了。setPointerCapture 也能做, 但 window 监听在测试环境里
 // 语义更直白。
 //
+// 跨天: 起手时量一次所在 .day-col 的宽度和它是第几列, 横向位移按列宽换成天数,
+// 夹在可见的几列以内 (拖不到屏幕外的日子)。改时长不跨天。
+//
 // 🔴 不设 touch-action:none —— 那会让触屏上「从事件块起手滚动网格」失效。
 // 触屏走 pointercancel 分支干净放弃, 拖拽是鼠标/触控板的能力。
 
@@ -15,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   DRAG_THRESHOLD_PX,
+  addLocalDays,
   computeDragResult,
   minutesToPx,
   type DragMode,
@@ -23,6 +27,7 @@ import {
 
 /** day / week 视图共用的滚动容器 (两个视图的 timeline 都是 .wk-body)。 */
 const SCROLL_HOST_SELECTOR = '.wk-body'
+const DAY_COL_SELECTOR = '.day-col'
 /** 指针进入容器上下边缘这么多 px 内开始自动滚动。 */
 const EDGE_PX = 28
 /** 每帧滚动步长 px。 */
@@ -48,10 +53,12 @@ export interface EventDragApi {
   isDragging: boolean
   /** 预览: 块顶位移 px (move 模式)。 */
   offsetPx: number
+  /** 预览: 横向位移 px (move 模式跨到别的列时)。 */
+  offsetXPx: number
   /** 预览: 块高增量 px (resize 模式)。 */
   heightDeltaPx: number
-  /** 预览: 现在松手会落在的起止时刻; 没在拖时为 null。 */
-  previewRange: { startMs: number; endMs: number } | null
+  /** 预览: 现在松手会落在的起止时刻和跨的天数; 没在拖时为 null。 */
+  previewRange: DragResult | null
   startDrag: (e: React.PointerEvent, mode: DragMode) => void
   /** 真拖拽刚结束时吞掉紧随的 click。读一次即复位。 */
   consumeClickSuppression: () => boolean
@@ -60,9 +67,13 @@ export interface EventDragApi {
 interface Session {
   mode: DragMode
   base: { startMs: number; endMs: number; topPx: number }
+  originClientX: number
   originClientY: number
+  /** 起手所在列的宽度 px, 以及向左 / 向右最多能跨几列。宽度为 0 (还没布局) 时不跨天。 */
+  columns: { width: number; maxLeft: number; maxRight: number }
   originScrollTop: number
   scrollHost: HTMLElement | null
+  lastClientX: number
   lastClientY: number
   moved: boolean
   canceled: boolean
@@ -77,6 +88,7 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
   const [preview, setPreview] = useState<{
     mode: DragMode
     base: { startMs: number; endMs: number }
+    columnWidth: number
     result: DragResult
   } | null>(null)
   const sessionRef = useRef<Session | null>(null)
@@ -91,17 +103,21 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
       // 祖先, 块自己的 onClick 根本没跑), 留着会吞掉下一次真点击。新交互开始即清。
       suppressClickRef.current = false
 
-      const host = (e.currentTarget as HTMLElement).closest<HTMLElement>(SCROLL_HOST_SELECTOR)
+      const block = e.currentTarget as HTMLElement
+      const host = block.closest<HTMLElement>(SCROLL_HOST_SELECTOR)
       const session: Session = {
         mode,
         base: { startMs, endMs, topPx },
+        originClientX: e.clientX,
         originClientY: e.clientY,
+        columns: measureColumns(block),
         originScrollTop: host?.scrollTop ?? 0,
         scrollHost: host,
+        lastClientX: e.clientX,
         lastClientY: e.clientY,
         moved: false,
         canceled: false,
-        result: { startMs, endMs, changed: false },
+        result: { startMs, endMs, dayOffset: 0, changed: false },
         rafId: null,
         teardown: () => {}
       }
@@ -112,16 +128,28 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
           ? session.scrollHost.scrollTop - session.originScrollTop
           : 0
         const dyPx = session.lastClientY - session.originClientY + scrollDelta
+        const dxPx = session.lastClientX - session.originClientX
         if (!session.moved) {
-          if (Math.abs(dyPx) < DRAG_THRESHOLD_PX) return
+          if (Math.abs(dyPx) < DRAG_THRESHOLD_PX && Math.abs(dxPx) < DRAG_THRESHOLD_PX) return
           session.moved = true
           document.body.style.userSelect = 'none'
         }
-        session.result = computeDragResult({ mode: session.mode, ...session.base, dyPx })
-        setPreview({ mode: session.mode, base: session.base, result: session.result })
+        const { width, maxLeft, maxRight } = session.columns
+        const dayOffset =
+          session.mode === 'move' && width > 0
+            ? clampInt(Math.round(dxPx / width), -maxLeft, maxRight)
+            : 0
+        session.result = computeDragResult({ mode: session.mode, ...session.base, dyPx, dayOffset })
+        setPreview({
+          mode: session.mode,
+          base: session.base,
+          columnWidth: width,
+          result: session.result
+        })
       }
 
       const onMove = (ev: PointerEvent): void => {
+        session.lastClientX = ev.clientX
         session.lastClientY = ev.clientY
         recompute()
       }
@@ -150,6 +178,7 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
         session.result = {
           startMs: session.base.startMs,
           endMs: session.base.endMs,
+          dayOffset: 0,
           changed: false
         }
         setPreview(null)
@@ -205,10 +234,15 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
     return true
   }, [])
 
+  // 纵向位移只算当天时刻的变化：跨天的部分由横向位移表达。
   const offsetPx =
     preview && preview.mode === 'move'
-      ? minutesToPx((preview.result.startMs - preview.base.startMs) / 60_000)
+      ? minutesToPx(
+          (addLocalDays(preview.result.startMs, -preview.result.dayOffset) - preview.base.startMs) /
+            60_000
+        )
       : 0
+  const offsetXPx = preview ? preview.result.dayOffset * preview.columnWidth : 0
   const heightDeltaPx =
     preview && preview.mode === 'resize'
       ? minutesToPx((preview.result.endMs - preview.base.endMs) / 60_000)
@@ -217,9 +251,29 @@ export function useEventDrag({ startMs, endMs, topPx, enabled, onCommit }: Optio
   return {
     isDragging: preview !== null,
     offsetPx,
+    offsetXPx,
     heightDeltaPx,
     previewRange: preview?.result ?? null,
     startDrag,
     consumeClickSuppression
+  }
+}
+
+function clampInt(v: number, lo: number, hi: number): number {
+  return Math.min(Math.max(v, lo), hi)
+}
+
+/** 块所在的列：宽度、左右各还有几列。不在时间轴列里时不跨天。 */
+function measureColumns(block: HTMLElement): Session['columns'] {
+  const col = block.closest<HTMLElement>(DAY_COL_SELECTOR)
+  const cols = col?.parentElement
+    ? Array.from(col.parentElement.children).filter((el) => el.matches(DAY_COL_SELECTOR))
+    : []
+  const index = col ? cols.indexOf(col) : -1
+  if (!col || index < 0) return { width: 0, maxLeft: 0, maxRight: 0 }
+  return {
+    width: col.getBoundingClientRect().width,
+    maxLeft: index,
+    maxRight: cols.length - 1 - index
   }
 }

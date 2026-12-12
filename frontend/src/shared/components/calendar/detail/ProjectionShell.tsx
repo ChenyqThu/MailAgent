@@ -6,11 +6,13 @@
 //   ② 脚上只有一条「去源头」按钮 —— 投影**不给编辑与删除**，为什么写在按钮下面那行，
 //      否则用户找不到删除会当成 bug；
 //   ③ 时间行的标签随源变（截止时间 / 计划时刻），值恒是一个时间点（投影没有跨度）。
+// 「去源头」同时登记到 ⌘K。
 
-import { X } from 'lucide-react'
+import { ArrowUpRight, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaEntry } from '@shared/api/types'
+import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { shortcutHint } from '@shared/lib/formatShortcut'
 
@@ -58,6 +60,23 @@ export function ProjectionShell({
 }: ProjectionShellProps): React.ReactElement {
   const { t } = useTranslation()
   const cssVar = sourceVar(entry)
+  useRegisterPaletteCommands(
+    'calendar-event',
+    [
+      {
+        id: 'jump',
+        label: jumpLabel,
+        keywords: [entry.source === 'agent' ? 'open agent' : 'open matter', jumpTitle],
+        icon: ArrowUpRight,
+        run: onJump
+      }
+    ],
+    {
+      title: t('calendar.drawer.palette.title', '这场日程 · {title}', {
+        title: entry.title || t('calendar.shared.untitled', '未命名日程')
+      })
+    }
+  )
   return (
     <>
       <div className="dw-head">

@@ -11,16 +11,23 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 interface Props {
   /** 点 [重试] 触发对应 query 的 refetch. */
   onRetry: () => void
+  /** 查询的 error：有就按它说原因，并给「复制详情」。 */
+  error?: unknown
 }
 
-export function CalendarQueryError({ onRetry }: Props): React.ReactElement {
+export function CalendarQueryError({ onRetry, error }: Props): React.ReactElement {
   const { t } = useTranslation()
   return (
     <QueryErrorState
       title={t('calendar.error.title', '日历数据加载失败')}
-      hint={t('calendar.error.hint', '暂时连不上本地日历服务。稍等几秒后点「重试」。')}
+      hint={
+        error == null
+          ? t('calendar.error.hint', '暂时连不上本地日历服务。稍等几秒后点「重试」。')
+          : undefined
+      }
       retryLabel={t('calendar.error.retry', '重试')}
       onRetry={onRetry}
+      error={error}
     />
   )
 }

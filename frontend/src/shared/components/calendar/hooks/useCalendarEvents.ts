@@ -118,6 +118,8 @@ export function useCalendarEventsInWindow(
 export function useCalendarEvent(opts: EventGetOpts | null): {
   data: CalendarEventDetail | null | undefined
   isLoading: boolean
+  isError: boolean
+  refetch: () => void
 } {
   const mailApi = useMailApi()
   const q = useQuery({
@@ -129,7 +131,12 @@ export function useCalendarEvent(opts: EventGetOpts | null): {
     // ready, 配合 drawer 骨架: isLoading 仅首次为 true, 后续切换走 isFetching.
     placeholderData: keepPreviousData
   })
-  return { data: q.data, isLoading: q.isLoading }
+  return {
+    data: q.data,
+    isLoading: q.isLoading,
+    isError: q.isError,
+    refetch: () => void q.refetch()
+  }
 }
 
 export function useCalendarSyncStatus(): {
@@ -169,6 +176,7 @@ export function useCalendarNames(): {
   data: string[] | undefined
   isLoading: boolean
   isError: boolean
+  refetch: () => void
 } {
   const mailApi = useMailApi()
   const q = useQuery({
@@ -176,7 +184,12 @@ export function useCalendarNames(): {
     queryFn: () => mailApi.calendar.calendarNames(),
     staleTime: 5 * 60_000
   })
-  return { data: q.data, isLoading: q.isLoading, isError: q.isError }
+  return {
+    data: q.data,
+    isLoading: q.isLoading,
+    isError: q.isError,
+    refetch: () => void q.refetch()
+  }
 }
 
 export function useCalendarSyncTrigger(): {

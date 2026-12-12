@@ -20,6 +20,13 @@ import { useEventDrag } from './hooks/useEventDrag'
 import type { DragMode } from './lib/timeGrid'
 import type { CalendarTimeOverride } from '@shared/state/calendar-time-override'
 
+/** 拖拽预览：落点的起止时刻；换了天时前面带上新日期 (M/D)。 */
+function previewText(range: { startMs: number; endMs: number; dayOffset: number }): string {
+  const start = new Date(range.startMs)
+  const time = `${shortTime(start.toISOString())} – ${shortTime(new Date(range.endMs).toISOString())}`
+  return range.dayOffset === 0 ? time : `${start.getMonth() + 1}/${start.getDate()} ${time}`
+}
+
 export interface EventRescheduleInput {
   startIso: string
   endIso: string
@@ -124,7 +131,8 @@ export function EventBlock({
         left: `calc(${leftPct}% + 2px)`,
         width: `calc(${widthPct}% - 4px)`,
         // 拖拽中浮到并发邻块之上, 光标跟手 (静息态不改, 免得整片块看着都能拖).
-        ...(drag.isDragging ? { zIndex: 6, cursor: 'grabbing' } : null)
+        ...(drag.isDragging ? { zIndex: 6, cursor: 'grabbing' } : null),
+        ...(drag.offsetXPx !== 0 ? { transform: `translateX(${drag.offsetXPx}px)` } : null)
       }}
       onPointerDown={(e) => drag.startDrag(e, 'move')}
       onClick={() => {
@@ -143,9 +151,7 @@ export function EventBlock({
     >
       <div className="e-time">
         <span>
-          {drag.previewRange
-            ? `${shortTime(new Date(drag.previewRange.startMs).toISOString())} – ${shortTime(new Date(drag.previewRange.endMs).toISOString())}`
-            : startTxt}
+          {drag.previewRange ? previewText(drag.previewRange) : startTxt}
         </span>
         {conflictCount > 0 && <ConflictMark count={conflictCount} />}
         {resp && <RespMark state={resp} />}

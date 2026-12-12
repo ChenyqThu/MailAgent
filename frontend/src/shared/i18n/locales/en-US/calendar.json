@@ -4,12 +4,15 @@
     "subtitle": "Invitations received since {since}; sync each one to the Notion calendar.",
     "loading": "Loading…",
     "empty": {
-      "day": "No events today",
-      "week": "No events this week",
-      "month": "No events this month",
+      "day": "No events on this day",
+      "week": "No events in this week",
+      "month": "No events in this month",
       "agenda": "No events in the next {n} days",
       "recurring": "No recurring meetings found",
       "syncHint": "Nothing scheduled here. Use New event to add one.",
+      "stripHint": "Double-click an empty spot in the grid, or use New event to add one.",
+      "hiddenByFilter": "{n, plural, =1 {# event in this range is} other {# events in this range are}} hidden by your calendar filters",
+      "showAll": "Show all calendars",
       "neverSynced": "Calendar hasn't synced yet",
       "neverSyncedHint": "Your calendar hasn't synced yet. Click Sync now to fetch your Exchange calendar.",
       "syncFailed": "Calendar sync failed",
@@ -68,6 +71,15 @@
         "thu": "Thu",
         "fri": "Fri",
         "sat": "Sat"
+      },
+      "short": {
+        "sun": "SUN",
+        "mon": "MON",
+        "tue": "TUE",
+        "wed": "WED",
+        "thu": "THU",
+        "fri": "FRI",
+        "sat": "SAT"
       }
     },
     "shared": {
@@ -197,6 +209,13 @@
       "sourceLabel": "Source",
       "aiFollowUp": "Follow up with AI",
       "meetingPrep": "Prep with AI",
+      "detailFailed": "Couldn't load the description and recurrence",
+      "palette": {
+        "title": "This event · {title}",
+        "acceptThis": "Accept (this occurrence only)",
+        "tentativeThis": "Tentative (this occurrence only)",
+        "declineThis": "Decline (this occurrence only)"
+      },
       "aiPrompt": {
         "followUp": "Using the calendar meeting \"{title}\" ({time}{organizer}) and related emails, summarize where things stand and suggest next steps.",
         "prep": "Prepare me for the upcoming meeting \"{title}\" ({time}{organizer}): find related emails and to-dos, and answer briefly in four parts — background, key email points, open questions, suggested prep.",
@@ -255,6 +274,13 @@
     "form": {
       "titleCreate": "New event",
       "titleEdit": "Edit event",
+      "draft": {
+        "kept": "Kept your unsaved changes to \"{title}\"",
+        "resume": "Keep editing",
+        "offer": "You closed this form with unsaved changes",
+        "restore": "Restore unsaved changes",
+        "discard": "Discard"
+      },
       "labelTitle": "Title",
       "placeholderTitle": "Event title",
       "errTitle": "Please enter a title",
@@ -439,7 +465,12 @@
       "viewWeek": "Switch to week view",
       "viewMonth": "Switch to month view",
       "viewAgenda": "Switch to agenda view",
-      "sync": "Sync calendar now"
+      "sync": "Sync calendar now",
+      "quickEvent": "New event \"{title}\""
+    },
+    "fromEmail": {
+      "action": "New event from this email",
+      "description": "Related email: \"{subject}\""
     },
     "sources": {
       "legend": "Calendar sources",
@@ -452,7 +483,7 @@
       "emptyMail": "No mailbox calendars synced yet",
       "emptyMatter": "No matter dates this month",
       "emptyAgent": "No agent schedules this month",
-      "loadFailed": "Couldn't load. Use Retry on the right."
+      "loadFailed": "Couldn't load"
     }
   }
 }

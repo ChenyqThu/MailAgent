@@ -33,6 +33,7 @@ const { api, envGet } = vi.hoisted(() => ({
     attachment: { list: vi.fn(async () => []), localPath: vi.fn() },
     ai: { getCached: vi.fn(async () => null), abortTranslate: vi.fn(), translateBatch: vi.fn() },
     calendar: { emailLink: vi.fn(async () => null) },
+    settings: { get: vi.fn(async () => ({ userEmail: 'me@x.com' })) },
     llm: { run: vi.fn() }
   }
 }))
@@ -55,6 +56,7 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { useComposeStore } from '@shared/state/compose'
 import { useComposeNewStore } from '@shared/state/compose-new'
 import { useCommandContext } from '@shared/state/command-context'
+import { closeNewEvent, useNewEventStore } from '../../src/shared/state/new-event'
 import { useEnvStore } from '@shared/state/env'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
@@ -499,6 +501,19 @@ describe('⌘K 认识当前这封邮件', () => {
     expect(command('translate')?.label).toBe('翻译')
     act(() => useComposeStore.getState().openCompose(2, 'reply'))
     expect(command('markDone')?.enabled ?? false).toBe(false)
+  })
+
+  test('为这封邮件新建日程：打开新建表单，预填主题、对方和来源说明（不带内部链接）', async () => {
+    await open()
+    expect(command('newEvent')?.label).toBe('为这封邮件新建日程')
+    await act(async () => {
+      await command('newEvent')!.run()
+    })
+    const request = useNewEventStore.getState().request!
+    expect(request.summary).toBe('s')
+    expect(request.attendees).toEqual([{ email: 'a@x.com' }])
+    expect(request.description).toBe('相关邮件：「s」')
+    act(() => closeNewEvent())
   })
 
   test('中文邮件没有翻译入口；还没分析出语言的保留', async () => {

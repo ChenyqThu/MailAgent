@@ -26,7 +26,8 @@ const { matterGet, matterOpen, navSpy, reportState, configState, runsState } = v
 
 // t(key, defaultString?, vars?) —— 有默认串按默认串插值；没有默认串（复用团队页那批 key）
 // 回落成 `key:值1|值2`，让断言看得见插进去的是什么。
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     i18n: { language: 'zh-CN' },
     t: (k: string, second?: unknown, third?: unknown) => {
@@ -98,6 +99,7 @@ vi.mock('@shared/state/toast', () => ({ toastSuccess: vi.fn(), toastError: vi.fn
 import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
 import { useAgendaDetail } from '../../src/shared/state/calendar-agenda-detail'
 import { navEntry } from '../../src/shared/navigation/registry'
+import { useCommandContext } from '../../src/shared/state/command-context'
 
 function matterEntry(over: Partial<AgendaEntry> = {}): AgendaEntry {
   return {
@@ -529,6 +531,17 @@ describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => 
     renderDrawer(agentEntry())
     await waitFor(() => expect(screen.getByText('触发规则')).toBeTruthy())
     expect(screen.queryByText('上次跑的结果')).toBeNull()
+  })
+
+  test('⌘K 里只有「去事项」，没有编辑、删除和回复', async () => {
+    renderDrawer(matterEntry(), occurrence())
+    await waitFor(() => expect(screen.getByText('事项排期')).toBeTruthy())
+    const groups = useCommandContext
+      .getState()
+      .registrations.filter((r) => r.title.startsWith('这场日程'))
+    expect(groups.map((g) => g.commands.map((c) => c.label))).toEqual([['去事项']])
+    groups[0]!.commands[0]!.run()
+    expect(navSpy).toHaveBeenLastCalledWith(expect.anything(), navEntry('matters'))
   })
 
   test('「去 Agent」跳团队域', async () => {

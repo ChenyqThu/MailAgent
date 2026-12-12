@@ -14,9 +14,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
-import { agendaSrc } from '../lib/agendaLayout'
+import { RespMark } from '../RespMark'
+import { agendaSrc, resolveMailOccurrence } from '../lib/agendaLayout'
 import { isTodayLocal, shortTime, ymd } from '../lib/format'
-import { DOW_EN } from '../lib/weekdays'
+import { respStateOf, respStateText } from '../lib/respState'
+import { MONTH_COLUMN_DAYS, weekdayShort } from '../lib/weekdays'
 import {
   isAgendaEntrySelected,
   layoutMonthWeeks,
@@ -36,6 +38,8 @@ import { newEventOnDay, type NewEventDefaults } from '../lib/newEventDefaults'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { useCalendarView } from '@shared/state/calendar-view'
@@ -71,25 +75,39 @@ function estimatePopHeight(itemCount: number): number {
 /** 单日条目胶囊 (r2: 高 19 圆角 5, 左圆点取源色 + 标题 + 灰时间同行)。 */
 function AgendaChip({
   entry,
+  occ,
   selected,
   allDayLabel,
   onClick
 }: {
   entry: AgendaEntry
+  /** 邮箱日程解析回来的那一场，带回复状态；事项和 Agent 条目为 null。 */
+  occ: CalendarEventOccurrence | null
   selected: boolean
   allDayLabel: string
   onClick: () => void
 }): React.ReactElement {
+  const { t } = useTranslation()
+  const resp = respStateOf(occ)
+  const respText = resp && respStateText(resp, t)
   return (
     <button
       type="button"
       className={cn('m-evt', selected && 'is-selected')}
       data-src={agendaSrc(entry)}
+      data-resp={(occ?.response_status || '').toUpperCase() || undefined}
+      data-status={(occ?.status || '').toUpperCase() || undefined}
       onClick={onClick}
-      title={entry.title}
+      title={[entry.title, respText].filter(Boolean).join(' · ')}
     >
       <span className="m-evt-dot" aria-hidden />
       <span className="m-evt-title">{entry.title}</span>
+      {resp && (
+        <>
+          <RespMark state={resp} />
+          <span className="sr-only">{respText}</span>
+        </>
+      )}
       <span className="m-evt-time">{entry.allDay ? allDayLabel : shortTime(entry.startIso)}</span>
     </button>
   )
@@ -103,6 +121,7 @@ export function MonthView({
   onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
+  const dowClass = useCjkMonoSwap('', 'is-cjk')
   const sources = useCalendarView((s) => s.sources)
   const excluded = useCalendarView((s) => s.excluded)
   const [pop, setPop] = useState<PopState | null>(null)
@@ -129,7 +148,7 @@ export function MonthView({
   const gridEnd = useMemo(() => addDays(gridStart, MONTH_WEEK_COUNT * 7), [gridStart])
   const currentMonth = monthStart.getMonth()
 
-  const { data, isLoading, isError, refetch } = useCalendarAgenda(
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = useCalendarAgenda(
     { fromIso: gridStart.toISOString(), toIso: gridEnd.toISOString() },
     sources,
     true,
@@ -169,16 +188,21 @@ export function MonthView({
   }, [pop])
 
   const allDayLabel = t('calendar.shared.allDay', '全天')
+  const dowRow = (
+    <div className="m-dow">
+      {MONTH_COLUMN_DAYS.map((day) => (
+        <div key={day} className={dowClass || undefined}>
+          {weekdayShort(t, day)}
+        </div>
+      ))}
+    </div>
+  )
 
   // 首次加载 (无 keepPreviousData 旧数据) 才显网格骨架; 切月时旧月格留屏不闪。
   if (isLoading) {
     return (
       <div className="cal-month" aria-busy="true">
-        <div className="m-dow">
-          {DOW_EN.map((label) => (
-            <div key={label}>{label}</div>
-          ))}
-        </div>
+        {dowRow}
         <div className="m-weeks">
           {Array.from({ length: MONTH_WEEK_COUNT }, (_, w) => (
             <div key={`skel-week-${w}`} className="m-week">
@@ -194,59 +218,79 @@ export function MonthView({
     )
   }
 
+  // F21 — query reject 不伪装成空态; 手里没有任何数据时才换错误屏。
+  if (isError && data === undefined) {
+    return (
+      <div className="cal-month">
+        <CalendarQueryError onRetry={refetch} error={error} />
+      </div>
+    )
+  }
   const entries = data ?? []
-  // F21 — query reject 不伪装成空态; serve-api 不可达 (dev 未起) 时明说。
-  if (isError && entries.length === 0) {
-    return (
-      <div className="cal-month">
-        <CalendarQueryError onRetry={refetch} />
-      </div>
-    )
-  }
-  if (entries.length === 0) {
-    return (
-      <div className="cal-month">
-        <CalendarViewEmpty
-          emptyTitle={t('calendar.empty.month', '本月无日程')}
-          onCreate={onCreate}
-        />
-      </div>
-    )
-  }
 
   const weeks: MonthWeekLayout[] = layoutMonthWeeks(entries, gridStart)
+  const occs = windowEvents ?? []
+  const occOf = (entry: AgendaEntry): CalendarEventOccurrence | null =>
+    entry.source === 'mail' ? resolveMailOccurrence(entry, occs) : null
+
+  const hasNotice = isError || entries.length === 0
 
   return (
-    <div className="cal-month">
-      <div className="m-dow">
-        {DOW_EN.map((label) => (
-          <div key={label}>{label}</div>
-        ))}
-      </div>
+    <div
+      className="cal-month"
+      style={hasNotice ? { gridTemplateRows: 'auto auto 1fr' } : undefined}
+    >
+      {/* 没有日程时格子照常画, 双击照样新建; 空态和刷新失败是表头上方的一条提示。 */}
+      {hasNotice && (
+        <div>
+          {isError && (
+            <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5" />
+          )}
+          {entries.length === 0 && (
+            <CalendarViewEmpty
+              variant="strip"
+              emptyTitle={t('calendar.empty.month', '这个月没有日程')}
+              hiddenCount={hiddenCount}
+              onCreate={onCreate}
+            />
+          )}
+        </div>
+      )}
+      {dowRow}
       <div className="m-weeks">
         {weeks.map((week) => (
           <div key={ymd(week.start)} className="m-week">
             {/* 跨天色带 — 行内绝对定位横跨若干列, top 按 lane 序号叠 */}
-            {week.bands.map((band) => (
-              <button
-                key={`band-${band.entry.id}-${band.startCol}`}
-                type="button"
-                className={cn(
-                  'm-band',
-                  isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
-                )}
-                data-src={agendaSrc(band.entry)}
-                style={{
-                  left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
-                  width: `calc(${(band.span * 100) / 7}% - 8px)`,
-                  top: 4 + band.lane * 20
-                }}
-                onClick={() => handleEntryClick(band.entry)}
-                title={band.entry.title}
-              >
-                {band.entry.title}
-              </button>
-            ))}
+            {week.bands.map((band) => {
+              const occ = occOf(band.entry)
+              const resp = respStateOf(occ)
+              const bandLabel = [band.entry.title, resp && respStateText(resp, t)]
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <button
+                  key={`band-${band.entry.id}-${band.startCol}`}
+                  type="button"
+                  className={cn(
+                    'm-band',
+                    isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
+                  )}
+                  data-src={agendaSrc(band.entry)}
+                  data-resp={(occ?.response_status || '').toUpperCase() || undefined}
+                  data-status={(occ?.status || '').toUpperCase() || undefined}
+                  style={{
+                    left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
+                    width: `calc(${(band.span * 100) / 7}% - 8px)`,
+                    top: 4 + band.lane * 20
+                  }}
+                  onClick={() => handleEntryClick(band.entry)}
+                  title={bandLabel}
+                  aria-label={bandLabel}
+                >
+                  {band.entry.title}
+                </button>
+              )
+            })}
             {week.days.map((cell) => {
               const isOther = cell.date.getMonth() !== currentMonth
               const today = isTodayLocal(cell.date)
@@ -268,6 +312,7 @@ export function MonthView({
                     <AgendaChip
                       key={entry.id}
                       entry={entry}
+                      occ={occOf(entry)}
                       selected={isAgendaEntrySelected(entry, selectedKey)}
                       allDayLabel={allDayLabel}
                       onClick={() => handleEntryClick(entry)}
@@ -347,6 +392,7 @@ export function MonthView({
               <AgendaChip
                 key={`pop-${entry.id}`}
                 entry={entry}
+                occ={occOf(entry)}
                 selected={isAgendaEntrySelected(entry, selectedKey)}
                 allDayLabel={allDayLabel}
                 onClick={() => {

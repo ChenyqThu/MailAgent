@@ -22,6 +22,7 @@ const { agendaState, eventsState, openSpy, navSpy } = vi.hoisted(() => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
+    i18n: { language: 'zh-CN' },
     t: (_k: string, dflt?: unknown, vars?: Record<string, unknown>) => {
       let s = typeof dflt === 'string' ? dflt : String(_k)
       if (vars) {

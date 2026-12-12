@@ -3,8 +3,11 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { Check, Folder, Loader2, RotateCcw, Sparkles } from 'lucide-react'
+import { CalendarPlus, Check, Folder, Loader2, RotateCcw, Sparkles } from 'lucide-react'
 import { offerUndo } from '@shared/lib/deferredCommit'
+import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
+import { parseQuickEvent } from '@shared/components/calendar/lib/quickEvent'
+import { openNewEvent } from '@shared/state/new-event'
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -425,18 +428,44 @@ export function useCommandPaletteActions({
     [registrations, liveQuery, runAndClose]
   )
 
+  // 「新建日程 明天 15:00 评审」：拆出时间和标题，打开新建表单，由用户确认后保存。
+  const quickEventCommand: PaletteCommand | null = useMemo(() => {
+    const parsed = calendarUiEnabled(detectUiPlatform())
+      ? parseQuickEvent(liveQuery, new Date())
+      : null
+    if (!parsed) return null
+    const { start } = parsed
+    const when = start
+      ? `${start.getMonth() + 1}/${start.getDate()} ${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`
+      : ''
+    return {
+      id: 'quick-event',
+      label: [
+        t('calendar.palette.quickEvent', '新建日程「{title}」', {
+          title: parsed.summary || t('calendar.shared.untitled', '未命名日程')
+        }),
+        when
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      icon: CalendarPlus,
+      run: () => openNewEvent(parsed)
+    }
+  }, [liveQuery, t])
+
   const commandItems: PaletteCommand[] = useMemo(
     () =>
-      globalCommands
-        .filter(
+      [
+        ...(quickEventCommand ? [quickEventCommand] : []),
+        ...globalCommands.filter(
           (command) =>
             command.enabled !== false &&
             (liveQuery === ''
               ? command.id === RESTART_COMMAND_ID
               : commandMatches(command, liveQuery))
         )
-        .map(runAndClose),
-    [globalCommands, liveQuery, runAndClose]
+      ].map(runAndClose),
+    [globalCommands, liveQuery, runAndClose, quickEventCommand]
   )
 
   const settingsItems: SettingsRow[] = useMemo(

@@ -23,6 +23,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { useCommandPalette } from '@shared/state/command-palette'
+import { closeNewEvent, useNewEventStore } from '../../src/shared/state/new-event'
 
 const {
   mockSearch,
@@ -271,6 +272,28 @@ describe('CommandPalette — rendering', () => {
     expect(screen.queryByText('AI Chat')).toBeNull()
     expect(screen.queryByText('收件箱')).toBeNull()
     vi.useRealTimers()
+  })
+})
+
+describe('CommandPalette — 一句话新建日程', () => {
+  test('输入「新建日程 明天 15:00 评审」：给出一条新建命令，回车只打开填好的表单', async () => {
+    openPalette()
+    renderPalette()
+    await waitFor(() => screen.getByRole('combobox'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '新建日程 明天 15:00 评审' } })
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const row = await screen.findByText(
+      `新建日程「评审」 · ${tomorrow.getMonth() + 1}/${tomorrow.getDate()} 15:00`
+    )
+    fireEvent.click(row)
+    const request = useNewEventStore.getState().request!
+    expect(request.summary).toBe('评审')
+    expect(request.start).toEqual(
+      new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 15)
+    )
+    expect(useCommandPalette.getState().open).toBe(false)
+    act(() => closeNewEvent())
   })
 })
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 详情抽屉的键盘操作：打开后焦点在标题上，E 编辑、⌫ 删除、Y / U / X 回复，关掉后焦点回到日历
+// 详情抽屉的键盘操作：打开后焦点在标题上，⌘E 编辑、⌫ 删除、Y / U / X 回复，关掉后焦点回到日历
 // 里选中的日程；J / K 换场时不闪上一场的详情。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -15,7 +15,8 @@ const { detailState, eventRsvp, settingsGet } = vi.hoisted(() => ({
   settingsGet: vi.fn()
 }))
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (_k: string, dflt?: unknown) => (typeof dflt === 'string' ? dflt : _k)
   })
@@ -36,6 +37,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
 import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { usesCommandKey } from '../../src/shared/lib/formatShortcut'
 import { useComposeNewStore } from '../../src/shared/state/compose-new'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
@@ -83,6 +85,11 @@ function renderDrawer(
 
 const press = (key: string): void =>
   void fireEvent.keyDown(document.activeElement ?? document.body, { key })
+const pressEdit = (): void =>
+  void fireEvent.keyDown(document.activeElement ?? document.body, {
+    key: 'e',
+    ...(usesCommandKey() ? { metaKey: true } : { ctrlKey: true })
+  })
 const titles = (): string[] => useToastStore.getState().items.map((item) => item.title)
 const ready = (name: string): Promise<void> =>
   waitFor(() => expect(screen.getByRole('button', { name })).toHaveProperty('disabled', false))
@@ -103,11 +110,11 @@ afterEach(() => {
 })
 
 describe('组织者', () => {
-  test('打开后焦点在标题上；E 打开编辑，编辑期间 ⌫ 不会删掉日程', async () => {
+  test('打开后焦点在标题上；⌘E 打开编辑，编辑期间 ⌫ 不会删掉日程', async () => {
     renderDrawer(makeOccurrence())
     await ready('编辑')
     await waitFor(() => expect(document.activeElement?.textContent).toBe('架构评审会'))
-    press('e')
+    pressEdit()
     expect(await screen.findByText('编辑日程')).toBeTruthy()
     press('Backspace')
     expect(titles()).toEqual([])
@@ -128,21 +135,21 @@ describe('组织者', () => {
     expect(titles()).toEqual([])
   })
 
-  test('写新邮件的浮窗打开时，E 和 ⌫ 不归日历', async () => {
+  test('写新邮件的浮窗打开时，⌘E 和 ⌫ 不归日历', async () => {
     renderDrawer(makeOccurrence())
     await ready('编辑')
     act(() => useComposeNewStore.setState({ open: true }))
-    press('e')
+    pressEdit()
     press('Backspace')
     expect(screen.queryByText('编辑日程')).toBeNull()
     expect(titles()).toEqual([])
   })
 
-  test('还看不出是不是周期会议 → 编辑置灰，E 也不开', async () => {
+  test('还看不出是不是周期会议 → 编辑置灰，⌘E 也不开', async () => {
     renderDrawer(makeOccurrence({ status: '' }))
     await ready('删除')
     expect(screen.getByRole('button', { name: '编辑' })).toHaveProperty('disabled', true)
-    press('e')
+    pressEdit()
     expect(screen.queryByText('编辑日程')).toBeNull()
   })
 })
@@ -159,7 +166,7 @@ describe('与会者', () => {
         new RegExp(`${key.toUpperCase()}$`)
       )
     )
-    press('e')
+    pressEdit()
     press('Backspace')
     expect(titles()).toEqual([])
     press(key)

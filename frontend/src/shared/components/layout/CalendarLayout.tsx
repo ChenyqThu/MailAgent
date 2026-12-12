@@ -18,8 +18,8 @@ import { qk } from '@shared/lib/queryKeys'
 import { CalendarPage } from '../calendar/CalendarPage'
 import { CalendarToolbar, type CalendarView } from '../calendar/CalendarToolbar'
 import { EventDetailDrawer } from '../calendar/EventDetailDrawer'
-import { EventFormModal } from '../calendar/EventFormModal'
 import { useCalendarShortcuts } from '../calendar/hooks/useCalendarShortcuts'
+import { useNudgeShortcuts } from '../calendar/hooks/useNudgeShortcuts'
 import { useEventReschedule } from '../calendar/hooks/useEventReschedule'
 import { useCalendarAgenda } from '../calendar/hooks/useCalendarAgenda'
 import {
@@ -40,6 +40,7 @@ import { shortTime, ymd } from '../calendar/lib/format'
 import { nextJoinableMeeting, openMeetingLink } from '../calendar/lib/meeting-link'
 import { newEventDefaults, type NewEventDefaults } from '../calendar/lib/newEventDefaults'
 import { findLiveOccurrence } from '../calendar/lib/occurrence-key'
+import { canRsvpFor } from '../calendar/lib/rsvp'
 import { selectionFromExclusions } from '../calendar/lib/sourceTree'
 
 const caps = calendarCapabilities()
@@ -58,6 +59,7 @@ import { useCalendarFocus, type CalendarFocusTarget } from '@shared/state/calend
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { useCalendarView } from '@shared/state/calendar-view'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
+import { openNewEvent } from '@shared/state/new-event'
 import { AgendaView } from '../calendar/views/AgendaView'
 import { DayView } from '../calendar/views/DayView'
 import { MonthView } from '../calendar/views/MonthView'
@@ -171,16 +173,13 @@ export function CalendarLayout(): React.ReactElement {
     setActive(occ)
   }, [])
 
-  // 新建弹窗: 非空 = 打开, 值是先填的开始时间。工具栏按钮、N 键、空态按钮、双击共用。
-  const [createDefaults, setCreateDefaults] = useState<NewEventDefaults | null>(null)
+  // 新建日程 (全局表单 NewEventHost), 先填的开始时间跟着正在看的日期。工具栏按钮、N 键、空态
+  // 按钮、双击共用。
   const openCreate = useCallback(
     (at?: NewEventDefaults): void =>
-      setCreateDefaults(
-        at ?? newEventDefaults(view, useCalendarView.getState().currentDate, new Date())
-      ),
+      openNewEvent(at ?? newEventDefaults(view, useCalendarView.getState().currentDate, new Date())),
     [view]
   )
-  const closeCreate = useCallback(() => setCreateDefaults(null), [])
 
   const setView = useCallback(
     (v: CalendarView): void => {
@@ -440,9 +439,21 @@ export function CalendarLayout(): React.ReactElement {
     onNew: caps.write ? openCreate : undefined,
     onNextEvent: handleNextEvent,
     onPrevEvent: handlePrevEvent,
-    onOpenSelected: handleOpenSelected
+    // 抽屉开着时 ↩ 是编辑，归抽屉。
+    onOpenSelected: active ? undefined : handleOpenSelected
   })
   const onCreate = caps.write ? openCreate : undefined
+  // ⌥ + 方向键改期: 与拖动同一判据 —— 列表数据里有这一场 (不是临时拼出来的), 自己是组织者。
+  useNudgeShortcuts(
+    () =>
+      selected &&
+      navEvents?.includes(selected) &&
+      userEmail !== null &&
+      !canRsvpFor(selected.organizer, userEmail)
+        ? selected
+        : null,
+    onReschedule
+  )
 
   // 抽屉关掉后焦点回到选中的日程。
   const getReturnFocus = useCallback(
@@ -731,14 +742,6 @@ export function CalendarLayout(): React.ReactElement {
           </div>
         </div>
       </div>
-
-      <EventFormModal
-        open={createDefaults !== null}
-        onClose={closeCreate}
-        occurrence={null}
-        defaultStart={createDefaults?.start}
-        defaultAllDay={createDefaults?.allDay}
-      />
 
       {/* F5 — Drawer 单挂在 Layout 层, view 切换不卸载; undo 撤销可通过 onReopen
           复活选中事件 */}

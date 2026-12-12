@@ -24,6 +24,7 @@ const { hookState } = vi.hoisted(() => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
+    i18n: { language: 'zh-CN' },
     t: (_k: string, dflt?: unknown, vars?: Record<string, unknown>) => {
       let s = typeof dflt === 'string' ? dflt : String(_k)
       if (vars) {
@@ -165,6 +166,45 @@ describe('WeekView 拖拽接线', () => {
     expect(new Date(next.startIso).getTime()).toBe(todayAt(10, 15).getTime())
   })
 
+  test('横着拖到别的列 → 改到那一天，预览显示新日期；拖出本周按边上那天算', () => {
+    // 2026-07-15 周三：本周第 3 列（周一起）。
+    const wed = new Date(2026, 6, 15, 10)
+    hookState.data = [
+      makeOccurrence({
+        occurrence_start_iso: wed.toISOString(),
+        occurrence_end_iso: new Date(2026, 6, 15, 11).toISOString()
+      })
+    ]
+    const rect = (width: number): DOMRect =>
+      ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0 }) as DOMRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return rect(this.classList.contains('day-col') ? 100 : 0)
+    })
+    const onReschedule = vi.fn()
+    const { container } = render(
+      <WeekView date={wed} onSelect={vi.fn()} onReschedule={onReschedule} userEmail={ME} />
+    )
+    const block = container.querySelector<HTMLElement>('.evt')!
+
+    fireEvent.pointerDown(block, { button: 0, clientX: 300, clientY: 100 })
+    fireEvent.pointerMove(window, { clientX: 410, clientY: 112 })
+    expect(block.querySelector('.e-time')!.textContent).toContain('7/16 10:15')
+    expect(block.style.transform).toBe('translateX(100px)')
+    fireEvent.pointerUp(window)
+    const next = onReschedule.mock.calls[0]![1] as { startIso: string; endIso: string }
+    expect(new Date(next.startIso).getTime()).toBe(new Date(2026, 6, 16, 10, 15).getTime())
+    expect(new Date(next.endIso).getTime()).toBe(new Date(2026, 6, 16, 11, 15).getTime())
+
+    onReschedule.mockClear()
+    fireEvent.pointerDown(block, { button: 0, clientX: 300, clientY: 100 })
+    fireEvent.pointerMove(window, { clientX: 1300, clientY: 100 })
+    fireEvent.pointerUp(window)
+    const far = onReschedule.mock.calls[0]![1] as { startIso: string }
+    expect(new Date(far.startIso).getTime()).toBe(new Date(2026, 6, 19, 10).getTime())
+  })
+
   test('组织者是别人 → 无手柄且拖不动 (只能 RSVP)', () => {
     hookState.data = [makeOccurrence({ organizer: 'boss@example.test' })]
     const onReschedule = vi.fn()
@@ -244,7 +284,8 @@ describe('时间轴', () => {
     expect(body().scrollTop).toBe(333)
     hookState.data = undefined
     rerender(<WeekView date={new Date(2026, 11, 24)} onSelect={vi.fn()} />)
-    expect(container.querySelector('.wk-body')).toBeNull()
+    // 空的一周网格照常画，滚动位置也不动。
+    expect(body().scrollTop).toBe(333)
     hookState.data = [makeOccurrence()]
     rerender(<WeekView date={new Date()} onSelect={vi.fn()} />)
     expect(body().scrollTop).toBe(333)

@@ -220,7 +220,7 @@ export function CalendarPage(): React.ReactElement {
         ) : listQ.isError && (!listQ.data || listQ.data.length === 0) ? (
           // F21 — query reject 不再伪装成「未发现周期会议」假空态 (远程 web
           // stub 接口下 100% 触发); 仅在无可显示数据时换错误屏.
-          <CalendarQueryError onRetry={() => void listQ.refetch()} />
+          <CalendarQueryError onRetry={() => void listQ.refetch()} error={listQ.error} />
         ) : !listQ.data || listQ.data.length === 0 ? (
           <EmptyState
             icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}

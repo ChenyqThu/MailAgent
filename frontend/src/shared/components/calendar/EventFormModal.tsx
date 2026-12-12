@@ -9,6 +9,9 @@
 // 一句话式 + 自然语言回显 (./RRuleEditor); 编辑态日历选择器置灰并写明为什么。
 //
 // occurrence: null=create 非空=edit.
+//
+// 有改动时关掉（取消、×、Esc）不丢：内容存成内存里的草稿（./lib/eventFormDrafts），提示里给
+// 「继续编辑」；下次打开同一个目标时顶部提示可以恢复。有改动时点遮罩不关。
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -29,6 +32,13 @@ import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurr
 import { seriesOverrideKey, type RecurrenceScope } from './lib/pendingWrites'
 import { buildRRule, parseRRule, defaultRRuleState, type RRuleState } from './lib/rrule'
 import { resolveAttendeesUpdate } from './lib/attendees'
+import {
+  clearEventDraft,
+  eventDraftKey,
+  peekEventDraft,
+  saveEventDraft,
+  type EventFormDraft
+} from './lib/eventFormDrafts'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -40,7 +50,8 @@ import { Checkbox } from '@shared/components/ui/checkbox'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { qk } from '@shared/lib/queryKeys'
 import { dropOverrideAtStart, useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
-import { toastInfo, toastSuccess } from '@shared/state/toast'
+import type { NewEventPrefill } from '@shared/state/new-event'
+import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 import type {
   CalendarEventOccurrence,
   EventAttendeeInput,
@@ -67,6 +78,12 @@ interface Props {
   defaultStart?: Date
   /** 新建时先勾上「全天」。 */
   defaultAllDay?: boolean
+  /** 新建时先填的标题、与会者、描述和地点（如从邮件新建）。打开期间引用要保持不变。 */
+  prefill?: Pick<NewEventPrefill, 'summary' | 'attendees' | 'description' | 'location'>
+  /** 打开时直接接着写上次收起的草稿。 */
+  resumeDraft?: boolean
+  /** 收起草稿的提示里「继续编辑」要做的事：重新打开这个表单并传 resumeDraft。不传就没有这个按钮。 */
+  onResume?: () => void
   /** 保存之后这一场换了身份（整个系列改了时间，或从这一场起拆成新系列）时调用。 */
   onReplaced?: (occ: CalendarEventOccurrence) => void
 }
@@ -161,6 +178,9 @@ export function EventFormModal({
   shown,
   defaultStart,
   defaultAllDay = false,
+  prefill,
+  resumeDraft = false,
+  onResume,
   onReplaced
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
@@ -229,6 +249,11 @@ export function EventFormModal({
   // inline 验证 (替代之前的 toastError, mockup §11.1)
   const [errTitle, setErrTitle] = useState(false)
   const [errTime, setErrTime] = useState(false)
+  const draftKey = eventDraftKey(occurrence)
+  /** 打开时预填的内容：关掉时和它比，判断有没有改过。 */
+  const initialRef = useRef<EventFormDraft | null>(null)
+  /** 上次收起的草稿，等用户决定要不要恢复。 */
+  const [draftOffer, setDraftOffer] = useState<EventFormDraft | null>(null)
 
   const titleRef = useRef<HTMLInputElement>(null)
   const startRef = useRef<HTMLInputElement>(null)
@@ -240,57 +265,112 @@ export function EventFormModal({
     card: '.efm-modal'
   })
 
+  function applyValues(v: EventFormDraft): void {
+    setSummary(v.summary)
+    setStartLocal(v.startLocal)
+    setEndLocal(v.endLocal)
+    setIsAllDay(v.isAllDay)
+    setStartDate(v.startDate)
+    setEndDate(v.endDate)
+    setLocation(v.location)
+    setDescription(v.description)
+    setCalendarName(v.calendarName)
+    setChips(v.chips)
+    setRruleState(v.rruleState)
+    setRruleDirty(v.rruleDirty)
+    setAttendeesDirty(v.attendeesDirty)
+    setDescriptionDirty(v.descriptionDirty)
+  }
+  const currentValues = (): EventFormDraft => ({
+    summary,
+    startLocal,
+    endLocal,
+    isAllDay,
+    startDate,
+    endDate,
+    location,
+    description,
+    calendarName,
+    chips,
+    rruleState,
+    rruleDirty,
+    attendeesDirty,
+    descriptionDirty
+  })
+  /** 和打开时相比改过没有。描述、与会者、重复规则看各自的 dirty（编辑时它们异步回填）。 */
+  const isDirty = (): boolean => {
+    const init = initialRef.current
+    if (!init) return false
+    return (
+      rruleDirty ||
+      attendeesDirty ||
+      descriptionDirty ||
+      summary !== init.summary ||
+      location !== init.location ||
+      calendarName !== init.calendarName ||
+      isAllDay !== init.isAllDay ||
+      (isAllDay
+        ? startDate !== init.startDate || endDate !== init.endDate
+        : startLocal !== init.startLocal || endLocal !== init.endLocal)
+    )
+  }
+
   // 打开时预填 / 重置
   useEffect(() => {
     if (!open) return
     lastFocusRef.current = (document.activeElement as HTMLElement | null) ?? null
+    let initial: EventFormDraft
     if (base) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 模态打开按 occurrence 预填表单（各字段转换 / 下方 else 走 create defaults）。React Compiler 迁移债：真重构需 key 重置 remount，预填等价性风险高于收益。effect 合理保留。
-      setSummary(base.summary || '')
-      const prefill = prefillTimes(base)
-      setStartLocal(prefill.startLocal)
-      setEndLocal(prefill.endLocal)
-      setIsAllDay(!!base.is_all_day)
-      setStartDate(prefill.startDate)
-      setEndDate(prefill.endDate)
-      setLocation(base.location || '')
-      setCalendarName(base.calendar_name || '')
-      // description 不在 occurrence 上, 由下方 detail effect 异步回填 (F15)
-      setDescription('')
-      setChips(
-        (base.attendees || []).map((a) => ({
-          email: a.email,
-          name: a.name || undefined
-        }))
-      )
+      const times = prefillTimes(base)
+      initial = {
+        summary: base.summary || '',
+        ...times,
+        isAllDay: !!base.is_all_day,
+        location: base.location || '',
+        // description 不在 occurrence 上, 由下方 detail effect 异步回填 (F15)
+        description: '',
+        calendarName: base.calendar_name || '',
+        chips: (base.attendees || []).map((a) => ({ email: a.email, name: a.name || undefined })),
+        rruleState: defaultRRuleState(),
+        rruleDirty: false,
+        attendeesDirty: false,
+        descriptionDirty: false
+      }
     } else {
       // create defaults: 调用方给的起点 (正在看的日期 / 双击的时段) + 1h 长
       const start = defaultStart ?? new Date(Date.now() + 60 * 60 * 1000)
       if (!defaultStart) start.setMinutes(Math.floor(start.getMinutes() / 30) * 30, 0, 0)
       const end = new Date(start.getTime() + 60 * 60 * 1000)
-      setSummary('')
-      setStartLocal(toDatetimeLocal(start))
-      setEndLocal(toDatetimeLocal(end))
-      // Phase 4·#2 — 全天 date 默认起点当天单日 (toggle on 时用)
-      setIsAllDay(defaultAllDay)
-      setStartDate(toDatetimeLocal(start).slice(0, 10))
-      setEndDate(toDatetimeLocal(start).slice(0, 10))
-      setLocation('')
-      setCalendarName('')
-      setDescription('')
-      setChips([])
+      initial = {
+        summary: prefill?.summary ?? '',
+        startLocal: toDatetimeLocal(start),
+        endLocal: toDatetimeLocal(end),
+        isAllDay: defaultAllDay,
+        // Phase 4·#2 — 全天 date 默认起点当天单日 (toggle on 时用)
+        startDate: toDatetimeLocal(start).slice(0, 10),
+        endDate: toDatetimeLocal(start).slice(0, 10),
+        location: prefill?.location ?? '',
+        description: prefill?.description ?? '',
+        calendarName: '',
+        chips: prefill?.attendees ?? [],
+        // Phase 4·#3 — 重复规则 (edit 的真实 rrule 由下方 detail effect 异步预填)
+        rruleState: defaultRRuleState(),
+        rruleDirty: false,
+        attendeesDirty: false,
+        descriptionDirty: false
+      }
     }
+    initialRef.current = initial
+    const draft = peekEventDraft(draftKey)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 模态打开按 occurrence / 预填 / 草稿重置表单。React Compiler 迁移债：真重构需 key 重置 remount，预填等价性风险高于收益。effect 合理保留。
+    applyValues(resumeDraft && draft ? draft : initial)
+    setDraftOffer(resumeDraft ? null : draft)
     setErrTitle(false)
     setErrTime(false)
-    // Phase 4·#3 — 重置重复规则 (edit 的真实 rrule 由下方 detail effect 异步预填)
-    setRruleState(defaultRRuleState())
-    setRruleDirty(false)
-    setAttendeesDirty(false)
-    setDescriptionDirty(false)
     // focus 标题 (mockup setTimeout 60 让 transition 先跑)
     const id = window.setTimeout(() => titleRef.current?.focus(), 60)
     return () => window.clearTimeout(id)
-  }, [open, base, defaultStart, defaultAllDay])
+  }, [open, base, defaultStart, defaultAllDay, prefill, draftKey, resumeDraft])
 
   // Phase 4·#3 — detail.rrule 到了预填 RRuleEditor (仅 edit + 未 dirty, 防覆盖
   // 用户已编辑). 复杂 RRULE parseRRule 回退 freq=NONE, 但 rruleDirty 仍 false →
@@ -474,6 +554,7 @@ export function EventFormModal({
       void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
       void qc.invalidateQueries({ queryKey: qk.calendar.event() })
       void syncQuietly(mailApi, qc, saved?.calendar_name ?? (calendarName || undefined))
+      clearEventDraft(draftKey)
       onClose()
     },
     // 失败时表单一直开着，改过的内容都在，再点一次保存就是重试，提示里不另给按钮。
@@ -510,9 +591,28 @@ export function EventFormModal({
   useEffect(() => {
     savingRef.current = mut.isPending
   }, [mut.isPending])
+  // 有改动时关掉：内容存成草稿，提示里能接着写（不是撤销，不进 ⌘Z）。
+  const closeRef = useRef<() => void>(onClose)
+  useLayoutEffect(() => {
+    closeRef.current = () => {
+      if (isDirty()) {
+        saveEventDraft(draftKey, currentValues())
+        useToastStore.getState().push({
+          title: t('calendar.form.draft.kept', '已收起未保存的日程「{title}」', {
+            title: summary.trim().slice(0, 30) || t('calendar.shared.untitled', '未命名日程')
+          }),
+          ttlMs: 6000,
+          ...(onResume
+            ? { action: { label: t('calendar.form.draft.resume', '继续编辑'), onClick: onResume } }
+            : {})
+        })
+      }
+      onClose()
+    }
+  })
   const requestClose = useCallback((): void => {
-    if (!savingRef.current) onClose()
-  }, [onClose])
+    if (!savingRef.current) closeRef.current()
+  }, [])
 
   // inline validate — 失败时 setErrTitle/setErrTime 让 .ef-err.show + .invalid 描边
   const validate = useCallback((): boolean => {
@@ -658,7 +758,8 @@ export function EventFormModal({
       ref={scopeRef}
       className="efm-backdrop"
       onClick={(e) => {
-        if (e.target === e.currentTarget) requestClose()
+        // 改过内容时点到外面不关，免得手滑；取消、×、Esc 照常关，内容存成草稿。
+        if (e.target === e.currentTarget && !isDirty()) requestClose()
       }}
       role="presentation"
     >
@@ -689,6 +790,36 @@ export function EventFormModal({
         </div>
 
         <div className="efm-body scrollbar-thin">
+          {draftOffer && (
+            <div
+              role="status"
+              className="mb-3 flex items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-3 py-2 text-meta text-ink-fg-2"
+            >
+              <span className="min-w-0 flex-1">
+                {t('calendar.form.draft.offer', '上次关掉时有没保存的内容')}
+              </span>
+              <button
+                type="button"
+                className="font-medium text-ink-fg hover:underline"
+                onClick={() => {
+                  applyValues(draftOffer)
+                  setDraftOffer(null)
+                }}
+              >
+                {t('calendar.form.draft.restore', '恢复上次没保存的内容')}
+              </button>
+              <button
+                type="button"
+                className="text-ink-fg-3 hover:text-ink-fg"
+                onClick={() => {
+                  clearEventDraft(draftKey)
+                  setDraftOffer(null)
+                }}
+              >
+                {t('calendar.form.draft.discard', '丢弃')}
+              </button>
+            </div>
+          )}
           {/* 标题 */}
           <div className="ef-field">
             <label className="ef-label" htmlFor="ef-title">

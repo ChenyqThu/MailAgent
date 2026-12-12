@@ -36,11 +36,13 @@ import { isAgendaEntrySelected } from '../lib/monthGrid'
 import { newEventAtOffset, type NewEventDefaults } from '../lib/newEventDefaults'
 import { canRsvpFor } from '../lib/rsvp'
 import { HOUR_PX } from '../lib/timeGrid'
-import { DOW_EN_FULL } from '../lib/weekdays'
+import { weekdayShort } from '../lib/weekdays'
 import { addDays, layoutDay, useCalendarEventsInWindow } from '../hooks/useCalendarEvents'
 import { useAgendaEntryClick } from '../hooks/useAgendaEntryClick'
 import { useCalendarAgenda } from '../hooks/useCalendarAgenda'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
+import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { useCalendarView } from '@shared/state/calendar-view'
@@ -79,6 +81,7 @@ export function TimelineView({
   onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
+  const dowClass = useCjkMonoSwap('wk-dow', 'wk-dow is-cjk')
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [now, setNow] = useState(() => new Date())
   // Lane C (#5) — 拖完 10s 内以本地 override 定位/显示 (服务端还没回填)。
@@ -95,7 +98,7 @@ export function TimelineView({
   const fromIso = new Date(gridStartMs).toISOString()
   const toIso = addDays(new Date(gridStartMs), dayCount).toISOString()
 
-  const { data, isLoading, isError, refetch } = useCalendarAgenda(
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = useCalendarAgenda(
     { fromIso, toIso },
     sources,
     true,
@@ -113,7 +116,7 @@ export function TimelineView({
   }, [])
 
   // 第一次出现网格时定位: 含今天 → 当前时间往前 1 小时, 否则 8:00。之后翻页保持滚动位置;
-  // 空的一周会卸掉网格, 再出现时回到卸掉之前的位置。
+  // 加载或失败时网格卸掉, 再出现时回到卸掉之前的位置。
   const scrollTopRef = useRef<number | null>(null)
   const positionedRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
@@ -138,23 +141,15 @@ export function TimelineView({
     return <TimelineSkeleton cols={dayCount} />
   }
 
+  // F21 — query reject 不伪装成空态; 手里没有任何数据时才换错误屏。
+  if (isError && data === undefined) {
+    return (
+      <div className="cal-week">
+        <CalendarQueryError onRetry={refetch} error={error} />
+      </div>
+    )
+  }
   const entries = data ?? []
-  // F21 — query reject 不伪装成空态; 仅在无可显示数据时换错误屏。
-  if (isError && entries.length === 0) {
-    return (
-      <div className="cal-week">
-        <CalendarQueryError onRetry={refetch} />
-      </div>
-    )
-  }
-  if (entries.length === 0) {
-    // S7 — 空态三语义 (无事件/从未同步/同步失败) 由 CalendarViewEmpty 判定。
-    return (
-      <div className="cal-week">
-        <CalendarViewEmpty emptyTitle={emptyTitle} onCreate={onCreate} />
-      </div>
-    )
-  }
 
   const { bands: bandEntries, timed, moments } = splitTimelineEntries(entries)
   const { bands, laneCount } = layoutTimelineBands(bandEntries, new Date(gridStartMs), dayCount)
@@ -169,12 +164,25 @@ export function TimelineView({
 
   return (
     <div className="cal-week">
+      {isError && (
+        <StaleDataNotice updatedAt={dataUpdatedAt} onRetry={refetch} className="mx-2 my-1.5 shrink-0" />
+      )}
+      {/* 没有日程时网格照常画 (表头、时间轴、双击新建都在), 空态是上方一条提示;
+          无日程 / 被筛选藏起来 / 从未同步 / 同步失败由 CalendarViewEmpty 判定。 */}
+      {entries.length === 0 && (
+        <CalendarViewEmpty
+          variant="strip"
+          emptyTitle={emptyTitle}
+          hiddenCount={hiddenCount}
+          onCreate={onCreate}
+        />
+      )}
       {/* head row */}
       <div className="wk-headrow" style={{ gridTemplateColumns: gridCols }}>
         <div className="wk-corner" />
         {days.map((d) => (
           <div key={ymd(d)} className={cn('wk-dayhead', isTodayLocal(d) && 'is-today')}>
-            <div className="wk-dow">{DOW_EN_FULL[d.getDay()]}</div>
+            <div className={dowClass}>{weekdayShort(t, d.getDay())}</div>
             <div className="wk-dn">{d.getDate()}</div>
           </div>
         ))}

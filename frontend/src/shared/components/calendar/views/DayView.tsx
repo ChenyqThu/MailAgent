@@ -46,7 +46,7 @@ export function DayView({
     <TimelineView
       gridStart={dayStart}
       dayCount={1}
-      emptyTitle={t('calendar.empty.day', '本日无日程')}
+      emptyTitle={t('calendar.empty.day', '这一天没有日程')}
       onSelect={onSelect}
       selectedKey={selectedKey}
       onReschedule={onReschedule}

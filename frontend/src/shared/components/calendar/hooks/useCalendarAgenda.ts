@@ -3,7 +3,7 @@
 // 消费面: 月 / 日 / 周 / 日程四视图 + 二级栏日历源树的成员聚合; recurring 视图
 // 仍走旧 useCalendarEventsInWindow (它列的是 RRULE 系列, 不是时间窗口)。
 //
-// 组级开关 (sources) 与成员级排除集 (excluded) 都走 client-side select:
+// 组级开关 (sources) 与成员级排除集 (excluded) 都在客户端过滤:
 // queryKey 不含它们, 切勾选不重发请求, 各视图与二级栏日历源树共享同一窗口缓存
 // (源树刻意不传这两个参 —— 它要列的是全部成员, 被排除的那条也得留在树上才能
 // 再勾回来)。tz 进 queryKey (后端按 Olson 名展开 matter/agent 的"天", 换时区
@@ -46,9 +46,14 @@ export function useCalendarAgenda(
   excluded?: CalendarMemberExclusions
 ): {
   data: AgendaEntry[] | undefined
+  /** 这个窗口里被组开关和成员勾选藏起来的条数。空视图要据此说「被筛掉了」而不是「没有日程」。 */
+  hiddenCount: number
   isLoading: boolean
   isFetching: boolean
   isError: boolean
+  error: unknown
+  /** 手里这份数据的取得时刻 (epoch 毫秒)。 */
+  dataUpdatedAt: number
   refetch: () => void
 } {
   const mailApi = useMailApi()
@@ -59,8 +64,6 @@ export function useCalendarAgenda(
     queryKey: [...qk.calendar.agenda(), opts.fromIso, opts.toIso, tz],
     queryFn: () => mailApi.calendar.agenda({ fromIso: opts.fromIso, toIso: opts.toIso, tz }),
     staleTime: 60_000,
-    select: (data: AgendaEntry[]) =>
-      filterAgendaByMembers(filterAgendaBySources(data, sources), excluded),
     // 切月时旧窗口留屏直到新数据 ready (与 events hook 同语义)。
     placeholderData: keepPreviousData,
     refetchInterval: refetchIntervalMs,
@@ -70,15 +73,20 @@ export function useCalendarAgenda(
   // 删除中的不显示, 刚改过的显示新值 —— 本地数据要等删除提交 / 下一轮同步才追上。
   const hidden = useDeferredHidden(CALENDAR_HIDE_SCOPE)
   const overrides = useCalendarTimeOverrides((s) => s.overrides)
-  const data = useMemo(
-    () => q.data && overlayEntries(dropDeletedEntries(q.data, hidden), overrides),
-    [q.data, hidden, overrides]
-  )
+  const { data, hiddenCount } = useMemo(() => {
+    if (!q.data) return { data: undefined, hiddenCount: 0 }
+    const all = overlayEntries(dropDeletedEntries(q.data, hidden), overrides)
+    const shown = filterAgendaByMembers(filterAgendaBySources(all, sources), excluded)
+    return { data: shown, hiddenCount: all.length - shown.length }
+  }, [q.data, hidden, overrides, sources, excluded])
   return {
     data,
+    hiddenCount,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
     isError: q.isError,
+    error: q.error,
+    dataUpdatedAt: q.dataUpdatedAt,
     refetch: () => void q.refetch()
   }
 }

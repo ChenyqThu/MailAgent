@@ -21,7 +21,8 @@ interface ShortcutOpts {
   onNew?: () => void
   onNextEvent: () => void
   onPrevEvent: () => void
-  onOpenSelected: () => void
+  /** 不传 = ↩ 现在不归页面（详情抽屉开着时 ↩ 是编辑，由抽屉自己接）。 */
+  onOpenSelected?: () => void
 }
 
 const VIEW_KEYS: Readonly<Record<string, CalendarView>> = {
@@ -56,7 +57,7 @@ export function useBlockCalendarKeys(open: boolean): void {
 }
 
 /** Enter 在这些元素上是「激活它」。 */
-function activatesOnEnter(target: EventTarget | null): boolean {
+export function activatesOnEnter(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('button, a, [role="button"]') !== null
 }
 
@@ -76,10 +77,14 @@ export function useCalendarShortcuts(opts: ShortcutOpts): void {
   useKeymapShortcut('calNextEvent', (evt) => run(evt, onNextEvent))
   useKeymapShortcut('calPrevEvent', (evt) => run(evt, onPrevEvent))
   useKeymapShortcut('calNewEvent', (evt) => run(evt, onNew!), { enabled: onNew !== undefined })
-  useKeymapShortcut('calOpenSelected', (evt) => {
-    if (activatesOnEnter(evt.target) || layerOf(evt.target) !== null) return false
-    return run(evt, onOpenSelected)
-  })
+  useKeymapShortcut(
+    'calOpenSelected',
+    (evt) => {
+      if (activatesOnEnter(evt.target) || layerOf(evt.target) !== null) return false
+      return run(evt, onOpenSelected!)
+    },
+    { enabled: onOpenSelected !== undefined }
+  )
   useKeymapShortcut('calSync', (evt) => {
     // 让位时也要拦住，否则 ⌘R 会刷新整个窗口，正在填的表单就没了。
     evt.preventDefault()

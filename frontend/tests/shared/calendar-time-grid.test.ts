@@ -162,3 +162,45 @@ describe('computeDragResult — resize', () => {
     expect(r.endMs).toBe(DAY + 24 * 60 * MIN)
   })
 })
+
+describe('computeDragResult — 跨天', () => {
+  const startMs = at(10 * 60)
+  const endMs = at(11 * 60)
+  const topPx = topPxOf(startMs)
+
+  test('右移一列 + 下拖一格 → 第二天 10:15，时长不变', () => {
+    const r = computeDragResult({ mode: 'move', startMs, endMs, topPx, dyPx: 12, dayOffset: 1 })
+    expect(r.startMs).toBe(localDay(2026, 8, 25) + (10 * 60 + 15) * MIN)
+    expect(r.endMs - r.startMs).toBe(endMs - startMs)
+    expect(r.dayOffset).toBe(1)
+    expect(r.changed).toBe(true)
+  })
+
+  test('只换了天、时刻没动也算改了', () => {
+    const r = computeDragResult({ mode: 'move', startMs, endMs, topPx, dyPx: 0, dayOffset: -2 })
+    expect(r.startMs).toBe(localDay(2026, 8, 22) + 10 * 60 * MIN)
+    expect(r.changed).toBe(true)
+  })
+
+  test('按本地日历加天：跨夏令时切换那天墙上时刻不变', () => {
+    // 2026-11-01 是美国夏令时结束日；在其他时区运行时这条退化为普通跨天，断言仍成立。
+    const sat = new Date(2026, 9, 31, 10).getTime()
+    const r = computeDragResult({
+      mode: 'move',
+      startMs: sat,
+      endMs: sat + 60 * MIN,
+      topPx: 10 * HOUR_PX,
+      dyPx: 0,
+      dayOffset: 2
+    })
+    const d = new Date(r.startMs)
+    expect([d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()]).toEqual([11, 2, 10, 0])
+  })
+
+  test('改时长不跨天', () => {
+    const r = computeDragResult({ mode: 'resize', startMs, endMs, topPx, dyPx: 12, dayOffset: 1 })
+    expect(r.startMs).toBe(startMs)
+    expect(r.endMs).toBe(at(11 * 60 + 15))
+    expect(r.dayOffset).toBe(0)
+  })
+})
