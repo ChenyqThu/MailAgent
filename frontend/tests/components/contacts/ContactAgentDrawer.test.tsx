@@ -20,6 +20,7 @@ const {
   listSuggestions,
   adoptSuggestion,
   ignoreSuggestion,
+  reopenSuggestion,
   bulkResolveSuggestions,
   runAgentScan,
   list,
@@ -30,6 +31,7 @@ const {
   listSuggestions: vi.fn(),
   adoptSuggestion: vi.fn(),
   ignoreSuggestion: vi.fn(),
+  reopenSuggestion: vi.fn(),
   bulkResolveSuggestions: vi.fn(),
   runAgentScan: vi.fn(),
   list: vi.fn(),
@@ -46,6 +48,7 @@ vi.mock('@shared/api/contacts', async (importOriginal) => {
       listSuggestions,
       adoptSuggestion,
       ignoreSuggestion,
+      reopenSuggestion,
       bulkResolveSuggestions,
       runAgentScan,
       list,
@@ -105,7 +108,7 @@ const BLOCKED: ContactGovernanceSuggestion = {
 }
 
 function renderDrawer(
-  over: { onMergePair?: (pair: [number, number]) => void; open?: boolean } = {}
+  over: { onMergePair?: (pair: [number, number], suggestionId: number) => void; open?: boolean } = {}
 ): {
   onOpenChange: ReturnType<typeof vi.fn>
   /** 切 `open` prop 而不重新挂载——测试「抽屉恒挂载」下的 tab 记忆/重置行为。 */
@@ -207,20 +210,15 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     await waitFor(() => expect(screen.getByText('没有待审建议')).toBeTruthy())
   })
 
-  test('merge 采纳：关抽屉 + 把服务端交回的 id 对交给合并预览', async () => {
-    adoptSuggestion.mockResolvedValue({
-      id: 11,
-      status: 'adopted',
-      decided_at: 1,
-      merge_pair: [1, 2]
-    })
+  test('merge 建议：打开预览不调采纳，只关抽屉并把 id 对和建议 id 交给合并预览', async () => {
     const onMergePair = vi.fn()
     const { onOpenChange } = renderDrawer({ onMergePair })
     await waitFor(() => expect(screen.getByText('打开合并预览')).toBeTruthy())
 
     fireEvent.click(screen.getByText('打开合并预览'))
-    await waitFor(() => expect(onMergePair).toHaveBeenCalledWith([1, 2]))
-    expect(adoptSuggestion).toHaveBeenCalledWith(11)
+    expect(onMergePair).toHaveBeenCalledWith([1, 2], 11)
+    // 在预览里取消也不能消耗这条建议：合并完成之前不标采纳。
+    expect(adoptSuggestion).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
     // 合并没有在这里落库，所以不该报「已采纳」那句成功文案。
     expect(toastSuccess).not.toHaveBeenCalled()
@@ -274,14 +272,57 @@ describe('ContactAgentDrawer · 队列 tab', () => {
     expect(await screen.findByText(i18n.t('contacts.agent.empty.title'))).toBeTruthy()
   })
 
-  test('忽略：调 ignore 端点 + 成功文案', async () => {
+  test('忽略：卡片立刻离开队列，成功后可撤销，撤销调 reopen 放回队列', async () => {
     ignoreSuggestion.mockResolvedValue({ id: 11, status: 'ignored', decided_at: 1 })
+    reopenSuggestion.mockResolvedValue({ id: 11, status: 'pending' })
     renderDrawer()
-    await waitFor(() => expect(screen.getByText('忽略')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('合并同人')).toBeTruthy())
+    // 服务端已经忽略：之后的重拉里不再有它。
+    listSuggestions.mockResolvedValue({ items: [], next_cursor: null })
 
     fireEvent.click(screen.getByText('忽略'))
-    await waitFor(() => expect(ignoreSuggestion).toHaveBeenCalledWith(11))
-    expect(toastSuccess).toHaveBeenCalledWith('已忽略这条建议 · 下轮有新证据时可能再提')
+    await waitFor(() => expect(screen.queryByText('打开合并预览')).toBeNull())
+    expect(ignoreSuggestion).toHaveBeenCalledWith(11)
+    const toast = await waitFor(() => {
+      const found = useToastStore
+        .getState()
+        .items.find((item) => item.title === '已忽略这条建议 · 下轮有新证据时可能再提')
+      expect(found?.action?.kind).toBe('undo')
+      return found!
+    })
+    act(() => useToastStore.getState().runAction(toast.id))
+    await waitFor(() => expect(reopenSuggestion).toHaveBeenCalledWith(11))
+  })
+
+  test('处理一条建议时其余卡片照常可点，列表不整体变灰', async () => {
+    let resolveIgnore: (value: unknown) => void = () => {}
+    ignoreSuggestion.mockReturnValue(new Promise((resolve) => (resolveIgnore = resolve)))
+    listSuggestions.mockImplementation(async ({ status }: { status: string }) =>
+      status === 'pending'
+        ? {
+            items: [
+              PENDING,
+              {
+                ...BLOCKED,
+                id: 14,
+                status: 'pending',
+                block_reason: null,
+                decided_at: null
+              }
+            ],
+            next_cursor: null
+          }
+        : { items: [], next_cursor: null }
+    )
+    renderDrawer()
+    await waitFor(() => expect(screen.getAllByText('忽略')).toHaveLength(2))
+
+    fireEvent.click(screen.getAllByText('忽略')[0]!)
+    await waitFor(() => expect(screen.getAllByText('忽略')).toHaveLength(1))
+    const rest = screen.getByText('忽略').closest('button')!
+    expect(rest.disabled).toBe(false)
+    expect(screen.getByText('采纳').closest('button')!.disabled).toBe(false)
+    await act(async () => resolveIgnore({ id: 11, status: 'ignored', decided_at: 1 }))
   })
 
   // WP7 dogfood：治理 job failed（实测 E_DISABLED）之后抽屉里零呈现 —— 用户只看得见

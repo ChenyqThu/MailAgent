@@ -302,6 +302,9 @@ export interface SendApprovalCardProps {
   sent?: boolean
   messageId?: string | null
   archivedToSent?: boolean
+  /** Approved and waiting in the send queue (undo window); the queued send's id and due time. */
+  scheduleId?: string | null
+  sendAt?: string | null
 }
 
 /** update_system_md (M4b, edit tier) — the agent proposes new content for a Standing Context doc.
@@ -685,13 +688,15 @@ export function buildToolA2UIPayload(
       // the exact sent recipients/subject (final source of truth).
       to: asStrArray(result?.to ?? args.to),
       cc: asStrArray(result?.cc ?? args.cc),
-      bcc: asStrArray(args.bcc),
+      bcc: asStrArray(result?.bcc ?? args.bcc),
       subject: asStr(result?.subject) ?? asStr(args.subject) ?? '',
-      bodyMarkdown: asStr(args.body_markdown) ?? '',
+      bodyMarkdown: asStr(result?.body_markdown) ?? asStr(args.body_markdown) ?? '',
       internalId: typeof args.internal_id === 'number' ? args.internal_id : undefined,
       sent: result?.sent === true,
       messageId: asStr(result?.message_id) ?? null,
-      archivedToSent: result?.archived_to_sent === true
+      archivedToSent: result?.archived_to_sent === true,
+      scheduleId: result?.scheduled === true ? (asStr(result.schedule_id) ?? null) : null,
+      sendAt: asStr(result?.send_at) ?? null
     }
     return {
       protocol: A2UI_PROTOCOL,

@@ -801,8 +801,7 @@
       "answerConfirm": "回答",
       "answerBack": "返回",
       "answerSending": "发送中…",
-      "answerFailed": "回答没送到 Agent · 内容还在输入框里，可以再发一次",
-      "cancelFailed": "没能取消派发 · Agent 仍在等你回答"
+      "answerFailed": "回答没送到 Agent · 内容还在输入框里，可以再发一次"
     },
     "meet": {
       "allDay": "全天",

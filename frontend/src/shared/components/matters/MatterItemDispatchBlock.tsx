@@ -28,6 +28,7 @@ import type { ReportAgentConfig } from '@shared/api/types'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@shared/components/ui/select'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
@@ -42,6 +43,7 @@ import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
 import { MatterDispatchStateBadge } from './MatterDispatchStateBadge'
 import { toastMatterFailure } from './matterWriteErrorText'
+import { DISPATCH_CANCEL_SCOPE, useCancelDispatch } from './useCancelDispatch'
 
 const BUILTIN_EXECUTOR = 'matter_followup'
 const DEFAULT_PROFILE: MatterItemExecProfile = 'propose_only'
@@ -73,6 +75,8 @@ export function MatterItemDispatchBlock({
   const navigate = useNavigate()
   const mailApi = useMailApi()
   const action = useItemDispatchAction()
+  const cancelDispatch = useCancelDispatch()
+  const cancelingIds = useDeferredHidden(DISPATCH_CANCEL_SCOPE)
   const [launcherOpen, setLauncherOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [answerOpen, setAnswerOpen] = useState(false)
@@ -110,6 +114,7 @@ export function MatterItemDispatchBlock({
   // 「活跃」判据 = 最新那一行的执行态（服务端保证同时至多一行活跃）。
   const latest = dispatches[0]
   const live = latest !== undefined && isLiveDispatchState(latest.state) ? latest : null
+  const canceling = live !== null && cancelingIds.has(String(live.id))
   // 🔴 `failed` 是终态、不再活跃，但仍要**在行上**出徽标：把「上一轮挂了」折进默认折叠的
   // 执行历史里，等于让失败静默 —— 那正是这一批要终结的失效形态。`done` / `canceled`
   // 不喊（没有下一步动作），只留在历史里。
@@ -138,7 +143,12 @@ export function MatterItemDispatchBlock({
               : ''}
           </span>
         )}
-        {live !== null && (
+        {canceling && (
+          <span data-testid="item-dispatch-canceling" className="text-aux text-ink-fg-3">
+            {t('matters.dispatch.canceling')}
+          </span>
+        )}
+        {live !== null && !canceling && (
           <>
             {live.state === 'awaiting_input' && !answerOpen && (
               <button
@@ -163,9 +173,8 @@ export function MatterItemDispatchBlock({
               type="button"
               disabled={pending}
               onClick={() => {
-                action
-                  .mutateAsync({ matterId, dispatchId: live.id, action: 'cancel' })
-                  .catch(actionFailed)
+                setAnswerOpen(false)
+                cancelDispatch(matterId, live.id, item.title)
               }}
               className="rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:text-fail disabled:opacity-50"
             >
@@ -202,7 +211,7 @@ export function MatterItemDispatchBlock({
         )}
       </div>
 
-      {answerOpen && live !== null && (
+      {answerOpen && live !== null && !canceling && (
         <DispatchAnswerForm
           key={live.id}
           dispatch={live}

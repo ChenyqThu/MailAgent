@@ -1643,7 +1643,12 @@ async def send_approved(
     envelope, **邮件绝不发出**。
 
     body: ``{to:[], cc:[], bcc:[], subject, bodyText, internalId?, contentHash, idempotencyKey,
-    approvalToken, expiresAt}``。data = SendResult (sent/message_id/archived_to_sent/method)。
+    approvalToken, expiresAt, delaySeconds?}``。data = SendResult (sent/message_id/archived_to_sent/method)。
+
+    带 ``delaySeconds`` (1..30) 时与 ``POST /email/send`` 一样不立即发: 双 guard 全过、占用
+    幂等键之后排进延迟发送队列, 到点才发, 到点前可经 ``/send/{schedule_id}/cancel`` 撤回。
+    撤回后这次批准也用掉了 (幂等键不放回), 想改了再发要重新批准。data 同 ``/email/send``
+    的排队响应。
     """
     from src.services import send_guard
     from src.services.mail_write import ComposeRequest
@@ -1665,6 +1670,7 @@ async def send_approved(
     approval_token = opts.get("approvalToken")
     expires_at = opts.get("expiresAt")
     internal_id = opts.get("internalId", -1)
+    delay_seconds = _require_delay_seconds(opts)
 
     if not to:
         raise APIError("E_INVALID_ARG", "at least one recipient (to) required", source="cli")
@@ -1733,6 +1739,21 @@ async def send_approved(
         body_text=body_text,
     )
     svc = MailWriteService(ctx)
+    if delay_seconds:
+        try:
+            scheduled = await asyncio.to_thread(
+                svc.schedule_send,
+                req,
+                actor=Actor(kind="http", authenticated=True, label="cf-access"),
+                delay_seconds=delay_seconds,
+            )
+        except ServiceError as exc:
+            _raise_from_service_error(exc)
+        return success_payload(
+            {"sent": False, "scheduled": True, **_scheduled_send_data(scheduled)},
+            request=request,
+            source="cli",
+        )
     try:
         result = await asyncio.to_thread(
             svc.send,

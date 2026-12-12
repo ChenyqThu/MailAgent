@@ -431,6 +431,11 @@ export interface ContactSuggestionIgnoreResult {
   decided_at: number
 }
 
+export interface ContactSuggestionReopenResult {
+  id: number
+  status: 'pending'
+}
+
 /** POST /api/contacts/suggestions/bulk 的动作。 */
 export type ContactSuggestionBulkAction = 'adopt' | 'ignore'
 

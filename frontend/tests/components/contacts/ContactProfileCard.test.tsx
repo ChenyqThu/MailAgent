@@ -5,7 +5,7 @@
 //      markdown，界面必须**原样显示**（不解析、不执行、不加粗）。
 //   四种「没有画像」的文案语义不混（未开 / 未达阈值 / 已达阈值等批处理 / 证据不足）。
 //   阈值文案与判定读同一常量（前端不硬编码 50）。
-//   建议值采纳 / 忽略 / 全部采纳 走对端点，失败时行留在原位（不乐观出队）。
+//   建议值采纳 / 忽略 / 全部采纳 走对端点，失败时行留在原位；在途时只锁正在处理的那一行。
 //   手动更新失败保留旧画像并在 provenance 行标失败。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -613,6 +613,24 @@ describe('ContactProfileCard · 建议值（D7 / §4.2）', () => {
     await waitFor(() => expect(mockAdopt).toHaveBeenCalledTimes(1))
     expect(screen.getByText('平台技术部')).toBeTruthy()
     expect(screen.getAllByText('采纳')).toHaveLength(2)
+  })
+
+  test('忽略在途时只锁这一行，另一行照常可点', async () => {
+    mockIgnore.mockReturnValue(new Promise(() => {}))
+    renderCard(withSuggestions())
+
+    fireEvent.click(screen.getAllByText('忽略')[0]!)
+    await waitFor(() =>
+      expect((screen.getAllByText('忽略')[0]!.closest('button') as HTMLButtonElement).disabled).toBe(
+        true
+      )
+    )
+    expect((screen.getAllByText('忽略')[1]!.closest('button') as HTMLButtonElement).disabled).toBe(
+      false
+    )
+    expect((screen.getAllByText('采纳')[1]!.closest('button') as HTMLButtonElement).disabled).toBe(
+      false
+    )
   })
 
   // 0819 dogfood：老数据的建议值里混进了内联引证（`平台技术部 [id: 54216]`）。

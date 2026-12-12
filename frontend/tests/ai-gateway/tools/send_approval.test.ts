@@ -210,6 +210,50 @@ describe('email_prepare_send — blocking approval + double-guard send', () => {
   })
 })
 
+describe('email_prepare_send — approved send waits in the undo queue', () => {
+  test('asks the backend to queue it for the undo window and reports queued, not sent', async () => {
+    const bodies: SentBody[] = []
+    const collector: GatewayToolAuditEntry[] = []
+    const guard = new ApprovalGuard()
+    const domain = mockDomain((url, body) => {
+      if (url.includes('/email/send-approved') && body) bodies.push(JSON.parse(body) as SentBody)
+      return okEnvelope({
+        sent: false,
+        scheduled: true,
+        schedule_id: 'sch-1',
+        internal_id: -1,
+        status: 'pending',
+        send_at: '2026-12-11T10:00:10.000+00:00'
+      })
+    })
+    const tool = createSendTools(domain, collector, guard, {
+      signingSecret: SECRET,
+      contextMode: 'manual_chat'
+    }).email_prepare_send
+    needsApprovalOf(tool)(INPUT, { toolCallId: 'tc-q', messages: [] })
+    guard.applyEdit('tc-q', {
+      to: INPUT.to,
+      cc: [],
+      bcc: ['boss@example-corp.test'],
+      subject: INPUT.subject,
+      body_markdown: '改过的正文'
+    })
+    const out = await executeOf(tool)(INPUT, { toolCallId: 'tc-q', messages: [] })
+
+    expect((bodies[0] as SentBody & { delaySeconds?: number }).delaySeconds).toBe(10)
+    expect(out).toMatchObject({
+      sent: false,
+      scheduled: true,
+      schedule_id: 'sch-1',
+      send_at: '2026-12-11T10:00:10.000+00:00',
+      undo_window_seconds: 10,
+      // what undo puts back is what was approved, edits included
+      bcc: ['boss@example-corp.test'],
+      body_markdown: '改过的正文'
+    })
+  })
+})
+
 // ── 08-05 WP-11 (D2=a) — the recipient whitelist, the send's ONE structured card-free shape ────
 
 describe('email_prepare_send — recipient whitelist (WP-11 D2=a)', () => {

@@ -12,11 +12,13 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import type { ChatSessionListItem } from '@shared/api/types/chat'
 import type { Matter, MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
 import i18n from '@shared/i18n'
+import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
+import { toastInfo } from '@shared/state/toast'
 import {
   clearMatterEditDraft,
   readMatterEditDraft
@@ -40,7 +42,8 @@ const {
     listUpdates: vi.fn(async () => ({ items: [] })),
     getUpdate: vi.fn(),
     listResources: vi.fn(async () => []),
-    listStakeholders: vi.fn(async () => [])
+    listStakeholders: vi.fn(async () => []),
+    cancelItemDispatch: vi.fn()
   },
   dispatchMutate: vi.fn(),
   flags: { matterAgentEnabled: true },
@@ -100,6 +103,7 @@ await i18n.changeLanguage('zh-CN')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  __resetDeferredCommits()
   flags.matterAgentEnabled = true
   dispatchState.items = []
   sessionState.rows = []
@@ -247,13 +251,13 @@ describe('活跃派发的状态与动作', () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>(label).value).toBe('写了一半')
   })
 
-  test('派发、取消派发失败都有提示；派发失败时选项面板不收起', async () => {
+  test('派发失败有提示，选项面板不收起', async () => {
     dispatchMutate.mockRejectedValue(
       Object.assign(new Error('item 7 already has an active dispatch'), {
         code: 'E_DISPATCH_ACTIVE'
       })
     )
-    const view = renderDetail({ items: [item({ id: 7 })] })
+    renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
     fireEvent.click(screen.getByTestId('item-dispatch-start'))
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.confirm')))
@@ -263,16 +267,65 @@ describe('活跃派发的状态与动作', () => {
       detail: i18n.t('matters.errors.dispatchActive')
     })
     expect(screen.getByTestId('item-dispatch-launcher')).toBeTruthy()
-    view.unmount()
+  })
 
+  test('取消派发：先显示「正在取消」，撤销则不发请求', async () => {
     dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'running' })]
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
+
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
-    await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(2))
+    expect(screen.getByTestId('item-dispatch-canceling')).toBeTruthy()
+    expect(screen.queryByText(i18n.t('matters.dispatch.cancel'))).toBeNull()
+    const toast = toastPush.mock.calls[0]![0] as {
+      title: string
+      action: { onClick(): void }
+    }
+    expect(toast.title).toBe(i18n.t('matters.dispatch.canceled', { title: '推进联调' }))
+
+    act(() => toast.action.onClick())
+    expect(mattersApi.cancelItemDispatch).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('item-dispatch-canceling')).toBeNull()
+    expect(screen.getByText(i18n.t('matters.dispatch.cancel'))).toBeTruthy()
   })
 
-  test('取消派发调 cancel；执行历史按派发史逐行列出', async () => {
+  test('取消派发：窗口结束才调 cancel；派发已自己结束时作罢，不报失败', async () => {
+    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'running' })]
+    mattersApi.cancelItemDispatch.mockRejectedValueOnce(
+      Object.assign(new Error('cannot cancel a dispatch in state done'), {
+        code: 'E_INVALID_STATE'
+      })
+    )
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
+    expect(mattersApi.cancelItemDispatch).not.toHaveBeenCalled()
+
+    const toast = toastPush.mock.calls[0]![0] as { onClose(reason: string): void }
+    await act(async () => toast.onClose('timeout'))
+    expect(mattersApi.cancelItemDispatch).toHaveBeenCalledWith('MAT-0042', 31)
+    await waitFor(() =>
+      expect(toastInfo).toHaveBeenCalledWith(i18n.t('matters.dispatch.cancelSkipped'))
+    )
+    expect(toastPush).toHaveBeenCalledTimes(1)
+  })
+
+  test('取消派发真的失败：提示没能取消，这一行恢复', async () => {
+    dispatchState.items = [dispatchRow({ id: 31, item_id: 7, state: 'running' })]
+    mattersApi.cancelItemDispatch.mockRejectedValueOnce(new Error('down'))
+    renderDetail({ items: [item({ id: 7 })] })
+    await screen.findByText('推进联调')
+    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
+    const toast = toastPush.mock.calls[0]![0] as { onClose(reason: string): void }
+    await act(async () => toast.onClose('timeout'))
+    await waitFor(() => expect(toastPush).toHaveBeenCalledTimes(2))
+    expect(toastPush.mock.calls[1]![0]).toMatchObject({
+      title: i18n.t('matters.dispatch.cancelFailed')
+    })
+    expect(screen.queryByTestId('item-dispatch-canceling')).toBeNull()
+  })
+
+  test('执行历史按派发史逐行列出', async () => {
     dispatchState.items = [
       dispatchRow({ id: 33, item_id: 7, state: 'running', question: null, attempt_count: 2 }),
       dispatchRow({
@@ -286,13 +339,6 @@ describe('活跃派发的状态与动作', () => {
     ]
     renderDetail({ items: [item({ id: 7 })] })
     await screen.findByText('推进联调')
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.cancel')))
-    expect(dispatchMutate).toHaveBeenCalledWith({
-      matterId: 'MAT-0042',
-      dispatchId: 33,
-      action: 'cancel'
-    })
 
     fireEvent.click(screen.getByText(i18n.t('matters.dispatch.history', { count: 2 })))
     await waitFor(() => expect(screen.getByTestId('item-dispatch-history')).toBeTruthy())

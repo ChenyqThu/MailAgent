@@ -1234,6 +1234,35 @@ def test_profile_adopt_locks_and_ignore_only_current_round(client):
     }
 
 
+def test_profile_suggestion_reopen_undoes_ignore(client):
+    http, settings, path = client
+    _enable_profile(path, settings)
+    _seed_contact(path, cid=1, name="Alice", emails=(("alice@x.com", 1),))
+    with _conn(path) as conn:
+        conn.execute(
+            "UPDATE contact SET profile_json=?, profile_status='ok' WHERE id=1",
+            (json.dumps({"summary": "Profile", "department": "PMO"}),),
+        )
+        conn.commit()
+    ignored = _data(
+        http.post("/api/contacts/1/profile/suggestions/ignore", json={"field": "department"})
+    )
+    assert "department" not in {item["field"] for item in ignored["profile"]["suggestions"]}
+
+    reopened = _data(
+        http.post("/api/contacts/1/profile/suggestions/reopen", json={"field": "department"})
+    )
+    assert "department" in {item["field"] for item in reopened["profile"]["suggestions"]}
+    # 没被忽略过的字段：照常 200，不改任何东西。
+    again = _data(
+        http.post("/api/contacts/1/profile/suggestions/reopen", json={"field": "department"})
+    )
+    assert "department" in {item["field"] for item in again["profile"]["suggestions"]}
+
+    bad = http.post("/api/contacts/1/profile/suggestions/reopen", json={"field": "nickname"})
+    assert bad.status_code >= 400
+
+
 def test_profile_detail_states_and_list_summary(client):
     http, settings, path = client
     _seed_contact(path, cid=1, name="Alice", mail=49, sent=1, emails=(("alice@x.com", 1),))
@@ -1290,7 +1319,7 @@ def test_contacts_openapi_declares_typed_success_envelopes():
         for method, op in item.items()
         if method in ("get", "post", "patch", "put", "delete")
     ]
-    assert len(contact_ops) == 28
+    assert len(contact_ops) == 30
     for path, method, op in contact_ops:
         responses = op["responses"]
         ok_code = "202" if "202" in responses else "200"

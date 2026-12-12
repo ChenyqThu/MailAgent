@@ -58,6 +58,7 @@ from src.api.schemas.contacts import (
     ContactSuggestionBulkResponse,
     ContactSuggestionIgnoreResponse,
     ContactSuggestionListResponse,
+    ContactSuggestionReopenResponse,
 )
 from src.contacts import governance as contact_governance
 from src.contacts import profile as contact_profile
@@ -246,6 +247,21 @@ async def ignore_governance_suggestion(
             suggestion_id,
             now_ms=_now_ms(),
         )
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/suggestions/{suggestion_id}/reopen",
+    response_model=SuccessEnvelope[ContactSuggestionReopenResponse],
+)
+async def reopen_governance_suggestion(
+    suggestion_id: int,
+    request: Request,
+    repo: ContactRepository = Depends(get_contact_repository),
+):
+    """「忽略」和撤销合并的反向操作：建议回到待审队列。"""
+    with repo.transaction() as conn:
+        result = _call(contact_governance.reopen_suggestion, conn, suggestion_id)
     return success_payload(result, request=request)
 
 
@@ -569,6 +585,36 @@ async def ignore_contact_profile_suggestion(
     with repo.transaction() as conn:
         _call(
             contact_profile.ignore_profile_suggestion,
+            conn,
+            contact_id,
+            field=body.field,
+            now_ms=_now_ms(),
+        )
+        detail = _call(load_contact_detail, conn, contact_id)
+    _publish_contact_changed([contact_id], scope="profile_suggestion")
+    return success_payload(detail, request=request)
+
+
+@router.post(
+    "/{contact_id}/profile/suggestions/reopen",
+    response_model=SuccessEnvelope[ContactDetailResponse],
+)
+async def reopen_contact_profile_suggestion(
+    request: Request,
+    contact_id: int,
+    body: ContactProfileSuggestionIgnoreRequest,
+    repo: ContactRepository = Depends(get_contact_repository),
+):
+    """「忽略」的反向操作：这个字段的建议回到画像卡上。"""
+    if body.field not in PROFILE_SUGGESTION_FIELDS:
+        raise APIError(
+            "E_INVALID_FIELD",
+            f"field must be one of {PROFILE_SUGGESTION_FIELDS}",
+            source="sqlite",
+        )
+    with repo.transaction() as conn:
+        _call(
+            contact_profile.reopen_profile_suggestion,
             conn,
             contact_id,
             field=body.field,

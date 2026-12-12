@@ -801,8 +801,7 @@
       "answerConfirm": "Answer",
       "answerBack": "Back",
       "answerSending": "Sending…",
-      "answerFailed": "Your answer didn't reach the agent · it's still in the box, send it again",
-      "cancelFailed": "Couldn't cancel the dispatch · the agent is still waiting on you"
+      "answerFailed": "Your answer didn't reach the agent · it's still in the box, send it again"
     },
     "meet": {
       "allDay": "All day",

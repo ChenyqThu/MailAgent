@@ -13,16 +13,17 @@
 // blocked 并返回错误信封），验收要求它「留在队列里」，所以必须看得见；但它不给
 // 采纳/忽略按钮 —— 后端只允许 pending 被 adopt/ignore，画出来就是必然 400 的假入口。
 //
-// 🔴 零乐观更新：采纳/忽略都只在服务端落定后失效缓存，失败时那张卡留在原位
-// （§4.2 纪律，与画像建议值同一条）。
+// 单条采纳 / 忽略是乐观的：那张卡先从队列里消失，失败回滚并提示，其余卡照常可点。
+// 忽略成功后给 8 秒「撤销」，撤销 = 调 reopen 把建议放回待审队列。
 //
 // 🔴 整批口（「全部采纳」/「全部忽略」）的范围是**服务端全量 pending**，不是已加载的那
 // 一页 —— 队列端点服务端分页（默认 50 条），前端拉不齐 id，按已加载页做只会清一半积压。
 // 因此队列这一屏所有计数（tab 数字、提示条、底部「已显示 X / 共 N 条」）一律读
 // agent-status 的 `pending_count`，与抽屉外的胶囊徽标同口径。
 //
-// 🔴 merge 类的「采纳」不落合并：服务端把这条标 adopted 并交回**升序归一**的 id 对，
-// 前端据此关抽屉 + 直入合并预览（唯一的人工确认路径）。
+// 🔴 merge 类的「打开合并预览」不调采纳：关抽屉，带着建议 id 直入合并预览（唯一的人工
+// 确认路径）。合并真正完成后合并框才把这条标成已采纳；在预览里取消、关窗或合并失败，
+// 这条建议原样留在队列里。
 //
 // 🔴 「上次扫描失败」出现在**两处**且口径一致：建议 tab 顶部一句短警示（空队列不等于
 // 没发现问题）+ 运行 tab 的「上次扫描」整行（带错误码与下一步）。两处读的是同一条
@@ -48,9 +49,11 @@ import {
 
 import type {
   ContactAgentHistoryItem,
+  ContactAgentStatus,
   ContactGovernanceSuggestion,
   ContactSuggestionBulkAction,
-  ContactSuggestionBulkResult
+  ContactSuggestionBulkResult,
+  ContactSuggestionListResponse
 } from '@shared/api/types/contact'
 import { CONTACT_SUGGESTION_BULK_SKIP_MERGE } from '@shared/api/types/contact'
 import { Drawer } from '@shared/components/ui/drawer'
@@ -62,7 +65,14 @@ import { useContactNavigation } from '@shared/components/contacts/navigation'
 // 🔴 单源：治理行 id 与画像行 id 并排住在 `agents/shared.ts`（零依赖常量叶子），不在
 // contacts 侧另抄一份 —— 抄一份就等于两处 id 可以各自漂。
 import { CONTACT_GOVERNANCE_AGENT_ID } from '@shared/components/agents/shared'
+import {
+  patchCache,
+  useOptimisticMutation,
+  type CachePatch
+} from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
+import { offerUndo } from '@shared/lib/deferredCommit'
+import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -507,8 +517,8 @@ export interface ContactAgentDrawerProps {
   onOpenChange(open: boolean): void
   /** 点建议卡上的头像 → 关抽屉并打开那个人的档案。 */
   onOpenPerson(contactId: number): void
-  /** merge 类采纳 → 关抽屉并直入合并预览步骤 2。 */
-  onMergePair(pair: [number, number]): void
+  /** merge 类建议 → 关抽屉并直入合并预览步骤 2。合并完成后由合并框把这条建议标为已采纳。 */
+  onMergePair(pair: [number, number], suggestionId: number): void
 }
 
 export function ContactAgentDrawer({
@@ -560,33 +570,41 @@ export function ContactAgentDrawer({
     toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
   }
 
-  const adopt = useMutation({
+  // 这张卡先从两条队列里消失，待审计数同步减一；失败回滚，结束后重拉。
+  const withoutSuggestion = (suggestion: ContactGovernanceSuggestion): CachePatch[] => [
+    patchCache<ContactSuggestionListResponse>(['contacts', 'suggestions'], (list) => ({
+      ...list,
+      items: list.items.filter((item) => item.id !== suggestion.id)
+    })),
+    ...(suggestion.status === 'pending'
+      ? [
+          patchCache<ContactAgentStatus>(qk.contacts.agentStatus(), (status) => ({
+            ...status,
+            pending_count: Math.max(0, status.pending_count - 1)
+          }))
+        ]
+      : [])
+  ]
+
+  // 🔴 被守卫拦下走的是**错误信封**（那一行已经提交成 blocked）——回滚后重拉，它会从
+  // blocked 那条查询里读回来，在「被拦下的建议」小节显示原因。
+  const adopt = useOptimisticMutation({
     mutationFn: (suggestion: ContactGovernanceSuggestion) => api.adoptSuggestion(suggestion.id),
-    onSuccess: async (result, suggestion) => {
-      await invalidate()
-      const pair = result.merge_pair
-      if (suggestion.type === 'merge' && pair !== undefined && pair.length === 2) {
-        onOpenChange(false)
-        onMergePair([pair[0] as number, pair[1] as number])
-        return
-      }
-      toastSuccess(t('contacts.toast.suggestionAdopted'))
-    },
-    // 🔴 被守卫拦下走的是**错误信封**（那一行已经提交成 blocked）——失效后它会从
-    // blocked 那条查询里读回来，在「被拦下的建议」小节显示原因。不当异常吞掉。
-    onError: async (error) => {
-      await invalidate()
-      toastFailure({ title: t('contacts.toast.suggestionBlocked'), error, t, detail: null })
-    }
+    optimistic: withoutSuggestion,
+    errorTitle: t('contacts.toast.suggestionBlocked'),
+    errorDetail: () => null,
+    onSuccess: () => toastSuccess(t('contacts.toast.suggestionAdopted'))
   })
 
-  const ignore = useMutation({
+  const ignore = useOptimisticMutation({
     mutationFn: (suggestion: ContactGovernanceSuggestion) => api.ignoreSuggestion(suggestion.id),
-    onSuccess: async () => {
-      await invalidate()
-      toastSuccess(t('contacts.toast.suggestionIgnored'))
-    },
-    onError: saveFailed
+    optimistic: withoutSuggestion,
+    errorTitle: t('contacts.toast.saveFailed'),
+    onSuccess: (_result, suggestion, { undo }) =>
+      offerUndo({
+        title: t('contacts.toast.suggestionIgnored'),
+        undo: () => undo(() => api.reopenSuggestion(suggestion.id))
+      })
   })
 
   // 整批口：范围是服务端全量 pending（不传 id），逐条口保留。汇总里的 blocked / skipped
@@ -637,7 +655,8 @@ export function ContactAgentDrawer({
     !blocked.isPending &&
     pendingItems.length === 0 &&
     blockedItems.length === 0
-  const busy = adopt.isPending || ignore.isPending || bulk.isPending
+  // 只有整批处理锁住全部卡片；单条处理时那张卡已经先离开了队列。
+  const busy = bulk.isPending
   // 🔴 待审计数以服务端全量为准（`pending_count`），不是已加载页的 length —— 队列端点
   // 服务端分页（默认 50 条一页），两个口径长期不一致正是「tab 数字与胶囊徽标各说各话」
   // 的病根。后端没给这个键时（老后端）退回已加载条数。
@@ -649,7 +668,15 @@ export function ContactAgentDrawer({
       suggestion={suggestion}
       personOf={(contactId) => personById.get(contactId)}
       busy={busy}
-      onAdopt={(item) => adopt.mutate(item)}
+      onAdopt={(item) => {
+        const [a, b] = item.contact_ids
+        if (item.type === 'merge' && a !== undefined && b !== undefined) {
+          onOpenChange(false)
+          onMergePair([a, b], item.id)
+          return
+        }
+        adopt.mutate(item)
+      }}
       onIgnore={(item) => ignore.mutate(item)}
       onOpenPerson={(contactId) => {
         onOpenChange(false)

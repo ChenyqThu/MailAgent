@@ -114,6 +114,8 @@ export function reopenCompose(
   }
 
   if (place.mode === 'new') {
+    // 写新邮件的浮窗只挂在主窗口；对话弹出窗里放不回去，交给调用方存成草稿。
+    if (tabsInert()) return false
     stashComposeHandoff(place, handoff)
     if (live && useComposeNewStore.getState().open) live.remount()
     else useComposeNewStore.getState().openCompose()

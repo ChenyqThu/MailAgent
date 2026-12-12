@@ -12,7 +12,9 @@ const api = vi.hoisted(() => ({
   listMatters: vi.fn(),
   merge: vi.fn(),
   undoMerge: vi.fn(),
-  setEmailFormer: vi.fn()
+  setEmailFormer: vi.fn(),
+  adoptSuggestion: vi.fn(),
+  reopenSuggestion: vi.fn()
 }))
 
 vi.mock('@shared/api/contacts', async (importOriginal) => ({
@@ -57,7 +59,10 @@ function person(id: number, name: string, mailCount: number): ContactDetailDto {
 const shared = { matter_id: 1, public_id: 'MAT-1', title: '年度合同', role: null, status: 'active' }
 const onMerged = vi.fn()
 
-function mount(seed?: (client: QueryClient) => void): QueryClient {
+function mount(
+  seed?: (client: QueryClient) => void,
+  suggestionId: number | null = null
+): QueryClient {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
@@ -70,6 +75,7 @@ function mount(seed?: (client: QueryClient) => void): QueryClient {
         onOpenChange={vi.fn()}
         sourceId={null}
         pairIds={[1, 2]}
+        suggestionId={suggestionId}
         onMerged={onMerged}
       />
     </QueryClientProvider>
@@ -142,8 +148,8 @@ describe('确认之前', () => {
 })
 
 describe('合并之后', () => {
-  async function merge(): Promise<QueryClient> {
-    const client = mount()
+  async function merge(suggestionId: number | null = null): Promise<QueryClient> {
+    const client = mount(undefined, suggestionId)
     await waitFor(async () => expect((await confirmButton()).disabled).toBe(false))
     fireEvent.click(await confirmButton())
     await waitFor(() => expect(onMerged).toHaveBeenCalledWith(1))
@@ -159,6 +165,33 @@ describe('合并之后', () => {
     await waitFor(() => expect(api.undoMerge).toHaveBeenCalledWith(42))
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.contacts.all() }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: qk.matters.detail('MAT-1') })
+  })
+
+  test('从合并建议进来：合并完成才标已采纳，撤销合并时建议放回队列', async () => {
+    api.adoptSuggestion.mockResolvedValue({ id: 7, status: 'adopted', decided_at: 1 })
+    api.reopenSuggestion.mockResolvedValue({ id: 7, status: 'pending' })
+    mount(undefined, 7)
+    await waitFor(async () => expect((await confirmButton()).disabled).toBe(false))
+    // 预览打开了、还没确认：建议不动（在这里取消，它就原样留在队列里）。
+    expect(api.adoptSuggestion).not.toHaveBeenCalled()
+    fireEvent.click(await confirmButton())
+    await waitFor(() => expect(onMerged).toHaveBeenCalledWith(1))
+    expect(api.adoptSuggestion).toHaveBeenCalledWith(7)
+
+    toast().action!.onClick()
+    await waitFor(() => expect(api.reopenSuggestion).toHaveBeenCalledWith(7))
+    expect(api.undoMerge.mock.invocationCallOrder[0]!).toBeLessThan(
+      api.reopenSuggestion.mock.invocationCallOrder[0]!
+    )
+  })
+
+  test('采纳建议失败不影响合并，撤销时也不去放回', async () => {
+    api.adoptSuggestion.mockRejectedValue(new Error('down'))
+    await merge(7)
+    expect(toast().title).toBe('已合并 · 保留方现在有 2 个邮箱')
+    toast().action!.onClick()
+    await waitFor(() => expect(api.undoMerge).toHaveBeenCalledWith(42))
+    expect(api.reopenSuggestion).not.toHaveBeenCalled()
   })
 
   test('撤销被拒（409）：写明合并之后改过什么', async () => {

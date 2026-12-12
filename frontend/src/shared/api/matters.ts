@@ -325,7 +325,8 @@ export function createMattersApi(baseUrl: string): MattersApi {
         baseUrl,
         'POST',
         `/matters/${segment(matterId)}/item-dispatches/${segment(dispatchId)}/cancel`,
-        mutationRequest(options)
+        // 取消走延迟提交，撤销窗口没过就关窗时请求在 pagehide 里发出。
+        { ...mutationRequest(options), keepalive: true }
       )
     },
 

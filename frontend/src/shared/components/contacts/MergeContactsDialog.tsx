@@ -1,8 +1,8 @@
 // 合并 dialog（task 08-13 WP3，设计 §2.4 / D6：两步 560→760px）。
 //
 // 步骤 1（560px）：搜索另一条记录（PersonPicker 单选；排除自己，已合并的记录服务端
-// 已滤）。入口 ②（治理台采纳合并建议）
-// 跳过此步直入步骤 2。
+// 已滤）。入口 ②（治理台的合并建议）跳过此步直入步骤 2；合并成功后才把那条建议标为
+// 已采纳，撤销合并时放回待审队列。
 // 步骤 2（760px）：左右两列对照 + 每列底部「保留这一条」单选 + 「合并后」结果卡
 // （主邮箱单选 + 每行曾用勾选 + N 封·最近区间、变体并集、事项并集、被并方去向）
 // + 连带冲突黄色提示（两侧事项交集，逐个 matter，不静默）+ 克制红色危险提示。
@@ -86,6 +86,8 @@ export interface MergeContactsDialogProps {
   sourceId: number | null
   /** 入口 ②：列表多选恰 2 条 —— 直入步骤 2。 */
   pairIds: readonly [number, number] | null
+  /** 从治理台的合并建议进来时那条建议的 id：合并完成才标为已采纳，撤销合并时放回队列。 */
+  suggestionId?: number | null
   onMerged(winnerId: number): void
 }
 
@@ -118,6 +120,7 @@ export function MergeContactsDialog({
   onOpenChange,
   sourceId,
   pairIds,
+  suggestionId = null,
   onMerged
 }: MergeContactsDialogProps): React.ReactElement {
   const { t, i18n } = useTranslation()
@@ -229,7 +232,11 @@ export function MergeContactsDialog({
   const variantUnion = ready ? mergeVariantUnion(a.name_variants, b.name_variants) : []
 
   const merge = useMutation({
-    mutationFn: async (): Promise<{ detail: ContactMergeResult; restoreFailed: string[] }> => {
+    mutationFn: async (): Promise<{
+      detail: ContactMergeResult
+      restoreFailed: string[]
+      adoptedSuggestion: number | null
+    }> => {
       if (!winner || !loser || !primary) throw new Error('merge preview not ready')
       const formerList = emails
         .map((email) => email.address)
@@ -256,9 +263,22 @@ export function MergeContactsDialog({
           }
         }
       }
-      return { detail, restoreFailed }
+      // 合并的正是建议里那两位时，这条建议才算采纳（预览里点「换一条」就不是了）。采纳
+      // 失败不影响合并，建议留在队列里，下次打开会发现两人已合并。
+      const fromSuggestion =
+        suggestionId !== null &&
+        pairIds !== null &&
+        pairIds.includes(winner.id) &&
+        pairIds.includes(loser.id)
+      const adoptedSuggestion = fromSuggestion
+        ? await api.adoptSuggestion(suggestionId).then(
+            () => suggestionId,
+            () => null
+          )
+        : null
+      return { detail, restoreFailed, adoptedSuggestion }
     },
-    onSuccess: async ({ detail, restoreFailed }) => {
+    onSuccess: async ({ detail, restoreFailed, adoptedSuggestion }) => {
       // contacts 全域失效（列表 + 两侧 detail/mails/matters）+ 受影响事项。
       const refresh = (): Promise<unknown> =>
         Promise.all([
@@ -270,7 +290,13 @@ export function MergeContactsDialog({
         ])
       offerUndo({
         title: t('contacts.merge.done', { n: detail.emails.length }),
-        undo: () => api.undoMerge(detail.merge_id),
+        undo: async () => {
+          await api.undoMerge(detail.merge_id)
+          // 合并拆回之后建议回到待审队列；放不回（例如 Agent 又提了同一条）不算撤销失败。
+          if (adoptedSuggestion !== null) {
+            await api.reopenSuggestion(adoptedSuggestion).catch(() => undefined)
+          }
+        },
         onUndone: () => void refresh(),
         onUndoError: (error) => {
           const reasons = undoBlockReasons(error)

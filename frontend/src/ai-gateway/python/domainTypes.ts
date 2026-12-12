@@ -254,11 +254,17 @@ export interface DomainSendApprovedRequest {
   idempotencyKey: string
   approvalToken: string
   expiresAt: number
+  /** Queue the send instead of sending now (1..30 s); cancellable until due. */
+  delaySeconds?: number
 }
 
 /** POST /email/send-approved data block (the relevant subset the tool reads). */
 export interface DomainSendApprovedResult {
   sent?: boolean
+  /** Queued by delaySeconds: not sent yet; schedule_id / send_at identify the queued send. */
+  scheduled?: boolean
+  schedule_id?: string
+  send_at?: string
   message_id?: string | null
   archived_to_sent?: boolean
   method?: string | null

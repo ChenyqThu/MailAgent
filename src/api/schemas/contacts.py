@@ -433,6 +433,11 @@ class ContactSuggestionIgnoreResponse(BaseModel):
     decided_at: int
 
 
+class ContactSuggestionReopenResponse(BaseModel):
+    id: int
+    status: Literal["pending"] = "pending"
+
+
 class ContactSuggestionBulkBlockedItem(BaseModel):
     id: int
     code: str

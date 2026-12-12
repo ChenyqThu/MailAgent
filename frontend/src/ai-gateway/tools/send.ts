@@ -24,6 +24,10 @@ import { auditedSendTool, type GatewayApprovalMode, type GatewayToolAuditCollect
 import type { AgentContextMode } from './policy'
 import { emailPrepareSendSchema, type EmailPrepareSendInput } from './schemas'
 
+/** Seconds an approved send waits in the backend send queue before it goes out — the same undo
+ *  window as the composer (SEND_UNDO_SECONDS in the compose pendingSends module). */
+export const SEND_UNDO_SECONDS = 10
+
 /** Name of the high-risk send tool the gateway exposes when MAILAGENT_AI_SDK_SEND_TOOL is on. */
 export const GATEWAY_SEND_TOOL_NAMES = ['email_prepare_send'] as const
 
@@ -88,8 +92,10 @@ const PREPARE_SEND_DESCRIPTION =
   'send-confirmation card (blocking tier — it can never auto-send). Recipients are explicit: ' +
   'this composes a NEW message to the given to/cc/bcc with the given subject + markdown body — ' +
   'it does NOT reply to or quote a source email (use email_draft_reply for a reply draft). The ' +
-  'user can edit every field (recipients / subject / body) on the card before approving; only ' +
-  'then is a real SMTP send performed and the message filed to Sent. internal_id is optional ' +
+  'user can edit every field (recipients / subject / body) on the card before approving. Once ' +
+  'approved the message is queued and goes out after a short undo window (the result says ' +
+  'scheduled: true, sent: false) — tell the user it is queued and can still be undone, not that ' +
+  'it was already sent. internal_id is optional ' +
   'context (which email this relates to), not a reply target. Use this ONLY when the user has ' +
   'clearly asked to actually send an email. davmail-only.'
 
@@ -169,13 +175,19 @@ export function createSendTools(
             contentHash,
             idempotencyKey,
             approvalToken,
-            expiresAt
+            expiresAt,
+            delaySeconds: SEND_UNDO_SECONDS
           },
           signal
         )
+        const scheduled = data.scheduled === true
         const output = {
           internal_id: internalId,
-          sent: data.sent ?? true,
+          sent: data.sent ?? !scheduled,
+          scheduled,
+          schedule_id: data.schedule_id ?? null,
+          send_at: data.send_at ?? null,
+          undo_window_seconds: scheduled ? SEND_UNDO_SECONDS : 0,
           message_id: data.message_id ?? null,
           archived_to_sent: data.archived_to_sent ?? false,
           method: data.method ?? null,
@@ -184,8 +196,11 @@ export function createSendTools(
           // Surface exactly what went out so the LLM next-turn states the truth.
           to: payload.to,
           cc: payload.cc ?? [],
+          bcc: payload.bcc ?? [],
           bcc_count: payload.bcc?.length ?? 0,
-          subject: payload.subject
+          subject: payload.subject,
+          // The approved (possibly edited) body: undo puts exactly this back into the composer.
+          body_markdown: payload.body
         }
         return { output, contentHash }
       }

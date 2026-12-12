@@ -29,6 +29,7 @@ import { AssistantParts } from '@shared/assistant/components/AssistantParts'
 import { AssistantActionBar, UserActionBar } from '@shared/assistant/components/action-bar'
 import { FollowupSuggestions } from '@shared/assistant/components/FollowupSuggestions'
 import { useChatComposerControls } from '@shared/assistant/components/composerControlsContext'
+import { useOfferBranchUndo } from '@shared/assistant/components/branchUndo'
 
 // SystemMessage reuses the shared renderer; EditComposer is demo-fidelity in-place (defined below).
 export { SystemMessage } from '@shared/assistant/components/message'
@@ -126,11 +127,14 @@ export function AgentAssistantMessage(): React.JSX.Element {
 export function EditComposer(): React.JSX.Element {
   const { t } = useTranslation()
   const sendDisabled = useChatComposerControls()?.sendDisabled === true
+  const offerEditUndo = useOfferBranchUndo('edit')
   return (
     <MessagePrimitive.Root className="mx-auto flex w-full max-w-[var(--thread-max-width)] flex-col px-2">
       <ComposerPrimitive.Root
+        // 回车走表单提交，点「更新」走按钮：两条都要给撤销。
         onSubmit={(e) => {
           if (sendDisabled) e.preventDefault()
+          else offerEditUndo()
         }}
         className="ml-auto flex w-full max-w-[85%] flex-col rounded-2xl border border-[var(--hairline)] bg-ink-2 shadow-[0_4px_16px_-8px_rgba(0,0,0,0.18),0_1px_2px_rgba(0,0,0,0.06)]"
       >
@@ -145,6 +149,7 @@ export function EditComposer(): React.JSX.Element {
           </ComposerPrimitive.Cancel>
           <ComposerPrimitive.Send
             disabled={sendDisabled}
+            onClick={offerEditUndo}
             className="h-8 rounded-full bg-[rgb(var(--c-accent))] px-3.5 text-meta font-medium text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
           >
             {t('chat.message.update', { defaultValue: 'Update' })}

@@ -349,13 +349,21 @@ export function ContactProfileCard({
   const [adoptingAll, setAdoptingAll] = useState(false)
 
   const refresh = useRefreshContactProfile(contactId)
-  const adopt = useAdoptProfileSuggestion(contactId)
-  const ignore = useIgnoreProfileSuggestion(contactId)
+  const adopt = useAdoptProfileSuggestion(contactId, t('contacts.toast.saveFailed'))
+  const ignore = useIgnoreProfileSuggestion(contactId, {
+    errorTitle: t('contacts.toast.saveFailed'),
+    ignoredTitle: (field) => t('contacts.toast.ignored', { field: t(SUGGESTION_LABEL_KEY[field]) })
+  })
 
   const document = profile.document
   // busy = 后端已在跑 OR 本地请求在途（202 返回到下一次轮询之间的空窗也要显示生成中）。
   const generating = profile.status === 'running' || refresh.isPending
   const suggestBusy = adopt.isPending || ignore.isPending || adoptingAll
+  // 采纳、忽略都是乐观的（这一行先消失，失败才回来），在途时只锁正在处理的那一行。
+  const rowBusy = (field: ContactProfileSuggestionField): boolean =>
+    adoptingAll ||
+    (adopt.isPending && adopt.variables?.field === field) ||
+    (ignore.isPending && ignore.variables === field)
 
   const runRefresh = (): void => {
     if (generating) return
@@ -378,10 +386,6 @@ export function ContactProfileCard({
     void navigate({ to: '/' })
   }
 
-  const saveFailed = (error: unknown): void => {
-    toastFailure({ title: t('contacts.toast.saveFailed'), error, t })
-  }
-
   // 🔴 剥在写路径的入口，不是在调用点：老数据的建议值带 `[id: 54216]` 尾巴，写进身份字段
   // 就把脏标记落库了（后端同批也在修采纳侧，两边幂等不冲突）。toast 同样报剥后值，
   // 免得界面显示干净、回执却是脏的。
@@ -393,23 +397,17 @@ export function ContactProfileCard({
         onSuccess: () =>
           toastSuccess(
             t('contacts.toast.adopted', { field: t(SUGGESTION_LABEL_KEY[field]), value })
-          ),
-        onError: saveFailed
+          )
       }
     )
   }
 
-  const ignoreOne = (field: ContactProfileSuggestionField): void => {
-    ignore.mutate(field, {
-      onSuccess: () =>
-        toastSuccess(t('contacts.toast.ignored', { field: t(SUGGESTION_LABEL_KEY[field]) })),
-      onError: saveFailed
-    })
-  }
+  // 成功后的「已忽略 · 撤销」提示和失败提示都在 useIgnoreProfileSuggestion 里。
+  const ignoreOne = (field: ContactProfileSuggestionField): void => ignore.mutate(field)
 
   // 「全部采纳」：后端没有批量端点 → 串行 for-await。串行（而非 Promise.all）是必需的：
   // 每条 adopt 都读改写同一行的 `identity_locks_json`，并发会互相覆盖掉锁。
-  // 任一失败即停并报错，已成功的那几条保留（🔒 §4.2「失败不乐观出队」）。
+  // 任一失败即停并报错（失败的那一条回到卡上），已成功的那几条保留。
   const adoptAll = async (): Promise<void> => {
     if (suggestBusy) return
     const pending = profile.suggestions
@@ -422,8 +420,8 @@ export function ContactProfileCard({
         done += 1
       }
       toastSuccess(t('contacts.toast.adoptedAll', { n: done }))
-    } catch (error) {
-      saveFailed(error)
+    } catch {
+      // 失败提示由 useAdoptProfileSuggestion 统一弹，这里只停下。
     } finally {
       setAdoptingAll(false)
     }
@@ -629,7 +627,7 @@ export function ContactProfileCard({
                   value={stripEvidenceRefs(item.value)}
                   adoptLabel={t('contacts.profile.adopt')}
                   ignoreLabel={t('contacts.profile.ignore')}
-                  busy={suggestBusy}
+                  busy={rowBusy(item.field)}
                   onAdopt={() => adoptOne(item.field, item.value)}
                   onIgnore={() => ignoreOne(item.field)}
                 />

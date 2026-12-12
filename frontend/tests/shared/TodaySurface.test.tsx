@@ -35,6 +35,7 @@ import { useTodaySection } from '../../src/shared/state/today-section'
 import { useTabWorkspace } from '../../src/shared/state/tab-workspace'
 import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-workspace-bridge'
 import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
+import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { clearMatterEditDraft } from '../../src/shared/components/matters/detail/matterEditDrafts'
 import type {
   AgendaEntry,
@@ -49,8 +50,8 @@ import type {
   MatterPendingUpdatesEntry
 } from '../../src/shared/api/types/matter'
 
-const { state, attentionMutate, dispatchMutate, refetchSignals, refetchAgenda } = vi.hoisted(
-  () => ({
+const { state, attentionMutate, dispatchMutate, cancelDispatch, refetchSignals, refetchAgenda } =
+  vi.hoisted(() => ({
     state: {
       runs: [] as AgentRunHistoryItem[],
       proposals: [] as MatterPendingUpdatesEntry[],
@@ -73,9 +74,9 @@ const { state, attentionMutate, dispatchMutate, refetchSignals, refetchAgenda } 
     refetchAgenda: vi.fn(),
     // 单独 hoist：`useAttentionAction` 的 mock 每次都要返回**同一个**间谍，测试才断言得到调用。
     attentionMutate: vi.fn(),
-    dispatchMutate: vi.fn(async (..._args: unknown[]) => undefined)
-  })
-)
+    dispatchMutate: vi.fn(async (..._args: unknown[]) => undefined),
+    cancelDispatch: vi.fn(async (..._args: unknown[]) => ({}))
+  }))
 
 vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({
@@ -128,6 +129,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
     refetch: refetchSignals
   }),
   useAttentionAction: () => ({ mutate: attentionMutate }),
+  useMattersApi: () => ({ cancelItemDispatch: cancelDispatch }),
   // L4 批次3 第四源。
   useLiveItemDispatches: () => ({
     data: { items: state.dispatches },
@@ -273,6 +275,9 @@ beforeEach(async () => {
   attentionMutate.mockClear()
   dispatchMutate.mockReset()
   dispatchMutate.mockResolvedValue(undefined)
+  cancelDispatch.mockReset()
+  cancelDispatch.mockResolvedValue({})
+  __resetDeferredCommits()
   useToastStore.getState().clear()
   __resetShortcutBus()
   useTodaySection.setState({ section: 'decide', nonce: 0 })
@@ -620,35 +625,51 @@ describe('行动项派发（例外面第四源）', () => {
     )
   })
 
-  test('取消派发失败 → 弹提示', async () => {
+  test('取消派发失败（窗口结束后）→ 弹提示，这一行恢复', async () => {
     state.dispatches = [dispatch()]
-    dispatchMutate.mockRejectedValueOnce(new Error('409'))
+    cancelDispatch.mockRejectedValueOnce(new Error('409'))
     await renderSurface()
     await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
     await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
     fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
+    const undoToast = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
+    act(() => useToastStore.getState().dismiss(undoToast!.id))
     await waitFor(() =>
       expect(
         useToastStore
           .getState()
-          .items.some((x) => x.title === i18n.t('today.dispatch.cancelFailed'))
+          .items.some((x) => x.title === i18n.t('matters.dispatch.cancelFailed'))
       ).toBe(true)
     )
+    expect(main().queryByText(i18n.t('matters.dispatch.canceling'))).toBeNull()
   })
 
-  test('取消派发：awaiting_input 有菜单入口，failed（终态）没有', async () => {
+  test('取消派发：8 秒内显示「正在取消」并可撤销；failed（终态）没有入口', async () => {
     state.dispatches = [dispatch()]
     await renderSurface()
     await waitFor(() => expect(main().getByText('把报价单发给财务')).toBeTruthy())
     fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
     await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
     fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
-    expect(dispatchMutate).toHaveBeenCalledWith({
-      matterId: 'm-abc',
-      dispatchId: 31,
-      action: 'cancel'
-    })
+    expect(cancelDispatch).not.toHaveBeenCalled()
+    expect(main().getByText(i18n.t('matters.dispatch.canceling'))).toBeTruthy()
+    // 正在取消时不再给回答入口和菜单。
+    expect(screen.queryByLabelText(i18n.t('today.menu.trigger'))).toBeNull()
+    const undoToast = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
+    expect(undoToast?.title).toBe(
+      i18n.t('matters.dispatch.canceled', { title: '把报价单发给财务' })
+    )
+    act(() => undoToast!.action!.onClick())
+    expect(cancelDispatch).not.toHaveBeenCalled()
+    expect(main().queryByText(i18n.t('matters.dispatch.canceling'))).toBeNull()
+
+    fireEvent.click(screen.getByLabelText(i18n.t('today.menu.trigger')))
+    await waitFor(() => expect(screen.getByText(i18n.t('today.dispatch.cancel'))).toBeTruthy())
+    fireEvent.click(screen.getByText(i18n.t('today.dispatch.cancel')))
+    const second = useToastStore.getState().items.find((x) => x.action?.kind === 'undo')
+    await act(async () => useToastStore.getState().dismiss(second!.id))
+    expect(cancelDispatch).toHaveBeenCalledWith('m-abc', 31)
 
     cleanup()
     state.dispatches = [

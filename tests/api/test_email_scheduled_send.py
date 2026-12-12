@@ -374,3 +374,88 @@ def test_unfinished_list_covers_waiting_and_sending_only(client, ctx, store):
     store.mark_sent(sending["schedule_id"], {}, now=_due(sending))
     _run_worker(ctx, at=_due(waiting))
     assert unfinished() == []
+
+
+# ---------------------------------------------------------------------------
+# AI 代发 (send-approved) 的 delaySeconds: 校验与立即发送相同, 通过后进同一个队列
+# ---------------------------------------------------------------------------
+
+_SECRET = "local-api-token-for-tests"
+
+
+def _approved_body(idem: str = "idem-1", **overrides) -> dict:
+    from src.services import send_guard
+
+    to, cc, bcc, subject, body = ["bob@example.com"], [], [], "周报", "本周进展如下"
+    expires_at = int(time.time() * 1000) + 60_000
+    content_hash = send_guard.hash_outbound(to, cc, bcc, subject, body)
+    token = send_guard.sign_send_approval_token(_SECRET, content_hash, idem, expires_at)
+    payload = {
+        "to": to,
+        "cc": cc,
+        "bcc": bcc,
+        "subject": subject,
+        "bodyText": body,
+        "internalId": -1,
+        "contentHash": content_hash,
+        "idempotencyKey": idem,
+        "approvalToken": token,
+        "expiresAt": expires_at,
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.fixture()
+def approval_secret(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("MAILAGENT_LOCAL_API_TOKEN", _SECRET)
+
+
+def test_send_approved_with_delay_queues_and_sends_once_at_due(
+    client, ctx, store, approval_secret
+):
+    r = client.post("/api/email/send-approved", json=_approved_body(delaySeconds=10))
+    assert r.status_code == 200, r.text
+    data = r.json()["data"]
+    assert data["sent"] is False
+    assert data["scheduled"] is True
+    assert data["status"] == "pending"
+    assert ctx.backend.sent == []
+    queued = store.get(data["schedule_id"])
+    assert queued.status == "pending"
+    assert queued.request().mode == "new"
+    assert queued.request().to == "bob@example.com"
+
+    assert _run_worker(ctx, at=_due(data)) == 1
+    assert len(ctx.backend.sent) == 1
+    assert store.get(data["schedule_id"]).status == "sent"
+
+
+def test_send_approved_with_delay_can_be_cancelled_and_never_replays(
+    client, ctx, approval_secret
+):
+    data = client.post(
+        "/api/email/send-approved", json=_approved_body(delaySeconds=10)
+    ).json()["data"]
+    cancel = client.post(f"/api/email/send/{data['schedule_id']}/cancel")
+    assert cancel.status_code == 200, cancel.text
+    assert _run_worker(ctx, at=_due(data) + 60) == 0
+    assert ctx.backend.sent == []
+    # 同一次批准不能再用来发：撤回之后要改了再发，得重新批准或走撰写窗口。
+    replay = client.post("/api/email/send-approved", json=_approved_body(delaySeconds=10))
+    assert replay.status_code >= 400
+    assert replay.json()["error"]["code"] == "E_SEND_ALREADY_SENT"
+    assert _row_count(ctx) == 1
+
+
+@pytest.mark.parametrize("delay", [-1, 31, "10", True])
+def test_send_approved_invalid_delay_is_rejected_before_anything(
+    client, ctx, approval_secret, delay
+):
+    r = client.post("/api/email/send-approved", json=_approved_body(delaySeconds=delay))
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "E_INVALID_ARG"
+    assert _row_count(ctx) == 0
+    # 没有占用这次批准：改对参数后还能用同一张令牌。
+    ok = client.post("/api/email/send-approved", json=_approved_body(delaySeconds=10))
+    assert ok.status_code == 200, ok.text

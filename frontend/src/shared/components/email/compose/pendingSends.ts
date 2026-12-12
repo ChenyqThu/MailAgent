@@ -328,6 +328,8 @@ async function pollResult(send: PendingSend, left: number): Promise<void> {
 }
 
 export function trackScheduledSend(scheduled: ScheduledSend, sent: SentCompose): void {
+  // AI 代发的卡片重新挂载时会再报一次同一封。
+  if (pendingSends.has(scheduled.schedule_id) || settledIds.has(scheduled.schedule_id)) return
   const windowMs = SEND_UNDO_SECONDS * 1000
   const send: PendingSend = {
     ...sent,
@@ -345,6 +347,17 @@ export function trackScheduledSend(scheduled: ScheduledSend, sent: SentCompose):
     send.timer = setTimeout(() => void pollResult(send, MAX_POLLS), POLL_MS)
   }, windowMs)
   offerSendUndo(send)
+}
+
+/** 撤回一封还在撤销窗口里的信，和点提示里的「撤销」相同。窗口已过、或不是本窗口排的，返回 false。 */
+export function undoScheduledSend(scheduleId: string): boolean {
+  const send = pendingSends.get(scheduleId)
+  if (send === undefined || send.dueAt <= Date.now()) return false
+  // 提示可能已经被手动关掉了。
+  const { items, runAction } = useToastStore.getState()
+  if (send.toastId === null || !items.some((item) => item.id === send.toastId)) offerSendUndo(send)
+  if (send.toastId !== null) runAction(send.toastId)
+  return true
 }
 
 // ── 主窗口接手别处排的信 ─────────────────────────────────────────────────

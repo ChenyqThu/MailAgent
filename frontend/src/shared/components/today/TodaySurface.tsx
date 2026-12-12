@@ -26,6 +26,7 @@ import {
   readComposeTabDraft
 } from '@shared/components/email/compose/composeTabDraft'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
+import { useCancelDispatch } from '@shared/components/matters/useCancelDispatch'
 import { navEntry, navigateToNavEntry, navigateToReport } from '@shared/navigation/registry'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -35,8 +36,6 @@ import { getObjectTab } from '@shared/state/tab-workspace-bridge'
 import { useTodaySection, type TodaySectionId } from '@shared/state/today-section'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { describeError } from '@shared/lib/describeError'
-import { toastError } from '@shared/state/toast'
 
 import { TodayItemRow, type TodayRowHandlers } from './TodayItemRow'
 import { TodayNextHardPoint } from './TodayNextHardPoint'
@@ -87,6 +86,7 @@ export function TodaySurface(): React.ReactElement {
   const setActiveEmail = useActiveEmail((s) => s.setActive)
   const attentionAction = useAttentionAction()
   const dispatchAction = useItemDispatchAction()
+  const cancelDispatch = useCancelDispatch()
 
   const handlers: TodayRowHandlers = {
     onOpenMatter: (publicId) => {
@@ -104,17 +104,12 @@ export function TodaySurface(): React.ReactElement {
       handOffRowFocus(rootRef.current, `signal:${signalId}`)
       attentionAction.mutate({ matterId, signalId, action, reason })
     },
-    // 派发的回答 / 取消走事项域的共享写口（它自己带 refreshMatter，跨事项聚合也一起刷）。
+    // 派发的回答走事项域的共享写口（它自己带 refreshMatter，跨事项聚合也一起刷）。
     // 回答要等到服务端确认才收起表单，所以返回 promise 交给表单自己处理失败。
     onDispatchAnswer: (matterId, dispatchId, text) =>
       dispatchAction.mutateAsync({ matterId, dispatchId, action: 'answer', text }),
-    onDispatchCancel: (matterId, dispatchId) => {
-      dispatchAction
-        .mutateAsync({ matterId, dispatchId, action: 'cancel' })
-        .catch((err: unknown) =>
-          toastError(t('today.dispatch.cancelFailed'), describeError(err, t).message)
-        )
-    },
+    // 取消和事项详情共用一份：8 秒内可撤销，到期才让 Agent 停下。
+    onDispatchCancel: cancelDispatch,
     onToggleExpand: setExpandedId,
     onCollapse: (itemId) => setExpandedId((current) => (current === itemId ? null : current)),
     onDecided: refreshRuns

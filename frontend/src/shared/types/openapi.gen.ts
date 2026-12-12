@@ -148,6 +148,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_ContactSuggestionBulkResponse_: SuccessEnvelopeContactSuggestionBulkResponse
   SuccessEnvelope_ContactSuggestionIgnoreResponse_: SuccessEnvelopeContactSuggestionIgnoreResponse
   SuccessEnvelope_ContactSuggestionListResponse_: SuccessEnvelopeContactSuggestionListResponse
+  SuccessEnvelope_ContactSuggestionReopenResponse_: SuccessEnvelopeContactSuggestionReopenResponse
   SuccessEnvelope_DavMailHealthData_: SuccessEnvelopeDavMailHealthData
   SuccessEnvelope_DavMailReauthCompleteData_: SuccessEnvelopeDavMailReauthCompleteData
   SuccessEnvelope_DavMailReauthStartData_: SuccessEnvelopeDavMailReauthStartData
@@ -3274,6 +3275,21 @@ export interface ContactGovernanceSuggestionDto {
 export interface ContactSuggestionEvidenceDto {
   message_id: string
   quote: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeContactSuggestionReopenResponse {
+  status?: 'success'
+  schema_version?: number
+  data: ContactSuggestionReopenResponse
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ContactSuggestionReopenResponse {
+  id: number
+  status?: 'pending'
   [k: string]: unknown
 }
 export interface SuccessEnvelopeDavMailHealthData {

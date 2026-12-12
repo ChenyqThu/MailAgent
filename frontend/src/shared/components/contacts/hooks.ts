@@ -31,7 +31,13 @@ import type {
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { useAppConfig } from '@shared/hooks/useAppConfig'
 import type { AppConfigFlags } from '@shared/hooks/useAppConfig'
-import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
+import {
+  patchCache,
+  useOptimisticMutation,
+  type CachePatch,
+  type OptimisticContext
+} from '@shared/hooks/useOptimisticMutation'
+import { offerUndo } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
 
 export function useContactsApi(): ContactsApi {
@@ -202,36 +208,61 @@ export function useRefreshContactProfile(
   })
 }
 
-/** 采纳建议值（写身份字段 + 落锁）。🔒 §4.2：**零乐观更新** —— 写入失败时建议项必须
- *  留在原位，所以只在成功后 invalidate，不预先把行摘掉。 */
+/** 画像卡上去掉一条建议值（采纳、忽略共用的乐观改写）。 */
+function withoutProfileSuggestion(
+  contactId: number,
+  field: ContactProfileSuggestionField
+): CachePatch {
+  return patchCache<ContactDetailDto>(
+    qk.contacts.detail(contactId),
+    (detail) => ({
+      ...detail,
+      profile: {
+        ...detail.profile,
+        suggestions: detail.profile.suggestions.filter((item) => item.field !== field)
+      }
+    }),
+    { exact: true }
+  )
+}
+
+/** 采纳建议值（写身份字段 + 落锁）。这一行先从卡上消失，失败回滚并提示。 */
 export function useAdoptProfileSuggestion(
-  contactId: number
+  contactId: number,
+  errorTitle: string
 ): UseMutationResult<
   ContactDetailDto,
   Error,
-  { field: ContactProfileSuggestionField; value: string }
+  { field: ContactProfileSuggestionField; value: string },
+  OptimisticContext
 > {
   const api = useContactsApi()
   const invalidate = useInvalidateContact()
-  return useMutation({
-    mutationFn: (input) => api.adoptProfileSuggestion(contactId, input.field, input.value),
-    onSuccess: async () => {
-      await invalidate(contactId)
-    }
+  return useOptimisticMutation({
+    mutationFn: (input: { field: ContactProfileSuggestionField; value: string }) =>
+      api.adoptProfileSuggestion(contactId, input.field, input.value),
+    optimistic: (input) => [withoutProfileSuggestion(contactId, input.field)],
+    errorTitle,
+    onSuccess: () => void invalidate(contactId)
   })
 }
 
-/** 忽略建议值（只本轮消失）。同样零乐观更新。 */
+/** 忽略建议值（只本轮消失）。这一行先消失，成功后给 8 秒「撤销」，撤销 = 放回画像卡。 */
 export function useIgnoreProfileSuggestion(
-  contactId: number
-): UseMutationResult<ContactDetailDto, Error, ContactProfileSuggestionField> {
+  contactId: number,
+  text: { errorTitle: string; ignoredTitle(field: ContactProfileSuggestionField): string }
+): UseMutationResult<ContactDetailDto, Error, ContactProfileSuggestionField, OptimisticContext> {
   const api = useContactsApi()
-  const invalidate = useInvalidateContact()
-  return useMutation({
-    mutationFn: (field) => api.ignoreProfileSuggestion(contactId, field),
-    onSuccess: async () => {
-      await invalidate(contactId)
-    }
+  return useOptimisticMutation({
+    mutationFn: (field: ContactProfileSuggestionField) =>
+      api.ignoreProfileSuggestion(contactId, field),
+    optimistic: (field) => [withoutProfileSuggestion(contactId, field)],
+    errorTitle: text.errorTitle,
+    onSuccess: (_detail, field, { undo }) =>
+      offerUndo({
+        title: text.ignoredTitle(field),
+        undo: () => undo(() => api.reopenProfileSuggestion(contactId, field))
+      })
   })
 }
 

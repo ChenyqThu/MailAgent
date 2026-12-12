@@ -237,3 +237,103 @@ def test_agent_history_contract_order_limit_and_suggestion_count(api):
     assert items[1]["started_at"] == 11_000
     assert items[0]["trigger_kind"] is None
     assert client.get("/api/contacts/agent/history", params={"limit": 51}).status_code == 422
+
+
+def _seed_second_contact(path):
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO contact (id, display_name, kind, created_at, updated_at) "
+            "VALUES (2,'Alice Z','person',1,1)"
+        )
+        conn.execute(
+            "INSERT INTO contact_email (contact_id, email_normalized, is_primary, created_at) "
+            "VALUES (2,'alice.z@example.com',1,1)"
+        )
+        conn.commit()
+
+
+def _merge_proposal():
+    return {
+        "type": "merge",
+        "contact_ids": [1, 2],
+        "payload": {"winner_contact_id": 1, "loser_contact_id": 2},
+        "evidence": [{"message_id": "m-1", "quote": "ACME"}],
+        "confidence": 0.8,
+    }
+
+
+def _pending_ids(client):
+    listed = client.get("/api/contacts/suggestions")
+    assert listed.status_code == 200, listed.text
+    return [item["id"] for item in listed.json()["data"]["items"]]
+
+
+def test_reopen_ignored_suggestion_puts_it_back_in_pending(api):
+    client, _, path = api
+    suggestion_id = client.post(
+        "/api/contacts/agent/proposals", json=_proposal_payload()
+    ).json()["data"]["id"]
+    assert client.post(f"/api/contacts/suggestions/{suggestion_id}/ignore").status_code == 200
+    assert suggestion_id not in _pending_ids(client)
+
+    reopened = client.post(f"/api/contacts/suggestions/{suggestion_id}/reopen")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["data"] == {"id": suggestion_id, "status": "pending"}
+    assert suggestion_id in _pending_ids(client)
+    with sqlite3.connect(path) as conn:
+        row = conn.execute(
+            "SELECT decided_at, block_reason FROM contact_suggestion WHERE id=?",
+            (suggestion_id,),
+        ).fetchone()
+    assert row == (None, None)
+
+    # 已经是 pending：照常 200，不改任何东西。
+    again = client.post(f"/api/contacts/suggestions/{suggestion_id}/reopen")
+    assert again.status_code == 200
+    assert again.json()["data"]["status"] == "pending"
+
+
+def test_reopen_adopted_merge_suggestion(api):
+    client, _, path = api
+    _seed_second_contact(path)
+    suggestion_id = client.post(
+        "/api/contacts/agent/proposals", json=_merge_proposal()
+    ).json()["data"]["id"]
+    adopted = client.post(f"/api/contacts/suggestions/{suggestion_id}/adopt")
+    assert adopted.status_code == 200, adopted.text
+    assert suggestion_id not in _pending_ids(client)
+
+    reopened = client.post(f"/api/contacts/suggestions/{suggestion_id}/reopen")
+    assert reopened.status_code == 200, reopened.text
+    assert suggestion_id in _pending_ids(client)
+
+
+def test_reopen_refuses_adopted_non_merge_and_unknown(api):
+    client, _, _ = api
+    suggestion_id = client.post(
+        "/api/contacts/agent/proposals", json=_proposal_payload()
+    ).json()["data"]["id"]
+    assert client.post(f"/api/contacts/suggestions/{suggestion_id}/adopt").status_code == 200
+    # 采纳已经写进了联系人字段，放回队列只会让队列和数据对不上。
+    refused = client.post(f"/api/contacts/suggestions/{suggestion_id}/reopen")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "E_INVALID_STATE"
+
+    missing = client.post("/api/contacts/suggestions/9999/reopen")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "E_NOT_FOUND"
+
+
+def test_reopen_refuses_when_same_suggestion_is_already_pending(api):
+    client, _, path = api
+    _seed_second_contact(path)
+    first = client.post("/api/contacts/agent/proposals", json=_merge_proposal()).json()["data"]
+    assert client.post(f"/api/contacts/suggestions/{first['id']}/adopt").status_code == 200
+    # 采纳之后 Agent 又提了一条一模一样的。
+    second = client.post("/api/contacts/agent/proposals", json=_merge_proposal()).json()["data"]
+    assert second["id"] != first["id"]
+
+    refused = client.post(f"/api/contacts/suggestions/{first['id']}/reopen")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "E_CONFLICT"
+    assert _pending_ids(client) == [second["id"]]

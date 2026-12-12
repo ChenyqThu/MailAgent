@@ -5,13 +5,25 @@
 // personal recipients, sensitive terms) and an approval-expiry countdown. "允许发送" sends as
 // shown; editing any field then "允许发送" = "修改后继续" (the edit rides the 04a resolve
 // side-channel so the gateway re-computes the content hash over the edited payload while the
-// ai@6 history input — hence the signed approval — stays valid). "取消" rejects. Once sent it
-// shows the message id. Renders from the SHARED a2ui mapper so card + audit can't diverge.
+// ai@6 history input — hence the signed approval — stays valid). "取消" rejects. An approved
+// send waits in the same 10 s queue as the composer: the card counts down with 撤销, and undo puts
+// the content into a new-mail composer, or Drafts in a window without one (the approval is spent,
+// so the human send path takes over).
+// Renders from the SHARED a2ui mapper so card + audit can't diverge.
 
 import { useEffect, useMemo, useState } from 'react'
 import { Send, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
+
+import { plaintextToHtml } from '@shared/lib/plaintext_html'
+import { toastInfo } from '@shared/state/toast'
+import {
+  trackScheduledSend,
+  undoScheduledSend
+} from '@shared/components/email/compose/pendingSends'
+import { useComposeContext } from '@shared/components/email/compose/useComposeContext'
 
 import { buildToolA2UIPayload, type SendApprovalCardProps } from '../a2ui'
 import { detectExternalRecipients, detectSensitiveTerms } from '../security/hashOutboundPayload'
@@ -181,6 +193,8 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
             rejectReason
           />
         </div>
+      ) : phase === 'done' && data.scheduleId ? (
+        <QueuedSendStatus data={data} scheduleId={data.scheduleId} />
       ) : phase === 'done' ? (
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-aux text-ink-fg">
@@ -210,6 +224,138 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
         </>
       )}
     </CardFrame>
+  )
+}
+
+/** 已排队的结果不再变化后就不用再查了；后台一直没处理（例如没在运行）时也只查一阵。 */
+const QUEUE_POLL_MS = 2_000
+const QUEUE_POLL_GRACE_MS = 2 * 60 * 1000
+
+function QueuedSendStatus({
+  data,
+  scheduleId
+}: {
+  data: SendApprovalCardProps
+  scheduleId: string
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const ctx = useComposeContext()
+  const dueAt = data.sendAt ? Date.parse(data.sendAt) : Number.NaN
+  const [now, setNow] = useState(Date.now)
+  // 撤回已经发出、结果要等下一次查询才知道：这期间不再给「撤销」，免得第二下说「来不及」。
+  const [undoRequested, setUndoRequested] = useState(false)
+
+  // 只在撤销窗口里接手：历史对话重新打开时，这封早就有结果了。
+  useEffect(() => {
+    if (!(dueAt > Date.now())) return
+    const { to, cc, bcc } = data
+    trackScheduledSend(
+      {
+        schedule_id: scheduleId,
+        internal_id: -1,
+        status: 'pending',
+        send_at: data.sendAt ?? '',
+        error_code: null,
+        error_message: null
+      },
+      {
+        place: { mode: 'new', internalId: -1 },
+        snapshot: {
+          kind: 'compose',
+          mode: 'new',
+          to,
+          cc,
+          bcc,
+          subject: data.subject,
+          importance: 'normal',
+          ccVisible: cc.length > 0,
+          bccVisible: bcc.length > 0,
+          bodyHtml: plaintextToHtml(data.bodyMarkdown),
+          lineHeightChoice: '',
+          attachments: [],
+          fwdHydrated: true,
+          dirty: true
+        },
+        payload: {
+          internalId: -1,
+          mode: 'new',
+          to: [...to],
+          cc: [...cc],
+          bcc: [...bcc],
+          subject: data.subject,
+          bodyText: data.bodyMarkdown
+        },
+        draftRowId: null,
+        ctx
+      }
+    )
+    // 同一封只接手一次，内容以排队那一刻为准。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleId])
+
+  const counting = dueAt > now
+  useEffect(() => {
+    if (!counting) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [counting])
+
+  const { data: row, isError } = useQuery({
+    queryKey: ['email', 'scheduled-send', scheduleId],
+    queryFn: () => ctx.api.email.getScheduledSend(scheduleId),
+    retry: false,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      if (
+        query.state.error ||
+        (status !== undefined && status !== 'pending' && status !== 'sending')
+      ) {
+        return false
+      }
+      return Date.now() < dueAt + QUEUE_POLL_GRACE_MS ? QUEUE_POLL_MS : false
+    }
+  })
+
+  const status = row?.status
+  const to = t('chat.sendApprovalCard.sentTo', { to: data.to.join('，') || '—' })
+  let line: string
+  if (status === 'sent') line = t('chat.sendApprovalCard.sent')
+  else if (status === 'cancelled') line = t('chat.sendApprovalCard.undone')
+  else if (status === 'failed') {
+    line =
+      row?.error_code === 'E_SEND_RESULT_UNKNOWN'
+        ? t('chat.sendApprovalCard.resultUnknown')
+        : t('chat.sendApprovalCard.notSent')
+  } else if (counting && status !== 'sending') {
+    line = t('chat.sendApprovalCard.queued', { n: Math.ceil((dueAt - now) / 1000) })
+  } else if (isError) line = t('chat.sendApprovalCard.submitted')
+  else line = t('chat.sendApprovalCard.sending')
+  const undoable = !undoRequested && counting && (status === undefined || status === 'pending')
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5 text-aux text-ink-fg">
+        <Send
+          size={13}
+          strokeWidth={2}
+          className={status === 'failed' ? 'shrink-0 text-fail' : 'shrink-0 text-ok'}
+        />
+        <span aria-live={counting ? 'off' : 'polite'}>{line}</span>
+        {undoable && (
+          <button
+            type="button"
+            onClick={() => {
+              if (undoScheduledSend(scheduleId)) setUndoRequested(true)
+              else toastInfo(t('chat.sendApprovalCard.undoGone'))
+            }}
+            className="ml-auto rounded-md px-1.5 py-0.5 text-aux font-medium text-coral hover:bg-coral/10"
+          >
+            {t('common.undo')}
+          </button>
+        )}
+      </div>
+      <div className="text-meta text-ink-fg-2">{to}</div>
+    </div>
   )
 }
 

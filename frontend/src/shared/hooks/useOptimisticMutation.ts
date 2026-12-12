@@ -167,8 +167,9 @@ export interface OptimisticMutationOptions<TData, TVariables> {
   /** 失败提示的标题，写清哪个动作没成功。原因和下一步由 describeError 补在第二行。一个
    *  mutation 管好几种动作时传函数。 */
   errorTitle: string | ((variables: TVariables) => string)
-  /** 本领域特有的失败原因；返回 undefined 就用 describeError 的通用说法。 */
-  errorDetail?: (error: Error) => string | undefined
+  /** 本领域特有的失败原因；返回 undefined 就用 describeError 的通用说法，返回 null 表示
+   *  标题已经说清，不要第二行。 */
+  errorDetail?: (error: Error) => string | null | undefined
   /** 失败提示上带「重试」，点了用同样的参数再试一次。「复制详情」一直都有。 */
   retryable?: boolean
   onSuccess?: (data: TData, variables: TVariables, context: OptimisticContext) => void

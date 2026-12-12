@@ -7,11 +7,22 @@
 // the edited send fields, THEN respondToApproval), reject, and the sent (done) state.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
+
+const api = vi.hoisted(() => ({
+  email: { cancelScheduledSend: vi.fn(), getScheduledSend: vi.fn(), draft: vi.fn() }
+}))
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
 
 import i18n from '@shared/i18n'
 import { SendApprovalCard } from '@shared/assistant/tools/mail/SendApprovalCard'
+import { __resetPendingSends } from '@shared/components/email/compose/pendingSends'
+import { peekComposeHandoff } from '@shared/state/compose-recovery'
+import { useComposeNewStore } from '@shared/state/compose-new'
+import { usePopoutMode } from '@shared/state/popout-mode'
+import { useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -180,5 +191,122 @@ describe('SendApprovalCard — done (output-available)', () => {
     )
     expect(screen.getByText(/邮件已发送/)).toBeTruthy()
     expect(screen.getByText(/sent-1@corp.test/)).toBeTruthy()
+  })
+})
+
+describe('SendApprovalCard — approved send waits 10 s and can be undone', () => {
+  const queuedResult = (sendAt: string): Record<string, unknown> => ({
+    internal_id: 51240,
+    sent: false,
+    scheduled: true,
+    schedule_id: 'sch-1',
+    send_at: sendAt,
+    to: ['colleague@example-corp.test'],
+    cc: [],
+    bcc: ['boss@example-corp.test'],
+    subject: '报价确认结论',
+    body_markdown: '改过的正文'
+  })
+  const renderQueued = (sendAt: string): void => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <SendApprovalCard
+          {...mockProps({
+            status: { type: 'complete' },
+            approval: { id: 'apr-1', approved: true },
+            result: queuedResult(sendAt)
+          })}
+        />
+      </QueryClientProvider>
+    )
+  }
+
+  beforeEach(() => {
+    __resetPendingSends()
+    api.email.cancelScheduledSend.mockClear()
+    useToastStore.getState().clear()
+    useComposeNewStore.setState({ open: false })
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'pending' })
+    api.email.cancelScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'cancelled' })
+  })
+
+  test('shows the countdown and 撤销; undo cancels the queued send and puts the content into a new mail', async () => {
+    renderQueued(new Date(Date.now() + 10_000).toISOString())
+    expect(screen.getByText(/10 秒后发出/)).toBeTruthy()
+    // the same undo toast as the composer's send
+    expect(useToastStore.getState().items.some((x) => x.action?.kind === 'undo')).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(api.email.cancelScheduledSend).toHaveBeenCalledWith('sch-1'))
+    await waitFor(() => expect(useComposeNewStore.getState().open).toBe(true))
+    const handoff = peekComposeHandoff({ mode: 'new', internalId: -1 })
+    expect(handoff?.draft).toMatchObject({
+      to: ['colleague@example-corp.test'],
+      bcc: ['boss@example-corp.test'],
+      subject: '报价确认结论'
+    })
+    expect(handoff?.draft.bodyHtml).toContain('改过的正文')
+  })
+
+  test('after undo the card stops offering 撤销, so a second click cannot claim it is too late', async () => {
+    renderQueued(new Date(Date.now() + 10_000).toISOString())
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    await waitFor(() => expect(api.email.cancelScheduledSend).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(useComposeNewStore.getState().open).toBe(true))
+    expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
+    expect(useToastStore.getState().items.some((x) => x.title === '来不及撤销了')).toBe(false)
+  })
+
+  test('in the chat pop-out window (no new-mail composer) undo keeps the content as a draft', async () => {
+    usePopoutMode.setState({ isPopout: true })
+    api.email.draft.mockResolvedValue({ mirror_internal_id: 900 })
+    try {
+      renderQueued(new Date(Date.now() + 10_000).toISOString())
+      fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+      await waitFor(() =>
+        expect(api.email.draft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            mode: 'new',
+            to: ['colleague@example-corp.test'],
+            bcc: ['boss@example-corp.test'],
+            bodyText: '改过的正文'
+          })
+        )
+      )
+      expect(useComposeNewStore.getState().open).toBe(false)
+    } finally {
+      usePopoutMode.setState({ isPopout: false })
+    }
+  })
+
+  test('a reopened conversation shows the final result and offers no undo', async () => {
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'sent' })
+    renderQueued(new Date(Date.now() - 60_000).toISOString())
+    await waitFor(() => expect(screen.getByText(/邮件已发送/)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: '撤销' })).toBeNull()
+    expect(useToastStore.getState().items).toHaveLength(0)
+  })
+
+  test('undone elsewhere → the card says it was not sent', async () => {
+    api.email.getScheduledSend.mockResolvedValue({ schedule_id: 'sch-1', status: 'cancelled' })
+    renderQueued(new Date(Date.now() - 60_000).toISOString())
+    await waitFor(() => expect(screen.getByText('已撤销，邮件没有发出。')).toBeTruthy())
+  })
+
+  test('undo after the window has passed does nothing but say so', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderQueued(new Date(Date.now() + 10_000).toISOString())
+      const undo = screen.getByRole('button', { name: '撤销' })
+      act(() => {
+        vi.setSystemTime(Date.now() + 10_500)
+      })
+      fireEvent.click(undo)
+      expect(api.email.cancelScheduledSend).not.toHaveBeenCalled()
+      expect(useToastStore.getState().items.some((x) => x.title === '来不及撤销了')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

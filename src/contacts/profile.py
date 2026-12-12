@@ -1058,3 +1058,20 @@ def ignore_profile_suggestion(
         "UPDATE contact SET profile_json=?, updated_at=? WHERE id=?",
         (json.dumps(document, ensure_ascii=False), now_ms, contact_id),
     )
+
+
+def reopen_profile_suggestion(
+    conn: sqlite3.Connection, contact_id: int, *, field: str, now_ms: int
+) -> None:
+    """撤销「忽略」：这个字段的建议重新出现。没被忽略过时什么都不改。"""
+    row = contact_service._require_live_contact(conn, contact_id)
+    document = _json_dict(row["profile_json"])
+    ignored = document.get("ignored_suggestions")
+    values = [str(item) for item in ignored] if isinstance(ignored, list) else []
+    if field not in values:
+        return
+    document["ignored_suggestions"] = [item for item in values if item != field]
+    conn.execute(
+        "UPDATE contact SET profile_json=?, updated_at=? WHERE id=?",
+        (json.dumps(document, ensure_ascii=False), now_ms, contact_id),
+    )

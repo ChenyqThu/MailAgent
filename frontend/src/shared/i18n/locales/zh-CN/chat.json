@@ -65,6 +65,11 @@
       "saveToKosOk": "已保存到 KOS",
       "saveToKosFail": "保存失败"
     },
+    "branchUndo": {
+      "regenerated": "正在重新生成，原来的回复可以找回",
+      "edited": "已按修改重新询问，原来的回复可以找回",
+      "restored": "已恢复原来的回复"
+    },
     "toolCalls": {
       "summary": "{count, plural, =1 {使用了 1 个工具} other {使用了 # 个工具}}",
       "input": "输入",
@@ -418,7 +423,14 @@
       "externalWarn": "收件人里有外部或个人邮箱：{recipients}。请核对。",
       "sensitiveWarn": "正文含敏感词：{terms} —— 发送前请再核对。",
       "expired": "批准已过期，邮件没有发出。需要的话让 AI 重新发起。",
-      "countdown": "{time} 后过期"
+      "countdown": "{time} 后过期",
+      "queued": "{n} 秒后发出",
+      "sending": "正在发出…",
+      "undone": "已撤销，邮件没有发出。",
+      "notSent": "邮件没有发出。",
+      "resultUnknown": "不确定邮件有没有发出，请先到「已发送」确认，再决定是否重发。",
+      "submitted": "已提交发送，结果请到「已发送」查看。",
+      "undoGone": "来不及撤销了"
     },
     "computerUseCard": {
       "title": "操作桌面与浏览器",
@@ -763,7 +775,7 @@
       "remove": "移除引用"
     },
     "message": {
-      "edit": "编辑 · 改后重新询问",
+      "edit": "编辑并重新询问（会替换之后的回复）",
       "editing": "编辑消息",
       "editBlocked": "AI 正在回复 · 等回复完再编辑",
       "save": "保存并重发",

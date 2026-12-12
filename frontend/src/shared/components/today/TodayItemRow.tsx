@@ -32,11 +32,13 @@ import {
 } from '@shared/components/matters/detail/matterEditDrafts'
 import { ATTENTION_ACTION_LABEL_KEY } from '@shared/components/matters/attentionMeta'
 import { MatterDispatchStateBadge } from '@shared/components/matters/MatterDispatchStateBadge'
+import { DISPATCH_CANCEL_SCOPE } from '@shared/components/matters/useCancelDispatch'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
+import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastError } from '@shared/state/toast'
@@ -68,8 +70,8 @@ export interface TodayRowHandlers {
   onDecided(): void
   /** 回答 agent 的反问（派发 `awaiting_input`）—— 回答后服务端开新一轮 run。 */
   onDispatchAnswer(matterPublicId: string, dispatchId: number, text: string): Promise<unknown>
-  /** 取消一次派发（只在还能取消的态上给入口）。 */
-  onDispatchCancel(matterPublicId: string, dispatchId: number): void
+  /** 取消一次派发（只在还能取消的态上给入口）。8 秒内可撤销，期间这一行显示「正在取消」。 */
+  onDispatchCancel(matterPublicId: string, dispatchId: number, title: string): void
 }
 
 export function TodayItemRow({
@@ -137,7 +139,11 @@ export function TodayItemRow({
 
   // 派发：`awaiting_input` 的主动作是行内展开回答框（这一行的整个存在意义就是「回答我」）；
   // 其余（进面的只剩 `failed`）跳去事项详情看这一轮为什么挂了。
-  const isAwaitingAnswer = item.source === 'dispatch' && item.state === 'awaiting_input'
+  const cancelingIds = useDeferredHidden(DISPATCH_CANCEL_SCOPE)
+  const canceling = item.source === 'dispatch' && cancelingIds.has(String(item.link.dispatchId))
+  // 正在取消的派发不再给回答入口：撤销窗口里交出的回答会开新一轮，到期的取消又把它停掉。
+  const isAwaitingAnswer =
+    item.source === 'dispatch' && item.state === 'awaiting_input' && !canceling
 
   // 行主动作。等审批探测未落地时**不给入口** —— 否则那一瞬的点击会按「跳记录页」处理，
   // 用户以为点的是「去批准」。
@@ -166,7 +172,7 @@ export function TodayItemRow({
             label: t('today.dispatch.cancel'),
             onSelect: () => {
               onMenuOpenChange(null)
-              handlers.onDispatchCancel(item.link.matterPublicId, item.link.dispatchId)
+              handlers.onDispatchCancel(item.link.matterPublicId, item.link.dispatchId, item.title)
             }
           }
         ]
@@ -232,6 +238,7 @@ export function TodayItemRow({
       <RowBody
         item={item}
         time={time}
+        canceling={canceling}
         preview={canApprove ? (pending?.inputPreview ?? null) : null}
       />
     </>
@@ -567,13 +574,17 @@ function RowFace({ icon, iconClass }: { icon: LucideIcon; iconClass: string }): 
 function RowBody({
   item,
   time,
+  canceling,
   preview
 }: {
   item: TodayItem
   time: string
+  /** 这次派发正在撤销窗口里等待取消。 */
+  canceling: boolean
   /** 服务端审批 preview（`/approval/pending` 的 `inputPreview`）—— **不是**模型自述。 */
   preview: string | null
 }): React.ReactElement {
+  const { t } = useTranslation()
   return (
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="flex items-baseline justify-between gap-2">
@@ -584,7 +595,12 @@ function RowBody({
           {item.source === 'run' && <RunStateBadge state={item.state} />}
           {/* 派发的执行态同理原样透传（`matterDispatchVocab` 的穷举表）——「等你回答」与
               「失败」在这里就必须一眼分得开（warn 琥珀 vs critical 红）。 */}
-          {item.source === 'dispatch' && <MatterDispatchStateBadge state={item.state} />}
+          {item.source === 'dispatch' &&
+            (canceling ? (
+              <span className="text-aux text-ink-fg-3">{t('matters.dispatch.canceling')}</span>
+            ) : (
+              <MatterDispatchStateBadge state={item.state} />
+            ))}
           {time.length > 0 && <span className="font-mono text-micro text-ink-fg-3">{time}</span>}
         </span>
       </span>

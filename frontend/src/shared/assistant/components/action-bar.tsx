@@ -17,6 +17,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastError, toastSuccess } from '@shared/state/toast'
+import { useOfferBranchUndo } from './branchUndo'
 import { useCompletionReveal } from './completionReveal'
 import { useChatComposerControls } from './composerControlsContext'
 
@@ -76,6 +77,7 @@ export function AssistantActionBar({
   const isLast = useAuiState((s) => s.message.isLast)
   const revealed = useCompletionReveal()
   const sendDisabled = useChatComposerControls()?.sendDisabled === true
+  const offerRegenerateUndo = useOfferBranchUndo('regenerate')
   // W5 —— 两条路径共用这一段：完成前不可见且 pointer-events-none，完成后一次 380ms 淡入；
   // 之后 hover 行为各自维持现状（agent 面非最新仍是 duration-fast 的 hover-reveal）。
   const revealClass = cn(
@@ -100,6 +102,7 @@ export function AssistantActionBar({
       <HoverTip text={t('chat.messageActions.regenerate')} side="bottom">
         <ActionBarPrimitive.Reload
           disabled={sendDisabled}
+          onClick={offerRegenerateUndo}
           className={ACTION_BTN}
           aria-label={t('chat.messageActions.regenerate')}
         >
@@ -190,13 +193,15 @@ export function UserActionBar(): React.JSX.Element {
       autohide="not-last"
       className="mt-1 flex items-center justify-end"
     >
-      <ActionBarPrimitive.Edit
-        disabled={sendDisabled}
-        className={ACTION_BTN}
-        aria-label={t('chat.message.edit', { defaultValue: 'Edit' })}
-      >
-        <Pencil size={13} strokeWidth={2} />
-      </ActionBarPrimitive.Edit>
+      <HoverTip text={t('chat.message.edit')} side="bottom">
+        <ActionBarPrimitive.Edit
+          disabled={sendDisabled}
+          className={ACTION_BTN}
+          aria-label={t('chat.message.edit', { defaultValue: 'Edit' })}
+        >
+          <Pencil size={13} strokeWidth={2} />
+        </ActionBarPrimitive.Edit>
+      </HoverTip>
     </ActionBarPrimitive.Root>
   )
 }

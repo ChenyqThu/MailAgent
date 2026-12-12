@@ -35,6 +35,7 @@ import type {
   ContactSuggestionBulkAction,
   ContactSuggestionBulkResult,
   ContactSuggestionIgnoreResult,
+  ContactSuggestionReopenResult,
   ContactSuggestionListResponse,
   ContactSuggestionStatus,
   ContactView
@@ -117,6 +118,11 @@ export interface ContactsApi {
     contactId: number,
     field: ContactProfileSuggestionField
   ): Promise<ContactDetailDto>
+  /** 撤销「忽略」：这个字段的建议回到画像卡上。 */
+  reopenProfileSuggestion(
+    contactId: number,
+    field: ContactProfileSuggestionField
+  ): Promise<ContactDetailDto>
   backfillProgress(): Promise<ContactBackfillProgress>
   /** WP7 治理队列。默认 `pending` 倒序 keyset；`blocked` 要单独取一次（服务端只收
    *  单个 status，pending 与 blocked 拿不到一起）。 */
@@ -130,6 +136,9 @@ export interface ContactsApi {
    *  调用方 catch 后失效队列，那条会从 `blocked` 列表里读回来。 */
   adoptSuggestion(suggestionId: number): Promise<ContactSuggestionAdoptResult>
   ignoreSuggestion(suggestionId: number): Promise<ContactSuggestionIgnoreResult>
+  /** 「忽略」和撤销合并的反向操作：建议回到待审队列。只收已忽略的建议和已采纳的合并建议；
+   *  同一条建议已经又在队列里时 409 E_CONFLICT。 */
+  reopenSuggestion(suggestionId: number): Promise<ContactSuggestionReopenResult>
   /** WP7 整批处置。🔴 **不传 id** —— 范围是服务端全量 pending（队列是分页的，按已加载页
    *  做只会清一半积压）。HTTP 恒 200：merge 类进 `skipped`、被守卫拦下的进 `blocked`，
    *  没做完的条数看 `remaining`。 */
@@ -246,6 +255,14 @@ export function createContactsApi(baseUrl: string): ContactsApi {
         }
       )
     },
+    reopenProfileSuggestion(contactId, field) {
+      return request(
+        baseUrl,
+        'POST',
+        `/contacts/${segment(contactId)}/profile/suggestions/reopen`,
+        { body: { field } }
+      )
+    },
     backfillProgress() {
       return request(baseUrl, 'GET', '/contacts/backfill/progress')
     },
@@ -259,6 +276,9 @@ export function createContactsApi(baseUrl: string): ContactsApi {
     },
     ignoreSuggestion(suggestionId) {
       return request(baseUrl, 'POST', `/contacts/suggestions/${segment(suggestionId)}/ignore`)
+    },
+    reopenSuggestion(suggestionId) {
+      return request(baseUrl, 'POST', `/contacts/suggestions/${segment(suggestionId)}/reopen`)
     },
     bulkResolveSuggestions(action) {
       return request(baseUrl, 'POST', '/contacts/suggestions/bulk', { body: { action } })

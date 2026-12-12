@@ -114,10 +114,12 @@ export function ContactsWorkspace(): React.ReactElement | null {
   const [selectedId, setSelectedId] = useState<number | null>(
     () => useContactNavigation.getState().targetContactId ?? readLastContactVisit()?.id ?? null
   )
-  /** WP3 合并入口状态：详情页「更多操作 → 合并」发起（sourceId），或 WP7 治理台采纳
-   *  merge 建议（服务端只交回 id 对，合并仍走这条唯一人工路径）。 */
+  /** WP3 合并入口状态：详情页「更多操作 → 合并」发起（sourceId），或 WP7 治理台打开
+   *  merge 建议（带建议 id，合并完成后才标为已采纳；合并仍走这条唯一人工路径）。 */
   const [mergeState, setMergeState] = useState<
-    { sourceId: number; pair: null } | { sourceId: null; pair: [number, number] } | null
+    | { sourceId: number; pair: null; suggestionId: null }
+    | { sourceId: null; pair: [number, number]; suggestionId: number }
+    | null
   >(null)
   const [agentOpen, setAgentOpen] = useState(false)
 
@@ -356,7 +358,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
   }, [])
   const backToList = useCallback((): void => selectContact(null), [selectContact])
   const requestMerge = useCallback((): void => {
-    if (selectedId !== null) setMergeState({ sourceId: selectedId, pair: null })
+    if (selectedId !== null) setMergeState({ sourceId: selectedId, pair: null, suggestionId: null })
   }, [selectedId])
 
   return (
@@ -446,6 +448,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
         }}
         sourceId={mergeState?.sourceId ?? null}
         pairIds={mergeState?.pair ?? null}
+        suggestionId={mergeState?.suggestionId ?? null}
         onMerged={(winnerId) => {
           // 成功：列表/详情切到保留方（失效在 dialog 内做完）。
           setMergeState(null)
@@ -457,7 +460,7 @@ export function ContactsWorkspace(): React.ReactElement | null {
         open={agentOpen}
         onOpenChange={setAgentOpen}
         onOpenPerson={selectContact}
-        onMergePair={(pair) => setMergeState({ sourceId: null, pair })}
+        onMergePair={(pair, suggestionId) => setMergeState({ sourceId: null, pair, suggestionId })}
       />
     </div>
   )

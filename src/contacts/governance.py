@@ -389,6 +389,48 @@ def ignore_suggestion(conn: sqlite3.Connection, suggestion_id: int, *, now_ms: i
     return {"id": suggestion_id, "status": "ignored", "decided_at": now_ms}
 
 
+def reopen_suggestion(conn: sqlite3.Connection, suggestion_id: int) -> dict[str, Any]:
+    """把一条已忽略的建议、或已采纳的合并建议放回待审队列（「忽略」和撤销合并的反向操作）。
+
+    其他已采纳的建议不收：采纳已经写进联系人字段，放回队列会让队列与数据对不上。
+    已经是 pending 时原样返回。
+    """
+    row = conn.execute("SELECT * FROM contact_suggestion WHERE id=?", (suggestion_id,)).fetchone()
+    if row is None:
+        raise ContactError("E_NOT_FOUND", "contact suggestion not found")
+    status = row["status"]
+    if status == "pending":
+        return {"id": suggestion_id, "status": "pending"}
+    if not (status == "ignored" or (status == "adopted" and row["type"] == "merge")):
+        raise ContactError(
+            "E_INVALID_STATE", "only ignored suggestions or adopted merges can be reopened"
+        )
+    # 采纳后 Agent 可能又提了同一条（去重集合不含 adopted），再放回一条就重复了。
+    duplicate_sql = (
+        "SELECT id FROM contact_suggestion WHERE id<>? AND type=? AND contact_ids_json=? "
+        "AND evidence_fingerprint=? AND status IN ('pending','blocked') "
+    )
+    duplicate_params: tuple[Any, ...] = (
+        suggestion_id, row["type"], row["contact_ids_json"], row["evidence_fingerprint"],
+    )
+    if row["type"] == "identity":
+        duplicate_sql += "AND json_extract(payload_json, '$.field')=json_extract(?, '$.field') "
+        duplicate_params += (row["payload_json"],)
+    duplicate = conn.execute(duplicate_sql + "LIMIT 1", duplicate_params).fetchone()
+    if duplicate is not None:
+        raise ContactError(
+            "E_CONFLICT",
+            "the same suggestion is already in the queue",
+            data={"suggestion_id": int(duplicate["id"])},
+        )
+    conn.execute(
+        "UPDATE contact_suggestion SET status='pending', block_reason=NULL, decided_at=NULL "
+        "WHERE id=?",
+        (suggestion_id,),
+    )
+    return {"id": suggestion_id, "status": "pending"}
+
+
 def _apply_adoption(
     conn: sqlite3.Connection, suggestion: ContactGovernanceSuggestion, *, now_ms: int
 ) -> None:

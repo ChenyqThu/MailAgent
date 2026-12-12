@@ -65,6 +65,11 @@
       "saveToKosOk": "Saved to KOS",
       "saveToKosFail": "Save failed"
     },
+    "branchUndo": {
+      "regenerated": "Regenerating. You can still get the previous reply back",
+      "edited": "Asked again with your edit. You can still get the previous reply back",
+      "restored": "Previous reply restored"
+    },
     "toolCalls": {
       "summary": "{count, plural, =1 {Used 1 tool} other {Used # tools}}",
       "input": "Input",
@@ -418,7 +423,14 @@
       "externalWarn": "Some recipients are external or personal addresses: {recipients}. Please check.",
       "sensitiveWarn": "Body contains sensitive terms: {terms} — double-check before sending.",
       "expired": "The approval expired and the email was not sent. Ask the AI to start over if you still need it.",
-      "countdown": "Expires in {time}"
+      "countdown": "Expires in {time}",
+      "queued": "Sending in {n}s",
+      "sending": "Sending…",
+      "undone": "Undone. The email was not sent.",
+      "notSent": "The email was not sent.",
+      "resultUnknown": "Not sure whether the email went out. Check Sent before sending again.",
+      "submitted": "Submitted for sending. Check Sent for the result.",
+      "undoGone": "Too late to undo this one"
     },
     "computerUseCard": {
       "title": "Operate desktop & browser",
@@ -763,7 +775,7 @@
       "remove": "Remove mention"
     },
     "message": {
-      "edit": "Edit · resend",
+      "edit": "Edit and ask again (replaces the replies after it)",
       "editing": "Editing message",
       "editBlocked": "Wait for the reply to finish before editing",
       "save": "Save & resend",
