@@ -13,7 +13,7 @@ import type { InfiniteData } from '@tanstack/react-query'
 import type { LibraryFile, LibraryFolderPage } from '@shared/api/types/library'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
-import { deferCommit, offerUndo, runUndoable } from '@shared/lib/deferredCommit'
+import { deferCommit, isFlushingAll, offerUndo, runUndoable } from '@shared/lib/deferredCommit'
 import { caps } from '@shared/lib/caps'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { TRASH_SLUG } from '@shared/libraryConstants'
@@ -47,6 +47,34 @@ import {
   trashLibraryTarget
 } from './libraryIpc'
 import { RenameFileDialog } from './RenameFileDialog'
+
+/** 一批几百个文件时不同时打出几百个请求，挤占同一后端上的其他读写。 */
+const BATCH_CONCURRENCY = 6
+
+/** 同 Promise.allSettled，结果顺序与输入一致；同一时刻最多 BATCH_CONCURRENCY 个在跑，
+ *  关窗冲刷时不限（见 isFlushingAll）。 */
+async function settleInBatches<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length)
+  const limit = isFlushingAll() ? items.length : BATCH_CONCURRENCY
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const i = next++
+      try {
+        results[i] = { status: 'fulfilled', value: await run(items[i]) }
+      } catch (reason) {
+        results[i] = { status: 'rejected', reason }
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, () => worker())
+  )
+  return results
+}
 
 export interface LibraryFileActions {
   open(file: LibraryFile): void
@@ -243,12 +271,10 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
         }),
         hide: { scope: LIBRARY_MOVE_HIDE_SCOPE, ids: moving.map((file) => file.id as number) },
         commit: async () => {
-          const results = await Promise.allSettled(
-            moving.map(async (file) => {
-              await settlePendingTrash(targetPath, file.filename)
-              return api.moveFile(file.id as number, targetPath)
-            })
-          )
+          const results = await settleInBatches(moving, async (file) => {
+            await settlePendingTrash(targetPath, file.filename)
+            return api.moveFile(file.id as number, targetPath)
+          })
           await invalidate.changed({ folders: [fromPath, targetPath] })
           reportBatchFailures(results, moving, 'library.selection.moveFailed')
         }
@@ -269,8 +295,8 @@ export function useLibraryFileActions(handlers: LibraryFileActionHandlers = {}):
           ids: trashing.flatMap((file) => [file.id as number, trashPathKey(file.path)])
         },
         commit: async () => {
-          const results = await Promise.allSettled(
-            trashing.map((file) => api.trashFile(file.id as number))
+          const results = await settleInBatches(trashing, (file) =>
+            api.trashFile(file.id as number)
           )
           await invalidate.changed({
             folders: [...new Set(trashing.map((file) => file.parent_path)), TRASH_SLUG]

@@ -593,6 +593,8 @@
       "listSep": ", ",
       "itemFallbackKind": "item",
       "resourceFallbackKind": "resource",
+      "unknownEvent": "Other change",
+      "unknownField": "Other field",
       "itemStatus": {
         "open": "Open",
         "in_progress": "In progress",

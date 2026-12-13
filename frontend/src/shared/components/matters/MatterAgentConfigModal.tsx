@@ -25,13 +25,13 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { UNDO_WINDOW_MS } from '@shared/lib/deferredCommit'
 import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { toastSuccess, useToastStore } from '@shared/state/toast'
 
-import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './detail/matterEditDrafts'
 import { isDialogEscape, isSubmitKey } from './matterKeys'
 import { MatterGlobalAgentModal } from './MatterGlobalAgentModal'
 import { MatterModelFields } from './MatterModelFields'
@@ -145,7 +145,8 @@ export function MatterAgentConfigModal({
    */
   const draftKey = `${matter.public_id}:agentConfig`
   const [baseline, setBaseline] = useState(() => agentConfigFieldsOf(matter))
-  const [kept] = useState(() => readMatterEditDraft<AgentConfigDraft>(draftKey))
+  const { draft: stored, save: saveDraft, clear: dropDraft } = useDraft<AgentConfigDraft>(draftKey)
+  const [kept] = useState(() => stored)
   const [restored, setRestored] = useState(kept !== undefined)
   const initial = kept ?? baseline
   const [baseVersion, setBaseVersion] = useState(kept?.baseVersion ?? matter.version)
@@ -168,9 +169,9 @@ export function MatterAgentConfigModal({
   )
   const dirty = JSON.stringify(fields) !== JSON.stringify(baseline)
   useEffect(() => {
-    if (dirty) writeMatterEditDraft(draftKey, { baseVersion, ...fields })
-    else clearMatterEditDraft(draftKey)
-  }, [draftKey, dirty, baseVersion, fields])
+    if (dirty) saveDraft({ baseVersion, ...fields })
+    else dropDraft()
+  }, [saveDraft, dropDraft, dirty, baseVersion, fields])
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [contractOpen, setContractOpen] = useState(false)
   const [globalAgentOpen, setGlobalAgentOpen] = useState(false)
@@ -313,7 +314,7 @@ export function MatterAgentConfigModal({
       baseVersion
     ).then(
       () => {
-        clearMatterEditDraft(draftKey)
+        dropDraft()
         setSaving(false)
         // G-33 —— 设计 §2.23「跟进规则已保存 · {label}」：把生效的排程一起说出来，模态关掉之后
         // 用户还能确认自己刚设的是什么。不带撤销（patch 的 undo descriptor 会把四个字段整体

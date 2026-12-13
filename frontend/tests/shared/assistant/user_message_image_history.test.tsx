@@ -130,9 +130,10 @@ describe('用户气泡 — 重载出来的图片消息', () => {
     const img = imgs[0]!
     // 🔴 核心：src 就是那张图的 data URL —— 历史里真的能看见它
     expect(img.getAttribute('src')).toBe(PNG_DATA_URL)
-    // 文件名进 alt/title（不再占一行可见文本，鼠标悬停/图挂了仍可辨认）
+    // 文件名进 alt 和悬停提示（不再占一行可见文本，鼠标悬停/图挂了仍可辨认）
     expect(img.getAttribute('alt')).toBe('screenshot.png')
-    expect(img.getAttribute('title')).toBe('screenshot.png')
+    fireEvent.mouseEnter(img)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('screenshot.png')
     // 尺寸上限在场：data URL 可能是 1568px 长边的大图，不设上限会把气泡撑爆
     expect(img.className).toMatch(/\bmax-h-/)
     expect(img.className).toMatch(/\bmax-w-\[/)

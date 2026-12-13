@@ -71,6 +71,16 @@ const toast = (title: string | RegExp): Toast | undefined =>
 const undo = (title: string | RegExp): Promise<void> =>
   act(async () => useToastStore.getState().runAction(toast(title)!.id))
 
+/** 收件人芯片：完整地址在悬停提示里，按芯片上显示的文字找。 */
+function chipOf(text: string): HTMLElement {
+  const el = screen
+    .getAllByText(text)
+    .map((node) => node.closest<HTMLElement>('[data-recipient-chip]'))
+    .find((node) => node !== null)
+  if (!el) throw new Error(`no recipient chip shows ${text}`)
+  return el
+}
+
 function addTo(field: HTMLElement, addr: string): void {
   fireEvent.change(field, { target: { value: addr } })
   fireEvent.keyDown(field, { key: 'Enter' })
@@ -353,7 +363,7 @@ describe('不能发送时说明原因 (compose-12)', () => {
 
   test('chip 改成不完整的地址后按 ⌘↩：拦下，不按原来的地址发出去 (compose-n05)', async () => {
     await openReply()
-    fireEvent.click(screen.getByTitle(A))
+    fireEvent.click(chipOf(A))
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
     const edit = (await screen.findByLabelText(`编辑 ${A}`)) as HTMLInputElement
     fireEvent.change(edit, { target: { value: 'alice@' } })

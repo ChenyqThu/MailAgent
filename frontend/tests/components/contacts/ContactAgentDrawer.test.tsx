@@ -601,7 +601,7 @@ describe('ContactAgentDrawer · 运行 tab', () => {
   })
 
   // 错误码不再进正文，说明行就不能再让人「见上」去找它。
-  test('上一轮失败、码没收录 → 说「运行出错」，原始码留在悬停说明里；说明行不再提错误码', async () => {
+  test('上一轮失败、码没收录 → 说「运行出错」，原始码只进「复制详情」；说明行不再提错误码', async () => {
     agentStatus.mockResolvedValue({
       enabled: true,
       pending_count: 0,
@@ -614,7 +614,13 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     await openRunsTab()
 
     const reason = await waitFor(() => screen.getByText(i18n.t('runErrors.E_RUN_ERROR')))
-    expect(reason.getAttribute('title')).toBe('E_LLM_TIMEOUT')
+    expect(reason.getAttribute('title')).toBeNull()
+    expect(screen.queryByText('E_LLM_TIMEOUT')).toBeNull()
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    fireEvent.click(screen.getByRole('button', { name: '复制详情' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('E_LLM_TIMEOUT'))
+    vi.unstubAllGlobals()
     expect(screen.getByText(i18n.t('contacts.agent.runs.detailFailed')).textContent).not.toContain(
       '错误码'
     )
@@ -658,10 +664,10 @@ describe('ContactAgentDrawer · 运行 tab', () => {
     expect(screen.getByText('产出 3 条建议')).toBeTruthy()
     // trigger_kind：manual 标一枚、schedule 是常态不标 —— 恰好一枚。
     expect(screen.getAllByText('手动')).toHaveLength(1)
-    expect(screen.getByText(i18n.t('runErrors.E_RUN_ERROR')).getAttribute('title')).toBe(
-      'E_LLM_TIMEOUT'
-    )
+    // 原始码不挂 title、不进正文，只在这一行的「复制详情」里。
+    expect(screen.getByText(i18n.t('runErrors.E_RUN_ERROR')).getAttribute('title')).toBeNull()
     expect(screen.queryByText('E_LLM_TIMEOUT')).toBeNull()
+    expect(screen.getAllByRole('button', { name: '复制详情' })).toHaveLength(1)
     expect(screen.getByText(/^今天 /)).toBeTruthy()
     expect(screen.getByText(/^昨天 /)).toBeTruthy()
   })

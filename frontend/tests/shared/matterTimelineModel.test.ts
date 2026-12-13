@@ -484,6 +484,48 @@ describe('事件正文（narrative）', () => {
 })
 
 describe('后端契约的三条语义', () => {
+  it('认不出的系统词表值说通用说法，不把内部标识写进句子', () => {
+    const status = narrateEvent(
+      ev({
+        kind: 'matter_updated',
+        payload: {
+          fields: ['status'],
+          changes: [{ field: 'status', from: 'active', to: 'mystery_state' }]
+        }
+      }),
+      t
+    )
+    expect(status.text).toBe('状态 进行中 → 未识别的值')
+
+    const item = narrateEvent(
+      ev({ kind: 'item_created', payload: { kind: 'brand_new_kind', title: '对账' } }),
+      t
+    )
+    expect(item.text).toBe('新增条目「对账」')
+
+    const resource = narrateEvent(
+      ev({
+        kind: 'resource_linked',
+        payload: { link_id: 1, title: '报价单', resource_kind: 'brand_new_kind' }
+      }),
+      t
+    )
+    expect(resource.text).not.toContain('brand_new_kind')
+
+    const signal = narrateEvent(
+      ev({ kind: 'attention_opened', payload: { kind: 'brand_new_kind' } }),
+      t
+    )
+    expect(signal.text).toBe('出现了一个关注信号')
+
+    const future = narrateEvent(
+      ev({ kind: 'brand_new_event', payload: { fields: ['brand_new_field', 'status'] } }),
+      t
+    )
+    expect(future.text).toBe('其他变更')
+    expect(future.detail).toBe('改动：其他字段、状态')
+  })
+
   it('`changes` 键不在 = 老行 ⇒ 降级到字段名，不炸也不空', () => {
     const event = ev({ kind: 'matter_updated', payload: { fields: ['status', 'priority'] } })
     expect(readChanges(event)).toBeNull()

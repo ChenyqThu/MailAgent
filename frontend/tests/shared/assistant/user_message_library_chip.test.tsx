@@ -12,7 +12,7 @@
 // `UserMessageLibraryChips`，本文件钉通用面这条，另一处由同一份组件保证。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
@@ -120,10 +120,11 @@ describe('用户气泡的 data-library chip', () => {
 
     expect(screen.queryByText(i18n.t('library.chip.notArchived'))).toBeTruthy()
     expect(screen.queryByText(i18n.t('library.chip.archived'))).toBeNull()
-    const chip = screen.getByText('big.zip').closest('button')
-    expect((chip as HTMLButtonElement).disabled).toBe(true)
+    const chip = screen.getByText('big.zip').closest('button')!
+    expect(chip.getAttribute('aria-disabled')).toBe('true')
     // hover 提示说清楚了「这次只把抽取文本发给了模型」
-    expect((chip as HTMLButtonElement).getAttribute('title')).toBe(
+    fireEvent.mouseEnter(chip)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
       i18n.t('library.chip.notArchivedHint')
     )
   })

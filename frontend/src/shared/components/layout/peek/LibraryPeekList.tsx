@@ -16,6 +16,7 @@ import { Folder, FolderTree, Trash2 } from 'lucide-react'
 import { useLibraryTreeQuery } from '@shared/components/library/hooks'
 import { rootLabelKey } from '@shared/components/library/fileMeta'
 import { buildLibraryTree, flattenLibraryTree } from '@shared/components/library/tree'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useLibraryTree } from '@shared/state/library-tree'
@@ -95,12 +96,11 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
                 </div>
               )
             }
-            return (
+            const button = (
               <button
                 key={row.path}
                 type="button"
                 data-library-path={row.path}
-                title={row.unavailable ? t('library.tree.mountUnavailable') : undefined}
                 aria-description={row.unavailable ? t('library.tree.mountUnavailable') : undefined}
                 onClick={() => {
                   revealPath(row.path)
@@ -119,6 +119,13 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
               >
                 {body}
               </button>
+            )
+            return row.unavailable ? (
+              <HoverTip key={row.path} asChild text={t('library.tree.mountUnavailable')}>
+                {button}
+              </HoverTip>
+            ) : (
+              button
             )
           })
         )}

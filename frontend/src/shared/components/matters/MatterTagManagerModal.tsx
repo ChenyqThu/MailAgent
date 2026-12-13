@@ -317,14 +317,23 @@ export function MatterTagManagerModal({
     styleMutation.mutate({ name: tag.name, color, shape })
   }
 
+  const hasRenameEdits = tags.some((tag) => (renameDrafts[tag.name] ?? tag.name) !== tag.name)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        dismiss={{
+          dirty:
+            newName.trim() !== '' ||
+            hasRenameEdits ||
+            renaming.size > 0 ||
+            mergeConfirm !== null
+        }}
         className="max-h-[84vh] max-w-2xl grid-rows-[auto_1fr_auto]"
         // 正在改名时 Esc 先放弃改名，再按一次才关对话框。拼音输入中的 Esc 归输入法。
         onEscapeKeyDown={(event) => {
           if (event.isComposing) event.preventDefault()
-          else if (tags.some((tag) => (renameDrafts[tag.name] ?? tag.name) !== tag.name)) {
+          else if (hasRenameEdits) {
             event.preventDefault()
             setRenameDrafts({})
           }

@@ -22,6 +22,7 @@ import type {
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
@@ -332,15 +333,16 @@ export function BrowserCookieManagerPanel({
             </button>
           </div>
           {onClose && (
-            <button
-              type="button"
-              aria-label={t('browserPane.cookieManager.close')}
-              title={t('browserPane.cookieManager.close')}
-              onClick={onClose}
-              className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <X size={15} strokeWidth={2} />
-            </button>
+            <HoverTip asChild text={t('browserPane.cookieManager.close')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.cookieManager.close')}
+                onClick={onClose}
+                className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            </HoverTip>
           )}
         </div>
       </div>
@@ -359,16 +361,17 @@ export function BrowserCookieManagerPanel({
                 className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg outline-none placeholder:text-ink-fg-3"
               />
             </label>
-            <button
-              type="button"
-              aria-label={t('browserPane.cookieManager.refresh')}
-              title={t('browserPane.cookieManager.refresh')}
-              disabled={storedLoading}
-              onClick={() => void loadStoredDomains()}
-              className="grid size-8 shrink-0 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={cn(storedLoading && 'animate-spin')} />
-            </button>
+            <HoverTip asChild text={t('browserPane.cookieManager.refresh')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.cookieManager.refresh')}
+                disabled={storedLoading}
+                onClick={() => void loadStoredDomains()}
+                className="grid size-8 shrink-0 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={cn(storedLoading && 'animate-spin')} />
+              </button>
+            </HoverTip>
           </div>
 
           <div
@@ -422,16 +425,17 @@ export function BrowserCookieManagerPanel({
                       </div>
                     </div>
                     {typeof mailApi.connector.clearManagedCookies === 'function' && (
-                      <button
-                        type="button"
-                        aria-label={`${t('browserPane.cookieManager.clearDomain')} ${item.domain}`}
-                        title={t('browserPane.cookieManager.clearDomain')}
-                        disabled={clearing}
-                        onClick={() => askClear(item.domain)}
-                        className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-fail disabled:opacity-50"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      <HoverTip asChild text={t('browserPane.cookieManager.clearDomain')}>
+                        <button
+                          type="button"
+                          aria-label={`${t('browserPane.cookieManager.clearDomain')} ${item.domain}`}
+                          disabled={clearing}
+                          onClick={() => askClear(item.domain)}
+                          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-fail disabled:opacity-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </HoverTip>
                     )}
                   </div>
                 ))}
@@ -507,16 +511,17 @@ export function BrowserCookieManagerPanel({
               />
             </label>
 
-            <button
-              type="button"
-              aria-label={t('browserPane.cookieManager.refresh')}
-              title={t('browserPane.cookieManager.refresh')}
-              disabled={chromeLoading}
-              onClick={() => void loadChromeDomains(selectedProfileId)}
-              className="grid size-8 shrink-0 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={cn(chromeLoading && 'animate-spin')} />
-            </button>
+            <HoverTip asChild text={t('browserPane.cookieManager.refresh')}>
+              <button
+                type="button"
+                aria-label={t('browserPane.cookieManager.refresh')}
+                disabled={chromeLoading}
+                onClick={() => void loadChromeDomains(selectedProfileId)}
+                className="grid size-8 shrink-0 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={cn(chromeLoading && 'animate-spin')} />
+              </button>
+            </HoverTip>
           </div>
 
           {chromeDomains.length > 0 && (

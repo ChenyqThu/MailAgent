@@ -424,19 +424,23 @@ export function ModelPicker({
                       {groupLabel(group.providerId, group.providerLabel)}
                     </span>
                     {router && (
-                      <button
-                        type="button"
-                        aria-label={t('chat.composer.modelProviderSettings', {
+                      <HoverTip
+                        asChild
+                        text={t('chat.composer.modelProviderSettings', {
                           name: groupLabel(group.providerId, group.providerLabel)
                         })}
-                        title={t('chat.composer.modelProviderSettings', {
-                          name: groupLabel(group.providerId, group.providerLabel)
-                        })}
-                        onClick={() => openProviderSettings(group.providerId)}
-                        className="grid size-4 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
                       >
-                        <Settings2 size={11} strokeWidth={2} />
-                      </button>
+                        <button
+                          type="button"
+                          aria-label={t('chat.composer.modelProviderSettings', {
+                            name: groupLabel(group.providerId, group.providerLabel)
+                          })}
+                          onClick={() => openProviderSettings(group.providerId)}
+                          className="grid size-4 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                        >
+                          <Settings2 size={11} strokeWidth={2} />
+                        </button>
+                      </HoverTip>
                     )}
                   </div>
                 )}

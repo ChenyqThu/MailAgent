@@ -196,6 +196,11 @@
       "fileStatusPresent": "正常",
       "fileStatusMissing": "文件已不在磁盘上",
       "fileStatusMissingHint": "事项和对话里的链接都还在，把文件放回原处就会恢复。",
+      "blocked": {
+        "missing": "文件已不在磁盘上，放回原处后才能用",
+        "trashed": "文件在废纸篓里，先恢复再用",
+        "mountOffline": "所在文件夹现在读不到，外置磁盘可能已拔出"
+      },
       "conflictTitle": "文件已被改动",
       "conflictBody": "你打开之后，这个文件又被改过（可能是 AI，也可能是其他应用）。下面是当前版本；你的文本仍在编辑框里。",
       "conflictKeepMine": "用我的覆盖",

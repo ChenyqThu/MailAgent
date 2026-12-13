@@ -30,6 +30,7 @@ import type {
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
@@ -43,8 +44,7 @@ import { mcpActorName } from './matterTimelineModel'
 import {
   clearMatterEditDraft,
   progressDraftKey,
-  readMatterEditDraft,
-  writeMatterEditDraft
+  readMatterEditDraft
 } from './detail/matterEditDrafts'
 import { refreshMatter, useMatterMutation } from './matterMutation'
 import { MATTER_PROGRESS_KIND_ICONS, MATTER_PROGRESS_KIND_TONE_CLASS } from './matterProgressVocab'
@@ -475,7 +475,8 @@ function ProgressComposer({
 }): React.ReactElement {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
-  const [restored] = useState(() => readMatterEditDraft<ProgressDraft>(draftKey))
+  const { draft: kept, save: saveDraft, clear: dropDraft } = useDraft<ProgressDraft>(draftKey)
+  const [restored] = useState(() => kept)
   const [kind, setKind] = useState<MatterProgressKind>(restored?.kind ?? entry?.kind ?? 'progress')
   const [title, setTitle] = useState(restored?.title ?? entry?.title ?? '')
   const [body, setBody] = useState(restored?.body ?? entry?.body ?? '')
@@ -483,9 +484,9 @@ function ProgressComposer({
   const dirty = title !== (entry?.title ?? '') || body !== (entry?.body ?? '')
   const changed = dirty || kind !== (entry?.kind ?? 'progress')
   useEffect(() => {
-    if (changed) writeMatterEditDraft(draftKey, { kind, title, body } satisfies ProgressDraft)
-    else clearMatterEditDraft(draftKey)
-  }, [draftKey, changed, kind, title, body])
+    if (changed) saveDraft({ kind, title, body } satisfies ProgressDraft)
+    else dropDraft()
+  }, [saveDraft, dropDraft, changed, kind, title, body])
   useKeymapPresence(['mattersSubmit'])
 
   const submit = (): void => {

@@ -11,6 +11,7 @@ import type {
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { toastError, toastSuccess } from '@shared/state/toast'
 
 import { useContactDraft } from '../contactDrafts'
@@ -59,14 +60,15 @@ export function FieldRow({
           className="h-7 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-coral/50 bg-ink-1 px-2 text-body text-ink-fg outline-none"
         />
       ) : (
-        <button
-          type="button"
-          title={t('contacts.detail.editHint')}
-          onClick={() => edit(value ?? '')}
-          className="min-w-0 flex-1 truncate rounded-[var(--r-ctl)] px-1 py-0.5 text-left text-body text-ink-fg hover:bg-ink-3"
-        >
-          {value || <span className="text-ink-fg-3">—</span>}
-        </button>
+        <HoverTip asChild text={t('contacts.detail.editHint')}>
+          <button
+            type="button"
+            onClick={() => edit(value ?? '')}
+            className="min-w-0 flex-1 truncate rounded-[var(--r-ctl)] px-1 py-0.5 text-left text-body text-ink-fg hover:bg-ink-3"
+          >
+            {value || <span className="text-ink-fg-3">—</span>}
+          </button>
+        </HoverTip>
       )}
       {editing && draft.status === 'failed' ? <UnsavedMark onRetry={commit} /> : null}
       <LockPill locked={locked} onToggle={onToggleLock} />
@@ -275,15 +277,17 @@ export function EmailAnchorRow({
       <span className="shrink-0 text-aux tabular-nums text-ink-fg-3">
         {t('contacts.email.count', { n: email.mail_count })}
       </span>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={t('contacts.row.more')}
-        onClick={() => setMenuOpen((open) => !open)}
-        className="grid size-6 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
-      >
-        <MoreHorizontal size={13} />
-      </button>
+      <HoverTip asChild text={t('contacts.row.more')}>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={t('contacts.row.more')}
+          onClick={() => setMenuOpen((open) => !open)}
+          className="grid size-6 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
+        >
+          <MoreHorizontal size={13} />
+        </button>
+      </HoverTip>
       <Popmenu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}

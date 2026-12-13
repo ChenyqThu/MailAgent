@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import type { ContactSuggestion } from '@shared/api/types'
 import { ContactSuggestAddRow, ContactSuggestRow } from './ContactSuggestRow'
@@ -666,55 +667,59 @@ export function RecipientField({
             const chip = buildChip(addr)
             const selected = chipSel === i
             return (
-              <span
+              // 显示名字时提示里仍带完整地址 —— 名字是显示口径，地址才是真值。
+              <HoverTip
                 key={`${addr}-${i}`}
-                data-recipient-chip
-                data-selected={selected || undefined}
-                className={cn(
-                  'recipient-chip cursor-pointer select-none',
-                  justAdded === addr && highlighted !== addr && 'is-just-added'
-                )}
-                onAnimationEnd={() => setHighlighted(addr)}
-                style={{
-                  ...(chip.external
-                    ? {
-                        background: 'rgb(var(--c-warn) / 0.14)',
-                        borderColor: 'rgb(var(--c-warn) / 0.5)'
-                      }
-                    : null),
-                  ...(selected ? { boxShadow: '0 0 0 2px rgb(var(--c-accent) / 0.55)' } : null)
-                }}
-                // 显示名字时 title 仍带完整地址 —— 名字是显示口径，地址才是真值。
-                title={chip.name ? `${chip.name} <${chip.email}>` : chip.email}
-                onClick={() => openDetailAt(i)}
+                asChild
+                text={chip.name ? `${chip.name} <${chip.email}>` : chip.email}
               >
-                <RecipientAvatar name={chip.name} email={chip.email} size={18} />
-                <span className="max-w-[220px] truncate">{chip.name || chip.email}</span>
-                {chip.external && (
-                  <span
-                    title={t('compose.recipient.external')}
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: 3,
-                      flexShrink: 0,
-                      background: 'rgb(var(--c-warn))',
-                      boxShadow: '0 0 0 2px rgb(var(--c-warn) / 0.18)'
-                    }}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="rc-close"
-                  aria-label={t('compose.recipient.removeAria', { email: chip.email })}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    removeAt(i)
+                <span
+                  data-recipient-chip
+                  data-selected={selected || undefined}
+                  className={cn(
+                    'recipient-chip cursor-pointer select-none',
+                    justAdded === addr && highlighted !== addr && 'is-just-added'
+                  )}
+                  onAnimationEnd={() => setHighlighted(addr)}
+                  style={{
+                    ...(chip.external
+                      ? {
+                          background: 'rgb(var(--c-warn) / 0.14)',
+                          borderColor: 'rgb(var(--c-warn) / 0.5)'
+                        }
+                      : null),
+                    ...(selected ? { boxShadow: '0 0 0 2px rgb(var(--c-accent) / 0.55)' } : null)
                   }}
+                  onClick={() => openDetailAt(i)}
                 >
-                  <X size={11} strokeWidth={2.2} />
-                </button>
-              </span>
+                  <RecipientAvatar name={chip.name} email={chip.email} size={18} />
+                  <span className="max-w-[220px] truncate">{chip.name || chip.email}</span>
+                  {chip.external && (
+                    <span
+                      title={t('compose.recipient.external')}
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: 3,
+                        flexShrink: 0,
+                        background: 'rgb(var(--c-warn))',
+                        boxShadow: '0 0 0 2px rgb(var(--c-warn) / 0.18)'
+                      }}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="rc-close"
+                    aria-label={t('compose.recipient.removeAria', { email: chip.email })}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeAt(i)
+                    }}
+                  >
+                    <X size={11} strokeWidth={2.2} />
+                  </button>
+                </span>
+              </HoverTip>
             )
           })}
           <input

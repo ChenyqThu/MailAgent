@@ -60,7 +60,7 @@ import { CONTACT_SUGGESTION_BULK_SKIP_MERGE } from '@shared/api/types/contact'
 import { Drawer } from '@shared/components/ui/drawer'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
-import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
@@ -193,9 +193,7 @@ function LastScanRow({
         </span>
         <ScanStatusPip status={status} />
         {error !== null && error !== '' ? (
-          <span title={error} className="min-w-0 truncate text-micro text-fail">
-            {runErrorText(error, t)}
-          </span>
+          <span className="min-w-0 truncate text-micro text-fail">{runErrorText(error, t)}</span>
         ) : null}
         <span aria-hidden className="flex-1" />
         {at !== null ? (
@@ -203,6 +201,7 @@ function LastScanRow({
             {formatMatterAgo(at, now, i18n.language || 'zh-CN')}
           </span>
         ) : null}
+        {error !== null && error !== '' ? <CopyDetailsButton details={error} /> : null}
       </div>
       <p className="mt-1 text-micro leading-[1.6] text-ink-fg-2 [text-wrap:pretty]">{detail}</p>
     </div>
@@ -233,15 +232,16 @@ function ScanHistoryRow({
       ) : null}
       <span className="min-w-0 flex-1 truncate text-micro text-ink-fg-2">
         {run.last_error !== null && run.last_error !== '' ? (
-          <span title={run.last_error} className="text-micro text-fail">
-            {runErrorText(run.last_error, t)}
-          </span>
+          <span className="text-micro text-fail">{runErrorText(run.last_error, t)}</span>
         ) : run.status === 'succeeded' && run.suggestions_created !== null ? (
           t('contacts.agent.runs.produced', { count: run.suggestions_created })
         ) : (
           '—'
         )}
       </span>
+      {run.last_error !== null && run.last_error !== '' ? (
+        <CopyDetailsButton details={run.last_error} />
+      ) : null}
     </div>
   )
 }

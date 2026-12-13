@@ -64,6 +64,7 @@ import { useLibraryTree } from '@shared/state/library-tree'
 import {
   deleteActionLabelKey,
   desktopOnlyReason,
+  fileBlockedReason,
   displayName,
   displayPath,
   fileTimeLabel,
@@ -157,6 +158,8 @@ interface ActionSpec {
   icon: ReactNode
   onClick(): void
   disabled?: boolean
+  /** 置灰的原因：给了就改用 aria-disabled，按钮仍可聚焦，悬停看得到原因。 */
+  blockedReason?: string
   /** 开关型动作的当前状态。 */
   pressed?: boolean
   shortcutId?: ShortcutId
@@ -309,13 +312,18 @@ function FileHeader({
   const tone = libraryIconTone(file)
   const I = tone.Icon
   const path = displayPath(file.path, t)
+  const blocked = primary.blockedReason
   const primaryButton = (
     <Button
       size="sm"
-      disabled={primary.disabled}
+      disabled={blocked === undefined ? primary.disabled : undefined}
+      aria-disabled={blocked === undefined ? undefined : true}
       aria-pressed={primary.pressed}
       variant={primary.pressed ? 'secondary' : 'default'}
-      onClick={primary.onClick}
+      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      onClick={() => {
+        if (blocked === undefined) primary.onClick()
+      }}
     >
       {primary.icon}
       {primary.label}
@@ -358,7 +366,11 @@ function FileHeader({
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          {primary.shortcutId === undefined ? (
+          {blocked !== undefined ? (
+            <HoverTip asChild text={blocked}>
+              {primaryButton}
+            </HoverTip>
+          ) : primary.shortcutId === undefined ? (
             primaryButton
           ) : (
             <HoverTip asChild text={primary.label} shortcut={primary.shortcutId}>
@@ -446,6 +458,9 @@ export function FilePreview({
   const resourceKey = file === null ? null : matterResourceKeyOf(file)
   const [matterPickerOpen, setMatterPickerOpen] = useState(false)
   const canAddToMatter = mattersEnabled && resourceKey !== null && file?.status !== 'trashed'
+  // 打开、改名、用邮件发送这几个要读原件的动作，置灰时说的原因。
+  const blockedReason =
+    file === null ? undefined : (fileBlockedReason(file, mountUnavailable, t) ?? undefined)
   const canSendByEmail = resourceKey !== null && present && !mountUnavailable
   const sendByEmail = (target: LibraryFile): void => {
     openNewComposeWithAttachments([
@@ -699,6 +714,7 @@ export function FilePreview({
       <Download size={13} aria-hidden />
     ),
     disabled: !present || mountUnavailable,
+    blockedReason,
     onClick: () => actions.open(file)
   }
   const editLabel = t(editing ? 'library.preview.hideEditor' : 'library.actions.edit')
@@ -717,6 +733,7 @@ export function FilePreview({
           label: t('library.actions.keepToLibrary'),
           icon: <FileDown size={13} aria-hidden />,
           disabled: !present,
+          blockedReason,
           onClick: () => actions.keep(file)
         }
       : openSpec
@@ -729,6 +746,7 @@ export function FilePreview({
       label: openSpec.label,
       icon: openSpec.icon,
       disabled: openSpec.disabled,
+      description: openSpec.blockedReason,
       onSelect: openSpec.onClick
     })
   }
@@ -759,6 +777,7 @@ export function FilePreview({
       label: t('library.crossLink.sendByEmail'),
       icon: <Mail size={13} aria-hidden />,
       disabled: !canSendByEmail,
+      description: blockedReason,
       onSelect: () => sendByEmail(file)
     })
   }
@@ -779,6 +798,7 @@ export function FilePreview({
       icon: <TextCursorInput size={13} aria-hidden />,
       shortcutId: 'libraryRename',
       disabled: !present,
+      description: blockedReason,
       onSelect: () => actions.rename(file)
     })
     menu.push({

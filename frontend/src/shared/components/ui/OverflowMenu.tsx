@@ -5,6 +5,7 @@ import { MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from './HoverTip'
 
 import { Popmenu, type PopmenuItem } from './Popmenu'
 
@@ -49,24 +50,25 @@ export function OverflowMenu({
         if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
       }}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        title={name}
-        aria-label={name}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          'inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-fg-2',
-          'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60',
-          open && 'bg-ink-3 text-ink-fg',
-          className
-        )}
-      >
-        <MoreHorizontal size={15} strokeWidth={2} aria-hidden />
-      </button>
+      <HoverTip asChild text={name}>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={name}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={cn(
+            'inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-fg-2',
+            'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60',
+            open && 'bg-ink-3 text-ink-fg',
+            className
+          )}
+        >
+          <MoreHorizontal size={15} strokeWidth={2} aria-hidden />
+        </button>
+      </HoverTip>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}

@@ -170,6 +170,18 @@ export function desktopOnlyReason(t: TFunction): string | null {
   return caps.nativeFiles ? null : t('library.error.desktopOnly')
 }
 
+/** 需要读原件的动作（打开、改名、用邮件发送）此刻做不了的原因；做得了是 null。 */
+export function fileBlockedReason(
+  file: Pick<LibraryFile, 'status'>,
+  mountUnavailable: boolean,
+  t: TFunction
+): string | null {
+  if (mountUnavailable) return t('library.preview.blocked.mountOffline')
+  if (file.status === 'missing') return t('library.preview.blocked.missing')
+  if (file.status === 'trashed') return t('library.preview.blocked.trashed')
+  return null
+}
+
 /** 「新建 Markdown」起的默认名（`未命名.md`、`未命名 2.md`…），用户还没给它起过名字。 */
 export function isUntitledName(filename: string, t: TFunction): boolean {
   const base = t('library.folder.untitledName').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

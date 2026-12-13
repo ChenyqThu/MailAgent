@@ -196,6 +196,11 @@
       "fileStatusPresent": "Present",
       "fileStatusMissing": "File is no longer on disk",
       "fileStatusMissingHint": "Links in matters and chats are kept. Put the file back and it'll work again.",
+      "blocked": {
+        "missing": "The file is no longer on disk. Put it back to use this.",
+        "trashed": "The file is in the Trash. Restore it first.",
+        "mountOffline": "Its folder can't be read right now. An external drive may be disconnected."
+      },
       "conflictTitle": "File was changed",
       "conflictBody": "This file changed after you opened it (by AI or another app). Below is the current version; your text is still in the edit box.",
       "conflictKeepMine": "Overwrite with mine",

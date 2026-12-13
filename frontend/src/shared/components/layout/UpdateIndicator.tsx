@@ -19,6 +19,7 @@ import { Download, Loader2, RotateCcw } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
 import { useUpdaterStore } from '@shared/state/updater'
 
@@ -57,6 +58,7 @@ export function UpdateIndicator(): React.ReactElement | null {
   const Icon = isDownloading ? Loader2 : isDownloaded ? RotateCcw : Download
 
   const handleClick = (): void => {
+    if (isDownloading) return
     if (notifyMode) {
       // main setWindowOpenHandler 拦截 → shell.openExternal 打开系统浏览器。
       window.open(RELEASE_DOWNLOAD_URL, '_blank', 'noopener,noreferrer')
@@ -71,24 +73,31 @@ export function UpdateIndicator(): React.ReactElement | null {
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={isDownloading}
-      title={label}
-      aria-label={label}
-      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      className={cn(
-        'group flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
-        isDownloading && 'cursor-default text-ink-fg-2',
-        // downloaded (可安装) 用强调色点缀提示可操作。
-        isDownloaded && 'text-coral hover:bg-ink-3 active:bg-ink-4',
-        !isDownloading &&
-          !isDownloaded &&
-          'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
-      )}
-    >
-      <Icon size={13} strokeWidth={2} className={cn(isDownloading && 'animate-spin')} aria-hidden />
-    </button>
+    <HoverTip asChild text={label}>
+      <button
+        type="button"
+        onClick={handleClick}
+        // 不用 disabled：原生禁用的按钮收不到悬停，下载进度的提示就出不来。
+        aria-disabled={isDownloading || undefined}
+        aria-label={label}
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        className={cn(
+          'group flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
+          isDownloading && 'cursor-default text-ink-fg-2',
+          // downloaded (可安装) 用强调色点缀提示可操作。
+          isDownloaded && 'text-coral hover:bg-ink-3 active:bg-ink-4',
+          !isDownloading &&
+            !isDownloaded &&
+            'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
+        )}
+      >
+        <Icon
+          size={13}
+          strokeWidth={2}
+          className={cn(isDownloading && 'animate-spin')}
+          aria-hidden
+        />
+      </button>
+    </HoverTip>
   )
 }

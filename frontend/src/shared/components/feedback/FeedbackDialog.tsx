@@ -219,6 +219,11 @@ function FeedbackDialogBody({ onClose }: { onClose: () => void }): React.ReactEl
 
   return (
     <DialogContent
+      dismiss={{
+        dirty:
+          submitting ||
+          (step !== 'done' && (title.trim() !== '' || detail.trim() !== '' || images.length > 0))
+      }}
       className="max-w-2xl"
       // 粘贴挂在整个弹窗上：用户刚截完图，光标多半还在标题或说明框里。
       onPaste={(e) => void addFiles(e.clipboardData?.files ?? null)}

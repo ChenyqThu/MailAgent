@@ -234,7 +234,19 @@ export function AddProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent
+        // 填过的 Key、改过的名称或地址，点外面不丢。
+        dismiss={{
+          dirty:
+            submitting ||
+            apiKey.trim() !== '' ||
+            ![template.displayName, template.custom ? '' : templateLabel(template)].includes(
+              displayName
+            ) ||
+            baseUrl !== template.baseUrl
+        }}
+        className="max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>{t('settings.providers.addTitle')}</DialogTitle>
           <DialogDescription>{t('settings.providers.add.desc')}</DialogDescription>

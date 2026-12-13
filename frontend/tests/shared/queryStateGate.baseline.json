@@ -1,8 +1,6 @@
 {
   "A": {},
   "C": {
-    "shared/assistant/tools/mail/SendApprovalCard.tsx": 1,
-    "shared/components/email/compose/contact-suggest.ts": 1,
     "shared/components/today/useTodaySections.ts": 3
   },
   "D": {}

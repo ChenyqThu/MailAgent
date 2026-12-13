@@ -74,7 +74,12 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
         if (!next && !mounts.busy) onClose()
       }}
     >
-      <DialogContent className="w-[560px]">
+      <DialogContent
+        dismiss={{
+          dirty: mounts.busy || trimmed !== mountLabelFromPath(absPath).trim() || mode !== 'rw'
+        }}
+        className="w-[560px]"
+      >
         <form onSubmit={(event) => void submit(event)} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{t('library.mount.add')}</DialogTitle>

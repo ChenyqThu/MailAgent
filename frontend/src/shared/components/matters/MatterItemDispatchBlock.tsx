@@ -29,6 +29,7 @@ import type {
 import type { ReportAgentConfig } from '@shared/api/types'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@shared/components/ui/select'
+import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
@@ -38,11 +39,6 @@ import { qk } from '@shared/lib/queryKeys'
 import { runErrorText } from '@shared/lib/runErrorText'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
-import {
-  clearMatterEditDraft,
-  readMatterEditDraft,
-  writeMatterEditDraft
-} from './detail/matterEditDrafts'
 import { focusWhenVisible } from './focusWhenVisible'
 import { useItemDispatchAction } from './hooks'
 import { MATTER_EXEC_PROFILE_OPTIONS, isLiveDispatchState } from './matterDispatchVocab'
@@ -336,10 +332,11 @@ function DispatchAnswerForm({
   const { t } = useTranslation()
   const draftKey = `dispatch-answer:${dispatch.id}`
   const fieldRef = useRef<HTMLTextAreaElement>(null)
-  const [text, setTextState] = useState(() => readMatterEditDraft<string>(draftKey) ?? '')
+  const answerDraft = useDraft<string>(draftKey)
+  const [text, setTextState] = useState(() => answerDraft.draft ?? '')
   const setText = (next: string): void => {
     setTextState(next)
-    writeMatterEditDraft(draftKey, next)
+    answerDraft.save(next)
   }
   const [submitting, setSubmitting] = useState(false)
   useKeymapPresence(['mattersSubmit'])
@@ -348,7 +345,7 @@ function DispatchAnswerForm({
     setSubmitting(true)
     try {
       await onSubmit(text.trim())
-      clearMatterEditDraft(draftKey)
+      answerDraft.clear()
       onClose()
     } catch (error) {
       toastMatterFailure(t('matters.dispatch.answerFailed'), error, t)

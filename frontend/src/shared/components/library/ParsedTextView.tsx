@@ -16,6 +16,7 @@ import { caps } from '@shared/lib/caps'
 
 import {
   desktopOnlyReason,
+  fileBlockedReason,
   libraryErrorText,
   openActionLabel,
   splitPdfPages,
@@ -26,7 +27,7 @@ import { useLibraryTextQuery } from './hooks'
 import { FrontmatterLine } from './MarkdownEditor'
 import { Notice, Pill } from './parts'
 
-/** 「用系统应用打开」；网页版是「下载原件」。原件不在了就禁用。 */
+/** 「用系统应用打开」；网页版是「下载原件」。原件不在了就置灰，悬停说明原因。 */
 export function OpenWithButton({
   file,
   onOpen
@@ -36,11 +37,28 @@ export function OpenWithButton({
 }): ReactElement {
   const { t } = useTranslation()
   const Icon = caps.nativeFiles ? ExternalLink : Download
-  return (
-    <Button size="sm" variant="secondary" disabled={file.status !== 'present'} onClick={onOpen}>
+  // 挂载不可用时 FilePreview 不挂正文，这里只会遇到文件本身不在。
+  const blocked = fileBlockedReason(file, false, t)
+  const button = (
+    <Button
+      size="sm"
+      variant="secondary"
+      aria-disabled={blocked !== null || undefined}
+      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      onClick={() => {
+        if (blocked === null) onOpen()
+      }}
+    >
       <Icon size={13} aria-hidden />
       {openActionLabel(file, t)}
     </Button>
+  )
+  return blocked === null ? (
+    button
+  ) : (
+    <HoverTip asChild text={blocked}>
+      {button}
+    </HoverTip>
   )
 }
 

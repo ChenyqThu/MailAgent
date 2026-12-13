@@ -20,6 +20,7 @@ import { cn } from '@shared/lib/cn'
 import { formatList } from '@shared/lib/formatList'
 
 import { buildToolA2UIPayload, type DraftReplyCardProps } from '../a2ui'
+import { EmailActionTarget } from '../generic/EmailActionTarget'
 import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
@@ -98,8 +99,9 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
     <CardFrame icon={<PenLine size={13} strokeWidth={2} />} title={title} phase={phase}>
       {phase === 'pending' ? (
         <div className="space-y-2">
+          <EmailActionTarget internalId={data.internalId >= 0 ? data.internalId : null} />
           <div className="text-aux text-ink-fg-2">
-            {t('mailToolCard.draftReply.pendingHint', { id: data.internalId, mode: modeLabel })}
+            {t('mailToolCard.draftReply.pendingHint', { mode: modeLabel })}
           </div>
           <RecipientField
             label={t('mailToolCard.draftReply.to')}

@@ -380,10 +380,25 @@ export function deferCommit(opts: DeferCommitOptions): DeferredCommitHandle {
   })
 }
 
+let flushingAll = false
+
 /** 立即提交所有还在撤销窗口里的延迟提交，按发起的先后顺序。关窗、刷新时由
  *  `useFlushOnUnload` 调用。 */
 export function flushDeferredCommits(): void {
-  for (const handle of [...pending.keys()]) void handle.commitNow()
+  flushingAll = true
+  try {
+    for (const handle of [...pending.keys()]) void handle.commitNow()
+  } finally {
+    flushingAll = false
+  }
+}
+
+/**
+ * 这次提交是不是 `flushDeferredCommits` 发起的。限流的批量提交此时要一次发出全部请求：
+ * 页面随即卸载，排在后面的请求没有机会再发。只在 `commit` 的同步部分读才准。
+ */
+export function isFlushingAll(): boolean {
+  return flushingAll
 }
 
 /**

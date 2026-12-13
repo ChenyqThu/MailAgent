@@ -7,11 +7,23 @@
 // THEN respondToApproval), reject, and the done state.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import i18n from '@shared/i18n'
 import { DraftReplyCard } from '@shared/assistant/tools/mail/DraftReplyCard'
+
+// 卡上按编号现查主题；不走 fetch，免得混进下面对网关请求的计数。
+const emailGet = vi.hoisted(() =>
+  vi.fn(async (id: number) => ({ internal_id: id, subject: '报价单', sender: 'wang@example.com' }))
+)
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({ email: { get: emailGet } }) }))
+
+function render(ui: React.ReactElement): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 await i18n.changeLanguage('zh-CN')
 
@@ -57,10 +69,14 @@ afterEach(() => {
 })
 
 describe('DraftReplyCard — pending (approval-requested)', () => {
-  test('renders the proposed body in an editable textarea + approve/reject', () => {
+  test('renders the proposed body in an editable textarea + approve/reject', async () => {
     render(<DraftReplyCard {...mockProps({})} />)
     const textarea = screen.getByLabelText('reply draft body') as HTMLTextAreaElement
     expect(textarea.value).toBe('proposed body')
+    // 回复的是哪封：用主题指代，不显示内部编号；方式用「回复」。
+    expect(await screen.findByText('「报价单」· wang@example.com')).toBeTruthy()
+    expect(screen.getByText('回复方式：回复全部（可编辑后再确认）')).toBeTruthy()
+    expect(screen.queryByText(/#7/)).toBeNull()
     expect(screen.getByText('创建草稿')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
   })

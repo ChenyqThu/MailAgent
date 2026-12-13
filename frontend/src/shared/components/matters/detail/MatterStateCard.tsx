@@ -12,13 +12,13 @@ import {
 
 import type { Matter } from '@shared/api/types/matter'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { formatMatterAgo } from '@shared/lib/matterDerive'
 
 import { isEscapeKey, isSubmitKey } from '../matterKeys'
 import { MatterSectionLabel } from './MatterDetailControls'
-import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
 /**
  * 「当前状态 · 已接受」卡（设计 detail.jsx:339-362）。
@@ -49,17 +49,14 @@ export function StateCard({
   const microCls = useCjkMonoSwap('text-micro')
   const hintId = useId()
   const draftKey = `${matter.public_id}:summary`
-  const [summaryEditing, setSummaryEditing] = useState(
-    () => readMatterEditDraft(draftKey) !== undefined
-  )
-  const [summaryDraft, setSummaryDraft] = useState(
-    () => readMatterEditDraft<string>(draftKey) ?? matter.current_summary ?? ''
-  )
+  const { draft: kept, save: saveDraft, clear: dropDraft } = useDraft<string>(draftKey)
+  const [summaryEditing, setSummaryEditing] = useState(() => kept !== undefined)
+  const [summaryDraft, setSummaryDraft] = useState(() => kept ?? matter.current_summary ?? '')
   // 恢复出来的编辑态不抢焦点（同 GoalCard）。
   const [focusOnEdit, setFocusOnEdit] = useState(false)
   useEffect(() => {
-    if (summaryEditing) writeMatterEditDraft(draftKey, summaryDraft)
-  }, [draftKey, summaryEditing, summaryDraft])
+    if (summaryEditing) saveDraft(summaryDraft)
+  }, [saveDraft, summaryEditing, summaryDraft])
   useKeymapPresence(['mattersSubmit'], summaryEditing)
   const summaryValue = matter.current_summary ?? ''
   const normalizedSummaryDraft = summaryDraft.trim() ? summaryDraft : null
@@ -83,14 +80,14 @@ export function StateCard({
 
   const summaryDirty = normalizedSummaryDraft !== (matter.current_summary ?? null)
   const cancelSummary = (): void => {
-    clearMatterEditDraft(draftKey)
+    dropDraft()
     setSummaryDraft(summaryValue)
     setSummaryEditing(false)
   }
   const saveSummary = (): void => {
     if (saving || !summaryDirty) return
     onSummarySave(normalizedSummaryDraft, () => {
-      clearMatterEditDraft(draftKey)
+      dropDraft()
       setSummaryEditing(false)
     })
   }

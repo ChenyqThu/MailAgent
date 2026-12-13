@@ -265,7 +265,8 @@ describe('ToastContainer — 按钮', () => {
     expect(screen.getAllByText('⌘Z')).toHaveLength(1)
     // 最新的排在最上面
     expect(buttons[0].textContent).toContain('⌘Z')
-    expect(buttons[0].getAttribute('title')).toBe('8 秒内可撤销')
+    fireEvent.mouseEnter(buttons[0])
+    expect(screen.getByRole('tooltip').textContent).toBe('8 秒内可撤销')
   })
 
   test('点「撤销」只执行一次动作', () => {
@@ -287,7 +288,7 @@ describe('ToastContainer — 和弹窗同时出现', () => {
       <>
         <ToastContainer />
         <Dialog open onOpenChange={onOpenChange}>
-          <DialogContent aria-describedby={undefined}>
+          <DialogContent dismiss="free" aria-describedby={undefined}>
             <DialogTitle>管理标签</DialogTitle>
           </DialogContent>
         </Dialog>

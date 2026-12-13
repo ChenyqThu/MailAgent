@@ -19,6 +19,7 @@ import { MessageSquarePlus, Paperclip } from 'lucide-react'
 
 import type { GroupAttachment } from '@shared/chat_model'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { formatAttachmentSize } from '@shared/lib/chat-attachments'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 
@@ -175,21 +176,22 @@ export const GroupBubble = memo(function GroupBubble({
           </span>
         )}
         {onOpenThread != null && (
-          <button
-            type="button"
-            onClick={onOpenThread}
-            aria-label={t('groupChat.thread.open')}
-            title={t('groupChat.thread.open')}
-            data-thread-open
-            className={cn(
-              'glass-pop pointer-events-none absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 opacity-0 transition-opacity duration-fast',
-              'hover:text-ink-fg group-hover/bubble:pointer-events-auto group-hover/bubble:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
-              // 成员气泡靠左 → 钮挂在右外侧；user 气泡贴着右边 → 挂在左外侧（挂右侧会撑出横向滚动条）。
-              variant === 'member' ? 'left-full ml-1.5' : 'right-full mr-1.5'
-            )}
-          >
-            <MessageSquarePlus size={13} strokeWidth={2} />
-          </button>
+          <HoverTip asChild text={t('groupChat.thread.open')}>
+            <button
+              type="button"
+              onClick={onOpenThread}
+              aria-label={t('groupChat.thread.open')}
+              data-thread-open
+              className={cn(
+                'glass-pop pointer-events-none absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 opacity-0 transition-opacity duration-fast',
+                'hover:text-ink-fg group-hover/bubble:pointer-events-auto group-hover/bubble:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+                // 成员气泡靠左 → 钮挂在右外侧；user 气泡贴着右边 → 挂在左外侧（挂右侧会撑出横向滚动条）。
+                variant === 'member' ? 'left-full ml-1.5' : 'right-full mr-1.5'
+              )}
+            >
+              <MessageSquarePlus size={13} strokeWidth={2} />
+            </button>
+          </HoverTip>
         )}
       </div>
       {attachments != null && attachments.length > 0 && (

@@ -13,6 +13,7 @@
 // 留着反而会让它在高一档的图片附件 chip 旁边顶到顶部。
 
 import { useTranslation } from 'react-i18next'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { X } from 'lucide-react'
 
 /** 移除意味着什么由调用方决定（邮件：不再注入正文；事项：不再注入事项上下文）。 */
@@ -35,15 +36,16 @@ export function ConversationContextChip({
       <span className="max-w-[18rem] truncate" title={label}>
         {label}
       </span>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={resolvedRemoveLabel}
-        title={resolvedRemoveLabel}
-        className="grid size-5 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-      >
-        <X size={13} strokeWidth={2} />
-      </button>
+      <HoverTip asChild text={resolvedRemoveLabel}>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={resolvedRemoveLabel}
+          className="grid size-5 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+        >
+          <X size={13} strokeWidth={2} />
+        </button>
+      </HoverTip>
     </div>
   )
 }

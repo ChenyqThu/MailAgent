@@ -255,7 +255,7 @@ export function MatterAuditLogModal({
       {/* 比默认的 max-w-lg 宽一大截：这一屏的行是「主句 + 正文卡 + 元信息 + 明细列表」的
           完整时间线条目，不是一行审计流水。窄容器下正文卡每条都要 clamp，读起来全是省略号。
           `max-w-[calc(100vw-2rem)]` 保证窄窗不溢出（同 MatterLinkResourceModal 的写法）。 */}
-      <DialogContent className="max-h-[86vh] w-[820px] max-w-[calc(100vw-2rem)] grid-rows-[auto_auto_1fr]">
+      <DialogContent dismiss="free" className="max-h-[86vh] w-[820px] max-w-[calc(100vw-2rem)] grid-rows-[auto_auto_1fr]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <History size={14} className="shrink-0 text-ink-fg-2" />

@@ -5,11 +5,27 @@
 // routing and the done state (old → new page id + action).
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import i18n from '@shared/i18n'
 import { NotionSyncCard } from '@shared/assistant/tools/notion/NotionSyncCard'
+
+const emailGet = vi.hoisted(() =>
+  vi.fn(async (id: number) => ({
+    internal_id: id,
+    subject: '季度预算',
+    sender: 'li@example.com',
+    sender_name: '李雷'
+  }))
+)
+vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({ email: { get: emailGet } }) }))
+
+function render(ui: React.ReactElement): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 await i18n.changeLanguage('zh-CN')
 
@@ -34,9 +50,13 @@ function mockProps(over: Partial<ToolCallMessagePartProps>): ToolCallMessagePart
 afterEach(() => cleanup())
 
 describe('NotionSyncCard — pending', () => {
-  test('shows the resync prompt + approve/reject; no editable textarea (preview tier)', () => {
+  test('shows the resync prompt + approve/reject; no editable textarea (preview tier)', async () => {
     render(<NotionSyncCard {...mockProps({})} />)
-    expect(screen.getByText(/把邮件 #42 重新写入 Notion/)).toBeTruthy()
+    expect(screen.getByText('把这封邮件重新写入 Notion：')).toBeTruthy()
+    // 用主题指代邮件，不显示内部编号。
+    expect(await screen.findByText('「季度预算」· 李雷')).toBeTruthy()
+    expect(emailGet).toHaveBeenCalledWith(42)
+    expect(screen.queryByText(/#42/)).toBeNull()
     expect(screen.getByText('重新写入')).toBeTruthy()
     expect(screen.getByText('拒绝')).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()

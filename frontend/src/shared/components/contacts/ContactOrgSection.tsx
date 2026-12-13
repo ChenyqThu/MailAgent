@@ -217,7 +217,10 @@ function PersonPickDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent className="max-h-[84vh] w-[520px] max-w-[calc(100vw-2rem)] grid-rows-[auto_1fr]">
+      <DialogContent
+        dismiss="free"
+        className="max-h-[84vh] w-[520px] max-w-[calc(100vw-2rem)] grid-rows-[auto_1fr]"
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

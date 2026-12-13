@@ -12,6 +12,7 @@ import { Bookmark, Clock, Trash2, X } from 'lucide-react'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useSearchHistory } from '@shared/state/search-history'
 
 export interface SearchRecallColumnProps {
@@ -60,18 +61,19 @@ function RecallRow({
       {selected && (
         <Kbd keys="⌘⌫" className="shrink-0 font-mono text-micro leading-none text-ink-fg-2" />
       )}
-      <button
-        type="button"
-        onClick={onRemove}
-        title={removeLabel}
-        aria-label={removeLabel}
-        className={cn(
-          'relative z-10 shrink-0 rounded p-0.5 text-ink-fg-3 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg',
-          !selected && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-        )}
-      >
-        {removeIcon}
-      </button>
+      <HoverTip asChild text={removeLabel}>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={removeLabel}
+          className={cn(
+            'relative z-10 shrink-0 rounded p-0.5 text-ink-fg-3 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg',
+            !selected && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+          )}
+        >
+          {removeIcon}
+        </button>
+      </HoverTip>
     </div>
   )
 }

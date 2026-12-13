@@ -1,6 +1,4 @@
 {
   "src/electron/renderer/onboarding/wizard/StepFolders.tsx": 1,
-  "src/shared/components/contacts/detail/ContactFieldRows.tsx": 1,
-  "src/shared/components/today/TodayReplyThreadRow.tsx": 1,
   "src/shared/components/ui/DragReorderList.tsx": 1
 }

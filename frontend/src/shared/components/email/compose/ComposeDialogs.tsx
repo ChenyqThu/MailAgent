@@ -101,6 +101,7 @@ export function SendConfirmDialog({
       {/* grid-rows-[auto_1fr_auto] 依赖恰好 3 个直接 grid 子 (header / 滚动区 /
           footer)；将来在 DialogContent 下再加第 4 个直接子会破坏行映射、重新溢出。 */}
       <DialogContent
+        dismiss={pending ? { dirty: true } : 'free'}
         className="max-w-[460px] max-h-[85vh] grid-rows-[auto_1fr_auto]"
         onOpenAutoFocus={(e) => {
           e.preventDefault()

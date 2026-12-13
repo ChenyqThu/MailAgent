@@ -593,6 +593,8 @@
       "listSep": "、",
       "itemFallbackKind": "条目",
       "resourceFallbackKind": "资料",
+      "unknownEvent": "其他变更",
+      "unknownField": "其他字段",
       "itemStatus": {
         "open": "待办",
         "in_progress": "进行中",

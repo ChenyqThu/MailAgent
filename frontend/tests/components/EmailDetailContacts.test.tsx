@@ -123,6 +123,15 @@ beforeEach(() => {
   }) as unknown as typeof fetch
 })
 
+/** 在库发件人的人物 chip：按名字找到按钮，再核对悬停提示说的是「打开人物页」。 */
+async function findPersonChip(): Promise<HTMLElement> {
+  const chip = await screen.findByRole('button', { name: /Alice Chen/ })
+  fireEvent.mouseEnter(chip)
+  expect((await screen.findByRole('tooltip')).textContent).toBe('打开 Alice Chen 的人物页')
+  fireEvent.mouseLeave(chip)
+  return chip
+}
+
 describe('EmailDetail — 通讯录 WP4 互链入口', () => {
   test('flag off：resolve 一次不发，To 行维持原始字符串渲染', async () => {
     contactsFlag.enabled = false
@@ -131,15 +140,15 @@ describe('EmailDetail — 通讯录 WP4 互链入口', () => {
     // 原始 ExpandableValue 路径：to_addr 整串直出。
     await waitFor(() => expect(screen.getByText('Bob <bob@y.com>, carol@z.com')).toBeTruthy())
     expect(resolveSpy).not.toHaveBeenCalled()
-    expect(screen.queryByTitle('打开 Alice Chen 的人物页')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Alice Chen/ })).toBeNull()
   })
 
   test('flag on：一封一次 resolve（归一去重排序地址集），在库 pill / 不在库虚线', async () => {
     renderDetail(101)
     await waitFor(() => expect(resolveSpy).toHaveBeenCalledTimes(1))
     expect(resolveSpy).toHaveBeenCalledWith(['alice@x.com', 'bob@y.com', 'carol@z.com'])
-    // 在库发件人 → pill 按钮（title = contacts.chip.open 插值）。
-    const chip = await screen.findByTitle('打开 Alice Chen 的人物页')
+    // 在库发件人 → pill 按钮（悬停提示 = contacts.chip.open 插值）。
+    const chip = await findPersonChip()
     expect(chip.tagName).toBe('BUTTON')
     // 不在库收件人 → 虚线不可点（title 明说不建占位记录）。
     const dashed = screen.getAllByTitle('这个地址不在通讯录里（不为它建占位记录）')
@@ -149,7 +158,7 @@ describe('EmailDetail — 通讯录 WP4 互链入口', () => {
 
   test('点击在库 chip → navigation store 落 target + navigate(/contacts)', async () => {
     renderDetail(101)
-    const chip = await screen.findByTitle('打开 Alice Chen 的人物页')
+    const chip = await findPersonChip()
     fireEvent.click(chip)
     expect(useContactNavigation.getState().targetContactId).toBe(7)
     expect(navigateSpy).toHaveBeenCalledWith({ to: '/contacts' })

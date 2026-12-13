@@ -5,6 +5,7 @@
 // 用真的 ApprovalGuard 判定最终执行的参数，不只看请求体。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
@@ -16,6 +17,11 @@ import { FeedbackApprovalCard } from '@shared/assistant/tools/generic/FeedbackAp
 import { ApprovalGuard, type ApprovalRisk } from '../../../../src/ai-gateway/security/approval'
 
 await i18n.changeLanguage('zh-CN')
+
+// 回复卡按编号现查主题。
+vi.mock('@shared/hooks/useMailApi', () => ({
+  useMailApi: () => ({ email: { get: async () => ({ internal_id: 7, subject: '报价' }) } })
+}))
 
 interface CardCase {
   name: string
@@ -171,7 +177,12 @@ function setup(c: CardCase): {
   } as unknown as ToolCallMessagePartProps
   return {
     mount: () => {
-      render(<c.Card {...props} />)
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(
+        <QueryClientProvider client={client}>
+          <c.Card {...props} />
+        </QueryClientProvider>
+      )
       c.open?.()
     },
     type: (value) => fireEvent.change(screen.getByLabelText(c.field.label), { target: { value } }),

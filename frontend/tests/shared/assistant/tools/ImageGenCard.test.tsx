@@ -158,7 +158,7 @@ describe('ImageGenCard — complete', () => {
 })
 
 describe('ImageGenCard — error', () => {
-  test('localized failure line + the tool error detail; no retry without a live composer', () => {
+  test('localized failure line; the raw error code only goes to 复制详情; no retry without a live composer', () => {
     render(
       <ImageGenCard
         {...mockProps({
@@ -172,7 +172,8 @@ describe('ImageGenCard — error', () => {
       />
     )
     expect(screen.getByText('图片生成失败')).toBeTruthy()
-    expect(screen.getByText(/E_IMAGE_MODEL_NOT_CONFIGURED/)).toBeTruthy()
+    expect(screen.queryByText(/E_IMAGE_MODEL_NOT_CONFIGURED/)).toBeNull()
+    expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
     expect(screen.queryByText('重试')).toBeNull()
   })
 

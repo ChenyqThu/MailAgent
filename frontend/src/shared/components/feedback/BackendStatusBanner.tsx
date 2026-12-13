@@ -17,6 +17,7 @@ import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import { Button } from '@shared/components/ui/button'
 import { onIpcEvent } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { errorKindOf } from '@shared/lib/describeError'
 import { API_READY_CHANNEL } from '@shared/lib/ipcChannels'
 
@@ -128,15 +129,16 @@ export function BackendStatusBanner(): React.ReactElement | null {
         <RefreshCw strokeWidth={2} />
         {t('common.retry')}
       </Button>
-      <button
-        type="button"
-        onClick={() => setDismissed(true)}
-        title={t('common.close')}
-        aria-label={t('common.close')}
-        className="-ml-1 shrink-0 rounded p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-      >
-        <X className="size-3.5" aria-hidden />
-      </button>
+      <HoverTip asChild text={t('common.close')}>
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          aria-label={t('common.close')}
+          className="-ml-1 shrink-0 rounded p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      </HoverTip>
     </div>
   )
 }

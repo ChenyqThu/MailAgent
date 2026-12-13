@@ -24,6 +24,7 @@ import { cn } from '@shared/lib/cn'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
@@ -84,22 +85,23 @@ export function UserMessageAttachments(): React.JSX.Element {
             return (
               // 点击放大（role/tabIndex 加在图本身，而不是外面套一层 <button>：图是这条 flex-wrap
               // 行的直接子元素，包一层会改掉换行布局）。缩略图受限于气泡宽度，原图要看细节只能放大。
-              <img
-                src={imageSrc}
-                alt={attachment.name}
-                title={attachment.name}
-                role="button"
-                tabIndex={0}
-                aria-label={t('chat.attachment.preview', { defaultValue: 'Preview image' })}
-                onClick={() => setPreviewSrc(imageSrc)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setPreviewSrc(imageSrc)
-                  }
-                }}
-                className="max-h-40 max-w-[min(240px,100%)] cursor-zoom-in rounded-lg border border-ink-border bg-ink-3"
-              />
+              <HoverTip asChild text={attachment.name}>
+                <img
+                  src={imageSrc}
+                  alt={attachment.name}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={t('chat.attachment.preview', { defaultValue: 'Preview image' })}
+                  onClick={() => setPreviewSrc(imageSrc)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setPreviewSrc(imageSrc)
+                    }
+                  }}
+                  className="max-h-40 max-w-[min(240px,100%)] cursor-zoom-in rounded-lg border border-ink-border bg-ink-3"
+                />
+              </HoverTip>
             )
           }
           return (
@@ -151,31 +153,36 @@ export function UserMessageLibraryChips(): React.JSX.Element | null {
         const { archived, fileId, name } = chip.data
         const canOpen = archived && fileId != null
         return (
-          <button
+          <HoverTip
             key={`${name}-${index}`}
-            type="button"
-            disabled={!canOpen}
-            title={archived ? name : t('library.chip.notArchivedHint')}
-            onClick={() => {
-              if (canOpen) navigateToLibraryFile(router, fileId)
-            }}
-            className={cn(
-              'inline-flex max-w-[220px] items-center gap-1 rounded-md border px-2 py-0.5 text-micro',
-              canOpen
-                ? 'cursor-pointer border-ink-border bg-ink-3 text-ink-fg-2 hover:border-[rgb(var(--c-accent))] hover:text-ink-fg'
-                : 'cursor-default border-ink-border bg-ink-2 text-ink-fg-3'
-            )}
+            asChild
+            text={archived ? name : t('library.chip.notArchivedHint')}
           >
-            {archived ? (
-              <Archive size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
-            ) : (
-              <AlertCircle size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
-            )}
-            <span className="truncate">{name}</span>
-            <span className="shrink-0 text-ink-fg-3">
-              {archived ? t('library.chip.archived') : t('library.chip.notArchived')}
-            </span>
-          </button>
+            <button
+              type="button"
+              // aria-disabled 而不是 disabled：没存进资料库时也要能悬停看到原因。
+              aria-disabled={!canOpen || undefined}
+              onClick={() => {
+                if (canOpen) navigateToLibraryFile(router, fileId)
+              }}
+              className={cn(
+                'inline-flex max-w-[220px] items-center gap-1 rounded-md border px-2 py-0.5 text-micro',
+                canOpen
+                  ? 'cursor-pointer border-ink-border bg-ink-3 text-ink-fg-2 hover:border-[rgb(var(--c-accent))] hover:text-ink-fg'
+                  : 'cursor-default border-ink-border bg-ink-2 text-ink-fg-3'
+              )}
+            >
+              {archived ? (
+                <Archive size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
+              ) : (
+                <AlertCircle size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
+              )}
+              <span className="truncate">{name}</span>
+              <span className="shrink-0 text-ink-fg-3">
+                {archived ? t('library.chip.archived') : t('library.chip.notArchived')}
+              </span>
+            </button>
+          </HoverTip>
         )
       })}
     </div>

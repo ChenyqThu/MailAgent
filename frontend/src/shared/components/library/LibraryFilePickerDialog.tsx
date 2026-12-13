@@ -298,6 +298,8 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
       }}
     >
       <DialogContent
+        // 跨文件夹累加的多选，点外面丢掉代价大。
+        dismiss={{ dirty: picked.length > 0 }}
         className="grid-rows-[auto_auto_1fr_auto] max-h-[84vh] w-[660px] max-w-[calc(100vw-2rem)]"
         // 搜索框里有词或正在选词时，第一下 Esc 归它，不关弹窗。
         onEscapeKeyDown={(event) => {

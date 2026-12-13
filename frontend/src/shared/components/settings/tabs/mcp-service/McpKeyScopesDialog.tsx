@@ -168,7 +168,20 @@ export function KeyScopesDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        dismiss={{
+          dirty:
+            submitting ||
+            label.trim() !== '' ||
+            base !== (editing?.base ?? 'readonly') ||
+            extra.join() !== (editing?.extra ?? []).join() ||
+            granularMode ||
+            ttlDirty ||
+            rpmDirty ||
+            toolsDirty
+        }}
+        className="max-w-md max-h-[90vh] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>
             {editing

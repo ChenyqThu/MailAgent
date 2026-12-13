@@ -246,8 +246,56 @@ describe('FilePreview 状态面', () => {
     // missing 的解析文本还在索引里 —— 面不能空。
     expect(await screen.findByTestId('md')).toBeTruthy()
     // 头部和文本预览区各有一个打开按钮，都要禁用。
-    const opens = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Open with system app' })
-    expect(opens.every((b) => b.disabled)).toBe(true)
+    const opens = screen.getAllByRole('button', { name: 'Open with system app' })
+    expect(opens.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true)
+  })
+
+  test('文件不在原位置：打开、改名、用邮件发送置灰并说明原因，点了不执行', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({ kind: 'office', status: 'missing', content: null }))
+    renderPreview()
+    await screen.findByRole('alert')
+
+    const reason = i18n.t('library.preview.blocked.missing')
+    const [headerOpen] = screen.getAllByRole('button', { name: 'Open with system app' })
+    expect(headerOpen.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.mouseEnter(headerOpen)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(reason)
+    fireEvent.click(headerOpen)
+    expect(actions.open).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    for (const name of [/Rename/, /Send by email/]) {
+      const item = await screen.findByRole('menuitem', { name })
+      expect(item.getAttribute('aria-disabled')).toBe('true')
+      expect(item.textContent).toContain(reason)
+    }
+  })
+
+  test('所在文件夹读不到：打开和用邮件发送说的是文件夹的原因', async () => {
+    actions = stubActions()
+    api.file.mockResolvedValue(detail({ kind: 'office', mount_id: 3, content: null }))
+    api.tree.mockResolvedValue({
+      folders: [],
+      mounts: [
+        { id: 3, label: 'Ext', path: '@Ext', mode: 'rw', status: 'unavailable', file_count: 1 }
+      ],
+      file_count: 0
+    })
+    renderPreview()
+
+    const reason = i18n.t('library.preview.blocked.mountOffline')
+    // 挂载状态跟着目录树一起到：等它到了按钮才置灰（按钮会换一个节点，每次重新取）。
+    const headerOpen = (): HTMLElement =>
+      screen.getByRole('button', { name: 'Open with system app' })
+    await waitFor(() => expect(headerOpen().getAttribute('aria-disabled')).toBe('true'))
+    fireEvent.mouseEnter(headerOpen())
+    expect((await screen.findByRole('tooltip')).textContent).toBe(reason)
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const item = await screen.findByRole('menuitem', { name: /Send by email/ })
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    expect(item.textContent).toContain(reason)
   })
 
   test('不能内联预览的文件不在原位置：打开和访达都禁用', async () => {
@@ -271,7 +319,9 @@ describe('FilePreview 状态面', () => {
       'Open with Player',
       'Reveal in Finder'
     ])
-    expect(buttons.every((b) => b.disabled)).toBe(true)
+    expect(buttons.every((b) => b.disabled || b.getAttribute('aria-disabled') === 'true')).toBe(
+      true
+    )
   })
 
   test('网页文件不在原位置、也没有解析文字：说明原因，不放一个空网页框', async () => {
@@ -546,8 +596,8 @@ describe('预览不出来时说对原因', () => {
     renderPreview()
     expect(await screen.findByText(i18n.t('library.preview.imageMissing'))).toBeTruthy()
     // 只剩头部那个（禁用的）。
-    const opens = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Open with system app' })
-    expect(opens.map((b) => b.disabled)).toEqual([true])
+    const opens = screen.getAllByRole('button', { name: 'Open with system app' })
+    expect(opens.map((b) => b.getAttribute('aria-disabled'))).toEqual(['true'])
     expect(fetchImage).not.toHaveBeenCalled()
   })
 

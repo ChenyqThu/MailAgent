@@ -78,6 +78,7 @@ export function useContactSuggest({
     debounced,
     suggestions,
     isError: suggestQ.isError,
-    isFetching: suggestQ.isFetching
+    // 不用 isPending：输入为空时查询被禁用，isPending 一直为真，并不是「正在查」。
+    isFetching: suggestQ.fetchStatus === 'fetching'
   }
 }

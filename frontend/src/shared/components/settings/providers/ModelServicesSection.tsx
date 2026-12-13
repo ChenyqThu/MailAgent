@@ -500,6 +500,8 @@ export function ModelServicesSection(): React.ReactElement {
         }}
       >
         <DialogContent
+          // 详情里的字段失焦即保存，没有要留住的未保存内容。
+          dismiss="free"
           onCloseAutoFocus={handleDialogClosed}
           className="flex max-h-[85vh] w-[92vw] max-w-[820px] flex-col gap-0 overflow-hidden p-0"
         >

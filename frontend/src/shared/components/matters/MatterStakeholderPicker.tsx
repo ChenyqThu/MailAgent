@@ -210,7 +210,17 @@ export function MatterStakeholderPicker({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[84vh] w-[640px] max-w-[calc(100vw-2rem)] grid-rows-[auto_1fr_auto]">
+      <DialogContent
+        dismiss={{
+          dirty:
+            save.isPending ||
+            picked.length > 0 ||
+            role !== (editing?.role ?? '') ||
+            waiting !== (editing?.is_waiting_on ?? false) ||
+            note !== (editing?.relationship ?? '')
+        }}
+        className="max-h-[84vh] w-[640px] max-w-[calc(100vw-2rem)] grid-rows-[auto_1fr_auto]"
+      >
         <DialogHeader>
           <DialogTitle>
             {t(editing ? 'matters.context.editStakeholder' : 'contacts.picker.title')}

@@ -340,7 +340,7 @@ function QueuedSendStatus({
     return () => clearInterval(id)
   }, [counting])
 
-  const { data: row, isError } = useQuery({
+  const { data: row, isError, isPending } = useQuery({
     queryKey: ['email', 'scheduled-send', scheduleId],
     queryFn: () => ctx.api.email.getScheduledSend(scheduleId),
     retry: false,
@@ -368,7 +368,10 @@ function QueuedSendStatus({
         : t('chat.sendApprovalCard.notSent')
   } else if (counting && status !== 'sending') {
     line = t('chat.sendApprovalCard.queued', { n: Math.ceil((dueAt - now) / 1000) })
-  } else if (isError) line = t('chat.sendApprovalCard.submitted')
+  } else if (isError || isPending) {
+    // 还没读到排队状态、或读失败：只能确定已经交出去了。
+    line = t('chat.sendApprovalCard.submitted')
+  }
   else line = t('chat.sendApprovalCard.sending')
   const undoable = !undoRequested && counting && (status === undefined || status === 'pending')
 

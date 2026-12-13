@@ -47,7 +47,7 @@ export function MatterPickerDialog({
   const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[480px]">
+      <DialogContent dismiss="free" className="w-[480px]">
         <DialogHeader>
           <DialogTitle>{t('matters.picker.title')}</DialogTitle>
           <DialogDescription>

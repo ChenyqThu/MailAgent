@@ -76,8 +76,11 @@ describe('UpdateIndicator', () => {
     render(<UpdateIndicator />)
 
     const btn = screen.getByRole('button')
-    expect(btn.hasAttribute('disabled')).toBe(true)
+    // aria-disabled 而不是 disabled：原生禁用的按钮收不到悬停，进度提示就看不到了。
+    expect(btn.getAttribute('aria-disabled')).toBe('true')
     expect(btn.getAttribute('aria-label')).toContain('42')
+    fireEvent.mouseEnter(btn)
+    expect(screen.getByRole('tooltip').textContent).toContain('42')
 
     fireEvent.click(btn)
     expect(mockDownload).not.toHaveBeenCalled()

@@ -11,6 +11,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from '@shared/lib/motion-tokens'
 import { undoLatestToast, useToastStore, type Toast as ToastModel } from '@shared/state/toast'
 import { toastRight, useToastInsetStore } from '@shared/state/toast-inset'
@@ -86,6 +87,21 @@ function ToastCard({
       ? Math.min(1, toast.remainingMs / ttl)
       : autoProgress
   const isUndo = toast.action?.kind === 'undo'
+  const undoHint =
+    isUndo && ttl > 0 ? t('undo.windowHint', { seconds: Math.round(ttl / 1000) }) : null
+  const actionButton = toast.action ? (
+    <button
+      type="button"
+      onClick={onAction}
+      className={cn(
+        'mt-1.5 inline-flex items-center gap-1.5 text-meta font-medium text-coral transition-colors duration-fast hover:text-coral/80',
+        FOCUS_RING
+      )}
+    >
+      {toast.action.label}
+      {undoKey && <kbd className="font-mono text-micro text-ink-fg-3">{undoKey}</kbd>}
+    </button>
+  ) : null
   // 第二行多是 describeError 的中文原因句；12px 等宽字不放中文（D5），中文界面换无衬线。
   const detailClass = useCjkMonoSwap('font-mono text-meta', 'text-meta')
 
@@ -120,23 +136,12 @@ function ToastCard({
               {toast.detail}
             </div>
           )}
-          {toast.action && (
-            <button
-              type="button"
-              onClick={onAction}
-              title={
-                isUndo && ttl > 0
-                  ? t('undo.windowHint', { seconds: Math.round(ttl / 1000) })
-                  : undefined
-              }
-              className={cn(
-                'mt-1.5 inline-flex items-center gap-1.5 text-meta font-medium text-coral transition-colors duration-fast hover:text-coral/80',
-                FOCUS_RING
-              )}
-            >
-              {toast.action.label}
-              {undoKey && <kbd className="font-mono text-micro text-ink-fg-3">{undoKey}</kbd>}
-            </button>
+          {actionButton !== null && undoHint !== null ? (
+            <HoverTip asChild text={undoHint}>
+              {actionButton}
+            </HoverTip>
+          ) : (
+            actionButton
           )}
           {toast.action && toast.secondaryAction && (
             <button

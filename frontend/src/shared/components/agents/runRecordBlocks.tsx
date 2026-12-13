@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronRight, Copy, Zap } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { triggerLabelKey } from './team/runTranscript'
 
@@ -119,15 +120,16 @@ export function RunRawPromptBlock({
           />
           <span className="truncate">{t('team.record.rawPrompt.title')}</span>
         </button>
-        <button
-          type="button"
-          onClick={copy}
-          aria-label={t('team.record.rawPrompt.copy')}
-          title={t('team.record.rawPrompt.copy')}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-        >
-          {copied ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={2} />}
-        </button>
+        <HoverTip asChild text={t('team.record.rawPrompt.copy')}>
+          <button
+            type="button"
+            onClick={copy}
+            aria-label={t('team.record.rawPrompt.copy')}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+          >
+            {copied ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={2} />}
+          </button>
+        </HoverTip>
       </div>
       {open && (
         <pre

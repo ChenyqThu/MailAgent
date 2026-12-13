@@ -48,6 +48,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useProgressiveEmailSearch } from '@shared/hooks/useProgressiveEmailSearch'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { hasDslToken, toggleDslToken } from '@shared/lib/dsl_token'
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { extractTerms } from '@shared/lib/highlight_terms'
@@ -686,15 +687,16 @@ export function SearchTabPage(): React.ReactElement {
             <div className="mt-3 flex items-start gap-1.5 text-micro text-ink-fg-2">
               <AlertTriangle size={12} strokeWidth={2} className="mt-px shrink-0 text-warn" />
               <span className="min-w-0 flex-1 leading-snug">{aiError}</span>
-              <button
-                type="button"
-                onClick={dismissAiError}
-                title={t('palette.ai.dismiss')}
-                aria-label={t('palette.ai.dismiss')}
-                className="shrink-0 rounded p-0.5 text-ink-fg-2 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg"
-              >
-                <X size={12} strokeWidth={2} />
-              </button>
+              <HoverTip asChild text={t('palette.ai.dismiss')}>
+                <button
+                  type="button"
+                  onClick={dismissAiError}
+                  aria-label={t('palette.ai.dismiss')}
+                  className="shrink-0 rounded p-0.5 text-ink-fg-2 transition hover:bg-ink-fg/[0.08] hover:text-ink-fg"
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+              </HoverTip>
             </div>
           )}
 

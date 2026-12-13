@@ -185,7 +185,8 @@ export function HoverTip({
               top: pos.top,
               left: pos.left,
               transform: pos.transform,
-              zIndex: 100
+              // 高于提示条（Toast 层 z-120）：提示条里的按钮挂悬停说明时，说明不能被提示条盖住。
+              zIndex: 130
             }}
             className={CHIP_CLASS}
           >

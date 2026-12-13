@@ -25,6 +25,7 @@ import {
 
 import { cn } from '@shared/lib/cn'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
@@ -510,36 +511,38 @@ function SessionInspectorOpenPane({
                         key={link.url}
                         className="group flex items-center gap-1 rounded-md px-1 py-0.5 transition-colors duration-fast hover:bg-ink-2"
                       >
-                        <button
-                          type="button"
-                          title={t('chat.inspector.openInBuiltInBrowser')}
-                          onClick={() => {
-                            if (!openUrlInBuiltInBrowser(link.url)) {
-                              window.open(link.url, '_blank', 'noopener,noreferrer')
-                            }
-                          }}
-                          className="flex min-w-0 flex-1 items-start gap-2 rounded px-1 py-1 text-left"
-                        >
-                          <Globe size={14} className="mt-0.5 shrink-0 text-info" />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-aux text-ink-fg">{link.title}</span>
-                            <span className="block truncate font-mono text-meta text-ink-fg-3">
-                              {link.hostname}
+                        <HoverTip asChild text={t('chat.inspector.openInBuiltInBrowser')}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!openUrlInBuiltInBrowser(link.url)) {
+                                window.open(link.url, '_blank', 'noopener,noreferrer')
+                              }
+                            }}
+                            className="flex min-w-0 flex-1 items-start gap-2 rounded px-1 py-1 text-left"
+                          >
+                            <Globe size={14} className="mt-0.5 shrink-0 text-info" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-aux text-ink-fg">{link.title}</span>
+                              <span className="block truncate font-mono text-meta text-ink-fg-3">
+                                {link.hostname}
+                              </span>
                             </span>
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`${t('chat.inspector.openInSystemBrowser')}: ${link.title}`}
-                          title={t('chat.inspector.openInSystemBrowser')}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            window.open(link.url, '_blank', 'noopener,noreferrer')
-                          }}
-                          className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-                        >
-                          <ExternalLink size={12} />
-                        </button>
+                          </button>
+                        </HoverTip>
+                        <HoverTip asChild text={t('chat.inspector.openInSystemBrowser')}>
+                          <button
+                            type="button"
+                            aria-label={`${t('chat.inspector.openInSystemBrowser')}: ${link.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              window.open(link.url, '_blank', 'noopener,noreferrer')
+                            }}
+                            className="grid size-6 shrink-0 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                          >
+                            <ExternalLink size={12} />
+                          </button>
+                        </HoverTip>
                       </div>
                     ))}
                   </InspectorSection>
@@ -575,32 +578,36 @@ function SessionInspectorOpenPane({
                           <span className="font-mono text-meta tabular-nums text-ink-fg-3">
                             ×{conn.callCount}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleConnector(conn.connectorId)}
-                            aria-label={
+                          <HoverTip
+                            asChild
+                            text={
                               muted
                                 ? t('chat.inspector.unmuteForSession')
                                 : t('chat.inspector.muteForSession')
                             }
-                            title={
-                              muted
-                                ? t('chat.inspector.unmuteForSession')
-                                : t('chat.inspector.muteForSession')
-                            }
-                            className={cn(
-                              'grid size-6 shrink-0 place-items-center rounded transition-colors duration-fast',
-                              muted
-                                ? 'bg-ink-3 text-ink-fg-2 hover:text-ink-fg'
-                                : 'text-ink-fg-3 hover:bg-ink-3 hover:text-fail'
-                            )}
                           >
-                            {muted ? (
-                              <RotateCcw size={13} strokeWidth={1.8} />
-                            ) : (
-                              <Ban size={13} strokeWidth={1.8} />
-                            )}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleConnector(conn.connectorId)}
+                              aria-label={
+                                muted
+                                  ? t('chat.inspector.unmuteForSession')
+                                  : t('chat.inspector.muteForSession')
+                              }
+                              className={cn(
+                                'grid size-6 shrink-0 place-items-center rounded transition-colors duration-fast',
+                                muted
+                                  ? 'bg-ink-3 text-ink-fg-2 hover:text-ink-fg'
+                                  : 'text-ink-fg-3 hover:bg-ink-3 hover:text-fail'
+                              )}
+                            >
+                              {muted ? (
+                                <RotateCcw size={13} strokeWidth={1.8} />
+                              ) : (
+                                <Ban size={13} strokeWidth={1.8} />
+                              )}
+                            </button>
+                          </HoverTip>
                         </div>
                       )
                     })}

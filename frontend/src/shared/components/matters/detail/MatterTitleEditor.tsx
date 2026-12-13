@@ -4,9 +4,9 @@ import { Pencil, Save, X } from 'lucide-react'
 
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { useDraft } from '@shared/hooks/useDraft'
 
 import { isEnterKey, isEscapeKey } from '../matterKeys'
-import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
 /** 详情头的标题，就地编辑。调用方要按事项给 key：草稿按事项暂存，不能跟着页面带到下一条。 */
 export function MatterTitleEditor({
@@ -22,17 +22,16 @@ export function MatterTitleEditor({
 }): React.ReactElement {
   const { t } = useTranslation()
   const draftKey = `${matterId}:title`
-  const [draft, setDraft] = useState<string | null>(
-    () => readMatterEditDraft<string>(draftKey) ?? null
-  )
+  const { draft: kept, save: saveDraft, clear: dropDraft } = useDraft<string>(draftKey)
+  const [draft, setDraft] = useState<string | null>(() => kept ?? null)
   // 恢复出来的编辑态不抢焦点（同 GoalCard）。
   const [focusOnEdit, setFocusOnEdit] = useState(false)
   useEffect(() => {
-    if (draft !== null) writeMatterEditDraft(draftKey, draft)
-  }, [draftKey, draft])
+    if (draft !== null) saveDraft(draft)
+  }, [saveDraft, draft])
 
   const close = (): void => {
-    clearMatterEditDraft(draftKey)
+    dropDraft()
     setDraft(null)
   }
 

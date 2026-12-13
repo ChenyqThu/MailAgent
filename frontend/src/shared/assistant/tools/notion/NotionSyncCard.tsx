@@ -12,6 +12,7 @@ import { cn } from '@shared/lib/cn'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type NotionSyncCardProps } from '../a2ui'
+import { EmailActionTarget } from '../generic/EmailActionTarget'
 import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
@@ -26,14 +27,14 @@ export function NotionSyncCard(props: ToolCallMessagePartProps): React.JSX.Eleme
   const phase = deriveCardPhase(props)
   const data = propsOf(args, result)
   const title = t('mailToolCard.notionWrite.title')
+  const internalId = data.internalId >= 0 ? data.internalId : null
 
   return (
     <CardFrame icon={<RefreshCw size={13} strokeWidth={2} />} title={title} phase={phase}>
       {phase === 'pending' ? (
         <>
-          <div className="text-aux text-ink-fg">
-            {t('mailToolCard.notionWrite.pendingHint', { id: data.internalId })}
-          </div>
+          <div className="text-aux text-ink-fg">{t('mailToolCard.notionWrite.pendingHint')}</div>
+          <EmailActionTarget internalId={internalId} />
           <div className="mt-1 text-aux text-ink-fg-2">
             {t('mailToolCard.notionWrite.pendingDetail')}
           </div>
@@ -63,9 +64,7 @@ export function NotionSyncCard(props: ToolCallMessagePartProps): React.JSX.Eleme
         />
       ) : (
         <>
-          <div className="text-aux text-ink-fg">
-            {t('mailToolCard.notionWrite.email', { id: data.internalId })}
-          </div>
+          <EmailActionTarget internalId={internalId} />
           <TerminalBanner phase={phase} />
         </>
       )}

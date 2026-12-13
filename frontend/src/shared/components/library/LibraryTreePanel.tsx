@@ -688,7 +688,7 @@ function RenameMountBody({
   const trimmed = label.trim()
   const canSubmit = !busy && trimmed !== ''
   return (
-    <DialogContent className="w-[440px]">
+    <DialogContent dismiss={{ dirty: busy || label !== target.label }} className="w-[440px]">
       <form
         className="grid gap-4"
         onSubmit={(e) => {

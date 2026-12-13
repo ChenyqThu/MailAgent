@@ -106,7 +106,10 @@ export function KeyRevealedDialog({
         if (!next) handleDismiss()
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent
+        dismiss={{ dirty: savedKey !== plaintext, onBlocked: handleDismiss }}
+        className="max-w-lg"
+      >
         <DialogHeader>
           <DialogTitle>{t('settings.mcp.revealed.title')}</DialogTitle>
           <DialogDescription>
@@ -244,7 +247,10 @@ export function ClientConfigDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto scrollbar-thin">
+      <DialogContent
+        dismiss={{ dirty: busy || apiKey !== (initialApiKey ?? '') }}
+        className="max-w-lg max-h-[85vh] overflow-y-auto scrollbar-thin"
+      >
         <DialogHeader>
           <DialogTitle>{t('settings.mcp.clientConfig.dialogTitle')}</DialogTitle>
           <DialogDescription>{t('settings.mcp.clientConfig.dialogDesc')}</DialogDescription>

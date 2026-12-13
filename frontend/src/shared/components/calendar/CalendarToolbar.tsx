@@ -188,7 +188,12 @@ export function CalendarToolbar({
 
   return (
     <div className="shrink-0 px-5 pt-3 pb-2.5 flex items-center gap-2 min-w-0">
-      <HoverTip asChild text={t('calendar.toolbar.todayTitle', '跳到今天')} shortcut="calToday">
+      {/* 列表、周期会议视图里 T 不响应（没有日期可翻），这里也就不提示键位。 */}
+      <HoverTip
+        asChild
+        text={t('calendar.toolbar.todayTitle', '跳到今天')}
+        shortcut={showDateNav ? 'calToday' : undefined}
+      >
         <button type="button" className="today-btn" onClick={() => onDateChange(new Date())}>
           {t('calendar.toolbar.today', '今天')}
         </button>

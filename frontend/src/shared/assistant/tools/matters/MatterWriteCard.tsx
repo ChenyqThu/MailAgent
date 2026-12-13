@@ -31,6 +31,7 @@ import { useTranslation } from 'react-i18next'
 import { Briefcase, FileCheck2, Loader2, RotateCcw } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import {
   readUndoDescriptor,
@@ -102,20 +103,21 @@ export function MatterWriteCard(props: ToolCallMessagePartProps): React.JSX.Elem
             : t('matters.chat.receipt.writtenWithLabel', { label: writeLabel })}
       </span>
       {!undone && descriptor !== null ? (
-        <button
-          type="button"
-          disabled={state === 'busy'}
-          // undo.label describes the REVERSE operation — exactly right as this button's tooltip.
-          title={descriptor.label}
-          onClick={() => surface.runUndo(props.toolCallId, descriptor)}
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-aux text-coral',
-            'transition-colors duration-fast hover:bg-coral/10 disabled:opacity-50'
-          )}
-        >
-          {state === 'busy' ? <Loader2 size={11} className="animate-spin" /> : null}
-          {t('matters.chat.receipt.undo')}
-        </button>
+        // undo.label describes the REVERSE operation — exactly right as this button's tooltip.
+        <HoverTip asChild text={descriptor.label}>
+          <button
+            type="button"
+            disabled={state === 'busy'}
+            onClick={() => surface.runUndo(props.toolCallId, descriptor)}
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-aux text-coral',
+              'transition-colors duration-fast hover:bg-coral/10 disabled:opacity-50'
+            )}
+          >
+            {state === 'busy' ? <Loader2 size={11} className="animate-spin" /> : null}
+            {t('matters.chat.receipt.undo')}
+          </button>
+        </HoverTip>
       ) : null}
       <Briefcase size={11} strokeWidth={2} className="shrink-0 text-ink-fg-3" aria-hidden />
     </div>

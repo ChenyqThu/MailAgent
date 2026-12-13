@@ -17,7 +17,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 // chip 姓名的通讯录解析（08-28）——本文件测的是键盘/粘贴/去重，把它按「不在库」
-// 短路（chip 显示裸地址，既有 getByTitle('a@x.com') 一类断言口径不变）。
+// 短路（chip 显示裸地址，按地址找芯片的断言口径不变）。
 vi.mock('@shared/components/contacts/hooks', () => ({
   useContactsEnabled: () => ({ enabled: true, loading: false }),
   useContactsApi: () => ({ resolve: vi.fn(async () => ({ items: {} })) })
@@ -37,6 +37,16 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
 })
+
+/** 收件人芯片：完整地址在悬停提示里，按芯片上显示的文字找。 */
+function chipOf(text: string): HTMLElement {
+  const el = screen
+    .getAllByText(text)
+    .map((node) => node.closest<HTMLElement>('[data-recipient-chip]'))
+    .find((node) => node !== null)
+  if (!el) throw new Error(`no recipient chip shows ${text}`)
+  return el
+}
 
 function renderWithClient(node: React.ReactNode): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -131,7 +141,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
 
   test('chip edit into an already-present address dedups (chip removed, case-insensitive)', async () => {
     const { onChange } = setup({ values: ['a@x.com', 'b@x.com'] })
-    fireEvent.click(screen.getByTitle('b@x.com'))
+    fireEvent.click(chipOf('b@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 b@x.com')) as HTMLInputElement
@@ -142,7 +152,7 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
 
   test('chip edit into an invalid value stays in edit mode and says why; Esc keeps the original chip', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(screen.getByTitle('a@x.com'))
+    fireEvent.click(chipOf('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
@@ -152,14 +162,14 @@ describe('RecipientField — canonical address parsing (codex Finding 6)', () =>
     expect(screen.getByLabelText('编辑 a@x.com')).toBe(editInput)
     expect(screen.getByRole('alert').textContent).toContain('「not-an-email」不是完整的邮箱地址')
     fireEvent.keyDown(editInput, { key: 'Escape' })
-    expect(screen.getByTitle('a@x.com')).toBeTruthy()
+    expect(chipOf('a@x.com')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
   })
 
   test('chip edit trims wrapping punctuation before committing', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(screen.getByTitle('a@x.com'))
+    fireEvent.click(chipOf('a@x.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
@@ -362,7 +372,7 @@ describe('RecipientField — 打完整地址回车，加进来的就是这个地
 describe('RecipientField — detail popover', () => {
   test('clicking a chip opens the detail popover; 移除 removes it', async () => {
     const { onChange } = setup({ values: ['bob@acme.com'] })
-    fireEvent.click(screen.getByTitle('bob@acme.com'))
+    fireEvent.click(chipOf('bob@acme.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('移除'))
     expect(onChange).toHaveBeenCalledWith([])
@@ -370,7 +380,7 @@ describe('RecipientField — detail popover', () => {
 
   test('编辑 turns the chip into an inline input that commits on blur', async () => {
     const { onChange } = setup({ values: ['bob@acme.com'] })
-    fireEvent.click(screen.getByTitle('bob@acme.com'))
+    fireEvent.click(chipOf('bob@acme.com'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 bob@acme.com')) as HTMLInputElement
@@ -388,7 +398,7 @@ describe('RecipientField — 复制邮箱', () => {
     __resetToastStore()
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     setup({ values: ['bob@acme.com'] })
-    fireEvent.click(screen.getByTitle('bob@acme.com'))
+    fireEvent.click(chipOf('bob@acme.com'))
     fireEvent.click(await screen.findByRole('button', { name: '复制邮箱' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(useToastStore.getState().items[0]?.title).toBe(title))
@@ -443,7 +453,7 @@ describe('RecipientField — 加不进来的地址要说清楚 (compose-n05)', (
   test('chip 改成不合法的样子还没改好：算作这一栏没写完的文字，发送会被拦下；Esc 后不再算', async () => {
     const onInputChange = vi.fn()
     setup({ values: ['a@x.com'], onInputChange })
-    fireEvent.click(screen.getByTitle('a@x.com'))
+    fireEvent.click(chipOf('a@x.com'))
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'a@' } })
@@ -455,7 +465,7 @@ describe('RecipientField — 加不进来的地址要说清楚 (compose-n05)', (
 
   test('编辑 chip 改成自己的地址：留在编辑态并说明', async () => {
     const { onChange } = setup({ values: ['a@x.com'] })
-    fireEvent.click(screen.getByTitle('a@x.com'))
+    fireEvent.click(chipOf('a@x.com'))
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
     const editInput = (await screen.findByLabelText('编辑 a@x.com')) as HTMLInputElement
     fireEvent.change(editInput, { target: { value: 'me@acme.com' } })

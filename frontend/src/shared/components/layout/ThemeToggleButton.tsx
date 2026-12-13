@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { Moon, Sun } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useAppearance } from '@shared/state/appearance'
 
 export function ThemeToggleButton(): React.ReactElement {
@@ -21,25 +22,26 @@ export function ThemeToggleButton(): React.ReactElement {
   const title = t(resolved === 'dark' ? 'titleBar.themeToLight' : 'titleBar.themeToDark')
 
   return (
-    <button
-      type="button"
-      onClick={() => setThemeMode(resolved === 'dark' ? 'light' : 'dark')}
-      title={title}
-      aria-label={title}
-      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      className={cn(
-        'flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
-        'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
-      )}
-    >
-      <span className="icon-swap">
-        <span className="icon-swap-item" data-active={resolved === 'light' ? 'true' : 'false'}>
-          <Sun size={13} strokeWidth={2} />
+    <HoverTip asChild text={title}>
+      <button
+        type="button"
+        onClick={() => setThemeMode(resolved === 'dark' ? 'light' : 'dark')}
+        aria-label={title}
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        className={cn(
+          'flex items-center justify-center p-1.5 rounded transition-colors duration-fast',
+          'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-3 active:bg-ink-4'
+        )}
+      >
+        <span className="icon-swap">
+          <span className="icon-swap-item" data-active={resolved === 'light' ? 'true' : 'false'}>
+            <Sun size={13} strokeWidth={2} />
+          </span>
+          <span className="icon-swap-item" data-active={resolved === 'dark' ? 'true' : 'false'}>
+            <Moon size={13} strokeWidth={2} />
+          </span>
         </span>
-        <span className="icon-swap-item" data-active={resolved === 'dark' ? 'true' : 'false'}>
-          <Moon size={13} strokeWidth={2} />
-        </span>
-      </span>
-    </button>
+      </button>
+    </HoverTip>
   )
 }

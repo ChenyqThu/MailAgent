@@ -154,7 +154,12 @@ export function NewGroupDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className="max-w-md"
+        dismiss={{
+          dirty: creating || title.trim() !== '' || topic.trim() !== '' || picked.size > 0
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('groupChat.dialogTitle')}</DialogTitle>
         </DialogHeader>

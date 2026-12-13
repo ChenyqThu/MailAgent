@@ -5,6 +5,7 @@ import { Dices } from 'lucide-react'
 
 import type { AgentAvatarConfig } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { BotAvatar } from '@shared/bot-avatar/BotAvatar'
 import { useBotAvatarTheme } from '@shared/bot-avatar/useBotAvatarTheme'
 import { useShowcaseState } from '@shared/bot-avatar/useShowcaseState'
@@ -170,16 +171,17 @@ export function AgentAvatarEditor({
               />
             </span>
             <div className="min-w-0 flex-1" />
-            <button
-              type="button"
-              data-testid="avatar-shuffle"
-              aria-label={t('agents.avatar.shuffle')}
-              title={t('agents.avatar.shuffle')}
-              onClick={() => emit(shuffledAgentAvatar(agentId, value))}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-ink-border text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 motion-reduce:transition-none"
-            >
-              <Dices size={15} aria-hidden />
-            </button>
+            <HoverTip asChild text={t('agents.avatar.shuffle')}>
+              <button
+                type="button"
+                data-testid="avatar-shuffle"
+                aria-label={t('agents.avatar.shuffle')}
+                onClick={() => emit(shuffledAgentAvatar(agentId, value))}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-ink-border text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 motion-reduce:transition-none"
+              >
+                <Dices size={15} aria-hidden />
+              </button>
+            </HoverTip>
           </div>
 
           <div>
@@ -197,22 +199,22 @@ export function AgentAvatarEditor({
               data-testid="avatar-shape-grid"
             >
               {BOT_AVATAR_SHAPES.map((shape) => (
-                <button
-                  key={shape}
-                  type="button"
-                  aria-label={shape}
-                  aria-pressed={resolved.shape === shape}
-                  title={shape}
-                  onClick={() => setShape(shape)}
-                  className={cn(
-                    'grid aspect-square place-items-center rounded-lg border transition-colors duration-fast motion-reduce:transition-none',
-                    resolved.shape === shape
-                      ? 'border-coral bg-coral/10'
-                      : 'border-transparent hover:border-ink-border hover:bg-ink-3'
-                  )}
-                >
-                  <BotAvatar config={{ shape, color: resolved.color }} size={30} />
-                </button>
+                <HoverTip key={shape} asChild text={shape}>
+                  <button
+                    type="button"
+                    aria-label={shape}
+                    aria-pressed={resolved.shape === shape}
+                    onClick={() => setShape(shape)}
+                    className={cn(
+                      'grid aspect-square place-items-center rounded-lg border transition-colors duration-fast motion-reduce:transition-none',
+                      resolved.shape === shape
+                        ? 'border-coral bg-coral/10'
+                        : 'border-transparent hover:border-ink-border hover:bg-ink-3'
+                    )}
+                  >
+                    <BotAvatar config={{ shape, color: resolved.color }} size={30} />
+                  </button>
+                </HoverTip>
               ))}
             </div>
           </div>
@@ -223,27 +225,27 @@ export function AgentAvatarEditor({
             </div>
             <div className="flex flex-wrap gap-1.5" data-testid="avatar-color-grid">
               {BOT_AVATAR_COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={color}
-                  aria-pressed={resolved.color === color}
-                  title={color}
-                  onClick={() => setColor(color)}
-                  className={cn(
-                    'grid h-7 w-7 place-items-center rounded-full border transition-transform duration-fast motion-reduce:transition-none',
-                    resolved.color === color
-                      ? 'scale-110 border-coral'
-                      : 'border-transparent hover:scale-105 hover:border-ink-border'
-                  )}
-                >
-                  {/* swatch 圆点用 body 主色（跟随主题），不渲染整只 bot —— Grok 同款纯色点 */}
-                  <span
-                    aria-hidden
-                    className="h-5 w-5 rounded-full border border-ink-border-soft"
-                    style={{ background: COLORS[color][theme].body }}
-                  />
-                </button>
+                <HoverTip key={color} asChild text={color}>
+                  <button
+                    type="button"
+                    aria-label={color}
+                    aria-pressed={resolved.color === color}
+                    onClick={() => setColor(color)}
+                    className={cn(
+                      'grid h-7 w-7 place-items-center rounded-full border transition-transform duration-fast motion-reduce:transition-none',
+                      resolved.color === color
+                        ? 'scale-110 border-coral'
+                        : 'border-transparent hover:scale-105 hover:border-ink-border'
+                    )}
+                  >
+                    {/* swatch 圆点用 body 主色（跟随主题），不渲染整只 bot —— Grok 同款纯色点 */}
+                    <span
+                      aria-hidden
+                      className="h-5 w-5 rounded-full border border-ink-border-soft"
+                      style={{ background: COLORS[color][theme].body }}
+                    />
+                  </button>
+                </HoverTip>
               ))}
             </div>
           </div>

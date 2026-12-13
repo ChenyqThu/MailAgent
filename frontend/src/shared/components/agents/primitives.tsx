@@ -44,6 +44,7 @@ import {
 
 import type { ReportCadence, ReportStatus, ReportTone } from '@shared/api/types'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { STATUS_META, toneAlpha, toneColor } from './lib'
 
 // 设计稿 icon name → lucide 组件。
@@ -189,8 +190,10 @@ export function StatusBadge({
 
 export function CadencePill({ cadence }: { cadence: ReportCadence }): React.ReactElement {
   const { t } = useTranslation()
+  const label = enumLabel(t, 'agents.cadence', cadence, { onUnknown: 'generic' })
   return (
     <span
+      title={label.title}
       style={{
         fontFamily: 'ui-monospace, monospace',
         fontSize: 10.5,
@@ -202,7 +205,7 @@ export function CadencePill({ cadence }: { cadence: ReportCadence }): React.Reac
         border: '1px solid rgb(var(--ink-border))'
       }}
     >
-      {t(`agents.cadence.${cadence}`, { defaultValue: cadence })}
+      {label.text}
     </span>
   )
 }

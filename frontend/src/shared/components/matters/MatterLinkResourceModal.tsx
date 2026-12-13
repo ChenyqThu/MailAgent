@@ -499,7 +499,17 @@ export function MatterLinkResourceModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[84vh] w-[660px] max-w-[calc(100vw-2rem)] grid-rows-[auto_auto_1fr_auto]">
+      <DialogContent
+        dismiss={{
+          dirty:
+            link.isPending ||
+            mailPicked.length > 0 ||
+            attachmentPicked.length > 0 ||
+            libraryPicked.length > 0 ||
+            rawLinks.trim() !== ''
+        }}
+        className="max-h-[84vh] w-[660px] max-w-[calc(100vw-2rem)] grid-rows-[auto_auto_1fr_auto]"
+      >
         <DialogHeader>
           <DialogTitle>{t('matters.linkResource.title')}</DialogTitle>
           <DialogDescription>{t('matters.linkResource.subtitle')}</DialogDescription>

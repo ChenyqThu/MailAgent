@@ -217,7 +217,16 @@ function SkillInstallDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
+      <DialogContent
+        dismiss={{
+          dirty:
+            fetching ||
+            confirming ||
+            inputValue.trim() !== '' ||
+            preview !== (initialPreview ?? null)
+        }}
+        className="max-w-xl max-h-[85vh] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>
             {preview?.isUpgrade

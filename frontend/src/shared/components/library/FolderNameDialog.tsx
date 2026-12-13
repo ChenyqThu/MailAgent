@@ -68,7 +68,11 @@ export function FolderNameDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent className="w-[440px]" aria-describedby={undefined}>
+      <DialogContent
+        dismiss={{ dirty: busy || name !== initial }}
+        className="w-[440px]"
+        aria-describedby={undefined}
+      >
         <form onSubmit={(event) => void submit(event)} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>

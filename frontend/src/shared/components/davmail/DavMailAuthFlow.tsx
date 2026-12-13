@@ -307,7 +307,11 @@ export function DavMailAuthFlow({
 
   if (variant === 'dialog') {
     return (
-      <DialogContent className="max-w-xl">
+      <DialogContent
+        // 授权进行到一半（已开登录页或贴了回调链接）时点外面不关，免得要从头再来。
+        dismiss={{ dirty: !done && (starting || submitting || session !== null || callback !== '') }}
+        className="max-w-xl"
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

@@ -450,6 +450,7 @@ export function CalendarLayout(): React.ReactElement {
     if (cur) setActive(cur)
   }, [])
 
+  const hasDateNav = view === 'today' || view === 'week' || view === 'month'
   useCalendarShortcuts({
     onView: setView,
     onToday: handleToday,
@@ -461,7 +462,8 @@ export function CalendarLayout(): React.ReactElement {
     onNextEvent: handleNextEvent,
     onPrevEvent: handlePrevEvent,
     // 抽屉开着时 ↩ 是编辑，归抽屉。
-    onOpenSelected: active ? undefined : handleOpenSelected
+    onOpenSelected: active ? undefined : handleOpenSelected,
+    hasDateNav
   })
   const onCreate = caps.write ? openCreate : undefined
   // ⌥ + 方向键改期: 与拖动同一判据 —— 列表数据里有这一场 (不是临时拼出来的), 自己是组织者。
@@ -491,7 +493,6 @@ export function CalendarLayout(): React.ReactElement {
   })
   const joinable = nextJoinableMeeting(thisWeekEvents ?? [], now)
   const overlayOpen = useCalendarView((s) => s.blockingOverlays > 0)
-  const hasDateNav = view === 'today' || view === 'week' || view === 'month'
   useRegisterPaletteCommands(
     'calendar',
     [

@@ -121,7 +121,10 @@ export function NotionDbSelectDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent className="max-w-xl">
+      <DialogContent
+        dismiss={{ dirty: busy || emailId !== '' || calendarId !== '' }}
+        className="max-w-xl"
+      >
         <DialogHeader>
           <DialogTitle>
             {t('settings.accounts.notion.oauth.select.title', {

@@ -36,7 +36,7 @@ vi.mock('@shared/components/library/LibraryFilePickerDialog', async () => {
   return {
     LibraryFilePickerDialog: (props: { open: boolean; onOpenChange: (open: boolean) => void }) => (
       <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent dismiss="free" aria-describedby={undefined}>
           <DialogTitle>资料库</DialogTitle>
         </DialogContent>
       </Dialog>

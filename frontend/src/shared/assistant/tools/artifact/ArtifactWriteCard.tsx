@@ -3,10 +3,11 @@ import { AlertTriangle, Code2, ExternalLink, Eye, UploadCloud } from 'lucide-rea
 import { useTranslation } from 'react-i18next'
 
 import { openExternal } from '@shared/components/connectors/consoleShared'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { artifactWorkspaceId } from '../../inspector/deriveSessionWorkspace'
 import { useSessionInspector } from '../../inspector/inspectorContext'
 import { ApprovalActions, CardDetails, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, toolErrorDetail } from '../_cardShell.lib'
+import { deriveCardPhase, describeToolError } from '../_cardShell.lib'
 import { readArtifactWriteInput, readArtifactWriteOutput } from './artifactWriteCard.lib'
 
 export function ArtifactWriteCard(props: ToolCallMessagePartProps): React.JSX.Element {
@@ -31,7 +32,7 @@ export function ArtifactWriteCard(props: ToolCallMessagePartProps): React.JSX.El
   const displayVersion = output?.version ?? input.version
   const displayVisibility = input.visibility
   const reviewUrl = output?.reviewUrl ?? output?.shareUrl
-  const errorDetail = phase === 'error' ? toolErrorDetail(result) : null
+  const failure = phase === 'error' ? describeToolError(result, t) : null
 
   const onApprove = (): Promise<void> => respondToApproval({ approved: true })
   const onReject = (reason?: string): Promise<void> =>
@@ -122,8 +123,11 @@ export function ArtifactWriteCard(props: ToolCallMessagePartProps): React.JSX.El
           </div>
         ) : null}
 
-        {phase === 'error' && errorDetail ? (
-          <div className="text-aux text-fail">{errorDetail}</div>
+        {failure ? (
+          <div className="flex items-start gap-1">
+            <div className="min-w-0 flex-1 text-aux text-fail">{failure.message}</div>
+            {failure.details !== '' ? <CopyDetailsButton details={failure.details} /> : null}
+          </div>
         ) : null}
 
         {phase === 'pending' && (input.html || input.code) ? (

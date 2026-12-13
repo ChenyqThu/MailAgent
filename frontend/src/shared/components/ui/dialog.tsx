@@ -48,9 +48,9 @@ export interface DialogContentProps extends React.ComponentPropsWithoutRef<
 > {
   /**
    * 点弹窗外面时怎么办，见 `OverlayDismiss`。带输入框的弹窗传 `{ dirty: 有没保存的改动 }`，
-   * 纯展示的传 `'free'`；不传等同 `'free'`。Esc、× 和取消按钮不受影响。
+   * 纯展示的传 `'free'`。必填：每个弹窗都要显式决定。Esc、× 和取消按钮不受影响。
    */
-  dismiss?: OverlayDismiss
+  dismiss: OverlayDismiss
 }
 
 export const DialogContent = React.forwardRef<

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 通讯录 WP4 —— PersonChip 两态：
-//   · 在库 = pill 按钮（Monogram + 姓名 + title「打开 {name} 的人物页」），点击回调带 id；
+//   · 在库 = pill 按钮（Monogram + 姓名 + 悬停提示「打开 {name} 的人物页」），点击回调带 id；
 //   · 不在库 = 不可点 <span>（虚线态，title 明说不建占位记录）—— 没有 button 角色。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -23,11 +23,12 @@ const contact = {
 }
 
 describe('PersonChip', () => {
-  test('在库：pill 按钮显示姓名，title 用 contacts.chip.open 插值，点击回调带 contact id', () => {
+  test('在库：pill 按钮显示姓名，悬停提示用 contacts.chip.open 插值，点击回调带 contact id', () => {
     const onOpen = vi.fn()
     render(<PersonChip contact={contact} addr="alice@x.com" onOpen={onOpen} />)
     const button = screen.getByRole('button', { name: /Alice Chen/ })
-    expect(button.getAttribute('title')).toBe('打开 Alice Chen 的人物页')
+    fireEvent.mouseEnter(button)
+    expect(screen.getByRole('tooltip').textContent).toBe('打开 Alice Chen 的人物页')
     fireEvent.click(button)
     expect(onOpen).toHaveBeenCalledTimes(1)
     expect(onOpen).toHaveBeenCalledWith(7)

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight, MoreHorizontal } from 'lucide-react'
 
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { TodaySectionRow } from './TodaySectionRow'
 import type { TodaySectionItem } from './todaySections'
@@ -42,15 +43,17 @@ export function TodayReplyThreadRow({
             {t('today.replyMessageCount', { count: messages.length })}
           </button>
         )}
-        <button
-          ref={menuRef}
-          type="button"
-          aria-label={t('today.replyActions')}
-          onClick={() => setMenuOpen(!menuOpen)}
-          className="ml-auto rounded px-1 py-1 hover:bg-ink-3"
-        >
-          <MoreHorizontal size={14} />
-        </button>
+        <HoverTip asChild text={t('today.replyActions')}>
+          <button
+            ref={menuRef}
+            type="button"
+            aria-label={t('today.replyActions')}
+            onClick={() => setMenuOpen(!menuOpen)}
+            className="ml-auto rounded px-1 py-1 hover:bg-ink-3"
+          >
+            <MoreHorizontal size={14} />
+          </button>
+        </HoverTip>
         <Popmenu
           open={menuOpen}
           onClose={() => setMenuOpen(false)}

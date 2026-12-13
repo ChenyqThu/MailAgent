@@ -34,6 +34,7 @@ function makeHandlers(over: Partial<Handlers> = {}): Handlers {
     onNextEvent: vi.fn(),
     onPrevEvent: vi.fn(),
     onOpenSelected: vi.fn(),
+    hasDateNav: true,
     ...over
   }
 }
@@ -188,6 +189,16 @@ describe('useCalendarShortcuts — 视图、翻页和同步', () => {
     })
     for (const fn of [h.onToday, h.onPrev, h.onNext, h.onSync]) expect(fn).toHaveBeenCalledTimes(1)
   })
+
+  test('列表、周期会议视图没有日期可翻：T、←、→ 不响应，也不拦住按键', () => {
+    const h = makeHandlers({ hasDateNav: false })
+    withHook(h, () => {
+      for (const key of ['t', 'ArrowLeft', 'ArrowRight']) {
+        expect(press({ key }).defaultPrevented).toBe(false)
+      }
+    })
+    for (const fn of [h.onToday, h.onPrev, h.onNext]) expect(fn).not.toHaveBeenCalled()
+  })
 })
 
 describe('useCalendarShortcuts — 让位', () => {
@@ -197,7 +208,9 @@ describe('useCalendarShortcuts — 让位', () => {
     press({ key: 'm', target })
   }
   const expectQuiet = (h: Handlers): void => {
-    for (const fn of Object.values(h)) expect(fn).not.toHaveBeenCalled()
+    for (const fn of Object.values(h)) {
+      if (typeof fn === 'function') expect(fn).not.toHaveBeenCalled()
+    }
   }
 
   test('编辑弹窗打开时全部让位；⌘R 仍拦住刷新但不同步', () => {

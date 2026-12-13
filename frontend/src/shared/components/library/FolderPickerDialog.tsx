@@ -161,7 +161,7 @@ export function FolderPickerDialog({
         onOpenChange(next)
       }}
     >
-      <DialogContent className="w-[520px]">
+      <DialogContent dismiss={busy ? { dirty: true } : 'free'} className="w-[520px]">
         <DialogHeader>
           <DialogTitle>{t(TITLE_KEY[mode])}</DialogTitle>
           <DialogDescription>

@@ -1280,6 +1280,7 @@
     "stopHint": "停止本轮：正在回复和排队中的成员都会停下",
     "stopFailed": "没能停止本轮，请稍后再点「停止本轮」",
     "stoppedPrefix": "已停止：{reason}",
+    "stoppedReasonOther": "其他原因",
     "stoppedDetailToggle": "查看技术详情",
     "stoppedDetail": "技术详情：{reason}",
     "emptyThreadOrchestrated": "群已建好。@ 一位成员来点名，或 @所有人 让大家各说一轮；实时成员会自动回复。",

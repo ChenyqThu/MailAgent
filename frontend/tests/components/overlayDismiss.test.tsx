@@ -25,7 +25,7 @@ function clickOutside(): void {
   fireEvent.click(document.body)
 }
 
-function renderDialog(dismiss?: OverlayDismiss): { onOpenChange: ReturnType<typeof vi.fn> } {
+function renderDialog(dismiss: OverlayDismiss): { onOpenChange: ReturnType<typeof vi.fn> } {
   const onOpenChange = vi.fn()
   render(
     <Dialog open onOpenChange={onOpenChange}>
@@ -40,17 +40,11 @@ function renderDialog(dismiss?: OverlayDismiss): { onOpenChange: ReturnType<type
 }
 
 describe('DialogContent dismiss', () => {
-  test('不声明、或声明 free：点外面就关', async () => {
-    const first = renderDialog()
+  test('声明 free：点外面就关', async () => {
+    const { onOpenChange } = renderDialog('free')
     await radixReady()
     clickOutside()
-    expect(first.onOpenChange).toHaveBeenCalledWith(false)
-    cleanup()
-
-    const second = renderDialog('free')
-    await radixReady()
-    clickOutside()
-    expect(second.onOpenChange).toHaveBeenCalledWith(false)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   test('没有改动（dirty: false）：点外面照常关，不算被拦', async () => {

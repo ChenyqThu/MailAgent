@@ -28,6 +28,7 @@ import {
 
 import type { NotificationCategory, NotificationItem } from '@shared/api/types/notifications'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
@@ -297,24 +298,25 @@ function NotificationRow({
           谈起，留一个看不见但可聚焦的按钮等于给键盘用户挂一条死路。 */}
       {!history && (
         <span className="-mr-1 shrink-0">
-          <button
-            ref={moreRef}
-            type="button"
-            aria-label={t('notifications.menu.trigger')}
-            title={t('notifications.menu.trigger')}
-            onClick={(event) => {
-              event.stopPropagation()
-              onMenuOpenChange(menuOpen ? null : item.id)
-            }}
-            className={cn(
-              'mt-px grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 opacity-0',
-              'transition-opacity duration-fast ease-standard',
-              'hover:bg-ink-fg/[0.08] hover:text-ink-fg focus-visible:opacity-100 group-hover:opacity-100',
-              menuOpen && 'opacity-100'
-            )}
-          >
-            <MoreHorizontal size={13} />
-          </button>
+          <HoverTip asChild text={t('notifications.menu.trigger')}>
+            <button
+              ref={moreRef}
+              type="button"
+              aria-label={t('notifications.menu.trigger')}
+              onClick={(event) => {
+                event.stopPropagation()
+                onMenuOpenChange(menuOpen ? null : item.id)
+              }}
+              className={cn(
+                'mt-px grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 opacity-0',
+                'transition-opacity duration-fast ease-standard',
+                'hover:bg-ink-fg/[0.08] hover:text-ink-fg focus-visible:opacity-100 group-hover:opacity-100',
+                menuOpen && 'opacity-100'
+              )}
+            >
+              <MoreHorizontal size={13} />
+            </button>
+          </HoverTip>
         </span>
       )}
 

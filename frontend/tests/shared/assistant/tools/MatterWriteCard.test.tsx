@@ -72,7 +72,8 @@ describe('MatterWriteCard — write receipt inside the Matter Chat panel', () =>
     // 🔴 the reverse-operation wording must NOT be the headline (it would read as "already undone").
     expect(screen.queryByText('已写入 · 撤销新增事项条目')).toBeNull()
     // it IS the undo button's tooltip — that is the action it names.
-    expect(screen.getByText('撤销').closest('button')?.title).toBe('撤销新增事项条目')
+    fireEvent.mouseEnter(screen.getByText('撤销').closest('button')!)
+    expect(screen.getByRole('tooltip').textContent).toBe('撤销新增事项条目')
     fireEvent.click(screen.getByText('撤销'))
     expect(runUndo).toHaveBeenCalledWith('tc-1', UNDO)
   })

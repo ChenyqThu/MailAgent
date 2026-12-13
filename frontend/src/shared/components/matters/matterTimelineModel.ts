@@ -26,9 +26,21 @@
  */
 
 import type { MatterEvent } from '@shared/api/types/matter'
+import { enumLabel } from '@shared/lib/enumLabel'
 
 /** 只要 key + 插值，故不引 i18next 的 TFunction 类型（那会把纯模块拽上 react-i18next）。 */
 export type Translate = (key: string, options?: Record<string, unknown>) => string
+
+/**
+ * 系统词表里的值 → 文字；认不出返回 null，由调用方换成通用说法。句子里挂不了悬停提示，
+ * 内部标识不进正文。
+ */
+function vocabLabel(t: Translate, prefix: string, value: string): string | null {
+  // enumLabel 只用到 t(key, options)，Translate 的形状够用。
+  const tf = t as unknown as Parameters<typeof enumLabel>[0]
+  const label = enumLabel(tf, prefix, value, { onUnknown: 'generic' })
+  return label.known ? label.text : null
+}
 
 /** 外部 Agent 经 MCP 写事项时，后端把操作人记成 `mcp:<密钥名>`（`src/skills/builtin/_common.py`
  *  的 `MCP_ACTOR_PREFIX`，两边由 matterTimelineModel.test.ts 比对）。 */
@@ -439,7 +451,7 @@ function fieldShape(field: string, domain: ChangeDomain): FieldShape {
 }
 
 function fieldLabel(field: string, t: Translate): string {
-  return t(`matters.eventField.${field}`, { defaultValue: field })
+  return vocabLabel(t, 'matters.eventField', field) ?? t('matters.narrative.unknownField')
 }
 
 /** 「后端截断过」的省略号。渲染层也要用（正文块），从这里导出保持单份。 */
@@ -489,13 +501,15 @@ function renderValue(
   if (raw === null || raw === undefined) return null
   switch (shape) {
     case 'status':
-      return t(`matters.status.${String(raw)}`, { defaultValue: String(raw) })
+      return vocabLabel(t, 'matters.status', String(raw)) ?? t('common.unknownValue')
     case 'itemStatus':
-      return t(`matters.narrative.itemStatus.${String(raw)}`, { defaultValue: String(raw) })
+      return vocabLabel(t, 'matters.narrative.itemStatus', String(raw)) ?? t('common.unknownValue')
     case 'health':
-      return t(`matters.health.${String(raw)}`, { defaultValue: String(raw) })
+      return vocabLabel(t, 'matters.health', String(raw)) ?? t('common.unknownValue')
     case 'itemKind':
-      return t(`matters.item.kinds.${String(raw)}`, { defaultValue: String(raw) })
+      return (
+        vocabLabel(t, 'matters.item.kinds', String(raw)) ?? t('matters.narrative.itemFallbackKind')
+      )
     case 'priority':
       return String(raw).toUpperCase()
     case 'date': {
@@ -635,14 +649,14 @@ function fieldsDetail(event: MatterEvent, t: Translate): string | undefined {
 /** 兜底：通用事件名 + 「改动：字段名」。老行、以及任何没写模板的新 kind 都落到这里。 */
 function genericSentence(event: MatterEvent, t: Translate): TimelineSentence {
   const detail = fieldsDetail(event, t)
-  const text = t(`matters.events.${event.kind}`, { defaultValue: event.kind })
+  const text = vocabLabel(t, 'matters.events', event.kind) ?? t('matters.narrative.unknownEvent')
   return detail ? { text, detail } : { text }
 }
 
 function itemKindLabel(payload: Record<string, unknown>, t: Translate): string {
   const kind = readText(payload, 'kind')
   return kind
-    ? t(`matters.item.kinds.${kind}`, { defaultValue: kind })
+    ? (vocabLabel(t, 'matters.item.kinds', kind) ?? t('matters.narrative.itemFallbackKind'))
     : t('matters.narrative.itemFallbackKind')
 }
 
@@ -878,12 +892,12 @@ function narrateEventText(
 
     /* ---- 关注信号 ---- */
     case 'attention_opened': {
+      // 认不出的信号种类和没写种类一样，用不带种类的句子。
       const kind = readText(payload, 'kind')
-      return kind === null
+      const label = kind === null ? null : vocabLabel(t, 'matters.attention.kind', kind)
+      return label === null
         ? say('attention_opened_plain')
-        : say('attention_opened', {
-            kind: t(`matters.attention.kind.${kind}`, { defaultValue: kind })
-          })
+        : say('attention_opened', { kind: label })
     }
     case 'attention_resolved':
     case 'attention_snoozed':
@@ -900,7 +914,7 @@ function narrateEventText(
 function resourceKindLabel(payload: Record<string, unknown>, t: Translate): string {
   const kind = readText(payload, 'resource_kind')
   return kind
-    ? t(`matters.context.kind.${kind}`, { defaultValue: kind })
+    ? (vocabLabel(t, 'matters.context.kind', kind) ?? t('matters.narrative.resourceFallbackKind'))
     : t('matters.narrative.resourceFallbackKind')
 }
 
@@ -1015,7 +1029,8 @@ export function narrateTimelineGroup(group: TimelineGroup, t: Translate): Timeli
   // 没写复数模板的 kind：「调整资料可见性 · 3 条」。计数永远在，信息不丢。
   return {
     text: t('matters.narrative.grouped.generic', {
-      label: t(`matters.events.${group.head.kind}`, { defaultValue: group.head.kind }),
+      label:
+        vocabLabel(t, 'matters.events', group.head.kind) ?? t('matters.narrative.unknownEvent'),
       count
     })
   }

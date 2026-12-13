@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { ContactGender, ContactKind } from '@shared/api/types/contact'
 
 /** 双向条（3px 细条，填充比 = 我发出 / 总往来）——「认识的人」的唯一视觉信号。 */
@@ -242,21 +243,22 @@ export function LockPill({
   const { t } = useTranslation()
   const microCls = useCjkMonoSwap('text-micro')
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onToggle}
-      title={locked ? t('contacts.detail.lockHint') : t('contacts.detail.editHint')}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px leading-4 transition-colors',
-        microCls,
-        locked
-          ? 'border-ink-border bg-ink-fg/[0.05] text-ink-fg-1 hover:bg-ink-fg/[0.09]'
-          : 'border-transparent bg-transparent text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg-1'
-      )}
-    >
-      {locked ? <Lock size={9.5} /> : <LockOpen size={9.5} />}
-      {locked ? t('contacts.detail.locked') : t('contacts.detail.unlocked')}
-    </button>
+    <HoverTip asChild text={locked ? t('contacts.detail.lockHint') : t('contacts.detail.editHint')}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onToggle}
+        className={cn(
+          'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px leading-4 transition-colors',
+          microCls,
+          locked
+            ? 'border-ink-border bg-ink-fg/[0.05] text-ink-fg-1 hover:bg-ink-fg/[0.09]'
+            : 'border-transparent bg-transparent text-ink-fg-3 hover:bg-ink-3 hover:text-ink-fg-1'
+        )}
+      >
+        {locked ? <Lock size={9.5} /> : <LockOpen size={9.5} />}
+        {locked ? t('contacts.detail.locked') : t('contacts.detail.unlocked')}
+      </button>
+    </HoverTip>
   )
 }

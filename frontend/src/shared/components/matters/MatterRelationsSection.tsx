@@ -318,7 +318,12 @@ function MatterRelationAddDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] max-w-lg grid-rows-[auto_1fr_auto]">
+      <DialogContent
+        dismiss={{
+          dirty: create.isPending || target !== null || type !== 'related_to' || note.trim() !== ''
+        }}
+        className="max-h-[80vh] max-w-lg grid-rows-[auto_1fr_auto]"
+      >
         <DialogHeader>
           <DialogTitle>{t('matters.relations.addTitle')}</DialogTitle>
           <DialogDescription>{t('matters.relations.addDescription')}</DialogDescription>

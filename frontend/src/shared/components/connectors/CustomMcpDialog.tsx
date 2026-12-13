@@ -299,9 +299,21 @@ export function CustomMcpDialog({
     }
   }
 
+  // argsText / cwd / 键值行不走 markEdited，单独和打开时的值比。
+  const dirty =
+    saving ||
+    edited.size > 0 ||
+    argsText !== (initialConnector?.stdio_command?.args ?? []).join(' ') ||
+    cwd !== (initialConnector?.stdio_command?.cwd ?? '') ||
+    headerRows.length > 0 ||
+    envRows.length > 0
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto scrollbar-thin">
+      <DialogContent
+        dismiss={{ dirty }}
+        className="max-w-lg max-h-[85vh] overflow-y-auto scrollbar-thin"
+      >
         <DialogHeader>
           <DialogTitle>
             {editing

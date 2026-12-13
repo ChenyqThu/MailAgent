@@ -204,3 +204,40 @@ describe('标签管理 —— 删除后 8 秒内可撤销', () => {
     expect(en('undo.windowHint', { seconds: 8 })).toBe('Undo within 8 seconds')
   })
 })
+
+describe('标签管理 —— 点外面关闭', () => {
+  /** Radix 在弹窗挂稳之后再晚一拍才开始监听「点外面」。 */
+  const radixReady = (): Promise<void> =>
+    act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+  const clickOutside = (): void => {
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+  }
+  const renderAlone = (): ReturnType<typeof vi.fn> => {
+    const onOpenChange = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MatterTagManagerModal open tags={[makeTag('客户', 3)]} onOpenChange={onOpenChange} />
+      </QueryClientProvider>
+    )
+    return onOpenChange
+  }
+
+  test('改了名又改回原名：没有改动，点外面照常关', async () => {
+    const onOpenChange = renderAlone()
+    await radixReady()
+    const input = screen.getByDisplayValue('客户')
+    fireEvent.change(input, { target: { value: '客户 A' } })
+    fireEvent.change(input, { target: { value: '客户' } })
+    clickOutside()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  test('名字确实改了：点外面不关', async () => {
+    const onOpenChange = renderAlone()
+    await radixReady()
+    fireEvent.change(screen.getByDisplayValue('客户'), { target: { value: '客户 A' } })
+    clickOutside()
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  })
+})

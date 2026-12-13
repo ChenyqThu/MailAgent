@@ -26,6 +26,9 @@ interface ShortcutOpts {
   onPrevEvent: () => void
   /** 不传 = ↩ 现在不归页面（详情抽屉开着时 ↩ 是编辑，由抽屉自己接）。 */
   onOpenSelected?: () => void
+  /** 当前视图有没有日期可翻。列表从今天起、周期会议表没有时间轴：T、←、→ 都不接，
+   *  否则会悄悄改掉当前日期，切回日、周、月视图时停在别的地方。 */
+  hasDateNav: boolean
 }
 
 const VIEW_SEQUENCES: ReadonlyArray<readonly [ShortcutId, CalendarView]> = [
@@ -70,7 +73,7 @@ export function activatesOnEnter(target: EventTarget | null): boolean {
 
 export function useCalendarShortcuts(opts: ShortcutOpts): void {
   const { onView, onToday, onPrev, onNext, onSync, onNew } = opts
-  const { onNextEvent, onPrevEvent, onOpenSelected } = opts
+  const { onNextEvent, onPrevEvent, onOpenSelected, hasDateNav } = opts
 
   const run = (evt: KeyboardEvent, action: () => void): boolean => {
     if (calendarKeysYield(evt.target)) return false
@@ -79,8 +82,10 @@ export function useCalendarShortcuts(opts: ShortcutOpts): void {
     return true
   }
 
-  useKeymapShortcut('calToday', (evt) => run(evt, onToday))
-  useKeymapShortcut('calPrevNext', (evt) => run(evt, evt.key === 'ArrowLeft' ? onPrev : onNext))
+  useKeymapShortcut('calToday', (evt) => run(evt, onToday), { enabled: hasDateNav })
+  useKeymapShortcut('calPrevNext', (evt) => run(evt, evt.key === 'ArrowLeft' ? onPrev : onNext), {
+    enabled: hasDateNav
+  })
   useKeymapShortcut('calNextEvent', (evt) => run(evt, onNextEvent))
   useKeymapShortcut('calPrevEvent', (evt) => run(evt, onPrevEvent))
   useKeymapShortcut('calNewEvent', (evt) => run(evt, onNew!), { enabled: onNew !== undefined })

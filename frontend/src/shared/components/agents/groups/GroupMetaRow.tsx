@@ -8,6 +8,7 @@ import { ChevronRight, Info, RotateCcw } from 'lucide-react'
 
 import type { AgentAvatarConfig } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
@@ -56,7 +57,11 @@ export function GroupMetaRow({
   const [expanded, setExpanded] = useState(false)
 
   if (item.kind === 'stopped') {
-    const human = t(`groupChat.stopped.${item.reason}`, { defaultValue: item.reason })
+    // 原值在下面的「技术详情」里。
+    const human = enumLabel(t, 'groupChat.stopped', item.reason, {
+      onUnknown: 'generic',
+      genericKey: 'groupChat.stoppedReasonOther'
+    }).text
     return (
       <div className="flex flex-col items-center py-1">
         <div className="flex items-center gap-1 text-meta text-ink-fg-2">

@@ -268,7 +268,7 @@ export function CatalogDetailPane({
           if (!open) setNoticeOpen(false)
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent dismiss="free" className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('settings.connectors.catalog.outboundDialog.title')}</DialogTitle>
             <DialogDescription className="whitespace-pre-line">

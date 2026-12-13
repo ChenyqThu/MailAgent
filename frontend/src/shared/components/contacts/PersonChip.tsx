@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { ContactKind } from '@shared/api/types/contact'
 import { cn } from '@shared/lib/cn'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { Monogram } from './Monogram'
 
@@ -49,31 +50,32 @@ export function PersonChip({ contact, addr, big, onOpen }: PersonChipProps): Rea
   }
   const name = contact.displayName || contact.formalName || contact.primaryEmail || addr
   return (
-    <button
-      type="button"
-      onClick={onOpen ? () => onOpen(contact.id) : undefined}
-      title={t('contacts.chip.open', { name })}
-      className={cn(
-        'group/chip inline-flex items-center rounded-full border border-ink-border',
-        'bg-ink-fg/[0.03] transition-colors duration-fast ease-standard',
-        'hover:border-coral/35 hover:bg-coral/[0.08]',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-        big ? 'gap-1.5 py-[3px] pl-1 pr-2' : 'gap-1 py-0.5 pl-[3px] pr-[7px]'
-      )}
-    >
-      <Monogram
-        displayName={contact.displayName}
-        primaryEmail={contact.primaryEmail}
-        kind={contact.kind}
-        size={big ? 22 : 18}
-      />
-      <span className={cn('text-ink-fg', big ? 'text-aux' : 'text-meta')}>{name}</span>
-      <ArrowRight
-        size={11}
-        strokeWidth={2}
-        aria-hidden
-        className="hidden text-coral group-hover/chip:inline group-focus-visible/chip:inline"
-      />
-    </button>
+    <HoverTip asChild text={t('contacts.chip.open', { name })}>
+      <button
+        type="button"
+        onClick={onOpen ? () => onOpen(contact.id) : undefined}
+        className={cn(
+          'group/chip inline-flex items-center rounded-full border border-ink-border',
+          'bg-ink-fg/[0.03] transition-colors duration-fast ease-standard',
+          'hover:border-coral/35 hover:bg-coral/[0.08]',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+          big ? 'gap-1.5 py-[3px] pl-1 pr-2' : 'gap-1 py-0.5 pl-[3px] pr-[7px]'
+        )}
+      >
+        <Monogram
+          displayName={contact.displayName}
+          primaryEmail={contact.primaryEmail}
+          kind={contact.kind}
+          size={big ? 22 : 18}
+        />
+        <span className={cn('text-ink-fg', big ? 'text-aux' : 'text-meta')}>{name}</span>
+        <ArrowRight
+          size={11}
+          strokeWidth={2}
+          aria-hidden
+          className="hidden text-coral group-hover/chip:inline group-focus-visible/chip:inline"
+        />
+      </button>
+    </HoverTip>
   )
 }

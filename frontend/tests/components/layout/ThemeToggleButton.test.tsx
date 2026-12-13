@@ -9,7 +9,7 @@
 // （点击不动 / 两个 icon 都不亮），所以下面每条都从 system 态入手。
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import i18n from '../../../src/shared/i18n'
 import { useAppearance } from '@shared/state/appearance'
@@ -43,12 +43,13 @@ function iconActive(container: HTMLElement): { sun: boolean; moon: boolean } {
 describe('ThemeToggleButton', () => {
   test('提示写的是点下去会怎样', () => {
     const { container } = render(<ThemeToggleButton />)
-    expect(container.querySelector('button')!.title).toContain('切换为浅色')
+    expect(container.querySelector('button')!.getAttribute('aria-label')).toContain('切换为浅色')
     act(() => useAppearance.setState({ themeMode: 'light', resolvedTheme: 'light' }))
     const btn = container.querySelector('button')!
-    expect(btn.title).toContain('切换为深色')
-    // aria 与 title 同串（icon-only 钮，读屏拿不到别的）。
-    expect(btn.getAttribute('aria-label')).toBe(btn.title)
+    expect(btn.getAttribute('aria-label')).toContain('切换为深色')
+    // 悬停提示与 aria-label 同串（icon-only 钮，读屏拿不到别的）。
+    fireEvent.mouseEnter(btn)
+    expect(screen.getByRole('tooltip').textContent).toBe(btn.getAttribute('aria-label'))
   })
 
   test('system 态点击 = 离开 system，落到与当前实际亮暗相反的显式值', () => {

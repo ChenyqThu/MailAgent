@@ -1280,6 +1280,7 @@
     "stopHint": "Stop this round: members replying or queued will stop",
     "stopFailed": "Couldn't stop this round. Try “Stop this round” again.",
     "stoppedPrefix": "Stopped: {reason}",
+    "stoppedReasonOther": "another reason",
     "stoppedDetailToggle": "Show technical details",
     "stoppedDetail": "Technical details: {reason}",
     "emptyThreadOrchestrated": "Group created. @mention a member to call on them, or @all to have everyone take a turn; realtime members reply on their own.",

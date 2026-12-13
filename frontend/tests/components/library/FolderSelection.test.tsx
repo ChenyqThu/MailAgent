@@ -314,6 +314,46 @@ describe('批量动作', () => {
     await waitFor(() => expect(shownIds()).toEqual([2, 3, 4]))
   })
 
+  test('批量移到废纸篓：同时在路上的请求最多 6 个，全部做完，失败照样逐个报', async () => {
+    folderFiles = Array.from({ length: 10 }, (_, i) => file(i + 1))
+    await renderView()
+    fireEvent.click(fileButton(1), { metaKey: true })
+    fireEvent.click(fileButton(10), { shiftKey: true })
+    fireEvent.click(within(bar()!).getByRole('button', { name: '移到废纸篓' }))
+    await waitFor(() => expect(shownIds()).toEqual([]))
+
+    let inFlight = 0
+    let peak = 0
+    api.trashFile.mockImplementation(async (id: number) => {
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      inFlight -= 1
+      if (id === 9) throw new Error('offline')
+    })
+    folderFiles = [file(9)]
+    await act(async () => useToastStore.getState().dismiss(lastToast()!.id))
+
+    await waitFor(() => expect(lastToast()?.title).toBe('有 1 个文件没能移到废纸篓'))
+    expect(api.trashFile).toHaveBeenCalledTimes(10)
+    expect(peak).toBe(6)
+    await waitFor(() => expect(shownIds()).toEqual([9]))
+  })
+
+  test('撤销窗口里关窗：10 个请求当场全部发出，不排队等页面卸载后才发', async () => {
+    folderFiles = Array.from({ length: 10 }, (_, i) => file(i + 1))
+    await renderView()
+    fireEvent.click(fileButton(1), { metaKey: true })
+    fireEvent.click(fileButton(10), { shiftKey: true })
+    fireEvent.click(within(bar()!).getByRole('button', { name: '移到废纸篓' }))
+    await waitFor(() => expect(shownIds()).toEqual([]))
+
+    api.trashFile.mockImplementation(() => new Promise(() => {}))
+    flushDeferredCommits()
+    await Promise.resolve()
+    expect(api.trashFile).toHaveBeenCalledTimes(10)
+  })
+
   test('本机文件夹（挂载区）的文件不进批量废纸篓，按钮说明原因', async () => {
     folderFiles = [file(1, { mount_id: 7 }), file(2, { mount_id: 7 })]
     await renderView()

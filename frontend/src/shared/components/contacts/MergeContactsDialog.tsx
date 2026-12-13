@@ -341,6 +341,14 @@ export function MergeContactsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        // 预览里改过保留方、主邮箱或曾用勾选，点外面不关，免得白选。
+        dismiss={{
+          dirty:
+            merge.isPending ||
+            keepChoice !== null ||
+            primaryChoice !== null ||
+            Object.keys(formerOverrides).length > 0
+        }}
         className={cn(
           'max-h-[84vh] max-w-[calc(100vw-2rem)] grid-rows-[auto_1fr_auto]',
           'transition-[width] duration-base ease-standard',

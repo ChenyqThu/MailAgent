@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -46,16 +47,17 @@ export function EmailActionTarget({
     : t('chat.approvalActionCard.emailRefNoSender', { subject })
   if (!router) return <span className="text-aux text-ink-fg-2">{label}</span>
   return (
-    <button
-      type="button"
-      title={t('chat.approvalActionCard.openEmail')}
-      onClick={() => {
-        useActiveEmail.getState().setActive(email.internal_id, { navTarget: true })
-        void router.navigate({ to: '/' })
-      }}
-      className="max-w-full break-words text-left text-aux text-ink-fg-2 underline decoration-ink-border underline-offset-2 transition-colors duration-fast hover:text-ink-fg"
-    >
-      {label}
-    </button>
+    <HoverTip asChild text={t('chat.approvalActionCard.openEmail')}>
+      <button
+        type="button"
+        onClick={() => {
+          useActiveEmail.getState().setActive(email.internal_id, { navTarget: true })
+          void router.navigate({ to: '/' })
+        }}
+        className="max-w-full break-words text-left text-aux text-ink-fg-2 underline decoration-ink-border underline-offset-2 transition-colors duration-fast hover:text-ink-fg"
+      >
+        {label}
+      </button>
+    </HoverTip>
   )
 }

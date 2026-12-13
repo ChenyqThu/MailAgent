@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 
 import type { ReportMatterItemBlock } from '@shared/api/types'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterDueRelative } from '@shared/lib/matterDerive'
 import type { RenderCtx } from '../agents/lib'
 import { toneColor } from '../agents/lib'
@@ -180,7 +181,7 @@ export function MatterItemBlock({
       </div>
       <div className="flex items-center" style={{ gap: 8, marginTop: 5, flexWrap: 'wrap' }}>
         <Pip tone={statusTone}>
-          {t(`matters.status.${block.status}`, { defaultValue: block.status })}
+          {enumLabel(t, 'matters.status', block.status, { onUnknown: 'generic' }).text}
         </Pip>
         {block.health !== 'unknown' && (
           <span
@@ -189,7 +190,7 @@ export function MatterItemBlock({
               color: block.health === 'on_track' ? 'rgb(var(--c-ok))' : 'rgb(var(--c-warn))'
             }}
           >
-            {t(`matters.health.${block.health}`, { defaultValue: block.health })}
+            {enumLabel(t, 'matters.health', block.health, { onUnknown: 'generic' }).text}
           </span>
         )}
         {priorityTone !== 'neutral' && (

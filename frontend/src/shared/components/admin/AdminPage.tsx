@@ -449,7 +449,7 @@ function DeleteDeadLetterDialog({
   const { t } = useTranslation()
   return (
     <Dialog open={item !== null} onOpenChange={(o) => !o && onCancel()}>
-      <DialogContent className="max-w-[460px]">
+      <DialogContent dismiss="free" className="max-w-[460px]">
         <DialogHeader>
           <div className="flex items-start gap-4">
             <div

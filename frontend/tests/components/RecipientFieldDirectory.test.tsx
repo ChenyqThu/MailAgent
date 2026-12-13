@@ -123,8 +123,25 @@ describe('SenderChip — 发件人也走同一条姓名口径', () => {
   })
 })
 
+/** 收件人芯片：芯片上显示名字（没有名字时显示地址），完整的「名字 <地址>」在悬停提示里。 */
+async function findChip(full: string): Promise<HTMLElement> {
+  const shown = full.replace(/ <[^>]+>$/, '')
+  const el = await waitFor(() => {
+    const found = screen
+      .getAllByText(shown)
+      .map((node) => node.closest<HTMLElement>('[data-recipient-chip]'))
+      .find((node) => node !== null)
+    if (!found) throw new Error(`no recipient chip shows ${shown}`)
+    return found
+  })
+  fireEvent.mouseEnter(el)
+  await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe(full))
+  fireEvent.mouseLeave(el)
+  return el
+}
+
 describe('RecipientField — chip 显示通讯录姓名', () => {
-  test('预填的 chip 解析出姓名后显示姓名，title 仍带完整地址', async () => {
+  test('预填的 chip 解析出姓名后显示姓名，悬停提示仍带完整地址', async () => {
     resolveSpy.mockResolvedValue({
       items: { 'alice@acme.com': chip('陈源泉', 'alice@acme.com') }
     })
@@ -132,7 +149,7 @@ describe('RecipientField — chip 显示通讯录姓名', () => {
 
     // 用户一个字没打 —— 补全查询压根不发，名字只能来自 resolve。
     expect(mockContactSuggest).not.toHaveBeenCalled()
-    const chipEl = await screen.findByTitle('陈源泉 <alice@acme.com>')
+    const chipEl = await findChip('陈源泉 <alice@acme.com>')
     expect(within(chipEl).getByText('陈源泉')).toBeTruthy()
   })
 
@@ -142,15 +159,15 @@ describe('RecipientField — chip 显示通讯录姓名', () => {
     })
     renderField({ values: ['alice@acme.com'] })
 
-    await screen.findByTitle('陈源泉 <alice@acme.com>')
+    await findChip('陈源泉 <alice@acme.com>')
   })
 
-  test('不在通讯录的地址显示邮箱本身（title 只有地址）', async () => {
+  test('不在通讯录的地址显示邮箱本身（提示只有地址）', async () => {
     resolveSpy.mockResolvedValue({ items: { 'stranger@x.com': null } })
     renderField({ values: ['stranger@x.com'] })
 
     await waitFor(() => expect(resolveSpy).toHaveBeenCalled())
-    const chipEl = screen.getByTitle('stranger@x.com')
+    const chipEl = await findChip('stranger@x.com')
     expect(within(chipEl).getByText('stranger@x.com')).toBeTruthy()
   })
 
@@ -167,7 +184,7 @@ describe('RecipientField — chip 显示通讯录姓名', () => {
     fireEvent.change(input, { target: { value: 'ali' } })
     await waitFor(() => expect(mockContactSuggest).toHaveBeenCalled())
 
-    await screen.findByTitle('陈源泉 <alice@acme.com>')
+    await findChip('陈源泉 <alice@acme.com>')
     expect(screen.queryByText('Alice Old')).toBeNull()
   })
 

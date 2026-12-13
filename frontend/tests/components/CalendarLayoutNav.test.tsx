@@ -453,6 +453,21 @@ test('⌘K：列表视图从今天起，与工具栏一样不列跳到今天、�
   expect(labels).not.toContain('下一段时间')
 })
 
+test('列表视图没有日期可翻：T、←、→ 不改当前日期，「今天」按钮也不提示 T', () => {
+  state.view = 'agenda'
+  const before = new Date(2026, 11, 20)
+  useCalendarView.setState({ currentDate: before })
+  renderLayout()
+  for (const key of ['t', 'ArrowLeft', 'ArrowRight']) press(key)
+  expect(useCalendarView.getState().currentDate.getTime()).toBe(before.getTime())
+  expect(screen.getByRole('button', { name: '今天' }).getAttribute('aria-keyshortcuts')).toBeNull()
+})
+
+test('周视图的「今天」按钮提示 T', () => {
+  renderLayout()
+  expect(screen.getByRole('button', { name: '今天' }).getAttribute('aria-keyshortcuts')).toBe('T')
+})
+
 describe('「周期会议」表', () => {
   test('收在「更多」里，选了就切过去；在那个视图时标出勾选', () => {
     renderLayout()

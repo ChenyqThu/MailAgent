@@ -172,15 +172,16 @@ function KosSaveButton(): React.JSX.Element | null {
     }
   }
   return (
-    <button
-      type="button"
-      onClick={() => void onSave()}
-      className={ACTION_BTN}
-      aria-label={t('chat.kos.save', { defaultValue: 'Save to KOS' })}
-      title={t('chat.kos.save', { defaultValue: 'Save to KOS' })}
-    >
-      <BookmarkPlus size={13} strokeWidth={2} />
-    </button>
+    <HoverTip asChild text={t('chat.kos.save', { defaultValue: 'Save to KOS' })}>
+      <button
+        type="button"
+        onClick={() => void onSave()}
+        className={ACTION_BTN}
+        aria-label={t('chat.kos.save', { defaultValue: 'Save to KOS' })}
+      >
+        <BookmarkPlus size={13} strokeWidth={2} />
+      </button>
+    </HoverTip>
   )
 }
 

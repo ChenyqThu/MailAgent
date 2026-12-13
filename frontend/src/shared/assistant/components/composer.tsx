@@ -36,6 +36,7 @@ import {
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { formatAttachmentSize } from '@shared/lib/chat-attachments'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
 import { useDraftPrewarm } from '@shared/assistant/runtime/useDraftPrewarm'
@@ -439,11 +440,60 @@ export function ThreadComposer(): React.JSX.Element {
                 run。换成下面那颗恒显示的入队键。 */}
             {!queueModeActive && (
               <ThreadPrimitive.If running={false}>
-                <ComposerPrimitive.Send
+                <HoverTip
+                  text={t('chat.composer.send')}
+                  shortcut="sendChat"
+                  portal
+                  className="shrink-0"
+                >
+                  <ComposerPrimitive.Send
+                    aria-label={t('chat.composer.send', { defaultValue: 'Send' })}
+                    // P1-2 — an approval decide holds the session's run lease; sending would 409.
+                    disabled={sendDisabled}
+                    className={cn(
+                      'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
+                      'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
+                      'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
+                    )}
+                  >
+                    <ArrowUp size={16} strokeWidth={2.5} />
+                  </ComposerPrimitive.Send>
+                </HoverTip>
+              </ThreadPrimitive.If>
+            )}
+            <ThreadPrimitive.If running>
+              <HoverTip
+                text={t('chat.composer.stop')}
+                shortcut="chatStop"
+                portal
+                className="shrink-0"
+              >
+                <ComposerPrimitive.Cancel
+                  aria-label={t('chat.composer.stop')}
+                  className={cn(
+                    'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
+                    'bg-ink-4 text-ink-fg-1',
+                    'transition-colors duration-fast hover:bg-[rgb(var(--c-accent))] hover:text-[rgb(var(--c-accent-fg))]'
+                  )}
+                >
+                  <X size={15} strokeWidth={2.5} />
+                </ComposerPrimitive.Cancel>
+              </HoverTip>
+            </ThreadPrimitive.If>
+            {/* 排队模式的发送键（点击 = Enter 同一条入队）：恒显示、不分 isRunning，在停止键右边。
+                disabled 判据与 Enter 那条守卫同源 —— 只挡 Enter 会变成「回车被拒、点键却入队」。 */}
+            {queueModeActive && (
+              <HoverTip
+                text={t('chat.composer.send')}
+                shortcut="sendChat"
+                portal
+                className="shrink-0"
+              >
+                <button
+                  type="button"
                   aria-label={t('chat.composer.send', { defaultValue: 'Send' })}
-                  title={`${t('chat.composer.send', { defaultValue: 'Send' })} (⌘↩)`}
-                  // P1-2 — an approval decide holds the session's run lease; sending would 409.
                   disabled={sendDisabled}
+                  onClick={enqueueQueuedText}
                   className={cn(
                     'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
                     'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
@@ -451,39 +501,8 @@ export function ThreadComposer(): React.JSX.Element {
                   )}
                 >
                   <ArrowUp size={16} strokeWidth={2.5} />
-                </ComposerPrimitive.Send>
-              </ThreadPrimitive.If>
-            )}
-            <ThreadPrimitive.If running>
-              <ComposerPrimitive.Cancel
-                aria-label={t('chat.composer.stop')}
-                title={t('chat.composer.stop')}
-                className={cn(
-                  'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
-                  'bg-ink-4 text-ink-fg-1',
-                  'transition-colors duration-fast hover:bg-[rgb(var(--c-accent))] hover:text-[rgb(var(--c-accent-fg))]'
-                )}
-              >
-                <X size={15} strokeWidth={2.5} />
-              </ComposerPrimitive.Cancel>
-            </ThreadPrimitive.If>
-            {/* 排队模式的发送键（点击 = Enter 同一条入队）：恒显示、不分 isRunning，在停止键右边。
-                disabled 判据与 Enter 那条守卫同源 —— 只挡 Enter 会变成「回车被拒、点键却入队」。 */}
-            {queueModeActive && (
-              <button
-                type="button"
-                aria-label={t('chat.composer.send', { defaultValue: 'Send' })}
-                title={t('chat.composer.send', { defaultValue: 'Send' })}
-                disabled={sendDisabled}
-                onClick={enqueueQueuedText}
-                className={cn(
-                  'grid h-9 w-9 shrink-0 place-items-center rounded-lg',
-                  'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
-                  'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
-                )}
-              >
-                <ArrowUp size={16} strokeWidth={2.5} />
-              </button>
+                </button>
+              </HoverTip>
             )}
           </div>
         </div>

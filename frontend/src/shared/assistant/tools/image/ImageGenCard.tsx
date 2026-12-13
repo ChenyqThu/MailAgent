@@ -30,9 +30,11 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@shared/lib/cn'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
+import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, toolErrorDetail } from '../_cardShell.lib'
+import { deriveCardPhase, describeToolError } from '../_cardShell.lib'
 import {
   absoluteImageUrl,
   buildRetryPrompt,
@@ -78,11 +80,11 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
   const input = readImageGenInput(args, argsText)
   const images = phase === 'done' ? readImageGenOutput(result) : []
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
-  const [downloadError, setDownloadError] = useState<string | null>(null)
+  const [downloadError, setDownloadError] = useState<DescribedError | null>(null)
   const editing = input.sourceCount > 0
   const title = t(editing ? 'chat.imageGenCard.titleEdit' : 'chat.imageGenCard.title')
   const requestedLabel = input.size ? input.size.replace('x', '×') : null
-  const errorDetail = phase === 'error' ? toolErrorDetail(result) : null
+  const failure = phase === 'error' ? describeToolError(result, t) : null
 
   const promptLine =
     input.prompt.length > 0 ? (
@@ -169,7 +171,7 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
                       onClick={() => {
                         setDownloadError(null)
                         void downloadImage(src, image.fileId).catch((e: unknown) =>
-                          setDownloadError(e instanceof Error ? e.message : String(e))
+                          setDownloadError(describeError(e, t))
                         )
                       }}
                       className="rounded-md px-1.5 py-0.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
@@ -182,8 +184,13 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
             })}
           </div>
           {downloadError ? (
-            <div className="mt-1 text-aux text-fail">
-              {t('chat.imageGenCard.downloadFailed', { error: downloadError })}
+            <div className="mt-1 flex items-start gap-1">
+              <div className="min-w-0 flex-1 text-aux text-fail">
+                {t('chat.imageGenCard.downloadFailed', { error: downloadError.message })}
+              </div>
+              {downloadError.details !== '' ? (
+                <CopyDetailsButton details={downloadError.details} />
+              ) : null}
             </div>
           ) : null}
           {editing ? (
@@ -198,8 +205,13 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
       {phase === 'error' ? (
         <>
           <div className="text-aux text-fail">{t('chat.imageGenCard.error')}</div>
-          {errorDetail ? (
-            <div className="mt-1 break-words text-aux text-ink-fg-2">{errorDetail}</div>
+          {failure ? (
+            <div className="mt-1 flex items-start gap-1">
+              <div className="min-w-0 flex-1 break-words text-aux text-ink-fg-2">
+                {failure.message}
+              </div>
+              {failure.details !== '' ? <CopyDetailsButton details={failure.details} /> : null}
+            </div>
           ) : null}
           {promptLine}
           {controls && input.prompt.length > 0 ? (

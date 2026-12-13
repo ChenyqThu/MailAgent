@@ -7,13 +7,13 @@ import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { useDraft } from '@shared/hooks/useDraft'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 
 import { MatterCheckRow } from '../MatterCheckRow'
 import { isEnterKey, isEscapeKey, isSubmitKey } from '../matterKeys'
 import { MatterSectionLabel } from './MatterDetailControls'
-import { clearMatterEditDraft, readMatterEditDraft, writeMatterEditDraft } from './matterEditDrafts'
 
 /**
  * 「背景与目标」卡（设计 matter-agent.jsx:266-332 `GoalCard`）：上半是用户自己写的
@@ -58,21 +58,20 @@ export function GoalCard({
   const { t } = useTranslation()
   const fieldId = useId()
   const draftKey = `${matter.public_id}:prose`
-  const [proseEditing, setProseEditing] = useState(
-    () => readMatterEditDraft(draftKey) !== undefined
-  )
+  const {
+    draft: kept,
+    save: saveDraft,
+    clear: dropDraft
+  } = useDraft<{ background: string; goal: string }>(draftKey)
+  const [proseEditing, setProseEditing] = useState(() => kept !== undefined)
   const [proseDraft, setProseDraft] = useState(
-    () =>
-      readMatterEditDraft<{ background: string; goal: string }>(draftKey) ?? {
-        background: matter.background,
-        goal: matter.goal
-      }
+    () => kept ?? { background: matter.background, goal: matter.goal }
   )
   // 恢复出来的编辑态不抢焦点：用 J/K 翻到这条事项时，按键不能落进输入框。
   const [focusOnEdit, setFocusOnEdit] = useState(false)
   useEffect(() => {
-    if (proseEditing) writeMatterEditDraft(draftKey, proseDraft)
-  }, [draftKey, proseEditing, proseDraft])
+    if (proseEditing) saveDraft(proseDraft)
+  }, [saveDraft, proseEditing, proseDraft])
   useKeymapPresence(['mattersSubmit'], proseEditing)
   const [addingGoalCheck, setAddingGoalCheck] = useState(false)
   const [goalCheckDraft, setGoalCheckDraft] = useState('')
@@ -112,14 +111,14 @@ export function GoalCard({
   }
 
   const cancelProse = (): void => {
-    clearMatterEditDraft(draftKey)
+    dropDraft()
     setProseDraft({ background: matter.background, goal: matter.goal })
     setProseEditing(false)
   }
   const saveProse = (): void => {
     if (saving || !proseDirty) return
     onProseSave(proseDraft, () => {
-      clearMatterEditDraft(draftKey)
+      dropDraft()
       setProseEditing(false)
     })
   }
