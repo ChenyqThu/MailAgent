@@ -11,6 +11,7 @@ import { parseQuickEvent } from '@shared/components/calendar/lib/quickEvent'
 import { openNewEvent } from '@shared/state/new-event'
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
+import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useMailbox } from '@shared/state/mailbox'
@@ -18,7 +19,12 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { ARCHIVE_LABEL, viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { runGatewaySearchAgent } from '@shared/assistant/searchAgentClient'
-import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
+import {
+  isPaletteCommandAvailable,
+  selectPaletteGroups,
+  useCommandContext,
+  type PaletteCommand
+} from '@shared/state/command-context'
 import { closeCommandPalette } from '@shared/state/command-palette'
 import { useSearchHistory } from '@shared/state/search-history'
 import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
@@ -190,6 +196,17 @@ export function useCommandPaletteActions({
   const removeSaved = useSearchHistory((s) => s.removeSaved)
   const registrations = useCommandContext((s) => s.registrations)
   const globalCommands = useGlobalPaletteCommands()
+  useKeymapPresence(
+    [
+      'paletteNavigate',
+      'paletteNextGroup',
+      'paletteRun',
+      'paletteAiSearch',
+      'paletteRemoveRecent',
+      'paletteDismiss'
+    ],
+    open
+  )
   const mattersEnabled = useMattersEnabled()
   const liveQuery = query.trim()
 
@@ -418,7 +435,8 @@ export function useCommandPaletteActions({
   const contextGroups: ContextGroup[] = useMemo(
     () =>
       (['object', 'page'] as const).flatMap((level) =>
-        registrations
+        // open 进依赖：区域看不看得见在每次打开面板时重新判断。
+        (open ? selectPaletteGroups(registrations) : [])
           .filter((registration) => registration.level === level)
           .map(({ key, title, commands }) => ({
             group: `context:${key}` as const,
@@ -429,7 +447,7 @@ export function useCommandPaletteActions({
           }))
           .filter(({ commands }) => commands.length > 0)
       ),
-    [registrations, liveQuery, runAndClose]
+    [open, registrations, liveQuery, runAndClose]
   )
 
   // 「新建日程 明天 15:00 评审」：拆出时间和标题，打开新建表单，由用户确认后保存。
@@ -463,7 +481,7 @@ export function useCommandPaletteActions({
         ...(quickEventCommand ? [quickEventCommand] : []),
         ...globalCommands.filter(
           (command) =>
-            command.enabled !== false &&
+            isPaletteCommandAvailable(command) &&
             (liveQuery === ''
               ? command.id === RESTART_COMMAND_ID
               : commandMatches(command, liveQuery))
@@ -918,7 +936,7 @@ export function useCommandPaletteActions({
         moveTo((highlight + (e.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length)
         return
       }
-      if (e.key === 'Backspace' && mod && query === '' && highlighted?.remove) {
+      if (matchesKeymap(e, 'paletteRemoveRecent') && query === '' && highlighted?.remove) {
         e.preventDefault()
         // 删掉后高亮留在原处：下一条顶上来，没有下一条就停在上一条。
         const next = flat[highlight + 1]?.remove ? highlight + 1 : highlight - 1

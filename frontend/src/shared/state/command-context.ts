@@ -1,10 +1,12 @@
 // ⌘K 的上下文命令：页面把「眼前这个对象能做什么」登记进来，命令面板读。
 // 页面不直接用本 store，用 components/command/paletteCommands.ts 的 useRegisterPaletteCommands。
 
-import type { ComponentType } from 'react'
+import type { ComponentType, RefObject } from 'react'
 import { create } from 'zustand'
 
-import type { ShortcutId } from '@shared/keymap'
+import { isSurfaceVisible } from '@shared/hooks/useShortcut'
+import { SHORTCUTS, type ShortcutId } from '@shared/keymap'
+import { caps, type CapId } from '@shared/lib/caps'
 
 /** 一条命令。只有数据和 run，别处（如行的右键菜单）可以直接复用同一份列表。 */
 export interface PaletteCommand {
@@ -20,7 +22,14 @@ export interface PaletteCommand {
   shortcut?: ShortcutId
   /** false = 现在做不了，面板里不出现。 */
   enabled?: boolean
+  /** 依赖的平台能力；当前环境没有时面板里不出现。 */
+  requires?: CapId
   run(): void | Promise<void>
+}
+
+/** 这条命令现在能不能出现在面板里。 */
+export function isPaletteCommandAvailable(command: PaletteCommand): boolean {
+  return command.enabled !== false && (command.requires === undefined || caps[command.requires])
 }
 
 /** object = 眼前的对象（一封邮件、一个事项）；page = 当前页面。面板按这个顺序排。 */
@@ -32,6 +41,47 @@ export interface PaletteCommandRegistration {
   /** 组标题，如「这封邮件 · 主题」。 */
   title: string
   commands: readonly PaletteCommand[]
+  /** 'surface'（默认）= 页面手工登记；'keymap' = useKeymapAction 随按键一起登记的。 */
+  source?: 'surface' | 'keymap'
+  /** 登记这组命令的区域。区域看不见时（标签页切走、面板收起）这组命令不出现。 */
+  root?: RefObject<HTMLElement | null>
+}
+
+/**
+ * 面板实际要列的命令组：
+ * - 区域看不见的组去掉；
+ * - 随按键登记的命令（source 'keymap'），如果同一个键位已经有手工登记的命令，就让给手工那条
+ *   （它带着对象名和数量）；两处登记同一个键位时只留最近的一处；
+ * - 剩下的随按键登记的命令按「层级 + 组标题」并成一组，排在手工登记的组后面，组内按键位表的顺序。
+ */
+export function selectPaletteGroups(
+  registrations: readonly PaletteCommandRegistration[]
+): PaletteCommandRegistration[] {
+  const visible = registrations.filter(
+    (registration) => registration.root === undefined || isSurfaceVisible(registration.root.current)
+  )
+  const surface = visible.filter((registration) => registration.source !== 'keymap')
+  const taken = new Set<ShortcutId>(
+    surface.flatMap(({ commands }) => commands.flatMap((command) => command.shortcut ?? []))
+  )
+  const merged = new Map<string, PaletteCommandRegistration & { commands: PaletteCommand[] }>()
+  for (const registration of visible) {
+    if (registration.source !== 'keymap') continue
+    for (const command of registration.commands) {
+      if (command.shortcut !== undefined) {
+        if (taken.has(command.shortcut)) continue
+        taken.add(command.shortcut)
+      }
+      const groupKey = `keymap:${registration.level}:${registration.title}`
+      const group = merged.get(groupKey)
+      if (group) group.commands.push(command)
+      else merged.set(groupKey, { ...registration, key: groupKey, commands: [command] })
+    }
+  }
+  const order = (command: PaletteCommand): number =>
+    SHORTCUTS.findIndex((def) => def.id === command.shortcut)
+  for (const group of merged.values()) group.commands.sort((a, b) => order(a) - order(b))
+  return [...surface, ...merged.values()]
 }
 
 interface CommandContextStore {

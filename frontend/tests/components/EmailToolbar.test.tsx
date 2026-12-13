@@ -127,21 +127,48 @@ describe('EmailToolbar — write button wiring', () => {
 
   test('旗标按钮三态：写现在的状态，提示写下一步和 S 键', () => {
     const { rerender } = render(<EmailToolbar onToggleFlag={vi.fn()} flagState="none" />)
-    const hintOf = (name: string): string | null | undefined => {
+    // 提示里说明在前，键位单独在 kbd 里。
+    const hintOf = (name: string): (string | null | undefined)[] => {
       const btn = screen.getByRole('button', { name })
       fireEvent.mouseEnter(btn.parentElement as HTMLElement)
-      const tip = document.querySelector('[role="tooltip"]')?.textContent
+      const tip = document.querySelector('[role="tooltip"]')
+      const parts = [tip?.firstChild?.textContent, tip?.querySelector('kbd')?.textContent]
       fireEvent.mouseLeave(btn.parentElement as HTMLElement)
-      return tip
+      return parts
     }
     expect(screen.getByRole('button', { name: '标旗' }).className).not.toContain('text-coral')
     rerender(<EmailToolbar onToggleFlag={vi.fn()} flagState="flagged" />)
     expect(screen.getByRole('button', { name: '已标旗 · 标记完成' }).className).toContain(
       'text-coral'
     )
-    expect(hintOf('已标旗 · 标记完成')).toBe('标记完成 · S')
+    expect(hintOf('已标旗 · 标记完成')).toEqual(['标记完成', 'S'])
     rerender(<EmailToolbar onToggleFlag={vi.fn()} flagState="done" />)
-    expect(hintOf('已完成 · 取消完成')).toBe('取消完成 · S')
+    expect(hintOf('已完成 · 取消完成')).toEqual(['取消完成', 'S'])
+  })
+
+  test('宽屏下按钮已经显示文字：悬停只补键位，不重复文字', () => {
+    const wide = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({
+        width: 1280,
+        height: 48,
+        top: 0,
+        left: 0,
+        right: 1280,
+        bottom: 48
+      } as DOMRect)
+    try {
+      render(<EmailToolbar onToggleRead={vi.fn()} isRead={false} onMarkDone={vi.fn()} />)
+      const btn = screen.getByRole('button', { name: '标为已读' })
+      expect(btn.textContent).toContain('标为已读')
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      fireEvent.mouseEnter(btn.parentElement as HTMLElement)
+      const tip = document.querySelector('[role="tooltip"]')
+      expect(tip?.textContent).toBe('U')
+      expect(tip?.querySelector('kbd')).not.toBeNull()
+    } finally {
+      wide.mockRestore()
+    }
   })
 
   test('「标记完成」触发 onMarkDone；不再有「删除」按钮', () => {

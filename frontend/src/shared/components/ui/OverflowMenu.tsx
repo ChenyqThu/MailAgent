@@ -9,7 +9,7 @@ import { cn } from '@shared/lib/cn'
 import { Popmenu, type PopmenuItem } from './Popmenu'
 
 interface OverflowMenuProps {
-  /** 空数组时整个按钮不渲染。有快捷键的项写 `shortcut: shortcutDisplay('<id>')`。 */
+  /** 空数组时整个按钮不渲染。有快捷键的项写 `shortcutId: '<id>'`。 */
   items: readonly PopmenuItem[]
   /** 按钮的名称和悬停提示，默认「更多」。 */
   label?: string

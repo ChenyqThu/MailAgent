@@ -29,7 +29,10 @@
       "reports": "Reports",
       "agents": "Team",
       "settings": "Settings",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "palette": "Command palette",
+      "tabs": "Tab strip",
+      "viewer": "Image viewer"
     },
     "binding": {
       "commandPalette": "Command palette",
@@ -184,10 +187,69 @@
       "settingsSearch": "Search settings",
       "settingsSave": "Save changes",
       "notificationsDown": "Next notification",
-      "notificationsUp": "Previous notification"
+      "notificationsUp": "Previous notification",
+      "threadToggle": "Expand / collapse thread",
+      "togglePin": "Pin / unpin",
+      "batchTogglePin": "Pin / unpin selected",
+      "viewerZoomIn": "Zoom in",
+      "viewerZoomOut": "Zoom out",
+      "viewerReset": "Reset to actual size",
+      "viewerRotate": "Rotate",
+      "viewerClose": "Close viewer",
+      "paletteNavigate": "Move up / down",
+      "paletteNextGroup": "Next group",
+      "paletteRun": "Open or run the selected row",
+      "paletteAiSearch": "Search with AI",
+      "paletteRemoveRecent": "Remove the selected recent search",
+      "paletteDismiss": "Close command palette",
+      "tabMove": "Move tab left / right",
+      "tabCloseFocused": "Close the focused tab"
+    }
+  },
+  "caps": {
+    "aiRewrite": {
+      "reason": "AI rewrite is only available in the desktop app"
+    },
+    "libPreviewHtml": {
+      "reason": "Web pages can't be previewed in the web version"
+    },
+    "nativeFiles": {
+      "reason": "Only available in the desktop app"
+    },
+    "calendarDiscover": {
+      "reason": "Scanning recurring meetings is only available in the desktop app"
+    },
+    "secondWindow": {
+      "reason": "Separate windows are only available in the desktop app"
+    },
+    "updater": {
+      "reason": "The web version updates with the server, so there's nothing to check"
+    },
+    "envWrite": {
+      "reason": "This setting can only be changed in the desktop app"
+    },
+    "localSearchAgent": {
+      "reason": "AI search is only available in the desktop app"
+    },
+    "libraryDomain": {
+      "reason": "The library is only available in the macOS desktop app for now"
+    },
+    "offCanvasNav": {
+      "reason": "Only the web version collapses navigation into a drawer on narrow screens"
     }
   },
   "palette": {
+    "keymap": {
+      "tabClose": "Close current tab",
+      "openAiPanel": "Open or close side AI chat",
+      "chatNew": "New chat",
+      "filterUnread": "Show unread only",
+      "filterFlagged": "Show flagged only",
+      "filterHasAttach": "Show emails with attachments only",
+      "calViewRecurring": "Switch to recurring meetings view",
+      "contactsBack": "Back to the previous person",
+      "toggleBatchSelect": "Select or deselect this email"
+    },
     "coverage": {
       "candidates": "{count, plural, one {# more matching email has no searchable text yet, so the results leave it out} other {# more matching emails have no searchable text yet, so the results leave them out}}"
     },
@@ -236,6 +298,8 @@
       "toggleLocale": "Switch language",
       "restartBackend": "Restart background service ({count, plural, one {# change} other {# changes}} pending)",
       "checkUpdateFailed": "Couldn't check for updates",
+      "openNotifications": "Open notifications",
+      "shortcutHelp": "Show keyboard shortcuts",
       "reply": "Reply",
       "replyAll": "Reply all",
       "forward": "Forward",
@@ -729,6 +793,26 @@
     "windowHint": "Undo within {seconds, plural, one {# second} other {# seconds}}",
     "done": "Undone",
     "failed": "Couldn't undo"
+  },
+  "outbound": {
+    "recipients": "{name} and {others, plural, one {# other} other {# others}}",
+    "noRecipient": "the recipients",
+    "queued": "“{subject}” goes to {name} in {n, plural, one {# second} other {# seconds}}",
+    "queuedNoSubject": "Sending to {name} in {n, plural, one {# second} other {# seconds}}",
+    "sent": "“{subject}” was sent to {name}",
+    "sentNoSubject": "Email sent to {name}",
+    "failed": "“{subject}” wasn't sent to {name}",
+    "failedNoSubject": "The email to {name} wasn't sent",
+    "unknown": "We can't tell whether “{subject}” was sent to {name}. Check Sent before sending it again.",
+    "unknownNoSubject": "We can't tell whether the email to {name} was sent. Check Sent before sending it again."
+  },
+  "listCoverage": {
+    "all": "{items} in total",
+    "partial": "Showing the first {items}",
+    "partialOfTotal": "Showing the first {items} ({total} in total)",
+    "showMore": "Show more",
+    "loadingMore": "Loading…",
+    "moreFailed": "Couldn't load the rest. The count covers only the {items} loaded so far. {reason}"
   },
   "errors": {
     "network": "Can't reach the MailAgent background service. Make sure it's running, then retry.",

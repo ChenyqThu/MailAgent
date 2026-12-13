@@ -26,8 +26,10 @@
 //   - macOS dead-key alt glyphs (⌥T → "†", ⌥K → "˚", …) normalize back to
 //     the base letter so `alt+t` matches both shapes — Sprint 3 already had
 //     this quirk hard-coded; here it's centralized.
+//   - `root` 把一条快捷键限定在一个区域里：焦点在这个区域内才响应，区域看不见时不响应。
+//     焦点落在 <body> 上时归最近拿过焦点的那个区域。
 
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 
 import { usesCommandKey } from '@shared/lib/formatShortcut'
 
@@ -53,7 +55,10 @@ const KEY_ALIASES: Readonly<Record<string, string>> = {
 
 function parse(spec: string): ParsedSpec {
   const out: ParsedSpec = { key: '', mode: 'no-mod', alt: false, shift: false }
-  for (const raw of spec.toLowerCase().split('+')) {
+  // 「+」键本身：'+'、'shift++'。
+  const plusKey = spec.endsWith('+')
+  if (plusKey) out.key = '+'
+  for (const raw of (plusKey ? spec.slice(0, -1) : spec).toLowerCase().split('+')) {
     const tok = raw.trim()
     if (tok === '') continue
     if (tok === 'cmd' || tok === 'meta' || tok === '⌘') out.mode = 'cmd-only'
@@ -163,6 +168,60 @@ function matches(evt: KeyboardEvent, spec: ParsedSpec): boolean {
   return true
 }
 
+/** 这次按键是不是 `spec`（可以写几个备选，空格分开）里的某一个。只比键，不管焦点在哪。 */
+export function matchesSpec(evt: KeyboardEvent, spec: string): boolean {
+  return spec
+    .split(' ')
+    .filter(Boolean)
+    .some((part) => matches(evt, parse(part)))
+}
+
+// ── 区域（root）────────────────────────────────────────────────────────────
+
+/** 这块界面现在看不看得见：已卸载、在 [hidden] / [inert] / [aria-hidden=true] 里、或没有占位
+ *  （display:none）都算看不见。看不见的面板不响应按键，也不进 ⌘K。 */
+export function isSurfaceVisible(el: HTMLElement | null): boolean {
+  if (el === null || !el.isConnected) return false
+  if (el.closest('[hidden], [inert], [aria-hidden="true"]') !== null) return false
+  return el.getClientRects().length > 0
+}
+
+/** 最近一次拿到焦点（或被点到）的元素和它当时的全部祖先。记祖先而不是元素本身：被操作的行
+ *  常常随后就被移除，焦点掉到 <body>，这时仍要知道它原先在哪个区域里。点击也记：点在区域里
+ *  不能聚焦的空白处，焦点同样落到 <body>，这个区域就是用户正在用的那个。 */
+let lastFocusPath: ReadonlySet<EventTarget> = new Set()
+
+function onFocusMove(evt: Event): void {
+  lastFocusPath = new Set(evt.composedPath())
+}
+
+function focusIsNowhere(target: EventTarget | null): boolean {
+  return !(target instanceof Element) || target === document.body || !target.isConnected
+}
+
+/**
+ * 按键目标归不归 `root` 这个区域：
+ * - 目标在 root 里：归它；
+ * - 焦点不在任何元素上（<body>）：归最近拿过焦点的区域；`peers`（默认是总线上挂了 root 的全部
+ *   区域）里没有哪个区域拿过焦点时（页面刚打开，或上一个区域已经卸载），每个看得见的区域都可以响应；
+ * - 目标在 root 外的别处：不归它。
+ * root 看不见时恒为 false。
+ */
+export function rootOwnsTarget(
+  root: HTMLElement | null,
+  target: EventTarget | null,
+  peers: Iterable<HTMLElement | null> = registeredRoots()
+): boolean {
+  if (root === null || !isSurfaceVisible(root)) return false
+  if (target instanceof Node && root.contains(target)) return true
+  if (!focusIsNowhere(target)) return false
+  if (lastFocusPath.has(root)) return true
+  for (const peer of peers) {
+    if (peer !== null && lastFocusPath.has(peer) && isSurfaceVisible(peer)) return false
+  }
+  return true
+}
+
 // ── module-level bus ─────────────────────────────────────────────────────
 
 export type ShortcutHandler = (evt: KeyboardEvent) => boolean | void
@@ -171,10 +230,15 @@ interface Registration {
   parsed: ParsedSpec
   handler: ShortcutHandler
   allowInEditable: boolean
+  root?: RefObject<HTMLElement | null>
 }
 
 const subs: Registration[] = []
 let installed = false
+
+function* registeredRoots(): Generator<HTMLElement | null> {
+  for (const sub of subs) if (sub.root !== undefined) yield sub.root.current
+}
 
 function onKeyDown(evt: KeyboardEvent): void {
   const plainKeyTaken =
@@ -186,6 +250,8 @@ function onKeyDown(evt: KeyboardEvent): void {
     const sub = subs[i]
     if (!matches(evt, sub.parsed)) continue
     if (plainKeyTaken && sub.parsed.mode === 'no-mod') continue
+    if (sub.root !== undefined && !rootOwnsTarget(sub.root.current, evt.target, registeredRoots()))
+      continue
 
     // Editable-target gating. ⌘-modified shortcuts auto-pass (macOS UX) —
     // typing in a filter input shouldn't break ⌘K. Plain and alt-only
@@ -212,6 +278,12 @@ function uninstallIfEmpty(): void {
   }
 }
 
+// 焦点记录常驻：区域晚于焦点挂载（先点了行、再打开面板）时也要认得出焦点原先在哪。
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', onFocusMove, true)
+  document.addEventListener('pointerdown', onFocusMove, true)
+}
+
 // ── public hook ──────────────────────────────────────────────────────────
 
 export interface ShortcutOptions {
@@ -220,6 +292,9 @@ export interface ShortcutOptions {
   /** Default `false`. Plain / alt-only shortcuts skip editable targets; set
    * `true` for composer ⌘↩ kind of in-input bindings. */
   allowInEditable?: boolean
+  /** 只在这个区域里生效：焦点在区域内（或焦点落在 <body> 且最近在这个区域里）才响应；区域
+   *  看不见时不响应。同一个键在两个面板里各挂一份时用它分流，不再靠挂载先后。 */
+  root?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -249,14 +324,14 @@ export function useShortcut(
   handler: ShortcutHandler,
   opts: ShortcutOptions = {}
 ): void {
-  const { enabled = true, allowInEditable = false } = opts
+  const { enabled = true, allowInEditable = false, root } = opts
   useEffect(() => {
     if (!enabled) return
     ensureInstalled()
     const regs: Registration[] = spec
       .split(' ')
       .filter(Boolean)
-      .map((part) => ({ parsed: parse(part), handler, allowInEditable }))
+      .map((part) => ({ parsed: parse(part), handler, allowInEditable, root }))
     subs.push(...regs)
     return () => {
       for (const reg of regs) {
@@ -265,7 +340,7 @@ export function useShortcut(
       }
       uninstallIfEmpty()
     }
-  }, [spec, handler, allowInEditable, enabled])
+  }, [spec, handler, allowInEditable, enabled, root])
 }
 
 // ── test-only escape hatch ───────────────────────────────────────────────
@@ -277,6 +352,7 @@ export function useShortcut(
  */
 export function __resetShortcutBus(): void {
   subs.length = 0
+  lastFocusPath = new Set()
   if (installed) {
     document.removeEventListener('keydown', onKeyDown)
     installed = false

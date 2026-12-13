@@ -211,9 +211,11 @@ interface GhostBtnProps {
   /** When true, label renders inline next to the icon; HoverTip is skipped.
    *  When false, button is icon-only and HoverTip surfaces the label on hover. */
   showLabel: boolean
-  /** Override the HoverTip text; defaults to `label`. Use to attach a shortcut
-   *  hint (e.g. "U") or — when `disabled` — an explanation of the gap. */
+  /** Override the HoverTip text; defaults to `label`. Use for the next action
+   *  or — when `disabled` — an explanation of the gap. 键位不写在这里，用 `shortcut`。 */
   hoverHint?: string
+  /** 这个动作的快捷键。提示里跟在说明后面；按钮显示着文字时，提示里只有键位。动作做不了时不显示。 */
+  shortcut?: ShortcutId
   /** 文字写的是状态、提示写的是下一步动作时传 true：文字显示着也给提示。 */
   alwaysHint?: boolean
   /** 读屏标签；默认同 `label`。 */
@@ -234,6 +236,7 @@ function GhostBtn({
   label,
   showLabel,
   hoverHint,
+  shortcut,
   alwaysHint,
   ariaLabel = label,
   active,
@@ -284,10 +287,22 @@ function GhostBtn({
   )
   // When label is hidden OR action is disabled (so user can see why), wrap
   // with HoverTip. When label is visible AND action is live, the label
-  // itself is the cue — no tooltip needed.
-  if (showLabel && !isDisabled && !alwaysHint) return btn
+  // itself is the cue — the tooltip only adds the key.
+  if (showLabel && !isDisabled && !alwaysHint) {
+    if (shortcut === undefined) return btn
+    return (
+      <HoverTip shortcut={shortcut} side="bottom" portal>
+        {btn}
+      </HoverTip>
+    )
+  }
   return (
-    <HoverTip text={hoverHint ?? label} side="bottom" portal>
+    <HoverTip
+      text={hoverHint ?? label}
+      shortcut={isDisabled ? undefined : shortcut}
+      side="bottom"
+      portal
+    >
       {btn}
     </HoverTip>
   )
@@ -905,7 +920,7 @@ export function EmailToolbar({
         icon={<CheckCheckIcon size={13} strokeWidth={2} />}
         label={readLabel}
         showLabel={wantsLabels}
-        hoverHint={shortcutHint(readLabel, 'toggleRead')}
+        shortcut="toggleRead"
         onClick={onToggleRead}
       />
       <GhostBtn
@@ -925,7 +940,8 @@ export function EmailToolbar({
               : `${flagLabel} · ${flagNext}`
         }
         showLabel={wantsLabels}
-        hoverHint={onToggleFlag ? shortcutHint(flagNext, 'toggleFlag') : t('toolbar.flagUnknown')}
+        hoverHint={onToggleFlag ? flagNext : t('toolbar.flagUnknown')}
+        shortcut="toggleFlag"
         alwaysHint={flagState !== 'none'}
         active={flagState !== 'none'}
         onClick={onToggleFlag}
@@ -968,11 +984,8 @@ export function EmailToolbar({
         icon={<ArchiveIcon size={13} strokeWidth={2} />}
         label={t('toolbar.archive')}
         showLabel={wantsLabels}
-        hoverHint={
-          onArchive
-            ? shortcutHint(t('toolbar.archive'), 'archiveEmail')
-            : t('toolbar.archiveBlocked')
-        }
+        hoverHint={onArchive ? undefined : t('toolbar.archiveBlocked')}
+        shortcut="archiveEmail"
         ariaLabel={
           onArchive ? undefined : `${t('toolbar.archive')} · ${t('toolbar.archiveBlocked')}`
         }
@@ -982,7 +995,7 @@ export function EmailToolbar({
         icon={<CircleCheckIcon size={13} strokeWidth={2} />}
         label={t('toolbar.markDone')}
         showLabel={wantsLabels}
-        hoverHint={shortcutHint(t('toolbar.markDone'), 'markDone')}
+        shortcut="markDone"
         onClick={onMarkDone}
       />
 

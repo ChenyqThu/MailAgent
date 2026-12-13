@@ -20,7 +20,7 @@
 // `useAnchoredPopover`（`.theme-popover` 写死的 right:12px 只对贴着视口右缘的按钮成立；铃铛
 // 不在那个位置——dogfood 轮4 起整簇在顶栏左段——不按触发器实测会整整偏出一个面板宽）。
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Bell } from 'lucide-react'
@@ -32,6 +32,7 @@ import { useAnchoredPopover } from '@shared/hooks/useAnchoredPopover'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { useNotificationCenter } from '@shared/state/notification-center'
 import { useToastInset } from '@shared/state/toast-inset'
 
 import { NotificationPanel } from './NotificationPanel'
@@ -60,7 +61,9 @@ const PANEL_WIDTH = 380
 
 export function NotificationBellBadge(): React.ReactElement {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const open = useNotificationCenter((s) => s.open)
+  const setOpen = useNotificationCenter((s) => s.setOpen)
+  useEffect(() => () => setOpen(false), [setOpen])
   const triggerRef = useRef<HTMLButtonElement>(null)
   // 出入场档比旁边几个 picker 重一档：这块面板 380×~520，picker 的 264px 小卡那套
   // （y:-6 / DUR.fast）套上来等于没动效。转轴仍是右上角 —— 面板右缘对齐铃铛，展开方向
@@ -79,11 +82,14 @@ export function NotificationBellBadge(): React.ReactElement {
     fallbackRef: scopeRef,
     ignoreOutsideTargets: true
   })
-  const toggleOpen = useCallback((evt: KeyboardEvent) => {
-    evt.preventDefault()
-    setOpen((o) => !o)
-    return true
-  }, [])
+  const toggleOpen = useCallback(
+    (evt: KeyboardEvent) => {
+      evt.preventDefault()
+      setOpen((o) => !o)
+      return true
+    },
+    [setOpen]
+  )
   useKeymapShortcut('notifications', toggleOpen)
 
   const unreadQuery = useNotificationUnreadCount()
@@ -132,7 +138,7 @@ export function NotificationBellBadge(): React.ReactElement {
       document.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', onWindowBlur)
     }
-  }, [open, scopeRef])
+  }, [open, scopeRef, setOpen])
 
   const label = bellLabel(t, unread ?? 0, pendingActionCount)
 

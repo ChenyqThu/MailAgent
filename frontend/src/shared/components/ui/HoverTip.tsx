@@ -9,21 +9,26 @@
 //
 // Multi-line `text` is rendered with `whitespace-pre-line` so callers can
 // pass strings with `\n` for stacked detail (mockup §footer convention).
+//
+// 可点的元素不挂原生 title，统一用它：
+//   <HoverTip text="归档" shortcut="archiveEmail">…</HoverTip>   说明 + 键位
+//   <HoverTip shortcut="composeNew">…</HoverTip>                 按钮已有文字，只补键位
+//   <HoverTip asChild text="…"><button className="w-full" /></HoverTip>
+//     不包外层 span（包了会打乱 absolute / w-full / flex-1 / grid 的布局），事件和 aria 直接并到子元素上
+// 要给禁用的按钮说明原因时，按钮用 aria-disabled 而不是 disabled：原生禁用的按钮收不到悬停和焦点。
 
-import { useRef, useState } from 'react'
+import { Children, cloneElement, isValidElement, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { cn } from '@shared/lib/cn'
+import { ariaKeyShortcuts, shortcutDisplay } from '@shared/lib/formatShortcut'
 import type { ShortcutId } from '@shared/keymap'
 
 import { Kbd } from './Kbd'
 
 type HoverTipSide = 'top' | 'bottom' | 'left' | 'right'
 
-interface HoverTipProps {
-  text: string
-  /** Keymap id; its key is shown after the text in the platform's notation. */
-  shortcut?: ShortcutId
+interface HoverTipBaseProps {
   /** Defaults to `top`. `top/bottom` for footers/headers; `left/right` for
    *  list-row icon buttons where stacking above would overlap the row's
    *  primary content (e.g. ChatSidebar's delete-confirm pair). */
@@ -38,8 +43,30 @@ interface HoverTipProps {
    *  clips a `side="right"` chip and triggers a horizontal scrollbar. Default
    *  `false` keeps the legacy inline behaviour for all other call-sites. */
   portal?: boolean
+  /** 不包外层 span：把悬停 / 焦点事件、aria-describedby、aria-keyshortcuts 并到唯一的子元素上，
+   *  提示一律 portal 出去。子元素必须是能接这些属性并落到 DOM 上的元素（原生标签，或透传 props 的
+   *  组件）。这个模式下 `className` 不生效。 */
+  asChild?: boolean
   children: React.ReactNode
 }
+
+/** `text` 和 `shortcut` 至少给一个。只给 `shortcut` 时提示里只有键位；这条键位当前没接线
+ *  （web 版让给浏览器的键）就不出提示。 */
+type HoverTipProps = HoverTipBaseProps &
+  (
+    | {
+        text: string
+        /** Keymap id; its key is shown after the text in the platform's notation. */
+        shortcut?: ShortcutId
+      }
+    | { text?: undefined; shortcut: ShortcutId }
+  )
+
+type TipHandlers = Pick<
+  React.DOMAttributes<HTMLElement>,
+  'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'
+>
+type ChildProps = TipHandlers & React.AriaAttributes
 
 /** Pixel offset (matches the inline `mb/mt/mr/ml-1.5` = 6px) between the
  *  wrapper edge and the tooltip chip in portal mode. */
@@ -117,61 +144,108 @@ export function HoverTip({
   side = 'top',
   className,
   portal = false,
+  asChild = false,
   children
 }: HoverTipProps): React.ReactElement {
   const [hover, setHover] = useState(false)
   const wrapperRef = useRef<HTMLSpanElement>(null)
-  // Portal mode measures the wrapper's viewport rect on enter and pins the
+  const tipId = useId()
+  // Portal mode measures the anchor's viewport rect on enter and pins the
   // chip with `position: fixed`, so it escapes any clipping/scroll context.
   const [pos, setPos] = useState<{ top: number; left: number; transform: string } | null>(null)
+  const floating = portal || asChild
 
-  const show = (): void => {
-    if (portal && wrapperRef.current) {
-      setPos(portalPlacement(side, wrapperRef.current.getBoundingClientRect()))
-    }
+  const keys = shortcut === undefined ? undefined : shortcutDisplay(shortcut)
+  const hasText = text !== undefined && text !== ''
+  const empty = !hasText && keys === undefined
+
+  const show = (anchor: Element | null): void => {
+    if (floating && anchor) setPos(portalPlacement(side, anchor.getBoundingClientRect()))
     setHover(true)
   }
   const hide = (): void => setHover(false)
   const content = (
     <>
       {text}
-      {shortcut !== undefined && <Kbd shortcut={shortcut} className="ml-1.5 align-middle" />}
+      {shortcut !== undefined && (
+        <Kbd shortcut={shortcut} className={cn('align-middle', hasText && 'ml-1.5')} />
+      )}
     </>
   )
+  const chip =
+    hover && !empty ? (
+      floating ? (
+        pos &&
+        createPortal(
+          <span
+            id={tipId}
+            role="tooltip"
+            style={{
+              position: 'fixed',
+              top: pos.top,
+              left: pos.left,
+              transform: pos.transform,
+              zIndex: 100
+            }}
+            className={CHIP_CLASS}
+          >
+            {content}
+          </span>,
+          document.body
+        )
+      ) : (
+        <span
+          id={tipId}
+          role="tooltip"
+          className={cn('absolute z-50', SIDE_POSITION[side], CHIP_CLASS)}
+        >
+          {content}
+        </span>
+      )
+    ) : null
+
+  if (asChild) {
+    const child: unknown = Children.only(children)
+    if (!isValidElement<ChildProps>(child)) return <>{children}</>
+    const own = child.props
+    const chain =
+      <E extends React.SyntheticEvent<HTMLElement>>(
+        mine: (evt: E) => void,
+        theirs: ((evt: E) => void) | undefined
+      ) =>
+      (evt: E): void => {
+        theirs?.(evt)
+        mine(evt)
+      }
+    // 说明和按钮自己的名字一样时不再挂 describedby，读屏不会念两遍。
+    const describes = hover && hasText && text !== own['aria-label']
+    return (
+      <>
+        {cloneElement(child, {
+          onMouseEnter: chain((evt) => show(evt.currentTarget), own.onMouseEnter),
+          onMouseLeave: chain(hide, own.onMouseLeave),
+          onFocus: chain((evt) => show(evt.currentTarget), own.onFocus),
+          onBlur: chain(hide, own.onBlur),
+          'aria-describedby': describes ? tipId : own['aria-describedby'],
+          'aria-keyshortcuts':
+            own['aria-keyshortcuts'] ?? (keys === undefined ? undefined : ariaKeyShortcuts(keys))
+        })}
+        {chip}
+      </>
+    )
+  }
 
   return (
     <span
       ref={wrapperRef}
       className={cn('relative inline-flex items-center', className)}
-      onMouseEnter={show}
+      onMouseEnter={() => show(wrapperRef.current)}
       onMouseLeave={hide}
-      onFocus={show}
+      onFocus={() => show(wrapperRef.current)}
       onBlur={hide}
     >
       {children}
-      {hover &&
-        (portal && pos
-          ? createPortal(
-              <span
-                role="tooltip"
-                style={{
-                  position: 'fixed',
-                  top: pos.top,
-                  left: pos.left,
-                  transform: pos.transform,
-                  zIndex: 100
-                }}
-                className={CHIP_CLASS}
-              >
-                {content}
-              </span>,
-              document.body
-            )
-          : !portal && (
-              <span role="tooltip" className={cn('absolute z-50', SIDE_POSITION[side], CHIP_CLASS)}>
-                {content}
-              </span>
-            ))}
+      {chip}
     </span>
   )
 }

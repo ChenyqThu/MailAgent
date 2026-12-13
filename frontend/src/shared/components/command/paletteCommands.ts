@@ -4,8 +4,10 @@ import { useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
+  Bell,
   Bot,
   Briefcase,
+  Keyboard,
   Languages,
   Moon,
   PanelLeft,
@@ -32,14 +34,15 @@ import { describeError } from '@shared/lib/describeError'
 import { useAppearance } from '@shared/state/appearance'
 import { useCommandContext, type PaletteCommand } from '@shared/state/command-context'
 import { openNewCompose } from '@shared/state/compose-new'
+import { openKeyboardHelp } from '@shared/state/keyboard-help'
 import { toggleNavPanel, useNavPanelOpen } from '@shared/state/nav-shell'
+import { openNotificationCenter } from '@shared/state/notification-center'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
 import { openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
 import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { toastError, toastInfo, toastSuccess } from '@shared/state/toast'
 import { setUpdaterStatus, updaterStateLabelKey } from '@shared/state/updater'
 
-import { IS_WEB } from './commandPaletteTypes'
 import { useOpenObjectCommands } from './useOpenObjectCommands'
 
 export {
@@ -216,11 +219,27 @@ export function useGlobalPaletteCommands(): PaletteCommand[] {
         run: toggleLocale
       },
       {
+        id: 'openNotifications',
+        label: t('palette.commands.openNotifications'),
+        keywords: ['open notifications notification center bell', '通知中心 通知 提醒'],
+        icon: Bell,
+        shortcut: 'notifications',
+        run: openNotificationCenter
+      },
+      {
+        id: 'shortcutHelp',
+        label: t('palette.commands.shortcutHelp'),
+        keywords: ['keyboard shortcuts help keys', '键盘快捷键 帮助 键位'],
+        icon: Keyboard,
+        shortcut: 'shortcutHelp',
+        run: openKeyboardHelp
+      },
+      {
         id: 'checkUpdate',
         label: t('settings.update.checkNow'),
         keywords: ['check for updates version', '检查更新 版本'],
         icon: RefreshCw,
-        enabled: !IS_WEB,
+        requires: 'updater',
         run: async () => {
           toastInfo(t('settings.update.checking'))
           try {

@@ -58,6 +58,7 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import {
   AnimatePresence,
   MotionConfig,
@@ -68,7 +69,9 @@ import {
 } from 'motion/react'
 
 import { cn } from '@shared/lib/cn'
-import { ariaKeyShortcuts } from '@shared/lib/formatShortcut'
+import { capReason, caps, type CapId } from '@shared/lib/caps'
+import { ariaKeyShortcuts, shortcutDisplay } from '@shared/lib/formatShortcut'
+import type { ShortcutId } from '@shared/keymap'
 
 // ── 原实现的动效常量（逐字保留，勿调） ───────────────────────────────────
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -92,11 +95,17 @@ interface RowCommon {
   icon?: ReactNode
   /** 行尾的弱化说明（如 `3/5`、当前值）。 */
   hint?: string
-  /** 行尾的快捷键标注。 */
+  /** 行尾的快捷键标注：键位表的 id，文字和 aria-keyshortcuts 都从键位表取；这条键位当前没接线
+   *  时不显示。只在这个键确实作用于这一项时给（行菜单见 `rowMenuShortcut`）。 */
+  shortcutId?: ShortcutId
+  /** @deprecated 用 `shortcutId`。已经算好的显示文字，迁移完后删除。 */
   shortcut?: string
   /** 标签下面的一行小字说明，可以换行。submenu 不要用：会打破几何契约。 */
   description?: string
   disabled?: boolean
+  /** 依赖的平台能力。当前环境没有时这一项禁用，说明换成原因（如「只能在桌面应用里操作」）。
+   *  submenu 不要用，理由同 description。 */
+  requires?: CapId
 }
 
 export type PopmenuItem =
@@ -206,7 +215,7 @@ export interface PopmenuProps {
 
 function isFocusable(item: PopmenuItem): boolean {
   if (item.kind === 'label' || item.kind === 'separator' || item.kind === 'custom') return false
-  return item.disabled !== true
+  return item.disabled !== true && (item.requires === undefined || caps[item.requires])
 }
 
 function firstFocusable(items: readonly PopmenuItem[]): number {
@@ -949,7 +958,11 @@ function Row({
     return <div className="px-2 py-1">{item.content}</div>
   }
 
-  const disabled = item.disabled === true
+  const missingCap = item.requires !== undefined && !caps[item.requires]
+  const disabled = item.disabled === true || missingCap
+  const description =
+    missingCap && item.requires !== undefined ? <CapReason id={item.requires} /> : item.description
+  const shortcut = item.shortcutId === undefined ? item.shortcut : shortcutDisplay(item.shortcutId)
   const tone = item.kind === 'action' ? item.tone : undefined
   const checked = item.kind === 'checkbox' || item.kind === 'radio' ? item.checked : undefined
 
@@ -975,7 +988,7 @@ function Row({
           className={cn('-ml-1 size-1.5 flex-none rounded-full', item.dotClassName)}
         />
       )}
-      {item.description === undefined ? (
+      {description === undefined ? (
         <span
           data-popmenu-label
           className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
@@ -991,7 +1004,7 @@ function Row({
             {item.label}
           </span>
           <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-            {item.description}
+            {description}
           </span>
         </span>
       )}
@@ -1004,12 +1017,12 @@ function Row({
         </span>
       )}
       {item.kind === 'radio' && item.icon !== undefined && item.checked && <CheckIcon />}
-      {item.shortcut !== undefined && (
+      {shortcut !== undefined && (
         <kbd
           aria-hidden="true"
           className="flex-none rounded bg-accent px-1 font-mono text-micro text-muted-foreground"
         >
-          {item.shortcut}
+          {shortcut}
         </kbd>
       )}
       {item.kind === 'submenu' && (
@@ -1057,7 +1070,7 @@ function Row({
       aria-haspopup={item.kind === 'submenu' ? 'menu' : undefined}
       aria-expanded={item.kind === 'submenu' ? false : undefined}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-keyshortcuts={item.shortcut === undefined ? undefined : ariaKeyShortcuts(item.shortcut)}
+      aria-keyshortcuts={shortcut === undefined ? undefined : ariaKeyShortcuts(shortcut)}
       tabIndex={active ? 0 : -1}
       onClick={(e) => {
         e.stopPropagation()
@@ -1069,6 +1082,12 @@ function Row({
       {inner}
     </button>
   )
+}
+
+/** 缺平台能力的行用它代替说明。单独成组件：只有这种行才需要翻译。 */
+function CapReason({ id }: { id: CapId }): React.ReactNode {
+  const { t } = useTranslation()
+  return capReason(id, t)
 }
 
 function CheckBox({ checked }: { checked: boolean }): React.ReactElement {

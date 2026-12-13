@@ -14,6 +14,7 @@ import { cn } from '@shared/lib/cn'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
+import type { ShortcutId } from '@shared/keymap'
 import type { SearchAgentPhase, SearchHit } from '@shared/api/types'
 import type { PaletteCommand } from '@shared/state/command-context'
 import { EmailHitRow } from './EmailHitRow'
@@ -64,10 +65,11 @@ function GroupHeader({ title, countLabel, subtitle, aside }: GroupHeaderProps): 
   )
 }
 
-function KbdHint({ keys, label }: { keys: string; label: string }): React.ReactElement {
+/** 底栏的一条键位说明；键位从键位表取。 */
+function KbdHint({ shortcut, label }: { shortcut: ShortcutId; label: string }): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
-      <Kbd keys={keys} className={KBD_CLASS} />
+      <Kbd shortcut={shortcut} className={KBD_CLASS} />
       <span className="normal-case">{label}</span>
     </span>
   )
@@ -321,7 +323,7 @@ export function CommandPaletteList({
                               {row.label}
                             </span>
                           </button>
-                          <RowHint keys="⌘⌫" label={t('palette.kbd.remove')} />
+                          <RowHint shortcut="paletteRemoveRecent" label={t('palette.kbd.remove')} />
                           <button
                             type="button"
                             onClick={() => {
@@ -823,19 +825,19 @@ export function CommandPaletteList({
           footerTextCls
         )}
       >
-        <KbdHint keys="↑↓" label={t('palette.kbd.navigate')} />
+        <KbdHint shortcut="paletteNavigate" label={t('palette.kbd.navigate')} />
         <FooterDot />
-        <KbdHint keys="⇥" label={t('palette.kbd.selectGroup')} />
+        <KbdHint shortcut="paletteNextGroup" label={t('palette.kbd.selectGroup')} />
         <FooterDot />
-        <KbdHint keys="↩" label={t(enterHintKey(flat[highlight]))} />
+        <KbdHint shortcut="paletteRun" label={t(enterHintKey(flat[highlight]))} />
         {!IS_WEB && (
           <>
             <FooterDot />
-            <KbdHint keys="⌘↩" label={t('palette.kbd.aiSearch')} />
+            <KbdHint shortcut="paletteAiSearch" label={t('palette.kbd.aiSearch')} />
           </>
         )}
         <FooterDot />
-        <KbdHint keys="esc" label={t('palette.kbd.dismiss')} />
+        <KbdHint shortcut="paletteDismiss" label={t('palette.kbd.dismiss')} />
 
         <span className="ml-auto flex items-center gap-2">
           {totalIndexed !== null && (
