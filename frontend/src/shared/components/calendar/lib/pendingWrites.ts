@@ -1,14 +1,15 @@
 // 日历写入在本地数据追上之前的界面状态：删除中的先隐藏，改过的先显示新值，回复过的先显示
-// 新状态。useCalendarAgenda 和 useCalendarEventsInWindow 在返回前统一套用，各视图不用管。
+// 新状态，新建的先显示出来。useCalendarAgenda 和 useCalendarEventsInWindow 在返回前统一套用，各视图不用管。
 //
 // 纯函数，零 hooks import 链（同 agendaLayout.ts / monthGrid.ts）。
 
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
+import type { PendingCreate } from '@shared/state/calendar-pending-creates'
 import type { CalendarReply } from '@shared/state/calendar-replies'
 import type { CalendarTimeOverride } from '@shared/state/calendar-time-override'
 
 import { agendaOrigin, type OverlaidEntry } from './agenda-origin'
-import { eventDays } from './eventDays'
+import { eventDays, eventStartMs } from './eventDays'
 import { occurrenceOriginIso } from './occurrence-key'
 
 // ── 删除 ────────────────────────────────────────────────────────────────
@@ -54,6 +55,55 @@ export function dropDeletedEntries(
       !e.icalUid ||
       !isDeleted(hidden, e.icalUid, e.recurrenceId || agendaOrigin(e).startIso)
   )
+}
+
+// ── 新建 ────────────────────────────────────────────────────────────────
+
+const PENDING_CREATE_UID = 'pending-create:'
+
+/** 还没写进 Exchange 的新建日程：服务端没有这一场，不能打开详情、编辑或删除。 */
+export function isPendingCreateUid(uid: string | null | undefined): boolean {
+  return !!uid?.startsWith(PENDING_CREATE_UID)
+}
+
+/** 把还没同步回来的新建日程按窗口补进列表。同步回来同标题同起点的那一场之后不再补。 */
+export function withPendingCreates(
+  entries: AgendaEntry[],
+  creates: readonly PendingCreate[],
+  window: { fromIso: string; toIso: string }
+): AgendaEntry[] {
+  if (creates.length === 0) return entries
+  const fromMs = Date.parse(window.fromIso)
+  const toMs = Date.parse(window.toIso)
+  const added: AgendaEntry[] = []
+  for (const c of creates) {
+    const { firstDay, lastDay } = eventDays(c.startIso, c.endIso, c.allDay)
+    // 全天日程按日期算：存的 UTC 零点在西半球是前一天的下午。
+    const inWindow = c.allDay
+      ? eventStartMs(c.startIso, true) < toMs && lastDay.getTime() + 86_400_000 > fromMs
+      : Date.parse(c.startIso) < toMs && Date.parse(c.endIso) > fromMs
+    const synced = entries.some(
+      (e) =>
+        e.source === 'mail' &&
+        e.title.trim() === c.title.trim() &&
+        Date.parse(e.startIso) === Date.parse(c.startIso)
+    )
+    if (!inWindow || synced) continue
+    added.push({
+      id: `${PENDING_CREATE_UID}${c.id}`,
+      source: 'mail',
+      hot: false,
+      title: c.title,
+      startIso: c.startIso,
+      endIso: c.endIso,
+      allDay: c.allDay,
+      multiDay: firstDay.getTime() !== lastDay.getTime(),
+      icalUid: `${PENDING_CREATE_UID}${c.id}`,
+      recurrenceId: null,
+      ...(c.calendarName ? { calendarName: c.calendarName } : {})
+    })
+  }
+  return added.length > 0 ? [...entries, ...added] : entries
 }
 
 // ── 编辑与改期 ──────────────────────────────────────────────────────────

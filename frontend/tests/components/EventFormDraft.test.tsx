@@ -39,6 +39,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
 import { NewEventHost } from '../../src/shared/components/calendar/NewEventHost'
 import { __resetEventDrafts } from '../../src/shared/components/calendar/lib/eventFormDrafts'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { closeNewEvent, openNewEvent, useNewEventStore } from '../../src/shared/state/new-event'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
@@ -63,6 +64,7 @@ afterEach(() => {
   cleanup()
   act(() => closeNewEvent())
   __resetEventDrafts()
+  __resetDeferredCommits()
   __resetToastStore()
   eventCreate.mockReset()
   eventUpdate.mockReset()
@@ -87,7 +89,10 @@ describe('从别处带内容新建', () => {
     expect(screen.getByDisplayValue('3 楼会议室')).toBeTruthy()
     expect(eventCreate).not.toHaveBeenCalled()
     eventCreate.mockResolvedValue({})
-    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    // 带与会者：撤销窗口结束才真正创建。
+    fireEvent.click(screen.getByRole('button', { name: '创建并邀请 1 人' }))
+    expect(eventCreate).not.toHaveBeenCalled()
+    act(() => flushDeferredCommits())
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0]![0]).toMatchObject({
       summary: '季度复盘',

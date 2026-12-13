@@ -16,12 +16,18 @@ import type { AgendaEntry, AgendaSource } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
+import { usePendingCalendarCreates } from '@shared/state/calendar-pending-creates'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import type { CalendarMemberExclusions } from '@shared/state/calendar-view'
 
 import { filterAgendaByMembers } from '../lib/calendar-filter'
 import { filterAgendaBySources } from '../lib/monthGrid'
-import { CALENDAR_HIDE_SCOPE, dropDeletedEntries, overlayEntries } from '../lib/pendingWrites'
+import {
+  CALENDAR_HIDE_SCOPE,
+  dropDeletedEntries,
+  overlayEntries,
+  withPendingCreates
+} from '../lib/pendingWrites'
 
 /** 本机 Olson 时区名 (module-level 求值一次; 会话内换系统时区不追)。 */
 export function localOlsonTz(): string {
@@ -70,15 +76,21 @@ export function useCalendarAgenda(
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true
   })
-  // 删除中的不显示, 刚改过的显示新值 —— 本地数据要等删除提交 / 下一轮同步才追上。
+  // 删除中的不显示, 刚改过的显示新值, 刚新建的先显示 —— 本地数据要等删除提交 / 下一轮同步才追上。
   const hidden = useDeferredHidden(CALENDAR_HIDE_SCOPE)
   const overrides = useCalendarTimeOverrides((s) => s.overrides)
+  const creates = usePendingCalendarCreates((s) => s.creates)
+  const { fromIso, toIso } = opts
   const { data, hiddenCount } = useMemo(() => {
     if (!q.data) return { data: undefined, hiddenCount: 0 }
-    const all = overlayEntries(dropDeletedEntries(q.data, hidden), overrides)
+    const all = withPendingCreates(
+      overlayEntries(dropDeletedEntries(q.data, hidden), overrides),
+      creates,
+      { fromIso, toIso }
+    )
     const shown = filterAgendaByMembers(filterAgendaBySources(all, sources), excluded)
     return { data: shown, hiddenCount: all.length - shown.length }
-  }, [q.data, hidden, overrides, sources, excluded])
+  }, [q.data, hidden, overrides, creates, fromIso, toIso, sources, excluded])
   return {
     data,
     hiddenCount,

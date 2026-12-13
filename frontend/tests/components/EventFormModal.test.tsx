@@ -50,7 +50,11 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
 import { RESCHEDULE_PENDING_SCOPE } from '../../src/shared/components/calendar/hooks/useEventReschedule'
 import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
-import { __resetDeferredCommits, deferCommit } from '../../src/shared/lib/deferredCommit'
+import {
+  __resetDeferredCommits,
+  deferCommit,
+  flushDeferredCommits
+} from '../../src/shared/lib/deferredCommit'
 import { useCalendarView } from '../../src/shared/state/calendar-view'
 import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
@@ -428,6 +432,8 @@ describe('EventFormModal — 键盘', () => {
     input.focus()
     fireEvent.change(input, { target: { value: 'bob@x.com' } })
     fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+    // 带与会者：撤销窗口结束才真正创建。
+    flushDeferredCommits()
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([{ email: 'bob@x.com' }])
   })

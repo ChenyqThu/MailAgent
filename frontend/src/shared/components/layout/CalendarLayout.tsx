@@ -33,6 +33,7 @@ import {
   useNowTick
 } from '../calendar/hooks/useCalendarEvents'
 import { resolveMailOccurrence } from '../calendar/lib/agendaLayout'
+import { isPendingCreateUid } from '../calendar/lib/pendingWrites'
 import { calendarSyncErrorText } from '../calendar/lib/calendarErrorText'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
 import { eventDay, eventDays } from '../calendar/lib/eventDays'
@@ -299,7 +300,8 @@ export function CalendarLayout(): React.ReactElement {
         ? buildKeyNavSequence(
             view,
             navEntries
-              .filter((e) => e.source === 'mail')
+              // 还没写进 Exchange 的新建日程打不开详情，不进键盘序列。
+              .filter((e) => e.source === 'mail' && !isPendingCreateUid(e.icalUid))
               .map((e) => resolveMailOccurrence(e, navEvents ?? []))
           )
         : null,

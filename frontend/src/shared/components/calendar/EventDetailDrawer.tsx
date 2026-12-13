@@ -63,7 +63,7 @@ import { activatesOnEnter, calendarKeysYield } from './hooks/useCalendarShortcut
 import { useEventRsvp } from './hooks/useEventRsvp'
 import { useEventDelete } from './hooks/useEventDelete'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
-import { displayOccurrence, type RecurrenceScope } from './lib/pendingWrites'
+import { displayOccurrence, isPendingCreateUid, type RecurrenceScope } from './lib/pendingWrites'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -216,13 +216,15 @@ function AttRow({
 }
 
 export function EventDetailDrawer({
-  occurrence: target,
+  occurrence: selected,
   onClose,
   onReopen,
   onReplaced,
   getReturnFocus
 }: Props): React.ReactElement {
   const { t } = useTranslation()
+  // 还没写进 Exchange 的新建日程没有详情可看，也不能编辑或删除：点它不开抽屉。
+  const target = selected && !isPendingCreateUid(selected.ical_uid) ? selected : null
   // P4d — 投影条目 (matter / agent)。与 occurrence 是两个槽位, 同时有值时投影在前。
   const projection = useAgendaDetail((s) => s.entry)
   // `target` 是服务端那一行, 删除、编辑、回复按它定位; `occurrence` 是现在该显示的样子

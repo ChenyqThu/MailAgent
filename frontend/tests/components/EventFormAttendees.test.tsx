@@ -60,6 +60,8 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', () => ({
 }))
 
 import { EventFormModal } from '../../src/shared/components/calendar/EventFormModal'
+import { __resetDeferredCommits, flushDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import { __resetToastStore } from '../../src/shared/state/toast'
 
 function renderModal(
   occurrence: CalendarEventOccurrence | null,
@@ -125,7 +127,11 @@ beforeEach(() => {
   stableDetail.rrule = ''
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  __resetDeferredCommits()
+  __resetToastStore()
+})
 
 describe('与会者 · 接通讯录', () => {
   test('搜姓名片段命中通讯录候选，选中后 chip 显姓名、提交带上 CN', async () => {
@@ -156,7 +162,9 @@ describe('与会者 · 接通讯录', () => {
     expect(within(chipEl).getByText('陈源泉')).toBeTruthy()
 
     fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '对齐会' } })
-    fireEvent.click(screen.getByText('创建'))
+    // 带与会者：撤销窗口结束才真正创建。
+    fireEvent.click(screen.getByText('创建并邀请 1 人'))
+    flushDeferredCommits()
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([
       { email: 'alice@acme.com', name: '陈源泉' }
@@ -186,7 +194,8 @@ describe('与会者 · 接通讯录', () => {
 
     expect(screen.getByTitle('stranger@x.com')).toBeTruthy()
     fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '外部会' } })
-    fireEvent.click(screen.getByText('创建'))
+    fireEvent.click(screen.getByText('创建并邀请 1 人'))
+    flushDeferredCommits()
     await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
     expect(eventCreate.mock.calls[0][0].attendees).toEqual([{ email: 'stranger@x.com' }])
   })

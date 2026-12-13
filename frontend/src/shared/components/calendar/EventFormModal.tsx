@@ -49,7 +49,9 @@ import { asWriteError } from '@shared/lib/ipcErrors'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { qk } from '@shared/lib/queryKeys'
+import { usePendingCalendarCreates } from '@shared/state/calendar-pending-creates'
 import { dropOverrideAtStart, useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
+import { CALENDAR_UNDO_MS, pushCalendarUndo } from '@shared/state/calendar-undo'
 import type { NewEventPrefill } from '@shared/state/new-event'
 import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 import type {
@@ -454,15 +456,27 @@ export function EventFormModal({
     if (scope === 'future') onReplaced?.({ ...replaced, ical_uid: newUid ?? occ.ical_uid })
   }
 
+  // Phase 4·#2 — 全天: UTC midnight Z + end exclusive (inclusive endDate +1);
+  // 非全天: 本地 datetime + tz offset (现有).
+  const formIsos = (): { startIso: string; endIso: string } => ({
+    startIso: isAllDay ? `${startDate}T00:00:00Z` : localToIsoWithOffset(startLocal),
+    endIso: isAllDay ? `${addDaysToDateStr(endDate, 1)}T00:00:00Z` : localToIsoWithOffset(endLocal)
+  })
+  const createOpts = (): EventCreateOpts => ({
+    summary,
+    ...formIsos(),
+    location: location || undefined,
+    description: description || undefined,
+    attendees: chips.length > 0 ? chips : undefined,
+    calendarName: calendarName || undefined,
+    rrule: buildRRule(rruleState) || undefined,
+    isAllDay: isAllDay || undefined
+  })
+
   const mut = useMutation({
     // 范围只对周期会议的编辑有意义，其余传 null。
     mutationFn: async (scope: RecurrenceScope | null) => {
-      // Phase 4·#2 — 全天: UTC midnight Z + end exclusive (inclusive endDate +1);
-      // 非全天: 本地 datetime + tz offset (现有).
-      const startIso = isAllDay ? `${startDate}T00:00:00Z` : localToIsoWithOffset(startLocal)
-      const endIso = isAllDay
-        ? `${addDaysToDateStr(endDate, 1)}T00:00:00Z`
-        : localToIsoWithOffset(endLocal)
+      const { startIso, endIso } = formIsos()
       const builtRrule = buildRRule(rruleState)
       if (isEdit && occurrence) {
         // 这一场刚被拖动过、还在撤销窗口里：先发出去。晚于这次保存到达的话，会把时间改回拖动的
@@ -520,18 +534,7 @@ export function EventFormModal({
         showSaved(occurrence, scope, { startIso, endIso }, saved?.new_ical_uid)
         return saved
       } else {
-        const opts: EventCreateOpts = {
-          summary,
-          startIso,
-          endIso,
-          location: location || undefined,
-          description: description || undefined,
-          attendees: chips.length > 0 ? chips : undefined,
-          calendarName: calendarName || undefined,
-          rrule: builtRrule || undefined,
-          isAllDay: isAllDay || undefined
-        }
-        return (await mailApi.calendar.eventCreate(opts)) as SavedEvent | undefined
+        return (await mailApi.calendar.eventCreate(createOpts())) as SavedEvent | undefined
       }
     },
     onSuccess: (saved, scope) => {
@@ -644,6 +647,84 @@ export function EventFormModal({
     : !!(startLocal && endLocal && new Date(endLocal) > new Date(startLocal))
   if (errTime && timeValidNow) setErrTime(false)
 
+  /** 新建时保存会给几个人发邀请。 */
+  const inviteCount = isEdit ? 0 : chips.length
+  const submitLabel = isEdit
+    ? t('calendar.form.actions.save', '保存')
+    : inviteCount > 0
+      ? t('calendar.form.actions.createAndInvite', '创建并邀请 {n} 人', { n: inviteCount })
+      : t('calendar.form.actions.create', '创建')
+
+  /** 带与会者的新建：Exchange 一收到就会给与会者发邀请，所以先在日历上显示、给撤销窗口，到点才
+   *  真正创建。撤销 = 请求从未发出。 */
+  const scheduleCreate = (): void => {
+    const opts = createOpts()
+    const values = currentValues()
+    const title = summary.trim().slice(0, 30)
+    const pending = usePendingCalendarCreates.getState
+    // 撤销或失败后表单已经关了：内容存成草稿，下次新建时可以恢复。
+    const keepDraft = (): void => saveEventDraft(draftKey, values)
+    const pendingId = pending().add({
+      title: opts.summary,
+      startIso: opts.startIso,
+      endIso: opts.endIso,
+      allDay: isAllDay,
+      calendarName: opts.calendarName
+    })
+    pushCalendarUndo({
+      title: t('calendar.form.toastCreatedInvite', '已创建「{title}」，将邀请 {n} 位与会者', {
+        title,
+        n: inviteCount
+      }),
+      subtitle: t('calendar.form.createInviteSubtitle', '{seconds} 秒后保存到 Exchange 日历', {
+        seconds: CALENDAR_UNDO_MS / 1000
+      }),
+      onCommit: async () => {
+        const saved = (await mailApi.calendar.eventCreate(opts)) as SavedEvent | undefined
+        pending().expire(pendingId)
+        void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
+        void qc.invalidateQueries({ queryKey: qk.calendar.event() })
+        await syncQuietly(mailApi, qc, saved?.calendar_name ?? opts.calendarName)
+      },
+      onUndo: () => {
+        pending().remove(pendingId)
+        keepDraft()
+        useToastStore.getState().push({
+          variant: 'success',
+          title: t('calendar.form.createReverted', '已撤销，没有创建「{title}」，也没有发出邀请', {
+            title
+          }),
+          ...(onResume
+            ? { action: { label: t('calendar.form.draft.resume', '继续编辑'), onClick: onResume } }
+            : {})
+        })
+      },
+      // 不给「重试」：没等到回应的请求可能已经建好，再发一次会多出一份、再发一遍邀请。
+      onError: (error) => {
+        pending().remove(pendingId)
+        keepDraft()
+        const maybeApplied = asWriteError(error).code === 'E_CALDAV'
+        if (maybeApplied) void syncQuietly(mailApi, qc, opts.calendarName)
+        toastCalendarFailure({
+          title: t('calendar.form.toastErrCreate', '没能创建「{title}」：{cause}', {
+            title,
+            cause: calendarErrorText(error, t)
+          }),
+          detail: maybeApplied
+            ? t(
+                'calendar.form.createCheckFirst',
+                '再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。'
+              )
+            : t('calendar.form.createFailedKept', '填的内容已保留，再新建日程时可以恢复。'),
+          error,
+          t
+        })
+      }
+    })
+    clearEventDraft(draftKey)
+    onClose()
+  }
+
   const handleSubmit = (): void => {
     if (mut.isPending || scopeDialogOpen) return
     if (!validate()) {
@@ -662,6 +743,10 @@ export function EventFormModal({
     // Phase 4·#3c — 周期事件 edit: 先弹 scope 对话 (改这一次/整系列)
     if (isEdit && isRecurring) {
       setScopeDialogOpen(true)
+      return
+    }
+    if (inviteCount > 0) {
+      scheduleCreate()
       return
     }
     mut.mutate(null)
@@ -838,7 +923,9 @@ export function EventFormModal({
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return
                 e.preventDefault()
-                handleSubmit()
+                // 有与会者时保存就会给他们发邀请：回车只跳到时间框，保存认 ⌘↩ 和按钮。
+                if (inviteCount > 0) startRef.current?.focus()
+                else handleSubmit()
               }}
               placeholder={t('calendar.form.placeholderTitle', '日程标题')}
               autoComplete="off"
@@ -1003,20 +1090,13 @@ export function EventFormModal({
             className="btn-primary"
             onClick={handleSubmit}
             disabled={mut.isPending}
-            title={shortcutHint(
-              isEdit
-                ? t('calendar.form.actions.save', '保存')
-                : t('calendar.form.actions.create', '创建'),
-              'calSubmitEvent'
-            )}
+            title={shortcutHint(submitLabel, 'calSubmitEvent')}
           >
             {mut.isPending
               ? isEdit
                 ? t('calendar.form.actions.saving', '保存中…')
                 : t('calendar.form.actions.creating', '创建中…')
-              : isEdit
-                ? t('calendar.form.actions.save', '保存')
-                : t('calendar.form.actions.create', '创建')}
+              : submitLabel}
           </button>
         </div>
 

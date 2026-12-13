@@ -366,9 +366,14 @@
         "create": "Create",
         "save": "Save",
         "creating": "Creating…",
-        "saving": "Saving…"
+        "saving": "Saving…",
+        "createAndInvite": "Create and invite {n}"
       },
       "toastCreated": "Created \"{title}\"",
+      "toastCreatedInvite": "Created \"{title}\" — will invite {n, plural, =1 {# attendee} other {# attendees}}",
+      "createInviteSubtitle": "Saved to your Exchange calendar in {seconds} seconds",
+      "createReverted": "Undone — \"{title}\" wasn't created and no invites went out",
+      "createFailedKept": "What you entered is kept. Start a new event to restore it.",
       "toastUpdated": "Saved \"{title}\"",
       "toastUpdatedPartial": "Saved \"{title}\". Changes to {what} weren't saved.",
       "toastErrCreate": "Couldn't create \"{title}\": {cause}",

@@ -352,9 +352,14 @@
         "create": "创建",
         "save": "保存",
         "creating": "创建中…",
-        "saving": "保存中…"
+        "saving": "保存中…",
+        "createAndInvite": "创建并邀请 {n} 人"
       },
       "toastCreated": "已创建「{title}」",
+      "toastCreatedInvite": "已创建「{title}」，将邀请 {n} 位与会者",
+      "createInviteSubtitle": "{seconds} 秒后保存到 Exchange 日历",
+      "createReverted": "已撤销，没有创建「{title}」，也没有发出邀请",
+      "createFailedKept": "填的内容已保留，再新建日程时可以恢复。",
       "toastUpdated": "已保存「{title}」",
       "toastUpdatedPartial": "已保存「{title}」，{what}的修改没有保存",
       "toastErrCreate": "没能创建「{title}」：{cause}",

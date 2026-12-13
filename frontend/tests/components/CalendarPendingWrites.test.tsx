@@ -35,6 +35,7 @@ import {
   deleteHideId
 } from '../../src/shared/components/calendar/lib/pendingWrites'
 import { __resetDeferredCommits, deferCommit } from '../../src/shared/lib/deferredCommit'
+import { usePendingCalendarCreates } from '../../src/shared/state/calendar-pending-creates'
 import { useCalendarReplies } from '../../src/shared/state/calendar-replies'
 import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
 import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
@@ -88,6 +89,7 @@ afterEach(() => {
   __resetToastStore()
   useCalendarTimeOverrides.getState()._reset()
   useCalendarReplies.setState({ replies: [] })
+  usePendingCalendarCreates.setState({ creates: [] })
   vi.restoreAllMocks()
 })
 
@@ -135,6 +137,24 @@ describe('日历读取 hook', () => {
     })
     expect(view.titles()).toEqual(['周会（改）', '周会（改）'])
     expect(view.status()).toBe('ACCEPTED')
+  })
+
+  test('还没写进 Exchange 的新建日程先出现在日历上，撤掉就消失', async () => {
+    agenda.mockResolvedValue([entry])
+    const { result } = renderHook(() => useCalendarAgenda(WINDOW), { wrapper })
+    await waitFor(() => expect(result.current.data).toBeTruthy())
+    let id = 0
+    act(() => {
+      id = usePendingCalendarCreates.getState().add({
+        title: '客户对齐会',
+        startIso: '2026-06-15T14:00:00.000Z',
+        endIso: '2026-06-15T15:00:00.000Z',
+        allDay: false
+      })
+    })
+    expect(result.current.data?.map((e) => e.title)).toEqual(['周会', '客户对齐会'])
+    act(() => usePendingCalendarCreates.getState().remove(id))
+    expect(result.current.data?.map((e) => e.title)).toEqual(['周会'])
   })
 })
 
