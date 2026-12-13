@@ -6728,7 +6728,6 @@ export interface TodayReplyItem {
   source?: 'mail'
   title: string
   action: string
-  why: string
   meta: string
   atIso: string
   waitedMs: number

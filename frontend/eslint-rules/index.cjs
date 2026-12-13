@@ -20,7 +20,8 @@ module.exports = {
     'no-mailbox-literals': require('./rules/no-mailbox-literals.cjs'),
     'no-banned-gsap-ease': require('./rules/no-banned-gsap-ease.cjs'),
     'no-hardcoded-locale-format': require('./rules/no-hardcoded-locale-format.cjs'),
-    // 交互与文案约定：一律 error，存量走按文件计数基线（lib/baseline.cjs，基线只降不升）。
+    // 交互与文案约定：一律 error。棘轮类的存量走按文件计数基线（lib/baseline.cjs，基线只降不升），
+    // 零容忍类不设基线。
     'no-raw-error-text': require('./rules/no-raw-error-text.cjs'),
     'failure-toast-exit': require('./rules/failure-toast-exit.cjs'),
     'mutation-trigger-needs-pending': require('./rules/mutation-trigger-needs-pending.cjs'),

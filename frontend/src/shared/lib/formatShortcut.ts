@@ -39,12 +39,6 @@ export function shortcutDisplay(id: ShortcutId): string | undefined {
   return def?.wired ? formatShortcut(def.display) : undefined
 }
 
-/** 「动作 · 键位」，给原生 title 用；能放节点的地方用 HoverTip 的 `shortcut` 或 Kbd。 */
-export function shortcutHint(label: string, id: ShortcutId): string {
-  const display = shortcutDisplay(id)
-  return display === undefined ? label : `${label} · ${display}`
-}
-
 const ARIA_MODIFIERS: Readonly<Record<string, string>> = {
   '⌘': 'Meta',
   '⌃': 'Control',

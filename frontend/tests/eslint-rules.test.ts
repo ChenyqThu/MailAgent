@@ -163,7 +163,15 @@ const cases: Case[] = [
     valid: [
       { code: 'const x = <span className="text-aux">未读</span>', filename: 'src/shared/components/NewComp.tsx' },
       { code: 'const x = <span className="text-meta font-mono">2 min ago</span>', filename: 'src/shared/components/NewComp.tsx' },
-      { code: 'const x = <span className="text-micro">{t(\'nav.section.aiAgents\')}</span>', filename: 'src/shared/components/NewComp.tsx' }
+      { code: 'const x = <span className="text-micro">{t(\'nav.section.aiAgents\')}</span>', filename: 'src/shared/components/NewComp.tsx' },
+      // 子孙自己定了字号、className 读不出来（useCjkMonoSwap）、或是自带排版的组件：不再沿用外层字号。
+      { code: 'const x = <div className="text-meta"><span className="text-aux">{t(\'mailbox.inbox\')}</span></div>', filename: NEW_TSX },
+      { code: 'const x = <div className="text-meta"><span className={swapCls}>{t(\'mailbox.inbox\')}</span></div>', filename: NEW_TSX },
+      { code: 'const x = <div className="text-meta"><Button size="sm">{t(\'mailbox.inbox\')}</Button></div>', filename: NEW_TSX },
+      // 不是 const 的变量、三元直接子节点（归 no-cjk-dynamic-t-in-mono-size）、&& 的条件一侧不算。
+      { code: 'let label = t(\'mailbox.inbox\')\nconst x = <span className="text-micro">{label}</span>', filename: NEW_TSX },
+      { code: 'const x = <span className="text-meta">{a ? t(\'mailbox.inbox\') : name}</span>', filename: NEW_TSX },
+      { code: 'const x = <span className="text-meta">{t(\'mailbox.inbox\') && name}</span>', filename: NEW_TSX }
     ],
     invalid: [
       {
@@ -179,6 +187,53 @@ const cases: Case[] = [
       {
         code: 'const x = <span className="text-micro">{t(\'mailbox.inbox\')}</span>',
         filename: 'src/shared/components/NewComp.tsx',
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      // 第二阶段：子孙元素、变量、?? / || 的叶子。
+      {
+        code: 'const x = <div className="text-meta"><p><span>{t(\'mailbox.inbox\')}</span></p></div>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const x = <p className="text-meta">{ok && <span className="text-ink-fg-2">{t(\'mailbox.inbox\')}</span>}</p>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const x = <p className="text-meta">{ok ? <>{t(\'mailbox.inbox\')} · {n}</> : null}</p>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const x = <p className="text-meta"><HoverTip text={tip}>{a ? t(\'mailbox.inbox\') : name}</HoverTip></p>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const label = t(\'mailbox.inbox\')\nconst x = <span className="text-micro">{label}</span>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const label = busy ? t(\'x.y\') : t(\'mailbox.inbox\')\nconst x = <span className="text-meta">{label}</span>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const x = <span className="text-meta">{name ?? t(\'mailbox.inbox\')}</span>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        code: 'const x = <span className="text-meta">{name || t(\'mailbox.inbox\')}</span>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'cjkI18n' }]
+      },
+      {
+        // 一个元素只报一处。
+        code: 'const x = <span className="text-meta">{t(\'mailbox.inbox\')} {name ?? t(\'mailbox.inbox\')}</span>',
+        filename: NEW_TSX,
         errors: [{ messageId: 'cjkI18n' }]
       }
     ]

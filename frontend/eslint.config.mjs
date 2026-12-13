@@ -167,8 +167,10 @@ export default defineConfig(
       'mailagent/no-mailbox-literals': 'error',
       'mailagent/no-banned-gsap-ease': 'error',
       'mailagent/no-hardcoded-locale-format': 'error',
-      // 交互与文案约定。一律 error；存量在 eslint-rules/*-baseline.json 里按文件计数放行，
+      // 交互与文案约定。一律 error；棘轮类的存量在 eslint-rules/*-baseline.json 里按文件计数放行，
       // 只降不升（修掉一处就把对应基线减 1，`node eslint-rules/sync-baselines.cjs` 可以整体重算）。
+      // 零容忍类（failure-toast-exit、mutation-trigger-needs-pending、no-cjk-literal-in-jsx、
+      // refetch-says-reload、no-adhoc-scrim、no-title-on-interactive 的 shortcutInTitle）不设基线。
       'mailagent/no-raw-error-text': 'error',
       'mailagent/failure-toast-exit': 'error',
       'mailagent/mutation-trigger-needs-pending': 'error',

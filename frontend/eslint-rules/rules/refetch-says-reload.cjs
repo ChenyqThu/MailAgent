@@ -2,11 +2,9 @@
 // 按钮的 onClick 直接调 refetch，文字却写「重试」的，报错。
 // onRetry 这类间接传入的回调不判（可能真是重新执行动作）。
 
-const { createBaseline, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
 const { getAttr, attrValue, isTCall, unwrap, some } = require('../lib/ast.cjs')
 const { getZhLocaleMap } = require('./no-cjk-in-mono-size.cjs')._internals
 
-const BASELINE_FILE = 'refetch-reload-baseline.json'
 const REFETCH_CALL_RE = /\.refetch\s*\(|(^|[^\w.$])refetch\w*\s*\(/
 
 module.exports = {
@@ -17,15 +15,13 @@ module.exports = {
     },
     messages: {
       refetchSaysRetry:
-        "`{{key}}` reads 「重试」 but this button re-reads data — use t('common.reload'), or render QueryErrorState / QueryBoundary.",
-      ...BASELINE_MESSAGES
+        "`{{key}}` reads 「重试」 but this button re-reads data — use t('common.reload'), or render QueryErrorState / QueryBoundary."
     },
     schema: []
   },
   create(context) {
     const sourceCode = context.sourceCode
     const zhMap = getZhLocaleMap()
-    const baseline = createBaseline(context, BASELINE_FILE)
 
     function refetches(expr) {
       const inner = unwrap(expr)
@@ -47,7 +43,6 @@ module.exports = {
     }
 
     return {
-      'Program:exit': baseline.exit,
       JSXElement(node) {
         const onClick = attrValue(getAttr(node.openingElement, 'onClick'))
         if (!onClick || !refetches(onClick)) return
@@ -57,10 +52,12 @@ module.exports = {
           return key !== null
         })
         if (key !== null)
-          baseline.hit({ node: node.openingElement, messageId: 'refetchSaysRetry', data: { key } })
+          context.report({
+            node: node.openingElement,
+            messageId: 'refetchSaysRetry',
+            data: { key }
+          })
       }
     }
   }
 }
-
-module.exports.baselineFile = BASELINE_FILE

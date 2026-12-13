@@ -24,8 +24,7 @@ import i18n from '../../src/shared/i18n'
 import {
   ariaKeyShortcuts,
   formatShortcut,
-  shortcutDisplay,
-  shortcutHint
+  shortcutDisplay
 } from '../../src/shared/lib/formatShortcut'
 
 describe('SHORTCUTS catalog', () => {
@@ -223,7 +222,7 @@ describe('远程 web 版', () => {
     try {
       const fmt = await import('../../src/shared/lib/formatShortcut')
       const keymap = await import('../../src/shared/keymap')
-      expect(fmt.shortcutHint('关闭标签', 'tabClose')).toBe('关闭标签 · ⌥W')
+      expect(fmt.shortcutDisplay('tabClose')).toBe('⌥W')
       expect(keymap.getShortcutById('composeNew')?.spec).toBe('alt+n')
     } finally {
       vi.unstubAllEnvs()
@@ -347,7 +346,7 @@ describe('每个接线的键位在界面上看得见', () => {
   /**
    * 接了线、不是纯键盘键（surface.visible !== 'keyboardOnly'）、但界面上还没有任何一处按规定的
    * 写法显示它的键位。规定的写法只有：HoverTip / Kbd / KbdHint / RowHint / MenuKbd / GhostBtn 的
-   * `shortcut` 属性、菜单项的 `shortcutId`、`shortcutDisplay(...)`。只出现在 shortcutHint、
+   * `shortcut` 属性、菜单项的 `shortcutId`、`shortcutDisplay(...)`。只出现在
    * useKeymapAction、useKeymapPresence、matchesKeymap 或 ⌘K 命令里的不算。
    * 只许删不许加：给它挂上提示后从这里删掉；确实没有按钮可挂的，在 keymap 里标 keyboardOnly。
    */
@@ -370,7 +369,7 @@ describe('formatShortcut', () => {
   test('macOS keeps the glyphs', () => {
     global.electron = { process: { platform: 'darwin' } }
     expect(formatShortcut('⇧⌘T')).toBe('⇧⌘T')
-    expect(shortcutHint('关闭标签', 'tabClose')).toBe('关闭标签 · ⌘W')
+    expect(shortcutDisplay('tabClose')).toBe('⌘W')
   })
 
   test.each([
@@ -390,6 +389,5 @@ describe('formatShortcut', () => {
 
   test('bindings without a handler are never advertised', () => {
     expect(shortcutDisplay('delete')).toBeUndefined()
-    expect(shortcutHint('删除', 'delete')).toBe('删除')
   })
 })

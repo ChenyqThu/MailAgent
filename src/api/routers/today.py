@@ -56,8 +56,8 @@ async def get_today(
 ):
     """``data = {reply: TodayReplyItem[], nextHardPoint: AgendaEntry | null}``。
 
-    ``reply`` 逐条带 ``why``（「需要回复 · 等了 26 小时」）；组装不出时是**空串**，
-    前端按缺席渲染 —— 不兜底成一句套话。
+    ``reply`` 逐条带 ``action``（ai_action 原值）与 ``waitedMs``，原因句由前端按界面语言
+    组织；组装不出原因的行不返回 —— 不兜底成一句套话。
     """
     from src.calendar_sync.agenda import resolve_zone
 

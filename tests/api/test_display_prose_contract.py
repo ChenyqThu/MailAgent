@@ -128,11 +128,10 @@ FIELD_CLASS: dict[str, str] = {
 }
 
 #: 后端拼好、界面直接显示的句子。只许删不许加。
-#: 前端迁到结构化字段后，由 R3B4 删掉旧字段并从这里删除。
+#: 前端迁到结构化字段后，删掉旧字段并从这里删除。
 LEGACY_BACKEND_PROSE: dict[str, str] = {
-    # 前端改用 action + waitedMs（replyWhyText）后删除。
-    "TodayReplyItem.why": "r2-today_contacts-n03",
-    # 前端改用 reason（attentionReasonText）后删除；matter_attention.why 列给 Agent 读，保留。
+    # 界面按 reason 组句（attentionReasonText），只在还没有 reason 的老信号上回落显示它；
+    # ai-gateway 的 matter_attention_list 工具也把它原样交给模型。前端去掉回落后再定去留。
     "MatterAttentionSignalDto.why": "R3-COPY-API attention",
     # 通知中心第二期（NotifyCenter.publish 加 kind + params）。
     "NotificationItemDto.title": "R3-COPY-API 第二期",
@@ -146,7 +145,6 @@ LEGACY_BACKEND_PROSE: dict[str, str] = {
 #: 冻结时的名单。LEGACY_BACKEND_PROSE 只能是它的子集。
 _LEGACY_CEILING = frozenset(
     {
-        "TodayReplyItem.why",
         "MatterAttentionSignalDto.why",
         "NotificationItemDto.title",
         "NotificationItemDto.body",
@@ -204,7 +202,7 @@ def _display_text_fields() -> set[str]:
 def test_scan_canary() -> None:
     fields = _display_text_fields()
     # 扫描坏了（例如响应模型收集方式变了）时先在这里红，而不是空集合假绿。
-    assert {"TodayReplyItem.why", "MatterDto.title", "SkillDef.title"} <= fields
+    assert {"MatterAttentionSignalDto.why", "MatterDto.title", "SkillDef.title"} <= fields
     assert len(fields) >= 80
 
 

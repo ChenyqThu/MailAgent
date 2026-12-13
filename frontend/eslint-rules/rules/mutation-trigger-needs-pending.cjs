@@ -8,7 +8,6 @@
 // 乐观 mutation 不要求：同文件的 useOptimisticMutation / 带 onMutate 的 useMutation，
 // 以及 eslint-rules/optimistic-hooks.json 名单里的 hook（名单由 vitest 校验与源码一致）。
 
-const { createBaseline, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
 const {
   unwrap,
   propName,
@@ -27,7 +26,6 @@ const {
 } = require('../lib/ast.cjs')
 const OPTIMISTIC_HOOKS = new Set(Object.keys(require('../optimistic-hooks.json')))
 
-const BASELINE_FILE = 'mutation-pending-baseline.json'
 const TRIGGERS = new Set([
   'onClick',
   'onSelect',
@@ -58,14 +56,12 @@ module.exports = {
       noPendingBinding:
         'This control triggers {{mutation}}.mutate() but shows no pending state — bind {{mutation}}.isPending (e.g. <Button pending={…}>), or make the mutation optimistic.',
       actingButtonNoIndicator:
-        'This button only greys out while {{mutation}} is pending — use <Button pending={ {{mutation}}.isPending }> so it shows a spinner and stays focusable.',
-      ...BASELINE_MESSAGES
+        'This button only greys out while {{mutation}} is pending — use <Button pending={ {{mutation}}.isPending }> so it shows a spinner and stays focusable.'
     },
     schema: []
   },
   create(context) {
     const sourceCode = context.sourceCode
-    const baseline = createBaseline(context, BASELINE_FILE)
 
     function handlerOf(expr) {
       const node = unwrap(expr)
@@ -166,7 +162,6 @@ module.exports = {
     }
 
     return {
-      'Program:exit': baseline.exit,
       JSXElement(element) {
         const opening = element.openingElement
         const triggers = opening.attributes.filter((attr) => TRIGGERS.has(attrName(attr)))
@@ -190,7 +185,11 @@ module.exports = {
         }
         const [first] = owners.keys()
         if (bound.size === 0) {
-          baseline.hit({ node: opening, messageId: 'noPendingBinding', data: { mutation: first } })
+          context.report({
+            node: opening,
+            messageId: 'noPendingBinding',
+            data: { mutation: first }
+          })
           return
         }
 
@@ -199,7 +198,7 @@ module.exports = {
         const disabledBy = busyRefs(disabled)
         const acting = clickOwners.find((text) => disabledBy.has(text))
         if (acting && !showsProgress(element, acting)) {
-          baseline.hit({
+          context.report({
             node: opening,
             messageId: 'actingButtonNoIndicator',
             data: { mutation: acting }
@@ -209,5 +208,3 @@ module.exports = {
     }
   }
 }
-
-module.exports.baselineFile = BASELINE_FILE

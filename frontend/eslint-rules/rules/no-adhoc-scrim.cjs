@@ -1,7 +1,7 @@
 // 自写的全屏遮罩（fixed inset-0 加点击关闭）改用 <OverlayScrim dismiss onDismiss>。
 // 原语统一了「有改动时点外面不关、卡片轻晃」和「从卡片里拖到遮罩上松开不算点外面」。
 
-const { createBaseline, relPathOf, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
+const { relPathOf } = require('../lib/baseline.cjs')
 const {
   attrName,
   attrValue,
@@ -11,7 +11,6 @@ const {
   fileMatches
 } = require('../lib/ast.cjs')
 
-const BASELINE_FILE = 'adhoc-scrim-baseline.json'
 const POINTER_HANDLERS = new Set(['onClick', 'onMouseDown', 'onPointerDown'])
 const EXEMPT_FILES = [/^src\/shared\/components\/ui\//, /^src\/shared\/components\/dev\//]
 
@@ -39,17 +38,14 @@ module.exports = {
     docs: { description: 'Hand-rolled dismissable scrims must use the OverlayScrim primitive.' },
     messages: {
       adhocScrim:
-        'Hand-rolled scrim with a pointer handler — use <OverlayScrim dismiss onDismiss> from @shared/components/ui/OverlayScrim.',
-      ...BASELINE_MESSAGES
+        'Hand-rolled scrim with a pointer handler — use <OverlayScrim dismiss onDismiss> from @shared/components/ui/OverlayScrim.'
     },
     schema: []
   },
   create(context) {
     if (fileMatches(relPathOf(context), EXEMPT_FILES)) return {}
-    const baseline = createBaseline(context, BASELINE_FILE)
 
     return {
-      'Program:exit': baseline.exit,
       JSXOpeningElement(node) {
         const dismisses = node.attributes.some(
           (attr) =>
@@ -59,11 +55,9 @@ module.exports = {
         )
         if (!dismisses) return
         if (looksLikeScrim(staticClassTokens(node))) {
-          baseline.hit({ node, messageId: 'adhocScrim' })
+          context.report({ node, messageId: 'adhocScrim' })
         }
       }
     }
   }
 }
-
-module.exports.baselineFile = BASELINE_FILE

@@ -26,7 +26,7 @@ export const REGISTER_CALLS: Readonly<Record<string, number>> = {
 }
 
 /** 显示键位的位置只认这几种：这些组件的 `shortcut` 属性、对象字面量的 `shortcutId`（菜单项、
- *  导航入口）、`shortcutDisplay(...)` 调用。别的写法（含 shortcutHint）一律不算看得见。 */
+ *  导航入口）、`shortcutDisplay(...)` 调用。别的写法一律不算看得见。 */
 export const VISIBLE_COMPONENTS: ReadonlySet<string> = new Set([
   'HoverTip',
   'Kbd',

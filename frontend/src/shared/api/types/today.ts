@@ -6,7 +6,7 @@
 
 import type { AgendaEntry } from './calendar'
 
-/** 「待回邮件」的一条。`why` 是后端组装的一句话，空串 = 组装不出（按缺席渲染，不兜底）。 */
+/** 「待回邮件」的一条。原因由 action + waitedMs 经 replyWhyText 按界面语言组成。 */
 export interface TodayReplyItem {
   /** 跨源唯一：`thread:{thread_id}`；无线程 ID 时为 `mail:{internal_id}`。 */
   id: string
@@ -19,8 +19,8 @@ export interface TodayReplyItem {
   title: string
   /** ai_action 原值；和 waitedMs 一起由 replyWhyText 按界面语言组成原因。**空串 = 缺席**。 */
   action: string
-  /** 后端拼好的中文原因（旧字段）。界面不用它，用 replyWhyText。 */
-  why: string
+  /** 后端已不再返回。只因 useReplyDismiss 还在拼行时原样抄这个键而保留，那一行删掉后一起删。 */
+  why?: string
   /** 次要展示串（发件人显示名，没有名字时是地址）。 */
   meta: string
   /** 恒 ISO（UTC）。跨源比较用。 */

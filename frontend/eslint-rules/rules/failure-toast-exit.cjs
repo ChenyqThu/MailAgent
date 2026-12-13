@@ -2,10 +2,9 @@
 // 手里有错误对象却用 toastError，或者绕过它直接往 toast store 里 push 一条 error，都报。
 // 只有静态文案、手里没有错误对象的 toastError（如「复制失败」）不报。
 
-const { createBaseline, relPathOf, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
+const { relPathOf } = require('../lib/baseline.cjs')
 const { calleeName, propName, some, fileMatches, unwrap } = require('../lib/ast.cjs')
 
-const BASELINE_FILE = 'failure-toast-exit-baseline.json'
 const EXEMPT_FILES = ['shared/state/toast.ts', 'shared/lib/toastFailure.ts']
 const ERROR_HELPERS = new Set([
   'describeError',
@@ -53,32 +52,27 @@ module.exports = {
       toastErrorWithError:
         'toastError() is given an error here — use toastFailure({ title, error, t }) so the toast carries "copy details".',
       rawErrorPush:
-        "Pushing a { variant: 'error' } toast directly — use toastFailure({ title, error, t }) (error: null for a summary without an error object).",
-      ...BASELINE_MESSAGES
+        "Pushing a { variant: 'error' } toast directly — use toastFailure({ title, error, t }) (error: null for a summary without an error object)."
     },
     schema: []
   },
   create(context) {
     if (fileMatches(relPathOf(context), EXEMPT_FILES)) return {}
     const sourceCode = context.sourceCode
-    const baseline = createBaseline(context, BASELINE_FILE)
 
     return {
-      'Program:exit': baseline.exit,
       CallExpression(node) {
         const callee = unwrap(node.callee)
         if (callee.type === 'Identifier' && callee.name === 'toastError') {
           if (node.arguments.some((arg) => carriesErrorObject(sourceCode, arg))) {
-            baseline.hit({ node, messageId: 'toastErrorWithError' })
+            context.report({ node, messageId: 'toastErrorWithError' })
           }
           return
         }
         if (propName(callee) === 'push' && isErrorVariantObject(node.arguments[0])) {
-          baseline.hit({ node, messageId: 'rawErrorPush' })
+          context.report({ node, messageId: 'rawErrorPush' })
         }
       }
     }
   }
 }
-
-module.exports.baselineFile = BASELINE_FILE

@@ -1,6 +1,6 @@
 // 可交互元素不挂原生 title，提示统一走 <HoverTip>。原生 title 出得慢、键盘聚焦时不出、
 // 样式和键位显示都不受控。带键位的 title（shortcutInTitle）是另一档：键位必须走
-// <HoverTip shortcut>，零容忍；其余存量按基线逐批迁。
+// <HoverTip shortcut>，零容忍、不设基线；其余存量按基线逐批迁。
 // 非交互元素（截断文字的全文、日期、iframe）照常可以用 title。
 
 const { createBaseline, relPathOf, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
@@ -15,7 +15,6 @@ const {
 } = require('../lib/ast.cjs')
 
 const TITLE_BASELINE = 'interactive-title-baseline.json'
-const SHORTCUT_BASELINE = 'shortcut-in-title-baseline.json'
 
 const INTERACTIVE_TAGS = new Set(['button', 'a', 'input', 'select', 'textarea', 'summary'])
 const INTERACTIVE_ROLE_RE =
@@ -90,7 +89,6 @@ module.exports = {
     const sourceCode = context.sourceCode
     const components = new Set(context.options[0]?.components ?? ['Button'])
     const titles = createBaseline(context, TITLE_BASELINE)
-    const shortcuts = createBaseline(context, SHORTCUT_BASELINE)
 
     /** 截断全文的镜像写法：title 和子树里某个 {expr} 是同一个表达式。 */
     function mirrorsChild(opening, expr) {
@@ -107,10 +105,7 @@ module.exports = {
     }
 
     return {
-      'Program:exit'(node) {
-        titles.exit(node)
-        shortcuts.exit(node)
-      },
+      'Program:exit': titles.exit,
       JSXOpeningElement(node) {
         const title = getAttr(node, 'title')
         if (!title || !isInteractive(node, components)) return
@@ -118,7 +113,7 @@ module.exports = {
         if (!expr) return
         if (expr.type === 'Identifier' && expr.name === 'undefined') return
         if (carriesShortcut(sourceCode, expr)) {
-          shortcuts.hit({ node: title, messageId: 'shortcutInTitle' })
+          context.report({ node: title, messageId: 'shortcutInTitle' })
           return
         }
         if (expr.type !== 'Literal' && mirrorsChild(node, expr)) return
@@ -128,7 +123,4 @@ module.exports = {
   }
 }
 
-module.exports.baselineFiles = {
-  [TITLE_BASELINE]: ['titleOnInteractive'],
-  [SHORTCUT_BASELINE]: ['shortcutInTitle']
-}
+module.exports.baselineFiles = { [TITLE_BASELINE]: ['titleOnInteractive'] }

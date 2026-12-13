@@ -1,10 +1,7 @@
 """后端结构化原因的取值与前端 i18n 键一一对应（R3-COPY-API）。
 
 后端只给稳定键（报告徽章、关注信号原因、查重原因），句子由前端按界面语言组织。
-每个键都要在 zh-CN 和 en-US 两份 locale 里有对应文案。
-
-前端文案由后续清理线（R3A / R3M）补。还没补的键记在 ``KNOWN_MISSING_FRONTEND_KEYS``，
-只许删不许加：补上文案后这里会红，提醒把它删掉；后端加了新取值而前端没跟，也会红。
+每个键都要在 zh-CN 和 en-US 两份 locale 里有对应文案：后端加了新取值而前端没跟，这里会红。
 """
 
 from __future__ import annotations
@@ -28,9 +25,6 @@ VOCABULARIES: dict[str, tuple[tuple[str, ...], str]] = {
     "ATTENTION_REASON_CODES": (ATTENTION_REASON_CODES, "matters.attention.reason"),
     "DUPLICATE_REASON_KINDS": (DUPLICATE_REASON_KINDS, "matters.create.duplicates.reason"),
 }
-
-#: 前端还没有的键（locale/键）。只许删不许加。
-KNOWN_MISSING_FRONTEND_KEYS: frozenset[str] = frozenset()
 
 
 def _flatten(node: typing.Any, prefix: str, out: dict[str, typing.Any]) -> None:
@@ -81,14 +75,8 @@ def test_attention_reason_schema_matches_the_backend_codes() -> None:
 
 
 def test_every_backend_value_has_frontend_copy_in_both_locales() -> None:
-    missing = _missing_keys()
-    unexpected = sorted(missing - KNOWN_MISSING_FRONTEND_KEYS)
-    assert not unexpected, (
+    missing = sorted(_missing_keys())
+    assert not missing, (
         "后端新增了取值，前端两份 locale 里没有对应文案，请在 zh-CN 和 en-US 里都加上：\n"
-        + "\n".join(f"  {key}" for key in unexpected)
-    )
-    resolved = sorted(KNOWN_MISSING_FRONTEND_KEYS - missing)
-    assert not resolved, (
-        "这些键前端已经有文案了，请从 KNOWN_MISSING_FRONTEND_KEYS 里删掉：\n"
-        + "\n".join(f"  {key}" for key in resolved)
+        + "\n".join(f"  {key}" for key in missing)
     )

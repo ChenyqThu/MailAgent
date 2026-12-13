@@ -22,7 +22,6 @@ from src.today.aggregate import (
     REPLY_ACTIONS,
     REPLY_WINDOW_DAYS,
     build_reply_section,
-    waited_label,
 )
 
 _UTC = timezone.utc
@@ -92,6 +91,7 @@ def test_thread_group_reason_comes_from_its_oldest_message(db):
     (row,) = build_reply_section(str(db), now=_NOW)
     assert (row["action"], row["waitedMs"]) == ("需要决策", 30 * 3600_000)
     assert [m["action"] for m in row["messages"]] == ["需要回复", "需要决策"]
+    assert "why" not in row and all("why" not in m for m in row["messages"])
 
 
 def test_dismiss_snapshot_persists_and_undo_does_not_erase_newer_decision(db):
@@ -148,23 +148,6 @@ class TestActionConstantsSunk:
     def test_reply_actions_is_a_strict_subset(self):
         """待回节的 action 集是 ACTION_NEEDS_FLAG 的真子集（但**不由它推导**）。"""
         assert set(REPLY_ACTIONS) < ACTION_NEEDS_FLAG
-
-
-# ============================================================
-# waited_label
-# ============================================================
-
-
-class TestWaitedLabel:
-    def test_under_an_hour(self):
-        assert waited_label(59 * 60_000) == "等了不到 1 小时"
-
-    def test_hours(self):
-        assert waited_label(26 * 3600_000) == "等了 26 小时"
-
-    def test_days_after_two_full_days(self):
-        assert waited_label(48 * 3600_000) == "等了 2 天"
-        assert waited_label(47 * 3600_000) == "等了 47 小时"
 
 
 # ============================================================
@@ -271,8 +254,7 @@ class TestReplySectionShape:
         assert item["action"] == "需要决策"
         assert item["action"] in REPLY_ACTIONS
         assert item["waitedMs"] == 26 * 3600_000
-        # why 是旧的句子字段，前端迁完后删除。
-        assert item["why"] == "需要决策 · 等了 26 小时"
+        assert "why" not in item
         assert item["meta"] == "张三"
         assert item["actionable"] is True
         assert item["link"] == {"kind": "mail", "internalId": 1}

@@ -2,10 +2,9 @@
 // 只看 JSX 文本、JSX 属性值和 JSX 表达式里的字符串；t() 的键和默认值、比较表达式不看。
 // `.join('、')` 这类列表分隔符算（改用 formatList），带标签的全角冒号算（改用 common.labelValue）。
 
-const { createBaseline, relPathOf, BASELINE_MESSAGES } = require('../lib/baseline.cjs')
+const { relPathOf } = require('../lib/baseline.cjs')
 const { unwrap, propName, fileMatches } = require('../lib/ast.cjs')
 
-const BASELINE_FILE = 'cjk-literal-jsx-baseline.json'
 // 汉字，加上 CJK 标点（、。「」）和全角字符（，：（）＝）。
 const CJK_RE = /[㐀-䶿一-鿿　-〿＀-￯]/
 const EXEMPT_FILES = [
@@ -21,16 +20,14 @@ module.exports = {
     docs: { description: 'No CJK literals (including full-width punctuation) in TSX.' },
     messages: {
       cjkLiteral:
-        'CJK literal in JSX — move the copy to i18n (t()); use formatList() for separators and common.labelValue for "label：value".',
-      ...BASELINE_MESSAGES
+        'CJK literal in JSX — move the copy to i18n (t()); use formatList() for separators and common.labelValue for "label：value".'
     },
     schema: []
   },
   create(context) {
     const file = relPathOf(context)
     if (!file.endsWith('.tsx') || fileMatches(file, EXEMPT_FILES)) return {}
-    const baseline = createBaseline(context, BASELINE_FILE)
-    const hit = (node) => baseline.hit({ node, messageId: 'cjkLiteral' })
+    const hit = (node) => context.report({ node, messageId: 'cjkLiteral' })
 
     function checkExpression(node) {
       const n = unwrap(node)
@@ -65,7 +62,6 @@ module.exports = {
     }
 
     return {
-      'Program:exit': baseline.exit,
       JSXText(node) {
         if (CJK_RE.test(node.value)) hit(node)
       },
@@ -78,5 +74,3 @@ module.exports = {
     }
   }
 }
-
-module.exports.baselineFile = BASELINE_FILE

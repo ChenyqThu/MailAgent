@@ -59,9 +59,6 @@ REPLY_ACTIONS = ("需要回复", "需要决策")
 #: 未回候选约 40 封，不封顶会把下面四节整个挤出屏幕。按等龄降序取前 N（等最久的优先）。
 REPLY_LIMIT = 30
 
-_HOUR_MS = 3600_000
-_DAY_MS = 24 * _HOUR_MS
-
 
 def _parse_dt(raw: Optional[str]) -> Optional[datetime]:
     """ISO（可能带任意 ±HH:MM 偏移或 naive）→ aware datetime（naive 视为 UTC）。
@@ -76,19 +73,6 @@ def _parse_dt(raw: Optional[str]) -> Optional[datetime]:
     except (ValueError, TypeError):
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
-def waited_label(waited_ms: int) -> str:
-    """等龄 → 一句中文，只给旧的 ``why`` 字段用。
-
-    界面用的是结构化字段 ``action`` + ``waitedMs``，句子由前端按界面语言组织；
-    前端迁完后这个函数随 ``why`` 一起删除。
-    """
-    if waited_ms < _HOUR_MS:
-        return "等了不到 1 小时"
-    if waited_ms < 2 * _DAY_MS:
-        return f"等了 {waited_ms // _HOUR_MS} 小时"
-    return f"等了 {waited_ms // _DAY_MS} 天"
 
 
 def build_reply_section(
@@ -173,9 +157,8 @@ def build_reply_section(
                 "source": "mail",
                 "title": row["subject"] or "",
                 # 「为什么是今天」= 它要我回（action）+ 已经等了多久（waitedMs），句子由前端按
-                # 界面语言组织。why 是同一句的旧中文版，前端迁完后删除。
+                # 界面语言组织。
                 "action": action,
-                "why": f"{action} · {waited_label(waited_ms)}" if action else "",
                 "meta": sender,
                 "atIso": received.astimezone(timezone.utc).isoformat(),
                 "waitedMs": waited_ms,
@@ -200,7 +183,6 @@ def build_reply_section(
             "waitedMs": oldest["waitedMs"],
             "oldestAtIso": oldest["atIso"],
             "action": oldest["action"],
-            "why": oldest["why"],
             "pendingCount": len(members),
             "internalIds": [m["link"]["internalId"] for m in members],
             "messages": list(reversed(members)),
@@ -286,5 +268,4 @@ __all__ = [
     "build_next_hard_point",
     "build_reply_section",
     "build_today",
-    "waited_label",
 ]

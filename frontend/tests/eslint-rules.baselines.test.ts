@@ -55,10 +55,33 @@ const rulesWithBaseline = Object.entries(plugin.rules).flatMap(([name, def]) => 
   return files.map((baselineFile) => [name, { baselineFile }] as const)
 })
 
+// 零容忍的规则（及按 messageId 分档规则里零容忍的那一档）不设基线，任何一处命中都直接报错。
+const ZERO_TOLERANCE: Record<string, readonly string[] | 'all'> = {
+  'failure-toast-exit': 'all',
+  'mutation-trigger-needs-pending': 'all',
+  'no-cjk-literal-in-jsx': 'all',
+  'refetch-says-reload': 'all',
+  'no-adhoc-scrim': 'all',
+  'no-title-on-interactive': ['shortcutInTitle']
+}
+
 describe('eslint baselines', () => {
   test('每份基线都有规则认领', () => {
     const claimed = rulesWithBaseline.map(([, def]) => def.baselineFile).sort()
     expect(claimed).toEqual([...baselineFiles].sort())
+  })
+
+  test('零容忍规则不认领基线', () => {
+    const leaks = Object.entries(ZERO_TOLERANCE).flatMap(([name, scope]) => {
+      const def = plugin.rules[name]
+      if (!def) return [`${name}: 规则不存在`]
+      if (scope === 'all') {
+        return def.baselineFile || def.baselineFiles ? [`${name}: 带基线`] : []
+      }
+      const counted = Object.values(def.baselineFiles ?? {}).flat()
+      return scope.filter((id) => counted.includes(id)).map((id) => `${name}/${id}: 带基线`)
+    })
+    expect(leaks).toEqual([])
   })
 
   for (const [name, def] of rulesWithBaseline) {
