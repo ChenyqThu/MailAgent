@@ -6,6 +6,8 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.api.schemas.envelope import ListCoverageFields
+
 
 class LibraryFolderNodeDto(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -86,7 +88,7 @@ class LibrarySearchSemanticStatusDto(BaseModel):
     chunks: int
 
 
-class LibrarySearchData(BaseModel):
+class LibrarySearchData(ListCoverageFields):
     model_config = ConfigDict(extra="allow")
 
     query: str
@@ -95,6 +97,8 @@ class LibrarySearchData(BaseModel):
     semantic: LibrarySearchSemanticStatusDto
     hits: list[LibraryFileItemDto]
     warnings: list[str] = Field(default_factory=list)
+    files_has_more: bool
+    attachments_has_more: bool
 
 
 class LibraryEmbedStatusData(BaseModel):

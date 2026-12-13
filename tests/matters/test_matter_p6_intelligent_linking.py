@@ -13,7 +13,7 @@ from src.matters.events import (
 )
 from src.matters.repository import MatterRepository
 from src.matters.resource_identity import evidence_fingerprint, rejection_resource_key
-from src.matters.service import Actor, MatterService
+from src.matters.service import DUPLICATE_REASON_KINDS, Actor, MatterService
 
 
 @pytest.fixture
@@ -313,4 +313,6 @@ def test_duplicate_candidates_use_multiple_explainable_signals_not_prefix(env):
     assert candidates[0]["matter"]["public_id"] == public_id
     kinds = {reason["kind"] for reason in candidates[0]["reasons"]}
     assert {"resource_overlap", "stakeholder_overlap", "semantic_overlap"} <= kinds
+    # 原因靠 kind 识别，句子由前端按 matters.create.duplicates.reason.<kind> 组织。
+    assert kinds <= set(DUPLICATE_REASON_KINDS)
     assert candidates[0]["confidence"] > 0.7

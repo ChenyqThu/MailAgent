@@ -79,11 +79,10 @@ def _parse_dt(raw: Optional[str]) -> Optional[datetime]:
 
 
 def waited_label(waited_ms: int) -> str:
-    """等龄 → 一句中文。
+    """等龄 → 一句中文，只给旧的 ``why`` 字段用。
 
-    与 ``AttentionFact.reason`` 同一条取向：解释性文案由后端写成中文。前端另有
-    locale-aware 的相对时间（``ageLabel``），但那是**时间列**；这一句是「为什么是今天」
-    的一半，跟 action 一起出现才成句。
+    界面用的是结构化字段 ``action`` + ``waitedMs``，句子由前端按界面语言组织；
+    前端迁完后这个函数随 ``why`` 一起删除。
     """
     if waited_ms < _HOUR_MS:
         return "等了不到 1 小时"
@@ -173,8 +172,9 @@ def build_reply_section(
                 "threadId": row["thread_id"] or None,
                 "source": "mail",
                 "title": row["subject"] or "",
-                # 「为什么是今天」= 它要我回 + 已经等了多久。组装不出（action 为空）时
-                # 返空串 —— 调用方按缺席渲染，**不兜底成一句套话**。
+                # 「为什么是今天」= 它要我回（action）+ 已经等了多久（waitedMs），句子由前端按
+                # 界面语言组织。why 是同一句的旧中文版，前端迁完后删除。
+                "action": action,
                 "why": f"{action} · {waited_label(waited_ms)}" if action else "",
                 "meta": sender,
                 "atIso": received.astimezone(timezone.utc).isoformat(),
@@ -199,6 +199,7 @@ def build_reply_section(
             "id": key,
             "waitedMs": oldest["waitedMs"],
             "oldestAtIso": oldest["atIso"],
+            "action": oldest["action"],
             "why": oldest["why"],
             "pendingCount": len(members),
             "internalIds": [m["link"]["internalId"] for m in members],

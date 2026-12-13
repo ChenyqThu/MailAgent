@@ -337,3 +337,95 @@ def test_reopen_refuses_when_same_suggestion_is_already_pending(api):
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "E_CONFLICT"
     assert _pending_ids(client) == [second["id"]]
+
+
+def test_bulk_ignore_returns_the_ids_it_ignored(api):
+    client, _, path = api
+    _seed_second_contact(path)
+    identity = client.post("/api/contacts/agent/proposals", json=_proposal_payload()).json()["data"]
+    merge = client.post("/api/contacts/agent/proposals", json=_merge_proposal()).json()["data"]
+
+    response = client.post("/api/contacts/suggestions/bulk", json={"action": "ignore"})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["ignored"] == 2
+    assert sorted(data["ignored_ids"]) == sorted([identity["id"], merge["id"]])
+    assert _pending_ids(client) == []
+
+
+def test_bulk_adopt_reports_no_ignored_ids(api):
+    client, _, _ = api
+    client.post("/api/contacts/agent/proposals", json=_proposal_payload())
+    data = client.post("/api/contacts/suggestions/bulk", json={"action": "adopt"}).json()["data"]
+    assert data["ignored_ids"] == []
+
+
+def test_bulk_reopen_undoes_a_bulk_ignore(api):
+    client, _, path = api
+    _seed_second_contact(path)
+    first = client.post("/api/contacts/agent/proposals", json=_proposal_payload()).json()["data"]
+    second = client.post("/api/contacts/agent/proposals", json=_merge_proposal()).json()["data"]
+    ignored_ids = client.post(
+        "/api/contacts/suggestions/bulk", json={"action": "ignore"}
+    ).json()["data"]["ignored_ids"]
+
+    response = client.post("/api/contacts/suggestions/bulk-reopen", json={"ids": ignored_ids})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert sorted(data["reopened"]) == sorted([first["id"], second["id"]])
+    assert data["failed"] == []
+    assert sorted(_pending_ids(client)) == sorted([first["id"], second["id"]])
+    with sqlite3.connect(path) as conn:
+        rows = conn.execute(
+            "SELECT status, decided_at FROM contact_suggestion ORDER BY id"
+        ).fetchall()
+    assert rows == [("pending", None), ("pending", None)]
+
+    # 撤销请求重发一次（网络重试）也不出错。
+    again = client.post("/api/contacts/suggestions/bulk-reopen", json={"ids": ignored_ids})
+    assert again.status_code == 200
+    assert sorted(again.json()["data"]["reopened"]) == sorted(ignored_ids)
+
+
+def test_bulk_reopen_keeps_going_when_one_suggestion_cannot_come_back(api):
+    client, _, _ = api
+    kept = client.post("/api/contacts/agent/proposals", json=_proposal_payload()).json()["data"]
+    assert client.post(f"/api/contacts/suggestions/{kept['id']}/ignore").status_code == 200
+    adopted = client.post(
+        "/api/contacts/agent/proposals",
+        json=_proposal_payload(payload={"field": "department", "value": "Sales"}),
+    ).json()["data"]
+    assert client.post(f"/api/contacts/suggestions/{adopted['id']}/adopt").status_code == 200
+
+    response = client.post(
+        "/api/contacts/suggestions/bulk-reopen", json={"ids": [kept["id"], adopted["id"], 9999]}
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["reopened"] == [kept["id"]]
+    assert [(item["id"], item["code"]) for item in data["failed"]] == [
+        (adopted["id"], "E_INVALID_STATE"),
+        (9999, "E_NOT_FOUND"),
+    ]
+    assert _pending_ids(client) == [kept["id"]]
+
+
+def test_bulk_reopen_leaves_an_adopted_merge_alone(api):
+    # 整批 reopen 只撤销整批忽略；已采纳的合并要走「撤销合并」，放回队列会与已合并的联系人对不上。
+    client, _, path = api
+    _seed_second_contact(path)
+    merge = client.post("/api/contacts/agent/proposals", json=_merge_proposal()).json()["data"]
+    assert client.post(f"/api/contacts/suggestions/{merge['id']}/adopt").status_code == 200
+
+    response = client.post("/api/contacts/suggestions/bulk-reopen", json={"ids": [merge["id"]]})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["reopened"] == []
+    assert [(item["id"], item["code"]) for item in data["failed"]] == [(merge["id"], "E_INVALID_STATE")]
+    assert _pending_ids(client) == []
+
+
+def test_bulk_reopen_rejects_an_empty_id_list(api):
+    client, _, _ = api
+    response = client.post("/api/contacts/suggestions/bulk-reopen", json={"ids": []})
+    assert 400 <= response.status_code < 500

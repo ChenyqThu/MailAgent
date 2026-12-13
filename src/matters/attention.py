@@ -31,6 +31,21 @@ EVENT_DRIVEN_ATTENTION_KINDS = ("run_failed", "context_gap")
 
 _SEVERITY_RANK = {"info": 0, "warn": 1, "critical": 2}
 
+#: 信号原因的稳定键，写进 ``payload.reason = {code, params}``，前端按
+#: ``matters.attention.reason.<code>`` 组句。``why`` 仍是给 Agent / LLM 读的中文。
+#: params 只放天数、次数和用户自己写的标题。
+ATTENTION_REASON_CODES = (
+    "health_down_at_risk",
+    "health_down_off_track",
+    "deadline_near",
+    "deadline_today",
+    "wait_overdue",
+    "action_overdue",
+    "needs_review",
+    "run_failed_manual",
+    "run_failed_scheduled",
+)
+
 _SIGNAL_WITH_MATTER_SQL = (
     "SELECT a.*, m.public_id, m.title AS matter_title, m.status AS matter_status, "
     "m.health AS matter_health, m.priority AS matter_priority "
@@ -46,6 +61,18 @@ class AttentionFact:
     severity: str
     why: str
     payload: Mapping[str, Any] | None = None
+    reason_code: str | None = None
+    reason_params: Mapping[str, Any] | None = None
+
+    def stored_payload(self) -> dict[str, Any] | None:
+        if self.reason_code is None:
+            return dict(self.payload) if self.payload is not None else None
+        if self.reason_code not in ATTENTION_REASON_CODES:
+            raise MatterError("E_INVALID_ARG", f"invalid attention reason code: {self.reason_code}")
+        return {
+            **dict(self.payload or {}),
+            "reason": {"code": self.reason_code, "params": dict(self.reason_params or {})},
+        }
 
 
 class AttentionService(MatterService):
@@ -79,8 +106,9 @@ class AttentionService(MatterService):
                         changed_matter_ids.add(fact.matter_id)
                     continue
                 changes: dict[str, Any] = {"last_observed_at": now, "why": fact.why}
-                if fact.payload is not None:
-                    changes["payload_json"] = self._dump(dict(fact.payload))
+                stored = fact.stored_payload()
+                if stored is not None:
+                    changes["payload_json"] = self._dump(stored)
                 if row["state"] == "snoozed" and row["snoozed_until"] is not None and now > int(row["snoozed_until"]):
                     changes.update(
                         state="open", snoozed_until=None, last_notified_at=None
@@ -99,11 +127,15 @@ class AttentionService(MatterService):
                 if key in facts_by_key:
                     continue
                 signal_id = int(row["id"])
+                resolved_payload: dict[str, Any] = {"resolved_by": "system"}
+                reason = (self._project_attention(row).get("payload") or {}).get("reason")
+                if reason is not None:
+                    resolved_payload["reason"] = reason
                 conn.execute(
                     "UPDATE matter_attention SET state='resolved', resolved_at=?, "
                     "cleared_at=COALESCE(cleared_at, ?), snoozed_until=NULL, "
                     "payload_json=? WHERE id=?",
-                    (now, now, self._dump({"resolved_by": "system"}), signal_id),
+                    (now, now, self._dump(resolved_payload), signal_id),
                 )
                 self._append_attention_event(
                     conn,
@@ -174,8 +206,12 @@ class AttentionService(MatterService):
         severity: str,
         why: str,
         payload: Mapping[str, Any] | None = None,
+        reason_code: str | None = None,
+        reason_params: Mapping[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        fact = AttentionFact(matter_id, kind, subject_key, severity, why, payload)
+        fact = AttentionFact(
+            matter_id, kind, subject_key, severity, why, payload, reason_code, reason_params
+        )
         now = self.clock_ms()
         with self.repository.transaction() as conn:
             return self._open_episode_in_conn(conn, fact, now)
@@ -484,6 +520,7 @@ class AttentionService(MatterService):
                 facts.append(AttentionFact(
                     matter_id, "health_down", "health", severity,
                     "事项健康度为有风险" if severity == "warn" else "事项健康度为偏离计划",
+                    reason_code=f"health_down_{matter['health']}",
                 ))
             due_at = matter["due_at"]
             if due_at is not None:
@@ -493,6 +530,8 @@ class AttentionService(MatterService):
                     facts.append(AttentionFact(
                         matter_id, "deadline_near", f"due:{due_date.isoformat()}", "warn",
                         f"事项将在 {days} 天后到期" if days else "事项今天到期",
+                        reason_code="deadline_near" if days else "deadline_today",
+                        reason_params={"days": days} if days else None,
                     ))
             items = conn.execute(
                 "SELECT * FROM matter_item WHERE matter_id=? AND kind='action' AND deleted_at IS NULL",
@@ -512,12 +551,16 @@ class AttentionService(MatterService):
                     facts.append(AttentionFact(
                         matter_id, "wait_overdue", f"item:{item_id}", "critical",
                         f"等待「{item['title']}」已 {days} 天",
+                        reason_code="wait_overdue",
+                        reason_params={"days": days, "title": item["title"], "item_id": item_id},
                     ))
                 if status in ("open", "in_progress") and due_date is not None and due_date < today:
                     days = (today - due_date).days
                     facts.append(AttentionFact(
                         matter_id, "action_overdue", f"item:{item_id}", "critical",
                         f"行动项「{item['title']}」已逾期 {days} 天",
+                        reason_code="action_overdue",
+                        reason_params={"days": days, "title": item["title"], "item_id": item_id},
                     ))
             updates = conn.execute(
                 "SELECT id FROM matter_update WHERE matter_id=? AND review_status='pending'",
@@ -528,6 +571,7 @@ class AttentionService(MatterService):
                 facts.append(AttentionFact(
                     matter_id, "needs_review", f"update:{update_id}", "info",
                     "有一条 Agent 提案等待评审", {"update_id": update_id},
+                    reason_code="needs_review",
                 ))
         return facts
 
@@ -536,6 +580,7 @@ class AttentionService(MatterService):
     ) -> dict[str, Any] | None:
         if fact.kind not in MATTER_ATTENTION_KINDS or fact.severity not in MATTER_ATTENTION_SEVERITIES:
             raise MatterError("E_INVALID_ARG", "invalid attention signal vocabulary")
+        stored = fact.stored_payload()
         active = conn.execute(
             "SELECT * FROM matter_attention WHERE matter_id=? AND kind=? AND subject_key=? "
             "AND state IN ('open','snoozed') ORDER BY id DESC LIMIT 1",
@@ -569,7 +614,7 @@ class AttentionService(MatterService):
             (
                 fact.matter_id, fact.kind, fact.subject_key, fact.severity, fact.why,
                 recurrence_no, now, now,
-                self._dump(dict(fact.payload)) if fact.payload is not None else None,
+                self._dump(stored) if stored is not None else None,
             ),
         )
         signal_id = int(cursor.lastrowid)
@@ -622,6 +667,8 @@ class AttentionService(MatterService):
             result["payload"] = json.loads(payload) if payload else None
         except (TypeError, json.JSONDecodeError):
             result["payload"] = None
+        payload_dict = result["payload"] if isinstance(result["payload"], dict) else {}
+        result["reason"] = payload_dict.get("reason")
         if "public_id" in result:
             result["matter"] = {
                 "public_id": result.pop("public_id"),

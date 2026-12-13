@@ -838,6 +838,7 @@ class MatterRunService(MatterService):
                     "info",
                     "有一条 Agent 提案等待评审",
                     {"update_id": update_id},
+                    reason_code="needs_review",
                 ),
                 now,
             )
@@ -1006,6 +1007,7 @@ class MatterRunService(MatterService):
                         "info",
                         "有一条 Agent 提案等待评审",
                         {"update_id": update_id},
+                        reason_code="needs_review",
                     ),
                     now,
                 )

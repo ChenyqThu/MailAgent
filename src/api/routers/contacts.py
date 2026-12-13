@@ -54,6 +54,8 @@ from src.api.schemas.contacts import (
     ContactSelfRequest,
     ContactSelfResponse,
     ContactSuggestionAdoptResponse,
+    ContactSuggestionBulkReopenRequest,
+    ContactSuggestionBulkReopenResponse,
     ContactSuggestionBulkRequest,
     ContactSuggestionBulkResponse,
     ContactSuggestionIgnoreResponse,
@@ -284,6 +286,21 @@ async def bulk_resolve_governance_suggestions(
         )
     if result["contact_ids"]:
         _publish_contact_changed(result["contact_ids"], scope="governance_bulk_adopt")
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/suggestions/bulk-reopen",
+    response_model=SuccessEnvelope[ContactSuggestionBulkReopenResponse],
+)
+async def bulk_reopen_governance_suggestions(
+    request: Request,
+    body: ContactSuggestionBulkReopenRequest,
+    repo: ContactRepository = Depends(get_contact_repository),
+):
+    """整批忽略的反向操作：把这一批建议放回待审队列（逐条，放不回的记进 failed）。"""
+    with repo.transaction() as conn:
+        result = contact_governance.bulk_reopen_suggestions(conn, body.ids)
     return success_payload(result, request=request)
 
 

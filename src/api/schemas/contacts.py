@@ -12,6 +12,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.api.schemas.strict import StrictBool, StrictPositiveSQLiteId
+from src.contacts.governance import CONTACT_SUGGESTION_BULK_MAX
 
 
 # ── Request models ─────────────────────────────────────────────────────────────
@@ -111,6 +112,12 @@ class ContactSuggestionBulkRequest(BaseModel):
     """
 
     action: str = Field(min_length=1)
+
+
+class ContactSuggestionBulkReopenRequest(BaseModel):
+    """撤销整批忽略：把整批忽略返回的 ``ignored_ids`` 原样传回。"""
+
+    ids: list[StrictPositiveSQLiteId] = Field(min_length=1, max_length=CONTACT_SUGGESTION_BULK_MAX)
 
 
 class ContactGovernanceEvidence(BaseModel):
@@ -453,10 +460,16 @@ class ContactSuggestionBulkResponse(BaseModel):
     action: str
     adopted: int
     ignored: int
+    ignored_ids: list[int]
     blocked: list[ContactSuggestionBulkBlockedItem]
     skipped: list[ContactSuggestionBulkSkippedItem]
     remaining: int
     contact_ids: list[int]
+
+
+class ContactSuggestionBulkReopenResponse(BaseModel):
+    reopened: list[int]
+    failed: list[ContactSuggestionBulkBlockedItem]
 
 
 class ContactAgentRunResponse(BaseModel):

@@ -533,7 +533,24 @@ class TestAssembler:
                                   cadence="daily", report_date="2026-06-02", window_start="s",
                                   window_end="e", generated_at="g", model="mk", now=_NOW)
         item = next(x for x in doc.blocks if x["type"] == "email_item")
+        # 徽章给稳定键，前端按 agents.block.badge.<key> 显示（R3-COPY-API）。
+        assert item["badge_keys"] == ["replied", "flagged"]
+        assert set(item["badge_keys"]) <= set(m.REPORT_EMAIL_BADGES)
+        # badges 是旧的中文文本，前端迁完后删除。
         assert "已回复" in item["badges"] and "已标旗" in item["badges"]
+
+    def test_pinned_email_item_has_only_the_pinned_key(self):
+        b = rdata.ReportEmailBrief(
+            8, "S", "A", "a@x.com", _iso(1), "📊 项目管理", "🔴 紧急", "需要回复",
+            "", True, "pg", is_pinned=True,
+        )
+        draft = ReportDraft(headline="h", overview="",
+                            sections=[{"id": "a", "title": "T", "email_refs": [8]}])
+        doc = assemble_report_doc(draft=draft, briefs=[b], counts={}, agent_id="a",
+                                  cadence="daily", report_date="2026-06-02", window_start="s",
+                                  window_end="e", generated_at="g", model="mk", now=_NOW)
+        item = next(x for x in doc.blocks if x["type"] == "email_item")
+        assert item["badge_keys"] == ["pinned"]
 
     def test_block_order_highlights_top_keypoints_before_fyi(self):
         # 重排契约（按信息重要度）：highlights(callout) + key_points 并置顶部「必看区」
@@ -679,7 +696,7 @@ class TestAssembler:
         items = [b["internal_id"] for b in doc.blocks if b["type"] == "email_item"]
         assert items == [2]
         item = next(b for b in doc.blocks if b["type"] == "email_item")
-        assert "已回复" in item["badges"]
+        assert item["badge_keys"] == ["replied"]
 
 
 # ============================================================

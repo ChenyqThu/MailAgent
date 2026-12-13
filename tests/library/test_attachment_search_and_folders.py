@@ -56,6 +56,33 @@ def test_search_includes_attachments_only_when_asked(svc: LibraryService) -> Non
     assert att["parent_path"] == f"{PROJECTION_SLUG}/2026-07"
 
 
+def test_search_says_which_lane_was_cut_at_the_limit(svc: LibraryService) -> None:
+    _seed_attachments(svc)
+    conn = sqlite3.connect(svc.repo.sync_store_db_path)
+    try:
+        conn.execute(
+            "INSERT INTO email_attachment (internal_id, filename, content_type, size_bytes, is_inline, local_path, created_at)"
+            " VALUES (2, 'budget-final.xlsx', 'application/x', 10, 0, '/a/y', 1.0)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    svc.create_file("my-docs/budget notes.md", b"plan")
+    svc.create_file("my-docs/budget review.md", b"plan")
+
+    cut = svc.search("budget", mode="fts", limit=1, include_attachments=True)
+    assert len(cut["hits"]) == 2  # 每一路各取 limit 条
+    assert cut["files_has_more"] is True and cut["attachments_has_more"] is True
+    assert cut["has_more"] is True
+
+    full = svc.search("budget", mode="fts", limit=5, include_attachments=True)
+    assert len(full["hits"]) == 4
+    assert (full["files_has_more"], full["attachments_has_more"], full["has_more"]) == (False, False, False)
+
+    files_only = svc.search("budget", mode="fts", limit=1)
+    assert files_only["files_has_more"] is True and files_only["attachments_has_more"] is False
+
+
 def test_search_finds_attachment_by_extracted_text(svc: LibraryService) -> None:
     _seed_attachments(svc)
     hits = svc.search("违约责任", mode="fts", include_attachments=True)["hits"]

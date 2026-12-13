@@ -337,7 +337,11 @@ def test_search_response_carries_the_semantic_contract_even_without_a_model(lib)
     c, _ = lib
     _create(c, "my-docs", "ops.md", "redis timeout on the cache cluster")
     s = _data(c.get("/api/library/search", params={"q": "redis timeout"}))
-    assert set(s) == {"query", "mode", "search_mode", "semantic", "hits", "warnings"}
+    assert set(s) == {
+        "query", "mode", "search_mode", "semantic", "hits", "warnings",
+        "has_more", "files_has_more", "attachments_has_more",
+    }
+    assert s["has_more"] is False
     assert s["search_mode"] == "fts"
     assert s["semantic"] == {"available": False, "model": None, "chunks": 0}
     assert all(h["lane"] == "fts" for h in s["hits"])

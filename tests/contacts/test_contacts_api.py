@@ -1319,7 +1319,7 @@ def test_contacts_openapi_declares_typed_success_envelopes():
         for method, op in item.items()
         if method in ("get", "post", "patch", "put", "delete")
     ]
-    assert len(contact_ops) == 30
+    assert len(contact_ops) == 31  # 含 POST /suggestions/bulk-reopen
     for path, method, op in contact_ops:
         responses = op["responses"]
         ok_code = "202" if "202" in responses else "200"

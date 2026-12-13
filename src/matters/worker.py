@@ -551,6 +551,7 @@ class MatterAgendaWorker:
                     severity="critical",
                     why="手动跟进运行失败，需要检查后重试",
                     payload={"run_id": int(latest["id"])},
+                    reason_code="run_failed_manual",
                 ):
                     changed.add(matter_id)
                 continue
@@ -578,6 +579,8 @@ class MatterAgendaWorker:
                     severity="critical",
                     why="定时跟进连续失败 3 次，需要人工处理",
                     payload={"run_id": int(latest["id"]), "attempts": failure_count},
+                    reason_code="run_failed_scheduled",
+                    reason_params={"attempts": failure_count},
                 ):
                     changed.add(matter_id)
         return changed

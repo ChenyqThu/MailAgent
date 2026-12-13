@@ -39,3 +39,14 @@ class SuccessEnvelope(BaseModel, Generic[T]):
     data: T
     error: None = None
     meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class ListCoverageFields(BaseModel):
+    """带 ``limit`` 的列表响应混入这一组字段，如实说明结果是否完整（R3-COVER）。
+
+    ``has_more`` 必填；``next_cursor`` 给能翻页的接口，``total`` 给能廉价算出总数的接口。
+    """
+
+    has_more: bool
+    next_cursor: str | int | None = None
+    total: int | None = None

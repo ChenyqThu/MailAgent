@@ -120,15 +120,20 @@ def _is_attention_section(sec: Dict[str, Any]) -> bool:
     return sid in {"attention", "alert"} or icon == "alert"
 
 
+#: badge_keys → 旧 badges 的中文文本；badges 只为还没迁完的前端保留。
+_LEGACY_BADGE_TEXT = {"replied": "已回复", "flagged": "已标旗", "pinned": "置顶"}
+
+
 def _email_item(b: ReportEmailBrief) -> Dict[str, Any]:
-    # 状态 → badges（前端 email_item 渲染为小标签）：已处理/答复一目了然。
-    badges: List[str] = []
+    # 状态 → badge_keys（REPORT_EMAIL_BADGES，前端按界面语言显示）：已处理/答复一目了然。
+    badge_keys: List[str] = []
     if b.replied:
-        badges.append("已回复")
+        badge_keys.append("replied")
     if b.is_flagged:
-        badges.append("已标旗")
+        badge_keys.append("flagged")
     if b.is_pinned:
-        badges.append("置顶")
+        badge_keys.append("pinned")
+    badges = [_LEGACY_BADGE_TEXT[key] for key in badge_keys]
     return m.email_item(
         internal_id=b.internal_id,
         subject=b.subject,
@@ -141,6 +146,7 @@ def _email_item(b: ReportEmailBrief) -> Dict[str, Any]:
         ai_action=b.action_type or None,
         notion_page_id=b.notion_page_id,
         badges=badges or None,
+        badge_keys=badge_keys or None,
     )
 
 

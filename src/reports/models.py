@@ -48,6 +48,10 @@ REPORT_BLOCK_TYPES = (
 )
 REPORT_BLOCK_TYPE_SET = frozenset(REPORT_BLOCK_TYPES)
 
+# email_item 的状态徽章键（``badge_keys``），前端按 agents.block.badge.<key> 显示。
+# tests/api/test_display_vocab_parity.py 校验前端两份 locale 都有对应键。
+REPORT_EMAIL_BADGES = ("replied", "flagged", "pinned")
+
 # Tone enum（与前端 TS Tone 一致）
 TONE_NEUTRAL = "neutral"
 TONE_INFO = "info"
@@ -136,6 +140,7 @@ def email_item(
     ai_action: Optional[str] = None,
     notion_page_id: Optional[str] = None,
     badges: Optional[List[str]] = None,
+    badge_keys: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     b: Dict[str, Any] = {
         "type": "email_item",
@@ -160,6 +165,8 @@ def email_item(
     }
     if badges:
         b["badges"] = badges
+    if badge_keys:
+        b["badge_keys"] = badge_keys
     return b
 
 

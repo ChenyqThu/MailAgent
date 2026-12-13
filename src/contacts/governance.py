@@ -431,6 +431,36 @@ def reopen_suggestion(conn: sqlite3.Connection, suggestion_id: int) -> dict[str,
     return {"id": suggestion_id, "status": "pending"}
 
 
+def bulk_reopen_suggestions(conn: sqlite3.Connection, suggestion_ids: Iterable[int]) -> dict[str, Any]:
+    """整批忽略的撤销：逐条走 ``reopen_suggestion``。
+
+    逐条不整批失败（与 ``bulk_resolve_suggestions`` 同理）：某条放不回去（已被采纳、
+    同一条已经重新进了队列、已不存在）时记进 ``failed``，其余照常放回。
+    ``reopen_suggestion`` 在写之前就完成全部校验，失败的那条不会留下半截改动。
+    已采纳的合并建议也不收：它的反向操作是「撤销合并」，单独放回队列会与已合并的联系人对不上。
+    """
+    reopened: list[int] = []
+    failed: list[dict[str, Any]] = []
+    for suggestion_id in dict.fromkeys(int(value) for value in suggestion_ids):
+        row = conn.execute(
+            "SELECT status FROM contact_suggestion WHERE id=?", (suggestion_id,)
+        ).fetchone()
+        if row is not None and row["status"] == "adopted":
+            failed.append({
+                "id": suggestion_id,
+                "code": "E_INVALID_STATE",
+                "message": "adopted suggestions are not reopened by bulk reopen",
+            })
+            continue
+        try:
+            reopen_suggestion(conn, suggestion_id)
+        except ContactError as exc:
+            failed.append({"id": suggestion_id, "code": exc.code, "message": exc.message})
+            continue
+        reopened.append(suggestion_id)
+    return {"reopened": reopened, "failed": failed}
+
+
 def _apply_adoption(
     conn: sqlite3.Connection, suggestion: ContactGovernanceSuggestion, *, now_ms: int
 ) -> None:
@@ -528,7 +558,7 @@ def bulk_resolve_suggestions(
         (CONTACT_SUGGESTION_BULK_MAX,),
     ).fetchall()
     adopted = 0
-    ignored = 0
+    ignored_ids: list[int] = []
     blocked: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     touched_contact_ids: set[int] = set()
@@ -537,7 +567,7 @@ def bulk_resolve_suggestions(
         suggestion_id = suggestion["id"]
         if action == "ignore":
             _mark_decided(conn, suggestion_id, "ignored", now_ms=now_ms)
-            ignored += 1
+            ignored_ids.append(suggestion_id)
             continue
         if suggestion["type"] == "merge":
             skipped.append(
@@ -566,7 +596,9 @@ def bulk_resolve_suggestions(
     return {
         "action": action,
         "adopted": adopted,
-        "ignored": ignored,
+        "ignored": len(ignored_ids),
+        # 本批忽略的建议 id：撤销整批忽略时原样交给 bulk_reopen_suggestions。
+        "ignored_ids": ignored_ids,
         "blocked": blocked,
         "skipped": skipped,
         # 处置后仍待审的条数（上限截断 + merge 跳过都会留下东西），前端据此知道没清完。

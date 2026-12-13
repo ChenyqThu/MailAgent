@@ -94,6 +94,14 @@ SNAPSHOT_METADATA_KEYS = ("internal_id", "message_id", "thread_id", "date_receiv
 #: `matter_get include=["progress"]`。
 SNAPSHOT_PROGRESS_LIMIT = 10
 SNAPSHOT_PROGRESS_BODY_CHARS = 500
+#: 查重候选 reasons[*].kind 的全部取值，前端按 matters.create.duplicates.reason.<kind> 显示。
+#: reasons[*].label 是旧的中文文本，前端迁完后删除。
+DUPLICATE_REASON_KINDS = (
+    "resource_overlap",
+    "stakeholder_overlap",
+    "semantic_overlap",
+    "time_proximity",
+)
 
 #: 本次事务里被改动过的事项 public_id。**提交成功后**才由 `_transaction()` flush 成
 #: `matter.changed` SSE —— 在事务里发等于「事件先到、DB 后提交」, 前端 refetch 会读到旧值,

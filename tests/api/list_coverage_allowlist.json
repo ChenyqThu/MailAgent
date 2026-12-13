@@ -1,0 +1,130 @@
+{
+  "_comment": "R3-COVER 棘轮：带 limit 的 GET 列表接口里还没说明是否完整的。只许删不许加；补上 has_more / next_cursor / total 后从这里删掉。",
+  "routes": [
+    {
+      "route": "GET /api/admin/dead-letter",
+      "module": "admin",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/agent-runs",
+      "module": "agent_runs",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/agent/profile/history",
+      "module": "agent_profile",
+      "reason": "存量：AgentProfileHistoryListData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/agent/skills/{name}/resource",
+      "module": "agent_skills",
+      "reason": "limit 限制的是单个 skill 资源文件里的检索命中数，接口返回的是一份文件，不是列表"
+    },
+    {
+      "route": "GET /api/calendar/events",
+      "module": "calendar",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/chat/sessions/all",
+      "module": "chat_sessions",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/chat/sessions/search",
+      "module": "chat",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/chat/sessions/{session_id:int}/group-turns",
+      "module": "chat_groups",
+      "reason": "存量：ChatGroupTurnsData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/chat/sessions/{session_id:int}/messages",
+      "module": "chat_sessions",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/contacts/agent/history",
+      "module": "contacts",
+      "reason": "存量：ContactAgentHistoryResponse 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/email/contacts",
+      "module": "email",
+      "reason": "存量：ContactSuggestResult 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/email/list",
+      "module": "email",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/email/list-enriched",
+      "module": "email_views",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/im/approvals",
+      "module": "im",
+      "reason": "存量：ImApprovalsData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/library/recent",
+      "module": "library",
+      "reason": "存量：LibraryRecentData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/matters/item-dispatches",
+      "module": "matters",
+      "reason": "存量：MatterDispatchesListData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/matters/updates",
+      "module": "matters",
+      "reason": "存量：MatterLiveUpdatesData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/matters/{matter_id}/progress",
+      "module": "matters",
+      "reason": "存量：MatterProgressListData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/matters/{matter_id}/resource-attachments",
+      "module": "matters",
+      "reason": "存量：MatterResourceAttachmentsData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/matters/{matter_id}/resource-candidates",
+      "module": "matters",
+      "reason": "存量：MatterResourceCandidatesData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/matters/{matter_id}/resources/{resource_id}/versions",
+      "module": "matters",
+      "reason": "存量：MatterResourceVersionsData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/mcp-service/audit",
+      "module": "mcp_service",
+      "reason": "存量：McpAuditListData 没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/notifications",
+      "module": "notifications",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/project-progress/runs",
+      "module": "reports",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    },
+    {
+      "route": "GET /api/reports",
+      "module": "reports",
+      "reason": "存量：data 是裸列表，没有 has_more / next_cursor / total（待补）"
+    }
+  ]
+}

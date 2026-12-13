@@ -870,6 +870,31 @@ class MatterRunStartData(BaseModel):
     coalesced: bool
 
 
+MatterAttentionReasonCode = Literal[
+    "health_down_at_risk",
+    "health_down_off_track",
+    "deadline_near",
+    "deadline_today",
+    "wait_overdue",
+    "action_overdue",
+    "needs_review",
+    "run_failed_manual",
+    "run_failed_scheduled",
+]
+
+
+class MatterAttentionReasonDto(BaseModel):
+    """信号原因：前端按 ``matters.attention.reason.<code>`` 组句。
+
+    params：``days``（deadline_near / wait_overdue / action_overdue）、``title`` 与
+    ``item_id``（wait_overdue / action_overdue，title 是用户自己写的行动项标题）、
+    ``attempts``（run_failed_scheduled）。
+    """
+
+    code: MatterAttentionReasonCode
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
 class MatterAttentionSignalDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -879,6 +904,8 @@ class MatterAttentionSignalDto(BaseModel):
     state: str
     severity: Optional[str] = None
     why: Optional[str] = None
+    # 老信号（字段上线前打开、之后没再被 reconcile 刷新的）为 None，前端回落 why。
+    reason: Optional[MatterAttentionReasonDto] = None
     recurrence_no: Optional[int] = None
     first_opened_at: Optional[int] = None
     last_observed_at: Optional[int] = None

@@ -61,7 +61,10 @@ def test_hybrid_without_model_degrades_to_pure_fts_with_identical_shape(svc: Lib
     fts = svc.search("预算", mode="fts")
 
     assert hybrid.keys() == fts.keys()
-    assert set(hybrid) == {"query", "mode", "search_mode", "semantic", "hits", "warnings"}
+    assert set(hybrid) == {
+        "query", "mode", "search_mode", "semantic", "hits", "warnings",
+        "has_more", "files_has_more", "attachments_has_more",
+    }
     assert hybrid["search_mode"] == "fts", "没模型时 search_mode 必须说实话"
     assert fts["search_mode"] == "fts"
     assert hybrid["semantic"] == {"available": False, "model": None, "chunks": 0}
@@ -121,6 +124,16 @@ def test_rrf_marks_files_hit_by_both_lanes_and_ranks_them_first(svc: LibraryServ
     ranks = [h["rank"] for h in result["hits"]]
     assert all(isinstance(r, float) and r < 0 for r in ranks), "融合后的 rank = -rrf_score（越小越相关）"
     assert ranks == sorted(ranks)
+
+
+def test_hybrid_reports_when_the_fused_list_was_cut_at_the_limit(svc: LibraryService, fake: FakeEncoder) -> None:
+    _index(svc)
+    cut = svc.search("预算", mode="hybrid", limit=1)
+    assert _names(cut) == ["budget.md"]
+    assert cut["has_more"] is True and cut["files_has_more"] is True
+    full = svc.search("预算", mode="hybrid", limit=5)
+    assert len(full["hits"]) == 2
+    assert full["has_more"] is False and full["files_has_more"] is False
 
 
 def test_vector_only_hit_carries_a_snippet_from_its_best_chunk(svc: LibraryService, fake: FakeEncoder) -> None:

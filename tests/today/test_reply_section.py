@@ -86,6 +86,14 @@ def test_thread_grouping_precedes_limit_and_never_uses_subject(db):
     assert rows[0]["messages"][0]["link"]["internalId"] == 35
 
 
+def test_thread_group_reason_comes_from_its_oldest_message(db):
+    _insert(db, 1, date_received=_iso(30), thread_id="t", ai_action="需要决策")
+    _insert(db, 2, date_received=_iso(2), thread_id="t", ai_action="需要回复")
+    (row,) = build_reply_section(str(db), now=_NOW)
+    assert (row["action"], row["waitedMs"]) == ("需要决策", 30 * 3600_000)
+    assert [m["action"] for m in row["messages"]] == ["需要回复", "需要决策"]
+
+
 def test_dismiss_snapshot_persists_and_undo_does_not_erase_newer_decision(db):
     from src.today.service import dismiss_replies, undo_dismissal
     _insert(db, 1, date_received=_iso(3), thread_id="t")
@@ -256,9 +264,14 @@ class TestReplySectionShape:
         _insert(db, 3, date_received=_iso(10))
         assert _ids(build_reply_section(str(db), now=_NOW, limit=2)) == ["mail:2", "mail:3"]
 
-    def test_why_and_meta(self, db: Path):
+    def test_structured_why_and_meta(self, db: Path):
         _insert(db, 1, date_received=_iso(26), ai_action="需要决策", sender_name="张三")
         (item,) = build_reply_section(str(db), now=_NOW)
+        # 原因只给结构化字段，句子由前端按界面语言组织（R3-COPY-API）。
+        assert item["action"] == "需要决策"
+        assert item["action"] in REPLY_ACTIONS
+        assert item["waitedMs"] == 26 * 3600_000
+        # why 是旧的句子字段，前端迁完后删除。
         assert item["why"] == "需要决策 · 等了 26 小时"
         assert item["meta"] == "张三"
         assert item["actionable"] is True
@@ -275,4 +288,4 @@ class TestReplySectionShape:
         # julianday() 认得的但 fromisoformat 认不得的形状（RFC-2822 残留）。
         _insert(db, 2, date_received="2026-08-30 04:00:00")
         items = build_reply_section(str(db), now=_NOW)
-        assert all(it["why"] for it in items), "没有 why 的行不该出现"
+        assert all(it["action"] for it in items), "没有原因的行不该出现"

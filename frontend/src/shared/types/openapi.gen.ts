@@ -145,6 +145,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_ContactSelfResponse_: SuccessEnvelopeContactSelfResponse
   SuccessEnvelope_ContactSuggestResult_: SuccessEnvelopeContactSuggestResult
   SuccessEnvelope_ContactSuggestionAdoptResponse_: SuccessEnvelopeContactSuggestionAdoptResponse
+  SuccessEnvelope_ContactSuggestionBulkReopenResponse_: SuccessEnvelopeContactSuggestionBulkReopenResponse
   SuccessEnvelope_ContactSuggestionBulkResponse_: SuccessEnvelopeContactSuggestionBulkResponse
   SuccessEnvelope_ContactSuggestionIgnoreResponse_: SuccessEnvelopeContactSuggestionIgnoreResponse
   SuccessEnvelope_ContactSuggestionListResponse_: SuccessEnvelopeContactSuggestionListResponse
@@ -3197,6 +3198,27 @@ export interface ContactSuggestionAdoptResponse {
   merge_pair?: number[] | null
   [k: string]: unknown
 }
+export interface SuccessEnvelopeContactSuggestionBulkReopenResponse {
+  status?: 'success'
+  schema_version?: number
+  data: ContactSuggestionBulkReopenResponse
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface ContactSuggestionBulkReopenResponse {
+  reopened: number[]
+  failed: ContactSuggestionBulkBlockedItem[]
+  [k: string]: unknown
+}
+export interface ContactSuggestionBulkBlockedItem {
+  id: number
+  code: string
+  message: string
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeContactSuggestionBulkResponse {
   status?: 'success'
   schema_version?: number
@@ -3211,16 +3233,11 @@ export interface ContactSuggestionBulkResponse {
   action: string
   adopted: number
   ignored: number
+  ignored_ids: number[]
   blocked: ContactSuggestionBulkBlockedItem[]
   skipped: ContactSuggestionBulkSkippedItem[]
   remaining: number
   contact_ids: number[]
-  [k: string]: unknown
-}
-export interface ContactSuggestionBulkBlockedItem {
-  id: number
-  code: string
-  message: string
   [k: string]: unknown
 }
 export interface ContactSuggestionBulkSkippedItem {
@@ -4441,12 +4458,17 @@ export interface SuccessEnvelopeLibrarySearchData {
   [k: string]: unknown
 }
 export interface LibrarySearchData {
+  has_more: boolean
+  next_cursor?: string | number | null
+  total?: number | null
   query: string
   mode: string
   search_mode: string
   semantic: LibrarySearchSemanticStatusDto
   hits: LibraryFileItemDto[]
   warnings?: string[]
+  files_has_more: boolean
+  attachments_has_more: boolean
   [k: string]: unknown
 }
 export interface LibrarySearchSemanticStatusDto {
@@ -4901,6 +4923,7 @@ export interface MatterAttentionSignalDto {
   state: string
   severity?: string | null
   why?: string | null
+  reason?: MatterAttentionReasonDto | null
   recurrence_no?: number | null
   first_opened_at?: number | null
   last_observed_at?: number | null
@@ -4915,6 +4938,29 @@ export interface MatterAttentionSignalDto {
   matter?: {
     [k: string]: unknown
   } | null
+  [k: string]: unknown
+}
+/**
+ * 信号原因：前端按 ``matters.attention.reason.<code>`` 组句。
+ *
+ * params：``days``（deadline_near / wait_overdue / action_overdue）、``title`` 与
+ * ``item_id``（wait_overdue / action_overdue，title 是用户自己写的行动项标题）、
+ * ``attempts``（run_failed_scheduled）。
+ */
+export interface MatterAttentionReasonDto {
+  code:
+    | 'health_down_at_risk'
+    | 'health_down_off_track'
+    | 'deadline_near'
+    | 'deadline_today'
+    | 'wait_overdue'
+    | 'action_overdue'
+    | 'needs_review'
+    | 'run_failed_manual'
+    | 'run_failed_scheduled'
+  params?: {
+    [k: string]: unknown
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterContextSnapshotData {
@@ -5704,6 +5750,7 @@ export interface MatterTagMutationData {
   event_ids?: number[]
   warnings?: string[]
   affected_count?: number
+  merged?: boolean
   [k: string]: unknown
 }
 export interface MatterTagDefinitionDto {
@@ -6680,6 +6727,7 @@ export interface TodayReplyItem {
   messages?: TodayReplyItem[] | null
   source?: 'mail'
   title: string
+  action?: string
   why: string
   meta: string
   atIso: string

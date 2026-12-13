@@ -750,6 +750,9 @@ class LibraryService:
         ``include_attachments``：资料库页的搜索框要连邮件附件一起找（按文件名与已解析的正文，只走关键词），
         命中排在库内结果之后，``id`` 为 null、带 ``attachment_id``。默认不带：⌘K、@ 提及、事项关联和 Agent
         工具都按 ``id`` 寻址。
+
+        库内文件和附件两路各取最多 ``limit`` 条；``files_has_more`` / ``attachments_has_more`` 说各自
+        是否被截断，``has_more`` 是两者之或。
         """
         if mode not in SEARCH_MODES:
             raise LibraryError("E_INVALID_ARG", f"invalid mode: {mode!r}", hint=f"mode ∈ {', '.join(SEARCH_MODES)}")
@@ -795,13 +798,19 @@ class LibraryService:
             pending = self.repo.count_files_needing_embed(conn, active_model) if semantic_active else 0
             # 🔴 「没下载模型」**不进 warnings**：warnings 说的是这次 query 出了什么事
             #（`cjk_too_short:X` 那种），能力在不在是 `semantic.available` 的事。
-            result: SearchResult = self.repo.search(conn, query, limit=SEARCH_LANE_TOP_K if semantic_active else limit)
+            # 每一路多取一条，用来如实回答「是不是截断了」（has_more）。
+            result: SearchResult = self.repo.search(conn, query, limit=SEARCH_LANE_TOP_K if semantic_active else limit + 1)
             if semantic_active:
-                hits = self._hybrid_hits(conn, query, result, limit=limit, warnings=warnings, qvec=qvec)
+                hits = self._hybrid_hits(conn, query, result, limit=limit + 1, warnings=warnings, qvec=qvec)
             else:
                 hits = [self._search_hit(conn, h, lane="fts") for h in result.hits]
+            files_has_more = len(hits) > limit
+            hits = hits[:limit]
+            attachments_has_more = False
             if include_attachments:
-                hits.extend(self._attachment_hits(query, limit=limit))
+                attachment_hits = self._attachment_hits(query, limit=limit + 1)
+                attachments_has_more = len(attachment_hits) > limit
+                hits.extend(attachment_hits[:limit])
             # mode='fts'（渐进 Stage 1）不加载 ONNX，但如权重在盘需如实报 semantic.available=True 供 Stage 2 决定是否追加 hybrid。
             semantic_available = semantic_active if mode == "hybrid" else model_ready
             payload = {
@@ -815,6 +824,9 @@ class LibraryService:
                 },
                 "hits": hits,
                 "warnings": result.warnings + warnings,
+                "has_more": files_has_more or attachments_has_more,
+                "files_has_more": files_has_more,
+                "attachments_has_more": attachments_has_more,
             }
         finally:
             conn.close()
